@@ -104,11 +104,11 @@ export function treatModel({ kind, healers, healer, rank, assurance, surgeonId, 
   } else if (rows.some((r) => r.immune)) {
     refusal = "bmImmune";
   }
-  const assuranceResult = info ? R.assuranceResult(info.rank, info.level, { levelGround: d.levelGround }) : 0;
+  const assuranceResult = info ? R.assuranceResult(info.rank, info.level, { levelGround: d.levelGround, trueworld: d.trueworld, scopedAssurance: d.trueworldScopedAssurance }) : 0;
   return {
     kind,
     healers: healers.map((h) => ({ id: h.id, name: h.name, selected: h.id === healer?.id })),
-    dcs: info ? R.treatChoices(info.rank, { levelGround: d.levelGround, trueworld: d.trueworld }).map((c) => ({ ...c, selected: c.rank === chosenRank })) : [],
+    dcs: info ? R.treatChoices(info.rank, { levelGround: d.levelGround, trueworld: d.trueworld, trueworldHeal: d.trueworldHeal }).map((c) => ({ ...c, selected: c.rank === chosenRank })) : [],
     rank: chosenRank,
     assurance: { available: !!info?.feats.assurance, checked: !!assurance && !!info?.feats.assurance, result: assuranceResult },
     surgeon: {
@@ -171,7 +171,7 @@ export async function runMedicine({ kind = "treat", healer, rank, assurance = fa
       degree = DEGREES[roll.degreeOfSuccess ?? roll.options?.degreeOfSuccess] ?? "failure";
     }
     checkMade = true;
-    formula = R.healFormula({ degree, rank: model.rank, medicDedication: info.feats.medicDedication, magicHands: info.feats.magicHands, level: info.level, trueworld: d.trueworld });
+    formula = R.healFormula({ degree, rank: model.rank, medicDedication: info.feats.medicDedication, magicHands: info.feats.magicHands, level: info.level, trueworld: d.trueworldHeal });
     if (formula) {
       const roll = await new Roll(formula).evaluate();
       await roll.toMessage({

@@ -20,6 +20,8 @@ import { judge } from "./judge.mjs";
 import { snapshotOf } from "./snapshot.mjs";
 
 const cache = new Map();
+/** A cached unlinked token's world actor id, by the token actor's uuid. */
+const bases = new Map();
 
 export function featureOn() {
   try { return !!Suite.enabled(FEATURE_ID); } catch { return false; }
@@ -49,14 +51,26 @@ export async function scaleFor(actor) {
     return null;
   });
   cache.set(key, pending);
+  if (actor.isToken) bases.set(key, actor.token?.actorId ?? null);
   return pending;
 }
 
+/**
+ * Drop one actor's model. A world actor also drops its unlinked tokens':
+ * Foundry refreshes those through `_onUpdateBaseActor`, which fires no hook
+ * for them, and they are cached under their own uuids.
+ */
 export function forget(actor) {
-  if (actor?.uuid) cache.delete(actor.uuid);
+  if (!actor?.uuid) return;
+  cache.delete(actor.uuid);
+  bases.delete(actor.uuid);
+  if (actor.isToken) return;
+  for (const [key, id] of bases) {
+    if (id === actor.id) { cache.delete(key); bases.delete(key); }
+  }
 }
 
-export function forgetAll() { cache.clear(); }
+export function forgetAll() { cache.clear(); bases.clear(); }
 
 /** Drop a model whenever its actor, or one of its items, changes. */
 export function wireCache() {
@@ -69,5 +83,6 @@ export function wireCache() {
   Hooks.on("deleteItem", byItem);
   /* an effect can change a strike's formula */
   Hooks.on("createActiveEffect", byItem);
+  Hooks.on("updateActiveEffect", byItem);
   Hooks.on("deleteActiveEffect", byItem);
 }

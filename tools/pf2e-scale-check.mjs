@@ -258,6 +258,21 @@ await section("the snapshot reads printed numbers, so a frightened creature keep
   ok(converted.tw === "converted" && converted.hp === 150, "a Trueworld conversion adds no HP step");
   const stripped = await snapshotOf(actor({ flags: { "gluniverse-foundry-modules": { lvg: { strip: { pairs: [] } } } } }));
   ok(stripped.stripped === true && RD.readingOf(stripped) === "flat", "a Level Ground strip is read off the actor");
+  // The rail keys a Strike's row by its index in system.actions (strikeRows),
+  // and the scale must key its rungs the same way, never by item id, or no
+  // Strike on the HUD ever draws a rung. A synthetic Strike (a held torch)
+  // lives only on its action and must be read too.
+  const { strikeRows } = await import("../scripts/features/pf2e-rail/read.mjs");
+  const torch = { id: "QtFwdsixI3MjuE0k", name: "Torch", type: "melee", isRanged: false, _source: { system: { bonus: { value: 9 } } }, system: { traits: { value: ["agile"] }, bonus: { value: 9 } } };
+  const acts = [
+    { type: "strike", label: "Jaws", item: melee, variants: [], damage: async () => "2d12 + 12 piercing" },
+    { type: "strike", label: "Torch", item: torch, variants: [], damage: async () => "1d4 bludgeoning + 1 fire" },
+  ];
+  const seam = await snapshotOf(actor({ actions: acts }));
+  ok(seam.strikes.some((s) => s.name === "Torch" && s.average === 3.5), "a Strike built from held gear is read, with its rule-element rider");
+  const rows = strikeRows({ system: { actions: acts } }, { formulas: new Map(), config: {}, loc: (k) => k });
+  const keyed = V.railScale(J.judge(seam), (k) => k).strikes;
+  ok(rows.length === 2 && rows.every((r) => keyed[r.id]?.attack), `every rail Strike row finds its rungs (rows ${rows.map((r) => r.id)}, scale ${Object.keys(keyed)})`);
   delete globalThis.game; delete globalThis.CONFIG;
 });
 
@@ -394,6 +409,38 @@ await section("appendix B: the same creature under Trueworld keeps every band, i
     "jaws.attack": v.strikes[0].attack.word, "jaws.damage": v.strikes[0].damage.word, "claw.damage": v.strikes[2].damage.word, "rock.attack": v.strikes[1].attack.word, weakness: v.weaknesses[0].j.word, resistance: v.resistances[0].j.word };
   for (const [k, b] of Object.entries(want)) ok(got[k] === b, `Ashfen ${k} reads ${got[k]} (appendix B: ${b})`);
   ok(v.weaknesses[0].j.tone === "ter", "Ashfen's fire weakness is an opening (green)");
+});
+
+await section("a world actor's change drops its unlinked tokens' models too", async () => {
+  // Foundry refreshes an unlinked token from its world actor through
+  // _onUpdateBaseActor, which fires no hook for the token; the token's model
+  // is cached under its own uuid, so the world actor's change has to drop it.
+  const { Suite } = await import("../scripts/core/registry.mjs");
+  const live = await import("../scripts/features/pf2e-scale/live.mjs");
+  const was = Suite.enabled;
+  Suite.enabled = () => true;
+  globalThis.game = { user: { isGM: true }, settings: { get: () => { throw new Error("no settings"); } }, i18n: { localize: (k) => k }, modules: new Map() };
+  globalThis.CONFIG = { PF2E: {} };
+  const quiet = console.warn; console.warn = () => {};
+  try {
+    // Each read of a creature reads its _source, so the counter says whether
+    // scaleFor read it again or answered from the cache.
+    let reads = 0;
+    const npc = (o) => Object.defineProperty({ type: "npc", name: "Ogre", ...o }, "_source", { get() { reads++; return {}; } });
+    const world = npc({ uuid: "Actor.ogre", id: "ogre", isToken: false });
+    const token = npc({ uuid: "Scene.s.Token.t.Actor.ogre", id: "ogre", isToken: true, token: { actorId: "ogre" } });
+    const other = npc({ uuid: "Scene.s.Token.u.Actor.imp", id: "imp", isToken: true, token: { actorId: "imp" } });
+    const readsOf = async (a) => { const n = reads; await live.scaleFor(a); return reads - n; };
+    ok((await readsOf(token)) > 0 && (await readsOf(other)) > 0, "a first look reads the creature");
+    ok((await readsOf(token)) === 0, "a token's model is cached");
+    live.forget(token);
+    ok((await readsOf(token)) > 0, "a token's own change drops its model");
+    live.forget(world);
+    ok((await readsOf(token)) > 0, "its world actor's change drops it too");
+    ok((await readsOf(other)) === 0, "another creature's token keeps its model");
+  } finally {
+    console.warn = quiet; Suite.enabled = was; live.forgetAll(); delete globalThis.game; delete globalThis.CONFIG;
+  }
 });
 
 /* ── 13. the gate ──────────────────────────────────────────────────────── */

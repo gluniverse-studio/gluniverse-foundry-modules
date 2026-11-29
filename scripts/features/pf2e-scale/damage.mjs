@@ -75,7 +75,7 @@ function instanceAverage(raw) {
  * @returns {{expr: string, words: string[]}[] | null}
  */
 function wordInstances(s) {
-  if (/[[]{}]/.test(s) || !/[a-z]{2,}/i.test(s)) return null;
+  if (/[[\]{}]/.test(s) || !/[a-z]{2,}/i.test(s)) return null;
   const out = [];
   for (const piece of s.split(/(?<=[a-z])\s*\+\s*/i)) {
     const m = /^([0-9d+\-*/().\s]*?)\s*((?:[a-z][a-z-]*\s*)*)$/i.exec(piece.trim());

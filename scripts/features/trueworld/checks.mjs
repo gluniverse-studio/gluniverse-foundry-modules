@@ -134,6 +134,9 @@ export function applyTierIncapacitation(check, context, dials = readDials()) {
 export function applyWorldLadderDCs(_check, context) {
   if (!context?.dc || typeof context.dc.value !== "number" || context.twDcConverted) return false;
   const opts = toOptionSet(context.options);
+  // Breath and Blood decides its own Treat Wounds DC (Level Ground's ladder, or
+  // this one already) and marks the roll, as Level Ground's own pass reads it.
+  if (opts.has("breath-and-blood:medicine")) return false;
   if (opts.has("action:aid") || opts.has("action:signal-opening")) {
     context.dc.value = 14;
     context.twDcConverted = true;

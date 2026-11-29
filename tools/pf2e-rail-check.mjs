@@ -915,7 +915,9 @@ section("a skill's key, rested on, offers that skill's actions", () => {
   const T = src["const.mjs"];
   ok(+T.match(/flyOpen: (\d+)/)[1] > +T.match(/peekOpen: (\d+)/)[1], "a key is pressed more than it is read: the fly waits longer than a card's peek");
   ok(/peekSkill\(key\) \{\s*if \(!key\.isConnected \|\| this\.fs\.open \|\| this\.open\.drawer\) return;/.test(host), "no fly over the finder or a drawer");
-  ok(/this\.peek\.kind === "skill" \? this\.flyModel\(this\.peek\.id\) : this\.peek\.model/.test(host), "a redraw rebuilds an open fly: its numbers follow the MAP step");
+  ok(/this\.peek\.kind === "skill" \? this\.flyModel\(this\.peek\.id\)\s*:/.test(host) && /: this\.peek\.model;/.test(host), "a redraw rebuilds an open fly: its numbers follow the MAP step");
+  ok(/this\.peek\.kind === "scale" \? \(this\.targetScale && scaleOn\(\) \? scalePeek\(this\.targetScale, \{ t \}\) : null\)/.test(host), "a redraw rebuilds an open scale peek from the target as it is now");
+  ok(/if \(gen === this\.gen\) this\.targetScale = model;/.test(host), "an older refresh resolving late never hands the scale peek its target");
   ok(/mode: "exploration"/.test(host.slice(host.indexOf("flyModel(check) {"), host.indexOf("peekSkill(key) {"))), "the fly reads the catalogue useSkillAction looks a press up in");
   ok(/const fly = button\?\.closest\?\.\("\.gph-fly"\)/.test(host), "an action that asks which variant asks over the key, not over a fly that is gone");
   ok(/if \(fly\) D\.placeFly\(root, anchor, peek\)/.test(host), "the fly stands on its key");

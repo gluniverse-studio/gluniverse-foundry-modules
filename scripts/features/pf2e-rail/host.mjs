@@ -337,10 +337,12 @@ export class RailHost {
 
   /** Creature Scale's read of the target, kept for its peek (GM only). */
   async scaleTarget(target) {
+    const gen = this.gen;
     this.targetScale = null;
     const model = target?.actor ? await scaleOf(target.actor) : null;
     if (!model || model.unfinished || !target) return;
-    this.targetScale = model;
+    /* an older refresh resolving late must not hand the peek its target */
+    if (gen === this.gen) this.targetScale = model;
     target.scale = railScale(model, t);
   }
 
@@ -512,7 +514,12 @@ export class RailHost {
     if (this.fs.open) this.settleFinder();
     /* a peek redrawn under a resting pointer stays where it stood: risen
        again it slides a row down, onto the press beside the one aimed at */
-    if (this.peek) this.showPeek(this.peek.kind === "skill" ? this.flyModel(this.peek.id) : this.peek.model, root.querySelector(this.peek.anchor), this.peek, { again: true });
+    if (this.peek) {
+      /* the scale peek reads the target as it is now, never the one it opened on */
+      const again = this.peek.kind === "skill" ? this.flyModel(this.peek.id)
+        : this.peek.kind === "scale" ? (this.targetScale && scaleOn() ? scalePeek(this.targetScale, { t }) : null) : this.peek.model;
+      this.showPeek(again, root.querySelector(this.peek.anchor), this.peek, { again: true });
+    }
     this.prev = this.model;
     this.dock();
     this.publishEdge();

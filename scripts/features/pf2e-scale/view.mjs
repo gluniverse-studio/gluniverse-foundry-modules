@@ -11,7 +11,7 @@
  */
 
 import { escapeHTML as esc } from "../../core/util.mjs";
-import { BANDS, SAVES } from "./const.mjs";
+import { BANDS, SAVES, STAT_KINDS } from "./const.mjs";
 import { marksFor, markText } from "./marks.mjs";
 
 const sign = (n) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
@@ -76,7 +76,7 @@ export function TIP(j, { t, stat, name = "", formula = "", extra = "", flatten =
   if (above) rows.push(tableRow(t("GLSC.tip.lv", { n: j.level + 1 }), above.m, -1));
   const dagger = j.derived.some(Boolean);
   const heads = BANDS.map((b, i) => `<th${i === j.band ? ' class="hit"' : ""}>${esc(t(`GLSC.bandShort.${b}`))}${j.derived[i] ? "†" : ""}</th>`).join("");
-  const lines = [extra, kind === "damage" ? t("GLSC.tip.average") : "", flatten && (kind !== "damage" && kind !== "hp") ? t("GLSC.tip.flatten") : ""].filter(Boolean);
+  const lines = [extra, kind === "damage" ? t("GLSC.tip.average") : "", flatten && STAT_KINDS[kind]?.d20 ? t("GLSC.tip.flatten") : ""].filter(Boolean);
   return `<div class="glsc glsc-tipbody" data-tone="${j.tone}">
   <header><small>${esc(head)}</small><b>${shown}</b><span class="glsc-tipband">${BAND(j, t)}${RUNG(j, { size: "lg" })}</span></header>
   <p class="glsc-say"><b>${esc(saySentence(j, t))}</b>${lines.length ? ` ${esc(lines.join(" "))}` : ""}</p>
@@ -228,7 +228,10 @@ export function DEX(model, t, { open = false, notes = true } = {}) {
 export function railScale(model, t) {
   if (!model || model.unfinished) return null;
   const pick = (j) => (j ? { n: j.n, tone: j.tone, ...(j.off ? { off: j.off } : {}), word: j.word } : null);
-  const strikes = Object.fromEntries((model.strikes ?? []).map((s) => [s.id, { attack: pick(s.attack), damage: pick(s.damage) }]));
+  // Keyed as the rail keys its rows (`strikeRows`): the Strike's index in
+  // `actor.system.actions`, never the item id. A Strike with no action has no row.
+  const strikes = Object.fromEntries((model.strikes ?? []).filter((s) => s.index != null)
+    .map((s) => [String(s.index), { attack: pick(s.attack), damage: pick(s.damage) }]));
   const iwr = [
     ...(model.weaknesses ?? []).map((w) => ({ k: "weak", type: w.type, ...pick(w.j) })),
     ...(model.resistances ?? []).map((r) => ({ k: "resist", type: r.type, ...pick(r.j) })),

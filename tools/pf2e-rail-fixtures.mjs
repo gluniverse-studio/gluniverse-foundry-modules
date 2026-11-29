@@ -280,8 +280,8 @@ function gm(art, o = {}) {
     creature: {
       name: "Ogre Warrior", level: 3, ac: 17, hp: { value: 50, max: 50 }, perception: 7, saves: { fortitude: 13, reflex: 6, will: 4 }, recallDC: 18,
       strikes: [
-        { id: "ogre-hook", name: "Ogre Hook", variants: ["+12", "+7", "+2"], damage: "1d10+7 piercing" },
-        { id: "javelin", name: "Javelin", variants: ["+8", "+3", "−2"], damage: "1d6+7 piercing" },
+        { id: "0", name: "Ogre Hook", variants: ["+12", "+7", "+2"], damage: "1d10+7 piercing" },
+        { id: "1", name: "Javelin", variants: ["+8", "+3", "−2"], damage: "1d6+7 piercing" },
       ],
       abilities: [
         { id: "aoo", name: "Reactive Strike", cost: "r" },
@@ -307,8 +307,9 @@ function gm(art, o = {}) {
         ac: { n: 3, tone: "mod", word: "moderate" }, hp: { n: 3, tone: "mod", word: "moderate" }, perception: { n: 3, tone: "mod", word: "moderate" },
         saves: { fortitude: { n: 5, tone: "ext", word: "extreme" }, reflex: { n: 2, tone: "low", word: "low" }, will: { n: 2, tone: "low", word: "low" } },
         strikes: {
-          "ogre-hook": { attack: { n: 4, tone: "high", word: "high" }, damage: { n: 5, tone: "ext", off: "over", word: "extreme" } },
-          javelin: { attack: { n: 2, tone: "low", word: "low" }, damage: { n: 5, tone: "ext", off: "over", word: "extreme" } },
+          /* keyed by the Strike's index in system.actions, as strikeRows keys the rows */
+          0: { attack: { n: 4, tone: "high", word: "high" }, damage: { n: 5, tone: "ext", off: "over", word: "extreme" } },
+          1: { attack: { n: 2, tone: "low", word: "low" }, damage: { n: 5, tone: "ext", off: "over", word: "extreme" } },
         },
         iwr: [{ k: "weak", type: "cold-iron", n: 4, tone: "ter", word: "high" }, { k: "resist", type: "physical", n: 2, tone: "low", word: "low" }],
         role: "Brute", warnings: 2,

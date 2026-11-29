@@ -377,13 +377,28 @@ for (const b of btns) check(`button "${b}" carries glbab-btn`, /\bglbab-btn\b/.t
   check("Trueworld heal: a failure heals nothing", R.healFormula({ degree: "failure", rank: 2, ...tw }) === null);
   check("Trueworld heal matches Trueworld's own rewrite", f({ rank: 3 }) === TW.treatWoundsFormula("master"));
   check("vanilla heal unchanged", R.healFormula({ degree: "success", rank: 2 }) === "2d8+10");
-  const ch = R.treatChoices(4, tw);
+  const ch = R.treatChoices(4, { ...tw, trueworldHeal: true });
   check("Trueworld choices carry the roll", ch.map((c) => c.formula).join() === "2d6,2d6+6,3d6+12,4d6+20", ch.map((c) => c.formula).join());
+  const ladderOnly = R.treatChoices(4, tw);
+  check("Trueworld without its PC rules: ladder DCs, PF2e's added HP", ladderOnly.map((c) => c.dc).join() === "14,18,22,26" && ladderOnly.every((c) => !("formula" in c)));
+  // Assurance under Trueworld is Trueworld's, with no level (it needs PWoL).
+  check("Trueworld Assurance: Scoped on the World Ladder (expert 17)", R.assuranceResult(2, 8, { trueworld: true }) === 17, R.assuranceResult(2, 8, { trueworld: true }));
+  check("Trueworld Assurance: 10 + Prof with Scoped Assurance off", R.assuranceResult(2, 8, { trueworld: true, scopedAssurance: false }) === 14);
+  check("Level Ground's Assurance still wins with both on", R.assuranceResult(2, 8, { trueworld: true, levelGround: true }) === 14);
+  check("vanilla Assurance unchanged", R.assuranceResult(2, 8) === 22);
+  // Trueworld must not remap a DC Breath and Blood already decided: Level
+  // Ground's legendary DC 20 would read as PF2e's expert 20 and become 18.
+  const Checks = await mod("scripts/features/trueworld/checks.mjs");
+  const ctx = { dc: { value: 20 }, options: ["action:treat-wounds", "breath-and-blood:medicine"] };
+  Checks.applyWorldLadderDCs(null, ctx);
+  check("Trueworld leaves a marked Treat Wounds DC alone", ctx.dc.value === 20);
   check("vanilla choices carry no formula", R.treatChoices(4).every((c) => !("formula" in c)));
   check("the Trueworld option label exists", JSON.parse(read("lang/breath-and-blood.en.json")).GLBAB?.treat?.dcOptionTrueworld?.includes("{formula}"));
-  check("the dial is read live from Trueworld's PC rules", /get trueworld\(\)[\s\S]{0,160}suiteEnabled\("trueworld"\)[\s\S]{0,80}pcRules/.test(read("scripts/features/breath-and-blood/settings.mjs")));
+  const settingsSrc = read("scripts/features/breath-and-blood/settings.mjs");
+  check("the Trueworld dials are getters, read live", /get trueworld\(\)\s*\{\s*return !!suiteEnabled\("trueworld"\);/.test(settingsSrc) && /get trueworldHeal\(\)\s*\{[^}]*pcRules/.test(settingsSrc) && /get trueworldScopedAssurance\(\)\s*\{[^}]*scopedAssurance/.test(settingsSrc));
   const med = read("scripts/features/breath-and-blood/medicine.mjs");
-  check("medicine passes the dial to the DC, the choices and the roll", (med.match(/trueworld: d\.trueworld/g) ?? []).length === 3);
+  check("medicine passes the ladder to the DC, the choices and Assurance, and the PC rules to the roll",
+    (med.match(/trueworld: d\.trueworld[,\s}]/g) ?? []).length === 3 && (med.match(/trueworldHeal: d\.trueworldHeal/g) ?? []).length === 1 && /trueworld: d\.trueworldHeal \}/.test(med));
 }
 
 /* ── 7. CSS ───────────────────────────────────────────────────────────────── */

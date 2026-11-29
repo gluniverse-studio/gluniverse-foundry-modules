@@ -69,10 +69,17 @@ export function dials(suiteEnabled = () => false) {
     levelGround: lg === "on" || (lg === "auto" && !!suiteEnabled("level-ground")),
     healingPrompt: get(SETTINGS.healingPrompt, "unsure"),
     redirect: get(SETTINGS.redirectSystemActions, true) !== false,
-    // Read live: Trueworld's PC-rules dial is another feature's setting, and
-    // changing it never clears these cached dials.
+    // Read live: Trueworld's dials are another feature's settings, and changing
+    // them never clears these cached dials. Its World Ladder DCs and Assurance
+    // apply whenever it is on; its Treat Wounds roll only under its PC rules.
     get trueworld() {
+      return !!suiteEnabled("trueworld");
+    },
+    get trueworldHeal() {
       return !!suiteEnabled("trueworld") && get(TW_SETTINGS.pcRules, true) !== false;
+    },
+    get trueworldScopedAssurance() {
+      return get(TW_SETTINGS.scopedAssurance, true) !== false;
     },
   };
 }

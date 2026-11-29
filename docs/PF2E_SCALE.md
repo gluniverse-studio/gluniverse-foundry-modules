@@ -196,7 +196,7 @@ otherwise, from `actor.system.attributes.adjustment`.
 | Abilities | `_source.system.abilities.{str..cha}.mod` | none |
 | Skills | `_source.system.skills[slug].base`; lore items `system.mod.value` | `+2a` |
 | Strike attack | each `melee` item, `_source.system.bonus.value` | `+2a` |
-| Strike damage | `await action.damage({ getFormula: true })` on `actor.system.actions[i]` (the call the PF2e HUD already makes), averaged; fallback: the item's stored `system.damageRolls` summed, `+2a` on the first roll | in the formula |
+| Strike damage | `await action.damage({ getFormula: true })` on `actor.system.actions[i]` (the call the PF2e HUD already makes), averaged. PF2e 8.7 returns it in words (`1d4 bludgeoning + 1 fire`; bleed counts as persistent). This is the one prepared number: it keeps rule-element riders the stored rolls lack, so a damage effect on the creature (enfeebled, a status bonus) moves it. Fallback: the item's stored `system.damageRolls` summed, `+2a` on the first roll | in the formula |
 | Strike facts | `item.isRanged`, traits `system.traits.value` (`agile`) | — |
 | Spell DC, spell attack | each `spellcastingEntry` item, `_source.system.spelldc.dc` and `.value`; skip an entry with no DC (rituals) | `+2a` |
 | Resistances, weaknesses | `_source.system.attributes.resistances` / `.weaknesses`, `{ type, value }` | none |
