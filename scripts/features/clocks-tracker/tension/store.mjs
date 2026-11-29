@@ -1,0 +1,99 @@
+/**
+ * The Tension Clock's store: the only reader and writer of its world setting
+ * and scene flags.
+ *
+ * The clock is one world setting, `tension.state`, read back through the
+ * model's normalizer (so a hand-edited or half-written value still draws a
+ * clock) and written by the ACTIVE GM only — a player's client, or a second GM,
+ * never writes it. A setting write replaces the whole value, so nothing merges.
+ *
+ * Per scene: the default Active Clock, the GM's hide and the per-Severity
+ * RollTable overrides, as flags. The tables are an object, and a plain nested
+ * update merges, so a cleared Severity would survive; they are written as a
+ * forced replacement (v14 `ForcedReplacement`, v13 `==key`).
+ */
+
+import { SUITE_ID } from "../../../core/const.mjs";
+import { CLOCKS, SEVERITIES, TN_FLAGS, TN_SETTINGS, tableSetting } from "./const.mjs";
+import { normalizeState } from "./model.mjs";
+
+const get = (key, fallback) => {
+  try { return game.settings.get(SUITE_ID, key); } catch { return fallback; }
+};
+
+/** The active GM's client is the only one that writes. */
+export function isActiveGM(user = game.user) {
+  return !!user?.isGM && game.users?.activeGM?.id === user.id;
+}
+
+/** The clock as it stands, normalized. */
+export function readState() {
+  return normalizeState(get(TN_SETTINGS.state, null), game.time?.worldTime ?? 0);
+}
+
+/** Replace the clock (active GM only; refused anywhere else). */
+export async function writeState(state) {
+  if (!isActiveGM()) return false;
+  await game.settings.set(SUITE_ID, TN_SETTINGS.state, normalizeState(state, game.time?.worldTime ?? 0));
+  return true;
+}
+
+export const secretRoll = () => !!get(TN_SETTINGS.secretRoll, false);
+export const chatLineOn = () => !!get(TN_SETTINGS.chatLine, true);
+
+/* ------------------------------ scene flags ----------------------------- */
+
+const flag = (scene, key) => {
+  try { return scene?.getFlag?.(SUITE_ID, key); } catch { return undefined; }
+};
+
+/** A scene's default Active Clock, or null when it sets none. */
+export function sceneClock(scene) {
+  const v = flag(scene, TN_FLAGS.clock);
+  return CLOCKS.includes(v) ? v : null;
+}
+
+/** Whether the GM hid the HUD from players on this scene. */
+export function sceneHidden(scene) {
+  return flag(scene, TN_FLAGS.hidden) === true;
+}
+
+/** The scene's own RollTable UUIDs, per Severity (blank = use the world's). */
+export function sceneTables(scene) {
+  const raw = flag(scene, TN_FLAGS.tables);
+  return Object.fromEntries(SEVERITIES.map((s) => [s, typeof raw?.[s] === "string" ? raw[s].trim() : ""]));
+}
+
+/** The world's RollTable UUIDs, per Severity. */
+export function worldTables() {
+  return Object.fromEntries(SEVERITIES.map((s) => [s, String(get(tableSetting(s), "") ?? "").trim()]));
+}
+
+/** The RollTable UUID for a Severity on a scene: the scene's, else the world's, else "". */
+export function tableFor(severity, scene) {
+  return sceneTables(scene)[severity] || worldTables()[severity] || "";
+}
+
+export async function setSceneClock(scene, clock) {
+  if (!scene || !game.user?.isGM) return;
+  if (CLOCKS.includes(clock)) await scene.setFlag(SUITE_ID, TN_FLAGS.clock, clock);
+  else await scene.unsetFlag(SUITE_ID, TN_FLAGS.clock);
+}
+
+export async function setSceneHidden(scene, hidden) {
+  if (!scene || !game.user?.isGM) return;
+  if (hidden) await scene.setFlag(SUITE_ID, TN_FLAGS.hidden, true);
+  else await scene.unsetFlag(SUITE_ID, TN_FLAGS.hidden);
+}
+
+/** Replace the scene's tables whole, so a cleared Severity does not survive the merge. */
+export async function setSceneTables(scene, tables) {
+  if (!scene || !game.user?.isGM) return;
+  const clean = Object.fromEntries(SEVERITIES.map((s) => [s, typeof tables?.[s] === "string" ? tables[s].trim() : ""]));
+  const path = `flags.${SUITE_ID}.${TN_FLAGS.tables}`;
+  const O = globalThis.foundry?.data?.operators;
+  const upd = {};
+  if (O?.ForcedReplacement) upd[path] = O.ForcedReplacement.create(clean);
+  else { const i = path.lastIndexOf("."); upd[`${path.slice(0, i)}.==${path.slice(i + 1)}`] = clean; }
+  await scene.update(upd);
+}
