@@ -23,7 +23,15 @@ export const CARD_BOX = Object.freeze({
   active:  Object.freeze({ w: 350, h: 96, strip: 166 }),
   boss:    Object.freeze({ w: 300, h: 64, strip: 134 }),
   delayed: Object.freeze({ w: 262, h: 40, strip: 118 }),
-  down:    Object.freeze({ w: 236, h: 28, strip: 84 })
+  down:    Object.freeze({ w: 236, h: 28, strip: 84 }),
+  // A boss's other sizes: the Supreme tier, an extra turn (either tier), and
+  // each of them on its turn. Rows of the same table so the eye band is
+  // composed for the box the row is really drawn in.
+  bossSupreme:       Object.freeze({ w: 312, h: 72, strip: 138 }),
+  bossExtra:         Object.freeze({ w: 292, h: 56, strip: 132 }),
+  activeBoss:        Object.freeze({ w: 350, h: 104, strip: 166 }),
+  activeBossSupreme: Object.freeze({ w: 350, h: 110, strip: 166 }),
+  activeBossExtra:   Object.freeze({ w: 350, h: 100, strip: 166 })
 });
 
 /** How far the eye strip runs past the slab's end, fading, toward the screen edge. */
@@ -54,6 +62,22 @@ export const NO_HEAD_BAND = 0.22;
 export const MAX_UPSCALE = 2;
 
 const STRIP_OF = Object.freeze({ normal: CARD_BOX.normal, expanded: CARD_BOX.active });
+
+/**
+ * The two boxes one card's eye band is composed for: the row it rests in and
+ * the row it takes on its turn. The order is `cardKind`'s: down, then delayed,
+ * then a boss by tier. Without it every row was framed for the ordinary box,
+ * and the eye line sat high on a boss and low in the dock.
+ */
+export function stripBoxes(card = {}) {
+  const tier = !card.boss ? "" : card.bossTurn ? "Extra" : card.boss.tier === "supreme" ? "Supreme" : "";
+  const expanded = card.boss ? CARD_BOX[`activeBoss${tier}`] : CARD_BOX.active;
+  const normal = card.defeated ? CARD_BOX.down
+    : card.delayed ? CARD_BOX.delayed
+    : card.boss ? CARD_BOX[`boss${tier}`]
+    : CARD_BOX.normal;
+  return { normal, expanded };
+}
 const round1 = n => Math.round(n * 10) / 10;
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
@@ -68,10 +92,18 @@ const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
  * found (`k: "n"`) the band is the top of the art. Null only when the entry has
  * no size, which leaves the stylesheet's default frame in charge.
  *
+ * The mask centre is stated where the stylesheet applies it: on the portrait's
+ * own box, BEFORE its `scale()`. The head's place on screen is taken back
+ * through that scale about the crop point, or the mask lands `scale` times too
+ * far from it and fades the face it was centred for.
+ *
  * @param {object|null|undefined} entry
- * @param {{dpr?: number}} [options] device pixels per CSS px, for the upscale bound
+ * @param {{dpr?: number, edge?: "left"|"right", boxes?: {normal: object, expanded: object}}} [options]
+ *   device pixels per CSS px, for the upscale bound; the rail's edge (the bleed
+ *   and the cut swap sides on a left rail, and the art is never mirrored, so the
+ *   crop moves instead); and the card's two boxes (`stripBoxes`).
  */
-export function eyeFrames(entry, { dpr = 1 } = {}) {
+export function eyeFrames(entry, { dpr = 1, edge = "right", boxes = STRIP_OF } = {}) {
   if (!entry || !(entry.w > 0) || !(entry.h > 0)) return null;
   const subject = entry.k === "s"
     ? entry
@@ -80,19 +112,24 @@ export function eyeFrames(entry, { dpr = 1 } = {}) {
       : null;
   const head = subject ? headBox(subject) : null;
   const frames = { mask: {} };
-  for (const [mode, box] of Object.entries(STRIP_OF)) {
+  for (const mode of ["normal", "expanded"]) {
+    const box = boxes[mode] ?? STRIP_OF[mode];
     const { strip: stripW, h: stripH } = box;
     const shot = EYE_FRAMES[mode];
     let crop = subject ? cropFor(subject, { aspect: stripW / stripH, ...shot }, { eyes: true }) : null;
     if (crop) crop = boundUpscale(crop, shot.eyeLine, entry, stripH * dpr);
     else crop = topBand(entry, stripW / stripH);
     const wrapW = stripW + STRIP_BLEED;
-    const placement = coverPlacement(bleedCrop(crop, stripW), entry.w, entry.h, wrapW, stripH);
+    const placement = coverPlacement(bleedCrop(crop, stripW, edge, entry.w), entry.w, entry.h, wrapW, stripH);
     frames[mode] = placement;
     const centre = head
       ? projectCover(placement, head.x + head.width / 2, head.y + head.height / 2, entry.w, entry.h, wrapW, stripH)
-      : { x: stripW * EYE_X, y: stripH / 2 };
-    frames.mask[mode] = { x: round1((centre.x / wrapW) * 100), y: round1((centre.y / stripH) * 100) };
+      : { x: eyeOffset(stripW, edge), y: stripH / 2 };
+    const local = (drawn, origin) => origin + (drawn - origin) / (placement.scale || 1);
+    frames.mask[mode] = {
+      x: round1(local((centre.x / wrapW) * 100, placement.x)),
+      y: round1(local((centre.y / stripH) * 100, placement.y))
+    };
   }
   return frames;
 }
@@ -132,16 +169,27 @@ function boundUpscale(crop, eyeLine, entry, devicePx) {
 }
 
 /**
- * The strip's crop, carried on into the bleed: the eyes move from the crop's
- * centre to EYE_X of the strip, and the crop runs on to the wrap's faded end.
+ * How far into the wrap (strip plus bleed) the eyes' midpoint sits, in CSS px
+ * from the wrap's left. On a right rail the strip leads and the bleed trails;
+ * on a left rail the bleed is on the left and the cut eats the strip's right,
+ * so the eyes sit the same distance from the cut, measured the other way.
  */
-function bleedCrop(crop, stripW) {
-  return {
-    x: Math.max(0, crop.x - (EYE_X - 0.5) * crop.width),
-    y: crop.y,
-    width: crop.width * (stripW + STRIP_BLEED) / stripW,
-    height: crop.height
-  };
+function eyeOffset(stripW, edge) {
+  return edge === "left" ? STRIP_BLEED + (1 - EYE_X) * stripW : EYE_X * stripW;
+}
+
+/**
+ * The strip's crop, carried on into the bleed: the eyes move from the crop's
+ * centre to their place in the wrap, and the crop runs on to the wrap's faded
+ * end. The art is never mirrored; only where the window sits on it changes.
+ */
+function bleedCrop(crop, stripW, edge = "right", imageW = Infinity) {
+  const perPx = crop.width / stripW;
+  const width = (stripW + STRIP_BLEED) * perPx;
+  const x = crop.x + crop.width / 2 - eyeOffset(stripW, edge) * perPx;
+  // Held inside the art on the cut's side only; the far end may run out under
+  // the bleed's fade, where the strip's bed shows instead.
+  return { x: edge === "left" ? Math.min(imageW - width, x) : Math.max(0, x), y: crop.y, width, height: crop.height };
 }
 
 /* ── Hit points ──────────────────────────────────────────────────────────── */

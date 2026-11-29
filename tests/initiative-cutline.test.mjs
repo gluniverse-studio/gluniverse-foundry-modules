@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import {
-  CARD_BOX, EYE_FRAMES, EYE_X, STRIP_BLEED, cardKind, eyeFrames, hpReading, hpTone, mayReadHp, medallion, medallionKind
+  CARD_BOX, EYE_FRAMES, EYE_X, STRIP_BLEED, cardKind, eyeFrames, hpReading, hpTone, mayReadHp, medallion, medallionKind,
+  stripBoxes
 } from "../scripts/features/initiative/cutline.mjs";
 import { projectCover } from "../scripts/core/face-frame-math.mjs";
 
@@ -32,6 +33,52 @@ test("the eye line sits on the same line of every row, whatever the art", () => 
       if (mode === "normal") assert.ok(Math.abs(point.x - BOX[mode].strip * EYE_X) < 1.5, `${mode}: eyes at ${point.x}`);
       else assert.ok(point.x > BOX[mode].strip * 0.3 && point.x < BOX[mode].strip * 0.75, `${mode}: eyes at ${point.x}`);
     }
+  }
+});
+
+test("every row is framed for the box it is drawn in, on the edge the rail is on", () => {
+  // Art wide enough for every band: a crop wider than the art is held inside it and may drift.
+  const entry = { k: "s", w: 872, h: 1472, b: [0.34, 0.06, 0.30, 0.20], e: [0.50, 0.17] };
+  const rows = [
+    {}, { delayed: true }, { defeated: true },
+    { boss: { tier: "greater" } }, { boss: { tier: "supreme" } }, { boss: { tier: "supreme" }, bossTurn: { index: 2, of: 3 } },
+    // cardKind's order: a boss that is delayed or down takes that row's box.
+    { boss: { tier: "supreme" }, delayed: true }, { boss: { tier: "greater" }, defeated: true }
+  ];
+  assert.equal(stripBoxes(rows[6]).normal, CARD_BOX.delayed);
+  assert.equal(stripBoxes(rows[7]).normal, CARD_BOX.down);
+  assert.equal(stripBoxes(rows[4]).expanded, CARD_BOX.activeBossSupreme);
+  for (const card of rows) {
+    const boxes = stripBoxes(card);
+    for (const edge of ["right", "left"]) {
+      const frames = eyeFrames(entry, { edge, boxes });
+      for (const mode of ["normal", "expanded"]) {
+        const box = boxes[mode];
+        const wrap = box.strip + STRIP_BLEED;
+        const eye = projectCover(frames[mode], entry.e[0] * entry.w, entry.e[1] * entry.h, entry.w, entry.h, wrap, box.h);
+        assert.ok(Math.abs(eye.y - box.h * EYE_FRAMES[mode].eyeLine) < 1.5, `${JSON.stringify(card)} ${edge} ${mode}: eye line at ${eye.y} of ${box.h}`);
+        // The same distance from the cut on either rail: the bleed swaps sides, the art does not flip.
+        // (At rest; the open band's crop can be wider than the art, and is held inside it.)
+        const fromCut = edge === "left" ? wrap - eye.x : eye.x;
+        if (mode === "normal") assert.ok(Math.abs(fromCut - box.strip * EYE_X) < 1.5, `${JSON.stringify(card)} ${edge} ${mode}: eyes ${fromCut} from the cut`);
+      }
+    }
+  }
+});
+
+test("a boss's mask is centred on its head as drawn, through the portrait's own scale", () => {
+  const entry = { k: "s", w: 872, h: 1472, b: [0.34, 0.06, 0.30, 0.20], e: [0.50, 0.17] };
+  const boxes = stripBoxes({ boss: { tier: "greater" } });
+  const frames = eyeFrames(entry, { boxes });
+  for (const mode of ["normal", "expanded"]) {
+    const box = boxes[mode];
+    const wrap = box.strip + STRIP_BLEED;
+    const head = projectCover(frames[mode], (entry.b[0] + entry.b[2] / 2) * entry.w, (entry.b[1] + entry.b[3] / 2) * entry.h, entry.w, entry.h, wrap, box.h);
+    assert.ok(frames[mode].scale > 1.2, "the band is a real enlargement, so a mask stated after the scale would miss");
+    // The sheet applies the mask on the image's box and then scales that box about the crop point.
+    const drawn = (local, origin) => origin + (local - origin) * frames[mode].scale;
+    assert.ok(Math.abs(drawn(frames.mask[mode].x, frames[mode].x) - (head.x / wrap) * 100) < 0.5 * frames[mode].scale, `${mode}: mask x`);
+    assert.ok(Math.abs(drawn(frames.mask[mode].y, frames[mode].y) - (head.y / box.h) * 100) < 0.5 * frames[mode].scale, `${mode}: mask y`);
   }
 });
 
@@ -122,6 +169,21 @@ test("the sheet states the boxes cutline.mjs composes for", () => {
   assert.equal(px(rule(".gluni-card--delayed"), "--gluni-strip"), CARD_BOX.delayed.strip);
   assert.equal(px(rule(".gluni-card--delayed"), "width"), CARD_BOX.delayed.w);
   assert.equal(px(rule(".gluni-card--boss:not(.gluni-card--active)"), "width"), CARD_BOX.boss.w);
+  // A boss's other rows, which the eye band is composed for too.
+  assert.equal(px(rule(".gluni-card--boss-supreme .gluni-card-surface"), "min-height"), CARD_BOX.bossSupreme.h);
+  assert.equal(px(rule(".gluni-card--boss-supreme"), "--gluni-strip"), CARD_BOX.bossSupreme.strip);
+  assert.equal(px(rule(".gluni-card--boss-supreme:not(.gluni-card--active)"), "width"), CARD_BOX.bossSupreme.w);
+  assert.equal(px(css.slice(css.indexOf("\n.gluni-card--boss-extra .gluni-card-surface,")), "min-height"), CARD_BOX.bossExtra.h);
+  assert.equal(px(css.slice(css.indexOf("\n.gluni-card--boss-extra,\n")), "--gluni-strip"), CARD_BOX.bossExtra.strip);
+  assert.equal(px(rule(".gluni-card--active.gluni-card--boss .gluni-card-surface"), "min-height"), CARD_BOX.activeBoss.h);
+  assert.equal(px(rule(".gluni-card--active.gluni-card--boss-supreme .gluni-card-surface"), "min-height"), CARD_BOX.activeBossSupreme.h);
+  assert.equal(px(css.slice(css.indexOf("\n.gluni-card--active.gluni-card--boss-extra .gluni-card-surface,")), "min-height"), CARD_BOX.activeBossExtra.h);
+  // cardKind's order holds in the sheet: a delayed or fallen boss keeps that row's box.
+  const boss = ":is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme";
+  assert.equal(px(rule(`.gluni-card--delayed${boss}:not(.gluni-card--active)) .gluni-card-surface`), "min-height"), CARD_BOX.delayed.h);
+  assert.equal(px(rule(`.gluni-card--delayed${boss}:not(.gluni-card--active))`), "--gluni-strip"), CARD_BOX.delayed.strip);
+  assert.equal(px(rule(`.gluni-card--defeated:not(.gluni-card--active)${boss}) .gluni-card-surface`), "min-height"), CARD_BOX.down.h);
+  assert.equal(px(rule(`.gluni-card--defeated:not(.gluni-card--active)${boss})`), "--gluni-strip"), CARD_BOX.down.strip);
   assert.match(css, new RegExp(`--gluni-card-w:\\s*${CARD_BOX.normal.w}px`));
   assert.match(css, new RegExp(`--gluni-rail-w:\\s*${CARD_BOX.active.w}px`));
   assert.match(css, new RegExp(`--gluni-bleed:\\s*${STRIP_BLEED}px`));
