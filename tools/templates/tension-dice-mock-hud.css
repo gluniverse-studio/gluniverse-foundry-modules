@@ -1,0 +1,256 @@
+/* Tension Dice preview — a STAND-IN HUD. Not shipped, not loaded by Foundry.
+ * This is the approved look-dev draft's dial and bar (shape A+), kept only so tools/tension-dice-preview.mjs has
+ * Sockets to hand the shipped dice module and a dial to recoil. The real HUD is apps/hud.js with
+ * styles/clocks-tracker-tension.css. */
+.tn {
+  position: absolute; font-family: var(--gl-is-font); color: var(--gl-is-text); font-size: var(--gl-is-t-body); line-height: 1.2;
+  -webkit-font-smoothing: antialiased; box-sizing: border-box;
+  --tn-tone: var(--gl-is-ink-6); --tn-wash: 0%; --tn-hatchc: var(--gl-is-ink-5); --tn-railc: var(--gl-is-line-strong); --tn-edgec: var(--gl-is-line-strong);
+  --tn-slab: var(--gl-is-ink-0);
+  filter: drop-shadow(0 14px 22px rgb(var(--gl-tint-dark) / 0.5)) drop-shadow(0 1px 2px rgb(var(--gl-tint-dark) / 0.7));
+}
+.tn * { box-sizing: border-box; }
+/* the heat ladder: paper, then ember, then signal red at six */
+.tn.n1 { --tn-tone: var(--gl-is-faint); }
+.tn.n2 { --tn-tone: var(--gl-is-dim); }
+.tn.n3 { --tn-tone: color-mix(in oklab, var(--gl-is-ember) 58%, var(--gl-is-dim)); --tn-wash: 0%; --tn-railc: var(--tn-tone); --tn-edgec: color-mix(in srgb, var(--tn-tone) 55%, transparent); }
+.tn.n4 { --tn-tone: var(--gl-is-ember); --tn-wash: 5%; --tn-railc: var(--tn-tone); --tn-edgec: color-mix(in srgb, var(--tn-tone) 70%, transparent); --tn-hatchc: color-mix(in oklab, var(--gl-is-ember) 50%, var(--gl-is-ink-4)); }
+.tn.n5 { --tn-tone: color-mix(in oklab, var(--gl-is-ember) 45%, var(--gl-is-red)); --tn-wash: 9%; --tn-railc: var(--tn-tone); --tn-edgec: var(--tn-tone); --tn-hatchc: var(--gl-is-red); }
+.tn.n6 { --tn-tone: var(--gl-is-red); --tn-wash: 30%; --tn-railc: var(--tn-tone); --tn-edgec: var(--tn-tone); --tn-hatchc: var(--gl-is-red); --tn-slab: color-mix(in srgb, var(--gl-is-red) 15%, var(--gl-is-ink-0)); }
+
+/* ═══ the dial ═══ */
+.tn-dial { position: absolute; }
+.tn-dial > svg { position: absolute; left: 0; top: 0; display: block; overflow: visible; }
+.tn-ground { fill: var(--gl-is-ink-1); }
+.tn-wash { fill: color-mix(in srgb, var(--tn-tone) var(--tn-wash), transparent); }
+.tn-moatplate { fill: var(--gl-is-ink-0); stroke: var(--gl-is-line-strong); stroke-width: 1; }
+.tn-tick { stroke: var(--gl-is-ink-6); stroke-width: 1; fill: none; }
+.tn-tick-major { stroke: var(--gl-is-faint); stroke-width: 1.5; }
+.tn-track { fill: none; stroke: var(--gl-is-line); stroke-width: 1; }
+.tn-edge { fill: none; stroke: var(--tn-edgec); stroke-width: 1; }
+.n5 .tn-edge, .n6 .tn-edge { stroke-width: 2; }
+.tn-hatchline { fill: var(--tn-hatchc); }
+.tn-north { fill: var(--gl-is-paper); }
+
+.tn-body { fill: var(--gl-is-ink-3); }
+.tn-ring { fill: none; stroke: var(--gl-is-paper); stroke-width: 1.5; }
+.tn-lip { fill: none; stroke: var(--gl-is-ink-5); }
+.tn-mark { color: var(--gl-is-dim); }
+.tn-seg.is-sixth .tn-body { fill: var(--gl-is-ink-0); stroke: var(--gl-is-line-strong); stroke-width: 1; }
+.tn-seg.is-passed .tn-lip, .tn-seg.is-full .tn-lip { stroke: var(--tn-tone); }
+.tn-seg.is-current .tn-lip { stroke: var(--gl-is-paper); }
+/* Hourly face: a passed stretch is a slab of the heat tone; the one in progress is armed */
+.face-hourly .tn-seg.is-passed .tn-body, .tn:is(.face-hourly, .heat-slab) .tn-seg.tn-seg.is-full .tn-body { fill: var(--tn-tone); stroke: none; }
+.face-hourly .tn-seg.is-current .tn-body { fill: var(--gl-is-ink-4); }
+.n5 .tn-seg.is-current.is-sixth .tn-ring { stroke: var(--gl-is-red); }
+.n5 .tn-seg.is-current.is-sixth .tn-lip { stroke: var(--gl-is-red); }
+.face-hourly.n5 .tn-seg.is-current.is-sixth .tn-body { fill: var(--gl-is-ink-0); }
+/* Daily face: every Watch carries its Light as a shade; the current one is lit; passed ones burn down */
+.face-daily .tn-seg.l-daylight .tn-body { fill: var(--gl-is-ink-5); }
+.face-daily .tn-seg.l-twilight .tn-body { fill: var(--gl-is-ink-3); }
+.face-daily .tn-seg.l-darkness .tn-body { fill: var(--gl-is-ink-0); stroke: var(--gl-is-line-strong); stroke-width: 1; }
+.heat-slab.face-daily .tn-seg.is-passed .tn-body { fill: var(--tn-tone); stroke: none; }
+.heat-slab.face-daily .tn-seg.is-passed .tn-mark { color: var(--gl-is-on-slab); opacity: 0.62; }
+.tn.is-flash .tn-seg .tn-body { fill: var(--gl-is-paper); }
+.tn.is-flash .tn-seg .tn-lip { stroke: var(--gl-is-paper); }
+/* contact: for the hitstop the segment a die has just closed, and its Socket, are struck paper */
+.tn .tn-seg.tn-seg.is-hit .tn-body { fill: var(--gl-is-paper); stroke: none; }
+.tn .tn-seg.tn-seg.is-hit .tn-lip { stroke: var(--gl-is-paper); }
+.tn .tn-seg.is-hit .tn-mark { color: var(--gl-is-on-slab); opacity: 1; }
+.tn .tn-socket.tn-socket.is-hit .tn-well { fill: var(--gl-is-paper); }
+.tn .tn-socket.tn-socket.is-hit .tn-wellline { stroke: var(--gl-is-paper); stroke-width: 2.5; }
+/* the sixth die's impact frame: the whole dial, two frames */
+.tn.is-strike .tn-seg.tn-seg.tn-seg .tn-body { fill: var(--gl-is-paper); stroke: none; }
+.tn.is-strike .tn-seg.tn-seg .tn-lip, .tn.is-strike .tn-edge { stroke: var(--gl-is-paper); }
+.tn.is-strike .tn-seg .tn-hatch { display: none; }
+.tn-dial { transform-origin: 50% 50%; will-change: transform; }
+.face-daily .tn-seg.is-current.l-daylight .tn-body { fill: var(--gl-is-paper); }
+.face-daily .tn-seg.is-current.l-twilight .tn-body { fill: var(--gl-is-steel); }
+.face-daily .tn-seg.is-current.l-darkness .tn-body { fill: var(--gl-is-ink-0); }
+.face-daily .tn-seg.is-current:is(.l-daylight, .l-twilight) .tn-mark { color: var(--gl-is-on-slab); }
+.face-daily .tn-seg.is-current:is(.l-daylight, .l-twilight) .tn-ring { display: none; }
+.face-daily .tn-seg.is-current.l-darkness .tn-mark { color: var(--gl-is-paper); }
+.heat-slab.face-daily .tn-seg.is-full .tn-mark { color: var(--gl-is-on-slab); }
+
+.tn-well { fill: var(--gl-is-ink-0); }
+.tn-wellline { fill: none; stroke: var(--gl-is-line-strong); stroke-width: 1; }
+.tn-welldepth { stroke: rgb(var(--gl-tint-dark) / 0.9); stroke-width: 2; fill: none; }
+.tn-socket.is-seated .tn-wellline { stroke: var(--tn-tone); stroke-width: 1.5; }
+.tn-socket.is-seated .tn-well { fill: color-mix(in srgb, var(--tn-tone) 16%, var(--gl-is-ink-0)); }
+.tn-seat { fill: none; stroke: var(--gl-is-ink-5); stroke-width: 1; }
+.tn-socket.is-next .tn-seat { stroke: var(--gl-is-faint); }
+.tn-corners { fill: none; stroke: var(--gl-is-paper); stroke-width: 1.5; }
+.n5 .tn-socket.is-sixth .tn-corners { stroke: var(--gl-is-red); stroke-width: 2; }
+.n5 .tn-socket.is-sixth .tn-wellline { stroke: var(--gl-is-red); }
+
+.tn-lockline { fill: var(--gl-is-paper); }
+.tn-shutter { opacity: 0.3; }
+.tn-hubdisc { fill: var(--gl-is-ink-0); stroke: var(--gl-is-line-strong); stroke-width: 1; }
+.tn-axle { fill: var(--gl-is-paper); }
+.tn-hand { stroke: var(--gl-is-paper); stroke-width: 1.5; fill: none; }
+.tn-hand-shade { stroke: var(--gl-is-ink-0); stroke-width: 4; fill: none; opacity: 0.85; }
+.tn-rimtab { stroke: var(--gl-is-ink-0); stroke-width: 1; paint-order: stroke; }
+.tn-rimtab.is-event { fill: var(--gl-is-amber); }
+.tn-rimtab.is-deadline { fill: var(--gl-is-red); }
+
+/* ═══ shared pieces ═══ */
+.tn-k { font-size: var(--gl-is-t-meta); font-weight: 700; line-height: 1; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gl-is-faint); white-space: nowrap; }
+.tn-sep { width: 1px; align-self: stretch; margin: 13px 0; background: var(--gl-is-line-strong); flex: none; }
+.tn-lm { display: block; }
+.tn-moon { position: relative; display: inline-block; width: 12px; height: 12px; border-radius: 50%; overflow: hidden; background: var(--gl-is-paper); margin-right: 6px; vertical-align: -2px; }
+.tn-moon i { position: absolute; top: -1px; width: 14px; height: 14px; border-radius: 50%; background: var(--gl-is-ink-0); }
+.tn-time { font-family: var(--gl-is-num); font-variant-numeric: tabular-nums; font-weight: 600; color: var(--gl-is-text); line-height: 1; }
+.tn-odds { font-family: var(--gl-is-num); font-variant-numeric: tabular-nums; font-size: var(--gl-is-t-meta); font-weight: 600; line-height: 1; color: var(--gl-is-dim); white-space: nowrap; display: inline-flex; gap: 5px; }
+.tn-odds b { font-weight: 600; color: var(--gl-is-text); }
+.tn-odds i { font-style: normal; color: var(--gl-is-faint); }
+.n4 .tn-odds b:last-child, .n5 .tn-odds b:last-child, .n6 .tn-odds b:last-child { color: var(--tn-tone); }
+/* the Light chip: a 115° wedge whose brightness is the Light */
+.tn-chip { display: inline-block; height: 16px; line-height: 16px; padding: 0 13px 0 7px; font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 7.5px) 100%, 0 100%); white-space: nowrap; }
+.tn-chip.l-daylight { background: var(--gl-is-paper); color: var(--gl-is-on-slab); }
+.tn-chip.l-twilight { background: var(--gl-is-steel); color: var(--gl-is-on-slab); }
+.tn-chip.l-darkness { background: var(--gl-is-ink-4); color: var(--gl-is-text); }
+/* event and deadline tabs */
+.tn-tab { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 11px 0 9px; font-size: var(--gl-is-t-meta); font-weight: 600; white-space: nowrap; color: var(--gl-is-text);
+  background: var(--gl-is-ink-1); box-shadow: inset 2px 0 0 var(--tn-tabc), inset 0 0 0 1px var(--gl-is-line-strong);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%); }
+.tn-tab.is-event { --tn-tabc: var(--gl-is-amber); } .tn-tab.is-deadline { --tn-tabc: var(--gl-is-red); }
+.tn-tab i { width: 5px; height: 5px; background: var(--tn-tabc); flex: none; transform: rotate(45deg); }
+.tn-tab b { font-weight: 600; } .tn-tab em { font-style: normal; color: var(--gl-is-dim); }
+/* buttons */
+.tn-btn { appearance: none; border: 0; margin: 0; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; font-family: inherit; font-size: var(--gl-is-t-body); font-weight: 600; line-height: 1; white-space: nowrap;
+  color: var(--gl-is-text); background: var(--gl-is-ink-2); box-shadow: inset 0 0 0 1px var(--gl-is-line-strong);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%); }
+.tn-btn i { font-size: var(--gl-is-t-meta); }
+.tn-btn.is-primary { background: var(--gl-is-paper); color: var(--gl-is-on-slab); box-shadow: none; font-weight: 700; }
+.tn-btn.is-ico { padding: 0; width: 28px; justify-content: center; }
+.tn-btn.on { background: var(--gl-is-ink-5); }
+.tn-btn[disabled] { opacity: var(--gl-is-disabled); }
+.tn-toggle { display: inline-flex; height: 28px; background: var(--gl-is-ink-0); box-shadow: inset 0 0 0 1px var(--gl-is-line-strong); padding: 2px; gap: 0; }
+.tn-toggle button { appearance: none; border: 0; margin: 0; height: 24px; padding: 0 9px; font: 600 var(--gl-is-t-body)/1 var(--gl-is-font); color: var(--gl-is-faint); background: transparent; }
+.tn-toggle button.on { background: var(--gl-is-ink-5); color: var(--gl-is-text); box-shadow: inset 0 -2px 0 var(--gl-is-paper); }
+/* the secondary menu */
+.tn-menu { position: absolute; width: 238px; padding: 8px; background: var(--gl-is-ink-1); box-shadow: inset 0 0 0 1px var(--gl-is-line-strong), 0 24px 64px var(--gl-is-shade);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%); display: flex; flex-direction: column; gap: 2px; z-index: 5; }
+.tn-menu-h { font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gl-is-faint); padding: 3px 6px 5px; }
+.tn-menu-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; margin-bottom: 4px; }
+.tn-menu-steps button { appearance: none; border: 0; height: 28px; font: 600 var(--gl-is-t-body)/1 var(--gl-is-font); color: var(--gl-is-text); background: var(--gl-is-ink-3); padding: 0;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%); }
+.tn-mi { appearance: none; border: 0; display: flex; align-items: center; gap: 9px; height: 28px; padding: 0 8px; font: 500 var(--gl-is-t-body)/1 var(--gl-is-font); color: var(--gl-is-text); background: transparent; text-align: left; }
+.tn-mi i { width: 14px; text-align: center; font-size: var(--gl-is-t-meta); color: var(--gl-is-dim); }
+.tn-mi kbd { margin-left: auto; font: 600 var(--gl-is-t-meta)/1 var(--gl-is-num); color: var(--gl-is-faint); }
+.tn-mi.is-warn { color: var(--gl-is-ember); box-shadow: inset 2px 0 0 var(--gl-is-ember); background: var(--gl-is-ink-2); } .tn-mi.is-warn i { color: var(--gl-is-ember); }
+.tn-menu-rule { height: 1px; background: var(--gl-is-line); margin: 4px 0; }
+/* combat: the clock dims and locks, and keeps its dice */
+.tn.is-combat .tn-dial > svg, .tn.is-combat .tn-hub { filter: saturate(0.12) brightness(0.52); }
+.tn.is-combat .tn-bar { --tn-railc: var(--gl-is-line-strong); }
+.tn.is-combat .tn-right > *, .tn.is-combat .tn-flag > * { opacity: 0.45; }
+.tn-lock { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); height: 26px; display: flex; align-items: center; gap: 7px; padding: 0 20px 0 18px; white-space: nowrap;
+  background: var(--gl-is-ink-0); clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); z-index: 4; }
+.tn-lock::before { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--gl-is-paper), var(--gl-is-paper)) top / 100% 1px no-repeat, linear-gradient(var(--gl-is-paper), var(--gl-is-paper)) bottom / 100% 1px no-repeat; opacity: 0.55; }
+.tn-lock i { font-size: var(--gl-is-t-meta); color: var(--gl-is-paper); }
+.tn-lock b { font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gl-is-paper); }
+.tn-lock span { font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--gl-is-dim); }
+
+/* weather: the shipped shader strip, in its place */
+.tn-wx { position: absolute; pointer-events: none; overflow: hidden; }
+.tn-wx-scrim { position: absolute; pointer-events: none; }
+
+/* ═══ shape A ═══ */
+.tn-A .tn-bar { position: absolute; left: 0; top: 0; width: var(--tn-w); height: 58px; background: var(--tn-slab); overflow: hidden;
+  clip-path: polygon(27px 0, 100% 0, calc(100% - 27px) 100%, 0 100%);
+  -webkit-mask-image: radial-gradient(circle at var(--tn-cx) var(--tn-cy), transparent calc(var(--tn-bite) - 0.5px), #000 calc(var(--tn-bite) + 0.5px)); mask-image: radial-gradient(circle at var(--tn-cx) var(--tn-cy), transparent calc(var(--tn-bite) - 0.5px), #000 calc(var(--tn-bite) + 0.5px)); }
+.tn-A .tn-bar::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--gl-is-line-strong); }
+.tn-A .tn-rail { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--tn-railc); }
+.tn-A .tn-biteline { position: absolute; left: calc(var(--tn-cx) - var(--tn-bite) - 3.5px); top: calc(var(--tn-cy) - var(--tn-bite) - 3.5px); width: calc(var(--tn-bite) * 2 + 7px); height: calc(var(--tn-bite) * 2 + 7px); border-radius: 50%; border: 1px solid var(--gl-is-line-strong); }
+.tn-tab.is-more { padding: 0 9px 0 8px; }
+.tn-A.n5 .tn-rail, .tn-A.n6 .tn-rail { height: 3px; }
+.tn-A .tn-wx { left: 0; top: 0; width: 330px; height: 58px;
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 34%, rgb(0 0 0 / 0.4) 62%, transparent 100%); mask-image: linear-gradient(90deg, #000 0, #000 34%, rgb(0 0 0 / 0.4) 62%, transparent 100%); }
+.tn-A .tn-wx-scrim { left: 0; top: 0; width: 330px; height: 58px;
+  background: linear-gradient(90deg, rgb(var(--gl-tint-dark) / 0.5) 0%, rgb(var(--gl-tint-dark) / 0.3) 40%, transparent 80%); }
+.tn-A .tn-wing { position: absolute; top: 1px; height: 57px; display: flex; align-items: center; gap: 11px; }
+.tn-A .tn-left { left: 34px; width: 290px; }
+.tn-A .tn-right { left: var(--tn-wingr); width: 276px; }
+.tn-grip { display: flex; flex-direction: column; gap: 3px; flex: none; margin: 0 -2px 0 -4px; } .tn-grip i { width: 3px; height: 3px; background: var(--gl-is-faint); }
+.tn-date { display: flex; flex-direction: column; gap: 3px; text-shadow: 0 1px 2px rgb(var(--gl-tint-dark) / 0.75); }
+.tn-date .tn-k { color: var(--gl-is-text); }
+.tn-date .tn-d { font-size: 17px; font-weight: 750; letter-spacing: -0.01em; line-height: 1.05; white-space: nowrap; }
+.tn-date .tn-d sup { font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--gl-is-dim); }
+.tn-date .tn-sub { font-size: var(--gl-is-t-meta); font-weight: 500; line-height: 1.1; color: var(--gl-is-dim); white-space: nowrap; }
+.tn-wxblock { display: flex; align-items: center; gap: 8px; min-width: 0; text-shadow: 0 1px 2px rgb(var(--gl-tint-dark) / 0.75); }
+.tn-wxico { width: 26px; height: 26px; display: grid; place-items: center; flex: none; background: var(--gl-is-ink-2); box-shadow: inset 0 0 0 1px var(--gl-is-line-strong); font-size: 12px; color: var(--tn-wxc, var(--gl-is-paper));
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%); }
+.tn-wxtext { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tn-wxtext b { font-size: var(--gl-is-t-lead); font-weight: 600; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tn-wxtext em { font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 500; line-height: 1; color: var(--gl-is-dim); }
+.wx-ominous .tn-wxico, .wx-ominous .tn-wxtext em i { color: var(--gl-is-red); }
+.tn-watch { display: flex; align-items: center; gap: 10px; }
+.tn-watchmark { width: 38px; height: 38px; display: grid; place-items: center; flex: none; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%); }
+.tn-watchmark.l-daylight { background: var(--gl-is-paper); color: var(--gl-is-on-slab); }
+.tn-watchmark.l-twilight { background: var(--gl-is-steel); color: var(--gl-is-on-slab); }
+.tn-watchmark.l-darkness { background: var(--gl-is-ink-3); color: var(--gl-is-paper); box-shadow: inset 0 0 0 1px var(--gl-is-line-strong); }
+.tn-watchtext { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.tn-watchtext b { font-size: 20px; font-weight: 750; letter-spacing: -0.01em; line-height: 1; white-space: nowrap; }
+.tn-gmread { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
+.tn-gmread .tn-time { font-size: 26px; }
+.tn-then { display: flex; flex-direction: column; gap: 6px; }
+.tn-thenrow { display: flex; align-items: center; gap: 6px; color: var(--gl-is-dim); } .tn-thenrow b { font-size: var(--gl-is-t-lead); font-weight: 600; color: var(--gl-is-text); line-height: 1; }
+.tn-A .tn-under { position: absolute; top: 64px; height: 28px; display: flex; gap: 3px; align-items: center; }
+.tn-A .tn-under-l { right: var(--tn-under); justify-content: flex-end; }
+.tn-A .tn-under-r { left: var(--tn-under); }
+.tn-A .tn-under-r .tn-toggle { margin-right: 0; }
+.tn-A .tn-under-r .tn-tab { margin-left: 5px; height: 28px; }
+.tn-A .tn-under .tn-tab { height: 28px; }
+.tn-A.is-gm .tn-under-r .tn-tab.is-more { display: none; }
+.tn-A.is-gm .tn-under-r .tn-tab b { max-width: 112px; overflow: hidden; text-overflow: ellipsis; }
+.tn-A.is-gm .tn-under-r .tn-tab em { display: none; }
+.tn-A .tn-menu { left: 62px; top: 34px; }
+
+/* ═══ shape B ═══ */
+.tn-bezel { fill: var(--tn-slab); }
+.tn-bezel-line { fill: none; stroke: var(--tn-railc); stroke-width: 1; }
+.n5 .tn-bezel-line, .n6 .tn-bezel-line { stroke-width: 2; }
+.tn-arc { font-family: var(--gl-is-font); font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; fill: var(--gl-is-dim); }
+.tn-arc.is-ominous .tn-arcico { fill: var(--gl-is-red); }
+.tn-arcico { font-family: "Font Awesome 7 Pro"; font-weight: 900; letter-spacing: 0; fill: var(--gl-is-paper); }
+.tn-arc-name { font-size: 13px; font-weight: 800; font-stretch: 110%; letter-spacing: 0.12em; fill: var(--gl-is-text); }
+.tn-arc-light { font-size: 11px; font-weight: 600; font-stretch: 100%; letter-spacing: 0.1em; fill: var(--gl-is-dim); }
+.tn-B .tn-over { pointer-events: none; }
+.tn-hub { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 50%; overflow: hidden; background: var(--gl-is-ink-0); box-shadow: inset 0 0 0 1px var(--gl-is-line-strong);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.tn-hub .tn-wx { inset: 0; border-radius: 50%; }
+.tn-hub .tn-wx-scrim { inset: 0; border-radius: 50%; background: radial-gradient(circle, rgb(var(--gl-tint-dark) / 0.5) 0%, rgb(var(--gl-tint-dark) / 0.15) 75%); box-shadow: inset 0 0 0 1px var(--gl-is-line-strong); }
+.tn-hubmark { position: relative; color: var(--gl-is-paper); filter: drop-shadow(0 1px 2px rgb(var(--gl-tint-dark) / 0.9)); }
+.tn-hub .tn-time { position: relative; font-size: 13px; text-shadow: 0 1px 2px rgb(var(--gl-tint-dark) / 0.9); }
+.tn-cplate { fill: var(--gl-is-ink-1); stroke: var(--gl-is-line-strong); stroke-width: 1; }
+.tn-ctext { font-family: var(--gl-is-font); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; fill: var(--gl-is-text); }
+.tn-cbtn.is-primary .tn-cplate { fill: var(--gl-is-paper); stroke: none; } .tn-cbtn.is-primary .tn-ctext { fill: var(--gl-is-on-slab); font-weight: 800; }
+.tn-cbtn.is-tog .tn-cplate { fill: var(--gl-is-ink-0); } .tn-cbtn.is-tog .tn-ctext { fill: var(--gl-is-faint); }
+.tn-cbtn.is-tog.on .tn-cplate { fill: var(--gl-is-ink-5); } .tn-cbtn.is-tog.on .tn-ctext { fill: var(--gl-is-text); }
+.tn-cbtn.is-ico .tn-ctext { letter-spacing: 0; font-weight: 900; } .tn-cbtn.is-ico.on .tn-cplate { fill: var(--gl-is-ink-5); }
+.tn-cbtn.is-disabled { opacity: var(--gl-is-disabled); }
+.tn-flag { position: absolute; left: 214px; top: 62px; width: 190px; height: 40px; padding-left: 48px; display: flex; flex-direction: column; justify-content: center; gap: 5px;
+  background: var(--gl-is-ink-0); clip-path: polygon(0 0, 100% 0, calc(100% - 18.6px) 100%, 0 100%); }
+.tn-flag::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--tn-railc); }
+.tn-flag .tn-odds { font-size: 13px; }
+.tn-flag2 { top: 105px; left: 222px; width: 190px; height: 34px; padding-left: 52px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 3px; clip-path: polygon(0 0, 100% 0, calc(100% - 16.8px) 100%, 0 100%); }
+.tn-flag2::before { display: none; }
+.tn-flag2 .tn-toggle { height: 26px; } .tn-flag2 .tn-toggle button { height: 22px; } .tn-flag2 .tn-btn { height: 26px; width: 26px; }
+.tn-tabs { position: absolute; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.tn-B .tn-menu { left: 300px; top: 146px; }
+.tn-B.is-collapsed .tn-menu { display: none; }
+
+/* ═══ live preview additions ═══ */
+/* Daily heat "rim only": every Watch keeps its Light shade; heat rides the lips, the edge and the Sockets.
+   A passed Watch steps back (its mark dims) and its lip thickens, so "passed" still reads without the slab. */
+.heat-rim.face-daily .tn-seg.is-passed .tn-mark { opacity: 0.5; }
+.heat-rim.face-daily .tn-seg:is(.is-passed, .is-full) .tn-lip { stroke-width: 4.5; }
+.heat-rim.face-daily .tn-seg.is-full .tn-mark { opacity: 0.7; }
+.heat-rim.face-daily.n6 .tn-seg.is-full.l-darkness .tn-body { stroke: var(--gl-is-red); }
+[data-act] { cursor: pointer; }
+.tn-btn:not([disabled]):hover, .tn-toggle button:hover, .tn-mi:hover { filter: brightness(1.18); }
+.tn-btn:not([disabled]):active { transform: scale(var(--gl-is-press)); }
+.tn-cbtn:not(.is-disabled):hover .tn-cplate { filter: brightness(1.2); }
+.tn-cbtn.is-disabled, .tn-btn[disabled] { pointer-events: none; }
+.tn-grip { padding: 6px 4px; margin: -6px -6px -6px -8px; }
