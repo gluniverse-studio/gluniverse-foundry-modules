@@ -2323,7 +2323,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 /* the stamp and the name: the slot's tag and name, at full volume */
 .gph-kqh-stamp { left: 166px; top: 64px; padding: 0.12em 0.95em 0.08em 0.35em; rotate: -6deg; font-size: 46px; font-weight: 800; font-stretch: 116%; letter-spacing: 0.04em; line-height: 1; text-transform: uppercase;
   color: var(--gph-on-slab); background: var(--gph-kt); clip-path: polygon(0 0, 100% 0, calc(100% - 0.6em) 100%, 0 100%); }
-.gph-kqh-name { left: 182px; top: 122px; max-width: 330px; padding: 5px 22px 5px 9px; rotate: -6deg; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.gph-kqh-name { left: 182px; top: 122px; max-width: 330px; padding: 5px 22px 5px 9px; rotate: -6deg; overflow-wrap: anywhere; line-height: 1.25;
   font-size: var(--gl-is-t-lead); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gph-on-slab); background: var(--gph-paper);
   clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
 
