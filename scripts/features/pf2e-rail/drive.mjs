@@ -11,6 +11,8 @@
 import { LOW_HEALTH_AT, TIMING } from "./const.mjs";
 import { scaledMs } from "../../core/theme.mjs";
 import { cssZoom } from "../../core/util.mjs";
+import { DRUM, RELOAD, drumIndex, drumOffset, drumPose, drumRest } from "./kits/breech.mjs";
+import { kitLength } from "./kits/moments.mjs";
 
 const frac = (v, max) => (max > 0 ? Math.max(0, Math.min(1, v / max)) : 0);
 
@@ -18,6 +20,11 @@ const frac = (v, max) => (max > 0 ? Math.max(0, Math.min(1, v / max)) : 0);
    scales every `--gl-d-*`) reaches the JS-driven tweens too. */
 export function token(el, name, fallback) {
   const v = el ? getComputedStyle(el).getPropertyValue(name).trim() : "";
+  /* a custom property computes to its own text, and the duration tokens are
+     `calc(<time> * <scale>)`: read as a bare number that is NaN, and every
+     tier fell back to the default length */
+  const c = /^calc\(\s*([\d.]+)(ms|s)\s*\*\s*([\d.]+)\s*\)$/.exec(v);
+  if (c) return +c[1] * (c[2] === "s" ? 1000 : 1) * +c[3];
   const n = parseFloat(v);
   return Number.isFinite(n) ? (v.endsWith("ms") ? n : n * 1000) : fallback;
 }
@@ -499,17 +506,221 @@ export function dyingBeat(rail, { from, to }) {
   if (to > from) restart(root, "is-flicker", ms);
 }
 
+/* ── class kits: the breech (kits/breech.mjs, kits/view.mjs AMMO) ───── */
+
+const breechOf = (root) => root?.querySelector?.("[data-breech]") ?? null;
+/* px of a drag that turn the drum one place */
+const DRUM_PITCH = 44;
+/* px a cartridge is pushed toward the chamber before letting go loads it */
+const PUSH_AT = 48;
+
+/**
+ * Make the drawn breech turn: the wheel, the arrow keys and a drag move the
+ * drum a place at a time, and the round in the feed way becomes the one a
+ * press loads (`load:<id>`; every other round is `pick:<id>`). A drag of the
+ * feed round toward the chamber is the press. `onSel(id)` keeps the host's
+ * copy, so a redraw comes back on the same round; `sound("detent")` is a
+ * place passing.
+ *
+ * Transforms and opacity only, as transitions, so a turn begun mid-turn
+ * carries on from where the drum is. Nothing here loads anything.
+ */
+export function bindBreech(root, { onSel = null, sound = null } = {}) {
+  const panel = breechOf(root), drum = panel?.querySelector("[data-drum]");
+  if (!panel || !drum || panel._gphBreech) return panel;
+  panel.style.setProperty("--gph-klock", String(RELOAD.lock));
+  const rounds = [...drum.querySelectorAll(".gph-bround")], n = rounds.length;
+  const press = panel.querySelector("[data-loadpress]"), bolt = panel.querySelector(".gph-bbolt");
+  /* how far a round is fed, and how far the bolt runs behind it: the skin's
+     own measures, so a pushed round stops at the mouth the feed stops at */
+  const px = (name, fallback) => { const v = parseFloat(getComputedStyle(panel).getPropertyValue(name)); return Number.isFinite(v) ? v : fallback; };
+  const PUSH_MAX = px("--gph-bfeed", 137), BOLT_RUN = (PUSH_MAX + px("--gph-bgap", 26)) / PUSH_MAX;
+  let at = Math.max(0, rounds.findIndex((r) => r.classList.contains("is-sel"))), pos = at;
+  const locked = () => !!panel.dataset.stage;
+  const place = (animate) => rounds.forEach((r, i) => {
+    const p = drumPose(i, pos, n);
+    /* a cartridge passing behind the drum never sweeps across its face */
+    r.style.transition = animate && Math.abs(p.d - (r._gphD ?? p.d)) < 1.5 ? "" : "none";
+    r._gphD = p.d;
+    /* a cartridge behind the drum takes no press */
+    Object.assign(r.style, { transform: p.transform, opacity: String(p.opacity), zIndex: String(p.z), pointerEvents: p.opacity > 0.3 ? "" : "none" });
+  });
+  const select = (i) => {
+    if (i === at || !rounds[i]) return;
+    at = i;
+    const id = rounds[i].dataset.round, out = rounds[i].classList.contains("is-out");
+    rounds.forEach((r, j) => {
+      r.classList.toggle("is-sel", j === i);
+      r.setAttribute("aria-selected", String(j === i));
+      r.dataset.kit = `${j === i ? "load" : "pick"}:${r.dataset.round}`;
+      if (j === i && out) r.setAttribute("aria-disabled", "true"); else r.removeAttribute("aria-disabled");
+    });
+    for (const li of panel.querySelectorAll(".gph-bread li")) li.classList.toggle("is-sel", li.dataset.for === id);
+    panel.dataset.sel = id;
+    if (press) { press.dataset.kit = `load:${id}`; if (out) press.setAttribute("aria-disabled", "true"); else press.removeAttribute("aria-disabled"); }
+    sound?.("detent");
+    onSel?.(id);
+  };
+  const turn = (p, animate = true) => { pos = p; place(animate); select(drumIndex(pos, n)); };
+  const step = (dir) => { if (!locked() && n > 1) turn(drumRest(Math.round(pos) + dir, n)); };
+  /* the shortest way round to a named round */
+  const to = (id) => { const i = rounds.findIndex((r) => r.dataset.round === id); if (i >= 0 && !locked()) turn(Math.round(pos) + drumOffset(i, Math.round(pos), n)); };
+  panel._gphBreech = { to, step };
+  if (!n) return panel;
+  for (const r of rounds) r._gphD = drumOffset(rounds.indexOf(r), pos, n);
+
+  let acc = 0;
+  panel.addEventListener("wheel", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    /* one place a notch of a wheel; a trackpad's small deltas add up to one */
+    const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
+    acc = Math.sign(dy) === Math.sign(acc) ? acc + dy : dy;
+    if (Math.abs(acc) >= 50) { step(Math.sign(acc)); acc = 0; }
+  }, { passive: false });
+  panel.addEventListener("keydown", (e) => {
+    const dir = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
+    if (dir) { e.preventDefault(); e.stopPropagation(); return step(dir); }
+    if ((e.key === "Enter" || e.key === " ") && !e.target.closest("button:not(.gph-bround)")) { e.preventDefault(); e.stopPropagation(); press?.click(); }
+  });
+
+  /* a drag: up and down turns the drum; the feed round pushed toward the
+     chamber and let go past PUSH_AT is the load */
+  let drag = null, dragged = false;
+  drum.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || locked()) return;
+    drag = { x: e.clientX, y: e.clientY, pos, mode: null, shell: e.target.closest(".gph-bround.is-sel")?.querySelector(".gph-bshell") ?? null, id: e.pointerId };
+  });
+  drum.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.mode) {
+      if (Math.hypot(dx, dy) < 5) return;
+      drag.mode = drag.shell && dx > Math.abs(dy) ? "push" : "turn";
+      dragged = true;
+      drum.setPointerCapture?.(e.pointerId);
+      panel.toggleAttribute("data-drag", true);
+    }
+    /* the round goes to the chamber's mouth under the pointer and the bolt
+       comes up behind it, as it does when a press feeds it */
+    if (drag.mode === "push") {
+      drag.dx = Math.max(0, Math.min(PUSH_MAX, dx));
+      drag.shell.style.transform = `translate3d(${drag.dx}px, 0, 0)`;
+      if (bolt) bolt.style.transform = `translate3d(${(drag.dx * BOLT_RUN).toFixed(1)}px, 0, 0)`;
+      panel.toggleAttribute("data-armed", drag.dx >= PUSH_AT);
+    }
+    else { const p = drag.pos - dy / DRUM_PITCH; turn(n >= DRUM.ring ? p : Math.max(-0.3, Math.min(n - 0.7, p)), false); }
+  });
+  const drop = (e) => {
+    if (!drag || (e.pointerId != null && e.pointerId !== drag.id)) return;
+    const d = drag; drag = null;
+    panel.removeAttribute("data-drag"); panel.removeAttribute("data-armed");
+    if (d.mode === "push") {
+      const go = d.dx >= PUSH_AT && e.type === "pointerup";
+      /* the stage is set before the hand's pose is let go, so the round and
+         the bolt carry on to the mouth from where they were left */
+      if (go) press?.click();
+      d.shell.style.transform = ""; if (bolt) bolt.style.transform = "";
+    }
+    else if (d.mode === "turn") turn(drumRest(pos, n));
+  };
+  drum.addEventListener("pointerup", drop);
+  drum.addEventListener("pointercancel", drop);
+  drum.addEventListener("click", (e) => { if (dragged) { dragged = false; e.preventDefault(); e.stopPropagation(); } }, true);
+  /* the keys are the drum's from the moment it rises, and again after a
+     redraw took the focused node away */
+  if (panel.classList.contains("is-rising") || document.activeElement === document.body) drum.focus({ preventScroll: true });
+  return panel;
+}
+
+/** Bring a named round to the feed way (a press on it). */
+export function turnBreech(root, id) { breechOf(root)?._gphBreech?.to(id); }
+
+/** Put the drawn breech in a stage of the load (kits/breech.mjs STAGES), or
+ *  back out of it (`null`): CSS transitions carry it either way, so a load
+ *  PF2e refuses returns the round to the drum from wherever it had got to. */
+export function breechStage(root, stage) {
+  const panel = breechOf(root);
+  if (!panel) return false;
+  if (stage) panel.dataset.stage = stage; else delete panel.dataset.stage;
+  return true;
+}
+
+/** PF2e seated the presented round: the chamber's seat takes that round
+ *  (without its count) for the drive home. The rail's own redraw is held
+ *  while the load is in flight (host.breechBusy), so without this the bolt
+ *  would drive home whatever the chamber held before. */
+export function breechHand(root) {
+  const panel = breechOf(root), shell = panel?.querySelector(".gph-bround.is-sel .gph-bshell"), seat = panel?.querySelector(".gph-bseat");
+  if (!shell || !seat) return false;
+  const copy = shell.cloneNode(true);
+  copy.querySelector("em")?.remove();
+  copy.style.transform = "";
+  copy.style.opacity = "";
+  seat.replaceChildren(copy);
+  return true;
+}
+
+/** PF2e refused the round: the chamber says so for a moment (the round is
+ *  already on its way back to the drum, `breechStage(root, null)`). */
+export function breechRefused(root) {
+  const panel = breechOf(root);
+  if (!panel) return;
+  restart(panel, "is-refused", token(panel, "--gl-d-cinematic", 1200));
+}
+
+/** What is left of the feed on the drawn breech, in ms: PF2e may answer
+ *  before the bolt has the round at the chamber's mouth, and the seat waits
+ *  for it (`--gph-bfed` is how long ago it was presented, kits/view.mjs).
+ *  Sticky once read, so the host and the beat are told the same. */
+export function breechWait(root) {
+  const panel = breechOf(root);
+  if (!panel) return 0;
+  if (panel._gphWait == null) {
+    const fed = parseFloat(panel.style.getPropertyValue("--gph-bfed"));
+    panel._gphWait = Number.isFinite(fed) ? Math.max(0, token(panel, "--gl-d-brisk", 260) + fed) : 0;
+  }
+  return panel._gphWait;
+}
+
+/** The breech goes back down into the gauge; resolves when it is gone. */
+export function sinkBreech(root, ms) {
+  const d = breechOf(root)?.closest(".gph-drawer");
+  if (!d) return Promise.resolve();
+  d.classList.add("is-closing");
+  return new Promise((done) => setTimeout(done, ms));
+}
+
 /** A class kit's beat (kits/moments.mjs): the gauge takes `is-<beat>` for
  *  one play of its CSS animation; a form change also turns the wheel on the
- *  strike row. Replayed from the start when the same beat comes again. */
+ *  strike row. Replayed from the start when the same beat comes again.
+ *
+ *  A load that lands while the breech stands with its round presented (the
+ *  `feed` stage) is the whole reload, played on the breech: the bolt drives
+ *  the round home and locks (`long`). Any other load is the gauge's short
+ *  form. A shot is the gauge's alone, and quiet. Returns `{ long, ms, wait }`:
+ *  the beat's length and how long it holds for the feed to finish, which
+ *  its sounds are timed against. */
 export function kitBeat(root, beat) {
-  const els = [root?.querySelector?.("[data-kitbar]"), ...(beat === "morph" ? root?.querySelectorAll?.(".gph-kform") ?? [] : [])].filter(Boolean);
-  for (const el of els) {
-    const cls = `is-${beat}`;
+  const cls = `is-${beat}`, len = kitLength(beat);
+  const ms = token(root, len.length, len.fallback);
+  const bar = root?.querySelector?.("[data-kitbar]"), panel = breechOf(root);
+  const play = (el, hold) => {
     el.classList.remove(cls);
     void el.offsetWidth;
     el.classList.add(cls);
-    el.addEventListener("animationend", () => el.classList.remove(cls), { once: true });
-    setTimeout(() => el.classList.remove(cls), token(root, "--gl-d-cinematic", 900) * 2);
+    if (!hold) el.addEventListener("animationend", () => el.classList.remove(cls), { once: true });
+    setTimeout(() => el.classList.remove(cls), hold || token(root, "--gl-d-cinematic", 900) * 2);
+  };
+  if (beat === "load" && panel?.dataset.stage === "feed") {
+    const wait = breechWait(root);
+    panel.style.setProperty("--gph-klock", String(RELOAD.lock));
+    panel.style.setProperty("--gph-kwait", `${wait}ms`);
+    panel.dataset.stage = "seat";
+    play(panel, wait + ms * 1.5 + 50);
+    return { long: true, ms, wait };
   }
+  const chamber = ["load", "fire", "unload"].includes(beat);
+  const els = [bar, ...(chamber && panel ? [panel] : []), ...(beat === "morph" ? root?.querySelectorAll?.(".gph-kform") ?? [] : [])].filter(Boolean);
+  for (const el of els) play(el, chamber ? ms * 1.2 + 50 : 0);
+  return { long: false, ms: chamber ? ms : 0 };
 }

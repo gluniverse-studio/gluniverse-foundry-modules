@@ -124,6 +124,11 @@ export class RailHost {
     this.views = new Map();
     this.cache = new Map();
     this.open = { drawer: null };
+    /* the kit panel that is open, the round each character loaded last (the
+       breech opens on it), and whether a load is waiting on PF2e */
+    this.kitPanel = null;
+    this.lastRound = new Map();
+    this.kitBusy = false;
     this.peek = null;
     this.fs = { open: false, query: "", sel: 0, settled: false };
     /* a check the GM calls for (calls.mjs): the GM's DC, how the roll is
@@ -450,7 +455,12 @@ export class RailHost {
     } else {
       const was = this.model;
       this.update(model);
-      playMoments(this.root, momentsOf(was, model, { fresh: this.fresh }), { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound });
+      const mo = momentsOf(was, model, { fresh: this.fresh });
+      /* a load in flight on the breech is seated by PF2e's own answer to
+         that press (kits/act.mjs), never by a diff that cannot say whose
+         round it was; the gauge's beat plays when the breech lands */
+      if (this.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "load" && b !== "unload");
+      playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound });
     }
     this.fresh = false;
   }
@@ -503,6 +513,7 @@ export class RailHost {
 
   render({ arrive = false } = {}) {
     if (!this.model || !this.el) return;
+    this.held = false;
     /* The press a tooltip stands on is about to be replaced, and so is the
        card that lit a token: neither would ever hear the pointer leave. */
     if (this.el.contains(game.tooltip?.element ?? null)) game.tooltip.deactivate();
@@ -514,6 +525,7 @@ export class RailHost {
     this.light.attach(root);
     if (arrive) { root.classList.add("is-arriving"); setTimeout(() => root.classList.remove("is-arriving"), D.token(root, "--gl-d-cinematic", 900)); }
     if (this.open.drawer && !this.fs.open) D.placeDrawer(root);
+    if (this.breechOpen && !this.fs.open) D.bindBreech(root, { onSel: (id) => { if (this.kitPanel) this.kitPanel.sel = id; }, sound: playKitSound });
     if (this.fs.open) this.settleFinder();
     /* a peek redrawn under a resting pointer stays where it stood: risen
        again it slides a row down, onto the press beside the one aimed at */
@@ -535,8 +547,18 @@ export class RailHost {
       D.drive(root, S.liveOf(next), { raised: t("GLRAIL.shield.raised"), raise: t("GLRAIL.shield.raise") });
       if (S.tookHit(this.prev.vitals ?? this.prev.creature, next.vitals ?? next.creature)) D.flinch(root);
       this.model = this.prev = next;
+    } else if (this.breechBusy) {
+      /* a load in flight keeps its breech: the cartridge on its way to the
+         chamber may be the last of its stack, which PF2e is deleting */
+      this.model = next; this.held = true;
     } else { this.model = next; this.render(); }
   }
+
+  /** A load is in flight on the open breech (fed or seating). */
+  get breechBusy() { const s = this.breechOpen?.stage; return s === "feed" || s === "seat"; }
+
+  /** Draw what a load in flight held back, once it has landed or backed out. */
+  flushHeld() { if (this.held) { this.held = false; this.render(); } }
 
   /* ── drawers ────────────────────────────────────────────────── */
 
@@ -571,16 +593,28 @@ export class RailHost {
   /* ── class kits (kits/) ─────────────────────────────────────── */
 
   /** Open a kit's panel as the drawer: `ammo`, `trophies`, `medic`, or a
-   *  weapon's `forms` (with the strike it is on). */
+   *  weapon's `forms` (with the strike it is on). The chamber's is the
+   *  breech, which rises from the gauge with the bolt drawn back. */
   openKit(panel, strike = null) {
     const same = this.open.drawer === "kit" && this.kitPanel?.panel === panel && this.kitPanel?.strike === strike;
     this.fs.open = false; this.peek = null;
-    this.kitPanel = same ? null : { panel, strike };
+    this.kitPanel = same ? null : { panel, strike, fresh: true, sel: panel === "ammo" ? this.lastRound.get(this.subj?.actor?.id) ?? null : null };
     this.open.drawer = same ? null : "kit";
+    if (!same && panel === "ammo") playKitSound("breech");
     return this.render();
   }
 
-  closeKit() { if (this.open.drawer === "kit") { this.open.drawer = null; this.kitPanel = null; this.render(); } }
+  /** The open-breech key: the chamber of the rail's character, if it has
+   *  one. False lets the key fall through to whatever else is bound. */
+  openBreech() {
+    const actor = this.subj?.actor;
+    /* a folded rail draws no drawer: the key is not ours then */
+    if (!actor || this.model?.readonly || this.model?.folded || !chamberOf(actor)) return false;
+    if (!(this.open.drawer === "kit" && this.kitPanel?.panel === "ammo")) this.openKit("ammo");
+    return true;
+  }
+
+  closeKit() { if (this.open.drawer === "kit") { this.open.drawer = null; this.kitPanel = null; this.held = false; this.render(); } }
 
   kitDrawer() {
     const actor = this.subj?.actor, p = this.kitPanel;
@@ -591,10 +625,19 @@ export class RailHost {
       return KITPANEL(this.model?.kit ?? null, "forms", t, { forms });
     }
     /* the chamber's panel is the pressed reload weapon's, kit or not */
-    if (p.panel === "ammo") { const ch = chamberOf(actor, p.strike); return ch ? KITPANEL({ ...ch, tone: this.model?.kit?.id === "chamber" ? this.model.kit.tone : "info" }, "ammo", t) : null; }
+    if (p.panel === "ammo") {
+      const ch = chamberOf(actor, p.strike);
+      const breech = { sel: p.sel, stage: p.stage ?? null, fresh: !!p.fresh, fed: p.stage === "feed" && p.fedAt ? Date.now() - p.fedAt : null };
+      p.fresh = false;
+      return ch ? KITPANEL({ ...ch, tone: this.model?.kit?.id === "chamber" ? this.model.kit.tone : "info" }, "ammo", t, { breech }) : null;
+    }
     const kit = this.model?.kit;
     return KITPANEL(kit, p.panel, t);
   }
+
+  /* ── the breech (kits/breech.mjs) ───────────────────────────── */
+
+  get breechOpen() { return this.open.drawer === "kit" && this.kitPanel?.panel === "ammo" ? this.kitPanel : null; }
 
   /** A beat played from a press rather than a change of state (Flurry). */
   beat(name) { D.kitBeat(this.root, name); }

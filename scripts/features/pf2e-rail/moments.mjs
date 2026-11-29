@@ -25,7 +25,7 @@
  * core, no `game`, so the preview plays exactly what the host plays.
  */
 import * as D from "./drive.mjs";
-import { formChange, kitMoments } from "./kits/moments.mjs";
+import { formChange, kitCues, kitMoments } from "./kits/moments.mjs";
 
 /** "dying" / "dead" while a player's own rail is down, else "". */
 export const downOf = (m) => (m && m.role !== "gm" && (m.plinth?.dead || m.plinth?.dying) ? (m.plinth.dead ? "dead" : "dying") : "");
@@ -82,5 +82,10 @@ export function playMoments(root, mo, { light = null, heroAt = null, sound = nul
   if (mo.call) D.callUp(root);
   if (mo.hero) D.spendHero(root, mo.hero, typeof heroAt === "function" ? heroAt() : heroAt);
   if (mo.dying) D.dyingBeat(root, mo.dying);
-  for (const beat of mo.kit ?? []) { D.kitBeat(root, beat); sound?.(beat); }
+  /* a kit beat's steps sound when they land: timers, never frames, so a
+     reload heard from a background tab is still in time */
+  for (const beat of mo.kit ?? []) {
+    const { long = false, ms = 0, wait = 0 } = D.kitBeat(root, beat) ?? {};
+    for (const [id, at] of kitCues(beat, { long })) { if (wait + at * ms > 0) setTimeout(() => sound?.(id), wait + at * ms); else sound?.(id); }
+  }
 }

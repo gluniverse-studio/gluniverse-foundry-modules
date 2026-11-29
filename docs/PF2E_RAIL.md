@@ -427,7 +427,7 @@ is keyed on the mechanic, never on a character: the first test in
 
 | Kit | What PF2e tracks | What the kit adds | Presses |
 |---|---|---|---|
-| chamber | the weapon's ammunition sub-items, `strike.ammunition` | nothing | load (`weapon.attach`), unload (`detach`), Aim (the action and its self effect), the deed toggle |
+| chamber | the weapon's ammunition sub-items, `strike.ammunition` | nothing | the breech: bring a round to the feed way (`pick`), load it (`weapon.attach`), unload (`detach`); Aim (the action and its self effect), the deed toggle |
 | panache | `effect-panache`, the `all:finisher` toggle | Panache from bravado, spent by a finisher (the watcher) | the flame, the finisher chips |
 | ikons | the `divine-spark` toggle's suboptions, Shift Immanence's frequency | nothing | a spark move (uses Shift Immanence), each ikon's transcendence |
 | quarry | the slayer's actions and the playtest toggles | the quarry effect (`ph.quarry` flag + PF2e's TokenMark `quarry`) | mark/unmark, the trophy case, the arsenal choice |
@@ -439,6 +439,70 @@ what is loaded). The rounds are the loaded rows' own count, and a fired
 round stays attached at quantity 0, so a reader that trusts `remaining`
 draws a loaded rifle as Empty and a fired one as loaded. `loadRound` empties
 the chamber when there is no room left, or when it holds another kind.
+
+**The reload is the breech** (draft, 2026-11-30; `kits/breech.mjs`, `kits/view.mjs`
+AMMO). The chamber's panel is a breech and nothing else of a
+gun, risen out of the gauge with no plate under it: the bolt drawn back with
+its lock lever up, a rotary drum of cartridges turning through the feed way
+(one cartridge per kind carried, its name and count stamped on the case, an
+empty stack a hollow case), and the chamber block with the weapon's name
+stamped on it. **Reload only, chamber only** (the owner's scope): no barrel,
+no stock, no silhouette of any one weapon, and no shot is staged anywhere
+(no report, flash, recoil, casing or scope). The wheel, the arrow keys and a
+drag turn the drum (`drive.mjs` `bindBreech`); the round in the feed way is
+the one press that loads (`load:<id>`: Enter, the key hint under the
+breech, a press on the round, or the round pushed to the chamber's mouth
+with the bolt coming up behind it), and every other round is `pick:<id>`.
+The round in the chamber is the press that draws it back out (`unload`).
+There is no title bar and no footer.
+
+| Step | What starts it | What plays | Sound |
+|---|---|---|---|
+| open | a press on the slot or Reload | the breech rises, the bolt comes back | `breech` |
+| turn | wheel, arrows, drag | the drum turns a place | `detent` |
+| feed | the load press | the bolt has the round at the chamber's mouth; the round it replaces drops out | `feed` |
+| seat | PF2e's change (the `load` beat) | the view pushes in as the bolt drives the round home, the lever turns down (`RELOAD.lock`) and the steel catches the light, the breech goes back into the gauge on the rebound (`sink`), the slot takes the name (`land`) | `load`, `settle` |
+| back out | PF2e refuses the attach | the round returns to the drum, the chamber says "Won't seat", the press is denied | `unload` |
+| spent | PF2e spends the round (the `fire` beat) | the gauge's shipped 3px nudge; the slot reads Empty. Nothing on the breech | `fire` (a tick) |
+| unload | the round leaves unspent (the `unload` beat) | it is drawn back toward the drum | `unload` |
+
+Four things there fail silently. **A press only presents the round.**
+`kitPress` puts the breech in the `feed` stage and asks PF2e; the round is
+drawn seated only by the `load` beat, which only PF2e's own change causes, so
+a refused attach backs out and a load from the sheet, a macro or another
+client plays the gauge's short form. **The stage is the panel's state**, never
+only the DOM's: PF2e's answer redraws the rail, usually before the bolt has
+finished the feed, and the redrawn breech carries the travel on from where it
+was (`fed`, `--gph-bfed`) while the seat waits for it (`breechWait`). A stage
+kept only in the DOM would snap the round to the chamber's mouth on every
+load. **The gauge is silent while a load stands on the breech**
+(`.gph:has(.gph-breech[data-stage]) .gph-kslot > *`): PF2e answers in a tenth
+of a second, and a slot that named the round then would tell the ending
+before the bolt had moved. **A spent round is told from an unload by the
+round PF2e leaves attached at quantity 0** (`spent` in the model). If a PF2e
+release starts deleting the fired round instead, every shot will play as an
+unload.
+
+The timing is one table (`RELOAD` in `kits/breech.mjs`): the stylesheet plays
+the seat's steps from `--gph-klock`, which `drive.mjs` writes from it, the
+push's keyframe peaks on the same fraction, and `kitCues` times the sounds
+from it on timers (a background tab starves frames). Lengths are `--gl-d-*`
+tokens, so the motion tier scales the whole reload. The feed's travel and the
+bolt's run are the skin's `--gph-bfeed` and `--gph-bgap`, which `bindBreech`
+reads for a pushed round.
+
+**Form, not material.** The breech is drawn in the rail's inks in hard bands
+(a lit edge, the body, a shade band, as a cel is shaded), never a
+turned-metal ramp: the owner wants immersion and tactility over material and
+shading, in the look the rail and the other features share (2026-11-30). A
+WebGL skin that lit it as steel and brass was drafted and removed for that
+reason. The feel is in the motion and the sound. The one hue is the kit's
+tone, on the bullets and the feed way; the round in hand is paper. The drum's
+turn is in the rounds (`drumPose` squeezes and fades each one) and two hard
+shade bands over them. While a load is in flight the rail's redraw is held
+(`breechBusy`), so the chamber's seat is handed the presented round in place
+(`D.breechHand`) before the bolt drives it home. To see it:
+`?kit=chamber&drawer=kit&panel=ammo` (`&bright=1` a parchment map).
 
 **A weapon under PF2e's own ammunition** (it has `system.ammo.capacity`) reloads
 through the chamber's panel even while PF2e Ranged Combat runs, since PF2e's
@@ -464,13 +528,19 @@ miss) spends it.
 
 **Sounds and beats.** `kits/moments.mjs` `kitMoments(was, now)` decides the
 beats from the model difference, like every rail moment. Each beat adds
-`is-<beat>` to the gauge (`drive.mjs` `kitBeat`) and plays
-`assets/pf2e-rail/kits/<beat>.wav` locally at the client setting
-`ph.kitVolume`. The sounds were made with earshot (CREDITS.md).
+`is-<beat>` to the gauge (`drive.mjs` `kitBeat`) and plays its sounds
+(`kitCues`: `assets/pf2e-rail/kits/<beat>.wav`, and a beat's steps, such as
+the reload's `settle`) locally at the client setting `ph.kitVolume`, mixed by
+`KIT_LEVELS`. The sounds were made with earshot (CREDITS.md).
 
 `node tools/pf2e-kits-check.mjs` drives the readers with fake characters
 and pins the presses, the keys, the beats, the sounds and the skin. To see
 the kits: `node tools/pf2e-rail-preview.mjs && node tools/preview-server.mjs`,
 then `/.preview/pf2e-rail.html?kit=chamber|panache|ikons|quarry|monk`, with
 `&drawer=kit&panel=ammo|forms|trophies|medic` for a panel and `&beat=…` for
-a beat.
+a beat. `kit=chamber` is played: a stand-in sniper (`KIT_SNIPER` in the
+fixtures) is read by the shipped reader and pressed through the shipped
+`kitPress`, so a reload there runs the host's code. R opens the breech, B
+fires, `&lag=` is PF2e's answer in ms, `&fail=1` makes PF2e refuse (the load
+backs out), `&sel=<ammo id>&stage=feed|seat` draws a still of a stage, and
+every sound is logged with its time in `window.__kitBeats`.

@@ -10,7 +10,10 @@
  *     effect it names is applied as the card's own button would;
  *   - a toggle through `actor.toggleRollOption` (with its suboption);
  *   - a round is loaded with `weapon.attach(ammo, { quantity, stack })`, as
- *     PF2e's own reload window does, and unloaded with `subitem.detach()`;
+ *     PF2e's own reload window does, and unloaded with `subitem.detach()`.
+ *     The press only PRESENTS the round on the breech (`breechStage`, "feed");
+ *     it is seated by the `load` beat, which PF2e's own change causes, and a
+ *     load PF2e refuses backs the round out (`breechStage`, null);
  *   - a quarry is a TokenMark rule (`target:mark:quarry`), which the slayer's
  *     own modifiers test, on an effect the character owns.
  * A weapon's form is the one write PF2e has no road for: the form's own
@@ -23,7 +26,9 @@
 import { SUITE_ID, warn } from "../../../core/const.mjs";
 import { diceSettled } from "../../../core/dice-wait.mjs";
 import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, formCopies, formOfSource, formPatch, formsOf, kitOf } from "./read.mjs";
-import { KIT_SOUNDS } from "./moments.mjs";
+import { KIT_LEVELS, KIT_SOUNDS } from "./moments.mjs";
+import { RELOAD } from "./breech.mjs";
+import * as D from "../drive.mjs";
 
 export const PANACHE_UUID = "Compendium.pf2e.feat-effects.Item.uBJsxCzNhje8m8jj";
 export const KIT_VOLUME = "ph.kitVolume";
@@ -38,6 +43,7 @@ export function playKitSound(beat) {
   const src = KIT_SOUNDS[beat];
   let volume = 0.5;
   try { volume = Number(game.settings.get(SUITE_ID, KIT_VOLUME)); } catch { /* unregistered: the default */ }
+  volume = Math.min(1, volume * (KIT_LEVELS[beat] ?? 1));
   if (!src || !(volume > 0)) return;
   try {
     const AH = foundry.audio?.AudioHelper ?? globalThis.AudioHelper;
@@ -88,16 +94,76 @@ export async function loadRound(actor, weapon, ammo) {
   /* a full chamber, or one holding another kind of round, is emptied first
      (detach puts unspent rounds back in the pack) */
   if (loaded.length && (room <= 0 || loaded.some((s) => s.name !== ammo.name))) for (const s of loaded) await s.detach({ skipConfirm: true });
-  await weapon.attach(ammo, { quantity: 1, stack: true });
+  const took = await weapon.attach(ammo, { quantity: 1, stack: true });
+  /* seated is what the weapon now holds, not what was asked for: PF2e can
+     answer false, or resolve having attached nothing */
+  const now = actor.items?.get?.(weapon.id) ?? weapon;
+  if (took === false || !loadedOf(now).some((s) => s.name === ammo.name && (s.quantity ?? 0) > 0)) return false;
+  /* the line in chat is told apart: a round already in the weapon stays seated */
   if (game.combat) {
-    const token = actor.getActiveTokens(false, true).shift();
-    await ChatMessage.create({
-      speaker: ChatMessage.getSpeaker({ actor, token }),
-      content: `<p>${t("GLRAIL.kit.chamber.reloadedChat", { actor: actor.name, weapon: weapon.name, ammo: ammo.name })}</p>`,
-      style: CONST.CHAT_MESSAGE_STYLES.EMOTE,
-    });
+    try {
+      const token = actor.getActiveTokens(false, true).shift();
+      await ChatMessage.create({
+        speaker: ChatMessage.getSpeaker({ actor, token }),
+        content: `<p>${t("GLRAIL.kit.chamber.reloadedChat", { actor: actor.name, weapon: weapon.name, ammo: ammo.name })}</p>`,
+        style: CONST.CHAT_MESSAGE_STYLES.EMOTE,
+      });
+    } catch (e) { warn("PF2e HUD | reload line", e); }
   }
   return true;
+}
+
+/* ── the breech (kits/breech.mjs) ───────────────────────────────────
+   Where a load stands on the open breech. `host` is the RailHost, or the
+   preview's stand-in for it: `root`, `breechOpen` (the open ammo panel's
+   state, or null), `closeKit()`, `lastRound` (a Map by actor id). */
+
+const reloadMs = (host) => D.token(host.root, RELOAD.length, RELOAD.fallback);
+
+/** Put the open breech in a stage of the load, or back out of it (`null`).
+ *  The stage is the panel's own state, so a redraw mid-load draws it where
+ *  it stands. */
+export function breechStage(host, stage, id = null) {
+  const p = host.breechOpen;
+  if (!p) return;
+  p.stage = stage;
+  p.fedAt = stage === "feed" ? Date.now() : null;
+  if (id) p.sel = id;
+  D.breechStage(host.root, stage);
+  if (stage === "feed") playKitSound("feed");
+  /* backed out: what the rail held back while the round was in flight */
+  if (!stage) host.flushHeld?.();
+}
+
+/** PF2e seated the round this panel `p` presented: the bolt drives it home
+ *  and the breech goes back down. Driven by PF2e's answer to the press, for
+ *  that weapon and that round, never by a diff (which cannot say whose round
+ *  it was: another client's, a second weapon's). Nothing if `p` is no longer
+ *  the open breech or is not presenting. */
+export function seatBreech(host, p) {
+  if (!p || host.breechOpen !== p || p.stage !== "feed") return;
+  playKitSound("load");
+  D.breechHand(host.root);
+  const r = D.kitBeat(host.root, "load");
+  breechSeated(host, r?.wait ?? 0);
+}
+
+/** The `load` beat played on the open breech (drive.mjs kitBeat, `long`):
+ *  the round is home, and the breech goes back down into the gauge, which
+ *  takes the round as it lands. `wait` is what was left of the feed when
+ *  PF2e answered (drive.mjs breechWait). Timers, never frames. */
+export function breechSeated(host, wait = 0) {
+  const p = host.breechOpen;
+  if (!p) return;
+  p.stage = "seat";
+  const ms = reloadMs(host);
+  setTimeout(async () => {
+    if (host.breechOpen !== p) return;
+    await D.sinkBreech(host.root, ms * (RELOAD.land - RELOAD.sink));
+    if (host.breechOpen !== p) return;
+    host.closeKit();
+    D.kitBeat(host.root, "load");
+  }, wait + ms * RELOAD.sink);
 }
 
 /* ── Panache ────────────────────────────────────────────────────── */
@@ -178,19 +244,38 @@ export async function kitPress(host, verb, button, event) {
   if (v === "open") return host.openKit(a, b ?? null);
   if (v === "tog") return setToggle(actor, a, b === "1", c);
 
+  if (v === "pick") return host.breechOpen && !host.breechOpen.stage ? D.turnBreech(host.root, a) : null;
   if (v === "load") {
+    /* one reload at a time: a second press while PF2e is still answering
+       the first would detach the round that press is about to seat */
+    /* nor a press on a breech whose round is still on its way home */
+    const p = host.breechOpen;
+    if (host.kitBusy || p?.stage) return null;
     const ch = chamberOf(actor, host.kitPanel?.strike ?? null);
     const weapon = ch ? actor.items.get(list(actor.system?.actions)[+ch.strike]?.item?.id) : null;
     const ammo = actor.items.get(a);
-    if (!weapon || !(await loadRound(actor, weapon, ammo))) return deny();
-    host.closeKit();
+    if (!weapon || !ammo) return deny();
+    host.kitBusy = true;
+    /* the round is PRESENTED at the chamber's mouth and no further: it is
+       seated only once PF2e says the weapon holds it */
+    if (p) breechStage(host, "feed", a);
+    let ok = false;
+    try { ok = await loadRound(actor, weapon, ammo); } catch (e) { warn("PF2e HUD | reload", e); } finally { host.kitBusy = false; }
+    /* the answer belongs to the panel that asked: one closed (or replaced)
+       meanwhile is left alone */
+    const here = !!p && host.breechOpen === p;
+    /* refused: the round backs out to the drum, heard, and the chamber says so */
+    if (!ok) { if (here) { breechStage(host, null); D.breechRefused(host.root); } playKitSound("unload"); return deny(); }
+    host.lastRound?.set(actor.id, a);
+    if (here) seatBreech(host, p);
     return host.spend(ch.reload, false, ctx);
   }
   if (v === "unload") {
     const ch = chamberOf(actor, host.kitPanel?.strike ?? null);
     const weapon = ch ? list(actor.system?.actions)[+ch.strike]?.item : null;
-    if (!weapon) return deny();
-    for (const s of loadedOf(weapon)) await s.detach({ skipConfirm: true });
+    if (!weapon || host.kitBusy || host.breechOpen?.stage) return deny();
+    host.kitBusy = true;
+    try { for (const s of loadedOf(weapon)) await s.detach({ skipConfirm: true }); } finally { host.kitBusy = false; }
     return null;
   }
   if (v === "aim") {

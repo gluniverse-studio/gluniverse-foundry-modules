@@ -1,0 +1,5 @@
+{"name": "unload", "says": "a cartridge drawn back out of a chamber", "space": "dry",
+ "layers": [
+  {"sound": "lock/latch", "pitch": -1, "gain": -4, "cut": [0.03, 0.14]},
+  {"sound": "sword/draw", "cut": [0.62, 0.95], "pitch": 2, "fade_in": 0.02, "fade_out": 0.18, "gain": 0, "at": 0.06}
+ ]}

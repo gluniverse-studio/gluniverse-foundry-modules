@@ -11,7 +11,7 @@
  * pf2e-hud (the GM is told once).
  */
 import { Suite } from "../../core/registry.mjs";
-import { warn } from "../../core/const.mjs";
+import { SUITE_ID, warn } from "../../core/const.mjs";
 import { FEATURE_ID, PREFIX } from "./const.mjs";
 import { registerSettings } from "./settings.mjs";
 import { shouldMount } from "./subject.mjs";
@@ -44,6 +44,12 @@ Suite.register({
      button), so a portrait is framed for every surface from one place */
   onInit() {
     registerFramePanel();
+    /* R opens the breech of the rail's reload weapon (rebindable) */
+    game.keybindings.register(SUITE_ID, "ph.openBreech", {
+      name: "GLRAIL.kit.chamber.keyName", hint: "GLRAIL.kit.chamber.keyHint",
+      editable: [{ key: "KeyR" }],
+      onDown: () => !!host?.openBreech(),
+    });
   },
 
   onReady() {

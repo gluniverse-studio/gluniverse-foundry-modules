@@ -1,0 +1,5 @@
+{"name": "feed", "says": "a cartridge pushed along a metal feed way by the bolt", "space": "dry",
+ "layers": [
+  {"sound": "sword/draw", "cut": [0.3, 0.56], "pitch": -3, "fade_in": 0.03, "fade_out": 0.08, "gain": 0},
+  {"sound": "lock/latch", "pitch": -3, "gain": -7, "at": 0.2, "cut": [0.03, 0.2], "fade_out": 0.1}
+ ], "dur": 0.42}

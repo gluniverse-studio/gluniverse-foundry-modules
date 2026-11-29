@@ -1,0 +1,5 @@
+{"name": "settle", "says": "a heavy steel part dropping into its seat", "space": "dry",
+ "layers": [
+  {"sound": "shield/block", "cut": [0, 0.3], "pitch": -5, "fade_out": 0.16, "gain": 0},
+  {"sound": "thump/door", "gain": -6, "lowpass": 400}
+ ]}

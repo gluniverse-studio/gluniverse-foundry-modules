@@ -1,0 +1,4 @@
+{"name": "detent", "says": "one click of a steel ratchet", "space": "dry",
+ "layers": [
+  {"sound": "ratchet/wrench", "cut": [1.19, 1.27], "fade_out": 0.03, "gain": 0}
+ ]}

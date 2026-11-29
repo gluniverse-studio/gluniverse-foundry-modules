@@ -148,6 +148,23 @@ press.
   monk green. A character may wear another (`ph.kitTone`, one of the named
   tones, never a colour). Amber stays the call's and is never a kit tone.
   The seats carry one glyph per kit, lit or not, never a number or a name.
+- **A kit's deep work may stand on the gauge as an object** (draft,
+  2026-11-30). The chamber's reload is a breech: it rises out of the gauge
+  with no plate under it, takes the space above the vitals and the strikes
+  while a round is chosen and loaded, and goes back into the gauge when the
+  bolt has locked. At rest the rail is the 30px gauge and nothing else, and
+  nothing on the rail moves for it. Two limits are the owner's
+  (2026-11-30). **Reload only**: a shot is not staged (no report, flash,
+  recoil, casing, overlay or scope); when PF2e spends the round the gauge
+  says Empty as it shipped. **Chamber only**: the object is the drum, the
+  feed way, the chamber and the bolt that locks it, never a barrel, a stock
+  or the silhouette of any one weapon, since the character's may be anything.
+- **Form, not material** (2026-11-30). The breech is the frame's own inks
+  in hard bands (lit edge, body, shade band), with the kit's tone for the
+  bullet and the feed way and paper for the round in hand. Feel comes from
+  motion and sound. A WebGL steel-and-brass skin was drafted and removed: the
+  owner put immersion and tactility above material and shading. WebGL stays
+  available to a kit where an effect needs it, never to render a material.
 
 ## Consequences
 

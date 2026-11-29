@@ -1,0 +1,10 @@
+{
+ "name": "load",
+ "says": "a rifle bolt driven home and locked",
+ "space": "dry",
+ "layers": [
+  {"sound": "gun/reload", "seed": 0, "cut": [0.15, 0.31], "pitch": -5, "gain": 0},
+  {"sound": "lock/latch", "pitch": -7, "gain": -3, "at": 0.01},
+  {"source": "sine", "hz": 72, "dur": 0.14, "at": 0.0, "gain": -9, "decay": 0.12}
+ ]
+}
