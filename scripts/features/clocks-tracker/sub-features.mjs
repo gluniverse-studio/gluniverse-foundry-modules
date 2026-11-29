@@ -71,7 +71,7 @@ function blobBacked(path, dflt) {
  * adapter *after* the core feature registers, so the core appears first in the
  * Control Center with its children grouped immediately below it.
  */
-export function registerSubFeatures({ onTrackersInit, onTrackersReady } = {}) {
+export function registerSubFeatures({ onTrackersInit, onTrackersReady, tension = null } = {}) {
   // A missing lifecycle is a feature that registers, shows a live toggle and
   // then does nothing at all, so it is reported rather than silently accepted.
   if (typeof onTrackersInit !== "function" || typeof onTrackersReady !== "function") {
@@ -99,6 +99,31 @@ export function registerSubFeatures({ onTrackersInit, onTrackersReady } = {}) {
     api: null,
 
     ...blobBacked("trackers", true),
+  });
+
+  // The Tension Clock (docs/TENSION_CLOCK.md). Like weather it does nothing
+  // without the time engine: its dice seat on the engine's updateWorldTime and
+  // it is drawn by the time HUD, so it keeps `requiresFeature`. It has its own
+  // lifecycle and settings, injected for the same reason Resource Trackers'
+  // are: the controller reaches Foundry at import time through the engine.
+  if (!tension || typeof tension.onInit !== "function" || typeof tension.onReady !== "function") {
+    warn("registerSubFeatures: the Tension Clock was given no lifecycle; it will not run.");
+  }
+  Suite.register({
+    id: "clocks-tension",
+    title: "GLS.feature.clocks-tension.title",
+    hint: "GLS.feature.clocks-tension.hint",
+    icon: "fa-solid fa-dice-d6",
+    settingPrefix: "tension.",
+    requiresFeature: "clocks-tracker",
+    defaultEnabled: true,
+
+    registerSettings() { tension?.registerSettings?.(); },
+    onInit() { this.api = tension?.onInit?.() ?? null; },
+    async onReady() { await tension?.onReady?.(); },
+
+    // Set during onInit. Declared here for documentation.
+    api: null
   });
 
   Suite.register({

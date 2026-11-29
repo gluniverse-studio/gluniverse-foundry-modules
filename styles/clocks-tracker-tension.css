@@ -1,0 +1,220 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   The Tension Clock: the dial in the time HUD, its call-out, its dialogs and
+   its chat lines (docs/TENSION_CLOCK.md).
+
+   Ink and Signal, scoped: the core `--gl-is-*` values aliased as `--gltn-*` on
+   the feature's own roots, never on :root. Every class and keyframe is
+   `gltn-`. The dial warms as it fills (the heat ladder on .gltn-dialbox.n0–n6):
+   paper, then ember, then signal red at six; the sixth segment is hatched
+   until it fills. On the Daily face only the rim warms, so each segment keeps
+   its Watch's Light. Durations are the suite's (`--gl-d-*`).
+
+   Roots: #glct-hud .gltn-host, .gltn-dialog, .gltn-line.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:where(#glct-hud .gltn-host, .gltn-dialog, .gltn-line) {
+  --gltn-ink-0: var(--gl-is-ink-0);
+  --gltn-ink-1: var(--gl-is-ink-1);
+  --gltn-ink-2: var(--gl-is-ink-2);
+  --gltn-ink-3: var(--gl-is-ink-3);
+  --gltn-ink-4: var(--gl-is-ink-4);
+  --gltn-ink-5: var(--gl-is-ink-5);
+  --gltn-ink-6: var(--gl-is-ink-6);
+  --gltn-text: var(--gl-is-text);
+  --gltn-dim: var(--gl-is-dim);
+  --gltn-faint: var(--gl-is-faint);
+  --gltn-paper: var(--gl-is-paper);
+  --gltn-steel: var(--gl-is-steel);
+  --gltn-on: var(--gl-is-on-slab);
+  --gltn-line: var(--gl-is-line);
+  --gltn-line-strong: var(--gl-is-line-strong);
+  --gltn-red: var(--gl-is-red);
+  --gltn-ember: var(--gl-is-ember);
+  --gltn-amber: var(--gl-is-amber);
+  --gltn-green: var(--gl-is-green);
+  --gltn-font: var(--gl-is-font);
+  --gltn-num: var(--gl-is-num);
+}
+
+/* ═══ The host: the dial's box, centred on the bar's bite ════════════════════ */
+#glct-hud .gltn-host {
+  position: absolute; z-index: 4;
+  left: calc(var(--glct-cx, 98px) - var(--glct-dial, 196px) / 2);
+  top: calc(var(--glct-cy, 98px) - var(--glct-dial, 196px) / 2);
+  width: 196px; height: 196px;
+  font-family: var(--gltn-font); color: var(--gltn-text);
+  filter: drop-shadow(0 14px 22px rgb(var(--gl-tint-dark) / 0.5)) drop-shadow(0 1px 2px rgb(var(--gl-tint-dark) / 0.7));
+}
+#glct-hud .gltn-dialbox { position: absolute; inset: 0; transform-origin: 50% 50%; }
+#glct-hud .gltn-dialbox > svg { display: block; overflow: visible; }
+
+/* the heat ladder */
+.gltn-dialbox { --gltn-tone: var(--gltn-ink-6); --gltn-wash: 0%; --gltn-hatchc: var(--gltn-ink-5); --gltn-edgec: var(--gltn-line-strong); }
+.gltn-dialbox.n1 { --gltn-tone: var(--gltn-faint); }
+.gltn-dialbox.n2 { --gltn-tone: var(--gltn-dim); }
+.gltn-dialbox.n3 { --gltn-tone: color-mix(in oklab, var(--gltn-ember) 58%, var(--gltn-dim)); --gltn-edgec: color-mix(in srgb, var(--gltn-tone) 55%, transparent); }
+.gltn-dialbox.n4 { --gltn-tone: var(--gltn-ember); --gltn-wash: 5%; --gltn-edgec: color-mix(in srgb, var(--gltn-tone) 70%, transparent); --gltn-hatchc: color-mix(in oklab, var(--gltn-ember) 50%, var(--gltn-ink-4)); }
+.gltn-dialbox.n5 { --gltn-tone: color-mix(in oklab, var(--gltn-ember) 45%, var(--gltn-red)); --gltn-wash: 9%; --gltn-edgec: var(--gltn-tone); --gltn-hatchc: var(--gltn-red); }
+.gltn-dialbox.n6 { --gltn-tone: var(--gltn-red); --gltn-wash: 30%; --gltn-edgec: var(--gltn-tone); --gltn-hatchc: var(--gltn-red); }
+
+.gltn-ground { fill: var(--gltn-ink-1); }
+.gltn-wash { fill: color-mix(in srgb, var(--gltn-tone) var(--gltn-wash), transparent); }
+.gltn-tick { stroke: var(--gltn-ink-6); stroke-width: 1; fill: none; }
+.gltn-tick-major { stroke: var(--gltn-faint); stroke-width: 1.5; }
+.gltn-track { fill: none; stroke: var(--gltn-line); stroke-width: 1; }
+.gltn-edge { fill: none; stroke: var(--gltn-edgec); stroke-width: 1; }
+.gltn-dialbox:is(.n5, .n6) .gltn-edge { stroke-width: 2; }
+.gltn-hatchline { fill: var(--gltn-hatchc); }
+.gltn-north { fill: var(--gltn-paper); }
+
+/* segments */
+.gltn-body { fill: var(--gltn-ink-3); }
+.gltn-ring { fill: none; stroke: var(--gltn-paper); stroke-width: 1.5; }
+.gltn-lip { fill: none; stroke: var(--gltn-ink-5); }
+.gltn-mark { color: var(--gltn-dim); }
+.gltn-seg.is-sixth .gltn-body { fill: var(--gltn-ink-0); stroke: var(--gltn-line-strong); stroke-width: 1; }
+.gltn-seg:is(.is-passed, .is-full) .gltn-lip { stroke: var(--gltn-tone); }
+.gltn-seg.is-current .gltn-lip { stroke: var(--gltn-paper); }
+.gltn-dialbox.n5 .gltn-seg.is-current.is-sixth :is(.gltn-ring, .gltn-lip) { stroke: var(--gltn-red); }
+/* Hourly face: a passed stretch is a slab of the heat tone; the one in progress is armed */
+.gltn-dialbox.face-hourly .gltn-seg:is(.is-passed, .is-full) .gltn-body { fill: var(--gltn-tone); stroke: none; }
+.gltn-dialbox.face-hourly .gltn-seg.is-current .gltn-body { fill: var(--gltn-ink-4); }
+.gltn-dialbox.face-hourly.n5 .gltn-seg.is-current.is-sixth .gltn-body { fill: var(--gltn-ink-0); }
+/* Daily face: every Watch carries its Light as a shade, the current one is lit;
+   the heat rides the rim (the lips, the edge, the Sockets), never the segment */
+.gltn-dialbox.face-daily .gltn-seg.l-daylight .gltn-body { fill: var(--gltn-ink-5); }
+.gltn-dialbox.face-daily .gltn-seg.l-twilight .gltn-body { fill: var(--gltn-ink-3); }
+.gltn-dialbox.face-daily .gltn-seg.l-darkness .gltn-body { fill: var(--gltn-ink-0); stroke: var(--gltn-line-strong); stroke-width: 1; }
+.gltn-dialbox.face-daily .gltn-seg.is-current.l-daylight .gltn-body { fill: var(--gltn-paper); }
+.gltn-dialbox.face-daily .gltn-seg.is-current.l-twilight .gltn-body { fill: var(--gltn-steel); }
+.gltn-dialbox.face-daily .gltn-seg.is-current.l-darkness .gltn-body { fill: var(--gltn-ink-0); }
+.gltn-dialbox.face-daily .gltn-seg.is-current:is(.l-daylight, .l-twilight) .gltn-mark { color: var(--gltn-on); }
+.gltn-dialbox.face-daily .gltn-seg.is-current:is(.l-daylight, .l-twilight) .gltn-ring { display: none; }
+.gltn-dialbox.face-daily .gltn-seg.is-current.l-darkness .gltn-mark { color: var(--gltn-paper); }
+.gltn-dialbox.face-daily .gltn-seg.is-passed .gltn-mark { opacity: 0.5; }
+.gltn-dialbox.face-daily .gltn-seg:is(.is-passed, .is-full) .gltn-lip { stroke-width: 4.5; }
+.gltn-dialbox.face-daily.n6 .gltn-seg.is-full.l-darkness .gltn-body { stroke: var(--gltn-red); }
+
+/* Sockets */
+.gltn-well { fill: var(--gltn-ink-0); }
+.gltn-wellline { fill: none; stroke: var(--gltn-line-strong); stroke-width: 1; }
+.gltn-welldepth { stroke: rgb(var(--gl-tint-dark) / 0.9); stroke-width: 2; fill: none; }
+.gltn-socket.is-seated .gltn-wellline { stroke: var(--gltn-tone); stroke-width: 1.5; }
+.gltn-socket.is-seated .gltn-well { fill: color-mix(in srgb, var(--gltn-tone) 16%, var(--gltn-ink-0)); }
+.gltn-seat { fill: none; stroke: var(--gltn-ink-5); stroke-width: 1; }
+.gltn-socket.is-next .gltn-seat { stroke: var(--gltn-faint); }
+.gltn-corners { fill: none; stroke: var(--gltn-paper); stroke-width: 1.5; }
+.gltn-dialbox.n5 .gltn-socket.is-sixth .gltn-corners { stroke: var(--gltn-red); stroke-width: 2; }
+.gltn-dialbox.n5 .gltn-socket.is-sixth .gltn-wellline { stroke: var(--gltn-red); }
+/* the clock switched off: the dial is the day alone */
+.gltn-dialbox.is-plain :is(.gltn-socket, .gltn-track) { display: none; }
+
+/* the 2D Tension Die: dark resin with a steel rim; a 1 lights only under its call-out */
+.gltn-die-body { fill: var(--gltn-ink-2); stroke: var(--gltn-ink-0); stroke-width: 1; }
+.gltn-die-rim { fill: none; stroke: var(--gltn-steel); stroke-width: 1; opacity: 0.7; }
+.gltn-die-pips { fill: var(--gltn-paper); }
+.gltn-socket.is-lit .gltn-die-body { fill: var(--gltn-red); }
+.gltn-socket.is-lit .gltn-die-pips { fill: var(--gltn-on); }
+.gltn-socket.is-lit .gltn-wellline { stroke: var(--gltn-red); stroke-width: 2.5; }
+
+/* the hand: the exact time, the GM's only */
+.gltn-hubdisc { fill: var(--gltn-ink-0); stroke: var(--gltn-line-strong); stroke-width: 1; }
+.gltn-axle { fill: var(--gltn-paper); }
+.gltn-hand { stroke: var(--gltn-paper); stroke-width: 1.5; fill: none; }
+.gltn-hand-shade { stroke: var(--gltn-ink-0); stroke-width: 4; fill: none; opacity: 0.85; }
+/* rim tabs: an event, a goal, a deadline */
+.gltn-rimtab { stroke: var(--gltn-ink-0); stroke-width: 1; paint-order: stroke; fill: var(--gltn-amber); }
+.gltn-rimtab.is-goal { fill: var(--gltn-green); }
+.gltn-rimtab.is-deadline { fill: var(--gltn-red); }
+
+/* combat: the clock dims and locks, and keeps its dice */
+.gltn-lockline { fill: var(--gltn-paper); }
+.gltn-shutter { opacity: 0.3; }
+.gltn-dialbox.is-locked > svg { filter: saturate(0.12) brightness(0.52); }
+#glct-hud .gltn-lock {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); height: 26px; z-index: 4;
+  display: none; align-items: center; gap: 7px; padding: 0 20px 0 18px; white-space: nowrap;
+  background: var(--gltn-ink-0); clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gltn-paper) 55%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--gltn-paper) 55%, transparent);
+}
+#glct-hud .hud-root.is-locked .gltn-lock { display: flex; }
+#glct-hud .gltn-lock i { font-size: var(--gl-is-t-meta); color: var(--gltn-paper); }
+#glct-hud .gltn-lock b { font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gltn-paper); }
+#glct-hud .gltn-lock span { font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--gltn-dim); }
+
+/* the GM's hide: a badge on the GM's screen, gone from everyone else's */
+#glct-hud .gltn-hidden-badge {
+  position: absolute; right: 2px; top: 2px; width: 22px; height: 22px; display: none; place-items: center; z-index: 5;
+  font-size: var(--gl-is-t-meta); color: var(--gltn-on); background: var(--gltn-amber);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%);
+}
+#glct-hud .hud-root.gm-hidden .gltn-hidden-badge { display: grid; }
+
+/* ═══ The 2D beats ════════════════════════════════════════════════════════ */
+/* a die arrives: in large over its Socket, down hard, one small give */
+.gltn-socket.is-arriving .gltn-die { transform-box: fill-box; transform-origin: center; animation: gltn-seat var(--gl-d-swift) var(--gl-ease-sharp) both; }
+@keyframes gltn-seat {
+  0% { transform: scale(1.9); opacity: 0; }
+  55% { transform: scale(0.92); opacity: 1; }
+  78% { transform: scale(1.05); }
+  100% { transform: scale(1); }
+}
+.gltn-socket.is-arriving .gltn-well { animation: gltn-strike var(--gl-d-quick) linear; }
+@keyframes gltn-strike { 0%, 40% { fill: var(--gltn-paper); } 100% { fill: color-mix(in srgb, var(--gltn-tone) 16%, var(--gltn-ink-0)); } }
+/* the sixth: the whole dial recoils */
+#glct-hud .gltn-dialbox.is-struck { animation: gltn-recoil var(--gl-d-swift) var(--gl-ease); }
+@keyframes gltn-recoil {
+  0% { transform: scale(1); }
+  25% { transform: scale(0.93) translate(2px, 3px); }
+  60% { transform: scale(1.02) translate(-1px, -1px); }
+  100% { transform: scale(1); }
+}
+/* a die taken back lifts out */
+.gltn-socket.is-leaving .gltn-die { transform-box: fill-box; transform-origin: center; animation: gltn-leave var(--gl-d-swift) var(--gl-ease-inout) both; }
+@keyframes gltn-leave { to { transform: scale(1.6); opacity: 0; } }
+/* thrown dice tumble in their Sockets */
+.gltn-dialbox.is-rolling .gltn-socket.is-seated .gltn-die { transform-box: fill-box; transform-origin: center; animation: gltn-tumble var(--gl-d-tap) linear infinite alternate; }
+@keyframes gltn-tumble { from { transform: rotate(-14deg) scale(1.08); } to { transform: rotate(12deg) scale(0.96); } }
+/* the Clearing lifts every die out */
+.gltn-dialbox.is-clearing .gltn-die { transform-box: fill-box; transform-origin: center; animation: gltn-leave var(--gl-d-swift) var(--gl-ease-inout) both; }
+
+/* one die off an empty clock, thrown in the hub and not kept */
+#glct-hud .gltn-hub1 {
+  position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; z-index: 3;
+  display: none; pointer-events: none;
+}
+#glct-hud .gltn-hub1.is-on { display: block; animation: gltn-tumble var(--gl-d-tap) linear 6 alternate; }
+#glct-hud .gltn-hub1 svg { display: block; overflow: visible; }
+#glct-hud .gltn-hub1.is-lit .gltn-die-body { fill: var(--gltn-red); }
+#glct-hud .gltn-hub1.is-lit .gltn-die-pips { fill: var(--gltn-on); }
+
+/* the call-out: a band under the dial, red for a Complication */
+#glct-hud .gltn-call {
+  position: absolute; left: 50%; top: calc(100% + 6px); transform: translate(-50%, -6px); z-index: 6; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 22px 8px; white-space: nowrap;
+  background: var(--gltn-ink-0); color: var(--gltn-text); opacity: 0;
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  box-shadow: inset 0 2px 0 var(--gltn-paper);
+  transition: opacity var(--gl-d-quick) var(--gl-ease), transform var(--gl-d-quick) var(--gl-ease);
+}
+#glct-hud .gltn-call.is-on { opacity: 1; transform: translate(-50%, 0); }
+#glct-hud .gltn-call.is-red { background: var(--gltn-red); color: var(--gltn-on); box-shadow: none; }
+#glct-hud .gltn-call-eyebrow { font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gltn-dim); }
+#glct-hud .gltn-call.is-red .gltn-call-eyebrow { color: var(--gltn-on); opacity: 0.8; }
+#glct-hud .gltn-call-text { font-size: 18px; font-weight: 800; letter-spacing: 0.02em; line-height: 1; }
+#glct-hud .gltn-call-sub { font-size: var(--gl-is-t-meta); font-weight: 600; }
+#glct-hud .gltn-call-sub:empty { display: none; }
+
+/* ═══ Dialogs ═════════════════════════════════════════════════════════════ */
+.gltn-dialog .gltn-hint { font-size: var(--gl-is-t-meta); color: var(--gltn-dim); }
+.gltn-dialog .gltn-tables { display: flex; flex-direction: column; gap: 6px; }
+.gltn-dialog .gltn-tablerow { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 8px; }
+.gltn-dialog .gltn-tablerow input { min-height: 30px; }
+
+/* ═══ Chat lines ══════════════════════════════════════════════════════════ */
+.gltn-line { font-size: var(--gl-is-t-body); line-height: 1.4; padding-left: 8px; box-shadow: inset 2px 0 0 var(--gltn-steel); }
+.gltn-line.is-complication { box-shadow: inset 2px 0 0 var(--gltn-red); }
+.gltn-line.is-complication .gltn-verdict { color: var(--gltn-red); font-weight: 700; }
+.gltn-line .gltn-faces { font-family: var(--gltn-num); letter-spacing: 0.1em; }
+.gltn-line .gltn-result { margin-top: 4px; }
+.gltn-line .gltn-result.is-empty { color: var(--gltn-dim); font-style: italic; }

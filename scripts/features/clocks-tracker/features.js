@@ -104,10 +104,6 @@ export const FEATURE_TREE = [
         label: "GLCT.features.timeHud.mission.name", hint: "GLCT.features.timeHud.mission.hint"
       },
       {
-        key: "shiftMode", default: true,
-        label: "GLCT.features.timeHud.shiftMode.name", hint: "GLCT.features.timeHud.shiftMode.hint"
-      },
-      {
         key: "sceneTint", setting: SETTINGS.sceneTint, default: false,
         label: "GLCT.features.timeHud.sceneTint.name", hint: "GLCT.features.timeHud.sceneTint.hint"
       },

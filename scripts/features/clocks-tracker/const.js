@@ -42,12 +42,12 @@ export const SETTINGS = {
   events: "ct.events",                // Array: events & holidays
   watchNames: "ct.watchNames",        // Array<string>: the six Watch names (GM-editable)
   shiftNames: "ct.shiftNames",        // Array<string>: the OLD four quarter-day names; read once to tell the GM they were dropped
-  shiftLevelMode: "ct.shiftLevelMode",// Boolean (world): the HUD's Watch view (display at Watch granularity only)
+  shiftLevelMode: "ct.shiftLevelMode",// Boolean (world): the old Watch view; no longer read (kept registered for world data)
   mission: "ct.mission",              // Object (world): {active,target,label} stretch-countdown to a target time
   hudCollapsed: "ct.hudCollapsed",    // Boolean (client)
   hudPosition: "ct.hudPosition",      // Object {top,cx} centre-anchored (client; legacy {top,left} migrated)
   hudGlitch: "ct.hudGlitch",          // Boolean (world): "temporal distortion" — corrupt the HUD readout for an uncertain when/where scene
-  hudVisibleToPlayers: "ct.hudVisibleToPlayers", // Boolean (world): GM show/hide the time HUD for players
+  hudVisibleToPlayers: "ct.hudVisibleToPlayers", // Boolean (world): the old player switch; no longer read (the GM hides per scene)
   sceneTint: "ct.sceneTint",          // Boolean: tint canvas with the current Watch's Light
   yearLabel: "ct.yearLabel",          // String: era suffix shown after the year, e.g. "AR"
   trackers: "ct.trackers",            // Array: GM-managed tracker definitions (world)

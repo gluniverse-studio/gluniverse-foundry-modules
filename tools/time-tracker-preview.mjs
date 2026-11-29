@@ -12,11 +12,18 @@
  * SERVE it: a file:// page does not execute its module script.
  *
  *   ?wx=storm        the weather kind on the bar (any kind in weather/presets.js; "none" hides it)
- *   &collapsed=1     the compact pill
- *   &gm=0            a player's view (no dock)
+ *   &collapsed=1     the clock alone (the dial as a disc)
+ *   &gm=0            a player's view (no controls, no time, no odds)
  *   &h=13.5          hour of the day (Watches: Dawn 2–6, Morning 6–10,
  *                    Midday 10–14, Afternoon 14–18, Dusk 18–22, Midnight 22–2)
- *   &watchview=1     the Watch view (the dial, no clock)
+ *   &face=hourly     the Tension Clock's Active Clock (daily by default: its fill is the time of day)
+ *   &n=4             dice seated on the Hourly Clock
+ *   &locked=1        a combat is running: the clock dims and locks
+ *   &tension=0       the clock switched off (the dial is the day alone)
+ *   &play=seat       play a beat through the real playback and the 2D fallback:
+ *                    seat (Time Passes), risky, single (Risky on an empty clock),
+ *                    clearing (the sixth die and its Clearing); &ones=1 forces a 1
+ *   &secret=1        the secret roll (the throw seen, the faces sealed)
  *   &mission=1       a mission countdown is live
  *   &impl=old        origin/main's code and styles (needs --old)
  *   &seek=11         freeze the weather loop at 11 s (headless stills)
@@ -54,7 +61,7 @@ const html = `<!doctype html>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/handlebars.js/4.7.8/handlebars.min.js"></script>
 <script>
   const BASE = new URLSearchParams(location.search).get("impl") === "old" ? "/.preview/old/" : "/";
-  for (const s of ["gl-fonts", "gl-tokens", "gl-motion", "clocks-tracker-hud", "clocks-tracker-weather"])
+  for (const s of ["gl-fonts", "gl-tokens", "gl-motion", "clocks-tracker-hud", "clocks-tracker-weather", "clocks-tracker-tension"])
     document.write('<link rel="stylesheet" href="' + BASE + 'styles/' + s + '.css">');
 </script>
 <style>
@@ -218,8 +225,6 @@ try {
   const { makeDefaultWeather, effectFromKind, KINDS } = await import(BASE + "scripts/features/clocks-tracker/weather/presets.js");
   S(SETTINGS.moduleConfig, {});
   S(SETTINGS.hudCollapsed, q.get("collapsed") === "1");
-  S(SETTINGS.hudVisibleToPlayers, true);
-  S(SETTINGS.shiftLevelMode, q.get("watchview") === "1");
   S(SETTINGS.hudGlitch, q.get("glitch") === "1");
   // Events around today, so the badge, the calendar bands and the detail panel all have rows.
   const now = time.components, mo = now.month, td = now.dayOfMonth + 1;
@@ -248,9 +253,48 @@ try {
   const { Suite } = await import(BASE + "scripts/core/registry.mjs");
   Suite.enabled = (id) => ({ "clocks-weather": kind !== "none", "clocks-trackers": false })[id] ?? true;
 
+  // The viewed scene, with no flags (no per-scene hide, no default clock).
+  globalThis.canvas = { scene: { id: "s1", getFlag: () => undefined } };
+  game.scenes = { active: canvas.scene };
+  game.combats = [];
+
+  // The Tension Clock, as the controller holds it on this client.
+  const TM = await import(BASE + "scripts/features/clocks-tracker/tension/model.mjs");
+  const { Tension } = await import(BASE + "scripts/features/clocks-tracker/tension/controller.mjs");
+  window.Tension = Tension;
+  Tension.running = q.get("tension") !== "0";
+  const face = q.get("face") === "hourly" ? "hourly" : "daily";
+  const seatedN = Math.max(0, Math.min(5, Number(q.get("n") ?? (face === "hourly" ? 3 : 0))));
+  let tst = TM.emptyState(time.worldTime, face);
+  if (face === "hourly") tst = { ...tst, hourly: { faces: [4, 2, 6, 3, 5].slice(0, seatedN), start: time.worldTime - seatedN * 600 - 120 } };
+  Tension.shown = tst; Tension.shownSeq = 0;
+  Tension.locked = q.get("locked") === "1";
+  S("tension.secretRoll", q.get("secret") === "1");
+
   const { GlctHud } = await import(BASE + "scripts/features/clocks-tracker/apps/hud.js");
   window.GlctHud = GlctHud;
   await GlctHud.open();
+
+  // A beat through the real playback (controller._enqueue → the HUD's 2D fallback).
+  const play = q.get("play");
+  if (play && Tension.running) {
+    const ones = q.get("ones") === "1";
+    const draw = () => (ones ? 1 : 3 + Math.floor(Math.random() * 4));
+    const now = time.worldTime;
+    let out;
+    if (play === "seat" || play === "clearing") {
+      const from = play === "clearing" ? tst.hourly.start + 5 * 600 : now;
+      if (play === "clearing") tst = { ...tst, active: "hourly", hourly: { faces: [4, 2, 6, 3, 5], start: tst.hourly.start } };
+      out = TM.advance(tst, { from, to: from + (face === "daily" && play === "seat" ? TM.secondsToNextWatch(from) : 600) }, draw);
+    } else {
+      out = TM.risky(play === "single" ? { ...tst, active: "hourly", hourly: { faces: [], start: now } } : tst, { dangerous: q.get("dangerous") === "1" }, draw);
+      out.events = [{ type: "roll", clock: out.roll.clock, roll: out.roll }];
+    }
+    Tension.shown = tst;
+    const secret = q.get("secret") === "1";
+    const events = out.events.map((e) => (e.roll && secret && !isGM ? { ...e, roll: TM.sealRoll(e.roll) } : e));
+    setTimeout(() => Tension._enqueue({ seq: 1, events, state: { ...out.state, seq: 1 }, faces: null }), Number(q.get("delay") ?? 600));
+  }
   const seek = q.get("seek");
   if (seek != null) {
     const fx = await import(BASE + "scripts/features/clocks-tracker/weather/effects.js");

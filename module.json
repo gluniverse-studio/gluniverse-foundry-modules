@@ -23,6 +23,7 @@
     "styles/quick-palette.css",
     "styles/clocks-tracker-hud.css",
     "styles/clocks-tracker-weather.css",
+    "styles/clocks-tracker-tension.css",
     "styles/clocks-tracker-trackers.css",
     "styles/initiative.css",
     "styles/initiative-aegis.css",
@@ -82,6 +83,11 @@
       "lang": "en",
       "name": "English",
       "path": "lang/clocks-tracker.en.json"
+    },
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/tension-clock.en.json"
     },
     {
       "lang": "en",

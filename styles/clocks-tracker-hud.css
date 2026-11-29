@@ -101,26 +101,46 @@
 #glct-hud :is(button, [role="button"]):focus:not(:focus-visible) { outline: none; }
 
 /* ═══ The bar ══════════════════════════════════════════════════════════════
-   A black slab with the cut on its lower right. Its float shadow lives on
-   .bar-frame::before, a static layer under the bar: a filter on .bar would be
-   re-rasterised every frame the weather canvas paints. */
+   Shape A+ (docs/TENSION_CLOCK.md): an ink slab 58px tall with the cut on both
+   ends and a round bite in its middle, where the Tension Clock's dial sits and
+   hangs below. Date and weather on the left wing, the Watch on the right; the
+   GM's controls sit under the wings either side of the dial. The layout is a
+   fixed box (--glct-hud-w × the dial's depth) so the dial, the bite and the
+   rows under it always line up; the root lets clicks fall through its gaps. */
+#glct-hud .hud-root {
+  --glct-hud-w: 816px; --glct-bar-h: 58px;
+  --glct-cx: 408px; --glct-cy: 102px; --glct-bite: 96px; --glct-dial: 196px;
+  --glct-wing-r: 506px; --glct-under: 514px;
+  --glct-tone: var(--glct-ink-6); --glct-railc: var(--glct-line-strong); --glct-slab: var(--glct-ink-0);
+  position: relative; display: block;
+  width: var(--glct-hud-w); height: calc(var(--glct-cy) + var(--glct-dial) / 2);
+}
+/* the heat ladder: paper, then ember, then signal red at six (the dial reads the same tone) */
+#glct-hud .hud-root.n1 { --glct-tone: var(--glct-faint); }
+#glct-hud .hud-root.n2 { --glct-tone: var(--glct-dim); }
+#glct-hud .hud-root.n3 { --glct-tone: color-mix(in oklab, var(--gl-is-ember) 58%, var(--glct-dim)); --glct-railc: var(--glct-tone); }
+#glct-hud .hud-root.n4 { --glct-tone: var(--gl-is-ember); --glct-railc: var(--glct-tone); }
+#glct-hud .hud-root.n5 { --glct-tone: color-mix(in oklab, var(--gl-is-ember) 45%, var(--glct-red)); --glct-railc: var(--glct-tone); }
+#glct-hud .hud-root.n6 { --glct-tone: var(--glct-red); --glct-railc: var(--glct-tone); --glct-slab: color-mix(in srgb, var(--glct-red) 15%, var(--glct-ink-0)); }
+#glct-hud .hud-root.is-locked { --glct-railc: var(--glct-line-strong); }
+#glct-hud .hud-root.is-hidden-here { display: none; }
+
 #glct-hud .bar {
-  --glct-k: var(--glct-cut-lg);
-  position: relative; overflow: hidden; isolation: isolate;
-  clip-path: var(--glct-chamfer);
-  background: var(--glct-ink-0);
-  box-shadow: inset 0 0 0 1px var(--glct-line-strong);
-  transition: width var(--gl-d-swift) var(--gl-ease-inout);
+  position: absolute; left: 0; top: 0; width: var(--glct-hud-w); height: var(--glct-bar-h);
+  overflow: hidden; isolation: isolate; background: var(--glct-slab);
+  clip-path: polygon(27px 0, 100% 0, calc(100% - 27px) 100%, 0 100%);
+  -webkit-mask-image: radial-gradient(circle at var(--glct-cx) var(--glct-cy), transparent calc(var(--glct-bite) - 0.5px), #000 calc(var(--glct-bite) + 0.5px));
+  mask-image: radial-gradient(circle at var(--glct-cx) var(--glct-cy), transparent calc(var(--glct-bite) - 0.5px), #000 calc(var(--glct-bite) + 0.5px));
+  filter: drop-shadow(0 1px 2px rgb(var(--gl-tint-dark) / 0.7));
 }
-#glct-hud .bar-frame { position: relative; display: flex; flex-direction: column; }
-#glct-hud .bar-frame::before {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  box-shadow: 0 18px 44px var(--glct-shade), 0 2px 0 rgb(var(--gl-tint-dark) / 0.45);
-}
-/* the paper hairline along the top edge: the bar's one highlight */
-#glct-hud .bar::before {
-  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; z-index: 3; pointer-events: none;
-  background: var(--glct-line-strong);
+#glct-hud .bar::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--glct-line-strong); }
+#glct-hud .bar .rail { position: absolute; left: 0; right: 0; top: 0; height: 2px; z-index: 3; background: var(--glct-railc); }
+#glct-hud .hud-root:is(.n5, .n6) .bar .rail { height: 3px; }
+#glct-hud .biteline {
+  position: absolute; pointer-events: none; border-radius: 50%; border: 1px solid var(--glct-line-strong);
+  left: calc(var(--glct-cx) - var(--glct-bite) - 3.5px); top: calc(var(--glct-cy) - var(--glct-bite) - 3.5px);
+  width: calc(var(--glct-bite) * 2 + 7px); height: calc(var(--glct-bite) * 2 + 7px);
+  clip-path: inset(0 0 calc(100% - var(--glct-bar-h) + var(--glct-cy) - var(--glct-bite) - 3.5px) 0);
 }
 #glct-hud .sweep {
   position: absolute; top: 0; bottom: 0; width: 38%; z-index: 4; pointer-events: none;
@@ -130,342 +150,167 @@
 #glct-hud .bar.swept .sweep { animation: glct-sweep var(--gl-d-slow) var(--gl-ease-inout); }
 @keyframes glct-sweep { 0% { transform: translateX(-160%) skewX(-12deg); opacity: 0; } 18% { opacity: 1; } 100% { transform: translateX(300%) skewX(-12deg); opacity: 0; } }
 
-/* main info row */
-#glct-hud .main { display: flex; align-items: stretch; height: 54px; position: relative; z-index: 2; }
-#glct-hud .cell { display: flex; flex-direction: column; justify-content: center; padding: 0 12px; position: relative; gap: 2px; }
-#glct-hud .cell + .cell::before {
-  content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 1px; background: var(--glct-line-strong);
+/* the weather washes the left wing */
+#glct-hud .bar-wx {
+  position: absolute; left: 0; top: 0; width: 330px; height: var(--glct-bar-h); z-index: 0; pointer-events: none; overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 34%, rgb(0 0 0 / 0.4) 62%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0, #000 34%, rgb(0 0 0 / 0.4) 62%, transparent 100%);
 }
-#glct-hud .lbl {
-  font-size: var(--gl-is-t-meta); font-weight: 700; line-height: 1; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glct-faint);
+#glct-hud .bar-wx-scrim {
+  position: absolute; left: 0; top: 0; width: 330px; height: var(--glct-bar-h); z-index: 1; pointer-events: none;
+  background: linear-gradient(90deg, rgb(var(--gl-tint-dark) / 0.5) 0%, rgb(var(--gl-tint-dark) / 0.3) 40%, transparent 80%);
 }
-#glct-hud .grip { width: 20px; justify-content: center; align-items: center; flex-direction: row; gap: 3px; cursor: grab; }
-#glct-hud .grip i { width: 3px; height: 3px; background: var(--glct-ink-6); transition: background var(--gl-d-swift) var(--gl-ease); }
-#glct-hud .bar:hover .grip i { background: var(--glct-faint); }
+#glct-hud :is(.bar-wx, .bar-wx-scrim).off { display: none; }
 
-/* The date cell is a row: the date stack, then the readout stack (the
-   weather). It opens the calendar; the weather chip inside keeps its own target. */
-#glct-hud .date {
-  padding-left: 10px; flex-direction: row; align-items: center; gap: 11px; cursor: pointer;
-  transition: background-color var(--gl-d-quick) var(--gl-ease);
-}
-#glct-hud .date:hover { background: var(--glct-hover); }
-#glct-hud .date:focus-visible { outline: var(--gl-is-focus-ring); outline-offset: -3px; }
-#glct-hud .date .datestack { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
-#glct-hud .date .wxstack {
-  position: relative; display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
-  gap: 2px; align-self: stretch; margin: 6px 0; padding: 0 0 0 11px; min-width: 0;
-}
-#glct-hud .date .wxstack::before {
-  content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 1px; background: var(--glct-line-strong);
-}
-#glct-hud .date .wxstack:not(:has(> .wxmini:not(.hidden))) { display: none; }
-#glct-hud .date .wd {
-  font-size: var(--gl-is-t-meta); font-weight: 700; line-height: 1; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glct-dim);
-}
-#glct-hud .date .m {
-  font-size: 17px; font-weight: 750; letter-spacing: -0.01em; line-height: 1.05; white-space: nowrap; color: var(--glct-text);
-}
-#glct-hud .date .m sup { font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--glct-dim); }
-/* the day/month line carries the moon + season inline beside it */
-#glct-hud .date .dline { display: flex; align-items: center; gap: 7px; }
-#glct-hud .date .mo { font-size: var(--gl-is-t-meta); font-weight: 500; line-height: 1.1; color: var(--glct-dim); white-space: nowrap; }
-
-/* The day under the clock: six Watch squares from Dawn; past solid, future
-   hollow, the current one a plate carrying the Watch name and its Light over a
-   paper progress rule. */
-#glct-hud .watches { display: flex; gap: 4px; align-items: center; justify-content: center; }
-#glct-hud .watches .s {
-  width: 9px; height: 9px; box-shadow: inset 0 0 0 1.5px var(--glct-ink-6); background: transparent;
-  position: relative; overflow: hidden;
-  transition: width var(--gl-d-glide) var(--gl-pop), height var(--gl-d-move) var(--gl-ease),
-    padding var(--gl-d-move) var(--gl-ease), background-color var(--gl-d-move) var(--gl-ease), box-shadow var(--gl-d-move) var(--gl-ease);
-}
-#glct-hud .watches .s.done { background: var(--glct-steel); box-shadow: none; }
-#glct-hud .watches .s.on {
-  --watch-pad-x: 8px;
-  --watch-gap: 5px;
-  display: inline-flex; gap: var(--watch-gap); align-items: center; justify-content: center; width: auto; height: 17px;
-  padding: 0 var(--watch-pad-x) 1px; background: var(--glct-ink-3); box-shadow: inset 0 0 0 1px var(--glct-line-strong);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%);
-}
-#glct-hud .watches .s.on::after {
-  content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: var(--fill, 0%); z-index: 0;
-  background: var(--glct-paper); transition: width var(--gl-d-move) var(--gl-ease);
-}
-#glct-hud .watches :is(.s-name, .s-light) { display: none; }
-#glct-hud .watches .s.on .s-name {
-  display: inline-block; position: relative; z-index: 1; line-height: 1;
-  font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; color: var(--glct-text);
-}
-#glct-hud .watches .s.on .s-light {
-  display: inline-block; position: relative; z-index: 1; line-height: 1;
-  font-size: var(--gl-is-t-meta); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; color: var(--glct-faint);
-}
+#glct-hud .main { position: absolute; inset: 0; z-index: 2; }
+#glct-hud .wing { position: absolute; top: 1px; height: calc(var(--glct-bar-h) - 1px); display: flex; align-items: center; gap: 11px; }
+#glct-hud .wing-l { left: 34px; width: 290px; }
+#glct-hud .wing-r { left: var(--glct-wing-r); width: 276px; }
+#glct-hud .cell { display: flex; flex-direction: column; justify-content: center; }
+#glct-hud .grip { flex-direction: column; gap: 3px; flex: none; padding: 6px 4px; margin: -6px -6px -6px -8px; cursor: grab; }
+#glct-hud .grip i { width: 3px; height: 3px; background: var(--glct-faint); }
+#glct-hud .date { gap: 3px; cursor: pointer; text-shadow: 0 1px 2px rgb(var(--gl-tint-dark) / 0.75); }
+#glct-hud .date.feat-noclick { cursor: default; }
+#glct-hud .date .wd { font-size: var(--gl-is-t-meta); font-weight: 700; line-height: 1; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glct-text); white-space: nowrap; }
+#glct-hud .date .dline { font-size: 17px; font-weight: 750; letter-spacing: -0.01em; line-height: 1.05; white-space: nowrap; }
+#glct-hud .date .dline sup { font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--glct-dim); }
+#glct-hud .date .sub { font-size: var(--gl-is-t-meta); font-weight: 500; line-height: 1.1; color: var(--glct-dim); white-space: nowrap; display: flex; align-items: center; }
 /* the moon is a pictogram: a paper disc with an ink shadow sliding across it */
-#glct-hud .moon {
-  position: relative; width: 12px; height: 12px; border-radius: 50%; overflow: hidden;
-  background: var(--glct-paper); box-shadow: inset 0 0 0 1px var(--glct-line);
-}
-#glct-hud .moon .shadow {
-  position: absolute; top: -1px; height: 14px; width: 14px; border-radius: 50%; background: var(--glct-ink-0);
-  transition: left var(--gl-d-splash) var(--gl-ease-inout);
-}
-#glct-hud .season { font-size: var(--gl-is-t-meta); font-weight: 500; color: var(--glct-dim); white-space: nowrap; }
+#glct-hud .moon { position: relative; display: inline-block; width: 12px; height: 12px; border-radius: 50%; overflow: hidden; background: var(--glct-paper); margin-right: 6px; flex: none; }
+#glct-hud .moon .shadow { position: absolute; top: -1px; width: 14px; height: 14px; border-radius: 50%; background: var(--glct-ink-0); }
 
-/* time cell: the clock is the hero, the watch strip sits tight beneath it */
-#glct-hud .clock-cell { align-items: center; justify-content: center; gap: 3px; padding: 0 18px; }
-#glct-hud .clock {
-  font-family: var(--glct-num); font-variant-numeric: tabular-nums; font-size: 29px; font-weight: 700;
-  letter-spacing: 0; line-height: 1; display: flex; align-items: center; gap: 9px; color: var(--glct-text);
+/* the weather readout: an icon tile and the condition */
+#glct-hud .wxmini {
+  appearance: none; border: 0; margin: 0; padding: 0; background: none; color: var(--glct-text); font: inherit;
+  display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; text-align: left;
+  text-shadow: 0 1px 2px rgb(var(--gl-tint-dark) / 0.75);
 }
-/* slot-reel clock: each digit is its own vertical wheel that rotates in place */
-#glct-hud .reelclock { display: inline-flex; align-items: center; height: 1.18em; line-height: 1.18em; font-variant-numeric: tabular-nums; }
-#glct-hud .reelclock .reel { display: inline-block; height: 1.18em; width: 0.6em; overflow: hidden; text-align: center; }
-#glct-hud .reelclock .reel .strip {
-  display: flex; flex-direction: column; will-change: transform;
-  transition: transform var(--gl-d-glide) var(--gl-ease); transition-delay: var(--rd, var(--gl-d-instant));
-}
-#glct-hud .reelclock .reel .strip span { height: 1.18em; line-height: 1.18em; }
-#glct-hud .reelclock .colon { width: 0.3em; text-align: center; opacity: 0.7; }
-#glct-hud .clock .pulse {
-  width: 6px; height: 6px; background: var(--glct-paper); flex: none;
-  animation: glct-bp var(--gl-breathe) var(--gl-ease-inout) infinite;
-}
-@keyframes glct-bp { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
-
-/* meter: the current hour shows its six stretch pips; other hours collapse to a dot */
-#glct-hud .meter { flex: 1 1 auto; min-width: 140px; max-width: 240px; justify-content: center; align-items: center; gap: 6px; padding: 0 13px; }
-#glct-hud .rem {
-  font-size: var(--gl-is-t-meta); font-weight: 600; line-height: 1; color: var(--glct-faint); text-align: center; white-space: nowrap;
-}
-#glct-hud .rem [data-rem] { font-variant-numeric: tabular-nums; }
-#glct-hud .track { display: flex; gap: 6px; align-items: center; justify-content: center; height: 18px; }
-#glct-hud .hourgrp { display: flex; gap: 2px; align-items: center; transition: gap var(--gl-d-swift) var(--gl-ease); }
-#glct-hud .pip {
-  flex: 0 0 auto; width: 5px; height: 13px; border-radius: 0; background: var(--glct-ink-5);
-  transition: width var(--gl-d-swift) var(--gl-pop), height var(--gl-d-swift) var(--gl-pop), border-radius var(--gl-d-swift) var(--gl-ease),
-    opacity var(--gl-d-brisk) var(--gl-ease), background-color var(--gl-d-swift) var(--gl-ease);
-}
-#glct-hud .hourgrp.curr .pip { width: 13px; height: 13px; }
-/* an inactive hour: its six squares merge into one round dot; .fill still says passed */
-#glct-hud .hourgrp:not(.curr) { gap: 0; }
-#glct-hud .hourgrp:not(.curr) .pip { width: 0; height: 7px; opacity: 0; border-radius: 99px; pointer-events: none; transition-delay: var(--gl-d-instant) !important; }
-#glct-hud .hourgrp:not(.curr) .pip:first-child { width: 7px; opacity: 1; }
-#glct-hud .pip.fill { background: var(--glct-steel); }
-#glct-hud .pip.head { background: var(--glct-paper); }
-#glct-hud .pip.pop { animation: glct-pop var(--gl-d-glide) var(--gl-pop); }
-@keyframes glct-pop { 0% { transform: scaleY(0.5); opacity: 0.4; } 45% { transform: scaleY(1.32); opacity: 1; } 100% { transform: scaleY(1); } }
-
-/* ═══ Mission countdown ═════════════════════════════════════════════════════
-   The GM pins a target. Every stretch up to it stays visible as a thin rule in
-   the mission's tone (green for a goal, red for a deadline); the target stretch
-   is paper with the chequered pennant. A slot reel beside the meter counts down. */
-#glct-hud .hud-root { --mission: var(--glct-green); }
-#glct-hud .hud-root.kind-deadline { --mission: var(--glct-red); }
-#glct-hud .hud-root.mission .meter { flex-direction: row; align-items: center; gap: 14px; max-width: 460px; }
-#glct-hud .hud-root.mission .meter .rem { display: none; }
-#glct-hud .hud-root.mission .pip { position: relative; }
-#glct-hud .hud-root.mission .hourgrp.mexpand { gap: 2px; }
-#glct-hud .hud-root.mission .hourgrp.mexpand .pip {
-  width: 3px; height: 13px; opacity: 1; border-radius: 0; pointer-events: auto; transition-delay: var(--gl-d-instant) !important;
-}
-/* within the expanded window, stretches past the target read as faint */
-#glct-hud .hud-root.mission :is(.curr, .mexpand) .pip:not(.fill):not(.head):not(.mleft) { background: var(--glct-ink-4); }
-/* stretches still to go before the target: the countable ones */
-#glct-hud .hud-root.mission .pip.mleft { background: var(--mission); }
-/* the target stretch: a paper finish marker ringed in the tone */
-#glct-hud .hud-root.mission .pip.mtarget { background: var(--glct-paper); outline: 1.5px solid var(--mission); outline-offset: 1px; }
-#glct-hud .hud-root.mission .pip.mtarget::before {
-  content: ""; position: absolute; left: 50%; bottom: 100%; width: 1px; height: 6px; background: var(--glct-dim);
-}
-#glct-hud .hud-root.mission .pip.mtarget::after {
-  content: ""; position: absolute; left: 50%; bottom: 100%; margin-bottom: 5px;
-  width: 10px; height: 7px; transform: translateX(-0.5px); box-shadow: 0 0 0 0.5px var(--glct-dim);
-  background: conic-gradient(var(--glct-paper) 25%, var(--glct-ink-0) 0 50%, var(--glct-paper) 0 75%, var(--glct-ink-0) 0) 0 0 / 5px 3.5px;
-}
-#glct-hud .hud-root.kind-deadline .pip.mtarget::after { background: var(--mission); }
-
-/* the meter-side readout: icon + slot-reel count on top, the objective under it */
-#glct-hud .missline { display: none; }
-#glct-hud .hud-root.mission .meter .missline {
-  display: grid; justify-content: start; grid-template-columns: auto auto; grid-template-areas: "ico reel" "chip chip";
-  align-items: center; column-gap: 9px; row-gap: 3px;
-}
-#glct-hud .missline .mc-ico {
-  grid-area: ico; display: grid; place-items: center; color: var(--mission);
-  animation: glct-mbreathe var(--gl-dread) var(--gl-ease-inout) infinite;
-}
-#glct-hud .missline .mc-ico i { font-size: 15px; grid-area: 1 / 1; }
-#glct-hud .missline .mc-reelwrap { grid-area: reel; display: inline-flex; align-items: baseline; gap: 5px; }
-#glct-hud .missline .mc-reel {
-  display: inline-flex; font-family: var(--glct-num); font-weight: 600; font-size: 26px;
-  line-height: 1; color: var(--glct-text); font-variant-numeric: tabular-nums;
-}
-#glct-hud .missline .mreel { display: inline-block; height: 1em; overflow: hidden; width: 0.6em; text-align: center; transition: width var(--gl-d-swift) var(--gl-ease); }
-#glct-hud .missline .mreel.hide { width: 0; }
-#glct-hud .missline .mstrip { display: flex; flex-direction: column; transition: transform var(--gl-d-glide) var(--gl-ease); }
-#glct-hud .missline .mstrip span { height: 1em; line-height: 1em; }
-#glct-hud .missline .mc-unit {
-  font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glct-faint);
-  align-self: flex-end; padding-bottom: 2px;
-}
-/* objective name: the small flag glyph + the name, no chrome */
-#glct-hud .missline .mc-chip {
-  grid-area: chip; justify-self: start; display: inline-flex; align-items: center; gap: 5px;
-  font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; padding: 0; background: none; border: none;
-  color: var(--glct-dim);
-}
-#glct-hud .missline .mc-chip i { font-size: var(--gl-is-t-meta); color: var(--mission); }
-@keyframes glct-mbreathe { 0%, 100% { opacity: 0.72; } 50% { opacity: 1; } }
-
-/* arrival: the reel and the head take the tone; a goal confirms quietly */
-#glct-hud .hud-root.mission.mreached .mc-reel { color: var(--mission); }
-#glct-hud .hud-root.mission.mreached .pip.head { background: var(--mission); }
-/* swap the goal/deadline glyphs (dock button + readout icon + chip icon) */
-#glct-hud .dl-ic { display: none; }
-#glct-hud .hud-root.kind-deadline .goal-ic { display: none; }
-#glct-hud .hud-root.kind-deadline .dl-ic { display: inline-block; }
-/* watch-mode minitime takes the tone too */
-#glct-hud .hud-root.mission.watch-mode .watch-hero .mt-rem { color: var(--mission); }
-
-/* ═══ Event tabs ════════════════════════════════════════════════════════════
-   Above the bar's left edge, so a readout never widens the main row. An event is
-   an ink tab carrying its amber on one tone edge. */
-#glct-hud .event-badge { align-self: flex-start; margin: 0 0 6px 8px; cursor: pointer; max-width: 320px; }
-#glct-hud .event-badge .events { display: flex; flex-wrap: wrap; gap: 4px; }
-#glct-hud .hud-root.is-collapsed .event-badge,
-#glct-hud .event-badge.empty { display: none; }
-#glct-hud .event {
+#glct-hud .wxmini.hidden { display: none; }
+#glct-hud .wxmini-ico {
   --glct-k: var(--glct-cut-xs);
-  display: inline-flex; gap: 6px; align-items: center; max-width: 100%; padding: 5px 10px 5px 9px;
-  font-size: var(--gl-is-t-meta); font-weight: 600; line-height: 1.1; color: var(--glct-dim);
-  background: var(--glct-ink-1); box-shadow: inset 2px 0 0 var(--glct-amber), inset 0 0 0 1px var(--glct-line);
-  clip-path: var(--glct-chamfer);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  transition: background-color var(--gl-d-quick) var(--gl-ease), color var(--gl-d-quick) var(--gl-ease);
+  width: 26px; height: 26px; display: grid; place-items: center; flex: none; font-size: 12px;
+  background: var(--glct-ink-2); box-shadow: inset 0 0 0 1px var(--glct-line-strong); clip-path: var(--glct-chamfer);
+  color: var(--glct-weather-tint, var(--glct-paper));
 }
-#glct-hud .event-badge:hover .event { background: var(--glct-ink-2); }
-#glct-hud .event .dot { width: 5px; height: 5px; background: var(--glct-amber); flex: none; }
-#glct-hud .event span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#glct-hud .event.today { color: var(--glct-text); background: var(--glct-ink-2); }
-/* GM-pinned: a stronger rim says "kept on screen on purpose" */
-#glct-hud .event.pinned { box-shadow: inset 2px 0 0 var(--glct-amber), inset 0 0 0 1px var(--glct-line-strong); }
+#glct-hud .wxmini-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+#glct-hud .wxmini-label { font-size: var(--gl-is-t-lead); font-weight: 600; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+#glct-hud .wxmini-temp { font-size: var(--gl-is-t-meta); font-weight: 500; line-height: 1; color: var(--glct-dim); }
+#glct-hud .wxmini-haz { display: none; font-size: var(--gl-is-t-meta); color: var(--glct-red); }
+#glct-hud .wxmini.ominous .wxmini-haz { display: inline; }
+#glct-hud .wxmini.ominous .wxmini-ico { color: var(--glct-red); }
 
-/* ═══ The GM dock ═══════════════════════════════════════════════════════════
-   Detached, floating just beneath the bar. */
-#glct-hud .gmwrap { display: flex; justify-content: center; }
-#glct-hud .gmdock {
+/* the Watch: its Light as a tile, its name, its Light as a chip */
+#glct-hud .watchcell { display: flex; align-items: center; gap: 10px; }
+#glct-hud .watchmark { --glct-k: var(--glct-cut-sm); width: 38px; height: 38px; display: grid; place-items: center; flex: none; clip-path: var(--glct-chamfer); }
+#glct-hud .watchmark svg { display: block; }
+#glct-hud .watchmark.l-daylight { background: var(--glct-paper); color: var(--glct-on); }
+#glct-hud .watchmark.l-twilight { background: var(--glct-steel); color: var(--glct-on); }
+#glct-hud .watchmark.l-darkness { background: var(--glct-ink-3); color: var(--glct-paper); box-shadow: inset 0 0 0 1px var(--glct-line-strong); }
+#glct-hud .watchtext { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+#glct-hud .watchtext b { font-size: 20px; font-weight: 750; letter-spacing: -0.01em; line-height: 1; white-space: nowrap; }
+/* the Light chip: a 115° wedge whose brightness is the Light */
+#glct-hud .lchip {
+  display: inline-block; height: 16px; line-height: 16px; padding: 0 13px 0 7px; white-space: nowrap;
+  font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 7.5px) 100%, 0 100%);
+}
+#glct-hud .lchip.l-daylight { background: var(--glct-paper); color: var(--glct-on); }
+#glct-hud .lchip.l-twilight { background: var(--glct-steel); color: var(--glct-on); }
+#glct-hud .lchip.l-darkness { background: var(--glct-ink-4); color: var(--glct-text); }
+#glct-hud .vsep { width: 1px; align-self: stretch; margin: 13px 0; background: var(--glct-line-strong); flex: none; }
+/* the GM's readout: the exact time and the odds of a Risky roll now */
+#glct-hud .gmread { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
+#glct-hud .gmclock { font-family: var(--glct-num); font-variant-numeric: tabular-nums; font-size: 26px; font-weight: 600; line-height: 1; color: var(--glct-text); }
+#glct-hud .gmodds { font-family: var(--glct-num); font-variant-numeric: tabular-nums; font-size: var(--gl-is-t-meta); font-weight: 600; line-height: 1; color: var(--glct-dim); white-space: nowrap; }
+#glct-hud .hud-root:is(.n4, .n5, .n6) .gmodds { color: var(--glct-tone); }
+/* a player's: the Watch to come */
+#glct-hud .then { display: flex; flex-direction: column; gap: 6px; }
+#glct-hud .then .k { font-size: var(--gl-is-t-meta); font-weight: 700; line-height: 1; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glct-faint); }
+#glct-hud .thenrow { display: flex; align-items: center; gap: 6px; color: var(--glct-dim); }
+#glct-hud .thenmark svg { display: block; }
+#glct-hud .thenrow b { font-size: var(--gl-is-t-lead); font-weight: 600; line-height: 1; color: var(--glct-text); }
+#glct-hud .hud-root.is-locked :is(.wing-r, .gmread) > * { opacity: 0.45; }
+
+/* ═══ Under the bar: the GM's calls and the tabs ═══════════════════════════ */
+#glct-hud .under { position: absolute; top: calc(var(--glct-bar-h) + 6px); height: 28px; display: flex; gap: 3px; align-items: center; }
+#glct-hud .under-l { right: var(--glct-under); justify-content: flex-end; max-width: calc(var(--glct-cx) - var(--glct-bite) + 8px); overflow: hidden; }
+#glct-hud .under-l .tab b { max-width: 96px; }
+#glct-hud .under-r { left: var(--glct-under); }
+#glct-hud .tnb {
+  --glct-k: var(--glct-cut-xs);
+  appearance: none; border: 0; margin: 0; display: inline-flex; align-items: center; gap: 6px; height: 28px; width: auto; padding: 0 10px;
+  font-family: var(--glct-font); font-size: var(--gl-is-t-body); font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer;
+  color: var(--glct-text); background: var(--glct-ink-2); box-shadow: inset 0 0 0 1px var(--glct-line-strong); clip-path: var(--glct-chamfer);
+}
+#glct-hud .tnb i { font-size: var(--gl-is-t-meta); }
+#glct-hud .tnb.is-primary { background: var(--glct-paper); color: var(--glct-on); box-shadow: none; font-weight: 700; }
+#glct-hud .tnb.is-ico { padding: 0; width: 28px; justify-content: center; }
+#glct-hud .tnb.on { background: var(--glct-ink-5); }
+#glct-hud .tnb:not([disabled]):hover { background: var(--glct-ink-4); }
+#glct-hud .tnb.is-primary:not([disabled]):hover { background: var(--glct-text); }
+#glct-hud .tnb:not([disabled]):active { transform: scale(var(--gl-is-press)); }
+#glct-hud .tnb[disabled] { opacity: var(--gl-is-disabled); cursor: default; }
+#glct-hud .tntoggle { display: inline-flex; height: 28px; padding: 2px; background: var(--glct-ink-0); box-shadow: inset 0 0 0 1px var(--glct-line-strong); }
+#glct-hud .tntoggle button {
+  appearance: none; border: 0; margin: 0; height: 24px; width: auto; padding: 0 9px; cursor: pointer;
+  font: 600 var(--gl-is-t-body)/1 var(--glct-font); color: var(--glct-faint); background: transparent;
+}
+#glct-hud .tntoggle button:not([disabled]):hover { color: var(--glct-text); }
+#glct-hud .tntoggle button.on { background: var(--glct-ink-5); color: var(--glct-text); box-shadow: inset 0 -2px 0 var(--glct-paper); }
+#glct-hud .tntoggle button[disabled] { cursor: default; }
+#glct-hud .tntoggle.is-small { height: 24px; } #glct-hud .tntoggle.is-small button { height: 20px; padding: 0 7px; font-size: var(--gl-is-t-meta); }
+/* event, goal and deadline tabs */
+#glct-hud .tabs { display: inline-flex; gap: 3px; align-items: center; }
+#glct-hud .under-r .tabs { margin-left: 5px; }
+#glct-hud .tab {
+  --glct-k: var(--glct-cut-xs); --glct-tabc: var(--glct-amber);
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px 0 9px; white-space: nowrap;
+  font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--glct-text); background: var(--glct-ink-1);
+  box-shadow: inset 2px 0 0 var(--glct-tabc), inset 0 0 0 1px var(--glct-line-strong); clip-path: var(--glct-chamfer);
+}
+#glct-hud .tab.is-deadline { --glct-tabc: var(--glct-red); }
+#glct-hud .tab.is-goal { --glct-tabc: var(--glct-green); }
+#glct-hud .tab.is-dim { color: var(--glct-dim); }
+#glct-hud .tab i { width: 5px; height: 5px; background: var(--glct-tabc); flex: none; transform: rotate(45deg); }
+#glct-hud .tab b { font-weight: 600; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+#glct-hud .tab em { font-style: normal; color: var(--glct-dim); }
+#glct-hud .hud-root.is-gm .tab b { max-width: 112px; }
+
+/* ═══ The GM's secondary menu ═════════════════════════════════════════════ */
+#glct-hud .tnmenu {
   --glct-k: var(--glct-cut);
-  display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 2px; margin: 6px auto 0; padding: 3px;
-  max-width: min(96vw, 760px);
-  background: var(--glct-ink-1); box-shadow: inset 0 0 0 1px var(--glct-line-strong);
-  clip-path: var(--glct-chamfer);
-  transition: opacity var(--gl-d-swift) var(--gl-ease);
+  position: absolute; left: calc(var(--glct-under) + 70px); top: calc(var(--glct-bar-h) + 38px); width: 248px; z-index: 6;
+  padding: 8px; display: none; flex-direction: column; gap: 2px;
+  background: var(--glct-ink-1); box-shadow: inset 0 0 0 1px var(--glct-line-strong), 0 24px 64px var(--glct-shade); clip-path: var(--glct-chamfer);
 }
-#glct-hud .c {
-  appearance: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; min-height: 0; width: auto;
-  margin: 0; padding: 0 9px; border: 0; border-radius: 0; cursor: pointer; white-space: nowrap; user-select: none;
-  font-family: inherit; font-size: var(--gl-is-t-body); font-weight: 600; line-height: 1;
-  color: var(--glct-dim); background: transparent; box-shadow: none;
-  transition: background-color var(--gl-d-quick) var(--gl-ease), color var(--gl-d-quick) var(--gl-ease),
-    box-shadow var(--gl-d-quick) var(--gl-ease), scale var(--gl-d-tap) var(--gl-ease);
+#glct-hud .tnmenu.is-open { display: flex; }
+#glct-hud .tnmenu-h { font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glct-faint); padding: 3px 6px 5px; }
+#glct-hud .tnmenu-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; margin-bottom: 4px; }
+#glct-hud .tnmenu-steps button {
+  --glct-k: var(--glct-cut-xs);
+  appearance: none; border: 0; margin: 0; height: 28px; padding: 0; cursor: pointer;
+  font: 600 var(--gl-is-t-meta)/1 var(--glct-font); color: var(--glct-text); background: var(--glct-ink-3); clip-path: var(--glct-chamfer);
 }
-#glct-hud .c:hover { background: var(--glct-ink-4); color: var(--glct-text); }
-#glct-hud .c:active { scale: var(--gl-is-press); }
-/* a refused advance (the world clock would run backwards) flashes a red rim */
-#glct-hud .c.rw { box-shadow: inset 0 0 0 1.5px var(--glct-red); }
-#glct-hud .c.sep { position: relative; margin-left: 5px; }
-#glct-hud .c.sep::before { content: ""; position: absolute; left: -4px; top: 7px; bottom: 7px; width: 1px; background: var(--glct-line-strong); }
-#glct-hud .c i { font-size: var(--gl-is-t-meta); line-height: 1; }
-#glct-hud .c.ico { padding: 0 8px; min-width: 30px; justify-content: center; }
-#glct-hud .c.ico i { font-size: 13px; }
-#glct-hud .c.mission .cnt { font-family: var(--glct-num); font-variant-numeric: tabular-nums; font-weight: 600; font-size: var(--gl-is-t-meta); }
-#glct-hud .c.mission .cnt:empty { display: none; }
-#glct-hud .player-hidden { display: none; }
-/* a lit toggle: the tone slab when it means something, ink-4 + paper when it is a mode */
-#glct-hud .gmdock .c.mission.on { color: var(--glct-on); background: var(--mission); }
-#glct-hud .gmdock .c.mode.on { color: var(--glct-text); background: var(--glct-ink-4); box-shadow: inset 0 -2px 0 var(--glct-paper); }
-#glct-hud .gmdock .c.players.on { color: var(--glct-green); }
-#glct-hud .gmdock .c.players.on:hover { color: var(--glct-green); }
-
-/* ═══ The collapsed pill ════════════════════════════════════════════════════
-   The watch dial anchors the left; the watch name, clock and date stack beside it. */
-#glct-hud .bar.collapsed { width: auto; min-width: 0; display: inline-flex; }
-#glct-hud .bar.collapsed .main { height: auto; }
-#glct-hud .bar.collapsed .cell:not(.pill):not(.grip) { display: none; }
-#glct-hud .pill { display: none; }
-#glct-hud .bar.collapsed .pill { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 6px 16px 6px 6px; }
-#glct-hud .pill .pring { flex: none; }
-#glct-hud .pill .ptxt { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; line-height: 1.05; }
-#glct-hud .pill .pw { font-size: var(--gl-is-t-lead); font-weight: 700; letter-spacing: 0; white-space: nowrap; color: var(--glct-text); }
-#glct-hud .pill .pc {
-  font-family: var(--glct-num); font-variant-numeric: tabular-nums; font-size: 24px; font-weight: 600;
-  letter-spacing: 0; line-height: 1.04; color: var(--glct-text);
+#glct-hud .tnmenu-steps button:hover { background: var(--glct-ink-4); }
+#glct-hud .tnmenu .mi {
+  appearance: none; border: 0; margin: 0; display: flex; align-items: center; gap: 9px; height: 28px; width: 100%; padding: 0 8px; cursor: pointer;
+  font: 500 var(--gl-is-t-body)/1 var(--glct-font); color: var(--glct-text); background: transparent; text-align: left;
 }
-#glct-hud .pill .pd { font-size: var(--gl-is-t-meta); color: var(--glct-dim); white-space: nowrap; }
-/* watch mode hides the clock; the watch name takes its size and the pie fills out */
-#glct-hud .hud-root.watch-mode .pill .pw { font-size: var(--gl-is-t-display); font-weight: 750; letter-spacing: -0.01em; line-height: 1.05; }
-#glct-hud .hud-root.watch-mode .pring .ring .pie { transform-box: view-box; transform-origin: center; transform: scale(1.5); }
-/* the dual ring: an inner six-Watch pie (Midday up) + outer stretch squares (hour-gapped) */
-#glct-hud .pring { display: inline-flex; align-items: center; justify-content: center; }
-#glct-hud .ring { display: block; overflow: visible; }
-#glct-hud .ring .pie { fill: var(--glct-ink-3); stroke: var(--glct-line-strong); stroke-width: 0.4; transition: fill var(--gl-d-glide) var(--gl-ease); }
-#glct-hud .ring .pie.on { fill: var(--glct-paper); }
-#glct-hud .ring .hub { fill: var(--glct-ink-0); stroke: var(--glct-line-strong); stroke-width: 0.5; }
-#glct-hud .ring .sq {
-  transform-box: fill-box; transform-origin: 50% 100%; fill: var(--glct-ink-5);
-  transition: transform var(--gl-d-move) var(--gl-pop), fill var(--gl-d-swift) var(--gl-ease);
-}
+#glct-hud .tnmenu .mi:hover { background: var(--glct-hover); }
+#glct-hud .tnmenu .mi.on { background: var(--glct-selected); }
+#glct-hud .tnmenu .mi i { width: 14px; text-align: center; font-size: var(--gl-is-t-meta); color: var(--glct-dim); }
+#glct-hud .tnmenu .mi kbd { margin-left: auto; font: 600 var(--gl-is-t-meta)/1 var(--glct-num); color: var(--glct-faint); background: none; border: 0; box-shadow: none; }
+#glct-hud .tnmenu .mi.is-warn { color: var(--gl-is-ember); box-shadow: inset 2px 0 0 var(--gl-is-ember); background: var(--glct-ink-2); }
+#glct-hud .tnmenu .mi.is-warn i { color: var(--gl-is-ember); }
+#glct-hud .tnmenu .mi[disabled] { opacity: var(--gl-is-disabled); cursor: default; }
+#glct-hud .tnmenu .mi-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 8px; height: 30px; }
+#glct-hud .tnmenu .mi-k { font-size: var(--gl-is-t-meta); color: var(--glct-dim); }
+#glct-hud .tnmenu-rule { height: 1px; background: var(--glct-line); margin: 4px 0; }
 
-/* ═══ Watch display mode ════════════════════════════════════════════════════
-   The clock, meter and Watch strip step aside and the six-Watch dial promotes
-   the current Watch. game.time still advances in stretches underneath. */
-#glct-hud .watch-hero { display: none; flex-direction: row; align-items: center; gap: 12px; padding: 2px 18px; }
-#glct-hud .hud-root.watch-mode .watch-hero { display: flex; }
-#glct-hud .hud-root.watch-mode .main { height: 54px; min-height: 0; }
-#glct-hud .hud-root.watch-mode .clock-cell,
-#glct-hud .hud-root.watch-mode .meter { display: none; }
-#glct-hud .watch-hero .sdial svg { display: block; overflow: visible; }
-#glct-hud .watch-hero .sinfo { display: flex; flex-direction: column; gap: 2px; }
-#glct-hud .watch-hero .name { font-size: 17px; font-weight: 750; letter-spacing: -0.01em; white-space: nowrap; line-height: 1.1; color: var(--glct-text); }
-#glct-hud .watch-hero .row { display: flex; align-items: center; gap: 8px; margin-top: 0; }
-#glct-hud .watch-hero .of { font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glct-faint); }
-/* GM-only compact time readout: the exact clock + a slim stretch-progress rule */
-#glct-hud .watch-hero .minitime { display: flex; align-items: center; gap: 6px; margin-top: 1px; }
-#glct-hud .watch-hero .mt-clock { font-family: var(--glct-num); font-variant-numeric: tabular-nums; font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--glct-dim); }
-#glct-hud .watch-hero .mt-bar { position: relative; width: 46px; height: 3px; background: var(--glct-ink-5); overflow: hidden; }
-#glct-hud .watch-hero .mt-bar i { position: absolute; inset: 0; width: 0; background: var(--glct-paper); transition: width var(--gl-d-glide) var(--gl-pop); }
-#glct-hud .watch-hero .mt-rem { font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--glct-faint); white-space: nowrap; }
-
-/* the dial reuses the pie: Watches since Dawn faded, a sweeping pointer */
-#glct-hud .sdial .pie { transform-box: view-box; transform-origin: 20px 20px; }
-#glct-hud .ring .pie.done { fill: var(--glct-ink-6); }
-#glct-hud .ring .pie.lit { animation: glct-quadpop var(--gl-d-glide) var(--gl-pop); }
-@keyframes glct-quadpop { 0% { fill: var(--glct-text); } 100% {} }
-#glct-hud .ring .marker { fill: var(--glct-paper); }
-#glct-hud .dialptr { transition: transform var(--gl-d-reveal) var(--gl-pop); }
-#glct-hud .hud-root.watch-mode .ring .sq { display: none; }
-#glct-hud .hud-root.watch-mode .pill .pc { display: none; }
-/* fine controls stay usable but step back in watch mode */
-#glct-hud .hud-root.watch-mode .gmdock .c[data-step="stretch"],
-#glct-hud .hud-root.watch-mode .gmdock .c[data-step="hour"] { opacity: 0.4; }
-
-/* Mode-swap entrance: the appearing side eases in under the sweep. */
-#glct-hud .hud-root.mode-swap.watch-mode .watch-hero { animation: glct-heroIn var(--gl-d-glide) var(--gl-pop); }
-#glct-hud .hud-root.mode-swap:not(.watch-mode) .clock-cell,
-#glct-hud .hud-root.mode-swap:not(.watch-mode) .meter { animation: glct-heroIn var(--gl-d-glide) var(--gl-pop); }
-@keyframes glct-heroIn { 0% { opacity: 0; transform: translateY(5px) scale(0.95); } 100% { opacity: 1; transform: none; } }
-#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie { animation: glct-dialIn var(--gl-d-glide) both var(--gl-pop); }
-#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie:nth-child(1) { animation-delay: var(--gl-d-flash); }
-#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie:nth-child(2) { animation-delay: var(--gl-d-flash); }
-#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie:nth-child(3) { animation-delay: var(--gl-d-tap); }
-#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie:nth-child(4) { animation-delay: var(--gl-d-tap); }
-#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie:nth-child(5),
-#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie:nth-child(6) { animation-delay: var(--gl-d-quick); }
-#glct-hud .hud-root.mode-swap.watch-mode .sdial .dialptr { animation: glct-ptrIn var(--gl-d-glide) var(--gl-d-quick) both var(--gl-ease); }
-@keyframes glct-dialIn { 0% { opacity: 0; transform: scale(0.4); } 100% { opacity: 1; transform: scale(1); } }
-@keyframes glct-ptrIn { 0% { opacity: 0; } 60% { opacity: 0; } 100% { opacity: 1; } }
+/* ═══ Collapsed: the clock alone ══════════════════════════════════════════ */
+#glct-hud .hud-root.is-collapsed { width: var(--glct-dial); height: var(--glct-dial); }
+#glct-hud .hud-root.is-collapsed :is(.bar, .biteline, .under, .tnmenu) { display: none; }
+#glct-hud .hud-root.is-collapsed .gltn-host { left: 0; top: 0; cursor: grab; }
 
 /* ═══ Framed windows ════════════════════════════════════════════════════════
    The calendar, the editors and the time dialogs. Foundry styles the frame and
@@ -727,55 +572,31 @@
    keeps its width and never jitters. Three layout-free pieces do the work: a
    per-field letter scramble (::after content:attr(data-glitch), refreshed by JS
    about once a second), a bar-wide static overlay with a rolling band, and the
-   graphic indicators blurred into the static. The palette is ink and paper with
-   a red/blue channel split; the bar keeps no colour that could leak a time. */
-#glct-hud .hud-root.glitched .bar { box-shadow: inset 0 0 0 1px var(--glct-line-strong), inset 0 -12px 28px rgb(var(--gl-tint-dark) / 0.5); }
-
-/* the distortion owns the background: the weather layers are pulled */
+   dial blurred into the static (its shape carries the time of day). The palette
+   is ink and paper with a red/blue channel split. */
 #glct-hud .hud-root.glitched :is(.bar-wx, .bar-wx-scrim) { opacity: 0 !important; animation: none !important; }
-#glct-hud .hud-root.glitched .bar::before {
-  top: 0; bottom: 0; height: auto; z-index: 1; opacity: 0.5; mix-blend-mode: screen;
-  background: repeating-linear-gradient(90deg, rgb(var(--gl-tint-light) / 0.05) 0 1px, transparent 1px 4px);
-  animation: glct-glitch-bg var(--gl-loop-md) steps(8) infinite;
-}
-@keyframes glct-glitch-bg { 0% { background-position: 0 0; } 100% { background-position: -4px 0; } }
 
 /* (1) per-field letter scramble */
 #glct-hud .hud-root.glitched :is([data-watch], [data-wd], [data-dy], [data-ord], [data-moshort],
-  [data-mo], [data-pilldate], [data-season], [data-rem], [data-lightname], [data-mtclock], [data-mtrem],
-  [data-misslabel], [data-missunit], [data-wxlabel], [data-wxtemp]) {
+  [data-season], [data-lightname], [data-gmclock], [data-then], [data-wxlabel], [data-wxtemp]) {
   position: relative; color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important;
 }
 #glct-hud .hud-root.glitched :is([data-watch], [data-wd], [data-dy], [data-ord], [data-moshort],
-  [data-mo], [data-pilldate], [data-season], [data-rem], [data-lightname], [data-mtclock], [data-mtrem],
-  [data-misslabel], [data-missunit], [data-wxlabel], [data-wxtemp])::after {
+  [data-season], [data-lightname], [data-gmclock], [data-then], [data-wxlabel], [data-wxtemp])::after {
   content: attr(data-glitch); position: absolute; inset: 0; z-index: 4; pointer-events: none;
-  display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden;
+  display: flex; align-items: center; justify-content: flex-start; white-space: nowrap; overflow: hidden;
   color: var(--glct-dim); -webkit-text-fill-color: var(--glct-dim);
   text-shadow: 0.04em 0 color-mix(in srgb, var(--glct-red) 70%, transparent), -0.04em 0 color-mix(in srgb, var(--glct-info) 70%, transparent);
 }
 
-/* the main clock and mission reels scramble as characters; the colon survives */
-#glct-hud .hud-root.glitched .reelclock .reel .strip,
-#glct-hud .hud-root.glitched .mc-reel .mreel .mstrip { opacity: 0; }
-#glct-hud .hud-root.glitched .reelclock .reel,
-#glct-hud .hud-root.glitched .mc-reel .mreel { position: relative; }
-#glct-hud .hud-root.glitched .reelclock .reel::after,
-#glct-hud .hud-root.glitched .mc-reel .mreel::after {
-  content: attr(data-glitch); position: absolute; inset: 0; z-index: 4; pointer-events: none;
-  display: flex; align-items: center; justify-content: center;
-  color: var(--glct-dim);
-  text-shadow: 0.04em 0 color-mix(in srgb, var(--glct-red) 65%, transparent), -0.04em 0 color-mix(in srgb, var(--glct-info) 65%, transparent);
-}
-
-/* (3) the graphic indicators carry the exact when in their shape: blur them into the static */
-#glct-hud .hud-root.glitched :is(.meter .track, .pring, .sdial, .watches, .moon, .wxmini-ico) {
+/* (3) the graphic indicators carry the when in their shape: blur them into the static */
+#glct-hud .hud-root.glitched :is(.gltn-dialbox, .watchmark, .thenmark, .moon, .wxmini-ico, .lchip) {
   filter: blur(1.3px) saturate(0.3); opacity: 0.34;
 }
 
 /* (2) the bar-wide static: TV snow (an SVG noise tile) + faint scanlines, boiling in steps */
-#glct-hud .hud-root.glitched .bar::after {
-  content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none; box-shadow: none;
+#glct-hud .hud-root.glitched .bar::before {
+  content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none;
   background:
     url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='150'%20height='90'%3E%3Cfilter%20id='n'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.9'%20numOctaves='2'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='saturate'%20values='0'/%3E%3C/filter%3E%3Crect%20width='100%25'%20height='100%25'%20filter='url(%23n)'/%3E%3C/svg%3E") repeat,
     repeating-linear-gradient(0deg, rgb(var(--gl-tint-dark) / 0.2) 0 1px, transparent 1px 3px);
@@ -798,8 +619,8 @@
 }
 @keyframes glct-glitch-roll { 0% { top: -45%; } 100% { top: 105%; } }
 
-/* dates leak the calendar: pull the event tabs while distorted */
-#glct-hud .hud-root.glitched .event-badge { display: none; }
+/* dates leak the calendar: pull the tabs while distorted */
+#glct-hud .hud-root.glitched .tabs { display: none; }
 
-/* the dock button: an amber slab while the distortion is live (it changes what players see) */
-#glct-hud .gmdock .c.glitch.on { color: var(--glct-on); background: var(--glct-amber); }
+/* the menu entry: an amber edge while the distortion is live (it changes what players see) */
+#glct-hud .tnmenu .mi[data-glitchbtn].on { color: var(--glct-amber); box-shadow: inset 2px 0 0 var(--glct-amber); }

@@ -176,7 +176,9 @@ for (const w of WATCHES) {
   if (!lang[`GLCT.light.${w.light}`]) fail(`missing lang key GLCT.light.${w.light}`);
 }
 const hbs = src("templates/clocks-tracker/hud.hbs");
-for (const m of hbs.matchAll(/localize '([^']+)'/g)) if (!lang[m[1]]) fail(`hud.hbs localizes "${m[1]}", which is not in the lang file`);
+// The HUD carries the Tension Clock's controls too, whose words are in its own file.
+const hudLang = { ...lang, ...JSON.parse(src("lang/tension-clock.en.json")) };
+for (const m of hbs.matchAll(/localize '([^']+)'/g)) if (!hudLang[m[1]]) fail(`hud.hbs localizes "${m[1]}", which is not in the lang files`);
 if (/data-step="shift"/.test(hbs)) fail('the GM dock still steps a "shift"');
 
 if (problems.length) {
