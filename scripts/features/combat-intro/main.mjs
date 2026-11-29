@@ -1146,8 +1146,12 @@ export const api = {
   canStart: (combat) => conductor.canStart(combat),
   start: (combat, options) => conductor.start(combat, options),
   cancel: (combat = game.combat) => (game.user.isGM ? conductor.cancel(combat) : null),
-  /** A sequence is on this combat and has not started it yet: the rail stays down until its arrival. */
-  running: (combat) => !!combat && !combat.started && !!readState(combat),
+  /**
+   * A sequence is on this combat and has not started it yet: the rail stays down until its arrival.
+   * Only while this feature is live to finish it: a flag left by a feature since switched off (or
+   * stood down without Dice So Nice) is never cleared, and must not hide the rail for good.
+   */
+  running: (combat) => readyDone && dsnOk && Suite.enabled(FEATURE_ID) && !!combat && !combat.started && !!readState(combat),
   /** Diagnostics for a live session. */
   inspect: () => ({
     seqId: stage.seqId, phase: stage.phase, paused: stage.paused, raf: !!stage.raf,

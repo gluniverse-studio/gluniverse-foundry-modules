@@ -2320,7 +2320,10 @@ export class GLUniverseInitiativeOverlay {
   // that never follows (another module's delay) renders after DELAY_HOLD_MS.
   holdForDelay(combat) {
     const active = combat?.started ? combat.combatant : null;
-    const pending = Boolean(active && this.lastMarkup && this.lastActiveId === active.id && this.isDelayed(active));
+    // Only a delay that has just been set: a turn that lands on a creature
+    // already delayed (the order does not skip one) has nothing to wait for.
+    const pending = Boolean(active && this.lastMarkup && this.lastActiveId === active.id
+      && this.isDelayed(active) && !this.lastDelayedIds.has(active.id));
     if (!pending) {
       window.clearTimeout(this._delayHoldTimer);
       this._delayHold = null;
@@ -2354,7 +2357,10 @@ export class GLUniverseInitiativeOverlay {
     const natural = shell.offsetHeight;
     if (!viewport || !natural) return null;
     const rect = shell.getBoundingClientRect();
-    const applied = this._fit || 1;
+    // The fit this shell is drawn at, read off the shell itself: a render builds
+    // a new shell with none, so a remembered value would be divided out of a
+    // height it never scaled, and the fit would shrink again on every render.
+    const applied = Number.parseFloat(shell.style.getPropertyValue("--gluni-fit")) || 1;
     // Visual px per layout px with the fit taken back out: the interface scale.
     const ui = rect.height ? rect.height / natural / applied : 1;
     const room = viewport - rect.top - FIT_MARGIN;
@@ -2367,7 +2373,6 @@ export class GLUniverseInitiativeOverlay {
     const { shell, fit } = measurement;
     if (fit < 1) shell.style.setProperty("--gluni-fit", String(fit));
     else shell.style.removeProperty("--gluni-fit");
-    this._fit = fit;
   }
 
   // The round block rolls its number and takes one paper wipe when the round
