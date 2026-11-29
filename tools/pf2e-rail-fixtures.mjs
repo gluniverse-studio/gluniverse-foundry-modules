@@ -571,7 +571,7 @@ export const KIT_SEATS = { kyra: { id: "monk", tone: "green", on: true, word: "T
    the kits check drives the same object. `lag` is how long PF2e takes to
    answer, `fail` makes it refuse (the load must back out), `changed` is
    called after every change, as Foundry's update hooks would. */
-export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, loaded = "fire", changed = () => {} } = {}) {
+export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, loaded = "fire", kinds = 6, changed = () => {} } = {}) {
   const wait = () => (lag > 0 ? new Promise((r) => setTimeout(r, lag)) : Promise.resolve());
   const stack = (id, name, icon, quantity) => ({ id, name, type: "ammo", img: AMMO(art, icon), quantity, system: {} });
   const ammo = [
@@ -579,6 +579,10 @@ export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, loaded = "
     stack("acc", "Accelerator Ammunition", "beacon-shot", 10), stack("fire", "Elemental Ammunition (Moderate, Fire)", "energized-cartridge-fire", 5),
     stack("ooze", "Ooze Ammunition (Moderate)", "glue-bullet", 4), stack("paint", "Painter Ammunition", "shining-ammunition", 0),
   ];
+  /* a bandolier past one page of the rack (`kinds`, the preview's &kinds=) */
+  const more = [["frost", "Elemental Ammunition (Moderate, Cold)", "energized-cartridge-cold", 3], ["shock", "Elemental Ammunition (Moderate, Electricity)", "energized-cartridge-electricity", 2],
+    ["acid", "Elemental Ammunition (Moderate, Acid)", "energized-cartridge-acid", 2], ["bola", "Bola Shot", "bola-shot", 6], ["dream", "Dreaming Round", "dreaming-round", 2], ["silv", "Awakened Silver Shot", "awakened-silver-shot", 12]];
+  for (const [id, name, icon, n] of more.slice(0, Math.max(0, kinds - ammo.length))) ammo.push(stack(id, name, icon, n));
   const subs = [];
   const sub = (from, quantity) => {
     const s = { id: `in-${from.id}`, type: "ammo", name: from.name, img: from.img, quantity,

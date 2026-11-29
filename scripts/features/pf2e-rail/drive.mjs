@@ -11,7 +11,7 @@
 import { LOW_HEALTH_AT, TIMING } from "./const.mjs";
 import { scaledMs } from "../../core/theme.mjs";
 import { cssZoom } from "../../core/util.mjs";
-import { RELOAD, rackStep } from "./kits/breech.mjs";
+import { RACK, RELOAD, rackPage, rackStep } from "./kits/breech.mjs";
 import { kitLength } from "./kits/moments.mjs";
 
 const frac = (v, max) => (max > 0 ? Math.max(0, Math.min(1, v / max)) : 0);
@@ -518,7 +518,10 @@ const breechOf = (root) => root?.querySelector?.("[data-breech]") ?? null;
  * the same round; `sound("detent")` is a row passing.
  *
  * The gate moves by one variable (`--gph-bat`, the chosen row), which the
- * stylesheet turns into a transform. Nothing here loads anything.
+ * stylesheet turns into a transform. Past `RACK.page` rows the rack pages:
+ * a choice on another page slides the rows a whole page (`--gph-bpage`)
+ * and lights its pip, and Page Up / Page Down step a page at a time.
+ * Nothing here loads anything.
  */
 export function bindBreech(root, { onSel = null, sound = null } = {}) {
   const panel = breechOf(root), rack = panel?.querySelector("[data-rack]");
@@ -541,6 +544,12 @@ export function bindBreech(root, { onSel = null, sound = null } = {}) {
     for (const li of panel.querySelectorAll(".gph-bread li")) li.classList.toggle("is-sel", li.dataset.for === id);
     panel.dataset.sel = id;
     panel.style.setProperty("--gph-bat", String(i));
+    const page = rackPage(i);
+    if (String(page) !== panel.style.getPropertyValue("--gph-bpage")) {
+      panel.style.setProperty("--gph-bpage", String(page));
+      rows.forEach((r, j) => r.classList.toggle("is-off", rackPage(j) !== page));
+      panel.querySelectorAll(".gph-bpages i").forEach((p, j) => p.classList.toggle("on", j === page));
+    }
     if (press) { press.dataset.kit = `load:${id}`; if (out) press.setAttribute("aria-disabled", "true"); else press.removeAttribute("aria-disabled"); }
     sound?.("detent");
     onSel?.(id);
@@ -559,7 +568,7 @@ export function bindBreech(root, { onSel = null, sound = null } = {}) {
     if (Math.abs(acc) >= 50) { step(Math.sign(acc)); acc = 0; }
   }, { passive: false });
   panel.addEventListener("keydown", (e) => {
-    const dir = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
+    const dir = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1, PageUp: -RACK.page, PageDown: RACK.page }[e.key];
     if (dir) { e.preventDefault(); e.stopPropagation(); return step(dir); }
     if ((e.key === "Enter" || e.key === " ") && !e.target.closest("button:not(.gph-bround)")) { e.preventDefault(); e.stopPropagation(); press?.click(); }
   });
@@ -650,7 +659,7 @@ export function breechHero(root, { wait = 0, ms = 920 } = {}) {
   const set = (k, v) => hero.style.setProperty(k, v);
   set("left", `${Math.round(x)}px`); set("top", `${Math.round(y)}px`);
   set("--gph-kseat", `${ms}ms`); set("--gph-kwait", `${wait}ms`);
-  set("--gph-klock", String(RELOAD.lock)); set("--gph-ksink", String(RELOAD.sink)); set("--gph-kland", String(RELOAD.land));
+  set("--gph-kslash", String(RELOAD.slash)); set("--gph-klock", String(RELOAD.lock)); set("--gph-ksink", String(RELOAD.sink)); set("--gph-kland", String(RELOAD.land));
   /* where it collapses to: the gauge's slot, at the slot's height */
   if (slot) {
     set("--gph-hdx", `${Math.round((slot.left - cr.left) / z)}px`);
@@ -664,6 +673,8 @@ export function breechHero(root, { wait = 0, ms = 920 } = {}) {
   const row = el("span", "gph-bh-row"); row.append(round, stamp);
   hero.append(el("i", "gph-bh-slash"), el("i", "gph-bh-lines"), row);
   root.append(hero);
+  /* the slash runs past the slab and its stamp, however long the name */
+  set("--gph-hw", `${Math.ceil(row.scrollWidth)}px`);
   setTimeout(() => hero.remove(), wait + ms * 1.2);
   return hero;
 }

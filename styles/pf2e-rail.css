@@ -1784,7 +1784,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
    Form, not material: the round in hand is paper in hard bands (a lit edge,
    the body, a shade band), the rest is the rail's inks; the one hue is the
    kit's tone, on the gate, the chamber's lip and the round's pip. */
-.gph-breech { --gph-bpitch: 30px; --gph-brow0: 42px; --gph-bmouth: 18px; --gph-btag: 80px;
+.gph-breech { --gph-bpitch: 30px; --gph-brow0: 42px; --gph-bmouth: 18px; --gph-btag: 80px; --gph-bpagen: 7;
   --gph-bhand: linear-gradient(to bottom, var(--gph-text) 0 1px, var(--gph-paper) 1px 70%, color-mix(in srgb, var(--gph-paper) 82%, var(--gph-ink-0)) 70%);
   --gph-kseat: var(--gl-d-slow); display: block; }
 .gph-baction { position: relative; }
@@ -1817,9 +1817,19 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 @keyframes gph-bno { 0% { transform: translate3d(-8px, 0, 0); } 10% { transform: translate3d(3px, 0, 0); } 18% { transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
 
 /* the rack: rail rows on the pitch, the gate on the chosen one */
-.gph-brack { position: relative; display: grid; gap: calc(var(--gph-bpitch) - 28px); margin-top: calc(var(--gph-brow0) - 34px); outline: none; user-select: none; -webkit-user-select: none; }
+.gph-brack { position: relative; margin-top: calc(var(--gph-brow0) - 34px); outline: none; user-select: none; -webkit-user-select: none; }
+/* past --gph-bpagen rows (kits/breech.mjs RACK.page) the rack is a window of
+   one page: the rows slide a whole page at a time, so each still stands on
+   the pitch, and the rows of other pages are not there to press */
+.gph-brows { position: relative; display: grid; gap: calc(var(--gph-bpitch) - 28px);
+  transform: translate3d(0, calc(var(--gph-bpage, 0) * var(--gph-bpagen) * var(--gph-bpitch) * -1), 0); transition: transform var(--gl-d-quick) var(--gl-ease-sharp); }
+.gph-breech[data-paged] .gph-brack { height: calc(var(--gph-bpagen) * var(--gph-bpitch) - (var(--gph-bpitch) - 28px)); }
+.gph-bround.is-off { visibility: hidden; }
+.gph-bpages { display: flex; justify-content: flex-end; gap: 4px; margin-top: 6px; }
+.gph-bpages i { width: 12px; height: 3px; background: var(--gph-line-2); transition: background var(--gl-d-quick) var(--gl-ease); }
+.gph-bpages i.on { background: var(--gph-kt); }
 .gph-brack .gph-dnone { padding: 6px 2px; }
-.gph-bround { --gph-blift: calc(var(--gph-bmouth) - var(--gph-brow0) - var(--i, 0) * var(--gph-bpitch));
+.gph-bround { --gph-blift: calc(var(--gph-bmouth) - var(--gph-brow0) - (var(--i, 0) - var(--gph-bpage, 0) * var(--gph-bpagen)) * var(--gph-bpitch));
   --gph-bbg: var(--gph-ink-2);
   position: relative; display: block; width: 100%; height: 28px; min-height: 28px; max-height: 28px; padding: 0; cursor: pointer; background: none; box-shadow: none;
   transition: opacity var(--gl-d-quick) var(--gl-ease); }
@@ -1828,7 +1838,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-bround::before { content: ""; position: absolute; inset: 0; background: var(--gph-bbg); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs); pointer-events: none; }
 .gph-bround:hover { --gph-bbg: var(--gph-ink-4); }
 .gph-bround:focus-visible { outline: none; }
-.gph-breech.is-rising .gph-bround { animation: gph-kdeal var(--gl-d-swift) var(--gl-ease) both; animation-delay: calc(var(--gl-stagger) * var(--i, 0)); }
+.gph-breech.is-rising .gph-bround { animation: gph-kdeal var(--gl-d-swift) var(--gl-ease) both; animation-delay: calc(var(--gl-stagger) * (var(--i, 0) - var(--gph-bpage, 0) * var(--gph-bpagen))); }
 
 /* a round: its mark and its kind. In the rack it is ink, waiting; the
    chosen one, and the one in the chamber, is the paper slab in your hand,
@@ -1848,10 +1858,15 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-bround.is-out { --gph-bbg: transparent; }
 .gph-bround.is-out::before { box-shadow: none; outline: 1px dashed var(--gph-line-2); outline-offset: -1px; }
 
-/* the count, at the right edge: it rolls down one when the round is home */
+/* the count, at the right edge: when the round is home the chosen row rolls
+   to what it holds now (`data-next`: down one, or nowhere for a round of the
+   kind already in a one-round chamber), and the kind the chamber held rolls
+   up as it goes back into the pack (`data-back`). Only a number that moves
+   is written. */
 .gph-bn { position: absolute; right: 0; top: 0; z-index: 1; width: var(--gph-btag); height: 28px; overflow: hidden; font-style: normal; font-family: var(--gph-num); font-size: var(--gl-is-t-body); font-weight: 600; color: var(--gph-dim); font-variant-numeric: tabular-nums; text-align: right; }
-.gph-bn span, .gph-bn::after { position: absolute; right: 10px; top: 0; line-height: 28px; }
-.gph-bn::after { content: attr(data-next); opacity: 0; transform: translate3d(0, 100%, 0); }
+.gph-bn span, .gph-bn::after, .gph-bn::before { position: absolute; right: 10px; top: 0; line-height: 28px; }
+.gph-bn[data-next]::after { content: attr(data-next); opacity: 0; transform: translate3d(0, 100%, 0); }
+.gph-bn[data-back]::before { content: attr(data-back); opacity: 0; transform: translate3d(0, -100%, 0); }
 .gph-bround.is-sel .gph-bn { color: var(--gph-text); }
 .gph-bround.is-out .gph-bn { color: var(--gph-red); }
 
@@ -1905,8 +1920,11 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-breech.is-load .gph-bsaid span { animation: gph-bgone var(--gl-d-instant) linear var(--gph-kat) forwards; }
 .gph-breech.is-load .gph-bsaid::before { display: flex; animation: gph-bstamp var(--gl-d-swift) var(--gl-ease-sharp) var(--gph-kat) both; }
 @keyframes gph-bstamp { 0% { opacity: 0; transform: scale(1.5); } 1% { opacity: 1; transform: scale(1.5); } 100% { opacity: 1; transform: none; } }
-.gph-breech.is-load .gph-bround.is-sel .gph-bn span { animation: gph-broll var(--gl-d-swift) var(--gl-ease-sharp) var(--gph-kat) forwards; }
-.gph-breech.is-load .gph-bround.is-sel .gph-bn::after { animation: gph-brollin var(--gl-d-swift) var(--gl-ease-sharp) var(--gph-kat) forwards; }
+.gph-breech.is-load .gph-bround.is-sel .gph-bn[data-next] span { animation: gph-broll var(--gl-d-swift) var(--gl-ease-sharp) var(--gph-kat) forwards; }
+.gph-breech.is-load .gph-bround.is-sel .gph-bn[data-next]::after { animation: gph-brollin var(--gl-d-swift) var(--gl-ease-sharp) var(--gph-kat) forwards; }
+.gph-breech.is-load .gph-bround.on:not(.is-sel) .gph-bn[data-back] span { animation: gph-brollup var(--gl-d-swift) var(--gl-ease-sharp) var(--gph-kat) forwards; }
+.gph-breech.is-load .gph-bround.on:not(.is-sel) .gph-bn[data-back]::before { animation: gph-brollin var(--gl-d-swift) var(--gl-ease-sharp) var(--gph-kat) forwards; }
+@keyframes gph-brollup { to { opacity: 0; transform: translate3d(0, 100%, 0); } }
 @keyframes gph-broll { to { opacity: 0; transform: translate3d(0, -100%, 0); } }
 @keyframes gph-brollin { to { opacity: 1; transform: none; } }
 
@@ -1933,13 +1951,14 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
    which drive.mjs writes on the layer. */
 .gph-bhero { position: absolute; z-index: 60; width: 0; height: 0; pointer-events: none;
   --gph-kt-line: color-mix(in srgb, var(--gph-kt) 55%, transparent);
+  --gph-hcut: calc(var(--gph-kwait, 0ms) + var(--gph-kseat) * var(--gph-kslash, 0));
   --gph-hpush: calc(var(--gph-kseat) * var(--gph-klock, 0.42));
   --gph-hat: calc(var(--gph-kwait, 0ms) + var(--gph-hpush));
   --gph-hsink: calc(var(--gph-kwait, 0ms) + var(--gph-kseat) * var(--gph-ksink, 0.62));
   --gph-hcol: calc(var(--gph-kseat) * (var(--gph-kland, 0.9) - var(--gph-ksink, 0.62))); }
-.gph-bh-slash { position: absolute; left: -44px; top: -40px; width: 700px; height: 80px; background: var(--gph-kt);
+.gph-bh-slash { position: absolute; left: -44px; top: -40px; width: calc(var(--gph-hw, 560px) + 150px); height: 80px; background: var(--gph-kt);
   clip-path: polygon(38px 0, 100% 0, calc(100% - 38px) 100%, 0 100%); transform-origin: 0 50%;
-  animation: gph-hslash var(--gl-d-quick) var(--gl-ease-sharp) var(--gph-kwait, 0ms) both, gph-hwipe var(--gph-hcol) var(--gl-exit) var(--gph-hsink) forwards; }
+  animation: gph-hslash var(--gl-d-quick) var(--gl-ease-sharp) var(--gph-hcut) both, gph-hwipe var(--gph-hcol) var(--gl-exit) var(--gph-hsink) forwards; }
 @keyframes gph-hslash { 0% { opacity: 1; scale: 0 1; } 100% { opacity: 1; scale: 1 1; } }
 @keyframes gph-hwipe { to { opacity: 0; translate: 45% 0; } }
 /* the slash's shade band and lit edge, as every part of the rail is cut */
@@ -1979,13 +1998,14 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 /* under the rack: the chosen round's full name, said once, and the key. A
    strip of ink, no slab: the row is the press, this only names the key and
    its cost. While a load stands there is nothing to choose: the strip goes. */
-.gph-bkeys { display: flex; align-items: center; gap: 10px; height: 28px; margin-top: 8px; padding: 0 2px 0 8px;
+.gph-bkeys { display: flex; align-items: center; gap: 10px; min-height: 28px; margin-top: 8px; padding: 4px 2px 4px 8px;
   box-shadow: inset 0 1px 0 var(--gph-line); transition: opacity var(--gl-d-quick) var(--gl-ease); }
-.gph-bread { position: relative; flex: 1 1 auto; min-width: 0; height: 24px; margin: 0; padding: 0; list-style: none; }
-.gph-bread li { position: absolute; inset: 0; display: flex; align-items: center; opacity: 0; transform: translate3d(0, 4px, 0);
+.gph-bread { position: relative; flex: 1 1 auto; min-width: 0; display: grid; margin: 0; padding: 0; list-style: none; }
+/* every name stands in the same cell, so the strip is as tall as the longest */
+.gph-bread li { grid-area: 1 / 1; display: flex; align-items: center; opacity: 0; transform: translate3d(0, 4px, 0);
   transition: opacity var(--gl-d-quick) var(--gl-ease), transform var(--gl-d-quick) var(--gl-ease); }
 .gph-bread li.is-sel { opacity: 1; transform: none; }
-.gph-bread b { min-width: 0; font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--gph-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gph-bread b { min-width: 0; font-size: var(--gl-is-t-meta); font-weight: 600; line-height: 1.3; color: var(--gph-dim); overflow-wrap: anywhere; }
 .gph-breech[data-stage] .gph-bkeys { opacity: 0; pointer-events: none; }
 .gph-bload { flex: none; display: flex; align-items: center; gap: 6px; height: 24px; min-height: 24px; max-height: 24px; padding: 0 4px; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gph-dim);
   transition: color var(--gl-d-quick) var(--gl-ease), scale var(--gl-d-tap) var(--gl-ease); }

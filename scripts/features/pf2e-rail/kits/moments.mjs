@@ -33,15 +33,15 @@ import { RELOAD } from "./breech.mjs";
 export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "ignite", "spend", "spark", "morph", "mark", "stance", "flurry"]);
 /** Sounds that are a step of something rather than a beat: the breech
  *  opening, one row of the rack, a round presented (all three from a
- *  press, kits/act.mjs), the reload settling. */
-export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle"]);
+ *  press, kits/act.mjs), the hero's slash, the reload settling. */
+export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "whoosh", "settle"]);
 export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT_STEPS].map((b) => [b, `assets/pf2e-rail/kits/${b}.wav`])));
 
 /** How loud a sound plays against the kits' volume (every WAV is levelled
  *  alike, so the mix is here): the snap is the loudest thing a reload does,
  *  the rest of the reload is under it, and one row of the rack is a
  *  small click. */
-export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, detent: 0.4 });
+export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, whoosh: 0.6, detent: 0.4 });
 
 /**
  * The sounds of one beat, as `[sound, at]`, `at` a fraction of the beat's
@@ -50,7 +50,7 @@ export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, fe
  * macro or another client, or the breech was put away).
  */
 export function kitCues(beat, { long = false } = {}) {
-  if (beat === "load") return long ? [["load", RELOAD.lock], ["settle", RELOAD.land]] : [["load", 0]];
+  if (beat === "load") return long ? [["whoosh", RELOAD.slash], ["load", RELOAD.lock], ["settle", RELOAD.land]] : [["load", 0]];
   return KIT_SOUNDS[beat] ? [[beat, 0]] : [];
 }
 /** The token a chamber beat's length is read from, and its fallback in ms. */

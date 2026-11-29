@@ -462,9 +462,9 @@ under the rack, or a press on the row), and every other row is
 | Step | What starts it | What plays | Sound |
 |---|---|---|---|
 | open | a press on the slot or Reload | the drawer rises, the rows deal in | `breech` |
-| choose | arrows, wheel, a press on a row | the gate travels to the row | `detent` |
+| choose | arrows, wheel, a press on a row; Page Up / Page Down | the gate travels to the row; past seven kinds the rows slide a whole page and the page's pip lights | `detent` |
 | feed | the load press | the round lifts out of its row to the chamber's mouth, half inside the slab, and the lip lights; the row stands hollow with its count; the round it replaces slides out | `feed` |
-| seat | PF2e's change (the `load` beat) | the hero beat: a tone slash on the 115° cut breaks out of the drawer, the round as a big paper slab is driven home along it and slams on the lock (`RELOAD.lock`) as LOADED stamps; in the drawer the cut wipes the slab and the row's count rolls down one; from `sink` the slab and stamp collapse into the gauge's slot and the drawer goes down, and the slot takes the name (`land`) | `load`, `settle` |
+| seat | PF2e's change (the `load` beat) | the hero beat: with a whoosh (`RELOAD.slash`), a tone slash on the 115° cut breaks out of the drawer, the round as a big paper slab is driven home along it and slams on the lock (`RELOAD.lock`) as LOADED stamps; in the drawer the cut wipes the slab, the row's count rolls to what it now holds and the kind the chamber held rolls back up; from `sink` the slab and stamp collapse into the gauge's slot and the drawer goes down, and the slot takes the name (`land`) | `whoosh`, `load`, `settle` |
 | back out | PF2e refuses the attach | the round returns to its row, the chamber stamps "Won't seat" in red, the press is denied | `unload` |
 | spent | PF2e spends the round (the `fire` beat) | the gauge's shipped 3px nudge; the slot reads Empty. Nothing on the breech | `fire` (a tick) |
 | unload | the round leaves unspent (the `unload` beat) | it drops from the chamber toward the rack | `unload` |
@@ -514,9 +514,18 @@ feel is in the press and its answer, the travel, the snap, the count and the
 sound. The one hue is the kit's tone, on the gate, the chamber's lip and the
 round's pip; the round in hand is paper. While a load is in flight the rail's
 redraw is held (`breechBusy`), so the chamber's seat is handed the presented
-round in place (`D.breechHand`) before it snaps home. A rack longer than the
-drawer has room for is not handled yet (the rows do not scroll, so the lift
-stays measurable). To see it: `?kit=chamber&drawer=kit&panel=ammo`
+round in place (`D.breechHand`) before it snaps home.
+
+**Counts, pages and names.** A count rolls only where it moves
+(`kits/breech.mjs` `rackAfter`, `rackBack`): a round of the kind already in a
+full chamber goes in after the chamber is emptied back into the pack
+(`loadRound`), so on a one-round chamber its count stays where it is, while
+the kind a chamber held rolls back up when another is seated. Past
+`RACK.page` (7) kinds the rack is a window one page tall: the rows slide a
+whole page on the pitch (`--gph-bpage`), never scroll, and nothing clips them,
+since a presented round rises out of the window. The strip under the rack says
+the chosen round's full name, on two lines where it needs them; the owner's
+rule is full names on the HUD and no ellipsis. To see it: `?kit=chamber&drawer=kit&panel=ammo`
 (`&bright=1` a parchment map, `&lag=3000` holds the feed, `&fail=1` refuses).
 
 **A weapon under PF2e's own ammunition** (it has `system.ammo.capacity`) reloads

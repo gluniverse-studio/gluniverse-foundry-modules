@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import * as KR from "../scripts/features/pf2e-rail/kits/read.mjs";
 import * as KV from "../scripts/features/pf2e-rail/kits/view.mjs";
 import { KIT_BEATS, KIT_SOUNDS, KIT_STEPS, formChange, kitCues, kitMoments } from "../scripts/features/pf2e-rail/kits/moments.mjs";
-import { RACK, RELOAD, STAGES, rackStep } from "../scripts/features/pf2e-rail/kits/breech.mjs";
+import { RACK, RELOAD, STAGES, rackAfter, rackBack, rackPage, rackStep } from "../scripts/features/pf2e-rail/kits/breech.mjs";
 import { KIT_SNIPER } from "./pf2e-rail-fixtures.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -261,7 +261,7 @@ await section("a beat plays once, for the change that caused it", () => {
     ok(existsSync(ROOT + KIT_SOUNDS[b]) && readFileSync(ROOT + KIT_SOUNDS[b]).subarray(0, 4).toString() === "RIFF", `the ${b} sound ${KIT_SOUNDS[b]} is missing or not a WAV`);
   }
   for (const b of KIT_BEATS) for (const long of [false, true]) for (const [id, at] of kitCues(b, { long })) ok(KIT_SOUNDS[id] && at >= 0, `the ${b} beat cues "${id}", which has no sound`);
-  ok(eq(kitCues("load", { long: true }), [["load", RELOAD.lock], ["settle", RELOAD.land]]) && eq(kitCues("load"), [["load", 0]]) && eq(kitCues("fire"), [["fire", 0]]), "the reload's sounds are timed from kits/breech.mjs, the table the motion reads; a shot is one quiet sound on the gauge");
+  ok(eq(kitCues("load", { long: true }), [["whoosh", RELOAD.slash], ["load", RELOAD.lock], ["settle", RELOAD.land]]) && eq(kitCues("load"), [["load", 0]]) && eq(kitCues("fire"), [["fire", 0]]), "the reload's sounds are timed from kits/breech.mjs, the table the motion reads; a shot is one quiet sound on the gauge");
   ok(/kitCues\(beat, \{ long \}\)/.test(read("scripts/features/pf2e-rail/moments.mjs")) && /setTimeout\(\(\) => sound\?\.\(id\), wait \+ at \* ms\)/.test(read("scripts/features/pf2e-rail/moments.mjs")), "a beat's steps sound on timers (a background tab starves frames), after whatever the feed still had to run");
   ok(/sound: playKitSound/.test(host), "the host plays the kits' sounds through playKitSound");
   const css = read("styles/pf2e-rail.css");
@@ -280,9 +280,9 @@ await section("the breech: a rail drawer, one chosen row, and nothing seated tha
   const picks = [...panel.body.matchAll(/data-round="([^"]+)" data-kit="pick:/g)].map((m) => m[1]);
   ok(!panel.bare && panel.title === k.weapon && /data-breech/.test(panel.body) && panel.close, "the chamber's panel is a rail drawer like the deck's and the party's, headed by the weapon's name, with the drawer's own close");
   ok(loads.join() === "ooze" && picks.length === k.reserve.length - 1 && /data-sel="ooze"/.test(panel.body) && /data-loadpress[^>]*data-kit="load:ooze"|data-kit="load:ooze"[^>]*data-loadpress/.test(panel.body.replace(/class="[^"]*"/g, "")), `one row is chosen and it is the one a press loads; every other row is chosen by a press (load: ${loads}, pick: ${picks.length})`);
-  for (const r of k.reserve) ok(panel.body.includes(`data-round="${r.id}"`) && panel.body.includes(`data-for="${r.id}"`) && panel.body.includes(`×${r.qty}`) && panel.body.includes(`data-next="×${Math.max(0, r.qty - 1)}"`), `the rack carries ${r.short} as a row with its count, the count it rolls to, and its readout`);
+  for (const r of k.reserve) ok(panel.body.includes(`data-round="${r.id}"`) && panel.body.includes(`data-for="${r.id}"`) && panel.body.includes(`×${r.qty}`) && ((seg) => (rackAfter(k, r) === r.qty ? !/data-next=/.test(seg) : seg.includes(`data-next="×${rackAfter(k, r)}"`)))(panel.body.slice(panel.body.indexOf(`data-round="${r.id}"`)).split("</button>")[0]), `the rack carries ${r.short} as a row with its count, the count it rolls to (only where it moves), and its readout`);
   { const at = k.reserve.findIndex((r) => r.id === "ooze");
-    ok(new RegExp(`style="--gph-bat:${at}"`).test(panel.body) && k.reserve.every((r, i) => new RegExp(`data-round="${r.id}"[^>]*style="--i:${i}"`).test(panel.body)), "the gate stands on the chosen row (--gph-bat) and every row knows its place (--i), which the round's lift is measured from"); }
+    ok(new RegExp(`style="--gph-bat:${at};--gph-bpage:0"`).test(panel.body) && k.reserve.every((r, i) => new RegExp(`data-round="${r.id}"[^>]*style="--i:${i}"`).test(panel.body)), "the gate stands on the chosen row (--gph-bat) and every row knows its place (--i), which the round's lift is measured from"); }
   ok(KV.breechSel(k) === "fire" && KV.breechSel({ ...k, reserve: k.reserve.map((r) => ({ ...r, on: false })) }) === k.reserve.find((r) => r.qty > 0).id && KV.breechSel(k, "acc") === "acc", "the breech opens on the round asked for, else the kind in the chamber, else the first stocked");
   const fed = KV.KITPANEL(k, "ammo", t, { breech: { sel: "acc", stage: "feed", fed: 120.4 } }).body;
   ok(/data-stage="feed"/.test(fed) && /is-fed/.test(fed) && /--gph-bfed:-120ms/.test(fed) && !/is-fed/.test(panel.body), "a redraw mid-feed draws the stage and how long ago the round was presented, so the travel carries on");
@@ -321,7 +321,7 @@ await section("the breech: a rail drawer, one chosen row, and nothing seated tha
     const m = /\.gph-breech \{ --gph-bpitch: (\d+)px; --gph-brow0: (\d+)px; --gph-bmouth: (\d+)px;/.exec(css);
     ok(m && +m[1] === RACK.pitch, `the stylesheet's row pitch is RACK.pitch (${m?.[1]} against ${RACK.pitch})`);
     ok(m && +m[3] > 0 && +m[3] < 28 && +m[3] < +m[2], "the mouth is under the seat by less than a row, above row 0: a presented round is half inside the chamber, never seated");
-    ok(/--gph-blift: calc\(var\(--gph-bmouth\) - var\(--gph-brow0\) - var\(--i, 0\) \* var\(--gph-bpitch\)\)/.test(css) && /transform: translate3d\(0, calc\(var\(--gph-bat, 0\) \* var\(--gph-bpitch\)\), 0\)/.test(css), "a row's lift and the gate's place are measured from the same pitch");
+    ok(/--gph-blift: calc\(var\(--gph-bmouth\) - var\(--gph-brow0\) - \(var\(--i, 0\) - var\(--gph-bpage, 0\) \* var\(--gph-bpagen\)\) \* var\(--gph-bpitch\)\)/.test(css) && /transform: translate3d\(0, calc\(var\(--gph-bat, 0\) \* var\(--gph-bpitch\)\), 0\)/.test(css), "a row's lift and the gate's place are measured from the same pitch");
     ok(/panel\.style\.setProperty\("--gph-bat", String\(i\)\)/.test(read("scripts/features/pf2e-rail/drive.mjs")), "drive.mjs moves the gate by the one variable");
   }
   /* form, not material: the rail's inks in hard bands; the feel comes from motion and sound (the owner, 2026-11-30) */
@@ -337,6 +337,45 @@ await section("the breech: a rail drawer, one chosen row, and nothing seated tha
     /* the round arrives on the lock, and everything the lock does starts there */
     ok(/\.gph-breech\.is-load \.gph-bseat \.gph-bshell \{ animation: gph-bhome var\(--gph-kpush\)/.test(cssAll), "the round's snap home ends on the lock (it runs --gph-kpush)");
     for (const part of ["gph-bflash", "gph-bstamp", "gph-broll", "gph-brollin"]) ok(new RegExp(`animation: ${part} [^;]*var\\(--gph-kat\\)`).test(cssAll), `${part} starts on the lock (--gph-kat)`);
+  }
+  /* the count a load leaves (polish, 2026-11-30): a round of the kind already
+     in a full chamber empties it into the pack first, so on a one-round
+     chamber its count does not move; another kind drops one and the kind
+     the chamber held comes back up */
+  {
+    const fire = k.reserve.find((r) => r.id === "fire"), ooze = k.reserve.find((r) => r.id === "ooze");
+    ok(k.loaded && k.capacity === 1 && fire.on && rackAfter(k, fire) === fire.qty && rackBack(k, fire) === fire.qty + 1 && rackAfter(k, ooze) === ooze.qty - 1 && rackBack(k, ooze) === ooze.qty, "a one-round chamber: the same kind reloaded keeps its count, another kind drops one and the old kind comes back up one");
+    const three = { ...k, capacity: 3, remaining: 1 };
+    ok(rackAfter(three, fire) === fire.qty - 1 && rackAfter({ ...k, capacity: 3, remaining: 3 }, fire) === fire.qty + 3 - 1 && rackAfter({ ...k, loaded: undefined, remaining: 0 }, fire) === fire.qty - 1, "a chamber with room takes one more of its kind; a full one is emptied first; an empty one takes one");
+    const fireRow = panel.body.slice(panel.body.indexOf('data-round="fire"')).split("</button>")[0];
+    ok(!/data-next=/.test(fireRow) && new RegExp(`data-back="×${fire.qty + 1}"`).test(fireRow) && !/data-back=/.test(panel.body.slice(panel.body.indexOf('data-round="ooze"')).split("</button>")[0]), "the view writes a roll only where the number moves: none on a same-kind reload, a roll back up on the kind the chamber held");
+    const cssAll = read("styles/pf2e-rail.css");
+    ok(/\.gph-bn\[data-next\]::after \{ content: attr\(data-next\)/.test(cssAll) && /\.gph-bround\.is-sel \.gph-bn\[data-next\] span \{ animation: gph-broll/.test(cssAll) && /\.gph-bround\.on:not\(\.is-sel\) \.gph-bn\[data-back\] span \{ animation: gph-brollup/.test(cssAll), "a count rolls only when it has somewhere to go");
+  }
+  /* past one page the rack pages by whole pages, on the same pitch */
+  {
+    const big = KR.kitOf(KIT_SNIPER(() => null, { kinds: 11 }).actor, { loc });
+    ok(big.reserve.length === 11 && RACK.page === 7 && rackPage(6) === 0 && rackPage(7) === 1 && rackPage(10) === 1, "eleven kinds are two pages of seven");
+    const p0 = KV.KITPANEL(big, "ammo", t, { breech: { sel: big.reserve[1].id } }).body, p1 = KV.KITPANEL(big, "ammo", t, { breech: { sel: big.reserve[9].id } }).body;
+    const offIn = (body) => big.reserve.filter((r) => new RegExp(`class="gph-bround[^"]*is-off[^"]*"[^>]*data-round="${r.id}"`).test(body)).length;
+    ok(/data-paged/.test(p0) && /--gph-bpage:0/.test(p0) && offIn(p0) === 4 && /--gph-bpage:1/.test(p1) && offIn(p1) === 7, "a rack past one page draws one page: the rest are off, and the chosen row's page is the one standing");
+    ok((p0.match(/<span class="gph-bpages"[^]*?<\/span>/)?.[0].match(/<i/g) ?? []).length === 2 && !/data-paged|gph-bpages/.test(panel.body), "a pip per page, and none for a rack that fits");
+    const cssAll = read("styles/pf2e-rail.css"), drvAll = read("scripts/features/pf2e-rail/drive.mjs");
+    ok(new RegExp(`--gph-bpagen: ${RACK.page};`).test(cssAll) && /\.gph-brows \{[^}]*transform: translate3d\(0, calc\(var\(--gph-bpage, 0\) \* var\(--gph-bpagen\) \* var\(--gph-bpitch\) \* -1\), 0\)/.test(cssAll), "the rows slide a whole page on the pitch (--gph-bpagen is RACK.page)");
+    ok(/\.gph-breech\[data-paged\] \.gph-brack \{ height: calc\(var\(--gph-bpagen\) \* var\(--gph-bpitch\)/.test(cssAll) && !/\.gph-b(rack|rows)[^{]*\{[^}]*overflow/.test(cssAll), "the window is one page tall and clips nothing (a presented round rises out of it)");
+    ok(/PageUp: -RACK\.page, PageDown: RACK\.page/.test(drvAll) && /panel\.style\.setProperty\("--gph-bpage", String\(page\)\)/.test(drvAll) && /r\.classList\.toggle\("is-off", rackPage\(j\) !== page\)/.test(drvAll), "the arrows and the wheel page through as the choice crosses a page; Page Up / Page Down step a page");
+  }
+  /* full names on the HUD (the owner): the strip under the rack wraps, never ellipsis */
+  {
+    const cssAll = read("styles/pf2e-rail.css");
+    const bread = [...cssAll.matchAll(/\.gph-bread[^{]*\{[^}]*\}/g)].map((m) => m[0]).join("\n");
+    ok(bread && !/text-overflow|white-space: nowrap|-webkit-line-clamp/.test(bread) && /\.gph-bread li \{ grid-area: 1 \/ 1;/.test(cssAll) && !/\.gph-bkeys \{[^}]*[^-]height: 28px/.test(cssAll), "the round's full name is said whole, on two lines where it needs them");
+    for (const r of k.reserve) ok(panel.body.includes(`<li data-for="${r.id}"`) && panel.body.includes(`<b>${r.name.replace(/&/g, "&amp;")}</b></li>`), `the strip carries ${r.short}'s full name`);
+  }
+  /* the hero's whoosh is on the table: it cuts in with the slash */
+  {
+    const cssAll = read("styles/pf2e-rail.css"), drvAll = read("scripts/features/pf2e-rail/drive.mjs");
+    ok(RELOAD.slash >= 0 && RELOAD.slash < RELOAD.lock && /set\("--gph-kslash", String\(RELOAD\.slash\)\)/.test(drvAll) && /gph-hslash [^;]*var\(--gph-hcut\)/.test(cssAll) && /--gph-hcut: calc\(var\(--gph-kwait, 0ms\) \+ var\(--gph-kseat\) \* var\(--gph-kslash, 0\)\)/.test(cssAll), "the slash and its whoosh both start at RELOAD.slash, before the lock");
   }
   /* the hero beat (RULES §11): HUD at rest, the moment PF2e answers breaks out */
   {
