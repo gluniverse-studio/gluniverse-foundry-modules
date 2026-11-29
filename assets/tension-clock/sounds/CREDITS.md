@@ -6,7 +6,8 @@ against "an ominous dreadful dark low cinematic impact"), trimmed so the hit lan
 die, and loudness-matched. The two seating sounds (`seat`, `seat-heavy`) are a die set into
 its Socket and the clock moving on, not a threat: Boombox board-game foley (picked with
 `earshot rank` against "a single die set down firmly into a wooden slot") mixed with an
-earshot clock tick, below. The other three were made with
+earshot clock tick, below. They are kept soft and dark: a rounded onset, no top end, well
+under the verdicts' level. The other three were made with
 [earshot](https://github.com/Leonxlnx/earshot) 1.0.0 (main, 2026-11-30) (`earshot make --recipe <recipe>.json`);
 what earshot renders is free to use, commercial use included, with no credit required.
 No Freesound or Epidemic Sound material is used.
@@ -23,8 +24,8 @@ No Freesound or Epidemic Sound material is used.
 
 | File | Layers (all start at 0 s, the die's contact) |
 |---|---|
-| `seat.ogg` | Board Game – Place Token 04 at 0.89× speed; Place Token 02 at 0.6×, under 900 Hz, −6 dB (the Socket's body); `tension_tick` −9 dB (tick at 0.16 s, tock at 0.50 s) |
-| `seat-heavy.ogg` | Place Token 04 at 0.8×; Place Token 02 at 0.45×, under 600 Hz, −2 dB; Latched Cabinet A – Shut 01 from 0.24 s, delayed 0.14 s, under 6 kHz, +2 dB (the clock locks full); `tension_hum` −16 dB; `tension_tick` from 0.4 s, delayed 0.2 s, at 0.85×, −11 dB |
+| `seat.ogg` | Board Game – Place Token 04 at 0.85× speed, twice under 2.2 kHz, a 6 ms rounded onset; Place Token 02 at 0.6×, under 800 Hz, −3 dB (the Socket's body); `tension_tick` under 3 kHz, −12 dB (tick at 0.16 s, tock at 0.50 s); a 35 ms room echo at 0.18 |
+| `seat-heavy.ogg` | Place Token 04 at 0.78×, twice under 1.8 kHz, an 8 ms rounded onset; Place Token 02 at 0.45×, under 600 Hz; Latched Cabinet A – Shut 01 from 0.24 s, delayed 0.14 s, under 2.5 kHz, −4 dB (the clock locks full); `tension_hum` −14 dB; `tension_tick` from 0.4 s, delayed 0.2 s, at 0.85×, under 2.5 kHz, −13 dB |
 
 ## earshot
 
@@ -41,7 +42,7 @@ Each earshot render was trimmed after its last sample above −62 dB (relative t
 loudness target (max M, 400 ms window) with ffmpeg `volume` and
 `alimiter=limit=-1.6 dBFS`, and encoded with ffmpeg `libvorbis -q:a 6`, 48 kHz stereo.
 
-Targets (max momentary LUFS): seat −17 (−18.3 after the limiter), seat-heavy −15 (−16.7), one −13.5, fill −16,
+Targets (max momentary LUFS): seat −23, seat-heavy −20 (soft on purpose: time passing is not an alarm), one −13.5, fill −16,
 throw −16.5, roll −17, safe −17, omen −14. The Boombox files were mastered the same way from the trim.
 
 ## Recipes
