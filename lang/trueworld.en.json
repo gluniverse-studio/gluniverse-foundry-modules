@@ -50,6 +50,8 @@
   "GLTW.settings.scopedAssurance.hint": "Use 14/17/20/23 on the §2 World DC Ladder only, and 12/14/16/18 against creature, hazard, and stat-block DCs.",
   "GLTW.settings.tierIncapacitation.name": "Tier-Gated Incapacitation & Solo Control Cap",
   "GLTW.settings.tierIncapacitation.hint": "Enforce Tier/Apex/+3 Incapacitation triggers and the 1-action/round solo control guardrail.",
+  "GLTW.settings.pcRules.name": "PC Rules Automation (§1.4 · §1.5 · §1.6 · §7.1)",
+  "GLTW.settings.pcRules.hint": "Live, derived-only PC automation: Fundamental Striking 3-die cap (Major +1/die, ignores 5 Resistance), one damaging property rune (+1d4), Weapon Specialization +1/+2/+3, party status-damage cap, class LvT / Half-LvT values, Branch 2 class blasts, Elemental Blast, unamped cantrips, Battle Forms, Treat Wounds, healing items and PC shields. Nothing is written to PC items: switch it off and PF2e's own numbers come back.",
   "GLTW.settings.silverStandard.name": "Silver Standard Economy (÷10)",
   "GLTW.settings.silverStandard.hint": "Divide all compressed Trueworld item prices, wages, and coin hoards by 10.",
   "GLTW.encounter.partyPr": "Party PR",
@@ -338,5 +340,8 @@
   "GLTW.card.dcLabel": "DC",
   "GLTW.card.willSave": "Will",
   "GLTW.card.catchUp": "catch-up",
-  "GLTW.card.downstream": "Later events on the same documents may need re-applying:"
+  "GLTW.card.downstream": "Later events on the same documents may need re-applying:",
+  "GLTW.pc.strikingCap": "Trueworld Striking Cap (+1/die)",
+  "GLTW.pc.blastScaling": "Trueworld Elemental Blast (+per die)",
+  "GLTW.pc.majorStrikingPierce": "Trueworld Major Striking (ignores 5 Resistance)"
 }

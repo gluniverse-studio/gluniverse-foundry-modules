@@ -21,6 +21,8 @@ import * as chat from "./chat.mjs";
 import * as setup from "./setup.mjs";
 import * as app from "./app.mjs";
 import * as panel from "./panel.mjs";
+import * as pc from "./pc-automation.mjs";
+import * as pcRules from "./pc-rules.mjs";
 
 let LIVE = false;
 const TOOL = "gltw-open";
@@ -86,6 +88,7 @@ function onInit() {
   actors.installPrepare({ active: () => LIVE });
   damage.installDamage({ active: () => LIVE });
   panel.installPanel({ active: () => LIVE });
+  pc.installPcAutomation({ active: () => LIVE });
 
   Hooks.on("createActor", actors.onCreateActor);
   Hooks.on("updateActor", (actor) => {
@@ -148,6 +151,7 @@ const api = Object.freeze({
   runOvernightRest: (list, opts) => (LIVE ? actors.runOvernightRest(list, opts) : Promise.resolve([])),
   undoEvent: (eventId, opts) => (LIVE ? damage.undoEvent(eventId, opts) : Promise.resolve({ ok: false })),
   rules,
+  pcRules,
 });
 
 Suite.register({

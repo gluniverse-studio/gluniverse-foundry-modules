@@ -1,0 +1,604 @@
+/**
+ * Trueworld PF2e v2.0 — live PC automation glue for PF2e 8.7.0 (§1.2, §1.4, §1.5, §1.6, §7.1).
+ *
+ * Every change here is DERIVED: wrappers run after PF2e prepares an item or while it resolves a
+ * rule element, and synthetics are rebuilt on every actor preparation. Nothing is written to a
+ * PC's items or actor, so switching Trueworld (or its `tw.pcRules` dial) off and resetting the
+ * actor gives back PF2e's own numbers. Every decision is a pure function in `pc-rules.mjs`.
+ *
+ * PF2e 8.7.0 seams used (verified against `systems/pf2e/pf2e.mjs`):
+ *   - `RuleElementPF2e#resolveValue`  — every rule element (FlatModifier, AdjustModifier's lazy
+ *     `getNewValue`, DamageDice, DamageAlteration, ActiveEffectLike, TempHP, Resistance, ...)
+ *     resolves its value data through it, so the formula is rewritten on the way in.
+ *   - `WeaponPF2e#prepareBaseData`    — sets `system.damage.dice` from the striking rune.
+ *   - `ShieldPF2e#prepareBaseData`    — applies reinforcing runes to hardness / HP / BT.
+ *   - `ConsumablePF2e#prepareBaseData`— `consume()` rolls `system.damage.formula` as is.
+ *   - `BattleFormRuleElement#beforePrepareData` / `onCreate` / `onDelete`.
+ *   - `actor.synthetics.{modifiers,damageAlterations,striking}` — read lazily at roll time by
+ *     `WeaponDamagePF2e.calculate`, `ElementalBlast#damage` and `augmentInlineDamageRoll`.
+ */
+
+import { warn } from "../../core/const.mjs";
+import { MIXED, registerWrapper } from "../../core/wrapper.mjs";
+import * as P from "./pc-rules.mjs";
+import { lvt, rhu, sSpell } from "./rules.mjs";
+import { getSetting } from "./settings.mjs";
+import { SETTINGS } from "./constants.mjs";
+
+const t = (key) => globalThis.game?.i18n?.localize?.(key) ?? key;
+
+let _active = () => false;
+/** True while Trueworld is live and its PC-rules dial is on. */
+export const pcRulesOn = () => !!_active() && getSetting(SETTINGS.pcRules) !== false;
+
+const isPc = (actor) => actor?.type === "character";
+const RULE_KEYS = new Set([
+  "FlatModifier", "AdjustModifier", "DamageDice", "DamageAlteration",
+  "ActiveEffectLike", "TempHP", "Resistance", "Weakness", "FastHealing",
+]);
+
+function sluggify(text) {
+  const fn = globalThis.game?.pf2e?.system?.sluggify;
+  if (typeof fn === "function") return fn(String(text ?? ""));
+  return String(text ?? "")
+    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+function hasFeature(actor, slug) {
+  const opts = actor?.rollOptions?.all;
+  if (opts && opts[`feature:${slug}`]) return true;
+  try {
+    for (const item of actor?.items ?? []) if ((item.slug ?? item.system?.slug) === slug) return true;
+  } catch {
+    /* items not ready */
+  }
+  return false;
+}
+
+/* ── 1. Rule-element value interception ──────────────────────────────────── */
+
+/** Build the pure `ruleOverride` context for one PF2e rule element (exported for the check). */
+export function ruleContext(rule, value) {
+  const actor = rule?.actor ?? rule?.item?.actor ?? null;
+  const item = rule?.item ?? null;
+  const field =
+    value === rule?.value ? "value" : value === rule?.diceNumber ? "diceNumber" : value === rule?.dieSize ? "dieSize" : "other";
+  const selectors = Array.isArray(rule?.selectors) && rule.selectors.length
+    ? rule.selectors
+    : Array.isArray(rule?.selector)
+      ? rule.selector
+      : rule?.selector
+        ? [rule.selector]
+        : [];
+  let originLevel = null;
+  try {
+    const origin = item?.origin ?? null;
+    if (origin && Number.isFinite(Number(origin.level))) originLevel = Number(origin.level);
+  } catch {
+    originLevel = null;
+  }
+  return {
+    itemSlug: item?.slug ?? item?.system?.slug ?? "",
+    itemType: item?.type ?? null,
+    key: rule?.key,
+    slug: rule?.slug ?? null,
+    path: rule?.path ?? "",
+    selectors,
+    mode: rule?.mode ?? null,
+    property: rule?.property ?? null,
+    predicate: rule?.predicate ?? [],
+    field,
+    value,
+    level: Number(actor?.level ?? actor?.system?.details?.level?.value ?? 1),
+    originLevel,
+    itemLevel: Number(item?.level ?? item?.system?.level?.value ?? 1),
+    con: Number(actor?.abilities?.con?.mod ?? actor?.system?.abilities?.con?.mod ?? 0),
+    selections: item?.flags?.system?.rulesSelections ?? {},
+    features: new Set(P.OVERRIDE_FEATURES.filter((s) => hasFeature(actor, s))),
+    actorType: actor?.type ?? null,
+    equipmentEffect: item?.type === "effect" && /\.equipment-effects\./.test(String(item?.sourceId ?? item?._stats?.compendiumSource ?? "")),
+  };
+}
+
+function resolveValueWrapper(wrapped, value, ...rest) {
+  if ((typeof value === "string" || typeof value === "number") && RULE_KEYS.has(this?.key)) {
+    try {
+      if (pcRulesOn() && isPc(this.actor)) {
+        const next = P.ruleOverride(ruleContext(this, value));
+        if (next !== undefined) value = next;
+      }
+    } catch (error) {
+      warn("trueworld | rule-element override fell back to PF2e", error);
+    }
+  }
+  return wrapped(value, ...rest);
+}
+
+/* ── 2. Weapons: Fundamental Striking 3-die cap & bombs ─────────────────── */
+
+/** Cap one prepared PC weapon's base dice; records `_twStrike` on the prepared instance only. */
+export function capWeaponDice(weapon) {
+  if (!weapon || !isPc(weapon.actor)) return null;
+  const sys = weapon.system;
+  if (!sys?.damage?.die || weapon.flags?.pf2e?.battleForm || weapon.flags?.pf2e?.fixedAttack) return null;
+  const raw = Math.trunc(Number(sys.damage.dice) || 0);
+  const isBomb = (sys.traits?.value ?? []).includes("bomb");
+  const printed = isBomb ? 1 : Math.trunc(Number(weapon._source?.system?.damage?.dice) || 1);
+  const prior = weapon._twStrike;
+  const rawDice = prior && prior.capped === raw ? prior.raw : raw;
+  const res = P.capStrikeDice(rawDice, printed);
+  sys.damage.dice = res.dice;
+  weapon._twStrike = {
+    raw: rawDice,
+    capped: res.dice,
+    overflow: res.overflow,
+    majorStriking: Math.trunc(Number(sys.runes?.striking) || 0) >= 3,
+  };
+  return weapon._twStrike;
+}
+
+function weaponPrepareBaseWrapper(wrapped, ...args) {
+  const res = wrapped(...args);
+  try {
+    // A fresh base preparation starts from source: forget the previous pass's memo first.
+    delete this._twStrike;
+    if (pcRulesOn()) capWeaponDice(this);
+  } catch (error) {
+    warn("trueworld | weapon dice cap failed", error);
+  }
+  return res;
+}
+
+/** True when a PC weapon carries a Major Striking rune (Trueworld: ignores 5 Resistance). */
+export function isMajorStrikingWeapon(item) {
+  if (!item || !isPc(item.actor) || !(item.isOfType?.("weapon") ?? item.type === "weapon")) return false;
+  return Math.trunc(Number(item.system?.runes?.striking) || 0) >= 3 || !!item._twStrike?.majorStriking;
+}
+
+/* ── 3. Shields on PC inventory ──────────────────────────────────────────── */
+
+export function applyPcShield(shield) {
+  if (!shield || !isPc(shield.actor)) return null;
+  const sys = shield.system;
+  if (!sys?.hp) return null;
+  const res = P.pcShieldStats({
+    hardness: Number(sys.hardness) || 0,
+    hpMax: Number(sys.hp.max) || 0,
+    itemLevel: Number(shield.level ?? sys.level?.value ?? 0),
+    reinforcing: Number(sys.runes?.reinforcing) || 0,
+    slug: shield.slug ?? sys.slug ?? "",
+  });
+  sys.hardness = res.hardness;
+  sys.hp.max = res.hp;
+  sys.hp.brokenThreshold = res.bt;
+  if (Number(sys.hp.value) > res.hp) sys.hp.value = res.hp;
+  return res;
+}
+
+// Actors whose applyDamage is in flight: their shield writes are already in stored (vanilla) HP.
+const SOURCE_WRITES = new WeakMap();
+export function markShieldSourceWrites(actor, delta) {
+  if (!actor || typeof actor !== "object") return;
+  const n = (SOURCE_WRITES.get(actor) ?? 0) + delta;
+  if (n > 0) SOURCE_WRITES.set(actor, n);
+  else SOURCE_WRITES.delete(actor);
+}
+
+/**
+ * ActorPF2e#applyDamage writes Shield Block damage as `_source.system.hp.value − damage`, and a
+ * shield still holding its vanilla HP (64 stored, 49 shown) would lose that hit to PF2e's own
+ * clamp in `PhysicalItemPF2e#_preUpdate`. The damage is moved onto the shown HP before that
+ * clamp runs, so stored HP is in Trueworld numbers from the first block on. The sheet and Repair
+ * already write shown HP and pass untouched.
+ */
+export function translateShieldDamageWrite(item, changes) {
+  if (!pcRulesOn() || item?.type !== "shield" || !isPc(item.actor) || !SOURCE_WRITES.has(item.actor) || !changes) return false;
+  const nested = changes.system?.hp;
+  const next = nested && typeof nested.value === "number" ? nested.value : changes["system.hp.value"];
+  if (typeof next !== "number") return false;
+  const stored = Number(item._source?.system?.hp?.value);
+  const shown = Number(item.system?.hp?.value);
+  if (!Number.isFinite(stored) || !Number.isFinite(shown) || stored <= shown) return false;
+  const value = Math.max(0, shown - Math.max(0, stored - next));
+  if (nested && typeof nested.value === "number") nested.value = value;
+  else changes["system.hp.value"] = value;
+  return true;
+}
+
+function shieldPreUpdateWrapper(wrapped, changes, ...rest) {
+  try {
+    translateShieldDamageWrite(this, changes);
+  } catch (error) {
+    warn("trueworld | shield damage translation failed", error);
+  }
+  return wrapped(changes, ...rest);
+}
+
+function shieldPrepareBaseWrapper(wrapped, ...args) {
+  const res = wrapped(...args);
+  try {
+    if (pcRulesOn()) applyPcShield(this);
+  } catch (error) {
+    warn("trueworld | shield conversion failed", error);
+  }
+  return res;
+}
+
+/* ── 4. Healing consumables (Elixir of Life + Branch 2) ─────────────────── */
+
+export function applyHealingConsumable(item) {
+  if (!item || !isPc(item.actor)) return null;
+  const dmg = item.system?.damage;
+  if (!dmg || dmg.kind !== "healing" || !dmg.formula) return null;
+  const res = P.healingItemFormula({
+    slug: item.slug ?? item.system?.slug ?? "",
+    formula: String(dmg.formula),
+    level: Number(item.level ?? item.system?.level?.value ?? 1),
+  });
+  dmg.formula = res.formula;
+  if (item.system.description && typeof item.system.description.value === "string") {
+    item.system.description.value = P.rewriteHealingEnricher(item.system.description.value, res.formula);
+  }
+  return res;
+}
+
+function consumablePrepareBaseWrapper(wrapped, ...args) {
+  const res = wrapped(...args);
+  try {
+    if (pcRulesOn()) applyHealingConsumable(this);
+  } catch (error) {
+    warn("trueworld | healing item conversion failed", error);
+  }
+  return res;
+}
+
+/* ── 5. Battle Forms ─────────────────────────────────────────────────────── */
+
+// The JSON of the overrides this module last wrote, per rule instance. PF2e's
+// bracket merge mutates `overrides` in place, so identity cannot tell a fresh
+// merge from our own output; the content can.
+const BATTLE_FORM_DONE = new WeakMap();
+const isTransformed = (rule) => BATTLE_FORM_DONE.get(rule) === JSON.stringify(rule?.overrides ?? null);
+const battleFormRank = (rule) => Math.max(1, Math.trunc(Number(rule?.item?.system?.level?.value ?? rule?.item?.level ?? 1)));
+
+function battleFormBeforeWrapper(wrapped, ...args) {
+  const res = wrapped(...args);
+  try {
+    if (pcRulesOn() && !this.ignored && isPc(this.actor) && !isTransformed(this)) {
+      this.overrides = P.transformBattleForm(this.overrides, battleFormRank(this));
+      BATTLE_FORM_DONE.set(this, JSON.stringify(this.overrides));
+    }
+  } catch (error) {
+    warn("trueworld | battle form conversion failed", error);
+  }
+  return res;
+}
+
+function battleFormTempHpWrapper(wrapped, ...args) {
+  const o = this?.overrides;
+  if (!pcRulesOn() || !o || typeof o.tempHP !== "number" || isTransformed(this)) return wrapped(...args);
+  const original = o.tempHP;
+  o.tempHP = P.battleFormTempHp(original, battleFormRank(this));
+  try {
+    return wrapped(...args);
+  } finally {
+    o.tempHP = original;
+  }
+}
+
+/* ── 6. Per-preparation synthetics (strike caps, runes, blasts, buffs) ───── */
+
+const RUNE_MEMO = new WeakMap();
+
+/** One damaging property rune per weapon: the first rune's dice become one d4, the rest drop. */
+export const propertyRuneAlteration = Object.freeze({
+  slug: null,
+  _tw: "property-rune-cap",
+  applyTo(target, { item, test } = {}) {
+    if (!pcRulesOn() || !target || !("diceNumber" in target)) return;
+    if (!item || !isPc(item.actor) || !(item.isOfType?.("weapon") ?? item.type === "weapon")) return;
+    const runeSlugs = (item.system?.runes?.property ?? []).map(sluggify);
+    if (!runeSlugs.includes(target.slug)) return;
+    // A die whose predicate failed (Brilliant's spirit die off a fiend) claims nothing.
+    if (target.enabled === false) return;
+    const key = test && typeof test === "object" ? test : item;
+    let memo = RUNE_MEMO.get(key);
+    if (!memo) {
+      memo = { first: null, mainTaken: false };
+      RUNE_MEMO.set(key, memo);
+    }
+    // The first rune in slot order with a live die is the one damaging rune.
+    memo.first ??= target.slug;
+    const verdict = P.propertyRuneDiceVerdict({
+      diceSlug: target.slug,
+      firstSlug: memo.first,
+      critical: target.critical,
+      mainTaken: memo.mainTaken,
+    });
+    if (verdict.action === "suppress") {
+      target.enabled = false;
+      target.ignored = true;
+    } else if (verdict.action === "d4") {
+      memo.mainTaken = true;
+      target.diceNumber = verdict.diceNumber;
+      target.dieSize = verdict.dieSize;
+    }
+  },
+});
+
+const CLASS_BLAST_TRAITS = ["impulse", "runesmith", "exemplar"];
+
+/** §7.1 spell-scaled class blasts rolled from inline `@Damage` (Impulses, Explode, Runesmith, Exemplar). */
+export function isClassBlastItem(item) {
+  if (!item || !isPc(item.actor)) return false;
+  if (!["action", "feat"].includes(item.type)) return false;
+  const traits = item.system?.traits?.value ?? [];
+  return (item.slug ?? item.system?.slug) === "explode" || CLASS_BLAST_TRAITS.some((tr) => traits.includes(tr));
+}
+
+/** Branch 2 `S_spell(clamp(ceil(L/2), 1, 10))` on each base term of a class blast's inline roll. */
+export const classBlastAlteration = Object.freeze({
+  slug: "base",
+  _tw: "class-blast-branch2",
+  applyTo(target, { item } = {}) {
+    if (!pcRulesOn() || !isClassBlastItem(item)) return;
+    const rank = P.classBlastRank(Number(item.actor.level) || 1);
+    const S = sSpell(rank);
+    if ("diceNumber" in target) {
+      if (Number(target.diceNumber) > 0) target.diceNumber = Math.max(1, rhu(Number(target.diceNumber) * S));
+    } else if ("modifier" in target && Number(target.modifier)) {
+      target.modifier = rhu(Number(target.modifier) * S);
+    }
+  },
+});
+
+function modifierClass() {
+  return globalThis.game?.pf2e?.Modifier ?? null;
+}
+
+function makeModifier(data) {
+  const Mod = modifierClass();
+  return Mod ? new Mod(data) : { ...data, enabled: true, ignored: false };
+}
+
+/** Strike damage: +1 per (capped) die when the uncapped dice exceeded 3 (Major Striking, Major bombs). */
+export function strikingOverflowModifier(actor) {
+  const fn = (opts = {}) => {
+    if (!pcRulesOn()) return null;
+    const weapon = opts?.resolvables?.weapon ?? opts?.injectables?.weapon ?? null;
+    if (!weapon || !isPc(weapon.actor ?? actor)) return null;
+    const info = weapon._twStrike;
+    if (!info?.overflow) return null;
+    const dice = Math.min(P.STRIKE_DICE_CAP, Math.max(1, Math.trunc(Number(weapon.system?.damage?.dice) || P.STRIKE_DICE_CAP)));
+    return makeModifier({ slug: "trueworld-striking-cap", label: t("GLTW.pc.strikingCap"), modifier: dice, type: "untyped" });
+  };
+  fn._tw = "striking-overflow";
+  return fn;
+}
+
+/** Elemental Blast: +1/die at Lv 13, +2/die at Lv 17 on top of the capped 3 dice. */
+export function blastScalingModifier(actor) {
+  const fn = () => {
+    if (!pcRulesOn()) return null;
+    const blast = P.elementalBlast(Number(actor?.level) || 1);
+    if (!blast.flat) return null;
+    return makeModifier({ slug: "trueworld-blast-scaling", label: t("GLTW.pc.blastScaling"), modifier: blast.flat, type: "untyped" });
+  };
+  fn._tw = "blast-scaling";
+  return fn;
+}
+
+function effectOriginUuid(item) {
+  const o = item?.system?.context?.origin?.actor;
+  return typeof o === "string" ? o : null;
+}
+
+/** Clone a party status damage bonus down to its Trueworld cap (+1, Fortissimo/Greater +2). */
+export function capStatusModifier(mod, actor) {
+  if (!mod || typeof mod !== "object" || mod.type !== "status") return mod;
+  const src = mod.rule?.item ?? null;
+  const origin = effectOriginUuid(src);
+  const shared = src?.type === "effect" && ((!!origin && origin !== actor?.uuid) || !!src?.flags?.pf2e?.aura);
+  const cap = P.statusDamageCap({
+    type: mod.type,
+    value: mod.modifier,
+    slug: mod.slug ?? "",
+    sourceSlug: src?.slug ?? src?.system?.slug ?? "",
+    label: mod.label ?? "",
+    shared,
+  });
+  if (cap == null || !(Number(mod.modifier) > cap)) return mod;
+  return typeof mod.clone === "function" ? mod.clone({ modifier: cap }) : { ...mod, modifier: cap };
+}
+
+function wrapStatusCap(fn, actor) {
+  if (fn?._twCap) return fn;
+  const wrapped = (opts) => {
+    const out = fn(opts);
+    if (!pcRulesOn()) return out;
+    if (Array.isArray(out)) return out.map((m) => capStatusModifier(m, actor));
+    return out ? capStatusModifier(out, actor) : out;
+  };
+  wrapped._twCap = true;
+  wrapped._twOriginal = fn;
+  return wrapped;
+}
+
+/**
+ * Install the per-preparation PC synthetics. Called from `CharacterPF2e#prepareDerivedData`
+ * (after PF2e) by `actors.mjs`; PF2e rebuilds `actor.synthetics` on the next preparation, so
+ * nothing persists and nothing is installed twice.
+ */
+export function applyPcCombatSynthetics(actor) {
+  if (!pcRulesOn() || !isPc(actor) || !actor.synthetics) return false;
+  const syn = actor.synthetics;
+
+  // Re-cap after item alterations (damage-dice-number / runes-striking) and on strike clones.
+  for (const w of actor.itemTypes?.weapon ?? []) capWeaponDice(w);
+  for (const action of actor.system?.actions ?? []) {
+    const w = action?.item;
+    if (w && w.actor === actor && (w.isOfType?.("weapon") ?? w.type === "weapon")) capWeaponDice(w);
+  }
+
+  // Synthetic Striking (third-party rule elements; PF2e 8.7.0 ships no producer) is capped at Greater (+2).
+  for (const list of Object.values(syn.striking ?? {})) {
+    for (const s of list ?? []) {
+      if (s && typeof s.bonus === "number" && s.bonus > 2) s.bonus = 2;
+    }
+  }
+
+  const push = (bag, selector, entry) => {
+    if (!bag) return;
+    const list = (bag[selector] ??= []);
+    if (!list.some((e) => e?._tw && e._tw === entry._tw)) list.push(entry);
+  };
+  push(syn.modifiers, "strike-damage", strikingOverflowModifier(actor));
+  push(syn.modifiers, "elemental-blast-damage", blastScalingModifier(actor));
+  push(syn.damageAlterations, "strike-damage", propertyRuneAlteration);
+  push(syn.modifierAdjustments, "damage", statusCapAdjustment);
+  push(syn.damageAlterations, "inline-damage", classBlastAlteration);
+  push(syn.damageAlterations, "inline-healing", classBlastAlteration);
+
+  // Party-wide status damage buffs are capped (deferred modifiers are wrapped once per pass).
+  const cache = new Map();
+  for (const [selector, list] of Object.entries(syn.modifiers ?? {})) {
+    if (!/damage$/.test(selector) || !Array.isArray(list)) continue;
+    syn.modifiers[selector] = list.map((fn) => {
+      if (typeof fn !== "function" || fn._tw) return fn;
+      if (!cache.has(fn)) cache.set(fn, wrapStatusCap(fn, actor));
+      return cache.get(fn);
+    });
+  }
+  return true;
+}
+
+/**
+ * Upgrades to a party buff (Fortissimo's AdjustModifier on Courageous Anthem) land after the
+ * deferred cap, and the same AdjustModifier also covers AC, saves and attacks. This adjustment
+ * sits under the `damage` domain only and runs last, so damage alone is held to +2.
+ */
+export const statusCapAdjustment = Object.freeze({
+  slug: null,
+  _tw: "status-cap",
+  test(options) {
+    if (!pcRulesOn()) return false;
+    const opts = [...(options ?? [])];
+    if (!opts.includes("bonus:type:status")) return false;
+    const slug = (opts.find((o) => typeof o === "string" && o.startsWith("bonus:slug:")) ?? "").slice("bonus:slug:".length);
+    return P.PARTY_BUFF_SLUGS.some((s) => slug.includes(s));
+  },
+  getNewValue: (value) => (value > 2 ? 2 : value),
+});
+
+/* ── 7. Treat Wounds / Battle Medicine healing ──────────────────────────── */
+
+export const TREAT_RANK_OPTION = "trueworld:treat-wounds-rank:";
+
+/**
+ * Plan the Trueworld healing roll for PF2e 8.7.0's Treat Wounds healing message (also posted by
+ * Battle Medicine, which rolls `[[/act treat-wounds]]`). Pure over plain message data; returns
+ * null when the message is not a Treat Wounds healing roll.
+ */
+export function planTreatWoundsHealing({ flags, formula, level = 1 } = {}) {
+  const pf2e = flags?.pf2e ?? null;
+  const ctx = pf2e?.context ?? null;
+  const opts = Array.isArray(ctx?.options) ? ctx.options : [];
+  if (!pf2e?.origin?.messageId || !opts.includes("action:treat-wounds")) return null;
+  if (!/healing/.test(String(formula ?? ""))) return null;
+  const vanilla = P.parseVanillaTreatWounds(formula);
+  if (!vanilla) return null;
+  const critical = ctx?.outcome === "criticalSuccess";
+  const magicHands = vanilla.face === 10;
+  const lv = Math.trunc(Number(level) || 1);
+  const bonus = vanilla.bonus - (magicHands ? lv : 0);
+  // The bonus names the rank the player picked; the DC may carry the prompt's modifier.
+  const decoded = P.treatWoundsRankFromBonus(bonus);
+  const rankOpt = opts.find((o) => typeof o === "string" && o.startsWith(TREAT_RANK_OPTION));
+  const rank = decoded?.rank ?? (rankOpt ? rankOpt.slice(TREAT_RANK_OPTION.length) : P.treatWoundsRankFromDc(ctx?.dc?.value));
+  const medic = decoded ? decoded.medic : bonus - (P.TREAT_WOUNDS_VANILLA_BONUS[rank] ?? 0);
+  const extra = Math.max(0, medic) + (magicHands ? lvt(level) : 0);
+  const tw = P.treatWoundsFormula(rank, { critical, extra });
+  return { rank, critical, formula: `{(${tw})[healing]}`, trueworld: tw };
+}
+
+/**
+ * PF2e's `DamageRoll#formula` drops the `[healing]` tag, so the vanilla healing roll is read from
+ * its structure: `roll.kinds` for the kind, the dice terms for NdF, and total − dice for the bonus.
+ */
+export function vanillaHealingFormula(roll) {
+  if (!roll) return null;
+  const kinds = roll.kinds;
+  const healing = kinds && typeof kinds.has === "function" ? kinds.has("healing") : /healing/.test(String(roll.formula ?? ""));
+  if (!healing) return null;
+  const dice = Array.isArray(roll.dice) ? roll.dice : [];
+  if (!dice.length || !Number.isFinite(Number(roll.total))) return /healing/.test(String(roll.formula ?? "")) ? roll.formula : null;
+  const count = dice.reduce((s, d) => s + (Number(d.number) || 0), 0);
+  const face = Number(dice[0].faces) || 0;
+  const bonus = Number(roll.total) - dice.reduce((s, d) => s + (Number(d.total) || 0), 0);
+  return `{(${count}d${face}+${Math.max(0, bonus)})[healing]}`;
+}
+
+export function onPreCreateTreatWounds(message, data, options) {
+  if (!pcRulesOn() || options?.twTreatWounds) return true;
+  try {
+    const roll = message?.rolls?.[0] ?? null;
+    const flags = data?.flags ?? message?.flags ?? {};
+    const speakerActor = message?.speaker?.actor ?? data?.speaker?.actor;
+    const actor = message?.actor ?? globalThis.game?.actors?.get?.(speakerActor) ?? null;
+    if (!isPc(actor)) return true;
+    const plan = planTreatWoundsHealing({ flags, formula: vanillaHealingFormula(roll), level: actor.level ?? 1 });
+    if (!plan || !roll) return true;
+    const RollCls = roll.constructor;
+    const source = typeof message.toObject === "function" ? message.toObject() : { ...data };
+    delete source._id;
+    const vanilla = { ...source, rolls: [typeof roll.toJSON === "function" ? roll.toJSON() : roll] };
+    const create = (data) => globalThis.ChatMessage?.implementation?.create?.(data, { twTreatWounds: true });
+    (async () => {
+      const healing = await new RollCls(plan.formula).evaluate();
+      const posted = await create({ ...source, rolls: [healing.toJSON()] });
+      if (!posted) throw new Error("no message was created");
+    })().catch(async (error) => {
+      warn("trueworld | Treat Wounds healing fell back to PF2e's roll", error);
+      try {
+        await create(vanilla);
+      } catch (inner) {
+        warn("trueworld | Treat Wounds healing could not be posted", inner);
+      }
+    });
+    return false;
+  } catch (error) {
+    warn("trueworld | Treat Wounds interception failed", error);
+    return true;
+  }
+}
+
+/* ── Install ─────────────────────────────────────────────────────────────── */
+
+function tryWrap(target, fn) {
+  try {
+    registerWrapper(target, fn, MIXED);
+    return true;
+  } catch (error) {
+    warn(`trueworld | could not wrap ${target}`, error);
+    return false;
+  }
+}
+
+/** Installed from the feature's `onInit` (never at import time). */
+export function installPcAutomation({ active }) {
+  _active = active;
+  const out = {};
+  out.resolveValue = tryWrap("game.pf2e.RuleElement.prototype.resolveValue", resolveValueWrapper);
+  out.weapon = tryWrap("CONFIG.PF2E.Item.documentClasses.weapon.prototype.prepareBaseData", weaponPrepareBaseWrapper);
+  out.shield = tryWrap("CONFIG.PF2E.Item.documentClasses.shield.prototype.prepareBaseData", shieldPrepareBaseWrapper);
+  out.shieldUpdate = tryWrap("CONFIG.PF2E.Item.documentClasses.shield.prototype._preUpdate", shieldPreUpdateWrapper);
+  out.consumable = tryWrap("CONFIG.PF2E.Item.documentClasses.consumable.prototype.prepareBaseData", consumablePrepareBaseWrapper);
+  out.battleForm = tryWrap("game.pf2e.RuleElements.builtin.BattleForm.prototype.beforePrepareData", battleFormBeforeWrapper);
+  tryWrap("game.pf2e.RuleElements.builtin.BattleForm.prototype.onCreate", battleFormTempHpWrapper);
+  tryWrap("game.pf2e.RuleElements.builtin.BattleForm.prototype.onDelete", battleFormTempHpWrapper);
+  Hooks.on("preCreateChatMessage", onPreCreateTreatWounds);
+  return out;
+}
