@@ -4,7 +4,7 @@
  * the module can assign to CONFIG.time.worldCalendarConfig.
  *
  * Day timing is standard 24h/60m/60s across all presets so the module's
- * shift/stretch math (86,400 s/day) stays aligned.
+ * Watch/stretch math (86,400 s/day) stays aligned.
  */
 
 const STD_DAY = { hoursPerDay: 24, minutesPerHour: 60, secondsPerMinute: 60 };

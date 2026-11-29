@@ -58,7 +58,7 @@
 #glct-hud .delving-cell { display: none; }
 #glct-hud .hud-root.delving .clock-cell,
 #glct-hud .hud-root.delving .meter,
-#glct-hud .hud-root.delving .shift-hero { display: none !important; }
+#glct-hud .hud-root.delving .watch-hero { display: none !important; }
 #glct-hud .hud-root.delving:not(.is-collapsed) .delving-cell { display: flex; }
 
 /* ═══ 3) The delving cell ═══════════════════════════════════════════════════
@@ -159,10 +159,10 @@
 #glct-hud .gmdock .c.roll i { color: var(--glct-text); }
 
 /* While delving is live the clock, meter and shifts are hidden, so the
-   time-advance and shift-mode buttons do not apply; the dock drops them and
+   time-advance and Watch-view buttons do not apply; the dock drops them and
    keeps the turn controls. The mission tracker stays. */
 #glct-hud .hud-root.delving .gmdock .c[data-step],
-#glct-hud .hud-root.delving .gmdock .c[data-action="nextShift"],
+#glct-hud .hud-root.delving .gmdock .c[data-action="nextWatch"],
 #glct-hud .hud-root.delving .gmdock .c[data-action="setTime"],
 #glct-hud .hud-root.delving .gmdock .c.mode { display: none !important; }
 /* the first delving button leads the dock, so it drops its divider */

@@ -627,7 +627,7 @@ export class WeatherEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 }
 
-/** Register the Weather settings menu (alongside Calendar / Events / Shift Names). */
+/** Register the Weather settings menu (alongside Calendar / Events / Watch Names). */
 export function registerWeatherMenu() {
   game.settings.registerMenu(MODULE_ID, "ct.weatherEditor", {
     name: "GLCT.weather.editor.title",

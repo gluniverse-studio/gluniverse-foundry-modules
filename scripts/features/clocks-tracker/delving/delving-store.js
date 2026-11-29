@@ -24,7 +24,7 @@ import {
   DELVING_STAGE_RANGE, DELVING_HISTORY_CAP, WEATHER_ARCHETYPES
 } from "../const.js";
 import {
-  SECONDS_PER_STRETCH, STRETCHES_PER_HOUR, SECONDS_PER_SHIFT, SECONDS_PER_DAY
+  SECONDS_PER_STRETCH, STRETCHES_PER_HOUR, SECONDS_PER_WATCH, SECONDS_PER_DAY
 } from "../time-math.js";
 import { TimeEngine } from "../engine.js";
 import { WeatherStore } from "../weather/weather-store.js";
@@ -285,7 +285,7 @@ export class DelvingStore {
     const { unit, count } = this.turn;
     switch (unit) {
       case "hour":  return count * STRETCHES_PER_HOUR * SECONDS_PER_STRETCH;
-      case "shift": return count * SECONDS_PER_SHIFT;
+      case "watch": return count * SECONDS_PER_WATCH;
       case "day":   return count * SECONDS_PER_DAY;
       case "week":  return count * this._daysPerWeek() * SECONDS_PER_DAY;
       case "month": return this._monthSpanSeconds(count, rewind);

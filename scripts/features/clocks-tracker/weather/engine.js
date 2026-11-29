@@ -9,7 +9,7 @@
  */
 
 import { MODULE_ID, FLAG_NS, SETTINGS, HOOKS, WEATHER_HISTORY_CAP, WEATHER_STEP_CAP, WEATHER_DIRECTIONS } from "../const.js";
-import { SECONDS_PER_DAY, SECONDS_PER_SHIFT } from "../time-math.js";
+import { SECONDS_PER_DAY, SECONDS_PER_WATCH, SECONDS_PER_STRETCH, STRETCHES_PER_HOUR, WATCH_START_HOUR } from "../time-math.js";
 import { resolveMove, rotateDirection, moveFlowerSvg } from "./hex-geometry.js";
 import { WeatherStore } from "./weather-store.js";
 
@@ -90,7 +90,7 @@ export class WeatherEngine {
   /** Seconds per cadence period (decision #2 period setting). */
   static periodSeconds() {
     const p = WeatherStore.cadencePeriod;
-    if (p === "shift") return SECONDS_PER_SHIFT;
+    if (p === "watch") return SECONDS_PER_WATCH;
     const m = /^days:(\d+)$/.exec(p);
     if (m) return Math.max(1, parseInt(m[1], 10)) * SECONDS_PER_DAY;
     return SECONDS_PER_DAY;
@@ -98,7 +98,11 @@ export class WeatherEngine {
 
   /** The absolute period index of a world time (cadence/skip math). */
   static currentPeriodIndex(worldTime = game.time.worldTime) {
-    return Math.floor(worldTime / this.periodSeconds());
+    const period = this.periodSeconds();
+    // A Watch period turns over where the Watch does (02:00, 06:00, …), not on
+    // the 4-hour marks from midnight.
+    const offset = period === SECONDS_PER_WATCH ? WATCH_START_HOUR * STRETCHES_PER_HOUR * SECONDS_PER_STRETCH : 0;
+    return Math.floor((worldTime - offset) / period);
   }
 
   /* ------------------------------ rolling ------------------------------ */
@@ -313,12 +317,13 @@ export class WeatherEngine {
 
   /**
    * Re-seed every region's cadence counter to "now" without walking. Used when
-   * delving mode releases control back to the time-period engine, so resuming
-   * normal time doesn't make the weather retroactively walk for the elapsed delve.
+   * the cadence period changes length (the move from six-hour shifts to Watches,
+   * ./watch-migration.js), so the new period is not read as missed steps. Runs
+   * with the walk switched off too, since a later switch-on would read the same
+   * stale counters.
    */
   static async reseedCadence() {
     if (!game.user.isGM) return;
-    if (!WeatherStore.enabled || !WeatherStore.configured) return;
     const data = WeatherStore.data;
     const periodIdx = this.currentPeriodIndex();
     let dirty = false;

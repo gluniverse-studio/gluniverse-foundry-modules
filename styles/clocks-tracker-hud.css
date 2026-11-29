@@ -173,30 +173,36 @@
 #glct-hud .date .dline { display: flex; align-items: center; gap: 7px; }
 #glct-hud .date .mo { font-size: var(--gl-is-t-meta); font-weight: 500; line-height: 1.1; color: var(--glct-dim); white-space: nowrap; }
 
-/* Day-quarter tracker under the clock: four squares; past solid, future hollow,
-   the current one a plate carrying the watch name over a paper progress rule. */
-#glct-hud .shifts { display: flex; gap: 4px; align-items: center; justify-content: center; }
-#glct-hud .shifts .s {
+/* The day under the clock: six Watch squares from Dawn; past solid, future
+   hollow, the current one a plate carrying the Watch name and its Light over a
+   paper progress rule. */
+#glct-hud .watches { display: flex; gap: 4px; align-items: center; justify-content: center; }
+#glct-hud .watches .s {
   width: 9px; height: 9px; box-shadow: inset 0 0 0 1.5px var(--glct-ink-6); background: transparent;
   position: relative; overflow: hidden;
   transition: width var(--gl-d-glide) var(--gl-pop), height var(--gl-d-move) var(--gl-ease),
     padding var(--gl-d-move) var(--gl-ease), background-color var(--gl-d-move) var(--gl-ease), box-shadow var(--gl-d-move) var(--gl-ease);
 }
-#glct-hud .shifts .s.done { background: var(--glct-steel); box-shadow: none; }
-#glct-hud .shifts .s.on {
-  --shift-pad-x: 8px;
-  display: inline-flex; align-items: center; justify-content: center; width: auto; height: 17px;
-  padding: 0 var(--shift-pad-x) 1px; background: var(--glct-ink-3); box-shadow: inset 0 0 0 1px var(--glct-line-strong);
+#glct-hud .watches .s.done { background: var(--glct-steel); box-shadow: none; }
+#glct-hud .watches .s.on {
+  --watch-pad-x: 8px;
+  --watch-gap: 5px;
+  display: inline-flex; gap: var(--watch-gap); align-items: center; justify-content: center; width: auto; height: 17px;
+  padding: 0 var(--watch-pad-x) 1px; background: var(--glct-ink-3); box-shadow: inset 0 0 0 1px var(--glct-line-strong);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%);
 }
-#glct-hud .shifts .s.on::after {
+#glct-hud .watches .s.on::after {
   content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: var(--fill, 0%); z-index: 0;
   background: var(--glct-paper); transition: width var(--gl-d-move) var(--gl-ease);
 }
-#glct-hud .shifts .s-name { display: none; }
-#glct-hud .shifts .s.on .s-name {
+#glct-hud .watches :is(.s-name, .s-light) { display: none; }
+#glct-hud .watches .s.on .s-name {
   display: inline-block; position: relative; z-index: 1; line-height: 1;
   font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; color: var(--glct-text);
+}
+#glct-hud .watches .s.on .s-light {
+  display: inline-block; position: relative; z-index: 1; line-height: 1;
+  font-size: var(--gl-is-t-meta); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; color: var(--glct-faint);
 }
 /* the moon is a pictogram: a paper disc with an ink shadow sliding across it */
 #glct-hud .moon {
@@ -323,7 +329,7 @@
 #glct-hud .hud-root.kind-deadline .goal-ic { display: none; }
 #glct-hud .hud-root.kind-deadline .dl-ic { display: inline-block; }
 /* watch-mode minitime takes the tone too */
-#glct-hud .hud-root.mission.shift-mode .shift-hero .mt-rem { color: var(--mission); }
+#glct-hud .hud-root.mission.watch-mode .watch-hero .mt-rem { color: var(--mission); }
 
 /* ═══ Event tabs ════════════════════════════════════════════════════════════
    Above the bar's left edge, so a readout never widens the main row. An event is
@@ -401,9 +407,9 @@
 }
 #glct-hud .pill .pd { font-size: var(--gl-is-t-meta); color: var(--glct-dim); white-space: nowrap; }
 /* watch mode hides the clock; the watch name takes its size and the pie fills out */
-#glct-hud .hud-root.shift-mode .pill .pw { font-size: var(--gl-is-t-display); font-weight: 750; letter-spacing: -0.01em; line-height: 1.05; }
-#glct-hud .hud-root.shift-mode .pring .ring .pie { transform-box: view-box; transform-origin: center; transform: scale(1.5); }
-/* the dual ring: an inner 4-quadrant watch pie + outer stretch squares (hour-gapped) */
+#glct-hud .hud-root.watch-mode .pill .pw { font-size: var(--gl-is-t-display); font-weight: 750; letter-spacing: -0.01em; line-height: 1.05; }
+#glct-hud .hud-root.watch-mode .pring .ring .pie { transform-box: view-box; transform-origin: center; transform: scale(1.5); }
+/* the dual ring: an inner six-Watch pie (Midday up) + outer stretch squares (hour-gapped) */
 #glct-hud .pring { display: inline-flex; align-items: center; justify-content: center; }
 #glct-hud .ring { display: block; overflow: visible; }
 #glct-hud .ring .pie { fill: var(--glct-ink-3); stroke: var(--glct-line-strong); stroke-width: 0.4; transition: fill var(--gl-d-glide) var(--gl-ease); }
@@ -415,50 +421,51 @@
 }
 
 /* ═══ Watch display mode ════════════════════════════════════════════════════
-   The clock, meter and watch strip step aside and the 4-quadrant dial promotes
-   the current watch. game.time still advances in stretches underneath. */
-#glct-hud .shift-hero { display: none; flex-direction: row; align-items: center; gap: 12px; padding: 2px 18px; }
-#glct-hud .hud-root.shift-mode .shift-hero { display: flex; }
-#glct-hud .hud-root.shift-mode .main { height: 54px; min-height: 0; }
-#glct-hud .hud-root.shift-mode .clock-cell,
-#glct-hud .hud-root.shift-mode .meter,
-#glct-hud .hud-root.shift-mode .watch { display: none; }
-#glct-hud .shift-hero .sdial svg { display: block; overflow: visible; }
-#glct-hud .shift-hero .sinfo { display: flex; flex-direction: column; gap: 2px; }
-#glct-hud .shift-hero .name { font-size: 17px; font-weight: 750; letter-spacing: -0.01em; white-space: nowrap; line-height: 1.1; color: var(--glct-text); }
-#glct-hud .shift-hero .row { display: flex; align-items: center; gap: 8px; margin-top: 0; }
-#glct-hud .shift-hero .of { font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glct-faint); }
+   The clock, meter and Watch strip step aside and the six-Watch dial promotes
+   the current Watch. game.time still advances in stretches underneath. */
+#glct-hud .watch-hero { display: none; flex-direction: row; align-items: center; gap: 12px; padding: 2px 18px; }
+#glct-hud .hud-root.watch-mode .watch-hero { display: flex; }
+#glct-hud .hud-root.watch-mode .main { height: 54px; min-height: 0; }
+#glct-hud .hud-root.watch-mode .clock-cell,
+#glct-hud .hud-root.watch-mode .meter { display: none; }
+#glct-hud .watch-hero .sdial svg { display: block; overflow: visible; }
+#glct-hud .watch-hero .sinfo { display: flex; flex-direction: column; gap: 2px; }
+#glct-hud .watch-hero .name { font-size: 17px; font-weight: 750; letter-spacing: -0.01em; white-space: nowrap; line-height: 1.1; color: var(--glct-text); }
+#glct-hud .watch-hero .row { display: flex; align-items: center; gap: 8px; margin-top: 0; }
+#glct-hud .watch-hero .of { font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glct-faint); }
 /* GM-only compact time readout: the exact clock + a slim stretch-progress rule */
-#glct-hud .shift-hero .minitime { display: flex; align-items: center; gap: 6px; margin-top: 1px; }
-#glct-hud .shift-hero .mt-clock { font-family: var(--glct-num); font-variant-numeric: tabular-nums; font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--glct-dim); }
-#glct-hud .shift-hero .mt-bar { position: relative; width: 46px; height: 3px; background: var(--glct-ink-5); overflow: hidden; }
-#glct-hud .shift-hero .mt-bar i { position: absolute; inset: 0; width: 0; background: var(--glct-paper); transition: width var(--gl-d-glide) var(--gl-pop); }
-#glct-hud .shift-hero .mt-rem { font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--glct-faint); white-space: nowrap; }
+#glct-hud .watch-hero .minitime { display: flex; align-items: center; gap: 6px; margin-top: 1px; }
+#glct-hud .watch-hero .mt-clock { font-family: var(--glct-num); font-variant-numeric: tabular-nums; font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--glct-dim); }
+#glct-hud .watch-hero .mt-bar { position: relative; width: 46px; height: 3px; background: var(--glct-ink-5); overflow: hidden; }
+#glct-hud .watch-hero .mt-bar i { position: absolute; inset: 0; width: 0; background: var(--glct-paper); transition: width var(--gl-d-glide) var(--gl-pop); }
+#glct-hud .watch-hero .mt-rem { font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--glct-faint); white-space: nowrap; }
 
-/* the dial reuses the pie: faded past quadrants, a sweeping pointer */
+/* the dial reuses the pie: Watches since Dawn faded, a sweeping pointer */
 #glct-hud .sdial .pie { transform-box: view-box; transform-origin: 20px 20px; }
 #glct-hud .ring .pie.done { fill: var(--glct-ink-6); }
 #glct-hud .ring .pie.lit { animation: glct-quadpop var(--gl-d-glide) var(--gl-pop); }
 @keyframes glct-quadpop { 0% { fill: var(--glct-text); } 100% {} }
 #glct-hud .ring .marker { fill: var(--glct-paper); }
 #glct-hud .dialptr { transition: transform var(--gl-d-reveal) var(--gl-pop); }
-#glct-hud .hud-root.shift-mode .ring .sq { display: none; }
-#glct-hud .hud-root.shift-mode .pill .pc { display: none; }
+#glct-hud .hud-root.watch-mode .ring .sq { display: none; }
+#glct-hud .hud-root.watch-mode .pill .pc { display: none; }
 /* fine controls stay usable but step back in watch mode */
-#glct-hud .hud-root.shift-mode .gmdock .c[data-step="stretch"],
-#glct-hud .hud-root.shift-mode .gmdock .c[data-step="hour"] { opacity: 0.4; }
+#glct-hud .hud-root.watch-mode .gmdock .c[data-step="stretch"],
+#glct-hud .hud-root.watch-mode .gmdock .c[data-step="hour"] { opacity: 0.4; }
 
 /* Mode-swap entrance: the appearing side eases in under the sweep. */
-#glct-hud .hud-root.mode-swap.shift-mode .shift-hero { animation: glct-heroIn var(--gl-d-glide) var(--gl-pop); }
-#glct-hud .hud-root.mode-swap:not(.shift-mode) .clock-cell,
-#glct-hud .hud-root.mode-swap:not(.shift-mode) .meter { animation: glct-heroIn var(--gl-d-glide) var(--gl-pop); }
+#glct-hud .hud-root.mode-swap.watch-mode .watch-hero { animation: glct-heroIn var(--gl-d-glide) var(--gl-pop); }
+#glct-hud .hud-root.mode-swap:not(.watch-mode) .clock-cell,
+#glct-hud .hud-root.mode-swap:not(.watch-mode) .meter { animation: glct-heroIn var(--gl-d-glide) var(--gl-pop); }
 @keyframes glct-heroIn { 0% { opacity: 0; transform: translateY(5px) scale(0.95); } 100% { opacity: 1; transform: none; } }
-#glct-hud .hud-root.mode-swap.shift-mode .sdial .pie { animation: glct-dialIn var(--gl-d-glide) both var(--gl-pop); }
-#glct-hud .hud-root.mode-swap.shift-mode .sdial .pie:nth-child(1) { animation-delay: var(--gl-d-flash); }
-#glct-hud .hud-root.mode-swap.shift-mode .sdial .pie:nth-child(2) { animation-delay: var(--gl-d-flash); }
-#glct-hud .hud-root.mode-swap.shift-mode .sdial .pie:nth-child(3) { animation-delay: var(--gl-d-tap); }
-#glct-hud .hud-root.mode-swap.shift-mode .sdial .pie:nth-child(4) { animation-delay: var(--gl-d-quick); }
-#glct-hud .hud-root.mode-swap.shift-mode .sdial .dialptr { animation: glct-ptrIn var(--gl-d-glide) var(--gl-d-quick) both var(--gl-ease); }
+#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie { animation: glct-dialIn var(--gl-d-glide) both var(--gl-pop); }
+#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie:nth-child(1) { animation-delay: var(--gl-d-flash); }
+#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie:nth-child(2) { animation-delay: var(--gl-d-flash); }
+#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie:nth-child(3) { animation-delay: var(--gl-d-tap); }
+#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie:nth-child(4) { animation-delay: var(--gl-d-tap); }
+#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie:nth-child(5),
+#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie:nth-child(6) { animation-delay: var(--gl-d-quick); }
+#glct-hud .hud-root.mode-swap.watch-mode .sdial .dialptr { animation: glct-ptrIn var(--gl-d-glide) var(--gl-d-quick) both var(--gl-ease); }
 @keyframes glct-dialIn { 0% { opacity: 0; transform: scale(0.4); } 100% { opacity: 1; transform: scale(1); } }
 @keyframes glct-ptrIn { 0% { opacity: 0; } 60% { opacity: 0; } 100% { opacity: 1; } }
 
@@ -655,9 +662,10 @@
 .glct-caledit .ced-hint { color: var(--glct-dim); font-size: var(--gl-is-t-body); line-height: 1.4; margin: 0; }
 .glct-caledit textarea[name=calendarJson] { width: 100%; font-family: var(--glct-num); font-size: var(--gl-is-t-body); padding: 9px; }
 .glct-caledit .ced-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
-.glct-shiftedit .sne-row { gap: 10px; }
-.glct-shiftedit .sne-num { flex: none; width: 22px; font-family: var(--glct-num); font-variant-numeric: tabular-nums; color: var(--glct-faint); text-align: center; }
-.glct-shiftedit .sne-row input { flex: 1; }
+.glct-watchedit .wne-row { gap: 10px; }
+.glct-watchedit .wne-span { flex: none; width: 46px; font-family: var(--glct-num); font-variant-numeric: tabular-nums; color: var(--glct-faint); }
+.glct-watchedit .wne-row input { flex: 1; }
+.glct-watchedit .wne-light { flex: none; width: 68px; font-size: var(--gl-is-t-meta); letter-spacing: 0.08em; text-transform: uppercase; color: var(--glct-faint); }
 
 /* the module configuration tree */
 .glct-modcfg .glct-modcfg-body { gap: 6px; }
@@ -736,13 +744,13 @@
 
 /* (1) per-field letter scramble */
 #glct-hud .hud-root.glitched :is([data-watch], [data-wd], [data-dy], [data-ord], [data-moshort],
-  [data-mo], [data-pilldate], [data-season], [data-rem], [data-shiftof], [data-mtclock], [data-mtrem],
+  [data-mo], [data-pilldate], [data-season], [data-rem], [data-lightname], [data-mtclock], [data-mtrem],
   [data-misslabel], [data-missunit], [data-wxlabel], [data-wxtemp],
   [data-dxstage], [data-dxturn], [data-dxturnlbl], [data-dxcur], [data-dxsize]) {
   position: relative; color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important;
 }
 #glct-hud .hud-root.glitched :is([data-watch], [data-wd], [data-dy], [data-ord], [data-moshort],
-  [data-mo], [data-pilldate], [data-season], [data-rem], [data-shiftof], [data-mtclock], [data-mtrem],
+  [data-mo], [data-pilldate], [data-season], [data-rem], [data-lightname], [data-mtclock], [data-mtrem],
   [data-misslabel], [data-missunit], [data-wxlabel], [data-wxtemp],
   [data-dxstage], [data-dxturn], [data-dxturnlbl], [data-dxcur], [data-dxsize])::after {
   content: attr(data-glitch); position: absolute; inset: 0; z-index: 4; pointer-events: none;
@@ -765,7 +773,7 @@
 }
 
 /* (3) the graphic indicators carry the exact when in their shape: blur them into the static */
-#glct-hud .hud-root.glitched :is(.meter .track, .pring, .sdial, .shifts, .moon, .wxmini-ico, .dx-stagebadge i, .dx-chips) {
+#glct-hud .hud-root.glitched :is(.meter .track, .pring, .sdial, .watches, .moon, .wxmini-ico, .dx-stagebadge i, .dx-chips) {
   filter: blur(1.3px) saturate(0.3); opacity: 0.34;
 }
 

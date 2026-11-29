@@ -1,13 +1,13 @@
 /** World/client settings registration. */
 
-import { MODULE_ID, SETTINGS, DEFAULT_SHIFT_NAMES } from "./const.js";
+import { MODULE_ID, SETTINGS } from "./const.js";
 import { PRESETS, DEFAULT_PRESET } from "./calendar/presets.js";
 import { applyCalendar } from "./calendar/calendar.js";
 import { GlctHud } from "./apps/hud.js";
 import { TrackerHud } from "./apps/tracker-hud.js";
 import { TrackerSheet } from "./apps/tracker-sheet.js";
 import { registerCalendarMenu } from "./apps/calendar-editor.js";
-import { registerShiftNamesMenu } from "./apps/shift-names-editor.js";
+import { registerWatchNamesMenu } from "./apps/watch-names-editor.js";
 import { registerWeatherMenu } from "./apps/weather-editor.js";
 import { WeatherHud } from "./apps/weather-hud.js";
 import { WeatherEngine } from "./weather/engine.js";
@@ -53,7 +53,7 @@ export function registerSettings() {
 
   registerModuleConfigMenu();
   registerCalendarMenu();
-  registerShiftNamesMenu();
+  registerWatchNamesMenu();
   registerWeatherMenu();
   registerDelvingMenu();
 
@@ -84,9 +84,16 @@ export function registerSettings() {
     onChange: () => GlctHud.refreshState()
   });
 
-  game.settings.register(MODULE_ID, SETTINGS.shiftNames, {
-    scope: "world", config: false, type: Array, default: DEFAULT_SHIFT_NAMES,
+  // The six Watch names; a blank entry (or an empty list) keeps the default.
+  game.settings.register(MODULE_ID, SETTINGS.watchNames, {
+    scope: "world", config: false, type: Array, default: [],
     onChange: () => GlctHud.refreshState()
+  });
+
+  // The old four quarter-day names. Read once, by ./watch-migration.js, to tell
+  // the GM their custom names were dropped, then cleared. Nothing else reads it.
+  game.settings.register(MODULE_ID, SETTINGS.shiftNames, {
+    scope: "world", config: false, type: Array, default: []
   });
 
   game.settings.register(MODULE_ID, SETTINGS.yearLabel, {
@@ -103,13 +110,13 @@ export function registerSettings() {
   });
 
   // World-wide display granularity: when on, the HUD focuses on the current
-  // shift (watch) and tucks away the HH:MM clock + stretch meter. Time still
+  // Watch and tucks away the HH:MM clock + stretch meter. Time still
   // advances/stores in stretches; this only changes presentation. The on-HUD
   // toggle writes this same setting, so the value below is just the default.
   game.settings.register(MODULE_ID, SETTINGS.shiftLevelMode, {
     name: "GLCT.settings.shiftMode.name", hint: "GLCT.settings.shiftMode.hint",
     scope: "world", config: true, type: Boolean, default: false,
-    onChange: () => GlctHud.applyShiftMode()
+    onChange: () => GlctHud.applyWatchMode()
   });
 
   // Mission countdown (world). GM-set via the HUD dock; players see the same
@@ -213,7 +220,7 @@ export function registerSettings() {
       "days:2": "GLCT.weather.settings.cadencePeriod.days2",
       "days:3": "GLCT.weather.settings.cadencePeriod.days3",
       "days:7": "GLCT.weather.settings.cadencePeriod.days7",
-      shift: "GLCT.weather.settings.cadencePeriod.shift"
+      watch: "GLCT.weather.settings.cadencePeriod.watch"
     }
   });
 

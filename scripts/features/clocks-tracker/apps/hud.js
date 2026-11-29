@@ -2,18 +2,18 @@
  * GlctHud — the Arcane Glass top-bar HUD as a frameless ApplicationV2.
  *
  * Rendering strategy: the Handlebars template provides the skeleton; the
- * dynamic children (stretch pips, shift cells, dual-ring, slot-reel clocks)
+ * dynamic children (stretch pips, Watch cells, dual-ring, slot-reel clocks)
  * are built once in _onRender. Time updates call update() which *mutates* the
  * existing DOM — never a full re-render — so reel/pip animations stay
  * continuous, exactly like the approved mockup.
  */
 
-import { MODULE_ID, SETTINGS, FALLBACK_TINTS } from "../const.js";
+import { MODULE_ID, SETTINGS, FALLBACK_TINTS, WATCHES } from "../const.js";
 import { animate, createMotionOwner, motionDuration } from "../../../core/motion.mjs";
 import { Features } from "../features.js";
 import { TimeEngine } from "../engine.js";
 import {
-  STRETCHES_PER_SHIFT, STRETCHES_PER_HOUR, HOURS_PER_SHIFT, SHIFTS_PER_DAY
+  STRETCHES_PER_WATCH, STRETCHES_PER_HOUR, HOURS_PER_WATCH, WATCHES_PER_DAY
 } from "../time-math.js";
 import { WeatherStore } from "../weather/weather-store.js";
 import { WeatherEngine } from "../weather/engine.js";
@@ -22,6 +22,13 @@ import { DelvingStore } from "../delving/delving-store.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 const NS = "http://www.w3.org/2000/svg";
+
+/** Degrees of the dial one Watch covers. */
+const WATCH_ARC = 360 / WATCHES.length;
+const MIDDAY = WATCHES.findIndex(w => w.key === "midday");
+/** A Watch's bisector on the dial, clockwise from the top: noon is up, so
+    Midday sits at 0° and Midnight at the bottom (ADR 0016). */
+const watchAngle = (i) => (i - MIDDAY) * WATCH_ARC;
 
 /** Whether this client is the stream feature's capture login. Read off the
     setting rather than imported, so the time engine never depends on Stream. */
@@ -60,8 +67,8 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.instance?.rendered) { this.instance._built = false; await this.instance.render(); }
   }
 
-  /** Toggle shift/watch mode live (no re-render) so the swap can animate. */
-  static applyShiftMode() { this.instance?._applyShiftMode(); }
+  /** Toggle the Watch view live (no re-render) so the swap can animate. */
+  static applyWatchMode() { this.instance?._applyWatchMode(); }
 
   /** Engage/lift the "temporal distortion" glitch live (no re-render). */
   static applyGlitch() { this.instance?._applyGlitch(); }
@@ -104,9 +111,9 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     window: { frame: false, positioned: false, minimizable: false, resizable: false },
     actions: {
       advance: GlctHud.prototype._onAdvance,
-      nextShift: GlctHud.prototype._onNextShift,
+      nextWatch: GlctHud.prototype._onNextWatch,
       setTime: GlctHud.prototype._onSetTime,
-      toggleShiftMode: GlctHud.prototype._onToggleShiftMode,
+      toggleWatchMode: GlctHud.prototype._onToggleWatchMode,
       toggleGlitch: GlctHud.prototype._onToggleGlitch,
       togglePlayers: GlctHud.prototype._onTogglePlayers,
       openMission: GlctHud.prototype._onOpenMission,
@@ -125,8 +132,8 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   };
 
   _built = false;
-  _prevShift = null;
-  _prevShiftDial = null;
+  _prevWatch = null;
+  _prevWatchDial = null;
   _reels = [];
   _missReel = [];
   _ringPies = [];
@@ -157,8 +164,8 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     try { return game.settings.get(MODULE_ID, SETTINGS.hudCollapsed); } catch { return false; }
   }
 
-  /** World-wide shift-level (watch) display mode. */
-  get shiftMode() {
+  /** World-wide Watch view: the HUD shows the Watch, not the clock. */
+  get watchMode() {
     if (!Features.on("timeHud.shiftMode")) return false;   // capability disabled → always stretch view
     try { return game.settings.get(MODULE_ID, SETTINGS.shiftLevelMode); } catch { return false; }
   }
@@ -179,7 +186,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     return Object.assign(context, {
       isGM: game.user?.isGM ?? false,
       collapsed: this.collapsed,
-      shiftMode: this.shiftMode
+      watchMode: this.watchMode
     });
   }
 
@@ -252,9 +259,9 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     // Watch/stretch view toggle.
     gate(Features.on("timeHud.shiftMode"), "[data-modebtn]");
 
-    // GM time controls: the advance / next-shift / set-time / distort buttons.
+    // GM time controls: the advance / next-Watch / set-time / distort buttons.
     gate(Features.on("timeHud.gmControls"),
-      '.c[data-action="advance"]', '[data-action="nextShift"]', '[data-action="setTime"]',
+      '.c[data-action="advance"]', '[data-action="nextWatch"]', '[data-action="setTime"]',
       '[data-action="toggleGlitch"]', '[data-action="togglePlayers"]');
   }
 
@@ -283,7 +290,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
    * content at low opacity. The Pixi app is created lazily and only re-specced
    * when the effect changes; its ticker is paused while the bar is collapsed or
    * the tab is backgrounded (decision D4). The condition tint is scoped to the
-   * weather cell only, so the rest of the HUD keeps the shift colour (#6).
+   * weather cell only, so the rest of the HUD keeps its own colour (#6).
    */
   _paintWeather() {
     if (!this.rendered) return;
@@ -317,7 +324,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const ico = cell?.querySelector("[data-wxicon]");
     if (ico) ico.className = hex.icon ?? "fa-solid fa-cloud";
 
-    // tint scoped to the weather cell only — never the shift-driven HUD vars
+    // tint scoped to the weather cell only — never the HUD's own vars
     if (cell) {
       cell.style.setProperty("--glct-weather-tint", e.tintParticle ?? FALLBACK_TINTS.weather.tint);
       cell.style.setProperty("--glct-weather-glow", e.tintGlow ?? FALLBACK_TINTS.weather.glow);
@@ -325,7 +332,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     // Carry the weather tint on the bar so the left-edge scrim/glow can pick it up
-    // (scoped var — never the shift-driven HUD colour).
+    // (scoped var — never the HUD's own colour).
     if (bar) {
       bar.style.setProperty("--glct-weather-tint", e.tintParticle ?? FALLBACK_TINTS.weather.tint);
       bar.style.setProperty("--glct-weather-glow", e.tintGlow ?? FALLBACK_TINTS.weather.glow);
@@ -629,7 +636,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const track = root.querySelector("[data-track]");
     if (track) {
       track.replaceChildren();
-      for (let h = 0; h < HOURS_PER_SHIFT; h++) {
+      for (let h = 0; h < HOURS_PER_WATCH; h++) {
         const g = document.createElement("div"); g.className = "hourgrp";
         for (let p = 0; p < STRETCHES_PER_HOUR; p++) {
           const e = document.createElement("div"); e.className = "pip"; g.appendChild(e);
@@ -638,19 +645,21 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       }
     }
 
-    // shift cells: four day-quarter squares; the active one expands and carries
-    // the current watch's name inside it (so no separate name line is needed).
-    const shiftsRow = root.querySelector("[data-shifts]");
-    if (shiftsRow) {
-      shiftsRow.replaceChildren();
-      for (let i = 0; i < SHIFTS_PER_DAY; i++) {
+    // Watch cells: six squares from Dawn; the active one expands and carries the
+    // current Watch's name and Light inside it (so no separate name line is needed).
+    const watchesRow = root.querySelector("[data-watches]");
+    if (watchesRow) {
+      watchesRow.replaceChildren();
+      for (let i = 0; i < WATCHES_PER_DAY; i++) {
         const d = document.createElement("span"); d.className = "s";
         d.appendChild(document.createElement("span")).className = "s-name";
-        shiftsRow.appendChild(d);
+        d.appendChild(document.createElement("span")).className = "s-light";
+        watchesRow.appendChild(d);
       }
     }
 
-    // dual-ring (inner 4-quadrant shift pie + outer hour-gapped stretch squares)
+    // dual-ring (inner six-Watch pie, Midday at the top, + outer hour-gapped
+    // stretch squares for the current Watch)
     const ringHost = root.querySelector("[data-ring]");
     this._ringPies = []; this._ringSqs = [];
     if (ringHost) {
@@ -659,14 +668,16 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       // ring fills its box with no dead margin. Origin at 0,0 keeps the watch-mode
       // pie's transform-origin unambiguous across browsers.
       const svg = this._svg("svg", { viewBox: "0 0 26 26", width: 44, height: 44, class: "ring" });
-      for (let i = 0; i < SHIFTS_PER_DAY; i++) {
-        const p = this._svg("path", { d: this._wedge(13, 13, 8, i * 90 - 45, (i + 1) * 90 - 45), class: "pie" });
+      for (let i = 0; i < WATCHES_PER_DAY; i++) {
+        const a = watchAngle(i);
+        const p = this._svg("path", { d: this._wedge(13, 13, 8, a - WATCH_ARC / 2, a + WATCH_ARC / 2), class: "pie", "data-light": WATCHES[i].light });
         svg.appendChild(p); this._ringPies.push(p);
       }
       svg.appendChild(this._svg("circle", { cx: 13, cy: 13, r: 2.3, class: "hub" }));
-      const dpu = 360 / 42, off = -90 + dpu;
-      for (let i = 0; i < STRETCHES_PER_SHIFT; i++) {
-        const ang = off + (i + Math.floor(i / 6)) * dpu;
+      // one slot per stretch plus a one-slot gap after each hour
+      const dpu = 360 / (STRETCHES_PER_WATCH + HOURS_PER_WATCH), off = -90 + dpu;
+      for (let i = 0; i < STRETCHES_PER_WATCH; i++) {
+        const ang = off + (i + Math.floor(i / STRETCHES_PER_HOUR)) * dpu;
         const g = this._svg("g", { transform: `translate(13 13) rotate(${ang})` });
         const rect = this._svg("rect", { x: -1.15, y: -13, width: 2.3, height: 3, rx: 0.6, class: "sq" });
         g.appendChild(rect); svg.appendChild(g); this._ringSqs.push(rect);
@@ -674,9 +685,9 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       ringHost.appendChild(svg);
     }
 
-    // shift-mode hero dial — the dual-ring's 4-quadrant pie grown up, no
-    // stretch squares. A pointer rides the rim to mark the active watch (it
-    // sweeps along the arc on a watch change; no intra-shift sub-progress).
+    // Watch-view hero dial — the dual-ring's six-Watch pie grown up, no stretch
+    // squares. A pointer rides the rim to mark the active Watch (it sweeps along
+    // the arc on a Watch change; no progress within the Watch).
     const dialHost = root.querySelector("[data-dial]");
     this._dialPies = []; this._dialPtr = null;
     if (dialHost) {
@@ -685,14 +696,15 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       // fills the box (r=18 of the 40-unit viewBox) and the SVG renders at 44px,
       // so the wedge diameter (~40px) matches the compact view's scaled-up ring.
       const svg = this._svg("svg", { viewBox: "0 0 40 40", width: 44, height: 44, class: "ring" });
-      for (let i = 0; i < SHIFTS_PER_DAY; i++) {
-        const p = this._svg("path", { d: this._wedge(20, 20, 18, i * 90 - 45, (i + 1) * 90 - 45), class: "pie" });
+      for (let i = 0; i < WATCHES_PER_DAY; i++) {
+        const a = watchAngle(i);
+        const p = this._svg("path", { d: this._wedge(20, 20, 18, a - WATCH_ARC / 2, a + WATCH_ARC / 2), class: "pie", "data-light": WATCHES[i].light });
         svg.appendChild(p); this._dialPies.push(p);
       }
       svg.appendChild(this._svg("circle", { cx: 20, cy: 20, r: 3.4, class: "hub" }));
       // pointer = a group rotated about the centre; the bead rides just inside the
-      // (now wider) rim at the top — the bisector of watch 0 — so rotating by
-      // shift*90° lands it on each watch.
+      // rim at the top — Midday's bisector — so rotating by watchAngle() lands it
+      // on each Watch.
       this._dialPtr = this._svg("g", { class: "dialptr" });
       this._dialPtr.appendChild(this._svg("circle", { cx: 20, cy: 3.6, r: 2.4, class: "marker" }));
       svg.appendChild(this._dialPtr);
@@ -864,7 +876,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   _displaySig(st) {
     const m = st.mission;
     return [
-      st.clock, st.shiftIndex, st.stretchInShift,
+      st.clock, st.watchIndex, st.stretchInWatch,
       st.date.weekday, st.date.day, st.date.monthAbbr, st.date.year,
       m.active, m.reached, m.stretchesLeft
     ].join("|");
@@ -1033,17 +1045,17 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   _paint(st) {
     const root = this.element;
-    const sm = this.shiftMode;
+    const sm = this.watchMode;
 
     // Mission countdown changes how the stretch meter reads (see CSS .mission).
     root.querySelector(".hud-root")?.classList.toggle("mission", st.mission.active);
 
-    // light sweep on shift change
-    if (this._prevShift !== null && st.shiftIndex !== this._prevShift) {
+    // light sweep on a Watch change
+    if (this._prevWatch !== null && st.watchIndex !== this._prevWatch) {
       const bar = root.querySelector("[data-bar]");
       if (bar) { bar.classList.remove("swept"); void bar.offsetWidth; bar.classList.add("swept"); }
     }
-    this._prevShift = st.shiftIndex;
+    this._prevWatch = st.watchIndex;
 
     // text fields
     this._setText("[data-watch]", st.watch.name);
@@ -1055,13 +1067,14 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this._setText("[data-pilldate]", `${st.date.weekday} ${st.date.day}${st.date.ordinal} · ${st.date.monthAbbr}`);
     this._setText("[data-season]", st.seasonName);
     this._setText("[data-rem]", this._remText(st));
-    this._setText("[data-shiftof]", game.i18n.format("GLCT.hud.watchOf", { n: st.shiftIndex + 1, total: SHIFTS_PER_DAY }));
+    this._setText("[data-lightname]", st.watch.lightName);
+    root.querySelector(".hud-root")?.setAttribute("data-watch-light", st.watch.light);
 
     // mission dock button reflects whether a countdown is running (+ live count)
     root.querySelector("[data-missionbtn]")?.classList.toggle("on", st.mission.active);
     this._setText("[data-missioncount]", st.mission.active && !st.mission.reached ? String(st.mission.stretchesLeft) : "");
 
-    // shift-mode toggle button reflects the current granularity (icon-only —
+    // Watch-view toggle button reflects the current granularity (icon-only —
     // the tooltip carries both the action and the current view)
     const modeBtn = root.querySelector("[data-modebtn]");
     if (modeBtn) {
@@ -1075,27 +1088,31 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     // slot-reel clocks — held at scrambled faces while glitched (see _glitchReels)
     if (!this.glitched) this._reels.forEach(c => this._setClock(c, st.clock));
 
-    // moon phase shadow (present in both the watch cell and the shift-mode hero)
+    // moon phase shadow (present in both the date cell and the Watch-view hero)
     root.querySelectorAll("[data-moon]").forEach(sh => { sh.style.left = `${(st.moonPhase / 7) * 14 - 7}px`; });
 
-    // shift cells: the active square expands and shows the watch name inside it.
+    // Watch cells: the active square expands and shows the Watch's name and Light.
     // CSS can't transition to/from width:auto, so measure the lozenge's natural
     // width and set it explicitly — the .s `width` transition then eases the
-    // grow/shrink as the active watch moves along the four squares.
-    root.querySelectorAll("[data-shifts] .s").forEach((d, i) => {
-      const active = i === st.shiftIndex;
+    // grow/shrink as the active Watch moves along the six squares.
+    root.querySelectorAll("[data-watches] .s").forEach((d, i) => {
+      const active = i === st.watchIndex;
       const nm = d.querySelector(".s-name");
+      const lt = d.querySelector(".s-light");
       if (nm) nm.textContent = active ? st.watch.name : "";
+      if (lt) lt.textContent = active ? st.watch.lightName : "";
       d.classList.toggle("on", active);
-      d.classList.toggle("done", i < st.shiftIndex);
+      d.classList.toggle("done", i < st.watchIndex);
       if (active) {
-        d.style.setProperty("--fill", `${st.shiftProgress * 100}%`);
+        d.style.setProperty("--fill", `${st.watchProgress * 100}%`);
         // The `.on` class animates padding from 0 to 9px. Measuring the parent
-        // immediately after a watch change therefore sees the transition's
+        // immediately after a Watch change therefore sees the transition's
         // zero-padding frame and pins a badge that is too tight until the next
         // repaint. Measure the label and add the final CSS padding explicitly.
-        const pad = Number.parseFloat(getComputedStyle(d).getPropertyValue("--shift-pad-x")) || 9;
-        const w = Math.ceil(nm?.scrollWidth ?? 0) + (pad * 2);
+        const cs = getComputedStyle(d);
+        const pad = Number.parseFloat(cs.getPropertyValue("--watch-pad-x")) || 9;
+        const gap = Number.parseFloat(cs.getPropertyValue("--watch-gap")) || 0;
+        const w = Math.ceil(nm?.scrollWidth ?? 0) + Math.ceil(lt?.scrollWidth ?? 0) + gap + (pad * 2);
         d.style.width = `${w}px`;          // ...then pin it so the transition animates
       } else {
         d.style.width = "";                // back to the CSS 9px square (transitions too)
@@ -1106,31 +1123,32 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const m = st.mission;
     let headPip = null;
     root.querySelectorAll(".hourgrp .pip").forEach((p, idx) => {
-      const dist = Math.abs(idx - st.stretchInShift);
+      const dist = Math.abs(idx - st.stretchInWatch);
       p.style.transitionDelay = `${Math.min(dist, 8) * 22}ms`;
-      p.classList.toggle("fill", idx < st.stretchInShift);
-      const isHead = idx === st.stretchInShift;
+      p.classList.toggle("fill", idx < st.stretchInWatch);
+      const isHead = idx === st.stretchInWatch;
       p.classList.toggle("head", isHead);
       if (isHead) headPip = p;
 
       // Mission mode: highlight the stretches still to go before the target so
       // they can be counted, and flag the target stretch itself. A target beyond
-      // this shift (targetStretchInShift > 35) lights every upcoming stretch.
-      const upcoming = m.active && !m.reached && idx > st.stretchInShift;
-      const inLeft = upcoming && m.targetStretchInShift >= 0 && idx <= m.targetStretchInShift;
+      // this Watch (targetStretchInWatch >= STRETCHES_PER_WATCH) lights every
+      // upcoming stretch.
+      const upcoming = m.active && !m.reached && idx > st.stretchInWatch;
+      const inLeft = upcoming && m.targetStretchInWatch >= 0 && idx <= m.targetStretchInWatch;
       p.classList.toggle("mleft", inLeft);
-      p.classList.toggle("mtarget", upcoming && idx === m.targetStretchInShift);
+      p.classList.toggle("mtarget", upcoming && idx === m.targetStretchInWatch);
     });
     if (headPip) { headPip.classList.remove("pop"); void headPip.offsetWidth; headPip.classList.add("pop"); }
 
     // Only the active hour and the hours up to the target stay expanded; fully
     // past hours and hours beyond the target collapse to a single dot, as in
     // normal mode. `mexpand` marks an hour for the thin-rectangle treatment.
-    const targetHour = m.targetStretchInShift >= 0 ? Math.floor(m.targetStretchInShift / STRETCHES_PER_HOUR) : -1;
+    const targetHour = m.targetStretchInWatch >= 0 ? Math.floor(m.targetStretchInWatch / STRETCHES_PER_HOUR) : -1;
     root.querySelectorAll(".hourgrp").forEach((g, h) => {
-      g.classList.toggle("curr", h === st.hourOfShift);
-      const expand = m.active && !m.reached && h > st.hourOfShift &&
-        (m.targetStretchInShift >= STRETCHES_PER_SHIFT || h <= targetHour);
+      g.classList.toggle("curr", h === st.hourOfWatch);
+      const expand = m.active && !m.reached && h > st.hourOfWatch &&
+        (m.targetStretchInWatch >= STRETCHES_PER_WATCH || h <= targetHour);
       g.classList.toggle("mexpand", expand);
     });
 
@@ -1149,38 +1167,38 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       if (chip) chip.style.display = m.label ? "" : "none";
     }
 
-    // dual-ring (collapsed pill); in shift mode, fade past quadrants too
+    // dual-ring (collapsed pill); in the Watch view, fade past Watches too
     this._ringPies.forEach((p, i) => {
-      p.classList.toggle("on", i === st.shiftIndex);
-      p.classList.toggle("done", sm && i < st.shiftIndex);
+      p.classList.toggle("on", i === st.watchIndex);
+      p.classList.toggle("done", sm && i < st.watchIndex);
     });
 
-    // shift-mode hero dial: light the active quadrant, fade the past ones.
-    const shiftChanged = this._prevShiftDial !== null && st.shiftIndex !== this._prevShiftDial;
+    // Watch-view hero dial: light the active Watch, fade the ones since Dawn.
+    const watchChanged = this._prevWatchDial !== null && st.watchIndex !== this._prevWatchDial;
     this._dialPies.forEach((p, i) => {
-      const active = i === st.shiftIndex;
+      const active = i === st.watchIndex;
       p.classList.toggle("on", active);
-      p.classList.toggle("done", i < st.shiftIndex);
-      if (active && shiftChanged) { p.classList.remove("lit"); void p.getBoundingClientRect(); p.classList.add("lit"); }
+      p.classList.toggle("done", i < st.watchIndex);
+      if (active && watchChanged) { p.classList.remove("lit"); void p.getBoundingClientRect(); p.classList.add("lit"); }
     });
-    // sweep the pointer to the active watch's bisector along the shortest arc
+    // sweep the pointer to the active Watch's bisector along the shortest arc
     if (this._dialPtr) {
-      const base = st.shiftIndex * 90;
+      const base = watchAngle(st.watchIndex);
       this._dialRot = base + 360 * Math.round((this._dialRot - base) / 360);
       this._dialPtr.style.transformOrigin = "20px 20px";
       this._dialPtr.style.transform = `rotate(${this._dialRot}deg)`;
     }
-    this._prevShiftDial = st.shiftIndex;
+    this._prevWatchDial = st.watchIndex;
 
-    // GM-only compact time readout in shift mode (players keep the clean view):
+    // GM-only compact time readout in the Watch view (players keep the clean view):
     // the exact clock plus a slim stretch-progress bar.
     this._setText("[data-mtclock]", st.clock);
-    root.querySelectorAll("[data-mtfill]").forEach(f => { f.style.width = `${st.shiftProgress * 100}%`; });
+    root.querySelectorAll("[data-mtfill]").forEach(f => { f.style.width = `${st.watchProgress * 100}%`; });
     this._setText("[data-mtrem]", this._remText(st));
 
     this._ringSqs.forEach((rect, idx) => {
-      const inHour = Math.floor(idx / 6) === st.hourOfShift;
-      const passed = idx < st.stretchInShift, head = idx === st.stretchInShift;
+      const inHour = Math.floor(idx / STRETCHES_PER_HOUR) === st.hourOfWatch;
+      const passed = idx < st.stretchInWatch, head = idx === st.stretchInWatch;
       // Ink and Signal: the head is paper, passed stretches steel, the rest ink.
       let k = 1, fill = "var(--glct-ink-5)";
       if (head) { k = 2.9; fill = "var(--glct-paper)"; }
@@ -1241,12 +1259,12 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /**
    * The "stretches remaining" caption. Normally counts to the end of the current
-   * shift; when a mission is running it counts down to the pinned target (and
+   * Watch; when a mission is running it counts down to the pinned target (and
    * appends the mission's label, if any) or announces it once reached.
    */
   _remText(st) {
     const m = st.mission;
-    if (!m.active) return game.i18n.format("GLCT.hud.stretchesLeft", { n: st.stretchesLeftInShift });
+    if (!m.active) return game.i18n.format("GLCT.hud.stretchesLeft", { n: st.stretchesLeftInWatch });
     if (m.reached) return game.i18n.localize(m.kind === "deadline" ? "GLCT.hud.missionExpired" : "GLCT.hud.missionReached");
     const base = game.i18n.format("GLCT.hud.missionLeft", { n: m.stretchesLeft });
     return m.label ? `${base} · ${m.label}` : base;
@@ -1380,9 +1398,9 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!game.user.isGM) return;
     await TimeEngine.advanceStep(target.dataset.step);
   }
-  async _onNextShift() {
+  async _onNextWatch() {
     if (!game.user.isGM) return;
-    await TimeEngine.nextShift();
+    await TimeEngine.nextWatch();
   }
   async _onToggleCollapse() {
     // A manual toggle wins over any in-flight value flash: cancel the peek and
@@ -1416,9 +1434,9 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const { MissionDialog } = await import("./mission-dialog.js");
     MissionDialog.show();
   }
-  async _onToggleShiftMode() {
+  async _onToggleWatchMode() {
     if (!game.user.isGM || !Features.on("timeHud.shiftMode")) return;
-    try { await game.settings.set(MODULE_ID, SETTINGS.shiftLevelMode, !this.shiftMode); } catch { /* ignore */ }
+    try { await game.settings.set(MODULE_ID, SETTINGS.shiftLevelMode, !this.watchMode); } catch { /* ignore */ }
   }
 
   /* ----------------------- temporal distortion (glitch) ----------------------- */
@@ -1492,7 +1510,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
    *  written to each node's data-glitch attribute (shown by a CSS ::after); the
    *  real text underneath is untouched, so widths never change. */
   static GLITCH_NODES = "[data-watch],[data-wd],[data-dy],[data-ord],[data-moshort],[data-mo]," +
-    "[data-pilldate],[data-season],[data-rem],[data-shiftof],[data-mtclock],[data-mtrem]," +
+    "[data-pilldate],[data-season],[data-rem],[data-lightname],[data-mtclock],[data-mtrem]," +
     "[data-misslabel],[data-missunit],[data-wxlabel],[data-wxtemp]," +
     "[data-dxstage],[data-dxturn],[data-dxturnlbl],[data-dxcur],[data-dxsize]";
 
@@ -1518,12 +1536,12 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /**
-   * Flip shift/watch mode on the live DOM (the hero, clock and meter are all
+   * Flip the Watch view on the live DOM (the hero, clock and meter are all
    * already present — only their CSS visibility differs), so the swap animates
    * instead of snapping through a re-render. A light sweep masks the change and
    * the appearing side plays an entrance.
    */
-  _applyShiftMode() {
+  _applyWatchMode() {
     if (!this.rendered || !this._built) return;
     const root = this.element.querySelector(".hud-root");
     const bar = this.element.querySelector("[data-bar]");
@@ -1535,7 +1553,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     // `width` transition in CSS does the easing) before releasing back to auto.
     // The HUD is centre-anchored, so this grows/shrinks about the same point.
     const w0 = bar?.getBoundingClientRect().width ?? 0;
-    root.classList.toggle("shift-mode", this.shiftMode);
+    root.classList.toggle("watch-mode", this.watchMode);
     if (bar) {
       bar.style.width = "auto";
       const w1 = bar.getBoundingClientRect().width;

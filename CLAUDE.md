@@ -315,6 +315,19 @@ The model, view and renderer are pure, which is what
 `styles/clocks-tracker-trackers.css`, independent of the time HUD's sheet. See
 `docs/RESOURCE_TRACKERS.md`.
 
+**When touching the day** (`features/clocks-tracker/time-math.js`, `WATCHES` in
+`const.js`, `watch-migration.js`, the HUD's Watch cells and dial), re-run its
+check. The day is six Watches of four hours centred on the sun, Dawn 02–06
+through Midnight 22–02 (docs/adr/0016-six-watches-day.md), and a boundary an
+hour off still names a Watch, just the wrong one:
+
+```bash
+node tools/time-watches-check.mjs
+```
+
+Zero problems required. It also pins that the one-time move from the old four
+shifts runs once, by the active GM only, and never touches `worldTime`.
+
 **When touching the time HUD's weather and delving effects**
 (`features/clocks-tracker/weather/effects.js`, `weather/fx/`,
 `styles/clocks-tracker-{hud,weather,delving}.css`), re-run its check:

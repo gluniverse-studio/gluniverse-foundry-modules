@@ -17,6 +17,7 @@ import { TrackerSheet } from "./apps/tracker-sheet.js";
 import { WeatherHud } from "./apps/weather-hud.js";
 import { WeatherEngine } from "./weather/engine.js";
 import { WeatherStore } from "./weather/weather-store.js";
+import { migrateToWatches } from "./watch-migration.js";
 import { DelvingStore } from "./delving/delving-store.js";
 import { DiceSlot } from "./delving/dice-slot.js";
 
@@ -94,6 +95,9 @@ export function onInit() {
 
 /** Ready lifecycle for the TIME ENGINE (only when `clocks-tracker` is enabled). */
 export async function onReady() {
+  // The move from four shifts to six Watches, once (active GM only). Before the
+  // weather evaluates, so an old six-hour cadence never reads as missed steps.
+  if (game.user.isGM) await runWatchMigration();
   if (Features.on("timeHud") && (game.user.isGM || setting(SETTINGS.hudVisibleToPlayers, true))) await GlctHud.open();
   applySceneTint(TimeEngine.getState());
 
@@ -101,6 +105,24 @@ export async function onReady() {
   if (game.user.isGM) await WeatherEngine.evaluate();
   // Note: the Hex Flower window is NOT auto-opened on launch — open it manually
   // from the scene controls / macro when you want it.
+}
+
+/** Drive ./watch-migration.js against this world. */
+async function runWatchMigration() {
+  try {
+    await migrateToWatches({
+      isActiveGM: () => game.users?.activeGM?.id === game.user.id,
+      get: (key) => game.settings.get(MODULE_ID, key),
+      set: (key, value) => game.settings.set(MODULE_ID, key, value),
+      notify: (old) => ui.notifications.info(game.i18n.format("GLCT.watchNames.dropped", {
+        old: old.filter(Boolean).join(", "), names: TimeEngine.watchNames.join(", ")
+      }), { permanent: true }),
+      reseedWeather: () => WeatherEngine.reseedCadence(),
+      keys: { shiftNames: SETTINGS.shiftNames, weatherCadencePeriod: SETTINGS.weatherCadencePeriod }
+    });
+  } catch (err) {
+    console.warn(`${MODULE_ID} | the move to six Watches did not finish`, err);
+  }
 }
 
 /**
@@ -321,7 +343,8 @@ async function toggleTrackerHud() {
   try { await game.settings.set(MODULE_ID, SETTINGS.trackerHudHidden, !!open); } catch { /* ignore */ }
 }
 
-/** Subtle full-board tint matching the current watch (opt-in). */
+/** Subtle full-board tint for the current Watch's Light (opt-in): Dawn cool,
+ *  Dusk warm, Midnight deep blue, Daylight clear. */
 function applySceneTint(state) {
   const enabled = Features.on("timeHud.sceneTint");
   let overlay = document.getElementById("glct-scene-tint");

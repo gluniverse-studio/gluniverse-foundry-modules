@@ -16,7 +16,9 @@
  *   &delve=1         a delve is running (the turn + resource view)
  *   &collapsed=1     the compact pill
  *   &gm=0            a player's view (no dock)
- *   &h=13.5          hour of the day
+ *   &h=13.5          hour of the day (Watches: Dawn 2–6, Morning 6–10,
+ *                    Midday 10–14, Afternoon 14–18, Dusk 18–22, Midnight 22–2)
+ *   &watchview=1     the Watch view (the dial, no clock)
  *   &mission=1       a mission countdown is live
  *   &impl=old        origin/main's code and styles (needs --old)
  *   &seek=11         freeze the weather loop at 11 s (headless stills)
@@ -24,7 +26,7 @@
  *   &view=hud        what else to open beside the bar, each the shipped app:
  *                    weather (the Hex Flower window), calendar (with a day
  *                    selected), events, wxeditor, delveditor, caledit, modcfg,
- *                    shiftnames, cards (the weather and delve chat cards)
+ *                    watchnames, cards (the weather and delve chat cards)
  *
  * Templates are compiled with the real Handlebars (from a CDN, as the stream
  * preview does), so every app's template renders as Foundry would render it.
@@ -220,7 +222,7 @@ try {
   S(SETTINGS.moduleConfig, {});
   S(SETTINGS.hudCollapsed, q.get("collapsed") === "1");
   S(SETTINGS.hudVisibleToPlayers, true);
-  S(SETTINGS.shiftLevelMode, false);
+  S(SETTINGS.shiftLevelMode, q.get("watchview") === "1");
   S(SETTINGS.hudGlitch, q.get("glitch") === "1");
   // Events around today, so the badge, the calendar bands and the detail panel all have rows.
   const now = time.components, mo = now.month, td = now.dayOfMonth + 1;
@@ -295,9 +297,9 @@ try {
     } else if (view === "modcfg") {
       const { ModuleConfigEditor } = await app("module-config-editor.js");
       await ModuleConfigEditor.show();
-    } else if (view === "shiftnames") {
-      const { ShiftNamesEditor } = await app("shift-names-editor.js");
-      await ShiftNamesEditor.show();
+    } else if (view === "watchnames") {
+      const { WatchNamesEditor } = await app("watch-names-editor.js");
+      await WatchNamesEditor.show();
     } else if (view === "cards") {
       const { WeatherEngine } = await import(BASE + "scripts/features/clocks-tracker/weather/engine.js");
       const { DelvingStore } = await import(BASE + "scripts/features/clocks-tracker/delving/delving-store.js");

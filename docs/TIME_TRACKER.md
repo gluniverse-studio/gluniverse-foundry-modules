@@ -5,6 +5,35 @@ date, the current weather, the clock and the stretch meter, or in delving mode
 the turn counter and the featured resource. Weather lives on the left of the bar
 and the delve atmosphere on the right; both are live shader effects.
 
+## The day
+
+Six Watches of four hours, each centred on its sun position (docs/adr/0016-six-watches-day.md),
+in `WATCHES` (`const.js`) and `time-math.js`:
+
+| Watch | Hours | Light |
+| --- | --- | --- |
+| Dawn | 02–06 | Twilight |
+| Morning | 06–10 | Daylight |
+| Midday | 10–14 | Daylight |
+| Afternoon | 14–18 | Daylight |
+| Dusk | 18–22 | Twilight |
+| Midnight | 22–02 | Darkness |
+
+Midnight wraps past 00:00, so a Watch's stretches count from its own start, not
+from midnight. The stretch (10 minutes) and the hour stay; the GM steps a
+stretch, an hour, a Watch or a day, and *next Watch* jumps to the next boundary.
+The HUD names the Watch and its Light on every screen. The dial and the compact
+ring put Midday at the top and run clockwise. The scene tint (opt-in) follows
+the Watch: Dawn cool blue-grey, Dusk warm amber, Midnight deep blue, Daylight
+clear. The Watch Names menu renames the six; a blank name keeps Angry's.
+
+The move from the old four-shift day runs once, on the active GM's client, in
+`watch-migration.js`: custom names for the four shifts (`ct.shiftNames`) are
+dropped with one notice, and a weather walk stepping every shift becomes every
+Watch, its period counters re-seeded so the new length is not read as missed
+steps. `worldTime` is never touched. `node tools/time-watches-check.mjs` pins
+the boundaries, the Light, next Watch, the state and the migration.
+
 ## Look
 
 Every surface is Ink and Signal (docs/adr/0012-ink-and-signal-core.md). The
@@ -15,9 +44,9 @@ read those aliases.
 
 The bar is an ink slab with a bottom-right chamfer and one hairline on the top
 edge. The type is paper on ink, the clock and counts are in the number face, and
-the watch is a paper lozenge with a progress rule: the watches have no hue of
-their own any more (`WATCHES[].tint` is still published on `timeChanged` for
-macros). Hue only ever means something:
+the Watch is a paper lozenge carrying its name and Light over a progress rule:
+the Watches have no hue of their own on the bar (`WATCHES[].glow`, the scene
+tint, is published on `timeChanged` for macros). Hue only ever means something:
 
 - amber: events and holidays (the tabs, calendar bands, the effect note);
 - green: a mission goal; red: a mission deadline, ominous weather, an ominous or
@@ -82,7 +111,7 @@ Rules the check holds:
   renderer, `?seek=12` freezes a frame.
 - `node tools/time-tracker-preview.mjs [--old]`, then `/.preview/time.html`: the
   shipped `GlctHud` against stubs. `?wx=storm`, `delve=1`, `collapsed=1`, `gm=0`,
-  `seek=11`, `impl=old`.
+  `h=19.5` (the hour), `watchview=1`, `seek=11`, `impl=old`, `view=watchnames`.
 
 Serve both with `node tools/preview-server.mjs`; a `file://` page does not run
 module scripts.

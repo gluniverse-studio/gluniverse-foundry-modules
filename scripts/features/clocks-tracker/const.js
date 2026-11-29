@@ -1,6 +1,6 @@
 /** Shared constants for GLUniverse — Clocks & Tracker. */
 
-import { PALETTE } from "../../core/theme.mjs";
+import { PALETTE, withAlpha, mix } from "../../core/theme.mjs";
 
 /**
  * Ported into the GLUniverse Suite. The Foundry package id is the single suite
@@ -42,14 +42,15 @@ export const SETTINGS = {
   calendarId: "ct.calendarId",        // String: which preset/custom calendar is active
   calendarConfig: "ct.calendarConfig",// Object: the stored CalendarConfig (custom edits)
   events: "ct.events",                // Array: events & holidays
-  shiftNames: "ct.shiftNames",        // Array<string>: customizable watch names
-  shiftLevelMode: "ct.shiftLevelMode",// Boolean (world): track/display at shift granularity only
+  watchNames: "ct.watchNames",        // Array<string>: the six Watch names (GM-editable)
+  shiftNames: "ct.shiftNames",        // Array<string>: the OLD four quarter-day names; read once to tell the GM they were dropped
+  shiftLevelMode: "ct.shiftLevelMode",// Boolean (world): the HUD's Watch view (display at Watch granularity only)
   mission: "ct.mission",              // Object (world): {active,target,label} stretch-countdown to a target time
   hudCollapsed: "ct.hudCollapsed",    // Boolean (client)
   hudPosition: "ct.hudPosition",      // Object {top,cx} centre-anchored (client; legacy {top,left} migrated)
   hudGlitch: "ct.hudGlitch",          // Boolean (world): "temporal distortion" — corrupt the HUD readout for an uncertain when/where scene
   hudVisibleToPlayers: "ct.hudVisibleToPlayers", // Boolean (world): GM show/hide the time HUD for players
-  sceneTint: "ct.sceneTint",          // Boolean: tint canvas with the active shift
+  sceneTint: "ct.sceneTint",          // Boolean: tint canvas with the current Watch's Light
   yearLabel: "ct.yearLabel",          // String: era suffix shown after the year, e.g. "AR"
   trackers: "ct.trackers",            // Array: GM-managed tracker definitions (world)
   trackerHudPosition: "ct.trackerHudPosition", // Object {top,left} (client)
@@ -61,7 +62,7 @@ export const SETTINGS = {
   weatherEnabled: "ct.weatherEnabled",                   // Boolean (world): master opt-in (default false)
   weather: "ct.weather",                                 // Object (world): full config + live walk state (§4.5)
   weatherCadenceMode: "ct.weatherCadenceMode",           // String (world): "auto" | "manual"
-  weatherCadencePeriod: "ct.weatherCadencePeriod",       // String (world): "day" | "days:N" | "shift"
+  weatherCadencePeriod: "ct.weatherCadencePeriod",       // String (world): "day" | "days:N" | "watch"
   weatherPlayerFlowerVisible: "ct.weatherPlayerFlowerVisible", // Boolean (world): reveal the flower to players
   weatherShowDice: "ct.weatherShowDice",                 // Boolean (world): animate Dice So Nice 3D dice on weather rolls
   weatherCardVisibility: "ct.weatherCardVisibility",     // String (world): "public" | "gm" — who sees the weather-change chat card
@@ -78,18 +79,25 @@ export const SETTINGS = {
 export const TRACKER_TYPES = ["point", "clock", "pool", "task", "hazard", "separator"];
 
 /**
- * The four daily watches (YZE shifts), chronological from midnight.
- * Names are defaults; the GM may override them via the shiftNames setting.
- * The colours are DATA, not theme: they encode time of day and ride the
- * `timeChanged` state for macros. The HUD itself no longer paints them (Ink and
- * Signal keeps hue for meaning, and the watch name already says which watch).
+ * The six Watches of the day, in Angry's order from Dawn (ADR 0016). Each is
+ * four hours centred on its sun position (the hours live in ./time-math.js);
+ * `light` is its Light. `glow` is the scene tint the Watch lays over the
+ * board: Dawn cool blue-grey, Dusk warm amber, Midnight deep blue, Daylight
+ * clear. The colours are DATA (time of day, read by the tint and by macros off
+ * the `timeChanged` state), not theme.
  */
+const CLEAR = "transparent";
 export const WATCHES = [
-  { key: "night", tint: PALETTE.accent, tint2: "#1a2233", glow: "rgba(120,150,225,.5)", soft: "rgba(120,150,225,.18)" },
-  { key: "dawn",  tint: "#e0a368", tint2: "#2f2316", glow: "rgba(230,170,100,.5)", soft: "rgba(230,170,100,.18)" },
-  { key: "day",   tint: "#6fb8d8", tint2: "#162a36", glow: "rgba(110,184,216,.5)", soft: "rgba(110,184,216,.18)" },
-  { key: "dusk",  tint: "#b884d0", tint2: "#241430", glow: "rgba(184,132,208,.5)", soft: "rgba(184,132,208,.18)" }
+  { key: "dawn",      light: "twilight", glow: withAlpha(mix(PALETTE.textDim, PALETTE.ink3, 0.4), 0.5) },
+  { key: "morning",   light: "daylight", glow: CLEAR },
+  { key: "midday",    light: "daylight", glow: CLEAR },
+  { key: "afternoon", light: "daylight", glow: CLEAR },
+  { key: "dusk",      light: "twilight", glow: withAlpha(PALETTE.warn, 0.4) },
+  { key: "midnight",  light: "darkness", glow: withAlpha(PALETTE.accent, 0.5) }
 ];
+
+/** The three Lights a Watch can have (GLOSSARY.md). */
+export const LIGHTS = ["daylight", "twilight", "darkness"];
 
 /**
  * Fallback tints for GM-editable preset records (weather effects, delving
@@ -106,11 +114,11 @@ export const FALLBACK_TINTS = Object.freeze({
   neutral: Object.freeze({ tint: "#9aa3b0", glow: "#9aa3b0" }),
 });
 
-/** Default watch display names (overridable per world). */
-export const DEFAULT_SHIFT_NAMES = ["Night Watch", "Dawn Watch", "Day Watch", "Dusk Watch"];
+/** Default Watch names, Angry's own (overridable per world). */
+export const DEFAULT_WATCH_NAMES = ["Dawn", "Morning", "Midday", "Afternoon", "Dusk", "Midnight"];
 
 /** Step names usable by GM controls / keybindings. */
-export const STEPS = ["stretch", "hour", "shift", "day"];
+export const STEPS = ["stretch", "hour", "watch", "day"];
 
 /* ============================================================
    Weather — Hex Flower Game Engine constants.
@@ -164,7 +172,7 @@ export const WEATHER_STEP_CAP = 60;
    ============================================================ */
 
 /** Base time units a "turn" can be built from (× a multiplier count). */
-export const DELVING_UNITS = ["stretch", "hour", "shift", "day", "week", "month"];
+export const DELVING_UNITS = ["stretch", "hour", "watch", "day", "week", "month"];
 
 /** Caps for the delving config (defensive — well beyond any real table need). */
 export const DELVING_TURN_COUNT_RANGE = { min: 1, max: 99 };

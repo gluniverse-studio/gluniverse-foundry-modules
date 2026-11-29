@@ -1,4 +1,4 @@
-<div class="hud-root {{#if collapsed}}is-collapsed{{/if}} {{#if shiftMode}}shift-mode{{/if}}">
+<div class="hud-root {{#if collapsed}}is-collapsed{{/if}} {{#if watchMode}}watch-mode{{/if}}">
 
   {{!-- Upcoming-event badge: tucked above the bar's left edge (by the date),
         so it never widens the main row. --}}
@@ -66,12 +66,12 @@
         </span>
       </div>
 
-      <div class="cell shift-hero" data-shifthero>
+      <div class="cell watch-hero" data-watchhero>
         <span class="sdial" data-dial></span>
         <span class="sinfo">
           <span class="name" data-watch></span>
           <span class="row">
-            <span class="of" data-shiftof></span>
+            <span class="of" data-lightname></span>
             <span class="moon"><span class="shadow" data-moon></span></span>
           </span>
           {{#if isGM}}
@@ -86,7 +86,7 @@
 
       <div class="cell clock-cell">
         <span class="clock"><span class="pulse"></span><span class="reelclock" data-reelclock></span></span>
-        <span class="shifts" data-shifts></span>
+        <span class="watches" data-watches></span>
       </div>
 
       <div class="cell meter">
@@ -126,14 +126,14 @@
     <div class="gmdock">
       <button type="button" class="c" data-step="stretch" data-action="advance">{{localize 'GLCT.controls.advanceStretch'}}</button>
       <button type="button" class="c" data-step="hour"    data-action="advance">{{localize 'GLCT.controls.advanceHour'}}</button>
-      <button type="button" class="c" data-step="shift"   data-action="advance">{{localize 'GLCT.controls.advanceShift'}}</button>
+      <button type="button" class="c" data-step="watch"   data-action="advance">{{localize 'GLCT.controls.advanceWatch'}}</button>
       <button type="button" class="c" data-step="day"     data-action="advance">{{localize 'GLCT.controls.advanceDay'}}</button>
       {{!-- Toggles & one-shot actions are icon-only (tooltips carry the wording)
             so the dock stays a single compact row. --}}
-      <button type="button" class="c sep ico" data-action="nextShift" aria-label="{{localize 'GLCT.controls.nextShift'}}" title="{{localize 'GLCT.controls.nextShift'}}"><i class="fa-solid fa-forward-step"></i></button>
+      <button type="button" class="c sep ico" data-action="nextWatch" aria-label="{{localize 'GLCT.controls.nextShift'}}" title="{{localize 'GLCT.controls.nextShift'}}"><i class="fa-solid fa-forward-step"></i></button>
       <button type="button" class="c ico" data-action="setTime" aria-label="{{localize 'GLCT.controls.setTime'}}" title="{{localize 'GLCT.controls.setTime'}}"><i class="fa-solid fa-stopwatch"></i></button>
       <button type="button" class="c ico mission" data-action="openMission" data-missionbtn aria-label="{{localize 'GLCT.controls.mission'}}" title="{{localize 'GLCT.controls.missionToggle'}}"><i class="fa-solid fa-bullseye goal-ic"></i><i class="fa-solid fa-hourglass-half dl-ic"></i><b class="cnt" data-missioncount></b></button>
-      <button type="button" class="c ico mode" data-action="toggleShiftMode" data-modebtn title="{{localize 'GLCT.controls.shiftModeToggle'}}"><i class="fa-solid fa-circle-half-stroke"></i></button>
+      <button type="button" class="c ico mode" data-action="toggleWatchMode" data-modebtn title="{{localize 'GLCT.controls.shiftModeToggle'}}"><i class="fa-solid fa-circle-half-stroke"></i></button>
       <button type="button" class="c ico glitch" data-action="toggleGlitch" data-glitchbtn aria-label="{{localize 'GLCT.controls.glitch'}}" title="{{localize 'GLCT.controls.glitchToggle'}}"><i class="fa-solid fa-wave-square"></i></button>
       <button type="button" class="c ico players" data-action="togglePlayers" data-playersbtn title="{{localize 'GLCT.controls.playersToggle'}}"><i class="fa-solid fa-eye"></i></button>
       {{!-- Delving controls — hidden unless the delving feature is enabled. The
