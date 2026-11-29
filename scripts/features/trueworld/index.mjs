@@ -9,6 +9,7 @@
 import { Suite } from "../../core/registry.mjs";
 import { SUITE_ID, warn } from "../../core/const.mjs";
 import { onSocket } from "../../core/socket.mjs";
+import { isAuthority, seesTruth } from "../../core/gm-authority.mjs";
 import { ensureSuiteGroup, bindSuiteToolClicks } from "../../core/scene-controls.mjs";
 import { FEATURE_ID, PREFIX, SOCKET_ACTIONS } from "./constants.mjs";
 import { registerSettings } from "./settings.mjs";
@@ -27,7 +28,9 @@ import * as pcRules from "./pc-rules.mjs";
 let LIVE = false;
 const TOOL = "gltw-open";
 
-const isActiveGM = () => !!game.user?.isActiveGM || game.users?.activeGM?.id === game.user?.id;
+// The writer is the designated GM among those who see the truth: the stream
+// login (a GM the players watch) is the authority only when no other GM is online.
+const isActiveGM = () => isAuthority();
 
 function onSettingChange() {
   if (!LIVE) return;
@@ -67,6 +70,19 @@ export async function handleSocketMessage(payload, _claimed, meta) {
         const res = await damage.undoEvent(payload.eventId, { force: !!payload.force });
         return !!res?.ok;
       }
+      case SOCKET_ACTIONS.soloSaveOutcome: {
+        // A co-GM (or a player rolling a creature they own) reports a save the
+        // authority could not see, so an Incapacitation critical failure still
+        // bypasses the Solo cap when the condition lands on this client.
+        const actorUuid = typeof payload.actorUuid === "string" ? payload.actorUuid : null;
+        if (!actorUuid || !combat.SAVE_DEGREES.includes(payload.degree)) return false;
+        if (!sender.isGM) {
+          const actor = await globalThis.fromUuid?.(actorUuid);
+          if (!actor?.testUserPermission?.(sender, "OWNER")) return false;
+        }
+        combat.recordSoloSaveOutcome({ actorUuid, degree: payload.degree, isIncapacitation: !!payload.isIncapacitation });
+        return true;
+      }
       case SOCKET_ACTIONS.syncApexTelegraph: {
         if (!sender.isGM) return false;
         const boss = await globalThis.fromUuid?.(payload.bossUuid);
@@ -100,7 +116,9 @@ function onInit() {
   Hooks.on("createItem", combat.onCreateItemSolo);
   Hooks.on("updateItem", combat.onUpdateItemSolo);
 
-  Hooks.on("combatStart", combat.onCombatStart);
+  // Not `combatStart`: it fires only on the client that pressed Begin, and before
+  // the round is written. Every client hears the round go to 1; the authority locks.
+  Hooks.on("updateCombat", combat.onUpdateCombatSolo);
   Hooks.on("combatTurnChange", combat.onCombatTurnChange);
   Hooks.on("renderCombatTracker", (tracker, html) =>
     combat.onRenderCombatTracker(tracker, html, { open: app.openWindow }),
@@ -108,7 +126,7 @@ function onInit() {
   Hooks.on("renderChatMessageHTML", chat.onRenderChatMessage);
 
   Hooks.on("getSceneControlButtons", (controls) => {
-    if (!game.user?.isGM) return;
+    if (!seesTruth()) return;
     const group = ensureSuiteGroup(controls);
     if (!group) return;
     group.tools[TOOL] = {
@@ -121,7 +139,7 @@ function onInit() {
     };
   });
   Hooks.on("renderSceneControls", (_app, html) => {
-    if (game.user?.isGM) bindSuiteToolClicks(html, { [TOOL]: () => app.openWindow() });
+    if (seesTruth()) bindSuiteToolClicks(html, { [TOOL]: () => app.openWindow() });
   });
 }
 
@@ -136,7 +154,7 @@ function onReady() {
 
   if (isActiveGM()) {
     actors.repairBakedAdjustments()
-      .then((n) => n && ui.notifications?.info(game.i18n.format("GLTW.notify.eliteRepaired", { count: n })))
+      .then((n) => n && seesTruth() && ui.notifications?.info(game.i18n.format("GLTW.notify.eliteRepaired", { count: n })))
       .catch((error) => warn("trueworld | Elite/Weak repair failed", error));
   }
 

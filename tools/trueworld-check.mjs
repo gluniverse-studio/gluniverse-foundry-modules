@@ -1680,6 +1680,182 @@ same("Chase round3Shortfall", R.evaluateChaseState({ round: 3, totalPcs: 4, cumu
   same("S17 Multi-sentence Hazard preserves @Template area context across sentences -> avgArea=19.5", hdmMultiSent.avgArea, 19.5);
 }
 
+/* ═══ 5a. Several GMs and the stream login: who writes, who is told ═══════ */
+
+// The stream login is a GM whose screen the players watch. Foundry's activeGM
+// picks by role then id, so it can be the designated GM; Trueworld's authority
+// and every GM-only whisper, strip and dialog must leave it out.
+{
+  const Auth = await imp("scripts/core/gm-authority.mjs");
+  const ChatM = await imp(`${FEATURE}/chat.mjs`);
+  const prevGame = globalThis.game;
+  const prevUi = globalThis.ui;
+  const prevCM = globalThis.ChatMessage;
+  const prevFoundry = globalThis.foundry;
+  const prevSocket = prevGame.socket;
+  const prevUser = prevGame.user;
+  const prevUsers = prevGame.users;
+  const prevStream = settingsStore.get("stream.streamUserId");
+
+  const stream = { id: "s-stream", isGM: true, active: true, role: 4 };
+  const coGm = { id: "g-co", isGM: true, active: true, role: 3 };
+  const player = { id: "p-1", isGM: false, active: true, role: 1 };
+  const roster = [stream, coGm, player];
+  const usersOf = (list) => ({
+    get: (id) => list.find((u) => u.id === id) ?? null,
+    filter: (fn) => list.filter(fn),
+    // Foundry: highest role among the qualifying, then id.
+    get activeGM() { return list.filter((u) => u.active && u.isGM).sort((a, b) => b.role - a.role || a.id.localeCompare(b.id))[0] ?? null; },
+  });
+  settingsStore.set("stream.streamUserId", stream.id);
+  const asUser = (user, list = roster) => {
+    globalThis.game.user = { ...user, isActiveGM: usersOf(list).activeGM?.id === user.id };
+    globalThis.game.users = usersOf(list);
+  };
+
+  // Helper: the stream login is never the authority while another GM is online.
+  asUser(stream);
+  same("MG1 Foundry picks the stream login as activeGM (role 4)", game.users.activeGM.id, stream.id);
+  same("MG1 authorityGM skips the stream login", Auth.authorityGM()?.id, coGm.id);
+  same("MG1 stream login is not the authority", Auth.isAuthority(), false);
+  same("MG1 co-GM is the authority", Auth.isAuthority(coGm), true);
+  same("MG1 seesTruth: stream no, co-GM yes, player no", [Auth.seesTruth(stream), Auth.seesTruth(coGm), Auth.seesTruth(player)].join(), "false,true,false");
+  same("MG1 truthGMIds leaves the stream login out", Auth.truthGMIds().join(), coGm.id);
+  asUser(stream, [stream, player]);
+  same("MG1 only the stream login online: it falls back to authority", Auth.isAuthority(), true);
+
+  // 1. GM-only whispers never reach the stream login.
+  const posted = [];
+  globalThis.ChatMessage = { implementation: { create: async (d) => (posted.push(d), d) } };
+  asUser(coGm);
+  await ChatM.postMoraleCard({ name: "Ogre", dc: 25 });
+  await ChatM.postSoloCapCard({ name: "Ogre", condition: "stunned" });
+  await ChatM.postUndoNoticeCard({ label: "x" });
+  same("MG2 morale/solo/undo whispers exclude the stream login", posted.map((d) => (d.whisper ?? []).join("+")).join("|"), `${coGm.id}|${coGm.id}|${coGm.id}`);
+  posted.length = 0;
+  asUser(stream, [stream, player]);
+  const none = await ChatM.postMoraleCard({ name: "Ogre", dc: 25 });
+  same("MG2 no truth GM online: the whisper is not posted (never public)", `${none}|${posted.length}`, "null|0");
+
+  // 2. The tracker strip: nothing for the stream login, no hidden foes for it.
+  const hostileOf = (id, hidden) => ({
+    id,
+    hidden,
+    defeated: false,
+    token: { disposition: -1 },
+    actor: { id, uuid: `Actor.${id}`, name: id, type: "npc", hasPlayerOwner: false, system: { details: { level: { value: 3 } } }, flags: {} },
+  });
+  const pcC = { id: "pc", defeated: false, token: { disposition: 1 }, actor: { id: "pc", name: "PC", type: "character", hasPlayerOwner: true, system: { details: { level: { value: 3 } } }, flags: {} } };
+  const threatCombat = { combatants: { contents: [pcC, hostileOf("seen", false), hostileOf("ambusher", true)] }, flags: {} };
+  const truthModel = Combat.combatThreatModel(threatCombat, { user: coGm });
+  const streamModel = Combat.combatThreatModel(threatCombat, { user: stream });
+  const seenOnly = Combat.combatThreatModel({ ...threatCombat, combatants: { contents: [pcC, hostileOf("seen", false)] } }, { user: coGm });
+  ok("MG3 a truth GM's model counts the hidden ambusher", truthModel.enemyPr > seenOnly.enemyPr);
+  same("MG3 the stream login's model leaves the hidden ambusher out", streamModel.enemyPr, seenOnly.enemyPr);
+  let stripInserted = 0;
+  const prevHTMLElement = globalThis.HTMLElement;
+  const prevDocument = globalThis.document;
+  globalThis.HTMLElement = class {};
+  globalThis.document = {
+    createElement: () => ({ set innerHTML(_v) {}, firstElementChild: { addEventListener() {} } }),
+  };
+  const trackerRoot = Object.assign(new globalThis.HTMLElement(), {
+    querySelector: (sel) => (sel === ".gltw-strip" || sel === "section.metrics" ? null : { parentElement: { insertBefore: () => { stripInserted += 1; } } }),
+    prepend: () => { stripInserted += 1; },
+  });
+  asUser(coGm);
+  Combat.onRenderCombatTracker({ viewed: threatCombat }, trackerRoot, {});
+  same("MG3 a truth GM is drawn the threat strip", stripInserted, 1);
+  asUser(stream);
+  Combat.onRenderCombatTracker({ viewed: threatCombat }, trackerRoot, {});
+  same("MG3 the stream login is drawn no threat strip", stripInserted, 1);
+  globalThis.HTMLElement = prevHTMLElement;
+  globalThis.document = prevDocument;
+  for (const f of ["index", "combat", "setup"]) {
+    const src = read(`${FEATURE}/${f}.mjs`);
+    ok(`MG4 ${f}.mjs asks isAuthority(), not Foundry's activeGM`, /isAuthority\(\)/.test(src) && !/activeGM\?\.id === game\.user/.test(src));
+  }
+
+  // 3. The stream login is not the authority: sockets, setup, dialogs.
+  game.socket = { emit() {} };
+  asUser(stream);
+  const sockStream = await Index.handleSocketMessage(
+    { action: C.SOCKET_ACTIONS.soloSaveOutcome, actorUuid: "Actor.boss", degree: "criticalFailure", isIncapacitation: true },
+    coGm.id,
+    { attested: coGm.id },
+  );
+  same("MG4 the stream login refuses authority work while a co-GM is on", sockStream, false);
+  let dialogs = 0;
+  let warns = 0;
+  globalThis.ui = { notifications: { info() {}, warn() { warns += 1; }, error() {} } };
+  globalThis.foundry = { ...(prevFoundry ?? {}), applications: { api: { DialogV2: { wait: async () => { dialogs += 1; return "later"; } } } } };
+  const prevPwl = pf2eSettings.get("proficiencyVariant");
+  pf2eSettings.set("proficiencyVariant", false);
+  asUser(stream, [stream, player]);
+  await Setup.promptSetup(() => {});
+  same("MG4 the stream login, sole GM, shows no setup dialog or warning", `${dialogs}|${warns}`, "0|0");
+  asUser(coGm);
+  await Setup.promptSetup(() => {});
+  same("MG4 the truth GM still gets the setup dialog", dialogs, 1);
+  pf2eSettings.set("proficiencyVariant", prevPwl);
+
+  // 4. The Solo lock lands on the authority whoever started the combat.
+  const soloHostile = hostileOf("boss", false);
+  let soloUpdates = 0;
+  const startCombat = {
+    id: "cmb-mg",
+    started: true,
+    round: 1,
+    combatants: { contents: [pcC, soloHostile] },
+    flags: {},
+    async update(patch) {
+      soloUpdates += 1;
+      this.flags = { [SUITE]: { "tw.solo": patch[`flags.${SUITE}.tw.solo`] } };
+    },
+  };
+  asUser(stream); // not the authority: does nothing
+  await Combat.onUpdateCombatSolo?.(startCombat, { round: 1, turn: 0 });
+  same("MG5 a non-authority client does not lock Solo", soloUpdates, 0);
+  asUser(coGm); // the authority hears updateCombat although the stream login pressed Begin
+  await Combat.onUpdateCombatSolo?.(startCombat, { turn: 1 });
+  same("MG5 a turn change is not a start", soloUpdates, 0);
+  await Promise.all([Combat.onUpdateCombatSolo?.(startCombat, { round: 1, turn: 0 }), Combat.onUpdateCombatSolo?.(startCombat, { round: 1 })]);
+  same("MG5 the authority locks Solo once on round 0 -> 1", `${soloUpdates}|${Combat.readCombatSolo(startCombat)?.actorUuid}`, "1|Actor.boss");
+  const indexSrc = read(`${FEATURE}/index.mjs`);
+  ok("MG5 Solo lock is wired on updateCombat, not combatStart", /Hooks\.on\("updateCombat", combat\.onUpdateCombatSolo\)/.test(indexSrc) && !/Hooks\.on\("combatStart"/.test(indexSrc));
+
+  // ...and a co-GM's save for the boss reaches the authority's guardrail.
+  const sent = [];
+  game.socket = { emit: (ch, msg, opts) => sent.push({ msg, opts }) };
+  game.combat = startCombat;
+  const third = { id: "g-third", isGM: true, active: true, role: 2 };
+  asUser(third, [stream, coGm, third, player]);
+  Combat.shareSoloSaveOutcome?.({ actorUuid: "Actor.boss", degree: "criticalFailure", isIncapacitation: true });
+  same("MG6 a non-authority GM's boss save is sent to the authority only", `${sent.length}|${sent[0]?.opts?.recipients?.join()}|${sent[0]?.msg?.action}`, `1|${coGm.id}|soloSaveOutcome`);
+  Combat.shareSoloSaveOutcome?.({ actorUuid: "Actor.someone-else", degree: "failure" });
+  same("MG6 a save that is not the locked Solo's is not sent", sent.length, 1);
+  asUser(coGm, [stream, coGm, third, player]);
+  const relayForged = await Index.handleSocketMessage({ ...(sent[0]?.msg ?? {}), degree: "bogus" }, third.id, { attested: third.id });
+  same("MG6 a malformed degree is refused", relayForged, false);
+  const relayed = await Index.handleSocketMessage(sent[0]?.msg, third.id, { attested: third.id });
+  same("MG6 the authority accepts the attested GM's save", relayed, true);
+  const bossPar = { id: "bp", type: "condition", slug: "paralyzed", parent: soloHostile.actor, async delete() {} };
+  soloHostile.actor.system.attributes = { hp: { value: 50 } };
+  const relayRes = await Combat.enforceSoloConditionGuardrail(bossPar, startCombat);
+  same("MG6 an Incapacitation crit fail rolled on another GM's client bypasses the cap", relayRes?.bypassedCap, true);
+
+  game.combat = null;
+  globalThis.ChatMessage = prevCM;
+  globalThis.ui = prevUi;
+  globalThis.foundry = prevFoundry;
+  globalThis.game = prevGame;
+  globalThis.game.user = prevUser;
+  globalThis.game.users = prevUsers;
+  globalThis.game.socket = prevSocket;
+  if (prevStream === undefined) settingsStore.delete("stream.streamUserId");
+  else settingsStore.set("stream.streamUserId", prevStream);
+}
+
 /* ═══ 5b. Elite and Weak on a converted creature: the step counts once ════ */
 
 // PF2e adds its Elite/Weak step to the stored maximum at prepare time and +2

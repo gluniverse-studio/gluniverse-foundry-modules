@@ -17,7 +17,7 @@ import { warn } from "../../core/const.mjs";
 import { MIXED, WRAPPER, registerWrapper } from "../../core/wrapper.mjs";
 import { RANKS } from "./constants.mjs";
 import { actorLevel, isApex } from "./actors.mjs";
-import { hasSoloNoReactions, recordSoloSaveOutcome } from "./combat.mjs";
+import { hasSoloNoReactions, shareSoloSaveOutcome } from "./combat.mjs";
 import {
   assuranceResult,
   convertLiveSpellDamage,
@@ -189,7 +189,7 @@ export function checkRollHandler(wrapped, check, context = {}, ...rest) {
         const map = ["criticalFailure", "failure", "success", "criticalSuccess"];
         const degStr = typeof degree === "number" ? map[degree] ?? null : typeof degree === "string" ? degree : null;
         if (degStr) {
-          recordSoloSaveOutcome({
+          shareSoloSaveOutcome({
             actorUuid: context.actor.uuid,
             degree: degStr,
             isIncapacitation: !!context.twIncapacitation?.triggers,

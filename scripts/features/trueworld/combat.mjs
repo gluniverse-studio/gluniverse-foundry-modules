@@ -9,9 +9,12 @@
  */
 
 import { SUITE_ID, warn } from "../../core/const.mjs";
+import { emitSocket } from "../../core/socket.mjs";
 import {
   ACTION_DENYING_CONDITIONS,
+  FEATURE_ID,
   FLAGS,
+  SOCKET_ACTIONS,
   SIGNATURE_TEMPLATES,
   TOTAL_LOCKOUT_CONDITIONS,
   flagPath,
@@ -21,6 +24,7 @@ import { actorLevel, isApex, isTroopActor, readApex } from "./actors.mjs";
 import { buildSignatureBudget, parseDiceFormula, rateEncounter, resolveSoloActionLoss, rhu } from "./rules.mjs";
 import { readDials } from "./settings.mjs";
 import { trackerStripHTML } from "./view.mjs";
+import { authorityGM, isAuthority, seesTruth } from "../../core/gm-authority.mjs";
 
 const OFF_GUARD_CONDITION_UUID = "Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg";
 const SLOWED_CONDITION_UUID = "Compendium.pf2e.conditionitems.Item.xYTAsEpcJE1Ccni3";
@@ -73,7 +77,8 @@ export async function pruneExpiredSoloLockouts(actor) {
 }
 
 const t = (key, data) => (data ? game.i18n.format(key, data) : game.i18n.localize(key));
-const isActiveGM = () => !!game.user?.isActiveGM || game.users?.activeGM?.id === game.user?.id;
+// The designated GM among those who see the truth (never the stream login while another GM is on).
+const isActiveGM = () => isAuthority();
 
 const isHostile = (c) => {
   const disp = c?.token?.disposition ?? c?.actor?.prototypeToken?.disposition ?? -1;
@@ -83,9 +88,37 @@ const isHostile = (c) => {
 /** Short-lived map of actual final save degrees per actor UUID for Solo Control Guardrail enforcement. */
 const RECENT_SOLO_SAVES = new Map();
 
+export const SAVE_DEGREES = Object.freeze(["criticalFailure", "failure", "success", "criticalSuccess"]);
+
 export function recordSoloSaveOutcome({ actorUuid, degree, isIncapacitation = false }) {
-  if (!actorUuid || !degree) return;
+  if (!actorUuid || !SAVE_DEGREES.includes(degree)) return;
   RECENT_SOLO_SAVES.set(actorUuid, { degree, isIncapacitation: !!isIncapacitation, at: Date.now() });
+}
+
+/**
+ * Record a save where it was rolled AND carry it to the authority. The Solo
+ * guardrail runs on the authority alone, so a save a co-GM rolled for the boss
+ * would otherwise be invisible there and an Incapacitation critical failure
+ * would be capped as an ordinary failure.
+ */
+export function shareSoloSaveOutcome({ actorUuid, degree, isIncapacitation = false }) {
+  if (!actorUuid || !SAVE_DEGREES.includes(degree)) return false;
+  recordSoloSaveOutcome({ actorUuid, degree, isIncapacitation });
+  if (isActiveGM()) return true;
+  // Only the locked Solo's saves matter to the guardrail; nothing else is sent.
+  if (readCombatSolo(game.combat)?.actorUuid !== actorUuid) return true;
+  const gm = authorityGM();
+  if (!gm?.id || gm.id === game.user?.id) return true;
+  try {
+    emitSocket(
+      FEATURE_ID,
+      { action: SOCKET_ACTIONS.soloSaveOutcome, actorUuid, degree, isIncapacitation: !!isIncapacitation },
+      { recipients: [gm.id] },
+    );
+  } catch (error) {
+    warn("trueworld | could not share save outcome with the GM", error);
+  }
+  return true;
 }
 
 /* ── Fixed-at-Initiative Solo Status & Shared 1-Action/Round Guardrail (S6) */
@@ -100,10 +133,39 @@ export function isCombatSolo(actor, combat = game.combat) {
   return !!solo?.actorUuid && solo.actorUuid === actor.uuid;
 }
 
-/** Lock Solo status once at combat start: exactly 1 hostile non-Troop creature. */
+const SOLO_LOCKING = new Set();
+
+/**
+ * Lock Solo status once at combat start: exactly 1 hostile non-Troop creature.
+ * Runs on the authority only and is idempotent (a flag already set, or a lock
+ * already in flight on this client, is left alone).
+ */
 export async function onCombatStart(combat) {
   if (!isActiveGM() || !combat) return;
   if (readCombatSolo(combat)) return;
+  const key = combat.id ?? combat;
+  if (SOLO_LOCKING.has(key)) return;
+  SOLO_LOCKING.add(key);
+  try {
+    await lockSolo(combat);
+  } finally {
+    SOLO_LOCKING.delete(key);
+  }
+}
+
+/**
+ * `updateCombat` on every client: the round going to 1 is the combat starting,
+ * whoever pressed Begin (a co-GM, Combat Intro's finish on another client).
+ * `combatStart` fires only on the client that called `startCombat()`, and
+ * before the round is written, so it cannot be the trigger.
+ */
+export function onUpdateCombatSolo(combat, changes) {
+  if (!changes || !("round" in changes) || Number(changes.round) !== 1) return null;
+  if (!isActiveGM()) return null;
+  return onCombatStart(combat).catch((error) => warn("trueworld | Solo lock at combat start failed", error));
+}
+
+async function lockSolo(combat) {
   const hostiles = (combat.combatants?.contents ?? []).filter((c) => c.actor && !c.defeated && isHostile(c));
   const soloActor =
     hostiles.length === 1 && !isTroopActor(hostiles[0].actor) ? hostiles[0].actor : null;
@@ -462,8 +524,10 @@ export async function onCombatTurnChange(combat, prior, current) {
 
 /* ── Combat Tracker Threat & Apex Strip ──────────────────────────────────── */
 
-export function combatThreatModel(combat) {
+export function combatThreatModel(combat, { user = globalThis.game?.user } = {}) {
   if (!combat) return null;
+  // A hidden combatant is counted only for a GM who sees the truth.
+  const countHidden = seesTruth(user);
   const pcs = [];
   const enemies = [];
   const apexNames = [];
@@ -472,6 +536,7 @@ export function combatThreatModel(combat) {
   for (const c of combat.combatants?.contents ?? []) {
     const actor = c.actor;
     if (!actor || c.defeated) continue;
+    if (c.hidden && !countHidden) continue;
     const lv = actorLevel(actor);
     if (actor.hasPlayerOwner && actor.type === "character") {
       pcs.push({ id: actor.id, name: actor.name, level: lv });
@@ -510,7 +575,8 @@ export function onRenderCombatTracker(app, html, { open } = {}) {
   const root = html instanceof HTMLElement ? html : html?.[0];
   if (!root?.querySelector) return;
   root.querySelector(".gltw-strip")?.remove();
-  if (!game.user?.isGM) return;
+  // The strip names hidden foes and the encounter rating: a GM's, never the broadcast's.
+  if (!seesTruth()) return;
 
   const combat = app?.viewed ?? game.combats?.viewed ?? null;
   const model = combatThreatModel(combat);
@@ -535,7 +601,7 @@ export function onRenderCombatTracker(app, html, { open } = {}) {
 
 let _redrawTimer = null;
 export function redrawSoon(actor = null) {
-  if (!game.user?.isGM) return;
+  if (!seesTruth()) return;
   const combat = game.combats?.viewed;
   if (!combat) return;
   if (actor && !combat.combatants.some((c) => c.actor === actor || c.actorId === actor.id)) return;
