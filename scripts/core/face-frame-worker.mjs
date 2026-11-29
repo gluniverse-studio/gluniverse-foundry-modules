@@ -3,13 +3,15 @@
  *
  * A dedicated module worker that fetches, decodes and analyses art for the face locator,
  * so none of that (full-resolution pixel reads, transparency and ring scans, the resize
- * to 640 and both YOLO runs) blocks the Foundry client. Started by `face-frame.mjs`
+ * to 640, the YOLO head runs and the eye run) blocks the Foundry client. Started by `face-frame.mjs`
  * with `new Worker(new URL(...), { type: "module" })`; not listed in module.json, and
  * must not be, since loading it on the page would run it on the main thread.
  *
  * Protocol (one job at a time; the locator's queue is serial):
  *   worker -> page  {type: "ready", ok}                 once, after the imports resolve
- *   page -> worker  {type: "detect", id, url, config}   config: FramerConfig
+ *   page -> worker  {type: "detect", id, url, config, prior?}
+ *                   config: FramerConfig; prior: a cached entry from before the eye pass,
+ *                   whose head is kept so only the eye pass runs (see analyseUrl)
  *   worker -> page  {type: "result", id, entry}  |  {type: "result", id, error}
  *
  * A framer is kept per config, like the main-thread locator kept one per mode; a failed
@@ -23,7 +25,7 @@ let framerPromise = null;
 
 self.addEventListener("message", async ({ data }) => {
   if (data?.type !== "detect") return;
-  const { id, url, config } = data;
+  const { id, url, config, prior } = data;
   try {
     const key = JSON.stringify(config);
     if (key !== framerKey) {
@@ -31,7 +33,7 @@ self.addEventListener("message", async ({ data }) => {
       framerPromise = createFramer(config);
       framerPromise.catch(() => {});
     }
-    const entry = await analyseUrl(await framerPromise, url);
+    const entry = await analyseUrl(await framerPromise, url, { prior });
     self.postMessage({ type: "result", id, entry });
   } catch (error) {
     self.postMessage({ type: "result", id, error: String(error?.stack ?? error?.message ?? error) });

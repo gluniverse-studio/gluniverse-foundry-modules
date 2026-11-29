@@ -92,25 +92,40 @@ export async function runStageInitiativeMotionChecks() {
     const source = await fetch('/scripts/features/initiative/gluniverse-initiative.mjs').then(r => r.text());
     const payload = source.match(/emitSocket\(FEATURE_ID, \{ type: "breakSplash"[^}]*\}/)?.[0] ?? '';
     check(payload && !/\bname\b/.test(payload), 'Initiative break splash broadcasts ids, never a name');
-    // A rail 18px from the screen edge has no room there for the side column of
-    // delayed cards, so it moves inward; the turn controls step out past the
-    // active card's badges, and the column clears both. Nothing reports either
-    // overlap, so the boxes are measured.
-    initiative.root.className = 'gluni-initiative gluni-initiative--right gluni-initiative--delayed-side';
-    Object.assign(initiative.root.style, { position: 'fixed', top: '40px', right: '18px', left: 'auto', width: '220px' });
-    initiative.root.innerHTML = '<div class="gluni-shell"><div class="gluni-rail"><article class="gluni-card gluni-card--active"><div class="gluni-card-surface"></div>'
-      + '<div class="gluni-card-condition-labels"><span class="gluni-card-condition-label">FRIGHTENED 2</span><span class="gluni-card-condition-label">OFF-GUARD</span></div></article></div>'
-      + '<section class="gluni-delayed-section"><article class="gluni-card"><div class="gluni-card-surface"></div></article></section>'
-      + '<div class="gluni-floating-turn-controls"><button type="button" style="width:80px;height:24px">End</button></div></div>';
+    // Everything beside the rail is placed by one measured pass. Delayed cards
+    // dock UNDER the stack, inside the rail's own column (the side column is
+    // gone); the turn controls ride the header, clear of the active card and
+    // the condition chips hung under it; and a stack taller than the screen is
+    // scaled to fit. Nothing reports an overlap or a row off the bottom of the
+    // screen, so the boxes are measured.
+    const row = (classes = '', extra = '') => '<article class="gluni-card ' + classes + '"><div class="gluni-card-surface"></div>' + extra + '</article>';
+    const chips = '<div class="gluni-card-condition-labels"><span class="gluni-card-condition-label">FRIGHTENED 2</span><span class="gluni-card-condition-label">OFF-GUARD</span></div>';
+    const rail = count => '<div class="gluni-shell"><header class="gluni-header"><div class="gluni-round-chip"></div>'
+      + '<div class="gluni-floating-turn-controls"><div class="gluni-turn-controls"><button type="button">PREV</button><button type="button" class="gluni-turn-primary">END TURN</button></div></div></header>'
+      + '<div class="gluni-rail">' + row('gluni-card--active', chips) + Array.from({ length: count }, () => row()).join('') + '</div>'
+      + '<section class="gluni-delayed-section"><div class="gluni-delayed-list">' + row('gluni-card--delayed') + '</div></section></div>';
+    initiative.root.className = 'gluni-initiative gluni-initiative--right';
+    Object.assign(initiative.root.style, { top: '40px' });
+    initiative.root.innerHTML = rail(3);
     initiative.applyFloatingControls(initiative.measureFloatingControls());
     const box = selector => initiative.root.querySelector(selector).getBoundingClientRect();
     const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-    check(initiative.root.querySelector('.gluni-shell').classList.contains('gluni-shell--delayed-inner') && box('.gluni-delayed-section').right <= innerWidth,
-      'Initiative side delayed column moves inward when the screen edge has no room');
-    check(!overlaps(box('.gluni-floating-turn-controls'), box('.gluni-card-condition-labels')),
-      'Initiative turn controls step out past the active card badges');
-    check(!overlaps(box('.gluni-delayed-section'), box('.gluni-floating-turn-controls')) && !overlaps(box('.gluni-delayed-section'), box('.gluni-card-condition-labels')),
-      'Initiative inward delayed column clears the badges and the turn controls');
+    const column = initiative.root.getBoundingClientRect();
+    check(box('.gluni-delayed-section').top >= box('.gluni-rail').bottom
+      && box('.gluni-card--delayed').left >= column.left - 1 && box('.gluni-card--delayed').right <= column.right + 1 && column.right <= innerWidth,
+      'Initiative delayed cards dock under the stack, inside the rail');
+    check(!overlaps(box('.gluni-floating-turn-controls'), box('.gluni-card-condition-labels'))
+      && !overlaps(box('.gluni-floating-turn-controls'), box('.gluni-card--active .gluni-card-surface'))
+      && box('.gluni-floating-turn-controls').right <= innerWidth,
+      'Initiative turn controls ride the header, clear of the active card and its condition chips');
+    const shell = initiative.root.querySelector('.gluni-shell');
+    check(!shell.style.getPropertyValue('--gluni-fit') && box('.gluni-shell').bottom <= innerHeight,
+      'Initiative rail that fits the screen is left at full size');
+    initiative.root.innerHTML = rail(Math.ceil(innerHeight / 55) + 2);
+    initiative.applyFloatingControls(initiative.measureFloatingControls());
+    const fit = Number(initiative.root.querySelector('.gluni-shell').style.getPropertyValue('--gluni-fit'));
+    check(fit > 0 && fit < 1 && box('.gluni-shell').bottom <= innerHeight && box('.gluni-card--delayed').bottom <= innerHeight,
+      'Initiative rail taller than the screen is scaled to fit, delayed dock included');
   } finally {
     initiative.clearPresentationMotion();
     initiative.root.remove();

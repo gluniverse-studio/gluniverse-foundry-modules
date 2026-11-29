@@ -12,7 +12,8 @@
  * What it may change, per the ADR: `--gl-accent` (the sanctioned identity
  * route), this feature's own `--gluni-*` tokens, its `--gluni-aegis-*` skin
  * palette, surface material and fonts. Layout and motion are the rail's own and
- * are not restated, apart from type sizes for the wide display face.
+ * are not restated, apart from type sizes for the wide display face. The
+ * geometry is Cutline's (the sheared slab, the eye strip, the hung numeral).
  *
  * `--gl-glow`, `--gl-bloom`, `--gl-accent-soft` and `--gl-accent-faint` are
  * resolved at :root against the suite accent, so they would paint Etched blue
@@ -91,6 +92,26 @@
   --gluni-tyrant: var(--gluni-aegis-strong);
   --gluni-tyrant-hot: var(--gluni-aegis-pale);
   --gluni-tyrant-deep: var(--gluni-aegis-deep);
+  /* The Cutline ink and paper ramp, in this skin's materials. Paper is bone;
+     the chrome that is paper on the default rail is restated in the accent
+     below (the TURN tag, the top rule, the slashes). */
+  --gluni-ink-0: var(--gluni-aegis-void);
+  --gluni-ink-1: var(--gluni-aegis-surface);
+  --gluni-ink-2: var(--gluni-aegis-raised);
+  --gluni-ink-4: var(--gluni-aegis-raised-strong);
+  --gluni-ink-5: var(--gluni-aegis-border);
+  --gluni-ink-6: var(--gluni-aegis-border-strong);
+  --gluni-paper: var(--gluni-aegis-text);
+  --gluni-on-slab: var(--gluni-aegis-ink);
+  --gluni-faint: var(--gluni-aegis-subtle);
+  --gluni-steel: var(--gluni-aegis-muted);
+  --gluni-shade: color-mix(in srgb, var(--gluni-aegis-void) 72%, transparent);
+  --gluni-num-font: var(--gluni-aegis-hud);
+  /* Hit points step verdigris, bone, amber: low health is danger, and danger
+     is amber here, never the accent's red. */
+  --gluni-hp-ok: var(--gluni-side-friendly);
+  --gluni-hp-mid: var(--gluni-aegis-pale);
+  --gluni-hp-low: var(--gluni-aegis-amber);
   --gluni-ink: var(--gluni-aegis-ink);
   --gluni-line: color-mix(in srgb, var(--gluni-aegis-border-strong) 80%, transparent);
   --gluni-line-strong: var(--gluni-aegis-border-strong);
@@ -113,34 +134,38 @@
   --gluni-fx-tyrant-hot: var(--gluni-aegis-pale);
 }
 
-/* ---- Header: round plate, drag handle, start button ---------------------- */
+/* ---- Header: round block, drag handle, turn controls --------------------- */
+/* The Cutline wedges, printed: a halftone panel under a hard red line, the
+   label in the accent, the number in the wide display face. */
 #gluni-initiative[data-gl-skin="aegis"] .gluni-round-chip {
-  padding: 0 10px 0 0;
-  background: var(--gluni-aegis-halftone), var(--gluni-aegis-panel);
-  box-shadow: inset 0 0 0 1px var(--gluni-aegis-border-strong);
+  background:
+    linear-gradient(var(--gluni-aegis-accent), var(--gluni-aegis-accent)) top / 100% 3px no-repeat,
+    var(--gluni-aegis-halftone),
+    var(--gluni-aegis-panel);
 }
 
 #gluni-initiative[data-gl-skin="aegis"] .gluni-round-chip-label {
-  display: grid;
-  place-items: center;
-  align-self: stretch;
-  padding: 0 8px 0 9px;
-  color: var(--gluni-aegis-ink);
-  background: var(--gluni-aegis-accent);
+  color: var(--gluni-aegis-accent);
   font-family: var(--gluni-aegis-hud);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.14em;
 }
 
-#gluni-initiative[data-gl-skin="aegis"] .gluni-round-chip-divider {
-  background: linear-gradient(90deg, var(--gluni-aegis-border-strong), color-mix(in srgb, var(--gl-accent) 70%, transparent));
+#gluni-initiative[data-gl-skin="aegis"] .gluni-round-chip-turn {
+  color: var(--gluni-aegis-muted);
 }
 
 #gluni-initiative[data-gl-skin="aegis"] .gluni-round-chip-num {
+  min-width: 78px;
   color: var(--gluni-aegis-text);
   font-family: var(--gluni-aegis-display);
-  font-stretch: 151%;
+  font-size: 46px;
+  font-stretch: 125%;
   font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
+}
+
+#gluni-initiative[data-gl-skin="aegis"] .gluni-round-chip-wipe {
+  background: var(--gluni-aegis-accent);
 }
 
 #gluni-initiative[data-gl-skin="aegis"] .gluni-cinematic-start {
@@ -148,8 +173,6 @@
   border: 0;
   background: var(--gluni-aegis-accent);
   font-family: var(--gluni-aegis-hud);
-  letter-spacing: 0.12em;
-  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
   box-shadow: inset 0 -3px 0 var(--gluni-aegis-deep);
 }
 
@@ -162,135 +185,206 @@
 }
 
 #gluni-initiative[data-gl-skin="aegis"] :is(.gluni-drag-handle, .gluni-turn-controls button) {
-  background: var(--gluni-aegis-raised);
-  box-shadow: inset 0 0 0 1px var(--gluni-aegis-border-strong);
+  color: var(--gluni-aegis-text);
+  background: var(--gluni-aegis-halftone), var(--gluni-aegis-raised-strong);
+  font-family: var(--gluni-aegis-hud);
 }
 
 #gluni-initiative[data-gl-skin="aegis"] .gluni-turn-controls button:hover {
-  background: var(--gluni-aegis-accent);
+  background: var(--gluni-aegis-border-strong);
+}
+
+/* The one primary is the accent, not paper. */
+#gluni-initiative[data-gl-skin="aegis"] :is(.gluni-turn-controls .gluni-turn-primary, .gluni-end-turn) {
   color: var(--gluni-aegis-ink);
+  background: var(--gluni-aegis-accent);
+  font-family: var(--gluni-aegis-hud);
+  box-shadow: inset 0 -3px 0 var(--gluni-aegis-deep);
+}
+
+#gluni-initiative[data-gl-skin="aegis"] :is(.gluni-turn-controls .gluni-turn-primary, .gluni-end-turn):hover {
+  background: var(--gluni-aegis-pale);
+}
+
+#gluni-initiative[data-gl-skin="aegis"] .gluni-round-separator::before {
+  background: linear-gradient(90deg, transparent, var(--gluni-aegis-accent));
+}
+
+#gluni-initiative[data-gl-skin="aegis"].gluni-initiative--left .gluni-round-separator::before {
+  background: linear-gradient(270deg, transparent, var(--gluni-aegis-accent));
 }
 
 /* ---- Cards ---------------------------------------------------------------- */
-/* The notch is --gluni-cut above; the rail's clip-path reads it, so the shape
-   is not restated here and a boss keeps its own cut. */
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"] .gluni-card-surface,
-.gluni-status-slide-ghost[data-gl-skin="aegis"] .gluni-card-surface {
+/* Geometry is the rail's (styles/initiative.css): the sheared slab, the eye
+   strip, the hung numeral. This skin changes what they are made of. */
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card-slab {
   background:
+    linear-gradient(var(--gluni-aegis-border-strong), var(--gluni-aegis-border-strong)) top / 100% 1px no-repeat,
     var(--gluni-aegis-halftone),
     linear-gradient(180deg, var(--gluni-aegis-raised), var(--gluni-aegis-surface));
 }
 
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"] .gluni-card-surface::before {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--gluni-aegis-ink) 94%, transparent), color-mix(in srgb, var(--gluni-aegis-ink) 46%, transparent) 52%, transparent 84%);
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card:hover:not(.gluni-card--defeated) .gluni-card-slab {
+  background:
+    linear-gradient(var(--gluni-aegis-accent), var(--gluni-aegis-accent)) top / 100% 1px no-repeat,
+    var(--gluni-aegis-halftone),
+    linear-gradient(180deg, var(--gluni-aegis-raised-strong), var(--gluni-aegis-raised));
 }
 
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"].gluni-initiative--left .gluni-card-surface::before {
-  background: linear-gradient(270deg, color-mix(in srgb, var(--gluni-aegis-ink) 94%, transparent), color-mix(in srgb, var(--gluni-aegis-ink) 46%, transparent) 52%, transparent 84%);
+/* The strip's bed is the dot screen over the card's tone. */
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card-strip-bed {
+  background:
+    var(--gluni-aegis-halftone),
+    linear-gradient(
+      var(--gluni-cut-angle),
+      color-mix(in oklab, var(--gluni-accent) 46%, var(--gluni-aegis-void)) 0 46%,
+      color-mix(in oklab, var(--gluni-accent) 16%, var(--gluni-aegis-void)) 46% 78%,
+      var(--gluni-aegis-void) 78%
+    );
 }
 
-/* A red multiply wash over the art, never a filter on the art itself (the
-   state rules own that). No dot screen over a face. */
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"] .gluni-card-glass {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--gluni-aegis-deep) 22%, transparent), color-mix(in srgb, var(--gluni-aegis-void) 34%, transparent));
-  mix-blend-mode: multiply;
+/* The strip's cut is the accent, and the art takes a thin red wash. Never a
+   filter on the art itself (the state rules own that), and no dot screen over
+   a face. */
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card-glass {
+  background:
+    linear-gradient(
+      var(--gluni-cut-angle),
+      transparent 0 calc(var(--gluni-shear) * 0.906),
+      var(--gluni-aegis-accent) 0 calc(var(--gluni-shear) * 0.906 + 2px),
+      color-mix(in srgb, var(--gluni-aegis-void) 76%, transparent) 0,
+      transparent 34%
+    ),
+    linear-gradient(180deg, color-mix(in srgb, var(--gluni-aegis-deep) 16%, transparent), color-mix(in srgb, var(--gluni-aegis-void) 26%, transparent));
 }
 
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"] .gluni-card--active .gluni-card-glass {
-  background: linear-gradient(180deg, transparent 40%, color-mix(in srgb, var(--gluni-aegis-void) 30%, transparent));
-}
-
-/* The wide display face takes far more of the row at 135%, so it is set a size
-   down from Etched; the magic move reads these as computed sizes. */
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"] .gluni-card h3 {
+/* The wide display face takes more of the row, so a name starts nearer normal
+   width and gives it up sooner; the magic move reads these as computed sizes. */
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card h3 {
+  --gluni-name-stretch: 104%;
   font-family: var(--gluni-aegis-display);
   font-size: 11px;
-  font-stretch: 135%;
   font-weight: 800;
-  letter-spacing: 0;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
 }
 
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"] .gluni-card--active h3 {
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card[data-gluni-name="long"] h3 {
+  --gluni-name-stretch: 84%;
+}
+
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card[data-gluni-name="xlong"] h3 {
+  --gluni-name-stretch: 66%;
+}
+
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card--active h3 {
   font-size: 15px;
 }
 
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"] .gluni-initiative-badge {
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card--delayed h3,
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card--defeated:not(.gluni-card--active) h3 {
+  font-size: 11px;
+}
+
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card--boss h3 {
+  font-size: 12.5px;
+}
+
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card--active.gluni-card--boss h3 {
+  font-size: 15.5px;
+}
+
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-initiative-badge {
   font-family: var(--gluni-aegis-display);
-  font-size: 16px;
-  font-stretch: 151%;
-  font-weight: 800;
-  letter-spacing: -0.04em;
+  font-stretch: 100%;
+  letter-spacing: -0.06em;
 }
 
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"] .gluni-card--active .gluni-initiative-badge {
-  font-size: 26px;
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] :is(.gluni-card-hp, .gluni-round-chip-num) {
+  font-family: var(--gluni-aegis-display);
 }
 
-/* Wide numerals need a wider lane, or a two-digit roll runs into the name. */
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"].gluni-initiative--right .gluni-card--active .gluni-card-content {
-  padding-right: 78px;
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card-hp {
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
 }
 
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"].gluni-initiative--left .gluni-card--active .gluni-card-content {
-  padding-left: 78px;
-}
-
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"] :is(.gluni-active-tag, .gluni-next-tag, .gluni-adhoc-tag, .gluni-boss-tag, .gluni-delayed-tag, .gluni-guard-break-tag, .gluni-dying-tag) {
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] :is(.gluni-active-tag, .gluni-next-tag, .gluni-adhoc-tag, .gluni-boss-tag, .gluni-delayed-tag, .gluni-guard-break-tag, .gluni-dying-tag, .gluni-card-mini, .gluni-card-condition-label) {
   font-family: var(--gluni-aegis-hud);
   letter-spacing: 0.08em;
-  clip-path: polygon(0 0, calc(100% - 4px) 0, 100% 4px, 100% 100%, 0 100%);
 }
 
-/* The active card: an accent plate with a hard red line along its top. */
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"] .gluni-card--active .gluni-card-surface {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--gluni-accent) 16%, var(--gluni-aegis-raised-strong)), var(--gluni-aegis-surface) 70%);
-  box-shadow:
-    inset 0 2px 0 var(--gluni-accent),
-    inset 0 0 0 1px color-mix(in srgb, var(--gluni-accent) 60%, var(--gluni-aegis-border)),
-    0 14px 30px color-mix(in srgb, var(--gluni-aegis-void) 80%, transparent);
+/* The active card: an accent plate, a hard red line drawn along its top and a
+   strip of tape in its side colour at its foot. */
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card--active .gluni-card-slab {
+  background:
+    repeating-linear-gradient(-45deg, var(--gluni-accent) 0 4px, var(--gluni-aegis-ink) 4px 8px) bottom / 100% 3px no-repeat,
+    var(--gluni-aegis-halftone),
+    linear-gradient(180deg, color-mix(in srgb, var(--gluni-aegis-accent) 20%, var(--gluni-aegis-raised-strong)), var(--gluni-aegis-surface) 72%);
 }
 
-/* The foot of the active card carries a strip of tape in its side colour. */
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"] .gluni-card--active .gluni-card-sheen {
-  top: auto;
-  bottom: 0;
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card-sheen {
   height: 3px;
-  background: repeating-linear-gradient(-45deg, var(--gluni-accent) 0 4px, var(--gluni-aegis-ink) 4px 8px);
+  background: var(--gluni-aegis-accent);
 }
 
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"] .gluni-card--active .gluni-active-tag {
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-active-tag {
   color: var(--gluni-aegis-ink);
-  background: var(--gluni-accent);
+  background: var(--gluni-aegis-accent);
+}
+
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-next-tag {
+  color: var(--gluni-aegis-ink);
+  background: var(--gluni-aegis-text);
+}
+
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card-slash {
+  background: var(--gluni-aegis-accent);
+}
+
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card-slash--b {
+  background: var(--gluni-aegis-text);
+}
+
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card-flash {
+  background: var(--gluni-aegis-pale);
+}
+
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card-strike {
+  background: var(--gluni-aegis-amber);
+}
+
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card-medal {
+  color: var(--gluni-aegis-text);
+}
+
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card--boss .gluni-card-medal {
+  color: var(--gluni-aegis-accent);
 }
 
 /* ---- Danger states: amber + hazard hatch --------------------------------- */
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"] .gluni-card--guard-broken {
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card--guard-broken {
   --gluni-accent: var(--gluni-aegis-amber);
   --gluni-break-accent: var(--gluni-aegis-amber);
 }
 
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"] :is(.gluni-card--guard-broken, .gluni-card--dying) .gluni-card-surface {
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] :is(.gluni-card--guard-broken, .gluni-card--dying:not(.gluni-card--stable)) .gluni-card-slab {
   background:
+    linear-gradient(var(--gluni-aegis-amber), var(--gluni-aegis-amber)) top / 100% 2px no-repeat,
     var(--gluni-aegis-hatch),
     linear-gradient(180deg, var(--gluni-aegis-raised), var(--gluni-aegis-surface));
-  box-shadow:
-    inset 0 2px 0 var(--gluni-aegis-amber),
-    inset 0 0 0 1px color-mix(in srgb, var(--gluni-aegis-amber) 70%, var(--gluni-aegis-border));
 }
 
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"] :is(.gluni-guard-break-tag, .gluni-dying-tag) {
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] :is(.gluni-guard-break-tag, .gluni-dying-tag) {
   color: var(--gluni-aegis-ink);
   background: var(--gluni-aegis-amber);
-  box-shadow: none;
 }
 
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"] .gluni-dying-tag--stable {
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-dying-tag--stable {
   color: var(--gluni-aegis-ink);
   background: var(--gluni-aegis-muted);
 }
 
-:is(#gluni-initiative, .gluni-card-ghost-layer)[data-gl-skin="aegis"] .gluni-card--defeated .gluni-card-accent {
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card--defeated .gluni-card-accent {
   background: var(--gluni-aegis-amber);
 }
 

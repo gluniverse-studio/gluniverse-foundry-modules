@@ -137,7 +137,7 @@ export const FLAGS = {
  * The rail's skin. A skin is a scoped re-dress of the same markup: the tracker
  * root and every element this feature mounts on <body> carry
  * `data-gl-skin="<id>"`, and styles/initiative-aegis.css matches only under
- * that attribute (docs/adr/0001-scoped-skins.md). Etched x Endfield is the
+ * that attribute (docs/adr/0001-scoped-skins.md). Cutline (stored as "etched") is the
  * default and lives in styles/initiative.css itself.
  */
 export const SKINS = Object.freeze({ etched: "etched", aegis: "aegis" });
@@ -208,6 +208,14 @@ export const LOCALIZATION_FALLBACKS = Object.freeze({
   "GLUNI.Settings.VisibleCount.Name": "Visible combatants",
   "GLUNI.Settings.ShowAllCombatants.Name": "Show all combatants",
   "GLUNI.Settings.ShowAllCombatants.Hint": "Always show every combatant in the initiative order (including ad hoc cards) instead of a fixed number. One-shot ad hoc entries still only appear on their scheduled round. Overrides the visible-combatants count.",
+  "GLUNI.Hp.Hidden": "HP hidden",
+  "GLUNI.Hp.NoReading": "No reading",
+  "GLUNI.Hp.Aria": "{value} of {max} hit points",
+  "GLUNI.Down": "Down",
+  "GLUNI.Controls.PrevShort": "Prev",
+  "GLUNI.Controls.EndTurnShort": "End turn",
+  "GLUNI.A11y.TurnOf": "Turn {index} of {count}",
+  "GLUNI.Conditions.More": "{count} more conditions",
   "GLUNI.Settings.DelayedPlacement.Name": "Delayed card placement",
   "GLUNI.Settings.DelayedPlacement.Hint": "Where delayed combatant cards are shown: stacked beneath the rail, or as a column on the screen-edge side of the tracker (opposite the condition badges).",
   "GLUNI.Settings.DelayedPlacement.Bottom": "Below the rail",
@@ -299,7 +307,7 @@ export const LOCALIZATION_FALLBACKS = Object.freeze({
   "GLUNI.Unknown": "Unknown",
   "GLUNI.Settings.Skin.Name": "Tracker skin",
   "GLUNI.Settings.Skin.Hint": "How the initiative tracker, its splashes and its card effects are dressed. Layout and motion are the same in every skin.",
-  "GLUNI.Settings.Skin.Etched": "Etched × Endfield",
+  "GLUNI.Settings.Skin.Etched": "Cutline",
   "GLUNI.Settings.Skin.Aegis": "Aegis Fallen",
   "GLUNI.Controls.CinematicStart": "Cinematic start",
   "GLUNI.Hud.Init": "INIT"
@@ -398,20 +406,23 @@ export const COMBATANT_RENDER_UPDATE_KEYS = new Set([
 export const ACTOR_RENDER_UPDATE_KEYS = new Set(["flags", "img", "items", "name", "prototypeToken", "system"]);
 
 export const FALLBACK_PORTRAIT = "icons/svg/mystery-man.svg";
-// The two boxes the card art fills, in CSS px: the resting card, and the active
-// card with the art's overhang above its frame. styles/initiative.css states the
-// same numbers (--gluni-card-w, the surface min-heights, --gluni-card-overflow);
-// the auto face framing composes its crops for exactly these boxes.
+// The two boxes the card art fills, in CSS px: the eye strip of a resting card
+// and of the active one, each with the bleed that runs on past the slab toward
+// the screen edge. cutline.mjs (CARD_BOX, STRIP_BLEED) is the source; the auto
+// eye framing composes its crops for exactly these boxes, and
+// styles/initiative.css states the same numbers.
 export const PORTRAIT_MIN_PIXELS = Object.freeze({
-  normalWidth: 196,
+  normalWidth: 172,
   normalHeight: 50,
-  activeWidth: 220,
-  activeHeight: 144
+  activeWidth: 206,
+  activeHeight: 96
 });
 export const CONFIGURABLE_ACTOR_TYPES = new Set(["character", "npc", "pc"]);
+// A hand-set frame starts from the top band of the art (the stylesheet's own
+// default, --gluni-portrait-*-x/-y/-scale on .gluni-card).
 export const PORTRAIT_FRAME_DEFAULTS = Object.freeze({
-  normal: Object.freeze({ x: 54, y: 24, scale: 1.06 }),
-  expanded: Object.freeze({ x: 55, y: 12, scale: 1.2 })
+  normal: Object.freeze({ x: 50, y: 20, scale: 1 }),
+  expanded: Object.freeze({ x: 50, y: 18, scale: 1 })
 });
 export const PORTRAIT_FRAME_LIMITS = Object.freeze({
   // Position is intentionally free-form: the range runs well past the portrait's
