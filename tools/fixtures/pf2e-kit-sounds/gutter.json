@@ -1,0 +1,4 @@
+{"name": "gutter", "says": "a small flame going out, a faint hiss", "space": "dry",
+ "layers": [
+  {"sound": "blow/puff", "cut": [0.02, 0.4], "pitch": -6, "fade_in": 0.02, "fade_out": 0.2, "gain": 0, "lowpass": 3000}
+ ], "dur": 0.42}

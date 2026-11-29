@@ -1,0 +1,6 @@
+{"name": "snuff", "says": "a flame cut off, one short sprung click", "space": "dry",
+ "layers": [
+  {"sound": "lock/latch", "pitch": -2, "gain": 0},
+  {"sound": "pen/cap", "cut": [0.1, 0.26], "pitch": -5, "gain": -6, "at": 0.0},
+  {"source": "sine", "hz": 95, "dur": 0.08, "at": 0.0, "gain": -14, "decay": 0.06}
+ ], "dur": 0.26}

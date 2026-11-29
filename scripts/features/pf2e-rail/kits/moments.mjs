@@ -15,6 +15,7 @@
  *   cut      the deed is spent or put away         (the slab is cut through)
  *   ignite   Panache lights                        (the flame catches)
  *   spend    Panache goes out                      (the flame is cut)
+ *   stoke    a brief Panache becomes full          (the wick rides up)
  *   spark    the divine spark moves to an ikon     (the spark travels)
  *   morph    a weapon changes form                 (the wheel turns)
  *   mark     a quarry is marked                    (the cut wipes the slot, the tag stamps)
@@ -33,18 +34,21 @@
  * Pure.
  */
 import { RELOAD } from "./breech.mjs";
+import { panacheCues } from "./panache.mjs";
 import { HOLD } from "./hold.mjs";
 import { DEED_HERO } from "./deed.mjs";
 import { HERO, MARK } from "./mark.mjs";
 
-export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "loose", "deed", "cut", "ignite", "spend", "spark", "morph", "mark", "unmark", "stance", "flurry"]);
+export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "loose", "deed", "cut", "ignite", "spend", "stoke", "spark", "morph", "mark", "unmark", "stance", "flurry"]);
 /** Sounds that are a step of something rather than a beat: the breech
  *  opening, one row of the rack, a round presented (all three from a
  *  press, kits/act.mjs), the hero's slash, the reload settling; Aim's press presented
  *  (`draw`) and its tag snapping onto the mark (`hold`); a quarry presented in the slot, its
  *  tag stamping, a press that marks nothing, the hero beat's slash
- *  (kits/mark.mjs). */
-export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "whoosh", "settle", "draw", "hold", "slam", "stamp", "card", "pin", "unpin", "deny", "slash"]);
+ *  (kits/mark.mjs); and Panache's (kits/panache.mjs): the strike, the
+ *  flame catching full or low, the jet, the cut snuffing it, a flame
+ *  guttering out. */
+export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "whoosh", "settle", "draw", "hold", "slam", "stamp", "card", "pin", "unpin", "deny", "slash", "strike", "catch", "catch-low", "flare", "snuff", "gutter", "panache-stamp", "finisher"]);
 /** Hero beats (RULES §11): played from PF2e's answer on the owner's own rail,
  *  never from a diff, so not in KIT_BEATS. `kill`: One Shot, One Kill spent
  *  (kits/deed.mjs). */
@@ -59,7 +63,8 @@ export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT
  *  the rest of the reload is under it, and one row of the rack is a
  *  small click. */
 export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, whoosh: 0.6, detent: 0.4, draw: 0.45, hold: 0.8, loose: 0.5, deed: 0.75, cut: 0.6, slam: 0.9, stamp: 0.85,
-  pin: 0.8, mark: 0.8, card: 0.45, unpin: 0.6, unmark: 0.6, deny: 0.5, slash: 0.6 });
+  pin: 0.8, mark: 0.8, card: 0.45, unpin: 0.6, unmark: 0.6, deny: 0.5, slash: 0.6,
+  strike: 0.75, catch: 0.9, "catch-low": 0.7, stoke: 0.7, flare: 0.85, snuff: 0.9, gutter: 0.6, "panache-stamp": 0.6, finisher: 0.95 });
 
 /**
  * The sounds of one beat, as `[sound, at]`, `at` a fraction of the beat's
@@ -67,13 +72,17 @@ export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, fe
  * the beat is the gauge's short form (the change came from the sheet, a
  * macro or another client, or the breech was put away).
  */
-export function kitCues(beat, { long = false } = {}) {
+export function kitCues(beat, { long = false, kind = null } = {}) {
   if (beat === "load") return long ? [["whoosh", RELOAD.slash], ["load", RELOAD.lock], ["settle", RELOAD.land]] : [["load", 0]];
   /* the tag's slab snaps at HOLD.snap; from the sheet, the gauge's click */
   if (beat === "aim") return long ? [["hold", HOLD.snap]] : [["aim", 0]];
   /* the deed's hero: the slab lands, is sliced, the second line stamps */
   if (beat === "kill") return [["slam", 0], ["cut", DEED_HERO.slash], ["stamp", DEED_HERO.stamp]];
   if (beat === "mark") return [["pin", MARK.stamp]];
+  /* Panache: the instrument's moment (kits/panache.mjs), or the gauge's short beat */
+  if (long && kind && ["ignite", "spend", "stoke"].includes(beat)) return panacheCues(kind);
+  if (beat === "ignite" && kind === "brief") return [["catch-low", 0]];
+  if (beat === "spend" && (kind === "release" || kind === "lost")) return [["snuff", 0]];
   return KIT_SOUNDS[beat] ? [[beat, 0]] : [];
 }
 /** The table a beat's length is read from (its token and fallback in ms):
@@ -106,6 +115,8 @@ export function kitMoments(was, now, { wasForm = null, nowForm = null } = {}) {
     }
     case "panache":
       if (now.on && !was.on) out.push("ignite"); else if (!now.on && was.on) out.push("spend");
+      /* a success over the failed bravado's brief flame makes it full */
+      else if (now.on && was.brief && !now.brief) out.push("stoke");
       break;
     case "ikons":
       if (now.spark && was.spark && now.spark !== was.spark) out.push("spark");

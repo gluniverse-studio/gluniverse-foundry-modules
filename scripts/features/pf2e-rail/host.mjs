@@ -39,6 +39,8 @@ import { CALL_LIFE, CALL_MODES, answersCall, callModel, callRecipients, callTarg
 import { DEGREE_KEYS, degreeOf } from "../../core/pf2e-degree.mjs";
 import { emitSocket, onSocket } from "../../core/socket.mjs";
 import { RailLight } from "./light.mjs";
+import { PanacheFlame } from "./kits/flame.mjs";
+import { spendCause } from "./kits/panache.mjs";
 import { momentsOf, playMoments } from "./moments.mjs";
 import { artSrc, costOf, restFrame, readGM, readPlayer, SKILLS, withSkills } from "./read.mjs";
 import { Turn, economyOf, turnKey, upNext } from "./turn.mjs";
@@ -159,6 +161,8 @@ export class RailHost {
     this.hovered = null;
     this.wheelAt = 0;
     this.light = new RailLight();
+    /* Panache's instrument on the gauge (kits/flame.mjs): moves for a beat */
+    this.panache = new PanacheFlame();
   }
 
   /* ── lifecycle ──────────────────────────────────────────────── */
@@ -202,6 +206,8 @@ export class RailHost {
     this.hoverToken(null);
     this.light.dispose();
     this.light = new RailLight();
+    this.panache.dispose();
+    this.panache = new PanacheFlame();
     this.el?.remove();
     this.el = null;
     this.dock(false);
@@ -478,7 +484,7 @@ export class RailHost {
       if (mo.kit?.includes("loose") && model.kit?.aim?.effect) { this.aimLoose.set(subj.actor?.id, model.kit.aim.effect); model.kit.aim.loosed = true; if (!this.held && this.model === model) this.render(); }
       /* so is a mark standing in the quarry slot (kits/act.mjs commitMark) */
       if (this.markBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "mark");
-      playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound });
+      playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound, ...this.panacheFor(model) });
     }
     this.fresh = false;
   }
@@ -543,6 +549,7 @@ export class RailHost {
     this.el.innerHTML = V.RAIL(this.compose(), t);
     const root = this.root;
     this.light.attach(root);
+    this.panache.attach(root);
     if (arrive) { root.classList.add("is-arriving"); setTimeout(() => root.classList.remove("is-arriving"), D.token(root, "--gl-d-cinematic", 900)); }
     if (this.open.drawer && !this.fs.open) D.placeDrawer(root);
     if (this.breechOpen && !this.fs.open) D.bindBreech(root, { onSel: (id) => { if (this.kitPanel) this.kitPanel.sel = id; }, sound: playKitSound });
@@ -617,6 +624,16 @@ export class RailHost {
   }
 
   /* ── class kits (kits/) ─────────────────────────────────────── */
+
+  /** What playMoments needs to play Panache's instrument: only on the
+   *  character's own rail (a player's, never the GM's view of a creature),
+   *  with why Panache went out read from the finisher's own chat message,
+   *  which this client already holds. */
+  panacheFor(model) {
+    const actor = this.subj?.actor;
+    if (this.subj?.role === "gm" || !actor?.isOwner || model?.kit?.id !== "panache") return {};
+    return { panache: this.panache, kit: model.kit, t, cause: () => spendCause(game.messages?.contents?.slice(-8) ?? [], actor.id) };
+  }
 
   /** Open a kit's panel as the drawer: `ammo`, `trophies`, `medic`, or a
    *  weapon's `forms` (with the strike it is on). The chamber's is the

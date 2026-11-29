@@ -1,0 +1,5 @@
+{"name": "catch", "says": "a wick taking flame, a soft whump", "space": "dry",
+ "layers": [
+  {"sound": "fire/whoosh", "cut": [0.12, 0.62], "pitch": -3, "fade_in": 0.02, "fade_out": 0.22, "gain": 0, "lowpass": 3500},
+  {"source": "sine", "hz": 68, "dur": 0.16, "at": 0.03, "gain": -10, "decay": 0.12}
+ ], "dur": 0.55}

@@ -1,0 +1,4 @@
+{"name": "catch_low", "says": "a small wick taking a low flame, dry", "space": "dry",
+ "layers": [
+  {"sound": "match/light", "cut": [0.18, 0.5], "pitch": -4, "fade_in": 0.01, "fade_out": 0.14, "gain": 0, "lowpass": 2800}
+ ], "dur": 0.36}

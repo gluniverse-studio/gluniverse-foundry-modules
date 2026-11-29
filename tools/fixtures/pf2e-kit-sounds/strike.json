@@ -1,0 +1,5 @@
+{"name": "strike", "says": "a flint wheel spun once, a rasp with sparks", "space": "dry",
+ "layers": [
+  {"sound": "lighter/flick", "cut": [0, 0.22], "pitch": -2, "fade_out": 0.06, "gain": 0},
+  {"sound": "shine/match", "cut": [0, 0.18], "pitch": 3, "gain": -10, "at": 0.02, "fade_out": 0.08}
+ ], "dur": 0.3}
