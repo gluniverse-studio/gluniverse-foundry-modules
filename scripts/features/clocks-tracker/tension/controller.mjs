@@ -36,6 +36,7 @@ import {
 import * as M from "./model.mjs";
 import * as Store from "./store.mjs";
 import { playBeat, rendererDrawsDice } from "./renderer.mjs";
+import { chatCardHtml } from "./chat-card.mjs";
 
 const L = (k, d) => (d ? game.i18n.format(k, d) : game.i18n.localize(k));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -431,17 +432,14 @@ export const Tension = {
     const speaker = { alias: L("GLTN.name") };
     const flags = (kind) => ({ [SUITE_ID]: { [TN_CHAT_FLAG]: { line: true, kind } } });
     for (const r of rolls) {
-      const call = L(`GLTN.call.${r.call}`);
-      const dice = L(r.count === 1 ? "GLTN.chat.die" : "GLTN.chat.dice", { n: r.count });
-      const verdict = r.complication ? L("GLTN.verdict.complication") : L("GLTN.verdict.safe");
-      const single = r.kind === "single" ? ` · ${L("GLTN.chat.notKept")}` : "";
-      if (Store.chatLineOn()) {
-        const body = secret ? L("GLTN.chat.secret") : verdict;
-        await ChatMessage.create({
-          speaker, flags: flags(r.kind),
-          content: `<div class="gltn-line${!secret && r.complication ? " is-complication" : ""}"><b>${escapeHTML(L("GLTN.name"))}</b> · ${escapeHTML(call)} · ${escapeHTML(dice)}${escapeHTML(single)} — <span class="gltn-verdict">${escapeHTML(body)}</span></div>`
-        });
-      }
+      if (!Store.chatLineOn()) break;
+      await ChatMessage.create({
+        speaker, flags: flags(r.kind),
+        content: chatCardHtml({
+          call: r.call, clock: r.clock, count: r.count, faces: secret ? null : r.faces, sealed: secret,
+          complication: r.complication, severity: r.severity, single: r.kind === "single"
+        }, L)
+      });
     }
     // The GM's own lines. The stream login never authors one (an author always sees its own
     // whisper): when it is the active GM it hands them to one GM who sees the truth.
@@ -462,20 +460,13 @@ export const Tension = {
     const speaker = { alias: L("GLTN.name") };
     const flags = (kind) => ({ [SUITE_ID]: { [TN_CHAT_FLAG]: { line: true, kind } } });
     for (const r of rolls) {
-      const call = L(`GLTN.call.${r.call}`);
-      const faces = (r.faces ?? []).join(" ");
-      let detail = r.complication
-        ? `${escapeHTML(L("GLTN.verdict.complication"))} · ${escapeHTML(L(`GLTN.severity.${r.severity}`))}`
-        : escapeHTML(L("GLTN.verdict.safe"));
-      if (r.complication) {
-        const result = await drawComplication(r.severity, scene);
-        detail += result
-          ? `<div class="gltn-result">${result}</div>`
-          : `<div class="gltn-result is-empty">${escapeHTML(L("GLTN.chat.narrate"))}</div>`;
-      }
+      const result = r.complication ? await drawComplication(r.severity, scene) : null;
       await ChatMessage.create({
         speaker, whisper: gms, flags: flags(`${r.kind}-gm`),
-        content: `<div class="gltn-line gltn-gm${r.complication ? " is-complication" : ""}"><b>${escapeHTML(L("GLTN.name"))}</b> · ${escapeHTML(call)} · <span class="gltn-faces">${escapeHTML(faces)}</span><br>${detail}</div>`
+        content: chatCardHtml({
+          gm: true, call: r.call, clock: r.clock, count: r.count, faces: r.faces,
+          complication: r.complication, severity: r.severity, single: r.kind === "single", result
+        }, L)
       });
     }
   },
@@ -523,9 +514,9 @@ async function drawComplication(severity, scene) {
     const parts = (draw?.results ?? []).map((r) => {
       const name = r.name || r.text || "";
       const desc = r.description || "";
-      return `<b>${escapeHTML(table.name)}</b>: ${escapeHTML(name)}${desc ? ` — ${desc}` : ""}`;
+      return `<span class="gltn-card-table">${escapeHTML(table.name)}</span><b class="gltn-card-draw">${escapeHTML(name)}</b>${desc ? `<div class="gltn-card-desc">${desc}</div>` : ""}`;
     });
-    return parts.join("<br>");
+    return parts.join("");
   } catch (e) {
     console.warn("Tension Clock | the Complication table could not be drawn", e);
     return "";

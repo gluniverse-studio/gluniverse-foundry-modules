@@ -29,6 +29,9 @@
   "GLTN.chat.notKept": "not kept",
   "GLTN.chat.secret": "rolled in secret",
   "GLTN.chat.narrate": "No table is linked for this Severity: narrate it.",
+  "GLTN.chat.gmOnly": "GM only",
+  "GLTN.chat.one": "a 1",
+  "GLTN.chat.ones": "{n} ones",
 
   "GLTN.hud.oddsHint": "The chance of a Complication on a Risky roll now",
   "GLTN.hud.then": "Then",
