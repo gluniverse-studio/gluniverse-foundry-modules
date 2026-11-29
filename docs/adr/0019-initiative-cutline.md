@@ -34,11 +34,24 @@ hero numeral, hit points on the row.
   controls ride the header.
 - **The rail fits the screen.** A stack taller than the room under it is
   scaled down (`--gluni-fit`, floor 0.6).
+- **The turn is paper** (2026-11-30). The acting row's slab is the rail's one
+  block of paper, with ink type on it: paper already means "primary" on every
+  Ink and Signal surface, and here it means whose turn it is. Its numeral is
+  cut out of the same paper (ink, outlined in paper). Its name is set twice
+  and split exactly on the strip's cut, ink on the slab and paper on the art.
+  Its hit points are the HP tone struck toward ink (`--gluni-turn-hp`), since
+  a signal hue at full strength does not hold on paper; the bar keeps the full
+  tone on an ink track. The turn change floods the slab from the cut
+  (`--gluni-flood`) under its flash. All of it is `--gluni-turn-*` tokens on
+  the rail's roots.
+- **On deck is a second cut**, in paper, inside the disposition's wedge. The
+  NEXT flag still yields to a state's flag; the cut does not.
 - Approved bends of the brand rules, held to this feature: whole slabs sheared
   (the cut is otherwise a corner), a synthetic slant and an ink stroke on the
   Oxanium numerals.
 - The Aegis skin (0001) keeps its palette, halftone, tape and type and takes
-  Cutline's geometry; it restates none of it.
+  Cutline's geometry; it restates none of it. Its turn stays an accent plate:
+  it points the `--gluni-turn-*` tokens back at its own bone text.
 
 ## Consequences
 

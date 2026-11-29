@@ -2,8 +2,8 @@
  * Initiative rail — Cutline (Ink and Signal).
  *
  * One sheared slab per combatant, cut on the brand's 115° line. A row says
- * four things, in this order of weight: whose turn it is (size, the paper
- * chrome), who the creature is (a band across its eyes, and its name), where it
+ * four things, in this order of weight: whose turn it is (size, and the one
+ * slab made of paper), who the creature is (a band across its eyes, and its name), where it
  * sits in the order (the hero numeral hung off the cut) and how it is doing
  * (one reading under the name, one tag, the disposition on the cut edge).
  * Nothing on a row repeats itself.
@@ -95,6 +95,16 @@
   --gluni-hp-mid:      var(--gl-is-amber);
   --gluni-hp-low:      var(--gl-is-red);
   --gluni-ink:         var(--gl-is-ink-0);
+  /* The turn. The acting row's slab is the rail's one block of paper, and type
+     on it is ink; its reading is the HP tone struck toward ink so it holds on
+     paper. A skin that keeps a dark plate points these back at its own text. */
+  --gluni-turn-plate:  var(--gluni-paper);
+  --gluni-turn-ink:    var(--gluni-on-slab);
+  --gluni-turn-dim:    color-mix(in oklab, var(--gluni-on-slab) 66%, var(--gluni-paper));
+  --gluni-turn-track:  var(--gluni-ink-0);
+  --gluni-turn-pip:    color-mix(in oklab, var(--gluni-on-slab) 26%, var(--gluni-paper));
+  --gluni-turn-hp:     52%;
+  --gluni-turn-halo:   none;
   --gluni-line:        var(--gl-is-line);
   --gluni-line-strong: var(--gl-is-line-strong);
   --gluni-text-dim:    var(--gl-is-dim);
@@ -132,6 +142,38 @@
   --gluni-fade:        linear-gradient(90deg, #000 calc(100% - var(--gluni-bleed)), transparent);
   --gluni-tag-clip:    polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
   --gluni-wedge:       polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+}
+
+/* The rail's fit lives on the shell and nowhere else. Registered so it does
+   not inherit: writing it restyles one element, not every card under it. */
+@property --gluni-fit {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+/* Where a row is carried to: the move, a reorder and a drag each write one of
+   these on the row that reads it. Registered so they do not inherit either. A
+   card coming in from the edge otherwise restyled its whole slab every frame. */
+@property --gluni-flip-x {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --gluni-flip-y {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --gluni-reorder-shift-y {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --gluni-card-drag-y {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
 }
 
 :where(.gluni-initiative--left) {
@@ -465,7 +507,7 @@
 
 .gluni-turn-controls button i,
 .gluni-end-turn i {
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .gluni-turn-controls button:hover {
@@ -490,7 +532,10 @@
 }
 
 .gluni-turn-controls button:focus-visible,
-.gluni-end-turn:focus-visible {
+.gluni-end-turn:focus-visible,
+.gluni-cinematic-start:focus-visible,
+.gluni-drag-handle:focus-visible,
+.gluni-card-controls button:focus-visible {
   outline: var(--gl-is-focus-ring);
   outline-offset: var(--gl-is-focus-offset);
 }
@@ -648,7 +693,10 @@
   position: absolute;
   inset: 0;
   z-index: -2;
+  /* The first layer is the turn's paper, at rest drawn to nothing: a row giving
+     the turn up ebbs it back to the cut (`--gluni-flood`, 1 to 0). */
   background:
+    linear-gradient(var(--gluni-cut-angle), var(--gluni-turn-plate) calc(var(--gluni-flood, 0) * 100%), transparent 0),
     linear-gradient(var(--gluni-line-strong), var(--gluni-line-strong)) top / 100% 1px no-repeat,
     var(--gluni-ink-1);
   clip-path: var(--gluni-clip);
@@ -888,9 +936,9 @@
   color: var(--gluni-white);
   direction: ltr;
   font-family: var(--gluni-font-family);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-stretch: var(--gluni-name-stretch);
-  font-weight: 750;
+  font-weight: 800;
   line-height: 1;
   letter-spacing: 0.055em;
   text-align: left;
@@ -916,6 +964,12 @@
 .gluni-card[data-gluni-name="xlong"] h3 {
   --gluni-name-stretch: 50%;
   letter-spacing: 0.015em;
+}
+
+.gluni-card[data-gluni-name="xlong"]:not(.gluni-card--active, .gluni-card--boss, .gluni-card--delayed, .gluni-card--defeated) h3 {
+  /* A size down, in the box the size above would have had. */
+  width: calc(100% - var(--gluni-strip) + 9em - 48.5px);
+  font-size: 11.5px;
 }
 
 .gluni-card-stat {
@@ -960,10 +1014,6 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
   white-space: nowrap;
-}
-
-.gluni-card-mini--dying {
-  color: var(--gluni-dying);
 }
 
 /* Turn pips: one per turn a boss takes this round, lit up to this one. */
@@ -1052,6 +1102,17 @@
   left: calc(100% - var(--gluni-numx) - 1.28em);
 }
 
+/* On deck: a second cut in paper inside the disposition's. It rides the
+   content layer, so it says NEXT even while a state has taken the row's flag. */
+.gluni-card--next:not(.gluni-card--active) .gluni-card-content {
+  background: linear-gradient(
+    var(--gluni-cut-angle),
+    transparent 0 calc(var(--gluni-shear) * 0.906 + var(--gluni-edge) + 3px),
+    var(--gluni-paper) 0 calc(var(--gluni-shear) * 0.906 + var(--gluni-edge) + 6px),
+    transparent 0
+  );
+}
+
 /* ---- Tags: one flag per state, flown from the cut ------------------------ */
 
 .gluni-card-kicker {
@@ -1128,6 +1189,13 @@
 .gluni-next-tag:not(:only-child) {
   display: none;
 }
+
+/* The same for BOSS on a resting row: the ember edge, the crown and the row's
+   size still say it. The acting row is wide enough to fly both. */
+.gluni-card:not(.gluni-card--active) .gluni-card-kicker:has(.gluni-guard-break-tag, .gluni-dying-tag, .gluni-delayed-tag) .gluni-boss-tag {
+  display: none;
+}
+
 .gluni-delayed-tag { background: var(--gluni-delay); }
 .gluni-guard-break-tag { background: var(--gluni-break); }
 .gluni-dying-tag { background: var(--gluni-dying); }
@@ -1178,21 +1246,84 @@
   height: 96px;
 }
 
+/* The turn is paper. The slab floods from the cut (`--gluni-flood`, which the
+   turn change draws under its flash), and everything set on it turns to ink. */
+.gluni-card--active .gluni-card-slab {
+  background: linear-gradient(
+    var(--gluni-cut-angle),
+    var(--gluni-turn-plate) calc(var(--gluni-flood, 1) * 100%),
+    var(--gluni-ink-1) 0
+  );
+}
+
+.gluni-card--active .gluni-card-body {
+  --gluni-white: var(--gluni-turn-ink);
+  --gluni-text-dim: var(--gluni-turn-dim);
+  --gluni-faint: var(--gluni-turn-dim);
+  --gluni-ink-5: var(--gluni-turn-track);
+  --gluni-ink-6: var(--gluni-turn-pip);
+}
+
 .gluni-card--active h3 {
-  font-size: 15.5px;
+  position: relative;
+  font-size: 17px;
+  font-weight: 850;
+  text-shadow: var(--gluni-turn-halo);
+}
+
+/* The name is ink on the slab and paper on the art, split exactly on the cut:
+   a second setting of the same word, clipped to the strip's side of the line.
+   `--gluni-name-cut` is where the cut crosses the top of the name's box. */
+.gluni-card-name-over {
+  --gluni-name-cut: calc(100cqw - var(--gluni-strip) + var(--gluni-shear) - var(--gluni-bpt) * 0.4663 - var(--gluni-pad) - var(--gluni-med) * 1.2 - 3px);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--gluni-paper);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 0 6px var(--gluni-ink-0), 0 0 2px var(--gluni-ink-0);
+  clip-path: polygon(
+    calc(var(--gluni-name-cut) + 23.3px) -50px,
+    200cqw -50px,
+    200cqw 100px,
+    calc(var(--gluni-name-cut) - 46.6px) 100px
+  );
+}
+
+.gluni-card-name-over::first-letter {
+  font-size: 1.24em;
+}
+
+.gluni-initiative--left .gluni-card-name-over {
+  clip-path: polygon(
+    calc(100% - var(--gluni-name-cut) - 23.3px) -50px,
+    -200cqw -50px,
+    -200cqw 100px,
+    calc(100% - var(--gluni-name-cut) + 46.6px) 100px
+  );
 }
 
 .gluni-card--active .gluni-card-stat {
   height: 31px;
-  margin-top: 4px;
+  margin-top: 3px;
 }
 
 .gluni-card--active .gluni-card-hp {
+  color: color-mix(in oklab, var(--gluni-hp, var(--gluni-hp-ok)) var(--gluni-turn-hp), var(--gluni-turn-ink));
   font-size: 30px;
+  text-shadow: var(--gluni-turn-halo);
 }
 
+.gluni-card--active.gluni-card--defeated h3 {
+  color: var(--gluni-turn-dim);
+}
+
+/* The acting numeral is cut out of the same paper: ink, outlined in the plate. */
 .gluni-card--active .gluni-initiative-badge {
+  color: var(--gluni-turn-num, var(--gluni-turn-ink));
   font-size: 76px;
+  -webkit-text-stroke-color: var(--gluni-turn-plate);
 }
 
 .gluni-card--active .gluni-card-kicker {
@@ -1263,7 +1394,8 @@
 
 /* ---- Hover, drag, drop --------------------------------------------------- */
 
-.gluni-card:hover:not(.gluni-card--defeated) .gluni-card-slab {
+/* Never the acting row: its slab is the turn's paper and stays that. */
+.gluni-card:hover:not(.gluni-card--defeated, .gluni-card--active) .gluni-card-slab {
   background:
     linear-gradient(var(--gluni-paper), var(--gluni-paper)) top / 100% 1px no-repeat,
     var(--gluni-ink-2);
@@ -1553,6 +1685,56 @@
   color: var(--gluni-accent);
 }
 
+/* A boss that is delayed or down is delayed or down first (cutline.mjs
+   `cardKind`): the dock and the struck row keep their own boxes, type and, when
+   down, their steel. Restated because the boss rules above come later than
+   those states and several outweigh them; the `:is()` carries the heaviest boss
+   selector, so these hold against every tier and the extra turn. */
+.gluni-card--delayed:is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme:not(.gluni-card--active)) {
+  --gluni-numx: -26px;
+  --gluni-pad: 30px;
+  --gluni-med: 26px;
+  --gluni-strip: 118px;
+  --gluni-bpt: 5px;
+  --gluni-barh: 2px;
+  --gluni-edge: 3px;
+  width: min(262px, 100%);
+}
+
+.gluni-card--delayed:is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme:not(.gluni-card--active)) .gluni-card-surface {
+  min-height: 40px;
+  height: 40px;
+}
+
+.gluni-card--delayed:is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme:not(.gluni-card--active)) h3 { font-size: 11px; }
+.gluni-card--delayed:is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme:not(.gluni-card--active)) .gluni-initiative-badge { font-size: 28px; }
+
+.gluni-card--defeated:not(.gluni-card--active):is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme) {
+  --gluni-accent: var(--gluni-steel);
+  --gluni-numx: -20px;
+  --gluni-pad: 22px;
+  --gluni-med: 20px;
+  --gluni-strip: 84px;
+  --gluni-bpt: 0px;
+  --gluni-barh: 0px;
+  --gluni-edge: 3px;
+  width: min(236px, 100%);
+}
+
+.gluni-card--defeated:not(.gluni-card--active):is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme) .gluni-card-surface {
+  min-height: 28px;
+  height: 28px;
+}
+
+.gluni-card--defeated:not(.gluni-card--active):is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme) h3 { font-size: 11px; }
+.gluni-card--defeated:not(.gluni-card--active):is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme) .gluni-initiative-badge { font-size: 20px; }
+
+/* A struck row is a third of a row tall: a flag over it lands on the numeral
+   above. Steel and the strike already say what it is. */
+.gluni-card--defeated:not(.gluni-card--active) .gluni-card-kicker {
+  display: none;
+}
+
 /* The creature dissolves into the miasma at its edges. Without this mask the
    dread canvas sits under an opaque full-bleed image and can never be seen. */
 .gluni-card--boss .gluni-card-portrait {
@@ -1826,8 +2008,8 @@
 .gluni-card-controls button {
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -1835,7 +2017,7 @@
   background: var(--gluni-ink-0);
   color: var(--gluni-paper);
   cursor: pointer;
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1;
   transition:
     background var(--gluni-d-quick) var(--gluni-ease),
@@ -2242,7 +2424,7 @@
   display: grid;
   gap: 7px;
   box-sizing: border-box;
-  width: 160px;
+  width: 184px;
   padding: 8px;
   color: var(--gluni-white);
   background: color-mix(in srgb, var(--gl-ink-1) 96%, transparent);
@@ -2255,7 +2437,7 @@
 
 .gluni-break-gauge-editor {
   z-index: calc(var(--gl-z-modal) + 1);
-  width: 196px;
+  width: 208px;
   gap: 8px;
   padding: 10px;
   box-shadow:
@@ -2282,9 +2464,9 @@
 .gluni-break-gauge-editor-title,
 .gluni-context-conditions-label {
   color: var(--gluni-text-dim);
-  font-size: 8px;
+  font-size: 11px;
   font-weight: var(--gl-weight-bold);
-  letter-spacing: 0.16em;
+  letter-spacing: 0.1em;
   line-height: 1;
   text-transform: uppercase;
 }
@@ -2337,9 +2519,9 @@
   background: color-mix(in srgb, var(--gl-ink-0) 86%, transparent);
   box-shadow: inset 0 0 0 1px var(--gluni-line);
   font: inherit;
-  font-size: 8px;
+  font-size: 11px;
   font-weight: var(--gl-weight-bold);
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
   line-height: 1;
   cursor: pointer;
   clip-path: polygon(var(--gl-cut-xs) 0, 100% 0, 100% 100%, 0 100%, 0 var(--gl-cut-xs));
@@ -2387,7 +2569,7 @@
   justify-content: flex-start;
   height: 22px;
   color: var(--gluni-condition-hot);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   text-align: left;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gluni-condition) 30%, var(--gluni-line));
 }
@@ -2438,7 +2620,7 @@
 .gluni-token-guard-break.active,
 .gluni-token-break-gauge.active {
   color: var(--gluni-break-hot);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--gluni-break) 60%, transparent);
+  box-shadow: inset 0 0 0 2px var(--gluni-break);
 }
 
 /* ---- Dialogs ------------------------------------------------------------- */
@@ -2484,9 +2666,9 @@
 .gluni-adhoc-field span,
 .gluni-portrait-control span {
   color: var(--gluni-text-dim);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: var(--gl-weight-bold);
-  letter-spacing: 0.12em;
+  letter-spacing: 0.08em;
   line-height: 1;
   text-transform: uppercase;
 }
@@ -2557,7 +2739,7 @@
 .gluni-portrait-config-panel-head span {
   overflow: hidden;
   color: var(--gluni-text-dim);
-  font-size: 8px;
+  font-size: 11px;
   line-height: 1;
   text-overflow: ellipsis;
   text-transform: uppercase;
@@ -2615,7 +2797,7 @@
   color: var(--gluni-white);
   background: rgb(var(--gl-tint-dark) / 0.42);
   font-family: inherit;
-  font-size: 10px;
+  font-size: 11px;
   text-align: right;
 }
 
@@ -2700,8 +2882,10 @@
 
   .gluni-card--boss:not(.gluni-card--active) { width: min(240px, 100%); }
   .gluni-card--boss-supreme:not(.gluni-card--active) { width: min(248px, 100%); }
-  .gluni-card--delayed { width: min(212px, 100%); }
-  .gluni-card--defeated:not(.gluni-card--active) { width: min(196px, 100%); }
+  .gluni-card--delayed,
+  .gluni-card--delayed:is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme:not(.gluni-card--active)) { width: min(212px, 100%); }
+  .gluni-card--defeated:not(.gluni-card--active),
+  .gluni-card--defeated:not(.gluni-card--active):is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme) { width: min(196px, 100%); }
 
   .gluni-card--active .gluni-initiative-badge { font-size: 58px; }
 

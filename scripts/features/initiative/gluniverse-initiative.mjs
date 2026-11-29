@@ -2,7 +2,7 @@ import { createTimeline, stagger, cubicBezier, createMotionOwner, motionDuration
 import { onSocket, emitSocket } from "../../core/socket.mjs";
 import { onThemeChange, scaledMs } from "../../core/theme.mjs";
 import { faceLocator } from "../../core/face-frame.mjs";
-import { CARD_BOX, STRIP_BLEED, CONDITION_CHIP_MAX, cardKind, eyeFrames, hpReading, medallion, medallionKind } from "./cutline.mjs";
+import { CARD_BOX, STRIP_BLEED, CONDITION_CHIP_MAX, cardKind, eyeFrames, hpReading, medallion, medallionKind, stripBoxes } from "./cutline.mjs";
 import { Budget, supersampleFloor } from "../../core/budget.mjs";
 import { Surfaces } from "../../core/gl-surfaces.mjs";
 import { portraitPanels } from "../../core/portrait-panels.mjs";
@@ -1749,9 +1749,12 @@ export class GLUniverseInitiativeOverlay {
       this.reacquireCardDragAfterRender();
     }
 
-    // Measured before animateTurnChange and written after it, so its own read
-    // pass shares this layout instead of paying for a second one.
-    const controlPosition = markupChanged ? this.measureFloatingControls() : null;
+    // Measured and written before animateTurnChange. The move plans from the
+    // rail as it will be drawn, so the fit has to be on the fresh shell first:
+    // planned on an unfitted shell, every card of a fitted rail started its move
+    // from the wrong box. The write costs the move no second layout, because
+    // `--gluni-fit` is registered as non-inherited and only drives a transform.
+    if (markupChanged) this.applyFloatingControls(this.measureFloatingControls());
 
     if (shouldAnimateTurnChange || shouldContinueMove || shouldReflow) {
       this.animateTurnChange(oldRects, {
@@ -1770,7 +1773,6 @@ export class GLUniverseInitiativeOverlay {
       this.playRoundTurn(previousRenderedRound, combat.round ?? null);
       this.playDownStrikes(fallen);
     }
-    this.applyFloatingControls(controlPosition);
     if (arrival) {
       this._arrival = null;
       this.playArrival(arrival.cards, { late: Boolean(arrival.late) });
@@ -1850,7 +1852,7 @@ export class GLUniverseInitiativeOverlay {
     if (!this.announcer) return;
     const round = combat?.round ?? null;
     if (round == null) { this.clearAnnouncement(); return; }
-    const activeName = this.root?.querySelector(".gluni-card--active h3")?.textContent?.trim() || "";
+    const activeName = this.root?.querySelector(".gluni-card--active h3")?.firstChild?.textContent?.trim() || "";
     const text = activeName
       ? formatLocalized("GLUNI.A11y.TurnAnnouncement", { round, name: activeName })
       : formatLocalized("GLUNI.A11y.RoundAnnouncement", { round });
@@ -2100,6 +2102,18 @@ export class GLUniverseInitiativeOverlay {
     const conditionsOverridden = options.delayed || guardBroken || Boolean(dying);
     const conditions = mystery || adhoc || conditionsOverridden ? null : getConditionTags(combatant);
 
+    // A mystery card must not leak that this creature is a boss: the tier is
+    // exactly the kind of thing the party has not learned about it yet.
+    const boss = mystery || adhoc ? null : bossBadge(combatant.actor);
+    const bossTurn = mystery || adhoc ? null : turnMarker(combatant);
+    const defeated = Boolean(combatant.defeated);
+    // The eye band is composed for the boxes this row is really drawn in, on
+    // the edge the rail is really on (cutline.mjs stripBoxes, eyeFrames).
+    const frameFor = {
+      edge: game.settings.get(MODULE_ID, SETTINGS.edge) === "left" ? "left" : "right",
+      boxes: stripBoxes({ boss, bossTurn, delayed: options.delayed, defeated })
+    };
+
     return {
       type: "combatant",
       id: combatant.id,
@@ -2109,7 +2123,7 @@ export class GLUniverseInitiativeOverlay {
       roundOffset: Number(options.roundOffset) || 0,
       mystery,
       gmVisibilityMode: visibility.gmMode,
-      defeated: Boolean(combatant.defeated),
+      defeated,
       disposition,
       adhoc,
       guardBroken,
@@ -2119,15 +2133,13 @@ export class GLUniverseInitiativeOverlay {
       hp: mystery || adhoc ? null : readCombatantHp(combatant),
       dying,
       conditions,
-      // A mystery card must not leak that this creature is a boss: the tier is
-      // exactly the kind of thing the party has not learned about it yet.
-      boss: mystery || adhoc ? null : bossBadge(combatant.actor),
-      bossTurn: mystery || adhoc ? null : turnMarker(combatant),
+      boss,
+      bossTurn,
       name: mystery ? localize("GLUNI.Unknown") : adhoc?.name ?? combatant.name,
       // Held while this combatant's initiative dice are still rolling.
       initiative: this.diceHold.initiativeOf(combatant),
       portrait,
-      portraitFrame: mystery || adhoc ? null : getPortraitFrame(combatant.actor, portrait),
+      portraitFrame: mystery || adhoc ? null : getPortraitFrame(combatant.actor, portrait, frameFor),
       canEndTurn: Boolean(options.active && !game.user.isGM && this.userOwnsCombatant(combatant, game.user))
     };
   }
@@ -2234,7 +2246,7 @@ export class GLUniverseInitiativeOverlay {
         <div class="gluni-card-content">
           <div class="gluni-card-medal gluni-card-medal--${medallionKind(card)}">${medallion(medallionKind(card))}</div>
           <div class="gluni-card-body">
-            <h3>${escapeHTML(card.name)}</h3>
+            <h3>${escapeHTML(card.name)}${card.active ? `<span class="gluni-card-name-over" aria-hidden="true">${escapeHTML(card.name)}</span>` : ""}</h3>
             ${down ? `<span class="gluni-card-mini gluni-card-down">${escapeHTML(localize("GLUNI.Down"))}</span>` : renderCardStat(card)}
             ${down ? "" : renderCardBars(card)}
           </div>
@@ -2339,11 +2351,11 @@ export class GLUniverseInitiativeOverlay {
     return now < this._delayHold.until;
   }
 
-  // The one measured pass for everything the rail places from the screen. Split
-  // in two so the turn change can take the measurement with the rest of its read
-  // pass and leave the write to its write pass: measuring and writing together
-  // put a style invalidation between the fresh markup and the move's own
-  // measurements, which cost the rail a second full layout on every turn.
+  // The one measured pass for everything the rail places from the screen: a
+  // read (this) and a write (applyFloatingControls), which a render runs back to
+  // back before the turn change plans its move. The write is one non-inherited
+  // custom property on the shell (`@property --gluni-fit`), so it restyles the
+  // shell alone and dirties no layout.
   //
   // What it measures is the fit. The rail is a column that grows with the
   // encounter (a long order, a boss, the delayed dock under it), and a row that
@@ -2561,7 +2573,11 @@ export class GLUniverseInitiativeOverlay {
     // costs one layout rather than one per card.
     const slotOf = new Map(items.map((item, index) => [item, index]));
     for (const [item, from] of pairs) {
-      if (sendsActiveAround && from.active && from.node && !item.classList.contains("gluni-card--active")) {
+      // A card coming back from the dock goes round the same way. Morphed, it
+      // rose from under the stack to its slot straight across every card
+      // between them.
+      const undocked = Boolean(from.docked && from.node && !item.closest(".gluni-delayed-list"));
+      if (undocked || (sendsActiveAround && from.active && from.node && !item.classList.contains("gluni-card--active"))) {
         exiting.push(from);
         rejoining.add(item);
         enterItems.push(item);
@@ -4679,7 +4695,8 @@ const MAGIC_EASE = cubicBezier(0.45, 0, 0.12, 1);
  *
  *   0    the old card's TURN tag, top rule, slashes and chips retract (tap)
  *   0    the old card leaves through the screen edge at its active size (quick)
- *   0    paper flash on the card taking the turn, 0.55 to 0 (brisk)
+ *   0    paper flash on the card taking the turn, 0.8 to 0 (brisk); under it
+ *        paper floods the slab from the cut (quick) and its type turns to ink
  *   70   that card grows: offset, width, height, numeral, name, HP, medallion
  *        and strip, as real lengths and font sizes (swift, sharp)
  *   70   every other row travels to its slot, 14 ms a slot (swift, sharp)
@@ -4777,6 +4794,11 @@ const CHIP_DROP = 6;
 // The mask pair always resolves (auto frames set it, others inherit the crop point), and must
 // travel with the art or an auto-framed boss's mask snaps ahead of its portrait.
 const PORTRAIT_VARS = ["--gluni-portrait-x", "--gluni-portrait-y", "--gluni-portrait-scale", "--gluni-portrait-mask-x", "--gluni-portrait-mask-y"];
+// Where the crop is read, primed and tweened: the art itself. The sheet states
+// the pair on the card and the art inherits it, so an inline value on the art
+// wins, and a frame of the crop restyles one element. Written on the card it
+// restyled every node of the slab, every frame the band opened.
+const PORTRAIT_NODE = ".gluni-card-portrait";
 // Units for PORTRAIT_VARS, in the same order. Both halves of the write pass
 // state the same values, so they read them from one place.
 const PORTRAIT_UNITS = ["%", "%", "", "%", "%"];
@@ -4807,6 +4829,7 @@ function readGeometryVars(style) {
 function captureMagicSnapshot(item) {
   const style = getComputedStyle(item);
   const surface = item.querySelector(":scope > .gluni-card-surface");
+  const art = surface?.querySelector(PORTRAIT_NODE);
   const fonts = {};
   if (surface) {
     for (const selector of MAGIC_FONT_PARTS) {
@@ -4821,7 +4844,8 @@ function captureMagicSnapshot(item) {
     surface: surface?.getBoundingClientRect() ?? null,
     labels: item.querySelector(":scope > .gluni-card-condition-labels")?.getBoundingClientRect() ?? null,
     active: item.classList.contains("gluni-card--active"),
-    portrait: readPortraitVars(style),
+    docked: Boolean(item.closest(".gluni-delayed-list")),
+    portrait: readPortraitVars(art ? getComputedStyle(art) : style),
     geometry: readGeometryVars(style),
     fonts
   };
@@ -4886,9 +4910,11 @@ function planMagicMove(item, from) {
   };
 
   const style = getComputedStyle(item);
-  const portrait = readPortraitVars(style);
+  const art = surface.querySelector(PORTRAIT_NODE);
+  const portrait = art ? readPortraitVars(getComputedStyle(art)) : null;
   if (portrait && from.portrait && portrait.some((value, i) => !near(value, from.portrait[i], 0.01))) {
     plan.portrait = [from.portrait, portrait];
+    plan.art = art;
   }
 
   const geometry = readGeometryVars(style);
@@ -4914,6 +4940,7 @@ function planMagicMove(item, from) {
       for (const node of surface.querySelectorAll(spec.selector)) plan.chrome.push({ node, spec });
     }
     plan.flash = surface.querySelector(".gluni-card-flash");
+    plan.flood = surface.querySelector(".gluni-card-slab");
     plan.chips = labels;
   } else if (labels && from.labels) {
     const now = labels.getBoundingClientRect();
@@ -4921,6 +4948,10 @@ function planMagicMove(item, from) {
     const ly = (from.labels.top - now.top) / k;
     if (!near(lx, 0, 0.5) || !near(ly, 0, 0.5)) plan.labels = { node: labels, dx: lx, dy: ly };
   }
+
+  // A card giving the turn up without leaving (a step back, a delayed card
+  // returning over it) hands its paper back the way it came: toward the cut.
+  if (plan.leavingTurn) plan.ebb = surface.querySelector(".gluni-card-slab");
 
   const still = near(plan.dx, 0, 0.5) && near(plan.dy, 0, 0.5)
     && near(plan.w0, plan.w1, 0.5) && near(plan.h0, plan.h1, 0.5);
@@ -4979,7 +5010,7 @@ function primeMagicMove(plan, { beats = true } = {}) {
 
   if (plan.portrait) {
     const [a] = plan.portrait;
-    PORTRAIT_VARS.forEach((name, i) => prime(item, name, `${a[i]}${PORTRAIT_UNITS[i]}`));
+    PORTRAIT_VARS.forEach((name, i) => prime(plan.art, name, `${a[i]}${PORTRAIT_UNITS[i]}`));
   }
 
   if (plan.geometry) {
@@ -4994,12 +5025,15 @@ function primeMagicMove(plan, { beats = true } = {}) {
     prime(node, "transform", `translate(${dx}px, ${dy}px)`);
   }
 
+  if (plan.ebb) prime(plan.ebb, "--gluni-flood", "1");
+
   // Without the beat list (a re-plan of a live move) the chrome is simply there.
   if (plan.entering && beats) {
     for (const { node, spec } of plan.chrome) {
       prime(node, spec.prop, "0");
       if (spec.slide) prime(node, "--gluni-slide", `${-TAG_SLIDE}px`);
     }
+    if (plan.flood) prime(plan.flood, "--gluni-flood", "0");
     if (plan.chips) {
       prime(plan.chips, "opacity", "0");
       prime(plan.chips, "transform", `translateY(${-CHIP_DROP}px)`);
@@ -5059,8 +5093,8 @@ function tweenMagicMove(timeline, plan, timing) {
     PORTRAIT_VARS.forEach((name, i) => {
       props[name] = [`${a[i]}${PORTRAIT_UNITS[i]}`, `${b[i]}${PORTRAIT_UNITS[i]}`];
     });
-    if (crop) tween(item, props, crop.start, crop.length, crop.ease);
-    else tween(item, props);
+    if (crop) tween(plan.art, props, crop.start, crop.length, crop.ease);
+    else tween(plan.art, props);
   }
 
   for (const { part, from, to } of plan.fonts) {
@@ -5072,11 +5106,18 @@ function tweenMagicMove(timeline, plan, timing) {
     tween(node, { x: [dx, 0], y: [dy, 0] });
   }
 
+  if (plan.ebb) tween(plan.ebb, { "--gluni-flood": ["1", "0"] }, start, ms(BEAT.quick), CUT_EASE.ease);
+
   if (plan.flash && flash !== null) {
     tween(plan.flash, { opacity: [FLASH_PEAK, 0] }, flash, ms(BEAT.brisk), CUT_EASE.ease);
   }
 
   if (!plan.entering || chrome === null) return;
+  // Paper floods the slab from the cut, under the flash: the card is the turn
+  // before it has finished growing.
+  if (plan.flood) {
+    tween(plan.flood, { "--gluni-flood": ["0", "1"] }, flash ?? start, ms(BEAT.quick), CUT_EASE.ease);
+  }
   // The landing, beat by beat. The tag's slide is the move's only overshoot.
   for (const { node, spec } of plan.chrome) {
     const at = chrome + (spec.beat === "rule" ? 0 : ms(TURN_BEATS[spec.beat]));
@@ -5088,18 +5129,18 @@ function tweenMagicMove(timeline, plan, timing) {
   }
 }
 // The paper flash on the card taking the turn, at its brightest.
-const FLASH_PEAK = 0.55;
+const FLASH_PEAK = 0.8;
 
 // Strips a mid-move card clone back to its stylesheet look.
 function clearMagicStyles(card) {
   card.classList.remove("gluni-card--morphing", "gluni-anime-motion");
-  for (const prop of ["height", "z-index", "opacity", "--gluni-flip-x", "--gluni-flip-y", ...PORTRAIT_VARS, ...GEOMETRY_VARS]) {
+  for (const prop of ["height", "z-index", "opacity", "--gluni-flip-x", "--gluni-flip-y", ...GEOMETRY_VARS]) {
     card.style.removeProperty(prop);
   }
   const surface = card.querySelector(":scope > .gluni-card-surface");
   if (surface) surface.removeAttribute("style");
   const chrome = MAGIC_ACTIVE_CHROME.map(spec => spec.selector);
-  for (const selector of [...MAGIC_FONT_PARTS, ...chrome, ".gluni-card-flash"]) {
+  for (const selector of [...MAGIC_FONT_PARTS, ...chrome, ".gluni-card-flash", ".gluni-card-slab", PORTRAIT_NODE]) {
     card.querySelectorAll(selector).forEach(node => node.removeAttribute("style"));
   }
   card.querySelector(":scope > .gluni-card-condition-labels")?.removeAttribute("style");
@@ -5116,7 +5157,7 @@ function clearMagicStyles(card) {
  */
 function nameFit(name) {
   const length = String(name ?? "").length;
-  return length > 19 ? "xlong" : length > 13 ? "long" : "short";
+  return length > 16 ? "xlong" : length > 12 ? "long" : "short";
 }
 
 function readCombatantHp(combatant) {
@@ -5151,9 +5192,10 @@ function renderCardStat(card) {
     `<span class="gluni-card-mini${modifier ? ` gluni-card-mini--${modifier}` : ""}">${escapeHTML(text)}</span>`;
   if (card.mystery) return `<div class="gluni-card-stat">${mini(localize("GLUNI.Hp.NoReading"))}</div>`;
   if (card.dying) {
+    // The track alone: the flag already prints the value, and the pips carry
+    // both it and the maximum (with an aria label of their own).
     const pips = card.dying.kind === "deathsaves" ? renderDeathSavePips(card.dying) : renderDyingPips(card.dying);
-    const count = card.dying.kind === "deathsaves" ? "" : mini(`${card.dying.value} / ${card.dying.max}`, "dying");
-    return `<div class="gluni-card-stat gluni-card-stat--dying">${pips}${count}</div>`;
+    return `<div class="gluni-card-stat gluni-card-stat--dying">${pips}</div>`;
   }
   const turns = bossTurns(card);
   if (turns) {
@@ -5614,7 +5656,7 @@ function renderPortraitConfigPanel(mode, label, values, portrait, actorName) {
         <div class="gluni-card-accent" aria-hidden="true"></div>
         <div class="gluni-card-content">
           <div class="gluni-card-medal gluni-card-medal--friendly">${medallion("friendly")}</div>
-          <div class="gluni-card-body"><h3>${escapeHTML(actorName)}</h3></div>
+          <div class="gluni-card-body"><h3>${escapeHTML(actorName)}${mode === "expanded" ? `<span class="gluni-card-name-over" aria-hidden="true">${escapeHTML(actorName)}</span>` : ""}</h3></div>
         </div>
         ${mode === "expanded" ? `<div class="gluni-card-sheen" aria-hidden="true"></div>` : ""}
         <span class="gluni-initiative-badge">18</span>
@@ -5997,10 +6039,10 @@ function readPortraitConfigForm(html) {
  * locator; failing that (the art has not been analysed yet), null, which leaves the stylesheet's
  * default band in charge.
  */
-function getPortraitFrame(actor, portrait = actor?.img) {
+function getPortraitFrame(actor, portrait = actor?.img, frameFor = {}) {
   const stored = actor?.getFlag?.(MODULE_ID, FLAGS.portraitFrame);
   if (stored && typeof stored === "object") return normalizePortraitFrame(stored);
-  return autoPortraitFrame(portrait);
+  return autoPortraitFrame(portrait, frameFor);
 }
 
 const autoFramePending = new Set();
@@ -6011,7 +6053,7 @@ const autoFramePending = new Set();
  * top of the art when it found nothing. Null until the image has been analysed; the tracker
  * re-renders when that lands, whatever it found, because every answer has a frame of its own.
  */
-function autoPortraitFrame(portrait) {
+function autoPortraitFrame(portrait, frameFor = {}) {
   if (!portrait || portrait === FALLBACK_PORTRAIT) return null;
   const entry = faceLocator.peek(portrait);
   if (entry === undefined) {
@@ -6024,7 +6066,7 @@ function autoPortraitFrame(portrait) {
     }
     return null;
   }
-  const frames = eyeFrames(entry, { dpr: Math.max(1, Number(globalThis.devicePixelRatio) || 1) });
+  const frames = eyeFrames(entry, { ...frameFor, dpr: Math.max(1, Number(globalThis.devicePixelRatio) || 1) });
   return frames ? { ...frames, auto: true } : null;
 }
 

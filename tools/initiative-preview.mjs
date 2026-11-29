@@ -15,7 +15,8 @@
  *
  * The page exposes `__initiativeStep(delta)` and `__initiativeInterrupt()` for
  * headless drivers; the latter re-renders mid-move, which must continue from
- * where every layer is rather than snapping.
+ * where every layer is rather than snapping. `__initiativeReturn()` brings the
+ * delayed card back as the acting one (with `?delayed=1`).
  *
  * States: `?states=1` starts with a guard break, a dying creature and a boss.
  * `?states=all` adds conditions, a delayed card, an ad hoc entry, a defeated
@@ -141,13 +142,18 @@ globalThis.ui = { notifications: { warn: console.warn, error: console.error } };
 globalThis.foundry = { applications: { api: {} } };
 
 const { GLUniverseInitiativeOverlay } = await import("/scripts/features/initiative/gluniverse-initiative.mjs");
-const { eyeFrames, hpTone } = await import("/scripts/features/initiative/cutline.mjs");
+const { eyeFrames, hpTone, stripBoxes } = await import("/scripts/features/initiative/cutline.mjs");
 const COUNT = Math.max(2, Number(params.get("count")) || 6);
 const COMBATANTS = ${JSON.stringify(COMBATANTS)}.slice(0, COUNT);
 const DELAYED_CAST = ${JSON.stringify(DELAYED_CAST)};
 // The eye band, exactly as the rail's autoPortraitFrame makes it from a
 // face-frame entry; and a reading as hpReading hands it over.
-const frameOf = c => { const f = c.entry ? eyeFrames(c.entry, { dpr: devicePixelRatio || 1 }) : null; return f ? { ...f, auto: true } : null; };
+// as: the card's own state (boss, delayed, defeated): the band is composed for
+// the box that row draws in, on the edge the rail is on, as buildCombatantCard does.
+const frameOf = (c, as = {}) => {
+  const f = c.entry ? eyeFrames(c.entry, { dpr: devicePixelRatio || 1, edge: document.querySelector("#edge").value, boxes: stripBoxes(as) }) : null;
+  return f ? { ...f, auto: true } : null;
+};
 const hpOf = (c, hidden) => !c.hp ? (c.hpHidden || hidden ? { hidden: true } : null)
   : { value: c.hp[0], max: c.hp[1], ratio: c.hp[0] / c.hp[1], tone: hpTone(c.hp[0] / c.hp[1]) };
 const visible = () => { const v = document.querySelector("#window").value; return v === "all" ? COMBATANTS.length : Number(v); };
@@ -176,7 +182,7 @@ const gmModes = isGM ? { f: "hidden", e: "mystery" } : {};
 let turn = 0;
 let tick = 0;
 let lastRound = 0;
-const N = COMBATANTS.length;
+let N = COMBATANTS.length;
 
 function railFor(total) {
   const current = total % N;
@@ -192,15 +198,17 @@ function railFor(total) {
       list.push({ type: "separator", key: "separator:" + (round + offset) + ":offset:" + offset, round: round + offset });
     }
     const mystery = Boolean(c.mystery) && !isGM;
+    const boss = states.boss.has(c.id) || c.boss ? { tier: c.boss?.tier ?? "greater", turns: c.boss?.turns ?? 2 } : null;
+    const defeated = Boolean(c.defeated ?? extras[c.id]?.defeated);
     list.push({
       type: "combatant", id: c.id, key: "combatant:" + c.id + ":round:" + offset, active: i === 0, next: i === 1, delayed: false,
       roundOffset: offset, mystery, gmVisibilityMode: gmModes[c.id] ?? "auto", defeated: false,
       disposition: mystery ? "secret" : c.disposition, adhoc: null, guardBroken: states.break.has(c.id),
       breakGauge: allStates && c.id === "b" ? { value: 2, max: 3, mode: "segmented", ratio: 2 / 3 } : null,
       dying: states.dying.has(c.id) ? { kind: "pf2e", value: 2, max: 4, severity: "high", stable: false } : null,
-      conditions: c.conditions ?? null, boss: states.boss.has(c.id) || c.boss ? { tier: c.boss?.tier ?? "greater", turns: c.boss?.turns ?? 2 } : null, bossTurn: null, name: mystery ? localize("GLUNI.Unknown") : c.name,
+      conditions: c.conditions ?? null, boss, bossTurn: null, name: mystery ? localize("GLUNI.Unknown") : c.name,
       initiative: c.initiative, portrait: mystery ? null : c.portrait,
-      portraitFrame: mystery ? null : frameOf(c), hp: mystery ? null : hpOf(c, c.disposition === "hostile" && !isGM),
+      portraitFrame: mystery ? null : frameOf(c, { boss, defeated }), hp: mystery ? null : hpOf(c, c.disposition === "hostile" && !isGM),
       canEndTurn: i === 0 && c.disposition === "friendly",
       ...(c.dying ? { dying: c.dying } : {}), ...(c.guardBroken ? { guardBroken: true } : {}), ...(c.defeated ? { defeated: true } : {}),
       ...(extras[c.id] ?? {})
@@ -215,7 +223,8 @@ function railFor(total) {
   const delayed = DELAYED.map(c => ({ type: "combatant", id: c.id, key: "combatant:" + c.id + ":round:0", active: false, delayed: true,
     roundOffset: 0, mystery: false, gmVisibilityMode: "auto", defeated: false, disposition: c.disposition, adhoc: null,
     guardBroken: false, breakGauge: null, dying: null, conditions: null, boss: null, bossTurn: null, name: c.name,
-    initiative: c.initiative, portrait: c.portrait, portraitFrame: frameOf(c), hp: hpOf(c, false), canEndTurn: false }));
+    initiative: c.initiative, portrait: c.portrait, portraitFrame: frameOf(c, { delayed: true, boss: c.boss ?? null, defeated: Boolean(c.defeated) }), hp: hpOf(c, false), canEndTurn: false,
+    ...(c.boss ? { boss: c.boss } : {}), ...(c.defeated ? { defeated: true } : {}) }));
   return { list, round, delayed, order: { index: current + 1, count: N } };
 }
 
@@ -233,9 +242,8 @@ function render(animate, turnAdvanced = true) {
   overlay._railMotion.clear();
   root.innerHTML = markup;
   // The same read and write the feature's render makes after a rebuild.
-  const placement = overlay.measureFloatingControls();
+  overlay.applyFloatingControls(overlay.measureFloatingControls());
   if (animate) overlay.animateTurnChange(snapshots, { edge, roundDelta: Math.max(0, round - lastRound), turnAdvanced });
-  overlay.applyFloatingControls(placement);
   if (animate) overlay.playRoundTurn(lastRound, round);
   overlay.lastActiveKey = list.find(item => item.active)?.key ?? null;
   lastRound = round;
@@ -243,6 +251,16 @@ function render(animate, turnAdvanced = true) {
 
 window.__initiativeStep = delta => { turn = Math.max(0, turn + delta); render(true, delta > 0); };
 window.__initiativeInterrupt = () => { tick++; render(true); };
+// A delayed card comes back as the acting one (the rail's Return): it leaves the
+// dock through the screen edge and enters at the top, never across the stack.
+window.__initiativeReturn = () => {
+  const card = DELAYED.shift();
+  if (!card) return false;
+  COMBATANTS.splice(turn % N, 0, card);
+  N = COMBATANTS.length;
+  render(true, false);
+  return true;
+};
 // Pause the live move and park it at a fraction of its length (0..1). The
 // screen-edge exits run on their own timeline, so they are parked at the same
 // moment in milliseconds.

@@ -754,7 +754,15 @@ box with nothing reported.
 { eyes: true })` at `EYE_FRAMES`, widened rather than enlarged past
 `MAX_UPSCALE`, and run on into the strip's bleed. A hand-set `init.portraitFrame`
 flag still wins. The same two numbers on every row are what keep the eye line
-level down the rail.
+level down the rail, and they only do that when the band is composed for the box
+the row is really drawn in: `stripBoxes(card)` picks the row's resting and
+acting boxes (a boss by tier, the dock, a struck row, in `cardKind`'s order) and
+`eyeFrames` takes them with the rail's `edge`. On a left rail the bleed and the
+cut swap sides and the art is never mirrored, so the crop moves instead. A
+boss's mask centre is stated before the portrait's `scale()`, where the sheet
+applies it; stated as drawn it lands `scale` times too far and fades the face.
+The sheet keeps `cardKind`'s order too: a delayed or fallen boss takes that
+row's box (the `:is()` block after the boss rules), and the test pins it.
 
 **Hit points are read through `hpReading()`**, and a viewer who may not have
 them is handed `{ hidden: true }` with no number in it: a GM, an Observer, or a
@@ -773,17 +781,27 @@ turn is a new element already at its active size; scaling that element from its
 old box (the obvious FLIP) squashes the eyes and the type and reads as a
 cross-fade. Instead the row is locked at its final height, the surface is lifted
 out of flow and its real width, height and offset are tweened, the eye crop is
-its own variables (`--gluni-portrait-x/-y/-scale`), the slab's inner lengths
+its own variables (`--gluni-portrait-x/-y/-scale`, primed and tweened on the
+art itself: on the card they restyle the whole slab every frame), the slab's inner lengths
 are `GEOMETRY_VARS`, and type is tweened as a font size (`MAGIC_FONT_PARTS`).
 The beats are one cue list, `TURN_BEATS`, every duration a row of `BEAT`: the
 active chrome (TURN tag, top rule, slashes) draws through `--gluni-draw`, and
-the tag carries the move's only overshoot. Snapshots pair by key and then by
+the tag carries the move's only overshoot. The acting slab is paper with ink
+type on it (`--gluni-turn-*`, ADR 0019); the move floods it from the cut
+through `--gluni-flood` under the flash, and the acting name is set twice
+(`.gluni-card-name-over`) so it turns to paper where it crosses onto the art.
+Anything that reads the acting name reads the heading's first text node. Snapshots pair by key and then by
 combatant id, because keys carry the round offset and the card that just acted
 always comes back under a new one. That card is the one exception to the morph:
 when the turn advances (stepping back only slides it down a slot) it leaves
 through the nearest screen edge, out before the next card rises into its slot,
 and re-enters at its new slot, and every card that joins or leaves the rail does
 the same, so a card only ever appears or disappears at the edge of the screen.
+A card coming back from the dock goes round through the edge the same way,
+never up across the stack. The rail's fit (`--gluni-fit`) is written on the
+fresh shell before the move plans, or every card of a fitted rail starts from
+the wrong box; it is registered non-inherited (`@property`), so that write
+restyles the shell alone.
 Cleanup restores the primed inline values and flushes them *before* dropping
 `gluni-card--morphing`, or the surface's own `min-height` transition replays
 from the primed 0.
