@@ -1755,208 +1755,246 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kwheel, .gph-ktro, .gph-kpat { list-style: none; margin: 0; padding: 0; }
 @keyframes gph-kdeal { from { opacity: 0; translate: 0 8px; } }
 
-/* ── the breech ── the chamber's panel (kits/view.mjs AMMO): the weapon's
-   action from the side, risen out of the gauge and standing on it. The bolt
-   is drawn back on the left, a drum of cartridges turns through the feed way,
-   the chamber is on the right. It is an object and not a window: no title
-   bar, the vitals' left edge, as wide as it needs.
+/* ── the breech ── the chamber's panel (kits/view.mjs AMMO): a rail drawer
+   that rises over the gauge, built from the rail's own parts. At its head
+   the chamber, a slab with the round in it; under it the rack, a rail row
+   per kind of round with its count; the gate frames the chosen row. No
+   drum, no bolt, no lever (the owner, 2026-11-30): the feel is the press
+   and its answer, the travel, the snap, the count and the sound.
 
-   Everything that moves is a transform or an opacity. The drum's poses are
-   written inline (kits/breech.mjs drumPose) and travel as transitions, so a
-   turn begun mid-turn carries on; a load's two stages are poses too
-   (`data-stage`), so backing out of one is the same transition run home.
-   Only the seat, which PF2e's answer starts, is a keyframe: its steps hang
-   off one length, `--gph-kseat`, at `--gph-klock` of the way through, which
-   drive.mjs writes from kits/breech.mjs RELOAD (the sounds read the same). */
-.gph-drawer.is-bare { right: auto; left: calc(var(--gph-pw) + 24px); bottom: calc(var(--gph-h) + 37px); width: 712px; overflow: visible; min-width: 0; max-width: none;
-  transform-origin: 6% 100%; animation: none; background: none; box-shadow: none; clip-path: none; filter: drop-shadow(0 18px 28px var(--gl-is-shade)); }
-/* no plate: the breech is the object. What lies behind it is the map, held
-   back by a pool of shade so the breech reads on parchment as on a dungeon. */
-.gph-drawer.is-bare::before { content: ""; position: absolute; inset: -34px -40px -8px -16px; z-index: -1; pointer-events: none;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--gph-ink-0) 74%, transparent) 30%, color-mix(in srgb, var(--gph-ink-0) 52%, transparent) 55%, color-mix(in srgb, var(--gph-ink-0) 22%, transparent) 78%, transparent); }
-/* lifted out of the gauge and into the hands */
-.gph-drawer.is-bare:has(.is-rising) { animation: gph-brise var(--gl-d-swift) var(--gl-ease) both; }
-@keyframes gph-brise { from { opacity: 0; transform: translate3d(-18px, 54px, 0) rotate(-5deg) scale(0.86); } 40% { opacity: 1; } }
-.gph-drawer.is-bare.is-closing { animation: gph-bsink calc(var(--gl-d-slow) * 0.28) var(--gl-exit) forwards; }
-@keyframes gph-bsink { 60% { opacity: 1; } to { opacity: 0; transform: translate3d(-12px, 58px, 0) rotate(-3deg) scale(0.84); } }
+   Everything that moves is a transform or an opacity. The gate travels on
+   one variable (`--gph-bat`, the chosen row, drive.mjs bindBreech); a
+   load's two stages are poses (`data-stage`) carried by transitions, so
+   backing out of one is the same transition run home. Only the seat, which
+   PF2e's answer starts, is a keyframe: its steps hang off one length,
+   `--gph-kseat`, at `--gph-klock` of the way through, which drive.mjs
+   writes from kits/breech.mjs RELOAD (the sounds read the same). */
+.gph-drawer:has(.gph-breech) { right: auto; left: calc(var(--gph-pw) + 6px); bottom: calc(var(--gph-h) + 40px); width: 320px; min-width: 0; max-width: 320px; transform-origin: 0 100%; }
+/* it rises once, on the draw that opened it: PF2e's changes redraw it in place */
+.gph-drawer:has(.gph-breech:not(.is-rising)) { animation: none; }
+.gph-drawer:has(.gph-breech) .gph-dbody { max-height: none; overflow: visible; padding: 8px 10px 10px; }
+/* it goes back into the gauge on the snap's rebound, over land − sink */
+.gph-drawer:has(.gph-breech).is-closing { animation: gph-bsink calc(var(--gl-d-slow) * 0.28) var(--gl-exit) forwards; }
+@keyframes gph-bsink { to { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.97); } }
 
-/* the action's measures: where the drum and the chamber stand, and so how
-   far a round is fed (half way) and how far the bolt runs behind it
-   (drive.mjs reads `--gph-bfeed` and `--gph-bgap` for a pushed round).
-   Form, not material: each part is the rail's inks in hard bands, a lit
-   edge, the body and a shade band, as a cel is shaded, never a turned-metal
-   ramp. The feel is in how it moves and sounds. The one hue is the kit's
-   tone, on the bullets and the feed way; the round in hand is paper. */
-.gph-breech { --gph-bfeed: 137px; --gph-bhome: 274px; --gph-bgap: 26px;
-  --gph-bcold: linear-gradient(to bottom, var(--gph-ink-5) 0 2px, var(--gph-ink-3) 2px 62%, var(--gph-ink-2) 62%);
-  --gph-bhand: linear-gradient(to bottom, var(--gph-text) 0 2px, var(--gph-paper) 2px 62%, color-mix(in srgb, var(--gph-paper) 80%, var(--gph-ink-0)) 62%);
-  --gph-blead: linear-gradient(to bottom, color-mix(in srgb, var(--gph-kt) 55%, var(--gph-paper)) 0 24%, var(--gph-kt) 24% 64%, color-mix(in srgb, var(--gph-kt) 70%, var(--gph-ink-0)) 64%);
-  --gph-bmetal: linear-gradient(to bottom, var(--gph-ink-6) 0 3px, var(--gph-ink-5) 3px 58%, var(--gph-ink-4) 58%); }
-.gph-breech { --gph-kseat: var(--gl-d-slow); display: block; }
+/* the rack's measures: a row is 28px on a 30px pitch (kits/breech.mjs
+   RACK.pitch), row 0 stands `--gph-brow0` under the chamber's seat, and the
+   mouth, where a presented round waits half inside the slab, `--gph-bmouth`
+   under it. The tag column on the right holds the counts and the stamps.
+   Form, not material: the round in hand is paper in hard bands (a lit edge,
+   the body, a shade band), the rest is the rail's inks; the one hue is the
+   kit's tone, on the gate, the chamber's lip and the round's pip. */
+.gph-breech { --gph-bpitch: 30px; --gph-brow0: 42px; --gph-bmouth: 18px; --gph-btag: 80px;
+  --gph-bhand: linear-gradient(to bottom, var(--gph-text) 0 1px, var(--gph-paper) 1px 70%, color-mix(in srgb, var(--gph-paper) 82%, var(--gph-ink-0)) 70%);
+  --gph-kseat: var(--gl-d-slow); display: block; }
+.gph-baction { position: relative; }
 
-.gph-baction { position: relative; height: 210px; }
-/* the drum: a rotary magazine about a level axis, drawn as a rail plate.
-   The turn is in the rounds (kits/breech.mjs drumPose squeezes and fades
-   each one as it goes round), not in shading. */
-.gph-bdrum { position: absolute; left: 150px; width: 260px; top: 0; bottom: 0; outline: none; touch-action: none; cursor: ns-resize; user-select: none; -webkit-user-select: none;
-  background: var(--gph-ink-1); box-shadow: inset 0 1px 0 var(--gph-line-2), inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-sm); }
-.gph-bdrum .gph-dnone { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 0 12px; text-align: center; }
-.gph-bround { position: absolute; left: 8px; width: 244px; top: 50%; height: 38px; min-height: 38px; max-height: 38px; margin-top: -19px; cursor: inherit;
-  transition: transform var(--gl-d-brisk) var(--gl-ease), opacity var(--gl-d-brisk) var(--gl-ease); }
-.gph-bround.is-sel { cursor: grab; }
-.gph-bround:focus-visible { outline: none; }
-
-/* a cartridge: the rim, the case with its kind stamped on it, the
-   shoulder, the bullet in the kit's tone. The one in the feed way is the
-   paper slab, the thing in your hand; the rest are ink, waiting. */
-.gph-bshell { display: flex; align-items: stretch; width: 244px; height: 38px; transition: transform var(--gl-d-brisk) var(--gl-ease-sharp), opacity var(--gl-d-quick) var(--gl-ease); }
-.gph-brim { flex: none; width: 7px; margin-right: 3px; background: var(--gph-bcold); }
-.gph-bcase { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 0 7px 0 6px; color: var(--gph-text); background: var(--gph-bcold); }
-.gph-bcase img, .gph-bcase .gph-ic { flex: none; width: 24px; height: 24px; object-fit: contain; }
-.gph-bcase b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gl-is-t-lead); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; line-height: 38px; }
-.gph-bcase em { margin-left: auto; flex: none; font-style: normal; font-family: var(--gph-num); font-size: var(--gl-is-t-lead); font-variant-numeric: tabular-nums; }
-.gph-bneck { flex: none; width: 12px; background: var(--gph-bcold); clip-path: polygon(0 0, 100% 19%, 100% 81%, 0 100%); }
-.gph-btip { flex: none; align-self: center; width: 36px; height: 62%; border-radius: 0 100% 100% 0 / 0 50% 50% 0; background: var(--gph-blead); }
-.gph-bdrum .gph-bround:not(.is-sel) .gph-btip { opacity: 0.6; }
-.gph-bround.is-sel :is(.gph-bcase, .gph-bneck, .gph-brim), .gph-bseat :is(.gph-bcase, .gph-bneck, .gph-brim) { background: var(--gph-bhand); }
-.gph-bround.is-sel .gph-bcase, .gph-bseat .gph-bcase { color: var(--gph-on-slab); }
-.gph-bround.is-out :is(.gph-bcase, .gph-bneck, .gph-brim) { background: none; }
-.gph-bround.is-out .gph-bcase { color: var(--gph-dim); outline: 1px dashed var(--gph-line-2); outline-offset: -1px; }
-.gph-bround.is-out .gph-brim { box-shadow: none; outline: 1px dashed var(--gph-line-2); outline-offset: -1px; }
-.gph-bround.is-out .gph-btip { opacity: 0.25; }
-.gph-bround.is-out img { opacity: 0.4; filter: grayscale(1); }
-
-/* the drum's shade, in two hard bands top and bottom, so a round going
-   round goes into the dark; and the feed way cut in its wall, two lips in
-   the tone on the row a press loads */
-.gph-bgate { position: absolute; inset: 0; z-index: 11; pointer-events: none; clip-path: var(--gph-clip-sm);
-  background: linear-gradient(to bottom, var(--gph-ink-0) 0 9%, color-mix(in srgb, var(--gph-ink-0) 55%, transparent) 9% 24%, transparent 24% 76%, color-mix(in srgb, var(--gph-ink-0) 55%, transparent) 76% 91%, var(--gph-ink-0) 91%); }
-.gph-bgate::before, .gph-bgate::after { content: ""; position: absolute; top: 50%; height: 52px; margin-top: -26px; width: 10px; border: 3px solid var(--gph-kt-line); transition: border-color var(--gl-d-quick) var(--gl-ease); }
-.gph-bgate::before { left: -3px; border-right: 0; }
-.gph-bgate::after { right: -3px; border-left: 0; }
-.gph-breech[data-armed] .gph-bgate::before, .gph-breech[data-armed] .gph-bgate::after,
-.gph-bdrum:focus-visible .gph-bgate::before, .gph-bdrum:focus-visible .gph-bgate::after { border-color: var(--gph-kt); }
-
-/* the chamber: a block with the weapon's name stamped on it and the
-   chamber cut into it, open toward the drum. It ends where it ends: no
-   barrel leaves it. */
-.gph-bchamber { position: absolute; left: 414px; width: 290px; top: 50%; height: 92px; margin-top: -46px; isolation: isolate; }
-/* the block is a layer of its own: its cut corner on the box would cut the round off as it comes in from the drum */
-.gph-bchamber::after { content: ""; position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(to bottom, var(--gph-ink-3) 0 3px, var(--gph-ink-2) 3px 72%, var(--gph-ink-1) 72%); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip); }
-.gph-bchamber::before { content: ""; position: absolute; left: 0; right: 18px; top: 24px; bottom: 24px; background: var(--gph-ink-0);
-  box-shadow: inset 0 0 0 1px var(--gph-line); }
-.gph-bstamp { position: absolute; left: 12px; top: 1px; height: 23px; display: flex; align-items: center; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.22em; text-transform: uppercase; color: var(--gph-dim); white-space: nowrap; }
-.gph-bseat, .gph-bghost { position: absolute; left: 18px; top: 27px; width: 244px; height: 38px; min-height: 38px; max-height: 38px; padding: 0; z-index: 12; }
-.gph-bseat:is(button) { cursor: grab; }
+/* the chamber: a well in the slab's ink, its lip at the mouth in the tone */
+.gph-bchamber { position: relative; height: 40px; isolation: isolate; background: var(--gph-ink-0);
+  box-shadow: inset 0 1px 0 var(--gph-line-2), inset 0 0 0 1px var(--gph-line), inset 0 -2px 0 var(--gph-kt-line); clip-path: var(--gph-clip-sm);
+  transition: box-shadow var(--gl-d-quick) var(--gl-ease); }
+.gph-bseat, .gph-bghost { position: absolute; left: 6px; right: var(--gph-btag); top: 6px; height: 28px; min-height: 28px; max-height: 28px; padding: 0; z-index: 2; }
+.gph-bseat:is(button) { cursor: pointer; }
 .gph-bseat:is(button):focus-visible { outline-offset: 2px; }
 .gph-bghost { opacity: 0; pointer-events: none; }
-/* a drawn case: ink, nothing stamped on it */
+.gph-bghost .gph-bshell { background: none; box-shadow: inset 0 0 0 1px var(--gph-line-2); }
 .gph-bghost .gph-ic { display: none; }
-.gph-bflash { position: absolute; left: 0; right: 18px; top: 24px; bottom: 24px; opacity: 0; pointer-events: none;
-  background: linear-gradient(115deg, transparent 44%, var(--gph-kt-line) 44% 56%, transparent 56%); }
-/* what the chamber says of itself: Empty in its own cut, in the tone (the
-   one word to act on); a round's presence needs only a quiet caption; a
-   round PF2e would not take is said in red for a moment */
-.gph-bsaid { position: absolute; left: 418px; top: calc(50% + 52px); font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gph-dim); white-space: nowrap; pointer-events: none; }
-.gph-bsaid.is-empty { left: 440px; top: calc(50% - 9px); z-index: 12; font-size: var(--gl-is-t-lead); letter-spacing: 0.22em; color: var(--gph-kt); animation: gph-kdue calc(var(--gl-d-cinematic) * 2) var(--gl-ease-inout) infinite; }
-.gph-bsaid::after { content: attr(data-refused); display: none; color: var(--gph-red); }
-.gph-breech.is-refused .gph-bsaid { opacity: 1; animation: gph-bno var(--gl-d-cinematic) var(--gl-ease) both; }
-.gph-breech.is-refused .gph-bsaid span { display: none; }
-.gph-breech.is-refused .gph-bsaid::after { display: inline; }
-@keyframes gph-bno { 0% { transform: translate3d(-10px, 0, 0); } 12% { transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
-.gph-breech[data-armed] .gph-bchamber::before { box-shadow: inset 0 2px 0 var(--gph-kt), inset 0 -2px 0 var(--gph-kt); }
+/* the cut that wipes the slab when the round is home */
+.gph-bflash { position: absolute; inset: 0; z-index: 3; opacity: 0; pointer-events: none;
+  background: linear-gradient(115deg, transparent 40%, var(--gph-kt-line) 40% 47%, var(--gph-kt) 47% 53%, transparent 53%); }
+/* what the chamber says of itself, in the tag column: Loaded quietly (or
+   its count); Empty in its own well in the tone, the one word to act on.
+   The stamps (Seated, Won't seat) are tags cut on the 115° edge. */
+.gph-bsaid { position: absolute; right: 8px; top: 0; bottom: 0; z-index: 4; display: flex; align-items: center; font-style: normal; font-family: var(--gph-num); font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gph-faint); white-space: nowrap; pointer-events: none; }
+.gph-bsaid.is-empty { right: auto; left: 14px; font-family: inherit; font-size: var(--gl-is-t-body); font-weight: 800; letter-spacing: 0.22em; color: var(--gph-kt); animation: gph-kdue calc(var(--gl-d-cinematic) * 2) var(--gl-ease-inout) infinite; }
+.gph-bsaid::before, .gph-bsaid::after { position: absolute; right: -2px; top: 50%; height: 20px; margin-top: -10px; padding: 0 8px 0 12px; display: none; align-items: center; font-family: inherit; font-weight: 800; letter-spacing: 0.14em;
+  clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); }
+.gph-bsaid::before { content: attr(data-seated); color: var(--gph-on-slab); background: var(--gph-kt); }
+.gph-bsaid::after { content: attr(data-refused); color: var(--gph-text); background: var(--gph-red); }
+.gph-breech.is-refused .gph-bsaid { right: 8px; left: auto; opacity: 1; animation: none; }
+.gph-breech.is-refused .gph-bsaid span { opacity: 0; }
+.gph-breech.is-refused .gph-bsaid::after { display: flex; animation: gph-bno var(--gl-d-cinematic) var(--gl-ease) both; }
+@keyframes gph-bno { 0% { transform: translate3d(-8px, 0, 0); } 10% { transform: translate3d(3px, 0, 0); } 18% { transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
 
-/* the bolt: a bar drawn back while the breech is open, with
-   the lock lever standing up on it; the lever turns down through the cut's
-   own angle when the bolt locks */
-.gph-bbolt { position: absolute; left: 14px; width: 118px; top: 50%; height: 36px; margin-top: -18px; z-index: 13; background: var(--gph-bmetal);
-  box-shadow: inset -4px 0 0 var(--gph-steel);
-  transition: transform var(--gl-d-brisk) var(--gl-ease-sharp); }
-.gph-bhandle { position: absolute; left: 22px; bottom: 50%; width: 14px; height: 40px; transform-origin: 50% 100%; background: linear-gradient(to right, var(--gph-text) 0 40%, var(--gph-steel) 40%);
-  transition: transform var(--gl-d-tap) var(--gl-ease-sharp); }
+/* the rack: rail rows on the pitch, the gate on the chosen one */
+.gph-brack { position: relative; display: grid; gap: calc(var(--gph-bpitch) - 28px); margin-top: calc(var(--gph-brow0) - 34px); outline: none; user-select: none; -webkit-user-select: none; }
+.gph-brack .gph-dnone { padding: 6px 2px; }
+.gph-bround { --gph-blift: calc(var(--gph-bmouth) - var(--gph-brow0) - var(--i, 0) * var(--gph-bpitch));
+  --gph-bbg: var(--gph-ink-2);
+  position: relative; display: block; width: 100%; height: 28px; min-height: 28px; max-height: 28px; padding: 0; cursor: pointer; background: none; box-shadow: none;
+  transition: opacity var(--gl-d-quick) var(--gl-ease); }
+/* the row's plate is a layer of its own: a cut on the row would cut off
+   the round as it leaves for the chamber */
+.gph-bround::before { content: ""; position: absolute; inset: 0; background: var(--gph-bbg); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs); pointer-events: none; }
+.gph-bround:hover { --gph-bbg: var(--gph-ink-4); }
+.gph-bround:focus-visible { outline: none; }
+.gph-breech.is-rising .gph-bround { animation: gph-kdeal var(--gl-d-swift) var(--gl-ease) both; animation-delay: calc(var(--gl-stagger) * var(--i, 0)); }
 
-/* a load's stages. `feed`: the bolt has the round at the chamber's mouth
-   and whatever was in the chamber has dropped out. Nothing is seated. */
-.gph-breech[data-stage] .gph-bdrum { pointer-events: none; }
-.gph-breech[data-stage] .gph-bround:not(.is-sel) .gph-bshell { opacity: 0.35; }
-.gph-breech[data-stage="feed"] .gph-bbolt { transform: translate3d(calc(var(--gph-bfeed) + var(--gph-bgap)), 0, 0); }
-.gph-breech[data-stage="feed"] .gph-bround.is-sel .gph-bshell { transform: translate3d(var(--gph-bfeed), 0, 0); }
-.gph-breech[data-stage="feed"] .gph-bseat .gph-bshell { opacity: 0; transform: translate3d(-22px, 44px, 0) rotate(-16deg); }
-.gph-breech[data-stage="feed"] .gph-bsaid { opacity: 0; animation: none; }
-/* `seat`: home. The bolt is shut on it and the handle is down. */
-.gph-breech[data-stage="seat"] .gph-bbolt { transform: translate3d(calc(var(--gph-bhome) + var(--gph-bgap)), 0, 0); }
-.gph-breech[data-stage="seat"] .gph-bhandle { transform: rotate(115deg); }
+/* a round: its mark and its kind. In the rack it is ink, waiting; the
+   chosen one, and the one in the chamber, is the paper slab in your hand,
+   its pip in the tone. */
+.gph-bshell { position: absolute; left: 6px; right: var(--gph-btag); top: 0; height: 28px; z-index: 1; display: flex; align-items: center; gap: 7px; padding: 0 8px 0 6px; color: var(--gph-dim);
+  transition: transform var(--gl-d-brisk) var(--gl-ease-sharp), opacity var(--gl-d-quick) var(--gl-ease); }
+.gph-bseat .gph-bshell, .gph-bghost .gph-bshell { left: 0; right: 0; }
+.gph-bshell img, .gph-bshell .gph-ic { flex: none; width: 18px; height: 18px; object-fit: contain; }
+.gph-bshell b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gl-is-t-body); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.gph-bround.is-sel .gph-bshell, .gph-bseat .gph-bshell { color: var(--gph-on-slab); background: var(--gph-bhand); box-shadow: inset 3px 0 0 var(--gph-kt); clip-path: var(--gph-clip-xs); }
+.gph-bround.is-sel .gph-bshell b, .gph-bseat .gph-bshell b { font-weight: 800; }
+.gph-bround.is-sel { --gph-bbg: var(--gph-ink-0); }
+/* the kind in the chamber now: a tick in the tone on its row */
+.gph-bround.on::after { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 2px; background: var(--gph-kt); }
+.gph-bround.is-out .gph-bshell { opacity: 0.5; }
+.gph-bround.is-out .gph-bshell img { filter: grayscale(1); }
+.gph-bround.is-out { --gph-bbg: transparent; }
+.gph-bround.is-out::before { box-shadow: none; outline: 1px dashed var(--gph-line-2); outline-offset: -1px; }
+
+/* the count, at the right edge: it rolls down one when the round is home */
+.gph-bn { position: absolute; right: 0; top: 0; z-index: 1; width: var(--gph-btag); height: 28px; overflow: hidden; font-style: normal; font-family: var(--gph-num); font-size: var(--gl-is-t-body); font-weight: 600; color: var(--gph-dim); font-variant-numeric: tabular-nums; text-align: right; }
+.gph-bn span, .gph-bn::after { position: absolute; right: 10px; top: 0; line-height: 28px; }
+.gph-bn::after { content: attr(data-next); opacity: 0; transform: translate3d(0, 100%, 0); }
+.gph-bround.is-sel .gph-bn { color: var(--gph-text); }
+.gph-bround.is-out .gph-bn { color: var(--gph-red); }
+
+/* the gate: two lips in the tone framing the chosen row, travelling with
+   the choice */
+.gph-bgate { position: absolute; left: 0; right: 0; top: 0; height: 28px; z-index: 2; pointer-events: none;
+  transform: translate3d(0, calc(var(--gph-bat, 0) * var(--gph-bpitch)), 0); transition: transform var(--gl-d-quick) var(--gl-ease-sharp); }
+.gph-bgate::before, .gph-bgate::after { content: ""; position: absolute; top: -3px; bottom: -3px; width: 6px; border: 2px solid var(--gph-kt); }
+.gph-bgate::before { left: -4px; border-right: 0; }
+.gph-bgate::after { right: -4px; border-left: 0; }
+.gph-brack:not(:focus-visible) .gph-bgate::before, .gph-brack:not(:focus-visible) .gph-bgate::after { border-color: var(--gph-kt-line); }
+
+/* a load's stages. `feed`: the chosen round has left its row for the
+   chamber's mouth, half inside the slab, and whatever the chamber held has
+   dropped out. Its row stands hollow with its count. Nothing is seated. */
+.gph-breech[data-stage] .gph-brack { pointer-events: none; }
+.gph-breech[data-stage] .gph-bround:not(.is-sel) { opacity: 0.45; }
+.gph-breech[data-stage] .gph-bround.is-sel { z-index: 5; --gph-bbg: var(--gph-ink-0); }
+.gph-breech[data-stage] .gph-bgate { opacity: 0; }
+.gph-breech[data-stage="feed"] .gph-bround.is-sel .gph-bshell { transform: translate3d(0, var(--gph-blift), 0); }
+.gph-breech[data-stage="feed"] .gph-bseat .gph-bshell { opacity: 0; transform: translate3d(24px, 0, 0); }
+.gph-breech[data-stage="feed"] .gph-bchamber { box-shadow: inset 0 1px 0 var(--gph-line-2), inset 0 0 0 1px var(--gph-line), inset 0 -2px 0 var(--gph-kt); }
+.gph-breech[data-stage="feed"] .gph-bsaid { animation: none; }
+.gph-breech[data-stage] .gph-bsaid span { opacity: 0; }
+/* `seat`: home. */
 .gph-breech[data-stage="seat"] .gph-bround.is-sel .gph-bshell { opacity: 0; transition: none; }
-.gph-breech[data-drag] .gph-bround.is-sel .gph-bshell { transition: none; }
 
-/* PF2e's answer redraws the rail, usually before the bolt has finished the
-   feed. The redrawn breech (`is-fed`) carries the travel on from where it
+/* PF2e's answer redraws the rail, usually before the round has reached the
+   mouth. The redrawn breech (`is-fed`) carries the travel on from where it
    was, `--gph-bfed` ago, and the seat holds `--gph-kwait` for it to arrive:
-   the same two animations in the same order before and after the beat, so
-   the feed is never restarted by it. The seat's steps hang off one length,
-   `--gph-kseat`, at `--gph-klock` of the way through. */
-.gph-breech.is-fed .gph-bbolt { animation: gph-bfeedb var(--gl-d-brisk) var(--gl-ease-sharp) var(--gph-bfed, 0ms) both; }
+   the same animation in the same order before and after the beat, so the
+   feed is never restarted by it. */
 .gph-breech.is-fed .gph-bround.is-sel .gph-bshell { animation: gph-bfeeds var(--gl-d-brisk) var(--gl-ease-sharp) var(--gph-bfed, 0ms) both; }
-@keyframes gph-bfeedb { from { transform: none; } to { transform: translate3d(calc(var(--gph-bfeed) + var(--gph-bgap)), 0, 0); } }
-@keyframes gph-bfeeds { from { transform: none; opacity: 1; } to { transform: translate3d(var(--gph-bfeed), 0, 0); opacity: 1; } }
+@keyframes gph-bfeeds { from { transform: none; opacity: 1; } to { transform: translate3d(0, var(--gph-blift), 0); opacity: 1; } }
 .gph-breech.is-load { --gph-kpush: calc(var(--gph-kseat) * var(--gph-klock, 0.42)); --gph-kat: calc(var(--gph-kwait, 0ms) + var(--gph-kpush)); }
-.gph-breech.is-load .gph-bbolt { animation: gph-bfeedb var(--gl-d-brisk) var(--gl-ease-sharp) var(--gph-bfed, -10s) both, gph-bdrive var(--gph-kpush) var(--gl-ease-sharp) var(--gph-kwait, 0ms) forwards; }
-@keyframes gph-bdrive { from { transform: translate3d(calc(var(--gph-bfeed) + var(--gph-bgap)), 0, 0); } to { transform: translate3d(calc(var(--gph-bhome) + var(--gph-bgap)), 0, 0); } }
-/* the round changes hands at the mouth: the tray's copy goes as the chamber's leaves from the same place */
+/* the round changes hands at the mouth: the row's copy goes as the chamber's
+   takes over from the same place, and snaps home on the lock */
 .gph-breech.is-load .gph-bround.is-sel .gph-bshell { animation: gph-bfeeds var(--gl-d-brisk) var(--gl-ease-sharp) var(--gph-bfed, -10s) both, gph-bgone var(--gl-d-instant) linear var(--gph-kwait, 0ms) forwards; }
 @keyframes gph-bgone { from { opacity: 0; } to { opacity: 0; } }
-.gph-breech.is-load .gph-bseat .gph-bshell { animation: gph-bhome var(--gph-kpush) var(--gl-ease-sharp) var(--gph-kwait, 0ms) both; }
-@keyframes gph-bhome { 0% { opacity: 0; transform: translate3d(calc(var(--gph-bfeed) - var(--gph-bhome)), 0, 0); } 1% { opacity: 1; transform: translate3d(calc(var(--gph-bfeed) - var(--gph-bhome)), 0, 0); } 100% { opacity: 1; transform: none; } }
-.gph-breech.is-load .gph-bhandle { animation: gph-block var(--gl-d-tap) var(--gl-ease-sharp) var(--gph-kat) both; }
-@keyframes gph-block { from { transform: rotate(0deg); } to { transform: rotate(115deg); } }
+.gph-breech.is-load .gph-bseat .gph-bshell { animation: gph-bhome var(--gph-kpush) linear var(--gph-kwait, 0ms) both; }
+@keyframes gph-bhome {
+  0% { opacity: 0; transform: translate3d(0, var(--gph-bmouth), 0); }
+  1% { opacity: 1; transform: translate3d(0, var(--gph-bmouth), 0); animation-timing-function: var(--gl-ease-inout); }
+  70% { opacity: 1; transform: translate3d(0, calc(var(--gph-bmouth) * 0.8), 0); animation-timing-function: var(--gl-exit); }
+  100% { opacity: 1; transform: none; } }
+/* on the lock: the cut wipes the slab, the slab takes the knock, the tag
+   stamps and the row's count rolls down one */
 .gph-breech.is-load .gph-bflash { animation: gph-bflash var(--gl-d-move) var(--gl-ease) var(--gph-kat) both; }
-@keyframes gph-bflash { 0% { opacity: 0; transform: translate3d(-55%, 0, 0); } 1% { opacity: 1; transform: translate3d(-55%, 0, 0); } 100% { opacity: 0; transform: translate3d(55%, 0, 0); } }
-.gph-breech.is-load .gph-baction { animation: gph-bkick var(--gl-d-brisk) var(--gl-ease) var(--gph-kat) forwards; }
-@keyframes gph-bkick { from { transform: translate3d(12px, 1px, 0); } to { transform: none; } }
-.gph-breech.is-load .gph-bsaid { animation: gph-bsaid var(--gl-d-quick) var(--gl-ease) var(--gph-kat) both; }
-@keyframes gph-bsaid { from { opacity: 0; } }
-/* rising: the bolt comes back off the chamber */
-.gph-breech.is-rising .gph-bbolt { animation: gph-bopen var(--gl-d-swift) var(--gl-ease-sharp) var(--gl-d-quick) backwards; }
-@keyframes gph-bopen { from { transform: translate3d(calc(var(--gph-bhome) + var(--gph-bgap)), 0, 0); } }
-.gph-breech.is-rising .gph-bhandle { animation: gph-bunlock var(--gl-d-quick) var(--gl-ease-sharp) backwards; }
-@keyframes gph-bunlock { from { transform: rotate(115deg); } }
-/* a round taken back out is drawn toward the drum; a spent one is thrown */
-.gph-breech.is-unload .gph-bghost { animation: gph-bdraw var(--gl-d-move) var(--gl-ease) both; }
-@keyframes gph-bdraw { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate3d(calc(var(--gph-bfeed) - var(--gph-bhome)), 0, 0); } }
-/* a shot with the breech open plays on it (below, with the shot) */
+@keyframes gph-bflash { 0% { opacity: 0; transform: translate3d(-60%, 0, 0); } 1% { opacity: 1; transform: translate3d(-60%, 0, 0); } 100% { opacity: 0; transform: translate3d(60%, 0, 0); } }
+.gph-breech.is-load .gph-bsaid { animation: none; }
+.gph-breech.is-load .gph-bsaid span { animation: gph-bgone var(--gl-d-instant) linear var(--gph-kat) forwards; }
+.gph-breech.is-load .gph-bsaid::before { display: flex; animation: gph-bstamp var(--gl-d-swift) var(--gl-ease-sharp) var(--gph-kat) both; }
+@keyframes gph-bstamp { 0% { opacity: 0; transform: scale(1.5); } 1% { opacity: 1; transform: scale(1.5); } 100% { opacity: 1; transform: none; } }
+.gph-breech.is-load .gph-bround.is-sel .gph-bn span { animation: gph-broll var(--gl-d-swift) var(--gl-ease-sharp) var(--gph-kat) forwards; }
+.gph-breech.is-load .gph-bround.is-sel .gph-bn::after { animation: gph-brollin var(--gl-d-swift) var(--gl-ease-sharp) var(--gph-kat) forwards; }
+@keyframes gph-broll { to { opacity: 0; transform: translate3d(0, -100%, 0); } }
+@keyframes gph-brollin { to { opacity: 1; transform: none; } }
 
-/* the push: as the bolt drives the round home the eye goes in with it, and
-   the lock throws it back out. 42% is kits/breech.mjs RELOAD.lock, the
-   moment the lever comes down (the kits check holds the two together). */
-.gph-breech.is-load { transform-origin: 72% 50%; animation: gph-bpush var(--gph-kseat) linear var(--gph-kwait, 0ms) both; }
+/* the knock: as the round comes home the slab swells to take it and is
+   still again on the rebound. 42% is kits/breech.mjs RELOAD.lock, the
+   moment it snaps (the kits check holds the two together). */
+.gph-breech.is-load .gph-bchamber { transform-origin: 50% 100%; animation: gph-bpush var(--gph-kseat) linear var(--gph-kwait, 0ms) both; }
 @keyframes gph-bpush {
   0% { transform: none; animation-timing-function: var(--gl-exit); }
-  42% { transform: scale(1.055) translate3d(-6px, 0, 0); animation-timing-function: var(--gl-ease); }
+  42% { transform: scale(1.03) translate3d(0, -2px, 0); animation-timing-function: var(--gl-ease); }
   60%, 100% { transform: none; } }
+/* a round taken back out drops from the chamber toward the rack */
+.gph-breech.is-unload .gph-bghost { animation: gph-bdraw var(--gl-d-move) var(--gl-ease) both; }
+@keyframes gph-bdraw { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate3d(0, var(--gph-bmouth), 0); } }
 
-/* under the action: what is in the feed way, said once, and the keys. A
-   strip of ink under the drum and the chamber, no slab: the round is the
-   press, this only names the key and its cost. */
-.gph-bkeys { display: flex; align-items: center; gap: 12px; height: 32px; margin: 6px 8px 0 150px; padding: 0 4px 0 12px;
-  background: var(--gph-ink-1); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-sm); }
+/* the hero beat (drive.mjs breechHero; RULES §11): PF2e's answer is the
+   one moment the reload breaks out of the rail. For the seat's length the
+   rail's own parts stand up scaled: a tone slash on the 115° cut, the round
+   as a big paper slab driven home along it, speed lines, the Loaded stamp
+   on the lock. From `sink` the slab and the stamp collapse into the gauge's
+   slot (`--gph-hdx`, `--gph-hdy`, measured) and the slash wipes off; on
+   `land` the slot has the name and the rail's redraw takes the layer away.
+   Every step hangs off the seat's own length and the RELOAD fractions,
+   which drive.mjs writes on the layer. */
+.gph-bhero { position: absolute; z-index: 60; width: 0; height: 0; pointer-events: none;
+  --gph-kt-line: color-mix(in srgb, var(--gph-kt) 55%, transparent);
+  --gph-hpush: calc(var(--gph-kseat) * var(--gph-klock, 0.42));
+  --gph-hat: calc(var(--gph-kwait, 0ms) + var(--gph-hpush));
+  --gph-hsink: calc(var(--gph-kwait, 0ms) + var(--gph-kseat) * var(--gph-ksink, 0.62));
+  --gph-hcol: calc(var(--gph-kseat) * (var(--gph-kland, 0.9) - var(--gph-ksink, 0.62))); }
+.gph-bh-slash { position: absolute; left: -44px; top: -40px; width: 700px; height: 80px; background: var(--gph-kt);
+  clip-path: polygon(38px 0, 100% 0, calc(100% - 38px) 100%, 0 100%); transform-origin: 0 50%;
+  animation: gph-hslash var(--gl-d-quick) var(--gl-ease-sharp) var(--gph-kwait, 0ms) both, gph-hwipe var(--gph-hcol) var(--gl-exit) var(--gph-hsink) forwards; }
+@keyframes gph-hslash { 0% { opacity: 1; scale: 0 1; } 100% { opacity: 1; scale: 1 1; } }
+@keyframes gph-hwipe { to { opacity: 0; translate: 45% 0; } }
+/* the slash's shade band and lit edge, as every part of the rail is cut */
+.gph-bh-slash::before { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, color-mix(in srgb, var(--gph-kt) 55%, var(--gph-text)) 0 3px, transparent 3px 72%, color-mix(in srgb, var(--gph-kt) 70%, var(--gph-ink-0)) 72%); }
+.gph-bh-lines { position: absolute; left: -140px; top: -52px; width: 560px; height: 104px;
+  background: repeating-linear-gradient(to bottom, transparent 0 21px, var(--gph-text) 21px 22px, transparent 22px 33px);
+  clip-path: polygon(46px 0, 100% 0, calc(100% - 46px) 100%, 0 100%);
+  animation: gph-hlines var(--gph-hpush) var(--gl-exit) var(--gph-kwait, 0ms) both; }
+@keyframes gph-hlines { 0% { opacity: 0; transform: translate3d(-160px, 0, 0); } 30% { opacity: 0.55; } 100% { opacity: 0; transform: translate3d(220px, 0, 0); } }
+.gph-bh-row { position: absolute; left: 0; top: 0; height: 0; display: flex; align-items: center; transform-origin: 0 0;
+  animation: gph-hcollapse var(--gph-hcol) var(--gl-exit) var(--gph-hsink) forwards; }
+@keyframes gph-hcollapse { to { opacity: 0; transform: translate3d(var(--gph-hdx, 0px), var(--gph-hdy, 0px), 0) scale(0.4); } }
+/* the round, driven home: it accelerates along the slash and slams on the
+   lock, then takes the knock back */
+.gph-bh-round { position: relative; flex: none; display: flex; align-items: center; gap: 14px; height: 60px; padding: 0 62px 0 20px;
+  color: var(--gph-on-slab); font-size: calc(var(--gl-is-t-display) * 1.45); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap;
+  background: linear-gradient(to bottom, var(--gph-text) 0 2px, var(--gph-paper) 2px 70%, color-mix(in srgb, var(--gph-paper) 82%, var(--gph-ink-0)) 70%);
+  box-shadow: inset 7px 0 0 var(--gph-kt); clip-path: polygon(0 0, 100% 0, calc(100% - 28px) 100%, 0 100%);
+  animation: gph-hdrive var(--gph-hpush) linear var(--gph-kwait, 0ms) both, gph-hknock var(--gl-d-swift) var(--gl-ease) var(--gph-hat) both; }
+.gph-bh-round img { width: 40px; height: 40px; object-fit: contain; }
+@keyframes gph-hdrive {
+  0% { opacity: 0; transform: translate3d(-260px, 0, 0); }
+  1% { opacity: 1; transform: translate3d(-260px, 0, 0); animation-timing-function: var(--gl-exit); }
+  100% { opacity: 1; transform: none; } }
+@keyframes gph-hknock { 0% { translate: 12px 0; } 100% { translate: 0 0; } }
+/* the slam: the slab goes white for a frame and gives it back */
+.gph-bh-round::after { content: ""; position: absolute; inset: 0; background: var(--gph-text); opacity: 0;
+  animation: gph-hflash var(--gl-d-move) var(--gl-ease) var(--gph-hat) both; }
+@keyframes gph-hflash { 0% { opacity: 0; } 1% { opacity: 0.9; } 100% { opacity: 0; } }
+/* the stamp: Loaded, ink on the slash, struck on the lock with the tilt of the cut */
+.gph-bh-stamp { flex: none; display: flex; align-items: center; height: 46px; margin-left: -20px; padding: 0 22px 0 30px;
+  font-size: calc(var(--gl-is-t-display) * 1.1); font-weight: 800; letter-spacing: 0.26em; text-transform: uppercase; color: var(--gph-text);
+  background: var(--gph-ink-0); box-shadow: inset 0 -3px 0 var(--gph-kt); clip-path: polygon(20px 0, 100% 0, calc(100% - 20px) 100%, 0 100%);
+  transform-origin: 30% 60%; animation: gph-hstamp var(--gl-d-swift) var(--gl-ease-sharp) var(--gph-hat) both; }
+@keyframes gph-hstamp { 0% { opacity: 0; transform: scale(1.9) rotate(-8deg); } 1% { opacity: 1; transform: scale(1.9) rotate(-8deg); } 100% { opacity: 1; transform: rotate(-3deg); } }
+
+/* under the rack: the chosen round's full name, said once, and the key. A
+   strip of ink, no slab: the row is the press, this only names the key and
+   its cost. While a load stands there is nothing to choose: the strip goes. */
+.gph-bkeys { display: flex; align-items: center; gap: 10px; height: 28px; margin-top: 8px; padding: 0 2px 0 8px;
+  box-shadow: inset 0 1px 0 var(--gph-line); transition: opacity var(--gl-d-quick) var(--gl-ease); }
 .gph-bread { position: relative; flex: 1 1 auto; min-width: 0; height: 24px; margin: 0; padding: 0; list-style: none; }
-.gph-bread li { position: absolute; inset: 0; display: flex; align-items: baseline; gap: 8px; line-height: 24px; opacity: 0; transform: translate3d(0, 4px, 0);
+.gph-bread li { position: absolute; inset: 0; display: flex; align-items: center; opacity: 0; transform: translate3d(0, 4px, 0);
   transition: opacity var(--gl-d-quick) var(--gl-ease), transform var(--gl-d-quick) var(--gl-ease); }
 .gph-bread li.is-sel { opacity: 1; transform: none; }
-.gph-bread b { min-width: 0; font-size: var(--gl-is-t-lead); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gph-bread em { flex: none; font-style: normal; font-family: var(--gph-num); font-size: var(--gl-is-t-meta); color: var(--gph-dim); }
-.gph-bread em.is-out { color: var(--gph-red); }
-/* while a load stands on the breech there is nothing to choose and nothing to press: the strip goes */
-.gph-bkeys { transition: opacity var(--gl-d-quick) var(--gl-ease); }
+.gph-bread b { min-width: 0; font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--gph-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gph-breech[data-stage] .gph-bkeys { opacity: 0; pointer-events: none; }
 .gph-bload { flex: none; display: flex; align-items: center; gap: 6px; height: 24px; min-height: 24px; max-height: 24px; padding: 0 4px; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gph-dim);
-  transition: color var(--gl-d-quick) var(--gl-ease); }
+  transition: color var(--gl-d-quick) var(--gl-ease), scale var(--gl-d-tap) var(--gl-ease); }
 .gph-bload:hover { color: var(--gph-text); }
+.gph-bload:active { scale: var(--gl-is-press); }
 .gph-bload kbd { padding: 2px 6px; font: inherit; font-family: var(--gph-num); letter-spacing: 0.08em; color: var(--gph-text); box-shadow: inset 0 0 0 1px var(--gph-line-2), inset 0 -2px 0 var(--gph-line); }
 .gph-bload .gph-kc { color: var(--gph-kt); }
 .gph-bload[aria-disabled="true"] { opacity: var(--gl-is-disabled); }
-.gph-bkeys .gph-bx { background: none; box-shadow: none; }
+.gph-bround:active { scale: var(--gl-is-press); }
 
 /* the forms are a wheel of cards: the one the weapon is in lifted in the tone */
 .gph-kwheel { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }

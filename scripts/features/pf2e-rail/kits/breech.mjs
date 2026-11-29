@@ -1,64 +1,45 @@
 /**
- * PF2e HUD — class kits, the breech: the reload's geometry and its timing.
+ * PF2e HUD — class kits, the breech: the reload's rack and its timing.
  *
- * The chamber's panel is a breech and nothing else of a gun (kits/view.mjs
- * AMMO): a drum of cartridges turning through the feed way, the chamber, and
- * the bolt that drives a round into it and locks. No barrel, no stock: it is
- * not a picture of any one weapon. Two things about it are stated here
- * once, because two files have to agree on each:
+ * The chamber's panel is a rail drawer (kits/view.mjs AMMO): the chamber as
+ * a slab at its head, the rounds the character carries as rail rows under
+ * it, one row per kind with its count. A load lifts the chosen row's round
+ * out of the rack to the chamber's mouth, and PF2e's answer snaps it home.
+ * No drum, no bolt, no lever: HUD parts that move (owner, 2026-11-30). Two
+ * things about it are stated here once, because two files have to agree on
+ * each:
  *
- *   the drum    where a cartridge stands for a turn of the drum. The view
- *               writes the pose a panel is drawn in, drive.mjs the poses it
- *               is turned through; a second formula would jump on first touch.
+ *   the rack    which row is chosen as the selection steps. The view draws
+ *               the panel on one row, drive.mjs steps it under the keys and
+ *               the wheel; the stylesheet places the rows on `RACK.pitch`.
  *   the reload  when each step of a load lands, as fractions of one length
  *               (`RELOAD.length`, a motion token, so the tier scales it). The
  *               stylesheet plays the steps from `--gph-klock`, which drive.mjs
  *               writes from this table; kits/moments.mjs times the sounds
- *               from it and the host the breech's return to the gauge.
+ *               from it and the host the drawer's return to the gauge.
  *
  * Pure.
  */
 
-/** The drum: degrees between cartridges, its radius in px, and how many
- *  kinds it takes before it closes into a ring. Fewer are a strip with ends. */
-export const DRUM = Object.freeze({ step: 30, stepTight: 36, radius: 88, ring: 5 });
+/** The rack: the px from one row's top to the next (a 28px rail row and a
+ *  2px gap, as `.gph-dlist` lays out). The stylesheet's `--gph-bpitch`. */
+export const RACK = Object.freeze({ pitch: 30 });
 
-const stepOf = (n) => (n === DRUM.ring ? DRUM.stepTight : DRUM.step);
-const wrapped = (d, n) => { const m = ((d % n) + n) % n; return m > n / 2 ? m - n : m; };
-
-/** How many places cartridge `i` stands from the feed way when the drum is
- *  at `pos` (a real number while it turns). */
-export const drumOffset = (i, pos, n) => (n >= DRUM.ring ? wrapped(i - pos, n) : i - pos);
-
-/** The cartridge the drum at `pos` holds in the feed way. */
-export function drumIndex(pos, n) {
+/** The row a step of `dir` from row `at` lands on, in a rack of `n`: the
+ *  rack has ends, it does not wrap. */
+export function rackStep(at, dir, n) {
   if (!(n > 0)) return 0;
-  const r = Math.round(pos);
-  return n >= DRUM.ring ? ((r % n) + n) % n : Math.max(0, Math.min(n - 1, r));
-}
-
-/** Where `pos` may rest: any whole place on a ring, an end on a strip. */
-export const drumRest = (pos, n) => (n >= DRUM.ring ? Math.round(pos) : Math.max(0, Math.min(n - 1, Math.round(pos))));
-
-/** Cartridge `i`'s pose: a row on a cylinder turning about a level axis,
- *  seen from the front. `transform` and `opacity` only. */
-export function drumPose(i, pos, n) {
-  const d = drumOffset(i, pos, n), deg = d * stepOf(n);
-  if (Math.abs(deg) >= 90) return { d, transform: `translate3d(0, ${Math.sign(d) * DRUM.radius}px, 0) scale(0.86, 0.02)`, opacity: 0, z: 0 };
-  const a = (deg * Math.PI) / 180, c = Math.cos(a);
-  return {
-    d, z: Math.round(c * 10), opacity: +(c ** 0.9).toFixed(3),
-    transform: `translate3d(0, ${(Math.sin(a) * DRUM.radius).toFixed(1)}px, 0) scale(${(0.86 + 0.14 * c).toFixed(3)}, ${c.toFixed(3)})`,
-  };
+  return Math.max(0, Math.min(n - 1, Math.round(at) + Math.sign(dir)));
 }
 
 /**
  * The load, once PF2e has seated the round. `length` is the token one
  * length is read from; the rest are fractions of it:
  *
- *   lock   the bolt has driven the round home and its handle turns down
- *   sink   the breech starts back down into the gauge, on the lock's
- *          rebound: a locked rifle is not looked at
+ *   lock   the round snaps home: the cut wipes the chamber, the tag stamps
+ *          and the row's count rolls
+ *   sink   the drawer starts back down into the gauge, on the snap's
+ *          rebound: a loaded weapon is not looked at
  *   land   the gauge has it: the slot takes the round's name
  *
  * Before any of it, on the press, the round is only PRESENTED at the

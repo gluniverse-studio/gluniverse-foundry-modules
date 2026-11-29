@@ -6,7 +6,7 @@
  * change that caused it, whether the change came from a press on the rail,
  * the sheet, a macro or another client:
  *
- *   load     a round goes into the chamber         (the bolt drives it home)
+ *   load     a round goes into the chamber         (it snaps home in the chamber)
  *   fire     the round is spent                    (the slot reads Empty; quiet)
  *   unload   a round is taken back out             (it is drawn from the chamber)
  *   aim      Aim is taken                          (the lens draws in)
@@ -32,14 +32,14 @@ import { RELOAD } from "./breech.mjs";
 
 export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "ignite", "spend", "spark", "morph", "mark", "stance", "flurry"]);
 /** Sounds that are a step of something rather than a beat: the breech
- *  opening, one place of the drum, a round presented (all three from a
+ *  opening, one row of the rack, a round presented (all three from a
  *  press, kits/act.mjs), the reload settling. */
 export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle"]);
 export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT_STEPS].map((b) => [b, `assets/pf2e-rail/kits/${b}.wav`])));
 
 /** How loud a sound plays against the kits' volume (every WAV is levelled
- *  alike, so the mix is here): the lock is the loudest thing a reload does,
- *  the rest of the mechanism is under it, and one place of the drum is a
+ *  alike, so the mix is here): the snap is the loudest thing a reload does,
+ *  the rest of the reload is under it, and one row of the rack is a
  *  small click. */
 export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, detent: 0.4 });
 
