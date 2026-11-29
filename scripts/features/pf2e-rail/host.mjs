@@ -599,6 +599,15 @@ export class RailHost {
     return this.render();
   }
 
+  /** The open-breech key: the chamber of the rail's character, if it has
+   *  one. False lets the key fall through to whatever else is bound. */
+  openBreech() {
+    const actor = this.subj?.actor;
+    if (!actor || this.model?.readonly || !chamberOf(actor)) return false;
+    if (!(this.open.drawer === "kit" && this.kitPanel?.panel === "ammo")) this.openKit("ammo");
+    return true;
+  }
+
   closeKit() { if (this.open.drawer === "kit") { this.open.drawer = null; this.kitPanel = null; this.render(); } }
 
   kitDrawer() {

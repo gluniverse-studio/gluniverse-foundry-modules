@@ -230,6 +230,10 @@ await section("every kit draws, and every press it draws is answered", () => {
   for (const [, v] of press.matchAll(/v === "([a-z]+)"/g)) ok(verbs.has(v), `kitPress answers "${v}", which no kit draws`);
   const opens = new Set([...html.matchAll(/data-kit="open:([a-z]+)/g)].map((m) => m[1]));
   for (const o of opens) ok(o === "forms" || new RegExp(`panel === "${o}"`).test(src["view.mjs"]), `the view opens a "${o}" panel KITPANEL never builds`);
+  { const ix = read("scripts/features/pf2e-rail/index.mjs");
+    ok(/import \{[^}]*\bSUITE_ID\b[^}]*\} from "..\/..\/core\/const\.mjs"/.test(ix) && /onInit\(\) \{[\s\S]*?game\.keybindings\.register\(SUITE_ID, "ph\.openBreech"/.test(ix) && /onDown: \(\) => !!host\?\.openBreech\(\)/.test(ix),
+      "the open-breech key is registered in onInit under the suite id, and falls through when there is no chamber");
+    ok(/openBreech\(\) \{/.test(host) && lang["GLRAIL.kit.chamber.keyName"] && lang["GLRAIL.kit.chamber.keyHint"], "the open-breech key has a host handler and its words"); }
   ok(/if \(d\.kit\) return kitPress\(this, d\.kit, b, e\);/.test(host), "the host hands every data-kit press to kitPress");
   ok(/kind === "kit"\) return this\.kitDrawer\(\)/.test(host), "the kit drawer is a host drawer");
   const dry = KV.KITPANEL(KITS.chamber, "ammo", t, { breech: { sel: "fire" } }).body;

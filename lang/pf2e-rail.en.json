@@ -393,6 +393,8 @@
   "GLRAIL.kit.seat.quarry.off": "No quarry",
   "GLRAIL.kit.seat.monk.on": "In {word} Stance",
   "GLRAIL.kit.seat.monk.off": "No stance",
+  "GLRAIL.kit.chamber.keyName": "Open the breech",
+  "GLRAIL.kit.chamber.keyHint": "Raises your reload weapon’s chamber from the HUD so you can choose a round and load it. Does nothing if your character has no reload weapon.",
   "GLRAIL.settings.kitVolume.name": "Class kit sounds",
   "GLRAIL.settings.kitVolume.hint": "How loud the HUD’s class kits play on this computer (a round loading, Panache catching, the spark moving). 0 is silent."
 }
