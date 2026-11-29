@@ -18,8 +18,18 @@ export const CLOCKS = Object.freeze(["hourly", "daily"]);
 /** Sockets on the rim; there are never more than six Tension Dice. */
 export const SOCKETS = 6;
 
-/** How bad a Complication is, mildest first (GLOSSARY.md). */
+/**
+ * How bad a Complication is, mildest first (GLOSSARY.md). The last is shown as
+ * Severe (Angry's word); its key stays `major`, which world settings and
+ * scene flags already store.
+ */
 export const SEVERITIES = Object.freeze(["trivial", "minor", "moderate", "major"]);
+
+/** How hostile a region is: the column of the Complication table the 2d6 is read on. */
+export const HOSTILITIES = Object.freeze(["low", "normal", "high"]);
+
+/** Who rolls a Complication's Severity (`tension.severityRoll`). */
+export const SEVERITY_MODES = Object.freeze(["auto", "gm", "player"]);
 
 /** What a roll was: the GM's call, the Clearing, or one die off an empty clock. */
 export const ROLL_KINDS = Object.freeze(["risky", "dangerous", "clearing", "single"]);
@@ -32,6 +42,8 @@ export const TN_SETTINGS = Object.freeze({
   state: "tension.state",           // Object (world): the clock, written by the active GM only
   secretRoll: "tension.secretRoll", // Boolean (world): Angry's secret roll (the throw is seen, the faces by the GM)
   chatLine: "tension.chatLine",     // Boolean (world): post one chat line per roll
+  severityRoll: "tension.severityRoll", // String (world): who rolls a Complication's Severity (SEVERITY_MODES)
+  hostility: "tension.hostility",   // String (world): the default region hostility (HOSTILITIES)
   volume: "tension.volume"          // Number (client): how loud this client plays the clock's sounds (0 = silent)
 });
 
@@ -42,7 +54,8 @@ export const tableSetting = (severity) => `tension.table.${severity}`;
 export const TN_FLAGS = Object.freeze({
   clock: "tension.clock",   // "hourly" | "daily": the scene's default Active Clock
   hidden: "tension.hidden", // Boolean: the GM hid the HUD from players on this scene
-  tables: "tension.tables"  // Object: per-Severity RollTable UUIDs overriding the world's
+  tables: "tension.tables", // Object: per-Severity RollTable UUIDs overriding the world's
+  hostility: "tension.hostility" // String: the scene's hostility, overriding the world's (HOSTILITIES)
 });
 
 /** The chat line's flag (under `flags[SUITE_ID]`), read by the stream's chat filter. */
@@ -60,7 +73,9 @@ export const TENSION_HOOKS = Object.freeze({
   cleared: "gluniverse.tension.cleared",   // a clock empties (after its Clearing, or let go)
   takeback: "gluniverse.tension.takeback", // the GM took the last die back
   lock: "gluniverse.tension.lock",         // a combat locked or released the clock on this client
-  clock: "gluniverse.tension.clock"        // the Active Clock changed
+  clock: "gluniverse.tension.clock",       // the Active Clock changed
+  pending: "gluniverse.tension.pending",   // a Complication waits for its Severity to be rolled (or stops waiting)
+  severity: "gluniverse.tension.severity"  // a Complication's Severity is thrown (2d6 on the hostility's column)
 });
 
 /**
@@ -73,6 +88,7 @@ export const TN_TIMING = Object.freeze({
   shuffle: 760,     // the thrown dice tumble before they settle
   shuffleStep: 70,  // how often a tumbling face changes
   hold: 2200,       // the call-out stays up
+  severityHold: 3800, // a Complication's Severity stays on the band: it is read aloud
   clear: 360,       // the dice lift out after a Clearing
   socketWait: 280   // how long a client waits for the event before drawing a new state as it stands
 });
@@ -89,7 +105,8 @@ export const TN_SOUNDS = Object.freeze({
   throw: Object.freeze({ file: "throw.ogg", peak: 0 }),           // six dice across the band
   roll: Object.freeze({ file: "roll.ogg", peak: 0 }),             // Risky, Dangerous, or one die off an empty clock
   one: Object.freeze({ file: "one.ogg", peak: 0 }),               // a 1 came up
-  safe: Object.freeze({ file: "safe.ogg", peak: 0 })              // none did
+  safe: Object.freeze({ file: "safe.ogg", peak: 0 }),             // none did
+  omen: Object.freeze({ file: "omen.ogg", peak: 0 })              // a Complication's Severity is revealed
 });
 
 /**

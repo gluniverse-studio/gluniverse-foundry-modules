@@ -138,18 +138,55 @@ const types = (events) => events.map((e) => e.type);
 {
   let r = M.risky(hourlyAt(0, [4, 4, 4]), {}, seq(1, 5, 6));
   check(r.roll.kind === "risky" && r.roll.count === 3 && eq(r.state.hourly.faces, [1, 5, 6]), "Risky rolls the seated dice and puts them back on their faces");
-  check(r.roll.complication && r.roll.ones === 1 && r.roll.severity === "trivial", "one 1 is a Trivial Complication");
+  check(r.roll.complication && r.roll.ones === 1 && !("severity" in r.roll), "one 1 is a Complication, and the roll carries no Severity (that is a roll of its own)");
   r = M.risky(hourlyAt(0), {}, seq(1));
   check(r.roll.kind === "single" && r.roll.count === 1 && r.state.hourly.faces.length === 0, "an empty clock rolls one die and does not keep it");
   r = M.risky(hourlyAt(0, [4, 4]), { dangerous: true }, seq(1, 3));
-  check(r.roll.kind === "dangerous" && r.roll.severity === "minor", "Dangerous makes the Complication one Severity worse");
+  check(r.roll.kind === "dangerous" && r.roll.call === "dangerous" && r.roll.complication, "Dangerous is rolled as Risky and its call is kept for the Severity");
   r = M.risky(hourlyAt(0), { dangerous: true }, seq(1));
-  check(r.roll.kind === "single" && r.roll.call === "dangerous" && r.roll.severity === "minor", "Dangerous on an empty clock: one die, one Severity worse");
+  check(r.roll.kind === "single" && r.roll.call === "dangerous", "Dangerous on an empty clock: one die, the call kept");
   r = M.risky(hourlyAt(0, [4, 4]), {}, seq(2, 3));
-  check(!r.roll.complication && r.roll.severity === null, "no 1 is Safe, for now");
-  const ladder = [[[1], "trivial"], [[1, 1], "minor"], [[1, 1, 1], "moderate"], [[1, 1, 1, 1], "major"], [[1, 1, 1, 1, 1, 1], "major"]];
-  check(ladder.every(([f, s]) => M.outcome(f).severity === s), "the Severity rises with the 1s and stops at Major");
-  check(M.outcome([1, 1, 1, 1], { dangerous: true }).severity === "major", "Dangerous never goes past Major");
+  check(!r.roll.complication && r.roll.ones === 0, "no 1 is Safe, for now");
+  check([[1], [1, 1], [1, 1, 1, 1, 1, 1]].every((f) => eq(M.outcome(f), { ones: f.length, complication: true })), "any number of 1s is one Complication");
+}
+
+/* ------------------- the Severity: 2d6 on the region's hostility ---------- */
+{
+  // Angry's Basic Adventure Complication Table, row by row (below 2, 2..12, above 12)
+  const book = {
+    low:    "S Mo Mo Mi Mi T T T Mi Mi Mo Mo S",
+    normal: "S Mo Mo Mi Mi T T Mi Mi Mo Mo S S",
+    high:   "S S Mo Mo Mi Mi T Mi Mi Mo Mo S S"
+  };
+  const word = { S: "major", Mo: "moderate", Mi: "minor", T: "trivial" };
+  check(eq(Object.keys(M.SEVERITY_TABLE), [...C.HOSTILITIES]), "the table has one column per hostility");
+  for (const [h, row] of Object.entries(book)) {
+    const want = row.split(" ").map((w) => word[w]);
+    check(eq([...M.SEVERITY_TABLE[h]], want), `the ${h} column is the book's (${M.SEVERITY_TABLE[h].join(",")})`);
+    for (let t = 0; t <= 14; t++) check(M.severityFor(t, h).severity === want[t < 2 ? 0 : t > 12 ? 12 : t - 1], `${h} ${t} reads row ${M.severityRow(t)}`);
+  }
+  check(M.severityFor(7, "normal").severity === "trivial" && M.severityFor(7, "normal").encounter === "none", "a 7 in normal hostility is a Trivial non-encounter");
+  check(M.severityFor(12, "normal").severity === "major" && M.severityFor(12, "normal").encounter === "average", "a 12 in normal hostility is Severe: an average encounter");
+  check(eq(Object.values(M.ENCOUNTERS), ["none", "veryEasy", "easy", "average"]) && eq(Object.keys(M.ENCOUNTERS), [...C.SEVERITIES]), "every Severity names its encounter, mildest first");
+  for (const h of C.HOSTILITIES) for (let t = 2; t <= 12; t++) {
+    const plain = M.severityFor(t, h), worse = M.severityFor(t, h, { dangerous: true });
+    const i = C.SEVERITIES.indexOf(plain.severity);
+    check(worse.severity === C.SEVERITIES[Math.min(3, i + 1)] && worse.base === plain.severity && worse.worse === (i < 3), `Dangerous takes the next band up (${h} ${t})`);
+  }
+  check(M.severityFor(12, "high", { dangerous: true }).severity === "major", "Dangerous never goes past Severe");
+  check(M.severityFor(7, "bogus").hostility === "normal", "an unknown hostility reads the normal column");
+  // the Severity roll as it travels: its result is always recomputed from its faces
+  const forged = M.normalizeSeverityRoll({ faces: [6, 6], hostility: "normal", call: "risky", severity: "trivial", encounter: "none" });
+  check(forged.severity === "major" && forged.total === 12, "a Severity roll's result comes from its faces, never from what it claims");
+  check(M.normalizeSeverityRoll({ faces: [7, 1] }) === null && M.normalizeSeverityRoll({ faces: [3] }) === null && M.normalizeSeverityRoll(null) === null, "a Severity roll without two real faces is refused");
+  check(M.normalizeSeverityRoll({ faces: [1, 1], call: "dangerous" }).worse === true, "a Dangerous Severity roll is one band worse");
+  // a Complication waiting for a hand
+  const pend = M.normalizePending({ id: "a", roll: "r", call: "dangerous", clock: "daily", scene: "s", mode: "player", roller: "u1" });
+  check(eq(pend, { id: "a", roll: "r", call: "dangerous", clock: "daily", scene: "s", mode: "player", roller: "u1" }), "a waiting Complication keeps what it needs");
+  check(M.normalizePending({ id: "a", mode: "gm", roller: "u1" }).roller === "" && M.normalizePending({ id: "a", mode: "auto" }).mode === "gm", "only a player-mode wait names a roller, and nothing waits on auto");
+  check(M.normalizePending({ mode: "gm" }) === null && M.normalizePending("x") === null, "a wait with no id is nothing");
+  const held = M.normalizeState({ ...M.emptyState(0), pending: { id: "p1", mode: "gm" } }, 0);
+  check(held.pending?.id === "p1" && M.cloneState(held).pending !== held.pending && M.emptyState(0).pending === null, "the wait rides the state, copied with it, and a fresh clock has none");
   const daily = M.risky(M.emptyState(15 * H, "daily"), {}, seq(6, 6, 1));
   check(daily.roll.clock === "daily" && daily.roll.count === 3 && eq(daily.state.daily.faces.slice(0, 3), [6, 6, 1]), "Risky on the Daily Clock rolls its Watches' dice");
   check(M.facesNeeded(M.risky, hourlyAt(0, [1, 2, 3, 4]), {}) === 4 && M.facesNeeded(M.risky, hourlyAt(0), {}) === 1, "facesNeeded counts the dice a call throws");
@@ -200,7 +237,7 @@ const types = (events) => events.map((e) => e.type);
   check(eq(M.normalizeState(null, 15 * H), M.emptyState(15 * H)), "no stored state reads as a fresh clock");
   check(M.normalizeRoll({ kind: "risky", sealed: true, faces: [1] }).faces === null, "a sealed roll carries no faces");
   const sealed = M.sealRoll(M.makeRoll({ kind: "risky", call: "risky", clock: "hourly", faces: [1, 1] }));
-  check(sealed.faces === null && sealed.complication === null && sealed.severity === null && sealed.count === 2, "the secret roll seals the faces, the Complication and the Severity, and keeps the count");
+  check(sealed.faces === null && sealed.complication === null && sealed.ones === null && sealed.count === 2, "the secret roll seals the faces and the Complication, and keeps the count");
 }
 
 /* ------------------------- who sees what: the view ----------------------- */
@@ -241,7 +278,16 @@ const types = (events) => events.map((e) => e.type);
   const at = ctl.indexOf("_onSocket(payload, meta) {");
   const body = ctl.slice(at, ctl.indexOf("_onSetting(setting) {", at));
   const guard = body.indexOf("M.attestedGM(meta, game.users)");
-  check(guard > 0 && guard < body.indexOf("payload.type"), "the socket handler asks attestedGM before it reads anything");
+  const ask = body.indexOf('payload.type === "severityAsk"');
+  const others = body.slice(guard).match(/payload\.type === "(\w+)"/g) ?? [];
+  check(guard > 0 && ask > 0 && ask < guard && body.slice(0, guard).match(/payload\.type === "/g)?.length === 1, "the socket handler asks attestedGM before anything but the one player request");
+  check(others.length >= 3 && !others.some((o) => o.includes("severityAsk")), "every other message is read after attestedGM");
+  const askBody = body.slice(ask, guard);
+  check(/meta\?\.attested/.test(askBody) && /p\.roller !== by/.test(askBody) && /p\.mode !== "player"/.test(askBody) && /isActiveGM\(\)/.test(askBody),
+    "a player's Severity request is honoured only from the server-attested player the GM asked, by the active GM");
+  check(/rollFaces\(2\)/.test(ctl) && /_severity\(p, by\)/.test(ctl), "the Severity's 2d6 is a Foundry Roll on the active GM's client");
+  check(/events\.filter\(\(e\) => e\.type !== "severity"\)/.test(ctl), "a sealed viewer's batch carries no Severity (it does not know a Complication came)");
+  check(/const mode = secret \? "auto" : Store\.severityMode\(\)/.test(ctl), "under the secret roll the Severity is always thrown at once");
   check(/onSocket\(TENSION_SOCKET,\s*\(payload,\s*_claimed,\s*meta\)\s*=>\s*this\._onSocket\(payload,\s*meta\)\)/.test(ctl), "the socket handler is handed the server's attestation");
   check(!/game\.socket/.test(ctl), "the controller never calls game.socket directly");
   check(!/toMessage\(|dice3d|dice-so-nice/.test(ctl), "the controller never posts a Roll or reaches Dice So Nice");
@@ -281,7 +327,8 @@ const types = (events) => events.map((e) => e.type);
     const s = read(f);
     for (const m of s.matchAll(/["'`](GLTN\.[A-Za-z0-9_.]+)["'`]/g)) { literal++; check(m[1] in all, `${f} uses ${m[1]}, which is in no lang file`); }
     for (const m of s.matchAll(/`(GLTN\.[A-Za-z0-9_.]*)\$\{/g)) {
-      const families = { "GLTN.call.": [...C.CALLS, "time"], "GLTN.severity.": C.SEVERITIES, "GLTN.clock.": C.CLOCKS, "GLTN.toggle.": C.CLOCKS, "GLTN.settings.table.": C.SEVERITIES };
+      const families = { "GLTN.call.": [...C.CALLS, "time"], "GLTN.severity.": C.SEVERITIES, "GLTN.clock.": C.CLOCKS, "GLTN.toggle.": C.CLOCKS, "GLTN.settings.table.": C.SEVERITIES,
+        "GLTN.hostility.": C.HOSTILITIES, "GLTN.encounter.": Object.values(M.ENCOUNTERS), "GLTN.settings.severityRoll.": C.SEVERITY_MODES };
       const fam = families[m[1]];
       check(!!fam, `${f} builds a GLTN key from "${m[1]}\${…}", a family this check does not know`);
       for (const v of fam ?? []) {
@@ -340,26 +387,36 @@ const types = (events) => events.map((e) => e.type);
   const lang = { ...JSON.parse(read("lang/tension-clock.en.json")) };
   const missing = new Set();
   const t = (k, d) => { if (!(k in lang)) missing.add(k); return String(lang[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => d?.[n] ?? ""); };
-  const base = { call: "risky", clock: "hourly", count: 3, faces: [1, 4, 6], complication: true, severity: "moderate" };
+  const base = { call: "risky", clock: "hourly", count: 3, faces: [1, 4, 6], complication: true };
   const pub = CC.chatCardHtml(base, t);
   const sealed = CC.chatCardHtml({ ...base, faces: null, sealed: true }, t);
-  const gm = CC.chatCardHtml({ ...base, call: "dangerous", gm: true, result: "<b>R</b>" }, t);
-  const none = CC.chatCardHtml({ ...base, gm: true, result: "" }, t);
-  const safe = CC.chatCardHtml({ ...base, faces: [2, 3, 5], complication: false, severity: null }, t);
+  const gm = CC.chatCardHtml({ ...base, call: "dangerous", gm: true }, t);
+  const safe = CC.chatCardHtml({ ...base, faces: [2, 3, 5], complication: false }, t);
+  const sevRoll = M.normalizeSeverityRoll({ call: "dangerous", clock: "hourly", faces: [3, 4], hostility: "normal", draw: { table: "Wilds", name: "Wolves", desc: "<b>R</b>" } });
+  const sevPub = CC.severityCardHtml(sevRoll, t);
+  const sevGm = CC.severityCardHtml({ ...sevRoll, gm: true, byName: "Ana" }, t);
+  const sevNone = CC.severityCardHtml({ ...sevRoll, draw: null }, t);
+  for (const h of C.HOSTILITIES) for (const f of [[1, 1], [3, 4], [6, 6]]) CC.severityCardHtml(M.normalizeSeverityRoll({ faces: f, hostility: h }), t);
   const single = CC.chatCardHtml({ ...base, count: 1, faces: [5], complication: false, single: true }, t);
   for (const call of ["risky", "dangerous", "clearing"]) for (const clock of ["hourly", "daily"]) CC.chatCardHtml({ ...base, call, clock, gm: true }, t);
   check(!missing.size, `the chat cards read keys that are in no lang file: ${[...missing].join(", ")}`);
   check(/class="gltn-card is-complication/.test(pub) && /gltn-card-die f1 is-lit/.test(pub), "the table's card shows the dice as they landed, the 1 lit");
-  check(!/Moderate/.test(pub) && /Moderate/.test(gm), "the Severity is on the GM's card only");
+  check(!/Trivial|Minor|Moderate|Severe/.test(pub + gm) && /Severity next/.test(pub), "a roll's card names no Severity: it says the Severity comes next");
+  check(/class="gltn-card is-severity sev-minor/.test(sevPub) && /Minor/.test(sevPub) && /Very easy encounter/.test(sevPub) && /2d6 = 7/.test(sevPub),
+    "the Severity card names the Severity, what it brings and the 2d6 (a Dangerous 7 in normal hostility is Minor)");
+  check((sevPub.match(/gltn-card-die f\d/g) ?? []).length === 2 && /Normal hostility/.test(sevPub), "the Severity card draws its two dice and the hostility it was read on");
+  check(/one band worse than Trivial/.test(sevPub), "a Dangerous Severity says what it would have been");
+  check(/<b class="gltn-card-draw">Wolves<\/b><div class="gltn-card-desc"><b>R<\/b><\/div>/.test(sevPub) && /gltn-card-result is-empty/.test(sevNone), "the Severity card prints the table's answer, or asks the GM to narrate");
+  check(/gltn-card-tag/.test(sevGm) && !/gltn-card-tag/.test(sevPub) && /thrown by Ana/.test(sevGm), "a whispered Severity card is tagged GM only, and names the player who threw it");
   check(/class="gltn-card is-sealed/.test(sealed) && !/gltn-card-die f\d/.test(sealed) && (sealed.match(/is-sealed"/g) ?? []).length === 3,
     "a secret roll's card draws blank dice, one per die thrown, and no face");
   check(!/Complication|Moderate|gltn-card-ones/.test(sealed), "a secret roll's card carries no verdict, Severity or count of 1s");
   check(/gltn-card-tag/.test(gm) && !/gltn-card-tag/.test(pub), "only the GM's card is tagged GM only");
-  check(/<div class="gltn-card-result"><b>R<\/b><\/div>/.test(gm) && /gltn-card-result is-empty/.test(none), "the GM's card prints the table's answer, or asks the GM to narrate");
-  check(!/gltn-card-result/.test(pub) && /gltn-card-note/.test(gm), "the table's answer and the Dangerous note stay on the GM's card");
+  check(!/gltn-card-result/.test(pub + gm), "a roll's card carries no table answer: that is the Severity card's");
   check(/class="gltn-card is-safe/.test(safe) && !/is-lit/.test(safe) && !/gltn-card-ones/.test(safe), "a safe roll is the paper card, nothing lit");
   check(/not kept/.test(single), "an empty clock's one die says it is not kept");
-  check(!/<script|onerror/i.test(CC.chatCardHtml({ ...base, call: "<script>", clock: "x\" onerror=\"y", severity: "<img>" }, t)), "nothing from the roll reaches the card unescaped");
+  check(!/<script|onerror/i.test(CC.chatCardHtml({ ...base, call: "<script>", clock: "x\" onerror=\"y" }, t)), "nothing from the roll reaches the card unescaped");
+  check(!/<script|<img| onerror="/i.test(CC.severityCardHtml({ ...sevRoll, severity: "<img>", hostility: "\" onerror=\"", draw: { table: "<script>", name: "<img onerror=1>" }, byName: "<script>" }, t)), "nothing but a result's own description reaches the Severity card unescaped");
   const css = strip(read("styles/clocks-tracker-tension.css"));
   check(/\.chat-message\.gltn-msg \{[^}]*padding: 0[^}]*background: var\(--gl-is-ink-1\)[^}]*border:/.test(css), "the card takes over its entry: no padding, its own ink and frame");
   check(/\.chat-message\.gltn-msg \.message-header \{[^}]*position: absolute/.test(css) && /\.chat-message\.gltn-msg \.message-header :is\(\.message-sender, \.flavor-text, \.whisper-to\) \{ display: none; \}/.test(css),
@@ -429,7 +486,7 @@ const types = (events) => events.map((e) => e.type);
 /* ------------------------- sounds: local, and silent at 0 ------------------ */
 {
   const names = Object.keys(C.TN_SOUNDS);
-  check(eq(names, ["seat", "seatHeavy", "fill", "throw", "roll", "one", "safe"]), "the seven sounds are the seven beats (" + names + ")");
+  check(eq(names, ["seat", "seatHeavy", "fill", "throw", "roll", "one", "safe", "omen"]), "the eight sounds are the eight beats (" + names + ")");
   for (const n of names) check(fs.existsSync(new URL("assets/tension-clock/sounds/" + C.TN_SOUNDS[n].file, ROOT)), "assets/tension-clock/sounds/" + C.TN_SOUNDS[n].file + " is missing");
   check(C.TN_SOUNDS.fill.peak > 0.5 && names.filter((n) => n !== "fill").every((n) => C.TN_SOUNDS[n].peak === 0), "only the fill swells before its hit");
   check(C.TN_SETTINGS.volume === "tension.volume", "the volume is tension.volume");

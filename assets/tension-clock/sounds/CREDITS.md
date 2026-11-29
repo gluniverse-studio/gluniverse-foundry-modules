@@ -1,6 +1,7 @@
 # Tension Clock — sound credits
 
-The four landing sounds (`seat`, `seat-heavy`, `safe`, `one`) are from the Boombox
+The four landing sounds (`seat`, `seat-heavy`, `safe`, `one`) and the Severity's reveal
+(`omen`) are from the Boombox
 Studio library (Mt. Mograph), as Stream Pacer's cues are: picked with earshot (`rank`
 against "an ominous dreadful dark low cinematic impact"), trimmed so the hit lands on the
 die, and loudness-matched. The other three were made with
@@ -16,6 +17,7 @@ No Freesound or Epidemic Sound material is used.
 | `seat-heavy.ogg` | Doom Hit 01 (0.075 s, 2.2 s long, 0.9 s fade-out) |
 | `safe.ogg` | Evil Presence – Impact 01 (0.01 s, 1.8 s long, 0.7 s fade-out) |
 | `one.ogg` | Doom Hit 03 (0.125 s, 3.0 s long, 1.2 s fade-out) |
+| `omen.ogg` | Dark Prayer Gong (0.025 s, 3.4 s long, 1.4 s fade-out) |
 
 ## earshot
 
@@ -33,7 +35,7 @@ loudness target (max M, 400 ms window) with ffmpeg `volume` and
 `alimiter=limit=-1.6 dBFS`, and encoded with ffmpeg `libvorbis -q:a 6`, 48 kHz stereo.
 
 Targets (max momentary LUFS): seat −16, seat-heavy −13.5, one −13.5, fill −16,
-throw −16.5, roll −17, safe −17. The Boombox files were mastered the same way from the trim.
+throw −16.5, roll −17, safe −17, omen −14. The Boombox files were mastered the same way from the trim.
 
 ## Recipes
 

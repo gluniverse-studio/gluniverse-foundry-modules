@@ -45,6 +45,7 @@ export const ACTIONS = Object.freeze({
   RISKY: "risky",
   SINGLE: "single",
   CLEARING: "clearing",
+  SEVERITY: "severity",
 });
 
 /** What a die hit (`kind` on a contact). */
@@ -126,6 +127,10 @@ export const TIMING = Object.freeze({
   singleHold: 1.9,
   exit: 0.5,
   singleExit: 0.35,
+  /** A Complication's Severity: two dice hurled onto the band from above the table. */
+  severityIn: 0.36,       // they come out of the dark, growing, before the throw proper
+  severityHold: 3.8,      // the Severity stays on the band: it is read aloud
+  severityResultAfter: 0.26,
   unseat: 0.32,
 });
 

@@ -18,7 +18,9 @@
  *     active: "hourly" | "daily",
  *     hourly: { faces: face[] (0..5 seated), start: worldTime the empty clock began },
  *     daily:  { n: 0..5 seated, faces: face[6] (the last face in each Socket) },
- *     last:   the last roll, sealed or not (never replayed; a late joiner's call-out) }
+ *     last:   the last roll, sealed or not (never replayed; a late joiner's call-out),
+ *     pending: a Complication waiting for its Severity to be rolled by hand, or null
+ *              { id, roll, call, clock, scene, mode: "gm"|"player", roller: user id or "" } }
  *
  * A face is 1..6, or null when it is not known on this client (Angry's secret
  * roll keeps rolled faces off the world setting).
@@ -27,7 +29,7 @@
 import {
   SECONDS_PER_STRETCH, SECONDS_PER_WATCH, SECONDS_PER_DAY, WATCH_START_HOUR, decompose
 } from "../time-math.js";
-import { CLOCKS, SOCKETS, SEVERITIES, STRETCH_SECONDS } from "./const.mjs";
+import { CLOCKS, HOSTILITIES, SEVERITIES, SEVERITY_MODES, SOCKETS, STRETCH_SECONDS } from "./const.mjs";
 
 const WATCH_ORIGIN = WATCH_START_HOUR * 3600;   // Dawn begins at 02:00
 const isFace = (v) => Number.isInteger(v) && v >= 1 && v <= 6;
@@ -72,7 +74,8 @@ export function emptyState(now = 0, active = "daily") {
     active: CLOCKS.includes(active) ? active : "daily",
     hourly: { faces: [], start: finite(now) },
     daily: { n: watchOf(now), faces: Array(SOCKETS).fill(null) },
-    last: null
+    last: null,
+    pending: null
   };
 }
 
@@ -90,7 +93,25 @@ export function normalizeState(raw, now = 0) {
     active,
     hourly: { faces: hf, start: finite(src.hourly?.start, now) },
     daily: { n: dn, faces: df },
-    last: normalizeRoll(src.last)
+    last: normalizeRoll(src.last),
+    pending: normalizePending(src.pending)
+  };
+}
+
+const str = (v) => (typeof v === "string" ? v : "");
+
+/** A stored waiting Complication, or null. Only a hand-rolled Severity ever waits. */
+export function normalizePending(raw) {
+  if (!raw || typeof raw !== "object" || typeof raw.id !== "string" || !raw.id) return null;
+  const mode = SEVERITY_MODES.includes(raw.mode) && raw.mode !== "auto" ? raw.mode : "gm";
+  return {
+    id: raw.id,
+    roll: str(raw.roll),
+    call: ["risky", "dangerous", "clearing"].includes(raw.call) ? raw.call : "risky",
+    clock: CLOCKS.includes(raw.clock) ? raw.clock : "hourly",
+    scene: str(raw.scene),
+    mode,
+    roller: mode === "player" ? str(raw.roller) : ""
   };
 }
 
@@ -101,7 +122,7 @@ export function normalizeRoll(raw) {
   if (!kind) return null;
   const sealed = !!raw.sealed;
   const faces = !sealed && Array.isArray(raw.faces) ? raw.faces.map(face) : null;
-  const out = faces ? outcome(faces, { dangerous: raw.call === "dangerous" }) : null;
+  const out = faces ? outcome(faces) : null;
   return {
     id: typeof raw.id === "string" ? raw.id : "",
     kind,
@@ -111,8 +132,7 @@ export function normalizeRoll(raw) {
     sealed,
     faces,
     ones: out ? out.ones : null,
-    complication: out ? out.complication : null,
-    severity: out ? out.severity : null
+    complication: out ? out.complication : null
   };
 }
 
@@ -122,7 +142,8 @@ export function cloneState(s) {
     ...s,
     hourly: { faces: [...s.hourly.faces], start: s.hourly.start },
     daily: { n: s.daily.n, faces: [...s.daily.faces] },
-    last: s.last ? { ...s.last, faces: s.last.faces ? [...s.last.faces] : null } : null
+    last: s.last ? { ...s.last, faces: s.last.faces ? [...s.last.faces] : null } : null,
+    pending: s.pending ? { ...s.pending } : null
   };
 }
 
@@ -139,16 +160,69 @@ export function seatedFaces(state, clock = state.active) {
 /* ------------------------------ the outcome ----------------------------- */
 
 /**
- * What a set of faces brings. Any 1 is a Complication; its Severity rises
- * with the 1s (one Trivial, two Minor, three Moderate, four or more Major),
- * and a Dangerous call makes it one Severity worse (never past Major).
+ * What a set of faces brings. Any 1 is a Complication, however many 1s: one
+ * throw brings one Complication. How bad it is is a roll of its own
+ * (`severityFor`), never the number of 1s.
  */
-export function outcome(faces, { dangerous = false } = {}) {
+export function outcome(faces) {
   const known = (faces ?? []).filter(isFace);
   const ones = known.filter((f) => f === 1).length;
-  if (!ones) return { ones: 0, complication: false, severity: null };
-  const step = Math.min(ones, SEVERITIES.length) - 1 + (dangerous ? 1 : 0);
-  return { ones, complication: true, severity: SEVERITIES[Math.min(step, SEVERITIES.length - 1)] };
+  return { ones, complication: ones > 0 };
+}
+
+/* ------------------------------ the Severity ---------------------------- */
+
+const T = "trivial", MI = "minor", MO = "moderate", SV = "major";
+
+/**
+ * Angry's Basic Adventure Complication Table: 2d6, read on the region's
+ * hostility. Thirteen rows per column: below 2, then 2 to 12, then above 12
+ * (a modified roll; a plain 2d6 never reaches either end).
+ */
+export const SEVERITY_TABLE = Object.freeze({
+  low:    Object.freeze([SV, MO, MO, MI, MI, T, T, T, MI, MI, MO, MO, SV]),
+  normal: Object.freeze([SV, MO, MO, MI, MI, T, T, MI, MI, MO, MO, SV, SV]),
+  high:   Object.freeze([SV, SV, MO, MO, MI, MI, T, MI, MI, MO, MO, SV, SV])
+});
+
+/** What each Severity's Complication is, as the table names it. */
+export const ENCOUNTERS = Object.freeze({ trivial: "none", minor: "veryEasy", moderate: "easy", major: "average" });
+
+/** The table's row for a 2d6 total: 0 below 2, 1..11 for 2..12, 12 above 12. */
+export function severityRow(total) {
+  const t = Math.floor(finite(total));
+  return t < 2 ? 0 : t > 12 ? 12 : t - 1;
+}
+
+/**
+ * The Severity a 2d6 total brings on a column. A Dangerous action takes the
+ * nearest Complication from the next highest Severity band (the table's
+ * footnote): one Severity worse, never past Severe.
+ * Returns { total, row, hostility, base, severity, encounter, worse }.
+ */
+export function severityFor(total, hostility = "normal", { dangerous = false } = {}) {
+  const col = HOSTILITIES.includes(hostility) ? hostility : "normal";
+  const row = severityRow(total);
+  const base = SEVERITY_TABLE[col][row];
+  const i = SEVERITIES.indexOf(base);
+  const severity = dangerous ? SEVERITIES[Math.min(SEVERITIES.length - 1, i + 1)] : base;
+  return { total: Math.floor(finite(total)), row, hostility: col, base, severity, encounter: ENCOUNTERS[severity], worse: severity !== base };
+}
+
+/** A Severity roll as it travels (`severity` beats, the hook, the card). Never throws. */
+export function normalizeSeverityRoll(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const faces = Array.isArray(raw.faces) ? raw.faces.slice(0, 2).map(face) : [];
+  if (faces.length !== 2 || faces.some((f) => f == null)) return null;
+  const call = ["risky", "dangerous", "clearing"].includes(raw.call) ? raw.call : "risky";
+  const out = severityFor(faces[0] + faces[1], raw.hostility, { dangerous: call === "dangerous" });
+  const d = raw.draw && typeof raw.draw === "object" ? { table: str(raw.draw.table), name: str(raw.draw.name), desc: str(raw.draw.desc) } : null;
+  return {
+    id: str(raw.id), roll: str(raw.roll), call,
+    clock: CLOCKS.includes(raw.clock) ? raw.clock : "hourly",
+    by: str(raw.by), faces, ...out,
+    draw: d && (d.name || d.table) ? d : null
+  };
 }
 
 /** The chance of a Complication on a Risky roll with `n` seated (an empty clock rolls one). */
@@ -259,14 +333,14 @@ function clearingRoll(clock, draw) {
 
 /** A roll record: what was thrown and what it brings. */
 export function makeRoll({ kind, call, clock, faces, id = "" }) {
-  const out = outcome(faces, { dangerous: call === "dangerous" });
+  const out = outcome(faces);
   return { id, kind, call, clock, count: faces.length, sealed: false, faces: [...faces], ...out };
 }
 
 /** The roll as a client without the truth receives it under the secret roll. */
 export function sealRoll(roll) {
   if (!roll) return null;
-  return { ...roll, sealed: true, faces: null, ones: null, complication: null, severity: null };
+  return { ...roll, sealed: true, faces: null, ones: null, complication: null };
 }
 
 /* ------------------------------ the GM's calls -------------------------- */

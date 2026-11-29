@@ -55,7 +55,7 @@ from Angry's names; old custom shift names are dropped with a one-time notice to
 | --- | --- |
 | **Time Passes** | Advances the in-game time one segment of the Active Clock; a die seats. The sixth starts a Clearing. |
 | **Risky** | The seated dice are rolled and put back. With an empty clock one die is rolled and not kept. |
-| **Dangerous** | As Risky; a Complication it brings is one Severity worse. |
+| **Dangerous** | As Risky; a Complication it brings takes the next Severity band up. |
 | **Clearing** | Forced by the sixth die: all six are lifted out, thrown on every screen, and the clock starts again empty. Never skipped. |
 
 - **Time is the only truth.** Time Passes *is* a time advance, and every other advance
@@ -63,8 +63,20 @@ from Angry's names; old custom shift names are dropped with a one-time notice to
   on the Hourly Clock, one per Watch boundary on the Daily Clock. However large, one
   advance causes at most one Clearing; dice beyond it are dropped.
 - Any 1 is a **Complication**, approaching: it lands when the GM chooses and never
-  changes the result of the action that caused the roll. Severity is Trivial, Minor,
-  Moderate or Major.
+  changes the result of the action that caused the roll. However many 1s came up, one
+  throw brings one Complication.
+- Its **Severity** is a roll of its own: 2d6 on Angry's Basic Adventure Complication
+  Table, read on the region's hostility, giving Trivial (a non-encounter), Minor (very
+  easy), Moderate (easy) or Severe (average). A Dangerous action uses the nearest
+  Complication of the next band up, never past Severe.
+
+  | 2d6 | below 2 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | above 12 |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Not so hostile | Sev | Mod | Mod | Min | Min | Triv | Triv | Triv | Min | Min | Mod | Mod | Sev |
+  | Normal | Sev | Mod | Mod | Min | Min | Triv | Triv | Min | Min | Mod | Mod | Sev | Sev |
+  | Highly hostile | Sev | Sev | Mod | Mod | Min | Min | Triv | Min | Min | Mod | Mod | Sev | Sev |
+
+  The two end rows are for a modified roll; a plain 2d6 never reaches them.
 - Dice leave only by being rolled, except the GM's *Take back last die*, a correction
   that also rewinds the time it added.
 - While a combat is running on the viewed scene (started, not prepared) the clock dims
@@ -83,22 +95,37 @@ from Angry's names; old custom shift names are dropped with a one-time notice to
 - **Rolls are open by default**: every screen sees the dice thrown and the 1s light.
   A world setting gives Angry's secret roll: the throw is seen, the faces only by the
   GM.
-- **Complications**: every screen calls *Complication* and lights the 1s. The GM alone
-  gets the result of a linked RollTable, one per Severity (world defaults, overridable
-  per scene); with none linked the GM narrates.
+- **Complications**: every screen calls *Complication* and lights the 1s, then the
+  Severity is thrown on the Clearing's band: two dice, the Severity slammed in large in its
+  band's tone, what it brings, the 2d6, and the answer of the RollTable linked for that
+  Severity (one per Severity, world defaults, overridable per scene; with none linked the
+  GM narrates). On an open roll every screen sees all of it, the stream login included.
+- **Who throws the Severity** is the world setting `tension.severityRoll`: *Automatic*
+  (the moment the dice that brought it land), *GM rolls* (the Complication waits on a
+  prompt under the HUD until a GM presses *Roll Severity*) or *A player rolls* (the GM
+  picks an online player in the prompt; that player gets the press, everyone else reads
+  who is throwing). The 2d6 is still a Foundry `Roll` on the active GM's client: a
+  player's press is a request, honoured only from the server-attested player the GM
+  asked. **Under the secret roll** nobody else knows a Complication came, so its Severity
+  is always thrown at once, on the screens of the GMs who see the truth only.
+- **Hostility** is the world setting `tension.hostility` (Normal), which a scene can set
+  for itself in *Complications on this scene…* (the HUD's menu), beside its tables.
 - **Chat**: after the dice settle, one public card records the roll: the call, the dice
-  as they landed (a 1 lit as the hazard plate) and the verdict, *Complication* or *Safe,
-  for now*. Under the secret roll its dice are blank and it says only *Rolled in secret*.
-  A second card, tagged GM only, is whispered to the GMs who see the truth: the faces,
-  the Severity and the RollTable's answer. The card is off by default on the stream
-  overlay, which already shows the throw.
+  as they landed (a 1 lit as the hazard plate) and the verdict, *Complication* (Severity
+  next) or *Safe, for now*. Under the secret roll its dice are blank and it says only
+  *Rolled in secret*, and a second card, tagged GM only, whispers the faces to the GMs who
+  see the truth. Once the Severity lands it gets a card of its own: the call, the
+  hostility, the Severity, what it brings, the two dice and their total, the Dangerous
+  note, the player who threw it and the RollTable's answer; public on an open roll,
+  whispered under the secret roll. The cards are off by default on the stream overlay,
+  which already shows the throw.
 - **The cards** (`tension/chat-card.mjs`, pure) are the HUD's call-out held still, and each
   takes over its whole chat entry: the message is tagged `gltn-msg` from its `tension`
   flag, and `styles/clocks-tracker-tension.css` drops Foundry's parchment and frame and
   floats the time and delete control in the card's corner. Foundry's server strips SVG
   from a message, so a die is stored as an empty span named for its face (`f1`–`f6`,
   `is-sealed`) and drawn from the dial's glyph when the message renders (`hydrateCard`).
-  The Severity, the table and the Dangerous note are on the GM's card only.
+  The Severity card's slab takes its band's tone (paper, amber, ember, red).
 - **Reload or late join** shows the clock as it stands; a throw in progress is never
   replayed.
 
@@ -250,9 +277,10 @@ engine; settings `tension.`, i18n `GLTN.*`, CSS `gltn-`):
   many with one Foundry `Roll`.
 - `store.mjs`: the world setting `tension.state` (written by the active GM only, read through
   `normalizeState`) and the scene flags `tension.clock` (the default Active Clock),
-  `tension.hidden` (the GM's hide) and `tension.tables` (per-Severity RollTables, a forced
-  replacement). World settings: `tension.secretRoll` (off), `tension.chatLine` (on),
-  `tension.table.<severity>` (RollTable UUIDs).
+  `tension.hidden` (the GM's hide), `tension.hostility` (the scene's column) and
+  `tension.tables` (per-Severity RollTables, a forced replacement). World settings:
+  `tension.secretRoll` (off), `tension.chatLine` (on), `tension.severityRoll` (auto),
+  `tension.hostility` (normal), `tension.table.<severity>` (RollTable UUIDs).
 - `controller.mjs`: the truth on the active GM's client (every `updateWorldTime`, the calls,
   the rolls, the chat line) and the playback on every client.
 - `dial.mjs`: the dial's SVG from a view model, in both geometries, and `dialLayout`, the
@@ -268,8 +296,11 @@ engine; settings `tension.`, i18n `GLTN.*`, CSS `gltn-`):
 
 Choices the rules above leave open, as built:
 
-- **Severity** rises with the 1s: one Trivial, two Minor, three Moderate, four or more Major;
-  Dangerous one worse, never past Major.
+- **Severity** is `model.mjs` `severityFor(total, hostility, { dangerous })` over
+  `SEVERITY_TABLE`; a Severity roll is recomputed from its two faces wherever it is read
+  (`normalizeSeverityRoll`), so no payload can claim a band its dice did not make. A
+  Complication waiting for a hand is `state.pending` (`{ id, roll, call, clock, scene,
+  mode, roller }`); one still waiting when the next comes is thrown first, by the GM.
 - **Clear now** throws a Clearing of six (the clock rounded up to full); **Let it go** drops
   the dice unthrown.
 - **The Daily Clock is the time of day**: after its Clearing the Watches beyond it are seated
@@ -299,7 +330,9 @@ they end on) to every other client, then writes the world setting. Every client 
 batch's beats in order, one at a time; for each beat it updates the state the HUD draws, fires
 the hook, then awaits the renderer's method (`cleared` is the other way round: the renderer's
 `clear` first, with the dice still drawn, then the clock empties and the hook fires). A Clearing is `seat` (the sixth, `heavy`) →
-`roll` → `settled` → `cleared`. A Risky call is `roll` → `settled`. A reload or a late
+`roll` → `settled` → `cleared`. A Risky call is `roll` → `settled`. A Complication's Severity is a
+batch of its own once those dice are at rest: `severity` (thrown at once), or `pending` and,
+when someone presses, `pending` (null) → `severity`. A reload or a late
 join draws the setting as it stands and plays nothing. Between two dice seated by one advance
 the controller waits `TN_TIMING.seatGap` for the 2D fallback; a renderer that draws its own
 dice (`drawsDice`) keeps its own beat there, and the controller does not add to it.
@@ -309,12 +342,14 @@ dice (`drawsDice`) keeps its own beat there, and the controller does not add to 
 | Hook | When | Payload |
 | --- | --- | --- |
 | `gluniverse.tension.seat` | a die seats | `{ clock, socket, face, heavy }`: `clock` "hourly"/"daily", `socket` 0–5, `face` 1–6 or null, `heavy` for the sixth |
-| `gluniverse.tension.roll` | dice are thrown | `{ id, kind, call, clock, count, faces, ones, complication, severity, sealed, truth }`: `kind` risky / dangerous / clearing / single (one die off an empty clock, not kept), `call` risky / dangerous / clearing; under the secret roll a player's copy has `sealed: true` and null `faces`, `ones`, `complication`, `severity` |
+| `gluniverse.tension.roll` | dice are thrown | `{ id, kind, call, clock, count, faces, ones, complication, sealed, truth }`: `kind` risky / dangerous / clearing / single (one die off an empty clock, not kept), `call` risky / dangerous / clearing; under the secret roll a player's copy has `sealed: true` and null `faces`, `ones`, `complication` |
 | `gluniverse.tension.settled` | the thrown dice are at rest (after the renderer's `roll` resolves) | the same as `roll` |
 | `gluniverse.tension.cleared` | a clock empties (after a Clearing, or let go) | `{ clock }` |
 | `gluniverse.tension.takeback` | the GM took the last die back | `{ clock, socket }` |
 | `gluniverse.tension.lock` | a combat locked or released the clock on this client | `{ locked }` |
 | `gluniverse.tension.clock` | the Active Clock changed | `{ active }` |
+| `gluniverse.tension.pending` | a Complication starts or stops waiting for a hand (GM rolls / a player rolls) | `{ pending }`: `{ id, roll, call, clock, scene, mode, roller }` or null |
+| `gluniverse.tension.severity` | a Complication's Severity is thrown | `{ id, roll, call, clock, by, faces, total, row, hostility, base, severity, encounter, worse, draw, truth }`: `faces` the 2d6, `severity` trivial / minor / moderate / major (shown as Severe), `encounter` none / veryEasy / easy / average, `draw` `{ table, name, desc }` or null; never sent to a sealed viewer |
 
 **The renderer slot** (`tension/renderer.mjs`; also on the feature's API,
 `game.modules.get("gluniverse-foundry-modules").api.features["clocks-tension"].registerTensionRenderer`):
@@ -326,6 +361,7 @@ registerTensionRenderer({
   roll(roll, ctx),              // the roll payload; resolve when the dice are at rest
   clear(evt, ctx),              // { clock }; the dice are still drawn until it resolves
   takeback(evt, ctx),           // { clock, socket }
+  severity(sev, ctx),           // the severity payload; resolve when it has been read
   lock(locked, ctx)
 });
 ```
@@ -339,9 +375,9 @@ chat line waits for `roll` to resolve on the GM's client.
 
 ## Sound
 
-Seven sounds (`assets/tension-clock/sounds/`, `TN_SOUNDS`), credited in that folder's
-`CREDITS.md`. The four a die lands on (`seat`, `seat-heavy`, `safe`, `one`) are dark
-cinematic hits from the Boombox library, as Stream Pacer's cues are, because time passing
+Eight sounds (`assets/tension-clock/sounds/`, `TN_SOUNDS`), credited in that folder's
+`CREDITS.md`. The four a die lands on (`seat`, `seat-heavy`, `safe`, `one`) and the
+Severity's reveal (`omen`, a dark gong) are dark cinematic hits from the Boombox library, as Stream Pacer's cues are, because time passing
 and every throw mean things are getting worse; the dice and the Clearing's swell were
 made with earshot. No Freesound, no Epidemic Sound.
 
@@ -356,6 +392,7 @@ so a sound cannot arrive from another screen out of step with the dice on this o
 | a Clearing's `THROW` | `throw` |
 | a Risky or Dangerous roll, or one die off an empty clock, starts | `roll` |
 | `SETTLED` | `one` if a 1 came up, else `safe`; nothing on a sealed roll, which would give the verdict away |
+| a Severity's `THROW`, then its `SETTLED` | `roll`, then `omen` as the Severity slams in |
 
 With the 2D fallback the same sounds come from its beats (the seat's hit lands with the die;
 a Clearing is `throw` and the verdict, with no fill). Nothing sounds on a reload or a state

@@ -89,8 +89,10 @@ export class TensionDiceHost {
       roll: (p) => this._roll(p),
       clear: (evt) => this._clear(evt),
       takeback: (evt) => this._takeback(evt),
+      severity: (p) => this._severity(p),
       lock: (locked) => this._lock(locked)
     });
+    this.sev = null;             // the Severity being thrown
   }
 
   /** Whether the 3D dice are drawing the beats now. */
@@ -270,6 +272,24 @@ export class TensionDiceHost {
     }
   }
 
+  /**
+   * A Complication's Severity: two dice that are no Socket's thrown onto the
+   * band, the Severity slammed into its call-out when they rest.
+   */
+  async _severity(p) {
+    if (this.port.off()) return;
+    this.layout();
+    this.sev = p;
+    const move = this.stage.severity(p.faces ?? []);
+    const r = await move.settled;
+    if (r?.skipped || (r?.interrupted && !Array.isArray(r?.faces))) {
+      // the dice could not throw (no geometry, torn down): the Severity is still called, in the HUD's own time
+      this.sev = null;
+      this.port.overlay()?.resetBand();
+      await this.port.showSeverity(p);
+    }
+  }
+
   /** A Risky roll hops the seated dice: make sure the stage holds them (a batch this client half missed). */
   _ensureSeated(count) {
     if (this.stage.busy) return;
@@ -328,6 +348,10 @@ export class TensionDiceHost {
     if (roll) this.cur = this.rolls.shift() ?? null;
     if (this.muted || this._flushed("lift")) return;
     const s = p.schedule;
+    if (p.action === ACTIONS.SEVERITY) {
+      this.port.overlay()?.severityIn({ band: this.stage.band(), call: this.port.severityCall(null), ghost: this.port.severityGhost(), ms: s.settled ?? 0 });
+      return;
+    }
     // the fill's swell ends on the throw; with no motion there is no throw to meet
     if (p.action === ACTIONS.CLEARING && s.throw > 0) TensionSound.play("fill", { at: s.throw });
     else if (roll && p.action !== ACTIONS.CLEARING && s.settled > 0) TensionSound.play("roll");
@@ -368,11 +392,20 @@ export class TensionDiceHost {
   _onThrow() {
     if (this.muted || this._flushed("throw")) return;
     const s = this.plan?.schedule ?? {}, k = this.port.motion();
+    if (this.plan?.action === ACTIONS.SEVERITY) { TensionSound.play("roll"); return; }
     this.port.overlay()?.clearingThrow((s.settled ?? 0) - (s.throw ?? 0) - 200 * k);
     if (s.throw > 0) TensionSound.play("throw");
   }
 
   _onSettled(r) {
+    if (r?.action === ACTIONS.SEVERITY) {
+      const sev = this.sev;
+      if (this.muted || !sev) return;
+      if (this._flushed("settled")) { this.port.overlay()?.resetBand(); this.port.showSeverity(sev); return; }
+      this.port.overlay()?.severityResult(this.port.severityCall(sev));
+      TensionSound.play("omen");
+      return;
+    }
     const p = this.cur;
     if (this.muted || !p) return;
     const ov = this.port.overlay();
@@ -392,6 +425,11 @@ export class TensionDiceHost {
 
   _onExit(e) {
     const ov = this.port.overlay();
+    if (e.action === ACTIONS.SEVERITY) {
+      this.sev = null;
+      if (!this.muted) ov?.clearingExit(); else ov?.resetBand();
+      return;
+    }
     if (e.action === ACTIONS.CLEARING) {
       if (!this.muted) ov?.clearingExit();
       const open = this._openGate;

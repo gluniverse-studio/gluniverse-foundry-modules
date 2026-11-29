@@ -1,13 +1,14 @@
 /**
- * The GM's per-scene Complication tables: one RollTable per Severity, overriding
+ * The GM's per-scene Complication settings: the region's hostility (the column
+ * a Severity's 2d6 is read on) and one RollTable per Severity, each overriding
  * the world's (Control Center → Tension Clock). A UUID can be pasted, or a
- * RollTable dropped on its row. Written whole through the store, so a row the
- * GM cleared does not survive the merge.
+ * RollTable dropped on its row. The tables are written whole through the store,
+ * so a row the GM cleared does not survive the merge.
  */
 
 import { escapeHTML } from "../../../core/util.mjs";
-import { SEVERITIES } from "../tension/const.mjs";
-import { sceneTables, setSceneTables, worldTables } from "../tension/store.mjs";
+import { HOSTILITIES, SEVERITIES } from "../tension/const.mjs";
+import { sceneHostility, sceneTables, setSceneHostility, setSceneTables, worldHostility, worldTables } from "../tension/store.mjs";
 
 const L = (k, d) => (d ? game.i18n.format(k, d) : game.i18n.localize(k));
 
@@ -21,7 +22,10 @@ export async function openSceneTables(scene) {
   const { DialogV2 } = foundry.applications.api;
   const own = sceneTables(scene);
   const world = worldTables();
-  let rows = "";
+  const own0 = sceneHostility(scene) ?? "";
+  const opts = [`<option value=""${own0 ? "" : " selected"}>${escapeHTML(L("GLTN.tables.hostilityWorld", { name: L(`GLTN.hostility.${worldHostility()}`) }))}</option>`]
+    .concat(HOSTILITIES.map((h) => `<option value="${h}"${own0 === h ? " selected" : ""}>${escapeHTML(L(`GLTN.hostility.${h}`))}</option>`)).join("");
+  let rows = `<label class="gltn-tablerow is-hostility"><span>${escapeHTML(L("GLTN.tables.hostility"))}</span><select name="hostility">${opts}</select></label>`;
   for (const s of SEVERITIES) {
     const wn = await tableName(world[s]);
     rows += `<label class="gltn-tablerow" data-sev="${s}"><span>${escapeHTML(L(`GLTN.severity.${s}`))}</span>`
@@ -33,7 +37,10 @@ export async function openSceneTables(scene) {
     content: `<p class="gltn-hint">${escapeHTML(L("GLTN.tables.hint"))}</p><div class="gltn-tables">${rows}</div>`,
     ok: {
       label: L("Save"),
-      callback: (_ev, button) => Object.fromEntries(SEVERITIES.map((s) => [s, button.form.elements[s]?.value ?? ""]))
+      callback: (_ev, button) => ({
+        hostility: button.form.elements.hostility?.value ?? "",
+        tables: Object.fromEntries(SEVERITIES.map((s) => [s, button.form.elements[s]?.value ?? ""]))
+      })
     },
     render: (_ev, dialog) => {
       const el = dialog?.element ?? dialog;
@@ -50,5 +57,7 @@ export async function openSceneTables(scene) {
     },
     rejectClose: false
   });
-  if (result) await setSceneTables(scene, result);
+  if (!result) return;
+  await setSceneTables(scene, result.tables);
+  if ((result.hostility || "") !== own0) await setSceneHostility(scene, result.hostility || null);
 }

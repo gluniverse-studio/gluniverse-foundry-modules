@@ -262,6 +262,18 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this._paintHub(st);
     this._paintControls(view, truth);
     this._dice?.sync();
+    this._paintPrompt();
+  }
+
+  /** The waiting Complication's prompt under the HUD (and its presses), or nothing. */
+  _paintPrompt() {
+    const ov = this._overlay;
+    if (!ov) return;
+    const at = this._miniAt();
+    ov.prompt(this._off() ? null : Tension.pendingPrompt(), (id, value) => {
+      if (id === "roll") Tension.rollSeverity();
+      else if (id === "ask") Tension.askPlayer(value);
+    }, { x: at.x, y: at.y + 84 });
   }
 
   _paintText(st, view, truth) {
@@ -497,6 +509,12 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
         flash(sockets()?.querySelector(`[data-socket="${evt.socket}"]`), "is-leaving", dur(TN_TIMING.seat) + 40);
         await wait(dur(TN_TIMING.seat));
       },
+      async severity(p) {
+        await hud._callDone;
+        if (hud._off()) return;
+        sound("roll");
+        await hud._showSeverity(p);
+      },
       lock() { hud.update(); }
     };
   }
@@ -510,16 +528,15 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (p.sealed || p.complication == null) text = L("GLTN.verdict.secret");
     else if (p.complication) {
       text = L("GLTN.verdict.complication");
-      if (seesTruth()) sub = L(`GLTN.severity.${p.severity}`);
-      else if (p.call === "dangerous") sub = L("GLTN.verdict.worse");
+      sub = L("GLTN.verdict.severityNext");
     } else text = L("GLTN.verdict.safe");
     return { eyebrow, text, sub, red: p.complication === true };
   }
 
   /**
    * What the band's call-out says of a Clearing: its name while the dice are
-   * in the air (`p` null), then the verdict. The GM reads the Severity; a
-   * player reads only that something is on its way.
+   * in the air (`p` null), then the verdict. A Complication's Severity is
+   * thrown next, on the same band.
    */
   _clearingCallFor(p) {
     if (!p) return { eyebrow: L("GLTN.name"), text: L("GLTN.call.clearing") };
@@ -528,7 +545,51 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!p.complication) return { eyebrow, text: L("GLTN.verdict.safe"), sub: L("GLTN.band.safe") };
     const ones = Number(p.ones) || 0;
     const came = ones > 1 ? L("GLTN.band.ones", { n: ones }) : L("GLTN.band.one");
-    return { eyebrow, text: L("GLTN.verdict.complication"), red: true, sub: seesTruth() ? `${L(`GLTN.severity.${p.severity}`)} · ${came}` : came };
+    return { eyebrow, text: L("GLTN.verdict.complication"), red: true, sub: came };
+  }
+
+  /**
+   * What the band's call-out says of a Complication's Severity: what the dice
+   * are for while they are in the air (`sev` null), then the Severity, what
+   * it brings, the 2d6, and the table's answer.
+   */
+  _severityCallFor(sev) {
+    const host = (h) => L(`GLTN.hostility.${h}`);
+    if (!sev) return { eyebrow: L("GLTN.severity.title"), text: L("GLTN.severity.rolling"), sub: L("GLTN.severity.rollingSub") };
+    const total = (sev.faces ?? []).reduce((a, f) => a + (Number(f) || 0), 0);
+    const by = sev.by ? game.users?.get(sev.by) : null;
+    const more = [];
+    if (sev.worse) more.push({ cls: "is-note", text: L("GLTN.severity.worse", { from: L(`GLTN.severity.${sev.base}`) }) });
+    if (sev.draw?.table) more.push({ cls: "is-table", text: sev.draw.table });
+    if (sev.draw?.name) more.push({ cls: "is-draw", text: sev.draw.name });
+    return {
+      eyebrow: [L(`GLTN.call.${sev.call}`), host(sev.hostility), by && !by.isGM ? L("GLTN.severity.byName", { name: by.name }) : ""].filter(Boolean).join(" · "),
+      text: L(`GLTN.severity.${sev.severity}`),
+      sub: `${L(`GLTN.encounter.${sev.encounter}`)} · ${L("GLTN.severity.total", { n: total })}`,
+      tone: `sev-${sev.severity}`, red: sev.severity !== "trivial", dice: sev.faces, more
+    };
+  }
+
+  /**
+   * The Severity staged without the 3D dice (no WebGL, or a move cut short):
+   * the band cuts in, two 2D dice tumble in the call-out and settle on the
+   * GM's faces, the Severity slams in, and the band leaves after the reading time.
+   */
+  async _showSeverity(p) {
+    const ov = this._overlay;
+    if (!ov || !this.element || this._off()) return;
+    const tumble = motionDuration(TN_TIMING.shuffle * 1.4, this.element);
+    const call = this._severityCallFor(null);
+    ov.severityIn({ call: { ...call, dice: [null, null] }, ghost: L("GLTN.verdict.complication"), ms: tumble });
+    const t0 = performance.now();
+    while (performance.now() - t0 < tumble) {
+      ov.severityRoll?.([1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)]);
+      await wait(motionDuration(TN_TIMING.shuffleStep, this.element));
+    }
+    ov.severityResult(this._severityCallFor(p));
+    TensionSound.play("omen");
+    await wait(motionDuration(TN_TIMING.severityHold, this.element));
+    ov.clearingExit();
   }
 
   /** Where the small call-out sits: centred under the HUD, at the HUD's scale. */
@@ -595,6 +656,9 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       repaint: () => hud.update(),
       call: (p) => hud._callFor(p),
       clearingCall: (p) => hud._clearingCallFor(p),
+      severityCall: (sev) => hud._severityCallFor(sev),
+      severityGhost: () => L("GLTN.verdict.complication"),
+      showSeverity: (p) => hud._showSeverity(p),
       miniAt: () => hud._miniAt(),
       showCall: (p) => hud._showCall(p)
     };

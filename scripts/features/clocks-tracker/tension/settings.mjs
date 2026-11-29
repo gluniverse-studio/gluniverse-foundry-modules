@@ -5,7 +5,7 @@
  */
 
 import { SUITE_ID } from "../../../core/const.mjs";
-import { SEVERITIES, TN_SETTINGS, tableSetting } from "./const.mjs";
+import { HOSTILITIES, SEVERITIES, SEVERITY_MODES, TN_SETTINGS, tableSetting } from "./const.mjs";
 
 export function registerTensionSettings({ onState = () => {} } = {}) {
   // The clock itself. Written by the active GM only (store.mjs); every client
@@ -25,6 +25,19 @@ export function registerTensionSettings({ onState = () => {} } = {}) {
     scope: "world", config: true, type: Boolean, default: true
   });
 
+  // A Complication's Severity: 2d6 on the region's hostility, thrown on screen.
+  game.settings.register(SUITE_ID, TN_SETTINGS.severityRoll, {
+    name: "GLTN.settings.severityRoll.name", hint: "GLTN.settings.severityRoll.hint",
+    scope: "world", config: true, type: String, default: "auto",
+    choices: Object.fromEntries(SEVERITY_MODES.map((m) => [m, `GLTN.settings.severityRoll.${m}`]))
+  });
+
+  game.settings.register(SUITE_ID, TN_SETTINGS.hostility, {
+    name: "GLTN.settings.hostility.name", hint: "GLTN.settings.hostility.hint",
+    scope: "world", config: true, type: String, default: "normal",
+    choices: Object.fromEntries(HOSTILITIES.map((h) => [h, `GLTN.hostility.${h}`]))
+  });
+
   // The clock's sounds, per client: every client plays its own from the beats
   // it draws (sound.mjs), so each has its own volume. 0 is silent.
   game.settings.register(SUITE_ID, TN_SETTINGS.volume, {
@@ -33,7 +46,7 @@ export function registerTensionSettings({ onState = () => {} } = {}) {
     range: { min: 0, max: 1, step: 0.05 }
   });
 
-    for (const s of SEVERITIES) {
+  for (const s of SEVERITIES) {
     game.settings.register(SUITE_ID, tableSetting(s), {
       name: `GLTN.settings.table.${s}.name`, hint: "GLTN.settings.table.hint",
       scope: "world", config: true, type: String, default: ""

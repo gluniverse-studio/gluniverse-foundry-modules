@@ -6,7 +6,14 @@
  *
  *   under the HUD   the veil that dims the table, the band a Clearing is
  *                   thrown on, and the Clearing's call-out on the band's left;
- *   over the dice   the small call-out a Risky roll lands with, under the dial.
+ *   over the dice   the small call-out a Risky roll lands with, under the dial,
+ *                   and the prompt a waiting Complication shows (the one
+ *                   piece here that takes clicks).
+ *
+ * A Complication's Severity is staged on the Clearing's band: the table dims,
+ * the band cuts in with "Complication" across it, two dice are thrown on it,
+ * and the big call-out names the Severity, what it brings and the table's
+ * answer (text only: a result's description is the chat card's).
  *
  * The HUD is between them and the 3D dice just above it, so the dice leap out
  * of the dial, over the band, and the small call-out is never under a die.
@@ -23,6 +30,7 @@
  */
 
 import { TN_LAYERS } from "./const.mjs";
+import { dieSvg } from "./chat-card.mjs";
 
 /** The veil's opacity at each stage of a Clearing, and the band's cut (tan 25°). */
 const VEIL = Object.freeze({ lift: 0.18, band: 0.42, thrown: 0.62 });
@@ -34,7 +42,10 @@ export const OVERLAY_TIMING = Object.freeze({
   resultIn: 260,      // the Clearing's verdict replaces "Clearing"
   bandOut: 500,       // the band leaves with the dice
   miniIn: 200,        // the small call-out
-  miniOut: 250
+  miniOut: 250,
+  sevIn: 380,         // the Severity's band cuts in (no lift: the dice come from nowhere on the clock)
+  sevResult: 320,     // the Severity slams into the call-out
+  promptIn: 220
 });
 
 const smooth = (u) => u * u * (3 - 2 * u), cubicOut = (u) => 1 - (1 - u) ** 3, cubicIn = (u) => u ** 3;
@@ -42,9 +53,11 @@ const smooth = (u) => u * u * (3 - 2 * u), cubicOut = (u) => 1 - (1 - u) ** 3, c
 function callEl(doc, cls) {
   const el = doc.createElement("div");
   el.className = `gltn-callout ${cls}`;
-  el.innerHTML = '<div class="gltn-callout-eyebrow"><b></b><span></span></div><div class="gltn-callout-slab"></div><div class="gltn-callout-sub"></div>';
+  el.innerHTML = '<div class="gltn-callout-eyebrow"><b></b><span></span></div><div class="gltn-callout-slab"></div><div class="gltn-callout-sub"></div><div class="gltn-callout-dice"></div><div class="gltn-callout-more"></div>';
   return el;
 }
+
+const SEV_TONES = ["sev-trivial", "sev-minor", "sev-moderate", "sev-major"];
 
 /**
  * Make the overlay. `motion()` is the suite's motion scale for the HUD (0 =
@@ -57,7 +70,8 @@ export function createTensionOverlay({ doc = document, motion = () => 1, ghost =
   under.style.zIndex = String(TN_LAYERS.under);
   under.innerHTML = '<div class="gltn-veil"></div><div class="gltn-fxscale"><div class="gltn-band"><div class="gltn-band-ghost"></div></div></div>';
   const veilEl = under.querySelector(".gltn-veil"), scaleEl = under.querySelector(".gltn-fxscale"), bandEl = under.querySelector(".gltn-band");
-  under.querySelector(".gltn-band-ghost").textContent = ghost;
+  const ghostEl = under.querySelector(".gltn-band-ghost");
+  ghostEl.textContent = ghost;
   const big = callEl(doc, "is-big");
   scaleEl.appendChild(big);
 
@@ -66,9 +80,21 @@ export function createTensionOverlay({ doc = document, motion = () => 1, ghost =
   over.style.zIndex = String(TN_LAYERS.over);
   const mini = callEl(doc, "is-mini");
   over.appendChild(mini);
+  const prompt = doc.createElement("div");
+  prompt.className = "gltn-prompt";
+  prompt.style.visibility = "hidden";
+  over.appendChild(prompt);
+  let promptSig = "", promptAt = { x: 0, y: 0 }, onPrompt = null;
+  prompt.addEventListener("click", (ev) => {
+    const b = ev.target?.closest?.("[data-prompt-act]");
+    if (!b || !prompt.contains(b)) return;
+    ev.preventDefault();
+    const pick = prompt.querySelector("select");
+    onPrompt?.(b.dataset.promptAct, pick?.value ?? "");
+  });
   doc.body.append(under, over);
 
-  let K = 1, bandH = 340, floor = [0, 0], miniScale = 1, destroyed = false, raf = 0, miniT = 0;
+  let K = 1, bandH = 340, bandC = 567, sevUp = false, floor = [0, 0], miniScale = 1, destroyed = false, raf = 0, miniT = 0;
   const anims = new Set();
   const k = () => { let v = 1; try { v = Number(motion?.() ?? 1); } catch { v = 1; } return Number.isFinite(v) ? Math.max(0, Math.min(4, v)) : 1; };
 
@@ -100,11 +126,23 @@ export function createTensionOverlay({ doc = document, motion = () => 1, ghost =
   const applyScale = () => { scaleEl.style.transform = `${floor[0] || floor[1] ? `translate(${floor[0]}px,${floor[1]}px) ` : ""}scale(${K})`; };
   const bandIn = (u) => { const from = (1 - u) * (win.innerWidth / K + 170); bandEl.style.opacity = "1"; bandEl.style.clipPath = `polygon(${from}px 0, 100% 0, 100% 100%, ${from - bandH * CUT}px 100%)`; };
   const bandOut = (u) => { const to = (1 - u) * (win.innerWidth / K + 170); bandEl.style.clipPath = `polygon(0 0, ${to}px 0, ${to - bandH * CUT}px 100%, 0 100%)`; };
-  function setCall(el, { eyebrow = "", text = "", red = false, sub = "" } = {}) {
+  function setCall(el, { eyebrow = "", text = "", red = false, sub = "", tone = "", dice = null, more = null } = {}) {
     el.querySelector(".gltn-callout-eyebrow span").textContent = eyebrow;
     el.querySelector(".gltn-callout-slab").textContent = text;
     el.querySelector(".gltn-callout-sub").textContent = sub;
+    // the dice as they landed, drawn from the dial's own glyph (no text reaches innerHTML)
+    const diceEl = el.querySelector(".gltn-callout-dice");
+    diceEl.innerHTML = Array.isArray(dice) ? dice.map((f) => `<span class="gltn-callout-die">${dieSvg(Number.isInteger(f) ? `f${f}` : "", 30)}</span>`).join("") : "";
+    const moreEl = el.querySelector(".gltn-callout-more");
+    moreEl.replaceChildren(...(Array.isArray(more) ? more : []).filter((m) => m?.text).map((m) => {
+      const line = doc.createElement("div");
+      line.className = `gltn-callout-line ${m.cls ?? ""}`;
+      line.textContent = m.text;
+      return line;
+    }));
     el.classList.toggle("is-red", !!red);
+    el.classList.remove("is-severity", ...SEV_TONES);
+    if (tone) el.classList.add("is-severity", ...(SEV_TONES.includes(tone) ? [tone] : []));
     el.style.visibility = "visible";
   }
   const miniBase = () => `translateX(-50%) scale(${miniScale})`;
@@ -124,17 +162,28 @@ export function createTensionOverlay({ doc = document, motion = () => 1, ghost =
   function layout(band = null) {
     K = win.innerHeight / 1080;
     const b = band ?? { top: (0.525 * 1080 - 170) * K, height: 340 * K, centreY: 0.525 * 1080 * K };
-    bandH = b.height / K;
+    bandH = b.height / K; bandC = b.centreY / K;
     scaleEl.style.width = `${win.innerWidth / K}px`;
     Object.assign(bandEl.style, { top: `${b.top / K}px`, height: `${bandH}px` });
-    Object.assign(big.style, { left: "150px", top: `${b.centreY / K - 62}px` });
+    // the Severity's call-out is taller than a verdict's: centred on the band, not hung from its middle
+    Object.assign(big.style, { left: "150px", top: `${bandC - (sevUp ? 128 : 62)}px` });
     applyScale();
   }
   /** Take the Clearing's 2D away at once. */
   function resetBand() {
     drop("band");
     veil(0); bandEl.style.opacity = "0"; bandEl.style.clipPath = "none"; big.style.visibility = "hidden";
+    ghostEl.textContent = ghost; bandEl.classList.remove("is-severity");
+    if (sevUp) { sevUp = false; big.style.top = `${bandC - 62}px`; }
   }
+  const slam = (el, u) => {
+    // the Severity lands heavy: in from large, a hair past, then still
+    const e = u < 0.7 ? cubicOut(u / 0.7) : 1;
+    const over = u < 0.7 ? 0 : Math.sin(((u - 0.7) / 0.3) * Math.PI) * 0.035;
+    el.style.opacity = String(Math.min(1, u * 3));
+    el.style.clipPath = "none";
+    el.style.transform = `scale(${1.35 - 0.35 * e - over})`;
+  };
 
   function miniOut(done = null) {
     drop("mini"); win.clearTimeout(miniT);
@@ -171,6 +220,72 @@ export function createTensionOverlay({ doc = document, motion = () => 1, ghost =
       setCall(big, call);
       tween(OVERLAY_TIMING.resultIn * k(), (u) => callIn(big, u, false), null, "band");
     },
+    /**
+     * A Complication's Severity is thrown: the table dims and the band cuts in
+     * at once, "Complication" written across it, the call-out reading what the
+     * dice are for. `ms` is how long until they rest (the veil deepens till then).
+     */
+    severityIn({ band = null, call = {}, ghost: word = "", ms = 0 } = {}) {
+      const m = k();
+      resetBand(); sevUp = true; layout(band);
+      if (word) ghostEl.textContent = word;
+      bandEl.classList.add("is-severity");
+
+      setCall(big, call);
+      tween(OVERLAY_TIMING.sevIn * m, (u) => { bandIn(cubicOut(u)); veil(VEIL.band * smooth(u)); callIn(big, Math.max(0, u * 1.5 - 0.5), false); }, () => {
+        tween(Math.max(0, ms - OVERLAY_TIMING.sevIn * m), (u) => veil(VEIL.band + (VEIL.thrown - VEIL.band) * u), null, "band");
+      }, "band");
+    },
+    /** The 2D dice tumbling in the call-out (no 3D dice): faces drawn as they turn over. */
+    severityRoll(faces = []) {
+      big.querySelector(".gltn-callout-dice").innerHTML = faces.map((f) => `<span class="gltn-callout-die is-tumbling">${dieSvg(Number.isInteger(f) ? `f${f}` : "", 30)}</span>`).join("");
+    },
+    /** The dice are at rest: the Severity slams into the call-out. */
+    severityResult(call = {}) {
+      drop("band");
+      veil(VEIL.thrown);
+      setCall(big, call);
+      tween(OVERLAY_TIMING.sevResult * k(), (u) => slam(big, u), null, "band");
+    },
+
+    /**
+     * The waiting Complication's prompt, under the HUD. `model` from the
+     * controller's `pendingPrompt()` (null takes it away); `act(id, value)`
+     * is called on a press, with the player picked in the list.
+     */
+    prompt(model, act = null, at = null) {
+      onPrompt = act;
+      if (at) promptAt = at;
+      const sig = model ? JSON.stringify(model) : "";
+      Object.assign(prompt.style, { left: `${promptAt.x}px`, top: `${promptAt.y}px` });
+      if (sig === promptSig) return;
+      const was = promptSig;
+      promptSig = sig;
+      drop("prompt");
+      if (!model) { prompt.style.visibility = "hidden"; prompt.replaceChildren(); return; }
+      prompt.replaceChildren();
+      const add = (tag, cls, text) => { const el = doc.createElement(tag); el.className = cls; if (text != null) el.textContent = text; prompt.appendChild(el); return el; };
+      add("div", "gltn-prompt-eyebrow", model.eyebrow ?? "");
+      add("div", "gltn-prompt-text", model.text ?? "");
+      if (model.sub) add("div", "gltn-prompt-sub", model.sub);
+      const row = add("div", "gltn-prompt-row");
+      if (Array.isArray(model.players) && model.players.length) {
+        const sel = doc.createElement("select");
+        sel.className = "gltn-prompt-pick";
+        for (const u of model.players) { const o = doc.createElement("option"); o.value = u.id; o.textContent = u.name; if (u.on) o.selected = true; sel.appendChild(o); }
+        row.appendChild(sel);
+      }
+      for (const a of model.actions ?? []) {
+        const b = doc.createElement("button");
+        b.type = "button"; b.className = `gltn-prompt-btn is-${a.id}`; b.dataset.promptAct = a.id; b.textContent = a.label;
+        row.appendChild(b);
+      }
+      prompt.classList.toggle("has-actions", !!model.actions?.length);
+      prompt.style.visibility = "visible";
+      if (!was) tween(OVERLAY_TIMING.promptIn * k(), (u) => callIn(prompt, u, true), null, "prompt");
+      else Object.assign(prompt.style, { opacity: "1", clipPath: "none" });
+    },
+
     /** The dice leave: the band, the veil and the call-out go with them. */
     clearingExit() {
       const v0 = Number(veilEl.style.opacity) || 0;
@@ -201,7 +316,7 @@ export function createTensionOverlay({ doc = document, motion = () => 1, ghost =
     setHidden(hidden) { under.classList.toggle("is-off", !!hidden); over.classList.toggle("is-off", !!hidden); },
     /** Whether anything is on screen or on its way. */
     get busy() { return anims.size > 0; },
-    elements: { under, over, band: bandEl, big, mini, veil: veilEl },
+    elements: { under, over, band: bandEl, big, mini, veil: veilEl, prompt },
     destroy() {
       destroyed = true;
       win.cancelAnimationFrame(raf); win.clearTimeout(miniT); anims.clear();

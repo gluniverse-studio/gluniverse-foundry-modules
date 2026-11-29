@@ -365,8 +365,22 @@ that bypasses either is missing from the sound and the dice.
 whole entry (`gltn-msg`, tagged in `module.js`). Foundry's server strips SVG
 from a message's content, so a stored die is an empty span named for its face
 and `hydrateCard` draws it on render; an SVG written into the content arrives as
-an empty dice row with nothing reported. The Severity and the table's answer are
-on the GM's whispered card only, and the stream login never authors one.
+an empty dice row with nothing reported. The stream login never authors a
+whisper: it hands the GM's lines to a GM who sees the truth.
+
+**A Complication's Severity is a roll of its own**: 2d6 on the region's
+hostility (`M.severityFor`, Angry's Basic Adventure Complication Table), thrown
+on the Clearing's band as a `severity` beat after the dice that brought it
+rest. `tension.severityRoll` says who throws it (auto, gm, player); a
+hand-rolled one waits in `state.pending` and the overlay's prompt is the press.
+Three things fail silently. The 2d6 is still a `Roll` on the active GM's
+client: a player's press is the one non-GM message the socket honours, and only
+from the server-attested player in `pending.roller`. A Severity roll is
+recomputed from its two faces wherever it is read (`normalizeSeverityRoll`), so
+a payload cannot claim a band its dice did not make. And under the secret roll
+the `severity` event is filtered out of the sealed batch and thrown at once: a
+prompt or a reveal on a player's screen would tell them a Complication came.
+Severe is stored as `major` (the key world settings already hold).
 
 **The 3D dice meet the HUD in one file**, `tension/dice-host.mjs`, and four
 more things fail silently at that seam. **A die counts at CONTACT**, not when

@@ -288,12 +288,70 @@
 .gltn-fx .gltn-callout.is-mini .gltn-callout-slab { --gltn-slab-h: 34px; font-size: 22px; padding-left: 13px; padding-right: calc(var(--gltn-slab-h) * 0.466 + 13px); }
 .gltn-fx .gltn-callout.is-mini .gltn-callout-sub { margin: 7px 0 0; min-height: 0; font-size: 12px; color: var(--gltn-text); text-shadow: 0 1px 3px rgb(var(--gl-tint-dark) / 0.9); }
 .gltn-fx .gltn-callout.is-mini .gltn-callout-sub:empty { display: none; }
+.gltn-fx .gltn-callout-dice:empty, .gltn-fx .gltn-callout-more:empty { display: none; }
+.gltn-fx .gltn-callout.is-mini .gltn-callout-dice, .gltn-fx .gltn-callout.is-mini .gltn-callout-more { display: none; }
+
+/* A Complication's Severity, on the Clearing's band: the band goes red at its
+   edges, the word across it is the Complication, and the Severity is the slab,
+   larger than any verdict, in the tone of how bad it is. */
+.gltn-fx .gltn-band.is-severity { box-shadow: inset 0 2px 0 var(--gltn-red), inset 0 -2px 0 var(--gltn-red); }
+.gltn-fx .gltn-band.is-severity .gltn-band-ghost { color: var(--gltn-red); opacity: 0.09; }
+.gltn-fx .gltn-callout.is-severity { --gltn-sev: var(--gltn-paper); }
+.gltn-fx .gltn-callout.is-severity.sev-minor { --gltn-sev: var(--gltn-amber); }
+.gltn-fx .gltn-callout.is-severity.sev-moderate { --gltn-sev: var(--gltn-ember); }
+.gltn-fx .gltn-callout.is-severity.sev-major { --gltn-sev: var(--gltn-red); }
+.gltn-fx .gltn-callout.is-severity .gltn-callout-slab {
+  --gltn-slab-h: 92px; font-size: 70px; font-weight: 900; letter-spacing: -0.02em; text-transform: uppercase;
+  background: var(--gltn-sev); padding-left: 26px;
+}
+.gltn-fx .gltn-callout.is-severity .gltn-callout-eyebrow b { background: var(--gltn-sev); }
+.gltn-fx .gltn-callout.is-severity .gltn-callout-sub { font-size: 19px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gltn-text); }
+.gltn-fx .gltn-callout-dice { display: flex; gap: 8px; margin: 14px 0 0 2px; }
+.gltn-fx .gltn-callout-die { display: block; width: 30px; height: 30px; }
+.gltn-fx .gltn-callout-die > svg { display: block; overflow: visible; }
+.gltn-fx .gltn-callout-die .gltn-die-body { fill: var(--gltn-ink-2); stroke: var(--gltn-sev, var(--gltn-red)); }
+.gltn-fx .gltn-callout-die .gltn-die-pips { fill: var(--gltn-paper); }
+.gltn-fx .gltn-callout-die.is-tumbling { opacity: 0.7; }
+.gltn-fx .gltn-callout-more { margin: 16px 0 0 2px; max-width: 560px; padding-left: 12px; box-shadow: inset 3px 0 0 var(--gltn-sev, var(--gltn-red)); }
+.gltn-fx .gltn-callout-line { white-space: normal; line-height: 1.25; }
+.gltn-fx .gltn-callout-line.is-note { font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gltn-amber); }
+.gltn-fx .gltn-callout-line.is-table { margin-top: 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gltn-faint); }
+.gltn-fx .gltn-callout-line.is-draw { margin-top: 3px; font-size: 26px; font-weight: 800; color: var(--gltn-paper); }
+
+/* The waiting Complication: the one piece of the page layers that takes clicks.
+   It sizes its own buttons (a .gl-btn takes its type from its host). */
+.gltn-fx .gltn-prompt {
+  position: absolute; transform-origin: 50% 0; transform: translateX(-50%); pointer-events: auto;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 240px; max-width: 360px;
+  padding: 10px 12px 11px 14px; background: rgb(var(--gl-tint-dark) / 0.88);
+  border: 1px solid var(--gltn-line-strong); box-shadow: inset 3px 0 0 var(--gltn-red);
+  backdrop-filter: blur(var(--gl-blur));
+}
+.gltn-fx .gltn-prompt-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--gltn-red); }
+.gltn-fx .gltn-prompt-text { font-size: 18px; font-weight: 800; letter-spacing: -0.01em; color: var(--gltn-paper); }
+.gltn-fx .gltn-prompt-sub { font-size: 12px; color: var(--gltn-dim); }
+.gltn-fx .gltn-prompt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.gltn-fx .gltn-prompt-row:empty { display: none; }
+.gltn-fx .gltn-prompt-btn {
+  height: 28px; padding: 0 16px 0 10px; border: 0; border-radius: 0; cursor: pointer;
+  font: 750 12px/28px var(--gltn-font); letter-spacing: 0.1em; text-transform: uppercase;
+  background: var(--gltn-paper); color: var(--gltn-on);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 100%, 0 100%);
+}
+.gltn-fx .gltn-prompt-btn.is-roll { background: var(--gltn-red); }
+.gltn-fx .gltn-prompt-btn:hover { filter: brightness(1.12); }
+.gltn-fx .gltn-prompt-btn:focus-visible { outline: 1px solid var(--gltn-paper); outline-offset: 2px; }
+.gltn-fx .gltn-prompt-pick {
+  height: 28px; min-width: 120px; max-width: 180px; padding: 0 6px; font: 600 12px var(--gltn-font);
+  color: var(--gltn-text); background: var(--gltn-ink-2); border: 1px solid var(--gltn-line-strong); border-radius: 0;
+}
 
 /* ═══ Dialogs ═════════════════════════════════════════════════════════════ */
 .gltn-dialog .gltn-hint { font-size: var(--gl-is-t-meta); color: var(--gltn-dim); }
 .gltn-dialog .gltn-tables { display: flex; flex-direction: column; gap: 6px; }
 .gltn-dialog .gltn-tablerow { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 8px; }
-.gltn-dialog .gltn-tablerow input { min-height: 30px; }
+.gltn-dialog .gltn-tablerow input, .gltn-dialog .gltn-tablerow select { min-height: 30px; }
+.gltn-dialog .gltn-tablerow.is-hostility { margin-bottom: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--gltn-line); }
 
 /* ═══ Chat cards ═════════════════════════════════════════════════════════
    A card is its whole chat entry (the message is tagged `gltn-msg` from its
@@ -379,6 +437,16 @@
 .gltn-card-ones {
   margin-left: 5px; font-size: var(--gl-is-t-meta); font-weight: 750; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gltn-red);
 }
+
+/* The Severity card: the slab in the tone of how bad it is, the 2d6 beside its total. */
+.gltn-card.is-severity { --gltn-tone: var(--gltn-paper); }
+.gltn-card.is-severity.sev-minor { --gltn-tone: var(--gltn-amber); }
+.gltn-card.is-severity.sev-moderate { --gltn-tone: var(--gltn-ember); }
+.gltn-card.is-severity.sev-major { --gltn-tone: var(--gltn-red); }
+.gltn-card.is-severity .gltn-card-slab { background: var(--gltn-tone); text-transform: uppercase; }
+.gltn-card.is-severity .gltn-card-sev { color: var(--gltn-text); }
+.gltn-card.is-severity .gltn-card-die .gltn-die-body { stroke: var(--gltn-tone); }
+.gltn-card-total { margin-left: 5px; font-size: var(--gl-is-t-meta); font-weight: 750; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gltn-dim); }
 
 .gltn-card-note { margin: 8px 0 0; font-size: var(--gl-is-t-meta); font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gltn-amber); }
 
