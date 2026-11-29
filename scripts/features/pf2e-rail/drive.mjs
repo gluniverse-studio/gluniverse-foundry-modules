@@ -510,12 +510,9 @@ export function dyingBeat(rail, { from, to }) {
 
 const breechOf = (root) => root?.querySelector?.("[data-breech]") ?? null;
 /* px of a drag that turn the drum one place */
-const DRUM_PITCH = 38;
+const DRUM_PITCH = 44;
 /* px a cartridge is pushed toward the chamber before letting go loads it */
-const PUSH_AT = 44, PUSH_MAX = 117;
-/* how far the bolt runs for each px the round is pushed (its feed travel
-   over the round's: `--gph-bfeed` + `--gph-bgap` over `--gph-bfeed`) */
-const BOLT_RUN = (117 + 16) / 117;
+const PUSH_AT = 48;
 
 /**
  * Make the drawn breech turn: the wheel, the arrow keys and a drag move the
@@ -534,6 +531,10 @@ export function bindBreech(root, { onSel = null, sound = null } = {}) {
   panel.style.setProperty("--gph-klock", String(RELOAD.lock));
   const rounds = [...drum.querySelectorAll(".gph-bround")], n = rounds.length;
   const press = panel.querySelector("[data-loadpress]"), bolt = panel.querySelector(".gph-bbolt");
+  /* how far a round is fed, and how far the bolt runs behind it: the skin's
+     own measures, so a pushed round stops at the mouth the feed stops at */
+  const px = (name, fallback) => { const v = parseFloat(getComputedStyle(panel).getPropertyValue(name)); return Number.isFinite(v) ? v : fallback; };
+  const PUSH_MAX = px("--gph-bfeed", 137), BOLT_RUN = (PUSH_MAX + px("--gph-bgap", 26)) / PUSH_MAX;
   let at = Math.max(0, rounds.findIndex((r) => r.classList.contains("is-sel"))), pos = at;
   const locked = () => !!panel.dataset.stage;
   const place = (animate) => rounds.forEach((r, i) => {

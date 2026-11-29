@@ -299,6 +299,10 @@ await section("the breech: one drum, one feed way, and nothing seated that PF2e 
   ok(Object.entries(KIT_LEVELS).every(([id, v]) => id === "fire" || v < KIT_LEVELS.fire) && KIT_LEVELS.detent < KIT_LEVELS.load, "the shot is the loudest thing the rifle does, and one place of the drum the quietest");
   ok(/\.gph:has\(\.gph-breech\[data-stage\]\) \.gph-kslot > \* \{ opacity: 0/.test(read("styles/pf2e-rail.css")), "while a load stands on the breech the gauge's slot is silent: it takes the round's name when the breech lands");
   ok(RELOAD.lock < RELOAD.sink && RELOAD.sink < RELOAD.land && RELOAD.land <= 1, "the reload's steps are in order and done within one length");
+  /* a pushed round stops where a fed one stops: drive.mjs reads the skin's own measures */
+  ok(/px\("--gph-bfeed", \d+\)/.test(read("scripts/features/pf2e-rail/drive.mjs")) && /px\("--gph-bgap", \d+\)/.test(read("scripts/features/pf2e-rail/drive.mjs")) && /--gph-bfeed: \d+px; --gph-bhome: \d+px; --gph-bgap: \d+px/.test(read("styles/pf2e-rail.css")), "the push's travel and the bolt's run behind it are the skin's --gph-bfeed and --gph-bgap");
+  { const m = /--gph-bfeed: (\d+)px; --gph-bhome: (\d+)px/.exec(read("styles/pf2e-rail.css")); ok(m && +m[2] === 2 * +m[1], "the chamber's mouth is half way home (the feed stage presents the round there)"); }
+  ok(/\.gph-drawer\.is-bare \{[^}]*background: none; box-shadow: none; clip-path: none/.test(read("styles/pf2e-rail.css")), "the breech is an object with no plate under it, and nothing clips the muzzle's flash or the casing");
   /* the skin agrees with the table */
   const css = read("styles/pf2e-rail.css"), drv = read("scripts/features/pf2e-rail/drive.mjs");
   ok(new RegExp(`var\\(--gph-klock, ${RELOAD.lock}\\)`).test(css) && !/var\(--gph-klock, (?!0\.42\))/.test(css.replaceAll(String(RELOAD.lock), "0.42")), "the stylesheet's fallback for the lock is RELOAD.lock");

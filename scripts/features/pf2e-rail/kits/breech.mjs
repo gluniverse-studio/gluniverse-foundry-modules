@@ -20,7 +20,7 @@
 
 /** The drum: degrees between cartridges, its radius in px, and how many
  *  kinds it takes before it closes into a ring. Fewer are a strip with ends. */
-export const DRUM = Object.freeze({ step: 34, stepTight: 40, radius: 70, ring: 5 });
+export const DRUM = Object.freeze({ step: 30, stepTight: 36, radius: 88, ring: 5 });
 
 const stepOf = (n) => (n === DRUM.ring ? DRUM.stepTight : DRUM.step);
 const wrapped = (d, n) => { const m = ((d % n) + n) % n; return m > n / 2 ? m - n : m; };
