@@ -13,6 +13,7 @@ import { scaledMs } from "../../core/theme.mjs";
 import { cssZoom } from "../../core/util.mjs";
 import { DRUM, RELOAD, drumIndex, drumOffset, drumPose, drumRest } from "./kits/breech.mjs";
 import { kitLength } from "./kits/moments.mjs";
+import { MONK } from "./kits/monk.mjs";
 
 const frac = (v, max) => (max > 0 ? Math.max(0, Math.min(1, v / max)) : 0);
 
@@ -690,6 +691,31 @@ export function sinkBreech(root, ms) {
   return new Promise((done) => setTimeout(done, ms));
 }
 
+/* ── class kits: the monk's instrument (DRAFT; kits/monk.mjs) ──────── */
+
+/** Put Flurry's slots, on the gauge and in the drawer, in a step
+ *  (kits/monk.mjs FLURRY_STEPS), or empty (`null`). A slot filling plays
+ *  once (`is-fill`); arming and clearing are transitions. */
+export function flurrySlots(root, step) {
+  const all = [...(root?.querySelectorAll?.("[data-flurry]") ?? [])];
+  for (const el of all) {
+    el.dataset.flurry = step ?? "";
+    if (step === "one" || step === "two") restart(el, "is-fill", token(root, MONK.fill, 140) * 3);
+  }
+  return all.length > 0;
+}
+
+/** Put the drawer's stances in a stage (kits/monk.mjs STANCE_STAGES) with
+ *  stance `id` the one presented, or back at rest (`null`): a stance
+ *  PF2e refuses drops back from wherever it had got to. */
+export function stanceStage(root, stage, id = null) {
+  const list = root?.querySelector?.("[data-stances]");
+  if (!list) return false;
+  if (stage) list.dataset.stage = stage; else delete list.dataset.stage;
+  for (const b of list.querySelectorAll("[data-stance]")) b.classList.toggle("is-sel", !!stage && b.dataset.stance === id);
+  return true;
+}
+
 /** A class kit's beat (kits/moments.mjs): the gauge takes `is-<beat>` for
  *  one play of its CSS animation; a form change also turns the wheel on the
  *  strike row. Replayed from the start when the same beat comes again.
@@ -711,6 +737,17 @@ export function kitBeat(root, beat) {
     if (!hold) el.addEventListener("animationend", () => el.classList.remove(cls), { once: true });
     setTimeout(() => el.classList.remove(cls), hold || token(root, "--gl-d-cinematic", 900) * 2);
   };
+  /* the monk's beats: a stance taken while its slab is presented in the
+     drawer is the whole stamp, played on that slab; qi and a landed
+     Stunning Blows play in the drawer too while it is up */
+  const stances = root?.querySelector?.("[data-stances]"), monk = root?.querySelector?.(".gph-kpanel.is-stances");
+  if (beat === "stance" && stances?.dataset.stage === "present") {
+    stances.style.setProperty("--gph-kat", String(MONK.stamp.stamp));
+    stances.dataset.stage = "stamp";
+    play(stances, ms * 1.2 + 50);
+    return { long: true, ms, wait: 0 };
+  }
+  if (monk && (beat === "qi" || beat === "stun")) play(monk, token(root, beat === "stun" ? MONK.land : MONK.pip, 400) * 1.6 + 50);
   if (beat === "load" && panel?.dataset.stage === "feed") {
     const wait = breechWait(root);
     panel.style.setProperty("--gph-klock", String(RELOAD.lock));

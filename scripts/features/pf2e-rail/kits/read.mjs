@@ -299,6 +299,8 @@ function monk(actor, ctx = {}) {
   const m = {
     id: "monk", flurry: { id: flurry.id, cost: costOf(flurry) ?? 1 },
     ...(st ? { stance: { id: st.id, name: st.name.replace(/\s+stance$/i, ""), on: !!on, cost: costOf(st) } } : {}),
+    /* every stance the character knows, for the seal's faces (the board) */
+    ...(stances.length ? { stances: stances.map((s) => ({ id: s.id, name: s.name.replace(/\s+stance$/i, ""), on: s === on, cost: costOf(s) })) } : {}),
     ...(focus && num(focus.max) ? { qi: [Math.min(num(focus.value, 0), num(focus.max)), num(focus.max)] } : {}),
     ...(stun && !stun.alwaysActive ? { stun: { id: toggleId(stun, "stunning-blows"), label: word(stun.label) ?? "Stunning Blows", on: !!stun.checked } } : {}),
   };

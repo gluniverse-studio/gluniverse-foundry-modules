@@ -42,7 +42,7 @@ import { RailLight } from "./light.mjs";
 import { momentsOf, playMoments } from "./moments.mjs";
 import { artSrc, costOf, restFrame, readGM, readPlayer, SKILLS, withSkills } from "./read.mjs";
 import { Turn, economyOf, turnKey, upNext } from "./turn.mjs";
-import { answers, echoOf } from "./echo.mjs";
+import { answers, echoOf, echoVisible } from "./echo.mjs";
 import { combatOf, isTurnOf, subjectOf } from "./subject.mjs";
 import { actionPeek, effectRows, inventoryRows, itemPeek, macroSlots, spellPeek, strikePeek } from "./peeks.mjs";
 import { FLAGS, SETTINGS, setting } from "./settings.mjs";
@@ -129,6 +129,8 @@ export class RailHost {
     this.kitPanel = null;
     this.lastRound = new Map();
     this.kitBusy = false;
+    /* where the monk's Flurry slots stand (kits/monk.mjs FLURRY_STEPS), or null */
+    this.kitFlurry = null;
     this.peek = null;
     this.fs = { open: false, query: "", sel: 0, settled: false };
     /* a check the GM calls for (calls.mjs): the GM's DC, how the roll is
@@ -460,6 +462,8 @@ export class RailHost {
          that press (kits/act.mjs), never by a diff that cannot say whose
          round it was; the gauge's beat plays when the breech lands */
       if (this.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "load" && b !== "unload");
+      /* …and a stance presented in the drawer is stamped by PF2e's answer */
+      if (this.stancesBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "stance");
       playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound });
     }
     this.fresh = false;
@@ -492,6 +496,8 @@ export class RailHost {
     if (out) o.calling = { name: out.name, n: out.n, of: out.of };
     if (this.fs.open && m.sk) o.overlay = V.FINDER(this.finder(), t);
     else if (this.open.drawer) { const d = this.drawer(this.open.drawer); if (d) o.overlay = V.DRAWER(d); }
+    /* Flurry's slots are drawn where they stand, so a redraw mid-Flurry keeps them */
+    if (o.kit?.id === "monk") o.kit = { ...o.kit, flurryAt: this.kitFlurry ?? null };
     return o;
   }
 
@@ -550,6 +556,10 @@ export class RailHost {
     } else if (this.breechBusy) {
       /* a load in flight keeps its breech: the cartridge on its way to the
          chamber may be the last of its stack, which PF2e is deleting */
+      this.model = next; this.held = true;
+    } else if (this.stancesBusy) {
+      /* a stance presented or stamping: the drawer is not redrawn under it
+         (a redraw would restart the stamp) */
       this.model = next; this.held = true;
     } else { this.model = next; this.render(); }
   }
@@ -632,12 +642,21 @@ export class RailHost {
       return ch ? KITPANEL({ ...ch, tone: this.model?.kit?.id === "chamber" ? this.model.kit.tone : "info" }, "ammo", t, { breech }) : null;
     }
     const kit = this.model?.kit;
+    if (p.panel === "stances") return KITPANEL(kit ? { ...kit, flurryAt: this.kitFlurry } : null, "stances", t, { stances: { sel: p.sel, stage: p.stage ?? null } });
     return KITPANEL(kit, p.panel, t);
   }
 
   /* ── the breech (kits/breech.mjs) ───────────────────────────── */
 
   get breechOpen() { return this.open.drawer === "kit" && this.kitPanel?.panel === "ammo" ? this.kitPanel : null; }
+
+  /* ── the monk's instrument (DRAFT; kits/monk.mjs) ───────────── */
+
+  get stancesOpen() { return this.open.drawer === "kit" && this.kitPanel?.panel === "stances" ? this.kitPanel : null; }
+  /** A stance is presented or stamping in the drawer (kits/act.mjs). */
+  get stancesBusy() { return !!this.stancesOpen?.stage; }
+  /** May this viewer see a roll's degree (the echo's rule)? */
+  degreeShown(message) { return !this.stream && echoVisible(message, { userId: game.user.id, stream: this.stream }) && (seesTruth() || metagame("results")); }
 
   /** A beat played from a press rather than a change of state (Flurry). */
   beat(name) { D.kitBeat(this.root, name); }

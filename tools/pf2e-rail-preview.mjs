@@ -48,6 +48,15 @@
  *          attach (the load backs out), &sel=<ammo id>&stage=feed|seat a still of
  *          a stage, &mute=1 no sound, &vol=0.6. Every sound is logged with its
  *          time in window.__kitBeats.
+ *   &kit=monk is PLAYED too (DRAFT), on a stand-in monk: the stance slab opens
+ *          the stances drawer, a press on a stance presents it and PF2e's answer
+ *          stamps it HELD; Flurry arms its two slots and each fills when its
+ *          Strike's dice land. &hits=2|1|0 how many Strikes hit, &letgo=0|1 a
+ *          Strike whose dialog is closed, &dice=900 how long the dice tumble,
+ *          &shown=0 this viewer may not see the degrees, &lag=90, &stun=0
+ *          Stunning Blows down. Stills: &drawer=kit&panel=stances&sel=cr
+ *          &stage=present, &flurry=arm|one|two. Keys: Q spend a qi, W Refocus,
+ *          S the stances drawer, Shift+F a Flurry.
  *   &call=1|dc &callmode=gm|blind   a call on a player's rail (dc: the DC shown)
  *   &folded=1  &readonly=1  &bright=1 (a parchment map)
  *   &still=1   no animation, for screenshots
@@ -151,7 +160,7 @@ import { momentsOf, playMoments } from '/scripts/features/pf2e-rail/moments.mjs'
 import { TIMING } from '/scripts/features/pf2e-rail/const.mjs';
 import * as K from '/scripts/features/pf2e-rail/skill-actions.mjs';
 import * as G from '/scripts/core/pf2e-degree.mjs';
-import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER } from '/tools/pf2e-rail-fixtures.mjs';
+import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER, KIT_MONK } from '/tools/pf2e-rail-fixtures.mjs';
 import { kitPress, playKitSound } from '/scripts/features/pf2e-rail/kits/act.mjs';
 import { kitOf } from '/scripts/features/pf2e-rail/kits/read.mjs';
 import { KITPANEL } from '/scripts/features/pf2e-rail/kits/view.mjs';
@@ -186,15 +195,19 @@ try {
   let refreshT = 0;
   const sniper = q.get('kit') === 'chamber' && model.role === 'player'
     ? KIT_SNIPER(art, { lag: +(q.get('lag') ?? 90), fail: q.get('fail') === '1', loaded: q.get('loaded') ?? 'fire', changed: () => { clearTimeout(refreshT); refreshT = setTimeout(() => refreshKit(), 16); } }) : null;
-  globalThis.game = { combat: null, settings: { get: () => +(q.get('vol') ?? 0.6) }, i18n: { localize: (k) => t(k), format: (k, d) => t(k, d) }, pf2e: { rollItemMacro: async (uuid) => toast('game.pf2e.rollItemMacro(' + uuid + ')') } };
-  globalThis.fromUuid = async () => ({ toObject: () => ({ type: 'effect' }) });
+  const monk = q.get('kit') === 'monk' && model.role === 'player'
+    ? KIT_MONK(art, { lag: +(q.get('lag') ?? 90), hits: +(q.get('hits') ?? 2), letGo: q.get('letgo') != null ? +q.get('letgo') : null, changed: () => { clearTimeout(refreshT); refreshT = setTimeout(() => refreshKit(), 16); } }) : null;
+  if (monk && q.get('stun') === '0') monk.toggle.checked = false;
+  const played = sniper ?? monk;
+  globalThis.game = { combat: null, dice3d: monk ? { waitFor3DAnimationByMessageID: () => new Promise((r) => setTimeout(r, +(q.get('dice') ?? 900))) } : undefined, settings: { get: () => +(q.get('vol') ?? 0.6) }, i18n: { localize: (k) => t(k), format: (k, d) => t(k, d) }, pf2e: { rollItemMacro: async (uuid) => toast('game.pf2e.rollItemMacro(' + uuid + ')') } };
+  globalThis.fromUuid = async (u) => ({ toObject: () => ({ type: 'effect', flags: { src: u } }) });
   globalThis.foundry = { audio: { AudioHelper: { play: ({ src, volume }) => {
     const file = src.split('/').slice(2).join('/');
     window.__kitBeats.push({ id: file.split('/').pop().replace('.wav', ''), t: Math.round(performance.now()), volume });
     if (q.get('mute') !== '1') { const a = new Audio('/' + file); a.volume = Math.min(1, volume); a.play().catch(() => {}); }
   } } } };
   if (q.get('kit') && model.role === 'player') {
-    const kit = sniper ? kitOf(sniper.actor) : KIT_MODELS(art)[q.get('kit')];
+    const kit = played ? kitOf(played.actor) : KIT_MODELS(art)[q.get('kit')];
     model = { ...model, kit, stack: (model.stack ?? []).map((s) => ({ ...s, kit: KIT_SEATS[s.id] })) };
     if (kit?.form) model.strikes = { ...model.strikes, list: model.strikes.list.map((s, i) => (i ? s : { ...s, name: kit.form.name, form: { key: 'scythe', n: kit.form.n } })) };
   }
@@ -222,11 +235,16 @@ try {
     call: q.get('call'), callMode: q.get('callmode') ?? 'public', callFresh: q.get('still') !== '1' };
   function compose() {
     const o = { ...model, util: { ...(model.util ?? {}), open: open.drawer } };
+    if (o.kit?.id === 'monk') o.kit = { ...o.kit, flurryAt: KH.kitFlurry ?? null };
     if (o.deck && model.sk) {
       const all = finder('');
       o.deck = { ...o.deck, skills: { ...o.deck.skills, target: all.target, checks: K.checksOf(all), suggested: K.suggested(all, { mode: model.mode }) } };
     }
     if (fs.open && model.sk) o.overlay = V.FINDER(finder(), t);
+    else if (KH.stancesOpen) {
+      const p = KH.kitPanel, d = KITPANEL({ ...model.kit, flurryAt: KH.kitFlurry }, 'stances', t, { stances: { sel: p.sel, stage: p.stage ?? null } });
+      if (d) o.overlay = V.DRAWER(d);
+    }
     else if (KH.breechOpen) {
       const p = KH.kitPanel, d = KITPANEL(model.kit, 'ammo', t, { breech: { sel: p.sel, stage: p.stage ?? null, fresh: !!p.fresh, fed: p.stage === 'feed' && p.fedAt ? Date.now() - p.fedAt : null } });
       p.fresh = false;
@@ -240,9 +258,13 @@ try {
   }
   /* the host's side of the kits, as kits/act.mjs asks for it */
   const KH = {
-    subj: { actor: sniper?.actor ?? null }, kitPanel: null, kitBusy: false, lastRound: new Map(),
+    subj: { actor: played?.actor ?? null }, kitPanel: null, kitBusy: false, lastRound: new Map(),
     get model() { return model; }, get root() { return host.firstElementChild; },
     get breechOpen() { return sniper && open.drawer === 'kit' && this.kitPanel?.panel === 'ammo' ? this.kitPanel : null; },
+    get stancesOpen() { return monk && open.drawer === 'kit' && this.kitPanel?.panel === 'stances' ? this.kitPanel : null; },
+    get stancesBusy() { return !!this.stancesOpen?.stage; },
+    kitFlurry: q.get('flurry') || null,
+    degreeShown: () => q.get('shown') !== '0',
     deny: (el) => deny(el), spendCtx: () => null, spend: (cost) => spend(cost), beat: (name) => D.kitBeat(host.firstElementChild, name),
     openKit(panel, strike = null) {
       const same = open.drawer === 'kit' && open.panel === panel;
@@ -258,7 +280,8 @@ try {
     flushHeld() { if (this.held) { this.held = false; render(); } },
   };
   if (sniper && open.drawer === 'kit' && (open.panel ?? 'ammo') === 'ammo') KH.kitPanel = { panel: 'ammo', strike: null, fresh: q.get('still') !== '1', sel: q.get('sel'), stage: q.get('stage') };
-  function refreshKit() { update({ ...model, kit: kitOf(sniper.actor) }); }
+  if (monk && open.drawer === 'kit' && open.panel === 'stances') KH.kitPanel = { panel: 'stances', strike: null, sel: q.get('sel'), stage: q.get('stage') };
+  function refreshKit() { update({ ...model, kit: kitOf(played.actor) }); }
   const light = new RailLight();
   function render({ arrive = false } = {}) {
     host.innerHTML = V.RAIL(compose(), t);
@@ -283,11 +306,12 @@ try {
       D.drive(root, S.liveOf(next), { raised: t('GLRAIL.shield.raised'), raise: t('GLRAIL.shield.raise') });
       if (S.tookHit(prev.vitals ?? prev.creature, next.vitals ?? next.creature)) D.flinch(root);
       model = next; prev = next;
-    } else if (KH.breechBusy) { model = next; KH.held = true; }
+    } else if (KH.breechBusy || KH.stancesBusy) { model = next; KH.held = true; }
     else { model = next; render(); }
     const mo = momentsOf(was, next, { fresh });
     /* as the host: a load in flight is seated by PF2e's answer, not the diff */
     if (KH.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'load' && b !== 'unload');
+    if (KH.stancesBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'stance');
     playMoments(host.firstElementChild, mo, { light, heroAt: echoed?.isConnected ? echoed : null, sound: playKitSound });
   }
 
@@ -452,7 +476,7 @@ try {
   host.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || model.readonly && !b.matches('[data-drawer],[data-act="fold"]')) return;
     const d = b.dataset;
-    if (d.kit && sniper) { kitPress(KH, d.kit, b, e); return; }
+    if (d.kit && played) { kitPress(KH, d.kit, b, e); return; }
     if (d.kit) { const [v, p] = d.kit.split(':'); if (v === 'open') { open.drawer = 'kit'; open.panel = p; render(); return; } toast('kitPress(' + d.kit + ')'); return; }
     if (d.act === 'fold') { model = { ...model, folded: !model.folded }; render(); return; }
     if (d.act === 'close') { if (fs.open) closeFinder(); else { open.drawer = null; KH.kitPanel = null; render(); } return; }
@@ -547,6 +571,10 @@ try {
     if (e.key === 'Escape') { closePeek(); if (open.drawer) { open.drawer = null; KH.kitPanel = null; render(); } return; }
     if (e.key === 'b' && sniper) { sniper.fire(); return; }
     if (e.key === 'r' && sniper) { KH.openKit('ammo'); return; }
+    if (monk && e.key === 'q') { monk.qi(-1); return; }
+    if (monk && e.key === 'w') { monk.qi(+1); return; }
+    if (monk && e.key === 's') { KH.openKit('stances'); return; }
+    if (monk && e.key === 'F') { host.querySelector('.gph-kit [data-kit="flurry"]')?.click(); return; }
     if (e.key === 'n') { newTurn(); return; }
     if (e.key === 'x') { endTurn(); return; }
     if (e.key === 'u') { upNext(); return; }
@@ -580,7 +608,7 @@ try {
   if (q.get('beat')) { const play = () => D.kitBeat(host, q.get('beat')); play(); if (q.get('still') !== '1') setInterval(play, 1600); }
   if (q.get('light')) { light.ensure(); light.play(host.firstElementChild, q.get('light'), { tone: q.get('tone') }); }
   if (q.get('lt')) light.seek(+q.get('lt'));
-  window.__rail = { sniper, KH, get model() { return model; }, render, update, V, D, S, K, t, openFinder, newTurn, endTurn, upNext, spendHero, recovery, gmTurn, light };
+  window.__rail = { sniper, monk, KH, get model() { return model; }, render, update, V, D, S, K, t, openFinder, newTurn, endTurn, upNext, spendHero, recovery, gmTurn, light };
 
   if (q.get('bench') === '1') {
     const N = 60, o = compose();

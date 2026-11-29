@@ -28,6 +28,7 @@ import { diceSettled } from "../../../core/dice-wait.mjs";
 import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, formCopies, formOfSource, formPatch, formsOf, kitOf } from "./read.mjs";
 import { KIT_LEVELS, KIT_SOUNDS } from "./moments.mjs";
 import { RELOAD } from "./breech.mjs";
+import { MONK } from "./monk.mjs";
 import * as D from "../drive.mjs";
 
 export const PANACHE_UUID = "Compendium.pf2e.feat-effects.Item.uBJsxCzNhje8m8jj";
@@ -164,6 +165,62 @@ export function breechSeated(host, wait = 0) {
     host.closeKit();
     D.kitBeat(host.root, "load");
   }, wait + ms * RELOAD.sink);
+}
+
+/* ── the monk's instrument (DRAFT; kits/monk.mjs) ───────────────────
+   `host` is the RailHost, or the preview's stand-in for it: `root`,
+   `stancesOpen` (the open stances drawer's state, or null), `kitFlurry`
+   (where Flurry's slots stand; the view draws them from it, so a redraw
+   mid-Flurry draws them where they are), `held`/`flushHeld()`, and
+   `degreeShown(message)` (the echo's rule: may this viewer see the roll's
+   degree). */
+
+const ms = (host, name, fallback) => D.token(host.root, name, fallback);
+const pause = (n) => new Promise((r) => setTimeout(r, n));
+
+/** PF2e applied the stance the drawer `p` presented: the slab stamps
+ *  HELD, then the drawer is drawn as it now stands. Driven by PF2e's answer
+ *  to the press, never by a diff. */
+export function stampStance(host, p) {
+  if (!p || host.stancesOpen !== p || p.stage !== "present") return;
+  const r = D.kitBeat(host.root, "stance");
+  if (!r?.long) return;
+  p.stage = "stamp";
+  setTimeout(() => playKitSound("stamp"), r.ms * MONK.stamp.stamp);
+  setTimeout(() => {
+    if (host.stancesOpen !== p) return;
+    p.stage = null; p.sel = null;
+    if (host.held) host.flushHeld(); else D.stanceStage(host.root, null);
+    D.kitBeat(host.root, "stance");
+  }, r.ms * MONK.stamp.settle + 30);
+}
+
+/** Roll one Strike variant and hand back the message PF2e posted for it
+ *  (its own callback), or null when the roll was let go (a dialog closed). */
+export async function strikeMessage(variant, event) {
+  if (!variant?.roll) return null;
+  let message = null;
+  const roll = await variant.roll({ event, callback: (_roll, _outcome, m) => { message = m ?? null; } });
+  return roll ? message ?? { rolls: [roll], flags: {} } : null;
+}
+
+const hit = (m) => ["success", "criticalSuccess"].includes(m?.flags?.pf2e?.context?.outcome);
+const targetOf = (m) => m?.flags?.pf2e?.context?.target?.token ?? m?.flags?.pf2e?.context?.target?.actor ?? null;
+
+/** Did this Flurry land Stunning Blows? Both Strikes hit one creature, and
+ *  this viewer may see both degrees (the echo's rule). The kit reads the
+ *  monk's own two rolls and nothing of the creature they hit. */
+export function landedStun(host, first, second) {
+  if (!hit(first) || !hit(second)) return false;
+  const a = targetOf(first), b = targetOf(second);
+  if (a && b && a !== b) return false;
+  return !!(host.degreeShown?.(first) && host.degreeShown?.(second));
+}
+
+/** Flurry's slots to a step (`null`: empty), on the host and the drawn rail. */
+function slots(host, step) {
+  host.kitFlurry = step;
+  D.flurrySlots(host.root, step);
 }
 
 /* ── Panache ────────────────────────────────────────────────────── */
@@ -326,11 +383,21 @@ export async function kitPress(host, verb, button, event) {
     return null;
   }
   if (v === "stance") {
-    const item = actor.items.get(k?.stance?.id);
+    /* the stance is PRESENTED (its slab lifts) and no further: it stamps
+       HELD only once PF2e has applied it */
+    const p = host.stancesOpen;
+    if (host.kitBusy || p?.stage) return null;
+    const st = (k?.stances ?? []).find((x) => x.id === a) ?? k?.stance;
+    const item = actor.items.get(st?.id);
     if (!item) return deny();
-    await useItem(item, event);
-    await applySelfEffect(actor, item);
-    return host.spend(k.stance.cost ?? 1, false, ctx);
+    host.kitBusy = true;
+    if (p) { p.stage = "present"; p.sel = item.id; D.stanceStage(host.root, "present", item.id); playKitSound("detent"); }
+    let fx = null;
+    try { await useItem(item, event); fx = await applySelfEffect(actor, item); } catch (e) { warn("PF2e HUD | stance", e); } finally { host.kitBusy = false; }
+    const here = !!p && host.stancesOpen === p;
+    if (!fx) { if (here) { p.stage = null; p.sel = null; D.stanceStage(host.root, null); host.flushHeld?.(); } return deny(); }
+    if (here) stampStance(host, p);
+    return host.spend(st.cost ?? 1, false, ctx);
   }
   if (v === "flurry") return flurry(host, actor, k, event, ctx, button);
   return deny();
@@ -338,20 +405,42 @@ export async function kitPress(host, verb, button, event) {
 
 /** Flurry of Blows: one action, two Strikes, the second at the next MAP
  *  step. Both are rolled with the character's first unarmed Strike (else
- *  their first melee one), as PF2e's own variants price them. */
+ *  their first melee one), as PF2e's own variants price them.
+ *
+ *  The press arms both slots at once (on the gauge and in the drawer); each
+ *  fills only once its own Strike's message has been posted and its dice
+ *  have landed, so a dialog left open leaves a slot armed, and a Strike let
+ *  go clears them quietly. With Stunning Blows armed, a Flurry that lands it
+ *  (both hits, one creature, degrees this viewer may see) stamps the chip.
+ *  Then the slots clear. */
 async function flurry(host, actor, k, event, ctx, button) {
   const strikes = list(actor.system?.actions).filter((s) => s?.type === "strike" && s.ready !== false);
   const s = strikes.find((x) => x.item?.category === "unarmed" || list(x.item?.system?.traits?.value).includes("unarmed")) ?? strikes.find((x) => !x.item?.isRanged) ?? strikes[0];
   const item = actor.items.get(k?.flurry?.id);
-  if (!s || !item) return host.deny(button);
+  if (!s || !item || host.kitFlurry) return host.deny(button);
+  slots(host, "arm");
   playKitSound("flurry");
   host.beat("flurry");
   await useItem(item, event);
   const map = host.model?.turnbar?.mine ? host.model.turnbar.map ?? 0 : 0;
-  await s.variants?.[Math.min(2, map)]?.roll({ event });
-  await s.variants?.[Math.min(2, map + 1)]?.roll({ event });
+  const first = await strikeMessage(s.variants?.[Math.min(2, map)], event);
+  if (!first) return slots(host, null);
+  await diceSettled(first);
+  slots(host, "one"); playKitSound("knock");
+  const second = await strikeMessage(s.variants?.[Math.min(2, map + 1)], event);
   host.spend(k.flurry.cost ?? 1, true, ctx);
   host.spend(0, true, host.spendCtx());
+  if (!second) { await pause(ms(host, MONK.fill, 140)); return slots(host, null); }
+  await diceSettled(second);
+  slots(host, "two"); playKitSound("knock-2");
+  const stun = !!k?.stun?.on && landedStun(host, first, second);
+  if (stun) {
+    await pause(ms(host, MONK.fill, 140));
+    D.kitBeat(host.root, "stun");
+    playKitSound("stun");
+  }
+  await pause(ms(host, MONK.linger, 420) + (stun ? ms(host, MONK.land, 320) : 0));
+  if (host.kitFlurry === "two") slots(host, null);
 }
 
 /* ── the watcher ────────────────────────────────────────────────── */

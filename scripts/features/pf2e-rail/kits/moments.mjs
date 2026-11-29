@@ -15,9 +15,12 @@
  *   spark    the divine spark moves to an ikon     (the spark travels)
  *   morph    a weapon changes form                 (the wheel turns)
  *   mark     a quarry is marked                    (the reticle closes)
- *   stance   a stance is taken                     (the sigil strikes)
+ *   stance   a stance is taken                     (its slab stamps HELD)
+ *   qi       the focus pool changes                (a pip seats or empties)
  *
- * Flurry of Blows is a press, not a state, and plays from its press.
+ * Flurry of Blows and the Stunning Blows that lands with it are presses,
+ * not states, and play from the press (kits/act.mjs): `flurry` the slots
+ * arming, `stun` the Stunning Blows chip stamping.
  *
  * Each beat has a sound (`KIT_SOUNDS`, earshot-made WAVs in
  * assets/pf2e-rail/kits/) and a class on the gauge, `is-<beat>`. A beat with
@@ -29,19 +32,24 @@
  * Pure.
  */
 import { RELOAD } from "./breech.mjs";
+import { MONK } from "./monk.mjs";
 
-export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "ignite", "spend", "spark", "morph", "mark", "stance", "flurry"]);
+export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "ignite", "spend", "spark", "morph", "mark", "stance", "flurry", "qi", "stun"]);
 /** Sounds that are a step of something rather than a beat: the breech
  *  opening, one place of the drum, a round presented (all three from a
  *  press, kits/act.mjs), the reload settling. */
-export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle"]);
-export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT_STEPS].map((b) => [b, `assets/pf2e-rail/kits/${b}.wav`])));
+export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle", "stamp", "arm", "knock", "knock-2", "ring", "bead"]);
+/* the monk's beats sound as the instrument's own steps: a stance is a
+   stamp, Flurry the slots arming, a landed Stunning Blows a ring, qi a bead */
+const SOUND_OF = { stance: "stamp", flurry: "arm", stun: "ring", qi: "bead" };
+export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT_STEPS].map((b) => [b, `assets/pf2e-rail/kits/${SOUND_OF[b] ?? b}.wav`])));
 
 /** How loud a sound plays against the kits' volume (every WAV is levelled
  *  alike, so the mix is here): the lock is the loudest thing a reload does,
  *  the rest of the mechanism is under it, and one place of the drum is a
  *  small click. */
-export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, detent: 0.4 });
+export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, detent: 0.4,
+  stamp: 0.95, stance: 0.95, arm: 0.6, flurry: 0.6, knock: 0.85, "knock-2": 0.85, ring: 0.55, stun: 0.55, bead: 0.5, qi: 0.5 });
 
 /**
  * The sounds of one beat, as `[sound, at]`, `at` a fraction of the beat's
@@ -51,10 +59,12 @@ export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, fe
  */
 export function kitCues(beat, { long = false } = {}) {
   if (beat === "load") return long ? [["load", RELOAD.lock], ["settle", RELOAD.land]] : [["load", 0]];
+  if (beat === "stance") return long ? [["stamp", MONK.stamp.stamp]] : [["stamp", 0]];
   return KIT_SOUNDS[beat] ? [[beat, 0]] : [];
 }
-/** The token a chamber beat's length is read from, and its fallback in ms. */
-export const kitLength = () => RELOAD;
+/** The token a beat's length is read from, and its fallback in ms: the
+ *  stamp's for a stance, the reload's for the rest. */
+export const kitLength = (beat) => (beat === "stance" ? MONK.stamp : RELOAD);
 
 /** The beats between kit `was` and kit `now` of the same character. `wasForm`
  *  and `nowForm` are the strike rows' form keys (the wheel is the weapon's,
@@ -83,7 +93,9 @@ export function kitMoments(was, now, { wasForm = null, nowForm = null } = {}) {
       if (now.quarry && (!was.quarry || was.quarry.effect !== now.quarry.effect)) out.push("mark");
       break;
     case "monk":
-      if (now.stance?.on && !was.stance?.on) out.push("stance");
+      /* a stance taken, or another stance taken over the one held */
+      if (now.stance?.on && (!was.stance?.on || was.stance.id !== now.stance.id)) out.push("stance");
+      if (now.qi && was.qi && now.qi[0] !== was.qi[0]) out.push("qi");
       break;
   }
   return out;
