@@ -56,6 +56,16 @@ export const MATERIAL_COLORS = Object.freeze({
 });
 
 /**
+ * Damage types that have a colour in the log but no material of their own on the map. Chat
+ * Cards colours each damage chip from MATERIAL_COLORS so a fireball reads the same orange on the
+ * map and in chat; bleed is drawn as kinetic on the map (it is not an area's substance) but is
+ * blood in the log. Held apart from every material by the same OKLab rule (pf2e-aoe-check).
+ */
+export const DAMAGE_ONLY_COLORS = Object.freeze({
+  bleed:       ["#8c0f1f", "#ff7a70"],
+});
+
+/**
  * Pattern recipes live in `patterns.mjs`; this is only which one, at what
  * size (`span`: grid squares per tile repeat) and how strongly.
  *

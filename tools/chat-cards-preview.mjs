@@ -1,0 +1,150 @@
+/**
+ * tools/chat-cards-preview.mjs — Chat Cards over PF2e's real chat markup.
+ *
+ *   node tools/chat-cards-preview.mjs [--out=.preview/chat-cards.html] [--pf2e=<system dir>] [--foundry=<resources/app>]
+ *   node tools/preview-server.mjs            then /.preview/chat-cards.html
+ *
+ * The page loads the messages captured from a live PF2e 8.7.2 world (tools/fixtures/chat-cards/),
+ * builds each one's `<li>` from the markup PF2e actually drew, and runs the shipped reader
+ * (`read.mjs`), renderer (`render.mjs`), relations (`groups.mjs`) and takeover (`takeover.mjs`) on it,
+ * under Foundry's and PF2e's own stylesheets. Nothing is re-implemented here except the env, which
+ * a live client looks up in the world and this page reads off the fixtures.
+ *
+ * Serve it: a file:// page does not run its module script. URL parameters:
+ *   as=gm|player|stream   whose eyes (player loads the player capture)
+ *   w=300|400             sidebar width (default 300)
+ *   compact=1             compact density
+ *   pending=1             every dice card waits for its dice, and lands after `land` ms (default 1500)
+ *   only=<id,id>          just these messages
+ *
+ * Paizo's art is never copied into the repo: `.preview/systems/pf2e` is a link to the installed system.
+ */
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const arg = (k) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
+const OUT = resolve(ROOT, arg("out") ?? ".preview/chat-cards.html");
+const OUT_DIR = dirname(OUT);
+const FOUNDRY = [arg("foundry"), process.env.FOUNDRY_APP, join(homedir(), "foundryvtt/resources/app"), "/opt/foundryvtt/resources/app",
+  "C:/Program Files/Foundry Virtual Tabletop/resources/app"].find((p) => p && existsSync(join(p, "public", "css", "foundry2.css")));
+const PF2E = [arg("pf2e"), join(homedir(), ".local/share/FoundryVTT/Data/systems/pf2e"),
+  join(process.env.LOCALAPPDATA ?? "", "FoundryVTT/Data/systems/pf2e")].find((p) => p && existsSync(join(p, "styles", "pf2e.css")));
+
+mkdirSync(OUT_DIR, { recursive: true });
+const rel = relative(OUT_DIR, ROOT).replaceAll("\\", "/") || ".";
+
+/* Foundry's own CSS and fonts (Font Awesome Pro ships with it). */
+let foundryCss = "";
+if (FOUNDRY) {
+  const dest = join(OUT_DIR, "foundry");
+  mkdirSync(join(dest, "css"), { recursive: true });
+  cpSync(join(FOUNDRY, "public", "css", "foundry2.css"), join(dest, "css", "foundry2.css"));
+  cpSync(join(FOUNDRY, "public", "fonts"), join(dest, "fonts"), { recursive: true });
+  foundryCss = `<link rel="stylesheet" href="foundry/fonts/fontawesome/css/all.min.css"><link rel="stylesheet" href="foundry/css/foundry2.css">`;
+  // Foundry's own icons, which items in a fresh world use (`icons/…`): linked, not copied.
+  const icons = join(OUT_DIR, "icons");
+  try { rmSync(icons, { recursive: false, force: true }); } catch { /* a stale link */ }
+  try { symlinkSync(join(FOUNDRY, "public", "icons"), icons, "dir"); } catch (e) { console.warn("chat-cards-preview: could not link Foundry icons:", e.message); }
+} else console.warn("chat-cards-preview: Foundry not found (--foundry=); the page draws without Foundry's CSS and icons.");
+
+/* PF2e's stylesheet and art, linked, never copied. */
+let pf2eCss = "";
+if (PF2E) {
+  const link = join(OUT_DIR, "systems", "pf2e");
+  mkdirSync(dirname(link), { recursive: true });
+  try { rmSync(link, { recursive: false, force: true }); } catch { /* a stale link */ }
+  try { symlinkSync(PF2E, link, "dir"); } catch (e) { console.warn("chat-cards-preview: could not link PF2e:", e.message); }
+  pf2eCss = `<link rel="stylesheet" href="systems/pf2e/styles/pf2e.css">`;
+} else console.warn("chat-cards-preview: PF2e not found (--pf2e=); cards draw without its art.");
+
+/* i18n from the shipped lang files (core keys the card may print included). */
+const flat = (o, p = "", out = {}) => {
+  for (const [k, v] of Object.entries(o)) {
+    const key = p ? `${p}.${k}` : k;
+    if (v && typeof v === "object") flat(v, key, out); else out[key] = v;
+  }
+  return out;
+};
+const LANG = {};
+for (const f of ["en.json", ...readdirSync(join(ROOT, "lang")).filter((f) => /^(chat-cards|roleplay-chat)\.en\.json$/.test(f))]) {
+  Object.assign(LANG, flat(JSON.parse(readFileSync(join(ROOT, "lang", f), "utf8"))));
+}
+
+const manifest = JSON.parse(readFileSync(join(ROOT, "module.json"), "utf8"));
+const sheets = manifest.styles
+  .filter((s) => /gl-(fonts|tokens|motion)|chat-cards|roleplay-chat|destiny-dice|pf2e-variant-rules\.css|pf2e-odds-surfaces/.test(s))
+  .map((s) => `<link rel="stylesheet" href="${rel}/${s}">`).join("");
+
+const page = `<!doctype html><html><head><meta charset="utf-8"><title>Chat Cards preview</title>
+${foundryCss}${pf2eCss}${sheets}
+<style>
+  body.pv { margin: 0; padding: 20px; background: #16171c; color: #ccc; font: 13px system-ui, sans-serif; overflow: auto; display: block; }
+  .pv-bar { display: flex; gap: 14px; margin-bottom: 14px; align-items: center; flex-wrap: wrap; }
+  .pv-bar a { color: #8fb4ff; }
+  #chat { width: var(--pv-w, 300px); background: #0c0d11; padding: 6px 4px; border: 1px solid #2a2c36; }
+  #chat .chat-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .pv-err { color: #ff7a70; white-space: pre-wrap; font: 12px ui-monospace, monospace; }
+</style></head>
+<body class="pv vtt game system-pf2e theme-dark">
+<div class="pv-bar">
+  <b>Chat Cards</b>
+  <a href="?as=gm">GM</a><a href="?as=player">player</a><a href="?as=stream">stream</a>
+  <a href="?w=400">400px</a><a href="?compact=1">compact</a><a href="?pending=1">beat</a>
+</div>
+<pre class="pv-err" id="err"></pre>
+<section id="chat" class="sidebar-tab chat-sidebar"><ol class="chat-log"></ol></section>
+<script type="module">
+const LANG = ${JSON.stringify(LANG)};
+const q = new URLSearchParams(location.search);
+const AS = q.get("as") ?? "gm";
+document.documentElement.style.setProperty("--pv-w", (Number(q.get("w")) || 300) + "px");
+if (q.get("compact") === "1") document.body.classList.add("glcc-compact");
+document.body.classList.add("glcc-on");
+const t = (k, d) => { let s = LANG[k] ?? k; if (d) s = s.replace(/\\{(\\w+)\\}/g, (_, n) => (n in d ? String(d[n]) : "{" + n + "}")); return s; };
+try {
+  const [{ readCard }, { renderCard }, { mountCard }, { summarize, turnGroups, areaLinks }, { MATERIAL_COLORS, DAMAGE_ONLY_COLORS }, env] = await Promise.all([
+    import("${rel}/scripts/features/chat-cards/read.mjs"),
+    import("${rel}/scripts/features/chat-cards/render.mjs"),
+    import("${rel}/scripts/features/chat-cards/takeover.mjs"),
+    import("${rel}/scripts/features/chat-cards/groups.mjs"),
+    import("${rel}/scripts/features/pf2e-aoe/render/look.mjs"),
+    import("${rel}/tools/chat-cards-preview-env.mjs")
+  ]);
+  const file = AS === "player" ? "player" : "gm";
+  const data = await (await fetch("${rel}/tools/fixtures/chat-cards/pf2e-8.7.2-" + file + ".json")).json();
+  const only = q.get("only")?.split(",");
+  const messages = data.messages.filter((m) => (m.raw.content || m.raw.rolls.length) && m.raw.speaker?.alias !== "Foundry Virtual Tabletop")
+    .filter((m) => !only || only.includes(m.id));
+  const colors = { ...MATERIAL_COLORS, ...DAMAGE_ONLY_COLORS };
+  const sums = messages.map((m) => summarize(m.raw));
+  const links = areaLinks(sums);
+  const groups = turnGroups(sums);
+  const ol = document.querySelector("#chat .chat-log");
+  const pending = q.get("pending") === "1";
+  for (const m of messages) {
+    const holder = document.createElement("div");
+    holder.innerHTML = m.html;
+    const li = holder.firstElementChild;
+    ol.append(li);
+    const e = env.envFor(m, { as: AS, messages, links, sums });
+    const card = readCard(m.raw, e);
+    const markup = renderCard(card, { t, compact: q.get("compact") === "1", colors, state: { pending: pending && m.raw.rolls.length > 0 }, tally: !!e.tally });
+    mountCard(li, markup, card, { pending: pending && m.raw.rolls.length > 0, spent: env.spent(m, sums) });
+    const g = groups[m.id];
+    li.classList.toggle("glcc-cont", !!g && !g.head);
+    li.classList.toggle("glcc-tail-no", !!g && !g.tail);
+  }
+  if (pending) setTimeout(() => {
+    for (const c of document.querySelectorAll(".glcc-card.glcc-pending")) { c.classList.remove("glcc-pending"); c.classList.add("glcc-landed"); }
+  }, Number(q.get("land")) || 1500);
+  window.__ready = true;
+} catch (e) {
+  document.getElementById("err").textContent = (e && e.stack) || String(e);
+  window.__ready = true;
+}
+</script></body></html>`;
+writeFileSync(OUT, page);
+console.log(`wrote ${relative(ROOT, OUT)} (Foundry CSS: ${FOUNDRY ? "yes" : "no"}, PF2e: ${PF2E ? "yes" : "no"}). Serve with node tools/preview-server.mjs`);

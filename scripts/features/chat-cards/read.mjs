@@ -1,0 +1,311 @@
+/**
+ * Chat Cards — what one card says to one viewer. Pure: no `game`, no DOM, no Foundry.
+ *
+ * `readCard(message, env)` takes a stored message (`message.toObject()`, the same JSON the
+ * fixtures hold) and the facts the host looked up for this viewer, and returns the card model the
+ * renderer draws. Every privacy decision is made here, once: a field the viewer may not see is not
+ * in the model, so nothing downstream can draw it.
+ *
+ * The env (all optional; a missing fact reads as "not known", never as "allowed"):
+ *   viewer   { id, isGM, truth, metagame: { results, dcs, breakdowns } }
+ *            `truth` is pf2e-odds' `seesTruth()`: a GM who is not the stream login.
+ *   users    { [id]: { name, isGM } }
+ *   speaker  { name, img, kind, owned }   the speaker as this viewer may see it (host applies
+ *            PF2e's `playersCanSeeName`); `kind` is a medallion kind (constants MEDAL_KINDS).
+ *   item     { name, img, type, actions, rank, level, traits }   the origin item, when resolvable.
+ *   targets  [{ key, name, img, kind, owned, gone, save?: { outcome, total }, applied?: { amount } }]
+ *            `gone`: the token has left the scene; the row stays, struck, with no controls.
+ *            the card's targets in order, already resolved and visibility-filtered by the host.
+ *   basic    true when the origin is a basic save (`item:defense:basic`).
+ *   rpMode   Roleplay Chat's mode for this line ("say" | "do" | "think" | "narrator" | null).
+ *   round    the encounter round the message was created in (`cc.turn`), or null.
+ */
+
+import { ATTACK_TYPES, BASIC_SAVE_MULTIPLIER, CHECK_TYPES, DAMAGE_TYPES, DEGREE_ORDER, DEGREES } from "./constants.mjs";
+import { readCheck, readDamage, rollClass } from "./rolls.mjs";
+import { baseDegree } from "../../core/pf2e-degree.mjs";
+
+const STYLE_OOC = 1;
+
+const textOf = (html) => String(html ?? "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * PF2e's check title split for a narrow card: `{ name, aside, actions }`. PF2e writes either plain
+ * text ("Fortitude Saving Throw", "Initiative: Perception", "Arcana Check") or an action header
+ * (`<h4 class="action"><strong>Demoralize</strong><span class="action-glyph">1</span>
+ * <span class="subtitle">(Intimidation Check)</span></h4>`). The trailing "Saving Throw" / "Check"
+ * is dropped because the card's own kind word says it; a title in another language that does not
+ * end in them keeps its full text, which is only longer, never wrong.
+ */
+export function headingOf(title) {
+  const raw = String(title ?? "");
+  if (!raw.trim()) return null;
+  const trim = (x) => x.replace(/\s+(Saving Throw|Check)$/i, "").trim();
+  if (/<strong[\s>]/i.test(raw)) {
+    const name = textOf(raw.match(/<strong[^>]*>([\s\S]*?)<\/strong>/i)?.[1]);
+    const glyph = textOf(raw.match(/class="[^"]*action-glyph[^"]*"[^>]*>([\s\S]*?)<\/span>/i)?.[1]);
+    const sub = textOf(raw.match(/class="[^"]*subtitle[^"]*"[^>]*>([\s\S]*?)<\/span>\s*(?:<\/span>)?/i)?.[1]).replace(/^\(|\)$/g, "").trim();
+    return { name: name || textOf(raw), aside: sub ? trim(sub) : null, actions: /^[123]$/.test(glyph) ? Number(glyph) : null };
+  }
+  const text = textOf(raw);
+  const colon = text.indexOf(": ");
+  if (colon > 0) return { name: text.slice(0, colon).trim(), aside: trim(text.slice(colon + 2)), actions: null };
+  return { name: trim(text) || text, aside: null, actions: null };
+}
+
+/** The degree key PF2e stored for this roll, or null. */
+function outcomeKey(context, check) {
+  const key = context?.outcome;
+  if (key && DEGREES[key]) return key;
+  if (Number.isInteger(check?.degree)) return DEGREE_ORDER[3 - check.degree] ?? null;
+  return null;
+}
+
+/** Whether the viewer may read this message's content at all (Foundry already hid what it hides). */
+function privacyOf(message, viewer, users) {
+  const whisper = Array.isArray(message.whisper) ? message.whisper : [];
+  const truth = !!viewer?.truth;
+  const blind = !!message.blind;
+  const allGM = whisper.length > 0 && whisper.every((id) => users?.[id]?.isGM);
+  // A blind roll is sealed for anyone who is not the truth; its author included (Foundry hides it too).
+  const sealed = blind && !truth;
+  const gmOnly = !sealed && (blind || allGM);
+  const toNames = !gmOnly && whisper.length > 0
+    ? whisper.map((id) => users?.[id]?.name).filter(Boolean)
+    : null;
+  return { sealed, gmOnly, whisperTo: toNames && toNames.length ? toNames : null };
+}
+
+/**
+ * The Degree as this viewer may see it: always for the truth, otherwise only under PF2e's
+ * "show results" metagame setting. PF2e decides a DC-less check has no degree, and so do we.
+ */
+function degreeFor(key, viewer) {
+  if (!key) return null;
+  if (!viewer?.truth && !viewer?.metagame?.results) return null;
+  return { key, ...DEGREES[key] };
+}
+
+/**
+ * The roll line: natural, modifier, total. A viewer short of the truth sees the natural and the
+ * modifier only when PF2e shows the roll's breakdown to them (`showBreakdown`, the "show
+ * breakdowns" metagame setting for NPC rolls); the total alone otherwise, since natural plus total
+ * gives the modifier away.
+ */
+function rollLine(check, viewer) {
+  if (!check) return null;
+  const open = !!viewer?.truth || check.breakdown;
+  const natural = open ? check.natural : null;
+  return {
+    total: check.total,
+    natural,
+    modifier: open ? check.modifier : null,
+    nat: natural === 20 ? "nat20" : natural === 1 ? "nat1" : null
+  };
+}
+
+/** When a natural 20 or 1 moved the Degree, and from what. Needs the DC, so only where it is known. */
+function shiftOf(check, dcValue, key) {
+  if (!check || !Number.isFinite(dcValue) || !key) return null;
+  if (check.natural !== 20 && check.natural !== 1) return null;
+  const base = baseDegree(check.total, dcValue);
+  const now = DEGREES[key].rank;
+  if (!Number.isInteger(base) || base === now) return null;
+  return { from: DEGREE_ORDER[3 - base], to: key, natural: check.natural };
+}
+
+/** The DC, shown to the truth and under PF2e's "show DCs" metagame setting. */
+function dcFor(context, viewer) {
+  const value = Number(context?.dc?.value);
+  if (!Number.isFinite(value)) return null;
+  const shown = !!viewer?.truth || !!viewer?.metagame?.dcs;
+  return { value, shown, slug: context?.dc?.slug ?? null };
+}
+
+/** The modifiers PF2e applied, for the folded "why". Disabled and ignored ones are left out. */
+function modifiersOf(flags) {
+  const mods = Array.isArray(flags?.pf2e?.modifiers) ? flags.pf2e.modifiers : [];
+  return mods
+    .filter((m) => m && m.enabled !== false && !m.ignored && Number.isFinite(Number(m.modifier)))
+    .map((m) => ({ label: String(m.label ?? m.slug ?? ""), value: Number(m.modifier), type: m.type ?? null }));
+}
+
+const mapOf = (context) => {
+  const opt = (context?.options ?? []).find((o) => /^map:increases:\d$/.test(o));
+  const n = opt ? Number(opt.split(":")[2]) : 0;
+  return n > 0 ? n : 0;
+};
+
+/** One damage instance as the chip row draws it. */
+function chipOf(inst) {
+  const meta = DAMAGE_TYPES[inst.type] ?? DAMAGE_TYPES.untyped;
+  return {
+    type: DAMAGE_TYPES[inst.type] ? inst.type : "untyped",
+    icon: meta.icon,
+    material: meta.material,
+    total: inst.total,
+    persistent: inst.persistent,
+    splash: inst.splash,
+    precision: inst.precision,
+    formula: inst.persistent ? inst.formula.replace(/\[[^\]]*\]/g, "").replace(/[{}()]/g, "").trim() : null,
+    dice: inst.dice
+  };
+}
+
+/**
+ * How much one target takes from this damage, by its save on a basic save. PF2e applies the
+ * multiplier per damage instance (`DamageRoll#alter` multiplies each instance's head) and each
+ * instance rounds down on its own, so a halved 7 fire + 1 splash is 3, not 4. This is the number
+ * printed on the row; the apply itself hands PF2e the multiplier, never this number.
+ */
+export function rowAmount(damage, saveOutcome, basic) {
+  const total = damage?.total;
+  if (!Number.isFinite(total)) return null;
+  const multiplier = basic && saveOutcome ? (BASIC_SAVE_MULTIPLIER[saveOutcome] ?? 1) : 1;
+  if (multiplier === 1) return { multiplier, amount: total };
+  const parts = (damage.chips ?? []).map((c) => c.total).filter(Number.isFinite);
+  const amount = parts.length
+    ? parts.reduce((sum, t) => sum + Math.floor(t * multiplier), 0)
+    : Math.floor(total * multiplier);
+  return { multiplier, amount };
+}
+
+/** A target row as this viewer may see it. */
+function targetRow(t, ctx) {
+  const save = t.save ?? null;
+  const degreeShown = save?.outcome ? degreeFor(save.outcome, ctx.viewer) : null;
+  const row = {
+    key: t.key,
+    name: t.name ?? "",
+    img: t.img ?? null,
+    kind: t.kind ?? "neutral",
+    owned: !!t.owned,
+    gone: !!t.gone,
+    state: t.applied ? "applied" : save ? "rolled" : ctx.wantsSave ? "pending" : "ready",
+    save: save ? { degree: degreeShown, total: Number.isFinite(save.total) ? save.total : null } : null,
+    applied: t.applied ? { amount: t.applied.amount ?? null } : null,
+    amount: null,
+    multiplier: null,
+    canRoll: false,
+    canApply: false
+  };
+  if (ctx.damage) {
+    const r = rowAmount(ctx.damage, save?.outcome ?? null, ctx.basic);
+    if (r) { row.amount = r.amount; row.multiplier = r.multiplier; }
+    row.canApply = !t.applied && !row.gone && (ctx.viewer?.isGM || row.owned) && (!ctx.wantsSave || !!save);
+  }
+  row.canRoll = ctx.wantsSave && !save && !row.gone && (ctx.viewer?.isGM || row.owned);
+  return row;
+}
+
+/** The card's kind, from what PF2e stored. */
+function kindOf(message, context) {
+  const type = context?.type ?? null;
+  if (type === "damage-roll" || type === "damage-taken") return "damage";
+  if (type === "spell-cast") return "cast";
+  if (type && CHECK_TYPES.includes(type)) return "check";
+  const rolls = message.rolls ?? [];
+  if (rolls.length && rollClass(rolls[0]) === "DamageRoll") return "damage";
+  if (rolls.length && rollClass(rolls[0]) === "CheckRoll") return "check";
+  if (message.flags?.pf2e?.origin?.type) return "item";
+  if (rolls.length) return "roll";
+  return "text";
+}
+
+/**
+ * The card model for one message and one viewer. Never throws on partial data: a field PF2e did
+ * not store is simply absent from the card.
+ */
+export function readCard(message, env = {}) {
+  const viewer = env.viewer ?? {};
+  const flags = message?.flags ?? {};
+  const context = flags.pf2e?.context ?? null;
+  const kind = kindOf(message ?? {}, context);
+  const privacy = privacyOf(message ?? {}, viewer, env.users ?? {});
+  const speaker = env.speaker ?? { name: String(message?.speaker?.alias ?? ""), img: null, kind: "neutral", owned: false };
+  const authorName = env.users?.[message?.author]?.name ?? null;
+
+  const card = {
+    id: message?._id ?? message?.id ?? null,
+    kind,
+    type: context?.type ?? null,
+    attack: ATTACK_TYPES.includes(context?.type),
+    privacy,
+    speaker,
+    author: authorName,
+    ooc: message?.style === STYLE_OOC,
+    round: Number.isInteger(env.round) ? env.round : null,
+    rpMode: env.rpMode ?? null,
+    identity: env.item ? {
+      name: env.item.name ?? "",
+      img: env.item.img ?? null,
+      type: env.item.type ?? null,
+      actions: env.item.actions ?? null,
+      rank: Number.isFinite(env.item.rank) ? env.item.rank : null,
+      traits: Array.isArray(env.item.traits) ? env.item.traits : []
+    } : null,
+    title: context?.title ?? null,
+    heading: headingOf(context?.title),
+    degree: null,
+    roll: null,
+    shift: null,
+    dc: null,
+    map: 0,
+    fold: { modifiers: [], traits: Array.isArray(context?.traits) ? context.traits : [] },
+    damage: null,
+    targets: [],
+    text: null
+  };
+
+  if (privacy.sealed) return card;
+
+  if (kind === "check") {
+    const check = readCheck((message.rolls ?? [])[0]);
+    const key = outcomeKey(context, check);
+    const dc = dcFor(context, viewer);
+    card.degree = degreeFor(key, viewer);
+    card.roll = rollLine(check, viewer);
+    card.dc = dc;
+    card.map = mapOf(context);
+    // The shift line names the DC's effect, so it follows the degree's visibility and needs the natural shown.
+    card.shift = card.degree && card.roll?.natural != null ? shiftOf(check, dc?.value, key) : null;
+    card.fold.modifiers = (viewer.truth || check?.breakdown) ? modifiersOf(flags) : [];
+  }
+
+  if (kind === "damage") {
+    const dmg = readDamage((message.rolls ?? [])[0]);
+    if (dmg) {
+      const open = !!viewer.truth || dmg.breakdown;
+      card.damage = {
+        total: dmg.total,
+        healing: dmg.healing,
+        // A critical hit's damage: PF2e stores the attack's degree on the damage roll and its context.
+        critical: dmg.degree === 3 || context?.outcome === "criticalSuccess",
+        critRule: dmg.critRule,
+        chips: dmg.instances.map((i) => {
+          const chip = chipOf(i);
+          if (!open) chip.dice = [];
+          return chip;
+        })
+      };
+    }
+  }
+
+  if (kind === "roll") {
+    // A plain roll (`/r 2d6+3`): its total, and the faces when the breakdown is open to this viewer.
+    const raw = (message.rolls ?? [])[0];
+    const roll = typeof raw === "string" ? (() => { try { return JSON.parse(raw); } catch { return null; } })() : raw;
+    const total = Number(roll?.total);
+    card.roll = Number.isFinite(total) ? { total, natural: null, modifier: null, nat: null, formula: String(roll?.formula ?? "") } : null;
+  }
+
+  if (kind === "text" || kind === "item") card.text = textOf(message?.content).slice(0, 400);
+
+  // A save card waits on its targets' saves; so does the damage of an effect that is resisted by one.
+  const wantsSave = (kind === "cast" && !!env.saveDefense) || (kind === "damage" && context?.sourceType === "save");
+  const ctx = { viewer, damage: card.damage, basic: !!env.basic, wantsSave };
+  if (kind === "damage" || kind === "check" || wantsSave) {
+    card.targets = (env.targets ?? []).map((t) => targetRow(t, ctx));
+  }
+  return card;
+}
