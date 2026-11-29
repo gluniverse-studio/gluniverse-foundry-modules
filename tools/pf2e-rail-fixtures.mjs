@@ -814,3 +814,76 @@ export function KIT_MONK(art = () => null, { lag = 0, hits = 2, letGo = null, ch
   effects.push({ id: "fx-ti", type: "effect", slug: "stance-tiger-stance", sourceId: stances[0].system.selfEffect.uuid, system: { rules: [] }, flags: {} });
   return state;
 }
+
+/* ── a reaper who can be played ─────────────────────────────────────
+   A stand-in PF2e exemplar for the ikons kit and a shifting weapon, mutable
+   the way PF2e's is: the divine-spark toggle with its three ikon
+   suboptions, Shift Immanence with a once-a-round frequency that PF2e
+   spends when the action is used, a transcendence per ikon, and the Black
+   Scythe carrying eight captured forms (ph.forms) that `update` changes as
+   PF2e would. The preview reads it with the shipped kits/read.mjs and
+   presses it with the shipped kits/act.mjs; the kits check drives the same
+   object. `lag` is how long PF2e takes to answer, `fail` makes it refuse,
+   `changed` is called after every change, as Foundry's update hooks are. */
+const REAPER_SUITE = "gluniverse-foundry-modules";
+export const REAPER_FORMS = [
+  ["scythe", "Black Scythe", "polearm", "d10", "slashing", ["deadly-d10", "trip"]],
+  ["greatsword", "Black Greatsword", "sword", "d12", "slashing", ["versatile-p"]],
+  ["maul", "Black Maul", "hammer", "d12", "bludgeoning", ["shove"]],
+  ["fauchard", "Black Fauchard", "polearm", "d8", "slashing", ["reach", "sweep", "trip"]],
+  ["greataxe", "Black Greataxe", "axe", "d12", "slashing", ["sweep"]],
+  ["combat-grapnel", "Black Grapnel", "flail", "d6", "piercing", ["grapple", "tethered"]],
+  ["lance", "Black Lance", "spear", "d8", "piercing", ["deadly-d8", "jousting-d6"]],
+  ["bo-staff", "Blackstaff", "club", "d8", "bludgeoning", ["parry", "reach"]],
+];
+export function KIT_REAPER(art = () => null, { lag = 0, fail = false, spark = "barrows-edge", form = "scythe", changed = () => {} } = {}) {
+  const wait = () => (lag > 0 ? new Promise((r) => setTimeout(r, lag)) : Promise.resolve());
+  const state = { fail };
+  const table = REAPER_FORMS.map(([key, name, group, die, damageType, traits]) => ({ key, name, img: art(`equipment/weapons/${key}.webp`), baseItem: key, group, category: "martial", damage: { dice: 1, die, damageType }, traits, range: null }));
+  const now = table.find((f) => f.key === form) ?? table[0];
+  const weapon = {
+    id: "scythe", name: now.name, type: "weapon", img: now.img, system: { baseItem: now.baseItem, group: now.group, damage: { ...now.damage }, traits: { value: [...now.traits, "magical"] }, usage: { value: "held-in-two-hands" } },
+    _source: { system: { traits: { value: [...now.traits, "magical"] } } },
+    flags: { [REAPER_SUITE]: { "ph.forms": table, "ph.form": now.key } },
+    getFlag(scope, key) { return this.flags[scope]?.[key]; },
+    async update(patch) {
+      await wait();
+      if (state.fail) throw new Error("PF2e refused the update");
+      const key = patch[`flags.${REAPER_SUITE}.ph.form`];
+      const f = table.find((x) => x.key === key);
+      if (f) { this.flags[REAPER_SUITE]["ph.form"] = f.key; this.name = f.name; this.img = f.img; this.system.group = f.group; this.system.damage = { ...f.damage }; }
+      changed();
+      return this;
+    },
+  };
+  const IKONS = [["barrows-edge", "Barrow's Edge", "equipment/weapons/scythe.webp", "Drink of my Foes"],
+    ["scar-of-the-survivor", "Scar of the Survivor", "conditions/wounded.webp", "No Scar but This"],
+    ["victors-wreath", "Victor's Wreath", "equipment/other/spellhearts/five-feather-wreath.webp", "One Moment till Glory"]];
+  const feats = IKONS.map(([slug, name, img], i) => ({ id: `ik${i}`, slug, name, img: art(img), type: "feat", system: { traits: { value: ["ikon"] } } }));
+  const shift = { id: "shift", slug: "shift-immanence", name: "Shift Immanence", type: "action", uuid: "Actor.pc.Item.shift", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, frequency: { value: 1, max: 1, per: "round" } }, flags: {} };
+  const transcends = IKONS.map(([, , , name], i) => ({ id: `tr${i}`, slug: name.toLowerCase().replace(/[^a-z]+/g, "-"), name, type: "action", uuid: `Actor.pc.Item.tr${i}`, system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["transcendence"] } }, flags: { pf2e: { grantedBy: { id: `ik${i}` } } } }));
+  const activation = { id: "act", slug: "activation-shift-weapon", name: "Shift Weapon", type: "action", uuid: "Actor.pc.Item.act", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] } }, flags: {} };
+  const toggle = { itemId: "spark", label: "Divine Spark", checked: true, suboptions: IKONS.map(([value, label]) => ({ value, label, selected: value === spark })) };
+  const strike = { type: "strike", ready: true, item: weapon };
+  const actor = {
+    type: "character", id: "pc", name: "Reaper", flags: {},
+    itemTypes: { action: [shift, ...transcends, activation], feat: feats, effect: [], ammo: [], treasure: [], equipment: [], weapon: [weapon] },
+    items: { get: (id) => [weapon, shift, activation, ...transcends, ...feats].find((x) => x.id === id) ?? null },
+    synthetics: { toggles: { all: { "divine-spark": toggle } } },
+    system: { actions: [strike], resources: {} },
+    async toggleRollOption(domain, option, itemId, on, sub) {
+      await wait();
+      if (state.fail) throw new Error("PF2e refused the toggle");
+      if (option === "divine-spark" && sub) for (const s of toggle.suboptions) s.selected = s.value === sub;
+      changed();
+    },
+    getActiveTokens: () => [],
+  };
+  return Object.assign(state, {
+    actor, weapon, toggle, shift,
+    /** PF2e uses an action: Shift Immanence spends its frequency. */
+    use(uuid) { if (uuid === shift.uuid && shift.system.frequency.value > 0) { shift.system.frequency.value -= 1; changed(); } },
+    /** A new round: the frequency comes back. */
+    round() { shift.system.frequency.value = shift.system.frequency.max; changed(); },
+  });
+}

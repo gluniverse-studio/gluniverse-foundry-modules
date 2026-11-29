@@ -42,6 +42,8 @@ import { HOLD } from "./hold.mjs";
 import { DEED_HERO } from "./deed.mjs";
 import { HERO, MARK } from "./mark.mjs";
 import { MONK } from "./monk.mjs";
+import { SHIFT } from "./shift.mjs";
+import { SEAT } from "./spark.mjs";
 
 export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "loose", "deed", "cut", "ignite", "spend", "stoke", "spark", "morph", "mark", "unmark", "stance", "flurry", "qi", "stun"]);
 /** Sounds that are a step of something rather than a beat: the breech
@@ -51,11 +53,15 @@ export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "loose"
  *  tag stamping, a press that marks nothing, the hero beat's slash
  *  (kits/mark.mjs); Panache's (kits/panache.mjs): the strike, the
  *  flame catching full or low, the jet, the cut snuffing it, a flame
- *  guttering out; and the monk's (kits/monk.mjs): the stance stamp, the
+ *  guttering out; a form shift's (kits/shift.mjs): one place of the list, the
+ *  form presented, the cut, the draw, the lock; the spark's (kits/spark.mjs):
+ *  the ticks closing on a target, the diamond seated, the bell of a
+ *  transcendence and its surge; and the monk's (kits/monk.mjs): the stance stamp, the
  *  slots arming, a Strike's knocks, the stun's ring, a qi bead, the hero's
  *  slash and hit. */
 export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "whoosh", "settle", "draw", "hold", "slam", "stamp", "card", "pin", "unpin", "deny", "slash", "strike", "catch", "catch-low", "flare", "snuff", "gutter", "panache-stamp", "finisher",
-  "stance-stamp", "arm", "knock", "knock-2", "ring", "bead", "strike-slash", "flurry-hit"]);
+  "stance-stamp", "arm", "knock", "knock-2", "ring", "bead", "strike-slash", "flurry-hit",
+  "reaper-notch", "reaper-unlock", "reaper-fold", "reaper-draw", "reaper-lock", "reaper-reach", "reaper-seat", "reaper-bell", "reaper-surge"]);
 /** Hero beats (RULES §11): played from PF2e's answer on the owner's own rail,
  *  never from a diff, so not in KIT_BEATS. `kill`: One Shot, One Kill spent
  *  (kits/deed.mjs). */
@@ -74,7 +80,8 @@ export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT
 export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, whoosh: 0.6, detent: 0.4, draw: 0.45, hold: 0.8, loose: 0.5, deed: 0.75, cut: 0.6, slam: 0.9, stamp: 0.85,
   pin: 0.8, mark: 0.8, card: 0.45, unpin: 0.6, unmark: 0.6, deny: 0.5, slash: 0.6,
   strike: 0.75, catch: 0.9, "catch-low": 0.7, stoke: 0.7, flare: 0.85, snuff: 0.9, gutter: 0.6, "panache-stamp": 0.6, finisher: 0.95,
-  "stance-stamp": 0.95, stance: 0.95, arm: 0.6, flurry: 0.6, knock: 0.85, "knock-2": 0.85, ring: 0.55, stun: 0.55, bead: 0.5, qi: 0.5, "strike-slash": 0.5, "flurry-hit": 0.8 });
+  "stance-stamp": 0.95, stance: 0.95, arm: 0.6, flurry: 0.6, knock: 0.85, "knock-2": 0.85, ring: 0.55, stun: 0.55, bead: 0.5, qi: 0.5, "strike-slash": 0.5, "flurry-hit": 0.8,
+  "reaper-notch": 0.45, "reaper-unlock": 0.6, "reaper-fold": 0.7, "reaper-draw": 0.65, "reaper-lock": 0.95, "reaper-reach": 0.55, "reaper-seat": 0.9, "reaper-bell": 0.6, "reaper-surge": 0.7 });
 
 /**
  * The sounds of one beat, as `[sound, at]`, `at` a fraction of the beat's
@@ -88,6 +95,12 @@ export function kitCues(beat, { long = false, kind = null } = {}) {
   if (beat === "aim") return long ? [["hold", HOLD.snap]] : [["aim", 0]];
   /* the deed's hero: the slab lands, is sliced, the second line stamps */
   if (beat === "kill") return [["slam", 0], ["cut", DEED_HERO.slash], ["stamp", DEED_HERO.stamp]];
+  /* a form shift: the cut, the draw, the lock and the settle, on the
+     shift's table; from elsewhere the strike row's name closes on a lock */
+  if (beat === "morph") return long ? [["reaper-fold", 0], ["reaper-draw", SHIFT.merge], ["reaper-lock", SHIFT.lock], ["settle", SHIFT.land]] : [["reaper-lock", 0]];
+  /* the spark: the diamond drops in (the WAV's drop is 0.1 s in, its four
+     ticks follow the ticks' own stagger), then the settle */
+  if (beat === "spark") return long ? [["reaper-seat", SEAT.claws - 0.11], ["settle", SEAT.land]] : [["spark", 0]];
   if (beat === "mark") return [["pin", MARK.stamp]];
   if (beat === "stance") return long ? [["stance-stamp", MONK.stamp.stamp]] : [["stance-stamp", 0]];
   /* Panache: the instrument's moment (kits/panache.mjs), or the gauge's short beat */
@@ -101,8 +114,9 @@ export function kitCues(beat, { long = false, kind = null } = {}) {
 export const heroCues = () => [["slash", 0], ["pin", HERO.stamp]];
 /** The table a beat's length is read from (its token and fallback in ms):
  *  Aim's is the hold's, the deed's its hero's, a mark's the slot's, a
- *  stance's the stamp's, every other the reload's. */
-export const kitLength = (beat) => (beat === "aim" ? HOLD : beat === "kill" ? DEED_HERO : beat === "mark" ? MARK : beat === "stance" ? MONK.stamp : RELOAD);
+ *  stance's the stamp's, a form change's the shift's, the spark's the seat's,
+ *  every other the reload's. */
+export const kitLength = (beat) => (beat === "aim" ? HOLD : beat === "kill" ? DEED_HERO : beat === "mark" ? MARK : beat === "stance" ? MONK.stamp : beat === "morph" ? SHIFT : beat === "spark" ? SEAT : RELOAD);
 
 /** The beats between kit `was` and kit `now` of the same character. `wasForm`
  *  and `nowForm` are the strike rows' form keys (the wheel is the weapon's,

@@ -25,6 +25,7 @@
 import { escapeHTML as esc } from "../../../core/util.mjs";
 import { costGlyph } from "../icons.mjs";
 import { RACK, rackAfter, rackBack, rackPage } from "./breech.mjs";
+import { HEAD, headOf, headPlates } from "./shift.mjs";
 
 const I = (d, cls = "gph-ic") => `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${d}</svg>`;
 
@@ -145,12 +146,13 @@ const IKONS = (k, t) => {
   const spent = k.shift?.freq && k.shift.freq.left <= 0;
   const lit = k.ikons.find((x) => x.on);
   return `
-  <span class="gph-ktag" title="${attr(t("GLRAIL.kit.ikons.spark"))}">${KICON.spark}${k.shift?.freq ? `<i class="gph-kfreq${spent ? "" : " on"}" title="${attr(t(spent ? "GLRAIL.kit.ikons.shiftSpent" : "GLRAIL.kit.ikons.shiftReady"))}"></i>` : ""}</span>
+  <button type="button" class="gph-ktag" data-kit="open:spark" title="${attr(t("GLRAIL.kit.ikons.open"))}" aria-label="${attr(t("GLRAIL.kit.ikons.open"))}">${KICON.spark}${k.shift?.freq ? `<i class="gph-kfreq${spent ? "" : " on"}" title="${attr(t(spent ? "GLRAIL.kit.ikons.shiftSpent" : "GLRAIL.kit.ikons.shiftReady"))}"></i>` : ""}</button>
   <span class="gph-ktriad" role="group" aria-label="${attr(t("GLRAIL.kit.ikons.label"))}">${k.ikons.map((x, i) => press(x.on ? "noop" : `spark:${x.value}`,
-    `${x.img ? `<img src="${attr(x.img)}" alt="">` : KICON.ikon}${x.on ? `<i class="gph-kspark">${KICON.spark}</i>` : ""}`, {
-      on: x.on, cls: "is-ikon", disabled: !x.on && spent, label: x.name,
+    `${x.img ? `<img src="${attr(x.img)}" alt="">` : KICON.ikon}${x.on ? `<i class="gph-kspark">${KICON.spark}</i>` : ""}<i class="gph-kiticks" aria-hidden="true"><i></i><i></i><i></i><i></i></i>`, {
+      on: x.on, cls: `is-ikon${!x.on && spent ? " is-spent" : ""}`, label: x.name,
       title: x.on ? t("GLRAIL.kit.ikons.holds", { name: x.name }) + (k.energy ? ` · ${k.energy}` : "") : t(spent ? "GLRAIL.kit.ikons.shiftSpentTo" : "GLRAIL.kit.ikons.shiftTo", { name: x.name }),
-    }).replace('class="gph-kp', `style="--i:${i}" class="gph-kp`)).join("")}</span>
+    }).replace('class="gph-kp', `style="--i:${i}" data-ikon="${attr(x.value)}" class="gph-kp`)).join("")}<i class="gph-rkbead" aria-hidden="true">${KICON.spark}</i><i class="gph-rktrail" aria-hidden="true"></i></span>
+  <em class="gph-rkstamp" aria-hidden="true" data-spent="${attr(t("GLRAIL.kit.ikons.refused"))}" data-loose="${attr(t("GLRAIL.kit.ikons.loose"))}"></em>
   ${lit?.transcend ? press(`use:${lit.transcend.id}`, `<span>${esc(lit.transcend.name)}</span>`, { cls: "is-chip is-transcend", title: t("GLRAIL.kit.ikons.transcend", { name: lit.transcend.name }), cost: lit.transcend.cost, t })
     : `<span class="gph-kname">${esc(lit?.name ?? t("GLRAIL.kit.ikons.none"))}</span>`}`;
 };
@@ -324,13 +326,77 @@ const STANCES = (k, t, { sel = null, stage = null } = {}) => {
 </div>`;
 };
 
-const FORMS = (f, t) => `
-<div class="gph-kpanel is-forms" style="--n:${f.list.length}">
-  <p class="gph-klead">${esc(t("GLRAIL.kit.forms.lead"))}</p>
-  <ul class="gph-kwheel">${f.list.map((x, i) => `
-    <li style="--i:${i}"><button type="button" class="gph-kform-c${x.on ? " on" : ""}" data-kit="${x.on ? "noop" : `form:${attr(x.key)}`}"${x.on ? ' aria-current="true"' : ""} title="${attr([x.name, x.traits.join(", ")].filter(Boolean).join(" · "))}">
-      <span class="gph-kform-i">${x.img ? `<img src="${attr(x.img)}" alt="">` : KICON.wheel}</span><b>${esc(x.name)}</b><em>${esc([x.die, x.type].filter(Boolean).join(" "))}</em></button></li>`).join("")}</ul>
+/* ── a weapon's forms ─────────────────────────────────────────────
+   A rail drawer over the strike row's form cell. On top, the slab: the
+   form in hand, its glyph (kits/shift.mjs, built from the form's own PF2e
+   fields), its name, its die as a numeral and its damage type. Under it, a
+   hairline ghost of the form the selection is on, and one row per captured
+   form. The arrows, the wheel and a press on a row move the selection
+   (`pick:<key>`); a press on the selected row, Enter, or Shift presents it
+   (`form:<key>`). Nothing changes until PF2e has changed the weapon: then
+   the slab plays the shift (the cut, the bar, the new name). drive.mjs
+   `bindKitList` moves the selection.
+
+   `sel` is the selected row, `stage` where a change stands
+   (kits/shift.mjs STAGES). */
+const GLYPH = (x, cls = "") => {
+  const h = headPlates(headOf(x));
+  return `<svg class="gph-rfglyph${cls ? ` ${cls}` : ""}" viewBox="0 ${HEAD.cy - HEAD.span} ${HEAD.width} ${HEAD.span * 2}" preserveAspectRatio="xMinYMid meet" aria-hidden="true" focusable="false">${h.plates.map((pl) => `<path style="--i:${pl.i};--n:${h.plates.length};--x:${pl.x}px" d="${pl.d}"/>`).join("")}</svg>`;
+};
+/* a form's damage type, in the rail's words for the three physical ones */
+const TYPE_WORD = new Set(["slashing", "piercing", "bludgeoning"]);
+const typeOf = (x, t) => (TYPE_WORD.has(x.type) ? t(`GLRAIL.kit.forms.type.${x.type}`) : String(x.type ?? ""));
+const FORMLINE = (x, cls, t) => `<span class="gph-rfline ${cls}" data-line="${attr(x.key)}">${GLYPH(x)}<b>${esc(x.name)}</b><span class="gph-rfdie">${esc(x.die)}</span><em>${esc(typeOf(x, t))}</em></span>`;
+
+/** The row a forms drawer opens on: the one asked for, else the form in hand. */
+export const formSel = (f, sel = null) => (f?.list?.find((x) => x.key === sel) ?? f?.list?.find((x) => x.on) ?? f?.list?.[0])?.key ?? null;
+
+const FORMSHIFT = (f, t, { sel = null, stage = null } = {}) => {
+  const list = f.list;
+  const cur = list.find((x) => x.on) ?? list[0];
+  const gate = list.find((x) => x.key === formSel(f, sel)) ?? cur;
+  const commit = (x) => (x.on ? "noop" : `form:${x.key}`);
+  return `
+<div class="gph-kpanel is-forms gph-rfshift" data-forms data-now="${attr(cur.key)}" data-sel="${attr(gate.key)}"${stage ? ` data-stage="${attr(stage)}"` : ""} style="--n:${list.length}">
+  <div class="gph-rfslab" aria-live="polite">
+    ${FORMLINE(cur, "is-now", t)}
+    ${list.map((x) => FORMLINE(x, `is-next${x.key === gate.key ? " is-sel" : ""}`, t)).join("")}
+    <i class="gph-rfbar" aria-hidden="true"></i><i class="gph-rflock" aria-hidden="true"></i>
+  </div>
+  <div class="gph-rfghost" aria-hidden="true">${list.map((x) => `<span class="gph-rfto${x.key === gate.key && !x.on ? " is-sel" : ""}" data-to="${attr(x.key)}">${esc(t("GLRAIL.kit.forms.into", { name: x.name }))}</span>`).join("")}</div>
+  <ul class="gph-rflist" data-list tabindex="0" role="listbox" aria-label="${attr(t("GLRAIL.kit.forms.name"))}">${list.map((x, i) => `
+    <li style="--i:${i}"><button type="button" class="gph-rfrow${x.on ? " on" : ""}${x.key === gate.key ? " is-sel" : ""}" role="option" tabindex="-1" aria-selected="${x.key === gate.key}" data-row="${attr(x.key)}" data-pick="pick:${attr(x.key)}" data-commit="${attr(commit(x))}" data-kit="${attr(x.key === gate.key ? commit(x) : `pick:${x.key}`)}"${x.on ? ' aria-current="true"' : ""} title="${attr([x.name, x.traits.join(", ")].filter(Boolean).join(" · "))}">
+      ${GLYPH(x)}<b>${esc(x.name)}</b>${x.reach ? `<i class="gph-rfreach" title="${attr(t("GLRAIL.kit.forms.reach"))}"></i>` : ""}<span class="gph-rfdie">${esc(x.die)}</span><em>${esc(typeOf(x, t))}</em></button></li>`).join("")}</ul>
+  <div class="gph-rfkeys">
+    <em class="gph-rksaid" data-refused="${attr(t("GLRAIL.kit.forms.refused"))}"></em>
+    <button type="button" class="gph-rfpress" data-listpress data-kit="${attr(commit(gate))}"${gate.on ? ' aria-disabled="true"' : ""} title="${attr(t("GLRAIL.kit.forms.shiftTitle"))}"><kbd>${esc(t("GLRAIL.kit.chamber.enter"))}</kbd><span>${esc(t("GLRAIL.kit.forms.shift"))}</span><span class="gph-kc">${glyph(1, t)}</span></button>
+  </div>
 </div>`;
+};
+
+/* ── the spark's list ─────────────────────────────────────────────
+   Opened from the gauge's spark tag: the ikons as rows, the one with the
+   spark lit, each with its transcendence. A press on a row (or Enter on the
+   selected one) moves the spark; the move itself plays on the gauge. */
+export const sparkSel = (k, sel = null) => (k?.ikons?.find((x) => x.value === sel) ?? k?.ikons?.find((x) => x.on) ?? k?.ikons?.[0])?.value ?? null;
+
+const SPARKLIST = (k, t, { sel = null, loose = false } = {}) => {
+  const list = k.ikons ?? [];
+  const at = sparkSel(k, sel);
+  const spent = !loose && !!(k.shift?.freq && k.shift.freq.left <= 0);
+  const verb = (x) => (x.on && !loose ? "noop" : `spark:${x.value}`);
+  return `
+<div class="gph-kpanel is-spark gph-rsparklist" data-sparklist data-tone="${attr(k.tone)}"${loose ? " data-loose" : ""}>
+  <ul class="gph-rflist" data-list tabindex="0" role="listbox" aria-label="${attr(t("GLRAIL.kit.ikons.label"))}">${list.map((x, i) => `
+    <li style="--i:${i}"><button type="button" class="gph-rfrow gph-srow${x.on ? " on" : ""}${x.value === at ? " is-sel" : ""}" role="option" tabindex="-1" aria-selected="${x.value === at}" data-row="${attr(x.value)}" data-pick="${attr(verb(x))}" data-commit="${attr(verb(x))}" data-kit="${attr(verb(x))}"${!x.on && spent ? ' aria-disabled="true"' : ""} title="${attr(x.on ? t("GLRAIL.kit.ikons.holds", { name: x.name }) : t(spent ? "GLRAIL.kit.ikons.shiftSpentTo" : "GLRAIL.kit.ikons.shiftTo", { name: x.name }))}">
+      <span class="gph-rsmed">${x.img ? `<img src="${attr(x.img)}" alt="">` : KICON.ikon}${x.on ? `<i class="gph-kspark">${KICON.spark}</i>` : ""}</span><b>${esc(x.name)}</b><em>${esc(x.on ? (loose ? t("GLRAIL.kit.ikons.loose") : t("GLRAIL.kit.ikons.holdsShort")) : loose ? t("GLRAIL.kit.ikons.free") : spent ? t("GLRAIL.kit.ikons.spentShort") : "")}</em></button>
+      ${x.transcend ? press(`use:${x.transcend.id}`, `<span>${esc(x.transcend.name)}</span>`, { cls: `is-chip is-transcend${x.on ? "" : " is-wait"}`, disabled: !x.on, title: t("GLRAIL.kit.ikons.transcend", { name: x.transcend.name }), cost: x.transcend.cost, t }) : ""}</li>`).join("")}</ul>
+  <div class="gph-rfkeys">
+    ${k.shift?.freq ? `<span class="gph-rsfreq${spent ? "" : " on"}"><i></i>${esc(t(spent ? "GLRAIL.kit.ikons.shiftSpent" : loose ? "GLRAIL.kit.ikons.free" : "GLRAIL.kit.ikons.shiftReady"))}</span>` : ""}
+    <button type="button" class="gph-rfpress" data-listpress data-kit="${attr(verb(list.find((x) => x.value === at) ?? {}))}"${list.find((x) => x.value === at)?.on && !loose || spent ? ' aria-disabled="true"' : ""} title="${attr(t("GLRAIL.kit.ikons.shiftTitle"))}"><kbd>${esc(t("GLRAIL.kit.chamber.enter"))}</kbd><span>${esc(t("GLRAIL.kit.ikons.shift"))}</span>${loose ? "" : `<span class="gph-kc">${glyph(k.shift?.cost ?? 1, t)}</span>`}</button>
+  </div>
+</div>`;
+};
 
 const TROPHIES = (k, t) => `
 <div class="gph-kpanel is-trophies" data-tone="${attr(k.tone)}">
@@ -360,10 +426,11 @@ const MEDIC = (k, t) => `
  *  formsOf), which only the forms panel takes; `breech` is where the chamber's
  *  panel stands (its round, its stage). The chamber's is a rail drawer like
  *  the rest, headed by the weapon's name. */
-export function KITPANEL(k, panel, t, { forms = null, breech = {}, stances = {} } = {}) {
-  if (panel === "forms" && forms) return { title: t("GLRAIL.kit.forms.name"), note: esc(forms.list.find((x) => x.on)?.name ?? ""), body: FORMS(forms, t) };
+export function KITPANEL(k, panel, t, { forms = null, breech = {}, shift = {}, spark = {}, stances = {} } = {}) {
+  if (panel === "forms" && forms) return { title: t("GLRAIL.kit.forms.name"), note: esc(forms.list.find((x) => x.on)?.name ?? ""), body: FORMSHIFT(forms, t, shift) };
   if (!k) return null;
   if (panel === "ammo" && k.id === "chamber") return { title: k.weapon, note: esc(t("GLRAIL.kit.chamber.note", { n: k.remaining, max: k.capacity })), body: AMMO(k, t, breech), close: t("GLRAIL.close") };
+  if (panel === "spark" && k.id === "ikons") return { title: t("GLRAIL.kit.ikons.label"), note: esc(k.ikons.find((x) => x.on)?.name ?? ""), body: SPARKLIST(k, t, spark) };
   if (panel === "stances" && k.id === "monk") return { title: t("GLRAIL.kit.monk.label"), note: k.qi ? esc(t("GLRAIL.kit.monk.qi", { n: k.qi[0], max: k.qi[1] })) : "", body: STANCES(k, t, stances) };
   if (panel === "trophies" && k.id === "quarry") return { title: t("GLRAIL.kit.quarry.caseName"), note: String(k.trophies.length), body: TROPHIES(k, t) };
   if (panel === "finishers" && k.id === "panache" && k.finisher?.list?.length) return { title: t("GLRAIL.kit.panache.finishers"), note: String(k.finisher.list.length), body: FINISHERS(k, t) };

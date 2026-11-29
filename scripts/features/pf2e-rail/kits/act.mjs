@@ -28,7 +28,7 @@
  */
 import { SUITE_ID, warn } from "../../../core/const.mjs";
 import { diceSettled } from "../../../core/dice-wait.mjs";
-import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, deedSpends, formCopies, formOfSource, formPatch, formsOf, kitOf } from "./read.mjs";
+import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, deedSpends, formCopies, formOfSource, formPatch, formsOf, kitOf, sparkOf } from "./read.mjs";
 import { KIT_LEVELS, KIT_SOUNDS, heroCues, kitCues } from "./moments.mjs";
 import { RELOAD } from "./breech.mjs";
 import { HOLD } from "./hold.mjs";
@@ -36,6 +36,9 @@ import { DEED_HERO, deedLines } from "./deed.mjs";
 import { DEEDHERO } from "./view.mjs";
 import { DENY, MARK, PRESENT } from "./mark.mjs";
 import { MONK } from "./monk.mjs";
+import { SHIFT } from "./shift.mjs";
+import { SEAT } from "./spark.mjs";
+import { heroModel } from "./hero.mjs";
 import * as D from "../drive.mjs";
 
 export const PANACHE_UUID = "Compendium.pf2e.feat-effects.Item.uBJsxCzNhje8m8jj";
@@ -242,7 +245,7 @@ export function refuseHold(host, hold) {
  *  so the toggle going off cannot take it down mid-beat, then drawn. */
 export function playDeedHero(host, kit) {
   if (kit?.id !== "chamber" || !kit.deed) return 0;
-  const ms = D.kitHero(host.root, DEEDHERO(deedLines(kit.deed.label), kit.tone));
+  const ms = D.deedHero(host.root, DEEDHERO(deedLines(kit.deed.label), kit.tone));
   if (!ms) return 0;
   host.heroUntil = Date.now() + ms;
   host.deedAt = Date.now();
@@ -310,6 +313,73 @@ export function landedStun(host, first, second) {
 function slots(host, step) {
   host.kitFlurry = step;
   D.flurrySlots(host.root, step);
+}
+
+/* ── a weapon's forms (kits/shift.mjs) and the spark (kits/spark.mjs) ──
+   Both commit only on PF2e's answer to the press that presented. The forms
+   drawer is `host.formsOpen` (the open panel's state: `stage`, `sel`);
+   the spark moves on the gauge, and `host.sparkMove` is the move in flight
+   (`{ stage, to }`), which the host re-applies over a redraw. */
+
+const lengthOf = (host, table) => D.token(host.root, table.length, table.fallback);
+const kitCuesLong = (beat) => kitCues(beat, { long: true });
+
+/** PF2e changed the weapon the forms drawer `p` presented: the slab plays
+ *  the shift, and the drawer closes as the strike row takes the new name.
+ *  Nothing if `p` is no longer the open drawer or is not presenting. */
+export function shiftForms(host, p, form = null) {
+  if (!p || host.formsOpen !== p || p.stage !== "present") return;
+  p.stage = "shift";
+  const ms = lengthOf(host, SHIFT);
+  /* the anchor is the strike row the new name lands on, measured before the
+     drawer moves */
+  const row = host.root?.querySelector(".gph-kform")?.closest(".gph-stk") ?? host.root?.querySelector("[data-forms] .gph-rfslab");
+  const r = D.kitBeat(host.root, "morph") ?? {}, wait = r.wait ?? 0;
+  /* the hero beat: the merged form stamps out over the rail as the name
+     opens out of the bar, and folds back into the strike row */
+  if (form) D.kitHero(host.root, heroModel("form", { name: form.name, tag: t("GLRAIL.kit.forms.hero"), num: form.die, tone: "void" }), { anchor: row, burst: host.burst, delay: wait + ms * SHIFT.merge });
+  for (const [id, at] of kitCuesLong("morph")) setTimeout(() => playKitSound(id), wait + at * ms);
+  setTimeout(() => {
+    if (host.formsOpen !== p) return;
+    host.closeKit();
+    /* the strike row closes on the new name (silent: the lock was heard) */
+    D.kitBeat(host.root, "morph");
+  }, wait + ms * SHIFT.sink);
+}
+
+/** PF2e moved the spark the gauge presented (`mv`, the move in flight):
+ *  the diamond runs to the new ikon and seats, and the gauge rests. */
+export function seatSpark(host, mv, ikon = null) {
+  if (!mv || host.sparkMove !== mv || mv.stage !== "present") return;
+  mv.stage = "seat";
+  const ms = lengthOf(host, SEAT);
+  const r = D.kitBeat(host.root, "spark") ?? {}, wait = r.wait ?? 0;
+  /* the hero beat: the ikon the spark seats in stamps out over the gauge as
+     the ticks snap, and folds back into it */
+  if (ikon) D.kitHero(host.root, heroModel("spark", { name: ikon.name, tag: t("GLRAIL.kit.ikons.hero"), num: ikon.num, tone: "void" }), { anchor: host.root?.querySelector("[data-kitbar] [data-ikon].is-to"), burst: host.burst, delay: wait + ms * SEAT.claws });
+  for (const [id, at] of kitCuesLong("spark")) setTimeout(() => playKitSound(id), wait + at * ms);
+  setTimeout(() => {
+    if (host.sparkMove !== mv) return;
+    host.sparkMove = null;
+    D.sparkStage(host.root, null);
+    host.flushHeld?.();
+  }, wait + ms * SEAT.land);
+}
+
+/** A press backed out: the forms drawer's row returns, or the gauge's
+ *  ticks spring open, and the instrument says why for a moment. */
+function backOut(host, where, p) {
+  if (where === "forms") {
+    if (!p || host.formsOpen !== p) return;
+    p.stage = null;
+    D.formsStage(host.root, null);
+  } else {
+    if (host.sparkMove !== p) return;
+    host.sparkMove = null;
+    D.sparkStage(host.root, host.sparkLoose?.has(host.subj?.actor?.id) ? "loose" : null);
+  }
+  D.kitRefused(host.root, where);
+  host.flushHeld?.();
 }
 
 /* ── Panache ────────────────────────────────────────────────────── */
@@ -436,7 +506,11 @@ export async function kitPress(host, verb, button, event) {
   if (v === "open") return host.openKit(a, b ?? null);
   if (v === "tog") return setToggle(actor, a, b === "1", c);
 
-  if (v === "pick") return host.breechOpen && !host.breechOpen.stage ? D.turnBreech(host.root, a) : null;
+  if (v === "pick") {
+    if (host.breechOpen) return host.breechOpen.stage ? null : D.turnBreech(host.root, a);
+    if (host.formsOpen) return host.formsOpen.stage ? null : D.turnKitList(host.root, a);
+    return null;
+  }
   if (v === "load") {
     /* one reload at a time: a second press while PF2e is still answering
        the first would detach the round that press is about to seat */
@@ -474,27 +548,76 @@ export async function kitPress(host, verb, button, event) {
   if (v === "panache") return setPanache(actor, !k?.on);
   if (v === "spark") {
     if (!k || k.id !== "ikons") return deny();
-    const shift = actor.items.get(k.shift?.id);
-    if (shift && game.combat?.started && (shift.system?.frequency?.value ?? 1) <= 0) return deny();
-    if (shift) await useItem(shift, event);
-    await setToggle(actor, k.toggle, true, a);
-    return host.spend(k.shift?.cost ?? 1, false, ctx);
+    /* a transcendence let the spark loose: this move is free (the ikon's
+       own rule) and spends no Shift Immanence */
+    const loose = !!host.sparkLoose?.has(actor.id);
+    if (a === k.spark && !loose) return deny();
+    /* one move at a time, and none while the last is still seating */
+    if (host.kitBusy || host.sparkMove) return null;
+    /* the list chose; the move plays on the gauge, the instrument */
+    if (host.sparkOpen) host.closeKit();
+    const shift = loose ? null : actor.items.get(k.shift?.id);
+    const spent = !!shift && !!game.combat?.started && (shift.system?.frequency?.value ?? 1) <= 0;
+    /* the press PRESENTS: the ticks close on the target, nothing moves yet */
+    const mv = host.sparkMove = { stage: "present", to: a, free: loose };
+    D.sparkStage(host.root, "present", { to: a, free: loose });
+    if (spent) { playKitSound("reaper-notch"); backOut(host, "spark", mv); return deny(); }
+    playKitSound("reaper-reach");
+    host.kitBusy = true;
+    let ok = false;
+    try {
+      if (shift) await useItem(shift, event);
+      await setToggle(actor, k.toggle, true, a);
+      /* moved is where PF2e's toggle now stands, not what was asked for */
+      ok = sparkOf(actor) === a;
+    } catch (e) { warn("PF2e HUD | shift immanence", e); } finally { host.kitBusy = false; }
+    if (!ok) { backOut(host, "spark", mv); return deny(); }
+    host.sparkLoose?.delete(actor.id);
+    const at = (k.ikons ?? []).findIndex((x) => x.value === a);
+    seatSpark(host, mv, at >= 0 ? { name: k.ikons[at].name, num: String(at + 1) } : null);
+    return loose ? null : host.spend(k.shift?.cost ?? 1, false, ctx);
   }
   if (v === "use") {
     const item = actor.items.get(a);
     if (!item) return deny();
     await useItem(item, event);
+    /* a transcendence lets the spark loose: the diamond lifts out of its
+       ikon and the gauge says "Move the spark"; the next move is free */
+    if (k?.id === "ikons" && list(item.system?.traits?.value).includes("transcendence") && host.sparkLoose) {
+      host.sparkLoose.add(actor.id);
+      playKitSound("reaper-bell");
+      playKitSound("reaper-surge");
+      if (host.sparkOpen) host.closeKit();
+      D.sparkStage(host.root, "loose");
+      /* the biggest beat Reaper has: the transcendence stamps out over the
+         rail with the shockwave, and folds back into the loose spark */
+      D.kitHero(host.root, heroModel("transcend", { name: item.name, tag: t("GLRAIL.kit.ikons.heroTranscend"), num: "", tone: "void" }), { anchor: host.root?.querySelector("[data-kitbar] [data-ikon].on"), burst: host.burst });
+    }
     const cost = item.system?.actionType?.value === "action" ? item.system?.actions?.value ?? 1 : item.system?.actionType?.value === "reaction" ? "r" : null;
     return cost != null ? host.spend(cost, false, ctx) : null;
   }
   if (v === "form") {
+    const p = host.formsOpen;
+    /* one change at a time, and none while the last is still playing */
+    if (host.kitBusy || p?.stage) return null;
     const strike = host.kitPanel?.strike ?? k?.form?.strike;
     const weapon = list(actor.system?.actions)[+strike]?.item;
-    if (!weapon || !formsOf(weapon)) return deny();
-    const activation = list(actor.itemTypes?.action).find((i) => i.slug === "activation-shift-weapon");
-    if (activation) await useItem(activation, event);
-    if (!(await shiftForm(actor, weapon, a))) return deny();
-    host.closeKit();
+    if (!weapon || !formsOf(weapon) || formsOf(weapon).key === a) return deny();
+    host.kitBusy = true;
+    /* the form is PRESENTED (its row held in paper, the slab's ghost) and
+       nothing changes until PF2e says the weapon is in it */
+    if (p) { p.stage = "present"; p.sel = a; D.formsStage(host.root, "present"); playKitSound("reaper-unlock"); }
+    let ok = false;
+    try {
+      const activation = list(actor.itemTypes?.action).find((i) => i.slug === "activation-shift-weapon");
+      if (activation) await useItem(activation, event);
+      ok = await shiftForm(actor, weapon, a);
+      /* changed is what the weapon now says, not what was asked for */
+      ok = ok && formsOf(actor.items?.get?.(weapon.id) ?? weapon)?.key === a;
+    } catch (e) { warn("PF2e HUD | shift weapon", e); } finally { host.kitBusy = false; }
+    if (!ok) { backOut(host, "forms", p); return deny(); }
+    const form = formsOf(actor.items?.get?.(weapon.id) ?? weapon)?.list.find((f) => f.key === a) ?? null;
+    if (p && host.formsOpen === p) shiftForms(host, p, form); else host.closeKit();
     return host.spend(1, false, ctx);
   }
   if (v === "mark") {
