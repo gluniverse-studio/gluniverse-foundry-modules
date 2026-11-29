@@ -283,6 +283,7 @@ try {
   if (monk && open.drawer === 'kit' && open.panel === 'stances') KH.kitPanel = { panel: 'stances', strike: null, sel: q.get('sel'), stage: q.get('stage') };
   function refreshKit() { update({ ...model, kit: kitOf(played.actor) }); }
   const light = new RailLight();
+  let drawn = null;
   function render({ arrive = false } = {}) {
     host.innerHTML = V.RAIL(compose(), t);
     const root = host.firstElementChild;
@@ -290,6 +291,7 @@ try {
     root.style.setProperty('--gph-gutter-r', gutter() + 'px');
     if (arrive) { root.classList.add('is-arriving'); setTimeout(() => root.classList.remove('is-arriving'), 900); }
     if (open.drawer && !fs.open) D.placeDrawer(root);
+    drawn = D.drawerAgain(root, open.drawer && !fs.open ? open.drawer + ":" + (KH.kitPanel?.panel ?? open.panel ?? "") : null, drawn);
     if (KH.breechOpen && !fs.open) D.bindBreech(root, { onSel: (id) => { if (KH.kitPanel) KH.kitPanel.sel = id; }, sound: playKitSound });
     if (open.peek) showPeek(open.peek);
     if (open.fly) showFly(open.fly);

@@ -507,6 +507,17 @@ export function dyingBeat(rail, { from, to }) {
   if (to > from) restart(root, "is-flicker", ms);
 }
 
+/** The drawer drawn now: the key of what it shows. The rise plays only on
+ *  the draw that opens a drawer; a redraw of the same one (PF2e answering
+ *  under it, a stance stamping) takes `is-again` and stands still, as a
+ *  peek redrawn in place does. Returns the key, which the host keeps. */
+export function drawerAgain(root, key, was) {
+  const d = root?.querySelector?.(".gph-drawer");
+  if (!d) return null;
+  if (key && key === was) d.classList.add("is-again");
+  return key;
+}
+
 /* ── class kits: the breech (kits/breech.mjs, kits/view.mjs AMMO) ───── */
 
 const breechOf = (root) => root?.querySelector?.("[data-breech]") ?? null;

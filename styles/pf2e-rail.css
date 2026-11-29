@@ -900,6 +900,8 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
   animation: gph-rise var(--gl-d-quick) var(--gl-ease); filter: drop-shadow(0 18px 28px var(--gl-is-shade)); }
 /* redrawn by a render while it is up: it is already there */
 .gph-peek.is-again:not(.is-closing) { animation: none; }
+/* a drawer redrawn in place (drive.mjs drawerAgain) does not rise again */
+.gph-drawer.is-again:not(.is-closing) { animation: none; }
 /* The skill fly: a skill's actions, standing on its key. It is the sheet's
    own keys in one column; taller than the screen above it, it scrolls. */
 .gph-fly { width: 264px; display: grid; grid-template-rows: auto minmax(0, 1fr); max-height: calc(100vh / var(--gl-ui-scale, 1) - var(--gph-peek-y, 150px) - 12px);
@@ -1732,7 +1734,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kqi i { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--gph-kt-line); transition: background var(--gl-d-quick) var(--gl-ease); }
 .gph-kqi i.on { background: var(--gph-kt); box-shadow: 0 0 6px var(--gph-kt-soft); }
 .gph-kp.is-flurry { margin-left: auto; color: var(--gph-text); box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
-.gph-kp.is-flurry:hover { background: var(--gph-kt); color: var(--gph-on-slab); }
+.gph-kp.is-flurry:hover { background: var(--gph-ink-5); color: var(--gph-text); }
 
 /* ── a weapon's forms, on its strike row: the wheel beside the name */
 .gph-kform { display: grid; place-items: center; height: 24px; min-height: 24px; max-height: 24px; color: var(--gph-void);
@@ -2043,9 +2045,13 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 /* Stunning Blows: a chip with its pip, lit in the tone while armed */
 .gph-kp.is-stun { flex: none; gap: 4px; padding: 0 6px; overflow: visible; }
 .gph-kpip { width: 6px; height: 6px; rotate: 45deg; box-shadow: inset 0 0 0 1px currentColor; }
+/* Signal Rule: armed is a tone outline, never a fill; the chip fills only
+   for the LANDED moment */
+.gph-kp.is-stun.on { color: var(--gph-kt); background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+.gph-kp.is-stun.on:hover { background: var(--gph-ink-5); }
 .gph-kp.is-stun.on .gph-kpip { background: currentColor; box-shadow: none; }
 .gph-kland { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
-  color: var(--gph-on-slab); background: var(--gph-paper); clip-path: var(--gph-clip-xs); opacity: 0; pointer-events: none; }
+  color: var(--gph-on-slab); background: var(--gph-kt); clip-path: var(--gph-clip-xs); opacity: 0; pointer-events: none; }
 /* landed: the chip stamps LANDED, and the press beside it is wiped */
 .gph-kit.is-stun .gph-kland, .gph-kpanel.is-stances.is-stun .gph-kland { animation: gph-kland var(--gl-d-cinematic) var(--gl-ease) both; }
 @keyframes gph-kland { 0% { opacity: 0; transform: scale(1.6); } 14% { opacity: 1; transform: none; } 78% { opacity: 1; } 100% { opacity: 0; } }
@@ -2060,10 +2066,11 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kslots[data-flurry="one"] i:first-child, .gph-kslots[data-flurry="two"] i { background: var(--gph-kt); box-shadow: none; }
 .gph-kslots.is-fill[data-flurry="one"] i:first-child, .gph-kslots.is-fill[data-flurry="two"] i:last-child { animation: gph-kslot var(--gl-d-tap) var(--gl-ease-sharp) both; transform-origin: 50% 100%; }
 @keyframes gph-kslot { 0% { transform: skewX(-25deg) scale(1.4, 0); } 70% { transform: skewX(-25deg) scale(1.15, 1.15); } 100% { transform: skewX(-25deg); } }
-.gph-kp.is-flurry:hover .gph-kslots i { box-shadow: inset 0 0 0 1px var(--gph-on-slab); }
-.gph-kp.is-flurry:hover :is(.gph-kslots[data-flurry="one"] i:first-child, .gph-kslots[data-flurry="two"] i) { background: var(--gph-on-slab); }
-/* while a Flurry is out the press holds lit: it is the action under way */
-.gph-kp.is-flurry:has(.gph-kslots:not([data-flurry=""])) { color: var(--gph-text); box-shadow: inset 0 0 0 1px var(--gph-kt), inset 0 -2px 0 var(--gph-kt); }
+/* Signal Rule: the press fills in the tone only while its two Strikes are
+   in flight or landing, then returns to ink; its slots read on the fill */
+.gph-kp.is-flurry:has(.gph-kslots:not([data-flurry=""])) { color: var(--gph-on-slab); background: var(--gph-kt); box-shadow: none; }
+.gph-kp.is-flurry:has(.gph-kslots:not([data-flurry=""])) .gph-kslots i { box-shadow: inset 0 0 0 1px var(--gph-on-slab); }
+.gph-kp.is-flurry:has(.gph-kslots:not([data-flurry=""])) :is(.gph-kslots[data-flurry="one"] i:first-child, .gph-kslots[data-flurry="two"] i) { background: var(--gph-on-slab); }
 
 /* qi going out on the gauge: the pip just spent empties */
 .gph-kit.is-qi :is(i.on + i:not(.on), span + i:not(.on)), .gph-kpanel.is-stances.is-qi :is(i.on + i:not(.on), span + i:not(.on)) { animation: gph-kqiout var(--gl-d-brisk) var(--gl-ease) both; }

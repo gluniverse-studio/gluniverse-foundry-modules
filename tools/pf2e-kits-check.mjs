@@ -458,6 +458,18 @@ await section("the monk's instrument: rail parts, press and answer, and nothing 
     && !A.landedStun({ degreeShown: () => false }, C("success"), C("success")) && !A.landedStun({ degreeShown: () => true }, C("success", "a"), C("success", "b")),
     "Stunning Blows lands on two hits on one creature, and only where this viewer may see both degrees");
   ok(/const stun = !!k\?\.stun\?\.on && landedStun\(host, first, second\);/.test(fl), "the chip stamps only while Stunning Blows is armed");
+  /* the drawer rises once: a redraw of the same drawer stands still */
+  const drv = read("scripts/features/pf2e-rail/drive.mjs");
+  ok(/export function drawerAgain\(root, key, was\)[\s\S]{0,260}if \(key && key === was\) d\.classList\.add\("is-again"\)/.test(drv) && /\.gph-drawer\.is-again:not\(\.is-closing\) \{ animation: none; \}/.test(css)
+    && /this\.drawnDrawer = D\.drawerAgain\(root, /.test(host), "a drawer redrawn in place (a stance stamping, PF2e answering under it) does not replay its rise");
+  /* Signal Rule: at rest only the held stance is a filled tone */
+  const rule = (sel) => { const i = css.indexOf(`${sel} {`); return i < 0 ? "" : css.slice(i + sel.length + 2, css.indexOf("}", i)); };
+  ok(!/background: var\(--gph-kt\)/.test(rule(".gph-kp.is-stun.on")) && /--gph-kt-line/.test(rule(".gph-kp.is-stun.on")), "Stunning Blows armed is a tone outline, not a fill");
+  ok(/background: var\(--gph-kt\)/.test(rule(".gph-kland")) , "the Stunning Blows chip fills only for LANDED");
+  ok(!/var\(--gph-kt\)/.test(rule(".gph-kp.is-flurry:hover")) && !/background/.test(rule(".gph-kp.is-flurry")) && /background: var\(--gph-kt\)/.test(rule('.gph-kp.is-flurry:has(.gph-kslots:not([data-flurry=""]))')), "Flurry fills in the tone only while its Strikes are in flight, ink at rest and on hover");
+  { const lit = (h) => (h.match(/class="gph-kp[^"]* on"/g) ?? []).join(" ");
+    const g = lit(KV.KITBAR(m, t)), dr = lit(KV.KITPANEL(m, "stances", t, { stances: {} }).body);
+    ok(g.split(" on\"").length - 1 === 2 && /is-sigil on/.test(g) && /is-stun on/.test(g) && dr.split(" on\"").length - 1 === 1 && /is-stun on/.test(dr), "at rest the lit presses are the held stance and the armed chip (outlined), nothing else"); }
 });
 
 await section("Panache follows bravado and finishers, on one client, after the dice", () => {
