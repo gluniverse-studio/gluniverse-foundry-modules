@@ -1771,7 +1771,7 @@ same("Chase round3Shortfall", R.evaluateChaseState({ round: 3, totalPcs: 4, cumu
   same("MG3 the stream login is drawn no threat strip", stripInserted, 1);
   globalThis.HTMLElement = prevHTMLElement;
   globalThis.document = prevDocument;
-  for (const f of ["index", "combat", "setup"]) {
+  for (const f of ["index", "combat", "setup", "damage", "actors"]) {
     const src = read(`${FEATURE}/${f}.mjs`);
     ok(`MG4 ${f}.mjs asks isAuthority(), not Foundry's activeGM`, /isAuthority\(\)/.test(src) && !/activeGM\?\.id === game\.user/.test(src));
   }
@@ -1981,6 +1981,7 @@ same("Chase round3Shortfall", R.evaluateChaseState({ round: 3, totalPcs: 4, cumu
   class FakeItem {
     constructor(actor, data) { this.parent = actor; this._data = structuredClone(data); }
     get id() { return this._data._id; }
+    get _source() { return this._data; }
     get type() { return this._data.type; }
     get system() { return this._data.system; }
     toObject() { return structuredClone(this._data); }
@@ -2071,6 +2072,13 @@ same("Chase round3Shortfall", R.evaluateChaseState({ round: 3, totalPcs: 4, cumu
   same("a spellcasting entry added after conversion is converted", [caster.system.spelldc.value, caster.system.spelldc.dc].join(), "12,20");
   same("an item is never converted twice", await Actors.convertAddedItem(added, spikes), false);
   same("its printed values are in the backup", tw(added).rawBackup.items.find((b) => b._id === "spikes")?.bonus, 22);
+  // Dragged from one converted creature to another: it carries the mark and its converted numbers.
+  const other = new FakeActor(dragonData());
+  await Actors.convertActor(other, { quiet: true });
+  const dragged = other.addItem({ ...spikes.toObject(), _id: "dragged" });
+  await Actors.onCreateItem(dragged, {}, "gm");
+  same("a converted item dragged onto another converted creature is not converted again", dragged.system.bonus.value, 12);
+  same("the mark is set on conversion and cleared on revert", [R.buildItemConversionPlan({ _id: "x", type: "melee", system: { bonus: { value: 20 } } }, 10).update[R.ITEM_MARK], R.buildActorRevertPlan({ items: [{ _id: "x", bonus: 20 }] }).itemUpdates[0][R.ITEM_MARK]].join(), "true,false");
   const manual = new FakeActor(dragonData());
   await Actors.convertActor(manual, { quiet: true });
   await Actors.setOverrideMode(manual, "manual");

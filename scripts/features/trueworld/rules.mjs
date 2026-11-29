@@ -8,6 +8,10 @@
  */
 
 import { clamp } from "../../core/util.mjs";
+import { SUITE_ID } from "../../core/const.mjs";
+
+/** Set on an item Trueworld converted, cleared on revert: an item dragged from one converted creature to another carries it and is not converted twice. */
+export const ITEM_MARK = `flags.${SUITE_ID}.tw.itemConverted`;
 import {
   ACTION_DENYING_CONDITIONS,
   EVENT_LOG_LIMIT,
@@ -859,7 +863,9 @@ export function buildItemConversionPlan(item, level) {
     }
   }
 
-  return Object.keys(update).length > 1 ? { backup, update } : null;
+  if (Object.keys(update).length <= 1) return null;
+  update[ITEM_MARK] = true;
+  return { backup, update };
 }
 
 /** Build the exact revert plan from a stored `rawBackup`. */
@@ -898,6 +904,7 @@ export function buildActorRevertPlan(rawBackup) {
     if (entry.mod !== undefined) out["system.mod.value"] = entry.mod;
     if (entry.spellAtk !== undefined) out["system.spelldc.value"] = entry.spellAtk;
     if (entry.spellDc !== undefined) out["system.spelldc.dc"] = entry.spellDc;
+    out[ITEM_MARK] = false;
     return out;
   });
   return { actorUpdate, itemUpdates };

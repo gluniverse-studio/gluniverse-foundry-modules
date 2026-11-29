@@ -13,6 +13,7 @@
 
 import { SUITE_ID, warn } from "../../core/const.mjs";
 import { emitSocket } from "../../core/socket.mjs";
+import { isAuthority, seesTruth } from "../../core/gm-authority.mjs";
 import { MIXED, registerWrapper } from "../../core/wrapper.mjs";
 import { escapeHTML, toInt } from "../../core/util.mjs";
 import {
@@ -81,7 +82,8 @@ const LAST_COMMITTED_EVENT = new Map();
 const CONSUMED_SEVERE_MESSAGES = new Set();
 
 const activeGmIds = () => (game.users?.filter((u) => u.isGM && u.active).map((u) => u.id) ?? []);
-const isActiveGM = () => !!game.user?.isActiveGM || game.users?.activeGM?.id === game.user?.id;
+/* the authority GM, never the stream login (core/gm-authority.mjs) */
+const isActiveGM = () => isAuthority();
 const makeEventId = () => globalThis.foundry?.utils?.randomID?.(12) ?? `tw-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 /* ── ChatMessage Save-Degree Correlation (Capture-Phase Click) ───────────── */
@@ -1341,7 +1343,7 @@ export function formatSevereConfirmHTML(actorName, realHpLoss, baseMaxHp) {
 
 async function askUnlinkedSevereConfirm(actor, realHpLoss, baseMaxHp) {
   const DialogV2 = foundry.applications?.api?.DialogV2;
-  if (!DialogV2 || !game.user?.isGM) return false;
+  if (!DialogV2 || !seesTruth()) return false;
   try {
     return await DialogV2.confirm({
       window: { title: t("GLTW.setup.confirmSevereTitle"), icon: "fa-solid fa-heart-crack" },
@@ -1666,7 +1668,7 @@ async function markCharacterDead(actor, newDying, threshold, eff) {
   } catch (error) {
     warn("trueworld | could not mark character dead on Trauma-Doomed threshold", error);
   }
-  if (game.user?.isGM) {
+  if (seesTruth()) {
     ui.notifications?.warn(`${actor.name} died at Dying ${newDying} (threshold ${threshold}, Effective Doomed ${eff}).`);
   }
 }

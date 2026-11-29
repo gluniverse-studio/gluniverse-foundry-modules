@@ -7,6 +7,7 @@
 
 import { SUITE_ID, warn } from "../../core/const.mjs";
 import { MIXED, registerWrapper } from "../../core/wrapper.mjs";
+import { isAuthority } from "../../core/gm-authority.mjs";
 import { clamp, toInt } from "../../core/util.mjs";
 import {
   FLAGS,
@@ -24,6 +25,7 @@ import {
   buildActorRevertPlan,
   buildBossPart,
   buildItemConversionPlan,
+  ITEM_MARK,
   clampLevel,
   computeDrainedMaxHp,
   computeRecoverableCeiling,
@@ -827,7 +829,7 @@ export async function rebuildAtLevel(actor, { quiet = true } = {}) {
 /** `updateActor`: a converted creature whose level changed is rebuilt, by the active GM. */
 export function onUpdateActorLevel(actor, changes, options) {
   if (options?.twInternal || !game.user?.isGM) return;
-  if (!(game.user.isActiveGM || game.users?.activeGM?.id === game.user.id)) return;
+  if (!isAuthority()) return;
   const touched = changes?.system?.details?.level?.value !== undefined || "system.details.level.value" in (changes ?? {});
   if (!touched || !isConverted(actor)) return;
   return queueFor(actor, () => rebuildAtLevel(actor)).catch((error) => warn("trueworld | level rebuild failed", error));
@@ -860,6 +862,8 @@ export async function convertAddedItem(actor, item) {
   if (!id || !actor.items?.has?.(id)) return false;
   const known = Array.isArray(cur.rawBackup.items) ? cur.rawBackup.items : [];
   if (known.some((e) => e?._id === id)) return false;
+  /* dragged from another converted creature: its numbers are converted already */
+  if (ITEM_MARK.split(".").reduce((o, k) => o?.[k], item._source ?? item) === true) return false;
   const plan = buildItemConversionPlan(item.toObject?.() ?? item, cur.rawBackup.level);
   if (!plan) return false;
   const backup = { ...cur.rawBackup, items: [...known, plan.backup] };
