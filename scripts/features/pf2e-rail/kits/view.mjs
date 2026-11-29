@@ -84,6 +84,21 @@ const aimTitle = (aim, t) => (!aim.on ? t("GLRAIL.kit.chamber.aim")
    is struck in the tone; spent or put away it is a hollow outline. */
 const DEED = I('<path class="gph-kd-top" d="M5 5.6 11 2.6v4.5L5 9.9z"/><path class="gph-kd-bot" d="M5 9.9l6-2.8V14H5z"/><path class="gph-kd-cut" d="M3.2 10.8 12.8 6.2"/>', "gph-ic gph-kdeed");
 
+/* ── the deed's hero beat (kits/deed.mjs) ────────────────────────
+   For one splash length over the gauge: a band of ink cut on the 115° cut
+   with the deed's first line on it, the deed's slab at many times its size
+   (the same two pieces as the press's glyph, so the press is what it folds
+   back into), the hairline that slices it, the shards and a ring that go out
+   from the cut, and the second line stamped on a paper tag. Nothing to press. */
+export const DEEDHERO = ([first, second], tone) => `
+<div class="gph-kherow" data-tone="${attr(tone)}" aria-hidden="true"><div class="gph-khero" data-hero="kill">
+  <i class="gph-kh-band"></i><b class="gph-kh-l1">${esc(first)}</b>
+  <span class="gph-kh-slab"><i class="gph-kh-top"></i><i class="gph-kh-bot"></i></span>
+  <i class="gph-kh-slash"></i><i class="gph-kh-ring"></i>
+  ${[0, 1, 2, 3, 4, 5].map((i) => `<i class="gph-kh-shard" style="--i:${i}"></i>`).join("")}
+  ${second ? `<b class="gph-kh-l2">${esc(second)}</b>` : ""}
+</div></div>`;
+
 /* ── Aim's tag (kits/hold.mjs) ───────────────────────────────────
    A tag hung on the gauge's top edge over the lens: AIM and the mark's name
    as this viewer may say it. A tone slab while the aim is held; hairline

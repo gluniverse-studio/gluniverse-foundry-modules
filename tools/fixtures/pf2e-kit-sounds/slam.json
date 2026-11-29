@@ -1,0 +1,6 @@
+{"name": "slam", "says": "a heavy flat slab slammed down, a short deep thud with a fast whoosh into it", "space": "dry", "dur": 0.4,
+ "layers": [
+  {"sound": "whoosh/plank", "cut": [0.08, 0.3], "pitch": -5, "fade_in": 0.02, "gain": -6},
+  {"sound": "lock/latch", "pitch": -10, "at": 0.11, "gain": -4},
+  {"source": "sine", "hz": 58, "dur": 0.22, "at": 0.11, "gain": -6, "decay": 0.18}
+ ]}

@@ -33,20 +33,25 @@
  */
 import { RELOAD } from "./breech.mjs";
 import { HOLD } from "./hold.mjs";
+import { DEED_HERO } from "./deed.mjs";
 
 export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "loose", "deed", "cut", "ignite", "spend", "spark", "morph", "mark", "stance", "flurry"]);
 /** Sounds that are a step of something rather than a beat: the breech
  *  opening, one place of the drum, a round presented (all three from a
  *  press, kits/act.mjs), the reload settling; Aim's press presented
  *  (`draw`) and its tag snapping onto the mark (`hold`). */
-export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle", "draw", "hold"]);
+export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle", "draw", "hold", "slam", "stamp"]);
+/** Hero beats (RULES §11): played from PF2e's answer on the owner's own rail,
+ *  never from a diff, so not in KIT_BEATS. `kill`: One Shot, One Kill spent
+ *  (kits/deed.mjs). */
+export const KIT_HEROES = Object.freeze(["kill"]);
 export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT_STEPS].map((b) => [b, `assets/pf2e-rail/kits/${b}.wav`])));
 
 /** How loud a sound plays against the kits' volume (every WAV is levelled
  *  alike, so the mix is here): the lock is the loudest thing a reload does,
  *  the rest of the mechanism is under it, and one place of the drum is a
  *  small click. */
-export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, detent: 0.4, draw: 0.45, hold: 0.8, loose: 0.5, deed: 0.75, cut: 0.6 });
+export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, detent: 0.4, draw: 0.45, hold: 0.8, loose: 0.5, deed: 0.75, cut: 0.6, slam: 0.9, stamp: 0.85 });
 
 /**
  * The sounds of one beat, as `[sound, at]`, `at` a fraction of the beat's
@@ -58,11 +63,13 @@ export function kitCues(beat, { long = false } = {}) {
   if (beat === "load") return long ? [["load", RELOAD.lock], ["settle", RELOAD.land]] : [["load", 0]];
   /* the tag's slab snaps at HOLD.snap; from the sheet, the gauge's click */
   if (beat === "aim") return long ? [["hold", HOLD.snap]] : [["aim", 0]];
+  /* the deed's hero: the slab lands, is sliced, the second line stamps */
+  if (beat === "kill") return [["slam", 0], ["cut", DEED_HERO.slash], ["stamp", DEED_HERO.stamp]];
   return KIT_SOUNDS[beat] ? [[beat, 0]] : [];
 }
 /** The table a beat's length is read from (its token and fallback in ms):
  *  Aim's is the hold's, every other the reload's. */
-export const kitLength = (beat) => (beat === "aim" ? HOLD : RELOAD);
+export const kitLength = (beat) => (beat === "aim" ? HOLD : beat === "kill" ? DEED_HERO : RELOAD);
 
 /** The beats between kit `was` and kit `now` of the same character. `wasForm`
  *  and `nowForm` are the strike rows' form keys (the wheel is the weapon's,

@@ -52,7 +52,7 @@ import { mayRead as scaleMayRead, scaleFor, setting as scaleSetting } from "../p
 import { railScale, scalePeek } from "../pf2e-scale/view.mjs";
 import { SCALE_HOOK, SETTINGS as SCALE_SETTINGS } from "../pf2e-scale/const.mjs";
 import { metagame } from "../pf2e-odds/observe.mjs";
-import { kitPress, playKitSound } from "./kits/act.mjs";
+import { kitPress, playDeedHero, playKitSound } from "./kits/act.mjs";
 import { KITPANEL } from "./kits/view.mjs";
 import { aimed, chamberOf, formsOf } from "./kits/read.mjs";
 
@@ -133,6 +133,9 @@ export class RailHost {
        a shot let go, by actor id (never stored) */
     this.aimHold = null;
     this.aimLoose = new Map();
+    /* the deed's hero beat: until when it holds the redraw, and when it played */
+    this.heroUntil = 0;
+    this.heroAt = 0;
     this.peek = null;
     this.fs = { open: false, query: "", sel: 0, settled: false };
     /* a check the GM calls for (calls.mjs): the GM's DC, how the roll is
@@ -467,6 +470,8 @@ export class RailHost {
       if (this.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "load" && b !== "unload");
       /* an Aim in flight is settled by PF2e's answer to that press too */
       if (this.aimHold && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "aim");
+      /* the deed the hero just spent is not cut a second time by the diff */
+      if (Date.now() - this.heroAt < 3000 && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "cut");
       /* the shot let the held breath go: remembered for this Aim only */
       if (mo.kit?.includes("loose") && model.kit?.aim?.effect) { this.aimLoose.set(subj.actor?.id, model.kit.aim.effect); model.kit.aim.loosed = true; if (!this.held && this.model === model) this.render(); }
       playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound });
@@ -557,7 +562,7 @@ export class RailHost {
       D.drive(root, S.liveOf(next), { raised: t("GLRAIL.shield.raised"), raise: t("GLRAIL.shield.raise") });
       if (S.tookHit(this.prev.vitals ?? this.prev.creature, next.vitals ?? next.creature)) D.flinch(root);
       this.model = this.prev = next;
-    } else if (this.breechBusy || this.aimHold) {
+    } else if (this.breechBusy || this.aimHold || Date.now() < this.heroUntil) {
       /* a load in flight keeps its breech: the cartridge on its way to the
          chamber may be the last of its stack, which PF2e is deleting */
       this.model = next; this.held = true;
@@ -651,6 +656,14 @@ export class RailHost {
 
   /** A beat played from a press rather than a change of state (Flurry). */
   beat(name) { D.kitBeat(this.root, name); }
+
+  /** One Shot, One Kill was spent by `actor`'s hit: its hero beat, on this
+   *  rail only if it is that character's (the watcher is not wired on the
+   *  stream login). */
+  deedSpent(actor) {
+    if (this.stream || !actor || this.subj?.role === "gm" || this.subj?.actor?.id !== actor.id) return;
+    playDeedHero(this, this.model?.kit);
+  }
 
   /** Aim's mark as this viewer may see it: the token's art and its name as
    *  this viewer may say it, or null. */

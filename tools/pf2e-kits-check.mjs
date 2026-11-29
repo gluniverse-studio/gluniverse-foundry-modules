@@ -392,7 +392,7 @@ await section("the breech: one drum, one feed way, and nothing seated that PF2e 
   ok(/const p = host\.breechOpen;\s*if \(host\.kitBusy \|\| p\?\.stage\) return null;/.test(a) && /const here = !!p && host\.breechOpen === p;/.test(a) && /if \(here\) seatBreech\(host, p\);/.test(a) && /if \(!ok\) \{ if \(here\) \{ breechStage\(host, null\); D\.breechRefused\(host\.root\); \}/.test(a), "the answer belongs to the panel that asked: it seats or backs out only that breech, and a second press waits for the first to land");
   ok(/took === false \|\| !loadedOf\(now\)\.some/.test(a) && /catch \(e\) \{ warn\("PF2e HUD \| reload line"/.test(a), "seated is what the weapon holds after PF2e's attach, and the chat line failing cannot unseat it");
   ok(/if \(this\.breechBusy && mo\.kit\?\.length\) mo\.kit = mo\.kit\.filter/.test(host) && !/breechSeated/.test(host), "a diff never seats the breech (it cannot say whose round it was): only PF2e's answer to the press does");
-  ok(/\} else if \(this\.breechBusy \|\| this\.aimHold\) \{[\s\S]{0,200}this\.held = true;/.test(host) && /if \(!stage\) host\.flushHeld\?\.\(\);/.test(a), "a redraw is held while a round is in flight (its stack may be deleted under it) and drawn once it lands or backs out");
+  ok(/\} else if \(this\.breechBusy \|\| this\.aimHold \|\| Date\.now\(\) < this\.heroUntil\) \{[\s\S]{0,200}this\.held = true;/.test(host) && /if \(!stage\) host\.flushHeld\?\.\(\);/.test(a), "a redraw is held while a round is in flight (its stack may be deleted under it) and drawn once it lands or backs out");
   ok(/this\.model\?\.folded/.test(host.slice(host.indexOf("openBreech() {"), host.indexOf("openBreech() {") + 400)), "the open-breech key falls through while the rail is folded");
   ok(/panel\?\.dataset\.stage === "feed"/.test(drv), "a load that finds no breech presenting plays the gauge's short form (the sheet, a macro, another client)");
 });
@@ -435,7 +435,8 @@ await section("Aim's tag and the deed: presented, filled on PF2e's answer, let g
   ok(KR.deedSpends({ type: "damage-roll", domains: ["strike-damage"], options: ["one-shot-one-kill"] }) && !KR.deedSpends({ type: "attack-roll", domains: ["strike-attack-roll"], options: ["one-shot-one-kill"] })
     && !KR.deedSpends({ type: "damage-roll", domains: ["strike-damage"], options: [] }) && !KR.deedSpends(null), "the deed is spent by a hit's damage carrying it, never by the attack roll or a Strike without it");
   const a = strip(src["act.mjs"]);
-  ok(/deedSpends\(ctx\) \|\| !writesFor\(actor\)\) return;[\s\S]{0,160}diceSettled\(message\)\.then\(\(\) => setToggle\(actor, deed\.id, false\)\)/.test(a), "the deed is turned off by one client, after the dice land");
+  ok(/!deedSpends\(ctx\)\) return;[\s\S]{0,160}diceSettled\(message\)\.then\(async \(\) => \{[\s\S]{0,120}onDeedSpent\?\.\(actor, message\)[\s\S]{0,120}if \(writesFor\(actor\)\) await setToggle\(actor, deed\.id, false\);/.test(a), "the deed's spend is heard after the dice land, and turned off by one client");
+  ok(/export function watchKits\(\{ stream = false, onDeedSpent = null \} = \{\}\) \{\s*if \(stream\) return;/.test(a) && /deedSpent\(actor\) \{\s*if \(this\.stream \|\| !actor \|\| this\.subj\?\.role === "gm" \|\| this\.subj\?\.actor\?\.id !== actor\.id\) return;/.test(host), "the hero plays on the character's own rail, never on the stream login");
 
   /* the view */
   const lens = KV.KITBAR(KR.aimed(k1, { markOf }), t), held = KV.KITBAR(KR.aimed(k1, { markOf, hold: { stage: "present", name: "<Ogre>", img: "ogre.webp" } }), t);
@@ -479,6 +480,22 @@ await section("Aim's tag and the deed: presented, filled on PF2e's answer, let g
     }
   } finally { console.warn = say; }
   ok(/if \(this\.aimHold && mo\.kit\?\.length\) mo\.kit = mo\.kit\.filter\(\(b\) => b !== "aim"\)/.test(host), "a diff never settles the hold: only PF2e's answer to the press does");
+
+  /* the deed's hero beat (RULES §11) */
+  const { DEED_HERO, deedLines } = await import("../scripts/features/pf2e-rail/kits/deed.mjs");
+  const { KIT_HEROES } = await import("../scripts/features/pf2e-rail/kits/moments.mjs");
+  const steps = ["slam", "slash", "split", "stamp", "fold"].map((x) => DEED_HERO[x]);
+  ok(steps.every((x, i) => x > 0 && x < 1 && (!i || x > steps[i - 1])), "the hero's steps are in order inside one length");
+  ok(DEED_HERO.length === "--gl-d-splash" && css.includes(".gph-khero { --gph-dhlen: var(--gl-d-splash);"), "the hero is one splash length (720 ms, tier-scaled): 400-900 ms, and the stylesheet plays it from the same token");
+  for (const [kf, at] of [["gph-dhall", "slam"], ["gph-dhslam", "slam"], ["gph-dhslash", "slash"], ["gph-dhtop", "split"], ["gph-dhshard", "split"], ["gph-dhring", "split"], ["gph-dhstamp", "stamp"], ["gph-dhall", "fold"]])
+    ok(pct(kf).includes(P(DEED_HERO[at])), `${kf} stops on DEED_HERO.${at} (${pct(kf)})`);
+  ok(eq(kitCues("kill"), [["slam", 0], ["cut", DEED_HERO.slash], ["stamp", DEED_HERO.stamp]]) && KIT_HEROES.includes("kill") && !KIT_BEATS.includes("kill"), "the hero is heard on its steps, and is never a beat a diff could play");
+  ok(eq(deedLines("One Shot, One Kill"), ["One Shot", "One Kill"]) && eq(deedLines("Deed"), ["Deed", ""]), "the hero's two lines are the deed's own label");
+  const hero = KV.DEEDHERO(["One <Shot>", "One Kill"], "info");
+  ok(/class="gph-kherow" data-tone="info" aria-hidden="true"/.test(hero) && /One &lt;Shot&gt;/.test(hero) && !/<button|<img|<svg/.test(hero), "the hero is the deed's own parts and type, escaped, nothing to press, no picture");
+  const heroCss = css.slice(css.indexOf("/* ── the deed's hero beat"), css.indexOf("/* Aim's lock:"));
+  ok(!/muzzle|recoil|scope|bullet|barrel|flash/i.test(heroCss.replace(/\/\*[\s\S]*?\*\//g, "")) && !/#[0-9a-f]{3,6}\b/i.test(heroCss), "the hero stages no shot and paints in tokens only");
+  ok(/Date\.now\(\) - this\.heroAt < 3000 && mo\.kit\?\.length\) mo\.kit = mo\.kit\.filter\(\(b\) => b !== "cut"\)/.test(host) && /this\.aimHold \|\| Date\.now\(\) < this\.heroUntil\) \{/.test(host), "the rail's redraw waits for the hero, and the deed it spent is not cut twice");
 });
 
 await section("Panache follows bravado and finishers, on one client, after the dice", () => {

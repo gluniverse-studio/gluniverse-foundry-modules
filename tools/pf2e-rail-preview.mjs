@@ -152,7 +152,7 @@ import { TIMING } from '/scripts/features/pf2e-rail/const.mjs';
 import * as K from '/scripts/features/pf2e-rail/skill-actions.mjs';
 import * as G from '/scripts/core/pf2e-degree.mjs';
 import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER } from '/tools/pf2e-rail-fixtures.mjs';
-import { kitPress, playKitSound } from '/scripts/features/pf2e-rail/kits/act.mjs';
+import { kitPress, playDeedHero, playKitSound } from '/scripts/features/pf2e-rail/kits/act.mjs';
 import { aimed, deedSpends, kitOf } from '/scripts/features/pf2e-rail/kits/read.mjs';
 import { KITPANEL } from '/scripts/features/pf2e-rail/kits/view.mjs';
 const report = (e) => { document.getElementById('err').textContent += (e?.stack ?? e) + '\\n'; };
@@ -249,7 +249,7 @@ try {
   /* the host's side of the kits, as kits/act.mjs asks for it */
   const KH = {
     subj: { actor: sniper?.actor ?? null }, kitPanel: null, kitBusy: false, lastRound: new Map(),
-    aimHold: null, aimLoose, markOf, nameOf: (tk) => tk.name, render: () => render(),
+    aimHold: null, aimLoose, markOf, nameOf: (tk) => tk.name, render: () => render(), heroUntil: 0, heroAt: 0,
     get model() { return model; }, get root() { return host.firstElementChild; },
     get breechOpen() { return sniper && open.drawer === 'kit' && this.kitPanel?.panel === 'ammo' ? this.kitPanel : null; },
     deny: (el) => deny(el), spendCtx: () => null, spend: (cost) => spend(cost), beat: (name) => D.kitBeat(host.firstElementChild, name),
@@ -273,7 +273,8 @@ try {
   function shoot() {
     if (!sniper?.fire()) return;
     const ctx = { type: 'damage-roll', domains: ['strike-damage'], options: sniper.deed.checked ? ['one-shot-one-kill'] : [] };
-    if (deedSpends(ctx) && q.get('miss') !== '1') setTimeout(() => sniper.actor.toggleRollOption('strike-damage', 'one-shot-one-kill', 'deed', false), +(q.get('dice') ?? 900));
+    /* as the watcher: once the dice land the owner's rail plays the hero, and the writer turns PF2e's toggle off */
+    if (deedSpends(ctx) && q.get('miss') !== '1') setTimeout(() => { playDeedHero(KH, model.kit); sniper.actor.toggleRollOption('strike-damage', 'one-shot-one-kill', 'deed', false); }, +(q.get('dice') ?? 900));
   }
   const light = new RailLight();
   function render({ arrive = false } = {}) {
@@ -299,12 +300,13 @@ try {
       D.drive(root, S.liveOf(next), { raised: t('GLRAIL.shield.raised'), raise: t('GLRAIL.shield.raise') });
       if (S.tookHit(prev.vitals ?? prev.creature, next.vitals ?? next.creature)) D.flinch(root);
       model = next; prev = next;
-    } else if (KH.breechBusy || KH.aimHold) { model = next; KH.held = true; }
+    } else if (KH.breechBusy || KH.aimHold || Date.now() < KH.heroUntil) { model = next; KH.held = true; }
     else { model = next; render(); }
     const mo = momentsOf(was, next, { fresh });
     /* as the host: a load in flight is seated by PF2e's answer, not the diff */
     if (KH.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'load' && b !== 'unload');
     if (KH.aimHold && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'aim');
+    if (Date.now() - KH.heroAt < 3000 && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'cut');
     if (mo.kit?.includes('loose') && next.kit?.aim?.effect) { aimLoose.set('pc', next.kit.aim.effect); next.kit.aim.loosed = true; if (!KH.held) render(); }
     playMoments(host.firstElementChild, mo, { light, heroAt: echoed?.isConnected ? echoed : null, sound: playKitSound });
   }

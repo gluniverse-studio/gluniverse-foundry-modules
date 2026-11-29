@@ -26,9 +26,11 @@
 import { SUITE_ID, warn } from "../../../core/const.mjs";
 import { diceSettled } from "../../../core/dice-wait.mjs";
 import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, deedSpends, formCopies, formOfSource, formPatch, formsOf, kitOf } from "./read.mjs";
-import { KIT_LEVELS, KIT_SOUNDS } from "./moments.mjs";
+import { KIT_LEVELS, KIT_SOUNDS, kitCues } from "./moments.mjs";
 import { RELOAD } from "./breech.mjs";
 import { HOLD } from "./hold.mjs";
+import { DEED_HERO, deedLines } from "./deed.mjs";
+import { DEEDHERO } from "./view.mjs";
 import * as D from "../drive.mjs";
 
 export const PANACHE_UUID = "Compendium.pf2e.feat-effects.Item.uBJsxCzNhje8m8jj";
@@ -226,6 +228,22 @@ export function commitHold(host, hold) {
 export function refuseHold(host, hold) {
   playKitSound("loose");
   D.holdRefused(host.root).then(() => { if (host.aimHold !== hold) return; host.aimHold = null; host.held = false; host.render(); });
+}
+
+/* ── the deed's hero beat (kits/deed.mjs) ───────────────────────── */
+
+/** One Shot, One Kill spent: the hero beat over `host`'s gauge, its sounds
+ *  on its steps, the rail's redraw held while it plays (`host.heroUntil`)
+ *  so the toggle going off cannot take it down mid-beat, then drawn. */
+export function playDeedHero(host, kit) {
+  if (kit?.id !== "chamber" || !kit.deed) return 0;
+  const ms = D.kitHero(host.root, DEEDHERO(deedLines(kit.deed.label), kit.tone));
+  if (!ms) return 0;
+  host.heroUntil = Date.now() + ms;
+  host.heroAt = Date.now();
+  for (const [id, at] of kitCues("kill")) { if (at > 0) setTimeout(() => playKitSound(id), at * ms); else playKitSound(id); }
+  setTimeout(() => { host.heroUntil = 0; host.flushHeld?.(); }, ms + 80);
+  return ms;
 }
 
 /* ── Panache ────────────────────────────────────────────────────── */
@@ -434,16 +452,21 @@ const traitsOfMessage = (m) => {
  * will roll none (a miss). Read after the dice land, so a flame never lights
  * under dice still tumbling.
  */
-export function watchKits({ stream = false } = {}) {
+export function watchKits({ stream = false, onDeedSpent = null } = {}) {
   if (stream) return;
-  /* One Shot, One Kill: the first hit's damage spends the deed. PF2e leaves
-     its toggle on, so the kit turns it off once the dice have landed. */
+  /* One Shot, One Kill: the first hit's damage spends the deed. Once the
+     dice have landed every client hears it (`onDeedSpent`: the hero beat,
+     on the owner's own rail), and PF2e leaves its toggle on, so the one
+     writing client turns it off. */
   Hooks.on("createChatMessage", (message) => {
     const actor = message.actor, ctx = message.flags?.pf2e?.context;
-    if (!actor || actor.type !== "character" || !deedSpends(ctx) || !writesFor(actor)) return;
+    if (!actor || actor.type !== "character" || !deedSpends(ctx)) return;
     const deed = kitOf(actor)?.deed;
     if (!deed?.on) return;
-    diceSettled(message).then(() => setToggle(actor, deed.id, false)).catch((e) => warn("PF2e HUD | deed", e));
+    diceSettled(message).then(async () => {
+      try { onDeedSpent?.(actor, message); } catch (e) { warn("PF2e HUD | deed hero", e); }
+      if (writesFor(actor)) await setToggle(actor, deed.id, false);
+    }).catch((e) => warn("PF2e HUD | deed", e));
   });
   Hooks.on("createChatMessage", (message) => {
     const actor = message.actor;

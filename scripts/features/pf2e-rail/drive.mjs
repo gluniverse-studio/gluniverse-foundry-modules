@@ -14,6 +14,7 @@ import { cssZoom } from "../../core/util.mjs";
 import { DRUM, RELOAD, drumIndex, drumOffset, drumPose, drumRest } from "./kits/breech.mjs";
 import { kitLength } from "./kits/moments.mjs";
 import { HOLD } from "./kits/hold.mjs";
+import { DEED_HERO } from "./kits/deed.mjs";
 
 const frac = (v, max) => (max > 0 ? Math.max(0, Math.min(1, v / max)) : 0);
 
@@ -711,6 +712,22 @@ export function holdRefused(root) {
   const ms = token(root, "--gl-d-move", 420);
   h.classList.add("is-refused");
   return new Promise((done) => setTimeout(done, ms));
+}
+
+/** A kit's hero beat (kits/deed.mjs): `html` (kits/view.mjs DEEDHERO) is
+ *  laid over the gauge for one length and taken away; the press it folds
+ *  into takes its small beat as it lands. Returns its length in ms, or 0
+ *  where there is no gauge. */
+export function kitHero(root, html, { beat = "cut" } = {}) {
+  const bar = root?.querySelector?.("[data-kitbar]");
+  if (!bar) return 0;
+  const ms = token(root, DEED_HERO.length, DEED_HERO.fallback);
+  bar.parentElement.querySelector(".gph-kherow")?.remove();
+  bar.insertAdjacentHTML("afterend", html);
+  const el = bar.nextElementSibling;
+  setTimeout(() => kitBeat(root, beat), ms * DEED_HERO.fold);
+  setTimeout(() => el.remove(), ms + 60);
+  return ms;
 }
 
 /** A class kit's beat (kits/moments.mjs): the gauge takes `is-<beat>` for
