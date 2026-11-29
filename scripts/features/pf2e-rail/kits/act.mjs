@@ -157,10 +157,10 @@ export function breechStage(host, stage, id = null) {
  *  the open breech or is not presenting. */
 export function seatBreech(host, p) {
   if (!p || host.breechOpen !== p || p.stage !== "feed") return;
-  playKitSound("load");
   D.breechHand(host.root);
-  const r = D.kitBeat(host.root, "load");
-  breechSeated(host, r?.wait ?? 0);
+  const r = D.kitBeat(host.root, "load"), wait = r?.wait ?? 0, ms = r?.ms ?? reloadMs(host);
+  for (const [id, at] of kitCues("load", { long: true })) { if (wait + at * ms > 0) setTimeout(() => playKitSound(id), wait + at * ms); else playKitSound(id); }
+  breechSeated(host, wait);
 }
 
 /** The `load` beat played on the open breech (drive.mjs kitBeat, `long`):
@@ -393,10 +393,10 @@ export async function setPanache(actor, on, { brief = false } = {}) {
   if (!on) return lit ? lit.delete() : null;
   /* a success upgrades the failed bravado's brief flame to the full one */
   if (lit && (brief || lit.system?.duration?.unit !== "rounds")) return lit;
-  if (lit) await lit.delete();
   const src = await fromUuid(PANACHE_UUID);
   const data = src ? src.toObject() : { name: "Effect: Panache", type: "effect", system: { slug: "effect-panache" } };
   delete data._id;
+  if (lit) { await lit.update({ "system.duration": data.system?.duration ?? { value: -1, unit: "unlimited", expiry: null, sustained: false } }); return lit; }
   if (brief) data.system = { ...data.system, duration: { value: 1, unit: "rounds", expiry: "turn-end", sustained: false } };
   return (await actor.createEmbeddedDocuments("Item", [data]))?.[0] ?? null;
 }
@@ -617,7 +617,7 @@ export async function kitPress(host, verb, button, event) {
     } catch (e) { warn("PF2e HUD | shift weapon", e); } finally { host.kitBusy = false; }
     if (!ok) { backOut(host, "forms", p); return deny(); }
     const form = formsOf(actor.items?.get?.(weapon.id) ?? weapon)?.list.find((f) => f.key === a) ?? null;
-    if (p && host.formsOpen === p) shiftForms(host, p, form); else host.closeKit();
+    if (p && host.formsOpen === p) shiftForms(host, p, form);
     return host.spend(1, false, ctx);
   }
   if (v === "mark") {
@@ -693,12 +693,12 @@ async function flurry(host, actor, k, event, ctx, button) {
   const first = await strikeMessage(s.variants?.[Math.min(2, map)], event);
   if (!first) return slots(host, null);
   await diceSettled(first);
+  host.spend(k.flurry.cost ?? 1, true, ctx);
   slots(host, "one"); playKitSound("knock");
   host.monkHero?.("slash", { n: 1, hit: shownHit(host, first) }); playKitSound("strike-slash");
   const second = await strikeMessage(s.variants?.[Math.min(2, map + 1)], event);
-  host.spend(k.flurry.cost ?? 1, true, ctx);
-  host.spend(0, true, host.spendCtx());
   if (!second) { await pause(ms(host, MONK.fill, 140)); return slots(host, null); }
+  host.spend(0, true, ctx);
   await diceSettled(second);
   slots(host, "two"); playKitSound("knock-2");
   host.monkHero?.("slash", { n: 2, hit: shownHit(host, second) }); playKitSound("strike-slash");

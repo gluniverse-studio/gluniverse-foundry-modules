@@ -876,6 +876,17 @@ export function kitRefused(root, where) {
  *  it. `burst` is the HUD's KitBurst (kits/burst.mjs); where it cannot play
  *  the layer keeps its CSS ring. `delay` holds the start (ms). It measures,
  *  it decides nothing: what the beat says is `model`'s. Returns its length. */
+/** A redraw replaces the rail's root, and a hero beat still playing on the
+ *  old one would go with it: move it to the new root, its animations sought
+ *  back to where the beat stands (re-inserted, CSS would start them at 0). */
+export function carryKitHero(from, to) {
+  if (!from || !to || from === to) return;
+  for (const el of from.querySelectorAll(":scope > .gph-rhero")) {
+    el.style.setProperty("--gph-hwait", `${Math.round(+el.dataset.t0 - performance.now())}ms`);
+    to.append(el);
+  }
+}
+
 export function kitHero(root, model, { anchor = null, burst = null, delay = 0 } = {}) {
   const kind = model && HERO_KINDS[model.kind];
   if (!root || !kind || !anchor?.isConnected) return 0;
@@ -893,6 +904,7 @@ export function kitHero(root, model, { anchor = null, burst = null, delay = 0 } 
   el.style.setProperty("--gph-hm", `${Math.round(top - mid)}px`);
   el.style.setProperty("--gph-khero", `${Math.round(ms)}ms`);
   el.style.setProperty("--gph-hwait", `${Math.round(delay)}ms`);
+  el.dataset.t0 = String(performance.now() - delay);
   for (const [k, v] of Object.entries(RHERO)) el.style.setProperty(`--gph-h${k}`, String(v));
   root.append(el);
   /* the slab stays on screen: a beat whose anchor sits near an edge slides

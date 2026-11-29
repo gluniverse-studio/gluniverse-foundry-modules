@@ -489,7 +489,7 @@ export class RailHost {
       /* a load in flight on the breech is seated by PF2e's own answer to
          that press (kits/act.mjs), never by a diff that cannot say whose
          round it was; the gauge's beat plays when the breech lands */
-      if (this.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "load" && b !== "unload" && b !== "morph" && b !== "spark");
+      if (this.breechBusy && mo.kit?.length) { const own = this.busyBeats(); mo.kit = mo.kit.filter((b) => !own.has(b)); }
       /* an Aim in flight is settled by PF2e's answer to that press too */
       if (this.aimHold && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "aim");
       /* the deed the hero just spent is not cut a second time by the diff */
@@ -564,8 +564,12 @@ export class RailHost {
     /* …and one still waiting to open would open on a node no longer drawn */
     else if (this.el.querySelector("[data-tooltip-text]:hover")) game.tooltip?.clearPending?.();
     this.hoverToken(null);
+    const was = this.root;
+    const heroes = was ? [...was.querySelectorAll(":scope > .gph-rhero")] : [];
+    for (const h of heroes) h.remove();
     this.el.innerHTML = V.RAIL(this.compose(), t);
     const root = this.root;
+    if (heroes.length) { const box = document.createElement("div"); box.append(...heroes); D.carryKitHero(box, root); }
     this.light.attach(root);
     this.panache.attach(root);
     this.monkHeroes?.attach(root);
@@ -621,6 +625,16 @@ export class RailHost {
   /** A kit object's move is in flight: a load on the open breech (fed or
    *  seating), a form change on the forms drawer, the spark's move on the
    *  gauge. The rail's redraw waits for it to land or back out. */
+  /** The beats the move in flight answers itself, each against its own move:
+   *  a form changed from the sheet during a spark move still plays. */
+  busyBeats() {
+    const s = this.breechOpen?.stage, f = this.formsOpen?.stage, out = new Set();
+    if (s === "feed" || s === "seat") { out.add("load"); out.add("unload"); }
+    if (f === "present" || f === "shift") out.add("morph");
+    if (this.sparkMove) out.add("spark");
+    return out;
+  }
+
   get breechBusy() {
     const s = this.breechOpen?.stage, f = this.formsOpen?.stage;
     return s === "feed" || s === "seat" || f === "present" || f === "shift" || !!this.sparkMove;
@@ -668,7 +682,7 @@ export class RailHost {
   panacheFor(model) {
     const actor = this.subj?.actor;
     if (this.subj?.role === "gm" || !actor?.isOwner || model?.kit?.id !== "panache") return {};
-    return { panache: this.panache, kit: model.kit, t, cause: () => spendCause(game.messages?.contents?.slice(-8) ?? [], actor.id) };
+    return { panache: this.panache, kit: model.kit, t, cause: () => spendCause((game.messages?.contents?.slice(-8) ?? []).filter((m) => echoVisible(m, { userId: game.user.id, stream: this.stream })), actor.id) };
   }
 
   /** Open a kit's panel as the drawer: `ammo`, `trophies`, `medic`, or a
@@ -756,8 +770,10 @@ export class RailHost {
   /** One Shot, One Kill was spent by `actor`'s hit: its hero beat, on this
    *  rail only if it is that character's (the watcher is not wired on the
    *  stream login). */
-  deedSpent(actor) {
+  deedSpent(actor, message = null) {
     if (this.stream || !actor || this.subj?.role === "gm" || this.subj?.actor?.id !== actor.id) return;
+    /* a damage roll this viewer may not see does not say it hit */
+    if (message && !echoVisible(message, { userId: game.user.id, stream: this.stream })) return;
     playDeedHero(this, this.model?.kit);
   }
 
