@@ -571,7 +571,7 @@ export const KIT_SEATS = { kyra: { id: "monk", tone: "green", on: true, word: "T
    the kits check drives the same object. `lag` is how long PF2e takes to
    answer, `fail` makes it refuse (the load must back out), `changed` is
    called after every change, as Foundry's update hooks would. */
-export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, loaded = "fire", changed = () => {} } = {}) {
+export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, failAim = false, aimed = false, armed = false, loaded = "fire", kinds = 6, changed = () => {} } = {}) {
   const wait = () => (lag > 0 ? new Promise((r) => setTimeout(r, lag)) : Promise.resolve());
   const stack = (id, name, icon, quantity) => ({ id, name, type: "ammo", img: AMMO(art, icon), quantity, system: {} });
   const ammo = [
@@ -579,6 +579,10 @@ export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, loaded = "
     stack("acc", "Accelerator Ammunition", "beacon-shot", 10), stack("fire", "Elemental Ammunition (Moderate, Fire)", "energized-cartridge-fire", 5),
     stack("ooze", "Ooze Ammunition (Moderate)", "glue-bullet", 4), stack("paint", "Painter Ammunition", "shining-ammunition", 0),
   ];
+  /* a bandolier past one page of the rack (`kinds`, the preview's &kinds=) */
+  const more = [["frost", "Elemental Ammunition (Moderate, Cold)", "energized-cartridge-cold", 3], ["shock", "Elemental Ammunition (Moderate, Electricity)", "energized-cartridge-electricity", 2],
+    ["acid", "Elemental Ammunition (Moderate, Acid)", "energized-cartridge-acid", 2], ["bola", "Bola Shot", "bola-shot", 6], ["dream", "Dreaming Round", "dreaming-round", 2], ["silv", "Awakened Silver Shot", "awakened-silver-shot", 12]];
+  for (const [id, name, icon, n] of more.slice(0, Math.max(0, kinds - ammo.length))) ammo.push(stack(id, name, icon, n));
   const subs = [];
   const sub = (from, quantity) => {
     const s = { id: `in-${from.id}`, type: "ammo", name: from.name, img: from.img, quantity,
@@ -597,8 +601,17 @@ export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, loaded = "
     },
   };
   const effects = [];
+  /* the creature Aim is taken at: a token PF2e's TokenMark names */
+  const mark = { id: "ogre", name: "Ogre Warrior", actor: { id: "ogre", name: "Ogre Warrior", img: art("iconics/Ulka.webp") }, document: { uuid: "Scene.s.Token.ogre", texture: { src: art("iconics/Ulka.webp") } } };
+  let fxn = 0;
+  /* SF2e's Effect: Aim, as the compendium hands it over: its TokenMark open */
+  const aimEffect = (uuid = null) => {
+    const e = { id: `aimfx${++fxn}`, type: "effect", name: "Effect: Aim", slug: "aim", sourceId: "Compendium.x.Item.aim", system: { rules: [{ key: "TokenMark", slug: "aim", ...(uuid ? { uuid } : {}) }] }, flags: {},
+      delete: async () => { await wait(); effects.splice(effects.indexOf(e), 1); changed(); } };
+    return e;
+  };
   const aim = { id: "aim", slug: "aim", name: "Aim", type: "action", uuid: "Actor.pc.Item.aim", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, selfEffect: { uuid: "Compendium.x.Item.aim", name: "Aim" } }, flags: {} };
-  const deed = { itemId: "deed", label: "One Shot, One Kill", checked: false };
+  const deed = { itemId: "deed", label: "One Shot, One Kill", checked: !!armed };
   const strike = {
     type: "strike", ready: true, item: weapon,
     get ammunition() { const n = subs.reduce((a, s) => a + s.quantity, 0); return { compatible: ammo.map((a) => ({ id: a.id })), loaded: subs.map((s) => ({ id: s.id, name: s.name, img: s.img, quantity: s.quantity, max: 1 })), capacity: 1, remaining: 1 - n }; },
@@ -610,15 +623,267 @@ export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, loaded = "
     synthetics: { toggles: { "strike-damage": { "one-shot-one-kill": deed } } },
     system: { actions: [strike], resources: {} },
     toggleRollOption: async (domain, option, itemId, on) => { deed.checked = !!on; changed(); },
-    createEmbeddedDocuments: async (type, data) => { effects.push({ id: "aimfx", type: "effect", slug: "aim", sourceId: "Compendium.x.Item.aim", system: { rules: [] }, flags: {} }); changed(); return [effects.at(-1)]; },
+    createEmbeddedDocuments: async (type, data) => {
+      await wait();
+      if (state.failAim) return [];
+      const e = aimEffect(data?.[0]?.system?.rules?.find?.((r) => r.key === "TokenMark")?.uuid ?? null);
+      effects.push(e); changed(); return [e];
+    },
     getActiveTokens: () => [],
   };
   const state = {
-    actor, weapon, ammo, subs, fail,
-    /** PF2e spends the round on the Strike: it stays attached at quantity 0. */
-    fire() { const s = subs.find((x) => x.quantity > 0); if (!s) return false; s.quantity -= 1; effects.length = 0; changed(); return true; },
+    actor, weapon, ammo, subs, fail, failAim, mark, deed,
+    /** PF2e spends the round on the Strike: it stays attached at quantity 0.
+     *  Aim stands (SF2e: until the operative's next turn). */
+    fire() { const s = subs.find((x) => x.quantity > 0); if (!s) return false; s.quantity -= 1; changed(); return true; },
+    /** The operative's next turn: SF2e ends Effect: Aim. */
+    endAim() { if (!effects.length) return false; effects.length = 0; changed(); return true; },
+    /** The effect as the compendium hands it to fromUuid. */
+    aimSource: () => ({ toObject: () => ({ type: "effect", name: "Effect: Aim", system: { slug: "aim", rules: [{ key: "TokenMark", slug: "aim" }] } }) }),
   };
+  if (aimed) effects.push(aimEffect(mark.document.uuid));
   const first = ammo.find((a) => a.id === loaded);
   if (first) { first.quantity -= 1; subs.push(sub(first, 1)); }
   return state;
+}
+
+/* ── a slayer who can be played ─────────────────────────────────────
+   A stand-in PF2e character for the quarry kit (Spectre), mutable the way
+   PF2e's is: Mark Quarry as a free action, the effect it writes (with its
+   TokenMark) created and deleted through the actor, two trophies and the
+   Bloodseeking Blade's arsenal toggle. The preview reads it with the shipped
+   kits/read.mjs and presses it with the shipped kits/act.mjs; the kits check
+   drives the same object. `targets` is the creatures this user targets
+   (a stand-in for `game.user.targets`), `lag` how long PF2e takes to answer,
+   `fail` makes it refuse the effect (the card must slide back out). */
+export function KIT_SLAYER(art = () => null, { lag = 0, fail = false, marked = false, changed = () => {} } = {}) {
+  const wait = () => (lag > 0 ? new Promise((r) => setTimeout(r, lag)) : Promise.resolve());
+  const mark = { id: "mq", slug: "mark-quarry", name: "Mark Quarry", type: "action", uuid: "Actor.sp.Item.mq", system: { actionType: { value: "free" }, actions: { value: null }, traits: { value: ["slayer"] } }, flags: {} };
+  const claim = { id: "ct", slug: "claim-trophy", name: "Claim Trophy", type: "action", uuid: "Actor.sp.Item.ct", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] } }, flags: {} };
+  const trophy = (id, name, img, traits, damage, tradition) => ({ id, name: `Trophy: ${name}`, type: "treasure", img, system: { description: { value: `<p><strong>Traits:</strong> ${traits}</p><p><strong>Damage Type:</strong> ${damage}</p><p><strong>Tradition:</strong> ${tradition}</p>` } } });
+  const treasure = [
+    trophy("t1", "The Whispering Shard", art("equipment/consumables/other-consumables/holy-water.webp"), "Undead or Aberration", "Cold or Spirit", "Occult"),
+    trophy("t2", "Prophet's Spore-Heart", art("equipment/alchemical-items/alchemical-elixirs/antidote.webp"), "Fungus, Humanoid, Undead", "Bludgeoning, Acid, Poison", "Arcane"),
+  ];
+  const effects = [];
+  let made = 0;
+  const effectOf = (d) => {
+    const fx = { id: `fx${++made}`, type: "effect", slug: d.system?.slug ?? null, name: d.name, img: d.img, system: d.system ?? {}, flags: d.flags ?? {} };
+    fx.getFlag = (scope, key) => fx.flags?.[scope]?.[key];
+    fx.delete = async () => { await wait(); effects.splice(effects.indexOf(fx), 1); changed(); };
+    return fx;
+  };
+  const blade = { itemId: "bb", label: "Specialized Arsenal", checked: true, suboptions: [{ value: "fearsome", label: "Fearsome", selected: true }, { value: "shifting", label: "Shifting", selected: false }] };
+  const creature = (id, name, img) => ({ id, name, actor: { id: `a-${id}`, name, img }, document: { uuid: `Scene.s.Token.${id}`, name, texture: { src: img } } });
+  const goblin = creature("gob", "Goblin Warrior", art("iconics/Fumbus.webp"));
+  const ogre = creature("ogre", "Ogre Glutton", art("iconics/Harsk.webp"));
+  const actor = {
+    type: "character", id: "sp", name: "Spectre", flags: {},
+    itemTypes: { action: [mark, claim], feat: [], effect: effects, ammo: [], treasure, equipment: [], weapon: [] },
+    items: { get: (id) => [mark, claim, ...treasure, ...effects].find((x) => x.id === id) ?? null },
+    synthetics: { toggles: { all: { "bloodseeking-blade-specialized-arsenal": blade } } },
+    system: { actions: [], resources: {} },
+    toggleRollOption: async (domain, option, itemId, on, sub) => { blade.checked = !!on; for (const s of blade.suboptions) s.selected = s.value === sub; changed(); },
+    createEmbeddedDocuments: async (type, data) => {
+      await wait();
+      if (state.fail) throw new Error("PF2e refused the effect");
+      const made = data.map(effectOf);
+      effects.push(...made); changed(); return made;
+    },
+    getActiveTokens: () => [],
+  };
+  const state = {
+    actor, fail, targets: [goblin], creatures: { goblin, ogre },
+    /** Who this user targets: none, one, or both creatures. */
+    target(n) { state.targets = n === 0 ? [] : n === 2 ? [goblin, ogre] : [goblin]; },
+  };
+  if (marked) effects.push(effectOf({ name: "Quarry: Goblin Warrior", img: goblin.document.texture.src, system: { slug: "effect-quarry", rules: [{ key: "TokenMark", slug: "quarry", uuid: goblin.document.uuid }] }, flags: { "gluniverse-foundry-modules": { "ph.quarry": { name: "Goblin Warrior", img: goblin.document.texture.src } } } }));
+  return state;
+}
+
+/**
+ * A stand-in PF2e swashbuckler for the preview's played Panache
+ * (`?kit=panache`): Hangedman, in the shapes PF2e 8.7 prepares, read by the
+ * shipped kits/read.mjs. `lit` is how it starts ("full", "brief" or none).
+ * The rolls are what PF2e and the watcher (kits/act.mjs watchKits) would do
+ * once the dice land: a bravado success lights Panache (or makes a brief one
+ * full), a failure lights it until the end of the next turn, a finisher's
+ * damage or its miss spends it and leaves its chat message behind (which is
+ * how every client reads why it went out), and `expire` is the brief flame
+ * running out with no message at all.
+ */
+export function KIT_SWASH(art = () => null, { lit = null, changed = () => {} } = {}) {
+  const effects = [];
+  const messages = [];
+  const panache = (brief) => ({ id: "pan-fx", slug: "effect-panache", name: "Effect: Panache", type: "effect", system: { duration: brief ? { value: 1, unit: "rounds", expiry: "turn-end" } : { unit: "unlimited" }, rules: [] }, flags: {} });
+  const finisher = { itemId: "fin", label: "Finisher", checked: false, enabled: false, suboptions: [{ value: "confident", label: "Confident", selected: true }, { value: "bleeding", label: "Bleeding", selected: false }] };
+  const feat = (id, slug, name, traits = [], actionType = "action") => ({ id, slug, name, type: "feat", system: { traits: { value: traits }, actionType: { value: actionType }, actions: { value: 1 } } });
+  const actor = {
+    type: "character", id: "pc", name: "Hangedman", isOwner: true,
+    flags: { pf2e: { swashbuckler: { preciseStrike: 3 } } },
+    itemTypes: { action: [], feat: [feat("pan", "panache", "Panache", [], "passive"), feat("cf", "confident-finisher", "Confident Finisher", ["finisher"]), feat("bf", "bleeding-finisher", "Bleeding Finisher", ["finisher"])], effect: effects, ammo: [], treasure: [], equipment: [], weapon: [] },
+    synthetics: { toggles: { all: { finisher } } },
+    system: { actions: [], resources: {} },
+    toggleRollOption: async (domain, option, itemId, on, sub) => { finisher.checked = !!on; if (sub) finisher.suboptions.forEach((s) => { s.selected = s.value === sub; }); changed(); },
+  };
+  const set = (state) => {
+    effects.length = 0;
+    if (state) effects.push(panache(state === "brief"));
+    finisher.enabled = !!state;
+    if (!state) finisher.checked = false;
+  };
+  const say = (context) => messages.push({ timestamp: Date.now(), speaker: { actor: "pc" }, flags: { pf2e: { context } } });
+  set(lit);
+  return {
+    actor, messages,
+    get state() { return effects[0] ? (effects[0].system.duration.unit === "rounds" ? "brief" : "full") : null; },
+    /** a bravado check landed: success lights it full, failure brief */
+    bravado(success) {
+      say({ type: "skill-check", outcome: success ? "success" : "failure", options: ["trait:bravado"] });
+      if (success) set("full"); else if (!this.state) set("brief");
+      changed();
+    },
+    /** arm the first finisher (PF2e's toggle) */
+    arm() { if (this.state) { finisher.checked = true; changed(); } },
+    /** a finisher's Strike: its damage was rolled (hit), or it missed */
+    finish(hit) {
+      if (!this.state) return false;
+      say(hit ? { type: "damage-roll", domains: ["strike-damage"], options: ["finisher", "finisher:confident"] } : { type: "attack-roll", outcome: "failure", options: ["finisher", "finisher:confident"] });
+      set(null); changed(); return true;
+    },
+    /** the brief flame runs out at the end of the turn: no message */
+    expire() { if (!this.state) return false; messages.length = 0; set(null); changed(); return true; },
+  };
+}
+
+/* ── a monk who can be played (DRAFT: the monk's instrument) ──────────
+   A stand-in PF2e monk for the monk kit, mutable the way PF2e's is: three
+   stances (an action with a self effect each; taking one ends the one held,
+   as the stance trait does), Flurry of Blows, the Stunning Blows toggle, a
+   focus pool as qi, and a fist whose Strike variants post a message through
+   PF2e's own roll callback after `lag` ms. `hits` is how many of the two
+   Strikes hit (2, 1 or 0), `letGo` the Strike whose dialog is closed (0 or 1,
+   it rolls nothing). The preview reads it with the shipped kits/read.mjs and
+   presses it with the shipped kits/act.mjs; the dice wait is the preview's
+   stand-in for Dice So Nice. */
+export function KIT_MONK(art = () => null, { lag = 0, hits = 2, letGo = null, changed = () => {} } = {}) {
+  const wait = () => (lag > 0 ? new Promise((r) => setTimeout(r, lag)) : Promise.resolve());
+  const stance = (id, slug, name) => ({ id, slug, name, type: "action", uuid: `Actor.pc.Item.${id}`, img: null, flags: {},
+    system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["stance"] }, selfEffect: { uuid: `Compendium.x.Item.${slug}`, name: `Stance: ${name}` } } });
+  const stances = [stance("ti", "tiger-stance", "Tiger Stance"), stance("cr", "crane-stance", "Crane Stance"), stance("mo", "mountain-stance", "Mountain Stance")];
+  const flurry = { id: "fl", slug: "flurry-of-blows", name: "Flurry of Blows", type: "action", uuid: "Actor.pc.Item.fl", flags: {}, system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["flourish", "monk"] } } };
+  const effects = [];
+  const toggle = { itemId: "sb", label: "Stunning Blows", checked: true };
+  let rolled = 0, mid = 0;
+  const variant = (i) => ({ label: ["+14", "+10", "+6"][i], roll: async ({ callback } = {}) => {
+    const n = rolled++ % 2;
+    await wait();
+    if (state.letGo === n) return null;
+    const outcome = n < state.hits ? "success" : "failure";
+    const roll = { total: 20, dice: [{ faces: 20, results: [{ result: 12 }] }] };
+    const message = { id: `m${++mid}`, rolls: [roll], speaker: { actor: "pc" }, flags: { pf2e: { context: { type: "attack-roll", outcome, target: { token: "Scene.s.Token.goblin" } } } } };
+    await callback?.(roll, outcome, message);
+    return roll;
+  } });
+  const fist = { type: "strike", ready: true, label: "Fist", item: { id: "fist", name: "Fist", category: "unarmed", system: { traits: { value: ["agile", "finesse", "unarmed"] } } }, variants: [0, 1, 2].map(variant) };
+  const actor = {
+    type: "character", id: "pc", name: "Vital", flags: {},
+    itemTypes: { action: [flurry, ...stances], feat: [], effect: effects, ammo: [], treasure: [], equipment: [], weapon: [] },
+    items: { get: (id) => [flurry, ...stances].find((x) => x.id === id) ?? null },
+    synthetics: { toggles: { damage: { "stunning-blows": toggle } } },
+    system: { actions: [fist], resources: { focus: { value: 2, max: 3 } } },
+    toggleRollOption: async (domain, option, itemId, on) => { await wait(); toggle.checked = !!on; changed(); },
+    createEmbeddedDocuments: async (type, data) => {
+      await wait();
+      if (state.refuse) return [];
+      /* a new stance ends the one held */
+      effects.length = 0;
+      const s = stances.find((x) => x.system.selfEffect.uuid === data?.[0]?.flags?.src) ?? stances[0];
+      effects.push({ id: `fx-${s.id}`, type: "effect", slug: `stance-${s.slug}`, sourceId: s.system.selfEffect.uuid, system: { rules: [] }, flags: {} });
+      changed();
+      return [effects.at(-1)];
+    },
+    getActiveTokens: () => [],
+  };
+  const state = {
+    actor, stances, effects, toggle, hits, letGo, refuse: false,
+    /** a focus spell cast from the sheet, or a Refocus */
+    qi(delta) { const f = actor.system.resources.focus; f.value = Math.max(0, Math.min(f.max, f.value + delta)); changed(); },
+  };
+  /* in Tiger Stance to start */
+  effects.push({ id: "fx-ti", type: "effect", slug: "stance-tiger-stance", sourceId: stances[0].system.selfEffect.uuid, system: { rules: [] }, flags: {} });
+  return state;
+}
+
+/* ── a reaper who can be played ─────────────────────────────────────
+   A stand-in PF2e exemplar for the ikons kit and a shifting weapon, mutable
+   the way PF2e's is: the divine-spark toggle with its three ikon
+   suboptions, Shift Immanence with a once-a-round frequency that PF2e
+   spends when the action is used, a transcendence per ikon, and the Black
+   Scythe carrying eight captured forms (ph.forms) that `update` changes as
+   PF2e would. The preview reads it with the shipped kits/read.mjs and
+   presses it with the shipped kits/act.mjs; the kits check drives the same
+   object. `lag` is how long PF2e takes to answer, `fail` makes it refuse,
+   `changed` is called after every change, as Foundry's update hooks are. */
+const REAPER_SUITE = "gluniverse-foundry-modules";
+export const REAPER_FORMS = [
+  ["scythe", "Black Scythe", "polearm", "d10", "slashing", ["deadly-d10", "trip"]],
+  ["greatsword", "Black Greatsword", "sword", "d12", "slashing", ["versatile-p"]],
+  ["maul", "Black Maul", "hammer", "d12", "bludgeoning", ["shove"]],
+  ["fauchard", "Black Fauchard", "polearm", "d8", "slashing", ["reach", "sweep", "trip"]],
+  ["greataxe", "Black Greataxe", "axe", "d12", "slashing", ["sweep"]],
+  ["combat-grapnel", "Black Grapnel", "flail", "d6", "piercing", ["grapple", "tethered"]],
+  ["lance", "Black Lance", "spear", "d8", "piercing", ["deadly-d8", "jousting-d6"]],
+  ["bo-staff", "Blackstaff", "club", "d8", "bludgeoning", ["parry", "reach"]],
+];
+export function KIT_REAPER(art = () => null, { lag = 0, fail = false, spark = "barrows-edge", form = "scythe", changed = () => {} } = {}) {
+  const wait = () => (lag > 0 ? new Promise((r) => setTimeout(r, lag)) : Promise.resolve());
+  const state = { fail };
+  const table = REAPER_FORMS.map(([key, name, group, die, damageType, traits]) => ({ key, name, img: art(`equipment/weapons/${key}.webp`), baseItem: key, group, category: "martial", damage: { dice: 1, die, damageType }, traits, range: null }));
+  const now = table.find((f) => f.key === form) ?? table[0];
+  const weapon = {
+    id: "scythe", name: now.name, type: "weapon", img: now.img, system: { baseItem: now.baseItem, group: now.group, damage: { ...now.damage }, traits: { value: [...now.traits, "magical"] }, usage: { value: "held-in-two-hands" } },
+    _source: { system: { traits: { value: [...now.traits, "magical"] } } },
+    flags: { [REAPER_SUITE]: { "ph.forms": table, "ph.form": now.key } },
+    getFlag(scope, key) { return this.flags[scope]?.[key]; },
+    async update(patch) {
+      await wait();
+      if (state.fail) throw new Error("PF2e refused the update");
+      const key = patch[`flags.${REAPER_SUITE}.ph.form`];
+      const f = table.find((x) => x.key === key);
+      if (f) { this.flags[REAPER_SUITE]["ph.form"] = f.key; this.name = f.name; this.img = f.img; this.system.group = f.group; this.system.damage = { ...f.damage }; }
+      changed();
+      return this;
+    },
+  };
+  const IKONS = [["barrows-edge", "Barrow's Edge", "equipment/weapons/scythe.webp", "Drink of my Foes"],
+    ["scar-of-the-survivor", "Scar of the Survivor", "conditions/wounded.webp", "No Scar but This"],
+    ["victors-wreath", "Victor's Wreath", "equipment/other/spellhearts/five-feather-wreath.webp", "One Moment till Glory"]];
+  const feats = IKONS.map(([slug, name, img], i) => ({ id: `ik${i}`, slug, name, img: art(img), type: "feat", system: { traits: { value: ["ikon"] } } }));
+  const shift = { id: "shift", slug: "shift-immanence", name: "Shift Immanence", type: "action", uuid: "Actor.pc.Item.shift", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, frequency: { value: 1, max: 1, per: "round" } }, flags: {} };
+  const transcends = IKONS.map(([, , , name], i) => ({ id: `tr${i}`, slug: name.toLowerCase().replace(/[^a-z]+/g, "-"), name, type: "action", uuid: `Actor.pc.Item.tr${i}`, system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["transcendence"] } }, flags: { pf2e: { grantedBy: { id: `ik${i}` } } } }));
+  const activation = { id: "act", slug: "activation-shift-weapon", name: "Shift Weapon", type: "action", uuid: "Actor.pc.Item.act", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] } }, flags: {} };
+  const toggle = { itemId: "spark", label: "Divine Spark", checked: true, suboptions: IKONS.map(([value, label]) => ({ value, label, selected: value === spark })) };
+  const strike = { type: "strike", ready: true, item: weapon };
+  const actor = {
+    type: "character", id: "pc", name: "Reaper", flags: {},
+    itemTypes: { action: [shift, ...transcends, activation], feat: feats, effect: [], ammo: [], treasure: [], equipment: [], weapon: [weapon] },
+    items: { get: (id) => [weapon, shift, activation, ...transcends, ...feats].find((x) => x.id === id) ?? null },
+    synthetics: { toggles: { all: { "divine-spark": toggle } } },
+    system: { actions: [strike], resources: {} },
+    async toggleRollOption(domain, option, itemId, on, sub) {
+      await wait();
+      if (state.fail) throw new Error("PF2e refused the toggle");
+      if (option === "divine-spark" && sub) for (const s of toggle.suboptions) s.selected = s.value === sub;
+      changed();
+    },
+    getActiveTokens: () => [],
+  };
+  return Object.assign(state, {
+    actor, weapon, toggle, shift,
+    /** PF2e uses an action: Shift Immanence spends its frequency. */
+    use(uuid) { if (uuid === shift.uuid && shift.system.frequency.value > 0) { shift.system.frequency.value -= 1; changed(); } },
+    /** A new round: the frequency comes back. */
+    round() { shift.system.frequency.value = shift.system.frequency.max; changed(); },
+  });
 }

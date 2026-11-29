@@ -156,7 +156,7 @@ export function formsOf(weapon) {
   const key = table.some((f) => f.key === at) ? at : table[0].key;
   return {
     weapon: weapon.id, key,
-    list: table.map((f) => ({ key: f.key, name: f.name, img: f.img ?? null, die: f.damage?.die ? `${f.damage.dice ?? 1}${f.damage.die}` : "", type: f.damage?.damageType ?? "", traits: list(f.traits).slice(0, 4), on: f.key === key })),
+    list: table.map((f) => ({ key: f.key, name: f.name, img: f.img ?? null, die: f.damage?.die ? `${f.damage.dice ?? 1}${f.damage.die}` : "", type: f.damage?.damageType ?? "", group: f.group ?? null, reach: list(f.traits).includes("reach"), traits: list(f.traits).slice(0, 4), on: f.key === key })),
   };
 }
 
@@ -214,7 +214,16 @@ function chamber(actor, at = null) {
   const aim = bySlug(actor, "aim");
   if (aim) {
     const first = toggleOf(actor, "sniper-first-mark-strike");
-    m.aim = { id: aim.id, cost: costOf(aim) ?? 1, on: !!effectFrom(actor, aim), ...(first ? { mark: { id: toggleId(first, "sniper-first-mark-strike"), on: !!first.checked && first.enabled !== false } } : {}) };
+    /* SF2e's Effect: Aim marks one creature (`target:mark:aim`): its
+       TokenMark names the token, which the host resolves to a face and a
+       name it may say (kits/hold.mjs). Aim takes a target, so a mark
+       with no token is still a mark, drawn faceless. */
+    const fx = effectFrom(actor, aim);
+    const tm = list(fx?.system?.rules).find((r) => r?.key === "TokenMark" && (r.slug === "aim" || !r.slug));
+    m.aim = {
+      id: aim.id, cost: costOf(aim) ?? 1, on: !!fx, ...(fx ? { effect: fx.id, ...(tm?.uuid ? { at: { uuid: tm.uuid } } : {}) } : {}),
+      ...(first ? { mark: { id: toggleId(first, "sniper-first-mark-strike"), on: !!first.checked && first.enabled !== false } } : {}),
+    };
   }
   const deed = toggleOf(actor, "one-shot-one-kill");
   if (deed && !deed.alwaysActive) m.deed = { id: toggleId(deed, "one-shot-one-kill"), label: word(deed.label) ?? "One Shot, One Kill", on: !!deed.checked };
@@ -264,6 +273,11 @@ function ikons(actor) {
   };
 }
 
+/** The ikon the divine spark is in, as PF2e's toggle says it now. */
+export function sparkOf(actor) {
+  return list(toggleOf(actor, "divine-spark")?.suboptions).find((s) => s.selected)?.value ?? null;
+}
+
 function quarry(actor) {
   const mark = bySlug(actor, "mark-quarry");
   if (!mark) return null;
@@ -299,6 +313,8 @@ function monk(actor, ctx = {}) {
   const m = {
     id: "monk", flurry: { id: flurry.id, cost: costOf(flurry) ?? 1 },
     ...(st ? { stance: { id: st.id, name: st.name.replace(/\s+stance$/i, ""), on: !!on, cost: costOf(st) } } : {}),
+    /* every stance the character knows, for the seal's faces (the board) */
+    ...(stances.length ? { stances: stances.map((s) => ({ id: s.id, name: s.name.replace(/\s+stance$/i, ""), on: s === on, cost: costOf(s) })) } : {}),
     ...(focus && num(focus.max) ? { qi: [Math.min(num(focus.value, 0), num(focus.max)), num(focus.max)] } : {}),
     ...(stun && !stun.alwaysActive ? { stun: { id: toggleId(stun, "stunning-blows"), label: word(stun.label) ?? "Stunning Blows", on: !!stun.checked } } : {}),
   };
@@ -335,6 +351,29 @@ export function kitOf(actor, ctx = {}) {
     return m;
   }
   return null;
+}
+
+/** The chamber as the gauge draws it: Aim's mark resolved to the face and
+ *  name this viewer may see (`markOf(uuid)`, the host's), whether the
+ *  breath on it was let go by a shot (`loose`, the host's per-effect
+ *  memory), and the press in flight on Aim's tag
+ *  (`hold`, kits/hold.mjs). Any other kit is handed back as it is. */
+export function aimed(kit, { markOf = null, loose = null, hold = null } = {}) {
+  if (kit?.id !== "chamber" || !kit.aim) return kit;
+  const aim = { ...kit.aim };
+  if (aim.on && aim.at?.uuid && markOf) { const m = markOf(aim.at.uuid); if (m) aim.at = { ...aim.at, ...(m.name ? { name: m.name } : {}), ...(m.img ? { img: m.img } : {}) }; }
+  if (aim.on && loose && loose === aim.effect) aim.loosed = true;
+  return { ...kit, aim, ...(hold ? { hold } : {}) };
+}
+
+/** Whether a chat message spends One Shot, One Kill: the damage of a Strike
+ *  that carried the deed's option. Damage is rolled only for a Strike that
+ *  hit, and the deed is "your first successful Strike" (Guns & Gears); PF2e
+ *  leaves the toggle on, so the kit turns it off once the dice have landed.
+ *  `ctx` is the message's `flags.pf2e.context`. */
+export function deedSpends(ctx) {
+  if (!ctx || ctx.type !== "damage-roll" || !list(ctx.domains).includes("strike-damage")) return false;
+  return list(ctx.options).includes("one-shot-one-kill");
 }
 
 /** What a seat says about a kit: one glyph, lit or not, and the word for

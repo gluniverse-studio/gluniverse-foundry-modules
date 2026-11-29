@@ -1,0 +1,19 @@
+{
+ "name": "card",
+ "says": "a stiff card slid into a frame",
+ "layers": [
+  {
+   "sound": "slide/paper",
+   "cut": [
+    0,
+    0.4
+   ],
+   "fade_out": 0.06
+  },
+  {
+   "sound": "tick/wood",
+   "at": 0.3,
+   "gain": -10
+  }
+ ]
+}

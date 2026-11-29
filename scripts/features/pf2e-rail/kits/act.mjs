@@ -15,7 +15,10 @@
  *     it is seated by the `load` beat, which PF2e's own change causes, and a
  *     load PF2e refuses backs the round out (`breechStage`, null);
  *   - a quarry is a TokenMark rule (`target:mark:quarry`), which the slayer's
- *     own modifiers test, on an effect the character owns.
+ *     own modifiers test, on an effect the character owns. The press only
+ *     PRESENTS the target in the gauge's quarry slot (`presentMark`,
+ *     "present"); it is committed once the effect exists (`commitMark`),
+ *     and a mark that never lands lets the target go (`refuseMark`).
  * A weapon's form is the one write PF2e has no road for: the form's own
  * fields on the same weapon (kits/read.mjs formPatch), so its id, runes and
  * every rule that points at it (an ikon) survive the change.
@@ -25,9 +28,17 @@
  */
 import { SUITE_ID, warn } from "../../../core/const.mjs";
 import { diceSettled } from "../../../core/dice-wait.mjs";
-import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, formCopies, formOfSource, formPatch, formsOf, kitOf } from "./read.mjs";
-import { KIT_LEVELS, KIT_SOUNDS } from "./moments.mjs";
+import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, deedSpends, formCopies, formOfSource, formPatch, formsOf, kitOf, sparkOf } from "./read.mjs";
+import { KIT_LEVELS, KIT_SOUNDS, heroCues, kitCues } from "./moments.mjs";
 import { RELOAD } from "./breech.mjs";
+import { HOLD } from "./hold.mjs";
+import { DEED_HERO, deedLines } from "./deed.mjs";
+import { DEEDHERO } from "./view.mjs";
+import { DENY, MARK, PRESENT } from "./mark.mjs";
+import { MONK } from "./monk.mjs";
+import { SHIFT } from "./shift.mjs";
+import { SEAT } from "./spark.mjs";
+import { heroModel } from "./hero.mjs";
 import * as D from "../drive.mjs";
 
 export const PANACHE_UUID = "Compendium.pf2e.feat-effects.Item.uBJsxCzNhje8m8jj";
@@ -60,15 +71,19 @@ export async function useItem(item, event) {
 }
 
 /** Apply the self effect an action names, unless the character has it. */
-export async function applySelfEffect(actor, item) {
+export async function applySelfEffect(actor, item, { renew = false, mark = null } = {}) {
   const uuid = item?.system?.selfEffect?.uuid;
   if (!uuid) return null;
   const had = list(actor.itemTypes?.effect).find((e) => (e.sourceId ?? e._stats?.compendiumSource) === uuid);
-  if (had) return had;
+  /* Aim marks one creature at a time: a new Aim replaces the old mark */
+  if (had && !renew) return had;
+  if (had) await had.delete();
   const src = await fromUuid(uuid);
   if (!src) return null;
   const data = src.toObject();
   delete data._id;
+  /* a TokenMark the effect leaves open names the creature aimed at */
+  if (mark) for (const r of list(data.system?.rules)) if (r?.key === "TokenMark" && !r.uuid) r.uuid = mark;
   return (await actor.createEmbeddedDocuments("Item", [data]))?.[0] ?? null;
 }
 
@@ -135,17 +150,20 @@ export function breechStage(host, stage, id = null) {
   if (!stage) host.flushHeld?.();
 }
 
-/** PF2e seated the round this panel `p` presented: the bolt drives it home
+/** PF2e seated the round this panel `p` presented: it snaps home
  *  and the breech goes back down. Driven by PF2e's answer to the press, for
  *  that weapon and that round, never by a diff (which cannot say whose round
  *  it was: another client's, a second weapon's). Nothing if `p` is no longer
  *  the open breech or is not presenting. */
 export function seatBreech(host, p) {
   if (!p || host.breechOpen !== p || p.stage !== "feed") return;
-  playKitSound("load");
   D.breechHand(host.root);
-  const r = D.kitBeat(host.root, "load");
-  breechSeated(host, r?.wait ?? 0);
+  const r = D.kitBeat(host.root, "load"), wait = r?.wait ?? 0, ms = r?.ms ?? reloadMs(host);
+  /* a breech closed or replaced before the snap is silent from then on;
+     the settle is heard once the seated breech has gone down (p.landed) */
+  const cue = (id) => { if (host.breechOpen === p || p.landed) playKitSound(id); };
+  for (const [id, at] of kitCues("load", { long: true })) { if (wait + at * ms > 0) setTimeout(() => cue(id), wait + at * ms); else cue(id); }
+  breechSeated(host, wait);
 }
 
 /** The `load` beat played on the open breech (drive.mjs kitBeat, `long`):
@@ -161,9 +179,211 @@ export function breechSeated(host, wait = 0) {
     if (host.breechOpen !== p) return;
     await D.sinkBreech(host.root, ms * (RELOAD.land - RELOAD.sink));
     if (host.breechOpen !== p) return;
+    p.landed = true;
     host.closeKit();
     D.kitBeat(host.root, "load");
   }, wait + ms * RELOAD.sink);
+}
+
+/* ── Aim's tag (kits/hold.mjs) ─────────────────────────────────────
+   Aim in flight. `host.aimHold` is the press's own state ({ stage, name,
+   img, fresh }), drawn on the gauge by the view (kits/read.mjs aimed),
+   and the rail's redraw is held while it stands (as the breech's). */
+
+const holdMs = (host) => D.token(host.root, HOLD.length, HOLD.fallback);
+
+/** Aim at the one targeted creature: the tag stands presented, with the
+ *  mark's name, while PF2e is asked; it fills only on PF2e's answer (the
+ *  effect is on the character), and shakes off if there is none.
+ *  Aiming again, at a new mark, replaces the effect (one mark at a time). */
+async function takeAim(host, actor, k, event, ctx, deny) {
+  const item = actor.items.get(k?.aim?.id);
+  if (!item || host.kitBusy || host.aimHold) return deny();
+  const targets = [...(game.user.targets ?? [])].filter((tk) => tk.actor && tk.actor !== actor);
+  if (targets.length !== 1) { ui.notifications?.info(t("GLRAIL.kit.chamber.needTarget")); return deny(); }
+  const tk = targets[0];
+  const hold = { stage: "present", name: host.nameOf(tk), img: tk.document?.texture?.src ?? tk.actor?.img ?? null, fresh: true };
+  host.aimHold = hold;
+  host.render();
+  hold.fresh = false;
+  playKitSound("draw");
+  host.kitBusy = true;
+  let fx = null;
+  try {
+    await useItem(item, event);
+    fx = await applySelfEffect(actor, item, { renew: true, mark: tk.document?.uuid ?? null });
+  } catch (e) { warn("PF2e HUD | aim", e); } finally { host.kitBusy = false; }
+  if (host.aimHold !== hold) return null;
+  if (!fx) { refuseHold(host, hold); return deny(); }
+  commitHold(host, hold);
+  return host.spend(k.aim.cost, false, ctx);
+}
+
+/** PF2e has the mark: the tag's slab wipes in and snaps, and the lens takes
+ *  the face. Timers, never frames (a background tab starves them). */
+export function commitHold(host, hold) {
+  if (host.aimHold !== hold) return;
+  const ms = holdMs(host);
+  D.kitBeat(host.root, "aim");
+  hold.stage = "hold";
+  setTimeout(() => { if (host.aimHold === hold) playKitSound("hold"); }, ms * HOLD.snap);
+  setTimeout(() => {
+    if (host.aimHold !== hold) return;
+    host.aimHold = null;
+    host.held = false;
+    host.render();
+    D.kitBeat(host.root, "aim");
+  }, ms * HOLD.land);
+}
+
+/** PF2e put nothing on the character: the tag shakes off, heard. */
+export function refuseHold(host, hold) {
+  playKitSound("loose");
+  D.holdRefused(host.root).then(() => { if (host.aimHold !== hold) return; host.aimHold = null; host.held = false; host.render(); });
+}
+
+/* ── the deed's hero beat (kits/deed.mjs) ───────────────────────── */
+
+/** One Shot, One Kill spent: the hero beat over `host`'s gauge, its sounds
+ *  on its steps, the rail's redraw held while it plays (`host.heroUntil`)
+ *  so the toggle going off cannot take it down mid-beat, then drawn. */
+export function playDeedHero(host, kit) {
+  if (kit?.id !== "chamber" || !kit.deed) return 0;
+  const ms = D.deedHero(host.root, DEEDHERO(deedLines(kit.deed.label), kit.tone));
+  if (!ms) return 0;
+  host.heroUntil = Date.now() + ms;
+  host.deedAt = Date.now();
+  for (const [id, at] of kitCues("kill")) { if (at > 0) setTimeout(() => playKitSound(id), at * ms); else playKitSound(id); }
+  setTimeout(() => { host.heroUntil = 0; host.flushHeld?.(); }, ms + 80);
+  return ms;
+}
+
+/* ── the monk's instrument (DRAFT; kits/monk.mjs) ───────────────────
+   `host` is the RailHost, or the preview's stand-in for it: `root`,
+   `stancesOpen` (the open stances drawer's state, or null), `kitFlurry`
+   (where Flurry's slots stand; the view draws them from it, so a redraw
+   mid-Flurry draws them where they are), `held`/`flushHeld()`, and
+   `degreeShown(message)` (the echo's rule: may this viewer see the roll's
+   degree). */
+
+const ms = (host, name, fallback) => D.token(host.root, name, fallback);
+const pause = (n) => new Promise((r) => setTimeout(r, n));
+
+/** PF2e applied the stance the drawer `p` presented: the slab stamps
+ *  HELD, then the drawer is drawn as it now stands. Driven by PF2e's answer
+ *  to the press, never by a diff. */
+export function stampStance(host, p) {
+  if (!p || host.stancesOpen !== p || p.stage !== "present") return;
+  const r = D.kitBeat(host.root, "stance");
+  if (!r?.long) return;
+  p.stage = "stamp";
+  setTimeout(() => playKitSound("stance-stamp"), r.ms * MONK.stamp.stamp);
+  /* the medium hero beat: the stance's name stamps above the gauge */
+  const st = (host.model?.kit?.stances ?? []).find((x) => x.id === p.sel);
+  if (st) host.monkHero?.("stance", { word: t("GLRAIL.kit.monk.heroStance", { name: st.name }), tag: t("GLRAIL.kit.monk.held") });
+  setTimeout(() => {
+    if (host.stancesOpen !== p) return;
+    p.stage = null; p.sel = null;
+    if (host.held) host.flushHeld(); else D.stanceStage(host.root, null);
+    D.kitBeat(host.root, "stance");
+  }, r.ms * MONK.stamp.settle + 30);
+}
+
+/** Roll one Strike variant and hand back the message PF2e posted for it
+ *  (its own callback), or null when the roll was let go (a dialog closed). */
+export async function strikeMessage(variant, event) {
+  if (!variant?.roll) return null;
+  let message = null;
+  const roll = await variant.roll({ event, callback: (_roll, _outcome, m) => { message = m ?? null; } });
+  return roll ? message ?? { rolls: [roll], flags: {} } : null;
+}
+
+const hit = (m) => ["success", "criticalSuccess"].includes(m?.flags?.pf2e?.context?.outcome);
+/** A Strike hit, and this viewer may see that it did (the echo's rule). */
+const shownHit = (host, m) => hit(m) && !!host.degreeShown?.(m);
+const targetOf = (m) => m?.flags?.pf2e?.context?.target?.token ?? m?.flags?.pf2e?.context?.target?.actor ?? null;
+
+/** Did this Flurry land Stunning Blows? Both Strikes hit one creature, and
+ *  this viewer may see both degrees (the echo's rule). The kit reads the
+ *  monk's own two rolls and nothing of the creature they hit. */
+export function landedStun(host, first, second) {
+  if (!hit(first) || !hit(second)) return false;
+  const a = targetOf(first), b = targetOf(second);
+  if (a && b && a !== b) return false;
+  return !!(host.degreeShown?.(first) && host.degreeShown?.(second));
+}
+
+/** Flurry's slots to a step (`null`: empty), on the host and the drawn rail. */
+function slots(host, step) {
+  host.kitFlurry = step;
+  D.flurrySlots(host.root, step);
+}
+
+/* ── a weapon's forms (kits/shift.mjs) and the spark (kits/spark.mjs) ──
+   Both commit only on PF2e's answer to the press that presented. The forms
+   drawer is `host.formsOpen` (the open panel's state: `stage`, `sel`);
+   the spark moves on the gauge, and `host.sparkMove` is the move in flight
+   (`{ stage, to }`), which the host re-applies over a redraw. */
+
+const lengthOf = (host, table) => D.token(host.root, table.length, table.fallback);
+const kitCuesLong = (beat) => kitCues(beat, { long: true });
+
+/** PF2e changed the weapon the forms drawer `p` presented: the slab plays
+ *  the shift, and the drawer closes as the strike row takes the new name.
+ *  Nothing if `p` is no longer the open drawer or is not presenting. */
+export function shiftForms(host, p, form = null) {
+  if (!p || host.formsOpen !== p || p.stage !== "present") return;
+  p.stage = "shift";
+  const ms = lengthOf(host, SHIFT);
+  /* the anchor is the strike row the new name lands on, measured before the
+     drawer moves */
+  const row = host.root?.querySelector(".gph-kform")?.closest(".gph-stk") ?? host.root?.querySelector("[data-forms] .gph-rfslab");
+  const r = D.kitBeat(host.root, "morph") ?? {}, wait = r.wait ?? 0;
+  /* the hero beat: the merged form stamps out over the rail as the name
+     opens out of the bar, and folds back into the strike row */
+  if (form) D.kitHero(host.root, heroModel("form", { name: form.name, tag: t("GLRAIL.kit.forms.hero"), num: form.die, tone: "void" }), { anchor: row, burst: host.burst, delay: wait + ms * SHIFT.merge });
+  for (const [id, at] of kitCuesLong("morph")) setTimeout(() => playKitSound(id), wait + at * ms);
+  setTimeout(() => {
+    if (host.formsOpen !== p) return;
+    host.closeKit();
+    /* the strike row closes on the new name (silent: the lock was heard) */
+    D.kitBeat(host.root, "morph");
+  }, wait + ms * SHIFT.sink);
+}
+
+/** PF2e moved the spark the gauge presented (`mv`, the move in flight):
+ *  the diamond runs to the new ikon and seats, and the gauge rests. */
+export function seatSpark(host, mv, ikon = null) {
+  if (!mv || host.sparkMove !== mv || mv.stage !== "present") return;
+  mv.stage = "seat";
+  const ms = lengthOf(host, SEAT);
+  const r = D.kitBeat(host.root, "spark") ?? {}, wait = r.wait ?? 0;
+  /* the hero beat: the ikon the spark seats in stamps out over the gauge as
+     the ticks snap, and folds back into it */
+  if (ikon) D.kitHero(host.root, heroModel("spark", { name: ikon.name, tag: t("GLRAIL.kit.ikons.hero"), num: ikon.num, tone: "void" }), { anchor: host.root?.querySelector("[data-kitbar] [data-ikon].is-to"), burst: host.burst, delay: wait + ms * SEAT.claws });
+  for (const [id, at] of kitCuesLong("spark")) setTimeout(() => playKitSound(id), wait + at * ms);
+  setTimeout(() => {
+    if (host.sparkMove !== mv) return;
+    host.sparkMove = null;
+    D.sparkStage(host.root, null);
+    host.flushHeld?.();
+  }, wait + ms * SEAT.land);
+}
+
+/** A press backed out: the forms drawer's row returns, or the gauge's
+ *  ticks spring open, and the instrument says why for a moment. */
+function backOut(host, where, p) {
+  if (where === "forms") {
+    if (!p || host.formsOpen !== p) return;
+    p.stage = null;
+    D.formsStage(host.root, null);
+  } else {
+    if (host.sparkMove !== p) return;
+    host.sparkMove = null;
+    D.sparkStage(host.root, host.sparkLoose?.has(host.subj?.actor?.id) ? "loose" : null);
+  }
+  D.kitRefused(host.root, where);
+  host.flushHeld?.();
 }
 
 /* ── Panache ────────────────────────────────────────────────────── */
@@ -177,10 +397,10 @@ export async function setPanache(actor, on, { brief = false } = {}) {
   if (!on) return lit ? lit.delete() : null;
   /* a success upgrades the failed bravado's brief flame to the full one */
   if (lit && (brief || lit.system?.duration?.unit !== "rounds")) return lit;
-  if (lit) await lit.delete();
   const src = await fromUuid(PANACHE_UUID);
   const data = src ? src.toObject() : { name: "Effect: Panache", type: "effect", system: { slug: "effect-panache" } };
   delete data._id;
+  if (lit) { await lit.update({ "system.duration": data.system?.duration ?? { value: -1, unit: "unlimited", expiry: null, sustained: false } }); return lit; }
   if (brief) data.system = { ...data.system, duration: { value: 1, unit: "rounds", expiry: "turn-end", sustained: false } };
   return (await actor.createEmbeddedDocuments("Item", [data]))?.[0] ?? null;
 }
@@ -230,6 +450,52 @@ export async function markQuarry(actor, token, name) {
   return (await actor.createEmbeddedDocuments("Item", [data]))?.[0] ?? null;
 }
 
+/* ── marking (kits/mark.mjs) ──────────────────────────────────────
+   Where a mark stands in the quarry slot. `host` is the RailHost, or the
+   preview's stand-in for it: `root`, `marking` (the mark standing, or
+   null), `presentMark({ stage, card })` (draws the slot in that stage and
+   returns the mark, or null where the gauge is not drawn), `endMark(p)`
+   (the slot is the model's again). Timers, never frames. */
+
+const markMs = (host, T) => D.token(host.root, T.length, T.fallback);
+
+/** No single target: the slot says so, then is the model's again. */
+export function denyMark(host) {
+  const p = host.presentMark?.({ stage: "deny" }) ?? null;
+  if (!p) return false;
+  playKitSound("deny");
+  setTimeout(() => host.endMark(p), markMs(host, DENY));
+  return true;
+}
+
+/** PF2e has the mark this slot `p` presented: the hero beat breaks out
+ *  above the gauge and collapses into the slot (kits/mark.mjs HERO), then
+ *  the cut wipes the slot, the reticle closes and the tag stamps (the
+ *  `mark` beat), and the slot is the model's, which now holds the quarry,
+ *  as it lands. Driven by the answer
+ *  to the press, never by a diff. Waits out what is left of the presenting. */
+export function commitMark(host, p) {
+  if (!p || host.marking !== p || p.stage !== "present") return;
+  p.stage = "pin";
+  const wait = Math.max(0, markMs(host, PRESENT) - (Date.now() - (p.at ?? 0)));
+  const r = D.kitBeat(host.root, "mark", { wait }) ?? {};
+  const ms = r.ms ?? markMs(host, MARK), at0 = r.wait ?? wait;
+  /* the hero's slash and stamp are the beat's sounds; the slot's commit
+     after it is heard only when there was no hero to hear */
+  const cues = r.heroMs ? heroCues().map(([id, at]) => [id, r.heroWait + at * r.heroMs]) : kitCues("mark", { long: true }).map(([id, at]) => [id, at0 + at * ms]);
+  for (const [id, t0] of cues) setTimeout(() => playKitSound(id), t0);
+  setTimeout(() => host.endMark(p), at0 + ms * MARK.land);
+}
+
+/** The mark never landed: the presented target goes, the slot is the model's. */
+export function refuseMark(host, p) {
+  if (!p || host.marking !== p) return;
+  p.stage = "refused";
+  D.markStage(host.root, "refused");
+  playKitSound("deny");
+  setTimeout(() => host.endMark(p), markMs(host, PRESENT));
+}
+
 /* ── the press ──────────────────────────────────────────────────── */
 
 /** Answer one `data-kit` press on `host` (the RailHost). */
@@ -244,7 +510,11 @@ export async function kitPress(host, verb, button, event) {
   if (v === "open") return host.openKit(a, b ?? null);
   if (v === "tog") return setToggle(actor, a, b === "1", c);
 
-  if (v === "pick") return host.breechOpen && !host.breechOpen.stage ? D.turnBreech(host.root, a) : null;
+  if (v === "pick") {
+    if (host.breechOpen) return host.breechOpen.stage ? null : D.turnBreech(host.root, a);
+    if (host.formsOpen) return host.formsOpen.stage ? null : D.turnKitList(host.root, a);
+    return null;
+  }
   if (v === "load") {
     /* one reload at a time: a second press while PF2e is still answering
        the first would detach the round that press is about to seat */
@@ -264,7 +534,7 @@ export async function kitPress(host, verb, button, event) {
     /* the answer belongs to the panel that asked: one closed (or replaced)
        meanwhile is left alone */
     const here = !!p && host.breechOpen === p;
-    /* refused: the round backs out to the drum, heard, and the chamber says so */
+    /* refused: the round backs out to its row, heard, and the chamber says so */
     if (!ok) { if (here) { breechStage(host, null); D.breechRefused(host.root); } playKitSound("unload"); return deny(); }
     host.lastRound?.set(actor.id, a);
     if (here) seatBreech(host, p);
@@ -278,47 +548,105 @@ export async function kitPress(host, verb, button, event) {
     try { for (const s of loadedOf(weapon)) await s.detach({ skipConfirm: true }); } finally { host.kitBusy = false; }
     return null;
   }
-  if (v === "aim") {
-    const item = actor.items.get(k?.aim?.id);
-    if (!item) return deny();
-    await useItem(item, event);
-    await applySelfEffect(actor, item);
-    return host.spend(k.aim.cost, false, ctx);
-  }
+  if (v === "aim") return takeAim(host, actor, k, event, ctx, deny);
   if (v === "panache") return setPanache(actor, !k?.on);
   if (v === "spark") {
     if (!k || k.id !== "ikons") return deny();
-    const shift = actor.items.get(k.shift?.id);
-    if (shift && game.combat?.started && (shift.system?.frequency?.value ?? 1) <= 0) return deny();
-    if (shift) await useItem(shift, event);
-    await setToggle(actor, k.toggle, true, a);
-    return host.spend(k.shift?.cost ?? 1, false, ctx);
+    /* a transcendence let the spark loose: this move is free (the ikon's
+       own rule) and spends no Shift Immanence */
+    const loose = !!host.sparkLoose?.has(actor.id);
+    if (a === k.spark && !loose) return deny();
+    /* one move at a time, and none while the last is still seating */
+    if (host.kitBusy || host.sparkMove) return null;
+    /* the list chose; the move plays on the gauge, the instrument */
+    if (host.sparkOpen) host.closeKit();
+    const shift = loose ? null : actor.items.get(k.shift?.id);
+    const spent = !!shift && !!game.combat?.started && (shift.system?.frequency?.value ?? 1) <= 0;
+    /* the press PRESENTS: the ticks close on the target, nothing moves yet */
+    const mv = host.sparkMove = { stage: "present", to: a, free: loose };
+    D.sparkStage(host.root, "present", { to: a, free: loose });
+    if (spent) { playKitSound("reaper-notch"); backOut(host, "spark", mv); return deny(); }
+    playKitSound("reaper-reach");
+    host.kitBusy = true;
+    let ok = false;
+    try {
+      if (shift) await useItem(shift, event);
+      await setToggle(actor, k.toggle, true, a);
+      /* moved is where PF2e's toggle now stands, not what was asked for */
+      ok = sparkOf(actor) === a;
+    } catch (e) { warn("PF2e HUD | shift immanence", e); } finally { host.kitBusy = false; }
+    if (!ok) { backOut(host, "spark", mv); return deny(); }
+    host.sparkLoose?.delete(actor.id);
+    const at = (k.ikons ?? []).findIndex((x) => x.value === a);
+    seatSpark(host, mv, at >= 0 ? { name: k.ikons[at].name, num: String(at + 1) } : null);
+    return loose ? null : host.spend(k.shift?.cost ?? 1, false, ctx);
   }
   if (v === "use") {
     const item = actor.items.get(a);
     if (!item) return deny();
     await useItem(item, event);
+    /* a transcendence lets the spark loose: the diamond lifts out of its
+       ikon and the gauge says "Move the spark"; the next move is free */
+    if (k?.id === "ikons" && list(item.system?.traits?.value).includes("transcendence") && host.sparkLoose) {
+      host.sparkLoose.add(actor.id);
+      playKitSound("reaper-bell");
+      playKitSound("reaper-surge");
+      if (host.sparkOpen) host.closeKit();
+      D.sparkStage(host.root, "loose");
+      /* the biggest beat Reaper has: the transcendence stamps out over the
+         rail with the shockwave, and folds back into the loose spark */
+      D.kitHero(host.root, heroModel("transcend", { name: item.name, tag: t("GLRAIL.kit.ikons.heroTranscend"), num: "", tone: "void" }), { anchor: host.root?.querySelector("[data-kitbar] [data-ikon].on"), burst: host.burst });
+    }
     const cost = item.system?.actionType?.value === "action" ? item.system?.actions?.value ?? 1 : item.system?.actionType?.value === "reaction" ? "r" : null;
     return cost != null ? host.spend(cost, false, ctx) : null;
   }
   if (v === "form") {
+    const p = host.formsOpen;
+    /* one change at a time, and none while the last is still playing */
+    if (host.kitBusy || p?.stage) return null;
     const strike = host.kitPanel?.strike ?? k?.form?.strike;
     const weapon = list(actor.system?.actions)[+strike]?.item;
-    if (!weapon || !formsOf(weapon)) return deny();
-    const activation = list(actor.itemTypes?.action).find((i) => i.slug === "activation-shift-weapon");
-    if (activation) await useItem(activation, event);
-    if (!(await shiftForm(actor, weapon, a))) return deny();
-    host.closeKit();
+    if (!weapon || !formsOf(weapon) || formsOf(weapon).key === a) return deny();
+    host.kitBusy = true;
+    /* the form is PRESENTED (its row held in paper, the slab's ghost) and
+       nothing changes until PF2e says the weapon is in it */
+    if (p) { p.stage = "present"; p.sel = a; D.formsStage(host.root, "present"); playKitSound("reaper-unlock"); }
+    let ok = false;
+    try {
+      const activation = list(actor.itemTypes?.action).find((i) => i.slug === "activation-shift-weapon");
+      if (activation) await useItem(activation, event);
+      ok = await shiftForm(actor, weapon, a);
+      /* changed is what the weapon now says, not what was asked for */
+      ok = ok && formsOf(actor.items?.get?.(weapon.id) ?? weapon)?.key === a;
+    } catch (e) { warn("PF2e HUD | shift weapon", e); } finally { host.kitBusy = false; }
+    if (!ok) { backOut(host, "forms", p); return deny(); }
+    const form = formsOf(actor.items?.get?.(weapon.id) ?? weapon)?.list.find((f) => f.key === a) ?? null;
+    if (p && host.formsOpen === p) shiftForms(host, p, form);
     return host.spend(1, false, ctx);
   }
   if (v === "mark") {
+    /* one mark at a time */
+    if (host.kitBusy || host.marking) return null;
     const targets = [...(game.user.targets ?? [])].filter((tk) => tk.actor && tk.actor !== actor);
-    if (targets.length !== 1) { ui.notifications?.info(t("GLRAIL.kit.quarry.needTarget")); return deny(); }
+    if (targets.length !== 1) { if (!denyMark(host)) ui.notifications?.info(t("GLRAIL.kit.quarry.needTarget")); return deny(); }
     const tk = targets[0];
     const name = host.nameOf(tk) || t("GLRAIL.skill.target");
-    const mark = actor.items.get(k?.mark?.id);
-    if (mark) await useItem(mark, event);
-    await markQuarry(actor, tk, name);
+    const img = tk.document?.texture?.src ?? tk.actor?.img ?? null;
+    /* the target is PRESENTED in the slot and no further: it is committed
+       only once the character has the effect */
+    const p = host.presentMark?.({ stage: "present", card: { name, img } }) ?? null;
+    if (p) playKitSound("card");
+    host.kitBusy = true;
+    let fx = null;
+    try {
+      const mark = actor.items.get(k?.mark?.id);
+      if (mark) await useItem(mark, event);
+      fx = await markQuarry(actor, tk, name);
+    } catch (e) { warn("PF2e HUD | mark quarry", e); } finally { host.kitBusy = false; }
+    /* the answer belongs to the mark that asked */
+    const here = !!p && host.marking === p;
+    if (!fx) { if (here) refuseMark(host, p); return deny(); }
+    if (here) commitMark(host, p);
     return k?.mark?.cost != null ? host.spend(k.mark.cost, false, ctx) : null;
   }
   if (v === "unmark") {
@@ -326,11 +654,21 @@ export async function kitPress(host, verb, button, event) {
     return null;
   }
   if (v === "stance") {
-    const item = actor.items.get(k?.stance?.id);
+    /* the stance is PRESENTED (its slab lifts) and no further: it stamps
+       HELD only once PF2e has applied it */
+    const p = host.stancesOpen;
+    if (host.kitBusy || p?.stage) return null;
+    const st = (k?.stances ?? []).find((x) => x.id === a) ?? k?.stance;
+    const item = actor.items.get(st?.id);
     if (!item) return deny();
-    await useItem(item, event);
-    await applySelfEffect(actor, item);
-    return host.spend(k.stance.cost ?? 1, false, ctx);
+    host.kitBusy = true;
+    if (p) { p.stage = "present"; p.sel = item.id; D.stanceStage(host.root, "present", item.id); playKitSound("detent"); }
+    let fx = null;
+    try { await useItem(item, event); fx = await applySelfEffect(actor, item); } catch (e) { warn("PF2e HUD | stance", e); } finally { host.kitBusy = false; }
+    const here = !!p && host.stancesOpen === p;
+    if (!fx) { if (here) { p.stage = null; p.sel = null; D.stanceStage(host.root, null); host.flushHeld?.(); } return deny(); }
+    if (here) stampStance(host, p);
+    return host.spend(st.cost ?? 1, false, ctx);
   }
   if (v === "flurry") return flurry(host, actor, k, event, ctx, button);
   return deny();
@@ -338,20 +676,51 @@ export async function kitPress(host, verb, button, event) {
 
 /** Flurry of Blows: one action, two Strikes, the second at the next MAP
  *  step. Both are rolled with the character's first unarmed Strike (else
- *  their first melee one), as PF2e's own variants price them. */
+ *  their first melee one), as PF2e's own variants price them.
+ *
+ *  The press arms both slots at once (on the gauge and in the drawer); each
+ *  fills only once its own Strike's message has been posted and its dice
+ *  have landed, so a dialog left open leaves a slot armed, and a Strike let
+ *  go clears them quietly. With Stunning Blows armed, a Flurry that lands it
+ *  (both hits, one creature, degrees this viewer may see) stamps the chip.
+ *  Then the slots clear. */
 async function flurry(host, actor, k, event, ctx, button) {
   const strikes = list(actor.system?.actions).filter((s) => s?.type === "strike" && s.ready !== false);
   const s = strikes.find((x) => x.item?.category === "unarmed" || list(x.item?.system?.traits?.value).includes("unarmed")) ?? strikes.find((x) => !x.item?.isRanged) ?? strikes[0];
   const item = actor.items.get(k?.flurry?.id);
-  if (!s || !item) return host.deny(button);
+  if (!s || !item || host.kitFlurry) return host.deny(button);
+  slots(host, "arm");
   playKitSound("flurry");
   host.beat("flurry");
   await useItem(item, event);
   const map = host.model?.turnbar?.mine ? host.model.turnbar.map ?? 0 : 0;
-  await s.variants?.[Math.min(2, map)]?.roll({ event });
-  await s.variants?.[Math.min(2, map + 1)]?.roll({ event });
+  const first = await strikeMessage(s.variants?.[Math.min(2, map)], event);
+  if (!first) return slots(host, null);
+  await diceSettled(first);
   host.spend(k.flurry.cost ?? 1, true, ctx);
-  host.spend(0, true, host.spendCtx());
+  slots(host, "one"); playKitSound("knock");
+  host.monkHero?.("slash", { n: 1, hit: shownHit(host, first) }); playKitSound("strike-slash");
+  const second = await strikeMessage(s.variants?.[Math.min(2, map + 1)], event);
+  if (!second) { await pause(ms(host, MONK.fill, 140)); return slots(host, null); }
+  host.spend(0, true, ctx);
+  await diceSettled(second);
+  slots(host, "two"); playKitSound("knock-2");
+  host.monkHero?.("slash", { n: 2, hit: shownHit(host, second) }); playKitSound("strike-slash");
+  const stun = !!k?.stun?.on && landedStun(host, first, second);
+  if (stun) {
+    /* the biggest beat: Stunning Blows landed */
+    await pause(ms(host, MONK.fill, 140));
+    D.kitBeat(host.root, "stun");
+    host.monkHero?.("stun", { word: k.stun.label, tag: t("GLRAIL.kit.monk.stunLanded") });
+    playKitSound("stun");
+  } else if (shownHit(host, first) && shownHit(host, second)) {
+    /* both hit: the large beat */
+    await pause(ms(host, MONK.fill, 140));
+    host.monkHero?.("flurry", { word: t("GLRAIL.kit.monk.flurry"), tag: t("GLRAIL.kit.monk.twoHits") });
+    playKitSound("flurry-hit");
+  }
+  await pause(ms(host, MONK.linger, 420) + (stun ? ms(host, MONK.land, 320) : 0));
+  if (host.kitFlurry === "two") slots(host, null);
 }
 
 /* ── the watcher ────────────────────────────────────────────────── */
@@ -378,8 +747,22 @@ const traitsOfMessage = (m) => {
  * will roll none (a miss). Read after the dice land, so a flame never lights
  * under dice still tumbling.
  */
-export function watchKits({ stream = false } = {}) {
+export function watchKits({ stream = false, onDeedSpent = null } = {}) {
   if (stream) return;
+  /* One Shot, One Kill: the first hit's damage spends the deed. Once the
+     dice have landed every client hears it (`onDeedSpent`: the hero beat,
+     on the owner's own rail), and PF2e leaves its toggle on, so the one
+     writing client turns it off. */
+  Hooks.on("createChatMessage", (message) => {
+    const actor = message.actor, ctx = message.flags?.pf2e?.context;
+    if (!actor || actor.type !== "character" || !deedSpends(ctx)) return;
+    const deed = kitOf(actor)?.deed;
+    if (!deed?.on) return;
+    diceSettled(message).then(async () => {
+      try { onDeedSpent?.(actor, message); } catch (e) { warn("PF2e HUD | deed hero", e); }
+      if (writesFor(actor)) await setToggle(actor, deed.id, false);
+    }).catch((e) => warn("PF2e HUD | deed", e));
+  });
   Hooks.on("createChatMessage", (message) => {
     const actor = message.actor;
     if (!actor || actor.type !== "character" || !list(actor.itemTypes?.feat).some((f) => f.slug === "panache") || !writesFor(actor)) return;

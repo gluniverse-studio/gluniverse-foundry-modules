@@ -216,7 +216,8 @@ the held cards stay in front of it without a mask.
 - The plate edges are measured at the start of a pass and handed to the
   shader as spans; every edge lights what stands above it and falls off past
   its ends, and the brightest wins, so no wall appears where two plates meet.
-- Shed first (`SHED_ORDER = ["light"]`), registered with `Surfaces`,
+- Shed early (`SHED_ORDER = ["burst", "light", "flame", "hero"]`: only a kit's
+  hero burst goes before it), registered with `Surfaces`,
   compiled in idle time after the first attach, motion claimed only while it
   plays, length `--gl-d-cinematic × 1.6` through the motion tier. Never on a
   folded rail or a hidden tab.
@@ -427,7 +428,7 @@ is keyed on the mechanic, never on a character: the first test in
 
 | Kit | What PF2e tracks | What the kit adds | Presses |
 |---|---|---|---|
-| chamber | the weapon's ammunition sub-items, `strike.ammunition` | nothing | the breech: bring a round to the feed way (`pick`), load it (`weapon.attach`), unload (`detach`); Aim (the action and its self effect), the deed toggle |
+| chamber | the weapon's ammunition sub-items, `strike.ammunition`; SF2e's Effect: Aim and its TokenMark | whether a shot let Aim's breath go (host memory) | the breech: choose a round (`pick`), load it (`weapon.attach`), unload (`detach`); Aim (the action and its self effect, on the one target), the deed toggle (spent by the watcher) |
 | panache | `effect-panache`, the `all:finisher` toggle | Panache from bravado, spent by a finisher (the watcher) | the flame, the finisher chips |
 | ikons | the `divine-spark` toggle's suboptions, Shift Immanence's frequency | nothing | a spark move (uses Shift Immanence), each ikon's transcendence |
 | quarry | the slayer's actions and the playtest toggles | the quarry effect (`ph.quarry` flag + PF2e's TokenMark `quarry`) | mark/unmark, the trophy case, the arsenal choice |
@@ -440,69 +441,156 @@ round stays attached at quantity 0, so a reader that trusts `remaining`
 draws a loaded rifle as Empty and a fired one as loaded. `loadRound` empties
 the chamber when there is no room left, or when it holds another kind.
 
-**The reload is the breech** (draft, 2026-11-30; `kits/breech.mjs`, `kits/view.mjs`
-AMMO). The chamber's panel is a breech and nothing else of a
-gun, risen out of the gauge with no plate under it: the bolt drawn back with
-its lock lever up, a rotary drum of cartridges turning through the feed way
-(one cartridge per kind carried, its name and count stamped on the case, an
-empty stack a hollow case), and the chamber block with the weapon's name
-stamped on it. **Reload only, chamber only** (the owner's scope): no barrel,
-no stock, no silhouette of any one weapon, and no shot is staged anywhere
-(no report, flash, recoil, casing or scope). The wheel, the arrow keys and a
-drag turn the drum (`drive.mjs` `bindBreech`); the round in the feed way is
-the one press that loads (`load:<id>`: Enter, the key hint under the
-breech, a press on the round, or the round pushed to the chamber's mouth
-with the bolt coming up behind it), and every other round is `pick:<id>`.
-The round in the chamber is the press that draws it back out (`unload`).
-There is no title bar and no footer.
+**The reload is the breech** (draft, 2026-11-30, reworked the same day;
+`kits/breech.mjs`, `kits/view.mjs` AMMO). The chamber's panel is a rail
+drawer like the deck's and the party's, risen over the gauge on the vitals'
+left edge and headed by the weapon's name, built from the rail's own parts:
+at its head the chamber, a slab with the round in it (or Empty in the
+kit's tone); under it the rack, one rail row per kind of round carried, its
+count at the right edge, an empty stack a hollow row. The chosen row is the
+paper one, framed by the gate. The owner judged the first breech (a drum of
+cartridges, a bolt with a lock lever, a chamber block, all standing over the
+map with no plate) too separate from the HUD: a kit is a HUD instrument, not
+a prop. **Reload only, chamber only** (the owner's scope): no barrel, stock,
+drum, bolt or silhouette of any one weapon, and no shot is staged anywhere
+(no report, flash, recoil, casing or scope). The arrow keys and the wheel
+step the choice (`drive.mjs` `bindBreech`, `kits/breech.mjs` `rackStep`);
+the chosen row is the one press that loads (`load:<id>`: Enter, the key
+under the rack, or a press on the row), and every other row is
+`pick:<id>`. The round in the chamber is the press that draws it back out
+(`unload`).
 
 | Step | What starts it | What plays | Sound |
 |---|---|---|---|
-| open | a press on the slot or Reload | the breech rises, the bolt comes back | `breech` |
-| turn | wheel, arrows, drag | the drum turns a place | `detent` |
-| feed | the load press | the bolt has the round at the chamber's mouth; the round it replaces drops out | `feed` |
-| seat | PF2e's change (the `load` beat) | the view pushes in as the bolt drives the round home, the lever turns down (`RELOAD.lock`) and the steel catches the light, the breech goes back into the gauge on the rebound (`sink`), the slot takes the name (`land`) | `load`, `settle` |
-| back out | PF2e refuses the attach | the round returns to the drum, the chamber says "Won't seat", the press is denied | `unload` |
+| open | a press on the slot or Reload | the drawer rises, the rows deal in | `breech` |
+| choose | arrows, wheel, a press on a row; Page Up / Page Down | the gate travels to the row; past seven kinds the rows slide a whole page and the page's pip lights | `detent` |
+| feed | the load press | the round lifts out of its row to the chamber's mouth, half inside the slab, and the lip lights; the row stands hollow with its count; the round it replaces slides out | `feed` |
+| seat | PF2e's change (the `load` beat) | the hero beat: with a whoosh (`RELOAD.slash`), a tone slash on the 115° cut breaks out of the drawer, the round as a big paper slab is driven home along it and slams on the lock (`RELOAD.lock`) as LOADED stamps; in the drawer the cut wipes the slab, the row's count rolls to what it now holds and the kind the chamber held rolls back up; from `sink` the slab and stamp collapse into the gauge's slot and the drawer goes down, and the slot takes the name (`land`) | `whoosh`, `load`, `settle` |
+| back out | PF2e refuses the attach | the round returns to its row, the chamber stamps "Won't seat" in red, the press is denied | `unload` |
 | spent | PF2e spends the round (the `fire` beat) | the gauge's shipped 3px nudge; the slot reads Empty. Nothing on the breech | `fire` (a tick) |
-| unload | the round leaves unspent (the `unload` beat) | it is drawn back toward the drum | `unload` |
+| unload | the round leaves unspent (the `unload` beat) | it drops from the chamber toward the rack | `unload` |
 
 Four things there fail silently. **A press only presents the round.**
 `kitPress` puts the breech in the `feed` stage and asks PF2e; the round is
 drawn seated only by the `load` beat, which only PF2e's own change causes, so
 a refused attach backs out and a load from the sheet, a macro or another
 client plays the gauge's short form. **The stage is the panel's state**, never
-only the DOM's: PF2e's answer redraws the rail, usually before the bolt has
-finished the feed, and the redrawn breech carries the travel on from where it
+only the DOM's: PF2e's answer redraws the rail, usually before the round has
+reached the mouth, and the redrawn breech carries the travel on from where it
 was (`fed`, `--gph-bfed`) while the seat waits for it (`breechWait`). A stage
-kept only in the DOM would snap the round to the chamber's mouth on every
-load. **The gauge is silent while a load stands on the breech**
+kept only in the DOM would snap the round to the mouth on every load. **The
+gauge is silent while a load stands on the breech**
 (`.gph:has(.gph-breech[data-stage]) .gph-kslot > *`): PF2e answers in a tenth
 of a second, and a slot that named the round then would tell the ending
-before the bolt had moved. **A spent round is told from an unload by the
+before the round had moved. **A spent round is told from an unload by the
 round PF2e leaves attached at quantity 0** (`spent` in the model). If a PF2e
 release starts deleting the fired round instead, every shot will play as an
 unload.
 
 The timing is one table (`RELOAD` in `kits/breech.mjs`): the stylesheet plays
 the seat's steps from `--gph-klock`, which `drive.mjs` writes from it, the
-push's keyframe peaks on the same fraction, and `kitCues` times the sounds
+knock's keyframe peaks on the same fraction, and `kitCues` times the sounds
 from it on timers (a background tab starves frames). Lengths are `--gl-d-*`
-tokens, so the motion tier scales the whole reload. The feed's travel and the
-bolt's run are the skin's `--gph-bfeed` and `--gph-bgap`, which `bindBreech`
-reads for a pushed round.
+tokens, so the motion tier scales the whole reload. The rack's measures are
+the skin's: `--gph-bpitch` (`RACK.pitch`), `--gph-brow0` (row 0 under the
+seat) and `--gph-bmouth` (the mouth under the seat). A row's lift
+(`--gph-blift`) and the gate's place (`--gph-bat`, the one variable
+`bindBreech` writes) are both measured from the pitch, so they cannot drift.
+
+**HUD at rest, a hero beat on the answer** (the owner, 2026-11-30, RULES §11).
+Everything up to PF2e's answer is the drawer, at the rail's scale. The answer
+is the one moment the reload breaks out: `drive.mjs` `breechHero` mounts a
+layer on the rail's root (outside the drawer's clip) at the chamber's place,
+built from the rail's parts scaled up (a tone slash, speed lines, the round's
+slab at display size, the Loaded stamp), and collapses it into the gauge's
+slot, measured, between `sink` and `land`. About 830 ms at the shipped tier,
+every step a RELOAD fraction of the seat's length. It plays only on the long
+load (a press on the open breech), never for a load from elsewhere.
 
 **Form, not material.** The breech is drawn in the rail's inks in hard bands
 (a lit edge, the body, a shade band, as a cel is shaded), never a
 turned-metal ramp: the owner wants immersion and tactility over material and
-shading, in the look the rail and the other features share (2026-11-30). A
-WebGL skin that lit it as steel and brass was drafted and removed for that
-reason. The feel is in the motion and the sound. The one hue is the kit's
-tone, on the bullets and the feed way; the round in hand is paper. The drum's
-turn is in the rounds (`drumPose` squeezes and fades each one) and two hard
-shade bands over them. While a load is in flight the rail's redraw is held
-(`breechBusy`), so the chamber's seat is handed the presented round in place
-(`D.breechHand`) before the bolt drives it home. To see it:
-`?kit=chamber&drawer=kit&panel=ammo` (`&bright=1` a parchment map).
+shading, in the look the rail and the other features share (2026-11-30). The
+feel is in the press and its answer, the travel, the snap, the count and the
+sound. The one hue is the kit's tone, on the gate, the chamber's lip and the
+round's pip; the round in hand is paper. While a load is in flight the rail's
+redraw is held (`breechBusy`), so the chamber's seat is handed the presented
+round in place (`D.breechHand`) before it snaps home.
+
+**Counts, pages and names.** A count rolls only where it moves
+(`kits/breech.mjs` `rackAfter`, `rackBack`): a round of the kind already in a
+full chamber goes in after the chamber is emptied back into the pack
+(`loadRound`), so on a one-round chamber its count stays where it is, while
+the kind a chamber held rolls back up when another is seated. Past
+`RACK.page` (7) kinds the rack is a window one page tall: the rows slide a
+whole page on the pitch (`--gph-bpage`), never scroll, and nothing clips them,
+since a presented round rises out of the window. The strip under the rack says
+the chosen round's full name, on two lines where it needs them; the owner's
+rule is full names on the HUD and no ellipsis. To see it: `?kit=chamber&drawer=kit&panel=ammo`
+(`&bright=1` a parchment map, `&lag=3000` holds the feed, `&fail=1` refuses).
+
+**Aim and One Shot, One Kill are an instrument** (draft, 2026-11-30;
+`kits/hold.mjs`, `kits/view.mjs` LENS, AIMTAG, DEED). SF2e's Aim (`aim`, its
+self effect "Effect: Aim") marks one creature until the operative's next
+turn (`target:mark:aim`); the reader takes the mark from the effect's
+TokenMark (`aim.at.uuid`), and the host resolves it to the face and the name
+this viewer may say (`markOf`, `kits/read.mjs` `aimed`). At rest and for routine changes it is a readout built from the rail's parts; the
+rarest moment, the deed spent, is a hero beat (the owner's rules, 2026-11-30).
+The lens holds the mark's face in four tone ticks, and a tag hangs on the
+gauge's top edge, AIM and the name, cut on the 115° cut, a tone slab while
+the aim is held.
+
+| Step | What starts it | What plays | Sound |
+|---|---|---|---|
+| present | a press on the lens, one creature targeted | the tag comes up in hairline with the name, a tone line runs under it | `draw` |
+| hold | PF2e's answer to that press (Effect: Aim is on) | the slab wipes in from the left and snaps (`HOLD.snap`); the lens takes the face, its ticks closing as it is pulled in a hair | `hold` |
+| refused | no target, several, or no effect | the press is denied; a tag in flight shakes, says No mark, goes | `loose` |
+| loose | the round is fired while aimed (once per Aim) | the slab drains, the lens's ticks spring off; the name stays, in hairline, until SF2e ends the effect | `loose` |
+| deed | One Shot, One Kill armed | its slab is struck into the press | `deed` |
+| kill (hero) | a Strike's damage that carried the deed has landed (the watcher, after the dice), on the character's own rail | for one splash length (720 ms) the deed breaks out of the rail: a band of ink cut on the 115° cut wipes in with ONE SHOT, the deed's slab slams down onto it at many times its size, a paper hairline slices it on its cut, the top is thrown with shards and a ring, ONE KILL stamps on a paper tag, and it all folds back into the press (`kits/deed.mjs` DEED_HERO) | `slam`, `cut`, `stamp` |
+| cut | the deed put away by hand | a hairline crosses it on the cut and its top slides off | `cut` |
+
+Aim's benefit is not spent by a shot (it lasts until the next turn), so only
+the breath is: whether one was let go is the host's memory per effect
+(`aimLoose`), never stored. The press presents and PF2e's answer commits, as
+the breech's: a diff never fills the tag (`aimHold` filters the `aim` beat,
+and the rail's redraw is held while a press is in flight). PF2e leaves the
+deed's toggle on, so the watcher turns it off after the dice of a Strike's
+damage that carried `one-shot-one-kill` (`deedSpends`), on one client; every
+client hears it first (`onDeedSpent`), and the host plays the hero only on that
+character's own rail (never the stream login), holding its redraw for the
+length (`heroUntil`) and dropping the diff's `cut` that follows. To
+see it: `?kit=chamber`, A aims, B fires, Z ends the Aim (the next turn),
+`&aimed=1&deed=1&loosed=1` for stills, `&hold=present` for the press in
+flight, `&targets=0`, `&failaim=1`, `&dice=` (ms before the deed is spent).
+
+**Marking a quarry is a hero beat that collapses into the gauge's quarry slot**
+(draft, 2026-11-30; `kits/mark.mjs`, `kits/view.mjs` QUARRY and QHERO). At
+rest the slot is the readout. The face is the target's token image drawn as a
+background (an image that fails leaves the reticle), and the name is the one
+this player may say (`host.nameOf`; a hidden name reads Target). Marking stays
+one press on the empty reticle. On PF2e's answer the slot's own parts break out
+above the rail for one `--gl-d-splash` (`HERO`): a red slash, the face in a
+slab on the 115° cut, a large reticle closing on it, the QUARRY tag stamped
+large with the name under it, and a ring; then everything collapses into the
+slot's reticle and the slot's commit plays. CSS only, no WebGL.
+
+| Step | What starts it | What plays | Sound |
+|---|---|---|---|
+| present | a press with one creature targeted | the slot takes the target: a tone hairline round it, the reticle open over the face, the name dim (`PRESENT`) | `card` |
+| hero | PF2e has the effect (`commitMark`, from the answer to the press) | above the rail: slash and slab (to `HERO.slash`), the reticle closes (to `HERO.stamp`), QUARRY stamps and the ring goes out, then the collapse (from `HERO.collapse`) | `slash`, then `pin` at the stamp |
+| commit | the collapse reaching the slot | the cut wipes across the slot in the tone, the reticle closes, the tag stamps and the gauge nudges (`MARK.stamp` of `--gl-d-move`) | (none after a hero) |
+| deny | the press with none or several targeted | the slot shakes and says "Target one creature" in the tone (`DENY`) | `deny` |
+| refused | the effect was not made | the presented target goes back out of the slot; no hero | `deny` |
+| unmark | the quarry effect is gone (any client) | the reticle springs open, the tag is gone | `unpin` |
+
+A mark from the sheet, a macro or another client plays the slot's commit at
+once, with no hero: the hero is the answer to this player's own press. While a mark stands the host's `marking` is drawn into the kit
+(`o.kit.marking`), the rail's redraw is held (`markBusy`) and the diff's
+`mark` is dropped, so only the answer to the press commits it. To see it:
+`?kit=quarry` (played on a stand-in slayer, `KIT_SLAYER`): press the reticle
+or Q, Y cycles the targets (`&targets=0|1|2`), `&hidden=1`, `&broken=1`,
+`&marked=1`, `&fail=1`, `&lag=`, `&stage=present|pin|deny|refused` for a still.
 
 **A weapon under PF2e's own ammunition** (it has `system.ammo.capacity`) reloads
 through the chamber's panel even while PF2e Ranged Combat runs, since PF2e's
@@ -520,17 +608,97 @@ them off the character. A shift (`formPatch`) writes only `FORM_FIELDS`
 `magical`. The weapon's id, runes and every rule pointing at it (an ikon)
 survive, which a copy would not do.
 
+**Panache is the gauge's readout at rest and a hero beat when PF2e answers**
+(draft, 2026-11-30; `kits/panache.mjs`, `kits/flame.mjs`, kits/view.mjs
+PANACHE and PANACHE_HERO). At rest it is the rail's own parts: the flame press
+carries a tone slab cut on the 115° line (`.gph-kfill`), the whole press
+while Panache is full, a stub under the glyph with its turn stamped on it
+(`1`) while it is brief, so the two read apart at rest. Precise Strike's
+numeral rolls in a window (`.gph-kroll`). The finishers are a count chip on
+the gauge (lit while one is armed) that opens the finishers' drawer, where
+every finisher is named in full and armed with one press: the gauge is a
+fixed width and a name on it would be cut short.
+
+The big moments are hero beats (the owner, RULES 11): for under a second
+they break out of the rail as the gauge's parts at size (`.gph-panhost`, a
+600 × 210 box over the gauge): a type slab stamped on the cut with one
+overshoot, the flame standing at size in its wick, Precise's numeral rolling
+in at size, then the whole of it collapses into the gauge, which lands in its
+new state. Scaled to the moment: a finisher that hits is the biggest, Panache
+catching full a medium one, the brief flame a small one, and the rest stay on
+the gauge.
+
+| Moment | What starts it | Length | What plays | Sound |
+|---|---|---|---|---|
+| full | `ignite`, not brief | splash, 720 ms | the strike runs the press, the flame catches at size above the gauge, PANACHE stamps with Precise `+N`, a tone ring; the hero collapses and the flame comes home to the glyph's wick | `strike`, `catch`, `panache-stamp` |
+| brief | `ignite`, brief | reveal, 620 ms | the same, smaller: PANACHE with `1 Turn` stamped beside it; the gauge lands on its stub | `strike`, `catch-low` |
+| stoke | `stoke` (a brief flame made full) | move, 420 ms | on the gauge: the stub fills to the whole slab | `stoke` |
+| release | `spend`, a finisher's damage | slow, 920 ms | the press jets, two tone slashes leave the gauge across the rail and the flame's tongue flies to the stamp; FINISHER stamps with the finisher's full name and Precise; the cut takes the gauge's slab and the hero's flame; the hero collapses | `flare`, `finisher`, `snuff` |
+| lost | `spend`, a finisher that missed | move, 420 ms | on the gauge: the cut wipes it out, smoke | `snuff` |
+| gutter | `spend`, anything else | move, 420 ms | on the gauge: the stub drains back, smoke | `gutter` |
+
+The timing is one table (`PANACHE_BEATS`): `kits/flame.mjs` writes it on the
+gauge and the hero as `--gph-p<step>` with the moment as `data-pan`, the
+shader is driven from `flameFrame`, and `kitCues` times the sounds from the
+same rows. The one effect is a WebGL2 canvas over the gauge and the hero's
+box, drawn only during a moment: the glyph-sized flame clipped to the press,
+the strike's hairline and the smoke; on a hero beat the same flame at size,
+coming home to the wick, a finisher's tongue and the stamp's ring. At rest it
+is hidden and clear. It is registered with `Surfaces`, claims motion only
+while it draws, and is shed through `SHED_ORDER`: `flame` (the hero stamps
+with a flat flame of the rail's own), then `hero` (the gauge plays its moment
+alone). Why Panache went out is read on every client from the finisher's own
+chat message (`spendCause`); the finisher the hero names is the one armed in
+the kit before the spend (`mo.kitWas`). It plays only on the character's own
+rail (`host.panacheFor`), never the GM's, another player's or the stream
+login's, and stands down while Critical's cut-in is up. To see it:
+`?kit=panache` (keys 1–5, A; `&play=full|brief|stoke|release|lost|gutter`,
+`&seek=`, `&noflame=1`; `&noshed=1` holds the flame and the hero against the
+frame budget, which headless Chrome sheds).
+
 **Panache is written by one client**, after the dice land: the first active
 player owner of the character, else the active GM (`writesFor`), and never
 the stream login. A success lights it, a failure that is not critical lights
 it until the end of the next turn, and a finisher's damage roll (or its
 miss) spends it.
 
+**The monk's instrument** (draft, 2026-11-30; `kits/monk.mjs`,
+`kits/monk-hero.mjs`, `kits/view.mjs` MONK and STANCES). On the gauge: the
+stance's slab, the qi pips, the Stunning Blows chip and the Flurry press with
+its two Strike slots. The stance slab opens the stances drawer: a slab per
+stance the character knows, the held one tagged HELD. A press presents a
+stance (its slab lifts, `stancesBusy` holds the redraw) and PF2e's answer
+stamps it; a refusal backs out. Flurry arms its two slots, and each fills
+only once its own Strike's message is posted and its dice have landed
+(`diceSettled`); the degree shows only where the echo's rule allows
+(`degreeShown`). The hero beats (a stance, Flurry, a landed Stunning Blows,
+each Strike's slash) are `MonkHero`, on this screen only, with a WebGL burst
+shed through `burst` and a CSS ring under it. Nothing of a creature struck is
+read or drawn. To see it: `?kit=monk` (S the drawer, Shift+F a Flurry, Q/W
+qi; `&hits=2|1|0`, `&letgo=0|1`, `&dice=`, `&stun=0`).
+
+**Reaper's forms and spark** (draft, 2026-11-30; `kits/shift.mjs`,
+`kits/spark.mjs`, `kits/hero.mjs`, `kits/burst.mjs`, `kits/view.mjs`
+FORMSHIFT and SPARKLIST). A shifting weapon's forms are a rail drawer over
+the strike row's form cell: a slab reading the form in hand, with a glyph built
+from the form's own PF2e fields (group, damage type, die, reach), and a row per
+captured form. The arrows, the wheel or a press move the selection; Enter or
+Shift presents it, and PF2e's answer plays the shift on the slab (`SHIFT`).
+The divine spark moves on the gauge: a press on another ikon presents (corner
+ticks close on it), PF2e's answer (Shift Immanence, once a round in an
+encounter) runs the diamond across and seats it (`SEAT`); a transcendence lets
+the spark loose. Both hold the redraw through `breechBusy` while in flight. The
+hero beat (`RHERO`, `HERO_KINDS`: spark smallest, form bigger, transcendence
+biggest) plays from the press that asked, with a WebGL ring (`KitBurst`,
+registered with `Surfaces`, shed first) or a CSS ring. Reaper keeps violet.
+To see it: `?kit=ikons` (M a new round; `&panel=forms|spark&sel=&stage=present`,
+`&loose=1`, `&combat=1`).
+
 **Sounds and beats.** `kits/moments.mjs` `kitMoments(was, now)` decides the
 beats from the model difference, like every rail moment. Each beat adds
 `is-<beat>` to the gauge (`drive.mjs` `kitBeat`) and plays its sounds
-(`kitCues`: `assets/pf2e-rail/kits/<beat>.wav`, and a beat's steps, such as
-the reload's `settle`) locally at the client setting `ph.kitVolume`, mixed by
+(`kitCues`: `assets/pf2e-rail/kits/<beat>.wav`, or the step it is aliased to in
+`KIT_ALIAS`, and a beat's steps, such as the reload's `settle`) locally at the client setting `ph.kitVolume`, mixed by
 `KIT_LEVELS`. The sounds were made with earshot (CREDITS.md).
 
 `node tools/pf2e-kits-check.mjs` drives the readers with fake characters

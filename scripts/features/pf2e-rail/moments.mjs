@@ -26,6 +26,7 @@
  */
 import * as D from "./drive.mjs";
 import { formChange, kitCues, kitMoments } from "./kits/moments.mjs";
+import { panacheKind } from "./kits/panache.mjs";
 
 /** "dying" / "dead" while a player's own rail is down, else "". */
 export const downOf = (m) => (m && m.role !== "gm" && (m.plinth?.dead || m.plinth?.dying) ? (m.plinth.dead ? "dead" : "dying") : "");
@@ -64,6 +65,7 @@ export function momentsOf(was, now, { fresh = false } = {}) {
   const d0 = was.plinth?.dying?.value, d1 = now.plinth?.dying?.value;
   if (Number.isFinite(d0) && Number.isFinite(d1) && d0 !== d1 && !now.plinth?.dead) out.dying = { from: d0, to: d1 };
   out.kit = kitMoments(was.kit, now.kit, formChange(was, now));
+  if (out.kit?.length) out.kitWas = was.kit ?? null;
   return out;
 }
 
@@ -73,8 +75,14 @@ export function momentsOf(was, now, { fresh = false } = {}) {
  * echoed roll), or a function that finds it — asked only when a point was
  * spent, so a refresh that moved nothing queries nothing. `sound` plays a
  * kit beat's sound (the host's; the preview's logs it).
+ *
+ * `panache` is the gauge's Panache instrument (kits/flame.mjs), handed in only
+ * on the character's own rail, never the GM's or the stream's. `kit` is the
+ * kit now drawn (the one before rides `mo.kitWas`), `t` the localizer, `cause` why Panache went out (kits/panache.mjs spendCause;
+ * asked only on a spend). When the instrument plays the beat it is the long
+ * form; otherwise the gauge plays its short beat.
  */
-export function playMoments(root, mo, { light = null, heroAt = null, sound = null } = {}) {
+export function playMoments(root, mo, { light = null, heroAt = null, sound = null, panache = null, kit = null, t = (k) => k, cause = null } = {}) {
   if (!root || !mo) return;
   if (mo.ignite) D.ignite(root);
   if (mo.light) light?.play(root, mo.light, { tone: mo.tone });
@@ -85,7 +93,9 @@ export function playMoments(root, mo, { light = null, heroAt = null, sound = nul
   /* a kit beat's steps sound when they land: timers, never frames, so a
      reload heard from a background tab is still in time */
   for (const beat of mo.kit ?? []) {
-    const { long = false, ms = 0, wait = 0 } = D.kitBeat(root, beat) ?? {};
-    for (const [id, at] of kitCues(beat, { long })) { if (wait + at * ms > 0) setTimeout(() => sound?.(id), wait + at * ms); else sound?.(id); }
+    const kind = kit?.id === "panache" ? panacheKind(beat, kit, beat === "spend" ? (typeof cause === "function" ? cause() : cause) ?? "gutter" : null) : null;
+    const up = kind && panache ? panache.play(root, kind, { kit, was: mo.kitWas ?? null, t }) : null;
+    const { long = false, ms = 0, wait = 0 } = up ? { long: true, ms: up.ms } : D.kitBeat(root, beat) ?? {};
+    for (const [id, at] of kitCues(beat, { long, kind })) { if (wait + at * ms > 0) setTimeout(() => sound?.(id), wait + at * ms); else sound?.(id); }
   }
 }

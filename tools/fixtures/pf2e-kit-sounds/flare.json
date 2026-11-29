@@ -1,0 +1,5 @@
+{"name": "flare", "says": "one short breath of fire through a slot", "space": "dry",
+ "layers": [
+  {"sound": "fire/whoosh", "cut": [0.18, 0.5], "pitch": 2, "fade_in": 0.01, "fade_out": 0.12, "gain": 0},
+  {"sound": "whoosh/airy", "cut": [0.05, 0.3], "pitch": -2, "gain": -9, "fade_out": 0.1}
+ ], "dur": 0.34}

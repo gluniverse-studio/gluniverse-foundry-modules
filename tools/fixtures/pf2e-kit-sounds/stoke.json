@@ -1,0 +1,4 @@
+{"name": "stoke", "says": "a flame growing, a short breath", "space": "dry",
+ "layers": [
+  {"sound": "fire/whoosh", "cut": [0.05, 0.5], "pitch": -1, "fade_in": 0.12, "fade_out": 0.16, "gain": 0, "lowpass": 4000}
+ ], "dur": 0.48}

@@ -39,10 +39,13 @@ import { CALL_LIFE, CALL_MODES, answersCall, callModel, callRecipients, callTarg
 import { DEGREE_KEYS, degreeOf } from "../../core/pf2e-degree.mjs";
 import { emitSocket, onSocket } from "../../core/socket.mjs";
 import { RailLight } from "./light.mjs";
+import { PanacheFlame } from "./kits/flame.mjs";
+import { spendCause } from "./kits/panache.mjs";
+import { KitBurst } from "./kits/burst.mjs";
 import { momentsOf, playMoments } from "./moments.mjs";
 import { artSrc, costOf, restFrame, readGM, readPlayer, SKILLS, withSkills } from "./read.mjs";
 import { Turn, economyOf, turnKey, upNext } from "./turn.mjs";
-import { answers, echoOf } from "./echo.mjs";
+import { answers, echoOf, echoVisible } from "./echo.mjs";
 import { combatOf, isTurnOf, subjectOf } from "./subject.mjs";
 import { actionPeek, effectRows, inventoryRows, itemPeek, macroSlots, spellPeek, strikePeek } from "./peeks.mjs";
 import { FLAGS, SETTINGS, setting } from "./settings.mjs";
@@ -52,9 +55,10 @@ import { mayRead as scaleMayRead, scaleFor, setting as scaleSetting } from "../p
 import { railScale, scalePeek } from "../pf2e-scale/view.mjs";
 import { SCALE_HOOK, SETTINGS as SCALE_SETTINGS } from "../pf2e-scale/const.mjs";
 import { metagame } from "../pf2e-odds/observe.mjs";
-import { kitPress, playKitSound } from "./kits/act.mjs";
+import { kitPress, playDeedHero, playKitSound } from "./kits/act.mjs";
 import { KITPANEL } from "./kits/view.mjs";
-import { chamberOf, formsOf } from "./kits/read.mjs";
+import { MonkHero } from "./kits/monk-hero.mjs";
+import { aimed, chamberOf, formsOf } from "./kits/read.mjs";
 
 /** PF2e Ranged Combat is running and offers its Reload action. */
 const rangedCombat = () => !!(game.modules.get("pf2e-ranged-combat")?.active && typeof game.pf2eRangedCombat?.reload === "function");
@@ -127,8 +131,24 @@ export class RailHost {
     /* the kit panel that is open, the round each character loaded last (the
        breech opens on it), and whether a load is waiting on PF2e */
     this.kitPanel = null;
+    /* characters whose spark a transcendence let loose: the next move is
+       free (kits/act.mjs); local, never stored */
+    this.sparkLoose = new Set();
+    /* the spark's move in flight on the gauge ({ stage, to }), or null */
+    this.sparkMove = null;
     this.lastRound = new Map();
     this.kitBusy = false;
+    /* Aim in flight (kits/hold.mjs), and the Aim effect whose held breath
+       a shot let go, by actor id (never stored) */
+    this.aimHold = null;
+    this.aimLoose = new Map();
+    /* the deed's hero beat: until when it holds the redraw, and when it played */
+    this.heroUntil = 0;
+    this.deedAt = 0;
+    /* a mark standing in the quarry slot (kits/mark.mjs) */
+    this.marking = null;
+    /* where the monk's Flurry slots stand (kits/monk.mjs FLURRY_STEPS), or null */
+    this.kitFlurry = null;
     this.peek = null;
     this.fs = { open: false, query: "", sel: 0, settled: false };
     /* a check the GM calls for (calls.mjs): the GM's DC, how the roll is
@@ -150,6 +170,10 @@ export class RailHost {
     this.hovered = null;
     this.wheelAt = 0;
     this.light = new RailLight();
+    /* Panache's instrument on the gauge (kits/flame.mjs): moves for a beat */
+    this.panache = new PanacheFlame();
+    /* the hero beat's burst (kits/burst.mjs), one canvas per HUD */
+    this.burst = new KitBurst();
   }
 
   /* ── lifecycle ──────────────────────────────────────────────── */
@@ -192,7 +216,12 @@ export class RailHost {
     this.tipObs?.disconnect();
     this.hoverToken(null);
     this.light.dispose();
+    this.monkHeroes?.dispose();
     this.light = new RailLight();
+    this.panache.dispose();
+    this.panache = new PanacheFlame();
+    this.burst.dispose();
+    this.burst = new KitBurst();
     this.el?.remove();
     this.el = null;
     this.dock(false);
@@ -441,6 +470,7 @@ export class RailHost {
     if (!subj) { this.clear(); return; }
     const model = await this.readNow(subj);
     if (gen !== this.gen || !this.el) return;
+    if (model.kit) model.kit = aimed(model.kit, { markOf: (u) => this.markOf(u), loose: this.aimLoose.get(subj.actor?.id) ?? null });
     const key = `${subj.role}:${subj.actor?.uuid ?? ""}`;
     this.subj = subj;
     if (key !== this.subjectKey) {
@@ -449,7 +479,7 @@ export class RailHost {
       /* The GM's stat block stays open from creature to creature: reading
          one after another is what it is for. */
       if (!(this.open.drawer === "party" || (this.open.drawer === "statblock" && model.creature))) this.open.drawer = null;
-      this.peek = null;
+      this.peek = null; this.marking = null;
       this.model = model;
       this.render({ arrive: true });
     } else {
@@ -459,14 +489,27 @@ export class RailHost {
       /* a load in flight on the breech is seated by PF2e's own answer to
          that press (kits/act.mjs), never by a diff that cannot say whose
          round it was; the gauge's beat plays when the breech lands */
-      if (this.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "load" && b !== "unload");
-      playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound });
+      if (this.breechBusy && mo.kit?.length) { const own = this.busyBeats(); mo.kit = mo.kit.filter((b) => !own.has(b)); }
+      /* an Aim in flight is settled by PF2e's answer to that press too */
+      if (this.aimHold && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "aim");
+      /* the deed the hero just spent is not cut a second time by the diff */
+      if (Date.now() - this.deedAt < 3000 && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "cut");
+      /* the shot let the held breath go: remembered for this Aim only */
+      if (mo.kit?.includes("loose") && model.kit?.aim?.effect) { this.aimLoose.set(subj.actor?.id, model.kit.aim.effect); model.kit.aim.loosed = true; if (!this.held && this.model === model) this.render(); }
+      /* so is a mark standing in the quarry slot (kits/act.mjs commitMark) */
+      if (this.markBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "mark");
+      /* …and a stance presented in the drawer is stamped by PF2e's answer */
+      if (this.stancesBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "stance");
+      playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound, ...this.panacheFor(model) });
     }
     this.fresh = false;
   }
 
   clear() {
     this.model = this.prev = null; this.subjectKey = null; this.subj = null;
+    /* a kit drawer in flight (a reload, a form change) dies with the rail, so
+       its queued cues and its landing find no open panel */
+    this.open.drawer = null; this.kitPanel = null;
     this.hoverToken(null);
     if (this.el) this.el.innerHTML = "";
     this.dock();
@@ -484,14 +527,18 @@ export class RailHost {
   compose() {
     const m = this.model;
     const o = { ...m, ...(m.util ? { util: { ...m.util, open: this.open.drawer } } : {}) };
+    if (this.marking && o.kit?.id === "quarry") o.kit = { ...o.kit, marking: this.marking };
     if (o.deck && m.sk) o.deck = withSkills(o.deck, m.sk, { mode: m.mode ?? "encounter", map: m.turnbar?.map ?? 0, t });
     const call = this.subj?.role !== "gm" && this.subj?.actor?.isOwner ? callModel(this.calls.in, this.subj.actor, { name: checkName, now: Date.now() }) : null;
     /* the arrival plays on the first draw of a call and never on a redraw */
     if (call) { o.call = { ...call, fresh: this.calls.fresh === call.id }; this.calls.fresh = null; }
     const out = this.subj?.role === "gm" ? this.outNow() : null;
     if (out) o.calling = { name: out.name, n: out.n, of: out.of };
+    if (this.aimHold && o.kit) o.kit = aimed(o.kit, { hold: this.aimHold });
     if (this.fs.open && m.sk) o.overlay = V.FINDER(this.finder(), t);
     else if (this.open.drawer) { const d = this.drawer(this.open.drawer); if (d) o.overlay = V.DRAWER(d); }
+    /* Flurry's slots are drawn where they stand, so a redraw mid-Flurry keeps them */
+    if (o.kit?.id === "monk") o.kit = { ...o.kit, flurryAt: this.kitFlurry ?? null };
     return o;
   }
 
@@ -520,12 +567,28 @@ export class RailHost {
     /* …and one still waiting to open would open on a node no longer drawn */
     else if (this.el.querySelector("[data-tooltip-text]:hover")) game.tooltip?.clearPending?.();
     this.hoverToken(null);
+    /* a hero beat still playing is carried over, for the same character only */
+    const was = this.root, same = this.drawnSubject === this.subjectKey;
+    this.drawnSubject = this.subjectKey;
+    const heroes = was && same ? [...was.querySelectorAll(":scope > .gph-rhero")] : [];
+    for (const h of heroes) h.remove();
     this.el.innerHTML = V.RAIL(this.compose(), t);
     const root = this.root;
+    if (heroes.length) { const box = document.createElement("div"); box.append(...heroes); D.carryKitHero(box, root); }
     this.light.attach(root);
+    this.panache.attach(root);
+    this.monkHeroes?.attach(root);
+    this.burst.attach(root);
     if (arrive) { root.classList.add("is-arriving"); setTimeout(() => root.classList.remove("is-arriving"), D.token(root, "--gl-d-cinematic", 900)); }
     if (this.open.drawer && !this.fs.open) D.placeDrawer(root);
+    this.drawnDrawer = D.drawerAgain(root, this.open.drawer && !this.fs.open ? `${this.open.drawer}:${this.kitPanel?.panel ?? ""}` : null, this.drawnDrawer);
     if (this.breechOpen && !this.fs.open) D.bindBreech(root, { onSel: (id) => { if (this.kitPanel) this.kitPanel.sel = id; }, sound: playKitSound });
+    if ((this.formsOpen || this.sparkOpen) && !this.fs.open) D.bindKitList(root, { onSel: (id) => { if (this.kitPanel) this.kitPanel.sel = id; }, sound: playKitSound });
+    /* the spark's gauge is redrawn from the model: a move in flight, or a
+       spark a transcendence let loose, is put back on it */
+    const loose = this.sparkLoose.has(this.subj?.actor?.id);
+    if (this.sparkMove) D.sparkStage(root, this.sparkMove.stage === "seat" ? "present" : this.sparkMove.stage, { to: this.sparkMove.to, free: this.sparkMove.free });
+    else if (loose) D.sparkStage(root, "loose");
     if (this.fs.open) this.settleFinder();
     /* a peek redrawn under a resting pointer stays where it stood: risen
        again it slides a row down, onto the press beside the one aimed at */
@@ -547,15 +610,40 @@ export class RailHost {
       D.drive(root, S.liveOf(next), { raised: t("GLRAIL.shield.raised"), raise: t("GLRAIL.shield.raise") });
       if (S.tookHit(this.prev.vitals ?? this.prev.creature, next.vitals ?? next.creature)) D.flinch(root);
       this.model = this.prev = next;
-    } else if (this.breechBusy) {
+    } else if (this.markBusy) {
+      /* a mark standing keeps its slot: the rail takes the quarry when it lands */
+      this.model = next; this.held = true;
+    } else if (this.breechBusy || this.aimHold || Date.now() < this.heroUntil) {
       /* a load in flight keeps its breech: the cartridge on its way to the
          chamber may be the last of its stack, which PF2e is deleting */
+      this.model = next; this.held = true;
+    } else if (this.stancesBusy) {
+      /* a stance presented or stamping: the drawer is not redrawn under it
+         (a redraw would restart the stamp) */
       this.model = next; this.held = true;
     } else { this.model = next; this.render(); }
   }
 
-  /** A load is in flight on the open breech (fed or seating). */
-  get breechBusy() { const s = this.breechOpen?.stage; return s === "feed" || s === "seat"; }
+  /** A mark is standing in the quarry slot (presented, committing, refused or denied). */
+  get markBusy() { return !!this.marking; }
+
+  /** A kit object's move is in flight: a load on the open breech (fed or
+   *  seating), a form change on the forms drawer, the spark's move on the
+   *  gauge. The rail's redraw waits for it to land or back out. */
+  /** The beats the move in flight answers itself, each against its own move:
+   *  a form changed from the sheet during a spark move still plays. */
+  busyBeats() {
+    const s = this.breechOpen?.stage, f = this.formsOpen?.stage, out = new Set();
+    if (s === "feed" || s === "seat") { out.add("load"); out.add("unload"); }
+    if (f === "present" || f === "shift") out.add("morph");
+    if (this.sparkMove) out.add("spark");
+    return out;
+  }
+
+  get breechBusy() {
+    const s = this.breechOpen?.stage, f = this.formsOpen?.stage;
+    return s === "feed" || s === "seat" || f === "present" || f === "shift" || !!this.sparkMove;
+  }
 
   /** Draw what a load in flight held back, once it has landed or backed out. */
   flushHeld() { if (this.held) { this.held = false; this.render(); } }
@@ -592,14 +680,25 @@ export class RailHost {
 
   /* ── class kits (kits/) ─────────────────────────────────────── */
 
+  /** What playMoments needs to play Panache's instrument: only on the
+   *  character's own rail (a player's, never the GM's view of a creature),
+   *  with why Panache went out read from the finisher's own chat message,
+   *  which this client already holds. */
+  panacheFor(model) {
+    const actor = this.subj?.actor;
+    if (this.subj?.role === "gm" || !actor?.isOwner || model?.kit?.id !== "panache") return {};
+    return { panache: this.panache, kit: model.kit, t, cause: () => spendCause(game.messages?.contents?.slice(-8) ?? [], actor.id, { visible: (m) => echoVisible(m, { userId: game.user.id, stream: this.stream }) }) };
+  }
+
   /** Open a kit's panel as the drawer: `ammo`, `trophies`, `medic`, or a
    *  weapon's `forms` (with the strike it is on). The chamber's is the
    *  breech, which rises from the gauge with the bolt drawn back. */
-  openKit(panel, strike = null) {
+  openKit(panel, strike = null, { sel = null, stage = null } = {}) {
     const same = this.open.drawer === "kit" && this.kitPanel?.panel === panel && this.kitPanel?.strike === strike;
     this.fs.open = false; this.peek = null;
-    this.kitPanel = same ? null : { panel, strike, fresh: true, sel: panel === "ammo" ? this.lastRound.get(this.subj?.actor?.id) ?? null : null };
+    this.kitPanel = same ? null : { panel, strike, fresh: true, stage, sel: sel ?? (panel === "ammo" ? this.lastRound.get(this.subj?.actor?.id) ?? null : null) };
     this.open.drawer = same ? null : "kit";
+    /* the breech rises with its own sound; a drawer opens as the rail's do */
     if (!same && panel === "ammo") playKitSound("breech");
     return this.render();
   }
@@ -622,8 +721,9 @@ export class RailHost {
     if (p.panel === "forms") {
       const weapon = list(actor.system?.actions)[+(p.strike ?? this.model?.kit?.form?.strike)]?.item;
       const forms = weapon ? formsOf(weapon) : null;
-      return KITPANEL(this.model?.kit ?? null, "forms", t, { forms });
+      return KITPANEL(this.model?.kit ?? null, "forms", t, { forms, shift: { sel: p.sel, stage: p.stage ?? null } });
     }
+    if (p.panel === "spark") return KITPANEL(this.model?.kit ?? null, "spark", t, { spark: { sel: p.sel, loose: this.sparkLoose.has(actor.id) } });
     /* the chamber's panel is the pressed reload weapon's, kit or not */
     if (p.panel === "ammo") {
       const ch = chamberOf(actor, p.strike);
@@ -632,15 +732,64 @@ export class RailHost {
       return ch ? KITPANEL({ ...ch, tone: this.model?.kit?.id === "chamber" ? this.model.kit.tone : "info" }, "ammo", t, { breech }) : null;
     }
     const kit = this.model?.kit;
+    if (p.panel === "stances") return KITPANEL(kit ? { ...kit, flurryAt: this.kitFlurry } : null, "stances", t, { stances: { sel: p.sel, stage: p.stage ?? null } });
     return KITPANEL(kit, p.panel, t);
   }
 
   /* ── the breech (kits/breech.mjs) ───────────────────────────── */
 
   get breechOpen() { return this.open.drawer === "kit" && this.kitPanel?.panel === "ammo" ? this.kitPanel : null; }
+  /** The open forms drawer, and the open spark list. */
+  get formsOpen() { return this.open.drawer === "kit" && this.kitPanel?.panel === "forms" ? this.kitPanel : null; }
+  get sparkOpen() { return this.open.drawer === "kit" && this.kitPanel?.panel === "spark" ? this.kitPanel : null; }
+
+  /* ── marking (kits/mark.mjs) ──────────────────────────────── */
+
+  /** Draw the quarry slot in a stage of a mark (`present` with the target's
+   *  card, or `deny`); returns the mark, which kits/act.mjs carries on. */
+  presentMark({ stage = null, card = null } = {}) {
+    if (!this.model?.kit || this.model.readonly || this.model.folded) return null;
+    this.marking = { at: Date.now(), stage, card };
+    this.render();
+    return this.marking;
+  }
+
+  /** The mark `p` is over: the slot is the model's again. */
+  endMark(p) { if (p && this.marking === p) { this.marking = null; this.held = false; this.render(); } }
+
+  /* ── the monk's instrument (DRAFT; kits/monk.mjs) ───────────── */
+
+  get stancesOpen() { return this.open.drawer === "kit" && this.kitPanel?.panel === "stances" ? this.kitPanel : null; }
+  /** A stance is presented or stamping in the drawer (kits/act.mjs). */
+  get stancesBusy() { return !!this.stancesOpen?.stage; }
+  /** May this viewer see a roll's degree (the echo's rule)? */
+  degreeShown(message) { return !this.stream && echoVisible(message, { userId: game.user.id, stream: this.stream }) && (seesTruth() || metagame("results")); }
+
+  /** A class kit's hero beat (kits/monk-hero.mjs), on this screen only: never on
+   *  the stream login. */
+  monkHero(beat, words) { if (this.stream || !this.root) return 0; this.monkHeroes ??= new MonkHero(); return this.monkHeroes.play(this.root, beat, words); }
 
   /** A beat played from a press rather than a change of state (Flurry). */
   beat(name) { D.kitBeat(this.root, name); }
+
+  /** One Shot, One Kill was spent by `actor`'s hit: its hero beat, on this
+   *  rail only if it is that character's (the watcher is not wired on the
+   *  stream login). */
+  deedSpent(actor, message = null) {
+    if (this.stream || !actor || this.subj?.role === "gm" || this.subj?.actor?.id !== actor.id) return;
+    /* a damage roll this viewer may not see does not say it hit */
+    if (message && !echoVisible(message, { userId: game.user.id, stream: this.stream })) return;
+    playDeedHero(this, this.model?.kit);
+  }
+
+  /** Aim's mark as this viewer may see it: the token's art and its name as
+   *  this viewer may say it, or null. */
+  markOf(uuid) {
+    try {
+      const doc = fromUuidSync(uuid);
+      return doc ? { name: nameFor(doc, doc.actor), img: doc.texture?.src ?? doc.actor?.img ?? null } : null;
+    } catch { return null; }
+  }
 
   /** A token's name as this viewer may say it. */
   nameOf(tk) { try { return nameFor(tk.document ?? tk, tk.actor); } catch { return ""; } }

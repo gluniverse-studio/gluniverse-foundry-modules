@@ -20,9 +20,16 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as KR from "../scripts/features/pf2e-rail/kits/read.mjs";
 import * as KV from "../scripts/features/pf2e-rail/kits/view.mjs";
-import { KIT_BEATS, KIT_SOUNDS, KIT_STEPS, formChange, kitCues, kitMoments } from "../scripts/features/pf2e-rail/kits/moments.mjs";
-import { DRUM, RELOAD, STAGES, drumIndex, drumOffset, drumPose, drumRest } from "../scripts/features/pf2e-rail/kits/breech.mjs";
-import { KIT_SNIPER } from "./pf2e-rail-fixtures.mjs";
+import { KIT_BEATS, KIT_SOUNDS, KIT_STEPS, formChange, heroCues, kitCues, kitMoments } from "../scripts/features/pf2e-rail/kits/moments.mjs";
+import { RACK, RELOAD, STAGES, rackAfter, rackBack, rackPage, rackStep } from "../scripts/features/pf2e-rail/kits/breech.mjs";
+import { DENY, HERO, MARK, MARK_STAGES, PRESENT } from "../scripts/features/pf2e-rail/kits/mark.mjs";
+import { KIT_SLAYER, KIT_SNIPER } from "./pf2e-rail-fixtures.mjs";
+import { FLURRY_STEPS, MONK, STANCE_STAGES } from "../scripts/features/pf2e-rail/kits/monk.mjs";
+import { SHIFT, HEAD, headOf, headPlates } from "../scripts/features/pf2e-rail/kits/shift.mjs";
+import { SEAT } from "../scripts/features/pf2e-rail/kits/spark.mjs";
+import { RHERO, HERO_KINDS, heroModel, heroMarkup } from "../scripts/features/pf2e-rail/kits/hero.mjs";
+import { BURSTS, BURST_BOX } from "../scripts/features/pf2e-rail/kits/burst.mjs";
+import { SHED_ORDER } from "../scripts/features/pf2e-rail/const.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const read = (p) => readFileSync(ROOT + p, "utf8").replace(/\r\n/g, "\n");
@@ -41,7 +48,7 @@ const seen = new Set();
 const t = (k, d) => { seen.add(k); let s = lang[k] ?? `‹${k}›`; if (d) for (const [a, b] of Object.entries(d)) s = s.replaceAll(`{${a}}`, String(b)); return s; };
 const loc = (k) => `L:${k}`;
 const DIR = "scripts/features/pf2e-rail/kits/";
-const src = Object.fromEntries(["read.mjs", "view.mjs", "moments.mjs", "act.mjs", "breech.mjs"].map((f) => [f, read(DIR + f)]));
+const src = Object.fromEntries(["read.mjs", "view.mjs", "moments.mjs", "act.mjs", "breech.mjs", "mark.mjs", "monk.mjs", "shift.mjs", "spark.mjs", "hero.mjs", "burst.mjs"].map((f) => [f, read(DIR + f)]));
 const host = read("scripts/features/pf2e-rail/host.mjs");
 
 /* ══ fake characters ═══════════════════════════════════════════════════ */
@@ -96,7 +103,7 @@ const spectre = (marked) => char({
 
 /* Vital: a monk in Tiger Stance, with qi and Battle Medicine. */
 const vital = (inStance) => char({
-  actions: [act("fl", "flurry-of-blows"), act("ti", "tiger-stance", { name: "Tiger Stance", system: { traits: { value: ["stance"] } } }), act("bm", "battle-medicine")],
+  actions: [act("fl", "flurry-of-blows"), act("ti", "tiger-stance", { name: "Tiger Stance", system: { traits: { value: ["stance"] } } }), act("cr", "crane-stance", { name: "Crane Stance", system: { traits: { value: ["stance"] } } }), act("bm", "battle-medicine")],
   effects: inStance ? [fx("st", "stance-tiger-stance")] : [],
   focus: { value: 2, max: 3 },
   toggles: { damage: { "stunning-blows": { itemId: "sb", label: "Stunning Blows", checked: true } } },
@@ -106,7 +113,7 @@ const party = [{ id: "a", name: "Aaron", effects: [], itemTypes: { effect: [fx("
 /* ══ the readers ═══════════════════════════════════════════════════════ */
 
 await section("the readers are pure", () => {
-  for (const f of ["read.mjs", "view.mjs", "moments.mjs", "breech.mjs"]) {
+  for (const f of ["read.mjs", "view.mjs", "moments.mjs", "breech.mjs", "mark.mjs"]) {
     const code = strip(src[f]);
     for (const g of ["game", "canvas", "ui", "CONFIG", "Hooks", "foundry", "document", "window", "fromUuid"]) ok(!new RegExp(`(?<![.\\w"'\`/-])${g}\\b(?!\\s*:)`).test(code), `kits/${f} reaches ${g}; this check drives it under Node`);
   }
@@ -212,13 +219,14 @@ await section("every kit draws, and every press it draws is answered", () => {
     const bar = KV.KITBAR(k, t);
     ok(bar.includes(`data-kitbar="${k.id}"`) && bar.includes(`data-tone="${k.tone}"`), `${k.id}: the gauge carries its kit and its tone`);
     marks.push(bar, KV.SEATKIT(KR.seatKitOf(k), t));
-    for (const panel of ["ammo", "trophies", "medic"]) { const p = KV.KITPANEL(k, panel, t); if (p) marks.push(p.body, p.title, String(p.note ?? "")); }
+    for (const panel of ["ammo", "trophies", "medic", "stances"]) { const p = KV.KITPANEL(k, panel, t); if (p) marks.push(p.body, p.title, String(p.note ?? "")); }
   }
   ok(KV.KITPANEL(KITS.chamber, "ammo", t) && KV.KITPANEL(KITS.quarry, "trophies", t) && KV.KITPANEL(KITS.monk, "medic", t), "the ammo, trophy and medic panels open on their kits");
   ok(KV.KITPANEL(KITS.panache, "ammo", t) === null, "a panel never opens on another kit");
-  const fp = KV.KITPANEL(null, "forms", t, { forms });
-  marks.push(fp.body, KV.FORMCELL({ id: "0", form: { key: "scythe", n: 2 } }, t));
-  ok(/data-kit="noop"/.test(fp.body) && /data-kit="form:maul"/.test(fp.body), "the wheel's current form is not a press; the others are");
+  const fp = KV.KITPANEL(null, "forms", t, { forms }), fs2 = KV.KITPANEL(null, "forms", t, { forms, shift: { sel: "maul" } });
+  marks.push(fp.body, fs2.body, KV.FORMCELL({ id: "0", form: { key: "scythe", n: 2 } }, t));
+  ok(/data-kit="noop"/.test(fp.body) && /data-kit="pick:maul"/.test(fp.body) && !/data-kit="form:/.test(fp.body), "the forms drawer opens on the current form, which is no press; the others are picks");
+  ok(/data-kit="form:maul"/.test(fs2.body) && /data-kit="pick:scythe"/.test(fs2.body), "the selected form is the drawer's one commit; the rest stay picks");
   const html = marks.join("\n");
   ok(!/undefined|NaN|\[object Object\]/.test(html), "the kits print undefined/NaN/[object Object]");
   ok(!/‹GLRAIL/.test(html), `the kits print a missing key: ${(html.match(/‹GLRAIL[^›]*›/g) ?? []).join(", ")}`);
@@ -252,7 +260,7 @@ await section("a beat plays once, for the change that caused it", () => {
   ok(eq(kitMoments(c(true), c(true, true)), ["aim"]), "Aim draws the lens in");
   ok(eq(kitMoments(EMPTY.panache, KITS.panache), ["ignite"]) && eq(kitMoments(KITS.panache, EMPTY.panache), ["spend"]), "Panache ignites and is spent");
   ok(eq(kitMoments(KR.kitOf(reaper("victors-wreath")), KITS.ikons), ["spark"]) && eq(kitMoments(KITS.ikons, KITS.ikons), []), "the spark travels only when it moves");
-  ok(eq(kitMoments(EMPTY.quarry, KITS.quarry), ["mark"]) && eq(kitMoments(KITS.quarry, EMPTY.quarry), []), "marking plays; letting go does not");
+  ok(eq(kitMoments(EMPTY.quarry, KITS.quarry), ["mark"]) && eq(kitMoments(KITS.quarry, EMPTY.quarry), ["unmark"]) && eq(kitMoments(KITS.quarry, KITS.quarry), []), "marking plays the pin, letting go the unpin, and a quarry that stays plays nothing");
   ok(eq(kitMoments(EMPTY.monk, KITS.monk), ["stance"]), "a stance strikes its sigil");
   ok(eq(kitMoments(KITS.chamber, KITS.panache), []) && eq(kitMoments(null, KITS.chamber), []), "a different kit (another character) plays nothing");
   const rail = (key) => ({ strikes: { list: [{ id: "0", form: { key, n: 8 } }] } });
@@ -261,8 +269,8 @@ await section("a beat plays once, for the change that caused it", () => {
     ok(existsSync(ROOT + KIT_SOUNDS[b]) && readFileSync(ROOT + KIT_SOUNDS[b]).subarray(0, 4).toString() === "RIFF", `the ${b} sound ${KIT_SOUNDS[b]} is missing or not a WAV`);
   }
   for (const b of KIT_BEATS) for (const long of [false, true]) for (const [id, at] of kitCues(b, { long })) ok(KIT_SOUNDS[id] && at >= 0, `the ${b} beat cues "${id}", which has no sound`);
-  ok(eq(kitCues("load", { long: true }), [["load", RELOAD.lock], ["settle", RELOAD.land]]) && eq(kitCues("load"), [["load", 0]]) && eq(kitCues("fire"), [["fire", 0]]), "the reload's sounds are timed from kits/breech.mjs, the table the motion reads; a shot is one quiet sound on the gauge");
-  ok(/kitCues\(beat, \{ long \}\)/.test(read("scripts/features/pf2e-rail/moments.mjs")) && /setTimeout\(\(\) => sound\?\.\(id\), wait \+ at \* ms\)/.test(read("scripts/features/pf2e-rail/moments.mjs")), "a beat's steps sound on timers (a background tab starves frames), after whatever the feed still had to run");
+  ok(eq(kitCues("load", { long: true }), [["whoosh", RELOAD.slash], ["load", RELOAD.lock], ["settle", RELOAD.land]]) && eq(kitCues("load"), [["load", 0]]) && eq(kitCues("fire"), [["fire", 0]]), "the reload's sounds are timed from kits/breech.mjs, the table the motion reads; a shot is one quiet sound on the gauge");
+  ok(/kitCues\(beat, \{ long, kind \}\)/.test(read("scripts/features/pf2e-rail/moments.mjs")) && /setTimeout\(\(\) => sound\?\.\(id\), wait \+ at \* ms\)/.test(read("scripts/features/pf2e-rail/moments.mjs")), "a beat's steps sound on timers (a background tab starves frames), after whatever the feed still had to run");
   ok(/sound: playKitSound/.test(host), "the host plays the kits' sounds through playKitSound");
   const css = read("styles/pf2e-rail.css");
   for (const b of KIT_BEATS) ok(css.includes(`.is-${b}`), `no rule plays the ${b} beat (.is-${b})`);
@@ -270,26 +278,23 @@ await section("a beat plays once, for the change that caused it", () => {
 
 /* ══ the breech ════════════════════════════════════════════════════════ */
 
-await section("the breech: one drum, one feed way, and nothing seated that PF2e has not seated", async () => {
-  /* the drum */
-  const p0 = drumPose(2, 2, 6), p1 = drumPose(3, 2, 6), far = drumPose(5, 2, 6);
-  ok(/translate3d\(0, 0\.0px, 0\) scale\(1\.000, 1\.000\)/.test(p0.transform) && p0.opacity === 1, `the round in the feed way stands square and whole (got ${p0.transform})`);
-  ok(p1.opacity < 1 && p1.opacity > 0.4 && p1.d === 1 && far.opacity === 0 && Math.abs(far.d * DRUM.step) >= 90, "a neighbour is turned away and dimmer; one past the drum's edge is not drawn");
-  ok(drumOffset(0, 5, 6) === 1 && drumOffset(5, 0, 6) === -1 && drumOffset(0, 3, 4) === -3, "a drum of five or more is a ring (the shortest way round); fewer are a strip");
-  ok(drumIndex(7, 6) === 1 && drumIndex(-1, 6) === 5 && drumIndex(9, 3) === 2 && drumRest(-2, 3) === 0 && drumRest(7, 6) === 7, "a ring rests on any place; a strip stops at its ends");
-  for (const pose of [p0, p1, far]) ok(/^translate3d\([^)]*\) scale\([^)]*\)$/.test(pose.transform), "a pose is a transform (and an opacity), nothing that lays out");
+await section("the breech: a rail drawer, one chosen row, and nothing seated that PF2e has not seated", async () => {
+  /* the rack */
+  ok(rackStep(2, 1, 6) === 3 && rackStep(2, -1, 6) === 1 && rackStep(5, 1, 6) === 5 && rackStep(0, -1, 6) === 0 && rackStep(0, 1, 0) === 0, "a step moves the choice one row, and the rack has ends (no wrap)");
   /* the markup */
   const k = KR.kitOf(KIT_SNIPER().actor, { loc });
   const panel = KV.KITPANEL(k, "ammo", t, { breech: { sel: "ooze" } });
   const loads = [...panel.body.matchAll(/data-round="([^"]+)" data-kit="load:/g)].map((m) => m[1]);
   const picks = [...panel.body.matchAll(/data-round="([^"]+)" data-kit="pick:/g)].map((m) => m[1]);
-  ok(panel.bare === true && /data-breech/.test(panel.body), "the chamber's panel is the breech: an object over the gauge (bare), not a window");
-  ok(loads.join() === "ooze" && picks.length === k.reserve.length - 1 && /data-sel="ooze"/.test(panel.body) && /data-loadpress[^>]*data-kit="load:ooze"|data-kit="load:ooze"[^>]*data-loadpress/.test(panel.body.replace(/class="[^"]*"/g, "")), `one round is in the feed way and it is the one a press loads; every other round is brought round (load: ${loads}, pick: ${picks.length})`);
-  for (const r of k.reserve) ok(panel.body.includes(`data-round="${r.id}"`) && panel.body.includes(`data-for="${r.id}"`) && panel.body.includes(`×${r.qty}`), `the drum carries ${r.short} with its count, and its readout`);
+  ok(!panel.bare && panel.title === k.weapon && /data-breech/.test(panel.body) && panel.close, "the chamber's panel is a rail drawer like the deck's and the party's, headed by the weapon's name, with the drawer's own close");
+  ok(loads.join() === "ooze" && picks.length === k.reserve.length - 1 && /data-sel="ooze"/.test(panel.body) && /data-loadpress[^>]*data-kit="load:ooze"|data-kit="load:ooze"[^>]*data-loadpress/.test(panel.body.replace(/class="[^"]*"/g, "")), `one row is chosen and it is the one a press loads; every other row is chosen by a press (load: ${loads}, pick: ${picks.length})`);
+  for (const r of k.reserve) ok(panel.body.includes(`data-round="${r.id}"`) && panel.body.includes(`data-for="${r.id}"`) && panel.body.includes(`×${r.qty}`) && ((seg) => (rackAfter(k, r) === r.qty ? !/data-next=/.test(seg) : seg.includes(`data-next="×${rackAfter(k, r)}"`)))(panel.body.slice(panel.body.indexOf(`data-round="${r.id}"`)).split("</button>")[0]), `the rack carries ${r.short} as a row with its count, the count it rolls to (only where it moves), and its readout`);
+  { const at = k.reserve.findIndex((r) => r.id === "ooze");
+    ok(new RegExp(`style="--gph-bat:${at};--gph-bpage:0"`).test(panel.body) && k.reserve.every((r, i) => new RegExp(`data-round="${r.id}"[^>]*style="--i:${i}"`).test(panel.body)), "the gate stands on the chosen row (--gph-bat) and every row knows its place (--i), which the round's lift is measured from"); }
   ok(KV.breechSel(k) === "fire" && KV.breechSel({ ...k, reserve: k.reserve.map((r) => ({ ...r, on: false })) }) === k.reserve.find((r) => r.qty > 0).id && KV.breechSel(k, "acc") === "acc", "the breech opens on the round asked for, else the kind in the chamber, else the first stocked");
   const fed = KV.KITPANEL(k, "ammo", t, { breech: { sel: "acc", stage: "feed", fed: 120.4 } }).body;
   ok(/data-stage="feed"/.test(fed) && /is-fed/.test(fed) && /--gph-bfed:-120ms/.test(fed) && !/is-fed/.test(panel.body), "a redraw mid-feed draws the stage and how long ago the round was presented, so the travel carries on");
-  ok(!/is-rising/.test(panel.body) && /is-rising/.test(KV.KITPANEL(k, "ammo", t, { breech: { fresh: true } }).body), "the breech rises once, on the draw that opened it");
+  ok(!/is-rising/.test(panel.body) && /is-rising/.test(KV.KITPANEL(k, "ammo", t, { breech: { fresh: true } }).body), "the rows deal in once, on the draw that opened the drawer");
   /* reload only, chamber only (the owner's scope, ADR 0013): no shot is staged and no gun is drawn */
   {
     const cssAll = read("styles/pf2e-rail.css"), viewSrc = read("scripts/features/pf2e-rail/kits/view.mjs");
@@ -298,47 +303,123 @@ await section("the breech: one drum, one feed way, and nothing seated that PF2e 
     ok(!existsSync(ROOT + "assets/pf2e-rail/kits/casing.wav") && !KIT_SOUNDS.casing, "no casing sound ships");
     ok(/\.gph-kit\.is-fire \{ animation: gph-krecoil[^}]*\}\s*@keyframes gph-krecoil \{ 0% \{ translate: -3px 0; \}/.test(cssAll) && ![...cssAll.matchAll(/\.gph-(?:breech|drawer)[^{]*\.is-fire[^{]*\{/g)].length, "a shot is the gauge's shipped 3px nudge and nothing on the breech");
   }
-  /* the object is the interface: no title bar, no footer slab; the seated round is the press that draws it out */
+  /* a HUD instrument, not a prop (the owner, 2026-11-30): no drum, no bolt,
+     no lever, no plate-less object over the map */
+  {
+    const cssAll = read("styles/pf2e-rail.css"), all = cssAll + read("scripts/features/pf2e-rail/kits/view.mjs") + read("scripts/features/pf2e-rail/drive.mjs") + read("scripts/features/pf2e-rail/view.mjs");
+    for (const gone of ["gph-bdrum", "gph-bbolt", "gph-bhandle", "gph-brim", "gph-btip", "gph-bneck", "data-drum", "is-bare", "drumPose"]) ok(!all.includes(gone), `the breech is built from the rail's parts: ${gone} is gone`);
+    ok(!/\bbare\b/.test(read("scripts/features/pf2e-rail/view.mjs").match(/export const DRAWER = [^\n]*/)?.[0] ?? "bare"), "DRAWER draws every drawer with its plate and header");
+    ok(/\.gph-drawer:has\(\.gph-breech\) \{[^}]*left: calc\(var\(--gph-pw\) \+ 6px\)/.test(cssAll), "the drawer rises over the gauge, on the vitals' left edge");
+  }
+  /* the seated round is the press that draws it out; the state is said on the slab */
   const emptyBody = KV.KITPANEL(KR.kitOf(KIT_SNIPER(() => null, { loaded: "none" }).actor, { loc }), "ammo", t).body;
-  ok(!/gph-bhead|gph-bfoot|<header|<footer/.test(panel.body) && panel.body.includes(`class="gph-bstamp">${k.weapon}<`), "the breech has no title bar and no footer; the weapon's name is stamped on its receiver");
   ok(/<button type="button" class="gph-bseat" data-kit="unload"/.test(panel.body) && !/data-kit="unload"/.test(emptyBody), "the round in the chamber is the press that unloads it, and an empty chamber offers none");
-  ok(/class="gph-bsaid[^"]*" data-refused="[^"]+"/.test(panel.body) && /\.gph-breech\.is-refused \.gph-bsaid::after \{ display: inline/.test(read("styles/pf2e-rail.css")) && /restart\(panel, "is-refused"/.test(read("scripts/features/pf2e-rail/drive.mjs")), "a refused load is said on the chamber");
-  ok([...panel.body.matchAll(/class="gph-bround[^"]*" role="option" tabindex="-1"/g)].length === k.reserve.length, "the drum is one stop for the keys: no round takes Tab");
+  ok(/class="gph-bsaid is-empty"/.test(emptyBody) && emptyBody.includes(`<span>${t("GLRAIL.kit.chamber.empty")}</span>`), "an empty chamber says Empty in its own well");
+  ok(/class="gph-bsaid[^"]*" data-refused="[^"]+" data-seated="[^"]+"/.test(panel.body) && /\.gph-breech\.is-refused \.gph-bsaid::after \{ display: flex/.test(read("styles/pf2e-rail.css")) && /restart\(panel, "is-refused"/.test(read("scripts/features/pf2e-rail/drive.mjs")), "a refused load is stamped on the chamber, and a seated one too");
+  ok([...panel.body.matchAll(/class="gph-bround[^"]*" role="option" tabindex="-1"/g)].length === k.reserve.length, "the rack is one stop for the keys: no row takes Tab");
   /* the mix */
   const { KIT_LEVELS } = await import("../scripts/features/pf2e-rail/kits/moments.mjs");
   for (const id of Object.keys(KIT_LEVELS)) ok(KIT_SOUNDS[id], `KIT_LEVELS levels "${id}", which has no sound`);
-  ok(Object.entries(KIT_LEVELS).every(([id, v]) => id === "load" || v < KIT_LEVELS.load) && Object.entries(KIT_LEVELS).every(([id, v]) => id === "detent" || v > KIT_LEVELS.detent) && !("fire" in KIT_LEVELS), "the lock is the loudest thing a reload does and one place of the drum the quietest; the shot is not in the mix");
-  ok(/\.gph:has\(\.gph-breech\[data-stage\]\) \.gph-kslot > \* \{ opacity: 0/.test(read("styles/pf2e-rail.css")), "while a load stands on the breech the gauge's slot is silent: it takes the round's name when the breech lands");
+  const MARK_MIX = ["card", "pin", "mark", "unpin", "unmark", "deny", "slash"];
+  ok(MARK_MIX.every((id) => KIT_LEVELS[id] > 0) && MARK_MIX.every((id) => ["pin", "mark"].includes(id) || KIT_LEVELS[id] < KIT_LEVELS.pin), "in the quarry slot the stamp is the loudest thing a mark does");
+  ok(Object.entries(KIT_LEVELS).every(([id, v]) => id === "load" || v < KIT_LEVELS.load) && Object.entries(KIT_LEVELS).every(([id, v]) => id === "detent" || v > KIT_LEVELS.detent) && !("fire" in KIT_LEVELS), "the snap is the loudest thing a reload does and one row of the rack the quietest; the shot is not in the mix");
+  ok(/\.gph:has\(\.gph-breech\[data-stage\]\) \.gph-kslot > \* \{ opacity: 0/.test(read("styles/pf2e-rail.css")), "while a load stands on the breech the gauge's slot is silent: it takes the round's name when the drawer lands");
   ok(RELOAD.lock < RELOAD.sink && RELOAD.sink < RELOAD.land && RELOAD.land <= 1, "the reload's steps are in order and done within one length");
-  /* a pushed round stops where a fed one stops: drive.mjs reads the skin's own measures */
-  ok(/px\("--gph-bfeed", \d+\)/.test(read("scripts/features/pf2e-rail/drive.mjs")) && /px\("--gph-bgap", \d+\)/.test(read("scripts/features/pf2e-rail/drive.mjs")) && /--gph-bfeed: \d+px; --gph-bhome: \d+px; --gph-bgap: \d+px/.test(read("styles/pf2e-rail.css")), "the push's travel and the bolt's run behind it are the skin's --gph-bfeed and --gph-bgap");
-  { const m = /--gph-bfeed: (\d+)px; --gph-bhome: (\d+)px/.exec(read("styles/pf2e-rail.css")); ok(m && +m[2] === 2 * +m[1], "the chamber's mouth is half way home (the feed stage presents the round there)"); }
-  ok(/\.gph-drawer\.is-bare \{[^}]*background: none; box-shadow: none; clip-path: none/.test(read("styles/pf2e-rail.css")), "the breech is an object with no plate under it");
+  /* the rack's measures: the stylesheet's pitch is the table's, and the presented round stops half inside the slab */
+  {
+    const css = read("styles/pf2e-rail.css");
+    const m = /\.gph-breech \{ --gph-bpitch: (\d+)px; --gph-brow0: (\d+)px; --gph-bmouth: (\d+)px;/.exec(css);
+    ok(m && +m[1] === RACK.pitch, `the stylesheet's row pitch is RACK.pitch (${m?.[1]} against ${RACK.pitch})`);
+    ok(m && +m[3] > 0 && +m[3] < 28 && +m[3] < +m[2], "the mouth is under the seat by less than a row, above row 0: a presented round is half inside the chamber, never seated");
+    ok(/--gph-blift: calc\(var\(--gph-bmouth\) - var\(--gph-brow0\) - \(var\(--i, 0\) - var\(--gph-bpage, 0\) \* var\(--gph-bpagen\)\) \* var\(--gph-bpitch\)\)/.test(css) && /transform: translate3d\(0, calc\(var\(--gph-bat, 0\) \* var\(--gph-bpitch\)\), 0\)/.test(css), "a row's lift and the gate's place are measured from the same pitch");
+    ok(/panel\.style\.setProperty\("--gph-bat", String\(i\)\)/.test(read("scripts/features/pf2e-rail/drive.mjs")), "drive.mjs moves the gate by the one variable");
+  }
   /* form, not material: the rail's inks in hard bands; the feel comes from motion and sound (the owner, 2026-11-30) */
   {
     const cssAll = read("styles/pf2e-rail.css");
-    const breechCss = cssAll.slice(cssAll.indexOf("/* ── the breech ──"), cssAll.indexOf("/* under the action:"));
+    const breechCss = cssAll.slice(cssAll.indexOf("/* ── the breech ──"), cssAll.indexOf("/* under the rack:"));
     ok(!existsSync(ROOT + "scripts/features/pf2e-rail/kits/steel.mjs") && !/data-steel|\.gph-steel\b/.test(cssAll + read("scripts/features/pf2e-rail/host.mjs")), "no lit WebGL skin: the breech is the stylesheet's, in the rail's inks");
-    ok(!/radial-gradient\(circle/.test(breechCss), "no machined details (screws) on the breech");
+    ok(!/radial-gradient/.test(breechCss), "no machined details and no pool of shade: the drawer is a plate");
     for (const [g] of breechCss.matchAll(/linear-gradient\(to (?:bottom|right),[^;]*?\)(?=;| \}|,\s*var|$)/gm)) ok(!/, (?:var|color-mix)\([^,]*?\) \d+%?(?=,)(?! )/.test(g.replace(/color-mix\([^)]*\)\)/g, "C")) || /\d+(?:px|%) \d+(?:px|%)/.test(g), `the breech is shaded in hard bands, never a ramp: ${g.slice(0, 80)}`);
-    /* the push peaks on the lock */
+    /* the knock peaks on the snap */
     const push = /@keyframes gph-bpush \{[\s\S]*?\n\s*(\d+)% \{ transform: scale/.exec(cssAll);
-    ok(push && +push[1] === Math.round(RELOAD.lock * 100), `the push peaks at the lock (${push?.[1]}% against RELOAD.lock ${RELOAD.lock})`);
+    ok(push && +push[1] === Math.round(RELOAD.lock * 100), `the knock peaks at the snap (${push?.[1]}% against RELOAD.lock ${RELOAD.lock})`);
+    /* the round arrives on the lock, and everything the lock does starts there */
+    ok(/\.gph-breech\.is-load \.gph-bseat \.gph-bshell \{ animation: gph-bhome var\(--gph-kpush\)/.test(cssAll), "the round's snap home ends on the lock (it runs --gph-kpush)");
+    for (const part of ["gph-bflash", "gph-bstamp", "gph-broll", "gph-brollin"]) ok(new RegExp(`animation: ${part} [^;]*var\\(--gph-kat\\)`).test(cssAll), `${part} starts on the lock (--gph-kat)`);
   }
+  /* the count a load leaves (polish, 2026-11-30): a round of the kind already
+     in a full chamber empties it into the pack first, so on a one-round
+     chamber its count does not move; another kind drops one and the kind
+     the chamber held comes back up */
+  {
+    const fire = k.reserve.find((r) => r.id === "fire"), ooze = k.reserve.find((r) => r.id === "ooze");
+    ok(k.loaded && k.capacity === 1 && fire.on && rackAfter(k, fire) === fire.qty && rackBack(k, fire) === fire.qty + 1 && rackAfter(k, ooze) === ooze.qty - 1 && rackBack(k, ooze) === ooze.qty, "a one-round chamber: the same kind reloaded keeps its count, another kind drops one and the old kind comes back up one");
+    const three = { ...k, capacity: 3, remaining: 1 };
+    ok(rackAfter(three, fire) === fire.qty - 1 && rackAfter({ ...k, capacity: 3, remaining: 3 }, fire) === fire.qty + 3 - 1 && rackAfter({ ...k, loaded: undefined, remaining: 0 }, fire) === fire.qty - 1, "a chamber with room takes one more of its kind; a full one is emptied first; an empty one takes one");
+    const fireRow = panel.body.slice(panel.body.indexOf('data-round="fire"')).split("</button>")[0];
+    ok(!/data-next=/.test(fireRow) && new RegExp(`data-back="×${fire.qty + 1}"`).test(fireRow) && !/data-back=/.test(panel.body.slice(panel.body.indexOf('data-round="ooze"')).split("</button>")[0]), "the view writes a roll only where the number moves: none on a same-kind reload, a roll back up on the kind the chamber held");
+    const cssAll = read("styles/pf2e-rail.css");
+    ok(/\.gph-bn\[data-next\]::after \{ content: attr\(data-next\)/.test(cssAll) && /\.gph-bround\.is-sel \.gph-bn\[data-next\] span \{ animation: gph-broll/.test(cssAll) && /\.gph-bround\.on:not\(\.is-sel\) \.gph-bn\[data-back\] span \{ animation: gph-brollup/.test(cssAll), "a count rolls only when it has somewhere to go");
+  }
+  /* past one page the rack pages by whole pages, on the same pitch */
+  {
+    const big = KR.kitOf(KIT_SNIPER(() => null, { kinds: 11 }).actor, { loc });
+    ok(big.reserve.length === 11 && RACK.page === 7 && rackPage(6) === 0 && rackPage(7) === 1 && rackPage(10) === 1, "eleven kinds are two pages of seven");
+    const p0 = KV.KITPANEL(big, "ammo", t, { breech: { sel: big.reserve[1].id } }).body, p1 = KV.KITPANEL(big, "ammo", t, { breech: { sel: big.reserve[9].id } }).body;
+    const offIn = (body) => big.reserve.filter((r) => new RegExp(`class="gph-bround[^"]*is-off[^"]*"[^>]*data-round="${r.id}"`).test(body)).length;
+    ok(/data-paged/.test(p0) && /--gph-bpage:0/.test(p0) && offIn(p0) === 4 && /--gph-bpage:1/.test(p1) && offIn(p1) === 7, "a rack past one page draws one page: the rest are off, and the chosen row's page is the one standing");
+    ok((p0.match(/<span class="gph-bpages"[^]*?<\/span>/)?.[0].match(/<i/g) ?? []).length === 2 && !/data-paged|gph-bpages/.test(panel.body), "a pip per page, and none for a rack that fits");
+    const cssAll = read("styles/pf2e-rail.css"), drvAll = read("scripts/features/pf2e-rail/drive.mjs");
+    ok(new RegExp(`--gph-bpagen: ${RACK.page};`).test(cssAll) && /\.gph-brows \{[^}]*transform: translate3d\(0, calc\(var\(--gph-bpage, 0\) \* var\(--gph-bpagen\) \* var\(--gph-bpitch\) \* -1\), 0\)/.test(cssAll), "the rows slide a whole page on the pitch (--gph-bpagen is RACK.page)");
+    ok(/\.gph-breech\[data-paged\] \.gph-brack \{ height: calc\(var\(--gph-bpagen\) \* var\(--gph-bpitch\)/.test(cssAll) && !/\.gph-b(rack|rows)[^{]*\{[^}]*overflow/.test(cssAll), "the window is one page tall and clips nothing (a presented round rises out of it)");
+    ok(/PageUp: -RACK\.page, PageDown: RACK\.page/.test(drvAll) && /panel\.style\.setProperty\("--gph-bpage", String\(page\)\)/.test(drvAll) && /r\.classList\.toggle\("is-off", rackPage\(j\) !== page\)/.test(drvAll), "the arrows and the wheel page through as the choice crosses a page; Page Up / Page Down step a page");
+  }
+  /* full names on the HUD (the owner): the strip under the rack wraps, never ellipsis */
+  {
+    const cssAll = read("styles/pf2e-rail.css");
+    const bread = [...cssAll.matchAll(/\.gph-bread[^{]*\{[^}]*\}/g)].map((m) => m[0]).join("\n");
+    ok(bread && !/text-overflow|white-space: nowrap|-webkit-line-clamp/.test(bread) && /\.gph-bread li \{ grid-area: 1 \/ 1;/.test(cssAll) && !/\.gph-bkeys \{[^}]*[^-]height: 28px/.test(cssAll), "the round's full name is said whole, on two lines where it needs them");
+    for (const r of k.reserve) ok(panel.body.includes(`<li data-for="${r.id}"`) && panel.body.includes(`<b>${r.name.replace(/&/g, "&amp;")}</b></li>`), `the strip carries ${r.short}'s full name`);
+  }
+  /* the hero's whoosh is on the table: it cuts in with the slash */
+  {
+    const cssAll = read("styles/pf2e-rail.css"), drvAll = read("scripts/features/pf2e-rail/drive.mjs");
+    ok(RELOAD.slash >= 0 && RELOAD.slash < RELOAD.lock && /set\("--gph-kslash", String\(RELOAD\.slash\)\)/.test(drvAll) && /gph-hslash [^;]*var\(--gph-hcut\)/.test(cssAll) && /--gph-hcut: calc\(var\(--gph-kwait, 0ms\) \+ var\(--gph-kseat\) \* var\(--gph-kslash, 0\)\)/.test(cssAll), "the slash and its whoosh both start at RELOAD.slash, before the lock");
+  }
+  /* the hero beat (RULES §11): HUD at rest, the moment PF2e answers breaks out */
+  {
+    const cssAll = read("styles/pf2e-rail.css"), drvAll = read("scripts/features/pf2e-rail/drive.mjs");
+    const kb = drvAll.slice(drvAll.indexOf("export function kitBeat("));
+    const hero = drvAll.slice(drvAll.indexOf("export function breechHero("), drvAll.indexOf("\n}", drvAll.indexOf("export function breechHero(")));
+    ok(/panel\?\.dataset\.stage === "feed"\) \{[\s\S]*?breechHero\(root, \{ wait, ms \}\);\s*return \{ long: true/.test(kb) && (kb.match(/breechHero\(/g) ?? []).length === 1, "the hero beat plays only on PF2e's answer to a press on the open breech (the long load), never for a load from the sheet, a macro or another client");
+    ok(/root\.append\(hero\)/.test(hero) && !/innerHTML/.test(hero) && /textContent = shell\.querySelector\("b"\)/.test(hero), "the hero is mounted on the rail's root, outside the drawer's clip, and the round's name is set as text");
+    ok(/setTimeout\(\(\) => hero\.remove\(\), wait \+ ms \* 1\.2\)/.test(hero), "the hero layer takes itself away");
+    for (const k of ["lock", "sink", "land"]) ok(new RegExp(`set\\("--gph-k${k}", String\\(RELOAD\\.${k}\\)\\)`).test(hero), `the hero's ${k} is written from RELOAD.${k}`);
+    const beat = RELOAD.land * RELOAD.fallback;
+    ok(beat >= 400 && beat <= 900, `the hero beat runs 400–900 ms at the shipped tier (${beat} ms to land)`);
+    const heroCss = cssAll.slice(cssAll.indexOf("/* the hero beat"), cssAll.indexOf("/* under the rack:"));
+    ok(/gph-hdrive var\(--gph-hpush\)/.test(heroCss) && /gph-hstamp [^;]*var\(--gph-hat\)/.test(heroCss) && /gph-bhflash [^;]*var\(--gph-hat\)/.test(heroCss) && /gph-hcollapse var\(--gph-hcol\) [^;]*var\(--gph-hsink\)/.test(heroCss), "the round is driven home on the lock, the stamp and the slam land on it, and the collapse into the gauge runs sink → land");
+    ok(/--gph-hdx/.test(hero) && /--gph-hdy/.test(hero) && /translate3d\(var\(--gph-hdx, 0px\), var\(--gph-hdy, 0px\), 0\) scale/.test(heroCss), "the hero collapses into the gauge's slot, measured");
+    ok(!/<img|<svg|url\(/.test(heroCss) && !/gph-bh-(?!slash|lines|row|round|stamp)[a-z]+/.test(heroCss + hero), "the hero is the rail's parts scaled up (a slash, lines, the round's slab, a stamp), never a prop");
+  }
+  const FL = await import("../scripts/features/pf2e-rail/kits/flame.mjs"), FL0 = FL;
+  const { SHED_ORDER: SHED_ORDER0 } = await import("../scripts/features/pf2e-rail/const.mjs");
   /* the skin agrees with the table */
   const css = read("styles/pf2e-rail.css"), drv = read("scripts/features/pf2e-rail/drive.mjs");
   ok(new RegExp(`var\\(--gph-klock, ${RELOAD.lock}\\)`).test(css) && !/var\(--gph-klock, (?!0\.42\))/.test(css.replaceAll(String(RELOAD.lock), "0.42")), "the stylesheet's fallback for the lock is RELOAD.lock");
   ok(/setProperty\("--gph-klock", String\(RELOAD\.lock\)\)/.test(drv), "drive.mjs writes the lock from the table");
-  ok(new RegExp(`gph-bsink calc\\(var\\(--gl-d-slow\\) \\* ${(RELOAD.land - RELOAD.sink).toFixed(2)}\\)`).test(css) && RELOAD.length === "--gl-d-slow", "the breech sinks over land − sink of the reload's length");
+  ok(new RegExp(`gph-bsink calc\\(var\\(--gl-d-slow\\) \\* ${(RELOAD.land - RELOAD.sink).toFixed(2)}\\)`).test(css) && RELOAD.length === "--gl-d-slow", "the drawer sinks over land − sink of the reload's length");
   for (const s of STAGES) ok(css.includes(`[data-stage="${s}"]`), `the ${s} stage has no pose in the skin`);
-  ok(/\.gph-breech\[data-stage="feed"\] \.gph-bseat \.gph-bshell \{[^}]*opacity: 0/.test(css) && /@keyframes gph-bhome \{ 0% \{ opacity: 0/.test(css), "while a round is only presented, nothing is drawn seated: the chamber's round is hidden until the load beat brings it in");
+  ok(/\.gph-breech\[data-stage="feed"\] \.gph-bseat \.gph-bshell \{[^}]*opacity: 0/.test(css) && /@keyframes gph-bhome \{\s*0% \{ opacity: 0/.test(css), "while a round is only presented, nothing is drawn seated: the chamber's round is hidden until the load beat brings it in");
   const breechCss = css.slice(css.indexOf("/* ── the breech ──"), css.indexOf(".gph-kit.is-aim"));
   const frames = [...breechCss.matchAll(/@keyframes (gph-[a-z]+) \{((?:[^{}]*\{[^}]*\})*)\s*\}/g)];
   ok(frames.length > 8 && !/transition:[^;]*\b(width|height|left|top|margin|padding)\b/.test(breechCss), "the breech's transitions move transforms and opacity only");
   for (const [, name, body] of frames) for (const [, prop] of body.matchAll(/([a-z-]+)\s*:/g)) ok(["transform", "opacity", "animation-timing-function", "translate", "scale", "rotate"].includes(prop), `@keyframes ${name} animates ${prop}; the breech moves by transform and opacity`);
   ok(!/\b\d+m?s\b(?![^;]*\*)/.test(breechCss.replace(/\/\*[\s\S]*?\*\//g, "").replace(/var\(--gph-(bfed|kwait), -?\d+m?s\)/g, "")), "a raw duration in the breech's rules (every length is a --gl-d-* token)");
-  ok(/if \(panel\._gphWait == null\)/.test(drv) && /wait \+ ms \* RELOAD\.sink/.test(src["act.mjs"]), "the seat waits for what is left of the feed, and the breech's return is timed after it");
-  ok(/addEventListener\("wheel"[\s\S]{0,120}preventDefault\(\); e\.stopPropagation\(\)/.test(drv), "the wheel over the breech turns the drum and never reaches the canvas");
+  ok(/if \(panel\._gphWait == null\)/.test(drv) && /wait \+ ms \* RELOAD\.sink/.test(src["act.mjs"]), "the seat waits for what is left of the feed, and the drawer's return is timed after it");
+  ok(/addEventListener\("wheel"[\s\S]{0,120}preventDefault\(\); e\.stopPropagation\(\)/.test(drv), "the wheel over the breech steps the rack and never reaches the canvas");
+  ok(/rackStep\(at, dir, n\)/.test(drv), "drive.mjs steps the rack by kits/breech.mjs rackStep");
   /* the press, driven: PF2e answers, refuses, is asked twice */
   const A = await import("../scripts/features/pf2e-rail/kits/act.mjs");
   const quiet = { settings: { get: () => 0 } };
@@ -388,23 +469,368 @@ await section("the breech: one drum, one feed way, and nothing seated that PF2e 
     ok(!out.loaded && !out.spent && out.reserve.find((r) => r.id === "ooze").qty === 4 && JSON.stringify(kitMoments(again, out)) === '["unload"]', "Unload puts the round back in the pack, and plays no shot");
   }
   const a = strip(src["act.mjs"]);
-  ok(/playKitSound\("load"\);\s*D\.breechHand\(host\.root\);\s*const r = D\.kitBeat\(host\.root, "load"\);/.test(a), "the seat takes the presented round before the bolt drives it home (the rail's redraw is held while a load is in flight)");
+  ok(/D\.breechHand\(host\.root\);\s*const r = D\.kitBeat\(host\.root, "load"\), wait = r\?\.wait \?\? 0, ms = r\?\.ms \?\? reloadMs\(host\);\s*const cue = [^\n]*\n[\s\S]*?for \(const \[id, at\] of kitCues\("load", \{ long: true \}\)\)/.test(a), "the seat takes the presented round before it snaps home (the rail's redraw is held while a load is in flight)");
   ok(/const p = host\.breechOpen;\s*if \(host\.kitBusy \|\| p\?\.stage\) return null;/.test(a) && /const here = !!p && host\.breechOpen === p;/.test(a) && /if \(here\) seatBreech\(host, p\);/.test(a) && /if \(!ok\) \{ if \(here\) \{ breechStage\(host, null\); D\.breechRefused\(host\.root\); \}/.test(a), "the answer belongs to the panel that asked: it seats or backs out only that breech, and a second press waits for the first to land");
   ok(/took === false \|\| !loadedOf\(now\)\.some/.test(a) && /catch \(e\) \{ warn\("PF2e HUD \| reload line"/.test(a), "seated is what the weapon holds after PF2e's attach, and the chat line failing cannot unseat it");
-  ok(/if \(this\.breechBusy && mo\.kit\?\.length\) mo\.kit = mo\.kit\.filter/.test(host) && !/breechSeated/.test(host), "a diff never seats the breech (it cannot say whose round it was): only PF2e's answer to the press does");
-  ok(/\} else if \(this\.breechBusy\) \{[\s\S]{0,200}this\.held = true;/.test(host) && /if \(!stage\) host\.flushHeld\?\.\(\);/.test(a), "a redraw is held while a round is in flight (its stack may be deleted under it) and drawn once it lands or backs out");
+  ok(/if \(this\.breechBusy && mo\.kit\?\.length\) \{ const own = this\.busyBeats\(\); mo\.kit = mo\.kit\.filter\(\(b\) => !own\.has\(b\)\); \}/.test(host) && !/breechSeated/.test(host), "a diff never seats the breech (it cannot say whose round it was): only PF2e's answer to the press does");
+  ok(/\} else if \(this\.breechBusy \|\| this\.aimHold \|\| Date\.now\(\) < this\.heroUntil\) \{[\s\S]{0,200}this\.held = true;/.test(host) && /if \(!stage\) host\.flushHeld\?\.\(\);/.test(a), "a redraw is held while a round is in flight (its stack may be deleted under it) and drawn once it lands or backs out");
   ok(/this\.model\?\.folded/.test(host.slice(host.indexOf("openBreech() {"), host.indexOf("openBreech() {") + 400)), "the open-breech key falls through while the rail is folded");
   ok(/panel\?\.dataset\.stage === "feed"/.test(drv), "a load that finds no breech presenting plays the gauge's short form (the sheet, a macro, another client)");
 });
 
+/* ══ Panache's instrument ═════════════════════════════════════════════ */
+
+await section("Panache is the gauge's readout at rest and a hero beat when PF2e answers: one table, never another's", async () => {
+  const P = await import("../scripts/features/pf2e-rail/kits/panache.mjs");
+  const { PANACHE_BEATS: PB, PANACHE_KINDS, HERO_KINDS, panacheCues, flameFrame, panacheKind, spendCause } = P;
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  /* one table: every step in order, done within one --gl-d-* length */
+  for (const k of PANACHE_KINDS) {
+    const b = PB[k], steps = ["strike", "stoke", "flare", "catch", "slash", "stamp", "push", "snuff", "collapse", "land"].filter((s) => s in b).map((s) => b[s]);
+    ok(steps.every((v, i) => i === 0 || v > steps[i - 1]) && b.land <= 1 && /^--gl-d-/.test(b.length), `the ${k} moment's steps are in order, within one --gl-d-* length`);
+    if (HERO_KINDS.includes(k)) ok(b.fallback >= 400 && b.fallback <= 920, `the ${k} moment is a hero beat, 400 to 920 ms (RULES 11)`);
+    else ok(b.fallback <= 620, `the ${k} moment stays on the gauge, brief (the rail's motion)`);
+  }
+  /* no prop: nothing rises off the gauge */
+  const viewSrc = read("scripts/features/pf2e-rail/kits/view.mjs"), css = read("styles/pf2e-rail.css"), flSrc = read("scripts/features/pf2e-rail/kits/flame.mjs");
+  ok(!/gph-burner|gph-hb|BURNER|kits\/burner/.test(viewSrc + css + flSrc + host + read("scripts/features/pf2e-rail/moments.mjs")) && !existsSync(ROOT + "scripts/features/pf2e-rail/kits/burner.mjs"), "no burner: Panache is the gauge's own parts (the owner, 2026-11-30)");
+  const lit = KV.KITBAR(KITS.panache, t), brief = KV.KITBAR(KR.kitOf(hangedman("brief"), { loc }), t), out = KV.KITBAR(EMPTY.panache, t);
+  ok(/class="gph-kfill"/.test(lit) && /class="gph-kroll"><span>\+3<\/span>/.test(lit) && !/gph-kbrief/.test(lit) && !/gph-kbrief/.test(out), "the press carries its tone slab and Precise Strike its rolling numeral");
+  ok(/is-flame is-brief/.test(brief) && /class="gph-kbrief">1</.test(brief), "a brief Panache is a stub with its turn stamped on it, apart from a full one at rest");
+  ok(/\.gph-kfill \{[^}]*skewX\(-25deg\)/.test(css), "the slab is cut on the 115° line");
+  /* the kinds and the cause */
+  ok(panacheKind("ignite", { brief: true }) === "brief" && panacheKind("ignite", {}) === "full" && panacheKind("stoke", {}) === "stoke", "a failed bravado catches low; a success catches full; a brief flame made full stokes");
+  ok(panacheKind("spend", {}, "release") === "release" && panacheKind("spend", {}, "lost") === "lost" && panacheKind("spend", {}, "x") === "gutter" && panacheKind("load", {}) === null, "a spend is a release, a loss or a gutter, nothing else");
+  ok(eq(kitMoments({ ...KITS.panache, brief: true }, { ...KITS.panache }), ["stoke"]) && eq(kitMoments(KITS.panache, KITS.panache), []), "a brief flame made full is a stoke, once");
+  const now = 1e6, msg = (context, actor = "pc", at = now - 500) => ({ timestamp: at, speaker: { actor }, flags: { pf2e: { context } } });
+  const dmg = { type: "damage-roll", domains: ["strike-damage"], options: ["finisher"] }, miss = { type: "attack-roll", outcome: "failure", options: ["item:trait:finisher"] };
+  ok(spendCause([msg(dmg)], "pc", { now }) === "release" && spendCause([msg(miss)], "pc", { now }) === "lost", "a finisher's damage is a release, its miss a loss (read from its own chat message)");
+  ok(spendCause([], "pc", { now }) === "gutter" && spendCause([msg(dmg, "npc")], "pc", { now }) === "gutter" && spendCause([msg(dmg, "pc", now - 60000)], "pc", { now }) === "gutter", "no finisher of this character's, just now: the flame guttered");
+  ok(spendCause([msg({ type: "saving-throw", outcome: "failure", options: ["finisher"] })], "pc", { now }) === "gutter", "the finisher toggle rides every roll while armed: only a Strike's attack or damage is the finisher");
+  ok(spendCause([msg(miss)], "pc", { now, visible: () => false }) === "gutter" && spendCause([msg(dmg, "pc", now - 5000), msg(miss)], "pc", { now, visible: (m) => m.flags.pf2e.context.type === "damage-roll" }) === "gutter", "a finisher this viewer may not see says nothing, and an older visible one never answers for it");
+  /* the frame the shader is handed */
+  const F = flameFrame;
+  ok(F("full", 0).lit === 0 && F("full", 1).lit === 1 && F("brief", 1).lit < 1 && F("brief", 1).tall === 0, "the full flame stands up; the brief one stays low");
+  ok(F("full", 0.1).sweep > 0 && F("full", 0.9).sweep === -1 && F("release", 0.5).sweep === -1, "the strike's hairline runs only before the catch");
+  ok(F("release", 0.14).flare > 0.9 && F("lost", 0.05).flare === 0 && F("release", 1).cut === 1 && F("release", 1).smoke > 0 && F("release", 0.05).smoke === 0, "a landed finisher jets; a miss does not; the cut takes the flame and the smoke comes after");
+  ok(F("stoke", 0).tall === 0 && F("stoke", 1).tall === 1, "a stoke grows the flame from low to full");
+  /* the sounds come from the same rows */
+  for (const k of PANACHE_KINDS) for (const [id, at] of panacheCues(k)) ok(KIT_SOUNDS[id] && at >= 0 && at <= 1, `the ${k} moment cues "${id}", which has no sound`);
+  ok(eq(kitCues("ignite", { long: true, kind: "full" }), [["strike", 0], ["catch", PB.full.catch], ["panache-stamp", PB.full.stamp]]) && eq(kitCues("spend", { long: true, kind: "release" }), [["flare", 0], ["finisher", PB.release.slash], ["snuff", PB.release.snuff]]), "the sounds are timed from kits/panache.mjs, the table the motion reads");
+  ok(eq(kitCues("ignite", { kind: "brief" }), [["catch-low", 0]]) && eq(kitCues("spend", { kind: "lost" }), [["snuff", 0]]) && eq(kitCues("spend", { kind: "gutter" }), [["spend", 0]]), "the gauge's short form still says which flame it was");
+  ok(existsSync(ROOT + "tools/fixtures/pf2e-kit-sounds/snuff.json") && !/sword|swing/.test(read("tools/fixtures/pf2e-kit-sounds/gutter.json")), "the spend is a flame going out, not a sword swish (the recipes ship)");
+  const FL = await import("../scripts/features/pf2e-rail/kits/flame.mjs"), FL0 = FL;
+  const { SHED_ORDER: SHED_ORDER0 } = await import("../scripts/features/pf2e-rail/const.mjs");
+  /* the skin agrees with the table */
+  const pc = css.slice(css.indexOf("/* ── Panache's instrument ──"), css.indexOf("/* the gauge's short form for a stoke"));
+  for (const k of PANACHE_KINDS) ok(pc.includes(`[data-pan="${k}"]`), `the ${k} moment has no pose on the gauge`);
+  for (const k of PANACHE_KINDS) for (const s of Object.keys(PB[k]).filter((x) => !["length", "fallback", "land"].includes(x))) ok(pc.includes(`var(--gph-p${s})`), `the gauge never reads the ${s} step (--gph-p${s})`);
+  ok(!/\b\d+m?s\b/.test(pc.replace(/\/\*[\s\S]*?\*\//g, "").replace(/--gph-plen, \d+ms/g, "")) && !/gph-void|violet/.test(pc), "no raw duration and no violet in Panache's instrument");
+  for (const [, name, body] of pc.matchAll(/@keyframes (gph-p[a-z]+) \{((?:[^{}]*\{[^}]*\})*)\s*\}/g)) for (const [, prop] of body.matchAll(/([a-z-]+)\s*:/g)) ok(["transform", "opacity", "color", "box-shadow"].includes(prop), `@keyframes ${name} animates ${prop}`);
+  ok(/\.gph-kflame\[hidden\] \{ display: none; \}/.test(pc) && /\.gph-kflame \{[^}]*pointer-events: none/.test(pc) && /stop\(\) \{[\s\S]{0,700}this\.canvas\.hidden = true/.test(flSrc) && /inPress/.test(read("scripts/features/pf2e-rail/kits/flame.mjs")), "the flame's canvas is clear and hidden at rest, takes no press, and the gauge's flame is clipped to the press");
+  /* the hero beat (RULES 11): scaled to the moment, the rail's own parts at size, then home */
+  ok(eq([...HERO_KINDS], ["full", "brief", "release"]) && PB.release.fallback > PB.full.fallback && PB.full.fallback > PB.brief.fallback, "the hero beats are the catch and the finisher that hits, the finisher the biggest; a stoke, a miss and a gutter stay on the gauge");
+  {
+    const swash = { ...KITS.panache, precise: 3, finisher: { id: "all|finisher|fin", list: [{ value: "bleeding", name: "Bleeding Finisher", armed: true }] } };
+    const rel = KV.PANACHE_HERO("release", { ...KITS.panache, on: false }, t, { was: swash }), full = KV.PANACHE_HERO("full", swash, t), br = KV.PANACHE_HERO("brief", { ...swash, brief: true }, t);
+    ok((rel.match(/class="gph-panhslash/g) ?? []).length === 2 && /class="gph-panhword">Finisher</.test(rel) && /class="gph-panhname">Bleeding Finisher</.test(rel), "a finisher that hits stamps FINISHER with the finisher's full name, under two slashes across the rail");
+    ok(/class="gph-panhwick"/.test(full) && /class="gph-panhnum">[\s\S]*\+3/.test(full) && !/gph-panhslash|gph-panhname/.test(full) && /class="gph-panhturn"><b>1<\/b>/.test(br) && !/gph-panhnum/.test(br), "the catch stamps Panache with its wick and Precise at size; the brief one stamps its one turn");
+    ok([rel, full, br].every((h) => /aria-hidden="true"/.test(h) && !/data-kit=|<button/.test(h)), "the hero is a picture: hidden from the reader, no press in it");
+  }
+  ok(/\.gph-panhost \{[^}]*pointer-events: none[^}]*\}/.test(pc) && /\.gph-panhost \{[^}]*width: 600px; height: 210px/.test(pc) && FL0.HERO_BOX.w === 600 && FL0.HERO_BOX.h === 210, "the hero breaks out of the rail: a box wider than the gauge above it (CSS and flame.mjs agree), and takes no press");
+  ok(/\.gph-panhslab \{[^}]*clip-path: polygon\(0 0, 100% 0, calc\(100% - 34px\) 100%, 0 100%\)/.test(pc) && /gph-panhstamp[^;]*var\(--gl-pop\)/.test(pc) && /gph-panhcollapse[^;]*var\(--gph-pcollapse\)/.test(pc), "the hero stamps a slab cut at 115° with one overshoot and collapses back into the gauge on the table's step");
+  ok(/\.gph-panhost\.is-on:not\(\[data-flame\]\) \.gph-panhwick::before/.test(pc), "with the flame shed the hero's wick wears a flat flame of its own");
+  ok(F("release", PB.release.slash + 0.05).tongue > 0 && F("release", PB.release.stamp + 0.1).big === 1 && F("release", PB.release.stamp + 0.1).ring > 0 && F("release", PB.release.stamp).ring === -1 && F("release", 0.05).tongue === -1, "a finisher's tongue flies from the gauge to the stamp, the flame stands there at size and the stamp rings");
+  ok(F("full", PB.full.catch + 0.15).big === 1 && F("full", PB.full.collapse - 0.01).home === 0 && F("full", PB.full.land).home === 1 && F("full", 1).big === 0 && F("full", 1).lit === 1, "the hero's flame catches at size and comes home to the glyph's wick, where the press's flame takes over");
+  ok(SHED_ORDER0.indexOf("flame") < SHED_ORDER0.indexOf("hero") && /this\.ladder\.allows\("hero"\)/.test(flSrc), "the hero is shed after the flame (the gauge still plays its moment)");
+  ok(/panache\.play\(root, kind, \{ kit, was: mo\.kitWas \?\? null, t \}\)/.test(read("scripts/features/pf2e-rail/moments.mjs")) && /out\.kitWas = was\.kit/.test(read("scripts/features/pf2e-rail/moments.mjs")), "the hero names what was armed from the kit before the spend");
+  /* the flame: every uniform declared and written; shed, registered, claimed */
+  for (const u of FL.FLAME_UNIFORMS) ok(new RegExp(`uniform \\w+ ${u};`).test(FL.FLAME_FRAG) && new RegExp(`u\\.${u}\\b`).test(flSrc), `the flame's ${u} is not both declared and written`);
+  const { SHED_ORDER } = await import("../scripts/features/pf2e-rail/const.mjs");
+  ok(SHED_ORDER.indexOf("light") < SHED_ORDER.indexOf("flame") && /this\.ladder\.allows\("flame"\)/.test(flSrc), "the flame is shed through the rail's SHED_ORDER (the gauge's parts still move)");
+  ok(/Surfaces\.register\(/.test(flSrc) && /claimMotion\(`\$\{FEATURE_ID\}\.flame`, true\)/.test(flSrc) && /claimMotion\(`\$\{FEATURE_ID\}\.flame`, false\)/.test(flSrc), "the flame's context is registered with Surfaces and claims motion only while it draws");
+  ok(/#gls-critical-overlay > \*/.test(flSrc) && /tokenMs\(bar, b\.length, b\.fallback\) > 0/.test(flSrc), "it stands down while Critical's cut-in plays, and at a motion tier of none");
+  /* no truncated finisher: full names on the HUD, 1080p and 900p (the owner) */
+  {
+    const two = { ...KITS.panache, finisher: { id: "all|finisher|fin", list: [{ value: "confident", name: "Confident Finisher", armed: true }, { value: "bleeding", name: "Bleeding Finisher", armed: false }, { value: "unbalancing", name: "Unbalancing Finisher", armed: false }] } };
+    const bar = KV.KITBAR(two, t), drawer = KV.KITPANEL(two, "finishers", t);
+    ok(!/Finisher|Confident|Bleeding|…/.test(bar.replace(/(?:title|aria-label)="[^"]*"/g, "")) && /class="gph-kp is-chip is-fincount on"[^>]*data-kit="open:finishers"|data-kit="open:finishers"[^>]*class="gph-kp is-chip is-fincount on"/.test(bar.replace(/ title="[^"]*"| aria-label="[^"]*"/g, "")) && /<b>3<\/b>/.test(bar), "the gauge names no finisher (it would be cut short): it holds their count, lit while one is armed, and opens their drawer");
+    ok(drawer && two.finisher.list.every((x) => drawer.body.includes(`<b>${x.name}</b>`)) && (drawer.body.match(/data-kit="tog:all\|finisher\|fin:/g) ?? []).length === 3, "the finishers' drawer names every finisher in full, each one press that arms it");
+    const finCss = [...css.matchAll(/\.gph-kp\.is-(?:fin|fincount)\b[^{]*\{[^}]*\}/g)].map((m) => m[0]).join("\n");
+    const nameCss = finCss + "\n" + [...css.matchAll(/\.gph-panhname\b[^{]*\{[^}]*\}/g)].map((m) => m[0]).join("\n");
+    ok(finCss && /\.gph-kp\.is-fin \{[^}]*white-space: normal/.test(finCss) && !/text-overflow|ellipsis|nowrap|max-height: 30px/.test(nameCss) && !/is-fin\b[^"]*is-chip|is-chip[^"]*is-fin\b/.test(drawer.body), "no ellipsis and no nowrap on a finisher's name, in the drawer or the hero: a long name wraps");
+    ok(!/replace\(\/\\s\+finisher\$\/i/.test(viewSrc), "a finisher's name is never trimmed");
+  }
+  /* the jet reads: it holds most of the way to the cut, inside the press */
+  ok(PB.release.snuff - PB.release.flare >= 0.4 && F("release", PB.release.snuff - 0.15).flare > 0.9 && /uFlare > 0\.0/.test(FL.FLAME_FRAG) && /gph-pjet/.test(pc), "the hit's jet is held, bright and long, and still inside the press");
+  ok(/panacheFor\(model\) \{[\s\S]{0,200}this\.subj\?\.role === "gm" \|\| !actor\?\.isOwner/.test(host), "the instrument plays only on the character's own rail (never the GM's, never another player's)");
+});
+
 /* ══ the watcher ═══════════════════════════════════════════════════════ */
 
-await section("Panache follows bravado and finishers, on one client, after the dice", () => {
+await section("Aim's tag and the deed: presented, filled on PF2e's answer, let go by the shot", async () => {
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const { HOLD, HOLD_STAGES } = await import("../scripts/features/pf2e-rail/kits/hold.mjs");
+  ok(/^--gl-d-/.test(HOLD.length) && 0 < HOLD.snap && HOLD.snap < HOLD.land && HOLD.land <= 1, "Aim's steps are in order, within one motion-token length");
+  ok(["--gl-d-quick", "--gl-d-brisk", "--gl-d-swift", "--gl-d-move"].includes(HOLD.length), `Aim's answer is brief (${HOLD.length}): an instrument, nothing theatrical`);
+  ok(HOLD_STAGES.join() === "present,hold", "a press is presented, then held");
+  const css = read("styles/pf2e-rail.css");
+  const pct = (name) => [...(css.match(new RegExp(`@keyframes ${name} \\{[\\s\\S]*?\\} \\}`))?.[0] ?? "").matchAll(/(\d+)%/g)].map((m) => +m[1]);
+  const P = (x) => Math.round(x * 100);
+  ok(pct("gph-kmfill").includes(P(HOLD.snap)) && pct("gph-kmsnap").includes(P(HOLD.snap)), `the tag's slab fills and snaps at HOLD.snap (${pct("gph-kmfill")} / ${pct("gph-kmsnap")})`);
+  ok(css.includes(`.gph-kmtag { --gph-hlen: var(${HOLD.length});`) && /var\(--gph-hsnap, 0\.6\)/.test(css) && /setProperty\("--gph-hsnap", String\(HOLD\.snap\)\)/.test(read("scripts/features/pf2e-rail/drive.mjs")), "the tag's length is HOLD.length, and the drive writes its snap from the table");
+  ok(eq(kitCues("aim", { long: true }), [["hold", HOLD.snap]]) && eq(kitCues("aim"), [["aim", 0]]), "the tag snaps on the mark, heard; from the sheet the gauge clicks");
+  ok(!/gph-h(?:b|ring|plate|tick|flash)\b/.test(css) && !/\.gph-khold\b/.test(css), "no object rises for Aim (RULES §10): no plate, brackets or ring");
+  for (const s of ["draw", "hold", "loose", "deed", "cut"]) ok(existsSync(ROOT + `assets/pf2e-rail/kits/${s}.wav`) && existsSync(ROOT + `tools/fixtures/pf2e-kit-sounds/${s}.json`), `the ${s} sound ships with its recipe`);
+
+  /* the reader: SF2e's Effect: Aim and its TokenMark */
+  const aimFx = (id, uuid) => fx(id, "aim", { system: { rules: [{ key: "TokenMark", slug: "aim", ...(uuid ? { uuid } : {}) }] } });
+  const withAim = (e) => { const a = aaron(rifle([FIRE_ROUND], 0), { effects: e ? [e] : [] }); a.itemTypes.effect.forEach((x) => { x.sourceId = "Compendium.x.Item.aim"; }); return KR.kitOf(a, { loc }); };
+  const k0 = withAim(null), k1 = withAim(aimFx("e1", "Scene.s.Token.t1"));
+  ok(!k0.aim.on && !k0.aim.at && k1.aim.on && k1.aim.effect === "e1" && k1.aim.at?.uuid === "Scene.s.Token.t1", "Aim is on while Effect: Aim stands, and its mark is the token its TokenMark names");
+  const markOf = (u) => (u === "Scene.s.Token.t1" ? { name: "Ogre", img: "ogre.webp" } : null);
+  const v = KR.aimed(k1, { markOf, loose: "e1" }), w = KR.aimed(k1, { markOf, loose: "e0" });
+  ok(v.aim.at.name === "Ogre" && v.aim.at.img === "ogre.webp" && v.aim.loosed && !w.aim.loosed, "the mark's face and name are the host's to resolve; the breath is let go only for the Aim it was let go on");
+  ok(KR.aimed(KITS.panache, { markOf }) === KITS.panache && KR.aimed(k1, { hold: { stage: "present" } }).hold?.stage === "present", "only the chamber is aimed, and a press in flight rides the kit to the view");
+
+  /* the beats */
+  const shot = (k, extra = {}) => ({ ...k, loaded: undefined, remaining: 0, spent: true, aim: { ...k.aim, ...extra } });
+  const loaded = { ...k1, loaded: { name: "x", short: "x" }, remaining: 1 };
+  ok(eq(kitMoments(loaded, shot(k1)), ["fire", "loose"]), "the shot taken while aimed lets the held breath go");
+  ok(eq(kitMoments({ ...loaded, aim: { ...loaded.aim, loosed: true } }, shot(k1, { loosed: true })), ["fire"]), "a second shot on the same Aim lets nothing go");
+  ok(eq(kitMoments(k0, k1), ["aim"]) && eq(kitMoments(k1, { ...k1, aim: { ...k1.aim, effect: "e2" } }), ["aim"]) && eq(kitMoments(k1, k0), []), "a new Aim, or a new mark, settles the hold; its end is quiet");
+  const dk = (on) => ({ ...k0, deed: { ...k0.deed, on } });
+  ok(eq(kitMoments(dk(false), dk(true)), ["deed"]) && eq(kitMoments(dk(true), dk(false)), ["cut"]), "the deed armed is struck in, spent is cut");
+  ok(KR.deedSpends({ type: "damage-roll", domains: ["strike-damage"], options: ["one-shot-one-kill"] }) && !KR.deedSpends({ type: "attack-roll", domains: ["strike-attack-roll"], options: ["one-shot-one-kill"] })
+    && !KR.deedSpends({ type: "damage-roll", domains: ["strike-damage"], options: [] }) && !KR.deedSpends(null), "the deed is spent by a hit's damage carrying it, never by the attack roll or a Strike without it");
+  const a = strip(src["act.mjs"]);
+  ok(/!deedSpends\(ctx\)\) return;[\s\S]{0,160}diceSettled\(message\)\.then\(async \(\) => \{[\s\S]{0,120}onDeedSpent\?\.\(actor, message\)[\s\S]{0,120}if \(writesFor\(actor\)\) await setToggle\(actor, deed\.id, false\);/.test(a), "the deed's spend is heard after the dice land, and turned off by one client");
+  ok(/export function watchKits\(\{ stream = false, onDeedSpent = null \} = \{\}\) \{\s*if \(stream\) return;/.test(a) && /deedSpent\(actor, message = null\) \{\s*if \(this\.stream \|\| !actor \|\| this\.subj\?\.role === "gm" \|\| this\.subj\?\.actor\?\.id !== actor\.id\) return;/.test(host), "the hero plays on the character's own rail, never on the stream login");
+  ok(/if \(message && !echoVisible\(message, \{ userId: game\.user\.id, stream: this\.stream \}\)\) return;/.test(host) && /onDeedSpent: \(actor, message\) => host\?\.deedSpent\(actor, message\)/.test(read("scripts/features/pf2e-rail/index.mjs")) && /spendCause\(game\.messages[^\n]*visible: \(m\) => echoVisible\(m,/.test(host), "a damage roll or a finisher this viewer may not see never decides a hero beat");
+
+  /* the view */
+  const lens = KV.KITBAR(KR.aimed(k1, { markOf }), t), held = KV.KITBAR(KR.aimed(k1, { markOf, hold: { stage: "present", name: "<Ogre>", img: "ogre.webp" } }), t);
+  ok(/class="gph-kp is-lens is-aim on"[\s\S]*?<img src="ogre\.webp"[\s\S]*?gph-kticks/.test(lens) && /class="gph-kmtag" data-hold data-stage="on"[\s\S]*?<b>Ogre<\/b>/.test(lens), "the lens holds the mark's face in its ticks and the tag names the mark while Aim stands");
+  const loosedTag = KV.KITBAR(KR.aimed(k1, { markOf, loose: "e1" }), t);
+  ok(/data-stage="loosed"[\s\S]*?<b>Ogre<\/b>/.test(loosedTag) && !/gph-kmtag/.test(KV.KITBAR(k0, t)), "the shot leaves the name in hairline; with no Aim there is no tag");
+  const hold = held.slice(held.indexOf("gph-kmtag") - 20);
+  ok(!/<button/.test(hold) && !/<img/.test(hold) && /&lt;Ogre&gt;/.test(hold) && /data-stage="present"/.test(hold), "the tag in flight names the mark, escaped, with nothing to press and no picture");
+
+  /* the press, driven */
+  const A = await import("../scripts/features/pf2e-rail/kits/act.mjs");
+  const say = console.warn; console.warn = () => {};
+  const stand = (opts = {}, targets = 1) => {
+    const sn = KIT_SNIPER(() => null, { loaded: "fire", lag: 5, ...opts });
+    globalThis.game = { settings: { get: () => 0 }, combat: null, i18n: { localize: (x) => x, format: (x) => x }, user: { targets: new Set(targets ? [sn.mark] : []) }, pf2e: { rollItemMacro: async () => null } };
+    globalThis.ui = { notifications: { info() {} } };
+    globalThis.fromUuid = async () => sn.aimSource();
+    const host = { subj: { actor: sn.actor }, root: null, kitBusy: false, aimHold: null, held: false, spent: [], denied: 0, renders: 0, stages: [],
+      get model() { return { kit: KR.kitOf(sn.actor) }; }, nameOf: (tk) => tk.name, render() { this.renders++; this.stages.push(this.aimHold?.stage ?? null); },
+      deny() { this.denied++; }, spendCtx: () => ({}), spend(cost) { this.spent.push(cost); } };
+    return { sn, host, btn: { getAttribute: () => null } };
+  };
+  try {
+    {
+      const { sn, host, btn } = stand();
+      const going = A.kitPress(host, "aim", btn, {});
+      ok(host.aimHold?.stage === "present" && host.stages[0] === "present" && !KR.kitOf(sn.actor).aim.on, "a press presents the hold before PF2e has answered, and marks nothing");
+      await going;
+      const k = KR.kitOf(sn.actor);
+      ok(k.aim.on && k.aim.at?.uuid === sn.mark.document.uuid && host.aimHold?.stage === "hold" && host.spent.join() === "1", "PF2e's answer settles the hold on the creature targeted, and Aim's action is spent");
+    }
+    {
+      const { host, btn } = stand({}, 0);
+      await A.kitPress(host, "aim", btn, {});
+      ok(host.denied === 1 && !host.aimHold && !host.spent.length, "no target, or several: nothing rises, the press is denied");
+    }
+    {
+      const { sn, host, btn } = stand({ failAim: true });
+      await A.kitPress(host, "aim", btn, {});
+      ok(host.denied === 1 && !host.spent.length && !KR.kitOf(sn.actor).aim.on, "PF2e marks nothing: the hold backs off, no action spent");
+    }
+  } finally { console.warn = say; }
+  ok(/if \(this\.aimHold && mo\.kit\?\.length\) mo\.kit = mo\.kit\.filter\(\(b\) => b !== "aim"\)/.test(host), "a diff never settles the hold: only PF2e's answer to the press does");
+
+  /* the deed's hero beat (RULES §11) */
+  const { DEED_HERO, deedLines } = await import("../scripts/features/pf2e-rail/kits/deed.mjs");
+  const { KIT_HEROES } = await import("../scripts/features/pf2e-rail/kits/moments.mjs");
+  const steps = ["slam", "slash", "split", "stamp", "fold"].map((x) => DEED_HERO[x]);
+  ok(steps.every((x, i) => x > 0 && x < 1 && (!i || x > steps[i - 1])), "the hero's steps are in order inside one length");
+  ok(DEED_HERO.length === "--gl-d-splash" && css.includes(".gph-khero { --gph-dhlen: var(--gl-d-splash);"), "the hero is one splash length (720 ms, tier-scaled): 400-900 ms, and the stylesheet plays it from the same token");
+  for (const [kf, at] of [["gph-dhall", "slam"], ["gph-dhslam", "slam"], ["gph-dhslash", "slash"], ["gph-dhtop", "split"], ["gph-dhshard", "split"], ["gph-dhring", "split"], ["gph-dhstamp", "stamp"], ["gph-dhall", "fold"]])
+    ok(pct(kf).includes(P(DEED_HERO[at])), `${kf} stops on DEED_HERO.${at} (${pct(kf)})`);
+  ok(eq(kitCues("kill"), [["slam", 0], ["cut", DEED_HERO.slash], ["stamp", DEED_HERO.stamp]]) && KIT_HEROES.includes("kill") && !KIT_BEATS.includes("kill"), "the hero is heard on its steps, and is never a beat a diff could play");
+  ok(eq(deedLines("One Shot, One Kill"), ["One Shot", "One Kill"]) && eq(deedLines("Deed"), ["Deed", ""]), "the hero's two lines are the deed's own label");
+  const hero = KV.DEEDHERO(["One <Shot>", "One Kill"], "info");
+  ok(/class="gph-kherow" data-tone="info" aria-hidden="true"/.test(hero) && /One &lt;Shot&gt;/.test(hero) && !/<button|<img|<svg/.test(hero), "the hero is the deed's own parts and type, escaped, nothing to press, no picture");
+  const heroCss = css.slice(css.indexOf("/* ── the deed's hero beat"), css.indexOf("/* Aim's lock:"));
+  ok(!/muzzle|recoil|scope|bullet|barrel|flash/i.test(heroCss.replace(/\/\*[\s\S]*?\*\//g, "")) && !/#[0-9a-f]{3,6}\b/i.test(heroCss), "the hero stages no shot and paints in tokens only");
+  ok(/Date\.now\(\) - this\.deedAt < 3000 && mo\.kit\?\.length\) mo\.kit = mo\.kit\.filter\(\(b\) => b !== "cut"\)/.test(host) && /this\.aimHold \|\| Date\.now\(\) < this\.heroUntil\) \{/.test(host), "the rail's redraw waits for the hero, and the deed it spent is not cut twice");
+  ok(!/(this|host)\.heroAt\s*=[^=>]/.test(host + src["act.mjs"]), "the deed's time is its own field: never written over the host's heroAt(), which a Hero Point's light reads");
+});
+
+/* ══ the monk's instrument (DRAFT) ═════════════════════════════════════ */
+
+await section("the monk's instrument: rail parts, press and answer, and nothing of the target", async () => {
+  const m = KR.kitOf(vital(true), { loc, party });
+  ok(m.stances?.length === 2 && m.stances[0].on && !m.stances[1].on && m.stance.id === "ti", "the drawer has a slab for every stance the character knows, the held one lit");
+  const d = KV.KITPANEL(m, "stances", t, { stances: {} });
+  ok(d && !d.bare && d.title === lang["GLRAIL.kit.monk.label"], "the stances open in a rail drawer (a title bar, a close), never an object");
+  ok(/data-stance="ti" data-kit="noop"[^>]*aria-current="true"/.test(d.body) && /data-stance="cr" data-kit="stance:cr"/.test(d.body), "the held stance is no press; another stance's slab is the press that takes it");
+  const bar = KV.KITBAR(m, t);
+  ok(bar.includes('data-kit="open:stances"') && /class="gph-kp is-chip is-stun on" data-kit="tog:damage\|stunning-blows\|sb:0"/.test(bar), "the gauge's stance slab opens the drawer; the Stunning Blows chip is the toggle, lit while armed");
+  for (const at of [null, ...FLURRY_STEPS]) ok(KV.KITBAR({ ...m, flurryAt: at }, t).includes(`data-flurry="${at ?? ""}"`) && lang[`GLRAIL.kit.monk.slots.${at ?? "rest"}`], `Flurry's slots are drawn where they stand (${at ?? "rest"}), with their words`);
+  /* the stamp's timing is one table */
+  const css = read("styles/pf2e-rail.css"), at = Math.round(MONK.stamp.stamp * 100);
+  const m0 = css.indexOf("/* ── the monk's instrument (DRAFT"), mcss = css.slice(m0, css.indexOf("@container gph (max-width: 1080px)", m0));
+  for (const k of ["gph-kmwipe", "gph-kheld", "gph-kmark"]) ok(new RegExp(`@keyframes ${k} \\{[\\s\\S]*?\\b${at}% \\{`).test(mcss), `@keyframes ${k} stamps at ${at}% (MONK.stamp.stamp)`);
+  ok(JSON.stringify(kitCues("stance", { long: true })) === JSON.stringify([["stance-stamp", MONK.stamp.stamp]]) && JSON.stringify(kitCues("stance")) === '[["stance-stamp",0]]', "the stamp is heard when the tag stamps");
+  for (const st of STANCE_STAGES) ok(mcss.includes(`[data-stage="${st}"]`), `the stances' ${st} stage has no pose`);
+  for (const st of FLURRY_STEPS) ok(mcss.includes(`[data-flurry="${st}"]`), `Flurry's ${st} step has no pose`);
+  const frames = [...mcss.matchAll(/@keyframes (gph-[a-z0-9]+) \{((?:[^{}]*\{[^}]*\})*)\s*\}/g)];
+  ok(frames.length >= 8, "the instrument's motion is keyframes in its own section");
+  for (const [, name, body] of frames) for (const [, prop] of body.matchAll(/([a-z-]+)\s*:/g)) ok(["transform", "opacity", "animation-timing-function", "translate", "scale", "rotate"].includes(prop), `@keyframes ${name} animates ${prop}; the instrument moves by transform and opacity`);
+  const bare = mcss.replace(/\/\*[\s\S]*?\*\//g, "");
+  ok(!/\b\d+m?s\b/.test(bare), "a raw duration in the instrument's rules (every length is a --gl-d-* token)");
+  ok(!/#[0-9a-f]{3,8}\b|rgba?\(/i.test(bare), "the instrument is the rail's inks: no raw colour");
+  ok(!/mallet|board|seal|disc|(?<!gph-rk)bead|cord/i.test(bare + strip(src["view.mjs"]) + strip(src["monk.mjs"])), "no props: no board, mallet, seal, disc or bead is drawn (owner, rule 10)");
+  /* the target: never read, never drawn */
+  for (const f of ["read.mjs", "view.mjs", "act.mjs", "monk.mjs"]) ok(!/\bstunned\b/i.test(strip(src[f])) && !/condition/i.test(strip(src[f])), `kits/${f} reads a creature's condition: the HUD shows the monk's own state only`);
+  const a = strip(src["act.mjs"]), fl = a.slice(a.indexOf("async function flurry("));
+  ok(/slots\(host, "arm"\);[\s\S]*?const first = await strikeMessage[\s\S]*?await diceSettled\(first\);\s*host\.spend\([^\n]*\);\s*slots\(host, "one"\);[\s\S]*?const second = await strikeMessage[\s\S]*?await diceSettled\(second\);\s*slots\(host, "two"\);/.test(fl), "the press arms both slots; each fills only after its own Strike's message has posted and its dice have landed");
+  ok(/if \(p\) \{ p\.stage = "present";[\s\S]*?fx = await applySelfEffect\(actor, item\);[\s\S]*?if \(here\) stampStance\(host, p\);/.test(a), "a press only presents the stance; it stamps HELD once PF2e has applied it");
+  ok(/if \(this\.stancesBusy && mo\.kit\?\.length\) mo\.kit = mo\.kit\.filter\(\(b\) => b !== "stance"\)/.test(host) && /\} else if \(this\.stancesBusy\) \{[\s\S]{0,200}this\.held = true;/.test(host), "a diff never stamps a stance, and the drawer is not redrawn under the stamp");
+  ok(/if \(o\.kit\?\.id === "monk"\) o\.kit = \{ \.\.\.o\.kit, flurryAt: this\.kitFlurry \?\? null \};/.test(host), "the host draws Flurry's slots from where they stand, so a redraw mid-Flurry keeps them");
+  /* the Flurry, driven */
+  const A = await import("../scripts/features/pf2e-rail/kits/act.mjs");
+  globalThis.game = { settings: { get: () => 0 }, combat: null, i18n: { localize: (x) => x, format: (x) => x }, pf2e: { rollItemMacro: async () => null } };
+  const run = async ({ outcomes = ["success", "success"], letGo = null, shown = true, armed = true } = {}) => {
+    const steps = [], beats = [];
+    const msg = (i) => ({ rolls: [{}], flags: { pf2e: { context: { outcome: outcomes[i], target: { token: "T1" } } } } });
+    let n = 0;
+    const variant = { roll: async ({ callback }) => { const i = n++; if (letGo === i) return null; const mm = msg(i); callback?.({}, outcomes[i], mm); return {}; } };
+    const actor = { id: "pc", items: { get: (id) => (id === "fl" ? { id: "fl", uuid: "x" } : null) }, system: { actions: [{ type: "strike", ready: true, item: { category: "unarmed", system: { traits: { value: [] } } }, variants: [variant, variant, variant] }] } };
+    const h = { subj: { actor }, model: { kit: { ...m, stun: { ...m.stun, on: armed } } }, root: null, kitBusy: false, _f: null,
+      get kitFlurry() { return this._f; }, set kitFlurry(v) { this._f = v; steps.push(v ?? "rest"); },
+      deny() { beats.push("deny"); }, spend() {}, spendCtx: () => null, beat: (x) => beats.push(x), degreeShown: () => shown };
+    await A.kitPress(h, "flurry", { getAttribute: () => null }, {});
+    return { steps, beats, n };
+  };
+  const two = await run();
+  ok(two.steps.join() === "arm,one,two,rest" && two.n === 2, `a Flurry arms both slots, fills one per Strike, then clears (${two.steps})`);
+  const gone = await run({ letGo: 1 });
+  ok(gone.steps.join() === "arm,one,rest", `a second Strike let go clears the slots quietly (${gone.steps})`);
+  const none = await run({ letGo: 0 });
+  ok(none.steps.join() === "arm,rest" && none.n === 1, "a first Strike let go never rolls the second");
+  const C = (o, tk) => ({ flags: { pf2e: { context: { outcome: o, ...(tk ? { target: { token: tk } } : {}) } } } });
+  ok(A.landedStun({ degreeShown: () => true }, C("success"), C("criticalSuccess")) && !A.landedStun({ degreeShown: () => true }, C("success"), C("failure"))
+    && !A.landedStun({ degreeShown: () => false }, C("success"), C("success")) && !A.landedStun({ degreeShown: () => true }, C("success", "a"), C("success", "b")),
+    "Stunning Blows lands on two hits on one creature, and only where this viewer may see both degrees");
+  ok(/const stun = !!k\?\.stun\?\.on && landedStun\(host, first, second\);/.test(fl), "the chip stamps only while Stunning Blows is armed");
+  /* the drawer rises once: a redraw of the same drawer stands still */
+  const drv = read("scripts/features/pf2e-rail/drive.mjs");
+  ok(/export function drawerAgain\(root, key, was\)[\s\S]{0,260}if \(key && key === was\) d\.classList\.add\("is-again"\)/.test(drv) && /\.gph-drawer\.is-again:not\(\.is-closing\) \{ animation: none; \}/.test(css)
+    && /this\.drawnDrawer = D\.drawerAgain\(root, /.test(host), "a drawer redrawn in place (a stance stamping, PF2e answering under it) does not replay its rise");
+  /* Signal Rule: at rest only the held stance is a filled tone */
+  const rule = (sel) => { const i = css.indexOf(`${sel} {`); return i < 0 ? "" : css.slice(i + sel.length + 2, css.indexOf("}", i)); };
+  ok(!/background: var\(--gph-kt\)/.test(rule(".gph-kp.is-stun.on")) && /--gph-kt-line/.test(rule(".gph-kp.is-stun.on")), "Stunning Blows armed is a tone outline, not a fill");
+  ok(/background: var\(--gph-kt\)/.test(rule(".gph-kmland")) , "the Stunning Blows chip fills only for LANDED");
+  ok(!/var\(--gph-kt\)/.test(rule(".gph-kp.is-flurry:hover")) && !/background/.test(rule(".gph-kp.is-flurry")) && /background: var\(--gph-kt\)/.test(rule('.gph-kp.is-flurry:has(.gph-kslots:not([data-flurry=""]))')), "Flurry fills in the tone only while its Strikes are in flight, ink at rest and on hover");
+  { const lit = (h) => (h.match(/class="gph-kp[^"]* on"/g) ?? []).join(" ");
+    const g = lit(KV.KITBAR(m, t)), dr = lit(KV.KITPANEL(m, "stances", t, { stances: {} }).body);
+    ok(g.split(" on\"").length - 1 === 2 && /is-sigil on/.test(g) && /is-stun on/.test(g) && dr.split(" on\"").length - 1 === 1 && /is-stun on/.test(dr), "at rest the lit presses are the held stance and the armed chip (outlined), nothing else"); }
+});
+
+/* ══ the hero beat (DRAFT; RULES 11) ═══════════════════════════════════ */
+await section("the hero beat: the rail's parts scaled up, on the answer, shed and claimed, never on the stream", async () => {
+  const H = await import("../scripts/features/pf2e-rail/kits/monk-hero.mjs");
+  const { SHED_ORDER } = await import("../scripts/features/pf2e-rail/const.mjs");
+  const css = read("styles/pf2e-rail.css"), tok = read("styles/gl-tokens.css");
+  const hero = read(DIR + "monk-hero.mjs"), hs = strip(hero), a = strip(src["act.mjs"]);
+  const msOf = (name) => { const m = tok.match(new RegExp(`${name}:\\s*calc\\((\\d+)ms`)) ?? tok.match(new RegExp(`${name}:\\s*(\\d+)ms`)); return m ? +m[1] : NaN; };
+  const h0 = css.indexOf("/* ── the hero beat (DRAFT"), hcss = css.slice(h0, css.indexOf("@container gph (max-width: 1080px)", h0));
+  ok(h0 > 0, "the hero beat's stylesheet section exists");
+  const SIZE = { stance: "medium", slash: "small", flurry: "large", stun: "largest" };
+  for (const [beat, spec] of Object.entries(H.HERO)) {
+    const len = msOf(spec.length);
+    ok(Number.isFinite(len), `hero ${beat}: its length ${spec.length} is a motion token`);
+    if (beat === "slash") ok(len >= 200 && len < 400, `hero slash is a small beat (${len} ms)`);
+    else ok(len >= 400 && len <= 900, `hero ${beat} lasts 400–900 ms (${len} ms)`);
+    ok(Math.abs(len - spec.fallback) < 1, `hero ${beat}: the fallback equals the token (${spec.fallback} vs ${len})`);
+    ok(H.HERO_ANCHOR[beat], `hero ${beat} has an anchor on the gauge`);
+    ok(SIZE[beat], `hero ${beat} is a beat the design names`);
+    const rule = hcss.match(new RegExp(`\\.gph-kmhero\\.is-${beat}[^{]*\\{[^}]*animation:[^;]*var\\(${spec.length}\\)`));
+    ok(beat === "slash" ? /\.gph-kmhslash[^{]*\{[^}]*var\(--gl-d-swift\)/.test(hcss) : !!rule, `hero ${beat}: the stylesheet plays it on ${spec.length}`);
+    if (spec.stamp != null) {
+      const s = Math.round(spec.stamp * 100), c = Math.round(spec.collapse * 100), k = { stance: "s", flurry: "f", stun: "x" }[beat];
+      ok(new RegExp(`@keyframes gph-kmhband-${k}\\s*\\{[^@]*\\b${s}% \\{ transform: scaleX`).test(hcss), `hero ${beat}: the band overshoots at ${s}% (HERO.stamp)`);
+      ok(new RegExp(`@keyframes gph-kmhcollapse-${k}\\s*\\{\\s*0%, ${c}% \\{`).test(hcss), `hero ${beat}: the collapse starts at ${c}% (HERO.collapse)`);
+      ok(new RegExp(`@keyframes gph-kmhword-${k}\\s*\\{[^@]*\\b${s}% \\{`).test(hcss), `hero ${beat}: the word stamps at ${s}%`);
+    }
+  }
+  /* sizes grow with the moment: stance < flurry < stun */
+  const h = (b) => +(hcss.match(new RegExp(`\\.gph-kmhero\\.is-${b} \\{[^}]*--gph-kmhh: (\\d+)px`)) ?? [])[1];
+  ok(h("stance") < h("flurry") && h("flurry") < h("stun"), `the beats grow with the moment (stance ${h("stance")} < flurry ${h("flurry")} < stun ${h("stun")})`);
+  /* keyframes move transform and opacity only, tokens only */
+  for (const [, name, body] of hcss.matchAll(/@keyframes\s+([\w-]+)\s*\{([\s\S]*?\})\s*\}/g)) {
+    const props = [...body.matchAll(/([a-z-]+)\s*:/g)].map((m) => m[1]).filter((p) => p !== "animation-timing-function");
+    ok(props.every((p) => p === "transform" || p === "opacity"), `@keyframes ${name} moves only transform and opacity (${[...new Set(props)]})`);
+  }
+  ok(!/\b\d+(\.\d+)?m?s\b(?![^(]*\))/.test(hcss.replace(/\/\*[\s\S]*?\*\//g, "").replace(/var\([^)]*\)/g, "")), "the hero stylesheet writes no raw duration");
+  ok(!/#[0-9a-f]{3,8}\b|rgba?\(/i.test(hcss.replace(/\/\*[\s\S]*?\*\//g, "")), "the hero stylesheet writes no raw colour");
+  const m0 = css.indexOf("/* ── the monk's instrument (DRAFT"), names = css.slice(m0, css.indexOf("@container gph (max-width: 1080px)", m0)).replace(/\/\*[\s\S]*?\*\//g, "");
+  ok(!/text-overflow|white-space:\s*nowrap/.test(names), "a name in the monk's hero beats and drawer is printed whole: no ellipsis, no nowrap");
+  ok(/\.gph-kmhero\.is-stun \{[^}]*width: max-content/.test(hcss), "a hero band grows to its words rather than cutting them");
+  ok(!/mallet|board|seal|disc|fist|cord/i.test(hcss + hs), "the hero is the rail's parts scaled up, never a prop");
+  /* the WebGL burst: registered, shed, claimed only while drawing */
+  ok(SHED_ORDER.includes("burst") && SHED_ORDER.includes("light"), "the rail sheds the burst (SHED_ORDER keeps light and adds burst)");
+  ok(/Surfaces\.register\(/.test(hs), "the burst's context is registered with Surfaces");
+  ok(/Budget\.ladder\(FEATURE_ID, SHED_ORDER\)/.test(hs) && /\.allows\("burst"\)/.test(hs), "the burst asks the rail's ladder before it draws");
+  ok(/claimMotion\([^)]*true\)/.test(hs) && /claimMotion\([^)]*false\)/.test(hs), "the burst claims motion while it draws and lets go after");
+  ok(/\.use\(\)/.test(hs), "the burst calls use() before it draws");
+  ok(!/\bgame\b|\bcanvas\.(?!width|height|getContext|remove|style|classList)|\bfoundry\b/.test(hs.replace(/["'`][^"'`]*["'`]/g, "")), "hero.mjs reaches no world");
+  ok(/has-burst/.test(hs) && /\.gph-kmheroes\.has-burst \.gph-kmhring \{ display: none; \}/.test(hcss), "without WebGL the stun's shockwave is the CSS ring");
+  /* who plays it, and when */
+  ok(/monkHero\(beat, words\) \{ if \(this\.stream \|\| !this\.root\) return 0;/.test(strip(host)), "host.monkHero plays nothing on the stream login");
+  ok(/hero\.dataset\.t0 = /.test(hs) && /an\.currentTime = at/.test(hs), "a redraw seeks a playing beat back to where it stood, never replays it");
+  ok(/monkHeroes\?\.attach\(/.test(host) && /monkHeroes\?\.dispose\(/.test(host), "the host re-attaches the hero layer after a render and disposes it");
+  const fl = a.slice(a.indexOf("async function flurry"), a.indexOf("/* ── the watcher") > 0 ? a.indexOf("async function flurry") + 3000 : undefined);
+  ok(/await diceSettled\(first\);[\s\S]*?monkHero\?\.\("slash", \{ n: 1/.test(fl) && /await diceSettled\(second\);[\s\S]*?monkHero\?\.\("slash", \{ n: 2/.test(fl), "each slash plays after its own Strike's dice have landed");
+  ok(/hit: shownHit\(host, first\)/.test(fl) && /hit: shownHit\(host, second\)/.test(fl), "a slash says hit only where this viewer may see the degree");
+  ok(/landedStun\(host, first, second\)[\s\S]*?monkHero\?\.\("stun"/.test(fl), "the stun beat plays only once Stunning Blows has landed");
+  ok(/shownHit\(host, first\) && shownHit\(host, second\)\)[\s\S]*?monkHero\?\.\("flurry"/.test(fl), "the Flurry beat plays only when both Strikes are shown hits");
+  ok((a.match(/monkHero\?\.\("stance"/g) ?? []).length === 1 && /function stampStance[\s\S]*?monkHero\?\.\("stance"/.test(a), "the stance beat plays from the stamp, PF2e's answer, alone");
+  ok(!/qi/.test(Object.keys(H.HERO).join()), "qi stays small: no hero beat");
+  ok(!/target|condition|stunned/i.test(hs.replace(/e\.target|event\.target/g, "")), "the hero reads nothing of a creature");
+  /* markup: escaped words, the beat's own parts */
+  const m = H.heroMarkup("stun", { word: "<b>x</b>", tag: "LANDED" });
+  ok(!m.includes("<b>x</b>") && m.includes("&lt;b&gt;"), "the hero escapes the words it is handed");
+  ok(/is-stun/.test(m) && /gph-kmhring/.test(m) && /gph-kmhband/.test(m), "the stun beat carries its band and its ring");
+  ok(/gph-kmhnum">2</.test(H.heroMarkup("flurry", { word: "F" })), "the Flurry beat carries the big 2");
+  ok(/data-hit="0"/.test(H.heroMarkup("slash", { n: 2, hit: false })) && /data-n="2"/.test(H.heroMarkup("slash", { n: 2 })), "a slash carries its Strike and whether it showed a hit");
+  for (const f of ["strike-slash", "flurry-hit"]) ok(existsSync(ROOT + `assets/pf2e-rail/kits/${f}.wav`), `the ${f} sound exists`);
+  ok(KIT_STEPS.includes("strike-slash") && KIT_STEPS.includes("flurry-hit"), "the hero's sounds are kit steps");
+});
+
+await section("Panache follows bravado and finishers, on one client, after the dice", async () => {
   const a = strip(src["act.mjs"]);
   const w = a.slice(a.indexOf("export function watchKits("));
   ok(/if \(stream\) return;/.test(w), "the stream login never writes Panache");
   ok(/!writesFor\(actor\)/.test(w) && /u\.active && !u\.isGM/.test(a) && /activeGM/.test(a), "one client writes: the first active player owner, else the active GM");
   ok(/diceSettled\(message\)\.then/.test(w), "the flame changes after the dice land");
+  /* a success over the brief flame makes it full in one write: a delete and a
+     create are two documents, and a redraw between them reads spend, ignite */
+  {
+    const A = await import("../scripts/features/pf2e-rail/kits/act.mjs");
+    const writes = [];
+    const lit = { slug: "effect-panache", system: { duration: { value: 1, unit: "rounds" } }, delete: async () => writes.push("delete"), update: async (d) => writes.push(["update", d]) };
+    const actor = { itemTypes: { effect: [lit] }, createEmbeddedDocuments: async () => { writes.push("create"); return []; } };
+    const was = globalThis.fromUuid;
+    globalThis.fromUuid = async () => ({ toObject: () => ({ _id: "x", type: "effect", system: { slug: "effect-panache", duration: { value: -1, unit: "unlimited", expiry: null, sustained: false } } }) });
+    const out = await A.setPanache(actor, true);
+    globalThis.fromUuid = was;
+    ok(out === lit && writes.length === 1 && writes[0][0] === "update" && writes[0][1]["system.duration"].unit === "unlimited", "a success upgrades the brief flame in one write (a stoke, never a spend and an ignite)");
+  }
   ok(/ctx\.outcome === "success" \|\| ctx\.outcome === "criticalSuccess"\) await setPanache\(actor, true\)/.test(w), "a successful bravado lights Panache");
   ok(/ctx\.outcome === "failure" && !kit\.on\) await setPanache\(actor, true, \{ brief: true \}\)/.test(w), "a failed (not critically failed) bravado lights it until the end of the next turn");
   ok(/ctx\.type === "damage-roll" \|\| \["failure", "criticalFailure"\]\.includes\(ctx\.outcome\)/.test(w), "a finisher spends Panache on its damage, or on a miss that rolls none");
@@ -413,7 +839,172 @@ await section("Panache follows bravado and finishers, on one client, after the d
   ok(/expiry: "turn-end"/.test(a) && /value: 1, unit: "rounds"/.test(a), "the brief flame lasts until the end of the character's next turn");
 });
 
+/* ══ marking a quarry ══════════════════════════════════════════════════ */
+
+await section("marking: the slot presents the target, and only PF2e's answer stamps it", async () => {
+  /* the table */
+  ok(MARK.stamp > 0 && MARK.stamp < MARK.land && MARK.land <= 1, "the commit's steps are in order and done within one length");
+  ok([PRESENT, MARK, DENY].every((T) => /^--gl-d-[a-z]+$/.test(T.length) && T.fallback > 0), "every length of a mark is a --gl-d-* token");
+  ok(HERO.length === "--gl-d-splash" && HERO.fallback >= 400 && HERO.fallback <= 900 && 0 < HERO.slash && HERO.slash < HERO.stamp && HERO.stamp < HERO.collapse && HERO.collapse < 1, "the hero beat is one --gl-d-splash (400–900 ms, RULES 11): the slash, then the stamp, then the collapse into the slot");
+  ok(JSON.stringify(heroCues()) === JSON.stringify([["slash", 0], ["pin", HERO.stamp]]) && /slash\.wav$/.test(KIT_SOUNDS.slash) && existsSync(ROOT + "assets/pf2e-rail/kits/slash.wav"), "the hero sounds its slash as it starts and the stamp as QUARRY lands, timed from kits/mark.mjs");
+  ok(MARK_STAGES.join() === "present,pin,deny,refused", "a mark's stages are present, pin, deny and refused");
+  ok(JSON.stringify(kitCues("mark", { long: true })) === JSON.stringify([["pin", MARK.stamp]]) && JSON.stringify(kitCues("mark")) === JSON.stringify([["pin", MARK.stamp]]) && JSON.stringify(kitCues("unmark")) === '[["unmark",0]]',
+    "a mark sounds once, as the tag stamps, timed from kits/mark.mjs, the table the motion reads");
+  ok(/pin\.wav$/.test(KIT_SOUNDS.mark) && /unpin\.wav$/.test(KIT_SOUNDS.unmark) && !existsSync(ROOT + "assets/pf2e-rail/kits/mark.wav"), "a mark sounds as the stamp (the shipped low ping is gone), letting go as its release");
+  ok(!existsSync(ROOT + "scripts/features/pf2e-rail/kits/lid.mjs") && !/gph-l(?:id|card|arm|pin|spool|reel|thread|frame)\b/.test(read("styles/pf2e-rail.css") + src["view.mjs"]), "no prop: marking draws no lid, card, pin, arm or spool");
+
+  /* the markup: the gauge's own slot */
+  const k = KITS.quarry, e = EMPTY.quarry;
+  const bar = (kit) => KV.KITBAR(kit, t);
+  const present = bar({ ...e, marking: { stage: "present", card: { name: "<b>Goblin</b>", img: "g.webp" } } });
+  ok(/class="gph-kq is-marking" data-kit="mark" data-stage="present"/.test(present) && present.includes("&lt;b&gt;Goblin&lt;/b&gt;") && !present.includes("<b>Goblin"), "a press presents the target in the gauge's own slot, by the name it was given, escaped");
+  ok(!/<img/.test(present) && /class="gph-kface" style="background-image:url\('g\.webp'\)"/.test(present) && /gph-kface[^]*?<svg/.test(present), "the face is a background over the reticle glyph: an image that fails leaves the reticle, never a broken picture");
+  ok(/class="gph-kqhero" data-tone[^>]*aria-hidden="true"/.test(present) && /class="gph-kqh-face" style="background-image:url\('g\.webp'\)"/.test(present) && present.includes(">" + t("GLRAIL.kit.quarry.label") + "<") && !/class="gph-kqhero/.test(bar(k)) && !/class="gph-kqhero/.test(bar(e)), "the hero is drawn only while a press's mark stands (never at rest), with the face as a background and the rail's own QUARRY tag");
+  const deny = bar({ ...e, marking: { stage: "deny" } });
+  ok(/data-stage="deny"/.test(deny) && deny.includes(t("GLRAIL.kit.quarry.oneTarget")) && !/gph-kface|gph-kqtag|gph-kqhero/.test(deny), "a press with no single target says so in the slot, with no face and no tag");
+  ok(/gph-kq on" data-kit="unmark"/.test(bar(k)) && /class="gph-kqtag"/.test(bar(k)) && !/gph-kqtag/.test(bar(e)), "the quarry wears the tag; no quarry, no tag");
+  ok(!/data-stage/.test(bar(k)) && !/is-marking/.test(bar(k)), "at rest the slot is the model's, with nothing standing in it");
+
+  /* the stylesheet */
+  const css = read("styles/pf2e-rail.css");
+  const kitCss = css.slice(css.indexOf("CLASS KITS"));
+  ok(new RegExp(`var\\(--gph-kstamp, ${MARK.stamp}\\)`).test(kitCss) && !/var\(--gph-kstamp, (?!0\.45\))/.test(kitCss), "the stylesheet's fallback for the stamp is MARK.stamp");
+  const drv = read("scripts/features/pf2e-rail/drive.mjs");
+  ok(/setProperty\("--gph-kstamp", String\(MARK\.stamp\)\)/.test(drv) && /\.gph-kit \{ --gph-kmark: var\(--gl-d-move\);/.test(kitCss) && MARK.length === "--gl-d-move", "drive.mjs writes the stamp from the table, and the commit's length is MARK's");
+  ok(/\.gph-kqhero:not\(\.is-mark\) \{ display: none; \}/.test(kitCss) && /\.gph-kqhero \{ --gph-hlen: var\(--gl-d-splash\);/.test(kitCss) && /bottom: calc\(100% \+/.test(/\.gph-kqhero \{[^}]*\}/.exec(kitCss)?.[0] ?? ""), "the hero is hidden until PF2e's answer plays it, lasts HERO's length and stands above the rail, out of its bounds");
+  for (const k of ["slash", "stamp", "collapse"]) ok(new RegExp(`var\\(--gph-h${k}, ${HERO[k]}\\)`).test(kitCss) && !new RegExp(`var\\(--gph-h${k}, (?!${HERO[k]}\\))`).test(kitCss), `the stylesheet's fallback for the hero's ${k} is HERO.${k}`);
+  ok(/for \(const k of \["slash", "stamp", "collapse"\]\) hero\.style\.setProperty\(`--gph-h\$\{k\}`, String\(HERO\[k\]\)\)/.test(drv) && /clip-path: polygon\(0 0, 100% 0, calc\(100% - 44px\) 100%, 0 100%\)/.test(kitCss), "drive.mjs writes the hero's steps from the table, and its slab is on the cut");
+  for (const name of ["gph-kwipe", "gph-kclose", "gph-kface", "gph-kstamp", "gph-knudge", "gph-qhcollapse", "gph-qhslash", "gph-qhfade", "gph-qhslab", "gph-qhret", "gph-qhring", "gph-qhstamp", "gph-qhname"]) {
+    const body = new RegExp(`@keyframes ${name} \\{((?:[^{}]*\\{[^}]*\\})*)\\s*\\}`).exec(kitCss)?.[1];
+    ok(body, `@keyframes ${name} is defined`);
+    for (const [, prop] of (body ?? "").matchAll(/([a-z-]+)\s*:/g)) ok(["transform", "opacity", "translate", "scale", "rotate"].includes(prop), `@keyframes ${name} animates ${prop}; a mark moves by transform and opacity`);
+  }
+  ok(/linear-gradient\(115deg/.test(/\.gph-kwipe \{[^}]*\}/.exec(kitCss)?.[0] ?? ""), "the wipe is the cut, on the 115°");
+
+  /* the press, driven on a stand-in slayer */
+  const A = await import("../scripts/features/pf2e-rail/kits/act.mjs");
+  const stand = (opts = {}, n = 1) => {
+    const sl = KIT_SLAYER(() => null, opts);
+    sl.target(n);
+    globalThis.game = { settings: { get: () => 0 }, combat: null, i18n: { localize: (x) => x, format: (x) => x }, user: { get targets() { return new Set(sl.targets); } }, pf2e: { rollItemMacro: async () => null } };
+    const host = { subj: { actor: sl.actor }, root: null, marking: null, kitBusy: false, spent: [], denied: 0, ended: 0, presented: [], hidden: !!opts.hidden,
+      get model() { return { kit: KR.kitOf(sl.actor) }; },
+      presentMark(o) { this.presented.push(o.stage); this.marking = { at: Date.now(), ...o }; return this.marking; },
+      endMark(p) { if (this.marking === p) { this.marking = null; this.ended++; } },
+      nameOf(tk) { return this.hidden ? "" : tk.name; },
+      deny() { this.denied++; }, spendCtx: () => ({}), spend(cost) { this.spent.push(cost); } };
+    return { sl, host, btn: { getAttribute: () => null } };
+  };
+  {
+    const { sl, host, btn } = stand({ lag: 5 });
+    const going = A.kitPress(host, "mark", btn, {});
+    ok(host.marking?.stage === "present" && host.marking.card?.name === "Goblin Warrior" && host.kitBusy && !KR.kitOf(sl.actor).quarry, "a press presents the target before PF2e has answered, and marks nothing");
+    await A.kitPress(host, "mark", btn, {});
+    await going;
+    const after = KR.kitOf(sl.actor);
+    ok(after.quarry?.name === "Goblin Warrior" && sl.actor.itemTypes.effect.length === 1 && host.presented.join() === "present", "a second press while a mark stands is ignored: one mark");
+    ok(host.marking?.stage === "pin" && !host.kitBusy && host.spent.join() === "f" && host.denied === 0, "PF2e's answer commits the target it presented and spends Mark Quarry's free action");
+    await new Promise((r) => setTimeout(r, MARK.fallback + PRESENT.fallback + 50));
+    ok(host.marking === null && host.ended === 1, "the slot is the model's again once the commit has landed");
+    const was = after;
+    await A.kitPress(host, "unmark", btn, {});
+    ok(!KR.kitOf(sl.actor).quarry && JSON.stringify(kitMoments(was, KR.kitOf(sl.actor))) === '["unmark"]', "letting go deletes the effect, and that is the unmark beat");
+  }
+  for (const n of [0, 2]) {
+    const { sl, host, btn } = stand({}, n);
+    await A.kitPress(host, "mark", btn, {});
+    ok(host.presented.join() === "deny" && host.denied === 1 && !sl.actor.itemTypes.effect.length && !host.spent.length, `with ${n} creatures targeted the slot says to target one, and nothing is marked`);
+  }
+  {
+    const { sl, host, btn } = stand({ fail: true });
+    const say = console.warn; console.warn = () => {};
+    try { await A.kitPress(host, "mark", btn, {}); } finally { console.warn = say; }
+    ok(host.marking?.stage === "refused" && host.denied === 1 && !sl.actor.itemTypes.effect.length && !host.spent.length && !host.kitBusy, `a mark PF2e refuses lets the target go: no effect, nothing spent, the press denied (stage ${host.marking?.stage})`);
+  }
+  {
+    const { sl, host, btn } = stand({ hidden: true });
+    await A.kitPress(host, "mark", btn, {});
+    const fx = sl.actor.itemTypes.effect[0];
+    ok(host.marking.card.name === "GLRAIL.skill.target" && fx?.flags?.[SUITE]?.[KR.QUARRY_FLAG]?.name === "GLRAIL.skill.target" && !JSON.stringify([host.marking.card, fx.name]).includes("Goblin"), "a target whose name is hidden is presented and marked as the target, never by its token's name");
+  }
+  const a = strip(src["act.mjs"]);
+  ok(/const here = !!p && host\.marking === p;\s*if \(!fx\) \{ if \(here\) refuseMark\(host, p\); return deny\(\); \}\s*if \(here\) commitMark\(host, p\);/.test(a), "the answer belongs to the mark that asked: it commits or refuses only that mark");
+  ok(/setTimeout\(\(\) => host\.endMark\(p\), at0 \+ ms \* MARK\.land\)/.test(a) && /const cues = r\.heroMs \? heroCues\(\)/.test(a), "the slot goes back to the model when the commit lands, timed from the table");
+  ok(/if \(this\.markBusy && mo\.kit\?\.length\) mo\.kit = mo\.kit\.filter\(\(b\) => b !== "mark"\)/.test(host) && /\} else if \(this\.markBusy\) \{[\s\S]{0,160}this\.held = true;/.test(host) && /if \(this\.marking && o\.kit\?\.id === "quarry"\) o\.kit = \{ \.\.\.o\.kit, marking: this\.marking \}/.test(host), "a diff never commits a mark, the rail's redraw is held while one stands, and the slot is drawn from the host's mark");
+});
+
 /* ══ keys, settings, skin ══════════════════════════════════════════════ */
+
+
+/* Reaper (draft): the form shift, the spark's seat and the hero beat. Each
+   fails silently: a step out of order plays a sound before what it belongs
+   to, a keyframe stop off its table lands the slab off its sound, a glyph
+   that ignores the form's data shows a sword for a maul, and a burst that
+   is not registered and shed keeps a context and the frame budget busy. */
+await section("Reaper: the shift, the seat and the hero beat", async () => {
+  const css = read("styles/pf2e-rail.css"), tokens = read("styles/gl-tokens.css");
+  const inc = (o, keys) => keys.every((k, i) => i === 0 || o[keys[i - 1]] < o[k]) && keys.every((k) => o[k] > 0 && o[k] <= 1);
+  ok(inc(SHIFT, ["merge", "draw", "lock", "sink", "land"]), "the shift's steps land in order, inside one length");
+  ok(inc(SEAT, ["lift", "run", "claws", "land"]), "the seat's steps land in order, inside one length");
+  ok(inc(RHERO, ["slash", "stamp", "fold", "gone"]), "the hero beat's steps land in order, inside one length");
+  const ms = (tok) => { const m = new RegExp(tok.replace(/-/g, "\\-") + ":\\s*calc\\((\\d+)ms").exec(tokens); return m ? +m[1] : NaN; };
+  for (const [k, v] of Object.entries(HERO_KINDS)) {
+    ok(ms(v.length) >= 400 && ms(v.length) <= 900 && ms(v.length) === v.fallback, `the ${k} hero beat lasts 400-900 ms on a motion token (${v.length})`);
+    ok(BURSTS[v.burst], `the ${k} hero beat fires a burst that exists (${v.burst})`);
+  }
+  for (const [k, b] of Object.entries(BURSTS)) ok(b.ms < 1000 && b.reach * 1.25 + 10 < BURST_BOX / 2, `the ${k} burst dies inside a second and fits its canvas`);
+  ok(HERO_KINDS.transcend.scale > HERO_KINDS.form.scale && HERO_KINDS.form.scale > HERO_KINDS.spark.scale, "the beat is scaled to the moment: transcend, then the form merge, then the spark");
+  const frame = (name) => (css.match(new RegExp(`@keyframes ${name} \\{([\\s\\S]*?)\\} \\}`)) ?? [])[1] ?? "";
+  const pct = (x) => `${Math.round(x * 100)}%`;
+  ok(frame("gph-rhslash").includes(pct(RHERO.slash)) && frame("gph-rhslash").includes(pct(RHERO.fold)), "the slash's stops are RHERO's slash and fold");
+  ok(frame("gph-rhstamp").includes(pct(RHERO.stamp)) && frame("gph-rhstamp").includes(pct(RHERO.fold)), "the slab's stops are RHERO's stamp and fold");
+  ok(frame("gph-rhnum").includes(pct(RHERO.stamp)) && frame("gph-rhnum").includes(pct(RHERO.fold)), "the numeral's stops are RHERO's stamp and fold");
+  ok(heroModel("form", { name: " " }) === null && heroModel("nope", { name: "x" }) === null, "a beat with nothing to say, or of no kind, draws nothing");
+  const mk = heroMarkup(heroModel("form", { name: "<img src=x>", tag: "T", num: "1d12" }));
+  ok(!/<img/.test(mk) && /&lt;img/.test(mk) && /gph-rhnum">1d12</.test(mk), "the hero beat escapes what it prints and carries the numeral");
+  for (const c of ["gph-rhslash", "gph-rhslab", "gph-rhname", "gph-rhtag", "gph-rhrule", "gph-rhnum", "gph-rhring", "gph-rhgrp"]) ok(mk.includes(c) && css.includes(`.${c}`), `the hero's ${c} is drawn and styled`);
+  const slabOf = (h) => h.slice(h.indexOf('class="gph-rhslab"'), h.indexOf("</div>", h.indexOf('class="gph-rhslab"')));
+  ok(slabOf(mk).includes('class="gph-rhnum"') && slabOf(heroMarkup(heroModel("spark", { name: "Victor's Wreath", num: "3" }))).includes('class="gph-rhnum"'), "the numeral is stamped inside the slab, never loose over another panel");
+  const rule = (sel) => (css.match(new RegExp(sel.replace(/[.[\]()*>"=]/g, (c) => "\\" + c) + " \\{[^}]*\\}")) ?? [""])[0];
+  for (const sel of [".gph-rfline b", ".gph-rfrow b", ".gph-stk .gph-stn > b"]) ok(/white-space: normal/.test(rule(sel)) && !/ellipsis/.test(rule(sel)), `${sel} names a form whole: it wraps, never ends in an ellipsis`);
+  ok(/width: calc\(min\(var\(--gph-hsl\), var\(--gph-hlroom/.test(rule(".gph-rhslash")) && /--gph-hlroom/.test(strip(read("scripts/features/pf2e-rail/drive.mjs"))), "the slash ends on its own cut inside the screen, never at the screen's edge");
+  ok(/\.gph-rhero\[data-gl\] \.gph-rhring \{ display: none/.test(css), "the CSS ring stands in for the burst, and only where the burst did not play");
+  ok(/const heroes = was && same \? \[\.\.\.was\.querySelectorAll\(":scope > \.gph-rhero"\)\]/.test(read("scripts/features/pf2e-rail/host.mjs")) && /el\.dataset\.t0 = String\(performance\.now\(\) \+ delay\)/.test(read("scripts/features/pf2e-rail/drive.mjs")), "a redraw carries Reaper's hero beat over, sought back to where it stands");
+  {
+    /* carried at 'now': a beat due to start in 300 ms still waits 300 ms; one
+       200 ms in resumes 200 ms in, never twice its delay off */
+    const { carryKitHero } = await import("../scripts/features/pf2e-rail/drive.mjs");
+    const now = performance.now(), got = [];
+    const el = (t0) => { const props = {}; return { dataset: { t0: String(t0) }, style: { setProperty: (k, v) => { props[k] = v; } }, props }; };
+    const due = el(now + 300), playing = el(now - 200);
+    const from = { querySelectorAll: () => [due, playing] }, to = { append: (x) => got.push(x) };
+    carryKitHero(from, to);
+    const ms = (e) => parseFloat(e.props["--gph-hwait"]);
+    ok(got.length === 2 && Math.abs(ms(due) - 300) < 40 && Math.abs(ms(playing) + 200) < 40, `a carried hero resumes where it stands (${ms(due)}, ${ms(playing)})`);
+  }
+  const b = strip(src["burst.mjs"]);
+  const declared = [...b.matchAll(/uniform \w+ (u\w+)/g)].map((m) => m[1]);
+  for (const u of declared) ok(new RegExp(`u\\.${u}\\b`).test(b), `the burst's uniform ${u} is declared and never written`);
+  ok(SHED_ORDER[0] === "burst" && /this\.ladder\.allows\("burst"\)/.test(b) && /Budget\.ladder\(FEATURE_ID, SHED_ORDER\)/.test(b), "the burst is shed first, through the rail's ladder");
+  ok(/Surfaces\.register\(/.test(b) && /this\.surface\?\.use\(\)/.test(b), "the burst's context is registered and used before each draw");
+  ok(/claimMotion\(`\$\{FEATURE_ID\}\.burst`, true\)/.test(b) && /claimMotion\(`\$\{FEATURE_ID\}\.burst`, false\)/.test(b), "the burst claims motion only while it draws");
+  ok(/scaledMs\(/.test(b) && /uDpr/.test(b), "the burst follows the motion tier and draws its hairlines in device px");
+  for (const f of ["burst.mjs", "hero.mjs", "shift.mjs", "spark.mjs"]) ok(!/(?<![.\w])(game|canvas|foundry|ui|Hooks)\./.test(strip(src[f])), `kits/${f} is pure: the preview plays the shipped one`);
+  ok(/this\.burst\.attach\(root\)/.test(host) && /this\.burst\.dispose\(\)/.test(host), "the host keeps the burst under the rail and frees it");
+  const a = strip(src["act.mjs"]);
+  const fn = (name) => a.slice(a.indexOf(`export function ${name}(`), a.indexOf("\n}", a.indexOf(`export function ${name}(`)));
+  ok(/kitHero\(host\.root, heroModel\("form"/.test(fn("shiftForms")) && /kitHero\(host\.root, heroModel\("spark"/.test(fn("seatSpark")), "the form merge and the spark's seat are hero beats, played only from PF2e's answer");
+  ok(/heroModel\("transcend"/.test(a) && a.indexOf('heroModel("transcend"') > a.indexOf("await useItem(item, event)", a.indexOf('if (v === "use")')), "a transcendence is the biggest beat, after PF2e has used it");
+  for (const id of KIT_STEPS) ok(existsSync(ROOT + KIT_SOUNDS[id]), `the ${id} sound is missing (${KIT_SOUNDS[id]})`);
+  ok(KR.KIT_TONE.ikons === "void" && /--gph-void:/.test(css), "Reaper keeps violet (RULES 4)");
+  /* the glyph is the form's own data */
+  ok(headOf({ type: "slashing", group: "axe", die: "d12" }).profile === "bit" && headOf({ type: "slashing", group: "sword" }).profile === "edge"
+    && headOf({ type: "piercing", group: "spear" }).profile === "point" && headOf({ type: "bludgeoning", group: "staff", traits: ["reach"] }).profile === "staff"
+    && headOf({ type: "bludgeoning", group: "hammer" }).profile === "mass", "a form's glyph follows its damage type and group");
+  ok(headOf({ type: "bludgeoning", die: "d12" }).mass > headOf({ type: "bludgeoning", die: "d6" }).mass, "a heavier die draws a heavier head");
+  ok(headPlates(headOf({ type: "slashing", traits: ["reach"] })).len - headPlates(headOf({ type: "slashing" })).len === HEAD.reach, "reach carries the head out by HEAD.reach");
+  ok(headPlates(headOf({ type: "slashing", group: "sword", die: "d10" })).plates.length > 2, "a glyph is cut into plates on the 115° seams");
+});
 
 await section("every key resolves, including the runtime-built ones", () => {
   for (const id of KR.KIT_IDS) {

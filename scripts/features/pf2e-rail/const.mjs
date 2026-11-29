@@ -59,10 +59,14 @@ export const TIMING = Object.freeze({
   rerollWindow: 60000,
 });
 
-/** What the shared frame budget may take away, first to last. The light
- *  (light.mjs) is the rail's only animation that is not feedback, so it goes
- *  first; the CSS ignition under it still plays. */
-export const SHED_ORDER = Object.freeze(["light"]);
+/** What the shared frame budget may take away, first to last. A class
+ *  kit's hero burst first (kits/burst.mjs, kits/monk-hero.mjs): WebGL on top
+ *  of a beat whose CSS ring still plays. Then the light (light.mjs), the
+ *  rail's only animation that is not feedback; the CSS ignition under it
+ *  still plays. Then Panache's flame (kits/flame.mjs): the gauge's parts
+ *  still move and the glyph catches. Then Panache's hero beat: the gauge
+ *  plays its moment alone. */
+export const SHED_ORDER = Object.freeze(["burst", "light", "flame", "hero"]);
 
 /** How much of the PF2e Hit Point track reads as low. The resource bars use
  *  the same line (`LOW_HEALTH_AT`), so a bar and the rail turn together. */

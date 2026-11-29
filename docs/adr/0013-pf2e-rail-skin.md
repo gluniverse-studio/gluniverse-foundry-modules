@@ -148,23 +148,41 @@ press.
   monk green. A character may wear another (`ph.kitTone`, one of the named
   tones, never a colour). Amber stays the call's and is never a kit tone.
   The seats carry one glyph per kit, lit or not, never a number or a name.
-- **A kit's deep work may stand on the gauge as an object** (draft,
-  2026-11-30). The chamber's reload is a breech: it rises out of the gauge
-  with no plate under it, takes the space above the vitals and the strikes
-  while a round is chosen and loaded, and goes back into the gauge when the
-  bolt has locked. At rest the rail is the 30px gauge and nothing else, and
-  nothing on the rail moves for it. Two limits are the owner's
+- **A kit's deep work is a rail drawer, built from the rail's parts**
+  (2026-11-30, superseding the same day's object over the gauge). The
+  owner judged the first kits too over the top and too separate from the
+  HUD: a kit is a HUD instrument, not a prop. The chamber's reload is the
+  breech, a drawer like the deck's and the party's that rises over the
+  gauge: the chamber as a slab at its head, the rounds as rail rows with
+  their counts, the chosen row framed by a gate in the tone. A load lifts
+  the round out of its row to the chamber's mouth, and PF2e's answer snaps
+  it home: the cut wipes the slab, a tag stamps, the count rolls. At rest
+  the rail is the 30px gauge and nothing else. The answer itself is a hero
+  beat (the owner, same day, when the HUD-only form was too quiet): for
+  under 900 ms the rail's parts stand up scaled outside the drawer (a tone
+  slash, the round's slab driven home, a Loaded stamp) and collapse into
+  the gauge's slot. Two limits are the owner's
   (2026-11-30). **Reload only**: a shot is not staged (no report, flash,
   recoil, casing, overlay or scope); when PF2e spends the round the gauge
-  says Empty as it shipped. **Chamber only**: the object is the drum, the
-  feed way, the chamber and the bolt that locks it, never a barrel, a stock
+  says Empty as it shipped. **Chamber only**: no barrel, stock, drum, bolt
   or the silhouette of any one weapon, since the character's may be anything.
 - **Form, not material** (2026-11-30). The breech is the frame's own inks
   in hard bands (lit edge, body, shade band), with the kit's tone for the
-  bullet and the feed way and paper for the round in hand. Feel comes from
+  gate, the chamber's lip and the round's pip, and paper for the round in
+  hand. Feel comes from
   motion and sound. A WebGL steel-and-brass skin was drafted and removed: the
   owner put immersion and tactility above material and shading. WebGL stays
   available to a kit where an effect needs it, never to render a material.
+- **A kit is an instrument, not a prop** (the owner, 2026-11-30). It is built
+  from the rail's parts (slabs, chips, pips, numerals, tags, the cut, tone
+  hairlines) at the rail's scale. Panache's flame is the one emitter a kit
+  draws, in the kit's tone, only during a moment (draft); never at rest.
+- **A big moment is a hero beat** (the owner, 2026-11-30, RULES 11). The
+  readout stays at rest; the moment PF2e answers breaks out of the rail for
+  400–900 ms as the gauge's parts at size (a type slab stamped on the cut, a
+  rolling numeral, tone slashes, the flame at size) and collapses into the
+  readout. Scaled to the moment, on the owner's own screen only, shed through
+  `SHED_ORDER` back to the gauge's own beat.
 
 ## Consequences
 

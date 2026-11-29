@@ -11,8 +11,13 @@
 import { LOW_HEALTH_AT, TIMING } from "./const.mjs";
 import { scaledMs } from "../../core/theme.mjs";
 import { cssZoom } from "../../core/util.mjs";
-import { DRUM, RELOAD, drumIndex, drumOffset, drumPose, drumRest } from "./kits/breech.mjs";
+import { RACK, RELOAD, rackPage, rackStep } from "./kits/breech.mjs";
+import { HERO, MARK } from "./kits/mark.mjs";
 import { kitLength } from "./kits/moments.mjs";
+import { HOLD } from "./kits/hold.mjs";
+import { DEED_HERO } from "./kits/deed.mjs";
+import { MONK } from "./kits/monk.mjs";
+import { RHERO, HERO_KINDS, heroMarkup } from "./kits/hero.mjs";
 
 const frac = (v, max) => (max > 0 ? Math.max(0, Math.min(1, v / max)) : 0);
 
@@ -506,50 +511,47 @@ export function dyingBeat(rail, { from, to }) {
   if (to > from) restart(root, "is-flicker", ms);
 }
 
+/** The drawer drawn now: the key of what it shows. The rise plays only on
+ *  the draw that opens a drawer; a redraw of the same one (PF2e answering
+ *  under it, a stance stamping) takes `is-again` and stands still, as a
+ *  peek redrawn in place does. Returns the key, which the host keeps. */
+export function drawerAgain(root, key, was) {
+  const d = root?.querySelector?.(".gph-drawer");
+  if (!d) return null;
+  if (key && key === was) d.classList.add("is-again");
+  return key;
+}
+
 /* ── class kits: the breech (kits/breech.mjs, kits/view.mjs AMMO) ───── */
 
 const breechOf = (root) => root?.querySelector?.("[data-breech]") ?? null;
-/* px of a drag that turn the drum one place */
-const DRUM_PITCH = 44;
-/* px a cartridge is pushed toward the chamber before letting go loads it */
-const PUSH_AT = 48;
 
 /**
- * Make the drawn breech turn: the wheel, the arrow keys and a drag move the
- * drum a place at a time, and the round in the feed way becomes the one a
- * press loads (`load:<id>`; every other round is `pick:<id>`). A drag of the
- * feed round toward the chamber is the press. `onSel(id)` keeps the host's
- * copy, so a redraw comes back on the same round; `sound("detent")` is a
- * place passing.
+ * Make the drawn breech choose: the arrow keys and the wheel step the
+ * choice a row at a time through the rack, and the gate travels with it.
+ * The chosen row is the one a press loads (`load:<id>`; every other row is
+ * `pick:<id>`). `onSel(id)` keeps the host's copy, so a redraw comes back on
+ * the same round; `sound("detent")` is a row passing.
  *
- * Transforms and opacity only, as transitions, so a turn begun mid-turn
- * carries on from where the drum is. Nothing here loads anything.
+ * The gate moves by one variable (`--gph-bat`, the chosen row), which the
+ * stylesheet turns into a transform. Past `RACK.page` rows the rack pages:
+ * a choice on another page slides the rows a whole page (`--gph-bpage`)
+ * and lights its pip, and Page Up / Page Down step a page at a time.
+ * Nothing here loads anything.
  */
 export function bindBreech(root, { onSel = null, sound = null } = {}) {
-  const panel = breechOf(root), drum = panel?.querySelector("[data-drum]");
-  if (!panel || !drum || panel._gphBreech) return panel;
+  const panel = breechOf(root), rack = panel?.querySelector("[data-rack]");
+  if (!panel || !rack || panel._gphBreech) return panel;
   panel.style.setProperty("--gph-klock", String(RELOAD.lock));
-  const rounds = [...drum.querySelectorAll(".gph-bround")], n = rounds.length;
-  const press = panel.querySelector("[data-loadpress]"), bolt = panel.querySelector(".gph-bbolt");
-  /* how far a round is fed, and how far the bolt runs behind it: the skin's
-     own measures, so a pushed round stops at the mouth the feed stops at */
-  const px = (name, fallback) => { const v = parseFloat(getComputedStyle(panel).getPropertyValue(name)); return Number.isFinite(v) ? v : fallback; };
-  const PUSH_MAX = px("--gph-bfeed", 137), BOLT_RUN = (PUSH_MAX + px("--gph-bgap", 26)) / PUSH_MAX;
-  let at = Math.max(0, rounds.findIndex((r) => r.classList.contains("is-sel"))), pos = at;
+  const rows = [...rack.querySelectorAll(".gph-bround")], n = rows.length;
+  const press = panel.querySelector("[data-loadpress]");
+  let at = Math.max(0, rows.findIndex((r) => r.classList.contains("is-sel")));
   const locked = () => !!panel.dataset.stage;
-  const place = (animate) => rounds.forEach((r, i) => {
-    const p = drumPose(i, pos, n);
-    /* a cartridge passing behind the drum never sweeps across its face */
-    r.style.transition = animate && Math.abs(p.d - (r._gphD ?? p.d)) < 1.5 ? "" : "none";
-    r._gphD = p.d;
-    /* a cartridge behind the drum takes no press */
-    Object.assign(r.style, { transform: p.transform, opacity: String(p.opacity), zIndex: String(p.z), pointerEvents: p.opacity > 0.3 ? "" : "none" });
-  });
   const select = (i) => {
-    if (i === at || !rounds[i]) return;
+    if (i === at || !rows[i]) return;
     at = i;
-    const id = rounds[i].dataset.round, out = rounds[i].classList.contains("is-out");
-    rounds.forEach((r, j) => {
+    const id = rows[i].dataset.round, out = rows[i].classList.contains("is-out");
+    rows.forEach((r, j) => {
       r.classList.toggle("is-sel", j === i);
       r.setAttribute("aria-selected", String(j === i));
       r.dataset.kit = `${j === i ? "load" : "pick"}:${r.dataset.round}`;
@@ -557,87 +559,47 @@ export function bindBreech(root, { onSel = null, sound = null } = {}) {
     });
     for (const li of panel.querySelectorAll(".gph-bread li")) li.classList.toggle("is-sel", li.dataset.for === id);
     panel.dataset.sel = id;
+    panel.style.setProperty("--gph-bat", String(i));
+    const page = rackPage(i);
+    if (String(page) !== panel.style.getPropertyValue("--gph-bpage")) {
+      panel.style.setProperty("--gph-bpage", String(page));
+      rows.forEach((r, j) => r.classList.toggle("is-off", rackPage(j) !== page));
+      panel.querySelectorAll(".gph-bpages i").forEach((p, j) => p.classList.toggle("on", j === page));
+    }
     if (press) { press.dataset.kit = `load:${id}`; if (out) press.setAttribute("aria-disabled", "true"); else press.removeAttribute("aria-disabled"); }
     sound?.("detent");
     onSel?.(id);
   };
-  const turn = (p, animate = true) => { pos = p; place(animate); select(drumIndex(pos, n)); };
-  const step = (dir) => { if (!locked() && n > 1) turn(drumRest(Math.round(pos) + dir, n)); };
-  /* the shortest way round to a named round */
-  const to = (id) => { const i = rounds.findIndex((r) => r.dataset.round === id); if (i >= 0 && !locked()) turn(Math.round(pos) + drumOffset(i, Math.round(pos), n)); };
+  const step = (dir) => { if (!locked() && n > 1) select(rackStep(at, dir, n)); };
+  const to = (id) => { const i = rows.findIndex((r) => r.dataset.round === id); if (i >= 0 && !locked()) select(i); };
   panel._gphBreech = { to, step };
   if (!n) return panel;
-  for (const r of rounds) r._gphD = drumOffset(rounds.indexOf(r), pos, n);
 
   let acc = 0;
   panel.addEventListener("wheel", (e) => {
     e.preventDefault(); e.stopPropagation();
-    /* one place a notch of a wheel; a trackpad's small deltas add up to one */
+    /* one row a notch of a wheel; a trackpad's small deltas add up to one */
     const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
     acc = Math.sign(dy) === Math.sign(acc) ? acc + dy : dy;
     if (Math.abs(acc) >= 50) { step(Math.sign(acc)); acc = 0; }
   }, { passive: false });
   panel.addEventListener("keydown", (e) => {
-    const dir = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
+    const dir = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1, PageUp: -RACK.page, PageDown: RACK.page }[e.key];
     if (dir) { e.preventDefault(); e.stopPropagation(); return step(dir); }
     if ((e.key === "Enter" || e.key === " ") && !e.target.closest("button:not(.gph-bround)")) { e.preventDefault(); e.stopPropagation(); press?.click(); }
   });
-
-  /* a drag: up and down turns the drum; the feed round pushed toward the
-     chamber and let go past PUSH_AT is the load */
-  let drag = null, dragged = false;
-  drum.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || locked()) return;
-    drag = { x: e.clientX, y: e.clientY, pos, mode: null, shell: e.target.closest(".gph-bround.is-sel")?.querySelector(".gph-bshell") ?? null, id: e.pointerId };
-  });
-  drum.addEventListener("pointermove", (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (!drag.mode) {
-      if (Math.hypot(dx, dy) < 5) return;
-      drag.mode = drag.shell && dx > Math.abs(dy) ? "push" : "turn";
-      dragged = true;
-      drum.setPointerCapture?.(e.pointerId);
-      panel.toggleAttribute("data-drag", true);
-    }
-    /* the round goes to the chamber's mouth under the pointer and the bolt
-       comes up behind it, as it does when a press feeds it */
-    if (drag.mode === "push") {
-      drag.dx = Math.max(0, Math.min(PUSH_MAX, dx));
-      drag.shell.style.transform = `translate3d(${drag.dx}px, 0, 0)`;
-      if (bolt) bolt.style.transform = `translate3d(${(drag.dx * BOLT_RUN).toFixed(1)}px, 0, 0)`;
-      panel.toggleAttribute("data-armed", drag.dx >= PUSH_AT);
-    }
-    else { const p = drag.pos - dy / DRUM_PITCH; turn(n >= DRUM.ring ? p : Math.max(-0.3, Math.min(n - 0.7, p)), false); }
-  });
-  const drop = (e) => {
-    if (!drag || (e.pointerId != null && e.pointerId !== drag.id)) return;
-    const d = drag; drag = null;
-    panel.removeAttribute("data-drag"); panel.removeAttribute("data-armed");
-    if (d.mode === "push") {
-      const go = d.dx >= PUSH_AT && e.type === "pointerup";
-      /* the stage is set before the hand's pose is let go, so the round and
-         the bolt carry on to the mouth from where they were left */
-      if (go) press?.click();
-      d.shell.style.transform = ""; if (bolt) bolt.style.transform = "";
-    }
-    else if (d.mode === "turn") turn(drumRest(pos, n));
-  };
-  drum.addEventListener("pointerup", drop);
-  drum.addEventListener("pointercancel", drop);
-  drum.addEventListener("click", (e) => { if (dragged) { dragged = false; e.preventDefault(); e.stopPropagation(); } }, true);
-  /* the keys are the drum's from the moment it rises, and again after a
+  /* the keys are the rack's from the moment it rises, and again after a
      redraw took the focused node away */
-  if (panel.classList.contains("is-rising") || document.activeElement === document.body) drum.focus({ preventScroll: true });
+  if (panel.classList.contains("is-rising") || document.activeElement === document.body) rack.focus({ preventScroll: true });
   return panel;
 }
 
-/** Bring a named round to the feed way (a press on it). */
+/** Choose a named round (a press on its row). */
 export function turnBreech(root, id) { breechOf(root)?._gphBreech?.to(id); }
 
 /** Put the drawn breech in a stage of the load (kits/breech.mjs STAGES), or
  *  back out of it (`null`): CSS transitions carry it either way, so a load
- *  PF2e refuses returns the round to the drum from wherever it had got to. */
+ *  PF2e refuses returns the round to its row from wherever it had got to. */
 export function breechStage(root, stage) {
   const panel = breechOf(root);
   if (!panel) return false;
@@ -646,9 +608,9 @@ export function breechStage(root, stage) {
 }
 
 /** PF2e seated the presented round: the chamber's seat takes that round
- *  (without its count) for the drive home. The rail's own redraw is held
- *  while the load is in flight (host.breechBusy), so without this the bolt
- *  would drive home whatever the chamber held before. */
+ *  (without its count) for the snap home. The rail's own redraw is held
+ *  while the load is in flight (host.breechBusy), so without this the snap
+ *  would seat whatever the chamber held before. */
 export function breechHand(root) {
   const panel = breechOf(root), shell = panel?.querySelector(".gph-bround.is-sel .gph-bshell"), seat = panel?.querySelector(".gph-bseat");
   if (!shell || !seat) return false;
@@ -661,7 +623,7 @@ export function breechHand(root) {
 }
 
 /** PF2e refused the round: the chamber says so for a moment (the round is
- *  already on its way back to the drum, `breechStage(root, null)`). */
+ *  already on its way back to its row, `breechStage(root, null)`). */
 export function breechRefused(root) {
   const panel = breechOf(root);
   if (!panel) return;
@@ -669,7 +631,7 @@ export function breechRefused(root) {
 }
 
 /** What is left of the feed on the drawn breech, in ms: PF2e may answer
- *  before the bolt has the round at the chamber's mouth, and the seat waits
+ *  before the round is at the chamber's mouth, and the seat waits
  *  for it (`--gph-bfed` is how long ago it was presented, kits/view.mjs).
  *  Sticky once read, so the host and the beat are told the same. */
 export function breechWait(root) {
@@ -690,17 +652,293 @@ export function sinkBreech(root, ms) {
   return new Promise((done) => setTimeout(done, ms));
 }
 
+/** The seat's hero beat (RULES §11): PF2e has the round, and for the
+ *  length of the seat it breaks out of the drawer as the rail's own parts
+ *  scaled up: a tone slash on the 115° cut, the round as a big paper slab
+ *  driving home along it, the Loaded stamp on the lock. From `sink` it
+ *  collapses into the gauge's slot, which takes the round's name on `land`
+ *  (the host's redraw then removes it). Mounted on the rail's root, outside
+ *  the drawer's clip, at the chamber's place; its steps hang off the seat's
+ *  own length and the RELOAD table. Built from the presented round's mark
+ *  and name (textContent: a round's name is the player's). */
+export function breechHero(root, { wait = 0, ms = 920 } = {}) {
+  const panel = breechOf(root), chamber = panel?.querySelector(".gph-bchamber"), shell = panel?.querySelector(".gph-bseat .gph-bshell");
+  if (!root || !chamber || !shell) return null;
+  root.querySelector(".gph-bhero")?.remove();
+  const z = zoomOf(root), rr = root.getBoundingClientRect(), cr = chamber.getBoundingClientRect();
+  const slot = root.querySelector("[data-kitbar] .gph-kslot")?.getBoundingClientRect();
+  const hero = document.createElement("div");
+  hero.className = "gph-bhero";
+  hero.setAttribute("aria-hidden", "true");
+  hero.dataset.tone = panel.dataset.tone ?? "info";
+  const x = (cr.left - rr.left) / z, y = (cr.top + cr.height / 2 - rr.top) / z;
+  const set = (k, v) => hero.style.setProperty(k, v);
+  set("left", `${Math.round(x)}px`); set("top", `${Math.round(y)}px`);
+  set("--gph-kseat", `${ms}ms`); set("--gph-kwait", `${wait}ms`);
+  set("--gph-kslash", String(RELOAD.slash)); set("--gph-klock", String(RELOAD.lock)); set("--gph-ksink", String(RELOAD.sink)); set("--gph-kland", String(RELOAD.land));
+  /* where it collapses to: the gauge's slot, at the slot's height */
+  if (slot) {
+    set("--gph-hdx", `${Math.round((slot.left - cr.left) / z)}px`);
+    set("--gph-hdy", `${Math.round((slot.top + slot.height / 2 - cr.top - cr.height / 2) / z)}px`);
+  }
+  const el = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
+  const round = el("span", "gph-bh-round"), img = shell.querySelector("img");
+  if (img) { const i = document.createElement("img"); i.src = img.src; i.alt = ""; round.append(i); }
+  const name = el("b", ""); name.textContent = shell.querySelector("b")?.textContent ?? ""; round.append(name);
+  const stamp = el("b", "gph-bh-stamp"); stamp.textContent = panel.dataset.hero ?? "";
+  const row = el("span", "gph-bh-row"); row.append(round, stamp);
+  hero.append(el("i", "gph-bh-slash"), el("i", "gph-bh-lines"), row);
+  root.append(hero);
+  /* the slash runs past the slab and its stamp, however long the name */
+  set("--gph-hw", `${Math.ceil(row.scrollWidth)}px`);
+  setTimeout(() => hero.remove(), wait + ms * 1.2);
+  return hero;
+}
+
+/* ── class kits: Aim's tag (kits/hold.mjs, kits/view.mjs AIMTAG) ──── */
+
+const holdOf = (root) => root?.querySelector?.("[data-hold]") ?? null;
+
+/** Put the drawn hold in a stage (kits/hold.mjs HOLD_STAGES). */
+export function holdStage(root, stage) {
+  const h = holdOf(root);
+  if (!h) return false;
+  h.dataset.stage = stage;
+  return true;
+}
+
+/** PF2e did not mark anything: the tag shakes and goes. Resolves when it
+ *  is gone. */
+export function holdRefused(root) {
+  const h = holdOf(root);
+  if (!h) return Promise.resolve();
+  const ms = token(root, "--gl-d-move", 420);
+  h.classList.add("is-refused");
+  return new Promise((done) => setTimeout(done, ms));
+}
+
+/** A kit's hero beat (kits/deed.mjs): `html` (kits/view.mjs DEEDHERO) is
+ *  laid over the gauge for one length and taken away; the press it folds
+ *  into takes its small beat as it lands. Returns its length in ms, or 0
+ *  where there is no gauge. */
+export function deedHero(root, html, { beat = "cut" } = {}) {
+  const bar = root?.querySelector?.("[data-kitbar]");
+  if (!bar) return 0;
+  const ms = token(root, DEED_HERO.length, DEED_HERO.fallback);
+  bar.parentElement.querySelector(".gph-kherow")?.remove();
+  bar.insertAdjacentHTML("afterend", html);
+  const el = bar.nextElementSibling;
+  setTimeout(() => kitBeat(root, beat), ms * DEED_HERO.fold);
+  setTimeout(() => el.remove(), ms + 60);
+  return ms;
+}
+
+/* ── class kits: the quarry slot (kits/mark.mjs, kits/view.mjs QUARRY) ── */
+
+const slotOf = (root) => root?.querySelector?.(".gph-kq") ?? null;
+
+/** Put the drawn quarry slot in a stage of a mark (kits/mark.mjs
+ *  MARK_STAGES). A CSS transition carries it, so a refused mark lets the
+ *  presented target go from where it stands. */
+export function markStage(root, stage) {
+  const slot = slotOf(root);
+  if (!slot) return false;
+  if (stage) slot.dataset.stage = stage; else delete slot.dataset.stage;
+  return true;
+}
+
+/* ── class kits: the monk's instrument (DRAFT; kits/monk.mjs) ──────── */
+
+/** Put Flurry's slots, on the gauge and in the drawer, in a step
+ *  (kits/monk.mjs FLURRY_STEPS), or empty (`null`). A slot filling plays
+ *  once (`is-fill`); arming and clearing are transitions. */
+export function flurrySlots(root, step) {
+  const all = [...(root?.querySelectorAll?.("[data-flurry]") ?? [])];
+  for (const el of all) {
+    el.dataset.flurry = step ?? "";
+    if (step === "one" || step === "two") restart(el, "is-fill", token(root, MONK.fill, 140) * 3);
+  }
+  return all.length > 0;
+}
+
+/** Put the drawer's stances in a stage (kits/monk.mjs STANCE_STAGES) with
+ *  stance `id` the one presented, or back at rest (`null`): a stance
+ *  PF2e refuses drops back from wherever it had got to. */
+export function stanceStage(root, stage, id = null) {
+  const list = root?.querySelector?.("[data-stances]");
+  if (!list) return false;
+  if (stage) list.dataset.stage = stage; else delete list.dataset.stage;
+  for (const b of list.querySelectorAll("[data-stance]")) b.classList.toggle("is-sel", !!stage && b.dataset.stance === id);
+  return true;
+}
+
+/* ── class kits: a weapon's forms and the divine spark (kits/shift.mjs,
+   kits/spark.mjs, kits/view.mjs FORMSHIFT and SPARKLIST) ──────────── */
+
+const formsOf = (root) => root?.querySelector?.("[data-forms]") ?? null;
+const sparkGauge = (root) => root?.querySelector?.('[data-kitbar="ikons"]') ?? null;
+
+/**
+ * Make a kit drawer's list choose: the arrow keys and the wheel move the
+ * selection a row at a time, and the selected row carries the press that
+ * commits (`data-commit`: `form:<key>`, `spark:<ikon>`, `noop` for the one
+ * already in hand); every other row carries its pick (`data-pick`). On the
+ * forms drawer the slab shows the selection as a hairline ghost. `onSel`
+ * keeps the host's copy, `sound("reaper-notch")` is a row passing. Nothing here
+ * changes the character.
+ */
+export function bindKitList(root, { onSel = null, sound = null } = {}) {
+  const list = root?.querySelector?.(".gph-drawer [data-list]"), panel = list?.closest(".gph-kpanel");
+  if (!list || list._gphList) return list;
+  const rows = [...list.querySelectorAll("[data-row]")], press = panel.querySelector("[data-listpress]");
+  let at = Math.max(0, rows.findIndex((r) => r.classList.contains("is-sel")));
+  const locked = () => !!panel.dataset.stage;
+  const select = (i) => {
+    if (i === at || !rows[i]) return;
+    at = i;
+    const key = rows[i].dataset.row, verb = rows[i].dataset.commit, off = verb === "noop" || rows[i].getAttribute("aria-disabled") === "true";
+    rows.forEach((r, j) => { r.classList.toggle("is-sel", j === i); r.setAttribute("aria-selected", String(j === i)); r.dataset.kit = j === i ? r.dataset.commit : r.dataset.pick; });
+    for (const el of panel.querySelectorAll(".gph-rfline.is-next")) el.classList.toggle("is-sel", el.dataset.line === key);
+    for (const el of panel.querySelectorAll(".gph-rfto")) el.classList.toggle("is-sel", el.dataset.to === key && key !== panel.dataset.now);
+    panel.dataset.sel = key;
+    if (press) { press.dataset.kit = verb; if (off) press.setAttribute("aria-disabled", "true"); else press.removeAttribute("aria-disabled"); }
+    rows[i].scrollIntoView?.({ block: "nearest" });
+    sound?.("reaper-notch");
+    onSel?.(key);
+  };
+  const step = (dir) => { if (!locked() && rows.length > 1) select(Math.max(0, Math.min(rows.length - 1, at + dir))); };
+  list._gphList = { step, to: (key) => { const i = rows.findIndex((r) => r.dataset.row === key); if (i >= 0 && !locked()) select(i); } };
+  let acc = 0;
+  list.addEventListener("wheel", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
+    acc = Math.sign(dy) === Math.sign(acc) ? acc + dy : dy;
+    if (Math.abs(acc) >= 50) { step(Math.sign(acc)); acc = 0; }
+  }, { passive: false });
+  panel.addEventListener("keydown", (e) => {
+    const dir = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
+    if (dir) { e.preventDefault(); e.stopPropagation(); return step(dir); }
+    if ((e.key === "Enter" || e.key === " ") && !e.target.closest("button:not([data-row])")) { e.preventDefault(); e.stopPropagation(); press?.click(); }
+  });
+  list.focus({ preventScroll: true });
+  return list;
+}
+
+/** Bring a named row under the selection (a press on it). */
+export function turnKitList(root, key) { root?.querySelector?.(".gph-drawer [data-list]")?._gphList?.to(key); }
+
+/* A stage on a kit instrument (the forms drawer, the spark's gauge), or none.
+   `present` is remembered with when it started, so the commit waits for the
+   press's own motion to land (stageWait). */
+function stageOn(el, stage) {
+  if (!el) return false;
+  if (stage) el.dataset.stage = stage; else delete el.dataset.stage;
+  if (stage === "present") { el._gphAt = performance.now(); el._gphWait = null; }
+  return true;
+}
+/* what is left of the present, in ms: PF2e may answer before the press has
+   finished its travel. Sticky once read. */
+function stageWait(el) {
+  if (!el) return 0;
+  if (el._gphWait == null) {
+    const gone = el._gphAt != null ? performance.now() - el._gphAt : Infinity;
+    el._gphWait = Math.max(0, Math.round(token(el, "--gl-d-brisk", 260) - gone));
+  }
+  return el._gphWait;
+}
+
+/** The forms drawer's stage (kits/shift.mjs STAGES). */
+export function formsStage(root, stage) { return stageOn(formsOf(root), stage); }
+
+/** The spark's stage on the gauge (kits/spark.mjs STAGES): `present` closes
+ *  the ticks on the ikon `to` (`free`: a move that spends no Shift
+ *  Immanence); none clears the target. Re-applied after a
+ *  redraw, so a move survives one. */
+export function sparkStage(root, stage, { to = null, free = false } = {}) {
+  const bar = sparkGauge(root);
+  if (!bar) return false;
+  /* a free move (a transcendence let the spark loose) spends no pip */
+  bar.toggleAttribute("data-free", !!stage && !!free);
+  if (stage !== "seat") for (const el of bar.querySelectorAll("[data-ikon]")) el.classList.toggle("is-target", !!to && el.dataset.ikon === to);
+  if (!stage) bar.classList.remove("is-spark");
+  return stageOn(bar, stage);
+}
+
+/** A refusal on a kit instrument: it says so for a moment (the ticks, or
+ *  the presented row, are already on their way back). */
+export function kitRefused(root, where) {
+  const el = where === "spark" ? sparkGauge(root) : formsOf(root);
+  if (el) restart(el, "is-refused", token(el, "--gl-d-cinematic", 1200));
+}
+
+/** A hero beat (kits/hero.mjs): the answer breaks out of the rail at
+ *  `anchor` (the readout it lands as) for one length, then folds back into
+ *  it. `burst` is the HUD's KitBurst (kits/burst.mjs); where it cannot play
+ *  the layer keeps its CSS ring. `delay` holds the start (ms). It measures,
+ *  it decides nothing: what the beat says is `model`'s. Returns its length. */
+/** A redraw replaces the rail's root, and a hero beat still playing on the
+ *  old one would go with it: move it to the new root, its animations sought
+ *  back to where the beat stands (re-inserted, CSS would start them at 0). */
+export function carryKitHero(from, to) {
+  if (!from || !to || from === to) return;
+  for (const el of from.querySelectorAll(":scope > .gph-rhero")) {
+    el.style.setProperty("--gph-hwait", `${Math.round(+el.dataset.t0 - performance.now())}ms`);
+    to.append(el);
+  }
+}
+
+export function kitHero(root, model, { anchor = null, burst = null, delay = 0 } = {}) {
+  const kind = model && HERO_KINDS[model.kind];
+  if (!root || !kind || !anchor?.isConnected) return 0;
+  const ms = token(root, kind.length, kind.fallback);
+  for (const old of root.querySelectorAll(":scope > .gph-rhero")) old.remove();
+  const tpl = document.createElement("template");
+  tpl.innerHTML = heroMarkup(model);
+  const el = tpl.content.firstElementChild;
+  if (!el) return 0;
+  const z = cssZoom(root) || 1, box = root.getBoundingClientRect(), a = anchor.getBoundingClientRect();
+  /* the anchor, in the root's own px from its bottom-left */
+  const x = (a.left + a.width / 2 - box.left) / z, top = (box.bottom - a.top) / z, mid = (box.bottom - a.top - a.height / 2) / z;
+  el.style.setProperty("--gph-hx", `${Math.round(x)}px`);
+  el.style.setProperty("--gph-hy", `${Math.round(top)}px`);
+  el.style.setProperty("--gph-hm", `${Math.round(top - mid)}px`);
+  el.style.setProperty("--gph-khero", `${Math.round(ms)}ms`);
+  el.style.setProperty("--gph-hwait", `${Math.round(delay)}ms`);
+  /* when the beat starts, so a redraw can seek it (carryKitHero) */
+  el.dataset.t0 = String(performance.now() + delay);
+  for (const [k, v] of Object.entries(RHERO)) el.style.setProperty(`--gph-h${k}`, String(v));
+  root.append(el);
+  /* the slab stays on screen: a beat whose anchor sits near an edge slides
+     inwards (layout boxes, so the stamp's scale is not measured) */
+  const g = el.querySelector(".gph-rhgrp");
+  if (g) {
+    const left = box.left / z + x + g.offsetLeft, right = left + g.offsetWidth, w = innerWidth / z, pad = 12;
+    const dx = left < pad ? pad - left : right > w - pad ? Math.max(pad - left, w - pad - right) : 0;
+    if (dx) el.style.setProperty("--gph-hx", `${Math.round(x + dx)}px`);
+    el.style.setProperty("--gph-hdx", `${Math.round(-dx)}px`);
+    /* the room the slash has on each side of the layer, to the screen's edge
+       less the pad, so it ends on its own cut */
+    const at = box.left / z + x + dx;
+    el.style.setProperty("--gph-hlroom", `${Math.max(0, Math.round(at - pad))}px`);
+    el.style.setProperty("--gph-hrroom", `${Math.max(0, Math.round(w - pad - at))}px`);
+  }
+  const tone = getComputedStyle(el).color;
+  if (burst?.play(root, model.burst, { x, y: mid, tone, delay: delay + ms * RHERO.stamp * 0.6 })) el.dataset.gl = "";
+  setTimeout(() => el.remove(), delay + ms * RHERO.gone + 60);
+  return ms;
+}
+
 /** A class kit's beat (kits/moments.mjs): the gauge takes `is-<beat>` for
  *  one play of its CSS animation; a form change also turns the wheel on the
  *  strike row. Replayed from the start when the same beat comes again.
  *
  *  A load that lands while the breech stands with its round presented (the
- *  `feed` stage) is the whole reload, played on the breech: the bolt drives
- *  the round home and locks (`long`). Any other load is the gauge's short
+ *  `feed` stage) is the whole reload, played on the breech: the round snaps
+ *  home and the tag stamps (`long`). Any other load is the gauge's short
  *  form. A shot is the gauge's alone, and quiet. Returns `{ long, ms, wait }`:
  *  the beat's length and how long it holds for the feed to finish, which
  *  its sounds are timed against. */
-export function kitBeat(root, beat) {
+export function kitBeat(root, beat, { wait = 0 } = {}) {
   const cls = `is-${beat}`, len = kitLength(beat);
   const ms = token(root, len.length, len.fallback);
   const bar = root?.querySelector?.("[data-kitbar]"), panel = breechOf(root);
@@ -711,16 +949,91 @@ export function kitBeat(root, beat) {
     if (!hold) el.addEventListener("animationend", () => el.classList.remove(cls), { once: true });
     setTimeout(() => el.classList.remove(cls), hold || token(root, "--gl-d-cinematic", 900) * 2);
   };
+  /* Aim while its tag stands presented: the commit, on the tag (kits/hold.mjs
+     HOLD). The gauge's lens takes the face when it lands. */
+  const hold = holdOf(root);
+  if (beat === "aim" && hold?.dataset.stage === "present") {
+    hold.style.setProperty("--gph-hsnap", String(HOLD.snap));
+    hold.dataset.stage = "hold";
+    play(hold, ms * 1.2 + 50);
+    return { long: true, ms, wait: 0 };
+  }
+  /* the monk's beats: a stance taken while its slab is presented in the
+     drawer is the whole stamp, played on that slab; qi and a landed
+     Stunning Blows play in the drawer too while it is up */
+  const stances = root?.querySelector?.("[data-stances]"), monk = root?.querySelector?.(".gph-kpanel.is-stances");
+  if (beat === "stance" && stances?.dataset.stage === "present") {
+    stances.style.setProperty("--gph-kat", String(MONK.stamp.stamp));
+    stances.dataset.stage = "stamp";
+    play(stances, ms * 1.2 + 50);
+    return { long: true, ms, wait: 0 };
+  }
+  if (monk && (beat === "qi" || beat === "stun")) play(monk, token(root, beat === "stun" ? MONK.land : MONK.pip, 400) * 1.6 + 50);
+  /* a form change that lands while the forms drawer stands presented is
+     the whole shift, played on its slab: the cut, the bar, the new name */
+  const forms = formsOf(root), gauge = sparkGauge(root);
+  if (beat === "morph" && forms?.dataset.stage === "present") {
+    const wait = stageWait(forms);
+    forms.style.setProperty("--gph-kwait", `${wait}ms`);
+    forms.dataset.stage = "shift";
+    play(forms, wait + ms * 1.2 + 50);
+    return { long: true, ms, wait };
+  }
+  /* a spark that moves while the gauge stands presented is the whole seat:
+     the diamond runs the gauge from the ikon it left to the target */
+  if (beat === "spark" && gauge?.dataset.stage === "present") {
+    const wait = stageWait(gauge), triad = gauge.querySelector(".gph-ktriad");
+    const ikons = [...gauge.querySelectorAll("[data-ikon]")];
+    const from = ikons.find((el) => el.classList.contains("on")) ?? ikons[0], to = ikons.find((el) => el.classList.contains("is-target")) ?? from;
+    /* it measures, it decides nothing: where the two ikons stand on the gauge */
+    const mid = (el) => el.offsetLeft + el.offsetWidth - 3.5;
+    triad?.style.setProperty("--gph-kfx", `${mid(from)}px`);
+    triad?.style.setProperty("--gph-ktx", `${mid(to)}px`);
+    triad?.style.setProperty("--gph-korg", mid(to) >= mid(from) ? "0%" : "100%");
+    ikons.forEach((el) => { el.classList.toggle("is-from", el === from); el.classList.toggle("is-to", el === to); });
+    gauge.style.setProperty("--gph-kwait", `${wait}ms`);
+    gauge.dataset.stage = "seat";
+    play(gauge, wait + ms * 1.2 + 50);
+    return { long: true, ms, wait };
+  }
   if (beat === "load" && panel?.dataset.stage === "feed") {
     const wait = breechWait(root);
     panel.style.setProperty("--gph-klock", String(RELOAD.lock));
     panel.style.setProperty("--gph-kwait", `${wait}ms`);
     panel.dataset.stage = "seat";
     play(panel, wait + ms * 1.5 + 50);
+    breechHero(root, { wait, ms });
     return { long: true, ms, wait };
   }
+  /* a mark plays in the gauge's quarry slot: the cut wipes, the reticle
+     closes, the tag stamps at MARK.stamp. One that lands on a slot
+     presenting the target (the press's, kits/act.mjs) commits it there,
+     after `wait`, what is left of the presenting; any other (the sheet, a
+     macro, another client) plays the same commit at once */
+  /* the press's mark is first the hero beat above the gauge (HERO), which
+     collapses into the slot as the slot's own commit starts */
+  if (beat === "mark" && bar) {
+    const slot = slotOf(root), long = slot?.dataset.stage === "present";
+    const hero = long ? root.querySelector(".gph-kqhero") : null;
+    const heroMs = hero ? token(root, HERO.length, HERO.fallback) : 0;
+    const heroWait = long ? Math.max(0, Math.round(wait)) : 0;
+    const slotWait = heroWait + Math.round(heroMs * HERO.collapse);
+    if (long) slot.dataset.stage = "pin";
+    if (hero) {
+      for (const k of ["slash", "stamp", "collapse"]) hero.style.setProperty(`--gph-h${k}`, String(HERO[k]));
+      hero.style.setProperty("--gph-hwait", `${heroWait}ms`);
+      play(hero, heroWait + heroMs + 50);
+    }
+    bar.style.setProperty("--gph-kstamp", String(MARK.stamp));
+    bar.style.setProperty("--gph-kwait", `${slotWait}ms`);
+    play(bar, slotWait + ms * MARK.land + 50);
+    return { long, ms, wait: slotWait, heroWait, heroMs };
+  }
   const chamber = ["load", "fire", "unload"].includes(beat);
-  const els = [bar, ...(chamber && panel ? [panel] : []), ...(beat === "morph" ? root?.querySelectorAll?.(".gph-kform") ?? [] : [])].filter(Boolean);
+  /* a form change from elsewhere: the wheel turns and the strike row's name
+     closes on the new one */
+  const morph = beat === "morph" ? [...(root?.querySelectorAll?.(".gph-kform") ?? [])].flatMap((f) => [f, f.closest(".gph-stk")]) : [];
+  const els = [bar, ...(chamber && panel ? [panel] : []), ...morph].filter(Boolean);
   for (const el of els) play(el, chamber ? ms * 1.2 + 50 : 0);
   return { long: false, ms: chamber ? ms : 0 };
 }
