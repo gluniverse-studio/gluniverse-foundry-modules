@@ -507,6 +507,9 @@ export class RailHost {
 
   clear() {
     this.model = this.prev = null; this.subjectKey = null; this.subj = null;
+    /* a kit drawer in flight (a reload, a form change) dies with the rail, so
+       its queued cues and its landing find no open panel */
+    this.open.drawer = null; this.kitPanel = null;
     this.hoverToken(null);
     if (this.el) this.el.innerHTML = "";
     this.dock();
