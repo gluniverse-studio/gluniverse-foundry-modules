@@ -53,9 +53,9 @@ export const toneOf = (kind, band) => (kind === "weakness" ? WEAKNESS_TONES : TO
  * One statistic judged.
  * @returns {{ kind, value, band, word, p, delta, off, tone, n, m, derived, dice, level, reading, near } | null}
  */
-export function judgeStat(kind, value, level, reading = "vanilla") {
+export function judgeStat(kind, value, level, reading = "vanilla", { at = level } = {}) {
   if (!finite(value)) return null;
-  const marks = marksFor(kind, level, reading);
+  const marks = marksFor(kind, level, reading, { at });
   if (!marks) return null;
   const { m } = marks;
   const p = position(value, m);
@@ -67,7 +67,7 @@ export function judgeStat(kind, value, level, reading = "vanilla") {
     kind, value, band, word: BANDS[band], p, delta,
     near: other == null ? null : { band: other, word: BANDS[other], delta: value - m[other] },
     off: offScale(kind, value, m, p), tone: toneOf(kind, band), n: band + 1,
-    m, derived: marks.derived, dice: marks.dice, level: marks.level, reading,
+    m, derived: marks.derived, dice: marks.dice, level: marks.level, reading, at: clampScaleLevel(at),
   };
 }
 
@@ -87,7 +87,9 @@ export function judge(snap) {
   const reading = readingOf(snap);
   if (reading === CONVERTING) return { unfinished: true, name: snap.name, reading: "trueworld" };
   const level = clampScaleLevel(snap.level);
-  const at = (kind, v) => judgeStat(kind, v, level, reading);
+  /* converted or stripped at the printed level; an Elite/Weak step lies on top */
+  const conv = reading === "vanilla" ? level : clampScaleLevel(snap.baseLevel ?? level);
+  const at = (kind, v) => judgeStat(kind, v, level, reading, { at: conv });
 
   const saves = Object.fromEntries(SAVES.map((s) => [s, at("save", snap.saves?.[s])]));
   const abilities = Object.fromEntries(Object.entries(snap.abilities ?? {}).map(([k, v]) => [k, at("ability", v)]));

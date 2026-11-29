@@ -62,7 +62,7 @@ export function TIP(j, { t, stat, name = "", formula = "", extra = "", flatten =
   const kind = ROW_KIND[j.kind] ?? j.kind;
   const head = [t(`GLSC.stat.${stat ?? j.kind}`), name, t("GLSC.tip.level", { n: j.level })].filter(Boolean).join(" · ");
   const shown = formula ? `${esc(formula)}<span>${esc(markText(j.value))}</span>` : esc(valueText(j));
-  const near = (L) => marksFor(kind, L, j.reading);
+  const near = (L) => marksFor(kind, L, j.reading, { at: (j.at ?? j.level) + (L - j.level) });
   const rows = [];
   const below = j.level > -1 ? near(j.level - 1) : null;
   const above = j.level < 24 ? near(j.level + 1) : null;

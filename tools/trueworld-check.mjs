@@ -1665,6 +1665,92 @@ same("Chase round3Shortfall", R.evaluateChaseState({ round: 3, totalPcs: 4, cumu
   same("S17 Multi-sentence Hazard preserves @Template area context across sentences -> avgArea=19.5", hdmMultiSent.avgArea, 19.5);
 }
 
+/* ═══ 5b. Elite and Weak on a converted creature: the step counts once ════ */
+
+// PF2e adds its Elite/Weak step to the stored maximum at prepare time and +2
+// to Strike damage at roll time. The conversion used to fold both into the
+// stored numbers as well, so an Elite converted creature carried them twice.
+{
+  same("PF2e HP step Elite L7", R.pf2eHpStep(7, "elite"), 20);
+  same("PF2e HP step Weak L4", R.pf2eHpStep(4, "weak"), -15);
+  same("PF2e HP step Weak L1/L2 (−10), L0 none", [R.pf2eHpStep(1, "weak"), R.pf2eHpStep(2, "weak"), R.pf2eHpStep(0, "weak")].join(), "-10,-10,0");
+  same("PF2e HP step Elite L20 / L-1", [R.pf2eHpStep(20, "elite"), R.pf2eHpStep(-1, "elite")].join(), "30,10");
+  const step10 = R.twHpStep(175, 10, "elite");
+  same("Trueworld step = converted Elite less converted plain", step10, R.convertMonsterHp(175, 10, { adjustment: "elite" }) - R.convertMonsterHp(175, 10));
+  ok("Trueworld step is smaller than PF2e's above level 1", step10 > 0 && step10 < R.pf2eHpStep(10, "elite"));
+  same("Trueworld step at level 1 is PF2e's (nothing scales)", R.twHpStep(20, 1, "elite"), 10);
+
+  const eliteDragon = {
+    type: "npc",
+    system: {
+      details: { level: { value: 10 } },
+      attributes: { adjustment: "elite", ac: { value: 32 }, hp: { max: 175, value: 195 } },
+      saves: { fortitude: { value: 23 } }, perception: { mod: 22 },
+    },
+    items: [{ _id: "claw", type: "melee", system: { bonus: { value: 25 }, damageRolls: { r0: { damage: "2d8+9" } } } }],
+  };
+  const ePlan = R.buildActorConversionPlan(eliteDragon, { adjustment: "elite" });
+  const plainPlan = R.buildActorConversionPlan({ ...eliteDragon, system: { ...eliteDragon.system, attributes: { ...eliteDragon.system.attributes, adjustment: null, hp: { max: 175, value: 175 } } } });
+  same("Elite stores the plain HP conversion", ePlan.actorUpdate["system.attributes.hp.max"], plainPlan.actorUpdate["system.attributes.hp.max"]);
+  same("Elite at full stays full on the corrected maximum", ePlan.actorUpdate["system.attributes.hp.value"], ePlan.actorUpdate["system.attributes.hp.max"] + step10);
+  same("Elite stores the plain Strike damage (PF2e adds its +2)", ePlan.itemUpdates[0]["system.damageRolls"].r0.damage, plainPlan.itemUpdates[0]["system.damageRolls"].r0.damage);
+  const hurt = R.buildActorConversionPlan({ ...eliteDragon, system: { ...eliteDragon.system, attributes: { ...eliteDragon.system.attributes, hp: { max: 175, value: 40 } } } }, { adjustment: "elite" });
+  same("a wounded Elite keeps its Hit Points", hurt.actorUpdate["system.attributes.hp.value"], 40);
+
+  // The repair: matches what the old conversion wrote, exactly, and nothing else.
+  const backup = ePlan.rawBackup;
+  const bakedMax = R.convertMonsterHp(175, 10, { adjustment: "elite" });
+  const bakedDmg = R.convertDamage({ branchHint: "mobStrike", level: 10, formula: "2d8+9", adjustment: "elite" }).formula;
+  const fix = R.bakedAdjustmentRepair({ rawBackup: backup, adjustment: "elite", stored: { max: bakedMax, value: bakedMax, items: [{ _id: "claw", damageRolls: { r0: { damage: bakedDmg } } }] } });
+  same("repair: the maximum goes to the plain conversion", fix?.actorUpdate["system.attributes.hp.max"], plainPlan.actorUpdate["system.attributes.hp.max"]);
+  same("repair: a creature at full stays full", fix?.actorUpdate["system.attributes.hp.value"], plainPlan.actorUpdate["system.attributes.hp.max"] + step10);
+  same("repair: the Strike's first roll loses the baked +2", fix?.itemUpdates?.[0]?.["system.damageRolls.r0.damage"], plainPlan.itemUpdates[0]["system.damageRolls"].r0.damage);
+  same("repair: a repaired creature is left alone", R.bakedAdjustmentRepair({ rawBackup: backup, adjustment: "elite", stored: { max: fix.actorUpdate["system.attributes.hp.max"], value: 1, items: [{ _id: "claw", damageRolls: { r0: { damage: fix.itemUpdates[0]["system.damageRolls.r0.damage"] } } }] } }), null);
+  same("repair: a creature made Elite after converting is left alone", R.bakedAdjustmentRepair({ rawBackup: plainPlan.rawBackup, adjustment: "elite", stored: { max: plainPlan.actorUpdate["system.attributes.hp.max"], value: 5, items: [] } }), null);
+  same("repair: nothing for a plain creature", R.bakedAdjustmentRepair({ rawBackup: backup, adjustment: null, stored: { max: bakedMax } }), null);
+  // A Weak creature at level 5 was converted with Elite's band (−20, not PF2e's −15).
+  const weakRaw = { level: 5, hp: { max: 75 }, items: [] };
+  const wfix = R.bakedAdjustmentRepair({ rawBackup: weakRaw, adjustment: "weak", stored: { max: Math.max(4, R.rhu((75 - 20) * R.sHp(5))), value: 1, items: [] } });
+  same("repair: a Weak creature converted with the old band is found", wfix?.actorUpdate?.["system.attributes.hp.max"], R.convertMonsterHp(75, 5));
+  same("Weak at level 5 is PF2e's −15", R.convertMonsterHp(75, 5, { adjustment: "weak" }), R.convertMonsterHp(60, 5));
+  ok("repair: a GM edit to the maximum is never overwritten", R.bakedAdjustmentRepair({ rawBackup: backup, adjustment: "elite", stored: { max: bakedMax + 7, value: 3, items: [] } }) === null);
+
+  // Prepare time: PF2e's +20 becomes Trueworld's step, on the prepared data only.
+  const prevGame = globalThis.game;
+  globalThis.game = { ...(prevGame ?? {}), i18n: { localize: (k) => (k.endsWith("EliteLabel") ? "Elite" : k.endsWith("WeakLabel") ? "Weak" : k), format: (k, d) => `Base ${d.base}` } };
+  const plain = plainPlan.actorUpdate["system.attributes.hp.max"];
+  const eliteMod = { label: "Elite", modifier: 20, enabled: true };
+  const prepared = {
+    type: "npc",
+    _source: { system: { details: { level: { value: 10 } } } },
+    flags: { "gluniverse-foundry-modules": { tw: { state: { sourceState: "converted", rawBackup: backup } } } },
+    system: { attributes: { adjustment: "elite", hp: { base: plain, max: plain + 20, value: plain + 20, totalModifier: 20, modifiers: [eliteMod], breakdown: "" } } },
+  };
+  Actors.correctAdjustedHp(prepared);
+  same("prepared Elite maximum = plain + Trueworld's step", prepared.system.attributes.hp.max, plain + step10);
+  same("prepared value clamps to the corrected maximum", prepared.system.attributes.hp.value, plain + step10);
+  // Weak: PF2e cut the value to its own (lower) maximum before Trueworld raised it.
+  const weakStep = R.twHpStep(175, 10, "weak");
+  const weakMod = { label: "Weak", modifier: -20, enabled: true };
+  const weak = {
+    type: "npc",
+    _source: { system: { details: { level: { value: 10 } }, attributes: { hp: { value: plain + weakStep } } } },
+    flags: prepared.flags,
+    system: { attributes: { adjustment: "weak", hp: { base: plain, max: plain - 20, value: plain - 20, totalModifier: -20, modifiers: [weakMod], breakdown: "" } } },
+  };
+  Actors.correctAdjustedHp(weak);
+  same("prepared Weak maximum = plain + Trueworld's (smaller) step", weak.system.attributes.hp.max, plain + weakStep);
+  same("a full Weak creature is full again once the maximum is raised", weak.system.attributes.hp.value, plain + weakStep);
+  same("the sheet's breakdown names Trueworld's step", eliteMod.modifier, step10);
+  const unconverted = { ...prepared, flags: {}, system: { attributes: { adjustment: "elite", hp: { max: 195, value: 195, modifiers: [] } } } };
+  Actors.correctAdjustedHp(unconverted);
+  same("an unconverted Elite keeps PF2e's step", unconverted.system.attributes.hp.max, 195);
+  globalThis.game = prevGame;
+  const actorsSrc = read(`${FEATURE}/actors.mjs`);
+  ok("NPC prepare and applyAdjustment are wrapped", /documentClasses\.npc\.prototype\.prepareDerivedData", prepareNpcDerivedWrapper/.test(actorsSrc) && /documentClasses\.npc\.prototype\.applyAdjustment", applyAdjustmentWrapper/.test(actorsSrc));
+  ok("the repair runs once per ready, on the active GM", /isActiveGM\(\)\) \{\s*actors\.repairBakedAdjustments\(\)/.test(read(`${FEATURE}/index.mjs`)));
+}
+
 /* ═══ 6. Lang, View Rendering/XSS, CSS Ink-and-Signal, Purity & module.json */
 
 const lang = json("lang/trueworld.en.json");
