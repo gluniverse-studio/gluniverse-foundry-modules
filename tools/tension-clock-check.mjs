@@ -264,6 +264,12 @@ const types = (events) => events.map((e) => e.type);
   check((pv.match(/class="gltn-die"/g) ?? []).length === 3, "the dial draws the three seated dice");
   check(!/class="gltn-die"/.test(D.dialSvg(player, { drawsDice: true })), "a renderer that draws its own dice gets no 2D glyphs");
   check(/data-face="1"/.test(pv), "a seated die shows its last face");
+  // the Daily face carries its heat on the rim: one slab behind each seated die, the whole rim when full,
+  // still there while a Clearing lifts the dice out; the Hourly face's heat is its segments, so it draws none
+  const rim = (v, o = {}) => (D.dialSvg(v, o).match(/class="gltn-rimheat/g) ?? []).length;
+  const seatedN = player.sockets.filter((x) => x.state === "seated").length;
+  check(rim({ ...player, face: "daily" }) === seatedN && seatedN > 0 && rim({ ...player, face: "hourly" }) === 0, "the Daily face draws a rim slab behind each seated die, the Hourly face none");
+  check(rim({ ...player, face: "daily", n: 6 }) === 6 && rim({ ...player, face: "daily" }, { drained: true }) === seatedN, "a full Daily clock is a full rim, and a Clearing's lift keeps the heat until the clock empties");
   check(/class="gltn-rimtab is-deadline"/.test(pv), "the deadline is a rim tab");
 }
 

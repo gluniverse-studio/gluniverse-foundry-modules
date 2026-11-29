@@ -6,8 +6,10 @@
  * Six segments round a hub, each with a Socket on the rim where its Tension
  * Die seats. Compass degrees, noon at the top, clockwise; segment 0 (Dawn on
  * the Daily face, the first stretch on the Hourly face) is centred at 240°.
- * The Daily face keeps each Watch's Light on its segment and warms only at the
- * rim; the Hourly face warms its passed segments. The sixth is ominous: hatched
+ * The Daily face keeps each Watch's Light on its segment and carries the heat
+ * on the rim: every seated die's stretch of the rim is a slab of the heat tone,
+ * the Sockets cut into it, so the clock filling reads round the edge as surely
+ * as the Hourly face's passed segments read round the middle. The sixth is ominous: hatched
  * until it is filled.
  *
  * Two geometries, both from the approved drafts (shape A+): the dial in the bar
@@ -100,6 +102,17 @@ export function dialSvg(view, { lights = [], drawsDice = false, id = `gltn${++ui
   s += `<defs><pattern id="${id}h" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(25)"><rect width="1.6" height="5" class="gltn-hatchline"/></pattern>`
     + `<pattern id="${id}c" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(25)"><rect width="2" height="6" class="gltn-lockline"/></pattern></defs>`;
   s += `<circle r="${G.edge}" class="gltn-ground"/><circle r="${G.edge}" class="gltn-wash"/>`;
+
+  // the Daily face's heat: a slab of the rim behind each seated die (the dice a Clearing
+  // is lifting out still count: the clock shows its full heat until it empties)
+  if (daily) {
+    const full = view.n >= SOCKETS, r0 = G.lip + G.lipW / 2 + 1.5;
+    for (const sock of view.sockets) {
+      if (!full && sock.state !== "seated") continue;
+      const a = segmentAngle(sock.k);
+      s += `<path d="${sector(r0, G.edge - 0.5, a - 30, a + 30, G.gap)}" class="gltn-rimheat${hit === sock.k ? " is-hit" : ""}" data-rimheat="${sock.k}"/>`;
+    }
+  }
 
   // ticks: the day's 24 hours on the Daily face, the hour's minutes on the Hourly
   let minor = "", major = "";

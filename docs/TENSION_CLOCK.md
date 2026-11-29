@@ -151,8 +151,10 @@ and *Take back last die*.
 Picked from the drafts (shape A+): the bar keeps the date, the Watch, the weather and
 the GM's controls, with the round clock, about 180 px, as its centrepiece. Collapsed,
 the HUD is the clock alone as a disc, dice still seated. The HUD warms as it fills and
-the sixth segment is ominous; players never read a number. On the Daily face only the
-rim warms, so each segment keeps showing its Watch's Light. Hex Flower weather, its
+the sixth segment is ominous; players never read a number. On the Daily face the heat
+rides the rim: the stretch behind each seated die is a slab of the heat tone with its
+Socket cut into it, so each segment keeps showing its Watch's Light while the clock
+filling reads round the edge as surely as the Hourly face's slabs read round the middle. Hex Flower weather, its
 shader looks and the weather window stay, moved and restyled into the new HUD.
 Delving's strip, atmosphere and turn card are gone (ADR 0017).
 

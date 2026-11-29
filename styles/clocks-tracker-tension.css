@@ -102,9 +102,14 @@
 .gltn-dialbox.face-daily .gltn-seg.is-current:is(.l-daylight, .l-twilight) .gltn-ring { display: none; }
 .gltn-dialbox.face-daily .gltn-seg.is-current.l-darkness .gltn-mark { color: var(--gltn-paper); }
 .gltn-dialbox.face-daily .gltn-seg.is-passed .gltn-mark { opacity: 0.5; }
-.gltn-dialbox.face-daily .gltn-seg:is(.is-passed, .is-full) .gltn-lip { stroke-width: 4.5; }
 .gltn-dialbox.face-daily .gltn-seg.is-full .gltn-mark { opacity: 0.7; }
 .gltn-dialbox.face-daily.n6 .gltn-seg.is-full.l-darkness .gltn-body { stroke: var(--gltn-red); }
+/* ...and the rim behind each seated die is a slab of the heat tone; the Sockets are cut into it.
+   The lips go quiet over it (the slab already says it), and the ticks read as calibration on the slab. */
+.gltn-rimheat { fill: var(--gltn-tone); }
+.gltn-dialbox.face-daily .gltn-seg:is(.is-passed, .is-full) .gltn-lip { stroke-width: 3; }
+.gltn-dialbox.face-daily:is(.n3, .n4, .n5, .n6) .gltn-tick { stroke: rgb(var(--gl-tint-dark) / 0.45); }
+.gltn-dialbox.face-daily:is(.n3, .n4, .n5, .n6) .gltn-tick-major { stroke: rgb(var(--gl-tint-dark) / 0.7); }
 
 /* Struck: a die's contact (tension/dice-host.mjs). For the hitstop the Socket
    it landed in and that Socket's segment are paper; the sixth strikes the
@@ -116,6 +121,7 @@
 .gltn-dialbox:is(.is-flash, #gltn-struck) .gltn-seg .gltn-lip { stroke: var(--gltn-paper); }
 .gltn-dialbox .gltn-seg:is(.is-hit, #gltn-struck) .gltn-body { fill: var(--gltn-paper); stroke: none; }
 .gltn-dialbox .gltn-seg:is(.is-hit, #gltn-struck) .gltn-lip { stroke: var(--gltn-paper); }
+.gltn-dialbox :is(.gltn-rimheat.is-hit, #gltn-struck), .gltn-dialbox:is(.is-strike, .is-flash, #gltn-struck) .gltn-rimheat { fill: var(--gltn-paper); }
 .gltn-dialbox .gltn-seg:is(.is-hit, #gltn-struck) .gltn-mark { color: var(--gltn-on); opacity: 1; }
 .gltn-dialbox .gltn-seg:is(.is-hit, #gltn-struck) :is(.gltn-ring, .gltn-hatch) { display: none; }
 .gltn-dialbox:is(.is-strike, #gltn-struck) .gltn-seg .gltn-body { fill: var(--gltn-paper); stroke: none; }
