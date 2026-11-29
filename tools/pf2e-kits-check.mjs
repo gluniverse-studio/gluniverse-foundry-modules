@@ -262,7 +262,7 @@ await section("a beat plays once, for the change that caused it", () => {
   }
   for (const b of KIT_BEATS) for (const long of [false, true]) for (const [id, at] of kitCues(b, { long })) ok(KIT_SOUNDS[id] && at >= 0, `the ${b} beat cues "${id}", which has no sound`);
   ok(eq(kitCues("load", { long: true }), [["load", RELOAD.lock], ["settle", RELOAD.land]]) && eq(kitCues("load"), [["load", 0]]) && eq(kitCues("fire"), [["fire", 0]]), "the reload's sounds are timed from kits/breech.mjs, the table the motion reads; a shot is one quiet sound on the gauge");
-  ok(/kitCues\(beat, \{ long \}\)/.test(read("scripts/features/pf2e-rail/moments.mjs")) && /setTimeout\(\(\) => sound\?\.\(id\), wait \+ at \* ms\)/.test(read("scripts/features/pf2e-rail/moments.mjs")), "a beat's steps sound on timers (a background tab starves frames), after whatever the feed still had to run");
+  ok(/kitCues\(beat, \{ long, kind \}\)/.test(read("scripts/features/pf2e-rail/moments.mjs")) && /setTimeout\(\(\) => sound\?\.\(id\), wait \+ at \* ms\)/.test(read("scripts/features/pf2e-rail/moments.mjs")), "a beat's steps sound on timers (a background tab starves frames), after whatever the feed still had to run");
   ok(/sound: playKitSound/.test(host), "the host plays the kits' sounds through playKitSound");
   const css = read("styles/pf2e-rail.css");
   for (const b of KIT_BEATS) ok(css.includes(`.is-${b}`), `no rule plays the ${b} beat (.is-${b})`);
@@ -395,6 +395,62 @@ await section("the breech: one drum, one feed way, and nothing seated that PF2e 
   ok(/\} else if \(this\.breechBusy\) \{[\s\S]{0,200}this\.held = true;/.test(host) && /if \(!stage\) host\.flushHeld\?\.\(\);/.test(a), "a redraw is held while a round is in flight (its stack may be deleted under it) and drawn once it lands or backs out");
   ok(/this\.model\?\.folded/.test(host.slice(host.indexOf("openBreech() {"), host.indexOf("openBreech() {") + 400)), "the open-breech key falls through while the rail is folded");
   ok(/panel\?\.dataset\.stage === "feed"/.test(drv), "a load that finds no breech presenting plays the gauge's short form (the sheet, a macro, another client)");
+});
+
+/* ══ Panache's instrument ═════════════════════════════════════════════ */
+
+await section("Panache is the gauge's own instrument: one table, a flame inside the press, never another's", async () => {
+  const P = await import("../scripts/features/pf2e-rail/kits/panache.mjs");
+  const { PANACHE_BEATS: PB, PANACHE_KINDS, panacheCues, flameFrame, panacheKind, spendCause } = P;
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  /* one table: every step in order, done within one --gl-d-* length */
+  for (const k of PANACHE_KINDS) {
+    const b = PB[k], steps = ["strike", "stoke", "flare", "catch", "push", "snuff", "land"].filter((s) => s in b).map((s) => b[s]);
+    ok(steps.every((v, i) => i === 0 || v > steps[i - 1]) && b.land <= 1 && /^--gl-d-/.test(b.length), `the ${k} moment's steps are in order, within one --gl-d-* length`);
+    ok(b.fallback <= 620, `the ${k} moment is brief (the rail's motion, nothing theatrical)`);
+  }
+  /* no prop: nothing rises off the gauge */
+  const viewSrc = read("scripts/features/pf2e-rail/kits/view.mjs"), css = read("styles/pf2e-rail.css"), flSrc = read("scripts/features/pf2e-rail/kits/flame.mjs");
+  ok(!/gph-burner|gph-hb|BURNER|kits\/burner/.test(viewSrc + css + flSrc + host + read("scripts/features/pf2e-rail/moments.mjs")) && !existsSync(ROOT + "scripts/features/pf2e-rail/kits/burner.mjs"), "no burner: Panache is the gauge's own parts (the owner, 2026-11-30)");
+  const lit = KV.KITBAR(KITS.panache, t), brief = KV.KITBAR(KR.kitOf(hangedman("brief"), { loc }), t), out = KV.KITBAR(EMPTY.panache, t);
+  ok(/class="gph-kfill"/.test(lit) && /class="gph-kroll"><span>\+3<\/span>/.test(lit) && !/gph-kbrief/.test(lit) && !/gph-kbrief/.test(out), "the press carries its tone slab and Precise Strike its rolling numeral");
+  ok(/is-flame is-brief/.test(brief) && /class="gph-kbrief">1</.test(brief), "a brief Panache is a stub with its turn stamped on it, apart from a full one at rest");
+  ok(/\.gph-kfill \{[^}]*skewX\(-25deg\)/.test(css), "the slab is cut on the 115° line");
+  /* the kinds and the cause */
+  ok(panacheKind("ignite", { brief: true }) === "brief" && panacheKind("ignite", {}) === "full" && panacheKind("stoke", {}) === "stoke", "a failed bravado catches low; a success catches full; a brief flame made full stokes");
+  ok(panacheKind("spend", {}, "release") === "release" && panacheKind("spend", {}, "lost") === "lost" && panacheKind("spend", {}, "x") === "gutter" && panacheKind("load", {}) === null, "a spend is a release, a loss or a gutter, nothing else");
+  ok(eq(kitMoments({ ...KITS.panache, brief: true }, { ...KITS.panache }), ["stoke"]) && eq(kitMoments(KITS.panache, KITS.panache), []), "a brief flame made full is a stoke, once");
+  const now = 1e6, msg = (context, actor = "pc", at = now - 500) => ({ timestamp: at, speaker: { actor }, flags: { pf2e: { context } } });
+  const dmg = { type: "damage-roll", domains: ["strike-damage"], options: ["finisher"] }, miss = { type: "attack-roll", outcome: "failure", options: ["item:trait:finisher"] };
+  ok(spendCause([msg(dmg)], "pc", { now }) === "release" && spendCause([msg(miss)], "pc", { now }) === "lost", "a finisher's damage is a release, its miss a loss (read from its own chat message)");
+  ok(spendCause([], "pc", { now }) === "gutter" && spendCause([msg(dmg, "npc")], "pc", { now }) === "gutter" && spendCause([msg(dmg, "pc", now - 60000)], "pc", { now }) === "gutter", "no finisher of this character's, just now: the flame guttered");
+  ok(spendCause([msg({ type: "saving-throw", outcome: "failure", options: ["finisher"] })], "pc", { now }) === "gutter", "the finisher toggle rides every roll while armed: only a Strike's attack or damage is the finisher");
+  /* the frame the shader is handed */
+  const F = flameFrame;
+  ok(F("full", 0).lit === 0 && F("full", 1).lit === 1 && F("brief", 1).lit < 1 && F("brief", 1).tall === 0, "the full flame stands up; the brief one stays low");
+  ok(F("full", 0.1).sweep > 0 && F("full", 0.9).sweep === -1 && F("release", 0.5).sweep === -1, "the strike's hairline runs only before the catch");
+  ok(F("release", 0.14).flare > 0.9 && F("lost", 0.05).flare === 0 && F("release", 1).cut === 1 && F("release", 1).smoke > 0 && F("release", 0.05).smoke === 0, "a landed finisher jets; a miss does not; the cut takes the flame and the smoke comes after");
+  ok(F("stoke", 0).tall === 0 && F("stoke", 1).tall === 1, "a stoke grows the flame from low to full");
+  /* the sounds come from the same rows */
+  for (const k of PANACHE_KINDS) for (const [id, at] of panacheCues(k)) ok(KIT_SOUNDS[id] && at >= 0 && at <= 1, `the ${k} moment cues "${id}", which has no sound`);
+  ok(eq(kitCues("ignite", { long: true, kind: "full" }), [["strike", 0], ["catch", PB.full.catch]]) && eq(kitCues("spend", { long: true, kind: "release" }), [["flare", 0], ["snuff", PB.release.snuff]]), "the sounds are timed from kits/panache.mjs, the table the motion reads");
+  ok(eq(kitCues("ignite", { kind: "brief" }), [["catch-low", 0]]) && eq(kitCues("spend", { kind: "lost" }), [["snuff", 0]]) && eq(kitCues("spend", { kind: "gutter" }), [["spend", 0]]), "the gauge's short form still says which flame it was");
+  ok(existsSync(ROOT + "tools/fixtures/pf2e-kit-sounds/snuff.json") && !/sword|swing/.test(read("tools/fixtures/pf2e-kit-sounds/gutter.json")), "the spend is a flame going out, not a sword swish (the recipes ship)");
+  /* the skin agrees with the table */
+  const pc = css.slice(css.indexOf("/* ── Panache's instrument ──"), css.indexOf("/* the gauge's short form for a stoke"));
+  for (const k of PANACHE_KINDS) ok(pc.includes(`[data-pan="${k}"]`), `the ${k} moment has no pose on the gauge`);
+  for (const k of PANACHE_KINDS) for (const s of Object.keys(PB[k]).filter((x) => !["length", "fallback", "land"].includes(x))) ok(pc.includes(`var(--gph-p${s})`), `the gauge never reads the ${s} step (--gph-p${s})`);
+  ok(!/\b\d+m?s\b/.test(pc.replace(/\/\*[\s\S]*?\*\//g, "").replace(/--gph-plen, \d+ms/g, "")) && !/gph-void|violet/.test(pc), "no raw duration and no violet in Panache's instrument");
+  for (const [, name, body] of pc.matchAll(/@keyframes (gph-p[a-z]+) \{((?:[^{}]*\{[^}]*\})*)\s*\}/g)) for (const [, prop] of body.matchAll(/([a-z-]+)\s*:/g)) ok(["transform", "opacity", "color", "box-shadow"].includes(prop), `@keyframes ${name} animates ${prop}`);
+  ok(/\.gph-kit:not\(\[data-flame\]\) \.gph-kflame \{ display: none; \}/.test(pc) && /\.gph-kflame \{[^}]*pointer-events: none/.test(pc), "the flame's canvas is inside the press, clear and hidden at rest, and takes no press");
+  /* the flame: every uniform declared and written; shed, registered, claimed */
+  const FL = await import("../scripts/features/pf2e-rail/kits/flame.mjs");
+  for (const u of FL.FLAME_UNIFORMS) ok(new RegExp(`uniform \\w+ ${u};`).test(FL.FLAME_FRAG) && new RegExp(`u\\.${u}\\b`).test(flSrc), `the flame's ${u} is not both declared and written`);
+  const { SHED_ORDER } = await import("../scripts/features/pf2e-rail/const.mjs");
+  ok(SHED_ORDER.indexOf("light") < SHED_ORDER.indexOf("flame") && /this\.ladder\.allows\("flame"\)/.test(flSrc), "the flame is shed through the rail's SHED_ORDER (the gauge's parts still move)");
+  ok(/Surfaces\.register\(/.test(flSrc) && /claimMotion\(`\$\{FEATURE_ID\}\.flame`, true\)/.test(flSrc) && /claimMotion\(`\$\{FEATURE_ID\}\.flame`, false\)/.test(flSrc), "the flame's context is registered with Surfaces and claims motion only while it draws");
+  ok(/#gls-critical-overlay > \*/.test(flSrc) && /tokenMs\(bar, b\.length, b\.fallback\) > 0/.test(flSrc), "it stands down while Critical's cut-in plays, and at a motion tier of none");
+  ok(/panacheFor\(model\) \{[\s\S]{0,200}this\.subj\?\.role === "gm" \|\| !actor\?\.isOwner/.test(host), "the instrument plays only on the character's own rail (never the GM's, never another player's)");
 });
 
 /* ══ the watcher ═══════════════════════════════════════════════════════ */

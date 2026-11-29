@@ -78,10 +78,14 @@ const CHAMBER = (k, t) => {
    The flame is the press that says it: lit, it burns in ember behind the
    word; out, it is an outline. A press on it is a correction (the kit
    lights it from a bravado roll itself). While it burns the finishers arm
-   and Precise Strike reads; out, they wait. */
+   and Precise Strike reads; out, they wait. The tone is a slab under the
+   press, cut on the 115° line (`gph-kfill`): the whole press while Panache
+   is full, a stub under the glyph with a tag while it is brief, so the two
+   states read apart at rest. Its moments move these parts (kits/panache.mjs,
+   kits/flame.mjs); nothing rises off the gauge. */
 const PANACHE = (k, t) => `
-  ${press("panache", `${KICON.flame}<b>${esc(t("GLRAIL.kit.panache.name"))}</b>`, { on: k.on, cls: "is-flame", title: t(k.on ? (k.brief ? "GLRAIL.kit.panache.brief" : "GLRAIL.kit.panache.lit") : "GLRAIL.kit.panache.out"), label: t("GLRAIL.kit.panache.name") })}
-  ${k.precise ? `<span class="gph-kv${k.on ? " on" : ""}" title="${attr(t("GLRAIL.kit.panache.preciseTitle", { n: k.precise }))}"><span>${esc(t("GLRAIL.kit.panache.precise"))}</span><b>+${k.precise}</b></span>` : ""}
+  ${press("panache", `<i class="gph-kfill" aria-hidden="true"></i>${KICON.flame}<b>${esc(t("GLRAIL.kit.panache.name"))}</b>${k.on && k.brief ? `<i class="gph-kbrief">${esc(t("GLRAIL.kit.panache.briefTag"))}</i>` : ""}`, { on: k.on, cls: `is-flame${k.on && k.brief ? " is-brief" : ""}`, title: t(k.on ? (k.brief ? "GLRAIL.kit.panache.brief" : "GLRAIL.kit.panache.lit") : "GLRAIL.kit.panache.out"), label: t("GLRAIL.kit.panache.name") })}
+  ${k.precise ? `<span class="gph-kv${k.on ? " on" : ""}" title="${attr(t("GLRAIL.kit.panache.preciseTitle", { n: k.precise }))}"><span>${esc(t("GLRAIL.kit.panache.precise"))}</span><b class="gph-kroll"><span>+${k.precise}</span></b></span>` : ""}
   ${(k.finisher?.list ?? []).slice(0, 2).map((f) => press(k.finisher.id ? tog(k.finisher.id, !f.armed, f.value ?? "") : "noop", `<span>${esc(String(f.name).replace(/\s+finisher$/i, ""))}</span>`, {
     on: f.armed, cls: `is-chip is-finisher${k.on ? "" : " is-wait"}`, disabled: !k.on, title: t(k.on ? (f.armed ? "GLRAIL.kit.panache.armed" : "GLRAIL.kit.panache.arm") : "GLRAIL.kit.panache.needs", { name: f.name }) })).join("")}`;
 
@@ -231,3 +235,4 @@ export function KITPANEL(k, panel, t, { forms = null, breech = {} } = {}) {
 /** A seat's glyph: the kit's mark, lit or not, and its word for a title. */
 const SEAT_ICON = { chamber: "round", panache: "flame", ikons: "spark", quarry: "reticle", monk: "stance" };
 export const SEATKIT = (s, t) => (s?.id ? `<span class="gph-skit${s.on ? " on" : ""}" data-tone="${attr(s.tone)}" title="${attr(t(`GLRAIL.kit.seat.${s.id}.${s.on ? "on" : "off"}`, { word: s.word ?? "" }))}">${KICON[SEAT_ICON[s.id]] ?? ""}</span>` : "");
+

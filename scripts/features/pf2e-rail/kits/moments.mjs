@@ -12,6 +12,7 @@
  *   aim      Aim is taken                          (the lens draws in)
  *   ignite   Panache lights                        (the flame catches)
  *   spend    Panache goes out                      (the flame is cut)
+ *   stoke    a brief Panache becomes full          (the wick rides up)
  *   spark    the divine spark moves to an ikon     (the spark travels)
  *   morph    a weapon changes form                 (the wheel turns)
  *   mark     a quarry is marked                    (the reticle closes)
@@ -29,19 +30,23 @@
  * Pure.
  */
 import { RELOAD } from "./breech.mjs";
+import { panacheCues } from "./panache.mjs";
 
-export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "ignite", "spend", "spark", "morph", "mark", "stance", "flurry"]);
+export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "ignite", "spend", "stoke", "spark", "morph", "mark", "stance", "flurry"]);
 /** Sounds that are a step of something rather than a beat: the breech
  *  opening, one place of the drum, a round presented (all three from a
- *  press, kits/act.mjs), the reload settling. */
-export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle"]);
+ *  press, kits/act.mjs), the reload settling; and Panache's (kits/panache.mjs):
+ *  the strike, the flame catching full or low, the jet, the cut snuffing it,
+ *  a flame guttering out. */
+export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle", "strike", "catch", "catch-low", "flare", "snuff", "gutter"]);
 export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT_STEPS].map((b) => [b, `assets/pf2e-rail/kits/${b}.wav`])));
 
 /** How loud a sound plays against the kits' volume (every WAV is levelled
  *  alike, so the mix is here): the lock is the loudest thing a reload does,
  *  the rest of the mechanism is under it, and one place of the drum is a
  *  small click. */
-export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, detent: 0.4 });
+export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, detent: 0.4,
+  strike: 0.75, catch: 0.9, "catch-low": 0.7, stoke: 0.7, flare: 0.85, snuff: 0.9, gutter: 0.6 });
 
 /**
  * The sounds of one beat, as `[sound, at]`, `at` a fraction of the beat's
@@ -49,8 +54,12 @@ export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, fe
  * the beat is the gauge's short form (the change came from the sheet, a
  * macro or another client, or the breech was put away).
  */
-export function kitCues(beat, { long = false } = {}) {
+export function kitCues(beat, { long = false, kind = null } = {}) {
   if (beat === "load") return long ? [["load", RELOAD.lock], ["settle", RELOAD.land]] : [["load", 0]];
+  /* Panache: the instrument's moment (kits/panache.mjs), or the gauge's short beat */
+  if (long && kind && ["ignite", "spend", "stoke"].includes(beat)) return panacheCues(kind);
+  if (beat === "ignite" && kind === "brief") return [["catch-low", 0]];
+  if (beat === "spend" && (kind === "release" || kind === "lost")) return [["snuff", 0]];
   return KIT_SOUNDS[beat] ? [[beat, 0]] : [];
 }
 /** The token a chamber beat's length is read from, and its fallback in ms. */
@@ -75,6 +84,8 @@ export function kitMoments(was, now, { wasForm = null, nowForm = null } = {}) {
     }
     case "panache":
       if (now.on && !was.on) out.push("ignite"); else if (!now.on && was.on) out.push("spend");
+      /* a success over the failed bravado's brief flame makes it full */
+      else if (now.on && was.brief && !now.brief) out.push("stoke");
       break;
     case "ikons":
       if (now.spark && was.spark && now.spark !== was.spark) out.push("spark");

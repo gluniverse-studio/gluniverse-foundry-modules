@@ -520,6 +520,36 @@ them off the character. A shift (`formPatch`) writes only `FORM_FIELDS`
 `magical`. The weapon's id, runes and every rule pointing at it (an ikon)
 survive, which a copy would not do.
 
+**Panache is the gauge's own instrument** (draft, 2026-11-30;
+`kits/panache.mjs`, `kits/flame.mjs`, kits/view.mjs PANACHE). No prop rises:
+the owner wants a kit to feel like the HUD, built from the rail's own parts.
+The flame press carries a tone slab cut on the 115° line (`.gph-kfill`): the
+whole press while Panache is full, a stub under the glyph with its turn
+stamped on it (`1`) while it is brief, so the two read apart at rest.
+Precise Strike's numeral rolls in a window (`.gph-kroll`).
+
+| Moment | What starts it | What plays | Sound |
+|---|---|---|---|
+| full | `ignite`, not brief | a paper hairline runs the press on the cut to the glyph (the strike), the wick takes, the slab wipes in, the numeral rolls in lit | `strike`, `catch` |
+| brief | `ignite`, brief | the same, the slab stops at the stub, the `1` stamps | `strike`, `catch-low` |
+| stoke | `stoke` (a brief flame made full) | the stub fills to the whole slab | `stoke` |
+| release | `spend`, a finisher's damage | the flame jets, the cut wipes the slab out, the numeral rolls out unlit, smoke | `flare`, `snuff` |
+| lost | `spend`, a finisher that missed | the cut wipes it out, smoke | `snuff` |
+| gutter | `spend`, anything else | the stub drains back, smoke | `gutter` |
+
+The timing is one table (`PANACHE_BEATS`): `kits/flame.mjs` writes it on the
+gauge as `--gph-p<step>` with the moment as `data-pan`, the shader is
+driven from `flameFrame`, and `kitCues` times the sounds from the same rows.
+The one effect is a WebGL2 canvas inside the press, clipped by it, drawn only
+during a moment: a glyph-sized flame, the strike's hairline and the smoke. It
+is registered with `Surfaces`, claims motion only while it draws, and is shed
+through `SHED_ORDER` (`flame`), below which the slab and numeral still move.
+Why Panache went out is read on every client from the finisher's own chat
+message (`spendCause`). It plays only on the character's own rail
+(`host.panacheFor`), and stands down while Critical's cut-in is up. To see
+it: `?kit=panache` (keys 1–5, A; `&play=full|brief|stoke|release|lost|gutter`,
+`&seek=`, `&noflame=1`).
+
 **Panache is written by one client**, after the dice land: the first active
 player owner of the character, else the active GM (`writesFor`), and never
 the stream login. A success lights it, a failure that is not critical lights

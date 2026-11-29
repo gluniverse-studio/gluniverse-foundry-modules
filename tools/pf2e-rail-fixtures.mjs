@@ -622,3 +622,58 @@ export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, loaded = "
   if (first) { first.quantity -= 1; subs.push(sub(first, 1)); }
   return state;
 }
+
+/**
+ * A stand-in PF2e swashbuckler for the preview's played Panache
+ * (`?kit=panache`): Hangedman, in the shapes PF2e 8.7 prepares, read by the
+ * shipped kits/read.mjs. `lit` is how it starts ("full", "brief" or none).
+ * The rolls are what PF2e and the watcher (kits/act.mjs watchKits) would do
+ * once the dice land: a bravado success lights Panache (or makes a brief one
+ * full), a failure lights it until the end of the next turn, a finisher's
+ * damage or its miss spends it and leaves its chat message behind (which is
+ * how every client reads why it went out), and `expire` is the brief flame
+ * running out with no message at all.
+ */
+export function KIT_SWASH(art = () => null, { lit = null, changed = () => {} } = {}) {
+  const effects = [];
+  const messages = [];
+  const panache = (brief) => ({ id: "pan-fx", slug: "effect-panache", name: "Effect: Panache", type: "effect", system: { duration: brief ? { value: 1, unit: "rounds", expiry: "turn-end" } : { unit: "unlimited" }, rules: [] }, flags: {} });
+  const finisher = { itemId: "fin", label: "Finisher", checked: false, enabled: false, suboptions: [{ value: "confident", label: "Confident", selected: true }, { value: "bleeding", label: "Bleeding", selected: false }] };
+  const feat = (id, slug, name, traits = [], actionType = "action") => ({ id, slug, name, type: "feat", system: { traits: { value: traits }, actionType: { value: actionType }, actions: { value: 1 } } });
+  const actor = {
+    type: "character", id: "pc", name: "Hangedman", isOwner: true,
+    flags: { pf2e: { swashbuckler: { preciseStrike: 3 } } },
+    itemTypes: { action: [], feat: [feat("pan", "panache", "Panache", [], "passive"), feat("cf", "confident-finisher", "Confident Finisher", ["finisher"]), feat("bf", "bleeding-finisher", "Bleeding Finisher", ["finisher"])], effect: effects, ammo: [], treasure: [], equipment: [], weapon: [] },
+    synthetics: { toggles: { all: { finisher } } },
+    system: { actions: [], resources: {} },
+    toggleRollOption: async (domain, option, itemId, on, sub) => { finisher.checked = !!on; if (sub) finisher.suboptions.forEach((s) => { s.selected = s.value === sub; }); changed(); },
+  };
+  const set = (state) => {
+    effects.length = 0;
+    if (state) effects.push(panache(state === "brief"));
+    finisher.enabled = !!state;
+    if (!state) finisher.checked = false;
+  };
+  const say = (context) => messages.push({ timestamp: Date.now(), speaker: { actor: "pc" }, flags: { pf2e: { context } } });
+  set(lit);
+  return {
+    actor, messages,
+    get state() { return effects[0] ? (effects[0].system.duration.unit === "rounds" ? "brief" : "full") : null; },
+    /** a bravado check landed: success lights it full, failure brief */
+    bravado(success) {
+      say({ type: "skill-check", outcome: success ? "success" : "failure", options: ["trait:bravado"] });
+      if (success) set("full"); else if (!this.state) set("brief");
+      changed();
+    },
+    /** arm the first finisher (PF2e's toggle) */
+    arm() { if (this.state) { finisher.checked = true; changed(); } },
+    /** a finisher's Strike: its damage was rolled (hit), or it missed */
+    finish(hit) {
+      if (!this.state) return false;
+      say(hit ? { type: "damage-roll", domains: ["strike-damage"], options: ["finisher", "finisher:confident"] } : { type: "attack-roll", outcome: "failure", options: ["finisher", "finisher:confident"] });
+      set(null); changed(); return true;
+    },
+    /** the brief flame runs out at the end of the turn: no message */
+    expire() { if (!this.state) return false; messages.length = 0; set(null); changed(); return true; },
+  };
+}

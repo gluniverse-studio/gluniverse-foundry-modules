@@ -351,6 +351,7 @@
   "GLRAIL.kit.panache.brief": "You have panache until the end of your next turn. Press to put it out.",
   "GLRAIL.kit.panache.out": "No panache. A bravado success lights it. Press to light it by hand.",
   "GLRAIL.kit.panache.precise": "Precise",
+  "GLRAIL.kit.panache.briefTag": "1",
   "GLRAIL.kit.panache.preciseTitle": "Precise Strike: +{n} precision damage while you have panache",
   "GLRAIL.kit.panache.arm": "Arm {name}: your next Strike is the finisher",
   "GLRAIL.kit.panache.armed": "{name} is armed. Press to disarm.",

@@ -165,6 +165,11 @@ press.
   motion and sound. A WebGL steel-and-brass skin was drafted and removed: the
   owner put immersion and tactility above material and shading. WebGL stays
   available to a kit where an effect needs it, never to render a material.
+- **A kit is an instrument, not a prop** (the owner, 2026-11-30). It is built
+  from the rail's parts (slabs, chips, pips, numerals, tags, the cut, tone
+  hairlines) at the rail's scale. Panache's flame is the one emitter a kit
+  draws, in the kit's tone, inside its press and only during a moment
+  (draft); never at rest.
 
 ## Consequences
 
