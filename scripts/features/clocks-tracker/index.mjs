@@ -4,7 +4,7 @@
  * The suite's time engine (system-agnostic, on by default). A campaign that
  * tracks no in-game time can switch it off entirely from the Control Center:
  * the toggle is an ordinary one, so the calendar, the time HUD, the weather
- * walk and the delve go quiet and `ct.*` world data is left untouched for a
+ * walk go quiet and `ct.*` world data is left untouched for a
  * world that turns it back on.
  *
  * Resource Trackers is the exception and does NOT go with it. The dock, its
@@ -15,7 +15,7 @@
  *
  * The engine keeps its internal feature-toggle tree (see ./features.js, backed
  * by the `ct.moduleConfig` world setting and the Module Configuration editor)
- * which governs its sub-features (timeHud / trackers / weather / delving).
+ * which governs its sub-features (timeHud / trackers / weather).
  * That internal system is intact; this adapter only wires the suite lifecycle.
  *
  * The ported entry module (./module.js) exposes:
@@ -66,7 +66,8 @@ const LEGACY_SETTINGS = {
   weatherCardVisibility: "ct.weatherCardVisibility",
   weatherHudPosition: "ct.weatherHudPosition",
   weatherHudHidden: "ct.weatherHudHidden",
-  delvingEnabled: "ct.delvingEnabled",
+  // Delving mode was removed (ADR 0017); its config is still imported so the
+  // one-time conversion of its resources into tracker pools can find it.
   delving: "ct.delving",
 };
 
@@ -76,14 +77,14 @@ Suite.register({
   hint: "GLS.feature.clocks-tracker.hint",
   icon: "fa-solid fa-hourglass-half",
   // Engine catch-all prefix; the promoted sub-features below declare the more
-  // specific ct.weather/ct.delving/ct.tracker prefixes and claim
+  // specific ct.weather/ct.tracker prefixes and claim
   // those keys first (catalog routing resolves longest prefix first).
   settingPrefix: "ct.",
   system: null,
   requires: [],
   // Not `core`: a campaign with no in-game clock has nothing to gain from the
-  // engine. Weather and Delving gate on it via `requiresFeature` and go with
-  // it; Resource Trackers deliberately does not (see ./sub-features.mjs). It
+  // engine. Weather gates on it via `requiresFeature` and goes with it;
+  // Resource Trackers deliberately does not (see ./sub-features.mjs). It
   // stays ON by default, and the stored toggle is absent in every existing
   // world, so `defaultEnabled` is what those worlds keep reading.
   core: false,

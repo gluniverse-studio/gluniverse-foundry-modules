@@ -1,7 +1,6 @@
 /**
  * Weather FX — the pure model. An effect spec (`{ archetype, kind, intensity,
- * tintParticle, tintGlow, drift }`, the shape a weather hex and a delving stage
- * both carry) resolves here to a LOOK (which shader program draws it) and the
+ * tintParticle, tintGlow, drift }`, the shape a weather hex carries) resolves here to a LOOK (which shader program draws it) and the
  * numbers that program reads. Nothing here touches the DOM, WebGL or the world:
  * the check tool and the preview page import it under plain Node / a bare page.
  *

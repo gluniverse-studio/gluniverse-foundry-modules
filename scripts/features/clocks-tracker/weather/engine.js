@@ -8,7 +8,7 @@
  * remaps by coordinate across calendar seasons (§5.3). See docs/weather-system-spec.md.
  */
 
-import { MODULE_ID, FLAG_NS, SETTINGS, HOOKS, WEATHER_HISTORY_CAP, WEATHER_STEP_CAP, WEATHER_DIRECTIONS } from "../const.js";
+import { MODULE_ID, FLAG_NS, HOOKS, WEATHER_HISTORY_CAP, WEATHER_STEP_CAP, WEATHER_DIRECTIONS } from "../const.js";
 import { SECONDS_PER_DAY, SECONDS_PER_WATCH, SECONDS_PER_STRETCH, STRETCHES_PER_HOUR, WATCH_START_HOUR } from "../time-math.js";
 import { resolveMove, rotateDirection, moveFlowerSvg } from "./hex-geometry.js";
 import { WeatherStore } from "./weather-store.js";
@@ -306,15 +306,6 @@ export class WeatherEngine {
     finally { this._busy = false; }
   }
 
-  /** While delving mode is live, weather is turn-driven — the time-period
-   *  auto-cadence steps aside (read via settings to avoid a circular import). */
-  static _delvingSuspendsCadence() {
-    try {
-      if (!game.settings.get(MODULE_ID, SETTINGS.delvingEnabled)) return false;
-      return !!game.settings.get(MODULE_ID, SETTINGS.delving)?.active;
-    } catch { return false; }
-  }
-
   /**
    * Re-seed every region's cadence counter to "now" without walking. Used when
    * the cadence period changes length (the move from six-hour shifts to Watches,
@@ -337,7 +328,6 @@ export class WeatherEngine {
   }
 
   static async _evaluate() {
-    if (this._delvingSuspendsCadence()) return;
     const data = WeatherStore.data;
     const activeKey = WeatherStore.activeRegionKey(data);
     const periodIdx = this.currentPeriodIndex();

@@ -9,7 +9,7 @@ with a Socket where a Tension Die seats. The dice are 3D and meant to be felt; t
 crisp Ink and Signal. Vocabulary: `GLOSSARY.md`, "Tension Clock". Decisions:
 ADR 0015 (the dice throw themselves), 0016 (six Watches), 0017 (Delving removed).
 
-Status: designed and the look picked (2026-11-29); steps 1 and 2 under way. Research:
+Status: designed and the look picked (2026-11-29); steps 1 and 2 done. Research:
 `docs/research/tension-mechanics.md`.
 
 ## The day

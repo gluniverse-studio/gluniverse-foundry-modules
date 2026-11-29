@@ -4,8 +4,7 @@
  * The page runs the SHIPPED `GlctHud` (apps/hud.js), its Handlebars template
  * and the shipped stylesheets, inside small Foundry stand-ins: an ApplicationV2
  * that renders a part and wires `data-action`, a settings store, a calendar
- * built from the shipped Ourolyn preset, and the shipped weather and delving
- * libraries. Nothing drawn on the page is a lookalike.
+ * built from the shipped Ourolyn preset, and the shipped weather library. Nothing drawn on the page is a lookalike.
  *
  *   node tools/time-tracker-preview.mjs [--out=.preview/time.html] [--old]
  *   node tools/preview-server.mjs 8971      # then open /.preview/time.html
@@ -13,7 +12,6 @@
  * SERVE it: a file:// page does not execute its module script.
  *
  *   ?wx=storm        the weather kind on the bar (any kind in weather/presets.js; "none" hides it)
- *   &delve=1         a delve is running (the turn + resource view)
  *   &collapsed=1     the compact pill
  *   &gm=0            a player's view (no dock)
  *   &h=13.5          hour of the day (Watches: Dawn 2–6, Morning 6–10,
@@ -25,8 +23,8 @@
  *   &glitch=1        the GM's temporal distortion is on
  *   &view=hud        what else to open beside the bar, each the shipped app:
  *                    weather (the Hex Flower window), calendar (with a day
- *                    selected), events, wxeditor, delveditor, caledit, modcfg,
- *                    watchnames, cards (the weather and delve chat cards)
+ *                    selected), events, wxeditor, caledit, modcfg,
+ *                    watchnames, cards (the weather chat cards)
  *
  * Templates are compiled with the real Handlebars (from a CDN, as the stream
  * preview does), so every app's template renders as Foundry would render it.
@@ -56,7 +54,7 @@ const html = `<!doctype html>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/handlebars.js/4.7.8/handlebars.min.js"></script>
 <script>
   const BASE = new URLSearchParams(location.search).get("impl") === "old" ? "/.preview/old/" : "/";
-  for (const s of ["gl-fonts", "gl-tokens", "gl-motion", "clocks-tracker-hud", "clocks-tracker-weather", "clocks-tracker-delving"])
+  for (const s of ["gl-fonts", "gl-tokens", "gl-motion", "clocks-tracker-hud", "clocks-tracker-weather"])
     document.write('<link rel="stylesheet" href="' + BASE + 'styles/' + s + '.css">');
 </script>
 <style>
@@ -218,7 +216,6 @@ try {
   /* ---------------- the scene ---------------- */
   const { SETTINGS } = await import(BASE + "scripts/features/clocks-tracker/const.js");
   const { makeDefaultWeather, effectFromKind, KINDS } = await import(BASE + "scripts/features/clocks-tracker/weather/presets.js");
-  const { makeDefaultDelving } = await import(BASE + "scripts/features/clocks-tracker/delving/presets.js");
   S(SETTINGS.moduleConfig, {});
   S(SETTINGS.hudCollapsed, q.get("collapsed") === "1");
   S(SETTINGS.hudVisibleToPlayers, true);
@@ -245,13 +242,11 @@ try {
     }
     S(SETTINGS.weather, w);
   }
-  S(SETTINGS.delvingEnabled, q.get("delve") === "1");
-  S(SETTINGS.delving, { ...makeDefaultDelving(), active: q.get("delve") === "1" });
 
   // The suite roster is not built here; answer the promoted sub-features the
-  // way a world with them switched on (or the delve off) would.
+  // way a world with weather switched on would.
   const { Suite } = await import(BASE + "scripts/core/registry.mjs");
-  Suite.enabled = (id) => ({ "clocks-weather": kind !== "none", "clocks-delving": q.get("delve") === "1", "clocks-trackers": false })[id] ?? true;
+  Suite.enabled = (id) => ({ "clocks-weather": kind !== "none", "clocks-trackers": false })[id] ?? true;
 
   const { GlctHud } = await import(BASE + "scripts/features/clocks-tracker/apps/hud.js");
   window.GlctHud = GlctHud;
@@ -261,7 +256,7 @@ try {
     const fx = await import(BASE + "scripts/features/clocks-tracker/weather/effects.js");
     fx.WeatherEffect.seek?.(Number(seek) || 0);
     const i = GlctHud.instance;
-    for (const e of [i?._wx, i?._dx]) if (e?.model?.look === "storm") { e._strike(0.8); e._draw(); }
+    for (const e of [i?._wx]) if (e?.model?.look === "storm") { e._strike(0.8); e._draw(); }
   }
 
   /* ---------------- the other surfaces, each the shipped app ---------------- */
@@ -288,9 +283,6 @@ try {
     } else if (view === "wxeditor") {
       const { WeatherEditor } = await app("weather-editor.js");
       await WeatherEditor.show();
-    } else if (view === "delveditor") {
-      const { DelvingEditor } = await app("delving-editor.js");
-      await DelvingEditor.show();
     } else if (view === "caledit") {
       const { CalendarEditor } = await app("calendar-editor.js");
       await CalendarEditor.show();
@@ -302,7 +294,6 @@ try {
       await WatchNamesEditor.show();
     } else if (view === "cards") {
       const { WeatherEngine } = await import(BASE + "scripts/features/clocks-tracker/weather/engine.js");
-      const { DelvingStore } = await import(BASE + "scripts/features/clocks-tracker/delving/delving-store.js");
       const w = game.settings.get("", SETTINGS.weather);
       const region = w?.regions?.[w.activeRegion];
       const season = region ? WeatherEngine.resolveSeason(region.climate, Object.keys(region.climate.seasons ?? {})[0]) : null;
@@ -311,18 +302,14 @@ try {
       const ominous = { ...hex, label: "Blood Rain", description: "Red rain hisses where it lands.", effectNote: "Exposure: DC 18 Fortitude each hour.", effect: { ...hex.effect, ominous: true, tintGlow: "#ff4d5a" } };
       const cards = [
         WeatherEngine._cardHtml({ hex: { ...hex, description: hex.description ?? "Thunder rolls down the valley." }, index: at, seasonName: "Spring", meta: { from: 4, dir: "upperRight", roll: 7 } }),
-        WeatherEngine._cardHtml({ hex: ominous, index: at, seasonName: "Spring", meta: {} }),
-        DelvingStore._cardHtml({ turn: 4, label: "Turn", featuredId: "a", header: true, rolls: [
-          { id: "a", name: "Torches", icon: "fa-solid fa-fire", tint: "#ff9a3c", faces: [6, 2, 1, 5], discard: 2, size: 6, stageName: "Guttering", remaining: 2, stageShift: true },
-          { id: "b", name: "Rations", icon: "fa-solid fa-bread-slice", tint: "#9aa3b0", faces: [], discard: 0, size: 6, stageName: "Starving", empty: true, terminal: true, terminalName: "Famine", ominous: true }
-        ] })
+        WeatherEngine._cardHtml({ hex: ominous, index: at, seasonName: "Spring", meta: {} })
       ];
       const log = document.createElement("div");
       log.className = "pv-chat";
       log.id = "chat-log";
-      for (const [i, c] of cards.entries()) {
+      for (const c of cards) {
         const msg = document.createElement("div");
-        msg.className = "chat-message " + (i < 2 ? "glct-weather-msg" : "glct-delve-msg");
+        msg.className = "chat-message glct-weather-msg";
         msg.innerHTML = '<header class="message-header"><span class="message-sender">GM</span><span class="message-metadata"><time>2m ago</time></span></header><div class="message-content">' + c + "</div>";
         log.append(msg);
       }

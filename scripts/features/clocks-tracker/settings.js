@@ -12,8 +12,6 @@ import { registerWeatherMenu } from "./apps/weather-editor.js";
 import { WeatherHud } from "./apps/weather-hud.js";
 import { WeatherEngine } from "./weather/engine.js";
 import { makeDefaultWeather } from "./weather/presets.js";
-import { registerDelvingMenu } from "./apps/delving-editor.js";
-import { makeDefaultDelving } from "./delving/presets.js";
 import { registerModuleConfigMenu } from "./apps/module-config-editor.js";
 import { Features } from "./features.js";
 
@@ -22,7 +20,7 @@ import { Features } from "./features.js";
  * close the time HUD and the tracker dock to match their master toggles, rebuild
  * the time HUD structure so sub-feature gates re-apply, and refresh the scene
  * controls so per-feature buttons appear/disappear. Settings-backed feature
- * toggles (weather/delving/scene-tint/…) run their own onChange, so this
+ * toggles (weather/scene-tint/…) run their own onChange, so this
  * only has to handle the moduleConfig-backed master + sub toggles.
  */
 async function applyModuleConfig() {
@@ -55,7 +53,6 @@ export function registerSettings() {
   registerCalendarMenu();
   registerWatchNamesMenu();
   registerWeatherMenu();
-  registerDelvingMenu();
 
   // Master enable/disable map for every module + sub-module (see features.js).
   // Edited through the Module Configuration menu; this just persists the blob
@@ -260,21 +257,17 @@ export function registerSettings() {
     scope: "client", config: false, type: Boolean, default: false
   });
 
-  /* ---------------------------- Delving Mode ---------------------------- */
+  /* ------------------- Delving Mode, removed (ADR 0017) ------------------- */
 
-  // Master opt-in. Ships off so worlds that don't delve are untouched. Toggling
-  // it re-renders the HUD structure so the GM's delving dock controls appear/vanish.
-  // Surfaced as the "delving" feature toggle in the Module Configuration menu.
-  game.settings.register(MODULE_ID, SETTINGS.delvingEnabled, {
-    name: "GLCT.delving.settings.enabled.name",
-    hint: "GLCT.delving.settings.enabled.hint",
-    scope: "world", config: false, type: Boolean, default: false,
-    onChange: () => { GlctHud.refreshStructure(); GlctHud.refreshDelving(); }
+  // The old delve config, kept registered only so the one-time conversion of its
+  // resources into Resource Trackers pools can read it (trackers/delve-conversion.js).
+  // No default: a world that never stored one has nothing to convert.
+  game.settings.register(MODULE_ID, SETTINGS.delving, {
+    scope: "world", config: false, type: Object, default: null
   });
 
-  // Full config + live delve state. Config:false — edited via the menu / HUD.
-  game.settings.register(MODULE_ID, SETTINGS.delving, {
-    scope: "world", config: false, type: Object, default: makeDefaultDelving(),
-    onChange: () => GlctHud.refreshDelving()
+  // Set once the delve resources have been converted, so it never runs twice.
+  game.settings.register(MODULE_ID, SETTINGS.trackersDelveConverted, {
+    scope: "world", config: false, type: Boolean, default: false
   });
 }

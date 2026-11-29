@@ -1,9 +1,9 @@
 /**
- * tools/weather-fx-preview.mjs — write a live gallery of every weather kind and
- * every delving atmosphere, drawn by the SHIPPED renderer.
+ * tools/weather-fx-preview.mjs — write a live gallery of every weather kind, and
+ * of every archetype no kind uses, drawn by the SHIPPED renderer.
  *
  * The page imports `scripts/features/clocks-tracker/weather/effects.js` and the
- * kind/stage libraries over a preview server, so each strip is the code Foundry
+ * kind library over a preview server, so each strip is the code Foundry
  * runs. `--old` also copies origin/main's renderer into .preview/old/ so the
  * page can show it beside the new one (`?impl=old`).
  *
@@ -67,12 +67,16 @@ console.warn = (...a) => { errEl.textContent += a.map(String).join(" ") + "\\n";
 try {
   const { WeatherEffect } = await import(impl);
   const { KINDS, effectFromKind } = await import("/scripts/features/clocks-tracker/weather/presets.js");
-  const { STAGE_LOOKS } = await import("/scripts/features/clocks-tracker/delving/presets.js");
+  const { WEATHER_ARCHETYPES } = await import("/scripts/features/clocks-tracker/const.js");
+  // Archetypes no shipped kind uses are still a GM's to pick in the weather
+  // editor (and world data), so they get a strip of their own.
+  const used = new Set(Object.values(KINDS).map((k) => k.archetype));
+  const bare = WEATHER_ARCHETYPES.filter((a) => !used.has(a));
   const only = q.get("only")?.split(",");
   const size = q.get("size");
   const rows = [
     ...Object.keys(KINDS).map((k) => ({ key: k, label: KINDS[k].label, spec: effectFromKind(k), group: "weather" })),
-    ...Object.entries(STAGE_LOOKS).map(([k, l]) => ({ key: k, label: l.label, spec: l.effect, group: "delving" }))
+    ...bare.map((a) => ({ key: a, label: a, spec: { archetype: a, intensity: 0.6, tintParticle: "#cfd6e0", tintGlow: "#5f7f9f", drift: "rise" }, group: "archetype" }))
   ].filter((r) => !only || only.includes(r.key));
   const m = document.getElementById("m");
   const h = document.createElement("h1");

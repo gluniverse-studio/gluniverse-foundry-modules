@@ -18,9 +18,8 @@ import {
 import { WeatherStore } from "../weather/weather-store.js";
 import { WeatherEngine } from "../weather/engine.js";
 import { WeatherEffect } from "../weather/effects.js";
-import { DelvingStore } from "../delving/delving-store.js";
 
-const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const NS = "http://www.w3.org/2000/svg";
 
 /** Degrees of the dial one Watch covers. */
@@ -87,23 +86,6 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Repaint just the weather chip (after a weatherChanged / enable toggle). */
   static refreshWeather() { this.instance?._paintWeather(); }
 
-  /** Repaint the delving readout + diorama (after a delvingChanged / enable toggle). */
-  static refreshDelving() { this.instance?._paintDelving(); this.instance?._paintWeather(); }
-
-  /**
-   * Release the held pool readout after a roll's in-card slot animation finishes,
-   * so the HUD only catches up to the new pool/stage/atmosphere once the player has
-   * watched the dice resolve. `seq` is the roll sequence the card animated.
-   */
-  static settleDelveRoll(seq) {
-    const i = this.instance;
-    if (!i) return;
-    if (seq != null) i._seenRollSeq = seq;
-    clearTimeout(i._rollSafety); i._rollSafety = null; i._rollSafetySeq = null;
-    i._paintDelving();
-    i._paintWeather();
-  }
-
   static DEFAULT_OPTIONS = {
     id: "glct-hud",
     classes: ["glct"],
@@ -118,12 +100,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       togglePlayers: GlctHud.prototype._onTogglePlayers,
       openMission: GlctHud.prototype._onOpenMission,
       openCalendar: GlctHud.prototype._onOpenCalendar,
-      openWeather: GlctHud.prototype._onOpenWeather,
-      passTurn: GlctHud.prototype._onPassTurn,
-      rollPool: GlctHud.prototype._onRollPool,
-      toggleDelving: GlctHud.prototype._onToggleDelving,
-      resetDelve: GlctHud.prototype._onResetDelve,
-      openDelving: GlctHud.prototype._onOpenDelving
+      openWeather: GlctHud.prototype._onOpenWeather
     }
   };
 
@@ -143,13 +120,6 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   _dialRot = 0;
   _barMotion = createMotionOwner();
   _wx = null;           // WeatherEffect (full-bar Canvas2D diorama), lazily created
-  _dx = null;           // delving featured-stage diorama (Canvas2D), lazily created
-  _prevTurn = null;     // last painted turns-elapsed (for the tick animation)
-  _seenRollSeq = null;  // last roll sequence whose card animation has finalised
-  _rollSafety = null;   // safety timer that releases a held roll if no card settles
-  _rollSafetySeq = null;// the roll sequence the safety timer is armed for
-  _delveCtx = null;     // open delving context menu element, if any
-  _delveCtxOff = null;  // teardown for the delving menu's window listeners
   _sig = null;          // signature of the last painted display values
   _evSig = null;        // signature of the last painted event chips
   _peeking = false;     // mid value-flash (compact bar temporarily expanded)
@@ -196,9 +166,6 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     clearTimeout(this._peekEndT); this._barMotion.clear(); clearTimeout(this._peekShowT); clearTimeout(this._peekTransT);
     this._peeking = false; this._peekStyle = null;
     this._wx?.destroy(); this._wx = null;   // the chip host is recreated on re-render
-    this._dx?.destroy(); this._dx = null;   // delving diorama host is recreated too
-    this._prevTurn = null;
-    clearTimeout(this._rollSafety); this._rollSafety = null; this._rollSafetySeq = null;
     this._frameBar();
     this._buildDynamic();
     this._applyFeatureGates();
@@ -209,10 +176,8 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this._applyPosition();
     this._wireViewportClamp();
     this._activateInteractions();
-    this._activateDelving();
     this.update();
     this._paintWeather();
-    this._paintDelving();
     this._applyGlitch();   // re-engage the distortion if a client renders mid-glitch
   }
 
@@ -267,14 +232,10 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async _onClose(options) {
     clearTimeout(this._peekEndT); this._barMotion.clear(); clearTimeout(this._peekShowT); clearTimeout(this._peekTransT); clearTimeout(this._clampT);
-    clearTimeout(this._rollSafety); this._rollSafety = null;
     clearInterval(this._glitchT); this._glitchT = null;
     this._peeking = false;
-    this._closeDelveMenu();
     this._wx?.destroy();
     this._wx = null;
-    this._dx?.destroy();
-    this._dx = null;
     if (this._onViewportResize) window.removeEventListener("resize", this._onViewportResize);
     if (this._streamUserHook != null) { Hooks.off("updateSetting", this._streamUserHook); this._streamUserHook = null; }
     if (this._resizeRAF) { cancelAnimationFrame(this._resizeRAF); this._resizeRAF = null; }
@@ -299,9 +260,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const scrim = this.element.querySelector("[data-wxscrim]");
     const bar = this.element.querySelector("[data-bar]");
 
-    // Weather and delving coexist: weather washes the LEFT edge (behind the date
-    // stack), delving the RIGHT (behind the turn/resource cell). They carry
-    // separate bar tint vars so neither overwrites the other.
+    // Weather washes the LEFT edge of the bar (behind the date stack).
     const enabled = WeatherStore.enabled && WeatherStore.configured && Features.on("weather.hudChip");
     if (!enabled) {
       cell?.classList.add("hidden");
@@ -361,269 +320,6 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   async _onOpenWeather() {
     const { WeatherHud } = await import("./weather-hud.js");
     await WeatherHud.open();
-  }
-
-  /* ------------------------------ delving ------------------------------ */
-
-  _mk(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
-
-  /** Wire the (static) delving controls once. Handlers read the live featured id
-   *  at click time so re-featuring never leaves a stale binding. */
-  _activateDelving() {
-    const root = this.element;
-    const featId = () => DelvingStore.data.featuredId;
-    const dice = root.querySelector("[data-dxdice]");
-    if (dice) {
-      dice.addEventListener("click", ev => { ev.stopPropagation(); if (game.user.isGM) DelvingStore.editDice(featId(), +1); });
-      dice.addEventListener("contextmenu", ev => { ev.preventDefault(); ev.stopPropagation(); if (game.user.isGM) DelvingStore.editDice(featId(), -1); });
-    }
-    root.querySelector("[data-dxstageless]")?.addEventListener("click", ev => { ev.stopPropagation(); if (game.user.isGM) DelvingStore.stepStage(featId(), -1); });
-    root.querySelector("[data-dxstagemore]")?.addEventListener("click", ev => { ev.stopPropagation(); if (game.user.isGM) DelvingStore.stepStage(featId(), +1); });
-    root.querySelector("[data-dxfeatured]")?.addEventListener("contextmenu", ev => {
-      if (!game.user.isGM) return;
-      ev.preventDefault();
-      this._openDelveMenu(ev, DelvingStore.featured());
-    });
-    // Right-click the Pass-Turn dock button rewinds a turn (mirrors the step buttons).
-    root.querySelector("[data-passbtn]")?.addEventListener("contextmenu", ev => {
-      ev.preventDefault();
-      if (game.user.isGM) DelvingStore.advanceTurn({ rewind: true });
-    });
-  }
-
-  /**
-   * Repaint the delving readout, the featured-stage diorama, and the dock state.
-   * Toggles the `.delving` class that swaps the clock/meter view for the turn +
-   * resource view. Players see the stage + atmosphere; GM-only controls are gated
-   * by the `.is-gm` class (and the dock, which is GM-only in the template).
-   */
-  _paintDelving() {
-    if (!this.rendered) return;
-    const root = this.element;
-    const hud = root.querySelector(".hud-root");
-    const bar = root.querySelector("[data-bar]");
-    const host = root.querySelector("[data-dxbar]");
-    const scrim = root.querySelector("[data-dxscrim]");
-    const enabled = DelvingStore.enabled;
-    const active = enabled && DelvingStore.active;
-
-    hud?.classList.toggle("delve-enabled", enabled);
-    hud?.classList.toggle("delving", active);
-    hud?.classList.toggle("is-gm", game.user?.isGM ?? false);
-    this._updateDelveDock();
-
-    if (!active) {
-      host?.classList.add("off");
-      scrim?.classList.add("off");
-      bar?.classList.remove("has-dx");
-      this._dx?.pause();
-      this._prevTurn = null;
-      return;
-    }
-
-    const data = DelvingStore.data;
-
-    // Hold the readout while a fresh roll's card animation is still playing: the
-    // turn counter, pool count, stage, chips and atmosphere all keep their current
-    // values until the matching card's slot machine finalises (which calls
-    // settleDelveRoll), so the bar reveals the outcome only after the dice resolve.
-    // A safety timer releases the hold if no card ends up animating on this client.
-    // The freshness window and the safety timer both sit above the longest the
-    // slot animation can run, so a real card settle always releases the hold first;
-    // the safety only fires when no card animates on this client at all.
-    const lr = data.lastRoll;
-    const freshRoll = lr && (Date.now() - (lr.at || 0) < Math.max(9000, motionDuration(9000)));
-    if (freshRoll && this._seenRollSeq !== lr.seq) {
-      if (this._rollSafetySeq !== lr.seq) {
-        clearTimeout(this._rollSafety);
-        this._rollSafetySeq = lr.seq;
-        this._rollSafety = setTimeout(() => GlctHud.settleDelveRoll(lr.seq), Math.max(6500, motionDuration(6500)));
-      }
-      return;
-    }
-    if (lr) this._seenRollSeq = lr.seq;   // acknowledge the current roll state
-
-    const tn = root.querySelector("[data-dxturn]");
-    if (tn) {
-      tn.textContent = String(data.turnsElapsed);
-      if (this._prevTurn !== null && data.turnsElapsed !== this._prevTurn) {
-        tn.classList.remove("tick"); void tn.offsetWidth; tn.classList.add("tick");
-      }
-    }
-    this._prevTurn = data.turnsElapsed;
-    this._setText("[data-dxturnlbl]", DelvingStore.turn.label);
-
-    const feat = DelvingStore.featured(data);
-    const stage = feat?.stages?.[feat.stageIndex] ?? null;
-    const fx = stage?.effect ?? null;
-    const ended = feat ? DelvingStore.isEnded(feat) : false;
-    // The end of the line gets its own, intensified "terminal" atmosphere rather
-    // than just lingering the final stage's effect.
-    const efx = ended ? DelvingStore.terminalEffect(feat) : fx;
-    const cell = root.querySelector("[data-delvingcell]");
-
-    if (feat && stage) {
-      // The depleted end shows the resource's own terminal name (configured
-      // endName, else the final-stage name), presented as a distinct terminal
-      // state: a skull, a crossed-out count, and the intensified diorama below.
-      this._setText("[data-dxstage]", ended ? DelvingStore.terminalName(feat) : (stage.name ?? ""));
-      const ico = root.querySelector("[data-dxicon]");
-      if (ico) ico.className = ended ? "fa-solid fa-skull" : (feat.icon || "fa-solid fa-hourglass-half");
-      if (ended) { this._setText("[data-dxcur]", "✕"); this._setText("[data-dxsize]", ""); }
-      else { this._setText("[data-dxcur]", String(feat.current)); this._setText("[data-dxsize]", "d" + (stage.size ?? 6)); }
-      root.querySelector("[data-dxfeatured] .dx-stagebadge")?.classList.toggle("ended", ended);
-      // Stage name + atmosphere are always public, but the dice count is gated by
-      // the resource's player-visibility flag (a hidden "corruption" featured by
-      // the GM still sets the mood without leaking the number to players).
-      const hideCount = !(game.user?.isGM ?? false) && feat.visibleToPlayers === false;
-      const dice = root.querySelector("[data-dxdice]");
-      if (dice) { dice.style.display = hideCount ? "none" : ""; dice.classList.toggle("empty", feat.current <= 0 && !ended); dice.classList.toggle("ended", ended); }
-      if (cell && efx) {
-        cell.style.setProperty("--dxtint", efx.tintParticle ?? FALLBACK_TINTS.delving.tint);
-        cell.style.setProperty("--dxglow", efx.tintGlow ?? FALLBACK_TINTS.delving.glow);
-        cell.classList.toggle("ominous", !!efx.ominous);
-        cell.classList.toggle("terminal", ended);
-        // dread intensifies as the resource degrades toward its worst stage; the
-        // ended state pins it past the worst.
-        const frac = feat.stages.length > 1 ? feat.stageIndex / (feat.stages.length - 1) : 0;
-        cell.style.setProperty("--dxstage", ended ? "1.000" : frac.toFixed(3));
-      }
-      root.querySelector("[data-dxstageless]")?.toggleAttribute("disabled", feat.stageIndex <= 0);
-      root.querySelector("[data-dxstagemore]")?.toggleAttribute("disabled", feat.stageIndex >= feat.stages.length - 1);
-    }
-
-    this._buildDelveChips(data, feat);
-
-    if (host) {
-      if (!efx) { host.classList.add("off"); scrim?.classList.add("off"); bar?.classList.remove("has-dx"); bar?.classList.remove("dx-terminal"); this._dx?.pause(); }
-      else {
-        host.classList.remove("off");
-        scrim?.classList.remove("off");
-        bar?.classList.add("has-dx");
-        if (!this._dx) this._dx = WeatherEffect.create(host, efx); else this._dx.setSpec(efx);
-        this._dx?.resize(); this._dx?.resume();
-        if (bar) {
-          // delve-scoped vars so the right-edge wash never clobbers weather's
-          // left-edge tint (both can be live at once).
-          bar.style.setProperty("--glct-delve-tint", efx.tintParticle ?? FALLBACK_TINTS.delving.tint);
-          bar.style.setProperty("--glct-delve-glow", efx.tintGlow ?? FALLBACK_TINTS.delving.glow);
-          bar.classList.toggle("dx-ominous", !!efx.ominous);
-          // the depleted end cranks the liquid-glass edge refraction + glow
-          bar.classList.toggle("dx-terminal", ended);
-        }
-      }
-    }
-  }
-
-  /** Compact chips for the non-featured resources the viewer may see. */
-  _buildDelveChips(data, feat) {
-    const host = this.element.querySelector("[data-dxchips]");
-    if (!host) return;
-    const list = DelvingStore.visibleResources(data).filter(r => r.id !== feat?.id);
-    host.replaceChildren(...list.map(r => {
-      const stage = r.stages?.[r.stageIndex] ?? {};
-      const fx = stage.effect ?? {};
-      const chip = this._mk("button", "dx-chip" + (fx.ominous ? " ominous" : ""));
-      chip.type = "button";
-      chip.dataset.id = r.id;
-      chip.style.setProperty("--dxtint", fx.tintParticle ?? FALLBACK_TINTS.neutral.tint);
-      chip.style.setProperty("--dxglow", fx.tintGlow ?? FALLBACK_TINTS.neutral.glow);
-      chip.title = `${r.name ?? ""} · ${stage.name ?? ""}`;
-      chip.append(this._mk("i", r.icon || "fa-solid fa-hourglass-half"), this._mk("b", null, String(r.current)));
-      chip.addEventListener("click", ev => { ev.stopPropagation(); if (game.user.isGM) DelvingStore.setFeatured(r.id); });
-      chip.addEventListener("contextmenu", ev => { ev.preventDefault(); if (game.user.isGM) this._openDelveMenu(ev, r); });
-      return chip;
-    }));
-  }
-
-  _updateDelveDock() {
-    const root = this.element;
-    const active = DelvingStore.active;
-    const delveBtn = root.querySelector("[data-delvebtn]");
-    if (delveBtn) {
-      delveBtn.classList.toggle("on", active);
-      // icon-only button — the enter/exit wording lives in the tooltip
-      const txt = `${game.i18n.localize(active ? "GLCT.delving.controls.exit" : "GLCT.delving.controls.enter")} · ${game.i18n.localize("GLCT.delving.controls.toggleHint")}`;
-      delveBtn.title = txt;
-      delveBtn.setAttribute("aria-label", txt);
-    }
-    this._setText("[data-passlbl]", game.i18n.format("GLCT.delving.controls.pass", { label: DelvingStore.turn.label }));
-  }
-
-  /* ---- delving resource context menu (GM) ---- */
-
-  _delveMenuItems(r) {
-    const L = k => game.i18n.localize(k);
-    const items = [];
-    if (r.id !== DelvingStore.data.featuredId) items.push({ icon: "fa-star", label: L("GLCT.delving.ctx.feature"), run: () => DelvingStore.setFeatured(r.id) });
-    items.push({ icon: "fa-dice", label: L("GLCT.delving.ctx.roll"), run: () => DelvingStore.rollResource(r.id) });
-    items.push({ icon: "fa-arrows-rotate", label: L("GLCT.delving.ctx.refill"), run: () => DelvingStore.refill(r.id) });
-    items.push({ icon: "fa-angles-down", label: L("GLCT.delving.ctx.nextStage"), run: () => DelvingStore.stepStage(r.id, +1) });
-    items.push({ icon: "fa-angles-up", label: L("GLCT.delving.ctx.prevStage"), run: () => DelvingStore.stepStage(r.id, -1) });
-    items.push({ sep: true });
-    items.push({ icon: r.visibleToPlayers ? "fa-eye-slash" : "fa-eye", label: L(r.visibleToPlayers ? "GLCT.delving.ctx.hide" : "GLCT.delving.ctx.show"), run: () => DelvingStore.setVisibility(r.id, !r.visibleToPlayers) });
-    items.push({ icon: "fa-gear", label: L("GLCT.delving.ctx.edit"), run: () => this._onOpenDelving() });
-    return items;
-  }
-
-  _openDelveMenu(ev, r) {
-    if (!r || !game.user.isGM) return;
-    this._closeDelveMenu();
-    const menu = this._mk("div", "glct trk-ctx glct-delve-ctx");
-    for (const it of this._delveMenuItems(r)) {
-      if (it.sep) { menu.appendChild(this._mk("div", "ctx-sep")); continue; }
-      const b = this._mk("button", "ctx-item" + (it.danger ? " danger" : ""));
-      b.appendChild(this._mk("i", "fa-solid " + it.icon));
-      b.appendChild(this._mk("span", null, it.label));
-      b.addEventListener("click", e => { e.stopPropagation(); this._closeDelveMenu(); it.run(); });
-      menu.appendChild(b);
-    }
-    menu.style.position = "fixed";
-    menu.style.zIndex = "100";
-    menu.style.visibility = "hidden";
-    document.body.appendChild(menu);
-    const mw = menu.offsetWidth, mh = menu.offsetHeight;
-    menu.style.left = `${Math.max(6, Math.min(ev.clientX, window.innerWidth - mw - 6))}px`;
-    menu.style.top = `${Math.max(6, Math.min(ev.clientY, window.innerHeight - mh - 6))}px`;
-    menu.style.visibility = "";
-    requestAnimationFrame(() => menu.classList.add("show"));
-    this._delveCtx = menu;
-
-    const onDown = e => { if (!menu.contains(e.target)) this._closeDelveMenu(); };
-    const onKey = e => { if (e.key === "Escape") { e.preventDefault(); this._closeDelveMenu(); } };
-    setTimeout(() => {
-      if (!this._delveCtx) return;
-      window.addEventListener("pointerdown", onDown, true);
-      window.addEventListener("contextmenu", onDown, true);
-      window.addEventListener("keydown", onKey, true);
-    }, 0);
-    this._delveCtxOff = () => {
-      window.removeEventListener("pointerdown", onDown, true);
-      window.removeEventListener("contextmenu", onDown, true);
-      window.removeEventListener("keydown", onKey, true);
-    };
-  }
-
-  _closeDelveMenu() {
-    this._delveCtxOff?.(); this._delveCtxOff = null;
-    this._delveCtx?.remove(); this._delveCtx = null;
-  }
-
-  async _onPassTurn() { if (!game.user.isGM) return; await DelvingStore.advanceTurn(); }
-  async _onRollPool() { if (!game.user.isGM) return; await DelvingStore.rollResource(); }
-  async _onToggleDelving() { if (!game.user.isGM) return; await DelvingStore.setActive(!DelvingStore.active); }
-  async _onResetDelve() {
-    if (!game.user.isGM) return;
-    const ok = await DialogV2.confirm({
-      window: { title: game.i18n.localize("GLCT.delving.controls.reset") },
-      content: `<p>${game.i18n.localize("GLCT.delving.confirmReset")}</p>`
-    });
-    if (ok) await DelvingStore.resetDelve();
-  }
-  async _onOpenDelving() {
-    if (!game.user.isGM) return;
-    const { DelvingEditor } = await import("./delving-editor.js");
-    DelvingEditor.show();
   }
 
   /* --------------------------- DOM construction --------------------------- */
@@ -1457,7 +1153,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
    * so the bar keeps its true, stable width and NEVER jitters. The scramble is
    * shown by an absolutely-positioned ::after (content:attr(data-glitch)), which
    * can't affect layout, refreshed once a second; the digit reels scramble too.
-   * Engaging also parks the dioramas (the bar carries no watch colour that could
+   * Engaging also parks the diorama (the bar carries no watch colour that could
    * leak the time);
    * lifting clears the scramble attrs and repaints the truth.
    */
@@ -1471,18 +1167,17 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
     clearInterval(this._glitchT); this._glitchT = null;
     if (on) {
-      // the static field subsumes the whole background — park the live weather and
-      // delving dioramas (CSS hides them too) so only the distortion shows.
-      this._wx?.pause(); this._dx?.pause();
+      // the static field subsumes the whole background — park the live weather
+      // diorama (CSS hides it too) so only the distortion shows.
+      this._wx?.pause();
       this._corrupt();   // scramble once immediately
       // Re-scramble at 1 Hz — a slow, deliberate churn, not a strobe.
       this._glitchT = setInterval(() => { if (this.rendered) this._corrupt(); }, 1000);
     } else if (was) {
-      // lifting the distortion — drop the scramble attrs, repaint the truth, wake dioramas.
+      // lifting the distortion — drop the scramble attrs, repaint the truth, wake the diorama.
       this.element.querySelectorAll("[data-glitch]").forEach(el => { delete el.dataset.glitch; });
       this._paint(TimeEngine.getStateAt(TimeEngine.worldTime));
       this._paintWeather();
-      this._paintDelving();
     }
   }
 
@@ -1511,8 +1206,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
    *  real text underneath is untouched, so widths never change. */
   static GLITCH_NODES = "[data-watch],[data-wd],[data-dy],[data-ord],[data-moshort],[data-mo]," +
     "[data-pilldate],[data-season],[data-rem],[data-lightname],[data-mtclock],[data-mtrem]," +
-    "[data-misslabel],[data-missunit],[data-wxlabel],[data-wxtemp]," +
-    "[data-dxstage],[data-dxturn],[data-dxturnlbl],[data-dxcur],[data-dxsize]";
+    "[data-misslabel],[data-missunit],[data-wxlabel],[data-wxtemp]";
 
   /** Refresh the scramble: a corrupted string into every readout's data-glitch
    *  attribute (read from the live real text so the length tracks the value), plus

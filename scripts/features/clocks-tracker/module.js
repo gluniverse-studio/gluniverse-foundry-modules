@@ -18,8 +18,7 @@ import { WeatherHud } from "./apps/weather-hud.js";
 import { WeatherEngine } from "./weather/engine.js";
 import { WeatherStore } from "./weather/weather-store.js";
 import { migrateToWatches } from "./watch-migration.js";
-import { DelvingStore } from "./delving/delving-store.js";
-import { DiceSlot } from "./delving/dice-slot.js";
+import { convertDelveResources } from "./trackers/delve-conversion.js";
 
 function setting(key, fallback) {
   try { return game.settings.get(MODULE_ID, key); } catch { return fallback; }
@@ -42,7 +41,6 @@ function ensureFeatureStyle(file) {
 
 function ensureHudStyles() { ensureFeatureStyle("hud"); }
 function ensureWeatherStyles() { ensureFeatureStyle("weather"); }
-function ensureDelvingStyles() { ensureFeatureStyle("delving"); }
 function ensureTrackerStyles() { ensureFeatureStyle("trackers"); }
 
 /* ---------------------------------------------------------------------------
@@ -55,10 +53,9 @@ function ensureTrackerStyles() { ensureFeatureStyle("trackers"); }
  * the pieces they SHARE — the scene-control group, the chat tagging, the
  * keybindings — are wired once by whichever of the two initialises first.
  *
- * Weather and Delving are not in that position: a delve is drawn inside the
- * time HUD and a weather walk is stepped by the engine's `updateWorldTime`
- * hook, so both still declare `requiresFeature: "clocks-tracker"` and ride the
- * engine's half below.
+ * Weather is not in that position: a weather walk is stepped by the engine's
+ * `updateWorldTime` hook and drawn inside the time HUD, so it still declares
+ * `requiresFeature: "clocks-tracker"` and rides the engine's half below.
  *
  * Settings registration is NOT done here — the adapter wires `registerSettings`
  * separately so toggles/menus exist even when both features are off. Nothing
@@ -84,7 +81,6 @@ function wireShared() {
 export function onInit() {
   ensureHudStyles();
   ensureWeatherStyles();
-  ensureDelvingStyles();
   // Install the active calendar before GameTime is constructed.
   applyCalendar();
   wireShared();
@@ -146,12 +142,30 @@ export async function onTrackersReady() {
   // could leave a GM without the handler while their own dock still works —
   // which would stop players' pool rolls from updating the shared count.
   TrackerStore.registerHandlers();
+  // Delving mode is gone (ADR 0017): its resources become pools here, once.
+  if (game.user.isGM) await runDelveConversion();
   if (Features.on("trackers.dock") && !setting(SETTINGS.trackerHudHidden, false)) await TrackerHud.open();
+}
+
+/** Drive ./trackers/delve-conversion.js against this world. */
+async function runDelveConversion() {
+  try {
+    await convertDelveResources({
+      isActiveGM: () => game.users?.activeGM?.id === game.user.id,
+      readDelve: () => game.settings.get(MODULE_ID, SETTINGS.delving),
+      isConverted: () => !!game.settings.get(MODULE_ID, SETTINGS.trackersDelveConverted),
+      markConverted: () => game.settings.set(MODULE_ID, SETTINGS.trackersDelveConverted, true),
+      createPool: (pool) => TrackerStore.create("pool", pool),
+      notify: (n) => ui.notifications.info(game.i18n.format("GLCT.tracker.delveConverted", { n }), { permanent: true })
+    });
+  } catch (err) {
+    console.warn(`${MODULE_ID} | the delve resources were not converted to pools`, err);
+  }
 }
 
 /** The time engine's public API (game.modules…api.features["clocks-tracker"]). */
 export function getApi() {
-  return { TimeEngine, GlctHud, TrackerHud, TrackerStore, TrackerSheet, WeatherEngine, WeatherStore, WeatherHud, DelvingStore, HOOKS };
+  return { TimeEngine, GlctHud, TrackerHud, TrackerStore, TrackerSheet, WeatherEngine, WeatherStore, WeatherHud, HOOKS };
 }
 
 /**
@@ -194,43 +208,8 @@ function tagPoolMessage(message, html) {
   const flags = message?.flags?.[MODULE_ID]?.ct;
   if (flags?.poolRoll) el.classList.add("glct-pool-msg");
   if (flags?.weatherCard) el.classList.add("glct-weather-msg");
-  if (flags?.delvingCard) { el.classList.add("glct-delve-msg"); mountDelveTumble(message, el); }
 }
 
-/**
- * Play the in-card slot-machine reveal for the featured resource's roll, then —
- * once it finalises — release the HUD's held pool readout so the bar only catches
- * up to the new state AFTER the player has watched the dice resolve.
- *
- * Only the card carrying the featured resource drives this (it's marked with
- * `data-glct-featured`), and only on the fresh post — scrollback re-renders just
- * show the baked static result and never re-settle the HUD.
- */
-function mountDelveTumble(message, el) {
-  const card = el.querySelector(".glct-delvecard[data-glct-featured]");
-  if (!card) return;                                   // not the featured card
-  const fresh = (Date.now() - (message.timestamp ?? 0)) < 8000;
-  if (!fresh) return;                                  // scrollback never animates
-  const seq = DelvingStore.data.lastRoll?.seq ?? null;
-  const settle = () => GlctHud.settleDelveRoll(seq);
-
-  const host = card.querySelector(".glct-cc-dice[data-tumble]");
-  if (host && !host.dataset.tumbled) {
-    const faces = String(host.dataset.faces ?? "").split(",").map(Number).filter(Number.isFinite);
-    if (faces.length) {
-      const opts = {
-        faces,
-        size: Number(host.dataset.size) || 6,
-        discard: Number(host.dataset.discard) || 0,
-        tint: host.dataset.tint || "#ff9a3c"
-      };
-      const inst = DiceSlot.mount(host, opts, settle);
-      if (inst) return;                                // settle fires when it ends
-    }
-  }
-  // featured card but nothing to animate (e.g. the pool was empty) — sync now
-  settle();
-}
 // v13+ scene controls: controls/tools are keyed objects; handlers use onChange.
 //
 // Every branch asks `Features.on(...)`, never a store's own `enabled` getter.
@@ -267,15 +246,6 @@ function onGetSceneControlButtons(controls) {
       icon: "fa-solid fa-cloud-bolt",
       button: true,
       onChange: () => WeatherHud.toggle()
-    };
-  }
-  if (Features.on("delving") && game.user.isGM) {
-    ensureSuiteGroup(controls).tools["glct-delving-toggle"] = {
-      name: "glct-delving-toggle",
-      title: "GLCT.keybindings.toggleDelving",
-      icon: "fa-solid fa-dungeon",
-      button: true,
-      onChange: () => DelvingStore.setActive(!DelvingStore.active)
     };
   }
 }
@@ -316,19 +286,6 @@ function registerKeybindings() {
     restricted: false
   });
 
-  game.keybindings.register(MODULE_ID, "ct.toggleDelving", {
-    name: "GLCT.keybindings.toggleDelving",
-    editable: [{ key: "KeyG", modifiers: ["Alt"] }],
-    onDown: () => { if (game.user.isGM && Features.on("delving")) DelvingStore.setActive(!DelvingStore.active); return true; },
-    restricted: true
-  });
-
-  game.keybindings.register(MODULE_ID, "ct.passTurn", {
-    name: "GLCT.keybindings.passTurn",
-    editable: [{ key: "Period", modifiers: ["Alt"] }],
-    onDown: () => { if (game.user.isGM && Features.on("delving") && DelvingStore.active) DelvingStore.advanceTurn(); return true; },
-    restricted: true
-  });
 }
 
 async function toggleHud() {

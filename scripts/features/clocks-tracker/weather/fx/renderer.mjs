@@ -1,9 +1,9 @@
 /**
- * Weather FX — the one WebGL2 context every weather and delving surface shares.
+ * Weather FX — the one WebGL2 context every weather surface shares.
  *
- * The HUD bar, the bar's delving edge, the weather window's hero, and the two
+ * The HUD bar, the weather window's hero, and the two
  * editors' previews can all be on screen at once. One context each would be
- * five of the browser's ~sixteen, for strips a few hundred pixels across, and a
+ * four of the browser's ~sixteen, for strips a few hundred pixels across, and a
  * browser that runs out drops the OLDEST silently — which can be Foundry's own
  * canvas. So there is one context on a detached canvas: each surface draws its
  * frame into the corner of it and copies that corner onto its own 2D canvas in

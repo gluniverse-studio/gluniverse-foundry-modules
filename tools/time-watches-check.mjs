@@ -160,7 +160,7 @@ if (/game\.time|worldTime/.test(mig)) fail("watch-migration.js reaches game.time
 
 /* ---- 7. no "shift" in what anyone reads ---- */
 const lang = JSON.parse(src("lang/clocks-tracker.en.json"));
-for (const [k, v] of Object.entries(lang)) if (/\bshifts?\b/i.test(v) && !/^GLCT\.delving\./.test(k)) fail(`UI text says "shift": ${k} = "${v}"`);
+for (const [k, v] of Object.entries(lang)) if (/\bshifts?\b/i.test(v)) fail(`UI text says "shift": ${k} = "${v}"`);
 for (const w of WATCHES) {
   if (!lang[`GLCT.watch.${w.key}`]) fail(`missing lang key GLCT.watch.${w.key}`);
   if (!lang[`GLCT.light.${w.light}`]) fail(`missing lang key GLCT.light.${w.light}`);

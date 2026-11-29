@@ -25,9 +25,7 @@ export const HOOKS = {
   /** Fired when trackers are created/edited/reordered/deleted: (trackers) => void */
   trackersChanged: `${MODULE_ID}.trackersChanged`,
   /** Fired (callAll) after the weather walk advances/rewinds/resets: (payload) => void */
-  weatherChanged: `${MODULE_ID}.weatherChanged`,
-  /** Fired (callAll) after the delving config / live turn state changes: (payload) => void */
-  delvingChanged: `${MODULE_ID}.delvingChanged`
+  weatherChanged: `${MODULE_ID}.weatherChanged`
 };
 
 /**
@@ -69,10 +67,10 @@ export const SETTINGS = {
   weatherHudPosition: "ct.weatherHudPosition",           // Object (client): Hex Flower window position
   weatherHudHidden: "ct.weatherHudHidden",               // Boolean (client): window hidden on this screen
 
-  // ---- Delving Mode (turn-driven dungeon delve: time still advances, the clock
-  //      readout steps aside for a turn counter + degrading delving-resource HUD) ----
-  delvingEnabled: "ct.delvingEnabled",                   // Boolean (world): master opt-in (default false)
-  delving: "ct.delving"                                  // Object (world): full config + live delve state (§ delving-store)
+  // ---- Delving Mode, removed (ADR 0017). Its data is read once, to convert the
+  //      delve resources into Resource Trackers pools (trackers/delve-conversion.js). ----
+  delving: "ct.delving",                                 // Object (world): the old delve config, read-only
+  trackersDelveConverted: "ct.trackersDelveConverted"    // Boolean (world): the conversion has run
 };
 
 /** The tracker types the dock can render. */
@@ -100,8 +98,7 @@ export const WATCHES = [
 export const LIGHTS = ["daylight", "twilight", "darkness"];
 
 /**
- * Fallback tints for GM-editable preset records (weather effects, delving
- * hazards). The records themselves are world data and may
+ * Fallback tints for GM-editable preset records (weather effects). The records themselves are world data and may
  * carry any colour the GM picks; these are only what we paint when a record
  * omits one. They were previously repeated as literals across ~20 call sites in
  * hud.js / weather-hud.js / weather-editor.js, so a change had
@@ -110,8 +107,6 @@ export const LIGHTS = ["daylight", "twilight", "darkness"];
 export const FALLBACK_TINTS = Object.freeze({
   weather: Object.freeze({ tint: "#cfe8ff", glow: "#7fb4e6" }),
   weatherTile: Object.freeze({ tint: "#3a4250", glow: "#7fb4e6" }),
-  delving: Object.freeze({ tint: "#ff9a3c", glow: "#ffd27a" }),
-  neutral: Object.freeze({ tint: "#9aa3b0", glow: "#9aa3b0" }),
 });
 
 /** Default Watch names, Angry's own (overridable per world). */
@@ -132,10 +127,10 @@ export const WEATHER_DIRECTIONS = ["up", "upperRight", "lowerRight", "down", "lo
 
 /**
  * Pixi motion archetypes the effects engine implements. Originally weather-only
- * (decision #8, §4.6); now a SHARED effect registry consumed by weather AND the
- * delving-resource HUD (and any future feature), so the library spans far more
- * than weather. The first nine are the original weather set; the rest are the
- * curated "delving + atmosphere" batch (shadow closing in, creeping rot, spores,
+ * (decision #8, §4.6), and the library spans more than weather: Delving mode
+ * (removed, ADR 0017) brought in a second batch, which weather hexes still use
+ * and world data still stores. The first nine are the original weather set; the
+ * rest are the "atmosphere" batch (shadow closing in, creeping rot, spores,
  * miasma, signal static, swarms, drips, depth bubbles, runes, void, dust, rising
  * ripples). Each is still just "motion archetype × two tints × drift" — the new
  * looks are texture/blend/motion remaps, no per-effect bespoke code.
@@ -160,24 +155,3 @@ export const WEATHER_HISTORY_CAP = 60;
 
 /** Maximum auto-steps executed for one big time skip (decision #3). */
 export const WEATHER_STEP_CAP = 60;
-
-/* ============================================================
-   Delving Mode — a turn-driven mode of play. Tracking exact time is still
-   needed (game.time keeps advancing, so effects expire and weather walks), but
-   the wall-clock reading is irrelevant: only the PASSAGE of time matters. The
-   GM presses a button to pass a "turn" (a configurable span of time); each turn
-   rolls every delving RESOURCE (a staged dice pool — torches, corruption…) and,
-   optionally, the weather. As a resource's pool empties it shifts to a worse
-   STAGE, and the featured resource's current stage drives the HUD's atmosphere.
-   ============================================================ */
-
-/** Base time units a "turn" can be built from (× a multiplier count). */
-export const DELVING_UNITS = ["stretch", "hour", "watch", "day", "week", "month"];
-
-/** Caps for the delving config (defensive — well beyond any real table need). */
-export const DELVING_TURN_COUNT_RANGE = { min: 1, max: 99 };
-export const DELVING_WEATHER_TURNS_RANGE = { min: 0, max: 99 };   // 0 = never auto-roll weather on a turn
-export const DELVING_STAGE_RANGE = { min: 1, max: 12 };           // stages per resource
-export const DELVING_DICE_SIZE_RANGE = { min: 2, max: 100 };
-export const DELVING_DICE_COUNT_RANGE = { min: 0, max: 50 };
-export const DELVING_HISTORY_CAP = 40;                            // turn snapshots kept for rewind

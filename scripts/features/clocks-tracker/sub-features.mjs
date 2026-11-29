@@ -1,7 +1,7 @@
 /**
  * Promoted Clocks & Tracker sub-features.
  *
- * Trackers, Weather and Delving were previously buried inside
+ * Trackers and Weather were previously buried inside
  * clocks-tracker's internal FEATURE_TREE. They are now first-class suite features
  * with their own enable/disable toggle and settings group in the Control Center.
  *
@@ -12,11 +12,10 @@
  * registry only runs a feature's own lifecycle, so a sub-feature whose wiring
  * lives in its parent's is a feature that cannot be enabled by itself.
  *
- * Weather and Delving do NOT stand alone and keep `requiresFeature`: a delve is
- * drawn inside the time HUD (`GlctHud._paintDelving`) and reads day and month
- * names off `TimeEngine.calendar`, and a weather walk is stepped by the engine's
- * `updateWorldTime` hook. Dropping their gate would leave both enabled in the
- * Control Center with nothing drawing and nothing walking.
+ * Weather does NOT stand alone and keeps `requiresFeature`: a weather walk is
+ * stepped by the engine's `updateWorldTime` hook and drawn inside the time HUD.
+ * Dropping its gate would leave it enabled in the Control Center with nothing
+ * walking. (Delving mode, which had the same gate, was removed: ADR 0017.)
  *
  * This module must stay importable under plain Node: the check tools load it to
  * drive the registry, and `./module.js` reaches `foundry.applications.api` at
@@ -27,7 +26,7 @@
  * setting (or moduleConfig blob entry) the engine already reacts to, so flipping
  * it in the Control Center fires the engine's existing onChange side-effects
  * (opening/closing HUDs, re-seating auras…) and takes effect live. The bridge in
- * ./features.js makes the engine's internal `Features.on("weather"|"delving"|…)`
+ * ./features.js makes the engine's internal `Features.on("weather"|…)`
  * resolve to these suite toggles, so there is a single source of truth.
  */
 
@@ -111,16 +110,5 @@ export function registerSubFeatures({ onTrackersInit, onTrackersReady } = {}) {
     requiresFeature: "clocks-tracker",
     defaultEnabled: false,
     ...settingBacked(SETTINGS.weatherEnabled),
-  });
-
-  Suite.register({
-    id: "clocks-delving",
-    title: "GLS.feature.clocks-delving.title",
-    hint: "GLS.feature.clocks-delving.hint",
-    icon: "fa-solid fa-dungeon",
-    settingPrefix: "ct.delving",
-    requiresFeature: "clocks-tracker",
-    defaultEnabled: false,
-    ...settingBacked(SETTINGS.delvingEnabled),
   });
 }

@@ -1,6 +1,6 @@
 /**
- * tools/weather-fx-check.mjs — pin what the time tracker's weather and delving
- * effects get wrong without a word.
+ * tools/weather-fx-check.mjs — pin what the time tracker's weather effects get
+ * wrong without a word.
  *
  *   node tools/weather-fx-check.mjs
  *
@@ -30,7 +30,6 @@ const looks = await imp(FX + "looks.mjs");
 const shaders = await imp(FX + "shaders.mjs");
 const { WEATHER_ARCHETYPES, WEATHER_DRIFTS } = await imp("scripts/features/clocks-tracker/const.js");
 const { KINDS, effectFromKind } = await imp("scripts/features/clocks-tracker/weather/presets.js");
-const { STAGE_LOOKS } = await imp("scripts/features/clocks-tracker/delving/presets.js");
 
 const { LOOKS, ARCHETYPE_LOOK, KIND_LOOK, SHED_ORDER, BOLT, LOOP_SECONDS, resolveLook, makeBolt } = looks;
 const { UNIFORMS, fragmentShader } = shaders;
@@ -52,9 +51,6 @@ for (const k of Object.keys(KIND_LOOK)) {
   const other = WEATHER_ARCHETYPES.find((a) => a !== KIND_LOOK[k].archetype);
   const r = resolveLook({ ...effectFromKind(k), archetype: other });
   if (r.look !== ARCHETYPE_LOOK[other].look) fail(`kind "${k}" retyped to "${other}" still draws "${r.look}"`);
-}
-for (const [k, l] of Object.entries(STAGE_LOOKS)) {
-  if (!WEATHER_ARCHETYPES.includes(l.effect?.archetype)) fail(`delving stage look "${k}" uses unknown archetype "${l.effect?.archetype}"`);
 }
 
 /* ---- 2. resolveLook is total and well-formed ---- */
@@ -136,15 +132,18 @@ for (const f of ["scripts/features/clocks-tracker/apps/hud.js", "scripts/feature
 }
 
 /* ---- 9. CSS: no wash under the canvas, no :root writes ---- */
-for (const f of ["styles/clocks-tracker-hud.css", "styles/clocks-tracker-weather.css", "styles/clocks-tracker-delving.css"]) {
+for (const f of ["styles/clocks-tracker-hud.css", "styles/clocks-tracker-weather.css"]) {
   const css = stripComments(src(f));
   if (/(^|[\s,}]):root\b/.test(css)) fail(`${f} writes a custom property on :root`);
-  for (const sel of ["#glct-hud .bar-wx", "#glct-hud .bar-dx", "#glct-hud .bar.dx-terminal .bar-dx", "#glct-hud .bar.collapsed.has-wx .bar-wx"]) {
+  for (const sel of ["#glct-hud .bar-wx", "#glct-hud .bar.collapsed.has-wx .bar-wx"]) {
     const m = css.match(new RegExp(sel.replace(/[.#]/g, (c) => "\\" + c) + "\\s*\\{([^}]*)\\}"));
     if (m && /\bbackground\s*:/.test(m[1])) fail(`${f}: "${sel}" paints a background under the shader (it flattens every look into one tinted pane)`);
   }
   if (/\.wxmini-label\s*\{[^}]*word-break\s*:\s*break-(word|all)/.test(css)) fail(`${f}: the weather label breaks inside a word again`);
 }
+
+/* ---- 9b. Delving's right-hand layer is gone with it (ADR 0017) ---- */
+if (/bar-dx|data-dxbar/.test(src("templates/clocks-tracker/hud.hbs") + src("styles/clocks-tracker-hud.css") + src("scripts/features/clocks-tracker/apps/hud.js"))) fail("the delve layer (.bar-dx) is back on the HUD");
 
 /* ---- 10. calendar ranges that wrap past the year's end ---- */
 try {

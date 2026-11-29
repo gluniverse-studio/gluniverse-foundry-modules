@@ -237,7 +237,7 @@ never wrote the repair back.
 **This folder ships two independently switchable features, and everything about
 that seam fails silently.** `clocks-tracker` is the time engine — a campaign that
 tracks no in-game time turns it off in the Control Center and the calendar, the
-time HUD, the weather walk and the delve go with it. `clocks-trackers` (Resource
+time HUD and the weather walk go with it. `clocks-trackers` (Resource
 Trackers) does **not** go with it: the dock, its store and the PF2e sheet tab
 import nothing from the calendar, the time HUD or TimeEngine, so a table that
 wants GM clocks, points and pools without an in-game clock runs it alone.
@@ -248,18 +248,16 @@ Trackers carries its own `onInit`/`onReady` — a sub-feature wired from its
 parent's resolves on, shows a live toggle and never initialises. The engine gate
 in `Features.on` must **exempt promoted nodes** (`!(top in PROMOTED)`), or the
 dock goes dark in a trackers-only world while the Control Center still shows the
-feature switched on. Weather and Delving must **keep** `requiresFeature`: a delve
-is drawn inside the time HUD and reads day and month names off
-`TimeEngine.calendar`, and a weather walk is stepped by the engine's
-`updateWorldTime` hook, so ungating them leaves both enabled with nothing drawing
-and nothing walking. And the scene-control group, the chat tagging and the
+feature switched on. Weather must **keep** `requiresFeature`: a weather walk is
+stepped by the engine's `updateWorldTime` hook and drawn inside the time HUD, so
+ungating it leaves it enabled with nothing walking. And the scene-control group, the chat tagging and the
 keybindings are **shared**, so `wireShared()` in `module.js` latches them to one
 pass however many halves are enabled and in whichever order —
 `game.keybindings.register` throws on a duplicate key, which would abort the
 second half's init.
 
 Inside that shared hook, every branch asks `Features.on(...)` and never a store's
-own `enabled` getter. Those getters read `ct.weatherEnabled` / `ct.delvingEnabled`
+own `enabled` getter. `WeatherStore.enabled` reads `ct.weatherEnabled`
 directly, which a GM who switched the engine off never touched — so in a
 trackers-only world they still say yes and put a weather button on the scene
 controls for a feature that is not running, opening a Hex Flower nothing is
@@ -277,7 +275,7 @@ not an error: the Control Center just draws a "Core" tag where the checkbox was,
 and the feature is undisableable again with nothing said. And `registerSettings()`
 runs disabled or not, with side-effecting onChange handlers behind several of
 those keys — the engine's internal `timeHud` node is a `ct.moduleConfig` key
-rather than one of the three promoted sub-features, so nothing but the gate in
+rather than one of the promoted sub-features, so nothing but the gate in
 `Features.on` (`features.js`) resolves it through the registry. Without it, a GM
 opening Module Configuration in a world that turned the engine off flips
 `timeHud`, `applyModuleConfig()` opens a time HUD, and that HUD has no calendar
@@ -310,6 +308,12 @@ Zero problems required. Read and write trackers only through `TrackerStore` /
 (every row control resolves by id), and writes are queued so two quick clicks
 are two steps. A pool result is persisted by the GM only when its faces fit the
 pool as it stands (`verifyPoolResult`), never from the count a message carries.
+Delving mode is gone (ADR 0017); its resources become pools once, in
+`trackers/delve-conversion.js`, from Resource Trackers' own `onReady` on the
+active GM's client. It writes through `TrackerStore`, sets
+`ct.trackersDelveConverted` so it never runs twice, and writes nothing at all
+(not even the marker) in a world with no delve resources; `ct.delving` stays
+registered, with no default, only so it can be read.
 The model, view and renderer are pure, which is what
 `node tools/trackers-preview.mjs` drives. The skin is
 `styles/clocks-tracker-trackers.css`, independent of the time HUD's sheet. See
@@ -328,29 +332,28 @@ node tools/time-watches-check.mjs
 Zero problems required. It also pins that the one-time move from the old four
 shifts runs once, by the active GM only, and never touches `worldTime`.
 
-**When touching the time HUD's weather and delving effects**
+**When touching the time HUD's weather effects**
 (`features/clocks-tracker/weather/effects.js`, `weather/fx/`,
-`styles/clocks-tracker-{hud,weather,delving}.css`), re-run its check:
+`styles/clocks-tracker-{hud,weather}.css`), re-run its check:
 
 ```bash
 node tools/weather-fx-check.mjs
 ```
 
-Zero problems required. Every surface (the bar's weather and delve layers, the
-weather window's hero, the editors' previews) draws through **one** WebGL2
-context on a detached canvas (`fx/renderer.mjs`) and copies its corner onto its
-own 2D canvas in the same task, so five strips never cost five of the browser's
-contexts. Each archetype maps to a look in `fx/looks.mjs`, and a few kinds draw a
+Zero problems required. Every surface (the bar's weather layer, the weather
+window's hero, the editors' previews) draws through **one** WebGL2 context on a
+detached canvas (`fx/renderer.mjs`) and copies its corner onto its own 2D canvas
+in the same task, so four strips never cost four of the browser's contexts. Each archetype maps to a look in `fx/looks.mjs`, and a few kinds draw a
 richer look of their own only while the hex still uses that kind's archetype.
 Four things fail silently: an archetype with no entry draws "clear"; a uniform a
 look declares and the renderer never writes holds the driver's value; a rate on
 `uPhase` that is not `turns(k)` steps once every 64 s loop; and a CSS
-`background` on `.bar-wx`/`.bar-dx` paints one tinted pane over every look.
+`background` on `.bar-wx` paints one tinted pane over every look.
 `fx/` stays pure (no `game`, no `core/`), which is what the gallery drives:
 `node tools/weather-fx-preview.mjs && node tools/preview-server.mjs`, then
 `/.preview/weather.html` (`?seek=12` for stills, `?impl=old` beside `--old`). The
 whole HUD runs in `/.preview/time.html` (`tools/time-tracker-preview.mjs`;
-`wx`, `delve`, `collapsed`, `gm`, `seek`). The check cannot compile GLSL: a look
+`wx`, `h`, `watchview`, `collapsed`, `gm`, `seek`). The check cannot compile GLSL: a look
 that fails warns once and draws nothing, so look at the gallery after touching
 `fx/shaders.mjs`. See `docs/TIME_TRACKER.md`.
 

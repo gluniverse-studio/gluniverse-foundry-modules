@@ -6,7 +6,7 @@
  *
  * The time engine is an ordinary, switch-off-able feature: a campaign that
  * tracks no in-game time turns it off in the Control Center and the calendar,
- * the time HUD, the trackers, the weather walk and the delve all go with it.
+ * the time HUD and the weather walk go with it.
  * Both halves of that fail SILENTLY.
  *
  *   · `core: true` on the adapter is not an error and shows nothing in a diff —
@@ -35,10 +35,9 @@
  *   · `clocks-trackers` must keep its own `onInit`/`onReady`, because the
  *     registry runs a feature's own lifecycle and nothing else — wiring that
  *     lives in the parent's is a feature that cannot be enabled by itself;
- *   · Weather and Delving must KEEP `requiresFeature`: a delve is drawn inside
- *     the time HUD and a weather walk is stepped by the engine's
- *     `updateWorldTime` hook, so ungating them leaves both switched on with
- *     nothing drawing and nothing walking;
+ *   · Weather must KEEP `requiresFeature`: a weather walk is stepped by the
+ *     engine's `updateWorldTime` hook, so ungating it leaves it switched on
+ *     with nothing walking (Delving, which had the same gate, is gone: ADR 0017);
  *   · the scene-control group, the chat tagging and the keybindings are shared,
  *     so they must be wired exactly ONCE however many halves are enabled and in
  *     whichever order — `game.keybindings.register` throws on a duplicate key,
@@ -89,8 +88,10 @@ check("Resource Trackers does not gate on the engine",
   trackerBlock.length > 0 && !/requiresFeature\s*:/.test(trackerBlock));
 check("Resource Trackers carries its own lifecycle",
   /onInit\(\)/.test(trackerBlock) && /onReady\(\)/.test(trackerBlock));
-check("Weather and Delving still gate on the engine",
-  (subs.match(/requiresFeature:\s*"clocks-tracker"/g) ?? []).length === 2);
+check("Weather still gates on the engine",
+  (subs.match(/requiresFeature:\s*"clocks-tracker"/g) ?? []).length === 1 &&
+  /id: "clocks-weather"[\s\S]*?requiresFeature:\s*"clocks-tracker"/.test(subs));
+check("Delving mode is not registered any more (ADR 0017)", !/clocks-delving/.test(subs));
 check("the adapter hands Resource Trackers its lifecycle",
   /registerSubFeatures\(\{[^}]*onTrackersInit[^}]*onTrackersReady[^}]*\}\)/.test(
     code("scripts/features/clocks-tracker/index.mjs")));
@@ -109,8 +110,8 @@ check("the gate exempts promoted nodes (they answer for themselves)",
 
 const moduleSrc = code("scripts/features/clocks-tracker/module.js");
 check("no shared surface reads a store's own enabled getter",
-  !/(WeatherStore|DelvingStore)\.enabled/.test(moduleSrc),
-  (moduleSrc.match(/(WeatherStore|DelvingStore)\.enabled/g) ?? []).join(", "));
+  !/WeatherStore\.enabled/.test(moduleSrc),
+  (moduleSrc.match(/WeatherStore\.enabled/g) ?? []).join(", "));
 
 /* ------------------------------- behaviour -------------------------------- */
 
@@ -162,12 +163,11 @@ check("the roster validates (no unknown/cyclic gate)", Suite.validate() === true
 store.set(`${SUITE}.moduleConfig`, {});      // the suite's feature toggles
 store.set(`${SUITE}.ct.moduleConfig`, {});   // the engine's internal tree
 store.set(`${SUITE}.ct.weatherEnabled`, true);
-store.set(`${SUITE}.ct.delvingEnabled`, true);
 store.set(`${SUITE}.ct.sceneTint`, true);
 store.set(`${SUITE}.ct.sheetTrackersEnabled`, true);
 
 const TIME_PATHS = ["timeHud", "timeHud.calendar", "timeHud.calendar.events", "timeHud.gmControls",
-                    "weather", "weather.hudChip", "delving"];
+                    "weather", "weather.hudChip"];
 const TRACKER_PATHS = ["trackers", "trackers.dock", "trackers.sheet"];
 const ALL_PATHS = [...TIME_PATHS, ...TRACKER_PATHS];
 const off = (paths) => paths.filter((x) => !Features.on(x)).join(", ");
@@ -189,17 +189,14 @@ check("engine off → Resource Trackers is available, enabled and unlocked",
   Suite.available(Suite.get("clocks-trackers")) &&
   Suite.enabled("clocks-trackers") &&
   Suite.unavailableReason(Suite.get("clocks-trackers")) === null);
-check("engine off → Weather and Delving are unavailable",
-  ["clocks-weather", "clocks-delving"]
-    .every((id) => !Suite.available(Suite.get(id)) && !Suite.enabled(id)));
-check("engine off → Weather and Delving report WHY they are locked",
-  ["clocks-weather", "clocks-delving"]
-    .every((id) => typeof Suite.unavailableReason(Suite.get(id)) === "string"));
+check("engine off → Weather is unavailable",
+  !Suite.available(Suite.get("clocks-weather")) && !Suite.enabled("clocks-weather"));
+check("engine off → Weather reports WHY it is locked",
+  typeof Suite.unavailableReason(Suite.get("clocks-weather")) === "string");
 check("engine off → the editor still reads the stored tree",
   Features.self("timeHud") === true && Features.self("timeHud.calendar") === true);
 check("engine off → no ct.* world data was rewritten",
   store.get(`${SUITE}.ct.weatherEnabled`) === true &&
-  store.get(`${SUITE}.ct.delvingEnabled`) === true &&
   Object.keys(store.get(`${SUITE}.ct.moduleConfig`)).every((k) => k === "trackers"));
 
 // Resolving on is only half of it — the registry has to actually RUN the dock's
@@ -266,7 +263,7 @@ const moduleSource = read("scripts/features/clocks-tracker/module.js")
 
 /** Run one or both halves of the lifecycle and report everything they wired. */
 function drive({ features = {}, halves = ["engine", "trackers"] }) {
-  const log = { hooks: [], keys: [], styles: [], sheet: 0, calendar: 0, handlers: 0, dock: 0, hud: 0 };
+  const log = { hooks: [], keys: [], styles: [], sheet: 0, calendar: 0, handlers: 0, dock: 0, hud: 0, conversions: 0 };
   const el = () => ({
     rel: "", href: "", dataset: {}, style: {},
     classList: { add() {}, remove() {}, contains: () => false },
@@ -305,7 +302,7 @@ function drive({ features = {}, halves = ["engine", "trackers"] }) {
     Features: { on: (path) => !!features[path] },
     applyCalendar: () => { log.calendar++; },
     TimeEngine: { getState: () => ({ watch: { glow: "#000" } }), advanceStep() {} },
-    GlctHud: { instance: null, open: async () => { log.hud++; }, refreshState() {}, settleDelveRoll() {} },
+    GlctHud: { instance: null, open: async () => { log.hud++; }, refreshState() {} },
     TrackerHud: { instance: null, open: async () => { log.dock++; }, refresh() {} },
     TrackerStore: { registerHandlers: () => { log.handlers++; } },
     TrackerSheet: { register: () => { log.sheet++; } },
@@ -314,8 +311,7 @@ function drive({ features = {}, halves = ["engine", "trackers"] }) {
     // Deliberately TRUE in every run: a surface that reads these instead of
     // asking Features is exactly the bug, so the stub always says yes.
     WeatherStore: { enabled: true },
-    DelvingStore: { enabled: true, active: true, setActive() {}, advanceTurn() {} },
-    DiceSlot: { mount: () => null },
+    convertDelveResources: async () => { log.conversions++; return 0; },
     ensureSuiteGroup: (controls) => (controls.suite ??= { tools: {} }),
     registerSettings: () => {},
   });
@@ -344,6 +340,8 @@ await run.ctx.onTrackersReady();
 check("trackers only → pool persistence is wired and the dock opens",
   run.log.handlers === 1 && run.log.dock === 1);
 check("trackers only → the time HUD is never opened", run.log.hud === 0);
+check("trackers only → the delve resources are offered to the conversion once",
+  run.log.conversions === 1);
 
 /* --- both halves, in either order: everything shared is wired exactly once --- */
 for (const halves of [["engine", "trackers"], ["trackers", "engine"]]) {
@@ -369,9 +367,9 @@ for (const halves of [["engine", "trackers"], ["trackers", "engine"]]) {
 }
 
 /* --- the scene controls in a trackers-only world --- */
-// The stores above say weather and delving are enabled, because in a real world
-// they would: their getters read `ct.weatherEnabled` / `ct.delvingEnabled`, which
-// a GM who switched the engine off never touched.
+// The store above says weather is enabled, because in a real world it would:
+// its getter reads `ct.weatherEnabled`, which a GM who switched the engine off
+// never touched.
 run = drive({ features: TRACKERS_ON, halves: ["trackers"] });
 let controls = {};
 run.ctx.onGetSceneControlButtons(controls);
@@ -379,18 +377,20 @@ let tools = Object.keys(controls.suite?.tools ?? {});
 check("trackers only → the dock's scene tool is offered",
   tools.includes("glct-tracker-toggle"));
 check("trackers only → no tool is offered for a half that is not running",
-  !tools.some((t) => ["glct-toggle", "glct-weather-toggle", "glct-delving-toggle"].includes(t)),
+  !tools.some((t) => ["glct-toggle", "glct-weather-toggle"].includes(t)),
   tools.join(", "));
 
 // …and the gate is not simply always-false: with those features on, their tools
 // come back.
-run = drive({ features: { ...TRACKERS_ON, timeHud: true, weather: true, delving: true } });
+run = drive({ features: { ...TRACKERS_ON, timeHud: true, weather: true } });
 controls = {};
 run.ctx.onGetSceneControlButtons(controls);
 tools = Object.keys(controls.suite?.tools ?? {});
 check("everything on → every scene tool is offered",
-  ["glct-toggle", "glct-tracker-toggle", "glct-weather-toggle", "glct-delving-toggle"]
+  ["glct-toggle", "glct-tracker-toggle", "glct-weather-toggle"]
     .every((t) => tools.includes(t)), tools.join(", "));
+check("everything on → no Delving tool or keybinding is left",
+  !tools.some((t) => /delv/i.test(t)) && !run.log.keys.some((k) => /delv|passTurn/i.test(k)), tools.join(", "));
 
 console.log(failures ? `\n${failures} problem(s)` : "\nall clocks-tracker toggle checks passed");
 process.exit(failures ? 1 : 0);
