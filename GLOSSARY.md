@@ -78,3 +78,32 @@ _Avoid_: encounter, event, trigger
 **Severity**:
 How bad a Complication is: Trivial, Minor, Moderate or Major.
 _Avoid_: tier, level
+
+## Chat Cards
+
+The suite's own look for every message in the PF2e chat log. Not to be confused with the
+stream's Roll Cards, which are drawn on the stream overlay.
+
+**Chat Card**:
+One message in the chat log as Chat Cards draws it: an ink plate with a header, a body and
+the time and delete controls in its corner.
+_Avoid_: chat message (Foundry's word for the stored thing), roll card (the stream's)
+
+**Roll Cards**:
+The stream overlay's cards for rolls and status changes, drawn from the stored message.
+_Avoid_: chat cards
+
+**Degree**:
+The outcome of a check: Critical Success, Success, Failure or Critical Failure. A Chat
+Card's largest element, shown only to viewers allowed to see it.
+_Avoid_: result, outcome, DoS
+
+**Target Row**:
+One line on a Chat Card for one creature the roll was aimed at, with that creature's Degree
+and, on damage, what it takes and the button to apply it.
+_Avoid_: target line (that is the canvas's targeting line), target chip
+
+**Turn Group**:
+Consecutive Chat Cards from one speaker in one turn, drawn under a single header and joined
+by a spine: a Strike, its damage and the saves it caused.
+_Avoid_: thread, merged messages, stack

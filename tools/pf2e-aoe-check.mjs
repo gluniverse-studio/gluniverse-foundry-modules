@@ -19,7 +19,7 @@ import {
   SENSES, SOURCES, normalizePresentation, presentationLabel, validatePresentation,
 } from "../scripts/features/pf2e-aoe/schema.mjs";
 import {
-  BEHAVIOR_MOTION, FUNCTION_LOOK, MATERIAL_COLORS, SIZES, TREATMENT_LOOK, composeLook,
+  BEHAVIOR_MOTION, DAMAGE_ONLY_COLORS, FUNCTION_LOOK, MATERIAL_COLORS, SIZES, TREATMENT_LOOK, composeLook,
 } from "../scripts/features/pf2e-aoe/render/look.mjs";
 import { PATTERN_IDS, TILE, paintPattern } from "../scripts/features/pf2e-aoe/render/patterns.mjs";
 import {
@@ -215,6 +215,15 @@ for (let i = 0; i < MATERIALS.length; i++) {
     const [a, b] = [MATERIAL_COLORS[MATERIALS[i]], MATERIAL_COLORS[MATERIALS[j]]];
     const d = Math.hypot(dist(a[0], b[0]), 0.5 * dist(a[1], b[1]));
     ok(d >= 0.09, `materials ${MATERIALS[i]} and ${MATERIALS[j]} are too close to tell apart (${d.toFixed(3)})`);
+  }
+}
+// Chat Cards draws damage chips from the same table; a log-only colour must still be told apart from every material.
+for (const [name, pair] of Object.entries(DAMAGE_ONLY_COLORS)) {
+  ok(!(name in MATERIAL_COLORS) && pair.every((hex) => HEX6.test(hex)), `damage colour ${name} must be #rrggbb and not shadow a material`);
+  for (const m of MATERIALS) {
+    const b = MATERIAL_COLORS[m];
+    const d = Math.hypot(dist(pair[0], b[0]), 0.5 * dist(pair[1], b[1]));
+    ok(d >= 0.09, `damage colour ${name} and material ${m} are too close to tell apart (${d.toFixed(3)})`);
   }
 }
 for (const b of BEHAVIORS) ok(Boolean(BEHAVIOR_MOTION[b]), `behaviour ${b} has no motion`);

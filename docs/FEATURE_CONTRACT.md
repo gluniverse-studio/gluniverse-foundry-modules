@@ -227,6 +227,7 @@ rather than at the end.
 | hexcrawl           | hex.                         | null              | —               | off     |
 | theatre            | th.                          | null              | —               | off     |
 | roleplay-chat      | rp.                          | null              | —               | off     |
+| chat-cards         | cc.                          | pf2e              | —               | off     |
 | diorama            | dio.                         | null              | —               | off     |
 | pf2e-rail          | ph.                          | pf2e              | —               | off     |
 | level-ground       | lvg.                         | pf2e              | —               | off     |
@@ -236,7 +237,7 @@ rather than at the end.
 `⤷ <id>` in the requires column is a `requiresFeature` edge (a sibling suite
 feature that must be enabled), not a `requires` module id.
 
-`pf2e-aoe` and `diorama` additionally declare `minimumGeneration: 14`; generation gates
+`pf2e-aoe`, `diorama` and `chat-cards` additionally declare `minimumGeneration: 14`; generation gates
 apply to one feature and must not raise the suite-wide `module.json` minimum.
 
 This table is hand-maintained and has drifted before. The authority is always the

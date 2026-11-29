@@ -37,6 +37,7 @@ import "./stream-targets/index.mjs";
 import "./hexcrawl/index.mjs";
 import "./theatre/index.mjs";
 import "./roleplay-chat/index.mjs";
+import "./chat-cards/index.mjs";
 import "./diorama/index.mjs";
 import "./pf2e-rail/index.mjs";
 // Independent variant rule sets; each runs alone or guarded by conflict checks.

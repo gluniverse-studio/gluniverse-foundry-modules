@@ -64,6 +64,7 @@
     "styles/theatre.css",
     "styles/theatre-apps.css",
     "styles/roleplay-chat.css",
+    "styles/chat-cards.css",
     "styles/diorama.css",
     "styles/diorama-editor.css",
     "styles/diorama-env.css",
@@ -224,6 +225,11 @@
       "lang": "en",
       "name": "English",
       "path": "lang/roleplay-chat.en.json"
+    },
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/chat-cards.en.json"
     },
     {
       "lang": "en",

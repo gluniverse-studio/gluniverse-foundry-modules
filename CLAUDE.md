@@ -102,8 +102,9 @@ etc. (full matrix in `docs/FEATURE_CONTRACT.md`).
   docs/adr/0011-destiny-dice-skin.md, the PF2e HUD's skin,
   docs/adr/0013-pf2e-rail-skin.md, the Level Ground and Breath and Blood
   skins, docs/adr/0014-variant-rules-skins.md, Creature Scale's marks,
-  docs/adr/0018-creature-scale-skin.md, and the initiative rail's Cutline skin,
-  docs/adr/0019-initiative-cutline.md — each lives only under its features' own
+  docs/adr/0018-creature-scale-skin.md, the initiative rail's Cutline skin,
+  docs/adr/0019-initiative-cutline.md, and the Chat Cards plate,
+  docs/adr/0021-chat-cards.md — each lives only under its features' own
   roots and never on `:root`); `styles/gl-tokens.css` is the single source of truth and
   `styles/gl-motion.css` the single keyframe pool. Use the `--gl-*` tokens and
   the `.gl-*` utilities. The non-negotiables:
@@ -1897,6 +1898,41 @@ are pure (`model.mjs`, `render.mjs`), which is what the preview drives:
 `node tools/roleplay-chat-preview.mjs && node tools/preview-server.mjs`, then
 `/.preview/roleplay-chat.html`. Foundry's own log and box need a live session.
 See `docs/ROLEPLAY_CHAT.md`.
+
+**When touching Chat Cards** (`features/chat-cards/`, `styles/chat-cards.css`,
+`lang/chat-cards.en.json`), re-run its check, plus `roleplay-chat-check` and
+`stream-check` if the head of a Roleplay Chat line or the stored content moved.
+Everything it covers fails silently:
+
+```bash
+node tools/chat-cards-check.mjs
+```
+
+Zero problems required. Four things are worth knowing before you change it.
+
+**Taken over at draw time, never rewritten** (docs/adr/0021-chat-cards.md). The
+card root goes before `.message-content` and PF2e's own buttons are moved into
+its slots, because PF2e binds its listeners to its own elements; nothing stored
+changes, so the stream still reads the stored content. Privacy is `read.mjs`'s
+alone: a field the viewer may not see is not in the model.
+
+**A Target Row presses PF2e's own button** with `game.user.getActiveTokens`
+answering that row's **TokenDocument** (`UserPF2e` answers with documents, and a
+placeable throws inside `applyDamageFromMessage`). PF2e reads the selection
+before its first await; the check pins both in PF2e's bundle.
+
+**Every suite flag is read through `ownFlag`.** `cc.targets`, `cc.turn` and
+`cc.appliedFrom` are written through update paths, which store a dotted key
+nested; a bare `flags[SUITE_ID]["cc.targets"]` reads nothing and every card
+draws without its rows. The check refuses one.
+
+**Nothing is drawn before `ready`**: the env is partial then and
+`ui.chat.render()` does not redraw a message, so `onReady` redraws the log
+(`redrawAll`). A feature's strip on a PF2e card ships its section form under
+`.glcc-card` (docs/adr/0020-chat-cards-sections.md). To see it:
+`node tools/chat-cards-preview.mjs && node tools/preview-server.mjs`, then
+`/.preview/chat-cards.html` (`as=gm|player|stream`, `w`, `compact`, `pending`).
+Apply, Roll save and Undo need a live session. See `docs/CHAT_CARDS.md`.
 
 **When touching Diorama** (`features/diorama/`, `styles/diorama*.css`,
 `templates/diorama/`, `vendor/three/`), re-run its check. Everything it covers
