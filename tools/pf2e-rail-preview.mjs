@@ -47,7 +47,8 @@
  *          starts with, &lag=90 PF2e's answer in ms, &fail=1 PF2e refuses the
  *          attach (the load backs out), &sel=<ammo id>&stage=feed|seat a still of
  *          a stage, &mute=1 no sound, &vol=0.6. Every sound is logged with its
- *          time in window.__kitBeats.
+ *          time in window.__kitBeats. &heroseek=0..1 freezes the deed's hero
+ *          beat at that fraction of its length (with &deed=1).
  *   &call=1|dc &callmode=gm|blind   a call on a player's rail (dc: the DC shown)
  *   &folded=1  &readonly=1  &bright=1 (a parchment map)
  *   &still=1   no animation, for screenshots
@@ -598,6 +599,19 @@ try {
     if (mo === 'burn') recovery(false);
     if (mo === 'exhale') recovery(true);
     if (mo === 'gmturn') gmTurn();
+  }
+  /* a still of the deed's hero beat at a fraction of its length (&heroseek=0..1):
+     the hero is taken away on a real-time timer and the held redraw flushed
+     after it, so both are frozen and every animation is paused and seeked */
+  if (sniper && q.get('heroseek') != null && model.kit?.deed) {
+    playDeedHero(KH, model.kit);
+    KH.flushHeld = () => {};
+    const w = host.querySelector('.gph-kherow');
+    if (w) {
+      w.remove = () => {};
+      const anims = w.getAnimations({ subtree: true }), len = Math.max(0, ...anims.map((x) => x.effect.getComputedTiming().duration));
+      for (const x of anims) { x.pause(); x.currentTime = len * Math.min(1, Math.max(0, +q.get('heroseek'))); }
+    }
   }
   /* a still of the hold: &hold=present|hold */
   if (sniper && q.get('hold')) { KH.aimHold = { stage: q.get('hold'), name: sniper.mark.name, img: sniper.mark.document.texture.src, fresh: false }; render(); }
