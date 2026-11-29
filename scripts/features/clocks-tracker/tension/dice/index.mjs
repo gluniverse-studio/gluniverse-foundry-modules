@@ -42,7 +42,7 @@
  *        risky(faces, { hold? })                 the seated dice hop; faces[k] is Socket k
  *        single(face, { hold? })                 one die on the hub, not kept
  *        clearing(faces, { hold? })              the six are thrown; Sockets empty after
- *        severity(faces, { hold? })              a Complication's 2d6 thrown onto the band (no Socket's)
+ *        severity(faces, { hold?, red? })        a Complication's 2d6 thrown onto the band (no Socket's; never lit, red: the band reddens)
  *      `hold` is how long a result stays lit, in ms.
  *   setLook("normal" | "combat") dims the seated dice while a combat locks the clock.
  *   band() is where a Clearing lands, CSS px, for the HUD's band and call-out.
@@ -560,7 +560,7 @@ export function createTensionDice({ host, zIndex = null, motion = null, seed = 1
    * They are no Socket's, so the clock's dice stay where they are. Always the
    * hand-written throw: the engine's search is kept for the next Clearing.
    */
-  function severity(faces = [], { hold = null } = {}) {
+  function severity(faces = [], { hold = null, red = false } = {}) {
     return enqueue(ACTIONS.SEVERITY, (c) => {
       if (!stage.sockets.length) return false;
       const values = [0, 1].map((k) => (isFace(faces[k]) ? faces[k] : 0));
@@ -571,7 +571,7 @@ export function createTensionDice({ host, zIndex = null, motion = null, seed = 1
       c.tl.at(rest, () => pair.settle());
       c.tl.at(T2, () => emit(EVENTS.THROW, { action: ACTIONS.SEVERITY }));
       for (const h of throwHits(stage, sim)) c.hit({ kind: CONTACTS.FLOOR, t: T2 + h.t, hold: h.hold, first: h.first, xy: h.xy, k: h.k });
-      c.tl.at(TR, () => { pair.result(true); c.settle({ faces: values, ones: [], points: pair.points() }); });
+      c.tl.at(TR, () => { pair.result(red); c.settle({ faces: values, ones: [], points: pair.points() }); });
       c.tl.hold(TR, TX);
       c.tl.at(TX, () => emit(EVENTS.EXIT, { action: ACTIONS.SEVERITY }));
       c.tl.span(TX, TX + TIMING.exit, (u) => pair.exit(u));

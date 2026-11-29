@@ -88,7 +88,13 @@ export const TN_TIMING = Object.freeze({
   shuffle: 760,     // the thrown dice tumble before they settle
   shuffleStep: 70,  // how often a tumbling face changes
   hold: 2200,       // the call-out stays up
+  faceOut: 200,      // the Active Clock changes: the old face turns out...
+  faceIn: 440,       // ...and the new one turns in, overlapping it
+  faceDice: 160,     // the seated 3D dice fade out before, and back in after
   severityHold: 3800, // a Complication's Severity stays on the band: it is read aloud
+  severityPerWord: 60,  // ...longer by this much per word of the table's result
+  severityHoldMax: 9000,
+  severityLinger: 45000, // then its small call-out stays under the HUD this long
   clear: 360,       // the dice lift out after a Clearing
   socketWait: 280   // how long a client waits for the event before drawing a new state as it stands
 });

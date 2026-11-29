@@ -44,6 +44,7 @@
   "GLTN.pending.text": "Severity to roll",
   "GLTN.pending.yours": "Throw the Severity",
   "GLTN.pending.roll": "Roll Severity",
+  "GLTN.pending.dismiss": "Dismiss",
   "GLTN.pending.rollMine": "Roll it myself",
   "GLTN.pending.ask": "Ask",
   "GLTN.pending.askOther": "Ask instead",
@@ -59,7 +60,7 @@
   "GLTN.chat.secret": "rolled in secret",
   "GLTN.chat.narrate": "No table is linked for this Severity: narrate it.",
   "GLTN.chat.gmOnly": "GM only",
-  "GLTN.chat.one": "a 1",
+  "GLTN.chat.one": "one 1",
   "GLTN.chat.ones": "{n} ones",
 
   "GLTN.hud.oddsHint": "The chance of a Complication on a Risky roll now",

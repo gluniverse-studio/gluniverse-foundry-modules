@@ -174,6 +174,13 @@ export const Tension = {
     emitSocket(TENSION_SOCKET, { type: "severityAsk", id: p.id }, { recipients: [game.users.activeGM?.id].filter(Boolean) });
   },
 
+  /** Stand a waiting Complication down unrolled: the GM narrates it, or it was a misclick (GM only). */
+  async dismissSeverity() {
+    const p = (this._truth ?? this.shown)?.pending;
+    if (!p || !game.user?.isGM) return;
+    return this._call("dismiss", { id: p.id });
+  },
+
   /** Hand the waiting Severity roll to a player (GM only; "" takes it back). */
   async askPlayer(userId) {
     const p = (this._truth ?? this.shown)?.pending;
@@ -196,7 +203,7 @@ export const Tension = {
     if (game.user?.isGM) {
       // the stream login holds GM rights but is watched: it reads the table's line, never the controls
       if (!truth) return { ...base, sub: p.roller ? L("GLTN.pending.by", { name: name(p.roller) }) : "" };
-      const actions = [{ id: "roll", label: L(p.mode === "player" ? "GLTN.pending.rollMine" : "GLTN.pending.roll") }];
+      const actions = [{ id: "roll", label: L(p.mode === "player" ? "GLTN.pending.rollMine" : "GLTN.pending.roll") }, { id: "dismiss", label: L("GLTN.pending.dismiss") }];
       if (p.mode !== "player") return { ...base, actions };
       const players = (game.users ?? []).filter((u) => u.active && !u.isGM).map((u) => ({ id: u.id, name: u.name, on: u.id === p.roller }));
       if (players.length) actions.unshift({ id: "ask", label: L(p.roller ? "GLTN.pending.askOther" : "GLTN.pending.ask") });
@@ -260,6 +267,13 @@ export const Tension = {
       const p = st.pending;
       if (!p || p.id !== args.id) return;
       return this._severity(p, args.by ?? game.user.id);
+    }
+    if (action === "dismiss") {
+      const p = st.pending;
+      if (!p || p.id !== args.id) return;
+      const next = M.cloneState(st);
+      next.pending = null;
+      return this._commit(next, [{ type: "pending", pending: null }]);
     }
     if (action === "ask") {
       const p = st.pending;
@@ -411,7 +425,8 @@ export const Tension = {
     const after = M.applyEvent(this.shown ?? M.emptyState(), evt);
     // A clock empties AFTER its dice have been lifted out; every other beat
     // shows its result while it plays.
-    if (evt.type !== "cleared") this.shown = after;
+    // the Active Clock changes face inside its own beat (`swap`), so the old face can turn out first.
+    if (evt.type !== "cleared" && evt.type !== "clock") this.shown = after;
     switch (evt.type) {
       case "seat": {
         const p = { clock: evt.clock, socket: evt.socket, face: evt.face ?? null, heavy: !!evt.heavy };
@@ -455,8 +470,17 @@ export const Tension = {
         break;
       }
       case "clock": {
-        Hooks.callAll(TENSION_HOOKS.clock, { active: evt.clock });
-        this._emit();
+        const from = this.shown?.active ?? null;
+        let swapped = false;
+        const swap = () => {
+          if (swapped) return;
+          swapped = true;
+          this.shown = after;
+          Hooks.callAll(TENSION_HOOKS.clock, { active: evt.clock });
+          this._emit();
+        };
+        if (from && from !== after.active) await playBeat("clock", { from, to: after.active, swap }, this._freshCtx(ctx));
+        swap();   // a renderer that never called it, or no change of face
         break;
       }
       case "pending": {
@@ -502,7 +526,7 @@ export const Tension = {
     if (payload.type === "sevline" && seesTruth() && payload.sev) return this._severityCard(M.normalizeSeverityRoll(payload.sev), true);
     if (payload.type === "intent" && Store.isActiveGM()) {
       const { action, args } = payload;
-      if (["risky", "takeback", "switch", "severity", "ask"].includes(action)) return this._op(() => this._run(action, args ?? {}));
+      if (["risky", "takeback", "switch", "severity", "ask", "dismiss"].includes(action)) return this._op(() => this._run(action, args ?? {}));
     }
   },
 

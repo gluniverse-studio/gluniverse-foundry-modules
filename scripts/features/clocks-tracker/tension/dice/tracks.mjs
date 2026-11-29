@@ -211,8 +211,11 @@ export function makePair(stage, sim, values, { inT = TIMING.severityIn } = {}) {
     sim, values, T2, play: sim.play, restT: T2 + sim.play, scripted: !!sim.scripted,
     apply: (t) => dice.forEach((d, k) => { d.show(t >= 0); if (t >= 0) { const o = pose(k, t); d.place(o.p, o.q, o.size, o.k); } }),
     settle: () => dice.forEach((d, k) => d.place(rest[k].p, rest[k].q, 1, 1)),
-    /** The Complication's dice burn red on the band, and the band with them. */
-    result: (on) => { dice.forEach((d) => d.setLook(on ? "lit" : "normal")); stage.setUnderRed(!!on); },
+    /**
+     * The 2d6 is not the clock's dice: red on a die means a 1 came up, so these never light.
+     * Only a Severe result reddens the band under them.
+     */
+    result: (red) => stage.setUnderRed(!!red),
     exit: (u) => dice.forEach((d, k) => { const e = cubicIn(c01(u * 1.6 - k * 0.12)); d.place(rest[k].p, rest[k].q, 1, Math.max(1e-4, 1 - e)); if (e >= 1) d.show(false); }),
     done: () => { for (const d of dice) d.dispose(); if (stage.pair === dice) stage.pair = []; stage.setUnderRed(false); },
     points: () => rest.map((r) => stage.screenOf(r.p)),

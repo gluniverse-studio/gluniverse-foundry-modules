@@ -721,7 +721,7 @@ const types = (events) => events.map((e) => e.type);
   check(/zIndex = String\(TN_LAYERS\.hud\)/.test(hudSrc), "the HUD sits on its layer from the one constant");
   const ovSrc = read("scripts/features/clocks-tracker/tension/overlay.mjs");
   const css = strip(read("styles/clocks-tracker-tension.css"));
-  const made = new Set([...ovSrc.matchAll(/gltn-[a-z-]+/g)].map((m) => m[0]).filter((c) => !/^gltn-fx-(under|over)$/.test(c)));
+  const made = new Set([...ovSrc.matchAll(/(?<!--)gltn-[a-z-]+/g)].map((m) => m[0]).filter((c) => !/^gltn-fx-(under|over)$/.test(c)));
   check(made.size >= 8, "only " + made.size + " overlay classes found; the scan is not reading them");
   for (const c of made) check(css.includes("." + c), "the overlay draws ." + c + ", which the stylesheet does not style");
   for (const c of ["is-big", "is-mini", "is-red", "is-off"]) check(ovSrc.includes(c), "the overlay no longer sets " + c);
@@ -729,6 +729,19 @@ const types = (events) => events.map((e) => e.type);
   check(/:where\([^)]*\.gltn-fx[^)]*\)/.test(css), "the page layers are a token root (they are outside #glct-hud)");
   const tpl = read("templates/clocks-tracker/hud.hbs");
   check(/data-punch[\s\S]*data-dial[\s\S]*data-hubmark/.test(tpl) && !/data-call\b/.test(tpl), "the dial and its hub recoil together, and the call-out is no longer inside the transformed HUD");
+
+  // The Active Clock changes face inside its beat: the renderer turns the old face out, then swap() puts the
+  // new one on. A road that never calls swap() would leave the HUD on the old face for the rest of the batch.
+  const ctlRaw = strip(read("scripts/features/clocks-tracker/tension/controller.mjs"));
+  check(/evt\.type !== "cleared" && evt\.type !== "clock"\) this\.shown = after/.test(ctlRaw), "the face change is not drawn before its own beat");
+  check(/await playBeat\("clock"[\s\S]{0,120}\);\s*swap\(\);/.test(ctlRaw), "the controller swaps the face after the clock beat, whatever the renderer did");
+  const clockBeat = /async clock\(p\) \{([\s\S]*?)\n      \},/.exec(hudSrc)?.[1] ?? "";
+  check(clockBeat && /\{ p\.swap\(\); return; \}/.test(clockBeat) && /p\.swap\(\);\s*const now/.test(clockBeat), "the HUD's face change swaps on every road (closed, hidden, or played)");
+  check(!/sound\(/.test(clockBeat), "the face change is silent: nothing got worse");
+  // Dismiss is the GM's: it rides the attested-GM intent path, never severityAsk's player exception.
+  check(/\["risky", "takeback", "switch", "severity", "ask", "dismiss"\]\.includes\(action\)/.test(ctlRaw) && /if \(!M\.attestedGM\(meta, game\.users\)\) return;[\s\S]*"dismiss"\]\.includes/.test(ctlRaw),
+    "dismissing a waiting Complication is honoured from an attested GM only");
+  check(css.includes(".gltn-band.is-severity.sev-trivial") && /sev-trivial[^{]*\{[^}]*line-strong/.test(css), "a Trivial Severity withdraws the band's red");
 }
 
 if (problems.length) {

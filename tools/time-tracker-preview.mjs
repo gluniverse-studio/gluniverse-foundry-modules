@@ -24,7 +24,8 @@
  *                    Dice the HUD loads: seat (Time Passes), risky, single
  *                    (Risky on an empty clock), clearing (the sixth die and its
  *                    Clearing), takeback, letgo, severity (a Complication's 2d6:
- *                    &faces=3,5 &host=low|normal|high &dangerous=1 &draw=0);
+ *                    &faces=3,5 &host=low|normal|high &dangerous=1 &draw=0),
+ *                    clock (the Active Clock changes face, from &face to the other);
  *                    &ones=1 forces a 1; &delay=2500 waits for the dice to load
  *                    (earlier, the 2D dice play it)
  *   &pending=gm      a Complication waits for its Severity: gm, or player
@@ -318,8 +319,11 @@ try {
     } else if (play === "severity") {
       const faces = (q.get("faces") ?? "5,6").split(",").map(Number);
       const sev = TM.normalizeSeverityRoll({ id: "s-1", call: q.get("dangerous") === "1" ? "dangerous" : "risky", clock: face, by: q.get("by") ?? "", faces, hostility: q.get("host") ?? "normal",
-        draw: q.get("draw") === "0" ? null : { table: "Wilderness complications", name: "A wolf pack has your scent", desc: "" } });
+        draw: q.get("draw") === "0" ? null : { table: "Wilderness complications", name: "A wolf pack has your scent", desc: "<p>Howls close in from the treeline. The pack circles the camp at dusk and tests the weakest watch.</p>" } });
       out = { state: tst, events: [{ type: "severity", sev }] };
+    } else if (play === "clock") {
+      const to = tst.active === "daily" ? "hourly" : "daily";
+      out = { state: { ...tst, active: to }, events: [{ type: "clock", clock: to }] };
     } else {
       out = TM.risky(play === "single" ? { ...tst, active: "hourly", hourly: { faces: [], start: now } } : tst, { dangerous: q.get("dangerous") === "1" }, draw);
       out.events = [{ type: "roll", clock: out.roll.clock, roll: out.roll }];

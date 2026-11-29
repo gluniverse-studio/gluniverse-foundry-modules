@@ -100,11 +100,18 @@ from Angry's names; old custom shift names are dropped with a one-time notice to
   band's tone, what it brings, the 2d6, and the answer of the RollTable linked for that
   Severity (one per Severity, world defaults, overridable per scene; with none linked the
   GM narrates). On an open roll every screen sees all of it, the stream login included.
+  The tone climbs with how bad it is, quietest first: Trivial steel, Minor paper,
+  Moderate ember, Severe red. A Trivial Severity takes the band's red edges away, and the
+  Severity's dice are never lit: a 1 on a Severity die is a low total, not a hazard. The
+  band holds for its reading time (longer for a long table result, up to 9 s), opening
+  about its centre when the answer needs the room, then a small call-out in the
+  Severity's tone stays under the HUD for 45 s so the answer can still be read.
 - **Who throws the Severity** is the world setting `tension.severityRoll`: *Automatic*
   (the moment the dice that brought it land), *GM rolls* (the Complication waits on a
   prompt under the HUD until a GM presses *Roll Severity*) or *A player rolls* (the GM
   picks an online player in the prompt; that player gets the press, everyone else reads
-  who is throwing). The 2d6 is still a Foundry `Roll` on the active GM's client: a
+  who is throwing). The prompt's *Dismiss* (GM only) drops a waiting Complication without
+  a Severity, for a GM who narrates it instead. The 2d6 is still a Foundry `Roll` on the active GM's client: a
   player's press is a request, honoured only from the server-attested player the GM
   asked. **Under the secret roll** nobody else knows a Complication came, so its Severity
   is always thrown at once, on the screens of the GMs who see the truth only.
@@ -125,7 +132,10 @@ from Angry's names; old custom shift names are dropped with a one-time notice to
   floats the time and delete control in the card's corner. Foundry's server strips SVG
   from a message, so a die is stored as an empty span named for its face (`f1`–`f6`,
   `is-sealed`) and drawn from the dial's glyph when the message renders (`hydrateCard`).
-  The Severity card's slab takes its band's tone (paper, amber, ember, red).
+  The Severity card's slab takes its band's tone (steel, paper, ember, red).
+- **Changing the Active Clock** (Delve / Day) is a beat of its own: the seated dice fade,
+  the old face turns out a quarter-turn back as the new one turns in from ahead, and the
+  dice come back on the new face. It makes no sound; nothing got worse.
 - **Reload or late join** shows the clock as it stands; a throw in progress is never
   replayed.
 
@@ -361,6 +371,8 @@ registerTensionRenderer({
   roll(roll, ctx),              // the roll payload; resolve when the dice are at rest
   clear(evt, ctx),              // { clock }; the dice are still drawn until it resolves
   takeback(evt, ctx),           // { clock, socket }
+  clock(evt, ctx),              // { from, to, swap() }: call swap() to put the new face on;
+                                // the controller calls it after the beat if the renderer did not
   severity(sev, ctx),           // the severity payload; resolve when it has been read
   lock(locked, ctx)
 });

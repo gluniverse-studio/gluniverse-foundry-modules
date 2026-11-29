@@ -219,10 +219,33 @@ export class TensionDiceHost {
     if (!view) return;
     this._setLook(view.locked);
     if (this.port.playing() || this.stage.busy) return;
+    this._reseat(view);
+  }
+
+  /** Put the view's seated dice on the dial, at rest, if they differ. */
+  _reseat(view) {
     const want = view.sockets.map((s) => (s.state === "seated" ? (s.face ?? 0) : null));
     const have = this.stage.values();
     if (want.every((v, k) => v === (have[k] ?? null))) return;
     this._quietly(() => this.stage.setSeated(want));
+  }
+
+  /**
+   * The Active Clock is changing face: the seated dice fade out (`on`), or are
+   * seated on the new face while unseen and fade back in. Resolves when done.
+   */
+  veil(on, ms, easing) {
+    const el = this.stage?.element;
+    if (!el || !this.live || this.port.off()) return Promise.resolve();
+    if (!on) {
+      this.layout();
+      const view = this.port.view();
+      if (view && !this.stage.busy) this._reseat(view);
+    }
+    this._veil?.cancel();
+    const a = el.animate([{ opacity: on ? 1 : 0 }, { opacity: on ? 0 : 1 }], { duration: Math.max(0, ms), easing, fill: "forwards" });
+    this._veil = a;
+    return a.finished.then(() => { if (!on && this._veil === a) { a.cancel(); this._veil = null; } }, () => {});
   }
 
   _setLook(locked) {
@@ -280,7 +303,7 @@ export class TensionDiceHost {
     if (this.port.off()) return;
     this.layout();
     this.sev = p;
-    const move = this.stage.severity(p.faces ?? []);
+    const move = this.stage.severity(p.faces ?? [], { hold: this.port.severityHold(p), red: p.severity === "major" });
     const r = await move.settled;
     if (r?.skipped || (r?.interrupted && !Array.isArray(r?.faces))) {
       // the dice could not throw (no geometry, torn down): the Severity is still called, in the HUD's own time
@@ -426,8 +449,11 @@ export class TensionDiceHost {
   _onExit(e) {
     const ov = this.port.overlay();
     if (e.action === ACTIONS.SEVERITY) {
+      const sev = this.sev;
       this.sev = null;
       if (!this.muted) ov?.clearingExit(); else ov?.resetBand();
+      // the answer stays under the HUD after the band has gone
+      if (sev && !this.muted) this.port.severityAfter(sev);
       return;
     }
     if (e.action === ACTIONS.CLEARING) {

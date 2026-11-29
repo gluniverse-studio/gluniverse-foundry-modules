@@ -57,6 +57,8 @@ function callEl(doc, cls) {
   return el;
 }
 
+/** The room kept above and below a Severity's call-out inside the band, 1080-high px. */
+const SEV_PAD = 36;
 const SEV_TONES = ["sev-trivial", "sev-minor", "sev-moderate", "sev-major"];
 
 /**
@@ -84,7 +86,19 @@ export function createTensionOverlay({ doc = document, motion = () => 1, ghost =
   prompt.className = "gltn-prompt";
   prompt.style.visibility = "hidden";
   over.appendChild(prompt);
-  let promptSig = "", promptAt = { x: 0, y: 0 }, onPrompt = null;
+  prompt.setAttribute("role", "region");
+  prompt.setAttribute("aria-live", "polite");
+  let promptSig = "", promptAt = { x: 0, y: 0 }, promptRoller = "", onPrompt = null;
+  /** Under the HUD; below the small call-out while one is up, so the two never overlap. */
+  const placePrompt = () => {
+    const up = mini.style.visibility !== "hidden" ? mini.getBoundingClientRect().height + 10 : 0;
+    Object.assign(prompt.style, { left: `${promptAt.x}px`, top: `${promptAt.y + up}px` });
+  };
+  const syncAsk = () => {
+    const pick = prompt.querySelector("select"), ask = prompt.querySelector('[data-prompt-act="ask"]');
+    if (pick && ask) ask.disabled = pick.value === promptRoller;
+  };
+  prompt.addEventListener("change", syncAsk);
   prompt.addEventListener("click", (ev) => {
     const b = ev.target?.closest?.("[data-prompt-act]");
     if (!b || !prompt.contains(b)) return;
@@ -94,7 +108,7 @@ export function createTensionOverlay({ doc = document, motion = () => 1, ghost =
   });
   doc.body.append(under, over);
 
-  let K = 1, bandH = 340, bandC = 567, sevUp = false, floor = [0, 0], miniScale = 1, destroyed = false, raf = 0, miniT = 0;
+  let K = 1, bandH = 340, bandC = 567, sevUp = false, sevGrow = 0, lastBand = null, floor = [0, 0], miniScale = 1, destroyed = false, raf = 0, miniT = 0;
   const anims = new Set();
   const k = () => { let v = 1; try { v = Number(motion?.() ?? 1); } catch { v = 1; } return Number.isFinite(v) ? Math.max(0, Math.min(4, v)) : 1; };
 
@@ -123,16 +137,18 @@ export function createTensionOverlay({ doc = document, motion = () => 1, ghost =
 
   /* ── the pieces ── */
   const veil = (o) => { veilEl.style.opacity = String(o); };
-  const applyScale = () => { scaleEl.style.transform = `${floor[0] || floor[1] ? `translate(${floor[0]}px,${floor[1]}px) ` : ""}scale(${K})`; };
+  // the band is drawn in 1080-high units; --gltn-k lets its small type hold the 11px floor on a short screen
+  const applyScale = () => { scaleEl.style.transform = `${floor[0] || floor[1] ? `translate(${floor[0]}px,${floor[1]}px) ` : ""}scale(${K})`; scaleEl.style.setProperty("--gltn-k", String(K)); };
   const bandIn = (u) => { const from = (1 - u) * (win.innerWidth / K + 170); bandEl.style.opacity = "1"; bandEl.style.clipPath = `polygon(${from}px 0, 100% 0, 100% 100%, ${from - bandH * CUT}px 100%)`; };
   const bandOut = (u) => { const to = (1 - u) * (win.innerWidth / K + 170); bandEl.style.clipPath = `polygon(0 0, ${to}px 0, ${to - bandH * CUT}px 100%, 0 100%)`; };
-  function setCall(el, { eyebrow = "", text = "", red = false, sub = "", tone = "", dice = null, more = null } = {}) {
+  const diceHtml = (faces, size, cls = "") => faces.map((f) => `<span class="gltn-callout-die${cls}" style="width:${size}px;height:${size}px">${dieSvg(Number.isInteger(f) ? `f${f}` : "", size)}</span>`).join("");
+  function setCall(el, { eyebrow = "", text = "", red = false, sub = "", tone = "", dice = null, diceSize = 30, more = null } = {}) {
     el.querySelector(".gltn-callout-eyebrow span").textContent = eyebrow;
     el.querySelector(".gltn-callout-slab").textContent = text;
     el.querySelector(".gltn-callout-sub").textContent = sub;
     // the dice as they landed, drawn from the dial's own glyph (no text reaches innerHTML)
     const diceEl = el.querySelector(".gltn-callout-dice");
-    diceEl.innerHTML = Array.isArray(dice) ? dice.map((f) => `<span class="gltn-callout-die">${dieSvg(Number.isInteger(f) ? `f${f}` : "", 30)}</span>`).join("") : "";
+    diceEl.innerHTML = Array.isArray(dice) ? diceHtml(dice, diceSize) : "";
     const moreEl = el.querySelector(".gltn-callout-more");
     moreEl.replaceChildren(...(Array.isArray(more) ? more : []).filter((m) => m?.text).map((m) => {
       const line = doc.createElement("div");
@@ -161,20 +177,22 @@ export function createTensionOverlay({ doc = document, motion = () => 1, ghost =
   /** Where the band is (`createTensionDice().band()`, viewport CSS px), or the approved default. */
   function layout(band = null) {
     K = win.innerHeight / 1080;
+    lastBand = band;
     const b = band ?? { top: (0.525 * 1080 - 170) * K, height: 340 * K, centreY: 0.525 * 1080 * K };
-    bandH = b.height / K; bandC = b.centreY / K;
+    // a Severity with a long table result opens the band about its centre so the reading fits inside it
+    bandH = b.height / K + sevGrow; bandC = b.centreY / K;
     scaleEl.style.width = `${win.innerWidth / K}px`;
-    Object.assign(bandEl.style, { top: `${b.top / K}px`, height: `${bandH}px` });
+    Object.assign(bandEl.style, { top: `${b.top / K - sevGrow / 2}px`, height: `${bandH}px` });
     // the Severity's call-out is taller than a verdict's: centred on the band, not hung from its middle
-    Object.assign(big.style, { left: "150px", top: `${bandC - (sevUp ? 128 : 62)}px` });
+    Object.assign(big.style, { left: "150px", top: `${bandC - (sevUp ? (big.offsetHeight || 256) / 2 : 62)}px` });
     applyScale();
   }
   /** Take the Clearing's 2D away at once. */
   function resetBand() {
     drop("band");
     veil(0); bandEl.style.opacity = "0"; bandEl.style.clipPath = "none"; big.style.visibility = "hidden";
-    ghostEl.textContent = ghost; bandEl.classList.remove("is-severity");
-    if (sevUp) { sevUp = false; big.style.top = `${bandC - 62}px`; }
+    ghostEl.textContent = ghost; bandEl.classList.remove("is-severity", ...SEV_TONES);
+    if (sevUp || sevGrow) { sevUp = false; sevGrow = 0; layout(lastBand); }
   }
   const slam = (el, u) => {
     // the Severity lands heavy: in from large, a hair past, then still
@@ -188,7 +206,7 @@ export function createTensionOverlay({ doc = document, motion = () => 1, ghost =
   function miniOut(done = null) {
     drop("mini"); win.clearTimeout(miniT);
     if (mini.style.visibility === "hidden") { done?.(); return; }
-    tween(OVERLAY_TIMING.miniOut * k(), (u) => callOut(mini, u, true), () => done?.(), "mini");
+    tween(OVERLAY_TIMING.miniOut * k(), (u) => callOut(mini, u, true), () => { placePrompt(); done?.(); }, "mini");
   }
 
   layout();
@@ -237,15 +255,22 @@ export function createTensionOverlay({ doc = document, motion = () => 1, ghost =
       }, "band");
     },
     /** The 2D dice tumbling in the call-out (no 3D dice): faces drawn as they turn over. */
-    severityRoll(faces = []) {
-      big.querySelector(".gltn-callout-dice").innerHTML = faces.map((f) => `<span class="gltn-callout-die is-tumbling">${dieSvg(Number.isInteger(f) ? `f${f}` : "", 30)}</span>`).join("");
+    severityRoll(faces = [], size = 30) {
+      big.querySelector(".gltn-callout-dice").innerHTML = diceHtml(faces, size, " is-tumbling");
     },
     /** The dice are at rest: the Severity slams into the call-out. */
     severityResult(call = {}) {
       drop("band");
       veil(VEIL.thrown);
+      // the band takes the Severity's tone: a Trivial one withdraws the red it arrived with
+      bandEl.classList.remove(...SEV_TONES);
+      if (SEV_TONES.includes(call.tone)) bandEl.classList.add(call.tone);
       setCall(big, call);
-      tween(OVERLAY_TIMING.sevResult * k(), (u) => slam(big, u), null, "band");
+      const from = sevGrow, to = Math.max(0, big.offsetHeight + SEV_PAD * 2 - (bandH - sevGrow));
+      tween(OVERLAY_TIMING.sevResult * k(), (u) => {
+        slam(big, u);
+        if (to !== from) { sevGrow = from + (to - from) * cubicOut(u); layout(lastBand); }
+      }, null, "band");
     },
 
     /**
@@ -257,7 +282,7 @@ export function createTensionOverlay({ doc = document, motion = () => 1, ghost =
       onPrompt = act;
       if (at) promptAt = at;
       const sig = model ? JSON.stringify(model) : "";
-      Object.assign(prompt.style, { left: `${promptAt.x}px`, top: `${promptAt.y}px` });
+      placePrompt();
       if (sig === promptSig) return;
       const was = promptSig;
       promptSig = sig;
@@ -280,6 +305,8 @@ export function createTensionOverlay({ doc = document, motion = () => 1, ghost =
         b.type = "button"; b.className = `gltn-prompt-btn is-${a.id}`; b.dataset.promptAct = a.id; b.textContent = a.label;
         row.appendChild(b);
       }
+      promptRoller = model.roller ?? "";
+      syncAsk();
       prompt.classList.toggle("has-actions", !!model.actions?.length);
       prompt.style.visibility = "visible";
       if (!was) tween(OVERLAY_TIMING.promptIn * k(), (u) => callIn(prompt, u, true), null, "prompt");
@@ -306,6 +333,7 @@ export function createTensionOverlay({ doc = document, motion = () => 1, ghost =
       Object.assign(mini.style, { left: `${x}px`, top: `${y}px` });
       setCall(mini, call);
       callIn(mini, 0, true);
+      placePrompt();
       tween(OVERLAY_TIMING.miniIn * k(), (u) => callIn(mini, u, true), null, "mini");
       if (hold == null) return Promise.resolve();
       return new Promise((resolve) => { miniT = win.setTimeout(() => miniOut(resolve), Math.max(0, hold)); });

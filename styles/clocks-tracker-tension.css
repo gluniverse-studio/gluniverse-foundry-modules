@@ -51,6 +51,10 @@
 #glct-hud .gltn-punch { position: absolute; inset: 0; transform-origin: 50% 50%; }
 #glct-hud .gltn-dialbox { position: absolute; inset: 0; transform-origin: 50% 50%; }
 #glct-hud .gltn-dialbox > svg { display: block; overflow: visible; }
+/* the Active Clock changing face: the old face, cloned, turns out over the new one turning in */
+#glct-hud .gltn-dialbox > svg, #glct-hud .gltn-dial-ghost { transform-origin: 50% 50%; }
+#glct-hud .gltn-dial-ghost { position: absolute; inset: 0; pointer-events: none; }
+#glct-hud .gltn-dial-ghost > svg { display: block; overflow: visible; }
 
 /* the heat ladder */
 .gltn-dialbox { --gltn-tone: var(--gltn-ink-6); --gltn-wash: 0%; --gltn-hatchc: var(--gltn-ink-5); --gltn-edgec: var(--gltn-line-strong); }
@@ -266,7 +270,7 @@
 .gltn-fx .gltn-callout { position: absolute; visibility: hidden; transform-origin: 0 50%; }
 .gltn-fx .gltn-callout-eyebrow {
   display: flex; align-items: center; gap: 10px; margin: 0 0 10px 2px; white-space: nowrap;
-  font-size: 15px; font-weight: 700; line-height: 1; letter-spacing: 0.16em; text-transform: uppercase; color: var(--gltn-paper);
+  font-size: max(15px, calc(11px / var(--gltn-k, 1))); font-weight: 700; line-height: 1; letter-spacing: 0.16em; text-transform: uppercase; color: var(--gltn-paper);
 }
 /* the cut, as a tick */
 .gltn-fx .gltn-callout-eyebrow b { display: inline-block; width: 9px; height: 16px; background: var(--gltn-red); clip-path: polygon(46.6% 0, 100% 0, 53.4% 100%, 0 100%); }
@@ -279,7 +283,7 @@
   clip-path: polygon(0 0, 100% 0, calc(100% - var(--gltn-slab-h) * 0.466) 100%, 0 100%);
 }
 .gltn-fx .gltn-callout.is-red .gltn-callout-slab { background: var(--gltn-red); }
-.gltn-fx .gltn-callout-sub { margin: 12px 0 0 2px; min-height: 18px; white-space: nowrap; font-size: 15px; font-weight: 500; line-height: 1.2; color: var(--gltn-dim); }
+.gltn-fx .gltn-callout-sub { margin: 12px 0 0 2px; min-height: 18px; white-space: nowrap; font-size: max(15px, calc(11px / var(--gltn-k, 1))); font-weight: 500; line-height: 1.2; color: var(--gltn-dim); }
 /* the small one: centred under the HUD, over whatever map is there */
 .gltn-fx .gltn-callout.is-mini { transform-origin: 50% 0; display: flex; flex-direction: column; align-items: center; }
 .gltn-fx .gltn-callout.is-mini .gltn-callout-eyebrow { font-size: 11px; margin: 0 0 6px; gap: 7px; }
@@ -293,30 +297,35 @@
 
 /* A Complication's Severity, on the Clearing's band: the band goes red at its
    edges, the word across it is the Complication, and the Severity is the slab,
-   larger than any verdict, in the tone of how bad it is. */
+   larger than any verdict. Its tone climbs with how bad it is, quietest first:
+   Trivial steel, Minor paper, Moderate ember, Severe red. A Trivial Severity
+   withdraws the band's red; only Severe keeps the dice's red under them. */
 .gltn-fx .gltn-band.is-severity { box-shadow: inset 0 2px 0 var(--gltn-red), inset 0 -2px 0 var(--gltn-red); }
 .gltn-fx .gltn-band.is-severity .gltn-band-ghost { color: var(--gltn-red); opacity: 0.09; }
-.gltn-fx .gltn-callout.is-severity { --gltn-sev: var(--gltn-paper); }
-.gltn-fx .gltn-callout.is-severity.sev-minor { --gltn-sev: var(--gltn-amber); }
+.gltn-fx .gltn-band.is-severity.sev-trivial { box-shadow: inset 0 1px 0 var(--gltn-line-strong), inset 0 -1px 0 var(--gltn-line-strong); }
+.gltn-fx .gltn-band.is-severity.sev-trivial .gltn-band-ghost { color: var(--gltn-paper); opacity: 0.05; }
+.gltn-fx .gltn-callout.is-severity { --gltn-sev: var(--gltn-steel); }
+.gltn-fx .gltn-callout.is-severity.sev-minor { --gltn-sev: var(--gltn-paper); }
 .gltn-fx .gltn-callout.is-severity.sev-moderate { --gltn-sev: var(--gltn-ember); }
 .gltn-fx .gltn-callout.is-severity.sev-major { --gltn-sev: var(--gltn-red); }
-.gltn-fx .gltn-callout.is-severity .gltn-callout-slab {
-  --gltn-slab-h: 92px; font-size: 70px; font-weight: 900; letter-spacing: -0.02em; text-transform: uppercase;
-  background: var(--gltn-sev); padding-left: 26px;
-}
+.gltn-fx .gltn-callout.is-severity .gltn-callout-slab { background: var(--gltn-sev); text-transform: uppercase; }
 .gltn-fx .gltn-callout.is-severity .gltn-callout-eyebrow b { background: var(--gltn-sev); }
-.gltn-fx .gltn-callout.is-severity .gltn-callout-sub { font-size: 19px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gltn-text); }
+.gltn-fx .gltn-callout.is-big.is-severity .gltn-callout-slab {
+  --gltn-slab-h: 92px; font-size: 70px; font-weight: 900; letter-spacing: -0.02em; padding-left: 26px;
+}
+.gltn-fx .gltn-callout.is-big.is-severity .gltn-callout-sub { font-size: 19px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gltn-text); }
 .gltn-fx .gltn-callout-dice { display: flex; gap: 8px; margin: 14px 0 0 2px; }
-.gltn-fx .gltn-callout-die { display: block; width: 30px; height: 30px; }
+.gltn-fx .gltn-callout-die { display: block; }
 .gltn-fx .gltn-callout-die > svg { display: block; overflow: visible; }
 .gltn-fx .gltn-callout-die .gltn-die-body { fill: var(--gltn-ink-2); stroke: var(--gltn-sev, var(--gltn-red)); }
 .gltn-fx .gltn-callout-die .gltn-die-pips { fill: var(--gltn-paper); }
 .gltn-fx .gltn-callout-die.is-tumbling { opacity: 0.7; }
 .gltn-fx .gltn-callout-more { margin: 16px 0 0 2px; max-width: 560px; padding-left: 12px; box-shadow: inset 3px 0 0 var(--gltn-sev, var(--gltn-red)); }
 .gltn-fx .gltn-callout-line { white-space: normal; line-height: 1.25; }
-.gltn-fx .gltn-callout-line.is-note { font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gltn-amber); }
-.gltn-fx .gltn-callout-line.is-table { margin-top: 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gltn-faint); }
+.gltn-fx .gltn-callout-line.is-note { font-size: max(13px, calc(11px / var(--gltn-k, 1))); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gltn-amber); }
+.gltn-fx .gltn-callout-line.is-table { margin-top: 6px; font-size: max(13px, calc(11px / var(--gltn-k, 1))); font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gltn-faint); }
 .gltn-fx .gltn-callout-line.is-draw { margin-top: 3px; font-size: 26px; font-weight: 800; color: var(--gltn-paper); }
+.gltn-fx .gltn-callout-line.is-desc { margin-top: 6px; max-width: 560px; font-size: max(19px, calc(11px / var(--gltn-k, 1))); font-weight: 500; line-height: 1.4; color: var(--gltn-dim); text-wrap: pretty; }
 
 /* The waiting Complication: the one piece of the page layers that takes clicks.
    It sizes its own buttons (a .gl-btn takes its type from its host). */
@@ -324,7 +333,7 @@
   position: absolute; transform-origin: 50% 0; transform: translateX(-50%); pointer-events: auto;
   display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 240px; max-width: 360px;
   padding: 10px 12px 11px 14px; background: rgb(var(--gl-tint-dark) / 0.88);
-  border: 1px solid var(--gltn-line-strong); box-shadow: inset 3px 0 0 var(--gltn-red);
+  box-shadow: inset 3px 0 0 var(--gltn-red), inset 0 0 0 1px var(--gltn-line);
   backdrop-filter: blur(var(--gl-blur));
 }
 .gltn-fx .gltn-prompt-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--gltn-red); }
@@ -339,8 +348,17 @@
   clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 100%, 0 100%);
 }
 .gltn-fx .gltn-prompt-btn.is-roll { background: var(--gltn-red); }
-.gltn-fx .gltn-prompt-btn:hover { filter: brightness(1.12); }
-.gltn-fx .gltn-prompt-btn:focus-visible { outline: 1px solid var(--gltn-paper); outline-offset: 2px; }
+.gltn-fx .gltn-prompt-btn:hover { background: var(--gltn-text); }
+.gltn-fx .gltn-prompt-btn.is-roll:hover { background: var(--gltn-ember); }
+/* Ask and Dismiss are second to the throw: hairline ghosts, no slab */
+.gltn-fx .gltn-prompt-btn:is(.is-ask, .is-dismiss) {
+  padding: 0 10px; clip-path: none; background: transparent; color: var(--gltn-text);
+  box-shadow: inset 0 0 0 1px var(--gltn-line-strong);
+}
+.gltn-fx .gltn-prompt-btn:is(.is-ask, .is-dismiss):hover { background: rgb(var(--gl-tint-light) / 0.06); color: var(--gltn-paper); }
+.gltn-fx .gltn-prompt-btn.is-dismiss { margin-left: auto; color: var(--gltn-dim); box-shadow: none; }
+.gltn-fx .gltn-prompt-btn:disabled { opacity: 0.4; cursor: default; background: transparent; }
+.gltn-fx .gltn-prompt-btn:focus-visible, .gltn-fx .gltn-prompt-pick:focus-visible { outline: var(--gl-is-focus-ring); outline-offset: 2px; }
 .gltn-fx .gltn-prompt-pick {
   height: 28px; min-width: 120px; max-width: 180px; padding: 0 6px; font: 600 12px var(--gltn-font);
   color: var(--gltn-text); background: var(--gltn-ink-2); border: 1px solid var(--gltn-line-strong); border-radius: 0;
@@ -439,8 +457,8 @@
 }
 
 /* The Severity card: the slab in the tone of how bad it is, the 2d6 beside its total. */
-.gltn-card.is-severity { --gltn-tone: var(--gltn-paper); }
-.gltn-card.is-severity.sev-minor { --gltn-tone: var(--gltn-amber); }
+.gltn-card.is-severity { --gltn-tone: var(--gltn-steel); }
+.gltn-card.is-severity.sev-minor { --gltn-tone: var(--gltn-paper); }
 .gltn-card.is-severity.sev-moderate { --gltn-tone: var(--gltn-ember); }
 .gltn-card.is-severity.sev-major { --gltn-tone: var(--gltn-red); }
 .gltn-card.is-severity .gltn-card-slab { background: var(--gltn-tone); text-transform: uppercase; }
@@ -448,7 +466,7 @@
 .gltn-card.is-severity .gltn-card-die .gltn-die-body { stroke: var(--gltn-tone); }
 .gltn-card-total { margin-left: 5px; font-size: var(--gl-is-t-meta); font-weight: 750; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gltn-dim); }
 
-.gltn-card-note { margin: 8px 0 0; font-size: var(--gl-is-t-meta); font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gltn-amber); }
+.gltn-card-note { text-wrap: pretty; margin: 8px 0 0; font-size: var(--gl-is-t-meta); font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gltn-amber); }
 
 .gltn-card-result {
   margin: 12px -12px -12px -14px; padding: 9px 12px 11px 14px;
