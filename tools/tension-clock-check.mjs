@@ -334,6 +334,49 @@ const types = (events) => events.map((e) => e.type);
   check(/\[TN_CHAT_FLAG\]: \{ line: true/.test(ctl), "the chat line carries the flag the filter reads");
 }
 
+/* ------------------------------ the chat cards --------------------------- */
+{
+  const CC = await import(new URL("scripts/features/clocks-tracker/tension/chat-card.mjs", ROOT));
+  const lang = { ...JSON.parse(read("lang/tension-clock.en.json")) };
+  const missing = new Set();
+  const t = (k, d) => { if (!(k in lang)) missing.add(k); return String(lang[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => d?.[n] ?? ""); };
+  const base = { call: "risky", clock: "hourly", count: 3, faces: [1, 4, 6], complication: true, severity: "moderate" };
+  const pub = CC.chatCardHtml(base, t);
+  const sealed = CC.chatCardHtml({ ...base, faces: null, sealed: true }, t);
+  const gm = CC.chatCardHtml({ ...base, call: "dangerous", gm: true, result: "<b>R</b>" }, t);
+  const none = CC.chatCardHtml({ ...base, gm: true, result: "" }, t);
+  const safe = CC.chatCardHtml({ ...base, faces: [2, 3, 5], complication: false, severity: null }, t);
+  const single = CC.chatCardHtml({ ...base, count: 1, faces: [5], complication: false, single: true }, t);
+  for (const call of ["risky", "dangerous", "clearing"]) for (const clock of ["hourly", "daily"]) CC.chatCardHtml({ ...base, call, clock, gm: true }, t);
+  check(!missing.size, `the chat cards read keys that are in no lang file: ${[...missing].join(", ")}`);
+  check(/class="gltn-card is-complication/.test(pub) && /gltn-card-die f1 is-lit/.test(pub), "the table's card shows the dice as they landed, the 1 lit");
+  check(!/Moderate/.test(pub) && /Moderate/.test(gm), "the Severity is on the GM's card only");
+  check(/class="gltn-card is-sealed/.test(sealed) && !/gltn-card-die f\d/.test(sealed) && (sealed.match(/is-sealed"/g) ?? []).length === 3,
+    "a secret roll's card draws blank dice, one per die thrown, and no face");
+  check(!/Complication|Moderate|gltn-card-ones/.test(sealed), "a secret roll's card carries no verdict, Severity or count of 1s");
+  check(/gltn-card-tag/.test(gm) && !/gltn-card-tag/.test(pub), "only the GM's card is tagged GM only");
+  check(/<div class="gltn-card-result"><b>R<\/b><\/div>/.test(gm) && /gltn-card-result is-empty/.test(none), "the GM's card prints the table's answer, or asks the GM to narrate");
+  check(!/gltn-card-result/.test(pub) && /gltn-card-note/.test(gm), "the table's answer and the Dangerous note stay on the GM's card");
+  check(/class="gltn-card is-safe/.test(safe) && !/is-lit/.test(safe) && !/gltn-card-ones/.test(safe), "a safe roll is the paper card, nothing lit");
+  check(/not kept/.test(single), "an empty clock's one die says it is not kept");
+  check(!/<script|onerror/i.test(CC.chatCardHtml({ ...base, call: "<script>", clock: "x\" onerror=\"y", severity: "<img>" }, t)), "nothing from the roll reaches the card unescaped");
+  const css = strip(read("styles/clocks-tracker-tension.css"));
+  check(/\.chat-message\.gltn-msg \{[^}]*padding: 0[^}]*background: var\(--gl-is-ink-1\)[^}]*border:/.test(css), "the card takes over its entry: no padding, its own ink and frame");
+  check(/\.chat-message\.gltn-msg \.message-header \{[^}]*position: absolute/.test(css) && /\.chat-message\.gltn-msg \.message-header :is\(\.message-sender, \.flavor-text, \.whisper-to\) \{ display: none; \}/.test(css),
+    "Foundry's header is reduced to its corner (no sender, flavour or whisper line)");
+  check(/\.chat-message\.gltn-msg \.message-content \{[^}]*padding: 0/.test(css), "the content box adds no inset around the card");
+  check(/:where\([^)]*\.gltn-card\) \{/.test(css), "the card is a root of the scoped skin");
+  const mod = strip(read("scripts/features/clocks-tracker/module.js"));
+  check(/tension\?\.line\) \{\s*el\.classList\.add\("gltn-msg"\);\s*hydrateCard\(el\);/.test(mod), "a Tension Clock message is tagged for the takeover and its dice drawn");
+  // Foundry's server strips SVG from a message: the card stores spans, drawn when it renders.
+  check(![pub, sealed, gm].some((h) => /<svg|<path/.test(h)), "a stored card carries no SVG (the server would strip it)");
+  const f1 = CC.dieSvg("gltn-card-die f1 is-lit"), f4 = CC.dieSvg("gltn-card-die f4"), blank = CC.dieSvg("gltn-card-die is-sealed");
+  check(/gltn-die-danger/.test(f1) && /gltn-die-pips/.test(f4) && !/gltn-die-danger/.test(f4), "a drawn 1 is the hazard plate, a 4 its pips");
+  check(!/gltn-die-pips|gltn-die-danger/.test(blank) && /gltn-die-body/.test(blank), "a sealed die is drawn blank");
+  const ctl = read("scripts/features/clocks-tracker/tension/controller.mjs");
+  check((ctl.match(/content: chatCardHtml\(/g) ?? []).length === 2 && !/gltn-line/.test(ctl), "both chat messages are cards");
+}
+
 /* -------------------------- the HUD's promises --------------------------- */
 {
   const hud = strip(read("scripts/features/clocks-tracker/apps/hud.js"));

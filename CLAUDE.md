@@ -359,6 +359,13 @@ every beat fires a `TENSION_HOOKS` hook and plays through `playBeat`, which
 prefers a registered renderer (#205's dice) over the HUD's 2D fallback; a beat
 that bypasses either is missing from the sound and the dice.
 
+**The chat cards are `tension/chat-card.mjs`** (pure), and each takes over its
+whole entry (`gltn-msg`, tagged in `module.js`). Foundry's server strips SVG
+from a message's content, so a stored die is an empty span named for its face
+and `hydrateCard` draws it on render; an SVG written into the content arrives as
+an empty dice row with nothing reported. The Severity and the table's answer are
+on the GM's whispered card only, and the stream login never authors one.
+
 **The 3D dice meet the HUD in one file**, `tension/dice-host.mjs`, and four
 more things fail silently at that seam. **A die counts at CONTACT**, not when
 its beat starts: the bridge holds the dial at its old count

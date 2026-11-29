@@ -11,10 +11,10 @@
 
    Roots: #glct-hud .gltn-host, .gltn-fx (the page layers a roll draws on:
    the Clearing's band and the call-outs, tension/overlay.mjs), .gltn-dialog,
-   .gltn-line.
+   .gltn-card (the chat cards, tension/chat-card.mjs).
    ═══════════════════════════════════════════════════════════════════════════ */
 
-:where(#glct-hud .gltn-host, .gltn-fx, .gltn-dialog, .gltn-line) {
+:where(#glct-hud .gltn-host, .gltn-fx, .gltn-dialog, .gltn-card) {
   --gltn-ink-0: var(--gl-is-ink-0);
   --gltn-ink-1: var(--gl-is-ink-1);
   --gltn-ink-2: var(--gl-is-ink-2);
@@ -295,10 +295,101 @@
 .gltn-dialog .gltn-tablerow { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 8px; }
 .gltn-dialog .gltn-tablerow input { min-height: 30px; }
 
-/* ═══ Chat lines ══════════════════════════════════════════════════════════ */
-.gltn-line { font-size: var(--gl-is-t-body); line-height: 1.4; padding-left: 8px; box-shadow: inset 2px 0 0 var(--gltn-steel); }
-.gltn-line.is-complication { box-shadow: inset 2px 0 0 var(--gltn-red); }
-.gltn-line.is-complication .gltn-verdict { color: var(--gltn-red); font-weight: 700; }
-.gltn-line .gltn-faces { font-family: var(--gltn-num); letter-spacing: 0.1em; }
-.gltn-line .gltn-result { margin-top: 4px; }
-.gltn-line .gltn-result.is-empty { color: var(--gltn-dim); font-style: italic; }
+/* ═══ Chat cards ═════════════════════════════════════════════════════════
+   A card is its whole chat entry (the message is tagged `gltn-msg` from its
+   `tension` flag): Foundry's parchment and frame go, and its header is
+   reduced to the time and the delete control, floating in the card's corner.
+   The card is the HUD's call-out held still: the cut tick, the call, the
+   verdict slab, the dice as they landed (a 1 lit), and on the GM's card the
+   Severity and the table's answer. */
+.chat-message.gltn-msg {
+  position: relative; padding: 0; overflow: hidden;
+  background: var(--gl-is-ink-1); border: 1px solid var(--gl-is-line-strong); border-radius: 0;
+  color: var(--gl-is-text);
+}
+.chat-message.gltn-msg .message-header {
+  position: absolute; top: 0; right: 0; left: auto; width: auto; z-index: 2;
+  margin: 0; padding: 9px 10px 0 0; border: 0; flex: none; line-height: 1;
+}
+.chat-message.gltn-msg .message-header :is(.message-sender, .flavor-text, .whisper-to) { display: none; }
+.chat-message.gltn-msg .message-metadata { margin: 0; gap: 7px; font-size: var(--gl-is-t-meta); color: var(--gl-is-faint); }
+.chat-message.gltn-msg .message-metadata :is(a, button, .message-delete) { color: var(--gl-is-faint); }
+.chat-message.gltn-msg .message-metadata :is(a, button, .message-delete):hover { color: var(--gl-is-red); }
+.chat-message.gltn-msg .message-content { margin: 0; padding: 0; overflow: visible; }
+
+.gltn-card {
+  --gltn-tone: var(--gltn-steel);
+  position: relative; padding: 10px 12px 12px 14px;
+  font-family: var(--gltn-font); font-size: var(--gl-is-t-body); line-height: 1.3; color: var(--gltn-text);
+  box-shadow: inset 3px 0 0 var(--gltn-tone);
+}
+.gltn-card.is-complication {
+  --gltn-tone: var(--gltn-red);
+  background: linear-gradient(100deg, color-mix(in oklab, var(--gltn-red) 16%, transparent), transparent 62%);
+}
+.gltn-card.is-sealed {
+  --gltn-tone: var(--gltn-ink-6);
+  background: repeating-linear-gradient(-55deg, rgb(var(--gl-tint-light) / 0.035) 0 1px, transparent 1px 7px);
+}
+
+.gltn-card-head {
+  display: flex; align-items: center; gap: 7px; padding-right: 66px; white-space: nowrap;
+  font-size: var(--gl-is-t-meta); font-weight: 700; line-height: 1; letter-spacing: 0.16em; text-transform: uppercase;
+}
+/* the cut, as a tick */
+.gltn-card-tick { flex: none; width: 7px; height: 12px; background: var(--gltn-tone); clip-path: polygon(46.6% 0, 100% 0, 53.4% 100%, 0 100%); }
+.gltn-card.is-safe .gltn-card-tick { background: var(--gltn-paper); }
+.gltn-card-name { color: var(--gltn-paper); }
+.gltn-card-tag {
+  flex: none; padding: 3px 7px 3px 6px; letter-spacing: 0.12em; color: var(--gltn-on); background: var(--gltn-amber);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+}
+
+.gltn-card-call {
+  display: flex; flex-wrap: wrap; gap: 0 6px; margin: 9px 0 7px;
+  font-size: var(--gl-is-t-meta); font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gltn-dim);
+}
+.gltn-card-call span + span::before { content: "·"; margin-right: 6px; color: var(--gltn-faint); }
+
+.gltn-card-verdict { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.gltn-card-slab {
+  --gltn-slab-h: 30px;
+  display: inline-block; height: var(--gltn-slab-h); line-height: var(--gltn-slab-h); white-space: nowrap;
+  padding: 0 calc(var(--gltn-slab-h) * 0.466 + 12px) 0 10px;
+  background: var(--gltn-paper); color: var(--gltn-on);
+  font-size: var(--gl-is-t-display); font-weight: 800; font-stretch: 112%; letter-spacing: -0.015em;
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--gltn-slab-h) * 0.466) 100%, 0 100%);
+}
+.gltn-card.is-complication .gltn-card-slab { background: var(--gltn-red); }
+.gltn-card.is-sealed .gltn-card-slab { background: var(--gltn-ink-4); color: var(--gltn-dim); font-weight: 700; }
+.gltn-card-sev { font-size: var(--gl-is-t-title); font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gltn-red); }
+
+.gltn-card-dice { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 11px; }
+.gltn-card-die { display: block; flex: none; width: 26px; height: 26px; }
+.gltn-card-die > svg { display: block; overflow: visible; }
+.gltn-card-die .gltn-die-body { fill: var(--gltn-ink-3); }
+.gltn-card-die.is-lit .gltn-die-body { fill: color-mix(in oklab, var(--gltn-red) 26%, var(--gltn-ink-1)); stroke: var(--gltn-red); }
+.gltn-card-die.is-lit .gltn-die-rim { stroke: var(--gltn-red); opacity: 1; }
+.gltn-card-die.is-lit .gltn-die-pips { fill: var(--gltn-red); }
+.gltn-card-die.is-lit .gltn-die-danger { fill: var(--gltn-paper); }
+.gltn-card-die.is-lit { filter: drop-shadow(0 0 5px color-mix(in oklab, var(--gltn-red) 65%, transparent)); }
+.gltn-card-die.is-sealed .gltn-die-body { fill: var(--gltn-ink-2); }
+.gltn-card-die.is-sealed .gltn-die-rim { stroke-dasharray: 3 2; opacity: 0.55; }
+.gltn-card-aside { margin-left: 5px; font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gltn-faint); }
+.gltn-card-ones {
+  margin-left: 5px; font-size: var(--gl-is-t-meta); font-weight: 750; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gltn-red);
+}
+
+.gltn-card-note { margin: 8px 0 0; font-size: var(--gl-is-t-meta); font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gltn-amber); }
+
+.gltn-card-result {
+  margin: 12px -12px -12px -14px; padding: 9px 12px 11px 14px;
+  background: var(--gltn-ink-0); border-top: 1px solid var(--gltn-line); box-shadow: inset 3px 0 0 var(--gltn-tone);
+}
+.gltn-card-result.is-empty { font-style: italic; color: var(--gltn-dim); }
+.gltn-card-table { display: block; margin-bottom: 4px; font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gltn-faint); }
+.gltn-card-draw { display: block; font-size: var(--gl-is-t-title); font-weight: 750; color: var(--gltn-text); }
+.gltn-card-draw + .gltn-card-table { margin-top: 10px; }
+.gltn-card-desc { margin-top: 4px; font-size: var(--gl-is-t-body); line-height: 1.45; color: var(--gltn-dim); }
+.gltn-card-desc p { margin: 0 0 5px; }
+.gltn-card-desc p:last-child { margin-bottom: 0; }

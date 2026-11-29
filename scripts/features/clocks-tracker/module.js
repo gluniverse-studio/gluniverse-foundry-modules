@@ -23,6 +23,7 @@ import { Tension } from "./tension/controller.mjs";
 import { registerTensionSettings } from "./tension/settings.mjs";
 import { registerTensionRenderer } from "./tension/renderer.mjs";
 import { TENSION_HOOKS } from "./tension/const.mjs";
+import { hydrateCard } from "./tension/chat-card.mjs";
 
 function setting(key, fallback) {
   try { return game.settings.get(MODULE_ID, key); } catch { return fallback; }
@@ -233,6 +234,11 @@ function tagPoolMessage(message, html) {
   const flags = message?.flags?.[MODULE_ID]?.ct;
   if (flags?.poolRoll) el.classList.add("glct-pool-msg");
   if (flags?.weatherCard) el.classList.add("glct-weather-msg");
+  // A Tension Clock card takes over its whole entry (styles/clocks-tracker-tension.css).
+  if (message?.flags?.[MODULE_ID]?.tension?.line) {
+    el.classList.add("gltn-msg");
+    hydrateCard(el);
+  }
 }
 
 // v13+ scene controls: controls/tools are keyed objects; handlers use onChange.

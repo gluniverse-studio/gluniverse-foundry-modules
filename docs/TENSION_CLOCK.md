@@ -86,9 +86,19 @@ from Angry's names; old custom shift names are dropped with a one-time notice to
 - **Complications**: every screen calls *Complication* and lights the 1s. The GM alone
   gets the result of a linked RollTable, one per Severity (world defaults, overridable
   per scene); with none linked the GM narrates.
-- **Chat**: after the dice settle, one public line records the roll (how many dice,
-  *Complication* or *Safe, for now*); the RollTable result is whispered to the GM. The
-  line is off by default on the stream overlay, which already shows the throw.
+- **Chat**: after the dice settle, one public card records the roll: the call, the dice
+  as they landed (a 1 lit as the hazard plate) and the verdict, *Complication* or *Safe,
+  for now*. Under the secret roll its dice are blank and it says only *Rolled in secret*.
+  A second card, tagged GM only, is whispered to the GMs who see the truth: the faces,
+  the Severity and the RollTable's answer. The card is off by default on the stream
+  overlay, which already shows the throw.
+- **The cards** (`tension/chat-card.mjs`, pure) are the HUD's call-out held still, and each
+  takes over its whole chat entry: the message is tagged `gltn-msg` from its `tension`
+  flag, and `styles/clocks-tracker-tension.css` drops Foundry's parchment and frame and
+  floats the time and delete control in the card's corner. Foundry's server strips SVG
+  from a message, so a die is stored as an empty span named for its face (`f1`–`f6`,
+  `is-sealed`) and drawn from the dial's glyph when the message renders (`hydrateCard`).
+  The Severity, the table and the Dangerous note are on the GM's card only.
 - **Reload or late join** shows the clock as it stands; a throw in progress is never
   replayed.
 
@@ -272,7 +282,7 @@ Choices the rules above leave open, as built:
   are not counted against it.
 - **Under the secret roll** no rolled face reaches the world setting: the players' copy of a
   roll is sealed (no faces, no Complication), GMs get the faces in their own copy, and the
-  public chat line says the dice were rolled in secret. After a reload a GM sees the seated
+  public chat card says the dice were rolled in secret. After a reload a GM sees the seated
   dice without their rolled faces.
 - An event marks the Daily face only when it names a Watch (`watch` on the event, its index
   or key); one without is a tab.
