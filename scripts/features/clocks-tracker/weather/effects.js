@@ -1,6 +1,6 @@
 /**
- * WeatherEffect — the live weather (and delving atmosphere) inside a host
- * element: the HUD bar's left edge, its delving edge, the weather window's hero
+ * WeatherEffect — the live weather inside a host
+ * element: the HUD bar's left edge, the weather window's hero
  * and the editors' previews.
  *
  * What it draws is decided by the pure model (`fx/looks.mjs`) and drawn by
@@ -368,6 +368,3 @@ export class WeatherEffect {
     this.canvas = null; this.ctx = null; this._ro = null; this.surface = null;
   }
 }
-
-/** Neutral alias: the delving HUD renders its atmospheres through it too. */
-export { WeatherEffect as EffectField };

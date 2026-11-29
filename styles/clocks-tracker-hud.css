@@ -6,17 +6,15 @@
    aliased as `--glct-*` on the feature's own roots and never on :root. The bar
    is a black slab with paper type; hue appears only where it means something:
    amber for an event, green for a goal, red for a deadline or ominous weather,
-   info blue for the weather walk's start. A weather or delve tint is the GM's
-   own data (each condition's colour) and is read only where it names that
-   condition. Motion comes from the suite (`--gl-d-*`, `--gl-ease*`); every
-   keyframe is prefixed `glct-` (or `wx-` / `dx-`, the feature's older prefixes).
+   info blue for the weather walk's start. A weather tint is the GM's own data
+   (each condition's colour) and is read only where it names that condition.
+   Motion comes from the suite (`--gl-d-*`, `--gl-ease*`); every keyframe is
+   prefixed `glct-` (or `wx-`, the feature's older prefix).
 
    Roots (every rule below sits under one of them): #glct-hud, #glct-weather-hud,
    the framed apps (.glct-calendar, .glct-events, .glct-caledit, .glct-settime,
-   .glct-wxeditor, .glct-delveditor-app), the chat cards (.glct-chatcard) and the
-   delve context menu (.glct-delve-ctx). The weather and delving sheets
-   (clocks-tracker-weather.css, clocks-tracker-delving.css) read the tokens set
-   here. Resource Trackers has its own skin (.glct-trk-skin, ADR 0004).
+   .glct-wxeditor) and the chat cards (.glct-chatcard). The weather sheet
+   (clocks-tracker-weather.css) reads the tokens set here. Resource Trackers has its own skin (.glct-trk-skin, ADR 0004).
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* :where() keeps the declarations at zero specificity, so a class that means
@@ -24,7 +22,7 @@
    the same element. An :is() here takes the specificity of #glct-hud and wins
    over every one of those, silently. */
 :where(#glct-hud, #glct-weather-hud, .glct-calendar, .glct-events, .glct-caledit, .glct-settime,
-    .glct-wxeditor, .glct-delveditor-app, .glct-chatcard, .glct-delve-ctx) {
+    .glct-wxeditor, .glct-chatcard) {
   /* the neutral ramp, leaning black */
   --glct-ink-0: var(--gl-is-ink-0);
   --glct-ink-1: var(--gl-is-ink-1);
@@ -64,7 +62,7 @@
   --glct-tone: var(--glct-paper);
 }
 :is(#glct-hud, #glct-weather-hud, .glct-calendar, .glct-events, .glct-caledit, .glct-settime,
-    .glct-wxeditor, .glct-delveditor-app, .glct-chatcard, .glct-delve-ctx) {
+    .glct-wxeditor, .glct-chatcard) {
   font-family: var(--glct-font);
   color: var(--glct-text);
   -webkit-font-smoothing: antialiased;
@@ -78,9 +76,9 @@
    where the property is declared, so it is declared on every element under the
    roots: an element that sets --glct-k gets its own cut, not the root's. */
 :where(#glct-hud, #glct-weather-hud, .glct-calendar, .glct-events, .glct-caledit, .glct-settime,
-    .glct-wxeditor, .glct-delveditor-app, .glct-chatcard, .glct-delve-ctx),
+    .glct-wxeditor, .glct-chatcard),
 :where(#glct-hud, #glct-weather-hud, .glct-calendar, .glct-events, .glct-caledit, .glct-settime,
-    .glct-wxeditor, .glct-delveditor-app, .glct-chatcard, .glct-delve-ctx) * {
+    .glct-wxeditor, .glct-chatcard) * {
   --glct-chamfer: polygon(0 0, 100% 0, 100% calc(100% - var(--glct-k, 5px)), calc(100% - var(--glct-k, 5px)) 100%, 0 100%);
 }
 
@@ -105,7 +103,7 @@
 /* ═══ The bar ══════════════════════════════════════════════════════════════
    A black slab with the cut on its lower right. Its float shadow lives on
    .bar-frame::before, a static layer under the bar: a filter on .bar would be
-   re-rasterised every frame the weather and delve canvases paint. */
+   re-rasterised every frame the weather canvas paints. */
 #glct-hud .bar {
   --glct-k: var(--glct-cut-lg);
   position: relative; overflow: hidden; isolation: isolate;
@@ -173,30 +171,36 @@
 #glct-hud .date .dline { display: flex; align-items: center; gap: 7px; }
 #glct-hud .date .mo { font-size: var(--gl-is-t-meta); font-weight: 500; line-height: 1.1; color: var(--glct-dim); white-space: nowrap; }
 
-/* Day-quarter tracker under the clock: four squares; past solid, future hollow,
-   the current one a plate carrying the watch name over a paper progress rule. */
-#glct-hud .shifts { display: flex; gap: 4px; align-items: center; justify-content: center; }
-#glct-hud .shifts .s {
+/* The day under the clock: six Watch squares from Dawn; past solid, future
+   hollow, the current one a plate carrying the Watch name and its Light over a
+   paper progress rule. */
+#glct-hud .watches { display: flex; gap: 4px; align-items: center; justify-content: center; }
+#glct-hud .watches .s {
   width: 9px; height: 9px; box-shadow: inset 0 0 0 1.5px var(--glct-ink-6); background: transparent;
   position: relative; overflow: hidden;
   transition: width var(--gl-d-glide) var(--gl-pop), height var(--gl-d-move) var(--gl-ease),
     padding var(--gl-d-move) var(--gl-ease), background-color var(--gl-d-move) var(--gl-ease), box-shadow var(--gl-d-move) var(--gl-ease);
 }
-#glct-hud .shifts .s.done { background: var(--glct-steel); box-shadow: none; }
-#glct-hud .shifts .s.on {
-  --shift-pad-x: 8px;
-  display: inline-flex; align-items: center; justify-content: center; width: auto; height: 17px;
-  padding: 0 var(--shift-pad-x) 1px; background: var(--glct-ink-3); box-shadow: inset 0 0 0 1px var(--glct-line-strong);
+#glct-hud .watches .s.done { background: var(--glct-steel); box-shadow: none; }
+#glct-hud .watches .s.on {
+  --watch-pad-x: 8px;
+  --watch-gap: 5px;
+  display: inline-flex; gap: var(--watch-gap); align-items: center; justify-content: center; width: auto; height: 17px;
+  padding: 0 var(--watch-pad-x) 1px; background: var(--glct-ink-3); box-shadow: inset 0 0 0 1px var(--glct-line-strong);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%);
 }
-#glct-hud .shifts .s.on::after {
+#glct-hud .watches .s.on::after {
   content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: var(--fill, 0%); z-index: 0;
   background: var(--glct-paper); transition: width var(--gl-d-move) var(--gl-ease);
 }
-#glct-hud .shifts .s-name { display: none; }
-#glct-hud .shifts .s.on .s-name {
+#glct-hud .watches :is(.s-name, .s-light) { display: none; }
+#glct-hud .watches .s.on .s-name {
   display: inline-block; position: relative; z-index: 1; line-height: 1;
   font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; color: var(--glct-text);
+}
+#glct-hud .watches .s.on .s-light {
+  display: inline-block; position: relative; z-index: 1; line-height: 1;
+  font-size: var(--gl-is-t-meta); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; color: var(--glct-faint);
 }
 /* the moon is a pictogram: a paper disc with an ink shadow sliding across it */
 #glct-hud .moon {
@@ -323,7 +327,7 @@
 #glct-hud .hud-root.kind-deadline .goal-ic { display: none; }
 #glct-hud .hud-root.kind-deadline .dl-ic { display: inline-block; }
 /* watch-mode minitime takes the tone too */
-#glct-hud .hud-root.mission.shift-mode .shift-hero .mt-rem { color: var(--mission); }
+#glct-hud .hud-root.mission.watch-mode .watch-hero .mt-rem { color: var(--mission); }
 
 /* ═══ Event tabs ════════════════════════════════════════════════════════════
    Above the bar's left edge, so a readout never widens the main row. An event is
@@ -401,9 +405,9 @@
 }
 #glct-hud .pill .pd { font-size: var(--gl-is-t-meta); color: var(--glct-dim); white-space: nowrap; }
 /* watch mode hides the clock; the watch name takes its size and the pie fills out */
-#glct-hud .hud-root.shift-mode .pill .pw { font-size: var(--gl-is-t-display); font-weight: 750; letter-spacing: -0.01em; line-height: 1.05; }
-#glct-hud .hud-root.shift-mode .pring .ring .pie { transform-box: view-box; transform-origin: center; transform: scale(1.5); }
-/* the dual ring: an inner 4-quadrant watch pie + outer stretch squares (hour-gapped) */
+#glct-hud .hud-root.watch-mode .pill .pw { font-size: var(--gl-is-t-display); font-weight: 750; letter-spacing: -0.01em; line-height: 1.05; }
+#glct-hud .hud-root.watch-mode .pring .ring .pie { transform-box: view-box; transform-origin: center; transform: scale(1.5); }
+/* the dual ring: an inner six-Watch pie (Midday up) + outer stretch squares (hour-gapped) */
 #glct-hud .pring { display: inline-flex; align-items: center; justify-content: center; }
 #glct-hud .ring { display: block; overflow: visible; }
 #glct-hud .ring .pie { fill: var(--glct-ink-3); stroke: var(--glct-line-strong); stroke-width: 0.4; transition: fill var(--gl-d-glide) var(--gl-ease); }
@@ -415,50 +419,51 @@
 }
 
 /* ═══ Watch display mode ════════════════════════════════════════════════════
-   The clock, meter and watch strip step aside and the 4-quadrant dial promotes
-   the current watch. game.time still advances in stretches underneath. */
-#glct-hud .shift-hero { display: none; flex-direction: row; align-items: center; gap: 12px; padding: 2px 18px; }
-#glct-hud .hud-root.shift-mode .shift-hero { display: flex; }
-#glct-hud .hud-root.shift-mode .main { height: 54px; min-height: 0; }
-#glct-hud .hud-root.shift-mode .clock-cell,
-#glct-hud .hud-root.shift-mode .meter,
-#glct-hud .hud-root.shift-mode .watch { display: none; }
-#glct-hud .shift-hero .sdial svg { display: block; overflow: visible; }
-#glct-hud .shift-hero .sinfo { display: flex; flex-direction: column; gap: 2px; }
-#glct-hud .shift-hero .name { font-size: 17px; font-weight: 750; letter-spacing: -0.01em; white-space: nowrap; line-height: 1.1; color: var(--glct-text); }
-#glct-hud .shift-hero .row { display: flex; align-items: center; gap: 8px; margin-top: 0; }
-#glct-hud .shift-hero .of { font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glct-faint); }
+   The clock, meter and Watch strip step aside and the six-Watch dial promotes
+   the current Watch. game.time still advances in stretches underneath. */
+#glct-hud .watch-hero { display: none; flex-direction: row; align-items: center; gap: 12px; padding: 2px 18px; }
+#glct-hud .hud-root.watch-mode .watch-hero { display: flex; }
+#glct-hud .hud-root.watch-mode .main { height: 54px; min-height: 0; }
+#glct-hud .hud-root.watch-mode .clock-cell,
+#glct-hud .hud-root.watch-mode .meter { display: none; }
+#glct-hud .watch-hero .sdial svg { display: block; overflow: visible; }
+#glct-hud .watch-hero .sinfo { display: flex; flex-direction: column; gap: 2px; }
+#glct-hud .watch-hero .name { font-size: 17px; font-weight: 750; letter-spacing: -0.01em; white-space: nowrap; line-height: 1.1; color: var(--glct-text); }
+#glct-hud .watch-hero .row { display: flex; align-items: center; gap: 8px; margin-top: 0; }
+#glct-hud .watch-hero .of { font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glct-faint); }
 /* GM-only compact time readout: the exact clock + a slim stretch-progress rule */
-#glct-hud .shift-hero .minitime { display: flex; align-items: center; gap: 6px; margin-top: 1px; }
-#glct-hud .shift-hero .mt-clock { font-family: var(--glct-num); font-variant-numeric: tabular-nums; font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--glct-dim); }
-#glct-hud .shift-hero .mt-bar { position: relative; width: 46px; height: 3px; background: var(--glct-ink-5); overflow: hidden; }
-#glct-hud .shift-hero .mt-bar i { position: absolute; inset: 0; width: 0; background: var(--glct-paper); transition: width var(--gl-d-glide) var(--gl-pop); }
-#glct-hud .shift-hero .mt-rem { font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--glct-faint); white-space: nowrap; }
+#glct-hud .watch-hero .minitime { display: flex; align-items: center; gap: 6px; margin-top: 1px; }
+#glct-hud .watch-hero .mt-clock { font-family: var(--glct-num); font-variant-numeric: tabular-nums; font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--glct-dim); }
+#glct-hud .watch-hero .mt-bar { position: relative; width: 46px; height: 3px; background: var(--glct-ink-5); overflow: hidden; }
+#glct-hud .watch-hero .mt-bar i { position: absolute; inset: 0; width: 0; background: var(--glct-paper); transition: width var(--gl-d-glide) var(--gl-pop); }
+#glct-hud .watch-hero .mt-rem { font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--glct-faint); white-space: nowrap; }
 
-/* the dial reuses the pie: faded past quadrants, a sweeping pointer */
+/* the dial reuses the pie: Watches since Dawn faded, a sweeping pointer */
 #glct-hud .sdial .pie { transform-box: view-box; transform-origin: 20px 20px; }
 #glct-hud .ring .pie.done { fill: var(--glct-ink-6); }
 #glct-hud .ring .pie.lit { animation: glct-quadpop var(--gl-d-glide) var(--gl-pop); }
 @keyframes glct-quadpop { 0% { fill: var(--glct-text); } 100% {} }
 #glct-hud .ring .marker { fill: var(--glct-paper); }
 #glct-hud .dialptr { transition: transform var(--gl-d-reveal) var(--gl-pop); }
-#glct-hud .hud-root.shift-mode .ring .sq { display: none; }
-#glct-hud .hud-root.shift-mode .pill .pc { display: none; }
+#glct-hud .hud-root.watch-mode .ring .sq { display: none; }
+#glct-hud .hud-root.watch-mode .pill .pc { display: none; }
 /* fine controls stay usable but step back in watch mode */
-#glct-hud .hud-root.shift-mode .gmdock .c[data-step="stretch"],
-#glct-hud .hud-root.shift-mode .gmdock .c[data-step="hour"] { opacity: 0.4; }
+#glct-hud .hud-root.watch-mode .gmdock .c[data-step="stretch"],
+#glct-hud .hud-root.watch-mode .gmdock .c[data-step="hour"] { opacity: 0.4; }
 
 /* Mode-swap entrance: the appearing side eases in under the sweep. */
-#glct-hud .hud-root.mode-swap.shift-mode .shift-hero { animation: glct-heroIn var(--gl-d-glide) var(--gl-pop); }
-#glct-hud .hud-root.mode-swap:not(.shift-mode) .clock-cell,
-#glct-hud .hud-root.mode-swap:not(.shift-mode) .meter { animation: glct-heroIn var(--gl-d-glide) var(--gl-pop); }
+#glct-hud .hud-root.mode-swap.watch-mode .watch-hero { animation: glct-heroIn var(--gl-d-glide) var(--gl-pop); }
+#glct-hud .hud-root.mode-swap:not(.watch-mode) .clock-cell,
+#glct-hud .hud-root.mode-swap:not(.watch-mode) .meter { animation: glct-heroIn var(--gl-d-glide) var(--gl-pop); }
 @keyframes glct-heroIn { 0% { opacity: 0; transform: translateY(5px) scale(0.95); } 100% { opacity: 1; transform: none; } }
-#glct-hud .hud-root.mode-swap.shift-mode .sdial .pie { animation: glct-dialIn var(--gl-d-glide) both var(--gl-pop); }
-#glct-hud .hud-root.mode-swap.shift-mode .sdial .pie:nth-child(1) { animation-delay: var(--gl-d-flash); }
-#glct-hud .hud-root.mode-swap.shift-mode .sdial .pie:nth-child(2) { animation-delay: var(--gl-d-flash); }
-#glct-hud .hud-root.mode-swap.shift-mode .sdial .pie:nth-child(3) { animation-delay: var(--gl-d-tap); }
-#glct-hud .hud-root.mode-swap.shift-mode .sdial .pie:nth-child(4) { animation-delay: var(--gl-d-quick); }
-#glct-hud .hud-root.mode-swap.shift-mode .sdial .dialptr { animation: glct-ptrIn var(--gl-d-glide) var(--gl-d-quick) both var(--gl-ease); }
+#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie { animation: glct-dialIn var(--gl-d-glide) both var(--gl-pop); }
+#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie:nth-child(1) { animation-delay: var(--gl-d-flash); }
+#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie:nth-child(2) { animation-delay: var(--gl-d-flash); }
+#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie:nth-child(3) { animation-delay: var(--gl-d-tap); }
+#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie:nth-child(4) { animation-delay: var(--gl-d-tap); }
+#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie:nth-child(5),
+#glct-hud .hud-root.mode-swap.watch-mode .sdial .pie:nth-child(6) { animation-delay: var(--gl-d-quick); }
+#glct-hud .hud-root.mode-swap.watch-mode .sdial .dialptr { animation: glct-ptrIn var(--gl-d-glide) var(--gl-d-quick) both var(--gl-ease); }
 @keyframes glct-dialIn { 0% { opacity: 0; transform: scale(0.4); } 100% { opacity: 1; transform: scale(1); } }
 @keyframes glct-ptrIn { 0% { opacity: 0; } 60% { opacity: 0; } 100% { opacity: 1; } }
 
@@ -466,21 +471,21 @@
    The calendar, the editors and the time dialogs. Foundry styles the frame and
    every control at element level, so the frame, the fields and the buttons are
    restated here; every control is sized by this sheet. */
-.application:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor, .glct-delveditor-app) {
+.application:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor) {
   background: var(--glct-ink-1);
   border: 1px solid var(--glct-line-strong);
   border-radius: 0;
   box-shadow: 0 24px 60px var(--glct-shade), 0 0 0 1px rgb(var(--gl-tint-dark) / 0.5);
 }
-.application:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor, .glct-delveditor-app) > .window-header {
+.application:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor) > .window-header {
   background: var(--glct-ink-0);
   border-bottom: 1px solid var(--glct-line);
   color: var(--glct-dim);
 }
-.application:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor, .glct-delveditor-app) > .window-header .window-title {
+.application:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor) > .window-header .window-title {
   font-family: var(--glct-font); font-size: var(--gl-is-t-body); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
 }
-.application:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor, .glct-delveditor-app) > .window-content {
+.application:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor) > .window-content {
   background: none; color: var(--glct-text); font-size: var(--gl-is-t-body);
 }
 .application:is(.glct-settime, .glct-events) .form-footer button {
@@ -488,7 +493,7 @@
 }
 
 /* fields: a void well with a strong hairline, square, 32px */
-:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor, .glct-delveditor-app, .glct-evform, .glct-mission)
+:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor, .glct-evform, .glct-mission)
   :is(input[type="text"], input[type="number"], input:not([type]), select, textarea) {
   min-height: 32px; height: auto; margin: 0; padding: 0 9px;
   background: var(--glct-ink-0); color: var(--glct-text);
@@ -496,25 +501,25 @@
   font-family: var(--glct-font); font-size: var(--gl-is-t-body); font-weight: 500;
   transition: box-shadow var(--gl-d-quick) var(--gl-ease);
 }
-:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor, .glct-delveditor-app, .glct-evform, .glct-mission)
+:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor, .glct-evform, .glct-mission)
   :is(input[type="text"], input[type="number"], input:not([type]), select, textarea):hover { box-shadow: inset 0 0 0 1px var(--glct-faint); }
-:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor, .glct-delveditor-app, .glct-evform, .glct-mission)
+:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor, .glct-evform, .glct-mission)
   :is(input, select, textarea, button):focus-visible { outline: var(--gl-is-focus-ring); outline-offset: var(--gl-is-focus-offset); box-shadow: inset 0 0 0 1px var(--glct-line-strong); }
-:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor, .glct-delveditor-app, .glct-evform, .glct-mission) textarea {
+:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor, .glct-evform, .glct-mission) textarea {
   padding: 7px 9px; line-height: 1.4; resize: vertical;
 }
-:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor, .glct-delveditor-app, .glct-evform, .glct-mission) input[type="checkbox"] {
+:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor, .glct-evform, .glct-mission) input[type="checkbox"] {
   accent-color: var(--glct-paper);
 }
-:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor, .glct-delveditor-app, .glct-evform, .glct-mission) label {
+:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor, .glct-evform, .glct-mission) label {
   font-size: var(--gl-is-t-body); font-weight: 600; color: var(--glct-dim);
 }
-:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor, .glct-delveditor-app, .glct-evform, .glct-mission) ::selection {
+:is(.glct-calendar, .glct-events, .glct-caledit, .glct-settime, .glct-wxeditor, .glct-evform, .glct-mission) ::selection {
   background: var(--glct-paper); color: var(--glct-on);
 }
 
 /* buttons: raised slate, the control type, the small cut; a primary is paper */
-:is(.glct-calendar, .glct-events, .glct-caledit, .glct-wxeditor, .glct-delveditor-app) button:not(.header-control) {
+:is(.glct-calendar, .glct-events, .glct-caledit, .glct-wxeditor) button:not(.header-control) {
   --glct-k: var(--glct-cut-sm);
   appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   width: auto; height: 32px; min-height: 0; margin: 0; padding: 0 12px;
@@ -525,16 +530,16 @@
   transition: background-color var(--gl-d-brisk) var(--gl-ease), color var(--gl-d-brisk) var(--gl-ease),
     translate var(--gl-d-brisk) var(--gl-ease), scale var(--gl-d-tap) var(--gl-ease);
 }
-:is(.glct-calendar, .glct-events, .glct-caledit, .glct-wxeditor, .glct-delveditor-app) button:not(.header-control):hover:not(:disabled) {
+:is(.glct-calendar, .glct-events, .glct-caledit, .glct-wxeditor) button:not(.header-control):hover:not(:disabled) {
   background: var(--glct-ink-4); translate: 0 var(--gl-lift);
 }
-:is(.glct-calendar, .glct-events, .glct-caledit, .glct-wxeditor, .glct-delveditor-app) button:not(.header-control):active:not(:disabled) { scale: var(--gl-is-press); }
-:is(.glct-calendar, .glct-events, .glct-caledit, .glct-wxeditor, .glct-delveditor-app) button:not(.header-control):disabled { opacity: var(--gl-is-disabled); cursor: default; }
-:is(.glct-calendar, .glct-events, .glct-caledit, .glct-wxeditor, .glct-delveditor-app) button:not(.header-control) i { font-size: var(--gl-is-t-meta); }
-:is(.glct-calendar, .glct-events, .glct-caledit, .glct-wxeditor, .glct-delveditor-app) :is(.ced-save, .wxe-save, .cd-add, .primary) {
+:is(.glct-calendar, .glct-events, .glct-caledit, .glct-wxeditor) button:not(.header-control):active:not(:disabled) { scale: var(--gl-is-press); }
+:is(.glct-calendar, .glct-events, .glct-caledit, .glct-wxeditor) button:not(.header-control):disabled { opacity: var(--gl-is-disabled); cursor: default; }
+:is(.glct-calendar, .glct-events, .glct-caledit, .glct-wxeditor) button:not(.header-control) i { font-size: var(--gl-is-t-meta); }
+:is(.glct-calendar, .glct-events, .glct-caledit, .glct-wxeditor) :is(.ced-save, .wxe-save, .cd-add, .primary) {
   background: var(--glct-paper) !important; color: var(--glct-on) !important; box-shadow: none !important;
 }
-:is(.glct-calendar, .glct-events, .glct-caledit, .glct-wxeditor, .glct-delveditor-app) :is(.ced-save, .wxe-save, .cd-add, .primary):hover:not(:disabled) {
+:is(.glct-calendar, .glct-events, .glct-caledit, .glct-wxeditor) :is(.ced-save, .wxe-save, .cd-add, .primary):hover:not(:disabled) {
   background: var(--glct-text) !important;
 }
 
@@ -655,9 +660,10 @@
 .glct-caledit .ced-hint { color: var(--glct-dim); font-size: var(--gl-is-t-body); line-height: 1.4; margin: 0; }
 .glct-caledit textarea[name=calendarJson] { width: 100%; font-family: var(--glct-num); font-size: var(--gl-is-t-body); padding: 9px; }
 .glct-caledit .ced-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
-.glct-shiftedit .sne-row { gap: 10px; }
-.glct-shiftedit .sne-num { flex: none; width: 22px; font-family: var(--glct-num); font-variant-numeric: tabular-nums; color: var(--glct-faint); text-align: center; }
-.glct-shiftedit .sne-row input { flex: 1; }
+.glct-watchedit .wne-row { gap: 10px; }
+.glct-watchedit .wne-span { flex: none; width: 46px; font-family: var(--glct-num); font-variant-numeric: tabular-nums; color: var(--glct-faint); }
+.glct-watchedit .wne-row input { flex: 1; }
+.glct-watchedit .wne-light { flex: none; width: 68px; font-size: var(--gl-is-t-meta); letter-spacing: 0.08em; text-transform: uppercase; color: var(--glct-faint); }
 
 /* the module configuration tree */
 .glct-modcfg .glct-modcfg-body { gap: 6px; }
@@ -684,7 +690,7 @@
 .glct .cell.date.feat-noclick { cursor: default; }
 .glct .cell.date.feat-noclick .datestack { cursor: default; }
 
-/* ═══ Chat cards (weather, delve) ═══════════════════════════════════════════
+/* ═══ Chat cards (weather) ══════════════════════════════════════════════════
    Full-bleed in the message so the card is the message body, not a plate
    nested in Foundry's own frame. Each card carries its tone on its left edge. */
 .glct-chatcard {
@@ -725,8 +731,8 @@
    a red/blue channel split; the bar keeps no colour that could leak a time. */
 #glct-hud .hud-root.glitched .bar { box-shadow: inset 0 0 0 1px var(--glct-line-strong), inset 0 -12px 28px rgb(var(--gl-tint-dark) / 0.5); }
 
-/* the distortion owns the background: weather and delve layers are pulled */
-#glct-hud .hud-root.glitched :is(.bar-wx, .bar-wx-scrim, .bar-dx, .bar-dx-scrim) { opacity: 0 !important; animation: none !important; }
+/* the distortion owns the background: the weather layers are pulled */
+#glct-hud .hud-root.glitched :is(.bar-wx, .bar-wx-scrim) { opacity: 0 !important; animation: none !important; }
 #glct-hud .hud-root.glitched .bar::before {
   top: 0; bottom: 0; height: auto; z-index: 1; opacity: 0.5; mix-blend-mode: screen;
   background: repeating-linear-gradient(90deg, rgb(var(--gl-tint-light) / 0.05) 0 1px, transparent 1px 4px);
@@ -736,15 +742,13 @@
 
 /* (1) per-field letter scramble */
 #glct-hud .hud-root.glitched :is([data-watch], [data-wd], [data-dy], [data-ord], [data-moshort],
-  [data-mo], [data-pilldate], [data-season], [data-rem], [data-shiftof], [data-mtclock], [data-mtrem],
-  [data-misslabel], [data-missunit], [data-wxlabel], [data-wxtemp],
-  [data-dxstage], [data-dxturn], [data-dxturnlbl], [data-dxcur], [data-dxsize]) {
+  [data-mo], [data-pilldate], [data-season], [data-rem], [data-lightname], [data-mtclock], [data-mtrem],
+  [data-misslabel], [data-missunit], [data-wxlabel], [data-wxtemp]) {
   position: relative; color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important;
 }
 #glct-hud .hud-root.glitched :is([data-watch], [data-wd], [data-dy], [data-ord], [data-moshort],
-  [data-mo], [data-pilldate], [data-season], [data-rem], [data-shiftof], [data-mtclock], [data-mtrem],
-  [data-misslabel], [data-missunit], [data-wxlabel], [data-wxtemp],
-  [data-dxstage], [data-dxturn], [data-dxturnlbl], [data-dxcur], [data-dxsize])::after {
+  [data-mo], [data-pilldate], [data-season], [data-rem], [data-lightname], [data-mtclock], [data-mtrem],
+  [data-misslabel], [data-missunit], [data-wxlabel], [data-wxtemp])::after {
   content: attr(data-glitch); position: absolute; inset: 0; z-index: 4; pointer-events: none;
   display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden;
   color: var(--glct-dim); -webkit-text-fill-color: var(--glct-dim);
@@ -765,7 +769,7 @@
 }
 
 /* (3) the graphic indicators carry the exact when in their shape: blur them into the static */
-#glct-hud .hud-root.glitched :is(.meter .track, .pring, .sdial, .shifts, .moon, .wxmini-ico, .dx-stagebadge i, .dx-chips) {
+#glct-hud .hud-root.glitched :is(.meter .track, .pring, .sdial, .watches, .moon, .wxmini-ico) {
   filter: blur(1.3px) saturate(0.3); opacity: 0.34;
 }
 

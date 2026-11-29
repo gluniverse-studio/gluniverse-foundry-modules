@@ -13,7 +13,7 @@ One system must own a given element/property while it animates. Suppress conflic
 | Insight | Edge/cut/card/content reveal and audio cues share a timeline; dismissal freezes the reveal, preserves centering and releases the queue once. |
 | Stage | Visibility, slot content, layout and exit have separate cancellable channels; new actor assignments invalidate pending swaps. |
 | Initiative | Rail movement uses existing FLIP variables and round continuity; collect ghosts and per-kind splashes own cleanup. |
-| Clocks Tracker | Delving reels land on stored results before discard reveal; HUD width animation releases intrinsic sizing after settling. |
+| Clocks Tracker | HUD width animation releases intrinsic sizing after settling. |
 | Stream Pacer | Each band lane owns its arrival (drop, wipe, sweep), flare and exit; a kept lane never replays its arrival. The Dire Peril splash is CSS keyframes sharing one length (`--sp-peril-stage`, from `TIMING.perilStage`) and one owner for its fade that ends once, by running out or by the peril ending under it. Running text and the countdown hairline are CSS on the compositor. |
 | Critical | One paused, seekable Anime.js beat sheet drives both portrait and video presentation from their existing renderer clocks; watchdogs release the queue in hidden tabs. |
 | Destiny Dice | Fresh results reveal once; repeat/historical renders remain static, with body motion tiers available before chat DOM attachment. |
@@ -34,7 +34,7 @@ node tools/insight-preview.mjs
 node tools/preview-server.mjs 8937
 ```
 
-Open `http://127.0.0.1:8937/tools/templates/motion-preview.html` and select **Run browser checks**. These import the production classes and actual Anime.js modules to exercise replacement, interruption, zero motion, outcomes, endpoint styles and cleanup. The workshop also offers Timer, delving pool, Peril and Critical presentation controls. The Insight link opens a multi-preset preview using production rendering.
+Open `http://127.0.0.1:8937/tools/templates/motion-preview.html` and select **Run browser checks**. These import the production classes and actual Anime.js modules to exercise replacement, interruption, zero motion, outcomes, endpoint styles and cleanup. The workshop also offers Timer, Peril and Critical presentation controls. The Insight link opens a multi-preset preview using production rendering.
 
 The workshop supplies lightweight Foundry fixtures. It verifies browser presentation, not live multiplayer synchronization, Dice So Nice playback, GPU performance, or every Foundry window layout. Before release, smoke-test those integrations in a world with the eight features enabled, including long localized labels, rapid turns, repeated reveals and scene changes. No frame-rate improvement is claimed from the library migration alone.
 

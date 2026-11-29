@@ -2,26 +2,32 @@
  * GlctHud — the Arcane Glass top-bar HUD as a frameless ApplicationV2.
  *
  * Rendering strategy: the Handlebars template provides the skeleton; the
- * dynamic children (stretch pips, shift cells, dual-ring, slot-reel clocks)
+ * dynamic children (stretch pips, Watch cells, dual-ring, slot-reel clocks)
  * are built once in _onRender. Time updates call update() which *mutates* the
  * existing DOM — never a full re-render — so reel/pip animations stay
  * continuous, exactly like the approved mockup.
  */
 
-import { MODULE_ID, SETTINGS, FALLBACK_TINTS } from "../const.js";
+import { MODULE_ID, SETTINGS, FALLBACK_TINTS, WATCHES } from "../const.js";
 import { animate, createMotionOwner, motionDuration } from "../../../core/motion.mjs";
 import { Features } from "../features.js";
 import { TimeEngine } from "../engine.js";
 import {
-  STRETCHES_PER_SHIFT, STRETCHES_PER_HOUR, HOURS_PER_SHIFT, SHIFTS_PER_DAY
+  STRETCHES_PER_WATCH, STRETCHES_PER_HOUR, HOURS_PER_WATCH, WATCHES_PER_DAY
 } from "../time-math.js";
 import { WeatherStore } from "../weather/weather-store.js";
 import { WeatherEngine } from "../weather/engine.js";
 import { WeatherEffect } from "../weather/effects.js";
-import { DelvingStore } from "../delving/delving-store.js";
 
-const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const NS = "http://www.w3.org/2000/svg";
+
+/** Degrees of the dial one Watch covers. */
+const WATCH_ARC = 360 / WATCHES.length;
+const MIDDAY = WATCHES.findIndex(w => w.key === "midday");
+/** A Watch's bisector on the dial, clockwise from the top: noon is up, so
+    Midday sits at 0° and Midnight at the bottom (ADR 0016). */
+const watchAngle = (i) => (i - MIDDAY) * WATCH_ARC;
 
 /** Whether this client is the stream feature's capture login. Read off the
     setting rather than imported, so the time engine never depends on Stream. */
@@ -60,8 +66,8 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.instance?.rendered) { this.instance._built = false; await this.instance.render(); }
   }
 
-  /** Toggle shift/watch mode live (no re-render) so the swap can animate. */
-  static applyShiftMode() { this.instance?._applyShiftMode(); }
+  /** Toggle the Watch view live (no re-render) so the swap can animate. */
+  static applyWatchMode() { this.instance?._applyWatchMode(); }
 
   /** Engage/lift the "temporal distortion" glitch live (no re-render). */
   static applyGlitch() { this.instance?._applyGlitch(); }
@@ -80,23 +86,6 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Repaint just the weather chip (after a weatherChanged / enable toggle). */
   static refreshWeather() { this.instance?._paintWeather(); }
 
-  /** Repaint the delving readout + diorama (after a delvingChanged / enable toggle). */
-  static refreshDelving() { this.instance?._paintDelving(); this.instance?._paintWeather(); }
-
-  /**
-   * Release the held pool readout after a roll's in-card slot animation finishes,
-   * so the HUD only catches up to the new pool/stage/atmosphere once the player has
-   * watched the dice resolve. `seq` is the roll sequence the card animated.
-   */
-  static settleDelveRoll(seq) {
-    const i = this.instance;
-    if (!i) return;
-    if (seq != null) i._seenRollSeq = seq;
-    clearTimeout(i._rollSafety); i._rollSafety = null; i._rollSafetySeq = null;
-    i._paintDelving();
-    i._paintWeather();
-  }
-
   static DEFAULT_OPTIONS = {
     id: "glct-hud",
     classes: ["glct"],
@@ -104,19 +93,14 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     window: { frame: false, positioned: false, minimizable: false, resizable: false },
     actions: {
       advance: GlctHud.prototype._onAdvance,
-      nextShift: GlctHud.prototype._onNextShift,
+      nextWatch: GlctHud.prototype._onNextWatch,
       setTime: GlctHud.prototype._onSetTime,
-      toggleShiftMode: GlctHud.prototype._onToggleShiftMode,
+      toggleWatchMode: GlctHud.prototype._onToggleWatchMode,
       toggleGlitch: GlctHud.prototype._onToggleGlitch,
       togglePlayers: GlctHud.prototype._onTogglePlayers,
       openMission: GlctHud.prototype._onOpenMission,
       openCalendar: GlctHud.prototype._onOpenCalendar,
-      openWeather: GlctHud.prototype._onOpenWeather,
-      passTurn: GlctHud.prototype._onPassTurn,
-      rollPool: GlctHud.prototype._onRollPool,
-      toggleDelving: GlctHud.prototype._onToggleDelving,
-      resetDelve: GlctHud.prototype._onResetDelve,
-      openDelving: GlctHud.prototype._onOpenDelving
+      openWeather: GlctHud.prototype._onOpenWeather
     }
   };
 
@@ -125,8 +109,8 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   };
 
   _built = false;
-  _prevShift = null;
-  _prevShiftDial = null;
+  _prevWatch = null;
+  _prevWatchDial = null;
   _reels = [];
   _missReel = [];
   _ringPies = [];
@@ -136,13 +120,6 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   _dialRot = 0;
   _barMotion = createMotionOwner();
   _wx = null;           // WeatherEffect (full-bar Canvas2D diorama), lazily created
-  _dx = null;           // delving featured-stage diorama (Canvas2D), lazily created
-  _prevTurn = null;     // last painted turns-elapsed (for the tick animation)
-  _seenRollSeq = null;  // last roll sequence whose card animation has finalised
-  _rollSafety = null;   // safety timer that releases a held roll if no card settles
-  _rollSafetySeq = null;// the roll sequence the safety timer is armed for
-  _delveCtx = null;     // open delving context menu element, if any
-  _delveCtxOff = null;  // teardown for the delving menu's window listeners
   _sig = null;          // signature of the last painted display values
   _evSig = null;        // signature of the last painted event chips
   _peeking = false;     // mid value-flash (compact bar temporarily expanded)
@@ -157,8 +134,8 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     try { return game.settings.get(MODULE_ID, SETTINGS.hudCollapsed); } catch { return false; }
   }
 
-  /** World-wide shift-level (watch) display mode. */
-  get shiftMode() {
+  /** World-wide Watch view: the HUD shows the Watch, not the clock. */
+  get watchMode() {
     if (!Features.on("timeHud.shiftMode")) return false;   // capability disabled → always stretch view
     try { return game.settings.get(MODULE_ID, SETTINGS.shiftLevelMode); } catch { return false; }
   }
@@ -179,7 +156,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     return Object.assign(context, {
       isGM: game.user?.isGM ?? false,
       collapsed: this.collapsed,
-      shiftMode: this.shiftMode
+      watchMode: this.watchMode
     });
   }
 
@@ -189,9 +166,6 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     clearTimeout(this._peekEndT); this._barMotion.clear(); clearTimeout(this._peekShowT); clearTimeout(this._peekTransT);
     this._peeking = false; this._peekStyle = null;
     this._wx?.destroy(); this._wx = null;   // the chip host is recreated on re-render
-    this._dx?.destroy(); this._dx = null;   // delving diorama host is recreated too
-    this._prevTurn = null;
-    clearTimeout(this._rollSafety); this._rollSafety = null; this._rollSafetySeq = null;
     this._frameBar();
     this._buildDynamic();
     this._applyFeatureGates();
@@ -202,10 +176,8 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this._applyPosition();
     this._wireViewportClamp();
     this._activateInteractions();
-    this._activateDelving();
     this.update();
     this._paintWeather();
-    this._paintDelving();
     this._applyGlitch();   // re-engage the distortion if a client renders mid-glitch
   }
 
@@ -252,22 +224,18 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     // Watch/stretch view toggle.
     gate(Features.on("timeHud.shiftMode"), "[data-modebtn]");
 
-    // GM time controls: the advance / next-shift / set-time / distort buttons.
+    // GM time controls: the advance / next-Watch / set-time / distort buttons.
     gate(Features.on("timeHud.gmControls"),
-      '.c[data-action="advance"]', '[data-action="nextShift"]', '[data-action="setTime"]',
+      '.c[data-action="advance"]', '[data-action="nextWatch"]', '[data-action="setTime"]',
       '[data-action="toggleGlitch"]', '[data-action="togglePlayers"]');
   }
 
   async _onClose(options) {
     clearTimeout(this._peekEndT); this._barMotion.clear(); clearTimeout(this._peekShowT); clearTimeout(this._peekTransT); clearTimeout(this._clampT);
-    clearTimeout(this._rollSafety); this._rollSafety = null;
     clearInterval(this._glitchT); this._glitchT = null;
     this._peeking = false;
-    this._closeDelveMenu();
     this._wx?.destroy();
     this._wx = null;
-    this._dx?.destroy();
-    this._dx = null;
     if (this._onViewportResize) window.removeEventListener("resize", this._onViewportResize);
     if (this._streamUserHook != null) { Hooks.off("updateSetting", this._streamUserHook); this._streamUserHook = null; }
     if (this._resizeRAF) { cancelAnimationFrame(this._resizeRAF); this._resizeRAF = null; }
@@ -283,7 +251,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
    * content at low opacity. The Pixi app is created lazily and only re-specced
    * when the effect changes; its ticker is paused while the bar is collapsed or
    * the tab is backgrounded (decision D4). The condition tint is scoped to the
-   * weather cell only, so the rest of the HUD keeps the shift colour (#6).
+   * weather cell only, so the rest of the HUD keeps its own colour (#6).
    */
   _paintWeather() {
     if (!this.rendered) return;
@@ -292,9 +260,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const scrim = this.element.querySelector("[data-wxscrim]");
     const bar = this.element.querySelector("[data-bar]");
 
-    // Weather and delving coexist: weather washes the LEFT edge (behind the date
-    // stack), delving the RIGHT (behind the turn/resource cell). They carry
-    // separate bar tint vars so neither overwrites the other.
+    // Weather washes the LEFT edge of the bar (behind the date stack).
     const enabled = WeatherStore.enabled && WeatherStore.configured && Features.on("weather.hudChip");
     if (!enabled) {
       cell?.classList.add("hidden");
@@ -317,7 +283,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const ico = cell?.querySelector("[data-wxicon]");
     if (ico) ico.className = hex.icon ?? "fa-solid fa-cloud";
 
-    // tint scoped to the weather cell only — never the shift-driven HUD vars
+    // tint scoped to the weather cell only — never the HUD's own vars
     if (cell) {
       cell.style.setProperty("--glct-weather-tint", e.tintParticle ?? FALLBACK_TINTS.weather.tint);
       cell.style.setProperty("--glct-weather-glow", e.tintGlow ?? FALLBACK_TINTS.weather.glow);
@@ -325,7 +291,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     // Carry the weather tint on the bar so the left-edge scrim/glow can pick it up
-    // (scoped var — never the shift-driven HUD colour).
+    // (scoped var — never the HUD's own colour).
     if (bar) {
       bar.style.setProperty("--glct-weather-tint", e.tintParticle ?? FALLBACK_TINTS.weather.tint);
       bar.style.setProperty("--glct-weather-glow", e.tintGlow ?? FALLBACK_TINTS.weather.glow);
@@ -356,269 +322,6 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     await WeatherHud.open();
   }
 
-  /* ------------------------------ delving ------------------------------ */
-
-  _mk(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
-
-  /** Wire the (static) delving controls once. Handlers read the live featured id
-   *  at click time so re-featuring never leaves a stale binding. */
-  _activateDelving() {
-    const root = this.element;
-    const featId = () => DelvingStore.data.featuredId;
-    const dice = root.querySelector("[data-dxdice]");
-    if (dice) {
-      dice.addEventListener("click", ev => { ev.stopPropagation(); if (game.user.isGM) DelvingStore.editDice(featId(), +1); });
-      dice.addEventListener("contextmenu", ev => { ev.preventDefault(); ev.stopPropagation(); if (game.user.isGM) DelvingStore.editDice(featId(), -1); });
-    }
-    root.querySelector("[data-dxstageless]")?.addEventListener("click", ev => { ev.stopPropagation(); if (game.user.isGM) DelvingStore.stepStage(featId(), -1); });
-    root.querySelector("[data-dxstagemore]")?.addEventListener("click", ev => { ev.stopPropagation(); if (game.user.isGM) DelvingStore.stepStage(featId(), +1); });
-    root.querySelector("[data-dxfeatured]")?.addEventListener("contextmenu", ev => {
-      if (!game.user.isGM) return;
-      ev.preventDefault();
-      this._openDelveMenu(ev, DelvingStore.featured());
-    });
-    // Right-click the Pass-Turn dock button rewinds a turn (mirrors the step buttons).
-    root.querySelector("[data-passbtn]")?.addEventListener("contextmenu", ev => {
-      ev.preventDefault();
-      if (game.user.isGM) DelvingStore.advanceTurn({ rewind: true });
-    });
-  }
-
-  /**
-   * Repaint the delving readout, the featured-stage diorama, and the dock state.
-   * Toggles the `.delving` class that swaps the clock/meter view for the turn +
-   * resource view. Players see the stage + atmosphere; GM-only controls are gated
-   * by the `.is-gm` class (and the dock, which is GM-only in the template).
-   */
-  _paintDelving() {
-    if (!this.rendered) return;
-    const root = this.element;
-    const hud = root.querySelector(".hud-root");
-    const bar = root.querySelector("[data-bar]");
-    const host = root.querySelector("[data-dxbar]");
-    const scrim = root.querySelector("[data-dxscrim]");
-    const enabled = DelvingStore.enabled;
-    const active = enabled && DelvingStore.active;
-
-    hud?.classList.toggle("delve-enabled", enabled);
-    hud?.classList.toggle("delving", active);
-    hud?.classList.toggle("is-gm", game.user?.isGM ?? false);
-    this._updateDelveDock();
-
-    if (!active) {
-      host?.classList.add("off");
-      scrim?.classList.add("off");
-      bar?.classList.remove("has-dx");
-      this._dx?.pause();
-      this._prevTurn = null;
-      return;
-    }
-
-    const data = DelvingStore.data;
-
-    // Hold the readout while a fresh roll's card animation is still playing: the
-    // turn counter, pool count, stage, chips and atmosphere all keep their current
-    // values until the matching card's slot machine finalises (which calls
-    // settleDelveRoll), so the bar reveals the outcome only after the dice resolve.
-    // A safety timer releases the hold if no card ends up animating on this client.
-    // The freshness window and the safety timer both sit above the longest the
-    // slot animation can run, so a real card settle always releases the hold first;
-    // the safety only fires when no card animates on this client at all.
-    const lr = data.lastRoll;
-    const freshRoll = lr && (Date.now() - (lr.at || 0) < Math.max(9000, motionDuration(9000)));
-    if (freshRoll && this._seenRollSeq !== lr.seq) {
-      if (this._rollSafetySeq !== lr.seq) {
-        clearTimeout(this._rollSafety);
-        this._rollSafetySeq = lr.seq;
-        this._rollSafety = setTimeout(() => GlctHud.settleDelveRoll(lr.seq), Math.max(6500, motionDuration(6500)));
-      }
-      return;
-    }
-    if (lr) this._seenRollSeq = lr.seq;   // acknowledge the current roll state
-
-    const tn = root.querySelector("[data-dxturn]");
-    if (tn) {
-      tn.textContent = String(data.turnsElapsed);
-      if (this._prevTurn !== null && data.turnsElapsed !== this._prevTurn) {
-        tn.classList.remove("tick"); void tn.offsetWidth; tn.classList.add("tick");
-      }
-    }
-    this._prevTurn = data.turnsElapsed;
-    this._setText("[data-dxturnlbl]", DelvingStore.turn.label);
-
-    const feat = DelvingStore.featured(data);
-    const stage = feat?.stages?.[feat.stageIndex] ?? null;
-    const fx = stage?.effect ?? null;
-    const ended = feat ? DelvingStore.isEnded(feat) : false;
-    // The end of the line gets its own, intensified "terminal" atmosphere rather
-    // than just lingering the final stage's effect.
-    const efx = ended ? DelvingStore.terminalEffect(feat) : fx;
-    const cell = root.querySelector("[data-delvingcell]");
-
-    if (feat && stage) {
-      // The depleted end shows the resource's own terminal name (configured
-      // endName, else the final-stage name), presented as a distinct terminal
-      // state: a skull, a crossed-out count, and the intensified diorama below.
-      this._setText("[data-dxstage]", ended ? DelvingStore.terminalName(feat) : (stage.name ?? ""));
-      const ico = root.querySelector("[data-dxicon]");
-      if (ico) ico.className = ended ? "fa-solid fa-skull" : (feat.icon || "fa-solid fa-hourglass-half");
-      if (ended) { this._setText("[data-dxcur]", "✕"); this._setText("[data-dxsize]", ""); }
-      else { this._setText("[data-dxcur]", String(feat.current)); this._setText("[data-dxsize]", "d" + (stage.size ?? 6)); }
-      root.querySelector("[data-dxfeatured] .dx-stagebadge")?.classList.toggle("ended", ended);
-      // Stage name + atmosphere are always public, but the dice count is gated by
-      // the resource's player-visibility flag (a hidden "corruption" featured by
-      // the GM still sets the mood without leaking the number to players).
-      const hideCount = !(game.user?.isGM ?? false) && feat.visibleToPlayers === false;
-      const dice = root.querySelector("[data-dxdice]");
-      if (dice) { dice.style.display = hideCount ? "none" : ""; dice.classList.toggle("empty", feat.current <= 0 && !ended); dice.classList.toggle("ended", ended); }
-      if (cell && efx) {
-        cell.style.setProperty("--dxtint", efx.tintParticle ?? FALLBACK_TINTS.delving.tint);
-        cell.style.setProperty("--dxglow", efx.tintGlow ?? FALLBACK_TINTS.delving.glow);
-        cell.classList.toggle("ominous", !!efx.ominous);
-        cell.classList.toggle("terminal", ended);
-        // dread intensifies as the resource degrades toward its worst stage; the
-        // ended state pins it past the worst.
-        const frac = feat.stages.length > 1 ? feat.stageIndex / (feat.stages.length - 1) : 0;
-        cell.style.setProperty("--dxstage", ended ? "1.000" : frac.toFixed(3));
-      }
-      root.querySelector("[data-dxstageless]")?.toggleAttribute("disabled", feat.stageIndex <= 0);
-      root.querySelector("[data-dxstagemore]")?.toggleAttribute("disabled", feat.stageIndex >= feat.stages.length - 1);
-    }
-
-    this._buildDelveChips(data, feat);
-
-    if (host) {
-      if (!efx) { host.classList.add("off"); scrim?.classList.add("off"); bar?.classList.remove("has-dx"); bar?.classList.remove("dx-terminal"); this._dx?.pause(); }
-      else {
-        host.classList.remove("off");
-        scrim?.classList.remove("off");
-        bar?.classList.add("has-dx");
-        if (!this._dx) this._dx = WeatherEffect.create(host, efx); else this._dx.setSpec(efx);
-        this._dx?.resize(); this._dx?.resume();
-        if (bar) {
-          // delve-scoped vars so the right-edge wash never clobbers weather's
-          // left-edge tint (both can be live at once).
-          bar.style.setProperty("--glct-delve-tint", efx.tintParticle ?? FALLBACK_TINTS.delving.tint);
-          bar.style.setProperty("--glct-delve-glow", efx.tintGlow ?? FALLBACK_TINTS.delving.glow);
-          bar.classList.toggle("dx-ominous", !!efx.ominous);
-          // the depleted end cranks the liquid-glass edge refraction + glow
-          bar.classList.toggle("dx-terminal", ended);
-        }
-      }
-    }
-  }
-
-  /** Compact chips for the non-featured resources the viewer may see. */
-  _buildDelveChips(data, feat) {
-    const host = this.element.querySelector("[data-dxchips]");
-    if (!host) return;
-    const list = DelvingStore.visibleResources(data).filter(r => r.id !== feat?.id);
-    host.replaceChildren(...list.map(r => {
-      const stage = r.stages?.[r.stageIndex] ?? {};
-      const fx = stage.effect ?? {};
-      const chip = this._mk("button", "dx-chip" + (fx.ominous ? " ominous" : ""));
-      chip.type = "button";
-      chip.dataset.id = r.id;
-      chip.style.setProperty("--dxtint", fx.tintParticle ?? FALLBACK_TINTS.neutral.tint);
-      chip.style.setProperty("--dxglow", fx.tintGlow ?? FALLBACK_TINTS.neutral.glow);
-      chip.title = `${r.name ?? ""} · ${stage.name ?? ""}`;
-      chip.append(this._mk("i", r.icon || "fa-solid fa-hourglass-half"), this._mk("b", null, String(r.current)));
-      chip.addEventListener("click", ev => { ev.stopPropagation(); if (game.user.isGM) DelvingStore.setFeatured(r.id); });
-      chip.addEventListener("contextmenu", ev => { ev.preventDefault(); if (game.user.isGM) this._openDelveMenu(ev, r); });
-      return chip;
-    }));
-  }
-
-  _updateDelveDock() {
-    const root = this.element;
-    const active = DelvingStore.active;
-    const delveBtn = root.querySelector("[data-delvebtn]");
-    if (delveBtn) {
-      delveBtn.classList.toggle("on", active);
-      // icon-only button — the enter/exit wording lives in the tooltip
-      const txt = `${game.i18n.localize(active ? "GLCT.delving.controls.exit" : "GLCT.delving.controls.enter")} · ${game.i18n.localize("GLCT.delving.controls.toggleHint")}`;
-      delveBtn.title = txt;
-      delveBtn.setAttribute("aria-label", txt);
-    }
-    this._setText("[data-passlbl]", game.i18n.format("GLCT.delving.controls.pass", { label: DelvingStore.turn.label }));
-  }
-
-  /* ---- delving resource context menu (GM) ---- */
-
-  _delveMenuItems(r) {
-    const L = k => game.i18n.localize(k);
-    const items = [];
-    if (r.id !== DelvingStore.data.featuredId) items.push({ icon: "fa-star", label: L("GLCT.delving.ctx.feature"), run: () => DelvingStore.setFeatured(r.id) });
-    items.push({ icon: "fa-dice", label: L("GLCT.delving.ctx.roll"), run: () => DelvingStore.rollResource(r.id) });
-    items.push({ icon: "fa-arrows-rotate", label: L("GLCT.delving.ctx.refill"), run: () => DelvingStore.refill(r.id) });
-    items.push({ icon: "fa-angles-down", label: L("GLCT.delving.ctx.nextStage"), run: () => DelvingStore.stepStage(r.id, +1) });
-    items.push({ icon: "fa-angles-up", label: L("GLCT.delving.ctx.prevStage"), run: () => DelvingStore.stepStage(r.id, -1) });
-    items.push({ sep: true });
-    items.push({ icon: r.visibleToPlayers ? "fa-eye-slash" : "fa-eye", label: L(r.visibleToPlayers ? "GLCT.delving.ctx.hide" : "GLCT.delving.ctx.show"), run: () => DelvingStore.setVisibility(r.id, !r.visibleToPlayers) });
-    items.push({ icon: "fa-gear", label: L("GLCT.delving.ctx.edit"), run: () => this._onOpenDelving() });
-    return items;
-  }
-
-  _openDelveMenu(ev, r) {
-    if (!r || !game.user.isGM) return;
-    this._closeDelveMenu();
-    const menu = this._mk("div", "glct trk-ctx glct-delve-ctx");
-    for (const it of this._delveMenuItems(r)) {
-      if (it.sep) { menu.appendChild(this._mk("div", "ctx-sep")); continue; }
-      const b = this._mk("button", "ctx-item" + (it.danger ? " danger" : ""));
-      b.appendChild(this._mk("i", "fa-solid " + it.icon));
-      b.appendChild(this._mk("span", null, it.label));
-      b.addEventListener("click", e => { e.stopPropagation(); this._closeDelveMenu(); it.run(); });
-      menu.appendChild(b);
-    }
-    menu.style.position = "fixed";
-    menu.style.zIndex = "100";
-    menu.style.visibility = "hidden";
-    document.body.appendChild(menu);
-    const mw = menu.offsetWidth, mh = menu.offsetHeight;
-    menu.style.left = `${Math.max(6, Math.min(ev.clientX, window.innerWidth - mw - 6))}px`;
-    menu.style.top = `${Math.max(6, Math.min(ev.clientY, window.innerHeight - mh - 6))}px`;
-    menu.style.visibility = "";
-    requestAnimationFrame(() => menu.classList.add("show"));
-    this._delveCtx = menu;
-
-    const onDown = e => { if (!menu.contains(e.target)) this._closeDelveMenu(); };
-    const onKey = e => { if (e.key === "Escape") { e.preventDefault(); this._closeDelveMenu(); } };
-    setTimeout(() => {
-      if (!this._delveCtx) return;
-      window.addEventListener("pointerdown", onDown, true);
-      window.addEventListener("contextmenu", onDown, true);
-      window.addEventListener("keydown", onKey, true);
-    }, 0);
-    this._delveCtxOff = () => {
-      window.removeEventListener("pointerdown", onDown, true);
-      window.removeEventListener("contextmenu", onDown, true);
-      window.removeEventListener("keydown", onKey, true);
-    };
-  }
-
-  _closeDelveMenu() {
-    this._delveCtxOff?.(); this._delveCtxOff = null;
-    this._delveCtx?.remove(); this._delveCtx = null;
-  }
-
-  async _onPassTurn() { if (!game.user.isGM) return; await DelvingStore.advanceTurn(); }
-  async _onRollPool() { if (!game.user.isGM) return; await DelvingStore.rollResource(); }
-  async _onToggleDelving() { if (!game.user.isGM) return; await DelvingStore.setActive(!DelvingStore.active); }
-  async _onResetDelve() {
-    if (!game.user.isGM) return;
-    const ok = await DialogV2.confirm({
-      window: { title: game.i18n.localize("GLCT.delving.controls.reset") },
-      content: `<p>${game.i18n.localize("GLCT.delving.confirmReset")}</p>`
-    });
-    if (ok) await DelvingStore.resetDelve();
-  }
-  async _onOpenDelving() {
-    if (!game.user.isGM) return;
-    const { DelvingEditor } = await import("./delving-editor.js");
-    DelvingEditor.show();
-  }
-
   /* --------------------------- DOM construction --------------------------- */
 
   _buildDynamic() {
@@ -629,7 +332,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const track = root.querySelector("[data-track]");
     if (track) {
       track.replaceChildren();
-      for (let h = 0; h < HOURS_PER_SHIFT; h++) {
+      for (let h = 0; h < HOURS_PER_WATCH; h++) {
         const g = document.createElement("div"); g.className = "hourgrp";
         for (let p = 0; p < STRETCHES_PER_HOUR; p++) {
           const e = document.createElement("div"); e.className = "pip"; g.appendChild(e);
@@ -638,19 +341,21 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       }
     }
 
-    // shift cells: four day-quarter squares; the active one expands and carries
-    // the current watch's name inside it (so no separate name line is needed).
-    const shiftsRow = root.querySelector("[data-shifts]");
-    if (shiftsRow) {
-      shiftsRow.replaceChildren();
-      for (let i = 0; i < SHIFTS_PER_DAY; i++) {
+    // Watch cells: six squares from Dawn; the active one expands and carries the
+    // current Watch's name and Light inside it (so no separate name line is needed).
+    const watchesRow = root.querySelector("[data-watches]");
+    if (watchesRow) {
+      watchesRow.replaceChildren();
+      for (let i = 0; i < WATCHES_PER_DAY; i++) {
         const d = document.createElement("span"); d.className = "s";
         d.appendChild(document.createElement("span")).className = "s-name";
-        shiftsRow.appendChild(d);
+        d.appendChild(document.createElement("span")).className = "s-light";
+        watchesRow.appendChild(d);
       }
     }
 
-    // dual-ring (inner 4-quadrant shift pie + outer hour-gapped stretch squares)
+    // dual-ring (inner six-Watch pie, Midday at the top, + outer hour-gapped
+    // stretch squares for the current Watch)
     const ringHost = root.querySelector("[data-ring]");
     this._ringPies = []; this._ringSqs = [];
     if (ringHost) {
@@ -659,14 +364,16 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       // ring fills its box with no dead margin. Origin at 0,0 keeps the watch-mode
       // pie's transform-origin unambiguous across browsers.
       const svg = this._svg("svg", { viewBox: "0 0 26 26", width: 44, height: 44, class: "ring" });
-      for (let i = 0; i < SHIFTS_PER_DAY; i++) {
-        const p = this._svg("path", { d: this._wedge(13, 13, 8, i * 90 - 45, (i + 1) * 90 - 45), class: "pie" });
+      for (let i = 0; i < WATCHES_PER_DAY; i++) {
+        const a = watchAngle(i);
+        const p = this._svg("path", { d: this._wedge(13, 13, 8, a - WATCH_ARC / 2, a + WATCH_ARC / 2), class: "pie", "data-light": WATCHES[i].light });
         svg.appendChild(p); this._ringPies.push(p);
       }
       svg.appendChild(this._svg("circle", { cx: 13, cy: 13, r: 2.3, class: "hub" }));
-      const dpu = 360 / 42, off = -90 + dpu;
-      for (let i = 0; i < STRETCHES_PER_SHIFT; i++) {
-        const ang = off + (i + Math.floor(i / 6)) * dpu;
+      // one slot per stretch plus a one-slot gap after each hour
+      const dpu = 360 / (STRETCHES_PER_WATCH + HOURS_PER_WATCH), off = -90 + dpu;
+      for (let i = 0; i < STRETCHES_PER_WATCH; i++) {
+        const ang = off + (i + Math.floor(i / STRETCHES_PER_HOUR)) * dpu;
         const g = this._svg("g", { transform: `translate(13 13) rotate(${ang})` });
         const rect = this._svg("rect", { x: -1.15, y: -13, width: 2.3, height: 3, rx: 0.6, class: "sq" });
         g.appendChild(rect); svg.appendChild(g); this._ringSqs.push(rect);
@@ -674,9 +381,9 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       ringHost.appendChild(svg);
     }
 
-    // shift-mode hero dial — the dual-ring's 4-quadrant pie grown up, no
-    // stretch squares. A pointer rides the rim to mark the active watch (it
-    // sweeps along the arc on a watch change; no intra-shift sub-progress).
+    // Watch-view hero dial — the dual-ring's six-Watch pie grown up, no stretch
+    // squares. A pointer rides the rim to mark the active Watch (it sweeps along
+    // the arc on a Watch change; no progress within the Watch).
     const dialHost = root.querySelector("[data-dial]");
     this._dialPies = []; this._dialPtr = null;
     if (dialHost) {
@@ -685,14 +392,15 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       // fills the box (r=18 of the 40-unit viewBox) and the SVG renders at 44px,
       // so the wedge diameter (~40px) matches the compact view's scaled-up ring.
       const svg = this._svg("svg", { viewBox: "0 0 40 40", width: 44, height: 44, class: "ring" });
-      for (let i = 0; i < SHIFTS_PER_DAY; i++) {
-        const p = this._svg("path", { d: this._wedge(20, 20, 18, i * 90 - 45, (i + 1) * 90 - 45), class: "pie" });
+      for (let i = 0; i < WATCHES_PER_DAY; i++) {
+        const a = watchAngle(i);
+        const p = this._svg("path", { d: this._wedge(20, 20, 18, a - WATCH_ARC / 2, a + WATCH_ARC / 2), class: "pie", "data-light": WATCHES[i].light });
         svg.appendChild(p); this._dialPies.push(p);
       }
       svg.appendChild(this._svg("circle", { cx: 20, cy: 20, r: 3.4, class: "hub" }));
       // pointer = a group rotated about the centre; the bead rides just inside the
-      // (now wider) rim at the top — the bisector of watch 0 — so rotating by
-      // shift*90° lands it on each watch.
+      // rim at the top — Midday's bisector — so rotating by watchAngle() lands it
+      // on each Watch.
       this._dialPtr = this._svg("g", { class: "dialptr" });
       this._dialPtr.appendChild(this._svg("circle", { cx: 20, cy: 3.6, r: 2.4, class: "marker" }));
       svg.appendChild(this._dialPtr);
@@ -864,7 +572,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   _displaySig(st) {
     const m = st.mission;
     return [
-      st.clock, st.shiftIndex, st.stretchInShift,
+      st.clock, st.watchIndex, st.stretchInWatch, st.watch?.name,
       st.date.weekday, st.date.day, st.date.monthAbbr, st.date.year,
       m.active, m.reached, m.stretchesLeft
     ].join("|");
@@ -1033,17 +741,17 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   _paint(st) {
     const root = this.element;
-    const sm = this.shiftMode;
+    const sm = this.watchMode;
 
     // Mission countdown changes how the stretch meter reads (see CSS .mission).
     root.querySelector(".hud-root")?.classList.toggle("mission", st.mission.active);
 
-    // light sweep on shift change
-    if (this._prevShift !== null && st.shiftIndex !== this._prevShift) {
+    // light sweep on a Watch change
+    if (this._prevWatch !== null && st.watchIndex !== this._prevWatch) {
       const bar = root.querySelector("[data-bar]");
       if (bar) { bar.classList.remove("swept"); void bar.offsetWidth; bar.classList.add("swept"); }
     }
-    this._prevShift = st.shiftIndex;
+    this._prevWatch = st.watchIndex;
 
     // text fields
     this._setText("[data-watch]", st.watch.name);
@@ -1055,13 +763,13 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this._setText("[data-pilldate]", `${st.date.weekday} ${st.date.day}${st.date.ordinal} · ${st.date.monthAbbr}`);
     this._setText("[data-season]", st.seasonName);
     this._setText("[data-rem]", this._remText(st));
-    this._setText("[data-shiftof]", game.i18n.format("GLCT.hud.watchOf", { n: st.shiftIndex + 1, total: SHIFTS_PER_DAY }));
+    this._setText("[data-lightname]", st.watch.lightName);
 
     // mission dock button reflects whether a countdown is running (+ live count)
     root.querySelector("[data-missionbtn]")?.classList.toggle("on", st.mission.active);
     this._setText("[data-missioncount]", st.mission.active && !st.mission.reached ? String(st.mission.stretchesLeft) : "");
 
-    // shift-mode toggle button reflects the current granularity (icon-only —
+    // Watch-view toggle button reflects the current granularity (icon-only —
     // the tooltip carries both the action and the current view)
     const modeBtn = root.querySelector("[data-modebtn]");
     if (modeBtn) {
@@ -1075,27 +783,31 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     // slot-reel clocks — held at scrambled faces while glitched (see _glitchReels)
     if (!this.glitched) this._reels.forEach(c => this._setClock(c, st.clock));
 
-    // moon phase shadow (present in both the watch cell and the shift-mode hero)
+    // moon phase shadow (present in both the date cell and the Watch-view hero)
     root.querySelectorAll("[data-moon]").forEach(sh => { sh.style.left = `${(st.moonPhase / 7) * 14 - 7}px`; });
 
-    // shift cells: the active square expands and shows the watch name inside it.
+    // Watch cells: the active square expands and shows the Watch's name and Light.
     // CSS can't transition to/from width:auto, so measure the lozenge's natural
     // width and set it explicitly — the .s `width` transition then eases the
-    // grow/shrink as the active watch moves along the four squares.
-    root.querySelectorAll("[data-shifts] .s").forEach((d, i) => {
-      const active = i === st.shiftIndex;
+    // grow/shrink as the active Watch moves along the six squares.
+    root.querySelectorAll("[data-watches] .s").forEach((d, i) => {
+      const active = i === st.watchIndex;
       const nm = d.querySelector(".s-name");
+      const lt = d.querySelector(".s-light");
       if (nm) nm.textContent = active ? st.watch.name : "";
+      if (lt) lt.textContent = active ? st.watch.lightName : "";
       d.classList.toggle("on", active);
-      d.classList.toggle("done", i < st.shiftIndex);
+      d.classList.toggle("done", i < st.watchIndex);
       if (active) {
-        d.style.setProperty("--fill", `${st.shiftProgress * 100}%`);
+        d.style.setProperty("--fill", `${st.watchProgress * 100}%`);
         // The `.on` class animates padding from 0 to 9px. Measuring the parent
-        // immediately after a watch change therefore sees the transition's
+        // immediately after a Watch change therefore sees the transition's
         // zero-padding frame and pins a badge that is too tight until the next
         // repaint. Measure the label and add the final CSS padding explicitly.
-        const pad = Number.parseFloat(getComputedStyle(d).getPropertyValue("--shift-pad-x")) || 9;
-        const w = Math.ceil(nm?.scrollWidth ?? 0) + (pad * 2);
+        const cs = getComputedStyle(d);
+        const pad = Number.parseFloat(cs.getPropertyValue("--watch-pad-x")) || 9;
+        const gap = Number.parseFloat(cs.getPropertyValue("--watch-gap")) || 0;
+        const w = Math.ceil(nm?.scrollWidth ?? 0) + Math.ceil(lt?.scrollWidth ?? 0) + gap + (pad * 2);
         d.style.width = `${w}px`;          // ...then pin it so the transition animates
       } else {
         d.style.width = "";                // back to the CSS 9px square (transitions too)
@@ -1106,31 +818,32 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const m = st.mission;
     let headPip = null;
     root.querySelectorAll(".hourgrp .pip").forEach((p, idx) => {
-      const dist = Math.abs(idx - st.stretchInShift);
+      const dist = Math.abs(idx - st.stretchInWatch);
       p.style.transitionDelay = `${Math.min(dist, 8) * 22}ms`;
-      p.classList.toggle("fill", idx < st.stretchInShift);
-      const isHead = idx === st.stretchInShift;
+      p.classList.toggle("fill", idx < st.stretchInWatch);
+      const isHead = idx === st.stretchInWatch;
       p.classList.toggle("head", isHead);
       if (isHead) headPip = p;
 
       // Mission mode: highlight the stretches still to go before the target so
       // they can be counted, and flag the target stretch itself. A target beyond
-      // this shift (targetStretchInShift > 35) lights every upcoming stretch.
-      const upcoming = m.active && !m.reached && idx > st.stretchInShift;
-      const inLeft = upcoming && m.targetStretchInShift >= 0 && idx <= m.targetStretchInShift;
+      // this Watch (targetStretchInWatch >= STRETCHES_PER_WATCH) lights every
+      // upcoming stretch.
+      const upcoming = m.active && !m.reached && idx > st.stretchInWatch;
+      const inLeft = upcoming && m.targetStretchInWatch >= 0 && idx <= m.targetStretchInWatch;
       p.classList.toggle("mleft", inLeft);
-      p.classList.toggle("mtarget", upcoming && idx === m.targetStretchInShift);
+      p.classList.toggle("mtarget", upcoming && idx === m.targetStretchInWatch);
     });
     if (headPip) { headPip.classList.remove("pop"); void headPip.offsetWidth; headPip.classList.add("pop"); }
 
     // Only the active hour and the hours up to the target stay expanded; fully
     // past hours and hours beyond the target collapse to a single dot, as in
     // normal mode. `mexpand` marks an hour for the thin-rectangle treatment.
-    const targetHour = m.targetStretchInShift >= 0 ? Math.floor(m.targetStretchInShift / STRETCHES_PER_HOUR) : -1;
+    const targetHour = m.targetStretchInWatch >= 0 ? Math.floor(m.targetStretchInWatch / STRETCHES_PER_HOUR) : -1;
     root.querySelectorAll(".hourgrp").forEach((g, h) => {
-      g.classList.toggle("curr", h === st.hourOfShift);
-      const expand = m.active && !m.reached && h > st.hourOfShift &&
-        (m.targetStretchInShift >= STRETCHES_PER_SHIFT || h <= targetHour);
+      g.classList.toggle("curr", h === st.hourOfWatch);
+      const expand = m.active && !m.reached && h > st.hourOfWatch &&
+        (m.targetStretchInWatch >= STRETCHES_PER_WATCH || h <= targetHour);
       g.classList.toggle("mexpand", expand);
     });
 
@@ -1149,38 +862,38 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       if (chip) chip.style.display = m.label ? "" : "none";
     }
 
-    // dual-ring (collapsed pill); in shift mode, fade past quadrants too
+    // dual-ring (collapsed pill); in the Watch view, fade past Watches too
     this._ringPies.forEach((p, i) => {
-      p.classList.toggle("on", i === st.shiftIndex);
-      p.classList.toggle("done", sm && i < st.shiftIndex);
+      p.classList.toggle("on", i === st.watchIndex);
+      p.classList.toggle("done", sm && i < st.watchIndex);
     });
 
-    // shift-mode hero dial: light the active quadrant, fade the past ones.
-    const shiftChanged = this._prevShiftDial !== null && st.shiftIndex !== this._prevShiftDial;
+    // Watch-view hero dial: light the active Watch, fade the ones since Dawn.
+    const watchChanged = this._prevWatchDial !== null && st.watchIndex !== this._prevWatchDial;
     this._dialPies.forEach((p, i) => {
-      const active = i === st.shiftIndex;
+      const active = i === st.watchIndex;
       p.classList.toggle("on", active);
-      p.classList.toggle("done", i < st.shiftIndex);
-      if (active && shiftChanged) { p.classList.remove("lit"); void p.getBoundingClientRect(); p.classList.add("lit"); }
+      p.classList.toggle("done", i < st.watchIndex);
+      if (active && watchChanged) { p.classList.remove("lit"); void p.getBoundingClientRect(); p.classList.add("lit"); }
     });
-    // sweep the pointer to the active watch's bisector along the shortest arc
+    // sweep the pointer to the active Watch's bisector along the shortest arc
     if (this._dialPtr) {
-      const base = st.shiftIndex * 90;
+      const base = watchAngle(st.watchIndex);
       this._dialRot = base + 360 * Math.round((this._dialRot - base) / 360);
       this._dialPtr.style.transformOrigin = "20px 20px";
       this._dialPtr.style.transform = `rotate(${this._dialRot}deg)`;
     }
-    this._prevShiftDial = st.shiftIndex;
+    this._prevWatchDial = st.watchIndex;
 
-    // GM-only compact time readout in shift mode (players keep the clean view):
+    // GM-only compact time readout in the Watch view (players keep the clean view):
     // the exact clock plus a slim stretch-progress bar.
     this._setText("[data-mtclock]", st.clock);
-    root.querySelectorAll("[data-mtfill]").forEach(f => { f.style.width = `${st.shiftProgress * 100}%`; });
+    root.querySelectorAll("[data-mtfill]").forEach(f => { f.style.width = `${st.watchProgress * 100}%`; });
     this._setText("[data-mtrem]", this._remText(st));
 
     this._ringSqs.forEach((rect, idx) => {
-      const inHour = Math.floor(idx / 6) === st.hourOfShift;
-      const passed = idx < st.stretchInShift, head = idx === st.stretchInShift;
+      const inHour = Math.floor(idx / STRETCHES_PER_HOUR) === st.hourOfWatch;
+      const passed = idx < st.stretchInWatch, head = idx === st.stretchInWatch;
       // Ink and Signal: the head is paper, passed stretches steel, the rest ink.
       let k = 1, fill = "var(--glct-ink-5)";
       if (head) { k = 2.9; fill = "var(--glct-paper)"; }
@@ -1241,12 +954,12 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /**
    * The "stretches remaining" caption. Normally counts to the end of the current
-   * shift; when a mission is running it counts down to the pinned target (and
+   * Watch; when a mission is running it counts down to the pinned target (and
    * appends the mission's label, if any) or announces it once reached.
    */
   _remText(st) {
     const m = st.mission;
-    if (!m.active) return game.i18n.format("GLCT.hud.stretchesLeft", { n: st.stretchesLeftInShift });
+    if (!m.active) return game.i18n.format("GLCT.hud.stretchesLeft", { n: st.stretchesLeftInWatch });
     if (m.reached) return game.i18n.localize(m.kind === "deadline" ? "GLCT.hud.missionExpired" : "GLCT.hud.missionReached");
     const base = game.i18n.format("GLCT.hud.missionLeft", { n: m.stretchesLeft });
     return m.label ? `${base} · ${m.label}` : base;
@@ -1380,9 +1093,9 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!game.user.isGM) return;
     await TimeEngine.advanceStep(target.dataset.step);
   }
-  async _onNextShift() {
+  async _onNextWatch() {
     if (!game.user.isGM) return;
-    await TimeEngine.nextShift();
+    await TimeEngine.nextWatch();
   }
   async _onToggleCollapse() {
     // A manual toggle wins over any in-flight value flash: cancel the peek and
@@ -1416,9 +1129,9 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const { MissionDialog } = await import("./mission-dialog.js");
     MissionDialog.show();
   }
-  async _onToggleShiftMode() {
+  async _onToggleWatchMode() {
     if (!game.user.isGM || !Features.on("timeHud.shiftMode")) return;
-    try { await game.settings.set(MODULE_ID, SETTINGS.shiftLevelMode, !this.shiftMode); } catch { /* ignore */ }
+    try { await game.settings.set(MODULE_ID, SETTINGS.shiftLevelMode, !this.watchMode); } catch { /* ignore */ }
   }
 
   /* ----------------------- temporal distortion (glitch) ----------------------- */
@@ -1439,7 +1152,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
    * so the bar keeps its true, stable width and NEVER jitters. The scramble is
    * shown by an absolutely-positioned ::after (content:attr(data-glitch)), which
    * can't affect layout, refreshed once a second; the digit reels scramble too.
-   * Engaging also parks the dioramas (the bar carries no watch colour that could
+   * Engaging also parks the diorama (the bar carries no watch colour that could
    * leak the time);
    * lifting clears the scramble attrs and repaints the truth.
    */
@@ -1453,18 +1166,17 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
     clearInterval(this._glitchT); this._glitchT = null;
     if (on) {
-      // the static field subsumes the whole background — park the live weather and
-      // delving dioramas (CSS hides them too) so only the distortion shows.
-      this._wx?.pause(); this._dx?.pause();
+      // the static field subsumes the whole background — park the live weather
+      // diorama (CSS hides it too) so only the distortion shows.
+      this._wx?.pause();
       this._corrupt();   // scramble once immediately
       // Re-scramble at 1 Hz — a slow, deliberate churn, not a strobe.
       this._glitchT = setInterval(() => { if (this.rendered) this._corrupt(); }, 1000);
     } else if (was) {
-      // lifting the distortion — drop the scramble attrs, repaint the truth, wake dioramas.
+      // lifting the distortion — drop the scramble attrs, repaint the truth, wake the diorama.
       this.element.querySelectorAll("[data-glitch]").forEach(el => { delete el.dataset.glitch; });
       this._paint(TimeEngine.getStateAt(TimeEngine.worldTime));
       this._paintWeather();
-      this._paintDelving();
     }
   }
 
@@ -1492,9 +1204,8 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
    *  written to each node's data-glitch attribute (shown by a CSS ::after); the
    *  real text underneath is untouched, so widths never change. */
   static GLITCH_NODES = "[data-watch],[data-wd],[data-dy],[data-ord],[data-moshort],[data-mo]," +
-    "[data-pilldate],[data-season],[data-rem],[data-shiftof],[data-mtclock],[data-mtrem]," +
-    "[data-misslabel],[data-missunit],[data-wxlabel],[data-wxtemp]," +
-    "[data-dxstage],[data-dxturn],[data-dxturnlbl],[data-dxcur],[data-dxsize]";
+    "[data-pilldate],[data-season],[data-rem],[data-lightname],[data-mtclock],[data-mtrem]," +
+    "[data-misslabel],[data-missunit],[data-wxlabel],[data-wxtemp]";
 
   /** Refresh the scramble: a corrupted string into every readout's data-glitch
    *  attribute (read from the live real text so the length tracks the value), plus
@@ -1518,12 +1229,12 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /**
-   * Flip shift/watch mode on the live DOM (the hero, clock and meter are all
+   * Flip the Watch view on the live DOM (the hero, clock and meter are all
    * already present — only their CSS visibility differs), so the swap animates
    * instead of snapping through a re-render. A light sweep masks the change and
    * the appearing side plays an entrance.
    */
-  _applyShiftMode() {
+  _applyWatchMode() {
     if (!this.rendered || !this._built) return;
     const root = this.element.querySelector(".hud-root");
     const bar = this.element.querySelector("[data-bar]");
@@ -1535,7 +1246,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     // `width` transition in CSS does the easing) before releasing back to auto.
     // The HUD is centre-anchored, so this grows/shrinks about the same point.
     const w0 = bar?.getBoundingClientRect().width ?? 0;
-    root.classList.toggle("shift-mode", this.shiftMode);
+    root.classList.toggle("watch-mode", this.watchMode);
     if (bar) {
       bar.style.width = "auto";
       const w1 = bar.getBoundingClientRect().width;

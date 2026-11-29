@@ -15,6 +15,7 @@ the time engine (see the clocks-tracker section of `CLAUDE.md`).
 | `trackers/pool-roll.js` | Rolls a pool (Dice So Nice, then the chat card). |
 | `trackers/trackers.js` | The world store (`ct.trackers`) and pool result persistence. |
 | `trackers/actor-trackers.js` | A sheet's store (`flags[SUITE_ID].ct.trackers` on the actor). |
+| `trackers/delve-conversion.js` | Pure. Turns Delving mode's resources into pools, once (ADR 0017). |
 | `apps/tracker-hud.js` | The dock. |
 | `apps/tracker-sheet.js` | The PF2e sheet tab. |
 | `apps/tracker-editor.js` | One dialog for create and edit, with a live sample row. |
@@ -44,6 +45,14 @@ the time engine (see the clocks-tracker section of `CLAUDE.md`).
   the message. A player's result counts only on a pool the GM opened to players.
 - `trackersChanged` fires on every client once per real change, not only on the
   GM's.
+- Delving mode was removed (ADR 0017). On the active GM's client, Resource
+  Trackers' `onReady` converts each stored delve resource into one pool, as it
+  stood: its current stage's dice, the dice it had left, named for the resource
+  and that stage (or its end), hidden if the resource was. The stage ladder and
+  its atmospheres are not carried over; the GM rolls the pool by hand. It writes
+  through `TrackerStore`, then sets `ct.trackersDelveConverted`, so it never runs
+  twice; a world with no delve resources is not written to at all, and the old
+  `ct.delving` data is left untouched.
 - The sheet tab handles its own clicks. Foundry's `Tabs` must never receive its
   name, and leaving it is done by hand.
 - Visibility is a presentation flag. The world setting reaches every client, so

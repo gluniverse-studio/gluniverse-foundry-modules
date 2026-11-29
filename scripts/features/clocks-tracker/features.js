@@ -8,7 +8,7 @@
  * individual piece of it — from one place (the Module Configuration menu).
  * Dropping a whole top-level module is its own Control Center toggle: the time
  * engine's for `timeHud` (which `on()` reads first — see engineEnabled below),
- * and each promoted sub-feature's own for trackers / weather / delving.
+ * and each promoted sub-feature's own for trackers / weather.
  *
  * Backing store:
  *   • Most toggles live in a single world-scoped Object setting (moduleConfig),
@@ -34,7 +34,6 @@ import { Suite } from "../../core/registry.mjs";
 const PROMOTED = {
   trackers: "clocks-trackers",
   weather: "clocks-weather",
-  delving: "clocks-delving",
 };
 
 /**
@@ -52,8 +51,8 @@ const PROMOTED = {
  * no runtime hooks behind it.
  *
  * A PROMOTED node is exempt, because its answer is its own suite feature's (see
- * `self()`): Resource Trackers runs with the engine off, and Weather and Delving
- * come back false anyway because they declare `requiresFeature: "clocks-tracker"`
+ * `self()`): Resource Trackers runs with the engine off, and Weather comes back
+ * false anyway because it declares `requiresFeature: "clocks-tracker"`
  * and the registry resolves that for them. Gating every path on the engine here
  * would silence the dock in a world that deliberately runs only the trackers,
  * with the Control Center still showing the feature switched on.
@@ -141,10 +140,6 @@ export const FEATURE_TREE = [
         label: "GLCT.features.weather.hudChip.name", hint: "GLCT.features.weather.hudChip.hint"
       }
     ]
-  },
-  {
-    key: "delving", icon: "fa-solid fa-dungeon", setting: SETTINGS.delvingEnabled, default: false,
-    label: "GLCT.features.delving.name", hint: "GLCT.features.delving.hint"
   }
 ];
 

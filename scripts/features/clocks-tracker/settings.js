@@ -1,19 +1,17 @@
 /** World/client settings registration. */
 
-import { MODULE_ID, SETTINGS, DEFAULT_SHIFT_NAMES } from "./const.js";
+import { MODULE_ID, SETTINGS } from "./const.js";
 import { PRESETS, DEFAULT_PRESET } from "./calendar/presets.js";
 import { applyCalendar } from "./calendar/calendar.js";
 import { GlctHud } from "./apps/hud.js";
 import { TrackerHud } from "./apps/tracker-hud.js";
 import { TrackerSheet } from "./apps/tracker-sheet.js";
 import { registerCalendarMenu } from "./apps/calendar-editor.js";
-import { registerShiftNamesMenu } from "./apps/shift-names-editor.js";
+import { registerWatchNamesMenu } from "./apps/watch-names-editor.js";
 import { registerWeatherMenu } from "./apps/weather-editor.js";
 import { WeatherHud } from "./apps/weather-hud.js";
 import { WeatherEngine } from "./weather/engine.js";
 import { makeDefaultWeather } from "./weather/presets.js";
-import { registerDelvingMenu } from "./apps/delving-editor.js";
-import { makeDefaultDelving } from "./delving/presets.js";
 import { registerModuleConfigMenu } from "./apps/module-config-editor.js";
 import { Features } from "./features.js";
 
@@ -22,7 +20,7 @@ import { Features } from "./features.js";
  * close the time HUD and the tracker dock to match their master toggles, rebuild
  * the time HUD structure so sub-feature gates re-apply, and refresh the scene
  * controls so per-feature buttons appear/disappear. Settings-backed feature
- * toggles (weather/delving/scene-tint/…) run their own onChange, so this
+ * toggles (weather/scene-tint/…) run their own onChange, so this
  * only has to handle the moduleConfig-backed master + sub toggles.
  */
 async function applyModuleConfig() {
@@ -53,9 +51,8 @@ export function registerSettings() {
 
   registerModuleConfigMenu();
   registerCalendarMenu();
-  registerShiftNamesMenu();
+  registerWatchNamesMenu();
   registerWeatherMenu();
-  registerDelvingMenu();
 
   // Master enable/disable map for every module + sub-module (see features.js).
   // Edited through the Module Configuration menu; this just persists the blob
@@ -84,9 +81,16 @@ export function registerSettings() {
     onChange: () => GlctHud.refreshState()
   });
 
-  game.settings.register(MODULE_ID, SETTINGS.shiftNames, {
-    scope: "world", config: false, type: Array, default: DEFAULT_SHIFT_NAMES,
+  // The six Watch names; a blank entry (or an empty list) keeps the default.
+  game.settings.register(MODULE_ID, SETTINGS.watchNames, {
+    scope: "world", config: false, type: Array, default: [],
     onChange: () => GlctHud.refreshState()
+  });
+
+  // The old four quarter-day names. Read once, by ./watch-migration.js, to tell
+  // the GM their custom names were dropped, then cleared. Nothing else reads it.
+  game.settings.register(MODULE_ID, SETTINGS.shiftNames, {
+    scope: "world", config: false, type: Array, default: []
   });
 
   game.settings.register(MODULE_ID, SETTINGS.yearLabel, {
@@ -103,13 +107,13 @@ export function registerSettings() {
   });
 
   // World-wide display granularity: when on, the HUD focuses on the current
-  // shift (watch) and tucks away the HH:MM clock + stretch meter. Time still
+  // Watch and tucks away the HH:MM clock + stretch meter. Time still
   // advances/stores in stretches; this only changes presentation. The on-HUD
   // toggle writes this same setting, so the value below is just the default.
   game.settings.register(MODULE_ID, SETTINGS.shiftLevelMode, {
     name: "GLCT.settings.shiftMode.name", hint: "GLCT.settings.shiftMode.hint",
     scope: "world", config: true, type: Boolean, default: false,
-    onChange: () => GlctHud.applyShiftMode()
+    onChange: () => GlctHud.applyWatchMode()
   });
 
   // Mission countdown (world). GM-set via the HUD dock; players see the same
@@ -213,7 +217,7 @@ export function registerSettings() {
       "days:2": "GLCT.weather.settings.cadencePeriod.days2",
       "days:3": "GLCT.weather.settings.cadencePeriod.days3",
       "days:7": "GLCT.weather.settings.cadencePeriod.days7",
-      shift: "GLCT.weather.settings.cadencePeriod.shift"
+      watch: "GLCT.weather.settings.cadencePeriod.watch"
     }
   });
 
@@ -253,21 +257,18 @@ export function registerSettings() {
     scope: "client", config: false, type: Boolean, default: false
   });
 
-  /* ---------------------------- Delving Mode ---------------------------- */
+  /* ------------------- Delving Mode, removed (ADR 0017) ------------------- */
 
-  // Master opt-in. Ships off so worlds that don't delve are untouched. Toggling
-  // it re-renders the HUD structure so the GM's delving dock controls appear/vanish.
-  // Surfaced as the "delving" feature toggle in the Module Configuration menu.
-  game.settings.register(MODULE_ID, SETTINGS.delvingEnabled, {
-    name: "GLCT.delving.settings.enabled.name",
-    hint: "GLCT.delving.settings.enabled.hint",
-    scope: "world", config: false, type: Boolean, default: false,
-    onChange: () => { GlctHud.refreshStructure(); GlctHud.refreshDelving(); }
+  // The old delve config, kept registered only so the one-time conversion of its
+  // resources into Resource Trackers pools can read it (trackers/delve-conversion.js).
+  // An empty default: a world that never stored one has nothing to convert, and
+  // the import from the standalone module (core/migration.mjs) still reads {} as unset.
+  game.settings.register(MODULE_ID, SETTINGS.delving, {
+    scope: "world", config: false, type: Object, default: {}
   });
 
-  // Full config + live delve state. Config:false — edited via the menu / HUD.
-  game.settings.register(MODULE_ID, SETTINGS.delving, {
-    scope: "world", config: false, type: Object, default: makeDefaultDelving(),
-    onChange: () => GlctHud.refreshDelving()
+  // Set once the delve resources have been converted, so it never runs twice.
+  game.settings.register(MODULE_ID, SETTINGS.trackersDelveConverted, {
+    scope: "world", config: false, type: Boolean, default: false
   });
 }

@@ -188,8 +188,8 @@ sub-features in `features/clocks-tracker/sub-features.mjs`). Such a sub-feature:
 ## Per-feature system/dependency matrix
 
 Registration order (= Control Center display order), which is the import order in
-`scripts/features/index.mjs`. The four `clocks-*` rows are promoted sub-features
-registered by the clocks-tracker adapter itself, which is why they sit beneath it
+`scripts/features/index.mjs`. The `clocks-trackers` and `clocks-weather` rows are
+promoted sub-features registered by the clocks-tracker adapter itself, which is why they sit beneath it
 rather than at the end.
 
 | featureId          | prefix                       | system            | requires        | default |
@@ -197,7 +197,6 @@ rather than at the end.
 | clocks-tracker     | ct.                          | null              | —               | ON      |
 | clocks-trackers    | ct.tracker, ct.sheetTrackers | null              | —               | ON      |
 | clocks-weather     | ct.weather                   | null              | ⤷ clocks-tracker | off    |
-| clocks-delving     | ct.delving                   | null              | ⤷ clocks-tracker | off    |
 | initiative         | init.                        | null              | —               | off     |
 | flatfinder         | ff.                          | pf2e              | —               | off     |
 | destiny-dice       | dd.                          | pf2e              | —               | off     |

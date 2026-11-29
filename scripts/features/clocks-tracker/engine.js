@@ -1,19 +1,25 @@
 /**
  * TimeEngine — the bridge between Foundry's native GameTime/CalendarData and
- * the module's Year Zero–style shift/stretch presentation.
+ * the module's Watch/stretch presentation (six Watches a day, ADR 0016).
  *
  * worldTime (seconds) is the single source of truth. Date fields come from the
- * native calendar components; the shift/stretch breakdown is derived from the
+ * native calendar components; the Watch/stretch breakdown is derived from the
  * intra-day seconds so the two can never drift.
  */
 
 import * as M from "./time-math.js";
-import { WATCHES, DEFAULT_SHIFT_NAMES, SETTINGS, MODULE_ID } from "./const.js";
+import { WATCHES, DEFAULT_WATCH_NAMES, SETTINGS, MODULE_ID } from "./const.js";
 import { getEraLabel } from "./calendar/calendar.js";
 
 function getSetting(key, fallback) {
   try { return game.settings.get(MODULE_ID, key); }
   catch { return fallback; }
+}
+
+/** A localized string, or `fallback` off a Foundry client (the check tools). */
+function localize(key, fallback) {
+  const s = globalThis.game?.i18n?.localize?.(key);
+  return s && s !== key ? s : fallback;
 }
 
 function ordinal(n) {
@@ -26,11 +32,14 @@ export class TimeEngine {
   static get calendar() { return game.time.calendar; }
   static get components() { return game.time.components; }
 
-  /** Customizable watch names, falling back to defaults. */
-  static get shiftNames() {
-    const custom = getSetting(SETTINGS.shiftNames, null);
-    if (Array.isArray(custom) && custom.length === WATCHES.length) return custom;
-    return DEFAULT_SHIFT_NAMES;
+  /** The six Watch names: the GM's, falling back per Watch to the defaults. */
+  static get watchNames() {
+    const custom = getSetting(SETTINGS.watchNames, null);
+    const list = Array.isArray(custom) && custom.length === WATCHES.length ? custom : [];
+    return WATCHES.map((w, i) => {
+      const name = typeof list[i] === "string" ? list[i].trim() : "";
+      return name || localize(`GLCT.watch.${w.key}`, DEFAULT_WATCH_NAMES[i]);
+    });
   }
 
   /**
@@ -145,10 +154,10 @@ export class TimeEngine {
     const cal = this.calendar;
     const second = c.second ?? 0;
     const secOfDay = (c.hour ?? 0) * 3600 + (c.minute ?? 0) * 60 + second;
-    const t = M.decompose(secOfDay); // intra-day shift/stretch (dayOffset always 0 here)
+    const t = M.decompose(secOfDay); // intra-day Watch/stretch (dayOffset always 0 here)
 
-    const watch = WATCHES[t.shiftIndex] ?? WATCHES[0];
-    const names = this.shiftNames;
+    const watch = WATCHES[t.watchIndex] ?? WATCHES[0];
+    const names = this.watchNames;
 
     const months = cal?.months?.values ?? [];
     const days = cal?.days?.values ?? [];
@@ -162,15 +171,15 @@ export class TimeEngine {
     const moonPhase = ((Math.floor(((absDay % 28) / 28) * 8)) % 8 + 8) % 8;
 
     // Mission countdown: stretches remaining until the pinned target, plus where
-    // the target falls within the current shift (so the meter can flag it). All
-    // derived from absolute stretch indices so it's day/shift-agnostic.
+    // the target falls within the current Watch (so the meter can flag it). All
+    // derived from absolute stretch indices so it's day/Watch-agnostic.
     const mission = this.mission;
-    let missionState = { active: false, kind: "goal", label: "", stretchesLeft: 0, reached: false, targetStretchInShift: -1 };
+    let missionState = { active: false, kind: "goal", label: "", stretchesLeft: 0, reached: false, targetStretchInWatch: -1 };
     if (mission.active) {
       const absStretch = M.stretchIndexFromSeconds(worldTime);
       const targetAbs = M.stretchIndexFromSeconds(mission.target);
       const left = targetAbs - absStretch;
-      const shiftStartAbs = absStretch - t.stretchInShift;
+      const watchStartAbs = absStretch - t.stretchInWatch;
       missionState = {
         active: true,
         kind: mission.kind,
@@ -178,7 +187,7 @@ export class TimeEngine {
         target: mission.target,
         stretchesLeft: Math.max(0, left),
         reached: left <= 0,
-        targetStretchInShift: targetAbs - shiftStartAbs
+        targetStretchInWatch: targetAbs - watchStartAbs
       };
     }
 
@@ -187,16 +196,20 @@ export class TimeEngine {
       isGM: game.user?.isGM ?? false,
       inCombat: !!game.combat?.started,
 
-      shiftIndex: t.shiftIndex,
+      watchIndex: t.watchIndex,
       stretchOfDay: t.stretchOfDay,
-      stretchInShift: t.stretchInShift,
-      hourOfShift: t.hourOfShift,
+      stretchInWatch: t.stretchInWatch,
+      hourOfWatch: t.hourOfWatch,
       stretchInHour: t.stretchInHour,
-      stretchesLeftInShift: t.stretchesLeftInShift,
-      shiftProgress: t.shiftProgress,
+      stretchesLeftInWatch: t.stretchesLeftInWatch,
+      watchProgress: t.watchProgress,
       clock: M.formatClock(t),
 
-      watch: { key: watch.key, name: names[t.shiftIndex] ?? watch.key, ...watch },
+      watch: {
+        ...watch,
+        name: names[t.watchIndex] ?? watch.key,
+        lightName: localize(`GLCT.light.${watch.light}`, watch.light)
+      },
 
       mission: missionState,
 
@@ -279,9 +292,9 @@ export class TimeEngine {
     return game.time.advance(Math.round(seconds / M.SECONDS_PER_STRETCH) * M.SECONDS_PER_STRETCH);
   }
 
-  /** Jump forward to the start of the next watch/shift. */
-  static async nextShift() {
-    return game.time.advance(M.secondsToNextShift(this.worldTime));
+  /** Jump forward to the start of the next Watch. */
+  static async nextWatch() {
+    return game.time.advance(M.secondsToNextWatch(this.worldTime));
   }
 
   /** Set an absolute time from calendar components (used by the set-time dialog). */

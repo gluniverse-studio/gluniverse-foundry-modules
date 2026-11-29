@@ -1,6 +1,6 @@
 /** Shared constants for GLUniverse — Clocks & Tracker. */
 
-import { PALETTE } from "../../core/theme.mjs";
+import { PALETTE, withAlpha, mix } from "../../core/theme.mjs";
 
 /**
  * Ported into the GLUniverse Suite. The Foundry package id is the single suite
@@ -25,9 +25,7 @@ export const HOOKS = {
   /** Fired when trackers are created/edited/reordered/deleted: (trackers) => void */
   trackersChanged: `${MODULE_ID}.trackersChanged`,
   /** Fired (callAll) after the weather walk advances/rewinds/resets: (payload) => void */
-  weatherChanged: `${MODULE_ID}.weatherChanged`,
-  /** Fired (callAll) after the delving config / live turn state changes: (payload) => void */
-  delvingChanged: `${MODULE_ID}.delvingChanged`
+  weatherChanged: `${MODULE_ID}.weatherChanged`
 };
 
 /**
@@ -42,14 +40,15 @@ export const SETTINGS = {
   calendarId: "ct.calendarId",        // String: which preset/custom calendar is active
   calendarConfig: "ct.calendarConfig",// Object: the stored CalendarConfig (custom edits)
   events: "ct.events",                // Array: events & holidays
-  shiftNames: "ct.shiftNames",        // Array<string>: customizable watch names
-  shiftLevelMode: "ct.shiftLevelMode",// Boolean (world): track/display at shift granularity only
+  watchNames: "ct.watchNames",        // Array<string>: the six Watch names (GM-editable)
+  shiftNames: "ct.shiftNames",        // Array<string>: the OLD four quarter-day names; read once to tell the GM they were dropped
+  shiftLevelMode: "ct.shiftLevelMode",// Boolean (world): the HUD's Watch view (display at Watch granularity only)
   mission: "ct.mission",              // Object (world): {active,target,label} stretch-countdown to a target time
   hudCollapsed: "ct.hudCollapsed",    // Boolean (client)
   hudPosition: "ct.hudPosition",      // Object {top,cx} centre-anchored (client; legacy {top,left} migrated)
   hudGlitch: "ct.hudGlitch",          // Boolean (world): "temporal distortion" — corrupt the HUD readout for an uncertain when/where scene
   hudVisibleToPlayers: "ct.hudVisibleToPlayers", // Boolean (world): GM show/hide the time HUD for players
-  sceneTint: "ct.sceneTint",          // Boolean: tint canvas with the active shift
+  sceneTint: "ct.sceneTint",          // Boolean: tint canvas with the current Watch's Light
   yearLabel: "ct.yearLabel",          // String: era suffix shown after the year, e.g. "AR"
   trackers: "ct.trackers",            // Array: GM-managed tracker definitions (world)
   trackerHudPosition: "ct.trackerHudPosition", // Object {top,left} (client)
@@ -61,39 +60,45 @@ export const SETTINGS = {
   weatherEnabled: "ct.weatherEnabled",                   // Boolean (world): master opt-in (default false)
   weather: "ct.weather",                                 // Object (world): full config + live walk state (§4.5)
   weatherCadenceMode: "ct.weatherCadenceMode",           // String (world): "auto" | "manual"
-  weatherCadencePeriod: "ct.weatherCadencePeriod",       // String (world): "day" | "days:N" | "shift"
+  weatherCadencePeriod: "ct.weatherCadencePeriod",       // String (world): "day" | "days:N" | "watch"
   weatherPlayerFlowerVisible: "ct.weatherPlayerFlowerVisible", // Boolean (world): reveal the flower to players
   weatherShowDice: "ct.weatherShowDice",                 // Boolean (world): animate Dice So Nice 3D dice on weather rolls
   weatherCardVisibility: "ct.weatherCardVisibility",     // String (world): "public" | "gm" — who sees the weather-change chat card
   weatherHudPosition: "ct.weatherHudPosition",           // Object (client): Hex Flower window position
   weatherHudHidden: "ct.weatherHudHidden",               // Boolean (client): window hidden on this screen
 
-  // ---- Delving Mode (turn-driven dungeon delve: time still advances, the clock
-  //      readout steps aside for a turn counter + degrading delving-resource HUD) ----
-  delvingEnabled: "ct.delvingEnabled",                   // Boolean (world): master opt-in (default false)
-  delving: "ct.delving"                                  // Object (world): full config + live delve state (§ delving-store)
+  // ---- Delving Mode, removed (ADR 0017). Its data is read once, to convert the
+  //      delve resources into Resource Trackers pools (trackers/delve-conversion.js). ----
+  delving: "ct.delving",                                 // Object (world): the old delve config, read-only
+  trackersDelveConverted: "ct.trackersDelveConverted"    // Boolean (world): the conversion has run
 };
 
 /** The tracker types the dock can render. */
 export const TRACKER_TYPES = ["point", "clock", "pool", "task", "hazard", "separator"];
 
 /**
- * The four daily watches (YZE shifts), chronological from midnight.
- * Names are defaults; the GM may override them via the shiftNames setting.
- * The colours are DATA, not theme: they encode time of day and ride the
- * `timeChanged` state for macros. The HUD itself no longer paints them (Ink and
- * Signal keeps hue for meaning, and the watch name already says which watch).
+ * The six Watches of the day, in Angry's order from Dawn (ADR 0016). Each is
+ * four hours centred on its sun position (the hours live in ./time-math.js);
+ * `light` is its Light. `glow` is the scene tint the Watch lays over the
+ * board: Dawn cool blue-grey, Dusk warm amber, Midnight deep blue, Daylight
+ * clear. The colours are DATA (time of day, read by the tint and by macros off
+ * the `timeChanged` state), not theme.
  */
+const CLEAR = "transparent";
 export const WATCHES = [
-  { key: "night", tint: PALETTE.accent, tint2: "#1a2233", glow: "rgba(120,150,225,.5)", soft: "rgba(120,150,225,.18)" },
-  { key: "dawn",  tint: "#e0a368", tint2: "#2f2316", glow: "rgba(230,170,100,.5)", soft: "rgba(230,170,100,.18)" },
-  { key: "day",   tint: "#6fb8d8", tint2: "#162a36", glow: "rgba(110,184,216,.5)", soft: "rgba(110,184,216,.18)" },
-  { key: "dusk",  tint: "#b884d0", tint2: "#241430", glow: "rgba(184,132,208,.5)", soft: "rgba(184,132,208,.18)" }
+  { key: "dawn",      light: "twilight", glow: withAlpha(mix(PALETTE.textDim, PALETTE.ink3, 0.4), 0.5) },
+  { key: "morning",   light: "daylight", glow: CLEAR },
+  { key: "midday",    light: "daylight", glow: CLEAR },
+  { key: "afternoon", light: "daylight", glow: CLEAR },
+  { key: "dusk",      light: "twilight", glow: withAlpha(PALETTE.warn, 0.4) },
+  { key: "midnight",  light: "darkness", glow: withAlpha(PALETTE.accent, 0.5) }
 ];
 
+/** The three Lights a Watch can have (GLOSSARY.md). */
+export const LIGHTS = ["daylight", "twilight", "darkness"];
+
 /**
- * Fallback tints for GM-editable preset records (weather effects, delving
- * hazards). The records themselves are world data and may
+ * Fallback tints for GM-editable preset records (weather effects). The records themselves are world data and may
  * carry any colour the GM picks; these are only what we paint when a record
  * omits one. They were previously repeated as literals across ~20 call sites in
  * hud.js / weather-hud.js / weather-editor.js, so a change had
@@ -102,15 +107,13 @@ export const WATCHES = [
 export const FALLBACK_TINTS = Object.freeze({
   weather: Object.freeze({ tint: "#cfe8ff", glow: "#7fb4e6" }),
   weatherTile: Object.freeze({ tint: "#3a4250", glow: "#7fb4e6" }),
-  delving: Object.freeze({ tint: "#ff9a3c", glow: "#ffd27a" }),
-  neutral: Object.freeze({ tint: "#9aa3b0", glow: "#9aa3b0" }),
 });
 
-/** Default watch display names (overridable per world). */
-export const DEFAULT_SHIFT_NAMES = ["Night Watch", "Dawn Watch", "Day Watch", "Dusk Watch"];
+/** Default Watch names, Angry's own (overridable per world). */
+export const DEFAULT_WATCH_NAMES = ["Dawn", "Morning", "Midday", "Afternoon", "Dusk", "Midnight"];
 
 /** Step names usable by GM controls / keybindings. */
-export const STEPS = ["stretch", "hour", "shift", "day"];
+export const STEPS = ["stretch", "hour", "watch", "day"];
 
 /* ============================================================
    Weather — Hex Flower Game Engine constants.
@@ -124,10 +127,10 @@ export const WEATHER_DIRECTIONS = ["up", "upperRight", "lowerRight", "down", "lo
 
 /**
  * Pixi motion archetypes the effects engine implements. Originally weather-only
- * (decision #8, §4.6); now a SHARED effect registry consumed by weather AND the
- * delving-resource HUD (and any future feature), so the library spans far more
- * than weather. The first nine are the original weather set; the rest are the
- * curated "delving + atmosphere" batch (shadow closing in, creeping rot, spores,
+ * (decision #8, §4.6), and the library spans more than weather: Delving mode
+ * (removed, ADR 0017) brought in a second batch, which weather hexes still use
+ * and world data still stores. The first nine are the original weather set; the
+ * rest are the "atmosphere" batch (shadow closing in, creeping rot, spores,
  * miasma, signal static, swarms, drips, depth bubbles, runes, void, dust, rising
  * ripples). Each is still just "motion archetype × two tints × drift" — the new
  * looks are texture/blend/motion remaps, no per-effect bespoke code.
@@ -152,24 +155,3 @@ export const WEATHER_HISTORY_CAP = 60;
 
 /** Maximum auto-steps executed for one big time skip (decision #3). */
 export const WEATHER_STEP_CAP = 60;
-
-/* ============================================================
-   Delving Mode — a turn-driven mode of play. Tracking exact time is still
-   needed (game.time keeps advancing, so effects expire and weather walks), but
-   the wall-clock reading is irrelevant: only the PASSAGE of time matters. The
-   GM presses a button to pass a "turn" (a configurable span of time); each turn
-   rolls every delving RESOURCE (a staged dice pool — torches, corruption…) and,
-   optionally, the weather. As a resource's pool empties it shifts to a worse
-   STAGE, and the featured resource's current stage drives the HUD's atmosphere.
-   ============================================================ */
-
-/** Base time units a "turn" can be built from (× a multiplier count). */
-export const DELVING_UNITS = ["stretch", "hour", "shift", "day", "week", "month"];
-
-/** Caps for the delving config (defensive — well beyond any real table need). */
-export const DELVING_TURN_COUNT_RANGE = { min: 1, max: 99 };
-export const DELVING_WEATHER_TURNS_RANGE = { min: 0, max: 99 };   // 0 = never auto-roll weather on a turn
-export const DELVING_STAGE_RANGE = { min: 1, max: 12 };           // stages per resource
-export const DELVING_DICE_SIZE_RANGE = { min: 2, max: 100 };
-export const DELVING_DICE_COUNT_RANGE = { min: 0, max: 50 };
-export const DELVING_HISTORY_CAP = 40;                            // turn snapshots kept for rewind

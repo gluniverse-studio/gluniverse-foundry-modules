@@ -17,23 +17,6 @@ async function load(path, name) {
   vm.runInContext(source, ctx);
   return ctx[name];
 }
-const DiceSlot = await load('scripts/features/clocks-tracker/delving/dice-slot.js', 'DiceSlot');
-const host = Object.assign(node(), { dataset: {}, closest: () => null, clientWidth: 200, clientHeight: 56 });
-let settled = 0;
-const slot = DiceSlot.mount(host, { faces: [1, 6, 3], size: 6, discard: 2 }, () => settled++);
-slot._spin();
-const roll = timelines.at(-1);
-assert.deepEqual(Array.from(slot.reels, r => r.strip.children.at(-1).textContent), ['1', '6', '3']);
-const reveal = roll.calls.find(c => c.at === 1380);
-assert.ok(reveal, 'discard waits for last reel plus reveal hold');
-assert.equal(slot.reels[0].reel.classList.contains('drop'), false);
-reveal.fn();
-assert.equal(slot.reels[0].reel.classList.contains('drop'), true);
-assert.equal(slot.reels[1].reel.classList.contains('drop'), false);
-slot.destroy(); slot.destroy();
-assert.equal(settled, 1, 'settle exactly once under interruption');
-assert.equal(roll.reverted, true);
-assert.equal(host.classList.contains('dx-tumbling'), false);
 // Stream Pacer's Dire Peril splash: one beat, ended exactly once whether it
 // runs out or the peril ends under it. Its timings come from const.js, and the
 // WebGL field it was handed stops with it.
@@ -99,4 +82,4 @@ ctx.hudTween.call(hud, bar, 200, 40, 420, () => { completed = true; });
 tweenOptions.onComplete();
 assert.equal(bar.style.width, '', 'completed tween releases intrinsic width');
 assert.equal(completed, true);
-console.log('Clocks/Pacer motion checks passed: outcomes, reveal order, exactly-once settle, cancellation, Dire Peril splash lifted once.');
+console.log('Clocks/Pacer motion checks passed: Dire Peril splash lifted once, the HUD width tween restores its CSS.');

@@ -13,7 +13,10 @@
  *   · Resource Trackers importing the time engine breaks a trackers-only world;
  *   · a runtime-built i18n key with no entry prints the key itself;
  *   · an editor field whose name drifts from the reader saves a default;
- *   · a skin rule outside the feature's root repaints the rest of Foundry.
+ *   · a skin rule outside the feature's root repaints the rest of Foundry;
+ *   · the one-time conversion of Delving's resources into pools (ADR 0017)
+ *     running twice doubles every pool, and running on an empty world writes
+ *     a marker nobody asked for.
  */
 
 import { readFileSync, existsSync } from "node:fs";
@@ -43,12 +46,13 @@ const FILES = {
   hud: `${F}/apps/tracker-hud.js`,
   sheet: `${F}/apps/tracker-sheet.js`,
   editor: `${F}/apps/tracker-editor.js`,
+  convert: `${F}/trackers/delve-conversion.js`,
 };
 
 /* ------------------------------- structure ------------------------------- */
 section("purity and the engine split");
 
-for (const k of ["model", "view", "render"]) {
+for (const k of ["model", "view", "render", "convert"]) {
   const src = code(FILES[k]);
   const hit = src.match(/\b(game|foundry|ui|Hooks|canvas|CONFIG)\s*[.?[]/);
   check(`${k} reaches no world`, !hit, hit?.[0]);
@@ -56,7 +60,7 @@ for (const k of ["model", "view", "render"]) {
 check("the model reaches no DOM", !/\b(document|window)\s*\./.test(code(FILES.model)));
 check("the view model reaches no DOM", !/\b(document|window)\s*\./.test(code(FILES.view)));
 
-const ENGINE = /from\s+["'][^"']*(calendar\/|weather\/|delving\/|engine\.js|time-math\.js|apps\/hud\.js|apps\/calendar|apps\/weather)/;
+const ENGINE = /from\s+["'][^"']*(calendar\/|weather\/|engine\.js|time-math\.js|apps\/hud\.js|apps\/calendar|apps\/weather)/;
 for (const [k, p] of Object.entries(FILES)) {
   const m = read(p).match(ENGINE);
   check(`${k} imports nothing of the time engine`, !m, m?.[0]);
@@ -360,6 +364,75 @@ section("skin");
   const UNSTYLED = new Set(["trk-list", "trk-sign", "trk-sheet","trk-btn-dec", "trk-btn-inc", "trk-btn-more", "trk-btn-reset"]);
   const missing = [...emitted].filter((c) => !UNSTYLED.has(c) && !c.endsWith("-") && !new RegExp(`\\.${c}(?![a-z0-9-])`).test(bare));
   check("every class the renderer emits is styled", !missing.length, missing.join(", "));
+}
+
+section("delve conversion");
+{
+  const { poolsFromDelve, convertDelveResources } = await import(new URL(FILES.convert, HERE));
+  const stage = (name, size, count, discard) => ({ name, size, count, discard, effect: { archetype: "embers" } });
+  const delve = {
+    active: true, turn: { unit: "stretch", count: 1 },
+    resources: [
+      { id: "t", name: "Torches", visibleToPlayers: true, stageIndex: 1, current: 3,
+        stages: [stage("Lit", 6, 6, 2), stage("Guttering", 6, 5, 2), stage("Darkness", 6, 4, 3)] },
+      { id: "c", name: "Corruption", endName: "Beyond Saving", visibleToPlayers: false, stageIndex: 1, current: 0,
+        stages: [stage("Untainted", 8, 6, 2), stage("Consumed", 8, 4, 3)] },
+      { id: "r", name: "Rations", stageIndex: 0, current: 9, stages: [stage("Fed", 6, 4, 1)] },
+      null, "junk"
+    ]
+  };
+  const pools = poolsFromDelve(delve);
+  check("one pool per resource, junk skipped", pools.length === 3, JSON.stringify(pools.map((p) => p.name)));
+  const [t, c, r] = pools;
+  check("a pool holds its resource's current stage", t.name === "Torches · Guttering" && t.size === 6 && t.count === 5 && t.discard === 2 && t.current === 3, JSON.stringify(t));
+  check("an ended resource is named for its end and is empty", c.name === "Corruption · Beyond Saving" && c.current === 0 && c.size === 8, JSON.stringify(c));
+  check("a hidden resource stays hidden from players", c.visibleToPlayers === false && t.visibleToPlayers === true);
+  check("a one-stage resource keeps its own name, and the dice the GM nudged above its stage", r.name === "Rations" && r.current === 9 && r.count === 9, JSON.stringify(r));
+  check("no pool is opened to players by the conversion", pools.every((p) => p.playerRoll === false));
+  check("every pool is a valid tracker as created", pools.every((p) => {
+    const made = M.makeNewTracker("pool", p, []);
+    return made.type === "pool" && made.size === p.size && made.count === p.count && made.current === p.current && made.discard === p.discard && made.name === p.name;
+  }));
+  for (const empty of [null, undefined, {}, { resources: [] }, { resources: "x" }, "x"]) {
+    check(`no pools from ${JSON.stringify(empty)}`, poolsFromDelve(empty).length === 0);
+  }
+
+  // The marker and the TrackerStore writes, driven twice.
+  const world = (data, { gm = true } = {}) => {
+    const w = { data, marker: false, created: [], marks: 0, notices: 0 };
+    w.io = {
+      isActiveGM: () => gm,
+      readDelve: () => w.data,
+      isConverted: () => w.marker,
+      markConverted: async () => { w.marker = true; w.marks++; },
+      createPool: async (p) => { w.created.push(p); },
+      notify: () => { w.notices++; }
+    };
+    return w;
+  };
+  let w = world(delve);
+  const first = await convertDelveResources(w.io), second = await convertDelveResources(w.io);
+  check("the conversion creates every pool once", first === 3 && w.created.length === 3, `${first} then ${second}, ${w.created.length} created`);
+  check("the conversion never runs twice", second === 0 && w.marks === 1 && w.notices === 1);
+  check("the old delve data is left as it was", w.data === delve && delve.resources[0].current === 3);
+  for (const empty of [null, { resources: [] }]) {
+    w = world(empty);
+    await convertDelveResources(w.io);
+    check(`an empty world (${JSON.stringify(empty)}) is not written to, not even the marker`, !w.created.length && !w.marker && !w.notices);
+  }
+  w = world(delve, { gm: false });
+  await convertDelveResources(w.io);
+  check("only the active GM converts", !w.created.length && !w.marker);
+  w = world(delve);
+  w.io.isConverted = () => { throw new Error("unregistered"); };
+  await convertDelveResources(w.io);
+  check("an unreadable marker converts nothing", !w.created.length);
+  const glue = code(`${F}/module.js`);
+  check("the conversion writes through TrackerStore", /createPool:\s*\(pool\)\s*=>\s*TrackerStore\.create\("pool",\s*pool\)/.test(glue));
+  check("the conversion runs from Resource Trackers' own ready, after the pool handlers",
+    /TrackerStore\.registerHandlers\(\);[\s\S]*?runDelveConversion\(\)/.test(glue.slice(glue.indexOf("function onTrackersReady"))));
+  const lang = JSON.parse(read("lang/clocks-tracker.en.json"));
+  check("the conversion notice is in the lang file", !!lang["GLCT.tracker.delveConverted"]);
 }
 
 console.log(failures ? `\n${failures} problem(s), ${passes} passed` : `\nresource-trackers-check: 0 problems, ${passes} assertions passed.`);
