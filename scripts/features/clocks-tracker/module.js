@@ -19,6 +19,10 @@ import { WeatherEngine } from "./weather/engine.js";
 import { WeatherStore } from "./weather/weather-store.js";
 import { migrateToWatches } from "./watch-migration.js";
 import { convertDelveResources } from "./trackers/delve-conversion.js";
+import { Tension } from "./tension/controller.mjs";
+import { registerTensionSettings } from "./tension/settings.mjs";
+import { registerTensionRenderer } from "./tension/renderer.mjs";
+import { TENSION_HOOKS } from "./tension/const.mjs";
 
 function setting(key, fallback) {
   try { return game.settings.get(MODULE_ID, key); } catch { return fallback; }
@@ -42,6 +46,7 @@ function ensureFeatureStyle(file) {
 function ensureHudStyles() { ensureFeatureStyle("hud"); }
 function ensureWeatherStyles() { ensureFeatureStyle("weather"); }
 function ensureTrackerStyles() { ensureFeatureStyle("trackers"); }
+function ensureTensionStyles() { ensureFeatureStyle("tension"); }
 
 /* ---------------------------------------------------------------------------
  * Lifecycle.
@@ -94,7 +99,8 @@ export async function onReady() {
   // The move from four shifts to six Watches, once (active GM only). Before the
   // weather evaluates, so an old six-hour cadence never reads as missed steps.
   if (game.user.isGM) await runWatchMigration();
-  if (Features.on("timeHud") && (game.user.isGM || setting(SETTINGS.hudVisibleToPlayers, true))) await GlctHud.open();
+  // The HUD is on every screen (docs/TENSION_CLOCK.md); the GM's hide is per scene.
+  if (Features.on("timeHud")) await GlctHud.open();
   applySceneTint(TimeEngine.getState());
 
   // Seed/sync the weather walk once on load (GM only; no-op when disabled).
@@ -102,6 +108,25 @@ export async function onReady() {
   // Note: the Hex Flower window is NOT auto-opened on launch — open it manually
   // from the scene controls / macro when you want it.
 }
+
+/**
+ * The Tension Clock's own lifecycle (`clocks-tension`, a sub-feature that
+ * needs the time engine). Handed to ./sub-features.mjs by the adapter, which
+ * must stay importable under plain Node. Its keybindings are registered with
+ * the rest in wireShared(), gated when they fire.
+ */
+export const tensionLifecycle = {
+  registerSettings: () => registerTensionSettings({ onState: () => GlctHud.refreshTension() }),
+  onInit() {
+    ensureTensionStyles();
+    Tension.init();
+    return { Tension, registerTensionRenderer, HOOKS: TENSION_HOOKS };
+  },
+  async onReady() {
+    await Tension.ready();
+    await GlctHud.refreshStructure();
+  }
+};
 
 /** Drive ./watch-migration.js against this world. */
 async function runWatchMigration() {
@@ -262,6 +287,22 @@ function registerKeybindings() {
     name: "GLCT.keybindings.advanceStretch",
     editable: [{ key: "BracketRight", modifiers: ["Alt"] }],
     onDown: () => { if (game.user.isGM && Features.on("timeHud.gmControls")) TimeEngine.advanceStep("stretch"); return true; },
+    restricted: true
+  });
+
+  // The Tension Clock's two calls, GM only (the clock gates itself: a world
+  // without it running has no Tension.running and the key does nothing).
+  game.keybindings.register(MODULE_ID, "tension.timePasses", {
+    name: "GLTN.keys.timePasses",
+    editable: [{ key: "KeyT", modifiers: ["Alt", "Shift"] }],
+    onDown: () => { if (game.user.isGM && Tension.running) Tension.timePasses(); return true; },
+    restricted: true
+  });
+
+  game.keybindings.register(MODULE_ID, "tension.risky", {
+    name: "GLTN.keys.risky",
+    editable: [{ key: "KeyR", modifiers: ["Alt", "Shift"] }],
+    onDown: () => { if (game.user.isGM && Tension.running) Tension.risky(); return true; },
     restricted: true
   });
 

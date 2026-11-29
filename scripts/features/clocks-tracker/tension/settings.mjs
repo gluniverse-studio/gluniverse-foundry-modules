@@ -1,0 +1,42 @@
+/**
+ * The Tension Clock's settings, every key under `tension.` (the feature's own
+ * Control Center group). Registered unconditionally, as every feature's are, so
+ * the toggles exist with the clock switched off; nothing here runs the clock.
+ */
+
+import { SUITE_ID } from "../../../core/const.mjs";
+import { SEVERITIES, TN_SETTINGS, tableSetting } from "./const.mjs";
+
+export function registerTensionSettings({ onState = () => {} } = {}) {
+  // The clock itself. Written by the active GM only (store.mjs); every client
+  // redraws from it when no batch is on its way (controller.mjs).
+  game.settings.register(SUITE_ID, TN_SETTINGS.state, {
+    scope: "world", config: false, type: Object, default: null,
+    onChange: () => onState()
+  });
+
+  game.settings.register(SUITE_ID, TN_SETTINGS.secretRoll, {
+    name: "GLTN.settings.secretRoll.name", hint: "GLTN.settings.secretRoll.hint",
+    scope: "world", config: true, type: Boolean, default: false
+  });
+
+  game.settings.register(SUITE_ID, TN_SETTINGS.chatLine, {
+    name: "GLTN.settings.chatLine.name", hint: "GLTN.settings.chatLine.hint",
+    scope: "world", config: true, type: Boolean, default: true
+  });
+
+  // The clock's sounds, per client: every client plays its own from the beats
+  // it draws (sound.mjs), so each has its own volume. 0 is silent.
+  game.settings.register(SUITE_ID, TN_SETTINGS.volume, {
+    name: "GLTN.settings.volume.name", hint: "GLTN.settings.volume.hint",
+    scope: "client", config: true, type: Number, default: 0.6,
+    range: { min: 0, max: 1, step: 0.05 }
+  });
+
+    for (const s of SEVERITIES) {
+    game.settings.register(SUITE_ID, tableSetting(s), {
+      name: `GLTN.settings.table.${s}.name`, hint: "GLTN.settings.table.hint",
+      scope: "world", config: true, type: String, default: ""
+    });
+  }
+}

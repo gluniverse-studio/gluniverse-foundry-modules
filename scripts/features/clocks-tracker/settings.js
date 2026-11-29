@@ -25,10 +25,8 @@ import { Features } from "./features.js";
  */
 async function applyModuleConfig() {
   if (Features.on("timeHud")) {
-    let visible = true;
-    try { visible = !!game.settings.get(MODULE_ID, SETTINGS.hudVisibleToPlayers); } catch { /* use default */ }
-    if (!game.user?.isGM && !visible) await GlctHud.instance?.close?.({ animate: false });
-    else if (!GlctHud.instance?.rendered) await GlctHud.open();
+    // The HUD is on every screen; the GM's hide is per scene (the Tension Clock's).
+    if (!GlctHud.instance?.rendered) await GlctHud.open();
     else await GlctHud.refreshStructure();
   } else {
     await GlctHud.instance?.close?.();
@@ -106,14 +104,12 @@ export function registerSettings() {
     onChange: () => GlctHud.refreshState()
   });
 
-  // World-wide display granularity: when on, the HUD focuses on the current
-  // Watch and tucks away the HH:MM clock + stretch meter. Time still
-  // advances/stores in stretches; this only changes presentation. The on-HUD
-  // toggle writes this same setting, so the value below is just the default.
+  // The old Watch view (the HUD showed the Watch and hid the clock). The HUD
+  // remade around the Tension Clock always shows players the Watch and never
+  // the time, so nothing reads this any more; it stays registered so world
+  // data carrying it still loads.
   game.settings.register(MODULE_ID, SETTINGS.shiftLevelMode, {
-    name: "GLCT.settings.shiftMode.name", hint: "GLCT.settings.shiftMode.hint",
-    scope: "world", config: true, type: Boolean, default: false,
-    onChange: () => GlctHud.applyWatchMode()
+    scope: "world", config: false, type: Boolean, default: false
   });
 
   // Mission countdown (world). GM-set via the HUD dock; players see the same
@@ -142,11 +138,12 @@ export function registerSettings() {
     onChange: () => GlctHud.applyGlitch()
   });
 
-  // GM-controlled player visibility for the complete time HUD. It defaults on
-  // to preserve the suite's historical behaviour; GMs always retain their HUD.
+  // The old world-wide "show the time HUD to players" switch. The HUD is on
+  // every screen now (the Tension Clock has to be seen to work), and the GM's
+  // hide is per scene (the scene flag `tension.hidden`). Nothing reads this;
+  // it stays registered so world data carrying it still loads.
   game.settings.register(MODULE_ID, SETTINGS.hudVisibleToPlayers, {
-    scope: "world", config: false, type: Boolean, default: true,
-    onChange: (visible) => GlctHud.applyPlayerVisibility(visible)
+    scope: "world", config: false, type: Boolean, default: true
   });
 
   // GM-managed trackers (world). Changes broadcast to all clients → repaint the dock.

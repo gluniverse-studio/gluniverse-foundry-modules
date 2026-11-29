@@ -332,6 +332,60 @@ node tools/time-watches-check.mjs
 Zero problems required. It also pins that the one-time move from the old four
 shifts runs once, by the active GM only, and never touches `worldTime`.
 
+**When touching the Tension Clock** (`features/clocks-tracker/tension/`,
+`apps/hud.js`, `apps/tension-tables.js`, `templates/clocks-tracker/hud.hbs`,
+`styles/clocks-tracker-{hud,tension}.css`, `assets/tension-clock/`,
+`scripts/vendor/rapier/`), re-run its checks, plus `time-watches-check`,
+`clocks-tracker-toggle-check` and `budget-check`:
+
+```bash
+node tools/tension-clock-check.mjs
+node tools/tension-dice-check.mjs
+```
+
+Zero problems required. The first drives the rules, the dial, the sound player
+and the dice's bridge to the HUD; the second drives the 3D dice themselves
+(`tension/dice/`: the tracks, Rapier's pre-run under Node, the faces, the shed
+ladder, the vendored engine). Four things fail silently there. **The rules are
+`model.mjs`**, pure and handed a die (`draw`): one Clearing per advance at most,
+Risky on an empty clock keeps nothing, Daily's fill is the time of day. **Only the
+active GM writes**: `tension.state` through `store.mjs`, every throw from a
+Foundry `Roll` on that client, other GMs sending an intent; a socket batch is
+honoured only on `meta.attested` from a GM. **Who sees the truth is
+`seesTruth()`**, never `isGM`: the stream login holds GM rights and is watched
+by the players, so it gets no minutes, no odds and, under the secret roll, no
+faces (the state stores none then). **The seams are one constant and one slot**:
+every beat fires a `TENSION_HOOKS` hook and plays through `playBeat`, which
+prefers a registered renderer (#205's dice) over the HUD's 2D fallback; a beat
+that bypasses either is missing from the sound and the dice.
+
+**The 3D dice meet the HUD in one file**, `tension/dice-host.mjs`, and four
+more things fail silently at that seam. **A die counts at CONTACT**, not when
+its beat starts: the bridge holds the dial at its old count
+(`viewWithSeated`) until the dice say it landed, and a state drawn as it stands
+goes through `sync()` → `setSeated`, never a move, or a reload replays and
+sounds. **A sealed roll hands the dice no faces** (0, a blank die), and the
+verdict's text and sound come from the controller's payload, never from the
+faces the dice were given; a `one` played from the dice's own result tells a
+player what the secret roll hid. **Nothing fixed lives inside the HUD's
+element**, which is transformed: the band, the dice and the call-outs are page
+layers stacked by `TN_LAYERS`. **Sounds are local**: `sound.mjs` plays on this
+client from the beats it draws, at this client's `tension.volume`, and a
+flushed move is silent. The dice and three.js load with a dynamic `import()`
+only while the clock runs, and the bridge settles the frame budget once after
+that load (a 60 Hz client cannot recover from it by itself). The faces are
+`dice/faces.mjs`; the 2D die wears the same marks (`faceGlyph`), so the 1 is
+the hazard plate with or without WebGL.
+
+To see it:
+`node tools/time-tracker-preview.mjs && node tools/preview-server.mjs`, then
+`/.preview/time.html?face=hourly&n=3&play=risky&delay=2500` (the shipped HUD
+with the 3D dice on it; `nogl=1` for the 2D dice, `lose=4000` to lose the
+context, sounds listed in `window.__sounds`). The dice alone, on a stand-in
+HUD: `node tools/tension-dice-preview.mjs`, then `/.preview/tension-dice.html`.
+Neither check can compile GLSL, so look at one of them after touching
+`dice/look.mjs` or `dice/faces.mjs`. See `docs/TENSION_CLOCK.md`.
+
 **When touching the time HUD's weather effects**
 (`features/clocks-tracker/weather/effects.js`, `weather/fx/`,
 `styles/clocks-tracker-{hud,weather}.css`), re-run its check:

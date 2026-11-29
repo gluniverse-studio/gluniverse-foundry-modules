@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Tension Dice preview</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="__ROOT__/styles/gl-fonts.css">
+<link rel="stylesheet" href="__ROOT__/styles/gl-tokens.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<link rel="stylesheet" href="__ROOT__/tools/templates/tension-dice-mock-hud.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--gl-is-ink-0); font-family: var(--gl-is-font); color: var(--gl-is-text); -webkit-font-smoothing: antialiased; }
+  /* a stand-in table: a map (or a plain floor) under everything */
+  #map { position: fixed; inset: 0; background: #000 center / cover no-repeat; }
+  #map.is-dark { background:
+    linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px) 0 0 / 70px 70px,
+    linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px) 0 0 / 70px 70px,
+    radial-gradient(40% 50% at 30% 60%, #2a3324, transparent 70%), radial-gradient(35% 40% at 70% 35%, #3a3022, transparent 70%),
+    radial-gradient(60% 60% at 50% 50%, #1c211b, #0b0d0c); }
+  #map.is-bright { background:
+    linear-gradient(rgb(60 40 10 / 0.08) 1px, transparent 1px) 0 0 / 70px 70px, linear-gradient(90deg, rgb(60 40 10 / 0.08) 1px, transparent 1px) 0 0 / 70px 70px,
+    radial-gradient(40% 50% at 40% 20%, #e3d2ac, transparent 70%), radial-gradient(35% 40% at 60% 70%, #cdbd95, transparent 70%), linear-gradient(#c9b68c, #a48f66); }
+  /* the Clearing's 2D, as the HUD will draw it: veil, band, call-out. 1080-high units, scaled to the viewport. */
+  #fx { position: fixed; left: 0; top: 0; height: 1080px; transform-origin: 0 0; pointer-events: none; z-index: 10; }
+  #fx > * { position: absolute; }
+  .veil { inset: 0; background: var(--gl-is-ink-0); opacity: 0; }
+  .band { left: 0; right: 0; background: var(--gl-is-ink-0); box-shadow: inset 0 1px 0 var(--gl-is-line-strong), inset 0 -1px 0 var(--gl-is-line-strong); opacity: 0; overflow: hidden; }
+  .band .ghost { position: absolute; left: 60px; top: 50%; transform: translateY(-50%) skewX(-25deg); font-size: 372px; line-height: 0.8; font-weight: 900; font-stretch: 125%; letter-spacing: -0.04em; color: var(--gl-is-paper); opacity: 0.05; white-space: nowrap; }
+  .call { visibility: hidden; transform-origin: 0 50%; }
+  .call .eyebrow { font: 700 15px/1 var(--gl-is-font); letter-spacing: 0.16em; text-transform: uppercase; color: var(--gl-is-paper); margin: 0 0 10px 2px; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  .call .eyebrow b { display: inline-block; width: 9px; height: 16px; background: var(--gl-is-red); clip-path: polygon(46.6% 0, 100% 0, 53.4% 100%, 0 100%); }
+  .call .slab { --h: 64px; height: var(--h); line-height: var(--h); padding: 0 calc(var(--h) * 0.466 + 22px) 0 22px; background: var(--gl-is-paper); color: var(--gl-is-on-slab); font-size: 46px; font-weight: 800; font-stretch: 112%; letter-spacing: -0.015em; clip-path: polygon(0 0, 100% 0, calc(100% - var(--h) * 0.466) 100%, 0 100%); display: inline-block; white-space: nowrap; }
+  .call.is-red .slab { background: var(--gl-is-red); }
+  .call .sub { margin: 12px 0 0 2px; font: 500 15px/1.2 var(--gl-is-font); color: var(--gl-is-dim); white-space: nowrap; min-height: 18px; }
+  .call.mini { position: absolute; transform-origin: 50% 0; }
+  .call.mini .eyebrow { font-size: 11px; margin-bottom: 6px; gap: 7px; } .call.mini .eyebrow b { width: 7px; height: 12px; }
+  .call.mini .slab { --h: 34px; font-size: 22px; padding-left: 13px; padding-right: calc(var(--h) * 0.466 + 13px); }
+  .call.mini .sub { font-size: 12px; margin-top: 7px; text-shadow: 0 1px 3px rgb(5 6 10 / 0.9); }
+  .call.mini .eyebrow span { background: rgb(5 6 10 / 0.82); padding: 3px 6px; margin: -3px -6px; }
+  #hud { position: fixed; left: 0; top: 0; z-index: 20; }
+  #hud > .tn { transform-origin: 0 0; }
+  /* the shipped dice layer mounts here: above the HUD and the band, below the small call-out */
+  #dice { position: fixed; left: 0; top: 0; z-index: 30; }
+  #hud2 { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 40; }
+  /* the preview's own controls */
+  #panel { position: fixed; left: 12px; bottom: 12px; z-index: 60; display: flex; flex-wrap: wrap; gap: 4px; max-width: 520px; padding: 8px; background: rgb(5 6 10 / 0.86); box-shadow: inset 0 0 0 1px var(--gl-is-line-strong); font-size: 12px; }
+  #panel button { appearance: none; border: 0; height: 26px; padding: 0 10px; font: 600 12px/1 var(--gl-is-font); color: var(--gl-is-text); background: var(--gl-is-ink-3); box-shadow: inset 0 0 0 1px var(--gl-is-line-strong); cursor: pointer; }
+  #panel button:hover { background: var(--gl-is-ink-5); } #panel button.pri { background: var(--gl-is-paper); color: var(--gl-is-on-slab); }
+  #panel button.on { box-shadow: inset 0 -2px 0 var(--gl-is-amber), inset 0 0 0 1px var(--gl-is-line-strong); }
+  #stat { flex-basis: 100%; font: 500 11px/1.5 var(--gl-is-num); color: var(--gl-is-dim); white-space: pre-wrap; margin-top: 2px; }
+  body.no-panel #panel { display: none; }
+  #err { position: fixed; left: 8px; top: 8px; max-width: 70vw; color: var(--gl-is-red); font: 12px/1.4 monospace; white-space: pre-wrap; z-index: 999; pointer-events: none; }
+</style>
+<script>
+  // A stepped clock for headless stills and recordings (?seek=<s> or ?clock=manual): requestAnimationFrame and
+  // performance.now are ours, so every frame lands exactly where it is asked to. The shipped module needs no hook for
+  // this: it only ever reads those two.
+  (() => {
+    const q = new URLSearchParams(location.search);
+    if (!q.has("seek") && q.get("clock") !== "manual") return;
+    let now = 0, id = 0, cbs = [];
+    performance.now = () => now;
+    window.requestAnimationFrame = (f) => { cbs.push([++id, f]); return id; };
+    window.cancelAnimationFrame = (i) => { cbs = cbs.filter((c) => c[0] !== i); };
+    window.__step = (ms) => { now += ms; const run = cbs; cbs = []; for (const [, f] of run) { try { f(now); } catch (e) { console.error(e); } } };
+  })();
+</script>
+</head><body>
+<div id="map" class="is-dark"></div>
+<div id="fx"><div class="veil"></div><div class="band"><div class="ghost">CLEARING</div></div>
+  <div class="call" id="call"><div class="eyebrow"><b></b><span></span></div><div class="slab"></div><div class="sub"></div></div></div>
+<div id="hud"></div>
+<div id="dice"></div>
+<div id="hud2"><div class="call mini" id="mini"><div class="eyebrow"><b></b><span></span></div><div class="slab"></div><div class="sub"></div></div></div>
+<div id="panel"></div>
+<pre id="err"></pre>
+<script type="module">
+// Tension Dice preview. The dice are the SHIPPED module (tension/dice/index.mjs), handed the Sockets of a stand-in HUD
+// and nothing else; everything below is what the real HUD will do with the module's events.
+import { createTensionDice, EVENTS, ACTIONS, CONTACTS, LOOKS } from "__ROOT__/scripts/features/clocks-tracker/tension/dice/index.mjs";
+import { loadPhysics } from "__ROOT__/scripts/features/clocks-tracker/tension/dice/physics.mjs";
+import { Budget } from "__ROOT__/scripts/core/budget.mjs";
+import { buildHud } from "__ROOT__/tools/templates/tension-dice-mock-hud.mjs";
+
+const $ = (s, r = document) => r.querySelector(s);
+window.__errors = [];
+const fail = (e) => { const m = String(e?.stack || e); window.__errors.push(m); $("#err").textContent += m + "\n"; };
+window.addEventListener("error", (e) => fail(e.error || e.message));
+window.addEventListener("unhandledrejection", (e) => fail(e.reason));
+
+/* ───────── state: everything is in the query string ───────── */
+const Q = new URLSearchParams(location.search), num = (k, d) => (Q.has(k) ? Number(Q.get(k)) : d), str = (k, d) => Q.get(k) ?? d;
+const S = {
+  n: Math.max(0, Math.min(6, num("n", 3))), vals: str("vals", "516243").replace(/[^0-6]/g, "").padEnd(6, "4").slice(0, 6).split("").map(Number),
+  ui: num("ui", 1), gm: num("gm", 0), col: num("col", 0), combat: num("combat", 0), face: str("face", "hourly"),
+  motion: num("motion", 1), shed: num("shed", 0), physics: num("physics", 1), fx: num("fx", 1), seed: num("seed", 1), map: str("map", "dark"),
+  faces: str("faces", ""), hold: Q.has("hold") ? num("hold", 0) : null,
+};
+document.body.classList.toggle("no-panel", num("panel", 1) === 0);
+const mapEl = $("#map");
+if (S.map === "dark" || S.map === "bright") mapEl.className = `is-${S.map}`;
+else { mapEl.className = ""; mapEl.style.backgroundImage = `url("__MAPS__/${S.map}")`; if (Q.has("mapy")) mapEl.style.backgroundPositionY = `${num("mapy", 50)}%`; }
+if (S.shed > 0) Budget.setPolicy({ shedFloor: S.shed });
+
+/* a seeded generator for the rolls this page makes up (the GM's client makes the real ones) */
+let rs = (S.seed * 2654435761) >>> 0;
+const rand = () => { rs = (rs + 0x6d2b79f5) | 0; let t = Math.imul(rs ^ (rs >>> 15), 1 | rs); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const d6 = () => 1 + Math.floor(rand() * 6);
+const rolled = (n) => { const f = S.faces.replace(/[^0-6]/g, "").split("").map(Number); return Array.from({ length: n }, (_, k) => f[k] ?? d6()); };
+
+/* ───────── a clock for the HUD's own 2D, on the same performance.now the dice read ───────── */
+const anims = new Set(); let araf = 0;
+function pumpAnims() {
+  if (araf || !anims.size) return;
+  araf = requestAnimationFrame(() => {
+    araf = 0;
+    for (const a of [...anims]) { const u = a.dur <= 0 ? 1 : Math.min(1, (performance.now() - a.t0) / a.dur); a.fn?.(u); if (u >= 1) { anims.delete(a); a.done?.(); } }
+    pumpAnims();
+  });
+}
+const tween = (dur, fn, done) => { anims.add({ t0: performance.now(), dur, fn, done }); pumpAnims(); };
+const after = (dur, done) => tween(dur, null, done);
+const smooth = (u) => u * u * (3 - 2 * u), cubicOut = (u) => 1 - (1 - u) ** 3, cubicIn = (u) => u ** 3;
+
+/* ───────── the stand-in HUD ───────── */
+const hudHost = $("#hud"), fxEl = $("#fx"), veilEl = $(".veil", fxEl), bandEl = $(".band", fxEl), callEl = $("#call"), miniEl = $("#mini");
+let HUD = null, HO = null, recoil = { scale: 1, x: 0, y: 0, shakeX: 0, shakeY: 0, floorX: 0, floorY: 0 }, K = 1;
+function renderHud() {
+  const o = HO ?? {}, n = o.n ?? S.n, W = innerWidth;
+  const h = buildHud({ shape: "Ap", face: S.face, n, watch: 3, time: "14:30", heat: "slab", gm: !!S.gm, collapsed: !!S.col, combat: !!S.combat,
+    handAngle: 210 + 180, flash: !!o.flash, drained: !!o.drained, hit: o.hit ?? -1, strike: !!o.strike });
+  const cx = Math.round(W / 2), left = Math.round(cx - h.anchor[0] * S.ui), top = Math.round(10 * S.ui - h.anchor[1] * S.ui);
+  Object.assign(h.el.style, { left: left + "px", top: top + "px", transform: `scale(${S.ui})` });
+  hudHost.replaceChildren(h.el);
+  HUD = { h, left, top, cx, bottom: top + h.h * S.ui };
+  applyRecoil();
+  // the whole hand-over: six Socket centres and the dial, in viewport CSS px
+  dice.setSockets({
+    sockets: h.sockets.map((s) => ({ x: left + s.x * S.ui, y: top + s.y * S.ui, angle: s.angle, size: h.G.die * S.ui })),
+    dial: { x: left + h.center[0] * S.ui, y: top + h.center[1] * S.ui, edge: h.G.edge * S.ui, pocket: h.G.pocket * S.ui },
+  });
+}
+/** What the HUD does with a RECOIL: the dial compresses and shoves, the HUD shakes, the band shakes. */
+function applyRecoil() {
+  const r = recoil, d = HUD?.h.el.querySelector(".tn-dial");
+  if (d) d.style.transform = r.scale === 1 && !r.x && !r.y ? "" : `translate(${r.x / S.ui}px,${r.y / S.ui}px) scale(${r.scale})`;
+  hudHost.style.transform = r.shakeX || r.shakeY ? `translate(${r.shakeX}px,${r.shakeY}px)` : "";
+  fxEl.style.transform = `${r.floorX || r.floorY ? `translate(${r.floorX}px,${r.floorY}px) ` : ""}scale(${K})`;
+}
+const veil = (o) => { veilEl.style.opacity = o; };
+const bandIn = (u, h) => { const from = (1 - u) * (innerWidth / K + 170); bandEl.style.opacity = 1; bandEl.style.clipPath = `polygon(${from}px 0, 100% 0, 100% 100%, ${from - h * 0.466}px 100%)`; };
+const bandOut = (u, h) => { const to = (1 - u) * (innerWidth / K + 170); bandEl.style.clipPath = `polygon(0 0, ${to}px 0, ${to - h * 0.466}px 100%, 0 100%)`; };
+function setCall(el, { eyebrow, text, red = false, sub = "" }) {
+  $(".eyebrow span", el).textContent = eyebrow; $(".slab", el).textContent = text; $(".sub", el).textContent = sub;
+  el.classList.toggle("is-red", red); el.style.visibility = "visible";
+}
+const callIn = (el, u, mini = false) => { const e = cubicOut(u); el.style.opacity = Math.min(1, u * 4); el.style.clipPath = `inset(-20px ${(1 - e) * 100}% -20px -20px)`; el.style.transform = mini ? `translateX(-50%) scale(${S.ui}) translateX(${(1 - e) * -14}px)` : `translateX(${(1 - e) * -30}px)`; };
+const callOut = (el, u, mini = false) => { el.style.opacity = 1 - u; el.style.transform = mini ? `translateX(-50%) scale(${S.ui}) translateX(${u * -10}px)` : `translateX(${u * -24}px)`; if (u >= 1) el.style.visibility = "hidden"; };
+let bandH = 340;
+function fxReset() {
+  K = innerHeight / 1080;
+  const b = dice.band(); bandH = b.height / K;
+  Object.assign(fxEl.style, { width: innerWidth / K + "px", transform: `scale(${K})` });
+  veil(0); bandEl.style.opacity = 0; bandEl.style.clipPath = "none"; callEl.style.visibility = "hidden"; miniEl.style.visibility = "hidden";
+  Object.assign(bandEl.style, { top: b.top / K + "px", height: bandH + "px" });
+  Object.assign(callEl.style, { left: "150px", top: b.centreY / K - 62 + "px" });
+  if (HUD) Object.assign(miniEl.style, { left: HUD.cx + "px", top: HUD.bottom + 12 * S.ui + "px", transform: `translateX(-50%) scale(${S.ui})` });
+}
+
+/* ───────── the dice: the shipped module ───────── */
+const dice = createTensionDice({ host: $("#dice"), motion: () => S.motion, seed: S.seed, fx: !!S.fx, physics: !!S.physics });
+let plan = null, word = "Risky", afterSixth = false;
+dice.on(EVENTS.PLAN, (p) => { plan = p; });
+dice.on(EVENTS.CONTACT, (c) => {
+  if (c.kind !== CONTACTS.SEAT) return;
+  // contact: the die is seated, the clock takes its heat, and for the hitstop the segment and the Socket are struck paper
+  S.n = Math.max(S.n, c.index + 1);
+  HO = { hit: c.index, strike: c.heavy }; renderHud();
+  if (c.heavy) after(34 * S.motion, () => { if (HO?.strike) { HO = { hit: c.index }; renderHud(); } });
+  after(c.hold, () => { if (HO?.hit === c.index) { HO = null; renderHud(); } });
+});
+dice.on(EVENTS.RECOIL, (r) => { recoil = r; applyRecoil(); });
+dice.on(EVENTS.LIFT, () => {
+  const k = S.motion, s = plan.schedule;
+  fxReset();
+  if (!afterSixth) { HO = { n: 6, flash: true }; renderHud(); after(240 * k, () => { HO = { n: 6 }; renderHud(); }); }
+  tween(300 * k, (u) => veil(0.18 * smooth(u)));
+  after(s.band + 100 * k, () => { HO = { n: 6, drained: true }; renderHud(); });
+  after(s.band, () => { setCall(callEl, { eyebrow: "Tension Clock", text: "Clearing" }); tween(420 * k, (u) => { bandIn(cubicOut(u), bandH); veil(0.18 + 0.24 * u); callIn(callEl, Math.max(0, u * 1.5 - 0.5)); }); });
+});
+dice.on(EVENTS.THROW, () => tween(Math.max(0, plan.schedule.settled - plan.schedule.throw - 200 * S.motion), (u) => veil(0.42 + 0.2 * u)));
+dice.on(EVENTS.SETTLED, (r) => {
+  const ones = r.ones.length, any = ones > 0;
+  if (r.action === ACTIONS.CLEARING) {
+    setCall(callEl, any ? { eyebrow: "Tension Clock · Clearing", text: "Complication", red: true, sub: ones > 1 ? `${ones} dice came up 1. Something is on its way.` : "A 1 came up. Something is on its way." }
+      : { eyebrow: "Tension Clock · Clearing", text: "Safe, for now", sub: "No 1s. The clock starts again, empty." });
+    tween(260 * S.motion, (u) => callIn(callEl, u));
+  } else {
+    const single = r.action === ACTIONS.SINGLE;
+    setCall(miniEl, { eyebrow: single ? `${word} · 1 die, not kept` : `${word} · ${r.faces.length} ${r.faces.length === 1 ? "die" : "dice"}`, text: any ? "Complication" : "Safe, for now", red: any, sub: any && word === "Dangerous" ? "One Severity worse." : "" });
+    tween(200 * S.motion, (u) => callIn(miniEl, u, true));
+  }
+});
+dice.on(EVENTS.EXIT, (e) => {
+  if (e.action === ACTIONS.CLEARING) {
+    after(140 * S.motion, () => { S.n = 0; HO = null; renderHud(); });
+    tween(500 * S.motion, (u) => { bandOut(cubicIn(u), bandH); veil(0.62 * (1 - u)); callOut(callEl, Math.min(1, u * 2)); }, fxReset);
+  } else tween((e.action === ACTIONS.SINGLE ? 350 : 250) * S.motion, (u) => callOut(miniEl, u, true));
+});
+dice.on(EVENTS.DONE, (r) => {
+  if (r.action === ACTIONS.UNSEAT) { S.n = Math.max(0, S.n - 1); renderHud(); }
+  if (r.action === ACTIONS.RISKY) S.vals = dice.values().map((v, k) => v ?? S.vals[k]);
+  showStats(r);
+});
+dice.on(EVENTS.CONTEXT, (c) => { $("#stat").textContent = `WebGL context: ${c.state}`; });
+
+/* ───────── the GM's calls, as the engine will make them ───────── */
+function start(kind) {
+  if (S.combat) return showStats({ action: "combat: the clock is locked" });
+  afterSixth = false;
+  if (kind === "seat" || kind === "time") {
+    if (S.n >= 6) return start("clearing");
+    const k = S.n, v = d6(); S.vals[k] = v;
+    const p = dice.seat(k, v);
+    if (k === 5) { afterSixth = true; dice.clearing(rolled(6)); }       // the sixth forces a Clearing, 120 ms after it settles
+    return p;
+  }
+  if (kind === "seat6") { let p; for (let k = S.n; k < 6; k++) { const v = d6(); S.vals[k] = v; p = dice.seat(k, v); } afterSixth = true; return dice.clearing(rolled(6)); }
+  if (kind === "risky" || kind === "dangerous") { word = kind === "dangerous" ? "Dangerous" : "Risky"; return S.n ? dice.risky(rolled(6)) : dice.single(rolled(1)[0], S.hold != null ? { hold: S.hold } : {}); }
+  if (kind === "single") { word = "Risky"; return dice.single(rolled(1)[0], S.hold != null ? { hold: S.hold } : {}); }
+  if (kind === "clearing") { if (S.n < 6) { S.n = 6; renderHud(); dice.setSeated(S.vals); } return dice.clearing(rolled(6), S.hold != null ? { hold: S.hold } : {}); }
+  if (kind === "unseat" || kind === "takeback") return S.n ? dice.unseat(S.n - 1) : null;
+}
+function reset(n = S.n) { S.n = n; HO = null; renderHud(); dice.setSeated(S.vals.map((v, k) => (k < S.n ? v : null))); dice.setLook(S.combat ? LOOKS.COMBAT : LOOKS.NORMAL); fxReset(); }
+function showStats(r) {
+  const st = dice.stats();
+  $("#stat").textContent = `${r?.action ?? "idle"}${r?.scripted ? " (scripted path)" : ""}: ${st.frames ? (1 / st.avg).toFixed(1) + " fps avg, worst frame " + (st.worst * 1000).toFixed(1) + " ms" : "no frames"}`
+    + `\nbuffer ${st.buffer?.join("×") ?? "none"} at ×${st.ratio.toFixed(2)} · shed ${st.level}/5 · engine ${st.loaded ? (st.engine ? "on" : "shed") : "not loaded"} · drawn only while something moves (${st.drawn} frames)`;
+}
+
+/* ───────── controls ───────── */
+const panel = $("#panel");
+const btn = (label, fn, cls = "") => { const b = document.createElement("button"); b.textContent = label; b.className = cls; b.onclick = () => fn(b); panel.appendChild(b); return b; };
+btn("Time Passes", () => start("seat"), "pri"); btn("Fill to six", () => start("seat6")); btn("Risky", () => start("risky")); btn("Single die", () => start("single"));
+btn("Clearing", () => start("clearing")); btn("Take back", () => start("unseat"));
+btn("Combat", (b) => { S.combat = S.combat ? 0 : 1; b.classList.toggle("on", !!S.combat); dice.setLook(S.combat ? LOOKS.COMBAT : LOOKS.NORMAL); renderHud(); }).classList.toggle("on", !!S.combat);
+btn("Collapse", (b) => { S.col = S.col ? 0 : 1; b.classList.toggle("on", !!S.col); renderHud(); fxReset(); });
+btn("Empty", () => reset(0)); btn("Three", () => reset(3)); btn("Five", () => reset(5));
+btn("Flush", () => dice.flush());
+const stat = document.createElement("div"); stat.id = "stat"; panel.appendChild(stat);
+window.addEventListener("resize", () => { dice.flush(); renderHud(); fxReset(); });
+window.addEventListener("keydown", (e) => { const k = e.key.toLowerCase(); if (k === "t") start("seat"); else if (k === "r") start("risky"); else if (k === "c") start("clearing"); });
+
+/* ───────── boot ───────── */
+async function main() {
+  await Promise.all([document.fonts.load('800 40px "Google Sans Flex"'), document.fonts.load('600 12px "Google Sans Flex"')]).catch(() => {});
+  if (S.physics) await loadPhysics();          // a still must not depend on how fast 4 MB arrived
+  reset(S.n); showStats();
+  window.__td = { dice, S, start, reset, stats: () => dice.stats(), get busy() { return dice.busy || anims.size > 0; } };
+  const frames = (n) => new Promise((r) => { let i = 0; const f = () => (++i >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); if (window.__step) for (let j = 0; j <= n; j++) window.__step(1000 / 60); });
+  await frames(3);
+  Budget.settle();                             // a page load is not a slow machine (Foundry does this on canvasReady)
+  const act = Q.get("act");
+  if (act) for (const a of act.split(",")) start(a);
+  if (Q.has("seek") && window.__step) { const end = num("seek", 0) * 1000; for (let t = 0; t < end; t += 1000 / 120) window.__step(1000 / 120); window.__step(0); }
+  window.__ready = true;
+}
+main().catch((e) => { fail(e); window.__ready = true; });
+</script>
+</body></html>

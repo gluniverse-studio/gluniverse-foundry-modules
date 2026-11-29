@@ -466,7 +466,9 @@ function passesChatFilter(message) {
     // A Roleplay Chat line files by its mode, so Think is not speech and an RP OOC line is `ooc`.
     rpMode: rpModeOf(message?.flags),
     dhKind: typeof daggerheart.kind === "string" ? daggerheart.kind : null,
-    dhReaction: Boolean(daggerheart.plate?.rxn)
+    dhReaction: Boolean(daggerheart.plate?.rxn),
+    // The Tension Clock's chat line files under its own row, off by default.
+    tension: Boolean(message?.flags?.[MODULE_ID]?.tension?.line)
   });
   return allows(getChatFilter(), row, authorColumn(Boolean(message?.author?.isGM)));
 }

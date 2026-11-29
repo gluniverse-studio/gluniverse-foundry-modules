@@ -1,118 +1,139 @@
-<div class="hud-root {{#if collapsed}}is-collapsed{{/if}} {{#if watchMode}}watch-mode{{/if}}">
+<div class="hud-root {{#if collapsed}}is-collapsed{{/if}} {{#if truth}}is-gm{{/if}} {{#if tension}}has-tension{{/if}}">
 
-  {{!-- Upcoming-event badge: tucked above the bar's left edge (by the date),
-        so it never widens the main row. --}}
-  <div class="event-badge" data-action="openCalendar" role="button" tabindex="0"
-       aria-label="{{localize 'GLCT.calendarView.title'}}" title="{{localize 'GLCT.calendarView.title'}}">
-    <span class="events" data-events></span>
-  </div>
-
-  <div class="bar {{#if collapsed}}collapsed{{/if}}" data-bar>
+  {{!-- The bar: date and weather on the left, the Watch on the right, and a
+        round bite in the middle where the Tension Clock's dial sits. --}}
+  <div class="bar" data-bar>
     <div class="sweep"></div>
-    {{!-- Full-bar weather diorama: a PixiJS layer that washes the active weather
-          across the bar's left edge (screen blend, full strength). The scrim below
-          sits between the diorama and the text — a soft dark/tinted backdrop that
-          keeps the date stack legible under a bright effect. --}}
+    {{!-- The weather shader washes the bar's left edge; the scrim keeps the date
+          legible over a bright look. --}}
     <div class="bar-wx off" data-wxbar></div>
     <div class="bar-wx-scrim off" data-wxscrim></div>
     <div class="main">
-
-      <div class="cell grip" title="{{localize 'GLCT.hud.dragHint'}}">
-        <i></i><i></i><i></i>
-      </div>
-
-      <div class="cell pill" title="{{localize 'GLCT.hud.toggleHint'}}">
-        <span class="pring" data-ring></span>
-        <span class="ptxt">
-          <span class="pw" data-watch></span>
-          <span class="pc reelclock" data-reelclock></span>
-          <span class="pd" data-pilldate></span>
-        </span>
-      </div>
-
-      <div class="cell date" data-action="openCalendar" role="button" tabindex="0"
-           title="{{localize 'GLCT.calendarView.title'}}" aria-label="{{localize 'GLCT.calendarView.title'}}">
-        <span class="datestack">
+      <div class="wing wing-l">
+        <div class="cell grip" title="{{localize 'GLCT.hud.dragHint'}}"><i></i><i></i><i></i></div>
+        <div class="cell date" data-action="openCalendar" role="button" tabindex="0"
+             title="{{localize 'GLCT.calendarView.title'}}" aria-label="{{localize 'GLCT.calendarView.title'}}">
           <span class="wd" data-wd></span>
-          <span class="dline">
-            <span class="m"><span data-dy></span><sup data-ord></sup> <span data-moshort></span></span>
-            <span class="moon"><span class="shadow" data-moon></span></span>
-            <span class="season" data-season></span>
+          <span class="dline"><span data-dy></span><sup data-ord></sup> <span data-moshort></span></span>
+          <span class="sub"><span class="moon"><span class="shadow" data-moon></span></span><span data-season></span></span>
+        </div>
+        <span class="vsep"></span>
+        <button type="button" class="wxmini hidden" data-weather data-action="openWeather"
+                aria-label="{{localize 'GLCT.weather.chipHint'}}" title="{{localize 'GLCT.weather.chipHint'}}">
+          <span class="wxmini-ico"><i data-wxicon class="fa-solid fa-cloud"></i></span>
+          <span class="wxmini-text">
+            <span class="wxmini-label" data-wxlabel></span>
+            <span class="wxmini-temp" data-wxtemp></span>
           </span>
-          <span class="mo" data-mo></span>
-        </span>
-        {{!-- The readout stack beside the date: weather on top, stability under
-              it. Stacked rather than side by side so neither widens the bar, and
-              the bar's height is fixed, so the pair is sized to fit inside it. --}}
-        <span class="wxstack">
-          {{!-- Weather readout: compact icon · condition · intensity, nested in the
-                date cluster so it reads as part of the left section. The animated
-                diorama is the full-bar layer behind everything; this is just the
-                label + click target. Hidden until weather is enabled + configured. --}}
-          <button type="button" class="wxmini hidden" data-weather data-action="openWeather"
-                  aria-label="{{localize 'GLCT.weather.chipHint'}}" title="{{localize 'GLCT.weather.chipHint'}}">
-            <span class="wxmini-ico"><i data-wxicon class="fa-solid fa-cloud"></i></span>
-            <span class="wxmini-text">
-              <span class="wxmini-label" data-wxlabel></span>
-              <span class="wxmini-temp" data-wxtemp></span>
-            </span>
-            <span class="wxmini-haz" data-wxhaz title="{{localize 'GLCT.weather.hazard'}}"><i class="fa-solid fa-skull"></i></span>
-          </button>
-        </span>
+          <span class="wxmini-haz" data-wxhaz title="{{localize 'GLCT.weather.hazard'}}"><i class="fa-solid fa-skull"></i></span>
+        </button>
       </div>
-
-      <div class="cell watch-hero" data-watchhero>
-        <span class="sdial" data-dial></span>
-        <span class="sinfo">
-          <span class="name" data-watch></span>
-          <span class="row">
-            <span class="of" data-lightname></span>
-            <span class="moon"><span class="shadow" data-moon></span></span>
-          </span>
-          {{#if isGM}}
-          <span class="minitime" title="{{localize 'GLCT.hud.gmTimeHint'}}">
-            <span class="mt-clock" data-mtclock></span>
-            <span class="mt-bar"><i data-mtfill></i></span>
-            <span class="mt-rem" data-mtrem></span>
-          </span>
-          {{/if}}
-        </span>
+      <div class="wing wing-r">
+        <div class="watchcell">
+          <span class="watchmark" data-watchmark></span>
+          <span class="watchtext"><b data-watch></b><span class="lchip" data-lightchip><span data-lightname></span></span></span>
+        </div>
+        <span class="vsep"></span>
+        {{#if truth}}
+        <div class="gmread" title="{{localize 'GLTN.hud.oddsHint'}}">
+          <span class="gmclock" data-gmclock></span>
+          <span class="gmodds" data-odds></span>
+        </div>
+        {{else}}
+        <div class="then">
+          <span class="k">{{localize 'GLTN.hud.then'}}</span>
+          <span class="thenrow"><span class="thenmark" data-thenmark></span><b data-then></b></span>
+        </div>
+        {{/if}}
       </div>
-
-      <div class="cell clock-cell">
-        <span class="clock"><span class="pulse"></span><span class="reelclock" data-reelclock></span></span>
-        <span class="watches" data-watches></span>
-      </div>
-
-      <div class="cell meter">
-        <div class="track" data-track></div>
-        <span class="rem"><span data-rem></span></span>
-        <span class="missline" data-missline>
-          <span class="mc-ico"><i class="fa-solid fa-bullseye goal-ic"></i><i class="fa-solid fa-hourglass-half dl-ic"></i></span>
-          <span class="mc-reelwrap"><span class="mc-reel" data-missreel></span><span class="mc-unit" data-missunit></span></span>
-          <span class="mc-chip" data-misschip><i class="fa-solid fa-flag-checkered goal-ic"></i><i class="fa-solid fa-hourglass-end dl-ic"></i> <span data-misslabel></span></span>
-        </span>
-      </div>
-
     </div>
+    <div class="rail"></div>
+  </div>
+  <div class="biteline" aria-hidden="true"></div>
+
+  {{!-- The Tension Clock's dial (drawn by tension/dial.mjs) and its lock band.
+        The 3D Tension Dice are drawn over it from their own layer on the page,
+        and so are the Clearing's band and the call-out (tension/overlay.mjs).
+        The punch box is what recoils when a die strikes; collapsed, the dial is
+        a disc and its hub carries the weather and the Watch's Light. --}}
+  <div class="gltn-host" data-tension title="{{localize 'GLTN.hud.collapseHint'}}">
+    <div class="gltn-punch" data-punch>
+      <div class="gltn-dialbox" data-dial></div>
+      <div class="gltn-hub" aria-hidden="true">
+        <div class="gltn-hub-wx off" data-wxhub></div>
+        <div class="gltn-hub-scrim"></div>
+        <span class="gltn-hubmark" data-hubmark></span>
+      </div>
+    </div>
+    <div class="gltn-hub1" data-hubdie></div>
+    <div class="gltn-lock" data-lock><i class="fa-solid fa-lock"></i><b>{{localize 'GLTN.hud.locked'}}</b><span>{{localize 'GLTN.hud.lockedSub'}}</span></div>
+    <span class="gltn-hidden-badge" data-hiddenbadge title="{{localize 'GLTN.hud.hiddenHint'}}"><i class="fa-solid fa-eye-slash"></i></span>
   </div>
 
-  {{#if isGM}}
-  <div class="gmwrap" data-gmwrap>
-    <div class="gmdock">
+  <div class="under under-l" data-underl>
+    {{#if truth}}
+      {{#if tension}}
+      <button type="button" class="tnb is-primary" data-action="timePasses" data-tncall title="{{localize 'GLTN.call.timeHint'}}"><i class="fa-solid fa-hourglass-end"></i>{{localize 'GLTN.call.time'}}</button>
+      <button type="button" class="tnb" data-action="risky" data-tncall title="{{localize 'GLTN.call.riskyHint'}}">{{localize 'GLTN.call.risky'}}</button>
+      <button type="button" class="tnb" data-action="dangerous" data-tncall title="{{localize 'GLTN.call.dangerousHint'}}">{{localize 'GLTN.call.dangerous'}}</button>
+      {{else}}
+      <button type="button" class="tnb" data-step="stretch" data-action="advance" title="{{localize 'GLTN.menu.rewindHint'}}">{{localize 'GLCT.controls.advanceStretch'}}</button>
+      <button type="button" class="tnb" data-step="hour" data-action="advance" title="{{localize 'GLTN.menu.rewindHint'}}">{{localize 'GLCT.controls.advanceHour'}}</button>
+      <button type="button" class="tnb" data-step="watch" data-action="advance" title="{{localize 'GLTN.menu.rewindHint'}}">{{localize 'GLCT.controls.advanceWatch'}}</button>
+      {{/if}}
+    {{else}}
+      <span class="tabs" data-tabs-l></span>
+    {{/if}}
+  </div>
+
+  <div class="under under-r" data-underr>
+    {{#if truth}}
+      {{#if tension}}
+      <span class="tntoggle" title="{{localize 'GLTN.toggle.hint'}}">
+        <button type="button" data-action="setClock" data-clock="hourly">{{localize 'GLTN.toggle.hourly'}}</button>
+        <button type="button" data-action="setClock" data-clock="daily">{{localize 'GLTN.toggle.daily'}}</button>
+      </span>
+      {{/if}}
+      <button type="button" class="tnb is-ico" data-action="toggleMenu" data-menubtn aria-label="{{localize 'GLTN.hud.menu'}}" title="{{localize 'GLTN.hud.menu'}}"><i class="fa-solid fa-ellipsis"></i></button>
+      <span class="tabs" data-tabs-r></span>
+    {{else}}
+      <span class="tabs" data-tabs-r></span>
+    {{/if}}
+  </div>
+
+  {{#if truth}}
+  <div class="tnmenu" data-menu>
+    <div class="tnmenu-h">{{localize 'GLTN.menu.advance'}}</div>
+    <div class="tnmenu-steps" title="{{localize 'GLTN.menu.rewindHint'}}">
       <button type="button" class="c" data-step="stretch" data-action="advance">{{localize 'GLCT.controls.advanceStretch'}}</button>
-      <button type="button" class="c" data-step="hour"    data-action="advance">{{localize 'GLCT.controls.advanceHour'}}</button>
-      <button type="button" class="c" data-step="watch"   data-action="advance">{{localize 'GLCT.controls.advanceWatch'}}</button>
-      <button type="button" class="c" data-step="day"     data-action="advance">{{localize 'GLCT.controls.advanceDay'}}</button>
-      {{!-- Toggles & one-shot actions are icon-only (tooltips carry the wording)
-            so the dock stays a single compact row. --}}
-      <button type="button" class="c sep ico" data-action="nextWatch" aria-label="{{localize 'GLCT.controls.nextShift'}}" title="{{localize 'GLCT.controls.nextShift'}}"><i class="fa-solid fa-forward-step"></i></button>
-      <button type="button" class="c ico" data-action="setTime" aria-label="{{localize 'GLCT.controls.setTime'}}" title="{{localize 'GLCT.controls.setTime'}}"><i class="fa-solid fa-stopwatch"></i></button>
-      <button type="button" class="c ico mission" data-action="openMission" data-missionbtn aria-label="{{localize 'GLCT.controls.mission'}}" title="{{localize 'GLCT.controls.missionToggle'}}"><i class="fa-solid fa-bullseye goal-ic"></i><i class="fa-solid fa-hourglass-half dl-ic"></i><b class="cnt" data-missioncount></b></button>
-      <button type="button" class="c ico mode" data-action="toggleWatchMode" data-modebtn title="{{localize 'GLCT.controls.shiftModeToggle'}}"><i class="fa-solid fa-circle-half-stroke"></i></button>
-      <button type="button" class="c ico glitch" data-action="toggleGlitch" data-glitchbtn aria-label="{{localize 'GLCT.controls.glitch'}}" title="{{localize 'GLCT.controls.glitchToggle'}}"><i class="fa-solid fa-wave-square"></i></button>
-      <button type="button" class="c ico players" data-action="togglePlayers" data-playersbtn title="{{localize 'GLCT.controls.playersToggle'}}"><i class="fa-solid fa-eye"></i></button>
+      <button type="button" class="c" data-step="hour" data-action="advance">{{localize 'GLCT.controls.advanceHour'}}</button>
+      <button type="button" class="c" data-step="watch" data-action="advance">{{localize 'GLCT.controls.advanceWatch'}}</button>
+      <button type="button" class="c" data-step="day" data-action="advance">{{localize 'GLCT.controls.advanceDay'}}</button>
     </div>
+    <button type="button" class="mi" data-action="nextWatch"><i class="fa-solid fa-forward-step"></i>{{localize 'GLTN.menu.nextWatch'}}</button>
+    <button type="button" class="mi" data-action="rewind"><i class="fa-solid fa-backward"></i>{{localize 'GLTN.menu.rewind'}}</button>
+    <button type="button" class="mi" data-action="setTime"><i class="fa-solid fa-stopwatch"></i>{{localize 'GLTN.menu.setTime'}}</button>
+    <div class="tnmenu-rule"></div>
+    <button type="button" class="mi" data-action="openMission" data-missionbtn><i class="fa-solid fa-hourglass-half"></i>{{localize 'GLTN.menu.mission'}}</button>
+    <button type="button" class="mi" data-action="openCalendar" data-calbtn><i class="fa-solid fa-calendar-days"></i>{{localize 'GLTN.menu.calendar'}}</button>
+    <button type="button" class="mi" data-action="toggleGlitch" data-glitchbtn><i class="fa-solid fa-wave-square"></i>{{localize 'GLTN.menu.glitch'}}</button>
+    {{#if tension}}
+    <div class="tnmenu-rule"></div>
+    <div class="mi-row"><span class="mi-k">{{localize 'GLTN.menu.sceneClock'}}</span>
+      <span class="tntoggle is-small">
+        <button type="button" data-action="setSceneClock" data-clock="">{{localize 'GLTN.menu.sceneNone'}}</button>
+        <button type="button" data-action="setSceneClock" data-clock="hourly">{{localize 'GLTN.toggle.hourly'}}</button>
+        <button type="button" data-action="setSceneClock" data-clock="daily">{{localize 'GLTN.toggle.daily'}}</button>
+      </span>
+    </div>
+    <button type="button" class="mi" data-action="toggleHide" data-hidebtn><i class="fa-solid fa-eye-slash"></i>{{localize 'GLTN.menu.hide'}}</button>
+    <button type="button" class="mi" data-action="openTables"><i class="fa-solid fa-table-list"></i>{{localize 'GLTN.menu.tables'}}</button>
+    <div class="tnmenu-rule"></div>
+    <button type="button" class="mi is-warn" data-action="takeBack" data-takeback><i class="fa-solid fa-rotate-left"></i>{{localize 'GLTN.menu.takeBack'}}<kbd data-takebackkbd></kbd></button>
+    {{else}}
+    <div class="tnmenu-rule"></div>
+    <button type="button" class="mi" data-action="toggleHide" data-hidebtn><i class="fa-solid fa-eye-slash"></i>{{localize 'GLTN.menu.hide'}}</button>
+    {{/if}}
   </div>
   {{/if}}
 </div>

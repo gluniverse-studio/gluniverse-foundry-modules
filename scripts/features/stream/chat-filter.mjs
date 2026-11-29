@@ -96,7 +96,12 @@ export const CHAT_FILTER_GROUPS = Object.freeze([
   },
   {
     id: "other",
-    rows: [{ id: "other" }]
+    rows: [
+      // The Tension Clock's chat line (flags[SUITE].tension). The overlay already shows the throw, so the
+      // line starts off; the GM's whispered Complication never reaches the stream whatever is ticked here.
+      { id: "tension", defaults: { player: false, gm: false } },
+      { id: "other" }
+    ]
   }
 ]);
 
@@ -217,9 +222,13 @@ export function daggerheartRowOf(kind, reaction = false) {
  * dice are a plain roll; a Roleplay Chat line is filed by its mode; a line somebody typed is filed by its
  * style; and everything else — item cards, system summaries, module messages — is `other`.
  *
- * @param {{style?: number, rollCount?: number, contextType?: string|null, casting?: boolean, originType?: string|null, rpMode?: string|null, dhKind?: string|null, dhReaction?: boolean}} facts
+ * A Tension Clock line (`tension`) is its own row before anything else: it carries no roll and style
+ * OTHER, so it would otherwise file as `other`, which is on by default.
+ *
+ * @param {{style?: number, rollCount?: number, contextType?: string|null, casting?: boolean, originType?: string|null, rpMode?: string|null, dhKind?: string|null, dhReaction?: boolean, tension?: boolean}} facts
  */
-export function classifyMessage({ style = 0, rollCount = 0, contextType = null, casting = false, originType = null, rpMode = null, dhKind = null, dhReaction = false } = {}) {
+export function classifyMessage({ style = 0, rollCount = 0, contextType = null, casting = false, originType = null, rpMode = null, dhKind = null, dhReaction = false, tension = false } = {}) {
+  if (tension) return "tension";
   if (contextType && PF2E_CHECK_ROWS[contextType]) return PF2E_CHECK_ROWS[contextType];
   if (contextType === "damage-roll") return "damage";
   if (contextType === "spell-cast" || casting) return "spell";

@@ -83,14 +83,25 @@ check("the adapter does not claim to be core",
 check("the adapter still ships enabled", /\bdefaultEnabled:\s*true\b/.test(adapter));
 
 const subs = read("scripts/features/clocks-tracker/sub-features.mjs");
-const trackerBlock = subs.slice(subs.indexOf('id: "clocks-trackers"'), subs.indexOf('id: "clocks-weather"'));
+const trackerBlock = subs.slice(subs.indexOf('id: "clocks-trackers"'), subs.indexOf('id: "clocks-tension"'));
+const tensionBlock = subs.slice(subs.indexOf('id: "clocks-tension"'), subs.indexOf('id: "clocks-weather"'));
 check("Resource Trackers does not gate on the engine",
   trackerBlock.length > 0 && !/requiresFeature\s*:/.test(trackerBlock));
 check("Resource Trackers carries its own lifecycle",
   /onInit\(\)/.test(trackerBlock) && /onReady\(\)/.test(trackerBlock));
 check("Weather still gates on the engine",
-  (subs.match(/requiresFeature:\s*"clocks-tracker"/g) ?? []).length === 1 &&
   /id: "clocks-weather"[\s\S]*?requiresFeature:\s*"clocks-tracker"/.test(subs));
+// The Tension Clock seats its dice on the engine's updateWorldTime and is drawn
+// by the time HUD, so it gates on the engine like weather; it runs its own
+// lifecycle, handed over by the adapter like Resource Trackers'.
+check("the Tension Clock gates on the engine",
+  tensionBlock.length > 0 && /requiresFeature:\s*"clocks-tracker"/.test(tensionBlock));
+check("the Tension Clock carries its own lifecycle",
+  /onInit\(\)/.test(tensionBlock) && /onReady\(\)/.test(tensionBlock) && /registerSettings\(\)/.test(tensionBlock));
+check("exactly the two engine-bound sub-features gate on it",
+  (subs.match(/requiresFeature:\s*"clocks-tracker"/g) ?? []).length === 2);
+check("the adapter hands the Tension Clock its lifecycle",
+  /tension:\s*tensionLifecycle/.test(code("scripts/features/clocks-tracker/index.mjs")));
 check("Delving mode is not registered any more (ADR 0017)", !/clocks-delving/.test(subs));
 check("the adapter hands Resource Trackers its lifecycle",
   /registerSubFeatures\(\{[^}]*onTrackersInit[^}]*onTrackersReady[^}]*\}\)/.test(
@@ -141,7 +152,7 @@ const { Features } = await import(new URL("scripts/features/clocks-tracker/featu
 // which pulls in the HUDs and the whole Foundry surface. Everything the registry
 // reads about the feature is right here, and the source check above pins it to
 // what the adapter actually declares.
-const lifecycle = { engineInit: 0, engineReady: 0, trackerInit: 0, trackerReady: 0 };
+const lifecycle = { engineInit: 0, engineReady: 0, trackerInit: 0, trackerReady: 0, tensionInit: 0, tensionReady: 0 };
 Suite.register({
   id: "clocks-tracker",
   title: "GLS.feature.clocks-tracker.title",
@@ -157,6 +168,11 @@ Suite.register({
 registerSubFeatures({
   onTrackersInit: () => { lifecycle.trackerInit++; return { stub: true }; },
   onTrackersReady: async () => { lifecycle.trackerReady++; },
+  tension: {
+    registerSettings() {},
+    onInit: () => { lifecycle.tensionInit++; return null; },
+    onReady: async () => { lifecycle.tensionReady++; },
+  },
 });
 check("the roster validates (no unknown/cyclic gate)", Suite.validate() === true);
 
@@ -205,6 +221,7 @@ check("engine off → no ct.* world data was rewritten",
 // never initialises, which is the whole failure this split exists to avoid.
 const runPhases = async () => {
   lifecycle.engineInit = lifecycle.engineReady = lifecycle.trackerInit = lifecycle.trackerReady = 0;
+  lifecycle.tensionInit = lifecycle.tensionReady = 0;
   await Suite.runPhase("onInit");
   await Suite.runPhase("onReady");
 };
@@ -212,6 +229,8 @@ const runPhases = async () => {
 await runPhases();
 check("engine off → the engine's own lifecycle never runs",
   lifecycle.engineInit === 0 && lifecycle.engineReady === 0);
+check("engine off → the Tension Clock never runs (it needs the HUD and the time)",
+  lifecycle.tensionInit === 0 && lifecycle.tensionReady === 0 && !Suite.enabled("clocks-tension"));
 check("engine off → Resource Trackers still initialises and readies",
   lifecycle.trackerInit === 1 && lifecycle.trackerReady === 1);
 
@@ -228,6 +247,8 @@ check("switching the engine back on restores the whole tree",
   Suite.enabled("clocks-tracker") === true && ALL_PATHS.every((x) => Features.on(x) === true),
   off(ALL_PATHS));
 await runPhases();
+check("both on → the Tension Clock runs exactly once",
+  lifecycle.tensionInit === 1 && lifecycle.tensionReady === 1);
 check("both on → both lifecycles run exactly once",
   lifecycle.engineInit === 1 && lifecycle.trackerInit === 1 &&
   lifecycle.engineReady === 1 && lifecycle.trackerReady === 1);
@@ -259,7 +280,8 @@ check("unregistered roster fails OPEN", bareOk);
 const moduleSource = read("scripts/features/clocks-tracker/module.js")
   .replace(/^import .*;$/gm, "")
   .replace(/^export \{[^}]*\};$/gm, "")
-  .replace(/^export (async )?function/gm, "$1function");
+  .replace(/^export (async )?function/gm, "$1function")
+  .replace(/^export const /gm, "const ");
 
 /** Run one or both halves of the lifecycle and report everything they wired. */
 function drive({ features = {}, halves = ["engine", "trackers"] }) {
@@ -314,6 +336,11 @@ function drive({ features = {}, halves = ["engine", "trackers"] }) {
     convertDelveResources: async () => { log.conversions++; return 0; },
     ensureSuiteGroup: (controls) => (controls.suite ??= { tools: {} }),
     registerSettings: () => {},
+    // The Tension Clock's keybindings ride the shared wiring; its lifecycle is its own.
+    Tension: { running: false, timePasses() {}, risky() {} },
+    registerTensionSettings: () => {},
+    registerTensionRenderer: () => {},
+    TENSION_HOOKS: {},
   });
   vm.runInContext(moduleSource, ctx);
   for (const half of halves) (half === "engine" ? ctx.onInit : ctx.onTrackersInit)();

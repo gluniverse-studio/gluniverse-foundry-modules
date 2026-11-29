@@ -64,22 +64,6 @@ async function load(path, name) {
     assert.ok(tl.reverted, `the splash timeline is released (${end})`);
   }
 }
-// a Windows checkout may carry CRLF; the slice below is written against LF
-const hudSource = (await fs.readFile(new URL('../scripts/features/clocks-tracker/apps/hud.js', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
-const tweenMethod = hudSource.slice(hudSource.indexOf('  _tweenBar('), hudSource.indexOf('  /**\n   * Compact value-flash:'));
-vm.runInContext('globalThis.hudTween = ({' + tweenMethod + '})._tweenBar;', ctx);
-let tweenOptions;
-ctx.animate = (bar, options) => { tweenOptions = options; return timeline(); };
-const hudOwner = owner(); hudOwner.forget = () => {};
-const hud = { _barMotion: hudOwner };
-const bar = { style: { transition: 'width 1s ease', width: '' } };
-ctx.hudTween.call(hud, bar, 40, 200, 420, () => {});
-assert.equal(bar.style.transition, 'none');
-hudOwner.clear();
-assert.equal(bar.style.transition, 'width 1s ease', 'interrupted width motion restores CSS');
-let completed = false;
-ctx.hudTween.call(hud, bar, 200, 40, 420, () => { completed = true; });
-tweenOptions.onComplete();
-assert.equal(bar.style.width, '', 'completed tween releases intrinsic width');
-assert.equal(completed, true);
-console.log('Clocks/Pacer motion checks passed: Dire Peril splash lifted once, the HUD width tween restores its CSS.');
+// The time HUD's width tween went with the compact value flash: the HUD remade
+// around the Tension Clock collapses to the dial alone and never peeks.
+console.log('Clocks/Pacer motion checks passed: Dire Peril splash lifted once.');

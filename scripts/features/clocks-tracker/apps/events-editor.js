@@ -1,6 +1,7 @@
 /** GM editor for events & holidays (single day, day range, or whole month). */
 
-import { MODULE_ID } from "../const.js";
+import { MODULE_ID, WATCHES } from "../const.js";
+import { TimeEngine } from "../engine.js";
 import { GlctHud } from "./hud.js";
 import { readEvents, writeEvents, ensureEventIds, findEvent, reportMissingEvent } from "../calendar/events.js";
 
@@ -93,6 +94,11 @@ export class EventsEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         <label>${game.i18n.localize("GLCT.events.startDay")}</label>    <input type="number" name="day" min="1" value="${e.day ?? 1}">
         <label>${game.i18n.localize("GLCT.events.endMonth")}</label>    <select name="endMonth">${opts(e.endMonth ?? e.month ?? 0)}</select>
         <label>${game.i18n.localize("GLCT.events.endDay")}</label>      <input type="number" name="endDay" min="1" value="${e.endDay ?? e.day ?? 1}">
+        <label>${game.i18n.localize("GLCT.events.watch")}</label>
+        <select name="watch" title="${game.i18n.localize("GLCT.events.watchHint")}">
+          <option value="">${game.i18n.localize("GLCT.events.watchAny")}</option>
+          ${WATCHES.map((w, i) => `<option value="${w.key}" ${e.watch === w.key ? "selected" : ""}>${esc(TimeEngine.watchNames[i])}</option>`).join("")}
+        </select>
         <label>${game.i18n.localize("GLCT.events.visibleToPlayers")}</label>
         <input type="checkbox" name="visibleToPlayers" ${e.visibleToPlayers ? "checked" : ""}>
         <label>${game.i18n.localize("GLCT.events.pinned")}</label>
@@ -126,6 +132,8 @@ export class EventsEditor extends HandlebarsApplicationMixin(ApplicationV2) {
               day: Math.max(1, Number(f.day.value)),
               endMonth: Number(f.endMonth.value),
               endDay: Math.max(1, Number(f.endDay.value)),
+              // The Watch it falls in marks the Tension Clock's Daily face; blank is all day.
+              watch: f.watch.value || "",
               visibleToPlayers: f.visibleToPlayers.checked,
               pinned: f.pinned.checked,
               notePublic: f.notePublic.value.trim(),

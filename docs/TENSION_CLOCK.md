@@ -9,8 +9,9 @@ with a Socket where a Tension Die seats. The dice are 3D and meant to be felt; t
 crisp Ink and Signal. Vocabulary: `GLOSSARY.md`, "Tension Clock". Decisions:
 ADR 0015 (the dice throw themselves), 0016 (six Watches), 0017 (Delving removed).
 
-Status: designed and the look picked (2026-11-29); steps 1 and 2 done. Research:
-`docs/research/tension-mechanics.md`.
+Status: built (2026-11-29). The engine and the HUD (#204), the 3D Tension Dice (#205) and
+the sounds (#206) ship as one feature, proven in a live Foundry v14 session with a GM and a
+player side by side. Research: `docs/research/tension-mechanics.md`.
 
 ## The day
 
@@ -111,6 +112,31 @@ Delving's strip, atmosphere and turn card are gone (ADR 0017).
 The scene tint follows Light, and the two Twilights differ: Dawn is cool (blue-grey),
 Dusk warm (amber), Midnight deep blue, Daylight clear.
 
+As built (`apps/hud.js`, `tension/dial.mjs`, `styles/clocks-tracker-{hud,tension}.css`):
+
+- **Two geometries.** The bar's dial is `GEO` (180 px across its rim, in a 196 px box);
+  collapsed, the HUD is `GEO_DISC` (214 px: wider, on a moat plate, its hub large enough to
+  carry the weather's look and the Watch's Light, since the bar that named them is gone). A
+  seated die is 28 px in both, which is the one size the 3D dice are told.
+- **Struck.** At a die's contact the Socket it landed in and that Socket's segment are paper
+  for the hitstop (`is-hit`); the sixth strikes the whole dial for 34 ms (`is-strike`); a
+  Clearing thrown from a clock that was not just filled flashes it full (`is-flash`). A die
+  counts as seated at contact, not when its beat starts: until then the dial, the heat and
+  the GM's odds show the count before it (`viewWithSeated`).
+- **Layers.** The HUD's element is transformed (it is centre-anchored), so nothing
+  `position: fixed` can live inside it. Three things are drawn on the page instead, stacked by
+  `TN_LAYERS`: the Clearing's band, veil and call-out under the HUD (69), the HUD (70), the 3D
+  dice over it (71), the small call-out a Risky roll lands with over the dice (72). All sit
+  under Foundry's windows (100). `tension/overlay.mjs` draws the band and the call-outs on
+  its own clock (never a CSS animation), in step with the dice at any motion scale.
+- **Where it sits.** Top centre, under whatever the game system or another module pins there
+  (Foundry's `#ui-top`). In a Daggerheart world that is the system's Fear tracker and its
+  tabs: the HUD sits above Foundry's interface, so placed at the very top it hid the tracker
+  and left only the tabs peeking out under the bar. A place the user dragged the HUD to is
+  kept.
+- **The GM's odds** read "3 dice · 42.1%": the count in text, the chance in the heat's tone
+  from the fourth die.
+
 ## The Tension Dice
 
 3D, in a 2D HUD (ADR 0015): three.js from `scripts/vendor/three`, Rapier physics
@@ -119,8 +145,21 @@ Clearing the dice leap out of the HUD and are thrown across the middle of the sc
 settle on their faces (remapped after a hidden pre-run to the GM's result), the 1s
 light and the call-out lands. A 1 at rest never looks lit.
 
-The look is **dark resin with a lit core** (the drafts' "resin v2"); a 1 glows red from
-inside. Machined metal is the fallback if resin does not hold up inside Foundry.
+The look is **dark resin with a lit core** (the drafts' "resin v2"). Machined metal is the
+fallback if resin does not hold up inside Foundry.
+
+**The faces are "Hazard"** (`dice/faces.mjs`). Faces 2 to 6 are the brand's cut pip, a
+parallelogram leaning by the 115° cut, inlaid in paper on a sunk floor. The 1 is not a pip: it
+is a hazard plate, a paper triangle with a keyline, whose stroke (a cut bar and a cut dot) is
+the mark that burns. At rest the stroke is an unlit dark red and nothing glows. Lit, the
+plate goes red, the stroke white-hot, the face takes the hazard hatch of the dial's sixth
+Socket, and the block glows red from its core. Every mark is a signed distance field baked
+once into two atlases and laid into the resin's fragment shader, so a die is the blank block:
+one material, two meshes, no pip geometry. The shard that sat under the 1 in the drafts is
+retired, and with it the march through the block's interior: the glow of a lit die is a
+distance to the core's line, and `SHED_ORDER` has five rungs (sparks, shadowDetail,
+resolution, shadows, physics). The HUD's 2D die, drawn where no WebGL context can be had,
+wears the same marks (`faceGlyph`): the 1 is the hazard plate there too.
 
 **A die arrives with weight.** The drafts' drop fell and tumbled around before it
 seated, and read as weightless. A seating die comes in fast and late, hits its Socket
@@ -142,11 +181,179 @@ One three.js trap: in r169 a material's `envMapIntensity` is ignored when the
 environment comes from `scene.environment`, so each die material carries its own
 `envMap`.
 
+### The dice in the HUD
+
+`tension/dice/` knows nothing of the world (it is handed geometry and faces, and says when
+each beat lands) and the HUD knows nothing of three.js. `tension/dice-host.mjs` is the one
+place they meet; it reaches the HUD only through a small port (`apps/hud.js` `_dicePort`),
+which is what lets `tools/tension-clock-check.mjs` drive it with a stand-in.
+
+- **Loaded lazily.** The HUD starts the bridge only while the Tension Clock runs, and the
+  bridge loads `dice/index.mjs` with a dynamic `import()`. A world with the clock off never
+  downloads three.js for it; Rapier loads later still, the first time a die is on the clock.
+- **Geometry.** On every render, resize, drag and collapse the bridge measures the real dial
+  and hands `setSockets` six Socket centres and the dial (`dial.mjs` `dialLayout`).
+- **The renderer.** With a WebGL context the bridge registers as the Tension renderer
+  (`drawsDice: true`): `seat` → `seat(socket, face, { heavy })`; `roll` → `risky(faces)`,
+  `single(face)` off an empty clock, or `clearing(faces)`; `clear` waits for a Clearing's dice
+  to leave, or lifts the dice out one by one for Let it go; `takeback` → `unseat`; `lock` →
+  `setLook("combat")`. With no context (`CONTEXT` "unavailable" or "lost") it unregisters and
+  the HUD's 2D fallback plays every beat; "restored" takes them back.
+- **A state shown as it stands** (a reload, a late join, a scene change, a switched clock, a
+  missed batch) is `sync()`: it compares the view's Sockets with the dice on the stage and,
+  only when they differ and nothing is playing, calls `setSeated`, which never animates and
+  is silent.
+- **The HUD is staged from the dice's events**, as the approved preview does. `CONTACT`
+  strikes the Socket and segment for its `hold` and counts the die as seated; `RECOIL` moves
+  the dial about its centre, the HUD and the band, per frame; a Clearing's `LIFT` dims the
+  table and brings the band in, `THROW` dims it further, `SETTLED` puts the verdict on the
+  band's call-out (the small call-out for a Risky roll), `EXIT` takes them away and the clock
+  empties 140 ms later.
+- **What a viewer may see is decided before the dice are told.** A sealed roll (the secret
+  roll, on a player's screen) carries no faces, so the dice are handed 0: they are thrown and
+  land blank. The verdict's text and sound come from the controller's payload, never from the
+  faces the dice were handed. A clock the GM hid from this viewer moves no dice and makes no
+  sound.
+- **The dice's own load is not a slow machine.** Parsing three.js, building the context and
+  compiling its shaders is a burst of long frames, once a session. The shared frame budget
+  reads that as a slow machine and sheds, and on a 60 Hz display it cannot recover by itself
+  (every interval is 16.7 ms, above the 15 ms it recovers at). The bridge calls
+  `Budget.settle()` once, 400 ms after the dice come up, which is what the suite already does
+  after a scene load. Without it a player on a 60 Hz screen never sees the dice's shadows,
+  sparks or physics.
+
+`tools/tension-dice-check.mjs` drives the dice themselves (the tracks, the physics pre-run,
+the faces, the shed ladder, the vendored engine); `node tools/tension-dice-preview.mjs` is
+their preview on a stand-in HUD (`/.preview/tension-dice.html`). The shipped HUD with the
+dice on it is `/.preview/time.html` (`tools/time-tracker-preview.mjs`): `play=seat|risky|
+single|clearing|takeback|letgo` with `delay=2500` (the dice load first), `nogl=1` (no WebGL:
+the 2D dice), `lose=4000` (lose the context mid-session), `volume`, `motion`; the sounds it
+would have played are listed in `window.__sounds`.
+
+## The engine as built
+
+`scripts/features/clocks-tracker/tension/`, the sub-feature `clocks-tension` (needs the time
+engine; settings `tension.`, i18n `GLTN.*`, CSS `gltn-`):
+
+- `model.mjs`: every rule above as pure functions (no `game`, no DOM). Dice faces come in
+  through a `draw()`; `facesNeeded` counts them first so the controller rolls exactly that
+  many with one Foundry `Roll`.
+- `store.mjs`: the world setting `tension.state` (written by the active GM only, read through
+  `normalizeState`) and the scene flags `tension.clock` (the default Active Clock),
+  `tension.hidden` (the GM's hide) and `tension.tables` (per-Severity RollTables, a forced
+  replacement). World settings: `tension.secretRoll` (off), `tension.chatLine` (on),
+  `tension.table.<severity>` (RollTable UUIDs).
+- `controller.mjs`: the truth on the active GM's client (every `updateWorldTime`, the calls,
+  the rolls, the chat line) and the playback on every client.
+- `dial.mjs`: the dial's SVG from a view model, in both geometries, and `dialLayout`, the
+  hand-over to the 3D dice; `renderer.mjs`: the renderer slot.
+- `dice/`: the 3D Tension Dice (`index.mjs` the stage and its moves, `faces.mjs` the marks,
+  `look.mjs` the resin, `tracks.mjs` the choreography, `physics.mjs` Rapier's pre-run,
+  `scripted.mjs` the throw written by hand when the engine is shed or missing).
+- `dice-host.mjs`: the dice in the HUD (above); `overlay.mjs`: the band and the call-outs;
+  `sound.mjs`: the sounds. The client setting `tension.volume` (0 to 1, 0.6) is each
+  client's own.
+- `tools/tension-clock-check.mjs` drives the rules, the dial, the sound player and the
+  bridge (with a stand-in for the dice); `tools/tension-dice-check.mjs` drives the dice.
+
+Choices the rules above leave open, as built:
+
+- **Severity** rises with the 1s: one Trivial, two Minor, three Moderate, four or more Major;
+  Dangerous one worse, never past Major.
+- **Clear now** throws a Clearing of six (the clock rounded up to full); **Let it go** drops
+  the dice unthrown.
+- **The Daily Clock is the time of day**: after its Clearing the Watches beyond it are seated
+  without a throw, and rewinding the time across a Watch boundary moves its fill back. The
+  Hourly Clock keeps its dice through any rewind.
+- **Take back** rewinds one stretch on the Hourly Clock, and on the Daily Clock to the last
+  stretch of the previous Watch.
+- **The lock** is decided per client from the scene it views; the active GM's decides whether
+  an advance seats. A locked Hourly Clock's start moves with the time, so the combat's rounds
+  are not counted against it.
+- **Under the secret roll** no rolled face reaches the world setting: the players' copy of a
+  roll is sealed (no faces, no Complication), GMs get the faces in their own copy, and the
+  public chat line says the dice were rolled in secret. After a reload a GM sees the seated
+  dice without their rolled faces.
+- An event marks the Daily face only when it names a Watch (`watch` on the event, its index
+  or key); one without is a tab.
+
+## Seams
+
+What the 3D Tension Dice (#205) and the sound (#206) are built on, and what any other
+renderer or sound set would use. Nothing here reads the store: a renderer listens to the
+hooks and draws from their payloads. The suite's own dice register through this same slot
+(`tension/dice-host.mjs`).
+
+**Order.** The active GM's client decides a change and sends one batch (the beats and the state
+they end on) to every other client, then writes the world setting. Every client plays the
+batch's beats in order, one at a time; for each beat it updates the state the HUD draws, fires
+the hook, then awaits the renderer's method (`cleared` is the other way round: the renderer's
+`clear` first, with the dice still drawn, then the clock empties and the hook fires). A Clearing is `seat` (the sixth, `heavy`) →
+`roll` → `settled` → `cleared`. A Risky call is `roll` → `settled`. A reload or a late
+join draws the setting as it stands and plays nothing. Between two dice seated by one advance
+the controller waits `TN_TIMING.seatGap` for the 2D fallback; a renderer that draws its own
+dice (`drawsDice`) keeps its own beat there, and the controller does not add to it.
+
+**Hooks** (`TENSION_HOOKS` in `tension/const.mjs`; `Hooks.callAll` on every client):
+
+| Hook | When | Payload |
+| --- | --- | --- |
+| `gluniverse.tension.seat` | a die seats | `{ clock, socket, face, heavy }`: `clock` "hourly"/"daily", `socket` 0–5, `face` 1–6 or null, `heavy` for the sixth |
+| `gluniverse.tension.roll` | dice are thrown | `{ id, kind, call, clock, count, faces, ones, complication, severity, sealed, truth }`: `kind` risky / dangerous / clearing / single (one die off an empty clock, not kept), `call` risky / dangerous / clearing; under the secret roll a player's copy has `sealed: true` and null `faces`, `ones`, `complication`, `severity` |
+| `gluniverse.tension.settled` | the thrown dice are at rest (after the renderer's `roll` resolves) | the same as `roll` |
+| `gluniverse.tension.cleared` | a clock empties (after a Clearing, or let go) | `{ clock }` |
+| `gluniverse.tension.takeback` | the GM took the last die back | `{ clock, socket }` |
+| `gluniverse.tension.lock` | a combat locked or released the clock on this client | `{ locked }` |
+| `gluniverse.tension.clock` | the Active Clock changed | `{ active }` |
+
+**The renderer slot** (`tension/renderer.mjs`; also on the feature's API,
+`game.modules.get("gluniverse-foundry-modules").api.features["clocks-tension"].registerTensionRenderer`):
+
+```js
+registerTensionRenderer({
+  drawsDice: true,              // the HUD stops drawing its 2D die glyphs (it keeps the Sockets)
+  seat(evt, ctx),               // evt = the seat payload; may return a Promise
+  roll(roll, ctx),              // the roll payload; resolve when the dice are at rest
+  clear(evt, ctx),              // { clock }; the dice are still drawn until it resolves
+  takeback(evt, ctx),           // { clock, socket }
+  lock(locked, ctx)
+});
+```
+
+A method left out falls back to the HUD's 2D one. `ctx` is `{ dial, center(), socketPoint(k),
+view, truth, drawsDice }`: `dial` the dial's element (null while the HUD is closed on that
+client), `socketPoint(k)` a Socket's centre and compass angle in client px, `view` the view
+model the HUD draws (`model.mjs` `viewFor`), `truth` whether this client sees faces. The faces
+a die lands on are always the payload's; a renderer only decides how it gets there. The GM's
+chat line waits for `roll` to resolve on the GM's client.
+
 ## Sound
 
-A die seating, the fill, a throw and a 1 each have a sound, with one volume setting per
-client. The repository is public, so every sound is CC0 (Freesound) or built with
-earshot, and credited. No Epidemic Sound.
+Seven sounds (`assets/tension-clock/sounds/`, `TN_SOUNDS`), every one made with earshot and
+credited in that folder's `CREDITS.md`. The repository is public: no recorded or licensed
+audio, no Freesound, no Epidemic Sound.
+
+`tension/sound.mjs` plays them through Foundry's audio on the interface channel, on this
+client only. Nothing is broadcast: every client plays its own from the same beats it draws,
+so a sound cannot arrive from another screen out of step with the dice on this one.
+
+| When | Sound |
+| --- | --- |
+| a die's `CONTACT` in its Socket | `seat`; the sixth, `seat-heavy` |
+| a Clearing's `PLAN` | `fill`, scheduled so its peak (0.91 s into the file) meets the throw |
+| a Clearing's `THROW` | `throw` |
+| a Risky or Dangerous roll, or one die off an empty clock, starts | `roll` |
+| `SETTLED` | `one` if a 1 came up, else `safe`; nothing on a sealed roll, which would give the verdict away |
+
+With the 2D fallback the same sounds come from its beats (the seat's hit lands with the die;
+a Clearing is `throw` and the verdict, with no fill). Nothing sounds on a reload or a state
+drawn as it stands, on a move that was flushed (its events land at once), on a clock hidden
+from this viewer, or before the page's first gesture (Foundry holds audio until then, and a
+held play would land late, on top of everything after it).
+
+One client setting, `tension.volume` (Control Center → Tension Clock → Sound volume, 0 to 1,
+0.6 by default): 0 is silent and asks nothing of the audio engine. Foundry's own Interface
+volume scales it too. The files are fetched once, when the HUD comes up with the clock on.
 
 ## Delving's resources
 
@@ -170,7 +377,7 @@ HUD and does nothing in a world that does not track time.
 5. The 3D Tension Dice: drop, seat, Clearing.
 6. Sound.
 
-Steps 1 and 2 do not depend on the look.
+All six are done. Steps 1 and 2 did not depend on the look.
 
 ## Later
 

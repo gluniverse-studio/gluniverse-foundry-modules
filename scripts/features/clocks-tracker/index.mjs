@@ -27,7 +27,7 @@
  */
 
 import { Suite } from "../../core/registry.mjs";
-import { registerSettings, onInit, onReady, getApi, onTrackersInit, onTrackersReady } from "./module.js";
+import { registerSettings, onInit, onReady, getApi, onTrackersInit, onTrackersReady, tensionLifecycle } from "./module.js";
 import { registerSubFeatures } from "./sub-features.mjs";
 
 const OLD_ID = "gluniverse-clocks-and-tracker";
@@ -138,4 +138,4 @@ Suite.register({
 // Resource Trackers runs with the engine off and so has a lifecycle of its own;
 // it is handed over from here because `sub-features.mjs` must stay loadable
 // under plain Node, where module.js's HUDs cannot be (see that file's header).
-registerSubFeatures({ onTrackersInit, onTrackersReady });
+registerSubFeatures({ onTrackersInit, onTrackersReady, tension: tensionLifecycle });

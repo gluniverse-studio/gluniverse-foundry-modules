@@ -1,89 +1,85 @@
 /**
- * GlctHud — the Arcane Glass top-bar HUD as a frameless ApplicationV2.
+ * GlctHud — the time HUD, remade around the Tension Clock
+ * (docs/TENSION_CLOCK.md, "The HUD": shape A+).
  *
- * Rendering strategy: the Handlebars template provides the skeleton; the
- * dynamic children (stretch pips, Watch cells, dual-ring, slot-reel clocks)
- * are built once in _onRender. Time updates call update() which *mutates* the
- * existing DOM — never a full re-render — so reel/pip animations stay
- * continuous, exactly like the approved mockup.
+ * A frameless ApplicationV2 on every screen. The bar carries the date and the
+ * weather on its left wing and the Watch on its right; its centrepiece is the
+ * Active Clock's dial (tension/dial.mjs), six segments with a Socket each,
+ * where the Tension Dice seat. Collapsed, the HUD is the dial alone.
+ *
+ * Who sees what is `seesTruth()` (a GM who is not the stream login): the GM
+ * reads the minutes, the odds and the hand and has the controls; everyone else
+ * reads the Watch, its Light and the segments, and never a time.
+ *
+ * Painting: the template is the skeleton; `update()` writes the text fields
+ * and redraws the dial's SVG only when its markup changes. The clock's beats
+ * (a die seating, a throw, a Clearing) are played by the controller through
+ * the renderer slot. This HUD installs the 2D fallback for them
+ * (`_fallbackRenderer`) and, while the Tension Clock runs, loads the 3D
+ * Tension Dice (tension/dice-host.mjs), which take the beats over wherever a
+ * WebGL context can be had and hand them back when it is lost.
+ *
+ * Three things of the clock are drawn outside this element, on the page
+ * (`TN_LAYERS`): the Clearing's band under the HUD, the dice over it, and the
+ * small call-out over the dice (tension/overlay.mjs). This element is
+ * transformed, so nothing `position: fixed` can live inside it.
  */
 
 import { MODULE_ID, SETTINGS, FALLBACK_TINTS, WATCHES } from "../const.js";
-import { animate, createMotionOwner, motionDuration } from "../../../core/motion.mjs";
+import { motionDuration } from "../../../core/motion.mjs";
+import { motionScale } from "../../../core/theme.mjs";
 import { Features } from "../features.js";
 import { TimeEngine } from "../engine.js";
-import {
-  STRETCHES_PER_WATCH, STRETCHES_PER_HOUR, HOURS_PER_WATCH, WATCHES_PER_DAY
-} from "../time-math.js";
 import { WeatherStore } from "../weather/weather-store.js";
 import { WeatherEngine } from "../weather/engine.js";
 import { WeatherEffect } from "../weather/effects.js";
+import { Tension, seesTruth, isStreamUser } from "../tension/controller.mjs";
+import { dialSvg, dialClasses, dieGlyph, lightMark, socketPoint, GEO, GEO_DISC } from "../tension/dial.mjs";
+import { emptyState, viewFor, viewWithSeated, watchOf } from "../tension/model.mjs";
+import { rendererDrawsDice, setFallbackRenderer } from "../tension/renderer.mjs";
+import { TN_LAYERS, TN_TIMING } from "../tension/const.mjs";
+import { createTensionOverlay } from "../tension/overlay.mjs";
+import { TensionDiceHost } from "../tension/dice-host.mjs";
+import { TensionSound } from "../tension/sound.mjs";
+import * as TStore from "../tension/store.mjs";
+
+/** The GM's per-scene hide belongs to the Tension Clock, and holds only while it runs. */
+const tensionHiddenHere = () => Tension.running && TStore.sceneHidden(canvas?.scene);
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
-const NS = "http://www.w3.org/2000/svg";
 
-/** Degrees of the dial one Watch covers. */
-const WATCH_ARC = 360 / WATCHES.length;
-const MIDDAY = WATCHES.findIndex(w => w.key === "midday");
-/** A Watch's bisector on the dial, clockwise from the top: noon is up, so
-    Midday sits at 0° and Midnight at the bottom (ADR 0016). */
-const watchAngle = (i) => (i - MIDDAY) * WATCH_ARC;
-
-/** Whether this client is the stream feature's capture login. Read off the
-    setting rather than imported, so the time engine never depends on Stream. */
-function isStreamClient() {
-  try { return !!game.user?.id && game.settings.get(MODULE_ID, "stream.streamUserId") === game.user.id; }
-  catch { return false; }
-}
-
-// Compact value-flash choreography (ms). The flash is a deliberate four-beat
-// sequence — open the bar, pause, animate the value change, pause, close —
-// rather than letting the open and the value change overlap.
-const PEEK_OPEN  = 430;   // bar width ease when opening / closing the card
-const PEEK_PAUSE = 300;   // beat held still between each step
-const PEEK_VALUE = 620;   // reel/pip ease as the values change (.52s + a margin)
+const LIGHTS = WATCHES.map((w) => w.light);
+/** The dial's staging between a beat's start and its dice landing (tension/dice-host.mjs). */
+const FX_REST = Object.freeze({ hold: null, hit: -1, strike: false, flash: false, full: false, drained: false });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const L = (k, d) => (d ? game.i18n.format(k, d) : game.i18n.localize(k));
+const markSvg = (light, s) => `<svg width="${s}" height="${s}" viewBox="${-s / 2} ${-s / 2} ${s} ${s}" aria-hidden="true">${lightMark(light, s * 0.92)}</svg>`;
 
 export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   static instance = null;
 
-  /** Open (or focus) the singleton HUD. */
+  /** Open (or focus) the singleton HUD. It is on every screen. */
   static async open() {
-    if (!game.user?.isGM) {
-      let visible = true;
-      try { visible = !!game.settings.get(MODULE_ID, SETTINGS.hudVisibleToPlayers); } catch { /* use default */ }
-      if (!visible) return null;
-    }
     if (!this.instance) this.instance = new this();
     await this.instance.render(true);
     return this.instance;
   }
 
-  /** Repaint the live HUD from current world time (no full re-render). */
+  /** Repaint the live HUD from the current world time (no re-render). */
   static refreshState() { this.instance?.update(); }
 
-  /** Force a structural re-render (e.g. after isGM/collapse template changes). */
-  static async refreshStructure() {
-    if (this.instance?.rendered) { this.instance._built = false; await this.instance.render(); }
-  }
+  /** The Tension Clock's state changed: repaint the dial. */
+  static refreshTension() { this.instance?.update(); }
 
-  /** Toggle the Watch view live (no re-render) so the swap can animate. */
-  static applyWatchMode() { this.instance?._applyWatchMode(); }
+  /** Force a structural re-render (the viewer's role, the clock switched on…). */
+  static async refreshStructure() {
+    if (this.instance?.rendered) await this.instance.render();
+  }
 
   /** Engage/lift the "temporal distortion" glitch live (no re-render). */
   static applyGlitch() { this.instance?._applyGlitch(); }
 
-  /** Reconcile the world-wide GM choice that reveals the time HUD to players. */
-  static async applyPlayerVisibility(visible) {
-    if (!Features.on("timeHud")) return;
-    if (game.user?.isGM || visible) {
-      if (!this.instance?.rendered) await this.open();
-      else this.instance._paintPlayersBtn();
-    } else {
-      await this.instance?.close?.({ animate: false });
-    }
-  }
-
-  /** Repaint just the weather chip (after a weatherChanged / enable toggle). */
+  /** Repaint just the weather (after a weatherChanged / enable toggle). */
   static refreshWeather() { this.instance?._paintWeather(); }
 
   static DEFAULT_OPTIONS = {
@@ -93,14 +89,22 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     window: { frame: false, positioned: false, minimizable: false, resizable: false },
     actions: {
       advance: GlctHud.prototype._onAdvance,
+      rewind: GlctHud.prototype._onRewind,
       nextWatch: GlctHud.prototype._onNextWatch,
       setTime: GlctHud.prototype._onSetTime,
-      toggleWatchMode: GlctHud.prototype._onToggleWatchMode,
       toggleGlitch: GlctHud.prototype._onToggleGlitch,
-      togglePlayers: GlctHud.prototype._onTogglePlayers,
       openMission: GlctHud.prototype._onOpenMission,
       openCalendar: GlctHud.prototype._onOpenCalendar,
-      openWeather: GlctHud.prototype._onOpenWeather
+      openWeather: GlctHud.prototype._onOpenWeather,
+      timePasses: GlctHud.prototype._onTimePasses,
+      risky: GlctHud.prototype._onRisky,
+      dangerous: GlctHud.prototype._onDangerous,
+      setClock: GlctHud.prototype._onSetClock,
+      setSceneClock: GlctHud.prototype._onSetSceneClock,
+      toggleHide: GlctHud.prototype._onToggleHide,
+      openTables: GlctHud.prototype._onOpenTables,
+      takeBack: GlctHud.prototype._onTakeBack,
+      toggleMenu: GlctHud.prototype._onToggleMenu
     }
   };
 
@@ -108,150 +112,512 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     hud: { template: `modules/${MODULE_ID}/templates/clocks-tracker/hud.hbs` }
   };
 
-  _built = false;
-  _prevWatch = null;
-  _prevWatchDial = null;
-  _reels = [];
-  _missReel = [];
-  _ringPies = [];
-  _ringSqs = [];
-  _dialPies = [];
-  _dialPtr = null;
-  _dialRot = 0;
-  _barMotion = createMotionOwner();
-  _wx = null;           // WeatherEffect (full-bar Canvas2D diorama), lazily created
-  _sig = null;          // signature of the last painted display values
-  _evSig = null;        // signature of the last painted event chips
-  _peeking = false;     // mid value-flash (compact bar temporarily expanded)
-  _peekShown = false;   // the open finished and the value change has been painted
-  _peekShowT = null;    // pending "open done → animate the value change" timeout
-  _peekEndT = null;     // pending re-collapse timeout after a peek
-  _peekTransT = null;   // pending cleanup of the peek's transform-transition
-  _peekStyle = null;    // saved inline transform to restore after a peek clamp
-  _glitchT = null;      // 1 Hz scramble interval while the temporal-distortion glitch is live
+  _wx = null;           // WeatherEffect (the bar's weather layer), lazily created
+  _wxHub = null;        // the same weather in the hub of the collapsed disc
+  _fx = { ...FX_REST }; // the dial's staging while a beat plays
+  _overlay = null;      // the Clearing's band and the call-outs (tension/overlay.mjs)
+  _dice = null;         // the 3D Tension Dice's bridge (tension/dice-host.mjs)
+  _dialSig = null;      // the dial markup last drawn
+  _sig = null;          // the text fields last written
+  _glitchT = null;      // 1 Hz scramble while the temporal distortion is live
+  _menuOpen = false;
+  _callDone = Promise.resolve();
+  _unsub = null;
 
   get collapsed() {
     try { return game.settings.get(MODULE_ID, SETTINGS.hudCollapsed); } catch { return false; }
   }
 
-  /** World-wide Watch view: the HUD shows the Watch, not the clock. */
-  get watchMode() {
-    if (!Features.on("timeHud.shiftMode")) return false;   // capability disabled → always stretch view
-    try { return game.settings.get(MODULE_ID, SETTINGS.shiftLevelMode); } catch { return false; }
-  }
-
-  /** World-wide "temporal distortion": the GM corrupts the HUD readout so the
-   *  date/time reads as noise — for scenes where the when/where is a mystery. */
+  /** World-wide "temporal distortion": the GM corrupts the HUD's readout into noise. */
   get glitched() {
     try { return !!game.settings.get(MODULE_ID, SETTINGS.hudGlitch); } catch { return false; }
-  }
-
-  /** Whether non-GM clients should display the complete time HUD. */
-  get visibleToPlayers() {
-    try { return !!game.settings.get(MODULE_ID, SETTINGS.hudVisibleToPlayers); } catch { return true; }
   }
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
     return Object.assign(context, {
-      isGM: game.user?.isGM ?? false,
-      collapsed: this.collapsed,
-      watchMode: this.watchMode
+      truth: seesTruth(),
+      tension: !!Tension.running,
+      collapsed: this.collapsed
     });
   }
 
   async _onRender(context, options) {
     await super._onRender(context, options);
-    // a fresh DOM drops any in-flight value-flash (peek) state
-    clearTimeout(this._peekEndT); this._barMotion.clear(); clearTimeout(this._peekShowT); clearTimeout(this._peekTransT);
-    this._peeking = false; this._peekStyle = null;
-    this._wx?.destroy(); this._wx = null;   // the chip host is recreated on re-render
-    this._frameBar();
-    this._buildDynamic();
+    GlctHud.instance = this;
+    this._wx?.destroy(); this._wx = null;   // the weather hosts are recreated on re-render
+    this._wxHub?.destroy(); this._wxHub = null;
+    this._dialSig = null; this._sig = null; this._hubSig = null;
+    this._menuOpen = false;
     this._applyFeatureGates();
-    // the stream login can be (re)assigned mid-session; re-gate the event pills
-    this._streamUserHook ??= Hooks.on("updateSetting", s => {
-      if (s?.key === `${MODULE_ID}.stream.streamUserId`) this._applyFeatureGates();
+    this._streamUserHook ??= Hooks.on("updateSetting", (s) => {
+      if (s?.key === `${MODULE_ID}.stream.streamUserId`) this.render();
     });
+    this._sceneHook ??= Hooks.on("canvasReady", () => this.update());
+    this._unsub?.();
+    this._unsub = Tension.subscribe(() => this.update());
+    Tension.setBeatContext(() => this._beatCtx());
+    setFallbackRenderer(this._fallbackRenderer());
     this._applyPosition();
     this._wireViewportClamp();
     this._activateInteractions();
+    this._syncTensionLayers();
     this.update();
     this._paintWeather();
-    this._applyGlitch();   // re-engage the distortion if a client renders mid-glitch
+    this._applyGlitch();
   }
 
-  /**
-   * Wrap the bar in .bar-frame, whose ::before carries the bar's outer shadow.
-   * The shadow cannot stay on .bar: as a filter it re-ran its blurs every frame
-   * anything inside the bar painted, and a pseudo-element of .bar is clipped by
-   * the bar's own overflow/clip-path. The frame shrink-wraps the bar, so layout
-   * and every .bar selector are unchanged. Idempotent; runs on each fresh DOM.
-   */
-  _frameBar() {
-    const bar = this.element?.querySelector("[data-bar]");
-    if (!bar || bar.parentElement?.classList.contains("bar-frame")) return;
-    const frame = document.createElement("div");
-    frame.className = "bar-frame";
-    bar.before(frame);
-    frame.appendChild(bar);
-  }
-
-  /**
-   * Hide the HUD pieces whose sub-feature is switched off in the Module
-   * Configuration. Applied once per render via a sticky class (`feat-off`,
-   * display:none !important) that update()'s class-toggling never clears — so a
-   * disabled control stays gone without touching the live-painting code paths.
-   */
+  /** Hide the pieces whose sub-feature is switched off in Module Configuration. */
   _applyFeatureGates() {
     const root = this.element;
     if (!root) return;
     const gate = (on, ...sels) => {
-      for (const sel of sels) root.querySelectorAll(sel).forEach(el => el?.classList.toggle("feat-off", !on));
+      for (const sel of sels) root.querySelectorAll(sel).forEach((el) => el.classList.toggle("feat-off", !on));
     };
-
-    // Calendar access: the date stays visible but stops being a button, and the
-    // event badge / chip is hidden. Events nest under calendar. The stream
-    // capture login never shows the event pills: "Next: X · 3d" on the
-    // broadcast tells the audience what the GM has planned.
     const calendar = Features.on("timeHud.calendar");
-    gate(Features.on("timeHud.events") && !isStreamClient(), ".event-badge");
     root.querySelector(".cell.date")?.classList.toggle("feat-noclick", !calendar);
-
-    // Mission countdown: drop the dock button and the meter's countdown line.
-    gate(Features.on("timeHud.mission"), "[data-missionbtn]", "[data-missline]");
-
-    // Watch/stretch view toggle.
-    gate(Features.on("timeHud.shiftMode"), "[data-modebtn]");
-
-    // GM time controls: the advance / next-Watch / set-time / distort buttons.
-    gate(Features.on("timeHud.gmControls"),
-      '.c[data-action="advance"]', '[data-action="nextWatch"]', '[data-action="setTime"]',
-      '[data-action="toggleGlitch"]', '[data-action="togglePlayers"]');
+    gate(calendar, "[data-calbtn]");
+    gate(Features.on("timeHud.mission"), "[data-missionbtn]");
+    gate(Features.on("timeHud.gmControls"), '[data-action="advance"]', '[data-action="rewind"]',
+      '[data-action="nextWatch"]', '[data-action="setTime"]', '[data-action="toggleGlitch"]');
   }
 
   async _onClose(options) {
-    clearTimeout(this._peekEndT); this._barMotion.clear(); clearTimeout(this._peekShowT); clearTimeout(this._peekTransT); clearTimeout(this._clampT);
     clearInterval(this._glitchT); this._glitchT = null;
-    this._peeking = false;
-    this._wx?.destroy();
-    this._wx = null;
+    clearTimeout(this._clampT);
+    this._wx?.destroy(); this._wx = null;
+    this._wxHub?.destroy(); this._wxHub = null;
+    this._unsub?.(); this._unsub = null;
+    Tension.setBeatContext(null);
+    setFallbackRenderer(null);
+    this._dice?.destroy(); this._dice = null;
+    this._overlay?.destroy(); this._overlay = null;
+    this._fx = { ...FX_REST };
+    this._topMut?.disconnect(); this._topMut = null;
+    this._topSize?.disconnect(); this._topSize = null;
     if (this._onViewportResize) window.removeEventListener("resize", this._onViewportResize);
     if (this._streamUserHook != null) { Hooks.off("updateSetting", this._streamUserHook); this._streamUserHook = null; }
+    if (this._sceneHook != null) { Hooks.off("canvasReady", this._sceneHook); this._sceneHook = null; }
     if (this._resizeRAF) { cancelAnimationFrame(this._resizeRAF); this._resizeRAF = null; }
     return super._onClose(options);
   }
 
-  /* ------------------------------ weather chip ------------------------------ */
+  /* ------------------------------ the view ------------------------------ */
+
+  /** The dial's view model: the Tension Clock's, or the Daily face from the time alone. */
+  _view(now = TimeEngine.worldTime) {
+    const v = Tension.view();
+    if (v) return v;
+    // The clock is switched off: the dial is the day, its Watches and their Light, and no Sockets.
+    const st = emptyState(now, "daily");
+    return viewFor({ state: { ...st, daily: { ...st.daily, n: 0 } }, now, truth: false });
+  }
 
   /**
-   * Repaint the weather readout + the full-bar diorama from the current
-   * condition. The readout (icon · label · temperature) lives as a cell in the
-   * bar; the animated effect is a Pixi layer spanning the whole bar behind the
-   * content at low opacity. The Pixi app is created lazily and only re-specced
-   * when the effect changes; its ticker is paused while the bar is collapsed or
-   * the tab is backgrounded (decision D4). The condition tint is scoped to the
-   * weather cell only, so the rest of the HUD keeps its own colour (#6).
+   * The view as the dial draws it while a beat plays: the dice a 3D renderer
+   * still has in the air are not counted yet (`hold`), and a Clearing shows
+   * the clock full while its dice lift (`full`).
+   */
+  _staged(view) {
+    const fx = this._fx;
+    if (fx.full) return viewWithSeated(view, 6);
+    return fx.hold == null ? view : viewWithSeated(view, fx.hold);
+  }
+
+  /** Whether nothing of the clock is drawn for this viewer (the GM's per-scene hide). */
+  _off() {
+    return tensionHiddenHere() && !seesTruth();
+  }
+
+  /** Repaint the text fields and the dial (each only when it changed). */
+  update() {
+    if (!this.rendered) return;
+    const now = TimeEngine.worldTime;
+    const st = TimeEngine.getStateAt(now);
+    const view = this._staged(this._view(now));
+    const truth = seesTruth();
+    const root = this.element.querySelector(".hud-root");
+    if (!root) return;
+
+    // The GM's per-scene hide: gone from players' screens; the GM sees a badge.
+    const hidden = tensionHiddenHere();
+    root.classList.toggle("is-hidden-here", hidden && !truth);
+    root.classList.toggle("gm-hidden", hidden && truth);
+
+    // the heat ladder and the lock ride the root, so the bar warms with the dial
+    for (let i = 0; i <= 6; i++) root.classList.toggle(`n${i}`, view.heat === i);
+    root.classList.toggle("is-locked", view.locked);
+    root.classList.toggle("face-hourly", view.face === "hourly");
+    root.classList.toggle("face-daily", view.face === "daily");
+
+    const sig = [st.watchIndex, st.watch.name, st.date.weekday, st.date.day, st.date.monthAbbr, st.seasonName,
+      st.moonPhase, truth ? st.clock : "", view.n, view.face, view.locked, this._eventsSig(st), st.mission.active, st.mission.label].join("|");
+    if (sig !== this._sig) {
+      this._sig = sig;
+      this._paintText(st, view, truth);
+      Hooks.callAll(`${MODULE_ID}.timeChanged`, st);
+    }
+    this._paintDial(view);
+    this._paintHub(st);
+    this._paintControls(view, truth);
+    this._dice?.sync();
+  }
+
+  _paintText(st, view, truth) {
+    const w = WATCHES[st.watchIndex] ?? WATCHES[0];
+    const next = (st.watchIndex + 1) % WATCHES.length;
+    this._setText("[data-watch]", st.watch.name);
+    this._setText("[data-lightname]", st.watch.lightName);
+    this._setText("[data-wd]", st.date.weekday);
+    this._setText("[data-dy]", st.date.day);
+    this._setText("[data-ord]", st.date.ordinal);
+    this._setText("[data-moshort]", `${st.date.monthAbbr}`);
+    this._setText("[data-season]", [st.seasonName, `${st.date.year}${st.date.yearLabel ? " " + st.date.yearLabel : ""}`].filter(Boolean).join(" · "));
+    this.element.querySelectorAll("[data-moon]").forEach((sh) => { sh.style.left = `${(st.moonPhase / 7) * 14 - 7}px`; });
+    const mark = this.element.querySelector("[data-watchmark]");
+    if (mark) { mark.className = `watchmark l-${w.light}`; mark.innerHTML = markSvg(w.light, 24); }
+    const chip = this.element.querySelector("[data-lightchip]");
+    if (chip) chip.className = `lchip l-${w.light}`;
+    if (truth) {
+      this._setText("[data-gmclock]", st.clock);
+    } else {
+      this._setText("[data-then]", TimeEngine.watchNames[next] ?? "");
+      const tm = this.element.querySelector("[data-thenmark]");
+      if (tm) tm.innerHTML = markSvg(WATCHES[next].light, 15);
+    }
+    this._paintTabs(st, view, truth);
+  }
+
+  /** Today's events, the next one and the mission, as tabs. Never a time: a Watch or a day count. */
+  _paintTabs(st, view, truth) {
+    const ev = st.events ?? {};
+    const tabs = [];
+    if (Features.on("timeHud.events") && !isStreamUser()) {
+      for (const t of ev.today ?? []) tabs.push({ kind: "event", label: t.name, when: L("GLTN.tabs.today") });
+      if (ev.next) tabs.push({ kind: "event", dim: true, label: ev.next.name, when: L("GLTN.tabs.inDays", { n: ev.next.days }) });
+    }
+    const m = st.mission;
+    const mission = Features.on("timeHud.mission") && m.active ? {
+      kind: m.kind === "deadline" ? "deadline" : "goal",
+      label: m.label || L(m.kind === "deadline" ? "GLTN.tabs.deadline" : "GLTN.tabs.goal"),
+      when: m.reached
+        ? L(m.kind === "deadline" ? "GLCT.hud.missionExpiredShort" : "GLCT.hud.missionReachedShort")
+        : truth ? L("GLCT.hud.missionLeft", { n: m.stretchesLeft }) : this._missionWhen(m)
+    } : null;
+    const make = (t) => {
+      const el = document.createElement("span");
+      el.className = `tab is-${t.kind}${t.dim ? " is-dim" : ""}`;
+      const i = document.createElement("i"), b = document.createElement("b"), em = document.createElement("em");
+      b.textContent = t.label; em.textContent = t.when ?? "";
+      el.append(i, b, em);
+      return el;
+    };
+    const left = this.element.querySelector("[data-tabs-l]");
+    const right = this.element.querySelector("[data-tabs-r]");
+    if (truth) {
+      // The GM's row holds its controls; one tab beside them, the mission first.
+      const one = mission ?? tabs[0];
+      right?.replaceChildren(...(one ? [make(one)] : []));
+    } else {
+      // Two on the left, under the date; the mission and the rest on the right.
+      left?.replaceChildren(...tabs.slice(0, 2).map(make));
+      right?.replaceChildren(...[mission, ...tabs.slice(2, 3)].filter(Boolean).map(make));
+    }
+  }
+
+  /** When a mission falls, for a player: the Watch today, else in days. */
+  _missionWhen(m) {
+    const now = TimeEngine.worldTime;
+    const days = Math.floor((m.target - now) / 86400);
+    if (days >= 1) return L("GLTN.tabs.inDays", { n: days });
+    return TimeEngine.watchNames[watchOf(m.target)] ?? "";
+  }
+
+  _eventsSig(st) {
+    const ev = st.events ?? {};
+    return `${(ev.today ?? []).map((e) => e.name).join(",")}|${ev.next ? `${ev.next.name}@${ev.next.days}` : ""}`;
+  }
+
+  /** Redraw the dial's SVG only when its markup changes. */
+  _paintDial(view) {
+    const host = this.element.querySelector("[data-dial]");
+    if (!host) return;
+    const fx = this._fx;
+    host.className = `gltn-dialbox ${dialClasses(view)}${Tension.running ? "" : " is-plain"}${this.collapsed ? " is-disc" : ""}${fx.strike ? " is-strike" : ""}${fx.flash ? " is-flash" : ""}`;
+    const svg = dialSvg(view, {
+      lights: LIGHTS, drawsDice: rendererDrawsDice() || !Tension.running, id: "gltnhud",
+      geo: this._geo(), hit: fx.hit, drained: fx.drained
+    });
+    if (svg === this._dialSig) return;
+    this._dialSig = svg;
+    host.innerHTML = svg;
+  }
+
+  /** The dial's geometry: the bar's dial, or the disc the HUD collapses to. */
+  _geo() { return this.collapsed ? GEO_DISC : GEO; }
+
+  /** The collapsed disc's hub carries the Watch's Light (the bar that names it is gone). */
+  _paintHub(st) {
+    const mark = this.element.querySelector("[data-hubmark]");
+    if (!mark) return;
+    const w = WATCHES[st.watchIndex] ?? WATCHES[0];
+    if (this._hubSig === w.light) return;
+    this._hubSig = w.light;
+    mark.className = `gltn-hubmark l-${w.light}`;
+    mark.innerHTML = markSvg(w.light, 26);
+  }
+
+  _paintControls(view, truth) {
+    const root = this.element;
+    if (!truth) return;
+    const gm = view.gm;
+    // "3 dice · 42%": the count in text, the chance in the heat's tone once it is worth a look
+    const odds = root.querySelector("[data-odds]");
+    const oddsSig = gm && Tension.running ? `${gm.dice}|${gm.odds}` : "";
+    if (odds && odds.dataset.sig !== oddsSig) {
+      odds.dataset.sig = oddsSig;
+      if (!oddsSig) odds.replaceChildren();
+      else {
+        const n = document.createElement("b"), dot = document.createElement("i"), p = document.createElement("b");
+        n.textContent = L(gm.dice === 1 ? "GLTN.chat.die" : "GLTN.chat.dice", { n: gm.dice });
+        dot.textContent = "·"; p.textContent = `${gm.odds}%`;
+        odds.replaceChildren(n, dot, p);
+      }
+    }
+    const busy = Tension._playing > 0;
+    root.querySelectorAll("[data-tncall]").forEach((b) => { b.disabled = !gm?.canRoll || busy; });
+    root.querySelectorAll('[data-action="setClock"]').forEach((b) => {
+      b.classList.toggle("on", b.dataset.clock === view.face);
+      b.disabled = !!view.locked || busy;
+    });
+    const sceneClock = TStore.sceneClock(canvas?.scene) ?? "";
+    root.querySelectorAll('[data-action="setSceneClock"]').forEach((b) => b.classList.toggle("on", b.dataset.clock === sceneClock));
+    root.querySelector("[data-hidebtn]")?.classList.toggle("on", tensionHiddenHere());
+    root.querySelector("[data-glitchbtn]")?.classList.toggle("on", this.glitched);
+    const tb = root.querySelector("[data-takeback]");
+    if (tb) tb.disabled = !gm?.canTakeBack || busy;
+    this._setText("[data-takebackkbd]", L(view.face === "daily" ? "GLTN.menu.takeBackDaily" : "GLTN.menu.takeBackHourly"));
+    root.querySelector("[data-menu]")?.classList.toggle("is-open", this._menuOpen);
+    root.querySelector("[data-menubtn]")?.classList.toggle("on", this._menuOpen);
+  }
+
+  _setText(sel, txt) {
+    this.element.querySelectorAll(sel).forEach((e) => { e.textContent = txt; });
+  }
+
+  /* -------------------------- the 2D fallback --------------------------- */
+
+  /** What a renderer is handed with each beat. */
+  _beatCtx() {
+    const dial = this.element?.querySelector("[data-dial]") ?? null;
+    return {
+      dial,
+      center: () => {
+        const r = dial?.getBoundingClientRect();
+        return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x: 0, y: 0 };
+      },
+      socketPoint: (k) => {
+        const r = dial?.getBoundingClientRect();
+        const geo = this._geo();
+        const p = socketPoint(k, geo);
+        const s = r ? r.width / (geo.box * 2) : 1;
+        return { x: (r?.left ?? 0) + p.x * s, y: (r?.top ?? 0) + p.y * s, angle: p.angle };
+      }
+    };
+  }
+
+  /**
+   * The beats drawn in 2D: a die drops into its Socket, thrown dice tumble in
+   * their Sockets (or one in the hub off an empty clock) and settle on the GM's
+   * faces, the 1s light while the call-out is up, a Clearing lifts the dice out.
+   * The tumbling faces are decoration: the faces a die settles on are the GM's.
+   */
+  _fallbackRenderer() {
+    const hud = this;
+    const dur = (ms) => motionDuration(ms, hud.element);
+    const sockets = () => hud.element?.querySelector("[data-dial]");
+    const flash = (el, cls, ms) => { if (!el) return; el.classList.remove(cls); void el.getBoundingClientRect(); el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms); };
+    // every client plays its own sounds from the beats it draws; a clock hidden from this viewer is silent
+    const sound = (name, opts) => { if (!hud._off()) TensionSound.play(name, opts); };
+    return {
+      async seat(evt) {
+        sound(evt.heavy ? "seatHeavy" : "seat", { at: dur(TN_TIMING.seat) * 0.55 });
+        const dial = sockets();
+        const g = dial?.querySelector(`[data-socket="${evt.socket}"]`);
+        flash(g, "is-arriving", dur(TN_TIMING.seat) + 40);
+        if (evt.heavy) flash(dial, "is-struck", dur(TN_TIMING.seat) + 40);
+        await wait(dur(TN_TIMING.seat));
+      },
+      async roll(p) {
+        await hud._callDone;
+        const dial = sockets();
+        const single = p.kind === "single";
+        const hub = hud.element?.querySelector("[data-hubdie]");
+        const shown = p.faces ?? Array(p.count).fill(null);
+        sound(p.kind === "clearing" ? "throw" : "roll");
+        dial?.classList.add("is-rolling");
+        if (single && hub) hub.classList.add("is-on");
+        const t0 = performance.now(), total = dur(TN_TIMING.shuffle);
+        while (performance.now() - t0 < total) {
+          for (let k = 0; k < p.count; k++) {
+            const f = 1 + Math.floor(Math.random() * 6);
+            if (single) { if (hub) hub.innerHTML = `<svg viewBox="-14 -14 28 28" width="28" height="28">${dieGlyph(p.sealed ? null : f, 24)}</svg>`; }
+            else {
+              const die = dial?.querySelector(`[data-socket="${k}"] .gltn-die`);
+              if (die) die.innerHTML = dieGlyph(p.sealed ? null : f);
+            }
+          }
+          await wait(dur(TN_TIMING.shuffleStep));
+        }
+        dial?.classList.remove("is-rolling");
+        // at rest on the GM's faces
+        for (let k = 0; k < p.count; k++) {
+          const f = shown[k] ?? null;
+          if (single) { if (hub) hub.innerHTML = `<svg viewBox="-14 -14 28 28" width="28" height="28">${dieGlyph(f, 24)}</svg>`; hub?.classList.toggle("is-lit", f === 1); }
+          else {
+            const g = dial?.querySelector(`[data-socket="${k}"]`);
+            const die = g?.querySelector(".gltn-die");
+            if (die) { die.innerHTML = dieGlyph(f); die.dataset.face = f ?? ""; }
+            g?.classList.toggle("is-lit", f === 1);
+          }
+        }
+        if (p.complication === true) sound("one"); else if (p.complication === false) sound("safe");
+        hud._showCall(p);
+        await wait(dur(TN_TIMING.seat));
+      },
+      async clear() {
+        await hud._callDone;
+        const dial = sockets();
+        dial?.classList.add("is-clearing");
+        await wait(dur(TN_TIMING.clear));
+        dial?.classList.remove("is-clearing");
+      },
+      async takeback(evt) {
+        flash(sockets()?.querySelector(`[data-socket="${evt.socket}"]`), "is-leaving", dur(TN_TIMING.seat) + 40);
+        await wait(dur(TN_TIMING.seat));
+      },
+      lock() { hud.update(); }
+    };
+  }
+
+  /** What the small call-out says of a roll: every screen calls Complication (or Safe, for now). */
+  _callFor(p) {
+    const dice = L(p.count === 1 ? "GLTN.chat.die" : "GLTN.chat.dice", { n: p.count });
+    const callName = L(`GLTN.call.${p.call}`);
+    const eyebrow = p.kind === "single" ? L("GLTN.hud.eyebrowSingle", { call: callName }) : L("GLTN.hud.eyebrow", { call: callName, dice });
+    let text, sub = "";
+    if (p.sealed || p.complication == null) text = L("GLTN.verdict.secret");
+    else if (p.complication) {
+      text = L("GLTN.verdict.complication");
+      if (seesTruth()) sub = L(`GLTN.severity.${p.severity}`);
+      else if (p.call === "dangerous") sub = L("GLTN.verdict.worse");
+    } else text = L("GLTN.verdict.safe");
+    return { eyebrow, text, sub, red: p.complication === true };
+  }
+
+  /**
+   * What the band's call-out says of a Clearing: its name while the dice are
+   * in the air (`p` null), then the verdict. The GM reads the Severity; a
+   * player reads only that something is on its way.
+   */
+  _clearingCallFor(p) {
+    if (!p) return { eyebrow: L("GLTN.name"), text: L("GLTN.call.clearing") };
+    const eyebrow = L("GLTN.band.eyebrow", { name: L("GLTN.name"), call: L("GLTN.call.clearing") });
+    if (p.sealed || p.complication == null) return { eyebrow, text: L("GLTN.verdict.secret"), sub: L("GLTN.band.secret") };
+    if (!p.complication) return { eyebrow, text: L("GLTN.verdict.safe"), sub: L("GLTN.band.safe") };
+    const ones = Number(p.ones) || 0;
+    const came = ones > 1 ? L("GLTN.band.ones", { n: ones }) : L("GLTN.band.one");
+    return { eyebrow, text: L("GLTN.verdict.complication"), red: true, sub: seesTruth() ? `${L(`GLTN.severity.${p.severity}`)} · ${came}` : came };
+  }
+
+  /** Where the small call-out sits: centred under the HUD, at the HUD's scale. */
+  _miniAt() {
+    const r = this.element?.querySelector(".hud-root")?.getBoundingClientRect();
+    if (!r?.width) return { x: window.innerWidth / 2, y: 120, scale: 1 };
+    return { x: r.left + r.width / 2, y: r.bottom + 12, scale: 1 };
+  }
+
+  /**
+   * The call-out a roll lands with when the 2D dice played it (or a 3D move
+   * was cut short): up for the reading time, then gone, the 1s unlit with it.
+   */
+  _showCall(p) {
+    if (!this.element || this._off()) return;
+    const end = () => {
+      this.element?.querySelectorAll(".is-lit").forEach((el) => el.classList.remove("is-lit"));
+      this.element?.querySelector("[data-hubdie]")?.classList.remove("is-on");
+    };
+    const hold = motionDuration(TN_TIMING.hold, this.element);
+    const shown = this._overlay?.mini(this._callFor(p), { ...this._miniAt(), hold }) ?? wait(hold);
+    this._callDone = shown.then(end, end);
+  }
+
+  /* --------------------- the dice and the page layers -------------------- */
+
+  /**
+   * While the Tension Clock runs: the overlay (cheap DOM) and the 3D dice
+   * (loaded lazily, once, by their bridge). Switched off, both are gone.
+   */
+  _syncTensionLayers() {
+    if (!Tension.running) {
+      this._dice?.destroy(); this._dice = null;
+      this._overlay?.destroy(); this._overlay = null;
+      this._fx = { ...FX_REST };
+      return;
+    }
+    this._overlay ??= createTensionOverlay({ motion: () => motionScale(this.element), ghost: L("GLTN.call.clearing") });
+    TensionSound.preload();
+    if (!this._dice) {
+      this._dice = new TensionDiceHost(this._dicePort());
+      this._dice.start();
+    }
+  }
+
+  /** Everything the dice's bridge may ask of this HUD. */
+  _dicePort() {
+    const hud = this;
+    return {
+      dial: () => hud.element?.querySelector("[data-dial]") ?? null,
+      geo: () => hud._geo(),
+      motion: () => motionScale(hud.element),
+      view: () => (hud.rendered ? hud._view() : null),
+      off: () => !hud.rendered || hud._off(),
+      playing: () => Tension._playing > 0,
+      overlay: () => hud._overlay,
+      fxNow: () => hud._fx,
+      fx: (patch, paint = true) => {
+        let changed = false;
+        for (const [k, v] of Object.entries(patch)) if (hud._fx[k] !== v) { hud._fx[k] = v; changed = true; }
+        if (changed && paint) hud.update();
+      },
+      recoil: (r) => hud._recoil(r),
+      repaint: () => hud.update(),
+      call: (p) => hud._callFor(p),
+      clearingCall: (p) => hud._clearingCallFor(p),
+      miniAt: () => hud._miniAt(),
+      showCall: (p) => hud._showCall(p)
+    };
+  }
+
+  /**
+   * The dice struck something: the dial is shoved and springs back about its
+   * centre, and the HUD shakes (the dice's RECOIL, per frame; null = at rest).
+   * The dice have already moved by the same amounts in this frame.
+   */
+  _recoil(r) {
+    const punch = this.element?.querySelector("[data-punch]");
+    const root = this.element?.querySelector(".hud-root");
+    if (punch) punch.style.transform = r && (r.scale !== 1 || r.x || r.y) ? `translate(${r.x}px,${r.y}px) scale(${r.scale})` : "";
+    if (root) root.style.transform = r && (r.shakeX || r.shakeY) ? `translate(${r.shakeX}px,${r.shakeY}px)` : "";
+  }
+
+  /* ------------------------------ weather ------------------------------- */
+
+  /**
+   * Repaint the weather readout and the bar's weather layer from the current
+   * condition. The readout is a cell on the left wing; the animated effect is
+   * the shared shader layer behind it. The condition tint is scoped to the
+   * weather cell and the bar, never the HUD's own colours.
    */
   _paintWeather() {
     if (!this.rendered) return;
@@ -260,20 +626,20 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const scrim = this.element.querySelector("[data-wxscrim]");
     const bar = this.element.querySelector("[data-bar]");
 
-    // Weather washes the LEFT edge of the bar (behind the date stack).
     const enabled = WeatherStore.enabled && WeatherStore.configured && Features.on("weather.hudChip");
-    if (!enabled) {
+    const off = () => {
       cell?.classList.add("hidden");
       host?.classList.add("off");
       scrim?.classList.add("off");
       bar?.classList.remove("has-wx");
-      this._wx?.destroy(); this._wx = null;
-      return;
-    }
+    };
+    const hub = this.element.querySelector("[data-wxhub]");
+    const hubOff = () => { hub?.classList.add("off"); this._wxHub?.pause(); };
+    if (!enabled) { off(); hubOff(); this._wx?.destroy(); this._wx = null; this._wxHub?.destroy(); this._wxHub = null; return; }
 
     const cur = WeatherEngine.getCurrent();
     const hex = cur?.hex;
-    if (!hex) { cell?.classList.add("hidden"); host?.classList.add("off"); scrim?.classList.add("off"); bar?.classList.remove("has-wx"); this._wx?.pause(); return; }
+    if (!hex) { off(); hubOff(); this._wx?.pause(); return; }
     const e = hex.effect ?? {};
 
     cell?.classList.remove("hidden");
@@ -282,39 +648,37 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (tempEl) { tempEl.textContent = hex.temperature ?? ""; tempEl.style.display = hex.temperature ? "" : "none"; }
     const ico = cell?.querySelector("[data-wxicon]");
     if (ico) ico.className = hex.icon ?? "fa-solid fa-cloud";
-
-    // tint scoped to the weather cell only — never the HUD's own vars
-    if (cell) {
-      cell.style.setProperty("--glct-weather-tint", e.tintParticle ?? FALLBACK_TINTS.weather.tint);
-      cell.style.setProperty("--glct-weather-glow", e.tintGlow ?? FALLBACK_TINTS.weather.glow);
-      cell.classList.toggle("ominous", !!e.ominous);
+    for (const el of [cell, bar]) {
+      if (!el) continue;
+      el.style.setProperty("--glct-weather-tint", e.tintParticle ?? FALLBACK_TINTS.weather.tint);
+      el.style.setProperty("--glct-weather-glow", e.tintGlow ?? FALLBACK_TINTS.weather.glow);
     }
+    cell?.classList.toggle("ominous", !!e.ominous);
+    bar?.classList.toggle("wx-ominous", !!e.ominous);
 
-    // Carry the weather tint on the bar so the left-edge scrim/glow can pick it up
-    // (scoped var — never the HUD's own colour).
-    if (bar) {
-      bar.style.setProperty("--glct-weather-tint", e.tintParticle ?? FALLBACK_TINTS.weather.tint);
-      bar.style.setProperty("--glct-weather-glow", e.tintGlow ?? FALLBACK_TINTS.weather.glow);
-      bar.classList.toggle("wx-ominous", !!e.ominous);
-    }
-
-    // full-bar diorama + the legibility scrim behind the left text. The diorama
-    // keeps animating whether the bar is full or collapsed — when compact, the live
-    // particle field plays behind the pill (re-seeded to the smaller area by resize)
-    // so the current weather reads at a glance. A backgrounded tab is NOT a reason
-    // to hide it here: nothing repaints on visibilitychange, so a weather change
-    // that landed while a player was alt-tabbed used to leave the layer off for
-    // good. The frame loop runs on rAF (which a hidden tab does not fire) and the
-    // shared context is released through Surfaces, so a hidden tab costs nothing.
-    if (host) {
+    // The layer keeps animating whatever the tab's visibility: the frame loop is
+    // rAF (which a hidden tab does not run) and the shared context is released
+    // through Surfaces, so a hidden tab costs nothing and a change made while it
+    // was hidden is on screen when it comes back.
+    if (host && !this.collapsed) {
       host.classList.remove("off");
       scrim?.classList.remove("off");
       bar?.classList.add("has-wx");
       if (!this._wx) this._wx = WeatherEffect.create(host, e);
       else this._wx.setSpec(e);
       this._wx?.resize();
-      this._wx?.resume();   // keep the field animating in full and compact modes
+      this._wx?.resume();
+    } else {
+      this._wx?.pause();
     }
+    // collapsed, the bar is gone and the same weather shows through the disc's hub
+    if (hub && this.collapsed) {
+      hub.classList.remove("off");
+      if (!this._wxHub) this._wxHub = WeatherEffect.create(hub, e);
+      else this._wxHub.setSpec(e);
+      this._wxHub?.resize();
+      this._wxHub?.resume();
+    } else hubOff();
   }
 
   async _onOpenWeather() {
@@ -322,729 +686,110 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     await WeatherHud.open();
   }
 
-  /* --------------------------- DOM construction --------------------------- */
-
-  _buildDynamic() {
-    if (this._built) return;
-    const root = this.element;
-
-    // stretch meter: 6 hour-groups x 6 pips
-    const track = root.querySelector("[data-track]");
-    if (track) {
-      track.replaceChildren();
-      for (let h = 0; h < HOURS_PER_WATCH; h++) {
-        const g = document.createElement("div"); g.className = "hourgrp";
-        for (let p = 0; p < STRETCHES_PER_HOUR; p++) {
-          const e = document.createElement("div"); e.className = "pip"; g.appendChild(e);
-        }
-        track.appendChild(g);
-      }
-    }
-
-    // Watch cells: six squares from Dawn; the active one expands and carries the
-    // current Watch's name and Light inside it (so no separate name line is needed).
-    const watchesRow = root.querySelector("[data-watches]");
-    if (watchesRow) {
-      watchesRow.replaceChildren();
-      for (let i = 0; i < WATCHES_PER_DAY; i++) {
-        const d = document.createElement("span"); d.className = "s";
-        d.appendChild(document.createElement("span")).className = "s-name";
-        d.appendChild(document.createElement("span")).className = "s-light";
-        watchesRow.appendChild(d);
-      }
-    }
-
-    // dual-ring (inner six-Watch pie, Midday at the top, + outer hour-gapped
-    // stretch squares for the current Watch)
-    const ringHost = root.querySelector("[data-ring]");
-    this._ringPies = []; this._ringSqs = [];
-    if (ringHost) {
-      ringHost.replaceChildren();
-      // viewBox is tight to the content (centre 13,13; squares reach r=13) so the
-      // ring fills its box with no dead margin. Origin at 0,0 keeps the watch-mode
-      // pie's transform-origin unambiguous across browsers.
-      const svg = this._svg("svg", { viewBox: "0 0 26 26", width: 44, height: 44, class: "ring" });
-      for (let i = 0; i < WATCHES_PER_DAY; i++) {
-        const a = watchAngle(i);
-        const p = this._svg("path", { d: this._wedge(13, 13, 8, a - WATCH_ARC / 2, a + WATCH_ARC / 2), class: "pie", "data-light": WATCHES[i].light });
-        svg.appendChild(p); this._ringPies.push(p);
-      }
-      svg.appendChild(this._svg("circle", { cx: 13, cy: 13, r: 2.3, class: "hub" }));
-      // one slot per stretch plus a one-slot gap after each hour
-      const dpu = 360 / (STRETCHES_PER_WATCH + HOURS_PER_WATCH), off = -90 + dpu;
-      for (let i = 0; i < STRETCHES_PER_WATCH; i++) {
-        const ang = off + (i + Math.floor(i / STRETCHES_PER_HOUR)) * dpu;
-        const g = this._svg("g", { transform: `translate(13 13) rotate(${ang})` });
-        const rect = this._svg("rect", { x: -1.15, y: -13, width: 2.3, height: 3, rx: 0.6, class: "sq" });
-        g.appendChild(rect); svg.appendChild(g); this._ringSqs.push(rect);
-      }
-      ringHost.appendChild(svg);
-    }
-
-    // Watch-view hero dial — the dual-ring's six-Watch pie grown up, no stretch
-    // squares. A pointer rides the rim to mark the active Watch (it sweeps along
-    // the arc on a Watch change; no progress within the Watch).
-    const dialHost = root.querySelector("[data-dial]");
-    this._dialPies = []; this._dialPtr = null;
-    if (dialHost) {
-      dialHost.replaceChildren();
-      // Sized to read as large as the collapsed-pill watch dial: the pie nearly
-      // fills the box (r=18 of the 40-unit viewBox) and the SVG renders at 44px,
-      // so the wedge diameter (~40px) matches the compact view's scaled-up ring.
-      const svg = this._svg("svg", { viewBox: "0 0 40 40", width: 44, height: 44, class: "ring" });
-      for (let i = 0; i < WATCHES_PER_DAY; i++) {
-        const a = watchAngle(i);
-        const p = this._svg("path", { d: this._wedge(20, 20, 18, a - WATCH_ARC / 2, a + WATCH_ARC / 2), class: "pie", "data-light": WATCHES[i].light });
-        svg.appendChild(p); this._dialPies.push(p);
-      }
-      svg.appendChild(this._svg("circle", { cx: 20, cy: 20, r: 3.4, class: "hub" }));
-      // pointer = a group rotated about the centre; the bead rides just inside the
-      // rim at the top — Midday's bisector — so rotating by watchAngle() lands it
-      // on each Watch.
-      this._dialPtr = this._svg("g", { class: "dialptr" });
-      this._dialPtr.appendChild(this._svg("circle", { cx: 20, cy: 3.6, r: 2.4, class: "marker" }));
-      svg.appendChild(this._dialPtr);
-      dialHost.appendChild(svg);
-      this._dialRot = 0;
-    }
-
-    // slot-reel clocks
-    this._reels = [...root.querySelectorAll("[data-reelclock]")].map(host => this._buildClock(host));
-
-    // mission countdown reel (up to 3 digits; leading zeros collapse away)
-    const missHost = root.querySelector("[data-missreel]");
-    this._missReel = missHost ? this._buildMissReel(missHost) : [];
-
-    this._built = true;
-    // The DOM the signatures describe has just been replaced; forget it, or the
-    // no-op gate in update() would skip the first paint and leave it blank.
-    this._sig = null;
-    this._evSig = null;
-  }
-
-  /** Build the mission countdown reel: 3 digit wheels, each a 0-9 strip. */
-  _buildMissReel(host) {
-    host.replaceChildren();
-    const reels = [];
-    for (let i = 0; i < 3; i++) {
-      const r = document.createElement("span"); r.className = "mreel";
-      const s = document.createElement("span"); s.className = "mstrip";
-      for (let n = 0; n < 10; n++) { const d = document.createElement("span"); d.textContent = n; s.appendChild(d); }
-      r.appendChild(s); host.appendChild(r); reels.push({ reel: r, strip: s });
-    }
-    return reels;
-  }
-
-  /** Show `val` on the mission reel, collapsing leading-zero wheels. */
-  _setMissReel(reels, val) {
-    const str = String(Math.max(0, Math.min(999, Math.round(val))));
-    const lead = reels.length - str.length;
-    reels.forEach((o, i) => {
-      const pos = i - lead;
-      if (pos < 0) { o.reel.classList.add("hide"); o.strip.style.transform = "translateY(0)"; }
-      else { o.reel.classList.remove("hide"); o.strip.style.transform = `translateY(-${+str[pos]}em)`; }
-    });
-  }
-
-  _svg(tag, attrs) {
-    const e = document.createElementNS(NS, tag);
-    for (const k in attrs) e.setAttribute(k, attrs[k]);
-    return e;
-  }
-  _polar(cx, cy, r, deg) { const a = (deg - 90) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; }
-  _wedge(cx, cy, r, a0, a1) {
-    const [x0, y0] = this._polar(cx, cy, r, a0), [x1, y1] = this._polar(cx, cy, r, a1);
-    const lg = a1 - a0 <= 180 ? 0 : 1;
-    return `M${cx} ${cy} L${x0} ${y0} A${r} ${r} 0 ${lg} 1 ${x1} ${y1} Z`;
-  }
-
-  _buildClock(host) {
-    host.replaceChildren();
-    const reels = [];
-    for (let i = 0; i < 4; i++) {
-      if (i === 2) { const c = document.createElement("span"); c.className = "colon"; c.textContent = ":"; host.appendChild(c); }
-      const r = document.createElement("span"); r.className = "reel";
-      const s = document.createElement("span"); s.className = "strip";
-      for (let n = 0; n <= 10; n++) { const d = document.createElement("span"); d.textContent = n % 10; s.appendChild(d); }
-      r.appendChild(s); r.dataset.cur = "0"; r.style.setProperty("--rd", `${i * 0.045}s`);
-      host.appendChild(r); reels.push(r);
-    }
-    return { host, reels };
-  }
-
-  _setReel(reel, d) {
-    const strip = reel.firstChild;
-    let cur = +reel.dataset.cur;
-    // If a prior forward-wrap left us parked on the duplicate 0 (index 10),
-    // collapse to the real 0 and cancel its pending snap before retargeting —
-    // otherwise that stale timeout fires mid-tween and resets the digit to 0.
-    if (cur === 10) {
-      clearTimeout(reel._t);
-      strip.style.transition = "none";
-      strip.style.transform = "translateY(0)";
-      void strip.offsetWidth;
-      strip.style.transition = "";
-      cur = 0;
-      reel.dataset.cur = "0";
-    }
-    if (d === cur) return;
-    const target = (d === 0) ? 10 : d;   // roll forward through the duplicate 0
-    strip.style.transform = `translateY(-${target * (100 / 11)}%)`;
-    reel.dataset.cur = String(target);
-    if (target === 10) {
-      clearTimeout(reel._t);
-      reel._t = setTimeout(() => {
-        strip.style.transition = "none";
-        strip.style.transform = "translateY(0)";
-        reel.dataset.cur = "0";
-        void strip.offsetWidth;
-        strip.style.transition = "";
-      }, 760);
-    }
-  }
-
-  _setClock(clockObj, str) {
-    const ds = str.replace(":", "").split("").map(Number);
-    clockObj.reels.forEach((r, i) => this._setReel(r, ds[i]));
-  }
-
-  /* ------------------------------ painting ------------------------------- */
-
-  /**
-   * Entry point for all repaints. The UI is painted straight to the current
-   * world time in a single pass — however far the GM jumps. The polished
-   * motion comes from the CSS transitions on the reels, pips, rings and dial,
-   * which glide once to the final values rather than ticking through every
-   * intermediate stretch.
-   */
-  update() {
-    if (!this.rendered || !this._built) return;
-    const st = TimeEngine.getStateAt(TimeEngine.worldTime);
-
-    // Value flash while compact: when a displayed value actually changes and the
-    // bar is collapsed, run the four-beat peek — open the bar (showing the OLD
-    // values), pause, animate the reels/pips to the new values, pause, close.
-    // _beginPeek owns the paint timing in this case so the value change doesn't
-    // ease in while the card is still sliding open; we skip the immediate paint
-    // and let the peek schedule it once the bar has finished opening.
-    const sig = this._displaySig(st);
-    // The event chips are not part of _displaySig, and must not be: a change
-    // there should repaint but must NOT pop the compact bar open the way a
-    // clock value change does.
-    const evSig = this._eventsSig(st);
-    const first = this._sig === null;
-    const changed = !first && sig !== this._sig;
-    const eventsChanged = this._evSig !== evSig;
-    this._sig = sig;
-    this._evSig = evSig;
-    // While glitched the readout is blurred into noise, so a value change has
-    // nothing legible to flash — skip the compact peek (which would also pop the
-    // bar wider) and just repaint underneath the overlay.
-    if (changed && this.collapsed && !this.glitched) { this._beginPeek(); return; }
-
-    // While the compact card is still opening (before its value change has been
-    // revealed), hold off painting so the new values don't snap in mid-open; the
-    // peek's own scheduled paint catches up to the latest state once it opens.
-    if (this._peeking && !this._peekShown) return;
-
-    // Nothing the HUD draws differs from what is already on screen. _paint() is
-    // a forced layout plus 42 SVG rect writes plus a chip rebuild, and it used
-    // to run on every refreshState() regardless — including once per combat turn
-    // and again on every world-time advance, on the frames that can least afford
-    // it. The first paint after a build always goes through (first === true).
-    if (!first && !changed && !eventsChanged) return;
-
-    this._paint(st);
-  }
-
-  /** Signature of the event chips, which _displaySig deliberately leaves out.
-      Read from the already-resolved st.events — never from the ct.events
-      setting, which is the calendar's own store. */
-  _eventsSig(st) {
-    const ev = st.events ?? {};
-    const part = (list) => (list ?? []).map((e) => `${e.name}@${e.days ?? 0}`).join(",");
-    const next = ev.next ? `${ev.next.name}@${ev.next.days}` : "";
-    return `${part(ev.today)}|${part(ev.pinned)}|${next}`;
-  }
-
-  /** A compact signature of every value shown on the bar/pill, so update() can
-      tell a real change from a no-op repaint (a re-render, a resize, etc.). */
-  _displaySig(st) {
-    const m = st.mission;
-    return [
-      st.clock, st.watchIndex, st.stretchInWatch, st.watch?.name,
-      st.date.weekday, st.date.day, st.date.monthAbbr, st.date.year,
-      m.active, m.reached, m.stretchesLeft
-    ].join("|");
-  }
-
-  /* ------------------------------ value flash ------------------------------ */
-
-  /** Own the measured auto-width handoff and restore styles on interruption. */
-  _tweenBar(bar, from, to, duration, onComplete) {
-    this._barMotion.clear();
-    const transition = bar.style.transition;
-    bar.style.transition = "none";
-    const tween = animate(bar, {
-      width: [`${from}px`, `${to}px`], duration: motionDuration(duration, bar),
-      ease: "inOutCubic", autoplay: false,
-      onComplete: () => {
-        tween.revert();
-        this._barMotion.forget(tween);
-        bar.style.width = "";
-        bar.style.transition = transition;
-        onComplete?.();
-      }
-    });
-    // Revert also restores the CSS transition when interrupted by a re-render,
-    // close, manual collapse or a second width change.
-    const revert = tween.revert.bind(tween);
-    tween.revert = () => { revert(); bar.style.transition = transition; };
-    this._barMotion.add(tween);
-    tween.play();
-  }
-
-  /**
-   * Compact value-flash: expand the collapsed bar so the changed values animate
-   * in, then re-collapse. The `collapsed` *setting* is never touched — only the
-   * visual classes — so the user's compact preference survives the flash. The
-   * bar is centre-anchored, so a width change grows symmetrically about its
-   * centre; _clampPeek then nudges the whole HUD inward if the wider bar would
-   * spill past a screen edge, and the offset is restored on collapse.
-   *
-   * The flash plays as four distinct beats rather than letting the open and the
-   * value change overlap:
-   *   1. open the bar, committing the OLD reel/pip positions so the change has
-   *      somewhere to animate FROM;
-   *   2. pause for a beat once the open has finished;
-   *   3. ease the reels/pips to the NEW values;
-   *   4. pause, then collapse back.
-   * _beginPeek schedules beats 2–3; _scheduleEndPeek handles the final dwell and
-   * collapse, and a burst of changes keeps pushing the collapse back so the card
-   * flashes once.
-   */
-  _beginPeek() {
-    const root = this.element.querySelector(".hud-root");
-    const bar = this.element.querySelector("[data-bar]");
-    if (!root || !bar) return;
-
-    // Card already open and the values revealed: ease straight to the newest
-    // values and just push the collapse back.
-    if (this._peeking && this._peekShown) {
-      this._paint(TimeEngine.getStateAt(TimeEngine.worldTime));
-      this._scheduleEndPeek();
-      return;
-    }
-    // Still sliding open: the pending reveal (beat 3) grabs the freshest state,
-    // so there's nothing to do but let the open finish.
-    if (this._peeking) return;
-
-    this._peeking = true;
-    this._peekShown = false;
-
-    // Beat 1 — open the card. Measure the collapsed width, reveal the full card,
-    // measure the expanded width, then tween between the two explicit values (the
-    // .bar CSS width transition eases it) — auto→auto can't animate on its own.
-    const w0 = bar.getBoundingClientRect().width;
-    bar.classList.remove("collapsed");
-    root.classList.remove("is-collapsed");
-    bar.classList.add("peeking");
-    const w1 = bar.getBoundingClientRect().width;   // forces layout → commits old reels
-    this._clampPeek();                              // keep the wider bar on-screen
-    this._tweenBar(bar, w0, w1, PEEK_OPEN, () => this._wx?.resize());
-    this._paintWeather();   // wake + resize the diorama for the expanded width
-
-    // Beats 2–3 — wait for the open to finish, hold a beat, THEN ease the
-    // reels/pips to the new values so the change reads as its own distinct step.
-    clearTimeout(this._peekShowT);
-    this._peekShowT = setTimeout(() => {
-      this._peekShown = true;
-      this._paint(TimeEngine.getStateAt(TimeEngine.worldTime));
-      this._scheduleEndPeek();
-    }, motionDuration(PEEK_OPEN + PEEK_PAUSE, bar));
-  }
-
-  /**
-   * Beat 4 — once the value change has been painted, hold it long enough for the
-   * reel/pip ease to settle plus a final beat, then collapse. Rescheduled on each
-   * fresh change so a burst flashes once rather than flickering shut between updates.
-   */
-  _scheduleEndPeek() {
-    clearTimeout(this._peekEndT);
-    this._peekEndT = setTimeout(() => this._endPeek(), motionDuration(PEEK_VALUE + PEEK_PAUSE, this.element));
-  }
-
-  /**
-   * Collapse the bar after a value flash and glide the clamped offset back. The
-   * shrink mirrors _beginPeek: measure the expanded width, peek the collapsed
-   * width, then tween between them so the card eases shut instead of snapping;
-   * the `collapsed` classes are re-applied only once the shrink completes.
-   */
-  _endPeek() {
-    clearTimeout(this._peekEndT); this._peekEndT = null;
-    clearTimeout(this._peekShowT); this._peekShowT = null;
-    if (!this._peeking) return;
-    this._peeking = false;
-    this._peekShown = false;
-    const root = this.element.querySelector(".hud-root");
-    const bar = this.element.querySelector("[data-bar]");
-    this._restorePeek();   // glide the HUD back to centre
-
-    if (!bar || !root || !this.collapsed) {
-      bar?.classList.remove("peeking");
-      if (bar) bar.style.width = "";
-      this._paintWeather();
-      return;
-    }
-
-    const w1 = bar.getBoundingClientRect().width;
-    bar.classList.add("collapsed"); root.classList.add("is-collapsed");
-    const w0 = bar.getBoundingClientRect().width;     // collapsed (pill) width
-    bar.classList.remove("collapsed"); root.classList.remove("is-collapsed");
-    this._tweenBar(bar, w1, w0, PEEK_OPEN, () => {
-      bar.classList.add("collapsed"); root.classList.add("is-collapsed");
-      bar.classList.remove("peeking");
-      this._paintWeather();
-    });
-  }
-
-  /**
-   * Shift the (centre-anchored) HUD inward if the currently-laid-out bar pokes
-   * past a viewport edge, so the expanded card never clips off-screen. Stored as
-   * an extra translate on top of the -50% centring; restored in _restorePeek.
-   */
-  _clampPeek() {
-    const el = this.element;
-    const bar = el.querySelector("[data-bar]");
-    if (!bar) return;
-    this._peekStyle = { transform: el.style.transform, transition: el.style.transition };
-    const m = 6;   // viewport margin
-    const r = bar.getBoundingClientRect();
-    let shift = 0;
-    if (r.left < m) shift = m - r.left;
-    else if (r.right > window.innerWidth - m) shift = (window.innerWidth - m) - r.right;
-    el.style.transition = "transform .42s cubic-bezier(.4,0,.2,1)";
-    el.style.transform = shift ? `translateX(calc(-50% + ${Math.round(shift)}px))` : "translateX(-50%)";
-  }
-
-  _restorePeek() {
-    const el = this.element;
-    const prev = this._peekStyle?.transition || "";
-    // glide the clamp offset back to the centre, then drop the temporary
-    // transform-transition so it never lags a later drag / reposition.
-    el.style.transition = "transform .42s cubic-bezier(.4,0,.2,1)";
-    el.style.transform = this._peekStyle?.transform || "translateX(-50%)";
-    clearTimeout(this._peekTransT);
-    this._peekTransT = setTimeout(() => { el.style.transition = prev; }, 440);
-    this._peekStyle = null;
-  }
-
-  _paint(st) {
-    const root = this.element;
-    const sm = this.watchMode;
-
-    // Mission countdown changes how the stretch meter reads (see CSS .mission).
-    root.querySelector(".hud-root")?.classList.toggle("mission", st.mission.active);
-
-    // light sweep on a Watch change
-    if (this._prevWatch !== null && st.watchIndex !== this._prevWatch) {
-      const bar = root.querySelector("[data-bar]");
-      if (bar) { bar.classList.remove("swept"); void bar.offsetWidth; bar.classList.add("swept"); }
-    }
-    this._prevWatch = st.watchIndex;
-
-    // text fields
-    this._setText("[data-watch]", st.watch.name);
-    this._setText("[data-wd]", st.date.weekday);
-    this._setText("[data-dy]", st.date.day);
-    this._setText("[data-ord]", st.date.ordinal);
-    this._setText("[data-moshort]", st.date.monthAbbr);
-    this._setText("[data-mo]", `${st.date.monthName} · ${st.date.year}${st.date.yearLabel ? " " + st.date.yearLabel : ""}`);
-    this._setText("[data-pilldate]", `${st.date.weekday} ${st.date.day}${st.date.ordinal} · ${st.date.monthAbbr}`);
-    this._setText("[data-season]", st.seasonName);
-    this._setText("[data-rem]", this._remText(st));
-    this._setText("[data-lightname]", st.watch.lightName);
-
-    // mission dock button reflects whether a countdown is running (+ live count)
-    root.querySelector("[data-missionbtn]")?.classList.toggle("on", st.mission.active);
-    this._setText("[data-missioncount]", st.mission.active && !st.mission.reached ? String(st.mission.stretchesLeft) : "");
-
-    // Watch-view toggle button reflects the current granularity (icon-only —
-    // the tooltip carries both the action and the current view)
-    const modeBtn = root.querySelector("[data-modebtn]");
-    if (modeBtn) {
-      modeBtn.classList.toggle("on", sm);
-      const modeTxt = `${game.i18n.localize("GLCT.controls.shiftModeToggle")} · ${game.i18n.localize(sm ? "GLCT.controls.shiftModeOn" : "GLCT.controls.shiftModeOff")}`;
-      modeBtn.title = modeTxt;
-      modeBtn.setAttribute("aria-label", modeTxt);
-    }
-    this._paintPlayersBtn();
-
-    // slot-reel clocks — held at scrambled faces while glitched (see _glitchReels)
-    if (!this.glitched) this._reels.forEach(c => this._setClock(c, st.clock));
-
-    // moon phase shadow (present in both the date cell and the Watch-view hero)
-    root.querySelectorAll("[data-moon]").forEach(sh => { sh.style.left = `${(st.moonPhase / 7) * 14 - 7}px`; });
-
-    // Watch cells: the active square expands and shows the Watch's name and Light.
-    // CSS can't transition to/from width:auto, so measure the lozenge's natural
-    // width and set it explicitly — the .s `width` transition then eases the
-    // grow/shrink as the active Watch moves along the six squares.
-    root.querySelectorAll("[data-watches] .s").forEach((d, i) => {
-      const active = i === st.watchIndex;
-      const nm = d.querySelector(".s-name");
-      const lt = d.querySelector(".s-light");
-      if (nm) nm.textContent = active ? st.watch.name : "";
-      if (lt) lt.textContent = active ? st.watch.lightName : "";
-      d.classList.toggle("on", active);
-      d.classList.toggle("done", i < st.watchIndex);
-      if (active) {
-        d.style.setProperty("--fill", `${st.watchProgress * 100}%`);
-        // The `.on` class animates padding from 0 to 9px. Measuring the parent
-        // immediately after a Watch change therefore sees the transition's
-        // zero-padding frame and pins a badge that is too tight until the next
-        // repaint. Measure the label and add the final CSS padding explicitly.
-        const cs = getComputedStyle(d);
-        const pad = Number.parseFloat(cs.getPropertyValue("--watch-pad-x")) || 9;
-        const gap = Number.parseFloat(cs.getPropertyValue("--watch-gap")) || 0;
-        const w = Math.ceil(nm?.scrollWidth ?? 0) + Math.ceil(lt?.scrollWidth ?? 0) + gap + (pad * 2);
-        d.style.width = `${w}px`;          // ...then pin it so the transition animates
-      } else {
-        d.style.width = "";                // back to the CSS 9px square (transitions too)
-      }
-    });
-
-    // stretch meter pips
-    const m = st.mission;
-    let headPip = null;
-    root.querySelectorAll(".hourgrp .pip").forEach((p, idx) => {
-      const dist = Math.abs(idx - st.stretchInWatch);
-      p.style.transitionDelay = `${Math.min(dist, 8) * 22}ms`;
-      p.classList.toggle("fill", idx < st.stretchInWatch);
-      const isHead = idx === st.stretchInWatch;
-      p.classList.toggle("head", isHead);
-      if (isHead) headPip = p;
-
-      // Mission mode: highlight the stretches still to go before the target so
-      // they can be counted, and flag the target stretch itself. A target beyond
-      // this Watch (targetStretchInWatch >= STRETCHES_PER_WATCH) lights every
-      // upcoming stretch.
-      const upcoming = m.active && !m.reached && idx > st.stretchInWatch;
-      const inLeft = upcoming && m.targetStretchInWatch >= 0 && idx <= m.targetStretchInWatch;
-      p.classList.toggle("mleft", inLeft);
-      p.classList.toggle("mtarget", upcoming && idx === m.targetStretchInWatch);
-    });
-    if (headPip) { headPip.classList.remove("pop"); void headPip.offsetWidth; headPip.classList.add("pop"); }
-
-    // Only the active hour and the hours up to the target stay expanded; fully
-    // past hours and hours beyond the target collapse to a single dot, as in
-    // normal mode. `mexpand` marks an hour for the thin-rectangle treatment.
-    const targetHour = m.targetStretchInWatch >= 0 ? Math.floor(m.targetStretchInWatch / STRETCHES_PER_HOUR) : -1;
-    root.querySelectorAll(".hourgrp").forEach((g, h) => {
-      g.classList.toggle("curr", h === st.hourOfWatch);
-      const expand = m.active && !m.reached && h > st.hourOfWatch &&
-        (m.targetStretchInWatch >= STRETCHES_PER_WATCH || h <= targetHour);
-      g.classList.toggle("mexpand", expand);
-    });
-
-    // mission countdown readout (the rich meter-side reel + objective chip)
-    const hud = root.querySelector(".hud-root");
-    hud?.classList.toggle("mreached", m.active && m.reached);
-    hud?.classList.toggle("kind-deadline", m.active && m.kind === "deadline");
-    if (m.active) {
-      if (!this.glitched) this._setMissReel(this._missReel, m.stretchesLeft);
-      const dl = m.kind === "deadline";
-      const unitKey = m.reached ? (dl ? "GLCT.hud.missionExpiredShort" : "GLCT.hud.missionReachedShort")
-                                : (dl ? "GLCT.hud.missionUnitDeadline" : "GLCT.hud.missionUnit");
-      this._setText("[data-missunit]", game.i18n.localize(unitKey));
-      this._setText("[data-misslabel]", m.label || "");
-      const chip = root.querySelector("[data-misschip]");
-      if (chip) chip.style.display = m.label ? "" : "none";
-    }
-
-    // dual-ring (collapsed pill); in the Watch view, fade past Watches too
-    this._ringPies.forEach((p, i) => {
-      p.classList.toggle("on", i === st.watchIndex);
-      p.classList.toggle("done", sm && i < st.watchIndex);
-    });
-
-    // Watch-view hero dial: light the active Watch, fade the ones since Dawn.
-    const watchChanged = this._prevWatchDial !== null && st.watchIndex !== this._prevWatchDial;
-    this._dialPies.forEach((p, i) => {
-      const active = i === st.watchIndex;
-      p.classList.toggle("on", active);
-      p.classList.toggle("done", i < st.watchIndex);
-      if (active && watchChanged) { p.classList.remove("lit"); void p.getBoundingClientRect(); p.classList.add("lit"); }
-    });
-    // sweep the pointer to the active Watch's bisector along the shortest arc
-    if (this._dialPtr) {
-      const base = watchAngle(st.watchIndex);
-      this._dialRot = base + 360 * Math.round((this._dialRot - base) / 360);
-      this._dialPtr.style.transformOrigin = "20px 20px";
-      this._dialPtr.style.transform = `rotate(${this._dialRot}deg)`;
-    }
-    this._prevWatchDial = st.watchIndex;
-
-    // GM-only compact time readout in the Watch view (players keep the clean view):
-    // the exact clock plus a slim stretch-progress bar.
-    this._setText("[data-mtclock]", st.clock);
-    root.querySelectorAll("[data-mtfill]").forEach(f => { f.style.width = `${st.watchProgress * 100}%`; });
-    this._setText("[data-mtrem]", this._remText(st));
-
-    this._ringSqs.forEach((rect, idx) => {
-      const inHour = Math.floor(idx / STRETCHES_PER_HOUR) === st.hourOfWatch;
-      const passed = idx < st.stretchInWatch, head = idx === st.stretchInWatch;
-      // Ink and Signal: the head is paper, passed stretches steel, the rest ink.
-      let k = 1, fill = "var(--glct-ink-5)";
-      if (head) { k = 2.9; fill = "var(--glct-paper)"; }
-      else if (inHour) { k = 1.55; fill = passed ? "var(--glct-steel)" : "var(--glct-ink-6)"; }
-      else if (passed) { k = 1; fill = "var(--glct-steel)"; }
-      rect.style.transform = `scaleY(${k})`; rect.style.fill = fill;
-    });
-
-    // event chips — today's events, any GM-pinned upcoming events, then the
-    // single nearest upcoming event. When there's nothing to show, the whole
-    // badge is hidden rather than rendering an empty placeholder.
-    const wrap = root.querySelector("[data-events]");
-    const badge = root.querySelector(".event-badge");
-    if (wrap && badge) {
-      const ev = st.events ?? {};
-      const pinned = ev.pinned ?? [];
-      const chips = [];
-      for (const t of ev.today ?? [])
-        chips.push({ cls: "today", txt: game.i18n.format("GLCT.events.today", { name: t.name }) });
-      for (const p of pinned)
-        chips.push({ cls: "pinned", txt: game.i18n.format("GLCT.events.next", { name: p.name, days: p.days }) });
-      // the nearest upcoming event, unless it's already shown as a pinned chip
-      if (ev.next && !pinned.some(p => p.name === ev.next.name && p.days === ev.next.days))
-        chips.push({ cls: "", txt: game.i18n.format("GLCT.events.next", { name: ev.next.name, days: ev.next.days }) });
-
-      badge.classList.toggle("empty", chips.length === 0);
-      wrap.replaceChildren(...chips.map(c => {
-        const chip = document.createElement("span");
-        chip.className = `event${c.cls ? " " + c.cls : ""}`;
-        const dot = document.createElement("span");
-        dot.className = "dot";
-        const txt = document.createElement("span");
-        txt.textContent = c.txt;
-        chip.append(dot, txt);
-        return chip;
-      }));
-    }
-
-    Hooks.callAll(`${MODULE_ID}.timeChanged`, st);
-  }
-
-  _setText(sel, txt) {
-    this.element.querySelectorAll(sel).forEach(e => { e.textContent = txt; });
-  }
-
-  _paintPlayersBtn() {
-    const btn = this.element.querySelector("[data-playersbtn]");
-    if (!btn) return;
-    const on = this.visibleToPlayers;
-    btn.classList.toggle("on", on);
-    btn.querySelector("i")?.classList.toggle("fa-eye", on);
-    btn.querySelector("i")?.classList.toggle("fa-eye-slash", !on);
-    // icon-only button — the state text lives in the tooltip
-    const txt = `${game.i18n.localize("GLCT.controls.playersToggle")} · ${game.i18n.localize(on ? "GLCT.controls.playersOn" : "GLCT.controls.playersOff")}`;
-    btn.title = txt;
-    btn.setAttribute("aria-label", txt);
-  }
-
-  /**
-   * The "stretches remaining" caption. Normally counts to the end of the current
-   * Watch; when a mission is running it counts down to the pinned target (and
-   * appends the mission's label, if any) or announces it once reached.
-   */
-  _remText(st) {
-    const m = st.mission;
-    if (!m.active) return game.i18n.format("GLCT.hud.stretchesLeft", { n: st.stretchesLeftInWatch });
-    if (m.reached) return game.i18n.localize(m.kind === "deadline" ? "GLCT.hud.missionExpired" : "GLCT.hud.missionReached");
-    const base = game.i18n.format("GLCT.hud.missionLeft", { n: m.stretchesLeft });
-    return m.label ? `${base} · ${m.label}` : base;
-  }
-
-  /* ---------------------------- interactions ----------------------------- */
+  /* ---------------------------- interactions ---------------------------- */
 
   _activateInteractions() {
     const root = this.element;
-    // right-click any step button to rewind that step
-    root.querySelectorAll('.c[data-action="advance"]').forEach(c => {
-      c.addEventListener("contextmenu", ev => {
+    // right-click a step button to rewind that step
+    root.querySelectorAll('[data-action="advance"]').forEach((c) => {
+      c.addEventListener("contextmenu", (ev) => {
         ev.preventDefault();
         if (!game.user.isGM) return;
         TimeEngine.advanceStep(c.dataset.step, { rewind: true });
-        c.classList.add("rw"); setTimeout(() => c.classList.remove("rw"), 420);
       });
     });
-    // Keyboard activation for non-<button> controls marked role="button" (the
-    // event badge). Real <button>s fire click on Enter/Space natively and need
-    // nothing here; this re-dispatches a click so their data-action handler runs.
-    root.querySelectorAll('[role="button"]').forEach(el =>
-      el.addEventListener("keydown", ev => {
+    root.querySelectorAll('[role="button"]').forEach((el) =>
+      el.addEventListener("keydown", (ev) => {
         if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); el.click(); }
       })
     );
-    // drag to reposition via the grip
-    const grip = root.querySelector(".grip");
-    if (grip) grip.addEventListener("pointerdown", this._onDragStart.bind(this));
-    // double-click the grip or the collapsed pill to switch standard <-> compact
-    root.querySelectorAll(".grip, .pill").forEach(el =>
-      el.addEventListener("dblclick", ev => { ev.preventDefault(); this._onToggleCollapse(); })
+    root.querySelector(".grip")?.addEventListener("pointerdown", this._onDragStart.bind(this));
+    // double-click the grip or the dial to switch the bar <-> the clock alone
+    root.querySelectorAll(".grip, [data-tension]").forEach((el) =>
+      el.addEventListener("dblclick", (ev) => { ev.preventDefault(); this._onToggleCollapse(); })
     );
+    // a collapsed HUD is dragged by the dial
+    root.querySelector("[data-tension]")?.addEventListener("pointerdown", (ev) => { if (this.collapsed) this._onDragStart(ev); });
+    // the menu closes on a click anywhere else
+    this._outside ??= (ev) => {
+      if (!this._menuOpen || !this.element) return;
+      if (ev.target.closest?.("[data-menu], [data-menubtn]")) return;
+      this._menuOpen = false; this.update();
+    };
+    document.removeEventListener("pointerdown", this._outside, true);
+    document.addEventListener("pointerdown", this._outside, true);
   }
 
-  /**
-   * Anchor the HUD by its horizontal centre, never its left edge: `left` holds
-   * the centre-x and `translateX(-50%)` recentres the element. This way any
-   * width change (e.g. switching watch display mode) grows/shrinks symmetrically
-   * about the same point, so a GM-placed HUD stays put instead of drifting.
-   */
+  /** Anchor the HUD by its horizontal centre (`left` = centre-x, translateX(-50%)). */
   _applyPosition() {
     const el = this.element;
     el.style.position = "fixed";
-    el.style.zIndex = "70";
+    el.style.zIndex = String(TN_LAYERS.hud);
     el.style.transform = "translateX(-50%)";
     let pos = {};
     try { pos = game.settings.get(MODULE_ID, SETTINGS.hudPosition) ?? {}; } catch { /* ignore */ }
-    // Prefer a saved centre-x; migrate legacy {left} (top-left corner) on the fly.
-    let cx = Number.isFinite(pos.cx) ? pos.cx
+    const cx = Number.isFinite(pos.cx) ? pos.cx
       : Number.isFinite(pos.left) ? pos.left + el.getBoundingClientRect().width / 2
       : null;
-    if (Number.isFinite(cx) && Number.isFinite(pos.top)) {
+    this._placed = Number.isFinite(cx) && Number.isFinite(pos.top);
+    if (this._placed) {
       el.style.left = `${cx}px`; el.style.top = `${pos.top}px`;
-      this._clampToViewport();   // a saved position may be off-screen on a smaller window
+      this._clampToViewport();
     } else {
-      el.style.left = "50%"; el.style.top = "6px";
+      // Top centre, under whatever is already there (`_topClearance`).
+      el.style.left = "50%"; el.style.top = `${Math.round(this._topClearance() + 6)}px`;
     }
+    this._watchTop();
+    this._dice?.layout();
   }
 
   /**
-   * Keep the bar fully on-screen. The HUD is centre-anchored (`left` holds the
-   * centre-x, `translateX(-50%)` recentres it), so we bound the centre by half
-   * the width. Used after restoring a saved position, on every drag frame, and
-   * on viewport resize, so the HUD can never be stranded past a window edge.
+   * The bottom edge of whatever the game system or another module pins at the
+   * top centre (Foundry's `#ui-top`), or 0 with nothing there. A system that
+   * owns that spot (Daggerheart's Fear tracker and its tabs) was being drawn
+   * UNDER this HUD, which sits above Foundry's interface: its tracker was
+   * hidden and only the tabs showed, peeking out under the bar. The HUD's
+   * default place is below it. A place the user dragged the HUD to is theirs.
    */
+  _topClearance() {
+    let y = 0;
+    for (const el of document.getElementById("ui-top")?.children ?? []) {
+      const r = el.getBoundingClientRect();
+      if (!(r.width > 0 && r.height > 0)) continue;
+      // scrollHeight reaches what hangs below the element's own box (the tracker's tabs)
+      y = Math.max(y, r.top + Math.max(r.height, el.scrollHeight));
+    }
+    return y > 0 && y < window.innerHeight / 3 ? y : 0;
+  }
+
+  /** Whatever sits at the top centre may arrive, grow or go after this HUD is drawn: follow it. */
+  _watchTop() {
+    const top = document.getElementById("ui-top");
+    if (this._topMut || !top || typeof ResizeObserver !== "function") return;
+    const again = () => { if (this.rendered && !this._placed) this._applyPosition(); };
+    this._topSize = new ResizeObserver(again);
+    const watch = () => { this._topSize.disconnect(); for (const el of top.children) this._topSize.observe(el); };
+    this._topMut = new MutationObserver(() => { watch(); again(); });
+    this._topMut.observe(top, { childList: true });
+    watch();
+  }
+
+  /** Keep the HUD fully on screen (it is centre-anchored, so bound the centre by half the width). */
   _clampToViewport() {
     const el = this.element;
-    if (!el) return;
-    // Only act on a px-anchored HUD; the default "50%" centring is fluid and
-    // already safe, so we leave it untouched (and never freeze it to pixels).
-    if (!el.style.left.endsWith("px")) return;
+    if (!el || !el.style.left.endsWith("px")) return;
     const r = el.getBoundingClientRect();
     if (!r.width && !r.height) return;
     const m = 6, hw = r.width / 2;
     const minCx = m + hw, maxCx = window.innerWidth - m - hw;
     let cx = r.left + hw;
-    // If the bar is wider than the viewport, centre it rather than over-clamp.
     cx = minCx > maxCx ? window.innerWidth / 2 : Math.min(Math.max(cx, minCx), maxCx);
     const top = Math.min(Math.max(r.top, m), Math.max(m, window.innerHeight - m - r.height));
     el.style.left = `${Math.round(cx)}px`;
     el.style.top = `${Math.round(top)}px`;
+    this._dice?.layout();
   }
 
-  /** Re-clamp on window resize so a shrinking viewport can't strand the HUD. */
   _wireViewportClamp() {
     this._onViewportResize ??= () => {
       if (this._resizeRAF) return;
@@ -1059,210 +804,153 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   _onDragStart(ev) {
     if (ev.button !== 0) return;
+    if (ev.target.closest?.("button")) return;
     ev.preventDefault();
     const el = this.element;
     const rect = el.getBoundingClientRect();
-    // Drag (and store) by the centre, matching how the HUD is anchored, so the
-    // placement survives later width changes (watch-mode swaps, collapse, etc).
     const ox = ev.clientX - (rect.left + rect.width / 2), oy = ev.clientY - rect.top;
     const start = { x: ev.clientX, y: ev.clientY };
     let moved = false;
-    const move = e => {
+    const move = (e) => {
       if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 4) {
         moved = true; el.style.transform = "translateX(-50%)";
       }
       if (moved) {
         el.style.left = `${e.clientX - ox}px`; el.style.top = `${e.clientY - oy}px`;
-        this._clampToViewport();   // never let a drag carry the HUD off-screen
+        this._clampToViewport();
       }
     };
     const up = async () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      if (!moved) return;   // a click, not a drag — collapse is double-click now
+      if (!moved) return;
       const r = el.getBoundingClientRect();
+      this._placed = true;
       try { await game.settings.set(MODULE_ID, SETTINGS.hudPosition, { cx: Math.round(r.left + r.width / 2), top: Math.round(r.top) }); } catch { /* ignore */ }
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   }
 
-  /* --------------------------- action handlers --------------------------- */
+  /* --------------------------- action handlers -------------------------- */
 
   async _onAdvance(ev, target) {
     if (!game.user.isGM) return;
     await TimeEngine.advanceStep(target.dataset.step);
   }
+  async _onRewind() {
+    if (!game.user.isGM) return;
+    await TimeEngine.advanceStep("stretch", { rewind: true });
+  }
   async _onNextWatch() {
     if (!game.user.isGM) return;
     await TimeEngine.nextWatch();
   }
+  async _onTimePasses() {
+    if (!seesTruth()) return;
+    if (!Tension.running) return TimeEngine.advanceStep("stretch");
+    await Tension.timePasses();
+  }
+  async _onRisky() { if (seesTruth()) await Tension.risky(); }
+  async _onDangerous() { if (seesTruth()) await Tension.risky({ dangerous: true }); }
+  async _onSetClock(ev, target) { if (seesTruth()) await Tension.setActive(target.dataset.clock); }
+  async _onTakeBack() { if (seesTruth()) { this._menuOpen = false; await Tension.takeBack(); this.update(); } }
+  async _onSetSceneClock(ev, target) {
+    if (!seesTruth()) return;
+    await TStore.setSceneClock(canvas?.scene, target.dataset.clock || null);
+    this.update();
+  }
+  async _onToggleHide() {
+    if (!seesTruth()) return;
+    await TStore.setSceneHidden(canvas?.scene, !tensionHiddenHere());
+    this.update();
+  }
+  async _onOpenTables() {
+    if (!seesTruth()) return;
+    this._menuOpen = false; this.update();
+    const { openSceneTables } = await import("./tension-tables.js");
+    openSceneTables(canvas?.scene);
+  }
+  _onToggleMenu() {
+    this._menuOpen = !this._menuOpen;
+    this.update();
+  }
   async _onToggleCollapse() {
-    // A manual toggle wins over any in-flight value flash: cancel the peek and
-    // drop its temporary classes/offset before applying the new collapsed state.
-    clearTimeout(this._peekEndT); this._peekEndT = null;
-    this._barMotion.clear(); clearTimeout(this._peekShowT); this._peekShowT = null;
-    const wasPeeking = this._peeking;
-    this._peeking = false;
-    const bar = this.element.querySelector("[data-bar]");
-    bar?.classList.remove("peeking");
-    if (bar) bar.style.width = "";
-    if (wasPeeking) this._restorePeek();
-
     const next = !this.collapsed;
     try { await game.settings.set(MODULE_ID, SETTINGS.hudCollapsed, next); } catch { /* ignore */ }
-    bar?.classList.toggle("collapsed", next);
     this.element.querySelector(".hud-root")?.classList.toggle("is-collapsed", next);
-    this._paintWeather();   // freeze the compact diorama / wake it when expanded
-    // The width changed — re-fit once the bar's width transition settles so an
-    // expand near a screen edge can't push the HUD off it.
+    this.update();                // the dial is redrawn in its other geometry, and the dice are told
+    this._paintWeather();
     clearTimeout(this._clampT);
-    this._clampT = setTimeout(() => this._clampToViewport(), 460);
+    this._clampT = setTimeout(() => { this._clampToViewport(); this._dice?.layout(); }, 60);
   }
   async _onSetTime() {
     if (!game.user.isGM) return;
+    this._menuOpen = false; this.update();
     const { SetTimeDialog } = await import("./set-time-dialog.js");
     SetTimeDialog.show();
   }
   async _onOpenMission() {
     if (!game.user.isGM || !Features.on("timeHud.mission")) return;
+    this._menuOpen = false; this.update();
     const { MissionDialog } = await import("./mission-dialog.js");
     MissionDialog.show();
   }
-  async _onToggleWatchMode() {
-    if (!game.user.isGM || !Features.on("timeHud.shiftMode")) return;
-    try { await game.settings.set(MODULE_ID, SETTINGS.shiftLevelMode, !this.watchMode); } catch { /* ignore */ }
+  async _onOpenCalendar() {
+    if (!Features.on("timeHud.calendar")) return;
+    this._menuOpen = false; this.update();
+    const { CalendarView } = await import("./calendar-view.js");
+    CalendarView.show();
   }
 
-  /* ----------------------- temporal distortion (glitch) ----------------------- */
+  /* ---------------------- temporal distortion (glitch) ------------------- */
 
   async _onToggleGlitch() {
     if (!game.user.isGM) return;
     try { await game.settings.set(MODULE_ID, SETTINGS.hudGlitch, !this.glitched); } catch { /* ignore */ }
   }
 
-  async _onTogglePlayers() {
-    if (!game.user.isGM) return;
-    try { await game.settings.set(MODULE_ID, SETTINGS.hudVisibleToPlayers, !this.visibleToPlayers); } catch { /* ignore */ }
-  }
-
   /**
-   * Engage or lift the glitch on the live DOM (no re-render). The real readout
-   * text is never overwritten — it stays in the DOM (CSS renders it transparent)
-   * so the bar keeps its true, stable width and NEVER jitters. The scramble is
-   * shown by an absolutely-positioned ::after (content:attr(data-glitch)), which
-   * can't affect layout, refreshed once a second; the digit reels scramble too.
-   * Engaging also parks the diorama (the bar carries no watch colour that could
-   * leak the time);
-   * lifting clears the scramble attrs and repaints the truth.
+   * Engage or lift the glitch on the live DOM. The real text stays in the DOM
+   * (CSS renders it transparent) so nothing changes width; the scramble is an
+   * ::after reading `data-glitch`, refreshed once a second, and the dial is
+   * blurred into the static (its shape carries the time of day).
    */
   _applyGlitch() {
-    if (!this.rendered || !this._built) return;
+    if (!this.rendered) return;
     const on = this.glitched;
     const root = this.element.querySelector(".hud-root");
     const was = root?.classList.contains("glitched") ?? false;
     root?.classList.toggle("glitched", on);
-    this.element.querySelector("[data-glitchbtn]")?.classList.toggle("on", on);
-
     clearInterval(this._glitchT); this._glitchT = null;
     if (on) {
-      // the static field subsumes the whole background — park the live weather
-      // diorama (CSS hides it too) so only the distortion shows.
-      this._wx?.pause();
-      this._corrupt();   // scramble once immediately
-      // Re-scramble at 1 Hz — a slow, deliberate churn, not a strobe.
+      this._wx?.pause(); this._wxHub?.pause();
+      this._corrupt();
       this._glitchT = setInterval(() => { if (this.rendered) this._corrupt(); }, 1000);
     } else if (was) {
-      // lifting the distortion — drop the scramble attrs, repaint the truth, wake the diorama.
-      this.element.querySelectorAll("[data-glitch]").forEach(el => { delete el.dataset.glitch; });
-      this._paint(TimeEngine.getStateAt(TimeEngine.worldTime));
+      this.element.querySelectorAll("[data-glitch]").forEach((el) => { delete el.dataset.glitch; });
+      this._sig = null;
+      this.update();
       this._paintWeather();
     }
   }
 
-
-  /** Glyph pool — letters + digits + technical punctuation, so the readout reads
-   *  as scrambling characters rather than pure symbols. */
+  /** Glyph pool: letters, digits and technical punctuation. */
   static GLITCH_GLYPHS = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&?!/\\=<>*+";
 
-  /** A narrower pool for the clock/mission reels (each reel box is ~.62em wide) so
-   *  the scrambled "digits" stay tidy: digits + thin symbols. */
-  static GLITCH_REEL_GLYPHS = "0123456789#?/*-=:%";
-
-  /** Same-length scramble, preserving spacing glyphs (space · : / .) so each field
-   *  keeps the silhouette of the value it's hiding. */
   _scramble(str) {
     const g = GlctHud.GLITCH_GLYPHS;
     let out = "";
-    for (const ch of String(str ?? "")) {
-      out += " ·:/.".includes(ch) ? ch : g[(Math.random() * g.length) | 0];
-    }
+    for (const ch of String(str ?? "")) out += " ·:/.".includes(ch) ? ch : g[(Math.random() * g.length) | 0];
     return out;
   }
 
-  /** Every visible readout that names the when/where/weather. The scramble is
-   *  written to each node's data-glitch attribute (shown by a CSS ::after); the
-   *  real text underneath is untouched, so widths never change. */
-  static GLITCH_NODES = "[data-watch],[data-wd],[data-dy],[data-ord],[data-moshort],[data-mo]," +
-    "[data-pilldate],[data-season],[data-rem],[data-lightname],[data-mtclock],[data-mtrem]," +
-    "[data-misslabel],[data-missunit],[data-wxlabel],[data-wxtemp]";
+  /** Every readout that names the when, the where or the weather. */
+  static GLITCH_NODES = "[data-watch],[data-wd],[data-dy],[data-ord],[data-moshort],[data-season]," +
+    "[data-lightname],[data-gmclock],[data-then],[data-wxlabel],[data-wxtemp]";
 
-  /** Refresh the scramble: a corrupted string into every readout's data-glitch
-   *  attribute (read from the live real text so the length tracks the value), plus
-   *  random faces on the digit reels. Nothing here mutates layout. */
   _corrupt() {
     this.element.querySelectorAll(GlctHud.GLITCH_NODES)
-      .forEach(el => { el.dataset.glitch = this._scramble(el.textContent); });
-    this._glitchReels();
-  }
-
-  /** Scramble the clock + mission reels as characters (no slot-machine spin): each
-   *  reel's digit strip is hidden by CSS and a corrupted glyph is shown via the same
-   *  ::after content:attr(data-glitch). Fixed-width reel boxes → layout-free. The
-   *  real time is held off by a guard in _paint. */
-  _glitchReels() {
-    const g = GlctHud.GLITCH_REEL_GLYPHS;
-    const rc = () => g[(Math.random() * g.length) | 0];
-    for (const c of this._reels)
-      for (const reel of c.reels) reel.dataset.glitch = rc();
-    for (const o of this._missReel) { o.reel.classList.remove("hide"); o.reel.dataset.glitch = rc(); }
-  }
-
-  /**
-   * Flip the Watch view on the live DOM (the hero, clock and meter are all
-   * already present — only their CSS visibility differs), so the swap animates
-   * instead of snapping through a re-render. A light sweep masks the change and
-   * the appearing side plays an entrance.
-   */
-  _applyWatchMode() {
-    if (!this.rendered || !this._built) return;
-    const root = this.element.querySelector(".hud-root");
-    const bar = this.element.querySelector("[data-bar]");
-    if (!root) return;
-
-    // Tween the bar's width across the layout change. CSS can't animate to/from
-    // an auto width, so measure the old width, flip the mode to learn the new
-    // natural width, then transition between the two explicit values (the .bar's
-    // `width` transition in CSS does the easing) before releasing back to auto.
-    // The HUD is centre-anchored, so this grows/shrinks about the same point.
-    const w0 = bar?.getBoundingClientRect().width ?? 0;
-    root.classList.toggle("watch-mode", this.watchMode);
-    if (bar) {
-      bar.style.width = "auto";
-      const w1 = bar.getBoundingClientRect().width;
-      this._tweenBar(bar, w0, w1, 420, () => this._clampToViewport());
-    }
-
-    if (bar) { bar.classList.remove("swept"); void bar.offsetWidth; bar.classList.add("swept"); }
-    root.classList.remove("mode-swap"); void root.offsetWidth; root.classList.add("mode-swap");
-    setTimeout(() => root.classList.remove("mode-swap"), 650);
-    this.update();
-    // the bar's width changed — re-fit the full-bar diorama once it settles
-    setTimeout(() => this._wx?.resize(), 460);
-  }
-  async _onOpenCalendar() {
-    if (!Features.on("timeHud.calendar")) return;
-    const { CalendarView } = await import("./calendar-view.js");
-    CalendarView.show();
+      .forEach((el) => { el.dataset.glitch = this._scramble(el.textContent); });
   }
 }

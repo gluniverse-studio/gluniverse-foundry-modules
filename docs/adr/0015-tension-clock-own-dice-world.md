@@ -45,6 +45,12 @@ require Dice So Nice or `gluniverse-dice`.
 
 - The clock keeps working when the dice module is missing or broken, which on the dev
   box it was when this was decided.
-- The feature carries a physics engine (about 2 MB) and its own die model, look and
-  sounds; none of Dice So Nice's appearance settings reach it.
+- The feature carries a physics engine and its own die model, look and sounds; none of
+  Dice So Nice's appearance settings reach it. Rapier 0.21.0's "compat" build, with its
+  WebAssembly inlined, is 4.3 MB on disk and 1.66 MB gzipped, which is what a client
+  downloads from a server that compresses. It is never in `module.json` and never imported
+  statically: `dice/physics.mjs` loads it the first time a die is on the clock, so a world
+  with the clock off pays nothing, and a roll made before it has arrived (or with physics
+  shed) is thrown by the scripted path instead. three.js is loaded the same way, by the
+  HUD's bridge, only while the Tension Clock runs.
 - A reload seats the dice where they belong without replaying their fall.
