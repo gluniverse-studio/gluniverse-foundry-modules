@@ -1850,7 +1850,7 @@ export class GLUniverseInitiativeOverlay {
     if (!this.announcer) return;
     const round = combat?.round ?? null;
     if (round == null) { this.clearAnnouncement(); return; }
-    const activeName = this.root?.querySelector(".gluni-card--active h3")?.textContent?.trim() || "";
+    const activeName = this.root?.querySelector(".gluni-card--active h3")?.firstChild?.textContent?.trim() || "";
     const text = activeName
       ? formatLocalized("GLUNI.A11y.TurnAnnouncement", { round, name: activeName })
       : formatLocalized("GLUNI.A11y.RoundAnnouncement", { round });
@@ -2234,7 +2234,7 @@ export class GLUniverseInitiativeOverlay {
         <div class="gluni-card-content">
           <div class="gluni-card-medal gluni-card-medal--${medallionKind(card)}">${medallion(medallionKind(card))}</div>
           <div class="gluni-card-body">
-            <h3>${escapeHTML(card.name)}</h3>
+            <h3>${escapeHTML(card.name)}${card.active ? `<span class="gluni-card-name-over" aria-hidden="true">${escapeHTML(card.name)}</span>` : ""}</h3>
             ${down ? `<span class="gluni-card-mini gluni-card-down">${escapeHTML(localize("GLUNI.Down"))}</span>` : renderCardStat(card)}
             ${down ? "" : renderCardBars(card)}
           </div>
@@ -4679,7 +4679,8 @@ const MAGIC_EASE = cubicBezier(0.45, 0, 0.12, 1);
  *
  *   0    the old card's TURN tag, top rule, slashes and chips retract (tap)
  *   0    the old card leaves through the screen edge at its active size (quick)
- *   0    paper flash on the card taking the turn, 0.55 to 0 (brisk)
+ *   0    paper flash on the card taking the turn, 0.8 to 0 (brisk); under it
+ *        paper floods the slab from the cut (quick) and its type turns to ink
  *   70   that card grows: offset, width, height, numeral, name, HP, medallion
  *        and strip, as real lengths and font sizes (swift, sharp)
  *   70   every other row travels to its slot, 14 ms a slot (swift, sharp)
@@ -4914,6 +4915,7 @@ function planMagicMove(item, from) {
       for (const node of surface.querySelectorAll(spec.selector)) plan.chrome.push({ node, spec });
     }
     plan.flash = surface.querySelector(".gluni-card-flash");
+    plan.flood = surface.querySelector(".gluni-card-slab");
     plan.chips = labels;
   } else if (labels && from.labels) {
     const now = labels.getBoundingClientRect();
@@ -5000,6 +5002,7 @@ function primeMagicMove(plan, { beats = true } = {}) {
       prime(node, spec.prop, "0");
       if (spec.slide) prime(node, "--gluni-slide", `${-TAG_SLIDE}px`);
     }
+    if (plan.flood) prime(plan.flood, "--gluni-flood", "0");
     if (plan.chips) {
       prime(plan.chips, "opacity", "0");
       prime(plan.chips, "transform", `translateY(${-CHIP_DROP}px)`);
@@ -5077,6 +5080,11 @@ function tweenMagicMove(timeline, plan, timing) {
   }
 
   if (!plan.entering || chrome === null) return;
+  // Paper floods the slab from the cut, under the flash: the card is the turn
+  // before it has finished growing.
+  if (plan.flood) {
+    tween(plan.flood, { "--gluni-flood": ["0", "1"] }, flash ?? start, ms(BEAT.quick), CUT_EASE.ease);
+  }
   // The landing, beat by beat. The tag's slide is the move's only overshoot.
   for (const { node, spec } of plan.chrome) {
     const at = chrome + (spec.beat === "rule" ? 0 : ms(TURN_BEATS[spec.beat]));
@@ -5088,7 +5096,7 @@ function tweenMagicMove(timeline, plan, timing) {
   }
 }
 // The paper flash on the card taking the turn, at its brightest.
-const FLASH_PEAK = 0.55;
+const FLASH_PEAK = 0.8;
 
 // Strips a mid-move card clone back to its stylesheet look.
 function clearMagicStyles(card) {
@@ -5099,7 +5107,7 @@ function clearMagicStyles(card) {
   const surface = card.querySelector(":scope > .gluni-card-surface");
   if (surface) surface.removeAttribute("style");
   const chrome = MAGIC_ACTIVE_CHROME.map(spec => spec.selector);
-  for (const selector of [...MAGIC_FONT_PARTS, ...chrome, ".gluni-card-flash"]) {
+  for (const selector of [...MAGIC_FONT_PARTS, ...chrome, ".gluni-card-flash", ".gluni-card-slab"]) {
     card.querySelectorAll(selector).forEach(node => node.removeAttribute("style"));
   }
   card.querySelector(":scope > .gluni-card-condition-labels")?.removeAttribute("style");
@@ -5116,7 +5124,7 @@ function clearMagicStyles(card) {
  */
 function nameFit(name) {
   const length = String(name ?? "").length;
-  return length > 19 ? "xlong" : length > 13 ? "long" : "short";
+  return length > 16 ? "xlong" : length > 12 ? "long" : "short";
 }
 
 function readCombatantHp(combatant) {
@@ -5614,7 +5622,7 @@ function renderPortraitConfigPanel(mode, label, values, portrait, actorName) {
         <div class="gluni-card-accent" aria-hidden="true"></div>
         <div class="gluni-card-content">
           <div class="gluni-card-medal gluni-card-medal--friendly">${medallion("friendly")}</div>
-          <div class="gluni-card-body"><h3>${escapeHTML(actorName)}</h3></div>
+          <div class="gluni-card-body"><h3>${escapeHTML(actorName)}${mode === "expanded" ? `<span class="gluni-card-name-over" aria-hidden="true">${escapeHTML(actorName)}</span>` : ""}</h3></div>
         </div>
         ${mode === "expanded" ? `<div class="gluni-card-sheen" aria-hidden="true"></div>` : ""}
         <span class="gluni-initiative-badge">18</span>

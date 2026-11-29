@@ -777,7 +777,11 @@ its own variables (`--gluni-portrait-x/-y/-scale`), the slab's inner lengths
 are `GEOMETRY_VARS`, and type is tweened as a font size (`MAGIC_FONT_PARTS`).
 The beats are one cue list, `TURN_BEATS`, every duration a row of `BEAT`: the
 active chrome (TURN tag, top rule, slashes) draws through `--gluni-draw`, and
-the tag carries the move's only overshoot. Snapshots pair by key and then by
+the tag carries the move's only overshoot. The acting slab is paper with ink
+type on it (`--gluni-turn-*`, ADR 0019); the move floods it from the cut
+through `--gluni-flood` under the flash, and the acting name is set twice
+(`.gluni-card-name-over`) so it turns to paper where it crosses onto the art.
+Anything that reads the acting name reads the heading's first text node. Snapshots pair by key and then by
 combatant id, because keys carry the round offset and the card that just acted
 always comes back under a new one. That card is the one exception to the morph:
 when the turn advances (stepping back only slides it down a slot) it leaves

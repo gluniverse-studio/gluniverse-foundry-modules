@@ -103,6 +103,15 @@
   --gluni-ink-6: var(--gluni-aegis-border-strong);
   --gluni-paper: var(--gluni-aegis-text);
   --gluni-on-slab: var(--gluni-aegis-ink);
+  /* The turn stays an accent plate here (below), so type on it stays bone. */
+  --gluni-turn-plate: var(--gluni-aegis-void);
+  --gluni-turn-num: var(--gluni-aegis-text);
+  --gluni-turn-ink: var(--gluni-aegis-text);
+  --gluni-turn-dim: var(--gluni-aegis-muted);
+  --gluni-turn-track: var(--gluni-aegis-border);
+  --gluni-turn-pip: var(--gluni-aegis-border-strong);
+  --gluni-turn-hp: 100%;
+  --gluni-turn-halo: 0 0 6px var(--gluni-aegis-void), 0 0 2px var(--gluni-aegis-void);
   --gluni-faint: var(--gluni-aegis-subtle);
   --gluni-steel: var(--gluni-aegis-muted);
   --gluni-shade: color-mix(in srgb, var(--gluni-aegis-void) 72%, transparent);
