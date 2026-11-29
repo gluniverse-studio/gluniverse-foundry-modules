@@ -457,7 +457,8 @@ export const Tension = {
     const gms = game.users.filter((u) => seesTruth(u)).map((u) => u.id);
     // An empty whisper is a public message: with no GM to tell, the faces stay unposted.
     if (!gms.length) return;
-    const scene = game.scenes?.get(sceneId) ?? canvas?.scene;
+    // Only the scene the roll was made on; none resolves → the world's tables.
+    const scene = sceneId ? game.scenes?.get(sceneId) ?? null : null;
     const speaker = { alias: L("GLTN.name") };
     const flags = (kind) => ({ [SUITE_ID]: { [TN_CHAT_FLAG]: { line: true, kind } } });
     for (const r of rolls) {
