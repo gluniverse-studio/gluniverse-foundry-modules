@@ -622,3 +622,57 @@ export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, loaded = "
   if (first) { first.quantity -= 1; subs.push(sub(first, 1)); }
   return state;
 }
+
+/* ── a slayer who can be played ─────────────────────────────────────
+   A stand-in PF2e character for the quarry kit (Spectre), mutable the way
+   PF2e's is: Mark Quarry as a free action, the effect it writes (with its
+   TokenMark) created and deleted through the actor, two trophies and the
+   Bloodseeking Blade's arsenal toggle. The preview reads it with the shipped
+   kits/read.mjs and presses it with the shipped kits/act.mjs; the kits check
+   drives the same object. `targets` is the creatures this user targets
+   (a stand-in for `game.user.targets`), `lag` how long PF2e takes to answer,
+   `fail` makes it refuse the effect (the card must slide back out). */
+export function KIT_SLAYER(art = () => null, { lag = 0, fail = false, marked = false, changed = () => {} } = {}) {
+  const wait = () => (lag > 0 ? new Promise((r) => setTimeout(r, lag)) : Promise.resolve());
+  const mark = { id: "mq", slug: "mark-quarry", name: "Mark Quarry", type: "action", uuid: "Actor.sp.Item.mq", system: { actionType: { value: "free" }, actions: { value: null }, traits: { value: ["slayer"] } }, flags: {} };
+  const claim = { id: "ct", slug: "claim-trophy", name: "Claim Trophy", type: "action", uuid: "Actor.sp.Item.ct", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] } }, flags: {} };
+  const trophy = (id, name, img, traits, damage, tradition) => ({ id, name: `Trophy: ${name}`, type: "treasure", img, system: { description: { value: `<p><strong>Traits:</strong> ${traits}</p><p><strong>Damage Type:</strong> ${damage}</p><p><strong>Tradition:</strong> ${tradition}</p>` } } });
+  const treasure = [
+    trophy("t1", "The Whispering Shard", art("equipment/consumables/other-consumables/holy-water.webp"), "Undead or Aberration", "Cold or Spirit", "Occult"),
+    trophy("t2", "Prophet's Spore-Heart", art("equipment/alchemical-items/alchemical-elixirs/antidote.webp"), "Fungus, Humanoid, Undead", "Bludgeoning, Acid, Poison", "Arcane"),
+  ];
+  const effects = [];
+  let made = 0;
+  const effectOf = (d) => {
+    const fx = { id: `fx${++made}`, type: "effect", slug: d.system?.slug ?? null, name: d.name, img: d.img, system: d.system ?? {}, flags: d.flags ?? {} };
+    fx.getFlag = (scope, key) => fx.flags?.[scope]?.[key];
+    fx.delete = async () => { await wait(); effects.splice(effects.indexOf(fx), 1); changed(); };
+    return fx;
+  };
+  const blade = { itemId: "bb", label: "Specialized Arsenal", checked: true, suboptions: [{ value: "fearsome", label: "Fearsome", selected: true }, { value: "shifting", label: "Shifting", selected: false }] };
+  const creature = (id, name, img) => ({ id, name, actor: { id: `a-${id}`, name, img }, document: { uuid: `Scene.s.Token.${id}`, name, texture: { src: img } } });
+  const goblin = creature("gob", "Goblin Warrior", art("iconics/Fumbus.webp"));
+  const ogre = creature("ogre", "Ogre Glutton", art("iconics/Harsk.webp"));
+  const actor = {
+    type: "character", id: "sp", name: "Spectre", flags: {},
+    itemTypes: { action: [mark, claim], feat: [], effect: effects, ammo: [], treasure, equipment: [], weapon: [] },
+    items: { get: (id) => [mark, claim, ...treasure, ...effects].find((x) => x.id === id) ?? null },
+    synthetics: { toggles: { all: { "bloodseeking-blade-specialized-arsenal": blade } } },
+    system: { actions: [], resources: {} },
+    toggleRollOption: async (domain, option, itemId, on, sub) => { blade.checked = !!on; for (const s of blade.suboptions) s.selected = s.value === sub; changed(); },
+    createEmbeddedDocuments: async (type, data) => {
+      await wait();
+      if (state.fail) throw new Error("PF2e refused the effect");
+      const made = data.map(effectOf);
+      effects.push(...made); changed(); return made;
+    },
+    getActiveTokens: () => [],
+  };
+  const state = {
+    actor, fail, targets: [goblin], creatures: { goblin, ogre },
+    /** Who this user targets: none, one, or both creatures. */
+    target(n) { state.targets = n === 0 ? [] : n === 2 ? [goblin, ogre] : [goblin]; },
+  };
+  if (marked) effects.push(effectOf({ name: "Quarry: Goblin Warrior", img: goblin.document.texture.src, system: { slug: "effect-quarry", rules: [{ key: "TokenMark", slug: "quarry", uuid: goblin.document.uuid }] }, flags: { "gluniverse-foundry-modules": { "ph.quarry": { name: "Goblin Warrior", img: goblin.document.texture.src } } } }));
+  return state;
+}

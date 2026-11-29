@@ -191,6 +191,31 @@ const AMMO = (k, t, { sel = null, stage = null, fresh = false, fed = null } = {}
 </div>`;
 };
 
+/* ── the lid ──────────────────────────────────────────────────────
+   Marking a quarry (kits/lid.mjs): the specimen case's lid, risen out of the
+   gauge with no title bar, as the breech is. A card frame on the left, the
+   pin on its sprung arm over it, the spool of thread on the right. The card
+   is the target's own token image and the name this player may say
+   (`host.nameOf`); a hidden name stays hidden. No blade and no body.
+
+   `stage`: `present` (the card is in the frame, askew, unpinned: PF2e not
+   yet heard from), `pin` (PF2e has the mark: the pin goes through, the
+   thread runs taut), `deny` (no single target: the empty frame says so),
+   `refused` (PF2e did not answer: the card slides back out). `fresh` is
+   the draw that rises. */
+const LID = (k, t, { stage = null, fresh = false, card = null } = {}) => `
+<div class="gph-kpanel gph-lid${fresh ? " is-rising" : ""}" data-lid data-tone="${attr(k.tone)}"${stage ? ` data-stage="${attr(stage)}"` : ""}>
+  <div class="gph-lbody">
+    <div class="gph-lframe">${card ? `<figure class="gph-lcard">${card.img ? `<img src="${attr(card.img)}" alt="">` : `<span class="gph-lnoart">${KICON.reticle}</span>`}<figcaption>${esc(card.name)}</figcaption></figure>` : ""}<span class="gph-lempty" aria-hidden="true">${KICON.reticle}</span></div>
+    <span class="gph-lthread" aria-hidden="true"><i></i></span>
+    <div class="gph-lspool" aria-hidden="true"><i class="gph-lreel"></i></div>
+    <div class="gph-larm" aria-hidden="true"><i class="gph-lpin"></i><i class="gph-lglint"></i></div>
+    <i class="gph-lhinge" aria-hidden="true"></i>
+    <b class="gph-lstamp">${esc(t("GLRAIL.kit.quarry.label"))}</b>
+  </div>
+  <em class="gph-lsaid" aria-live="polite">${stage === "deny" ? esc(t("GLRAIL.kit.quarry.oneTarget")) : stage === "refused" ? esc(t("GLRAIL.kit.quarry.refused")) : ""}</em>
+</div>`;
+
 const FORMS = (f, t) => `
 <div class="gph-kpanel is-forms" style="--n:${f.list.length}">
   <p class="gph-klead">${esc(t("GLRAIL.kit.forms.lead"))}</p>
@@ -219,10 +244,11 @@ const MEDIC = (k, t) => `
  *  formsOf), which only the forms panel takes; `breech` is where the chamber's
  *  panel stands (its round, its stage). The chamber's is `bare`: an object
  *  over the gauge, not a window. */
-export function KITPANEL(k, panel, t, { forms = null, breech = {} } = {}) {
+export function KITPANEL(k, panel, t, { forms = null, breech = {}, lid = {} } = {}) {
   if (panel === "forms" && forms) return { title: t("GLRAIL.kit.forms.name"), note: esc(forms.list.find((x) => x.on)?.name ?? ""), body: FORMS(forms, t) };
   if (!k) return null;
   if (panel === "ammo" && k.id === "chamber") return { title: k.weapon, note: esc(t("GLRAIL.kit.chamber.note", { n: k.remaining, max: k.capacity })), body: AMMO(k, t, breech), bare: true };
+  if (panel === "lid" && k.id === "quarry") return { title: t("GLRAIL.kit.quarry.label"), body: LID(k, t, lid), bare: true };
   if (panel === "trophies" && k.id === "quarry") return { title: t("GLRAIL.kit.quarry.caseName"), note: String(k.trophies.length), body: TROPHIES(k, t) };
   if (panel === "medic" && k.medic) return { title: t("GLRAIL.kit.monk.medic"), body: MEDIC(k, t) };
   return null;

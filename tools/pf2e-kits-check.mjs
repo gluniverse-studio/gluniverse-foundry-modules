@@ -22,7 +22,8 @@ import * as KR from "../scripts/features/pf2e-rail/kits/read.mjs";
 import * as KV from "../scripts/features/pf2e-rail/kits/view.mjs";
 import { KIT_BEATS, KIT_SOUNDS, KIT_STEPS, formChange, kitCues, kitMoments } from "../scripts/features/pf2e-rail/kits/moments.mjs";
 import { DRUM, RELOAD, STAGES, drumIndex, drumOffset, drumPose, drumRest } from "../scripts/features/pf2e-rail/kits/breech.mjs";
-import { KIT_SNIPER } from "./pf2e-rail-fixtures.mjs";
+import { DENY, HUNT, LID_STAGES, PRESENT, RISE } from "../scripts/features/pf2e-rail/kits/lid.mjs";
+import { KIT_SLAYER, KIT_SNIPER } from "./pf2e-rail-fixtures.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const read = (p) => readFileSync(ROOT + p, "utf8").replace(/\r\n/g, "\n");
@@ -41,7 +42,7 @@ const seen = new Set();
 const t = (k, d) => { seen.add(k); let s = lang[k] ?? `‹${k}›`; if (d) for (const [a, b] of Object.entries(d)) s = s.replaceAll(`{${a}}`, String(b)); return s; };
 const loc = (k) => `L:${k}`;
 const DIR = "scripts/features/pf2e-rail/kits/";
-const src = Object.fromEntries(["read.mjs", "view.mjs", "moments.mjs", "act.mjs", "breech.mjs"].map((f) => [f, read(DIR + f)]));
+const src = Object.fromEntries(["read.mjs", "view.mjs", "moments.mjs", "act.mjs", "breech.mjs", "lid.mjs"].map((f) => [f, read(DIR + f)]));
 const host = read("scripts/features/pf2e-rail/host.mjs");
 
 /* ══ fake characters ═══════════════════════════════════════════════════ */
@@ -106,7 +107,7 @@ const party = [{ id: "a", name: "Aaron", effects: [], itemTypes: { effect: [fx("
 /* ══ the readers ═══════════════════════════════════════════════════════ */
 
 await section("the readers are pure", () => {
-  for (const f of ["read.mjs", "view.mjs", "moments.mjs", "breech.mjs"]) {
+  for (const f of ["read.mjs", "view.mjs", "moments.mjs", "breech.mjs", "lid.mjs"]) {
     const code = strip(src[f]);
     for (const g of ["game", "canvas", "ui", "CONFIG", "Hooks", "foundry", "document", "window", "fromUuid"]) ok(!new RegExp(`(?<![.\\w"'\`/-])${g}\\b(?!\\s*:)`).test(code), `kits/${f} reaches ${g}; this check drives it under Node`);
   }
@@ -252,7 +253,7 @@ await section("a beat plays once, for the change that caused it", () => {
   ok(eq(kitMoments(c(true), c(true, true)), ["aim"]), "Aim draws the lens in");
   ok(eq(kitMoments(EMPTY.panache, KITS.panache), ["ignite"]) && eq(kitMoments(KITS.panache, EMPTY.panache), ["spend"]), "Panache ignites and is spent");
   ok(eq(kitMoments(KR.kitOf(reaper("victors-wreath")), KITS.ikons), ["spark"]) && eq(kitMoments(KITS.ikons, KITS.ikons), []), "the spark travels only when it moves");
-  ok(eq(kitMoments(EMPTY.quarry, KITS.quarry), ["mark"]) && eq(kitMoments(KITS.quarry, EMPTY.quarry), []), "marking plays; letting go does not");
+  ok(eq(kitMoments(EMPTY.quarry, KITS.quarry), ["mark"]) && eq(kitMoments(KITS.quarry, EMPTY.quarry), ["unmark"]) && eq(kitMoments(KITS.quarry, KITS.quarry), []), "marking plays the pin, letting go the unpin, and a quarry that stays plays nothing");
   ok(eq(kitMoments(EMPTY.monk, KITS.monk), ["stance"]), "a stance strikes its sigil");
   ok(eq(kitMoments(KITS.chamber, KITS.panache), []) && eq(kitMoments(null, KITS.chamber), []), "a different kit (another character) plays nothing");
   const rail = (key) => ({ strikes: { list: [{ id: "0", form: { key, n: 8 } }] } });
@@ -307,6 +308,8 @@ await section("the breech: one drum, one feed way, and nothing seated that PF2e 
   /* the mix */
   const { KIT_LEVELS } = await import("../scripts/features/pf2e-rail/kits/moments.mjs");
   for (const id of Object.keys(KIT_LEVELS)) ok(KIT_SOUNDS[id], `KIT_LEVELS levels "${id}", which has no sound`);
+  const LID_MIX = ["case", "card", "pin", "mark", "thread", "unpin", "unmark", "deny"];
+  ok(LID_MIX.every((id) => KIT_LEVELS[id] > 0) && LID_MIX.every((id) => ["pin", "mark"].includes(id) || KIT_LEVELS[id] < KIT_LEVELS.pin), "on the lid the pin is the loudest thing a mark does");
   ok(Object.entries(KIT_LEVELS).every(([id, v]) => id === "load" || v < KIT_LEVELS.load) && Object.entries(KIT_LEVELS).every(([id, v]) => id === "detent" || v > KIT_LEVELS.detent) && !("fire" in KIT_LEVELS), "the lock is the loudest thing a reload does and one place of the drum the quietest; the shot is not in the mix");
   ok(/\.gph:has\(\.gph-breech\[data-stage\]\) \.gph-kslot > \* \{ opacity: 0/.test(read("styles/pf2e-rail.css")), "while a load stands on the breech the gauge's slot is silent: it takes the round's name when the breech lands");
   ok(RELOAD.lock < RELOAD.sink && RELOAD.sink < RELOAD.land && RELOAD.land <= 1, "the reload's steps are in order and done within one length");
@@ -411,6 +414,92 @@ await section("Panache follows bravado and finishers, on one client, after the d
   ok(/const strike = ctx\.type === "attack-roll" \|\| \(ctx\.type === "damage-roll" && list\(ctx\.domains\)\.includes\("strike-damage"\)\)/.test(w) && /const finisher = strike &&/.test(w),
     "the finisher toggle rides every roll while armed (an `all` option), so only a Strike's attack or damage spends Panache; a failed save does not");
   ok(/expiry: "turn-end"/.test(a) && /value: 1, unit: "rounds"/.test(a), "the brief flame lasts until the end of the character's next turn");
+});
+
+/* ══ the lid ═══════════════════════════════════════════════════════════ */
+
+await section("the lid: a card presented, pinned only once PF2e has the mark", async () => {
+  /* the table */
+  ok(HUNT.pin < HUNT.thread && HUNT.thread < HUNT.sink && HUNT.sink < HUNT.land && HUNT.land <= 1, "the pin's steps are in order and done within one length");
+  ok([RISE, PRESENT, HUNT, DENY].every((T) => /^--gl-d-[a-z]+$/.test(T.length) && T.fallback > 0) && DENY.sink > 0 && DENY.sink < 1, "every length of the lid is a --gl-d-* token");
+  ok(LID_STAGES.join() === "present,pin,deny,refused", "the lid's stages are present, pin, deny and refused");
+  ok(JSON.stringify(kitCues("mark", { long: true })) === JSON.stringify([["pin", HUNT.pin], ["thread", HUNT.thread], ["settle", HUNT.land]]) && JSON.stringify(kitCues("mark")) === '[["pin",0]]' && JSON.stringify(kitCues("unmark")) === '[["unmark",0]]',
+    "the pin's sounds are timed from kits/lid.mjs, the table the motion reads; a mark from elsewhere is the pin alone");
+  ok(/assets\/pf2e-rail\/kits\/pin\.wav$/.test(KIT_SOUNDS.mark) && /unpin\.wav$/.test(KIT_SOUNDS.unmark) && !existsSync(ROOT + "assets/pf2e-rail/kits/mark.wav"), "a mark sounds as the pin (the shipped low ping is gone), letting go as the unpin");
+
+  /* the markup */
+  const k = KITS.quarry;
+  const present = KV.KITPANEL(k, "lid", t, { lid: { stage: "present", fresh: true, card: { name: "<b>Goblin</b>", img: "g.webp" } } });
+  ok(present?.bare === true && /data-lid/.test(present.body) && !/<header|<footer/.test(present.body), "the lid is an object over the gauge (bare), with no title bar and no footer");
+  ok(/data-stage="present"/.test(present.body) && /is-rising/.test(present.body) && present.body.includes("&lt;b&gt;Goblin&lt;/b&gt;") && !present.body.includes("<b>Goblin"), "the card carries the name the press was given, escaped");
+  const deny = KV.KITPANEL(k, "lid", t, { lid: { stage: "deny" } }).body;
+  ok(!/gph-lcard/.test(deny) && deny.includes(t("GLRAIL.kit.quarry.oneTarget")), "a press with no single target draws the empty frame and says so");
+  ok(KV.KITPANEL(KITS.chamber, "lid", t) === null, "the lid opens on the quarry kit alone");
+  ok(!/blade|sword|weapon|blood|corpse/i.test(src["view.mjs"].slice(src["view.mjs"].indexOf("const LID ="), src["view.mjs"].indexOf("const FORMS ="))), "the lid draws no blade, weapon or body");
+
+  /* the stylesheet */
+  const css = read("styles/pf2e-rail.css");
+  const lidAt = css.indexOf("/* ── the lid ──"), lidCss = css.slice(lidAt, css.indexOf("@container gph (max-width: 1080px)", lidAt));
+  const push = /@keyframes gph-lpush \{[^}]*\}\s*(\d+)% \{/.exec(lidCss);
+  ok(push && +push[1] === Math.round(HUNT.pin * 100), `the push peaks on the pin (${push?.[1]}% against HUNT.pin ${HUNT.pin})`);
+  ok(new RegExp(`var\\(--gph-lpin, ${HUNT.pin}\\)`).test(lidCss) && new RegExp(`var\\(--gph-lrun, ${HUNT.thread}\\)`).test(lidCss) && !/var\(--gph-lpin, (?!0\.4\))/.test(lidCss) && !/var\(--gph-lrun, (?!0\.55\))/.test(lidCss), "the stylesheet's fallbacks for the pin and the thread are HUNT's");
+  const drv = read("scripts/features/pf2e-rail/drive.mjs");
+  ok(/setProperty\("--gph-lpin", String\(HUNT\.pin\)\)/.test(drv) && /setProperty\("--gph-lrun", String\(HUNT\.thread\)\)/.test(drv), "drive.mjs writes the pin and the thread from the table");
+  const frames = [...lidCss.matchAll(/@keyframes (gph-[a-z]+) \{((?:[^{}]*\{[^}]*\})*)\s*\}/g)];
+  ok(frames.length >= 8, "the lid's keyframes are where the check reads them");
+  for (const [, name, body] of frames) for (const [, prop] of body.matchAll(/([a-z-]+)\s*:/g)) ok(["transform", "opacity", "animation-timing-function"].includes(prop), `@keyframes ${name} animates ${prop}; the lid moves by transform and opacity`);
+  ok(!/transition:[^;]*\b(width|height|left|top|margin|padding)\b/.test(lidCss), "the lid's transitions move transforms and opacity only");
+  ok(!/\b\d+m?s\b/.test(lidCss.replace(/\/\*[\s\S]*?\*\//g, "").replace(/var\(--gph-lwait, 0ms\)/g, "")), "a raw duration in the lid's rules (every length is a --gl-d-* token)");
+  ok(!/radial-gradient|brass|steel|wood/i.test(lidCss.replace(/\/\*[\s\S]*?\*\//g, "")), "the lid is form in the rail's inks, never a material");
+
+  /* the press, driven on a stand-in slayer */
+  const A = await import("../scripts/features/pf2e-rail/kits/act.mjs");
+  const stand = (opts = {}, n = 1) => {
+    const sl = KIT_SLAYER(() => null, opts);
+    sl.target(n);
+    globalThis.game = { settings: { get: () => 0 }, combat: null, i18n: { localize: (x) => x, format: (x) => x }, user: { get targets() { return new Set(sl.targets); } }, pf2e: { rollItemMacro: async () => null } };
+    const host = { subj: { actor: sl.actor }, root: null, kitPanel: null, kitBusy: false, spent: [], denied: 0, closed: 0, opened: [], hidden: !!opts.hidden,
+      get model() { return { kit: KR.kitOf(sl.actor) }; }, get lidOpen() { return this.kitPanel?.panel === "lid" ? this.kitPanel : null; },
+      openLid(o) { this.opened.push(o.stage); this.kitPanel = { panel: "lid", at: Date.now(), ...o }; return this.kitPanel; },
+      nameOf(tk) { return this.hidden ? "" : tk.name; },
+      deny() { this.denied++; }, spendCtx: () => ({}), spend(cost) { this.spent.push(cost); }, closeKit() { this.closed++; this.kitPanel = null; } };
+    return { sl, host, btn: { getAttribute: () => null } };
+  };
+  {
+    const { sl, host, btn } = stand({ lag: 5 });
+    const going = A.kitPress(host, "mark", btn, {});
+    ok(host.lidOpen?.stage === "present" && host.lidOpen.card?.name === "Goblin Warrior" && host.kitBusy && !KR.kitOf(sl.actor).quarry, "a press presents the target's card before PF2e has answered, and pins nothing");
+    await A.kitPress(host, "mark", btn, {});
+    await going;
+    const after = KR.kitOf(sl.actor);
+    ok(after.quarry?.name === "Goblin Warrior" && sl.actor.itemTypes.effect.length === 1 && host.opened.join() === "present", "a second press while the card stands is ignored: one lid, one mark");
+    ok(host.kitPanel?.stage === "pin" && !host.kitBusy && host.spent.join() === "f" && host.denied === 0, "PF2e's answer pins the card it presented and spends Mark Quarry's free action");
+    const was = after;
+    await A.kitPress(host, "unmark", btn, {});
+    ok(!KR.kitOf(sl.actor).quarry && JSON.stringify(kitMoments(was, KR.kitOf(sl.actor))) === '["unmark"]', "letting go deletes the effect, and that is the unmark beat");
+  }
+  for (const n of [0, 2]) {
+    const { sl, host, btn } = stand({}, n);
+    await A.kitPress(host, "mark", btn, {});
+    ok(host.opened.join() === "deny" && host.denied === 1 && !sl.actor.itemTypes.effect.length && !host.spent.length, `with ${n} creatures targeted the empty lid rises to say so, and nothing is marked`);
+  }
+  {
+    const { sl, host, btn } = stand({ fail: true });
+    const say = console.warn; console.warn = () => {};
+    try { await A.kitPress(host, "mark", btn, {}); } finally { console.warn = say; }
+    ok(host.kitPanel?.stage === "refused" && host.denied === 1 && !sl.actor.itemTypes.effect.length && !host.spent.length && !host.kitBusy, `a mark PF2e refuses slides the card back out: no effect, nothing spent, the press denied (stage ${host.kitPanel?.stage})`);
+  }
+  {
+    const { sl, host, btn } = stand({ hidden: true });
+    await A.kitPress(host, "mark", btn, {});
+    const fx = sl.actor.itemTypes.effect[0];
+    ok(host.kitPanel.card.name === "GLRAIL.skill.target" && fx?.flags?.[SUITE]?.[KR.QUARRY_FLAG]?.name === "GLRAIL.skill.target" && !JSON.stringify([host.kitPanel.card, fx.name]).includes("Goblin"), "a target whose name is hidden is carded and marked as the target, never by its token's name");
+  }
+  const a = strip(src["act.mjs"]);
+  ok(/const here = !!p && host\.lidOpen === p;\s*if \(!fx\) \{ if \(here\) refuseLid\(host, p\); return deny\(\); \}\s*if \(here\) pinLid\(host, p\);/.test(a), "the answer belongs to the lid that asked: it pins or refuses only that lid");
+  ok(/wait \+ ms \* HUNT\.sink/.test(a) && /ms \* \(HUNT\.land - HUNT\.sink\)/.test(a), "the lid's return is timed from the table, after what is left of the card's slide");
+  ok(/if \(this\.lidBusy && mo\.kit\?\.length\) mo\.kit = mo\.kit\.filter\(\(b\) => b !== "mark"\)/.test(host) && /\} else if \(this\.lidBusy\) \{[\s\S]{0,160}this\.held = true;/.test(host), "a diff never pins the lid, and the rail's redraw is held while a mark stands on it");
+  ok(/panel\?\.dataset\.stage === "feed"/.test(read("scripts/features/pf2e-rail/drive.mjs")) && /beat === "mark" && lid\?\.dataset\.stage === "present"/.test(read("scripts/features/pf2e-rail/drive.mjs")), "a mark that finds no lid presenting plays the gauge's short form (the sheet, a macro, another client)");
 });
 
 /* ══ keys, settings, skin ══════════════════════════════════════════════ */

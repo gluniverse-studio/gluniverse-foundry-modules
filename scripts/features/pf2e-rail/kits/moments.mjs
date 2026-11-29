@@ -14,7 +14,8 @@
  *   spend    Panache goes out                      (the flame is cut)
  *   spark    the divine spark moves to an ikon     (the spark travels)
  *   morph    a weapon changes form                 (the wheel turns)
- *   mark     a quarry is marked                    (the reticle closes)
+ *   mark     a quarry is marked                    (the pin goes through its card)
+ *   unmark   the quarry effect is gone             (the reticle lets go)
  *   stance   a stance is taken                     (the sigil strikes)
  *
  * Flurry of Blows is a press, not a state, and plays from its press.
@@ -29,19 +30,27 @@
  * Pure.
  */
 import { RELOAD } from "./breech.mjs";
+import { HUNT } from "./lid.mjs";
 
-export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "ignite", "spend", "spark", "morph", "mark", "stance", "flurry"]);
+export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "ignite", "spend", "spark", "morph", "mark", "unmark", "stance", "flurry"]);
 /** Sounds that are a step of something rather than a beat: the breech
  *  opening, one place of the drum, a round presented (all three from a
- *  press, kits/act.mjs), the reload settling. */
-export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle"]);
-export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT_STEPS].map((b) => [b, `assets/pf2e-rail/kits/${b}.wav`])));
+ *  press, kits/act.mjs), the reload settling; the quarry's lid rising, its
+ *  card presented, the pin driven, the thread snapping taut, a press with no
+ *  single target refused (kits/lid.mjs). */
+export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle", "case", "card", "pin", "thread", "unpin", "deny"]);
+/** A beat that sounds as one of the steps: a mark is the pin going in (the
+ *  shipped low ping is gone), letting go the pin coming out. */
+export const KIT_ALIAS = Object.freeze({ mark: "pin", unmark: "unpin" });
+export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT_STEPS].map((b) => [b, `assets/pf2e-rail/kits/${KIT_ALIAS[b] ?? b}.wav`])));
 
 /** How loud a sound plays against the kits' volume (every WAV is levelled
  *  alike, so the mix is here): the lock is the loudest thing a reload does,
  *  the rest of the mechanism is under it, and one place of the drum is a
- *  small click. */
-export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, detent: 0.4 });
+ *  small click. On the lid the pin is the loudest, the thread under it, the
+ *  card and a refusal quiet. */
+export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, detent: 0.4,
+  pin: 0.95, mark: 0.95, thread: 0.8, case: 0.75, card: 0.6, unpin: 0.7, unmark: 0.7, deny: 0.6 });
 
 /**
  * The sounds of one beat, as `[sound, at]`, `at` a fraction of the beat's
@@ -51,10 +60,12 @@ export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, fe
  */
 export function kitCues(beat, { long = false } = {}) {
   if (beat === "load") return long ? [["load", RELOAD.lock], ["settle", RELOAD.land]] : [["load", 0]];
+  if (beat === "mark") return long ? [["pin", HUNT.pin], ["thread", HUNT.thread], ["settle", HUNT.land]] : [["pin", 0]];
   return KIT_SOUNDS[beat] ? [[beat, 0]] : [];
 }
-/** The token a chamber beat's length is read from, and its fallback in ms. */
-export const kitLength = () => RELOAD;
+/** The token a beat's length is read from, and its fallback in ms: a mark
+ *  is the lid's, the rest the chamber's. */
+export const kitLength = (beat) => (beat === "mark" ? HUNT : RELOAD);
 
 /** The beats between kit `was` and kit `now` of the same character. `wasForm`
  *  and `nowForm` are the strike rows' form keys (the wheel is the weapon's,
@@ -81,6 +92,7 @@ export function kitMoments(was, now, { wasForm = null, nowForm = null } = {}) {
       break;
     case "quarry":
       if (now.quarry && (!was.quarry || was.quarry.effect !== now.quarry.effect)) out.push("mark");
+      else if (!now.quarry && was.quarry) out.push("unmark");
       break;
     case "monk":
       if (now.stance?.on && !was.stance?.on) out.push("stance");

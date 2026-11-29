@@ -1,0 +1,25 @@
+{
+ "name": "case",
+ "says": "a lid lifted on a stiff hinge",
+ "layers": [
+  {
+   "sound": "open/drawer",
+   "pitch": -3,
+   "cut": [
+    0,
+    0.45
+   ],
+   "fade_out": 0.08
+  },
+  {
+   "sound": "door/close",
+   "pitch": 5,
+   "cut": [
+    0,
+    0.12
+   ],
+   "gain": -12,
+   "fade_out": 0.04
+  }
+ ]
+}

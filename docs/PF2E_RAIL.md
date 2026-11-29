@@ -504,6 +504,30 @@ shade bands over them. While a load is in flight the rail's redraw is held
 (`D.breechHand`) before the bolt drives it home. To see it:
 `?kit=chamber&drawer=kit&panel=ammo` (`&bright=1` a parchment map).
 
+**Marking a quarry is the lid** (draft, 2026-11-30; `kits/lid.mjs`,
+`kits/view.mjs` LID). The quarry kit's object is a specimen case's lid,
+risen out of the gauge as the breech is: a card frame, a pin on a sprung arm,
+a spool of thread in the kit's tone. The card is the target's own token
+image and the name this player may say (`host.nameOf`; a hidden name reads
+Target). No blade, no body. Marking stays one press on the empty reticle.
+
+| Step | What starts it | What plays | Sound |
+|---|---|---|---|
+| rise | a press on the empty reticle with one creature targeted | the lid rises, its frame empty (`RISE`) | `case` |
+| present | same press | the card slides into the frame, askew, unpinned (`PRESENT`) | `card` |
+| pin | PF2e has the effect (`pinLid`, from the answer to the press) | the arm drives the pin through the card (`HUNT.pin`), the card squares, the thread runs off the spool and snaps taut with a glint (`thread`), the lid sinks (`sink`), the gauge takes the face and name (`land`) | `pin`, `thread`, `settle` |
+| deny | the press with none or several targeted | the empty frame rises, shakes once, "Target one creature", sinks (`DENY`) | `case`, `deny` |
+| refused | the effect was not made | the card slides back out, the lid sinks | `card` |
+| unmark | the quarry effect is gone (any client) | the gauge's reticle springs open | `unpin` |
+
+A mark from the sheet, a macro or another client plays the gauge's short
+form (the reticle closes, `pin`). While a mark stands on the lid the rail's
+redraw is held (`lidBusy`) and the diff's `mark` is dropped, so only the
+answer to the press pins the card. To see it: `?kit=quarry` (played on a
+stand-in slayer, `KIT_SLAYER`): press the reticle or Q, Y cycles the targets
+(`&targets=0|1|2`), `&hidden=1`, `&marked=1`, `&fail=1`, `&lag=`,
+`&stage=present|pin|deny|refused` for a still.
+
 **A weapon under PF2e's own ammunition** (it has `system.ammo.capacity`) reloads
 through the chamber's panel even while PF2e Ranged Combat runs, since PF2e's
 sub-items are the truth; that module's Reload stays for weapons without it.

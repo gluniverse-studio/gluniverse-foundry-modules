@@ -460,6 +460,8 @@ export class RailHost {
          that press (kits/act.mjs), never by a diff that cannot say whose
          round it was; the gauge's beat plays when the breech lands */
       if (this.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "load" && b !== "unload");
+      /* so is a mark on the open lid (kits/act.mjs pinLid) */
+      if (this.lidBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "mark");
       playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound });
     }
     this.fresh = false;
@@ -547,12 +549,18 @@ export class RailHost {
       D.drive(root, S.liveOf(next), { raised: t("GLRAIL.shield.raised"), raise: t("GLRAIL.shield.raise") });
       if (S.tookHit(this.prev.vitals ?? this.prev.creature, next.vitals ?? next.creature)) D.flinch(root);
       this.model = this.prev = next;
+    } else if (this.lidBusy) {
+      /* a lid standing keeps its card: the rail takes the quarry when it lands */
+      this.model = next; this.held = true;
     } else if (this.breechBusy) {
       /* a load in flight keeps its breech: the cartridge on its way to the
          chamber may be the last of its stack, which PF2e is deleting */
       this.model = next; this.held = true;
     } else { this.model = next; this.render(); }
   }
+
+  /** A mark is standing on the open lid (presented, pinning, refused or denied). */
+  get lidBusy() { return !!this.lidOpen?.stage; }
 
   /** A load is in flight on the open breech (fed or seating). */
   get breechBusy() { const s = this.breechOpen?.stage; return s === "feed" || s === "seat"; }
@@ -632,12 +640,28 @@ export class RailHost {
       return ch ? KITPANEL({ ...ch, tone: this.model?.kit?.id === "chamber" ? this.model.kit.tone : "info" }, "ammo", t, { breech }) : null;
     }
     const kit = this.model?.kit;
+    if (p.panel === "lid") { const d = KITPANEL(kit, "lid", t, { lid: { stage: p.stage ?? null, card: p.card ?? null, fresh: !!p.fresh } }); p.fresh = false; return d; }
     return KITPANEL(kit, p.panel, t);
   }
 
   /* ── the breech (kits/breech.mjs) ───────────────────────────── */
 
   get breechOpen() { return this.open.drawer === "kit" && this.kitPanel?.panel === "ammo" ? this.kitPanel : null; }
+
+  /* ── the lid (kits/lid.mjs) ────────────────────────────────── */
+
+  get lidOpen() { return this.open.drawer === "kit" && this.kitPanel?.panel === "lid" ? this.kitPanel : null; }
+
+  /** Raise the quarry's lid in a stage (`present` with the target's card,
+   *  or `deny`); returns its state, which kits/act.mjs carries on. */
+  openLid({ stage = null, card = null } = {}) {
+    if (this.model?.readonly || this.model?.folded) return null;
+    this.fs.open = false; this.peek = null;
+    this.kitPanel = { panel: "lid", strike: null, fresh: true, at: Date.now(), stage, card };
+    this.open.drawer = "kit";
+    this.render();
+    return this.kitPanel;
+  }
 
   /** A beat played from a press rather than a change of state (Flurry). */
   beat(name) { D.kitBeat(this.root, name); }
