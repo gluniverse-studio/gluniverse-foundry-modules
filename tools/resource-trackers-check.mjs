@@ -387,7 +387,7 @@ section("delve conversion");
   check("a pool holds its resource's current stage", t.name === "Torches · Guttering" && t.size === 6 && t.count === 5 && t.discard === 2 && t.current === 3, JSON.stringify(t));
   check("an ended resource is named for its end and is empty", c.name === "Corruption · Beyond Saving" && c.current === 0 && c.size === 8, JSON.stringify(c));
   check("a hidden resource stays hidden from players", c.visibleToPlayers === false && t.visibleToPlayers === true);
-  check("a one-stage resource keeps its own name; its count is clamped to the pool", r.name === "Rations" && r.current === 4, JSON.stringify(r));
+  check("a one-stage resource keeps its own name, and the dice the GM nudged above its stage", r.name === "Rations" && r.current === 9 && r.count === 9, JSON.stringify(r));
   check("no pool is opened to players by the conversion", pools.every((p) => p.playerRoll === false));
   check("every pool is a valid tracker as created", pools.every((p) => {
     const made = M.makeNewTracker("pool", p, []);

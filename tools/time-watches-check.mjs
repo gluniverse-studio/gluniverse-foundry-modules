@@ -88,7 +88,8 @@ for (const [s, n] of pos) {
 if (WATCHES[M.decompose(-at(1)).watchIndex].key !== "midnight") fail("23:00 the day before the epoch is not Midnight");
 
 /* ---- 3. next Watch and the steps ---- */
-for (const [s, want] of [[at(1, 50), at(2)], [at(2), at(6)], [at(21, 50), at(22)], [at(22), at(26)], [at(23), at(26)], [at(13), at(14)]]) {
+for (const [s, want] of [[at(1, 50), at(2)], [at(2), at(6)], [at(21, 50), at(22)], [at(22), at(26)], [at(23), at(26)], [at(13), at(14)],
+  [at(1, 56), at(2)], [at(12, 3), at(14)], [at(9, 59) + 30, at(10)]]) {
   const got = s + M.secondsToNextWatch(s);
   if (Math.abs(got - want) > 0) fail(`next Watch from ${M.formatClock(M.decompose(s))} lands at ${got / 3600}h, expected ${want / 3600}h`);
 }
@@ -125,7 +126,7 @@ if (TimeEngine.watchNames.join() !== DEFAULT_WATCH_NAMES.join()) fail("a four-na
 
 /* ---- 5. the old shift names: dropped once, the GM told only when they were custom ---- */
 const { migrateToWatches, hasCustomShiftNames } = await imp(CT + "watch-migration.js");
-const keys = { shiftNames: SETTINGS.shiftNames, weatherCadencePeriod: SETTINGS.weatherCadencePeriod };
+const keys = { shiftNames: SETTINGS.shiftNames, weatherCadencePeriod: SETTINGS.weatherCadencePeriod, delving: SETTINGS.delving };
 async function run(store, { activeGM = true } = {}) {
   const log = { notices: 0, reseeds: 0, writes: [] };
   const io = {
@@ -153,6 +154,15 @@ if (r.log.writes.length || r.log.notices || r.log.reseeds) fail(`a world with no
 r = await run(new Map([[keys.shiftNames, ["Owl", "Lark", "Sun", "Ember"]]]), { activeGM: false });
 if (r.log.writes.length || r.log.notices) fail("a client that is not the active GM migrated");
 if (hasCustomShiftNames(["Night Watch", "", "Day Watch", "Dusk Watch"])) fail("a blank old name counts as custom");
+// A world upgraded mid-delve: Delving had suspended the weather walk; it is re-seeded once and the flag cleared.
+r = await run(new Map([[keys.delving, { active: true, resources: [{ name: "Torches" }] }], [keys.weatherCadencePeriod, "day"]]));
+if (r.log.reseeds !== 1) fail(`a live delve at the upgrade re-seeded the weather ${r.log.reseeds} times, expected once`);
+if (r.store.get(keys.delving).active !== false || r.store.get(keys.delving).resources?.length !== 1) fail("the live delve flag was not cleared, or its resources were touched");
+if (r.second.delve) fail("the live-delve re-seed ran twice");
+r = await run(new Map([[keys.delving, { active: true }], [keys.weatherCadencePeriod, "shift"]]));
+if (r.log.reseeds !== 1) fail(`a live delve with a six-hour cadence re-seeded the weather ${r.log.reseeds} times, expected once`);
+r = await run(new Map([[keys.delving, {}]]));
+if (r.log.writes.length || r.log.reseeds) fail("a world with no live delve was written to");
 
 /* ---- 6. worldTime is never written by the migration ---- */
 const mig = src(CT + "watch-migration.js").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");

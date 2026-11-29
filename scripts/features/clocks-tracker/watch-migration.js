@@ -11,6 +11,11 @@
  *     to now, so the different period length is not read as a backlog of
  *     missed steps.
  *
+ *   · `ct.delving` still `active`: Delving (removed, ADR 0017) suspended the
+ *     weather walk while a delve was live and re-seeded it when the delve ended.
+ *     A world upgraded mid-delve gets that re-seed once, and the stale flag is
+ *     cleared, so the walk does not retroactively step for the whole delve.
+ *
  * Only the active GM acts. Each step clears the value it reacts to, which is
  * what makes a second run a no-op. `worldTime` is never touched.
  *
@@ -31,11 +36,11 @@ export function hasCustomShiftNames(old) {
  * @param {(key: string, value: any) => Promise} io.set
  * @param {(names: string[]) => void} io.notify  tell the GM their old names were dropped
  * @param {() => Promise} io.reseedWeather       re-seed the weather walk's period counters
- * @param {{ shiftNames: string, weatherCadencePeriod: string }} io.keys
- * @returns {Promise<{ names: boolean, notified: boolean, cadence: boolean }>} what was written
+ * @param {{ shiftNames: string, weatherCadencePeriod: string, delving?: string }} io.keys
+ * @returns {Promise<{ names: boolean, notified: boolean, cadence: boolean, delve: boolean }>} what was written
  */
 export async function migrateToWatches({ isActiveGM, get, set, notify, reseedWeather, keys }) {
-  const done = { names: false, notified: false, cadence: false };
+  const done = { names: false, notified: false, cadence: false, delve: false };
   if (!isActiveGM()) return done;
   const read = (k) => { try { return get(k); } catch { return undefined; } };
 
@@ -51,6 +56,13 @@ export async function migrateToWatches({ isActiveGM, get, set, notify, reseedWea
     await set(keys.weatherCadencePeriod, "watch");
     await reseedWeather();
     done.cadence = true;
+  }
+
+  const delve = keys.delving ? read(keys.delving) : undefined;
+  if (delve && typeof delve === "object" && delve.active) {
+    if (!done.cadence) await reseedWeather();
+    await set(keys.delving, { ...delve, active: false });
+    done.delve = true;
   }
   return done;
 }

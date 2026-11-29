@@ -114,7 +114,7 @@ async function runWatchMigration() {
         old: old.filter(Boolean).join(", "), names: TimeEngine.watchNames.join(", ")
       }), { permanent: true }),
       reseedWeather: () => WeatherEngine.reseedCadence(),
-      keys: { shiftNames: SETTINGS.shiftNames, weatherCadencePeriod: SETTINGS.weatherCadencePeriod }
+      keys: { shiftNames: SETTINGS.shiftNames, weatherCadencePeriod: SETTINGS.weatherCadencePeriod, delving: SETTINGS.delving }
     });
   } catch (err) {
     console.warn(`${MODULE_ID} | the move to six Watches did not finish`, err);

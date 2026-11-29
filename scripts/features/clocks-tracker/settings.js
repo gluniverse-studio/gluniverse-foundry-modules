@@ -261,9 +261,10 @@ export function registerSettings() {
 
   // The old delve config, kept registered only so the one-time conversion of its
   // resources into Resource Trackers pools can read it (trackers/delve-conversion.js).
-  // No default: a world that never stored one has nothing to convert.
+  // An empty default: a world that never stored one has nothing to convert, and
+  // the import from the standalone module (core/migration.mjs) still reads {} as unset.
   game.settings.register(MODULE_ID, SETTINGS.delving, {
-    scope: "world", config: false, type: Object, default: null
+    scope: "world", config: false, type: Object, default: {}
   });
 
   // Set once the delve resources have been converted, so it never runs twice.

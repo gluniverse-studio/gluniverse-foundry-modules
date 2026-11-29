@@ -128,6 +128,16 @@ once and hard, and stops: a short hitstop on contact, the Socket and the dial re
 a flash and a ring off the rim, one small bounce at most, then a snap into place. No
 wandering tumble on the way in; the tumble belongs to the throw.
 
+The approved preview's numbers, first die to sixth (each hits harder as the clock
+fills): it pops in large over its Socket (90 ms), holds 130 → 220 ms, falls in 85 ms on
+a cubic ease-in; hitstop 50 → 100 ms with the Socket and segment struck paper; the dial
+compresses 3.5 → 7.5 % and shoves 1.5 → 4 px, then one overshoot over 300 ms; the HUD
+shakes 1.4 → 7.6 px, decaying over 320 ms; a ring off the Socket (a second in the clock's
+heat from the fourth die, a full-rim shock on the sixth); one 150 ms bounce and a 100 ms
+snap. The Clearing's lift starts 120 ms after the sixth settles. Risky landings take a
+2-frame hitstop, a Socket flash and a small recoil; the Clearing's first contact a
+4-frame hitstop and a cut across the band.
+
 One three.js trap: in r169 a material's `envMapIntensity` is ignored when the
 environment comes from `scene.environment`, so each die material carries its own
 `envMap`.

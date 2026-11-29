@@ -95,10 +95,10 @@ export function snapToStretch(seconds) {
   return Math.round(seconds / SECONDS_PER_STRETCH) * SECONDS_PER_STRETCH;
 }
 
-/** Seconds to advance to reach the start of the next Watch from `seconds`. */
+/** Seconds to advance to reach the start of the strictly next Watch from `seconds`
+    (from any time, on a stretch or not; on a boundary it is a whole Watch). */
 export function secondsToNextWatch(seconds) {
-  const into = mod(snapToStretch(seconds) - WATCH_START_SECONDS, SECONDS_PER_WATCH);
-  return into === 0 ? SECONDS_PER_WATCH : SECONDS_PER_WATCH - into;
+  return SECONDS_PER_WATCH - mod(seconds - WATCH_START_SECONDS, SECONDS_PER_WATCH);
 }
 
 /** Convert a step name (stretch|hour|watch|day) to seconds. */

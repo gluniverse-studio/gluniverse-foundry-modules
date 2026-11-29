@@ -572,7 +572,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   _displaySig(st) {
     const m = st.mission;
     return [
-      st.clock, st.watchIndex, st.stretchInWatch,
+      st.clock, st.watchIndex, st.stretchInWatch, st.watch?.name,
       st.date.weekday, st.date.day, st.date.monthAbbr, st.date.year,
       m.active, m.reached, m.stretchesLeft
     ].join("|");
@@ -764,7 +764,6 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this._setText("[data-season]", st.seasonName);
     this._setText("[data-rem]", this._remText(st));
     this._setText("[data-lightname]", st.watch.lightName);
-    root.querySelector(".hud-root")?.setAttribute("data-watch-light", st.watch.light);
 
     // mission dock button reflects whether a countdown is running (+ live count)
     root.querySelector("[data-missionbtn]")?.classList.toggle("on", st.mission.active);

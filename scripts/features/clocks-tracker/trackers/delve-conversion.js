@@ -38,7 +38,8 @@ export function poolsFromDelve(delve) {
     const index = clamp(toInt(r.stageIndex, 0), 0, Math.max(0, stages.length - 1));
     const stage = stages[index] ?? {};
     const size = clamp(toInt(stage.size, 6), 2, 100);
-    const count = clamp(toInt(stage.count, 6), 1, 50);
+    // Delving let the GM nudge a pool above its stage's count; keep those dice.
+    const count = Math.max(clamp(toInt(stage.count, 6), 1, 50), clamp(toInt(r.current, 0), 0, 50));
     const ended = stages.length > 0 && index === stages.length - 1 && toInt(r.current, 0) <= 0;
     const base = text(r.name) || "Resource";
     const state = ended ? (text(r.endName) || text(stage.name)) : (stages.length > 1 ? text(stage.name) : "");
