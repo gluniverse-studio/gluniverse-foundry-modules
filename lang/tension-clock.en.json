@@ -30,7 +30,6 @@
   "GLTN.chat.secret": "rolled in secret",
   "GLTN.chat.narrate": "No table is linked for this Severity: narrate it.",
 
-  "GLTN.hud.odds": "{n} · {p}%",
   "GLTN.hud.oddsHint": "The chance of a Complication on a Risky roll now",
   "GLTN.hud.then": "Then",
   "GLTN.hud.locked": "Combat",
@@ -40,6 +39,12 @@
   "GLTN.hud.collapseHint": "Double-click to switch the bar / the clock alone",
   "GLTN.hud.eyebrow": "{call} · {dice}",
   "GLTN.hud.eyebrowSingle": "{call} · 1 die, not kept",
+
+  "GLTN.band.eyebrow": "{name} · {call}",
+  "GLTN.band.one": "A 1 came up. Something is on its way.",
+  "GLTN.band.ones": "{n} dice came up 1. Something is on its way.",
+  "GLTN.band.safe": "No 1s. The clock starts again, empty.",
+  "GLTN.band.secret": "Only the GM knows what came up.",
 
   "GLTN.tabs.today": "Today",
   "GLTN.tabs.inDays": "in {n} d",
@@ -83,6 +88,8 @@
 
   "GLTN.settings.secretRoll.name": "Secret roll",
   "GLTN.settings.secretRoll.hint": "Angry's secret roll: every screen sees the dice thrown, but only the GM sees the faces and whether a Complication came. Off: rolls are open and every screen sees the 1s light.",
+  "GLTN.settings.volume.name": "Sound volume",
+  "GLTN.settings.volume.hint": "How loud the Tension Clock's dice are on this device: the hit of a die seating, the throw of a Clearing, the call of a 1. Each player sets their own; 0 is silent. Foundry's Interface volume scales it too.",
   "GLTN.settings.chatLine.name": "Chat line",
   "GLTN.settings.chatLine.hint": "Post one public line per roll once the dice settle (how many dice, Complication or Safe, for now). A Complication's table result is always whispered to the GM.",
   "GLTN.settings.table.trivial.name": "Trivial Complication table",

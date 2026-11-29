@@ -25,7 +25,15 @@ export function registerTensionSettings({ onState = () => {} } = {}) {
     scope: "world", config: true, type: Boolean, default: true
   });
 
-  for (const s of SEVERITIES) {
+  // The clock's sounds, per client: every client plays its own from the beats
+  // it draws (sound.mjs), so each has its own volume. 0 is silent.
+  game.settings.register(SUITE_ID, TN_SETTINGS.volume, {
+    name: "GLTN.settings.volume.name", hint: "GLTN.settings.volume.hint",
+    scope: "client", config: true, type: Number, default: 0.6,
+    range: { min: 0, max: 1, step: 0.05 }
+  });
+
+    for (const s of SEVERITIES) {
     game.settings.register(SUITE_ID, tableSetting(s), {
       name: `GLTN.settings.table.${s}.name`, hint: "GLTN.settings.table.hint",
       scope: "world", config: true, type: String, default: ""

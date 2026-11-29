@@ -31,7 +31,8 @@ export const CALLS = Object.freeze(["risky", "dangerous", "clearing"]);
 export const TN_SETTINGS = Object.freeze({
   state: "tension.state",           // Object (world): the clock, written by the active GM only
   secretRoll: "tension.secretRoll", // Boolean (world): Angry's secret roll (the throw is seen, the faces by the GM)
-  chatLine: "tension.chatLine"      // Boolean (world): post one chat line per roll
+  chatLine: "tension.chatLine",     // Boolean (world): post one chat line per roll
+  volume: "tension.volume"          // Number (client): how loud this client plays the clock's sounds (0 = silent)
 });
 
 /** The world's default RollTable for a Severity (String setting, a RollTable UUID). */
@@ -75,6 +76,29 @@ export const TN_TIMING = Object.freeze({
   clear: 360,       // the dice lift out after a Clearing
   socketWait: 280   // how long a client waits for the event before drawing a new state as it stands
 });
+
+/**
+ * The clock's sounds (assets/tension-clock/sounds/, credited in its CREDITS.md).
+ * `peak` is where a sound's hit lands inside its file, in seconds: the fill
+ * swells for 0.91 s, and it is that moment, not its start, that meets the throw.
+ */
+export const TN_SOUNDS = Object.freeze({
+  seat: Object.freeze({ file: "seat.ogg", peak: 0 }),             // a die seats in its Socket
+  seatHeavy: Object.freeze({ file: "seat-heavy.ogg", peak: 0 }),  // the sixth
+  fill: Object.freeze({ file: "fill.ogg", peak: 0.91 }),          // the Clearing's swell, ending on the throw
+  throw: Object.freeze({ file: "throw.ogg", peak: 0 }),           // six dice across the band
+  roll: Object.freeze({ file: "roll.ogg", peak: 0 }),             // Risky, Dangerous, or one die off an empty clock
+  one: Object.freeze({ file: "one.ogg", peak: 0 }),               // a 1 came up
+  safe: Object.freeze({ file: "safe.ogg", peak: 0 })              // none did
+});
+
+/**
+ * Where the clock's fixed layers stack on the page. The time HUD sits above
+ * Foundry's interface and below its windows (`--z-index-ui` 60, `--z-index-window`
+ * 100); the Clearing's band is drawn under the HUD, the 3D dice over it, and the
+ * small call-out over the dice.
+ */
+export const TN_LAYERS = Object.freeze({ under: 69, hud: 70, dice: 71, over: 72 });
 
 /** Seconds in one segment of each clock (Time Passes). Daily goes to the next Watch instead. */
 export const STRETCH_SECONDS = 600;
