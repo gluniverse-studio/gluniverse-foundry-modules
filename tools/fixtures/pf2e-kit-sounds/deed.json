@@ -1,0 +1,6 @@
+{"name": "deed", "says": "a tight small stamp clicked down", "space": "dry",
+ "layers": [
+  {"sound": "pen/ballpoint", "cut": [0.0, 0.14], "pitch": -4, "fade_out": 0.03, "gain": 0},
+  {"sound": "lock/latch", "pitch": -2, "at": 0.02, "gain": -9},
+  {"source": "sine", "hz": 110, "dur": 0.09, "gain": -14, "decay": 0.08}
+ ]}

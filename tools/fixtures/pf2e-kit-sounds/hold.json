@@ -1,0 +1,6 @@
+{"name": "hold", "says": "a small latch clicking shut as something settles", "space": "dry", "dur": 0.4,
+ "layers": [
+  {"sound": "lock/latch", "pitch": 3, "gain": 0},
+  {"sound": "click/trackpad", "pitch": -2, "at": 0.0, "gain": -6},
+  {"source": "sine", "hz": 88, "dur": 0.12, "at": 0.0, "gain": -14, "decay": 0.1}
+ ]}

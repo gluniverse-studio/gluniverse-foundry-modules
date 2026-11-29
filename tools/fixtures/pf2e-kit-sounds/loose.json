@@ -1,0 +1,28 @@
+{
+ "name": "loose",
+ "says": "a held breath let out softly, a soft falling whoosh of air",
+ "space": "dry",
+ "dur": 0.36,
+ "layers": [
+  {
+   "sound": "whoosh/airy",
+   "pitch": -9,
+   "stretch": 1.5,
+   "lowpass": [
+    2600,
+    700
+   ],
+   "fade_in": 0.02,
+   "fade_out": 0.14,
+   "gain": 0
+  },
+  {
+   "sound": "swipe/hand",
+   "pitch": -6,
+   "lowpass": 2000,
+   "fade_out": 0.14,
+   "gain": -12,
+   "at": 0.03
+  }
+ ]
+}

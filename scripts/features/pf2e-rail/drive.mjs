@@ -13,6 +13,8 @@ import { scaledMs } from "../../core/theme.mjs";
 import { cssZoom } from "../../core/util.mjs";
 import { RACK, RELOAD, rackPage, rackStep } from "./kits/breech.mjs";
 import { kitLength } from "./kits/moments.mjs";
+import { HOLD } from "./kits/hold.mjs";
+import { DEED_HERO } from "./kits/deed.mjs";
 
 const frac = (v, max) => (max > 0 ? Math.max(0, Math.min(1, v / max)) : 0);
 
@@ -679,6 +681,44 @@ export function breechHero(root, { wait = 0, ms = 920 } = {}) {
   return hero;
 }
 
+/* ── class kits: Aim's tag (kits/hold.mjs, kits/view.mjs AIMTAG) ──── */
+
+const holdOf = (root) => root?.querySelector?.("[data-hold]") ?? null;
+
+/** Put the drawn hold in a stage (kits/hold.mjs HOLD_STAGES). */
+export function holdStage(root, stage) {
+  const h = holdOf(root);
+  if (!h) return false;
+  h.dataset.stage = stage;
+  return true;
+}
+
+/** PF2e did not mark anything: the tag shakes and goes. Resolves when it
+ *  is gone. */
+export function holdRefused(root) {
+  const h = holdOf(root);
+  if (!h) return Promise.resolve();
+  const ms = token(root, "--gl-d-move", 420);
+  h.classList.add("is-refused");
+  return new Promise((done) => setTimeout(done, ms));
+}
+
+/** A kit's hero beat (kits/deed.mjs): `html` (kits/view.mjs DEEDHERO) is
+ *  laid over the gauge for one length and taken away; the press it folds
+ *  into takes its small beat as it lands. Returns its length in ms, or 0
+ *  where there is no gauge. */
+export function kitHero(root, html, { beat = "cut" } = {}) {
+  const bar = root?.querySelector?.("[data-kitbar]");
+  if (!bar) return 0;
+  const ms = token(root, DEED_HERO.length, DEED_HERO.fallback);
+  bar.parentElement.querySelector(".gph-kherow")?.remove();
+  bar.insertAdjacentHTML("afterend", html);
+  const el = bar.nextElementSibling;
+  setTimeout(() => kitBeat(root, beat), ms * DEED_HERO.fold);
+  setTimeout(() => el.remove(), ms + 60);
+  return ms;
+}
+
 /** A class kit's beat (kits/moments.mjs): the gauge takes `is-<beat>` for
  *  one play of its CSS animation; a form change also turns the wheel on the
  *  strike row. Replayed from the start when the same beat comes again.
@@ -700,6 +740,15 @@ export function kitBeat(root, beat) {
     if (!hold) el.addEventListener("animationend", () => el.classList.remove(cls), { once: true });
     setTimeout(() => el.classList.remove(cls), hold || token(root, "--gl-d-cinematic", 900) * 2);
   };
+  /* Aim while its tag stands presented: the commit, on the tag (kits/hold.mjs
+     HOLD). The gauge's lens takes the face when it lands. */
+  const hold = holdOf(root);
+  if (beat === "aim" && hold?.dataset.stage === "present") {
+    hold.style.setProperty("--gph-hsnap", String(HOLD.snap));
+    hold.dataset.stage = "hold";
+    play(hold, ms * 1.2 + 50);
+    return { long: true, ms, wait: 0 };
+  }
   if (beat === "load" && panel?.dataset.stage === "feed") {
     const wait = breechWait(root);
     panel.style.setProperty("--gph-klock", String(RELOAD.lock));

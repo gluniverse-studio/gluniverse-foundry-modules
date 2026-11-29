@@ -1,0 +1,6 @@
+{"name": "stamp", "says": "a rubber stamp pressed hard onto paper, a dry thump", "space": "dry", "dur": 0.3,
+ "layers": [
+  {"sound": "tick/wood", "pitch": -9, "gain": 0},
+  {"sound": "pen/ballpoint", "cut": [0.0, 0.1], "pitch": -8, "gain": -8},
+  {"source": "sine", "hz": 75, "dur": 0.16, "gain": -8, "decay": 0.12}
+ ]}
