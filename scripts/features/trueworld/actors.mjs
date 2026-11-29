@@ -32,6 +32,7 @@ import {
   resolveOvernightRest,
 } from "./rules.mjs";
 import { readDials } from "./settings.mjs";
+import { applyPcCombatSynthetics } from "./pc-automation.mjs";
 
 const t = (key, data) => (data ? game.i18n.format(key, data) : game.i18n.localize(key));
 
@@ -434,6 +435,11 @@ function prepareDerivedWrapper(wrapped, ...args) {
     applyPcPreparation(this);
   } catch (error) {
     warn("trueworld | PC preparation failed", error);
+  }
+  try {
+    applyPcCombatSynthetics(this);
+  } catch (error) {
+    warn("trueworld | PC combat synthetics failed", error);
   }
   return res;
 }

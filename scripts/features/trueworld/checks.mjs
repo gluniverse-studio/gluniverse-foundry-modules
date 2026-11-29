@@ -27,6 +27,8 @@ import {
   triggersIncapacitation,
 } from "./rules.mjs";
 import { readDials } from "./settings.mjs";
+import { TREAT_RANK_OPTION } from "./pc-automation.mjs";
+import { cantripStepsToRemove, removeHeighteningSteps, shiftFlat, treatWoundsRankFromDc } from "./pc-rules.mjs";
 
 const t = (key) => globalThis.game?.i18n?.localize?.(key) ?? key;
 
@@ -142,6 +144,10 @@ export function applyWorldLadderDCs(_check, context) {
     if (context.dc.value in map) {
       context.dc.value = map[context.dc.value];
       context.twDcConverted = true;
+      // Tag the rank so the Treat Wounds healing message (which copies these flags) reads it back.
+      const tag = `${TREAT_RANK_OPTION}${treatWoundsRankFromDc(context.dc.value)}`;
+      if (context.options instanceof Set) context.options.add(tag);
+      else if (Array.isArray(context.options)) context.options.push(tag);
       return true;
     }
   }
@@ -328,15 +334,34 @@ export function transformSpellDamageResult(spell, result, opts = {}) {
       }));
   }
 
-  const conv = convertLiveSpellDamage({
-    slug,
-    rank,
-    actions,
-    mode,
-    actorType,
-    actorLevel: actor ? actorLevel(actor) : 2 * rank,
-    instances: rawInstances,
-  });
+  // §7.1 self-only spell riders (Unleash Psyche, Sorcerous Potency) are final Trueworld values:
+  // they are lifted out before Branch 2 scaling and added back after, never scaled twice.
+  const pcPath = readDials().pcRules && actorType === "character";
+  const riderTotal = pcPath ? selfSpellRiderTotal(result) : 0;
+  if (riderTotal && rawInstances[0]) {
+    rawInstances[0] = { ...rawInstances[0], formula: shiftFlat(rawInstances[0].formula, -riderTotal) };
+  }
+
+  const conv =
+    pcPath && isUnampedCantrip(spell)
+      ? { branch: "cantrip", instances: unampedCantripInstances(spell, rawInstances, rank) }
+      : convertLiveSpellDamage({
+          slug,
+          rank,
+          actions,
+          mode,
+          actorType,
+          actorLevel: actor ? actorLevel(actor) : 2 * rank,
+          instances: rawInstances,
+        });
+
+  if (riderTotal) {
+    if (Array.isArray(conv.instances) && conv.instances.length) {
+      conv.instances = conv.instances.map((ci, idx) => (idx === 0 ? { ...ci, formula: shiftFlat(ci.formula, riderTotal) } : ci));
+    } else if (conv.formula) {
+      conv.formula = shiftFlat(conv.formula, riderTotal);
+    }
+  }
 
   let convertedInstances = null;
   let convertedFormula = null;
@@ -389,6 +414,40 @@ export function transformSpellDamageResult(spell, result, opts = {}) {
   result._twConverted = true;
   result._twBranch = conv.branch;
   return result;
+}
+
+const SELF_RIDER_RE = /unleash-psyche|sorcerous-potency/;
+
+/** Sum of the enabled self-only spell-rider status bonuses PF2e folded into a spell's damage. */
+export function selfSpellRiderTotal(result) {
+  const mods = result?.template?.modifiers ?? [];
+  let total = 0;
+  for (const m of mods) {
+    if (!m || m.enabled === false || m.ignored) continue;
+    const hay = `${m.slug ?? ""} ${m.rule?.item?.slug ?? ""}`;
+    if (SELF_RIDER_RE.test(hay)) total += Math.trunc(Number(m.modifier) || 0);
+  }
+  return total;
+}
+
+/** Unamped cantrips keep their base dice and heighten one step at Ranks 3, 5, 7, 9 only. */
+export function isUnampedCantrip(spell) {
+  const traits = spell?.system?.traits?.value ?? [];
+  const tags = spell?.system?.traits?.otherTags ?? [];
+  const cantrip = spell?.isCantrip ?? traits.includes("cantrip");
+  return !!cantrip && !traits.includes("focus") && !tags.includes("amped");
+}
+
+export function unampedCantripInstances(spell, rawInstances, castRank) {
+  const h = spell?.system?.heightening;
+  if (h?.type !== "interval" || !h.damage) return rawInstances.map((i) => ({ ...i }));
+  const steps = cantripStepsToRemove(castRank, { baseRank: Number(spell.baseRank ?? spell.system?.level?.value ?? 1), interval: h.interval });
+  const entries = Object.entries(spell.system?.damage ?? {});
+  return rawInstances.map((inst, idx) => {
+    const entry = entries.find(([, d]) => d?.type === inst.type) ?? entries[idx] ?? null;
+    const increment = entry ? h.damage[entry[0]] : null;
+    return { ...inst, formula: increment ? removeHeighteningSteps(inst.formula, increment, steps) : inst.formula };
+  });
 }
 
 async function spellGetDamageWrapper(wrapped, opts = {}) {

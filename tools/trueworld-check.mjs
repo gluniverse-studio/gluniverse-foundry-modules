@@ -14,6 +14,9 @@
  *   7. Deterministic v1 Snapshot Undo (50-event cap, external-edit stateRev guard, downstream notice)
  *   8. Check.roll wrapper (Scoped Assurance & Tier-Gated Incapacitation)
  *   9. CSS Ink-and-Signal contract, i18n key resolution, view XSS escaping, purity & module.json
+ *  10. PC rules automation (§1.2/§1.4/§1.5/§1.6/§7.1): LvT substitution on PF2e 8.7.0 pack formulas,
+ *      the rule-element override table, martial caps, class tables, Treat Wounds, healing items,
+ *      cantrips, Battle Forms, shields, the glue against PF2e-shaped classes and bundle pins
  */
 
 import { readFileSync, readdirSync, existsSync } from "node:fs";
@@ -1809,7 +1812,7 @@ for (const [family, keys] of Object.entries(V.DYNAMIC_KEYS ?? {})) {
 
 // Purity, suite rules & module.json
 {
-  for (const f of ["constants.mjs", "rules.mjs", "view.mjs"]) {
+  for (const f of ["constants.mjs", "rules.mjs", "pc-rules.mjs", "view.mjs"]) {
     const src = read(`${FEATURE}/${f}`).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
     ok(`${f} is pure`, !/\b(game|canvas|foundry|ui|Hooks|CONFIG|document|window|fromUuid|fromUuidSync)\b\s*[.?([]/.test(src));
   }
@@ -1836,10 +1839,813 @@ for (const [family, keys] of Object.entries(V.DYNAMIC_KEYS ?? {})) {
   }
 }
 
+/* ═══ 10. PC Rules Automation (§1.2 · §1.4 · §1.5 · §1.6 · §7.1) — PF2e 8.7.0 shapes ═══ */
+
+const PR = await imp(`${FEATURE}/pc-rules.mjs`);
+const PC = await imp(`${FEATURE}/pc-automation.mjs`);
+
+// ── 10a. §1.2 LvT / Half-LvT substitution on the formula shapes PF2e 8.7.0's packs actually ship ──
+{
+  const sub = (f, o = {}) => PR.substituteLevelTokens(f, { level: 10, originLevel: 20, ...o });
+  // Lv 10: LvT 4, Half-LvT 2. Origin Lv 20: LvT 8, Half-LvT 4.
+  same("LvT heritage max(1,floor(L/2))", sub("max(1,floor(@actor.level/2))"), "2");
+  same("LvT max(floor(L/2),1)", sub("max(floor(@actor.level/2),1)"), "2");
+  same("LvT floor(L / 2) spaced", sub("floor(@actor.level / 2)"), "2");
+  same("LvT ceil(L/2)", sub("ceil(@actor.level/2)*8"), "2*8");
+  same("LvT bare level", sub("@actor.level"), "4");
+  same("LvT level + 3", sub("@actor.level + 3"), "4 + 3");
+  same("LvT 2*level", sub("2*@actor.level"), "2*4");
+  same("LvT instinct-style 3 + half", sub("3 + floor(@actor.level / 2)"), "3 + 2");
+  same("LvT Rage Temp HP level + Con", sub("@actor.level + @actor.abilities.con.mod"), "4 + @actor.abilities.con.mod");
+  same("LvT system path", sub("@actor.system.details.level.value + 1"), "4 + 1");
+  same("LvT unary minus healing penalty", sub("-@actor.level*@actor.conditions.cursebound.value"), "-4*@actor.conditions.cursebound.value");
+  same("LvT Champion's Resistance origin", sub("@item.origin.level+2"), "8+2");
+  same("LvT Amulet's Abeyance origin", sub("2 + @item.origin.level"), "2 + 8");
+  same("LvT gate untouched (ternary/gte)", sub("ternary(gte(@actor.level,15),15,ternary(gte(@actor.level,10),10,5))"), "ternary(gte(@actor.level,15),15,ternary(gte(@actor.level,10),10,5))");
+  same("LvT match/btwn gate untouched", sub("match(when(btwn(@actor.level, 8, 10), 4), when(gte(@actor.level, 15), 8))"), "match(when(btwn(@actor.level, 8, 10), 4), when(gte(@actor.level, 15), 8))");
+  same("LvT /4 step untouched", sub("min(floor(@actor.level/4),5)"), "min(floor(@actor.level/4),5)");
+  same("LvT (L-1)/4 step untouched", sub("floor((@actor.level -1)/4)"), "floor((@actor.level -1)/4)");
+  same("LvT (L)/3 untouched", sub("(@actor.level)/3"), "(@actor.level)/3");
+  same("LvT nested (L-6)/2 untouched", sub("10 + (ceil((@actor.level - 6)/2) * 5)"), "10 + (ceil((@actor.level - 6)/2) * 5)");
+  same("LvT level/selection untouched", sub("floor(@actor.level/@item.flags.system.rulesSelections.outcome) + 1"), "floor(@actor.level/@item.flags.system.rulesSelections.outcome) + 1");
+  same("LvT @item.level only when opted in", sub("@actor.level + @item.level", { itemLevel: 10 }), "4 + @item.level");
+  same("LvT @item.level opted in (Thermal Nimbus)", sub("@actor.level + @item.level", { itemLevel: 10, includeItemLevel: true }), "4 + 4");
+  same("LvT numbers pass through", PR.substituteLevelTokens(5, { level: 10 }), 5);
+  // §1.2 table: LvT 1..8 / Half-LvT 1..4 across Lv 1..20
+  for (const [L, lv, half] of [[1, 1, 1], [2, 1, 1], [3, 2, 1], [5, 2, 1], [6, 3, 1], [8, 4, 2], [10, 4, 2], [11, 5, 2], [13, 6, 3], [16, 7, 3], [18, 8, 4], [20, 8, 4]]) {
+    same(`LvT bare @Lv${L}`, PR.substituteLevelTokens("@actor.level", { level: L }), String(lv));
+    same(`Half-LvT @Lv${L}`, PR.substituteLevelTokens("floor(@actor.level/2)", { level: L }), String(half));
+  }
+}
+
+// ── 10b. Rule-element override table driven by PF2e 8.7.0 pack JSON (exact rules copied from the packs) ──
+{
+  const pc = (o) => ({ actorType: "character", level: 10, features: new Set(), selections: {}, predicate: [], selectors: [], ...o });
+  const ws = { hideIfDisabled: true, key: "FlatModifier", label: "PF2E.WeaponSpecialization", predicate: [{ gte: ["item:proficiency:rank", 2] }], selector: ["unarmed-damage", "weapon-damage"], slug: "weapon-specialization", value: 2 };
+  const wsM = { key: "AdjustModifier", mode: "upgrade", predicate: ["item:proficiency:rank:3"], priority: 0, selectors: ["unarmed-damage", "weapon-damage"], slug: "weapon-specialization", value: 3 };
+  const wsL = { ...wsM, predicate: ["item:proficiency:rank:4"], value: 4 };
+  const gws = { key: "AdjustModifier", mode: "multiply", relabel: "PF2E.GreaterWeaponSpecialization", selectors: ["unarmed-damage", "weapon-damage"], slug: "weapon-specialization", value: 2 };
+  const fromRule = (rule, item = {}, extra = {}) =>
+    PR.ruleOverride(pc({ itemSlug: item.slug ?? "", key: rule.key, slug: rule.slug ?? null, path: rule.path ?? "", selectors: [rule.selectors ?? rule.selector ?? []].flat(), mode: rule.mode ?? null, property: rule.property ?? null, predicate: rule.predicate ?? [], field: extra.field ?? "value", value: extra.value ?? rule.value, ...extra }));
+
+  same("WS Expert +1", fromRule(ws, { slug: "weapon-specialization" }), 1);
+  same("WS Master +2", fromRule(wsM, { slug: "weapon-specialization" }), 2);
+  same("WS Legendary +3", fromRule(wsL, { slug: "weapon-specialization" }), 3);
+  same("WS Greater Expert +2", fromRule(ws, { slug: "weapon-specialization" }, { features: new Set(["greater-weapon-specialization"]) }), 2);
+  same("WS Greater Master +3", fromRule(wsM, { slug: "weapon-specialization" }, { features: new Set(["greater-weapon-specialization"]) }), 3);
+  same("WS Greater Legendary +4", fromRule(wsL, { slug: "weapon-specialization" }, { features: new Set(["greater-weapon-specialization-barbarian"]) }), 4);
+  same("WS Greater x2 neutralised", fromRule(gws, { slug: "greater-weapon-specialization" }), 1);
+  same("WS Psychic variant same table", fromRule(wsL, { slug: "psychic-weapon-specialization" }), 3);
+  for (const [r, plain, greater] of [[0, 0, 0], [1, 0, 0], [2, 1, 2], [3, 2, 3], [4, 3, 4]]) {
+    same(`WS table rank ${r}`, PR.weaponSpecializationValue(r), plain);
+    same(`WS table rank ${r} greater`, PR.weaponSpecializationValue(r, { greater: true }), greater);
+  }
+
+  const rage = { hideIfDisabled: true, key: "FlatModifier", predicate: ["self:effect:rage", { or: [{ not: "item:ranged" }, { and: ["feat:raging-thrower", "item:thrown"] }] }], selector: "strike-damage", slug: "rage", value: 2 };
+  const rageAgile = { key: "AdjustModifier", mode: "multiply", predicate: ["item:trait:agile"], priority: 95, selector: "strike-damage", slug: "rage", value: 0.5 };
+  const furyWs = { key: "AdjustModifier", mode: "upgrade", predicate: ["class:barbarian", { gte: ["self:level", 7] }], selector: "strike-damage", slug: "rage", value: 7 };
+  const giantBase = { key: "AdjustModifier", mode: "upgrade", predicate: [{ or: ["class:barbarian", "feat:instinct-ability"] }, "item:oversized"], selector: "strike-damage", slug: "rage", value: 6 };
+  const giantGws = { key: "AdjustModifier", mode: "upgrade", predicate: ["class:barbarian", "feature:greater-weapon-specialization", "item:oversized"], selector: "strike-damage", slug: "rage", value: 18 };
+  same("Rage base Lv1 +2", fromRule(rage, { slug: "rage" }, { level: 1 }), 2);
+  same("Rage Fury WS Lv7 +4", fromRule(furyWs, { slug: "fury-instinct" }, { level: 7 }), 4);
+  same("Rage Lv15 GWS +6", fromRule(furyWs, { slug: "fury-instinct" }, { level: 15, features: new Set(["greater-weapon-specialization-barbarian"]) }), 6);
+  same("Rage Giant Lv1 +4", fromRule(giantBase, { slug: "giant-instinct" }, { level: 1 }), 4);
+  same("Rage Giant Lv7 +6", fromRule(giantBase, { slug: "giant-instinct" }, { level: 7 }), 6);
+  same("Rage Giant GWS +9", fromRule(giantGws, { slug: "giant-instinct" }, { level: 15, features: new Set(["greater-weapon-specialization-barbarian"]) }), 9);
+  same("Rage agile halving left to PF2e", fromRule(rageAgile, { slug: "rage" }), undefined);
+
+  const instinct = { key: "ActiveEffectLike", mode: "override", path: "flags.system.ragingResistance", value: "3 + @actor.abilities.con.mod" };
+  const juggernaut = { key: "ActiveEffectLike", mode: "upgrade", path: "flags.system.ragingResistance", predicate: ["feat:unstoppable-juggernaut"], priority: 55, value: "8 + @actor.abilities.con.mod" };
+  same("Instinct Res Lv1 2+Half-LvT", fromRule(instinct, { slug: "instinct" }, { level: 1 }), 3);
+  same("Instinct Res Lv20 2+Half-LvT", fromRule(instinct, { slug: "instinct" }, { level: 20 }), 6);
+  same("Juggernaut upgrade untouched", fromRule(juggernaut, { slug: "instinct" }), undefined);
+
+  const rageTemp = { key: "ActiveEffectLike", mode: "upgrade", path: "flags.system.rageTempHP", phase: "beforeDerived", value: "@actor.level + @actor.abilities.con.mod" };
+  same("Rage Temp HP LvT + Con", fromRule(rageTemp, { slug: "effect-rage" }, { level: 10 }), "4 + @actor.abilities.con.mod");
+  const vigor = { key: "TempHP", predicate: ["self:effect:rage"], value: "floor(@actor.level/@item.flags.system.rulesSelections.outcome) + @actor.abilities.con.mod" };
+  same("Renewed Vigor Half-LvT + Con", fromRule(vigor, { slug: "effect-renewed-vigor" }, { level: 10, con: 4, selections: { outcome: 2 } }), 6);
+  same("Renewed Vigor full-level choice LvT + Con", fromRule(vigor, { slug: "effect-renewed-vigor" }, { level: 10, con: 4, selections: { outcome: 1 } }), 8);
+
+  const precFlat = { damageCategory: "precision", key: "FlatModifier", selector: "strike-damage", slug: "precise-strike", value: "@actor.flags.system.swashbuckler.preciseStrike" };
+  const precDice = { category: "precision", diceNumber: "@actor.flags.system.swashbuckler.preciseStrike", dieSize: "d6", key: "DamageDice", predicate: ["finisher"], selector: "strike-damage", slug: "finisher" };
+  for (const [L, flat, dice] of [[1, 1, 2], [5, 1, 3], [9, 2, 4], [13, 3, 5], [17, 3, 5], [20, 3, 5]]) {
+    same(`Precise Strike flat Lv${L}`, fromRule(precFlat, { slug: "precise-strike" }, { level: L }), flat);
+    same(`Finisher dice Lv${L}`, fromRule(precDice, { slug: "precise-strike" }, { level: L, field: "diceNumber", value: precDice.diceNumber }), dice);
+  }
+  const strat = { category: "precision", diceNumber: "floor((@actor.level+3)/4)", dieSize: "d6", key: "DamageDice", predicate: ["check:substitution:devise-a-stratagem"], selector: "strike-damage" };
+  for (const [L, d] of [[1, 1], [5, 2], [9, 3], [13, 4], [17, 4], [20, 4]]) same(`Strategic Strike Lv${L}`, fromRule(strat, { slug: "strategic-strike" }, { level: L, field: "diceNumber", value: strat.diceNumber }), d);
+  for (const [L, d] of [[1, 1], [5, 2], [11, 3], [17, 4]]) same(`Sneak Attack Lv${L} (= vanilla)`, PR.sneakAttackDice(L), d);
+  for (const [L, d] of [[1, 1], [11, 2], [19, 3]]) same(`Precision Edge Lv${L}`, PR.precisionEdgeDice(L), d);
+
+  const empower = { key: "FlatModifier", predicate: ["implements-empowerment"], selector: "strike-damage", value: "@weapon.system.damage.dice * 2" };
+  same("Implement's Empowerment +1/die max 3", fromRule(empower, { slug: "implements-empowerment" }), "min(3, @weapon.system.damage.dice)");
+  for (const [d, v] of [[1, 1], [2, 2], [3, 3], [4, 3]]) same(`Empowerment table ${d}`, PR.implementsEmpowerment(d), v);
+
+  const blastAlt = { key: "DamageAlteration", mode: "override", predicate: ["class:kineticist"], property: "dice-number", selectors: ["elemental-blast-damage"], slug: "base", value: "max(1 + floor((@actor.level - 1) / 4), 1)" };
+  for (const [L, d, flat] of [[1, 1, 0], [4, 1, 0], [5, 2, 0], [9, 3, 0], [12, 3, 0], [13, 3, 3], [16, 3, 3], [17, 3, 6], [20, 3, 6]]) {
+    same(`Elemental Blast dice Lv${L}`, fromRule(blastAlt, { slug: "elemental-blast" }, { level: L }), d);
+    same(`Elemental Blast flat Lv${L}`, PR.elementalBlast(L).flat, flat);
+  }
+
+  const overdrive = { hideIfDisabled: true, key: "FlatModifier", predicate: [{ or: ["overdrive:critical-success", "overdrive:success"] }], selector: "strike-damage", slug: "overdrive", value: "@actor.flags.system.overdriveBaseDamage+ternary(gte(@item.origin.level,15), 3, ternary(gte(@item.origin.level,7), 2, ternary(gte(@item.origin.level,3),1,0)))" };
+  for (const [L, s, c] of [[1, 1, 2], [7, 2, 4], [15, 3, 6]]) {
+    same(`Overdrive Lv${L} success`, fromRule(overdrive, { slug: "effect-overdrive" }, { originLevel: L, selections: { baseDamage: "success" } }), s);
+    same(`Overdrive Lv${L} crit`, fromRule(overdrive, { slug: "effect-overdrive" }, { originLevel: L, selections: { baseDamage: "critical-success" } }), c);
+  }
+
+  const psyche = { key: "FlatModifier", predicate: ["unleash-psyche-damage"], selector: ["spell-damage"], type: "status", value: "2*@spell.level" };
+  same("Unleash Psyche +1×Rank (max 10)", fromRule(psyche, { slug: "effect-unleash-psyche" }), "min(10, @spell.level)");
+  const potency = { key: "FlatModifier", phase: "afterDerived", predicate: ["item:spell-slot", "sorcerous-potency"], selector: ["spell-damage", "spell-healing"], type: "status", value: "@spell.level" };
+  same("Sorcerous Potency +1 per 2 ranks", fromRule(potency, { slug: "sorcerous-potency" }), "max(1, floor(@spell.level / 2))");
+  for (const [r, u, s] of [[1, 1, 1], [2, 2, 1], [5, 5, 2], [10, 10, 5]]) {
+    same(`Unleash Psyche R${r}`, PR.unleashPsyche(r), u);
+    same(`Sorcerous Potency R${r}`, PR.sorcerousPotency(r), s);
+  }
+
+  // PF2e 8.7.0 Fortissimo: one AdjustModifier over ac/saving-throw/attack-roll/damage/… — never rewritten here
+  const fortissimo = { key: "AdjustModifier", mode: "upgrade", selectors: ["ac", "saving-throw", "attack-roll", "damage", "athletics"], value: "@item.flags.system.rulesSelections.fortissimoBonus" };
+  same("Fortissimo rule left whole (attack/AC/saves keep +3)", fromRule(fortissimo, { slug: "spell-effect-fortissimo-composition" }), undefined);
+  same("evalArithmetic 8+2", PR.evalArithmetic("8+2"), 10);
+  same("evalArithmetic min/floor", PR.evalArithmetic("min(3, floor(7 / 2))"), 3);
+  same("evalArithmetic leaves @ formulas", PR.evalArithmetic("4 + @actor.abilities.con.mod"), "4 + @actor.abilities.con.mod");
+  same("evalArithmetic refuses identifiers", PR.evalArithmetic("process.exit(1)"), "process.exit(1)");
+
+  const shieldSpell = { key: "ActiveEffectLike", mode: "override", path: "system.attributes.shield.hardness", value: "5*ceil(@item.level/2)" };
+  for (const [r, h] of [[1, 3], [2, 3], [3, 5], [5, 5], [6, 7], [8, 7], [9, 9], [10, 9]]) {
+    same(`Shield cantrip R${r} Hardness`, fromRule(shieldSpell, { slug: "spell-effect-shield" }, { itemLevel: r }), h);
+  }
+
+  const champRes = { key: "Resistance", type: "all-damage", value: "@item.origin.level+2" };
+  same("Champion's Resistance 2+LvT (origin Lv 20)", fromRule(champRes, { slug: "effect-champions-resistance" }, { originLevel: 20 }), 10);
+  same("Champion's Resistance 2+LvT (origin Lv 1)", fromRule(champRes, { slug: "effect-champions-resistance" }, { originLevel: 1 }), 3);
+  const amulet = { key: "Resistance", type: "all-damage", value: "2 + @item.origin.level" };
+  same("Amulet's Abeyance 2+LvT", fromRule(amulet, { slug: "effect-amulets-abeyance" }, { originLevel: 13 }), 8);
+  const heritage = { key: "Resistance", type: "fire", value: "max(1,floor(@actor.level/2))" };
+  same("Heritage Res Half-LvT Lv 1", fromRule(heritage, { slug: "charhide-goblin" }, { level: 1 }), "1");
+  same("Heritage Res Half-LvT Lv 20", fromRule(heritage, { slug: "charhide-goblin" }, { level: 20 }), "4");
+  const nimbus = { key: "Resistance", type: "fire", value: "@actor.level + @item.level" };
+  same("Thermal Nimbus LvT (item level opted in)", fromRule(nimbus, { slug: "effect-thermal-nimbus" }, { level: 10, itemLevel: 10 }), 8);
+  const robust = { key: "FlatModifier", predicate: [{ or: ["action:battle-medicine", "action:treat-wounds"] }], selector: "healing-received", type: "circumstance", value: "@actor.level" };
+  same("Robust Health healing-received +LvT", fromRule(robust, { slug: "robust-health" }), "4");
+  const tailToxin = { damageCategory: "persistent", damageType: "poison", key: "FlatModifier", selector: "{item|flags.system.rulesSelections.effectTailToxin}-damage", value: "@actor.level" };
+  same("Flat damage by level → LvT", fromRule(tailToxin, { slug: "effect-tail-toxin" }), "4");
+  const tonicFh = { key: "FastHealing", value: 10 };
+  // PF2e 8.7.0: one level-1 "Effect: Soothing Tonic" for every tier; the tier rides the predicate
+  const majorTonic = { key: "FastHealing", predicate: ["soothing-tonic:soothing-tonic-major"], value: 10 };
+  same("Major Soothing Tonic (Lv 17) Fast Healing 10 × S_spell(9) → 7", fromRule(majorTonic, { slug: "effect-soothing-tonic" }, { itemLevel: 1, equipmentEffect: true }), R.rhu(10 * R.sSpell(9)));
+  same("Major Soothing Tonic Fast Healing value", fromRule(majorTonic, { slug: "effect-soothing-tonic" }, { itemLevel: 1, equipmentEffect: true }), 7);
+  same("Lesser Soothing Tonic Fast Healing 1 stays 1", fromRule({ ...majorTonic, predicate: ["soothing-tonic:soothing-tonic-lesser"], value: 1 }, { slug: "effect-soothing-tonic" }, { itemLevel: 1, equipmentEffect: true }), undefined);
+  same("True Numbing Tonic Temp HP 25 × S_spell(10)", fromRule({ key: "TempHP", predicate: ["numbing-tonic:numbing-tonic-true"], value: 25 }, { slug: "effect-numbing-tonic" }, { itemLevel: 1, equipmentEffect: true }), R.rhu(25 * R.sSpell(10)));
+  same("Single-tier effect uses its own level", fromRule(tonicFh, { slug: "effect-x" }, { itemLevel: 19, equipmentEffect: true }), R.rhu(10 * R.sSpell(10)));
+  same("Fast Healing off a non-equipment effect untouched", fromRule(tonicFh, { slug: "effect-regenerate" }, { itemLevel: 19 }), undefined);
+  const d20 = { key: "FlatModifier", selector: "deception", type: "circumstance", value: "@actor.level" };
+  same("d20 FlatModifier untouched", fromRule(d20, { slug: "some-feat" }), undefined);
+  const hpPer = { key: "FlatModifier", selector: "hp", value: "@actor.level" };
+  same("HP FlatModifier left to the HP chassis", fromRule(hpPer, { slug: "some-feat" }), undefined);
+  same("Ternary resistance untouched", fromRule({ key: "Resistance", value: "ternary(gte(@actor.level,15),15,ternary(gte(@actor.level,10),10,5))" }, { slug: "x" }), undefined);
+  same("Extra DamageDice buckets untouched", fromRule({ key: "DamageDice", diceNumber: "ternary(gte(@actor.level,18),3,ternary(gte(@actor.level,10),2,1))", selector: "melee-strike-damage" }, { slug: "vicious-swing" }, { field: "diceNumber", value: "ternary(gte(@actor.level,18),3,ternary(gte(@actor.level,10),2,1))" }), undefined);
+  same("NPC rule elements never rewritten", PR.ruleOverride({ actorType: "npc", key: "Resistance", field: "value", value: "@actor.level", level: 10 }), undefined);
+
+  for (const [L, cr, pa] of [[1, 3, 3], [5, 4, 3], [10, 6, 4], [15, 8, 5], [20, 10, 6]]) {
+    same(`Champion Reaction / Amulet 2+LvT Lv${L}`, PR.championReaction(L), cr);
+    same(`Personal Antithesis 2+Half-LvT Lv${L}`, PR.personalAntithesis(L), pa);
+  }
+  same("Ancestry Res Half-LvT Lv 20", PR.ancestryResistance(20), 4);
+  same("Rage Temp HP Lv20 Con+5", PR.rageTempHp(20, 5), 13);
+}
+
+// ── 10c. §1.4 Martial caps ──
+{
+  for (const [raw, dice, over] of [[1, 1, false], [2, 2, false], [3, 3, false], [4, 3, true]]) {
+    const c = PR.capStrikeDice(raw, 1);
+    same(`Striking cap raw ${raw} → dice`, c.dice, dice);
+    same(`Striking cap raw ${raw} → overflow`, c.overflow, over);
+    same(`Striking cap raw ${raw} → +1/die flat`, c.flatBonus, over ? 3 : 0);
+  }
+  same("Printed 4-die weapon keeps printed dice", PR.capStrikeDice(4, 4).dice, 4);
+  for (const [s, d] of [[0, 1], [1, 1], [2, 2], [3, 2]]) same(`Deadly dice striking ${s}`, PR.deadlyDice(s), d);
+  same("Forceful 2nd attack +1/die (3 dice)", PR.forcefulBonus(3, 2), 3);
+  same("Forceful 3rd attack +2/die (3 dice)", PR.forcefulBonus(3, 3), 6);
+  same("Backstabber +1", PR.backstabberBonus(1), 1);
+  same("Backstabber max +2", PR.backstabberBonus(3), 2);
+
+  same("Rune primary main dice → 1d4", PR.propertyRuneDiceVerdict({ diceSlug: "greater-flaming", firstSlug: "greater-flaming" }).dieSize, "d4");
+  same("Rune primary persistent crit rider kept", PR.propertyRuneDiceVerdict({ diceSlug: "greater-flaming", firstSlug: "greater-flaming", critical: true, category: "persistent" }).action, "keep");
+  same("Second damaging rune suppressed", PR.propertyRuneDiceVerdict({ diceSlug: "frost", firstSlug: "greater-flaming" }).action, "suppress");
+  same("Second everyday die of the same rune suppressed", PR.propertyRuneDiceVerdict({ diceSlug: "brilliant", firstSlug: "brilliant", mainTaken: true }).action, "suppress");
+  same("Wounding persistent bleed becomes the d4", PR.propertyRuneDiceVerdict({ diceSlug: "wounding", firstSlug: "wounding", category: "persistent" }).dieSize, "d4");
+  for (const [b, rank, medic] of [[0, "trained", 0], [10, "expert", 0], [30, "master", 0], [50, "legendary", 0], [15, "expert", 5], [40, "master", 10], [65, "legendary", 15]]) {
+    same(`TW rank from PF2e bonus ${b}`, `${PR.treatWoundsRankFromBonus(b)?.rank}:${PR.treatWoundsRankFromBonus(b)?.medic}`, `${rank}:${medic}`);
+  }
+
+  same("Status cap: party anthem +1 kept at 1", PR.statusDamageCap({ type: "status", value: 1, sourceSlug: "spell-effect-courageous-anthem", shared: true }), 1);
+  same("Status cap: Inspire Heroics +3 → 2", PR.statusDamageCap({ type: "status", value: 3, sourceSlug: "spell-effect-inspire-heroics-courage-3" }), 2);
+  same("Status cap: shared aura +2 → 1", PR.statusDamageCap({ type: "status", value: 2, sourceSlug: "effect-some-aura", shared: true }), 1);
+  same("Status cap: Greater aura → 2", PR.statusDamageCap({ type: "status", value: 3, sourceSlug: "effect-greater-war-cry", shared: true }), 2);
+  same("Status cap exempt: Unleash Psyche", PR.statusDamageCap({ type: "status", value: 5, sourceSlug: "effect-unleash-psyche", shared: true }), null);
+  same("Status cap exempt: Sorcerous Potency", PR.statusDamageCap({ type: "status", value: 5, slug: "sorcerous-potency" }), null);
+  same("Status cap: self-only effect not capped", PR.statusDamageCap({ type: "status", value: 3, sourceSlug: "effect-consume-power", shared: false }), null);
+  same("Status cap: circumstance never capped", PR.statusDamageCap({ type: "circumstance", value: 4, shared: true }), null);
+}
+
+// ── 10d. §1.5 healing, cantrips, battle forms; §1.6 shields ──
+{
+  // Unamped cantrips: Electric Arc 2d4, heightened (+1) 1d4 — one step at Ranks 3, 5, 7, 9 only.
+  for (const [R, vanilla, tw] of [[1, "2d4", "2d4"], [2, "3d4", "2d4"], [3, "4d4", "3d4"], [5, "6d4", "4d4"], [9, "10d4", "6d4"], [10, "11d4", "6d4"]]) {
+    const steps = PR.cantripStepsToRemove(R, { baseRank: 1, interval: 1 });
+    same(`Unamped cantrip R${R} ${vanilla}`, PR.removeHeighteningSteps(vanilla, "1d4", steps), tw);
+  }
+  same("Interval-2 cantrips already step at 3/5/7/9", PR.cantripStepsToRemove(9, { interval: 2 }), 0);
+  same("shiftFlat removes a rider", PR.shiftFlat("6d6+5", -5), "6d6");
+  same("shiftFlat adds a rider back", PR.shiftFlat("5d6", 3), "5d6+3");
+
+  // Treat Wounds / Battle Medicine (crit doubles healing dice only).
+  same("TW Trained", PR.treatWoundsFormula("trained"), "2d6");
+  same("TW Expert", PR.treatWoundsFormula("expert"), "2d6+6");
+  same("TW Master", PR.treatWoundsFormula("master"), "3d6+12");
+  same("TW Legendary", PR.treatWoundsFormula("legendary"), "4d6+20");
+  same("TW Legendary crit doubles dice only", PR.treatWoundsFormula("legendary", { critical: true }), "8d6+20");
+  same("TW Trained crit", PR.treatWoundsFormula("trained", { critical: true }), "4d6");
+  for (const [dc, rank] of [[14, "trained"], [18, "expert"], [22, "master"], [26, "legendary"], [15, "trained"], [40, "legendary"], [24, "master"]]) same(`TW rank from DC ${dc}`, PR.treatWoundsRankFromDc(dc), rank);
+
+  const plan = (formula, rank, outcome = "success", level = 10, dc = 18) =>
+    PC.planTreatWoundsHealing({
+      flags: { pf2e: { origin: { messageId: "chk1" }, context: { options: ["action:treat-wounds", `${PC.TREAT_RANK_OPTION}${rank}`], outcome, dc: { value: dc } } } },
+      formula,
+      level,
+    });
+  // PF2e 8.7.0 treatWoundsMacroCallback: `{(2d8+${bonus})[healing]}`, crit `4d8`, Magic Hands d10.
+  same("TW plan Expert success", plan("{(2d8+10)[healing]}", "expert").formula, "{(2d6+6)[healing]}");
+  same("TW plan Legendary crit", plan("{(4d8+50)[healing]}", "legendary", "criticalSuccess").formula, "{(8d6+20)[healing]}");
+  same("TW plan Master + Medic Dedication keeps +10", plan("{(2d8+40)[healing]}", "master").formula, "{(3d6+22)[healing]}");
+  same("TW plan Magic Hands level → LvT", plan("{(2d10+10)[healing]}", "trained", "success", 10).formula, "{(2d6+4)[healing]}");
+  same("TW plan reads DC when no rank tag", PC.planTreatWoundsHealing({ flags: { pf2e: { origin: { messageId: "x" }, context: { options: ["action:treat-wounds"], outcome: "success", dc: { value: 22 } } } }, formula: "{(2d8+30)[healing]}" }).rank, "master");
+  same("TW plan ignores crit-fail damage roll", plan("{(1d8)}", "expert", "criticalFailure"), null);
+  same("TW plan ignores Risky Surgery slashing", plan("{1d8[slashing]}", "expert"), null);
+  same("TW plan ignores other actions", PC.planTreatWoundsHealing({ flags: { pf2e: { origin: { messageId: "x" }, context: { options: ["action:administer-first-aid"] } } }, formula: "{(2d8)[healing]}" }), null);
+
+  // Elixir of Life (Branch 1) & unlisted healing items (Branch 2).
+  for (const [slug, f] of [["elixir-of-life-minor", "1d6"], ["elixir-of-life-lesser", "2d6+4"], ["elixir-of-life-moderate", "3d6+8"], ["elixir-of-life-greater", "4d6+14"], ["elixir-of-life-major", "5d6+20"], ["elixir-of-life-true", "6d6+26"]]) {
+    same(`Elixir ${slug}`, PR.healingItemFormula({ slug, formula: "10d6+27", level: 19 }).formula, f);
+  }
+  same("Major Healing Potion Lv18 8d8+30 → 6d8+22 (spec §1.5)", PR.healingItemFormula({ slug: "healing-potion-major", formula: "8d8+30", level: 18 }).formula, "6d8+22");
+  same("Minor Healing Potion Lv1 1d8 unchanged", PR.healingItemFormula({ slug: "healing-potion-minor", formula: "1d8", level: 1 }).formula, "1d8");
+  same("Healing enricher rewritten", PR.rewriteHealingEnricher("you regain @Damage[(8d8+30)[healing]] Hit Points.", "6d8+22"), "you regain @Damage[(6d8+22)[healing]] Hit Points.");
+  same("Non-healing enricher untouched", PR.rewriteHealingEnricher("@Damage[2d6[fire]]", "1d6"), "@Damage[2d6[fire]]");
+
+  // Battle Form: PF2e 8.7.0 Animal Form (Bear) R4 bracket, merged as BattleFormRuleElement#beforePrepareData does.
+  const bearR4 = {
+    armorClass: { modifier: "18 + @actor.level" },
+    size: "lg",
+    skills: { athletics: { modifier: 16 } },
+    strikes: {
+      claw: { ability: "str", category: "unarmed", damage: { damageType: "slashing", dice: 1, die: "d8", modifier: 9 }, modifier: 16 },
+      jaws: { ability: "str", category: "unarmed", damage: { damageType: "piercing", dice: 1, die: "d12", modifier: 9 }, modifier: 16 },
+    },
+    tempHP: 15,
+  };
+  const bf = PR.transformBattleForm(bearR4, 4);
+  same("Battle Form AC strips only + your level", bf.armorClass.modifier, "18");
+  same("Battle Form attack −(2R−1)", bf.strikes.claw.modifier, 9);
+  same("Battle Form Athletics −(2R−1)", bf.skills.athletics.modifier, 9);
+  same("Battle Form Temp HP × S_hp(2R)", bf.tempHP, R.rhu(15 * R.sHp(8)));
+  same("Battle Form Temp HP value", bf.tempHP, 8);
+  same("Battle Form strike flat × S_spell(R)", bf.strikes.claw.damage.modifier, 7);
+  same("Battle Form strike dice min 1", bf.strikes.claw.damage.dice, 1);
+  same("Battle Form source untouched", bearR4.strikes.claw.modifier, 16);
+  const bearR5 = PR.transformBattleForm({ strikes: { jaws: { damage: { dice: 4, die: "d12", modifier: 7 }, modifier: 18 } }, armorClass: { modifier: "18 + @actor.level" } }, 5);
+  same("Battle Form R5 dice 4 × S_spell(5)", bearR5.strikes.jaws.damage.dice, 3);
+  same("Battle Form R5 flat 7 × S_spell(5)", bearR5.strikes.jaws.damage.modifier, 5);
+  same("Battle Form R5 attack 18 − 9", bearR5.strikes.jaws.modifier, 9);
+
+  // PC shields (GV-17 + Lv 0–1 base + reinforcing rune).
+  same("Shield Lv0 steel Hardness 3", PR.pcShieldStats({ hardness: 5, hpMax: 20, itemLevel: 0, slug: "steel-shield" }).hardness, 3);
+  same("Shield Lv0 steel HP 20", PR.pcShieldStats({ hardness: 5, hpMax: 20, itemLevel: 0, slug: "steel-shield" }).hp, 20);
+  const minor = PR.pcShieldStats({ hardness: 8, hpMax: 64, itemLevel: 4, slug: "sturdy-shield-minor" });
+  same("GV-17 Minor Sturdy 49 HP", minor.hp, 49);
+  same("GV-17 Minor Sturdy BT 24", minor.bt, 24);
+  same("GV-17 Lesser Sturdy floored at 49 HP", PR.pcShieldStats({ hardness: 10, hpMax: 80, itemLevel: 7, slug: "sturdy-shield-lesser" }).hp, 49);
+  same("GV-17 Supreme Sturdy Hardness 11", PR.pcShieldStats({ hardness: 20, hpMax: 160, itemLevel: 19, slug: "sturdy-shield-supreme" }).hardness, 11);
+  const reinforced = PR.pcShieldStats({ hardness: 8, hpMax: 64, itemLevel: 0, reinforcing: 1, slug: "steel-shield" });
+  same("Reinforced steel (minor rune) L = rune Lv 4", reinforced.level, 4);
+  same("Reinforced steel Hardness × S_mob(4)", reinforced.hardness, R.rhu(8 * R.sMob(4)));
+  same("Reinforced steel HP × S_hp(4)", reinforced.hp, 49);
+}
+
+// ── 10e. Glue against PF2e-8.7.0-shaped classes (wrappers, synthetics, roll seams) ──
+{
+  const prevHooks = globalThis.Hooks;
+  const prevConfig = globalThis.CONFIG;
+  const prevPf2e = globalThis.game.pf2e;
+  const hookLog = [];
+  globalThis.Hooks = { on: (name, fn) => hookLog.push([name, fn]), once() {}, callAll() {} };
+
+  class FakeModifier {
+    constructor(d) {
+      Object.assign(this, { enabled: true, ignored: false, type: "untyped", ...d });
+    }
+    clone(o = {}) {
+      return new FakeModifier({ ...this, ...o });
+    }
+  }
+  // RuleElementPF2e#resolveValue: echo the (possibly rewritten) value data so the test sees it.
+  class FakeRuleElement {
+    constructor(d) {
+      Object.assign(this, d);
+    }
+    resolveValue(value) {
+      return value;
+    }
+  }
+  class FakeBattleForm extends FakeRuleElement {
+    beforePrepareData() {
+      const b = (this.brackets ?? []).findLast((x) => x.start <= (this.item.system.level?.value ?? 0));
+      if (b) this.overrides = { ...this.overrides, ...structuredClone(b.value) };
+    }
+    onCreate() {
+      this.createdTempHP = this.overrides.tempHP;
+    }
+    onDelete() {}
+  }
+  class FakeWeapon {
+    constructor(src, actor, flags = {}) {
+      this._source = { system: structuredClone(src) };
+      this.actor = actor;
+      this.type = "weapon";
+      this.flags = { pf2e: flags };
+      this.id = src.id ?? "w1";
+    }
+    isOfType(t) {
+      return t === "weapon";
+    }
+    // PF2e 8.7.0 WeaponPF2e#prepareBaseData: dice = base 1 + striking rune
+    prepareBaseData() {
+      this.system = structuredClone(this._source.system);
+      const a = this.system.damage.die ? this._source.system.damage.dice : 0;
+      if (a === 1 && !this.flags.pf2e.battleForm) this.system.damage.dice = a + (this.system.runes?.striking ?? 0);
+    }
+  }
+  class FakeShield {
+    constructor(src, actor) {
+      this._source = { system: structuredClone(src) };
+      this.actor = actor;
+      this.type = "shield";
+      this.slug = src.slug;
+      this.level = src.level.value;
+    }
+    // PF2e 8.7.0 ShieldPF2e#prepareBaseData: minor reinforcing rune +3 Hardness (max 8), +44 HP (max 64)
+    prepareBaseData() {
+      this.system = structuredClone(this._source.system);
+      if (this.system.runes.reinforcing === 1) {
+        this.system.hardness = Math.min(8, this.system.hardness + 3);
+        this.system.hp.max = Math.min(64, this.system.hp.max + 44);
+      }
+      this.system.hp.brokenThreshold = Math.floor(this.system.hp.max / 2);
+    }
+    // PF2e 8.7.0 PhysicalItemPF2e#_preUpdate → handleHPChange clamps the incoming value to max
+    async _preUpdate(changes) {
+      const nested = changes.system?.hp;
+      if (nested && nested.value > this.system.hp.max) nested.value = this.system.hp.max;
+      if (changes["system.hp.value"] > this.system.hp.max) changes["system.hp.value"] = this.system.hp.max;
+    }
+  }
+  class FakeConsumable {
+    constructor(src, actor) {
+      this._source = { system: structuredClone(src) };
+      this.actor = actor;
+      this.type = "consumable";
+      this.slug = src.slug;
+      this.level = src.level.value;
+    }
+    prepareBaseData() {
+      this.system = structuredClone(this._source.system);
+    }
+  }
+  globalThis.game.pf2e = {
+    RuleElement: FakeRuleElement,
+    RuleElements: { builtin: { BattleForm: FakeBattleForm } },
+    Modifier: FakeModifier,
+    system: { sluggify: (s) => String(s).replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase() },
+  };
+  globalThis.CONFIG = { PF2E: { Item: { documentClasses: { weapon: FakeWeapon, shield: FakeShield, consumable: FakeConsumable } } } };
+
+  const installed = PC.installPcAutomation({ active: () => true });
+  ok("PC install wraps RuleElement#resolveValue", installed.resolveValue);
+  ok("PC install wraps WeaponPF2e#prepareBaseData", installed.weapon);
+  ok("PC install wraps ShieldPF2e#prepareBaseData", installed.shield);
+  ok("PC install wraps ShieldPF2e#_preUpdate", installed.shieldUpdate);
+  ok("PC install wraps ConsumablePF2e#prepareBaseData", installed.consumable);
+  ok("PC install wraps BattleForm#beforePrepareData", installed.battleForm);
+  ok("PC install registers Treat Wounds preCreate hook inside onInit only", hookLog.some(([n]) => n === "preCreateChatMessage"));
+
+  const pcActor = (level = 10, extra = {}) => ({
+    type: "character",
+    uuid: "Actor.pc10",
+    level,
+    abilities: { con: { mod: 3 } },
+    rollOptions: { all: {} },
+    items: [],
+    itemTypes: { weapon: [] },
+    system: { actions: [] },
+    ...extra,
+  });
+  const npcActor = { type: "npc", level: 10, rollOptions: { all: {} }, items: [] };
+
+  // Rule elements through the real wrapper
+  const actor10 = pcActor(10);
+  const resist = new FakeRuleElement({ key: "Resistance", value: "max(1,floor(@actor.level/2))", actor: actor10, item: { slug: "charhide-goblin", flags: {} } });
+  same("Wrapper: heritage Resistance Half-LvT", resist.resolveValue(resist.value), "2");
+  const npcResist = new FakeRuleElement({ key: "Resistance", value: "@actor.level", actor: npcActor, item: { slug: "x", flags: {} } });
+  same("Wrapper: NPC untouched", npcResist.resolveValue(npcResist.value), "@actor.level");
+  const wsRule = new FakeRuleElement({ key: "AdjustModifier", mode: "upgrade", slug: "weapon-specialization", predicate: ["item:proficiency:rank:4"], value: 4, actor: pcActor(15, { rollOptions: { all: { "feature:greater-weapon-specialization": true } } }), item: { slug: "weapon-specialization", flags: {} } });
+  same("Wrapper: Greater WS Legendary +4 (lazy getNewValue path)", wsRule.resolveValue(wsRule.value), 4);
+  const champ = new FakeRuleElement({ key: "Resistance", value: "@item.origin.level+2", actor: actor10, item: { slug: "effect-champions-resistance", origin: { level: 16 }, flags: {} } });
+  same("Wrapper: origin level read from item.origin (numeric for PF2e)", champ.resolveValue(champ.value), 9);
+  const blastRe = new FakeRuleElement({ key: "DamageAlteration", property: "dice-number", slug: "base", value: "max(1 + floor((@actor.level - 1) / 4), 1)", actor: pcActor(20), item: { slug: "elemental-blast", flags: {} } });
+  same("Wrapper: Elemental Blast dice capped at 3 (Lv 20)", blastRe.resolveValue(blastRe.value), 3);
+  const otherKey = new FakeRuleElement({ key: "RollOption", value: "@actor.level", actor: actor10, item: { slug: "x", flags: {} } });
+  same("Wrapper: unrelated keys untouched", otherKey.resolveValue(otherKey.value), "@actor.level");
+
+  // Weapons
+  const fighter = pcActor(20);
+  const major = new FakeWeapon({ damage: { dice: 1, die: "d12" }, runes: { striking: 3, property: ["greaterFlaming", "frost"] }, traits: { value: ["deadly-d10"] } }, fighter);
+  major.prepareBaseData();
+  same("Weapon: Major Striking capped to 3 dice", major.system.damage.dice, 3);
+  same("Weapon: Major Striking overflow recorded", major._twStrike.overflow, true);
+  same("Weapon: PF2e deadly C = dice − source = 2", major.system.damage.dice - major._source.system.damage.dice, 2);
+  ok("Weapon: source untouched", major._source.system.damage.dice === 1);
+  const greater = new FakeWeapon({ damage: { dice: 1, die: "d8" }, runes: { striking: 2, property: [] }, traits: { value: [] } }, fighter);
+  greater.prepareBaseData();
+  same("Weapon: Greater Striking 3 dice, no overflow", `${greater.system.damage.dice}:${greater._twStrike.overflow}`, "3:false");
+  const bomb = new FakeWeapon({ damage: { dice: 4, die: "d8" }, runes: { striking: 0, property: [] }, traits: { value: ["bomb", "fire", "splash"] } }, fighter);
+  bomb.prepareBaseData();
+  same("Bomb: Major bomb 4 dice → 3 + overflow", `${bomb.system.damage.dice}:${bomb._twStrike.overflow}`, "3:true");
+  const npcWeapon = new FakeWeapon({ damage: { dice: 1, die: "d8" }, runes: { striking: 3, property: [] }, traits: { value: [] } }, npcActor);
+  npcWeapon.prepareBaseData();
+  same("Weapon: NPC weapons untouched", npcWeapon.system.damage.dice, 4);
+  ok("Major Striking detection", PC.isMajorStrikingWeapon(major) && !PC.isMajorStrikingWeapon(greater));
+  // A rune downgrade must not keep a stale overflow memo
+  major._source.system.runes.striking = 2;
+  major.prepareBaseData();
+  same("Weapon: re-prep after downgrade clears overflow", `${major.system.damage.dice}:${major._twStrike.overflow}`, "3:false");
+  major._source.system.runes.striking = 3;
+  major.prepareBaseData();
+
+  // Per-preparation synthetics
+  const anthemFromBard = () => new FakeModifier({ slug: "spell-effect-courageous-anthem", type: "status", modifier: 1, rule: { item: { type: "effect", slug: "spell-effect-courageous-anthem", system: { context: { origin: { actor: "Actor.bard" } } } } } });
+  const heroicsFromBard = () => new FakeModifier({ slug: "inspire-courage", type: "status", modifier: 3, rule: { item: { type: "effect", slug: "spell-effect-inspire-heroics-courage-3", system: { context: { origin: { actor: "Actor.bard" } } } } } });
+  const auraTwo = () => new FakeModifier({ slug: "war-banner", type: "status", modifier: 2, rule: { item: { type: "effect", slug: "effect-war-banner", flags: { pf2e: { aura: { slug: "banner" } } }, system: { context: { origin: { actor: "Actor.pc10" } } } } } });
+  const selfStatus = () => new FakeModifier({ slug: "consume-power", type: "status", modifier: 5, rule: { item: { type: "effect", slug: "effect-consume-power", system: { context: { origin: { actor: "Actor.pc10" } } } } } });
+  const synActor = pcActor(20, {
+    itemTypes: { weapon: [major] },
+    synthetics: {
+      modifiers: { damage: [anthemFromBard, heroicsFromBard, auraTwo, selfStatus], "attack-roll": [anthemFromBard] },
+      damageAlterations: {},
+      modifierAdjustments: {},
+      striking: { "strike-damage": [{ label: "Handwraps", bonus: 3, predicate: { test: () => true } }] },
+    },
+  });
+  major.actor = synActor;
+  ok("Synthetics installed", PC.applyPcCombatSynthetics(synActor));
+  ok("Synthetics idempotent within one pass", PC.applyPcCombatSynthetics(synActor) && synActor.synthetics.modifiers["strike-damage"].length === 1);
+  same("Synthetic Striking capped to +2", synActor.synthetics.striking["strike-damage"][0].bonus, 2);
+  const dmgMods = synActor.synthetics.modifiers.damage.map((fn) => fn({}));
+  same("Party Anthem +1 stays +1", dmgMods[0].modifier, 1);
+  same("Inspire Heroics +3 capped to +2", dmgMods[1].modifier, 2);
+  same("Shared aura +2 capped to +1", dmgMods[2].modifier, 1);
+  same("Self-only effect status not capped", dmgMods[3].modifier, 5);
+  same("Attack-roll status buffs untouched", synActor.synthetics.modifiers["attack-roll"][0]({}).modifier, 1);
+  const overflowMod = synActor.synthetics.modifiers["strike-damage"][0]({ resolvables: { weapon: major }, test: new Set() });
+  same("Major Striking +1/die modifier (+3)", overflowMod?.modifier, 3);
+  same("No overflow modifier on Greater Striking", synActor.synthetics.modifiers["strike-damage"][0]({ resolvables: { weapon: greater } }), null);
+  const blastMod = synActor.synthetics.modifiers["elemental-blast-damage"][0]();
+  same("Elemental Blast Lv 20 +2/die (+6)", blastMod?.modifier, 6);
+  same("Elemental Blast Lv 9 no flat", PC.blastScalingModifier(pcActor(9))(), null);
+
+  // Property runes (PF2e getPropertyRuneDamage slugs = sluggify(rune key)), one roll's test Set
+  const test = new Set(["item:id:w1"]);
+  const dice = [
+    { slug: "greater-flaming", diceNumber: 1, dieSize: "d6", damageType: "fire", category: null, critical: null, enabled: true },
+    { slug: "greater-flaming", diceNumber: 1, dieSize: "d10", damageType: "fire", category: "persistent", critical: true, enabled: true },
+    { slug: "frost", diceNumber: 1, dieSize: "d6", damageType: "cold", category: null, critical: null, enabled: true },
+    { slug: "deadly-d10", diceNumber: 2, dieSize: "d10", critical: true, enabled: true },
+  ];
+  const alt = synActor.synthetics.damageAlterations["strike-damage"][0];
+  for (const d of dice) alt.applyTo(d, { item: major, test });
+  same("Primary rune main die → 1d4", `${dice[0].diceNumber}${dice[0].dieSize}`, "1d4");
+  same("Primary rune crit persistent rider kept", `${dice[1].diceNumber}${dice[1].dieSize}:${dice[1].enabled}`, "1d10:true");
+  same("Second damaging rune suppressed", dice[2].enabled, false);
+  same("Non-rune dice (deadly) untouched", `${dice[3].diceNumber}${dice[3].dieSize}:${dice[3].enabled}`, "2d10:true");
+
+  // Inline class blasts (augmentInlineDamageRoll → applyBaseDamageAlterations, slug "base")
+  const kin = pcActor(10);
+  const tidal = { type: "feat", slug: "tidal-hands", actor: kin, system: { traits: { value: ["impulse", "kineticist", "overflow", "primal", "water"] } } };
+  const baseDie = { slug: "base", diceNumber: 5, dieSize: "d8" }; // (floor((10-1)/2)+1)d8 at Lv 10
+  PC.classBlastAlteration.applyTo(baseDie, { item: tidal });
+  same("Tidal Hands Lv10 5d8 × S_spell(5) → 4d8", baseDie.diceNumber, 4);
+  const explode = { type: "action", slug: "explode", actor: pcActor(20), system: { traits: { value: ["fire", "inventor", "manipulate", "unstable"] } } };
+  const exDie = { slug: "base", diceNumber: 20, dieSize: "d6" };
+  PC.classBlastAlteration.applyTo(exDie, { item: explode });
+  same("Explode Lv20 20d6 × S_spell(10) → 14d6", exDie.diceNumber, 14);
+  const flatMod = { slug: "base", modifier: 5 };
+  PC.classBlastAlteration.applyTo(flatMod, { item: { ...tidal, slug: "thermal-nimbus" } });
+  same("Impulse flat × S_spell(5)", flatMod.modifier, 4);
+  const fighterFeat = { type: "feat", slug: "power-attack", actor: kin, system: { traits: { value: ["fighter", "flourish"] } } };
+  const ffDie = { slug: "base", diceNumber: 2, dieSize: "d6" };
+  PC.classBlastAlteration.applyTo(ffDie, { item: fighterFeat });
+  same("Non-blast class feats untouched (Branch 7)", ffDie.diceNumber, 2);
+
+  // Shields & consumables through the wrappers
+  const steel = new FakeShield({ slug: "steel-shield", level: { value: 0 }, hardness: 5, hp: { value: 20, max: 20 }, runes: { reinforcing: 0 } }, pcActor(5));
+  steel.prepareBaseData();
+  same("Shield wrapper: Lv0 steel Hardness 3", steel.system.hardness, 3);
+  const sturdy = new FakeShield({ slug: "sturdy-shield-minor", level: { value: 4 }, hardness: 8, hp: { value: 64, max: 64 }, runes: { reinforcing: 0 } }, pcActor(5));
+  sturdy.prepareBaseData();
+  same("Shield wrapper: Minor Sturdy 49 HP, value clamped", `${sturdy.system.hp.max}:${sturdy.system.hp.value}:${sturdy.system.hp.brokenThreshold}`, "49:49:24");
+  same("Shield wrapper: source HP intact", sturdy._source.system.hp.value, 64);
+  const reinf = new FakeShield({ slug: "steel-shield", level: { value: 0 }, hardness: 5, hp: { value: 20, max: 20 }, runes: { reinforcing: 1 } }, pcActor(5));
+  reinf.prepareBaseData();
+  same("Shield wrapper: runes applied first, then L = rune level", `${reinf.system.hardness}:${reinf.system.hp.max}`, `${R.rhu(8 * R.sMob(4))}:49`);
+  const potion = new FakeConsumable({ slug: "healing-potion-major", level: { value: 18 }, damage: { formula: "8d8+30", kind: "healing", type: "vitality" }, description: { value: "<p>you regain @Damage[(8d8+30)[healing]] Hit Points.</p>" } }, pcActor(18));
+  potion.prepareBaseData();
+  same("Consumable wrapper: consume() formula", potion.system.damage.formula, "6d8+22");
+  ok("Consumable wrapper: description enricher", potion.system.description.value.includes("@Damage[(6d8+22)[healing]]"));
+  same("Consumable wrapper: source intact", potion._source.system.damage.formula, "8d8+30");
+  const elixir = new FakeConsumable({ slug: "elixir-of-life-true", level: { value: 19 }, damage: { formula: "10d6+27", kind: "healing", type: "untyped" }, description: { value: "" } }, pcActor(19));
+  elixir.prepareBaseData();
+  same("Consumable wrapper: True Elixir of Life 6d6+26", elixir.system.damage.formula, "6d6+26");
+  const acidFlask = new FakeConsumable({ slug: "acid-flask", level: { value: 1 }, damage: { formula: "1d6", kind: "damage", type: "acid" }, description: { value: "" } }, pcActor(1));
+  acidFlask.prepareBaseData();
+  same("Consumable wrapper: damaging consumables untouched (Branch 7)", acidFlask.system.damage.formula, "1d6");
+
+  // Battle Form through the wrapper (PF2e merges brackets in beforePrepareData, Trueworld after)
+  const bfItem = { system: { level: { value: 4 } } };
+  const bear = new FakeBattleForm({
+    key: "BattleForm",
+    actor: pcActor(8),
+    item: bfItem,
+    overrides: { strikes: { claw: { damage: { dice: 1, die: "d8" } } }, armorClass: { modifier: 0 } },
+    brackets: [{ start: 4, value: { armorClass: { modifier: "18 + @actor.level" }, skills: { athletics: { modifier: 16 } }, strikes: { claw: { damage: { dice: 1, die: "d8", modifier: 9 }, modifier: 16 } }, tempHP: 15 } }],
+  });
+  bear.beforePrepareData();
+  same("BattleForm wrapper: AC", bear.overrides.armorClass.modifier, "18");
+  same("BattleForm wrapper: attack", bear.overrides.strikes.claw.modifier, 9);
+  same("BattleForm wrapper: idempotent per instance", (bear.beforePrepareData(), bear.overrides.strikes.claw.modifier), 9);
+  const bearCreate = new FakeBattleForm({ key: "BattleForm", actor: pcActor(8), item: bfItem, overrides: { tempHP: 15 } });
+  bearCreate.onCreate();
+  same("BattleForm onCreate Temp HP scaled", bearCreate.createdTempHP, 8);
+  same("BattleForm onCreate leaves overrides as found", bearCreate.overrides.tempHP, 15);
+
+  // Unamped cantrip & self-only riders through SpellPF2e#getDamage's transform
+  class TRoll {
+    constructor(formula, data = {}, options = {}) {
+      this.formula = formula;
+      this.data = data;
+      this.options = options;
+      this.instances = [];
+    }
+  }
+  const arcRoll = new TRoll("6d4[electricity]");
+  arcRoll.instances = [{ formula: "6d4", type: "electricity", persistent: false }];
+  const arcSpell = { slug: "electric-arc", rank: 5, actor: { type: "character", level: 10 }, isCantrip: true, baseRank: 1, system: { traits: { value: ["cantrip", "concentrate", "electricity", "manipulate"], otherTags: [] }, damage: { "0": { formula: "2d4", type: "electricity" } }, heightening: { type: "interval", interval: 1, damage: { "0": "1d4" } } } };
+  const arcRes = Checks.transformSpellDamageResult(arcSpell, { template: { damage: { roll: arcRoll, breakdown: [] }, modifiers: [] }, context: { castRank: 5 } });
+  same("Unamped Electric Arc R5 6d4 → 4d4 (no S_spell)", arcRes.template.damage.roll.formula, "4d4[electricity]");
+  same("Unamped cantrip branch tag", arcRes._twBranch, "cantrip");
+  const ampRoll = new TRoll("4d6[force]");
+  ampRoll.instances = [{ formula: "4d6", type: "force", persistent: false }];
+  const ampSpell = { ...arcSpell, slug: "imaginary-weapon", system: { ...arcSpell.system, traits: { value: ["attack", "cantrip", "psychic"], otherTags: ["psi-cantrip", "amped"] } } };
+  const ampRes = Checks.transformSpellDamageResult(ampSpell, { template: { damage: { roll: ampRoll, breakdown: [] }, modifiers: [] }, context: { castRank: 5 } });
+  same("Amped cantrip scales by Branch 2 S_spell(5)", ampRes.template.damage.roll.formula, "3d6[force]");
+  const potRoll = new TRoll("10d6+5[fire]");
+  potRoll.instances = [{ formula: "10d6+5", type: "fire", persistent: false }];
+  const potencyMod = { slug: "sorcerous-potency", modifier: 5, type: "status", enabled: true, ignored: false };
+  const potRes = Checks.transformSpellDamageResult({ slug: "fireball", rank: 5, actor: { type: "character", level: 10 }, system: { traits: { value: ["fire"] } } }, { template: { damage: { roll: potRoll, breakdown: [] }, modifiers: [potencyMod] }, context: { castRank: 5 } });
+  same("Self rider lifted out of Branch 2 (10d6 → 8d6, +5 kept)", potRes.template.damage.roll.formula, "(8d6+5)[fire]");
+  same("selfSpellRiderTotal", Checks.selfSpellRiderTotal({ template: { modifiers: [potencyMod, { slug: "spell-effect-courageous-anthem", modifier: 1, enabled: true }] } }), 5);
+
+  // Treat Wounds through the preCreate hook (returns false and re-posts the Trueworld roll)
+  const created = [];
+  const prevChat = globalThis.ChatMessage;
+  globalThis.ChatMessage = { implementation: { create: async (data, opts) => created.push({ data, opts }) } };
+  class EvalRoll {
+    constructor(f) {
+      this.formula = f;
+    }
+    async evaluate() {
+      this.total = 7;
+      return this;
+    }
+    toJSON() {
+      return { formula: this.formula, total: this.total };
+    }
+  }
+  // PF2e 8.7.0 shape: DamageRoll#formula drops the [healing] tag ("2d8 + 10"); the kind is on
+  // `roll.kinds`; the bonus is the expert 10 while the DC carries a +3 prompt modifier (21).
+  const pfHealRoll = Object.assign(new EvalRoll("2d8 + 10"), { kinds: new Set(["healing"]), dice: [{ number: 2, faces: 8, total: 9 }], total: 19 });
+  same("PF2e-shaped healing roll read structurally", PC.vanillaHealingFormula(pfHealRoll), "{(2d8+10)[healing]}");
+  same("Crit-fail damage roll is not healing", PC.vanillaHealingFormula(Object.assign(new EvalRoll("1d8"), { kinds: new Set(["damage"]), dice: [{ number: 1, faces: 8, total: 3 }], total: 3 })), null);
+  const twMsg = {
+    rolls: [pfHealRoll],
+    actor: { type: "character", level: 10 },
+    speaker: { actor: null },
+    toObject() {
+      return { _id: null, flavor: "Treat Wounds", flags: this.flags, speaker: this.speaker, rolls: [] };
+    },
+    flags: { pf2e: { origin: { messageId: "chk" }, context: { options: ["action:treat-wounds"], outcome: "success", dc: { value: 21 } } } },
+  };
+  same("Treat Wounds by an NPC passes through", PC.onPreCreateTreatWounds({ ...twMsg, actor: { type: "npc", level: 10 } }, { flags: twMsg.flags }, {}), true);
+  same("Treat Wounds preCreate cancels vanilla healing", PC.onPreCreateTreatWounds(twMsg, { flags: twMsg.flags }, {}), false);
+  same("Treat Wounds re-post is not intercepted again", PC.onPreCreateTreatWounds(twMsg, { flags: twMsg.flags }, { twTreatWounds: true }), true);
+  await new Promise((r) => setTimeout(r, 0));
+  same("Treat Wounds re-posted Trueworld healing", created[0]?.data?.rolls?.[0]?.formula, "{(2d6+6)[healing]}");
+  same("Treat Wounds re-post marked", created[0]?.opts?.twTreatWounds, true);
+  {
+    const failing = Object.assign(new EvalRoll("2d8 + 10"), { kinds: new Set(["healing"]), dice: [{ number: 2, faces: 8, total: 9 }], total: 19 });
+    failing.constructor = class {
+      async evaluate() {
+        throw new Error("boom");
+      }
+    };
+    created.length = 0;
+    same("Treat Wounds: failing re-roll still cancels first", PC.onPreCreateTreatWounds({ ...twMsg, rolls: [failing] }, { flags: twMsg.flags }, {}), false);
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+    same("Treat Wounds: failure re-posts PF2e's own roll", created[0]?.data?.rolls?.[0]?.formula, "2d8 + 10");
+    // ChatMessage.create resolving to undefined (a hook refused it) also falls back
+    const seen = [];
+    const prevCreate = globalThis.ChatMessage.implementation.create;
+    globalThis.ChatMessage.implementation.create = async (data) => (seen.push(data), seen.length === 1 ? undefined : data);
+    PC.onPreCreateTreatWounds(twMsg, { flags: twMsg.flags }, {});
+    for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0));
+    same("Treat Wounds: undefined create falls back to PF2e's roll", seen[1]?.rolls?.[0]?.formula, "2d8 + 10");
+    globalThis.ChatMessage.implementation.create = prevCreate;
+  }
+  {
+    const ctx = { dc: { value: 20 }, options: new Set(["action:treat-wounds"]) };
+    Checks.applyWorldLadderDCs(null, ctx);
+    same("World Ladder TW DC 20 → 18", ctx.dc.value, 18);
+    ok("World Ladder tags the Treat Wounds rank", ctx.options.has(`${PC.TREAT_RANK_OPTION}expert`));
+  }
+  globalThis.ChatMessage = prevChat;
+
+  // Major Striking ignores 5 Resistance (exact, on the evaluated roll)
+  const slashRoll = () => ({ total: 20, instances: [{ type: "slashing", total: 20, persistent: false }, { type: "fire", total: 4, persistent: true }] });
+  const res10 = { type: "character", system: { attributes: { resistances: [{ type: "slashing", value: 10 }] } } };
+  const res3 = { type: "character", system: { attributes: { resistances: [{ type: "slashing", value: 3 }] } } };
+  const p10 = Damage.applyMajorStrikingPierce({ damage: slashRoll(), actor: res10, item: major });
+  same("Major Striking vs Res 10 adds 5", `${p10.pierced}:${p10.damage.total}:${p10.damage.instances[0].total}`, "5:25:25");
+  same("Persistent instance untouched", p10.damage.instances[1].total, 4);
+  same("Major Striking vs Res 3 adds 3 (never more than the resistance)", Damage.applyMajorStrikingPierce({ damage: slashRoll(), actor: res3, item: major }).pierced, 3);
+  same("Greater Striking never pierces", Damage.applyMajorStrikingPierce({ damage: slashRoll(), actor: res10, item: greater }).pierced, 0);
+  same("No resistance, no change", Damage.applyMajorStrikingPierce({ damage: slashRoll(), actor: { system: { attributes: { resistances: [] } } }, item: major }).pierced, 0);
+
+  // Shield Block: ActorPF2e#applyDamage writes `_source − damage`, then PhysicalItemPF2e#_preUpdate
+  // clamps to the (Trueworld) max. A full Minor Sturdy (64 stored, 49 shown) blocking 10 must show 39.
+  const full = new FakeShield({ slug: "sturdy-shield-minor", level: { value: 4 }, hardness: 8, hp: { value: 64, max: 64 }, runes: { reinforcing: 0 } }, pcActor(5));
+  full.prepareBaseData();
+  PC.markShieldSourceWrites(full.actor, 1);
+  const block = { system: { hp: { value: 64 - 10 } } };
+  await full._preUpdate(block);
+  same("Shield Block 10 on a full converted shield → 39", block.system.hp.value, 39);
+  const block1 = { "system.hp.value": 63 };
+  await full._preUpdate(block1);
+  same("Shield Block 1 on a full converted shield → 48 (not clamped to 34)", block1["system.hp.value"], 48);
+  PC.markShieldSourceWrites(full.actor, -1);
+  const repair = { system: { hp: { value: 44 } } };
+  await full._preUpdate(repair);
+  same("Shield Repair / sheet writes (shown HP) pass untouched", repair.system.hp.value, 44);
+  const converged = new FakeShield({ slug: "sturdy-shield-minor", level: { value: 4 }, hardness: 8, hp: { value: 39, max: 64 }, runes: { reinforcing: 0 } }, pcActor(5));
+  converged.prepareBaseData();
+  PC.markShieldSourceWrites(converged.actor, 1);
+  const block2 = { system: { hp: { value: 29 } } };
+  await converged._preUpdate(block2);
+  same("Once stored ≤ shown, damage writes are already Trueworld", block2.system.hp.value, 29);
+  PC.markShieldSourceWrites(converged.actor, -1);
+
+  // Major Striking stands aside where PF2e already ignores the resistance, and on final/skipIWR calls
+  const fireRes = { type: "character", system: { attributes: { resistances: [{ type: "fire", value: 10 }] } } };
+  const fireRoll = (ignore = []) => ({ total: 12, options: { bypass: { resistance: { ignore, redirect: [] } } }, instances: [{ type: "fire", total: 12, persistent: false }] });
+  same("Major Striking vs Res 10 fire adds 5", Damage.applyMajorStrikingPierce({ damage: fireRoll(), actor: fireRes, item: major }).pierced, 5);
+  same("Major Striking skips a bypassed resistance (Greater Flaming)", Damage.applyMajorStrikingPierce({ damage: fireRoll([{ type: "fire", max: Infinity }]), actor: fireRes, item: major }).pierced, 0);
+  ok("applyDamage pierce skips final and skipIWR", /!isHealingDamage\(args\.damage\) && !args\.skipIWR && !args\.final/.test(read(`${FEATURE}/damage.mjs`)));
+
+  // Brilliant vs a fiend: fire d4 and spirit d4 are both everyday dice of one rune → one d4
+  const brilliantW = new FakeWeapon({ damage: { dice: 1, die: "d8" }, runes: { striking: 1, property: ["brilliant"] }, traits: { value: [] } }, synActor, {});
+  brilliantW.id = "w2";
+  brilliantW.prepareBaseData();
+  const bTest = new Set(["item:id:w2"]);
+  const bDice = [
+    { slug: "brilliant", diceNumber: 1, dieSize: "d4", damageType: "fire", critical: null, enabled: true },
+    { slug: "brilliant", diceNumber: 1, dieSize: "d4", damageType: "spirit", critical: null, enabled: true },
+  ];
+  for (const d of bDice) alt.applyTo(d, { item: brilliantW, test: bTest });
+  same("Brilliant: first everyday die kept as 1d4", `${bDice[0].dieSize}:${bDice[0].enabled}`, "d4:true");
+  same("Brilliant: second everyday die suppressed", bDice[1].enabled, false);
+  const offFiend = [
+    { slug: "brilliant", diceNumber: 1, dieSize: "d4", damageType: "spirit", critical: null, enabled: false },
+    { slug: "brilliant", diceNumber: 1, dieSize: "d4", damageType: "fire", critical: null, enabled: true },
+  ];
+  const bTest2 = new Set(["item:id:w2"]);
+  for (const d of offFiend) alt.applyTo(d, { item: brilliantW, test: bTest2 });
+  same("Brilliant off a fiend: disabled spirit die claims nothing, fire kept", offFiend[1].enabled, true);
+  // Deathdrinking (crit-only dice) slotted before Flaming: slot order picks one rune, never both
+  const ddW = new FakeWeapon({ damage: { dice: 1, die: "d8" }, runes: { striking: 1, property: ["deathdrinking", "flaming"] }, traits: { value: [] } }, synActor, {});
+  ddW.prepareBaseData();
+  const ddDice = [
+    { slug: "deathdrinking", diceNumber: 1, dieSize: "d6", damageType: "void", critical: true, enabled: true },
+    { slug: "flaming", diceNumber: 1, dieSize: "d6", damageType: "fire", critical: null, enabled: true },
+    { slug: "flaming", diceNumber: 1, dieSize: "d10", damageType: "fire", category: "persistent", critical: true, enabled: true },
+  ];
+  const ddTest = new Set(["dd"]);
+  for (const d of ddDice) alt.applyTo(d, { item: ddW, test: ddTest });
+  same("Deathdrinking first in slot order is the damaging rune", ddDice[0].enabled, true);
+  same("Flaming after it is suppressed (everyday and crit)", `${ddDice[1].enabled}:${ddDice[2].enabled}`, "false:false");
+  const ddOff = [
+    { slug: "deathdrinking", diceNumber: 1, dieSize: "d6", damageType: "void", critical: true, enabled: false },
+    { slug: "flaming", diceNumber: 1, dieSize: "d6", damageType: "fire", critical: null, enabled: true },
+  ];
+  for (const d of ddOff) alt.applyTo(d, { item: ddW, test: new Set(["dd2"]) });
+  same("Deathdrinking that does not apply leaves Flaming as the rune (1d4)", `${ddOff[1].enabled}:${ddOff[1].dieSize}`, "true:d4");
+
+  // Fortissimo's upgrade lands after the deferred cap; the damage-domain adjustment holds it to +2
+  ok("Status cap adjustment installed on the damage domain", synActor.synthetics.modifierAdjustments?.damage?.includes(PC.statusCapAdjustment));
+  const adj = PC.statusCapAdjustment;
+  same("Fortissimo-upgraded anthem damage +3 → +2", adj.test(["bonus:type:status", "bonus:slug:courageous-anthem"]) ? adj.getNewValue(3) : 3, 2);
+  same("Plain anthem +1 untouched", adj.getNewValue(1), 1);
+  same("Non-party status bonus not matched", adj.test(["bonus:type:status", "bonus:slug:heroism"]), false);
+  same("Circumstance bonus not matched", adj.test(["bonus:type:circumstance", "bonus:slug:courageous-anthem"]), false);
+
+  // Dial off: PF2e's own numbers come straight back (nothing was written)
+  await game.settings.set(SUITE, C.SETTINGS.pcRules, false);
+  const offW = new FakeWeapon({ damage: { dice: 1, die: "d12" }, runes: { striking: 3, property: [] }, traits: { value: [] } }, fighter);
+  offW.prepareBaseData();
+  same("Dial off: Major Striking back to 4 dice", offW.system.damage.dice, 4);
+  same("Dial off: heritage Resistance back to PF2e formula", resist.resolveValue(resist.value), "max(1,floor(@actor.level/2))");
+  const offPotion = new FakeConsumable({ slug: "healing-potion-major", level: { value: 18 }, damage: { formula: "8d8+30", kind: "healing", type: "vitality" }, description: { value: "" } }, pcActor(18));
+  offPotion.prepareBaseData();
+  same("Dial off: potion back to 8d8+30", offPotion.system.damage.formula, "8d8+30");
+  same("Dial off: Treat Wounds hook passes through", PC.onPreCreateTreatWounds(twMsg, { flags: twMsg.flags }, {}), true);
+  same("Dial off: synthetics not installed", PC.applyPcCombatSynthetics(pcActor(10, { synthetics: { modifiers: {}, damageAlterations: {}, striking: {} } })), false);
+  await game.settings.set(SUITE, C.SETTINGS.pcRules, true);
+
+  globalThis.Hooks = prevHooks;
+  globalThis.CONFIG = prevConfig;
+  globalThis.game.pf2e = prevPf2e;
+}
+
+// ── 10f. Pins against the installed PF2e 8.7.0 bundle (skipped when no bundle is installed) ──
+{
+  const bundlePath = join(process.env.HOME ?? "", ".local/share/FoundryVTT/Data/systems/pf2e/pf2e.mjs");
+  if (existsSync(bundlePath)) {
+    const B = readFileSync(bundlePath, "utf8");
+    const sys = (() => {
+      try {
+        return JSON.parse(readFileSync(join(dirname(bundlePath), "system.json"), "utf8"));
+      } catch {
+        return {};
+      }
+    })();
+    ok("PF2e bundle is 8.x", /^8\./.test(String(sys.version ?? "8")), `version ${sys.version}`);
+    ok("PF2e RuleElement#resolveValue(value, default, opts)", /resolveValue\(e, t = 0, \{ evaluate: n = !0, resolvables: r = \{\}, warn: i = !0 \} = \{\}\)/.test(B));
+    ok("PF2e AdjustModifier resolves lazily in getNewValue", /getNewValue: \(e\) => \{[\s\S]{0,120}this\.resolveValue\(this\.value\)/.test(B));
+    ok("PF2e DamageAlteration resolves via the rule", /n\.resolveValue\?\.\(n\.value, null, \{ resolvables: r \}\)/.test(B));
+    ok("PF2e WeaponPF2e#prepareBaseData sets dice = base + striking", /this\.system\.damage\.dice = a === 1 && !this\.flags\.pf2e\.battleForm/.test(B));
+    ok("PF2e deadly/forceful read capped dice (dice − source)", /e\.system\.damage\.dice - e\._source\.system\.damage\.dice/.test(B));
+    ok("PF2e synthetic striking raises dice at roll time", /S\.bonus \+ 1\)/.test(B));
+    ok("PF2e property rune dice slug = sluggify(rune)", /let i = sluggify\(t\);/.test(B));
+    ok("PF2e strike dice apply alterations with item & test", /for \(let t of n\) t\.applyAlterations\(\{\s*item: e,\s*test: l\s*\}\)/.test(B));
+    ok("PF2e inline rolls apply base damage alterations", /function applyBaseDamageAlterations\(\{ actor: e, item: t, base: n, domains: r, rollOptions: i \}\)/.test(B));
+    ok("PF2e Elemental Blast domains include elemental-blast-damage", /`\$\{c\}-damage`/.test(B) && /c = `elemental-blast`/.test(B));
+    ok("PF2e ShieldPF2e applies reinforcing runes in prepareBaseData", /this\.system\.hardness = adjustFromUpgrades\(`hardness`/.test(B));
+    ok("PF2e ConsumablePF2e#consume rolls system.damage.formula", /let \{ formula: e, type: t, kind: n \} = this\.system\.damage;/.test(B));
+    ok("PF2e BattleForm merges brackets in beforePrepareData", /n && \(this\.overrides = foundry\.utils\.mergeObject\(this\.overrides, n\.value\)\)/.test(B));
+    ok("PF2e Treat Wounds healing roll shape", /new dn\(`\{\(\$\{l\}\)\$\{i === `criticalFailure` \? `` : `\[healing\]`\}\}`\)/.test(B));
+    ok("PF2e Treat Wounds copies check flags onto the healing message", /pf2e: \{ origin: \{ messageId: n\.id \} \}/.test(B));
+    ok("PF2e Modifier exposes bonus:type option for adjustments", /\$\{this\.kind\}:\$\{e\}:\$\{this\[e\]\}/.test(B));
+    ok("PF2e getDamage returns template.modifiers", /materials: Array\.from\(w\.materials\),\s*modifiers: h/.test(B));
+  } else {
+    ok("PF2e bundle pins skipped (no local PF2e install)", true);
+  }
+}
+
+// Structural pins for the new modules
+{
+  const autoSrc = read(`${FEATURE}/pc-automation.mjs`);
+  ok("pc-automation: no import-time Hooks", !/^Hooks\./m.test(autoSrc));
+  ok("pc-automation: Hooks only inside installPcAutomation", (autoSrc.match(/Hooks\.on\(/g) ?? []).length === 1 && /export function installPcAutomation[\s\S]*Hooks\.on\("preCreateChatMessage"/.test(autoSrc));
+  ok("pc-automation: wrappers via core/wrapper.mjs", /from "\.\.\/\.\.\/core\/wrapper\.mjs"/.test(autoSrc));
+  ok("pc-automation: never writes item/actor documents", !/\.update\(|updateEmbeddedDocuments|setFlag\(/.test(autoSrc));
+  ok("pc-automation: no prefers-reduced-motion", !/prefers-reduced-motion/.test(autoSrc));
+  ok("index installs PC automation in onInit", /function onInit\(\)[\s\S]*pc\.installPcAutomation\(\{ active: \(\) => LIVE \}\)/.test(read(`${FEATURE}/index.mjs`)));
+  ok("actors installs PC synthetics after PF2e prepares", /applyPcPreparation\(this\);[\s\S]{0,200}applyPcCombatSynthetics\(this\)/.test(read(`${FEATURE}/actors.mjs`)));
+  ok("pcRules dial is a toggle", C.TOGGLE_KEYS.includes("pcRules") && C.SETTINGS.pcRules === "tw.pcRules");
+  ok("pcRules dial defaults on", S.readDials().pcRules === true);
+}
+
 if (problems.length) {
   console.log(problems.map((p) => `  ✗ ${p}`).join("\n"));
   console.log(`\ntrueworld-check: ${problems.length} problem(s) in ${checks} checks`);
   process.exit(1);
 }
-console.log(`trueworld-check: ${checks} checks, 24/24 Golden Vectors, 27/27 calibration rows, 0 problems`);
+console.log(`trueworld-check: ${checks} checks, 24/24 Golden Vectors, 27/27 calibration rows, PC rules automation, 0 problems`);
 process.exit(0);

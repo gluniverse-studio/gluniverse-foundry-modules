@@ -76,6 +76,7 @@ export function readDials() {
     mediumCritBuffer: getSetting(SETTINGS.mediumCritBuffer) !== false,
     scopedAssurance: getSetting(SETTINGS.scopedAssurance) !== false,
     tierIncapacitation: getSetting(SETTINGS.tierIncapacitation) !== false,
+    pcRules: getSetting(SETTINGS.pcRules) !== false,
     silverStandard: !!getSetting(SETTINGS.silverStandard),
   };
 }

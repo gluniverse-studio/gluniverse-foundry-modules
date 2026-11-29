@@ -48,6 +48,8 @@ import {
   resolveSummonerAoE,
 } from "./rules.mjs";
 import { readDials } from "./settings.mjs";
+import { isMajorStrikingWeapon, markShieldSourceWrites, pcRulesOn } from "./pc-automation.mjs";
+import { MAJOR_STRIKING_IGNORE } from "./pc-rules.mjs";
 
 const t = (key, data) => (data ? game.i18n.format(key, data) : game.i18n.localize(key));
 
@@ -369,15 +371,17 @@ function rebuildEvaluatedDamageRoll(damage, reductions, totalAbsorbed) {
 
     if (instRecords) {
       for (let i = 0; i < instRecords.length; i++) {
+        // Positive entries reduce an instance (Medium Crit Buffer); negative ones add to it
+        // (Major Striking ignoring Resistance).
         const red = reductions[i] ?? 0;
-        if (red <= 0) continue;
+        if (!red) continue;
         const rec = instRecords[i];
         rec.evaluated = true;
         rec.total = Math.max(0, Math.trunc(Number(rec.total ?? damage.instances[i].total) || 0) - red);
         if (Array.isArray(rec.terms)) {
           rec.terms.push(
-            { class: "OperatorTerm", options: {}, evaluated: true, operator: "-" },
-            { class: "NumericTerm", options: {}, evaluated: true, number: red },
+            { class: "OperatorTerm", options: {}, evaluated: true, operator: red > 0 ? "-" : "+" },
+            { class: "NumericTerm", options: {}, evaluated: true, number: Math.abs(red) },
           );
         }
       }
@@ -397,7 +401,7 @@ function rebuildEvaluatedDamageRoll(damage, reductions, totalAbsorbed) {
       rebuilt.instances.forEach((inst, i) => {
         const red = reductions[i] ?? 0;
         if ("_evaluated" in inst) inst._evaluated = true;
-        if (red > 0) {
+        if (red) {
           const want = Math.max(0, Math.trunc(Number(damage.instances[i].total) || 0) - red);
           if ("_total" in inst) inst._total = want;
           else inst.total = want;
@@ -504,6 +508,40 @@ export function applyPreTransformMediumBuffer({ damage, actor, isCrit, mediumCri
     postResNormal,
     postBuffer,
   };
+}
+
+/**
+ * Trueworld §1.4 Major Striking: the weapon ignores 5 of the target's Resistance. PF2e's own
+ * bypass ignores a resistance wholesale, so the pierce is applied as an exact addition to each
+ * non-persistent instance: `+min(5, applicable Resistance)`, which leaves PF2e's IWR to take
+ * off the full resistance and nets out to "resistance − 5".
+ */
+export function applyMajorStrikingPierce({ damage, actor, item = null, rollOptions = [] }) {
+  if (!isMajorStrikingWeapon(item) || !isRoll(damage) || !Array.isArray(damage.instances) || !damage.instances.length) {
+    return { damage, pierced: 0 };
+  }
+  const opts = optionSet(rollOptions);
+  const traits = [
+    ...(item?.system?.traits?.value ?? []),
+    ...[...opts].filter((o) => o.startsWith("item:trait:")).map((o) => o.slice("item:trait:".length)),
+  ];
+  const materials = [
+    ...(item?.system?.material?.type ? [item.system.material.type] : []),
+    ...[...opts].filter((o) => o.startsWith("item:material:")).map((o) => o.slice("item:material:".length)),
+  ];
+  // PF2e already ignores these resistances outright (Greater Flaming's fire, Holy's spirit…).
+  const bypassed = (damage.options?.bypass?.resistance?.ignore ?? []).map((e) => String(e?.type ?? "").toLowerCase());
+  const additions = damage.instances.map((inst) => {
+    if (inst.persistent || !(Number(inst.total) > 0)) return 0;
+    const type = String(inst.type ?? "untyped").toLowerCase();
+    if (bypassed.includes(type) || bypassed.includes("all-damage")) return 0;
+    const instMats = [...materials, ...(Array.isArray(inst.materials) ? inst.materials : [...(inst.materials ?? [])])];
+    const res = resistanceForInstance(actor, { type, materials: instMats, traits, rollOptions: opts });
+    return -Math.min(MAJOR_STRIKING_IGNORE, res);
+  });
+  const pierced = additions.reduce((s, a) => s - a, 0);
+  if (pierced <= 0) return { damage, pierced: 0 };
+  return { damage: rebuildEvaluatedDamageRoll(damage, additions, -pierced), pierced };
 }
 
 /* ── Guardian Interception Routing (No Double-Dip, S3 / GV-24) ───────────── */
@@ -1241,6 +1279,16 @@ async function askUnlinkedSevereConfirm(actor, realHpLoss, baseMaxHp) {
 }
 
 export async function applyDamageWrapper(wrapped, args = {}) {
+  // PF2e writes Shield Block damage in stored HP; tell the shield translation to stand aside.
+  markShieldSourceWrites(this, 1);
+  try {
+    return await applyDamageInner.call(this, wrapped, args);
+  } finally {
+    markShieldSourceWrites(this, -1);
+  }
+}
+
+async function applyDamageInner(wrapped, args = {}) {
   const actor = this;
   if (!_active() || REENTRANT.has(actor)) return wrapped(args);
 
@@ -1272,6 +1320,16 @@ export async function applyDamageWrapper(wrapped, args = {}) {
       guardianUuid: null,
       guardianRedirected: true,
     };
+  }
+
+  // 1b. Major Striking ignores 5 Resistance on the body actually taking the hit (§1.4).
+  if (pcRulesOn() && !isHealingDamage(args.damage) && !args.skipIWR && !args.final && globalThis.game?.pf2e?.settings?.iwr !== false) {
+    try {
+      const pierce = applyMajorStrikingPierce({ damage: args.damage, actor, item: args.item ?? null, rollOptions: args.rollOptions });
+      if (pierce.pierced > 0) args = { ...args, damage: pierce.damage };
+    } catch (error) {
+      warn("trueworld | Major Striking pierce skipped", error);
+    }
   }
 
   // 2. Summoner / Eidolon shared-pool AoE ledger & body-specific mitigation (S4)
