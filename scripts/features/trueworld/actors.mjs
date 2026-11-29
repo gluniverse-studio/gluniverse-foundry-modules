@@ -23,6 +23,8 @@ import {
   buildActorConversionPlan,
   buildActorRevertPlan,
   buildBossPart,
+  buildItemConversionPlan,
+  clampLevel,
   computeDrainedMaxHp,
   computeRecoverableCeiling,
   effectiveDoomed,
@@ -651,6 +653,15 @@ export async function migrateLegacyFlattenModifiers() {
 
 /* ── Idempotent NPC & Hazard Conversion ──────────────────────────────────── */
 
+/** Force-replace `key` of an update object (v14 operator, v13 `==` key). */
+export function forceSet(target, key, value) {
+  const Forced = globalThis.foundry?.data?.operators?.ForcedReplacement;
+  delete target[key];
+  if (Forced) target[key] = Forced.create(value);
+  else target[`==${key}`] = value;
+  return target;
+}
+
 function applyPlainPatch(target, dotPath, value) {
   const parts = dotPath.split(".");
   let cur = target;
@@ -693,24 +704,36 @@ export async function convertActor(actor, { force = false, quiet = false } = {})
     : actor.toObject();
   const plan = buildActorConversionPlan(rawSource, { adjustment });
   if (!plan) return false;
+  await applyConversionPlan(actor, plan, cur?.rawBackup ?? plan.rawBackup, cur);
+  if (!quiet) ui.notifications?.info(t("GLTW.notify.converted", { name: actor.name, level: plan.level }));
+  return true;
+}
 
+/**
+ * Write a conversion plan: the state goes to "converting" with `backup` first,
+ * then the stats and items, then "converted". Shared by a conversion and a
+ * level rebuild, which differ only in which backup they keep.
+ */
+async function applyConversionPlan(actor, plan, backup, cur) {
   // Step 1: Always transition to `sourceState: "converting"` with rawBackup BEFORE mutating any stats or items
   // (protects BOTH initial conversions AND forced re-conversions against mid-way write failures, S12!).
-  const backup = cur?.rawBackup ?? plan.rawBackup;
-  if (!cur?.rawBackup || cur.sourceState !== "converting") {
-    await actor.update(
-      {
-        [flagPath(FLAGS.state)]: {
-          schemaVersion: SCHEMA_VERSION,
-          sourceState: "converting",
-          overrideMode: cur?.overrideMode ?? "auto",
-          stateRev: stateRevOf(actor),
-          rawBackup: backup,
-          convertedBt: plan.convertedBt ?? null,
-        },
+  const replaced = !!cur?.rawBackup && backup !== cur.rawBackup;
+  if (!cur?.rawBackup || cur.sourceState !== "converting" || replaced) {
+    const update = {
+      [flagPath(FLAGS.state)]: {
+        schemaVersion: SCHEMA_VERSION,
+        sourceState: "converting",
+        overrideMode: cur?.overrideMode ?? "auto",
+        stateRev: stateRevOf(actor),
+        rawBackup: backup,
+        convertedBt: plan.convertedBt ?? null,
       },
-      { twInternal: true },
-    );
+    };
+    // A new backup over an old one (a level rebuild) is a forced replacement:
+    // a plain nested update merges, and a d20 path the old level backed up
+    // and the new one does not would survive into the next revert.
+    if (replaced) forceSet(update[flagPath(FLAGS.state)], "rawBackup", backup);
+    await actor.update(update, { twInternal: true });
   }
 
   // Step 2: Apply actor stats & embedded item updates
@@ -744,9 +767,145 @@ export async function convertActor(actor, { force = false, quiet = false } = {})
     },
     { twInternal: true },
   );
+}
 
+/**
+ * The plan that moves a converted creature to a new level. The GM's edit
+ * says "this creature is now level N", so the printed numbers stay the printed
+ * numbers: they are rebuilt from `rawBackup` at the new level, and the backup
+ * the plan carries says level N. Paths the old level changed and the new one
+ * does not (level 5 → 0 strips nothing) are put back to the printed value by
+ * the revert half. Hit Points keep their meaning: a creature at full stays
+ * full on the new maximum, a wounded one keeps its Hit Points (capped).
+ * Pure over `actor.toObject()` (which already carries the new level).
+ */
+export function buildLevelRebuildPlan(actorData, rawBackup, { adjustment = "none" } = {}) {
+  if (!actorData || !rawBackup) return null;
+  const raw = reconstructRawFromBackup(actorData, rawBackup);
+  const level = clampLevel(actorData.system?.details?.level?.value ?? 0);
+  const hp = actorData.system?.attributes?.hp ?? {};
+  const rawMax = Number(rawBackup.hp?.max ?? raw.system?.attributes?.hp?.max ?? 1);
+  const full = Number(hp.value) >= Number(hp.max);
+  raw.system ??= {};
+  raw.system.attributes ??= {};
+  raw.system.attributes.hp = {
+    ...(raw.system.attributes.hp ?? {}),
+    max: rawMax,
+    value: full ? rawMax + (actorData.type === "npc" ? pf2eHpStep(level, adjustment) : 0) : Math.max(0, Number(hp.value) || 0),
+  };
+  const plan = buildActorConversionPlan(raw, { adjustment });
+  const revert = buildActorRevertPlan(rawBackup);
+  if (!plan || !revert) return null;
+  const present = new Set((actorData.items ?? []).map((i) => i._id ?? i.id));
+  const items = new Map();
+  for (const u of [...revert.itemUpdates, ...plan.itemUpdates]) {
+    if (!present.has(u._id)) continue;
+    items.set(u._id, { ...(items.get(u._id) ?? {}), ...u });
+  }
+  return {
+    ...plan,
+    actorUpdate: { ...revert.actorUpdate, ...plan.actorUpdate },
+    itemUpdates: [...items.values()],
+  };
+}
+
+/** Rebuild a converted creature at its current level (see `buildLevelRebuildPlan`). */
+export async function rebuildAtLevel(actor, { quiet = true } = {}) {
+  if (!game.user?.isGM || !convertible(actor)) return false;
+  const cur = actorState(actor);
+  if (cur?.sourceState !== "converted" || !cur.rawBackup) return false;
+  // The printed (source) level: PF2e's prepared level carries Elite's +1.
+  if (clampLevel(actorLevel(actor)) === clampLevel(cur.rawBackup.level)) return false;
+  const adjustment = String(actor.system?.attributes?.adjustment ?? "none").toLowerCase();
+  const plan = buildLevelRebuildPlan(actor.toObject(), cur.rawBackup, { adjustment });
+  if (!plan) return false;
+  await applyConversionPlan(actor, plan, plan.rawBackup, cur);
   if (!quiet) ui.notifications?.info(t("GLTW.notify.converted", { name: actor.name, level: plan.level }));
   return true;
+}
+
+/** `updateActor`: a converted creature whose level changed is rebuilt, by the active GM. */
+export function onUpdateActorLevel(actor, changes, options) {
+  if (options?.twInternal || !game.user?.isGM) return;
+  if (!(game.user.isActiveGM || game.users?.activeGM?.id === game.user.id)) return;
+  const touched = changes?.system?.details?.level?.value !== undefined || "system.details.level.value" in (changes ?? {});
+  if (!touched || !isConverted(actor)) return;
+  return queueFor(actor, () => rebuildAtLevel(actor)).catch((error) => warn("trueworld | level rebuild failed", error));
+}
+
+/* ── Items added to a converted creature ─────────────────────────────────── */
+
+const QUEUES = new Map();
+
+/** Serialise Trueworld's writes per actor: each step reads the state the last one left. */
+function queueFor(actor, step) {
+  const key = actor?.uuid ?? actor?.id;
+  const run = (QUEUES.get(key) ?? Promise.resolve()).catch(() => {}).then(step);
+  QUEUES.set(key, run);
+  run.finally(() => { if (QUEUES.get(key) === run) QUEUES.delete(key); }).catch(() => {});
+  return run;
+}
+
+/**
+ * Convert one item added to an already converted creature at the level its
+ * backup was taken at, and keep its printed values in `rawBackup.items` so a
+ * revert restores them. An item whose id the backup already holds was
+ * converted with the creature (an undone delete) and is left alone.
+ */
+export async function convertAddedItem(actor, item) {
+  if (!game.user?.isGM || !convertible(actor)) return false;
+  const cur = actorState(actor);
+  if (cur?.sourceState !== "converted" || !cur.rawBackup) return false;
+  const id = item?.id ?? item?._id;
+  if (!id || !actor.items?.has?.(id)) return false;
+  const known = Array.isArray(cur.rawBackup.items) ? cur.rawBackup.items : [];
+  if (known.some((e) => e?._id === id)) return false;
+  const plan = buildItemConversionPlan(item.toObject?.() ?? item, cur.rawBackup.level);
+  if (!plan) return false;
+  const backup = { ...cur.rawBackup, items: [...known, plan.backup] };
+  // The backup first: if the item write fails, a revert restores values that
+  // were never changed, which is harmless.
+  await actor.update(
+    { [flagPath(FLAGS.state)]: { ...cur, rawBackup: backup, stateRev: stateRevOf(actor) + 1 } },
+    { twInternal: true },
+  );
+  await actor.updateEmbeddedDocuments("Item", [plan.update], { twInternal: true });
+  return true;
+}
+
+/** `createItem`: the creating GM converts an item added to a converted creature. */
+export function onCreateItem(item, options, userId) {
+  if (userId !== game.user?.id || !game.user?.isGM) return;
+  if (options?.twInternal || options?.twDeferConvert) return;
+  const actor = item?.parent;
+  if (!actor || !convertible(actor) || !isConverted(actor)) return;
+  if (!readDials().autoConvert || overrideModeOf(actor) === "manual") return;
+  return queueFor(actor, () => convertAddedItem(actor, item)).catch((error) => warn("trueworld | item auto-convert failed", error));
+}
+
+/**
+ * Stat Block Import writes printed numbers over an existing creature. A
+ * converted one is reverted first, `write` runs on the printed creature, and
+ * it is converted again at whatever level the import left it, so its stats,
+ * its items and its `rawBackup` all agree. A raw creature is written as is.
+ */
+export async function withPrintedNumbers(actor, write) {
+  if (!game.user?.isGM || !convertible(actor) || !actorState(actor)?.rawBackup) return write();
+  return queueFor(actor, async () => {
+    await revertActor(actor, { quiet: true });
+    try {
+      return await write();
+    } finally {
+      await convertActor(actor, { force: true, quiet: true });
+    }
+  });
+}
+
+/** After Stat Block Import created a creature with `twDeferConvert` and its items: the auto-convert it skipped. */
+export async function convertImported(actor) {
+  if (!game.user?.isGM || !readDials().autoConvert || !convertible(actor)) return false;
+  if (isConverted(actor) || overrideModeOf(actor) === "manual") return false;
+  return queueFor(actor, () => convertActor(actor, { quiet: true }));
 }
 
 export async function revertActor(actor, { quiet = false } = {}) {
@@ -823,8 +982,10 @@ export async function convertAllWorldNpcs() {
   return count;
 }
 
-export async function onCreateActor(actor, _options, userId) {
+export async function onCreateActor(actor, options, userId) {
   if (userId !== game.user?.id || !game.user?.isGM) return;
+  // Stat Block Import creates the creature before its items; it converts after them.
+  if (options?.twDeferConvert) return;
   if (!readDials().autoConvert || !convertible(actor)) return;
   if (isConverted(actor) || overrideModeOf(actor) === "manual") return;
   try {

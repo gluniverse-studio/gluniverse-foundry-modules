@@ -1778,6 +1778,157 @@ same("Chase round3Shortfall", R.evaluateChaseState({ round: 3, totalPcs: 4, cumu
   ok("the repair runs once per ready, on the active GM", /isActiveGM\(\)\) \{\s*actors\.repairBakedAdjustments\(\)/.test(read(`${FEATURE}/index.mjs`)));
 }
 
+/* ═══ 5c. Imports, items added later and level changes on a converted creature */
+
+// Three ways a converted creature used to end up half converted: Stat Block
+// Import created it before its items (the createActor hook converted an empty
+// creature), an item added after conversion kept its printed numbers, and a
+// level change left every number scaled for the old level.
+{
+  const isPlain = (v) => v && typeof v === "object" && !Array.isArray(v);
+  // Foundry's update semantics where they matter: dotted keys, nested objects
+  // MERGE, arrays replace, and a `==key` (v13) is a forced replacement.
+  const mergeAt = (target, key, value) => {
+    if (key.startsWith("==")) { target[key.slice(2)] = structuredClone(value); return; }
+    if (isPlain(value) && isPlain(target[key])) { for (const [k, v] of Object.entries(value)) mergeAt(target[key], k, v); return; }
+    target[key] = isPlain(value) ? (() => { const o = {}; for (const [k, v] of Object.entries(value)) mergeAt(o, k, v); return o; })() : structuredClone(value);
+  };
+  const apply = (doc, upd) => {
+    for (const [path, value] of Object.entries(upd)) {
+      if (path === "_id") continue;
+      const parts = path.split(".");
+      let cur = doc;
+      for (const p of parts.slice(0, -1)) cur = isPlain(cur[p]) ? cur[p] : (cur[p] = {});
+      mergeAt(cur, parts.at(-1), value);
+    }
+  };
+  class FakeItem {
+    constructor(actor, data) { this.parent = actor; this._data = structuredClone(data); }
+    get id() { return this._data._id; }
+    get type() { return this._data.type; }
+    get system() { return this._data.system; }
+    toObject() { return structuredClone(this._data); }
+  }
+  class FakeActor {
+    constructor(data) {
+      this._data = structuredClone({ flags: {}, ...data, items: [] });
+      this.type = data.type;
+      this.name = "Fake";
+      this.uuid = `Actor.${Math.random()}`;
+      this.items = new Map();
+      this.writes = [];
+      for (const it of data.items ?? []) this.addItem(it);
+    }
+    get _source() { return this._data; }
+    get system() { return this._data.system; }
+    get flags() { return this._data.flags; }
+    addItem(data) { const it = new FakeItem(this, data); this.items.set(it.id, it); return it; }
+    toObject() { return { ...structuredClone(this._data), items: [...this.items.values()].map((i) => i.toObject()) }; }
+    async update(upd, opts) { this.writes.push(opts ?? {}); apply(this._data, upd); }
+    async updateEmbeddedDocuments(_type, list, opts) { this.writes.push(opts ?? {}); for (const u of list) { const it = this.items.get(u._id); if (it) apply(it._data, u); } }
+  }
+  const tw = (a) => Actors.actorState(a);
+  const ac = (a) => a.system.attributes.ac.value;
+  const claw = (a) => a.items.get("claw").system;
+  const dragonData = () => ({
+    type: "npc",
+    system: {
+      details: { level: { value: 10 } },
+      attributes: { ac: { value: 30 }, hp: { max: 175, value: 175 }, resistances: [{ type: "fire", value: 10 }] },
+      saves: { fortitude: { value: 21 }, reflex: { value: 19 }, will: { value: 18 } },
+      perception: { mod: 20 },
+    },
+    items: [
+      { _id: "claw", type: "melee", system: { bonus: { value: 23 }, damageRolls: { r0: { damage: "2d8+9" } } } },
+      { _id: "breath", type: "action", system: { traits: { value: ["area"] }, description: { value: "DC 29 basic Reflex. Deals @Damage[11d6[fire]] in a 30-foot cone." } } },
+    ],
+  });
+
+  // The per-item rule is one helper, and the whole creature's plan uses it.
+  const whole = R.buildActorConversionPlan(dragonData());
+  const one = R.buildItemConversionPlan(dragonData().items[0], 10);
+  same("an item's own plan is the creature plan's row", JSON.stringify(one.update), JSON.stringify(whole.itemUpdates.find((u) => u._id === "claw")));
+  same("an item's own backup is the creature backup's row", JSON.stringify(one.backup), JSON.stringify(whole.rawBackup.items.find((b) => b._id === "claw")));
+  same("an item with nothing to convert has no plan", R.buildItemConversionPlan({ _id: "x", type: "equipment", system: {} }, 10), null);
+  ok("level 1 strips a Strike's bonus but leaves its damage", (() => { const p = R.buildItemConversionPlan(dragonData().items[0], 1); return p.update["system.bonus.value"] === 22 && !("system.damageRolls" in p.update); })());
+
+  // 1. Stat Block Import: created deferred, converted after the items.
+  const imported = new FakeActor({ ...dragonData(), items: [] });
+  await Actors.onCreateActor(imported, { twDeferConvert: true }, "gm");
+  same("an import created with twDeferConvert is not converted before its items", tw(imported)?.sourceState ?? "raw", "raw");
+  for (const it of dragonData().items) await Actors.onCreateItem(imported.addItem(it), {}, "gm");
+  same("the import's items are not converted one by one on a raw creature", claw(imported).bonus.value, 23);
+  same("convertImported converts the whole creature", await Actors.convertImported(imported), true);
+  same("an imported creature's Strike is converted with it", [claw(imported).bonus.value, claw(imported).damageRolls.r0.damage].join(), "13,1d8+6");
+  same("an imported creature's backup holds its items", tw(imported).rawBackup.items.length, 2);
+  same("convertImported never converts twice", await Actors.convertImported(imported), false);
+
+  const sbi = read("scripts/features/statsblock-import/importer.js");
+  ok("the importer creates with twDeferConvert and converts after importItems", /Actor\.create\(actorData, \{[^}]*twDeferConvert: true[^}]*\}\);\s*const failures = await importItems\([^)]*\);\s*try \{\s*await trueworldApi\(\)\?\.convertImported\?\.\(actor\)/.test(sbi));
+  ok("the importer's update path writes inside withPrintedNumbers", /tw\.withPrintedNumbers\(actor, write\)/.test(sbi) && /async #writeUpdate\(actor\) \{[\s\S]*?await actor\.update\(actorData\);[\s\S]*?importItems\(actor/.test(sbi));
+  ok("the API exposes both import seams", /convertImported: \(actor\)/.test(read(`${FEATURE}/index.mjs`)) && /withPrintedNumbers: \(actor, write\)/.test(read(`${FEATURE}/index.mjs`)));
+
+  // Update existing: printed numbers written over a converted creature.
+  const upd = new FakeActor(dragonData());
+  await Actors.convertActor(upd, { quiet: true });
+  await Actors.withPrintedNumbers(upd, async () => {
+    same("the update is written over the printed creature", ac(upd), 30);
+    await upd.update({ "system.attributes.ac.value": 32, "system.details.level.value": 11 });
+    await Actors.onCreateItem(upd.addItem({ _id: "bite", type: "melee", system: { bonus: { value: 24 }, damageRolls: { r0: { damage: "3d10+12" } } } }), {}, "gm");
+  });
+  same("an updated creature is converted again at its new level", [ac(upd), tw(upd).sourceState, tw(upd).rawBackup.level].join(), "21,converted,11");
+  same("its backup holds the new printed AC", R.buildActorRevertPlan(tw(upd).rawBackup).actorUpdate["system.attributes.ac.value"], 32);
+  same("an item the update added is converted once", upd.items.get("bite").system.bonus.value, 13);
+
+  // 2. An item added to a converted creature.
+  const added = new FakeActor(dragonData());
+  await Actors.convertActor(added, { quiet: true });
+  const spikes = added.addItem({ _id: "spikes", type: "melee", system: { bonus: { value: 22 }, damageRolls: { r0: { damage: "2d8+9" } } } });
+  const caster = added.addItem({ _id: "casting", type: "spellcastingEntry", system: { spelldc: { value: 22, dc: 30 } } });
+  await Actors.onCreateItem(spikes, { twInternal: true }, "gm");
+  same("an item Trueworld itself created is left alone", spikes.system.bonus.value, 22);
+  await Actors.onCreateItem(spikes, {}, "someone-else");
+  same("only the creating GM converts an item", spikes.system.bonus.value, 22);
+  await Actors.onCreateItem(spikes, {}, "gm");
+  await Actors.onCreateItem(caster, {}, "gm");
+  same("a Strike added after conversion is converted", [spikes.system.bonus.value, spikes.system.damageRolls.r0.damage].join(), "12,1d8+6");
+  same("a spellcasting entry added after conversion is converted", [caster.system.spelldc.value, caster.system.spelldc.dc].join(), "12,20");
+  same("an item is never converted twice", await Actors.convertAddedItem(added, spikes), false);
+  same("its printed values are in the backup", tw(added).rawBackup.items.find((b) => b._id === "spikes")?.bonus, 22);
+  const manual = new FakeActor(dragonData());
+  await Actors.convertActor(manual, { quiet: true });
+  await Actors.setOverrideMode(manual, "manual");
+  const hand = manual.addItem({ _id: "hand", type: "melee", system: { bonus: { value: 22 }, damageRolls: {} } });
+  await Actors.onCreateItem(hand, {}, "gm");
+  same("a manual creature's new item is left to the GM", hand.system.bonus.value, 22);
+  await Actors.revertActor(added, { quiet: true });
+  same("revert restores an item added after conversion", [spikes.system.bonus.value, spikes.system.damageRolls.r0.damage, caster.system.spelldc.dc].join(), "22,2d8+9,30");
+
+  // 3. A level change on a converted creature.
+  const lv = new FakeActor(dragonData());
+  await Actors.convertActor(lv, { quiet: true });
+  await lv.update({ "system.details.level.value": 5 }, { twInternal: true });
+  await Actors.onUpdateActorLevel(lv, { system: { details: { level: { value: 5 } } } }, { twInternal: true });
+  same("a Trueworld write never triggers a rebuild", tw(lv).rawBackup.level, 10);
+  await Actors.onUpdateActorLevel(lv, { system: { details: { level: { value: 5 } } } }, {});
+  same("a level change rebuilds from the printed numbers", [ac(lv), lv.system.attributes.hp.max, lv.system.attributes.hp.value, tw(lv).rawBackup.level, tw(lv).sourceState].join(), [25, R.convertMonsterHp(175, 5), R.convertMonsterHp(175, 5), 5, "converted"].join());
+  same("a rebuilt Strike is scaled for the new level", [claw(lv).bonus.value, claw(lv).damageRolls.r0.damage].join(), [18, R.convertDamage({ branchHint: "mobStrike", level: 5, formula: "2d8+9", adjustment: "none" }).formula].join());
+  same("a rebuilt ability is scaled for the new level", lv.items.get("breath").system.description.value, R.buildItemConversionPlan(dragonData().items[1], 5).update["system.description.value"]);
+  same("the rebuilt backup still holds the printed numbers", [tw(lv).rawBackup.hp.max, R.buildActorRevertPlan(tw(lv).rawBackup).actorUpdate["system.attributes.ac.value"], tw(lv).rawBackup.items.find((b) => b._id === "claw").damageRolls.r0.damage].join(), "175,30,2d8+9");
+  await lv.update({ "system.details.level.value": 0 });
+  await Actors.onUpdateActorLevel(lv, { system: { details: { level: { value: 0 } } } }, {});
+  same("to level 0, the paths no longer stripped are printed again", [ac(lv), claw(lv).bonus.value, claw(lv).damageRolls.r0.damage, lv.system.attributes.hp.max].join(), "30,23,2d8+9,175");
+  same("the level 0 backup is a replacement, not a merge", Object.keys(R.buildActorRevertPlan(tw(lv).rawBackup).actorUpdate).filter((k) => k.startsWith("system.saves") || k.startsWith("system.attributes.ac")).length, 0);
+  await Actors.revertActor(lv, { quiet: true });
+  same("revert after two rebuilds is the printed creature", [ac(lv), lv.system.attributes.hp.max, claw(lv).bonus.value].join(), "30,175,23");
+  const hurt = new FakeActor(dragonData());
+  await Actors.convertActor(hurt, { quiet: true });
+  await hurt.update({ "system.attributes.hp.value": 30, "system.details.level.value": 12 });
+  await Actors.onUpdateActorLevel(hurt, { "system.details.level.value": 12 }, {});
+  same("a wounded creature keeps its Hit Points across a rebuild", [hurt.system.attributes.hp.value, tw(hurt).rawBackup.level].join(), "30,12");
+  ok("the rebuild is wired on updateActor", /Hooks\.on\("updateActor", actors\.onUpdateActorLevel\)/.test(read(`${FEATURE}/index.mjs`)) && /Hooks\.on\("createItem", actors\.onCreateItem\)/.test(read(`${FEATURE}/index.mjs`)));
+}
+
 /* ═══ 6. Lang, View Rendering/XSS, CSS Ink-and-Signal, Purity & module.json */
 
 const lang = json("lang/trueworld.en.json");

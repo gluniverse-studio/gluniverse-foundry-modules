@@ -91,6 +91,8 @@ function onInit() {
   pc.installPcAutomation({ active: () => LIVE });
 
   Hooks.on("createActor", actors.onCreateActor);
+  Hooks.on("createItem", actors.onCreateItem);
+  Hooks.on("updateActor", actors.onUpdateActorLevel);
   Hooks.on("updateActor", (actor) => {
     combat.redrawSoon(actor);
     app.refreshWindow();
@@ -146,6 +148,10 @@ const api = Object.freeze({
   openWindow: (tab) => (LIVE ? app.openWindow(tab) : null),
   convertActor: (actor, opts) => (LIVE ? actors.convertActor(actor, opts) : Promise.resolve(false)),
   revertActor: (actor, opts) => (LIVE ? actors.revertActor(actor, opts) : Promise.resolve(false)),
+  // Stat Block Import: create with `{ twDeferConvert: true }`, then convertImported
+  // once the items exist; an update of an existing creature runs inside withPrintedNumbers.
+  convertImported: (actor) => (LIVE ? actors.convertImported(actor) : Promise.resolve(false)),
+  withPrintedNumbers: (actor, write) => (LIVE ? actors.withPrintedNumbers(actor, write) : write()),
   convertAllWorldNpcs: () => (LIVE ? actors.convertAllWorldNpcs() : Promise.resolve(0)),
   toggleApex: (actor, on) => (LIVE ? actors.toggleApex(actor, on) : Promise.resolve(false)),
   addBossPart: (actor, templateId) => (LIVE ? actors.addBossPart(actor, templateId) : Promise.resolve(false)),

@@ -665,16 +665,6 @@ export function buildActorConversionPlan(actorData, { adjustment = "none" } = {}
 
   const actorUpdate = {};
   const itemUpdates = [];
-  const itemBackupMap = new Map();
-  const ensureItemBackup = (id) => {
-    if (!itemBackupMap.has(id)) itemBackupMap.set(id, { _id: id });
-    return itemBackupMap.get(id);
-  };
-  const itemUpdateMap = new Map();
-  const ensureItemUpdate = (id) => {
-    if (!itemUpdateMap.has(id)) itemUpdateMap.set(id, { _id: id });
-    return itemUpdateMap.get(id);
-  };
 
   // 1. Remove legacy pf2e-flatten modifier if present (prevents double PWL subtraction)
   const allMods = actorData.system?.customModifiers?.all;
@@ -725,41 +715,18 @@ export function buildActorConversionPlan(actorData, { adjustment = "none" } = {}
         }
       }
     }
+  }
 
-    for (const item of actorData.items ?? []) {
-      const id = item._id ?? item.id;
-      if (!id) continue;
-      if (item.type === "melee" && typeof item.system?.bonus?.value === "number") {
-        ensureItemBackup(id).bonus = item.system.bonus.value;
-        ensureItemUpdate(id)["system.bonus.value"] = item.system.bonus.value - level;
-      } else if (item.type === "lore" && typeof item.system?.mod?.value === "number") {
-        ensureItemBackup(id).mod = item.system.mod.value;
-        ensureItemUpdate(id)["system.mod.value"] = item.system.mod.value - level;
-      } else if (item.type === "spellcastingEntry" && item.system?.spelldc) {
-        const sd = item.system.spelldc;
-        if (typeof sd.value === "number" && sd.value !== 0) {
-          ensureItemBackup(id).spellAtk = sd.value;
-          ensureItemUpdate(id)["system.spelldc.value"] = sd.value - level;
-        }
-        if (typeof sd.dc === "number" && sd.dc !== 0) {
-          ensureItemBackup(id).spellDc = sd.dc;
-          ensureItemUpdate(id)["system.spelldc.dc"] = sd.dc - level;
-        }
-      } else if (item.type === "action" && typeof item.system?.description?.value === "string") {
-        const origDesc = item.system.description.value;
-        const strippedDesc = stripInlineDCs(origDesc, level);
-        if (strippedDesc !== origDesc) {
-          ensureItemBackup(id).description = origDesc;
-          ensureItemUpdate(id)["system.description.value"] = strippedDesc;
-        }
-      }
-    }
+  // Embedded items: one rule per item, shared with an item added after conversion.
+  for (const item of actorData.items ?? []) {
+    const itemPlan = buildItemConversionPlan(item, level);
+    if (!itemPlan) continue;
+    rawBackup.items.push(itemPlan.backup);
+    itemUpdates.push(itemPlan.update);
   }
 
   // 3. Lv <= 1: HP, Damage, Resistances stay 100% raw unchanged
   if (level <= 1) {
-    for (const b of itemBackupMap.values()) rawBackup.items.push(b);
-    for (const u of itemUpdateMap.values()) itemUpdates.push(u);
     return { level, rawBackup, actorUpdate, itemUpdates, scaled: false, stripped: level !== 0 };
   }
 
@@ -818,46 +785,81 @@ export function buildActorConversionPlan(actorData, { adjustment = "none" } = {}
     }));
   }
 
-  for (const item of actorData.items ?? []) {
-    const id = item._id ?? item.id;
-    if (!id) continue;
-    if (item.type === "melee" && item.system?.damageRolls && typeof item.system.damageRolls === "object") {
-      const origRolls = {};
-      const nextRolls = {};
-      let changed = false;
-      const entries = Object.entries(item.system.damageRolls);
-      entries.forEach(([key, roll], idx) => {
-        if (!roll || typeof roll.damage !== "string") return;
-        origRolls[key] = { ...roll };
-        const conv = convertDamage({
-          branchHint: "mobStrike",
-          level,
-          formula: roll.damage,
-          adjustment: "none",
-        });
-        nextRolls[key] = { ...roll, damage: conv.formula };
-        if (conv.formula !== roll.damage) changed = true;
-      });
-      if (changed) {
-        ensureItemBackup(id).damageRolls = origRolls;
-        ensureItemUpdate(id)["system.damageRolls"] = nextRolls;
+  return { level, rawBackup, actorUpdate, itemUpdates, convertedBt, scaled: true, stripped: true };
+}
+
+/**
+ * One embedded item's conversion at `level`: the level stripped from a Strike's
+ * bonus, a Lore, a spellcasting entry's attack and DC and an ability's inline
+ * DCs, and (Lv 2+) a Strike's damage and an ability's inline damage scaled.
+ * Returns `{ backup, update }` (the printed values, in `rawBackup.items`' shape,
+ * and the item update), or null when nothing on the item changes. The whole
+ * creature's plan and an item added to a converted creature both come here, so
+ * the two can never disagree.
+ */
+export function buildItemConversionPlan(item, level) {
+  const id = item?._id ?? item?.id;
+  if (!id) return null;
+  level = clampLevel(level);
+  const backup = { _id: id };
+  const update = { _id: id };
+
+  if (level !== 0) {
+    if (item.type === "melee" && typeof item.system?.bonus?.value === "number") {
+      backup.bonus = item.system.bonus.value;
+      update["system.bonus.value"] = item.system.bonus.value - level;
+    } else if (item.type === "lore" && typeof item.system?.mod?.value === "number") {
+      backup.mod = item.system.mod.value;
+      update["system.mod.value"] = item.system.mod.value - level;
+    } else if (item.type === "spellcastingEntry" && item.system?.spelldc) {
+      const sd = item.system.spelldc;
+      if (typeof sd.value === "number" && sd.value !== 0) {
+        backup.spellAtk = sd.value;
+        update["system.spelldc.value"] = sd.value - level;
+      }
+      if (typeof sd.dc === "number" && sd.dc !== 0) {
+        backup.spellDc = sd.dc;
+        update["system.spelldc.dc"] = sd.dc - level;
       }
     } else if (item.type === "action" && typeof item.system?.description?.value === "string") {
-      const baseDesc = itemUpdateMap.get(id)?.["system.description.value"] ?? item.system.description.value;
-      const traits = item.system?.traits?.value ?? [];
-      const isArea = traits.includes("area") || /@Template\[/i.test(baseDesc) || /\b(cone|burst|line|emanation|breath)\b/i.test(baseDesc);
-      const nextDesc = convertInlineDamageEnrichers(baseDesc, level, { isArea });
-      if (nextDesc !== baseDesc) {
-        if (!itemBackupMap.get(id)?.description) ensureItemBackup(id).description = item.system.description.value;
-        ensureItemUpdate(id)["system.description.value"] = nextDesc;
+      const origDesc = item.system.description.value;
+      const strippedDesc = stripInlineDCs(origDesc, level);
+      if (strippedDesc !== origDesc) {
+        backup.description = origDesc;
+        update["system.description.value"] = strippedDesc;
       }
     }
   }
 
-  for (const b of itemBackupMap.values()) rawBackup.items.push(b);
-  for (const u of itemUpdateMap.values()) itemUpdates.push(u);
+  if (level >= 2) {
+    if (item.type === "melee" && item.system?.damageRolls && typeof item.system.damageRolls === "object") {
+      const origRolls = {};
+      const nextRolls = {};
+      let changed = false;
+      for (const [key, roll] of Object.entries(item.system.damageRolls)) {
+        if (!roll || typeof roll.damage !== "string") continue;
+        origRolls[key] = { ...roll };
+        const conv = convertDamage({ branchHint: "mobStrike", level, formula: roll.damage, adjustment: "none" });
+        nextRolls[key] = { ...roll, damage: conv.formula };
+        if (conv.formula !== roll.damage) changed = true;
+      }
+      if (changed) {
+        backup.damageRolls = origRolls;
+        update["system.damageRolls"] = nextRolls;
+      }
+    } else if (item.type === "action" && typeof item.system?.description?.value === "string") {
+      const baseDesc = update["system.description.value"] ?? item.system.description.value;
+      const traits = item.system?.traits?.value ?? [];
+      const isArea = traits.includes("area") || /@Template\[/i.test(baseDesc) || /\b(cone|burst|line|emanation|breath)\b/i.test(baseDesc);
+      const nextDesc = convertInlineDamageEnrichers(baseDesc, level, { isArea });
+      if (nextDesc !== baseDesc) {
+        if (backup.description === undefined) backup.description = item.system.description.value;
+        update["system.description.value"] = nextDesc;
+      }
+    }
+  }
 
-  return { level, rawBackup, actorUpdate, itemUpdates, convertedBt, scaled: true, stripped: true };
+  return Object.keys(update).length > 1 ? { backup, update } : null;
 }
 
 /** Build the exact revert plan from a stored `rawBackup`. */
