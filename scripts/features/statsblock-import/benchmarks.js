@@ -89,6 +89,34 @@ const STRIKE_DAMAGE = [
   ["4d12+39","4d12+24","4d10+20","4d6+19"],["4d12+42","4d12+26","4d10+22","4d6+21"]
 ];
 
+// Attribute modifiers — [Extreme, High, Moderate, Low]; null where the book
+// prints no Extreme (levels −1 and 0). Never flattened: PWoL leaves them alone.
+const ABILITY = [
+  [null,3,2,0],[null,3,2,0],[5,4,3,1],[5,4,3,1],[5,4,3,1],[6,5,3,2],
+  [6,5,4,2],[7,5,4,2],[7,6,4,2],[7,6,4,3],[7,6,4,3],[8,7,5,3],
+  [8,7,5,3],[8,7,5,4],[9,8,5,4],[9,8,5,4],[9,8,6,4],[10,9,6,5],
+  [10,9,6,5],[10,9,6,5],[11,10,6,5],[11,10,7,6],[11,10,7,6],[11,10,8,6],
+  [11,10,8,6],[13,12,9,7]
+];
+
+// Hit Points — [High, Moderate, Low], each the printed range as [top, bottom]
+const HP = [
+  [[9,9],[8,7],[6,5]],[[20,17],[16,14],[13,11]],[[26,24],[21,19],[16,14]],[[40,36],[32,28],[25,21]],[[59,53],[48,42],[37,31]],[[78,72],[63,57],[48,42]],
+  [[97,91],[78,72],[59,53]],[[123,115],[99,91],[75,67]],[[148,140],[119,111],[90,82]],[[173,165],[139,131],[105,97]],[[198,190],[159,151],[120,112]],[[223,215],[179,171],[135,127]],
+  [[248,240],[199,191],[150,142]],[[273,265],[219,211],[165,157]],[[298,290],[239,231],[180,172]],[[323,315],[259,251],[195,187]],[[348,340],[279,271],[210,202]],[[373,365],[299,291],[225,217]],
+  [[398,390],[319,311],[240,232]],[[423,415],[339,331],[255,247]],[[448,440],[359,351],[270,262]],[[473,465],[379,371],[285,277]],[[505,495],[405,395],[305,295]],[[544,532],[436,424],[329,317]],
+  [[581,569],[466,454],[351,339]],[[633,617],[508,492],[383,367]]
+];
+
+// Resistances and weaknesses — [Maximum, Minimum]
+const RESISTANCE = [
+  [1,1],[3,1],[3,2],[5,2],[6,3],[7,4],
+  [8,4],[9,5],[10,5],[11,6],[12,6],[13,7],
+  [14,7],[15,8],[16,8],[17,9],[18,9],[19,9],
+  [19,10],[20,10],[21,11],[22,11],[23,12],[24,12],
+  [25,13],[26,13]
+];
+
 /** stat key → { table, columns } where columns lists the tiers that table has. */
 const STAT_TABLES = {
   perception:  { table: PERCEPTION_SAVE, cols: ["extreme","high","moderate","low","terrible"], kind: "mod" },
@@ -98,8 +126,15 @@ const STAT_TABLES = {
   dc:          { table: SPELL_DC,        cols: ["extreme","high","moderate"],                   kind: "dc"  },
   spellAttack: { table: SPELL_ATTACK,    cols: ["extreme","high","moderate"],                   kind: "mod" },
   attack:      { table: STRIKE_ATTACK,   cols: ["extreme","high","moderate","low"],             kind: "mod" },
-  damage:      { table: STRIKE_DAMAGE,   cols: ["extreme","high","moderate","low"],             kind: "dice" }
+  damage:      { table: STRIKE_DAMAGE,   cols: ["extreme","high","moderate","low"],             kind: "dice" },
+  /* Not d20 numbers: resolve() never takes the level off these. */
+  ability:     { table: ABILITY,         cols: ["extreme","high","moderate","low"],             kind: "ability" },
+  hp:          { table: HP,              cols: ["high","moderate","low"],                       kind: "range" },
+  resistance:  { table: RESISTANCE,      cols: ["max","min"],                                   kind: "flat" }
 };
+
+/** Kinds PWoL flattens; every other kind is returned as printed. */
+const FLATTENED_KINDS = new Set(["mod", "dc"]);
 
 const clampLevel = (lvl) => Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, Math.trunc(Number(lvl) || 0)));
 
@@ -147,7 +182,7 @@ export class Benchmarks {
     const row = spec.table[clampLevel(level) - LEVEL_MIN];
     if (!row) return null;
     const val = row[columnFor(spec, tier)];
-    if (spec.kind === "dice") return val;
+    if (!FLATTENED_KINDS.has(spec.kind)) return val;
     let n = Number(val);
     if (this.proficiencyWithoutLevel) n -= clampLevel(level);
     return n;

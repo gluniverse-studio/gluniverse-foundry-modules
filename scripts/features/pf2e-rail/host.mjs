@@ -48,6 +48,9 @@ import { actionPeek, effectRows, inventoryRows, itemPeek, macroSlots, spellPeek,
 import { FLAGS, SETTINGS, setting } from "./settings.mjs";
 import { clearKnowledgeCache, knownStat } from "../pf2e-odds/knowledge.mjs";
 import { nameFor, seesTruth } from "../pf2e-odds/view.mjs";
+import { mayRead as scaleMayRead, scaleFor, setting as scaleSetting } from "../pf2e-scale/live.mjs";
+import { railScale, scalePeek } from "../pf2e-scale/view.mjs";
+import { SCALE_HOOK, SETTINGS as SCALE_SETTINGS } from "../pf2e-scale/const.mjs";
 import { metagame } from "../pf2e-odds/observe.mjs";
 import { kitPress, playKitSound } from "./kits/act.mjs";
 import { KITPANEL } from "./kits/view.mjs";
@@ -87,7 +90,16 @@ const WORDS = () => [0, 1, 2, 3].map((i) => t(`GLRAIL.degree.${i}`));
 /* The cards that peek while the pointer rests on them, and the peeks that
    close when it leaves. */
 const HOVER_CARD = "[data-spell], .gph-card[data-item]";
-const HOVER_PEEKS = new Set(["spell", "item", "skill"]);
+const HOVER_PEEKS = new Set(["spell", "item", "skill", "scale"]);
+/* The target chip that carries Creature Scale's read (GM only). */
+const SCALE_CHIP = ".gph-tgt[data-scale]";
+/** Creature Scale on the rail: that feature's gate, then its rail switch. */
+const scaleOn = () => scaleMayRead() && !!scaleSetting(SCALE_SETTINGS.rail, true);
+/** The full model of an NPC for the rail, or null. Never stored. */
+async function scaleOf(actor) {
+  if (!actor || actor.type !== "npc" || !scaleOn()) return null;
+  try { return await scaleFor(actor); } catch { return null; }
+}
 /* A skill's key on the rail: rested on, its actions rise over it. */
 const SKILL_KEY = ".gph-ck[data-check]";
 /* A card or a seat that stands for a token on the canvas. */
@@ -203,6 +215,7 @@ export class RailHost {
     this.on("pf2eRangedCombatReload", (actor, weapon) => this.onReloaded(actor, weapon));
     this.on("renderHotbar", () => { this.dock(); if (this.open.drawer === "macros" && this.model) this.render(); });
     this.on("renderPlayers", () => this.dock());
+    this.on(SCALE_HOOK, () => this.schedule());
     this.on("collapseSidebar", () => requestAnimationFrame(() => { this.place(); this.publishEdge(); }));
     /* What the party knows (PF2e Odds' ledger, a Creaturedex reveal) moves the
        finder's chances, whether or not the Odds feature is on to notice. */
@@ -322,6 +335,17 @@ export class RailHost {
     return this.views.get(actor.uuid);
   }
 
+  /** Creature Scale's read of the target, kept for its peek (GM only). */
+  async scaleTarget(target) {
+    const gen = this.gen;
+    this.targetScale = null;
+    const model = target?.actor ? await scaleOf(target.actor) : null;
+    if (!model || model.unfinished || !target) return;
+    /* an older refresh resolving late must not hand the peek its target */
+    if (gen === this.gen) this.targetScale = model;
+    target.scale = railScale(model, t);
+  }
+
   turnOf(actor) {
     if (!this.turns.has(actor.uuid)) this.turns.set(actor.uuid, new Turn());
     return this.turns.get(actor.uuid);
@@ -369,10 +393,12 @@ export class RailHost {
       this.fresh = !!k && this.gmKey !== undefined && k !== this.gmKey;
       this.gmKey = k;
       const { target, know } = this.targetFor(actor, true);
+      await this.scaleTarget(target);
       const tokens = canvas?.tokens?.placeables ?? [];
       const data = actor ? await this.dataOf(actor) : { formulas: new Map() };
+      const scale = railScale(await scaleOf(actor), t);
       return readGM({
-        ...this.common(), actor, token, name: token?.name, formulas: data.formulas, tokens, selected: token?.id ?? null,
+        ...this.common(), actor, token, name: token?.name, formulas: data.formulas, tokens, selected: token?.id ?? null, scale,
         turnTokenId: combat?.combatant?.tokenId ?? null, target, know, party: this.partyOf(null, combat), pins: actor ? this.pinsOf(actor) : [],
       });
     }
@@ -384,6 +410,7 @@ export class RailHost {
     const base = economyOf(list(actor.itemTypes?.condition));
     const truth = seesTruth();
     const { target, know } = this.targetFor(actor, truth);
+    if (truth) await this.scaleTarget(target);
     const data = await this.dataOf(actor);
     const v = this.viewOf(actor);
     const cb = combat?.combatant;
@@ -487,7 +514,13 @@ export class RailHost {
     if (this.fs.open) this.settleFinder();
     /* a peek redrawn under a resting pointer stays where it stood: risen
        again it slides a row down, onto the press beside the one aimed at */
-    if (this.peek) this.showPeek(this.peek.kind === "skill" ? this.flyModel(this.peek.id) : this.peek.model, root.querySelector(this.peek.anchor), this.peek, { again: true });
+    if (this.peek) {
+      /* the scale peek reads the target as it is now, never the one it opened on */
+      const again = this.peek.kind === "skill" ? this.flyModel(this.peek.id)
+        : this.peek.kind === "scale" ? (this.targetScale && scaleOn() ? scalePeek(this.targetScale, { t }) : null) : this.peek.model;
+      if (!again && this.peek.kind === "scale") this.peek = null;
+      else this.showPeek(again, root.querySelector(this.peek.anchor), this.peek, { again: true });
+    }
     this.prev = this.model;
     this.dock();
     this.publishEdge();
@@ -664,6 +697,13 @@ export class RailHost {
     if (this.peek && !HOVER_PEEKS.has(this.peek.kind)) return;
     const check = key.dataset.check;
     this.showPeek(this.flyModel(check), key, { kind: "skill", id: check, anchor: `.gph-ck[data-check="${CSS.escape(check)}"]` });
+  }
+
+  /** The target's scale, on rest over its chip in the finder (GM only). */
+  peekScale(chip) {
+    if (!chip.isConnected || !this.targetScale || !scaleOn()) return;
+    const model = scalePeek(this.targetScale, { t });
+    if (model) this.showPeek(model, chip, { kind: "scale", id: "target", anchor: SCALE_CHIP });
   }
 
   async peekStrike(button) {
@@ -1228,6 +1268,13 @@ export class RailHost {
   onOver(e) {
     const tc = e.target.closest(TOKEN_CARD);
     if (tc) this.hoverToken(tc, e);
+    const chip = e.pointerType === "touch" ? null : e.target.closest(SCALE_CHIP);
+    if (chip) {
+      if (this.peek?.kind === "scale") return void clearTimeout(this.peekT);
+      clearTimeout(this.peekT);
+      this.peekT = setTimeout(() => this.peekScale(chip), TIMING.peekOpen);
+      return;
+    }
     const c = e.target.closest(HOVER_CARD);
     /* a finger's press is the check; only a pointer that can rest opens the fly */
     const k = c || e.pointerType === "touch" ? null : e.target.closest(SKILL_KEY);
@@ -1245,9 +1292,9 @@ export class RailHost {
 
   onOut(e) {
     if (e.target.closest(TOKEN_CARD) && !e.relatedTarget?.closest?.(TOKEN_CARD)) this.hoverToken(null, e);
-    if (!e.target.closest(`${HOVER_CARD}, ${SKILL_KEY}, .gph-peek`)) return;
+    if (!e.target.closest(`${HOVER_CARD}, ${SKILL_KEY}, ${SCALE_CHIP}, .gph-peek`)) return;
     clearTimeout(this.peekT);
-    this.peekT = setTimeout(() => { if (HOVER_PEEKS.has(this.peek?.kind) && !this.el?.querySelector(`.gph-peek:hover, :is(${HOVER_CARD}, ${SKILL_KEY}):hover`)) this.closePeek(); }, TIMING.peekClose);
+    this.peekT = setTimeout(() => { if (HOVER_PEEKS.has(this.peek?.kind) && !this.el?.querySelector(`.gph-peek:hover, :is(${HOVER_CARD}, ${SKILL_KEY}, ${SCALE_CHIP}):hover`)) this.closePeek(); }, TIMING.peekClose);
   }
 
   /** The wheel over the spell dial or the hand turns the rank, one step a

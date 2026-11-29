@@ -193,6 +193,7 @@
       "healer": "Healer",
       "dc": "DC",
       "dcOption": "{rank}: DC {dc}, +{added}",
+      "dcOptionTrueworld": "{rank}: DC {dc}, heals {formula}",
       "surgeon": "Field Surgeon",
       "surgeonNone": "Name nobody",
       "surgeonUsed": "Field Surgeon is used for today.",

@@ -280,8 +280,8 @@ function gm(art, o = {}) {
     creature: {
       name: "Ogre Warrior", level: 3, ac: 17, hp: { value: 50, max: 50 }, perception: 7, saves: { fortitude: 13, reflex: 6, will: 4 }, recallDC: 18,
       strikes: [
-        { id: "ogre-hook", name: "Ogre Hook", variants: ["+12", "+7", "+2"], damage: "1d10+7 piercing" },
-        { id: "javelin", name: "Javelin", variants: ["+8", "+3", "−2"], damage: "1d6+7 piercing" },
+        { id: "0", name: "Ogre Hook", variants: ["+12", "+7", "+2"], damage: "1d10+7 piercing" },
+        { id: "1", name: "Javelin", variants: ["+8", "+3", "−2"], damage: "1d6+7 piercing" },
       ],
       abilities: [
         { id: "aoo", name: "Reactive Strike", cost: "r" },
@@ -290,7 +290,7 @@ function gm(art, o = {}) {
       ],
       /* invented for the page: an ogre this well defended is nobody's ogre */
       stat: {
-        iwr: [{ k: "immune", text: "fear" }, { k: "weak", text: "cold iron 5" }, { k: "resist", text: "physical 3 (except bludgeoning)" }],
+        iwr: [{ k: "immune", type: "fear-effects", text: "fear" }, { k: "weak", type: "cold-iron", text: "cold iron 5" }, { k: "resist", type: "physical", text: "physical 3 (except bludgeoning)" }],
         passives: [
           { id: "ferocity", name: "Thick Hide", text: "The first time each round the ogre takes physical damage, it reduces that damage by 3." },
           { id: "stench", name: "Reeking Aura", text: "10 feet. A creature that enters the aura or starts its turn there attempts a DC 18 Fortitude save or is sickened 1." },
@@ -300,6 +300,19 @@ function gm(art, o = {}) {
         senses: ["Low-light vision", "Scent (imprecise) 30 ft"],
         speeds: ["Land 25 ft", "Climb 15 ft"],
         languages: ["Jotun", "Common"],
+      },
+      /* Creature Scale's bands (pf2e-scale railScale), the GM's rail only: what
+         that feature's judge makes of this ogre at level 3 */
+      scale: {
+        ac: { n: 3, tone: "mod", word: "moderate" }, hp: { n: 3, tone: "mod", word: "moderate" }, perception: { n: 3, tone: "mod", word: "moderate" },
+        saves: { fortitude: { n: 5, tone: "ext", word: "extreme" }, reflex: { n: 2, tone: "low", word: "low" }, will: { n: 2, tone: "low", word: "low" } },
+        strikes: {
+          /* keyed by the Strike's index in system.actions, as strikeRows keys the rows */
+          0: { attack: { n: 4, tone: "high", word: "high" }, damage: { n: 5, tone: "ext", off: "over", word: "extreme" } },
+          1: { attack: { n: 2, tone: "low", word: "low" }, damage: { n: 5, tone: "ext", off: "over", word: "extreme" } },
+        },
+        iwr: [{ k: "weak", type: "cold-iron", n: 4, tone: "ter", word: "high" }, { k: "resist", type: "physical", n: 2, tone: "low", word: "low" }],
+        role: "Brute", warnings: 2,
       },
     },
     foes: { foes: FOES(art), selected: "ogre" },
