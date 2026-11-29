@@ -606,7 +606,7 @@ export class RailHost {
   panacheFor(model) {
     const actor = this.subj?.actor;
     if (this.subj?.role === "gm" || !actor?.isOwner || model?.kit?.id !== "panache") return {};
-    return { panache: this.panache, kit: model.kit, cause: () => spendCause(game.messages?.contents?.slice(-8) ?? [], actor.id) };
+    return { panache: this.panache, kit: model.kit, t, cause: () => spendCause(game.messages?.contents?.slice(-8) ?? [], actor.id) };
   }
 
   /** Open a kit's panel as the drawer: `ammo`, `trophies`, `medic`, or a

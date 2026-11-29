@@ -54,7 +54,8 @@
  *          missed, 5 the brief flame expiring, A arms the finisher. &lit=full|brief
  *          the state it starts in; &play=full|brief|stoke|release|lost|gutter
  *          sets that up and plays it once (&seek=0..1 holds it there, for
- *          stills); &noflame=1 without the WebGL flame (shed).
+ *          stills); &noflame=1 without the WebGL flame (shed); &noshed=1 holds the flame and the
+ *          hero against the frame budget (headless stills).
  *          window.__rail.panache.seek(k) holds a moment at k.
  *   &call=1|dc &callmode=gm|blind   a call on a player's rail (dc: the DC shown)
  *   &folded=1  &readonly=1  &bright=1 (a parchment map)
@@ -204,6 +205,9 @@ try {
     ? KIT_SWASH(art, { lit: play ? play[0] : q.get('lit'), changed: () => { clearTimeout(refreshT); refreshT = setTimeout(() => refreshKit(), 16); } }) : null;
   const panache = new PanacheFlame();
   if (q.get('noflame') === '1') panache.failed = true;
+  /* headless Chrome runs slowly enough that the frame budget sheds the flame
+     and the hero; &noshed=1 holds every rung for stills */
+  if (q.get('noshed') === '1') panache.ladder = { allows: () => true };
   globalThis.game = { combat: null, settings: { get: () => +(q.get('vol') ?? 0.6) }, i18n: { localize: (k) => t(k), format: (k, d) => t(k, d) }, pf2e: { rollItemMacro: async (uuid) => toast('game.pf2e.rollItemMacro(' + uuid + ')') } };
   globalThis.fromUuid = async () => ({ toObject: () => ({ type: 'effect' }) });
   globalThis.foundry = { audio: { AudioHelper: { play: ({ src, volume }) => {
@@ -308,7 +312,7 @@ try {
     /* as the host: a load in flight is seated by PF2e's answer, not the diff */
     if (KH.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'load' && b !== 'unload');
     playMoments(host.firstElementChild, mo, { light, heroAt: echoed?.isConnected ? echoed : null, sound: playKitSound,
-      ...(swash && next.kit?.id === 'panache' ? { panache, kit: next.kit, cause: () => spendCause(swash.messages, 'pc') } : {}) });
+      ...(swash && next.kit?.id === 'panache' ? { panache, kit: next.kit, t, cause: () => spendCause(swash.messages, 'pc') } : {}) });
   }
 
   /* ── the finder ── typing redraws the panel only, and keeps the caret */

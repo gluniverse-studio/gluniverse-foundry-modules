@@ -38,7 +38,7 @@ export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "ignite
  *  press, kits/act.mjs), the reload settling; and Panache's (kits/panache.mjs):
  *  the strike, the flame catching full or low, the jet, the cut snuffing it,
  *  a flame guttering out. */
-export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle", "strike", "catch", "catch-low", "flare", "snuff", "gutter"]);
+export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle", "strike", "catch", "catch-low", "flare", "snuff", "gutter", "stamp", "finisher"]);
 export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT_STEPS].map((b) => [b, `assets/pf2e-rail/kits/${b}.wav`])));
 
 /** How loud a sound plays against the kits' volume (every WAV is levelled
@@ -46,7 +46,7 @@ export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT
  *  the rest of the mechanism is under it, and one place of the drum is a
  *  small click. */
 export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, detent: 0.4,
-  strike: 0.75, catch: 0.9, "catch-low": 0.7, stoke: 0.7, flare: 0.85, snuff: 0.9, gutter: 0.6 });
+  strike: 0.75, catch: 0.9, "catch-low": 0.7, stoke: 0.7, flare: 0.85, snuff: 0.9, gutter: 0.6, stamp: 0.6, finisher: 0.95 });
 
 /**
  * The sounds of one beat, as `[sound, at]`, `at` a fraction of the beat's
