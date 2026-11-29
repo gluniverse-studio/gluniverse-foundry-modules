@@ -950,10 +950,31 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-sfig { flex: none; position: relative; width: calc(var(--gph-pw) * var(--gph-sk)); height: calc((var(--gph-h) + var(--gph-rise)) * var(--gph-sk));
   filter: drop-shadow(0 1px 2px var(--gl-is-shade)); }
 .gph-sfig-in { position: absolute; left: 0; bottom: 0; width: var(--gph-pw); height: var(--gph-h); transform: scale(var(--gph-sk)); transform-origin: 0 100%; }
-.gph-sfig.is-cut .gph-fig { -webkit-mask-image: none; mask-image: none; clip-path: none; overflow: visible; }
+/* A seat's cut-out loses the fades but keeps its box: a zoomed frame would
+   otherwise hang the figure over the seat below it. The rise is inside the
+   box, so an unframed cut-out still stands over its plate. */
+.gph-sfig.is-cut .gph-fig { -webkit-mask-image: none; mask-image: none; clip-path: none; overflow: hidden; }
 .gph-seat.is-self .gph-plate { box-shadow: inset 0 1px 0 var(--gph-paper), inset 0 0 0 1px var(--gph-line-2); }
 .gph-seat:is([data-state="dying"], [data-state="dead"]) .gph-fig { filter: grayscale(0.85) brightness(0.62); }
 .gph-seat[data-state="dying"] .gph-plate { box-shadow: inset 0 0 0 1px var(--gph-red); }
+
+/* ══ THE FRAMING PANEL ════════════════════════════════════════════
+   The HUD's panel in the actor sheet's framing dialog (frame-panel.mjs):
+   the plinth at true size and a seat beside it, the rail's own markup under
+   the rail's own rules, standing in a dialog instead of on the canvas. */
+.gph.gph-fp { position: relative; left: auto; right: auto; bottom: auto; container: none; pointer-events: auto; display: grid; gap: 8px; width: 224px; }
+.gph-fp-stage { display: flex; align-items: flex-end; gap: 12px; padding: 0 0 4px; }
+.gph-fp .gph-plinth { height: calc(var(--gph-h) + var(--gph-rise)); cursor: grab; touch-action: none; }
+.gph-fp .gph-plinth .gph-plate { top: var(--gph-rise); }
+.gph-fp .gph-plinth[data-framing] { cursor: grabbing; }
+.gph-fp-seat { --gph-sk: 0.34; display: grid; justify-items: start; gap: 4px; }
+.gph-fp-seat small { font-size: var(--gl-is-t-meta); color: var(--gph-dim); }
+.gph-fp-hint { margin: 0; font-size: var(--gl-is-t-meta); line-height: 1.35; color: var(--gph-dim); }
+.gph-fp-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.gph-fp-field { display: grid; gap: 3px; margin: 0; }
+.gph-fp-field span { font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gph-dim); }
+.gph-fp-field input { width: 100%; height: 26px; padding: 0 6px; font-family: var(--gph-num); font-size: var(--gl-is-t-body); color: var(--gph-text);
+  background: var(--gph-ink-0); border: 0; border-radius: 0; box-shadow: inset 0 0 0 1px var(--gph-line-2); }
 
 /* Hit Points on the plate's foot: a bar the fraction left wide, red under a
    quarter; temporary Hit Points a thin info line along its top. */
@@ -1104,7 +1125,11 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 /* A cut-out has its own edge, so the fade and the clip come off and a
    contact shadow seats it on the rail. It stands over the plate's top edge
    the way a figure stands on a plinth. */
-.gph-plinth.is-cut .gph-fig { -webkit-mask-image: none; mask-image: none; clip-path: none; overflow: visible;
+.gph-plinth.is-cut .gph-fig { -webkit-mask-image: none; mask-image: none; overflow: visible;
+  /* free above, where the figure stands; held to its box at the sides and the
+     foot (with room for the contact shadow), so a zoomed frame never spills
+     over the vitals or under the screen's edge */
+  clip-path: inset(-100vh -12px -14px -12px);
   filter: drop-shadow(0 6px 8px var(--gl-is-shade)) drop-shadow(0 1px 1px var(--gph-ink-0)); }
 .gph-plinth.is-cut[data-state] .gph-fig { filter: grayscale(0.85) brightness(0.62) drop-shadow(0 6px 8px var(--gl-is-shade)); }
 

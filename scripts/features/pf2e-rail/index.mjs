@@ -16,6 +16,7 @@ import { FEATURE_ID, PREFIX } from "./const.mjs";
 import { registerSettings } from "./settings.mjs";
 import { shouldMount } from "./subject.mjs";
 import { RailHost } from "./host.mjs";
+import { registerFramePanel } from "./frame-panel.mjs";
 import { isConfiguredStreamUser } from "../stream/settings.js";
 
 let host = null;
@@ -37,6 +38,12 @@ Suite.register({
   core: false,
   defaultEnabled: false,
   registerSettings,
+
+  /* the HUD's panel in the sheet header's framing dialog (initiative's crop
+     button), so a portrait is framed for every surface from one place */
+  onInit() {
+    registerFramePanel();
+  },
 
   onReady() {
     const pf2eHud = !!game.modules.get("pf2e-hud")?.active;

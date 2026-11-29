@@ -39,6 +39,8 @@ const { SKILL_ACTIONS } = K;
 import { STATES } from "./pf2e-rail-fixtures.mjs";
 import { DRAWER_BODIES, PARTY_ACTORS, checkNameOf } from "./pf2e-rail-fixtures.mjs";
 import * as C from "../scripts/features/pf2e-rail/calls.mjs";
+import * as FP from "../scripts/features/pf2e-rail/frame-panel.mjs";
+import { portraitPanels } from "../scripts/core/portrait-panels.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const read = (p) => readFileSync(ROOT + p, "utf8").replace(/\r\n/g, "\n");
@@ -53,7 +55,7 @@ const section = (title, fn) => {
 const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/([^:"'`])\/\/[^\n"'`]*$/gm, "$1");
 
 const DIR = "scripts/features/pf2e-rail/";
-const src = Object.fromEntries(["view.mjs", "read.mjs", "turn.mjs", "echo.mjs", "subject.mjs", "peeks.mjs", "presses.mjs", "shape.mjs", "skill-actions.mjs", "host.mjs", "calls.mjs", "index.mjs", "settings.mjs", "const.mjs", "drive.mjs", "light.mjs", "moments.mjs"].map((f) => [f, read(DIR + f)]));
+const src = Object.fromEntries(["view.mjs", "read.mjs", "turn.mjs", "echo.mjs", "subject.mjs", "peeks.mjs", "presses.mjs", "shape.mjs", "skill-actions.mjs", "host.mjs", "calls.mjs", "index.mjs", "settings.mjs", "const.mjs", "drive.mjs", "light.mjs", "moments.mjs", "frame-panel.mjs"].map((f) => [f, read(DIR + f)]));
 const css = read("styles/pf2e-rail.css");
 const lang = JSON.parse(read("lang/pf2e-rail.en.json"));
 const seen = new Set();
@@ -267,6 +269,58 @@ section("player readers hold the fixture shape", () => {
   ok(/class="gph-sfig is-cut"/.test(sh) && /--fz:1\.3/.test(sh) && /class="gph-fig"><span class="gph-img"/.test(sh) && /gph-sexp/.test(sh), "seat: drawn as the plinth's figure (frame vars, cut-out), with the activity");
   const xp = R.readPlayer(ctxBase(fighter(), { mode: "exploration", turn: null, map: 0, party: [{ actor: fighter(), observe: false, turn: false, exploring: true }] }));
   ok(xp.stack[0].explore === "Search" && !xp.stack[0].hp, "seat: the activity shows on a seat without OBSERVER (it is not a number)");
+});
+
+section("a frame is drawn only on the picture it was made on", () => {
+  /* Aegis Fallen, live: frames the players made on their paintings, drawn on
+     the token cut-outs in the GM's party seats, hung every figure under its
+     seat (Vital y 209 at 3.17, Hangedman y 171 at 2.52, Reaper y 82 at 1.59). */
+  const cut = (scale = 2) => ({ ring: { enabled: true, subject: { texture: "/cut/vital.webp", scale } } });
+  const actor = (frameless) => ({ ...fighter(), img: "/art/vital.webp", prototypeToken: cut() });
+  const painted = { x: -1.35, y: 209.23, scale: 3.174 };
+  ok(!R.keepsCutout(painted) && !R.keepsCutout({ x: 2.49, y: 171.1, scale: 2.519 }) && !R.keepsCutout({ x: -9.59, y: 81.85, scale: 1.587 }),
+    "a painting's head-and-shoulders frame throws a cut-out out of its box");
+  ok(R.keepsCutout({ x: -4.93, y: 43.11, scale: 2.159 }) && R.keepsCutout({ x: -3.96, y: -1.63, scale: 1 }) && R.keepsCutout(Drive.FRAME0),
+    "a frame made on the cut-out keeps it in its box (Spectre, Aaron, no frame)");
+  ok(R.frameFor(painted, { cutout: "/cut/vital.webp" }) === null && R.frameFor(painted, { img: "/art/vital.webp" }) === painted,
+    "an old frame with no picture named: kept on the painting, dropped from the cut-out it throws out");
+  const named = { ...painted, src: "/art/vital.webp" };
+  ok(R.frameFor(named, { img: "/art/vital.webp" }) === named && R.frameFor(named, { cutout: "/cut/vital.webp" }) === null && R.frameFor(named, { img: "/art/other.webp" }) === null,
+    "a frame that names its picture is drawn on that picture only");
+  ok(R.frameFor(null, { img: "x" }) === null && R.frameFor("junk", { img: "x" }) === null, "no frame is no frame");
+  /* one character is one picture: the plinth with no token on the scene asks
+     the prototype, as the seat does */
+  ok(R.artOf(actor(), null).cutout === "/cut/vital.webp" && R.seatOf(actor(), { t, token: null }).cutout === "/cut/vital.webp", "plinth and seat: the prototype's cut-out when no token is on the scene");
+  ok(R.artOf({ img: "/art/a.webp" }, null).img === "/art/a.webp", "no ring anywhere: the painting");
+  const seat = R.seatOf(actor(), { t, token: null, frame: painted });
+  ok(seat.frame && seat.frame.scale === 2 && Math.abs(seat.frame.y - 39.36) < 0.01 && R.keepsCutout(seat.frame),
+    `the dropped frame falls back to the ring subject's scale, zoomed about the square's middle (got ${JSON.stringify(seat.frame)})`);
+  ok(R.restFrame(fighter(), cut(1)) === null && R.restFrame(fighter(), null) === null, "a ring subject at scale 1, or no ring, rests unframed");
+  const p = R.plinthOf(actor(), { t, role: "player", frame: painted, token: null });
+  ok(p.cutout && p.frame?.scale === 2, "the plinth agrees with its seat");
+  /* the frame written from the rail names the picture */
+  ok(/FLAGS\.frame, \{ x: f\.x, y: f\.y, scale: f\.scale, src \}/.test(src["host.mjs"]) && /artSrc\(this\.model\.plinth\)/.test(src["host.mjs"]), "the rail's frame gesture saves the picture it framed");
+  ok(/rest: restFrame\(/.test(src["host.mjs"]), "a double-click on the rail puts the frame back to the rest frame, not to 1");
+});
+
+section("the sheet header's framing dialog frames the HUD too", () => {
+  const html = FP.framePanelBody({ cutout: "/cut/vital.webp" }, null, t, { x: 0, y: 39.36, scale: 2 });
+  ok(/class="gph gph-fp"/.test(html) && /data-fp-plinth/.test(html) && /class="gph-sfig is-cut"/.test(html), "the panel draws the plinth and a seat with the rail's own markup");
+  ok(/--fdx:0;--fdy:39.36;--fz:2/.test(html), "unframed, it opens on the rest frame");
+  ok(["x", "y", "scale"].every((p) => new RegExp(`data-fp="${p}"`).test(html)) && !/ name="/.test(html), "x, y and zoom fields, none named (the initiative form's FormData stays its own)");
+  ok(/data-fp-was="/.test(html) && /data-fp-rest="/.test(html), "it remembers what it opened on, so a save for the cards alone leaves the HUD frame be");
+  const framed = FP.framePanelBody({ img: "/art/a.webp" }, { x: 5, y: 9000, scale: 99 }, t);
+  ok(/--fdy:400;--fz:8/.test(framed) && !/is-cut/.test(framed), "values are held to the rail's own limits");
+  ok(/registerFramePanel\(\)/.test(strip(src["index.mjs"])) && /onInit\(\)\s*\{\s*registerFramePanel\(\);/.test(src["index.mjs"]), "the panel is registered from onInit, never at import");
+  ok(/data-fp-src="\/cut\/vital\.webp"/.test(html) && /src: root\.dataset\.fpSrc/.test(src["frame-panel.mjs"]), "the dialog's frame names the picture it previewed, not one resolved again at save");
+  ok(portraitPanels({ type: "character" }).length === 0, "nothing is registered at import time");
+  const init = read("scripts/features/initiative/gluniverse-initiative.mjs");
+  ok(/portraitPanels\(actor\)/.test(init) && /panel\.save\?\.\(/.test(init) && /panel\.reset\?\.\(/.test(init) && /panel\.activate\?\.\(/.test(init), "the initiative dialog lays out, wires, saves and resets every registered panel");
+  ok(/!== openedFrame\) await actor\.setFlag\(MODULE_ID, FLAGS\.portraitFrame/.test(init), "a save for another panel leaves the automatic card framing be");
+  ok(/action: "reset",[^}]*type: "button"/.test(init), "Enter in a field never resets (Reset is not a submit button)");
+  const css = read("styles/pf2e-rail.css");
+  ok(/\.gph-sfig\.is-cut \.gph-fig \{[^}]*overflow: hidden/.test(css), "a seat's cut-out is held to its box");
+  ok(/\.gph-plinth\.is-cut \.gph-fig \{[^}]*clip-path: inset\(-100vh/.test(css), "the plinth's cut-out is free above and held at the sides and the foot");
 });
 
 section("the caster's hand", () => {
