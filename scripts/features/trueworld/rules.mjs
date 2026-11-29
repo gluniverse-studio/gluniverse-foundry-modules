@@ -526,22 +526,49 @@ export function convertDamage(entry) {
 /* ── Pure Idempotent NPC / Hazard Conversion & Revert Planner ────────────── */
 
 const DAMAGE_ENRICHER_RE = /@Damage\[((?:[^[\]|]|\[[^\]]*\])+)(\|[^\]]*)?\]/gi;
-const CHECK_DC_RE = /(@Check\[(?!(?:type:)?flat\b)[^\]]*?\bdc:)(\d+)/gi;
+const CHECK_RE = /@Check\[([^\]]*)\]/gi;
+const CHECK_PARAM_DC_RE = /(\bdc:)(\d+)/i;
 const ACT_DC_RE = /(\[\[\/act [^\]]*?\bdc=)(\d+)/gi;
 const PLAIN_DC_RE = /(\bDC\s+)(\d+)/g;
+/** Prose right after a DC that makes it a flat check's ("DC 5 flat check", "DC 11 <em>flat</em>"). */
+const FLAT_AFTER_RE = /^(?:\s|&nbsp;|<[^>]+>)*flat\b/i;
+/** Prose right before a DC that makes it a flat check's ("a flat check (DC 5)", "flat check against DC 11"). */
+const FLAT_BEFORE_RE = /\bflat(?:\s+checks?)?(?:\s|&nbsp;|<[^>]+>|\()*(?:(?:against|of|with|a|an|at)(?:\s|&nbsp;)+)*$/i;
+/** No shifted DC is written below this: a DC under 1 is not a check anyone can fail. */
+const MIN_SHIFTED_DC = 1;
 
 /** Legacy pf2e-flatten modifier identifiers for migration cleanup before enabling native PWL. */
 export const LEGACY_FLATTEN_LABEL = "Flattened Level Proficiency";
 export const LEGACY_FLATTEN_SLUG = "flattened-level-proficiency";
 
-/** Shift non-flat inline DCs (`@Check`, `[[/act ... dc=]]`, and `DC N` prose) by `-level`. */
+/** True when an `@Check[...]` parameter list is a flat check (`flat` or `type:flat` anywhere in it). */
+function isFlatCheckParams(params) {
+  return String(params ?? "")
+    .split("|")
+    .some((p) => /^(?:type\s*:\s*)?flat$/i.test(p.trim()));
+}
+
+/**
+ * Shift non-flat inline DCs (`@Check`, `[[/act ... dc=]]`, and `DC N` prose) by `-level`.
+ * A flat check's DC is never a function of level, so it is never touched, in any form: an
+ * `@Check` with `flat` / `type:flat` anywhere in its parameters, or prose that names a flat check
+ * beside the DC. A shifted DC never drops below MIN_SHIFTED_DC.
+ */
 export function stripInlineDCs(text, level) {
   const L = Math.trunc(Number(level) || 0);
   if (!L || typeof text !== "string" || !text) return text;
+  const shift = (v) => Math.max(MIN_SHIFTED_DC, Number(v) - L);
   return text
-    .replace(CHECK_DC_RE, (_m, k, v) => `${k}${Number(v) - L}`)
-    .replace(ACT_DC_RE, (_m, k, v) => `${k}${Number(v) - L}`)
-    .replace(PLAIN_DC_RE, (_m, k, v) => `${k}${Number(v) - L}`);
+    .replace(CHECK_RE, (full, params) =>
+      isFlatCheckParams(params) ? full : `@Check[${params.replace(CHECK_PARAM_DC_RE, (_m, k, v) => `${k}${shift(v)}`)}]`,
+    )
+    .replace(ACT_DC_RE, (_m, k, v) => `${k}${shift(v)}`)
+    .replace(PLAIN_DC_RE, (full, k, v, offset, whole) => {
+      const after = whole.slice(offset + full.length, offset + full.length + 40);
+      const before = whole.slice(Math.max(0, offset - 40), offset);
+      if (FLAT_AFTER_RE.test(after) || FLAT_BEFORE_RE.test(before)) return full;
+      return `${k}${shift(v)}`;
+    });
 }
 
 /** True when a customModifier entry is the legacy pf2e-flatten modifier. */

@@ -1211,6 +1211,7 @@ same("Chase round3Shortfall", R.evaluateChaseState({ round: 3, totalPcs: 4, cumu
         }
         if (patch[`flags.${SUITE}.tw.trauma`]) pcFlags[SUITE].tw.trauma = patch[`flags.${SUITE}.tw.trauma`];
         if (patch[`flags.${SUITE}.tw.state`]) pcFlags[SUITE].tw.state = patch[`flags.${SUITE}.tw.state`];
+        if (patch[`flags.${SUITE}.tw.state.stateRev`] !== undefined) pcFlags[SUITE].tw.state = { ...pcFlags[SUITE].tw.state, stateRev: patch[`flags.${SUITE}.tw.state.stateRev`] };
         if (patch[`flags.${SUITE}.tw.eventLog`]) pcFlags[SUITE].tw.eventLog = patch[`flags.${SUITE}.tw.eventLog`];
       },
     };
@@ -1247,6 +1248,8 @@ same("Chase round3Shortfall", R.evaluateChaseState({ round: 3, totalPcs: 4, cumu
     globalThis.game.scenes = prevScenes;
 
     // S8: Player-initiated external HP, Condition, Shield equip-swap & Shield delete all bump stateRev on GM!
+    // (The counter guards logged events, so this PC holds one.)
+    pcFlags[SUITE].tw.eventLog = [{ eventId: "s8-prior", snapshots: [] }];
     const rev0 = Actors.stateRevOf(playerPc);
     await Damage.onUpdateActorExternal(playerPc, { system: { attributes: { hp: { temp: 5 } } } }, {}, "u-owner");
     same("S8 Player external Temp HP edit bumps stateRev on GM", Actors.stateRevOf(playerPc), rev0 + 1);
@@ -2766,6 +2769,196 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
   ok("actors installs PC synthetics after PF2e prepares", /applyPcPreparation\(this\);[\s\S]{0,200}applyPcCombatSynthetics\(this\)/.test(read(`${FEATURE}/actors.mjs`)));
   ok("pcRules dial is a toggle", C.TOGGLE_KEYS.includes("pcRules") && C.SETTINGS.pcRules === "tw.pcRules");
   ok("pcRules dial defaults on", S.readDials().pcRules === true);
+}
+
+// ── Live-play fixes: flat-check DCs, healing-received under the ceiling, the stateRev write, basic-save Severe Blow ──
+{
+  // 1. A flat check's DC never moves with level, in any form; every other DC shifts as before.
+  const s10 = (txt) => R.stripInlineDCs(txt, 10);
+  for (const flat of [
+    "@Check[flat|dc:5]",
+    "@Check[dc:20|type:flat]",
+    "@Check[type:flat|dc:5]",
+    "@Check[flat|showDC:all|dc:11]",
+    "@Check[flat|DC:15]",
+    "DC 5 flat check",
+    "a DC 11 flat check or",
+    "DC 11 <strong>flat</strong>",
+    "a flat check (DC 5)",
+    "a flat check against DC 11",
+  ]) same(`Flat DC untouched: ${flat}`, s10(flat), flat);
+  same("Non-flat @Check still shifts (case kept)", s10("@Check[fortitude|DC:30]"), "@Check[fortitude|DC:20]");
+  same("Non-flat @Check with basic still shifts", s10("@Check[reflex|dc:28|basic]"), "@Check[reflex|dc:18|basic]");
+  same("Prose DC beside a flat check still shifts", s10("a DC 5 flat check, DC 20 Reflex"), "a DC 5 flat check, DC 10 Reflex");
+  same("Shifted DC never drops below 1", s10("DC 5 Thievery"), "DC 1 Thievery");
+  const hzFlat = R.buildActorConversionPlan({
+    type: "hazard",
+    system: {
+      details: { level: { value: 10 }, disable: "@Check[thievery|dc:28] or a DC 5 flat check", routine: "@Check[dc:11|type:flat] each round" },
+      attributes: { hp: { max: 40, value: 40 } },
+    },
+    items: [{ _id: "aura", type: "action", system: { traits: { value: [] }, description: { value: "DC 29 Will; DC 5 flat check to act" } } }],
+  });
+  same("Hazard Disable keeps its flat DC, shifts Thievery", hzFlat.actorUpdate["system.details.disable"], "@Check[thievery|dc:18] or a DC 5 flat check");
+  ok("Hazard Routine with only a flat check is not rewritten", !("system.details.routine" in hzFlat.actorUpdate));
+  same("Action text keeps its flat DC", hzFlat.itemUpdates.find((u) => u._id === "aura")?.["system.description.value"], "DC 19 Will; DC 5 flat check to act");
+
+  // 2. PC healing: PF2e's healing-received bonus still applies, and the ceiling caps the total after it.
+  {
+    const proto = {
+      calculateHealthDelta({ hp, delta }) {
+        return { updates: { "system.attributes.hp.value": Math.clamp?.(hp.value - delta, 0, hp.max) ?? Math.min(hp.max, Math.max(0, hp.value - delta)) }, totalApplied: delta };
+      },
+    };
+    const healer = Object.assign(Object.create(proto), {
+      uuid: "Actor.heal-pc",
+      name: "Healed PC",
+      type: "character",
+      level: 10,
+      _source: { system: { details: { level: { value: 10 } }, attributes: { hp: { value: 1, temp: 0 } } } },
+      system: { attributes: { ancestryhp: 6, classhp: 6, hp: { value: 1, max: 500, temp: 0 }, resistances: [] }, abilities: { con: { mod: 2 } } },
+      flags: { [SUITE]: { tw: { trauma: { trauma: 0, traumaDoomed: 0 } } } },
+      items: [],
+      getCondition: () => null,
+      hasCondition: () => false,
+      async update(patch) {
+        const v = patch["system.attributes.hp.value"];
+        if (v !== undefined) this._source.system.attributes.hp.value = this.system.attributes.hp.value = v;
+      },
+    });
+    const ceiling = (Actors.PREP.get(healer) ?? Actors.derivePcPrep(healer)).ceiling;
+    // PF2e's applyDamage: healing-received +5 unless `final`, then calculateHealthDelta on `this`.
+    const pf2eApply = async function (na) {
+      const bonus = na.final ? 0 : 5;
+      const k = this.calculateHealthDelta({ hp: this.system.attributes.hp, sp: null, delta: Math.trunc(na.damage) - bonus });
+      await this.update(k.updates);
+      return this;
+    };
+    const setHp = (v) => { healer._source.system.attributes.hp.value = healer.system.attributes.hp.value = v; };
+    setHp(ceiling - 30);
+    await Damage.applyDamageWrapper.call(healer, pf2eApply.bind(healer), { damage: -10 });
+    same("Healing keeps PF2e's healing-received bonus (10 + 5)", healer.system.attributes.hp.value, ceiling - 15);
+    setHp(ceiling - 12);
+    await Damage.applyDamageWrapper.call(healer, pf2eApply.bind(healer), { damage: -10 });
+    same("Ceiling caps healing AFTER the healing-received bonus", healer.system.attributes.hp.value, ceiling);
+    ok("Healing ceiling shim leaves no own property behind", !Object.prototype.hasOwnProperty.call(healer, "calculateHealthDelta"));
+    setHp(ceiling);
+    let calledAtCeiling = false;
+    await Damage.applyDamageWrapper.call(healer, async () => { calledAtCeiling = true; }, { damage: -10 });
+    same("Healing at the ceiling never reaches PF2e", calledAtCeiling, false);
+    const src = read(`${FEATURE}/damage.mjs`);
+    ok("Healing clamp no longer re-applies healing as final", !/damage: -capped, final: true/.test(src));
+  }
+
+  // 3. The external-edit counter: only actors that hold a logged event, its own key only, never a token's delta.
+  {
+    const writes = [];
+    const mk = (extra = {}) => ({
+      uuid: `Actor.rev-${writes.length}-${Math.random()}`,
+      documentName: "Actor",
+      name: "Rev PC",
+      type: "character",
+      _source: { system: { attributes: { hp: { value: 10, temp: 0 } } } },
+      system: { attributes: { hp: { value: 10, max: 20, temp: 0 } } },
+      flags: { [SUITE]: { tw: { state: { schemaVersion: 1, sourceState: "converting", rawBackup: { hp: 99 }, stateRev: 4 }, eventLog: [{ eventId: "e1", snapshots: [] }] } } },
+      items: [],
+      getCondition: () => null,
+      hasCondition: () => false,
+      async update(patch, opts) { writes.push({ who: this, patch, opts }); },
+      ...extra,
+    });
+    const hpChange = { system: { attributes: { hp: { value: 8 } } } };
+    const logged = mk();
+    await Damage.onUpdateActorExternal(logged, hpChange, {}, "u-owner");
+    const w = writes.find((x) => x.who === logged);
+    same("stateRev bump writes only the counter's own key", w ? Object.keys(w.patch).join(",") : "none", `flags.${SUITE}.tw.state.stateRev`);
+    same("stateRev bump value", w?.patch?.[`flags.${SUITE}.tw.state.stateRev`], 5);
+    same("stateRev bump is marked internal", w?.opts?.twInternal, true);
+    const noLog = mk({ flags: { [SUITE]: { tw: { state: { stateRev: 0 } } } } });
+    await Damage.onUpdateActorExternal(noLog, hpChange, {}, "u-owner");
+    ok("No stateRev write for an actor with no logged event", !writes.some((x) => x.who === noLog));
+    const tokenActor = mk({ isToken: true });
+    await Damage.onUpdateActorExternal(tokenActor, hpChange, {}, "u-owner");
+    ok("No stateRev write into an unlinked token's delta", !writes.some((x) => x.who === tokenActor));
+    const internal = mk();
+    await Damage.onUpdateActorExternal(internal, hpChange, { twInternal: true }, "gm");
+    ok("No stateRev write for Trueworld's own update", !writes.some((x) => x.who === internal));
+    const itemEdit = mk();
+    await Damage.onUpdateItemExternal({ type: "condition", slug: "wounded", parent: itemEdit }, { system: { value: { value: 1 } } }, {});
+    same("Condition-edit bump also writes only the counter", Object.keys(writes.find((x) => x.who === itemEdit)?.patch ?? {}).join(","), `flags.${SUITE}.tw.state.stateRev`);
+  }
+
+  // 4. Severe Blow from basic-save damage applied by the saver's player: linked through the save.
+  {
+    const origin = { actor: "Actor.caster", uuid: "Actor.caster.Item.fireball", type: "spell", castRank: 3 };
+    const ownerUser = { id: "u-owner", isGM: false };
+    const otherUser = { id: "u-other", isGM: false };
+    const dmgCard = { id: "dmg-fb", timestamp: Date.now(), flags: { pf2e: { context: { type: "damage-roll", sourceType: "save", outcome: null }, origin } } };
+    const save = (id, actorId, outcome, extra = {}) => ({
+      id,
+      timestamp: Date.now(),
+      author: ownerUser,
+      flags: { pf2e: { context: { type: "saving-throw", actor: actorId, target: { actor: `Actor.${actorId}` }, outcome }, origin } },
+      ...extra,
+    });
+    const pcPerm = { testUserPermission: (u) => u?.id === "u-owner" };
+    same("Linked save: the PC's own critical-failure save", Damage.linkedSaveFor(dmgCard, "Actor.bs-pc", { messages: [save("s1", "bs-pc", "criticalFailure")], actor: pcPerm })?.id, "s1");
+    same("Linked save: another PC's save never counts", Damage.linkedSaveFor(dmgCard, "Actor.bs-pc", { messages: [save("s2", "bs-other", "criticalFailure")], actor: pcPerm }), null);
+    same("Linked save: a different item never counts", Damage.linkedSaveFor(dmgCard, "Actor.bs-pc", { messages: [save("s3", "bs-pc", "criticalFailure", { flags: { pf2e: { context: { type: "saving-throw", actor: "bs-pc", outcome: "criticalFailure" }, origin: { ...origin, uuid: "Actor.caster.Item.other" } } } })], actor: pcPerm }), null);
+    same("Linked save: a save posted by a non-owner never counts", Damage.linkedSaveFor(dmgCard, "Actor.bs-pc", { messages: [save("s4", "bs-pc", "criticalFailure", { author: otherUser })], actor: pcPerm }), null);
+    same("Linked save: a stale save never counts", Damage.linkedSaveFor(dmgCard, "Actor.bs-pc", { messages: [save("s5", "bs-pc", "criticalFailure", { timestamp: Date.now() - 600000 })], actor: pcPerm }), null);
+    same("Linked save: only for a save-sourced damage card", Damage.linkedSaveFor({ ...dmgCard, flags: { pf2e: { context: { type: "damage-roll", sourceType: "attack" }, origin } } }, "Actor.bs-pc", { messages: [save("s6", "bs-pc", "criticalFailure")], actor: pcPerm }), null);
+
+    let flags = { [SUITE]: { tw: { trauma: { trauma: 0, traumaDoomed: 0 }, state: { stateRev: 0 }, eventLog: [] } } };
+    const pc = {
+      id: "bs-pc",
+      uuid: "Actor.bs-pc",
+      documentName: "Actor",
+      name: "Basic Save PC",
+      type: "character",
+      level: 10,
+      _source: { system: { details: { level: { value: 10 } }, attributes: { hp: { value: 46, temp: 0 } } } },
+      system: { attributes: { ancestryhp: 6, classhp: 6, hp: { value: 46, max: 46, temp: 0 }, resistances: [] }, abilities: { con: { mod: 2 } } },
+      flags,
+      items: [],
+      getCondition: () => null,
+      hasCondition: () => false,
+      testUserPermission: (u) => u?.id === "u-owner",
+      async update(patch) {
+        const v = patch["system.attributes.hp.value"];
+        if (v !== undefined) this._source.system.attributes.hp.value = this.system.attributes.hp.value = v;
+        for (const k of ["trauma", "state", "eventLog"]) if (patch[`flags.${SUITE}.tw.${k}`]) flags[SUITE].tw[k] = patch[`flags.${SUITE}.tw.${k}`];
+        if (patch[`flags.${SUITE}.tw.state.stateRev`] !== undefined) flags[SUITE].tw.state = { ...flags[SUITE].tw.state, stateRev: patch[`flags.${SUITE}.tw.state.stateRev`] };
+      },
+    };
+    const prev = { users: globalThis.game.users, messages: globalThis.game.messages, fromUuid: globalThis.fromUuid };
+    globalThis.game.users = { activeGM: { id: "gm" }, get: (id) => (id === "u-owner" ? ownerUser : id === "u-other" ? otherUser : null), filter: () => [{ id: "gm", isGM: true, active: true }] };
+    globalThis.fromUuid = async (u) => (u === "Actor.bs-pc" ? pc : null);
+    const hit = async (eventId, msgs) => {
+      globalThis.game.messages = { contents: msgs, get: (id) => msgs.find((m) => m.id === id) ?? null };
+      pc._source.system.attributes.hp.value = pc.system.attributes.hp.value = 46;
+      Damage.seedGmShadow(pc);
+      pc._source.system.attributes.hp.value = pc.system.attributes.hp.value = 8;
+      await Damage.onUpdateActorExternal(pc, { system: { attributes: { hp: { value: 8 } } } }, {}, "u-owner");
+      return Index.handleSocketMessage(
+        { action: C.SOCKET_ACTIONS.commitTrauma, eventId, actorUuid: "Actor.bs-pc", realHpLoss: 38, postHp: 8, traumaGained: 0, traumaReason: null, messageId: dmgCard.id },
+        null,
+        { attested: "u-owner" },
+      );
+    };
+    await hit("bs-other-save", [dmgCard, save("bs-s-other", "bs-other", "criticalFailure")]);
+    same("Basic-save card with only another PC's save grants no Severe Blow", flags[SUITE].tw.trauma.trauma, 0);
+    await hit("bs-fail-save", [dmgCard, save("bs-s-fail", "bs-pc", "failure")]);
+    same("Basic-save card with the PC's plain failure grants no Severe Blow", flags[SUITE].tw.trauma.trauma, 0);
+    const critSave = save("bs-s-crit", "bs-pc", "criticalFailure");
+    await hit("bs-crit-save", [dmgCard, critSave]);
+    same("Player-applied basic-save damage after a critically failed save is a Severe Blow", flags[SUITE].tw.trauma.trauma, 1);
+    await hit("bs-crit-replay", [dmgCard, critSave]);
+    same("The same save cannot Severe-Blow twice", flags[SUITE].tw.trauma.trauma, 1);
+    globalThis.game.users = prev.users;
+    globalThis.game.messages = prev.messages;
+    globalThis.fromUuid = prev.fromUuid;
+  }
 }
 
 if (problems.length) {
