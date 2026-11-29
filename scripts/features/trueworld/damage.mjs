@@ -13,6 +13,7 @@
 
 import { SUITE_ID, warn } from "../../core/const.mjs";
 import { emitSocket } from "../../core/socket.mjs";
+import { isAuthority, seesTruth } from "../../core/gm-authority.mjs";
 import { MIXED, registerWrapper } from "../../core/wrapper.mjs";
 import { escapeHTML, toInt } from "../../core/util.mjs";
 import {
@@ -81,7 +82,8 @@ const LAST_COMMITTED_EVENT = new Map();
 const CONSUMED_SEVERE_MESSAGES = new Set();
 
 const activeGmIds = () => (game.users?.filter((u) => u.isGM && u.active).map((u) => u.id) ?? []);
-const isActiveGM = () => !!game.user?.isActiveGM || game.users?.activeGM?.id === game.user?.id;
+/* the authority GM, never the stream login (core/gm-authority.mjs) */
+const isActiveGM = () => isAuthority();
 const makeEventId = () => globalThis.foundry?.utils?.randomID?.(12) ?? `tw-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 /* ── ChatMessage Save-Degree Correlation (Capture-Phase Click) ───────────── */
@@ -1004,11 +1006,7 @@ export async function onUpdateActorExternal(actor, changes, options, userId) {
 
   // Bump stateRev on external (non-twInternal) edits to HP, Temp HP, or Trauma (GM or player, S8)
   if (!options?.twInternal && trackedFieldChanged && !REENTRANT.has(actor)) {
-    const st = actorState(actor) ?? { schemaVersion: SCHEMA_VERSION, sourceState: "raw", overrideMode: "auto", stateRev: 0 };
-    await actor.update(
-      { [flagPath(FLAGS.state)]: { ...st, stateRev: stateRevOf(actor) + 1 } },
-      { twInternal: true },
-    );
+    await bumpStateRev(actor);
   }
 
   GM_ACTOR_SHADOW.set(actor.uuid, captureActorSnapshot(actor));
@@ -1024,10 +1022,33 @@ function isShieldItem(item) {
   return item?.type === "shield" || (item?.type === "armor" && item?.system?.category === "shield");
 }
 
+/**
+ * Does an external edit to this actor need its `stateRev` bumped? The counter exists only so Undo
+ * can tell that a document changed after an event was logged on it (`planSnapshotUndo`), and events
+ * are only ever logged on — and read back from — world actors. So: a world actor (never an unlinked
+ * token's synthetic actor, whose write would land in the token's delta) that holds a logged event.
+ */
+export function needsStateRevBump(actor) {
+  if (!actor?.uuid || actor.isToken) return false;
+  if (actor.documentName && actor.documentName !== "Actor") return false;
+  const log = readFlag(actor.flags, FLAGS.eventLog);
+  return Array.isArray(log) && log.length > 0;
+}
+
+/**
+ * Bump the external-edit counter by writing ITS key alone (a dotted path), never the whole
+ * `tw.state` object re-spread from a read: that would put back whatever the read held (a
+ * `sourceState` of "converting" mid-conversion, a stale `rawBackup`) over a newer write.
+ */
+export async function bumpStateRev(actor) {
+  if (!needsStateRevBump(actor)) return false;
+  await actor.update({ [`${flagPath(FLAGS.state)}.stateRev`]: stateRevOf(actor) + 1 }, { twInternal: true });
+  return true;
+}
+
 async function bumpActorStateRevExternal(actor) {
-  if (!actor || (actor.documentName && actor.documentName !== "Actor")) return;
-  const st = actorState(actor) ?? { schemaVersion: SCHEMA_VERSION, sourceState: "raw", overrideMode: "auto", stateRev: 0 };
-  await actor.update({ [flagPath(FLAGS.state)]: { ...st, stateRev: stateRevOf(actor) + 1 } }, { twInternal: true });
+  if (!actor?.uuid || (actor.documentName && actor.documentName !== "Actor")) return;
+  await bumpStateRev(actor);
   GM_ACTOR_SHADOW.set(actor.uuid, captureActorSnapshot(actor));
 }
 
@@ -1105,6 +1126,56 @@ function messageAppliesToActor(msg, actorUuid) {
   }
   if (matches(msg.flags?.pf2e?.appliedDamage?.uuid)) return true;
   return false;
+}
+
+/** How far apart a save and the damage card it answers may be posted. */
+const LINKED_SAVE_WINDOW_MS = 120000;
+/** How many recent messages are searched for that save. */
+const LINKED_SAVE_SCAN = 100;
+
+const originOf = (msg) => {
+  const o = msg?.flags?.pf2e?.origin;
+  return o && typeof o.uuid === "string" && o.uuid ? o : null;
+};
+
+/**
+ * The saver's own saving throw that a basic-save damage card is being applied against (S9).
+ *
+ * PF2e 8.7.2 does not link the two: the spell's (or an inline `@Damage`'s) card is a `damage-roll` with
+ * `sourceType: "save"` and no outcome, and the save is a separate `saving-throw` message whose degree is
+ * the only record of the critical failure. What they share is the item that caused both: each carries
+ * `flags.pf2e.origin.uuid` (and, for a spell, its `castRank`). So the save that counts is one that
+ *   - is a `saving-throw` naming this actor as the one who saved (`messageAppliesToActor`),
+ *   - has the damage card's origin item (and cast rank, where both state one),
+ *   - was posted within LINKED_SAVE_WINDOW_MS of the card (the closest one wins), and
+ *   - was authored by a GM or by an owner of that actor (a player cannot post a save for someone else's PC).
+ * Only that actor's own save is ever returned, so the card cannot Severe-Blow anyone else.
+ */
+export function linkedSaveFor(damageMsg, actorUuid, { messages = null, actor = null } = {}) {
+  const ctx = damageMsg?.flags?.pf2e?.context;
+  if (!actorUuid || ctx?.type !== "damage-roll" || ctx.sourceType !== "save") return null;
+  const origin = originOf(damageMsg);
+  if (!origin) return null;
+  const list = Array.isArray(messages) ? messages : globalThis.game?.messages?.contents ?? [];
+  const at = Number(damageMsg.timestamp) || Date.now();
+  let best = null;
+  let bestGap = Infinity;
+  for (let i = list.length - 1; i >= 0 && i >= list.length - LINKED_SAVE_SCAN; i--) {
+    const m = list[i];
+    if (!m || m === damageMsg || (m.id && m.id === damageMsg.id)) continue;
+    if (m.flags?.pf2e?.context?.type !== "saving-throw") continue;
+    const o = originOf(m);
+    if (!o || o.uuid !== origin.uuid) continue;
+    if (o.castRank != null && origin.castRank != null && Number(o.castRank) !== Number(origin.castRank)) continue;
+    if (!messageAppliesToActor(m, actorUuid)) continue;
+    const author = m.author ?? null;
+    if (author && !author.isGM && actor?.testUserPermission && !actor.testUserPermission(author, "OWNER")) continue;
+    const gap = Math.abs((Number(m.timestamp) || at) - at);
+    if (gap > LINKED_SAVE_WINDOW_MS || gap >= bestGap) continue;
+    best = m;
+    bestGap = gap;
+  }
+  return best;
 }
 
 /**
@@ -1187,6 +1258,15 @@ export async function commitTraumaEvent(payload, { attestedUserId = null, localT
           verifiedSevereBlow = true;
           consumedMsgKey = msgKey;
         }
+      } else if (msg && fresh) {
+        // A basic-save damage card applied by the saver's player: its degree is the PC's own save.
+        const save = linkedSaveFor(msg, actor.uuid, { actor });
+        const saveKey = save ? `${save.id}:${actor.uuid}` : null;
+        if (save && !CONSUMED_SEVERE_MESSAGES.has(saveKey) && correlateDamageDegree({}, save).isCritFailSave) {
+          verifiedSevereBlow = true;
+          consumedMsgKey = msgKey;
+          CONSUMED_SEVERE_MESSAGES.add(saveKey);
+        }
       }
     }
   }
@@ -1263,7 +1343,7 @@ export function formatSevereConfirmHTML(actorName, realHpLoss, baseMaxHp) {
 
 async function askUnlinkedSevereConfirm(actor, realHpLoss, baseMaxHp) {
   const DialogV2 = foundry.applications?.api?.DialogV2;
-  if (!DialogV2 || !game.user?.isGM) return false;
+  if (!DialogV2 || !seesTruth()) return false;
   try {
     return await DialogV2.confirm({
       window: { title: t("GLTW.setup.confirmSevereTitle"), icon: "fa-solid fa-heart-crack" },
@@ -1275,6 +1355,37 @@ async function askUnlinkedSevereConfirm(actor, realHpLoss, baseMaxHp) {
     });
   } catch {
     return false;
+  }
+}
+
+/**
+ * Run PF2e's own healing with the Recoverable Ceiling applied to what PF2e finally restores.
+ *
+ * PF2e's `applyDamage` adds the `healing-received` modifiers and dice itself, unless it is called with
+ * `final` (which skips them, with IWR). So the healing is handed over as it came and the cap is put
+ * on the one place every healing total passes through after those adjustments: the actor's
+ * `calculateHealthDelta({ hp, sp, delta })`, where healing is a negative delta against `hp.value`.
+ * The shim is an own property on this actor for this call only, and it calls the method it shadows
+ * (any prototype wrapper included), so a feat that boosts healing still adds, and the ceiling still holds.
+ */
+export async function withHealingCeiling(actor, ceiling, run) {
+  const own = Object.getOwnPropertyDescriptor(actor, "calculateHealthDelta");
+  const base = actor.calculateHealthDelta;
+  if (typeof base !== "function") return run();
+  actor.calculateHealthDelta = function (input = {}) {
+    const delta = Number(input?.delta);
+    if (Number.isFinite(delta) && delta < 0) {
+      const hpNow = Math.max(0, toInt(input?.hp?.value, 0));
+      const room = Math.max(0, toInt(ceiling, 0) - hpNow);
+      if (-delta > room) input = { ...input, delta: -room };
+    }
+    return base.call(this, input);
+  };
+  try {
+    return await run();
+  } finally {
+    if (own) Object.defineProperty(actor, "calculateHealthDelta", own);
+    else delete actor.calculateHealthDelta;
   }
 }
 
@@ -1335,7 +1446,12 @@ async function applyDamageInner(wrapped, args = {}) {
   // 2. Summoner / Eidolon shared-pool AoE ledger & body-specific mitigation (S4)
   const holder = sharedPoolOwner(actor);
   const msg = recentClickedMessage();
-  const corr = correlateDamageDegree(args, msg);
+  let corr = correlateDamageDegree(args, msg);
+  if (!corr.linked && msg) {
+    // Basic-save damage card: take the degree from the saver's own save against the same item.
+    const save = linkedSaveFor(msg, actor.uuid, { actor });
+    if (save) corr = correlateDamageDegree({}, save);
+  }
 
   // Carry ONE stable batch ID across both bodies of a DamageRoll even if a different card's click interleaves
   // between Body 1 and Body 2, while NEVER merging two separate clicks on the SAME chat card (S4).
@@ -1455,13 +1571,10 @@ async function applyDamageInner(wrapped, args = {}) {
   // 3. Healing ceiling clamp: all healing stops at Recoverable Ceiling
   if (isHealingDamage(args.damage)) {
     const liveHp = Math.max(0, toInt(actor._source?.system?.attributes?.hp?.value ?? actor.system?.attributes?.hp?.value, 0));
-    const room = Math.max(0, prep.ceiling - liveHp);
-    const amount = numericDamageAmount(args.damage);
-    const capped = Math.min(amount, room);
-    if (capped <= 0) return actor;
+    if (Math.max(0, prep.ceiling - liveHp) <= 0 || numericDamageAmount(args.damage) <= 0) return actor;
     REENTRANT.add(actor);
     try {
-      return await wrapped({ ...args, damage: -capped, final: true, skipIWR: true });
+      return await withHealingCeiling(actor, prep.ceiling, () => wrapped(args));
     } finally {
       REENTRANT.delete(actor);
     }
@@ -1555,7 +1668,7 @@ async function markCharacterDead(actor, newDying, threshold, eff) {
   } catch (error) {
     warn("trueworld | could not mark character dead on Trauma-Doomed threshold", error);
   }
-  if (game.user?.isGM) {
+  if (seesTruth()) {
     ui.notifications?.warn(`${actor.name} died at Dying ${newDying} (threshold ${threshold}, Effective Doomed ${eff}).`);
   }
 }

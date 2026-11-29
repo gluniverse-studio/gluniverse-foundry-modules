@@ -8,6 +8,10 @@
  */
 
 import { clamp } from "../../core/util.mjs";
+import { SUITE_ID } from "../../core/const.mjs";
+
+/** Set on an item Trueworld converted, cleared on revert: an item dragged from one converted creature to another carries it and is not converted twice. */
+export const ITEM_MARK = `flags.${SUITE_ID}.tw.itemConverted`;
 import {
   ACTION_DENYING_CONDITIONS,
   EVENT_LOG_LIMIT,
@@ -526,22 +530,49 @@ export function convertDamage(entry) {
 /* ── Pure Idempotent NPC / Hazard Conversion & Revert Planner ────────────── */
 
 const DAMAGE_ENRICHER_RE = /@Damage\[((?:[^[\]|]|\[[^\]]*\])+)(\|[^\]]*)?\]/gi;
-const CHECK_DC_RE = /(@Check\[(?!(?:type:)?flat\b)[^\]]*?\bdc:)(\d+)/gi;
+const CHECK_RE = /@Check\[([^\]]*)\]/gi;
+const CHECK_PARAM_DC_RE = /(\bdc:)(\d+)/i;
 const ACT_DC_RE = /(\[\[\/act [^\]]*?\bdc=)(\d+)/gi;
 const PLAIN_DC_RE = /(\bDC\s+)(\d+)/g;
+/** Prose right after a DC that makes it a flat check's ("DC 5 flat check", "DC 11 <em>flat</em>"). */
+const FLAT_AFTER_RE = /^(?:\s|&nbsp;|<[^>]+>)*flat\b/i;
+/** Prose right before a DC that makes it a flat check's ("a flat check (DC 5)", "flat check against DC 11"). */
+const FLAT_BEFORE_RE = /\bflat(?:\s+checks?)?(?:\s|&nbsp;|<[^>]+>|\()*(?:(?:against|of|with|a|an|at)(?:\s|&nbsp;)+)*$/i;
+/** No shifted DC is written below this: a DC under 1 is not a check anyone can fail. */
+const MIN_SHIFTED_DC = 1;
 
 /** Legacy pf2e-flatten modifier identifiers for migration cleanup before enabling native PWL. */
 export const LEGACY_FLATTEN_LABEL = "Flattened Level Proficiency";
 export const LEGACY_FLATTEN_SLUG = "flattened-level-proficiency";
 
-/** Shift non-flat inline DCs (`@Check`, `[[/act ... dc=]]`, and `DC N` prose) by `-level`. */
+/** True when an `@Check[...]` parameter list is a flat check (`flat` or `type:flat` anywhere in it). */
+function isFlatCheckParams(params) {
+  return String(params ?? "")
+    .split("|")
+    .some((p) => /^(?:type\s*:\s*)?flat$/i.test(p.trim()));
+}
+
+/**
+ * Shift non-flat inline DCs (`@Check`, `[[/act ... dc=]]`, and `DC N` prose) by `-level`.
+ * A flat check's DC is never a function of level, so it is never touched, in any form: an
+ * `@Check` with `flat` / `type:flat` anywhere in its parameters, or prose that names a flat check
+ * beside the DC. A shifted DC never drops below MIN_SHIFTED_DC.
+ */
 export function stripInlineDCs(text, level) {
   const L = Math.trunc(Number(level) || 0);
   if (!L || typeof text !== "string" || !text) return text;
+  const shift = (v) => Math.max(MIN_SHIFTED_DC, Number(v) - L);
   return text
-    .replace(CHECK_DC_RE, (_m, k, v) => `${k}${Number(v) - L}`)
-    .replace(ACT_DC_RE, (_m, k, v) => `${k}${Number(v) - L}`)
-    .replace(PLAIN_DC_RE, (_m, k, v) => `${k}${Number(v) - L}`);
+    .replace(CHECK_RE, (full, params) =>
+      isFlatCheckParams(params) ? full : `@Check[${params.replace(CHECK_PARAM_DC_RE, (_m, k, v) => `${k}${shift(v)}`)}]`,
+    )
+    .replace(ACT_DC_RE, (_m, k, v) => `${k}${shift(v)}`)
+    .replace(PLAIN_DC_RE, (full, k, v, offset, whole) => {
+      const after = whole.slice(offset + full.length, offset + full.length + 40);
+      const before = whole.slice(Math.max(0, offset - 40), offset);
+      if (FLAT_AFTER_RE.test(after) || FLAT_BEFORE_RE.test(before)) return full;
+      return `${k}${shift(v)}`;
+    });
 }
 
 /** True when a customModifier entry is the legacy pf2e-flatten modifier. */
@@ -638,16 +669,6 @@ export function buildActorConversionPlan(actorData, { adjustment = "none" } = {}
 
   const actorUpdate = {};
   const itemUpdates = [];
-  const itemBackupMap = new Map();
-  const ensureItemBackup = (id) => {
-    if (!itemBackupMap.has(id)) itemBackupMap.set(id, { _id: id });
-    return itemBackupMap.get(id);
-  };
-  const itemUpdateMap = new Map();
-  const ensureItemUpdate = (id) => {
-    if (!itemUpdateMap.has(id)) itemUpdateMap.set(id, { _id: id });
-    return itemUpdateMap.get(id);
-  };
 
   // 1. Remove legacy pf2e-flatten modifier if present (prevents double PWL subtraction)
   const allMods = actorData.system?.customModifiers?.all;
@@ -698,41 +719,18 @@ export function buildActorConversionPlan(actorData, { adjustment = "none" } = {}
         }
       }
     }
+  }
 
-    for (const item of actorData.items ?? []) {
-      const id = item._id ?? item.id;
-      if (!id) continue;
-      if (item.type === "melee" && typeof item.system?.bonus?.value === "number") {
-        ensureItemBackup(id).bonus = item.system.bonus.value;
-        ensureItemUpdate(id)["system.bonus.value"] = item.system.bonus.value - level;
-      } else if (item.type === "lore" && typeof item.system?.mod?.value === "number") {
-        ensureItemBackup(id).mod = item.system.mod.value;
-        ensureItemUpdate(id)["system.mod.value"] = item.system.mod.value - level;
-      } else if (item.type === "spellcastingEntry" && item.system?.spelldc) {
-        const sd = item.system.spelldc;
-        if (typeof sd.value === "number" && sd.value !== 0) {
-          ensureItemBackup(id).spellAtk = sd.value;
-          ensureItemUpdate(id)["system.spelldc.value"] = sd.value - level;
-        }
-        if (typeof sd.dc === "number" && sd.dc !== 0) {
-          ensureItemBackup(id).spellDc = sd.dc;
-          ensureItemUpdate(id)["system.spelldc.dc"] = sd.dc - level;
-        }
-      } else if (item.type === "action" && typeof item.system?.description?.value === "string") {
-        const origDesc = item.system.description.value;
-        const strippedDesc = stripInlineDCs(origDesc, level);
-        if (strippedDesc !== origDesc) {
-          ensureItemBackup(id).description = origDesc;
-          ensureItemUpdate(id)["system.description.value"] = strippedDesc;
-        }
-      }
-    }
+  // Embedded items: one rule per item, shared with an item added after conversion.
+  for (const item of actorData.items ?? []) {
+    const itemPlan = buildItemConversionPlan(item, level);
+    if (!itemPlan) continue;
+    rawBackup.items.push(itemPlan.backup);
+    itemUpdates.push(itemPlan.update);
   }
 
   // 3. Lv <= 1: HP, Damage, Resistances stay 100% raw unchanged
   if (level <= 1) {
-    for (const b of itemBackupMap.values()) rawBackup.items.push(b);
-    for (const u of itemUpdateMap.values()) itemUpdates.push(u);
     return { level, rawBackup, actorUpdate, itemUpdates, scaled: false, stripped: level !== 0 };
   }
 
@@ -791,46 +789,83 @@ export function buildActorConversionPlan(actorData, { adjustment = "none" } = {}
     }));
   }
 
-  for (const item of actorData.items ?? []) {
-    const id = item._id ?? item.id;
-    if (!id) continue;
-    if (item.type === "melee" && item.system?.damageRolls && typeof item.system.damageRolls === "object") {
-      const origRolls = {};
-      const nextRolls = {};
-      let changed = false;
-      const entries = Object.entries(item.system.damageRolls);
-      entries.forEach(([key, roll], idx) => {
-        if (!roll || typeof roll.damage !== "string") return;
-        origRolls[key] = { ...roll };
-        const conv = convertDamage({
-          branchHint: "mobStrike",
-          level,
-          formula: roll.damage,
-          adjustment: "none",
-        });
-        nextRolls[key] = { ...roll, damage: conv.formula };
-        if (conv.formula !== roll.damage) changed = true;
-      });
-      if (changed) {
-        ensureItemBackup(id).damageRolls = origRolls;
-        ensureItemUpdate(id)["system.damageRolls"] = nextRolls;
+  return { level, rawBackup, actorUpdate, itemUpdates, convertedBt, scaled: true, stripped: true };
+}
+
+/**
+ * One embedded item's conversion at `level`: the level stripped from a Strike's
+ * bonus, a Lore, a spellcasting entry's attack and DC and an ability's inline
+ * DCs, and (Lv 2+) a Strike's damage and an ability's inline damage scaled.
+ * Returns `{ backup, update }` (the printed values, in `rawBackup.items`' shape,
+ * and the item update), or null when nothing on the item changes. The whole
+ * creature's plan and an item added to a converted creature both come here, so
+ * the two can never disagree.
+ */
+export function buildItemConversionPlan(item, level) {
+  const id = item?._id ?? item?.id;
+  if (!id) return null;
+  level = clampLevel(level);
+  const backup = { _id: id };
+  const update = { _id: id };
+
+  if (level !== 0) {
+    if (item.type === "melee" && typeof item.system?.bonus?.value === "number") {
+      backup.bonus = item.system.bonus.value;
+      update["system.bonus.value"] = item.system.bonus.value - level;
+    } else if (item.type === "lore" && typeof item.system?.mod?.value === "number") {
+      backup.mod = item.system.mod.value;
+      update["system.mod.value"] = item.system.mod.value - level;
+    } else if (item.type === "spellcastingEntry" && item.system?.spelldc) {
+      const sd = item.system.spelldc;
+      if (typeof sd.value === "number" && sd.value !== 0) {
+        backup.spellAtk = sd.value;
+        update["system.spelldc.value"] = sd.value - level;
+      }
+      if (typeof sd.dc === "number" && sd.dc !== 0) {
+        backup.spellDc = sd.dc;
+        update["system.spelldc.dc"] = sd.dc - level;
       }
     } else if (item.type === "action" && typeof item.system?.description?.value === "string") {
-      const baseDesc = itemUpdateMap.get(id)?.["system.description.value"] ?? item.system.description.value;
-      const traits = item.system?.traits?.value ?? [];
-      const isArea = traits.includes("area") || /@Template\[/i.test(baseDesc) || /\b(cone|burst|line|emanation|breath)\b/i.test(baseDesc);
-      const nextDesc = convertInlineDamageEnrichers(baseDesc, level, { isArea });
-      if (nextDesc !== baseDesc) {
-        if (!itemBackupMap.get(id)?.description) ensureItemBackup(id).description = item.system.description.value;
-        ensureItemUpdate(id)["system.description.value"] = nextDesc;
+      const origDesc = item.system.description.value;
+      const strippedDesc = stripInlineDCs(origDesc, level);
+      if (strippedDesc !== origDesc) {
+        backup.description = origDesc;
+        update["system.description.value"] = strippedDesc;
       }
     }
   }
 
-  for (const b of itemBackupMap.values()) rawBackup.items.push(b);
-  for (const u of itemUpdateMap.values()) itemUpdates.push(u);
+  if (level >= 2) {
+    if (item.type === "melee" && item.system?.damageRolls && typeof item.system.damageRolls === "object") {
+      const origRolls = {};
+      const nextRolls = {};
+      let changed = false;
+      for (const [key, roll] of Object.entries(item.system.damageRolls)) {
+        if (!roll || typeof roll.damage !== "string") continue;
+        origRolls[key] = { ...roll };
+        const conv = convertDamage({ branchHint: "mobStrike", level, formula: roll.damage, adjustment: "none" });
+        nextRolls[key] = { ...roll, damage: conv.formula };
+        if (conv.formula !== roll.damage) changed = true;
+      }
+      if (changed) {
+        backup.damageRolls = origRolls;
+        update["system.damageRolls"] = nextRolls;
+      }
+    } else if (item.type === "action" && typeof item.system?.description?.value === "string") {
+      const baseDesc = update["system.description.value"] ?? item.system.description.value;
+      const traits = item.system?.traits?.value ?? [];
+      const isArea = traits.includes("area") || /@Template\[/i.test(baseDesc) || /\b(cone|burst|line|emanation|breath)\b/i.test(baseDesc);
+      const nextDesc = convertInlineDamageEnrichers(baseDesc, level, { isArea });
+      if (nextDesc !== baseDesc) {
+        if (backup.description === undefined) backup.description = item.system.description.value;
+        update["system.description.value"] = nextDesc;
+      }
+    }
+  }
 
-  return { level, rawBackup, actorUpdate, itemUpdates, convertedBt, scaled: true, stripped: true };
+  if (Object.keys(update).length <= 1) return null;
+  update[ITEM_MARK] = true;
+  return { backup, update };
 }
 
 /** Build the exact revert plan from a stored `rawBackup`. */
@@ -869,6 +904,7 @@ export function buildActorRevertPlan(rawBackup) {
     if (entry.mod !== undefined) out["system.mod.value"] = entry.mod;
     if (entry.spellAtk !== undefined) out["system.spelldc.value"] = entry.spellAtk;
     if (entry.spellDc !== undefined) out["system.spelldc.dc"] = entry.spellDc;
+    out[ITEM_MARK] = false;
     return out;
   });
   return { actorUpdate, itemUpdates };

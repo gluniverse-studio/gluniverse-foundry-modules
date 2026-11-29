@@ -164,6 +164,7 @@ export const SOCKET_ACTIONS = Object.freeze({
   commitSummonerPool: "commitSummonerPool",
   requestUndo: "requestUndo",
   syncApexTelegraph: "syncApexTelegraph",
+  soloSaveOutcome: "soloSaveOutcome",
 });
 
 export const RETAINER_CARDS = Object.freeze([

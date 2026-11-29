@@ -11,6 +11,7 @@ import { Suite } from "../../core/registry.mjs";
 import { CONFLICTS, PWOL } from "./constants.mjs";
 import { countLegacyFlattenActors, migrateLegacyFlattenModifiers, unconvertedWorldActors } from "./actors.mjs";
 import { collectEventLog } from "./damage.mjs";
+import { isAuthority, seesTruth } from "../../core/gm-authority.mjs";
 
 const t = (key, data) => (data ? game.i18n.format(key, data) : game.i18n.localize(key));
 
@@ -67,10 +68,12 @@ export async function enablePwl() {
 }
 
 export async function promptSetup(openWindow) {
-  const isActive = !!game.user?.isActiveGM || game.users?.activeGM?.id === game.user?.id;
-  if (!isActive) return;
+  if (!isAuthority()) return;
   // Always clean up legacy pf2e-flatten modifiers on ready even if PWL is already configured (S1).
   await migrateLegacyFlattenModifiers();
+  // The warnings and the dialog are the GM's, never the broadcast: the stream
+  // login can be the authority when it is the only GM online, and still shows none.
+  if (!seesTruth()) return;
   const model = setupModel();
   if (!model.problems) return;
 
