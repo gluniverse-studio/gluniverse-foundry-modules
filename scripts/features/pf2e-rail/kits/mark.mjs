@@ -9,6 +9,14 @@
  * stamps. A press with no single target says so in the slot; a mark that
  * never lands lets the presented target go.
  *
+ * The commit of a mark the player pressed for is a HERO BEAT first (RULES
+ * 11): the slot's own parts scaled up above the gauge, breaking out of the
+ * rail for one --gl-d-splash, then collapsing into the slot, which commits
+ * as it lands. A red slash cuts across the rail, a slab on the 115° cut
+ * wipes in with the target's face, a large reticle closes on it, QUARRY
+ * stamps with the name under it and a shockwave ring goes out; then the
+ * whole of it shrinks into the slot's reticle.
+ *
  * The commit's steps are stated here once, because three files agree on
  * them: the stylesheet plays them from `--gph-kstamp` (a fraction of
  * `--gph-kmark`), which drive.mjs writes from this table; kits/moments.mjs
@@ -29,6 +37,16 @@ export const PRESENT = Object.freeze({ length: "--gl-d-brisk", fallback: 260 });
  *   land    done: the slot is the model's again
  */
 export const MARK = Object.freeze({ length: "--gl-d-move", fallback: 420, stamp: 0.45, land: 1 });
+
+/**
+ * The hero beat, before the slot's commit (fractions of one --gl-d-splash):
+ *
+ *   slash     the slash has crossed the rail and the slab is in
+ *   stamp     the reticle has closed on the face; QUARRY stamps, the ring
+ *             goes out (the stamp's sound lands here)
+ *   collapse  the beat shrinks into the slot, whose own commit starts here
+ */
+export const HERO = Object.freeze({ length: "--gl-d-splash", fallback: 720, slash: 0.2, stamp: 0.42, collapse: 0.72 });
 
 /** A press with no single target: the slot says "Target one creature" long
  *  enough to be read, then is the model's again. */

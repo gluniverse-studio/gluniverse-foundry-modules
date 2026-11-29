@@ -504,23 +504,28 @@ shade bands over them. While a load is in flight the rail's redraw is held
 (`D.breechHand`) before the bolt drives it home. To see it:
 `?kit=chamber&drawer=kit&panel=ammo` (`&bright=1` a parchment map).
 
-**Marking a quarry happens in the gauge's quarry slot** (draft, 2026-11-30;
-`kits/mark.mjs`, `kits/view.mjs` QUARRY). No object rises: the slot is the
-instrument. The face is the target's token image drawn as a background
-under the reticle glyph (an image that fails leaves the reticle), and the
-name is the one this player may say (`host.nameOf`; a hidden name reads
-Target). Marking stays one press on the empty reticle.
+**Marking a quarry is a hero beat that collapses into the gauge's quarry slot**
+(draft, 2026-11-30; `kits/mark.mjs`, `kits/view.mjs` QUARRY and QHERO). At
+rest the slot is the readout. The face is the target's token image drawn as a
+background (an image that fails leaves the reticle), and the name is the one
+this player may say (`host.nameOf`; a hidden name reads Target). Marking stays
+one press on the empty reticle. On PF2e's answer the slot's own parts break out
+above the rail for one `--gl-d-splash` (`HERO`): a red slash, the face in a
+slab on the 115° cut, a large reticle closing on it, the QUARRY tag stamped
+large with the name under it, and a ring; then everything collapses into the
+slot's reticle and the slot's commit plays. CSS only, no WebGL.
 
 | Step | What starts it | What plays | Sound |
 |---|---|---|---|
 | present | a press with one creature targeted | the slot takes the target: a tone hairline round it, the reticle open over the face, the name dim (`PRESENT`) | `card` |
-| commit | PF2e has the effect (`commitMark`, from the answer to the press) | the cut wipes across the slot in the tone, the reticle closes on the face, the QUARRY tag stamps and the gauge nudges (`MARK.stamp` of `--gl-d-move`) | `pin` |
+| hero | PF2e has the effect (`commitMark`, from the answer to the press) | above the rail: slash and slab (to `HERO.slash`), the reticle closes (to `HERO.stamp`), QUARRY stamps and the ring goes out, then the collapse (from `HERO.collapse`) | `slash`, then `pin` at the stamp |
+| commit | the collapse reaching the slot | the cut wipes across the slot in the tone, the reticle closes, the tag stamps and the gauge nudges (`MARK.stamp` of `--gl-d-move`) | (none after a hero) |
 | deny | the press with none or several targeted | the slot shakes and says "Target one creature" in the tone (`DENY`) | `deny` |
-| refused | the effect was not made | the presented target goes back out of the slot | `deny` |
+| refused | the effect was not made | the presented target goes back out of the slot; no hero | `deny` |
 | unmark | the quarry effect is gone (any client) | the reticle springs open, the tag is gone | `unpin` |
 
-A mark from the sheet, a macro or another client plays the same commit at
-once. While a mark stands the host's `marking` is drawn into the kit
+A mark from the sheet, a macro or another client plays the slot's commit at
+once, with no hero: the hero is the answer to this player's own press. While a mark stands the host's `marking` is drawn into the kit
 (`o.kit.marking`), the rail's redraw is held (`markBusy`) and the diff's
 `mark` is dropped, so only the answer to the press commits it. To see it:
 `?kit=quarry` (played on a stand-in slayer, `KIT_SLAYER`): press the reticle

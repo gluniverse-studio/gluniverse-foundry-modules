@@ -30,14 +30,15 @@
  * Pure.
  */
 import { RELOAD } from "./breech.mjs";
-import { MARK } from "./mark.mjs";
+import { HERO, MARK } from "./mark.mjs";
 
 export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "ignite", "spend", "spark", "morph", "mark", "unmark", "stance", "flurry"]);
 /** Sounds that are a step of something rather than a beat: the breech
  *  opening, one place of the drum, a round presented (all three from a
  *  press, kits/act.mjs), the reload settling; a quarry presented in the slot, its
- *  tag stamping, a press that marks nothing (kits/mark.mjs). */
-export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle", "card", "pin", "unpin", "deny"]);
+ *  tag stamping, a press that marks nothing, the hero beat's slash
+ *  (kits/mark.mjs). */
+export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle", "card", "pin", "unpin", "deny", "slash"]);
 /** A beat that sounds as one of the steps: a mark is the tag stamping (the
  *  shipped low ping is gone), letting go its release. */
 export const KIT_ALIAS = Object.freeze({ mark: "pin", unmark: "unpin" });
@@ -49,7 +50,7 @@ export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT
  *  small click. On the quarry slot the stamp is the loudest, the
  *  presenting and a refusal quiet. */
 export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, detent: 0.4,
-  pin: 0.8, mark: 0.8, card: 0.45, unpin: 0.6, unmark: 0.6, deny: 0.5 });
+  pin: 0.8, mark: 0.8, card: 0.45, unpin: 0.6, unmark: 0.6, deny: 0.5, slash: 0.6 });
 
 /**
  * The sounds of one beat, as `[sound, at]`, `at` a fraction of the beat's
@@ -62,6 +63,10 @@ export function kitCues(beat, { long = false } = {}) {
   if (beat === "mark") return [["pin", MARK.stamp]];
   return KIT_SOUNDS[beat] ? [[beat, 0]] : [];
 }
+/** The hero beat's sounds, as `[sound, at]` of HERO's length: the slash as
+ *  it starts, the stamp as QUARRY lands. The slot's commit after it is silent. */
+export const heroCues = () => [["slash", 0], ["pin", HERO.stamp]];
+
 /** The token a beat's length is read from, and its fallback in ms: a mark
  *  is the quarry slot's, the rest the chamber's. */
 export const kitLength = (beat) => (beat === "mark" ? MARK : RELOAD);

@@ -1737,7 +1737,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kq[data-stage="present"] .gph-kret .gph-ic { transform: scale(1.35) rotate(45deg); transition: transform var(--gl-d-brisk) var(--gl-ease); }
 .gph-kq[data-stage="present"] .gph-kface { opacity: 0.7; }
 .gph-kq[data-stage="present"] b { opacity: 0.6; animation: gph-kname var(--gl-d-brisk) var(--gl-ease) backwards; }
-.gph-kq[data-stage="present"] .gph-kqtag { opacity: 0; }
+.gph-kq:is([data-stage="present"], [data-stage="refused"]) .gph-kqtag { opacity: 0; }
 .gph-kq[data-stage="pin"] b { color: var(--gph-text); font-weight: 750; }
 /* no single target: the slot says so in the tone, with the rail's deny */
 .gph-kq[data-stage="deny"] { animation: gph-deny var(--gl-d-quick) var(--gl-ease); }
@@ -2072,6 +2072,68 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 /* letting go of a quarry, on the gauge: the empty reticle springs back open */
 .gph-kit.is-unmark .gph-kret .gph-ic { animation: gph-kloose var(--gl-d-move) var(--gl-ease) both; }
 @keyframes gph-kloose { 0% { scale: 0.6; rotate: -40deg; opacity: 0.3; } 100% { scale: 1; rotate: 0deg; opacity: 1; } }
+
+/* ── the hero beat of a mark (kits/view.mjs QHERO, kits/mark.mjs HERO) ──
+   The one moment the quarry slot breaks out of the rail (RULES 11): its own
+   parts scaled up above the gauge for one --gl-d-splash, then collapsed
+   into the slot's reticle, where the slot's commit takes over. A red slash
+   crosses the rail, a slab on the 115° cut snaps in with the target's face
+   and a tone offset behind it, a large reticle closes on the face, QUARRY
+   stamps with the name under it, a ring goes out. Slabs, the cut, type and
+   the tone; never a prop. Every step hangs off `--gph-hlen` at the table's
+   fractions (`--gph-hslash`, `--gph-hstamp`, `--gph-hcollapse`), which
+   drive.mjs writes from HERO, after `--gph-hwait`. Drawn only while a
+   press's mark stands, played only on PF2e's answer, never at rest. */
+.gph-khero { --gph-hlen: var(--gl-d-splash); --gph-hw: var(--gph-hwait, 0ms);
+  --gph-hat-slash: calc(var(--gph-hw) + var(--gph-hlen) * var(--gph-hslash, 0.2));
+  --gph-hat-stamp: calc(var(--gph-hw) + var(--gph-hlen) * var(--gph-hstamp, 0.42));
+  --gph-hat-collapse: calc(var(--gph-hw) + var(--gph-hlen) * var(--gph-hcollapse, 0.72));
+  position: absolute; left: -6px; bottom: calc(100% + 3px); z-index: 30; width: 540px; height: 236px; pointer-events: none;
+  transform-origin: 22px calc(100% - 15px); }
+.gph-khero:not(.is-mark) { display: none; }
+.gph[data-folded] .gph-khero, .gph[data-down] .gph-khero { display: none; }
+.gph-khero > * { position: absolute; display: block; }
+/* the slash: a bar of the tone across the rail, a paper hairline beside it */
+.gph-kh-slash { left: -70px; top: 150px; width: 640px; height: 12px; background: var(--gph-kt); transform-origin: 0 50%; rotate: -16deg; }
+.gph-kh-slash.is-thin { top: 170px; left: -40px; height: 3px; background: var(--gph-paper); }
+/* the slab: the target's face on the cut, a tone slab offset behind it */
+.gph-kh-slab { left: 16px; top: 16px; width: 172px; height: 172px; overflow: hidden; background: var(--gph-ink-0);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 44px) 100%, 0 100%); box-shadow: inset 0 5px 0 var(--gph-kt); }
+.gph-khero::before { content: ""; position: absolute; left: 26px; top: 26px; width: 172px; height: 172px; background: var(--gph-kt);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 44px) 100%, 0 100%); }
+.gph-kh-face { position: absolute; inset: 5px 0 0 0; background-size: cover; background-position: 50% 22%; }
+/* the reticle, large, over the face */
+.gph-kh-ret { left: 40px; top: 42px; width: 120px; height: 120px; color: var(--gph-kt); }
+.gph-kh-ret .gph-ic { width: 120px; height: 120px; stroke-width: 1.2; filter: drop-shadow(0 0 2px var(--gph-ink-0)); }
+.gph-kh-ring { left: 60px; top: 62px; width: 80px; height: 80px; border-radius: 50%; box-shadow: inset 0 0 0 3px var(--gph-kt); opacity: 0; }
+.gph-kh-ring.is-late { box-shadow: inset 0 0 0 2px var(--gph-paper); }
+/* the stamp and the name: the slot's tag and name, at full volume */
+.gph-kh-stamp { left: 166px; top: 64px; padding: 0.12em 0.95em 0.08em 0.35em; rotate: -6deg; font-size: 46px; font-weight: 800; font-stretch: 116%; letter-spacing: 0.04em; line-height: 1; text-transform: uppercase;
+  color: var(--gph-on-slab); background: var(--gph-kt); clip-path: polygon(0 0, 100% 0, calc(100% - 0.6em) 100%, 0 100%); }
+.gph-kh-name { left: 182px; top: 122px; max-width: 330px; padding: 5px 22px 5px 9px; rotate: -6deg; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--gl-is-t-lead); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gph-on-slab); background: var(--gph-paper);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
+
+/* played */
+.gph-khero.is-mark { animation: gph-hcollapse calc(var(--gph-hlen) * (1 - var(--gph-hcollapse, 0.72))) var(--gl-exit) var(--gph-hat-collapse) both; }
+@keyframes gph-hcollapse { 0% { transform: none; opacity: 1; } 100% { transform: scale(0.08); opacity: 0; } }
+.gph-khero.is-mark .gph-kh-slash { animation: gph-hslash calc(var(--gph-hlen) * var(--gph-hslash, 0.2)) var(--gl-ease-sharp) var(--gph-hw) both, gph-hfade var(--gl-d-swift) var(--gl-ease) var(--gph-hat-stamp) forwards; }
+.gph-khero.is-mark .gph-kh-slash.is-thin { animation-delay: calc(var(--gph-hw) + var(--gl-stagger)), var(--gph-hat-stamp); }
+@keyframes gph-hslash { 0% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
+@keyframes gph-hfade { 0% { opacity: 1; } 100% { opacity: 0; } }
+.gph-khero.is-mark :is(.gph-kh-slab, .gph-kh-face) { animation: none; }
+.gph-khero.is-mark .gph-kh-slab, .gph-khero.is-mark::before { animation: gph-hslab calc(var(--gph-hlen) * var(--gph-hslash, 0.2)) var(--gl-ease) var(--gph-hw) both; }
+.gph-khero.is-mark::before { animation-delay: calc(var(--gph-hw) + var(--gl-stagger)); }
+@keyframes gph-hslab { 0% { opacity: 0; transform: translate3d(-110px, 0, 0) skewX(-14deg) scaleX(0.4); } 70% { opacity: 1; transform: translate3d(8px, 0, 0) scaleX(1.03); } 100% { opacity: 1; transform: none; } }
+.gph-khero.is-mark .gph-kh-ret { animation: gph-hret calc(var(--gph-hlen) * (var(--gph-hstamp, 0.42) - var(--gph-hslash, 0.2))) var(--gl-ease-sharp) var(--gph-hat-slash) both; }
+@keyframes gph-hret { 0% { opacity: 0; transform: scale(2.4) rotate(90deg); } 30% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+.gph-khero.is-mark .gph-kh-ring { animation: gph-hring calc(var(--gph-hlen) * 0.4) var(--gl-ease) var(--gph-hat-stamp) both; }
+.gph-khero.is-mark .gph-kh-ring.is-late { animation-delay: calc(var(--gph-hat-stamp) + var(--gl-stagger) * 2); }
+@keyframes gph-hring { 0% { opacity: 1; transform: scale(0.4); } 100% { opacity: 0; transform: scale(2.8); } }
+.gph-khero.is-mark .gph-kh-stamp { animation: gph-hstamp var(--gl-d-brisk) var(--gl-ease) var(--gph-hat-stamp) both; }
+@keyframes gph-hstamp { 0% { opacity: 0; scale: 2.4; } 40% { opacity: 1; scale: 0.92; } 100% { opacity: 1; scale: 1; } }
+.gph-khero.is-mark .gph-kh-name { animation: gph-hname var(--gl-d-quick) var(--gl-ease) calc(var(--gph-hat-stamp) + var(--gl-stagger) * 2) both; }
+@keyframes gph-hname { 0% { opacity: 0; transform: translate3d(48px, 0, 0); } 100% { opacity: 1; transform: none; } }
 
 @container gph (max-width: 1080px) {
   .gph-kp { padding: 0 5px; }

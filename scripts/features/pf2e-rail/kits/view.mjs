@@ -129,6 +129,26 @@ const QUARRY = (k, t) => {
   ${press("open:trophies", `${KICON.trophy}<b>${k.trophies.length}</b>`, { cls: `is-chip is-case${k.blade && !k.blade.chosen ? " is-due" : ""}`, title: t(k.blade && !k.blade.chosen ? "GLRAIL.kit.quarry.choose" : "GLRAIL.kit.quarry.case", { n: k.trophies.length }), label: t("GLRAIL.kit.quarry.case", { n: k.trophies.length }) })}`;
 };
 
+/* The hero beat of a mark (kits/mark.mjs HERO): the slot's parts scaled up
+   above the gauge, drawn while a press's mark stands and played only when
+   PF2e answers (`is-hero`, drive.mjs). A slash, a slab on the cut with the
+   target's face (a background, so a failed image leaves the slab and the
+   reticle), a large reticle, the QUARRY stamp and the name, a ring. Never
+   drawn at rest. */
+const QHERO = (k, t) => {
+  const c = k.marking?.card;
+  if (!c || !["present", "pin"].includes(k.marking.stage)) return "";
+  return `
+<div class="gph-khero" data-tone="${attr(k.tone)}" aria-hidden="true">
+  <i class="gph-kh-slash"></i><i class="gph-kh-slash is-thin"></i>
+  <div class="gph-kh-slab">${c.img ? `<span class="gph-kh-face" style="background-image:url('${attr(c.img)}')"></span>` : ""}</div>
+  <i class="gph-kh-ring"></i><i class="gph-kh-ring is-late"></i>
+  <span class="gph-kh-ret">${KICON.reticle}</span>
+  <b class="gph-kh-stamp">${esc(t("GLRAIL.kit.quarry.label"))}</b>
+  <span class="gph-kh-name">${esc(c.name)}</span>
+</div>`;
+};
+
 /* ── the monk ─────────────────────────────────────────────────────
    The stance's sigil (lit while it stands; a press takes it), qi as lights,
    Flurry of Blows as the one press that makes both Strikes. */
@@ -142,7 +162,7 @@ const BODY = { chamber: CHAMBER, panache: PANACHE, ikons: IKONS, quarry: QUARRY,
 
 /** The gauge over the vitals. */
 export const KITBAR = (k, t) => (k && BODY[k.id] ? `
-<div class="gph-kit" data-kitbar="${attr(k.id)}" data-tone="${attr(k.tone)}" role="group" aria-label="${attr(t(`GLRAIL.kit.${k.id}.label`))}">${BODY[k.id](k, t)}</div>` : "");
+<div class="gph-kit" data-kitbar="${attr(k.id)}" data-tone="${attr(k.tone)}" role="group" aria-label="${attr(t(`GLRAIL.kit.${k.id}.label`))}">${BODY[k.id](k, t)}</div>${k.id === "quarry" ? QHERO(k, t) : ""}` : "");
 
 /* ── the strike row's form cell ───────────────────────────────────
    A weapon that takes other forms carries the wheel beside its name; the

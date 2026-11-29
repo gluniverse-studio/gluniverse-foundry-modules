@@ -12,7 +12,7 @@ import { LOW_HEALTH_AT, TIMING } from "./const.mjs";
 import { scaledMs } from "../../core/theme.mjs";
 import { cssZoom } from "../../core/util.mjs";
 import { DRUM, RELOAD, drumIndex, drumOffset, drumPose, drumRest } from "./kits/breech.mjs";
-import { MARK } from "./kits/mark.mjs";
+import { HERO, MARK } from "./kits/mark.mjs";
 import { kitLength } from "./kits/moments.mjs";
 
 const frac = (v, max) => (max > 0 ? Math.max(0, Math.min(1, v / max)) : 0);
@@ -739,13 +739,24 @@ export function kitBeat(root, beat, { wait = 0 } = {}) {
      presenting the target (the press's, kits/act.mjs) commits it there,
      after `wait`, what is left of the presenting; any other (the sheet, a
      macro, another client) plays the same commit at once */
+  /* the press's mark is first the hero beat above the gauge (HERO), which
+     collapses into the slot as the slot's own commit starts */
   if (beat === "mark" && bar) {
     const slot = slotOf(root), long = slot?.dataset.stage === "present";
+    const hero = long ? root.querySelector(".gph-khero") : null;
+    const heroMs = hero ? token(root, HERO.length, HERO.fallback) : 0;
+    const heroWait = long ? Math.max(0, Math.round(wait)) : 0;
+    const slotWait = heroWait + Math.round(heroMs * HERO.collapse);
     if (long) slot.dataset.stage = "pin";
+    if (hero) {
+      for (const k of ["slash", "stamp", "collapse"]) hero.style.setProperty(`--gph-h${k}`, String(HERO[k]));
+      hero.style.setProperty("--gph-hwait", `${heroWait}ms`);
+      play(hero, heroWait + heroMs + 50);
+    }
     bar.style.setProperty("--gph-kstamp", String(MARK.stamp));
-    bar.style.setProperty("--gph-kwait", `${long ? Math.max(0, Math.round(wait)) : 0}ms`);
-    play(bar, (long ? wait : 0) + ms * MARK.land + 50);
-    return { long, ms, wait: long ? wait : 0 };
+    bar.style.setProperty("--gph-kwait", `${slotWait}ms`);
+    play(bar, slotWait + ms * MARK.land + 50);
+    return { long, ms, wait: slotWait, heroWait, heroMs };
   }
   const chamber = ["load", "fire", "unload"].includes(beat);
   const els = [bar, ...(chamber && panel ? [panel] : []), ...(beat === "morph" ? root?.querySelectorAll?.(".gph-kform") ?? [] : [])].filter(Boolean);

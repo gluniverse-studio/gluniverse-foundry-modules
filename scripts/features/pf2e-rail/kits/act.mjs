@@ -29,7 +29,7 @@
 import { SUITE_ID, warn } from "../../../core/const.mjs";
 import { diceSettled } from "../../../core/dice-wait.mjs";
 import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, formCopies, formOfSource, formPatch, formsOf, kitOf } from "./read.mjs";
-import { KIT_LEVELS, KIT_SOUNDS, kitCues } from "./moments.mjs";
+import { KIT_LEVELS, KIT_SOUNDS, heroCues, kitCues } from "./moments.mjs";
 import { RELOAD } from "./breech.mjs";
 import { DENY, MARK, PRESENT } from "./mark.mjs";
 import * as D from "../drive.mjs";
@@ -252,17 +252,23 @@ export function denyMark(host) {
   return true;
 }
 
-/** PF2e has the mark this slot `p` presented: the cut wipes, the reticle
- *  closes and the tag stamps (the `mark` beat), and the slot is the
- *  model's, which now holds the quarry, as it lands. Driven by the answer
+/** PF2e has the mark this slot `p` presented: the hero beat breaks out
+ *  above the gauge and collapses into the slot (kits/mark.mjs HERO), then
+ *  the cut wipes the slot, the reticle closes and the tag stamps (the
+ *  `mark` beat), and the slot is the model's, which now holds the quarry,
+ *  as it lands. Driven by the answer
  *  to the press, never by a diff. Waits out what is left of the presenting. */
 export function commitMark(host, p) {
   if (!p || host.marking !== p || p.stage !== "present") return;
   p.stage = "pin";
   const wait = Math.max(0, markMs(host, PRESENT) - (Date.now() - (p.at ?? 0)));
-  const { ms = markMs(host, MARK) } = D.kitBeat(host.root, "mark", { wait }) ?? {};
-  for (const [id, at] of kitCues("mark", { long: true })) setTimeout(() => playKitSound(id), wait + at * ms);
-  setTimeout(() => host.endMark(p), wait + ms * MARK.land);
+  const r = D.kitBeat(host.root, "mark", { wait }) ?? {};
+  const ms = r.ms ?? markMs(host, MARK), at0 = r.wait ?? wait;
+  /* the hero's slash and stamp are the beat's sounds; the slot's commit
+     after it is heard only when there was no hero to hear */
+  const cues = r.heroMs ? heroCues().map(([id, at]) => [id, r.heroWait + at * r.heroMs]) : kitCues("mark", { long: true }).map(([id, at]) => [id, at0 + at * ms]);
+  for (const [id, t0] of cues) setTimeout(() => playKitSound(id), t0);
+  setTimeout(() => host.endMark(p), at0 + ms * MARK.land);
 }
 
 /** The mark never landed: the presented target goes, the slot is the model's. */

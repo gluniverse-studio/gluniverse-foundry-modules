@@ -20,9 +20,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as KR from "../scripts/features/pf2e-rail/kits/read.mjs";
 import * as KV from "../scripts/features/pf2e-rail/kits/view.mjs";
-import { KIT_BEATS, KIT_SOUNDS, KIT_STEPS, formChange, kitCues, kitMoments } from "../scripts/features/pf2e-rail/kits/moments.mjs";
+import { KIT_BEATS, KIT_SOUNDS, KIT_STEPS, formChange, heroCues, kitCues, kitMoments } from "../scripts/features/pf2e-rail/kits/moments.mjs";
 import { DRUM, RELOAD, STAGES, drumIndex, drumOffset, drumPose, drumRest } from "../scripts/features/pf2e-rail/kits/breech.mjs";
-import { DENY, MARK, MARK_STAGES, PRESENT } from "../scripts/features/pf2e-rail/kits/mark.mjs";
+import { DENY, HERO, MARK, MARK_STAGES, PRESENT } from "../scripts/features/pf2e-rail/kits/mark.mjs";
 import { KIT_SLAYER, KIT_SNIPER } from "./pf2e-rail-fixtures.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -308,7 +308,7 @@ await section("the breech: one drum, one feed way, and nothing seated that PF2e 
   /* the mix */
   const { KIT_LEVELS } = await import("../scripts/features/pf2e-rail/kits/moments.mjs");
   for (const id of Object.keys(KIT_LEVELS)) ok(KIT_SOUNDS[id], `KIT_LEVELS levels "${id}", which has no sound`);
-  const MARK_MIX = ["card", "pin", "mark", "unpin", "unmark", "deny"];
+  const MARK_MIX = ["card", "pin", "mark", "unpin", "unmark", "deny", "slash"];
   ok(MARK_MIX.every((id) => KIT_LEVELS[id] > 0) && MARK_MIX.every((id) => ["pin", "mark"].includes(id) || KIT_LEVELS[id] < KIT_LEVELS.pin), "in the quarry slot the stamp is the loudest thing a mark does");
   ok(Object.entries(KIT_LEVELS).every(([id, v]) => id === "load" || v < KIT_LEVELS.load) && Object.entries(KIT_LEVELS).every(([id, v]) => id === "detent" || v > KIT_LEVELS.detent) && !("fire" in KIT_LEVELS), "the lock is the loudest thing a reload does and one place of the drum the quietest; the shot is not in the mix");
   ok(/\.gph:has\(\.gph-breech\[data-stage\]\) \.gph-kslot > \* \{ opacity: 0/.test(read("styles/pf2e-rail.css")), "while a load stands on the breech the gauge's slot is silent: it takes the round's name when the breech lands");
@@ -422,6 +422,8 @@ await section("marking: the slot presents the target, and only PF2e's answer sta
   /* the table */
   ok(MARK.stamp > 0 && MARK.stamp < MARK.land && MARK.land <= 1, "the commit's steps are in order and done within one length");
   ok([PRESENT, MARK, DENY].every((T) => /^--gl-d-[a-z]+$/.test(T.length) && T.fallback > 0), "every length of a mark is a --gl-d-* token");
+  ok(HERO.length === "--gl-d-splash" && HERO.fallback >= 400 && HERO.fallback <= 900 && 0 < HERO.slash && HERO.slash < HERO.stamp && HERO.stamp < HERO.collapse && HERO.collapse < 1, "the hero beat is one --gl-d-splash (400–900 ms, RULES 11): the slash, then the stamp, then the collapse into the slot");
+  ok(JSON.stringify(heroCues()) === JSON.stringify([["slash", 0], ["pin", HERO.stamp]]) && /slash\.wav$/.test(KIT_SOUNDS.slash) && existsSync(ROOT + "assets/pf2e-rail/kits/slash.wav"), "the hero sounds its slash as it starts and the stamp as QUARRY lands, timed from kits/mark.mjs");
   ok(MARK_STAGES.join() === "present,pin,deny,refused", "a mark's stages are present, pin, deny and refused");
   ok(JSON.stringify(kitCues("mark", { long: true })) === JSON.stringify([["pin", MARK.stamp]]) && JSON.stringify(kitCues("mark")) === JSON.stringify([["pin", MARK.stamp]]) && JSON.stringify(kitCues("unmark")) === '[["unmark",0]]',
     "a mark sounds once, as the tag stamps, timed from kits/mark.mjs, the table the motion reads");
@@ -434,8 +436,9 @@ await section("marking: the slot presents the target, and only PF2e's answer sta
   const present = bar({ ...e, marking: { stage: "present", card: { name: "<b>Goblin</b>", img: "g.webp" } } });
   ok(/class="gph-kq is-marking" data-kit="mark" data-stage="present"/.test(present) && present.includes("&lt;b&gt;Goblin&lt;/b&gt;") && !present.includes("<b>Goblin"), "a press presents the target in the gauge's own slot, by the name it was given, escaped");
   ok(!/<img/.test(present) && /class="gph-kface" style="background-image:url\('g\.webp'\)"/.test(present) && /gph-kface[^]*?<svg/.test(present), "the face is a background over the reticle glyph: an image that fails leaves the reticle, never a broken picture");
+  ok(/class="gph-khero" data-tone[^>]*aria-hidden="true"/.test(present) && /class="gph-kh-face" style="background-image:url\('g\.webp'\)"/.test(present) && present.includes(">" + t("GLRAIL.kit.quarry.label") + "<") && !/class="gph-khero/.test(bar(k)) && !/class="gph-khero/.test(bar(e)), "the hero is drawn only while a press's mark stands (never at rest), with the face as a background and the rail's own QUARRY tag");
   const deny = bar({ ...e, marking: { stage: "deny" } });
-  ok(/data-stage="deny"/.test(deny) && deny.includes(t("GLRAIL.kit.quarry.oneTarget")) && !/gph-kface|gph-kqtag/.test(deny), "a press with no single target says so in the slot, with no face and no tag");
+  ok(/data-stage="deny"/.test(deny) && deny.includes(t("GLRAIL.kit.quarry.oneTarget")) && !/gph-kface|gph-kqtag|gph-khero/.test(deny), "a press with no single target says so in the slot, with no face and no tag");
   ok(/gph-kq on" data-kit="unmark"/.test(bar(k)) && /class="gph-kqtag"/.test(bar(k)) && !/gph-kqtag/.test(bar(e)), "the quarry wears the tag; no quarry, no tag");
   ok(!/data-stage/.test(bar(k)) && !/is-marking/.test(bar(k)), "at rest the slot is the model's, with nothing standing in it");
 
@@ -445,7 +448,10 @@ await section("marking: the slot presents the target, and only PF2e's answer sta
   ok(new RegExp(`var\\(--gph-kstamp, ${MARK.stamp}\\)`).test(kitCss) && !/var\(--gph-kstamp, (?!0\.45\))/.test(kitCss), "the stylesheet's fallback for the stamp is MARK.stamp");
   const drv = read("scripts/features/pf2e-rail/drive.mjs");
   ok(/setProperty\("--gph-kstamp", String\(MARK\.stamp\)\)/.test(drv) && /\.gph-kit \{ --gph-kmark: var\(--gl-d-move\);/.test(kitCss) && MARK.length === "--gl-d-move", "drive.mjs writes the stamp from the table, and the commit's length is MARK's");
-  for (const name of ["gph-kwipe", "gph-kclose", "gph-kface", "gph-kstamp", "gph-knudge"]) {
+  ok(/\.gph-khero:not\(\.is-mark\) \{ display: none; \}/.test(kitCss) && /\.gph-khero \{ --gph-hlen: var\(--gl-d-splash\);/.test(kitCss) && /bottom: calc\(100% \+/.test(/\.gph-khero \{[^}]*\}/.exec(kitCss)?.[0] ?? ""), "the hero is hidden until PF2e's answer plays it, lasts HERO's length and stands above the rail, out of its bounds");
+  for (const k of ["slash", "stamp", "collapse"]) ok(new RegExp(`var\\(--gph-h${k}, ${HERO[k]}\\)`).test(kitCss) && !new RegExp(`var\\(--gph-h${k}, (?!${HERO[k]}\\))`).test(kitCss), `the stylesheet's fallback for the hero's ${k} is HERO.${k}`);
+  ok(/for \(const k of \["slash", "stamp", "collapse"\]\) hero\.style\.setProperty\(`--gph-h\$\{k\}`, String\(HERO\[k\]\)\)/.test(drv) && /clip-path: polygon\(0 0, 100% 0, calc\(100% - 44px\) 100%, 0 100%\)/.test(kitCss), "drive.mjs writes the hero's steps from the table, and its slab is on the cut");
+  for (const name of ["gph-kwipe", "gph-kclose", "gph-kface", "gph-kstamp", "gph-knudge", "gph-hcollapse", "gph-hslash", "gph-hfade", "gph-hslab", "gph-hret", "gph-hring", "gph-hstamp", "gph-hname"]) {
     const body = new RegExp(`@keyframes ${name} \\{((?:[^{}]*\\{[^}]*\\})*)\\s*\\}`).exec(kitCss)?.[1];
     ok(body, `@keyframes ${name} is defined`);
     for (const [, prop] of (body ?? "").matchAll(/([a-z-]+)\s*:/g)) ok(["transform", "opacity", "translate", "scale", "rotate"].includes(prop), `@keyframes ${name} animates ${prop}; a mark moves by transform and opacity`);
@@ -500,7 +506,7 @@ await section("marking: the slot presents the target, and only PF2e's answer sta
   }
   const a = strip(src["act.mjs"]);
   ok(/const here = !!p && host\.marking === p;\s*if \(!fx\) \{ if \(here\) refuseMark\(host, p\); return deny\(\); \}\s*if \(here\) commitMark\(host, p\);/.test(a), "the answer belongs to the mark that asked: it commits or refuses only that mark");
-  ok(/setTimeout\(\(\) => host\.endMark\(p\), wait \+ ms \* MARK\.land\)/.test(a), "the slot goes back to the model when the commit lands, timed from the table");
+  ok(/setTimeout\(\(\) => host\.endMark\(p\), at0 \+ ms \* MARK\.land\)/.test(a) && /const cues = r\.heroMs \? heroCues\(\)/.test(a), "the slot goes back to the model when the commit lands, timed from the table");
   ok(/if \(this\.markBusy && mo\.kit\?\.length\) mo\.kit = mo\.kit\.filter\(\(b\) => b !== "mark"\)/.test(host) && /\} else if \(this\.markBusy\) \{[\s\S]{0,160}this\.held = true;/.test(host) && /if \(this\.marking && o\.kit\?\.id === "quarry"\) o\.kit = \{ \.\.\.o\.kit, marking: this\.marking \}/.test(host), "a diff never commits a mark, the rail's redraw is held while one stands, and the slot is drawn from the host's mark");
 });
 
