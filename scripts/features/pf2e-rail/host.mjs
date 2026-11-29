@@ -44,7 +44,7 @@ import { spendCause } from "./kits/panache.mjs";
 import { momentsOf, playMoments } from "./moments.mjs";
 import { artSrc, costOf, restFrame, readGM, readPlayer, SKILLS, withSkills } from "./read.mjs";
 import { Turn, economyOf, turnKey, upNext } from "./turn.mjs";
-import { answers, echoOf } from "./echo.mjs";
+import { answers, echoOf, echoVisible } from "./echo.mjs";
 import { combatOf, isTurnOf, subjectOf } from "./subject.mjs";
 import { actionPeek, effectRows, inventoryRows, itemPeek, macroSlots, spellPeek, strikePeek } from "./peeks.mjs";
 import { FLAGS, SETTINGS, setting } from "./settings.mjs";
@@ -56,6 +56,7 @@ import { SCALE_HOOK, SETTINGS as SCALE_SETTINGS } from "../pf2e-scale/const.mjs"
 import { metagame } from "../pf2e-odds/observe.mjs";
 import { kitPress, playDeedHero, playKitSound } from "./kits/act.mjs";
 import { KITPANEL } from "./kits/view.mjs";
+import { MonkHero } from "./kits/monk-hero.mjs";
 import { aimed, chamberOf, formsOf } from "./kits/read.mjs";
 
 /** PF2e Ranged Combat is running and offers its Reload action. */
@@ -137,9 +138,11 @@ export class RailHost {
     this.aimLoose = new Map();
     /* the deed's hero beat: until when it holds the redraw, and when it played */
     this.heroUntil = 0;
-    this.heroAt = 0;
+    this.deedAt = 0;
     /* a mark standing in the quarry slot (kits/mark.mjs) */
     this.marking = null;
+    /* where the monk's Flurry slots stand (kits/monk.mjs FLURRY_STEPS), or null */
+    this.kitFlurry = null;
     this.peek = null;
     this.fs = { open: false, query: "", sel: 0, settled: false };
     /* a check the GM calls for (calls.mjs): the GM's DC, how the roll is
@@ -205,6 +208,7 @@ export class RailHost {
     this.tipObs?.disconnect();
     this.hoverToken(null);
     this.light.dispose();
+    this.monkHeroes?.dispose();
     this.light = new RailLight();
     this.panache.dispose();
     this.panache = new PanacheFlame();
@@ -479,11 +483,13 @@ export class RailHost {
       /* an Aim in flight is settled by PF2e's answer to that press too */
       if (this.aimHold && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "aim");
       /* the deed the hero just spent is not cut a second time by the diff */
-      if (Date.now() - this.heroAt < 3000 && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "cut");
+      if (Date.now() - this.deedAt < 3000 && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "cut");
       /* the shot let the held breath go: remembered for this Aim only */
       if (mo.kit?.includes("loose") && model.kit?.aim?.effect) { this.aimLoose.set(subj.actor?.id, model.kit.aim.effect); model.kit.aim.loosed = true; if (!this.held && this.model === model) this.render(); }
       /* so is a mark standing in the quarry slot (kits/act.mjs commitMark) */
       if (this.markBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "mark");
+      /* …and a stance presented in the drawer is stamped by PF2e's answer */
+      if (this.stancesBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "stance");
       playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound, ...this.panacheFor(model) });
     }
     this.fresh = false;
@@ -518,6 +524,8 @@ export class RailHost {
     if (this.aimHold && o.kit) o.kit = aimed(o.kit, { hold: this.aimHold });
     if (this.fs.open && m.sk) o.overlay = V.FINDER(this.finder(), t);
     else if (this.open.drawer) { const d = this.drawer(this.open.drawer); if (d) o.overlay = V.DRAWER(d); }
+    /* Flurry's slots are drawn where they stand, so a redraw mid-Flurry keeps them */
+    if (o.kit?.id === "monk") o.kit = { ...o.kit, flurryAt: this.kitFlurry ?? null };
     return o;
   }
 
@@ -550,8 +558,10 @@ export class RailHost {
     const root = this.root;
     this.light.attach(root);
     this.panache.attach(root);
+    this.monkHeroes?.attach(root);
     if (arrive) { root.classList.add("is-arriving"); setTimeout(() => root.classList.remove("is-arriving"), D.token(root, "--gl-d-cinematic", 900)); }
     if (this.open.drawer && !this.fs.open) D.placeDrawer(root);
+    this.drawnDrawer = D.drawerAgain(root, this.open.drawer && !this.fs.open ? `${this.open.drawer}:${this.kitPanel?.panel ?? ""}` : null, this.drawnDrawer);
     if (this.breechOpen && !this.fs.open) D.bindBreech(root, { onSel: (id) => { if (this.kitPanel) this.kitPanel.sel = id; }, sound: playKitSound });
     if (this.fs.open) this.settleFinder();
     /* a peek redrawn under a resting pointer stays where it stood: risen
@@ -580,6 +590,10 @@ export class RailHost {
     } else if (this.breechBusy || this.aimHold || Date.now() < this.heroUntil) {
       /* a load in flight keeps its breech: the cartridge on its way to the
          chamber may be the last of its stack, which PF2e is deleting */
+      this.model = next; this.held = true;
+    } else if (this.stancesBusy) {
+      /* a stance presented or stamping: the drawer is not redrawn under it
+         (a redraw would restart the stamp) */
       this.model = next; this.held = true;
     } else { this.model = next; this.render(); }
   }
@@ -675,6 +689,7 @@ export class RailHost {
       return ch ? KITPANEL({ ...ch, tone: this.model?.kit?.id === "chamber" ? this.model.kit.tone : "info" }, "ammo", t, { breech }) : null;
     }
     const kit = this.model?.kit;
+    if (p.panel === "stances") return KITPANEL(kit ? { ...kit, flurryAt: this.kitFlurry } : null, "stances", t, { stances: { sel: p.sel, stage: p.stage ?? null } });
     return KITPANEL(kit, p.panel, t);
   }
 
@@ -695,6 +710,18 @@ export class RailHost {
 
   /** The mark `p` is over: the slot is the model's again. */
   endMark(p) { if (p && this.marking === p) { this.marking = null; this.held = false; this.render(); } }
+
+  /* ── the monk's instrument (DRAFT; kits/monk.mjs) ───────────── */
+
+  get stancesOpen() { return this.open.drawer === "kit" && this.kitPanel?.panel === "stances" ? this.kitPanel : null; }
+  /** A stance is presented or stamping in the drawer (kits/act.mjs). */
+  get stancesBusy() { return !!this.stancesOpen?.stage; }
+  /** May this viewer see a roll's degree (the echo's rule)? */
+  degreeShown(message) { return !this.stream && echoVisible(message, { userId: game.user.id, stream: this.stream }) && (seesTruth() || metagame("results")); }
+
+  /** A class kit's hero beat (kits/monk-hero.mjs), on this screen only: never on
+   *  the stream login. */
+  monkHero(beat, words) { if (this.stream || !this.root) return 0; this.monkHeroes ??= new MonkHero(); return this.monkHeroes.play(this.root, beat, words); }
 
   /** A beat played from a press rather than a change of state (Flurry). */
   beat(name) { D.kitBeat(this.root, name); }

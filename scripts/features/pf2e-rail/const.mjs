@@ -63,8 +63,9 @@ export const TIMING = Object.freeze({
  *  (light.mjs) is the rail's only animation that is not feedback, so it goes
  *  first; the CSS ignition under it still plays. Then Panache's flame
  *  (kits/flame.mjs): the gauge's parts still move and the glyph catches.
- *  Then Panache's hero beat: the gauge plays its moment alone. */
-export const SHED_ORDER = Object.freeze(["light", "flame", "hero"]);
+ *  Then a class kit's hero burst (kits/monk-hero.mjs); its CSS ring still
+ *  plays. Then Panache's hero beat: the gauge plays its moment alone. */
+export const SHED_ORDER = Object.freeze(["light", "flame", "burst", "hero"]);
 
 /** How much of the PF2e Hit Point track reads as low. The resource bars use
  *  the same line (`LOW_HEALTH_AT`), so a bar and the rail turn together. */

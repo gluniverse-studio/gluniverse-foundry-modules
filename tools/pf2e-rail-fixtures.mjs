@@ -755,3 +755,62 @@ export function KIT_SWASH(art = () => null, { lit = null, changed = () => {} } =
     expire() { if (!this.state) return false; messages.length = 0; set(null); changed(); return true; },
   };
 }
+
+/* ── a monk who can be played (DRAFT: the monk's instrument) ──────────
+   A stand-in PF2e monk for the monk kit, mutable the way PF2e's is: three
+   stances (an action with a self effect each; taking one ends the one held,
+   as the stance trait does), Flurry of Blows, the Stunning Blows toggle, a
+   focus pool as qi, and a fist whose Strike variants post a message through
+   PF2e's own roll callback after `lag` ms. `hits` is how many of the two
+   Strikes hit (2, 1 or 0), `letGo` the Strike whose dialog is closed (0 or 1,
+   it rolls nothing). The preview reads it with the shipped kits/read.mjs and
+   presses it with the shipped kits/act.mjs; the dice wait is the preview's
+   stand-in for Dice So Nice. */
+export function KIT_MONK(art = () => null, { lag = 0, hits = 2, letGo = null, changed = () => {} } = {}) {
+  const wait = () => (lag > 0 ? new Promise((r) => setTimeout(r, lag)) : Promise.resolve());
+  const stance = (id, slug, name) => ({ id, slug, name, type: "action", uuid: `Actor.pc.Item.${id}`, img: null, flags: {},
+    system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["stance"] }, selfEffect: { uuid: `Compendium.x.Item.${slug}`, name: `Stance: ${name}` } } });
+  const stances = [stance("ti", "tiger-stance", "Tiger Stance"), stance("cr", "crane-stance", "Crane Stance"), stance("mo", "mountain-stance", "Mountain Stance")];
+  const flurry = { id: "fl", slug: "flurry-of-blows", name: "Flurry of Blows", type: "action", uuid: "Actor.pc.Item.fl", flags: {}, system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["flourish", "monk"] } } };
+  const effects = [];
+  const toggle = { itemId: "sb", label: "Stunning Blows", checked: true };
+  let rolled = 0, mid = 0;
+  const variant = (i) => ({ label: ["+14", "+10", "+6"][i], roll: async ({ callback } = {}) => {
+    const n = rolled++ % 2;
+    await wait();
+    if (state.letGo === n) return null;
+    const outcome = n < state.hits ? "success" : "failure";
+    const roll = { total: 20, dice: [{ faces: 20, results: [{ result: 12 }] }] };
+    const message = { id: `m${++mid}`, rolls: [roll], speaker: { actor: "pc" }, flags: { pf2e: { context: { type: "attack-roll", outcome, target: { token: "Scene.s.Token.goblin" } } } } };
+    await callback?.(roll, outcome, message);
+    return roll;
+  } });
+  const fist = { type: "strike", ready: true, label: "Fist", item: { id: "fist", name: "Fist", category: "unarmed", system: { traits: { value: ["agile", "finesse", "unarmed"] } } }, variants: [0, 1, 2].map(variant) };
+  const actor = {
+    type: "character", id: "pc", name: "Vital", flags: {},
+    itemTypes: { action: [flurry, ...stances], feat: [], effect: effects, ammo: [], treasure: [], equipment: [], weapon: [] },
+    items: { get: (id) => [flurry, ...stances].find((x) => x.id === id) ?? null },
+    synthetics: { toggles: { damage: { "stunning-blows": toggle } } },
+    system: { actions: [fist], resources: { focus: { value: 2, max: 3 } } },
+    toggleRollOption: async (domain, option, itemId, on) => { await wait(); toggle.checked = !!on; changed(); },
+    createEmbeddedDocuments: async (type, data) => {
+      await wait();
+      if (state.refuse) return [];
+      /* a new stance ends the one held */
+      effects.length = 0;
+      const s = stances.find((x) => x.system.selfEffect.uuid === data?.[0]?.flags?.src) ?? stances[0];
+      effects.push({ id: `fx-${s.id}`, type: "effect", slug: `stance-${s.slug}`, sourceId: s.system.selfEffect.uuid, system: { rules: [] }, flags: {} });
+      changed();
+      return [effects.at(-1)];
+    },
+    getActiveTokens: () => [],
+  };
+  const state = {
+    actor, stances, effects, toggle, hits, letGo, refuse: false,
+    /** a focus spell cast from the sheet, or a Refocus */
+    qi(delta) { const f = actor.system.resources.focus; f.value = Math.max(0, Math.min(f.max, f.value + delta)); changed(); },
+  };
+  /* in Tiger Stance to start */
+  effects.push({ id: "fx-ti", type: "effect", slug: "stance-tiger-stance", sourceId: stances[0].system.selfEffect.uuid, system: { rules: [] }, flags: {} });
+  return state;
+}

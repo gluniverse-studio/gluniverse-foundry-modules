@@ -202,12 +202,19 @@ const QHERO = (k, t) => {
 };
 
 /* ── the monk ─────────────────────────────────────────────────────
-   The stance's sigil (lit while it stands; a press takes it), qi as lights,
-   Flurry of Blows as the one press that makes both Strikes. */
+   The stance's slab (lit while it stands; a press opens the drawer where a
+   stance is taken), qi as pips, the Stunning Blows chip (lit while armed;
+   a press is the toggle), and Flurry of Blows, the one press that makes
+   both Strikes, carrying its two Strike slots (kits/monk.mjs): they arm on
+   the press and fill one by one as PF2e answers each Strike. */
+const SLOTS = (at, t) => `<span class="gph-kslots" data-flurry="${attr(at ?? "")}" role="img" aria-label="${attr(t(at ? `GLRAIL.kit.monk.slots.${at}` : "GLRAIL.kit.monk.slots.rest"))}"><i></i><i></i></span>`;
+const STUN = (k, t, { full = false } = {}) => (k.stun ? press(tog(k.stun.id, !k.stun.on), `<i class="gph-kpip"></i><span>${esc(full ? k.stun.label : t("GLRAIL.kit.monk.stunShort"))}</span><em class="gph-kmland">${esc(t("GLRAIL.kit.monk.stunLanded"))}</em>`, {
+  on: k.stun.on, cls: "is-chip is-stun", title: t(k.stun.on ? "GLRAIL.kit.monk.stunArmed" : "GLRAIL.kit.monk.stunOff"), label: k.stun.label }) : "");
 const MONK = (k, t) => `
-  ${k.stance ? press(k.stance.on ? "noop" : "stance", `${KICON.stance}<b>${esc(k.stance.name)}</b>`, { on: k.stance.on, cls: "is-sigil", title: t(k.stance.on ? "GLRAIL.kit.monk.inStance" : "GLRAIL.kit.monk.enter", { name: k.stance.name }), cost: k.stance.on ? null : k.stance.cost, t }) : ""}
-  ${k.qi ? `<span class="gph-kqi" role="img" aria-label="${attr(t("GLRAIL.kit.monk.qi", { n: k.qi[0], max: k.qi[1] }))}"><span>${esc(t("GLRAIL.kit.monk.qiShort"))}</span>${Array.from({ length: k.qi[1] }, (_, i) => `<i class="${i < k.qi[0] ? "on" : ""}" style="--i:${i}"></i>`).join("")}</span>` : ""}
-  ${press("flurry", `${KICON.fist}<b>${esc(t("GLRAIL.kit.monk.flurry"))}</b>`, { cls: "is-flurry", title: t("GLRAIL.kit.monk.flurryTitle"), cost: k.flurry.cost, t })}
+  ${k.stance ? press("open:stances", `${KICON.stance}<b>${esc(k.stance.name)}</b>`, { on: k.stance.on, cls: "is-sigil", title: t(k.stance.on ? "GLRAIL.kit.monk.inStance" : "GLRAIL.kit.monk.enter", { name: k.stance.name }), cost: k.stance.on ? null : k.stance.cost, t }) : ""}
+  ${k.qi ? `<span class="gph-kqi" role="img" aria-label="${attr(t("GLRAIL.kit.monk.qi", { n: k.qi[0], max: k.qi[1] }))}">${k.stun ? "" : `<span>${esc(t("GLRAIL.kit.monk.qiShort"))}</span>`}${Array.from({ length: k.qi[1] }, (_, i) => `<i class="${i < k.qi[0] ? "on" : ""}" style="--i:${i}"></i>`).join("")}</span>` : ""}
+  ${STUN(k, t)}
+  ${press("flurry", `<b>${esc(t("GLRAIL.kit.monk.flurry"))}</b>${SLOTS(k.flurryAt, t)}`, { cls: "is-flurry", title: t("GLRAIL.kit.monk.flurryTitle"), cost: k.flurry.cost, t })}
   ${k.medic ? press("open:medic", KICON.cross, { cls: "is-lens", title: t("GLRAIL.kit.monk.medic"), label: t("GLRAIL.kit.monk.medic") }) : ""}`;
 
 const BODY = { chamber: CHAMBER, panache: PANACHE, ikons: IKONS, quarry: QUARRY, monk: MONK };
@@ -290,6 +297,33 @@ const AMMO = (k, t, { sel = null, stage = null, fresh = false, fed = null } = {}
 </div>`;
 };
 
+/* ── the stances (DRAFT) ──────────────────────────────────────────
+   The monk's drawer, opened from the gauge's stance slab: a rail drawer like
+   the deck's and the party's, never an object. A slab per stance the
+   character knows, the one held tagged HELD with the tone on its edge; a
+   press on another PRESENTS it (`stance:<id>`; it lifts and its hairline
+   draws) and PF2e's answer stamps it (the tone wipes the slab on the cut,
+   the tag stamps). Under them the qi, pips and a numeral that rolls, and
+   the Flurry row: the press with its two slots and the Stunning Blows chip.
+
+   `st` is where the drawer stands: `sel` the stance presented, `stage`
+   its stage (kits/monk.mjs STANCE_STAGES). */
+const STANCES = (k, t, { sel = null, stage = null } = {}) => {
+  const list = k.stances ?? (k.stance ? [k.stance] : []);
+  const row = (x) => `<li><button type="button" class="gph-kst${x.on ? " on" : ""}${x.id === sel && stage ? " is-sel" : ""}" data-stance="${attr(x.id)}" data-kit="${x.on ? "noop" : `stance:${attr(x.id)}`}" title="${attr(t(x.on ? "GLRAIL.kit.monk.inStance" : "GLRAIL.kit.monk.enter", { name: x.name }))}"${x.on ? ' aria-current="true"' : ""}>
+    <i class="gph-kst-m">${KICON.stance}</i><b>${esc(x.name)}</b><i class="gph-tag gph-kheld">${esc(t("GLRAIL.kit.monk.held"))}</i>${x.on ? "" : `<span class="gph-kc">${glyph(x.cost, t)}</span>`}</button></li>`;
+  const qi = k.qi ? `
+  <p class="gph-dhead">${esc(t("GLRAIL.kit.monk.qiShort"))}</p>
+  <div class="gph-kqr" data-qi="${k.qi[0]}" role="img" aria-label="${attr(t("GLRAIL.kit.monk.qi", { n: k.qi[0], max: k.qi[1] }))}"><span class="gph-kqr-p">${Array.from({ length: k.qi[1] }, (_, i) => `<i class="${i < k.qi[0] ? "on" : ""}" style="--i:${i}"></i>`).join("")}</span><b class="gph-kqr-n"><span>${k.qi[0]}</span><em>/${k.qi[1]}</em></b></div>` : "";
+  return `
+<div class="gph-kpanel is-stances" data-tone="${attr(k.tone)}">
+  <p class="gph-dhead">${esc(t("GLRAIL.kit.monk.stances"))}</p>
+  <ul class="gph-kstl" data-stances${stage ? ` data-stage="${attr(stage)}"` : ""}>${list.map(row).join("")}</ul>${qi}
+  <p class="gph-dhead">${esc(t("GLRAIL.kit.monk.flurryName"))}</p>
+  <div class="gph-kfr">${press("flurry", `<b>${esc(t("GLRAIL.kit.monk.flurryTwo"))}</b>${SLOTS(k.flurryAt, t)}`, { cls: "is-flurry is-row", title: t("GLRAIL.kit.monk.flurryTitle"), cost: k.flurry.cost, t })}${STUN(k, t, { full: true })}</div>
+</div>`;
+};
+
 const FORMS = (f, t) => `
 <div class="gph-kpanel is-forms" style="--n:${f.list.length}">
   <p class="gph-klead">${esc(t("GLRAIL.kit.forms.lead"))}</p>
@@ -326,10 +360,11 @@ const MEDIC = (k, t) => `
  *  formsOf), which only the forms panel takes; `breech` is where the chamber's
  *  panel stands (its round, its stage). The chamber's is a rail drawer like
  *  the rest, headed by the weapon's name. */
-export function KITPANEL(k, panel, t, { forms = null, breech = {} } = {}) {
+export function KITPANEL(k, panel, t, { forms = null, breech = {}, stances = {} } = {}) {
   if (panel === "forms" && forms) return { title: t("GLRAIL.kit.forms.name"), note: esc(forms.list.find((x) => x.on)?.name ?? ""), body: FORMS(forms, t) };
   if (!k) return null;
   if (panel === "ammo" && k.id === "chamber") return { title: k.weapon, note: esc(t("GLRAIL.kit.chamber.note", { n: k.remaining, max: k.capacity })), body: AMMO(k, t, breech), close: t("GLRAIL.close") };
+  if (panel === "stances" && k.id === "monk") return { title: t("GLRAIL.kit.monk.label"), note: k.qi ? esc(t("GLRAIL.kit.monk.qi", { n: k.qi[0], max: k.qi[1] })) : "", body: STANCES(k, t, stances) };
   if (panel === "trophies" && k.id === "quarry") return { title: t("GLRAIL.kit.quarry.caseName"), note: String(k.trophies.length), body: TROPHIES(k, t) };
   if (panel === "finishers" && k.id === "panache" && k.finisher?.list?.length) return { title: t("GLRAIL.kit.panache.finishers"), note: String(k.finisher.list.length), body: FINISHERS(k, t) };
   if (panel === "medic" && k.medic) return { title: t("GLRAIL.kit.monk.medic"), body: MEDIC(k, t) };
