@@ -85,7 +85,7 @@ export async function createFramer(config, { pause } = {}) {
     /**
      * The subject's eye line for the head box `head` (image pixels): `{x, y, pair}`, null
      * when the pass found none, or undefined when the eye detector cannot load (offline
-     * without its file), which leaves the entry to be tried again in a later session.
+     * without its file) or its inference throws on this image, which leaves the entry to be tried again in a later session.
      */
     async findEyes(px, head) {
       let detector;
@@ -97,7 +97,15 @@ export async function createFramer(config, { pause } = {}) {
         return undefined;
       }
       const win = eyeWindow(head, px.width, px.height);
-      const found = await detector.runAll(lib.cropPixels(px, win.x, win.y, win.width, win.height));
+      let found;
+      try {
+        found = await detector.runAll(lib.cropPixels(px, win.x, win.y, win.width, win.height));
+      } catch (error) {
+        // One image's inference failing must not lose the head the head pass already found:
+        // keep the entry without `ep`, so a later session tries the eyes again.
+        console.warn("GLUniverse | face framing: eye pass failed on one image; keeping its head", error);
+        return undefined;
+      }
       const detections = found.map(d => ({ score: d.score, box: { ...d.box, x: d.box.x + win.x, y: d.box.y + win.y } }));
       return pickEyes(detections, head);
     }
