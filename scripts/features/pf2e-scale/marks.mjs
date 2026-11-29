@@ -97,10 +97,18 @@ function bookRow(kind, level) {
 
 /**
  * The five marks of `kind` at `level` on `reading`.
+ *
+ * `at` is the level the creature's own numbers were converted or stripped at,
+ * which is its PRINTED level: Trueworld and Level Ground both work from it,
+ * and PF2e lays an Elite or Weak step on top afterwards. The book's row is
+ * still `level` (the Elite level); only the conversion is done at `at`, so an
+ * Elite creature keeps its vanilla band on the Trueworld ruler.
  * @returns {{ m: number[], derived: boolean[], dice: (string|null)[]|null, level: number, clamped: boolean }}
  */
-export function marksFor(kind, level, reading = "vanilla") {
+export function marksFor(kind, level, reading = "vanilla", { at = level } = {}) {
   const L = clampScaleLevel(level);
+  /* the book's rows stop at 24, but Trueworld strips a level-25 creature by 25 */
+  const A = Math.max(-1, Math.min(25, Math.trunc(Number(at) || 0)));
   const clamped = L !== Math.trunc(Number(level) || 0);
   const book = bookRow(kind, L);
   if (!book) return null;
@@ -112,15 +120,16 @@ export function marksFor(kind, level, reading = "vanilla") {
   if (kind === "resistance" || kind === "weakness") printed[2] = false;
 
   if (reading === "flat" && spec.d20) {
-    vals = vals.map((x) => (x == null ? null : x - L));
+    /* Level Ground's Strip takes off max(level, 0) (stripActor): a level −1 creature keeps its numbers */
+    vals = vals.map((x) => (x == null ? null : x - Math.max(A, 0)));
   } else if (reading === "trueworld") {
-    if (spec.d20) vals = vals.map((x) => (x == null ? null : x - L));
-    else if (kind === "hp") vals = vals.map((x) => (x == null ? null : convertMonsterHp(x, L)));
+    if (spec.d20) vals = vals.map((x) => (x == null ? null : x - A));
+    else if (kind === "hp") vals = vals.map((x) => (x == null ? null : convertMonsterHp(x, A)));
     else if (kind === "resistance" || kind === "weakness") {
-      const lo = convertResistance(vals[1], L), hi = convertResistance(vals[3], L);
+      const lo = convertResistance(vals[1], A), hi = convertResistance(vals[3], A);
       vals = [null, lo, (lo + hi) / 2, hi, null];
     } else if (kind === "damage") {
-      dice = dice.map((d) => (d == null ? null : String(convertDamage({ branchHint: "mobStrike", level: L, formula: d }).formula)));
+      dice = dice.map((d) => (d == null ? null : String(convertDamage({ branchHint: "mobStrike", level: A, formula: d }).formula)));
       vals = dice.map((d) => (d == null ? null : diceAverage(d)));
     }
   }

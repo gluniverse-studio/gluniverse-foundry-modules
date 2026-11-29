@@ -177,13 +177,77 @@ export function pcBaseMaxHp({ ancestryHp = 8, classHp = 8, conMod = 0, level = 1
 export function convertMonsterHp(rawHp, level, { adjustment = "none" } = {}) {
   const L = clampLevel(level);
   let hp = Math.max(1, Number(rawHp) || 1);
-  if (adjustment === "elite" || adjustment === "weak") {
-    const sign = adjustment === "elite" ? 1 : -1;
-    const step = L <= 1 ? 10 : L <= 4 ? 15 : L <= 19 ? 20 : 30;
-    hp = Math.max(1, hp + sign * step);
-  }
+  // PF2e's own step: Weak's level bands are not Elite's (−10 at 1–2, −15 at 3–5).
+  if (adjustment === "elite" || adjustment === "weak") hp = Math.max(1, hp + pf2eHpStep(L, adjustment));
   if (L <= 1) return Math.max(1, rhu(hp));
   return Math.max(4, rhu(hp * sHp(L)));
+}
+
+/** PF2e's own Elite/Weak Hit Point step (`getHpAdjustment`), by the printed level. */
+export function pf2eHpStep(baseLevel, adjustment) {
+  const L = Math.trunc(Number(baseLevel) || 0);
+  if (adjustment === "elite") return L >= 20 ? 30 : L >= 5 ? 20 : L >= 2 ? 15 : 10;
+  if (adjustment === "weak") return L >= 21 ? -30 : L >= 6 ? -20 : L >= 3 ? -15 : L >= 1 ? -10 : 0;
+  return 0;
+}
+
+/**
+ * Trueworld's Elite/Weak Hit Point step: the step PF2e adds, measured on the
+ * Trueworld ruler (the converted Elite maximum less the converted plain one).
+ * A converted creature stores the plain conversion and PF2e adds its own step
+ * at prepare time, so this is what that step is corrected to
+ * (`actors.mjs` correctAdjustedHp). PF2e's own step at level 1 and below, where nothing scales.
+ * Damage has no such correction: PF2e's ±2 is added at roll time, unscaled, on
+ * top of the plain converted formula (a choice: the step is small either way).
+ */
+export function twHpStep(rawMax, level, adjustment) {
+  if (adjustment !== "elite" && adjustment !== "weak") return 0;
+  const L = clampLevel(level);
+  if (L <= 1) return pf2eHpStep(L, adjustment);
+  return convertMonsterHp(rawMax, L, { adjustment }) - convertMonsterHp(rawMax, L);
+}
+
+/**
+ * Repair a creature converted before the Elite/Weak step stopped being folded
+ * into the stored numbers. Detected by equality, so it is idempotent: the
+ * stored maximum (and a Strike's first damage roll) is exactly what the old
+ * conversion wrote for this adjustment, and differs from the plain one.
+ * Returns null when nothing is baked in.
+ *   stored: { max, value, items: [{ _id, damageRolls }] } as the actor holds them now
+ */
+export function bakedAdjustmentRepair({ rawBackup, adjustment, stored }) {
+  const L = clampLevel(rawBackup?.level ?? 0);
+  const rawMax = Number(rawBackup?.hp?.max);
+  if (L <= 1 || !(rawMax > 0)) return null;
+  const actorUpdate = {};
+  const plain = convertMonsterHp(rawMax, L);
+  /* What the old conversion wrote, for EITHER step: a creature baked as Elite
+     and switched since keeps the Elite numbers. Weak also used Elite's bands. */
+  const old = Math.abs(L <= 1 ? 10 : L <= 4 ? 15 : L <= 19 ? 20 : 30);
+  const baked = [
+    convertMonsterHp(rawMax, L, { adjustment: "elite" }), convertMonsterHp(rawMax, L, { adjustment: "weak" }),
+    Math.max(4, rhu(Math.max(1, rawMax - old) * sHp(L))),
+  ];
+  if (baked.includes(Number(stored?.max)) && Number(stored?.max) !== plain) {
+    actorUpdate["system.attributes.hp.max"] = plain;
+    // Measured against the corrected prepared maximum (plain + Trueworld's step).
+    // A creature that was full on the old prepared maximum is full again: the old
+    // conversion's value write was clamped by PF2e's own step, low for Weak.
+    const top = plain + twHpStep(rawMax, L, adjustment);
+    const wasFull = Number(stored?.value) >= Number(stored?.max) + pf2eHpStep(L, adjustment);
+    actorUpdate["system.attributes.hp.value"] = wasFull ? top : Math.max(0, Math.min(Number(stored?.value) || 0, top));
+  }
+  const itemUpdates = [];
+  for (const backup of rawBackup?.items ?? []) {
+    const first = Object.entries(backup?.damageRolls ?? {})[0];
+    if (!first || typeof first[1]?.damage !== "string") continue;
+    const [key, roll] = first;
+    const now = (stored?.items ?? []).find((i) => i._id === backup._id)?.damageRolls?.[key]?.damage;
+    const was = ["elite", "weak"].map((a) => convertDamage({ branchHint: "mobStrike", level: L, formula: roll.damage, adjustment: a }).formula);
+    const fix = convertDamage({ branchHint: "mobStrike", level: L, formula: roll.damage }).formula;
+    if (was.includes(now) && now !== fix) itemUpdates.push({ _id: backup._id, [`system.damageRolls.${key}.damage`]: fix });
+  }
+  return Object.keys(actorUpdate).length || itemUpdates.length ? { actorUpdate, itemUpdates } : null;
 }
 
 export function convertResistance(rawValue, level) {
@@ -703,9 +767,15 @@ export function buildActorConversionPlan(actorData, { adjustment = "none" } = {}
       }
     }
   } else {
-    const newMax = convertMonsterHp(rawMax, level, { adjustment });
+    // The plain conversion only. PF2e adds its Elite/Weak step to the stored
+    // maximum at prepare time (and +2 to every Strike's damage at roll time);
+    // folding the step in here as well counted it twice. The step itself is
+    // put on the Trueworld ruler at prepare time (`twHpStep`). `hp.value` is
+    // measured against PF2e's prepared maximum, so it carries the step.
+    const newMax = convertMonsterHp(rawMax, level);
+    const top = newMax + twHpStep(rawMax, level, adjustment);
     actorUpdate["system.attributes.hp.max"] = newMax;
-    actorUpdate["system.attributes.hp.value"] = rawVal >= rawMax ? newMax : Math.min(rawVal, newMax);
+    actorUpdate["system.attributes.hp.value"] = rawVal >= rawMax + pf2eHpStep(level, adjustment) ? top : Math.max(0, Math.min(rawVal, top));
   }
 
   if (rawBackup.resistances) {
@@ -736,7 +806,7 @@ export function buildActorConversionPlan(actorData, { adjustment = "none" } = {}
           branchHint: "mobStrike",
           level,
           formula: roll.damage,
-          adjustment: idx === 0 ? adjustment : "none",
+          adjustment: "none",
         });
         nextRolls[key] = { ...roll, damage: conv.formula };
         if (conv.formula !== roll.damage) changed = true;
@@ -777,8 +847,16 @@ export function buildActorRevertPlan(rawBackup) {
   }
   if (rawBackup.resistances) actorUpdate["system.attributes.resistances"] = rawBackup.resistances.map((r) => ({ ...r }));
   if (rawBackup.weaknesses) actorUpdate["system.attributes.weaknesses"] = rawBackup.weaknesses.map((w) => ({ ...w }));
-  for (const [path, val] of Object.entries(rawBackup.d20 ?? {})) {
-    actorUpdate[path] = Array.isArray(val) ? val.map((v) => ({ ...v })) : val;
+  // rawBackup.d20 is written with dotted keys, but Foundry stores a flag
+  // expanded, so it reads back as { system: { … } }. Left nested, that one
+  // "system" key replaces every other path in the update (HP, resistances,
+  // weaknesses), and reconstructRawFromBackup replaces the whole system with it.
+  const flat = (obj, prefix) => Object.entries(obj ?? {}).flatMap(([k, v]) => {
+    const path = prefix ? `${prefix}.${k}` : k;
+    return v && typeof v === "object" && !Array.isArray(v) ? flat(v, path) : [[path, v]];
+  });
+  for (const [path, val] of flat(rawBackup.d20, "")) {
+    actorUpdate[path] = Array.isArray(val) ? val.map((v) => (v && typeof v === "object" ? { ...v } : v)) : val;
   }
   if (rawBackup.legacyFlattenAll) {
     actorUpdate["system.customModifiers.all"] = rawBackup.legacyFlattenAll.map((m) => ({ ...m }));

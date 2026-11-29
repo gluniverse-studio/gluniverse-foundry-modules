@@ -132,6 +132,12 @@ function onReady() {
 
   onSocket(FEATURE_ID, handleSocketMessage);
 
+  if (isActiveGM()) {
+    actors.repairBakedAdjustments()
+      .then((n) => n && ui.notifications?.info(game.i18n.format("GLTW.notify.eliteRepaired", { count: n })))
+      .catch((error) => warn("trueworld | Elite/Weak repair failed", error));
+  }
+
   setup.promptSetup(app.openWindow).catch((error) => warn("trueworld | setup prompt failed", error));
 }
 

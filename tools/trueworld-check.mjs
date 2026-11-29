@@ -425,6 +425,18 @@ same("Barbarian Lv20", R.pcBaseMaxHp({ ancestryHp: 8, classHp: 12, conMod: 5, le
   const hRev = R.buildActorRevertPlan(hPlan.rawBackup);
   same("S11 Hazard revert hardness", hRev.actorUpdate["system.attributes.hardness"], 18);
 
+  // The backup as Foundry hands it back: a flag is stored expanded, so the
+  // dotted d20 keys come back nested under one "system" object.
+  const expand = (o) => { const out = {}; for (const [k, v] of Object.entries(o)) { const parts = k.split("."); let c = out; parts.slice(0, -1).forEach((p) => { c = c[p] ??= {}; }); c[parts.at(-1)] = v; } return out; };
+  const stored = { ...plan10.rawBackup, d20: expand(plan10.rawBackup.d20) };
+  const revStored = R.buildActorRevertPlan(stored);
+  ok("revert from a stored backup has no nested system key", !("system" in revStored.actorUpdate));
+  same("revert from a stored backup restores HP", revStored.actorUpdate["system.attributes.hp.max"], 175);
+  same("revert from a stored backup restores AC", revStored.actorUpdate["system.attributes.ac.value"], 30);
+  const rebuiltStored = Actors.reconstructRawFromBackup(
+    { ...dragon, system: { ...dragon.system, attributes: { ...dragon.system.attributes, hp: { max: 90, value: 90 } } } }, stored);
+  same("a forced re-convert from a stored backup keeps the rest of the system", [rebuiltStored.system.attributes.hp.max, rebuiltStored.system.perception.mod, rebuiltStored.system.attributes.ac.value].join(), "175,20,30");
+
   // S12: Reconstruct raw from backup prevents forced re-convert double-scaling
   const rebuilt = Actors.reconstructRawFromBackup(
     { ...dragon, system: { ...dragon.system, attributes: { ...dragon.system.attributes, hp: { max: 90, value: 90 } } } },
@@ -1663,6 +1675,104 @@ same("Chase round3Shortfall", R.evaluateChaseState({ round: 3, totalPcs: 4, cumu
   };
   const hdmMultiSent = App.extractFoeDangerMetrics(multiSentenceAreaHazard);
   same("S17 Multi-sentence Hazard preserves @Template area context across sentences -> avgArea=19.5", hdmMultiSent.avgArea, 19.5);
+}
+
+/* ═══ 5b. Elite and Weak on a converted creature: the step counts once ════ */
+
+// PF2e adds its Elite/Weak step to the stored maximum at prepare time and +2
+// to Strike damage at roll time. The conversion used to fold both into the
+// stored numbers as well, so an Elite converted creature carried them twice.
+{
+  same("PF2e HP step Elite L7", R.pf2eHpStep(7, "elite"), 20);
+  same("PF2e HP step Weak L4", R.pf2eHpStep(4, "weak"), -15);
+  same("PF2e HP step Weak L1/L2 (−10), L0 none", [R.pf2eHpStep(1, "weak"), R.pf2eHpStep(2, "weak"), R.pf2eHpStep(0, "weak")].join(), "-10,-10,0");
+  same("PF2e HP step Elite L20 / L-1", [R.pf2eHpStep(20, "elite"), R.pf2eHpStep(-1, "elite")].join(), "30,10");
+  const step10 = R.twHpStep(175, 10, "elite");
+  same("Trueworld step = converted Elite less converted plain", step10, R.convertMonsterHp(175, 10, { adjustment: "elite" }) - R.convertMonsterHp(175, 10));
+  ok("Trueworld step is smaller than PF2e's above level 1", step10 > 0 && step10 < R.pf2eHpStep(10, "elite"));
+  same("Trueworld step at level 1 is PF2e's (nothing scales)", R.twHpStep(20, 1, "elite"), 10);
+
+  const eliteDragon = {
+    type: "npc",
+    system: {
+      details: { level: { value: 10 } },
+      attributes: { adjustment: "elite", ac: { value: 32 }, hp: { max: 175, value: 195 } },
+      saves: { fortitude: { value: 23 } }, perception: { mod: 22 },
+    },
+    items: [{ _id: "claw", type: "melee", system: { bonus: { value: 25 }, damageRolls: { r0: { damage: "2d8+9" } } } }],
+  };
+  const ePlan = R.buildActorConversionPlan(eliteDragon, { adjustment: "elite" });
+  const plainPlan = R.buildActorConversionPlan({ ...eliteDragon, system: { ...eliteDragon.system, attributes: { ...eliteDragon.system.attributes, adjustment: null, hp: { max: 175, value: 175 } } } });
+  same("Elite stores the plain HP conversion", ePlan.actorUpdate["system.attributes.hp.max"], plainPlan.actorUpdate["system.attributes.hp.max"]);
+  same("Elite at full stays full on the corrected maximum", ePlan.actorUpdate["system.attributes.hp.value"], ePlan.actorUpdate["system.attributes.hp.max"] + step10);
+  same("Elite stores the plain Strike damage (PF2e adds its +2)", ePlan.itemUpdates[0]["system.damageRolls"].r0.damage, plainPlan.itemUpdates[0]["system.damageRolls"].r0.damage);
+  const hurt = R.buildActorConversionPlan({ ...eliteDragon, system: { ...eliteDragon.system, attributes: { ...eliteDragon.system.attributes, hp: { max: 175, value: 40 } } } }, { adjustment: "elite" });
+  same("a wounded Elite keeps its Hit Points", hurt.actorUpdate["system.attributes.hp.value"], 40);
+
+  // The repair: matches what the old conversion wrote, exactly, and nothing else.
+  const backup = ePlan.rawBackup;
+  const bakedMax = R.convertMonsterHp(175, 10, { adjustment: "elite" });
+  const bakedDmg = R.convertDamage({ branchHint: "mobStrike", level: 10, formula: "2d8+9", adjustment: "elite" }).formula;
+  const fix = R.bakedAdjustmentRepair({ rawBackup: backup, adjustment: "elite", stored: { max: bakedMax, value: bakedMax, items: [{ _id: "claw", damageRolls: { r0: { damage: bakedDmg } } }] } });
+  same("repair: the maximum goes to the plain conversion", fix?.actorUpdate["system.attributes.hp.max"], plainPlan.actorUpdate["system.attributes.hp.max"]);
+  same("repair: a creature at full stays full", fix?.actorUpdate["system.attributes.hp.value"], plainPlan.actorUpdate["system.attributes.hp.max"] + step10);
+  same("repair: the Strike's first roll loses the baked +2", fix?.itemUpdates?.[0]?.["system.damageRolls.r0.damage"], plainPlan.itemUpdates[0]["system.damageRolls"].r0.damage);
+  same("repair: a repaired creature is left alone", R.bakedAdjustmentRepair({ rawBackup: backup, adjustment: "elite", stored: { max: fix.actorUpdate["system.attributes.hp.max"], value: 1, items: [{ _id: "claw", damageRolls: { r0: { damage: fix.itemUpdates[0]["system.damageRolls.r0.damage"] } } }] } }), null);
+  same("repair: a creature made Elite after converting is left alone", R.bakedAdjustmentRepair({ rawBackup: plainPlan.rawBackup, adjustment: "elite", stored: { max: plainPlan.actorUpdate["system.attributes.hp.max"], value: 5, items: [] } }), null);
+  same("repair: nothing for a plain creature converted plain", R.bakedAdjustmentRepair({ rawBackup: backup, adjustment: null, stored: { max: plainPlan.actorUpdate["system.attributes.hp.max"], items: [] } }), null);
+  const switched = R.bakedAdjustmentRepair({ rawBackup: backup, adjustment: null, stored: { max: bakedMax, value: bakedMax, items: [{ _id: "claw", damageRolls: { r0: { damage: bakedDmg } } }] } });
+  same("repair: baked as Elite and switched to normal since: plain again, full", [switched?.actorUpdate["system.attributes.hp.max"], switched?.actorUpdate["system.attributes.hp.value"], switched?.itemUpdates?.length].join(), [plainPlan.actorUpdate["system.attributes.hp.max"], plainPlan.actorUpdate["system.attributes.hp.max"], 1].join());
+  // A Weak creature at level 5 was converted with Elite's band (−20, not PF2e's −15).
+  const weakRaw = { level: 5, hp: { max: 75 }, items: [] };
+  const wfix = R.bakedAdjustmentRepair({ rawBackup: weakRaw, adjustment: "weak", stored: { max: Math.max(4, R.rhu((75 - 20) * R.sHp(5))), value: 1, items: [] } });
+  same("repair: a Weak creature converted with the old band is found", wfix?.actorUpdate?.["system.attributes.hp.max"], R.convertMonsterHp(75, 5));
+  // A full Weak creature's old value write was clamped by PF2e's own step, below the old maximum.
+  const oldWeakMax = Math.max(4, R.rhu((75 - 20) * R.sHp(5)));
+  const fullWeak = R.bakedAdjustmentRepair({ rawBackup: weakRaw, adjustment: "weak", stored: { max: oldWeakMax, value: oldWeakMax - 15, items: [] } });
+  same("repair: a Weak creature that was full is full again", fullWeak?.actorUpdate?.["system.attributes.hp.value"], R.convertMonsterHp(75, 5) + R.twHpStep(75, 5, "weak"));
+  same("Weak at level 5 is PF2e's −15", R.convertMonsterHp(75, 5, { adjustment: "weak" }), R.convertMonsterHp(60, 5));
+  ok("repair: a GM edit to the maximum is never overwritten", R.bakedAdjustmentRepair({ rawBackup: backup, adjustment: "elite", stored: { max: bakedMax + 7, value: 3, items: [] } }) === null);
+
+  // Prepare time: PF2e's +20 becomes Trueworld's step, on the prepared data only.
+  const prevGame = globalThis.game;
+  globalThis.game = { ...(prevGame ?? {}), i18n: { localize: (k) => (k.endsWith("EliteLabel") ? "Elite" : k.endsWith("WeakLabel") ? "Weak" : k), format: (k, d) => `Base ${d.base}` } };
+  const plain = plainPlan.actorUpdate["system.attributes.hp.max"];
+  const eliteMod = { label: "Elite", modifier: 20, enabled: true };
+  const prepared = {
+    type: "npc",
+    _source: { system: { details: { level: { value: 10 } } } },
+    flags: { "gluniverse-foundry-modules": { tw: { state: { sourceState: "converted", rawBackup: backup } } } },
+    system: { attributes: { adjustment: "elite", hp: { base: plain, max: plain + 20, value: plain + 20, totalModifier: 20, modifiers: [eliteMod], breakdown: "", thresholds: [] } } },
+  };
+  prepared.flags.pf2e = { rollOptions: { all: { [`hp-remaining:${plain + 20}`]: true, "hp-percent:100": true } } };
+  Actors.correctAdjustedHp(prepared);
+  const ro = prepared.flags.pf2e.rollOptions.all;
+  ok("the Hit Point roll options follow the corrected numbers", !ro[`hp-remaining:${plain + 20}`] && ro[`hp-remaining:${plain + step10}`] === true && ro["hp-percent:100"] === true);
+  same("a troop's thresholds follow the corrected maximum", prepared.system.attributes.hp.thresholds.map((t) => t.hp).join(), [plain + step10, Math.floor(((plain + step10) * 2) / 3), Math.floor((plain + step10) / 3)].join());
+  same("prepared Elite maximum = plain + Trueworld's step", prepared.system.attributes.hp.max, plain + step10);
+  same("prepared value clamps to the corrected maximum", prepared.system.attributes.hp.value, plain + step10);
+  // Weak: PF2e cut the value to its own (lower) maximum before Trueworld raised it.
+  const weakStep = R.twHpStep(175, 10, "weak");
+  const weakMod = { label: "Weak", modifier: -20, enabled: true };
+  const weak = {
+    type: "npc",
+    _source: { system: { details: { level: { value: 10 } }, attributes: { hp: { value: plain + weakStep } } } },
+    flags: prepared.flags,
+    system: { attributes: { adjustment: "weak", hp: { base: plain, max: plain - 20, value: plain - 20, totalModifier: -20, modifiers: [weakMod], breakdown: "" } } },
+  };
+  Actors.correctAdjustedHp(weak);
+  same("prepared Weak maximum = plain + Trueworld's (smaller) step", weak.system.attributes.hp.max, plain + weakStep);
+  same("a full Weak creature is full again once the maximum is raised", weak.system.attributes.hp.value, plain + weakStep);
+  same("the sheet's breakdown names Trueworld's step", eliteMod.modifier, step10);
+  const unconverted = { ...prepared, flags: {}, system: { attributes: { adjustment: "elite", hp: { max: 195, value: 195, modifiers: [] } } } };
+  Actors.correctAdjustedHp(unconverted);
+  same("an unconverted Elite keeps PF2e's step", unconverted.system.attributes.hp.max, 195);
+  globalThis.game = prevGame;
+  const actorsSrc = read(`${FEATURE}/actors.mjs`);
+  ok("conversion and revert write the value past PF2e's own-step clamp", (actorsSrc.match(/"system\.attributes\.hp\.value": (targetHpVal|restoreVal|value) \}, \{ twInternal: true, allowHPOverage: true \}/g) ?? []).length === 3);
+  ok("the repair walks unlinked tokens after the world actors", /game\.scenes\?\.contents[\s\S]{0,120}!t\.actorLink[\s\S]{0,200}\[\.\.\.\(game\.actors\?\.contents \?\? \[\]\), \.\.\.unlinked\]/.test(actorsSrc));
+  ok("NPC prepare and applyAdjustment are wrapped", /documentClasses\.npc\.prototype\.prepareDerivedData", prepareNpcDerivedWrapper/.test(actorsSrc) && /documentClasses\.npc\.prototype\.applyAdjustment", applyAdjustmentWrapper/.test(actorsSrc));
+  ok("the repair runs once per ready, on the active GM", /isActiveGM\(\)\) \{\s*actors\.repairBakedAdjustments\(\)/.test(read(`${FEATURE}/index.mjs`)));
 }
 
 /* ═══ 6. Lang, View Rendering/XSS, CSS Ink-and-Signal, Purity & module.json */

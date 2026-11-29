@@ -248,6 +248,7 @@
   "GLTW.notify.converted": "Converted {name} to Trueworld v2.0 (Lv {level}).",
   "GLTW.notify.reverted": "Reverted {name} to raw PF2e stats.",
   "GLTW.notify.convertedAll": "Converted {count} world NPC/Hazard(s) to Trueworld v2.0.",
+  "GLTW.notify.eliteRepaired": "Trueworld: fixed the doubled Elite/Weak step on {count} converted creature(s). Their Hit Points and Strike damage now count it once.",
   "GLTW.notify.overchannelMax": "Cannot Overchannel: total Trauma would exceed 5.",
   "GLTW.notify.partBreakLimit": "{name} already broke a part this round (max 1 break/round).",
   "GLTW.rank.untrained": "Untrained",

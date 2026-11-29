@@ -2043,7 +2043,7 @@ of it; the plate is injected by `app.mjs` after render, from the live actor.
 
 **Printed, not prepared.** `snapshot.mjs` is the only reader of an actor and reads
 `_source` plus the Elite/Weak step (+2 on d20 numbers, PF2e's own HP step on the base
-level, none under Trueworld, whose stored maximum already holds it), at `actor.level`.
+level, Trueworld's own step on a converted creature, `twHpStep`), at `actor.level`.
 A frightened creature must not drop a band. Damage is PF2e's own
 `damage({ getFormula: true })`, averaged by the pure `damage.mjs` (persistent ×1.5).
 

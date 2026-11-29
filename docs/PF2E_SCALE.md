@@ -190,7 +190,7 @@ otherwise, from `actor.system.attributes.adjustment`.
 |---|---|---|
 | Level | `actor.level`; base is `actor._source.system.details.level.value` | — |
 | AC | `_source.system.attributes.ac.value` | `+2a` |
-| Hit Points | `_source.system.attributes.hp.max` | `+ HP_STEP` (below); **none** under `trueworld`, whose stored HP already holds it |
+| Hit Points | `_source.system.attributes.hp.max` | `+ HP_STEP` (below); under `trueworld`, Trueworld's step instead (`twHpStep`, what the sheet shows) |
 | Perception | `_source.system.perception.mod` | `+2a` |
 | Saves | `_source.system.saves.{fortitude,reflex,will}.value` | `+2a` |
 | Abilities | `_source.system.abilities.{str..cha}.mod` | none |
@@ -487,11 +487,12 @@ and `damage({ getFormula: true })`.
 
 ## 13. Known seams
 
-- An Elite creature under a Trueworld conversion: Trueworld's conversion folds PF2e's Elite
-  Hit Point step into the stored maximum (`convertMonsterHp(raw, L, { adjustment })`), and
-  PF2e 8.7.2's `NPCPF2e#prepareDerivedData` adds `getHpAdjustment(base, "elite")` again at
-  prepare time, so the sheet shows the step twice. This feature reads the stored number,
-  which is the one Trueworld meant; the double step is Trueworld's to fix.
+- An Elite or Weak creature under a Trueworld conversion stores the plain conversion; PF2e
+  adds its step at prepare time and Trueworld puts that step on its own ruler
+  (`trueworld/actors.mjs` correctAdjustedHp). The scale reads the stored maximum plus
+  Trueworld's step (`twHpStep`), the number the sheet shows. Damage is not corrected:
+  Elite's +2 (Weak's −2) on a converted Strike is PF2e's own roll-time term, unscaled,
+  so a converted Elite deals the printed +2 over the plain conversion.
 - PF2e's dark sheet theme, if a table uses one: marks must drop `gl-is-paper`.
 - `system.movement.speeds.fly` on 8.7.2 (the fly note reads it).
 

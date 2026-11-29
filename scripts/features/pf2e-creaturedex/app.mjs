@@ -272,7 +272,7 @@ export class CreaturedexApp extends ApplicationV2 {
     const actor = await this.#actor(subject);
     const model = actor?.type === "npc" ? await scaleFor(actor) : null;
     const head = this.element?.querySelector(".gldex-detail-head");
-    if (!model || !head || this.#subject !== subject) return;
+    if (!model || !head || this.#subject !== subject || !scaleMayRead()) return;
     head.parentElement?.querySelector(".glsc-plate")?.remove();
     const open = !!scaleSetting(SCALE_SETTINGS.plateOpen, false);
     head.insertAdjacentHTML("afterend", SCALE_PLATE(model, tScale, { open, notes: !!scaleSetting(SCALE_SETTINGS.notes, true) }));
