@@ -229,7 +229,7 @@ export function treatHTML(m, t) {
     .join("");
   const healers = m.healers.map((h) => `<option value="${attr(h.id)}"${h.selected ? " selected" : ""}>${esc(h.name)}</option>`).join("");
   const dcs = m.dcs
-    .map((d) => `<option value="${d.rank}"${d.selected ? " selected" : ""}>${esc(t("GLBAB.treat.dcOption", { rank: t(`GLBAB.rank.${d.rank}`), dc: d.dc, added: d.added }))}</option>`)
+    .map((d) => `<option value="${d.rank}"${d.selected ? " selected" : ""}>${esc(d.formula ? t("GLBAB.treat.dcOptionTrueworld", { rank: t(`GLBAB.rank.${d.rank}`), dc: d.dc, formula: d.formula }) : t("GLBAB.treat.dcOption", { rank: t(`GLBAB.rank.${d.rank}`), dc: d.dc, added: d.added }))}</option>`)
     .join("");
   const surgeon = m.surgeon.available
     ? `<label class="glbab-field"><span>${esc(t("GLBAB.treat.surgeon"))}</span><select data-bab-field="surgeon"><option value="">${esc(t("GLBAB.treat.surgeonNone"))}</option>${m.surgeon.options

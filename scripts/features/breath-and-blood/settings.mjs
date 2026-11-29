@@ -7,6 +7,7 @@
 
 import { SUITE_ID, warn } from "../../core/const.mjs";
 import { CHOICES, SETTINGS } from "./constants.mjs";
+import { SETTINGS as TW_SETTINGS } from "../trueworld/constants.mjs";
 
 export function get(key, fallback = undefined) {
   try {
@@ -54,7 +55,7 @@ export function registerSettings(onChange = null) {
   }
 }
 
-/** The world's dials, read once per call. `suiteEnabled` answers for Level Ground. */
+/** The world's dials, read once per call. `suiteEnabled` answers for Level Ground and Trueworld. */
 export function dials(suiteEnabled = () => false) {
   const lg = get(SETTINGS.levelGroundDCs, "auto");
   return {
@@ -68,5 +69,10 @@ export function dials(suiteEnabled = () => false) {
     levelGround: lg === "on" || (lg === "auto" && !!suiteEnabled("level-ground")),
     healingPrompt: get(SETTINGS.healingPrompt, "unsure"),
     redirect: get(SETTINGS.redirectSystemActions, true) !== false,
+    // Read live: Trueworld's PC-rules dial is another feature's setting, and
+    // changing it never clears these cached dials.
+    get trueworld() {
+      return !!suiteEnabled("trueworld") && get(TW_SETTINGS.pcRules, true) !== false;
+    },
   };
 }
