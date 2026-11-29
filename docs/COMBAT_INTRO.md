@@ -168,7 +168,10 @@ frames: a background tab starves rAF), `ok`, `report`, `release()`,
 
 The initiative feature owns the skin (`init.skin`) and never imports this one.
 Its header asks `api.features["combat-intro"].canStart(combat)` and calls
-`start(combat)`; it re-renders on `gluniverse.combatIntro.ready`. At the end of
+`start(combat)`; it re-renders on `gluniverse.combatIntro.ready`. While
+`running(combat)` answers true (a sequence is on the combat and has not started
+it) the rail stays down, GM staging rail included: the sort shows those same
+cards, and beside a rail that is every card twice. At the end of
 the handoff every client raises `gluniverse.combatIntro.handoff` with
 `{ combatId, late, cards: [{ combatantId, rect, node }] }`; the rail snapshots
 each `node` at once, holds the payload for 6 s and, on the `started` update,

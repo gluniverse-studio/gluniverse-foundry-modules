@@ -131,3 +131,34 @@ test("the sheet states the boxes cutline.mjs composes for", () => {
     if (min) assert.match(block[1], new RegExp(`\\n\\s*height:\\s*${min}px`), `a slab ${min}px tall states its height`);
   }
 });
+
+const rail = readFileSync(new URL("../scripts/features/initiative/gluniverse-initiative.mjs", import.meta.url), "utf8");
+
+test("the rail's header rules are scoped to the rail", () => {
+  // Stat Block Import styles a `.gluni-header` of its own in a later sheet. A
+  // bare selector here ties it on weight and loses on order: the header becomes
+  // that sheet's grid and a GM's round block is squeezed to a sliver.
+  const selectors = [...css.matchAll(/^([^{}\n@/]*\.gluni-header[^{}\n]*)\{/gm)].map(match => match[1].trim());
+  assert.ok(selectors.length >= 2, "the header is styled");
+  for (const selector of selectors) assert.match(selector, /^\.gluni-initiative\S* /, `${selector} starts at the rail's root`);
+  const header = css.slice(css.indexOf("\n.gluni-initiative .gluni-header {"));
+  assert.match(header.slice(0, header.indexOf("}")), /display:\s*flex/);
+  assert.match(css, /\.gluni-initiative \.gluni-header::after \{\s*content:\s*none/);
+  // The round block never gives way to the controls beside it.
+  const chip = css.slice(css.indexOf("\n.gluni-round-chip {"));
+  assert.match(chip.slice(0, chip.indexOf("}")), /flex:\s*0 0 auto/);
+});
+
+test("the rail is placed and fitted again when the window changes size", () => {
+  assert.equal((rail.match(/window\.addEventListener\("resize", this\.onViewportResize\)/g) ?? []).length, 1, "one resize listener");
+  assert.match(rail, /this\.onViewportResize = \(\) => this\.refitSoon\(\)/);
+  const refit = rail.slice(rail.indexOf("\n  refit() {"));
+  const body = refit.slice(0, refit.indexOf("\n  }\n"));
+  assert.match(body, /this\._placement = null/, "the cached placement is measured again");
+  assert.match(body, /this\.applyPosition\(/);
+  assert.match(body, /this\.applyFloatingControls\(this\.measureFloatingControls\(\)\)/, "the fit is measured again");
+});
+
+test("NEXT is never flown on a defeated row", () => {
+  assert.match(rail, /const next = normal\.slice\(activeIndex \+ 1\)\.find\(item => [^;]*!item\.defeated\)/);
+});

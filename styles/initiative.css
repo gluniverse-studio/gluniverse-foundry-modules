@@ -207,7 +207,13 @@
 
 /* ---- Header: the round block, and the turn controls beside it ------------ */
 
-.gluni-header {
+/* Scoped to the rail's root on purpose. Stat Block Import styles a
+   `.gluni-header` of its own (a grid, with a rule under it) in a sheet that
+   loads after this one; at equal weight it turned this header into a two-column
+   grid, which squeezed the round block to a sliver on a GM's screen. Nothing
+   here may depend on a property that sheet sets, so the two it adds that this
+   header never wanted are put back. */
+.gluni-initiative .gluni-header {
   position: relative;
   z-index: 24;
   display: flex;
@@ -216,8 +222,13 @@
   justify-content: flex-start;
   gap: 8px;
   min-height: 56px;
+  padding: 0;
   pointer-events: none;
   filter: drop-shadow(0 8px 12px var(--gluni-shade));
+}
+
+.gluni-initiative .gluni-header::after {
+  content: none;
 }
 
 .gluni-initiative--left .gluni-header {

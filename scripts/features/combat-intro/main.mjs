@@ -1146,6 +1146,8 @@ export const api = {
   canStart: (combat) => conductor.canStart(combat),
   start: (combat, options) => conductor.start(combat, options),
   cancel: (combat = game.combat) => (game.user.isGM ? conductor.cancel(combat) : null),
+  /** A sequence is on this combat and has not started it yet: the rail stays down until its arrival. */
+  running: (combat) => !!combat && !combat.started && !!readState(combat),
   /** Diagnostics for a live session. */
   inspect: () => ({
     seqId: stage.seqId, phase: stage.phase, paused: stage.paused, raf: !!stage.raf,

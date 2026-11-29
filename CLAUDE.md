@@ -780,7 +780,20 @@ For headless stills it takes `states=all`, `gm=1`, `edge=left`, `skin=aegis`,
 `count=10`, `delayed=1` and `step=1&seek=<0..1>`; `--cast=<file.json>` draws a
 cast kept outside the repo.
 
-Two more things on the rail fail silently. The break splash sends combatant
+Four more things on the rail fail silently. **Every header rule is scoped to
+`.gluni-initiative`**: Stat Block Import styles a `.gluni-header` of its own in
+a later sheet, and a bare selector here loses to it on order, which turns the
+header into that sheet's grid and squeezes a GM's round block to a sliver.
+**Where an undragged rail sits is measured** (`measurePlacement`): it steps
+inside Foundry's scene controls on the left edge and drops under the Resource
+Trackers dock, which hangs in the same corner by default; the answer is cached,
+and `refit()` (the window's resize, the dock moving or growing) measures it and
+the fit again without a render. A drag saves both axes, so a position with no
+`x` has never been dragged. **A delay of the active combatant arrives as two
+writes** (its flag, then the turn); `holdForDelay` waits out the gap so they
+land as one move, and the active card gets no flash ghost. And a card coming in
+from the edge sets off only once the slots have cleared (`SLOT_CLEAR`). The
+motion check and `tests/initiative-cutline.test.mjs` pin the first two. The break splash sends combatant
 ids, never a name: each client resolves the name through its own view, so a
 masked creature breaks as Unknown on a player's screen. And the rail is placed
 by one measured pass (`measureFloatingControls`): delayed cards dock under the
@@ -1422,7 +1435,9 @@ skin's uniforms must all be written by its `write` and all be declared — the
 check drives `write` on every phase and both ladder states. The skin is the
 INITIATIVE feature's setting `init.skin`; this feature never registers its own,
 and the rail never imports this feature (it asks the suite API for
-`canStart`/`start` and re-renders on `gluniverse.combatIntro.ready`).
+`canStart`/`start`/`running` and re-renders on `gluniverse.combatIntro.ready`;
+while `running` it stays down, so the sort never shows its cards beside a GM's
+staging rail).
 
 **The skins are scoped** (ADR 0001). Every Aegis rule sits under
 `.glci[data-skin="aegis"]` or the rail's `[data-gl-skin="aegis"]` roots; the

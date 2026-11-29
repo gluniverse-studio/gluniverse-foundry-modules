@@ -108,6 +108,11 @@ export function onReady() {
   // canStart answers false until combat-intro has finished its own ready, so
   // the Cinematic start button can only appear on a render after that.
   Hooks.on(READY_HOOK, () => overlay?.renderSoon());
+  // The Resource Trackers dock shares the rail's corner by default. It is never
+  // imported: the rail only measures the element (measurePlacement), and these
+  // two tell it the dock has appeared or gone.
+  Hooks.on("renderTrackerHud", () => overlay?.refitSoon());
+  Hooks.on("closeTrackerHud", () => overlay?.refitSoon());
 
   // PIXI filters and WebGL shaders cannot observe a CSS custom-property change,
   // so the rail registers its repaint path with the suite's theme module. Any
@@ -1346,6 +1351,11 @@ export class GLUniverseInitiativeOverlay {
     this.root.addEventListener("pointerdown", event => this.onPointerDown(event));
     this.root.addEventListener("mouseover", event => this.onCardHover(event, true));
     this.root.addEventListener("mouseout", event => this.onCardHover(event, false));
+    // The rail is mounted once and lives for the session, so this is the one
+    // listener: a window that changes size is placed and fitted again without
+    // waiting for a render (see refit).
+    this.onViewportResize = () => this.refitSoon();
+    window.addEventListener("resize", this.onViewportResize);
 
     // Socket wiring is registered once from onReady() via core's shared
     // dispatcher (onSocket("initiative", ...)) — see handleSocket below.
@@ -1635,8 +1645,13 @@ export class GLUniverseInitiativeOverlay {
     // has actually started.
     const hasCombatants = Boolean(combat?.combatants?.size);
     const hasActiveCombat = hasCombatants && (Boolean(combat?.started) || game.user.isGM);
+    // While a cinematic start plays, its sort shows these same cards in the
+    // middle of the screen. A GM's staging rail beside it is every card twice,
+    // so the rail stays down until the start lands and the arrival flies them in.
+    let introRunning = false;
+    try { introRunning = hasActiveCombat && !combat.started && combatIntroApi()?.running?.(combat) === true; } catch { introRunning = false; }
 
-    if (!this.enabled || !hasActiveCombat) {
+    if (!this.enabled || !hasActiveCombat || introRunning) {
       this.clearPresentationMotion();
       this.finishCardDrag();
       this.closeInitiativeContextMenu();
@@ -1647,12 +1662,17 @@ export class GLUniverseInitiativeOverlay {
         this.lastMarkup = "";
       }
       this.lastRootClassName = this.root.className;
+      // Nothing is on the rail, so no round is: the round block must not roll in
+      // from a round an earlier encounter (or the run before a restart) left.
+      this.lastRenderedRound = null;
       this.clearAnnouncement();
       this.releaseHeldRender();
       tokenOverlays?.refresh();
       cardFX?.clear();
       return;
     }
+
+    if (this.holdForDelay(combat)) return;
 
     // An FX context is only worth having once there is a fight to draw; build it
     // while the browser is idle rather than on the first card that needs it.
@@ -2048,7 +2068,8 @@ export class GLUniverseInitiativeOverlay {
     // creature in between is skipped here exactly as it is skipped on the rail.
     // The rail starts at the current turn, so when the active creature is the
     // hidden one, the first card this viewer sees is the one up next.
-    const next = normal.slice(activeIndex + 1).find(item => item.type === "combatant" && item.id !== activeId);
+    // A defeated row is skipped by the turn order and has no room for the flag.
+    const next = normal.slice(activeIndex + 1).find(item => item.type === "combatant" && item.id !== activeId && !item.defeated);
     if (next) next.next = true;
     // "Turn 3 / 9", counted over what this viewer can see listed: a creature
     // hidden from them is neither a step nor part of the total, and when it is
@@ -2288,6 +2309,30 @@ export class GLUniverseInitiativeOverlay {
         <i class="fa-solid fa-caret-right" aria-hidden="true"></i>
       </button>
     `;
+  }
+
+  // Delaying the creature whose turn it is arrives as two writes: its delayed
+  // flag, then the turn moving on. Rendered apart, the first is a rail with
+  // nobody's turn on it (the active card already in the dock, the next card not
+  // yet active) and the second a turn change from that wreck. The rail waits out
+  // the gap, so the two land as one move: the active card leaves through the
+  // edge and comes back in the dock, and the next card takes the turn. A turn
+  // that never follows (another module's delay) renders after DELAY_HOLD_MS.
+  holdForDelay(combat) {
+    const active = combat?.started ? combat.combatant : null;
+    const pending = Boolean(active && this.lastMarkup && this.lastActiveId === active.id && this.isDelayed(active));
+    if (!pending) {
+      window.clearTimeout(this._delayHoldTimer);
+      this._delayHold = null;
+      return false;
+    }
+    const now = performance.now();
+    if (this._delayHold?.id !== active.id) {
+      this._delayHold = { id: active.id, until: now + DELAY_HOLD_MS };
+      window.clearTimeout(this._delayHoldTimer);
+      this._delayHoldTimer = window.setTimeout(() => this.render(), DELAY_HOLD_MS + 20);
+    }
+    return now < this._delayHold.until;
   }
 
   // The one measured pass for everything the rail places from the screen. Split
@@ -2570,13 +2615,19 @@ export class GLUniverseInitiativeOverlay {
       item.style.setProperty("--gluni-flip-x", `${offset}px`);
     }
 
+    // When the last card travelling between slots has all but left the one it
+    // came from. A card coming in from the edge is bound for a slot one of them
+    // is still standing in, so it sets off no earlier than this.
+    let slotsClear = 0;
     for (const plan of plans) {
       const taking = plan.entering && beats;
+      const start = reflow ? ms(TURN_BEATS.reflow)
+        : !beats ? 0
+        : taking ? ms(TURN_BEATS.grow)
+        : ms(TURN_BEATS.slots + Math.min(slotOf.get(plan.item) ?? 0, 12) * TURN_BEATS.slotStep);
+      if (!taking) slotsClear = Math.max(slotsClear, start + ms(BEAT.swift) * SLOT_CLEAR);
       tweenMagicMove(timeline, plan, {
-        start: reflow ? ms(TURN_BEATS.reflow)
-          : !beats ? 0
-          : taking ? ms(TURN_BEATS.grow)
-          : ms(TURN_BEATS.slots + Math.min(slotOf.get(plan.item) ?? 0, 12) * TURN_BEATS.slotStep),
+        start,
         length: ms(BEAT.swift),
         ease: CUT_EASE.sharp,
         // The eye crop opens on its own clock, after the frame has set off.
@@ -2591,9 +2642,9 @@ export class GLUniverseInitiativeOverlay {
     for (const { item, offset } of entries) {
       // In from the nearest screen edge, parked off screen until its turn to
       // move. The card that just acted waits until it has cleared the screen.
-      const start = rejoining.has(item)
+      const start = Math.max(slotsClear, rejoining.has(item)
         ? ms(TURN_BEATS.rejoin)
-        : ms(TURN_BEATS.arrive + Math.min(newcomer++, 6) * BEAT.flash);
+        : ms(TURN_BEATS.arrive + Math.min(newcomer++, 6) * BEAT.flash));
       timeline.add(item, {
         "--gluni-flip-x": [`${offset}px`, "0px"],
         duration: ms(BEAT.move), ease: CUT_EASE.ease
@@ -3039,7 +3090,9 @@ export class GLUniverseInitiativeOverlay {
     if (action === "delay") {
       const edge = game.settings.get(MODULE_ID, SETTINGS.edge) || "right";
       const cardEl = this.root?.querySelector(`.gluni-card[data-combatant-id="${escapeCSSIdentifier(combatant.id)}"]`);
-      if (cardEl) {
+      // The card whose turn it is leaves through the screen edge with the turn
+      // change (holdForDelay); a flash ghost laid over it is a second copy.
+      if (cardEl && !cardEl.classList.contains("gluni-card--active")) {
         this.createStatusFlashGhost(cardEl, localize("GLUNI.Delayed").toUpperCase(), "delay", edge);
       }
       this.pendingSlideInIds.add(combatant.id);
@@ -4151,14 +4204,83 @@ export class GLUniverseInitiativeOverlay {
     this.broadcastRefresh();
   }
 
+  // Where a rail nobody has dragged sits. Two things share its default corners
+  // and are measured rather than assumed: Foundry's scene controls on the left
+  // edge (the eye strips ran under them), and the Resource Trackers dock, which
+  // by default hangs in the top right corner over the round block. The rail
+  // steps inside the first and drops under the second. Cached, because reading
+  // it is a layout: refit() drops the cache when the window or the dock changes.
+  measurePlacement(edge) {
+    if (this._placement?.edge === edge) return this._placement;
+    let top = RAIL_TOP;
+    let inset = STRIP_BLEED;
+    const viewportW = window.innerWidth || document.documentElement.clientWidth || 0;
+    const viewportH = window.innerHeight || document.documentElement.clientHeight || 0;
+    const width = this.root?.offsetWidth || CARD_BOX.active.w;
+    if (edge === "left") {
+      const controls = document.getElementById("scene-controls")?.getBoundingClientRect();
+      if (controls?.width && controls.left < inset + width) inset = Math.max(inset, Math.round(controls.right) + STRIP_BLEED);
+    }
+    const dockNode = document.getElementById(TRACKERS_DOCK_ID);
+    this.watchDock(dockNode);
+    const dock = dockNode?.getBoundingClientRect();
+    if (dock?.height && viewportW) {
+      // The rail's column, with the header controls' overhang on the inner side.
+      const left = edge === "left" ? 0 : viewportW - inset - width - HEADER_REACH;
+      const right = edge === "left" ? inset + width + HEADER_REACH : viewportW;
+      const beside = dock.right > left && dock.left < right;
+      const across = dock.bottom > top - PLACE_GAP && dock.top < top + HEADER_BAND;
+      // A dock so tall the rail would start below the middle keeps the overlap:
+      // a rail with no room is worse than a covered round block.
+      if (beside && across) top = Math.max(top, Math.min(Math.round(dock.bottom) + PLACE_GAP, Math.round(viewportH * PLACE_TOP_MAX)));
+    }
+    this._placement = { edge, top, inset };
+    return this._placement;
+  }
+
+  // The dock grows with its trackers and is dragged by its head; both move the
+  // room the rail has. Observed once per dock element.
+  watchDock(node) {
+    if (node === (this._dock ?? null)) return;
+    this._dockResize?.disconnect();
+    this._dockMoves?.disconnect();
+    this._dockResize = this._dockMoves = null;
+    this._dock = node ?? null;
+    if (!node || typeof ResizeObserver !== "function") return;
+    this._dockResize = new ResizeObserver(() => this.refitSoon());
+    this._dockResize.observe(node);
+    this._dockMoves = new MutationObserver(() => this.refitSoon());
+    this._dockMoves.observe(node, { attributes: true, attributeFilter: ["style"] });
+  }
+
+  // The window changed size, or the dock moved or grew: the rail is placed and
+  // fitted again from the markup it already has. One pass a frame.
+  refitSoon() {
+    if (this._refitFrame) return;
+    this._refitFrame = requestAnimationFrame(() => {
+      this._refitFrame = null;
+      this.refit();
+    });
+  }
+
+  refit() {
+    this._placement = null;
+    if (!this.root || !this.lastMarkup) return;
+    this.applyPosition(game.settings.get(MODULE_ID, SETTINGS.edge) || "right");
+    this.applyFloatingControls(this.measureFloatingControls());
+  }
+
   applyPosition(edge) {
     const position = game.settings.get(MODULE_ID, SETTINGS.position) ?? {};
     const hasCustomX = Number.isFinite(position.x);
-    const y = Number.isFinite(position.y) ? position.y : 120;
+    const place = this.measurePlacement(edge);
+    // A drag saves both axes; the setting's default carries a top and no x. So a
+    // rail with no x has never been dragged, and takes the measured top.
+    const y = hasCustomX && Number.isFinite(position.y) ? position.y : place.top;
     const next = {
       top: `${y}px`,
-      left: hasCustomX || edge === "left" ? `${hasCustomX ? position.x : STRIP_BLEED}px` : "",
-      right: hasCustomX || edge === "left" ? "auto" : `${STRIP_BLEED}px`
+      left: hasCustomX || edge === "left" ? `${hasCustomX ? position.x : place.inset}px` : "",
+      right: hasCustomX || edge === "left" ? "auto" : `${place.inset}px`
     };
 
     if (
@@ -4471,7 +4593,7 @@ export class GLUniverseInitiativeOverlay {
       if (this.lastDelayedIds.has(id)) continue;
       if (this.statusAnimationRecentlyQueued(id, "delay")) continue;
       const cardEl = this.root?.querySelector(`.gluni-card[data-combatant-id="${escapeCSSIdentifier(id)}"]`);
-      if (cardEl) {
+      if (cardEl && !cardEl.classList.contains("gluni-card--active")) {
         this.createStatusFlashGhost(cardEl, localize("GLUNI.Delayed").toUpperCase(), "delay", edge);
       }
       this.pendingSlideInIds.add(id);
@@ -4567,6 +4689,9 @@ const TURN_BEATS = Object.freeze({
 // Longest a non-turn-change render waits for a live move before it re-plans it
 // instead (see holdRenderForMove). A default move lands in ~0.75s.
 const MOVE_HOLD_MAX_MS = 1500;
+// How far through its move (BEAT.swift on the sharp curve, which does most of
+// its travel in the middle) a card has cleared the slot it is leaving.
+const SLOT_CLEAR = 0.7;
 // A cinematic arrival crosses the screen, so it is given longer than a turn
 // change, and each card sets off a beat after the one above it.
 const ARRIVAL_MOVE_MS = 820;
@@ -4579,6 +4704,19 @@ const EDGE_CLEARANCE = 24;
 // the rail is ever scaled to stay on screen.
 const FIT_MARGIN = 8;
 const FIT_MIN = 0.6;
+// Placement (measurePlacement): the default top, the header's band under it,
+// how far the header's controls reach past the column on the inner side, the
+// gap kept under the trackers dock, and the lowest the dock may push the rail
+// (a share of the viewport height).
+const RAIL_TOP = 120;
+const HEADER_BAND = 66;
+const HEADER_REACH = 120;
+const PLACE_GAP = 10;
+const PLACE_TOP_MAX = 0.45;
+const TRACKERS_DOCK_ID = "glct-tracker-hud";
+// Longest the rail waits, on a delayed active combatant, for the turn change
+// that follows it (holdForDelay).
+const DELAY_HOLD_MS = 700;
 
 function nearestEdge(rect, fallback) {
   const width = window.innerWidth || document.documentElement.clientWidth || 0;

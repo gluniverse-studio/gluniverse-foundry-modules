@@ -126,6 +126,53 @@ export async function runStageInitiativeMotionChecks() {
     const fit = Number(initiative.root.querySelector('.gluni-shell').style.getPropertyValue('--gluni-fit'));
     check(fit > 0 && fit < 1 && box('.gluni-shell').bottom <= innerHeight && box('.gluni-card--delayed').bottom <= innerHeight,
       'Initiative rail taller than the screen is scaled to fit, delayed dock included');
+    // The window changing size runs refit(): placed and fitted again from the
+    // markup already there, with no render.
+    const tall = initiative.root.querySelector('.gluni-shell');
+    tall.style.removeProperty('--gluni-fit');
+    initiative._fit = 1;
+    initiative.lastMarkup = initiative.root.innerHTML;
+    initiative.refit();
+    const refit = Number(tall.style.getPropertyValue('--gluni-fit'));
+    check(initiative.root.querySelector('.gluni-shell') === tall && refit > 0 && refit < 1 && box('.gluni-shell').bottom <= innerHeight,
+      'Initiative rail re-fits without a render when the window changes size');
+    // The Resource Trackers dock hangs in the same corner by default: an
+    // undragged rail drops under it instead of drawing its round block behind it.
+    const dock = document.createElement('div');
+    dock.id = 'glct-tracker-hud';
+    Object.assign(dock.style, { position: 'fixed', top: '96px', right: '14px', width: '292px', height: '95px' });
+    document.body.append(dock);
+    try {
+      initiative.refit();
+      check(box('.gluni-header').top >= dock.getBoundingClientRect().bottom,
+        'Initiative rail drops under the Resource Trackers dock when they share a corner');
+    } finally {
+      dock.remove();
+      initiative.watchDock(null);
+    }
+    // Stat Block Import styles a .gluni-header of its own in a later sheet. The
+    // rail's header keeps its layout beside it: the round block is not squeezed
+    // by the GM's turn controls.
+    const foreign = document.createElement('link');
+    foreign.rel = 'stylesheet';
+    foreign.href = '/styles/statsblock-import.css';
+    await new Promise((resolve, reject) => { foreign.onload = resolve; foreign.onerror = reject; document.head.append(foreign); });
+    try {
+      initiative.root.innerHTML = '<div class="gluni-shell"><header class="gluni-header"><div class="gluni-round-chip">'
+        + '<span class="gluni-round-chip-label"><span>ROUND</span><em class="gluni-round-chip-turn">1 / 8</em></span>'
+        + '<strong class="gluni-round-chip-num"><span class="gluni-round-chip-roll">01</span></strong></div>'
+        + '<div class="gluni-floating-turn-controls"><div class="gluni-turn-controls"><button type="button">PREV</button><button type="button" class="gluni-turn-primary">END TURN</button><button type="button" class="gluni-turn-add">+</button></div></div></header></div>';
+      const header = initiative.root.querySelector('.gluni-header');
+      const chip = initiative.root.querySelector('.gluni-round-chip');
+      const numeral = initiative.root.querySelector('.gluni-round-chip-num');
+      check(getComputedStyle(header).display === 'flex' && getComputedStyle(header, '::after').content === 'none'
+        && chip.scrollWidth <= chip.clientWidth + 1 && numeral.scrollWidth <= numeral.clientWidth + 1
+        && box('.gluni-round-chip-label').right <= box('.gluni-round-chip-num').left + 1
+        && !overlaps(box('.gluni-round-chip'), box('.gluni-floating-turn-controls')),
+        'Initiative round block stays whole beside the GM turn controls, with Stat Block Import\'s sheet loaded');
+    } finally {
+      foreign.remove();
+    }
   } finally {
     initiative.clearPresentationMotion();
     initiative.root.remove();
