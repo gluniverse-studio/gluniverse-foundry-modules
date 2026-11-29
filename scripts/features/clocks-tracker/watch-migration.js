@@ -1,7 +1,7 @@
 /**
  * The one-time move from four quarter-day shifts to six Watches (ADR 0016).
  *
- * Two pieces of world data were keyed by the old day:
+ * World data left over from the old day and from Delving, handled once:
  *   · `ct.shiftNames`, the GM's names for the four shifts. They mean nothing in
  *     a six-Watch day, so they are dropped, and a GM who had renamed them is
  *     told once. A world that never renamed them (nothing stored, or the shipped
