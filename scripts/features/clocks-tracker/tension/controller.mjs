@@ -153,7 +153,7 @@ export const Tension = {
   async takeBack() { return this._call("takeback", {}); },
 
   /** Make `clock` Active; leaving a seated Hourly Clock asks Clear now / Let it go. */
-  async setActive(clock, { resolution = null, ask = true, scene = false } = {}) {
+  async setActive(clock, { resolution = null, ask = true, scene = null } = {}) {
     if (!game.user?.isGM || !CLOCKS.includes(clock)) return;
     const st = this._truth ?? Store.readState();
     if (st.active === clock) return;
@@ -202,8 +202,12 @@ export const Tension = {
       return;
     }
     if (action === "switch") {
-      // A scene activation asks for the scene it opens (its lock is checked there); the outgoing lock is stale.
-      if (this.locked && !args.scene) return;
+      // A scene activation answers to the scene it opens, checked when the switch runs (the
+      // leave dialog may have been open a while); the outgoing scene's lock is stale.
+      if (args.scene) {
+        const dest = game.scenes?.get(args.scene);
+        if (!dest?.active || runningCombatOn(dest)) return;
+      } else if (this.locked) return;
       const ctx = { now, resolution: args.resolution ?? null };
       const faces = await rollFaces(M.facesNeeded(M.switchClock, st, args.clock, ctx));
       const { state, events } = M.switchClock(st, args.clock, ctx, M.drawFrom(faces));
@@ -359,6 +363,7 @@ export const Tension = {
     // Nothing on this channel is honoured unless the server attests a GM sent it.
     if (!M.attestedGM(meta, game.users)) return;
     if (payload.type === "batch") return this._enqueue(payload);
+    if (payload.type === "gmline" && seesTruth() && Array.isArray(payload.rolls)) return this._gmLines(payload.rolls, payload.scene);
     if (payload.type === "intent" && Store.isActiveGM()) {
       const { action, args } = payload;
       if (["risky", "takeback", "switch"].includes(action)) return this._op(() => this._run(action, args ?? {}));
@@ -399,7 +404,7 @@ export const Tension = {
     this._emit();
     if (!Store.isActiveGM() || changes?.active !== true) return;
     const clock = Store.sceneClock(scene);
-    if (clock && !runningCombatOn(scene)) this.setActive(clock, { scene: true });
+    if (clock && !runningCombatOn(scene)) this.setActive(clock, { scene: scene.id });
   },
 
   async _askLeaving(leaving) {
@@ -423,8 +428,6 @@ export const Tension = {
 
   async _announce(rolls, secret) {
     if (!Store.isActiveGM()) return;
-    const gms = game.users.filter((u) => seesTruth(u)).map((u) => u.id);
-    // An empty whisper is a public message: with no GM to tell, the faces stay unposted.
     const speaker = { alias: L("GLTN.name") };
     const flags = (kind) => ({ [SUITE_ID]: { [TN_CHAT_FLAG]: { line: true, kind } } });
     for (const r of rolls) {
@@ -439,14 +442,32 @@ export const Tension = {
           content: `<div class="gltn-line${!secret && r.complication ? " is-complication" : ""}"><b>${escapeHTML(L("GLTN.name"))}</b> · ${escapeHTML(call)} · ${escapeHTML(dice)}${escapeHTML(single)} — <span class="gltn-verdict">${escapeHTML(body)}</span></div>`
         });
       }
-      if ((!r.complication && !secret) || !gms.length || !seesTruth()) continue;
-      // The GM's own line: the faces, the Severity and the table's answer.
+    }
+    // The GM's own lines. The stream login never authors one (an author always sees its own
+    // whisper): when it is the active GM it hands them to one GM who sees the truth.
+    const lines = rolls.filter((r) => r.complication || secret);
+    if (!lines.length) return;
+    if (seesTruth()) return this._gmLines(lines, canvas?.scene?.id);
+    const to = game.users.find((u) => u.active && seesTruth(u));
+    if (to) emitSocket(TENSION_SOCKET, { type: "gmline", rolls: lines, scene: canvas?.scene?.id ?? null }, { recipients: [to.id] });
+  },
+
+  /** Whisper the faces, the Severity and the table's answer to every GM who sees the truth. */
+  async _gmLines(rolls, sceneId) {
+    const gms = game.users.filter((u) => seesTruth(u)).map((u) => u.id);
+    // An empty whisper is a public message: with no GM to tell, the faces stay unposted.
+    if (!gms.length) return;
+    const scene = game.scenes?.get(sceneId) ?? canvas?.scene;
+    const speaker = { alias: L("GLTN.name") };
+    const flags = (kind) => ({ [SUITE_ID]: { [TN_CHAT_FLAG]: { line: true, kind } } });
+    for (const r of rolls) {
+      const call = L(`GLTN.call.${r.call}`);
       const faces = (r.faces ?? []).join(" ");
       let detail = r.complication
         ? `${escapeHTML(L("GLTN.verdict.complication"))} · ${escapeHTML(L(`GLTN.severity.${r.severity}`))}`
         : escapeHTML(L("GLTN.verdict.safe"));
       if (r.complication) {
-        const result = await drawComplication(r.severity, canvas?.scene);
+        const result = await drawComplication(r.severity, scene);
         detail += result
           ? `<div class="gltn-result">${result}</div>`
           : `<div class="gltn-result is-empty">${escapeHTML(L("GLTN.chat.narrate"))}</div>`;
