@@ -2569,6 +2569,21 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
 
   // Fortissimo's upgrade lands after the deferred cap; the damage-domain adjustment holds it to +2
   ok("Status cap adjustment installed on the damage domain", synActor.synthetics.modifierAdjustments?.damage?.includes(PC.statusCapAdjustment));
+  // PF2e's adjustModifiers resets `applications = 0` on every adjustment it is handed (strict mode):
+  // a frozen entry threw "object is not extensible" on every PC damage roll (v2.12.1).
+  {
+    let threw = null;
+    try {
+      for (const list of [synActor.synthetics.modifierAdjustments.damage, synActor.synthetics.damageAlterations["strike-damage"], synActor.synthetics.damageAlterations["inline-damage"]]) {
+        for (const entry of list ?? []) entry.applications = 0;
+      }
+    } catch (error) {
+      threw = error;
+    }
+    ok("Synthetics entries accept PF2e's bookkeeping (adjustModifiers)", !threw, threw?.message);
+    const pushed = [...Object.values(synActor.synthetics.modifierAdjustments), ...Object.values(synActor.synthetics.damageAlterations)].flat().filter((e) => e?._tw);
+    ok("No Trueworld synthetic entry is frozen or sealed", pushed.length >= 3 && pushed.every((e) => Object.isExtensible(e) && !Object.isFrozen(e)));
+  }
   const adj = PC.statusCapAdjustment;
   same("Fortissimo-upgraded anthem damage +3 → +2", adj.test(["bonus:type:status", "bonus:slug:courageous-anthem"]) ? adj.getNewValue(3) : 3, 2);
   same("Plain anthem +1 untouched", adj.getNewValue(1), 1);
@@ -2593,9 +2608,10 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
   globalThis.game.pf2e = prevPf2e;
 }
 
-// ── 10f. Pins against the installed PF2e 8.7.0 bundle (skipped when no bundle is installed) ──
+// ── 10f. Pins against the installed PF2e bundle (PF2E_BUNDLE=<pf2e.mjs> to test another; skipped when none) ──
+// Minified names change between PF2e builds, so every pin matches an identifier as \w.
 {
-  const bundlePath = join(process.env.HOME ?? "", ".local/share/FoundryVTT/Data/systems/pf2e/pf2e.mjs");
+  const bundlePath = process.env.PF2E_BUNDLE || join(process.env.HOME ?? "", ".local/share/FoundryVTT/Data/systems/pf2e/pf2e.mjs");
   if (existsSync(bundlePath)) {
     const B = readFileSync(bundlePath, "utf8");
     const sys = (() => {
@@ -2611,18 +2627,18 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
     ok("PF2e DamageAlteration resolves via the rule", /n\.resolveValue\?\.\(n\.value, null, \{ resolvables: r \}\)/.test(B));
     ok("PF2e WeaponPF2e#prepareBaseData sets dice = base + striking", /this\.system\.damage\.dice = a === 1 && !this\.flags\.pf2e\.battleForm/.test(B));
     ok("PF2e deadly/forceful read capped dice (dice − source)", /e\.system\.damage\.dice - e\._source\.system\.damage\.dice/.test(B));
-    ok("PF2e synthetic striking raises dice at roll time", /S\.bonus \+ 1\)/.test(B));
+    ok("PF2e synthetic striking raises dice at roll time", /\w\.bonus \+ 1\)/.test(B));
     ok("PF2e property rune dice slug = sluggify(rune)", /let i = sluggify\(t\);/.test(B));
-    ok("PF2e strike dice apply alterations with item & test", /for \(let t of n\) t\.applyAlterations\(\{\s*item: e,\s*test: l\s*\}\)/.test(B));
+    ok("PF2e strike dice apply alterations with item & test", /for \(let t of n\) t\.applyAlterations\(\{\s*item: e,\s*test: \w\s*\}\)/.test(B));
     ok("PF2e inline rolls apply base damage alterations", /function applyBaseDamageAlterations\(\{ actor: e, item: t, base: n, domains: r, rollOptions: i \}\)/.test(B));
-    ok("PF2e Elemental Blast domains include elemental-blast-damage", /`\$\{c\}-damage`/.test(B) && /c = `elemental-blast`/.test(B));
+    ok("PF2e Elemental Blast domains include elemental-blast-damage", /`\$\{\w\}-damage`/.test(B) && /\w = `elemental-blast`/.test(B));
     ok("PF2e ShieldPF2e applies reinforcing runes in prepareBaseData", /this\.system\.hardness = adjustFromUpgrades\(`hardness`/.test(B));
     ok("PF2e ConsumablePF2e#consume rolls system.damage.formula", /let \{ formula: e, type: t, kind: n \} = this\.system\.damage;/.test(B));
     ok("PF2e BattleForm merges brackets in beforePrepareData", /n && \(this\.overrides = foundry\.utils\.mergeObject\(this\.overrides, n\.value\)\)/.test(B));
-    ok("PF2e Treat Wounds healing roll shape", /new dn\(`\{\(\$\{l\}\)\$\{i === `criticalFailure` \? `` : `\[healing\]`\}\}`\)/.test(B));
+    ok("PF2e Treat Wounds healing roll shape", /new \w+\(`\{\(\$\{l\}\)\$\{i === `criticalFailure` \? `` : `\[healing\]`\}\}`\)/.test(B));
     ok("PF2e Treat Wounds copies check flags onto the healing message", /pf2e: \{ origin: \{ messageId: n\.id \} \}/.test(B));
     ok("PF2e Modifier exposes bonus:type option for adjustments", /\$\{this\.kind\}:\$\{e\}:\$\{this\[e\]\}/.test(B));
-    ok("PF2e getDamage returns template.modifiers", /materials: Array\.from\(w\.materials\),\s*modifiers: h/.test(B));
+    ok("PF2e getDamage returns template.modifiers", /materials: Array\.from\(\w\.materials\),\s*modifiers: \w/.test(B));
   } else {
     ok("PF2e bundle pins skipped (no local PF2e install)", true);
   }
