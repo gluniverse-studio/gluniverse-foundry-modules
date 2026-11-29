@@ -1,0 +1,1287 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Trueworld PF2e v2.0 — the Sandbox GM Cockpit (Encounter, Convert & Troops,
+   Camp & Clock, Chase Retreat, Setup & Undo), the PC and NPC sheet strips, the
+   Threat strip in the combat tracker and the chat cards.
+
+   A scoped Ink and Signal skin in the same family as Level Ground's and Breath
+   and Blood's (docs/adr/0014): ink slabs, paper type, a cut corner, colour kept
+   for meaning. Every token is `--gltw-*`, aliased from core Ink and Signal
+   (`--gl-is-*`), and lives on the feature's own roots, never :root.
+
+   Colour means one thing each:
+     • Threat Band  — trivial steel · low green · moderate amber · severe ember
+                      · extreme / mythic red (`data-band`);
+     • Trauma       — 0 steel · 1–2 amber · 3–4 ember (the penalty zone) · 5 red;
+     • everything else names its tone with `data-tone`.
+   A reading's meter says the same thing without hue (`--gltw-fill`). Motion
+   comes from the suite (`--gl-d-*`, `--gl-ease*`); the one keyframe is
+   `gltw-beacon`, the queued-Signature pulse.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:is(.gltw-root, .gltw-app, .gltw-panel, .gltw-card, .gltw-dialog-frame) {
+  --gltw-ink-0: var(--gl-is-ink-0);
+  --gltw-ink-1: var(--gl-is-ink-1);
+  --gltw-ink-2: var(--gl-is-ink-2);
+  --gltw-ink-3: var(--gl-is-ink-3);
+  --gltw-ink-4: var(--gl-is-ink-4);
+  --gltw-ink-5: var(--gl-is-ink-5);
+  --gltw-ink-6: var(--gl-is-ink-6);
+  --gltw-text: var(--gl-is-text);
+  --gltw-paper: var(--gl-is-paper);
+  --gltw-dim: var(--gl-is-dim);
+  --gltw-faint: var(--gl-is-faint);
+  --gltw-steel: var(--gl-is-steel);
+  --gltw-on-slab: var(--gl-is-on-slab);
+  --gltw-rule: var(--gl-is-line);
+  --gltw-rule-strong: var(--gl-is-line-strong);
+  --gltw-shade: var(--gl-is-shade);
+  --gltw-hover: var(--gl-is-hover);
+  --gltw-selected: var(--gl-is-selected);
+
+  --gltw-amber: var(--gl-is-amber);
+  --gltw-ember: var(--gl-is-ember);
+  --gltw-red: var(--gl-is-red);
+  --gltw-green: var(--gl-is-green);
+  --gltw-info: var(--gl-is-info);
+
+  --gltw-font: var(--gl-is-font);
+  --gltw-num: var(--gl-is-num);
+  --gltw-cut-lg: var(--gl-is-cut-lg);
+  --gltw-cut: var(--gl-is-cut);
+  --gltw-cut-sm: var(--gl-is-cut-sm);
+  --gltw-cut-xs: var(--gl-is-cut-xs);
+
+  /* The cut corner, once per size. */
+  --gltw-clip-lg: polygon(0 0, 100% 0, 100% calc(100% - var(--gltw-cut-lg)), calc(100% - var(--gltw-cut-lg)) 100%, 0 100%);
+  --gltw-clip: polygon(0 0, 100% 0, 100% calc(100% - var(--gltw-cut)), calc(100% - var(--gltw-cut)) 100%, 0 100%);
+  --gltw-clip-sm: polygon(0 0, 100% 0, 100% calc(100% - var(--gltw-cut-sm)), calc(100% - var(--gltw-cut-sm)) 100%, 0 100%);
+  --gltw-clip-xs: polygon(0 0, 100% 0, 100% calc(100% - var(--gltw-cut-xs)), calc(100% - var(--gltw-cut-xs)) 100%, 0 100%);
+
+  /* Meter inputs: the markup writes them inline; these are the resting values. */
+  --gltw-fill: 0;
+  --gltw-at: 0;
+  --gltw-hp: 0;
+  --gltw-ceil: 1;
+  --gltw-drain: 1;
+
+  --gltw-tone: var(--gltw-steel);
+}
+
+/* ── Tone vocabulary ─────────────────────────────────────────────────────── */
+
+.gltw-root :is([data-band="trivial"], [data-tone="steel"]),
+.gltw-root:is([data-band="trivial"], [data-tone="steel"]) { --gltw-tone: var(--gltw-steel); }
+.gltw-root :is([data-band="low"], [data-tone="green"]),
+.gltw-root:is([data-band="low"], [data-tone="green"]) { --gltw-tone: var(--gltw-green); }
+.gltw-root :is([data-band="moderate"], [data-tone="amber"]),
+.gltw-root:is([data-band="moderate"], [data-tone="amber"]) { --gltw-tone: var(--gltw-amber); }
+.gltw-root :is([data-band="severe"], [data-tone="ember"]),
+.gltw-root:is([data-band="severe"], [data-tone="ember"]) { --gltw-tone: var(--gltw-ember); }
+.gltw-root :is([data-band="extreme"], [data-band="mythic"], [data-tone="red"]),
+.gltw-root:is([data-band="extreme"], [data-band="mythic"], [data-tone="red"]) { --gltw-tone: var(--gltw-red); }
+.gltw-root [data-tone="info"],
+.gltw-root[data-tone="info"] { --gltw-tone: var(--gltw-info); }
+
+/* ── Resets: Foundry styles buttons, inputs and lists at element level ───── */
+
+.gltw-root {
+  box-sizing: border-box;
+  color: var(--gltw-paper);
+  font-family: var(--gltw-font);
+  font-size: var(--gl-is-t-body);
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: left;
+  -webkit-font-smoothing: antialiased;
+}
+.gltw-root *,
+.gltw-root *::before,
+.gltw-root *::after { box-sizing: border-box; }
+.gltw-root :is(ol, ul) { list-style: none; margin: 0; padding: 0; }
+.gltw-root :is(p, h3, dl, dd, dt) { margin: 0; }
+.gltw-root .gltw-n { font-family: var(--gltw-num); font-variant-numeric: tabular-nums; }
+.gltw-root i[class*="fa-"] { font-size: var(--gl-is-t-meta); line-height: 1; }
+
+.gltw-root button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color var(--gl-d-quick) var(--gl-ease),
+    color var(--gl-d-quick) var(--gl-ease),
+    border-color var(--gl-d-quick) var(--gl-ease),
+    scale var(--gl-d-tap) var(--gl-ease);
+}
+.gltw-root button:active:not(:disabled) { scale: var(--gl-is-press); }
+.gltw-root button:disabled { opacity: var(--gl-is-disabled); cursor: default; }
+.gltw-root :is(button, input, select, textarea):focus-visible {
+  outline: var(--gl-is-focus-ring);
+  outline-offset: var(--gl-is-focus-offset);
+}
+
+.gltw-root :is(input[type="text"], input[type="number"], select) {
+  width: 100%;
+  height: 26px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 7px;
+  border: 1px solid var(--gltw-rule-strong);
+  border-radius: var(--gl-is-radius);
+  background: var(--gltw-ink-2);
+  color: var(--gltw-paper);
+  font: 500 var(--gl-is-t-body)/1 var(--gltw-font);
+  box-shadow: none;
+  transition: border-color var(--gl-d-quick) var(--gl-ease), background-color var(--gl-d-quick) var(--gl-ease);
+}
+.gltw-root :is(input[type="text"], input[type="number"], select):hover:not(:disabled) { border-color: var(--gltw-steel); }
+.gltw-root :is(input[type="text"], input[type="number"]):focus { background: var(--gltw-ink-3); }
+.gltw-root input::placeholder { color: var(--gltw-faint); }
+.gltw-root select option { background: var(--gltw-ink-2); color: var(--gltw-paper); }
+.gltw-root :is(input, select):disabled { opacity: var(--gl-is-disabled); }
+.gltw-root input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--gltw-paper);
+}
+.gltw-root .gltw-toggle { cursor: pointer; }
+.gltw-root .gltw-num { font-family: var(--gltw-num); font-variant-numeric: tabular-nums; text-align: right; }
+.gltw-root .gltw-num.is-short { width: 56px; }
+
+/* ── Buttons: sized here, never by the host ──────────────────────────────── */
+
+.gltw-root .gltw-btn {
+  height: 26px;
+  padding: 0 11px;
+  font: 600 var(--gl-is-t-body)/1 var(--gltw-font);
+  color: var(--gltw-on-slab);
+  background: var(--gltw-paper);
+  clip-path: var(--gltw-clip-sm);
+  white-space: nowrap;
+}
+.gltw-root .gltw-btn:hover:not(:disabled) { background: var(--gltw-text); }
+.gltw-root .gltw-btn.is-ghost { color: var(--gltw-paper); background: var(--gltw-ink-4); }
+.gltw-root .gltw-btn.is-ghost:hover:not(:disabled) { background: var(--gltw-ink-5); }
+.gltw-root .gltw-btn.is-amber { color: var(--gltw-on-slab); background: var(--gltw-amber); }
+.gltw-root .gltw-btn.is-amber:hover:not(:disabled) { background: color-mix(in oklab, var(--gltw-amber) 82%, var(--gltw-text)); }
+.gltw-root .gltw-btn.is-green { color: var(--gltw-on-slab); background: var(--gltw-green); }
+.gltw-root .gltw-btn.is-green:hover:not(:disabled) { background: color-mix(in oklab, var(--gltw-green) 82%, var(--gltw-text)); }
+.gltw-root .gltw-btn.is-ghost.is-bad { color: var(--gltw-red); }
+.gltw-root .gltw-btn.is-ghost.is-bad:hover:not(:disabled) { color: var(--gltw-text); background: color-mix(in oklab, var(--gltw-red) 34%, var(--gltw-ink-4)); }
+.gltw-root .gltw-icon {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  color: var(--gltw-faint);
+  clip-path: var(--gltw-clip-xs);
+}
+.gltw-root .gltw-icon:hover { color: var(--gltw-paper); background: var(--gltw-hover); }
+.gltw-root .gltw-split { display: inline-flex; align-items: center; gap: 2px; }
+.gltw-root .gltw-split select { width: auto; }
+
+/* ── Small parts ─────────────────────────────────────────────────────────── */
+
+.gltw-root .gltw-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 var(--gl-is-t-meta)/1.1 var(--gltw-font);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gltw-faint);
+}
+.gltw-root .gltw-note { font-size: var(--gl-is-t-meta); line-height: 1.45; color: var(--gltw-dim); }
+.gltw-root .gltw-empty { padding: 8px 0; font-size: var(--gl-is-t-meta); line-height: 1.45; color: var(--gltw-faint); }
+.gltw-root .gltw-sub { font-size: var(--gl-is-t-meta); color: var(--gltw-dim); }
+.gltw-root .gltw-grow { flex: 1 1 auto; }
+.gltw-root .gltw-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.gltw-root .gltw-bar select { width: auto; max-width: 220px; }
+
+.gltw-root .gltw-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  font: 600 var(--gl-is-t-meta)/1.1 var(--gltw-font);
+  color: var(--gltw-dim);
+  background: var(--gltw-ink-4);
+  clip-path: var(--gltw-clip-xs);
+  white-space: nowrap;
+}
+.gltw-root .gltw-tag[data-tone] {
+  color: var(--gltw-tone);
+  background: color-mix(in oklab, var(--gltw-tone) 14%, var(--gltw-ink-3));
+  box-shadow: inset 2px 0 0 var(--gltw-tone);
+}
+.gltw-root .gltw-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+
+.gltw-root .gltw-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  font: 700 var(--gl-is-t-meta)/1 var(--gltw-font);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gltw-on-slab);
+  background: var(--gltw-tone);
+  clip-path: var(--gltw-clip-xs);
+  white-space: nowrap;
+}
+
+.gltw-root .gltw-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  font-size: var(--gl-is-t-body);
+  line-height: 1.4;
+  color: var(--gltw-paper);
+  background: color-mix(in oklab, var(--gltw-tone) 10%, var(--gltw-ink-3));
+  box-shadow: inset 2px 0 0 var(--gltw-tone);
+}
+.gltw-root .gltw-alert > i { color: var(--gltw-tone); margin-top: 2px; }
+
+.gltw-root .gltw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.gltw-root .gltw-field > span {
+  font: 600 var(--gl-is-t-meta)/1.2 var(--gltw-font);
+  color: var(--gltw-dim);
+}
+.gltw-root .gltw-field.is-inline { flex-direction: row; align-items: center; gap: 8px; }
+.gltw-root .gltw-field.is-inline > span { white-space: nowrap; }
+.gltw-root .gltw-field.is-inline :is(select, input) { width: auto; }
+.gltw-root .gltw-field.is-inline .gltw-num { width: 60px; }
+.gltw-root .gltw-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--gl-is-t-body);
+  color: var(--gltw-paper);
+  cursor: pointer;
+}
+.gltw-root .gltw-check > span { display: flex; flex-direction: column; gap: 2px; }
+.gltw-root .gltw-check b { font-weight: 600; }
+.gltw-root .gltw-check small { font-size: var(--gl-is-t-meta); line-height: 1.4; color: var(--gltw-faint); }
+
+.gltw-root .gltw-subhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 0 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--gltw-rule);
+  font: 600 var(--gl-is-t-meta)/1.1 var(--gltw-font);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gltw-faint);
+}
+
+/* A readout: an eyebrow over the one number. */
+.gltw-root .gltw-readout { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.gltw-root .gltw-big {
+  font-size: var(--gl-is-t-display);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--gltw-paper);
+  letter-spacing: -0.01em;
+}
+.gltw-root .gltw-big small { font-size: var(--gl-is-t-lead); font-weight: 500; color: var(--gltw-faint); }
+
+.gltw-root .gltw-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 8px 7px;
+  background: var(--gltw-ink-3);
+  clip-path: var(--gltw-clip-xs);
+}
+.gltw-root .gltw-stat > span {
+  font: 600 var(--gl-is-t-meta)/1.1 var(--gltw-font);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gltw-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gltw-root .gltw-stat > b { font-size: var(--gl-is-t-lead); font-weight: 700; color: var(--gltw-paper); white-space: nowrap; }
+.gltw-root .gltw-stat.is-lead > b { font-size: var(--gl-is-t-title); }
+.gltw-root .gltw-stat[data-tone] > b { color: var(--gltw-tone); }
+.gltw-root .gltw-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 3px;
+}
+.gltw-root .gltw-stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* Lists */
+.gltw-root .gltw-list { display: flex; flex-direction: column; }
+.gltw-root .gltw-li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--gltw-rule);
+}
+.gltw-root .gltw-li:last-child { border-bottom: 0; }
+.gltw-root .gltw-li-name {
+  font-size: var(--gl-is-t-lead);
+  font-weight: 600;
+  color: var(--gltw-paper);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gltw-root .gltw-li-meta { display: inline-flex; align-items: center; gap: 6px; font-size: var(--gl-is-t-meta); color: var(--gltw-dim); white-space: nowrap; }
+.gltw-root .gltw-li-val { font-size: var(--gl-is-t-lead); font-weight: 700; color: var(--gltw-paper); min-width: 34px; text-align: right; }
+.gltw-root .gltw-hp { display: inline-flex; align-items: baseline; gap: 1px; font-size: var(--gl-is-t-body); color: var(--gltw-dim); white-space: nowrap; }
+.gltw-root .gltw-hp b { font-size: var(--gl-is-t-lead); font-weight: 700; color: var(--gltw-paper); }
+.gltw-root .gltw-hp small { margin-left: 6px; font-size: var(--gl-is-t-meta); color: var(--gltw-faint); }
+
+/* Tables */
+.gltw-root .gltw-table-wrap { overflow-x: auto; }
+.gltw-root .gltw-table {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-collapse: collapse;
+  background: none;
+  font-size: var(--gl-is-t-body);
+}
+.gltw-root .gltw-table :is(th, td) {
+  padding: 5px 5px;
+  border: 0;
+  border-bottom: 1px solid var(--gltw-rule);
+  text-align: left;
+  vertical-align: middle;
+  color: var(--gltw-paper);
+}
+.gltw-root .gltw-table th {
+  padding-top: 0;
+  font: 600 var(--gl-is-t-meta)/1.1 var(--gltw-font);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gltw-faint);
+  background: none;
+  white-space: nowrap;
+}
+.gltw-root .gltw-table tr:nth-child(even) { background: none; }
+.gltw-root .gltw-table tbody tr { transition: background-color var(--gl-d-quick) var(--gl-ease); }
+.gltw-root .gltw-table tbody tr:hover { background: var(--gltw-hover); }
+.gltw-root .gltw-table :is(th, td).gltw-c { text-align: center; }
+.gltw-root .gltw-table :is(th, td).gltw-r { text-align: right; }
+.gltw-root .gltw-table td.gltw-r b { font-size: var(--gl-is-t-lead); font-weight: 700; }
+.gltw-root .gltw-table td.gltw-r small { display: block; font-size: var(--gl-is-t-meta); color: var(--gltw-faint); }
+.gltw-root .gltw-table .gltw-num { width: 46px; padding: 0 5px; }
+.gltw-root .gltw-table select { width: auto; max-width: 104px; padding: 0 4px; }
+.gltw-root .gltw-cell-name { width: 100%; min-width: 120px; }
+.gltw-root .gltw-cell-stack { display: flex; flex-direction: column; gap: 4px; }
+.gltw-root .gltw-row.is-apex td:first-child { box-shadow: inset 2px 0 0 var(--gltw-amber); padding-left: 8px; }
+
+/* ── The window ──────────────────────────────────────────────────────────── */
+
+.gltw-app .window-content {
+  padding: 0;
+  background: var(--gltw-ink-0);
+  overflow-x: hidden;
+  container-type: inline-size;
+}
+.gltw-root.gltw-window {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  background: var(--gltw-ink-0);
+}
+.gltw-window .gltw-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 8px 12px 0;
+  background: var(--gltw-ink-1);
+  border-bottom: 1px solid var(--gltw-rule-strong);
+}
+.gltw-window .gltw-tab {
+  position: relative;
+  height: 34px;
+  padding: 0 13px;
+  gap: 7px;
+  font: 600 var(--gl-is-t-body)/1 var(--gltw-font);
+  color: var(--gltw-dim);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.gltw-window .gltw-tab i { color: var(--gltw-faint); }
+.gltw-window .gltw-tab:hover { color: var(--gltw-paper); background: var(--gltw-hover); }
+.gltw-window .gltw-tab.is-active { color: var(--gltw-paper); border-bottom-color: var(--gltw-paper); }
+.gltw-window .gltw-tab.is-active i { color: var(--gltw-paper); }
+.gltw-window .gltw-tab-no { font-size: var(--gl-is-t-meta); color: var(--gltw-faint); }
+.gltw-window .gltw-tab.is-active .gltw-tab-no { color: var(--gltw-dim); }
+.gltw-window .gltw-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--gltw-red);
+  border-radius: 50%;
+}
+.gltw-window .gltw-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+.gltw-window .gltw-grid { display: grid; gap: 12px; align-items: start; }
+.gltw-window .gltw-grid-enc { grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr); }
+.gltw-window .gltw-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.gltw-window .gltw-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+/* A section plate. */
+.gltw-root .gltw-sec {
+  background: var(--gltw-ink-1);
+  border: 1px solid var(--gltw-rule-strong);
+  clip-path: var(--gltw-clip);
+}
+.gltw-root .gltw-sec[data-tone] { box-shadow: inset 3px 0 0 var(--gltw-tone); }
+.gltw-root .gltw-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  padding: 6px 12px;
+  background: var(--gltw-ink-2);
+  border-bottom: 1px solid var(--gltw-rule);
+}
+.gltw-root .gltw-sec-head h3 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: 700 var(--gl-is-t-meta)/1.1 var(--gltw-font);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gltw-paper);
+}
+.gltw-root .gltw-sec-meta { display: inline-flex; align-items: center; gap: 4px; font-size: var(--gl-is-t-meta); color: var(--gltw-dim); }
+.gltw-root .gltw-sec-meta > .gltw-n { font-size: var(--gl-is-t-lead); font-weight: 700; color: var(--gltw-paper); }
+.gltw-root .gltw-sec-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 12px;
+}
+
+/* Segmented controls */
+.gltw-root .gltw-segs {
+  display: inline-flex;
+  border: 1px solid var(--gltw-rule-strong);
+  background: var(--gltw-ink-1);
+}
+.gltw-root .gltw-segs.is-full { display: flex; width: 100%; }
+.gltw-root .gltw-segs.is-full .gltw-segbtn { flex: 1 1 0; flex-direction: column; height: auto; padding: 8px 6px; gap: 5px; white-space: nowrap; }
+.gltw-root .gltw-segbtn {
+  height: 28px;
+  padding: 0 12px;
+  gap: 6px;
+  font: 600 var(--gl-is-t-body)/1 var(--gltw-font);
+  color: var(--gltw-dim);
+}
+.gltw-root .gltw-segbtn + .gltw-segbtn { border-left: 1px solid var(--gltw-rule-strong); }
+.gltw-root .gltw-segbtn:hover { color: var(--gltw-paper); background: var(--gltw-hover); }
+.gltw-root .gltw-segbtn.is-active { color: var(--gltw-on-slab); background: var(--gltw-paper); }
+.gltw-root .gltw-segbtn.is-active i { color: var(--gltw-on-slab); }
+
+/* ── Encounter: the verdict ──────────────────────────────────────────────── */
+
+.gltw-root .gltw-verdict {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 12px;
+  background:
+    linear-gradient(90deg, color-mix(in oklab, var(--gltw-tone) 13%, transparent), transparent 60%),
+    var(--gltw-ink-2);
+  border: 1px solid var(--gltw-rule-strong);
+  box-shadow: inset 4px 0 0 var(--gltw-tone);
+  clip-path: var(--gltw-clip-lg);
+}
+.gltw-root .gltw-verdict.is-empty {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  color: var(--gltw-dim);
+  font-size: var(--gl-is-t-body);
+}
+.gltw-root .gltw-verdict.is-empty > i { font-size: var(--gl-is-t-title); color: var(--gltw-faint); }
+.gltw-root .gltw-verdict-main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 18px;
+}
+.gltw-root .gltw-verdict .gltw-big { font-size: var(--gl-is-t-display); color: var(--gltw-tone); }
+.gltw-root .gltw-verdict-band { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding-bottom: 1px; }
+.gltw-root .gltw-verdict-pr { display: flex; align-items: stretch; gap: 10px; }
+.gltw-root .gltw-verdict-pr .gltw-stat { min-width: 92px; background: var(--gltw-ink-1); }
+.gltw-root .gltw-verdict-pr .gltw-stat > b { font-size: var(--gl-is-t-title); }
+.gltw-root .gltw-verdict-pr .gltw-stat.is-enemy > b { color: var(--gltw-tone); }
+.gltw-root .gltw-ratio-slash {
+  align-self: center;
+  width: 1px;
+  height: 28px;
+  background: var(--gltw-rule-strong);
+  rotate: 18deg;
+}
+
+/* The six-band scale: one segment per band, a needle at the reading. */
+.gltw-root .gltw-scale { position: relative; padding-bottom: 18px; }
+.gltw-root .gltw-scale.is-compact { padding-bottom: 0; }
+.gltw-root .gltw-scale-track { display: flex; gap: 2px; height: 8px; }
+.gltw-root .gltw-scale.is-compact .gltw-scale-track { height: 4px; }
+.gltw-root .gltw-seg {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  background: color-mix(in oklab, var(--gltw-tone) 18%, var(--gltw-ink-4));
+}
+.gltw-root .gltw-seg.is-active { background: var(--gltw-tone); }
+.gltw-root .gltw-seg em {
+  position: absolute;
+  top: 12px;
+  left: 0;
+  font: 600 var(--gl-is-t-meta)/1 var(--gltw-font);
+  font-style: normal;
+  letter-spacing: 0.04em;
+  color: var(--gltw-faint);
+  white-space: nowrap;
+}
+.gltw-root .gltw-seg.is-active em { color: var(--gltw-tone); }
+.gltw-root .gltw-needle {
+  position: absolute;
+  top: -4px;
+  left: calc(var(--gltw-fill) * 100%);
+  width: 2px;
+  height: 16px;
+  margin-left: -1px;
+  background: var(--gltw-text);
+  box-shadow: 0 0 0 1px var(--gltw-ink-0);
+  transition: left var(--gl-d-swift) var(--gl-ease);
+}
+.gltw-root .gltw-scale.is-compact .gltw-needle { top: -3px; height: 10px; }
+
+/* Party, retainers and dangers */
+.gltw-root .gltw-slots { display: flex; flex-direction: column; gap: 4px; }
+.gltw-root .gltw-slot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 9px;
+  background: var(--gltw-ink-2);
+  box-shadow: inset 2px 0 0 var(--gltw-info);
+  clip-path: var(--gltw-clip-xs);
+}
+.gltw-root .gltw-slot.is-over { box-shadow: inset 2px 0 0 var(--gltw-red); }
+.gltw-root .gltw-slot.is-free {
+  display: flex;
+  min-height: 34px;
+  background: none;
+  box-shadow: none;
+  border: 1px dashed var(--gltw-rule-strong);
+  clip-path: none;
+  font-size: var(--gl-is-t-meta);
+  color: var(--gltw-faint);
+}
+.gltw-root .gltw-slot select { width: auto; }
+.gltw-root .gltw-slot-id { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+
+.gltw-root .gltw-dangers { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px; }
+.gltw-root .gltw-danger {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 9px 8px;
+  background: color-mix(in oklab, var(--gltw-red) 7%, var(--gltw-ink-2));
+  box-shadow: inset 2px 0 0 var(--gltw-red);
+  clip-path: var(--gltw-clip-xs);
+}
+.gltw-root .gltw-danger-who { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.gltw-root .gltw-flags { display: flex; flex-wrap: wrap; gap: 4px; }
+.gltw-root .gltw-flag {
+  --gltw-tone: var(--gltw-red);
+  display: inline-flex;
+  flex-direction: column;
+  max-width: 100%;
+  gap: 2px;
+  padding: 4px 7px;
+  background: var(--gltw-ink-3);
+  box-shadow: inset 2px 0 0 var(--gltw-tone);
+  clip-path: var(--gltw-clip-xs);
+}
+.gltw-root .gltw-flag[data-type="area50"] { --gltw-tone: var(--gltw-ember); }
+.gltw-root .gltw-flag[data-type="crit25"] { --gltw-tone: var(--gltw-amber); }
+.gltw-root .gltw-flag[data-type="affliction"] { --gltw-tone: var(--gltw-info); }
+.gltw-root .gltw-flag b { font: 600 var(--gl-is-t-meta)/1.1 var(--gltw-font); color: var(--gltw-tone); }
+.gltw-root .gltw-flag small { font-size: var(--gl-is-t-meta); color: var(--gltw-dim); }
+
+/* The action dock under the encounter. */
+.gltw-root .gltw-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.gltw-root .gltw-act-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--gltw-ink-1);
+  border: 1px solid var(--gltw-rule-strong);
+  clip-path: var(--gltw-clip);
+}
+.gltw-root .gltw-act-group.is-wide { flex: 1 1 100%; box-shadow: inset 3px 0 0 var(--gltw-amber); }
+.gltw-root .gltw-dc { font-size: var(--gl-is-t-lead); font-weight: 700; color: var(--gltw-amber); padding: 0 4px; }
+.gltw-root .gltw-apex-list { display: flex; flex-direction: column; gap: 4px; }
+.gltw-root .gltw-apex {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--gltw-rule);
+}
+.gltw-root .gltw-apex:last-child { border-bottom: 0; }
+.gltw-root .gltw-queued {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--gltw-amber);
+}
+
+/* ── Convert & Troops ────────────────────────────────────────────────────── */
+
+.gltw-root .gltw-count {
+  padding: 4px 7px;
+  font-size: var(--gl-is-t-meta);
+  color: var(--gltw-dim);
+  background: var(--gltw-ink-3);
+  clip-path: var(--gltw-clip-xs);
+}
+.gltw-root .gltw-form { display: grid; gap: 8px 10px; }
+.gltw-root .gltw-form-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.gltw-root .gltw-form { align-items: end; }
+.gltw-root .gltw-form-3 { grid-template-columns: minmax(0, 1fr) 96px; }
+.gltw-root .gltw-field.is-span { grid-column: 1 / -1; }
+.gltw-root .gltw-form-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.gltw-root .gltw-out {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--gltw-ink-0);
+  border: 1px solid var(--gltw-rule);
+  box-shadow: inset 3px 0 0 var(--gltw-info);
+  clip-path: var(--gltw-clip-sm);
+}
+.gltw-root .gltw-out-head { display: flex; align-items: center; gap: 8px; }
+.gltw-root .gltw-branch {
+  padding: 3px 6px;
+  font-size: var(--gl-is-t-meta);
+  font-weight: 700;
+  color: var(--gltw-on-slab);
+  background: var(--gltw-info);
+  clip-path: var(--gltw-clip-xs);
+}
+.gltw-root .gltw-scalar { margin-left: auto; font-size: var(--gl-is-t-body); color: var(--gltw-dim); }
+.gltw-root .gltw-formula {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+.gltw-root .gltw-formula-raw { font-size: var(--gl-is-t-lead); color: var(--gltw-faint); }
+.gltw-root .gltw-formula > i { color: var(--gltw-faint); }
+.gltw-root .gltw-formula > b { font-size: var(--gl-is-t-display); font-weight: 700; line-height: 1.05; color: var(--gltw-paper); }
+
+.gltw-root .gltw-troopbar {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  height: 10px;
+}
+.gltw-root .gltw-troopbar > span { flex: 1 1 0; background: color-mix(in oklab, var(--gltw-info) 55%, var(--gltw-ink-4)); }
+.gltw-root .gltw-troopbar > span:first-child { background: var(--gltw-info); }
+.gltw-root .gltw-mark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: calc(var(--gltw-at) * 100%);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--gltw-text);
+  box-shadow: 0 0 0 1px var(--gltw-ink-0);
+}
+.gltw-root .gltw-volley { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--gltw-rule); }
+.gltw-root .gltw-dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 12px; align-items: baseline; }
+.gltw-root .gltw-dl dt { font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--gltw-faint); }
+.gltw-root .gltw-dl dd { display: flex; align-items: baseline; gap: 8px; }
+.gltw-root .gltw-dl dd b { font-size: var(--gl-is-t-title); font-weight: 700; color: var(--gltw-paper); }
+.gltw-root .gltw-dl dd small { font-size: var(--gl-is-t-meta); color: var(--gltw-faint); }
+.gltw-root .gltw-econ { display: flex; flex-direction: column; gap: 10px; }
+
+/* ── Camp & Clock ────────────────────────────────────────────────────────── */
+
+.gltw-root .gltw-clock {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  gap: 18px;
+  padding: 10px 12px;
+  background: var(--gltw-ink-0);
+  border: 1px solid var(--gltw-rule);
+  clip-path: var(--gltw-clip-sm);
+}
+.gltw-root .gltw-clock .gltw-big { font-size: var(--gl-is-t-display); }
+.gltw-root .gltw-hour { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.gltw-root .gltw-ticks { display: flex; gap: 3px; }
+.gltw-root .gltw-tick {
+  width: 18px;
+  height: 18px;
+  background: var(--gltw-ink-3);
+  border: 1px solid var(--gltw-rule-strong);
+  clip-path: var(--gltw-clip-xs);
+  transition: background-color var(--gl-d-brisk) var(--gl-ease);
+}
+.gltw-root .gltw-tick.is-on { background: var(--gltw-paper); border-color: var(--gltw-paper); }
+
+.gltw-root .gltw-die {
+  --gltw-tone: var(--gltw-green);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 6px;
+  background: color-mix(in oklab, var(--gltw-tone) 9%, var(--gltw-ink-2));
+  box-shadow: inset 2px 0 0 var(--gltw-tone);
+}
+.gltw-root .gltw-die[data-outcome="encounter"] { --gltw-tone: var(--gltw-red); }
+.gltw-root .gltw-die[data-outcome="complication"] { --gltw-tone: var(--gltw-amber); }
+.gltw-root .gltw-die.is-idle { --gltw-tone: var(--gltw-steel); }
+.gltw-root .gltw-die > b {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  font-size: var(--gl-is-t-title);
+  font-weight: 700;
+  color: var(--gltw-on-slab);
+  background: var(--gltw-tone);
+  clip-path: var(--gltw-clip-sm);
+}
+.gltw-root .gltw-die > span { font-size: var(--gl-is-t-body); color: var(--gltw-paper); }
+.gltw-root .gltw-die.is-idle > span { color: var(--gltw-dim); }
+
+.gltw-root .gltw-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+.gltw-root .gltw-steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 7px;
+  background: var(--gltw-ink-3);
+  clip-path: var(--gltw-clip-xs);
+}
+.gltw-root .gltw-steps b { font-size: var(--gl-is-t-meta); color: var(--gltw-green); }
+.gltw-root .gltw-steps span { font-size: var(--gl-is-t-meta); line-height: 1.3; color: var(--gltw-dim); }
+.gltw-root .gltw-rest-pc { grid-template-columns: minmax(0, 1fr) auto auto; }
+
+.gltw-root .gltw-rank { display: inline-flex; align-items: center; gap: 8px; }
+.gltw-root .gltw-rankbar {
+  display: inline-block;
+  width: 28px;
+  height: 4px;
+  background: linear-gradient(90deg, var(--gltw-paper) calc(var(--gltw-fill) * 100%), var(--gltw-ink-4) 0);
+}
+.gltw-root .gltw-ladder td.gltw-r b { color: var(--gltw-paper); }
+
+/* ── Chase Retreat ───────────────────────────────────────────────────────── */
+
+.gltw-root .gltw-chase-idle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 12px;
+  text-align: center;
+}
+.gltw-root .gltw-chase-idle > i { font-size: var(--gl-is-t-display); color: var(--gltw-faint); }
+.gltw-root .gltw-chase-idle p { max-width: 420px; font-size: var(--gl-is-t-body); line-height: 1.45; color: var(--gltw-dim); }
+.gltw-root .gltw-chase-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 18px;
+  padding: 10px 12px;
+  background: var(--gltw-ink-0);
+  border: 1px solid var(--gltw-rule);
+  clip-path: var(--gltw-clip-sm);
+}
+.gltw-root .gltw-rounds { display: flex; gap: 3px; }
+.gltw-root .gltw-round {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-style: normal;
+  border: 1px solid var(--gltw-rule-strong);
+  clip-path: var(--gltw-clip-xs);
+  color: var(--gltw-faint);
+}
+.gltw-root .gltw-round b { font-size: var(--gl-is-t-lead); }
+.gltw-root .gltw-round.is-past { background: var(--gltw-ink-4); color: var(--gltw-dim); }
+.gltw-root .gltw-round.is-now { background: var(--gltw-paper); border-color: var(--gltw-paper); color: var(--gltw-on-slab); }
+.gltw-root .gltw-quota { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.gltw-root .gltw-quota-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.gltw-root .gltw-quota-top b { font-size: var(--gl-is-t-display); font-weight: 700; line-height: 1; }
+.gltw-root .gltw-quota-top small { font-size: var(--gl-is-t-lead); color: var(--gltw-faint); }
+.gltw-root .gltw-cells { display: flex; gap: 3px; height: 10px; }
+.gltw-root .gltw-cell { flex: 1 1 0; background: var(--gltw-ink-4); transition: background-color var(--gl-d-brisk) var(--gl-ease); }
+.gltw-root .gltw-cell.is-on { background: var(--gltw-info); }
+.gltw-root .gltw-cells.is-met .gltw-cell.is-on { background: var(--gltw-green); }
+
+.gltw-root .gltw-runners { display: flex; flex-direction: column; gap: 4px; }
+.gltw-root .gltw-runner {
+  --gltw-tone: var(--gltw-info);
+  display: grid;
+  grid-template-columns: minmax(96px, 0.7fr) auto minmax(0, 2fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 10px;
+  background: var(--gltw-ink-2);
+  box-shadow: inset 2px 0 0 var(--gltw-tone);
+  clip-path: var(--gltw-clip-xs);
+}
+.gltw-root .gltw-runner[data-state="acted"] { --gltw-tone: var(--gltw-steel); }
+.gltw-root .gltw-runner[data-state="acted"] .gltw-li-name { color: var(--gltw-dim); }
+.gltw-root .gltw-runner[data-state="downed"] { --gltw-tone: var(--gltw-red); background: color-mix(in oklab, var(--gltw-red) 8%, var(--gltw-ink-2)); }
+.gltw-root .gltw-runner[data-state="carried"] { --gltw-tone: var(--gltw-amber); }
+.gltw-root .gltw-runner .gltw-bar { justify-content: flex-end; }
+.gltw-root .gltw-runner .gltw-btn { height: 24px; padding: 0 9px; font-size: var(--gl-is-t-meta); }
+.gltw-root .gltw-state {
+  padding: 3px 7px;
+  font: 700 var(--gl-is-t-meta)/1 var(--gltw-font);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gltw-tone);
+  background: color-mix(in oklab, var(--gltw-tone) 14%, var(--gltw-ink-3));
+  clip-path: var(--gltw-clip-xs);
+}
+.gltw-root .gltw-footbar { padding-top: 10px; border-top: 1px solid var(--gltw-rule); }
+
+/* ── Setup & Undo ────────────────────────────────────────────────────────── */
+
+.gltw-root .gltw-status {
+  padding: 4px 8px;
+  font: 700 var(--gl-is-t-meta)/1 var(--gltw-font);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gltw-on-slab);
+  background: var(--gltw-tone);
+  clip-path: var(--gltw-clip-xs);
+}
+.gltw-root .gltw-setup-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+}
+.gltw-root .gltw-setup-row b { font-size: var(--gl-is-t-lead); font-weight: 700; }
+.gltw-root .gltw-setup-row .gltw-note { margin-top: 3px; }
+.gltw-root .gltw-mods { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
+.gltw-root .gltw-mods li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  background: var(--gltw-ink-3);
+  box-shadow: inset 0 -2px 0 var(--gltw-green);
+  clip-path: var(--gltw-clip-xs);
+}
+.gltw-root .gltw-mods li.is-bad { box-shadow: inset 0 -2px 0 var(--gltw-red); }
+.gltw-root .gltw-mods span { font-size: var(--gl-is-t-meta); color: var(--gltw-faint); }
+.gltw-root .gltw-mods b { font-size: var(--gl-is-t-title); font-weight: 700; }
+.gltw-root .gltw-mods i { color: var(--gltw-green); }
+.gltw-root .gltw-mods small { font-size: var(--gl-is-t-meta); color: var(--gltw-red); }
+.gltw-root .gltw-okline { display: flex; align-items: center; gap: 8px; font-size: var(--gl-is-t-body); color: var(--gltw-dim); }
+.gltw-root .gltw-okline i { color: var(--gltw-green); }
+.gltw-root .gltw-dials { display: flex; flex-direction: column; }
+.gltw-root .gltw-dials li { padding: 7px 0; border-bottom: 1px solid var(--gltw-rule); }
+.gltw-root .gltw-dials li:last-child { border-bottom: 0; }
+.gltw-root .gltw-dials input { margin-top: 1px; }
+.gltw-root .gltw-events { display: flex; flex-direction: column; max-height: 420px; overflow-y: auto; }
+.gltw-root .gltw-event {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "what btn" "meta btn";
+  align-items: center;
+  gap: 4px 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--gltw-rule);
+}
+.gltw-root .gltw-event:last-child { border-bottom: 0; }
+.gltw-root .gltw-event > .gltw-li-name { grid-area: what; }
+.gltw-root .gltw-event-meta { grid-area: meta; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.gltw-root .gltw-when { font-size: var(--gl-is-t-meta); color: var(--gltw-faint); white-space: nowrap; }
+.gltw-root .gltw-event > .gltw-btn { grid-area: btn; }
+
+/* ── Sheet panels ────────────────────────────────────────────────────────── */
+
+.gltw-root.gltw-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 10px 12px 12px;
+  background: var(--gltw-ink-1);
+  border: 1px solid var(--gltw-rule-strong);
+  box-shadow: inset 3px 0 0 var(--gltw-tone);
+  clip-path: var(--gltw-clip);
+  font-size: var(--gl-is-t-body);
+}
+.gltw-panel .gltw-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--gltw-rule);
+}
+.gltw-panel .gltw-panel-head .gltw-eyebrow { color: var(--gltw-paper); margin-right: auto; }
+.gltw-panel .gltw-panel-head .gltw-eyebrow i { color: var(--gltw-tone); }
+.gltw-panel .gltw-armor {
+  --gltw-tone: var(--gltw-info);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  font: 600 var(--gl-is-t-meta)/1.1 var(--gltw-font);
+  color: var(--gltw-paper);
+  background: color-mix(in oklab, var(--gltw-tone) 14%, var(--gltw-ink-3));
+  box-shadow: inset 2px 0 0 var(--gltw-tone);
+  clip-path: var(--gltw-clip-xs);
+}
+.gltw-panel .gltw-armor i { color: var(--gltw-tone); }
+.gltw-panel .gltw-armor b { color: var(--gltw-tone); }
+.gltw-panel .gltw-armor[data-weight="light"] { --gltw-tone: var(--gltw-green); }
+.gltw-panel .gltw-armor[data-weight="medium"] { --gltw-tone: var(--gltw-amber); }
+.gltw-panel .gltw-armor[data-weight="heavy"] { --gltw-tone: var(--gltw-steel); }
+
+.gltw-panel .gltw-pc-grid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+.gltw-panel .gltw-pc-trauma { display: flex; flex-direction: column; gap: 7px; }
+.gltw-panel .gltw-pc-trauma .gltw-big { color: var(--gltw-tone); }
+.gltw-panel .gltw-pc-hp { display: flex; flex-direction: column; gap: 7px; min-width: 0; padding-top: 2px; }
+.gltw-panel .gltw-hp-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.gltw-panel .gltw-pc-stats { grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* Trauma pips: five slabs, the last three are the penalty zone. */
+.gltw-root .gltw-pips { display: inline-flex; align-items: center; gap: 3px; }
+.gltw-root .gltw-pip {
+  width: 14px;
+  height: 14px;
+  background: var(--gltw-ink-4);
+  border: 1px solid var(--gltw-rule-strong);
+  clip-path: var(--gltw-clip-xs);
+  transition: background-color var(--gl-d-brisk) var(--gl-ease);
+}
+.gltw-root .gltw-pip.is-zone { border-color: color-mix(in oklab, var(--gltw-ember) 45%, var(--gltw-ink-4)); }
+.gltw-root .gltw-pip.is-zone:nth-child(3) { margin-left: 4px; }
+.gltw-root .gltw-pip.is-on { background: var(--gltw-tone); border-color: var(--gltw-tone); }
+.gltw-root .gltw-pips.is-small .gltw-pip { width: 9px; height: 9px; }
+.gltw-root .gltw-pips.is-small .gltw-pip.is-zone:nth-child(3) { margin-left: 3px; }
+
+/* Recoverable ceiling meter: HP fill, the ceiling, Trauma's lost band, Drained's. */
+.gltw-root .gltw-hpbar {
+  position: relative;
+  height: 10px;
+  background: var(--gltw-ink-3);
+  overflow: hidden;
+}
+.gltw-root .gltw-hpbar > i { position: absolute; top: 0; bottom: 0; }
+.gltw-root .gltw-hp-fill {
+  left: 0;
+  width: calc(var(--gltw-hp) * 100%);
+  background: var(--gltw-green);
+  transition: width var(--gl-d-swift) var(--gl-ease);
+}
+.gltw-root .gltw-hp-lost {
+  left: calc(var(--gltw-ceil) * 100%);
+  right: calc((1 - var(--gltw-drain)) * 100%);
+  background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--gltw-tone) 62%, transparent) 0 2px, transparent 2px 5px);
+}
+.gltw-root .gltw-hp-drain {
+  left: calc(var(--gltw-drain) * 100%);
+  right: 0;
+  background: repeating-linear-gradient(45deg, color-mix(in oklab, var(--gltw-info) 50%, transparent) 0 2px, transparent 2px 5px);
+}
+.gltw-root .gltw-hp-ceil {
+  left: calc(var(--gltw-ceil) * 100%);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--gltw-text);
+}
+
+.gltw-panel .gltw-panel-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--gltw-rule);
+}
+.gltw-panel .gltw-panel-foot .gltw-btn { height: 24px; padding: 0 9px; font-size: var(--gl-is-t-meta); }
+.gltw-panel .gltw-panel-foot select { height: 24px; font-size: var(--gl-is-t-meta); }
+
+/* NPC / Hazard */
+.gltw-panel .gltw-conv {
+  --gltw-tone: var(--gltw-steel);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  font: 700 var(--gl-is-t-meta)/1.1 var(--gltw-font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gltw-tone);
+  background: color-mix(in oklab, var(--gltw-tone) 14%, var(--gltw-ink-3));
+  clip-path: var(--gltw-clip-xs);
+}
+.gltw-panel .gltw-conv[data-state="converted"] { --gltw-tone: var(--gltw-green); }
+.gltw-panel .gltw-npc-conv .gltw-btn { height: 24px; padding: 0 9px; font-size: var(--gl-is-t-meta); }
+.gltw-panel .gltw-apex-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 10px;
+  background: var(--gltw-ink-2);
+  clip-path: var(--gltw-clip-xs);
+}
+.gltw-panel.is-apex .gltw-apex-block { box-shadow: inset 2px 0 0 var(--gltw-amber); }
+.gltw-panel .gltw-apex-toggle b { color: var(--gltw-paper); }
+.gltw-panel .gltw-apex-block .gltw-btn { height: 24px; padding: 0 9px; font-size: var(--gl-is-t-meta); }
+.gltw-root .gltw-queued-slab {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: color-mix(in oklab, var(--gltw-amber) 12%, var(--gltw-ink-3));
+  box-shadow: inset 2px 0 0 var(--gltw-amber);
+}
+.gltw-root .gltw-queued-slab > i { font-size: var(--gl-is-t-title); color: var(--gltw-amber); animation: gltw-beacon var(--gl-d-slow) var(--gl-ease-inout) infinite alternate; }
+.gltw-root .gltw-queued-slab > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.gltw-root .gltw-queued-slab .gltw-eyebrow { color: var(--gltw-amber); }
+.gltw-root .gltw-queued-slab b { font-size: var(--gl-is-t-lead); font-weight: 700; }
+.gltw-root .gltw-queued-slab small { font-size: var(--gl-is-t-meta); color: var(--gltw-dim); }
+
+.gltw-root .gltw-parts { display: flex; flex-direction: column; gap: 6px; }
+.gltw-root .gltw-part {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--gltw-ink-2);
+  box-shadow: inset 2px 0 0 var(--gltw-ember);
+  clip-path: var(--gltw-clip-xs);
+}
+.gltw-root .gltw-part-id { display: flex; align-items: center; gap: 8px; }
+.gltw-root .gltw-part-id > i { color: var(--gltw-ember); }
+.gltw-root .gltw-part-id .gltw-li-name { margin-right: auto; }
+.gltw-root .gltw-partbar { position: relative; height: 6px; background: var(--gltw-ink-4); overflow: hidden; }
+.gltw-root .gltw-partbar > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--gltw-fill) * 100%);
+  background: var(--gltw-ember);
+  transition: width var(--gl-d-swift) var(--gl-ease);
+}
+.gltw-root .gltw-part-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gltw-root .gltw-effect { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; font-size: var(--gl-is-t-meta); color: var(--gltw-dim); }
+.gltw-root .gltw-part.is-broken { box-shadow: inset 2px 0 0 var(--gltw-red); background: color-mix(in oklab, var(--gltw-red) 8%, var(--gltw-ink-2)); }
+.gltw-root .gltw-part.is-broken .gltw-part-id > i,
+.gltw-root .gltw-part.is-broken .gltw-effect { color: var(--gltw-red); }
+.gltw-root .gltw-part.is-broken .gltw-partbar > i { background: var(--gltw-red); }
+.gltw-root .gltw-part .gltw-btn { height: 24px; padding: 0 9px; font-size: var(--gl-is-t-meta); }
+.gltw-root .gltw-part .gltw-num { height: 24px; }
+.gltw-root .gltw-stamp {
+  display: inline-block;
+  padding: 3px 8px;
+  font: 800 var(--gl-is-t-meta)/1 var(--gltw-font);
+  letter-spacing: 0.18em;
+  color: var(--gltw-red);
+  border: 2px solid var(--gltw-red);
+  rotate: -4deg;
+}
+
+/* ── The Threat strip (combat tracker) ───────────────────────────────────── */
+
+.gltw-root.gltw-strip { margin: 4px 6px; }
+.gltw-strip .gltw-strip-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  width: 100%;
+  padding: 7px 10px 8px;
+  background: var(--gltw-ink-1);
+  border: 1px solid var(--gltw-rule-strong);
+  box-shadow: inset 3px 0 0 var(--gltw-tone);
+  clip-path: var(--gltw-clip-sm);
+  text-align: left;
+}
+.gltw-strip .gltw-strip-btn:hover { background: var(--gltw-ink-3); }
+.gltw-strip .gltw-strip-top { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.gltw-strip .gltw-strip-top > i { color: var(--gltw-tone); }
+.gltw-strip .gltw-strip-pct { font-size: var(--gl-is-t-lead); font-weight: 700; color: var(--gltw-tone); }
+.gltw-strip .gltw-pill { padding: 3px 6px; }
+.gltw-strip .gltw-strip-pr { font-size: var(--gl-is-t-meta); color: var(--gltw-dim); }
+.gltw-strip .gltw-strip-pr b { color: var(--gltw-paper); }
+.gltw-root .gltw-beacon { animation: gltw-beacon var(--gl-d-slow) var(--gl-ease-inout) infinite alternate; }
+
+@keyframes gltw-beacon {
+  from { opacity: 1; }
+  to { opacity: 0.45; }
+}
+
+/* ── Chat cards ──────────────────────────────────────────────────────────── */
+
+.gltw-root.gltw-card {
+  position: relative;
+  background: var(--gltw-ink-1);
+  border: 1px solid var(--gltw-rule-strong);
+  box-shadow: inset 3px 0 0 var(--gltw-tone);
+  clip-path: var(--gltw-clip);
+  font-size: var(--gl-is-t-body);
+}
+.gltw-card .gltw-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin: 0;
+  gap: 8px;
+  padding: 7px 10px 7px 12px;
+  font: 700 var(--gl-is-t-meta)/1.1 var(--gltw-font);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gltw-paper);
+  background:
+    linear-gradient(90deg, color-mix(in oklab, var(--gltw-tone) 18%, transparent), transparent 70%),
+    var(--gltw-ink-3);
+  border-bottom: 1px solid var(--gltw-rule);
+}
+.gltw-card .gltw-card-head i { color: var(--gltw-tone); }
+.gltw-card .gltw-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px 10px 12px;
+}
+.gltw-card .gltw-card-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.gltw-card .gltw-card-name { font-size: var(--gl-is-t-title); font-weight: 700; line-height: 1.15; color: var(--gltw-paper); }
+.gltw-card .gltw-card-name.is-struck { color: var(--gltw-dim); text-decoration: line-through; text-decoration-color: var(--gltw-faint); }
+.gltw-card .gltw-card-meter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gltw-card .gltw-card-meter > b { font-size: var(--gl-is-t-lead); font-weight: 700; color: var(--gltw-paper); }
+.gltw-card .gltw-chip {
+  padding: 3px 6px;
+  font-size: var(--gl-is-t-meta);
+  font-weight: 600;
+  color: var(--gltw-dim);
+  background: var(--gltw-ink-4);
+  clip-path: var(--gltw-clip-xs);
+}
+.gltw-card .gltw-card-line { font-size: var(--gl-is-t-body); line-height: 1.45; color: var(--gltw-paper); }
+.gltw-card .gltw-card-line.is-bad { color: var(--gltw-red); font-weight: 600; }
+.gltw-card .gltw-card-small { font-size: var(--gl-is-t-meta); line-height: 1.4; color: var(--gltw-dim); }
+.gltw-card .gltw-card-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
+.gltw-card .gltw-btn { height: 24px; padding: 0 9px; font-size: var(--gl-is-t-meta); }
+.gltw-card .gltw-card-rows { display: flex; flex-direction: column; }
+.gltw-card .gltw-card-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--gltw-rule);
+}
+.gltw-card .gltw-card-row:last-child { border-bottom: 0; }
+.gltw-card .gltw-card-row > b { font-size: var(--gl-is-t-lead); color: var(--gltw-green); }
+.gltw-card .gltw-card-row > small { grid-column: 1 / -1; font-size: var(--gl-is-t-meta); color: var(--gltw-faint); }
+.gltw-card .gltw-card-who { font-size: var(--gl-is-t-lead); font-weight: 600; color: var(--gltw-paper); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gltw-card .gltw-card-effect {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  font-size: var(--gl-is-t-body);
+  color: var(--gltw-paper);
+  background: var(--gltw-ink-3);
+}
+.gltw-card .gltw-card-effect i { color: var(--gltw-tone); }
+.gltw-card .gltw-card-formula {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 9px;
+  background: var(--gltw-ink-0);
+  border: 1px solid var(--gltw-rule);
+}
+.gltw-card .gltw-card-formula span { font: 600 var(--gl-is-t-meta)/1 var(--gltw-font); letter-spacing: 0.14em; text-transform: uppercase; color: var(--gltw-faint); }
+.gltw-card .gltw-card-formula b { font-size: var(--gl-is-t-display); font-weight: 700; line-height: 1; color: var(--gltw-tone); }
+.gltw-card .gltw-card-countdown { display: flex; align-items: center; gap: 7px; font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--gltw-amber); }
+.gltw-card .gltw-card-countdown i { animation: gltw-beacon var(--gl-d-slow) var(--gl-ease-inout) infinite alternate; }
+.gltw-card .gltw-card-dc { display: flex; align-items: baseline; gap: 8px; }
+.gltw-card .gltw-card-dc > span { font: 600 var(--gl-is-t-meta)/1 var(--gltw-font); letter-spacing: 0.14em; text-transform: uppercase; color: var(--gltw-faint); }
+.gltw-card .gltw-card-dc > b { font-size: var(--gl-is-t-display); font-weight: 700; line-height: 1; color: var(--gltw-tone); }
+.gltw-card .gltw-card-dc > small { font-size: var(--gl-is-t-meta); color: var(--gltw-dim); }
+.gltw-card .gltw-card-check { font-size: var(--gl-is-t-body); }
+.gltw-card .gltw-card-list { display: flex; flex-direction: column; gap: 2px; }
+.gltw-card .gltw-card-list li { position: relative; padding-left: 12px; font-size: var(--gl-is-t-meta); color: var(--gltw-dim); }
+.gltw-card .gltw-card-list li::before { content: "—"; position: absolute; left: 0; color: var(--gltw-faint); }
+
+/* The setup prompt and the XP confirm (Foundry DialogV2: only the body is ours). */
+.gltw-dialog-frame .gltw-dialog-note p { margin: 0 0 8px; font-size: var(--gl-is-t-body); line-height: 1.45; }
+
+/* ── Narrow windows ──────────────────────────────────────────────────────── */
+
+@container (max-width: 700px) {
+  .gltw-window :is(.gltw-grid-enc, .gltw-grid-2) { grid-template-columns: minmax(0, 1fr); }
+  .gltw-root .gltw-verdict-main { grid-template-columns: auto minmax(0, 1fr); }
+  .gltw-root .gltw-verdict-pr { grid-column: 1 / -1; }
+  .gltw-root .gltw-mods { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

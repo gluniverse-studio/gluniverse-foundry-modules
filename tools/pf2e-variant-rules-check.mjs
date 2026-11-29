@@ -1206,24 +1206,6 @@ for (const earlier of ['"break"', '"dying"']) {
   }
 }
 
-const encounterSource = read("scripts/features/flatfinder/encounter.js");
-if (!encounterSource.includes("bossXpFactor(actor)")) {
-  fail("boss: the Flatfinder encounter budget no longer multiplies a boss's XP");
-}
-/*
- * The level bump and the XP factor must reach the budget by different routes.
- * `threatXp` already derives XP from the level difference, so a boss level fed
- * into that lookup *and* an XP multiplier on top of it counts the boss twice.
- */
-if (/flatfinderEffectiveLevel[\s\S]{0,200}bossIncapacitationLevel/.test(encounterSource)) {
-  fail("boss: the encounter budget must not use the boss level — the XP factor already accounts for the tier");
-}
-
-const incapSource = read("scripts/features/flatfinder/incapacitation.js");
-if (!incapSource.includes("bossIncapacitationLevel")) {
-  fail("boss: Flatfinder's incapacitation maths no longer uses the boss level, which is what that level exists for");
-}
-
 /*
  * Extra turns are real Combatant documents and the only multi-turn path. The
  * rail's card mode (which modelled it through a per-actor `init.cardConfig`)

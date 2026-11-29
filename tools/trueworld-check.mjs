@@ -1,0 +1,1845 @@
+#!/usr/bin/env node
+/**
+ * Trueworld PF2e v2.0 — comprehensive verification & contract suite.
+ *
+ *   node tools/trueworld-check.mjs
+ *
+ * Covers:
+ *   1. All 24 Golden-File vectors (GV-01 through GV-24) exact against shipped rules.mjs
+ *   2. All 27 calibration rows (Lv -1..25*): PR, C_gp, S_mob <= S_spell invariant, economy monotonicity
+ *   3. Idempotent NPC & Hazard conversion/revert, Lv <= 1 raw preservation, Elite/Weak
+ *   4. Pre-Transform Medium Buffer + Guardian non-double-dip + 50% Severe Blow + Trauma-Doomed + Drained 0-HP guard
+ *   5. Summoner/Eidolon shared-pool AoE tie-break (normal, reversed, tied)
+ *   6. Canonical 4-Step Overnight Rest, Chase Retreat states, Solo Cap/Apex/Parts, Troops
+ *   7. Deterministic v1 Snapshot Undo (50-event cap, external-edit stateRev guard, downstream notice)
+ *   8. Check.roll wrapper (Scoped Assurance & Tier-Gated Incapacitation)
+ *   9. CSS Ink-and-Signal contract, i18n key resolution, view XSS escaping, purity & module.json
+ */
+
+import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const FEATURE = "scripts/features/trueworld";
+const read = (p) => readFileSync(join(ROOT, p), "utf8").replace(/\r\n/g, "\n");
+const json = (p) => JSON.parse(read(p));
+const imp = (p) => import(pathToFileURL(join(ROOT, p)).href);
+
+const problems = [];
+let checks = 0;
+const fail = (msg) => problems.push(msg);
+const ok = (id, cond, msg = "") => {
+  checks += 1;
+  if (!cond) fail(`${id}${msg ? `: ${msg}` : ""}`);
+};
+const same = (id, got, want) => {
+  checks += 1;
+  if (String(got) !== String(want)) fail(`${id}: got ${got}, want ${want}`);
+};
+
+/* ── Stub Foundry world for glue checks ──────────────────────────────────── */
+
+const SUITE = "gluniverse-foundry-modules";
+const settingsStore = new Map();
+const pf2eSettings = new Map([
+  ["proficiencyVariant", true],
+  ["proficiencyUntrainedModifier", -2],
+  ["proficiencyTrainedModifier", 2],
+  ["proficiencyExpertModifier", 4],
+  ["proficiencyMasterModifier", 6],
+  ["proficiencyLegendaryModifier", 8],
+]);
+globalThis.game = {
+  user: { id: "gm", isGM: true, isActiveGM: true },
+  users: { activeGM: { id: "gm" }, filter: () => [{ id: "gm", isGM: true, active: true }] },
+  settings: {
+    get(scope, key) {
+      if (scope === "pf2e") return pf2eSettings.get(key);
+      return settingsStore.get(key);
+    },
+    async set(scope, key, value) {
+      if (scope === "pf2e") pf2eSettings.set(key, value);
+      else settingsStore.set(key, value);
+      return value;
+    },
+    register(scope, key, def) {
+      if (scope !== SUITE) fail(`setting registered under wrong scope: ${scope}`);
+      settingsStore.set(key, def.default);
+    },
+  },
+  i18n: { localize: (k) => k, format: (k, d) => `${k}${JSON.stringify(d)}` },
+  actors: { contents: [], get: () => null },
+  messages: { get: () => null },
+  combat: null,
+  combats: { viewed: null },
+  modules: { get: () => null },
+};
+globalThis.ui = { notifications: { info() {}, warn() {}, error() {} } };
+
+const C = await imp(`${FEATURE}/constants.mjs`);
+const R = await imp(`${FEATURE}/rules.mjs`);
+const S = await imp(`${FEATURE}/settings.mjs`);
+const Checks = await imp(`${FEATURE}/checks.mjs`);
+const V = await imp(`${FEATURE}/view.mjs`);
+const Actors = await imp(`${FEATURE}/actors.mjs`);
+const Damage = await imp(`${FEATURE}/damage.mjs`);
+const Combat = await imp(`${FEATURE}/combat.mjs`);
+await imp(`${FEATURE}/chat.mjs`);
+const Setup = await imp(`${FEATURE}/setup.mjs`);
+const App = await imp(`${FEATURE}/app.mjs`);
+await imp(`${FEATURE}/panel.mjs`);
+const Index = await imp(`${FEATURE}/index.mjs`);
+
+S.registerSettings();
+
+/* ═══ 1. All 24 Golden-File Vectors (GV-01 .. GV-24) ═══════════════════════ */
+
+// GV-01: Spell Curve S_spell = (2R+3)/(3R+2)
+same("GV-01 R1 2d6", R.convertDamage({ branchHint: "pcSpell", rank: 1, formula: "2d6" }).formula, "2d6");
+same("GV-01 R2 4d6", R.convertDamage({ branchHint: "pcSpell", rank: 2, formula: "4d6" }).formula, "4d6");
+same("GV-01 R3 6d6", R.convertDamage({ branchHint: "pcSpell", rank: 3, formula: "6d6" }).formula, "5d6");
+same("GV-01 R5 10d6", R.convertDamage({ branchHint: "pcSpell", rank: 5, formula: "10d6" }).formula, "8d6");
+same("GV-01 R10 20d6", R.convertDamage({ branchHint: "pcSpell", rank: 10, formula: "20d6" }).formula, "14d6");
+
+// GV-02: Multi-Type Cataclysm (R10, 5 distinct 3d10 types)
+{
+  const res = R.convertDamage({
+    branchHint: "pcSpell",
+    rank: 10,
+    instances: ["acid", "bludgeoning", "cold", "electricity", "fire"].map((type) => ({ formula: "3d10", type })),
+  });
+  same("GV-02 instance count", res.instances.length, 5);
+  ok("GV-02 all 2d10", res.instances.every((i) => i.formula === "2d10"), JSON.stringify(res.instances));
+}
+
+// GV-03: Dual-Purpose Heal (R3, Branch 1 Override)
+same("GV-03 Heal 2A Living", R.convertDamage({ branchHint: "override", overrideKey: "heal", rank: 3, actions: 2, mode: "healing" }).formula, "1d8+2d6+10");
+same("GV-03 Heal Undead Dmg", R.convertDamage({ branchHint: "override", overrideKey: "heal", rank: 3, actions: 2, mode: "damage" }).formula, "1d8+2d6");
+
+// GV-04: Wall of Stone (R5, Lv 10, Branch 6)
+{
+  const w = R.convertDamage({ branchHint: "wall", rank: 5, wallHp: 50, wallHardness: 14 });
+  same("GV-04 Wall HP", w.hp, 26);
+  same("GV-04 Wall Hardness", w.hardness, 8);
+}
+
+// GV-05: Lv 10 Young Dragon Breath (11d6, Branch 3)
+same("GV-05 Dragon Breath", R.convertDamage({ branchHint: "mobArea", level: 10, formula: "11d6" }).formula, "6d6");
+
+// GV-06: Lv 10 Mixed Area (2d6+10, Branch 3)
+same("GV-06 Mixed Area", R.convertDamage({ branchHint: "mobArea", level: 10, formula: "2d6+10" }).formula, "1d6+6");
+
+// GV-07: Lv 10 Multi-Die Area (2d6+2d10, Branch 3)
+same("GV-07 Multi-Die Area", R.convertDamage({ branchHint: "mobArea", level: 10, formula: "2d6+2d10" }).formula, "1d6+1d10");
+
+// GV-08: Lv 10 Mixed Strike (2d8+9 P + 2d6 F + 1d6 persist, Branch 4)
+{
+  const st = R.convertDamage({
+    branchHint: "mobStrike",
+    level: 10,
+    instances: [
+      { formula: "2d8+9", type: "piercing" },
+      { formula: "2d6", type: "fire" },
+      { formula: "1d6", type: "bleed", persistent: true },
+    ],
+  });
+  same("GV-08 primary", st.instances[0].formula, "1d8+6");
+  same("GV-08 fire", st.instances[1].formula, "1d6");
+  same("GV-08 persist", st.instances[2].formula, "2");
+}
+
+// GV-09: Lv 10 Multi-Die Same-Type Strike (4d4+1d12, Branch 4)
+same("GV-09 Multi-Die Same-Type", R.convertDamage({ branchHint: "mobStrike", level: 10, formula: "4d4+1d12" }).formula, "2d4+4");
+
+// GV-10: Small-Die Nearest Step-Down (Branch 4)
+same("GV-10 Lv5 1d6", R.convertDamage({ branchHint: "mobStrike", level: 5, formula: "1d6" }).formula, "1d4");
+same("GV-10 T=3.2 d8", R.resynthStrike(3.2, 8), "1d6");
+same("GV-10 Lv10 1d6", R.convertDamage({ branchHint: "mobStrike", level: 10, formula: "1d6" }).formula, "2");
+
+// GV-11: Lv 20 Flat Area Death Burst (50 flat, Branch 3)
+same("GV-11 Flat Area", R.convertDamage({ branchHint: "mobArea", level: 20, formula: "50" }).formula, "27");
+
+// GV-12: Lv 10 Complex Area Hazard (74 HP, Hard 18, BT 37, 6d10 area, Branch 5)
+{
+  const hz = R.convertDamage({
+    branchHint: "hazard",
+    level: 10,
+    hazardHp: 74,
+    hazardHardness: 18,
+    hazardBt: 37,
+    isArea: true,
+    formula: "6d10",
+  });
+  same("GV-12 Hazard HP", hz.hp, 59);
+  same("GV-12 Hazard Hardness", hz.hardness, 14);
+  same("GV-12 Hazard BT", hz.bt, 30);
+  same("GV-12 Hazard Area", hz.formula, "3d10");
+}
+
+// GV-13: Lv 24 Moderate Strike (4d10+22, Branch 4)
+same("GV-13 Lv24 Strike", R.convertDamage({ branchHint: "mobStrike", level: 24, formula: "4d10+22" }).formula, "2d10+12");
+
+// GV-14: Lv 25* Apex (540 HP, Strike 3d12+27, Breath 24d6, PR 186, Apex 260)
+same("GV-14 Lv25 HP", R.convertMonsterHp(540, 25), 195);
+same("GV-14 Lv25 Strike", R.convertDamage({ branchHint: "mobStrike", level: 25, formula: "3d12+27" }).formula, "2d12+11");
+same("GV-14 Lv25 Breath", R.convertDamage({ branchHint: "mobArea", level: 25, formula: "24d6" }).formula, "12d6");
+same("GV-14 Lv25 PR", R.powerRating(25), 186);
+same("GV-14 Lv25 Apex PR", R.rateEncounter({ pcs: [{ level: 20 }], enemies: [{ level: 25, apex: true }] }).enemyPr, 260);
+
+// GV-15: Economy — Coin Hoard & Permanent Item
+same("GV-15 Lv10 Coin Hoard", R.convertCoinHoard(2000, 10), 244);
+same("GV-15 Lv5 Perm Item", R.convertItemPrice(160, "permanent"), 49);
+
+// GV-16: Economy — Continuous Consumable Seam
+same("GV-16 Consumable 15gp", R.convertItemPrice(15, "consumable"), 7.5);
+same("GV-16 Consumable 16gp", R.convertItemPrice(16, "consumable"), 7.7);
+
+// GV-17: Sturdy Shield Floor & Supreme Hardness
+same("GV-17 Minor Sturdy HP", R.convertShield({ rawHardness: 8, rawHp: 64, shieldLevel: 4, sturdy: true }).hp, 49);
+same("GV-17 Lesser Sturdy HP Floor", R.convertShield({ rawHardness: 10, rawHp: 80, shieldLevel: 7, sturdy: true }).hp, 49);
+same("GV-17 Supreme Sturdy Hard", R.convertShield({ rawHardness: 20, rawHp: 160, shieldLevel: 19, sturdy: true }).hardness, 11);
+
+// GV-18: Scoped Assurance (World Ladder vs Non-Ladder)
+same("GV-18 Non-Ladder Master", R.assuranceResult("master", { onWorldLadder: false }), 16);
+same("GV-18 World-Ladder Master", R.assuranceResult("master", { onWorldLadder: true }), 20);
+same("GV-18 World-Ladder All Ranks", ["trained", "expert", "master", "legendary"].map((r) => R.assuranceResult(r, { onWorldLadder: true })).join("/"), "14/17/20/23");
+same("GV-18 Non-Ladder All Ranks", ["trained", "expert", "master", "legendary"].map((r) => R.assuranceResult(r, { onWorldLadder: false })).join("/"), "12/14/16/18");
+
+// GV-19: Pre-Transform Medium Armor Crit Buffer + Shield Block + Res
+{
+  const res = R.resolveDamageTrauma({
+    rawDamage: 28,
+    normalHitDamage: 14,
+    isCrit: true,
+    resistance: 2,
+    mediumCritBuffer: 8,
+    shieldHardness: 7,
+    shieldBlock: true,
+    currentHp: 76,
+    baseMaxHp: 76,
+    level: 11,
+  });
+  same("GV-19 postRes", res.postRes, 26);
+  same("GV-19 postBuffer", res.postBuffer, 18);
+  same("GV-19 shieldDamage", res.shieldDamage, 11);
+  same("GV-19 realHpLoss", res.realHpLoss, 11);
+  same("GV-19 traumaGained", res.traumaGained, 0);
+}
+
+// GV-20: 50% Severe Blow Trauma
+{
+  const res = R.resolveDamageTrauma({
+    rawDamage: 42,
+    isCritFailSave: true,
+    resistance: 4,
+    currentHp: 46,
+    baseMaxHp: 46,
+    level: 10,
+  });
+  same("GV-20 realHpLoss", res.realHpLoss, 38);
+  same("GV-20 newHp", res.newHp, 8);
+  same("GV-20 traumaGained", res.traumaGained, 1);
+  same("GV-20 ceiling", res.ceiling, 41);
+}
+
+// GV-21: Same-Tier Higher-Level Solo Incapacitation & Action-Denying Cap
+{
+  const inc = R.triggersIncapacitation({ effectTier: R.tierOfSpellRank(3), effectLevel: 6, targetLevel: 10, targetIsApex: false });
+  same("GV-21 Incap triggers", inc.triggers, true);
+  same("GV-21 Incap reason", inc.reason, "levelGap");
+  const cap = R.resolveSoloActionLoss({ condition: "paralyzed", rawLostActions: 3, finalSaveDegree: "failure", isIncapacitation: true });
+  same("GV-21 Solo actionsLost", cap.actionsLost, 1);
+  same("GV-21 Solo degradedLockout", cap.degradedLockout, true);
+  const bypass = R.resolveSoloActionLoss({ condition: "paralyzed", rawLostActions: 3, finalSaveDegree: "criticalFailure", isIncapacitation: true });
+  same("GV-21 Crit-Fail bypass", bypass.bypassedCap, true);
+}
+
+// GV-22: Drained 0-HP Guard
+same("GV-22 Downed 0-HP stays 0", R.applyDrainedHpGuard(0, 1, 10), 0);
+same("GV-22 Living 1-HP stays 1", R.applyDrainedHpGuard(1, 1, 10), 1);
+same("GV-22 Living 20-HP Lv10 loses LvT(4)", R.applyDrainedHpGuard(20, 1, 10), 16);
+
+// GV-23: Trauma-Doomed Overflow & Check-on-Increase
+{
+  const ko = R.resolveDamageTrauma({
+    rawDamage: 15,
+    currentHp: 10,
+    baseMaxHp: 50,
+    trauma: 5,
+    normalDoomed: 2,
+    traumaDoomed: 0,
+    dying: 0,
+    wounded: 0,
+    level: 10,
+  });
+  same("GV-23 survives knockout via pre-event doomed", ko.dead, false);
+  same("GV-23 newDying", ko.newDying, 1);
+  same("GV-23 newTraumaDoomed", ko.newTraumaDoomed, 1);
+  same("GV-23 effectiveDoomed", ko.effectiveDoomed, 3);
+  const recSuccess = R.checkTraumaDoomedDeath({ oldDying: 1, newDying: 0, effectiveDoomedValue: 3 });
+  same("GV-23 Recovery Success never kills", recSuccess.dead, false);
+  const recFail = R.checkTraumaDoomedDeath({ oldDying: 1, newDying: 2, effectiveDoomedValue: 3 });
+  same("GV-23 Recovery Failure kills", recFail.dead, true);
+}
+
+// GV-24: Guardian Interception (No Double-Dip)
+{
+  const g = R.resolveDamageTrauma({
+    rawDamage: 24,
+    resistance: 2,
+    shieldHardness: 7,
+    shieldBlock: true,
+    currentHp: 80,
+    baseMaxHp: 80,
+    level: 10,
+    redirectedToGuardian: true,
+  });
+  same("GV-24 postRes", g.postRes, 22);
+  same("GV-24 shieldDamage", g.shieldDamage, 15);
+  same("GV-24 realHpLoss", g.realHpLoss, 15);
+  same("GV-24 redirected flag", g.redirectedToGuardian, true);
+}
+
+/* ═══ 2. All 27 Calibration Rows (Lv -1..25*) & Global Invariants ══════════ */
+
+const EXPECTED_PR = {
+  "-1": 4, 0: 7, 1: 10, 2: 14, 3: 17, 4: 21, 5: 24, 6: 29, 7: 33, 8: 37, 9: 42, 10: 47,
+  11: 53, 12: 59, 13: 65, 14: 72, 15: 79, 16: 87, 17: 96, 18: 104, 19: 114, 20: 124,
+  21: 135, 22: 147, 23: 159, 24: 172, 25: 186,
+};
+const EXPECTED_CGP = {
+  "-1": 1, 0: 1, 1: 1, 2: 0.655, 3: 0.5, 4: 0.387, 5: 0.306, 6: 0.245, 7: 0.204, 8: 0.173,
+  9: 0.146, 10: 0.122, 11: 0.104, 12: 0.087, 13: 0.071, 14: 0.058, 15: 0.048, 16: 0.039,
+  17: 0.0316, 18: 0.025, 19: 0.0194, 20: 0.0146, 21: 0.0117, 22: 0.0093, 23: 0.0074,
+  24: 0.0059, 25: 0.0047,
+};
+
+const table = R.calibrationTable();
+same("Calibration row count", table.length, 27);
+for (const row of table) {
+  same(`PR(Lv ${row.level})`, row.pr, EXPECTED_PR[row.level]);
+  same(`C_gp(Lv ${row.level})`, row.cGp, EXPECTED_CGP[row.level]);
+  if (row.level >= 2) {
+    const rank = R.rankFromLevel(row.level);
+    ok(`S_mob <= S_spell at Lv ${row.level}`, row.sMob <= R.sSpell(rank) + 1e-12, `sMob=${row.sMob}, sSpell(${rank})=${R.sSpell(rank)}`);
+  }
+}
+
+// PC HP Benchmarks (§1.3)
+same("Wizard Lv1", R.pcBaseMaxHp({ ancestryHp: 6, classHp: 6, conMod: 1, level: 1 }), 17);
+same("Wizard Lv5", R.pcBaseMaxHp({ ancestryHp: 6, classHp: 6, conMod: 2, level: 5 }), 31);
+same("Wizard Lv10", R.pcBaseMaxHp({ ancestryHp: 6, classHp: 6, conMod: 2, level: 10 }), 46);
+same("Wizard Lv15", R.pcBaseMaxHp({ ancestryHp: 6, classHp: 6, conMod: 3, level: 15 }), 63);
+same("Wizard Lv20", R.pcBaseMaxHp({ ancestryHp: 6, classHp: 6, conMod: 3, level: 20 }), 78);
+same("Fighter Lv10", R.pcBaseMaxHp({ ancestryHp: 8, classHp: 10, conMod: 4, level: 10 }), 76);
+same("Barbarian Lv20", R.pcBaseMaxHp({ ancestryHp: 8, classHp: 12, conMod: 5, level: 20 }), 150);
+
+// Economy monotonicity across 1..1000 gp
+{
+  let prevP = -1;
+  let prevC = -1;
+  for (const gp of [0.1, 0.2, 1, 5, 10, 15, 16, 20, 50, 160, 1000, 70000]) {
+    const p = R.convertItemPrice(gp, "permanent");
+    const c = R.convertItemPrice(gp, "consumable");
+    ok(`Perm monotonic at ${gp}`, p >= prevP, `${p} < ${prevP}`);
+    ok(`Cons monotonic at ${gp}`, c >= prevC, `${c} < ${prevC}`);
+    prevP = p;
+    prevC = c;
+  }
+}
+
+/* ═══ 3. Idempotent Actor Conversion & Revert ══════════════════════════════ */
+
+{
+  // Lv 1: HP/Damage/Resistances stay raw unchanged, while d20 stats strip level 1 once (S1)
+  const gob = {
+    type: "npc",
+    system: {
+      details: { level: { value: 1 } },
+      attributes: { ac: { value: 16 }, hp: { max: 20, value: 20 }, resistances: [{ type: "fire", value: 2 }] },
+      saves: { fortitude: { value: 7 }, reflex: { value: 8 }, will: { value: 5 } },
+      perception: { mod: 6 },
+    },
+    items: [{ _id: "m1", type: "melee", system: { bonus: { value: 8 }, damageRolls: { a: { damage: "1d6+3" } } } }],
+  };
+  const plan1 = R.buildActorConversionPlan(gob);
+  same("Lv1 HP/dmg unscaled", plan1.scaled, false);
+  same("Lv1 AC stripped", plan1.actorUpdate["system.attributes.ac.value"], 15);
+  same("Lv1 Strike bonus stripped", plan1.itemUpdates[0]["system.bonus.value"], 7);
+  ok("Lv1 HP untouched", !("system.attributes.hp.max" in plan1.actorUpdate));
+  ok("Lv1 Strike dmg untouched", !("system.damageRolls" in plan1.itemUpdates[0]));
+
+  // Lv 10 NPC convert -> revert exact round trip (d20 strip + Lv2+ scaling + legacy flatten removal)
+  const dragon = {
+    type: "npc",
+    system: {
+      details: { level: { value: 10 } },
+      customModifiers: { all: [{ slug: "flattened-level-proficiency", label: "Flattened Level Proficiency", modifier: -10 }] },
+      attributes: {
+        ac: { value: 30 },
+        hp: { max: 175, value: 175 },
+        resistances: [{ type: "fire", value: 10 }],
+        weaknesses: [{ type: "cold", value: 10 }],
+      },
+      saves: { fortitude: { value: 21 }, reflex: { value: 19 }, will: { value: 18 } },
+      perception: { mod: 20 },
+    },
+    items: [
+      { _id: "claw", type: "melee", system: { bonus: { value: 23 }, damageRolls: { r0: { damage: "2d8+9" }, r1: { damage: "2d6" } } } },
+      { _id: "breath", type: "action", system: { traits: { value: ["area"] }, description: { value: "DC 29 basic Reflex. Deals @Damage[11d6[fire]] in a 30-foot cone." } } },
+    ],
+  };
+  const plan10 = R.buildActorConversionPlan(dragon);
+  same("Lv10 AC stripped", plan10.actorUpdate["system.attributes.ac.value"], 20);
+  same("Lv10 legacy flatten stripped", plan10.actorUpdate["system.customModifiers.all"].length, 0);
+  same("Lv10 HP scaled", plan10.actorUpdate["system.attributes.hp.max"], 90);
+  same("Lv10 Res scaled", plan10.actorUpdate["system.attributes.resistances"][0].value, 8);
+  same("Lv10 Claw bonus stripped", plan10.itemUpdates[0]["system.bonus.value"], 13);
+  same("Lv10 Claw dmg scaled", plan10.itemUpdates[0]["system.damageRolls"].r0.damage, "1d8+6");
+  same("Lv10 Breath DC stripped & dmg scaled", plan10.itemUpdates[1]["system.description.value"], "DC 19 basic Reflex. Deals @Damage[6d6[fire]] in a 30-foot cone.");
+
+  const rev = R.buildActorRevertPlan(plan10.rawBackup);
+  same("Lv10 Revert AC", rev.actorUpdate["system.attributes.ac.value"], 30);
+  same("Lv10 Revert HP", rev.actorUpdate["system.attributes.hp.max"], 175);
+  same("Lv10 Revert Res", rev.actorUpdate["system.attributes.resistances"][0].value, 10);
+  same("Lv10 Revert Claw", rev.itemUpdates[0]["system.damageRolls"].r0.damage, "2d8+9");
+  same("Lv10 Revert Breath", rev.itemUpdates[1]["system.description.value"], "DC 29 basic Reflex. Deals @Damage[11d6[fire]] in a 30-foot cone.");
+
+  // S11: Hazard Hardness at PF2e's actual `system.attributes.hardness` path (GV-12)
+  const hazard = {
+    type: "hazard",
+    system: {
+      details: { level: { value: 10 }, disable: "DC 28 Thievery" },
+      attributes: { ac: { value: 30 }, hardness: 18, hp: { max: 74, value: 74 } },
+    },
+    items: [],
+  };
+  const hPlan = R.buildActorConversionPlan(hazard);
+  same("S11 Hazard HP", hPlan.actorUpdate["system.attributes.hp.max"], 59);
+  same("S11 Hazard actual hardness path", hPlan.actorUpdate["system.attributes.hardness"], 14);
+  same("S11 Hazard Disable DC stripped", hPlan.actorUpdate["system.details.disable"], "DC 18 Thievery");
+  const hRev = R.buildActorRevertPlan(hPlan.rawBackup);
+  same("S11 Hazard revert hardness", hRev.actorUpdate["system.attributes.hardness"], 18);
+
+  // S12: Reconstruct raw from backup prevents forced re-convert double-scaling
+  const rebuilt = Actors.reconstructRawFromBackup(
+    { ...dragon, system: { ...dragon.system, attributes: { ...dragon.system.attributes, hp: { max: 90, value: 90 } } } },
+    plan10.rawBackup,
+  );
+  const rePlan = R.buildActorConversionPlan(rebuilt);
+  same("S12 Forced re-convert keeps HP 90 (never double-scales)", rePlan.actorUpdate["system.attributes.hp.max"], 90);
+}
+
+/* ═══ 4. Summoner/Eidolon AoE Tie-Break, Rest, Chase, Troops, Undo ═════════ */
+
+// Summoner AoE: highest damage wins; exact tie picks qualifiesSevereBlow; tiebreak on degree
+{
+  const a = R.resolveSummonerAoE([
+    { recipientId: "summoner", damage: 20, degree: "failure", qualifiesSevereBlow: false },
+    { recipientId: "eidolon", damage: 28, degree: "criticalFailure", qualifiesSevereBlow: true },
+  ]);
+  same("Summoner AoE higher dmg", a.recipientId, "eidolon");
+
+  const b = R.resolveSummonerAoE([
+    { recipientId: "summoner", damage: 24, degree: "failure", qualifiesSevereBlow: false },
+    { recipientId: "eidolon", damage: 24, degree: "criticalFailure", qualifiesSevereBlow: true },
+  ]);
+  same("Summoner AoE tie prefers severeBlow", b.recipientId, "eidolon");
+
+  const c = R.resolveSummonerAoE([
+    { recipientId: "eidolon", damage: 24, degree: "criticalFailure", qualifiesSevereBlow: true },
+    { recipientId: "summoner", damage: 24, degree: "failure", qualifiesSevereBlow: false },
+  ]);
+  same("Summoner AoE reversed order invariant", c.recipientId, "eidolon");
+}
+
+// Canonical 4-Step Overnight Rest
+{
+  const camp = R.resolveOvernightRest({
+    site: "camp",
+    baseMaxHp: 76,
+    currentHp: 20,
+    trauma: 2,
+    traumaDoomed: 1,
+    normalDoomed: 1,
+    drained: 2,
+    level: 10,
+    campSurgeryDegree: "success",
+    expendedSlotsByRank: { 1: 3, 2: 1 },
+    staffMaxCharges: 5,
+  });
+  same("Camp Step 1 Drained -1", camp.newDrained, 1);
+  same("Camp Step 1 Normal Doomed -1", camp.newNormalDoomed, 0);
+  same("Camp Step 2 Surgery -1 Trauma", camp.newTrauma, 1);
+  same("Camp Step 2 TD preserved", camp.newTraumaDoomed, 1);
+  // Step 3: DrainedMax = 76 - 1*4 = 72; Ceiling = floor(72 * 9 / 10) = 64
+  same("Camp Step 3 Ceiling", camp.ceiling, 64);
+  // Step 4: 20 + 38 = 58 <= 64
+  same("Camp Step 4 HP", camp.newHp, 58);
+  same("Camp Step 4 Slots R1", camp.recoveredSlotsByRank[1], 2);
+  same("Camp Step 4 Slots R2", camp.recoveredSlotsByRank[2], 1);
+  same("Camp Step 4 Staff", camp.staffChargesRecovered, 3);
+  same("Camp Wands stay spent", camp.wandsAndDailyItemsReset, false);
+
+  const haven = R.resolveOvernightRest({
+    site: "haven",
+    baseMaxHp: 76,
+    currentHp: 10,
+    trauma: 4,
+    traumaDoomed: 2,
+    normalDoomed: 1,
+    drained: 1,
+    level: 10,
+  });
+  same("Haven clears Trauma", haven.newTrauma, 0);
+  same("Haven clears TD", haven.newTraumaDoomed, 0);
+  same("Haven full HP", haven.newHp, 76);
+  same("Haven resets wands", haven.wandsAndDailyItemsReset, true);
+}
+
+// Chase Retreat states
+same("Chase inProgress", R.evaluateChaseState({ round: 1, totalPcs: 4, cumulativeSuccesses: 2, downedUncarried: 0, unactedConscious: 2 }).status, "inProgress");
+same("Chase escaped", R.evaluateChaseState({ round: 2, totalPcs: 4, cumulativeSuccesses: 4, downedUncarried: 0, unactedConscious: 1 }).status, "escaped");
+same("Chase needsCarryNow", R.evaluateChaseState({ round: 2, totalPcs: 4, cumulativeSuccesses: 4, downedUncarried: 1, unactedConscious: 1 }).status, "needsCarryNow");
+same("Chase forfeitOrLeave", R.evaluateChaseState({ round: 2, totalPcs: 4, cumulativeSuccesses: 4, downedUncarried: 1, unactedConscious: 0 }).status, "forfeitOrLeave");
+same("Chase round3Terminal", R.evaluateChaseState({ round: 3, totalPcs: 4, cumulativeSuccesses: 5, downedUncarried: 1, unactedConscious: 0 }).status, "round3Terminal");
+same("Chase round3Shortfall", R.evaluateChaseState({ round: 3, totalPcs: 4, cumulativeSuccesses: 3, downedUncarried: 0, unactedConscious: 0 }).status, "round3Shortfall");
+
+// Ad-Hoc Troops Composer (4x Lv 5 Guards: 53 HP, 24 PR, 8.8 dmg)
+{
+  const tr = R.composeTroop({ indivHp: 53, indivPr: 24, indivAvgDmg: 8.8, count: 4, primaryFace: 6 });
+  same("Troop Small size", tr.size, "small");
+  same("Troop Small segments", tr.segments, 2);
+  same("Troop Small HP", tr.hp, 106);
+  same("Troop Small PR", tr.pr, 48);
+  same("Troop Small threshold", tr.thresholds.join(","), "53");
+  same("Troop Small Volley", tr.volleyFullFormula, "2d6+5");
+  same("Troop Small Reduced Volley", tr.volleyReduced1Formula, "1d6+5");
+}
+
+// Breakable Parts (30% Boss HP)
+{
+  const wing = R.buildBossPart("mobility", 120, 14);
+  same("Dragon Wings 30% threshold", wing.threshold, 36);
+  const carapace = R.buildBossPart("carapace", 120, 14);
+  same("Carapace Res Drop 2*Half-LvT(14)", carapace.carapaceResDrop, 6);
+}
+
+// Deterministic v1 Snapshot Undo (50-cap, external drift, downstream notice)
+{
+  let log = [];
+  for (let i = 1; i <= 55; i++) {
+    log = R.appendEventLog(log, {
+      eventId: `ev-${i}`,
+      label: `Hit #${i}`,
+      snapshots: [{ documentUuid: "Actor.pc1", stateRev: i - 1, postStateRev: i, snapshot: { hp: 50 - i } }],
+    });
+  }
+  same("Event log 50-cap", log.length, 50);
+  same("Event log oldest kept", log[0].eventId, "ev-6");
+
+  const clean = R.planSnapshotUndo({ eventId: "ev-55", eventLog: log, liveRevs: { "Actor.pc1": 55 } });
+  same("Undo clean ok", clean.ok, true);
+  same("Undo clean no drift", clean.needsForceConfirm, false);
+  same("Undo clean no downstream", clean.downstreamEvents.length, 0);
+
+  const drifted = R.planSnapshotUndo({ eventId: "ev-55", eventLog: log, liveRevs: { "Actor.pc1": 99 } });
+  same("Undo external drift flagged", drifted.needsForceConfirm, true);
+
+  const mid = R.planSnapshotUndo({ eventId: "ev-53", eventLog: log, liveRevs: { "Actor.pc1": 55 } });
+  same("Undo mid detects 2 downstream events", mid.downstreamEvents.length, 2);
+  same("Undo mid no external drift", mid.needsForceConfirm, false);
+}
+
+/* ═══ 5. Check.roll Wrapper & PF2e 8.7.0-Shaped Live Integration Fixtures ══ */
+
+{
+  // Enable Damage & Prepare hooks active flag for live integration fixtures
+  const prevHooks = globalThis.Hooks;
+  globalThis.Hooks = { on() {} };
+  Actors.installPrepare({ active: () => true });
+  Damage.installDamage({ active: () => true });
+  globalThis.Hooks = prevHooks;
+  globalThis.ChatMessage = { implementation: { create: async () => ({ id: "m1" }) } };
+
+  // Helper: PF2e 8.7.0-shaped DamageRoll with strict pool parser + unevaluated `.clone()` trap!
+  class MockDamageRoll {
+    constructor(formula, data = {}, options = {}, extra = null) {
+      this.formula = formula;
+      this.data = data;
+      this.options = options;
+      if (extra) {
+        this._evaluated = extra.evaluated ?? true;
+        this._total = this._evaluated ? extra.total : undefined;
+        this.instances = extra.instances ?? [];
+        this.kinds = extra.kinds ?? new Set(["damage"]);
+      } else {
+        // Strict PF2e 8.7.0 formula semantics:
+        // - Multiple typed instances MUST use comma-separated pool `{a[t1],b[t2]}` (NOT `a[t1] + b[t2]`)!
+        // - Healing roll MUST include `healing` flavor inside `[...]` to set `kinds = Set(["healing"])`!
+        this._evaluated = false;
+        this._total = undefined;
+        const s = String(formula ?? "").trim();
+        const isPool = s.startsWith("{") && s.endsWith("}");
+        const rawParts = isPool ? s.slice(1, -1).split(/,(?![^[]*\])/) : [s];
+        this.instances = rawParts.map((part) => {
+          const p = part.trim();
+          // Reject `+`-joined multi-typed instances just like PF2e's parser (becomes 1 untyped non-persistent instance!)
+          const bracketCount = (p.match(/\[[^\]]+\]/g) ?? []).length;
+          if (bracketCount > 1) return { formula: p, type: "untyped", persistent: false, healing: false, damage: true };
+          const m = /^\s*(?:\(([^)]+)\)|([^[\]]+?))\s*(?:\[([^\]]+)\])?\s*$/.exec(p);
+          const tags = (m?.[3] ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+          const healing = tags.includes("healing");
+          const damage = tags.includes("damage");
+          const persistent = tags.includes("persistent");
+          const type = tags.find((tg) => !["persistent", "splash", "healing", "damage"].includes(tg)) ?? "untyped";
+          // Mirror PF2e 8.7.0 `DamageInstance` constructor (pf2e.mjs:1420-1424)
+          const eligibleHeal = !persistent && ["vitality", "void", "untyped"].includes(type) && healing;
+          const kinds = eligibleHeal
+            ? damage
+              ? new Set(["damage", "healing"])
+              : new Set(["healing"])
+            : new Set(["damage"]);
+          return { formula: (m?.[1] ?? m?.[2] ?? p).trim(), type, persistent, healing: kinds.has("healing"), damage: kinds.has("damage"), kinds };
+        });
+        this.kinds = new Set(this.instances.flatMap((i) => [...(i.kinds ?? ["damage"])]));
+      }
+    }
+    get total() { return this._total; }
+    set total(v) { this._total = v; }
+    clone() {
+      // Mirrors Foundry v14 Roll.prototype.clone(): returns an UNEVALUATED roll!
+      return new MockDamageRoll(this.formula, this.data, this.options, {
+        evaluated: false,
+        instances: this.instances.map((i) => ({ ...i, _evaluated: false, total: undefined })),
+        kinds: this.kinds,
+      });
+    }
+    toJSON() {
+      return {
+        formula: this.formula,
+        data: this.data,
+        options: this.options,
+        evaluated: this._evaluated,
+        total: this._total,
+        kinds: [...this.kinds],
+        instances: this.instances.map((i) => ({ ...i, terms: i.terms ? [...i.terms] : [] })),
+      };
+    }
+    static fromData(d) {
+      return new MockDamageRoll(d.formula, d.data, d.options, {
+        total: d.total,
+        evaluated: !!d.evaluated,
+        instances: (d.instances ?? []).map((i) => ({ ...i, _evaluated: !!i.evaluated })),
+        kinds: new Set(d.kinds ?? ["damage"]),
+      });
+    }
+  }
+
+  // Strict PF2e 8.7.0 native IWR pipeline: `all-damage` requires `"damage"` option, calls `r.test()` & `r.getDoubledValue()`!
+  const makePf2eResistance = (type, value, { exceptions = [], doubleVs = [] } = {}) => ({
+    type,
+    value,
+    exceptions,
+    doubleVs,
+    test(opts = new Set()) {
+      const s = opts instanceof Set ? opts : new Set(opts);
+      const t = String(type).toLowerCase();
+      if (t === "all-damage") return s.has("damage");
+      if (t === "energy") return s.has("damage:category:energy");
+      if (t === "physical") return s.has("damage:category:physical");
+      return s.has(`damage:type:${t}`);
+    },
+    getDoubledValue(opts = new Set()) {
+      const s = opts instanceof Set ? opts : new Set(opts);
+      const doubled = doubleVs.some((d) => s.has(d) || s.has(`damage:type:${d}`) || s.has(`damage:material:${d}`));
+      return doubled ? value * 2 : value;
+    },
+  });
+
+  function mockPf2eApplyIWR(actor, roll, extraRollOptions = new Set()) {
+    if (!roll._evaluated) throw new Error("PF2e IWR received an unevaluated DamageRoll!");
+    let totalNet = 0;
+    const ENERGY = new Set(["acid", "cold", "electricity", "fire", "force", "sonic", "vitality", "void"]);
+    const PHYSICAL = new Set(["bludgeoning", "piercing", "slashing", "bleed"]);
+    for (const inst of roll.instances) {
+      const type = String(inst.type ?? "untyped").toLowerCase();
+      const opts = new Set(extraRollOptions);
+      opts.add("damage");
+      opts.add(`damage:type:${type}`);
+      if (ENERGY.has(type)) opts.add("damage:category:energy");
+      if (PHYSICAL.has(type)) opts.add("damage:category:physical");
+      for (const m of inst.materials ?? []) opts.add(`damage:material:${String(m).toLowerCase()}`);
+
+      let bestRes = 0;
+      for (const r of actor.system?.attributes?.resistances ?? []) {
+        if (typeof r.test !== "function") throw new TypeError("r.test is not a function");
+        if (typeof r.getDoubledValue !== "function") throw new TypeError("r.getDoubledValue is not a function");
+        if (!r.test(opts)) continue;
+        const ex = (r.exceptions ?? []).map((s) => s.toLowerCase());
+        const mats = [...(inst.materials ?? [])].map((s) => s.toLowerCase());
+        if (!ex.some((e) => mats.includes(e) || e === type)) {
+          bestRes = Math.max(bestRes, r.getDoubledValue(opts));
+        }
+      }
+      totalNet += Math.max(0, inst.total - bestRes);
+    }
+    return totalNet;
+  }
+
+  // ── S1: Legacy `pf2e-flatten` cleanup runs on ready even when PWL is ALREADY configured ──
+  {
+    const legacyPc = {
+      id: "pc-legacy",
+      name: "Upgraded PC",
+      type: "character",
+      system: {
+        customModifiers: {
+          all: [
+            { slug: R.LEGACY_FLATTEN_SLUG, label: R.LEGACY_FLATTEN_LABEL, modifier: -5, type: "untyped" },
+            { slug: "keep-me", label: "Bless", modifier: 1, type: "status" },
+          ],
+        },
+      },
+      async update(patch) {
+        if (patch["system.customModifiers.all"]) this.system.customModifiers.all = patch["system.customModifiers.all"];
+      },
+    };
+    globalThis.game.actors.contents = [legacyPc];
+    same("S1 detects legacy flatten actor even when PWL is already ok", Setup.setupModel().legacyFlattenCount, 1);
+    await Setup.promptSetup();
+    same("S1 promptSetup cleans legacy flatten modifier automatically", legacyPc.system.customModifiers.all.length, 1);
+    same("S1 preserves non-flatten custom modifiers", legacyPc.system.customModifiers.all[0].slug, "keep-me");
+    globalThis.game.actors.contents = [];
+  }
+
+  // ── S5: Scoped Assurance accounts for PF2e's retained proficiency (+6 Master) & unselected dialog entries ──
+  const subLadder = { slug: "assurance", selected: false, value: 10 };
+  const ctxLadder = {
+    type: "skill-check",
+    options: new Set(["proficiency:master", "action:treat-wounds"]),
+    substitutions: [subLadder],
+    dc: { value: 30 },
+  };
+  Checks.checkRollHandler(() => {}, { slug: "medicine" }, ctxLadder);
+  same("S5 World Ladder Assurance dieValue (14 + 6 = 20)", subLadder.value, 14);
+  same("S5 World Ladder Assurance final total", ctxLadder.twAssurance.value, 20);
+  same("S5 Treat Wounds DC 30 -> 22", ctxLadder.dc.value, 22);
+
+  const subFoe = { slug: "assurance", selected: false, value: 10 };
+  const ctxFoe = {
+    type: "skill-check",
+    options: new Set(["proficiency:master", "action:trip"]),
+    substitutions: [subFoe],
+    target: { actor: { _source: { system: { details: { level: { value: 10 } } } } } },
+    dc: { value: 19, slug: "reflex" },
+  };
+  Checks.checkRollHandler(() => {}, { slug: "athletics" }, ctxFoe);
+  same("S5 Non-Ladder Assurance dieValue (10 + 6 = 16)", subFoe.value, 10);
+  same("S5 Non-Ladder Assurance final total", ctxFoe.twAssurance.value, 16);
+
+  // Tier-Gated Incapacitation: R3 Paralyze (Lv 6, T2) vs Lv 10 (T2, gap +4 >= +3)
+  const nativeIncap = { adjustments: { all: { label: "PF2E.TraitIncapacitation", amount: 1 } } };
+  const ctxIncap = {
+    type: "saving-throw",
+    options: new Set(["item:trait:incapacitation"]),
+    actor: { _source: { system: { details: { level: { value: 10 } } } }, flags: {} },
+    item: { type: "spell", rank: 3 },
+    dosAdjustments: [nativeIncap],
+  };
+  Checks.checkRollHandler(() => {}, { slug: "will" }, ctxIncap);
+  ok("Check wrapper removes native incap", !ctxIncap.dosAdjustments.includes(nativeIncap));
+  same("Check wrapper triggers Trueworld incap", ctxIncap.twIncapacitation.triggers, true);
+  same("Check wrapper adds Trueworld dosAdjustment", ctxIncap.dosAdjustments.length, 1);
+
+  // ── S2: Pre-Transform Medium Buffer on evaluated MockDamageRoll, native `2*10 + 6` unmarked rider, `energy` & doubled Res ──
+  const fighter = {
+    system: {
+      attributes: {
+        resistances: [
+          makePf2eResistance("slashing", 2),
+          makePf2eResistance("energy", 4, { doubleVs: ["fire"] }), // Energy Res 4, doubled to 8 vs fire!
+        ],
+      },
+    },
+  };
+  const critRoll = new MockDamageRoll("2*(1d8+6)[slashing]", {}, {}, {
+    total: 28,
+    instances: [{ total: 28, type: "slashing", persistent: false, materials: [] }],
+  });
+  const buf = Damage.applyPreTransformMediumBuffer({ damage: critRoll, actor: fighter, isCrit: true, mediumCritBuffer: 8 });
+  same("S2 GV-19 returned roll is evaluated (did NOT use unevaluated Roll.clone())", buf.damage._evaluated, true);
+  same("S2 GV-19 typed DamageRoll preserved", buf.damage.instances[0].type, "slashing");
+  const afterPf2eIwr = mockPf2eApplyIWR(fighter, buf.damage);
+  same("S2 GV-19 PF2e native IWR output entering Shield Block is 18", afterPf2eIwr, 18);
+  same("S2 GV-19 Shield Block (Hard 7) -> Fighter real HP loss 11", Math.max(0, afterPf2eIwr - 7), 11);
+
+  // S2b: Native PF2e unmarked crit-only rider `2 * 10 + 6` (normal = 10, NOT 13!) + `energy` doubled-vs-fire Res (8)!
+  const nativeCritRiderRoll = new MockDamageRoll("{2*10+6[slashing],2*6[fire]}", {}, {}, {
+    total: 38,
+    instances: [
+      {
+        total: 26,
+        type: "slashing",
+        persistent: false,
+        materials: [],
+        head: {
+          operator: "+",
+          operands: [
+            { operator: "*", operands: [{ total: 2 }, { total: 10 }] },
+            { total: 6 }, // UNMARKED PF2e crit-only rider (Deadly/Fatal -> 0 on normal hit, NOT floor(6/2)=3!)
+          ],
+        },
+      },
+      { total: 12, type: "fire", persistent: false, materials: [] }, // normal = 6; Energy Res doubled vs fire = 8 -> postResNormal 0, postResCrit 4
+    ],
+  });
+  // Slashing: postResCrit = 26-2 = 24, postResNormal = 10-2 = 8. Fire: postResCrit = 12-8 = 4, postResNormal = max(0, 6-8) = 0.
+  // Total postResCrit = 28, postResNormal = 8 -> Buffer 12 absorbs full 12 -> postBuffer = 16!
+  same("S2b native unmarked `2*10 + 6` normal hit is 10 (not 13)", Damage.estimateNormalInstanceTotal(nativeCritRiderRoll.instances[0]), 10);
+  const bufMulti = Damage.applyPreTransformMediumBuffer({ damage: nativeCritRiderRoll, actor: fighter, isCrit: true, mediumCritBuffer: 12 });
+  same("S2b Energy+Doubled+Unmarked-Rider normal floor exact (8 + 0 = 8)", bufMulti.postResNormal, 8);
+  same("S2b Energy+Doubled+Unmarked-Rider buffer absorbs full 12", bufMulti.bufferAbsorbed, 12);
+  same("S2b PF2e native IWR total (calls test + getDoubledValue)", mockPf2eApplyIWR(fighter, bufMulti.damage), 16);
+
+  // S2c: PF2e `all-damage` resistance requires `"damage"` option & undoubled `4[splash]` stays in normal hit (`2*10 + 4[splash]` -> 14!)
+  const allDmgPc = { system: { attributes: { resistances: [makePf2eResistance("all-damage", 5)] } } };
+  same("S2c PF2e all-damage resistance receives `damage` option -> 5", Damage.resistanceForInstance(allDmgPc, { type: "acid" }), 5);
+  const splashCritInst = {
+    total: 24,
+    type: "acid",
+    persistent: false,
+    head: {
+      formula: "2 * 10 + 4[splash]", // Mirrors PF2e parent ArithmeticExpression containing child `[splash]`!
+      operator: "+",
+      operands: [
+        { formula: "2 * 10", operator: "*", operands: [{ total: 2 }, { total: 10 }] },
+        { formula: "4[splash]", total: 4, options: { flavor: "splash" } }, // Undoubled splash -> MUST stay 4 on normal hit!
+      ],
+    },
+  };
+  same("S2c PF2e `(2*10 + 4[splash])` with parent formula returns normal hit 14 (not 24 or 10!)", Damage.estimateNormalInstanceTotal(splashCritInst), 14);
+
+  // ── S3 + S13: Heavy Armor PF2e-compatible Resistance (`.test()` + `.getDoubledValue()`, rejects Fire!) + Guardian redirect ──
+  const guardian = {
+    uuid: "Actor.guard1",
+    name: "Iron Guard",
+    type: "character",
+    level: 10,
+    token: { id: "tok-guard" },
+    _source: { system: { details: { level: { value: 10 } }, attributes: { hp: { value: 80 } } } },
+    wornArmor: { system: { category: "heavy", runes: { potency: 2 } } },
+    system: { attributes: { resistances: [], hp: { value: 80, max: 80 } } },
+    synthetics: { modifiers: {} },
+    flags: { [SUITE]: { tw: { trauma: { trauma: 3, traumaDoomed: 0 } } } },
+    items: [],
+    getCondition: () => null,
+    hasCondition: () => false,
+    getRollOptions: () => ["self:actor:guardian"],
+    receivedArgs: null,
+    async applyDamage(a) { this.receivedArgs = a; return this; },
+  };
+  Actors.injectPcSynthetics(guardian);
+  Actors.applyPcPreparation(guardian);
+  const slashRoll24 = new MockDamageRoll("24[slashing]", {}, {}, { total: 24, instances: [{ total: 24, type: "slashing", materials: [] }] });
+  const fireRoll24 = new MockDamageRoll("24[fire]", {}, {}, { total: 24, instances: [{ total: 24, type: "fire", materials: [] }] });
+  same("S3 Heavy Armor +2 works in PF2e native IWR (test + getDoubledValue) -> 24-2=22", mockPf2eApplyIWR(guardian, slashRoll24), 22);
+  same("S3 Heavy Armor does NOT resist fire (test rejects non-S/P!)", mockPf2eApplyIWR(guardian, fireRoll24), 24);
+  same("S3 Heavy Armor bypassed by Fatal in r.test()", mockPf2eApplyIWR(guardian, slashRoll24, new Set(["item:trait:fatal-d12"])), 24);
+  same("S3 Heavy Armor bypassed by Adamantine in r.test()", mockPf2eApplyIWR(guardian, slashRoll24, new Set(["item:material:adamantine"])), 24);
+  ok("S13 Trauma 3 installs synthetic AC modifier", (guardian.synthetics.modifiers.ac ?? []).length === 1);
+  ok("S13 Trauma 3 installs synthetic Save modifier", (guardian.synthetics.modifiers["saving-throw"] ?? []).length === 1);
+
+  // S3b: Guardian redirect passes Guardian's own token & stripped rollOptions (never Wizard's!)
+  const wizard = {
+    uuid: "Actor.wiz1",
+    name: "Wizard",
+    type: "character",
+    token: { id: "tok-wiz" },
+    _source: { system: { details: { level: { value: 10 } }, attributes: { hp: { value: 46 } } } },
+    system: { attributes: { hp: { value: 46, max: 46 }, resistances: [] } },
+    flags: {},
+    items: [],
+    getCondition: () => null,
+    hasCondition: () => false,
+  };
+  let wizardWrappedCalled = false;
+  await Damage.applyDamageWrapper.call(wizard, async () => { wizardWrappedCalled = true; }, {
+    damage: slashRoll24,
+    token: wizard.token,
+    rollOptions: new Set(["self:actor:wizard", "target:id:wiz1", "item:trait:slashing"]),
+    guardianActor: guardian,
+  });
+  same("S3b Guardian full intercept skips Wizard mitigation", wizardWrappedCalled, false);
+  same("S3b Guardian receives Guardian's own token", guardian.receivedArgs?.token?.id, "tok-guard");
+  ok("S3b Guardian rollOptions strip Wizard self/target options", !guardian.receivedArgs.rollOptions.has("self:actor:wizard") && !guardian.receivedArgs.rollOptions.has("target:id:wiz1") && guardian.receivedArgs.rollOptions.has("self:actor:guardian"));
+
+  // ── S4: Sequential Summoner/Eidolon AoE (mirrors PF2e `for (const token of tokens) await applyDamage`) ──
+  {
+    let summHp = 60;
+    let summFlags = { [SUITE]: { tw: { trauma: { trauma: 0, traumaDoomed: 0 }, state: { stateRev: 0 }, eventLog: [] } } };
+    const summoner = {
+      id: "sum1",
+      uuid: "Actor.sum1",
+      name: "Summoner",
+      type: "character",
+      level: 10,
+      token: { id: "tok-sum" },
+      _source: { system: { details: { level: { value: 10 } }, attributes: { hp: { value: 60, temp: 0 } } } },
+      system: {
+        attributes: {
+          ancestryhp: 8,
+          classhp: 10,
+          hp: { value: 60, max: 60, temp: 0 },
+          resistances: [makePf2eResistance("fire", 10)],
+        },
+        abilities: { con: { mod: 2 } },
+      },
+      flags: summFlags,
+      items: [],
+      getCondition: () => null,
+      hasCondition: () => false,
+      async update(patch) {
+        if (patch["system.attributes.hp.value"] !== undefined) {
+          summHp = patch["system.attributes.hp.value"];
+          this._source.system.attributes.hp.value = summHp;
+          this.system.attributes.hp.value = summHp;
+        }
+        if (patch[`flags.${SUITE}.tw.trauma`]) summFlags[SUITE].tw.trauma = patch[`flags.${SUITE}.tw.trauma`];
+        if (patch[`flags.${SUITE}.tw.state`]) summFlags[SUITE].tw.state = patch[`flags.${SUITE}.tw.state`];
+        if (patch[`flags.${SUITE}.tw.eventLog`]) summFlags[SUITE].tw.eventLog = patch[`flags.${SUITE}.tw.eventLog`];
+      },
+      async applyDamage(a) {
+        return Damage.applyDamageWrapper.call(this, async (na) => {
+          const dmg = na.skipIWR ? Number(na.damage) : mockPf2eApplyIWR(this, na.damage);
+          const next = Math.max(0, summHp - dmg);
+          await this.update({ "system.attributes.hp.value": next });
+          return this;
+        }, a);
+      },
+    };
+    const eidolon = {
+      id: "eid1",
+      uuid: "Actor.eid1",
+      name: "Eidolon",
+      type: "eidolon",
+      token: { id: "tok-eid" },
+      system: {
+        master: { id: "sum1" },
+        traits: { value: ["eidolon"] },
+        attributes: { resistances: [] }, // NO fire resistance!
+      },
+      flags: {},
+      async applyDamage(a) {
+        return Damage.applyDamageWrapper.call(this, async () => this, a);
+      },
+    };
+    const prevFromUuidSync = globalThis.fromUuidSync;
+    const prevFromUuid = globalThis.fromUuid;
+    globalThis.fromUuidSync = (u) => (u === "Actor.sum1" ? summoner : u === "Actor.eid1" ? eidolon : null);
+    globalThis.fromUuid = async (u) => globalThis.fromUuidSync(u);
+    globalThis.game.actors.contents = [summoner, eidolon];
+
+    const aoeFire25 = new MockDamageRoll("25[fire]", {}, {}, { total: 25, instances: [{ total: 25, type: "fire", materials: [] }] });
+    // Contextual clone of Summoner (mirrors PF2e `actor.getContextualClone()` — different object identity, same uuid/id!)
+    const summonerClone = { ...summoner };
+    same("S4 hasLinkedEidolon recognizes PF2e contextual actor clone", Actors.hasLinkedEidolon(summonerClone), true);
+
+    // Distinct unlinked tokens sharing a base actor id MUST NOT be treated as the same actor!
+    same(
+      "S4 sameActor respects distinct UUIDs even when base actor id matches",
+      Actors.sameActor({ id: "base1", type: "npc", uuid: "Scene.s1.Token.t1.Actor.base1" }, { id: "base1", type: "npc", uuid: "Scene.s1.Token.t2.Actor.base1" }),
+      false,
+    );
+
+    // Interleaved click on another card deals 7 damage between Body 1 (15) and Body 2 (25 winner):
+    // Rollback restores ONLY Body 1's 15 delta (preserving the 7 intervening damage -> 60 - 7 - 25 = 28 HP, NOT 35!)
+    const prevMessagesS4 = globalThis.game.messages;
+    globalThis.game.messages = { get: (id) => (id === "chat-aoe-1" || id === "chat-interleaved" ? { id, flags: {} } : null) };
+    Damage.noteClick({ target: { closest: () => ({ dataset: { messageId: "chat-aoe-1" } }) } });
+    await summonerClone.applyDamage({ damage: aoeFire25, outcome: "failure" });
+    same("S4 after body 1 (Summoner contextual clone) HP is 45", summHp, 45);
+    // Interleaved separate card deals 7 slashing damage before Body 2 runs!
+    const separate7 = new MockDamageRoll("7[slashing]", {}, {}, { total: 7, instances: [{ total: 7, type: "slashing", materials: [] }] });
+    Damage.noteClick({ target: { closest: () => ({ dataset: { messageId: "chat-interleaved" } }) } });
+    await summonerClone.applyDamage({ damage: separate7, outcome: "success" });
+    same("S4 after intervening 7-dmg hit HP is 38", summHp, 38);
+    await eidolon.applyDamage({ damage: aoeFire25, outcome: "failure" });
+    same("S4 interleaved AoE rollback preserves intervening 7 dmg -> 60-7-25 = 28 HP (not 35!)", summHp, 28);
+
+    // Separate clicks on the SAME card targeting Summoner first (15), THEN a NEW click on Eidolon (25) with SAME roll object -> 20 HP (not merged!)
+    summHp = 60;
+    summoner._source.system.attributes.hp.value = 60;
+    summoner.system.attributes.hp.value = 60;
+    summFlags[SUITE].tw.eventLog = [];
+    const sharedCardRoll = new MockDamageRoll("25[fire]", {}, {}, { total: 25, instances: [{ total: 25, type: "fire", materials: [] }] });
+    Damage.noteClick({ target: { closest: () => ({ dataset: { messageId: "chat-aoe-1" } }) } });
+    await summonerClone.applyDamage({ damage: sharedCardRoll, outcome: "failure" });
+    same("S4 separate same-card click 1 (Summoner) -> 45 HP", summHp, 45);
+    Damage.noteClick({ target: { closest: () => ({ dataset: { messageId: "chat-aoe-1" } }) } });
+    await eidolon.applyDamage({ damage: sharedCardRoll, outcome: "failure" });
+    same("S4 separate same-card click 2 (Eidolon, same roll object) NOT merged -> 45-25 = 20 HP", summHp, 20);
+    globalThis.game.messages = prevMessagesS4;
+
+    // Reverse case: Eidolon hit first (25), THEN Summoner clone hit (15) -> Summoner is a no-op!
+    summHp = 60;
+    summoner._source.system.attributes.hp.value = 60;
+    summoner.system.attributes.hp.value = 60;
+    summFlags[SUITE].tw.eventLog = [];
+    await eidolon.applyDamage({ damage: aoeFire25, aoeBatchKey: "aoe-msg-2", outcome: "failure" });
+    await summonerClone.applyDamage({ damage: aoeFire25, aoeBatchKey: "aoe-msg-2", outcome: "failure" });
+    same("S4 reverse sequential AoE: Summoner loser is no-op -> 35 HP", summHp, 35);
+    same("S4 reverse sequential AoE: single event logged", summFlags[SUITE].tw.eventLog.length, 1);
+
+    globalThis.fromUuidSync = prevFromUuidSync;
+    globalThis.fromUuid = prevFromUuid;
+    globalThis.game.actors.contents = [];
+  }
+
+  // ── S10: Live PF2e 8.7.0 `SpellPF2e#getDamage` (`result.template.damage.roll`, pool syntax & healing flavor!) ──
+  const healRoll = new MockDamageRoll("(3d8+24)[vitality,healing]", {}, {}, {
+    instances: [{ formula: "3d8+24", type: "vitality", persistent: false, healing: true }],
+    kinds: new Set(["healing"]),
+  });
+  const healRes = Checks.transformSpellDamageResult(
+    { slug: "heal", rank: 3, actor: { type: "character" }, system: { time: { value: "2" } } },
+    { template: { damage: { roll: healRoll, breakdown: ["3d8+24"] } }, context: { castRank: 3 } },
+  );
+  same("S10 PF2e 8.7.0 Heal R3 preserves `healing` flavor", healRes.template.damage.roll.formula, "(1d8+2d6+10)[vitality,healing]");
+  same("S10 Rebuilt Heal DamageRoll retains healing kind (not damage!)", healRes.template.damage.roll.kinds.has("healing"), true);
+  same("S10 Branch 1 tag", healRes._twBranch, 1);
+
+  // S10b: Dual-purpose 3-action Heal R3 (`kinds = Set(["damage", "healing"])`) MUST preserve BOTH kinds!
+  const dualHealRoll = new MockDamageRoll("3d8[vitality,damage,healing]", {}, {}, {
+    instances: [{ formula: "3d8", type: "vitality", persistent: false, healing: true, damage: true }],
+    kinds: new Set(["damage", "healing"]),
+  });
+  const dualHealRes = Checks.transformSpellDamageResult(
+    { slug: "heal", rank: 3, actor: { type: "character" }, system: { time: { value: "1 to 3" } } },
+    { template: { damage: { roll: dualHealRoll, breakdown: ["3d8"] } }, context: { castRank: 3 } },
+  );
+  same("S10b Dual-purpose 3A Heal R3 formula preserves damage,healing", dualHealRes.template.damage.roll.formula, "(1d8+2d6)[vitality,damage,healing]");
+  same("S10b Dual-purpose 3A Heal R3 rebuilt roll keeps BOTH damage & healing kinds", `${dualHealRes.template.damage.roll.kinds.has("damage")}:${dualHealRes.template.damage.roll.kinds.has("healing")}`, "true:true");
+
+  // Multi-instance spell with persistent damage MUST emit comma-separated pool `{8d6[fire],2d6[persistent,acid]}`!
+  const multiSpellRoll = new MockDamageRoll("{10d6[fire],3d6[persistent,acid]}", {}, {}, {
+    instances: [
+      { formula: "10d6", type: "fire", persistent: false },
+      { formula: "3d6", type: "acid", persistent: true },
+    ],
+  });
+  const multiSpellRes = Checks.transformSpellDamageResult(
+    { slug: "acid-fire-burst", rank: 5, actor: { type: "character" } },
+    { template: { damage: { roll: multiSpellRoll, breakdown: [] } }, context: { castRank: 5 } },
+  );
+  same("S10 Multi-instance emits PF2e comma-separated pool syntax", multiSpellRes.template.damage.roll.formula, "{8d6[fire],2d6[persistent,acid]}");
+  same("S10 Multi-instance rebuilt roll preserves 2 typed instances", multiSpellRes.template.damage.roll.instances.length, 2);
+  same("S10 Multi-instance instance 1 preserves persistent + acid", `${multiSpellRes.template.damage.roll.instances[1].persistent}:${multiSpellRes.template.damage.roll.instances[1].type}`, "true:acid");
+
+  const fbRoll = new MockDamageRoll("10d6[fire]", {}, {}, {
+    instances: [{ formula: "10d6", type: "fire", persistent: false }],
+  });
+  const pcFireball = Checks.transformSpellDamageResult(
+    { slug: "fireball", rank: 5, actor: { type: "character" } },
+    { template: { damage: { roll: fbRoll, breakdown: ["10d6 fire"] } }, context: { castRank: 5 } },
+  );
+  same("S10 PF2e 8.7.0 template.damage.roll PC Fireball R5", pcFireball.template.damage.roll.formula, "8d6[fire]");
+  same("S10 no double-scale on re-run", Checks.transformSpellDamageResult({ slug: "fireball", rank: 5, actor: { type: "character" } }, pcFireball).template.damage.roll.formula, "8d6[fire]");
+
+  const npcFbRoll = new MockDamageRoll("11d6[fire]", {}, {}, {
+    instances: [{ formula: "11d6", type: "fire", persistent: false }],
+  });
+  const npcBreathSpell = Checks.transformSpellDamageResult(
+    { slug: "fireball", rank: 5, actor: { type: "npc", _source: { system: { details: { level: { value: 10 } } } } } },
+    { template: { damage: { roll: npcFbRoll, breakdown: ["11d6 fire"] } }, context: { castRank: 5 } },
+  );
+  same("S10 PF2e 8.7.0 template.damage.roll NPC Spell Lv10", npcBreathSpell.template.damage.roll.formula, "6d6[fire]");
+
+  // ── S6: Solo Control Guardrail (`GrantItem` Slowed inside timed effect, carryover respects existing Slowed, reaction ban enforced) ──
+  const soloActor = {
+    uuid: "Actor.solo1",
+    name: "Ash Wyrm",
+    system: { attributes: { hp: { value: 90 } } },
+    increased: [],
+    createdItems: [],
+    activeConditions: {},
+    get items() { return this.createdItems; },
+    getCondition(slug) { return this.activeConditions[slug] ? { slug, value: this.activeConditions[slug] } : null; },
+    async increaseCondition(slug, opts) {
+      this.increased.push([slug, opts.value]);
+      this.activeConditions[slug] = (this.activeConditions[slug] ?? 0) + opts.value;
+      await Combat.onCreateItemSolo({ id: `gen-${slug}`, type: "condition", slug, value: opts.value, parent: this, async delete() { this._deleted = true; } });
+    },
+    async createEmbeddedDocuments(_t, items) { this.createdItems.push(...items); },
+  };
+  let soloCombatFlag = {
+    lockedAtStart: true,
+    actorUuid: "Actor.solo1",
+    roundLost: { round: 1, lost: 0 },
+    carryoverStunned: 0,
+    degradedLockouts: [],
+  };
+  const fakeCombat = {
+    started: true,
+    round: 1,
+    combatants: new Map([["c-solo", { id: "c-solo", actor: soloActor }]]),
+    flags: { [SUITE]: { "tw.solo": soloCombatFlag } },
+    async update(patch) {
+      soloCombatFlag = patch[`flags.${SUITE}.tw.solo`];
+      this.flags[SUITE]["tw.solo"] = soloCombatFlag;
+    },
+  };
+  globalThis.game.combat = fakeCombat;
+
+  // S6a: Paralyzed degraded into ONE timed effect granting BOTH Off-Guard AND Slowed 1 (no separate untimed Slowed!)
+  Combat.recordSoloSaveOutcome({ actorUuid: "Actor.solo1", degree: "failure", isIncapacitation: true });
+  let deletedParalyze = false;
+  const parItem = {
+    id: "c1",
+    type: "condition",
+    slug: "paralyzed",
+    system: { duration: { value: 2, unit: "rounds", expiry: "turn-start" } },
+    parent: soloActor,
+    async delete() { deletedParalyze = true; },
+  };
+  const gRes = await Combat.enforceSoloConditionGuardrail(parItem, fakeCombat);
+  same("S6a Solo Paralyzed degraded", gRes.enforced, true);
+  same("S6a Solo Paralyzed deleted with NO independent untimed Slowed", `${deletedParalyze}|${soloActor.increased.length}`, "true|0");
+  const degEff = soloActor.createdItems[0];
+  same("S6a Degraded effect preserves original 2-round duration", degEff?.system?.duration?.value, 2);
+  ok("S6a Degraded effect grants Slowed 1 via GrantItem (expires with source!)", (degEff?.system?.rules ?? []).some((r) => r.key === "GrantItem" && String(r.uuid).includes("xYTAsEpcJE1Ccni3")));
+  same("S6a Degraded effect preserves no-reactions restriction", degEff?.flags?.[SUITE]?.tw?.degradedLockout?.noReactions, true);
+
+  // S6a2: Reaction roll is blocked while active, and ALLOWED + pruned once expired (even when PF2e auto-removal is OFF!)
+  let reactionRolled = false;
+  const reactionCtx = { actor: soloActor, options: new Set(["action:reaction"]) };
+  Checks.checkRollHandler(() => { reactionRolled = true; }, { slug: "attack-of-opportunity" }, reactionCtx);
+  same("S6a2 Solo no-reactions consumer blocks reaction roll", `${reactionRolled}|${reactionCtx.twSoloReactionBlocked}`, "false|true");
+
+  // Expire the effect while keeping it on soloActor.items (simulates PF2e automatic effect removal OFF!)
+  degEff.id = "eff-par-1";
+  degEff.isExpired = true;
+  let expiredReactionRolled = false;
+  Checks.checkRollHandler(() => { expiredReactionRolled = true; }, { slug: "attack-of-opportunity" }, { actor: soloActor, options: new Set(["action:reaction"]) });
+  same("S6a3 Expired degraded lockout no longer blocks reactions", expiredReactionRolled, true);
+  let deletedIds = [];
+  soloActor.createdItems.push({ id: "granted-slow-1", type: "condition", slug: "slowed", flags: { pf2e: { grantedBy: { id: "eff-par-1" } } } });
+  soloActor.deleteEmbeddedDocuments = async (_t, ids) => { deletedIds.push(...ids); soloActor.createdItems = soloActor.createdItems.filter((i) => !ids.includes(i.id)); };
+  const prunedCount = await Combat.pruneExpiredSoloLockouts(soloActor);
+  same("S6a3 pruneExpiredSoloLockouts removes expired effect & granted condition", `${prunedCount}|${deletedIds.includes("eff-par-1")}|${deletedIds.includes("granted-slow-1")}`, "1|true|true");
+
+  // S6b: Existing Slowed condition increased via `updateItem` (1 -> 2) is clamped back to 1
+  let updatedSlowVal = 2;
+  const slowItem = {
+    id: "c-slow",
+    type: "condition",
+    slug: "slowed",
+    value: 2,
+    parent: soloActor,
+    async update(p) { updatedSlowVal = p["system.value.value"]; },
+  };
+  await Combat.onUpdateItemSolo(slowItem, { system: { value: { value: 2 } } }, {});
+  same("S6b updateItem Slowed 1->2 clamped back to 1", updatedSlowVal, 1);
+
+  // S6c1: Carryover Stunned does NOT apply Stunned 1 when Slowed 1 is ALREADY active (stays banked at 2!)
+  soloCombatFlag.carryoverStunned = 2;
+  soloActor.activeConditions = { slowed: 1 };
+  fakeCombat.round = 2;
+  soloActor.increased = [];
+  await Combat.onCombatTurnChange(fakeCombat, { round: 1, turn: 1 }, { round: 2, turn: 0, combatantId: "c-solo" });
+  same("S6c1 Carryover held while Slowed 1 active (0 new Stunned applied)", soloActor.increased.length, 0);
+  same("S6c1 Carryover stays banked at 2", soloCombatFlag.carryoverStunned, 2);
+
+  // S6c2: Carryover Stunned applies Stunned 1 cleanly on turn when no Slowed/Stunned is active
+  soloActor.activeConditions = {};
+  fakeCombat.round = 3;
+  await Combat.onCombatTurnChange(fakeCombat, { round: 2, turn: 1 }, { round: 3, turn: 0, combatantId: "c-solo" });
+  same("S6c2 Carryover applied Stunned 1 cleanly", soloActor.increased[0]?.join(":"), "stunned:1");
+  same("S6c2 Carryover decremented 2 -> 1 (not bounced back to 2!)", soloCombatFlag.carryoverStunned, 1);
+
+  // S6d: Post-Incapacitation Crit Fail bypasses Solo cap
+  Combat.recordSoloSaveOutcome({ actorUuid: "Actor.solo1", degree: "criticalFailure", isIncapacitation: true });
+  const cfRes = await Combat.enforceSoloConditionGuardrail(parItem, fakeCombat);
+  same("S6d Solo Post-Incap Crit Fail bypasses cap", cfRes.bypassedCap, true);
+  globalThis.game.combat = null;
+
+  // ── S7 + S8 + S9: Player-initiated Dying increase, External HP/Condition edits, GM Shadow Snapshot & Verification ──
+  {
+    let pcDead = false;
+    let pcHp = 46;
+    let pcFlags = { [SUITE]: { tw: { trauma: { trauma: 5, traumaDoomed: 1 }, state: { stateRev: 0 }, eventLog: [] } } };
+    const pcConditions = { doomed: 2, dying: 1, wounded: 0, drained: 0 };
+    const playerPc = {
+      id: "pc-p1",
+      uuid: "Actor.pc-p1",
+      documentName: "Actor",
+      name: "Player Wizard",
+      type: "character",
+      level: 10,
+      _source: { system: { details: { level: { value: 10 } }, attributes: { hp: { value: 46, temp: 0 } } } },
+      system: {
+        attributes: { ancestryhp: 6, classhp: 6, hp: { value: 46, max: 46, temp: 0 }, resistances: [] },
+        abilities: { con: { mod: 2 } },
+      },
+      flags: pcFlags,
+      items: [],
+      getCondition: (slug) => (pcConditions[slug] > 0 ? { slug, value: pcConditions[slug] } : null),
+      hasCondition: (slug) => (pcConditions[slug] ?? 0) > 0,
+      testUserPermission: (u) => u?.id === "u-owner",
+      async toggleStatusEffect(slug, { active }) { if (slug === "dead" && active) pcDead = true; },
+      async update(patch) {
+        if (patch["system.attributes.hp.value"] !== undefined) {
+          pcHp = patch["system.attributes.hp.value"];
+          this._source.system.attributes.hp.value = pcHp;
+          this.system.attributes.hp.value = pcHp;
+        }
+        if (patch[`flags.${SUITE}.tw.trauma`]) pcFlags[SUITE].tw.trauma = patch[`flags.${SUITE}.tw.trauma`];
+        if (patch[`flags.${SUITE}.tw.state`]) pcFlags[SUITE].tw.state = patch[`flags.${SUITE}.tw.state`];
+        if (patch[`flags.${SUITE}.tw.eventLog`]) pcFlags[SUITE].tw.eventLog = patch[`flags.${SUITE}.tw.eventLog`];
+      },
+    };
+    Damage.seedGmShadow(playerPc);
+
+    // S7: Player rolls failed Recovery Check (updateItem arrives on GM without preUpdateItem!)
+    // Effective Doomed = min(3, 2 + 1) = 3 -> threshold = 1. Dying 1 -> 2 MUST kill!
+    pcConditions.dying = 2;
+    await Damage.onUpdateDying({ type: "condition", slug: "dying", value: 2, parent: playerPc }, { system: { value: { value: 2 } } }, {});
+    same("S7 Player-initiated Dying increase (1->2) marks PC dead on GM", pcDead, true);
+
+    // Recovery Check Success (2 -> 1) NEVER kills!
+    pcDead = false;
+    pcConditions.dying = 1;
+    await Damage.onUpdateDying({ type: "condition", slug: "dying", value: 1, parent: playerPc }, { system: { value: { value: 1 } } }, {});
+    same("S7 Recovery Check Success (2->1) never kills", pcDead, false);
+
+    // S7b: Existing unlinked scene token seeded by syncGmShadowCaches catches first Dying 1 -> 2 increase!
+    let unlinkedDead = false;
+    const unlinkedTokenPc = {
+      uuid: "Scene.s1.Token.t1.Actor.unlinked1",
+      name: "Unlinked PC Token",
+      type: "character",
+      system: { attributes: { hp: { value: 0, temp: 0 } } },
+      flags: { [SUITE]: { tw: { trauma: { trauma: 5, traumaDoomed: 1 } } } },
+      getCondition: (s) => (s === "doomed" ? { value: 2 } : s === "dying" ? { value: 1 } : null),
+      async toggleStatusEffect(slug, { active }) { if (slug === "dead" && active) unlinkedDead = true; },
+    };
+    const prevScenes = globalThis.game.scenes;
+    globalThis.game.scenes = { contents: [{ tokens: { contents: [{ actor: unlinkedTokenPc }] } }] };
+    Damage.syncGmShadowCaches();
+    await Damage.onUpdateDying({ type: "condition", slug: "dying", value: 2, parent: unlinkedTokenPc }, { system: { value: { value: 2 } } }, {});
+    same("S7b Unlinked scene token seeded on ready catches first Dying 1->2", unlinkedDead, true);
+    globalThis.game.scenes = prevScenes;
+
+    // S8: Player-initiated external HP, Condition, Shield equip-swap & Shield delete all bump stateRev on GM!
+    const rev0 = Actors.stateRevOf(playerPc);
+    await Damage.onUpdateActorExternal(playerPc, { system: { attributes: { hp: { temp: 5 } } } }, {}, "u-owner");
+    same("S8 Player external Temp HP edit bumps stateRev on GM", Actors.stateRevOf(playerPc), rev0 + 1);
+    await Damage.onUpdateItemExternal({ type: "condition", slug: "wounded", parent: playerPc }, { system: { value: { value: 1 } } }, {});
+    same("S8 External condition edit bumps stateRev on GM", Actors.stateRevOf(playerPc), rev0 + 2);
+    await Damage.onUpdateItemExternal({ type: "shield", parent: playerPc }, { system: { equipped: { carryType: "worn" } } }, {});
+    same("S8 Shield equip/swap bumps stateRev on GM", Actors.stateRevOf(playerPc), rev0 + 3);
+    await Damage.onDeleteItemExternal({ type: "shield", parent: playerPc }, {});
+    same("S8 Shield deletion bumps stateRev on GM", Actors.stateRevOf(playerPc), rev0 + 4);
+
+    // S9: Correlated userId/loss/postHp + message actor/freshness/single-use verification!
+    pcFlags[SUITE].tw.trauma = { trauma: 0, traumaDoomed: 0 };
+    pcHp = 46;
+    playerPc._source.system.attributes.hp.value = 46;
+    playerPc.system.attributes.hp.value = 46;
+    Damage.seedGmShadow(playerPc);
+
+    const ownerUser = { id: "u-owner", isGM: false };
+    const otherUser = { id: "u-other", isGM: false };
+    const prevUsers = globalThis.game.users;
+    const prevFromUuid = globalThis.fromUuid;
+    const prevMessages = globalThis.game.messages;
+    globalThis.game.users = {
+      activeGM: { id: "gm" },
+      get: (id) => (id === "u-owner" ? ownerUser : id === "u-other" ? otherUser : null),
+      filter: () => [{ id: "gm", isGM: true, active: true }],
+    };
+    globalThis.fromUuid = async (u) => (u === "Actor.pc-p1" ? playerPc : null);
+    globalThis.game.messages = {
+      get: (id) => {
+        if (id === "msg-crit-save") {
+          return { id, timestamp: Date.now(), flags: { pf2e: { context: { type: "saving-throw", outcome: "criticalFailure", actor: "Actor.pc-p1" } } } };
+        }
+        if (id === "msg-wrong-actor") {
+          return { id, timestamp: Date.now(), flags: { pf2e: { context: { type: "saving-throw", outcome: "criticalFailure", actor: "Actor.someone-else" } } } };
+        }
+        if (id === "msg-target-null") {
+          return { id, timestamp: Date.now(), flags: { pf2e: { context: { type: "damage-roll", outcome: "criticalSuccess", target: null } } } };
+        }
+        return null;
+      },
+    };
+
+    // Forged commitTrauma with NO GM-observed HP loss is REJECTED even from the PC's owner!
+    const forgedNoLoss = await Index.handleSocketMessage(
+      { action: C.SOCKET_ACTIONS.commitTrauma, eventId: "forge-1", actorUuid: "Actor.pc-p1", realHpLoss: 38, postHp: 8, traumaGained: 1, traumaReason: "severeBlow", messageId: "msg-crit-save" },
+      null,
+      { attested: "u-owner" },
+    );
+    same("S9 Forged player commitTrauma without GM-observed HP loss rejected", forgedNoLoss, false);
+
+    // Unauthorized non-owner player rejected
+    const rejectedOther = await Index.handleSocketMessage(
+      { action: C.SOCKET_ACTIONS.commitTrauma, eventId: "spoof-1", actorUuid: "Actor.pc-p1", traumaGained: 1 },
+      null,
+      { attested: "u-other" },
+    );
+    const rejectedPart = await Index.handleSocketMessage(
+      { action: C.SOCKET_ACTIONS.commitPartDamage, bossUuid: "Actor.boss1", partUid: "p1", amount: 50 },
+      null,
+      { attested: "u-other" },
+    );
+    same("S9 Unauthorized player trauma commit rejected", rejectedOther, false);
+    same("S9 Non-GM part damage socket rejected", rejectedPart, false);
+
+    // Closely spaced hits: GM observes Hit A (46->22, loss 24, u-owner) then Hit B (22->0 knockout, loss 22, gm)!
+    // Delayed relay for Hit A (ended at 22 HP!) MUST NOT be misclassified as a knockout even though liveHp is now 0!
+    // AND a PF2e `target: null` crit card MUST NOT qualify Hit A for Severe Blow!
+    pcHp = 22;
+    playerPc._source.system.attributes.hp.value = 22;
+    playerPc.system.attributes.hp.value = 22;
+    await Damage.onUpdateActorExternal(playerPc, { system: { attributes: { hp: { value: 22 } } } }, {}, "u-owner");
+    pcHp = 0;
+    playerPc._source.system.attributes.hp.value = 0;
+    playerPc.system.attributes.hp.value = 0;
+    await Damage.onUpdateActorExternal(playerPc, { system: { attributes: { hp: { value: 0 } } } }, {}, "gm");
+
+    const delayedHitARes = await Index.handleSocketMessage(
+      { action: C.SOCKET_ACTIONS.commitTrauma, eventId: "delayed-hit-a", actorUuid: "Actor.pc-p1", realHpLoss: 24, postHp: 22, traumaGained: 1, traumaReason: "severeBlow", messageId: "msg-target-null" },
+      null,
+      { attested: "u-owner" },
+    );
+    same("S9 Delayed Hit A correlated to its own pre-hit baseline (46, not Hit B's 22!)", `${delayedHitARes}|${pcFlags[SUITE].tw.eventLog.at(-1)?.snapshots?.[0]?.snapshot?.hp}`, "true|46");
+    same("S9 Delayed Hit A (postHp 22) NOT misclassified as knockout despite liveHp=0, and `target: null` crit card rejected -> 0 Trauma", pcFlags[SUITE].tw.trauma.trauma, 0);
+
+    // Genuine player-initiated Severe Blow (46 -> 8 HP) with matching actor crit message
+    pcHp = 46;
+    playerPc._source.system.attributes.hp.value = 46;
+    playerPc.system.attributes.hp.value = 46;
+    Damage.seedGmShadow(playerPc);
+    pcHp = 8;
+    playerPc._source.system.attributes.hp.value = 8;
+    playerPc.system.attributes.hp.value = 8;
+    await Damage.onUpdateActorExternal(playerPc, { system: { attributes: { hp: { value: 8 } } } }, {}, "u-owner");
+    const genuineCommit = await Index.handleSocketMessage(
+      { action: C.SOCKET_ACTIONS.commitTrauma, eventId: "real-p1", actorUuid: "Actor.pc-p1", realHpLoss: 38, postHp: 8, traumaGained: 1, traumaReason: "severeBlow", messageId: "msg-crit-save" },
+      null,
+      { attested: "u-owner" },
+    );
+    same("S9 Genuine player-initiated Severe Blow verified & committed on GM", genuineCommit, true);
+    same("S9 Undo baseline captured GM shadow pre-hit HP (46, not post-hit 8!)", pcFlags[SUITE].tw.eventLog.at(-1)?.snapshots?.[0]?.snapshot?.hp, 46);
+    same("S9 Trauma incremented to 1 on GM", pcFlags[SUITE].tw.trauma.trauma, 1);
+
+    // Replaying the SAME crit message on a second 24-dmg hit grants 0 Trauma (single-use message enforcement!)
+    pcHp = 46;
+    playerPc._source.system.attributes.hp.value = 46;
+    playerPc.system.attributes.hp.value = 46;
+    Damage.seedGmShadow(playerPc);
+    pcHp = 22;
+    playerPc._source.system.attributes.hp.value = 22;
+    playerPc.system.attributes.hp.value = 22;
+    await Damage.onUpdateActorExternal(playerPc, { system: { attributes: { hp: { value: 22 } } } }, {}, "u-owner");
+    await Index.handleSocketMessage(
+      { action: C.SOCKET_ACTIONS.commitTrauma, eventId: "replay-msg-1", actorUuid: "Actor.pc-p1", realHpLoss: 24, postHp: 22, traumaGained: 1, traumaReason: "severeBlow", messageId: "msg-crit-save" },
+      null,
+      { attested: "u-owner" },
+    );
+    same("S9 Replayed crit message does NOT grant second Severe Blow Trauma", pcFlags[SUITE].tw.trauma.trauma, 1);
+
+    globalThis.game.users = prevUsers;
+    globalThis.fromUuid = prevFromUuid;
+    globalThis.game.messages = prevMessages;
+  }
+
+  // ── S11: Hazard Broken Threshold + typed `@Damage[{6d6[fire],4d6[cold]}]` inline pool conversion ──
+  {
+    const hz = {
+      type: "hazard",
+      system: { attributes: { hp: { max: 59, value: 59, brokenThreshold: 29 } } },
+      flags: { [SUITE]: { tw: { state: { sourceState: "converted", convertedBt: 30 } } } },
+    };
+    Actors.applyHazardPreparation(hz);
+    same("S11 GV-12 Hazard BT preserved as 30 after PF2e prepareDerivedData", hz.system.attributes.hp.brokenThreshold, 30);
+    const poolText = R.convertInlineDamageEnrichers("Deals @Damage[{6d6[fire],4d6[cold]}] to all creatures.", 10, { isArea: true });
+    same("S11 Inline pool `@Damage[{6d6[fire],4d6[cold]}]` scaled cleanly", poolText, "Deals @Damage[{3d6[fire],2d6[cold]}] to all creatures.");
+  }
+
+  // ── S12: Initial AND forced reconversion mid-write failure both leave `converting` so ordinary retry succeeds ──
+  {
+    let failCount = 1;
+    const rawNpc = {
+      id: "npc-s12",
+      name: "Retry Ogre",
+      type: "npc",
+      _source: { system: { details: { level: { value: 10 } } } },
+      system: {
+        details: { level: { value: 10 } },
+        attributes: { ac: { value: 30 }, hp: { max: 175, value: 175 }, adjustment: "none" },
+        saves: { fortitude: { value: 20 }, reflex: { value: 17 }, will: { value: 16 } },
+        perception: { mod: 19 },
+        skills: {},
+      },
+      flags: {},
+      items: [{ _id: "m1", id: "m1", type: "melee", system: { bonus: { value: 22 }, damageRolls: { a: { damage: "2d8+11" } } } }],
+      toObject() {
+        return structuredClone({
+          type: this.type,
+          system: this.system,
+          items: this.items,
+        });
+      },
+      async update(patch) {
+        for (const [k, v] of Object.entries(patch)) {
+          if (k === `flags.${SUITE}.tw.state`) {
+            this.flags[SUITE] ??= {};
+            this.flags[SUITE].tw ??= {};
+            this.flags[SUITE].tw.state = structuredClone(v);
+            continue;
+          }
+          const parts = k.split(".");
+          let cur = this;
+          for (let i = 0; i < parts.length - 1; i++) { cur[parts[i]] ??= {}; cur = cur[parts[i]]; }
+          cur[parts.at(-1)] = structuredClone(v);
+        }
+      },
+      async updateEmbeddedDocuments(_t, updates) {
+        if (failCount > 0) { failCount -= 1; throw new Error("Simulated DB item write failure"); }
+        for (const u of updates) {
+          const item = this.items.find((x) => x._id === u._id);
+          if (!item) continue;
+          for (const [k, v] of Object.entries(u)) {
+            if (k === "_id") continue;
+            const parts = k.split(".");
+            let cur = item;
+            for (let i = 0; i < parts.length - 1; i++) { cur[parts[i]] ??= {}; cur = cur[parts[i]]; }
+            cur[parts.at(-1)] = structuredClone(v);
+          }
+        }
+      },
+    };
+    let threw = false;
+    try { await Actors.convertActor(rawNpc, { quiet: true }); } catch { threw = true; }
+    same("S12 Simulated mid-conversion write failure threw", threw, true);
+    same("S12 rawBackup already persisted with sourceState converting", rawNpc.flags[SUITE].tw.state.sourceState, "converting");
+    await Actors.convertActor(rawNpc, { quiet: true });
+    same("S12 Retry succeeded with exact single-stripped AC (30-10=20, NOT 10!)", rawNpc.system.attributes.ac.value, 20);
+    same("S12 Retry succeeded with exact single-scaled HP (175->90)", rawNpc.system.attributes.hp.max, 90);
+    same("S12 Retry marked sourceState converted", rawNpc.flags[SUITE].tw.state.sourceState, "converted");
+
+    // Forced reconversion mid-write failure ALSO transitions to `converting` so an ordinary retry recovers it!
+    failCount = 1;
+    let forcedThrew = false;
+    try { await Actors.convertActor(rawNpc, { force: true, quiet: true }); } catch { forcedThrew = true; }
+    same("S12b Forced reconversion write failure threw", forcedThrew, true);
+    same("S12b Forced reconversion left actor in converting (not stale converted!)", rawNpc.flags[SUITE].tw.state.sourceState, "converting");
+    const recovered = await Actors.convertActor(rawNpc, { quiet: true });
+    same("S12b Ordinary non-forced retry finishes forced reconversion cleanly", recovered, true);
+    same("S12b AC still exact 20 after forced-reconvert retry", rawNpc.system.attributes.ac.value, 20);
+  }
+
+  // ── S14: Overnight Rest — prepared slots, additive staff charges, PF2e 8.7.0 `resources.crafting.infusedReagents`, Haven resets ──
+  {
+    const prepEntry = {
+      id: "entry-prep",
+      type: "spellcastingEntry",
+      system: {
+        prepared: { value: "prepared" },
+        slots: {
+          slot1: {
+            max: 3,
+            value: 3,
+            prepared: [{ id: "s1", expended: true }, { id: "s2", expended: true }, { id: "s3", expended: false }],
+          },
+        },
+      },
+    };
+    const staff = { id: "staff1", type: "weapon", system: { traits: { value: ["staff"] }, uses: { value: 2, max: 6 } } };
+    const wand = { id: "wand1", type: "consumable", system: { category: "wand", traits: { value: ["wand"] }, uses: { value: 0, max: 1 } } };
+    const dailyRing = { id: "ring1", type: "equipment", system: { frequency: { value: 0, max: 1, per: "day" } } };
+    const restUpdates = [];
+    const restPc = {
+      id: "pc-rest",
+      name: "Prepared Alchemist-Wizard",
+      type: "character",
+      level: 5,
+      _source: { system: { details: { level: { value: 5 } }, attributes: { hp: { value: 10 } } } },
+      system: {
+        attributes: { ancestryhp: 6, classhp: 6, hp: { value: 10, max: 31 } },
+        abilities: { con: { mod: 1 } },
+        resources: { focus: { value: 0, max: 2 }, crafting: { infusedReagents: { value: 1, max: 5 } } },
+      },
+      flags: { [SUITE]: { tw: { trauma: { trauma: 1, traumaDoomed: 0 } } } },
+      items: [prepEntry, staff, wand, dailyRing],
+      itemTypes: { spellcastingEntry: [prepEntry] },
+      getCondition: () => null,
+      hasCondition: () => false,
+      lastActorPatch: null,
+      async update(patch) { this.lastActorPatch = patch; },
+      async updateEmbeddedDocuments(_t, list) { restUpdates.push(...list); },
+    };
+
+    await Actors.runOvernightRest([restPc], { site: "camp" });
+    const campPrep = restUpdates.find((u) => u._id === "entry-prep");
+    const campStaff = restUpdates.find((u) => u._id === "staff1");
+    same("S14 Camp un-expends 1 of 2 prepared slots", campPrep?.["system.slots.slot1.prepared"]?.filter((p) => !p.expended).length, 2);
+    same("S14 Camp ADDS half max staff charges (2 + 3 = 5, not floor 3)", campStaff?.["system.uses.value"], 5);
+    same("S14 Camp restores PF2e 8.7.0 `system.resources.crafting.infusedReagents.value`", restPc.lastActorPatch?.["system.resources.crafting.infusedReagents.value"], 5);
+    ok("S14 Camp does NOT reset wands or 1/day items", !restUpdates.some((u) => u._id === "wand1" || u._id === "ring1"));
+
+    restUpdates.length = 0;
+    await Actors.runOvernightRest([restPc], { site: "haven" });
+    same("S14 Haven resets wand", restUpdates.find((u) => u._id === "wand1")?.["system.uses.value"], 1);
+    same("S14 Haven resets 1/day item", restUpdates.find((u) => u._id === "ring1")?.["system.frequency.value"], 1);
+  }
+
+  // ── S15: Breakable Parts + full Weapon-Breath lifecycle (Round 3 queued -> Round 4 RESOLVES, not cancelled!) ──
+  {
+    let bossCreatedItems = [];
+    let bossUpdatedItems = [];
+    let bossFlags = {
+      [SUITE]: {
+        tw: {
+          apex: {
+            enabled: true,
+            parts: [
+              { uid: "wing1", id: "mobility", threshold: 30, damageTaken: 20, broken: false, carapaceResDrop: 4 },
+              { uid: "core1", id: "arcaneCore", threshold: 30, damageTaken: 25, broken: false, carapaceResDrop: 4 },
+            ],
+            lastBreakRound: null,
+            queuedSignature: { templateId: "breath", linkedPartUid: "gland2" },
+          },
+        },
+      },
+    };
+    const fakeBoss = {
+      uuid: "Actor.boss-sky",
+      type: "npc",
+      name: "Sky Wyrm",
+      level: 10,
+      _source: { system: { details: { level: { value: 10 } } } },
+      system: {
+        attributes: {
+          hp: { max: 100, value: 100 },
+          resistances: [],
+          speed: { value: 30, otherSpeeds: [{ type: "fly", value: 60 }] },
+        },
+      },
+      flags: bossFlags,
+      items: [
+        { id: "innate5", type: "spell", rank: 5, system: { location: { uses: { value: 2, max: 2 } } } },
+      ],
+      itemTypes: {
+        spellcastingEntry: [],
+        spell: [{ id: "innate5", type: "spell", rank: 5, system: { location: { uses: { value: 2, max: 2 } } } }],
+      },
+      hasCondition: () => false,
+      async update(patch) {
+        if (patch[`flags.${SUITE}.tw.apex`]) bossFlags[SUITE].tw.apex = patch[`flags.${SUITE}.tw.apex`];
+        if (patch["system.attributes.speed.otherSpeeds"]) this.system.attributes.speed.otherSpeeds = patch["system.attributes.speed.otherSpeeds"];
+      },
+      async createEmbeddedDocuments(_t, items) { bossCreatedItems.push(...items); },
+      async updateEmbeddedDocuments(_t, updates) { bossUpdatedItems.push(...updates); },
+    };
+    const breakRes = await Actors.damageBossPart(fakeBoss, "wing1", 15);
+    same("S15 Part broke", breakRes.justBroke, true);
+    same("S15 Unlinked Signature NOT cancelled", breakRes.signatureCancelled, false);
+    same("S15 Flying boss Mobility strips Fly Speed (not Land Speed)", fakeBoss.system.attributes.speed.otherSpeeds.length, 0);
+    const ogEff = bossCreatedItems.find((i) => i.name.includes("Off-Guard"));
+    same("S15 Off-Guard has 1-round turn-end expiry", `${ogEff?.system?.duration?.value}:${ogEff?.system?.duration?.expiry}`, "1:turn-end");
+    const mobEff = bossCreatedItems.find((i) => i.name === "Broken Part: mobility");
+    ok("S15 Flying Mobility effect does NOT add land-speed penalty", !(mobEff?.system?.rules ?? []).some((r) => r.selector === "land-speed"));
+
+    bossFlags[SUITE].tw.apex.lastBreakRound = null;
+    const coreRes = await Actors.damageBossPart(fakeBoss, "core1", 10);
+    same("S15 Arcane Core consumes highest-rank spell use", coreRes.consumedSpellUse?.itemId, "innate5");
+    same("S15 Arcane Core decrements innate uses 2 -> 1", bossUpdatedItems[0]?.["system.location.uses.value"], 1);
+
+    // Weapon-Breath: Round 1 break -> Round 2 blocked -> Round 3 reduced queued -> Round 4 turn start RESOLVES (not cancelled!)
+    bossFlags[SUITE].tw.apex.parts = [{ uid: "gland1", id: "weaponBreath", threshold: 20, damageTaken: 15, broken: false }];
+    bossFlags[SUITE].tw.apex.lastBreakRound = null;
+    const postedKinds = [];
+    const prevCM = globalThis.ChatMessage;
+    globalThis.ChatMessage = {
+      implementation: {
+        create: async (doc) => {
+          postedKinds.push(doc?.flags?.[SUITE]?.[C.FLAGS.card]?.kind ?? "other");
+          return { id: "m-sig" };
+        },
+      },
+    };
+    const bossCombat = {
+      started: true,
+      round: 1,
+      combatants: new Map([["c-boss", { id: "c-boss", actor: fakeBoss }]]),
+      flags: {},
+    };
+    globalThis.game.combat = bossCombat;
+    await Actors.damageBossPart(fakeBoss, "gland1", 10);
+    bossCombat.round = 2;
+    const blockedSig = await Combat.telegraphSignature(fakeBoss, "breath", { linkedPartUid: "gland1" });
+    same("S15 Weapon-Breath blocks linked Signature next round (round 2)", blockedSig, null);
+    bossCombat.round = 3;
+    const fullBudget = R.buildSignatureBudget(10, "breath");
+    const reducedSig = await Combat.telegraphSignature(fakeBoss, "breath", { linkedPartUid: "gland1" });
+    ok("S15 Weapon-Breath reduces Signature dice 25% on round 3+", reducedSig?.reducedByBrokenPart && reducedSig.formula !== fullBudget.formula);
+    bossCombat.round = 4;
+    await Combat.onCombatTurnChange(bossCombat, { round: 3, turn: 1 }, { round: 4, turn: 0, combatantId: "c-boss" });
+    same("S15 Reduced Signature RESOLVES on Round 4 (does NOT auto-cancel!)", postedKinds.at(-1), "telegraphResolve");
+    globalThis.ChatMessage = prevCM;
+    globalThis.game.combat = null;
+  }
+
+  // ── S16: Severe Blow confirm dialog escapes player-editable actor name ──
+  const confirmHtml = Damage.formatSevereConfirmHTML(`<img src=x onerror=alert(1)>`, 40, 60);
+  ok("S16 Severe Blow dialog escapes XSS", !confirmHtml.includes("<img src=x"));
+
+  // ── S17: Weaker prepared Strike (+15) is NOT overridden by raw melee (+17); single-target Hazard stays strike-only ──
+  const weakenedDragon = {
+    type: "npc",
+    system: {
+      actions: [{ type: "strike", totalModifier: 15, item: { system: { damageRolls: { a: { damage: "2d8+6" } } } } }],
+    },
+    itemTypes: {
+      melee: [{ system: { bonus: { value: 17 }, damageRolls: { a: { damage: "2d8+8" } } } }],
+      action: [{ system: { traits: { value: ["area", "poison"] }, description: { value: "Deals @Damage[6d6[fire]] in a 30-foot cone." } } }],
+      spell: [],
+    },
+    flags: {},
+  };
+  const dm = App.extractFoeDangerMetrics(weakenedDragon);
+  same("S17 Weaker prepared Strike (+15) NOT overridden by raw melee (+17)", dm.attack, 15);
+  same("S17 Prepared Strike avgStrike extracted", dm.avgStrike, 15);
+  same("S17 Live foe avgArea extracted", dm.avgArea, 21);
+  same("S17 Live foe disablingAffliction extracted", dm.disablingAffliction, true);
+
+  const complexAreaHazard = {
+    type: "hazard",
+    system: {
+      details: {
+        isComplex: true,
+        routine: "(2 actions) The blades sweep all creatures in the hall for @Damage[4d10[slashing]] and inflict Paralyzed.",
+      },
+    },
+    itemTypes: { melee: [], action: [], spell: [] },
+    flags: {},
+  };
+  const hdmArea = App.extractFoeDangerMetrics(complexAreaHazard);
+  same("S17 Complex Area Hazard routine area damage extracted", hdmArea.avgArea, 22);
+  same("S17 Complex Area Hazard routine disabling affliction extracted", hdmArea.disablingAffliction, true);
+
+  const singleTargetHazard = {
+    type: "hazard",
+    system: {
+      details: {
+        isComplex: false,
+        description: "Trigger: A creature enters the area. Effect: A spring-loaded spear stabs the triggering creature for @Damage[3d8+6[piercing]].",
+      },
+    },
+    itemTypes: { melee: [], action: [], spell: [] },
+    flags: {},
+  };
+  const hdmSingle = App.extractFoeDangerMetrics(singleTargetHazard);
+  same("S17 Single-target Hazard with 'enters the area' trigger does NOT misclassify as area (avgArea=0)", hdmSingle.avgArea, 0);
+  same("S17 Single-target Hazard populates avgStrike", hdmSingle.avgStrike, 19.5);
+
+  const multiSentenceAreaHazard = {
+    type: "hazard",
+    system: {
+      details: {
+        isComplex: true,
+        routine: "The rune erupts in a @Template[burst|distance:20] of flame. Targets failing their Reflex save take @Damage[3d8+6[fire]].",
+      },
+    },
+    itemTypes: { melee: [], action: [], spell: [] },
+    flags: {},
+  };
+  const hdmMultiSent = App.extractFoeDangerMetrics(multiSentenceAreaHazard);
+  same("S17 Multi-sentence Hazard preserves @Template area context across sentences -> avgArea=19.5", hdmMultiSent.avgArea, 19.5);
+}
+
+/* ═══ 6. Lang, View Rendering/XSS, CSS Ink-and-Signal, Purity & module.json */
+
+const lang = json("lang/trueworld.en.json");
+const langKeys = new Set(Object.keys(lang));
+for (const k of langKeys) {
+  ok(`lang ${k} namespaced`, k.startsWith("GLTW."));
+  ok(`lang ${k} not a head`, ![...langKeys].some((o) => o.startsWith(`${k}.`)), "key heads another key");
+}
+
+for (const f of readdirSync(join(ROOT, FEATURE))) {
+  if (!f.endsWith(".mjs")) continue;
+  const s = read(`${FEATURE}/${f}`);
+  for (const m of s.matchAll(/["'`](GLTW\.[A-Za-z0-9_.-]+[A-Za-z0-9_])["'`]/g)) {
+    ok(`lang key ${m[1]} in ${f}`, langKeys.has(m[1]));
+  }
+}
+for (const [family, keys] of Object.entries(V.DYNAMIC_KEYS ?? {})) {
+  for (const k of keys) ok(`lang dynamic ${family} ${k}`, langKeys.has(k));
+}
+
+// Render every view surface with hostile XSS payload and verify escaping & key resolution
+{
+  const t = (k, d) => {
+    if (!langKeys.has(k)) fail(`view asked for missing key ${k}`);
+    let s = lang[k] ?? k;
+    for (const [n, v] of Object.entries(d ?? {})) s = s.replaceAll(`{${n}}`, String(v));
+    return s;
+  };
+  const evil = `<img src=x onerror=alert(1)>`;
+  const encRated = R.rateEncounter({
+    pcs: [{ id: "p1", name: evil, level: 5 }],
+    enemies: [{ id: "e1", name: evil, level: 10, count: 1, apex: true }],
+  });
+  const baseModels = {
+    encounter: V.windowHTML({
+      tab: "encounter",
+      setupProblems: true,
+      encounter: {
+        source: "combat",
+        pcs: [{ id: "p1", name: evil, level: 5, hp: 31, maxHp: 31, ac: 19 }],
+        retainers: [{ id: "r1", name: evil, level: 3 }],
+        retainerCap: 4,
+        enemies: [{ id: "e1", name: evil, level: 10, count: 1, adjustment: "none", apex: true, pr: 66, editable: true, queuedSignature: null }],
+        rated: encRated,
+        dangerFlags: R.dangerFlagsForParty([{ id: "p1", name: evil, level: 5, currentHp: 31, ac: 19 }], [{ name: evil, level: 10, avgStrike: 18, avgArea: 21, attack: 16 }]),
+        partyManual: "",
+      },
+    }, { t }),
+    convert: V.windowHTML({
+      tab: "convert",
+      setupProblems: false,
+      convert: {
+        unconvertedCount: 3,
+        formula: "11d6",
+        level: 10,
+        branch: "mobArea",
+        previewResult: "6d6",
+        troop: { indivHp: 53, indivPr: 24, indivAvgDmg: 8.8, count: 4, result: R.composeTroop({ indivHp: 53, indivPr: 24, indivAvgDmg: 8.8, count: 4 }) },
+        economy: { rawGp: 1000, sourceLevel: 10, silverStandard: false, permPrice: 122, consPrice: 61, hoardCoins: 122 },
+      },
+    }, { t }),
+    expedition: V.windowHTML({
+      tab: "expedition",
+      setupProblems: false,
+      expedition: {
+        site: "dungeon",
+        turns: 6,
+        lastRoll: { die: 1, outcome: "encounter" },
+        campExposed: false,
+        pcs: [{ id: "p1", name: evil, trauma: 2 }],
+        surgeryTargetId: "p1",
+        campSurgeryDegree: "success",
+      },
+    }, { t }),
+    chase: V.windowHTML({
+      tab: "chase",
+      setupProblems: false,
+      chase: {
+        active: true,
+        round: 2,
+        dc: 16,
+        cumulativeSuccesses: 2,
+        participants: [{ id: "p1", name: evil, acted: false, downed: false, carried: false }],
+        evalState: R.evaluateChaseState({ round: 2, totalPcs: 4, cumulativeSuccesses: 2, downedUncarried: 0, unactedConscious: 2 }),
+      },
+    }, { t }),
+    setup: V.windowHTML({
+      tab: "setup",
+      setupProblems: true,
+      setup: {
+        pwol: { enabled: false, ok: false, modifiers: C.PWOL.modifiers.map(([key, want], i) => ({ key, rank: C.RANKS[i], value: 0, want, ok: false })) },
+        conflicts: [{ id: "level-ground", title: evil }],
+        unconverted: 2,
+        events: [{ eventId: "ev-1", label: evil, timestamp: Date.now(), snapshots: [{ documentUuid: "Actor.p1" }] }],
+      },
+    }, { t }),
+    pcPanel: V.pcPanelHTML({
+      name: evil, level: 10, lvt: 4, halfLvt: 2, baseMaxHp: 76, drainedMaxHp: 76, ceiling: 60, currentHp: 50,
+      trauma: 2, traumaDoomed: 0, effectiveDoomed: 0, penaltyAcSave: 0, penaltySpeed: 0,
+      armorWeight: "medium", armorPotency: 1, mediumCritBuffer: 6, heavySpRes: 0, isGM: true, canEdit: true,
+    }, { t }),
+    npcPanel: V.npcPanelHTML({
+      name: evil, level: 14, converted: true, overrideMode: "auto", apex: true, isTroop: false, isGM: true,
+      queuedSignature: { templateId: "breath", area: "30-ft cone", formula: "4d6+8" },
+      parts: [{ uid: "pt1", id: "mobility", threshold: 36, damageTaken: 12, broken: false, carapaceResDrop: 6 }],
+    }, { t }),
+    trackerStrip: V.trackerStripHTML({ ...encRated, soloActive: true, apexCount: 1, hasQueuedSignature: true }, { t }),
+    cardTrauma: V.cardHTML("trauma", { name: evil, eventId: "ev-1", reason: "severeBlow", trauma: 2, ceiling: 60, overflow: false, effectiveDoomed: 0 }, { t }),
+    cardRest: V.cardHTML("rest", { site: "haven", rows: [{ name: evil, hp: 76, ceiling: 76, trauma: 0, drained: 0 }] }, { t }),
+    cardPart: V.cardHTML("partBroken", { boss: evil, partId: "carapace", resDrop: 6 }, { t }),
+    cardTelegraph: V.cardHTML("telegraph", { boss: evil, bossUuid: "Actor.b1", templateId: "breath", area: "30-ft cone", formula: "4d6+8" }, { t }),
+    cardUndo: V.cardHTML("undo", { label: evil, downstream: [{ eventId: "ev-2", label: evil }] }, { t }),
+  };
+
+  for (const [name, html] of Object.entries(baseModels)) {
+    ok(`render ${name} non-empty`, typeof html === "string" && html.length > 20);
+    ok(`render ${name} escapes XSS`, !html.includes("<img src=x"), "unescaped HTML");
+    ok(`render ${name} no undefined/NaN`, !/\bundefined\b|\bNaN\b|\[object Object\]/.test(html));
+    ok(`render ${name} no raw key`, !/GLTW\./.test(html));
+  }
+}
+
+// CSS Ink-and-Signal contract check
+{
+  const css = read("styles/trueworld.css");
+  const body = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  ok("css no :root", !/(^|[\s,}]):root\b/.test(body));
+  ok("css no raw hex", !/#[0-9a-fA-F]{3,8}\b/.test(body));
+  ok("css no raw rgba veil", !/rgba?\(\s*\d/.test(body));
+  ok("css no @font-face", !/@font-face/.test(body));
+  ok("css no @import", !/@import/.test(body));
+  ok("css no prefers-reduced-motion", !/prefers-reduced-motion/.test(body));
+  ok("css no raw durations", !/\b\d+(\.\d+)?m?s\b(?![^;]*var\(--gl-d)/.test(body.replace(/var\([^)]*\)/g, "")));
+  ok("css no raw easings", !/\b(ease-in-out|ease-out|ease-in)\b/.test(body.replace(/var\([^)]*\)/g, "")));
+  ok("css keyframes prefixed gltw-", [...body.matchAll(/@keyframes\s+([\w-]+)/g)].every((m) => m[1].startsWith("gltw-")));
+  ok("css no foundation --gl-* declarations", ![...body.matchAll(/(--gl-(?!tw)[a-z][\w-]*)\s*:/g)].length);
+  const px = [...body.matchAll(/font(?:-size)?:[^;]*?\b(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
+  ok("css text >= 11px", px.every((n) => n >= 11), `found: ${px.join(",")}`);
+  const varsUsed = new Set([...body.matchAll(/var\((--gltw-[\w-]+)/g)].map((m) => m[1]));
+  const varsDecl = new Set([...body.matchAll(/(--gltw-[\w-]+)\s*:/g)].map((m) => m[1]));
+  for (const v of varsUsed) {
+    ok(`css ${v} declared`, varsDecl.has(v) || v === "--gltw-fill" || v === "--gltw-part-fill");
+  }
+}
+
+// Purity, suite rules & module.json
+{
+  for (const f of ["constants.mjs", "rules.mjs", "view.mjs"]) {
+    const src = read(`${FEATURE}/${f}`).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    ok(`${f} is pure`, !/\b(game|canvas|foundry|ui|Hooks|CONFIG|document|window|fromUuid|fromUuidSync)\b\s*[.?([]/.test(src));
+  }
+  for (const f of readdirSync(join(ROOT, FEATURE))) {
+    if (!f.endsWith(".mjs")) continue;
+    const src = read(`${FEATURE}/${f}`);
+    ok(`${f} no raw game.socket`, !/game\.socket/.test(src));
+    ok(`${f} no direct libWrapper.register`, !/libWrapper\.register/.test(src));
+  }
+  const adapter = read(`${FEATURE}/index.mjs`);
+  ok("adapter settingPrefix tw.", /settingPrefix:\s*PREFIX/.test(adapter));
+  ok("adapter system pf2e", /system:\s*"pf2e"/.test(adapter));
+  ok("adapter defaultEnabled false", /defaultEnabled:\s*false/.test(adapter));
+  ok("adapter no import-time Hooks", !/^Hooks\./m.test(adapter));
+  ok("app no module-scope ApplicationV2", !/^const\s*\{[^}]*ApplicationV2[^}]*\}\s*=\s*foundry/m.test(read(`${FEATURE}/app.mjs`)));
+
+  const mod = json("module.json");
+  ok("module.json lists styles/trueworld.css", mod.styles.includes("styles/trueworld.css"));
+  ok("module.json lists lang/trueworld.en.json", mod.languages.some((l) => l.path === "lang/trueworld.en.json"));
+  ok("module.json removed flatfinder", !JSON.stringify(mod).includes("flatfinder"));
+  ok("module.json removed pf2e-flatten", !JSON.stringify(mod).includes("pf2e-flatten"));
+  for (const p of [...mod.styles, ...mod.esmodules, ...mod.languages.map((l) => l.path)]) {
+    ok(`module.json path exists: ${p}`, existsSync(join(ROOT, p)));
+  }
+}
+
+if (problems.length) {
+  console.log(problems.map((p) => `  ✗ ${p}`).join("\n"));
+  console.log(`\ntrueworld-check: ${problems.length} problem(s) in ${checks} checks`);
+  process.exit(1);
+}
+console.log(`trueworld-check: ${checks} checks, 24/24 Golden Vectors, 27/27 calibration rows, 0 problems`);
+process.exit(0);
