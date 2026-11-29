@@ -2029,6 +2029,23 @@ that the frame budget sheds the light, so a live capture there shows nothing
 unless the probe overrides `light.ladder.allows`. To see it: `node tools/pf2e-rail-preview.mjs && node
 tools/preview-server.mjs`. See `docs/PF2E_RAIL.md`.
 
+**When touching the PF2e HUD's class kits** (`features/pf2e-rail/kits/`,
+the CLASS KITS section of `styles/pf2e-rail.css`, `assets/pf2e-rail/kits/`),
+re-run their check and the rail's:
+
+```bash
+node tools/pf2e-kits-check.mjs
+```
+
+Zero problems required. Three things fail silently. **PF2e's
+`ammunition.remaining` is the room left, not the rounds**: the chamber counts
+the loaded rows, and a fired round stays attached at quantity 0. **A form
+shift writes only `FORM_FIELDS`**: the weapon keeps its id, runes and every
+rule bound to it, so never replace the weapon with a copy. **Panache is
+written by one client** (`writesFor`), after `diceSettled`, never from the
+stream login. Every `data-kit` verb needs a branch in `kitPress`. To see
+them: `/.preview/pf2e-rail.html?kit=…`. See `docs/PF2E_RAIL.md`.
+
 **When touching Breath and Blood** (`features/breath-and-blood/`,
 `styles/breath-and-blood.css`, `lang/breath-and-blood.en.json`,
 `packs/_source/breath-and-blood.json`, or Lasting Wounds in

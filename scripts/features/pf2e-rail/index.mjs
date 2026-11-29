@@ -18,6 +18,7 @@ import { shouldMount } from "./subject.mjs";
 import { RailHost } from "./host.mjs";
 import { registerFramePanel } from "./frame-panel.mjs";
 import { isConfiguredStreamUser } from "../stream/settings.js";
+import { watchKits } from "./kits/act.mjs";
 
 let host = null;
 
@@ -48,6 +49,9 @@ Suite.register({
   onReady() {
     const pf2eHud = !!game.modules.get("pf2e-hud")?.active;
     if (pf2eHud && game.user.isGM) ui.notifications?.warn(game.i18n.localize("GLRAIL.warn.pf2eHud"), { permanent: false });
+    /* Panache from a bravado roll is written whether or not this client
+       draws a rail: the player may be rolling from the sheet. */
+    if (game.system.id === "pf2e") watchKits({ stream: isStream() });
     if (!shouldMount({ system: game.system.id, stream: isStream(), pf2eHud })) return;
     host = new RailHost({ stream: isStream() });
     try { host.mount(); } catch (e) { warn("PF2e HUD | mount", e); }

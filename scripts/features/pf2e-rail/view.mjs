@@ -54,13 +54,14 @@ import { ICON, costGlyph } from "./icons.mjs";
 import { actionIcon } from "./action-icons.mjs";
 import { GM_MOVES, LOW_HEALTH_AT, SAVES, STRIKE_ROWS } from "./const.mjs";
 import { actionsLeft } from "./shape.mjs";
+import { FORMCELL, KITBAR, SEATKIT } from "./kits/view.mjs";
 
 /** Every gesture handle the rail draws, for the host and the check tool. */
 export const HANDLES = Object.freeze([
   "data-act", "data-hero", "data-pip", "data-check", "data-strike", "data-variant", "data-dmg", "data-crit",
   "data-toggle", "data-stance", "data-action", "data-spell", "data-rank-step", "data-tab", "data-item",
   "data-skill-action", "data-stat", "data-find", "data-explore", "data-drawer", "data-row",
-  "data-seat", "data-foe", "data-pa", "data-reload",
+  "data-seat", "data-foe", "data-pa", "data-reload", "data-kit",
 ]);
 
 const sign = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "+0");
@@ -249,9 +250,10 @@ export const TURNBAR = (tb, t) => {
 const STRIKE = (s, t) => {
   const short = s.ready === false;
   return `
-  <div class="gph-stk${short ? " is-short" : ""}${s.kind === "blast" ? " is-blast" : ""}${s.reload ? " has-reload" : ""}" data-strike-row="${esc(s.id)}">
+  <div class="gph-stk${short ? " is-short" : ""}${s.kind === "blast" ? " is-blast" : ""}${s.reload || s.form ? " has-reload" : ""}" data-strike-row="${esc(s.id)}">
     <button type="button" class="gph-stn" data-strike="${esc(s.id)}" data-act="peek-strike" title="${esc(s.name)}${short ? ` · ${esc(t("GLRAIL.strike.notReady"))}` : ""}">
       ${s.img ? `<img src="${esc(s.img)}" alt="">` : ""}<b>${esc(s.short ?? s.name)}</b>${short ? SR(`, ${t("GLRAIL.strike.notReady")}`) : ""}</button>
+    ${s.form && !s.reload ? FORMCELL(s, t) : ""}
     ${s.reload ? `<button type="button" class="gph-rld${s.reload.loaded ? " is-loaded" : ""}" data-reload="${esc(s.id)}"${s.reload.cost ? ` data-cost="${s.reload.cost}"` : ""} title="${esc(t(s.reload.loaded ? "GLRAIL.strike.loaded" : "GLRAIL.strike.empty"))}" aria-label="${esc(t("GLRAIL.strike.reload", { name: s.name }) + ", " + t(s.reload.loaded ? "GLRAIL.strike.loaded" : "GLRAIL.strike.empty"))}">${ICON.reload}</button>` : ""}
     ${[0, 1, 2].map((i) => s.variants[i] != null
       ? `<button type="button" class="gph-map" data-strike="${esc(s.id)}" data-variant="${i}" data-cost="1" data-attack${short ? ' aria-disabled="true"' : ""} aria-label="${esc(t("GLRAIL.strike.attack", { name: s.name, mod: s.variants[i] }))}">${esc(s.variants[i])}</button>`
@@ -665,7 +667,7 @@ export const SEAT = (s, t) => {
     <span class="gph-fig"><span class="gph-img"${art ? ` style="background-image:url('${esc(art)}')"` : ""}></span></span>
   </span>${s.hp ? '<span class="gph-sbar"><i class="gph-sbar-hp"></i><i class="gph-sbar-tmp"></i></span>' : ""}</span>
   <span class="gph-sid">
-    <span class="gph-srow"><b class="gph-sname">${esc(s.name)}</b>${s.hero ? `<span class="gph-shero" aria-hidden="true">${Array.from({ length: s.hero[1] }, (_, i) => `<i class="${i < s.hero[0] ? "on" : ""}"></i>`).join("")}</span>` : ""}</span>
+    <span class="gph-srow"><b class="gph-sname">${esc(s.name)}</b>${s.kit ? SEATKIT(s.kit, t) : ""}${s.hero ? `<span class="gph-shero" aria-hidden="true">${Array.from({ length: s.hero[1] }, (_, i) => `<i class="${i < s.hero[0] ? "on" : ""}"></i>`).join("")}</span>` : ""}</span>
     <span class="gph-ssub">${s.ac != null ? `<span class="gph-sac">${esc(t("GLRAIL.vitals.ac"))} <b>${s.ac}</b></span>` : ""}${s.note ? `<span class="gph-snote">${esc(s.note)}</span>` : s.hp ? `<span class="gph-shp"><b data-v>${s.hp[0]}</b>/${s.hp[1]}</span>` : ""}</span>
     ${s.explore ? `<span class="gph-sexp" title="${esc(s.explore)}">${esc(s.explore)}</span>` : ""}
   </span>
@@ -924,7 +926,7 @@ export const RAIL = (o, t) => {
   ${o.stack?.length ? `<div class="gph-stack" role="group" aria-label="${esc(t("GLRAIL.party"))}">${o.stack.map((s) => SEAT(s, t)).join("")}${o.role === "gm" ? `<button type="button" class="gph-pcb${o.calling ? " is-live" : ""}" data-drawer="party" title="${esc(t("GLRAIL.call.openTitle"))}">${o.calling ? ICON.call : ICON.party}<span>${esc(o.calling ? o.calling.name : t("GLRAIL.call.open"))}</span>${o.calling ? `<em>${esc(t("GLRAIL.call.tally", { n: o.calling.n, of: o.calling.of }))}</em>` : ""}</button>` : ""}</div>` : ""}
   <div class="gph-rail">
     ${PLINTH({ ...o.plinth, folded: o.folded }, t, { readonly: o.readonly })}
-    <div class="gph-body">${o.turnbar && o.role !== "gm" ? TURNBAR(o.turnbar, t) : ""}${o.call && o.role !== "gm" ? CALLBAR(o.call, t) : ""}${o.role === "gm" && o.creature ? STATBAR(o.creature, t) : ""}${body}</div>
+    <div class="gph-body">${o.turnbar && o.role !== "gm" ? TURNBAR(o.turnbar, t) : ""}${o.kit && o.role !== "gm" && !o.slim ? KITBAR(o.kit, t) : ""}${o.call && o.role !== "gm" ? CALLBAR(o.call, t) : ""}${o.role === "gm" && o.creature ? STATBAR(o.creature, t) : ""}${body}</div>
   </div>
   ${o.overlay ?? ""}
   ${o.peek ?? ""}

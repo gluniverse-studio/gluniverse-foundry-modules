@@ -1,0 +1,344 @@
+/**
+ * PF2e HUD — class kits, the readers: a PF2e character → the one mechanic
+ * their class plays every turn, in the shape kits/view.mjs draws.
+ *
+ * A kit is keyed on the MECHANIC, never on a character: any character with a
+ * reload weapon gets the chamber, any swashbuckler the Panache flame, any
+ * exemplar the ikons, any slayer the quarry, any monk the stance and qi. The
+ * first kit whose test holds is the character's (`KITS` order); the rest of
+ * what they own stays where the rail already draws it.
+ *
+ * Every kit shows what PF2e already tracks and adds nothing PF2e lacks
+ * except where the kit has to (a shifting weapon's forms, the quarry mark):
+ *
+ *   chamber   the round in a reload weapon (PF2e's own ammunition: the
+ *             weapon's sub-items, `strike.ammunition`), the reserve, Aim
+ *             (an `aim` action with a self effect) and the deed toggles
+ *   panache   `effect-panache`, Precise Strike, and the finishers PF2e arms
+ *             through its `finisher` toggle (disabled without Panache)
+ *   ikons     the `divine-spark` toggle's three suboptions (where the spark
+ *             is), Shift Immanence's once-a-round frequency, each ikon's
+ *             transcendence action (granted by that ikon's feat)
+ *   quarry    Mark Quarry as a TokenMark (`target:mark:quarry`, which the
+ *             slayer's own modifiers already test), the trophy case, the
+ *             Bloodseeking Blade's arsenal choice
+ *   monk      the stance (a `stance` item and its `stance-<slug>` effect),
+ *             qi (the focus pool), Flurry of Blows, Stunning Blows
+ *
+ * A weapon's forms (`formsOf`) are separate from every kit: any weapon whose
+ * forms were captured carries them, so the wheel is the strike row's, and a
+ * kit only shows the current form when its own character owns one.
+ *
+ * Pure: no world, canvas, UI or system config. The host hands the
+ * actor (and the party, for the medic) and the check tool drives these with
+ * fake actors.
+ */
+
+import { SUITE_ID as SUITE } from "../../../core/const.mjs";
+export { SUITE };
+/** The flag a weapon's captured forms live in, and its current form. */
+export const FORMS_FLAG = "ph.forms";
+export const FORM_FLAG = "ph.form";
+/** A character's own kit tone, one of TONES (never a colour). */
+export const TONE_FLAG = "ph.kitTone";
+/** The effect Mark Quarry writes carries this flag (and a TokenMark rule). */
+export const QUARRY_FLAG = "ph.quarry";
+export const QUARRY_SLUG = "quarry";
+
+export const TONES = Object.freeze(["info", "ember", "void", "red", "green", "paper"]);
+export const KIT_TONE = Object.freeze({ chamber: "info", panache: "ember", ikons: "void", quarry: "red", monk: "green" });
+
+const num = (v, d = null) => (v === null || v === undefined || v === "" || !Number.isFinite(+v) ? d : +v);
+const list = (v) => (Array.isArray(v) ? v : v ? Array.from(v) : []);
+const traitsOf = (item) => new Set(list(item?.system?.traits?.value));
+const flag = (doc, key) => doc?.flags?.[SUITE]?.[key] ?? doc?.getFlag?.(SUITE, key) ?? null;
+const effects = (actor) => list(actor?.itemTypes?.effect ?? actor?.items?.filter?.((i) => i.type === "effect"));
+const actionsOf = (actor) => [...list(actor?.itemTypes?.action), ...list(actor?.itemTypes?.feat)];
+const bySlug = (actor, slug) => actionsOf(actor).find((i) => i.slug === slug || i.system?.slug === slug) ?? null;
+const sourceOf = (e) => e?.sourceId ?? e?._stats?.compendiumSource ?? e?.flags?.core?.sourceId ?? null;
+const toggleOf = (actor, option, domain = null) => {
+  const t = actor?.synthetics?.toggles ?? {};
+  if (domain) return t[domain]?.[option] ? { domain, ...t[domain][option] } : null;
+  for (const [d, opts] of Object.entries(t)) if (opts?.[option]) return { domain: d, ...opts[option] };
+  return null;
+};
+const toggleId = (g, option) => `${g.domain}|${option}|${g.itemId ?? ""}`;
+/* PF2e hands some labels over as i18n keys; the host's `loc` reads them. */
+let L = (x) => x;
+const word = (x) => (typeof x === "string" && /^[A-Z][A-Za-z0-9]*\.[A-Za-z0-9.]+$/.test(x) ? L(x) : x);
+export const costOf = (item) => {
+  const type = item?.system?.actionType?.value;
+  if (type === "reaction") return "r";
+  if (type === "free") return "f";
+  if (type === "action") return num(item.system?.actions?.value, 1);
+  return null;
+};
+const freqOf = (item) => {
+  const f = item?.system?.frequency;
+  return f && num(f.max) ? { left: num(f.value, num(f.max)), max: num(f.max), per: String(f.per ?? "") } : null;
+};
+const effectFrom = (actor, item) => {
+  const uuid = item?.system?.selfEffect?.uuid;
+  if (!uuid) return null;
+  const slug = String(item.system.selfEffect.name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return effects(actor).find((e) => sourceOf(e) === uuid || (slug && e.slug === slug)) ?? null;
+};
+
+/* ── words ──────────────────────────────────────────────────────── */
+
+const GRADES = new Set(["lesser", "moderate", "greater", "major", "minor", "true", "commercial", "tactical", "advanced", "superior", "elite", "ultimate", "standard"]);
+
+/** An ammunition's name as the chamber prints it: "Elemental Ammunition
+ *  (Moderate, Fire)" → "Elemental Fire", "Life Shot (Lesser)" → "Life Shot",
+ *  "Projectile Ammo" → "Projectile". */
+export function ammoShort(name) {
+  const s = String(name ?? "");
+  const paren = /\(([^)]*)\)/.exec(s)?.[1] ?? "";
+  const base = s.replace(/\([^)]*\)/g, "").replace(/\b(ammunition|ammo|rounds?)\b/gi, "").replace(/\s+/g, " ").trim();
+  const extra = paren.split(",").map((w) => w.trim()).filter((w) => w && !GRADES.has(w.toLowerCase()));
+  return [base, ...extra].filter(Boolean).join(" ") || s;
+}
+
+/** A trophy's facts, read off its description: "Traits: … Damage Type: …
+ *  Tradition: …" in whatever markup the owner wrote them. */
+export function trophyOf(item) {
+  const text = String(item?.system?.description?.value ?? "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  const field = (label) => {
+    const m = new RegExp(`${label}\\s*:\\s*(.*?)(?=\\s+(?:Traits|Damage Type|Tradition|Claimed from|Appearance)\\s*:|$)`, "i").exec(text);
+    return m ? m[1].trim().replace(/[.;]$/, "") : null;
+  };
+  return {
+    id: item.id, name: String(item.name ?? "").replace(/^trophy\s*:\s*/i, ""), img: item.img ?? null,
+    ...(field("Traits") ? { traits: field("Traits") } : {}),
+    ...(field("Damage Type") ? { damage: field("Damage Type") } : {}),
+    ...(field("Tradition") ? { tradition: field("Tradition") } : {}),
+  };
+}
+
+/* ── a weapon's forms ───────────────────────────────────────────── */
+
+/** The fields a form owns. Everything else on the weapon — its id, runes,
+ *  rules, ikon bindings, bulk, how it is held — stays the weapon's. */
+export const FORM_FIELDS = Object.freeze(["name", "img", "baseItem", "group", "category", "damage", "traits", "range"]);
+
+const slugify = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+/** One form, as captured from a weapon's source data. */
+export function formOfSource(src) {
+  const sys = src?.system ?? {};
+  return {
+    key: slugify(sys.baseItem || src?.name), name: String(src?.name ?? ""), img: src?.img ?? null,
+    baseItem: sys.baseItem ?? null, group: sys.group ?? null, category: sys.category ?? null,
+    damage: { dice: num(sys.damage?.dice, 1), die: sys.damage?.die ?? null, damageType: sys.damage?.damageType ?? null },
+    traits: list(sys.traits?.value).filter((t) => t !== "magical"), range: num(sys.range),
+  };
+}
+
+/** The update that puts a weapon into a form: only the form's own fields,
+ *  each traits list a whole replacement (the weapon's other traits are the
+ *  form's), the current form recorded beside the table. */
+export function formPatch(form, current = {}) {
+  const keep = list(current.traits).filter((t) => t === "magical");
+  return {
+    name: form.name, ...(form.img ? { img: form.img } : {}),
+    "system.baseItem": form.baseItem, "system.group": form.group, ...(form.category ? { "system.category": form.category } : {}),
+    "system.damage.dice": form.damage?.dice ?? 1, "system.damage.die": form.damage?.die ?? null, "system.damage.damageType": form.damage?.damageType ?? null,
+    "system.traits.value": [...new Set([...form.traits, ...keep])], "system.range": form.range ?? null,
+    [`flags.${SUITE}.${FORM_FLAG}`]: form.key,
+  };
+}
+
+/** A weapon's captured forms and the one it is in, or null. */
+export function formsOf(weapon) {
+  const table = list(flag(weapon, FORMS_FLAG)).filter((f) => f && f.key && f.name);
+  if (table.length < 2) return null;
+  const at = flag(weapon, FORM_FLAG);
+  const key = table.some((f) => f.key === at) ? at : table[0].key;
+  return {
+    weapon: weapon.id, key,
+    list: table.map((f) => ({ key: f.key, name: f.name, img: f.img ?? null, die: f.damage?.die ? `${f.damage.dice ?? 1}${f.damage.die}` : "", type: f.damage?.damageType ?? "", traits: list(f.traits).slice(0, 4), on: f.key === key })),
+  };
+}
+
+/** The copies of a weapon a player made to stand for its forms: the same
+ *  hands, a different base item, carried alongside it. The weapon itself
+ *  leads, then the copies in the order the sheet sorts them. */
+export function formCopies(actor, weapon) {
+  const hands = String(weapon?.system?.usage?.value ?? "");
+  const melee = (w) => !num(w.system?.range);
+  const copies = list(actor?.itemTypes?.weapon).filter((w) => w.id !== weapon.id && melee(w) && String(w.system?.usage?.value ?? "") === hands
+    && w.system?.baseItem && w.system.baseItem !== weapon.system?.baseItem);
+  return copies.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+}
+
+/* ── the kits ───────────────────────────────────────────────────── */
+
+/** The first strike of a weapon that must be reloaded, held. */
+function reloadStrike(actor) {
+  return list(actor?.system?.actions).map((a, i) => ({ a, i })).find(({ a }) => {
+    if (a?.type !== "strike" || a.visible === false || a.ready === false || a.item?.type !== "weapon") return false;
+    const v = String(a.item.system?.reload?.value ?? "").trim();
+    return ["1", "2", "3"].includes(v);
+  }) ?? null;
+}
+
+function chamber(actor) {
+  const hit = reloadStrike(actor);
+  if (!hit) return null;
+  const { a, i } = hit, w = a.item;
+  const am = a.ammunition ?? null;
+  /* PF2e's `remaining` is the ROOM left (capacity less what is loaded), not
+     the rounds; the rounds are the loaded rows' own count (a magazine's uses,
+     else the quantity), and a fired round stays attached at quantity 0. */
+  const loadedRows = list(am?.loaded).filter((r) => num(r.quantity, 0) > 0);
+  const subs = list(w.subitems?.contents ?? w.subitems).filter((s) => s?.type === "ammo" || s?.isAmmoFor?.(w));
+  const loadedSub = loadedRows[0] ?? subs.find((s) => num(s.quantity ?? s.system?.quantity, 0) > 0) ?? null;
+  const capacity = num(am?.capacity, num(w.system?.ammo?.capacity, 1));
+  const remaining = am ? loadedRows.reduce((n, r) => n + num(r.quantity, 0), 0) : (loadedSub ? 1 : 0);
+  const compat = new Set(list(am?.compatible).map((c) => c.id));
+  const reserve = list(actor.itemTypes?.ammo ?? actor.itemTypes?.consumable?.filter?.((c) => c.system?.category === "ammo"))
+    .filter((x) => !x.system?.containerId || x.system.containerId !== w.id)
+    .filter((x) => (compat.size ? compat.has(x.id) : x.isAmmoFor ? x.isAmmoFor(w) : true))
+    .map((x) => ({ id: x.id, name: x.name, short: ammoShort(x.name), img: x.img ?? null, qty: num(x.quantity ?? x.system?.quantity, 0) }))
+    .sort((x, y) => (y.qty > 0) - (x.qty > 0));
+  const loadedName = loadedSub?.name ?? null;
+  const m = {
+    id: "chamber", strike: String(i), weapon: w.name, img: w.img ?? null,
+    capacity, remaining, reload: num(w.system?.reload?.value, 1),
+    ...(loadedSub && remaining > 0 ? { loaded: { name: loadedName, short: ammoShort(loadedName), img: loadedSub.img ?? null } } : {}),
+    reserve: reserve.map((r) => ({ ...r, ...(loadedName && r.name === loadedName ? { on: true } : {}) })),
+  };
+  const aim = bySlug(actor, "aim");
+  if (aim) {
+    const first = toggleOf(actor, "sniper-first-mark-strike");
+    m.aim = { id: aim.id, cost: costOf(aim) ?? 1, on: !!effectFrom(actor, aim), ...(first ? { mark: { id: toggleId(first, "sniper-first-mark-strike"), on: !!first.checked && first.enabled !== false } } : {}) };
+  }
+  const deed = toggleOf(actor, "one-shot-one-kill");
+  if (deed && !deed.alwaysActive) m.deed = { id: toggleId(deed, "one-shot-one-kill"), label: word(deed.label) ?? "One Shot, One Kill", on: !!deed.checked };
+  return m;
+}
+
+function panache(actor) {
+  const lit = effects(actor).find((e) => e.slug === "effect-panache") ?? null;
+  if (!bySlug(actor, "panache") && !lit) return null;
+  const g = toggleOf(actor, "finisher", "all");
+  const subs = list(g?.suboptions);
+  const finishers = actionsOf(actor).filter((i) => traitsOf(i).has("finisher") && i.system?.actionType?.value !== "passive");
+  const rows = subs.length
+    ? subs.map((s) => ({ value: s.value, name: (finishers.find((f) => slugify(f.name).startsWith(String(s.value)) || slugify(f.name) === `${s.value}-finisher`)?.name) ?? word(s.label) ?? s.value, armed: !!g?.checked && !!s.selected }))
+    : finishers.map((f) => ({ value: null, name: f.name, armed: !!g?.checked }));
+  const flags = actor.flags?.pf2e?.swashbuckler ?? {};
+  return {
+    id: "panache", on: !!lit, ...(lit && lit.system?.duration?.unit === "rounds" ? { brief: true } : {}),
+    ...(num(flags.preciseStrike) ? { precise: num(flags.preciseStrike) } : {}),
+    ...(g ? { finisher: { id: toggleId(g, "finisher"), list: rows } } : rows.length ? { finisher: { id: null, list: rows } } : {}),
+  };
+}
+
+function ikons(actor) {
+  const g = toggleOf(actor, "divine-spark");
+  if (!g) return null;
+  const feats = list(actor.itemTypes?.feat);
+  const transcend = actionsOf(actor).filter((i) => traitsOf(i).has("transcendence"));
+  const seen = new Set();
+  const rows = list(g.suboptions).filter((s) => (seen.has(s.value) ? false : seen.add(s.value))).map((s) => {
+    const feat = feats.find((f) => f.slug === s.value && transcend.some((x) => x.flags?.pf2e?.grantedBy?.id === f.id))
+      ?? feats.find((f) => f.slug === s.value);
+    const tr = transcend.find((x) => feat && x.flags?.pf2e?.grantedBy?.id === feat.id);
+    return {
+      value: s.value, name: s.label && !/^\{/.test(s.label) ? s.label : feat?.name ?? s.value, on: !!s.selected,
+      ...(feat?.img ? { img: feat.img } : {}), ...(tr ? { transcend: { id: tr.id, name: tr.name, cost: costOf(tr) } } : {}),
+    };
+  });
+  const shift = bySlug(actor, "shift-immanence");
+  const spark = rows.find((r) => r.on)?.value ?? null;
+  const energy = toggleOf(actor, "energized-spark-damage");
+  const sel = list(energy?.suboptions).find((s) => s.selected);
+  return {
+    id: "ikons", toggle: toggleId(g, "divine-spark"), spark, ikons: rows,
+    ...(shift ? { shift: { id: shift.id, cost: costOf(shift) ?? 1, ...(freqOf(shift) ? { freq: freqOf(shift) } : {}) } } : {}),
+    ...(sel ? { energy: String(word(sel.label) ?? sel.value) } : {}),
+  };
+}
+
+function quarry(actor) {
+  const mark = bySlug(actor, "mark-quarry");
+  if (!mark) return null;
+  const fx = effects(actor).find((e) => flag(e, QUARRY_FLAG) || list(e.system?.rules).some((r) => r?.key === "TokenMark" && r.slug === QUARRY_SLUG));
+  const rule = list(fx?.system?.rules).find((r) => r?.key === "TokenMark" && r.slug === QUARRY_SLUG);
+  const q = fx ? flag(fx, QUARRY_FLAG) ?? {} : null;
+  const trophies = list(actor.itemTypes?.treasure).concat(list(actor.itemTypes?.equipment)).filter((i) => /^trophy\b/i.test(String(i.name ?? ""))).map(trophyOf);
+  const blade = toggleOf(actor, "bloodseeking-blade-specialized-arsenal");
+  const m = {
+    id: "quarry", mark: { id: mark.id, cost: costOf(mark) },
+    ...(fx ? { quarry: { effect: fx.id, name: q.name ?? String(fx.name ?? "").replace(/^quarry\s*:\s*/i, ""), img: q.img ?? fx.img ?? null, ...(rule?.uuid ? { uuid: rule.uuid } : {}) } } : {}),
+    trophies,
+  };
+  const claim = bySlug(actor, "claim-trophy"), reinforce = bySlug(actor, "reinforce-arsenal") ?? actionsOf(actor).find((i) => /^reinforce arsenal$/i.test(i.name)) ?? null;
+  if (claim) m.claim = { id: claim.id };
+  if (reinforce) m.reinforce = { id: reinforce.id };
+  if (blade && list(blade.suboptions).length) {
+    const picked = list(blade.suboptions).find((s) => s.selected && blade.checked);
+    m.blade = { id: toggleId(blade, "bloodseeking-blade-specialized-arsenal"), ...(picked ? { chosen: picked.value } : {}), choices: list(blade.suboptions).map((s) => ({ value: s.value, label: word(s.label) ?? s.value, on: !!picked && picked.value === s.value })) };
+  }
+  return m;
+}
+
+function monk(actor, ctx = {}) {
+  const flurry = bySlug(actor, "flurry-of-blows");
+  if (!flurry) return null;
+  const fx = new Set(effects(actor).map((e) => e.slug));
+  const stances = actionsOf(actor).filter((i) => traitsOf(i).has("stance") && i.system?.actionType?.value !== "passive");
+  const on = stances.find((s) => fx.has(`stance-${s.slug}`) || effectFrom(actor, s));
+  const st = on ?? stances[0] ?? null;
+  const focus = actor.system?.resources?.focus;
+  const stun = toggleOf(actor, "stunning-blows");
+  const m = {
+    id: "monk", flurry: { id: flurry.id, cost: costOf(flurry) ?? 1 },
+    ...(st ? { stance: { id: st.id, name: st.name.replace(/\s+stance$/i, ""), on: !!on, cost: costOf(st) } } : {}),
+    ...(focus && num(focus.max) ? { qi: [Math.min(num(focus.value, 0), num(focus.max)), num(focus.max)] } : {}),
+    ...(stun && !stun.alwaysActive ? { stun: { id: toggleId(stun, "stunning-blows"), label: word(stun.label) ?? "Stunning Blows", on: !!stun.checked } } : {}),
+  };
+  const medic = bySlug(actor, "battle-medicine");
+  if (medic && ctx.party) {
+    m.medic = {
+      id: medic.id, cost: costOf(medic),
+      list: list(ctx.party).map((p) => ({ id: p.id, name: p.name, img: p.img ?? null, immune: effects(p).some((e) => /battle-medicine-immunity|^effect-battle-medicine/.test(e.slug ?? "") || /battle medicine immunity/i.test(e.name ?? "")) })),
+    };
+  }
+  return m;
+}
+
+/** The chamber of the character's held reload weapon, kit or not. */
+export const chamberOf = (actor) => chamber(actor);
+
+/** Most specific first: a gunslinger monk is a monk at the table. */
+export const KITS = Object.freeze([["ikons", ikons], ["panache", panache], ["quarry", quarry], ["monk", monk], ["chamber", chamber]]);
+export const KIT_IDS = Object.freeze(KITS.map(([k]) => k));
+
+/** The character's kit, or null. `ctx.party` is the other characters (the
+ *  medic's patients). A form the character's weapon is in rides along. */
+export function kitOf(actor, ctx = {}) {
+  if (actor?.type !== "character") return null;
+  L = typeof ctx.loc === "function" ? ctx.loc : (x) => x;
+  for (const [, read] of KITS) {
+    const m = read(actor, ctx);
+    if (!m) continue;
+    const own = flag(actor, TONE_FLAG);
+    m.tone = TONES.includes(own) ? own : KIT_TONE[m.id];
+    const fw = list(actor.system?.actions).map((a, i) => ({ a, i })).find(({ a }) => a?.type === "strike" && a.ready !== false && a.item && formsOf(a.item));
+    if (fw) { const f = formsOf(fw.a.item); m.form = { strike: String(fw.i), name: f.list.find((x) => x.on)?.name ?? "", n: f.list.length }; }
+    return m;
+  }
+  return null;
+}
+
+/** What a seat says about a kit: one glyph, lit or not, and the word for
+ *  its title (the round, the ikon, the stance). No numbers and no names: a
+ *  quarry's name is the GM's to give. */
+export function seatKitOf(kit) {
+  if (!kit) return null;
+  const on = { chamber: !!kit.loaded, panache: !!kit.on, ikons: !!kit.spark, quarry: !!kit.quarry, monk: !!kit.stance?.on }[kit.id];
+  const word = { chamber: kit.loaded?.short, ikons: kit.ikons?.find((x) => x.on)?.name, monk: kit.stance?.name }[kit.id];
+  return { id: kit.id, tone: kit.tone, on: !!on, ...(word ? { word } : {}) };
+}

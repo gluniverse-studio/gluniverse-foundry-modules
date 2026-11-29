@@ -37,6 +37,9 @@
  *   &echo=<selector>,<total>,<degree 0-3>   a roll echo on that press
  *   &drawer=inventory|effects|rest|macros|ranks|party (the GM's; &called=1 a call out,
  *          &who=kyra,ezren the characters picked, &mode=public|gm|blind)
+ *   &kit=chamber|panache|ikons|quarry|monk   a class kit over the vitals (and a glyph
+ *          on each seat); &drawer=kit&panel=ammo|forms|trophies|medic its panel;
+ *          &beat=load|fire|aim|ignite|spend|spark|morph|mark|stance|flurry plays a beat
  *   &call=1|dc &callmode=gm|blind   a call on a player's rail (dc: the DC shown)
  *   &folded=1  &readonly=1  &bright=1 (a parchment map)
  *   &still=1   no animation, for screenshots
@@ -53,7 +56,7 @@ import { dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
-import { STATES, PEEKS, DRAWER_BODIES } from "./pf2e-rail-fixtures.mjs";
+import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_FORMS } from "./pf2e-rail-fixtures.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const arg = (k) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
@@ -75,6 +78,7 @@ for (const build of Object.values(STATES)) {
   for (const d of Object.values(DRAWER_BODIES)) d(V, tStub, record, m);
 }
 for (const p of Object.values(PEEKS)) p(record, tStub);
+KIT_MODELS(record); KIT_FORMS(record);
 
 const have = [];
 for (const rel of wanted) {
@@ -139,7 +143,7 @@ import { momentsOf, playMoments } from '/scripts/features/pf2e-rail/moments.mjs'
 import { TIMING } from '/scripts/features/pf2e-rail/const.mjs';
 import * as K from '/scripts/features/pf2e-rail/skill-actions.mjs';
 import * as G from '/scripts/core/pf2e-degree.mjs';
-import { STATES, PEEKS, DRAWER_BODIES } from '/tools/pf2e-rail-fixtures.mjs';
+import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS } from '/tools/pf2e-rail-fixtures.mjs';
 const report = (e) => { document.getElementById('err').textContent += (e?.stack ?? e) + '\\n'; };
 window.addEventListener('error', (e) => report(e.error ?? e.message));
 window.addEventListener('unhandledrejection', (e) => report(e.reason));
@@ -162,11 +166,17 @@ try {
   const stateName = q.get('state') || 'martial';
   let model = STATES[stateName](art);
   if (q.get('folded') === '1') model.folded = true;
+  /* a class kit over the vitals, and a kit glyph on every seat */
+  if (q.get('kit') && model.role === 'player') {
+    const kit = KIT_MODELS(art)[q.get('kit')];
+    model = { ...model, kit, stack: (model.stack ?? []).map((s) => ({ ...s, kit: KIT_SEATS[s.id] })) };
+    if (kit?.form) model.strikes = { ...model.strikes, list: model.strikes.list.map((s, i) => (i ? s : { ...s, name: kit.form.name, form: { key: 'scythe', n: kit.form.n } })) };
+  }
   if (q.get('readonly') === '1') { model.readonly = true; if (model.turnbar?.mode === 'encounter') model.turnbar = { ...model.turnbar, observer: model.plinth.name }; }
   if (q.get('tab') && model.deck) model.deck = { ...model.deck, tab: q.get('tab') };
   if (q.get('map') && model.turnbar) model.turnbar = { ...model.turnbar, map: +q.get('map') };
   if (q.get('next') === '1' && model.turnbar?.mode === 'encounter') model.turnbar = { ...model.turnbar, mine: false, current: model.turnbar.current ?? 'Kyra', map: 0, next: true };
-  let open = { drawer: q.get('drawer'), peek: q.get('peek'), fly: q.get('fly') };
+  let open = { drawer: q.get('drawer'), peek: q.get('peek'), fly: q.get('fly'), panel: q.get('panel') };
   /* the finder's own state: open, what is typed, the group, the selection */
   let fs = { open: q.get('finder') === '1', query: q.get('q') ?? '', sel: +(q.get('sel') ?? 0), settled: false };
   let prev = null;
@@ -191,7 +201,7 @@ try {
       o.deck = { ...o.deck, skills: { ...o.deck.skills, target: all.target, checks: K.checksOf(all), suggested: K.suggested(all, { mode: model.mode }) } };
     }
     if (fs.open && model.sk) o.overlay = V.FINDER(finder(), t);
-    else if (open.drawer && DRAWER_BODIES[open.drawer]) { const d = DRAWER_BODIES[open.drawer](V, t, art, model, { called: pc.called, who: pc.who, mode: pc.mode, fresh: pc.fresh }); if (d) o.overlay = V.DRAWER(d); }
+    else if (open.drawer && DRAWER_BODIES[open.drawer]) { const d = DRAWER_BODIES[open.drawer](V, t, art, model, { panel: open.panel, called: pc.called, who: pc.who, mode: pc.mode, fresh: pc.fresh }); if (d) o.overlay = V.DRAWER(d); }
     if (pc.call && model.role !== 'gm') { o.call = { id: 'c1', check: 'skill:athletics', name: 'Athletics', mod: 15, mode: pc.callMode, life: 120000, left: 85000, fresh: pc.callFresh, ...(pc.call === 'dc' ? { dc: 20 } : {}) }; pc.callFresh = false; }
     if (pc.called && model.role === 'gm') o.calling = { name: 'Athletics', n: 2, of: 4 };
     pc.fresh = false;
@@ -385,6 +395,7 @@ try {
   host.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || model.readonly && !b.matches('[data-drawer],[data-act="fold"]')) return;
     const d = b.dataset;
+    if (d.kit) { const [v, p] = d.kit.split(':'); if (v === 'open') { open.drawer = 'kit'; open.panel = p; render(); return; } toast('kitPress(' + d.kit + ')'); return; }
     if (d.act === 'fold') { model = { ...model, folded: !model.folded }; render(); return; }
     if (d.act === 'close') { if (fs.open) closeFinder(); else { open.drawer = null; render(); } return; }
     if (d.act === 'hp') { editHp(b); return; }
@@ -503,6 +514,7 @@ try {
     if (mo === 'exhale') recovery(true);
     if (mo === 'gmturn') gmTurn();
   }
+  if (q.get('beat')) { const play = () => D.kitBeat(host, q.get('beat')); play(); if (q.get('still') !== '1') setInterval(play, 1600); }
   if (q.get('light')) { light.ensure(); light.play(host.firstElementChild, q.get('light'), { tone: q.get('tone') }); }
   if (q.get('lt')) light.seek(+q.get('lt'));
   window.__rail = { get model() { return model; }, render, update, V, D, S, K, t, openFinder, newTurn, endTurn, upNext, spendHero, recovery, gmTurn, light };

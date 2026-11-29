@@ -139,6 +139,15 @@ The vitals never narrow, because their four checks are the numbers a GM calls
 for without warning. A plate never shows a column cut by its edge: the deck's
 grids place as many whole columns as fit and leave the rest under the expand
 press.
+- **A class kit is an object rising from the rail, in its own tone.** The
+  kit gauge (`kits/`, 2026-11-30) is a 30px tab on the vitals plate's top
+  edge, as the turn bar is a tab on the strikes; nothing on the rail moves
+  for it, and a rail without a kit is unchanged. Each kit wears one signal
+  tone through `--gph-kt`, set from `data-tone`: the chamber info, Panache
+  ember, the ikons void (`--gph-void`, the one new hue), the quarry red, the
+  monk green. A character may wear another (`ph.kitTone`, one of the named
+  tones, never a colour). Amber stays the call's and is never a kit tone.
+  The seats carry one glyph per kit, lit or not, never a number or a name.
 
 ## Consequences
 
