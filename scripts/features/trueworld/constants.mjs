@@ -16,6 +16,7 @@ export const SETTINGS = Object.freeze({
   mediumCritBuffer: `${PREFIX}mediumCritBuffer`,
   scopedAssurance: `${PREFIX}scopedAssurance`,
   tierIncapacitation: `${PREFIX}tierIncapacitation`,
+  pcRules: `${PREFIX}pcRules`,
   silverStandard: `${PREFIX}silverStandard`,
   worksheet: `${PREFIX}worksheet`,
   expedition: `${PREFIX}expedition`,
@@ -29,6 +30,7 @@ export const TOGGLE_KEYS = Object.freeze([
   "mediumCritBuffer",
   "scopedAssurance",
   "tierIncapacitation",
+  "pcRules",
   "silverStandard",
 ]);
 
