@@ -49,6 +49,9 @@ import { FLAGS, SETTINGS, setting } from "./settings.mjs";
 import { clearKnowledgeCache, knownStat } from "../pf2e-odds/knowledge.mjs";
 import { nameFor, seesTruth } from "../pf2e-odds/view.mjs";
 import { metagame } from "../pf2e-odds/observe.mjs";
+import { kitPress, playKitSound } from "./kits/act.mjs";
+import { KITPANEL } from "./kits/view.mjs";
+import { chamberOf, formsOf } from "./kits/read.mjs";
 
 /** PF2e Ranged Combat is running and offers its Reload action. */
 const rangedCombat = () => !!(game.modules.get("pf2e-ranged-combat")?.active && typeof game.pf2eRangedCombat?.reload === "function");
@@ -417,7 +420,7 @@ export class RailHost {
     } else {
       const was = this.model;
       this.update(model);
-      playMoments(this.root, momentsOf(was, model, { fresh: this.fresh }), { light: this.light, heroAt: () => this.heroAt() });
+      playMoments(this.root, momentsOf(was, model, { fresh: this.fresh }), { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound });
     }
     this.fresh = false;
   }
@@ -524,9 +527,44 @@ export class RailHost {
     if (kind === "inventory") return { title: t("GLRAIL.drawer.inventory"), body: V.DLIST({ rows: inventoryRows(actor, t) }, t) };
     if (kind === "effects") return { title: t("GLRAIL.drawer.effects"), body: V.DLIST({ rows: effectRows(actor) }, t) };
     if (kind === "strikes") return { title: t("GLRAIL.drawer.strikes"), body: V.DLIST({ rows: (m.strikes?.list ?? []).map((s) => ({ key: `strike:${s.id}`, act: true, name: s.name, icon: s.img, n: s.variants[m.turnbar?.map ?? 0] ?? s.variants[0], meta: s.damage })) }, t) };
+    if (kind === "kit") return this.kitDrawer();
     if (kind === "explore") return { title: t("GLRAIL.turnbar.chooseActivity"), body: V.DLIST({ rows: (m.turnbar?.activities ?? []).map((a) => ({ key: `explore:${a.id}`, act: true, name: a.name, ...(a.on ? { tag: t("GLRAIL.turnbar.on") } : a.std ? { meta: t("GLRAIL.turnbar.standard") } : {}) })), empty: t("GLRAIL.turnbar.none") }, t) };
     return null;
   }
+
+  /* ── class kits (kits/) ─────────────────────────────────────── */
+
+  /** Open a kit's panel as the drawer: `ammo`, `trophies`, `medic`, or a
+   *  weapon's `forms` (with the strike it is on). */
+  openKit(panel, strike = null) {
+    const same = this.open.drawer === "kit" && this.kitPanel?.panel === panel && this.kitPanel?.strike === strike;
+    this.fs.open = false; this.peek = null;
+    this.kitPanel = same ? null : { panel, strike };
+    this.open.drawer = same ? null : "kit";
+    return this.render();
+  }
+
+  closeKit() { if (this.open.drawer === "kit") { this.open.drawer = null; this.kitPanel = null; this.render(); } }
+
+  kitDrawer() {
+    const actor = this.subj?.actor, p = this.kitPanel;
+    if (!actor || !p) return null;
+    if (p.panel === "forms") {
+      const weapon = list(actor.system?.actions)[+(p.strike ?? this.model?.kit?.form?.strike)]?.item;
+      const forms = weapon ? formsOf(weapon) : null;
+      return KITPANEL(this.model?.kit ?? null, "forms", t, { forms });
+    }
+    /* the chamber's panel is the pressed reload weapon's, kit or not */
+    if (p.panel === "ammo") { const ch = chamberOf(actor, p.strike); return ch ? KITPANEL({ ...ch, tone: this.model?.kit?.id === "chamber" ? this.model.kit.tone : "info" }, "ammo", t) : null; }
+    const kit = this.model?.kit;
+    return KITPANEL(kit, p.panel, t);
+  }
+
+  /** A beat played from a press rather than a change of state (Flurry). */
+  beat(name) { D.kitBeat(this.root, name); }
+
+  /** A token's name as this viewer may say it. */
+  nameOf(tk) { try { return nameFor(tk.document ?? tk, tk.actor); } catch { return ""; } }
 
   /* ── the finder ─────────────────────────────────────────────── */
 
@@ -746,6 +784,8 @@ export class RailHost {
    *  the turn the press landed in, so a cancelled pick spends nothing. */
   reload(id, b) {
     const s = this.model?.strikes?.list?.find((x) => x.id === id);
+    /* PF2e's own ammunition: the chamber's panel, where the round is chosen */
+    if (s?.reload?.native) return this.subj?.actor && chamberOf(this.subj.actor, id) ? this.openKit("ammo", id) : this.deny(b);
     if (!s?.reload || !rangedCombat()) return this.deny(b);
     const ctx = this.spendCtx(), actor = this.subj?.actor;
     this.reloading = { ctx, actorId: actor?.id, until: Date.now() + TIMING.rerollWindow };
@@ -772,6 +812,7 @@ export class RailHost {
     const d = b.dataset, actor = this.subj?.actor, m = this.model;
     if (m.readonly && !b.matches("[data-drawer],[data-act='fold'],[data-act='close']")) return;
     try {
+      if (d.kit) return kitPress(this, d.kit, b, e);
       if (d.act === "fold") { await game.settings.set(SUITE_ID, SETTINGS.folded, !m.folded); return; }
       if (d.act === "close") { if (this.fs.open) this.closeFinder(); else { this.open.drawer = null; this.render(); } return; }
       if (d.act === "frame") return this.frame();

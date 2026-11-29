@@ -494,3 +494,18 @@ export function dyingBeat(rail, { from, to }) {
   restartAll(moved, to > from ? "is-burn" : "is-exhale", ms + moved.length * scaledMs(70, root));
   if (to > from) restart(root, "is-flicker", ms);
 }
+
+/** A class kit's beat (kits/moments.mjs): the gauge takes `is-<beat>` for
+ *  one play of its CSS animation; a form change also turns the wheel on the
+ *  strike row. Replayed from the start when the same beat comes again. */
+export function kitBeat(root, beat) {
+  const els = [root?.querySelector?.("[data-kitbar]"), ...(beat === "morph" ? root?.querySelectorAll?.(".gph-kform") ?? [] : [])].filter(Boolean);
+  for (const el of els) {
+    const cls = `is-${beat}`;
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+    el.addEventListener("animationend", () => el.classList.remove(cls), { once: true });
+    setTimeout(() => el.classList.remove(cls), token(root, "--gl-d-cinematic", 900) * 2);
+  }
+}

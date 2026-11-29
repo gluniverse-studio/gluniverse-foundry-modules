@@ -417,3 +417,60 @@ roll away under the dice still tumbling. The press is matched as the message
 arrives (while it is still the pending one); the number waits on
 `diceSettled(message)` in `core/dice-wait.mjs` and the button is looked up again
 afterwards.
+
+## Class kits (`kits/`)
+
+The one mechanic a character's class plays every turn, drawn as a gauge on
+the vitals plate's top edge (ADR 0013), with panels for the deep work. A kit
+is keyed on the mechanic, never on a character: the first test in
+`kits/read.mjs` `KITS` that holds wins (ikons, panache, quarry, monk, chamber).
+
+| Kit | What PF2e tracks | What the kit adds | Presses |
+|---|---|---|---|
+| chamber | the weapon's ammunition sub-items, `strike.ammunition` | nothing | load (`weapon.attach`), unload (`detach`), Aim (the action and its self effect), the deed toggle |
+| panache | `effect-panache`, the `all:finisher` toggle | Panache from bravado, spent by a finisher (the watcher) | the flame, the finisher chips |
+| ikons | the `divine-spark` toggle's suboptions, Shift Immanence's frequency | nothing | a spark move (uses Shift Immanence), each ikon's transcendence |
+| quarry | the slayer's actions and the playtest toggles | the quarry effect (`ph.quarry` flag + PF2e's TokenMark `quarry`) | mark/unmark, the trophy case, the arsenal choice |
+| monk | the stance effect, focus as qi, `stunning-blows` | nothing | the stance, Flurry (two Strikes at the next MAP steps), Battle Medicine |
+
+**The chamber reads rounds, never `remaining`.** PF2e's
+`strike.ammunition.remaining` is the room left in the chamber (capacity less
+what is loaded). The rounds are the loaded rows' own count, and a fired
+round stays attached at quantity 0, so a reader that trusts `remaining`
+draws a loaded rifle as Empty and a fired one as loaded. `loadRound` empties
+the chamber when there is no room left, or when it holds another kind.
+
+**A weapon under PF2e's own ammunition** (it has `system.ammo.capacity`) reloads
+through the chamber's panel even while PF2e Ranged Combat runs, since PF2e's
+sub-items are the truth; that module's Reload stays for weapons without it.
+The panel is the pressed row's weapon (`chamberOf(actor, strike)`), held or not.
+Forms are captured by a GM with
+`game.modules.get("gluniverse-foundry-modules").api.features["pf2e-rail"].captureForms(actor, weapon)`.
+
+**A weapon's forms** are a table on the weapon (`ph.forms`, `ph.form`),
+captured once from the copies a player made of it (`captureForms`: the
+same-handed melee weapons of another base item). A GM's capture files the
+copies in a world folder ("<name>: archived weapon forms") before taking
+them off the character. A shift (`formPatch`) writes only `FORM_FIELDS`
+(name, img, base item, group, category, damage, traits, range) and keeps
+`magical`. The weapon's id, runes and every rule pointing at it (an ikon)
+survive, which a copy would not do.
+
+**Panache is written by one client**, after the dice land: the first active
+player owner of the character, else the active GM (`writesFor`), and never
+the stream login. A success lights it, a failure that is not critical lights
+it until the end of the next turn, and a finisher's damage roll (or its
+miss) spends it.
+
+**Sounds and beats.** `kits/moments.mjs` `kitMoments(was, now)` decides the
+beats from the model difference, like every rail moment. Each beat adds
+`is-<beat>` to the gauge (`drive.mjs` `kitBeat`) and plays
+`assets/pf2e-rail/kits/<beat>.wav` locally at the client setting
+`ph.kitVolume`. The sounds were made with earshot (CREDITS.md).
+
+`node tools/pf2e-kits-check.mjs` drives the readers with fake characters
+and pins the presses, the keys, the beats, the sounds and the skin. To see
+the kits: `node tools/pf2e-rail-preview.mjs && node tools/preview-server.mjs`,
+then `/.preview/pf2e-rail.html?kit=chamber|panache|ikons|quarry|monk`, with
+`&drawer=kit&panel=ammo|forms|trophies|medic` for a panel and `&beat=…` for
+a beat.
