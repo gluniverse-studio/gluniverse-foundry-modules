@@ -1,11 +1,13 @@
 # Tension Clock — sound credits
 
-The four landing sounds (`seat`, `seat-heavy`, `safe`, `one`) and the Severity's reveal
-(`omen`) are from the Boombox
+The verdicts (`safe`, `one`) and the Severity's reveal (`omen`) are from the Boombox
 Studio library (Mt. Mograph), as Stream Pacer's cues are: picked with earshot (`rank`
 against "an ominous dreadful dark low cinematic impact"), trimmed so the hit lands on the
-die, and loudness-matched. The other three were made with
-[earshot](https://github.com/Leonxlnx/earshot) 1.0.0 (`earshot make --recipe <recipe>.json`);
+die, and loudness-matched. The two seating sounds (`seat`, `seat-heavy`) are a die set into
+its Socket and the clock moving on, not a threat: Boombox board-game foley (picked with
+`earshot rank` against "a single die set down firmly into a wooden slot") mixed with an
+earshot clock tick, below. The other three were made with
+[earshot](https://github.com/Leonxlnx/earshot) 1.0.0 (main, 2026-11-30) (`earshot make --recipe <recipe>.json`);
 what earshot renders is free to use, commercial use included, with no credit required.
 No Freesound or Epidemic Sound material is used.
 
@@ -13,11 +15,16 @@ No Freesound or Epidemic Sound material is used.
 
 | File | Source (trim) |
 |---|---|
-| `seat.ogg` | Evil Presence – Impact 03 (0.03 s, 1.2 s long, 0.6 s fade-out) |
-| `seat-heavy.ogg` | Doom Hit 01 (0.075 s, 2.2 s long, 0.9 s fade-out) |
 | `safe.ogg` | Evil Presence – Impact 01 (0.01 s, 1.8 s long, 0.7 s fade-out) |
 | `one.ogg` | Doom Hit 03 (0.125 s, 3.0 s long, 1.2 s fade-out) |
 | `omen.ogg` | Dark Prayer Gong (0.025 s, 3.4 s long, 1.4 s fade-out) |
+
+## The seating sounds (Boombox + earshot, mixed with ffmpeg)
+
+| File | Layers (all start at 0 s, the die's contact) |
+|---|---|
+| `seat.ogg` | Board Game – Place Token 04 at 0.89× speed; Place Token 02 at 0.6×, under 900 Hz, −6 dB (the Socket's body); `tension_tick` −9 dB (tick at 0.16 s, tock at 0.50 s) |
+| `seat-heavy.ogg` | Place Token 04 at 0.8×; Place Token 02 at 0.45×, under 600 Hz, −2 dB; Latched Cabinet A – Shut 01 from 0.24 s, delayed 0.14 s, under 6 kHz, +2 dB (the clock locks full); `tension_hum` −16 dB; `tension_tick` from 0.4 s, delayed 0.2 s, at 0.85×, −11 dB |
 
 ## earshot
 
@@ -34,10 +41,18 @@ Each earshot render was trimmed after its last sample above −62 dB (relative t
 loudness target (max M, 400 ms window) with ffmpeg `volume` and
 `alimiter=limit=-1.6 dBFS`, and encoded with ffmpeg `libvorbis -q:a 6`, 48 kHz stereo.
 
-Targets (max momentary LUFS): seat −16, seat-heavy −13.5, one −13.5, fill −16,
+Targets (max momentary LUFS): seat −17 (−18.3 after the limiter), seat-heavy −15 (−16.7), one −13.5, fill −16,
 throw −16.5, roll −17, safe −17, omen −14. The Boombox files were mastered the same way from the trim.
 
 ## Recipes
+
+```json
+{"name":"tension_tick","says":"a mechanical clock ticks once and tocks, time moving on","space":"room","dur":0.95,"layers":[{"sound":"clock/tick","at":0.16,"gain":0},{"sound":"clock/tick","at":0.50,"pitch":-3,"gain":-5,"seed":1}]}
+```
+
+```json
+{"name":"tension_hum","says":"a low warm gong hum fading","space":"hall","dur":1.8,"layers":[{"sound":"gong/hit","pitch":-3,"cut":[0,1.8],"lowpass":700,"fade_out":0.9,"gain":0}]}
+```
 
 The earshot sounds' recipes. Render any of these with
 `earshot make --recipe <file>.json -o <name>.wav`; the
