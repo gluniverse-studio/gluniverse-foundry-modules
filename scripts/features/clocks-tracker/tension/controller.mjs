@@ -102,7 +102,7 @@ export const Tension = {
     this.shownSeq = this.shown.seq;
     this.locked = !!runningCombatOn(canvas?.scene);
     Hooks.on("updateWorldTime", (worldTime, delta) => this._onWorldTime(worldTime, delta));
-    Hooks.on("updateSetting", (setting) => this._onSetting(setting));
+    for (const h of ["createSetting", "updateSetting"]) Hooks.on(h, (setting) => this._onSetting(setting));
     for (const h of ["createCombat", "updateCombat", "deleteCombat", "combatStart", "canvasReady"]) Hooks.on(h, () => this._checkLock());
     Hooks.on("updateScene", (scene, changes) => this._onScene(scene, changes));
     if (Store.isActiveGM()) this._truth = Store.readState();
@@ -202,6 +202,7 @@ export const Tension = {
       return;
     }
     if (action === "switch") {
+      if (this.locked) return;
       const ctx = { now, resolution: args.resolution ?? null };
       const faces = await rollFaces(M.facesNeeded(M.switchClock, st, args.clock, ctx));
       const { state, events } = M.switchClock(st, args.clock, ctx, M.drawFrom(faces));
@@ -211,9 +212,10 @@ export const Tension = {
 
   async _onWorldTime(worldTime, delta) {
     if (!this.running || !Store.isActiveGM() || !Number.isFinite(delta) || !delta) return;
+    const locked = this.locked;
     return this._op(async () => {
       const st = this._truth ?? Store.readState();
-      const ctx = { from: worldTime - delta, to: worldTime, locked: this.locked };
+      const ctx = { from: worldTime - delta, to: worldTime, locked };
       const faces = await rollFaces(M.facesNeeded(M.advance, st, ctx));
       const { state, events } = M.advance(st, ctx, M.drawFrom(faces));
       if (!events.length && JSON.stringify(state) === JSON.stringify(st)) return;
@@ -254,14 +256,13 @@ export const Tension = {
       (secret && !seesTruth(u) ? sealedIds : truthIds).push(u.id);
     }
     const open = { type: "batch", seq: state.seq, events, state, faces: secret ? gmFaces : null };
+    const sealed = { type: "batch", seq: state.seq, events: events.map((e) => (e.roll ? { ...e, roll: M.sealRoll(e.roll) } : e)), state, faces: null };
     if (truthIds.length) emitSocket(TENSION_SOCKET, open, { recipients: truthIds });
-    if (sealedIds.length) {
-      const sealed = events.map((e) => (e.roll ? { ...e, roll: M.sealRoll(e.roll) } : e));
-      emitSocket(TENSION_SOCKET, { type: "batch", seq: state.seq, events: sealed, state, faces: null }, { recipients: sealedIds });
-    }
+    if (sealedIds.length) emitSocket(TENSION_SOCKET, sealed, { recipients: sealedIds });
     // Played here before the write lands, so the setting arriving back is
     // already counted as shown and is not drawn a second time.
-    const played = this._enqueue(open);
+    // The active GM can be the stream login, which never sees the secret faces.
+    const played = this._enqueue(secret && !seesTruth() ? sealed : open);
     await Store.writeState(state);
     // The chat line waits for the dice to settle on the GM's own screen.
     if (rolls.length) played.then(() => this._announce(rolls, secret)).catch((e) => console.warn("Tension Clock | chat line failed", e));
@@ -369,11 +370,15 @@ export const Tension = {
     if (st.seq <= this.shownSeq) return;
     clearTimeout(this._pendingSetting);
     this._pendingSetting = setTimeout(() => {
-      const now = Store.readState();
-      if (now.seq <= this.shownSeq) return;
-      this.shownSeq = now.seq;
-      this.shown = now;
-      this._emit();
+      // Queued behind any batch still playing, so its end cannot draw over a newer state.
+      const draw = () => {
+        const now = Store.readState();
+        if (now.seq <= this.shownSeq) return;
+        this.shownSeq = now.seq;
+        this.shown = now;
+        this._emit();
+      };
+      this._play = this._play.then(draw, draw);
     }, TN_TIMING.socketWait);
   },
 
@@ -416,6 +421,7 @@ export const Tension = {
   async _announce(rolls, secret) {
     if (!Store.isActiveGM()) return;
     const gms = game.users.filter((u) => seesTruth(u)).map((u) => u.id);
+    // An empty whisper is a public message: with no GM to tell, the faces stay unposted.
     const speaker = { alias: L("GLTN.name") };
     const flags = (kind) => ({ [SUITE_ID]: { [TN_CHAT_FLAG]: { line: true, kind } } });
     for (const r of rolls) {
@@ -430,7 +436,7 @@ export const Tension = {
           content: `<div class="gltn-line${!secret && r.complication ? " is-complication" : ""}"><b>${escapeHTML(L("GLTN.name"))}</b> · ${escapeHTML(call)} · ${escapeHTML(dice)}${escapeHTML(single)} — <span class="gltn-verdict">${escapeHTML(body)}</span></div>`
         });
       }
-      if (!r.complication && !secret) continue;
+      if ((!r.complication && !secret) || !gms.length) continue;
       // The GM's own line: the faces, the Severity and the table's answer.
       const faces = (r.faces ?? []).join(" ");
       let detail = r.complication

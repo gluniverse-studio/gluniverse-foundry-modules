@@ -43,6 +43,9 @@ import { TensionDiceHost } from "../tension/dice-host.mjs";
 import { TensionSound } from "../tension/sound.mjs";
 import * as TStore from "../tension/store.mjs";
 
+/** The GM's per-scene hide belongs to the Tension Clock, and holds only while it runs. */
+const tensionHiddenHere = () => Tension.running && TStore.sceneHidden(canvas?.scene);
+
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 const LIGHTS = WATCHES.map((w) => w.light);
@@ -223,7 +226,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Whether nothing of the clock is drawn for this viewer (the GM's per-scene hide). */
   _off() {
-    return TStore.sceneHidden(canvas?.scene) && !seesTruth();
+    return tensionHiddenHere() && !seesTruth();
   }
 
   /** Repaint the text fields and the dial (each only when it changed). */
@@ -237,7 +240,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!root) return;
 
     // The GM's per-scene hide: gone from players' screens; the GM sees a badge.
-    const hidden = TStore.sceneHidden(canvas?.scene);
+    const hidden = tensionHiddenHere();
     root.classList.toggle("is-hidden-here", hidden && !truth);
     root.classList.toggle("gm-hidden", hidden && truth);
 
@@ -389,7 +392,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     });
     const sceneClock = TStore.sceneClock(canvas?.scene) ?? "";
     root.querySelectorAll('[data-action="setSceneClock"]').forEach((b) => b.classList.toggle("on", b.dataset.clock === sceneClock));
-    root.querySelector("[data-hidebtn]")?.classList.toggle("on", TStore.sceneHidden(canvas?.scene));
+    root.querySelector("[data-hidebtn]")?.classList.toggle("on", tensionHiddenHere());
     root.querySelector("[data-glitchbtn]")?.classList.toggle("on", this.glitched);
     const tb = root.querySelector("[data-takeback]");
     if (tb) tb.disabled = !gm?.canTakeBack || busy;
@@ -859,7 +862,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   }
   async _onToggleHide() {
     if (!seesTruth()) return;
-    await TStore.setSceneHidden(canvas?.scene, !TStore.sceneHidden(canvas?.scene));
+    await TStore.setSceneHidden(canvas?.scene, !tensionHiddenHere());
     this.update();
   }
   async _onOpenTables() {

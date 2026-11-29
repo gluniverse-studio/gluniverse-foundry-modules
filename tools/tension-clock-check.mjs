@@ -74,6 +74,9 @@ const types = (events) => events.map((e) => e.type);
   check(r.events.length === 1, "an advance of one stretch from mid-stretch crosses one boundary");
   r = M.advance(hourlyAt(t0), { from: t0, to: t0 + 300 }, always(3));
   check(r.events.length === 0, "half a stretch seats nothing");
+  // stretches count from the Hourly Clock's start, as its hand does (Delve at :09, one minute on)
+  r = M.advance(hourlyAt(t0 + 540), { from: t0 + 540, to: t0 + 600 }, always(3));
+  check(r.events.length === 0, "a minute after the Hourly Clock starts at :09 seats nothing");
 
   // backwards: dice leave only by being rolled
   r = M.advance(hourlyAt(t0, [4, 4]), { from: t0, to: t0 - 2 * STRETCH }, always(3));
@@ -111,6 +114,12 @@ const types = (events) => events.map((e) => e.type);
   const r = M.advance(M.emptyState(11 * H, "daily"), { from: 11 * H, to: 11 * H + 2 * DAY }, always(5));
   check(types(r.events).filter((x) => x === "clearing").length === 1, "two days on the Daily Clock: one Clearing");
   check(r.state.daily.n === 2, "after it the Daily fill is the time of day again (Midday: two)");
+
+  // a Clearing leaves no face of yesterday's in today's sockets
+  const late = { ...M.emptyState(1 * H, "daily"), daily: { n: 5, faces: [1, 4, 4, 4, 4, null] } };
+  const dawn = M.advance(late, { from: 1 * H, to: 7 * H }, always(3));
+  check(dawn.roll && dawn.state.daily.n === 1 && dawn.state.daily.faces.every((f) => f == null),
+    "a Daily Clearing crossed on the way to Morning keeps none of yesterday's faces");
 
   // never rolls while the Hourly Clock is Active
   const h = M.advance(hourlyAt(11 * H), { from: 11 * H, to: 11 * H + 2 * DAY }, always(5));

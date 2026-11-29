@@ -209,7 +209,7 @@ export function advance(input, { from, to, locked = false } = {}, draw = () => n
   state.daily.n = watchOf(from);
 
   if (state.active === "hourly") {
-    const k = stretchesCrossed(from, to);
+    const k = stretchesCrossed(from - state.hourly.start, to - state.hourly.start);
     for (let i = 0; i < k && !roll; i++) {
       const socket = state.hourly.faces.length;
       const f = face(draw());
@@ -248,7 +248,7 @@ export function advance(input, { from, to, locked = false } = {}, draw = () => n
   // After a Clearing the Watches beyond it are seated without a throw: the
   // Daily Clock's fill is the time of day.
   state.daily.n = watchOf(to);
-  if (roll) for (let i = 0; i < SOCKETS; i++) state.daily.faces[i] = i < state.daily.n ? state.daily.faces[i] : null;
+  if (roll) for (let i = 0; i < SOCKETS; i++) state.daily.faces[i] = null;
   return { state, events, roll };
 }
 
