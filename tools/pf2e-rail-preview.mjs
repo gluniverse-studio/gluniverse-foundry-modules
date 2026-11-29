@@ -164,7 +164,7 @@ import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER, KIT_MO
 import { kitPress, playKitSound } from '/scripts/features/pf2e-rail/kits/act.mjs';
 import { kitOf } from '/scripts/features/pf2e-rail/kits/read.mjs';
 import { KITPANEL } from '/scripts/features/pf2e-rail/kits/view.mjs';
-import { KitHero } from '/scripts/features/pf2e-rail/kits/hero.mjs';
+import { MonkHero } from '/scripts/features/pf2e-rail/kits/monk-hero.mjs';
 const report = (e) => { document.getElementById('err').textContent += (e?.stack ?? e) + '\\n'; };
 window.addEventListener('error', (e) => report(e.error ?? e.message));
 window.addEventListener('unhandledrejection', (e) => report(e.reason));
@@ -266,7 +266,7 @@ try {
     get stancesBusy() { return !!this.stancesOpen?.stage; },
     kitFlurry: q.get('flurry') || null,
     degreeShown: () => q.get('shown') !== '0',
-    hero(beat, words) { this.kitHero ??= new KitHero(); return this.kitHero.play(host.firstElementChild, beat, words); },
+    monkHero(beat, words) { this.monkHeroes ??= new MonkHero(); return this.monkHeroes.play(host.firstElementChild, beat, words); },
     deny: (el) => deny(el), spendCtx: () => null, spend: (cost) => spend(cost), beat: (name) => D.kitBeat(host.firstElementChild, name),
     openKit(panel, strike = null) {
       const same = open.drawer === 'kit' && open.panel === panel;
@@ -290,7 +290,7 @@ try {
     host.innerHTML = V.RAIL(compose(), t);
     const root = host.firstElementChild;
     light.attach(root);
-    KH.kitHero?.attach(root);
+    KH.monkHeroes?.attach(root);
     root.style.setProperty('--gph-gutter-r', gutter() + 'px');
     if (arrive) { root.classList.add('is-arriving'); setTimeout(() => root.classList.remove('is-arriving'), 900); }
     if (open.drawer && !fs.open) D.placeDrawer(root);

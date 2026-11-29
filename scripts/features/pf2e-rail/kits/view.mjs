@@ -120,7 +120,7 @@ const QUARRY = (k, t) => `
    both Strikes, carrying its two Strike slots (kits/monk.mjs): they arm on
    the press and fill one by one as PF2e answers each Strike. */
 const SLOTS = (at, t) => `<span class="gph-kslots" data-flurry="${attr(at ?? "")}" role="img" aria-label="${attr(t(at ? `GLRAIL.kit.monk.slots.${at}` : "GLRAIL.kit.monk.slots.rest"))}"><i></i><i></i></span>`;
-const STUN = (k, t, { full = false } = {}) => (k.stun ? press(tog(k.stun.id, !k.stun.on), `<i class="gph-kpip"></i><span>${esc(full ? k.stun.label : t("GLRAIL.kit.monk.stunShort"))}</span><em class="gph-kland">${esc(t("GLRAIL.kit.monk.stunLanded"))}</em>`, {
+const STUN = (k, t, { full = false } = {}) => (k.stun ? press(tog(k.stun.id, !k.stun.on), `<i class="gph-kpip"></i><span>${esc(full ? k.stun.label : t("GLRAIL.kit.monk.stunShort"))}</span><em class="gph-kmland">${esc(t("GLRAIL.kit.monk.stunLanded"))}</em>`, {
   on: k.stun.on, cls: "is-chip is-stun", title: t(k.stun.on ? "GLRAIL.kit.monk.stunArmed" : "GLRAIL.kit.monk.stunOff"), label: k.stun.label }) : "");
 const MONK = (k, t) => `
   ${k.stance ? press("open:stances", `${KICON.stance}<b>${esc(k.stance.name)}</b>`, { on: k.stance.on, cls: "is-sigil", title: t(k.stance.on ? "GLRAIL.kit.monk.inStance" : "GLRAIL.kit.monk.enter", { name: k.stance.name }), cost: k.stance.on ? null : k.stance.cost, t }) : ""}

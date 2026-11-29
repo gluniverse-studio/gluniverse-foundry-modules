@@ -54,11 +54,11 @@ export const HERO_ANCHOR = Object.freeze({ stance: ".is-sigil", slash: ".is-flur
 
 /** A beat's markup. `w` carries the words, localised by the caller. Pure. */
 export function heroMarkup(beat, w = {}) {
-  if (beat === "slash") return `<div class="gph-khero is-slash" data-n="${w.n === 2 ? 2 : 1}" data-hit="${w.hit ? 1 : 0}"><i class="gph-khslash"></i></div>`;
-  const tag = w.tag ? `<em class="gph-khtag">${esc(w.tag)}</em>` : "";
-  if (beat === "flurry") return `<div class="gph-khero is-flurry"><i class="gph-khband"></i><i class="gph-khecho"></i><b class="gph-khnum">2</b><b class="gph-khword">${esc(w.word ?? "")}</b>${tag}</div>`;
-  if (beat === "stun") return `<div class="gph-khero is-stun"><i class="gph-khecho"></i><i class="gph-khband"></i><b class="gph-khword">${esc(w.word ?? "")}</b>${tag}<i class="gph-khring"></i></div>`;
-  return `<div class="gph-khero is-stance"><i class="gph-khecho"></i><i class="gph-khband"></i><b class="gph-khword">${esc(w.word ?? "")}</b>${tag}</div>`;
+  if (beat === "slash") return `<div class="gph-kmhero is-slash" data-n="${w.n === 2 ? 2 : 1}" data-hit="${w.hit ? 1 : 0}"><i class="gph-kmhslash"></i></div>`;
+  const tag = w.tag ? `<em class="gph-kmhtag">${esc(w.tag)}</em>` : "";
+  if (beat === "flurry") return `<div class="gph-kmhero is-flurry"><i class="gph-kmhband"></i><i class="gph-kmhecho"></i><b class="gph-kmhnum">2</b><b class="gph-kmhword">${esc(w.word ?? "")}</b>${tag}</div>`;
+  if (beat === "stun") return `<div class="gph-kmhero is-stun"><i class="gph-kmhecho"></i><i class="gph-kmhband"></i><b class="gph-kmhword">${esc(w.word ?? "")}</b>${tag}<i class="gph-kmhring"></i></div>`;
+  return `<div class="gph-kmhero is-stance"><i class="gph-kmhecho"></i><i class="gph-kmhband"></i><b class="gph-kmhword">${esc(w.word ?? "")}</b>${tag}</div>`;
 }
 
 const MAX_DPR = 2;
@@ -114,7 +114,7 @@ const rgb = (el, name, fallback) => {
 };
 function loseContext(gl) { try { gl?.getExtension("WEBGL_lose_context")?.loseContext(); } catch { /* gone */ } }
 
-export class KitHero {
+export class MonkHero {
   constructor() {
     this.layer = null;
     this.canvas = null;
@@ -130,7 +130,7 @@ export class KitHero {
     if (!root) return;
     if (!this.layer) {
       const l = document.createElement("div");
-      l.className = "gph-kheroes";
+      l.className = "gph-kmheroes";
       l.setAttribute("aria-hidden", "true");
       this.layer = l;
     }
@@ -140,7 +140,7 @@ export class KitHero {
        back, its CSS animations would start again from 0 (the beat played
        twice), so each is sought back to where its beat stands. */
     const now = performance.now();
-    for (const hero of this.layer.querySelectorAll(".gph-khero[data-t0]")) {
+    for (const hero of this.layer.querySelectorAll(".gph-kmhero[data-t0]")) {
       const at = now - Number(hero.dataset.t0);
       for (const an of hero.getAnimations?.({ subtree: true }) ?? []) an.currentTime = at;
     }
@@ -149,10 +149,10 @@ export class KitHero {
   canvasEl() {
     if (this.canvas || this.failed) return this.canvas;
     const c = document.createElement("canvas");
-    c.className = "gph-khburst";
+    c.className = "gph-kmhburst";
     this.canvas = c;
     this.surface = Surfaces.register({
-      id: `${FEATURE_ID}.kithero`,
+      id: `${FEATURE_ID}.monkhero`,
       element: () => this.canvas,
       pause: () => { if (!this.canvas?.isConnected) this.stopBurst(); },
       release: () => this.drop(),
@@ -213,7 +213,7 @@ export class KitHero {
     hero.style.setProperty("--gph-hax", px(pr.left + pr.width / 2 - rr.left));
     hero.style.setProperty("--gph-hay", px(pr.top + pr.height / 2 - rr.top));
     /* a beat of the same kind replaces the one still playing */
-    this.layer.querySelectorAll(`.gph-khero.is-${beat}`).forEach((x) => x.remove());
+    this.layer.querySelectorAll(`.gph-kmhero.is-${beat}`).forEach((x) => x.remove());
     hero.dataset.t0 = String(performance.now());
     this.layer.append(hero);
     setTimeout(() => hero.remove(), ms + 40);
@@ -247,7 +247,7 @@ export class KitHero {
     this.timer = setTimeout(() => {
       const t0 = performance.now();
       this.drawing = true;
-      Budget.claimMotion(`${FEATURE_ID}.kithero`, true);
+      Budget.claimMotion(`${FEATURE_ID}.monkhero`, true);
       const frame = (now) => {
         const k = Math.min(1, (now - t0) / len);
         this.draw(k);
@@ -274,7 +274,7 @@ export class KitHero {
     this.raf = 0;
     if (this.drawing) {
       this.drawing = false;
-      Budget.claimMotion(`${FEATURE_ID}.kithero`, false);
+      Budget.claimMotion(`${FEATURE_ID}.monkhero`, false);
       const gl = this.gl;
       if (gl) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
     }
