@@ -41,10 +41,10 @@
  *          on each seat); &drawer=kit&panel=ammo|forms|trophies|medic its panel;
  *          &beat=load|fire|unload|aim|ignite|spend|spark|morph|mark|stance|flurry plays a beat
  *   &kit=chamber is PLAYED, on a stand-in sniper pressed through the shipped
- *          kits/act.mjs: press the slot (or R) for the breech, turn the drum with
- *          the wheel, the arrows or a drag, Enter / Load / push the round to load,
+ *          kits/act.mjs: press the slot (or R) for the breech drawer, choose a row with
+ *          the arrows, the wheel or a press, Enter / Load / a press on the chosen row loads,
  *          B (or a Strike with the rifle) fires. &loaded=fire|none the round it
- *          starts with, &lag=90 PF2e's answer in ms, &fail=1 PF2e refuses the
+ *          starts with, &lag=90 PF2e's answer in ms, &kinds=11 a bandolier past one page, &fail=1 PF2e refuses the
  *          attach (the load backs out), &sel=<ammo id>&stage=feed|seat a still of
  *          a stage, &mute=1 no sound, &vol=0.6. Every sound is logged with its
  *          time in window.__kitBeats.
@@ -185,7 +185,7 @@ try {
   window.__kitBeats = [];
   let refreshT = 0;
   const sniper = q.get('kit') === 'chamber' && model.role === 'player'
-    ? KIT_SNIPER(art, { lag: +(q.get('lag') ?? 90), fail: q.get('fail') === '1', loaded: q.get('loaded') ?? 'fire', changed: () => { clearTimeout(refreshT); refreshT = setTimeout(() => refreshKit(), 16); } }) : null;
+    ? KIT_SNIPER(art, { lag: +(q.get('lag') ?? 90), fail: q.get('fail') === '1', loaded: q.get('loaded') ?? 'fire', kinds: +(q.get('kinds') ?? 6), changed: () => { clearTimeout(refreshT); refreshT = setTimeout(() => refreshKit(), 16); } }) : null;
   globalThis.game = { combat: null, settings: { get: () => +(q.get('vol') ?? 0.6) }, i18n: { localize: (k) => t(k), format: (k, d) => t(k, d) }, pf2e: { rollItemMacro: async (uuid) => toast('game.pf2e.rollItemMacro(' + uuid + ')') } };
   globalThis.fromUuid = async () => ({ toObject: () => ({ type: 'effect' }) });
   globalThis.foundry = { audio: { AudioHelper: { play: ({ src, volume }) => {

@@ -427,7 +427,7 @@ is keyed on the mechanic, never on a character: the first test in
 
 | Kit | What PF2e tracks | What the kit adds | Presses |
 |---|---|---|---|
-| chamber | the weapon's ammunition sub-items, `strike.ammunition` | nothing | the breech: bring a round to the feed way (`pick`), load it (`weapon.attach`), unload (`detach`); Aim (the action and its self effect), the deed toggle |
+| chamber | the weapon's ammunition sub-items, `strike.ammunition` | nothing | the breech: choose a round (`pick`), load it (`weapon.attach`), unload (`detach`); Aim (the action and its self effect), the deed toggle |
 | panache | `effect-panache`, the `all:finisher` toggle | Panache from bravado, spent by a finisher (the watcher) | the flame, the finisher chips |
 | ikons | the `divine-spark` toggle's suboptions, Shift Immanence's frequency | nothing | a spark move (uses Shift Immanence), each ikon's transcendence |
 | quarry | the slayer's actions and the playtest toggles | the quarry effect (`ph.quarry` flag + PF2e's TokenMark `quarry`) | mark/unmark, the trophy case, the arsenal choice |
@@ -440,69 +440,93 @@ round stays attached at quantity 0, so a reader that trusts `remaining`
 draws a loaded rifle as Empty and a fired one as loaded. `loadRound` empties
 the chamber when there is no room left, or when it holds another kind.
 
-**The reload is the breech** (draft, 2026-11-30; `kits/breech.mjs`, `kits/view.mjs`
-AMMO). The chamber's panel is a breech and nothing else of a
-gun, risen out of the gauge with no plate under it: the bolt drawn back with
-its lock lever up, a rotary drum of cartridges turning through the feed way
-(one cartridge per kind carried, its name and count stamped on the case, an
-empty stack a hollow case), and the chamber block with the weapon's name
-stamped on it. **Reload only, chamber only** (the owner's scope): no barrel,
-no stock, no silhouette of any one weapon, and no shot is staged anywhere
-(no report, flash, recoil, casing or scope). The wheel, the arrow keys and a
-drag turn the drum (`drive.mjs` `bindBreech`); the round in the feed way is
-the one press that loads (`load:<id>`: Enter, the key hint under the
-breech, a press on the round, or the round pushed to the chamber's mouth
-with the bolt coming up behind it), and every other round is `pick:<id>`.
-The round in the chamber is the press that draws it back out (`unload`).
-There is no title bar and no footer.
+**The reload is the breech** (draft, 2026-11-30, reworked the same day;
+`kits/breech.mjs`, `kits/view.mjs` AMMO). The chamber's panel is a rail
+drawer like the deck's and the party's, risen over the gauge on the vitals'
+left edge and headed by the weapon's name, built from the rail's own parts:
+at its head the chamber, a slab with the round in it (or Empty in the
+kit's tone); under it the rack, one rail row per kind of round carried, its
+count at the right edge, an empty stack a hollow row. The chosen row is the
+paper one, framed by the gate. The owner judged the first breech (a drum of
+cartridges, a bolt with a lock lever, a chamber block, all standing over the
+map with no plate) too separate from the HUD: a kit is a HUD instrument, not
+a prop. **Reload only, chamber only** (the owner's scope): no barrel, stock,
+drum, bolt or silhouette of any one weapon, and no shot is staged anywhere
+(no report, flash, recoil, casing or scope). The arrow keys and the wheel
+step the choice (`drive.mjs` `bindBreech`, `kits/breech.mjs` `rackStep`);
+the chosen row is the one press that loads (`load:<id>`: Enter, the key
+under the rack, or a press on the row), and every other row is
+`pick:<id>`. The round in the chamber is the press that draws it back out
+(`unload`).
 
 | Step | What starts it | What plays | Sound |
 |---|---|---|---|
-| open | a press on the slot or Reload | the breech rises, the bolt comes back | `breech` |
-| turn | wheel, arrows, drag | the drum turns a place | `detent` |
-| feed | the load press | the bolt has the round at the chamber's mouth; the round it replaces drops out | `feed` |
-| seat | PF2e's change (the `load` beat) | the view pushes in as the bolt drives the round home, the lever turns down (`RELOAD.lock`) and the steel catches the light, the breech goes back into the gauge on the rebound (`sink`), the slot takes the name (`land`) | `load`, `settle` |
-| back out | PF2e refuses the attach | the round returns to the drum, the chamber says "Won't seat", the press is denied | `unload` |
+| open | a press on the slot or Reload | the drawer rises, the rows deal in | `breech` |
+| choose | arrows, wheel, a press on a row; Page Up / Page Down | the gate travels to the row; past seven kinds the rows slide a whole page and the page's pip lights | `detent` |
+| feed | the load press | the round lifts out of its row to the chamber's mouth, half inside the slab, and the lip lights; the row stands hollow with its count; the round it replaces slides out | `feed` |
+| seat | PF2e's change (the `load` beat) | the hero beat: with a whoosh (`RELOAD.slash`), a tone slash on the 115° cut breaks out of the drawer, the round as a big paper slab is driven home along it and slams on the lock (`RELOAD.lock`) as LOADED stamps; in the drawer the cut wipes the slab, the row's count rolls to what it now holds and the kind the chamber held rolls back up; from `sink` the slab and stamp collapse into the gauge's slot and the drawer goes down, and the slot takes the name (`land`) | `whoosh`, `load`, `settle` |
+| back out | PF2e refuses the attach | the round returns to its row, the chamber stamps "Won't seat" in red, the press is denied | `unload` |
 | spent | PF2e spends the round (the `fire` beat) | the gauge's shipped 3px nudge; the slot reads Empty. Nothing on the breech | `fire` (a tick) |
-| unload | the round leaves unspent (the `unload` beat) | it is drawn back toward the drum | `unload` |
+| unload | the round leaves unspent (the `unload` beat) | it drops from the chamber toward the rack | `unload` |
 
 Four things there fail silently. **A press only presents the round.**
 `kitPress` puts the breech in the `feed` stage and asks PF2e; the round is
 drawn seated only by the `load` beat, which only PF2e's own change causes, so
 a refused attach backs out and a load from the sheet, a macro or another
 client plays the gauge's short form. **The stage is the panel's state**, never
-only the DOM's: PF2e's answer redraws the rail, usually before the bolt has
-finished the feed, and the redrawn breech carries the travel on from where it
+only the DOM's: PF2e's answer redraws the rail, usually before the round has
+reached the mouth, and the redrawn breech carries the travel on from where it
 was (`fed`, `--gph-bfed`) while the seat waits for it (`breechWait`). A stage
-kept only in the DOM would snap the round to the chamber's mouth on every
-load. **The gauge is silent while a load stands on the breech**
+kept only in the DOM would snap the round to the mouth on every load. **The
+gauge is silent while a load stands on the breech**
 (`.gph:has(.gph-breech[data-stage]) .gph-kslot > *`): PF2e answers in a tenth
 of a second, and a slot that named the round then would tell the ending
-before the bolt had moved. **A spent round is told from an unload by the
+before the round had moved. **A spent round is told from an unload by the
 round PF2e leaves attached at quantity 0** (`spent` in the model). If a PF2e
 release starts deleting the fired round instead, every shot will play as an
 unload.
 
 The timing is one table (`RELOAD` in `kits/breech.mjs`): the stylesheet plays
 the seat's steps from `--gph-klock`, which `drive.mjs` writes from it, the
-push's keyframe peaks on the same fraction, and `kitCues` times the sounds
+knock's keyframe peaks on the same fraction, and `kitCues` times the sounds
 from it on timers (a background tab starves frames). Lengths are `--gl-d-*`
-tokens, so the motion tier scales the whole reload. The feed's travel and the
-bolt's run are the skin's `--gph-bfeed` and `--gph-bgap`, which `bindBreech`
-reads for a pushed round.
+tokens, so the motion tier scales the whole reload. The rack's measures are
+the skin's: `--gph-bpitch` (`RACK.pitch`), `--gph-brow0` (row 0 under the
+seat) and `--gph-bmouth` (the mouth under the seat). A row's lift
+(`--gph-blift`) and the gate's place (`--gph-bat`, the one variable
+`bindBreech` writes) are both measured from the pitch, so they cannot drift.
+
+**HUD at rest, a hero beat on the answer** (the owner, 2026-11-30, RULES §11).
+Everything up to PF2e's answer is the drawer, at the rail's scale. The answer
+is the one moment the reload breaks out: `drive.mjs` `breechHero` mounts a
+layer on the rail's root (outside the drawer's clip) at the chamber's place,
+built from the rail's parts scaled up (a tone slash, speed lines, the round's
+slab at display size, the Loaded stamp), and collapses it into the gauge's
+slot, measured, between `sink` and `land`. About 830 ms at the shipped tier,
+every step a RELOAD fraction of the seat's length. It plays only on the long
+load (a press on the open breech), never for a load from elsewhere.
 
 **Form, not material.** The breech is drawn in the rail's inks in hard bands
 (a lit edge, the body, a shade band, as a cel is shaded), never a
 turned-metal ramp: the owner wants immersion and tactility over material and
-shading, in the look the rail and the other features share (2026-11-30). A
-WebGL skin that lit it as steel and brass was drafted and removed for that
-reason. The feel is in the motion and the sound. The one hue is the kit's
-tone, on the bullets and the feed way; the round in hand is paper. The drum's
-turn is in the rounds (`drumPose` squeezes and fades each one) and two hard
-shade bands over them. While a load is in flight the rail's redraw is held
-(`breechBusy`), so the chamber's seat is handed the presented round in place
-(`D.breechHand`) before the bolt drives it home. To see it:
-`?kit=chamber&drawer=kit&panel=ammo` (`&bright=1` a parchment map).
+shading, in the look the rail and the other features share (2026-11-30). The
+feel is in the press and its answer, the travel, the snap, the count and the
+sound. The one hue is the kit's tone, on the gate, the chamber's lip and the
+round's pip; the round in hand is paper. While a load is in flight the rail's
+redraw is held (`breechBusy`), so the chamber's seat is handed the presented
+round in place (`D.breechHand`) before it snaps home.
+
+**Counts, pages and names.** A count rolls only where it moves
+(`kits/breech.mjs` `rackAfter`, `rackBack`): a round of the kind already in a
+full chamber goes in after the chamber is emptied back into the pack
+(`loadRound`), so on a one-round chamber its count stays where it is, while
+the kind a chamber held rolls back up when another is seated. Past
+`RACK.page` (7) kinds the rack is a window one page tall: the rows slide a
+whole page on the pitch (`--gph-bpage`), never scroll, and nothing clips them,
+since a presented round rises out of the window. The strip under the rack says
+the chosen round's full name, on two lines where it needs them; the owner's
+rule is full names on the HUD and no ellipsis. To see it: `?kit=chamber&drawer=kit&panel=ammo`
+(`&bright=1` a parchment map, `&lag=3000` holds the feed, `&fail=1` refuses).
 
 **A weapon under PF2e's own ammunition** (it has `system.ammo.capacity`) reloads
 through the chamber's panel even while PF2e Ranged Combat runs, since PF2e's

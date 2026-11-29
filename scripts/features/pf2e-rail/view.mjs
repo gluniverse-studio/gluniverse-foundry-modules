@@ -591,14 +591,11 @@ export const FINDER = (f, t) => {
    A drawer is a plate that rises above the rail (placeDrawer). One at a
    time. Rows: a name, what it says about itself, and the number at the
    right edge, where the eye goes down a column of numbers. */
-/* `bare` is an object risen from the rail rather than a window (a class
-   kit's breech): no title bar, and its body carries its own close. */
-export const DRAWER = ({ title, note, body, wide, bare, close = "" }) => (bare ? `
-<section class="gph-drawer is-bare" role="dialog" aria-label="${esc(title)}">${body}</section>` : `
+export const DRAWER = ({ title, note, body, wide, close = "" }) => `
 <section class="gph-drawer${wide ? " is-wide" : ""}" role="dialog" aria-label="${esc(title)}">
   <header><b>${esc(title)}</b>${note ? `<span>${note}</span>` : ""}<button type="button" class="gph-x" data-act="close" aria-label="${esc(close || title)}">${ICON.close}</button></header>
   <div class="gph-dbody">${body}</div>
-</section>`);
+</section>`;
 
 export const DLIST = ({ rows, empty }, t) => (rows.length ? `
 <ul class="gph-dlist">${rows.map((r) => r.head ? `<li class="gph-dhead">${esc(r.head)}</li>` : `

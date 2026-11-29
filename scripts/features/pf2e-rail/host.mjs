@@ -594,7 +594,7 @@ export class RailHost {
 
   /** Open a kit's panel as the drawer: `ammo`, `trophies`, `medic`, or a
    *  weapon's `forms` (with the strike it is on). The chamber's is the
-   *  breech, which rises from the gauge with the bolt drawn back. */
+   *  breech, a drawer that rises from the gauge. */
   openKit(panel, strike = null) {
     const same = this.open.drawer === "kit" && this.kitPanel?.panel === panel && this.kitPanel?.strike === strike;
     this.fs.open = false; this.peek = null;

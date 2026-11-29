@@ -135,7 +135,7 @@ export function breechStage(host, stage, id = null) {
   if (!stage) host.flushHeld?.();
 }
 
-/** PF2e seated the round this panel `p` presented: the bolt drives it home
+/** PF2e seated the round this panel `p` presented: it snaps home
  *  and the breech goes back down. Driven by PF2e's answer to the press, for
  *  that weapon and that round, never by a diff (which cannot say whose round
  *  it was: another client's, a second weapon's). Nothing if `p` is no longer
@@ -264,7 +264,7 @@ export async function kitPress(host, verb, button, event) {
     /* the answer belongs to the panel that asked: one closed (or replaced)
        meanwhile is left alone */
     const here = !!p && host.breechOpen === p;
-    /* refused: the round backs out to the drum, heard, and the chamber says so */
+    /* refused: the round backs out to its row, heard, and the chamber says so */
     if (!ok) { if (here) { breechStage(host, null); D.breechRefused(host.root); } playKitSound("unload"); return deny(); }
     host.lastRound?.set(actor.id, a);
     if (here) seatBreech(host, p);
