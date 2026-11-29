@@ -352,6 +352,29 @@ strength has to stay one knob that scales the whole suite at once. One written
 as `blur(10px)` escapes it and looks correct doing it.
 `tools/budget-check.mjs` refuses one.
 
+### 10. Every UI follows the Interface Scale
+
+The per-client Interface Scale (`core.uiScale`, `--gl-ui-scale` on `<html>`)
+sizes everything the suite puts on screen, by one of two roads:
+
+- **HUDs, docks, overlays, menus, toasts**: CSS `zoom`, through the one root
+  list in `gl-tokens.css`. A new floating root is added there.
+- **Windows Foundry positions** (ApplicationV2, suite-skinned DialogV2):
+  Foundry's own `position.scale`, from `SCALED_WINDOWS` in
+  `scripts/core/ui-scale.mjs`. A new window is added there. Never zoom a
+  window: Foundry writes its `left`/`top` in screen pixels and drags it by the
+  raw pointer delta, and zoom multiplies an element's own insets, so a zoomed
+  window opens off-centre and runs ahead of the pointer.
+
+Inside a zoomed root, two things are not adjusted by zoom and fail silently at
+any scale but 1. A `vw`/`vh` length is not scaled (write
+`calc(100vh / var(--gl-ui-scale, 1))`). And a position JS measures on screen
+(`getBoundingClientRect`, `clientX`, `innerWidth`) is in screen pixels while a
+length written into the zoomed element's style is in its own, so it is divided
+by `cssZoom(el)` (`core/util.mjs`) before it is written. Full-screen cinematics
+and layers that follow the board are sized from the viewport or the canvas and
+are deliberately not scaled.
+
 ---
 
 ## Retheming

@@ -18,6 +18,7 @@ import { initSocketDispatcher } from "./core/socket.mjs";
 import { runMigrations } from "./core/migration.mjs";
 import { initFaceFrameSocket } from "./core/face-frame.mjs";
 import { Budget } from "./core/budget.mjs";
+import { initWindowScale } from "./core/ui-scale.mjs";
 
 // Side-effecting import: every feature calls Suite.register(...) on load.
 import "./features/index.mjs";
@@ -25,6 +26,9 @@ import "./features/index.mjs";
 Hooks.once("init", async () => {
   Suite.validate();
   registerCoreSettings();
+  // Suite windows take the Interface Scale through Foundry's position.scale.
+  initWindowScale();
+  applyUiScale();
   Suite.registerAllSettings();
   // Catalog every registered suite setting/menu and hide them from Foundry's
   // native Settings sheet — the Control Center is the single grouped surface.

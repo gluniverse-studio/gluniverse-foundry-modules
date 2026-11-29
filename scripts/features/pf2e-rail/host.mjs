@@ -249,8 +249,11 @@ export class RailHost {
     const mid = document.getElementById("ui-middle")?.getBoundingClientRect?.();
     const pl = document.getElementById("players");
     const kept = pl && pl.style.display !== "none" ? pl.getBoundingClientRect() : null;
-    this.el.style.left = `${kept?.width ? Math.round(kept.right) : 0}px`;
-    this.el.style.right = `${Math.max(0, Math.round(mid ? innerWidth - mid.right : 0))}px`;
+    /* the host is zoomed by the Interface Scale, so its insets are read in
+       its own pixels: screen pixels divided by that zoom */
+    const z = D.zoomOf(this.el);
+    this.el.style.left = `${kept?.width ? Math.round(kept.right / z) : 0}px`;
+    this.el.style.right = `${Math.max(0, Math.round(mid ? (innerWidth - mid.right) / z : 0))}px`;
   }
 
   /** Foundry's hotbar and player list sit where the rail does, so while a

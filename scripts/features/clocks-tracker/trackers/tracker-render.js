@@ -16,7 +16,7 @@
  * between two identical keyframes (`data-flash="a" | "b"`).
  */
 
-import { escapeHTML as esc } from "../../../core/util.mjs";
+import { escapeHTML as esc, cssZoom } from "../../../core/util.mjs";
 import { TAGS, deltaText } from "./view.js";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -492,10 +492,13 @@ export function openMenu(root, x, y, items) {
   }
   menu.style.visibility = "hidden";
   root.append(menu);
-  const w = menu.offsetWidth, h = menu.offsetHeight;
+  /* the dock is zoomed by the Interface Scale: x/y and the viewport are screen
+     pixels, the menu's own lengths are its zoomed ones */
+  const z = cssZoom(menu);
+  const w = menu.offsetWidth * z, h = menu.offsetHeight * z;
   const vw = root.ownerDocument.defaultView;
-  menu.style.left = `${Math.round(Math.max(6, Math.min(x, vw.innerWidth - w - 6)))}px`;
-  menu.style.top = `${Math.round(Math.max(6, Math.min(y, vw.innerHeight - h - 6)))}px`;
+  menu.style.left = `${Math.round(Math.max(6, Math.min(x, vw.innerWidth - w - 6)) / z)}px`;
+  menu.style.top = `${Math.round(Math.max(6, Math.min(y, vw.innerHeight - h - 6)) / z)}px`;
   menu.style.visibility = "";
   menu.querySelector("button")?.focus({ preventScroll: true });
 
