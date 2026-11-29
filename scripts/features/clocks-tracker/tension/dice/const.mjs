@@ -71,11 +71,10 @@ export const LOOKS = Object.freeze({ NORMAL: "normal", COMBAT: "combat" });
  *   sparks        the contact's sparks and its second, heat-coloured ring
  *   shadowDetail  the shadow map drops from 4096 to 1024
  *   resolution    the drawing buffer drops to one buffer pixel per CSS pixel
- *   interior      the resin's inner march takes a third of its steps
  *   shadows       no shadow pass at all
  *   physics       rolls take the scripted path: no Rapier pre-run to stall a frame
  */
-export const SHED_ORDER = Object.freeze(["sparks", "shadowDetail", "resolution", "interior", "shadows", "physics"]);
+export const SHED_ORDER = Object.freeze(["sparks", "shadowDetail", "resolution", "shadows", "physics"]);
 
 /** The camera's tilt off the vertical, degrees: enough to see a die's front face. */
 export const TILT_DEG = 27;

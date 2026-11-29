@@ -27,7 +27,7 @@
  *   clock=manual      the same stepped clock without seeking: drive window.__step(ms)
  *   combat=1          the dimmed, locked look
  *   motion=<scale>    the motion tier (1 default, 0 = no motion, 1.4 cinematic)
- *   shed=0..6         start the frame budget's ladder this many rungs down
+ *   shed=0..5         start the frame budget's ladder this many rungs down
  *   physics=0         never load Rapier: every roll takes the scripted path
  *   fx=0              the dice alone: no rings, flashes or sparks from the module
  *   ui=<scale>        the HUD's scale (1.25 at 1440p, 2 at 4K)

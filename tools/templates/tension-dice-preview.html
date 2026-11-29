@@ -233,7 +233,7 @@ function reset(n = S.n) { S.n = n; HO = null; renderHud(); dice.setSeated(S.vals
 function showStats(r) {
   const st = dice.stats();
   $("#stat").textContent = `${r?.action ?? "idle"}${r?.scripted ? " (scripted path)" : ""}: ${st.frames ? (1 / st.avg).toFixed(1) + " fps avg, worst frame " + (st.worst * 1000).toFixed(1) + " ms" : "no frames"}`
-    + `\nbuffer ${st.buffer?.join("×") ?? "none"} at ×${st.ratio.toFixed(2)} · shed ${st.level}/6 · engine ${st.loaded ? (st.engine ? "on" : "shed") : "not loaded"} · drawn only while something moves (${st.drawn} frames)`;
+    + `\nbuffer ${st.buffer?.join("×") ?? "none"} at ×${st.ratio.toFixed(2)} · shed ${st.level}/5 · engine ${st.loaded ? (st.engine ? "on" : "shed") : "not loaded"} · drawn only while something moves (${st.drawn} frames)`;
 }
 
 /* ───────── controls ───────── */

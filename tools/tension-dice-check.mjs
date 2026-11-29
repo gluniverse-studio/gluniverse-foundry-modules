@@ -12,7 +12,9 @@
  * canvas nobody can see; a motion claim switched on and never off keeps every
  * idle-rate drop in the suite from happening for the rest of the session. And a
  * module that reads the world cannot be previewed, so the preview then
- * flatters a copy nobody ships.
+ * flatters a copy nobody ships. And a face is a texture now: a pip that
+ * bleeds into its neighbour's mips, a 1 that is told apart by nothing, or a
+ * stroke bright enough to look lit at rest all draw without a word.
  *
  * This drives the shipped modules: the real Rapier engine for the pre-runs
  * and the relabel, and the real `createTensionDice` on a stepped clock with a
@@ -53,6 +55,8 @@ const T = await load(`${DIR}/tracks.mjs`);
 const ST = await load(`${DIR}/stage.mjs`);
 const FX = await load(`${DIR}/fx.mjs`);
 const LOOK = await load(`${DIR}/look.mjs`);
+const F = await load(`${DIR}/faces.mjs`);
+const THREE = await load("scripts/vendor/three/three.module.min.js");
 const INDEX = await load(`${DIR}/index.mjs`);
 const { Budget } = await load("scripts/core/budget.mjs");
 const { INK_SIGNAL } = await load("scripts/core/theme.mjs");
@@ -79,6 +83,9 @@ await section("the module is pure of the world and its vendored engine resolves"
   ok(fileURLToPath(P.RAPIER_URL) === join(ROOT, "scripts/vendor/rapier/rapier.mjs"), "physics.mjs", `RAPIER_URL points at ${P.RAPIER_URL}, not the vendored engine`);
   ok(/Apache License/.test(read("scripts/vendor/rapier/LICENSE")), "scripts/vendor/rapier/LICENSE", "is not the Apache licence the package ships");
   ok(/0\.21\.0/.test(read("scripts/vendor/rapier/README.md")), "scripts/vendor/rapier/README.md", "does not name the vendored version");
+  // the map is not shipped: left in, every client with developer tools open logs a 404 for it
+  ok(!/sourceMappingURL/.test(read("scripts/vendor/rapier/rapier.mjs").slice(-400)), "scripts/vendor/rapier/rapier.mjs", "ends in a sourceMappingURL comment for a map that is not shipped");
+  ok(/sourceMappingURL/.test(read("scripts/vendor/rapier/README.md")), "scripts/vendor/rapier/README.md", "does not record the one line removed from the upstream file");
   // the engine is 4 MB: it is loaded by a dynamic import, the first time a die is on the clock, and by nothing else
   ok(/import\(url\)/.test(SRC["physics.mjs"]) && !/from\s*["'][^"']*rapier/.test(ALL), "physics.mjs", "Rapier must be loaded with a dynamic import only");
   const walk = (dir, out = []) => { for (const n of readdirSync(join(ROOT, dir))) { const rel = `${dir}/${n}`; if (statSync(join(ROOT, rel)).isDirectory()) { if (!rel.startsWith("scripts/vendor")) walk(rel, out); } else if (/\.m?js$/.test(n)) out.push(rel); } return out; };
@@ -154,7 +161,7 @@ await section("the look: every material carries its own environment, every unifo
   ok(!/Mesh(?:Physical|Standard)Material\(/.test(ALL.replace(src, "")), DIR, "a PBR material is made outside look.mjs (and so outside the envMap rule)");
   const head = /const RESIN_HEAD = [^`]*`([\s\S]*?)`;/.exec(src)?.[1] ?? "";
   const declared = [...head.matchAll(/uniform\s+\w+\s+([^;]+);/g)].flatMap((m) => m[1].split(",").map((s) => s.trim()));
-  ok(declared.length > 8, "look.mjs", "could not read the resin program's uniforms");
+  ok(declared.length >= 6, "look.mjs", "could not read the resin program's uniforms");
   const written = /const U = \{([\s\S]*?)\n    \};/.exec(src)?.[1] ?? "";
   for (const u of declared) {
     ok(LOOK.RESIN_UNIFORMS.includes(u), "look.mjs", `the program declares ${u} and RESIN_UNIFORMS does not list it`);
@@ -166,7 +173,66 @@ await section("the look: every material carries its own environment, every unifo
   const tokens = Object.values(INK_SIGNAL).map((h) => h.toLowerCase());
   for (const [f, s] of Object.entries(SRC)) for (const m of s.matchAll(/#[0-9a-fA-F]{6}\b/g)) ok(!tokens.includes(m[0].toLowerCase()), `${DIR}/${f}`, `hardcodes ${m[0]}, a suite colour; read it from INK_SIGNAL`);
   ok(/"lit"/.test(SRC["stage.mjs"]) && C.LOOKS.NORMAL === "normal" && C.LOOKS.COMBAT === "combat" && !Object.values(C.LOOKS).includes("lit"), "const.mjs", "a lit die must never be a resting look");
-  ok(LOOK.MARCH_STEPS.shed < LOOK.MARCH_STEPS.full && LOOK.MARCH_STEPS.full === 32, "look.mjs", "the interior shed must take fewer steps than the full march");
+  // the block holds no shape (the 1 is a plate on its face), so nothing is marched inside it and nothing of it is shed
+  ok(!/\bfor\s*\(/.test(head) && !/glShard|uSteps/.test(src) && !C.SHED_ORDER.includes("interior") && !("MARCH_STEPS" in LOOK), "look.mjs", "the resin marches its interior again: with the shard's surface off that loop adds nothing to any pixel");
+  // the faces ride the resin's own shader: one material and two meshes a die, no pip geometry
+  ok(/faces\.patch\(sh\)/.test(src) && /faces\.key/.test(src) && /\.\.\.faces\.uniforms\(\{ lit, dim, blank \}\)/.test(src), "look.mjs", "the resin material must be patched with faces.mjs, keyed by it, and carry its uniforms");
+  ok(!/\binlay\b\s*[:=]|add\("(wall|inlay)"/.test(src) && (src.match(/\badd\("(face|bevel)"/g) ?? []).length === 2, "look.mjs", "a die must be its blank block (face and bevel): the marks are drawn by the material");
+});
+
+await section("the faces: cut pips, a hazard plate on the 1, and a stroke that is dark until the roll lights it", () => {
+  const B = F.bakeFaces(), S = B.cell, W = B.width, A = F.FACE_ATLAS;
+  ok(B.map.length === W * B.height * 4 && B.nrm.length === B.map.length && W === S * A.cols && B.height === S * A.rows, "faces.mjs", "the two atlases are not the size FACE_ATLAS says");
+  const cellOf = (v) => [(v - 1) % A.cols, Math.floor((v - 1) / A.cols)];
+  const px = (arr, v, x, y, c) => { const [cx, cy] = cellOf(v); return arr[((cy * S + y) * W + cx * S + x) * 4 + c]; };
+  const area = {}, blobs = {};
+  for (let v = 1; v <= 6; v++) {
+    let ink = 0, danger = 0, out = 0, lit = 0, n = 0;
+    const seen = new Uint8Array(S * S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const p = px(B.map, v, x, y, 0), d = px(B.map, v, x, y, 1), l = px(B.nrm, v, x, y, 3), fx = (x + 0.5) / S - 0.5, fy = (y + 0.5) / S - 0.5;
+      ink += p / 255; danger += d / 255; lit += l / 255;
+      if ((p > 0 || d > 0 || l > 0) && Math.max(Math.abs(fx), Math.abs(fy)) > F.FACE.safe) out++;
+    }
+    const on = (x, y) => px(B.map, v, x, y, 0) > 127;   // connected paper blobs are the pip count
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (on(x, y) && !seen[y * S + x]) {
+      n++; const st = [[x, y]]; seen[y * S + x] = 1;
+      while (st.length) { const [a, b] = st.pop(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = a + dx, yy = b + dy; if (xx >= 0 && yy >= 0 && xx < S && yy < S && !seen[yy * S + xx] && on(xx, yy)) { seen[yy * S + xx] = 1; st.push([xx, yy]); } } }
+    }
+    area[v] = ink / (S * S); blobs[v] = n;
+    ok(out === 0, "faces.mjs", `face ${v}: a mark reaches past FACE.safe (${out} texels): it would bleed into its neighbour's mips`);
+    if (v !== 1) { ok(n === v, "faces.mjs", `face ${v} draws ${n} pips`); ok(danger === 0 && lit === 0, "faces.mjs", `face ${v} carries the stroke that burns or a lit-only layer: only the 1 may`); }
+    else ok(danger > 0 && lit > 0, "faces.mjs", "the 1 has no stroke or no lit-only hatch");
+  }
+  const pip = area[2] / 2;
+  ok(area[1] > 4 * pip, "faces.mjs", `the 1's plate is ${(area[1] / pip).toFixed(1)} pips of paper: it must be told apart by mass (at least four)`);
+  ok(blobs[1] <= 2, "faces.mjs", `the 1 is one plate (plus its keyline rim), never a pip pattern: ${blobs[1]} blobs`);
+  // the patch lands on a resin-like shader and refuses one that drifted
+  const stub = () => ({ fragmentShader: `varying vec3 vLp; varying vec3 vLd;\nvoid main() {\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>\n#include <tonemapping_fragment>\n${F.FACE_ANCHOR}\n}` });
+  const sh = F.patchFaceShader(stub());
+  for (const u of F.FACE_UNIFORMS) {
+    ok(new RegExp(`uniform [a-z0-9D]+ [^;]*\\b${u}\\b`).test(sh.fragmentShader), "faces.mjs", `the patch does not declare ${u}`);
+    ok((sh.fragmentShader.match(new RegExp(`\\b${u}\\b`, "g")) ?? []).length >= 2, "faces.mjs", `${u} is declared and never read`);
+  }
+  ok(!sh.fragmentShader.includes(F.FACE_ANCHOR), "faces.mjs", "the interior line is not rewritten: the smoke would show through an inlay");
+  let threw = false; try { F.patchFaceShader({ fragmentShader: "void main() {}" }); } catch { threw = true; }
+  ok(threw, "faces.mjs", "a resin shader without the anchor must be refused, not drawn with no faces");
+  ok(SRC["look.mjs"].includes(F.FACE_ANCHOR) && /varying vec3 vLp; varying vec3 vLd;/.test(SRC["look.mjs"]), "look.mjs", "the resin shader no longer has the line and the varyings faces.mjs anchors on");
+  // every declared uniform is written, for every state a die can be in
+  const faces = F.createFaces(THREE, { paper: INK_SIGNAL.paper, red: INK_SIGNAL.red });
+  for (const st of [{}, ...Object.values(LOOK.DIE_STATES), { blank: true }, { blank: true, dim: 0.42 }]) {
+    const U = faces.uniforms(st);
+    for (const u of F.FACE_UNIFORMS) ok(U[u] && U[u].value != null, "faces.mjs", `uniforms(${JSON.stringify(st)}) does not write ${u}`);
+    ok(Object.keys(U).length === F.FACE_UNIFORMS.length, "faces.mjs", "uniforms() writes a uniform FACE_UNIFORMS does not list");
+  }
+  ok(faces.uniforms({ blank: true }).uGlfK.value.x === 0 && faces.uniforms({}).uGlfK.value.x === 1, "faces.mjs", "a blank die (a face this viewer may not see) must draw no mark");
+  ok(faces.uniforms({}).uGlfK.value.y === 0 && faces.uniforms({ dim: 0.42 }).uGlfK.value.y === 0 && faces.uniforms({ lit: true }).uGlfK.value.y === 1, "faces.mjs", "only the lit state lights the plate: a 1 at rest never looks lit");
+  const rest = faces.uniforms({}).uGlfOne.value, pap = faces.uniforms({}).uGlfPaper.value, lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  ok(lum(rest) < 0.06 * lum(pap), "faces.mjs", `the stroke at rest is ${((lum(rest) / lum(pap)) * 100).toFixed(1)} % of paper's luminance: it must read as an unlit lamp (under 6 %)`);
+  faces.dispose();
+  // the HUD's 2D die draws the same marks
+  for (let v = 1; v <= 6; v++) { const g = F.faceGlyph(v, 28); ok(g.paper.startsWith("M") && (v === 1) === !!g.danger, "faces.mjs", `faceGlyph(${v}) does not give the 2D die its marks`); }
+  ok((F.faceGlyph(5, 28).paper.match(/M/g) ?? []).length === 5 && (F.faceGlyph(1, 28).paper.match(/M/g) ?? []).length === 3, "faces.mjs", "faceGlyph: five pips for a 5; the plate and its two cut-outs for the 1");
 });
 
 await section("the approved timings are the ones played", () => {

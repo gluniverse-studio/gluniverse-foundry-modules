@@ -16,7 +16,7 @@
 import * as THREE from "./three.mjs";
 import { TILT_DEG, UNIT_PX, SOCKETS } from "./const.mjs";
 import { V3, UP, QY, D2R, isFace, seatQuat } from "./math.mjs";
-import { createLook, DIE_STATES, MARCH_STEPS } from "./look.mjs";
+import { createLook, DIE_STATES } from "./look.mjs";
 
 const TILT = TILT_DEG * D2R, CT = Math.cos(TILT), SN = Math.sin(TILT);
 /** The key light's strength, and how far it drops while 1s are lit so their red carries. */
@@ -103,7 +103,7 @@ export class DiceStage {
     this.W = 1920; this.H = 1080; this.U = UNIT_PX; this.ratio = 1;
     this.punch = { s: 1, dx: 0, dy: 0, x: 0, z: 0 }; this.shx = 0; this.shy = 0;
     this.dirty = false; this.frames = 0; this.shadowMode = "hud";
-    this.castShadows = true; this.shadowSize = SHADOW_MAP.full; this.march = MARCH_STEPS.full; this.underRed = false;
+    this.castShadows = true; this.shadowSize = SHADOW_MAP.full; this.underRed = false;
   }
 
   /* ── the context ── */
@@ -123,7 +123,6 @@ export class DiceStage {
     ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; ground.visible = this.castShadows; scene.add(ground);
     const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.5, 300);
     this.gl = { renderer, canvas, scene, cam, key, ground, glows, look, L: V3(-5, 12, 7).normalize() };
-    look.setMarch(this.march);
     this.layout(this.W, this.H, this.ratio);
     for (const d of this.all()) d.mount();
     this.setUnderRed(this.underRed);
@@ -258,8 +257,6 @@ export class DiceStage {
     gl.renderer.shadowMap.autoUpdate = on; gl.renderer.shadowMap.needsUpdate = true;   // one last pass empties the map
     this.dirty = true;
   }
-  /** `interior`: the resin's inner march at full length, or a third of it. */
-  setInterior(full) { this.march = full ? MARCH_STEPS.full : MARCH_STEPS.shed; this.gl?.look.setMarch(this.march); this.dirty = true; }
 
   /** Draw. The caller has asked its surface first (`Surfaces.use()`). */
   render() {

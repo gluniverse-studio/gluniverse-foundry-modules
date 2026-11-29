@@ -193,7 +193,6 @@ export function createTensionDice({ host, zIndex = null, motion = null, seed = 1
   function applyShed() {
     if (destroyed) return;
     stage.setShadowDetail(ladder.allows("shadowDetail"));
-    stage.setInterior(ladder.allows("interior"));
     stage.setShadows(ladder.allows("shadows"));
     const r = pixelRatio();
     if (r !== stage.ratio) stage.layout(stage.W, stage.H, r);

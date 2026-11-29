@@ -2,11 +2,12 @@
  * Tension Dice — the die itself: its geometry, its light and its material.
  * Pure of the world; needs a DOM only when a look is built (canvas textures).
  *
- * The look is "resin v2" (docs/TENSION_CLOCK.md): a smoked cast block with a
- * shard suspended under its 1 face, paper pips cut into the other five. The
- * shard's pale edge reads as a pip while the die rests; lit, the shard and the
- * body flood red from inside. A 1 at rest never looks lit: `lit` is a separate
- * material set that only a roll's result puts on.
+ * The look is "resin v2" (docs/TENSION_CLOCK.md): a smoked cast block. Its
+ * faces are faces.mjs's: cut pips in paper, and on the 1 a hazard plate whose
+ * stroke burns. Lit, the plate and the body flood red from inside. A 1 at rest
+ * never looks lit: `lit` is a separate material set that only a roll's result
+ * puts on. The faces are drawn by the resin's own shader, so a die is its blank
+ * block: one material, two meshes.
  *
  * Two traps this file exists to hold. In three r169 a material's
  * `envMapIntensity` is ignored when the environment comes from
@@ -18,19 +19,19 @@
 import * as THREE from "./three.mjs";
 import { INK_SIGNAL } from "../../../../core/theme.mjs";
 import { FACE_NORMAL } from "./math.mjs";
+import { createFaces } from "./faces.mjs";
 
-/** The slope of the brand's 115° cut: the pips and the shard lean by it. */
+/** The slope of the brand's 115° cut: the core inside the block leans by it. */
 const CUT = Math.tan((25 * Math.PI) / 180);
 
-/* The suite's two colours a die uses come from the Ink and Signal mirror. Everything else below is the resin's own
+/* The suite's colours a die uses come from the Ink and Signal mirror (paper goes to faces.mjs). Everything else below is the resin's own
    material (smoke, body, rim), not a suite colour: it has no token and is tuned against the environment here. */
-const paper = () => new THREE.Color(INK_SIGNAL.paper);
 const red = () => new THREE.Color(INK_SIGNAL.red);
 const RESIN = Object.freeze({
   body: [0.026, 0.028, 0.038],   // the block's surface colour under its gloss
   smoke: [0.19, 0.212, 0.268],   // what the inside scatters back
   rim: [0.52, 0.56, 0.66],       // the glint that holds its outline on ink
-  wall: [0.03, 0.032, 0.04],     // the cut walls of a pip
+  wall: [0.03, 0.032, 0.04],     // the cut walls of an inlay (faces.mjs)
   room: [0.06, 0.064, 0.075],    // the studio the die reflects
   coolStrip: [0.8, 0.88, 1.0],
 });
@@ -39,39 +40,8 @@ const C = (rgb, k = 1) => new THREE.Color(rgb[0] * k, rgb[1] * k, rgb[2] * k);
 /** How dim each seated look is. Lit is the result of a roll and never a resting look. */
 export const DIE_STATES = Object.freeze({ normal: {}, lit: { lit: true }, dim: { dim: 0.55 }, combat: { dim: 0.42 } });
 
-/** The interior march's step counts: full, and with `interior` shed. */
-export const MARCH_STEPS = Object.freeze({ full: 32, shed: 12 });
 
-/* ───────── 2D outline helpers (CCW, y up) ───────── */
 const P2 = (x, y) => new THREE.Vector2(x, y);
-function offsetPoly(P, o) { // inward for o > 0
-  const n = P.length, out = [];
-  for (let i = 0; i < n; i++) {
-    const a = P[(i + n - 1) % n], b = P[i], c = P[(i + 1) % n];
-    let e1x = b.x - a.x, e1y = b.y - a.y, e2x = c.x - b.x, e2y = c.y - b.y;
-    const l1 = Math.hypot(e1x, e1y), l2 = Math.hypot(e2x, e2y); e1x /= l1; e1y /= l1; e2x /= l2; e2y /= l2;
-    const n1x = -e1y, n1y = e1x, n2x = -e2y, n2y = e2x, k = o / (1 + n1x * n2x + n1y * n2y);
-    out.push(P2(b.x + (n1x + n2x) * k, b.y + (n1y + n2y) * k));
-  }
-  return out;
-}
-function roundPoly(P, rho, seg = 5) {
-  const n = P.length, out = [];
-  for (let i = 0; i < n; i++) {
-    const a = P[(i + n - 1) % n], b = P[i], c = P[(i + 1) % n];
-    let e1x = b.x - a.x, e1y = b.y - a.y, e2x = c.x - b.x, e2y = c.y - b.y;
-    const l1 = Math.hypot(e1x, e1y), l2 = Math.hypot(e2x, e2y); e1x /= l1; e1y /= l1; e2x /= l2; e2y /= l2;
-    const turn = Math.atan2(e1x * e2y - e1y * e2x, e1x * e2x + e1y * e2y);     // CCW turn at this vertex
-    let t = rho * Math.tan(turn / 2); t = Math.min(t, 0.45 * Math.min(l1, l2));
-    const r = t / Math.tan(turn / 2);
-    const sx = b.x - e1x * t, sy = b.y - e1y * t, cx = sx - e1y * r, cy = sy + e1x * r;
-    const a0 = Math.atan2(sy - cy, sx - cx);
-    for (let j = 0; j < seg; j++) { const an = a0 + (turn * j) / (seg - 1); out.push(P2(cx + Math.cos(an) * r, cy + Math.sin(an) * r)); }
-  }
-  return out;
-}
-const paraPts = (cx, cy, w, hh) => { const k = CUT * hh; return [P2(cx - w / 2 - k / 2, cy - hh / 2), P2(cx + w / 2 - k / 2, cy - hh / 2), P2(cx + w / 2 + k / 2, cy + hh / 2), P2(cx - w / 2 + k / 2, cy + hh / 2)]; };
-const ringOf = (m, inset) => roundPoly(inset ? offsetPoly(m.pts, inset) : m.pts, Math.max(m.rc - inset, 0.003), 5);
 
 /* ───────── geometry accumulator ───────── */
 class Acc {
@@ -103,24 +73,10 @@ function plate(acc, M, outer, holes) {
     acc.tri(M, [a.x, a.y, 0], [b.x, b.y, 0], [c.x, c.y, 0]);
   }
 }
-function strip(acc, M, A, za, B, zb, ca, cb) {
-  const n = A.length;
-  for (let i = 0; i < n; i++) {
-    const a0 = [A[i].x, A[i].y, za], a1 = [A[(i + 1) % n].x, A[(i + 1) % n].y, za], b0 = [B[i].x, B[i].y, zb], b1 = [B[(i + 1) % n].x, B[(i + 1) % n].y, zb];
-    acc.tri(M, a0, a1, b1, ca, ca, cb); acc.tri(M, a0, b1, b0, ca, cb, cb);
-  }
-}
-function fan(acc, M, P, z, cc, cr) {
-  let cx = 0, cy = 0; for (const p of P) { cx += p.x; cy += p.y; } cx /= P.length; cy /= P.length;
-  for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; acc.tri(M, [cx, cy, z], [a.x, a.y, z], [b.x, b.y, z], cc, cr, cr); }
-}
 
 /* ───────── the die's shape ───────── */
 const faceMatrix = (v) => new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), FACE_NORMAL[v]));
-const PIPS = { 2: [[-1, 1], [1, -1]], 3: [[-1, 1], [0, 0], [1, -1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
-const SHAPE = Object.freeze({ bevel: { r: 0.105, k: 7 }, pip: { g: 0.25, w: 0.15, h: 0.172, rc: 0.024, profile: [{ inset: 0.005, depth: 0.005 }, { inset: 0.006, depth: 0.012 }], floorEdge: 0.88 } });
-/** The 1 has no pip: it is the shard inside the block. */
-const marksOf = (v) => (v === 1 ? [] : PIPS[v].map(([px, py]) => ({ pts: paraPts(px * SHAPE.pip.g, py * SHAPE.pip.g, SHAPE.pip.w, SHAPE.pip.h), rc: SHAPE.pip.rc })));
+const SHAPE = Object.freeze({ bevel: { r: 0.105, k: 7 } });
 
 function buildBevel(acc) { // rounded edges and corners, as a sphere-projected lattice around each face
   const { r, k } = SHAPE.bevel, h = 0.5, b = h - r, T = [];
@@ -140,32 +96,21 @@ function buildBevel(acc) { // rounded edges and corners, as a sphere-projected l
     }
   }
 }
-/** { face, bevel, wall, inlay } for a die with pips, or (blank) one with none. */
-function dieGeometry(blank) {
-  const acc = { face: new Acc(), bevel: new Acc(), wall: new Acc(), inlay: new Acc() }, b = 0.5 - SHAPE.bevel.r, D = SHAPE.pip.profile[SHAPE.pip.profile.length - 1].depth;
-  for (let v = 1; v <= 6; v++) {
-    const M = faceMatrix(v), marks = blank ? [] : marksOf(v);
-    plate(acc.face, M, [P2(-b, -b), P2(b, -b), P2(b, b), P2(-b, b)], marks.map((m) => ringOf(m, 0)));
-    for (const m of marks) {
-      let prev = ringOf(m, 0), z0 = 0;
-      for (const st of SHAPE.pip.profile) {
-        const cur = ringOf(m, st.inset);
-        strip(acc.wall, M, prev, z0, cur, -st.depth, 0.95 - 0.45 * (-z0 / D), 0.95 - 0.45 * (st.depth / D));
-        prev = cur; z0 = -st.depth;
-      }
-      fan(acc.inlay, M, prev, z0, 1, SHAPE.pip.floorEdge);
-    }
-  }
+/** { face, bevel }: the block. Its faces are drawn by the material (faces.mjs). */
+function dieGeometry() {
+  const acc = { face: new Acc(), bevel: new Acc() }, b = 0.5 - SHAPE.bevel.r;
+  for (let v = 1; v <= 6; v++) plate(acc.face, faceMatrix(v), [P2(-b, -b), P2(b, -b), P2(b, b), P2(-b, b)], []);
   buildBevel(acc.bevel);
-  const out = {};
-  for (const [k, a] of Object.entries(acc)) if (a.pos.length) out[k] = a.geo();
-  return out;
+  return { face: acc.face.geo(), bevel: acc.bevel.geo() };
 }
 
-/* ───────── the resin: refract the eye ray at the surface, march the shard's field inside the cube ───────── */
+/* ───────── the resin: refract the eye ray at the surface, and light what it passes through inside the cube ─────────
+   The block holds no shape any more (the 1 is a plate on the face, faces.mjs): what is seen inside is the smoke the
+   ray crosses and, on a lit die, the glow of the core. Both are closed forms along the refracted ray, so there is no
+   march and nothing to shed. */
 const RESIN_HEAD = /* glsl */ `
-uniform vec3 uCoreSurf; uniform vec3 uCoreGlow; uniform vec3 uCoreCap; uniform vec3 uSmoke; uniform float uCoreAbs; uniform float uSmokeAbs; uniform float uCoreFlat;
-uniform vec3 uCoreEdge; uniform float uEdgeAbs; uniform vec3 uRimCol; uniform float uRimPow; uniform float uSteps;
+uniform vec3 uCoreGlow; uniform vec3 uCoreCap; uniform vec3 uSmoke; uniform float uCoreAbs; uniform float uSmokeAbs;
+uniform vec3 uRimCol; uniform float uRimPow;
 float glSegDist(vec3 ro, vec3 rd, float tmax, vec3 a, vec3 b, out float tc) {
   vec3 ab = b - a, ao = ro - a;
   float d1 = dot(ab, ab), d2 = dot(ab, rd), d3 = dot(ab, ao), d4 = dot(rd, ao);
@@ -174,11 +119,6 @@ float glSegDist(vec3 ro, vec3 rd, float tmax, vec3 a, vec3 b, out float tc) {
   s = clamp((d3 + tc * d2) / d1, 0.0, 1.0);
   return length(ro + rd * tc - a - ab * s);
 }
-float glShard(vec3 p) {
-  p.y -= 0.17; p.x += ${CUT.toFixed(3)} * p.z;
-  vec3 q = abs(p) - vec3(0.062, 0.016, 0.255);
-  return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - 0.014;
-}
 vec3 glInterior() {
   vec3 rd = normalize(vLd), n = normalize(vLn);
   vec3 rr = refract(rd, n, 0.667);
@@ -186,38 +126,20 @@ vec3 glInterior() {
   rr = normalize(rr + vec3(1.0e-4, 1.3e-4, 0.7e-4));
   vec3 ro = vLp, tt = (sign(rr) * 0.5 - ro) / rr;
   float tExit = max(min(tt.x, min(tt.y, tt.z)), 0.0);
-  float t = 0.0, hit = 0.0, stride = 32.0 / uSteps;
-  for (int i = 0; i < 32; i++) {
-    if (float(i) >= uSteps) break;
-    vec3 p = ro + rr * t; float d = glShard(p);
-    if (d < 0.002 * stride) { hit = 1.0; break; }
-    t += max(d * 0.8, 0.006 * stride); if (t > tExit) break;
-  }
-  float tc; float sd = max(glSegDist(ro, rr, tExit, vec3(0.119, 0.17, -0.255), vec3(-0.119, 0.17, 0.255), tc) - 0.05, 0.0);
+  // the core: a bar under the 1 face, leaning by the cut. Its glow falls off with the ray's distance from it.
+  float tc; float sd = max(glSegDist(ro, rr, tExit, vec3(${(CUT * 0.255).toFixed(3)}, 0.17, -0.255), vec3(${(-CUT * 0.255).toFixed(3)}, 0.17, 0.255), tc) - 0.05, 0.0);
   float glow = exp(-uCoreAbs * 0.7 * tc) / (1.0 + sd * sd * 60.0 + sd * 7.0);
-  float gate = mix(smoothstep(0.82, 0.985, n.y), smoothstep(0.7, 0.97, n.y), uCoreFlat);
   vec3 outc = uSmoke * exp(-uSmokeAbs * tExit);
-  if (hit > 0.5) {
-    vec3 p = ro + rr * t; vec2 e = vec2(0.004, 0.0);
-    vec3 ns = normalize(vec3(glShard(p + e.xyy) - glShard(p - e.xyy), glShard(p + e.yxy) - glShard(p - e.yxy), glShard(p + e.yyx) - glShard(p - e.yyx)));
-    float facing = max(dot(ns, -rr), 0.0);
-    float topLit = mix(0.1 + 0.9 * smoothstep(0.0, 0.6, ns.y), 0.82 + 0.18 * facing, uCoreFlat);
-    outc += uCoreSurf * topLit * gate * exp(-uCoreAbs * t);
-    { vec3 ps = p; ps.y -= 0.17; ps.x += ${CUT.toFixed(3)} * ps.z;
-      float ed = min(0.076 - abs(ps.x), 0.269 - abs(ps.z));                 // distance in from the shard's outline
-      float rimE = 1.0 - smoothstep(0.014, 0.034, ed);
-      outc += uCoreEdge * rimE * smoothstep(0.15, 0.75, ns.y) * gate * exp(-uEdgeAbs * t); }
-  }
   outc += uCoreGlow * glow;
   { float fr = 1.0 - abs(dot(rd, n)); fr = pow(clamp(fr, 0.0, 1.0), uRimPow);
     outc += uRimCol * fr; }
   return min(outc, uCoreCap);
 }`;
 const VARYINGS = "varying vec3 vLp; varying vec3 vLd; varying vec3 vLn;";
-/** Every uniform the resin program declares; the check holds the material to writing each one. */
-export const RESIN_UNIFORMS = Object.freeze(["uCoreSurf", "uCoreGlow", "uCoreCap", "uSmoke", "uCoreAbs", "uSmokeAbs", "uCoreFlat", "uCoreEdge", "uEdgeAbs", "uRimCol", "uRimPow", "uSteps"]);
+/** Every uniform the resin program declares; the check holds the material to writing each one. The faces' own are faces.mjs FACE_UNIFORMS. */
+export const RESIN_UNIFORMS = Object.freeze(["uCoreGlow", "uCoreCap", "uSmoke", "uCoreAbs", "uSmokeAbs", "uRimCol", "uRimPow"]);
 
-function resinMaterial(base, uniforms) {
+function resinMaterial(base, uniforms, faces) {
   base.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
@@ -230,8 +152,9 @@ function resinMaterial(base, uniforms) {
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>\n${VARYINGS}\n${RESIN_HEAD}`)
       .replace("#include <tonemapping_fragment>", "#include <tonemapping_fragment>\ngl_FragColor.rgb += glInterior();");
+    faces.patch(sh);                                       // after the resin: it needs vLp, vLd and the interior line
   };
-  base.customProgramCacheKey = () => "gltn-resin2";
+  base.customProgramCacheKey = () => `gltn-resin2|${faces.key}`;
   return base;
 }
 
@@ -296,30 +219,27 @@ function makeEnv(renderer, bin) {
  * of it (call it before the renderer goes).
  */
 export function createLook(renderer) {
-  const bin = [], mats = new Map(), geo = { pips: dieGeometry(false), blank: dieGeometry(true) }, steps = { value: MARCH_STEPS.full };
+  const bin = [], mats = new Map(), geo = dieGeometry();
+  const faces = createFaces(THREE, { paper: INK_SIGNAL.paper, red: INK_SIGNAL.red, wall: RESIN.wall, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) });
   const env = makeEnv(renderer, bin), dish = dishNormal(), haloTex = radial({ at: [[0, 1], [0.25, 0.42], [0.6, 0.1], [1, 0]] }), poolTex = radial({ at: [[0, 0.9], [0.35, 0.45], [1, 0]] });
-  bin.push(dish, haloTex, poolTex, ...Object.values(geo.pips), ...Object.values(geo.blank));
+  bin.push(dish, haloTex, poolTex, faces, ...Object.values(geo));
   const std = (o) => { const m = new THREE.MeshPhysicalMaterial({ envMap: env, ...o }); bin.push(m); return m; };
 
   function materials({ lit = false, dim = 1, blank = false } = {}) {
     const key = `${lit}|${dim}|${blank}`;
     if (mats.has(key)) return mats.get(key);
     const dark = new THREE.Color(0, 0, 0), core = !blank;
+    // the core is not a mark (the 1 is the hazard plate on the face): it is only the glow inside a lit die
     const U = {
-      uCoreSurf: { value: !core ? dark.clone() : lit ? red().multiplyScalar(1.25) : paper().multiplyScalar(1.5 * dim * dim) },
-      uCoreGlow: { value: !core ? dark.clone() : lit ? red().multiplyScalar(0.7) : paper().multiplyScalar(0.012 * dim * dim) },
-      uCoreFlat: { value: lit ? 1 : 0 },
+      uCoreGlow: { value: core && lit ? red().multiplyScalar(0.7) : dark.clone() },
       uCoreCap: { value: lit ? red() : new THREE.Color(1, 1, 1) },
-      uCoreEdge: { value: !core || lit ? dark.clone() : paper().multiplyScalar(0.92 * dim) }, uEdgeAbs: { value: 0.55 },
       uRimCol: { value: lit ? red().multiplyScalar(0.3) : C(RESIN.rim, 0.62 * dim) }, uRimPow: { value: 2.6 },
       uSmoke: { value: C(RESIN.smoke, dim) },
       uCoreAbs: { value: lit ? 1.1 : 5.5 }, uSmokeAbs: { value: 3.3 },
-      uSteps: steps,
+      ...faces.uniforms({ lit, dim, blank }),
     };
-    const face = resinMaterial(std({ color: C(RESIN.body), roughness: 0.06, metalness: 0, envMapIntensity: (lit ? 0.3 : 0.56) * dim, ior: 1.5, normalMap: dish }), U);
-    const wall = std({ color: C(RESIN.wall, dim), roughness: 0.3, vertexColors: true, envMapIntensity: 0.4 * dim });
-    const inlay = std({ color: paper().multiplyScalar(0.97 * dim), roughness: 0.46, vertexColors: true, envMapIntensity: 0.6 * dim });
-    const set = { face, wall, inlay, uniforms: U };
+    const face = resinMaterial(std({ color: C(RESIN.body), roughness: 0.06, metalness: 0, envMapIntensity: (lit ? 0.3 : 0.56) * dim, ior: 1.5, normalMap: dish }), U, faces);
+    const set = { face, uniforms: U };
     mats.set(key, set);
     return set;
   }
@@ -328,14 +248,14 @@ export function createLook(renderer) {
     env,
     /** A die in one state: { lit, dim, blank }. */
     die(state = {}) {
-      const g = geo[state.blank ? "blank" : "pips"], m = materials(state), group = new THREE.Group();
+      const g = geo, m = materials(state), group = new THREE.Group();
       const add = (name, mat, order) => {
         if (!g[name]) return;
         const mesh = new THREE.Mesh(g[name], mat);
         mesh.userData.casts = name === "face" || name === "bevel"; mesh.castShadow = mesh.userData.casts; mesh.receiveShadow = true; mesh.renderOrder = order;
         group.add(mesh);
       };
-      add("wall", m.wall, 0); add("inlay", m.inlay, 0); add("face", m.face, 1); add("bevel", m.face, 2);
+      add("face", m.face, 1); add("bevel", m.face, 2);
       if (state.lit) { // the bloom a lit core throws on the lens
         const mat = new THREE.SpriteMaterial({ map: haloTex, color: red().multiplyScalar(0.3), blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, toneMapped: false });
         bin.push(mat);
@@ -353,8 +273,6 @@ export function createLook(renderer) {
     },
     /** The colour of the light a lit die throws on its neighbours. */
     glowColor: () => red(),
-    /** How many steps the interior march takes (the `interior` shed). */
-    setMarch(n) { steps.value = n; },
     /** Every uniform object of every material built so far, for the check. */
     uniformSets: () => [...mats.values()].map((m) => m.uniforms),
     dispose() { for (const o of bin) o.dispose?.(); bin.length = 0; mats.clear(); },
