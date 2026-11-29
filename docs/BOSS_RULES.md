@@ -242,7 +242,7 @@ client. Both the hook filter and `syncBossTurns` itself refuse an extra turn now
 and the check tool requires both.
 
 It also requires that a boss card out-measure an ordinary one **in both
-layouts**. The narrow block below 720px restates the card height at
+layouts**. The narrow block below 720px restates the slab height at
 `.gluni-card .gluni-card-surface`, which ties the boss rules on specificity and
 beats them on order, so a boss on a small screen silently came out exactly the
 size of the creatures it towers over while the desktop rail looked correct.

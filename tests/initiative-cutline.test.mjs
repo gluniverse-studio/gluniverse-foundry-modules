@@ -1,0 +1,164 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+import {
+  CARD_BOX, EYE_FRAMES, EYE_X, STRIP_BLEED, cardKind, eyeFrames, hpReading, hpTone, mayReadHp, medallion, medallionKind
+} from "../scripts/features/initiative/cutline.mjs";
+import { projectCover } from "../scripts/core/face-frame-math.mjs";
+
+const css = readFileSync(new URL("../styles/initiative.css", import.meta.url), "utf8");
+const MODES = { NONE: 0, CONTROL: 10, OWNER_HOVER: 20, HOVER: 30, OWNER: 40, ALWAYS: 50 };
+const BOX = { normal: CARD_BOX.normal, expanded: CARD_BOX.active };
+
+/** Where an image point lands in a mode's strip (box = strip + bleed). */
+function land(entry, frames, mode, u, v) {
+  const box = BOX[mode];
+  return projectCover(frames[mode], u * entry.w, v * entry.h, entry.w, entry.h, box.strip + STRIP_BLEED, box.h);
+}
+
+test("the eye line sits on the same line of every row, whatever the art", () => {
+  const cast = [
+    { k: "s", w: 872, h: 1472, b: [0.10, 0.018, 0.80, 0.498], e: [0.50, 0.351] },
+    { k: "s", w: 678, h: 715, b: [0.10, 0.028, 0.80, 0.711], e: [0.47, 0.431] },
+    { k: "s", w: 570, h: 877, b: [0.12, 0.02, 0.60, 0.37], e: [0.49, 0.273] }
+  ];
+  for (const mode of ["normal", "expanded"]) {
+    const lines = cast.map(entry => land(entry, eyeFrames(entry), mode, entry.e[0], entry.e[1]));
+    for (const point of lines) {
+      assert.ok(Math.abs(point.y - BOX[mode].h * EYE_FRAMES[mode].eyeLine) < 1.5, `${mode}: eye line at ${point.y}`);
+      // Across the strip the eyes sit at EYE_X where the art is wide enough; a
+      // crop wider than the art is held inside it, so the open band may drift.
+      if (mode === "normal") assert.ok(Math.abs(point.x - BOX[mode].strip * EYE_X) < 1.5, `${mode}: eyes at ${point.x}`);
+      else assert.ok(point.x > BOX[mode].strip * 0.3 && point.x < BOX[mode].strip * 0.75, `${mode}: eyes at ${point.x}`);
+    }
+  }
+});
+
+test("the active band opens: it shows more of the head than the resting one", () => {
+  const entry = { k: "s", w: 872, h: 1472, b: [0.10, 0.018, 0.80, 0.498], e: [0.50, 0.351] };
+  const frames = eyeFrames(entry);
+  const span = mode => (land(entry, frames, mode, 0.5, 1).y - land(entry, frames, mode, 0.5, 0).y) / BOX[mode].h;
+  assert.ok(span("expanded") < span("normal"), "the art is drawn smaller against the taller box");
+});
+
+test("art with no head found, framed tokens and unsized entries all get an answer", () => {
+  const none = eyeFrames({ k: "n", w: 762, h: 927 });
+  assert.ok(none.normal.scale >= 1 && Number.isFinite(none.normal.y));
+  const framed = eyeFrames({ k: "f", w: 280, h: 280 });
+  assert.ok(framed.expanded.scale >= 1);
+  assert.equal(eyeFrames(null), null);
+  assert.equal(eyeFrames({ k: "s", w: 0, h: 0, b: [0, 0, 1, 1] }), null);
+});
+
+test("small art is shown wider instead of enlarged past the bound", () => {
+  const small = { k: "s", w: 140, h: 140, b: [0.25, 0.1, 0.5, 0.6], e: [0.5, 0.38] };
+  const big = { ...small, w: 1400, h: 1400 };
+  const drawn = (entry, frames) => {
+    const a = land(entry, frames, "normal", 0, 0), b = land(entry, frames, "normal", 1, 0);
+    return (b.x - a.x) / entry.w;
+  };
+  assert.ok(drawn(small, eyeFrames(small, { dpr: 1 })) <= 2.05, "never more than MAX_UPSCALE device px per source px");
+  assert.ok(drawn(small, eyeFrames(small, { dpr: 2 })) <= drawn(small, eyeFrames(small, { dpr: 1 })) + 1e-6);
+  assert.ok(drawn(big, eyeFrames(big)) < 1, "large art is not affected");
+});
+
+test("hit points: a viewer who may not read them is handed no number at all", () => {
+  const bar = { type: "bar", value: 9, max: 46 };
+  const token = { displayBars: MODES.OWNER, hidden: false };
+  const hidden = hpReading(bar, token, { isGM: false, observer: false, tokenVisible: true, modes: MODES });
+  assert.deepEqual(hidden, { hidden: true });
+  assert.deepEqual(Object.keys(hidden), ["hidden"]);
+  const gm = hpReading(bar, token, { isGM: true, modes: MODES });
+  assert.deepEqual({ value: gm.value, max: gm.max, tone: gm.tone }, { value: 9, max: 46, tone: "low" });
+  assert.equal(hpReading(null, token, { isGM: true }), null);
+  assert.equal(hpReading({ type: "value", value: 3 }, token, { isGM: true }), null);
+  assert.equal(hpReading({ type: "bar", value: 3, max: 0 }, token, { isGM: true }), null);
+});
+
+test("hit points: only Foundry's own answer lets a non-owner read them", () => {
+  const view = { isGM: false, observer: false, tokenVisible: true, modes: MODES };
+  for (const [mode, may] of [["NONE", false], ["CONTROL", false], ["OWNER_HOVER", false], ["OWNER", false], ["HOVER", true], ["ALWAYS", true]]) {
+    assert.equal(mayReadHp({ displayBars: MODES[mode], hidden: false }, view), may, mode);
+  }
+  assert.equal(mayReadHp({ displayBars: MODES.ALWAYS, hidden: true }, view), false, "a hidden token");
+  assert.equal(mayReadHp({ displayBars: MODES.ALWAYS, hidden: false }, { ...view, tokenVisible: false }), false, "a token out of sight");
+  assert.equal(mayReadHp({ displayBars: MODES.ALWAYS, isSecret: true }, { ...view, observer: true }), false, "a secret token");
+  assert.equal(mayReadHp({ displayBars: MODES.NONE }, { ...view, observer: true }), true, "an observer can open the sheet");
+  assert.equal(mayReadHp(null, view), false);
+  assert.equal(mayReadHp({ displayBars: MODES.ALWAYS }, { ...view, modes: {} }), false, "unknown modes fail closed");
+});
+
+test("hit points step on Resource Bars' lines", () => {
+  assert.deepEqual([1, 0.51, 0.5, 0.26, 0.25, 0].map(hpTone), ["ok", "ok", "mid", "mid", "low", "low"]);
+});
+
+test("a card model maps to one box and one medallion", () => {
+  assert.equal(cardKind({ defeated: true }), "down");
+  assert.equal(cardKind({ defeated: true, active: true }), "active");
+  assert.equal(cardKind({ delayed: true, boss: {} }), "delayed");
+  assert.equal(cardKind({ boss: {} }), "boss");
+  assert.equal(cardKind({}), "normal");
+  assert.equal(medallionKind({ mystery: true, boss: {}, disposition: "hostile" }), "secret", "a masked boss shows no crown");
+  assert.equal(medallionKind({ disposition: "nonsense" }), "neutral");
+  assert.match(medallion("boss"), /^<svg[^>]*aria-hidden="true"/);
+});
+
+test("the sheet states the boxes cutline.mjs composes for", () => {
+  const rule = selector => {
+    const at = css.indexOf(`\n${selector} {`);
+    assert.ok(at >= 0, `${selector} is stated`);
+    return css.slice(at, css.indexOf("}", at));
+  };
+  const px = (text, property) => Number(text.match(new RegExp(`${property}:\\s*(?:min\\()?(-?[\\d.]+)px`))?.[1]);
+  assert.equal(px(rule(".gluni-card-surface"), "min-height"), CARD_BOX.normal.h);
+  assert.equal(px(rule(".gluni-card--active .gluni-card-surface"), "min-height"), CARD_BOX.active.h);
+  assert.equal(px(rule(".gluni-card--boss .gluni-card-surface"), "min-height"), CARD_BOX.boss.h);
+  assert.equal(px(rule(".gluni-card--delayed .gluni-card-surface"), "min-height"), CARD_BOX.delayed.h);
+  assert.equal(px(rule(".gluni-card--defeated:not(.gluni-card--active) .gluni-card-surface"), "min-height"), CARD_BOX.down.h);
+  assert.equal(px(rule(".gluni-card"), "--gluni-strip"), CARD_BOX.normal.strip);
+  assert.equal(px(rule(".gluni-card--active"), "--gluni-strip"), CARD_BOX.active.strip);
+  assert.equal(px(rule(".gluni-card--boss"), "--gluni-strip"), CARD_BOX.boss.strip);
+  assert.equal(px(rule(".gluni-card--delayed"), "--gluni-strip"), CARD_BOX.delayed.strip);
+  assert.equal(px(rule(".gluni-card--delayed"), "width"), CARD_BOX.delayed.w);
+  assert.equal(px(rule(".gluni-card--boss:not(.gluni-card--active)"), "width"), CARD_BOX.boss.w);
+  assert.match(css, new RegExp(`--gluni-card-w:\\s*${CARD_BOX.normal.w}px`));
+  assert.match(css, new RegExp(`--gluni-rail-w:\\s*${CARD_BOX.active.w}px`));
+  assert.match(css, new RegExp(`--gluni-bleed:\\s*${STRIP_BLEED}px`));
+  // Chrome measures cqh from a definite height only: every slab height is stated twice.
+  for (const block of css.matchAll(/\.gluni-card-surface \{([^}]*)\}/g)) {
+    const min = block[1].match(/min-height:\s*(\d+)px/)?.[1];
+    if (min) assert.match(block[1], new RegExp(`\\n\\s*height:\\s*${min}px`), `a slab ${min}px tall states its height`);
+  }
+});
+
+const rail = readFileSync(new URL("../scripts/features/initiative/gluniverse-initiative.mjs", import.meta.url), "utf8");
+
+test("the rail's header rules are scoped to the rail", () => {
+  // Stat Block Import styles a `.gluni-header` of its own in a later sheet. A
+  // bare selector here ties it on weight and loses on order: the header becomes
+  // that sheet's grid and a GM's round block is squeezed to a sliver.
+  const selectors = [...css.matchAll(/^([^{}\n@/]*\.gluni-header[^{}\n]*)\{/gm)].map(match => match[1].trim());
+  assert.ok(selectors.length >= 2, "the header is styled");
+  for (const selector of selectors) assert.match(selector, /^\.gluni-initiative\S* /, `${selector} starts at the rail's root`);
+  const header = css.slice(css.indexOf("\n.gluni-initiative .gluni-header {"));
+  assert.match(header.slice(0, header.indexOf("}")), /display:\s*flex/);
+  assert.match(css, /\.gluni-initiative \.gluni-header::after \{\s*content:\s*none/);
+  // The round block never gives way to the controls beside it.
+  const chip = css.slice(css.indexOf("\n.gluni-round-chip {"));
+  assert.match(chip.slice(0, chip.indexOf("}")), /flex:\s*0 0 auto/);
+});
+
+test("the rail is placed and fitted again when the window changes size", () => {
+  assert.equal((rail.match(/window\.addEventListener\("resize", this\.onViewportResize\)/g) ?? []).length, 1, "one resize listener");
+  assert.match(rail, /this\.onViewportResize = \(\) => this\.refitSoon\(\)/);
+  const refit = rail.slice(rail.indexOf("\n  refit() {"));
+  const body = refit.slice(0, refit.indexOf("\n  }\n"));
+  assert.match(body, /this\._placement = null/, "the cached placement is measured again");
+  assert.match(body, /this\.applyPosition\(/);
+  assert.match(body, /this\.applyFloatingControls\(this\.measureFloatingControls\(\)\)/, "the fit is measured again");
+});
+
+test("NEXT is never flown on a defeated row", () => {
+  assert.match(rail, /const next = normal\.slice\(activeIndex \+ 1\)\.find\(item => [^;]*!item\.defeated\)/);
+});

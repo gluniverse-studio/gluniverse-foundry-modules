@@ -101,8 +101,9 @@ etc. (full matrix in `docs/FEATURE_CONTRACT.md`).
   docs/adr/0010-flatfinder-skin.md, Destiny Dice's skin,
   docs/adr/0011-destiny-dice-skin.md, the PF2e HUD's skin,
   docs/adr/0013-pf2e-rail-skin.md, the Level Ground and Breath and Blood
-  skins, docs/adr/0014-variant-rules-skins.md, and Creature Scale's marks,
-  docs/adr/0018-creature-scale-skin.md — each lives only under its features' own
+  skins, docs/adr/0014-variant-rules-skins.md, Creature Scale's marks,
+  docs/adr/0018-creature-scale-skin.md, and the initiative rail's Cutline skin,
+  docs/adr/0019-initiative-cutline.md — each lives only under its features' own
   roots and never on `:root`); `styles/gl-tokens.css` is the single source of truth and
   `styles/gl-motion.css` the single keyframe pool. Use the `--gl-*` tokens and
   the `.gl-*` utilities. The non-negotiables:
@@ -706,39 +707,99 @@ cannot compile GLSL, but headless Chrome can: `chrome --headless=new
 See `docs/RESOURCE_BARS.md` for the pipeline, the liquids, the unit convention
 and the permission contract.
 
-**When touching the initiative tracker's turn change** (`animateTurnChange` and
-the magic-move helpers in `features/initiative/gluniverse-initiative.mjs`), keep
+**When touching the initiative rail** (`features/initiative/`,
+`styles/initiative.css`, `styles/initiative-aegis.css`), re-run its checks:
+
+```bash
+node --test tests/initiative-cutline.test.mjs
+node tools/pf2e-variant-rules-check.mjs && node tools/combat-intro-check.mjs
+```
+
+plus `tools/stage-initiative-motion-check.mjs`, which runs in a browser from the
+motion workshop page (`tools/templates/motion-preview.html`, served). The rail
+is **Cutline**: one slab per combatant sheared on the 115° cut, a band across the
+creature's eyes as the hero, the initiative as a numeral hung off the cut. Five
+things fail silently.
+
+**Three places state the card's boxes and must agree**: `CARD_BOX` and
+`STRIP_BLEED` in the pure `cutline.mjs` (what the eye framing composes for),
+`styles/initiative.css`, and the magic move. The lengths inside a slab are
+`GEOMETRY_VARS` (`--gluni-numx`, `--gluni-pad`, `--gluni-med`,
+`--gluni-strip`, …), stated as plain px per state on `.gluni-card` so the move
+can read them as numbers and tween them; a `calc()` there reads as NaN and the
+card jumps. The test pins the boxes.
+
+**The cut is measured in `cqh`, and Chrome resolves `cqh` from a definite
+height only.** The surface is the size container, and every slab height is
+stated twice (`min-height`, which `pf2e-variant-rules-check` reads, and
+`height`). With `min-height` alone `cqh` is 0 and every slab is a square-ended
+box with nothing reported.
+
+**The eye band is `eyeFrames()`**, from a face-frame entry: `cropFor(...,
+{ eyes: true })` at `EYE_FRAMES`, widened rather than enlarged past
+`MAX_UPSCALE`, and run on into the strip's bleed. A hand-set `init.portraitFrame`
+flag still wins. The same two numbers on every row are what keep the eye line
+level down the rail.
+
+**Hit points are read through `hpReading()`**, and a viewer who may not have
+them is handed `{ hidden: true }` with no number in it: a GM, an Observer, or a
+token whose Display Bars already shows them to anyone who can see it. A masked
+card never reads them at all.
+
+**Text and art are never mirrored on a left rail.** The geometry mirrors through
+`direction: rtl` on the surface, and a logical inset follows the *element's*
+direction, so anything that sets `direction: ltr` for its text (the numeral, the
+tags, the bars, the controls) is placed with physical sides and an explicit
+`.gluni-initiative--left` rule.
+
+In the turn change (`animateTurnChange` and the magic-move helpers), keep
 the layers separate. The rail is rebuilt from markup, so the card taking the
 turn is a new element already at its active size; scaling that element from its
-old box (the obvious FLIP) squashes the portrait and the type and reads as a
+old box (the obvious FLIP) squashes the eyes and the type and reads as a
 cross-fade. Instead the row is locked at its final height, the surface is lifted
-out of flow and its real width, height and offset are tweened, the art's crop,
-zoom and overhang are their own variables (`--gluni-portrait-x/-y/-scale`,
-`--gluni-card-overflow`, which every active-only offset reads rather than a
-literal 42px), and type is tweened as a font size. Snapshots pair by key and
-then by combatant id, because keys carry the round offset and the card that just
-acted always comes back under a new one. That card is the one exception to
-the morph: when the turn advances on the standard rail (stepping back only slides it
-down a slot) it leaves through the nearest screen edge and
-re-enters at its new slot, and every card that joins or leaves the rail does
-the same, so a card only ever appears or disappears at the edge of the screen. Cleanup restores the primed inline
-values and flushes them *before* dropping `gluni-card--morphing`, or the
-surface's own `min-height` transition replays from the primed 0.
-`node tools/stage-initiative-motion-check.mjs` runs from the motion workshop page;
-to watch the move, `node tools/initiative-preview.mjs` and serve it
+out of flow and its real width, height and offset are tweened, the eye crop is
+its own variables (`--gluni-portrait-x/-y/-scale`), the slab's inner lengths
+are `GEOMETRY_VARS`, and type is tweened as a font size (`MAGIC_FONT_PARTS`).
+The beats are one cue list, `TURN_BEATS`, every duration a row of `BEAT`: the
+active chrome (TURN tag, top rule, slashes) draws through `--gluni-draw`, and
+the tag carries the move's only overshoot. Snapshots pair by key and then by
+combatant id, because keys carry the round offset and the card that just acted
+always comes back under a new one. That card is the one exception to the morph:
+when the turn advances (stepping back only slides it down a slot) it leaves
+through the nearest screen edge, out before the next card rises into its slot,
+and re-enters at its new slot, and every card that joins or leaves the rail does
+the same, so a card only ever appears or disappears at the edge of the screen.
+Cleanup restores the primed inline values and flushes them *before* dropping
+`gluni-card--morphing`, or the surface's own `min-height` transition replays
+from the primed 0.
+To watch the move, `node tools/initiative-preview.mjs` and serve it
 (`node tools/preview-server.mjs`). The page exposes `__initiativeSeek(fraction)`,
 which pauses the live move so a frame can be inspected; the Browser pane
 throttles animation frames, so judge timing there by seeking, not by waiting.
 For headless stills it takes `states=all`, `gm=1`, `edge=left`, `skin=aegis`,
-`delayed=bottom`, `badges=vertical` and `step=1&seek=<0..1>`.
+`count=10`, `delayed=1` and `step=1&seek=<0..1>`; `--cast=<file.json>` draws a
+cast kept outside the repo.
 
-Two more things on the rail fail silently. The break splash sends combatant
+Four more things on the rail fail silently. **Every header rule is scoped to
+`.gluni-initiative`**: Stat Block Import styles a `.gluni-header` of its own in
+a later sheet, and a bare selector here loses to it on order, which turns the
+header into that sheet's grid and squeezes a GM's round block to a sliver.
+**Where an undragged rail sits is measured** (`measurePlacement`): it steps
+inside Foundry's scene controls on the left edge and drops under the Resource
+Trackers dock, which hangs in the same corner by default; the answer is cached,
+and `refit()` (the window's resize, the dock moving or growing) measures it and
+the fit again without a render. A drag saves both axes, so a position with no
+`x` has never been dragged. **A delay of the active combatant arrives as two
+writes** (its flag, then the turn); `holdForDelay` waits out the gap so they
+land as one move, and the active card gets no flash ghost. And a card coming in
+from the edge sets off only once the slots have cleared (`SLOT_CLEAR`). The
+motion check and `tests/initiative-cutline.test.mjs` pin the first two. The break splash sends combatant
 ids, never a name: each client resolves the name through its own view, so a
-masked creature breaks as Unknown on a player's screen. And everything beside
-the rail is placed by one measured pass (`measureFloatingControls`): the turn
-controls step out past the active card's badges, and the side column of
-delayed cards moves inward when the screen edge has no room for it. The motion
-check pins both.
+masked creature breaks as Unknown on a player's screen. And the rail is placed
+by one measured pass (`measureFloatingControls`): delayed cards dock under the
+stack, the turn controls ride the header, and a stack taller than the screen is
+scaled to fit (`--gluni-fit`, never below `FIT_MIN`), so a long order never
+puts a combatant off the bottom of the screen. The motion check pins all three.
 
 **When touching the PF2e areas** (`features/pf2e-aoe/`), re-run its consistency
 check. It covers the closed semantic vocabulary, classification ties, profile
@@ -1374,7 +1435,9 @@ skin's uniforms must all be written by its `write` and all be declared — the
 check drives `write` on every phase and both ladder states. The skin is the
 INITIATIVE feature's setting `init.skin`; this feature never registers its own,
 and the rail never imports this feature (it asks the suite API for
-`canStart`/`start` and re-renders on `gluniverse.combatIntro.ready`).
+`canStart`/`start`/`running` and re-renders on `gluniverse.combatIntro.ready`;
+while `running` it stays down, so the sort never shows its cards beside a GM's
+staging rail).
 
 **The skins are scoped** (ADR 0001). Every Aegis rule sits under
 `.glci[data-skin="aegis"]` or the rail's `[data-gl-skin="aegis"]` roots; the

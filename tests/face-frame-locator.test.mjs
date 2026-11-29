@@ -10,7 +10,12 @@ globalThis.game = new Proxy({}, { get: (_, key) => als.getStore()?.[key] });
 const { FaceLocator, isSocketPayload } = await import("../scripts/core/face-frame.mjs");
 
 const SRC = "worlds/test/art/hero.webp";
-const HEAD = { k: "s", w: 100, h: 150, b: [0.4, 0.1, 0.2, 0.15], tier: "detector" };
+const { EYE_PASS_VERSION } = await import("../scripts/core/face-frame-math.mjs");
+const HEAD = { k: "s", w: 100, h: 150, b: [0.4, 0.1, 0.2, 0.15], tier: "detector", ep: EYE_PASS_VERSION, e: [0.5, 0.17] };
+/** A head cached before the eye pass existed. */
+const OLD_HEAD = { k: "s", w: 100, h: 150, b: [0.4, 0.1, 0.2, 0.15], tier: "detector", m: "heads" };
+/** What the runtime returns when the eye detector cannot load: the head, no `ep`. */
+const NO_EYE_PASS = { k: "s", w: 100, h: 150, b: [0.4, 0.1, 0.2, 0.15], tier: "detector" };
 const NONE = { k: "n", w: 100, h: 150 };
 
 function world({ gmOnline = true, mode = "heads" } = {}) {
@@ -26,7 +31,7 @@ function world({ gmOnline = true, mode = "heads" } = {}) {
     }
   };
   const client = (user) => {
-    const self = { user, analysed: [], locator: new FaceLocator() };
+    const self = { user, analysed: [], priors: [], locator: new FaceLocator() };
     self.ctx = {
       user,
       users: { get activeGM() { return state.gmOnline ? gmUser : null; } },
@@ -46,6 +51,7 @@ function world({ gmOnline = true, mode = "heads" } = {}) {
     self.result = HEAD;
     self.locator.analyse = async (src) => {
       self.analysed.push(src);
+      self.priors.push(self.locator.priorFor(src));
       if (self.result instanceof Error) throw self.result;
       return { ...self.result, m: state.mode };
     };
@@ -140,6 +146,52 @@ describe("FaceLocator", () => {
     assert.equal(state.cache[SRC].b[0], 0.1);
     assert.equal(run(player, () => player.locator.peek(SRC)).b[0], 0.1);
     assert.deepEqual(player.analysed, []);
+  });
+
+  test("a head cached before the eye pass is upgraded once, on its cached head, and shared", async () => {
+    const { state, gm, player } = world();
+    state.cache = { [SRC]: OLD_HEAD };
+    gm.locator.world = null;
+    player.locator.world = null;
+    assert.equal(run(gm, () => gm.locator.peek(SRC)), undefined, "stale: not current");
+    const entry = await run(player, () => player.locator.request(SRC));
+    assert.deepEqual(entry.e, HEAD.e, "the player gets the upgraded entry");
+    assert.deepEqual(gm.analysed, [SRC]);
+    assert.deepEqual(gm.priors, [OLD_HEAD], "the runtime was handed the cached head");
+    assert.deepEqual(player.analysed, []);
+    await tick(4100);
+    assert.equal(state.cache[SRC].ep, EYE_PASS_VERSION, "the world cache was upgraded in place");
+    assert.deepEqual(run(player, () => player.locator.peek(SRC)).e, HEAD.e);
+    await run(gm, () => gm.locator.request(SRC));
+    assert.equal(gm.analysed.length, 1, "analysed once");
+  });
+
+  test("a stale entry in this browser's storage is upgraded on its cached head", async () => {
+    const { state, gm } = world({ gmOnline: false });
+    run(gm, () => gm.locator.remember(SRC, OLD_HEAD, true));
+    assert.equal(run(gm, () => gm.locator.peek(SRC)), undefined);
+    assert.equal((await run(gm, () => gm.locator.request(SRC))).ep, EYE_PASS_VERSION);
+    assert.deepEqual(gm.priors, [OLD_HEAD]);
+    await tick(4100);
+    assert.equal(state.cache[SRC].ep, EYE_PASS_VERSION, "only the upgraded entry reaches the world cache");
+  });
+
+  test("when the eye pass cannot run, the head is served for the session without looping or sharing", async () => {
+    const { state, gm, player } = world();
+    gm.result = NO_EYE_PASS;
+    const entry = await run(player, () => player.locator.request(SRC));
+    assert.equal(entry.k, "s");
+    assert.equal(entry.e, undefined);
+    assert.deepEqual(player.analysed, [], "the player takes the GM's head rather than downloading models");
+    assert.equal(run(gm, () => gm.locator.peek(SRC)).k, "s", "served on the GM this session");
+    assert.equal(run(player, () => player.locator.peek(SRC)).k, "s", "served on the player this session");
+    await run(gm, () => gm.locator.request(SRC));
+    await run(player, () => player.locator.request(SRC));
+    assert.deepEqual(gm.analysed, [SRC], "not analysed again this session");
+    await tick(4100);
+    assert.equal(state.cache[SRC], undefined, "an entry without the eye pass is never shared");
+    run(gm, () => gm.locator.reset());
+    assert.equal(run(gm, () => gm.locator.peek(SRC)), undefined, "a later session (here: a reset) tries again");
   });
 
   test("the GM ignores requests for art the world does not use", async () => {
