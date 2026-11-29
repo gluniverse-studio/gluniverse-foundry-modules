@@ -532,7 +532,7 @@ every finisher is named in full and armed with one press: the gauge is a
 fixed width and a name on it would be cut short.
 
 The big moments are hero beats (the owner, RULES 11): for under a second
-they break out of the rail as the gauge's parts at size (`.gph-phost`, a
+they break out of the rail as the gauge's parts at size (`.gph-panhost`, a
 600 × 210 box over the gauge): a type slab stamped on the cut with one
 overshoot, the flame standing at size in its wick, Precise's numeral rolling
 in at size, then the whole of it collapses into the gauge, which lands in its
@@ -542,7 +542,7 @@ the gauge.
 
 | Moment | What starts it | Length | What plays | Sound |
 |---|---|---|---|---|
-| full | `ignite`, not brief | splash, 720 ms | the strike runs the press, the flame catches at size above the gauge, PANACHE stamps with Precise `+N`, a tone ring; the hero collapses and the flame comes home to the glyph's wick | `strike`, `catch`, `stamp` |
+| full | `ignite`, not brief | splash, 720 ms | the strike runs the press, the flame catches at size above the gauge, PANACHE stamps with Precise `+N`, a tone ring; the hero collapses and the flame comes home to the glyph's wick | `strike`, `catch`, `panache-stamp` |
 | brief | `ignite`, brief | reveal, 620 ms | the same, smaller: PANACHE with `1 Turn` stamped beside it; the gauge lands on its stub | `strike`, `catch-low` |
 | stoke | `stoke` (a brief flame made full) | move, 420 ms | on the gauge: the stub fills to the whole slab | `stoke` |
 | release | `spend`, a finisher's damage | slow, 920 ms | the press jets, two tone slashes leave the gauge across the rail and the flame's tongue flies to the stamp; FINISHER stamps with the finisher's full name and Precise; the cut takes the gauge's slab and the hero's flame; the hero collapses | `flare`, `finisher`, `snuff` |

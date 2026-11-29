@@ -60,7 +60,7 @@ export function panacheCues(kind) {
   const b = PANACHE_BEATS[kind];
   if (!b) return [];
   switch (kind) {
-    case "full": return [["strike", b.strike], ["catch", b.catch], ["stamp", b.stamp]];
+    case "full": return [["strike", b.strike], ["catch", b.catch], ["panache-stamp", b.stamp]];
     case "brief": return [["strike", b.strike], ["catch-low", b.catch]];
     case "stoke": return [["stoke", b.stoke]];
     case "release": return [["flare", b.flare], ["finisher", b.slash], ["snuff", b.snuff]];

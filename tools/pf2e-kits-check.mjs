@@ -436,7 +436,7 @@ await section("Panache is the gauge's readout at rest and a hero beat when PF2e 
   ok(F("stoke", 0).tall === 0 && F("stoke", 1).tall === 1, "a stoke grows the flame from low to full");
   /* the sounds come from the same rows */
   for (const k of PANACHE_KINDS) for (const [id, at] of panacheCues(k)) ok(KIT_SOUNDS[id] && at >= 0 && at <= 1, `the ${k} moment cues "${id}", which has no sound`);
-  ok(eq(kitCues("ignite", { long: true, kind: "full" }), [["strike", 0], ["catch", PB.full.catch], ["stamp", PB.full.stamp]]) && eq(kitCues("spend", { long: true, kind: "release" }), [["flare", 0], ["finisher", PB.release.slash], ["snuff", PB.release.snuff]]), "the sounds are timed from kits/panache.mjs, the table the motion reads");
+  ok(eq(kitCues("ignite", { long: true, kind: "full" }), [["strike", 0], ["catch", PB.full.catch], ["panache-stamp", PB.full.stamp]]) && eq(kitCues("spend", { long: true, kind: "release" }), [["flare", 0], ["finisher", PB.release.slash], ["snuff", PB.release.snuff]]), "the sounds are timed from kits/panache.mjs, the table the motion reads");
   ok(eq(kitCues("ignite", { kind: "brief" }), [["catch-low", 0]]) && eq(kitCues("spend", { kind: "lost" }), [["snuff", 0]]) && eq(kitCues("spend", { kind: "gutter" }), [["spend", 0]]), "the gauge's short form still says which flame it was");
   ok(existsSync(ROOT + "tools/fixtures/pf2e-kit-sounds/snuff.json") && !/sword|swing/.test(read("tools/fixtures/pf2e-kit-sounds/gutter.json")), "the spend is a flame going out, not a sword swish (the recipes ship)");
   const FL = await import("../scripts/features/pf2e-rail/kits/flame.mjs"), FL0 = FL;
@@ -453,13 +453,13 @@ await section("Panache is the gauge's readout at rest and a hero beat when PF2e 
   {
     const swash = { ...KITS.panache, precise: 3, finisher: { id: "all|finisher|fin", list: [{ value: "bleeding", name: "Bleeding Finisher", armed: true }] } };
     const rel = KV.PANACHE_HERO("release", { ...KITS.panache, on: false }, t, { was: swash }), full = KV.PANACHE_HERO("full", swash, t), br = KV.PANACHE_HERO("brief", { ...swash, brief: true }, t);
-    ok((rel.match(/class="gph-phslash/g) ?? []).length === 2 && /class="gph-phword">Finisher</.test(rel) && /class="gph-phname">Bleeding Finisher</.test(rel), "a finisher that hits stamps FINISHER with the finisher's full name, under two slashes across the rail");
-    ok(/class="gph-phwick"/.test(full) && /class="gph-phnum">[\s\S]*\+3/.test(full) && !/gph-phslash|gph-phname/.test(full) && /class="gph-phturn"><b>1<\/b>/.test(br) && !/gph-phnum/.test(br), "the catch stamps Panache with its wick and Precise at size; the brief one stamps its one turn");
+    ok((rel.match(/class="gph-panhslash/g) ?? []).length === 2 && /class="gph-panhword">Finisher</.test(rel) && /class="gph-panhname">Bleeding Finisher</.test(rel), "a finisher that hits stamps FINISHER with the finisher's full name, under two slashes across the rail");
+    ok(/class="gph-panhwick"/.test(full) && /class="gph-panhnum">[\s\S]*\+3/.test(full) && !/gph-panhslash|gph-panhname/.test(full) && /class="gph-panhturn"><b>1<\/b>/.test(br) && !/gph-panhnum/.test(br), "the catch stamps Panache with its wick and Precise at size; the brief one stamps its one turn");
     ok([rel, full, br].every((h) => /aria-hidden="true"/.test(h) && !/data-kit=|<button/.test(h)), "the hero is a picture: hidden from the reader, no press in it");
   }
-  ok(/\.gph-phost \{[^}]*pointer-events: none[^}]*\}/.test(pc) && /\.gph-phost \{[^}]*width: 600px; height: 210px/.test(pc) && FL0.HERO_BOX.w === 600 && FL0.HERO_BOX.h === 210, "the hero breaks out of the rail: a box wider than the gauge above it (CSS and flame.mjs agree), and takes no press");
-  ok(/\.gph-phslab \{[^}]*clip-path: polygon\(0 0, 100% 0, calc\(100% - 34px\) 100%, 0 100%\)/.test(pc) && /gph-phstamp[^;]*var\(--gl-pop\)/.test(pc) && /gph-phcollapse[^;]*var\(--gph-pcollapse\)/.test(pc), "the hero stamps a slab cut at 115° with one overshoot and collapses back into the gauge on the table's step");
-  ok(/\.gph-phost\.is-on:not\(\[data-flame\]\) \.gph-phwick::before/.test(pc), "with the flame shed the hero's wick wears a flat flame of its own");
+  ok(/\.gph-panhost \{[^}]*pointer-events: none[^}]*\}/.test(pc) && /\.gph-panhost \{[^}]*width: 600px; height: 210px/.test(pc) && FL0.HERO_BOX.w === 600 && FL0.HERO_BOX.h === 210, "the hero breaks out of the rail: a box wider than the gauge above it (CSS and flame.mjs agree), and takes no press");
+  ok(/\.gph-panhslab \{[^}]*clip-path: polygon\(0 0, 100% 0, calc\(100% - 34px\) 100%, 0 100%\)/.test(pc) && /gph-panhstamp[^;]*var\(--gl-pop\)/.test(pc) && /gph-panhcollapse[^;]*var\(--gph-pcollapse\)/.test(pc), "the hero stamps a slab cut at 115° with one overshoot and collapses back into the gauge on the table's step");
+  ok(/\.gph-panhost\.is-on:not\(\[data-flame\]\) \.gph-panhwick::before/.test(pc), "with the flame shed the hero's wick wears a flat flame of its own");
   ok(F("release", PB.release.slash + 0.05).tongue > 0 && F("release", PB.release.stamp + 0.1).big === 1 && F("release", PB.release.stamp + 0.1).ring > 0 && F("release", PB.release.stamp).ring === -1 && F("release", 0.05).tongue === -1, "a finisher's tongue flies from the gauge to the stamp, the flame stands there at size and the stamp rings");
   ok(F("full", PB.full.catch + 0.15).big === 1 && F("full", PB.full.collapse - 0.01).home === 0 && F("full", PB.full.land).home === 1 && F("full", 1).big === 0 && F("full", 1).lit === 1, "the hero's flame catches at size and comes home to the glyph's wick, where the press's flame takes over");
   ok(SHED_ORDER0.indexOf("flame") < SHED_ORDER0.indexOf("hero") && /this\.ladder\.allows\("hero"\)/.test(flSrc), "the hero is shed after the flame (the gauge still plays its moment)");
@@ -477,7 +477,8 @@ await section("Panache is the gauge's readout at rest and a hero beat when PF2e 
     ok(!/Finisher|Confident|Bleeding|…/.test(bar.replace(/(?:title|aria-label)="[^"]*"/g, "")) && /class="gph-kp is-chip is-fincount on"[^>]*data-kit="open:finishers"|data-kit="open:finishers"[^>]*class="gph-kp is-chip is-fincount on"/.test(bar.replace(/ title="[^"]*"| aria-label="[^"]*"/g, "")) && /<b>3<\/b>/.test(bar), "the gauge names no finisher (it would be cut short): it holds their count, lit while one is armed, and opens their drawer");
     ok(drawer && two.finisher.list.every((x) => drawer.body.includes(`<b>${x.name}</b>`)) && (drawer.body.match(/data-kit="tog:all\|finisher\|fin:/g) ?? []).length === 3, "the finishers' drawer names every finisher in full, each one press that arms it");
     const finCss = [...css.matchAll(/\.gph-kp\.is-(?:fin|fincount)\b[^{]*\{[^}]*\}/g)].map((m) => m[0]).join("\n");
-    ok(finCss && !/text-overflow|ellipsis/.test(finCss) && !/is-fin\b[^"]*is-chip|is-chip[^"]*is-fin\b/.test(drawer.body), "no ellipsis on a finisher's name, anywhere");
+    const nameCss = finCss + "\n" + [...css.matchAll(/\.gph-panhname\b[^{]*\{[^}]*\}/g)].map((m) => m[0]).join("\n");
+    ok(finCss && /\.gph-kp\.is-fin \{[^}]*white-space: normal/.test(finCss) && !/text-overflow|ellipsis|nowrap|max-height: 30px/.test(nameCss) && !/is-fin\b[^"]*is-chip|is-chip[^"]*is-fin\b/.test(drawer.body), "no ellipsis and no nowrap on a finisher's name, in the drawer or the hero: a long name wraps");
     ok(!/replace\(\/\\s\+finisher\$\/i/.test(viewSrc), "a finisher's name is never trimmed");
   }
   /* the jet reads: it holds most of the way to the cut, inside the press */

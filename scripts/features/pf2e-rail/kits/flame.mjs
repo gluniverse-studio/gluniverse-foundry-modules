@@ -281,7 +281,7 @@ export class PanacheFlame {
     this.playing = p;
     /* the hero: the gauge's parts at size, over the gauge */
     if (HERO_KINDS.includes(kind) && this.ladder.allows("hero")) {
-      this.hero ??= Object.assign(document.createElement("div"), { className: "gph-phost" });
+      this.hero ??= Object.assign(document.createElement("div"), { className: "gph-panhost" });
       this.hero.innerHTML = PANACHE_HERO(kind, kit, t, { was });
       root.append(this.hero);
       const g = bar.getBoundingClientRect(), r = root.getBoundingClientRect(), z = root.offsetWidth ? r.width / root.offsetWidth : 1;
@@ -351,7 +351,7 @@ export class PanacheFlame {
        from the layout, which no transform moves; the canvas and the hero
        share their corner */
     const hero = this.playing?.hero ? this.hero : null;
-    const hw = hero && offsetIn(hero.querySelector(".gph-phwick"), hero), slab = hero && offsetIn(hero.querySelector(".gph-phslab"), hero);
+    const hw = hero && offsetIn(hero.querySelector(".gph-panhwick"), hero), slab = hero && offsetIn(hero.querySelector(".gph-panhslab"), hero);
     const stamp = hw ? [(hw.x + hw.w / 2) * dpr, H - (hw.y + hw.h) * dpr] : wick;
     this.geom = { wick, stamp, scale: hw ? Math.max(1, hw.h / 13) : 1 };
     const gl = this.gl, u = this.u;

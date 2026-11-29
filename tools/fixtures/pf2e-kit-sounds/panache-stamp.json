@@ -1,4 +1,4 @@
-{"name": "stamp", "says": "a type slab stamped down, a short dry thump and click", "space": "dry",
+{"name": "panache_stamp", "says": "a type slab stamped down, a short dry thump and click", "space": "dry",
  "layers": [
   {"sound": "clapperboard/clap", "cut": [0, 0.18], "pitch": -6, "fade_out": 0.08, "gain": -2},
   {"source": "sine", "hz": 70, "dur": 0.14, "at": 0.0, "gain": -6, "decay": 0.1}

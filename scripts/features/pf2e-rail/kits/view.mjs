@@ -266,18 +266,18 @@ export const SEATKIT = (s, t) => (s?.id ? `<span class="gph-skit${s.on ? " on" :
    (`aria-hidden`): the gauge holds the state. `kind` is full, brief or
    release (kits/panache.mjs HERO_KINDS); `was` the kit before, which names
    the finisher that was armed. The flame at size is kits/flame.mjs's canvas,
-   aimed at `.gph-phwick`. */
+   aimed at `.gph-panhwick`. */
 export const PANACHE_HERO = (kind, k, t, { was = null } = {}) => {
   const fin = kind === "release" ? (was?.finisher?.list ?? []).find((f) => f.armed)?.name ?? null : null;
   const word = kind === "release" ? t("GLRAIL.kit.panache.finisherWord") : t("GLRAIL.kit.panache.name");
   const precise = k?.precise ?? was?.precise ?? null;
   return `
-<div class="gph-phero" data-hero="${attr(kind)}" data-tone="${attr(k?.tone ?? "ember")}" aria-hidden="true">
-  <div class="gph-phin">
-    ${kind === "release" ? '<i class="gph-phslash"></i><i class="gph-phslash is-thin"></i>' : ""}
-    <div class="gph-phslab"><i class="gph-phwick"></i><b class="gph-phword">${esc(word)}</b>${kind === "brief" ? `<em class="gph-phturn"><b>1</b><span>${esc(t("GLRAIL.kit.panache.turnWord"))}</span></em>` : ""}</div>
-    ${fin ? `<span class="gph-phname">${esc(fin)}</span>` : ""}
-    ${precise && kind !== "brief" ? `<span class="gph-phnum"><span>${esc(t("GLRAIL.kit.panache.precise"))}</span><b><i>+${precise}</i></b></span>` : ""}
+<div class="gph-panhero" data-hero="${attr(kind)}" data-tone="${attr(k?.tone ?? "ember")}" aria-hidden="true">
+  <div class="gph-panhin">
+    ${kind === "release" ? '<i class="gph-panhslash"></i><i class="gph-panhslash is-thin"></i>' : ""}
+    <div class="gph-panhslab"><i class="gph-panhwick"></i><b class="gph-panhword">${esc(word)}</b>${kind === "brief" ? `<em class="gph-panhturn"><b>1</b><span>${esc(t("GLRAIL.kit.panache.turnWord"))}</span></em>` : ""}</div>
+    ${fin ? `<span class="gph-panhname">${esc(fin)}</span>` : ""}
+    ${precise && kind !== "brief" ? `<span class="gph-panhnum"><span>${esc(t("GLRAIL.kit.panache.precise"))}</span><b><i>+${precise}</i></b></span>` : ""}
   </div>
 </div>`;
 };
