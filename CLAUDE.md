@@ -781,7 +781,8 @@ turn is a new element already at its active size; scaling that element from its
 old box (the obvious FLIP) squashes the eyes and the type and reads as a
 cross-fade. Instead the row is locked at its final height, the surface is lifted
 out of flow and its real width, height and offset are tweened, the eye crop is
-its own variables (`--gluni-portrait-x/-y/-scale`), the slab's inner lengths
+its own variables (`--gluni-portrait-x/-y/-scale`, primed and tweened on the
+art itself: on the card they restyle the whole slab every frame), the slab's inner lengths
 are `GEOMETRY_VARS`, and type is tweened as a font size (`MAGIC_FONT_PARTS`).
 The beats are one cue list, `TURN_BEATS`, every duration a row of `BEAT`: the
 active chrome (TURN tag, top rule, slashes) draws through `--gluni-draw`, and

@@ -4794,6 +4794,11 @@ const CHIP_DROP = 6;
 // The mask pair always resolves (auto frames set it, others inherit the crop point), and must
 // travel with the art or an auto-framed boss's mask snaps ahead of its portrait.
 const PORTRAIT_VARS = ["--gluni-portrait-x", "--gluni-portrait-y", "--gluni-portrait-scale", "--gluni-portrait-mask-x", "--gluni-portrait-mask-y"];
+// Where the crop is read, primed and tweened: the art itself. The sheet states
+// the pair on the card and the art inherits it, so an inline value on the art
+// wins, and a frame of the crop restyles one element. Written on the card it
+// restyled every node of the slab, every frame the band opened.
+const PORTRAIT_NODE = ".gluni-card-portrait";
 // Units for PORTRAIT_VARS, in the same order. Both halves of the write pass
 // state the same values, so they read them from one place.
 const PORTRAIT_UNITS = ["%", "%", "", "%", "%"];
@@ -4824,6 +4829,7 @@ function readGeometryVars(style) {
 function captureMagicSnapshot(item) {
   const style = getComputedStyle(item);
   const surface = item.querySelector(":scope > .gluni-card-surface");
+  const art = surface?.querySelector(PORTRAIT_NODE);
   const fonts = {};
   if (surface) {
     for (const selector of MAGIC_FONT_PARTS) {
@@ -4839,7 +4845,7 @@ function captureMagicSnapshot(item) {
     labels: item.querySelector(":scope > .gluni-card-condition-labels")?.getBoundingClientRect() ?? null,
     active: item.classList.contains("gluni-card--active"),
     docked: Boolean(item.closest(".gluni-delayed-list")),
-    portrait: readPortraitVars(style),
+    portrait: readPortraitVars(art ? getComputedStyle(art) : style),
     geometry: readGeometryVars(style),
     fonts
   };
@@ -4904,9 +4910,11 @@ function planMagicMove(item, from) {
   };
 
   const style = getComputedStyle(item);
-  const portrait = readPortraitVars(style);
+  const art = surface.querySelector(PORTRAIT_NODE);
+  const portrait = art ? readPortraitVars(getComputedStyle(art)) : null;
   if (portrait && from.portrait && portrait.some((value, i) => !near(value, from.portrait[i], 0.01))) {
     plan.portrait = [from.portrait, portrait];
+    plan.art = art;
   }
 
   const geometry = readGeometryVars(style);
@@ -5002,7 +5010,7 @@ function primeMagicMove(plan, { beats = true } = {}) {
 
   if (plan.portrait) {
     const [a] = plan.portrait;
-    PORTRAIT_VARS.forEach((name, i) => prime(item, name, `${a[i]}${PORTRAIT_UNITS[i]}`));
+    PORTRAIT_VARS.forEach((name, i) => prime(plan.art, name, `${a[i]}${PORTRAIT_UNITS[i]}`));
   }
 
   if (plan.geometry) {
@@ -5085,8 +5093,8 @@ function tweenMagicMove(timeline, plan, timing) {
     PORTRAIT_VARS.forEach((name, i) => {
       props[name] = [`${a[i]}${PORTRAIT_UNITS[i]}`, `${b[i]}${PORTRAIT_UNITS[i]}`];
     });
-    if (crop) tween(item, props, crop.start, crop.length, crop.ease);
-    else tween(item, props);
+    if (crop) tween(plan.art, props, crop.start, crop.length, crop.ease);
+    else tween(plan.art, props);
   }
 
   for (const { part, from, to } of plan.fonts) {
@@ -5126,13 +5134,13 @@ const FLASH_PEAK = 0.8;
 // Strips a mid-move card clone back to its stylesheet look.
 function clearMagicStyles(card) {
   card.classList.remove("gluni-card--morphing", "gluni-anime-motion");
-  for (const prop of ["height", "z-index", "opacity", "--gluni-flip-x", "--gluni-flip-y", ...PORTRAIT_VARS, ...GEOMETRY_VARS]) {
+  for (const prop of ["height", "z-index", "opacity", "--gluni-flip-x", "--gluni-flip-y", ...GEOMETRY_VARS]) {
     card.style.removeProperty(prop);
   }
   const surface = card.querySelector(":scope > .gluni-card-surface");
   if (surface) surface.removeAttribute("style");
   const chrome = MAGIC_ACTIVE_CHROME.map(spec => spec.selector);
-  for (const selector of [...MAGIC_FONT_PARTS, ...chrome, ".gluni-card-flash", ".gluni-card-slab"]) {
+  for (const selector of [...MAGIC_FONT_PARTS, ...chrome, ".gluni-card-flash", ".gluni-card-slab", PORTRAIT_NODE]) {
     card.querySelectorAll(selector).forEach(node => node.removeAttribute("style"));
   }
   card.querySelector(":scope > .gluni-card-condition-labels")?.removeAttribute("style");

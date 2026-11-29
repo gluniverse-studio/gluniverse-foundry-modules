@@ -152,6 +152,30 @@
   initial-value: 1;
 }
 
+/* Where a row is carried to: the move, a reorder and a drag each write one of
+   these on the row that reads it. Registered so they do not inherit either. A
+   card coming in from the edge otherwise restyled its whole slab every frame. */
+@property --gluni-flip-x {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --gluni-flip-y {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --gluni-reorder-shift-y {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --gluni-card-drag-y {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 :where(.gluni-initiative--left) {
   --gluni-clip:        polygon(0 0, calc(100% - var(--gluni-shear)) 0, 100% 100%, 0 100%);
   --gluni-cut-angle:   245deg;
