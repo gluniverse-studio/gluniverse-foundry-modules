@@ -270,6 +270,24 @@ const types = (events) => events.map((e) => e.type);
   const seatedN = player.sockets.filter((x) => x.state === "seated").length;
   check(rim({ ...player, face: "daily" }) === seatedN && seatedN > 0 && rim({ ...player, face: "hourly" }) === 0, "the Daily face draws a rim slab behind each seated die, the Hourly face none");
   check(rim({ ...player, face: "daily", n: 6 }) === 6 && rim({ ...player, face: "daily" }, { drained: true }) === seatedN, "a full Daily clock is a full rim, and a Clearing's lift keeps the heat until the clock empties");
+  // the heat pours: the pour is clipped to the very sector the dial draws for that stretch, so it lands on the slab
+  // that replaces it; the stretch is held unlit only while its pour runs; a drain holds every lit stretch
+  for (const face of ["hourly", "daily"]) {
+    const v = { ...player, face };
+    const lit = D.litStretches(v);
+    check(lit.length > 0 && lit.every((k) => Number.isInteger(k)), face + ": the lit stretches are named");
+    const k = lit[0], pour = D.pourSvg(v, [k]);
+    const drawn = face === "daily" ? new RegExp('<path d="([^"]+)" class="gltn-rimheat[^"]*" data-rimheat="' + k + '"').exec(D.dialSvg(v))?.[1]
+      : new RegExp('data-seg="' + k + '"><path d="([^"]+)" class="gltn-body"').exec(D.dialSvg(v))?.[1];
+    check(!!drawn && pour.includes('<path d="' + drawn + '" fill="white"/>'), face + ": the pour is clipped to the stretch's own slab");
+    check((pour.match(/class="gltn-pour-arc"/g) ?? []).length === 2 && (pour.match(/pathLength="1"/g) ?? []).length === 2, face + ": a pour runs both ways out of the Socket");
+    const held = D.dialSvg(v, { pour: [k] });
+    check((held.match(/is-pouring/g) ?? []).length === 1 && !/is-pouring/.test(D.dialSvg(v)), face + ": only the pouring stretch is held unlit, and only while it pours");
+    check((D.dialSvg(v, { drain: true }).match(/is-draining/g) ?? []).length === lit.length, face + ": a drain holds every lit stretch");
+  }
+  const tcss = strip(read("styles/clocks-tracker-tension.css"));
+  check(/@property --gltn-tone \{ syntax: "<color>"/.test(tcss) && /\.gltn-dialbox \{[^}]*transition: --gltn-tone/.test(tcss), "the heat is a typed colour, so a rung glides into the next");
+  check(/\.gltn-pour-arc \{[^}]*stroke-dashoffset: 1/.test(tcss), "a pour layer starts empty, whatever frame it lands in");
   check(/class="gltn-rimtab is-deadline"/.test(pv), "the deadline is a rim tab");
 }
 

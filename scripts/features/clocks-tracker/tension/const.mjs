@@ -88,6 +88,9 @@ export const TN_TIMING = Object.freeze({
   shuffle: 760,     // the thrown dice tumble before they settle
   shuffleStep: 70,  // how often a tumbling face changes
   hold: 2200,       // the call-out stays up
+  pour: 540,         // a seated die's heat floods its stretch, out from the Socket
+  drain: 380,        // a Clearing: the heat runs back into the Sockets...
+  drainStagger: 55,  // ...the sixth first, round to the first
   faceOut: 200,      // the Active Clock changes: the old face turns out...
   faceIn: 440,       // ...and the new one turns in, overlapping it
   faceDice: 160,     // the seated 3D dice fade out before, and back in after

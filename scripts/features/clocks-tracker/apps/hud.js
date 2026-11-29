@@ -34,7 +34,7 @@ import { WeatherStore } from "../weather/weather-store.js";
 import { WeatherEngine } from "../weather/engine.js";
 import { WeatherEffect } from "../weather/effects.js";
 import { Tension, seesTruth, isStreamUser } from "../tension/controller.mjs";
-import { dialSvg, dialClasses, dieGlyph, lightMark, socketPoint, GEO, GEO_DISC } from "../tension/dial.mjs";
+import { dialSvg, dialClasses, dieGlyph, lightMark, socketPoint, litStretches, pourSvg, GEO, GEO_DISC } from "../tension/dial.mjs";
 import { emptyState, viewFor, viewWithSeated, watchOf } from "../tension/model.mjs";
 import { rendererDrawsDice, setFallbackRenderer } from "../tension/renderer.mjs";
 import { TN_LAYERS, TN_TIMING } from "../tension/const.mjs";
@@ -51,7 +51,7 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 const LIGHTS = WATCHES.map((w) => w.light);
 /** The dial's staging between a beat's start and its dice landing (tension/dice-host.mjs). */
-const FX_REST = Object.freeze({ hold: null, hit: -1, strike: false, flash: false, full: false, drained: false });
+const FX_REST = Object.freeze({ hold: null, hit: -1, strike: false, flash: false, full: false, drained: false, pour: [], drain: false });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const L = (k, d) => (d ? game.i18n.format(k, d) : game.i18n.localize(k));
 const markSvg = (light, s) => `<svg width="${s}" height="${s}" viewBox="${-s / 2} ${-s / 2} ${s} ${s}" aria-hidden="true">${lightMark(light, s * 0.92)}</svg>`;
@@ -369,7 +369,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     host.className = `gltn-dialbox ${dialClasses(view)}${Tension.running ? "" : " is-plain"}${this.collapsed ? " is-disc" : ""}${fx.strike ? " is-strike" : ""}${fx.flash ? " is-flash" : ""}`;
     const svg = dialSvg(view, {
       lights: LIGHTS, drawsDice: rendererDrawsDice() || !Tension.running, id: "gltnhud",
-      geo: this._geo(), hit: fx.hit, drained: fx.drained
+      geo: this._geo(), hit: fx.hit, drained: fx.drained, pour: fx.pour ?? [], drain: !!fx.drain
     });
     if (svg === this._dialSig) return;
     this._dialSig = svg;
@@ -378,6 +378,70 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** The dial's geometry: the bar's dial, or the disc the HUD collapses to. */
   _geo() { return this.collapsed ? GEO_DISC : GEO; }
+
+  /* ------------------------------ the heat ------------------------------ */
+
+  /** The heat's own layer over the dial: in the dial's box, wearing its classes so it takes the same tone. */
+  _pourLayer(view, ks) {
+    const host = this.element?.querySelector("[data-dial]");
+    if (!host) return null;
+    const el = document.createElement("div");
+    el.className = `gltn-dialbox gltn-pourbox ${dialClasses(view)}`;
+    el.innerHTML = pourSvg(view, ks, { geo: this._geo() });
+    host.after(el);
+    return el;
+  }
+
+  /**
+   * A seated die's heat floods its stretch: held unlit from now, then, `delay`
+   * ms on (when the die has struck), poured out from its Socket to either end
+   * of the stretch, where the dial's own slab takes over.
+   */
+  async _pour(k, delay = 0) {
+    if (!this.element || this._off() || !Tension.running) return;
+    this._fx.pour = [...new Set([...(this._fx.pour ?? []), k])];
+    this.update();
+    const done = (layer) => { this._fx.pour = (this._fx.pour ?? []).filter((x) => x !== k); if (this.rendered) this.update(); layer?.remove(); };
+    if (delay > 0) await wait(delay);
+    const view = this.rendered ? this._view() : null;
+    if (!view || this._off() || !litStretches(view).includes(k)) return done(null);
+    const layer = this._pourLayer(view, [k]);
+    if (!layer) return done(null);
+    // in-out: the heat gathers at the Socket, runs, and settles into the ends of the stretch
+    const easing = cssVar("--gl-ease-inout", "ease-in-out", layer);
+    const runs = [...layer.querySelectorAll(".gltn-pour-arc")].map((a) => a.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }],
+      { duration: motionDuration(TN_TIMING.pour, this.element), easing, fill: "forwards" }).finished.catch(() => {}));
+    await Promise.all(runs);
+    done(layer);
+  }
+
+  /**
+   * A Clearing: the heat runs out of every lit stretch back into its Socket,
+   * the sixth first and round to the first, before the clock empties. The
+   * slabs stay unlit after (no repaint): the empty clock is painted next.
+   */
+  async _drain() {
+    const view = this.rendered && !this._off() ? this._view() : null;
+    const ks = view ? litStretches(view) : [];
+    if (!ks.length) return;
+    const layer = this._pourLayer(view, ks);
+    if (!layer) return;
+    this._fx.drain = true;
+    this.update();
+    const order = [...ks].sort((a, b) => b - a);
+    const easing = cssVar("--gl-ease-inout", "ease-in-out", layer);
+    const runs = [];
+    for (const g of layer.querySelectorAll("[data-pour]")) {
+      const delay = motionDuration(TN_TIMING.drainStagger, this.element) * order.indexOf(Number(g.dataset.pour));
+      for (const a of g.querySelectorAll(".gltn-pour-arc")) {
+        runs.push(a.animate([{ strokeDashoffset: 0 }, { strokeDashoffset: 1 }],
+          { duration: motionDuration(TN_TIMING.drain, this.element), delay, easing, fill: "both" }).finished.catch(() => {}));
+      }
+    }
+    await Promise.all(runs);
+    layer.remove();
+    this._fx.drain = false;
+  }
 
   /** The collapsed disc's hub carries the Watch's Light (the bar that names it is gone). */
   _paintHub(st) {
@@ -465,6 +529,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     return {
       async seat(evt) {
         sound(evt.heavy ? "seatHeavy" : "seat", { at: dur(TN_TIMING.seat) * 0.55 });
+        hud._pour(evt.socket, dur(TN_TIMING.seat) * 0.55);
         const dial = sockets();
         const g = dial?.querySelector(`[data-socket="${evt.socket}"]`);
         flash(g, "is-arriving", dur(TN_TIMING.seat) + 40);
@@ -514,6 +579,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
         dial?.classList.add("is-clearing");
         await wait(dur(TN_TIMING.clear));
         dial?.classList.remove("is-clearing");
+        await hud._drain();
       },
       async takeback(evt) {
         flash(sockets()?.querySelector(`[data-socket="${evt.socket}"]`), "is-leaving", dur(TN_TIMING.seat) + 40);
@@ -724,7 +790,9 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       severityHold: (p) => hud._severityHold(p),
       severityAfter: (p) => hud._severityAfter(p),
       miniAt: () => hud._miniAt(),
-      showCall: (p) => hud._showCall(p)
+      showCall: (p) => hud._showCall(p),
+      pour: (k, delay) => hud._pour(k, delay),
+      drain: () => hud._drain()
     };
   }
 

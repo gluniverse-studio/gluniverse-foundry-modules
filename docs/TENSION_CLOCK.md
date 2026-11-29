@@ -154,7 +154,15 @@ the HUD is the clock alone as a disc, dice still seated. The HUD warms as it fil
 the sixth segment is ominous; players never read a number. On the Daily face the heat
 rides the rim: the stretch behind each seated die is a slab of the heat tone with its
 Socket cut into it, so each segment keeps showing its Watch's Light while the clock
-filling reads round the edge as surely as the Hourly face's slabs read round the middle. Hex Flower weather, its
+filling reads round the edge as surely as the Hourly face's slabs read round the middle.
+**The heat pours.** The heat tone is a typed colour (`@property --gltn-tone`), so a rung glides
+into the next and the whole dial warms as one. When a die strikes its Socket, its stretch is
+held unlit (`dialSvg` `pour`) and, once the hitstop lets go, the heat floods it out of the
+Socket to both ends (`pourSvg`, a layer over the dial clipped to the very sector the dial
+draws, so it lands exactly on the slab that replaces it). A Clearing, or a clock let go, runs
+it the other way: every lit stretch drains back into its Socket, the sixth first, before the
+clock empties and the tone cools to grey. Web Animations on stroke offsets only: no context,
+no frame loop, nothing to shed. Hex Flower weather, its
 shader looks and the weather window stay, moved and restyled into the new HUD.
 Delving's strip, atmosphere and turn card are gone (ADR 0017).
 

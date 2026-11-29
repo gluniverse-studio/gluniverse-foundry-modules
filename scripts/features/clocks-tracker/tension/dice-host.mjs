@@ -328,6 +328,7 @@ export class TensionDiceHost {
       // the Clearing's dice are on the band: the clock empties as they leave
       await this._gate;
       this._gate = null;
+      await this.port.drain?.();
       this.port.fx({ hold: null, full: false, drained: false, flash: false }, false);
       return;
     }
@@ -338,6 +339,7 @@ export class TensionDiceHost {
     for (let k = SOCKETS - 1; k >= 0; k--) if (have[k] != null) last = this.stage.unseat(k);
     if (last) await last;
     this.letGo = false;
+    await this.port.drain?.();
     this.port.fx({ hold: null }, false);
   }
 
@@ -388,6 +390,8 @@ export class TensionDiceHost {
     // contact: the die is seated, the clock takes its heat, and for the hitstop its segment and Socket are struck paper
     this.port.fx({ hold: null, hit: struck ? c.index : -1, strike: struck && !!c.heavy });
     if (quiet) return;
+    // the heat floods its stretch out of the Socket once the hitstop lets go
+    if (struck) this.port.pour?.(c.index, c.hold);
     TensionSound.play(c.heavy ? "seatHeavy" : "seat");
     if (!struck) return;
     if (c.heavy) this._after(HOST_TIMING.strike * this.port.motion(), () => { if (this._hit === tok) this.port.fx({ strike: false }); });

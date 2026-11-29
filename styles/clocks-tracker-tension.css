@@ -56,8 +56,17 @@
 #glct-hud .gltn-dial-ghost { position: absolute; inset: 0; pointer-events: none; }
 #glct-hud .gltn-dial-ghost > svg { display: block; overflow: visible; }
 
-/* the heat ladder */
-.gltn-dialbox { --gltn-tone: var(--gltn-ink-6); --gltn-wash: 0%; --gltn-hatchc: var(--gltn-ink-5); --gltn-edgec: var(--gltn-line-strong); }
+/* the heat ladder. Typed, so a rung glides into the next rather than swapping:
+   the whole dial warms as one when a die seats, and cools as one when it empties. */
+@property --gltn-tone { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --gltn-edgec { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --gltn-hatchc { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --gltn-wash { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+.gltn-dialbox {
+  --gltn-tone: var(--gltn-ink-6); --gltn-wash: 0%; --gltn-hatchc: var(--gltn-ink-5); --gltn-edgec: var(--gltn-line-strong);
+  transition: --gltn-tone var(--gl-d-glide) var(--gl-ease), --gltn-edgec var(--gl-d-glide) var(--gl-ease),
+    --gltn-hatchc var(--gl-d-glide) var(--gl-ease), --gltn-wash var(--gl-d-glide) var(--gl-ease);
+}
 .gltn-dialbox.n1 { --gltn-tone: var(--gltn-faint); }
 .gltn-dialbox.n2 { --gltn-tone: var(--gltn-dim); }
 .gltn-dialbox.n3 { --gltn-tone: color-mix(in oklab, var(--gltn-ember) 58%, var(--gltn-dim)); --gltn-edgec: color-mix(in srgb, var(--gltn-tone) 55%, transparent); }
@@ -117,6 +126,15 @@
    just filled flashes it full. These are the loudest states the dial has, so
    they outrank every face and heat rule above: :is() takes the specificity of
    its most specific argument, and #gltn-struck is an id nothing carries. */
+/* The heat pours (apps/hud.js _pour/_drain, tension/dial.mjs pourSvg): while a
+   stretch's heat floods in or runs out, the dial draws it unlit and the pour
+   layer above carries the heat, landing exactly on the slab that replaces it. */
+#glct-hud .gltn-pourbox { pointer-events: none; transition: none; }
+.gltn-pour-arc { fill: none; stroke: var(--gltn-tone); stroke-dasharray: 1 1; stroke-dashoffset: 1; }
+.gltn-dialbox.face-hourly .gltn-seg.is-pouring .gltn-body { fill: var(--gltn-ink-4); }
+.gltn-dialbox.face-hourly .gltn-seg.is-draining .gltn-body { fill: var(--gltn-ink-3); }
+.gltn-rimheat:is(.is-pouring, .is-draining) { fill: none; }
+
 .gltn-dialbox:is(.is-flash, #gltn-struck) .gltn-seg .gltn-body { fill: var(--gltn-paper); }
 .gltn-dialbox:is(.is-flash, #gltn-struck) .gltn-seg .gltn-lip { stroke: var(--gltn-paper); }
 .gltn-dialbox .gltn-seg:is(.is-hit, #gltn-struck) .gltn-body { fill: var(--gltn-paper); stroke: none; }

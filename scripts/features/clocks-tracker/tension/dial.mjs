@@ -93,8 +93,13 @@ let uid = 0;
  *              struck paper for the hitstop (-1: none)
  *   drained    a Clearing has lifted the dice out: the Sockets are drawn empty
  *              while the clock still shows its full heat
+ *   pour       the stretches whose heat is pouring in (`pourSvg` draws it over
+ *              the dial): drawn unlit until the pour lands
+ *   drain      the heat is draining out of every lit stretch (a Clearing): all
+ *              drawn unlit while `pourSvg` retracts it
  */
-export function dialSvg(view, { lights = [], drawsDice = false, id = `gltn${++uid}`, geo = GEO, hit = -1, drained = false } = {}) {
+export function dialSvg(view, { lights = [], drawsDice = false, id = `gltn${++uid}`, geo = GEO, hit = -1, drained = false, pour = [], drain = false } = {}) {
+  const pouring = (k) => (drain ? " is-draining" : pour.includes(k) ? " is-pouring" : "");
   const G = geo, B = G.box;
   const daily = view.face === "daily";
   let s = `<svg class="gltn-svg" viewBox="${-B} ${-B} ${B * 2} ${B * 2}" width="${B * 2}" height="${B * 2}" aria-hidden="true">`;
@@ -110,7 +115,7 @@ export function dialSvg(view, { lights = [], drawsDice = false, id = `gltn${++ui
     for (const sock of view.sockets) {
       if (!full && sock.state !== "seated") continue;
       const a = segmentAngle(sock.k);
-      s += `<path d="${sector(r0, G.edge - 0.5, a - 30, a + 30, G.gap)}" class="gltn-rimheat${hit === sock.k ? " is-hit" : ""}" data-rimheat="${sock.k}"/>`;
+      s += `<path d="${sector(r0, G.edge - 0.5, a - 30, a + 30, G.gap)}" class="gltn-rimheat${hit === sock.k ? " is-hit" : ""}${pouring(sock.k)}" data-rimheat="${sock.k}"/>`;
     }
   }
 
@@ -130,7 +135,7 @@ export function dialSvg(view, { lights = [], drawsDice = false, id = `gltn${++ui
     const light = lights[k] ?? "daylight";
     const full = view.n >= SOCKETS;
     const st = full ? "full" : seg.state;
-    const cls = `gltn-seg is-${st}${daily ? ` l-${light}` : ""}${seg.sixth ? " is-sixth" : ""}${hit === k ? " is-hit" : ""}`;
+    const cls = `gltn-seg is-${st}${daily ? ` l-${light}` : ""}${seg.sixth ? " is-sixth" : ""}${hit === k ? " is-hit" : ""}${!daily && (st === "passed" || st === "full") ? pouring(k) : ""}`;
     const d = sector(G.s0, G.s1, a0, a1, G.gap);
     s += `<g class="${cls}" data-seg="${k}"><path d="${d}" class="gltn-body"/>`;
     if (seg.sixth && st !== "full" && st !== "passed") s += `<path d="${d}" fill="url(#${id}h)" class="gltn-hatch"/>`;
@@ -183,6 +188,52 @@ export function dialSvg(view, { lights = [], drawsDice = false, id = `gltn${++ui
   if (view.locked) s += `<circle r="${G.edge - 1}" fill="url(#${id}c)" class="gltn-shutter"/>`;
   s += `</svg>`;
   return s;
+}
+
+/** Which stretches carry heat: the Hourly face's passed segments, the Daily face's seated rim; all six when full. */
+export function litStretches(view) {
+  if (view.n >= SOCKETS) return Array.from({ length: SOCKETS }, (_, k) => k);
+  return view.face === "daily"
+    ? view.sockets.filter((x) => x.state === "seated").map((x) => x.k)
+    : view.segments.filter((x) => x.state === "passed").map((x) => x.k);
+}
+
+/**
+ * The heat pouring into (or draining out of) stretches `ks`, drawn over the
+ * dial in its own box: per stretch, two arcs of the heat tone running from its
+ * Socket out to either end, clipped to the very sector the dial draws, so the
+ * pour lands exactly on the slab that replaces it. Each arc has pathLength 1:
+ * a stroke-dashoffset of 1 is empty, 0 is the whole stretch (`data-pour` names
+ * the stretch, for the stagger). On the Daily face the Socket's well is cut out
+ * and the ticks ride the pour as they ride the slab.
+ */
+export function pourSvg(view, ks, { geo = GEO, id = `gltnp${++uid}` } = {}) {
+  const G = geo, B = G.box, daily = view.face === "daily";
+  const r0 = daily ? G.lip + G.lipW / 2 + 1.5 : G.s0, r1 = daily ? G.edge - 0.5 : G.s1;
+  const rm = r2((r0 + r1) / 2), w = r2(r1 - r0 + 2);
+  let ticks = "", major = "";
+  if (daily) {
+    for (let i = 0; i < 24; i++) {
+      const a = 210 + i * 15;
+      if (i % 4 === 0) major += `M${P(G.edge - 6.5, a)}L${P(G.edge, a)}`; else ticks += `M${P(G.edge - 3, a)}L${P(G.edge, a)}`;
+    }
+  }
+  let defs = "", body = "";
+  for (const k of ks) {
+    const a = segmentAngle(k), a0 = a - 30, a1 = a + 30;
+    let hole = "";
+    if (daily) {
+      const [x, y] = pt(G.sock, a), h = G.pocket / 2;
+      hole = `<rect x="${-h}" y="${-h}" width="${G.pocket}" height="${G.pocket}" transform="translate(${x},${y}) rotate(${a})" fill="black"/>`;
+    }
+    defs += `<mask id="${id}m${k}" maskUnits="userSpaceOnUse" x="${-B}" y="${-B}" width="${B * 2}" height="${B * 2}"><path d="${sector(r0, r1, a0, a1, G.gap)}" fill="white"/>${hole}</mask>`;
+    body += `<g mask="url(#${id}m${k})" data-pour="${k}">`
+      + `<path d="M${P(rm, a)}A${rm},${rm} 0 0 1 ${P(rm, a1 + 2)}" pathLength="1" class="gltn-pour-arc" stroke-width="${w}"/>`
+      + `<path d="M${P(rm, a)}A${rm},${rm} 0 0 0 ${P(rm, a0 - 2)}" pathLength="1" class="gltn-pour-arc" stroke-width="${w}"/>`
+      + (daily ? `<path d="${ticks}" class="gltn-tick"/><path d="${major}" class="gltn-tick gltn-tick-major"/>` : "")
+      + `</g>`;
+  }
+  return `<svg class="gltn-svg gltn-pour" viewBox="${-B} ${-B} ${B * 2} ${B * 2}" width="${B * 2}" height="${B * 2}" aria-hidden="true"><defs>${defs}</defs>${body}</svg>`;
 }
 
 /** The dial's root classes for a view (the heat ladder, the face, the lock). */
