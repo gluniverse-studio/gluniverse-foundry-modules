@@ -153,7 +153,7 @@ export const Tension = {
   async takeBack() { return this._call("takeback", {}); },
 
   /** Make `clock` Active; leaving a seated Hourly Clock asks Clear now / Let it go. */
-  async setActive(clock, { resolution = null, ask = true } = {}) {
+  async setActive(clock, { resolution = null, ask = true, scene = false } = {}) {
     if (!game.user?.isGM || !CLOCKS.includes(clock)) return;
     const st = this._truth ?? Store.readState();
     if (st.active === clock) return;
@@ -163,7 +163,7 @@ export const Tension = {
       how = await this._askLeaving(leaving);
       if (!how) return;
     }
-    return this._call("switch", { clock, resolution: how });
+    return this._call("switch", { clock, resolution: how, scene });
   },
 
   /** Route a call to the active GM (an intent), or run it here when this is the active GM. */
@@ -196,13 +196,14 @@ export const Tension = {
       if (this.locked) return;
       const tb = M.takeBack(st, { now });
       if (!tb) return;
-      await this._commit(tb.state, [{ type: "takeback", clock: tb.clock, socket: tb.socket }]);
+      if ((await this._commit(tb.state, [{ type: "takeback", clock: tb.clock, socket: tb.socket }])) === false) return;
       // The rewind reaches updateWorldTime as a backwards advance, which seats nothing.
       await game.time.advance(-tb.rewind);
       return;
     }
     if (action === "switch") {
-      if (this.locked) return;
+      // A scene activation asks for the scene it opens (its lock is checked there); the outgoing lock is stale.
+      if (this.locked && !args.scene) return;
       const ctx = { now, resolution: args.resolution ?? null };
       const faces = await rollFaces(M.facesNeeded(M.switchClock, st, args.clock, ctx));
       const { state, events } = M.switchClock(st, args.clock, ctx, M.drawFrom(faces));
@@ -229,6 +230,7 @@ export const Tension = {
    * this client's own playback, then the chat line once the dice are at rest.
    */
   async _commit(next, events) {
+    if (!Store.isActiveGM()) return false;
     const secret = Store.secretRoll();
     const prev = this._truth ?? Store.readState();
     const state = M.cloneState(next);
@@ -281,7 +283,8 @@ export const Tension = {
       } finally {
         this._playing--;
         this.shown = M.normalizeState(batch.state, game.time.worldTime);
-        if (batch.faces) for (const c of CLOCKS) if (batch.faces[c]) this.secretFaces[c] = [...batch.faces[c]];
+        const cleared = new Set((batch.events ?? []).filter((e) => e.type === "cleared").map((e) => e.clock));
+        if (batch.faces) for (const c of CLOCKS) if (batch.faces[c] && !cleared.has(c)) this.secretFaces[c] = [...batch.faces[c]];
         this._emit();
       }
     };
@@ -371,8 +374,8 @@ export const Tension = {
     clearTimeout(this._pendingSetting);
     this._pendingSetting = setTimeout(() => {
       // Queued behind any batch still playing, so its end cannot draw over a newer state.
+      const now = Store.readState();
       const draw = () => {
-        const now = Store.readState();
         if (now.seq <= this.shownSeq) return;
         this.shownSeq = now.seq;
         this.shown = now;
@@ -396,7 +399,7 @@ export const Tension = {
     this._emit();
     if (!Store.isActiveGM() || changes?.active !== true) return;
     const clock = Store.sceneClock(scene);
-    if (clock) this.setActive(clock);
+    if (clock && !runningCombatOn(scene)) this.setActive(clock, { scene: true });
   },
 
   async _askLeaving(leaving) {
@@ -436,7 +439,7 @@ export const Tension = {
           content: `<div class="gltn-line${!secret && r.complication ? " is-complication" : ""}"><b>${escapeHTML(L("GLTN.name"))}</b> · ${escapeHTML(call)} · ${escapeHTML(dice)}${escapeHTML(single)} — <span class="gltn-verdict">${escapeHTML(body)}</span></div>`
         });
       }
-      if ((!r.complication && !secret) || !gms.length) continue;
+      if ((!r.complication && !secret) || !gms.length || !seesTruth()) continue;
       // The GM's own line: the faces, the Severity and the table's answer.
       const faces = (r.faces ?? []).join(" ");
       let detail = r.complication

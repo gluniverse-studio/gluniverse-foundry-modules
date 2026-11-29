@@ -77,6 +77,8 @@ const types = (events) => events.map((e) => e.type);
   // stretches count from the Hourly Clock's start, as its hand does (Delve at :09, one minute on)
   r = M.advance(hourlyAt(t0 + 540), { from: t0 + 540, to: t0 + 600 }, always(3));
   check(r.events.length === 0, "a minute after the Hourly Clock starts at :09 seats nothing");
+  r = M.advance(hourlyAt(t0 + 540), { from: t0 + 480, to: t0 + 540 }, always(3));
+  check(r.events.length === 0, "coming back up to the Hourly start after a rewind seats nothing");
 
   // backwards: dice leave only by being rolled
   r = M.advance(hourlyAt(t0, [4, 4]), { from: t0, to: t0 - 2 * STRETCH }, always(3));

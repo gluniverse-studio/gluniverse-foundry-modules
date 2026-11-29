@@ -209,7 +209,7 @@ export function advance(input, { from, to, locked = false } = {}, draw = () => n
   state.daily.n = watchOf(from);
 
   if (state.active === "hourly") {
-    const k = stretchesCrossed(from - state.hourly.start, to - state.hourly.start);
+    const k = stretchesCrossed(Math.max(0, from - state.hourly.start), Math.max(0, to - state.hourly.start));
     for (let i = 0; i < k && !roll; i++) {
       const socket = state.hourly.faces.length;
       const f = face(draw());
