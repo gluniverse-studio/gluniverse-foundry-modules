@@ -17,7 +17,8 @@
  *   spend    Panache goes out                      (the flame is cut)
  *   spark    the divine spark moves to an ikon     (the spark travels)
  *   morph    a weapon changes form                 (the wheel turns)
- *   mark     a quarry is marked                    (the reticle closes)
+ *   mark     a quarry is marked                    (the cut wipes the slot, the tag stamps)
+ *   unmark   the quarry effect is gone             (the reticle lets go)
  *   stance   a stance is taken                     (the sigil strikes)
  *
  * Flurry of Blows is a press, not a state, and plays from its press.
@@ -34,24 +35,31 @@
 import { RELOAD } from "./breech.mjs";
 import { HOLD } from "./hold.mjs";
 import { DEED_HERO } from "./deed.mjs";
+import { HERO, MARK } from "./mark.mjs";
 
-export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "loose", "deed", "cut", "ignite", "spend", "spark", "morph", "mark", "stance", "flurry"]);
+export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "loose", "deed", "cut", "ignite", "spend", "spark", "morph", "mark", "unmark", "stance", "flurry"]);
 /** Sounds that are a step of something rather than a beat: the breech
  *  opening, one row of the rack, a round presented (all three from a
  *  press, kits/act.mjs), the hero's slash, the reload settling; Aim's press presented
- *  (`draw`) and its tag snapping onto the mark (`hold`). */
-export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "whoosh", "settle", "draw", "hold", "slam", "stamp"]);
+ *  (`draw`) and its tag snapping onto the mark (`hold`); a quarry presented in the slot, its
+ *  tag stamping, a press that marks nothing, the hero beat's slash
+ *  (kits/mark.mjs). */
+export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "whoosh", "settle", "draw", "hold", "slam", "stamp", "card", "pin", "unpin", "deny", "slash"]);
 /** Hero beats (RULES §11): played from PF2e's answer on the owner's own rail,
  *  never from a diff, so not in KIT_BEATS. `kill`: One Shot, One Kill spent
  *  (kits/deed.mjs). */
 export const KIT_HEROES = Object.freeze(["kill"]);
-export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT_STEPS].map((b) => [b, `assets/pf2e-rail/kits/${b}.wav`])));
+/** A beat that sounds as one of the steps: a mark is the tag stamping (the
+ *  shipped low ping is gone), letting go its release. */
+export const KIT_ALIAS = Object.freeze({ mark: "pin", unmark: "unpin" });
+export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT_STEPS].map((b) => [b, `assets/pf2e-rail/kits/${KIT_ALIAS[b] ?? b}.wav`])));
 
 /** How loud a sound plays against the kits' volume (every WAV is levelled
  *  alike, so the mix is here): the snap is the loudest thing a reload does,
  *  the rest of the reload is under it, and one row of the rack is a
  *  small click. */
-export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, whoosh: 0.6, detent: 0.4, draw: 0.45, hold: 0.8, loose: 0.5, deed: 0.75, cut: 0.6, slam: 0.9, stamp: 0.85 });
+export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, whoosh: 0.6, detent: 0.4, draw: 0.45, hold: 0.8, loose: 0.5, deed: 0.75, cut: 0.6, slam: 0.9, stamp: 0.85,
+  pin: 0.8, mark: 0.8, card: 0.45, unpin: 0.6, unmark: 0.6, deny: 0.5, slash: 0.6 });
 
 /**
  * The sounds of one beat, as `[sound, at]`, `at` a fraction of the beat's
@@ -65,11 +73,15 @@ export function kitCues(beat, { long = false } = {}) {
   if (beat === "aim") return long ? [["hold", HOLD.snap]] : [["aim", 0]];
   /* the deed's hero: the slab lands, is sliced, the second line stamps */
   if (beat === "kill") return [["slam", 0], ["cut", DEED_HERO.slash], ["stamp", DEED_HERO.stamp]];
+  if (beat === "mark") return [["pin", MARK.stamp]];
   return KIT_SOUNDS[beat] ? [[beat, 0]] : [];
 }
 /** The table a beat's length is read from (its token and fallback in ms):
  *  Aim's is the hold's, every other the reload's. */
-export const kitLength = (beat) => (beat === "aim" ? HOLD : beat === "kill" ? DEED_HERO : RELOAD);
+/** The quarry hero beat's sounds, as `[sound, at]` of HERO's length: the slash as
+ *  it starts, the stamp as QUARRY lands. The slot's commit after it is silent. */
+export const heroCues = () => [["slash", 0], ["pin", HERO.stamp]];
+export const kitLength = (beat) => (beat === "aim" ? HOLD : beat === "kill" ? DEED_HERO : beat === "mark" ? MARK : RELOAD);
 
 /** The beats between kit `was` and kit `now` of the same character. `wasForm`
  *  and `nowForm` are the strike rows' form keys (the wheel is the weapon's,
@@ -100,6 +112,7 @@ export function kitMoments(was, now, { wasForm = null, nowForm = null } = {}) {
       break;
     case "quarry":
       if (now.quarry && (!was.quarry || was.quarry.effect !== now.quarry.effect)) out.push("mark");
+      else if (!now.quarry && was.quarry) out.push("unmark");
       break;
     case "monk":
       if (now.stance?.on && !was.stance?.on) out.push("stance");

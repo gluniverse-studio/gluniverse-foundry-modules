@@ -141,14 +141,50 @@ const IKONS = (k, t) => {
 };
 
 /* ── the hunt ─────────────────────────────────────────────────────
-   The reticle over the quarry's face, or an empty reticle that offers Mark
-   Quarry (on the target). The trophy case is one press away. */
-const QUARRY = (k, t) => `
-  <button type="button" class="gph-kq${k.quarry ? " on" : ""}" data-kit="${k.quarry ? "unmark" : "mark"}" title="${attr(k.quarry ? t("GLRAIL.kit.quarry.marked", { name: k.quarry.name }) : t("GLRAIL.kit.quarry.mark"))}">
-    <span class="gph-kret" aria-hidden="true">${k.quarry?.img ? `<span class="gph-kface" style="background-image:url('${attr(k.quarry.img)}')"></span>` : ""}${KICON.reticle}</span>
-    <b>${esc(k.quarry ? k.quarry.name : t("GLRAIL.kit.quarry.none"))}</b>${k.quarry ? "" : `<span class="gph-kc">${glyph(k.mark.cost, t)}</span>`}
+   The quarry slot: the quarry's face under the reticle, its name, and the
+   QUARRY tag; or an empty reticle that offers Mark Quarry (on the target).
+   The trophy case is one press away.
+
+   Marking happens in this slot and nowhere else (kits/mark.mjs). While a
+   mark stands, `k.marking` is the host's: `stage` `present` draws the
+   target the press was given (dim, the reticle open, a tone hairline), `pin`
+   is PF2e's answer (the cut wipes, the reticle closes, the tag stamps),
+   `deny` says the press needs one target, `refused` lets the target go.
+   The face is a background over the reticle glyph, so an image that fails
+   to load leaves the reticle, never a broken picture. */
+const QUARRY = (k, t) => {
+  const m = k.marking ?? null, q = k.quarry ?? null;
+  const shown = m ? m.card ?? null : q ? { name: q.name, img: q.img } : null;
+  const name = m?.stage === "deny" ? t("GLRAIL.kit.quarry.oneTarget") : shown ? shown.name : t("GLRAIL.kit.quarry.none");
+  const on = !!q && !m;
+  return `
+  <button type="button" class="gph-kq${on ? " on" : ""}${m ? " is-marking" : ""}" data-kit="${q && !m ? "unmark" : "mark"}"${m ? ` data-stage="${attr(m.stage)}"` : ""} title="${attr(on ? t("GLRAIL.kit.quarry.marked", { name: q.name }) : t("GLRAIL.kit.quarry.mark"))}">
+    <span class="gph-kret" aria-hidden="true">${shown?.img ? `<span class="gph-kface" style="background-image:url('${attr(shown.img)}')"></span>` : ""}${KICON.reticle}</span>
+    <b>${esc(name)}</b>${on || m?.stage === "present" || m?.stage === "pin" ? `<i class="gph-kqtag">${esc(t("GLRAIL.kit.quarry.label"))}</i>` : ""}${!q && !m ? `<span class="gph-kc">${glyph(k.mark.cost, t)}</span>` : ""}
+    <i class="gph-kwipe" aria-hidden="true"></i>
   </button>
   ${press("open:trophies", `${KICON.trophy}<b>${k.trophies.length}</b>`, { cls: `is-chip is-case${k.blade && !k.blade.chosen ? " is-due" : ""}`, title: t(k.blade && !k.blade.chosen ? "GLRAIL.kit.quarry.choose" : "GLRAIL.kit.quarry.case", { n: k.trophies.length }), label: t("GLRAIL.kit.quarry.case", { n: k.trophies.length }) })}`;
+};
+
+/* The hero beat of a mark (kits/mark.mjs HERO): the slot's parts scaled up
+   above the gauge, drawn while a press's mark stands and played only when
+   PF2e answers (`is-hero`, drive.mjs). A slash, a slab on the cut with the
+   target's face (a background, so a failed image leaves the slab and the
+   reticle), a large reticle, the QUARRY stamp and the name, a ring. Never
+   drawn at rest. */
+const QHERO = (k, t) => {
+  const c = k.marking?.card;
+  if (!c || !["present", "pin"].includes(k.marking.stage)) return "";
+  return `
+<div class="gph-kqhero" data-tone="${attr(k.tone)}" aria-hidden="true">
+  <i class="gph-kqh-slash"></i><i class="gph-kqh-slash is-thin"></i>
+  <div class="gph-kqh-slab">${c.img ? `<span class="gph-kqh-face" style="background-image:url('${attr(c.img)}')"></span>` : ""}</div>
+  <i class="gph-kqh-ring"></i><i class="gph-kqh-ring is-late"></i>
+  <span class="gph-kqh-ret">${KICON.reticle}</span>
+  <b class="gph-kqh-stamp">${esc(t("GLRAIL.kit.quarry.label"))}</b>
+  <span class="gph-kqh-name">${esc(c.name)}</span>
+</div>`;
+};
 
 /* ── the monk ─────────────────────────────────────────────────────
    The stance's sigil (lit while it stands; a press takes it), qi as lights,
@@ -164,7 +200,7 @@ const BODY = { chamber: CHAMBER, panache: PANACHE, ikons: IKONS, quarry: QUARRY,
 /** The gauge over the vitals, and Aim's tag on its top edge (a sibling:
  *  the gauge clips to its cut). */
 export const KITBAR = (k, t) => (k && BODY[k.id] ? `
-<div class="gph-kit" data-kitbar="${attr(k.id)}" data-tone="${attr(k.tone)}" role="group" aria-label="${attr(t(`GLRAIL.kit.${k.id}.label`))}">${BODY[k.id](k, t)}</div>${aimTagOf(k) ? `<div class="gph-kholdw" data-tone="${attr(k.tone)}">${AIMTAG(aimTagOf(k), t)}</div>` : ""}` : "");
+<div class="gph-kit" data-kitbar="${attr(k.id)}" data-tone="${attr(k.tone)}" role="group" aria-label="${attr(t(`GLRAIL.kit.${k.id}.label`))}">${BODY[k.id](k, t)}</div>${k.id === "quarry" ? QHERO(k, t) : ""}${aimTagOf(k) ? `<div class="gph-kholdw" data-tone="${attr(k.tone)}">${AIMTAG(aimTagOf(k), t)}</div>` : ""}` : "");
 
 /* ── the strike row's form cell ───────────────────────────────────
    A weapon that takes other forms carries the wheel beside its name; the

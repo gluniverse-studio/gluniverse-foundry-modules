@@ -12,6 +12,7 @@ import { LOW_HEALTH_AT, TIMING } from "./const.mjs";
 import { scaledMs } from "../../core/theme.mjs";
 import { cssZoom } from "../../core/util.mjs";
 import { RACK, RELOAD, rackPage, rackStep } from "./kits/breech.mjs";
+import { HERO, MARK } from "./kits/mark.mjs";
 import { kitLength } from "./kits/moments.mjs";
 import { HOLD } from "./kits/hold.mjs";
 import { DEED_HERO } from "./kits/deed.mjs";
@@ -719,6 +720,20 @@ export function kitHero(root, html, { beat = "cut" } = {}) {
   return ms;
 }
 
+/* ── class kits: the quarry slot (kits/mark.mjs, kits/view.mjs QUARRY) ── */
+
+const slotOf = (root) => root?.querySelector?.(".gph-kq") ?? null;
+
+/** Put the drawn quarry slot in a stage of a mark (kits/mark.mjs
+ *  MARK_STAGES). A CSS transition carries it, so a refused mark lets the
+ *  presented target go from where it stands. */
+export function markStage(root, stage) {
+  const slot = slotOf(root);
+  if (!slot) return false;
+  if (stage) slot.dataset.stage = stage; else delete slot.dataset.stage;
+  return true;
+}
+
 /** A class kit's beat (kits/moments.mjs): the gauge takes `is-<beat>` for
  *  one play of its CSS animation; a form change also turns the wheel on the
  *  strike row. Replayed from the start when the same beat comes again.
@@ -729,7 +744,7 @@ export function kitHero(root, html, { beat = "cut" } = {}) {
  *  form. A shot is the gauge's alone, and quiet. Returns `{ long, ms, wait }`:
  *  the beat's length and how long it holds for the feed to finish, which
  *  its sounds are timed against. */
-export function kitBeat(root, beat) {
+export function kitBeat(root, beat, { wait = 0 } = {}) {
   const cls = `is-${beat}`, len = kitLength(beat);
   const ms = token(root, len.length, len.fallback);
   const bar = root?.querySelector?.("[data-kitbar]"), panel = breechOf(root);
@@ -757,6 +772,30 @@ export function kitBeat(root, beat) {
     play(panel, wait + ms * 1.5 + 50);
     breechHero(root, { wait, ms });
     return { long: true, ms, wait };
+  }
+  /* a mark plays in the gauge's quarry slot: the cut wipes, the reticle
+     closes, the tag stamps at MARK.stamp. One that lands on a slot
+     presenting the target (the press's, kits/act.mjs) commits it there,
+     after `wait`, what is left of the presenting; any other (the sheet, a
+     macro, another client) plays the same commit at once */
+  /* the press's mark is first the hero beat above the gauge (HERO), which
+     collapses into the slot as the slot's own commit starts */
+  if (beat === "mark" && bar) {
+    const slot = slotOf(root), long = slot?.dataset.stage === "present";
+    const hero = long ? root.querySelector(".gph-kqhero") : null;
+    const heroMs = hero ? token(root, HERO.length, HERO.fallback) : 0;
+    const heroWait = long ? Math.max(0, Math.round(wait)) : 0;
+    const slotWait = heroWait + Math.round(heroMs * HERO.collapse);
+    if (long) slot.dataset.stage = "pin";
+    if (hero) {
+      for (const k of ["slash", "stamp", "collapse"]) hero.style.setProperty(`--gph-h${k}`, String(HERO[k]));
+      hero.style.setProperty("--gph-hwait", `${heroWait}ms`);
+      play(hero, heroWait + heroMs + 50);
+    }
+    bar.style.setProperty("--gph-kstamp", String(MARK.stamp));
+    bar.style.setProperty("--gph-kwait", `${slotWait}ms`);
+    play(bar, slotWait + ms * MARK.land + 50);
+    return { long, ms, wait: slotWait, heroWait, heroMs };
   }
   const chamber = ["load", "fire", "unload"].includes(beat);
   const els = [bar, ...(chamber && panel ? [panel] : []), ...(beat === "morph" ? root?.querySelectorAll?.(".gph-kform") ?? [] : [])].filter(Boolean);

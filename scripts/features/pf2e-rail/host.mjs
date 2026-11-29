@@ -136,6 +136,8 @@ export class RailHost {
     /* the deed's hero beat: until when it holds the redraw, and when it played */
     this.heroUntil = 0;
     this.heroAt = 0;
+    /* a mark standing in the quarry slot (kits/mark.mjs) */
+    this.marking = null;
     this.peek = null;
     this.fs = { open: false, query: "", sel: 0, settled: false };
     /* a check the GM calls for (calls.mjs): the GM's DC, how the roll is
@@ -457,7 +459,7 @@ export class RailHost {
       /* The GM's stat block stays open from creature to creature: reading
          one after another is what it is for. */
       if (!(this.open.drawer === "party" || (this.open.drawer === "statblock" && model.creature))) this.open.drawer = null;
-      this.peek = null;
+      this.peek = null; this.marking = null;
       this.model = model;
       this.render({ arrive: true });
     } else {
@@ -474,6 +476,8 @@ export class RailHost {
       if (Date.now() - this.heroAt < 3000 && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "cut");
       /* the shot let the held breath go: remembered for this Aim only */
       if (mo.kit?.includes("loose") && model.kit?.aim?.effect) { this.aimLoose.set(subj.actor?.id, model.kit.aim.effect); model.kit.aim.loosed = true; if (!this.held && this.model === model) this.render(); }
+      /* so is a mark standing in the quarry slot (kits/act.mjs commitMark) */
+      if (this.markBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "mark");
       playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound });
     }
     this.fresh = false;
@@ -498,6 +502,7 @@ export class RailHost {
   compose() {
     const m = this.model;
     const o = { ...m, ...(m.util ? { util: { ...m.util, open: this.open.drawer } } : {}) };
+    if (this.marking && o.kit?.id === "quarry") o.kit = { ...o.kit, marking: this.marking };
     if (o.deck && m.sk) o.deck = withSkills(o.deck, m.sk, { mode: m.mode ?? "encounter", map: m.turnbar?.map ?? 0, t });
     const call = this.subj?.role !== "gm" && this.subj?.actor?.isOwner ? callModel(this.calls.in, this.subj.actor, { name: checkName, now: Date.now() }) : null;
     /* the arrival plays on the first draw of a call and never on a redraw */
@@ -562,12 +567,18 @@ export class RailHost {
       D.drive(root, S.liveOf(next), { raised: t("GLRAIL.shield.raised"), raise: t("GLRAIL.shield.raise") });
       if (S.tookHit(this.prev.vitals ?? this.prev.creature, next.vitals ?? next.creature)) D.flinch(root);
       this.model = this.prev = next;
+    } else if (this.markBusy) {
+      /* a mark standing keeps its slot: the rail takes the quarry when it lands */
+      this.model = next; this.held = true;
     } else if (this.breechBusy || this.aimHold || Date.now() < this.heroUntil) {
       /* a load in flight keeps its breech: the cartridge on its way to the
          chamber may be the last of its stack, which PF2e is deleting */
       this.model = next; this.held = true;
     } else { this.model = next; this.render(); }
   }
+
+  /** A mark is standing in the quarry slot (presented, committing, refused or denied). */
+  get markBusy() { return !!this.marking; }
 
   /** A load is in flight on the open breech (fed or seating). */
   get breechBusy() { const s = this.breechOpen?.stage; return s === "feed" || s === "seat"; }
@@ -653,6 +664,20 @@ export class RailHost {
   /* ── the breech (kits/breech.mjs) ───────────────────────────── */
 
   get breechOpen() { return this.open.drawer === "kit" && this.kitPanel?.panel === "ammo" ? this.kitPanel : null; }
+
+  /* ── marking (kits/mark.mjs) ──────────────────────────────── */
+
+  /** Draw the quarry slot in a stage of a mark (`present` with the target's
+   *  card, or `deny`); returns the mark, which kits/act.mjs carries on. */
+  presentMark({ stage = null, card = null } = {}) {
+    if (!this.model?.kit || this.model.readonly || this.model.folded) return null;
+    this.marking = { at: Date.now(), stage, card };
+    this.render();
+    return this.marking;
+  }
+
+  /** The mark `p` is over: the slot is the model's again. */
+  endMark(p) { if (p && this.marking === p) { this.marking = null; this.held = false; this.render(); } }
 
   /** A beat played from a press rather than a change of state (Flurry). */
   beat(name) { D.kitBeat(this.root, name); }

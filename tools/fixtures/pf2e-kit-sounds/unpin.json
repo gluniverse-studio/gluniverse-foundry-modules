@@ -1,0 +1,17 @@
+{
+ "name": "unpin",
+ "says": "a pin drawn out of cork",
+ "layers": [
+  {
+   "sound": "stapler/press",
+   "reverse": true,
+   "cut": [
+    0,
+    0.3
+   ],
+   "pitch": 3,
+   "fade_in": 0.02,
+   "fade_out": 0.05
+  }
+ ]
+}

@@ -15,7 +15,10 @@
  *     it is seated by the `load` beat, which PF2e's own change causes, and a
  *     load PF2e refuses backs the round out (`breechStage`, null);
  *   - a quarry is a TokenMark rule (`target:mark:quarry`), which the slayer's
- *     own modifiers test, on an effect the character owns.
+ *     own modifiers test, on an effect the character owns. The press only
+ *     PRESENTS the target in the gauge's quarry slot (`presentMark`,
+ *     "present"); it is committed once the effect exists (`commitMark`),
+ *     and a mark that never lands lets the target go (`refuseMark`).
  * A weapon's form is the one write PF2e has no road for: the form's own
  * fields on the same weapon (kits/read.mjs formPatch), so its id, runes and
  * every rule that points at it (an ikon) survive the change.
@@ -26,11 +29,12 @@
 import { SUITE_ID, warn } from "../../../core/const.mjs";
 import { diceSettled } from "../../../core/dice-wait.mjs";
 import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, deedSpends, formCopies, formOfSource, formPatch, formsOf, kitOf } from "./read.mjs";
-import { KIT_LEVELS, KIT_SOUNDS, kitCues } from "./moments.mjs";
+import { KIT_LEVELS, KIT_SOUNDS, heroCues, kitCues } from "./moments.mjs";
 import { RELOAD } from "./breech.mjs";
 import { HOLD } from "./hold.mjs";
 import { DEED_HERO, deedLines } from "./deed.mjs";
 import { DEEDHERO } from "./view.mjs";
+import { DENY, MARK, PRESENT } from "./mark.mjs";
 import * as D from "../drive.mjs";
 
 export const PANACHE_UUID = "Compendium.pf2e.feat-effects.Item.uBJsxCzNhje8m8jj";
@@ -310,6 +314,52 @@ export async function markQuarry(actor, token, name) {
   return (await actor.createEmbeddedDocuments("Item", [data]))?.[0] ?? null;
 }
 
+/* ── marking (kits/mark.mjs) ──────────────────────────────────────
+   Where a mark stands in the quarry slot. `host` is the RailHost, or the
+   preview's stand-in for it: `root`, `marking` (the mark standing, or
+   null), `presentMark({ stage, card })` (draws the slot in that stage and
+   returns the mark, or null where the gauge is not drawn), `endMark(p)`
+   (the slot is the model's again). Timers, never frames. */
+
+const markMs = (host, T) => D.token(host.root, T.length, T.fallback);
+
+/** No single target: the slot says so, then is the model's again. */
+export function denyMark(host) {
+  const p = host.presentMark?.({ stage: "deny" }) ?? null;
+  if (!p) return false;
+  playKitSound("deny");
+  setTimeout(() => host.endMark(p), markMs(host, DENY));
+  return true;
+}
+
+/** PF2e has the mark this slot `p` presented: the hero beat breaks out
+ *  above the gauge and collapses into the slot (kits/mark.mjs HERO), then
+ *  the cut wipes the slot, the reticle closes and the tag stamps (the
+ *  `mark` beat), and the slot is the model's, which now holds the quarry,
+ *  as it lands. Driven by the answer
+ *  to the press, never by a diff. Waits out what is left of the presenting. */
+export function commitMark(host, p) {
+  if (!p || host.marking !== p || p.stage !== "present") return;
+  p.stage = "pin";
+  const wait = Math.max(0, markMs(host, PRESENT) - (Date.now() - (p.at ?? 0)));
+  const r = D.kitBeat(host.root, "mark", { wait }) ?? {};
+  const ms = r.ms ?? markMs(host, MARK), at0 = r.wait ?? wait;
+  /* the hero's slash and stamp are the beat's sounds; the slot's commit
+     after it is heard only when there was no hero to hear */
+  const cues = r.heroMs ? heroCues().map(([id, at]) => [id, r.heroWait + at * r.heroMs]) : kitCues("mark", { long: true }).map(([id, at]) => [id, at0 + at * ms]);
+  for (const [id, t0] of cues) setTimeout(() => playKitSound(id), t0);
+  setTimeout(() => host.endMark(p), at0 + ms * MARK.land);
+}
+
+/** The mark never landed: the presented target goes, the slot is the model's. */
+export function refuseMark(host, p) {
+  if (!p || host.marking !== p) return;
+  p.stage = "refused";
+  D.markStage(host.root, "refused");
+  playKitSound("deny");
+  setTimeout(() => host.endMark(p), markMs(host, PRESENT));
+}
+
 /* ── the press ──────────────────────────────────────────────────── */
 
 /** Answer one `data-kit` press on `host` (the RailHost). */
@@ -386,13 +436,28 @@ export async function kitPress(host, verb, button, event) {
     return host.spend(1, false, ctx);
   }
   if (v === "mark") {
+    /* one mark at a time */
+    if (host.kitBusy || host.marking) return null;
     const targets = [...(game.user.targets ?? [])].filter((tk) => tk.actor && tk.actor !== actor);
-    if (targets.length !== 1) { ui.notifications?.info(t("GLRAIL.kit.quarry.needTarget")); return deny(); }
+    if (targets.length !== 1) { if (!denyMark(host)) ui.notifications?.info(t("GLRAIL.kit.quarry.needTarget")); return deny(); }
     const tk = targets[0];
     const name = host.nameOf(tk) || t("GLRAIL.skill.target");
-    const mark = actor.items.get(k?.mark?.id);
-    if (mark) await useItem(mark, event);
-    await markQuarry(actor, tk, name);
+    const img = tk.document?.texture?.src ?? tk.actor?.img ?? null;
+    /* the target is PRESENTED in the slot and no further: it is committed
+       only once the character has the effect */
+    const p = host.presentMark?.({ stage: "present", card: { name, img } }) ?? null;
+    if (p) playKitSound("card");
+    host.kitBusy = true;
+    let fx = null;
+    try {
+      const mark = actor.items.get(k?.mark?.id);
+      if (mark) await useItem(mark, event);
+      fx = await markQuarry(actor, tk, name);
+    } catch (e) { warn("PF2e HUD | mark quarry", e); } finally { host.kitBusy = false; }
+    /* the answer belongs to the mark that asked */
+    const here = !!p && host.marking === p;
+    if (!fx) { if (here) refuseMark(host, p); return deny(); }
+    if (here) commitMark(host, p);
     return k?.mark?.cost != null ? host.spend(k.mark.cost, false, ctx) : null;
   }
   if (v === "unmark") {

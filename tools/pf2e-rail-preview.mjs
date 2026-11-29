@@ -49,6 +49,13 @@
  *          a stage, &mute=1 no sound, &vol=0.6. Every sound is logged with its
  *          time in window.__kitBeats. &heroseek=0..1 freezes the deed's hero
  *          beat at that fraction of its length (with &deed=1).
+ *   &kit=quarry is PLAYED too, on a stand-in slayer (Spectre): press the empty
+ *          reticle (or Q) to mark the target as your quarry; the slot presents
+ *          the target, PF2e answers and the tag stamps. Y cycles
+ *          how many creatures you target (&targets=0|1|2, default 1),
+ *          &hidden=1 a target whose name you may not say, &broken=1 one whose image fails, &marked=1 starts
+ *          marked (press the reticle to let go), &lag &fail as for the sniper,
+ *          &stage=present|pin|deny|refused a still of the slot.
  *   &call=1|dc &callmode=gm|blind   a call on a player's rail (dc: the DC shown)
  *   &folded=1  &readonly=1  &bright=1 (a parchment map)
  *   &still=1   no animation, for screenshots
@@ -65,7 +72,7 @@ import { dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
-import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_FORMS, KIT_SNIPER } from "./pf2e-rail-fixtures.mjs";
+import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_FORMS, KIT_SNIPER, KIT_SLAYER } from "./pf2e-rail-fixtures.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const arg = (k) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
@@ -87,7 +94,7 @@ for (const build of Object.values(STATES)) {
   for (const d of Object.values(DRAWER_BODIES)) d(V, tStub, record, m);
 }
 for (const p of Object.values(PEEKS)) p(record, tStub);
-KIT_MODELS(record); KIT_FORMS(record); KIT_SNIPER(record);
+KIT_MODELS(record); KIT_FORMS(record); KIT_SNIPER(record); KIT_SLAYER(record);
 
 const have = [];
 for (const rel of wanted) {
@@ -152,7 +159,7 @@ import { momentsOf, playMoments } from '/scripts/features/pf2e-rail/moments.mjs'
 import { TIMING } from '/scripts/features/pf2e-rail/const.mjs';
 import * as K from '/scripts/features/pf2e-rail/skill-actions.mjs';
 import * as G from '/scripts/core/pf2e-degree.mjs';
-import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER } from '/tools/pf2e-rail-fixtures.mjs';
+import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER, KIT_SLAYER } from '/tools/pf2e-rail-fixtures.mjs';
 import { kitPress, playDeedHero, playKitSound } from '/scripts/features/pf2e-rail/kits/act.mjs';
 import { aimed, deedSpends, kitOf } from '/scripts/features/pf2e-rail/kits/read.mjs';
 import { KITPANEL } from '/scripts/features/pf2e-rail/kits/view.mjs';
@@ -187,9 +194,13 @@ try {
   let refreshT = 0;
   const sniper = q.get('kit') === 'chamber' && model.role === 'player'
     ? KIT_SNIPER(art, { lag: +(q.get('lag') ?? 90), fail: q.get('fail') === '1', failAim: q.get('failaim') === '1', aimed: q.get('aimed') === '1', armed: q.get('deed') === '1', loaded: q.get('loaded') ?? 'fire', kinds: +(q.get('kinds') ?? 6), changed: () => { clearTimeout(refreshT); refreshT = setTimeout(() => refreshKit(), 16); } }) : null;
+  const slayer = q.get('kit') === 'quarry' && model.role === 'player'
+  if (slayer) slayer.target(+(q.get('targets') ?? 1));
+  if (slayer && q.get('broken') === '1') slayer.creatures.goblin.document.texture.src = '/missing.webp';
+  const played = sniper ?? slayer;
   /* the one creature targeted (&targets=0: none), as game.user.targets holds it */
   globalThis.ui = { notifications: { info: (m) => toast(m) } };
-  globalThis.game = { user: { targets: new Set(sniper && q.get('targets') !== '0' ? [sniper.mark] : []) }, combat: null, settings: { get: () => +(q.get('vol') ?? 0.6) }, i18n: { localize: (k) => t(k), format: (k, d) => t(k, d) }, pf2e: { rollItemMacro: async (uuid) => toast('game.pf2e.rollItemMacro(' + uuid + ')') } };
+  globalThis.game = { user: { get targets() { return new Set(slayer ? slayer.targets ?? [] : sniper && q.get('targets') !== '0' ? [sniper.mark] : []); } }, combat: null, settings: { get: () => +(q.get('vol') ?? 0.6) }, i18n: { localize: (k) => t(k), format: (k, d) => t(k, d) }, pf2e: { rollItemMacro: async (uuid) => toast('game.pf2e.rollItemMacro(' + uuid + ')') } };
   globalThis.fromUuid = async () => (sniper ? sniper.aimSource() : { toObject: () => ({ type: 'effect' }) });
   globalThis.foundry = { audio: { AudioHelper: { play: ({ src, volume }) => {
     const file = src.split('/').slice(2).join('/');
@@ -201,7 +212,7 @@ try {
   const aimLoose = new Map();
   function markOf(uuid) { return sniper && uuid === sniper.mark.document.uuid ? { name: sniper.mark.name, img: sniper.mark.document.texture.src } : null; }
   if (q.get('kit') && model.role === 'player') {
-    const kit = sniper ? aimed(kitOf(sniper.actor), { markOf: markOf, loose: q.get('loosed') === '1' ? kitOf(sniper.actor).aim?.effect : null }) : KIT_MODELS(art)[q.get('kit')];
+    const kit = sniper ? aimed(kitOf(sniper.actor), { markOf: markOf, loose: q.get('loosed') === '1' ? kitOf(sniper.actor).aim?.effect : null }) : slayer ? kitOf(slayer.actor) : KIT_MODELS(art)[q.get('kit')];
     if (sniper && q.get('loosed') === '1' && kit.aim?.effect) aimLoose.set('pc', kit.aim.effect);
     model = { ...model, kit, stack: (model.stack ?? []).map((s) => ({ ...s, kit: KIT_SEATS[s.id] })) };
     if (kit?.form) model.strikes = { ...model.strikes, list: model.strikes.list.map((s, i) => (i ? s : { ...s, name: kit.form.name, form: { key: 'scythe', n: kit.form.n } })) };
@@ -230,6 +241,7 @@ try {
     call: q.get('call'), callMode: q.get('callmode') ?? 'public', callFresh: q.get('still') !== '1' };
   function compose() {
     const o = { ...model, util: { ...(model.util ?? {}), open: open.drawer } };
+    if (KH.marking && o.kit?.id === 'quarry') o.kit = { ...o.kit, marking: KH.marking };
     if (o.deck && model.sk) {
       const all = finder('');
       o.deck = { ...o.deck, skills: { ...o.deck.skills, target: all.target, checks: K.checksOf(all), suggested: K.suggested(all, { mode: model.mode }) } };
@@ -249,7 +261,7 @@ try {
   }
   /* the host's side of the kits, as kits/act.mjs asks for it */
   const KH = {
-    subj: { actor: sniper?.actor ?? null }, kitPanel: null, kitBusy: false, lastRound: new Map(),
+    subj: { actor: played?.actor ?? null }, kitPanel: null, kitBusy: false, lastRound: new Map(),
     aimHold: null, aimLoose, markOf, nameOf: (tk) => tk.name, render: () => render(), heroUntil: 0, heroAt: 0,
     get model() { return model; }, get root() { return host.firstElementChild; },
     get breechOpen() { return sniper && open.drawer === 'kit' && this.kitPanel?.panel === 'ammo' ? this.kitPanel : null; },
@@ -262,13 +274,19 @@ try {
       if (!same && panel === 'ammo' && sniper) playKitSound('breech');
       render();
     },
+    marking: null,
+    get markBusy() { return !!this.marking; },
+    presentMark({ stage = null, card = null } = {}) { if (!model.kit) return null; this.marking = { at: Date.now(), stage, card }; render(); return this.marking; },
+    endMark(p) { if (p && this.marking === p) { this.marking = null; this.held = false; render(); } },
+    nameOf: (tk) => (q.get('hidden') === '1' ? '' : tk.name),
     closeKit() { if (open.drawer === 'kit') { open.drawer = null; this.kitPanel = null; this.held = false; render(); } },
     get breechBusy() { const st = this.breechOpen?.stage; return st === 'feed' || st === 'seat'; },
     held: false,
     flushHeld() { if (this.held) { this.held = false; render(); } },
   };
   if (sniper && open.drawer === 'kit' && (open.panel ?? 'ammo') === 'ammo') KH.kitPanel = { panel: 'ammo', strike: null, fresh: q.get('still') !== '1', sel: q.get('sel'), stage: q.get('stage') };
-  function refreshKit() { update({ ...model, kit: aimed(kitOf(sniper.actor), { markOf, loose: aimLoose.get('pc') ?? null }) }); }
+  if (slayer && q.get('stage')) { const g = slayer.creatures.goblin; KH.marking = { at: 0, stage: q.get('stage'), card: q.get('stage') === 'deny' ? null : { name: q.get('hidden') === '1' ? t('GLRAIL.skill.target') : g.name, img: q.get('broken') === '1' ? '/missing.webp' : g.document.texture.src } }; }
+  function refreshKit() { update({ ...model, kit: sniper ? aimed(kitOf(sniper.actor), { markOf, loose: aimLoose.get('pc') ?? null }) : kitOf(played.actor) }); }
   /* a shot on the rifle: PF2e spends the round; a deed armed is spent by the
      hit's damage (the shipped decider), once the dice have landed */
   function shoot() {
@@ -301,11 +319,12 @@ try {
       D.drive(root, S.liveOf(next), { raised: t('GLRAIL.shield.raised'), raise: t('GLRAIL.shield.raise') });
       if (S.tookHit(prev.vitals ?? prev.creature, next.vitals ?? next.creature)) D.flinch(root);
       model = next; prev = next;
-    } else if (KH.breechBusy || KH.aimHold || Date.now() < KH.heroUntil) { model = next; KH.held = true; }
+    } else if (KH.markBusy || KH.breechBusy || KH.aimHold || Date.now() < KH.heroUntil) { model = next; KH.held = true; }
     else { model = next; render(); }
     const mo = momentsOf(was, next, { fresh });
     /* as the host: a load in flight is seated by PF2e's answer, not the diff */
     if (KH.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'load' && b !== 'unload');
+    if (KH.markBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'mark');
     if (KH.aimHold && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'aim');
     if (Date.now() - KH.heroAt < 3000 && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'cut');
     if (mo.kit?.includes('loose') && next.kit?.aim?.effect) { aimLoose.set('pc', next.kit.aim.effect); next.kit.aim.loosed = true; if (!KH.held) render(); }
@@ -473,7 +492,7 @@ try {
   host.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || model.readonly && !b.matches('[data-drawer],[data-act="fold"]')) return;
     const d = b.dataset;
-    if (d.kit && sniper) { kitPress(KH, d.kit, b, e); return; }
+    if (d.kit && played) { kitPress(KH, d.kit, b, e); return; }
     if (d.kit) { const [v, p] = d.kit.split(':'); if (v === 'open') { open.drawer = 'kit'; open.panel = p; render(); return; } toast('kitPress(' + d.kit + ')'); return; }
     if (d.act === 'fold') { model = { ...model, folded: !model.folded }; render(); return; }
     if (d.act === 'close') { if (fs.open) closeFinder(); else { open.drawer = null; KH.kitPanel = null; render(); } return; }
@@ -570,6 +589,8 @@ try {
     if (e.key === 'a' && sniper) { host.querySelector('[data-kit="aim"]')?.click(); return; }
     if (e.key === 'z' && sniper) { sniper.endAim(); return; }
     if (e.key === 'r' && sniper) { KH.openKit('ammo'); return; }
+    if (e.key === 'q' && slayer) { host.querySelector('.gph-kq')?.click(); return; }
+    if (e.key === 'y' && slayer) { slayer.target((slayer.targets.length + 1) % 3); toast('targets: ' + (slayer.targets.map((x) => x.name).join(', ') || 'none')); return; }
     if (e.key === 'n') { newTurn(); return; }
     if (e.key === 'x') { endTurn(); return; }
     if (e.key === 'u') { upNext(); return; }
@@ -618,7 +639,7 @@ try {
   if (q.get('beat')) { const play = () => D.kitBeat(host, q.get('beat')); play(); if (q.get('still') !== '1') setInterval(play, 1600); }
   if (q.get('light')) { light.ensure(); light.play(host.firstElementChild, q.get('light'), { tone: q.get('tone') }); }
   if (q.get('lt')) light.seek(+q.get('lt'));
-  window.__rail = { sniper, KH, shoot, get model() { return model; }, render, update, V, D, S, K, t, openFinder, newTurn, endTurn, upNext, spendHero, recovery, gmTurn, light };
+  window.__rail = { sniper, slayer, KH, shoot, get model() { return model; }, render, update, V, D, S, K, t, openFinder, newTurn, endTurn, upNext, spendHero, recovery, gmTurn, light };
 
   if (q.get('bench') === '1') {
     const N = 60, o = compose();
