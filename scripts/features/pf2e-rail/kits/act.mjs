@@ -159,7 +159,10 @@ export function seatBreech(host, p) {
   if (!p || host.breechOpen !== p || p.stage !== "feed") return;
   D.breechHand(host.root);
   const r = D.kitBeat(host.root, "load"), wait = r?.wait ?? 0, ms = r?.ms ?? reloadMs(host);
-  for (const [id, at] of kitCues("load", { long: true })) { if (wait + at * ms > 0) setTimeout(() => playKitSound(id), wait + at * ms); else playKitSound(id); }
+  /* a breech closed or replaced before the snap is silent from then on;
+     the settle is heard once the seated breech has gone down (p.landed) */
+  const cue = (id) => { if (host.breechOpen === p || p.landed) playKitSound(id); };
+  for (const [id, at] of kitCues("load", { long: true })) { if (wait + at * ms > 0) setTimeout(() => cue(id), wait + at * ms); else cue(id); }
   breechSeated(host, wait);
 }
 
@@ -176,6 +179,7 @@ export function breechSeated(host, wait = 0) {
     if (host.breechOpen !== p) return;
     await D.sinkBreech(host.root, ms * (RELOAD.land - RELOAD.sink));
     if (host.breechOpen !== p) return;
+    p.landed = true;
     host.closeKit();
     D.kitBeat(host.root, "load");
   }, wait + ms * RELOAD.sink);

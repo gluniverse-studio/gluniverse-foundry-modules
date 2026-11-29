@@ -147,7 +147,7 @@ export function flameFrame(kind, k) {
  * effect was removed). `messages` are the latest chat messages, newest last;
  * `actorId` the character; only a message from the last `within` ms counts.
  */
-export function spendCause(messages, actorId, { now = Date.now(), within = 20000 } = {}) {
+export function spendCause(messages, actorId, { now = Date.now(), within = 20000, visible = () => true } = {}) {
   const list = Array.isArray(messages) ? messages : [];
   for (let i = list.length - 1; i >= 0; i--) {
     const m = list[i];
@@ -156,6 +156,8 @@ export function spendCause(messages, actorId, { now = Date.now(), within = 20000
     const ctx = m?.flags?.pf2e?.context;
     if (!ctx || (m?.speaker?.actor ?? m?.actor?.id) !== actorId) continue;
     if (!isFinisher(ctx)) continue;
+    /* the finisher that spent it, if this viewer may not see it, says nothing */
+    if (!visible(m)) return "gutter";
     if (ctx.type === "damage-roll") return "release";
     if (ctx.type === "attack-roll" && ["failure", "criticalFailure"].includes(ctx.outcome)) return "lost";
   }

@@ -904,7 +904,8 @@ export function kitHero(root, model, { anchor = null, burst = null, delay = 0 } 
   el.style.setProperty("--gph-hm", `${Math.round(top - mid)}px`);
   el.style.setProperty("--gph-khero", `${Math.round(ms)}ms`);
   el.style.setProperty("--gph-hwait", `${Math.round(delay)}ms`);
-  el.dataset.t0 = String(performance.now() - delay);
+  /* when the beat starts, so a redraw can seek it (carryKitHero) */
+  el.dataset.t0 = String(performance.now() + delay);
   for (const [k, v] of Object.entries(RHERO)) el.style.setProperty(`--gph-h${k}`, String(v));
   root.append(el);
   /* the slab stays on screen: a beat whose anchor sits near an edge slides

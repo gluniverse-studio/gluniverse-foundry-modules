@@ -564,8 +564,10 @@ export class RailHost {
     /* …and one still waiting to open would open on a node no longer drawn */
     else if (this.el.querySelector("[data-tooltip-text]:hover")) game.tooltip?.clearPending?.();
     this.hoverToken(null);
-    const was = this.root;
-    const heroes = was ? [...was.querySelectorAll(":scope > .gph-rhero")] : [];
+    /* a hero beat still playing is carried over, for the same character only */
+    const was = this.root, same = this.drawnSubject === this.subjectKey;
+    this.drawnSubject = this.subjectKey;
+    const heroes = was && same ? [...was.querySelectorAll(":scope > .gph-rhero")] : [];
     for (const h of heroes) h.remove();
     this.el.innerHTML = V.RAIL(this.compose(), t);
     const root = this.root;
@@ -682,7 +684,7 @@ export class RailHost {
   panacheFor(model) {
     const actor = this.subj?.actor;
     if (this.subj?.role === "gm" || !actor?.isOwner || model?.kit?.id !== "panache") return {};
-    return { panache: this.panache, kit: model.kit, t, cause: () => spendCause((game.messages?.contents?.slice(-8) ?? []).filter((m) => echoVisible(m, { userId: game.user.id, stream: this.stream })), actor.id) };
+    return { panache: this.panache, kit: model.kit, t, cause: () => spendCause(game.messages?.contents?.slice(-8) ?? [], actor.id, { visible: (m) => echoVisible(m, { userId: game.user.id, stream: this.stream }) }) };
   }
 
   /** Open a kit's panel as the drawer: `ammo`, `trophies`, `medic`, or a

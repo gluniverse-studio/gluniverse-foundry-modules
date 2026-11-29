@@ -469,7 +469,7 @@ await section("the breech: a rail drawer, one chosen row, and nothing seated tha
     ok(!out.loaded && !out.spent && out.reserve.find((r) => r.id === "ooze").qty === 4 && JSON.stringify(kitMoments(again, out)) === '["unload"]', "Unload puts the round back in the pack, and plays no shot");
   }
   const a = strip(src["act.mjs"]);
-  ok(/D\.breechHand\(host\.root\);\s*const r = D\.kitBeat\(host\.root, "load"\), wait = r\?\.wait \?\? 0, ms = r\?\.ms \?\? reloadMs\(host\);\s*for \(const \[id, at\] of kitCues\("load", \{ long: true \}\)\)/.test(a), "the seat takes the presented round before it snaps home (the rail's redraw is held while a load is in flight)");
+  ok(/D\.breechHand\(host\.root\);\s*const r = D\.kitBeat\(host\.root, "load"\), wait = r\?\.wait \?\? 0, ms = r\?\.ms \?\? reloadMs\(host\);\s*const cue = [^\n]*\n[\s\S]*?for \(const \[id, at\] of kitCues\("load", \{ long: true \}\)\)/.test(a), "the seat takes the presented round before it snaps home (the rail's redraw is held while a load is in flight)");
   ok(/const p = host\.breechOpen;\s*if \(host\.kitBusy \|\| p\?\.stage\) return null;/.test(a) && /const here = !!p && host\.breechOpen === p;/.test(a) && /if \(here\) seatBreech\(host, p\);/.test(a) && /if \(!ok\) \{ if \(here\) \{ breechStage\(host, null\); D\.breechRefused\(host\.root\); \}/.test(a), "the answer belongs to the panel that asked: it seats or backs out only that breech, and a second press waits for the first to land");
   ok(/took === false \|\| !loadedOf\(now\)\.some/.test(a) && /catch \(e\) \{ warn\("PF2e HUD \| reload line"/.test(a), "seated is what the weapon holds after PF2e's attach, and the chat line failing cannot unseat it");
   ok(/if \(this\.breechBusy && mo\.kit\?\.length\) \{ const own = this\.busyBeats\(\); mo\.kit = mo\.kit\.filter\(\(b\) => !own\.has\(b\)\); \}/.test(host) && !/breechSeated/.test(host), "a diff never seats the breech (it cannot say whose round it was): only PF2e's answer to the press does");
@@ -507,6 +507,7 @@ await section("Panache is the gauge's readout at rest and a hero beat when PF2e 
   ok(spendCause([msg(dmg)], "pc", { now }) === "release" && spendCause([msg(miss)], "pc", { now }) === "lost", "a finisher's damage is a release, its miss a loss (read from its own chat message)");
   ok(spendCause([], "pc", { now }) === "gutter" && spendCause([msg(dmg, "npc")], "pc", { now }) === "gutter" && spendCause([msg(dmg, "pc", now - 60000)], "pc", { now }) === "gutter", "no finisher of this character's, just now: the flame guttered");
   ok(spendCause([msg({ type: "saving-throw", outcome: "failure", options: ["finisher"] })], "pc", { now }) === "gutter", "the finisher toggle rides every roll while armed: only a Strike's attack or damage is the finisher");
+  ok(spendCause([msg(miss)], "pc", { now, visible: () => false }) === "gutter" && spendCause([msg(dmg, "pc", now - 5000), msg(miss)], "pc", { now, visible: (m) => m.flags.pf2e.context.type === "damage-roll" }) === "gutter", "a finisher this viewer may not see says nothing, and an older visible one never answers for it");
   /* the frame the shader is handed */
   const F = flameFrame;
   ok(F("full", 0).lit === 0 && F("full", 1).lit === 1 && F("brief", 1).lit < 1 && F("brief", 1).tall === 0, "the full flame stands up; the brief one stays low");
@@ -605,7 +606,7 @@ await section("Aim's tag and the deed: presented, filled on PF2e's answer, let g
   const a = strip(src["act.mjs"]);
   ok(/!deedSpends\(ctx\)\) return;[\s\S]{0,160}diceSettled\(message\)\.then\(async \(\) => \{[\s\S]{0,120}onDeedSpent\?\.\(actor, message\)[\s\S]{0,120}if \(writesFor\(actor\)\) await setToggle\(actor, deed\.id, false\);/.test(a), "the deed's spend is heard after the dice land, and turned off by one client");
   ok(/export function watchKits\(\{ stream = false, onDeedSpent = null \} = \{\}\) \{\s*if \(stream\) return;/.test(a) && /deedSpent\(actor, message = null\) \{\s*if \(this\.stream \|\| !actor \|\| this\.subj\?\.role === "gm" \|\| this\.subj\?\.actor\?\.id !== actor\.id\) return;/.test(host), "the hero plays on the character's own rail, never on the stream login");
-  ok(/if \(message && !echoVisible\(message, \{ userId: game\.user\.id, stream: this\.stream \}\)\) return;/.test(host) && /onDeedSpent: \(actor, message\) => host\?\.deedSpent\(actor, message\)/.test(read("scripts/features/pf2e-rail/index.mjs")) && /spendCause\(\(game\.messages[^\n]*\.filter\(\(m\) => echoVisible\(m,/.test(host), "a damage roll or a finisher this viewer may not see never decides a hero beat");
+  ok(/if \(message && !echoVisible\(message, \{ userId: game\.user\.id, stream: this\.stream \}\)\) return;/.test(host) && /onDeedSpent: \(actor, message\) => host\?\.deedSpent\(actor, message\)/.test(read("scripts/features/pf2e-rail/index.mjs")) && /spendCause\(game\.messages[^\n]*visible: \(m\) => echoVisible\(m,/.test(host), "a damage roll or a finisher this viewer may not see never decides a hero beat");
 
   /* the view */
   const lens = KV.KITBAR(KR.aimed(k1, { markOf }), t), held = KV.KITBAR(KR.aimed(k1, { markOf, hold: { stage: "present", name: "<Ogre>", img: "ogre.webp" } }), t);
@@ -940,7 +941,7 @@ await section("marking: the slot presents the target, and only PF2e's answer sta
    to, a keyframe stop off its table lands the slab off its sound, a glyph
    that ignores the form's data shows a sword for a maul, and a burst that
    is not registered and shed keeps a context and the frame budget busy. */
-await section("Reaper: the shift, the seat and the hero beat", () => {
+await section("Reaper: the shift, the seat and the hero beat", async () => {
   const css = read("styles/pf2e-rail.css"), tokens = read("styles/gl-tokens.css");
   const inc = (o, keys) => keys.every((k, i) => i === 0 || o[keys[i - 1]] < o[k]) && keys.every((k) => o[k] > 0 && o[k] <= 1);
   ok(inc(SHIFT, ["merge", "draw", "lock", "sink", "land"]), "the shift's steps land in order, inside one length");
@@ -968,7 +969,19 @@ await section("Reaper: the shift, the seat and the hero beat", () => {
   for (const sel of [".gph-rfline b", ".gph-rfrow b", ".gph-stk .gph-stn > b"]) ok(/white-space: normal/.test(rule(sel)) && !/ellipsis/.test(rule(sel)), `${sel} names a form whole: it wraps, never ends in an ellipsis`);
   ok(/width: calc\(min\(var\(--gph-hsl\), var\(--gph-hlroom/.test(rule(".gph-rhslash")) && /--gph-hlroom/.test(strip(read("scripts/features/pf2e-rail/drive.mjs"))), "the slash ends on its own cut inside the screen, never at the screen's edge");
   ok(/\.gph-rhero\[data-gl\] \.gph-rhring \{ display: none/.test(css), "the CSS ring stands in for the burst, and only where the burst did not play");
-  ok(/const heroes = was \? \[\.\.\.was\.querySelectorAll\(":scope > \.gph-rhero"\)\]/.test(read("scripts/features/pf2e-rail/host.mjs")) && /el\.dataset\.t0 = String\(performance\.now\(\) - delay\)/.test(read("scripts/features/pf2e-rail/drive.mjs")), "a redraw carries Reaper's hero beat over, sought back to where it stands");
+  ok(/const heroes = was && same \? \[\.\.\.was\.querySelectorAll\(":scope > \.gph-rhero"\)\]/.test(read("scripts/features/pf2e-rail/host.mjs")) && /el\.dataset\.t0 = String\(performance\.now\(\) \+ delay\)/.test(read("scripts/features/pf2e-rail/drive.mjs")), "a redraw carries Reaper's hero beat over, sought back to where it stands");
+  {
+    /* carried at 'now': a beat due to start in 300 ms still waits 300 ms; one
+       200 ms in resumes 200 ms in, never twice its delay off */
+    const { carryKitHero } = await import("../scripts/features/pf2e-rail/drive.mjs");
+    const now = performance.now(), got = [];
+    const el = (t0) => { const props = {}; return { dataset: { t0: String(t0) }, style: { setProperty: (k, v) => { props[k] = v; } }, props }; };
+    const due = el(now + 300), playing = el(now - 200);
+    const from = { querySelectorAll: () => [due, playing] }, to = { append: (x) => got.push(x) };
+    carryKitHero(from, to);
+    const ms = (e) => parseFloat(e.props["--gph-hwait"]);
+    ok(got.length === 2 && Math.abs(ms(due) - 300) < 40 && Math.abs(ms(playing) + 200) < 40, `a carried hero resumes where it stands (${ms(due)}, ${ms(playing)})`);
+  }
   const b = strip(src["burst.mjs"]);
   const declared = [...b.matchAll(/uniform \w+ (u\w+)/g)].map((m) => m[1]);
   for (const u of declared) ok(new RegExp(`u\\.${u}\\b`).test(b), `the burst's uniform ${u} is declared and never written`);
