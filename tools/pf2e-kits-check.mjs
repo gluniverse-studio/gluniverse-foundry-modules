@@ -392,12 +392,94 @@ await section("the breech: one drum, one feed way, and nothing seated that PF2e 
   ok(/const p = host\.breechOpen;\s*if \(host\.kitBusy \|\| p\?\.stage\) return null;/.test(a) && /const here = !!p && host\.breechOpen === p;/.test(a) && /if \(here\) seatBreech\(host, p\);/.test(a) && /if \(!ok\) \{ if \(here\) \{ breechStage\(host, null\); D\.breechRefused\(host\.root\); \}/.test(a), "the answer belongs to the panel that asked: it seats or backs out only that breech, and a second press waits for the first to land");
   ok(/took === false \|\| !loadedOf\(now\)\.some/.test(a) && /catch \(e\) \{ warn\("PF2e HUD \| reload line"/.test(a), "seated is what the weapon holds after PF2e's attach, and the chat line failing cannot unseat it");
   ok(/if \(this\.breechBusy && mo\.kit\?\.length\) mo\.kit = mo\.kit\.filter/.test(host) && !/breechSeated/.test(host), "a diff never seats the breech (it cannot say whose round it was): only PF2e's answer to the press does");
-  ok(/\} else if \(this\.breechBusy\) \{[\s\S]{0,200}this\.held = true;/.test(host) && /if \(!stage\) host\.flushHeld\?\.\(\);/.test(a), "a redraw is held while a round is in flight (its stack may be deleted under it) and drawn once it lands or backs out");
+  ok(/\} else if \(this\.breechBusy \|\| this\.aimHold\) \{[\s\S]{0,200}this\.held = true;/.test(host) && /if \(!stage\) host\.flushHeld\?\.\(\);/.test(a), "a redraw is held while a round is in flight (its stack may be deleted under it) and drawn once it lands or backs out");
   ok(/this\.model\?\.folded/.test(host.slice(host.indexOf("openBreech() {"), host.indexOf("openBreech() {") + 400)), "the open-breech key falls through while the rail is folded");
   ok(/panel\?\.dataset\.stage === "feed"/.test(drv), "a load that finds no breech presenting plays the gauge's short form (the sheet, a macro, another client)");
 });
 
 /* ══ the watcher ═══════════════════════════════════════════════════════ */
+
+await section("Aim's tag and the deed: presented, filled on PF2e's answer, let go by the shot", async () => {
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const { HOLD, HOLD_STAGES } = await import("../scripts/features/pf2e-rail/kits/hold.mjs");
+  ok(/^--gl-d-/.test(HOLD.length) && 0 < HOLD.snap && HOLD.snap < HOLD.land && HOLD.land <= 1, "Aim's steps are in order, within one motion-token length");
+  ok(["--gl-d-quick", "--gl-d-brisk", "--gl-d-swift", "--gl-d-move"].includes(HOLD.length), `Aim's answer is brief (${HOLD.length}): an instrument, nothing theatrical`);
+  ok(HOLD_STAGES.join() === "present,hold", "a press is presented, then held");
+  const css = read("styles/pf2e-rail.css");
+  const pct = (name) => [...(css.match(new RegExp(`@keyframes ${name} \\{[\\s\\S]*?\\} \\}`))?.[0] ?? "").matchAll(/(\d+)%/g)].map((m) => +m[1]);
+  const P = (x) => Math.round(x * 100);
+  ok(pct("gph-kmfill").includes(P(HOLD.snap)) && pct("gph-kmsnap").includes(P(HOLD.snap)), `the tag's slab fills and snaps at HOLD.snap (${pct("gph-kmfill")} / ${pct("gph-kmsnap")})`);
+  ok(css.includes(`.gph-kmtag { --gph-hlen: var(${HOLD.length});`) && /var\(--gph-hsnap, 0\.6\)/.test(css) && /setProperty\("--gph-hsnap", String\(HOLD\.snap\)\)/.test(read("scripts/features/pf2e-rail/drive.mjs")), "the tag's length is HOLD.length, and the drive writes its snap from the table");
+  ok(eq(kitCues("aim", { long: true }), [["hold", HOLD.snap]]) && eq(kitCues("aim"), [["aim", 0]]), "the tag snaps on the mark, heard; from the sheet the gauge clicks");
+  ok(!/gph-h(?:b|ring|plate|tick|flash)\b/.test(css) && !/\.gph-khold\b/.test(css), "no object rises for Aim (RULES §10): no plate, brackets or ring");
+  for (const s of ["draw", "hold", "loose", "deed", "cut"]) ok(existsSync(ROOT + `assets/pf2e-rail/kits/${s}.wav`) && existsSync(ROOT + `tools/fixtures/pf2e-kit-sounds/${s}.json`), `the ${s} sound ships with its recipe`);
+
+  /* the reader: SF2e's Effect: Aim and its TokenMark */
+  const aimFx = (id, uuid) => fx(id, "aim", { system: { rules: [{ key: "TokenMark", slug: "aim", ...(uuid ? { uuid } : {}) }] } });
+  const withAim = (e) => { const a = aaron(rifle([FIRE_ROUND], 0), { effects: e ? [e] : [] }); a.itemTypes.effect.forEach((x) => { x.sourceId = "Compendium.x.Item.aim"; }); return KR.kitOf(a, { loc }); };
+  const k0 = withAim(null), k1 = withAim(aimFx("e1", "Scene.s.Token.t1"));
+  ok(!k0.aim.on && !k0.aim.at && k1.aim.on && k1.aim.effect === "e1" && k1.aim.at?.uuid === "Scene.s.Token.t1", "Aim is on while Effect: Aim stands, and its mark is the token its TokenMark names");
+  const markOf = (u) => (u === "Scene.s.Token.t1" ? { name: "Ogre", img: "ogre.webp" } : null);
+  const v = KR.aimed(k1, { markOf, loose: "e1" }), w = KR.aimed(k1, { markOf, loose: "e0" });
+  ok(v.aim.at.name === "Ogre" && v.aim.at.img === "ogre.webp" && v.aim.loosed && !w.aim.loosed, "the mark's face and name are the host's to resolve; the breath is let go only for the Aim it was let go on");
+  ok(KR.aimed(KITS.panache, { markOf }) === KITS.panache && KR.aimed(k1, { hold: { stage: "present" } }).hold?.stage === "present", "only the chamber is aimed, and a press in flight rides the kit to the view");
+
+  /* the beats */
+  const shot = (k, extra = {}) => ({ ...k, loaded: undefined, remaining: 0, spent: true, aim: { ...k.aim, ...extra } });
+  const loaded = { ...k1, loaded: { name: "x", short: "x" }, remaining: 1 };
+  ok(eq(kitMoments(loaded, shot(k1)), ["fire", "loose"]), "the shot taken while aimed lets the held breath go");
+  ok(eq(kitMoments({ ...loaded, aim: { ...loaded.aim, loosed: true } }, shot(k1, { loosed: true })), ["fire"]), "a second shot on the same Aim lets nothing go");
+  ok(eq(kitMoments(k0, k1), ["aim"]) && eq(kitMoments(k1, { ...k1, aim: { ...k1.aim, effect: "e2" } }), ["aim"]) && eq(kitMoments(k1, k0), []), "a new Aim, or a new mark, settles the hold; its end is quiet");
+  const dk = (on) => ({ ...k0, deed: { ...k0.deed, on } });
+  ok(eq(kitMoments(dk(false), dk(true)), ["deed"]) && eq(kitMoments(dk(true), dk(false)), ["cut"]), "the deed armed is struck in, spent is cut");
+  ok(KR.deedSpends({ type: "damage-roll", domains: ["strike-damage"], options: ["one-shot-one-kill"] }) && !KR.deedSpends({ type: "attack-roll", domains: ["strike-attack-roll"], options: ["one-shot-one-kill"] })
+    && !KR.deedSpends({ type: "damage-roll", domains: ["strike-damage"], options: [] }) && !KR.deedSpends(null), "the deed is spent by a hit's damage carrying it, never by the attack roll or a Strike without it");
+  const a = strip(src["act.mjs"]);
+  ok(/deedSpends\(ctx\) \|\| !writesFor\(actor\)\) return;[\s\S]{0,160}diceSettled\(message\)\.then\(\(\) => setToggle\(actor, deed\.id, false\)\)/.test(a), "the deed is turned off by one client, after the dice land");
+
+  /* the view */
+  const lens = KV.KITBAR(KR.aimed(k1, { markOf }), t), held = KV.KITBAR(KR.aimed(k1, { markOf, hold: { stage: "present", name: "<Ogre>", img: "ogre.webp" } }), t);
+  ok(/class="gph-kp is-lens is-aim on"[\s\S]*?<img src="ogre\.webp"[\s\S]*?gph-kticks/.test(lens) && /class="gph-kmtag" data-hold data-stage="on"[\s\S]*?<b>Ogre<\/b>/.test(lens), "the lens holds the mark's face in its ticks and the tag names the mark while Aim stands");
+  const loosedTag = KV.KITBAR(KR.aimed(k1, { markOf, loose: "e1" }), t);
+  ok(/data-stage="loosed"[\s\S]*?<b>Ogre<\/b>/.test(loosedTag) && !/gph-kmtag/.test(KV.KITBAR(k0, t)), "the shot leaves the name in hairline; with no Aim there is no tag");
+  const hold = held.slice(held.indexOf("gph-kmtag") - 20);
+  ok(!/<button/.test(hold) && !/<img/.test(hold) && /&lt;Ogre&gt;/.test(hold) && /data-stage="present"/.test(hold), "the tag in flight names the mark, escaped, with nothing to press and no picture");
+
+  /* the press, driven */
+  const A = await import("../scripts/features/pf2e-rail/kits/act.mjs");
+  const say = console.warn; console.warn = () => {};
+  const stand = (opts = {}, targets = 1) => {
+    const sn = KIT_SNIPER(() => null, { loaded: "fire", lag: 5, ...opts });
+    globalThis.game = { settings: { get: () => 0 }, combat: null, i18n: { localize: (x) => x, format: (x) => x }, user: { targets: new Set(targets ? [sn.mark] : []) }, pf2e: { rollItemMacro: async () => null } };
+    globalThis.ui = { notifications: { info() {} } };
+    globalThis.fromUuid = async () => sn.aimSource();
+    const host = { subj: { actor: sn.actor }, root: null, kitBusy: false, aimHold: null, held: false, spent: [], denied: 0, renders: 0, stages: [],
+      get model() { return { kit: KR.kitOf(sn.actor) }; }, nameOf: (tk) => tk.name, render() { this.renders++; this.stages.push(this.aimHold?.stage ?? null); },
+      deny() { this.denied++; }, spendCtx: () => ({}), spend(cost) { this.spent.push(cost); } };
+    return { sn, host, btn: { getAttribute: () => null } };
+  };
+  try {
+    {
+      const { sn, host, btn } = stand();
+      const going = A.kitPress(host, "aim", btn, {});
+      ok(host.aimHold?.stage === "present" && host.stages[0] === "present" && !KR.kitOf(sn.actor).aim.on, "a press presents the hold before PF2e has answered, and marks nothing");
+      await going;
+      const k = KR.kitOf(sn.actor);
+      ok(k.aim.on && k.aim.at?.uuid === sn.mark.document.uuid && host.aimHold?.stage === "hold" && host.spent.join() === "1", "PF2e's answer settles the hold on the creature targeted, and Aim's action is spent");
+    }
+    {
+      const { host, btn } = stand({}, 0);
+      await A.kitPress(host, "aim", btn, {});
+      ok(host.denied === 1 && !host.aimHold && !host.spent.length, "no target, or several: nothing rises, the press is denied");
+    }
+    {
+      const { sn, host, btn } = stand({ failAim: true });
+      await A.kitPress(host, "aim", btn, {});
+      ok(host.denied === 1 && !host.spent.length && !KR.kitOf(sn.actor).aim.on, "PF2e marks nothing: the hold backs off, no action spent");
+    }
+  } finally { console.warn = say; }
+  ok(/if \(this\.aimHold && mo\.kit\?\.length\) mo\.kit = mo\.kit\.filter\(\(b\) => b !== "aim"\)/.test(host), "a diff never settles the hold: only PF2e's answer to the press does");
+});
 
 await section("Panache follows bravado and finishers, on one client, after the dice", () => {
   const a = strip(src["act.mjs"]);

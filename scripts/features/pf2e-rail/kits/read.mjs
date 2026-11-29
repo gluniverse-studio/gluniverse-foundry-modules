@@ -214,7 +214,16 @@ function chamber(actor, at = null) {
   const aim = bySlug(actor, "aim");
   if (aim) {
     const first = toggleOf(actor, "sniper-first-mark-strike");
-    m.aim = { id: aim.id, cost: costOf(aim) ?? 1, on: !!effectFrom(actor, aim), ...(first ? { mark: { id: toggleId(first, "sniper-first-mark-strike"), on: !!first.checked && first.enabled !== false } } : {}) };
+    /* SF2e's Effect: Aim marks one creature (`target:mark:aim`): its
+       TokenMark names the token, which the host resolves to a face and a
+       name it may say (kits/hold.mjs). Aim takes a target, so a mark
+       with no token is still a mark, drawn faceless. */
+    const fx = effectFrom(actor, aim);
+    const tm = list(fx?.system?.rules).find((r) => r?.key === "TokenMark" && (r.slug === "aim" || !r.slug));
+    m.aim = {
+      id: aim.id, cost: costOf(aim) ?? 1, on: !!fx, ...(fx ? { effect: fx.id, ...(tm?.uuid ? { at: { uuid: tm.uuid } } : {}) } : {}),
+      ...(first ? { mark: { id: toggleId(first, "sniper-first-mark-strike"), on: !!first.checked && first.enabled !== false } } : {}),
+    };
   }
   const deed = toggleOf(actor, "one-shot-one-kill");
   if (deed && !deed.alwaysActive) m.deed = { id: toggleId(deed, "one-shot-one-kill"), label: word(deed.label) ?? "One Shot, One Kill", on: !!deed.checked };
@@ -335,6 +344,29 @@ export function kitOf(actor, ctx = {}) {
     return m;
   }
   return null;
+}
+
+/** The chamber as the gauge draws it: Aim's mark resolved to the face and
+ *  name this viewer may see (`markOf(uuid)`, the host's), whether the
+ *  breath on it was let go by a shot (`loose`, the host's per-effect
+ *  memory), and the press in flight on Aim's tag
+ *  (`hold`, kits/hold.mjs). Any other kit is handed back as it is. */
+export function aimed(kit, { markOf = null, loose = null, hold = null } = {}) {
+  if (kit?.id !== "chamber" || !kit.aim) return kit;
+  const aim = { ...kit.aim };
+  if (aim.on && aim.at?.uuid && markOf) { const m = markOf(aim.at.uuid); if (m) aim.at = { ...aim.at, ...(m.name ? { name: m.name } : {}), ...(m.img ? { img: m.img } : {}) }; }
+  if (aim.on && loose && loose === aim.effect) aim.loosed = true;
+  return { ...kit, aim, ...(hold ? { hold } : {}) };
+}
+
+/** Whether a chat message spends One Shot, One Kill: the damage of a Strike
+ *  that carried the deed's option. Damage is rolled only for a Strike that
+ *  hit, and the deed is "your first successful Strike" (Guns & Gears); PF2e
+ *  leaves the toggle on, so the kit turns it off once the dice have landed.
+ *  `ctx` is the message's `flags.pf2e.context`. */
+export function deedSpends(ctx) {
+  if (!ctx || ctx.type !== "damage-roll" || !list(ctx.domains).includes("strike-damage")) return false;
+  return list(ctx.options).includes("one-shot-one-kill");
 }
 
 /** What a seat says about a kit: one glyph, lit or not, and the word for

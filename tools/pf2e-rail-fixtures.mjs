@@ -571,7 +571,7 @@ export const KIT_SEATS = { kyra: { id: "monk", tone: "green", on: true, word: "T
    the kits check drives the same object. `lag` is how long PF2e takes to
    answer, `fail` makes it refuse (the load must back out), `changed` is
    called after every change, as Foundry's update hooks would. */
-export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, loaded = "fire", changed = () => {} } = {}) {
+export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, failAim = false, aimed = false, armed = false, loaded = "fire", changed = () => {} } = {}) {
   const wait = () => (lag > 0 ? new Promise((r) => setTimeout(r, lag)) : Promise.resolve());
   const stack = (id, name, icon, quantity) => ({ id, name, type: "ammo", img: AMMO(art, icon), quantity, system: {} });
   const ammo = [
@@ -597,8 +597,17 @@ export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, loaded = "
     },
   };
   const effects = [];
+  /* the creature Aim is taken at: a token PF2e's TokenMark names */
+  const mark = { id: "ogre", name: "Ogre Warrior", actor: { id: "ogre", name: "Ogre Warrior", img: art("iconics/Ulka.webp") }, document: { uuid: "Scene.s.Token.ogre", texture: { src: art("iconics/Ulka.webp") } } };
+  let fxn = 0;
+  /* SF2e's Effect: Aim, as the compendium hands it over: its TokenMark open */
+  const aimEffect = (uuid = null) => {
+    const e = { id: `aimfx${++fxn}`, type: "effect", name: "Effect: Aim", slug: "aim", sourceId: "Compendium.x.Item.aim", system: { rules: [{ key: "TokenMark", slug: "aim", ...(uuid ? { uuid } : {}) }] }, flags: {},
+      delete: async () => { await wait(); effects.splice(effects.indexOf(e), 1); changed(); } };
+    return e;
+  };
   const aim = { id: "aim", slug: "aim", name: "Aim", type: "action", uuid: "Actor.pc.Item.aim", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, selfEffect: { uuid: "Compendium.x.Item.aim", name: "Aim" } }, flags: {} };
-  const deed = { itemId: "deed", label: "One Shot, One Kill", checked: false };
+  const deed = { itemId: "deed", label: "One Shot, One Kill", checked: !!armed };
   const strike = {
     type: "strike", ready: true, item: weapon,
     get ammunition() { const n = subs.reduce((a, s) => a + s.quantity, 0); return { compatible: ammo.map((a) => ({ id: a.id })), loaded: subs.map((s) => ({ id: s.id, name: s.name, img: s.img, quantity: s.quantity, max: 1 })), capacity: 1, remaining: 1 - n }; },
@@ -610,14 +619,25 @@ export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, loaded = "
     synthetics: { toggles: { "strike-damage": { "one-shot-one-kill": deed } } },
     system: { actions: [strike], resources: {} },
     toggleRollOption: async (domain, option, itemId, on) => { deed.checked = !!on; changed(); },
-    createEmbeddedDocuments: async (type, data) => { effects.push({ id: "aimfx", type: "effect", slug: "aim", sourceId: "Compendium.x.Item.aim", system: { rules: [] }, flags: {} }); changed(); return [effects.at(-1)]; },
+    createEmbeddedDocuments: async (type, data) => {
+      await wait();
+      if (state.failAim) return [];
+      const e = aimEffect(data?.[0]?.system?.rules?.find?.((r) => r.key === "TokenMark")?.uuid ?? null);
+      effects.push(e); changed(); return [e];
+    },
     getActiveTokens: () => [],
   };
   const state = {
-    actor, weapon, ammo, subs, fail,
-    /** PF2e spends the round on the Strike: it stays attached at quantity 0. */
-    fire() { const s = subs.find((x) => x.quantity > 0); if (!s) return false; s.quantity -= 1; effects.length = 0; changed(); return true; },
+    actor, weapon, ammo, subs, fail, failAim, mark, deed,
+    /** PF2e spends the round on the Strike: it stays attached at quantity 0.
+     *  Aim stands (SF2e: until the operative's next turn). */
+    fire() { const s = subs.find((x) => x.quantity > 0); if (!s) return false; s.quantity -= 1; changed(); return true; },
+    /** The operative's next turn: SF2e ends Effect: Aim. */
+    endAim() { if (!effects.length) return false; effects.length = 0; changed(); return true; },
+    /** The effect as the compendium hands it to fromUuid. */
+    aimSource: () => ({ toObject: () => ({ type: "effect", name: "Effect: Aim", system: { slug: "aim", rules: [{ key: "TokenMark", slug: "aim" }] } }) }),
   };
+  if (aimed) effects.push(aimEffect(mark.document.uuid));
   const first = ammo.find((a) => a.id === loaded);
   if (first) { first.quantity -= 1; subs.push(sub(first, 1)); }
   return state;

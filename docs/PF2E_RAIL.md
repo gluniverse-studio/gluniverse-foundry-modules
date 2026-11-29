@@ -427,7 +427,7 @@ is keyed on the mechanic, never on a character: the first test in
 
 | Kit | What PF2e tracks | What the kit adds | Presses |
 |---|---|---|---|
-| chamber | the weapon's ammunition sub-items, `strike.ammunition` | nothing | the breech: bring a round to the feed way (`pick`), load it (`weapon.attach`), unload (`detach`); Aim (the action and its self effect), the deed toggle |
+| chamber | the weapon's ammunition sub-items, `strike.ammunition`; SF2e's Effect: Aim and its TokenMark | whether a shot let Aim's breath go (host memory) | the breech: bring a round to the feed way (`pick`), load it (`weapon.attach`), unload (`detach`); Aim (the action and its self effect, on the one target), the deed toggle (spent by the watcher) |
 | panache | `effect-panache`, the `all:finisher` toggle | Panache from bravado, spent by a finisher (the watcher) | the flame, the finisher chips |
 | ikons | the `divine-spark` toggle's suboptions, Shift Immanence's frequency | nothing | a spark move (uses Shift Immanence), each ikon's transcendence |
 | quarry | the slayer's actions and the playtest toggles | the quarry effect (`ph.quarry` flag + PF2e's TokenMark `quarry`) | mark/unmark, the trophy case, the arsenal choice |
@@ -503,6 +503,37 @@ shade bands over them. While a load is in flight the rail's redraw is held
 (`breechBusy`), so the chamber's seat is handed the presented round in place
 (`D.breechHand`) before the bolt drives it home. To see it:
 `?kit=chamber&drawer=kit&panel=ammo` (`&bright=1` a parchment map).
+
+**Aim and One Shot, One Kill are an instrument** (draft, 2026-11-30;
+`kits/hold.mjs`, `kits/view.mjs` LENS, AIMTAG, DEED). SF2e's Aim (`aim`, its
+self effect "Effect: Aim") marks one creature until the operative's next
+turn (`target:mark:aim`); the reader takes the mark from the effect's
+TokenMark (`aim.at.uuid`), and the host resolves it to the face and the name
+this viewer may say (`markOf`, `kits/read.mjs` `aimed`). No object rises
+(the owner's rule: a kit is a HUD instrument, built from the rail's parts).
+The lens holds the mark's face in four tone ticks, and a tag hangs on the
+gauge's top edge, AIM and the name, cut on the 115° cut, a tone slab while
+the aim is held.
+
+| Step | What starts it | What plays | Sound |
+|---|---|---|---|
+| present | a press on the lens, one creature targeted | the tag comes up in hairline with the name, a tone line runs under it | `draw` |
+| hold | PF2e's answer to that press (Effect: Aim is on) | the slab wipes in from the left and snaps (`HOLD.snap`), the lens takes the face | `hold` |
+| refused | no target, several, or no effect | the press is denied; a tag in flight shakes, says No mark, goes | `loose` |
+| loose | the round is fired while aimed (once per Aim) | the slab drains, the lens's ticks spring off; the name stays, in hairline, until SF2e ends the effect | `loose` |
+| deed | One Shot, One Kill armed | its slab is struck into the press | `deed` |
+| cut | the deed goes off (spent by a hit, or put away) | a hairline crosses it on the cut and its top slides off | `cut` |
+
+Aim's benefit is not spent by a shot (it lasts until the next turn), so only
+the breath is: whether one was let go is the host's memory per effect
+(`aimLoose`), never stored. The press presents and PF2e's answer commits, as
+the breech's: a diff never fills the tag (`aimHold` filters the `aim` beat,
+and the rail's redraw is held while a press is in flight). PF2e leaves the
+deed's toggle on, so the watcher turns it off after the dice of a Strike's
+damage that carried `one-shot-one-kill` (`deedSpends`), on one client. To
+see it: `?kit=chamber`, A aims, B fires, Z ends the Aim (the next turn),
+`&aimed=1&deed=1&loosed=1` for stills, `&hold=present` for the press in
+flight, `&targets=0`, `&failaim=1`, `&dice=` (ms before the deed is spent).
 
 **A weapon under PF2e's own ammunition** (it has `system.ammo.capacity`) reloads
 through the chamber's panel even while PF2e Ranged Combat runs, since PF2e's

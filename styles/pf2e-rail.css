@@ -1988,9 +1988,73 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kpat li.is-immune { opacity: 0.6; }
 .gph-kpat li.is-immune em { color: var(--gph-faint); }
 
+/* ── Aim's tag (kits/hold.mjs, kits/view.mjs AIMTAG) ── a tag hung on the
+   gauge's top edge over the lens, as the turn bar hangs off the strikes:
+   AIM and the mark's name, cut at its right end on the 115° cut. A tone
+   slab while the aim is held; hairline while a press waits on PF2e
+   (`present`, a tone line travelling under it) and once the shot has let the
+   breath go (`loosed`). On PF2e's answer (`hold`) the slab wipes in from
+   the left and snaps at `--gph-hsnap` of `--gph-hlen` (kits/hold.mjs HOLD:
+   60% is its snap; the kits check holds the two together). */
+.gph-kholdw { position: absolute; left: 3px; bottom: calc(100% + 32px); z-index: 6; pointer-events: none; max-width: calc(var(--gph-vw) - 6px);
+  --gph-kt-soft: color-mix(in srgb, var(--gph-kt) 22%, transparent); --gph-kt-line: color-mix(in srgb, var(--gph-kt) 55%, transparent); }
+.gph-kmtag { --gph-hlen: var(--gl-d-move); position: relative; display: flex; align-items: center; gap: 6px; height: 18px; padding: 0 14px 0 6px; overflow: hidden;
+  background: var(--gph-ink-1); box-shadow: inset 0 0 0 1px var(--gph-kt-line); clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 100%, 0 100%); }
+.gph-kmtag::before { content: ""; position: absolute; inset: 0; background: var(--gph-kt); transform-origin: 0 50%; transform: scaleX(0); }
+.gph-kmtag::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--gph-kt) 40% 60%, transparent); opacity: 0; }
+.gph-kmtag > * { position: relative; font-style: normal; white-space: nowrap; font-size: var(--gl-is-t-meta); text-transform: uppercase; transition: color var(--gl-d-tap) var(--gl-ease); }
+.gph-kmtag > span { font-weight: 800; letter-spacing: 0.14em; color: var(--gph-kt); }
+.gph-kmtag > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; letter-spacing: 0.08em; color: var(--gph-text); }
+.gph-kmtag > em { display: none; font-weight: 800; letter-spacing: 0.14em; color: var(--gph-red); }
+/* held: the slab, its words on it */
+.gph-kmtag[data-stage="on"]::before { transform: none; }
+.gph-kmtag[data-stage="on"] > * { color: var(--gph-on-slab); }
+/* loosed: hairline again, the name kept, dimmer */
+.gph-kmtag[data-stage="loosed"] { box-shadow: inset 0 0 0 1px var(--gph-line-2); }
+.gph-kmtag[data-stage="loosed"] > :is(span, b) { color: var(--gph-dim); }
+/* presented: it comes up off the gauge and a tone line runs under it */
+.gph-kmtag[data-stage="present"] { animation: gph-kmup var(--gl-d-quick) var(--gl-ease) both; }
+@keyframes gph-kmup { from { opacity: 0; transform: translate3d(0, 6px, 0); } }
+.gph-kmtag[data-stage="present"]::after { animation: gph-kmrun var(--gl-d-glide) var(--gl-ease-inout) infinite; }
+@keyframes gph-kmrun { 0% { opacity: 1; transform: translate3d(-100%, 0, 0); } 100% { opacity: 1; transform: translate3d(100%, 0, 0); } }
+/* PF2e's answer: the slab wipes in and snaps; its words turn onto it */
+.gph-kmtag[data-stage="hold"]::before { animation: gph-kmfill var(--gph-hlen) linear both; }
+@keyframes gph-kmfill { 0% { transform: scaleX(0); animation-timing-function: var(--gl-ease-sharp); } 60%, 100% { transform: none; } }
+.gph-kmtag[data-stage="hold"] { animation: gph-kmsnap var(--gph-hlen) linear both; }
+@keyframes gph-kmsnap { 0%, 58% { transform: none; } 60% { transform: translate3d(0, -2px, 0); animation-timing-function: var(--gl-ease); } 100% { transform: none; } }
+.gph-kmtag[data-stage="hold"] > * { color: var(--gph-on-slab); transition-delay: calc(var(--gph-hlen) * var(--gph-hsnap, 0.6) * 0.75); }
+/* refused: it shakes once, says so, and goes */
+.gph-kmtag.is-refused { animation: gph-kmno var(--gl-d-move) var(--gl-ease) forwards; }
+.gph-kmtag.is-refused > :is(span, b) { display: none; }
+.gph-kmtag.is-refused > em { display: inline; }
+@keyframes gph-kmno { 0% { transform: translate3d(-4px, 0, 0); } 15% { transform: translate3d(3px, 0, 0); } 30% { transform: none; opacity: 1; } 100% { opacity: 0; } }
+
+/* Aim's lens on the gauge while the mark stands: the face, held in four
+   corner ticks in the tone. The shot lets the breath go: the ticks spring
+   off (`is-loose`) and stay gone (`is-loosed`), the face dims. */
+.gph-kp.is-aim.on { background: var(--gph-ink-0); box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+.gph-kmark { display: grid; place-items: center; width: 18px; height: 18px; overflow: hidden; clip-path: var(--gph-clip-xs); transition: opacity var(--gl-d-move) var(--gl-ease), filter var(--gl-d-move) var(--gl-ease); }
+.gph-kmark img { width: 18px; height: 18px; object-fit: cover; }
+.gph-kmark .gph-ic { color: var(--gph-kt); }
+.gph-kticks { position: absolute; inset: 2px; pointer-events: none;
+  background:
+    linear-gradient(var(--gph-kt) 0 0) 0 0 / 5px 2px no-repeat, linear-gradient(var(--gph-kt) 0 0) 0 0 / 2px 5px no-repeat,
+    linear-gradient(var(--gph-kt) 0 0) 100% 0 / 5px 2px no-repeat, linear-gradient(var(--gph-kt) 0 0) 100% 0 / 2px 5px no-repeat,
+    linear-gradient(var(--gph-kt) 0 0) 0 100% / 5px 2px no-repeat, linear-gradient(var(--gph-kt) 0 0) 0 100% / 2px 5px no-repeat,
+    linear-gradient(var(--gph-kt) 0 0) 100% 100% / 5px 2px no-repeat, linear-gradient(var(--gph-kt) 0 0) 100% 100% / 2px 5px no-repeat; }
+.gph-kp.is-aim.is-loosed .gph-kticks { opacity: 0; }
+.gph-kp.is-aim.is-loosed .gph-kmark { opacity: 0.55; filter: grayscale(0.5); }
+.gph-kp.is-aim.is-loosed { box-shadow: inset 0 0 0 1px var(--gph-line-2); }
+
+/* One Shot, One Kill: one slab topped on the cut. Armed, the press is the
+   tone and the slab is struck into it; idle or spent, a hollow outline. */
+.gph-kdeed { width: 16px; height: 16px; overflow: visible; }
+.gph-kdeed .gph-kd-cut { opacity: 0; stroke-width: 1.2; }
+.gph-kp.is-deed.on .gph-kdeed :is(.gph-kd-top, .gph-kd-bot) { fill: currentColor; }
+
 /* ── the beats (kits/moments.mjs) ── each plays once on the gauge. */
 .gph-kit::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; }
-.gph-kit:is(.is-load, .is-aim, .is-ignite, .is-spark, .is-mark, .is-stance, .is-flurry, .is-morph)::after {
+.gph-kit:is(.is-load, .is-aim, .is-deed, .is-ignite, .is-spark, .is-mark, .is-stance, .is-flurry, .is-morph)::after {
   background: linear-gradient(90deg, transparent 0, var(--gph-kt-soft) 40%, color-mix(in srgb, var(--gph-kt) 45%, transparent) 55%, transparent 75%);
   animation: gph-ksweep var(--gl-d-reveal) var(--gl-ease) both; }
 @keyframes gph-ksweep { from { opacity: 1; translate: -100% 0; } to { opacity: 1; translate: 100% 0; } }
@@ -2013,8 +2077,26 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 /* while a load stands on the breech the gauge says nothing of the round:
    the slot takes its name when the breech lands, not when PF2e answers */
 .gph:has(.gph-breech[data-stage]) .gph-kslot > * { opacity: 0; animation: none; }
-.gph-kit.is-aim .is-lens { animation: gph-kfocus var(--gl-d-move) var(--gl-ease) both; }
-@keyframes gph-kfocus { 0% { scale: 1.6; opacity: 0.2; } 100% { scale: 1; opacity: 1; } }
+.gph-kit.is-aim .is-lens.is-aim { animation: gph-kfocus var(--gl-d-quick) var(--gl-ease-sharp) both; }
+@keyframes gph-kfocus { 0% { scale: 1.25; opacity: 0.4; } 100% { scale: 1; opacity: 1; } }
+/* the held breath let go by the shot: the lens's ticks spring off its corners.
+   The lens is already drawn loosed (ticks hidden); the keyframe starts from
+   them, so a class taken off early leaves the right end state. */
+.gph-kit.is-loose .is-aim .gph-kticks { animation: gph-kloose var(--gl-d-move) var(--gl-exit) both; }
+.gph-kit.is-loose + .gph-kholdw .gph-kmtag::before { transform-origin: 100% 50%; animation: gph-kmdrain var(--gl-d-swift) var(--gl-exit) both; }
+@keyframes gph-kmdrain { from { transform: none; } to { transform: scaleX(0); } }
+@keyframes gph-kloose { from { opacity: 1; scale: 1; } to { opacity: 0; scale: 1.9; } }
+/* the deed armed: the slab is struck down into the press */
+.gph-kit.is-deed .is-deed .gph-kdeed { animation: gph-kstrike var(--gl-d-swift) var(--gl-ease-sharp) both; }
+@keyframes gph-kstrike { 0% { translate: 0 -8px; opacity: 0; } 55% { translate: 0 1px; scale: 1.15 0.86; opacity: 1; } 100% { translate: 0 0; scale: 1; } }
+/* the deed spent: a hairline crosses it on the cut and its top slides off
+   along the line; what is left goes hollow */
+.gph-kit.is-cut .is-deed .gph-kd-cut { animation: gph-kdline var(--gl-d-move) var(--gl-ease) both; }
+@keyframes gph-kdline { 0% { opacity: 0; stroke-dasharray: 11; stroke-dashoffset: 11; } 30% { opacity: 1; stroke-dashoffset: 0; } 100% { opacity: 0; stroke-dasharray: 11; stroke-dashoffset: 0; } }
+.gph-kit.is-cut .is-deed .gph-kd-top { animation: gph-kdtop var(--gl-d-move) var(--gl-exit) both; }
+@keyframes gph-kdtop { 0%, 30% { fill: var(--gph-kt); translate: 0 0; opacity: 1; } 100% { fill: var(--gph-kt); translate: 5px -2.4px; opacity: 0; } }
+.gph-kit.is-cut .is-deed .gph-kd-bot { animation: gph-kdbot var(--gl-d-move) var(--gl-ease) both; }
+@keyframes gph-kdbot { 0%, 30% { fill: var(--gph-kt); } 100% { fill: transparent; } }
 .gph-kit.is-ignite .is-flame { animation: gph-kcatch var(--gl-d-move) var(--gl-ease) both; }
 @keyframes gph-kcatch { 0% { scale: 0.85; filter: brightness(2.2); } 45% { scale: 1.12; } 100% { scale: 1; filter: none; } }
 .gph-kit.is-spend .is-flame { animation: gph-kcut var(--gl-d-move) var(--gl-exit) both; }

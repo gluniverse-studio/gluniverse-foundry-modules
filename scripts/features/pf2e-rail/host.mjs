@@ -54,7 +54,7 @@ import { SCALE_HOOK, SETTINGS as SCALE_SETTINGS } from "../pf2e-scale/const.mjs"
 import { metagame } from "../pf2e-odds/observe.mjs";
 import { kitPress, playKitSound } from "./kits/act.mjs";
 import { KITPANEL } from "./kits/view.mjs";
-import { chamberOf, formsOf } from "./kits/read.mjs";
+import { aimed, chamberOf, formsOf } from "./kits/read.mjs";
 
 /** PF2e Ranged Combat is running and offers its Reload action. */
 const rangedCombat = () => !!(game.modules.get("pf2e-ranged-combat")?.active && typeof game.pf2eRangedCombat?.reload === "function");
@@ -129,6 +129,10 @@ export class RailHost {
     this.kitPanel = null;
     this.lastRound = new Map();
     this.kitBusy = false;
+    /* Aim in flight (kits/hold.mjs), and the Aim effect whose held breath
+       a shot let go, by actor id (never stored) */
+    this.aimHold = null;
+    this.aimLoose = new Map();
     this.peek = null;
     this.fs = { open: false, query: "", sel: 0, settled: false };
     /* a check the GM calls for (calls.mjs): the GM's DC, how the roll is
@@ -441,6 +445,7 @@ export class RailHost {
     if (!subj) { this.clear(); return; }
     const model = await this.readNow(subj);
     if (gen !== this.gen || !this.el) return;
+    if (model.kit) model.kit = aimed(model.kit, { markOf: (u) => this.markOf(u), loose: this.aimLoose.get(subj.actor?.id) ?? null });
     const key = `${subj.role}:${subj.actor?.uuid ?? ""}`;
     this.subj = subj;
     if (key !== this.subjectKey) {
@@ -460,6 +465,10 @@ export class RailHost {
          that press (kits/act.mjs), never by a diff that cannot say whose
          round it was; the gauge's beat plays when the breech lands */
       if (this.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "load" && b !== "unload");
+      /* an Aim in flight is settled by PF2e's answer to that press too */
+      if (this.aimHold && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "aim");
+      /* the shot let the held breath go: remembered for this Aim only */
+      if (mo.kit?.includes("loose") && model.kit?.aim?.effect) { this.aimLoose.set(subj.actor?.id, model.kit.aim.effect); model.kit.aim.loosed = true; if (!this.held && this.model === model) this.render(); }
       playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound });
     }
     this.fresh = false;
@@ -490,6 +499,7 @@ export class RailHost {
     if (call) { o.call = { ...call, fresh: this.calls.fresh === call.id }; this.calls.fresh = null; }
     const out = this.subj?.role === "gm" ? this.outNow() : null;
     if (out) o.calling = { name: out.name, n: out.n, of: out.of };
+    if (this.aimHold && o.kit) o.kit = aimed(o.kit, { hold: this.aimHold });
     if (this.fs.open && m.sk) o.overlay = V.FINDER(this.finder(), t);
     else if (this.open.drawer) { const d = this.drawer(this.open.drawer); if (d) o.overlay = V.DRAWER(d); }
     return o;
@@ -547,7 +557,7 @@ export class RailHost {
       D.drive(root, S.liveOf(next), { raised: t("GLRAIL.shield.raised"), raise: t("GLRAIL.shield.raise") });
       if (S.tookHit(this.prev.vitals ?? this.prev.creature, next.vitals ?? next.creature)) D.flinch(root);
       this.model = this.prev = next;
-    } else if (this.breechBusy) {
+    } else if (this.breechBusy || this.aimHold) {
       /* a load in flight keeps its breech: the cartridge on its way to the
          chamber may be the last of its stack, which PF2e is deleting */
       this.model = next; this.held = true;
@@ -641,6 +651,15 @@ export class RailHost {
 
   /** A beat played from a press rather than a change of state (Flurry). */
   beat(name) { D.kitBeat(this.root, name); }
+
+  /** Aim's mark as this viewer may see it: the token's art and its name as
+   *  this viewer may say it, or null. */
+  markOf(uuid) {
+    try {
+      const doc = fromUuidSync(uuid);
+      return doc ? { name: nameFor(doc, doc.actor), img: doc.texture?.src ?? doc.actor?.img ?? null } : null;
+    } catch { return null; }
+  }
 
   /** A token's name as this viewer may say it. */
   nameOf(tk) { try { return nameFor(tk.document ?? tk, tk.actor); } catch { return ""; } }

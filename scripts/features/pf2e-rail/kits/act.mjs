@@ -25,9 +25,10 @@
  */
 import { SUITE_ID, warn } from "../../../core/const.mjs";
 import { diceSettled } from "../../../core/dice-wait.mjs";
-import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, formCopies, formOfSource, formPatch, formsOf, kitOf } from "./read.mjs";
+import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, deedSpends, formCopies, formOfSource, formPatch, formsOf, kitOf } from "./read.mjs";
 import { KIT_LEVELS, KIT_SOUNDS } from "./moments.mjs";
 import { RELOAD } from "./breech.mjs";
+import { HOLD } from "./hold.mjs";
 import * as D from "../drive.mjs";
 
 export const PANACHE_UUID = "Compendium.pf2e.feat-effects.Item.uBJsxCzNhje8m8jj";
@@ -60,15 +61,19 @@ export async function useItem(item, event) {
 }
 
 /** Apply the self effect an action names, unless the character has it. */
-export async function applySelfEffect(actor, item) {
+export async function applySelfEffect(actor, item, { renew = false, mark = null } = {}) {
   const uuid = item?.system?.selfEffect?.uuid;
   if (!uuid) return null;
   const had = list(actor.itemTypes?.effect).find((e) => (e.sourceId ?? e._stats?.compendiumSource) === uuid);
-  if (had) return had;
+  /* Aim marks one creature at a time: a new Aim replaces the old mark */
+  if (had && !renew) return had;
+  if (had) await had.delete();
   const src = await fromUuid(uuid);
   if (!src) return null;
   const data = src.toObject();
   delete data._id;
+  /* a TokenMark the effect leaves open names the creature aimed at */
+  if (mark) for (const r of list(data.system?.rules)) if (r?.key === "TokenMark" && !r.uuid) r.uuid = mark;
   return (await actor.createEmbeddedDocuments("Item", [data]))?.[0] ?? null;
 }
 
@@ -164,6 +169,63 @@ export function breechSeated(host, wait = 0) {
     host.closeKit();
     D.kitBeat(host.root, "load");
   }, wait + ms * RELOAD.sink);
+}
+
+/* ── Aim's tag (kits/hold.mjs) ─────────────────────────────────────
+   Aim in flight. `host.aimHold` is the press's own state ({ stage, name,
+   img, fresh }), drawn on the gauge by the view (kits/read.mjs aimed),
+   and the rail's redraw is held while it stands (as the breech's). */
+
+const holdMs = (host) => D.token(host.root, HOLD.length, HOLD.fallback);
+
+/** Aim at the one targeted creature: the tag stands presented, with the
+ *  mark's name, while PF2e is asked; it fills only on PF2e's answer (the
+ *  effect is on the character), and shakes off if there is none.
+ *  Aiming again, at a new mark, replaces the effect (one mark at a time). */
+async function takeAim(host, actor, k, event, ctx, deny) {
+  const item = actor.items.get(k?.aim?.id);
+  if (!item || host.kitBusy || host.aimHold) return deny();
+  const targets = [...(game.user.targets ?? [])].filter((tk) => tk.actor && tk.actor !== actor);
+  if (targets.length !== 1) { ui.notifications?.info(t("GLRAIL.kit.chamber.needTarget")); return deny(); }
+  const tk = targets[0];
+  const hold = { stage: "present", name: host.nameOf(tk), img: tk.document?.texture?.src ?? tk.actor?.img ?? null, fresh: true };
+  host.aimHold = hold;
+  host.render();
+  hold.fresh = false;
+  playKitSound("draw");
+  host.kitBusy = true;
+  let fx = null;
+  try {
+    await useItem(item, event);
+    fx = await applySelfEffect(actor, item, { renew: true, mark: tk.document?.uuid ?? null });
+  } catch (e) { warn("PF2e HUD | aim", e); } finally { host.kitBusy = false; }
+  if (host.aimHold !== hold) return null;
+  if (!fx) { refuseHold(host, hold); return deny(); }
+  commitHold(host, hold);
+  return host.spend(k.aim.cost, false, ctx);
+}
+
+/** PF2e has the mark: the tag's slab wipes in and snaps, and the lens takes
+ *  the face. Timers, never frames (a background tab starves them). */
+export function commitHold(host, hold) {
+  if (host.aimHold !== hold) return;
+  const ms = holdMs(host);
+  D.kitBeat(host.root, "aim");
+  hold.stage = "hold";
+  setTimeout(() => { if (host.aimHold === hold) playKitSound("hold"); }, ms * HOLD.snap);
+  setTimeout(() => {
+    if (host.aimHold !== hold) return;
+    host.aimHold = null;
+    host.held = false;
+    host.render();
+    D.kitBeat(host.root, "aim");
+  }, ms * HOLD.land);
+}
+
+/** PF2e put nothing on the character: the tag shakes off, heard. */
+export function refuseHold(host, hold) {
+  playKitSound("loose");
+  D.holdRefused(host.root).then(() => { if (host.aimHold !== hold) return; host.aimHold = null; host.held = false; host.render(); });
 }
 
 /* ── Panache ────────────────────────────────────────────────────── */
@@ -278,13 +340,7 @@ export async function kitPress(host, verb, button, event) {
     try { for (const s of loadedOf(weapon)) await s.detach({ skipConfirm: true }); } finally { host.kitBusy = false; }
     return null;
   }
-  if (v === "aim") {
-    const item = actor.items.get(k?.aim?.id);
-    if (!item) return deny();
-    await useItem(item, event);
-    await applySelfEffect(actor, item);
-    return host.spend(k.aim.cost, false, ctx);
-  }
+  if (v === "aim") return takeAim(host, actor, k, event, ctx, deny);
   if (v === "panache") return setPanache(actor, !k?.on);
   if (v === "spark") {
     if (!k || k.id !== "ikons") return deny();
@@ -380,6 +436,15 @@ const traitsOfMessage = (m) => {
  */
 export function watchKits({ stream = false } = {}) {
   if (stream) return;
+  /* One Shot, One Kill: the first hit's damage spends the deed. PF2e leaves
+     its toggle on, so the kit turns it off once the dice have landed. */
+  Hooks.on("createChatMessage", (message) => {
+    const actor = message.actor, ctx = message.flags?.pf2e?.context;
+    if (!actor || actor.type !== "character" || !deedSpends(ctx) || !writesFor(actor)) return;
+    const deed = kitOf(actor)?.deed;
+    if (!deed?.on) return;
+    diceSettled(message).then(() => setToggle(actor, deed.id, false)).catch((e) => warn("PF2e HUD | deed", e));
+  });
   Hooks.on("createChatMessage", (message) => {
     const actor = message.actor;
     if (!actor || actor.type !== "character" || !list(actor.itemTypes?.feat).some((f) => f.slug === "panache") || !writesFor(actor)) return;

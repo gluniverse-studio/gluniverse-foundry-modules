@@ -64,15 +64,37 @@ const CHAMBER = (k, t) => {
   const full = !!k.loaded && k.remaining > 0;
   const reserve = k.reserve?.reduce((n, r) => n + (r.qty > 0 ? r.qty : 0), 0) ?? 0;
   return `
-  ${k.aim ? press("aim", KICON.scope, { on: k.aim.on, cls: "is-lens", title: t(k.aim.on ? "GLRAIL.kit.chamber.aiming" : "GLRAIL.kit.chamber.aim"), label: t("GLRAIL.kit.chamber.aim"), cost: k.aim.on ? null : k.aim.cost, t }) : ""}
+  ${k.aim ? press("aim", LENS(k.aim), { on: k.aim.on, cls: `is-lens is-aim${k.aim.loosed ? " is-loosed" : ""}`, title: aimTitle(k.aim, t), label: t("GLRAIL.kit.chamber.aim"), cost: k.aim.on ? null : k.aim.cost, t }) : ""}
   <button type="button" class="gph-kslot${full ? " is-full" : " is-empty"}" data-kit="open:ammo" title="${attr(t("GLRAIL.kit.chamber.slotTitle", { weapon: k.weapon }))}" aria-label="${attr(full ? t("GLRAIL.kit.chamber.loadedSaid", { ammo: k.loaded.name, n: k.remaining, max: k.capacity }) : t("GLRAIL.kit.chamber.emptySaid"))}">
     <span class="gph-kround" aria-hidden="true">${full && k.loaded.img ? `<img src="${attr(k.loaded.img)}" alt="">` : KICON.round}</span>
     <b>${esc(full ? k.loaded.short : t("GLRAIL.kit.chamber.empty"))}</b>
     ${k.capacity > 1 ? `<em>${k.remaining}/${k.capacity}</em>` : ""}
   </button>
   ${press("open:ammo", KICON.reload, { cls: `is-lens is-reload${full ? "" : " is-due"}`, title: t("GLRAIL.kit.chamber.reloadTitle", { n: reserve }), label: t("GLRAIL.kit.chamber.reload"), cost: k.reload, t })}
-  ${k.deed ? press(tog(k.deed.id, !k.deed.on), KICON.deed, { on: k.deed.on, cls: "is-lens", title: `${t("GLRAIL.kit.chamber.deed")}: ${k.deed.label}`, label: k.deed.label }) : ""}`;
+  ${k.deed ? press(tog(k.deed.id, !k.deed.on), DEED, { on: k.deed.on, cls: "is-lens is-deed", title: t(k.deed.on ? "GLRAIL.kit.chamber.deedArmed" : "GLRAIL.kit.chamber.deedIdle", { name: k.deed.label }), label: k.deed.label }) : ""}`;
 };
+
+/* Aim's lens: the scope mark while nothing is marked; the mark's own face
+   while Aim stands, held in four corner ticks in the tone (the breath held),
+   which the shot lets go (`is-loosed`: the ticks are gone, the face dims). */
+const LENS = (aim) => (aim.on ? `<span class="gph-kmark">${aim.at?.img ? `<img src="${attr(aim.at.img)}" alt="">` : KICON.scope}</span><i class="gph-kticks" aria-hidden="true"></i>` : KICON.scope);
+const aimTitle = (aim, t) => (!aim.on ? t("GLRAIL.kit.chamber.aim")
+  : t(aim.loosed ? "GLRAIL.kit.chamber.aimLoosed" : "GLRAIL.kit.chamber.aiming", { name: aim.at?.name || t("GLRAIL.kit.chamber.theMark") }));
+/* One Shot, One Kill: one slab, the first shot, topped on the cut. Armed it
+   is struck in the tone; spent or put away it is a hollow outline. */
+const DEED = I('<path class="gph-kd-top" d="M5 5.6 11 2.6v4.5L5 9.9z"/><path class="gph-kd-bot" d="M5 9.9l6-2.8V14H5z"/><path class="gph-kd-cut" d="M3.2 10.8 12.8 6.2"/>', "gph-ic gph-kdeed");
+
+/* ── Aim's tag (kits/hold.mjs) ───────────────────────────────────
+   A tag hung on the gauge's top edge over the lens: AIM and the mark's name
+   as this viewer may say it. A tone slab while the aim is held; hairline
+   while a press waits on PF2e (`present`), and again once the shot has let
+   the breath go (`loosed`). `hold` is the slab wiping in on PF2e's answer.
+   Nothing to press: the lens is the press. */
+export const AIMTAG = (h, t) => `
+<div class="gph-kmtag" data-hold data-stage="${attr(h.stage)}" aria-hidden="true"><span>${esc(t("GLRAIL.kit.chamber.aimTag"))}</span><b>${esc(h.name || t("GLRAIL.kit.chamber.theMark"))}</b><em>${esc(t("GLRAIL.kit.chamber.aimRefused"))}</em></div>`;
+
+/** The tag the gauge carries: the press in flight, else the aim held. */
+const aimTagOf = (k) => (k.hold ? k.hold : k.aim?.on ? { stage: k.aim.loosed ? "loosed" : "on", name: k.aim.at?.name ?? "" } : null);
 
 /* ── Panache ──────────────────────────────────────────────────────
    The flame is the press that says it: lit, it burns in ember behind the
@@ -124,9 +146,10 @@ const MONK = (k, t) => `
 
 const BODY = { chamber: CHAMBER, panache: PANACHE, ikons: IKONS, quarry: QUARRY, monk: MONK };
 
-/** The gauge over the vitals. */
+/** The gauge over the vitals, and Aim's tag on its top edge (a sibling:
+ *  the gauge clips to its cut). */
 export const KITBAR = (k, t) => (k && BODY[k.id] ? `
-<div class="gph-kit" data-kitbar="${attr(k.id)}" data-tone="${attr(k.tone)}" role="group" aria-label="${attr(t(`GLRAIL.kit.${k.id}.label`))}">${BODY[k.id](k, t)}</div>` : "");
+<div class="gph-kit" data-kitbar="${attr(k.id)}" data-tone="${attr(k.tone)}" role="group" aria-label="${attr(t(`GLRAIL.kit.${k.id}.label`))}">${BODY[k.id](k, t)}</div>${aimTagOf(k) ? `<div class="gph-kholdw" data-tone="${attr(k.tone)}">${AIMTAG(aimTagOf(k), t)}</div>` : ""}` : "");
 
 /* ── the strike row's form cell ───────────────────────────────────
    A weapon that takes other forms carries the wheel beside its name; the

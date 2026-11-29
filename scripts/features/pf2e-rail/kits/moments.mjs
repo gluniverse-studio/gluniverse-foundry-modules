@@ -9,7 +9,10 @@
  *   load     a round goes into the chamber         (the bolt drives it home)
  *   fire     the round is spent                    (the slot reads Empty; quiet)
  *   unload   a round is taken back out             (it is drawn from the chamber)
- *   aim      Aim is taken                          (the lens draws in)
+ *   aim      Aim is taken                          (the tag fills on the mark)
+ *   loose    the round is fired while aimed        (the held breath is let go)
+ *   deed     One Shot, One Kill is armed           (its slab is struck in)
+ *   cut      the deed is spent or put away         (the slab is cut through)
  *   ignite   Panache lights                        (the flame catches)
  *   spend    Panache goes out                      (the flame is cut)
  *   spark    the divine spark moves to an ikon     (the spark travels)
@@ -29,19 +32,21 @@
  * Pure.
  */
 import { RELOAD } from "./breech.mjs";
+import { HOLD } from "./hold.mjs";
 
-export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "ignite", "spend", "spark", "morph", "mark", "stance", "flurry"]);
+export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "loose", "deed", "cut", "ignite", "spend", "spark", "morph", "mark", "stance", "flurry"]);
 /** Sounds that are a step of something rather than a beat: the breech
  *  opening, one place of the drum, a round presented (all three from a
- *  press, kits/act.mjs), the reload settling. */
-export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle"]);
+ *  press, kits/act.mjs), the reload settling; Aim's press presented
+ *  (`draw`) and its tag snapping onto the mark (`hold`). */
+export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle", "draw", "hold"]);
 export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT_STEPS].map((b) => [b, `assets/pf2e-rail/kits/${b}.wav`])));
 
 /** How loud a sound plays against the kits' volume (every WAV is levelled
  *  alike, so the mix is here): the lock is the loudest thing a reload does,
  *  the rest of the mechanism is under it, and one place of the drum is a
  *  small click. */
-export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, detent: 0.4 });
+export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, detent: 0.4, draw: 0.45, hold: 0.8, loose: 0.5, deed: 0.75, cut: 0.6 });
 
 /**
  * The sounds of one beat, as `[sound, at]`, `at` a fraction of the beat's
@@ -51,10 +56,13 @@ export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, fe
  */
 export function kitCues(beat, { long = false } = {}) {
   if (beat === "load") return long ? [["load", RELOAD.lock], ["settle", RELOAD.land]] : [["load", 0]];
+  /* the tag's slab snaps at HOLD.snap; from the sheet, the gauge's click */
+  if (beat === "aim") return long ? [["hold", HOLD.snap]] : [["aim", 0]];
   return KIT_SOUNDS[beat] ? [[beat, 0]] : [];
 }
-/** The token a chamber beat's length is read from, and its fallback in ms. */
-export const kitLength = () => RELOAD;
+/** The table a beat's length is read from (its token and fallback in ms):
+ *  Aim's is the hold's, every other the reload's. */
+export const kitLength = (beat) => (beat === "aim" ? HOLD : RELOAD);
 
 /** The beats between kit `was` and kit `now` of the same character. `wasForm`
  *  and `nowForm` are the strike rows' form keys (the wheel is the weapon's,
@@ -70,7 +78,11 @@ export function kitMoments(was, now, { wasForm = null, nowForm = null } = {}) {
          a round that left without being spent was taken out, not fired */
       if (b > a || (b > 0 && b === a && was.loaded?.name !== now.loaded?.name)) out.push("load");
       else if (b < a) out.push(now.spent || b > 0 ? "fire" : "unload");
-      if (now.aim?.on && !was.aim?.on) out.push("aim");
+      /* the breath held on the mark is let go by the shot (once per Aim);
+         the mark stays until SF2e ends the effect (kits/hold.mjs) */
+      if (b < a && now.spent && was.aim?.on && now.aim?.on && !was.aim.loosed && was.aim.effect === now.aim.effect) out.push("loose");
+      if (now.aim?.on && (!was.aim?.on || (was.aim.effect && now.aim.effect && was.aim.effect !== now.aim.effect))) out.push("aim");
+      if (now.deed && was.deed) { if (now.deed.on && !was.deed.on) out.push("deed"); else if (!now.deed.on && was.deed.on) out.push("cut"); }
       break;
     }
     case "panache":
