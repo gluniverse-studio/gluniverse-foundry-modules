@@ -9,6 +9,7 @@ import { Suite } from "./registry.mjs";
 import { SuiteConfigApp } from "./suite-config-app.mjs";
 import { clamp } from "./util.mjs";
 import { registerFaceFrameSettings } from "./face-frame.mjs";
+import { rescaleWindows } from "./ui-scale.mjs";
 
 /** Suite-wide interface-scale bounds (per-client preference). */
 export const UI_SCALE_MIN = 0.6;
@@ -16,9 +17,10 @@ export const UI_SCALE_MAX = 1.6;
 
 /**
  * Push the current (or supplied) interface scale onto the document root as the
- * `--gl-ui-scale` custom property. styles/gl-tokens.css zooms every suite UI
- * with it, and the Initiative overlay reads it for its own transform-scale. It's
- * a per-client preference, so this only ever affects the local screen.
+ * `--gl-ui-scale` custom property. styles/gl-tokens.css zooms every suite HUD
+ * and overlay with it, core/ui-scale.mjs hands every suite window the same
+ * scale through Foundry's own `position.scale`, and the Initiative overlay
+ * reads it for its own transform-scale. It's a per-client preference, so this only ever affects the local screen.
  */
 export function applyUiScale(value) {
   let v = Number(value);
@@ -74,7 +76,7 @@ export function registerCoreSettings() {
     type: Number,
     range: { min: UI_SCALE_MIN, max: UI_SCALE_MAX, step: 0.05 },
     default: 1,
-    onChange: (v) => applyUiScale(v),
+    onChange: (v) => { applyUiScale(v); rescaleWindows(); },
   });
 
   // GM choice, applied on every client: sheet-header buttons render icon-only

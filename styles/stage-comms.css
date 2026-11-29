@@ -54,11 +54,11 @@
   --glstage-comms-cut-lg: var(--gl-is-cut-lg);
   --glstage-comms-floor: var(--gl-is-t-meta);
   /* layout */
-  --glstage-comms-margin: 8vh;
+  --glstage-comms-margin: calc(8vh / var(--gl-ui-scale, 1));
   --glstage-comms-gap: 14px;
   --glstage-comms-dir: 1;
   --glstage-comms-k: 1.3;
-  --glstage-comms-avail: calc(100vh - 2 * var(--glstage-comms-margin));
+  --glstage-comms-avail: calc(100vh / var(--gl-ui-scale, 1) - 2 * var(--glstage-comms-margin));
   --glstage-comms-w: min(
     calc(var(--glstage-comms-width, 188) * 1px),
     calc((var(--glstage-comms-avail) - var(--glstage-comms-n, 1) * var(--glstage-comms-gap)) / (var(--glstage-comms-n, 1) * var(--glstage-comms-k)))
@@ -89,14 +89,14 @@
 .glstage-comms[data-edge="right"] .glstage-comms-stack { right: var(--glstage-comms-inset, 20px); }
 .glstage-comms[data-edge="left"] .glstage-comms-stack { left: var(--glstage-comms-inset, 20px); }
 .glstage-comms[data-align="top"] .glstage-comms-stack {
-  top: calc(var(--glstage-comms-margin) + var(--glstage-comms-shift, 0) * 1vh);
+  top: calc(var(--glstage-comms-margin) + var(--glstage-comms-shift, 0) * 1vh / var(--gl-ui-scale, 1));
 }
 .glstage-comms[data-align="center"] .glstage-comms-stack {
-  top: calc(50% + var(--glstage-comms-shift, 0) * 1vh);
+  top: calc(50% + var(--glstage-comms-shift, 0) * 1vh / var(--gl-ui-scale, 1));
   translate: 0 -50%;
 }
 .glstage-comms[data-align="bottom"] .glstage-comms-stack {
-  bottom: calc(var(--glstage-comms-margin) - var(--glstage-comms-shift, 0) * 1vh);
+  bottom: calc(var(--glstage-comms-margin) - var(--glstage-comms-shift, 0) * 1vh / var(--gl-ui-scale, 1));
 }
 
 /* A slot is one row of the stack. Its row opens before a card arrives and

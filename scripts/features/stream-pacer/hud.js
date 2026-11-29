@@ -6,6 +6,7 @@
 // constant trickle of presence and flag updates. Reads no `game`.
 
 import { hudHTML } from './render.js';
+import { cssZoom } from '../../core/util.mjs';
 
 export class PacerHud {
   /**
@@ -92,9 +93,12 @@ export class PacerHud {
     this.root.addEventListener('pointercancel', up);
   }
 
+  /** `left`/`top` are screen pixels; the panel is zoomed by the Interface
+   *  Scale, so they are written in its own pixels. */
   _place(left, top) {
-    this.root.style.left = `${Math.round(left)}px`;
-    this.root.style.top = `${Math.round(top)}px`;
+    const z = cssZoom(this.root);
+    this.root.style.left = `${Math.round(left / z)}px`;
+    this.root.style.top = `${Math.round(top / z)}px`;
     this.root.style.right = 'auto';
     this.root.style.bottom = 'auto';
     this._clamp();
@@ -108,8 +112,9 @@ export class PacerHud {
     const maxT = Math.max(0, window.innerHeight - Math.min(r.height, 120) - 4);
     const left = Math.min(Math.max(4, r.left), maxL);
     const top = Math.min(Math.max(4, r.top), maxT);
-    if (left !== r.left) this.root.style.left = `${Math.round(left)}px`;
-    if (top !== r.top) this.root.style.top = `${Math.round(top)}px`;
+    const z = cssZoom(this.root);
+    if (left !== r.left) this.root.style.left = `${Math.round(left / z)}px`;
+    if (top !== r.top) this.root.style.top = `${Math.round(top / z)}px`;
   }
 }
 

@@ -13,6 +13,7 @@
  */
 
 import { MODULE_ID, SETTINGS } from "../const.js";
+import { cssZoom } from "../../../core/util.mjs";
 import { TrackerStore } from "../trackers/trackers.js";
 import { TYPE_ICON } from "../trackers/tracker-model.js";
 import { listView } from "../trackers/view.js";
@@ -228,8 +229,9 @@ export class TrackerHud extends HandlebarsApplicationMixin(ApplicationV2) {
       if (!moved && Math.hypot(e.clientX - sx, e.clientY - sy) < 4) return;
       if (!moved) { moved = true; el.classList.add("is-moving"); }
       el.style.right = "auto";
-      el.style.left = `${Math.round(e.clientX - ox)}px`;
-      el.style.top = `${Math.round(e.clientY - oy)}px`;
+      const z = cssZoom(el);
+      el.style.left = `${Math.round((e.clientX - ox) / z)}px`;
+      el.style.top = `${Math.round((e.clientY - oy) / z)}px`;
       this._clamp();
     };
     const up = async () => {
@@ -251,7 +253,9 @@ export class TrackerHud extends HandlebarsApplicationMixin(ApplicationV2) {
     el.style.position = "fixed";
     const pos = getSetting(SETTINGS.trackerHudPosition, {}) ?? {};
     if (Number.isFinite(pos.left) && Number.isFinite(pos.top)) {
-      el.style.left = `${pos.left}px`; el.style.top = `${pos.top}px`; el.style.right = "auto";
+      // kept in screen pixels; the dock is zoomed by the Interface Scale
+      const z = cssZoom(el);
+      el.style.left = `${pos.left / z}px`; el.style.top = `${pos.top / z}px`; el.style.right = "auto";
       this._clamp();
     } else {
       el.style.right = ""; el.style.left = ""; el.style.top = "";
@@ -265,9 +269,9 @@ export class TrackerHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!el || el.style.right !== "auto") return;
     const r = el.getBoundingClientRect();
     if (!r.width && !r.height) return;
-    const m = 6;
-    el.style.left = `${Math.round(Math.min(Math.max(r.left, m), Math.max(m, window.innerWidth - m - r.width)))}px`;
-    el.style.top = `${Math.round(Math.min(Math.max(r.top, m), Math.max(m, window.innerHeight - m - Math.min(r.height, 48))))}px`;
+    const m = 6, z = cssZoom(el);
+    el.style.left = `${Math.round(Math.min(Math.max(r.left, m), Math.max(m, window.innerWidth - m - r.width)) / z)}px`;
+    el.style.top = `${Math.round(Math.min(Math.max(r.top, m), Math.max(m, window.innerHeight - m - Math.min(r.height, 48))) / z)}px`;
   }
 
   _wireViewport() {

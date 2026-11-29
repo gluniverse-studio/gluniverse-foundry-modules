@@ -6,6 +6,7 @@ import { CARD_BOX, STRIP_BLEED, CONDITION_CHIP_MAX, cardKind, eyeFrames, hpReadi
 import { Budget, supersampleFloor } from "../../core/budget.mjs";
 import { Surfaces } from "../../core/gl-surfaces.mjs";
 import { portraitPanels } from "../../core/portrait-panels.mjs";
+import { cssZoom } from "../../core/util.mjs";
 
 /**
  * Wall-clock for a timer that shadows a CSS animation on the rail.
@@ -4098,8 +4099,10 @@ export class GLUniverseInitiativeOverlay {
     const menuRect = menu.getBoundingClientRect();
     const left = clamp(event.clientX, 6, window.innerWidth - menuRect.width - 6);
     const top = clamp(event.clientY, 6, window.innerHeight - menuRect.height - 6);
-    menu.style.left = `${Math.round(left)}px`;
-    menu.style.top = `${Math.round(top)}px`;
+    // the menu is zoomed by the Interface Scale: its insets are its own pixels
+    const z = cssZoom(menu);
+    menu.style.left = `${Math.round(left / z)}px`;
+    menu.style.top = `${Math.round(top / z)}px`;
 
     const input = menu.querySelector("input[name='initiative']");
     const applyValue = async value => {
@@ -5331,8 +5334,9 @@ function openBreakGaugeEditor(combatant, anchor) {
   const anchorRect = anchor ?? { left: window.innerWidth / 2, bottom: window.innerHeight / 2 };
   const left = clamp(anchorRect.left, 6, window.innerWidth - rect.width - 6);
   const top = clamp((anchorRect.bottom ?? anchorRect.top ?? 0) + 6, 6, window.innerHeight - rect.height - 6);
-  form.style.left = `${Math.round(left)}px`;
-  form.style.top = `${Math.round(top)}px`;
+  const z = cssZoom(form);
+  form.style.left = `${Math.round(left / z)}px`;
+  form.style.top = `${Math.round(top / z)}px`;
 
   const readMax = () => Math.max(1, Math.round(Number(maxInput.value) || 0));
   const clampValue = () => {

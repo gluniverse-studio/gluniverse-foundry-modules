@@ -107,7 +107,7 @@
 
 #sp-band .sp-lanes {
   position: relative;
-  width: min(840px, calc(100vw - 32px));
+  width: min(840px, calc(100vw / var(--gl-ui-scale, 1) - 32px));
   margin-top: 10px;
   display: flex;
   flex-direction: column;
@@ -351,7 +351,7 @@
    lane (the campfire) never leads, so it stays quiet even when it is alone. */
 #sp-band .sp-lane.is-lead {
   /* up to 40px past the queue a side, never past the 16px viewport gutter */
-  --sp-lead-out: min(40px, max(0px, (100vw - 872px) / 2));
+  --sp-lead-out: min(40px, max(0px, (100vw / var(--gl-ui-scale, 1) - 872px) / 2));
   margin: 0 calc(var(--sp-lead-out) * -1) 4px;
 }
 /* Filled: the lead carries its tone across the plate, strongest behind the

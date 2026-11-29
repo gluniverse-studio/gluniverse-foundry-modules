@@ -902,7 +902,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-peek.is-again:not(.is-closing) { animation: none; }
 /* The skill fly: a skill's actions, standing on its key. It is the sheet's
    own keys in one column; taller than the screen above it, it scrolls. */
-.gph-fly { width: 264px; display: grid; grid-template-rows: auto minmax(0, 1fr); max-height: calc(100vh - var(--gph-peek-y, 150px) - 12px);
+.gph-fly { width: 264px; display: grid; grid-template-rows: auto minmax(0, 1fr); max-height: calc(100vh / var(--gl-ui-scale, 1) - var(--gph-peek-y, 150px) - 12px);
   background: var(--gph-ink-1); box-shadow: inset 0 1px 0 var(--gph-line-2), inset 0 0 0 1px var(--gph-line); transform-origin: 50% 100%; }
 .gph-flyh { display: flex; align-items: baseline; gap: 8px; padding: 8px 10px 6px; box-shadow: inset 0 -1px 0 var(--gph-line); }
 .gph-flyh .gph-skn { font-size: var(--gl-is-t-body); font-weight: 700; line-height: 1.3; color: var(--gph-paper); }
@@ -1142,7 +1142,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
    answers cost, roll and against-what before it is pressed. */
 .gph-finder {
   position: absolute; left: calc(var(--gph-pw) + 6px); right: calc(var(--gph-uw) + 6px); max-width: 1120px;
-  bottom: calc(var(--gph-h) + 38px); z-index: 45; max-height: min(820px, calc(100vh - var(--gph-h) - 60px));
+  bottom: calc(var(--gph-h) + 38px); z-index: 45; max-height: min(820px, calc(100vh / var(--gl-ui-scale, 1) - var(--gph-h) - 60px));
   display: flex; flex-direction: column; pointer-events: auto;
   background: var(--gph-ink-1); box-shadow: inset 0 1px 0 var(--gph-line-2), inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-lg);
   filter: drop-shadow(0 24px 44px var(--gl-is-shade));
@@ -1290,7 +1290,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 
 /* The stat block drawer rises over the creature's own panel. */
 .gph-drawer:has(.gph-statblock) { right: auto; left: calc(var(--gph-pw) + 6px); bottom: calc(var(--gph-h) + 64px); width: 520px; max-width: 520px; transform-origin: 0 100%; }
-.gph-drawer:has(.gph-statblock) .gph-dbody { max-height: min(460px, calc(100vh - var(--gph-h) - 200px)); }
+.gph-drawer:has(.gph-statblock) .gph-dbody { max-height: min(460px, calc(100vh / var(--gl-ui-scale, 1) - var(--gph-h) - 200px)); }
 .gph-statblock { display: grid; gap: 10px; }
 .gph-sls { margin: 0; display: grid; gap: 3px; }
 .gph-sl { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 0 10px; align-items: baseline; }
@@ -1413,7 +1413,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-pcb.is-live .gph-ic { color: var(--gph-on-slab); transform-origin: 30% 60%; animation: gph-call-ring calc(var(--gl-d-cinematic) * 2) var(--gl-ease-inout) infinite; }
 .gph-pcb.is-live > em { font-style: normal; font-family: var(--gph-num); font-size: var(--gl-is-t-body); font-weight: 700; letter-spacing: 0; font-variant-numeric: tabular-nums; padding-left: 7px; box-shadow: inset 1px 0 0 color-mix(in srgb, var(--gph-on-slab) 35%, transparent); }
 .gph-drawer:has(.gph-pc) { right: auto; left: 0; bottom: calc(var(--gph-h) + 64px); width: max-content; max-width: min(940px, 100%); transform-origin: 0 100%; }
-.gph-drawer:has(.gph-pc) .gph-dbody { max-height: calc(100vh - var(--gph-h) - 130px); padding: 0 12px 12px; }
+.gph-drawer:has(.gph-pc) .gph-dbody { max-height: calc(100vh / var(--gl-ui-scale, 1) - var(--gph-h) - 130px); padding: 0 12px 12px; }
 .gph-pc { --gph-pc-tone: var(--gph-amber); }
 
 /* the composer: To · Roll · DC */

@@ -641,7 +641,14 @@ section("the host keeps to its own corner", () => {
   ok(/style\.display = off \? "none" : ""/.test(h), "the hotbar and the player list are hidden, and given back");
   ok(/hide\("hotbar", SETTINGS\.hideHotbar\)/.test(h) && /hide\("players", SETTINGS\.hidePlayers\)/.test(h), "each docked Foundry panel is hidden behind its own setting");
   ok(/renderPlayers[^\n]*this\.dock\(\)/.test(h), "a re-rendered player list is hidden again");
-  ok(/style\.left = `\$\{kept\?\.width \? Math\.round\(kept\.right\) : 0\}px`/.test(h), "the rail stands in the bottom-left corner, or beside a kept player list");
+  ok(/style\.left = `\$\{kept\?\.width \? Math\.round\(kept\.right \/ z\) : 0\}px`/.test(h), "the rail stands in the bottom-left corner, or beside a kept player list");
+  /* the Interface Scale (core.uiScale) zooms #gph-host like every suite root: the
+     rect-measured insets and peeks are divided by that zoom, and a 100vh inside
+     it (which zoom does not adjust) by --gl-ui-scale */
+  ok(/const z = D\.zoomOf\(this\.el\);/.test(h) && /Math\.round\(mid \? \(innerWidth - mid\.right\) \/ z : 0\)/.test(h), "the rail's insets are written in its own zoomed pixels");
+  { const tok = strip(read("styles/gl-tokens.css")); const list = tok.slice(0, tok.indexOf("zoom: var(--gl-ui-scale")); ok(/#gph-host,/.test(list.slice(list.lastIndexOf("}"))), "the Interface Scale zooms the rail (#gph-host in gl-tokens.css' root list)"); }
+  ok(!/calc\(100vh -/.test(strip(read("styles/pf2e-rail.css"))), "every 100vh in the rail's skin is divided by --gl-ui-scale");
+  { const dr = strip(src["drive.mjs"]); ok(/export const zoomOf = cssZoom;/.test(dr) && /placePeek\(root, anchor, peek, zoom = zoomOf\(root\)\)/.test(dr) && /placeFly\(root, anchor, fly, zoom = zoomOf\(root\)\)/.test(dr) && /placeDrawer\(root, zoom = zoomOf\(root\)\)/.test(dr) && /slideSel\(finder, from, zoom = zoomOf\(finder\)\)/.test(dr), "every peek, fly, drawer and ring is placed at the zoom it is drawn at"); }
   ok(/--gph-rail-top/.test(h), "the rail publishes its top edge");
   ok(/Budget\.claimMotion/.test(h) === false, "the rail animates only on input, so it claims no motion");
   ok(/hidden[^\n]*GLRAIL\.turnbar\.someone|GLRAIL\.turnbar\.someone[^\n]*hidden/.test(h) || /veiled[\s\S]{0,200}GLRAIL\.turnbar\.someone/.test(h), "a hidden combatant's name never reaches a player's turn bar");
@@ -927,7 +934,7 @@ section("a skill's key, rested on, offers that skill's actions", () => {
   const style = new Map(), el = (r, w) => ({ getBoundingClientRect: () => r, offsetWidth: w, style: { setProperty: (k, v) => style.set(k, v) } });
   Drive.placeFly(el({ left: 0, right: 1600, top: 600, bottom: 900, width: 1600 }), el({ left: 1500, right: 1590, top: 820, bottom: 844 }), el({}, 264));
   ok(style.get("--gph-peek-y") === "80px" && style.get("--gph-peek-x") === "1336px", "the fly's foot is the key's top edge, and it never leaves the rail's width");
-  ok(/\.gph-fly \{[^}]*max-height: calc\(100vh - var\(--gph-peek-y/.test(css) && /\.gph-flyacts \{[^}]*overflow-y: auto/.test(css), "a fly taller than the screen above its key scrolls inside itself (900p)");
+  ok(/\.gph-fly \{[^}]*max-height: calc\(100vh \/ var\(--gl-ui-scale, 1\) - var\(--gph-peek-y/.test(css) && /\.gph-flyacts \{[^}]*overflow-y: auto/.test(css), "a fly taller than the screen above its key scrolls inside itself (900p)");
 });
 
 section("the Skills tab is the plain checks, one press each", () => {
@@ -943,7 +950,7 @@ section("the Skills tab is the plain checks, one press each", () => {
   ok(/\.gph-cks \{[^}]*grid-auto-columns: minmax\(0, auto\)/.test(css) && /\.gph-skn \{[^}]*text-overflow: ellipsis/.test(css), "a column is as wide as its longest name, and only a deck with no room cuts one");
   ok(/\.gph-cks \{[^}]*grid-auto-flow: column[^}]*grid-template-rows: repeat\(3, 24px\)/.test(css), "the checks fill the pane three deep, in the sheet's order");
   ok(/@container gph \(max-width: \d+px\) \{\s*\.gph-cks \{[^}]*position: absolute[^}]*grid-auto-flow: row[^}]*grid-template-columns: repeat\(auto-fill/.test(css) && !/\.gph-cks \{[^}]*overflow/.test(css) && !/\.gph-ck\[data-rank="0"\] \{ (display: none|order)/.test(css), "a narrow deck cuts no name, hides no skill and scrolls none: the checks rise as a block");
-  ok(/@media \(max-height: \d+px\) \{[^@]*\.gph-fk, \.gph-fa, \.gph-fab \{ height: 22px/.test(css) && /\.gph-finder \{[^}]*max-height: min\(820px, calc\(100vh - var\(--gph-h\) - 60px\)\)/.test(css), "a 900p screen holds the whole sheet: its lines close up and it may stand taller");
+  ok(/@media \(max-height: \d+px\) \{[^@]*\.gph-fk, \.gph-fa, \.gph-fab \{ height: 22px/.test(css) && /\.gph-finder \{[^}]*max-height: min\(820px, calc\(100vh \/ var\(--gl-ui-scale, 1\) - var\(--gph-h\) - 60px\)\)/.test(css), "a 900p screen holds the whole sheet: its lines close up and it may stand taller");
   ok(/\.gph-keys \{ display: none;/.test(css) && /@container gph \(min-width: \d+px\) \{[^@]*\.gph-keys \{ display: grid; \}/.test(css), "the action keys take only the room the names leave");
 });
 

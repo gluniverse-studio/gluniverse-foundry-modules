@@ -48,7 +48,6 @@
   --glth-tbtn: 30px;
   --glth-frame-w: 148px;
   --glth-preview-w: 300px;
-  zoom: var(--gl-ui-scale, 1);
 }
 
 /* ── shared type, resets, controls ────────────────────────────────────── */

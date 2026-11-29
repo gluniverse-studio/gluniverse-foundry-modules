@@ -10,6 +10,7 @@
  */
 
 import { MODULE_ID, SETTINGS, WEATHER_DIRECTIONS, FALLBACK_TINTS } from "../const.js";
+import { cssZoom } from "../../../core/util.mjs";
 import { HEX_LAYOUT, HEX_BOUNDS } from "../weather/hex-geometry.js";
 import { WeatherStore } from "../weather/weather-store.js";
 import { WeatherEngine } from "../weather/engine.js";
@@ -406,7 +407,7 @@ export class WeatherHud extends HandlebarsApplicationMixin(ApplicationV2) {
     let moved = false;
     const move = e => {
       if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 4) { moved = true; el.style.right = "auto"; }
-      if (moved) { el.style.left = `${e.clientX - ox}px`; el.style.top = `${e.clientY - oy}px`; }
+      if (moved) { const z = cssZoom(el); el.style.left = `${(e.clientX - ox) / z}px`; el.style.top = `${(e.clientY - oy) / z}px`; }
     };
     const up = async () => {
       window.removeEventListener("pointermove", move);
@@ -426,7 +427,9 @@ export class WeatherHud extends HandlebarsApplicationMixin(ApplicationV2) {
     let pos = {};
     try { pos = game.settings.get(MODULE_ID, SETTINGS.weatherHudPosition) ?? {}; } catch { /* ignore */ }
     if (Number.isFinite(pos.left) && Number.isFinite(pos.top)) {
-      el.style.left = `${pos.left}px`; el.style.top = `${pos.top}px`; el.style.right = "auto";
+      // kept in screen pixels; the HUD is zoomed by the Interface Scale
+      const z = cssZoom(el);
+      el.style.left = `${pos.left / z}px`; el.style.top = `${pos.top / z}px`; el.style.right = "auto";
     } else {
       el.style.right = "14px"; el.style.top = "150px"; el.style.left = "auto";
     }

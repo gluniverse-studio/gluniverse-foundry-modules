@@ -45,7 +45,6 @@
   --glstage-dir-thumb: 32px;
   --glstage-dir-side: 260px;
   --glstage-dir-lu-w: 128px;
-  zoom: var(--gl-ui-scale, 1);
   background: var(--glstage-ink-1);
   color: var(--glstage-text);
   border: 1px solid var(--glstage-line-strong);
