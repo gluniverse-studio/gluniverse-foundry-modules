@@ -440,6 +440,13 @@ round stays attached at quantity 0, so a reader that trusts `remaining`
 draws a loaded rifle as Empty and a fired one as loaded. `loadRound` empties
 the chamber when there is no room left, or when it holds another kind.
 
+**A weapon under PF2e's own ammunition** (it has `system.ammo.capacity`) reloads
+through the chamber's panel even while PF2e Ranged Combat runs, since PF2e's
+sub-items are the truth; that module's Reload stays for weapons without it.
+The panel is the pressed row's weapon (`chamberOf(actor, strike)`), held or not.
+Forms are captured by a GM with
+`game.modules.get("gluniverse-foundry-modules").api.features["pf2e-rail"].captureForms(actor, weapon)`.
+
 **A weapon's forms** are a table on the weapon (`ph.forms`, `ph.form`),
 captured once from the copies a player made of it (`captureForms`: the
 same-handed melee weapons of another base item). A GM's capture files the

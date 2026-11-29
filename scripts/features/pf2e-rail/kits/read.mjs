@@ -161,8 +161,8 @@ export function formsOf(weapon) {
 }
 
 /** The copies of a weapon a player made to stand for its forms: the same
- *  hands, a different base item, carried alongside it. The weapon itself
- *  leads, then the copies in the order the sheet sorts them. */
+ *  hands, a different base item, carried alongside it, in the order the
+ *  sheet sorts them. */
 export function formCopies(actor, weapon) {
   const hands = String(weapon?.system?.usage?.value ?? "");
   const melee = (w) => !num(w.system?.range);
@@ -173,23 +173,23 @@ export function formCopies(actor, weapon) {
 
 /* ── the kits ───────────────────────────────────────────────────── */
 
-/** The first strike of a weapon that must be reloaded, held. */
-function reloadStrike(actor) {
-  return list(actor?.system?.actions).map((a, i) => ({ a, i })).find(({ a }) => {
-    if (a?.type !== "strike" || a.visible === false || a.ready === false || a.item?.type !== "weapon") return false;
-    const v = String(a.item.system?.reload?.value ?? "").trim();
-    return ["1", "2", "3"].includes(v);
-  }) ?? null;
+/** The strike of a weapon that must be reloaded: the one named (a row's
+ *  Reload press, held or not), else the first held one. */
+function reloadStrike(actor, at = null) {
+  const reloads = (a) => a?.type === "strike" && a.visible !== false && a.item?.type === "weapon" && ["1", "2", "3"].includes(String(a.item.system?.reload?.value ?? "").trim());
+  const rows = list(actor?.system?.actions).map((a, i) => ({ a, i }));
+  if (at != null) return rows.find(({ i, a }) => String(i) === String(at) && reloads(a)) ?? null;
+  return rows.find(({ a }) => reloads(a) && a.ready !== false) ?? null;
 }
 
-function chamber(actor) {
-  const hit = reloadStrike(actor);
+function chamber(actor, at = null) {
+  const hit = reloadStrike(actor, at);
   if (!hit) return null;
   const { a, i } = hit, w = a.item;
   const am = a.ammunition ?? null;
   /* PF2e's `remaining` is the ROOM left (capacity less what is loaded), not
-     the rounds; the rounds are the loaded rows' own count (a magazine's uses,
-     else the quantity), and a fired round stays attached at quantity 0. */
+     the rounds; the rounds are the loaded rows' own `quantity` (PF2e puts a
+     magazine's uses there), and a fired round stays attached at quantity 0. */
   const loadedRows = list(am?.loaded).filter((r) => num(r.quantity, 0) > 0);
   const subs = list(w.subitems?.contents ?? w.subitems).filter((s) => s?.type === "ammo" || s?.isAmmoFor?.(w));
   const loadedSub = loadedRows[0] ?? subs.find((s) => num(s.quantity ?? s.system?.quantity, 0) > 0) ?? null;
@@ -309,11 +309,12 @@ function monk(actor, ctx = {}) {
   return m;
 }
 
-/** The chamber of the character's held reload weapon, kit or not. */
-export const chamberOf = (actor) => chamber(actor);
+/** The chamber of a reload weapon, kit or not: the strike at `at`, else
+ *  the character's first held one. */
+export const chamberOf = (actor, at = null) => chamber(actor, at);
 
 /** Most specific first: a gunslinger monk is a monk at the table. */
-export const KITS = Object.freeze([["ikons", ikons], ["panache", panache], ["quarry", quarry], ["monk", monk], ["chamber", chamber]]);
+export const KITS = Object.freeze([["ikons", ikons], ["panache", panache], ["quarry", quarry], ["monk", monk], ["chamber", (a) => chamber(a)]]);
 export const KIT_IDS = Object.freeze(KITS.map(([k]) => k));
 
 /** The character's kit, or null. `ctx.party` is the other characters (the

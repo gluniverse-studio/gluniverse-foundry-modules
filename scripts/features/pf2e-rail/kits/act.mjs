@@ -122,7 +122,7 @@ export async function setPanache(actor, on, { brief = false } = {}) {
 /* ── forms ──────────────────────────────────────────────────────── */
 
 /** Capture a weapon's forms from the copies a player made of it: the weapon
- *  and its copies in the order the sheet sorts them. A GM's capture also
+ *  and its copies, all in the order the sheet sorts them (the wheel's order). A GM's capture also
  *  files the copies in a world folder and takes them off the character, so
  *  one weapon is left with all its forms; a player's only captures. */
 export async function captureForms(actor, weapon, { archive = game.user.isGM } = {}) {
@@ -179,7 +179,7 @@ export async function kitPress(host, verb, button, event) {
   if (v === "tog") return setToggle(actor, a, b === "1", c);
 
   if (v === "load") {
-    const ch = chamberOf(actor) ?? null;
+    const ch = chamberOf(actor, host.kitPanel?.strike ?? null);
     const weapon = ch ? actor.items.get(list(actor.system?.actions)[+ch.strike]?.item?.id) : null;
     const ammo = actor.items.get(a);
     if (!weapon || !(await loadRound(actor, weapon, ammo))) return deny();
@@ -187,8 +187,9 @@ export async function kitPress(host, verb, button, event) {
     return host.spend(ch.reload, false, ctx);
   }
   if (v === "unload") {
-    const ch = chamberOf(actor);
+    const ch = chamberOf(actor, host.kitPanel?.strike ?? null);
     const weapon = ch ? list(actor.system?.actions)[+ch.strike]?.item : null;
+    if (!weapon) return deny();
     for (const s of loadedOf(weapon)) await s.detach({ skipConfirm: true });
     return null;
   }
@@ -225,16 +226,11 @@ export async function kitPress(host, verb, button, event) {
     host.closeKit();
     return host.spend(1, false, ctx);
   }
-  if (v === "capture") {
-    const weapon = actor.items.get(a);
-    if (!weapon || !(await captureForms(actor, weapon))) return deny();
-    return null;
-  }
   if (v === "mark") {
     const targets = [...(game.user.targets ?? [])].filter((tk) => tk.actor && tk.actor !== actor);
     if (targets.length !== 1) { ui.notifications?.info(t("GLRAIL.kit.quarry.needTarget")); return deny(); }
     const tk = targets[0];
-    const name = host.nameOf(tk) || tk.name;
+    const name = host.nameOf(tk) || t("GLRAIL.skill.target");
     const mark = actor.items.get(k?.mark?.id);
     if (mark) await useItem(mark, event);
     await markQuarry(actor, tk, name);
@@ -251,18 +247,18 @@ export async function kitPress(host, verb, button, event) {
     await applySelfEffect(actor, item);
     return host.spend(k.stance.cost ?? 1, false, ctx);
   }
-  if (v === "flurry") return flurry(host, actor, k, event, ctx);
+  if (v === "flurry") return flurry(host, actor, k, event, ctx, button);
   return deny();
 }
 
 /** Flurry of Blows: one action, two Strikes, the second at the next MAP
  *  step. Both are rolled with the character's first unarmed Strike (else
  *  their first melee one), as PF2e's own variants price them. */
-async function flurry(host, actor, k, event, ctx) {
+async function flurry(host, actor, k, event, ctx, button) {
   const strikes = list(actor.system?.actions).filter((s) => s?.type === "strike" && s.ready !== false);
   const s = strikes.find((x) => x.item?.category === "unarmed" || list(x.item?.system?.traits?.value).includes("unarmed")) ?? strikes.find((x) => !x.item?.isRanged) ?? strikes[0];
   const item = actor.items.get(k?.flurry?.id);
-  if (!s || !item) return host.deny(host.root?.querySelector('[data-kit="flurry"]'));
+  if (!s || !item) return host.deny(button);
   playKitSound("flurry");
   host.beat("flurry");
   await useItem(item, event);
@@ -301,14 +297,17 @@ export function watchKits({ stream = false } = {}) {
   if (stream) return;
   Hooks.on("createChatMessage", (message) => {
     const actor = message.actor;
-    if (!actor || actor.type !== "character" || !writesFor(actor)) return;
+    if (!actor || actor.type !== "character" || !list(actor.itemTypes?.feat).some((f) => f.slug === "panache") || !writesFor(actor)) return;
     const kit = kitOf(actor);
     if (kit?.id !== "panache") return;
     const ctx = message.flags?.pf2e?.context;
     if (!ctx) return;
     const traits = traitsOfMessage(message);
     const options = new Set(list(ctx.options));
-    const finisher = traits.has("finisher") || [...options].some((o) => o === "finisher" || o.startsWith("finisher:"));
+    /* the finisher toggle is an `all` option: it rides every roll while
+       armed, so only a Strike's attack or damage is the finisher */
+    const strike = ctx.type === "attack-roll" || (ctx.type === "damage-roll" && list(ctx.domains).includes("strike-damage"));
+    const finisher = strike && (traits.has("finisher") || [...options].some((o) => o === "finisher" || o.startsWith("finisher:")));
     diceSettled(message).then(async () => {
       try {
         if (finisher && kit.on) {

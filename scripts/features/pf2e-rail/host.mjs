@@ -52,7 +52,6 @@ import { metagame } from "../pf2e-odds/observe.mjs";
 import { kitPress, playKitSound } from "./kits/act.mjs";
 import { KITPANEL } from "./kits/view.mjs";
 import { chamberOf, formsOf } from "./kits/read.mjs";
-import * as KD from "./drive.mjs";
 
 /** PF2e Ranged Combat is running and offers its Reload action. */
 const rangedCombat = () => !!(game.modules.get("pf2e-ranged-combat")?.active && typeof game.pf2eRangedCombat?.reload === "function");
@@ -555,16 +554,17 @@ export class RailHost {
       const forms = weapon ? formsOf(weapon) : null;
       return KITPANEL(this.model?.kit ?? null, "forms", t, { forms });
     }
-    /* the chamber's panel is any reload weapon's, kit or not */
-    const kit = p.panel === "ammo" && this.model?.kit?.id !== "chamber" ? { ...chamberOf(actor), tone: "info" } : this.model?.kit;
+    /* the chamber's panel is the pressed reload weapon's, kit or not */
+    if (p.panel === "ammo") { const ch = chamberOf(actor, p.strike); return ch ? KITPANEL({ ...ch, tone: this.model?.kit?.id === "chamber" ? this.model.kit.tone : "info" }, "ammo", t) : null; }
+    const kit = this.model?.kit;
     return KITPANEL(kit, p.panel, t);
   }
 
   /** A beat played from a press rather than a change of state (Flurry). */
-  beat(name) { KD.kitBeat(this.root, name); }
+  beat(name) { D.kitBeat(this.root, name); }
 
   /** A token's name as this viewer may say it. */
-  nameOf(tk) { try { return nameFor(tk.document ?? tk, tk.actor); } catch { return tk?.name ?? ""; } }
+  nameOf(tk) { try { return nameFor(tk.document ?? tk, tk.actor); } catch { return ""; } }
 
   /* ── the finder ─────────────────────────────────────────────── */
 
@@ -785,7 +785,7 @@ export class RailHost {
   reload(id, b) {
     const s = this.model?.strikes?.list?.find((x) => x.id === id);
     /* PF2e's own ammunition: the chamber's panel, where the round is chosen */
-    if (s?.reload?.native) return this.openKit("ammo", id);
+    if (s?.reload?.native) return this.subj?.actor && chamberOf(this.subj.actor, id) ? this.openKit("ammo", id) : this.deny(b);
     if (!s?.reload || !rangedCombat()) return this.deny(b);
     const ctx = this.spendCtx(), actor = this.subj?.actor;
     this.reloading = { ctx, actorId: actor?.id, until: Date.now() + TIMING.rerollWindow };

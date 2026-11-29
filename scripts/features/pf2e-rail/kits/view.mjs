@@ -80,7 +80,7 @@ const CHAMBER = (k, t) => {
 const PANACHE = (k, t) => `
   ${press("panache", `${KICON.flame}<b>${esc(t("GLRAIL.kit.panache.name"))}</b>`, { on: k.on, cls: "is-flame", title: t(k.on ? (k.brief ? "GLRAIL.kit.panache.brief" : "GLRAIL.kit.panache.lit") : "GLRAIL.kit.panache.out"), label: t("GLRAIL.kit.panache.name") })}
   ${k.precise ? `<span class="gph-kv${k.on ? " on" : ""}" title="${attr(t("GLRAIL.kit.panache.preciseTitle", { n: k.precise }))}"><span>${esc(t("GLRAIL.kit.panache.precise"))}</span><b>+${k.precise}</b></span>` : ""}
-  ${(k.finisher?.list ?? []).slice(0, 2).map((f) => press(k.finisher.id ? tog(k.finisher.id, !f.armed, f.value ?? "") : "panache", `<span>${esc(String(f.name).replace(/\s+finisher$/i, ""))}</span>`, {
+  ${(k.finisher?.list ?? []).slice(0, 2).map((f) => press(k.finisher.id ? tog(k.finisher.id, !f.armed, f.value ?? "") : "noop", `<span>${esc(String(f.name).replace(/\s+finisher$/i, ""))}</span>`, {
     on: f.armed, cls: `is-chip is-finisher${k.on ? "" : " is-wait"}`, disabled: !k.on, title: t(k.on ? (f.armed ? "GLRAIL.kit.panache.armed" : "GLRAIL.kit.panache.arm") : "GLRAIL.kit.panache.needs", { name: f.name }) })).join("")}`;
 
 /* ── the ikons ────────────────────────────────────────────────────

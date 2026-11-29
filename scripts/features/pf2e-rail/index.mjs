@@ -18,7 +18,7 @@ import { shouldMount } from "./subject.mjs";
 import { RailHost } from "./host.mjs";
 import { registerFramePanel } from "./frame-panel.mjs";
 import { isConfiguredStreamUser } from "../stream/settings.js";
-import { watchKits } from "./kits/act.mjs";
+import { captureForms, watchKits } from "./kits/act.mjs";
 
 let host = null;
 
@@ -59,5 +59,8 @@ Suite.register({
 
   api: {
     get host() { return host; },
+    /** Capture a weapon's forms from the copies a player made of it (a GM's
+     *  capture archives the copies to a world folder); see kits/act.mjs. */
+    captureForms,
   },
 });

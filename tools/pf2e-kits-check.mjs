@@ -118,6 +118,9 @@ section("the chamber reads rounds, never PF2e's room", () => {
   ok(fired.remaining === 0 && !fired.loaded, `a fired round stays attached at quantity 0 and the chamber is empty (got ${JSON.stringify([fired.remaining, fired.loaded])})`);
   const empty = KR.kitOf(aaron(rifle([], 1)), { loc });
   ok(empty.remaining === 0 && !empty.loaded, "an empty chamber (room 1) is Empty");
+  const two = aaron(rifle([FIRE_ROUND], 0)); const pistol = rifle([], 1); pistol.item = { ...pistol.item, id: "pistol", name: "Dueling Pistol" }; pistol.ready = false; two.system.actions.push(pistol);
+  ok(KR.chamberOf(two, "1")?.weapon === "Dueling Pistol" && KR.chamberOf(two)?.weapon === "Assassin Rifle" && KR.chamberOf(two, "7") === null, "a row's Reload opens that weapon's chamber, held or not; the gauge's is the first held one");
+  ok(/chamberOf\(actor, host\.kitPanel\?\.strike \?\? null\)/.test(strip(src["act.mjs"])) && /chamberOf\(actor, p\.strike\)/.test(host), "the ammo panel and its presses load the weapon whose Reload was pressed");
   ok(full.reserve.map((r) => r.id).join() === "acc,fire" && full.reserve[0].qty === 10 && full.reserve.find((r) => r.id === "fire").on, "the reserve lists PF2e's compatible rounds, stocked first, and marks the kind in the slot");
   ok(full.aim?.id === "aim" && full.aim.cost === 1 && full.aim.on === false, "Aim is the aim action, at its cost");
   ok(full.deed?.label === "L:PF2E.Deed.OneShot", "a toggle label PF2e hands over as an i18n key is localised");
@@ -138,6 +141,7 @@ section("panache, ikons, quarry and monk", () => {
   ok(r.shift?.freq?.left === 1 && r.shift.freq.per === "round", "Shift Immanence carries its once-a-round frequency");
   const q0 = KR.kitOf(spectre(false), { loc }), q1 = KR.kitOf(spectre(true), { loc });
   ok(q0.id === "quarry" && !q0.quarry && q1.quarry?.name === "Unknown creature" && q1.quarry.uuid === "Scene.s.Token.t", "the quarry is the TokenMark effect, named as the player was allowed to name it");
+  ok(/nameOf\(tk\) \|\| t\("GLRAIL\.skill\.target"\)/.test(src["act.mjs"]) && /catch \{ return ""; \}/.test(host), "a quarry the player may not name is marked as the target, never by its token's name");
   ok(q1.mark.cost === "f" && q1.claim?.id === "ct", "Mark Quarry and Claim Trophy are the slayer's own actions");
   const tro = q1.trophies[0];
   ok(tro.name === "The Whispering Shard" && tro.traits === "Undead or Aberration" && tro.damage === "Cold or Spirit" && tro.tradition === "Occult", `a trophy's facts are read off its description (got ${JSON.stringify(tro)})`);
@@ -189,6 +193,7 @@ section("a weapon's forms change only the form's own fields", () => {
   ] } }, { id: "w", system: { usage: { value: "held-in-two-hands" }, baseItem: "scythe" } });
   ok(copies.map((c) => c.id).join() === "c2,c1", `the copies are the same-handed melee weapons of another base item, in sheet order (got ${copies.map((c) => c.id)})`);
   const a = strip(src["act.mjs"]);
+  ok(/captureForms,/.test(read("scripts/features/pf2e-rail/index.mjs")), "a GM captures forms through the suite api (api.captureForms), never only from the console");
   ok(/archive = game\.user\.isGM/.test(a) && /Folder\.create/.test(a) && /deleteEmbeddedDocuments\("Item", copies/.test(a), "a GM's capture files the copies in a world folder before taking them off the character");
   ok(a.indexOf("Item.createDocuments(copies") < a.indexOf('deleteEmbeddedDocuments("Item", copies'), "the copies are archived before they are deleted");
 });
@@ -220,7 +225,7 @@ section("every kit draws, and every press it draws is answered", () => {
   const verbs = new Set([...html.matchAll(/data-kit="([^"]*)"/g)].map((m) => m[1].split(":")[0]));
   for (const v of ["load", "unload", "aim", "panache", "spark", "use", "form", "mark", "unmark", "stance", "flurry", "tog", "open"]) ok(verbs.has(v), `no fixture draws the "${v}" press`);
   for (const v of verbs) ok(v === "noop" ? /verb === "noop"/.test(press) : press.includes(`v === "${v}"`), `the view draws data-kit="${v}:…", which kitPress never answers`);
-  for (const [, v] of press.matchAll(/v === "([a-z]+)"/g)) ok(v === "capture" || verbs.has(v), `kitPress answers "${v}", which no kit draws`);
+  for (const [, v] of press.matchAll(/v === "([a-z]+)"/g)) ok(verbs.has(v), `kitPress answers "${v}", which no kit draws`);
   const opens = new Set([...html.matchAll(/data-kit="open:([a-z]+)/g)].map((m) => m[1]));
   for (const o of opens) ok(o === "forms" || new RegExp(`panel === "${o}"`).test(src["view.mjs"]), `the view opens a "${o}" panel KITPANEL never builds`);
   ok(/if \(d\.kit\) return kitPress\(this, d\.kit, b, e\);/.test(host), "the host hands every data-kit press to kitPress");
@@ -261,6 +266,8 @@ section("Panache follows bravado and finishers, on one client, after the dice", 
   ok(/ctx\.outcome === "success" \|\| ctx\.outcome === "criticalSuccess"\) await setPanache\(actor, true\)/.test(w), "a successful bravado lights Panache");
   ok(/ctx\.outcome === "failure" && !kit\.on\) await setPanache\(actor, true, \{ brief: true \}\)/.test(w), "a failed (not critically failed) bravado lights it until the end of the next turn");
   ok(/ctx\.type === "damage-roll" \|\| \["failure", "criticalFailure"\]\.includes\(ctx\.outcome\)/.test(w), "a finisher spends Panache on its damage, or on a miss that rolls none");
+  ok(/const strike = ctx\.type === "attack-roll" \|\| \(ctx\.type === "damage-roll" && list\(ctx\.domains\)\.includes\("strike-damage"\)\)/.test(w) && /const finisher = strike &&/.test(w),
+    "the finisher toggle rides every roll while armed (an `all` option), so only a Strike's attack or damage spends Panache; a failed save does not");
   ok(/expiry: "turn-end"/.test(a) && /value: 1, unit: "rounds"/.test(a), "the brief flame lasts until the end of the character's next turn");
 });
 
