@@ -10,8 +10,8 @@
  *   slash  a tone slab sheared on the 115° cut, wiped across behind the type
  *   slab   an ink slab on the cut, the answer's name in display type, a tag
  *          above it (what happened) and a hairline rule in the tone
- *   num    a large numeral beside it (the form's die, the ikon's place) that
- *          rolls in and shrinks towards its slot
+ *   num    a large numeral stamped on the slab's cut end, a tone chip (the
+ *          form's die, the ikon's place); it rolls up inside the slab
  *   burst  a small WebGL ring at the anchor (kits/burst.mjs), dying well
  *          inside the length; a CSS ring where there is no WebGL
  *
@@ -70,11 +70,13 @@ export function heroMarkup(m) {
   return `<div class="gph-hero" data-hero="${e(m.kind)}" data-tone="${e(m.tone)}" aria-hidden="true" style="--gph-hk:${m.scale}">`
     + `<i class="gph-hslash"></i>`
     + `<i class="gph-hring"></i>`
-    + `<div class="gph-hgrp"><div class="gph-hslab">`
+    + `<div class="gph-hgrp"><div class="gph-hslab"><span class="gph-htxt">`
     + (m.tag ? `<em class="gph-htag">${e(m.tag)}</em>` : "")
     + `<b class="gph-hname">${e(m.name)}</b>`
     + `<i class="gph-hrule"></i>`
-    + `</div>`
+    + `</span>`
+    /* the numeral is stamped INSIDE the slab, on its cut end, so the beat
+       never lays loose type over a panel it has nothing to do with */
     + (m.num ? `<span class="gph-hnum">${e(m.num)}</span>` : "")
-    + `</div></div>`;
+    + `</div></div></div>`;
 }

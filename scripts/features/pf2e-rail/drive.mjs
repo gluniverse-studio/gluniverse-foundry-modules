@@ -822,6 +822,11 @@ export function kitHero(root, model, { anchor = null, burst = null, delay = 0 } 
     const dx = left < pad ? pad - left : right > w - pad ? Math.max(pad - left, w - pad - right) : 0;
     if (dx) el.style.setProperty("--gph-hx", `${Math.round(x + dx)}px`);
     el.style.setProperty("--gph-hdx", `${Math.round(-dx)}px`);
+    /* the room the slash has on each side of the layer, to the screen's edge
+       less the pad, so it ends on its own cut */
+    const at = box.left / z + x + dx;
+    el.style.setProperty("--gph-hlroom", `${Math.max(0, Math.round(at - pad))}px`);
+    el.style.setProperty("--gph-hrroom", `${Math.max(0, Math.round(w - pad - at))}px`);
   }
   const tone = getComputedStyle(el).color;
   if (burst?.play(root, model.burst, { x, y: mid, tone, delay: delay + ms * HERO.stamp * 0.6 })) el.dataset.gl = "";

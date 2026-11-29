@@ -449,6 +449,11 @@ await section("Reaper: the shift, the seat and the hero beat", () => {
   const mk = heroMarkup(heroModel("form", { name: "<img src=x>", tag: "T", num: "1d12" }));
   ok(!/<img/.test(mk) && /&lt;img/.test(mk) && /gph-hnum">1d12</.test(mk), "the hero beat escapes what it prints and carries the numeral");
   for (const c of ["gph-hslash", "gph-hslab", "gph-hname", "gph-htag", "gph-hrule", "gph-hnum", "gph-hring", "gph-hgrp"]) ok(mk.includes(c) && css.includes(`.${c}`), `the hero's ${c} is drawn and styled`);
+  const slabOf = (h) => h.slice(h.indexOf('class="gph-hslab"'), h.indexOf("</div>", h.indexOf('class="gph-hslab"')));
+  ok(slabOf(mk).includes('class="gph-hnum"') && slabOf(heroMarkup(heroModel("spark", { name: "Victor's Wreath", num: "3" }))).includes('class="gph-hnum"'), "the numeral is stamped inside the slab, never loose over another panel");
+  const rule = (sel) => (css.match(new RegExp(sel.replace(/[.[\]()*>"=]/g, (c) => "\\" + c) + " \\{[^}]*\\}")) ?? [""])[0];
+  for (const sel of [".gph-fline b", ".gph-frow b", ".gph-stk .gph-stn > b"]) ok(/white-space: normal/.test(rule(sel)) && !/ellipsis/.test(rule(sel)), `${sel} names a form whole: it wraps, never ends in an ellipsis`);
+  ok(/width: calc\(min\(var\(--gph-hsl\), var\(--gph-hlroom/.test(rule(".gph-hslash")) && /--gph-hlroom/.test(strip(read("scripts/features/pf2e-rail/drive.mjs"))), "the slash ends on its own cut inside the screen, never at the screen's edge");
   ok(/\.gph-hero\[data-gl\] \.gph-hring \{ display: none/.test(css), "the CSS ring stands in for the burst, and only where the burst did not play");
   const b = strip(src["burst.mjs"]);
   const declared = [...b.matchAll(/uniform \w+ (u\w+)/g)].map((m) => m[1]);
