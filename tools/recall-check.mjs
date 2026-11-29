@@ -40,6 +40,7 @@ const {
   BAND_REVEAL,
   BAND_WORDS,
   CARRY_FROM,
+  COMPETENCE_BANDS,
   DEFAULT_PRESENTATION,
   DEFAULT_REVEAL,
   GRAMMAR_VERSION,
@@ -77,26 +78,21 @@ if (ours && theirs && ours.trim().toLowerCase() === theirs.trim().toLowerCase())
 
 /* ------------------------------------------------- 2. band coverage ----- */
 
-const flatfinderSrc = readFileSync(
-  join(ROOT, "scripts/features/flatfinder/constants.js"),
-  "utf8"
-);
-const bandKeys = [...flatfinderSrc.matchAll(/\{\s*key:\s*"([a-z]+)"\s*,\s*min:/g)].map((m) => m[1]);
+const bandKeys = COMPETENCE_BANDS.map((b) => b.key);
 if (bandKeys.length !== 8) {
-  fail(`Expected 8 competence bands in flatfinder/constants.js, found ${bandKeys.length}.`);
+  fail(`Expected 8 competence bands in pf2e-recall/constants.mjs, found ${bandKeys.length}.`);
+}
+for (const band of COMPETENCE_BANDS) {
+  if (!lang[band.label]) fail(`Band "${band.key}" label key "${band.label}" is missing from lang/pf2e-recall.en.json.`);
 }
 for (const key of bandKeys) {
   if (!BAND_REVEAL[key]) fail(`Band "${key}" has no BAND_REVEAL entry; it would fall through to the default.`);
 }
 for (const key of Object.keys(BAND_REVEAL)) {
-  if (!bandKeys.includes(key)) fail(`BAND_REVEAL has "${key}", which is not a Flatfinder band.`);
+  if (!bandKeys.includes(key)) fail(`BAND_REVEAL has "${key}", which is not in COMPETENCE_BANDS.`);
 }
-// BAND_KEYS is duplicated from Flatfinder so this module carries no cross-feature
-// import. Duplication is only safe while the two agree, including in ORDER — the
-// payload lists the bands shallowest-first and the model reads that ordering as
-// the shape of the ladder.
 if (BAND_KEYS.join() !== bandKeys.join()) {
-  fail(`BAND_KEYS ${BAND_KEYS.join(",")} disagrees with Flatfinder's ${bandKeys.join(",")}.`);
+  fail(`BAND_KEYS ${BAND_KEYS.join(",")} disagrees with COMPETENCE_BANDS ${bandKeys.join(",")}.`);
 }
 for (const [key, rule] of Object.entries(BAND_REVEAL)) {
   if (!rule.mode) fail(`Band "${key}" has no delivery mode.`);

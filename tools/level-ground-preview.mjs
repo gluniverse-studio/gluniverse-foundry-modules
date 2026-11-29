@@ -120,7 +120,7 @@ const models = {
   setup: { tab: "setup", setup: {
     pwol: { enabled: false, ok: false, modifiers: PWOL.modifiers.map(([key, want], i) => ({ key, rank: RANKS[i], value: i === 0 ? 0 : want, want, ok: i !== 0 })) },
     abp: { value: "noABP", ok: false },
-    conflicts: [{ id: "flatfinder", title: "Flatfinder" }],
+    conflicts: [{ id: "trueworld", title: "Trueworld PF2e" }],
     levelProf: { count: 2, items: [{ actor: "Seri", item: "Untrained Improvisation" }, { actor: "Ezren", item: "Eclectic Skill" }] },
     unstripped: 14, flattened: 2, problems: true } },
 };

@@ -97,5 +97,13 @@
   "GLRK.parse.warn.duplicateBand": "Two bands came back with the same text. Regenerate, or edit one so the two rolls play differently.",
   "GLRK.parse.warn.longBand": "At least one paragraph is far longer than a band should be. It will be awkward to read aloud mid-scene.",
   "GLRK.parse.warn.convertedFromV1": "That was an older three-tier ladder. It has been converted into band paragraphs; regenerate for prose written to be read aloud.",
-  "GLRK.read.unwritten": "not written"
+  "GLRK.read.unwritten": "not written",
+  "GLRK.band.disastrous": "Disastrous",
+  "GLRK.band.inept": "Inept",
+  "GLRK.band.poor": "Poor",
+  "GLRK.band.passable": "Passable",
+  "GLRK.band.solid": "Solid",
+  "GLRK.band.impressive": "Impressive",
+  "GLRK.band.remarkable": "Remarkable",
+  "GLRK.band.phenomenal": "Phenomenal"
 }

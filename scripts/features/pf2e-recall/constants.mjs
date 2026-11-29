@@ -48,20 +48,22 @@ export const TIER_KEYS = Object.freeze(["everyone", "might", "few"]);
  * accumulates; it was only wrong about making the GM assemble it at the table.
  * See BAND_WORDS below for what that costs in length.
  *
- * Order mirrors COMPETENCE_BANDS in features/flatfinder/constants.js, shallowest
- * first. It is duplicated here rather than imported so this module stays free of
- * cross-feature dependencies; tools/recall-check.mjs asserts the two agree.
+/**
+ * The eight competence bands used by Recall Knowledge, shallowest first.
+ * A roll's band is the highest entry whose `min` is <= the check total.
  */
-export const BAND_KEYS = Object.freeze([
-  "disastrous",
-  "inept",
-  "poor",
-  "passable",
-  "solid",
-  "impressive",
-  "remarkable",
-  "phenomenal",
+export const COMPETENCE_BANDS = Object.freeze([
+  Object.freeze({ key: "disastrous", min: -Infinity, label: "GLRK.band.disastrous" }),
+  Object.freeze({ key: "inept", min: 0, label: "GLRK.band.inept" }),
+  Object.freeze({ key: "poor", min: 5, label: "GLRK.band.poor" }),
+  Object.freeze({ key: "passable", min: 10, label: "GLRK.band.passable" }),
+  Object.freeze({ key: "solid", min: 15, label: "GLRK.band.solid" }),
+  Object.freeze({ key: "impressive", min: 20, label: "GLRK.band.impressive" }),
+  Object.freeze({ key: "remarkable", min: 25, label: "GLRK.band.remarkable" }),
+  Object.freeze({ key: "phenomenal", min: 30, label: "GLRK.band.phenomenal" }),
 ]);
+
+export const BAND_KEYS = Object.freeze(COMPETENCE_BANDS.map((b) => b.key));
 
 /**
  * Word budget per band, [min, max]. The budget climbs, but only just.

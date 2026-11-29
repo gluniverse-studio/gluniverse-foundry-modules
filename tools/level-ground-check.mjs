@@ -727,10 +727,13 @@ same("strip level term", logic.stripLevelTerm("16 + @actor.level"), 16);
   ok("item DC: weapons untouched", !logic.itemDCEligible({ ...item(), type: "weapon" }));
 }
 
-/* Strip refuses pf2e-flatten's modifier (it subtracts level already). */
+/* Strip refuses legacy pf2e-flatten's modifier (it subtracts level already). */
 {
-  const { MODIFIER_LABEL, MODIFIER_SLUG } = await import(join(ROOT, "scripts/features/pf2e-flatten/constants.js"));
-  const flattened = { type: "npc", system: { customModifiers: { all: [{ label: MODIFIER_LABEL, slug: MODIFIER_SLUG }] } }, flags: {} };
+  const flattened = {
+    type: "npc",
+    system: { customModifiers: { all: [{ label: constants.LEGACY_FLATTEN_LABEL, slug: constants.LEGACY_FLATTEN_SLUG }] } },
+    flags: {},
+  };
   same("strip refuses flattened", actorsMod.stripRefusal(flattened), "GLLVG.strip.refuse.flattened");
   same("strip refuses a character", actorsMod.stripRefusal({ type: "character", flags: {} }), "GLLVG.strip.refuse.type");
   same("strip refuses twice", actorsMod.stripRefusal({ type: "npc", flags: { [SUITE]: { lvg: { strip: { level: 1 } } } } }), "GLLVG.strip.refuse.already");
@@ -807,7 +810,7 @@ const langKeys = new Set(Object.keys(lang));
     breakAway: view.windowHTML({ tab: "breakAway", breakAway: { pursuerLevel: 6, pursuerName: evil, baseDC: 16, rows: [{ id: "a", name: evil, flee: true, skill: "athletics", faster: true, flies: false, ground: false, carrying: false, bonus: 2, dc: 18 }], canPost: true } }, { t }),
     convert: view.windowHTML({ tab: "convert", convert: { mode: "printed", value: 20, adjust: "none", rarity: "common", minRank: "", statistic: "athletics", checkName: evil, result: logic.convert({ mode: "printed", value: 20 }) } }, { t }),
     stripText: view.windowHTML({ tab: "stripText", stripText: { level: 3, text: evil, output: rules.stripBlock(evil, 3) } }, { t }),
-    setup: view.windowHTML({ tab: "setup", setup: { pwol: { enabled: false, ok: false, modifiers: constants.PWOL.modifiers.map(([key, want], i) => ({ key, rank: RK[i], value: 0, want, ok: false })) }, abp: { value: "noABP", ok: false }, conflicts: [{ id: "flatfinder", title: evil }], levelProf: { count: 1, items: [{ actor: evil, item: evil }] }, unstripped: 2, flattened: 0, problems: true } }, { t }),
+    setup: view.windowHTML({ tab: "setup", setup: { pwol: { enabled: false, ok: false, modifiers: constants.PWOL.modifiers.map(([key, want], i) => ({ key, rank: RK[i], value: 0, want, ok: false })) }, abp: { value: "noABP", ok: false }, conflicts: [{ id: "trueworld", title: evil }], levelProf: { count: 1, items: [{ actor: evil, item: evil }] }, unstripped: 2, flattened: 0, problems: true } }, { t }),
     strip: view.trackerStripHTML(r, { t }),
     marker: view.sheetMarkerHTML({ stripped: { level: 4 }, role: "solo", canEdit: true }, { t }),
     sizing: view.sizingUpCardHTML({ wordKey: "dangerous", deadly: [evil] }, { t }),
