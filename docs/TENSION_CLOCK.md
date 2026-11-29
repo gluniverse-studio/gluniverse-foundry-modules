@@ -9,7 +9,8 @@ with a Socket where a Tension Die seats. The dice are 3D and meant to be felt; t
 crisp Ink and Signal. Vocabulary: `GLOSSARY.md`, "Tension Clock". Decisions:
 ADR 0015 (the dice throw themselves), 0016 (six Watches), 0017 (Delving removed).
 
-Status: designed and the look picked (2026-11-29); steps 1 and 2 done. Research:
+Status: designed and the look picked (2026-11-29); steps 1 and 2 done; step 4 built
+(the engine and a 2D clock in the HUD, #204), the final look and the 3D dice to come. Research:
 `docs/research/tension-mechanics.md`.
 
 ## The day
@@ -141,6 +142,91 @@ snap. The Clearing's lift starts 120 ms after the sixth settles. Risky landings 
 One three.js trap: in r169 a material's `envMapIntensity` is ignored when the
 environment comes from `scene.environment`, so each die material carries its own
 `envMap`.
+
+## The engine as built
+
+`scripts/features/clocks-tracker/tension/`, the sub-feature `clocks-tension` (needs the time
+engine; settings `tension.`, i18n `GLTN.*`, CSS `gltn-`):
+
+- `model.mjs`: every rule above as pure functions (no `game`, no DOM). Dice faces come in
+  through a `draw()`; `facesNeeded` counts them first so the controller rolls exactly that
+  many with one Foundry `Roll`.
+- `store.mjs`: the world setting `tension.state` (written by the active GM only, read through
+  `normalizeState`) and the scene flags `tension.clock` (the default Active Clock),
+  `tension.hidden` (the GM's hide) and `tension.tables` (per-Severity RollTables, a forced
+  replacement). World settings: `tension.secretRoll` (off), `tension.chatLine` (on),
+  `tension.table.<severity>` (RollTable UUIDs).
+- `controller.mjs`: the truth on the active GM's client (every `updateWorldTime`, the calls,
+  the rolls, the chat line) and the playback on every client.
+- `dial.mjs`: the dial's SVG from a view model; `renderer.mjs`: the renderer slot.
+- `tools/tension-clock-check.mjs` drives all of it.
+
+Choices the rules above leave open, as built:
+
+- **Severity** rises with the 1s: one Trivial, two Minor, three Moderate, four or more Major;
+  Dangerous one worse, never past Major.
+- **Clear now** throws a Clearing of six (the clock rounded up to full); **Let it go** drops
+  the dice unthrown.
+- **The Daily Clock is the time of day**: after its Clearing the Watches beyond it are seated
+  without a throw, and rewinding the time across a Watch boundary moves its fill back. The
+  Hourly Clock keeps its dice through any rewind.
+- **Take back** rewinds one stretch on the Hourly Clock, and on the Daily Clock to the last
+  stretch of the previous Watch.
+- **The lock** is decided per client from the scene it views; the active GM's decides whether
+  an advance seats. A locked Hourly Clock's start moves with the time, so the combat's rounds
+  are not counted against it.
+- **Under the secret roll** no rolled face reaches the world setting: the players' copy of a
+  roll is sealed (no faces, no Complication), GMs get the faces in their own copy, and the
+  public chat line says the dice were rolled in secret. After a reload a GM sees the seated
+  dice without their rolled faces.
+- An event marks the Daily face only when it names a Watch (`watch` on the event, its index
+  or key); one without is a tab.
+
+## Seams
+
+For the 3D Tension Dice (#205) and the sound (#206). Nothing here reads the store: a renderer
+or a sound set listens to the hooks and draws from their payloads.
+
+**Order.** The active GM's client decides a change and sends one batch (the beats and the state
+they end on) to every other client, then writes the world setting. Every client plays the
+batch's beats in order, one at a time; for each beat it updates the state the HUD draws, fires
+the hook, then awaits the renderer's method (`cleared` is the other way round: the renderer's
+`clear` first, with the dice still drawn, then the clock empties and the hook fires). A Clearing is `seat` (the sixth, `heavy`) →
+`roll` → `settled` → `cleared`. A Risky call is `roll` → `settled`. A reload or a late
+join draws the setting as it stands and plays nothing.
+
+**Hooks** (`TENSION_HOOKS` in `tension/const.mjs`; `Hooks.callAll` on every client):
+
+| Hook | When | Payload |
+| --- | --- | --- |
+| `gluniverse.tension.seat` | a die seats | `{ clock, socket, face, heavy }`: `clock` "hourly"/"daily", `socket` 0–5, `face` 1–6 or null, `heavy` for the sixth |
+| `gluniverse.tension.roll` | dice are thrown | `{ id, kind, call, clock, count, faces, ones, complication, severity, sealed, truth }`: `kind` risky / dangerous / clearing / single (one die off an empty clock, not kept), `call` risky / dangerous / clearing; under the secret roll a player's copy has `sealed: true` and null `faces`, `ones`, `complication`, `severity` |
+| `gluniverse.tension.settled` | the thrown dice are at rest (after the renderer's `roll` resolves) | the same as `roll` |
+| `gluniverse.tension.cleared` | a clock empties (after a Clearing, or let go) | `{ clock }` |
+| `gluniverse.tension.takeback` | the GM took the last die back | `{ clock, socket }` |
+| `gluniverse.tension.lock` | a combat locked or released the clock on this client | `{ locked }` |
+| `gluniverse.tension.clock` | the Active Clock changed | `{ active }` |
+
+**The renderer slot** (`tension/renderer.mjs`; also on the feature's API,
+`game.modules.get("gluniverse-foundry-modules").api.features["clocks-tension"].registerTensionRenderer`):
+
+```js
+registerTensionRenderer({
+  drawsDice: true,              // the HUD stops drawing its 2D die glyphs (it keeps the Sockets)
+  seat(evt, ctx),               // evt = the seat payload; may return a Promise
+  roll(roll, ctx),              // the roll payload; resolve when the dice are at rest
+  clear(evt, ctx),              // { clock }; the dice are still drawn until it resolves
+  takeback(evt, ctx),           // { clock, socket }
+  lock(locked, ctx)
+});
+```
+
+A method left out falls back to the HUD's 2D one. `ctx` is `{ dial, center(), socketPoint(k),
+view, truth, drawsDice }`: `dial` the dial's element (null while the HUD is closed on that
+client), `socketPoint(k)` a Socket's centre and compass angle in client px, `view` the view
+model the HUD draws (`model.mjs` `viewFor`), `truth` whether this client sees faces. The faces
+a die lands on are always the payload's; a renderer only decides how it gets there. The GM's
+chat line waits for `roll` to resolve on the GM's client.
 
 ## Sound
 

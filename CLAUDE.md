@@ -332,6 +332,30 @@ node tools/time-watches-check.mjs
 Zero problems required. It also pins that the one-time move from the old four
 shifts runs once, by the active GM only, and never touches `worldTime`.
 
+**When touching the Tension Clock** (`features/clocks-tracker/tension/`,
+`apps/hud.js`, `apps/tension-tables.js`, `templates/clocks-tracker/hud.hbs`,
+`styles/clocks-tracker-{hud,tension}.css`), re-run its check, plus
+`time-watches-check` and `clocks-tracker-toggle-check`:
+
+```bash
+node tools/tension-clock-check.mjs
+```
+
+Zero problems required. Four things fail silently there. **The rules are
+`model.mjs`**, pure and handed a die (`draw`): one Clearing per advance at most,
+Risky on an empty clock keeps nothing, Daily's fill is the time of day. **Only the
+active GM writes**: `tension.state` through `store.mjs`, every throw from a
+Foundry `Roll` on that client, other GMs sending an intent; a socket batch is
+honoured only on `meta.attested` from a GM. **Who sees the truth is
+`seesTruth()`**, never `isGM`: the stream login holds GM rights and is watched
+by the players, so it gets no minutes, no odds and, under the secret roll, no
+faces (the state stores none then). **The seams are one constant and one slot**:
+every beat fires a `TENSION_HOOKS` hook and plays through `playBeat`, which
+prefers a registered renderer (#205's dice) over the HUD's 2D fallback; a beat
+that bypasses either is missing from the sound and the dice. To see it:
+`node tools/time-tracker-preview.mjs && node tools/preview-server.mjs`, then
+`/.preview/time.html?face=hourly&n=3&play=risky`. See `docs/TENSION_CLOCK.md`.
+
 **When touching the time HUD's weather effects**
 (`features/clocks-tracker/weather/effects.js`, `weather/fx/`,
 `styles/clocks-tracker-{hud,weather}.css`), re-run its check:

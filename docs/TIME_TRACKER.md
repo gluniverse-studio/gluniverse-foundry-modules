@@ -1,8 +1,21 @@
 # Time tracker: the HUD and the weather effects
 
-The time engine (`clocks-tracker`) draws one bar at the top of the screen: the
-date, the current weather, the clock, the day's six Watches and the stretch
-meter. Weather lives on the left of the bar as a live shader effect.
+The time engine (`clocks-tracker`) draws one bar at the top of the screen, cut
+round a dial: the date and the weather on the left wing, the Watch and its Light
+on the right, and the dial between them. Weather lives on the left of the bar as
+a live shader effect. The dial is the Tension Clock's (docs/TENSION_CLOCK.md):
+six segments with a socket each, the dice the clock holds, and the GM's hand;
+with the Tension Clock switched off it is the day alone, one segment per Watch.
+
+Who sees what: the GM reads the minutes, the dice and the odds and has the
+controls under the bar (Time Passes, Risky, Dangerous, the Delve/Day toggle and a
+menu with the steps, next Watch, set time, the mission, the calendar, the glitch,
+the scene's default clock, hiding the HUD on this scene, the scene's
+Complication tables and Take back). Players and the stream login see the date,
+the weather, the Watch, the Watch to come, the dial and the tabs (today's
+events, the next one, the mission as a Watch or a day count), never a time or
+the odds. The old `ct.hudVisibleToPlayers` switch is no longer read: the HUD is
+on every screen, and a GM hides it per scene from the menu.
 
 Delving mode (a turn counter with degrading resources and a delve atmosphere on
 the right of the bar) was removed with the Tension Clock
@@ -26,8 +39,8 @@ in `WATCHES` (`const.js`) and `time-math.js`:
 Midnight wraps past 00:00, so a Watch's stretches count from its own start, not
 from midnight. The stretch (10 minutes) and the hour stay; the GM steps a
 stretch, an hour, a Watch or a day, and *next Watch* jumps to the next boundary.
-The HUD names the Watch and its Light on every screen. The dial and the compact
-ring put Midday at the top and run clockwise. The scene tint (opt-in) follows
+The HUD names the Watch and its Light on every screen. The dial puts Midday at
+the top and runs clockwise. The scene tint (opt-in) follows
 the Watch: Dawn cool blue-grey, Dusk warm amber, Midnight deep blue, Daylight
 clear. The Watch Names menu renames the six; a blank name keeps Angry's.
 
@@ -111,8 +124,11 @@ Rules the check holds:
   every kind, and every archetype no kind uses, at bar and chip size. `?impl=old` shows origin/main's
   renderer, `?seek=12` freezes a frame.
 - `node tools/time-tracker-preview.mjs [--old]`, then `/.preview/time.html`: the
-  shipped `GlctHud` against stubs. `?wx=storm`, `collapsed=1`, `gm=0`,
-  `h=19.5` (the hour), `watchview=1`, `seek=11`, `impl=old`, `view=watchnames`.
+  shipped `GlctHud` and the real Tension Clock playback against stubs.
+  `?wx=storm`, `collapsed=1`, `gm=0`, `h=19.5` (the hour), `seek=11`,
+  `impl=old`, `view=watchnames`; for the clock `face=hourly`, `n=4`,
+  `locked=1`, `tension=0`, `secret=1` and `play=seat|risky|single|clearing`
+  (`ones=1` forces a 1, `dangerous=1`).
 
 Serve both with `node tools/preview-server.mjs`; a `file://` page does not run
 module scripts.
