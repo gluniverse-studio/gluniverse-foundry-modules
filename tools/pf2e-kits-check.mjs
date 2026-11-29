@@ -292,10 +292,9 @@ await section("the breech: one drum, one feed way, and nothing seated that PF2e 
   ok(!/is-rising/.test(panel.body) && /is-rising/.test(KV.KITPANEL(k, "ammo", t, { breech: { fresh: true } }).body), "the breech rises once, on the draw that opened it");
   /* reload only, chamber only (the owner's scope, ADR 0013): no shot is staged and no gun is drawn */
   {
-    const cssAll = read("styles/pf2e-rail.css"), viewSrc = read("scripts/features/pf2e-rail/kits/view.mjs"), steelSrc = read("scripts/features/pf2e-rail/kits/steel.mjs");
+    const cssAll = read("styles/pf2e-rail.css"), viewSrc = read("scripts/features/pf2e-rail/kits/view.mjs");
     ok(!/data-kitshot|gph-kshot/.test(KV.KITBAR(k, t) + cssAll + viewSrc + read("scripts/features/pf2e-rail/drive.mjs")), "no action stands up on a shot: the gauge has no shot overlay");
-    for (const gone of ["gph-bbore", "gph-bmuzzle", "gph-brail", "gph-bcasing"]) ok(!cssAll.includes(gone) && !viewSrc.includes(gone) && !steelSrc.includes(gone), `the breech draws no barrel, muzzle, raceway or spent case (${gone})`);
-    ok(!/muzzle|flash:|smoke|recoil|scope/i.test(steelSrc.replace(/\/\*[\s\S]*?\*\//g, "")), "the steel stages no shot: no muzzle flash, smoke, recoil or scope in its code");
+    for (const gone of ["gph-bbore", "gph-bmuzzle", "gph-brail", "gph-bcasing"]) ok(!cssAll.includes(gone) && !viewSrc.includes(gone), `the breech draws no barrel, muzzle, raceway or spent case (${gone})`);
     ok(!existsSync(ROOT + "assets/pf2e-rail/kits/casing.wav") && !KIT_SOUNDS.casing, "no casing sound ships");
     ok(/\.gph-kit\.is-fire \{ animation: gph-krecoil[^}]*\}\s*@keyframes gph-krecoil \{ 0% \{ translate: -3px 0; \}/.test(cssAll) && ![...cssAll.matchAll(/\.gph-(?:breech|drawer)[^{]*\.is-fire[^{]*\{/g)].length, "a shot is the gauge's shipped 3px nudge and nothing on the breech");
   }
@@ -315,31 +314,13 @@ await section("the breech: one drum, one feed way, and nothing seated that PF2e 
   ok(/px\("--gph-bfeed", \d+\)/.test(read("scripts/features/pf2e-rail/drive.mjs")) && /px\("--gph-bgap", \d+\)/.test(read("scripts/features/pf2e-rail/drive.mjs")) && /--gph-bfeed: \d+px; --gph-bhome: \d+px; --gph-bgap: \d+px/.test(read("styles/pf2e-rail.css")), "the push's travel and the bolt's run behind it are the skin's --gph-bfeed and --gph-bgap");
   { const m = /--gph-bfeed: (\d+)px; --gph-bhome: (\d+)px/.exec(read("styles/pf2e-rail.css")); ok(m && +m[2] === 2 * +m[1], "the chamber's mouth is half way home (the feed stage presents the round there)"); }
   ok(/\.gph-drawer\.is-bare \{[^}]*background: none; box-shadow: none; clip-path: none/.test(read("styles/pf2e-rail.css")), "the breech is an object with no plate under it");
-  /* the steel (kits/steel.mjs): a skin that measures, sheds, and falls back */
+  /* form, not material: the rail's inks in hard bands; the feel comes from motion and sound (the owner, 2026-11-30) */
   {
-    const st = read("scripts/features/pf2e-rail/kits/steel.mjs"), code = strip(st), cssAll = read("styles/pf2e-rail.css");
-    const fragSrc = st.slice(st.indexOf("const FRAG"), st.indexOf("const UNIFORMS")), vertSrc = st.slice(st.indexOf("const VERT"), st.indexOf("const FRAG"));
-    const declared = [...new Set([...(vertSrc + fragSrc).matchAll(/uniform\s+\w+\s+([^;]+);/g)].flatMap((m) => m[1].split(",").map((x) => x.trim())))];
-    const listed = /const UNIFORMS = \[([^\]]+)\]/.exec(st)?.[1] ?? "";
-    ok(declared.length >= 12, `the steel's shaders declare their uniforms (found ${declared.length})`);
-    for (const u of declared) ok(listed.includes(`"${u}"`) && new RegExp(`gl\\.uniform\\w+\\(u\\.${u}\\b`).test(code), `the steel's uniform ${u} is declared and never looked up or never written`);
-    for (const u of listed.match(/"(\w+)"/g) ?? []) ok(declared.includes(u.slice(1, -1)), `the steel looks up ${u}, which no shader declares`);
-    const { KIND } = await import("../scripts/features/pf2e-rail/kits/steel.mjs");
-    for (const [name, id] of Object.entries(KIND)) ok(new RegExp(`KIND\\.${name}\\b`).test(code.replace(/export const KIND[^;]+;/, "")), `the steel never draws its "${name}" kind (${id})`);
-    const { SHED_ORDER } = await import("../scripts/features/pf2e-rail/const.mjs");
-    ok(SHED_ORDER.includes("steel") && SHED_ORDER.indexOf("light") < SHED_ORDER.indexOf("steel") && /this\.ladder\.allows\("steel"\)/.test(code), "the steel is shed through the rail's ladder, after the light");
-    ok(/new BreechSteel\(\{ ladder: this\.light\.ladder \}\)/.test(read("scripts/features/pf2e-rail/host.mjs")) && /this\.steel\.attach\(root\)/.test(read("scripts/features/pf2e-rail/host.mjs")) && /this\.steel\.dispose\(\)/.test(read("scripts/features/pf2e-rail/host.mjs")), "the host owns one steel on the light's ladder, attaches it after the breech is bound, and disposes it");
-    ok(/Surfaces\.register\(/.test(code) && /if \(this\.surface && !this\.surface\.use\(\)\) return false;/.test(code) && /holds: \(\) => this\.on/.test(code), "the steel's context is registered with Surfaces, and a draw honours use() (no drawing a canvas nobody can see)");
-    { const sync = code.slice(code.indexOf("  sync(now) {"), code.indexOf("  sync(now) {") + 900);
-      ok(!/!this\.gl\)/.test(sync.slice(0, sync.indexOf("this.surface.use()"))) && sync.indexOf("this.surface.use()") < sync.indexOf("this.ensure()"), "the context is built lazily on the current canvas inside sync, so a released or lost one comes back (it used to bail on !this.gl first and stay on the fallback for good)"); }
-    ok(/if \(e\.target !== this\.canvas\) return;/.test(code) && /this\.fresh\(\);\s*this\.wake\(\);/.test(code) && /this\.surface\?\.observe\(\)/.test(code), "a lost context gets a new canvas (a lost one stays lost), and a retired canvas's late loss is ignored");
-    ok(/pause: \(\) => this\.halt\(\)/.test(code) && /Budget\.onChange\(/.test(code) && /this\.offBudget\?\.\(\)/.test(code), "a pause stops the loop and its motion claim, and a shed rung changing while the breech rests swaps the skin at once");
-    ok(/Budget\.claimMotion\(`\$\{FEATURE_ID\}\.steel`, true\)/.test(code) && /Budget\.claimMotion\(`\$\{FEATURE_ID\}\.steel`, false\)/.test(code), "the steel claims motion only while it draws");
-    ok(!/\b(game|canvas\.|ui\.|Hooks|foundry)\b/.test(code.replace(/this\.canvas|c\.canvas|old\.canvas/g, "")), "the steel reaches no world: the preview plays the shipped skin");
-    ok(!/setInterval|requestAnimationFrame\(frame\)[\s\S]*requestAnimationFrame\(frame\)[\s\S]*requestAnimationFrame\(frame\)/.test(code) && /if \(more \|\| now < this\.until\)/.test(code) && /if \(this\.raf \|\| document\.hidden\) return/.test(code), "the steel draws only while something moves, and never from a hidden tab");
-    ok(/this\.root\.dataset\.steel = "1"/.test(code) && /delete this\.root\.dataset\.steel/.test(code) && /\.gph\[data-steel\] /.test(cssAll), "the skin shows only under data-steel; without it the stylesheet's own breech does");
-    for (const [, sel] of cssAll.matchAll(/^(\.gph\[data-steel\][^{]*)\{([^}]*)\}/gm)) ok(!/display: none|visibility|pointer-events/.test(cssAll.slice(cssAll.indexOf(sel)).split("}")[0]), `under the steel the skeleton keeps its place and its presses (${sel.trim()})`);
-    ok(/KIND\.round/.test(code) && !/data-stage|dataset\.stage|\.stage\b/.test(code.replace(/attributeFilter: \[[^\]]*\]/, "")), "the steel reads positions, never the load's stage: what the DOM does not draw seated it cannot draw seated");
+    const cssAll = read("styles/pf2e-rail.css");
+    const breechCss = cssAll.slice(cssAll.indexOf("/* ── the breech ──"), cssAll.indexOf("/* under the action:"));
+    ok(!existsSync(ROOT + "scripts/features/pf2e-rail/kits/steel.mjs") && !/data-steel|\.gph-steel\b/.test(cssAll + read("scripts/features/pf2e-rail/host.mjs")), "no lit WebGL skin: the breech is the stylesheet's, in the rail's inks");
+    ok(!/radial-gradient\(circle/.test(breechCss), "no machined details (screws) on the breech");
+    for (const [g] of breechCss.matchAll(/linear-gradient\(to (?:bottom|right),[^;]*?\)(?=;| \}|,\s*var|$)/gm)) ok(!/, (?:var|color-mix)\([^,]*?\) \d+%?(?=,)(?! )/.test(g.replace(/color-mix\([^)]*\)\)/g, "C")) || /\d+(?:px|%) \d+(?:px|%)/.test(g), `the breech is shaded in hard bands, never a ramp: ${g.slice(0, 80)}`);
     /* the push peaks on the lock */
     const push = /@keyframes gph-bpush \{[\s\S]*?\n\s*(\d+)% \{ transform: scale/.exec(cssAll);
     ok(push && +push[1] === Math.round(RELOAD.lock * 100), `the push peaks at the lock (${push?.[1]}% against RELOAD.lock ${RELOAD.lock})`);
@@ -407,6 +388,7 @@ await section("the breech: one drum, one feed way, and nothing seated that PF2e 
     ok(!out.loaded && !out.spent && out.reserve.find((r) => r.id === "ooze").qty === 4 && JSON.stringify(kitMoments(again, out)) === '["unload"]', "Unload puts the round back in the pack, and plays no shot");
   }
   const a = strip(src["act.mjs"]);
+  ok(/playKitSound\("load"\);\s*D\.breechHand\(host\.root\);\s*const r = D\.kitBeat\(host\.root, "load"\);/.test(a), "the seat takes the presented round before the bolt drives it home (the rail's redraw is held while a load is in flight)");
   ok(/const p = host\.breechOpen;\s*if \(host\.kitBusy \|\| p\?\.stage\) return null;/.test(a) && /const here = !!p && host\.breechOpen === p;/.test(a) && /if \(here\) seatBreech\(host, p\);/.test(a) && /if \(!ok\) \{ if \(here\) \{ breechStage\(host, null\); D\.breechRefused\(host\.root\); \}/.test(a), "the answer belongs to the panel that asked: it seats or backs out only that breech, and a second press waits for the first to land");
   ok(/took === false \|\| !loadedOf\(now\)\.some/.test(a) && /catch \(e\) \{ warn\("PF2e HUD \| reload line"/.test(a), "seated is what the weapon holds after PF2e's attach, and the chat line failing cannot unseat it");
   ok(/if \(this\.breechBusy && mo\.kit\?\.length\) mo\.kit = mo\.kit\.filter/.test(host) && !/breechSeated/.test(host), "a diff never seats the breech (it cannot say whose round it was): only PF2e's answer to the press does");

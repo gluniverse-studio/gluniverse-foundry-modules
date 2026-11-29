@@ -441,7 +441,7 @@ draws a loaded rifle as Empty and a fired one as loaded. `loadRound` empties
 the chamber when there is no room left, or when it holds another kind.
 
 **The reload is the breech** (draft, 2026-11-30; `kits/breech.mjs`, `kits/view.mjs`
-AMMO, `kits/steel.mjs`). The chamber's panel is a breech and nothing else of a
+AMMO). The chamber's panel is a breech and nothing else of a
 gun, risen out of the gauge with no plate under it: the bolt drawn back with
 its lock lever up, a rotary drum of cartridges turning through the feed way
 (one cartridge per kind carried, its name and count stamped on the case, an
@@ -491,28 +491,18 @@ tokens, so the motion tier scales the whole reload. The feed's travel and the
 bolt's run are the skin's `--gph-bfeed` and `--gph-bgap`, which `bindBreech`
 reads for a pushed round.
 
-**The steel** (`kits/steel.mjs`) is a WebGL2 skin over that DOM, never a
-second implementation. On each frame something moves it measures the
-skeleton (the bolt's box, the lever's angle, each cartridge's box on the drum,
-what the chamber holds) and draws those parts under one light: a turned steel
-bolt, a milled chamber block with the chamber cut into it, brass cartridges
-that go into the dark as the drum carries them round. The key light leans
-with the pointer over the breech, and the lock catches the light for a
-moment. It decides nothing: it reads positions, never the load's stage, so a
-round the DOM does not draw seated cannot be drawn seated. While it draws,
-the root carries `data-steel` and the skeleton gives up its paint and keeps
-its place, its presses and its words (labels, stamps and icons are DOM text
-over the canvas). Without it (no WebGL2, a shader that will not compile, a
-lost context, or the frame budget shedding `steel`, second in `SHED_ORDER`
-after the light) the stylesheet's own breech shows: the same object in ink
-and paper. It draws only while something moves (a change under the breech
-wakes it for one reload's length; the pointer for a quarter second), never
-from a hidden tab, claims motion while it does, and is registered with
-`Surfaces`. Brass is a material, not a signal: amber let down with steel
-(`BRASS`) until it cannot be taken for a Hero Point. The check cannot compile
-GLSL: after touching the shader, serve the preview and look
-(`?kit=chamber&loaded=none`; `&steel=0` is the fallback, `&bright=1` a
-parchment map).
+**Form, not material.** The breech is drawn in the rail's inks in hard bands
+(a lit edge, the body, a shade band, as a cel is shaded), never a
+turned-metal ramp: the owner wants immersion and tactility over material and
+shading, in the look the rail and the other features share (2026-11-30). A
+WebGL skin that lit it as steel and brass was drafted and removed for that
+reason. The feel is in the motion and the sound. The one hue is the kit's
+tone, on the bullets and the feed way; the round in hand is paper. The drum's
+turn is in the rounds (`drumPose` squeezes and fades each one) and two hard
+shade bands over them. While a load is in flight the rail's redraw is held
+(`breechBusy`), so the chamber's seat is handed the presented round in place
+(`D.breechHand`) before the bolt drives it home. To see it:
+`?kit=chamber&drawer=kit&panel=ammo` (`&bright=1` a parchment map).
 
 **A weapon under PF2e's own ammunition** (it has `system.ammo.capacity`) reloads
 through the chamber's panel even while PF2e Ranged Combat runs, since PF2e's

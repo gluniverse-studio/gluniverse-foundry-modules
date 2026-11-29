@@ -54,7 +54,6 @@ import { SCALE_HOOK, SETTINGS as SCALE_SETTINGS } from "../pf2e-scale/const.mjs"
 import { metagame } from "../pf2e-odds/observe.mjs";
 import { kitPress, playKitSound } from "./kits/act.mjs";
 import { KITPANEL } from "./kits/view.mjs";
-import { BreechSteel } from "./kits/steel.mjs";
 import { chamberOf, formsOf } from "./kits/read.mjs";
 
 /** PF2e Ranged Combat is running and offers its Reload action. */
@@ -151,8 +150,6 @@ export class RailHost {
     this.hovered = null;
     this.wheelAt = 0;
     this.light = new RailLight();
-    /* the breech's lit skin (kits/steel.mjs), shed on the light's own ladder */
-    this.steel = new BreechSteel({ ladder: this.light.ladder });
   }
 
   /* ── lifecycle ──────────────────────────────────────────────── */
@@ -195,9 +192,7 @@ export class RailHost {
     this.tipObs?.disconnect();
     this.hoverToken(null);
     this.light.dispose();
-    this.steel.dispose();
     this.light = new RailLight();
-    this.steel = new BreechSteel({ ladder: this.light.ladder });
     this.el?.remove();
     this.el = null;
     this.dock(false);
@@ -531,8 +526,6 @@ export class RailHost {
     if (arrive) { root.classList.add("is-arriving"); setTimeout(() => root.classList.remove("is-arriving"), D.token(root, "--gl-d-cinematic", 900)); }
     if (this.open.drawer && !this.fs.open) D.placeDrawer(root);
     if (this.breechOpen && !this.fs.open) D.bindBreech(root, { onSel: (id) => { if (this.kitPanel) this.kitPanel.sel = id; }, sound: playKitSound });
-    /* after the breech is placed and bound: the skin measures what is drawn */
-    this.steel.attach(root);
     if (this.fs.open) this.settleFinder();
     /* a peek redrawn under a resting pointer stays where it stood: risen
        again it slides a row down, onto the press beside the one aimed at */

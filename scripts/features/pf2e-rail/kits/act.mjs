@@ -143,6 +143,7 @@ export function breechStage(host, stage, id = null) {
 export function seatBreech(host, p) {
   if (!p || host.breechOpen !== p || p.stage !== "feed") return;
   playKitSound("load");
+  D.breechHand(host.root);
   const r = D.kitBeat(host.root, "load");
   breechSeated(host, r?.wait ?? 0);
 }

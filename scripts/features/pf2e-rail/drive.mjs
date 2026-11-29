@@ -645,6 +645,21 @@ export function breechStage(root, stage) {
   return true;
 }
 
+/** PF2e seated the presented round: the chamber's seat takes that round
+ *  (without its count) for the drive home. The rail's own redraw is held
+ *  while the load is in flight (host.breechBusy), so without this the bolt
+ *  would drive home whatever the chamber held before. */
+export function breechHand(root) {
+  const panel = breechOf(root), shell = panel?.querySelector(".gph-bround.is-sel .gph-bshell"), seat = panel?.querySelector(".gph-bseat");
+  if (!shell || !seat) return false;
+  const copy = shell.cloneNode(true);
+  copy.querySelector("em")?.remove();
+  copy.style.transform = "";
+  copy.style.opacity = "";
+  seat.replaceChildren(copy);
+  return true;
+}
+
 /** PF2e refused the round: the chamber says so for a moment (the round is
  *  already on its way back to the drum, `breechStage(root, null)`). */
 export function breechRefused(root) {

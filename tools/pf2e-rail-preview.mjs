@@ -49,7 +49,7 @@
  *          a stage, &mute=1 no sound, &vol=0.6. Every sound is logged with its
  *          time in window.__kitBeats.
  *   &call=1|dc &callmode=gm|blind   a call on a player's rail (dc: the DC shown)
- *   &folded=1  &readonly=1  &bright=1 (a parchment map)  &steel=0 (the breech without its WebGL skin)
+ *   &folded=1  &readonly=1  &bright=1 (a parchment map)
  *   &still=1   no animation, for screenshots
  *   &bench=1   time a full render against the live setters
  *
@@ -147,7 +147,6 @@ import * as V from '/scripts/features/pf2e-rail/view.mjs';
 import * as D from '/scripts/features/pf2e-rail/drive.mjs';
 import * as S from '/scripts/features/pf2e-rail/shape.mjs';
 import { RailLight } from '/scripts/features/pf2e-rail/light.mjs';
-import { BreechSteel } from '/scripts/features/pf2e-rail/kits/steel.mjs';
 import { momentsOf, playMoments } from '/scripts/features/pf2e-rail/moments.mjs';
 import { TIMING } from '/scripts/features/pf2e-rail/const.mjs';
 import * as K from '/scripts/features/pf2e-rail/skill-actions.mjs';
@@ -261,8 +260,6 @@ try {
   if (sniper && open.drawer === 'kit' && (open.panel ?? 'ammo') === 'ammo') KH.kitPanel = { panel: 'ammo', strike: null, fresh: q.get('still') !== '1', sel: q.get('sel'), stage: q.get('stage') };
   function refreshKit() { update({ ...model, kit: kitOf(sniper.actor) }); }
   const light = new RailLight();
-  /* the breech's lit skin; &steel=0 shows the stylesheet's own (what a client without WebGL2 draws) */
-  const steel = q.get('steel') === '0' ? null : new BreechSteel({ ladder: light.ladder });
   function render({ arrive = false } = {}) {
     host.innerHTML = V.RAIL(compose(), t);
     const root = host.firstElementChild;
@@ -271,7 +268,6 @@ try {
     if (arrive) { root.classList.add('is-arriving'); setTimeout(() => root.classList.remove('is-arriving'), 900); }
     if (open.drawer && !fs.open) D.placeDrawer(root);
     if (KH.breechOpen && !fs.open) D.bindBreech(root, { onSel: (id) => { if (KH.kitPanel) KH.kitPanel.sel = id; }, sound: playKitSound });
-    steel?.attach(root);
     if (open.peek) showPeek(open.peek);
     if (open.fly) showFly(open.fly);
     if (fs.open) settleFinder(root);
@@ -584,7 +580,7 @@ try {
   if (q.get('beat')) { const play = () => D.kitBeat(host, q.get('beat')); play(); if (q.get('still') !== '1') setInterval(play, 1600); }
   if (q.get('light')) { light.ensure(); light.play(host.firstElementChild, q.get('light'), { tone: q.get('tone') }); }
   if (q.get('lt')) light.seek(+q.get('lt'));
-  window.__rail = { sniper, KH, get model() { return model; }, render, update, V, D, S, K, t, openFinder, newTurn, endTurn, upNext, spendHero, recovery, gmTurn, light, steel };
+  window.__rail = { sniper, KH, get model() { return model; }, render, update, V, D, S, K, t, openFinder, newTurn, endTurn, upNext, spendHero, recovery, gmTurn, light };
 
   if (q.get('bench') === '1') {
     const N = 60, o = compose();

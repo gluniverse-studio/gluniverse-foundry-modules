@@ -61,9 +61,8 @@ export const TIMING = Object.freeze({
 
 /** What the shared frame budget may take away, first to last. The light
  *  (light.mjs) is the rail's only animation that is not feedback, so it goes
- *  first; the CSS ignition under it still plays. Then the breech's steel
- *  (kits/steel.mjs): the stylesheet's own skin of the breech shows instead. */
-export const SHED_ORDER = Object.freeze(["light", "steel"]);
+ *  first; the CSS ignition under it still plays. */
+export const SHED_ORDER = Object.freeze(["light"]);
 
 /** How much of the PF2e Hit Point track reads as low. The resource bars use
  *  the same line (`LOW_HEALTH_AT`), so a bar and the rail turn together. */

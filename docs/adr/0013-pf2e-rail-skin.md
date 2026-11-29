@@ -159,15 +159,12 @@ press.
   says Empty as it shipped. **Chamber only**: the object is the drum, the
   feed way, the chamber and the bolt that locks it, never a barrel, a stock
   or the silhouette of any one weapon, since the character's may be anything.
-- **The breech may be lit** (`kits/steel.mjs`). Where WebGL2 runs and the
-  frame budget allows, the breech's metal is drawn under one key light as
-  steel and brass; elsewhere it is the frame's own materials (ink, steel,
-  paper for the round in hand). Both keep the kit's tone for the bullet and
-  the feed way, and both are still at rest: a highlight is a reflection of a
-  lamp on metal, not a glow, and it moves only with the pointer or the lock.
-  **Brass is a material, not a signal**: it is amber let down with steel
-  until it reads as metal, it appears only on a cartridge case, and it is
-  never used to mean anything. Amber stays the Hero Points'.
+- **Form, not material** (2026-11-30). The breech is the frame's own inks
+  in hard bands (lit edge, body, shade band), with the kit's tone for the
+  bullet and the feed way and paper for the round in hand. Feel comes from
+  motion and sound. A WebGL steel-and-brass skin was drafted and removed: the
+  owner put immersion and tactility above material and shading. WebGL stays
+  available to a kit where an effect needs it, never to render a material.
 
 ## Consequences
 
