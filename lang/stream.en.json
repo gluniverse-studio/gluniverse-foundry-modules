@@ -107,6 +107,8 @@
   "GLUNIVERSE_STREAM.chatFilter.row.emote.hint": "Posted with /emote, or in Roleplay Chat's Do mode.",
   "GLUNIVERSE_STREAM.chatFilter.row.thought.name": "Thoughts",
   "GLUNIVERSE_STREAM.chatFilter.row.thought.hint": "Roleplay Chat's Think mode. A thought is shown to the whole table.",
+  "GLUNIVERSE_STREAM.chatFilter.row.tension.name": "Tension Clock",
+  "GLUNIVERSE_STREAM.chatFilter.row.tension.hint": "The Tension Clock's line after each roll (how many dice, Complication or Safe, for now). Off by default: the stream already shows the throw.",
   "GLUNIVERSE_STREAM.chatFilter.row.ooc.name": "Out-of-character chat",
   "GLUNIVERSE_STREAM.chatFilter.row.ooc.hint": "Table talk, and anything typed with no character speaking. Off by default: the table's, not the broadcast's.",
   "GLUNIVERSE_STREAM.chatFilter.row.condition.name": "Conditions",

@@ -44,8 +44,8 @@ describe("the filter itself", () => {
     assert.equal(filter.rows.bogus, undefined);
   });
 
-  test("effects and out-of-character chat start off; everything else starts on", () => {
-    const off = new Set(["effect", "ooc"]);
+  test("effects, out-of-character chat and Tension Clock lines start off; everything else starts on", () => {
+    const off = new Set(["effect", "ooc", "tension"]);
     for (const row of CHAT_FILTER_ROWS) {
       const want = !off.has(row.id);
       assert.deepEqual(DEFAULT_CHAT_FILTER.rows[row.id], { player: want, gm: want }, row.id);
@@ -112,6 +112,7 @@ describe("both card paths file a message under the same row", () => {
       classifyMessage({ style: 1 }),
       classifyMessage({ style: 2 }),
       classifyMessage({ style: 3 }),
+      classifyMessage({ tension: true }),
       classifyMessage({})
     ];
     for (const row of produced) assert.ok(ids.has(row), row);
