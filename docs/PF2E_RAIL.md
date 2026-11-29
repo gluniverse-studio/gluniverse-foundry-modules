@@ -216,7 +216,8 @@ the held cards stay in front of it without a mask.
 - The plate edges are measured at the start of a pass and handed to the
   shader as spans; every edge lights what stands above it and falls off past
   its ends, and the brightest wins, so no wall appears where two plates meet.
-- Shed first (`SHED_ORDER = ["light"]`), registered with `Surfaces`,
+- Shed early (`SHED_ORDER = ["burst", "light", "flame", "hero"]`: only a kit's
+  hero burst goes before it), registered with `Surfaces`,
   compiled in idle time after the first attach, motion claimed only while it
   plays, length `--gl-d-cinematic × 1.6` through the motion tier. Never on a
   folded rail or a hidden tab.
@@ -661,11 +662,43 @@ the stream login. A success lights it, a failure that is not critical lights
 it until the end of the next turn, and a finisher's damage roll (or its
 miss) spends it.
 
+**The monk's instrument** (draft, 2026-11-30; `kits/monk.mjs`,
+`kits/monk-hero.mjs`, `kits/view.mjs` MONK and STANCES). On the gauge: the
+stance's slab, the qi pips, the Stunning Blows chip and the Flurry press with
+its two Strike slots. The stance slab opens the stances drawer: a slab per
+stance the character knows, the held one tagged HELD. A press presents a
+stance (its slab lifts, `stancesBusy` holds the redraw) and PF2e's answer
+stamps it; a refusal backs out. Flurry arms its two slots, and each fills
+only once its own Strike's message is posted and its dice have landed
+(`diceSettled`); the degree shows only where the echo's rule allows
+(`degreeShown`). The hero beats (a stance, Flurry, a landed Stunning Blows,
+each Strike's slash) are `MonkHero`, on this screen only, with a WebGL burst
+shed through `burst` and a CSS ring under it. Nothing of a creature struck is
+read or drawn. To see it: `?kit=monk` (S the drawer, Shift+F a Flurry, Q/W
+qi; `&hits=2|1|0`, `&letgo=0|1`, `&dice=`, `&stun=0`).
+
+**Reaper's forms and spark** (draft, 2026-11-30; `kits/shift.mjs`,
+`kits/spark.mjs`, `kits/hero.mjs`, `kits/burst.mjs`, `kits/view.mjs`
+FORMSHIFT and SPARKLIST). A shifting weapon's forms are a rail drawer over
+the strike row's form cell: a slab reading the form in hand, with a glyph built
+from the form's own PF2e fields (group, damage type, die, reach), and a row per
+captured form. The arrows, the wheel or a press move the selection; Enter or
+Shift presents it, and PF2e's answer plays the shift on the slab (`SHIFT`).
+The divine spark moves on the gauge: a press on another ikon presents (corner
+ticks close on it), PF2e's answer (Shift Immanence, once a round in an
+encounter) runs the diamond across and seats it (`SEAT`); a transcendence lets
+the spark loose. Both hold the redraw through `breechBusy` while in flight. The
+hero beat (`RHERO`, `HERO_KINDS`: spark smallest, form bigger, transcendence
+biggest) plays from the press that asked, with a WebGL ring (`KitBurst`,
+registered with `Surfaces`, shed first) or a CSS ring. Reaper keeps violet.
+To see it: `?kit=ikons` (M a new round; `&panel=forms|spark&sel=&stage=present`,
+`&loose=1`, `&combat=1`).
+
 **Sounds and beats.** `kits/moments.mjs` `kitMoments(was, now)` decides the
 beats from the model difference, like every rail moment. Each beat adds
 `is-<beat>` to the gauge (`drive.mjs` `kitBeat`) and plays its sounds
-(`kitCues`: `assets/pf2e-rail/kits/<beat>.wav`, and a beat's steps, such as
-the reload's `settle`) locally at the client setting `ph.kitVolume`, mixed by
+(`kitCues`: `assets/pf2e-rail/kits/<beat>.wav`, or the step it is aliased to in
+`KIT_ALIAS`, and a beat's steps, such as the reload's `settle`) locally at the client setting `ph.kitVolume`, mixed by
 `KIT_LEVELS`. The sounds were made with earshot (CREDITS.md).
 
 `node tools/pf2e-kits-check.mjs` drives the readers with fake characters
