@@ -79,6 +79,21 @@ contract; the check holds every reader to it path for path).
   on the plate's foot. Exploring, a seat names the member's exploration
   activity, for the GM and the party alike (it is not a number, so a
   LIMITED seat shows it too).
+- **The portrait's frame** (`ph.frame`: `{ x, y, scale, src }`) is an offset
+  and a zoom on one picture, so it names the picture it was made on and is
+  drawn on that picture only (`frameFor` in `read.mjs`). The plinth and the
+  seats resolve the same art (`artOf`: the token on this scene, else the
+  prototype), so one character is one picture everywhere. A frame from before
+  `src` is kept on a painting, and on a cut-out only while it keeps the
+  cut-out's middle in its box (`keepsCutout`); one that throws it out was
+  made on the painting (Aegis Fallen's party hung under their seats from
+  exactly that). Unframed, a cut-out rests at its ring subject's scale
+  (`restFrame`), zoomed about the square's middle, because a ring subject is
+  padded. A cut-out is held to its box in a seat, and at the sides and the
+  foot on the plinth. The frame is set on the rail (the frame button) or
+  from the actor sheet header's crop button, whose dialog carries a HUD
+  panel beside the initiative cards' (`frame-panel.mjs`, registered through
+  `core/portrait-panels.mjs`; it needs the initiative feature on).
 - **Exploration activities** are the character's own exploration items,
   then (world setting `ph.coreExploration`, on by default) PF2e's nine
   standard ones the character does not carry, by slug

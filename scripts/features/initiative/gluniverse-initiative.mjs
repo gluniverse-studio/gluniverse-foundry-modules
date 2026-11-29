@@ -5,6 +5,7 @@ import { faceLocator } from "../../core/face-frame.mjs";
 import { coverPlacement, cropFor, headBox, projectCover } from "../../core/face-frame-math.mjs";
 import { Budget, supersampleFloor } from "../../core/budget.mjs";
 import { Surfaces } from "../../core/gl-surfaces.mjs";
+import { portraitPanels } from "../../core/portrait-panels.mjs";
 
 /**
  * Wall-clock for a timer that shadows a CSS animation on the rail.
@@ -5097,6 +5098,15 @@ function canConfigurePortrait(actor) {
 function openPortraitConfigDialog(actor) {
   const portrait = actor.img || FALLBACK_PORTRAIT;
   const frame = getPortraitFrame(actor, portrait);
+  // Other features frame the same portrait for surfaces of their own (the PF2e HUD's plinth and
+  // seats); each adds a panel through core/portrait-panels.mjs and owns its own flag.
+  const panels = portraitPanels(actor);
+  const panelEl = (root, panel) => getHTMLElement(root)?.querySelector?.(`[data-frame-panel="${panel.id}"]`);
+  const eachPanel = async (fn) => {
+    for (const panel of panels) {
+      try { await fn(panel); } catch (error) { console.warn(`${MODULE_ID} | portrait panel ${panel.id}`, error); }
+    }
+  };
 
   const DialogV2 = foundry.applications?.api?.DialogV2;
   if (!DialogV2) return;
@@ -5104,15 +5114,18 @@ function openPortraitConfigDialog(actor) {
   const dialog = new DialogV2({
     window: { title: formatLocalized("GLUNI.PortraitConfig.Title", { name: actor.name }), resizable: false },
     classes: ["gluni-portrait-dialog"],
-    position: { width: 560 },
-    content: renderPortraitConfigDialog(actor, frame, portrait),
+    position: { width: panels.length ? 560 + 240 * panels.length : 560 },
+    content: renderPortraitConfigDialog(actor, frame, portrait, panels),
     buttons: [
       {
         action: "reset",
+        // Not a submit button: Enter in a number field submits with the first submit button.
+        type: "button",
         icon: "fa-solid fa-rotate-left",
         label: localize("GLUNI.PortraitConfig.Reset"),
         callback: async () => {
           await actor.unsetFlag(MODULE_ID, FLAGS.portraitFrame);
+          await eachPanel(panel => panel.reset?.(actor));
           overlay?.broadcastRefresh();
         }
       },
@@ -5123,7 +5136,10 @@ function openPortraitConfigDialog(actor) {
         default: true,
         callback: async (event, button) => {
           const nextFrame = readPortraitConfigForm(button.form);
-          await actor.setFlag(MODULE_ID, FLAGS.portraitFrame, nextFrame);
+          // A save made for another panel alone must not turn the automatic (head-framed) card
+          // portrait into a hand-set one.
+          if (JSON.stringify(nextFrame) !== openedFrame) await actor.setFlag(MODULE_ID, FLAGS.portraitFrame, nextFrame);
+          await eachPanel(panel => panel.save?.(panelEl(button.form, panel), actor));
           overlay?.broadcastRefresh();
         }
       }
@@ -5132,16 +5148,33 @@ function openPortraitConfigDialog(actor) {
   // DialogV2 only honours a `render` option for its static confirm/prompt/wait
   // helpers — a directly-constructed instance never calls it. Attach the live
   // preview listeners once the render promise resolves and the DOM exists.
-  dialog.render({ force: true }).then(() => activatePortraitConfigDialog(dialog.element));
+  let openedFrame = null;
+  dialog.render({ force: true }).then(() => {
+    openedFrame = JSON.stringify(readPortraitConfigForm(dialog.element));
+    activatePortraitConfigDialog(dialog.element);
+    eachPanel(panel => panel.activate?.(panelEl(dialog.element, panel), actor));
+  });
 }
 
-function renderPortraitConfigDialog(actor, frame, portrait) {
+function renderPortraitConfigDialog(actor, frame, portrait, panels = []) {
+  const extra = panels.map(panel => {
+    let body = "";
+    try { body = panel.render(actor); } catch (error) { console.warn(`${MODULE_ID} | portrait panel ${panel.id}`, error); return ""; }
+    return `
+        <section class="gluni-portrait-config-panel gluni-portrait-config-panel--extra" data-frame-panel="${escapeAttr(panel.id)}">
+          <div class="gluni-portrait-config-panel-head">
+            <strong>${escapeHTML(localize(panel.label))}</strong>
+            <span>${escapeHTML(localize(panel.sub))}</span>
+          </div>
+          ${body}
+        </section>`;
+  }).join("");
   return `
     <div class="gluni-portrait-config-form" autocomplete="off">
       <p class="gluni-portrait-config-note">${localize("GLUNI.PortraitConfig.Hint")}</p>
-      <div class="gluni-portrait-config-grid">
+      <div class="gluni-portrait-config-grid${extra ? " gluni-portrait-config-grid--extra" : ""}">
         ${renderPortraitConfigPanel("normal", localize("GLUNI.PortraitConfig.Normal"), frame.normal, portrait, actor.name)}
-        ${renderPortraitConfigPanel("expanded", localize("GLUNI.PortraitConfig.Expanded"), frame.expanded, portrait, actor.name)}
+        ${renderPortraitConfigPanel("expanded", localize("GLUNI.PortraitConfig.Expanded"), frame.expanded, portrait, actor.name)}${extra}
       </div>
     </div>
   `;
