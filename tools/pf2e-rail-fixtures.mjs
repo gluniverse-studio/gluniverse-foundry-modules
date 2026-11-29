@@ -14,6 +14,7 @@
  * scripts/features/pf2e-rail/skill-actions.mjs, exactly as Foundry will.
  */
 import { CALL_LIFE, outModel, partyChecks } from "../scripts/features/pf2e-rail/calls.mjs";
+import { KITPANEL } from "../scripts/features/pf2e-rail/kits/view.mjs";
 
 const party = (art, skip) => [
   { id: "kyra", name: "Kyra", img: art("iconics/Kyra.webp"), hp: [61, 61], ac: 22, hero: [1, 3] },
@@ -279,8 +280,8 @@ function gm(art, o = {}) {
     creature: {
       name: "Ogre Warrior", level: 3, ac: 17, hp: { value: 50, max: 50 }, perception: 7, saves: { fortitude: 13, reflex: 6, will: 4 }, recallDC: 18,
       strikes: [
-        { id: "ogre-hook", name: "Ogre Hook", variants: ["+12", "+7", "+2"], damage: "1d10+7 piercing" },
-        { id: "javelin", name: "Javelin", variants: ["+8", "+3", "−2"], damage: "1d6+7 piercing" },
+        { id: "0", name: "Ogre Hook", variants: ["+12", "+7", "+2"], damage: "1d10+7 piercing" },
+        { id: "1", name: "Javelin", variants: ["+8", "+3", "−2"], damage: "1d6+7 piercing" },
       ],
       abilities: [
         { id: "aoo", name: "Reactive Strike", cost: "r" },
@@ -289,7 +290,7 @@ function gm(art, o = {}) {
       ],
       /* invented for the page: an ogre this well defended is nobody's ogre */
       stat: {
-        iwr: [{ k: "immune", text: "fear" }, { k: "weak", text: "cold iron 5" }, { k: "resist", text: "physical 3 (except bludgeoning)" }],
+        iwr: [{ k: "immune", type: "fear-effects", text: "fear" }, { k: "weak", type: "cold-iron", text: "cold iron 5" }, { k: "resist", type: "physical", text: "physical 3 (except bludgeoning)" }],
         passives: [
           { id: "ferocity", name: "Thick Hide", text: "The first time each round the ogre takes physical damage, it reduces that damage by 3." },
           { id: "stench", name: "Reeking Aura", text: "10 feet. A creature that enters the aura or starts its turn there attempts a DC 18 Fortitude save or is sickened 1." },
@@ -299,6 +300,19 @@ function gm(art, o = {}) {
         senses: ["Low-light vision", "Scent (imprecise) 30 ft"],
         speeds: ["Land 25 ft", "Climb 15 ft"],
         languages: ["Jotun", "Common"],
+      },
+      /* Creature Scale's bands (pf2e-scale railScale), the GM's rail only: what
+         that feature's judge makes of this ogre at level 3 */
+      scale: {
+        ac: { n: 3, tone: "mod", word: "moderate" }, hp: { n: 3, tone: "mod", word: "moderate" }, perception: { n: 3, tone: "mod", word: "moderate" },
+        saves: { fortitude: { n: 5, tone: "ext", word: "extreme" }, reflex: { n: 2, tone: "low", word: "low" }, will: { n: 2, tone: "low", word: "low" } },
+        strikes: {
+          /* keyed by the Strike's index in system.actions, as strikeRows keys the rows */
+          0: { attack: { n: 4, tone: "high", word: "high" }, damage: { n: 5, tone: "ext", off: "over", word: "extreme" } },
+          1: { attack: { n: 2, tone: "low", word: "low" }, damage: { n: 5, tone: "ext", off: "over", word: "extreme" } },
+        },
+        iwr: [{ k: "weak", type: "cold-iron", n: 4, tone: "ter", word: "high" }, { k: "resist", type: "physical", n: 2, tone: "low", word: "low" }],
+        role: "Brute", warnings: 2,
       },
     },
     foes: { foes: FOES(art), selected: "ogre" },
@@ -500,6 +514,7 @@ export const DRAWER_BODIES = {
     { key: "e:offguard", name: "Off-Guard", icon: art("conditions/off-guard.webp"), meta: "−2 circumstance to AC", tag: "Flanked" },
   ] }, t) }),
   rest: (V, t) => ({ title: t("GLRAIL.drawer.rest"), body: V.REST(t) }),
+  kit: (V, t, art, model, o = {}) => (model.kit ? KITPANEL(model.kit, o.panel ?? { chamber: "ammo", quarry: "trophies", monk: "medic", ikons: "forms" }[model.kit.id], t, { forms: KIT_FORMS(art) }) : null),
   macros: (V, t, art) => ({ title: t("GLRAIL.drawer.macros"), body: V.MACROS({ page: 1, slots: [
     { id: "m1", name: "Demoralize", img: art("actions/Empty.webp") }, { id: "m2", name: "Treat Wounds", img: null }, { id: "m3", name: "Group Perception", img: null },
     null, null, null, null, null, null, null] }, t) }),
@@ -510,3 +525,39 @@ export const DRAWER_BODIES = {
 };
 
 export const STATES = { martial, prepared, spontaneous, kineticist, companion, dying, gm, hazard, "gm-empty": gmEmpty, stress, "gm-horde": gmHorde };
+
+/* ── class kits ─────────────────────────────────────────────────────
+   One model per kit, in the shape kits/read.mjs reads, for the preview's
+   &kit= (the gauge over the vitals, the seat glyphs, &drawer=kit&panel=).
+   The kits check drives the readers themselves (tools/pf2e-kits-check.mjs). */
+const AMMO = (art, f) => art(`equipment/consumables/ammunition/${f}.webp`);
+export const KIT_MODELS = (art) => ({
+  chamber: { id: "chamber", tone: "info", strike: "0", weapon: "Arquebus", img: art("equipment/weapons/arquebus.webp"), capacity: 1, remaining: 1, reload: 1,
+    loaded: { name: "Elemental Ammunition (Moderate, Fire)", short: "Elemental Fire", img: AMMO(art, "corrosive-ammunition") },
+    reserve: [{ id: "a1", name: "Accelerator Ammunition", short: "Accelerator", img: AMMO(art, "beacon-shot"), qty: 10 },
+      { id: "a2", name: "Elemental Ammunition (Moderate, Fire)", short: "Elemental Fire", img: AMMO(art, "corrosive-ammunition"), qty: 5, on: true },
+      { id: "a3", name: "Ooze Ammunition (Moderate)", short: "Ooze", img: AMMO(art, "dreaming-round"), qty: 4 },
+      { id: "a4", name: "Drift Pulse Ammunition", short: "Drift Pulse", img: AMMO(art, "dispersing-bullet"), qty: 0 }],
+    aim: { id: "aim", cost: 1, on: false, mark: { id: "all|sniper-first-mark-strike|x", on: true } }, deed: { id: "strike-damage|one-shot-one-kill|d", label: "One Shot, One Kill", on: false } },
+  panache: { id: "panache", tone: "ember", on: true, precise: 3, finisher: { id: "all|finisher|f", list: [{ value: "confident", name: "Confident Finisher", armed: true }, { value: "bleeding", name: "Bleeding Finisher", armed: false }] } },
+  ikons: { id: "ikons", tone: "void", toggle: "all|divine-spark|s", spark: "barrows-edge", energy: "Void",
+    ikons: [{ value: "barrows-edge", name: "Barrow's Edge", on: true, img: art("equipment/weapons/scythe.webp"), transcend: { id: "t1", name: "Drink of my Foes", cost: 1 } },
+      { value: "scar-of-the-survivor", name: "Scar of the Survivor", on: false, transcend: { id: "t2", name: "No Scar but This", cost: 1 } },
+      { value: "victors-wreath", name: "Victor's Wreath", on: false, transcend: { id: "t3", name: "One Moment till Glory", cost: 1 } }],
+    shift: { id: "sh", cost: 1, freq: { left: 1, max: 1, per: "round" } }, form: { strike: "0", name: "Black Scythe", n: 8 } },
+  quarry: { id: "quarry", tone: "red", mark: { id: "mq", cost: null }, quarry: { effect: "q", name: "Goblin Warrior", img: null },
+    trophies: [{ id: "t1", name: "The Whispering Shard", traits: "Undead or Aberration", damage: "Cold or Spirit", tradition: "Occult" },
+      { id: "t2", name: "Prophet's Spore-Heart", traits: "Fungus, Humanoid, Undead", damage: "Bludgeoning, Acid, Poison", tradition: "Arcane" }],
+    claim: { id: "ct" }, reinforce: { id: "ra" }, blade: { id: "all|bloodseeking-blade-specialized-arsenal|b", chosen: "fearsome", choices: [{ value: "fearsome", label: "Fearsome", on: true }, { value: "shifting", label: "Shifting", on: false }] } },
+  monk: { id: "monk", tone: "green", flurry: { id: "fl", cost: 1 }, stance: { id: "ti", name: "Tiger", on: true, cost: 1 }, qi: [2, 3], stun: { id: "damage|stunning-blows|s", label: "Stunning Blows", on: true },
+    medic: { id: "bm", cost: 1, list: [{ id: "a", name: "Kyra", immune: true }, { id: "b", name: "Ezren", immune: false }, { id: "c", name: "Merisiel", immune: false }] } },
+});
+/* The forms wheel of the ikons kit's weapon (kits/read.mjs formsOf). */
+export const KIT_FORMS = (art) => ({ weapon: "w", key: "scythe", list: [
+  ["scythe", "Black Scythe", "1d10", "slashing", ["deadly-d10", "trip"]], ["greatsword", "Black Greatsword", "1d12", "slashing", ["versatile-p"]],
+  ["maul", "Black Maul", "1d12", "bludgeoning", ["shove"]], ["fauchard", "Black Fauchard", "1d8", "slashing", ["reach", "sweep", "trip"]],
+  ["greataxe", "Black Greataxe", "1d12", "slashing", ["sweep"]], ["combat-grapnel", "Black Grapnel", "1d6", "piercing", ["grapple", "tethered"]],
+  ["lance", "Black Lance", "1d8", "piercing", ["deadly-d8", "jousting-d6"]], ["bo-staff", "Blackstaff", "1d8", "bludgeoning", ["parry", "reach"]],
+].map(([key, name, die, type, traits]) => ({ key, name, img: art(`equipment/weapons/${key}.webp`), die, type, traits, on: key === "scythe" })) });
+/* The seats' glyphs, one kit each, as kits/read.mjs seatKitOf words them. */
+export const KIT_SEATS = { kyra: { id: "monk", tone: "green", on: true, word: "Tiger" }, ezren: { id: "ikons", tone: "void", on: true, word: "Barrow's Edge" }, merisiel: { id: "panache", tone: "ember", on: false }, valeros: { id: "chamber", tone: "info", on: false } };

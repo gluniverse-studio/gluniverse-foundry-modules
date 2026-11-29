@@ -4,7 +4,8 @@
  * Finds the head in character, creature and token art so portraits can be framed on
  * it, using the vendored face-frame library (two YOLO head detectors for anime and
  * realistic art, plus OWLv2 for creatures when the GM enables it and WebGPU is
- * available). One locator serves every feature: images are analysed one at a time,
+ * available), then finds the eyes inside that head (the eye pass, two YOLO eye
+ * detectors on the head box). One locator serves every feature: images are analysed one at a time,
  * in the background, and the result is cached per image path.
  *
  * Caches, read in this order:
@@ -32,7 +33,7 @@
 import { SUITE_ID, warn } from "./const.mjs";
 import { emitSocket, onSocket } from "./socket.mjs";
 import { analyseUrl, createFramer } from "./face-frame-runtime.mjs";
-import { coverPlacement, cropFor, isFaceEntry, PRESETS, viewBoxStyle } from "./face-frame-math.mjs";
+import { coverPlacement, cropFor, EYE_PASS_VERSION, isFaceEntry, PRESETS, viewBoxStyle } from "./face-frame-math.mjs";
 
 export const SETTING_FACE_FRAME = "core.faceFrame";
 export const SETTING_FACE_FRAME_CACHE = "core.faceFrameCache";
@@ -135,6 +136,12 @@ export class FaceLocator {
     this.replied = new Map();
     /** src -> the world entry a player forgot, ignored until the world cache changes it */
     this.ignored = new Map();
+    /**
+     * Sources this client analysed, or took a GM's answer for, this session. Their entries are
+     * served even when the eye pass could not run (its model would not load), so that costs one
+     * try per session rather than one per render; the next session tries again.
+     */
+    this.fresh = new Set();
   }
 
   get mode() {
@@ -157,18 +164,38 @@ export class FaceLocator {
       if (isFaceEntry(shared) && this.isCurrent(shared)) return shared;
     }
     const replied = this.replied.get(src);
-    if (replied && this.isCurrent(replied)) return replied;
+    if (replied && this.servable(src, replied)) return replied;
     if (!this.local.has(src)) return undefined;
     const entry = this.local.get(src);
-    return entry === null || this.isCurrent(entry) ? entry : undefined;
+    return entry === null || this.servable(src, entry) ? entry : undefined;
   }
 
   /**
-   * False for "no head" found without the creature pass while creatures are now enabled: that
-   * art gets a second look. Entries record the mode they were analysed in.
+   * False when the entry is due another look:
+   *  - "no head" found without the creature pass while creatures are now enabled (entries record
+   *    the mode they were analysed in, `m`);
+   *  - a head analysed before the current eye pass (`ep` missing or older): only the eye pass
+   *    runs again, on the cached head box (see `priorFor`).
    */
   isCurrent(entry) {
+    return this.modeCurrent(entry) && (entry.k !== "s" || (entry.ep ?? 0) >= EYE_PASS_VERSION);
+  }
+
+  modeCurrent(entry) {
     return !(this.mode === FACE_FRAME_MODES.creatures && entry.k !== "s" && entry.m !== FACE_FRAME_MODES.creatures);
+  }
+
+  servable(src, entry) {
+    return this.isCurrent(entry) || (this.fresh.has(src) && this.modeCurrent(entry));
+  }
+
+  /**
+   * The cached head for `src` that is only missing the current eye pass, handed to the runtime
+   * so it skips the head detectors. Never a world entry this player forgot.
+   */
+  priorFor(src) {
+    const cached = [this.ignored.has(src) ? null : this.worldCache()[src], this.replied.get(src), this.local.get(src)];
+    return cached.find(entry => isFaceEntry(entry) && entry.k === "s" && this.modeCurrent(entry)) ?? null;
   }
 
   /** Resolves with the image's entry (or null), analysing it first if needed. */
@@ -231,8 +258,11 @@ export class FaceLocator {
   gmReplied(src, entry) {
     const done = this.worldWaiters.get(src);
     if (!done) return;
-    if (!entry || !this.isCurrent(entry)) return done(undefined);
+    // An entry without the eye pass is still the GM's best: its eye model would not load, and
+    // this client would most likely fail the same way after downloading the head models too.
+    if (!entry || !this.modeCurrent(entry)) return done(undefined);
     this.replied.set(src, entry);
+    this.fresh.add(src);
     done(entry);
   }
 
@@ -266,6 +296,7 @@ export class FaceLocator {
     this.local.delete(src);
     this.unsaved.delete(src);
     this.replied.delete(src);
+    this.fresh.delete(src);
     this.saveLocal();
     const world = this.worldCache();
     if (!game.user?.isGM) {
@@ -288,6 +319,7 @@ export class FaceLocator {
     this.warned = false;
     for (const src of this.unsaved) this.local.delete(src);
     this.unsaved.clear();
+    this.fresh.clear();
   }
 
   adoptWorld(value) {
@@ -296,7 +328,7 @@ export class FaceLocator {
       if (JSON.stringify(this.world[src]) !== before && this.world[src]) this.ignored.delete(src);
     }
     for (const src of [...this.replied.keys()]) {
-      if (isFaceEntry(this.world[src])) this.replied.delete(src);
+      if (isFaceEntry(this.world[src]) && this.isCurrent(this.world[src])) this.replied.delete(src);
     }
     for (const [src, done] of [...this.worldWaiters]) {
       const entry = this.world[src];
@@ -349,6 +381,7 @@ export class FaceLocator {
           this.warned = true;
         }
         this.remember(src, entry, persist);
+        this.fresh.add(src);
         this.inflight.delete(src);
         resolve(entry);
         this.notify(src, entry);
@@ -368,16 +401,17 @@ export class FaceLocator {
       modelsUrl: new URL(route(MODELS_DIR), document.baseURI).href.replace(/\/+$/, ""),
       creatures: mode === FACE_FRAME_MODES.creatures
     };
+    const prior = this.priorFor(src);
     this.backend ??= WorkerBackend.supported() ? new WorkerBackend() : new MainThreadBackend();
     let entry;
     try {
-      entry = await this.backend.detect(url, config);
+      entry = await this.backend.detect(url, config, prior);
     } catch (error) {
       if (!(error instanceof WorkerStartError)) throw error;
       // The worker could not start here (blocked, or no module workers): stay on this thread.
       warn("Face framing worker unavailable; analysing on the main thread in idle time", error.cause);
       this.backend = new MainThreadBackend();
-      entry = await this.backend.detect(url, config);
+      entry = await this.backend.detect(url, config, prior);
     }
     return { ...entry, m: mode };
   }
@@ -493,12 +527,12 @@ class WorkerBackend {
     this.retiring = false;
   }
 
-  detect(url, config) {
+  detect(url, config, prior) {
     const id = this.nextId++;
     const done = new Promise((resolve, reject) => this.jobs.set(id, { resolve, reject }));
     // Registered before the worker is awaited, so a reset meanwhile cannot retire it under us.
     this.start().then(
-      worker => worker.postMessage({ type: "detect", id, url, config }),
+      worker => worker.postMessage({ type: "detect", id, url, config, ...(prior ? { prior } : {}) }),
       error => this.settle(id, error)
     );
     return done;
@@ -580,7 +614,7 @@ class MainThreadBackend {
     this.framerPromise = null;
   }
 
-  async detect(url, config) {
+  async detect(url, config, prior) {
     const key = JSON.stringify(config);
     if (key !== this.framerKey) {
       this.framerKey = key;
@@ -590,7 +624,7 @@ class MainThreadBackend {
     }
     const framer = await this.framerPromise;
     await whenIdle();
-    return analyseUrl(framer, url, { pause: yieldToMain });
+    return analyseUrl(framer, url, { pause: yieldToMain, prior });
   }
 
   reset() {

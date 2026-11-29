@@ -2,7 +2,9 @@ GLUniverse face-frame 0.1.0 (core build) and onnxruntime-web 1.30.0 (`ort.webgpu
 
 Head detection for portrait framing, used by `scripts/core/face-frame-runtime.mjs` (in the
 locator's worker, `face-frame-worker.mjs`, or on the main thread as a fallback): two YOLOv11
-head detectors (anime and realistic art) and, for creatures, OWLv2 on WebGPU.
+head detectors (anime and realistic art) and, for creatures, OWLv2 on WebGPU. The eye pass
+(also in the runtime, not in this library) runs two YOLOv8 eye detectors on the chosen head box,
+through the library's `fetchModel`, `cropPixels` and `Tier1Detector`.
 
 Files:
 
@@ -25,6 +27,13 @@ Nothing large is committed. At runtime the locator loads, in order:
 | deepghs `anime_head_detection/head_detect_v2.0_s_yv11` | 38 MB | AGPL-3.0 (Ultralytics YOLO) |
 | deepghs `real_head_detection/head_detect_v0_s_yv11` | 38 MB | AGPL-3.0 (Ultralytics YOLO) |
 | `Xenova/owlv2-base-patch16-ensemble` fp16 (creatures, WebGPU only) | 308 MB | Apache-2.0 |
+| deepghs `anime_eye_detection/eye_detect_v1.0_n` (eye pass) | 12 MB | OpenRAIL (model card); trained with Ultralytics YOLOv8 (AGPL-3.0) |
+| deepghs `anime_eye_detection/eye_detect_v1.0_s` (eye pass) | 45 MB | OpenRAIL (model card); trained with Ultralytics YOLOv8 (AGPL-3.0) |
+
+The eye models are not part of the face-frame repo's `pnpm models`: for an offline world, download
+both `model.onnx` files from `huggingface.co/deepghs/anime_eye_detection` into
+`Data/face-frame-models/anime_eye_detection/<variant>/model.onnx`. Without them the heads still
+load; the eye pass is skipped for the session and tried again in the next one.
 
 Unlike `../mediapipe`, the ORT loader needs no patch: its Emscripten glue is built as an
 ES module factory and never reads or writes the global `Module` that Foundry defines.

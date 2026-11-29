@@ -2,21 +2,43 @@
  * GLUniverse Suite — the face locator's detection runtime.
  *
  * Everything that turns an image URL into a cache entry: fetching and decoding the art,
- * loading onnxruntime-web and the two head detectors, and running them. It needs no DOM
+ * loading onnxruntime-web, the two head detectors and the eye detector, and running them. It needs no DOM
  * and no Foundry global, so the same code runs in `face-frame-worker.mjs` (the normal path,
  * off the main thread) and, where a module worker with OffscreenCanvas is unavailable, on
  * the main thread through `pause` hooks that yield between stages.
  *
- * Both paths produce the entry through `compactResult`, so their results are identical.
+ * Both paths produce the entry through `compactResult` and `withEyes`, so their results are
+ * identical.
+ *
+ * The eye pass: after the head pass picks the subject's head, one eye detector runs on that
+ * head box (padded, see `eyeWindow`) and `pickEyes` turns its boxes into an eye line. It
+ * needs the head box only, so an entry from before the eye pass is upgraded without running
+ * the head detectors again (`prior` in analyseUrl).
  */
 
 import * as lib from "../vendor/face-frame/face-frame.mjs";
-import { compactResult } from "./face-frame-math.mjs";
+import { compactResult, eyeWindow, headBox, pickEyes, withEyes } from "./face-frame-math.mjs";
 
 /** Keep equal to the bundled onnxruntime-web (see scripts/vendor/face-frame/README.md). */
 export const ORT_VERSION = "1.30.0";
 const ORT_PROBE = "ort-wasm-simd-threaded.asyncify.wasm";
 const ORT_MODULE = new URL("../vendor/face-frame/ort.webgpu.min.mjs", import.meta.url).href;
+
+/**
+ * The eye detectors: deepghs anime_eye_detection v1.0, YOLOv8 n and s, one class each, run
+ * together and merged like the two head detectors (each finds eyes the other misses). Same
+ * layout and sources as the head detectors (`Data/face-frame-models/<path>`, then Hugging
+ * Face). Thresholds are the models' own F1-optimal ones; `pickEyes` asks for more.
+ */
+const eyeModel = (variant, threshold) => Object.freeze({
+  id: `anime_eye_detection/${variant}`,
+  file: {
+    path: `anime_eye_detection/${variant}/model.onnx`,
+    url: `https://huggingface.co/deepghs/anime_eye_detection/resolve/main/${variant}/model.onnx`
+  },
+  threshold
+});
+export const EYE_MODELS = Object.freeze([eyeModel("eye_detect_v1.0_n", 0.258), eyeModel("eye_detect_v1.0_s", 0.228)]);
 
 /**
  * @typedef {object} FramerConfig
@@ -33,23 +55,87 @@ const ORT_MODULE = new URL("../vendor/face-frame/ort.webgpu.min.mjs", import.met
 export async function createFramer(config, { pause } = {}) {
   const wasmPaths = await resolveWasmPaths(`${config.modelsUrl}/ort/`);
   const adapter = await gpuAdapter();
-  return lib.createWebFramer({
-    sources: [lib.localSource(config.modelsUrl), lib.remoteSource],
+  const sources = [lib.localSource(config.modelsUrl), lib.remoteSource];
+  // Probing for an adapter (not just `navigator.gpu`) keeps a GPU-less browser from
+  // failing a WebGPU session per model before falling back to WebAssembly.
+  const devices = adapter ? ["webgpu", "wasm"] : ["wasm"];
+  let ort;
+  const runtime = () => (ort ??= loadOrt(wasmPaths, adapter, pause));
+  const heads = lib.createWebFramer({
+    sources,
     wasmPaths,
-    // Probing for an adapter (not just `navigator.gpu`) keeps a GPU-less browser from
-    // failing a WebGPU session per model before falling back to WebAssembly.
-    devices: adapter ? ["webgpu", "wasm"] : ["wasm"],
-    loadOrt: () => loadOrt(wasmPaths, adapter, pause),
+    devices,
+    loadOrt: runtime,
     // Creatures need OWLv2, which is only practical on WebGPU; the library keeps it off otherwise.
     ...(config.creatures && adapter ? {} : { tier2: false })
   });
+  let eyes;
+  let eyesFailed = false;
+  const eyeDetector = () => (eyes ??= (async () => {
+    const rt = await runtime();
+    const models = [];
+    for (const spec of EYE_MODELS) {
+      const session = await createSession(rt, await lib.fetchModel(spec.file, sources), devices);
+      models.push({ id: spec.id, session, threshold: spec.threshold });
+    }
+    return new lib.Tier1Detector(rt, models);
+  })());
+  return {
+    detect: px => heads.detect(px),
+    /**
+     * The subject's eye line for the head box `head` (image pixels): `{x, y, pair}`, null
+     * when the pass found none, or undefined when the eye detector cannot load (offline
+     * without its file), which leaves the entry to be tried again in a later session.
+     */
+    async findEyes(px, head) {
+      let detector;
+      try {
+        detector = await eyeDetector();
+      } catch (error) {
+        if (!eyesFailed) console.warn("GLUniverse | face framing: eye detector unavailable; eyes fall back to the head box", error);
+        eyesFailed = true;
+        return undefined;
+      }
+      const win = eyeWindow(head, px.width, px.height);
+      const found = await detector.runAll(lib.cropPixels(px, win.x, win.y, win.width, win.height));
+      const detections = found.map(d => ({ score: d.score, box: { ...d.box, x: d.box.x + win.x, y: d.box.y + win.y } }));
+      return pickEyes(detections, head);
+    }
+  };
 }
 
-/** Fetches, decodes and analyses one image. Resolves with a FaceEntry (without its mode). */
-export async function analyseUrl(framer, url, { pause } = {}) {
+/**
+ * Fetches, decodes and analyses one image. Resolves with a FaceEntry (without its mode).
+ * `prior`: a cached "s" entry for this image from before the current eye pass; when the art
+ * still has its size, its head is kept and only the eye pass runs.
+ */
+export async function analyseUrl(framer, url, { pause, prior } = {}) {
   const px = await loadPixels(url);
   await pause?.();
-  return compactResult(await framer.detect(px));
+  const entry = reusableHead(prior, px) ?? compactResult(await framer.detect(px));
+  if (entry.k !== "s") return entry;
+  const eye = await framer.findEyes(px, headBox(entry));
+  return eye === undefined ? entry : withEyes(entry, eye);
+}
+
+/** The head-pass fields of `prior` when they still describe `px`, else null. */
+function reusableHead(prior, px) {
+  if (prior?.k !== "s" || prior.w !== px.width || prior.h !== px.height || !Array.isArray(prior.b)) return null;
+  const { k, w, h, a, t, b, tier } = prior;
+  return { k, w, h, ...(a ? { a } : {}), ...(t ? { t } : {}), b, ...(tier ? { tier } : {}) };
+}
+
+/** As the library's own: the first device that can open the model. */
+async function createSession(ort, bytes, devices) {
+  let lastError;
+  for (const device of devices) {
+    try {
+      return await ort.InferenceSession.create(new Uint8Array(bytes), { executionProviders: [device] });
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
 }
 
 /** True where this context can decode art off-DOM (always needed in the worker). */

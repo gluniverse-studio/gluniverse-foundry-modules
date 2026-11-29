@@ -249,7 +249,7 @@ for (const f of ["rules.mjs", "constants.mjs", "classify.mjs", "views.mjs"]) {
   const hit = code.split("\n").find((l) => GLOBALS.test(l) && !/^\s*import\b/.test(l));
   check(`${f} is pure`, !hit, hit?.trim());
   const imports = [...sources[f].matchAll(/^import[^"]*"([^"]+)"/gm)].map((m) => m[1]);
-  check(`${f} imports only pure modules`, imports.every((i) => /^\.\/(rules|constants|classify)\.mjs$|\/core\/util\.mjs$/.test(i)), imports.join(", "));
+  check(`${f} imports only pure modules`, imports.every((i) => /^\.\/(rules|constants|classify)\.mjs$|\/core\/util\.mjs$|^\.\.\/trueworld\/(rules|pc-rules)\.mjs$/.test(i)), imports.join(", "));
 }
 check("rules.mjs uses no Math.random", !/Math\.random/.test(strip(rulesSrc)));
 
@@ -356,6 +356,50 @@ const viewSrc = sources["views.mjs"];
 const btns = [...viewSrc.matchAll(/class="([^"]*\bgl-btn\b[^"]*)"/g)].map((m) => m[1]);
 check("views draw buttons", btns.length > 0);
 for (const b of btns) check(`button "${b}" carries glbab-btn`, /\bglbab-btn\b/.test(b));
+
+/* ── Trueworld's Treat Wounds ──────────────────────────────────────────────── */
+
+// Under Trueworld's PC rules a treatment heals by Trueworld's table, or the
+// party heals by the printed 2d8 table in a world whose every other number
+// was converted. The table and the rewrite are Trueworld's own, never copied.
+{
+  const TW = await mod("scripts/features/trueworld/pc-rules.mjs");
+  const tw = { trueworld: true };
+  check("Trueworld DCs 14/18/22/26", [1, 2, 3, 4].map((r) => R.treatDC(r, tw)).join() === "14,18,22,26", [1, 2, 3, 4].map((r) => R.treatDC(r, tw)).join());
+  check("Level Ground's ladder still wins with both on", R.treatDC(3, { ...tw, levelGround: true }) === 18);
+  check("vanilla DCs unchanged", [1, 2, 3, 4].map((r) => R.treatDC(r)).join() === "15,20,30,40");
+  const f = (o) => R.healFormula({ degree: "success", rank: 1, ...tw, ...o });
+  check("Trueworld heal: trained 2d6", f({}) === "2d6", f({}));
+  check("Trueworld heal: legendary 4d6+20", f({ rank: 4 }) === "4d6+20", f({ rank: 4 }));
+  check("Trueworld heal: a critical doubles the dice only", f({ rank: 3, degree: "criticalSuccess" }) === "6d6+12", f({ rank: 3, degree: "criticalSuccess" }));
+  check("Trueworld heal: Medic Dedication keeps its 5 a rank", f({ rank: 2, medicDedication: true }) === "2d6+11", f({ rank: 2, medicDedication: true }));
+  check("Trueworld heal: Magic Hands adds the level's tier", f({ rank: 1, magicHands: true, level: 10 }) === "2d6+4", f({ rank: 1, magicHands: true, level: 10 }));
+  check("Trueworld heal: a failure heals nothing", R.healFormula({ degree: "failure", rank: 2, ...tw }) === null);
+  check("Trueworld heal matches Trueworld's own rewrite", f({ rank: 3 }) === TW.treatWoundsFormula("master"));
+  check("vanilla heal unchanged", R.healFormula({ degree: "success", rank: 2 }) === "2d8+10");
+  const ch = R.treatChoices(4, { ...tw, trueworldHeal: true });
+  check("Trueworld choices carry the roll", ch.map((c) => c.formula).join() === "2d6,2d6+6,3d6+12,4d6+20", ch.map((c) => c.formula).join());
+  const ladderOnly = R.treatChoices(4, tw);
+  check("Trueworld without its PC rules: ladder DCs, PF2e's added HP", ladderOnly.map((c) => c.dc).join() === "14,18,22,26" && ladderOnly.every((c) => !("formula" in c)));
+  // Assurance under Trueworld is Trueworld's, with no level (it needs PWoL).
+  check("Trueworld Assurance: Scoped on the World Ladder (expert 17)", R.assuranceResult(2, 8, { trueworld: true }) === 17, R.assuranceResult(2, 8, { trueworld: true }));
+  check("Trueworld Assurance: 10 + Prof with Scoped Assurance off", R.assuranceResult(2, 8, { trueworld: true, scopedAssurance: false }) === 14);
+  check("Level Ground's Assurance still wins with both on", R.assuranceResult(2, 8, { trueworld: true, levelGround: true }) === 14);
+  check("vanilla Assurance unchanged", R.assuranceResult(2, 8) === 22);
+  // Trueworld must not remap a DC Breath and Blood already decided: Level
+  // Ground's legendary DC 20 would read as PF2e's expert 20 and become 18.
+  const Checks = await mod("scripts/features/trueworld/checks.mjs");
+  const ctx = { dc: { value: 20 }, options: ["action:treat-wounds", "breath-and-blood:medicine"] };
+  Checks.applyWorldLadderDCs(null, ctx);
+  check("Trueworld leaves a marked Treat Wounds DC alone", ctx.dc.value === 20);
+  check("vanilla choices carry no formula", R.treatChoices(4).every((c) => !("formula" in c)));
+  check("the Trueworld option label exists", JSON.parse(read("lang/breath-and-blood.en.json")).GLBAB?.treat?.dcOptionTrueworld?.includes("{formula}"));
+  const settingsSrc = read("scripts/features/breath-and-blood/settings.mjs");
+  check("the Trueworld dials are getters, read live", /get trueworld\(\)\s*\{\s*return !!suiteEnabled\("trueworld"\);/.test(settingsSrc) && /get trueworldHeal\(\)\s*\{[^}]*pcRules/.test(settingsSrc) && /get trueworldScopedAssurance\(\)\s*\{[^}]*scopedAssurance/.test(settingsSrc));
+  const med = read("scripts/features/breath-and-blood/medicine.mjs");
+  check("medicine passes the ladder to the DC, the choices and Assurance, and the PC rules to the roll",
+    (med.match(/trueworld: d\.trueworld[,\s}]/g) ?? []).length === 3 && (med.match(/trueworldHeal: d\.trueworldHeal/g) ?? []).length === 1 && /trueworld: d\.trueworldHeal \}/.test(med));
+}
 
 /* ── 7. CSS ───────────────────────────────────────────────────────────────── */
 

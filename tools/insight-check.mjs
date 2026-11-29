@@ -385,8 +385,9 @@ for (const t of ["--gl-glow", "--gl-bloom", "--gl-accent-soft", "--gl-accent-fai
 {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
   // Colour, type and shape come from core's --gl-is-* family; only motion,
+  // the Interface Scale (ui-scale, for a vh inside the zoomed card),
   // layering, tint channels and glass strength are still shared with Etched Glass.
-  const SHARED = /^--gl-(?:is-|d-|ease|z-|tint-|glass-k|blur|lift|stagger|motion-scale|thai)/;
+  const SHARED = /^--gl-(?:is-|d-|ease|z-|tint-|glass-k|blur|lift|stagger|motion-scale|thai|ui-scale)/;
   for (const m of new Set([...bare.matchAll(/var\((--gl-[a-z0-9-]+)/g)].map((x) => x[1]))) {
     ok(SHARED.test(m), `insight.css reads the Etched Glass token ${m}; alias a --gl-is-* value under --insight-*`);
   }

@@ -1,0 +1,325 @@
+/**
+ * PF2e HUD — class kits, the presses and the watcher. The Foundry half of
+ * the kits: every `data-kit` press the gauge and the panels draw, the one
+ * thing the kits do without a press (Panache from a bravado roll, spent by a
+ * finisher), and the beats' sounds.
+ *
+ * Every press is PF2e's own entry point, as the rail's are:
+ *   - an action is USED through `game.pf2e.rollItemMacro` (PF2e's
+ *     `createUseActionMessage`: the card, the frequency spent), and a self
+ *     effect it names is applied as the card's own button would;
+ *   - a toggle through `actor.toggleRollOption` (with its suboption);
+ *   - a round is loaded with `weapon.attach(ammo, { quantity, stack })`, as
+ *     PF2e's own reload window does, and unloaded with `subitem.detach()`;
+ *   - a quarry is a TokenMark rule (`target:mark:quarry`), which the slayer's
+ *     own modifiers test, on an effect the character owns.
+ * A weapon's form is the one write PF2e has no road for: the form's own
+ * fields on the same weapon (kits/read.mjs formPatch), so its id, runes and
+ * every rule that points at it (an ikon) survive the change.
+ *
+ * Costs are spent on the rail's own tally, against the turn the press landed
+ * in (host.spend), exactly as the rail's other presses.
+ */
+import { SUITE_ID, warn } from "../../../core/const.mjs";
+import { diceSettled } from "../../../core/dice-wait.mjs";
+import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, formCopies, formOfSource, formPatch, formsOf, kitOf } from "./read.mjs";
+import { KIT_SOUNDS } from "./moments.mjs";
+
+export const PANACHE_UUID = "Compendium.pf2e.feat-effects.Item.uBJsxCzNhje8m8jj";
+export const KIT_VOLUME = "ph.kitVolume";
+
+const list = (v) => (Array.isArray(v) ? v : v ? Array.from(v) : []);
+const t = (k, d) => (d ? game.i18n.format(k, d) : game.i18n.localize(k));
+
+/* ── sound ──────────────────────────────────────────────────────── */
+
+/** A beat's sound, on this client, at this client's kit volume. */
+export function playKitSound(beat) {
+  const src = KIT_SOUNDS[beat];
+  let volume = 0.5;
+  try { volume = Number(game.settings.get(SUITE_ID, KIT_VOLUME)); } catch { /* unregistered: the default */ }
+  if (!src || !(volume > 0)) return;
+  try {
+    const AH = foundry.audio?.AudioHelper ?? globalThis.AudioHelper;
+    AH?.play?.({ src: `modules/${SUITE_ID}/${src}`, volume, autoplay: true, loop: false }, false);
+  } catch (e) { warn("PF2e HUD | kit sound", e); }
+}
+
+/* ── shared moves ───────────────────────────────────────────────── */
+
+/** Use an action or feat as the sheet does: its card, its frequency. */
+export async function useItem(item, event) {
+  if (!item) return null;
+  return game.pf2e.rollItemMacro(item.uuid, event);
+}
+
+/** Apply the self effect an action names, unless the character has it. */
+export async function applySelfEffect(actor, item) {
+  const uuid = item?.system?.selfEffect?.uuid;
+  if (!uuid) return null;
+  const had = list(actor.itemTypes?.effect).find((e) => (e.sourceId ?? e._stats?.compendiumSource) === uuid);
+  if (had) return had;
+  const src = await fromUuid(uuid);
+  if (!src) return null;
+  const data = src.toObject();
+  delete data._id;
+  return (await actor.createEmbeddedDocuments("Item", [data]))?.[0] ?? null;
+}
+
+const splitToggle = (id) => { const [domain, option, itemId] = String(id).split("|"); return { domain, option, itemId: itemId || null }; };
+export const setToggle = (actor, id, on, sub) => {
+  const { domain, option, itemId } = splitToggle(id);
+  return sub ? actor.toggleRollOption(domain, option, itemId, on, sub) : actor.toggleRollOption(domain, option, itemId, on);
+};
+
+/* ── the chamber ────────────────────────────────────────────────── */
+
+const loadedOf = (weapon) => list(weapon?.subitems?.contents ?? weapon?.subitems).filter((s) => s?.type === "ammo" || s?.isAmmoFor?.(weapon));
+
+/** Load one round of `ammo` into `weapon`, emptying a full chamber first,
+ *  and post PF2e's Interact (Reload) line in an encounter. */
+export async function loadRound(actor, weapon, ammo) {
+  if (!weapon || !ammo || !(ammo.quantity > 0)) return false;
+  const capacity = weapon.system?.ammo?.capacity ?? 1;
+  const strike = list(actor.system?.actions).find((s) => s?.item?.id === weapon.id);
+  /* PF2e's `remaining` is the room left in the chamber, not the rounds */
+  const room = strike?.ammunition?.remaining ?? capacity;
+  const loaded = loadedOf(weapon);
+  /* a full chamber, or one holding another kind of round, is emptied first
+     (detach puts unspent rounds back in the pack) */
+  if (loaded.length && (room <= 0 || loaded.some((s) => s.name !== ammo.name))) for (const s of loaded) await s.detach({ skipConfirm: true });
+  await weapon.attach(ammo, { quantity: 1, stack: true });
+  if (game.combat) {
+    const token = actor.getActiveTokens(false, true).shift();
+    await ChatMessage.create({
+      speaker: ChatMessage.getSpeaker({ actor, token }),
+      content: `<p>${t("GLRAIL.kit.chamber.reloadedChat", { actor: actor.name, weapon: weapon.name, ammo: ammo.name })}</p>`,
+      style: CONST.CHAT_MESSAGE_STYLES.EMOTE,
+    });
+  }
+  return true;
+}
+
+/* ── Panache ────────────────────────────────────────────────────── */
+
+const panacheOf = (actor) => list(actor.itemTypes?.effect).find((e) => e.slug === "effect-panache") ?? null;
+
+/** Light Panache (`brief`: until the end of the character's next turn, the
+ *  failed bravado's), or put it out. */
+export async function setPanache(actor, on, { brief = false } = {}) {
+  const lit = panacheOf(actor);
+  if (!on) return lit ? lit.delete() : null;
+  /* a success upgrades the failed bravado's brief flame to the full one */
+  if (lit && (brief || lit.system?.duration?.unit !== "rounds")) return lit;
+  if (lit) await lit.delete();
+  const src = await fromUuid(PANACHE_UUID);
+  const data = src ? src.toObject() : { name: "Effect: Panache", type: "effect", system: { slug: "effect-panache" } };
+  delete data._id;
+  if (brief) data.system = { ...data.system, duration: { value: 1, unit: "rounds", expiry: "turn-end", sustained: false } };
+  return (await actor.createEmbeddedDocuments("Item", [data]))?.[0] ?? null;
+}
+
+/* ── forms ──────────────────────────────────────────────────────── */
+
+/** Capture a weapon's forms from the copies a player made of it: the weapon
+ *  and its copies, all in the order the sheet sorts them (the wheel's order). A GM's capture also
+ *  files the copies in a world folder and takes them off the character, so
+ *  one weapon is left with all its forms; a player's only captures. */
+export async function captureForms(actor, weapon, { archive = game.user.isGM } = {}) {
+  const copies = formCopies(actor, weapon);
+  if (!copies.length) return null;
+  const all = [weapon, ...copies].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+  const table = all.map((w) => formOfSource(w.toObject()));
+  const own = formOfSource(weapon.toObject()).key;
+  await weapon.update({ [`flags.${SUITE_ID}.${FORMS_FLAG}`]: table, [`flags.${SUITE_ID}.${FORM_FLAG}`]: own });
+  if (archive) {
+    const name = t("GLRAIL.kit.forms.folder", { name: actor.name });
+    const folder = game.folders.find((f) => f.type === "Item" && f.name === name) ?? await Folder.create({ name, type: "Item" });
+    await Item.createDocuments(copies.map((c) => { const d = c.toObject(); delete d._id; return { ...d, folder: folder.id }; }));
+    await actor.deleteEmbeddedDocuments("Item", copies.map((c) => c.id));
+  }
+  return table;
+}
+
+/** Put a weapon into one of its captured forms. */
+export async function shiftForm(actor, weapon, key) {
+  const f = list(weapon?.getFlag?.(SUITE_ID, FORMS_FLAG)).find((x) => x.key === key);
+  if (!f) return false;
+  await weapon.update(formPatch(f, { traits: weapon._source?.system?.traits?.value }));
+  return true;
+}
+
+/* ── the quarry ─────────────────────────────────────────────────── */
+
+/** Mark the one targeted creature as the quarry: an effect with PF2e's own
+ *  TokenMark, named as this player may name it. */
+export async function markQuarry(actor, token, name) {
+  for (const e of list(actor.itemTypes?.effect).filter((x) => x.getFlag?.(SUITE_ID, QUARRY_FLAG))) await e.delete();
+  const img = token.document?.texture?.src ?? token.actor?.img ?? null;
+  const data = {
+    name: t("GLRAIL.kit.quarry.effect", { name }), type: "effect", img: img ?? "icons/svg/target.svg",
+    system: { slug: "effect-quarry", rules: [{ key: "TokenMark", slug: QUARRY_SLUG, uuid: token.document.uuid }], duration: { value: -1, unit: "unlimited", expiry: null, sustained: false }, tokenIcon: { show: true } },
+    flags: { [SUITE_ID]: { [QUARRY_FLAG]: { name, img } } },
+  };
+  return (await actor.createEmbeddedDocuments("Item", [data]))?.[0] ?? null;
+}
+
+/* ── the press ──────────────────────────────────────────────────── */
+
+/** Answer one `data-kit` press on `host` (the RailHost). */
+export async function kitPress(host, verb, button, event) {
+  const actor = host.subj?.actor, m = host.model, k = m?.kit ?? null;
+  if (!actor || !verb || verb === "noop") return;
+  const [v, a, b, c] = String(verb).split(":");
+  const deny = () => host.deny(button);
+  if (button.getAttribute("aria-disabled") === "true") return deny();
+  const ctx = host.spendCtx();
+
+  if (v === "open") return host.openKit(a, b ?? null);
+  if (v === "tog") return setToggle(actor, a, b === "1", c);
+
+  if (v === "load") {
+    const ch = chamberOf(actor, host.kitPanel?.strike ?? null);
+    const weapon = ch ? actor.items.get(list(actor.system?.actions)[+ch.strike]?.item?.id) : null;
+    const ammo = actor.items.get(a);
+    if (!weapon || !(await loadRound(actor, weapon, ammo))) return deny();
+    host.closeKit();
+    return host.spend(ch.reload, false, ctx);
+  }
+  if (v === "unload") {
+    const ch = chamberOf(actor, host.kitPanel?.strike ?? null);
+    const weapon = ch ? list(actor.system?.actions)[+ch.strike]?.item : null;
+    if (!weapon) return deny();
+    for (const s of loadedOf(weapon)) await s.detach({ skipConfirm: true });
+    return null;
+  }
+  if (v === "aim") {
+    const item = actor.items.get(k?.aim?.id);
+    if (!item) return deny();
+    await useItem(item, event);
+    await applySelfEffect(actor, item);
+    return host.spend(k.aim.cost, false, ctx);
+  }
+  if (v === "panache") return setPanache(actor, !k?.on);
+  if (v === "spark") {
+    if (!k || k.id !== "ikons") return deny();
+    const shift = actor.items.get(k.shift?.id);
+    if (shift && game.combat?.started && (shift.system?.frequency?.value ?? 1) <= 0) return deny();
+    if (shift) await useItem(shift, event);
+    await setToggle(actor, k.toggle, true, a);
+    return host.spend(k.shift?.cost ?? 1, false, ctx);
+  }
+  if (v === "use") {
+    const item = actor.items.get(a);
+    if (!item) return deny();
+    await useItem(item, event);
+    const cost = item.system?.actionType?.value === "action" ? item.system?.actions?.value ?? 1 : item.system?.actionType?.value === "reaction" ? "r" : null;
+    return cost != null ? host.spend(cost, false, ctx) : null;
+  }
+  if (v === "form") {
+    const strike = host.kitPanel?.strike ?? k?.form?.strike;
+    const weapon = list(actor.system?.actions)[+strike]?.item;
+    if (!weapon || !formsOf(weapon)) return deny();
+    const activation = list(actor.itemTypes?.action).find((i) => i.slug === "activation-shift-weapon");
+    if (activation) await useItem(activation, event);
+    if (!(await shiftForm(actor, weapon, a))) return deny();
+    host.closeKit();
+    return host.spend(1, false, ctx);
+  }
+  if (v === "mark") {
+    const targets = [...(game.user.targets ?? [])].filter((tk) => tk.actor && tk.actor !== actor);
+    if (targets.length !== 1) { ui.notifications?.info(t("GLRAIL.kit.quarry.needTarget")); return deny(); }
+    const tk = targets[0];
+    const name = host.nameOf(tk) || t("GLRAIL.skill.target");
+    const mark = actor.items.get(k?.mark?.id);
+    if (mark) await useItem(mark, event);
+    await markQuarry(actor, tk, name);
+    return k?.mark?.cost != null ? host.spend(k.mark.cost, false, ctx) : null;
+  }
+  if (v === "unmark") {
+    for (const e of list(actor.itemTypes?.effect).filter((x) => x.getFlag?.(SUITE_ID, QUARRY_FLAG) || x.slug === "effect-quarry")) await e.delete();
+    return null;
+  }
+  if (v === "stance") {
+    const item = actor.items.get(k?.stance?.id);
+    if (!item) return deny();
+    await useItem(item, event);
+    await applySelfEffect(actor, item);
+    return host.spend(k.stance.cost ?? 1, false, ctx);
+  }
+  if (v === "flurry") return flurry(host, actor, k, event, ctx, button);
+  return deny();
+}
+
+/** Flurry of Blows: one action, two Strikes, the second at the next MAP
+ *  step. Both are rolled with the character's first unarmed Strike (else
+ *  their first melee one), as PF2e's own variants price them. */
+async function flurry(host, actor, k, event, ctx, button) {
+  const strikes = list(actor.system?.actions).filter((s) => s?.type === "strike" && s.ready !== false);
+  const s = strikes.find((x) => x.item?.category === "unarmed" || list(x.item?.system?.traits?.value).includes("unarmed")) ?? strikes.find((x) => !x.item?.isRanged) ?? strikes[0];
+  const item = actor.items.get(k?.flurry?.id);
+  if (!s || !item) return host.deny(button);
+  playKitSound("flurry");
+  host.beat("flurry");
+  await useItem(item, event);
+  const map = host.model?.turnbar?.mine ? host.model.turnbar.map ?? 0 : 0;
+  await s.variants?.[Math.min(2, map)]?.roll({ event });
+  await s.variants?.[Math.min(2, map + 1)]?.roll({ event });
+  host.spend(k.flurry.cost ?? 1, true, ctx);
+  host.spend(0, true, host.spendCtx());
+}
+
+/* ── the watcher ────────────────────────────────────────────────── */
+
+/** The one client that writes for an actor: its first active player owner,
+ *  else the active GM. Two clients answering one roll would light Panache
+ *  twice. */
+export function writesFor(actor) {
+  const owners = list(game.users).filter((u) => u.active && !u.isGM && actor.testUserPermission?.(u, "OWNER")).sort((a, b) => a.id.localeCompare(b.id));
+  return (owners[0] ?? game.users.activeGM)?.id === game.user.id;
+}
+
+const traitsOfMessage = (m) => {
+  const ctx = m.flags?.pf2e?.context ?? {};
+  const out = new Set(list(ctx.traits).map((x) => (typeof x === "string" ? x : x?.name)).filter(Boolean));
+  for (const o of list(ctx.options)) { const t2 = /^(?:item:)?trait:(.+)$/.exec(o)?.[1]; if (t2) out.add(t2); }
+  return out;
+};
+
+/**
+ * Bravado: a success gives Panache, a failure gives it until the end of the
+ * character's next turn, a critical failure nothing (Player Core 2,
+ * "Bravado"). A finisher spends it: on its damage roll, or on an attack that
+ * will roll none (a miss). Read after the dice land, so a flame never lights
+ * under dice still tumbling.
+ */
+export function watchKits({ stream = false } = {}) {
+  if (stream) return;
+  Hooks.on("createChatMessage", (message) => {
+    const actor = message.actor;
+    if (!actor || actor.type !== "character" || !list(actor.itemTypes?.feat).some((f) => f.slug === "panache") || !writesFor(actor)) return;
+    const kit = kitOf(actor);
+    if (kit?.id !== "panache") return;
+    const ctx = message.flags?.pf2e?.context;
+    if (!ctx) return;
+    const traits = traitsOfMessage(message);
+    const options = new Set(list(ctx.options));
+    /* the finisher toggle is an `all` option: it rides every roll while
+       armed, so only a Strike's attack or damage is the finisher */
+    const strike = ctx.type === "attack-roll" || (ctx.type === "damage-roll" && list(ctx.domains).includes("strike-damage"));
+    const finisher = strike && (traits.has("finisher") || [...options].some((o) => o === "finisher" || o.startsWith("finisher:")));
+    diceSettled(message).then(async () => {
+      try {
+        if (finisher && kit.on) {
+          if (ctx.type === "damage-roll" || ["failure", "criticalFailure"].includes(ctx.outcome)) await setPanache(actor, false);
+          return;
+        }
+        if (!traits.has("bravado") || ctx.type === "damage-roll") return;
+        if (ctx.outcome === "success" || ctx.outcome === "criticalSuccess") await setPanache(actor, true);
+        else if (ctx.outcome === "failure" && !kit.on) await setPanache(actor, true, { brief: true });
+      } catch (e) { warn("PF2e HUD | panache", e); }
+    });
+  });
+}
+
+export { chamberOf };

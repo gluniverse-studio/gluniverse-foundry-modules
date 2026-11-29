@@ -10,6 +10,7 @@
  */
 import { LOW_HEALTH_AT, TIMING } from "./const.mjs";
 import { scaledMs } from "../../core/theme.mjs";
+import { cssZoom } from "../../core/util.mjs";
 
 const frac = (v, max) => (max > 0 ? Math.max(0, Math.min(1, v / max)) : 0);
 
@@ -274,7 +275,7 @@ export function uncastCard(card) {
 /** The finder's selection, redrawn on another chip, slides there from where
  *  it was: a ring travels the gap on the tap beat while the chip's own
  *  outline waits. `from` is the old chip's rect (getBoundingClientRect). */
-export function slideSel(finder, from, zoom = 1) {
+export function slideSel(finder, from, zoom = zoomOf(finder)) {
   const to = finder?.querySelector("[data-k].is-sel");
   if (!to || !from) return;
   const fr = finder.getBoundingClientRect(), tr = to.getBoundingClientRect();
@@ -385,19 +386,22 @@ export function framePlinth(plinth, start, { onCommit, onExit, rest = null } = {
   return stop;
 }
 
+/** The zoom the rail is drawn at (the Interface Scale): core's cssZoom. */
+export const zoomOf = cssZoom;
+
 /* ── placing a drawer and a peek ──────────────────────────────────
    Both are measured at the moment they open, in the rail's own unscaled
-   pixels (`zoom` is Foundry's Interface Scale, or the preview's fit). A
+   pixels (`zoom` is the suite's Interface Scale, or the preview's fit). A
    drawer stands over the tiles that opened it; a peek over the thing it is a
    peek of, held inside the rail's width. */
-export function placeDrawer(root, zoom = 1) {
+export function placeDrawer(root, zoom = zoomOf(root)) {
   const nav = root?.querySelector(".gph-util") ?? root?.querySelector(".gph-deck");
   if (!nav) return;
   const rr = root.getBoundingClientRect(), nr = nav.getBoundingClientRect();
   root.style.setProperty("--gph-drawer-r", `${Math.max(0, Math.round((rr.right - nr.right) / zoom))}px`);
 }
 
-export function placePeek(root, anchor, peek, zoom = 1) {
+export function placePeek(root, anchor, peek, zoom = zoomOf(root)) {
   if (!root || !anchor || !peek) return;
   const rr = root.getBoundingClientRect(), ar = anchor.getBoundingClientRect();
   const w = peek.offsetWidth || 280;
@@ -414,7 +418,7 @@ export function placePeek(root, anchor, peek, zoom = 1) {
 
 /** A skill's fly stands on its key, edge to edge: the pointer walks straight
  *  up into it, over no other key. */
-export function placeFly(root, anchor, fly, zoom = 1) {
+export function placeFly(root, anchor, fly, zoom = zoomOf(root)) {
   if (!root || !anchor || !fly) return;
   const rr = root.getBoundingClientRect(), ar = anchor.getBoundingClientRect();
   const w = fly.offsetWidth || 264;
@@ -464,7 +468,7 @@ export function spendHero(rail, { from, to }, at = null) {
   gem.classList.remove("drop");
   restart(gem, "crack", scaledMs(620, root));
   if (!at?.isConnected || !root.contains(at)) return;
-  const rr = root.getBoundingClientRect(), z = rr.width / (root.offsetWidth || rr.width) || 1;
+  const rr = root.getBoundingClientRect(), z = zoomOf(root);
   const a = gem.getBoundingClientRect(), b = at.getBoundingClientRect();
   const x0 = (a.left + a.width / 2 - rr.left) / z, y0 = (a.top + a.height / 2 - rr.top) / z;
   const x1 = (b.left + b.width / 2 - rr.left) / z, y1 = (b.top + b.height / 2 - rr.top) / z;
@@ -493,4 +497,19 @@ export function dyingBeat(rail, { from, to }) {
   moved.forEach((b, i) => b.style.setProperty("--k", String(to > from ? i : moved.length - 1 - i)));
   restartAll(moved, to > from ? "is-burn" : "is-exhale", ms + moved.length * scaledMs(70, root));
   if (to > from) restart(root, "is-flicker", ms);
+}
+
+/** A class kit's beat (kits/moments.mjs): the gauge takes `is-<beat>` for
+ *  one play of its CSS animation; a form change also turns the wheel on the
+ *  strike row. Replayed from the start when the same beat comes again. */
+export function kitBeat(root, beat) {
+  const els = [root?.querySelector?.("[data-kitbar]"), ...(beat === "morph" ? root?.querySelectorAll?.(".gph-kform") ?? [] : [])].filter(Boolean);
+  for (const el of els) {
+    const cls = `is-${beat}`;
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+    el.addEventListener("animationend", () => el.classList.remove(cls), { once: true });
+    setTimeout(() => el.classList.remove(cls), token(root, "--gl-d-cinematic", 900) * 2);
+  }
 }

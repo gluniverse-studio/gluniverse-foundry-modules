@@ -216,7 +216,7 @@ export function finderModel(o) {
   /* The pins, first: each at the character's best skill for it. */
   const pinnedNow = query ? [] : actions.filter((a) => a.pinned && !a.locked);
   if (pinnedNow.length) rows.unshift({ key: "pinned", name: t("GLRAIL.skill.pins"), pinned: true, actions: pinnedNow.map((a) => ({ ...a, best: true })) });
-  return { target: target ? { name: target.name, img: target.img, known: target.known ?? null } : null, query, sel: o.sel ?? 0, map, actions, rows };
+  return { target: target ? { name: target.name, img: target.img, known: target.known ?? null, ...(target.scale ? { scale: target.scale } : {}) } : null, query, sel: o.sel ?? 0, map, actions, rows };
 }
 
 /** The Skills tab's plain checks: every skill and Lore, in the sheet's

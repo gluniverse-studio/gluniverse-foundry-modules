@@ -67,6 +67,9 @@
   --gph-rank-2: oklch(0.45 0.15 314);
   --gph-rank-3: oklch(0.54 0.11 70);
   --gph-rank-4: oklch(0.46 0.16 26);
+  /* the divine spark's and a shifting weapon's tone (class kits): a void violet
+     between the info blue and the rank-2 hue, which no signal hue covers */
+  --gph-void: oklch(0.66 0.17 302);
   --gph-font: var(--gl-is-font);
   --gph-num: var(--gl-is-num);
   /* A scrim for words standing on somebody's painting: the ink-0 ground at
@@ -899,7 +902,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-peek.is-again:not(.is-closing) { animation: none; }
 /* The skill fly: a skill's actions, standing on its key. It is the sheet's
    own keys in one column; taller than the screen above it, it scrolls. */
-.gph-fly { width: 264px; display: grid; grid-template-rows: auto minmax(0, 1fr); max-height: calc(100vh - var(--gph-peek-y, 150px) - 12px);
+.gph-fly { width: 264px; display: grid; grid-template-rows: auto minmax(0, 1fr); max-height: calc(100vh / var(--gl-ui-scale, 1) - var(--gph-peek-y, 150px) - 12px);
   background: var(--gph-ink-1); box-shadow: inset 0 1px 0 var(--gph-line-2), inset 0 0 0 1px var(--gph-line); transform-origin: 50% 100%; }
 .gph-flyh { display: flex; align-items: baseline; gap: 8px; padding: 8px 10px 6px; box-shadow: inset 0 -1px 0 var(--gph-line); }
 .gph-flyh .gph-skn { font-size: var(--gl-is-t-body); font-weight: 700; line-height: 1.3; color: var(--gph-paper); }
@@ -1139,7 +1142,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
    answers cost, roll and against-what before it is pressed. */
 .gph-finder {
   position: absolute; left: calc(var(--gph-pw) + 6px); right: calc(var(--gph-uw) + 6px); max-width: 1120px;
-  bottom: calc(var(--gph-h) + 38px); z-index: 45; max-height: min(820px, calc(100vh - var(--gph-h) - 60px));
+  bottom: calc(var(--gph-h) + 38px); z-index: 45; max-height: min(820px, calc(100vh / var(--gl-ui-scale, 1) - var(--gph-h) - 60px));
   display: flex; flex-direction: column; pointer-events: auto;
   background: var(--gph-ink-1); box-shadow: inset 0 1px 0 var(--gph-line-2), inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-lg);
   filter: drop-shadow(0 24px 44px var(--gl-is-shade));
@@ -1287,7 +1290,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 
 /* The stat block drawer rises over the creature's own panel. */
 .gph-drawer:has(.gph-statblock) { right: auto; left: calc(var(--gph-pw) + 6px); bottom: calc(var(--gph-h) + 64px); width: 520px; max-width: 520px; transform-origin: 0 100%; }
-.gph-drawer:has(.gph-statblock) .gph-dbody { max-height: min(460px, calc(100vh - var(--gph-h) - 200px)); }
+.gph-drawer:has(.gph-statblock) .gph-dbody { max-height: min(460px, calc(100vh / var(--gl-ui-scale, 1) - var(--gph-h) - 200px)); }
 .gph-statblock { display: grid; gap: 10px; }
 .gph-sls { margin: 0; display: grid; gap: 3px; }
 .gph-sl { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 0 10px; align-items: baseline; }
@@ -1410,7 +1413,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-pcb.is-live .gph-ic { color: var(--gph-on-slab); transform-origin: 30% 60%; animation: gph-call-ring calc(var(--gl-d-cinematic) * 2) var(--gl-ease-inout) infinite; }
 .gph-pcb.is-live > em { font-style: normal; font-family: var(--gph-num); font-size: var(--gl-is-t-body); font-weight: 700; letter-spacing: 0; font-variant-numeric: tabular-nums; padding-left: 7px; box-shadow: inset 1px 0 0 color-mix(in srgb, var(--gph-on-slab) 35%, transparent); }
 .gph-drawer:has(.gph-pc) { right: auto; left: 0; bottom: calc(var(--gph-h) + 64px); width: max-content; max-width: min(940px, 100%); transform-origin: 0 100%; }
-.gph-drawer:has(.gph-pc) .gph-dbody { max-height: calc(100vh - var(--gph-h) - 130px); padding: 0 12px 12px; }
+.gph-drawer:has(.gph-pc) .gph-dbody { max-height: calc(100vh / var(--gl-ui-scale, 1) - var(--gph-h) - 130px); padding: 0 12px 12px; }
 .gph-pc { --gph-pc-tone: var(--gph-amber); }
 
 /* the composer: To · Roll · DC */
@@ -1614,3 +1617,234 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
    thing better; the stat block steps clear of the GM's two columns of seats. */
 .gph:has(.gph-pc) .gph-stack { opacity: 0; translate: -8px 0; pointer-events: none; }
 .gph[data-role="gm"]:has(.gph-seat + .gph-seat) .gph-drawer:has(.gph-statblock) { left: 380px; }
+
+/* ══ CLASS KITS ═════════════════════════════════════════════════════
+   The one mechanic a character's class plays every turn (kits/), as a tab
+   on the vitals plate's top edge, the way the turn bar is a tab on the
+   strikes: an object rising from the rail (ADR 0013), never a plate, so
+   nothing on the rail moves for it. Each kit wears one signal tone,
+   `--gph-kt`, read from `data-tone` (a character may wear another); the
+   tone is the kit's and nowhere else on the rail's top edge, where amber is
+   the call's. Everything lit in a kit is lit in its tone; everything else is
+   the rail's paper and ink. */
+.gph :where([data-tone="info"]) { --gph-kt: var(--gl-is-info); }
+.gph :where([data-tone="ember"]) { --gph-kt: var(--gl-is-ember); }
+.gph :where([data-tone="void"]) { --gph-kt: var(--gph-void); }
+.gph :where([data-tone="red"]) { --gph-kt: var(--gl-is-red); }
+.gph :where([data-tone="green"]) { --gph-kt: var(--gl-is-green); }
+.gph :where([data-tone="paper"]) { --gph-kt: var(--gl-is-paper); }
+
+.gph-kit {
+  --gph-kt-soft: color-mix(in srgb, var(--gph-kt) 22%, transparent);
+  --gph-kt-line: color-mix(in srgb, var(--gph-kt) 55%, transparent);
+  position: absolute; left: 0; width: var(--gph-vw); bottom: calc(100% + 3px); z-index: 6;
+  display: flex; align-items: center; gap: 3px; height: 30px; padding: 0 3px;
+  background: var(--gph-ink-1); box-shadow: inset 0 2px 0 var(--gph-kt-line), inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs);
+}
+.gph[data-folded] .gph-kit, .gph[data-down] .gph-kit { display: none; }
+
+/* a press on the gauge: 24px, an ink step up, lit in the tone */
+.gph-kp { position: relative; flex: none; display: flex; align-items: center; gap: 5px; height: 24px; min-height: 24px; max-height: 24px; padding: 0 7px;
+  font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gph-dim); white-space: nowrap;
+  background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs);
+  transition: background var(--gl-d-quick) var(--gl-ease), color var(--gl-d-quick) var(--gl-ease), scale var(--gl-d-tap) var(--gl-ease); }
+.gph-kp:hover { background: var(--gph-ink-5); color: var(--gph-text); }
+.gph-kp:active { scale: var(--gl-is-press); }
+.gph-kp.on { color: var(--gph-on-slab); background: var(--gph-kt); box-shadow: none; }
+.gph-kp[aria-disabled="true"] { opacity: var(--gl-is-disabled); }
+.gph-kp b { font-size: var(--gl-is-t-meta); font-weight: 800; }
+.gph-kp .gph-ic { width: 14px; height: 14px; }
+.gph-kc { display: inline-flex; align-items: center; color: inherit; opacity: 0.85; }
+.gph-kc .gph-act { height: 10px; width: auto; }
+.gph-kp.is-lens { width: 26px; padding: 0; justify-content: center; }
+.gph-kp.is-lens .gph-kc { position: absolute; right: 1px; bottom: 0; transform: scale(0.7); transform-origin: 100% 100%; }
+.gph-kp.is-chip { min-width: 0; flex: 0 1 auto; }
+.gph-kp.is-chip > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── the chamber ── the slot is the gauge's heart: a round sits in it,
+   named in paper, or it is hollow and says Empty in the tone, the one word
+   on the gauge that asks for a press. */
+.gph-kslot { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 24px; min-height: 24px; max-height: 24px; padding: 0 8px 0 3px;
+  background: var(--gph-ink-0); box-shadow: inset 0 0 0 1px var(--gph-line-2), inset 0 6px 10px var(--gl-is-shade); clip-path: var(--gph-clip-xs);
+  transition: background var(--gl-d-quick) var(--gl-ease); }
+.gph-kslot:hover { background: var(--gph-ink-2); }
+.gph-kslot b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gl-is-t-body); font-weight: 700; color: var(--gph-text); }
+.gph-kslot em { margin-left: auto; font-style: normal; font-family: var(--gph-num); font-size: var(--gl-is-t-meta); color: var(--gph-dim); font-variant-numeric: tabular-nums; }
+.gph-kround { flex: none; display: grid; place-items: center; width: 18px; height: 18px; color: var(--gph-faint);
+  box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs); }
+.gph-kround img { width: 16px; height: 16px; object-fit: contain; }
+.gph-kround .gph-ic { width: 12px; height: 12px; }
+.gph-kslot.is-full .gph-kround { background: var(--gph-kt-soft); box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+.gph-kslot.is-empty b { color: var(--gph-kt); letter-spacing: 0.1em; text-transform: uppercase; font-size: var(--gl-is-t-meta); font-weight: 800; }
+.gph-kslot.is-empty .gph-kround { box-shadow: inset 0 0 0 1px var(--gph-kt-line); animation: gph-kdue calc(var(--gl-d-cinematic) * 2) var(--gl-ease-inout) infinite; }
+@keyframes gph-kdue { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+.gph-kp.is-reload.is-due { color: var(--gph-kt); box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+.gph-kp.is-lens:has(.gph-kc) { width: 30px; }
+
+/* ── Panache ── the flame is outlined while out and burns in the tone,
+   breathing, while lit; the finishers wait in hairline until it does. */
+.gph-kp.is-flame .gph-ic { width: 15px; height: 15px; }
+.gph-kp.is-flame.on .gph-ic { fill: var(--gph-on-slab); animation: gph-kflick calc(var(--gl-d-cinematic) * 1.4) var(--gl-ease-inout) infinite; transform-origin: 50% 90%; }
+@keyframes gph-kflick { 0%, 100% { scale: 1 1; } 40% { scale: 0.92 1.08; } 70% { scale: 1.05 0.96; } }
+.gph-kv { flex: none; display: flex; align-items: baseline; gap: 4px; height: 24px; padding: 0 6px; align-items: center;
+  font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gph-faint); }
+.gph-kv b { font-family: var(--gph-num); font-size: var(--gl-is-t-body); font-weight: 600; letter-spacing: 0; color: var(--gph-dim); }
+.gph-kv.on b { color: var(--gph-kt); }
+.gph-kp.is-finisher { text-transform: none; letter-spacing: 0; font-weight: 650; font-size: var(--gl-is-t-body); }
+.gph-kp.is-finisher.is-wait { background: transparent; box-shadow: inset 0 0 0 1px var(--gph-line); }
+.gph-kp.is-finisher.on::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 2px; height: 1px; background: var(--gph-on-slab); opacity: 0.6; }
+
+/* ── the ikons ── three marks; the spark is a diamond of light on the one
+   that holds it, and a press on another is Shift Immanence. */
+.gph-ktag { flex: none; display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px 0 3px;
+  font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gph-kt); }
+.gph-ktag .gph-ic { width: 12px; height: 12px; filter: drop-shadow(0 0 3px var(--gph-kt-soft)); }
+.gph-kfreq { width: 6px; height: 6px; rotate: 45deg; box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+.gph-kfreq.on { background: var(--gph-kt); box-shadow: none; }
+.gph-ktriad { flex: none; display: flex; gap: 2px; }
+.gph-kp.is-ikon { width: 28px; padding: 0; justify-content: center; overflow: visible; }
+.gph-kp.is-ikon img { width: 20px; height: 20px; object-fit: cover; clip-path: var(--gph-clip-xs); filter: grayscale(0.7) brightness(0.7); transition: filter var(--gl-d-quick) var(--gl-ease); }
+.gph-kp.is-ikon.on { background: var(--gph-ink-0); box-shadow: inset 0 0 0 1px var(--gph-kt), 0 0 10px var(--gph-kt-soft); }
+.gph-kp.is-ikon.on img, .gph-kp.is-ikon:hover img { filter: none; }
+.gph-kspark { position: absolute; right: -2px; top: -3px; display: grid; color: var(--gph-kt); filter: drop-shadow(0 0 3px var(--gph-kt)); }
+.gph-kspark .gph-ic { width: 11px; height: 11px; }
+.gph-kname { flex: 1 1 auto; min-width: 0; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gl-is-t-body); font-weight: 650; color: var(--gph-dim); }
+.gph-kp.is-transcend { flex: 1 1 auto; text-transform: none; letter-spacing: 0; font-size: var(--gl-is-t-body); font-weight: 650; color: var(--gph-text); box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+
+/* ── the hunt ── the quarry's face inside the reticle, drawn in the tone. */
+.gph-kq { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 7px; height: 24px; min-height: 24px; max-height: 24px; padding: 0 8px 0 3px;
+  background: var(--gph-ink-0); box-shadow: inset 0 0 0 1px var(--gph-line-2); clip-path: var(--gph-clip-xs); transition: background var(--gl-d-quick) var(--gl-ease); }
+.gph-kq:hover { background: var(--gph-ink-2); }
+.gph-kq b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gl-is-t-body); font-weight: 650; color: var(--gph-dim); }
+.gph-kq.on b { color: var(--gph-text); font-weight: 750; }
+.gph-kq .gph-kc { margin-left: auto; color: var(--gph-dim); }
+.gph-kret { position: relative; flex: none; width: 20px; height: 20px; display: grid; place-items: center; color: var(--gph-faint); }
+.gph-kret .gph-ic { position: absolute; inset: 0; width: 20px; height: 20px; }
+.gph-kq.on .gph-kret { color: var(--gph-kt); }
+.gph-kface { position: absolute; inset: 4px; border-radius: 50%; background-size: cover; background-position: 50% 20%; }
+.gph-kp.is-case b { font-family: var(--gph-num); font-weight: 600; }
+.gph-kp.is-case.is-due { box-shadow: inset 0 0 0 1px var(--gph-kt-line); color: var(--gph-text); }
+
+/* ── the monk ── the stance's sigil, qi as lights, Flurry a press. */
+.gph-kp.is-sigil b { text-transform: none; letter-spacing: 0; font-size: var(--gl-is-t-body); font-weight: 750; }
+.gph-kqi { flex: none; display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px;
+  font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gph-faint); }
+.gph-kqi i { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--gph-kt-line); transition: background var(--gl-d-quick) var(--gl-ease); }
+.gph-kqi i.on { background: var(--gph-kt); box-shadow: 0 0 6px var(--gph-kt-soft); }
+.gph-kp.is-flurry { margin-left: auto; color: var(--gph-text); box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+.gph-kp.is-flurry:hover { background: var(--gph-kt); color: var(--gph-on-slab); }
+
+/* ── a weapon's forms, on its strike row: the wheel beside the name */
+.gph-kform { display: grid; place-items: center; height: 24px; min-height: 24px; max-height: 24px; color: var(--gph-void);
+  background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line-2); clip-path: var(--gph-clip-xs);
+  transition: background var(--gl-d-quick) var(--gl-ease), scale var(--gl-d-tap) var(--gl-ease); }
+.gph-kform .gph-ic { width: 14px; height: 14px; }
+.gph-kform:hover { background: var(--gph-ink-6); color: var(--gph-text); }
+.gph-kform:active { scale: var(--gl-is-press); }
+
+/* ── the seat's glyph: the kit's mark beside a party member's name, lit in
+   its tone while the state holds — the table's tell. */
+.gph-skit { flex: none; display: grid; place-items: center; width: 14px; height: 14px; margin-left: 3px; color: var(--gph-faint); opacity: 0.7; }
+.gph-skit .gph-ic { width: 11px; height: 11px; }
+.gph-skit.on { color: var(--gph-kt); opacity: 1; filter: drop-shadow(0 0 3px var(--gph-kt)); }
+
+/* ── the panels ── drawer bodies, in the kit's tone. */
+.gph-kpanel { --gph-kt-soft: color-mix(in srgb, var(--gph-kt, var(--gph-paper)) 22%, transparent); --gph-kt-line: color-mix(in srgb, var(--gph-kt, var(--gph-paper)) 55%, transparent); display: grid; gap: 10px; }
+.gph-klead { margin: 0; font-size: var(--gl-is-t-body); line-height: 1.45; color: var(--gph-dim); }
+.gph-kfoot { display: flex; gap: 4px; justify-content: flex-end; }
+.gph-kammo, .gph-kwheel, .gph-ktro, .gph-kpat { list-style: none; margin: 0; padding: 0; }
+.gph-kammo { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; }
+.gph-kammo li { animation: gph-kdeal var(--gl-d-swift) var(--gl-ease) both; animation-delay: calc(var(--gl-stagger) * var(--i, 0)); }
+@keyframes gph-kdeal { from { opacity: 0; translate: 0 8px; } }
+.gph-kammo-c { position: relative; display: grid; grid-template-rows: 36px auto auto; justify-items: center; gap: 3px; width: 100%; padding: 8px 4px 7px;
+  background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-sm);
+  transition: background var(--gl-d-quick) var(--gl-ease), translate var(--gl-d-quick) var(--gl-ease), box-shadow var(--gl-d-quick) var(--gl-ease); }
+.gph-kammo-c:hover { background: var(--gph-ink-5); translate: 0 var(--gl-lift); box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+.gph-kammo-c:active { scale: var(--gl-is-press); }
+.gph-kammo-i { display: grid; place-items: center; width: 36px; height: 36px; }
+.gph-kammo-i img { width: 32px; height: 32px; object-fit: contain; }
+.gph-kammo-c b { font-size: var(--gl-is-t-body); font-weight: 700; text-align: center; line-height: 1.15; }
+.gph-kammo-c em { font-style: normal; font-family: var(--gph-num); font-size: var(--gl-is-t-meta); color: var(--gph-dim); }
+.gph-kammo-c i { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--gph-kt); }
+.gph-kammo-c.on { background: var(--gph-ink-1); box-shadow: inset 0 0 0 1px var(--gph-kt); }
+.gph-kammo-c.is-out { opacity: var(--gl-is-disabled); }
+
+/* the forms are a wheel of cards: the one the weapon is in lifted in the tone */
+.gph-kwheel { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.gph-kwheel li { animation: gph-kdeal var(--gl-d-swift) var(--gl-ease) both; animation-delay: calc(var(--gl-stagger) * var(--i, 0)); }
+.gph-kform-c { display: grid; grid-template-rows: 44px auto auto; justify-items: center; gap: 3px; width: 100%; padding: 8px 4px;
+  background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-sm);
+  transition: background var(--gl-d-quick) var(--gl-ease), translate var(--gl-d-quick) var(--gl-ease); }
+.gph-kform-c:hover { background: var(--gph-ink-5); translate: 0 var(--gl-lift); }
+.gph-kform-i img { width: 42px; height: 42px; object-fit: contain; }
+.gph-kform-c b { font-size: var(--gl-is-t-body); font-weight: 700; text-align: center; line-height: 1.15; }
+.gph-kform-c em { font-style: normal; font-family: var(--gph-num); font-size: var(--gl-is-t-meta); color: var(--gph-dim); }
+.gph-kform-c.on { --gph-kt: var(--gph-void); background: var(--gph-ink-1); box-shadow: inset 0 0 0 1px var(--gph-kt), 0 0 14px color-mix(in srgb, var(--gph-kt) 25%, transparent); cursor: default; }
+
+.gph-kblade { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gph-kt); }
+.gph-kblade > span { margin-right: 4px; }
+.gph-ktro { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.gph-ktro-c { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 4px 8px; padding: 8px; background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line), inset 0 2px 0 var(--gph-kt-line); clip-path: var(--gph-clip-sm);
+  animation: gph-kdeal var(--gl-d-swift) var(--gl-ease) both; animation-delay: calc(var(--gl-stagger) * var(--i, 0)); }
+.gph-ktro-c > img, .gph-ktro-c > .gph-ic { width: 32px; height: 32px; grid-row: span 2; object-fit: cover; }
+.gph-ktro-c > b { font-size: var(--gl-is-t-body); font-weight: 700; line-height: 1.2; }
+.gph-ktro-c dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 6px; font-size: var(--gl-is-t-meta); }
+.gph-ktro-c dt { color: var(--gph-faint); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.gph-ktro-c dd { margin: 0; color: var(--gph-dim); }
+.gph-kpat { display: grid; gap: 2px; }
+.gph-kpat li { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line); }
+.gph-kpat img { width: 22px; height: 22px; object-fit: cover; border-radius: var(--gl-is-radius); }
+.gph-kpat b { font-size: var(--gl-is-t-body); font-weight: 650; }
+.gph-kpat em { margin-left: auto; font-style: normal; font-size: var(--gl-is-t-meta); color: var(--gph-kt); }
+.gph-kpat li.is-immune { opacity: 0.6; }
+.gph-kpat li.is-immune em { color: var(--gph-faint); }
+
+/* ── the beats (kits/moments.mjs) ── each plays once on the gauge. */
+.gph-kit::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.gph-kit:is(.is-load, .is-aim, .is-ignite, .is-spark, .is-mark, .is-stance, .is-flurry, .is-morph)::after {
+  background: linear-gradient(90deg, transparent 0, var(--gph-kt-soft) 40%, color-mix(in srgb, var(--gph-kt) 45%, transparent) 55%, transparent 75%);
+  animation: gph-ksweep var(--gl-d-reveal) var(--gl-ease) both; }
+@keyframes gph-ksweep { from { opacity: 1; translate: -100% 0; } to { opacity: 1; translate: 100% 0; } }
+.gph-kit.is-load .gph-kslot { animation: gph-kseat var(--gl-d-swift) var(--gl-ease-sharp) both; }
+@keyframes gph-kseat { 0% { translate: -6px 0; } 55% { translate: 2px 0; } 100% { translate: 0 0; } }
+.gph-kit.is-load .gph-kround { animation: gph-kclick var(--gl-d-swift) var(--gl-ease) both; }
+@keyframes gph-kclick { 0% { scale: 1.5; background: var(--gph-kt); } 100% { scale: 1; } }
+.gph-kit.is-fire .gph-kround { animation: gph-keject var(--gl-d-move) var(--gl-exit) both; }
+@keyframes gph-keject { 0% { translate: 0 0; rotate: 0deg; background: var(--gph-paper); } 40% { translate: 4px -10px; rotate: 160deg; } 100% { translate: 0 0; rotate: 360deg; } }
+.gph-kit.is-fire { animation: gph-krecoil var(--gl-d-swift) var(--gl-ease-sharp); }
+@keyframes gph-krecoil { 0% { translate: -3px 0; } 100% { translate: 0 0; } }
+.gph-kit.is-aim .is-lens { animation: gph-kfocus var(--gl-d-move) var(--gl-ease) both; }
+@keyframes gph-kfocus { 0% { scale: 1.6; opacity: 0.2; } 100% { scale: 1; opacity: 1; } }
+.gph-kit.is-ignite .is-flame { animation: gph-kcatch var(--gl-d-move) var(--gl-ease) both; }
+@keyframes gph-kcatch { 0% { scale: 0.85; filter: brightness(2.2); } 45% { scale: 1.12; } 100% { scale: 1; filter: none; } }
+.gph-kit.is-spend .is-flame { animation: gph-kcut var(--gl-d-move) var(--gl-exit) both; }
+@keyframes gph-kcut { 0% { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); } 50% { clip-path: polygon(0 0, 100% 0, 100% 35%, 0 75%); filter: brightness(2); } 100% { clip-path: var(--gph-clip-xs); } }
+.gph-kit.is-spark .is-ikon.on { animation: gph-kcatch var(--gl-d-move) var(--gl-ease) both; }
+.gph-kit.is-spark .gph-kspark { animation: gph-kstar var(--gl-d-reveal) var(--gl-ease) both; }
+@keyframes gph-kstar { 0% { scale: 3; rotate: -90deg; opacity: 0; } 60% { opacity: 1; } 100% { scale: 1; rotate: 0deg; } }
+.gph-kit.is-mark .gph-kret .gph-ic { animation: gph-kclose var(--gl-d-move) var(--gl-ease) both; }
+@keyframes gph-kclose { 0% { scale: 2.2; rotate: 45deg; opacity: 0; } 100% { scale: 1; rotate: 0deg; opacity: 1; } }
+.gph-kit.is-stance .is-sigil { animation: gph-kcatch var(--gl-d-move) var(--gl-ease) both; }
+.gph-kit.is-flurry .is-flurry { animation: gph-kdouble var(--gl-d-move) var(--gl-ease-sharp) both; }
+@keyframes gph-kdouble { 0%, 50% { translate: 0 0; } 20% { translate: 4px 0; } 70% { translate: 4px 0; } 100% { translate: 0 0; } }
+.gph-kform.is-morph .gph-ic { animation: gph-kturn var(--gl-d-reveal) var(--gl-ease) both; }
+@keyframes gph-kturn { from { rotate: -180deg; scale: 1.4; } to { rotate: 0deg; scale: 1; } }
+
+@container gph (max-width: 1080px) {
+  .gph-kp { padding: 0 5px; }
+  .gph-kname { display: none; }
+}
+
+/* ── Creature Scale's rungs (pf2e-scale; the GM's rail only) ─────────────
+   The rung is that feature's own `.glsc-rung`; here it is only placed. It
+   sits on the foot of the press it measures, so the panel keeps its height. */
+.gph :is(.gph-chk, .gph-map, .gph-dmg, .gph-ac):has(> .gph-rung) { position: relative; }
+.gph :is(.gph-chk, .gph-map, .gph-dmg, .gph-ac) > .gph-rung { position: absolute; left: 50%; bottom: 2px; translate: -50% 0; }
+.gph .gph-ac > .gph-rung { bottom: 22%; }
+.gph :is(.gph-mn, .gph-sb-g, .gph-tgt) .gph-rung { margin: 0 2px 0 6px; }
+.gph .gph-statbar .gph-role {
+  flex: none; align-self: center; margin: 0 6px; font-size: var(--gl-is-t-meta); line-height: 18px; height: 18px; padding: 1px 8px 1px 6px; font-family: var(--gph-num); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+  background: var(--gph-paper); color: var(--gph-on-slab); clip-path: var(--gph-clip-xs);
+}
+.gph-peek[data-tone="scale"] .gph-traits li[data-tone="role"] { background: var(--gph-paper); color: var(--gph-on-slab); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.gph .gph-tgt[data-scale] { cursor: help; }

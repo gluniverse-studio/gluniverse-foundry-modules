@@ -17,6 +17,9 @@
  * Every division in this variant rounds down (`Math.floor`).
  */
 
+import { treatWoundsFormula } from "../trueworld/pc-rules.mjs";
+import { TREAT_WOUNDS_TABLE, assuranceResult as twAssurance, lvt } from "../trueworld/rules.mjs";
+
 export const RULES_VERSION = "0.9";
 
 /** The four kinds of healing (Procedures, Healing). */
@@ -420,21 +423,46 @@ export function encouragingWords(speakerLevel, ally) {
 const rankOf = (r) => Math.min(4, Math.max(1, int(r, 1)));
 
 /** The DC for a chosen rank. */
-export const treatDC = (rank, { levelGround = false } = {}) => (levelGround ? TREAT[rankOf(rank)].dcLevelGround : TREAT[rankOf(rank)].dc);
+/** Trueworld's rank names, by PF2e's rank number. */
+const TW_RANK = Object.freeze({ 1: "trained", 2: "expert", 3: "master", 4: "legendary" });
+
+/**
+ * The DC of a rank. Level Ground's ladder wins (the `breath-and-blood:medicine`
+ * marker tells Level Ground and Trueworld the DC is already decided); otherwise
+ * Trueworld's World Ladder while Trueworld is on (14/18/22/26, what Trueworld
+ * makes of PF2e's own Treat Wounds DCs), else the printed one.
+ */
+export const treatDC = (rank, { levelGround = false, trueworld = false } = {}) =>
+  levelGround ? TREAT[rankOf(rank)].dcLevelGround : trueworld ? TREAT_WOUNDS_TABLE[TW_RANK[rankOf(rank)]].dc : TREAT[rankOf(rank)].dc;
 
 /** The DCs a healer of `healerRank` may choose, lowest first. */
 export const treatChoices = (healerRank, opts = {}) =>
-  Array.from({ length: Math.max(0, Math.min(4, int(healerRank))) }, (_, i) => ({ rank: i + 1, dc: treatDC(i + 1, opts), added: TREAT[i + 1].added }));
+  Array.from({ length: Math.max(0, Math.min(4, int(healerRank))) }, (_, i) => ({
+    rank: i + 1,
+    dc: treatDC(i + 1, opts),
+    added: TREAT[i + 1].added,
+    // Under Trueworld's PC rules the rank names a whole roll, not added Hit Points.
+    ...(opts.trueworldHeal ? { formula: TREAT_WOUNDS_TABLE[TW_RANK[i + 1]].formula } : {}),
+  }));
 
 /**
  * The healing roll's formula, as PF2e's own `treatWoundsMacroCallback` builds it:
  * 2d8 (4d8 on a critical success), d10s with Magic Hands, plus the DC's added
  * Hit Points, 5 per rank above trained with Medic Dedication, and the healer's
  * level with Magic Hands. Null on a failure.
+ *
+ * Under Trueworld's PC rules it is Trueworld's table instead (2d6, 2d6+6,
+ * 3d6+12, 4d6+20; a critical success doubles the dice only), with Medic
+ * Dedication's bonus kept and Magic Hands adding the level's tier, exactly as
+ * Trueworld rewrites PF2e's own Treat Wounds roll (`planTreatWoundsHealing`).
  */
-export function healFormula({ degree, rank, medicDedication = false, magicHands = false, level = 0 }) {
+export function healFormula({ degree, rank, medicDedication = false, magicHands = false, level = 0, trueworld = false }) {
   if (degree !== "success" && degree !== "criticalSuccess") return null;
   const r = rankOf(rank);
+  if (trueworld) {
+    const extra = (medicDedication ? (r - 1) * 5 : 0) + (magicHands ? lvt(level) : 0);
+    return treatWoundsFormula(TW_RANK[r], { critical: degree === "criticalSuccess", extra });
+  }
   const bonus = TREAT[r].added + (medicDedication ? (r - 1) * 5 : 0) + (magicHands ? Math.max(0, int(level)) : 0);
   const dice = `${degree === "criticalSuccess" ? 4 : 2}${magicHands ? "d10" : "d8"}`;
   return bonus > 0 ? `${dice}+${bonus}` : dice;
@@ -443,9 +471,16 @@ export function healFormula({ degree, rank, medicDedication = false, magicHands 
 /** Patients per treatment: 1, or with Ward Medic 2 (4 at master). */
 export const wardMedicLimit = (healerRank, hasWardMedic) => (hasWardMedic ? DATA.wardMedic[rankOf(healerRank)] : 1);
 
-/** Assurance's fixed result: 10 + the proficiency bonus (without level under Level Ground). */
-export const assuranceResult = (rank, level, { levelGround = false } = {}) =>
-  10 + 2 * Math.max(0, int(rank)) + (levelGround || int(rank) < 1 ? 0 : Math.max(0, int(level)));
+/**
+ * Assurance's fixed result: 10 + the proficiency bonus (without level under
+ * Level Ground). Under Trueworld it is Trueworld's own, with no level: Treat
+ * Wounds is a World Ladder check, so its Scoped Assurance (11 + 1.5 × Prof)
+ * applies while that dial is on.
+ */
+export const assuranceResult = (rank, level, { levelGround = false, trueworld = false, scopedAssurance = true } = {}) =>
+  !levelGround && trueworld
+    ? twAssurance(RANKS[Math.max(0, Math.min(4, int(rank)))], { onWorldLadder: scopedAssurance })
+    : 10 + 2 * Math.max(0, int(rank)) + (levelGround || int(rank) < 1 ? 0 : Math.max(0, int(level)));
 
 const DEGREES = ["criticalFailure", "failure", "success", "criticalSuccess"];
 

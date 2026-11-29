@@ -16,8 +16,8 @@
 .glqp {
   display: flex;
   flex-direction: column;
-  width: min(640px, 92vw);
-  max-height: min(72vh, 620px);
+  width: min(640px, calc(92vw / var(--gl-ui-scale, 1)));
+  max-height: min(calc(72vh / var(--gl-ui-scale, 1)), 620px);
   color: var(--gl-text);
   font-family: var(--gl-display);
   font-size: var(--gl-fs-sm);

@@ -20,9 +20,13 @@
  * States: `?states=1` starts with a guard break, a dying creature and a boss.
  * `?states=all` adds conditions, a delayed card, an ad hoc entry, a defeated
  * creature and a stable 5e death-save card. `?gm=1` draws the GM's rail (card
- * controls, visibility markers, turn controls). `?delayed=bottom` moves the
- * delayed column under the rail (default "side", the setting's default).
- * `?badges=vertical` draws the condition badges as the vertical strip.
+ * controls, visibility markers, turn controls). `?count=10` fills the order to
+ * ten, for the fit on a short screen. Delayed cards dock under the stack.
+ *
+ * Art: the default cast is drawn figures with a face-frame entry each, so the
+ * eye band is the real `eyeFrames`. `--cast=<file.json>` swaps in a cast kept
+ * outside the repo (`[{id,name,initiative,disposition,portrait,entry,...}]`,
+ * portraits as URLs the page can reach) for captures on real art.
  *
  * Skins: `?skin=aegis` (or the switcher) stamps `data-gl-skin` on the rail
  * root exactly as the feature does, so styles/initiative-aegis.css applies.
@@ -33,7 +37,7 @@
  * headless; `__initiativeSeek(f)` parks it like the turn change.
  */
 
-import { writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -49,14 +53,28 @@ const figure = (bg, fg) =>
     `<rect x="50" y="40" width="7" height="4" fill="${bg}"/><rect x="67" y="40" width="7" height="4" fill="${bg}"/></svg>`
   );
 
-const COMBATANTS = [
-  { id: "a", name: "Seri Valen", initiative: 24, disposition: "friendly", portrait: figure("#1d3246", "#6fa8d6") },
-  { id: "b", name: "Hollow Knight", initiative: 21, disposition: "hostile", portrait: figure("#3a1d24", "#d66f86") },
-  { id: "c", name: "Brakka", initiative: 17, disposition: "friendly", portrait: figure("#1f3a2a", "#78d69a") },
-  { id: "d", name: "Goblin Warrior", initiative: 12, disposition: "hostile", portrait: figure("#3a311d", "#d6b46f") },
-  { id: "e", name: "Unnamed Shade", initiative: 9, disposition: "neutral", mystery: true, portrait: figure("#24262e", "#8a8fa0") },
-  { id: "f", name: "Ilsa", initiative: 5, disposition: "friendly", portrait: figure("#2b1d3a", "#a98ad6") }
+// The drawn figure's head and eyes, as the face locator would report them.
+const FIGURE_ENTRY = { k: "s", w: 120, h: 160, b: [42 / 120, 26 / 160, 40 / 120, 40 / 160], e: [62 / 120, 42 / 160] };
+const drawn = (bg, fg) => ({ portrait: figure(bg, fg), entry: FIGURE_ENTRY });
+
+let COMBATANTS = [
+  { id: "a", name: "Seri Valen", initiative: 24, disposition: "friendly", hp: [38, 52], ...drawn("#1d3246", "#6fa8d6") },
+  { id: "b", name: "Hollow Knight", initiative: 21, disposition: "hostile", ...drawn("#3a1d24", "#d66f86") },
+  { id: "c", name: "Brakka", initiative: 17, disposition: "friendly", hp: [44, 60], ...drawn("#1f3a2a", "#78d69a") },
+  { id: "d", name: "Goblin Warrior", initiative: 12, disposition: "hostile", hp: [9, 46], ...drawn("#3a311d", "#d6b46f") },
+  { id: "e", name: "Unnamed Shade", initiative: 9, disposition: "neutral", mystery: true, ...drawn("#24262e", "#8a8fa0") },
+  { id: "f", name: "Ilsa", initiative: 5, disposition: "friendly", hp: [14, 40], ...drawn("#2b1d3a", "#a98ad6") },
+  { id: "i", name: "Marsh Stalker", initiative: 4, disposition: "hostile", ...drawn("#22331f", "#9cc46a") },
+  { id: "j", name: "Quartermaster Oru", initiative: 3, disposition: "friendly", hp: [27, 36], ...drawn("#33291c", "#d6a06f") },
+  { id: "k", name: "Dock Bruiser", initiative: 2, disposition: "hostile", hp: [22, 58], ...drawn("#30202c", "#c98ab8") },
+  { id: "l", name: "Lantern Wisp", initiative: 1, disposition: "neutral", ...drawn("#1c2f33", "#7fd0d6") }
 ];
+let DELAYED_CAST = [{ id: "g", name: "Varro the Patient", initiative: 14, disposition: "friendly", hp: [31, 48], ...drawn("#1d2f3a", "#6fc7d6") }];
+if (flag("cast")) {
+  const cast = JSON.parse(await readFile(flag("cast"), "utf8"));
+  COMBATANTS = cast.filter(c => !c.delayed);
+  DELAYED_CAST = cast.filter(c => c.delayed);
+}
 
 const html = `<!doctype html>
 <html lang="en">
@@ -92,8 +110,8 @@ const html = `<!doctype html>
       <option value="0">Motion: none</option>
     </select>
     <select id="edge"><option value="right">Right rail</option><option value="left">Left rail</option></select>
-    <select id="window"><option value="6">Whole order (card wraps to next round)</option><option value="4">Window of 4 (cards leave)</option></select>
-    <select id="skin"><option value="etched">Etched × Endfield</option><option value="aegis">Aegis Fallen</option></select>
+    <select id="window"><option value="all">Whole order (card wraps to next round)</option><option value="4">Window of 4 (cards leave)</option></select>
+    <select id="skin"><option value="etched">Cutline</option><option value="aegis">Aegis Fallen</option></select>
   </div>
   <div class="row">
     <button id="arrival">Cinematic arrival</button>
@@ -116,15 +134,23 @@ const skinSelect = document.querySelector("#skin");
 skinSelect.value = params.get("skin") === "aegis" ? "aegis" : "etched";
 if (params.get("edge") === "left") document.querySelector("#edge").value = "left";
 const isGM = params.get("gm") === "1";
-const settingValues = { "init.skin": skinSelect.value, "init.conditionBadgeLayout": params.get("badges") === "vertical" ? "vertical" : "horizontal" };
+const settingValues = { "init.skin": skinSelect.value };
 globalThis.game = { user: { isGM, id: "preview" }, system: { id: "none" }, combat: null, modules: { get: () => null }, settings: { get: (_m, key) => settingValues[key] }, i18n: { localize, format } };
 globalThis.Hooks = { on() {}, off() {}, callAll() {} };
 globalThis.ui = { notifications: { warn: console.warn, error: console.error } };
 globalThis.foundry = { applications: { api: {} } };
 
 const { GLUniverseInitiativeOverlay } = await import("/scripts/features/initiative/gluniverse-initiative.mjs");
-const COMBATANTS = ${JSON.stringify(COMBATANTS)};
-const visible = () => Number(document.querySelector("#window").value);
+const { eyeFrames, hpTone } = await import("/scripts/features/initiative/cutline.mjs");
+const COUNT = Math.max(2, Number(params.get("count")) || 6);
+const COMBATANTS = ${JSON.stringify(COMBATANTS)}.slice(0, COUNT);
+const DELAYED_CAST = ${JSON.stringify(DELAYED_CAST)};
+// The eye band, exactly as the rail's autoPortraitFrame makes it from a
+// face-frame entry; and a reading as hpReading hands it over.
+const frameOf = c => { const f = c.entry ? eyeFrames(c.entry, { dpr: devicePixelRatio || 1 }) : null; return f ? { ...f, auto: true } : null; };
+const hpOf = (c, hidden) => !c.hp ? (c.hpHidden || hidden ? { hidden: true } : null)
+  : { value: c.hp[0], max: c.hp[1], ratio: c.hp[0] / c.hp[1], tone: hpTone(c.hp[0] / c.hp[1]) };
+const visible = () => { const v = document.querySelector("#window").value; return v === "all" ? COMBATANTS.length : Number(v); };
 const overlay = new GLUniverseInitiativeOverlay();
 const root = document.createElement("div");
 root.id = "gluni-initiative";
@@ -141,7 +167,7 @@ const extras = !allStates ? {} : {
   f: { dying: { kind: "deathsaves", successes: 3, failures: 1, max: 3, stable: true, severity: "low" } },
   e: { defeated: true }
 };
-const DELAYED = allStates ? [{ id: "g", name: "Varro the Patient", initiative: 14, disposition: "friendly", portrait: ${JSON.stringify(figure("#1d2f3a", "#6fc7d6"))} }] : [];
+const DELAYED = allStates || params.get("delayed") === "1" ? DELAYED_CAST : [];
 const ADHOC = allStates ? { id: "h", name: "Collapsing Ceiling", initiative: 10, disposition: "neutral", adhoc: { type: "hazard", label: "Hazard", icon: "fa-solid fa-triangle-exclamation", oneShot: true, round: 2 } } : null;
 // GM view: one combatant set to Hide and the shade shown as the GM sees it.
 const gmModes = isGM ? { f: "hidden", e: "mystery" } : {};
@@ -172,38 +198,37 @@ function railFor(total) {
       disposition: mystery ? "secret" : c.disposition, adhoc: null, guardBroken: states.break.has(c.id),
       breakGauge: allStates && c.id === "b" ? { value: 2, max: 3, mode: "segmented", ratio: 2 / 3 } : null,
       dying: states.dying.has(c.id) ? { kind: "pf2e", value: 2, max: 4, severity: "high", stable: false } : null,
-      conditions: null, boss: states.boss.has(c.id) ? { tier: "greater" } : null, bossTurn: null, name: mystery ? localize("GLUNI.Unknown") : c.name,
+      conditions: c.conditions ?? null, boss: states.boss.has(c.id) || c.boss ? { tier: c.boss?.tier ?? "greater", turns: c.boss?.turns ?? 2 } : null, bossTurn: null, name: mystery ? localize("GLUNI.Unknown") : c.name,
       initiative: c.initiative, portrait: mystery ? null : c.portrait,
-      portraitScaleCap: 1, portraitFrame: null, canEndTurn: i === 0 && c.disposition === "friendly",
+      portraitFrame: mystery ? null : frameOf(c), hp: mystery ? null : hpOf(c, c.disposition === "hostile" && !isGM),
+      canEndTurn: i === 0 && c.disposition === "friendly",
+      ...(c.dying ? { dying: c.dying } : {}), ...(c.guardBroken ? { guardBroken: true } : {}), ...(c.defeated ? { defeated: true } : {}),
       ...(extras[c.id] ?? {})
     });
     if (ADHOC && c.id === "d" && offset === 0) {
       list.push({ type: "combatant", id: ADHOC.id, key: "combatant:" + ADHOC.id + ":round:0", active: false, delayed: false, roundOffset: 0,
         mystery: false, gmVisibilityMode: "auto", defeated: false, disposition: ADHOC.disposition, adhoc: ADHOC.adhoc,
         guardBroken: false, breakGauge: null, dying: null, conditions: null, boss: null, bossTurn: null, name: ADHOC.name,
-        initiative: ADHOC.initiative, portrait: null, portraitScaleCap: 1, portraitFrame: null, canEndTurn: false });
+        initiative: ADHOC.initiative, portrait: null, portraitFrame: null, hp: null, canEndTurn: false });
     }
   }
   const delayed = DELAYED.map(c => ({ type: "combatant", id: c.id, key: "combatant:" + c.id + ":round:0", active: false, delayed: true,
     roundOffset: 0, mystery: false, gmVisibilityMode: "auto", defeated: false, disposition: c.disposition, adhoc: null,
     guardBroken: false, breakGauge: null, dying: null, conditions: null, boss: null, bossTurn: null, name: c.name,
-    initiative: c.initiative, portrait: c.portrait, portraitScaleCap: 1, portraitFrame: null, canEndTurn: false }));
-  return { list, round, delayed };
+    initiative: c.initiative, portrait: c.portrait, portraitFrame: frameOf(c), hp: hpOf(c, false), canEndTurn: false }));
+  return { list, round, delayed, order: { index: current + 1, count: N } };
 }
 
 function render(animate, turnAdvanced = true) {
   const edge = document.querySelector("#edge").value;
   settingValues["init.skin"] = skinSelect.value;
-  root.className = ["gluni-initiative", "gluni-initiative--" + edge, isGM ? "gluni-initiative--gm" : "gluni-initiative--player",
-    params.get("delayed") === "bottom" ? "" : "gluni-initiative--delayed-side"].filter(Boolean).join(" ");
-  root.style.top = "80px";
-  root.style.right = edge === "right" ? "18px" : "";
-  root.style.left = edge === "left" ? "18px" : "";
+  root.className = ["gluni-initiative", "gluni-initiative--" + edge, isGM ? "gluni-initiative--gm" : "gluni-initiative--player"].join(" ");
+  root.style.top = (Number(params.get("top")) || 80) + "px";
   root.style.setProperty("--gl-motion-scale", document.querySelector("#tier").value);
   overlay.applySkin();
-  const { list, round, delayed } = railFor(turn);
+  const { list, round, delayed, order } = railFor(turn);
   // The real renderMarkup: header (round plate) + rail, as the feature draws it.
-  const markup = overlay.renderMarkup({ round, started: true }, { normal: list, delayed }, {});
+  const markup = overlay.renderMarkup({ round, started: true }, { normal: list, delayed, order }, {});
   const snapshots = animate ? overlay.captureItemRects() : new Map();
   overlay._railMotion.clear();
   root.innerHTML = markup;
@@ -211,6 +236,7 @@ function render(animate, turnAdvanced = true) {
   const placement = overlay.measureFloatingControls();
   if (animate) overlay.animateTurnChange(snapshots, { edge, roundDelta: Math.max(0, round - lastRound), turnAdvanced });
   overlay.applyFloatingControls(placement);
+  if (animate) overlay.playRoundTurn(lastRound, round);
   overlay.lastActiveKey = list.find(item => item.active)?.key ?? null;
   lastRound = round;
 }
@@ -233,6 +259,9 @@ window.__initiativeSeek = fraction => {
   timeline.seek(ms);
   return true;
 };
+// For frame-by-frame capture: how long the live move is, and a way to let it settle.
+window.__dur = () => (overlay._arrivalTimeline ?? overlay._magicTimeline)?.duration ?? 0;
+window.__initiativeFinish = () => { for (const tl of [overlay._leaveTimeline, overlay._arrivalTimeline, overlay._magicTimeline]) tl?.complete?.(); };
 document.querySelector("#next").onclick = () => window.__initiativeStep(1);
 document.querySelector("#prev").onclick = () => window.__initiativeStep(-1);
 document.querySelector("#interrupt").onclick = () => {

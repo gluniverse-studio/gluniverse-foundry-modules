@@ -48,7 +48,13 @@ import { actionPeek, effectRows, inventoryRows, itemPeek, macroSlots, spellPeek,
 import { FLAGS, SETTINGS, setting } from "./settings.mjs";
 import { clearKnowledgeCache, knownStat } from "../pf2e-odds/knowledge.mjs";
 import { nameFor, seesTruth } from "../pf2e-odds/view.mjs";
+import { mayRead as scaleMayRead, scaleFor, setting as scaleSetting } from "../pf2e-scale/live.mjs";
+import { railScale, scalePeek } from "../pf2e-scale/view.mjs";
+import { SCALE_HOOK, SETTINGS as SCALE_SETTINGS } from "../pf2e-scale/const.mjs";
 import { metagame } from "../pf2e-odds/observe.mjs";
+import { kitPress, playKitSound } from "./kits/act.mjs";
+import { KITPANEL } from "./kits/view.mjs";
+import { chamberOf, formsOf } from "./kits/read.mjs";
 
 /** PF2e Ranged Combat is running and offers its Reload action. */
 const rangedCombat = () => !!(game.modules.get("pf2e-ranged-combat")?.active && typeof game.pf2eRangedCombat?.reload === "function");
@@ -84,7 +90,16 @@ const WORDS = () => [0, 1, 2, 3].map((i) => t(`GLRAIL.degree.${i}`));
 /* The cards that peek while the pointer rests on them, and the peeks that
    close when it leaves. */
 const HOVER_CARD = "[data-spell], .gph-card[data-item]";
-const HOVER_PEEKS = new Set(["spell", "item", "skill"]);
+const HOVER_PEEKS = new Set(["spell", "item", "skill", "scale"]);
+/* The target chip that carries Creature Scale's read (GM only). */
+const SCALE_CHIP = ".gph-tgt[data-scale]";
+/** Creature Scale on the rail: that feature's gate, then its rail switch. */
+const scaleOn = () => scaleMayRead() && !!scaleSetting(SCALE_SETTINGS.rail, true);
+/** The full model of an NPC for the rail, or null. Never stored. */
+async function scaleOf(actor) {
+  if (!actor || actor.type !== "npc" || !scaleOn()) return null;
+  try { return await scaleFor(actor); } catch { return null; }
+}
 /* A skill's key on the rail: rested on, its actions rise over it. */
 const SKILL_KEY = ".gph-ck[data-check]";
 /* A card or a seat that stands for a token on the canvas. */
@@ -200,6 +215,7 @@ export class RailHost {
     this.on("pf2eRangedCombatReload", (actor, weapon) => this.onReloaded(actor, weapon));
     this.on("renderHotbar", () => { this.dock(); if (this.open.drawer === "macros" && this.model) this.render(); });
     this.on("renderPlayers", () => this.dock());
+    this.on(SCALE_HOOK, () => this.schedule());
     this.on("collapseSidebar", () => requestAnimationFrame(() => { this.place(); this.publishEdge(); }));
     /* What the party knows (PF2e Odds' ledger, a Creaturedex reveal) moves the
        finder's chances, whether or not the Odds feature is on to notice. */
@@ -233,8 +249,11 @@ export class RailHost {
     const mid = document.getElementById("ui-middle")?.getBoundingClientRect?.();
     const pl = document.getElementById("players");
     const kept = pl && pl.style.display !== "none" ? pl.getBoundingClientRect() : null;
-    this.el.style.left = `${kept?.width ? Math.round(kept.right) : 0}px`;
-    this.el.style.right = `${Math.max(0, Math.round(mid ? innerWidth - mid.right : 0))}px`;
+    /* the host is zoomed by the Interface Scale, so its insets are read in
+       its own pixels: screen pixels divided by that zoom */
+    const z = D.zoomOf(this.el);
+    this.el.style.left = `${kept?.width ? Math.round(kept.right / z) : 0}px`;
+    this.el.style.right = `${Math.max(0, Math.round(mid ? (innerWidth - mid.right) / z : 0))}px`;
   }
 
   /** Foundry's hotbar and player list sit where the rail does, so while a
@@ -319,6 +338,17 @@ export class RailHost {
     return this.views.get(actor.uuid);
   }
 
+  /** Creature Scale's read of the target, kept for its peek (GM only). */
+  async scaleTarget(target) {
+    const gen = this.gen;
+    this.targetScale = null;
+    const model = target?.actor ? await scaleOf(target.actor) : null;
+    if (!model || model.unfinished || !target) return;
+    /* an older refresh resolving late must not hand the peek its target */
+    if (gen === this.gen) this.targetScale = model;
+    target.scale = railScale(model, t);
+  }
+
   turnOf(actor) {
     if (!this.turns.has(actor.uuid)) this.turns.set(actor.uuid, new Turn());
     return this.turns.get(actor.uuid);
@@ -366,10 +396,12 @@ export class RailHost {
       this.fresh = !!k && this.gmKey !== undefined && k !== this.gmKey;
       this.gmKey = k;
       const { target, know } = this.targetFor(actor, true);
+      await this.scaleTarget(target);
       const tokens = canvas?.tokens?.placeables ?? [];
       const data = actor ? await this.dataOf(actor) : { formulas: new Map() };
+      const scale = railScale(await scaleOf(actor), t);
       return readGM({
-        ...this.common(), actor, token, name: token?.name, formulas: data.formulas, tokens, selected: token?.id ?? null,
+        ...this.common(), actor, token, name: token?.name, formulas: data.formulas, tokens, selected: token?.id ?? null, scale,
         turnTokenId: combat?.combatant?.tokenId ?? null, target, know, party: this.partyOf(null, combat), pins: actor ? this.pinsOf(actor) : [],
       });
     }
@@ -381,6 +413,7 @@ export class RailHost {
     const base = economyOf(list(actor.itemTypes?.condition));
     const truth = seesTruth();
     const { target, know } = this.targetFor(actor, truth);
+    if (truth) await this.scaleTarget(target);
     const data = await this.dataOf(actor);
     const v = this.viewOf(actor);
     const cb = combat?.combatant;
@@ -417,7 +450,7 @@ export class RailHost {
     } else {
       const was = this.model;
       this.update(model);
-      playMoments(this.root, momentsOf(was, model, { fresh: this.fresh }), { light: this.light, heroAt: () => this.heroAt() });
+      playMoments(this.root, momentsOf(was, model, { fresh: this.fresh }), { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound });
     }
     this.fresh = false;
   }
@@ -484,7 +517,13 @@ export class RailHost {
     if (this.fs.open) this.settleFinder();
     /* a peek redrawn under a resting pointer stays where it stood: risen
        again it slides a row down, onto the press beside the one aimed at */
-    if (this.peek) this.showPeek(this.peek.kind === "skill" ? this.flyModel(this.peek.id) : this.peek.model, root.querySelector(this.peek.anchor), this.peek, { again: true });
+    if (this.peek) {
+      /* the scale peek reads the target as it is now, never the one it opened on */
+      const again = this.peek.kind === "skill" ? this.flyModel(this.peek.id)
+        : this.peek.kind === "scale" ? (this.targetScale && scaleOn() ? scalePeek(this.targetScale, { t }) : null) : this.peek.model;
+      if (!again && this.peek.kind === "scale") this.peek = null;
+      else this.showPeek(again, root.querySelector(this.peek.anchor), this.peek, { again: true });
+    }
     this.prev = this.model;
     this.dock();
     this.publishEdge();
@@ -524,9 +563,44 @@ export class RailHost {
     if (kind === "inventory") return { title: t("GLRAIL.drawer.inventory"), body: V.DLIST({ rows: inventoryRows(actor, t) }, t) };
     if (kind === "effects") return { title: t("GLRAIL.drawer.effects"), body: V.DLIST({ rows: effectRows(actor) }, t) };
     if (kind === "strikes") return { title: t("GLRAIL.drawer.strikes"), body: V.DLIST({ rows: (m.strikes?.list ?? []).map((s) => ({ key: `strike:${s.id}`, act: true, name: s.name, icon: s.img, n: s.variants[m.turnbar?.map ?? 0] ?? s.variants[0], meta: s.damage })) }, t) };
+    if (kind === "kit") return this.kitDrawer();
     if (kind === "explore") return { title: t("GLRAIL.turnbar.chooseActivity"), body: V.DLIST({ rows: (m.turnbar?.activities ?? []).map((a) => ({ key: `explore:${a.id}`, act: true, name: a.name, ...(a.on ? { tag: t("GLRAIL.turnbar.on") } : a.std ? { meta: t("GLRAIL.turnbar.standard") } : {}) })), empty: t("GLRAIL.turnbar.none") }, t) };
     return null;
   }
+
+  /* ── class kits (kits/) ─────────────────────────────────────── */
+
+  /** Open a kit's panel as the drawer: `ammo`, `trophies`, `medic`, or a
+   *  weapon's `forms` (with the strike it is on). */
+  openKit(panel, strike = null) {
+    const same = this.open.drawer === "kit" && this.kitPanel?.panel === panel && this.kitPanel?.strike === strike;
+    this.fs.open = false; this.peek = null;
+    this.kitPanel = same ? null : { panel, strike };
+    this.open.drawer = same ? null : "kit";
+    return this.render();
+  }
+
+  closeKit() { if (this.open.drawer === "kit") { this.open.drawer = null; this.kitPanel = null; this.render(); } }
+
+  kitDrawer() {
+    const actor = this.subj?.actor, p = this.kitPanel;
+    if (!actor || !p) return null;
+    if (p.panel === "forms") {
+      const weapon = list(actor.system?.actions)[+(p.strike ?? this.model?.kit?.form?.strike)]?.item;
+      const forms = weapon ? formsOf(weapon) : null;
+      return KITPANEL(this.model?.kit ?? null, "forms", t, { forms });
+    }
+    /* the chamber's panel is the pressed reload weapon's, kit or not */
+    if (p.panel === "ammo") { const ch = chamberOf(actor, p.strike); return ch ? KITPANEL({ ...ch, tone: this.model?.kit?.id === "chamber" ? this.model.kit.tone : "info" }, "ammo", t) : null; }
+    const kit = this.model?.kit;
+    return KITPANEL(kit, p.panel, t);
+  }
+
+  /** A beat played from a press rather than a change of state (Flurry). */
+  beat(name) { D.kitBeat(this.root, name); }
+
+  /** A token's name as this viewer may say it. */
+  nameOf(tk) { try { return nameFor(tk.document ?? tk, tk.actor); } catch { return ""; } }
 
   /* ── the finder ─────────────────────────────────────────────── */
 
@@ -626,6 +700,13 @@ export class RailHost {
     if (this.peek && !HOVER_PEEKS.has(this.peek.kind)) return;
     const check = key.dataset.check;
     this.showPeek(this.flyModel(check), key, { kind: "skill", id: check, anchor: `.gph-ck[data-check="${CSS.escape(check)}"]` });
+  }
+
+  /** The target's scale, on rest over its chip in the finder (GM only). */
+  peekScale(chip) {
+    if (!chip.isConnected || !this.targetScale || !scaleOn()) return;
+    const model = scalePeek(this.targetScale, { t });
+    if (model) this.showPeek(model, chip, { kind: "scale", id: "target", anchor: SCALE_CHIP });
   }
 
   async peekStrike(button) {
@@ -746,6 +827,8 @@ export class RailHost {
    *  the turn the press landed in, so a cancelled pick spends nothing. */
   reload(id, b) {
     const s = this.model?.strikes?.list?.find((x) => x.id === id);
+    /* PF2e's own ammunition: the chamber's panel, where the round is chosen */
+    if (s?.reload?.native) return this.subj?.actor && chamberOf(this.subj.actor, id) ? this.openKit("ammo", id) : this.deny(b);
     if (!s?.reload || !rangedCombat()) return this.deny(b);
     const ctx = this.spendCtx(), actor = this.subj?.actor;
     this.reloading = { ctx, actorId: actor?.id, until: Date.now() + TIMING.rerollWindow };
@@ -772,6 +855,7 @@ export class RailHost {
     const d = b.dataset, actor = this.subj?.actor, m = this.model;
     if (m.readonly && !b.matches("[data-drawer],[data-act='fold'],[data-act='close']")) return;
     try {
+      if (d.kit) return kitPress(this, d.kit, b, e);
       if (d.act === "fold") { await game.settings.set(SUITE_ID, SETTINGS.folded, !m.folded); return; }
       if (d.act === "close") { if (this.fs.open) this.closeFinder(); else { this.open.drawer = null; this.render(); } return; }
       if (d.act === "frame") return this.frame();
@@ -1187,6 +1271,13 @@ export class RailHost {
   onOver(e) {
     const tc = e.target.closest(TOKEN_CARD);
     if (tc) this.hoverToken(tc, e);
+    const chip = e.pointerType === "touch" ? null : e.target.closest(SCALE_CHIP);
+    if (chip) {
+      if (this.peek?.kind === "scale") return void clearTimeout(this.peekT);
+      clearTimeout(this.peekT);
+      this.peekT = setTimeout(() => this.peekScale(chip), TIMING.peekOpen);
+      return;
+    }
     const c = e.target.closest(HOVER_CARD);
     /* a finger's press is the check; only a pointer that can rest opens the fly */
     const k = c || e.pointerType === "touch" ? null : e.target.closest(SKILL_KEY);
@@ -1204,9 +1295,9 @@ export class RailHost {
 
   onOut(e) {
     if (e.target.closest(TOKEN_CARD) && !e.relatedTarget?.closest?.(TOKEN_CARD)) this.hoverToken(null, e);
-    if (!e.target.closest(`${HOVER_CARD}, ${SKILL_KEY}, .gph-peek`)) return;
+    if (!e.target.closest(`${HOVER_CARD}, ${SKILL_KEY}, ${SCALE_CHIP}, .gph-peek`)) return;
     clearTimeout(this.peekT);
-    this.peekT = setTimeout(() => { if (HOVER_PEEKS.has(this.peek?.kind) && !this.el?.querySelector(`.gph-peek:hover, :is(${HOVER_CARD}, ${SKILL_KEY}):hover`)) this.closePeek(); }, TIMING.peekClose);
+    this.peekT = setTimeout(() => { if (HOVER_PEEKS.has(this.peek?.kind) && !this.el?.querySelector(`.gph-peek:hover, :is(${HOVER_CARD}, ${SKILL_KEY}, ${SCALE_CHIP}):hover`)) this.closePeek(); }, TIMING.peekClose);
   }
 
   /** The wheel over the spell dial or the hand turns the rank, one step a

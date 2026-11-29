@@ -425,6 +425,18 @@ same("Barbarian Lv20", R.pcBaseMaxHp({ ancestryHp: 8, classHp: 12, conMod: 5, le
   const hRev = R.buildActorRevertPlan(hPlan.rawBackup);
   same("S11 Hazard revert hardness", hRev.actorUpdate["system.attributes.hardness"], 18);
 
+  // The backup as Foundry hands it back: a flag is stored expanded, so the
+  // dotted d20 keys come back nested under one "system" object.
+  const expand = (o) => { const out = {}; for (const [k, v] of Object.entries(o)) { const parts = k.split("."); let c = out; parts.slice(0, -1).forEach((p) => { c = c[p] ??= {}; }); c[parts.at(-1)] = v; } return out; };
+  const stored = { ...plan10.rawBackup, d20: expand(plan10.rawBackup.d20) };
+  const revStored = R.buildActorRevertPlan(stored);
+  ok("revert from a stored backup has no nested system key", !("system" in revStored.actorUpdate));
+  same("revert from a stored backup restores HP", revStored.actorUpdate["system.attributes.hp.max"], 175);
+  same("revert from a stored backup restores AC", revStored.actorUpdate["system.attributes.ac.value"], 30);
+  const rebuiltStored = Actors.reconstructRawFromBackup(
+    { ...dragon, system: { ...dragon.system, attributes: { ...dragon.system.attributes, hp: { max: 90, value: 90 } } } }, stored);
+  same("a forced re-convert from a stored backup keeps the rest of the system", [rebuiltStored.system.attributes.hp.max, rebuiltStored.system.perception.mod, rebuiltStored.system.attributes.ac.value].join(), "175,20,30");
+
   // S12: Reconstruct raw from backup prevents forced re-convert double-scaling
   const rebuilt = Actors.reconstructRawFromBackup(
     { ...dragon, system: { ...dragon.system, attributes: { ...dragon.system.attributes, hp: { max: 90, value: 90 } } } },
@@ -1199,6 +1211,7 @@ same("Chase round3Shortfall", R.evaluateChaseState({ round: 3, totalPcs: 4, cumu
         }
         if (patch[`flags.${SUITE}.tw.trauma`]) pcFlags[SUITE].tw.trauma = patch[`flags.${SUITE}.tw.trauma`];
         if (patch[`flags.${SUITE}.tw.state`]) pcFlags[SUITE].tw.state = patch[`flags.${SUITE}.tw.state`];
+        if (patch[`flags.${SUITE}.tw.state.stateRev`] !== undefined) pcFlags[SUITE].tw.state = { ...pcFlags[SUITE].tw.state, stateRev: patch[`flags.${SUITE}.tw.state.stateRev`] };
         if (patch[`flags.${SUITE}.tw.eventLog`]) pcFlags[SUITE].tw.eventLog = patch[`flags.${SUITE}.tw.eventLog`];
       },
     };
@@ -1235,6 +1248,8 @@ same("Chase round3Shortfall", R.evaluateChaseState({ round: 3, totalPcs: 4, cumu
     globalThis.game.scenes = prevScenes;
 
     // S8: Player-initiated external HP, Condition, Shield equip-swap & Shield delete all bump stateRev on GM!
+    // (The counter guards logged events, so this PC holds one.)
+    pcFlags[SUITE].tw.eventLog = [{ eventId: "s8-prior", snapshots: [] }];
     const rev0 = Actors.stateRevOf(playerPc);
     await Damage.onUpdateActorExternal(playerPc, { system: { attributes: { hp: { temp: 5 } } } }, {}, "u-owner");
     same("S8 Player external Temp HP edit bumps stateRev on GM", Actors.stateRevOf(playerPc), rev0 + 1);
@@ -1663,6 +1678,439 @@ same("Chase round3Shortfall", R.evaluateChaseState({ round: 3, totalPcs: 4, cumu
   };
   const hdmMultiSent = App.extractFoeDangerMetrics(multiSentenceAreaHazard);
   same("S17 Multi-sentence Hazard preserves @Template area context across sentences -> avgArea=19.5", hdmMultiSent.avgArea, 19.5);
+}
+
+/* ═══ 5a. Several GMs and the stream login: who writes, who is told ═══════ */
+
+// The stream login is a GM whose screen the players watch. Foundry's activeGM
+// picks by role then id, so it can be the designated GM; Trueworld's authority
+// and every GM-only whisper, strip and dialog must leave it out.
+{
+  const Auth = await imp("scripts/core/gm-authority.mjs");
+  const ChatM = await imp(`${FEATURE}/chat.mjs`);
+  const prevGame = globalThis.game;
+  const prevUi = globalThis.ui;
+  const prevCM = globalThis.ChatMessage;
+  const prevFoundry = globalThis.foundry;
+  const prevSocket = prevGame.socket;
+  const prevUser = prevGame.user;
+  const prevUsers = prevGame.users;
+  const prevStream = settingsStore.get("stream.streamUserId");
+
+  const stream = { id: "s-stream", isGM: true, active: true, role: 4 };
+  const coGm = { id: "g-co", isGM: true, active: true, role: 3 };
+  const player = { id: "p-1", isGM: false, active: true, role: 1 };
+  const roster = [stream, coGm, player];
+  const usersOf = (list) => ({
+    get: (id) => list.find((u) => u.id === id) ?? null,
+    filter: (fn) => list.filter(fn),
+    // Foundry: highest role among the qualifying, then id.
+    get activeGM() { return list.filter((u) => u.active && u.isGM).sort((a, b) => b.role - a.role || a.id.localeCompare(b.id))[0] ?? null; },
+  });
+  settingsStore.set("stream.streamUserId", stream.id);
+  const asUser = (user, list = roster) => {
+    globalThis.game.user = { ...user, isActiveGM: usersOf(list).activeGM?.id === user.id };
+    globalThis.game.users = usersOf(list);
+  };
+
+  // Helper: the stream login is never the authority while another GM is online.
+  asUser(stream);
+  same("MG1 Foundry picks the stream login as activeGM (role 4)", game.users.activeGM.id, stream.id);
+  same("MG1 authorityGM skips the stream login", Auth.authorityGM()?.id, coGm.id);
+  same("MG1 stream login is not the authority", Auth.isAuthority(), false);
+  same("MG1 co-GM is the authority", Auth.isAuthority(coGm), true);
+  same("MG1 seesTruth: stream no, co-GM yes, player no", [Auth.seesTruth(stream), Auth.seesTruth(coGm), Auth.seesTruth(player)].join(), "false,true,false");
+  same("MG1 truthGMIds leaves the stream login out", Auth.truthGMIds().join(), coGm.id);
+  asUser(stream, [stream, player]);
+  same("MG1 only the stream login online: it falls back to authority", Auth.isAuthority(), true);
+
+  // 1. GM-only whispers never reach the stream login.
+  const posted = [];
+  globalThis.ChatMessage = { implementation: { create: async (d) => (posted.push(d), d) } };
+  asUser(coGm);
+  await ChatM.postMoraleCard({ name: "Ogre", dc: 25 });
+  await ChatM.postSoloCapCard({ name: "Ogre", condition: "stunned" });
+  await ChatM.postUndoNoticeCard({ label: "x" });
+  same("MG2 morale/solo/undo whispers exclude the stream login", posted.map((d) => (d.whisper ?? []).join("+")).join("|"), `${coGm.id}|${coGm.id}|${coGm.id}`);
+  posted.length = 0;
+  asUser(stream, [stream, player]);
+  const none = await ChatM.postMoraleCard({ name: "Ogre", dc: 25 });
+  same("MG2 no truth GM online: the whisper is not posted (never public)", `${none}|${posted.length}`, "null|0");
+
+  // 2. The tracker strip: nothing for the stream login, no hidden foes for it.
+  const hostileOf = (id, hidden) => ({
+    id,
+    hidden,
+    defeated: false,
+    token: { disposition: -1 },
+    actor: { id, uuid: `Actor.${id}`, name: id, type: "npc", hasPlayerOwner: false, system: { details: { level: { value: 3 } } }, flags: {} },
+  });
+  const pcC = { id: "pc", defeated: false, token: { disposition: 1 }, actor: { id: "pc", name: "PC", type: "character", hasPlayerOwner: true, system: { details: { level: { value: 3 } } }, flags: {} } };
+  const threatCombat = { combatants: { contents: [pcC, hostileOf("seen", false), hostileOf("ambusher", true)] }, flags: {} };
+  const truthModel = Combat.combatThreatModel(threatCombat, { user: coGm });
+  const streamModel = Combat.combatThreatModel(threatCombat, { user: stream });
+  const seenOnly = Combat.combatThreatModel({ ...threatCombat, combatants: { contents: [pcC, hostileOf("seen", false)] } }, { user: coGm });
+  ok("MG3 a truth GM's model counts the hidden ambusher", truthModel.enemyPr > seenOnly.enemyPr);
+  same("MG3 the stream login's model leaves the hidden ambusher out", streamModel.enemyPr, seenOnly.enemyPr);
+  let stripInserted = 0;
+  const prevHTMLElement = globalThis.HTMLElement;
+  const prevDocument = globalThis.document;
+  globalThis.HTMLElement = class {};
+  globalThis.document = {
+    createElement: () => ({ set innerHTML(_v) {}, firstElementChild: { addEventListener() {} } }),
+  };
+  const trackerRoot = Object.assign(new globalThis.HTMLElement(), {
+    querySelector: (sel) => (sel === ".gltw-strip" || sel === "section.metrics" ? null : { parentElement: { insertBefore: () => { stripInserted += 1; } } }),
+    prepend: () => { stripInserted += 1; },
+  });
+  asUser(coGm);
+  Combat.onRenderCombatTracker({ viewed: threatCombat }, trackerRoot, {});
+  same("MG3 a truth GM is drawn the threat strip", stripInserted, 1);
+  asUser(stream);
+  Combat.onRenderCombatTracker({ viewed: threatCombat }, trackerRoot, {});
+  same("MG3 the stream login is drawn no threat strip", stripInserted, 1);
+  globalThis.HTMLElement = prevHTMLElement;
+  globalThis.document = prevDocument;
+  for (const f of ["index", "combat", "setup", "damage", "actors"]) {
+    const src = read(`${FEATURE}/${f}.mjs`);
+    ok(`MG4 ${f}.mjs asks isAuthority(), not Foundry's activeGM`, /isAuthority\(\)/.test(src) && !/activeGM\?\.id === game\.user/.test(src));
+  }
+
+  // 3. The stream login is not the authority: sockets, setup, dialogs.
+  game.socket = { emit() {} };
+  asUser(stream);
+  const sockStream = await Index.handleSocketMessage(
+    { action: C.SOCKET_ACTIONS.soloSaveOutcome, actorUuid: "Actor.boss", degree: "criticalFailure", isIncapacitation: true },
+    coGm.id,
+    { attested: coGm.id },
+  );
+  same("MG4 the stream login refuses authority work while a co-GM is on", sockStream, false);
+  let dialogs = 0;
+  let warns = 0;
+  globalThis.ui = { notifications: { info() {}, warn() { warns += 1; }, error() {} } };
+  globalThis.foundry = { ...(prevFoundry ?? {}), applications: { api: { DialogV2: { wait: async () => { dialogs += 1; return "later"; } } } } };
+  const prevPwl = pf2eSettings.get("proficiencyVariant");
+  pf2eSettings.set("proficiencyVariant", false);
+  asUser(stream, [stream, player]);
+  await Setup.promptSetup(() => {});
+  same("MG4 the stream login, sole GM, shows no setup dialog or warning", `${dialogs}|${warns}`, "0|0");
+  asUser(coGm);
+  await Setup.promptSetup(() => {});
+  same("MG4 the truth GM still gets the setup dialog", dialogs, 1);
+  pf2eSettings.set("proficiencyVariant", prevPwl);
+
+  // 4. The Solo lock lands on the authority whoever started the combat.
+  const soloHostile = hostileOf("boss", false);
+  let soloUpdates = 0;
+  const startCombat = {
+    id: "cmb-mg",
+    started: true,
+    round: 1,
+    combatants: { contents: [pcC, soloHostile] },
+    flags: {},
+    async update(patch) {
+      soloUpdates += 1;
+      this.flags = { [SUITE]: { "tw.solo": patch[`flags.${SUITE}.tw.solo`] } };
+    },
+  };
+  asUser(stream); // not the authority: does nothing
+  await Combat.onUpdateCombatSolo?.(startCombat, { round: 1, turn: 0 });
+  same("MG5 a non-authority client does not lock Solo", soloUpdates, 0);
+  asUser(coGm); // the authority hears updateCombat although the stream login pressed Begin
+  await Combat.onUpdateCombatSolo?.(startCombat, { turn: 1 });
+  same("MG5 a turn change is not a start", soloUpdates, 0);
+  await Promise.all([Combat.onUpdateCombatSolo?.(startCombat, { round: 1, turn: 0 }), Combat.onUpdateCombatSolo?.(startCombat, { round: 1 })]);
+  same("MG5 the authority locks Solo once on round 0 -> 1", `${soloUpdates}|${Combat.readCombatSolo(startCombat)?.actorUuid}`, "1|Actor.boss");
+  const indexSrc = read(`${FEATURE}/index.mjs`);
+  ok("MG5 Solo lock is wired on updateCombat, not combatStart", /Hooks\.on\("updateCombat", combat\.onUpdateCombatSolo\)/.test(indexSrc) && !/Hooks\.on\("combatStart"/.test(indexSrc));
+
+  // ...and a co-GM's save for the boss reaches the authority's guardrail.
+  const sent = [];
+  game.socket = { emit: (ch, msg, opts) => sent.push({ msg, opts }) };
+  game.combat = startCombat;
+  const third = { id: "g-third", isGM: true, active: true, role: 2 };
+  asUser(third, [stream, coGm, third, player]);
+  Combat.shareSoloSaveOutcome?.({ actorUuid: "Actor.boss", degree: "criticalFailure", isIncapacitation: true });
+  same("MG6 a non-authority GM's boss save is sent to the authority only", `${sent.length}|${sent[0]?.opts?.recipients?.join()}|${sent[0]?.msg?.action}`, `1|${coGm.id}|soloSaveOutcome`);
+  Combat.shareSoloSaveOutcome?.({ actorUuid: "Actor.someone-else", degree: "failure" });
+  same("MG6 a save that is not the locked Solo's is not sent", sent.length, 1);
+  asUser(coGm, [stream, coGm, third, player]);
+  const relayForged = await Index.handleSocketMessage({ ...(sent[0]?.msg ?? {}), degree: "bogus" }, third.id, { attested: third.id });
+  same("MG6 a malformed degree is refused", relayForged, false);
+  const relayed = await Index.handleSocketMessage(sent[0]?.msg, third.id, { attested: third.id });
+  same("MG6 the authority accepts the attested GM's save", relayed, true);
+  const bossPar = { id: "bp", type: "condition", slug: "paralyzed", parent: soloHostile.actor, async delete() {} };
+  soloHostile.actor.system.attributes = { hp: { value: 50 } };
+  const relayRes = await Combat.enforceSoloConditionGuardrail(bossPar, startCombat);
+  same("MG6 an Incapacitation crit fail rolled on another GM's client bypasses the cap", relayRes?.bypassedCap, true);
+
+  game.combat = null;
+  globalThis.ChatMessage = prevCM;
+  globalThis.ui = prevUi;
+  globalThis.foundry = prevFoundry;
+  globalThis.game = prevGame;
+  globalThis.game.user = prevUser;
+  globalThis.game.users = prevUsers;
+  globalThis.game.socket = prevSocket;
+  if (prevStream === undefined) settingsStore.delete("stream.streamUserId");
+  else settingsStore.set("stream.streamUserId", prevStream);
+}
+
+/* ═══ 5b. Elite and Weak on a converted creature: the step counts once ════ */
+
+// PF2e adds its Elite/Weak step to the stored maximum at prepare time and +2
+// to Strike damage at roll time. The conversion used to fold both into the
+// stored numbers as well, so an Elite converted creature carried them twice.
+{
+  same("PF2e HP step Elite L7", R.pf2eHpStep(7, "elite"), 20);
+  same("PF2e HP step Weak L4", R.pf2eHpStep(4, "weak"), -15);
+  same("PF2e HP step Weak L1/L2 (−10), L0 none", [R.pf2eHpStep(1, "weak"), R.pf2eHpStep(2, "weak"), R.pf2eHpStep(0, "weak")].join(), "-10,-10,0");
+  same("PF2e HP step Elite L20 / L-1", [R.pf2eHpStep(20, "elite"), R.pf2eHpStep(-1, "elite")].join(), "30,10");
+  const step10 = R.twHpStep(175, 10, "elite");
+  same("Trueworld step = converted Elite less converted plain", step10, R.convertMonsterHp(175, 10, { adjustment: "elite" }) - R.convertMonsterHp(175, 10));
+  ok("Trueworld step is smaller than PF2e's above level 1", step10 > 0 && step10 < R.pf2eHpStep(10, "elite"));
+  same("Trueworld step at level 1 is PF2e's (nothing scales)", R.twHpStep(20, 1, "elite"), 10);
+
+  const eliteDragon = {
+    type: "npc",
+    system: {
+      details: { level: { value: 10 } },
+      attributes: { adjustment: "elite", ac: { value: 32 }, hp: { max: 175, value: 195 } },
+      saves: { fortitude: { value: 23 } }, perception: { mod: 22 },
+    },
+    items: [{ _id: "claw", type: "melee", system: { bonus: { value: 25 }, damageRolls: { r0: { damage: "2d8+9" } } } }],
+  };
+  const ePlan = R.buildActorConversionPlan(eliteDragon, { adjustment: "elite" });
+  const plainPlan = R.buildActorConversionPlan({ ...eliteDragon, system: { ...eliteDragon.system, attributes: { ...eliteDragon.system.attributes, adjustment: null, hp: { max: 175, value: 175 } } } });
+  same("Elite stores the plain HP conversion", ePlan.actorUpdate["system.attributes.hp.max"], plainPlan.actorUpdate["system.attributes.hp.max"]);
+  same("Elite at full stays full on the corrected maximum", ePlan.actorUpdate["system.attributes.hp.value"], ePlan.actorUpdate["system.attributes.hp.max"] + step10);
+  same("Elite stores the plain Strike damage (PF2e adds its +2)", ePlan.itemUpdates[0]["system.damageRolls"].r0.damage, plainPlan.itemUpdates[0]["system.damageRolls"].r0.damage);
+  const hurt = R.buildActorConversionPlan({ ...eliteDragon, system: { ...eliteDragon.system, attributes: { ...eliteDragon.system.attributes, hp: { max: 175, value: 40 } } } }, { adjustment: "elite" });
+  same("a wounded Elite keeps its Hit Points", hurt.actorUpdate["system.attributes.hp.value"], 40);
+
+  // The repair: matches what the old conversion wrote, exactly, and nothing else.
+  const backup = ePlan.rawBackup;
+  const bakedMax = R.convertMonsterHp(175, 10, { adjustment: "elite" });
+  const bakedDmg = R.convertDamage({ branchHint: "mobStrike", level: 10, formula: "2d8+9", adjustment: "elite" }).formula;
+  const fix = R.bakedAdjustmentRepair({ rawBackup: backup, adjustment: "elite", stored: { max: bakedMax, value: bakedMax, items: [{ _id: "claw", damageRolls: { r0: { damage: bakedDmg } } }] } });
+  same("repair: the maximum goes to the plain conversion", fix?.actorUpdate["system.attributes.hp.max"], plainPlan.actorUpdate["system.attributes.hp.max"]);
+  same("repair: a creature at full stays full", fix?.actorUpdate["system.attributes.hp.value"], plainPlan.actorUpdate["system.attributes.hp.max"] + step10);
+  same("repair: the Strike's first roll loses the baked +2", fix?.itemUpdates?.[0]?.["system.damageRolls.r0.damage"], plainPlan.itemUpdates[0]["system.damageRolls"].r0.damage);
+  same("repair: a repaired creature is left alone", R.bakedAdjustmentRepair({ rawBackup: backup, adjustment: "elite", stored: { max: fix.actorUpdate["system.attributes.hp.max"], value: 1, items: [{ _id: "claw", damageRolls: { r0: { damage: fix.itemUpdates[0]["system.damageRolls.r0.damage"] } } }] } }), null);
+  same("repair: a creature made Elite after converting is left alone", R.bakedAdjustmentRepair({ rawBackup: plainPlan.rawBackup, adjustment: "elite", stored: { max: plainPlan.actorUpdate["system.attributes.hp.max"], value: 5, items: [] } }), null);
+  same("repair: nothing for a plain creature converted plain", R.bakedAdjustmentRepair({ rawBackup: backup, adjustment: null, stored: { max: plainPlan.actorUpdate["system.attributes.hp.max"], items: [] } }), null);
+  const switched = R.bakedAdjustmentRepair({ rawBackup: backup, adjustment: null, stored: { max: bakedMax, value: bakedMax, items: [{ _id: "claw", damageRolls: { r0: { damage: bakedDmg } } }] } });
+  same("repair: baked as Elite and switched to normal since: plain again, full", [switched?.actorUpdate["system.attributes.hp.max"], switched?.actorUpdate["system.attributes.hp.value"], switched?.itemUpdates?.length].join(), [plainPlan.actorUpdate["system.attributes.hp.max"], plainPlan.actorUpdate["system.attributes.hp.max"], 1].join());
+  // A Weak creature at level 5 was converted with Elite's band (−20, not PF2e's −15).
+  const weakRaw = { level: 5, hp: { max: 75 }, items: [] };
+  const wfix = R.bakedAdjustmentRepair({ rawBackup: weakRaw, adjustment: "weak", stored: { max: Math.max(4, R.rhu((75 - 20) * R.sHp(5))), value: 1, items: [] } });
+  same("repair: a Weak creature converted with the old band is found", wfix?.actorUpdate?.["system.attributes.hp.max"], R.convertMonsterHp(75, 5));
+  // A full Weak creature's old value write was clamped by PF2e's own step, below the old maximum.
+  const oldWeakMax = Math.max(4, R.rhu((75 - 20) * R.sHp(5)));
+  const fullWeak = R.bakedAdjustmentRepair({ rawBackup: weakRaw, adjustment: "weak", stored: { max: oldWeakMax, value: oldWeakMax - 15, items: [] } });
+  same("repair: a Weak creature that was full is full again", fullWeak?.actorUpdate?.["system.attributes.hp.value"], R.convertMonsterHp(75, 5) + R.twHpStep(75, 5, "weak"));
+  same("Weak at level 5 is PF2e's −15", R.convertMonsterHp(75, 5, { adjustment: "weak" }), R.convertMonsterHp(60, 5));
+  ok("repair: a GM edit to the maximum is never overwritten", R.bakedAdjustmentRepair({ rawBackup: backup, adjustment: "elite", stored: { max: bakedMax + 7, value: 3, items: [] } }) === null);
+
+  // Prepare time: PF2e's +20 becomes Trueworld's step, on the prepared data only.
+  const prevGame = globalThis.game;
+  globalThis.game = { ...(prevGame ?? {}), i18n: { localize: (k) => (k.endsWith("EliteLabel") ? "Elite" : k.endsWith("WeakLabel") ? "Weak" : k), format: (k, d) => `Base ${d.base}` } };
+  const plain = plainPlan.actorUpdate["system.attributes.hp.max"];
+  const eliteMod = { label: "Elite", modifier: 20, enabled: true };
+  const prepared = {
+    type: "npc",
+    _source: { system: { details: { level: { value: 10 } } } },
+    flags: { "gluniverse-foundry-modules": { tw: { state: { sourceState: "converted", rawBackup: backup } } } },
+    system: { attributes: { adjustment: "elite", hp: { base: plain, max: plain + 20, value: plain + 20, totalModifier: 20, modifiers: [eliteMod], breakdown: "", thresholds: [] } } },
+  };
+  prepared.flags.pf2e = { rollOptions: { all: { [`hp-remaining:${plain + 20}`]: true, "hp-percent:100": true } } };
+  Actors.correctAdjustedHp(prepared);
+  const ro = prepared.flags.pf2e.rollOptions.all;
+  ok("the Hit Point roll options follow the corrected numbers", !ro[`hp-remaining:${plain + 20}`] && ro[`hp-remaining:${plain + step10}`] === true && ro["hp-percent:100"] === true);
+  same("a troop's thresholds follow the corrected maximum", prepared.system.attributes.hp.thresholds.map((t) => t.hp).join(), [plain + step10, Math.floor(((plain + step10) * 2) / 3), Math.floor((plain + step10) / 3)].join());
+  same("prepared Elite maximum = plain + Trueworld's step", prepared.system.attributes.hp.max, plain + step10);
+  same("prepared value clamps to the corrected maximum", prepared.system.attributes.hp.value, plain + step10);
+  // Weak: PF2e cut the value to its own (lower) maximum before Trueworld raised it.
+  const weakStep = R.twHpStep(175, 10, "weak");
+  const weakMod = { label: "Weak", modifier: -20, enabled: true };
+  const weak = {
+    type: "npc",
+    _source: { system: { details: { level: { value: 10 } }, attributes: { hp: { value: plain + weakStep } } } },
+    flags: prepared.flags,
+    system: { attributes: { adjustment: "weak", hp: { base: plain, max: plain - 20, value: plain - 20, totalModifier: -20, modifiers: [weakMod], breakdown: "" } } },
+  };
+  Actors.correctAdjustedHp(weak);
+  same("prepared Weak maximum = plain + Trueworld's (smaller) step", weak.system.attributes.hp.max, plain + weakStep);
+  same("a full Weak creature is full again once the maximum is raised", weak.system.attributes.hp.value, plain + weakStep);
+  same("the sheet's breakdown names Trueworld's step", eliteMod.modifier, step10);
+  const unconverted = { ...prepared, flags: {}, system: { attributes: { adjustment: "elite", hp: { max: 195, value: 195, modifiers: [] } } } };
+  Actors.correctAdjustedHp(unconverted);
+  same("an unconverted Elite keeps PF2e's step", unconverted.system.attributes.hp.max, 195);
+  globalThis.game = prevGame;
+  const actorsSrc = read(`${FEATURE}/actors.mjs`);
+  ok("conversion and revert write the value past PF2e's own-step clamp", (actorsSrc.match(/"system\.attributes\.hp\.value": (targetHpVal|restoreVal|value) \}, \{ twInternal: true, allowHPOverage: true \}/g) ?? []).length === 3);
+  ok("the repair walks unlinked tokens after the world actors", /game\.scenes\?\.contents[\s\S]{0,120}!t\.actorLink[\s\S]{0,200}\[\.\.\.\(game\.actors\?\.contents \?\? \[\]\), \.\.\.unlinked\]/.test(actorsSrc));
+  ok("NPC prepare and applyAdjustment are wrapped", /documentClasses\.npc\.prototype\.prepareDerivedData", prepareNpcDerivedWrapper/.test(actorsSrc) && /documentClasses\.npc\.prototype\.applyAdjustment", applyAdjustmentWrapper/.test(actorsSrc));
+  ok("the repair runs once per ready, on the active GM", /isActiveGM\(\)\) \{\s*actors\.repairBakedAdjustments\(\)/.test(read(`${FEATURE}/index.mjs`)));
+}
+
+/* ═══ 5c. Imports, items added later and level changes on a converted creature */
+
+// Three ways a converted creature used to end up half converted: Stat Block
+// Import created it before its items (the createActor hook converted an empty
+// creature), an item added after conversion kept its printed numbers, and a
+// level change left every number scaled for the old level.
+{
+  const isPlain = (v) => v && typeof v === "object" && !Array.isArray(v);
+  // Foundry's update semantics where they matter: dotted keys, nested objects
+  // MERGE, arrays replace, and a `==key` (v13) is a forced replacement.
+  const mergeAt = (target, key, value) => {
+    if (key.startsWith("==")) { target[key.slice(2)] = structuredClone(value); return; }
+    if (isPlain(value) && isPlain(target[key])) { for (const [k, v] of Object.entries(value)) mergeAt(target[key], k, v); return; }
+    target[key] = isPlain(value) ? (() => { const o = {}; for (const [k, v] of Object.entries(value)) mergeAt(o, k, v); return o; })() : structuredClone(value);
+  };
+  const apply = (doc, upd) => {
+    for (const [path, value] of Object.entries(upd)) {
+      if (path === "_id") continue;
+      const parts = path.split(".");
+      let cur = doc;
+      for (const p of parts.slice(0, -1)) cur = isPlain(cur[p]) ? cur[p] : (cur[p] = {});
+      mergeAt(cur, parts.at(-1), value);
+    }
+  };
+  class FakeItem {
+    constructor(actor, data) { this.parent = actor; this._data = structuredClone(data); }
+    get id() { return this._data._id; }
+    get _source() { return this._data; }
+    get type() { return this._data.type; }
+    get system() { return this._data.system; }
+    toObject() { return structuredClone(this._data); }
+  }
+  class FakeActor {
+    constructor(data) {
+      this._data = structuredClone({ flags: {}, ...data, items: [] });
+      this.type = data.type;
+      this.name = "Fake";
+      this.uuid = `Actor.${Math.random()}`;
+      this.items = new Map();
+      this.writes = [];
+      for (const it of data.items ?? []) this.addItem(it);
+    }
+    get _source() { return this._data; }
+    get system() { return this._data.system; }
+    get flags() { return this._data.flags; }
+    addItem(data) { const it = new FakeItem(this, data); this.items.set(it.id, it); return it; }
+    toObject() { return { ...structuredClone(this._data), items: [...this.items.values()].map((i) => i.toObject()) }; }
+    async update(upd, opts) { this.writes.push(opts ?? {}); apply(this._data, upd); }
+    async updateEmbeddedDocuments(_type, list, opts) { this.writes.push(opts ?? {}); for (const u of list) { const it = this.items.get(u._id); if (it) apply(it._data, u); } }
+  }
+  const tw = (a) => Actors.actorState(a);
+  const ac = (a) => a.system.attributes.ac.value;
+  const claw = (a) => a.items.get("claw").system;
+  const dragonData = () => ({
+    type: "npc",
+    system: {
+      details: { level: { value: 10 } },
+      attributes: { ac: { value: 30 }, hp: { max: 175, value: 175 }, resistances: [{ type: "fire", value: 10 }] },
+      saves: { fortitude: { value: 21 }, reflex: { value: 19 }, will: { value: 18 } },
+      perception: { mod: 20 },
+    },
+    items: [
+      { _id: "claw", type: "melee", system: { bonus: { value: 23 }, damageRolls: { r0: { damage: "2d8+9" } } } },
+      { _id: "breath", type: "action", system: { traits: { value: ["area"] }, description: { value: "DC 29 basic Reflex. Deals @Damage[11d6[fire]] in a 30-foot cone." } } },
+    ],
+  });
+
+  // The per-item rule is one helper, and the whole creature's plan uses it.
+  const whole = R.buildActorConversionPlan(dragonData());
+  const one = R.buildItemConversionPlan(dragonData().items[0], 10);
+  same("an item's own plan is the creature plan's row", JSON.stringify(one.update), JSON.stringify(whole.itemUpdates.find((u) => u._id === "claw")));
+  same("an item's own backup is the creature backup's row", JSON.stringify(one.backup), JSON.stringify(whole.rawBackup.items.find((b) => b._id === "claw")));
+  same("an item with nothing to convert has no plan", R.buildItemConversionPlan({ _id: "x", type: "equipment", system: {} }, 10), null);
+  ok("level 1 strips a Strike's bonus but leaves its damage", (() => { const p = R.buildItemConversionPlan(dragonData().items[0], 1); return p.update["system.bonus.value"] === 22 && !("system.damageRolls" in p.update); })());
+
+  // 1. Stat Block Import: created deferred, converted after the items.
+  const imported = new FakeActor({ ...dragonData(), items: [] });
+  await Actors.onCreateActor(imported, { twDeferConvert: true }, "gm");
+  same("an import created with twDeferConvert is not converted before its items", tw(imported)?.sourceState ?? "raw", "raw");
+  for (const it of dragonData().items) await Actors.onCreateItem(imported.addItem(it), {}, "gm");
+  same("the import's items are not converted one by one on a raw creature", claw(imported).bonus.value, 23);
+  same("convertImported converts the whole creature", await Actors.convertImported(imported), true);
+  same("an imported creature's Strike is converted with it", [claw(imported).bonus.value, claw(imported).damageRolls.r0.damage].join(), "13,1d8+6");
+  same("an imported creature's backup holds its items", tw(imported).rawBackup.items.length, 2);
+  same("convertImported never converts twice", await Actors.convertImported(imported), false);
+
+  const sbi = read("scripts/features/statsblock-import/importer.js");
+  ok("the importer creates with twDeferConvert and converts after importItems", /Actor\.create\(actorData, \{[^}]*twDeferConvert: true[^}]*\}\);\s*const failures = await importItems\([^)]*\);\s*try \{\s*await trueworldApi\(\)\?\.convertImported\?\.\(actor\)/.test(sbi));
+  ok("the importer's update path writes inside withPrintedNumbers", /tw\.withPrintedNumbers\(actor, write\)/.test(sbi) && /async #writeUpdate\(actor\) \{[\s\S]*?await actor\.update\(actorData\);[\s\S]*?importItems\(actor/.test(sbi));
+  ok("the API exposes both import seams", /convertImported: \(actor\)/.test(read(`${FEATURE}/index.mjs`)) && /withPrintedNumbers: \(actor, write\)/.test(read(`${FEATURE}/index.mjs`)));
+
+  // Update existing: printed numbers written over a converted creature.
+  const upd = new FakeActor(dragonData());
+  await Actors.convertActor(upd, { quiet: true });
+  await Actors.withPrintedNumbers(upd, async () => {
+    same("the update is written over the printed creature", ac(upd), 30);
+    await upd.update({ "system.attributes.ac.value": 32, "system.details.level.value": 11 });
+    await Actors.onCreateItem(upd.addItem({ _id: "bite", type: "melee", system: { bonus: { value: 24 }, damageRolls: { r0: { damage: "3d10+12" } } } }), {}, "gm");
+  });
+  same("an updated creature is converted again at its new level", [ac(upd), tw(upd).sourceState, tw(upd).rawBackup.level].join(), "21,converted,11");
+  same("its backup holds the new printed AC", R.buildActorRevertPlan(tw(upd).rawBackup).actorUpdate["system.attributes.ac.value"], 32);
+  same("an item the update added is converted once", upd.items.get("bite").system.bonus.value, 13);
+
+  // 2. An item added to a converted creature.
+  const added = new FakeActor(dragonData());
+  await Actors.convertActor(added, { quiet: true });
+  const spikes = added.addItem({ _id: "spikes", type: "melee", system: { bonus: { value: 22 }, damageRolls: { r0: { damage: "2d8+9" } } } });
+  const caster = added.addItem({ _id: "casting", type: "spellcastingEntry", system: { spelldc: { value: 22, dc: 30 } } });
+  await Actors.onCreateItem(spikes, { twInternal: true }, "gm");
+  same("an item Trueworld itself created is left alone", spikes.system.bonus.value, 22);
+  await Actors.onCreateItem(spikes, {}, "someone-else");
+  same("only the creating GM converts an item", spikes.system.bonus.value, 22);
+  await Actors.onCreateItem(spikes, {}, "gm");
+  await Actors.onCreateItem(caster, {}, "gm");
+  same("a Strike added after conversion is converted", [spikes.system.bonus.value, spikes.system.damageRolls.r0.damage].join(), "12,1d8+6");
+  same("a spellcasting entry added after conversion is converted", [caster.system.spelldc.value, caster.system.spelldc.dc].join(), "12,20");
+  same("an item is never converted twice", await Actors.convertAddedItem(added, spikes), false);
+  same("its printed values are in the backup", tw(added).rawBackup.items.find((b) => b._id === "spikes")?.bonus, 22);
+  // Dragged from one converted creature to another: it carries the mark and its converted numbers.
+  const other = new FakeActor(dragonData());
+  await Actors.convertActor(other, { quiet: true });
+  const dragged = other.addItem({ ...spikes.toObject(), _id: "dragged" });
+  await Actors.onCreateItem(dragged, {}, "gm");
+  same("a converted item dragged onto another converted creature is not converted again", dragged.system.bonus.value, 12);
+  same("the mark is set on conversion and cleared on revert", [R.buildItemConversionPlan({ _id: "x", type: "melee", system: { bonus: { value: 20 } } }, 10).update[R.ITEM_MARK], R.buildActorRevertPlan({ items: [{ _id: "x", bonus: 20 }] }).itemUpdates[0][R.ITEM_MARK]].join(), "true,false");
+  const manual = new FakeActor(dragonData());
+  await Actors.convertActor(manual, { quiet: true });
+  await Actors.setOverrideMode(manual, "manual");
+  const hand = manual.addItem({ _id: "hand", type: "melee", system: { bonus: { value: 22 }, damageRolls: {} } });
+  await Actors.onCreateItem(hand, {}, "gm");
+  same("a manual creature's new item is left to the GM", hand.system.bonus.value, 22);
+  await Actors.revertActor(added, { quiet: true });
+  same("revert restores an item added after conversion", [spikes.system.bonus.value, spikes.system.damageRolls.r0.damage, caster.system.spelldc.dc].join(), "22,2d8+9,30");
+
+  // 3. A level change on a converted creature.
+  const lv = new FakeActor(dragonData());
+  await Actors.convertActor(lv, { quiet: true });
+  await lv.update({ "system.details.level.value": 5 }, { twInternal: true });
+  await Actors.onUpdateActorLevel(lv, { system: { details: { level: { value: 5 } } } }, { twInternal: true });
+  same("a Trueworld write never triggers a rebuild", tw(lv).rawBackup.level, 10);
+  await Actors.onUpdateActorLevel(lv, { system: { details: { level: { value: 5 } } } }, {});
+  same("a level change rebuilds from the printed numbers", [ac(lv), lv.system.attributes.hp.max, lv.system.attributes.hp.value, tw(lv).rawBackup.level, tw(lv).sourceState].join(), [25, R.convertMonsterHp(175, 5), R.convertMonsterHp(175, 5), 5, "converted"].join());
+  same("a rebuilt Strike is scaled for the new level", [claw(lv).bonus.value, claw(lv).damageRolls.r0.damage].join(), [18, R.convertDamage({ branchHint: "mobStrike", level: 5, formula: "2d8+9", adjustment: "none" }).formula].join());
+  same("a rebuilt ability is scaled for the new level", lv.items.get("breath").system.description.value, R.buildItemConversionPlan(dragonData().items[1], 5).update["system.description.value"]);
+  same("the rebuilt backup still holds the printed numbers", [tw(lv).rawBackup.hp.max, R.buildActorRevertPlan(tw(lv).rawBackup).actorUpdate["system.attributes.ac.value"], tw(lv).rawBackup.items.find((b) => b._id === "claw").damageRolls.r0.damage].join(), "175,30,2d8+9");
+  await lv.update({ "system.details.level.value": 0 });
+  await Actors.onUpdateActorLevel(lv, { system: { details: { level: { value: 0 } } } }, {});
+  same("to level 0, the paths no longer stripped are printed again", [ac(lv), claw(lv).bonus.value, claw(lv).damageRolls.r0.damage, lv.system.attributes.hp.max].join(), "30,23,2d8+9,175");
+  same("the level 0 backup is a replacement, not a merge", Object.keys(R.buildActorRevertPlan(tw(lv).rawBackup).actorUpdate).filter((k) => k.startsWith("system.saves") || k.startsWith("system.attributes.ac")).length, 0);
+  await Actors.revertActor(lv, { quiet: true });
+  same("revert after two rebuilds is the printed creature", [ac(lv), lv.system.attributes.hp.max, claw(lv).bonus.value].join(), "30,175,23");
+  const hurt = new FakeActor(dragonData());
+  await Actors.convertActor(hurt, { quiet: true });
+  await hurt.update({ "system.attributes.hp.value": 30, "system.details.level.value": 12 });
+  await Actors.onUpdateActorLevel(hurt, { "system.details.level.value": 12 }, {});
+  same("a wounded creature keeps its Hit Points across a rebuild", [hurt.system.attributes.hp.value, tw(hurt).rawBackup.level].join(), "30,12");
+  ok("the rebuild is wired on updateActor", /Hooks\.on\("updateActor", actors\.onUpdateActorLevel\)/.test(read(`${FEATURE}/index.mjs`)) && /Hooks\.on\("createItem", actors\.onCreateItem\)/.test(read(`${FEATURE}/index.mjs`)));
 }
 
 /* ═══ 6. Lang, View Rendering/XSS, CSS Ink-and-Signal, Purity & module.json */
@@ -2656,6 +3104,196 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
   ok("actors installs PC synthetics after PF2e prepares", /applyPcPreparation\(this\);[\s\S]{0,200}applyPcCombatSynthetics\(this\)/.test(read(`${FEATURE}/actors.mjs`)));
   ok("pcRules dial is a toggle", C.TOGGLE_KEYS.includes("pcRules") && C.SETTINGS.pcRules === "tw.pcRules");
   ok("pcRules dial defaults on", S.readDials().pcRules === true);
+}
+
+// ── Live-play fixes: flat-check DCs, healing-received under the ceiling, the stateRev write, basic-save Severe Blow ──
+{
+  // 1. A flat check's DC never moves with level, in any form; every other DC shifts as before.
+  const s10 = (txt) => R.stripInlineDCs(txt, 10);
+  for (const flat of [
+    "@Check[flat|dc:5]",
+    "@Check[dc:20|type:flat]",
+    "@Check[type:flat|dc:5]",
+    "@Check[flat|showDC:all|dc:11]",
+    "@Check[flat|DC:15]",
+    "DC 5 flat check",
+    "a DC 11 flat check or",
+    "DC 11 <strong>flat</strong>",
+    "a flat check (DC 5)",
+    "a flat check against DC 11",
+  ]) same(`Flat DC untouched: ${flat}`, s10(flat), flat);
+  same("Non-flat @Check still shifts (case kept)", s10("@Check[fortitude|DC:30]"), "@Check[fortitude|DC:20]");
+  same("Non-flat @Check with basic still shifts", s10("@Check[reflex|dc:28|basic]"), "@Check[reflex|dc:18|basic]");
+  same("Prose DC beside a flat check still shifts", s10("a DC 5 flat check, DC 20 Reflex"), "a DC 5 flat check, DC 10 Reflex");
+  same("Shifted DC never drops below 1", s10("DC 5 Thievery"), "DC 1 Thievery");
+  const hzFlat = R.buildActorConversionPlan({
+    type: "hazard",
+    system: {
+      details: { level: { value: 10 }, disable: "@Check[thievery|dc:28] or a DC 5 flat check", routine: "@Check[dc:11|type:flat] each round" },
+      attributes: { hp: { max: 40, value: 40 } },
+    },
+    items: [{ _id: "aura", type: "action", system: { traits: { value: [] }, description: { value: "DC 29 Will; DC 5 flat check to act" } } }],
+  });
+  same("Hazard Disable keeps its flat DC, shifts Thievery", hzFlat.actorUpdate["system.details.disable"], "@Check[thievery|dc:18] or a DC 5 flat check");
+  ok("Hazard Routine with only a flat check is not rewritten", !("system.details.routine" in hzFlat.actorUpdate));
+  same("Action text keeps its flat DC", hzFlat.itemUpdates.find((u) => u._id === "aura")?.["system.description.value"], "DC 19 Will; DC 5 flat check to act");
+
+  // 2. PC healing: PF2e's healing-received bonus still applies, and the ceiling caps the total after it.
+  {
+    const proto = {
+      calculateHealthDelta({ hp, delta }) {
+        return { updates: { "system.attributes.hp.value": Math.clamp?.(hp.value - delta, 0, hp.max) ?? Math.min(hp.max, Math.max(0, hp.value - delta)) }, totalApplied: delta };
+      },
+    };
+    const healer = Object.assign(Object.create(proto), {
+      uuid: "Actor.heal-pc",
+      name: "Healed PC",
+      type: "character",
+      level: 10,
+      _source: { system: { details: { level: { value: 10 } }, attributes: { hp: { value: 1, temp: 0 } } } },
+      system: { attributes: { ancestryhp: 6, classhp: 6, hp: { value: 1, max: 500, temp: 0 }, resistances: [] }, abilities: { con: { mod: 2 } } },
+      flags: { [SUITE]: { tw: { trauma: { trauma: 0, traumaDoomed: 0 } } } },
+      items: [],
+      getCondition: () => null,
+      hasCondition: () => false,
+      async update(patch) {
+        const v = patch["system.attributes.hp.value"];
+        if (v !== undefined) this._source.system.attributes.hp.value = this.system.attributes.hp.value = v;
+      },
+    });
+    const ceiling = (Actors.PREP.get(healer) ?? Actors.derivePcPrep(healer)).ceiling;
+    // PF2e's applyDamage: healing-received +5 unless `final`, then calculateHealthDelta on `this`.
+    const pf2eApply = async function (na) {
+      const bonus = na.final ? 0 : 5;
+      const k = this.calculateHealthDelta({ hp: this.system.attributes.hp, sp: null, delta: Math.trunc(na.damage) - bonus });
+      await this.update(k.updates);
+      return this;
+    };
+    const setHp = (v) => { healer._source.system.attributes.hp.value = healer.system.attributes.hp.value = v; };
+    setHp(ceiling - 30);
+    await Damage.applyDamageWrapper.call(healer, pf2eApply.bind(healer), { damage: -10 });
+    same("Healing keeps PF2e's healing-received bonus (10 + 5)", healer.system.attributes.hp.value, ceiling - 15);
+    setHp(ceiling - 12);
+    await Damage.applyDamageWrapper.call(healer, pf2eApply.bind(healer), { damage: -10 });
+    same("Ceiling caps healing AFTER the healing-received bonus", healer.system.attributes.hp.value, ceiling);
+    ok("Healing ceiling shim leaves no own property behind", !Object.prototype.hasOwnProperty.call(healer, "calculateHealthDelta"));
+    setHp(ceiling);
+    let calledAtCeiling = false;
+    await Damage.applyDamageWrapper.call(healer, async () => { calledAtCeiling = true; }, { damage: -10 });
+    same("Healing at the ceiling never reaches PF2e", calledAtCeiling, false);
+    const src = read(`${FEATURE}/damage.mjs`);
+    ok("Healing clamp no longer re-applies healing as final", !/damage: -capped, final: true/.test(src));
+  }
+
+  // 3. The external-edit counter: only actors that hold a logged event, its own key only, never a token's delta.
+  {
+    const writes = [];
+    const mk = (extra = {}) => ({
+      uuid: `Actor.rev-${writes.length}-${Math.random()}`,
+      documentName: "Actor",
+      name: "Rev PC",
+      type: "character",
+      _source: { system: { attributes: { hp: { value: 10, temp: 0 } } } },
+      system: { attributes: { hp: { value: 10, max: 20, temp: 0 } } },
+      flags: { [SUITE]: { tw: { state: { schemaVersion: 1, sourceState: "converting", rawBackup: { hp: 99 }, stateRev: 4 }, eventLog: [{ eventId: "e1", snapshots: [] }] } } },
+      items: [],
+      getCondition: () => null,
+      hasCondition: () => false,
+      async update(patch, opts) { writes.push({ who: this, patch, opts }); },
+      ...extra,
+    });
+    const hpChange = { system: { attributes: { hp: { value: 8 } } } };
+    const logged = mk();
+    await Damage.onUpdateActorExternal(logged, hpChange, {}, "u-owner");
+    const w = writes.find((x) => x.who === logged);
+    same("stateRev bump writes only the counter's own key", w ? Object.keys(w.patch).join(",") : "none", `flags.${SUITE}.tw.state.stateRev`);
+    same("stateRev bump value", w?.patch?.[`flags.${SUITE}.tw.state.stateRev`], 5);
+    same("stateRev bump is marked internal", w?.opts?.twInternal, true);
+    const noLog = mk({ flags: { [SUITE]: { tw: { state: { stateRev: 0 } } } } });
+    await Damage.onUpdateActorExternal(noLog, hpChange, {}, "u-owner");
+    ok("No stateRev write for an actor with no logged event", !writes.some((x) => x.who === noLog));
+    const tokenActor = mk({ isToken: true });
+    await Damage.onUpdateActorExternal(tokenActor, hpChange, {}, "u-owner");
+    ok("No stateRev write into an unlinked token's delta", !writes.some((x) => x.who === tokenActor));
+    const internal = mk();
+    await Damage.onUpdateActorExternal(internal, hpChange, { twInternal: true }, "gm");
+    ok("No stateRev write for Trueworld's own update", !writes.some((x) => x.who === internal));
+    const itemEdit = mk();
+    await Damage.onUpdateItemExternal({ type: "condition", slug: "wounded", parent: itemEdit }, { system: { value: { value: 1 } } }, {});
+    same("Condition-edit bump also writes only the counter", Object.keys(writes.find((x) => x.who === itemEdit)?.patch ?? {}).join(","), `flags.${SUITE}.tw.state.stateRev`);
+  }
+
+  // 4. Severe Blow from basic-save damage applied by the saver's player: linked through the save.
+  {
+    const origin = { actor: "Actor.caster", uuid: "Actor.caster.Item.fireball", type: "spell", castRank: 3 };
+    const ownerUser = { id: "u-owner", isGM: false };
+    const otherUser = { id: "u-other", isGM: false };
+    const dmgCard = { id: "dmg-fb", timestamp: Date.now(), flags: { pf2e: { context: { type: "damage-roll", sourceType: "save", outcome: null }, origin } } };
+    const save = (id, actorId, outcome, extra = {}) => ({
+      id,
+      timestamp: Date.now(),
+      author: ownerUser,
+      flags: { pf2e: { context: { type: "saving-throw", actor: actorId, target: { actor: `Actor.${actorId}` }, outcome }, origin } },
+      ...extra,
+    });
+    const pcPerm = { testUserPermission: (u) => u?.id === "u-owner" };
+    same("Linked save: the PC's own critical-failure save", Damage.linkedSaveFor(dmgCard, "Actor.bs-pc", { messages: [save("s1", "bs-pc", "criticalFailure")], actor: pcPerm })?.id, "s1");
+    same("Linked save: another PC's save never counts", Damage.linkedSaveFor(dmgCard, "Actor.bs-pc", { messages: [save("s2", "bs-other", "criticalFailure")], actor: pcPerm }), null);
+    same("Linked save: a different item never counts", Damage.linkedSaveFor(dmgCard, "Actor.bs-pc", { messages: [save("s3", "bs-pc", "criticalFailure", { flags: { pf2e: { context: { type: "saving-throw", actor: "bs-pc", outcome: "criticalFailure" }, origin: { ...origin, uuid: "Actor.caster.Item.other" } } } })], actor: pcPerm }), null);
+    same("Linked save: a save posted by a non-owner never counts", Damage.linkedSaveFor(dmgCard, "Actor.bs-pc", { messages: [save("s4", "bs-pc", "criticalFailure", { author: otherUser })], actor: pcPerm }), null);
+    same("Linked save: a stale save never counts", Damage.linkedSaveFor(dmgCard, "Actor.bs-pc", { messages: [save("s5", "bs-pc", "criticalFailure", { timestamp: Date.now() - 600000 })], actor: pcPerm }), null);
+    same("Linked save: only for a save-sourced damage card", Damage.linkedSaveFor({ ...dmgCard, flags: { pf2e: { context: { type: "damage-roll", sourceType: "attack" }, origin } } }, "Actor.bs-pc", { messages: [save("s6", "bs-pc", "criticalFailure")], actor: pcPerm }), null);
+
+    let flags = { [SUITE]: { tw: { trauma: { trauma: 0, traumaDoomed: 0 }, state: { stateRev: 0 }, eventLog: [] } } };
+    const pc = {
+      id: "bs-pc",
+      uuid: "Actor.bs-pc",
+      documentName: "Actor",
+      name: "Basic Save PC",
+      type: "character",
+      level: 10,
+      _source: { system: { details: { level: { value: 10 } }, attributes: { hp: { value: 46, temp: 0 } } } },
+      system: { attributes: { ancestryhp: 6, classhp: 6, hp: { value: 46, max: 46, temp: 0 }, resistances: [] }, abilities: { con: { mod: 2 } } },
+      flags,
+      items: [],
+      getCondition: () => null,
+      hasCondition: () => false,
+      testUserPermission: (u) => u?.id === "u-owner",
+      async update(patch) {
+        const v = patch["system.attributes.hp.value"];
+        if (v !== undefined) this._source.system.attributes.hp.value = this.system.attributes.hp.value = v;
+        for (const k of ["trauma", "state", "eventLog"]) if (patch[`flags.${SUITE}.tw.${k}`]) flags[SUITE].tw[k] = patch[`flags.${SUITE}.tw.${k}`];
+        if (patch[`flags.${SUITE}.tw.state.stateRev`] !== undefined) flags[SUITE].tw.state = { ...flags[SUITE].tw.state, stateRev: patch[`flags.${SUITE}.tw.state.stateRev`] };
+      },
+    };
+    const prev = { users: globalThis.game.users, messages: globalThis.game.messages, fromUuid: globalThis.fromUuid };
+    globalThis.game.users = { activeGM: { id: "gm" }, get: (id) => (id === "u-owner" ? ownerUser : id === "u-other" ? otherUser : null), filter: () => [{ id: "gm", isGM: true, active: true }] };
+    globalThis.fromUuid = async (u) => (u === "Actor.bs-pc" ? pc : null);
+    const hit = async (eventId, msgs) => {
+      globalThis.game.messages = { contents: msgs, get: (id) => msgs.find((m) => m.id === id) ?? null };
+      pc._source.system.attributes.hp.value = pc.system.attributes.hp.value = 46;
+      Damage.seedGmShadow(pc);
+      pc._source.system.attributes.hp.value = pc.system.attributes.hp.value = 8;
+      await Damage.onUpdateActorExternal(pc, { system: { attributes: { hp: { value: 8 } } } }, {}, "u-owner");
+      return Index.handleSocketMessage(
+        { action: C.SOCKET_ACTIONS.commitTrauma, eventId, actorUuid: "Actor.bs-pc", realHpLoss: 38, postHp: 8, traumaGained: 0, traumaReason: null, messageId: dmgCard.id },
+        null,
+        { attested: "u-owner" },
+      );
+    };
+    await hit("bs-other-save", [dmgCard, save("bs-s-other", "bs-other", "criticalFailure")]);
+    same("Basic-save card with only another PC's save grants no Severe Blow", flags[SUITE].tw.trauma.trauma, 0);
+    await hit("bs-fail-save", [dmgCard, save("bs-s-fail", "bs-pc", "failure")]);
+    same("Basic-save card with the PC's plain failure grants no Severe Blow", flags[SUITE].tw.trauma.trauma, 0);
+    const critSave = save("bs-s-crit", "bs-pc", "criticalFailure");
+    await hit("bs-crit-save", [dmgCard, critSave]);
+    same("Player-applied basic-save damage after a critically failed save is a Severe Blow", flags[SUITE].tw.trauma.trauma, 1);
+    await hit("bs-crit-replay", [dmgCard, critSave]);
+    same("The same save cannot Severe-Blow twice", flags[SUITE].tw.trauma.trauma, 1);
+    globalThis.game.users = prev.users;
+    globalThis.game.messages = prev.messages;
+    globalThis.fromUuid = prev.fromUuid;
+  }
 }
 
 if (problems.length) {

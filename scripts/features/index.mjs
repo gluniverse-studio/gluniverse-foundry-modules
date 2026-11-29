@@ -23,6 +23,7 @@ import "./pf2e-aoe/index.mjs";
 import "./pf2e-fx/index.mjs";
 import "./pf2e-variant-rules/index.mjs";
 import "./pf2e-creaturedex/index.mjs";
+import "./pf2e-scale/index.mjs";
 import "./pf2e-odds/index.mjs";
 import "./spotlight-roll/index.mjs";
 // Gated on `initiative` via requiresFeature, so it is imported after it.

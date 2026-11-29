@@ -2,10 +2,11 @@ import { createTimeline, stagger, cubicBezier, createMotionOwner, motionDuration
 import { onSocket, emitSocket } from "../../core/socket.mjs";
 import { onThemeChange, scaledMs } from "../../core/theme.mjs";
 import { faceLocator } from "../../core/face-frame.mjs";
-import { coverPlacement, cropFor, headBox, projectCover } from "../../core/face-frame-math.mjs";
+import { CARD_BOX, STRIP_BLEED, CONDITION_CHIP_MAX, cardKind, eyeFrames, hpReading, medallion, medallionKind } from "./cutline.mjs";
 import { Budget, supersampleFloor } from "../../core/budget.mjs";
 import { Surfaces } from "../../core/gl-surfaces.mjs";
 import { portraitPanels } from "../../core/portrait-panels.mjs";
+import { cssZoom } from "../../core/util.mjs";
 
 /**
  * Wall-clock for a timer that shadows a CSS animation on the rail.
@@ -108,6 +109,11 @@ export function onReady() {
   // canStart answers false until combat-intro has finished its own ready, so
   // the Cinematic start button can only appear on a render after that.
   Hooks.on(READY_HOOK, () => overlay?.renderSoon());
+  // The Resource Trackers dock shares the rail's corner by default. It is never
+  // imported: the rail only measures the element (measurePlacement), and these
+  // two tell it the dock has appeared or gone.
+  Hooks.on("renderTrackerHud", () => overlay?.refitSoon());
+  Hooks.on("closeTrackerHud", () => overlay?.refitSoon());
 
   // PIXI filters and WebGL shaders cannot observe a CSS custom-property change,
   // so the rail registers its repaint path with the suite's theme module. Any
@@ -252,11 +258,13 @@ function registerSettings() {
     onChange: rerender
   });
 
+  // Retired: delayed combatants dock under the stack (the Cutline rail has no
+  // side column). Kept registered, hidden, so a stored value is not lost.
   game.settings.register(MODULE_ID, SETTINGS.delayedPlacement, {
     name: localize("GLUNI.Settings.DelayedPlacement.Name"),
     hint: localize("GLUNI.Settings.DelayedPlacement.Hint"),
     scope: "world",
-    config: true,
+    config: false,
     type: String,
     choices: {
       bottom: localize("GLUNI.Settings.DelayedPlacement.Bottom"),
@@ -348,11 +356,13 @@ function registerSettings() {
     onChange: rerender
   });
 
+  // Retired: condition chips hang in one row under their card. Kept
+  // registered, hidden, so a stored value is not lost.
   game.settings.register(MODULE_ID, SETTINGS.conditionBadgeLayout, {
     name: localize("GLUNI.Settings.ConditionBadgeLayout.Name"),
     hint: localize("GLUNI.Settings.ConditionBadgeLayout.Hint"),
     scope: "client",
-    config: true,
+    config: false,
     type: String,
     choices: {
       horizontal: localize("GLUNI.Settings.ConditionBadgeLayout.Horizontal"),
@@ -402,11 +412,12 @@ function getConditionBadgesEnabled() {
   }
 }
 
-function getConditionBadgeLayout() {
+/** Resource Bars' colour-safe ramp, when that client setting asks for it. */
+function hpRampIsSafe() {
   try {
-    return game.settings.get(MODULE_ID, SETTINGS.conditionBadgeLayout) === "vertical" ? "vertical" : "horizontal";
+    return game.settings.get(MODULE_ID, "rb.ramp") === "safe";
   } catch {
-    return "horizontal";
+    return false;
   }
 }
 
@@ -1341,6 +1352,11 @@ export class GLUniverseInitiativeOverlay {
     this.root.addEventListener("pointerdown", event => this.onPointerDown(event));
     this.root.addEventListener("mouseover", event => this.onCardHover(event, true));
     this.root.addEventListener("mouseout", event => this.onCardHover(event, false));
+    // The rail is mounted once and lives for the session, so this is the one
+    // listener: a window that changes size is placed and fitted again without
+    // waiting for a render (see refit).
+    this.onViewportResize = () => this.refitSoon();
+    window.addEventListener("resize", this.onViewportResize);
 
     // Socket wiring is registered once from onReady() via core's shared
     // dispatcher (onSocket("initiative", ...)) — see handleSocket below.
@@ -1630,8 +1646,13 @@ export class GLUniverseInitiativeOverlay {
     // has actually started.
     const hasCombatants = Boolean(combat?.combatants?.size);
     const hasActiveCombat = hasCombatants && (Boolean(combat?.started) || game.user.isGM);
+    // While a cinematic start plays, its sort shows these same cards in the
+    // middle of the screen. A GM's staging rail beside it is every card twice,
+    // so the rail stays down until the start lands and the arrival flies them in.
+    let introRunning = false;
+    try { introRunning = hasActiveCombat && !combat.started && combatIntroApi()?.running?.(combat) === true; } catch { introRunning = false; }
 
-    if (!this.enabled || !hasActiveCombat) {
+    if (!this.enabled || !hasActiveCombat || introRunning) {
       this.clearPresentationMotion();
       this.finishCardDrag();
       this.closeInitiativeContextMenu();
@@ -1642,12 +1663,17 @@ export class GLUniverseInitiativeOverlay {
         this.lastMarkup = "";
       }
       this.lastRootClassName = this.root.className;
+      // Nothing is on the rail, so no round is: the round block must not roll in
+      // from a round an earlier encounter (or the run before a restart) left.
+      this.lastRenderedRound = null;
       this.clearAnnouncement();
       this.releaseHeldRender();
       tokenOverlays?.refresh();
       cardFX?.clear();
       return;
     }
+
+    if (this.holdForDelay(combat)) return;
 
     // An FX context is only worth having once there is a fight to draw; build it
     // while the browser is idle rather than on the first card that needs it.
@@ -1670,7 +1696,7 @@ export class GLUniverseInitiativeOverlay {
       "gluni-initiative",
       `gluni-initiative--${settings.edge}`,
       settings.isGM ? "gluni-initiative--gm" : "gluni-initiative--player",
-      settings.delayedPlacement === "side" ? "gluni-initiative--delayed-side" : "",
+      settings.hpSafe ? "gluni-initiative--hp-safe" : "",
       isTurnChange ? "gluni-initiative--turn-change" : "",
       isDelayReturn ? "gluni-initiative--delay-return" : ""
     ].filter(Boolean).join(" ");
@@ -1680,6 +1706,15 @@ export class GLUniverseInitiativeOverlay {
     // that first shows the started combat.
     const arrival = this._arrival && combat.started && combat.id === this._arrival.combatId ? this._arrival : null;
     const shouldAnimateTurnChange = !arrival && isTurnChange && markupChanged;
+    // A creature going down (or getting back up) changes its row's size without
+    // changing the order. The rows below it travel to their new slots rather
+    // than jumping, and the card that fell plays its strike.
+    const downKey = view.normal.filter(item => item.type === "combatant" && item.defeated).map(item => item.id).join("|");
+    const fallen = this.lastDownKey === undefined || isTurnChange
+      ? []
+      : downKey.split("|").filter(id => id && !this.lastDownKey.split("|").includes(id));
+    const shouldReflow = !arrival && !isTurnChange && markupChanged
+      && this.lastDownKey !== undefined && downKey !== this.lastDownKey;
     // A turn change arrives with a tail of renders that are not turn changes:
     // the turn-start flag echo, effects expiring at the start of the turn, a
     // face-locator result for a portrait just dealt in. Each would rebuild the
@@ -1688,13 +1723,14 @@ export class GLUniverseInitiativeOverlay {
     // for the move to land instead (flushed from its settle) and then render
     // once. Nothing below this line has run, so the held render has no effect.
     if (!arrival && !shouldAnimateTurnChange && markupChanged && this.holdRenderForMove()) return;
+    this.lastDownKey = downKey;
     this.releaseHeldRender();
     this.detectStatusTransitions();
     // A render that lands while a move is still travelling for longer than the
     // hold allows re-plans from where every layer currently is, instead of
     // snapping the half-grown card to its end state.
     const shouldContinueMove = !arrival && !shouldAnimateTurnChange && markupChanged && this.magicMoveLive;
-    const oldRects = (shouldAnimateTurnChange || shouldContinueMove) ? this.captureItemRects() : new Map();
+    const oldRects = (shouldAnimateTurnChange || shouldContinueMove || shouldReflow) ? this.captureItemRects() : new Map();
     this.lastTurnKey = turnKey;
 
     if (rootClassName !== this.lastRootClassName) {
@@ -1717,15 +1753,22 @@ export class GLUniverseInitiativeOverlay {
     // pass shares this layout instead of paying for a second one.
     const controlPosition = markupChanged ? this.measureFloatingControls() : null;
 
-    if (shouldAnimateTurnChange || shouldContinueMove) {
+    if (shouldAnimateTurnChange || shouldContinueMove || shouldReflow) {
       this.animateTurnChange(oldRects, {
         previousActiveKey,
         isDelayReturn,
         roundDelta: shouldAnimateTurnChange ? roundDelta : 0,
         edge: settings.edge,
         turnAdvanced,
-        previousActiveInitiative
+        previousActiveInitiative,
+        // Only a turn change plays the beat list; anything else re-plans or reflows.
+        beats: shouldAnimateTurnChange,
+        reflow: shouldReflow && !shouldContinueMove
       });
+    }
+    if (markupChanged) {
+      this.playRoundTurn(previousRenderedRound, combat.round ?? null);
+      this.playDownStrikes(fallen);
     }
     this.applyFloatingControls(controlPosition);
     if (arrival) {
@@ -1882,7 +1925,7 @@ export class GLUniverseInitiativeOverlay {
       edge: game.settings.get(MODULE_ID, SETTINGS.edge) || "right",
       visibleCount,
       showAll: Boolean(game.settings.get(MODULE_ID, SETTINGS.showAllCombatants)),
-      delayedPlacement: game.settings.get(MODULE_ID, SETTINGS.delayedPlacement) || "side",
+      hpSafe: hpRampIsSafe(),
       uiScale,
       showDefeated: Boolean(game.settings.get(MODULE_ID, SETTINGS.showDefeated)),
       isGM: Boolean(game.user.isGM)
@@ -1897,17 +1940,22 @@ export class GLUniverseInitiativeOverlay {
             <span class="gluni-drag-handle-grip" aria-hidden="true"></span>
           </button>
           <div class="gluni-round-chip">
-            <span class="gluni-round-chip-label">${localize("GLUNI.Round").toUpperCase()}</span>
-            <span class="gluni-round-chip-divider" aria-hidden="true"></span>
-            <strong class="gluni-round-chip-num">${formatRound(combat.round)}</strong>
+            <span class="gluni-round-chip-label">
+              <span>${localize("GLUNI.Round").toUpperCase()}</span>
+              ${view.order
+                ? `<em class="gluni-round-chip-turn" aria-label="${escapeAttr(formatLocalized("GLUNI.A11y.TurnOf", view.order))}">${view.order.index} / ${view.order.count}</em>`
+                : ""}
+            </span>
+            <strong class="gluni-round-chip-num"><span class="gluni-round-chip-roll">${formatRound(combat.round)}</span></strong>
+            <i class="gluni-round-chip-wipe" aria-hidden="true"></i>
           </div>
+          ${this.renderFloatingTurnControls(view)}
           ${this.renderCinematicStartControl(combat)}
         </header>
         <div class="gluni-rail">
           ${view.normal.map(item => this.renderRailItem(item)).join("")}
         </div>
         ${this.renderDelayedSection(view.delayed)}
-        ${this.renderFloatingTurnControls(view)}
       </div>
     `;
   }
@@ -1942,7 +1990,7 @@ export class GLUniverseInitiativeOverlay {
     const normal = [];
     const delayed = [];
 
-    if (!turns.length) return { normal, delayed, activeId: null, activeKey: null };
+    if (!turns.length) return { normal, delayed, activeId: null, activeKey: null, order: null };
 
     // Before combat starts the overlay is a GM-only staging roster, so nothing is
     // "active" yet — leaving activeId null keeps every card in its resting state
@@ -2021,9 +2069,18 @@ export class GLUniverseInitiativeOverlay {
     // creature in between is skipped here exactly as it is skipped on the rail.
     // The rail starts at the current turn, so when the active creature is the
     // hidden one, the first card this viewer sees is the one up next.
-    const next = normal.slice(activeIndex + 1).find(item => item.type === "combatant" && item.id !== activeId);
+    // A defeated row is skipped by the turn order and has no room for the flag.
+    const next = normal.slice(activeIndex + 1).find(item => item.type === "combatant" && item.id !== activeId && !item.defeated);
     if (next) next.next = true;
-    return { normal, delayed, activeId, activeKey };
+    // "Turn 3 / 9", counted over what this viewer can see listed: a creature
+    // hidden from them is neither a step nor part of the total, and when it is
+    // the one acting there is no position to print.
+    const listed = states.filter(state => !state.skipped && !state.delayed
+      && shouldShowAdhocOnRound(state.combatant, currentRound)
+      && (game.user.isGM || this.resolveVisibility(state.combatant).playerMode !== VISIBILITY.hidden));
+    const position = activeId ? listed.findIndex(state => state.combatant.id === activeId) : -1;
+    const order = position >= 0 ? { index: position + 1, count: listed.length } : null;
+    return { normal, delayed, activeId, activeKey, order };
   }
 
   buildCombatantCard(combatant, options) {
@@ -2057,6 +2114,9 @@ export class GLUniverseInitiativeOverlay {
       adhoc,
       guardBroken,
       breakGauge: mystery || adhoc ? null : getBreakGaugeState(combatant),
+      // What this viewer may read of its hit points. A masked creature has no
+      // reading at all, and a hidden one carries no number (cutline.mjs).
+      hp: mystery || adhoc ? null : readCombatantHp(combatant),
       dying,
       conditions,
       // A mystery card must not leak that this creature is a boss: the tier is
@@ -2067,7 +2127,6 @@ export class GLUniverseInitiativeOverlay {
       // Held while this combatant's initiative dice are still rolling.
       initiative: this.diceHold.initiativeOf(combatant),
       portrait,
-      portraitScaleCap: mystery || adhoc ? 1 : getPortraitScaleCap(portrait),
       portraitFrame: mystery || adhoc ? null : getPortraitFrame(combatant.actor, portrait),
       canEndTurn: Boolean(options.active && !game.user.isGM && this.userOwnsCombatant(combatant, game.user))
     };
@@ -2087,6 +2146,8 @@ export class GLUniverseInitiativeOverlay {
   }
 
   renderCombatantCard(card) {
+    const kind = cardKind(card);
+    const hp = card.hp ?? null;
     const classes = [
       "gluni-card",
       card.active ? "gluni-card--active" : "",
@@ -2106,15 +2167,15 @@ export class GLUniverseInitiativeOverlay {
       card.dying?.stable ? "gluni-card--stable" : "",
       card.mystery ? "gluni-card--mystery" : "",
       card.defeated ? "gluni-card--defeated" : "",
+      hp && !hp.hidden ? `gluni-card--hp-${hp.tone}` : "",
       `gluni-card--${card.disposition}`,
       game.user.isGM && card.gmVisibilityMode !== VISIBILITY.auto ? `gluni-card--gm-${card.gmVisibilityMode}` : ""
     ].filter(Boolean).join(" ");
     const style = renderCombatantStyle(card);
 
-    // WebGL portrait FX layer (replaces the CSS crack/vein bg). Mystery cards get
-    // a glitch scramble over the "?"; portrait cards get break/dying (the
-    // persistent states). Falls back to the CSS background when WebGL is
-    // unsupported.
+    // WebGL portrait FX layer over the eye strip. Mystery cards get a glitch
+    // scramble over the hatch; portrait cards get break/dying (the persistent
+    // states). Falls back to the CSS field when WebGL is unsupported.
     const fxReady = !card.adhoc && cardFX?.available;
     // A boss yields to break and dying. Those are states of this fight, and a
     // boss in one of them is a boss in trouble — the more urgent thing for the
@@ -2136,63 +2197,78 @@ export class GLUniverseInitiativeOverlay {
     // The tier rides on the canvas rather than on a filter of its own: one
     // program, one compile, and the amount of miasma is a per-frame uniform.
     // An extra turn is an echo of the boss, not a second boss: it takes the same
-    // sigil at a little over half strength. Its card is also the busiest on the
-    // rail — name, BOSS chip, "Turn 2 of 3" and an initiative — so it is the one
-    // place a full-strength effect would cost legibility.
+    // sigil at a little over half strength.
     const fxIntensity =
       fxMode === "dread"
         ? (card.boss.tier === "supreme" ? 1.45 : 1) * (card.bossTurn ? 0.6 : 1)
         : 1;
 
-    // One quiet layer per state, never a watermark: the state is said once by its
-    // chip, coloured into the edge, and drawn on the art by the WebGL effect (or,
-    // with no WebGL, by the plain field below the content).
+    const down = kind === "down";
+    const chips = card.conditions && getConditionBadgesEnabled() ? card.conditions : null;
+    const folded = chips ? Math.max(0, chips.length - CONDITION_CHIP_MAX) : 0;
+
+    // The slab is a sheared plate with the disposition on its cut edge; the eye
+    // strip is the hero and runs on past the slab toward the screen edge. A
+    // state is said once by its tag, coloured into the edge, and drawn on the
+    // strip by the WebGL effect (or, with no WebGL, by the plain field).
     return `
-      <article class="${classes}" data-gluni-key="${escapeAttr(card.key)}" data-combatant-id="${card.id}" data-round-offset="${card.roundOffset}"${style}>
+      <article class="${classes}" data-gluni-key="${escapeAttr(card.key)}" data-combatant-id="${card.id}" data-round-offset="${card.roundOffset}" data-gluni-kind="${kind}" data-gluni-name="${nameFit(card.name)}"${style}>
         <div class="gluni-card-surface">
-        <div class="gluni-card-accent" aria-hidden="true"></div>
-        ${game.user.isGM ? this.renderGMVisibilityMarker(card) : ""}
+        <div class="gluni-card-slab" aria-hidden="true"></div>
+        <div class="gluni-card-strip-bed" aria-hidden="true"></div>
+        ${fxMode === "dread" ? `<canvas class="gluni-card-portrait-fx gluni-card-portrait-fx--dread" data-fx="dread" data-fx-intensity="${fxIntensity}" aria-hidden="true"></canvas>` : ""}
         ${card.adhoc && !card.mystery
           ? `<div class="gluni-card-adhoc-bg" aria-hidden="true"><i class="${escapeAttr(card.adhoc.icon)}"></i></div>`
           : `<div class="gluni-card-portrait-wrap">
               ${card.mystery
-                ? `<div class="gluni-card-mystery-mark" aria-hidden="true">?</div>`
+                ? `<div class="gluni-card-mystery-mark" aria-hidden="true"></div>`
                 : `<img class="gluni-card-portrait" src="${escapeAttr(card.portrait)}" alt="" decoding="async">`}
               <div class="gluni-card-glass" aria-hidden="true"></div>
+              ${card.defeated ? `<div class="gluni-card-strike" aria-hidden="true"></div>` : ""}
             </div>`}
-        ${card.delayed ? `<div class="gluni-card-delayed-bg" aria-hidden="true"></div>` : ""}
         ${card.dying && fxMode !== "dying" && fxMode !== "scramble" ? `<div class="gluni-card-dying-bg" aria-hidden="true"></div>` : ""}
         ${card.guardBroken && fxMode !== "break" && fxMode !== "scramble" ? `<div class="gluni-card-guard-break-bg" aria-hidden="true"></div>` : ""}
-        ${fxMode ? `<canvas class="gluni-card-portrait-fx gluni-card-portrait-fx--${fxMode}" data-fx="${fxMode}" data-fx-intensity="${fxIntensity}" aria-hidden="true"></canvas>` : ""}
+        ${fxMode && fxMode !== "dread" ? `<canvas class="gluni-card-portrait-fx gluni-card-portrait-fx--${fxMode}" data-fx="${fxMode}" data-fx-intensity="${fxIntensity}" aria-hidden="true"></canvas>` : ""}
+        <div class="gluni-card-accent" aria-hidden="true"></div>
+        ${card.delayed ? `<div class="gluni-card-delayed-bg" aria-hidden="true"></div>` : ""}
         <div class="gluni-card-content">
-          <div class="gluni-card-kicker">
-            ${card.active ? `<span class="gluni-active-tag">${localize("GLUNI.Controls.Turn").toUpperCase()}</span>` : ""}
-            ${card.next ? `<span class="gluni-next-tag">${localize("GLUNI.TurnMarker.Next").toUpperCase()}</span>` : ""}
-            ${card.guardBroken ? `<span class="gluni-guard-break-tag">${localize("GLUNI.GuardBreak").toUpperCase()}</span>` : ""}
-            ${card.dying ? (card.dying.kind === "deathsaves"
-              ? `<span class="gluni-dying-tag${card.dying.stable ? " gluni-dying-tag--stable" : ""}">${(card.dying.stable ? localize("GLUNI.DeathSaves.Stable") : localize("GLUNI.DeathSaves.Label")).toUpperCase()}</span>`
-              : `<span class="gluni-dying-tag">${localize("GLUNI.Dying.Label").toUpperCase()} ${card.dying.value}</span>`) : ""}
-            ${card.adhoc ? `<span class="gluni-adhoc-tag">${escapeHTML(card.adhoc.label).toUpperCase()}</span>` : ""}
-            ${card.adhoc?.oneShot ? `<span class="gluni-adhoc-tag gluni-adhoc-tag--oneshot">${localize("GLUNI.AdHoc.OneShot").toUpperCase()} ${formatRound(card.adhoc.round)}</span>` : ""}
-            ${card.boss ? `<span class="gluni-boss-tag">${localize("GLVR.boss.cardTag")}</span>` : ""}
-            ${card.boss && card.bossTurn ? `<span class="gluni-boss-tag gluni-boss-tag--turn">${formatLocalized("GLVR.boss.turnBadge", { index: card.bossTurn.index, total: card.bossTurn.of })}</span>` : ""}
-            ${card.delayed ? `<span class="gluni-delayed-tag">${localize("GLUNI.Delayed").toUpperCase()}</span>` : ""}
+          <div class="gluni-card-medal gluni-card-medal--${medallionKind(card)}">${medallion(medallionKind(card))}</div>
+          <div class="gluni-card-body">
+            <h3>${escapeHTML(card.name)}</h3>
+            ${down ? `<span class="gluni-card-mini gluni-card-down">${escapeHTML(localize("GLUNI.Down"))}</span>` : renderCardStat(card)}
+            ${down ? "" : renderCardBars(card)}
           </div>
-          <h3>${escapeHTML(card.name)}</h3>
-          ${card.dying ? (card.dying.kind === "deathsaves" ? renderDeathSavePips(card.dying) : renderDyingPips(card.dying)) : ""}
-          ${card.breakGauge ? renderBreakGaugeBar(card.breakGauge) : ""}
         </div>
+        ${card.active ? `<div class="gluni-card-sheen" aria-hidden="true"></div><div class="gluni-card-flash" aria-hidden="true"></div>` : ""}
         <span class="gluni-initiative-badge">${formatInitiative(card.initiative)}</span>
-        ${card.active ? `<div class="gluni-card-sheen" aria-hidden="true"></div>` : ""}
+        <div class="gluni-card-kicker">
+          ${card.active ? `<span class="gluni-active-tag">${localize("GLUNI.Controls.Turn").toUpperCase()}</span>` : ""}
+          ${card.next ? `<span class="gluni-next-tag">${localize("GLUNI.TurnMarker.Next").toUpperCase()}</span>` : ""}
+          ${card.boss ? `<span class="gluni-boss-tag">${localize("GLVR.boss.cardTag")}</span>` : ""}
+          ${card.guardBroken ? `<span class="gluni-guard-break-tag">${localize("GLUNI.GuardBreak").toUpperCase()}</span>` : ""}
+          ${card.dying ? (card.dying.kind === "deathsaves"
+            ? `<span class="gluni-dying-tag${card.dying.stable ? " gluni-dying-tag--stable" : ""}">${(card.dying.stable ? localize("GLUNI.DeathSaves.Stable") : localize("GLUNI.DeathSaves.Label")).toUpperCase()}</span>`
+            : `<span class="gluni-dying-tag">${localize("GLUNI.Dying.Label").toUpperCase()} ${card.dying.value}</span>`) : ""}
+          ${card.adhoc ? `<span class="gluni-adhoc-tag">${escapeHTML(card.adhoc.label).toUpperCase()}</span>` : ""}
+          ${card.adhoc?.oneShot ? `<span class="gluni-adhoc-tag gluni-adhoc-tag--oneshot">${localize("GLUNI.AdHoc.OneShot").toUpperCase()} ${formatRound(card.adhoc.round)}</span>` : ""}
+          ${card.delayed ? `<span class="gluni-delayed-tag">${localize("GLUNI.Delayed").toUpperCase()}</span>` : ""}
+        </div>
+        ${card.active ? `<i class="gluni-card-slash" aria-hidden="true"></i><i class="gluni-card-slash gluni-card-slash--b" aria-hidden="true"></i>` : ""}
+        ${game.user.isGM ? this.renderGMVisibilityMarker(card) : ""}
         ${game.user.isGM ? this.renderGMControls(card) : ""}
         </div>
-        ${card.conditions && getConditionBadgesEnabled()
-          ? `<div class="gluni-card-condition-labels gluni-card-condition-labels--${getConditionBadgeLayout()}">${renderConditionLabels(card.conditions)}</div>`
+        ${chips
+          ? `<div class="gluni-card-condition-labels">${renderConditionLabels(chips.slice(0, CONDITION_CHIP_MAX))}${folded
+              ? `<span class="gluni-card-condition-label gluni-card-condition-label--more" title="${escapeAttr(formatLocalized("GLUNI.Conditions.More", { count: folded }))}">+${folded}</span>`
+              : ""}</div>`
           : ""}
       </article>
     `;
   }
 
+  // The turn controls ride the header, beside the round block and clear of the
+  // cards. A GM gets the wedge group; a player gets End Turn while their own
+  // character is up; everyone else sees the round block alone.
   renderFloatingTurnControls(view) {
     const activeCard = view.normal.find(item => item.type === "combatant" && item.active);
     if (!activeCard) return "";
@@ -2207,16 +2283,21 @@ export class GLUniverseInitiativeOverlay {
   }
 
   renderGMTurnControl() {
+    const previous = escapeAttr(localize("GLUNI.Controls.PreviousTurn"));
+    const next = escapeAttr(localize("GLUNI.Controls.NextTurn"));
+    const add = escapeAttr(localize("GLUNI.AdHoc.Add"));
     return `
-      <div class="gluni-turn-controls" aria-label="${localize("GLUNI.Controls.TurnControls")}">
-        <button type="button" data-action="previousTurn" title="${localize("GLUNI.Controls.PreviousTurn")}" aria-label="${localize("GLUNI.Controls.PreviousTurn")}">
-          <i class="fa-solid fa-chevron-up" aria-hidden="true"></i>
+      <div class="gluni-turn-controls" aria-label="${escapeAttr(localize("GLUNI.Controls.TurnControls"))}">
+        <button type="button" data-action="previousTurn" title="${previous}" aria-label="${previous}">
+          <i class="fa-solid fa-caret-left" aria-hidden="true"></i>
+          <span>${escapeHTML(localize("GLUNI.Controls.PrevShort")).toUpperCase()}</span>
         </button>
-        <button type="button" data-action="addAdhoc" title="${localize("GLUNI.AdHoc.Add")}" aria-label="${localize("GLUNI.AdHoc.Add")}">
+        <button class="gluni-turn-primary" type="button" data-action="nextTurn" title="${next}" aria-label="${next}">
+          <span>${escapeHTML(localize("GLUNI.Controls.EndTurnShort")).toUpperCase()}</span>
+          <i class="fa-solid fa-caret-right" aria-hidden="true"></i>
+        </button>
+        <button class="gluni-turn-add" type="button" data-action="addAdhoc" title="${add}" aria-label="${add}">
           <i class="fa-solid fa-plus" aria-hidden="true"></i>
-        </button>
-        <button type="button" data-action="nextTurn" title="${localize("GLUNI.Controls.NextTurn")}" aria-label="${localize("GLUNI.Controls.NextTurn")}">
-          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
         </button>
       </div>
     `;
@@ -2225,80 +2306,97 @@ export class GLUniverseInitiativeOverlay {
   renderEndTurnControl() {
     return `
       <button class="gluni-end-turn" type="button" data-action="endTurn" title="${localize("GLUNI.Controls.EndTurn")}" aria-label="${localize("GLUNI.Controls.EndTurn")}">
-        <span>${localize("GLUNI.Controls.EndTurn").toUpperCase()}</span>
-        <i class="fa-solid fa-forward-step" aria-hidden="true"></i>
+        <span>${localize("GLUNI.Controls.EndTurnShort").toUpperCase()}</span>
+        <i class="fa-solid fa-caret-right" aria-hidden="true"></i>
       </button>
     `;
   }
 
-  // Split in two so the turn change can take the measurement with the rest of
-  // its read pass and leave the write to its write pass. Measuring and writing
-  // together here put a style invalidation between the fresh markup and the
-  // move's own measurements, which cost the rail a second full layout on every
-  // turn — the controls sit on the active card, so this runs on exactly the
-  // renders that are already the most expensive.
+  // Delaying the creature whose turn it is arrives as two writes: its delayed
+  // flag, then the turn moving on. Rendered apart, the first is a rail with
+  // nobody's turn on it (the active card already in the dock, the next card not
+  // yet active) and the second a turn change from that wreck. The rail waits out
+  // the gap, so the two land as one move: the active card leaves through the
+  // edge and comes back in the dock, and the next card takes the turn. A turn
+  // that never follows (another module's delay) renders after DELAY_HOLD_MS.
+  holdForDelay(combat) {
+    const active = combat?.started ? combat.combatant : null;
+    // Only a delay that has just been set: a turn that lands on a creature
+    // already delayed (the order does not skip one) has nothing to wait for.
+    const pending = Boolean(active && this.lastMarkup && this.lastActiveId === active.id
+      && this.isDelayed(active) && !this.lastDelayedIds.has(active.id));
+    if (!pending) {
+      window.clearTimeout(this._delayHoldTimer);
+      this._delayHold = null;
+      return false;
+    }
+    const now = performance.now();
+    if (this._delayHold?.id !== active.id) {
+      this._delayHold = { id: active.id, until: now + DELAY_HOLD_MS };
+      window.clearTimeout(this._delayHoldTimer);
+      this._delayHoldTimer = window.setTimeout(() => this.render(), DELAY_HOLD_MS + 20);
+    }
+    return now < this._delayHold.until;
+  }
+
+  // The one measured pass for everything the rail places from the screen. Split
+  // in two so the turn change can take the measurement with the rest of its read
+  // pass and leave the write to its write pass: measuring and writing together
+  // put a style invalidation between the fresh markup and the move's own
+  // measurements, which cost the rail a second full layout on every turn.
   //
-  // The same pass places the side column of delayed cards. It belongs on the
-  // screen-edge side of the rail, but the rail sits 18px from that edge by
-  // default, so there the column was drawn entirely off screen. When it does not
-  // fit it moves inward, past the condition badges and the turn controls.
+  // What it measures is the fit. The rail is a column that grows with the
+  // encounter (a long order, a boss, the delayed dock under it), and a row that
+  // runs off the bottom of the screen is a combatant nobody can see. When the
+  // stack is taller than the room under it, the whole shell is scaled down to
+  // fit (`--gluni-fit`, multiplied into the interface scale), never below
+  // FIT_MIN, where the type would stop being readable.
   measureFloatingControls() {
     const shell = this.root?.querySelector(".gluni-shell");
     if (!shell) return null;
-    const activeCard = shell.querySelector(".gluni-rail .gluni-card--active");
-    const controls = shell.querySelector(".gluni-floating-turn-controls");
-    const section = this.root.classList.contains("gluni-initiative--delayed-side")
-      ? shell.querySelector(".gluni-delayed-section")
-      : null;
-    if (!(activeCard && controls) && !section) return null;
-
-    const shellRect = shell.getBoundingClientRect();
-    // Visual px per layout px: the interface scale sits on the shell's transform,
-    // and both custom properties written below are read in layout px.
-    const k = shell.offsetWidth && shellRect.width ? shellRect.width / shell.offsetWidth : 1;
-    const right = this.root.classList.contains("gluni-initiative--right");
-    // How far an element reaches past the rail's inner edge, in layout px.
-    const reachOf = (node) => {
-      const rect = node?.getBoundingClientRect();
-      if (!rect?.width) return 0;
-      return Math.max(0, (right ? shellRect.left - rect.left : rect.right - shellRect.right) / k);
-    };
-    const measurement = { shell, top: null, inset: null, side: null };
-    let controlsReach = 0;
-    if (activeCard && controls) {
-      const cardRect = activeCard.getBoundingClientRect();
-      measurement.top = Math.max(0, Math.round((cardRect.top - shellRect.top) / k + 32));
-      // The active card's condition badges stand in the same column as the turn
-      // controls, so the controls step out past them rather than covering one.
-      const badges = reachOf(activeCard.querySelector(".gluni-card-condition-labels"));
-      measurement.inset = badges ? Math.ceil(badges) : 0;
-      controlsReach = CONTROL_SIDE_GAP + measurement.inset + controls.offsetWidth;
-    }
-    if (section) {
-      const viewport = window.innerWidth || document.documentElement.clientWidth || 0;
-      const need = (section.offsetWidth + DELAYED_SIDE_GAP) * k;
-      const room = right ? viewport - shellRect.right : shellRect.left;
-      if (room >= need) {
-        measurement.side = { inner: false, offset: 0 };
-      } else {
-        let reach = controlsReach;
-        for (const node of shell.querySelectorAll(".gluni-rail .gluni-card-condition-labels")) {
-          reach = Math.max(reach, reachOf(node));
-        }
-        measurement.side = { inner: true, offset: Math.ceil(reach) };
-      }
-    }
-    return measurement;
+    const viewport = window.innerHeight || document.documentElement.clientHeight || 0;
+    const natural = shell.offsetHeight;
+    if (!viewport || !natural) return null;
+    const rect = shell.getBoundingClientRect();
+    // The fit this shell is drawn at, read off the shell itself: a render builds
+    // a new shell with none, so a remembered value would be divided out of a
+    // height it never scaled, and the fit would shrink again on every render.
+    const applied = Number.parseFloat(shell.style.getPropertyValue("--gluni-fit")) || 1;
+    // Visual px per layout px with the fit taken back out: the interface scale.
+    const ui = rect.height ? rect.height / natural / applied : 1;
+    const room = viewport - rect.top - FIT_MARGIN;
+    const fit = clamp(room / (natural * ui), FIT_MIN, 1);
+    return { shell, fit: Math.round(fit * 1000) / 1000 };
   }
 
   applyFloatingControls(measurement) {
     if (!measurement) return;
-    const { shell, top, inset, side } = measurement;
-    if (top !== null) shell.style.setProperty("--gluni-control-top", `${top}px`);
-    if (inset !== null) shell.style.setProperty("--gluni-control-inset", `${inset}px`);
-    if (side) {
-      shell.classList.toggle("gluni-shell--delayed-inner", side.inner);
-      shell.style.setProperty("--gluni-delayed-offset", `${side.offset}px`);
+    const { shell, fit } = measurement;
+    if (fit < 1) shell.style.setProperty("--gluni-fit", String(fit));
+    else shell.style.removeProperty("--gluni-fit");
+  }
+
+  // The round block rolls its number and takes one paper wipe when the round
+  // turns. Added to the node rather than written into the markup, so the next
+  // render (which is a rebuild) does not replay it.
+  playRoundTurn(previous, round) {
+    if (!Number.isFinite(previous) || !Number.isFinite(round) || round === previous) return;
+    const chip = this.root?.querySelector(".gluni-round-chip");
+    const roll = chip?.querySelector(".gluni-round-chip-roll");
+    if (!chip || !roll) return;
+    roll.dataset.prev = formatRound(previous);
+    chip.classList.add(round > previous ? "gluni-round-chip--turned" : "gluni-round-chip--turned-back");
+  }
+
+  // A creature that just went down: one paper cut is struck across its eyes and
+  // the strip drains. The class is the only state; the sheet owns the beat.
+  playDownStrikes(ids = []) {
+    if (!ids.length || !this.root) return;
+    for (const id of ids) {
+      const card = this.root.querySelector(`.gluni-card--defeated[data-combatant-id="${escapeCSSIdentifier(id)}"]`);
+      if (!card) continue;
+      card.classList.add("gluni-card--down-entering");
+      window.setTimeout(() => card.classList.remove("gluni-card--down-entering"), animMs(640));
     }
   }
 
@@ -2348,6 +2446,9 @@ export class GLUniverseInitiativeOverlay {
     `;
   }
 
+  // Delayed combatants dock under the stack, behind one rule in the deferred
+  // hue. Each card carries its own DELAYED tag, so the heading is the rule and
+  // a name for assistive tech.
   renderDelayedSection(delayedCards) {
     if (!delayedCards.length) return "";
 
@@ -2355,7 +2456,7 @@ export class GLUniverseInitiativeOverlay {
       <section class="gluni-delayed-section">
         <div class="gluni-delayed-heading">
           <span class="gluni-delayed-tick" aria-hidden="true"></span>
-          <span>&mdash; ${localize("GLUNI.Delayed").toUpperCase()}</span>
+          <span class="gluni-sr-only">${localize("GLUNI.Delayed")}</span>
         </div>
         <div class="gluni-delayed-list">
           ${delayedCards.map(card => this.renderCombatantCard(card)).join("")}
@@ -2376,10 +2477,12 @@ export class GLUniverseInitiativeOverlay {
   //  - the surface (the painted frame) is lifted out of flow and its real
   //    width, height and offset travel from the old box to the new one, so the
   //    content inside it re-lays out every frame rather than being stretched;
-  //  - the portrait is never scaled with the frame. Its crop, zoom and the
-  //    overhang above the frame (`--gluni-card-overflow`) are their own tweens,
-  //    so the art grows and rises out of the frame on its own path;
-  //  - type sizes tween as font sizes, which keeps the text sharp.
+  //  - the eye strip is never scaled with the frame. Its crop and zoom are
+  //    their own variables (`--gluni-portrait-x/-y/-scale`), so the band opens
+  //    from brow-to-nose to brow-to-mouth on its own clock;
+  //  - the lengths inside the slab (medallion, strip, pads, the numeral's
+  //    overhang: GEOMETRY_VARS) tween as lengths, and type as font sizes, which
+  //    keeps both sharp.
   //
   // Snapshots are visual (post-transform) rects, so a render that lands while a
   // move is still in flight picks up from wherever each layer currently is.
@@ -2396,15 +2499,19 @@ export class GLUniverseInitiativeOverlay {
   }
 
   animateTurnChange(snapshots, options = {}) {
-    const duration = motionDuration(MAGIC_MOVE_MS, this.root);
-    // Motion tier "none": the new layout is already the answer. Priming the old
-    // one first would only paint it for a frame.
-    if (duration <= 0) return;
     // Resolved here, with the rest of the read pass: motionDuration() resolves
     // `--gl-motion-scale` off the cascade, so one called from inside the write
-    // pass is another forced style recalculation. These two never vary per card.
-    const enterMs = motionDuration(MAGIC_ENTER_MS, this.root);
-    const rejoinMs = motionDuration(MAGIC_LEAVE_MS * 0.8, this.root);
+    // pass is another forced style recalculation. Every beat is this one scale.
+    const unit = motionDuration(1000, this.root) / 1000;
+    // Motion tier "none": the new layout is already the answer. Priming the old
+    // one first would only paint it for a frame.
+    if (unit <= 0) return;
+    const ms = value => value * unit;
+    // A turn change plays the beat list (TURN_BEATS). A render that lands on a
+    // live move, and a reflow (a creature going down), carry every layer from
+    // where it is to where it belongs with no beats of their own.
+    const beats = options.beats !== false;
+    const reflow = Boolean(options.reflow);
     const items = Array.from(this.root.querySelectorAll("[data-gluni-key]"));
     const roundDelta = Number(options.roundDelta) || 0;
     const enterItems = [];
@@ -2443,14 +2550,16 @@ export class GLUniverseInitiativeOverlay {
     }
 
     // When the turn advances, the card whose turn just ended does not slide
-    // down the rail: it leaves through the screen edge and comes back in at the
-    // bottom, the way a played card goes to the back of the queue. Stepping the
-    // turn back only moves it down a slot, so it morphs like any other card.
+    // down the rail: it leaves through the screen edge at its active size and
+    // comes back in at its new slot, the way a played card goes to the back of
+    // the queue. Stepping the turn back only moves it down a slot, so it morphs
+    // like any other card.
     const sendsActiveAround = options.turnAdvanced !== false;
     const exiting = [];
     const rejoining = new Set();
     // Read pass. Every measurement happens before the first write so the move
     // costs one layout rather than one per card.
+    const slotOf = new Map(items.map((item, index) => [item, index]));
     for (const [item, from] of pairs) {
       if (sendsActiveAround && from.active && from.node && !item.classList.contains("gluni-card--active")) {
         exiting.push(from);
@@ -2490,14 +2599,14 @@ export class GLUniverseInitiativeOverlay {
     // Write pass, in two halves: every card primes its start state, and only
     // then does anything queue a tween. Building a tween is not a pure write —
     // anime.js reads the target's current value to pick up its unit, and for a
-    // custom property (`--gluni-flip-x`, `--gluni-card-overflow`, the portrait
-    // vars) an inline value is invisible through `element.style[prop]`, so it
-    // has to go to the cascade for it. Priming between two of those reads
+    // custom property (`--gluni-flip-x`, the strip and medallion lengths, the
+    // portrait vars) an inline value is invisible through `element.style[prop]`,
+    // so it has to go to the cascade for it. Priming between two of those reads
     // dirties style and the next read pays for a full recalculation of the
     // document. Interleaved, that is one recalculation per animated custom
     // property — the cost that made a turn change hitch, and it grows with the
     // number of cards on the rail. Batched, the whole move pays for one.
-    for (const plan of plans) settles.push(primeMagicMove(plan));
+    for (const plan of plans) settles.push(primeMagicMove(plan, { beats }));
 
     for (const { item, offset } of entries) {
       settles.push({
@@ -2512,18 +2621,39 @@ export class GLUniverseInitiativeOverlay {
       item.style.setProperty("--gluni-flip-x", `${offset}px`);
     }
 
-    for (const plan of plans) tweenMagicMove(timeline, plan, duration);
+    // When the last card travelling between slots has all but left the one it
+    // came from. A card coming in from the edge is bound for a slot one of them
+    // is still standing in, so it sets off no earlier than this.
+    let slotsClear = 0;
+    for (const plan of plans) {
+      const taking = plan.entering && beats;
+      const start = reflow ? ms(TURN_BEATS.reflow)
+        : !beats ? 0
+        : taking ? ms(TURN_BEATS.grow)
+        : ms(TURN_BEATS.slots + Math.min(slotOf.get(plan.item) ?? 0, 12) * TURN_BEATS.slotStep);
+      if (!taking) slotsClear = Math.max(slotsClear, start + ms(BEAT.swift) * SLOT_CLEAR);
+      tweenMagicMove(timeline, plan, {
+        start,
+        length: ms(BEAT.swift),
+        ease: CUT_EASE.sharp,
+        // The eye crop opens on its own clock, after the frame has set off.
+        crop: taking ? { start: ms(TURN_BEATS.crop), length: ms(BEAT.move), ease: CUT_EASE.ease } : null,
+        chrome: taking ? ms(TURN_BEATS.rule) : null,
+        flash: taking ? ms(TURN_BEATS.flash) : null,
+        ms
+      });
+    }
 
     let newcomer = 0;
     for (const { item, offset } of entries) {
       // In from the nearest screen edge, parked off screen until its turn to
       // move. The card that just acted waits until it has cleared the screen.
-      const start = rejoining.has(item)
-        ? rejoinMs
-        : duration * 0.3 + motionDuration(Math.min(newcomer++, 6) * 50, this.root);
+      const start = Math.max(slotsClear, rejoining.has(item)
+        ? ms(TURN_BEATS.rejoin)
+        : ms(TURN_BEATS.arrive + Math.min(newcomer++, 6) * BEAT.flash));
       timeline.add(item, {
         "--gluni-flip-x": [`${offset}px`, "0px"],
-        duration: enterMs, ease: MAGIC_ARRIVE_EASE
+        duration: ms(BEAT.move), ease: CUT_EASE.ease
       }, start);
     }
 
@@ -2606,10 +2736,12 @@ export class GLUniverseInitiativeOverlay {
    */
   playArrival(cards = [], { late = false } = {}) {
     if (!this.root) return 0;
-    const duration = motionDuration(ARRIVAL_MOVE_MS, this.root);
-    if (duration <= 0) return 0;
-    const enterMs = motionDuration(MAGIC_ENTER_MS, this.root);
-    const step = motionDuration(ARRIVAL_STAGGER_MS, this.root);
+    const unit = motionDuration(1000, this.root) / 1000;
+    if (unit <= 0) return 0;
+    const ms = value => value * unit;
+    const duration = ms(ARRIVAL_MOVE_MS);
+    const enterMs = ms(BEAT.move);
+    const step = ms(ARRIVAL_STAGGER_MS);
 
     const rects = new Map();
     const listed = new Set(cards.map(card => card?.combatantId).filter(Boolean));
@@ -2673,11 +2805,18 @@ export class GLUniverseInitiativeOverlay {
       item.style.opacity = "0";
     }
 
-    plans.forEach((plan, index) => tweenMagicMove(timeline, plan, duration, Math.min(index, 8) * step));
+    plans.forEach((plan, index) => {
+      const start = Math.min(index, 8) * step;
+      // The active card's chrome draws in as its frame lands.
+      tweenMagicMove(timeline, plan, {
+        start, length: duration, ease: MAGIC_EASE,
+        chrome: plan.entering ? start + duration * 0.78 : null, ms
+      });
+    });
     entries.forEach(({ item, offset }, index) => {
       timeline.add(item, {
         "--gluni-flip-x": [`${offset}px`, "0px"], opacity: [0, 1],
-        duration: enterMs, ease: MAGIC_ARRIVE_EASE
+        duration: enterMs, ease: CUT_EASE.ease
       }, duration * 0.35 + Math.min(plans.length + index, 10) * step);
     });
 
@@ -2702,7 +2841,12 @@ export class GLUniverseInitiativeOverlay {
     // it, and this runs at the end of the move's write pass where the next read
     // would then have to flush them.
     this._collectLayers.add(layer);
-    const leaveMs = motionDuration(MAGIC_LEAVE_MS, this.root);
+    const unit = motionDuration(1000, this.root) / 1000;
+    // Out in a quick, not a brisk: the card taking the turn rises into this
+    // card's slot from 70 ms, and an exit that lasted the approved 260 left
+    // the two crossing at ~240 ms with both numerals on screen.
+    const leaveMs = BEAT.quick * unit;
+    const retractMs = BEAT.tap * unit;
     const timeline = createTimeline({ autoplay: false, onComplete: () => {
       timeline.revert();
       this._collectMotion.forget(timeline);
@@ -2731,6 +2875,17 @@ export class GLUniverseInitiativeOverlay {
         x: [0, edgeExitDistance(box, edge)],
         duration: leaveMs, ease: MAGIC_DEPART_EASE
       }, 0);
+      // The card that held the turn takes its chrome back as it goes: the TURN
+      // tag, the top rule, the slashes and the chips retract before it is out.
+      if (snapshot.active) {
+        for (const spec of MAGIC_ACTIVE_CHROME) {
+          for (const node of clone.querySelectorAll(spec.selector)) {
+            timeline.add(node, { [spec.prop]: ["1", "0"], duration: retractMs, ease: CUT_EASE.exit }, 0);
+          }
+        }
+        const chips = clone.querySelector(":scope > .gluni-card-condition-labels");
+        if (chips) timeline.add(chips, { opacity: [1, 0], duration: retractMs, ease: CUT_EASE.exit }, 0);
+      }
     }
     mountOnBody(layer);
     // Held for the preview harness, alongside the rail's own timeline.
@@ -2941,7 +3096,9 @@ export class GLUniverseInitiativeOverlay {
     if (action === "delay") {
       const edge = game.settings.get(MODULE_ID, SETTINGS.edge) || "right";
       const cardEl = this.root?.querySelector(`.gluni-card[data-combatant-id="${escapeCSSIdentifier(combatant.id)}"]`);
-      if (cardEl) {
+      // The card whose turn it is leaves through the screen edge with the turn
+      // change (holdForDelay); a flash ghost laid over it is a second copy.
+      if (cardEl && !cardEl.classList.contains("gluni-card--active")) {
         this.createStatusFlashGhost(cardEl, localize("GLUNI.Delayed").toUpperCase(), "delay", edge);
       }
       this.pendingSlideInIds.add(combatant.id);
@@ -3942,8 +4099,10 @@ export class GLUniverseInitiativeOverlay {
     const menuRect = menu.getBoundingClientRect();
     const left = clamp(event.clientX, 6, window.innerWidth - menuRect.width - 6);
     const top = clamp(event.clientY, 6, window.innerHeight - menuRect.height - 6);
-    menu.style.left = `${Math.round(left)}px`;
-    menu.style.top = `${Math.round(top)}px`;
+    // the menu is zoomed by the Interface Scale: its insets are its own pixels
+    const z = cssZoom(menu);
+    menu.style.left = `${Math.round(left / z)}px`;
+    menu.style.top = `${Math.round(top / z)}px`;
 
     const input = menu.querySelector("input[name='initiative']");
     const applyValue = async value => {
@@ -4053,14 +4212,83 @@ export class GLUniverseInitiativeOverlay {
     this.broadcastRefresh();
   }
 
+  // Where a rail nobody has dragged sits. Two things share its default corners
+  // and are measured rather than assumed: Foundry's scene controls on the left
+  // edge (the eye strips ran under them), and the Resource Trackers dock, which
+  // by default hangs in the top right corner over the round block. The rail
+  // steps inside the first and drops under the second. Cached, because reading
+  // it is a layout: refit() drops the cache when the window or the dock changes.
+  measurePlacement(edge) {
+    if (this._placement?.edge === edge) return this._placement;
+    let top = RAIL_TOP;
+    let inset = STRIP_BLEED;
+    const viewportW = window.innerWidth || document.documentElement.clientWidth || 0;
+    const viewportH = window.innerHeight || document.documentElement.clientHeight || 0;
+    const width = this.root?.offsetWidth || CARD_BOX.active.w;
+    if (edge === "left") {
+      const controls = document.getElementById("scene-controls")?.getBoundingClientRect();
+      if (controls?.width && controls.left < inset + width) inset = Math.max(inset, Math.round(controls.right) + STRIP_BLEED);
+    }
+    const dockNode = document.getElementById(TRACKERS_DOCK_ID);
+    this.watchDock(dockNode);
+    const dock = dockNode?.getBoundingClientRect();
+    if (dock?.height && viewportW) {
+      // The rail's column, with the header controls' overhang on the inner side.
+      const left = edge === "left" ? 0 : viewportW - inset - width - HEADER_REACH;
+      const right = edge === "left" ? inset + width + HEADER_REACH : viewportW;
+      const beside = dock.right > left && dock.left < right;
+      const across = dock.bottom > top - PLACE_GAP && dock.top < top + HEADER_BAND;
+      // A dock so tall the rail would start below the middle keeps the overlap:
+      // a rail with no room is worse than a covered round block.
+      if (beside && across) top = Math.max(top, Math.min(Math.round(dock.bottom) + PLACE_GAP, Math.round(viewportH * PLACE_TOP_MAX)));
+    }
+    this._placement = { edge, top, inset };
+    return this._placement;
+  }
+
+  // The dock grows with its trackers and is dragged by its head; both move the
+  // room the rail has. Observed once per dock element.
+  watchDock(node) {
+    if (node === (this._dock ?? null)) return;
+    this._dockResize?.disconnect();
+    this._dockMoves?.disconnect();
+    this._dockResize = this._dockMoves = null;
+    this._dock = node ?? null;
+    if (!node || typeof ResizeObserver !== "function") return;
+    this._dockResize = new ResizeObserver(() => this.refitSoon());
+    this._dockResize.observe(node);
+    this._dockMoves = new MutationObserver(() => this.refitSoon());
+    this._dockMoves.observe(node, { attributes: true, attributeFilter: ["style"] });
+  }
+
+  // The window changed size, or the dock moved or grew: the rail is placed and
+  // fitted again from the markup it already has. One pass a frame.
+  refitSoon() {
+    if (this._refitFrame) return;
+    this._refitFrame = requestAnimationFrame(() => {
+      this._refitFrame = null;
+      this.refit();
+    });
+  }
+
+  refit() {
+    this._placement = null;
+    if (!this.root || !this.lastMarkup) return;
+    this.applyPosition(game.settings.get(MODULE_ID, SETTINGS.edge) || "right");
+    this.applyFloatingControls(this.measureFloatingControls());
+  }
+
   applyPosition(edge) {
     const position = game.settings.get(MODULE_ID, SETTINGS.position) ?? {};
     const hasCustomX = Number.isFinite(position.x);
-    const y = Number.isFinite(position.y) ? position.y : 120;
+    const place = this.measurePlacement(edge);
+    // A drag saves both axes; the setting's default carries a top and no x. So a
+    // rail with no x has never been dragged, and takes the measured top.
+    const y = hasCustomX && Number.isFinite(position.y) ? position.y : place.top;
     const next = {
       top: `${y}px`,
-      left: hasCustomX || edge === "left" ? `${hasCustomX ? position.x : 18}px` : "",
-      right: hasCustomX || edge === "left" ? "auto" : "18px"
+      left: hasCustomX || edge === "left" ? `${hasCustomX ? position.x : place.inset}px` : "",
+      right: hasCustomX || edge === "left" ? "auto" : `${place.inset}px`
     };
 
     if (
@@ -4373,7 +4601,7 @@ export class GLUniverseInitiativeOverlay {
       if (this.lastDelayedIds.has(id)) continue;
       if (this.statusAnimationRecentlyQueued(id, "delay")) continue;
       const cardEl = this.root?.querySelector(`.gluni-card[data-combatant-id="${escapeCSSIdentifier(id)}"]`);
-      if (cardEl) {
+      if (cardEl && !cardEl.classList.contains("gluni-card--active")) {
         this.createStatusFlashGhost(cardEl, localize("GLUNI.Delayed").toUpperCase(), "delay", edge);
       }
       this.pendingSlideInIds.add(id);
@@ -4426,29 +4654,77 @@ export class GLUniverseInitiativeOverlay {
 
 // ---- Magic move helpers (see GLUniverseInitiativeOverlay#animateTurnChange) ----
 
-// Stylesheet milliseconds; motionDuration() applies the motion tier.
-const MAGIC_MOVE_MS = 660;
-const MAGIC_ENTER_MS = 560;
-const MAGIC_LEAVE_MS = 380;
+// The motion scale, in stylesheet milliseconds (styles/gl-tokens.css --gl-d-*).
+// A canvas cannot read a custom property and neither can a timeline, so the
+// scale is mirrored here; motionDuration() applies the motion tier.
+const BEAT = Object.freeze({ flash: 70, tap: 120, quick: 180, brisk: 260, swift: 340, move: 420 });
+// The four curves the move speaks (--gl-ease, --gl-snap, --gl-exit, --gl-ease-sharp).
+const CUT_EASE = Object.freeze({
+  ease: cubicBezier(0.16, 1, 0.3, 1),
+  snap: cubicBezier(0.2, 1.35, 0.22, 1),
+  exit: cubicBezier(0.55, 0, 0.84, 0),
+  sharp: cubicBezier(0.7, 0, 0.1, 1)
+});
+// A card leaving through the screen edge. --gl-exit holds still for its first
+// third, which read as nothing happening when the turn was pressed; this sets
+// off at once and still leaves at speed.
+const MAGIC_DEPART_EASE = cubicBezier(0.4, 0, 0.9, 0.5);
+// A cinematic arrival crosses the screen: eased at both ends, a short soft
+// departure and a long settle.
+const MAGIC_EASE = cubicBezier(0.45, 0, 0.12, 1);
+
+/**
+ * The turn change, as a cue list: stylesheet ms from the moment the turn is
+ * pressed. Every duration is a row of BEAT.
+ *
+ *   0    the old card's TURN tag, top rule, slashes and chips retract (tap)
+ *   0    the old card leaves through the screen edge at its active size (quick)
+ *   0    paper flash on the card taking the turn, 0.55 to 0 (brisk)
+ *   70   that card grows: offset, width, height, numeral, name, HP, medallion
+ *        and strip, as real lengths and font sizes (swift, sharp)
+ *   70   every other row travels to its slot, 14 ms a slot (swift, sharp)
+ *   150  the eye crop opens, on its own variables (move)
+ *   330  the paper top rule draws (quick); the old card re-enters at its new
+ *        slot from the edge (move)
+ *   380  the TURN tag wipes in along the cut, with the move's one overshoot
+ *   430, 500  the two slashes; 500 the condition chips drop
+ */
+const TURN_BEATS = Object.freeze({
+  flash: 0, grow: 70, slots: 70, slotStep: 14, crop: 150,
+  rule: 330, rejoin: 330, tag: 50, slashA: 100, slashB: 170, chips: 170,
+  arrive: 120, reflow: 180
+});
 // Longest a non-turn-change render waits for a live move before it re-plans it
-// instead (see holdRenderForMove). A default move lands in ~1.1s.
+// instead (see holdRenderForMove). A default move lands in ~0.75s.
 const MOVE_HOLD_MAX_MS = 1500;
-// Screen-edge exits accelerate away; entries arrive fast and settle.
-const MAGIC_DEPART_EASE = cubicBezier(0.55, 0, 0.9, 0.4);
-const MAGIC_ARRIVE_EASE = cubicBezier(0.1, 0.6, 0.2, 1);
-// A cinematic arrival crosses the screen, so it is given a little longer than a
-// turn change, and each card sets off a beat after the one above it.
+// How far through its move (BEAT.swift on the sharp curve, which does most of
+// its travel in the middle) a card has cleared the slot it is leaving.
+const SLOT_CLEAR = 0.7;
+// A cinematic arrival crosses the screen, so it is given longer than a turn
+// change, and each card sets off a beat after the one above it.
 const ARRIVAL_MOVE_MS = 820;
 const ARRIVAL_STAGGER_MS = 55;
 // The intro shows its art wider than the rail crops it; the crop settles in.
 const ARRIVAL_PORTRAIT_ZOOM = 0.88;
-// Clearance past the screen edge, so a card's glow is gone too.
+// Clearance past the screen edge, so a card's shadow is gone too.
 const EDGE_CLEARANCE = 24;
-// The gap between the rail and the side column of delayed cards
-// (styles/initiative.css states the same 8px).
-const DELAYED_SIDE_GAP = 8;
-// Matches the 6px the stylesheet leaves between the rail and its turn controls.
-const CONTROL_SIDE_GAP = 6;
+// The fit (measureFloatingControls): room kept under the rail, and the smallest
+// the rail is ever scaled to stay on screen.
+const FIT_MARGIN = 8;
+const FIT_MIN = 0.6;
+// Placement (measurePlacement): the default top, the header's band under it,
+// how far the header's controls reach past the column on the inner side, the
+// gap kept under the trackers dock, and the lowest the dock may push the rail
+// (a share of the viewport height).
+const RAIL_TOP = 120;
+const HEADER_BAND = 66;
+const HEADER_REACH = 120;
+const PLACE_GAP = 10;
+const PLACE_TOP_MAX = 0.45;
+const TRACKERS_DOCK_ID = "glct-tracker-hud";
+// Longest the rail waits, on a delayed active combatant, for the turn change
+// that follows it (holdForDelay).
+const DELAY_HOLD_MS = 700;
 
 function nearestEdge(rect, fallback) {
   const width = window.innerWidth || document.documentElement.clientWidth || 0;
@@ -4456,13 +4732,17 @@ function nearestEdge(rect, fallback) {
   return rect.left + rect.width / 2 < width / 2 ? "left" : "right";
 }
 
-// Visual px to leave the viewport from where the card is, through the nearer side.
+// Visual px to leave the viewport from where the card is, through the nearer
+// side. A card's numeral overhangs its slab on the inner side, so the travel
+// carries that too (NUMERAL_REACH) or the last digit is left on the screen.
 function edgeExitDistance(rect, fallback = "right") {
   const width = window.innerWidth || document.documentElement.clientWidth || 0;
   return nearestEdge(rect, fallback) === "left"
-    ? -(rect.right + EDGE_CLEARANCE)
-    : (width - rect.left + EDGE_CLEARANCE);
+    ? -(rect.right + NUMERAL_REACH + EDGE_CLEARANCE)
+    : (width - rect.left + NUMERAL_REACH + EDGE_CLEARANCE);
 }
+// The widest numeral overhang (the active card's), in CSS px.
+const NUMERAL_REACH = 48;
 
 // Layout px (for --gluni-flip-x) that park a card just past the nearer edge.
 function edgeEntryOffset(item) {
@@ -4470,22 +4750,29 @@ function edgeEntryOffset(item) {
   const k = item.offsetWidth && rect.width ? rect.width / item.offsetWidth : 1;
   return edgeExitDistance(rect) / k;
 }
-// Eased at both ends, but not symmetrically: a short, soft departure and a long
-// arrival. The frame is seen to set off and then to settle, which is what makes
-// a resize read as the layout moving rather than two states swapping.
-const MAGIC_EASE = cubicBezier(0.45, 0, 0.12, 1);
 
 // Type that changes size between the resting and active card. Tweened as a
 // real font size, never as a transform, so it stays crisp and re-flows.
 const MAGIC_FONT_PARTS = [
   ".gluni-card-content h3",
   ".gluni-initiative-badge",
-  ".gluni-card-mystery-mark"
+  ".gluni-card-hp"
 ];
 
-// Chrome only the active card carries. It fades in once the frame is on its
-// way, instead of already being there when the move starts.
-const MAGIC_ACTIVE_CHROME = [".gluni-active-tag"];
+// Chrome only the active card carries. Each draws in on its own beat once the
+// frame has landed, instead of already being there when the move starts. The
+// custom property is the node's own (the sheet reads it with a resting
+// fallback), so tweening it restyles one element.
+const MAGIC_ACTIVE_CHROME = [
+  { selector: ".gluni-card-sheen", prop: "--gluni-draw", beat: "rule", length: "quick", ease: "ease" },
+  { selector: ".gluni-active-tag", prop: "--gluni-draw", beat: "tag", length: "quick", ease: "ease", slide: true },
+  { selector: ".gluni-card-slash:not(.gluni-card-slash--b)", prop: "--gluni-draw", beat: "slashA", length: "quick", ease: "ease" },
+  { selector: ".gluni-card-slash--b", prop: "--gluni-draw", beat: "slashB", length: "quick", ease: "ease" }
+];
+// How far the TURN tag slides along the cut as it wipes in (px).
+const TAG_SLIDE = 14;
+// How far the condition chips drop into place (px).
+const CHIP_DROP = 6;
 
 // The mask pair always resolves (auto frames set it, others inherit the crop point), and must
 // travel with the art or an auto-framed boss's mask snaps ahead of its portrait.
@@ -4494,6 +4781,14 @@ const PORTRAIT_VARS = ["--gluni-portrait-x", "--gluni-portrait-y", "--gluni-port
 // state the same values, so they read them from one place.
 const PORTRAIT_UNITS = ["%", "%", "", "%", "%"];
 
+// The lengths inside a slab that differ between card states: the numeral's
+// overhang, the pad before the medallion, the medallion, the eye strip, the
+// body's top pad, the bar and the tone edge. The sheet states each as a plain
+// px value per state (styles/initiative.css), and the move tweens them inline
+// on the card, so the medallion and the strip grow as lengths rather than
+// snapping when the frame does.
+const GEOMETRY_VARS = ["--gluni-numx", "--gluni-pad", "--gluni-med", "--gluni-strip", "--gluni-bpt", "--gluni-barh", "--gluni-edge"];
+
 function readCssNumber(style, name) {
   const value = parseFloat(style.getPropertyValue(name));
   return Number.isFinite(value) ? value : null;
@@ -4501,6 +4796,11 @@ function readCssNumber(style, name) {
 
 function readPortraitVars(style) {
   const values = PORTRAIT_VARS.map(name => readCssNumber(style, name));
+  return values.every(value => value !== null) ? values : null;
+}
+
+function readGeometryVars(style) {
+  const values = GEOMETRY_VARS.map(name => readCssNumber(style, name));
   return values.every(value => value !== null) ? values : null;
 }
 
@@ -4521,8 +4821,8 @@ function captureMagicSnapshot(item) {
     surface: surface?.getBoundingClientRect() ?? null,
     labels: item.querySelector(":scope > .gluni-card-condition-labels")?.getBoundingClientRect() ?? null,
     active: item.classList.contains("gluni-card--active"),
-    overflow: readCssNumber(style, "--gluni-card-overflow") ?? 0,
     portrait: readPortraitVars(style),
+    geometry: readGeometryVars(style),
     fonts
   };
 }
@@ -4530,8 +4830,8 @@ function captureMagicSnapshot(item) {
 const near = (a, b, epsilon) => Math.abs(a - b) < epsilon;
 
 // A snapshot of a card that "was" at a screen rect the intro handed over, so
-// planMagicMove can treat the arrival exactly like a turn change. Type starts in
-// proportion to the rect, the art starts inside the frame (no overhang) and a
+// planMagicMove can treat the arrival exactly like a turn change. Type and the
+// lengths inside the slab start in proportion to the rect, the art starts a
 // touch wider in its crop, and nothing was active.
 function arrivalSnapshot(item, rect) {
   const surface = item.querySelector(":scope > .gluni-card-surface");
@@ -4544,17 +4844,18 @@ function arrivalSnapshot(item, rect) {
       if (Number.isFinite(size)) fonts[selector] = size * ratio;
     }
   }
-  const portrait = readPortraitVars(getComputedStyle(item));
+  const style = getComputedStyle(item);
+  const portrait = readPortraitVars(style);
   if (portrait) portrait[2] *= ARRIVAL_PORTRAIT_ZOOM;
   const box = { left: rect.left, top: rect.top, width: rect.width, height: rect.height, right: rect.left + rect.width, bottom: rect.top + rect.height };
-  return { node: null, combatantId: item.dataset.combatantId ?? null, rect: box, surface: box, labels: null, active: false, overflow: 0, portrait, fonts };
+  return { node: null, combatantId: item.dataset.combatantId ?? null, rect: box, surface: box, labels: null, active: false, portrait, geometry: readGeometryVars(style), fonts };
 }
 
 // Read-only: everything a move needs, measured against the new layout.
 function planMagicMove(item, from) {
   const to = item.getBoundingClientRect();
-  // Visual px per layout px — the UI-scale setting and the active card's own
-  // scale both sit on the transform chain above the surface.
+  // Visual px per layout px — the UI-scale setting and the rail's fit both sit
+  // on the transform chain above the surface.
   const k = item.offsetWidth && to.width ? to.width / item.offsetWidth : 1;
   const surface = item.querySelector(":scope > .gluni-card-surface");
 
@@ -4585,12 +4886,14 @@ function planMagicMove(item, from) {
   };
 
   const style = getComputedStyle(item);
-  const overflow = readCssNumber(style, "--gluni-card-overflow") ?? 0;
-  if (!near(overflow, from.overflow, 0.5)) plan.overflow = [from.overflow, overflow];
-
   const portrait = readPortraitVars(style);
   if (portrait && from.portrait && portrait.some((value, i) => !near(value, from.portrait[i], 0.01))) {
     plan.portrait = [from.portrait, portrait];
+  }
+
+  const geometry = readGeometryVars(style);
+  if (geometry && from.geometry && geometry.some((value, i) => !near(value, from.geometry[i], 0.25))) {
+    plan.geometry = [from.geometry, geometry];
   }
 
   plan.fonts = [];
@@ -4603,25 +4906,25 @@ function planMagicMove(item, from) {
   }
 
   const labels = item.querySelector(":scope > .gluni-card-condition-labels");
-  if (labels && from.labels) {
+  if (plan.entering) {
+    // The card taking the turn draws its chrome in beat by beat, and its chips
+    // drop in last; neither was anywhere before, so there is nothing to carry.
+    plan.chrome = [];
+    for (const spec of MAGIC_ACTIVE_CHROME) {
+      for (const node of surface.querySelectorAll(spec.selector)) plan.chrome.push({ node, spec });
+    }
+    plan.flash = surface.querySelector(".gluni-card-flash");
+    plan.chips = labels;
+  } else if (labels && from.labels) {
     const now = labels.getBoundingClientRect();
     const lx = (from.labels.left - now.left) / k;
     const ly = (from.labels.top - now.top) / k;
     if (!near(lx, 0, 0.5) || !near(ly, 0, 0.5)) plan.labels = { node: labels, dx: lx, dy: ly };
   }
 
-  if (plan.entering) {
-    plan.chrome = [];
-    for (const selector of MAGIC_ACTIVE_CHROME) {
-      for (const node of surface.querySelectorAll(selector)) {
-        plan.chrome.push({ node, opacity: parseFloat(getComputedStyle(node).opacity) || 0 });
-      }
-    }
-  }
-
   const still = near(plan.dx, 0, 0.5) && near(plan.dy, 0, 0.5)
     && near(plan.w0, plan.w1, 0.5) && near(plan.h0, plan.h1, 0.5);
-  if (still && !plan.overflow && !plan.portrait && !plan.fonts.length && !plan.labels) return null;
+  if (still && !plan.portrait && !plan.geometry && !plan.fonts.length && !plan.labels && !plan.entering) return null;
   return plan;
 }
 
@@ -4636,7 +4939,7 @@ function planMagicMove(item, from) {
 //
 // The tweens are queued separately (tweenMagicMove) once every card has primed:
 // see the write pass in animateTurnChange for why the two cannot interleave.
-function primeMagicMove(plan) {
+function primeMagicMove(plan, { beats = true } = {}) {
   const { item } = plan;
 
   if (plan.kind === "shift") {
@@ -4674,14 +4977,14 @@ function primeMagicMove(plan) {
   prime(surface, "height", `${plan.h0}px`);
   prime(surface, "transform", `translate(${plan.dx}px, ${plan.dy}px)`);
 
-  if (plan.overflow) {
-    const [a] = plan.overflow;
-    prime(item, "--gluni-card-overflow", `${a}px`);
-  }
-
   if (plan.portrait) {
     const [a] = plan.portrait;
     PORTRAIT_VARS.forEach((name, i) => prime(item, name, `${a[i]}${PORTRAIT_UNITS[i]}`));
+  }
+
+  if (plan.geometry) {
+    const [a] = plan.geometry;
+    GEOMETRY_VARS.forEach((name, i) => prime(item, name, `${a[i]}px`));
   }
 
   for (const { part, from } of plan.fonts) prime(part, "font-size", `${from}px`);
@@ -4691,7 +4994,17 @@ function primeMagicMove(plan) {
     prime(node, "transform", `translate(${dx}px, ${dy}px)`);
   }
 
-  for (const { node } of plan.chrome ?? []) prime(node, "opacity", "0");
+  // Without the beat list (a re-plan of a live move) the chrome is simply there.
+  if (plan.entering && beats) {
+    for (const { node, spec } of plan.chrome) {
+      prime(node, spec.prop, "0");
+      if (spec.slide) prime(node, "--gluni-slide", `${-TAG_SLIDE}px`);
+    }
+    if (plan.chips) {
+      prime(plan.chips, "opacity", "0");
+      prime(plan.chips, "transform", `translateY(${-CHIP_DROP}px)`);
+    }
+  }
 
   return {
     // The node the caller reads to flush layout, if this is the first card that
@@ -4711,10 +5024,16 @@ function primeMagicMove(plan) {
 // Write pass, part two: queues the card's tweens. Runs only once every card has
 // primed, so the computed-value reads anime.js makes while it builds them all
 // land on the same style recalculation.
-function tweenMagicMove(timeline, plan, duration, start = 0) {
+//
+// `timing` is `{ start, length, ease }` for the frame and everything that
+// travels with it, in real ms. `crop` gives the eye crop a clock of its own;
+// `chrome` (a start time) plays the active card's beats; `flash` its paper
+// flash. `ms` scales a stylesheet duration by the motion tier.
+function tweenMagicMove(timeline, plan, timing) {
   const { item } = plan;
-  const tween = (target, props, offset = 0, length = duration, ease = MAGIC_EASE) =>
-    timeline.add(target, { ...props, duration: length, ease }, start + offset);
+  const { start = 0, length, ease = MAGIC_EASE, crop = null, chrome = null, flash = null, ms = value => value } = timing;
+  const tween = (target, props, at = start, duration = length, curve = ease) =>
+    timeline.add(target, { ...props, duration, ease: curve }, at);
 
   if (plan.kind === "shift") {
     tween(item, { "--gluni-flip-x": [`${plan.dx}px`, "0px"], "--gluni-flip-y": [`${plan.dy}px`, "0px"] });
@@ -4727,13 +5046,11 @@ function tweenMagicMove(timeline, plan, duration, start = 0) {
     width: [plan.w0, plan.w1], height: [plan.h0, plan.h1]
   });
 
-  if (plan.overflow) {
-    const [a, b] = plan.overflow;
-    // The art leaves the frame after the frame has started to grow, and is
-    // back inside it before the frame finishes shrinking.
-    const rising = b > a;
-    tween(item, { "--gluni-card-overflow": [`${a}px`, `${b}px`] },
-      rising ? duration * 0.18 : 0, duration * 0.82);
+  if (plan.geometry) {
+    const [a, b] = plan.geometry;
+    const props = {};
+    GEOMETRY_VARS.forEach((name, i) => { props[name] = [`${a[i]}px`, `${b[i]}px`]; });
+    tween(item, props);
   }
 
   if (plan.portrait) {
@@ -4742,7 +5059,8 @@ function tweenMagicMove(timeline, plan, duration, start = 0) {
     PORTRAIT_VARS.forEach((name, i) => {
       props[name] = [`${a[i]}${PORTRAIT_UNITS[i]}`, `${b[i]}${PORTRAIT_UNITS[i]}`];
     });
-    tween(item, props);
+    if (crop) tween(item, props, crop.start, crop.length, crop.ease);
+    else tween(item, props);
   }
 
   for (const { part, from, to } of plan.fonts) {
@@ -4754,30 +5072,114 @@ function tweenMagicMove(timeline, plan, duration, start = 0) {
     tween(node, { x: [dx, 0], y: [dy, 0] });
   }
 
-  for (const { node, opacity } of plan.chrome ?? []) {
-    tween(node, { opacity: [0, opacity] }, duration * 0.45, duration * 0.55, "outCubic");
+  if (plan.flash && flash !== null) {
+    tween(plan.flash, { opacity: [FLASH_PEAK, 0] }, flash, ms(BEAT.brisk), CUT_EASE.ease);
   }
 
-  // A thin light line draws across the card as it lands.
-  const sheen = plan.entering ? surface.querySelector(".gluni-card-sheen") : null;
-  if (sheen) {
-    tween(sheen, { opacity: [0, 1], scaleX: [0, 1] }, duration * 0.7, duration * 0.35, "outCubic");
-    tween(sheen, { opacity: [1, 0] }, duration * 1.05, duration * 0.3, "inQuad");
+  if (!plan.entering || chrome === null) return;
+  // The landing, beat by beat. The tag's slide is the move's only overshoot.
+  for (const { node, spec } of plan.chrome) {
+    const at = chrome + (spec.beat === "rule" ? 0 : ms(TURN_BEATS[spec.beat]));
+    tween(node, { [spec.prop]: ["0", "1"] }, at, ms(BEAT[spec.length]), CUT_EASE[spec.ease]);
+    if (spec.slide) tween(node, { "--gluni-slide": [`${-TAG_SLIDE}px`, "0px"] }, at, ms(BEAT.brisk), CUT_EASE.snap);
+  }
+  if (plan.chips) {
+    tween(plan.chips, { opacity: [0, 1], y: [-CHIP_DROP, 0] }, chrome + ms(TURN_BEATS.chips), ms(BEAT.quick), CUT_EASE.ease);
   }
 }
+// The paper flash on the card taking the turn, at its brightest.
+const FLASH_PEAK = 0.55;
 
 // Strips a mid-move card clone back to its stylesheet look.
 function clearMagicStyles(card) {
   card.classList.remove("gluni-card--morphing", "gluni-anime-motion");
-  for (const prop of ["height", "z-index", "opacity", "--gluni-card-overflow", "--gluni-flip-x", "--gluni-flip-y", ...PORTRAIT_VARS]) {
+  for (const prop of ["height", "z-index", "opacity", "--gluni-flip-x", "--gluni-flip-y", ...PORTRAIT_VARS, ...GEOMETRY_VARS]) {
     card.style.removeProperty(prop);
   }
   const surface = card.querySelector(":scope > .gluni-card-surface");
   if (surface) surface.removeAttribute("style");
-  for (const selector of [...MAGIC_FONT_PARTS, ...MAGIC_ACTIVE_CHROME, ".gluni-card-sheen"]) {
+  const chrome = MAGIC_ACTIVE_CHROME.map(spec => spec.selector);
+  for (const selector of [...MAGIC_FONT_PARTS, ...chrome, ".gluni-card-flash"]) {
     card.querySelectorAll(selector).forEach(node => node.removeAttribute("style"));
   }
   card.querySelector(":scope > .gluni-card-condition-labels")?.removeAttribute("style");
+}
+
+/**
+ * What this viewer may read of a combatant's hit points: the token's primary
+ * bar, through cutline.mjs's permission rule. Anything that throws reads as
+ * nothing, never as a number.
+ */
+/**
+ * How much room a name wants: the slab sets a long one narrower (the face has
+ * the width axis for it) before it is ever cut short.
+ */
+function nameFit(name) {
+  const length = String(name ?? "").length;
+  return length > 19 ? "xlong" : length > 13 ? "long" : "short";
+}
+
+function readCombatantHp(combatant) {
+  try {
+    const tokenDoc = combatant?.token ?? null;
+    const bar = tokenDoc?.getBarAttribute?.("bar1") ?? null;
+    if (!bar) return null;
+    return hpReading(bar, tokenDoc, {
+      isGM: Boolean(game.user?.isGM),
+      observer: Boolean(combatant.actor?.testUserPermission?.(game.user, "OBSERVER")),
+      tokenVisible: tokenDoc?.object?.visible === true,
+      modes: globalThis.CONST?.TOKEN_DISPLAY_MODES ?? {}
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** A boss's turns this round: its own card is the first of `turns`, an extra turn names its place. */
+function bossTurns(card) {
+  if (card.bossTurn) return { index: card.bossTurn.index, of: card.bossTurn.of };
+  const turns = Math.trunc(Number(card.boss?.turns) || 0);
+  return card.boss && turns > 1 ? { index: 1, of: turns } : null;
+}
+
+// The line under the name: one reading, whichever matters most. A masked
+// creature has none; a dying one shows its track; a boss counts its turns; and
+// hit points are printed only when this viewer was given a number.
+function renderCardStat(card) {
+  if (card.adhoc) return "";
+  const mini = (text, modifier = "") =>
+    `<span class="gluni-card-mini${modifier ? ` gluni-card-mini--${modifier}` : ""}">${escapeHTML(text)}</span>`;
+  if (card.mystery) return `<div class="gluni-card-stat">${mini(localize("GLUNI.Hp.NoReading"))}</div>`;
+  if (card.dying) {
+    const pips = card.dying.kind === "deathsaves" ? renderDeathSavePips(card.dying) : renderDyingPips(card.dying);
+    const count = card.dying.kind === "deathsaves" ? "" : mini(`${card.dying.value} / ${card.dying.max}`, "dying");
+    return `<div class="gluni-card-stat gluni-card-stat--dying">${pips}${count}</div>`;
+  }
+  const turns = bossTurns(card);
+  if (turns) {
+    const label = escapeAttr(formatLocalized("GLVR.boss.turnBadge", { index: turns.index, total: turns.of }));
+    const pips = Array.from({ length: turns.of }, (_unused, index) => `<i${index < turns.index ? ' class="is-on"' : ""}></i>`).join("");
+    return `<div class="gluni-card-stat gluni-card-stat--turns">${mini(localize("GLUNI.Controls.Turn"))}<span class="gluni-card-pips" role="img" aria-label="${label}">${pips}</span></div>`;
+  }
+  const hp = card.hp;
+  if (!hp) return "";
+  if (hp.hidden) return `<div class="gluni-card-stat">${mini(localize("GLUNI.Hp.Hidden"))}</div>`;
+  const label = escapeAttr(formatLocalized("GLUNI.Hp.Aria", { value: hp.value, max: hp.max }));
+  return `<div class="gluni-card-stat" role="img" aria-label="${label}"><span class="gluni-card-hp">${hp.value}</span><span class="gluni-card-hp-max">/${hp.max}</span></div>`;
+}
+
+// The bars at the foot of the body: hit points as a length where they may be
+// read, a hatch where they may not (never an empty gauge, which would suggest
+// a value), and the break gauge under it in gold.
+function renderCardBars(card) {
+  if (card.adhoc) return "";
+  const hp = card.hp;
+  let bar = "";
+  if (card.mystery || card.dying || hp?.hidden) bar = `<div class="gluni-card-bar gluni-card-bar--none" aria-hidden="true"></div>`;
+  else if (hp) bar = `<div class="gluni-card-bar" aria-hidden="true"><i style="width:${(hp.ratio * 100).toFixed(1)}%"></i></div>`;
+  const gauge = card.breakGauge ? renderBreakGaugeBar(card.breakGauge) : "";
+  if (!bar && !gauge) return "";
+  return `<div class="gluni-card-bars${gauge ? " gluni-card-bars--gauge" : ""}">${bar}${gauge}</div>`;
 }
 
 function getPortrait(combatant) {
@@ -4789,8 +5191,11 @@ function getPortrait(combatant) {
 function renderCombatantStyle(card) {
   const styleParts = [];
   if (card.portraitFrame) styleParts.push(renderPortraitFrameStyle(card.portraitFrame));
-  if (Number.isFinite(card.portraitScaleCap)) {
-    styleParts.push(`--gluni-portrait-quality-cap: ${card.portraitScaleCap.toFixed(3)};`);
+  // The cap softens a hand-set zoom on small art. An eye frame has already
+  // bounded its own enlargement (cutline.mjs MAX_UPSCALE), and a cap on top of
+  // it would pull the band off the eyes.
+  if (card.portraitFrame && !card.portraitFrame.auto && card.portrait) {
+    styleParts.push(`--gluni-portrait-quality-cap: ${getPortraitScaleCap(card.portrait).toFixed(3)};`);
   }
   return styleParts.length ? ` style="${escapeAttr(styleParts.join(" "))}"` : "";
 }
@@ -4929,8 +5334,9 @@ function openBreakGaugeEditor(combatant, anchor) {
   const anchorRect = anchor ?? { left: window.innerWidth / 2, bottom: window.innerHeight / 2 };
   const left = clamp(anchorRect.left, 6, window.innerWidth - rect.width - 6);
   const top = clamp((anchorRect.bottom ?? anchorRect.top ?? 0) + 6, 6, window.innerHeight - rect.height - 6);
-  form.style.left = `${Math.round(left)}px`;
-  form.style.top = `${Math.round(top)}px`;
+  const z = cssZoom(form);
+  form.style.left = `${Math.round(left / z)}px`;
+  form.style.top = `${Math.round(top / z)}px`;
 
   const readMax = () => Math.max(1, Math.round(Number(maxInput.value) || 0));
   const clampValue = () => {
@@ -5097,7 +5503,9 @@ function canConfigurePortrait(actor) {
 
 function openPortraitConfigDialog(actor) {
   const portrait = actor.img || FALLBACK_PORTRAIT;
-  const frame = getPortraitFrame(actor, portrait);
+  // The sliders start from whatever the card shows now: the hand-set frame, or
+  // the eye band the locator placed, so a GM nudges it rather than starting over.
+  const frame = getPortraitFrame(actor, portrait) ?? normalizePortraitFrame(null);
   // Other features frame the same portrait for surfaces of their own (the PF2e HUD's plinth and
   // seats); each adds a panel through core/portrait-panels.mjs and owns its own flag.
   const panels = portraitPanels(actor);
@@ -5114,7 +5522,7 @@ function openPortraitConfigDialog(actor) {
   const dialog = new DialogV2({
     window: { title: formatLocalized("GLUNI.PortraitConfig.Title", { name: actor.name }), resizable: false },
     classes: ["gluni-portrait-dialog"],
-    position: { width: panels.length ? 560 + 240 * panels.length : 560 },
+    position: { width: 880 + 240 * panels.length },
     content: renderPortraitConfigDialog(actor, frame, portrait, panels),
     buttons: [
       {
@@ -5197,15 +5605,20 @@ function renderPortraitConfigPanel(mode, label, values, portrait, actorName) {
       </div>
       <article class="${previewClasses}" data-frame-preview="${mode}" style="${escapeAttr(frameStyle)}" title="${localize("GLUNI.PortraitConfig.PreviewHint")}">
         <div class="gluni-card-surface">
-        <div class="gluni-card-accent" aria-hidden="true"></div>
+        <div class="gluni-card-slab" aria-hidden="true"></div>
+        <div class="gluni-card-strip-bed" aria-hidden="true"></div>
         <div class="gluni-card-portrait-wrap">
           <img class="gluni-card-portrait" src="${escapeAttr(portrait)}" alt="${escapeAttr(actorName)}" draggable="false">
+          <div class="gluni-card-glass" aria-hidden="true"></div>
         </div>
+        <div class="gluni-card-accent" aria-hidden="true"></div>
         <div class="gluni-card-content">
-          <div class="gluni-card-kicker">${mode === "expanded" ? `<span class="gluni-active-tag">${localize("GLUNI.Controls.Turn").toUpperCase()}</span>` : ""}</div>
-          <h3>${escapeHTML(actorName)}</h3>
+          <div class="gluni-card-medal gluni-card-medal--friendly">${medallion("friendly")}</div>
+          <div class="gluni-card-body"><h3>${escapeHTML(actorName)}</h3></div>
         </div>
+        ${mode === "expanded" ? `<div class="gluni-card-sheen" aria-hidden="true"></div>` : ""}
         <span class="gluni-initiative-badge">18</span>
+        <div class="gluni-card-kicker">${mode === "expanded" ? `<span class="gluni-active-tag">${localize("GLUNI.Controls.Turn").toUpperCase()}</span>` : ""}</div>
         </div>
       </article>
       ${renderPortraitControl(mode, "x", localize("GLUNI.PortraitConfig.PositionX"), values.x, PORTRAIT_FRAME_LIMITS.x.min, PORTRAIT_FRAME_LIMITS.x.max, 1)}
@@ -5269,7 +5682,7 @@ function activatePortraitConfigDialog(html) {
       if (event.button !== 0) return;
       event.preventDefault();
       const mode = preview.dataset.framePreview;
-      const startRect = preview.getBoundingClientRect();
+      const startRect = (preview.querySelector(".gluni-card-portrait-wrap") ?? preview).getBoundingClientRect();
       const startX = Number(form.querySelector(`input[type="number"][name="${mode}.x"]`)?.value ?? 50);
       const startY = Number(form.querySelector(`input[type="number"][name="${mode}.y"]`)?.value ?? 50);
 
@@ -5579,30 +5992,24 @@ function readPortraitConfigForm(html) {
   return frame;
 }
 
-/** A GM's hand-set frame for the actor; failing that, one framed on the detected head; failing that, the defaults. */
+/**
+ * A GM's hand-set frame for the actor; failing that, the eye band placed from the suite's face
+ * locator; failing that (the art has not been analysed yet), null, which leaves the stylesheet's
+ * default band in charge.
+ */
 function getPortraitFrame(actor, portrait = actor?.img) {
   const stored = actor?.getFlag?.(MODULE_ID, FLAGS.portraitFrame);
   if (stored && typeof stored === "object") return normalizePortraitFrame(stored);
-  const auto = autoPortraitFrame(portrait);
-  if (!auto) return normalizePortraitFrame(null);
-  return Object.assign(normalizePortraitFrame(auto), { mask: auto.mask });
+  return autoPortraitFrame(portrait);
 }
 
-/**
- * The two card shapes the portrait fills (wrap width x height, overhang included) and how each
- * frames a head: the resting strip is a band across the face, the active card a head-and-shoulders
- * shot with the head up in the overhang.
- */
-const AUTO_PORTRAIT_SHOTS = Object.freeze({
-  normal: { box: [PORTRAIT_MIN_PIXELS.normalWidth, PORTRAIT_MIN_PIXELS.normalHeight], frame: { aspect: PORTRAIT_MIN_PIXELS.normalWidth / PORTRAIT_MIN_PIXELS.normalHeight, headRatio: 0.72, eyeLine: 0.5 } },
-  expanded: { box: [PORTRAIT_MIN_PIXELS.activeWidth, PORTRAIT_MIN_PIXELS.activeHeight], frame: { aspect: PORTRAIT_MIN_PIXELS.activeWidth / PORTRAIT_MIN_PIXELS.activeHeight, headRatio: 0.42, eyeLine: 0.38 } }
-});
 const autoFramePending = new Set();
 
 /**
- * A frame placed on the head the suite's face locator found, in the same x/y/scale terms as a
- * hand-set one, plus where the head lands (the boss mask centres on it). Null until the image has
- * been analysed; the tracker re-renders when that lands.
+ * The eye band for a piece of art (cutline.mjs `eyeFrames`): on the eyes when the locator found
+ * them, on the head when it found only that, on the whole image for a ring token, and across the
+ * top of the art when it found nothing. Null until the image has been analysed; the tracker
+ * re-renders when that lands, whatever it found, because every answer has a frame of its own.
  */
 function autoPortraitFrame(portrait) {
   if (!portrait || portrait === FALLBACK_PORTRAIT) return null;
@@ -5612,23 +6019,13 @@ function autoPortraitFrame(portrait) {
       autoFramePending.add(portrait);
       faceLocator.request(portrait).then(found => {
         autoFramePending.delete(portrait);
-        if (found?.k === "s") overlay?.renderSoon();
+        if (found) overlay?.renderSoon();
       });
     }
     return null;
   }
-  const head = headBox(entry);
-  if (!head) return null;
-  const frame = { mask: {} };
-  for (const [mode, shot] of Object.entries(AUTO_PORTRAIT_SHOTS)) {
-    const crop = cropFor(entry, shot.frame);
-    const [boxW, boxH] = shot.box;
-    const placement = coverPlacement(crop, entry.w, entry.h, boxW, boxH);
-    const centre = projectCover(placement, head.x + head.width / 2, head.y + head.height / 2, entry.w, entry.h, boxW, boxH);
-    frame[mode] = placement;
-    frame.mask[mode] = { x: Math.round((centre.x / boxW) * 1000) / 10, y: Math.round((centre.y / boxH) * 1000) / 10 };
-  }
-  return frame;
+  const frames = eyeFrames(entry, { dpr: Math.max(1, Number(globalThis.devicePixelRatio) || 1) });
+  return frames ? { ...frames, auto: true } : null;
 }
 
 function normalizePortraitFrame(value) {
@@ -5655,7 +6052,9 @@ function normalizePortraitValue(property, value) {
 }
 
 function renderPortraitFrameStyle(frame) {
-  const value = normalizePortraitFrame(frame);
+  // An eye frame is computed, not typed: it skips the hand-set limits, which
+  // would clamp a tight band on small art.
+  const value = frame?.auto ? frame : normalizePortraitFrame(frame);
   const mask = frame?.mask?.normal && frame.mask.expanded
     ? [
       `--gluni-portrait-normal-mask-x: ${frame.mask.normal.x}%;`,
@@ -6164,7 +6563,7 @@ export function presentCards(combatId, ids = []) {
   const combat = rail?.getCombatById?.(combatId);
   if (!rail || !combat) return null;
   const settings = rail.getRenderSettings();
-  const width = rail.root?.querySelector(".gluni-rail .gluni-card:not(.gluni-card--active)")?.offsetWidth || PORTRAIT_MIN_PIXELS.normalWidth;
+  const width = rail.root?.querySelector(".gluni-rail .gluni-card:not(.gluni-card--active)")?.offsetWidth || CARD_BOX.normal.w;
   const scale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--gl-ui-scale")) || 1;
   const layer = document.createElement("div");
   layer.className = `gluni-initiative gluni-initiative--${settings.edge} gluni-card-ghost-layer gluni-card-ghost-layer--present`;

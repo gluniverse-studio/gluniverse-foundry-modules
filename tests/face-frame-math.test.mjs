@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  compactResult, coverPlacement, cropFor, headBox, isFaceEntry, projectCover, viewBoxStyle
+  compactResult, coverPlacement, cropFor, EYE_PASS_VERSION, eyePoint, eyeWindow, headBox, isFaceEntry, pickEyes,
+  projectCover, viewBoxStyle, withEyes
 } from "../scripts/core/face-frame-math.mjs";
 
 const subject = (width, height, box, hasAlpha = false, touches) => ({
@@ -63,6 +64,86 @@ describe("cropFor", () => {
     const entry = compactResult(subject(600, 600, { x: 250, y: 10, width: 100, height: 100 }, true, { top: false, right: false, bottom: true, left: false }));
     const crop = cropFor(entry, "token-square");
     assert.ok(crop.y >= 0, "shifted down rather than padded above the head");
+  });
+});
+
+describe("eye pass", () => {
+  const head = { x: 400, y: 100, width: 200, height: 300 };
+  const eye = (cx, cy, score, w = 30, h = 20) => ({ score, box: { x: cx - w / 2, y: cy - h / 2, width: w, height: h } });
+
+  test("eyePoint and isFaceEntry read the stored eye line", () => {
+    const entry = { k: "s", w: 1000, h: 1500, b: [0.4, 0.1, 0.2, 0.2], e: [0.5, 0.2], ep: EYE_PASS_VERSION };
+    assert.ok(isFaceEntry(entry));
+    assert.deepEqual(eyePoint(entry), { x: 500, y: 300 });
+    assert.equal(eyePoint({ ...entry, e: undefined }), null);
+    assert.equal(eyePoint({ k: "n", w: 10, h: 10, e: [0.5, 0.5] }), null);
+    assert.ok(!isFaceEntry({ ...entry, e: [0.5] }));
+    assert.ok(!isFaceEntry({ ...entry, e: [0.5, "x"] }));
+    assert.ok(!isFaceEntry({ ...entry, e: "0.5,0.2" }));
+  });
+
+  test("withEyes always records the pass and stores the eye as image fractions", () => {
+    const entry = { k: "s", w: 1000, h: 1500, b: [0.4, 0.1, 0.2, 0.2], e: [0.1, 0.1] };
+    assert.deepEqual(withEyes(entry, { x: 512, y: 300 }), { k: "s", w: 1000, h: 1500, b: [0.4, 0.1, 0.2, 0.2], ep: EYE_PASS_VERSION, e: [0.512, 0.2] });
+    assert.deepEqual(withEyes(entry, null), { k: "s", w: 1000, h: 1500, b: [0.4, 0.1, 0.2, 0.2], ep: EYE_PASS_VERSION }, "a stale eye is dropped");
+  });
+
+  test("the eye window pads the head and stays inside the image in whole pixels", () => {
+    assert.deepEqual(eyeWindow(head, 1000, 1500, 0.5), { x: 250, y: 0, width: 500, height: 550 });
+    const win = eyeWindow({ x: 10.4, y: 20.6, width: 50.3, height: 60.2 }, 100, 100, 0.1);
+    assert.ok(Number.isInteger(win.x) && Number.isInteger(win.y) && Number.isInteger(win.width) && Number.isInteger(win.height));
+    assert.ok(win.x + win.width <= 100 && win.y + win.height <= 100);
+  });
+
+  test("a side-by-side pair gives its midpoint", () => {
+    assert.deepEqual(pickEyes([eye(460, 220, 0.8), eye(540, 224, 0.75)], head), { x: 500, y: 222, pair: true });
+  });
+
+  test("the best pair wins over a stray detection; strays alone outside the head are ignored", () => {
+    const dets = [eye(460, 220, 0.8), eye(540, 220, 0.75), eye(430, 120, 0.35), eye(500, 900, 0.95)];
+    assert.deepEqual(pickEyes(dets, head), { x: 500, y: 220, pair: true });
+  });
+
+  test("pairs must be side by side, apart, alike and confident", () => {
+    assert.equal(pickEyes([eye(480, 220, 0.8), eye(500, 222, 0.8)], head), null, "overlapping: one eye seen twice");
+    assert.equal(pickEyes([eye(410, 220, 0.8), eye(590, 220, 0.8)], head), null, "wider apart than a face");
+    assert.equal(pickEyes([eye(460, 200, 0.8), eye(520, 260, 0.8)], head), null, "stacked, not side by side");
+    assert.equal(pickEyes([eye(460, 220, 0.8, 30, 20), eye(540, 220, 0.8, 30, 70)], head), null, "very different sizes");
+    assert.deepEqual(pickEyes([eye(460, 220, 0.8), eye(540, 220, 0.2)], head), { x: 460, y: 220, pair: false }, "a weak partner is dropped");
+  });
+
+  test("one eye alone counts only when it is confident and unambiguous", () => {
+    assert.deepEqual(pickEyes([eye(470, 210, 0.8)], head), { x: 470, y: 210, pair: false });
+    assert.equal(pickEyes([eye(470, 210, 0.5)], head), null, "not confident enough");
+    assert.equal(pickEyes([eye(470, 210, 0.8), eye(480, 260, 0.5)], head), null, "two eyes that are no pair");
+    assert.equal(pickEyes([], head), null);
+  });
+});
+
+describe("cropFor with eyes", () => {
+  const BAND = { aspect: 132 / 50, headRatio: 3, eyeLine: 0.48 };
+  const entry = { k: "s", w: 1000, h: 1500, b: [0.3, 0.05, 0.4, 0.5], e: [0.52, 0.3], ep: EYE_PASS_VERSION };
+
+  test("places the eye line exactly at the frame's eyeLine and centres on the eyes", () => {
+    const crop = cropFor(entry, BAND, { eyes: true });
+    near(750 / crop.height, 3, 1e-6, "the head box still sets the scale");
+    near(450 - crop.y, crop.height * 0.48, 1e-6, "eye line");
+    near(crop.x + crop.width / 2, 520, 1e-6, "centred on the eye midpoint");
+    near(crop.width / crop.height, BAND.aspect, 1e-6, "aspect");
+  });
+
+  test("without eyes (or without the flag) it keeps the head-box guess", () => {
+    const head = cropFor(entry, BAND);
+    near(75 + 750 * 0.55 - head.y, head.height * 0.48, 1e-6, "eyeInHead guess");
+    assert.deepEqual(cropFor({ ...entry, e: undefined }, BAND, { eyes: true }), head);
+  });
+
+  test("clamps inside the image when the eyes sit near an edge", () => {
+    const edge = { ...entry, b: [0.0, 0.0, 0.4, 0.3], e: [0.02, 0.01] };
+    const crop = cropFor(edge, BAND, { eyes: true });
+    assert.ok(crop.x >= 0 && crop.y >= 0 && crop.x + crop.width <= 1000 && crop.y + crop.height <= 1500);
+    const active = cropFor({ ...entry, e: [0.97, 0.98] }, { aspect: 166 / 96, headRatio: 1.55, eyeLine: 0.41 }, { eyes: true });
+    assert.ok(active.x + active.width <= 1000 + 1e-9 && active.y + active.height <= 1500 + 1e-9);
   });
 });
 

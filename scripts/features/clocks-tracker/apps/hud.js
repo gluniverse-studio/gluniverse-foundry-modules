@@ -42,6 +42,7 @@ import { createTensionOverlay } from "../tension/overlay.mjs";
 import { TensionDiceHost } from "../tension/dice-host.mjs";
 import { TensionSound } from "../tension/sound.mjs";
 import * as TStore from "../tension/store.mjs";
+import { cssZoom } from "../../../core/util.mjs";
 
 /** The GM's per-scene hide belongs to the Tension Clock, and holds only while it runs. */
 const tensionHiddenHere = () => Tension.running && TStore.sceneHidden(canvas?.scene);
@@ -733,11 +734,13 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       : null;
     this._placed = Number.isFinite(cx) && Number.isFinite(pos.top);
     if (this._placed) {
-      el.style.left = `${cx}px`; el.style.top = `${pos.top}px`;
+      // positions are kept in screen pixels; the HUD is zoomed by the Interface Scale
+      const z = cssZoom(el);
+      el.style.left = `${cx / z}px`; el.style.top = `${pos.top / z}px`;
       this._clampToViewport();
     } else {
       // Top centre, under whatever is already there (`_topClearance`).
-      el.style.left = "50%"; el.style.top = `${Math.round(this._topClearance() + 6)}px`;
+      el.style.left = "50%"; el.style.top = `${Math.round((this._topClearance() + 6) / cssZoom(el))}px`;
     }
     this._watchTop();
     this._dice?.layout();
@@ -785,8 +788,9 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     let cx = r.left + hw;
     cx = minCx > maxCx ? window.innerWidth / 2 : Math.min(Math.max(cx, minCx), maxCx);
     const top = Math.min(Math.max(r.top, m), Math.max(m, window.innerHeight - m - r.height));
-    el.style.left = `${Math.round(cx)}px`;
-    el.style.top = `${Math.round(top)}px`;
+    const z = cssZoom(el);
+    el.style.left = `${Math.round(cx / z)}px`;
+    el.style.top = `${Math.round(top / z)}px`;
     this._dice?.layout();
   }
 
@@ -816,7 +820,8 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
         moved = true; el.style.transform = "translateX(-50%)";
       }
       if (moved) {
-        el.style.left = `${e.clientX - ox}px`; el.style.top = `${e.clientY - oy}px`;
+        const z = cssZoom(el);
+        el.style.left = `${(e.clientX - ox) / z}px`; el.style.top = `${(e.clientY - oy) / z}px`;
         this._clampToViewport();
       }
     };

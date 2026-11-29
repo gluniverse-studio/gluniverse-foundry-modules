@@ -5,9 +5,18 @@
 import { SUITE_ID, warn } from "../../core/const.mjs";
 import { FLAGS } from "./constants.mjs";
 import { cardHTML } from "./view.mjs";
+import { seesTruth, truthGMIds } from "../../core/gm-authority.mjs";
 
 const t = (key, data) => (data ? game.i18n.format(key, data) : game.i18n.localize(key));
-const gmIds = () => (game.users?.filter((u) => u.isGM).map((u) => u.id) ?? []);
+/**
+ * GM-only whisper recipients: every GM but the stream login (whose screen the
+ * players watch), plus the poster when they see the truth.
+ */
+export function gmIds() {
+  const ids = new Set(truthGMIds());
+  if (seesTruth(game.user) && game.user?.id) ids.add(game.user.id);
+  return [...ids];
+}
 
 export async function postCard(kind, model, { whisper = null, speaker = null } = {}) {
   const data = {
@@ -15,7 +24,12 @@ export async function postCard(kind, model, { whisper = null, speaker = null } =
     speaker: speaker ?? { alias: t("GLTW.card.speaker") },
     flags: { [SUITE_ID]: { [FLAGS.card]: { kind, model } } },
   };
-  if (whisper) data.whisper = whisper;
+  if (whisper) {
+    // An empty whisper list posts to everyone: a GM-only card with nobody to
+    // read it (only the stream login online) is not posted at all.
+    if (!whisper.length) return null;
+    data.whisper = whisper;
+  }
   return ChatMessage.implementation.create(data);
 }
 
@@ -37,7 +51,7 @@ export function onRenderChatMessage(_message, html) {
   if (!card) return;
 
   for (const button of card.querySelectorAll("button[data-tw-action]")) {
-    if (!game.user?.isGM) {
+    if (!seesTruth(game.user)) {
       button.remove();
       continue;
     }

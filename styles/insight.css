@@ -148,10 +148,10 @@
 
 .insight-notification {
   position: absolute;
-  top: clamp(64px, 15vh, 168px);
+  top: clamp(64px, calc(15vh / var(--gl-ui-scale, 1)), 168px);
   left: 0;
   right: 0;
-  width: min(560px, calc(100vw - 32px));
+  width: min(560px, calc(100vw / var(--gl-ui-scale, 1) - 32px));
   margin-inline: auto;
 }
 
@@ -172,7 +172,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - clamp(64px, 15vh, 168px) - 32px);
+  max-height: calc(100vh / var(--gl-ui-scale, 1) - clamp(64px, calc(15vh / var(--gl-ui-scale, 1)), 168px) - 32px);
   overflow: hidden;
   pointer-events: auto;
   background: var(--insight-ink-1);

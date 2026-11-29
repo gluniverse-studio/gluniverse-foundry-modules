@@ -56,22 +56,39 @@ function aidItemData() {
   };
 }
 
+/** Grants still in flight, by actor uuid. */
+const pending = new Map();
+
 /**
  * Grant the reaction, once.
  *
  * The flag is written as well as the item so a character who deletes the item
  * is not handed a fresh copy on their next completed dex — deleting it is a
  * choice, and re-granting would override it every session.
+ *
+ * Two reveals a GM clicks in quick succession both reach here before the first
+ * create has landed, and both would pass `hasAid`: that put two copies on two
+ * sheets in the live world. A second call for the same actor while one is in
+ * flight waits for the first and answers false instead of creating again.
  */
-export async function grantAid(pc) {
-  if (!pc || !get(SETTINGS.grantAid, false)) return false;
-  if (hasAid(pc)) return false;
-  try {
-    await pc.createEmbeddedDocuments("Item", [aidItemData()]);
-    await pc.setFlag(SUITE_ID, FLAGS.aidGranted, true);
-    return true;
-  } catch (error) {
-    warn("pf2e-creaturedex | could not grant Discerning Aid", error);
-    return false;
-  }
+export function grantAid(pc) {
+  if (!pc || !get(SETTINGS.grantAid, false)) return Promise.resolve(false);
+  const key = pc.uuid ?? pc.id;
+  const inFlight = pending.get(key);
+  if (inFlight) return inFlight.then(() => false);
+  if (hasAid(pc)) return Promise.resolve(false);
+  const run = (async () => {
+    try {
+      await pc.createEmbeddedDocuments("Item", [aidItemData()]);
+      await pc.setFlag(SUITE_ID, FLAGS.aidGranted, true);
+      return true;
+    } catch (error) {
+      warn("pf2e-creaturedex | could not grant Discerning Aid", error);
+      return false;
+    } finally {
+      pending.delete(key);
+    }
+  })();
+  pending.set(key, run);
+  return run;
 }

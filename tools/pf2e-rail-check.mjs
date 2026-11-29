@@ -476,11 +476,16 @@ function readPf2eActions() {
     try {
       const b = readFileSync(p, "utf8");
       const out = new Set([...b.matchAll(/slug: `([a-z-]+)`/g)].map((m) => m[1]));
-      const im = /Im = \{([^}]*)\}/.exec(b);
-      if (im) for (const n of im[1].split(",")) out.add(n.trim());
-      /* and what zm attaches beside them: raiseAShield, restForTheNight, earnIncome… */
-      const zm = /Object\.entries\(\{([^}]*?)\.\.\.Im/.exec(b);
-      if (zm) for (const n of zm[1].split(",")) out.add(n.split(":")[0].trim());
+      /* the legacy functions are spread in beside raiseAShield, restForTheNight,
+         earnIncome… under a minified name that changes between releases, so
+         both the spread and the map it names are found by shape */
+      const zm = /Object\.entries\(\{\s*raiseAShield,([^}]*?)\.\.\.(\w+)\s*\}\)/.exec(b);
+      if (zm) {
+        out.add("raiseAShield");
+        for (const n of zm[1].split(",")) if (n.trim()) out.add(n.split(":")[0].trim());
+        const im = new RegExp(`\\b${zm[2]} = \\{([^}]*)\\}`).exec(b);
+        if (im) for (const n of im[1].split(",")) out.add(n.split(":")[0].trim());
+      }
       console.log(`  (PF2e actions read from ${p})`);
       return out;
     } catch { /* no local PF2e */ }
@@ -636,7 +641,14 @@ section("the host keeps to its own corner", () => {
   ok(/style\.display = off \? "none" : ""/.test(h), "the hotbar and the player list are hidden, and given back");
   ok(/hide\("hotbar", SETTINGS\.hideHotbar\)/.test(h) && /hide\("players", SETTINGS\.hidePlayers\)/.test(h), "each docked Foundry panel is hidden behind its own setting");
   ok(/renderPlayers[^\n]*this\.dock\(\)/.test(h), "a re-rendered player list is hidden again");
-  ok(/style\.left = `\$\{kept\?\.width \? Math\.round\(kept\.right\) : 0\}px`/.test(h), "the rail stands in the bottom-left corner, or beside a kept player list");
+  ok(/style\.left = `\$\{kept\?\.width \? Math\.round\(kept\.right \/ z\) : 0\}px`/.test(h), "the rail stands in the bottom-left corner, or beside a kept player list");
+  /* the Interface Scale (core.uiScale) zooms #gph-host like every suite root: the
+     rect-measured insets and peeks are divided by that zoom, and a 100vh inside
+     it (which zoom does not adjust) by --gl-ui-scale */
+  ok(/const z = D\.zoomOf\(this\.el\);/.test(h) && /Math\.round\(mid \? \(innerWidth - mid\.right\) \/ z : 0\)/.test(h), "the rail's insets are written in its own zoomed pixels");
+  { const tok = strip(read("styles/gl-tokens.css")); const list = tok.slice(0, tok.indexOf("zoom: var(--gl-ui-scale")); ok(/#gph-host,/.test(list.slice(list.lastIndexOf("}"))), "the Interface Scale zooms the rail (#gph-host in gl-tokens.css' root list)"); }
+  ok(!/calc\(100vh -/.test(strip(read("styles/pf2e-rail.css"))), "every 100vh in the rail's skin is divided by --gl-ui-scale");
+  { const dr = strip(src["drive.mjs"]); ok(/export const zoomOf = cssZoom;/.test(dr) && /placePeek\(root, anchor, peek, zoom = zoomOf\(root\)\)/.test(dr) && /placeFly\(root, anchor, fly, zoom = zoomOf\(root\)\)/.test(dr) && /placeDrawer\(root, zoom = zoomOf\(root\)\)/.test(dr) && /slideSel\(finder, from, zoom = zoomOf\(finder\)\)/.test(dr), "every peek, fly, drawer and ring is placed at the zoom it is drawn at"); }
   ok(/--gph-rail-top/.test(h), "the rail publishes its top edge");
   ok(/Budget\.claimMotion/.test(h) === false, "the rail animates only on input, so it claims no motion");
   ok(/hidden[^\n]*GLRAIL\.turnbar\.someone|GLRAIL\.turnbar\.someone[^\n]*hidden/.test(h) || /veiled[\s\S]{0,200}GLRAIL\.turnbar\.someone/.test(h), "a hidden combatant's name never reaches a player's turn bar");
@@ -724,7 +736,7 @@ section("the moments", () => {
   }
   ok(/\.gph-streak \{/.test(css) && /scaledMs\(/.test(drv), "the streak is styled, and the moments' lengths follow the motion tier");
   const host = strip(src["host.mjs"]);
-  ok(/playMoments\(this\.root, momentsOf\(was, model, \{ fresh: this\.fresh \}\), \{ light: this\.light, heroAt: \(\) => this\.heroAt\(\) \}\)/.test(host), "the host plays the moments it reads between two rails of one subject");
+  ok(/playMoments\(this\.root, momentsOf\(was, model, \{ fresh: this\.fresh \}\), \{ light: this\.light, heroAt: \(\) => this\.heroAt\(\), sound: playKitSound \}\)/.test(host), "the host plays the moments it reads between two rails of one subject");
   ok(/momentsOf\(was, next, \{ fresh \}\)/.test(read("tools/pf2e-rail-preview.mjs")) && /playMoments\(/.test(read("tools/pf2e-rail-preview.mjs")), "the preview decides moments with the same module");
   ok(/this\.gmKey !== undefined && k !== this\.gmKey/.test(host), "the GM's light waits for a turn to change, never the first read");
   ok(/context\?\.isReroll/.test(host) && /within: TIMING\.rerollWindow/.test(host) && /this\.lastEcho = \{/.test(host), "a Hero Point reroll echoes on the press the first roll did");
@@ -813,7 +825,7 @@ section("the Hit Point field, tooltips and putting things away", () => {
   ok(known.traits.length === 1 && known.lines.length === 2 && known.actions[0].id === "use", "an item peek: traits, what is left and its doses, Use first");
   const hidden = itemPeek(item("x", "Elixir of Life", "consumable", { quantity: 1, level: { value: 9 }, traits: { value: ["healing"] }, identification: { unidentified: { name: "Unusual Vial" } } }, { isIdentified: false }), { t });
   ok(hidden.name === "Unusual Vial" && hidden.traits.length === 0 && !/9/.test(hidden.from), "an unidentified item peeks under its unidentified name, with no level and no traits");
-  ok(/p\.kind === "item"/.test(h) && /HOVER_PEEKS = new Set\(\["spell", "item", "skill"\]\)/.test(h), "the item peek has its presses, and closes when the pointer leaves");
+  ok(/p\.kind === "item"/.test(h) && /HOVER_PEEKS = new Set\(\["spell", "item", "skill"(, "scale")?\]\)/.test(h), "the item peek has its presses, and closes when the pointer leaves");
   ok(!/data-item="[^"]*" title=/.test(V.ITEMS({ list: [{ id: "a", name: "Potion", qty: 1 }] }, t)), "an item card that peeks carries no tooltip under the peek");
   ok(/\[data-readonly\] button:not\([^)]*\.gph-card\[data-item\]/.test(css), "an observer's item card still peeks, like a spell");
   /* macros and ranks */
@@ -910,7 +922,9 @@ section("a skill's key, rested on, offers that skill's actions", () => {
   const T = src["const.mjs"];
   ok(+T.match(/flyOpen: (\d+)/)[1] > +T.match(/peekOpen: (\d+)/)[1], "a key is pressed more than it is read: the fly waits longer than a card's peek");
   ok(/peekSkill\(key\) \{\s*if \(!key\.isConnected \|\| this\.fs\.open \|\| this\.open\.drawer\) return;/.test(host), "no fly over the finder or a drawer");
-  ok(/this\.peek\.kind === "skill" \? this\.flyModel\(this\.peek\.id\) : this\.peek\.model/.test(host), "a redraw rebuilds an open fly: its numbers follow the MAP step");
+  ok(/this\.peek\.kind === "skill" \? this\.flyModel\(this\.peek\.id\)\s*:/.test(host) && /: this\.peek\.model;/.test(host), "a redraw rebuilds an open fly: its numbers follow the MAP step");
+  ok(/this\.peek\.kind === "scale" \? \(this\.targetScale && scaleOn\(\) \? scalePeek\(this\.targetScale, \{ t \}\) : null\)/.test(host), "a redraw rebuilds an open scale peek from the target as it is now");
+  ok(/if \(gen === this\.gen\) this\.targetScale = model;/.test(host), "an older refresh resolving late never hands the scale peek its target");
   ok(/mode: "exploration"/.test(host.slice(host.indexOf("flyModel(check) {"), host.indexOf("peekSkill(key) {"))), "the fly reads the catalogue useSkillAction looks a press up in");
   ok(/const fly = button\?\.closest\?\.\("\.gph-fly"\)/.test(host), "an action that asks which variant asks over the key, not over a fly that is gone");
   ok(/if \(fly\) D\.placeFly\(root, anchor, peek\)/.test(host), "the fly stands on its key");
@@ -920,7 +934,7 @@ section("a skill's key, rested on, offers that skill's actions", () => {
   const style = new Map(), el = (r, w) => ({ getBoundingClientRect: () => r, offsetWidth: w, style: { setProperty: (k, v) => style.set(k, v) } });
   Drive.placeFly(el({ left: 0, right: 1600, top: 600, bottom: 900, width: 1600 }), el({ left: 1500, right: 1590, top: 820, bottom: 844 }), el({}, 264));
   ok(style.get("--gph-peek-y") === "80px" && style.get("--gph-peek-x") === "1336px", "the fly's foot is the key's top edge, and it never leaves the rail's width");
-  ok(/\.gph-fly \{[^}]*max-height: calc\(100vh - var\(--gph-peek-y/.test(css) && /\.gph-flyacts \{[^}]*overflow-y: auto/.test(css), "a fly taller than the screen above its key scrolls inside itself (900p)");
+  ok(/\.gph-fly \{[^}]*max-height: calc\(100vh \/ var\(--gl-ui-scale, 1\) - var\(--gph-peek-y/.test(css) && /\.gph-flyacts \{[^}]*overflow-y: auto/.test(css), "a fly taller than the screen above its key scrolls inside itself (900p)");
 });
 
 section("the Skills tab is the plain checks, one press each", () => {
@@ -936,7 +950,7 @@ section("the Skills tab is the plain checks, one press each", () => {
   ok(/\.gph-cks \{[^}]*grid-auto-columns: minmax\(0, auto\)/.test(css) && /\.gph-skn \{[^}]*text-overflow: ellipsis/.test(css), "a column is as wide as its longest name, and only a deck with no room cuts one");
   ok(/\.gph-cks \{[^}]*grid-auto-flow: column[^}]*grid-template-rows: repeat\(3, 24px\)/.test(css), "the checks fill the pane three deep, in the sheet's order");
   ok(/@container gph \(max-width: \d+px\) \{\s*\.gph-cks \{[^}]*position: absolute[^}]*grid-auto-flow: row[^}]*grid-template-columns: repeat\(auto-fill/.test(css) && !/\.gph-cks \{[^}]*overflow/.test(css) && !/\.gph-ck\[data-rank="0"\] \{ (display: none|order)/.test(css), "a narrow deck cuts no name, hides no skill and scrolls none: the checks rise as a block");
-  ok(/@media \(max-height: \d+px\) \{[^@]*\.gph-fk, \.gph-fa, \.gph-fab \{ height: 22px/.test(css) && /\.gph-finder \{[^}]*max-height: min\(820px, calc\(100vh - var\(--gph-h\) - 60px\)\)/.test(css), "a 900p screen holds the whole sheet: its lines close up and it may stand taller");
+  ok(/@media \(max-height: \d+px\) \{[^@]*\.gph-fk, \.gph-fa, \.gph-fab \{ height: 22px/.test(css) && /\.gph-finder \{[^}]*max-height: min\(820px, calc\(100vh \/ var\(--gl-ui-scale, 1\) - var\(--gph-h\) - 60px\)\)/.test(css), "a 900p screen holds the whole sheet: its lines close up and it may stand taller");
   ok(/\.gph-keys \{ display: none;/.test(css) && /@container gph \(min-width: \d+px\) \{[^@]*\.gph-keys \{ display: grid; \}/.test(css), "the action keys take only the room the names leave");
 });
 
@@ -1145,6 +1159,35 @@ section("the GM reads a creature's passives without opening anything", () => {
   }
   console.log(`${problems.length === before ? "✓" : "✗"} a result is shown only after the dice have landed`);
 }
+
+section("Creature Scale's rungs ride the GM's rail and nobody else's", () => {
+  const gmM = STATES.gm(art);
+  const sc = gmM.creature.scale;
+  const html = V.CREATURE(gmM.creature, t) + V.STATBAR(gmM.creature, t);
+  const bands = [sc.ac, sc.hp, sc.perception, ...Object.values(sc.saves),
+    ...gmM.creature.strikes.slice(0, 3).flatMap((s) => [sc.strikes[s.id]?.attack, sc.strikes[s.id]?.damage]),
+    ...sc.iwr.filter((x) => gmM.creature.stat.iwr.some((y) => y.k === x.k && y.type === x.type))].filter(Boolean);
+  const rungs = html.match(/class="glsc glsc-rung[^"]*gph-rung"/g) ?? [];
+  ok(rungs.length === bands.length, `a rung wherever the fixture carries a band (${rungs.length} rungs, ${bands.length} bands)`);
+  ok(/data-tone="ext" data-off="over"/.test(html), "an off-scale band draws its spike");
+  ok(/<b class="gph-role"[^>]*>Brute · 2<\/b>\s*<button type="button" class="gph-sb-all"/.test(html), "the stat bar carries the role and the warning count");
+  const plain = V.CREATURE({ ...gmM.creature, scale: undefined }, t) + V.STATBAR({ ...gmM.creature, scale: undefined }, t);
+  ok(!/glsc-rung|gph-role/.test(plain), "no scale, no rung and no role");
+  for (const [name, fn] of Object.entries(STATES)) {
+    if (name.startsWith("gm") || name === "hazard") continue;
+    ok(!/"scale":\{"(ac|hp|n|saves)"/.test(JSON.stringify(fn(art))), `the player fixture "${name}" carries no scale`);
+  }
+  ok(PEEK_PRESSES.join() === "cast,use,post", "the target peek adds no presses");
+  const tgt = { name: "Ogre", img: null, scale: { ac: { n: 3, tone: "mod", word: "moderate" } } };
+  const know = () => null;
+  ok(R.targetOf(tgt, { know, t, truth: true }).scale && !("scale" in R.targetOf(tgt, { know, t, truth: false })), "a target's scale reaches only a viewer who sees the truth");
+  const fin = V.FINDER({ rows: [], query: "", target: { name: "Ogre", scale: tgt.scale } }, t);
+  ok(/class="gph-tgt is-big" data-scale/.test(fin) && /gph-rung/.test(fin), "the finder's target chip carries the AC rung and opens the scale peek");
+  ok(!/data-scale/.test(V.FINDER({ rows: [], query: "", target: { name: "Ogre" } }, t)), "a chip with no scale opens nothing");
+  const h = src["host.mjs"];
+  ok(/const scaleOn = \(\) => scaleMayRead\(\)/.test(h) && !/scaleFor\([^)]*\)[^;]*isGM/.test(h), "the host asks Creature Scale's own gate, never isGM");
+  ok(/readGM\(\{[\s\S]{0,400}scale,/.test(h), "the GM's read is handed the scale");
+});
 
 console.log(problems.length ? `\n${problems.length} problem(s):\n  ${problems.join("\n  ")}` : `\nall ${passed} checks passed`);
 process.exit(problems.length ? 1 : 0);

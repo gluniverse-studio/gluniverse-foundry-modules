@@ -8,6 +8,10 @@
  */
 
 import { clamp } from "../../core/util.mjs";
+import { SUITE_ID } from "../../core/const.mjs";
+
+/** Set on an item Trueworld converted, cleared on revert: an item dragged from one converted creature to another carries it and is not converted twice. */
+export const ITEM_MARK = `flags.${SUITE_ID}.tw.itemConverted`;
 import {
   ACTION_DENYING_CONDITIONS,
   EVENT_LOG_LIMIT,
@@ -177,13 +181,77 @@ export function pcBaseMaxHp({ ancestryHp = 8, classHp = 8, conMod = 0, level = 1
 export function convertMonsterHp(rawHp, level, { adjustment = "none" } = {}) {
   const L = clampLevel(level);
   let hp = Math.max(1, Number(rawHp) || 1);
-  if (adjustment === "elite" || adjustment === "weak") {
-    const sign = adjustment === "elite" ? 1 : -1;
-    const step = L <= 1 ? 10 : L <= 4 ? 15 : L <= 19 ? 20 : 30;
-    hp = Math.max(1, hp + sign * step);
-  }
+  // PF2e's own step: Weak's level bands are not Elite's (−10 at 1–2, −15 at 3–5).
+  if (adjustment === "elite" || adjustment === "weak") hp = Math.max(1, hp + pf2eHpStep(L, adjustment));
   if (L <= 1) return Math.max(1, rhu(hp));
   return Math.max(4, rhu(hp * sHp(L)));
+}
+
+/** PF2e's own Elite/Weak Hit Point step (`getHpAdjustment`), by the printed level. */
+export function pf2eHpStep(baseLevel, adjustment) {
+  const L = Math.trunc(Number(baseLevel) || 0);
+  if (adjustment === "elite") return L >= 20 ? 30 : L >= 5 ? 20 : L >= 2 ? 15 : 10;
+  if (adjustment === "weak") return L >= 21 ? -30 : L >= 6 ? -20 : L >= 3 ? -15 : L >= 1 ? -10 : 0;
+  return 0;
+}
+
+/**
+ * Trueworld's Elite/Weak Hit Point step: the step PF2e adds, measured on the
+ * Trueworld ruler (the converted Elite maximum less the converted plain one).
+ * A converted creature stores the plain conversion and PF2e adds its own step
+ * at prepare time, so this is what that step is corrected to
+ * (`actors.mjs` correctAdjustedHp). PF2e's own step at level 1 and below, where nothing scales.
+ * Damage has no such correction: PF2e's ±2 is added at roll time, unscaled, on
+ * top of the plain converted formula (a choice: the step is small either way).
+ */
+export function twHpStep(rawMax, level, adjustment) {
+  if (adjustment !== "elite" && adjustment !== "weak") return 0;
+  const L = clampLevel(level);
+  if (L <= 1) return pf2eHpStep(L, adjustment);
+  return convertMonsterHp(rawMax, L, { adjustment }) - convertMonsterHp(rawMax, L);
+}
+
+/**
+ * Repair a creature converted before the Elite/Weak step stopped being folded
+ * into the stored numbers. Detected by equality, so it is idempotent: the
+ * stored maximum (and a Strike's first damage roll) is exactly what the old
+ * conversion wrote for this adjustment, and differs from the plain one.
+ * Returns null when nothing is baked in.
+ *   stored: { max, value, items: [{ _id, damageRolls }] } as the actor holds them now
+ */
+export function bakedAdjustmentRepair({ rawBackup, adjustment, stored }) {
+  const L = clampLevel(rawBackup?.level ?? 0);
+  const rawMax = Number(rawBackup?.hp?.max);
+  if (L <= 1 || !(rawMax > 0)) return null;
+  const actorUpdate = {};
+  const plain = convertMonsterHp(rawMax, L);
+  /* What the old conversion wrote, for EITHER step: a creature baked as Elite
+     and switched since keeps the Elite numbers. Weak also used Elite's bands. */
+  const old = Math.abs(L <= 1 ? 10 : L <= 4 ? 15 : L <= 19 ? 20 : 30);
+  const baked = [
+    convertMonsterHp(rawMax, L, { adjustment: "elite" }), convertMonsterHp(rawMax, L, { adjustment: "weak" }),
+    Math.max(4, rhu(Math.max(1, rawMax - old) * sHp(L))),
+  ];
+  if (baked.includes(Number(stored?.max)) && Number(stored?.max) !== plain) {
+    actorUpdate["system.attributes.hp.max"] = plain;
+    // Measured against the corrected prepared maximum (plain + Trueworld's step).
+    // A creature that was full on the old prepared maximum is full again: the old
+    // conversion's value write was clamped by PF2e's own step, low for Weak.
+    const top = plain + twHpStep(rawMax, L, adjustment);
+    const wasFull = Number(stored?.value) >= Number(stored?.max) + pf2eHpStep(L, adjustment);
+    actorUpdate["system.attributes.hp.value"] = wasFull ? top : Math.max(0, Math.min(Number(stored?.value) || 0, top));
+  }
+  const itemUpdates = [];
+  for (const backup of rawBackup?.items ?? []) {
+    const first = Object.entries(backup?.damageRolls ?? {})[0];
+    if (!first || typeof first[1]?.damage !== "string") continue;
+    const [key, roll] = first;
+    const now = (stored?.items ?? []).find((i) => i._id === backup._id)?.damageRolls?.[key]?.damage;
+    const was = ["elite", "weak"].map((a) => convertDamage({ branchHint: "mobStrike", level: L, formula: roll.damage, adjustment: a }).formula);
+    const fix = convertDamage({ branchHint: "mobStrike", level: L, formula: roll.damage }).formula;
+    if (was.includes(now) && now !== fix) itemUpdates.push({ _id: backup._id, [`system.damageRolls.${key}.damage`]: fix });
+  }
+  return Object.keys(actorUpdate).length || itemUpdates.length ? { actorUpdate, itemUpdates } : null;
 }
 
 export function convertResistance(rawValue, level) {
@@ -462,22 +530,49 @@ export function convertDamage(entry) {
 /* ── Pure Idempotent NPC / Hazard Conversion & Revert Planner ────────────── */
 
 const DAMAGE_ENRICHER_RE = /@Damage\[((?:[^[\]|]|\[[^\]]*\])+)(\|[^\]]*)?\]/gi;
-const CHECK_DC_RE = /(@Check\[(?!(?:type:)?flat\b)[^\]]*?\bdc:)(\d+)/gi;
+const CHECK_RE = /@Check\[([^\]]*)\]/gi;
+const CHECK_PARAM_DC_RE = /(\bdc:)(\d+)/i;
 const ACT_DC_RE = /(\[\[\/act [^\]]*?\bdc=)(\d+)/gi;
 const PLAIN_DC_RE = /(\bDC\s+)(\d+)/g;
+/** Prose right after a DC that makes it a flat check's ("DC 5 flat check", "DC 11 <em>flat</em>"). */
+const FLAT_AFTER_RE = /^(?:\s|&nbsp;|<[^>]+>)*flat\b/i;
+/** Prose right before a DC that makes it a flat check's ("a flat check (DC 5)", "flat check against DC 11"). */
+const FLAT_BEFORE_RE = /\bflat(?:\s+checks?)?(?:\s|&nbsp;|<[^>]+>|\()*(?:(?:against|of|with|a|an|at)(?:\s|&nbsp;)+)*$/i;
+/** No shifted DC is written below this: a DC under 1 is not a check anyone can fail. */
+const MIN_SHIFTED_DC = 1;
 
 /** Legacy pf2e-flatten modifier identifiers for migration cleanup before enabling native PWL. */
 export const LEGACY_FLATTEN_LABEL = "Flattened Level Proficiency";
 export const LEGACY_FLATTEN_SLUG = "flattened-level-proficiency";
 
-/** Shift non-flat inline DCs (`@Check`, `[[/act ... dc=]]`, and `DC N` prose) by `-level`. */
+/** True when an `@Check[...]` parameter list is a flat check (`flat` or `type:flat` anywhere in it). */
+function isFlatCheckParams(params) {
+  return String(params ?? "")
+    .split("|")
+    .some((p) => /^(?:type\s*:\s*)?flat$/i.test(p.trim()));
+}
+
+/**
+ * Shift non-flat inline DCs (`@Check`, `[[/act ... dc=]]`, and `DC N` prose) by `-level`.
+ * A flat check's DC is never a function of level, so it is never touched, in any form: an
+ * `@Check` with `flat` / `type:flat` anywhere in its parameters, or prose that names a flat check
+ * beside the DC. A shifted DC never drops below MIN_SHIFTED_DC.
+ */
 export function stripInlineDCs(text, level) {
   const L = Math.trunc(Number(level) || 0);
   if (!L || typeof text !== "string" || !text) return text;
+  const shift = (v) => Math.max(MIN_SHIFTED_DC, Number(v) - L);
   return text
-    .replace(CHECK_DC_RE, (_m, k, v) => `${k}${Number(v) - L}`)
-    .replace(ACT_DC_RE, (_m, k, v) => `${k}${Number(v) - L}`)
-    .replace(PLAIN_DC_RE, (_m, k, v) => `${k}${Number(v) - L}`);
+    .replace(CHECK_RE, (full, params) =>
+      isFlatCheckParams(params) ? full : `@Check[${params.replace(CHECK_PARAM_DC_RE, (_m, k, v) => `${k}${shift(v)}`)}]`,
+    )
+    .replace(ACT_DC_RE, (_m, k, v) => `${k}${shift(v)}`)
+    .replace(PLAIN_DC_RE, (full, k, v, offset, whole) => {
+      const after = whole.slice(offset + full.length, offset + full.length + 40);
+      const before = whole.slice(Math.max(0, offset - 40), offset);
+      if (FLAT_AFTER_RE.test(after) || FLAT_BEFORE_RE.test(before)) return full;
+      return `${k}${shift(v)}`;
+    });
 }
 
 /** True when a customModifier entry is the legacy pf2e-flatten modifier. */
@@ -574,16 +669,6 @@ export function buildActorConversionPlan(actorData, { adjustment = "none" } = {}
 
   const actorUpdate = {};
   const itemUpdates = [];
-  const itemBackupMap = new Map();
-  const ensureItemBackup = (id) => {
-    if (!itemBackupMap.has(id)) itemBackupMap.set(id, { _id: id });
-    return itemBackupMap.get(id);
-  };
-  const itemUpdateMap = new Map();
-  const ensureItemUpdate = (id) => {
-    if (!itemUpdateMap.has(id)) itemUpdateMap.set(id, { _id: id });
-    return itemUpdateMap.get(id);
-  };
 
   // 1. Remove legacy pf2e-flatten modifier if present (prevents double PWL subtraction)
   const allMods = actorData.system?.customModifiers?.all;
@@ -634,41 +719,18 @@ export function buildActorConversionPlan(actorData, { adjustment = "none" } = {}
         }
       }
     }
+  }
 
-    for (const item of actorData.items ?? []) {
-      const id = item._id ?? item.id;
-      if (!id) continue;
-      if (item.type === "melee" && typeof item.system?.bonus?.value === "number") {
-        ensureItemBackup(id).bonus = item.system.bonus.value;
-        ensureItemUpdate(id)["system.bonus.value"] = item.system.bonus.value - level;
-      } else if (item.type === "lore" && typeof item.system?.mod?.value === "number") {
-        ensureItemBackup(id).mod = item.system.mod.value;
-        ensureItemUpdate(id)["system.mod.value"] = item.system.mod.value - level;
-      } else if (item.type === "spellcastingEntry" && item.system?.spelldc) {
-        const sd = item.system.spelldc;
-        if (typeof sd.value === "number" && sd.value !== 0) {
-          ensureItemBackup(id).spellAtk = sd.value;
-          ensureItemUpdate(id)["system.spelldc.value"] = sd.value - level;
-        }
-        if (typeof sd.dc === "number" && sd.dc !== 0) {
-          ensureItemBackup(id).spellDc = sd.dc;
-          ensureItemUpdate(id)["system.spelldc.dc"] = sd.dc - level;
-        }
-      } else if (item.type === "action" && typeof item.system?.description?.value === "string") {
-        const origDesc = item.system.description.value;
-        const strippedDesc = stripInlineDCs(origDesc, level);
-        if (strippedDesc !== origDesc) {
-          ensureItemBackup(id).description = origDesc;
-          ensureItemUpdate(id)["system.description.value"] = strippedDesc;
-        }
-      }
-    }
+  // Embedded items: one rule per item, shared with an item added after conversion.
+  for (const item of actorData.items ?? []) {
+    const itemPlan = buildItemConversionPlan(item, level);
+    if (!itemPlan) continue;
+    rawBackup.items.push(itemPlan.backup);
+    itemUpdates.push(itemPlan.update);
   }
 
   // 3. Lv <= 1: HP, Damage, Resistances stay 100% raw unchanged
   if (level <= 1) {
-    for (const b of itemBackupMap.values()) rawBackup.items.push(b);
-    for (const u of itemUpdateMap.values()) itemUpdates.push(u);
     return { level, rawBackup, actorUpdate, itemUpdates, scaled: false, stripped: level !== 0 };
   }
 
@@ -703,9 +765,15 @@ export function buildActorConversionPlan(actorData, { adjustment = "none" } = {}
       }
     }
   } else {
-    const newMax = convertMonsterHp(rawMax, level, { adjustment });
+    // The plain conversion only. PF2e adds its Elite/Weak step to the stored
+    // maximum at prepare time (and +2 to every Strike's damage at roll time);
+    // folding the step in here as well counted it twice. The step itself is
+    // put on the Trueworld ruler at prepare time (`twHpStep`). `hp.value` is
+    // measured against PF2e's prepared maximum, so it carries the step.
+    const newMax = convertMonsterHp(rawMax, level);
+    const top = newMax + twHpStep(rawMax, level, adjustment);
     actorUpdate["system.attributes.hp.max"] = newMax;
-    actorUpdate["system.attributes.hp.value"] = rawVal >= rawMax ? newMax : Math.min(rawVal, newMax);
+    actorUpdate["system.attributes.hp.value"] = rawVal >= rawMax + pf2eHpStep(level, adjustment) ? top : Math.max(0, Math.min(rawVal, top));
   }
 
   if (rawBackup.resistances) {
@@ -721,46 +789,83 @@ export function buildActorConversionPlan(actorData, { adjustment = "none" } = {}
     }));
   }
 
-  for (const item of actorData.items ?? []) {
-    const id = item._id ?? item.id;
-    if (!id) continue;
-    if (item.type === "melee" && item.system?.damageRolls && typeof item.system.damageRolls === "object") {
-      const origRolls = {};
-      const nextRolls = {};
-      let changed = false;
-      const entries = Object.entries(item.system.damageRolls);
-      entries.forEach(([key, roll], idx) => {
-        if (!roll || typeof roll.damage !== "string") return;
-        origRolls[key] = { ...roll };
-        const conv = convertDamage({
-          branchHint: "mobStrike",
-          level,
-          formula: roll.damage,
-          adjustment: idx === 0 ? adjustment : "none",
-        });
-        nextRolls[key] = { ...roll, damage: conv.formula };
-        if (conv.formula !== roll.damage) changed = true;
-      });
-      if (changed) {
-        ensureItemBackup(id).damageRolls = origRolls;
-        ensureItemUpdate(id)["system.damageRolls"] = nextRolls;
+  return { level, rawBackup, actorUpdate, itemUpdates, convertedBt, scaled: true, stripped: true };
+}
+
+/**
+ * One embedded item's conversion at `level`: the level stripped from a Strike's
+ * bonus, a Lore, a spellcasting entry's attack and DC and an ability's inline
+ * DCs, and (Lv 2+) a Strike's damage and an ability's inline damage scaled.
+ * Returns `{ backup, update }` (the printed values, in `rawBackup.items`' shape,
+ * and the item update), or null when nothing on the item changes. The whole
+ * creature's plan and an item added to a converted creature both come here, so
+ * the two can never disagree.
+ */
+export function buildItemConversionPlan(item, level) {
+  const id = item?._id ?? item?.id;
+  if (!id) return null;
+  level = clampLevel(level);
+  const backup = { _id: id };
+  const update = { _id: id };
+
+  if (level !== 0) {
+    if (item.type === "melee" && typeof item.system?.bonus?.value === "number") {
+      backup.bonus = item.system.bonus.value;
+      update["system.bonus.value"] = item.system.bonus.value - level;
+    } else if (item.type === "lore" && typeof item.system?.mod?.value === "number") {
+      backup.mod = item.system.mod.value;
+      update["system.mod.value"] = item.system.mod.value - level;
+    } else if (item.type === "spellcastingEntry" && item.system?.spelldc) {
+      const sd = item.system.spelldc;
+      if (typeof sd.value === "number" && sd.value !== 0) {
+        backup.spellAtk = sd.value;
+        update["system.spelldc.value"] = sd.value - level;
+      }
+      if (typeof sd.dc === "number" && sd.dc !== 0) {
+        backup.spellDc = sd.dc;
+        update["system.spelldc.dc"] = sd.dc - level;
       }
     } else if (item.type === "action" && typeof item.system?.description?.value === "string") {
-      const baseDesc = itemUpdateMap.get(id)?.["system.description.value"] ?? item.system.description.value;
-      const traits = item.system?.traits?.value ?? [];
-      const isArea = traits.includes("area") || /@Template\[/i.test(baseDesc) || /\b(cone|burst|line|emanation|breath)\b/i.test(baseDesc);
-      const nextDesc = convertInlineDamageEnrichers(baseDesc, level, { isArea });
-      if (nextDesc !== baseDesc) {
-        if (!itemBackupMap.get(id)?.description) ensureItemBackup(id).description = item.system.description.value;
-        ensureItemUpdate(id)["system.description.value"] = nextDesc;
+      const origDesc = item.system.description.value;
+      const strippedDesc = stripInlineDCs(origDesc, level);
+      if (strippedDesc !== origDesc) {
+        backup.description = origDesc;
+        update["system.description.value"] = strippedDesc;
       }
     }
   }
 
-  for (const b of itemBackupMap.values()) rawBackup.items.push(b);
-  for (const u of itemUpdateMap.values()) itemUpdates.push(u);
+  if (level >= 2) {
+    if (item.type === "melee" && item.system?.damageRolls && typeof item.system.damageRolls === "object") {
+      const origRolls = {};
+      const nextRolls = {};
+      let changed = false;
+      for (const [key, roll] of Object.entries(item.system.damageRolls)) {
+        if (!roll || typeof roll.damage !== "string") continue;
+        origRolls[key] = { ...roll };
+        const conv = convertDamage({ branchHint: "mobStrike", level, formula: roll.damage, adjustment: "none" });
+        nextRolls[key] = { ...roll, damage: conv.formula };
+        if (conv.formula !== roll.damage) changed = true;
+      }
+      if (changed) {
+        backup.damageRolls = origRolls;
+        update["system.damageRolls"] = nextRolls;
+      }
+    } else if (item.type === "action" && typeof item.system?.description?.value === "string") {
+      const baseDesc = update["system.description.value"] ?? item.system.description.value;
+      const traits = item.system?.traits?.value ?? [];
+      const isArea = traits.includes("area") || /@Template\[/i.test(baseDesc) || /\b(cone|burst|line|emanation|breath)\b/i.test(baseDesc);
+      const nextDesc = convertInlineDamageEnrichers(baseDesc, level, { isArea });
+      if (nextDesc !== baseDesc) {
+        if (backup.description === undefined) backup.description = item.system.description.value;
+        update["system.description.value"] = nextDesc;
+      }
+    }
+  }
 
-  return { level, rawBackup, actorUpdate, itemUpdates, convertedBt, scaled: true, stripped: true };
+  if (Object.keys(update).length <= 1) return null;
+  update[ITEM_MARK] = true;
+  return { backup, update };
 }
 
 /** Build the exact revert plan from a stored `rawBackup`. */
@@ -777,8 +882,16 @@ export function buildActorRevertPlan(rawBackup) {
   }
   if (rawBackup.resistances) actorUpdate["system.attributes.resistances"] = rawBackup.resistances.map((r) => ({ ...r }));
   if (rawBackup.weaknesses) actorUpdate["system.attributes.weaknesses"] = rawBackup.weaknesses.map((w) => ({ ...w }));
-  for (const [path, val] of Object.entries(rawBackup.d20 ?? {})) {
-    actorUpdate[path] = Array.isArray(val) ? val.map((v) => ({ ...v })) : val;
+  // rawBackup.d20 is written with dotted keys, but Foundry stores a flag
+  // expanded, so it reads back as { system: { … } }. Left nested, that one
+  // "system" key replaces every other path in the update (HP, resistances,
+  // weaknesses), and reconstructRawFromBackup replaces the whole system with it.
+  const flat = (obj, prefix) => Object.entries(obj ?? {}).flatMap(([k, v]) => {
+    const path = prefix ? `${prefix}.${k}` : k;
+    return v && typeof v === "object" && !Array.isArray(v) ? flat(v, path) : [[path, v]];
+  });
+  for (const [path, val] of flat(rawBackup.d20, "")) {
+    actorUpdate[path] = Array.isArray(val) ? val.map((v) => (v && typeof v === "object" ? { ...v } : v)) : val;
   }
   if (rawBackup.legacyFlattenAll) {
     actorUpdate["system.customModifiers.all"] = rawBackup.legacyFlattenAll.map((m) => ({ ...m }));
@@ -791,6 +904,7 @@ export function buildActorRevertPlan(rawBackup) {
     if (entry.mod !== undefined) out["system.mod.value"] = entry.mod;
     if (entry.spellAtk !== undefined) out["system.spelldc.value"] = entry.spellAtk;
     if (entry.spellDc !== undefined) out["system.spelldc.dc"] = entry.spellDc;
+    out[ITEM_MARK] = false;
     return out;
   });
   return { actorUpdate, itemUpdates };

@@ -76,3 +76,15 @@ export function matchScore(name, text, query) {
   else if (n.startsWith(q)) score += 5;
   return score;
 }
+
+/** The CSS zoom `el` is drawn at: the Interface Scale (`--gl-ui-scale`, a
+ *  `zoom` on the suite's HUD roots) times anything above it. Rects and pointer
+ *  coordinates are screen pixels, while a length written into a zoomed
+ *  element's style is read in its own (zoomed) pixels — so a position measured
+ *  on screen is divided by this before it is written back. */
+export const cssZoom = (el) => {
+  const z = el?.currentCSSZoom;
+  if (Number.isFinite(z) && z > 0) return z;
+  const w = el?.offsetWidth, r = w ? el.getBoundingClientRect?.() : null;
+  return r?.width && w ? r.width / w : 1;
+};

@@ -21,6 +21,7 @@ export const SETTINGS = Object.freeze({
   gmRail: "ph.gmRail",
   folded: "ph.folded",
   coreExploration: "ph.coreExploration",
+  kitVolume: "ph.kitVolume",
 });
 
 export const FLAGS = Object.freeze({
@@ -50,6 +51,13 @@ export function registerSettings() {
     scope: "world", config: true, type: Boolean, default: true,
   });
   game.settings.register(SUITE_ID, SETTINGS.folded, { scope: "client", config: false, type: Boolean, default: false });
+  /* the class kits' beats (kits/moments.mjs), on this client only */
+  game.settings.register(SUITE_ID, SETTINGS.kitVolume, {
+    name: "GLRAIL.settings.kitVolume.name",
+    hint: "GLRAIL.settings.kitVolume.hint",
+    scope: "client", config: true, type: Number, default: 0.5,
+    range: { min: 0, max: 1, step: 0.05 },
+  });
 }
 
 export const setting = (key, fallback) => {

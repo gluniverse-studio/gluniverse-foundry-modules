@@ -7,6 +7,7 @@
 
 import { SUITE_ID, warn } from "../../core/const.mjs";
 import { MIXED, registerWrapper } from "../../core/wrapper.mjs";
+import { isAuthority } from "../../core/gm-authority.mjs";
 import { clamp, toInt } from "../../core/util.mjs";
 import {
   FLAGS,
@@ -19,9 +20,13 @@ import {
 import {
   applyDrainedHpGuard,
   armorIdentity,
+  bakedAdjustmentRepair,
   buildActorConversionPlan,
   buildActorRevertPlan,
   buildBossPart,
+  buildItemConversionPlan,
+  ITEM_MARK,
+  clampLevel,
   computeDrainedMaxHp,
   computeRecoverableCeiling,
   effectiveDoomed,
@@ -29,7 +34,9 @@ import {
   isLegacyFlattenModifier,
   lvt,
   pcBaseMaxHp,
+  pf2eHpStep,
   resolveOvernightRest,
+  twHpStep,
 } from "./rules.mjs";
 import { readDials } from "./settings.mjs";
 import { applyPcCombatSynthetics } from "./pc-automation.mjs";
@@ -444,6 +451,126 @@ function prepareDerivedWrapper(wrapped, ...args) {
   return res;
 }
 
+/* ── Elite and Weak on a converted creature ─────────────────────────────── */
+
+/**
+ * A converted creature stores the plain conversion, and PF2e adds its Elite or
+ * Weak Hit Point step at prepare time. That step is the printed ruler's; put it
+ * on Trueworld's (`twHpStep`) so an Elite creature gains what Trueworld's own
+ * conversion of an Elite creature would. Prepared data only: nothing is written.
+ */
+export function correctAdjustedHp(actor) {
+  if (!_active() || actor?.type !== "npc" || !isConverted(actor)) return;
+  const adjustment = actor.system?.attributes?.adjustment;
+  if (adjustment !== "elite" && adjustment !== "weak") return;
+  const rawMax = Number(actorState(actor)?.rawBackup?.hp?.max);
+  if (!(rawMax > 0)) return;
+  const level = actorLevel(actor);
+  const pf2e = pf2eHpStep(level, adjustment);
+  const tw = twHpStep(rawMax, level, adjustment);
+  const delta = tw - pf2e;
+  const hp = actor.system.attributes.hp;
+  if (!delta || !hp || typeof hp.max !== "number") return;
+  /* PF2e wrote its Hit Point roll options from the uncorrected numbers */
+  const opts = actor.flags?.pf2e?.rollOptions?.all;
+  const pct = () => Math.floor((hp.value / hp.max) * 100);
+  if (opts) { delete opts[`hp-remaining:${hp.value}`]; delete opts[`hp-percent:${pct()}`]; }
+  hp.max = Math.max(1, hp.max + delta);
+  // PF2e has already cut the value to its own maximum; a Weak step Trueworld
+  // makes smaller raises the maximum, so the stored value is read back.
+  const stored = Number(actor._source?.system?.attributes?.hp?.value);
+  hp.value = Math.max(0, Math.min(Number.isFinite(stored) ? stored : hp.value, hp.max));
+  if (opts) { opts[`hp-remaining:${hp.value}`] = true; opts[`hp-percent:${pct()}`] = true; }
+  /* and a troop's segment thresholds, PF2e's own formula on the corrected maximum */
+  if (Array.isArray(hp.thresholds) && hp.max >= 3) {
+    hp.thresholds = [{ hp: hp.max, segments: 4 }, { hp: Math.floor((hp.max * 2) / 3), segments: 3 }, { hp: Math.floor(hp.max / 3), segments: 2 }];
+  }
+  if (typeof hp.totalModifier === "number") hp.totalModifier += delta;
+  const label = game.i18n?.localize?.(adjustment === "elite" ? "PF2E.NPC.Adjustment.EliteLabel" : "PF2E.NPC.Adjustment.WeakLabel");
+  const mod = (hp.modifiers ?? []).find((m) => m?.label === label && m?.modifier === pf2e);
+  if (mod) {
+    mod.modifier = tw;
+    const sign = (n) => (n >= 0 ? `+${n}` : `${n}`);
+    hp.breakdown = [game.i18n.format("PF2E.MaxHitPointsBaseLabel", { base: hp.base }),
+      ...hp.modifiers.filter((m) => m.enabled).map((m) => `${m.label} ${sign(m.modifier)}`)].join(", ");
+  }
+}
+
+function prepareNpcDerivedWrapper(wrapped, ...args) {
+  const res = wrapped(...args);
+  try {
+    correctAdjustedHp(this);
+  } catch (error) {
+    warn("trueworld | Elite/Weak Hit Point step failed", error);
+  }
+  return res;
+}
+
+/**
+ * PF2e's Elite/Weak switch moves the current Hit Points by its own step. On a
+ * converted creature it moves them by Trueworld's, the step the maximum moves
+ * by (`correctAdjustedHp`), or a creature at full is left above or below it.
+ */
+async function applyAdjustmentWrapper(wrapped, adjustment, ...rest) {
+  const rawMax = Number(actorState(this)?.rawBackup?.hp?.max);
+  if (!_active() || !isConverted(this) || !(rawMax > 0)) return wrapped(adjustment, ...rest);
+  const was = this.system?.attributes?.adjustment ?? null;
+  const next = adjustment === "elite" || adjustment === "weak" ? adjustment : null;
+  if ((was || null) === next) return undefined;
+  const level = actorLevel(this);
+  const value = Number(this.system?.attributes?.hp?.value) || 0;
+  const data = {
+    "system.attributes.hp.value": Math.max(0, value - twHpStep(rawMax, level, was) + twHpStep(rawMax, level, next)),
+    "system.attributes.adjustment": next,
+  };
+  // PF2e's _preUpdate clamps an incoming value against the maximum it works out
+  // with its own step; this one is already measured against Trueworld's.
+  if (this.persisted) await this.update(data, { allowHPOverage: true });
+  else this.updateSource(data);
+  return undefined;
+}
+
+/**
+ * One pass over the world's converted creatures that were Elite or Weak when
+ * they were converted, before the step stopped being folded into the stored
+ * numbers. Idempotent (`bakedAdjustmentRepair` matches the old numbers exactly),
+ * the active GM only. Returns the number of creatures repaired.
+ */
+export async function repairBakedAdjustments() {
+  if (!game.user?.isGM) return 0;
+  let repaired = 0;
+  // World actors first: an unlinked token that holds no numbers of its own then
+  // reads the repaired ones and matches nothing. One whose delta holds the
+  // baked numbers (Trueworld converts a selected token's own actor) is repaired there.
+  const unlinked = (game.scenes?.contents ?? []).flatMap((s) => [...(s.tokens ?? [])])
+    .filter((t) => !t.actorLink && t.actor).map((t) => t.actor);
+  for (const actor of [...(game.actors?.contents ?? []), ...unlinked]) {
+    if (actor.type !== "npc" || !isConverted(actor)) continue;
+    const src = actor._source?.system?.attributes ?? {};
+    const plan = bakedAdjustmentRepair({
+      rawBackup: actorState(actor)?.rawBackup,
+      adjustment: src.adjustment ?? actor.system?.attributes?.adjustment,
+      stored: {
+        max: src.hp?.max,
+        value: src.hp?.value,
+        items: actor.items.filter((i) => i.type === "melee").map((i) => ({ _id: i.id, damageRolls: i._source?.system?.damageRolls ?? {} })),
+      },
+    });
+    if (!plan) continue;
+    try {
+      const { "system.attributes.hp.value": value, ...first } = plan.actorUpdate;
+      // Maximum first: PF2e clamps an incoming value against the maximum it has.
+      if (Object.keys(first).length) await actor.update(first, { twInternal: true });
+      if (value !== undefined) await actor.update({ "system.attributes.hp.value": value }, { twInternal: true, allowHPOverage: true });
+      if (plan.itemUpdates.length) await actor.updateEmbeddedDocuments("Item", plan.itemUpdates, { twInternal: true });
+      repaired += 1;
+    } catch (error) {
+      warn(`trueworld | could not repair the Elite/Weak step on ${actor?.name}`, error);
+    }
+  }
+  return repaired;
+}
+
 function prepareHazardDerivedWrapper(wrapped, ...args) {
   const res = wrapped(...args);
   try {
@@ -464,6 +591,12 @@ export function installPrepare({ active }) {
     } catch (error) {
       warn("trueworld | could not wrap CharacterPF2e#prepareDerivedData", error);
     }
+  }
+  try {
+    registerWrapper("CONFIG.PF2E.Actor.documentClasses.npc.prototype.prepareDerivedData", prepareNpcDerivedWrapper, MIXED);
+    registerWrapper("CONFIG.PF2E.Actor.documentClasses.npc.prototype.applyAdjustment", applyAdjustmentWrapper, MIXED);
+  } catch (error) {
+    warn("trueworld | could not wrap NPCPF2e for the Elite/Weak step", error);
   }
   try {
     registerWrapper("CONFIG.PF2E.Actor.documentClasses.hazard.prototype.prepareDerivedData", prepareHazardDerivedWrapper, MIXED);
@@ -522,6 +655,15 @@ export async function migrateLegacyFlattenModifiers() {
 
 /* ── Idempotent NPC & Hazard Conversion ──────────────────────────────────── */
 
+/** Force-replace `key` of an update object (v14 operator, v13 `==` key). */
+export function forceSet(target, key, value) {
+  const Forced = globalThis.foundry?.data?.operators?.ForcedReplacement;
+  delete target[key];
+  if (Forced) target[key] = Forced.create(value);
+  else target[`==${key}`] = value;
+  return target;
+}
+
 function applyPlainPatch(target, dotPath, value) {
   const parts = dotPath.split(".");
   let cur = target;
@@ -564,24 +706,36 @@ export async function convertActor(actor, { force = false, quiet = false } = {})
     : actor.toObject();
   const plan = buildActorConversionPlan(rawSource, { adjustment });
   if (!plan) return false;
+  await applyConversionPlan(actor, plan, cur?.rawBackup ?? plan.rawBackup, cur);
+  if (!quiet) ui.notifications?.info(t("GLTW.notify.converted", { name: actor.name, level: plan.level }));
+  return true;
+}
 
+/**
+ * Write a conversion plan: the state goes to "converting" with `backup` first,
+ * then the stats and items, then "converted". Shared by a conversion and a
+ * level rebuild, which differ only in which backup they keep.
+ */
+async function applyConversionPlan(actor, plan, backup, cur) {
   // Step 1: Always transition to `sourceState: "converting"` with rawBackup BEFORE mutating any stats or items
   // (protects BOTH initial conversions AND forced re-conversions against mid-way write failures, S12!).
-  const backup = cur?.rawBackup ?? plan.rawBackup;
-  if (!cur?.rawBackup || cur.sourceState !== "converting") {
-    await actor.update(
-      {
-        [flagPath(FLAGS.state)]: {
-          schemaVersion: SCHEMA_VERSION,
-          sourceState: "converting",
-          overrideMode: cur?.overrideMode ?? "auto",
-          stateRev: stateRevOf(actor),
-          rawBackup: backup,
-          convertedBt: plan.convertedBt ?? null,
-        },
+  const replaced = !!cur?.rawBackup && backup !== cur.rawBackup;
+  if (!cur?.rawBackup || cur.sourceState !== "converting" || replaced) {
+    const update = {
+      [flagPath(FLAGS.state)]: {
+        schemaVersion: SCHEMA_VERSION,
+        sourceState: "converting",
+        overrideMode: cur?.overrideMode ?? "auto",
+        stateRev: stateRevOf(actor),
+        rawBackup: backup,
+        convertedBt: plan.convertedBt ?? null,
       },
-      { twInternal: true },
-    );
+    };
+    // A new backup over an old one (a level rebuild) is a forced replacement:
+    // a plain nested update merges, and a d20 path the old level backed up
+    // and the new one does not would survive into the next revert.
+    if (replaced) forceSet(update[flagPath(FLAGS.state)], "rawBackup", backup);
+    await actor.update(update, { twInternal: true });
   }
 
   // Step 2: Apply actor stats & embedded item updates
@@ -592,7 +746,9 @@ export async function convertActor(actor, { force = false, quiet = false } = {})
     await actor.update(firstUpdate, { twInternal: true });
   }
   if (targetHpVal !== undefined) {
-    await actor.update({ "system.attributes.hp.value": targetHpVal }, { twInternal: true });
+    // Written while the state still says "converting", so PF2e clamps against its
+    // own Elite/Weak step; the plan has already capped the value at Trueworld's.
+    await actor.update({ "system.attributes.hp.value": targetHpVal }, { twInternal: true, allowHPOverage: true });
   }
   if (plan.itemUpdates.length) {
     await actor.updateEmbeddedDocuments("Item", plan.itemUpdates, { twInternal: true });
@@ -613,9 +769,147 @@ export async function convertActor(actor, { force = false, quiet = false } = {})
     },
     { twInternal: true },
   );
+}
 
+/**
+ * The plan that moves a converted creature to a new level. The GM's edit
+ * says "this creature is now level N", so the printed numbers stay the printed
+ * numbers: they are rebuilt from `rawBackup` at the new level, and the backup
+ * the plan carries says level N. Paths the old level changed and the new one
+ * does not (level 5 → 0 strips nothing) are put back to the printed value by
+ * the revert half. Hit Points keep their meaning: a creature at full stays
+ * full on the new maximum, a wounded one keeps its Hit Points (capped).
+ * Pure over `actor.toObject()` (which already carries the new level).
+ */
+export function buildLevelRebuildPlan(actorData, rawBackup, { adjustment = "none" } = {}) {
+  if (!actorData || !rawBackup) return null;
+  const raw = reconstructRawFromBackup(actorData, rawBackup);
+  const level = clampLevel(actorData.system?.details?.level?.value ?? 0);
+  const hp = actorData.system?.attributes?.hp ?? {};
+  const rawMax = Number(rawBackup.hp?.max ?? raw.system?.attributes?.hp?.max ?? 1);
+  const full = Number(hp.value) >= Number(hp.max);
+  raw.system ??= {};
+  raw.system.attributes ??= {};
+  raw.system.attributes.hp = {
+    ...(raw.system.attributes.hp ?? {}),
+    max: rawMax,
+    value: full ? rawMax + (actorData.type === "npc" ? pf2eHpStep(level, adjustment) : 0) : Math.max(0, Number(hp.value) || 0),
+  };
+  const plan = buildActorConversionPlan(raw, { adjustment });
+  const revert = buildActorRevertPlan(rawBackup);
+  if (!plan || !revert) return null;
+  const present = new Set((actorData.items ?? []).map((i) => i._id ?? i.id));
+  const items = new Map();
+  for (const u of [...revert.itemUpdates, ...plan.itemUpdates]) {
+    if (!present.has(u._id)) continue;
+    items.set(u._id, { ...(items.get(u._id) ?? {}), ...u });
+  }
+  return {
+    ...plan,
+    actorUpdate: { ...revert.actorUpdate, ...plan.actorUpdate },
+    itemUpdates: [...items.values()],
+  };
+}
+
+/** Rebuild a converted creature at its current level (see `buildLevelRebuildPlan`). */
+export async function rebuildAtLevel(actor, { quiet = true } = {}) {
+  if (!game.user?.isGM || !convertible(actor)) return false;
+  const cur = actorState(actor);
+  if (cur?.sourceState !== "converted" || !cur.rawBackup) return false;
+  // The printed (source) level: PF2e's prepared level carries Elite's +1.
+  if (clampLevel(actorLevel(actor)) === clampLevel(cur.rawBackup.level)) return false;
+  const adjustment = String(actor.system?.attributes?.adjustment ?? "none").toLowerCase();
+  const plan = buildLevelRebuildPlan(actor.toObject(), cur.rawBackup, { adjustment });
+  if (!plan) return false;
+  await applyConversionPlan(actor, plan, plan.rawBackup, cur);
   if (!quiet) ui.notifications?.info(t("GLTW.notify.converted", { name: actor.name, level: plan.level }));
   return true;
+}
+
+/** `updateActor`: a converted creature whose level changed is rebuilt, by the active GM. */
+export function onUpdateActorLevel(actor, changes, options) {
+  if (options?.twInternal || !game.user?.isGM) return;
+  if (!isAuthority()) return;
+  const touched = changes?.system?.details?.level?.value !== undefined || "system.details.level.value" in (changes ?? {});
+  if (!touched || !isConverted(actor)) return;
+  return queueFor(actor, () => rebuildAtLevel(actor)).catch((error) => warn("trueworld | level rebuild failed", error));
+}
+
+/* ── Items added to a converted creature ─────────────────────────────────── */
+
+const QUEUES = new Map();
+
+/** Serialise Trueworld's writes per actor: each step reads the state the last one left. */
+function queueFor(actor, step) {
+  const key = actor?.uuid ?? actor?.id;
+  const run = (QUEUES.get(key) ?? Promise.resolve()).catch(() => {}).then(step);
+  QUEUES.set(key, run);
+  run.finally(() => { if (QUEUES.get(key) === run) QUEUES.delete(key); }).catch(() => {});
+  return run;
+}
+
+/**
+ * Convert one item added to an already converted creature at the level its
+ * backup was taken at, and keep its printed values in `rawBackup.items` so a
+ * revert restores them. An item whose id the backup already holds was
+ * converted with the creature (an undone delete) and is left alone.
+ */
+export async function convertAddedItem(actor, item) {
+  if (!game.user?.isGM || !convertible(actor)) return false;
+  const cur = actorState(actor);
+  if (cur?.sourceState !== "converted" || !cur.rawBackup) return false;
+  const id = item?.id ?? item?._id;
+  if (!id || !actor.items?.has?.(id)) return false;
+  const known = Array.isArray(cur.rawBackup.items) ? cur.rawBackup.items : [];
+  if (known.some((e) => e?._id === id)) return false;
+  /* dragged from another converted creature: its numbers are converted already */
+  if (ITEM_MARK.split(".").reduce((o, k) => o?.[k], item._source ?? item) === true) return false;
+  const plan = buildItemConversionPlan(item.toObject?.() ?? item, cur.rawBackup.level);
+  if (!plan) return false;
+  const backup = { ...cur.rawBackup, items: [...known, plan.backup] };
+  // The backup first: if the item write fails, a revert restores values that
+  // were never changed, which is harmless.
+  await actor.update(
+    { [flagPath(FLAGS.state)]: { ...cur, rawBackup: backup, stateRev: stateRevOf(actor) + 1 } },
+    { twInternal: true },
+  );
+  await actor.updateEmbeddedDocuments("Item", [plan.update], { twInternal: true });
+  return true;
+}
+
+/** `createItem`: the creating GM converts an item added to a converted creature. */
+export function onCreateItem(item, options, userId) {
+  if (userId !== game.user?.id || !game.user?.isGM) return;
+  if (options?.twInternal || options?.twDeferConvert) return;
+  const actor = item?.parent;
+  if (!actor || !convertible(actor) || !isConverted(actor)) return;
+  if (!readDials().autoConvert || overrideModeOf(actor) === "manual") return;
+  return queueFor(actor, () => convertAddedItem(actor, item)).catch((error) => warn("trueworld | item auto-convert failed", error));
+}
+
+/**
+ * Stat Block Import writes printed numbers over an existing creature. A
+ * converted one is reverted first, `write` runs on the printed creature, and
+ * it is converted again at whatever level the import left it, so its stats,
+ * its items and its `rawBackup` all agree. A raw creature is written as is.
+ */
+export async function withPrintedNumbers(actor, write) {
+  if (!game.user?.isGM || !convertible(actor) || !actorState(actor)?.rawBackup) return write();
+  return queueFor(actor, async () => {
+    await revertActor(actor, { quiet: true });
+    try {
+      return await write();
+    } finally {
+      await convertActor(actor, { force: true, quiet: true });
+    }
+  });
+}
+
+/** After Stat Block Import created a creature with `twDeferConvert` and its items: the auto-convert it skipped. */
+export async function convertImported(actor) {
+  if (!game.user?.isGM || !readDials().autoConvert || !convertible(actor)) return false;
+  if (isConverted(actor) || overrideModeOf(actor) === "manual") return false;
+  return queueFor(actor, () => convertActor(actor, { quiet: true }));
 }
 
 export async function revertActor(actor, { quiet = false } = {}) {
@@ -633,7 +927,9 @@ export async function revertActor(actor, { quiet = false } = {}) {
     await actor.update(firstUpdate, { twInternal: true });
   }
   if (restoreVal !== undefined) {
-    await actor.update({ "system.attributes.hp.value": restoreVal }, { twInternal: true });
+    // Written while still "converted": PF2e would clamp the printed value against
+    // the Trueworld-corrected maximum. The value is the one PF2e itself held.
+    await actor.update({ "system.attributes.hp.value": restoreVal }, { twInternal: true, allowHPOverage: true });
   }
   const existing = plan.itemUpdates.filter((u) => actor.items?.has?.(u._id));
   if (existing.length) {
@@ -690,8 +986,10 @@ export async function convertAllWorldNpcs() {
   return count;
 }
 
-export async function onCreateActor(actor, _options, userId) {
+export async function onCreateActor(actor, options, userId) {
   if (userId !== game.user?.id || !game.user?.isGM) return;
+  // Stat Block Import creates the creature before its items; it converts after them.
+  if (options?.twDeferConvert) return;
   if (!readDials().autoConvert || !convertible(actor)) return;
   if (isConverted(actor) || overrideModeOf(actor) === "manual") return;
   try {

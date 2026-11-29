@@ -18,6 +18,7 @@
 import { readPf2eDead, readPf2eDying } from "../../core/pf2e-dying.mjs";
 import { SAVES, STANDARD_EXPLORATION, STD_EXPLORE } from "./const.mjs";
 import { checksOf, finderModel, suggested } from "./skill-actions.mjs";
+import { formsOf, kitOf, seatKitOf } from "./kits/read.mjs";
 
 /** PF2e's sixteen skills, in the sheet's order. */
 export const SKILLS = Object.freeze([
@@ -230,11 +231,16 @@ export function vitalsOf(actor, ctx) {
    sub-items. */
 const RC_LOADED = "Compendium.pf2e-ranged-combat.effects.Item.nEqdxZMAHlYVXI0Z";
 
-/** A weapon that must be reloaded, where PF2e Ranged Combat is running
- *  (`ctx.ranged`): its Reload cost (1–3 actions, else null) and whether it
- *  is loaded now. Reload 0 and "–" weapons draw as they fire, and get none. */
+/** A weapon that must be reloaded: its Reload cost (1–3 actions, else null)
+ *  and whether it is loaded now. PF2e's own ammunition (the weapon's
+ *  `system.ammo`, rounds as its sub-items) is read whether or not PF2e
+ *  Ranged Combat is running (`native`: the press opens the chamber's
+ *  ammunition); without it, only where that module is (`ctx.ranged`).
+ *  Reload 0 and "–" weapons draw as they fire, and get none. */
 export function reloadOf(actor, item, ctx) {
-  if (!ctx.ranged || item?.type !== "weapon") return null;
+  if (item?.type !== "weapon") return null;
+  const native = !!item.system?.ammo?.capacity || !!item.system?.ammo?.baseType;
+  if (!ctx.ranged && !native) return null;
   const v = String(item.system?.reload?.value ?? "").trim();
   if (!v || v === "-" || v === "0") return null;
   const n = Number(v);
@@ -242,7 +248,7 @@ export function reloadOf(actor, item, ctx) {
   const aimed = (e) => (e.flags?.["pf2e-ranged-combat"]?.targetId ?? e.flags?.pf2e?.rulesSelections?.weapon) === item.id;
   const loaded = effects.some((e) => (e.sourceId ?? e.flags?.core?.sourceId) === RC_LOADED && aimed(e) && !e.isExpired)
     || list(item.subitems?.contents ?? item.subitems).some((s) => s?.isAmmoFor?.(item) && num(s.quantity ?? s.system?.quantity, 0) > 0);
-  return { cost: Number.isInteger(n) && n >= 1 && n <= 3 ? n : null, loaded };
+  return { cost: Number.isInteger(n) && n >= 1 && n <= 3 ? n : null, loaded, ...(native ? { native: true } : {}) };
 }
 
 /** The strikes PF2e prepared, as presses. A strike's id is its index in
@@ -263,6 +269,7 @@ export function strikeRows(actor, ctx) {
       img: a.item?.img ?? a.imageUrl ?? null, variants, damage: f.damage ?? "", critical: f.critical ?? "",
       ...(a.ready === false ? { ready: false } : {}),
       ...(() => { const r = reloadOf(actor, a.item, ctx); return r ? { reload: r } : {}; })(),
+      ...(() => { const f = a.item ? formsOf(a.item) : null; return f ? { form: { key: f.key, n: f.list.length } } : {}; })(),
     });
   });
   return out;
@@ -475,6 +482,7 @@ export function targetOf(target, { know, t, truth = false }) {
   return {
     name: target.name, img: target.img ?? null, known: known || null, defences,
     recallSkill: target.recallSkill ?? null, ...(truth && target.recallDC != null ? { recallDC: target.recallDC } : {}),
+    ...(truth && target.scale ? { scale: target.scale } : {}),
   };
 }
 
@@ -543,6 +551,8 @@ export function seatOf(actor, { t, observe = true, turn = false, self = false, t
     if (actor.type === "character" && hero) s.hero = [num(hero.value, 0), num(hero.max, 3)];
   }
   if (note) s.note = note;
+  const kit = actor.type === "character" ? seatKitOf(kitOf(actor)) : null;
+  if (kit) s.kit = kit;
   if (turn) s.turn = true;
   if (self) s.self = true;
   return s;
@@ -602,6 +612,7 @@ export function readPlayer(ctx) {
     plinth: plinthOf(actor, { ...ctx, role: "player" }),
     vitals: vitalsOf(actor, ctx),
     strikes: { list: strikes },
+    ...(() => { const k = slim ? null : kitOf(actor, { loc: ctx.loc, party: [actor, ...list(ctx.party).map((p) => p.actor)] }); return k ? { kit: k } : {}; })(),
     deck: null,
     sk,
     ...(slim ? {} : { util: {} }),
@@ -684,7 +695,7 @@ const labelOf = (x, ctx) => {
 export function statOf(actor, ctx) {
   const a = actor.system?.attributes ?? {};
   const iwr = [["immune", a.immunities], ["weak", a.weaknesses], ["resist", a.resistances]]
-    .flatMap(([k, xs]) => list(xs).map((x) => ({ k, text: labelOf(x, ctx) })).filter((x) => x.text));
+    .flatMap(([k, xs]) => list(xs).map((x) => ({ k, type: String(x?.type ?? ""), text: labelOf(x, ctx) })).filter((x) => x.text));
   const speeds = Object.entries(actor.system?.movement?.speeds ?? {}).filter(([, v]) => num(v?.value) > 0)
     .map(([type, v]) => `${typeof v.label === "string" && v.label ? v.label : capWord(type)} ${ctx.t("GLRAIL.speed", { n: v.value })}`);
   const langs = ctx.config?.languages ?? {};
@@ -713,6 +724,8 @@ export function creatureOf(actor, ctx) {
     hp: { value: num(hp.value, 0), max: num(hp.max, 0) }, ...checkMods(actor),
     recallDC: num(actor.identificationDCs?.standard?.dc),
     strikes: npcStrikes, abilities, stat: statOf(actor, ctx), ...(adjust ? { adjust } : {}),
+    /* Creature Scale's bands, only where its gate let the host ask for them */
+    ...(ctx.scale ? { scale: ctx.scale } : {}),
   };
 }
 

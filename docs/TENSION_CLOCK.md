@@ -339,9 +339,11 @@ chat line waits for `roll` to resolve on the GM's client.
 
 ## Sound
 
-Seven sounds (`assets/tension-clock/sounds/`, `TN_SOUNDS`), every one made with earshot and
-credited in that folder's `CREDITS.md`. The repository is public: no recorded or licensed
-audio, no Freesound, no Epidemic Sound.
+Seven sounds (`assets/tension-clock/sounds/`, `TN_SOUNDS`), credited in that folder's
+`CREDITS.md`. The four a die lands on (`seat`, `seat-heavy`, `safe`, `one`) are dark
+cinematic hits from the Boombox library, as Stream Pacer's cues are, because time passing
+and every throw mean things are getting worse; the dice and the Clearing's swell were
+made with earshot. No Freesound, no Epidemic Sound.
 
 `tension/sound.mjs` plays them through Foundry's audio on the interface channel, on this
 client only. Nothing is broadcast: every client plays its own from the same beats it draws,

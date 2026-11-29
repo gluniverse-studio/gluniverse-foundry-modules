@@ -17,7 +17,7 @@ import { warn } from "../../core/const.mjs";
 import { MIXED, WRAPPER, registerWrapper } from "../../core/wrapper.mjs";
 import { RANKS } from "./constants.mjs";
 import { actorLevel, isApex } from "./actors.mjs";
-import { hasSoloNoReactions, recordSoloSaveOutcome } from "./combat.mjs";
+import { hasSoloNoReactions, shareSoloSaveOutcome } from "./combat.mjs";
 import {
   assuranceResult,
   convertLiveSpellDamage,
@@ -134,6 +134,9 @@ export function applyTierIncapacitation(check, context, dials = readDials()) {
 export function applyWorldLadderDCs(_check, context) {
   if (!context?.dc || typeof context.dc.value !== "number" || context.twDcConverted) return false;
   const opts = toOptionSet(context.options);
+  // Breath and Blood decides its own Treat Wounds DC (Level Ground's ladder, or
+  // this one already) and marks the roll, as Level Ground's own pass reads it.
+  if (opts.has("breath-and-blood:medicine")) return false;
   if (opts.has("action:aid") || opts.has("action:signal-opening")) {
     context.dc.value = 14;
     context.twDcConverted = true;
@@ -186,7 +189,7 @@ export function checkRollHandler(wrapped, check, context = {}, ...rest) {
         const map = ["criticalFailure", "failure", "success", "criticalSuccess"];
         const degStr = typeof degree === "number" ? map[degree] ?? null : typeof degree === "string" ? degree : null;
         if (degStr) {
-          recordSoloSaveOutcome({
+          shareSoloSaveOutcome({
             actorUuid: context.actor.uuid,
             degree: degStr,
             isIncapacitation: !!context.twIncapacitation?.triggers,

@@ -493,50 +493,52 @@ body.gl-motion-cinematic { --gl-motion-scale: 1.4; }
 
 /* ════════════════════════════════════════════════════════════════════════
    Suite-wide interface scale
-   Every UI this suite injects is zoomed by `--gl-ui-scale` so a single slider
-   (Control Center → GLUniverse Suite → Interface Scale) sizes them together.
+   Every UI this suite puts on screen is sized by `--gl-ui-scale` so a single
+   slider (Control Center → GLUniverse Suite → Interface Scale) sizes them
+   together. There are two roads, one per kind of UI:
 
-   This is the ONE place that enumerates the suite's top-level UI roots — when a
-   feature adds a new floating window / HUD / overlay, add its outermost root
-   selector here. Two roots are intentionally excluded:
+     • HUDs, docks, overlays, menus and toasts: CSS `zoom`, the list below.
+       This is the ONE place that enumerates them — when a feature adds a
+       floating HUD / overlay, add its outermost root selector here.
+     • Foundry-managed windows (ApplicationV2 and DialogV2 that Foundry
+       positions): Foundry's own `position.scale`, from
+       scripts/core/ui-scale.mjs (SCALED_WINDOWS). Never zoom one: Foundry
+       writes a window's left/top in screen pixels and drags it by the raw
+       pointer delta, and zoom multiplies an element's own insets, so a zoomed
+       window opens off-centre and runs ahead of the pointer.
+
+   Two things zoom does NOT adjust inside a zoomed root, and both must be
+   handled by the feature: a `vw`/`vh` length (write
+   `calc(100vh / var(--gl-ui-scale, 1))`), and a position JS writes from
+   screen coordinates (getBoundingClientRect, clientX, innerWidth), which is
+   divided by `el.currentCSSZoom` (cssZoom() in core/util.mjs).
+
+   Intentionally not listed:
      • #gluni-initiative  — scales itself via `transform: scale(var(--gl-ui-scale))`
        (its fixed edge-anchoring needs transform, not zoom).
-     • #gls-control-center — the panel that hosts the slider; zooming it would
+     • #gls-control-center — the panel that hosts the slider; scaling it would
        make it resize under the cursor while dragging. It is drawn in Foundry's
        own form styling, so it follows Foundry's scale rather than the suite's.
+     • Full-screen cinematics and splashes (Combat Intro, Critical, Spotlight
+       Roll, Theatre's and Stage's overlays, the stream view) and layers that
+       follow the board or the 3D dice (Odds tags, speech bubbles, Diorama's
+       view): they are sized from the viewport or from the canvas, not the UI.
    ════════════════════════════════════════════════════════════════════════ */
 #glct-hud,
 #glct-tracker-hud,
 #glct-weather-hud,
-#glct-calendar,
-#glct-calendar-editor,
-#glct-weather-editor,
-#glct-events,
-#glct-module-config,
-#glct-watch-names-editor,
-#gluniverse-foundry-modules-critical-gm-config,
 #stream-pacer-hud,
-#stream-pacer-exempt-users,
-#stream-pacer-peril-text,
 #sp-band > .sp-lanes,
-#gluniverse-pf2e-statblock-importer,
-#gluniverse-stage-panel,
-#gluniverse-stage-overlay,
-#gluniverse-comms-overlay,
-#gllg-llm-log,
-#gllg-auditor,
-#insight-compose-dialog,
-#glddf-face-config,
-#gltimer-hud,
-#gltimer-panel,
-#gmyth-panel,
-.glhex-app,
-#glhex-import,
+#gph-host,
+.glstage-comms,
+.glth-filmstrip,
 .glhex-tooltip,
 #glrp-lane > .glrp-line,
-.gldio-app,
-.gldio-toolbar,
 .gldio-toast,
+.gluni-context-menu,
+.gluni-break-gauge-editor,
+#gltimer-hud,
+.glqp,
 .insight-notification {
   zoom: var(--gl-ui-scale, 1);
 }

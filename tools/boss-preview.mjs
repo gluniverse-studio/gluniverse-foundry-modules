@@ -215,36 +215,42 @@ document.getElementById("panel-none").innerHTML = \`
 
 // The real card markup, transcribed from gluniverse-initiative.mjs. \`fx\` adds
 // the dread canvas with its shipping class, so the CSS decides where it stacks.
-const card = ({ name, cls, tags, init, fx }) => \`
+const medal = boss => '<svg viewBox="0 0 40 40" aria-hidden="true"><circle class="gluni-card-medal-disc" cx="20" cy="20" r="18.5"/><circle class="gluni-card-medal-ring" cx="20" cy="20" r="15"/>'
+  + (boss ? '<path d="M10 27V14L15.5 20 20 12 24.5 20 30 14V27Z" fill="currentColor"/>' : '<path d="M12 14H28L24 18 20 28 16 18Z" fill="currentColor"/>') + "</svg>";
+const pips = turns => !turns ? "" : '<div class="gluni-card-stat gluni-card-stat--turns"><span class="gluni-card-mini">Turn</span><span class="gluni-card-pips">'
+  + Array.from({ length: turns[1] }, (_u, i) => "<i" + (i < turns[0] ? ' class="is-on"' : "") + "></i>").join("") + "</span></div>";
+const card = ({ name, cls, tags, init, fx, turns }) => \`
 <article class="gluni-card \${cls}">
   <div class="gluni-card-surface">
-    <div class="gluni-card-accent" aria-hidden="true"></div>
+    <div class="gluni-card-slab" aria-hidden="true"></div>
+    <div class="gluni-card-strip-bed" aria-hidden="true"></div>
+    \${fx ? \`<canvas class="gluni-card-portrait-fx gluni-card-portrait-fx--dread" data-fx="dread" data-fx-intensity="\${fx}" aria-hidden="true"></canvas>\` : ""}
     <div class="gluni-card-portrait-wrap">
       <img class="gluni-card-portrait" src="\${PORTRAIT}" alt="">
       <div class="gluni-card-glass" aria-hidden="true"></div>
     </div>
-    \${fx ? \`<canvas class="gluni-card-portrait-fx gluni-card-portrait-fx--dread" data-fx="dread" data-fx-intensity="\${fx}" aria-hidden="true"></canvas>\` : ""}
+    <div class="gluni-card-accent" aria-hidden="true"></div>
     <div class="gluni-card-content">
-      <div class="gluni-card-kicker">\${tags}</div>
-      <h3>\${name}</h3>
+      <div class="gluni-card-medal">\${medal(cls.includes("--boss"))}</div>
+      <div class="gluni-card-body"><h3>\${name}</h3>\${pips(turns)}</div>
     </div>
     <span class="gluni-initiative-badge">\${init}</span>
+    <div class="gluni-card-kicker">\${tags}</div>
   </div>
 </article>\`;
 
 const bossTag = \`<span class="gluni-boss-tag">BOSS</span>\`;
-const turnTag = (i, n) => \`<span class="gluni-boss-tag gluni-boss-tag--turn">Turn \${i} of \${n}</span>\`;
 
 document.getElementById("rail").innerHTML = [
   card({ name: "Ashen Tyrant", cls: "gluni-card--hostile gluni-card--boss gluni-card--boss-supreme",
-         tags: bossTag, init: "20", fx: 1.45 }),
+         tags: bossTag, init: "20", fx: 1.45, turns: [1, 3] }),
   card({ name: "Seri Voss", cls: "gluni-card--friendly", tags: "", init: "18" }),
   card({ name: "Ashen Tyrant", cls: "gluni-card--hostile gluni-card--boss gluni-card--boss-supreme gluni-card--boss-extra",
-         tags: bossTag + turnTag(2, 3), init: "16.5", fx: 0.87 }),
+         tags: bossTag, init: "16.5", fx: 0.87, turns: [2, 3] }),
   card({ name: "Brack", cls: "gluni-card--hostile", tags: "", init: "15" }),
   card({ name: "Ondine", cls: "gluni-card--friendly", tags: "", init: "12" }),
   card({ name: "Warden Kel", cls: "gluni-card--hostile gluni-card--boss gluni-card--boss-greater",
-         tags: bossTag, init: "9", fx: 1 }),
+         tags: bossTag, init: "9", fx: 1, turns: [1, 2] }),
   card({ name: "Toll-Keeper", cls: "gluni-card--hostile", tags: "", init: "7" })
 ].join("");
 
