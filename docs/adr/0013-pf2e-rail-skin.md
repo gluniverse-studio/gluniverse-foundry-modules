@@ -149,14 +149,25 @@ press.
   tones, never a colour). Amber stays the call's and is never a kit tone.
   The seats carry one glyph per kit, lit or not, never a number or a name.
 - **A kit's deep work may stand on the gauge as an object** (draft,
-  2026-11-30). The chamber's reload is the weapon's action, the breech: it
-  rises out of the gauge, takes the space above the vitals and the strikes
+  2026-11-30). The chamber's reload is a breech: it rises out of the gauge
+  with no plate under it, takes the space above the vitals and the strikes
   while a round is chosen and loaded, and goes back into the gauge when the
-  bolt has locked; a shot stands the same action there for one beat. At rest
-  the rail is the 30px gauge and nothing else, and nothing on the rail moves
-  for either. It is drawn in the frame's own materials (ink plates, steel,
-  paper for the round in hand, the kit's tone for the bullet and the feed
-  way) and is not a second light.
+  bolt has locked. At rest the rail is the 30px gauge and nothing else, and
+  nothing on the rail moves for it. Two limits are the owner's
+  (2026-11-30). **Reload only**: a shot is not staged (no report, flash,
+  recoil, casing, overlay or scope); when PF2e spends the round the gauge
+  says Empty as it shipped. **Chamber only**: the object is the drum, the
+  feed way, the chamber and the bolt that locks it, never a barrel, a stock
+  or the silhouette of any one weapon, since the character's may be anything.
+- **The breech may be lit** (`kits/steel.mjs`). Where WebGL2 runs and the
+  frame budget allows, the breech's metal is drawn under one key light as
+  steel and brass; elsewhere it is the frame's own materials (ink, steel,
+  paper for the round in hand). Both keep the kit's tone for the bullet and
+  the feed way, and both are still at rest: a highlight is a reflection of a
+  lamp on metal, not a glow, and it moves only with the pointer or the lock.
+  **Brass is a material, not a signal**: it is amber let down with steel
+  until it reads as metal, it appears only on a cartridge case, and it is
+  never used to mean anything. Amber stays the Hero Points'.
 
 ## Consequences
 

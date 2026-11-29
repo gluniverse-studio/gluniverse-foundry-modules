@@ -7,7 +7,7 @@
  * the sheet, a macro or another client:
  *
  *   load     a round goes into the chamber         (the bolt drives it home)
- *   fire     the round is spent                    (the casing ejects)
+ *   fire     the round is spent                    (the slot reads Empty; quiet)
  *   unload   a round is taken back out             (it is drawn from the chamber)
  *   aim      Aim is taken                          (the lens draws in)
  *   ignite   Panache lights                        (the flame catches)
@@ -22,24 +22,26 @@
  * Each beat has a sound (`KIT_SOUNDS`, earshot-made WAVs in
  * assets/pf2e-rail/kits/) and a class on the gauge, `is-<beat>`. A beat with
  * steps has a sound for each (`KIT_CUES`): the reload's lock and its settle,
- * a shot's kick and its casing, timed from the one table the motion is
- * timed from (kits/breech.mjs).
+ * timed from the one table the motion is timed from (kits/breech.mjs). A
+ * shot is not this module's to stage: when PF2e spends the round the gauge
+ * says so, quietly, and that is all.
  *
  * Pure.
  */
-import { RELOAD, SHOT } from "./breech.mjs";
+import { RELOAD } from "./breech.mjs";
 
 export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "ignite", "spend", "spark", "morph", "mark", "stance", "flurry"]);
 /** Sounds that are a step of something rather than a beat: the breech
  *  opening, one place of the drum, a round presented (all three from a
- *  press, kits/act.mjs), the reload settling, a casing landing. */
-export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle", "casing"]);
+ *  press, kits/act.mjs), the reload settling. */
+export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle"]);
 export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT_STEPS].map((b) => [b, `assets/pf2e-rail/kits/${b}.wav`])));
 
 /** How loud a sound plays against the kits' volume (every WAV is levelled
- *  alike, so the mix is here): the shot is the loudest thing a rifle does,
- *  its mechanism is under it, and one place of the drum is a small click. */
-export const KIT_LEVELS = Object.freeze({ fire: 1.6, load: 0.9, breech: 0.8, settle: 0.7, feed: 0.65, unload: 0.65, casing: 0.6, detent: 0.4 });
+ *  alike, so the mix is here): the lock is the loudest thing a reload does,
+ *  the rest of the mechanism is under it, and one place of the drum is a
+ *  small click. */
+export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, detent: 0.4 });
 
 /**
  * The sounds of one beat, as `[sound, at]`, `at` a fraction of the beat's
@@ -49,11 +51,10 @@ export const KIT_LEVELS = Object.freeze({ fire: 1.6, load: 0.9, breech: 0.8, set
  */
 export function kitCues(beat, { long = false } = {}) {
   if (beat === "load") return long ? [["load", RELOAD.lock], ["settle", RELOAD.land]] : [["load", 0]];
-  if (beat === "fire") return [["fire", 0], ["casing", SHOT.drop]];
   return KIT_SOUNDS[beat] ? [[beat, 0]] : [];
 }
-/** The token a beat's length is read from, and its fallback in ms. */
-export const kitLength = (beat) => (beat === "fire" ? SHOT : RELOAD);
+/** The token a chamber beat's length is read from, and its fallback in ms. */
+export const kitLength = () => RELOAD;
 
 /** The beats between kit `was` and kit `now` of the same character. `wasForm`
  *  and `nowForm` are the strike rows' form keys (the wheel is the weapon's,

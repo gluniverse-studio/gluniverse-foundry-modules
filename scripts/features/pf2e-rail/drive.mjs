@@ -682,7 +682,7 @@ export function sinkBreech(root, ms) {
  *  A load that lands while the breech stands with its round presented (the
  *  `feed` stage) is the whole reload, played on the breech: the bolt drives
  *  the round home and locks (`long`). Any other load is the gauge's short
- *  form. A shot throws its casing from the action over the gauge. Returns `{ long, ms, wait }`:
+ *  form. A shot is the gauge's alone, and quiet. Returns `{ long, ms, wait }`:
  *  the beat's length and how long it holds for the feed to finish, which
  *  its sounds are timed against. */
 export function kitBeat(root, beat) {
@@ -705,10 +705,7 @@ export function kitBeat(root, beat) {
     return { long: true, ms, wait };
   }
   const chamber = ["load", "fire", "unload"].includes(beat);
-  /* a shot is played on the action drawn over the gauge (kits/view.mjs SHOT),
-     unless the breech is open, which plays it itself */
-  const shot = beat === "fire" && !panel ? root?.querySelector?.("[data-kitshot]") : null;
-  const els = [bar, shot, ...(chamber && panel ? [panel] : []), ...(beat === "morph" ? root?.querySelectorAll?.(".gph-kform") ?? [] : [])].filter(Boolean);
+  const els = [bar, ...(chamber && panel ? [panel] : []), ...(beat === "morph" ? root?.querySelectorAll?.(".gph-kform") ?? [] : [])].filter(Boolean);
   for (const el of els) play(el, chamber ? ms * 1.2 + 50 : 0);
   return { long: false, ms: chamber ? ms : 0 };
 }

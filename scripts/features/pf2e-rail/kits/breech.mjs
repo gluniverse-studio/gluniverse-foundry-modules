@@ -1,9 +1,10 @@
 /**
  * PF2e HUD — class kits, the breech: the reload's geometry and its timing.
  *
- * The chamber's panel is a weapon's action seen from the side (kits/view.mjs
- * AMMO): a bolt, a drum of cartridges turning through the feed way, and the
- * chamber the bolt drives a round into. Two things about it are stated here
+ * The chamber's panel is a breech and nothing else of a gun (kits/view.mjs
+ * AMMO): a drum of cartridges turning through the feed way, the chamber, and
+ * the bolt that drives a round into it and locks. No barrel, no stock: it is
+ * not a picture of any one weapon. Two things about it are stated here
  * once, because two files have to agree on each:
  *
  *   the drum    where a cartridge stands for a turn of the drum. The view
@@ -65,10 +66,6 @@ export function drumPose(i, pos, n) {
  * and a load PF2e refuses backs out from there.
  */
 export const RELOAD = Object.freeze({ length: "--gl-d-slow", fallback: 920, lock: 0.42, sink: 0.62, land: 0.9 });
-
-/** A shot: the muzzle flashes and the action recoils at once; the casing is
- *  out, over and down on the rail's edge by `drop`, where it rings. */
-export const SHOT = Object.freeze({ length: "--gl-d-slow", fallback: 920, drop: 0.62 });
 
 /** The stages a breech is drawn in (`data-stage`); none is the open breech. */
 export const STAGES = Object.freeze(["feed", "seat"]);
