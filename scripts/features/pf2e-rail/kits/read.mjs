@@ -156,7 +156,7 @@ export function formsOf(weapon) {
   const key = table.some((f) => f.key === at) ? at : table[0].key;
   return {
     weapon: weapon.id, key,
-    list: table.map((f) => ({ key: f.key, name: f.name, img: f.img ?? null, die: f.damage?.die ? `${f.damage.dice ?? 1}${f.damage.die}` : "", type: f.damage?.damageType ?? "", traits: list(f.traits).slice(0, 4), on: f.key === key })),
+    list: table.map((f) => ({ key: f.key, name: f.name, img: f.img ?? null, die: f.damage?.die ? `${f.damage.dice ?? 1}${f.damage.die}` : "", type: f.damage?.damageType ?? "", group: f.group ?? null, reach: list(f.traits).includes("reach"), traits: list(f.traits).slice(0, 4), on: f.key === key })),
   };
 }
 
@@ -262,6 +262,11 @@ function ikons(actor) {
     ...(shift ? { shift: { id: shift.id, cost: costOf(shift) ?? 1, ...(freqOf(shift) ? { freq: freqOf(shift) } : {}) } } : {}),
     ...(sel ? { energy: String(word(sel.label) ?? sel.value) } : {}),
   };
+}
+
+/** The ikon the divine spark is in, as PF2e's toggle says it now. */
+export function sparkOf(actor) {
+  return list(toggleOf(actor, "divine-spark")?.suboptions).find((s) => s.selected)?.value ?? null;
 }
 
 function quarry(actor) {

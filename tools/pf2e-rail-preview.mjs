@@ -48,6 +48,15 @@
  *          attach (the load backs out), &sel=<ammo id>&stage=feed|seat a still of
  *          a stage, &mute=1 no sound, &vol=0.6. Every sound is logged with its
  *          time in window.__kitBeats.
+ *   &kit=ikons is PLAYED too, on a stand-in Reaper (fixtures KIT_REAPER): press
+ *          another ikon on the gauge to move the spark (Shift Immanence, once a
+ *          round; M gives it back), the spark tag for the ikons' list, a
+ *          transcendence to let the spark loose; the wheel cell on the Black
+ *          Scythe's row opens its forms (arrows, the wheel, Enter / Shift).
+ *          &lag &fail as above, &spark=<ikon> the ikon it starts in,
+ *          &form=<key> the form, &panel=forms|spark&sel=<key>&stage=present a
+ *          still of a stage, &loose=1 the spark let loose, &combat=1 an
+ *          encounter (Shift Immanence's once a round is enforced only in one).
  *   &call=1|dc &callmode=gm|blind   a call on a player's rail (dc: the DC shown)
  *   &folded=1  &readonly=1  &bright=1 (a parchment map)
  *   &still=1   no animation, for screenshots
@@ -64,7 +73,7 @@ import { dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
-import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_FORMS, KIT_SNIPER } from "./pf2e-rail-fixtures.mjs";
+import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_FORMS, KIT_SNIPER, KIT_REAPER } from "./pf2e-rail-fixtures.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const arg = (k) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
@@ -86,7 +95,7 @@ for (const build of Object.values(STATES)) {
   for (const d of Object.values(DRAWER_BODIES)) d(V, tStub, record, m);
 }
 for (const p of Object.values(PEEKS)) p(record, tStub);
-KIT_MODELS(record); KIT_FORMS(record); KIT_SNIPER(record);
+KIT_MODELS(record); KIT_FORMS(record); KIT_SNIPER(record); KIT_REAPER(record);
 
 const have = [];
 for (const rel of wanted) {
@@ -147,13 +156,14 @@ import * as V from '/scripts/features/pf2e-rail/view.mjs';
 import * as D from '/scripts/features/pf2e-rail/drive.mjs';
 import * as S from '/scripts/features/pf2e-rail/shape.mjs';
 import { RailLight } from '/scripts/features/pf2e-rail/light.mjs';
+import { KitBurst } from '/scripts/features/pf2e-rail/kits/burst.mjs';
 import { momentsOf, playMoments } from '/scripts/features/pf2e-rail/moments.mjs';
 import { TIMING } from '/scripts/features/pf2e-rail/const.mjs';
 import * as K from '/scripts/features/pf2e-rail/skill-actions.mjs';
 import * as G from '/scripts/core/pf2e-degree.mjs';
-import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER } from '/tools/pf2e-rail-fixtures.mjs';
+import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER, KIT_REAPER } from '/tools/pf2e-rail-fixtures.mjs';
 import { kitPress, playKitSound } from '/scripts/features/pf2e-rail/kits/act.mjs';
-import { kitOf } from '/scripts/features/pf2e-rail/kits/read.mjs';
+import { kitOf, formsOf } from '/scripts/features/pf2e-rail/kits/read.mjs';
 import { KITPANEL } from '/scripts/features/pf2e-rail/kits/view.mjs';
 const report = (e) => { document.getElementById('err').textContent += (e?.stack ?? e) + '\\n'; };
 window.addEventListener('error', (e) => report(e.error ?? e.message));
@@ -186,7 +196,12 @@ try {
   let refreshT = 0;
   const sniper = q.get('kit') === 'chamber' && model.role === 'player'
     ? KIT_SNIPER(art, { lag: +(q.get('lag') ?? 90), fail: q.get('fail') === '1', loaded: q.get('loaded') ?? 'fire', changed: () => { clearTimeout(refreshT); refreshT = setTimeout(() => refreshKit(), 16); } }) : null;
-  globalThis.game = { combat: null, settings: { get: () => +(q.get('vol') ?? 0.6) }, i18n: { localize: (k) => t(k), format: (k, d) => t(k, d) }, pf2e: { rollItemMacro: async (uuid) => toast('game.pf2e.rollItemMacro(' + uuid + ')') } };
+  const reaper = q.get('kit') === 'ikons' && model.role === 'player'
+    ? KIT_REAPER(art, { lag: +(q.get('lag') ?? 90), fail: q.get('fail') === '1', spark: q.get('spark') ?? 'barrows-edge', form: q.get('form') ?? 'scythe', changed: () => { clearTimeout(refreshT); refreshT = setTimeout(() => refreshKit(), 16); } }) : null;
+  const played = sniper ?? reaper;
+  /* the strike row the reaper's weapon stands on, as the host reads it */
+  const formRow = (strikes) => { if (!reaper) return strikes; const f = formsOf(reaper.weapon); return { ...strikes, list: strikes.list.map((s, i) => (i ? s : { ...s, id: '0', name: reaper.weapon.name, short: reaper.weapon.name, img: reaper.weapon.img, form: { key: f.key, n: f.list.length } })) }; };
+  globalThis.game = { combat: q.get('combat') === '1' ? { started: true } : null, settings: { get: () => +(q.get('vol') ?? 0.6) }, i18n: { localize: (k) => t(k), format: (k, d) => t(k, d) }, pf2e: { rollItemMacro: async (uuid) => { reaper?.use(uuid); toast('game.pf2e.rollItemMacro(' + uuid + ')'); } } };
   globalThis.fromUuid = async () => ({ toObject: () => ({ type: 'effect' }) });
   globalThis.foundry = { audio: { AudioHelper: { play: ({ src, volume }) => {
     const file = src.split('/').slice(2).join('/');
@@ -194,9 +209,10 @@ try {
     if (q.get('mute') !== '1') { const a = new Audio('/' + file); a.volume = Math.min(1, volume); a.play().catch(() => {}); }
   } } } };
   if (q.get('kit') && model.role === 'player') {
-    const kit = sniper ? kitOf(sniper.actor) : KIT_MODELS(art)[q.get('kit')];
+    const kit = played ? kitOf(played.actor) : KIT_MODELS(art)[q.get('kit')];
     model = { ...model, kit, stack: (model.stack ?? []).map((s) => ({ ...s, kit: KIT_SEATS[s.id] })) };
-    if (kit?.form) model.strikes = { ...model.strikes, list: model.strikes.list.map((s, i) => (i ? s : { ...s, name: kit.form.name, form: { key: 'scythe', n: kit.form.n } })) };
+    if (reaper) model.strikes = formRow(model.strikes);
+    else if (kit?.form) model.strikes = { ...model.strikes, list: model.strikes.list.map((s, i) => (i ? s : { ...s, name: kit.form.name, form: { key: 'scythe', n: kit.form.n } })) };
   }
   if (q.get('readonly') === '1') { model.readonly = true; if (model.turnbar?.mode === 'encounter') model.turnbar = { ...model.turnbar, observer: model.plinth.name }; }
   if (q.get('tab') && model.deck) model.deck = { ...model.deck, tab: q.get('tab') };
@@ -227,6 +243,8 @@ try {
       o.deck = { ...o.deck, skills: { ...o.deck.skills, target: all.target, checks: K.checksOf(all), suggested: K.suggested(all, { mode: model.mode }) } };
     }
     if (fs.open && model.sk) o.overlay = V.FINDER(finder(), t);
+    else if (KH.formsOpen) { const p = KH.kitPanel, d = KITPANEL(model.kit, 'forms', t, { forms: formsOf(reaper.weapon), shift: { sel: p.sel, stage: p.stage ?? null } }); if (d) o.overlay = V.DRAWER({ ...d, close: t('GLRAIL.close') }); }
+    else if (KH.sparkOpen) { const d = KITPANEL(model.kit, 'spark', t, { spark: { sel: KH.kitPanel.sel, loose: KH.sparkLoose.has('pc') } }); if (d) o.overlay = V.DRAWER({ ...d, close: t('GLRAIL.close') }); }
     else if (KH.breechOpen) {
       const p = KH.kitPanel, d = KITPANEL(model.kit, 'ammo', t, { breech: { sel: p.sel, stage: p.stage ?? null, fresh: !!p.fresh, fed: p.stage === 'feed' && p.fedAt ? Date.now() - p.fedAt : null } });
       p.fresh = false;
@@ -240,34 +258,42 @@ try {
   }
   /* the host's side of the kits, as kits/act.mjs asks for it */
   const KH = {
-    subj: { actor: sniper?.actor ?? null }, kitPanel: null, kitBusy: false, lastRound: new Map(),
+    subj: { actor: played?.actor ?? null }, kitPanel: null, kitBusy: false, lastRound: new Map(), sparkLoose: new Set(q.get('loose') === '1' ? ['pc'] : []), sparkMove: null,
+    get formsOpen() { return reaper && open.drawer === 'kit' && this.kitPanel?.panel === 'forms' ? this.kitPanel : null; },
+    get sparkOpen() { return reaper && open.drawer === 'kit' && this.kitPanel?.panel === 'spark' ? this.kitPanel : null; },
     get model() { return model; }, get root() { return host.firstElementChild; },
     get breechOpen() { return sniper && open.drawer === 'kit' && this.kitPanel?.panel === 'ammo' ? this.kitPanel : null; },
     deny: (el) => deny(el), spendCtx: () => null, spend: (cost) => spend(cost), beat: (name) => D.kitBeat(host.firstElementChild, name),
-    openKit(panel, strike = null) {
+    openKit(panel, strike = null, { sel = null, stage = null } = {}) {
       const same = open.drawer === 'kit' && open.panel === panel;
       fs.open = false; open.peek = null;
-      this.kitPanel = same ? null : { panel, strike, fresh: true, sel: panel === 'ammo' ? this.lastRound.get('pc') ?? null : null };
+      this.kitPanel = same ? null : { panel, strike, fresh: true, stage, sel: sel ?? (panel === 'ammo' ? this.lastRound.get('pc') ?? null : null) };
       open.drawer = same ? null : 'kit'; open.panel = panel;
       if (!same && panel === 'ammo' && sniper) playKitSound('breech');
       render();
     },
     closeKit() { if (open.drawer === 'kit') { open.drawer = null; this.kitPanel = null; this.held = false; render(); } },
-    get breechBusy() { const st = this.breechOpen?.stage; return st === 'feed' || st === 'seat'; },
+    get breechBusy() { const st = this.breechOpen?.stage, f = this.formsOpen?.stage; return st === 'feed' || st === 'seat' || f === 'present' || f === 'shift' || !!this.sparkMove; },
     held: false,
     flushHeld() { if (this.held) { this.held = false; render(); } },
   };
   if (sniper && open.drawer === 'kit' && (open.panel ?? 'ammo') === 'ammo') KH.kitPanel = { panel: 'ammo', strike: null, fresh: q.get('still') !== '1', sel: q.get('sel'), stage: q.get('stage') };
-  function refreshKit() { update({ ...model, kit: kitOf(sniper.actor) }); }
+  if (reaper && open.drawer === 'kit' && ['forms', 'spark'].includes(open.panel)) KH.kitPanel = { panel: open.panel, strike: open.panel === 'forms' ? '0' : null, fresh: q.get('still') !== '1', sel: q.get('sel'), stage: open.panel === 'forms' ? q.get('stage') : null };
+  function refreshKit() { update({ ...model, kit: kitOf(played.actor), strikes: formRow(model.strikes) }); }
   const light = new RailLight();
+  const burst = KH.burst = new KitBurst();
   function render({ arrive = false } = {}) {
     host.innerHTML = V.RAIL(compose(), t);
     const root = host.firstElementChild;
     light.attach(root);
+    burst.attach(root);
     root.style.setProperty('--gph-gutter-r', gutter() + 'px');
     if (arrive) { root.classList.add('is-arriving'); setTimeout(() => root.classList.remove('is-arriving'), 900); }
     if (open.drawer && !fs.open) D.placeDrawer(root);
     if (KH.breechOpen && !fs.open) D.bindBreech(root, { onSel: (id) => { if (KH.kitPanel) KH.kitPanel.sel = id; }, sound: playKitSound });
+    if ((KH.formsOpen || KH.sparkOpen) && !fs.open) D.bindKitList(root, { onSel: (id) => { if (KH.kitPanel) KH.kitPanel.sel = id; }, sound: playKitSound });
+    if (KH.sparkMove) D.sparkStage(root, KH.sparkMove.stage === 'seat' ? 'present' : KH.sparkMove.stage, { to: KH.sparkMove.to, free: KH.sparkMove.free });
+    else if (KH.sparkLoose.has('pc')) D.sparkStage(root, 'loose');
     if (open.peek) showPeek(open.peek);
     if (open.fly) showFly(open.fly);
     if (fs.open) settleFinder(root);
@@ -287,7 +313,7 @@ try {
     else { model = next; render(); }
     const mo = momentsOf(was, next, { fresh });
     /* as the host: a load in flight is seated by PF2e's answer, not the diff */
-    if (KH.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'load' && b !== 'unload');
+    if (KH.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'load' && b !== 'unload' && b !== 'morph' && b !== 'spark');
     playMoments(host.firstElementChild, mo, { light, heroAt: echoed?.isConnected ? echoed : null, sound: playKitSound });
   }
 
@@ -452,10 +478,10 @@ try {
   host.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || model.readonly && !b.matches('[data-drawer],[data-act="fold"]')) return;
     const d = b.dataset;
-    if (d.kit && sniper) { kitPress(KH, d.kit, b, e); return; }
+    if (d.kit && played) { kitPress(KH, d.kit, b, e); return; }
     if (d.kit) { const [v, p] = d.kit.split(':'); if (v === 'open') { open.drawer = 'kit'; open.panel = p; render(); return; } toast('kitPress(' + d.kit + ')'); return; }
     if (d.act === 'fold') { model = { ...model, folded: !model.folded }; render(); return; }
-    if (d.act === 'close') { if (fs.open) closeFinder(); else { open.drawer = null; KH.kitPanel = null; render(); } return; }
+    if (d.act === 'close') { if (fs.open) closeFinder(); else { open.drawer = null; KH.kitPanel = null; KH.held = false; render(); } return; }
     if (d.act === 'hp') { editHp(b); return; }
     if (d.act === 'call-all') { pc.who = []; render(); return; }
     if (d.callWho) { pc.who = pc.who.includes(d.callWho) ? pc.who.filter((x) => x !== d.callWho) : [...pc.who, d.callWho]; render(); return; }
@@ -547,6 +573,7 @@ try {
     if (e.key === 'Escape') { closePeek(); if (open.drawer) { open.drawer = null; KH.kitPanel = null; render(); } return; }
     if (e.key === 'b' && sniper) { sniper.fire(); return; }
     if (e.key === 'r' && sniper) { KH.openKit('ammo'); return; }
+    if (e.key === 'm' && reaper) { reaper.round(); toast('a new round: Shift Immanence is ready'); return; }
     if (e.key === 'n') { newTurn(); return; }
     if (e.key === 'x') { endTurn(); return; }
     if (e.key === 'u') { upNext(); return; }
@@ -580,7 +607,7 @@ try {
   if (q.get('beat')) { const play = () => D.kitBeat(host, q.get('beat')); play(); if (q.get('still') !== '1') setInterval(play, 1600); }
   if (q.get('light')) { light.ensure(); light.play(host.firstElementChild, q.get('light'), { tone: q.get('tone') }); }
   if (q.get('lt')) light.seek(+q.get('lt'));
-  window.__rail = { sniper, KH, get model() { return model; }, render, update, V, D, S, K, t, openFinder, newTurn, endTurn, upNext, spendHero, recovery, gmTurn, light };
+  window.__rail = { sniper, reaper, KH, get model() { return model; }, render, update, V, D, S, K, t, openFinder, newTurn, endTurn, upNext, spendHero, recovery, gmTurn, light, burst };
 
   if (q.get('bench') === '1') {
     const N = 60, o = compose();

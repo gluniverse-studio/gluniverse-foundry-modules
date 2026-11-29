@@ -39,6 +39,7 @@ import { CALL_LIFE, CALL_MODES, answersCall, callModel, callRecipients, callTarg
 import { DEGREE_KEYS, degreeOf } from "../../core/pf2e-degree.mjs";
 import { emitSocket, onSocket } from "../../core/socket.mjs";
 import { RailLight } from "./light.mjs";
+import { KitBurst } from "./kits/burst.mjs";
 import { momentsOf, playMoments } from "./moments.mjs";
 import { artSrc, costOf, restFrame, readGM, readPlayer, SKILLS, withSkills } from "./read.mjs";
 import { Turn, economyOf, turnKey, upNext } from "./turn.mjs";
@@ -127,6 +128,11 @@ export class RailHost {
     /* the kit panel that is open, the round each character loaded last (the
        breech opens on it), and whether a load is waiting on PF2e */
     this.kitPanel = null;
+    /* characters whose spark a transcendence let loose: the next move is
+       free (kits/act.mjs); local, never stored */
+    this.sparkLoose = new Set();
+    /* the spark's move in flight on the gauge ({ stage, to }), or null */
+    this.sparkMove = null;
     this.lastRound = new Map();
     this.kitBusy = false;
     this.peek = null;
@@ -150,6 +156,8 @@ export class RailHost {
     this.hovered = null;
     this.wheelAt = 0;
     this.light = new RailLight();
+    /* the hero beat's burst (kits/burst.mjs), one canvas per HUD */
+    this.burst = new KitBurst();
   }
 
   /* ── lifecycle ──────────────────────────────────────────────── */
@@ -193,6 +201,8 @@ export class RailHost {
     this.hoverToken(null);
     this.light.dispose();
     this.light = new RailLight();
+    this.burst.dispose();
+    this.burst = new KitBurst();
     this.el?.remove();
     this.el = null;
     this.dock(false);
@@ -459,7 +469,7 @@ export class RailHost {
       /* a load in flight on the breech is seated by PF2e's own answer to
          that press (kits/act.mjs), never by a diff that cannot say whose
          round it was; the gauge's beat plays when the breech lands */
-      if (this.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "load" && b !== "unload");
+      if (this.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "load" && b !== "unload" && b !== "morph" && b !== "spark");
       playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound });
     }
     this.fresh = false;
@@ -523,9 +533,16 @@ export class RailHost {
     this.el.innerHTML = V.RAIL(this.compose(), t);
     const root = this.root;
     this.light.attach(root);
+    this.burst.attach(root);
     if (arrive) { root.classList.add("is-arriving"); setTimeout(() => root.classList.remove("is-arriving"), D.token(root, "--gl-d-cinematic", 900)); }
     if (this.open.drawer && !this.fs.open) D.placeDrawer(root);
     if (this.breechOpen && !this.fs.open) D.bindBreech(root, { onSel: (id) => { if (this.kitPanel) this.kitPanel.sel = id; }, sound: playKitSound });
+    if ((this.formsOpen || this.sparkOpen) && !this.fs.open) D.bindKitList(root, { onSel: (id) => { if (this.kitPanel) this.kitPanel.sel = id; }, sound: playKitSound });
+    /* the spark's gauge is redrawn from the model: a move in flight, or a
+       spark a transcendence let loose, is put back on it */
+    const loose = this.sparkLoose.has(this.subj?.actor?.id);
+    if (this.sparkMove) D.sparkStage(root, this.sparkMove.stage === "seat" ? "present" : this.sparkMove.stage, { to: this.sparkMove.to, free: this.sparkMove.free });
+    else if (loose) D.sparkStage(root, "loose");
     if (this.fs.open) this.settleFinder();
     /* a peek redrawn under a resting pointer stays where it stood: risen
        again it slides a row down, onto the press beside the one aimed at */
@@ -554,8 +571,13 @@ export class RailHost {
     } else { this.model = next; this.render(); }
   }
 
-  /** A load is in flight on the open breech (fed or seating). */
-  get breechBusy() { const s = this.breechOpen?.stage; return s === "feed" || s === "seat"; }
+  /** A kit object's move is in flight: a load on the open breech (fed or
+   *  seating), a form change on the forms drawer, the spark's move on the
+   *  gauge. The rail's redraw waits for it to land or back out. */
+  get breechBusy() {
+    const s = this.breechOpen?.stage, f = this.formsOpen?.stage;
+    return s === "feed" || s === "seat" || f === "present" || f === "shift" || !!this.sparkMove;
+  }
 
   /** Draw what a load in flight held back, once it has landed or backed out. */
   flushHeld() { if (this.held) { this.held = false; this.render(); } }
@@ -595,11 +617,12 @@ export class RailHost {
   /** Open a kit's panel as the drawer: `ammo`, `trophies`, `medic`, or a
    *  weapon's `forms` (with the strike it is on). The chamber's is the
    *  breech, which rises from the gauge with the bolt drawn back. */
-  openKit(panel, strike = null) {
+  openKit(panel, strike = null, { sel = null, stage = null } = {}) {
     const same = this.open.drawer === "kit" && this.kitPanel?.panel === panel && this.kitPanel?.strike === strike;
     this.fs.open = false; this.peek = null;
-    this.kitPanel = same ? null : { panel, strike, fresh: true, sel: panel === "ammo" ? this.lastRound.get(this.subj?.actor?.id) ?? null : null };
+    this.kitPanel = same ? null : { panel, strike, fresh: true, stage, sel: sel ?? (panel === "ammo" ? this.lastRound.get(this.subj?.actor?.id) ?? null : null) };
     this.open.drawer = same ? null : "kit";
+    /* the breech rises with its own sound; a drawer opens as the rail's do */
     if (!same && panel === "ammo") playKitSound("breech");
     return this.render();
   }
@@ -622,8 +645,9 @@ export class RailHost {
     if (p.panel === "forms") {
       const weapon = list(actor.system?.actions)[+(p.strike ?? this.model?.kit?.form?.strike)]?.item;
       const forms = weapon ? formsOf(weapon) : null;
-      return KITPANEL(this.model?.kit ?? null, "forms", t, { forms });
+      return KITPANEL(this.model?.kit ?? null, "forms", t, { forms, shift: { sel: p.sel, stage: p.stage ?? null } });
     }
+    if (p.panel === "spark") return KITPANEL(this.model?.kit ?? null, "spark", t, { spark: { sel: p.sel, loose: this.sparkLoose.has(actor.id) } });
     /* the chamber's panel is the pressed reload weapon's, kit or not */
     if (p.panel === "ammo") {
       const ch = chamberOf(actor, p.strike);
@@ -638,6 +662,9 @@ export class RailHost {
   /* ── the breech (kits/breech.mjs) ───────────────────────────── */
 
   get breechOpen() { return this.open.drawer === "kit" && this.kitPanel?.panel === "ammo" ? this.kitPanel : null; }
+  /** The open forms drawer, and the open spark list. */
+  get formsOpen() { return this.open.drawer === "kit" && this.kitPanel?.panel === "forms" ? this.kitPanel : null; }
+  get sparkOpen() { return this.open.drawer === "kit" && this.kitPanel?.panel === "spark" ? this.kitPanel : null; }
 
   /** A beat played from a press rather than a change of state (Flurry). */
   beat(name) { D.kitBeat(this.root, name); }

@@ -13,6 +13,7 @@ import { scaledMs } from "../../core/theme.mjs";
 import { cssZoom } from "../../core/util.mjs";
 import { DRUM, RELOAD, drumIndex, drumOffset, drumPose, drumRest } from "./kits/breech.mjs";
 import { kitLength } from "./kits/moments.mjs";
+import { HERO, HERO_KINDS, heroMarkup } from "./kits/hero.mjs";
 
 const frac = (v, max) => (max > 0 ? Math.max(0, Math.min(1, v / max)) : 0);
 
@@ -690,6 +691,144 @@ export function sinkBreech(root, ms) {
   return new Promise((done) => setTimeout(done, ms));
 }
 
+/* ── class kits: a weapon's forms and the divine spark (kits/shift.mjs,
+   kits/spark.mjs, kits/view.mjs FORMSHIFT and SPARKLIST) ──────────── */
+
+const formsOf = (root) => root?.querySelector?.("[data-forms]") ?? null;
+const sparkGauge = (root) => root?.querySelector?.('[data-kitbar="ikons"]') ?? null;
+
+/**
+ * Make a kit drawer's list choose: the arrow keys and the wheel move the
+ * selection a row at a time, and the selected row carries the press that
+ * commits (`data-commit`: `form:<key>`, `spark:<ikon>`, `noop` for the one
+ * already in hand); every other row carries its pick (`data-pick`). On the
+ * forms drawer the slab shows the selection as a hairline ghost. `onSel`
+ * keeps the host's copy, `sound("notch")` is a row passing. Nothing here
+ * changes the character.
+ */
+export function bindKitList(root, { onSel = null, sound = null } = {}) {
+  const list = root?.querySelector?.(".gph-drawer [data-list]"), panel = list?.closest(".gph-kpanel");
+  if (!list || list._gphList) return list;
+  const rows = [...list.querySelectorAll("[data-row]")], press = panel.querySelector("[data-listpress]");
+  let at = Math.max(0, rows.findIndex((r) => r.classList.contains("is-sel")));
+  const locked = () => !!panel.dataset.stage;
+  const select = (i) => {
+    if (i === at || !rows[i]) return;
+    at = i;
+    const key = rows[i].dataset.row, verb = rows[i].dataset.commit, off = verb === "noop" || rows[i].getAttribute("aria-disabled") === "true";
+    rows.forEach((r, j) => { r.classList.toggle("is-sel", j === i); r.setAttribute("aria-selected", String(j === i)); r.dataset.kit = j === i ? r.dataset.commit : r.dataset.pick; });
+    for (const el of panel.querySelectorAll(".gph-fline.is-next")) el.classList.toggle("is-sel", el.dataset.line === key);
+    for (const el of panel.querySelectorAll(".gph-fto")) el.classList.toggle("is-sel", el.dataset.to === key && key !== panel.dataset.now);
+    panel.dataset.sel = key;
+    if (press) { press.dataset.kit = verb; if (off) press.setAttribute("aria-disabled", "true"); else press.removeAttribute("aria-disabled"); }
+    rows[i].scrollIntoView?.({ block: "nearest" });
+    sound?.("notch");
+    onSel?.(key);
+  };
+  const step = (dir) => { if (!locked() && rows.length > 1) select(Math.max(0, Math.min(rows.length - 1, at + dir))); };
+  list._gphList = { step, to: (key) => { const i = rows.findIndex((r) => r.dataset.row === key); if (i >= 0 && !locked()) select(i); } };
+  let acc = 0;
+  list.addEventListener("wheel", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
+    acc = Math.sign(dy) === Math.sign(acc) ? acc + dy : dy;
+    if (Math.abs(acc) >= 50) { step(Math.sign(acc)); acc = 0; }
+  }, { passive: false });
+  panel.addEventListener("keydown", (e) => {
+    const dir = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
+    if (dir) { e.preventDefault(); e.stopPropagation(); return step(dir); }
+    if ((e.key === "Enter" || e.key === " ") && !e.target.closest("button:not([data-row])")) { e.preventDefault(); e.stopPropagation(); press?.click(); }
+  });
+  list.focus({ preventScroll: true });
+  return list;
+}
+
+/** Bring a named row under the selection (a press on it). */
+export function turnKitList(root, key) { root?.querySelector?.(".gph-drawer [data-list]")?._gphList?.to(key); }
+
+/* A stage on a kit instrument (the forms drawer, the spark's gauge), or none.
+   `present` is remembered with when it started, so the commit waits for the
+   press's own motion to land (stageWait). */
+function stageOn(el, stage) {
+  if (!el) return false;
+  if (stage) el.dataset.stage = stage; else delete el.dataset.stage;
+  if (stage === "present") { el._gphAt = performance.now(); el._gphWait = null; }
+  return true;
+}
+/* what is left of the present, in ms: PF2e may answer before the press has
+   finished its travel. Sticky once read. */
+function stageWait(el) {
+  if (!el) return 0;
+  if (el._gphWait == null) {
+    const gone = el._gphAt != null ? performance.now() - el._gphAt : Infinity;
+    el._gphWait = Math.max(0, Math.round(token(el, "--gl-d-brisk", 260) - gone));
+  }
+  return el._gphWait;
+}
+
+/** The forms drawer's stage (kits/shift.mjs STAGES). */
+export function formsStage(root, stage) { return stageOn(formsOf(root), stage); }
+
+/** The spark's stage on the gauge (kits/spark.mjs STAGES): `present` closes
+ *  the ticks on the ikon `to` (`free`: a move that spends no Shift
+ *  Immanence); none clears the target. Re-applied after a
+ *  redraw, so a move survives one. */
+export function sparkStage(root, stage, { to = null, free = false } = {}) {
+  const bar = sparkGauge(root);
+  if (!bar) return false;
+  /* a free move (a transcendence let the spark loose) spends no pip */
+  bar.toggleAttribute("data-free", !!stage && !!free);
+  if (stage !== "seat") for (const el of bar.querySelectorAll("[data-ikon]")) el.classList.toggle("is-target", !!to && el.dataset.ikon === to);
+  if (!stage) bar.classList.remove("is-spark");
+  return stageOn(bar, stage);
+}
+
+/** A refusal on a kit instrument: it says so for a moment (the ticks, or
+ *  the presented row, are already on their way back). */
+export function kitRefused(root, where) {
+  const el = where === "spark" ? sparkGauge(root) : formsOf(root);
+  if (el) restart(el, "is-refused", token(el, "--gl-d-cinematic", 1200));
+}
+
+/** A hero beat (kits/hero.mjs): the answer breaks out of the rail at
+ *  `anchor` (the readout it lands as) for one length, then folds back into
+ *  it. `burst` is the HUD's KitBurst (kits/burst.mjs); where it cannot play
+ *  the layer keeps its CSS ring. `delay` holds the start (ms). It measures,
+ *  it decides nothing: what the beat says is `model`'s. Returns its length. */
+export function kitHero(root, model, { anchor = null, burst = null, delay = 0 } = {}) {
+  const kind = model && HERO_KINDS[model.kind];
+  if (!root || !kind || !anchor?.isConnected) return 0;
+  const ms = token(root, kind.length, kind.fallback);
+  for (const old of root.querySelectorAll(":scope > .gph-hero")) old.remove();
+  const tpl = document.createElement("template");
+  tpl.innerHTML = heroMarkup(model);
+  const el = tpl.content.firstElementChild;
+  if (!el) return 0;
+  const z = cssZoom(root) || 1, box = root.getBoundingClientRect(), a = anchor.getBoundingClientRect();
+  /* the anchor, in the root's own px from its bottom-left */
+  const x = (a.left + a.width / 2 - box.left) / z, top = (box.bottom - a.top) / z, mid = (box.bottom - a.top - a.height / 2) / z;
+  el.style.setProperty("--gph-hx", `${Math.round(x)}px`);
+  el.style.setProperty("--gph-hy", `${Math.round(top)}px`);
+  el.style.setProperty("--gph-hm", `${Math.round(top - mid)}px`);
+  el.style.setProperty("--gph-khero", `${Math.round(ms)}ms`);
+  el.style.setProperty("--gph-hwait", `${Math.round(delay)}ms`);
+  for (const [k, v] of Object.entries(HERO)) el.style.setProperty(`--gph-h${k}`, String(v));
+  root.append(el);
+  /* the slab stays on screen: a beat whose anchor sits near an edge slides
+     inwards (layout boxes, so the stamp's scale is not measured) */
+  const g = el.querySelector(".gph-hgrp");
+  if (g) {
+    const left = box.left / z + x + g.offsetLeft, right = left + g.offsetWidth, w = innerWidth / z, pad = 12;
+    const dx = left < pad ? pad - left : right > w - pad ? Math.max(pad - left, w - pad - right) : 0;
+    if (dx) el.style.setProperty("--gph-hx", `${Math.round(x + dx)}px`);
+    el.style.setProperty("--gph-hdx", `${Math.round(-dx)}px`);
+  }
+  const tone = getComputedStyle(el).color;
+  if (burst?.play(root, model.burst, { x, y: mid, tone, delay: delay + ms * HERO.stamp * 0.6 })) el.dataset.gl = "";
+  setTimeout(() => el.remove(), delay + ms * HERO.gone + 60);
+  return ms;
+}
+
 /** A class kit's beat (kits/moments.mjs): the gauge takes `is-<beat>` for
  *  one play of its CSS animation; a form change also turns the wheel on the
  *  strike row. Replayed from the start when the same beat comes again.
@@ -711,6 +850,33 @@ export function kitBeat(root, beat) {
     if (!hold) el.addEventListener("animationend", () => el.classList.remove(cls), { once: true });
     setTimeout(() => el.classList.remove(cls), hold || token(root, "--gl-d-cinematic", 900) * 2);
   };
+  /* a form change that lands while the forms drawer stands presented is
+     the whole shift, played on its slab: the cut, the bar, the new name */
+  const forms = formsOf(root), gauge = sparkGauge(root);
+  if (beat === "morph" && forms?.dataset.stage === "present") {
+    const wait = stageWait(forms);
+    forms.style.setProperty("--gph-kwait", `${wait}ms`);
+    forms.dataset.stage = "shift";
+    play(forms, wait + ms * 1.2 + 50);
+    return { long: true, ms, wait };
+  }
+  /* a spark that moves while the gauge stands presented is the whole seat:
+     the diamond runs the gauge from the ikon it left to the target */
+  if (beat === "spark" && gauge?.dataset.stage === "present") {
+    const wait = stageWait(gauge), triad = gauge.querySelector(".gph-ktriad");
+    const ikons = [...gauge.querySelectorAll("[data-ikon]")];
+    const from = ikons.find((el) => el.classList.contains("on")) ?? ikons[0], to = ikons.find((el) => el.classList.contains("is-target")) ?? from;
+    /* it measures, it decides nothing: where the two ikons stand on the gauge */
+    const mid = (el) => el.offsetLeft + el.offsetWidth - 3.5;
+    triad?.style.setProperty("--gph-kfx", `${mid(from)}px`);
+    triad?.style.setProperty("--gph-ktx", `${mid(to)}px`);
+    triad?.style.setProperty("--gph-korg", mid(to) >= mid(from) ? "0%" : "100%");
+    ikons.forEach((el) => { el.classList.toggle("is-from", el === from); el.classList.toggle("is-to", el === to); });
+    gauge.style.setProperty("--gph-kwait", `${wait}ms`);
+    gauge.dataset.stage = "seat";
+    play(gauge, wait + ms * 1.2 + 50);
+    return { long: true, ms, wait };
+  }
   if (beat === "load" && panel?.dataset.stage === "feed") {
     const wait = breechWait(root);
     panel.style.setProperty("--gph-klock", String(RELOAD.lock));
@@ -720,7 +886,10 @@ export function kitBeat(root, beat) {
     return { long: true, ms, wait };
   }
   const chamber = ["load", "fire", "unload"].includes(beat);
-  const els = [bar, ...(chamber && panel ? [panel] : []), ...(beat === "morph" ? root?.querySelectorAll?.(".gph-kform") ?? [] : [])].filter(Boolean);
+  /* a form change from elsewhere: the wheel turns and the strike row's name
+     closes on the new one */
+  const morph = beat === "morph" ? [...(root?.querySelectorAll?.(".gph-kform") ?? [])].flatMap((f) => [f, f.closest(".gph-stk")]) : [];
+  const els = [bar, ...(chamber && panel ? [panel] : []), ...morph].filter(Boolean);
   for (const el of els) play(el, chamber ? ms * 1.2 + 50 : 0);
   return { long: false, ms: chamber ? ms : 0 };
 }
