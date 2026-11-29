@@ -22,14 +22,30 @@ let RAPIER = null, loading = null, failed = false;
 export function loadPhysics(url = RAPIER_URL) {
   if (RAPIER) return Promise.resolve(true);
   return (loading ??= import(url)
-    .then(async (m) => { const R = m.default ?? m; await R.init(); RAPIER = R; return true; })
+    .then(async (m) => {
+      const R = m.default ?? m;
+      await R.init();
+      // A world's first step costs as much again as the init (about 35 ms each here), once. Paid in a task of its
+      // own, it is one long frame while nothing moves; paid by the first hop looked for, it is two.
+      await new Promise((r) => setTimeout(r, 0));
+      prime(R);
+      RAPIER = R;
+      return true;
+    })
     .catch((e) => { failed = true; console.warn("GLUniverse Suite | Tension Dice: physics unavailable, rolls take the scripted path", e); return false; }));
+}
+function prime(R) {
+  const world = new R.World({ x: 0, y: -GRAVITY, z: 0 }), body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0, 2, 0));
+  world.createCollider(R.ColliderDesc.roundCuboid(0.44, 0.44, 0.44, 0.06), body);
+  world.createCollider(R.ColliderDesc.cuboid(4, 0.5, 4).setTranslation(0, -0.5, 0), world.createRigidBody(R.RigidBodyDesc.fixed()));
+  world.step();
+  world.free();
 }
 export const physicsReady = () => !!RAPIER;
 export const physicsFailed = () => failed;
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
-const snapFrame = (rb) => { const p = rb.translation(), q = rb.rotation(); return { p: V3(p.x, p.y, p.z), q: new Quaternion(q.x, q.y, q.z, q.w) }; };
+const snapFrame = (rb) => { const p = rb.translation(), q = rb.rotation(); return { p: V3(p.x, p.y, p.z), q: new Quaternion(q.x, q.y, q.z, q.w).normalize() }; }; // Rapier's rotations are float32: unit only to about 1e-7
 const dieCollider = () => RAPIER.ColliderDesc.roundCuboid(0.44, 0.44, 0.44, 0.06).setRestitution(PHYS.restitution).setFriction(PHYS.friction).setDensity(PHYS.density);
 const randomQuat = (rnd) => new Quaternion().setFromEuler(new Euler(rnd() * 6.28, rnd() * 6.28, rnd() * 6.28));
 

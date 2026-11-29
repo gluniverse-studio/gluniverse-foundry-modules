@@ -78,13 +78,31 @@ export function scriptHub(value, { seed = 1, height = 9 } = {}) {
  * simulated throw's: the faces are remapped to the roll afterwards. World
  * units; B is the dice's floor { xl, xr, zb, zf }.
  */
+/** A cube's diagonal on the floor, and a little: two dice this far apart cannot overlap whatever their turn. */
+const REST_APART = 1.45;
+/** Push resting places apart inside the band. On a wide band nothing moves; on a narrow window's band the slots are closer than a die. */
+function spread(slots, x0, x1, z0, z1) {
+  for (let pass = 0; pass < 80; pass++) {
+    let moved = false;
+    for (let a = 0; a < slots.length; a++) for (let b = a + 1; b < slots.length; b++) {
+      const A = slots[a], Bq = slots[b], dx = Bq.x - A.x, dz = Bq.z - A.z, d = Math.hypot(dx, dz);
+      if (d >= REST_APART) continue;
+      const push = (REST_APART - d) / 2 + 1e-3, nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0;
+      A.x -= nx * push; A.z -= nz * push; Bq.x += nx * push; Bq.z += nz * push; moved = true;
+    }
+    for (const s of slots) { s.x = Math.max(x0, Math.min(x1, s.x)); s.z = Math.max(z0, Math.min(z1, s.z)); }
+    if (!moved) break;
+  }
+}
 export function scriptThrow({ seed = 1, B }) {
   const rnd = rng((seed * 101 + 3) >>> 0), start = throwStart(B, rnd);
   const width = B.xr - B.xl, zc = (B.zb + B.zf) / 2, zh = Math.max(0.2, (B.zf - B.zb) / 2 - 0.75), margin = 0.8, tracks = [];
   let end = 0;
+  const slots = [];
+  for (let k = 0; k < 6; k++) slots.push(V3(B.xl + margin + ((k + 0.5) * (width - 2 * margin)) / 6 + (rnd() - 0.5) * 0.24, 0.5, zc + Math.max(-zh, Math.min(zh, (k % 2 ? 0.5 : -0.5) + (rnd() - 0.5) * 0.5))));
+  spread(slots, B.xl + margin, B.xr - margin, zc - zh, zc + zh);
   for (let k = 0; k < 6; k++) {
-    const s = start[k];
-    const slot = V3(B.xl + margin + ((k + 0.5) * (width - 2 * margin)) / 6 + (rnd() - 0.5) * 0.24, 0.5, zc + Math.max(-zh, Math.min(zh, (k % 2 ? 0.5 : -0.5) + (rnd() - 0.5) * 0.5)));
+    const s = start[k], slot = slots[k];
     const vy = s.v.y, t1 = (vy + Math.sqrt(vy * vy + 2 * GRAVITY * (s.p.y - 0.5))) / GRAVITY, vImp = -vy + GRAVITY * t1;
     const v1 = (0.38 + rnd() * 0.08) * vImp, T1 = airtime(v1), v2 = 0.4 * v1, T2 = airtime(v2), Ts = 0.26 + rnd() * 0.1;
     const teff = t1 + T1 * 0.62 + T2 * 0.36 + Ts * 0.18, vh = V3((slot.x - s.p.x) / teff, 0, (slot.z - s.p.z) / teff);

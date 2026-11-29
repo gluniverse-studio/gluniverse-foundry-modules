@@ -174,10 +174,12 @@ export function bandOf(stage, over = null) {
 }
 /** Where and when (on the throw's own clock, hitstop included) each die first touches the band. */
 export function throwHits(stage, sim) {
+  let taken = false; // two dice can touch on one frame: one of them takes the hitstop, or the band is shaken twice
   return sim.hits.map((th, k) => {
     if (th < 0) return null;
-    const p = sim.frames[Math.round(th * SIM_HZ)][k].p, first = th <= sim.hit0;
-    return { t: first ? th : th + sim.hold, first, hold: first ? sim.hold : 0, xy: stage.screenOf(V3(p.x, 0, p.z)), k };
+    const p = sim.frames[Math.round(th * SIM_HZ)][k].p, early = th <= sim.hit0, first = early && !taken;
+    if (first) taken = true;
+    return { t: early ? th : th + sim.hold, first, hold: first ? sim.hold : 0, xy: stage.screenOf(V3(p.x, 0, p.z)), k };
   }).filter(Boolean);
 }
 

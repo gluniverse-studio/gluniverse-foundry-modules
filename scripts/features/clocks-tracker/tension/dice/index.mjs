@@ -65,8 +65,11 @@
  *   PLAN     { action, id, schedule } at a move's start: when each of the
  *            above will land, ms from now, for anything that must be timed
  *            ahead (a sound's tail, a CSS transition).
- *   CONTEXT  { state }: "unavailable" means no WebGL; the moves still resolve
- *            and fire their events, and the HUD's 2D dice are what is seen.
+ *   CONTEXT  { state }: "unavailable" means no WebGL (also `stage.available`
+ *            false; announced a microtask after creation, so a listener
+ *            added straight away hears it); the moves still resolve and fire
+ *            their events, and the HUD's 2D dice are what is seen. "lost" and
+ *            "restored" bracket a context rebuilt on a new canvas.
  *
  * The context is registered with `Surfaces`, sheds through
  * `Budget.ladder(DICE_ID, SHED_ORDER)`, and claims motion only while dice
@@ -94,6 +97,12 @@ const STARVED_MS = 300;
 const WARM_THROW_AT = 4;
 /** Milliseconds of a seat's frame the search for that throw may take. */
 const AHEAD_MS = 3;
+/**
+ * A Clearing asked for before its throw is found (a reload at six dice, a resize just before) waits for the search a
+ * slice at a time, this long at most. Found in one go it holds the main thread for 80 ms and more, and the suite's
+ * frame budget is shared: every feature would shed for it, the Clearing itself first.
+ */
+const SEARCH_SLICE_MS = 6, SEARCH_WAIT_MS = 400;
 const SVG_NS = "http://www.w3.org/2000/svg";
 const now = () => performance.now();
 const ms = (s) => Math.round(s * 1000);
@@ -138,7 +147,7 @@ export function createTensionDice({ host, zIndex = null, motion = null, seed = 1
   const stage = new DiceStage(), listeners = new Map(), queue = [], hits = [], jitter = rng(mixSeed(seed, 977));
   let destroyed = false, available = false, canvas = null, raf = 0, dog = 0, last = 0, fxT = 0, moving = false;
   let act = null, starting = null, prevAction = null, idleT = 1e3, ids = 0, rolls = 0, clears = 0;
-  let base = LOOKS.NORMAL, geo = null, sig = "", search = null, warmT = 0, asked = false, rebuilds = 0;
+  let base = LOOKS.NORMAL, geo = null, sig = "", search = null, warmT = 0, asked = false, wanted = false, rebuilds = 0;
   let recoilNow = STILL, svgNow = "";
   const perf = { action: null, frames: 0, sum: 0, worst: 0, drawn: 0, scripted: false };
 
@@ -252,10 +261,11 @@ export function createTensionDice({ host, zIndex = null, motion = null, seed = 1
     const real = last ? Math.max(0, (t - last) / 1000) : 0;
     last = t;
     const dt = wall ? real : Math.min(real, MAX_STEP_S);
-    if (act) { perf.frames++; perf.sum += real; perf.worst = Math.max(perf.worst, real); }
+    // a move's first interval is the wait for its first frame, not a frame: it is not counted
+    if (act) { if (act.seen) { perf.frames++; perf.sum += real; perf.worst = Math.max(perf.worst, real); } act.seen = true; }
     tick(dt);
     draw();
-    if (busy()) kick(); else { last = 0; setMoving(false); win.clearTimeout(dog); }
+    if (busy()) kick(); else { last = 0; setMoving(false); win.clearTimeout(dog); if (wanted) wantEngine(); }
   }
   function tick(dt) {
     // the contacts first, so the dial's recoil is in place before the dice are posed in the same frame
@@ -317,10 +327,22 @@ export function createTensionDice({ host, zIndex = null, motion = null, seed = 1
     // a roll waits a moment for the engine if it is still loading; past that it is written by hand
     if (job.roll && physics && !physicsReady() && !physicsFailed()) {
       starting = job;
-      Promise.race([loadPhysics(), new Promise((r) => win.setTimeout(r, PHYSICS_WAIT_MS))]).then(() => { if (starting === job) { starting = null; begin(job, scale()); kick(); } });
+      Promise.race([loadPhysics(), new Promise((r) => win.setTimeout(r, PHYSICS_WAIT_MS))]).then(() => { if (starting === job) ready(job); });
       return;
     }
-    begin(job, scale());
+    ready(job);
+  }
+  /** Begin a move; a Clearing whose throw is still being looked for is held while the search runs in slices. */
+  function ready(job) {
+    starting = job;
+    const until = now() + SEARCH_WAIT_MS;
+    const go = () => {
+      if (starting !== job) return;                       // flushed or destroyed meanwhile: it was begun there
+      const searching = job.action === ACTIONS.CLEARING && engine() && stage.sockets.length >= SOCKETS && now() < until;
+      if (searching && !searchFor(bandOf(stage, band).B).step(SEARCH_SLICE_MS)) { win.setTimeout(go, 4); return; }
+      starting = null; begin(job, scale()); kick();
+    };
+    go();
   }
   function begin(job, k) {
     const tl = new Timeline(), ctx = { tl, k, job, result: {}, schedule: {} };
@@ -367,9 +389,14 @@ export function createTensionDice({ host, zIndex = null, motion = null, seed = 1
   }
 
   /* ── warm-up, in idle time: the engine, the hop library, the next Clearing's throw ── */
-  function wantEngine() {
+  /**
+   * Ask for the engine. A roll needs it now. A seat does not need it at all (it is choreographed) and must not pay
+   * for it: the engine's start is a long frame, so `idle: true` leaves the asking to the moment the stage is at rest.
+   */
+  function wantEngine({ idle = false } = {}) {
     if (!physics || asked) return;
-    asked = true;
+    if (idle) { wanted = true; kick(); return; }          // asked for when the loop next finds the stage at rest
+    asked = true; wanted = false;
     loadPhysics().then((ok) => { if (ok && !destroyed) warm(); });
   }
   const bandKey = (B) => `${B.xl.toFixed(2)},${B.xr.toFixed(2)},${B.zb.toFixed(2)},${B.zf.toFixed(2)}`;
@@ -442,7 +469,7 @@ export function createTensionDice({ host, zIndex = null, motion = null, seed = 1
 
   /* ── the moves ── */
   function seat(index, value, { fill = null, heavy = null } = {}) {
-    wantEngine();
+    wantEngine({ idle: true });
     return enqueue(ACTIONS.SEAT, (c) => {
       const f = c01(fill ?? index / (SOCKETS - 1)), hard = heavy ?? index === SOCKETS - 1;
       const drop = makeDrop(stage, index, value, { seed: nextSeed(), fill: f });
@@ -543,7 +570,8 @@ export function createTensionDice({ host, zIndex = null, motion = null, seed = 1
 
   stage.W = win.innerWidth; stage.H = win.innerHeight; stage.ratio = pixelRatio();
   win.addEventListener("resize", resize);
-  mountContext();
+  // the first answer comes before anyone can listen: say it again once the caller has subscribed
+  if (!mountContext()) Promise.resolve().then(() => { if (!destroyed && !available) emit(EVENTS.CONTEXT, { state: "unavailable" }); });
 
   return {
     on, setSockets, setSeated, setLook, seat, unseat, risky, single, clearing, flush, destroy,
@@ -555,7 +583,7 @@ export function createTensionDice({ host, zIndex = null, motion = null, seed = 1
     /** The faces seated now, by Socket (null: empty). */
     values: () => stage.values(),
     /** For the preview and the checks: what was drawn and how. */
-    stats: () => ({ ...perf, avg: perf.frames ? perf.sum / perf.frames : 0, level: ladder.level, engine: engine(), loaded: physicsReady(), ratio: stage.ratio, buffer: canvas ? [canvas.width, canvas.height] : null, moving, queued: queue.length }),
+    stats: () => ({ ...perf, avg: perf.frames ? perf.sum / perf.frames : 0, level: ladder.level, engine: engine(), loaded: physicsReady(), ratio: stage.ratio, buffer: canvas ? [canvas.width, canvas.height] : null, moving, queued: queue.length, pending: !!raf, looks: stage.dice.map((d) => d?.look ?? null) }),
     /** The layer's root element. */
     element: root,
   };
