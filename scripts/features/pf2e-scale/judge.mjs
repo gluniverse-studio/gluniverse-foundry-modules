@@ -67,7 +67,7 @@ export function judgeStat(kind, value, level, reading = "vanilla", { at = level 
     kind, value, band, word: BANDS[band], p, delta,
     near: other == null ? null : { band: other, word: BANDS[other], delta: value - m[other] },
     off: offScale(kind, value, m, p), tone: toneOf(kind, band), n: band + 1,
-    m, derived: marks.derived, dice: marks.dice, level: marks.level, reading, at: clampScaleLevel(at),
+    m, derived: marks.derived, dice: marks.dice, level: marks.level, reading, at: Math.max(-1, Math.min(25, Math.trunc(Number(at) || 0))),
   };
 }
 
@@ -78,17 +78,18 @@ export const strikeScore = (s) => (s.attack?.p ?? -9) + (s.damage?.p ?? -9);
 
 /**
  * The whole model of a creature, from a plain snapshot.
- * Returns null for a sheet nothing has been written on yet (all saves 0),
+ * Returns null for a sheet nothing has been written on yet (all saves 0, no
+ * Strike, no spellcasting: a converted or Weak creature can have 0 saves),
  * and `{ unfinished: true }` for a Trueworld conversion still in progress.
  */
 export function judge(snap) {
   if (!snap || snap.type !== "npc") return null;
-  if (SAVES.every((s) => !snap.saves?.[s])) return null;
+  if (SAVES.every((s) => !snap.saves?.[s]) && !snap.strikes?.length && !snap.spells?.length) return null;
   const reading = readingOf(snap);
   if (reading === CONVERTING) return { unfinished: true, name: snap.name, reading: "trueworld" };
   const level = clampScaleLevel(snap.level);
   /* converted or stripped at the printed level; an Elite/Weak step lies on top */
-  const conv = reading === "vanilla" ? level : clampScaleLevel(snap.baseLevel ?? level);
+  const conv = reading === "vanilla" ? level : Math.trunc(Number(snap.baseLevel ?? snap.level) || 0);
   const at = (kind, v) => judgeStat(kind, v, level, reading, { at: conv });
 
   const saves = Object.fromEntries(SAVES.map((s) => [s, at("save", snap.saves?.[s])]));

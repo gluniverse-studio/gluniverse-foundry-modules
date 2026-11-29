@@ -86,7 +86,8 @@ async function decorate(app, root, { strike = false } = {}) {
   unmark(root);
   if (!mayRead() || !setting(SETTINGS.sheet, true)) return;
   const model = await scaleFor(app.actor);
-  if (!root.isConnected) return;
+  /* the gate is asked again: the stream login or the switch may have moved while it read */
+  if (!root.isConnected || !mayRead() || !setting(SETTINGS.sheet, true)) return;
   unmark(root);
   if (!model) return;
 
@@ -188,7 +189,8 @@ async function toggle() {
 
 export function wireSheet() {
   Hooks.on("getActorSheetHeaderButtons", (app, buttons) => {
-    if (!isNpcSheet(app) || !mayRead()) return;
+    /* PF2e's simple NPC sheet is a sibling of NPCSheetPF2e: no marks are drawn there */
+    if (!isNpcSheet(app) || !mayRead() || app.constructor?.name === "SimpleNPCSheet") return;
     buttons.unshift({ class: "glsc-toggle", icon: "fa-solid fa-signal", label: t("GLSC.button") || "Scale", onclick: () => toggle() });
   });
   Hooks.on("renderNPCSheetPF2e", onRender);

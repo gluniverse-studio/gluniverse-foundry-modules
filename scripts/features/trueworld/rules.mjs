@@ -196,7 +196,9 @@ export function pf2eHpStep(baseLevel, adjustment) {
  * Trueworld ruler (the converted Elite maximum less the converted plain one).
  * A converted creature stores the plain conversion and PF2e adds its own step
  * at prepare time, so this is what that step is corrected to
- * (`actors.mjs` correctAdjustedHp). Zero at level 1 and below, where nothing scales.
+ * (`actors.mjs` correctAdjustedHp). PF2e's own step at level 1 and below, where nothing scales.
+ * Damage has no such correction: PF2e's ±2 is added at roll time, unscaled, on
+ * top of the plain converted formula (a choice: the step is small either way).
  */
 export function twHpStep(rawMax, level, adjustment) {
   if (adjustment !== "elite" && adjustment !== "weak") return 0;
@@ -214,19 +216,26 @@ export function twHpStep(rawMax, level, adjustment) {
  *   stored: { max, value, items: [{ _id, damageRolls }] } as the actor holds them now
  */
 export function bakedAdjustmentRepair({ rawBackup, adjustment, stored }) {
-  if (adjustment !== "elite" && adjustment !== "weak") return null;
   const L = clampLevel(rawBackup?.level ?? 0);
   const rawMax = Number(rawBackup?.hp?.max);
   if (L <= 1 || !(rawMax > 0)) return null;
   const actorUpdate = {};
   const plain = convertMonsterHp(rawMax, L);
-  /* what the old conversion wrote; for Weak it also used Elite's level bands */
-  const legacyStep = (adjustment === "elite" ? 1 : -1) * (L <= 1 ? 10 : L <= 4 ? 15 : L <= 19 ? 20 : 30);
-  const baked = [convertMonsterHp(rawMax, L, { adjustment }), Math.max(4, rhu(Math.max(1, rawMax + legacyStep) * sHp(L)))];
+  /* What the old conversion wrote, for EITHER step: a creature baked as Elite
+     and switched since keeps the Elite numbers. Weak also used Elite's bands. */
+  const old = Math.abs(L <= 1 ? 10 : L <= 4 ? 15 : L <= 19 ? 20 : 30);
+  const baked = [
+    convertMonsterHp(rawMax, L, { adjustment: "elite" }), convertMonsterHp(rawMax, L, { adjustment: "weak" }),
+    Math.max(4, rhu(Math.max(1, rawMax - old) * sHp(L))),
+  ];
   if (baked.includes(Number(stored?.max)) && Number(stored?.max) !== plain) {
     actorUpdate["system.attributes.hp.max"] = plain;
     // Measured against the corrected prepared maximum (plain + Trueworld's step).
-    actorUpdate["system.attributes.hp.value"] = Math.max(0, Math.min(Number(stored?.value) || 0, plain + twHpStep(rawMax, L, adjustment)));
+    // A creature that was full on the old prepared maximum is full again: the old
+    // conversion's value write was clamped by PF2e's own step, low for Weak.
+    const top = plain + twHpStep(rawMax, L, adjustment);
+    const wasFull = Number(stored?.value) >= Number(stored?.max) + pf2eHpStep(L, adjustment);
+    actorUpdate["system.attributes.hp.value"] = wasFull ? top : Math.max(0, Math.min(Number(stored?.value) || 0, top));
   }
   const itemUpdates = [];
   for (const backup of rawBackup?.items ?? []) {
@@ -234,9 +243,9 @@ export function bakedAdjustmentRepair({ rawBackup, adjustment, stored }) {
     if (!first || typeof first[1]?.damage !== "string") continue;
     const [key, roll] = first;
     const now = (stored?.items ?? []).find((i) => i._id === backup._id)?.damageRolls?.[key]?.damage;
-    const was = convertDamage({ branchHint: "mobStrike", level: L, formula: roll.damage, adjustment }).formula;
+    const was = ["elite", "weak"].map((a) => convertDamage({ branchHint: "mobStrike", level: L, formula: roll.damage, adjustment: a }).formula);
     const fix = convertDamage({ branchHint: "mobStrike", level: L, formula: roll.damage }).formula;
-    if (now === was && was !== fix) itemUpdates.push({ _id: backup._id, [`system.damageRolls.${key}.damage`]: fix });
+    if (was.includes(now) && now !== fix) itemUpdates.push({ _id: backup._id, [`system.damageRolls.${key}.damage`]: fix });
   }
   return Object.keys(actorUpdate).length || itemUpdates.length ? { actorUpdate, itemUpdates } : null;
 }
@@ -838,8 +847,16 @@ export function buildActorRevertPlan(rawBackup) {
   }
   if (rawBackup.resistances) actorUpdate["system.attributes.resistances"] = rawBackup.resistances.map((r) => ({ ...r }));
   if (rawBackup.weaknesses) actorUpdate["system.attributes.weaknesses"] = rawBackup.weaknesses.map((w) => ({ ...w }));
-  for (const [path, val] of Object.entries(rawBackup.d20 ?? {})) {
-    actorUpdate[path] = Array.isArray(val) ? val.map((v) => ({ ...v })) : val;
+  // rawBackup.d20 is written with dotted keys, but Foundry stores a flag
+  // expanded, so it reads back as { system: { … } }. Left nested, that one
+  // "system" key replaces every other path in the update (HP, resistances,
+  // weaknesses), and reconstructRawFromBackup replaces the whole system with it.
+  const flat = (obj, prefix) => Object.entries(obj ?? {}).flatMap(([k, v]) => {
+    const path = prefix ? `${prefix}.${k}` : k;
+    return v && typeof v === "object" && !Array.isArray(v) ? flat(v, path) : [[path, v]];
+  });
+  for (const [path, val] of flat(rawBackup.d20, "")) {
+    actorUpdate[path] = Array.isArray(val) ? val.map((v) => (v && typeof v === "object" ? { ...v } : v)) : val;
   }
   if (rawBackup.legacyFlattenAll) {
     actorUpdate["system.customModifiers.all"] = rawBackup.legacyFlattenAll.map((m) => ({ ...m }));

@@ -490,7 +490,9 @@ and `damage({ getFormula: true })`.
 - An Elite or Weak creature under a Trueworld conversion stores the plain conversion; PF2e
   adds its step at prepare time and Trueworld puts that step on its own ruler
   (`trueworld/actors.mjs` correctAdjustedHp). The scale reads the stored maximum plus
-  Trueworld's step (`twHpStep`), the number the sheet shows.
+  Trueworld's step (`twHpStep`), the number the sheet shows. Damage is not corrected:
+  Elite's +2 (Weak's −2) on a converted Strike is PF2e's own roll-time term, unscaled,
+  so a converted Elite deals the printed +2 over the plain conversion.
 - PF2e's dark sheet theme, if a table uses one: marks must drop `gl-is-paper`.
 - `system.movement.speeds.fly` on 8.7.2 (the fly note reads it).
 

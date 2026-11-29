@@ -15,7 +15,7 @@
 import { SUITE_ID } from "../../core/const.mjs";
 import { Suite } from "../../core/registry.mjs";
 import { seesTruth } from "../pf2e-odds/view.mjs";
-import { FEATURE_ID } from "./const.mjs";
+import { FEATURE_ID, SCALE_HOOK } from "./const.mjs";
 import { judge } from "./judge.mjs";
 import { snapshotOf } from "./snapshot.mjs";
 
@@ -61,23 +61,43 @@ export async function scaleFor(actor) {
  * for them, and they are cached under their own uuids.
  */
 export function forget(actor) {
-  if (!actor?.uuid) return;
-  cache.delete(actor.uuid);
+  if (!actor?.uuid) return false;
+  let dropped = cache.delete(actor.uuid);
   bases.delete(actor.uuid);
-  if (actor.isToken) return;
+  if (actor.isToken) return dropped;
   for (const [key, id] of bases) {
-    if (id === actor.id) { cache.delete(key); bases.delete(key); }
+    if (id === actor.id) { cache.delete(key); bases.delete(key); dropped = true; }
   }
+  return dropped;
+}
+
+/* Surfaces that drew a dropped model (the Creaturedex, the HUD) redraw on the hook. */
+let announceTimer = null;
+function announceSoon() {
+  clearTimeout(announceTimer);
+  announceTimer = setTimeout(() => { try { Hooks.callAll(SCALE_HOOK); } catch { /* torn down */ } }, 250);
+}
+const forgetAndAnnounce = (actor) => { if (forget(actor)) announceSoon(); };
+
+/** Keys an update may carry that no band reads: damage taken, temporary HP, bookkeeping. */
+const QUIET = /^(_id|_stats\..*|system\.attributes\.hp\.(value|temp))$/;
+export function bandsUntouched(changes) {
+  let keys;
+  try { keys = Object.keys(foundry.utils.flattenObject(changes ?? {})); } catch { return false; }
+  return keys.length > 0 && keys.every((k) => QUIET.test(k));
 }
 
 export function forgetAll() { cache.clear(); bases.clear(); }
 
 /** Drop a model whenever its actor, or one of its items, changes. */
 export function wireCache() {
-  const byActor = (doc) => forget(doc);
-  const byItem = (doc) => forget(doc?.actor ?? doc?.parent);
-  Hooks.on("updateActor", byActor);
+  const byActor = (doc) => forgetAndAnnounce(doc);
+  const byItem = (doc) => forgetAndAnnounce(doc?.actor ?? doc?.parent);
+  /* a hit in combat moves hp.value on every swing; no band reads it */
+  Hooks.on("updateActor", (doc, changes) => { if (!bandsUntouched(changes)) byActor(doc); });
   Hooks.on("deleteActor", byActor);
+  /* an unlinked token's synthetic actor lives under the token's uuid */
+  Hooks.on("deleteToken", (doc) => { if (doc?.actor) forget(doc.actor); });
   Hooks.on("createItem", byItem);
   Hooks.on("updateItem", byItem);
   Hooks.on("deleteItem", byItem);

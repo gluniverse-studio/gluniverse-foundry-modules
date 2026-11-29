@@ -40,11 +40,25 @@ async function bossOf(actor) {
   } catch { return false; }
 }
 
+/**
+ * The Elite/Weak Hit Point step the sheet shows: the step's own modifier on the
+ * prepared Hit Points (PF2e's, or Trueworld's on a converted creature while
+ * Trueworld is on). Worked out the same way when it cannot be read.
+ */
+function hpStepOf(actor, adjustment, twState, baseLevel) {
+  if (adjustment !== "elite" && adjustment !== "weak") return 0;
+  const label = loc(adjustment === "elite" ? "PF2E.NPC.Adjustment.EliteLabel" : "PF2E.NPC.Adjustment.WeakLabel");
+  const shown = list(actor.system?.attributes?.hp?.modifiers).find((m) => m?.label === label && m?.enabled !== false);
+  if (shown && num(shown.modifier) != null) return num(shown.modifier);
+  const raw = num(twState?.rawBackup?.hp?.max);
+  return twState && raw ? twHpStep(raw, baseLevel, adjustment) : hpStep(baseLevel, adjustment);
+}
+
 /** The average of one Strike's damage, by PF2e's own formula where it can be read. */
 async function damageOf(actor, item, action, a) {
   let formula = "";
   if (action?.damage) {
-    try { formula = String((await action.damage({ getFormula: true })) ?? ""); } catch { formula = ""; }
+    try { formula = String((await action.damage({ getFormula: true, target: { document: null } })) ?? ""); } catch { formula = ""; }
   }
   const avg = formula ? formulaAverage(formula) : null;
   if (avg != null && avg > 0) return { average: avg, formula: formulaText(formula) };
@@ -93,7 +107,8 @@ export async function snapshotOf(actor) {
   const strikes = [];
   // A Strike PF2e builds from held gear (a torch, a shield) is a synthetic
   // melee item that lives only on its action, never in `itemTypes.melee`.
-  const melee = list(actor.itemTypes?.melee);
+  /* a copy: itemTypes is Foundry's own cached array, shared with every other reader */
+  const melee = [...list(actor.itemTypes?.melee)];
   for (const s of actions) {
     if (s?.item?.type === "melee" && !melee.some((i) => i.id === s.item.id)) melee.push(s.item);
   }
@@ -115,7 +130,7 @@ export async function snapshotOf(actor) {
   for (const entry of list(actor.itemTypes?.spellcastingEntry)) {
     const sd = entry._source?.system?.spelldc ?? {};
     if (!num(sd.dc)) continue;
-    spells.push({ id: entry.id, name: entry.name, dc: d20(sd.dc), attack: d20(sd.value) });
+    spells.push({ id: entry.id, name: entry.name, dc: d20(sd.dc), attack: num(sd.value) ? d20(sd.value) : null });
   }
 
   const attrs = src.attributes ?? {};
@@ -126,7 +141,7 @@ export async function snapshotOf(actor) {
     tw, stripped,
     flatten: !!game.modules?.get?.("pf2e-flatten")?.active,
     ac: d20(attrs.ac?.value),
-    hp: num(attrs.hp?.max) == null ? null : num(attrs.hp.max) + (tw === "converted" ? twHpStep(num(twState?.rawBackup?.hp?.max) ?? num(attrs.hp.max), baseLevel, adjustment) : hpStep(baseLevel, adjustment)),
+    hp: num(attrs.hp?.max) == null ? null : num(attrs.hp.max) + hpStepOf(actor, adjustment, tw === "converted" ? twState : null, baseLevel),
     perception: d20(src.perception?.mod),
     saves: Object.fromEntries(SAVES.map((s) => [s, d20(src.saves?.[s]?.value)])),
     abilities: Object.fromEntries(ABILITIES.map((k) => [k, num(src.abilities?.[k]?.mod)])),

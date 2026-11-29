@@ -60,6 +60,12 @@ Suite.register({
   onReady() {
     wireCache();
     forgetAll();
+    /* the stream login closes the gate on that client: redraw who may read */
+    Hooks.on("updateSetting", (s) => {
+      if (s?.key !== `${SUITE_ID}.stream.streamUserId`) return;
+      refreshSheets();
+      announce();
+    });
   },
   api: {
     /** The model of an NPC for this viewer, or null. Never stored anywhere. */

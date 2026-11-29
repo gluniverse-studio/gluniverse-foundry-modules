@@ -467,11 +467,20 @@ export function correctAdjustedHp(actor) {
   const delta = tw - pf2e;
   const hp = actor.system.attributes.hp;
   if (!delta || !hp || typeof hp.max !== "number") return;
+  /* PF2e wrote its Hit Point roll options from the uncorrected numbers */
+  const opts = actor.flags?.pf2e?.rollOptions?.all;
+  const pct = () => Math.floor((hp.value / hp.max) * 100);
+  if (opts) { delete opts[`hp-remaining:${hp.value}`]; delete opts[`hp-percent:${pct()}`]; }
   hp.max = Math.max(1, hp.max + delta);
   // PF2e has already cut the value to its own maximum; a Weak step Trueworld
   // makes smaller raises the maximum, so the stored value is read back.
   const stored = Number(actor._source?.system?.attributes?.hp?.value);
   hp.value = Math.max(0, Math.min(Number.isFinite(stored) ? stored : hp.value, hp.max));
+  if (opts) { opts[`hp-remaining:${hp.value}`] = true; opts[`hp-percent:${pct()}`] = true; }
+  /* and a troop's segment thresholds, PF2e's own formula on the corrected maximum */
+  if (Array.isArray(hp.thresholds) && hp.max >= 3) {
+    hp.thresholds = [{ hp: hp.max, segments: 4 }, { hp: Math.floor((hp.max * 2) / 3), segments: 3 }, { hp: Math.floor(hp.max / 3), segments: 2 }];
+  }
   if (typeof hp.totalModifier === "number") hp.totalModifier += delta;
   const label = game.i18n?.localize?.(adjustment === "elite" ? "PF2E.NPC.Adjustment.EliteLabel" : "PF2E.NPC.Adjustment.WeakLabel");
   const mod = (hp.modifiers ?? []).find((m) => m?.label === label && m?.modifier === pf2e);
@@ -526,7 +535,12 @@ async function applyAdjustmentWrapper(wrapped, adjustment, ...rest) {
 export async function repairBakedAdjustments() {
   if (!game.user?.isGM) return 0;
   let repaired = 0;
-  for (const actor of game.actors?.contents ?? []) {
+  // World actors first: an unlinked token that holds no numbers of its own then
+  // reads the repaired ones and matches nothing. One whose delta holds the
+  // baked numbers (Trueworld converts a selected token's own actor) is repaired there.
+  const unlinked = (game.scenes?.contents ?? []).flatMap((s) => [...(s.tokens ?? [])])
+    .filter((t) => !t.actorLink && t.actor).map((t) => t.actor);
+  for (const actor of [...(game.actors?.contents ?? []), ...unlinked]) {
     if (actor.type !== "npc" || !isConverted(actor)) continue;
     const src = actor._source?.system?.attributes ?? {};
     const plan = bakedAdjustmentRepair({
@@ -543,7 +557,7 @@ export async function repairBakedAdjustments() {
       const { "system.attributes.hp.value": value, ...first } = plan.actorUpdate;
       // Maximum first: PF2e clamps an incoming value against the maximum it has.
       if (Object.keys(first).length) await actor.update(first, { twInternal: true });
-      if (value !== undefined) await actor.update({ "system.attributes.hp.value": value }, { twInternal: true });
+      if (value !== undefined) await actor.update({ "system.attributes.hp.value": value }, { twInternal: true, allowHPOverage: true });
       if (plan.itemUpdates.length) await actor.updateEmbeddedDocuments("Item", plan.itemUpdates, { twInternal: true });
       repaired += 1;
     } catch (error) {
@@ -707,7 +721,9 @@ export async function convertActor(actor, { force = false, quiet = false } = {})
     await actor.update(firstUpdate, { twInternal: true });
   }
   if (targetHpVal !== undefined) {
-    await actor.update({ "system.attributes.hp.value": targetHpVal }, { twInternal: true });
+    // Written while the state still says "converting", so PF2e clamps against its
+    // own Elite/Weak step; the plan has already capped the value at Trueworld's.
+    await actor.update({ "system.attributes.hp.value": targetHpVal }, { twInternal: true, allowHPOverage: true });
   }
   if (plan.itemUpdates.length) {
     await actor.updateEmbeddedDocuments("Item", plan.itemUpdates, { twInternal: true });
@@ -748,7 +764,9 @@ export async function revertActor(actor, { quiet = false } = {}) {
     await actor.update(firstUpdate, { twInternal: true });
   }
   if (restoreVal !== undefined) {
-    await actor.update({ "system.attributes.hp.value": restoreVal }, { twInternal: true });
+    // Written while still "converted": PF2e would clamp the printed value against
+    // the Trueworld-corrected maximum. The value is the one PF2e itself held.
+    await actor.update({ "system.attributes.hp.value": restoreVal }, { twInternal: true, allowHPOverage: true });
   }
   const existing = plan.itemUpdates.filter((u) => actor.items?.has?.(u._id));
   if (existing.length) {

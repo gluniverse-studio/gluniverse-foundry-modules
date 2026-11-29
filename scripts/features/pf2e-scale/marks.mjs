@@ -107,7 +107,8 @@ function bookRow(kind, level) {
  */
 export function marksFor(kind, level, reading = "vanilla", { at = level } = {}) {
   const L = clampScaleLevel(level);
-  const A = clampScaleLevel(at);
+  /* the book's rows stop at 24, but Trueworld strips a level-25 creature by 25 */
+  const A = Math.max(-1, Math.min(25, Math.trunc(Number(at) || 0)));
   const clamped = L !== Math.trunc(Number(level) || 0);
   const book = bookRow(kind, L);
   if (!book) return null;
@@ -119,7 +120,8 @@ export function marksFor(kind, level, reading = "vanilla", { at = level } = {}) 
   if (kind === "resistance" || kind === "weakness") printed[2] = false;
 
   if (reading === "flat" && spec.d20) {
-    vals = vals.map((x) => (x == null ? null : x - A));
+    /* Level Ground's Strip takes off max(level, 0) (stripActor): a level −1 creature keeps its numbers */
+    vals = vals.map((x) => (x == null ? null : x - Math.max(A, 0)));
   } else if (reading === "trueworld") {
     if (spec.d20) vals = vals.map((x) => (x == null ? null : x - A));
     else if (kind === "hp") vals = vals.map((x) => (x == null ? null : convertMonsterHp(x, A)));
