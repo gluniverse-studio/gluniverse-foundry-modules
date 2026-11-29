@@ -1,9 +1,5 @@
-{
- "name": "unload",
- "says": "a cartridge drawn out of a chamber",
- "space": "dry",
+{"name": "unload", "says": "a cartridge drawn back out of a chamber", "space": "dry",
  "layers": [
-  {"sound": "tick/metal", "pitch": -6, "gain": -4, "cut": [0, 0.15]},
-  {"sound": "slide/panel", "highpass": 500, "cut": [0, 0.26], "gain": 0, "at": 0.03, "fade_out": 0.08}
- ]
-}
+  {"sound": "lock/latch", "pitch": -1, "gain": -4, "cut": [0.03, 0.14]},
+  {"sound": "sword/draw", "cut": [0.62, 0.95], "pitch": 2, "fade_in": 0.02, "fade_out": 0.18, "gain": 0, "at": 0.06}
+ ]}

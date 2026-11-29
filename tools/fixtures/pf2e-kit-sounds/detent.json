@@ -1,22 +1,4 @@
-{
- "name": "detent",
- "says": "one detent click of a drum turning",
- "space": "dry",
+{"name": "detent", "says": "one click of a steel ratchet", "space": "dry",
  "layers": [
-  {
-   "sound": "tick/switch",
-   "pitch": -3,
-   "gain": 0
-  },
-  {
-   "sound": "tick/metal",
-   "pitch": -8,
-   "gain": -14,
-   "cut": [
-    0,
-    0.12
-   ],
-   "fade_out": 0.08
-  }
- ]
-}
+  {"sound": "ratchet/wrench", "cut": [1.19, 1.27], "fade_out": 0.03, "gain": 0}
+ ]}

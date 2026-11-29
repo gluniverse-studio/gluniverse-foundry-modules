@@ -124,15 +124,17 @@ const MONK = (k, t) => `
 
 const BODY = { chamber: CHAMBER, panache: PANACHE, ikons: IKONS, quarry: QUARRY, monk: MONK };
 
-/* The shot: the weapon's action without its drum, drawn over the gauge and
-   out of sight until the `fire` beat plays on it. The bolt is thrown back,
-   the spent case leaves the chamber and the chamber says Empty; then it is
-   gone again. Nothing in it can be pressed. */
+/* The shot: the weapon's action without its drum, standing on the gauge
+   and out of sight until the `fire` beat plays on it. The muzzle flashes,
+   the action recoils, the bolt is thrown back and the spent case leaves the
+   chamber, falls and bounces on the rail's edge; the chamber says Empty and
+   the action is gone again. Nothing in it can be pressed. */
+const CASING = '<span class="gph-bcasing"><i></i></span>';
 const SHOT = (k, t) => `
 <div class="gph-kshot" data-kitshot data-tone="${attr(k.tone)}" aria-hidden="true"><div class="gph-baction">
-  <i class="gph-brail"></i><i class="gph-bmuzzle"></i>
-  <div class="gph-bchamber"><span class="gph-bghost">${SHELL(null)}</span></div>
-  <i class="gph-bbore"></i><em class="gph-bsaid is-empty">${esc(t("GLRAIL.kit.chamber.empty"))}</em>
+  <i class="gph-brail"></i>
+  <div class="gph-bchamber">${CASING}<i class="gph-bflash"></i></div>
+  <i class="gph-bbore"></i><i class="gph-bmuzzle"></i><em class="gph-bsaid is-empty">${esc(t("GLRAIL.kit.chamber.empty"))}</em>
   <div class="gph-bbolt"><i class="gph-bhandle"></i></div>
 </div></div>`;
 
@@ -149,20 +151,23 @@ export const FORMCELL = (s, t) => `<button type="button" class="gph-kform" data-
 
 /* ── the breech ───────────────────────────────────────────────────
    The chamber's panel is the weapon's action, seen from the side, risen out
-   of the gauge: the bolt drawn back on the left, a drum of cartridges turning
-   through the feed way, the chamber on the right. Each kind of round the
-   character carries is one cartridge on the drum, its name and its count
-   stamped on the case; an empty stack is a hollow case. The one in the feed
-   way is the one a press loads (`load:<id>`); any other is brought round
-   (`pick:<id>`). drive.mjs `bindBreech` turns the drum under the wheel, a
-   drag and the arrow keys, and moves the two verbs with it.
+   of the gauge: the bolt drawn back on the left, a rotary magazine (the
+   drum) turning cartridges through the feed way, the chamber on the right
+   with the weapon's name stamped on the receiver. There is no title bar and
+   no footer: the object is the interface. Each kind of round the character
+   carries is one cartridge on the drum, its name and its count stamped on
+   the case; an empty stack is a hollow case. The one in the feed way is the
+   one a press loads (`load:<id>`); any other is brought round (`pick:<id>`).
+   The round in the chamber is itself the press that draws it back out
+   (`unload`). drive.mjs `bindBreech` turns the drum under the wheel, a drag
+   and the arrow keys, and moves the two verbs with it.
 
    `sel` is the round in the feed way, `stage` where a load stands (`feed`:
    presented at the chamber's mouth, PF2e not yet heard from; `seat`: home,
    the bolt shut), `fresh` whether this draw is the breech rising, `fed` how
    many ms ago the round was presented: a redraw mid-feed (PF2e answers
    faster than the bolt travels) carries the travel on from there. */
-const SHELL = (r, { count = true } = {}) => `<span class="gph-bshell"><i class="gph-brim"></i><span class="gph-bcase">${r?.img ? `<img src="${attr(r.img)}" alt="">` : KICON.round}${r ? `<b>${esc(r.short)}</b>` : ""}${r && count ? `<em>×${r.qty}</em>` : ""}</span><i class="gph-btip"></i></span>`;
+const SHELL = (r, { count = true } = {}) => `<span class="gph-bshell"><i class="gph-brim"></i><span class="gph-bcase">${r?.img ? `<img src="${attr(r.img)}" alt="">` : KICON.round}${r ? `<b>${esc(r.short)}</b>` : ""}${r && count ? `<em>×${r.qty}</em>` : ""}</span><i class="gph-bneck"></i><i class="gph-btip"></i></span>`;
 
 /** The round a breech opens on: the one asked for, else the kind in the
  *  chamber, else the first stack with a round in it. */
@@ -178,24 +183,25 @@ const AMMO = (k, t, { sel = null, stage = null, fresh = false, fed = null } = {}
   const cur = list[at] ?? null;
   const round = (r, i) => {
     const p = drumPose(i, at, n), on = i === at;
-    return `<button type="button" class="gph-bround${on ? " is-sel" : ""}${r.qty > 0 ? "" : " is-out"}${r.on ? " on" : ""}" role="option" aria-selected="${on}" data-round="${attr(r.id)}" data-kit="${on ? "load" : "pick"}:${attr(r.id)}"${on && !(r.qty > 0) ? ' aria-disabled="true"' : ""} title="${attr(r.name)}" aria-label="${attr(t("GLRAIL.kit.chamber.roundSaid", { ammo: r.name, n: r.qty }))}" style="transform:${p.transform};opacity:${p.opacity};z-index:${p.z}">${SHELL(r)}</button>`;
+    return `<button type="button" class="gph-bround${on ? " is-sel" : ""}${r.qty > 0 ? "" : " is-out"}${r.on ? " on" : ""}" role="option" tabindex="-1" aria-selected="${on}" data-round="${attr(r.id)}" data-kit="${on ? "load" : "pick"}:${attr(r.id)}"${on && !(r.qty > 0) ? ' aria-disabled="true"' : ""} title="${attr(r.name)}" aria-label="${attr(t("GLRAIL.kit.chamber.roundSaid", { ammo: r.name, n: r.qty }))}" style="transform:${p.transform};opacity:${p.opacity};z-index:${p.z}${p.opacity > 0 ? "" : ";pointer-events:none"}">${SHELL(r)}</button>`;
   };
   return `
 <div class="gph-kpanel is-ammo gph-breech${fresh ? " is-rising" : ""}${stage === "feed" && fed != null ? " is-fed" : ""}" data-breech data-tone="${attr(k.tone)}" data-n="${n}"${cur ? ` data-sel="${attr(cur.id)}"` : ""}${stage ? ` data-stage="${attr(stage)}"` : ""}${stage === "feed" && fed != null ? ` style="--gph-bfed:${-Math.max(0, Math.round(fed))}ms"` : ""}>
-  <header class="gph-bhead"><b>${esc(k.weapon)}</b><span>${esc(t("GLRAIL.kit.chamber.reload"))}</span><span class="gph-kc">${glyph(k.reload, t)}</span>
-    <button type="button" class="gph-kp is-lens gph-bx" data-act="close" aria-label="${attr(t("GLRAIL.close"))}">${KICON.x}</button></header>
   <div class="gph-baction">
     <i class="gph-brail" aria-hidden="true"></i>
-    <div class="gph-bchamber${full ? " is-full" : ""}${k.spent ? " is-spent" : ""}" aria-hidden="true"><span class="gph-bseat">${full ? SHELL({ ...k.loaded, qty: k.remaining }, { count: k.capacity > 1 }) : ""}</span><span class="gph-bghost">${SHELL(null)}</span><i class="gph-bflash"></i></div>
-    <i class="gph-bbore" aria-hidden="true"></i><em class="gph-bsaid${full ? "" : " is-empty"}">${esc(full ? t("GLRAIL.kit.chamber.inSlot") : t("GLRAIL.kit.chamber.empty"))}</em>
+    <div class="gph-bchamber${full ? " is-full" : ""}${k.spent ? " is-spent" : ""}"><b class="gph-bstamp">${esc(k.weapon)}</b>${full
+      ? `<button type="button" class="gph-bseat" data-kit="unload" title="${attr(t("GLRAIL.kit.chamber.unloadTitle", { ammo: k.loaded.name }))}" aria-label="${attr(t("GLRAIL.kit.chamber.unloadTitle", { ammo: k.loaded.name }))}">${SHELL({ ...k.loaded, qty: k.remaining }, { count: k.capacity > 1 })}</button>`
+      : '<span class="gph-bseat"></span>'}<span class="gph-bghost" aria-hidden="true">${SHELL(null)}</span>${CASING}<i class="gph-bflash" aria-hidden="true"></i></div>
+    <i class="gph-bbore" aria-hidden="true"></i><i class="gph-bmuzzle" aria-hidden="true"></i>
+    <em class="gph-bsaid${full ? "" : " is-empty"}" data-refused="${attr(t("GLRAIL.kit.chamber.refused"))}"><span>${esc(full ? t("GLRAIL.kit.chamber.inSlot") : t("GLRAIL.kit.chamber.empty"))}</span></em>
     <div class="gph-bdrum" data-drum tabindex="0" role="listbox" aria-orientation="vertical" aria-label="${attr(t("GLRAIL.kit.chamber.drum"))}">${n ? list.map(round).join("") : `<p class="gph-dnone">${esc(t("GLRAIL.kit.chamber.noAmmo"))}</p>`}<i class="gph-bgate" aria-hidden="true"></i></div>
     <div class="gph-bbolt" aria-hidden="true"><i class="gph-bhandle"></i></div>
   </div>
-  <footer class="gph-bfoot">
-    <ul class="gph-bread" aria-live="polite">${list.map((r, i) => `<li data-for="${attr(r.id)}"${i === at ? ' class="is-sel"' : ""}><b>${esc(r.short)}</b><em class="${r.qty > 0 ? "" : "is-out"}">${esc(r.qty > 0 ? t("GLRAIL.kit.chamber.reserve", { n: r.qty }) : t("GLRAIL.kit.chamber.out"))}</em></li>`).join("")}</ul>
-    ${k.loaded ? press("unload", `${KICON.eject}<span>${esc(t("GLRAIL.kit.chamber.unload"))}</span>`, { cls: "is-chip" }) : ""}
-    ${cur ? press(`load:${cur.id}`, `<span>${esc(t("GLRAIL.kit.chamber.load"))}</span>`, { on: true, cls: "is-chip is-load", disabled: !(cur.qty > 0), cost: k.reload, t, title: t("GLRAIL.kit.chamber.loadTitle") }).replace('class="gph-kp', 'data-loadpress class="gph-kp') : ""}
-  </footer>
+  <div class="gph-bkeys">
+    <ul class="gph-bread" aria-live="polite">${list.map((r, i) => `<li data-for="${attr(r.id)}"${i === at ? ' class="is-sel"' : ""}><b>${esc(r.name)}</b><em class="${r.qty > 0 ? "" : "is-out"}">${esc(r.qty > 0 ? t("GLRAIL.kit.chamber.reserve", { n: r.qty }) : t("GLRAIL.kit.chamber.out"))}</em></li>`).join("")}</ul>
+    ${cur ? `<button type="button" class="gph-bload" data-loadpress data-kit="load:${attr(cur.id)}"${cur.qty > 0 ? "" : ' aria-disabled="true"'} title="${attr(t("GLRAIL.kit.chamber.loadTitle"))}"><kbd>${esc(t("GLRAIL.kit.chamber.enter"))}</kbd><span>${esc(t("GLRAIL.kit.chamber.load"))}</span><span class="gph-kc">${glyph(k.reload, t)}</span></button>` : ""}
+    <button type="button" class="gph-kp is-lens gph-bx" data-act="close" aria-label="${attr(t("GLRAIL.close"))}">${KICON.x}</button>
+  </div>
 </div>`;
 };
 

@@ -1,10 +1,10 @@
 {
  "name": "fire",
- "says": "a rifle action kicking back and throwing a casing out",
+ "says": "a rifle shot with its report, then the action cycling",
  "space": "dry",
  "layers": [
-  {"sound": "gun/reload", "seed": 1, "cut": [0.07, 0.17], "pitch": -6, "gain": 0},
-  {"sound": "boom/short", "lowpass": 300, "gain": -4, "fade_out": 0.12},
-  {"sound": "gun/reload", "seed": 0, "cut": [0.36, 0.6], "pitch": 2, "gain": -5, "at": 0.09}
+  {"sound": "gunshot/rifle", "cut": [0.285, 1.35], "fade_out": 0.7, "gain": 0},
+  {"sound": "boom/short", "lowpass": 220, "gain": -6, "fade_out": 0.2},
+  {"sound": "gun/reload", "seed": 0, "cut": [0.36, 0.6], "pitch": 2, "gain": -12, "at": 0.17}
  ]
 }

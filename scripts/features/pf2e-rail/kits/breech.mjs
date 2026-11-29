@@ -46,7 +46,7 @@ export function drumPose(i, pos, n) {
   if (Math.abs(deg) >= 90) return { d, transform: `translate3d(0, ${Math.sign(d) * DRUM.radius}px, 0) scale(0.86, 0.02)`, opacity: 0, z: 0 };
   const a = (deg * Math.PI) / 180, c = Math.cos(a);
   return {
-    d, z: Math.round(c * 10), opacity: +(c ** 1.7).toFixed(3),
+    d, z: Math.round(c * 10), opacity: +(c ** 0.9).toFixed(3),
     transform: `translate3d(0, ${(Math.sin(a) * DRUM.radius).toFixed(1)}px, 0) scale(${(0.86 + 0.14 * c).toFixed(3)}, ${c.toFixed(3)})`,
   };
 }
@@ -56,16 +56,18 @@ export function drumPose(i, pos, n) {
  * length is read from; the rest are fractions of it:
  *
  *   lock   the bolt has driven the round home and its handle turns down
- *   sink   the breech starts back down into the gauge
+ *   sink   the breech starts back down into the gauge, on the lock's
+ *          rebound: a locked rifle is not looked at
  *   land   the gauge has it: the slot takes the round's name
  *
  * Before any of it, on the press, the round is only PRESENTED at the
  * chamber's mouth (the `feed` stage): nothing is seated until PF2e says so,
  * and a load PF2e refuses backs out from there.
  */
-export const RELOAD = Object.freeze({ length: "--gl-d-slow", fallback: 920, lock: 0.42, sink: 1.05, land: 1.33 });
+export const RELOAD = Object.freeze({ length: "--gl-d-slow", fallback: 920, lock: 0.42, sink: 0.62, land: 0.9 });
 
-/** A shot: the action kicks at once and the casing is out and down by `drop`. */
+/** A shot: the muzzle flashes and the action recoils at once; the casing is
+ *  out, over and down on the rail's edge by `drop`, where it rings. */
 export const SHOT = Object.freeze({ length: "--gl-d-slow", fallback: 920, drop: 0.62 });
 
 /** The stages a breech is drawn in (`data-stage`); none is the open breech. */

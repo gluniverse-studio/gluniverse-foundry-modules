@@ -287,6 +287,18 @@ await section("the breech: one drum, one feed way, and nothing seated that PF2e 
   ok(/data-stage="feed"/.test(fed) && /is-fed/.test(fed) && /--gph-bfed:-120ms/.test(fed) && !/is-fed/.test(panel.body), "a redraw mid-feed draws the stage and how long ago the round was presented, so the travel carries on");
   ok(!/is-rising/.test(panel.body) && /is-rising/.test(KV.KITPANEL(k, "ammo", t, { breech: { fresh: true } }).body), "the breech rises once, on the draw that opened it");
   ok(/data-kitshot/.test(KV.KITBAR(k, t)) && !/data-kitshot/.test(KV.KITBAR(KITS.panache, t)) && !/data-kit=/.test(KV.KITBAR(k, t).split("data-kitshot")[1]), "the chamber's gauge carries the shot's action, which takes no press");
+  /* the object is the interface: no title bar, no footer slab; the seated round is the press that draws it out */
+  const emptyBody = KV.KITPANEL(KR.kitOf(KIT_SNIPER(() => null, { loaded: "none" }).actor, { loc }), "ammo", t).body;
+  ok(!/gph-bhead|gph-bfoot|<header|<footer/.test(panel.body) && panel.body.includes(`class="gph-bstamp">${k.weapon}<`), "the breech has no title bar and no footer; the weapon's name is stamped on its receiver");
+  ok(/<button type="button" class="gph-bseat" data-kit="unload"/.test(panel.body) && !/data-kit="unload"/.test(emptyBody), "the round in the chamber is the press that unloads it, and an empty chamber offers none");
+  ok(/class="gph-bsaid[^"]*" data-refused="[^"]+"/.test(panel.body) && /\.gph-breech\.is-refused \.gph-bsaid::after \{ display: inline/.test(read("styles/pf2e-rail.css")) && /restart\(panel, "is-refused"/.test(read("scripts/features/pf2e-rail/drive.mjs")), "a refused load is said on the chamber");
+  ok([...panel.body.matchAll(/class="gph-bround[^"]*" role="option" tabindex="-1"/g)].length === k.reserve.length, "the drum is one stop for the keys: no round takes Tab");
+  /* the mix */
+  const { KIT_LEVELS } = await import("../scripts/features/pf2e-rail/kits/moments.mjs");
+  for (const id of Object.keys(KIT_LEVELS)) ok(KIT_SOUNDS[id], `KIT_LEVELS levels "${id}", which has no sound`);
+  ok(Object.entries(KIT_LEVELS).every(([id, v]) => id === "fire" || v < KIT_LEVELS.fire) && KIT_LEVELS.detent < KIT_LEVELS.load, "the shot is the loudest thing the rifle does, and one place of the drum the quietest");
+  ok(/\.gph:has\(\.gph-breech\[data-stage\]\) \.gph-kslot > \* \{ opacity: 0/.test(read("styles/pf2e-rail.css")), "while a load stands on the breech the gauge's slot is silent: it takes the round's name when the breech lands");
+  ok(RELOAD.lock < RELOAD.sink && RELOAD.sink < RELOAD.land && RELOAD.land <= 1, "the reload's steps are in order and done within one length");
   /* the skin agrees with the table */
   const css = read("styles/pf2e-rail.css"), drv = read("scripts/features/pf2e-rail/drive.mjs");
   ok(new RegExp(`var\\(--gph-klock, ${RELOAD.lock}\\)`).test(css) && !/var\(--gph-klock, (?!0\.42\))/.test(css.replaceAll(String(RELOAD.lock), "0.42")), "the stylesheet's fallback for the lock is RELOAD.lock");
@@ -349,7 +361,7 @@ await section("the breech: one drum, one feed way, and nothing seated that PF2e 
     ok(!out.loaded && !out.spent && out.reserve.find((r) => r.id === "ooze").qty === 4 && JSON.stringify(kitMoments(again, out)) === '["unload"]', "Unload puts the round back in the pack, and plays no shot");
   }
   const a = strip(src["act.mjs"]);
-  ok(/breechStage\(host, "feed", a\);[\s\S]*await loadRound\(actor, weapon, ammo\)[\s\S]*if \(!ok\) \{ breechStage\(host, null\); return deny\(\); \}/.test(a) && !/breechStage\(host, "seat"/.test(a), "kitPress presents, asks PF2e, and backs out on a refusal; only breechSeated (the load beat) seats");
+  ok(/breechStage\(host, "feed", a\);[\s\S]*await loadRound\(actor, weapon, ammo\)[\s\S]*if \(!ok\) \{ breechStage\(host, null\); D\.breechRefused\(host\.root\); playKitSound\("unload"\); return deny\(\); \}/.test(a) && !/breechStage\(host, "seat"/.test(a), "kitPress presents, asks PF2e, and backs out on a refusal, which is heard and said; only breechSeated (the load beat) seats");
   ok(/if \(fed && mo\.kit\?\.includes\("load"\)\) breechSeated\(this, D\.breechWait\(this\.root\)\)/.test(host) && /const fed = this\.breechOpen\?\.stage === "feed";/.test(host), "the host seats the breech from the load beat, and only a breech that was presenting");
   ok(/panel\?\.dataset\.stage === "feed"/.test(drv), "a load that finds no breech presenting plays the gauge's short form (the sheet, a macro, another client)");
 });

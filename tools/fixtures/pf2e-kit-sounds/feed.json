@@ -1,33 +1,5 @@
-{
- "name": "feed",
- "says": "a cartridge pushed along a metal feed tray",
- "space": "dry",
+{"name": "feed", "says": "a cartridge pushed along a metal feed way by the bolt", "space": "dry",
  "layers": [
-  {
-   "sound": "slide/panel",
-   "highpass": 500,
-   "gain": 0,
-   "cut": [
-    0,
-    0.3
-   ]
-  },
-  {
-   "sound": "cabasa/hit",
-   "pitch": -6,
-   "gain": -10,
-   "at": 0.03
-  },
-  {
-   "sound": "tick/metal",
-   "pitch": -4,
-   "gain": -9,
-   "at": 0.22,
-   "cut": [
-    0,
-    0.12
-   ]
-  }
- ],
- "dur": 0.4
-}
+  {"sound": "sword/draw", "cut": [0.3, 0.56], "pitch": -3, "fade_in": 0.03, "fade_out": 0.08, "gain": 0},
+  {"sound": "lock/latch", "pitch": -3, "gain": -7, "at": 0.2, "cut": [0.03, 0.2], "fade_out": 0.1}
+ ], "dur": 0.42}

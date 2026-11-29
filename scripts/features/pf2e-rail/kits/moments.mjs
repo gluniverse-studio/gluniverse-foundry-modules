@@ -36,6 +36,11 @@ export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "ignite
 export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle", "casing"]);
 export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT_STEPS].map((b) => [b, `assets/pf2e-rail/kits/${b}.wav`])));
 
+/** How loud a sound plays against the kits' volume (every WAV is levelled
+ *  alike, so the mix is here): the shot is the loudest thing a rifle does,
+ *  its mechanism is under it, and one place of the drum is a small click. */
+export const KIT_LEVELS = Object.freeze({ fire: 1.6, load: 0.9, breech: 0.8, settle: 0.7, feed: 0.65, unload: 0.65, casing: 0.6, detent: 0.4 });
+
 /**
  * The sounds of one beat, as `[sound, at]`, `at` a fraction of the beat's
  * length. `long` is the whole reload, played on the open breech; without it

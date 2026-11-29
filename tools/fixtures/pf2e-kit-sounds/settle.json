@@ -1,18 +1,5 @@
-{
- "name": "settle",
- "says": "a heavy mechanism settling",
- "space": "dry",
+{"name": "settle", "says": "a heavy steel part dropping into its seat", "space": "dry",
  "layers": [
-  {
-   "sound": "thump/door",
-   "pitch": -2,
-   "gain": 0
-  },
-  {
-   "sound": "tick/wood",
-   "pitch": -7,
-   "gain": -10,
-   "at": 0.09
-  }
- ]
-}
+  {"sound": "shield/block", "cut": [0, 0.3], "pitch": -5, "fade_out": 0.16, "gain": 0},
+  {"sound": "thump/door", "gain": -6, "lowpass": 400}
+ ]}

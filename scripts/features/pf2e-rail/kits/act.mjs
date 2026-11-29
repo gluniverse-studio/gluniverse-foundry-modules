@@ -26,7 +26,7 @@
 import { SUITE_ID, warn } from "../../../core/const.mjs";
 import { diceSettled } from "../../../core/dice-wait.mjs";
 import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, formCopies, formOfSource, formPatch, formsOf, kitOf } from "./read.mjs";
-import { KIT_SOUNDS } from "./moments.mjs";
+import { KIT_LEVELS, KIT_SOUNDS } from "./moments.mjs";
 import { RELOAD } from "./breech.mjs";
 import * as D from "../drive.mjs";
 
@@ -43,6 +43,7 @@ export function playKitSound(beat) {
   const src = KIT_SOUNDS[beat];
   let volume = 0.5;
   try { volume = Number(game.settings.get(SUITE_ID, KIT_VOLUME)); } catch { /* unregistered: the default */ }
+  volume = Math.min(1, volume * (KIT_LEVELS[beat] ?? 1));
   if (!src || !(volume > 0)) return;
   try {
     const AH = foundry.audio?.AudioHelper ?? globalThis.AudioHelper;
@@ -246,7 +247,8 @@ export async function kitPress(host, verb, button, event) {
     breechStage(host, "feed", a);
     let ok = false;
     try { ok = await loadRound(actor, weapon, ammo); } catch (e) { warn("PF2e HUD | reload", e); } finally { host.kitBusy = false; }
-    if (!ok) { breechStage(host, null); return deny(); }
+    /* refused: the round backs out to the drum, heard, and the chamber says so */
+    if (!ok) { breechStage(host, null); D.breechRefused(host.root); playKitSound("unload"); return deny(); }
     breechLoaded(host, actor, a);
     return host.spend(ch.reload, false, ctx);
   }

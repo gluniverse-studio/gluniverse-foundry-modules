@@ -513,6 +513,9 @@ const breechOf = (root) => root?.querySelector?.("[data-breech]") ?? null;
 const DRUM_PITCH = 38;
 /* px a cartridge is pushed toward the chamber before letting go loads it */
 const PUSH_AT = 44, PUSH_MAX = 117;
+/* how far the bolt runs for each px the round is pushed (its feed travel
+   over the round's: `--gph-bfeed` + `--gph-bgap` over `--gph-bfeed`) */
+const BOLT_RUN = (117 + 16) / 117;
 
 /**
  * Make the drawn breech turn: the wheel, the arrow keys and a drag move the
@@ -530,7 +533,7 @@ export function bindBreech(root, { onSel = null, sound = null } = {}) {
   if (!panel || !drum || panel._gphBreech) return panel;
   panel.style.setProperty("--gph-klock", String(RELOAD.lock));
   const rounds = [...drum.querySelectorAll(".gph-bround")], n = rounds.length;
-  const press = panel.querySelector("[data-loadpress]");
+  const press = panel.querySelector("[data-loadpress]"), bolt = panel.querySelector(".gph-bbolt");
   let at = Math.max(0, rounds.findIndex((r) => r.classList.contains("is-sel"))), pos = at;
   const locked = () => !!panel.dataset.stage;
   const place = (animate) => rounds.forEach((r, i) => {
@@ -538,7 +541,8 @@ export function bindBreech(root, { onSel = null, sound = null } = {}) {
     /* a cartridge passing behind the drum never sweeps across its face */
     r.style.transition = animate && Math.abs(p.d - (r._gphD ?? p.d)) < 1.5 ? "" : "none";
     r._gphD = p.d;
-    Object.assign(r.style, { transform: p.transform, opacity: String(p.opacity), zIndex: String(p.z) });
+    /* a cartridge behind the drum takes no press */
+    Object.assign(r.style, { transform: p.transform, opacity: String(p.opacity), zIndex: String(p.z), pointerEvents: p.opacity > 0.3 ? "" : "none" });
   });
   const select = (i) => {
     if (i === at || !rounds[i]) return;
@@ -595,14 +599,27 @@ export function bindBreech(root, { onSel = null, sound = null } = {}) {
       drum.setPointerCapture?.(e.pointerId);
       panel.toggleAttribute("data-drag", true);
     }
-    if (drag.mode === "push") { drag.dx = Math.max(0, Math.min(PUSH_MAX, dx)); drag.shell.style.transform = `translate3d(${drag.dx}px, 0, 0)`; panel.toggleAttribute("data-armed", drag.dx >= PUSH_AT); }
+    /* the round goes to the chamber's mouth under the pointer and the bolt
+       comes up behind it, as it does when a press feeds it */
+    if (drag.mode === "push") {
+      drag.dx = Math.max(0, Math.min(PUSH_MAX, dx));
+      drag.shell.style.transform = `translate3d(${drag.dx}px, 0, 0)`;
+      if (bolt) bolt.style.transform = `translate3d(${(drag.dx * BOLT_RUN).toFixed(1)}px, 0, 0)`;
+      panel.toggleAttribute("data-armed", drag.dx >= PUSH_AT);
+    }
     else { const p = drag.pos - dy / DRUM_PITCH; turn(n >= DRUM.ring ? p : Math.max(-0.3, Math.min(n - 0.7, p)), false); }
   });
   const drop = (e) => {
     if (!drag || (e.pointerId != null && e.pointerId !== drag.id)) return;
     const d = drag; drag = null;
     panel.removeAttribute("data-drag"); panel.removeAttribute("data-armed");
-    if (d.mode === "push") { d.shell.style.transform = ""; if (d.dx >= PUSH_AT && e.type === "pointerup") press?.click(); }
+    if (d.mode === "push") {
+      const go = d.dx >= PUSH_AT && e.type === "pointerup";
+      /* the stage is set before the hand's pose is let go, so the round and
+         the bolt carry on to the mouth from where they were left */
+      if (go) press?.click();
+      d.shell.style.transform = ""; if (bolt) bolt.style.transform = "";
+    }
     else if (d.mode === "turn") turn(drumRest(pos, n));
   };
   drum.addEventListener("pointerup", drop);
@@ -625,6 +642,14 @@ export function breechStage(root, stage) {
   if (!panel) return false;
   if (stage) panel.dataset.stage = stage; else delete panel.dataset.stage;
   return true;
+}
+
+/** PF2e refused the round: the chamber says so for a moment (the round is
+ *  already on its way back to the drum, `breechStage(root, null)`). */
+export function breechRefused(root) {
+  const panel = breechOf(root);
+  if (!panel) return;
+  restart(panel, "is-refused", token(panel, "--gl-d-cinematic", 1200));
 }
 
 /** What is left of the feed on the drawn breech, in ms: PF2e may answer
