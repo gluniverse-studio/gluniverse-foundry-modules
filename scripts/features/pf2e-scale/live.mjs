@@ -75,7 +75,7 @@ export function forgetAll() { cache.clear(); bases.clear(); }
 /** Drop a model whenever its actor, or one of its items, changes. */
 export function wireCache() {
   const byActor = (doc) => forget(doc);
-  const byItem = (item) => forget(item?.parent ?? item?.actor);
+  const byItem = (doc) => forget(doc?.actor ?? doc?.parent);
   Hooks.on("updateActor", byActor);
   Hooks.on("deleteActor", byActor);
   Hooks.on("createItem", byItem);

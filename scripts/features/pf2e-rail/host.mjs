@@ -518,7 +518,8 @@ export class RailHost {
       /* the scale peek reads the target as it is now, never the one it opened on */
       const again = this.peek.kind === "skill" ? this.flyModel(this.peek.id)
         : this.peek.kind === "scale" ? (this.targetScale && scaleOn() ? scalePeek(this.targetScale, { t }) : null) : this.peek.model;
-      this.showPeek(again, root.querySelector(this.peek.anchor), this.peek, { again: true });
+      if (!again && this.peek.kind === "scale") this.peek = null;
+      else this.showPeek(again, root.querySelector(this.peek.anchor), this.peek, { again: true });
     }
     this.prev = this.model;
     this.dock();
