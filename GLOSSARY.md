@@ -1,0 +1,80 @@
+# GLUniverse Suite
+
+One Foundry VTT package of toggleable features for live-streamed tabletop play. This
+glossary holds the table-facing language; `CLAUDE.md` holds the engineering words
+(feature, adapter, shed order, budget, look).
+
+## Tension Clock
+
+After The Angry GM's Tension Clock (2026), which replaced his Tension Pool.
+
+**Tension Clock**:
+A six-segment clock that fills with Tension Dice as the party spends time, standing for
+mounting danger; rolled when full, it may bring a Complication. Part of the time
+tracker: its HUD is the clock, on every screen.
+_Avoid_: Tension Pool (Angry's older, simpler variant), doom pool, Vessel
+
+**Hourly Clock**:
+The Tension Clock at dungeon scale: six segments of several minutes each. It starts and
+ends empty with the scene.
+_Avoid_: delve clock, turn clock
+
+**Daily Clock**:
+The Tension Clock at campaign scale: its six segments are the Watches of a day. Enough
+finished Hourly Clocks advance it one Watch.
+_Avoid_: campaign clock, day tracker
+
+**Active Clock**:
+Whichever of the Hourly or Daily Clock is in play, chosen by the GM with a default per
+scene. There is only ever one.
+_Avoid_: delving mode (removed)
+
+**Watch**:
+One of the six four-hour parts of the in-game day, each centred on its sun position, in
+order: Dawn, Morning, Midday, Afternoon, Dusk, Midnight; the Daily Clock's segments. Each
+has a Light.
+_Avoid_: shift (the old quarter-day), phase, period
+
+**Light**:
+How lit a Watch is: Daylight, Twilight or Darkness.
+_Avoid_: light level, visibility
+
+**Socket**:
+The place on the Tension Clock's rim beside a segment where its Tension Die seats.
+_Avoid_: slot, space
+
+**Tension Die**:
+One d6 seated in a Socket; there are never more than six. Dice leave the clock only by
+being rolled.
+_Avoid_: token, pip
+
+## The GM's calls
+
+**Time Passes**:
+The GM's call for a time-consuming action: one Tension Die seats in the next Socket. The
+sixth starts the Clearing.
+_Avoid_: add die, tick
+
+**Risky**:
+The GM's call for a risky action: the seated dice are rolled and put back. With an empty
+clock a single die is rolled and not kept.
+_Avoid_: Reckless (Angry's older word), risk roll
+
+**Dangerous**:
+A Risky call for an action worse than risky: rolled the same way, but a Complication it
+brings is one step more severe.
+
+**Clearing**:
+What the sixth Tension Die forces: all six are lifted out and rolled on every screen, and
+the clock starts again empty.
+_Avoid_: Roll of the Pool, full roll
+
+**Complication**:
+What any 1 on a rolled Tension Die brings: something approaching that will make the
+party's situation worse, landing when the GM chooses. It never changes the result of the
+action that caused the roll.
+_Avoid_: encounter, event, trigger
+
+**Severity**:
+How bad a Complication is: Trivial, Minor, Moderate or Major.
+_Avoid_: tier, level
