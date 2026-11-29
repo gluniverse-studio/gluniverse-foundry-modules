@@ -22,8 +22,7 @@
  * readable from the matrix.
  */
 
-import { COMPETENCE_BANDS } from "../flatfinder/constants.js";
-import { BAND_KEYS, BAND_REVEAL, DEFAULT_REVEAL } from "./constants.mjs";
+import { BAND_KEYS, BAND_REVEAL, COMPETENCE_BANDS, DEFAULT_REVEAL } from "./constants.mjs";
 import { inlineMarkdownToHtml, stripInlineMarkdown } from "./markdown.mjs";
 import { HEADINGS } from "./prompt.mjs";
 

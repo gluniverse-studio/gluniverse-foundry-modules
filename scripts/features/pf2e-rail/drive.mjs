@@ -320,8 +320,8 @@ export function setFrame(plinth, f) {
   plinth.style.setProperty("--fz", String(+f.scale || 1));
 }
 
-export function framePlinth(plinth, start, { onCommit, onExit } = {}) {
-  let f = { ...FRAME0, ...(start ?? {}) };
+export function framePlinth(plinth, start, { onCommit, onExit, rest = null } = {}) {
+  let f = { ...FRAME0, ...(rest ?? {}), ...(start ?? {}) };
   let wheelT = 0;
   let endDrag = null;
   const fig = plinth.querySelector(".gph-fig") ?? plinth;
@@ -358,7 +358,7 @@ export function framePlinth(plinth, start, { onCommit, onExit } = {}) {
     setFrame(plinth, f);
     clearTimeout(wheelT); wheelT = setTimeout(commit, TIMING.frameSettle);
   };
-  const reset = (e) => { e.preventDefault(); f = { ...FRAME0 }; setFrame(plinth, f); commit(); };
+  const reset = (e) => { e.preventDefault(); f = { ...FRAME0, ...(rest ?? {}) }; setFrame(plinth, f); commit(); };
   const key = (e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); stop(); } };
   const outside = (e) => { if (!plinth.contains(e.target)) stop(); };
 

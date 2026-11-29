@@ -917,11 +917,38 @@ async function buildSlots(combat, only = null) {
 
 async function buildIntro(combat, title, slots) {
   let threat = null;
-  if (Suite.enabled("flatfinder")) {
+  if (Suite.enabled("trueworld")) {
     try {
-      const { computeEncounter } = await import("../flatfinder/encounter.js");
-      const enc = computeEncounter(combat);
-      if (enc) threat = { severity: enc.severity, xp: enc.totalXp, budget: enc.budget?.[enc.severity] ?? 0 };
+      const [{ rateEncounter }, { actorLevel, isApex, isTroopActor }] = await Promise.all([
+        import("../trueworld/rules.mjs"),
+        import("../trueworld/actors.mjs"),
+      ]);
+      const pcs = [];
+      const enemies = [];
+      for (const c of combat.combatants?.contents ?? []) {
+        const actor = c.actor;
+        if (!actor || c.defeated || isExtraTurn(c) || visibilityOf(c).hidden) continue;
+        const level = actorLevel(actor);
+        if (actor.hasPlayerOwner && actor.type === "character") {
+          pcs.push({ id: actor.id, name: actor.name, level });
+        } else if (!actor.hasPlayerOwner && (c.token?.disposition ?? actor.prototypeToken?.disposition ?? -1) < 0) {
+          enemies.push({
+            id: actor.id,
+            name: actor.name,
+            level,
+            count: 1,
+            apex: isApex(actor),
+            isTroop: isTroopActor(actor),
+            adjustment: String(actor.system?.attributes?.adjustment ?? "none").toLowerCase(),
+            kind: actor.type === "hazard" && !actor.system?.details?.isComplex ? "simpleHazard" : "creature",
+          });
+        }
+      }
+      if (pcs.length && enemies.length) {
+        const rated = rateEncounter({ pcs, enemies });
+        const severity = rated.band === "mythic" ? "extreme" : rated.band;
+        threat = { severity, xp: rated.enemyPr, budget: rated.previewPartyPr };
+      }
     } catch (e) { warn("combat-intro: threat unavailable", e); }
   } else if (Suite.enabled("level-ground")) {
     // Level Ground's threat, read as its Sizing Up: what the party perceives

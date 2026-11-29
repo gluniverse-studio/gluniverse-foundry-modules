@@ -40,7 +40,7 @@ import { DEGREE_KEYS, degreeOf } from "../../core/pf2e-degree.mjs";
 import { emitSocket, onSocket } from "../../core/socket.mjs";
 import { RailLight } from "./light.mjs";
 import { momentsOf, playMoments } from "./moments.mjs";
-import { costOf, readGM, readPlayer, SKILLS, withSkills } from "./read.mjs";
+import { artSrc, costOf, restFrame, readGM, readPlayer, SKILLS, withSkills } from "./read.mjs";
 import { Turn, economyOf, turnKey, upNext } from "./turn.mjs";
 import { answers, echoOf } from "./echo.mjs";
 import { combatOf, isTurnOf, subjectOf } from "./subject.mjs";
@@ -1159,7 +1159,9 @@ export class RailHost {
   frame() {
     const actor = this.subj?.actor, p = this.root?.querySelector("[data-plinth]");
     if (!actor || !p) return;
-    D.framePlinth(p, this.model.plinth.frame, { onCommit: (f) => actor.setFlag(SUITE_ID, FLAGS.frame, f) });
+    /* the frame names the picture it was made on (read.mjs `frameFor`) */
+    const src = artSrc(this.model.plinth);
+    D.framePlinth(p, this.model.plinth.frame, { rest: restFrame(actor, this.subj?.token), onCommit: (f) => actor.setFlag(SUITE_ID, FLAGS.frame, { x: f.x, y: f.y, scale: f.scale, src }) });
   }
 
   /* ── pointer and keys ───────────────────────────────────────── */

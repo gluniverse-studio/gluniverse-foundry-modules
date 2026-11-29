@@ -98,7 +98,11 @@ export const SLUGS = Object.freeze({
 });
 
 /** Suite features that are other flat-accuracy rule sets (they subtract level a second time). */
-export const CONFLICTS = Object.freeze(["pf2e-flatten", "flatfinder"]);
+export const CONFLICTS = Object.freeze(["trueworld"]);
+
+/** Legacy pf2e-flatten modifier identifiers kept so Strip still refuses actors carrying that modifier. */
+export const LEGACY_FLATTEN_LABEL = "Flattened Level Proficiency";
+export const LEGACY_FLATTEN_SLUG = "flattened-level-proficiency";
 
 /** The window's tabs, in order. */
 export const TABS = Object.freeze(["threat", "breakAway", "convert", "stripText", "setup"]);

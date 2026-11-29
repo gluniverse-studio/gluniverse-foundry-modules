@@ -14,10 +14,9 @@
  */
 
 import { SUITE_ID } from "../../core/const.mjs";
-import { MODIFIER_LABEL as FLATTEN_LABEL, MODIFIER_SLUG as FLATTEN_SLUG } from "../pf2e-flatten/constants.js";
 import { PREP, flagPath as babFlagPath, poolValues } from "../breath-and-blood/actor.mjs";
 import { FLAG as BAB_FLAG, OPTION as BAB_OPTION } from "../breath-and-blood/constants.mjs";
-import { FLAGS, flagPath } from "./constants.mjs";
+import { FLAGS, LEGACY_FLATTEN_LABEL as FLATTEN_LABEL, LEGACY_FLATTEN_SLUG as FLATTEN_SLUG, flagPath } from "./constants.mjs";
 import {
   hasBattleForm,
   isFlattened,

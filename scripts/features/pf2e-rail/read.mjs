@@ -86,11 +86,58 @@ export function condsOf(actor) {
 }
 
 /** The art the plinth stands: the token ring's subject (a cut-out) where the
- *  token wears one, else the actor's painting. */
+ *  token wears one, else the actor's painting. With no token on the scene the
+ *  prototype answers, the way a party seat does, so one character is one
+ *  picture on every screen and on every scene: a frame made on one picture and
+ *  drawn on another frames nothing (`frameFor`). */
 export function artOf(actor, token) {
-  const ring = token?.ring;
+  const ring = (token ?? actor?.prototypeToken)?.ring;
   const subject = ring?.enabled ? ring.subject?.texture : null;
   return subject ? { cutout: subject } : { img: actor?.img ?? null };
+}
+
+/** The picture a model draws: the cut-out, else the painting. */
+export const artSrc = (art) => art?.cutout || art?.img || null;
+
+/** The figure's box in the plinth's own pixels: `--gph-pw` by
+ *  `--gph-h` + `--gph-rise` (styles/pf2e-rail.css). */
+export const FIG_BOX = Object.freeze({ w: 148, h: 188 });
+
+/** Does this frame keep a token cut-out's middle inside the figure's box? A
+ *  ring subject is a square texture, contained and standing on the box's
+ *  foot, and the frame scales it from the foot's centre after its offset. */
+export function keepsCutout(f, box = FIG_BOX) {
+  const side = Math.min(box.w, box.h), s = +f.scale || 1;
+  const cx = box.w / 2 + ((+f.x || 0) / 100) * box.w;
+  const cy = box.h + ((+f.y || 0) / 100) * box.h - (s * side) / 2;
+  return cx >= 0 && cx <= box.w && cy >= 0 && cy <= box.h;
+}
+
+/** The owner's frame (`ph.frame`) for this art, or null. A frame is an offset
+ *  and a zoom on one picture, so it names the picture it was made on
+ *  (`src`) and is drawn on that picture only: the same numbers on another
+ *  picture push it out of its box (a painting's head-and-shoulders zoom on a
+ *  token cut-out drops the figure under the seat, which is how Aegis Fallen's
+ *  party looked on the GM's screen). A frame from before frames named their
+ *  art is kept on a painting, which its box clips, and on a cut-out only while
+ *  it keeps the cut-out in its box: one that throws the figure out was made on
+ *  the painting. */
+export function frameFor(frame, art) {
+  if (!frame || typeof frame !== "object") return null;
+  if (frame.src) return frame.src === artSrc(art) ? frame : null;
+  return !art?.cutout || keepsCutout(frame) ? frame : null;
+}
+
+/** A cut-out with no frame of its owner's stands at its token ring's subject
+ *  scale: a ring subject is padded so the ring can draw it larger, and drawn
+ *  at 1 the figure is a small head in a wide empty square. The zoom is taken
+ *  about the square's middle, not the foot, so the head stays in the box. */
+export function restFrame(actor, token, box = FIG_BOX) {
+  const ring = (token ?? actor?.prototypeToken)?.ring;
+  const k = Math.min(ring?.enabled && ring.subject?.texture ? Number(ring.subject.scale) : 1, 8);
+  if (!Number.isFinite(k) || k <= 1) return null;
+  const side = Math.min(box.w, box.h);
+  return { x: 0, y: Math.round(((k - 1) * side) / 2 / box.h * 10000) / 100, scale: k };
 }
 
 const speedOf = (actor, t) => {
@@ -121,7 +168,8 @@ export function plinthOf(actor, ctx) {
   if (conds.length) p.conds = conds;
   if (dead) p.dead = true;
   else if (dying) p.dying = { value: dying.value, max: dying.max };
-  if (ctx.frame) p.frame = ctx.frame;
+  const frame = frameFor(ctx.frame, p) ?? restFrame(actor, ctx.token);
+  if (frame) p.frame = frame;
   return p;
 }
 
@@ -481,7 +529,8 @@ export function exploringOf(actor) {
  *  the seat names the activity, which is the table's to see, not a number. */
 export function seatOf(actor, { t, observe = true, turn = false, self = false, token = null, frame = null, exploring = false }) {
   const s = { id: actor.id, name: actor.name, ...artOf(actor, token) };
-  if (frame) s.frame = frame;
+  const framed = frameFor(frame, s) ?? restFrame(actor, token);
+  if (framed) s.frame = framed;
   if (exploring) { const x = exploringOf(actor); if (x) s.explore = x; }
   const note = noteOf(actor, t);
   if (observe) {
