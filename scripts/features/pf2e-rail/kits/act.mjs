@@ -187,6 +187,9 @@ export function stampStance(host, p) {
   if (!r?.long) return;
   p.stage = "stamp";
   setTimeout(() => playKitSound("stamp"), r.ms * MONK.stamp.stamp);
+  /* the medium hero beat: the stance's name stamps above the gauge */
+  const st = (host.model?.kit?.stances ?? []).find((x) => x.id === p.sel);
+  if (st) host.hero?.("stance", { word: t("GLRAIL.kit.monk.heroStance", { name: st.name }), tag: t("GLRAIL.kit.monk.held") });
   setTimeout(() => {
     if (host.stancesOpen !== p) return;
     p.stage = null; p.sel = null;
@@ -205,6 +208,8 @@ export async function strikeMessage(variant, event) {
 }
 
 const hit = (m) => ["success", "criticalSuccess"].includes(m?.flags?.pf2e?.context?.outcome);
+/** A Strike hit, and this viewer may see that it did (the echo's rule). */
+const shownHit = (host, m) => hit(m) && !!host.degreeShown?.(m);
 const targetOf = (m) => m?.flags?.pf2e?.context?.target?.token ?? m?.flags?.pf2e?.context?.target?.actor ?? null;
 
 /** Did this Flurry land Stunning Blows? Both Strikes hit one creature, and
@@ -427,17 +432,26 @@ async function flurry(host, actor, k, event, ctx, button) {
   if (!first) return slots(host, null);
   await diceSettled(first);
   slots(host, "one"); playKitSound("knock");
+  host.hero?.("slash", { n: 1, hit: shownHit(host, first) }); playKitSound("slash");
   const second = await strikeMessage(s.variants?.[Math.min(2, map + 1)], event);
   host.spend(k.flurry.cost ?? 1, true, ctx);
   host.spend(0, true, host.spendCtx());
   if (!second) { await pause(ms(host, MONK.fill, 140)); return slots(host, null); }
   await diceSettled(second);
   slots(host, "two"); playKitSound("knock-2");
+  host.hero?.("slash", { n: 2, hit: shownHit(host, second) }); playKitSound("slash");
   const stun = !!k?.stun?.on && landedStun(host, first, second);
   if (stun) {
+    /* the biggest beat: Stunning Blows landed */
     await pause(ms(host, MONK.fill, 140));
     D.kitBeat(host.root, "stun");
+    host.hero?.("stun", { word: k.stun.label, tag: t("GLRAIL.kit.monk.stunLanded") });
     playKitSound("stun");
+  } else if (shownHit(host, first) && shownHit(host, second)) {
+    /* both hit: the large beat */
+    await pause(ms(host, MONK.fill, 140));
+    host.hero?.("flurry", { word: t("GLRAIL.kit.monk.flurry"), tag: t("GLRAIL.kit.monk.twoHits") });
+    playKitSound("flurry-hit");
   }
   await pause(ms(host, MONK.linger, 420) + (stun ? ms(host, MONK.land, 320) : 0));
   if (host.kitFlurry === "two") slots(host, null);

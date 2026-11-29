@@ -54,6 +54,7 @@ import { SCALE_HOOK, SETTINGS as SCALE_SETTINGS } from "../pf2e-scale/const.mjs"
 import { metagame } from "../pf2e-odds/observe.mjs";
 import { kitPress, playKitSound } from "./kits/act.mjs";
 import { KITPANEL } from "./kits/view.mjs";
+import { KitHero } from "./kits/hero.mjs";
 import { chamberOf, formsOf } from "./kits/read.mjs";
 
 /** PF2e Ranged Combat is running and offers its Reload action. */
@@ -194,6 +195,7 @@ export class RailHost {
     this.tipObs?.disconnect();
     this.hoverToken(null);
     this.light.dispose();
+    this.kitHero?.dispose();
     this.light = new RailLight();
     this.el?.remove();
     this.el = null;
@@ -529,6 +531,7 @@ export class RailHost {
     this.el.innerHTML = V.RAIL(this.compose(), t);
     const root = this.root;
     this.light.attach(root);
+    this.kitHero?.attach(root);
     if (arrive) { root.classList.add("is-arriving"); setTimeout(() => root.classList.remove("is-arriving"), D.token(root, "--gl-d-cinematic", 900)); }
     if (this.open.drawer && !this.fs.open) D.placeDrawer(root);
     this.drawnDrawer = D.drawerAgain(root, this.open.drawer && !this.fs.open ? `${this.open.drawer}:${this.kitPanel?.panel ?? ""}` : null, this.drawnDrawer);
@@ -658,6 +661,10 @@ export class RailHost {
   get stancesBusy() { return !!this.stancesOpen?.stage; }
   /** May this viewer see a roll's degree (the echo's rule)? */
   degreeShown(message) { return !this.stream && echoVisible(message, { userId: game.user.id, stream: this.stream }) && (seesTruth() || metagame("results")); }
+
+  /** A class kit's hero beat (kits/hero.mjs), on this screen only: never on
+   *  the stream login. */
+  hero(beat, words) { if (this.stream || !this.root) return 0; this.kitHero ??= new KitHero(); return this.kitHero.play(this.root, beat, words); }
 
   /** A beat played from a press rather than a change of state (Flurry). */
   beat(name) { D.kitBeat(this.root, name); }

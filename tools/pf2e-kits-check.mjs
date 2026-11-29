@@ -472,6 +472,74 @@ await section("the monk's instrument: rail parts, press and answer, and nothing 
     ok(g.split(" on\"").length - 1 === 2 && /is-sigil on/.test(g) && /is-stun on/.test(g) && dr.split(" on\"").length - 1 === 1 && /is-stun on/.test(dr), "at rest the lit presses are the held stance and the armed chip (outlined), nothing else"); }
 });
 
+/* ══ the hero beat (DRAFT; RULES 11) ═══════════════════════════════════ */
+await section("the hero beat: the rail's parts scaled up, on the answer, shed and claimed, never on the stream", async () => {
+  const H = await import("../scripts/features/pf2e-rail/kits/hero.mjs");
+  const { SHED_ORDER } = await import("../scripts/features/pf2e-rail/const.mjs");
+  const css = read("styles/pf2e-rail.css"), tok = read("styles/gl-tokens.css");
+  const hero = read(DIR + "hero.mjs"), hs = strip(hero), a = strip(src["act.mjs"]);
+  const msOf = (name) => { const m = tok.match(new RegExp(`${name}:\\s*calc\\((\\d+)ms`)) ?? tok.match(new RegExp(`${name}:\\s*(\\d+)ms`)); return m ? +m[1] : NaN; };
+  const h0 = css.indexOf("/* ── the hero beat (DRAFT"), hcss = css.slice(h0, css.indexOf("@container gph (max-width: 1080px)", h0));
+  ok(h0 > 0, "the hero beat's stylesheet section exists");
+  const SIZE = { stance: "medium", slash: "small", flurry: "large", stun: "largest" };
+  for (const [beat, spec] of Object.entries(H.HERO)) {
+    const len = msOf(spec.length);
+    ok(Number.isFinite(len), `hero ${beat}: its length ${spec.length} is a motion token`);
+    if (beat === "slash") ok(len >= 200 && len < 400, `hero slash is a small beat (${len} ms)`);
+    else ok(len >= 400 && len <= 900, `hero ${beat} lasts 400–900 ms (${len} ms)`);
+    ok(Math.abs(len - spec.fallback) < 1, `hero ${beat}: the fallback equals the token (${spec.fallback} vs ${len})`);
+    ok(H.HERO_ANCHOR[beat], `hero ${beat} has an anchor on the gauge`);
+    ok(SIZE[beat], `hero ${beat} is a beat the design names`);
+    const rule = hcss.match(new RegExp(`\\.gph-khero\\.is-${beat}[^{]*\\{[^}]*animation:[^;]*var\\(${spec.length}\\)`));
+    ok(beat === "slash" ? /\.gph-khslash[^{]*\{[^}]*var\(--gl-d-swift\)/.test(hcss) : !!rule, `hero ${beat}: the stylesheet plays it on ${spec.length}`);
+    if (spec.stamp != null) {
+      const s = Math.round(spec.stamp * 100), c = Math.round(spec.collapse * 100), k = { stance: "s", flurry: "f", stun: "x" }[beat];
+      ok(new RegExp(`@keyframes gph-khband-${k}\\s*\\{[^@]*\\b${s}% \\{ transform: scaleX`).test(hcss), `hero ${beat}: the band overshoots at ${s}% (HERO.stamp)`);
+      ok(new RegExp(`@keyframes gph-khcollapse-${k}\\s*\\{\\s*0%, ${c}% \\{`).test(hcss), `hero ${beat}: the collapse starts at ${c}% (HERO.collapse)`);
+      ok(new RegExp(`@keyframes gph-khword-${k}\\s*\\{[^@]*\\b${s}% \\{`).test(hcss), `hero ${beat}: the word stamps at ${s}%`);
+    }
+  }
+  /* sizes grow with the moment: stance < flurry < stun */
+  const h = (b) => +(hcss.match(new RegExp(`\\.gph-khero\\.is-${b} \\{[^}]*--gph-khh: (\\d+)px`)) ?? [])[1];
+  ok(h("stance") < h("flurry") && h("flurry") < h("stun"), `the beats grow with the moment (stance ${h("stance")} < flurry ${h("flurry")} < stun ${h("stun")})`);
+  /* keyframes move transform and opacity only, tokens only */
+  for (const [, name, body] of hcss.matchAll(/@keyframes\s+([\w-]+)\s*\{([\s\S]*?\})\s*\}/g)) {
+    const props = [...body.matchAll(/([a-z-]+)\s*:/g)].map((m) => m[1]).filter((p) => p !== "animation-timing-function");
+    ok(props.every((p) => p === "transform" || p === "opacity"), `@keyframes ${name} moves only transform and opacity (${[...new Set(props)]})`);
+  }
+  ok(!/\b\d+(\.\d+)?m?s\b(?![^(]*\))/.test(hcss.replace(/\/\*[\s\S]*?\*\//g, "").replace(/var\([^)]*\)/g, "")), "the hero stylesheet writes no raw duration");
+  ok(!/#[0-9a-f]{3,8}\b|rgba?\(/i.test(hcss.replace(/\/\*[\s\S]*?\*\//g, "")), "the hero stylesheet writes no raw colour");
+  ok(!/mallet|board|seal|disc|fist|cord/i.test(hcss + hs), "the hero is the rail's parts scaled up, never a prop");
+  /* the WebGL burst: registered, shed, claimed only while drawing */
+  ok(SHED_ORDER.includes("burst") && SHED_ORDER.includes("light"), "the rail sheds the burst (SHED_ORDER keeps light and adds burst)");
+  ok(/Surfaces\.register\(/.test(hs), "the burst's context is registered with Surfaces");
+  ok(/Budget\.ladder\(FEATURE_ID, SHED_ORDER\)/.test(hs) && /\.allows\("burst"\)/.test(hs), "the burst asks the rail's ladder before it draws");
+  ok(/claimMotion\([^)]*true\)/.test(hs) && /claimMotion\([^)]*false\)/.test(hs), "the burst claims motion while it draws and lets go after");
+  ok(/\.use\(\)/.test(hs), "the burst calls use() before it draws");
+  ok(!/\bgame\b|\bcanvas\.(?!width|height|getContext|remove|style|classList)|\bfoundry\b/.test(hs.replace(/["'`][^"'`]*["'`]/g, "")), "hero.mjs reaches no world");
+  ok(/has-burst/.test(hs) && /\.gph-kheroes\.has-burst \.gph-khring \{ display: none; \}/.test(hcss), "without WebGL the stun's shockwave is the CSS ring");
+  /* who plays it, and when */
+  ok(/hero\(beat, words\) \{ if \(this\.stream \|\| !this\.root\) return 0;/.test(strip(host)), "host.hero plays nothing on the stream login");
+  ok(/hero\.dataset\.t0 = /.test(hs) && /an\.currentTime = at/.test(hs), "a redraw seeks a playing beat back to where it stood, never replays it");
+  ok(/kitHero\?\.attach\(/.test(host) && /kitHero\?\.dispose\(/.test(host), "the host re-attaches the hero layer after a render and disposes it");
+  const fl = a.slice(a.indexOf("async function flurry"), a.indexOf("/* ── the watcher") > 0 ? a.indexOf("async function flurry") + 3000 : undefined);
+  ok(/await diceSettled\(first\);[\s\S]*?hero\?\.\("slash", \{ n: 1/.test(fl) && /await diceSettled\(second\);[\s\S]*?hero\?\.\("slash", \{ n: 2/.test(fl), "each slash plays after its own Strike's dice have landed");
+  ok(/hit: shownHit\(host, first\)/.test(fl) && /hit: shownHit\(host, second\)/.test(fl), "a slash says hit only where this viewer may see the degree");
+  ok(/landedStun\(host, first, second\)[\s\S]*?hero\?\.\("stun"/.test(fl), "the stun beat plays only once Stunning Blows has landed");
+  ok(/shownHit\(host, first\) && shownHit\(host, second\)\)[\s\S]*?hero\?\.\("flurry"/.test(fl), "the Flurry beat plays only when both Strikes are shown hits");
+  ok((a.match(/hero\?\.\("stance"/g) ?? []).length === 1 && /function stampStance[\s\S]*?hero\?\.\("stance"/.test(a), "the stance beat plays from the stamp, PF2e's answer, alone");
+  ok(!/qi/.test(Object.keys(H.HERO).join()), "qi stays small: no hero beat");
+  ok(!/target|condition|stunned/i.test(hs.replace(/e\.target|event\.target/g, "")), "the hero reads nothing of a creature");
+  /* markup: escaped words, the beat's own parts */
+  const m = H.heroMarkup("stun", { word: "<b>x</b>", tag: "LANDED" });
+  ok(!m.includes("<b>x</b>") && m.includes("&lt;b&gt;"), "the hero escapes the words it is handed");
+  ok(/is-stun/.test(m) && /gph-khring/.test(m) && /gph-khband/.test(m), "the stun beat carries its band and its ring");
+  ok(/gph-khnum">2</.test(H.heroMarkup("flurry", { word: "F" })), "the Flurry beat carries the big 2");
+  ok(/data-hit="0"/.test(H.heroMarkup("slash", { n: 2, hit: false })) && /data-n="2"/.test(H.heroMarkup("slash", { n: 2 })), "a slash carries its Strike and whether it showed a hit");
+  for (const f of ["slash", "flurry-hit"]) ok(existsSync(ROOT + `assets/pf2e-rail/kits/${f}.wav`), `the ${f} sound exists`);
+  ok(KIT_STEPS.includes("slash") && KIT_STEPS.includes("flurry-hit"), "the hero's sounds are kit steps");
+});
+
 await section("Panache follows bravado and finishers, on one client, after the dice", () => {
   const a = strip(src["act.mjs"]);
   const w = a.slice(a.indexOf("export function watchKits("));

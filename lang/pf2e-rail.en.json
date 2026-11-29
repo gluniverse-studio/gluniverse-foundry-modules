@@ -391,6 +391,8 @@
   "GLRAIL.kit.monk.stances": "Stances",
   "GLRAIL.kit.monk.flurryName": "Flurry of Blows",
   "GLRAIL.kit.monk.flurryTwo": "Two Strikes",
+  "GLRAIL.kit.monk.twoHits": "Two hits",
+  "GLRAIL.kit.monk.heroStance": "{name} Stance",
   "GLRAIL.kit.monk.slots.rest": "Two Strikes",
   "GLRAIL.kit.monk.slots.arm": "Waiting for the first Strike",
   "GLRAIL.kit.monk.slots.one": "First Strike rolled, waiting for the second",

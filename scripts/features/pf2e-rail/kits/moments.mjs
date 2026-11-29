@@ -38,7 +38,7 @@ export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "ignite
 /** Sounds that are a step of something rather than a beat: the breech
  *  opening, one place of the drum, a round presented (all three from a
  *  press, kits/act.mjs), the reload settling. */
-export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle", "stamp", "arm", "knock", "knock-2", "ring", "bead"]);
+export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle", "stamp", "arm", "knock", "knock-2", "ring", "bead", "slash", "flurry-hit"]);
 /* the monk's beats sound as the instrument's own steps: a stance is a
    stamp, Flurry the slots arming, a landed Stunning Blows a ring, qi a bead */
 const SOUND_OF = { stance: "stamp", flurry: "arm", stun: "ring", qi: "bead" };
@@ -49,7 +49,7 @@ export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT
  *  the rest of the mechanism is under it, and one place of the drum is a
  *  small click. */
 export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, detent: 0.4,
-  stamp: 0.95, stance: 0.95, arm: 0.6, flurry: 0.6, knock: 0.85, "knock-2": 0.85, ring: 0.55, stun: 0.55, bead: 0.5, qi: 0.5 });
+  stamp: 0.95, stance: 0.95, arm: 0.6, flurry: 0.6, knock: 0.85, "knock-2": 0.85, ring: 0.55, stun: 0.55, bead: 0.5, qi: 0.5, slash: 0.5, "flurry-hit": 0.8 });
 
 /**
  * The sounds of one beat, as `[sound, at]`, `at` a fraction of the beat's

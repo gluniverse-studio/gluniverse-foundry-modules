@@ -2140,6 +2140,95 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kp.is-flurry.is-row .gph-kslots { margin-left: auto; }
 .gph-kp.is-flurry.is-row .gph-kslots i { width: 7px; height: 16px; }
 .gph-kfr .gph-kp.is-stun { height: 30px; min-height: 30px; max-height: 30px; padding: 0 9px; }
+/* ── the hero beat (DRAFT; kits/hero.mjs) ── the moment PF2e answers a big
+   press breaks out of the rail as the rail's own parts scaled up: a tone
+   band on the 115° cut with a paper echo behind it, a big type slab, a tag,
+   a numeral, a slash. Persona 3 Reload's motion: it snaps in past its size,
+   holds, and collapses into the readout it lands as. Every percentage is a
+   fraction of kits/hero.mjs HERO (stamp, collapse); the kits check holds
+   them together. Transform and opacity only. Nothing here at rest. */
+.gph-kheroes { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 60; pointer-events: none; overflow: visible; }
+.gph-khero { position: absolute; left: 0; top: 0; pointer-events: none;
+  --gph-khcut: 0.47; }
+.gph-khband, .gph-khecho { position: absolute; inset: 0; transform-origin: 0 50%;
+  clip-path: polygon(calc(var(--gph-khh) * var(--gph-khcut)) 0, 100% 0, calc(100% - var(--gph-khh) * var(--gph-khcut)) 100%, 0 100%); }
+.gph-khband { background: linear-gradient(to bottom, color-mix(in srgb, var(--gph-kt) 60%, var(--gph-paper)) 0 3px, var(--gph-kt) 3px 70%, color-mix(in srgb, var(--gph-kt) 72%, var(--gph-ink-0)) 70%); }
+.gph-khecho { background: var(--gph-paper); translate: 10px 7px; }
+.gph-khword { position: absolute; left: calc(var(--gph-khh) * 0.62); top: 50%; translate: 0 -50%; white-space: nowrap; font-style: italic; font-weight: 900; text-transform: uppercase; letter-spacing: 0.02em; line-height: 1; color: var(--gph-on-slab); transform-origin: 0 50%; }
+.gph-khtag { position: absolute; right: calc(var(--gph-khh) * 0.5); bottom: -11px; padding: 3px 9px 3px 7px; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase;
+  color: var(--gph-on-slab); background: var(--gph-paper); clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+
+/* stance (medium): the name stamps on a band above the gauge and shrinks
+   into the stance slab */
+.gph-khero.is-stance { --gph-khh: 46px; left: calc(var(--gph-hx) - 8px); top: calc(var(--gph-hy) - 66px); width: 300px; height: 46px; transform-origin: 50% 50%;
+  animation: gph-khcollapse-s var(--gl-d-glide) linear both; }
+@keyframes gph-khcollapse-s { 0%, 70% { transform: none; opacity: 1; animation-timing-function: var(--gl-exit); }
+  100% { transform: translate(calc(var(--gph-hax) - var(--gph-hx) - 142px), calc(var(--gph-hay) - var(--gph-hy) + 43px)) scale(0.12, 0.3); opacity: 0; } }
+.gph-khero.is-stance .gph-khword { font-size: calc(var(--gl-is-t-title) * 1.9); }
+.gph-khero.is-stance .gph-khband { animation: gph-khband-s var(--gl-d-glide) linear both; }
+@keyframes gph-khband-s { 0% { transform: scaleX(0); animation-timing-function: var(--gl-ease-sharp); } 22% { transform: scaleX(1.05); } 30%, 100% { transform: none; } }
+.gph-khero.is-stance .gph-khecho { animation: gph-khecho-s var(--gl-d-glide) linear both; }
+@keyframes gph-khecho-s { 0% { transform: scaleX(0); opacity: 1; animation-timing-function: var(--gl-ease-sharp); } 14% { transform: none; opacity: 1; } 50%, 100% { transform: none; opacity: 0; } }
+.gph-khero.is-stance .gph-khword { animation: gph-khword-s var(--gl-d-glide) linear both; }
+@keyframes gph-khword-s { 0%, 6% { transform: translate3d(-30px, 0, 0) scale(1.7); opacity: 0; animation-timing-function: var(--gl-ease-sharp); } 22% { transform: scale(0.95); opacity: 1; } 30%, 100% { transform: none; opacity: 1; } }
+.gph-khero.is-stance .gph-khtag { animation: gph-khtag-s var(--gl-d-glide) linear both; }
+@keyframes gph-khtag-s { 0%, 22% { transform: scale(1.8); opacity: 0; animation-timing-function: var(--gl-ease-sharp); } 34%, 100% { transform: none; opacity: 1; } }
+
+/* a slash (small): one Strike landed. A tone blade if it hit and this
+   viewer may see that; a paper hairline if it was only rolled */
+.gph-khero.is-slash { left: calc(var(--gph-hax) - 230px); top: var(--gph-hay); width: 460px; height: 0; }
+.gph-khslash { position: absolute; left: 0; right: 0; top: -3px; height: 7px; rotate: -14deg;
+  background: linear-gradient(to bottom, var(--gph-kt) 0 2px, var(--gph-paper) 2px 5px, var(--gph-kt) 5px);
+  clip-path: polygon(0 50%, 6% 0, 100% 0, 94% 100%, 0 100%);
+  animation: gph-khslash var(--gl-d-swift) linear both; }
+.gph-khero.is-slash[data-n="2"] .gph-khslash { rotate: 14deg; }
+.gph-khero.is-slash[data-hit="0"] .gph-khslash { top: -1px; height: 2px; background: var(--gph-paper); clip-path: none; }
+@keyframes gph-khslash { 0% { transform: translate3d(-55%, 0, 0) scaleX(0.2); opacity: 0; animation-timing-function: var(--gl-ease-sharp); }
+  30% { transform: none; opacity: 1; } 55% { transform: none; opacity: 1; animation-timing-function: var(--gl-exit); } 100% { transform: translate3d(45%, 0, 0) scaleX(0.3); opacity: 0; } }
+
+/* Flurry (large): both Strikes hit. FLURRY and a big 2 over the press,
+   collapsing into its slots */
+.gph-khero.is-flurry { --gph-khh: 62px; left: calc(var(--gph-hax) - 190px); top: calc(var(--gph-hy) - 84px); width: 330px; height: 62px; transform-origin: 50% 50%;
+  animation: gph-khcollapse-f var(--gl-d-reveal) linear both; }
+@keyframes gph-khcollapse-f { 0%, 72% { transform: none; opacity: 1; animation-timing-function: var(--gl-exit); }
+  100% { transform: translate(25px, 69px) scale(0.1, 0.25); opacity: 0; } }
+.gph-khero.is-flurry .gph-khword { left: 104px; font-size: calc(var(--gl-is-t-title) * 2.4); animation: gph-khword-f var(--gl-d-reveal) linear both; }
+.gph-khnum { position: absolute; left: 22px; top: 50%; translate: 0 -54%; font-family: var(--gph-num); font-size: calc(var(--gl-is-t-title) * 5.2); font-weight: 800; line-height: 1; color: var(--gph-paper); z-index: 1;
+  animation: gph-khnum var(--gl-d-reveal) linear both; }
+@keyframes gph-khnum { 0%, 8% { transform: translate3d(0, -60%, 0) scale(1.5); opacity: 0; animation-timing-function: var(--gl-ease-sharp); } 20% { transform: scale(0.92); opacity: 1; } 28%, 100% { transform: none; opacity: 1; } }
+.gph-khero.is-flurry .gph-khband { animation: gph-khband-f var(--gl-d-reveal) linear both; }
+@keyframes gph-khband-f { 0% { transform: scaleX(0); animation-timing-function: var(--gl-ease-sharp); } 20% { transform: scaleX(1.06); } 28%, 100% { transform: none; } }
+.gph-khero.is-flurry .gph-khecho { animation: gph-khecho-f var(--gl-d-reveal) linear both; }
+@keyframes gph-khecho-f { 0% { transform: scaleX(0); opacity: 1; animation-timing-function: var(--gl-ease-sharp); } 12% { transform: none; opacity: 1; } 46%, 100% { transform: none; opacity: 0; } }
+@keyframes gph-khword-f { 0%, 6% { transform: translate3d(-36px, 0, 0) scale(1.8); opacity: 0; animation-timing-function: var(--gl-ease-sharp); } 20% { transform: scale(0.95); opacity: 1; } 28%, 100% { transform: none; opacity: 1; } }
+.gph-khero.is-flurry .gph-khtag { animation: gph-khtag-f var(--gl-d-reveal) linear both; }
+@keyframes gph-khtag-f { 0%, 20% { transform: scale(1.8); opacity: 0; animation-timing-function: var(--gl-ease-sharp); } 32%, 100% { transform: none; opacity: 1; } }
+
+/* Stunning Blows (largest): a wide band across the rail, the words stamped
+   on it, a shockwave at the chip, all collapsing into the chip's LANDED */
+.gph-khero.is-stun { --gph-khh: 84px; left: calc(var(--gph-hx) - 30px); top: calc(var(--gph-hy) - 112px); width: 620px; height: 84px; transform-origin: 50% 50%;
+  animation: gph-khcollapse-x var(--gl-d-splash) linear both; }
+@keyframes gph-khcollapse-x { 0%, 74% { transform: none; opacity: 1; animation-timing-function: var(--gl-exit); }
+  100% { transform: translate(calc(var(--gph-hax) - var(--gph-hx) - 280px), calc(var(--gph-hay) - var(--gph-hy) + 70px)) scale(0.08, 0.2); opacity: 0; } }
+.gph-khero.is-stun .gph-khword { font-size: calc(var(--gl-is-t-title) * 3.1); animation: gph-khword-x var(--gl-d-splash) linear both; }
+@keyframes gph-khword-x { 0%, 5% { transform: translate3d(-48px, 0, 0) scale(2.1); opacity: 0; animation-timing-function: var(--gl-ease-sharp); } 18% { transform: scale(0.94); opacity: 1; } 26%, 100% { transform: none; opacity: 1; } }
+.gph-khero.is-stun .gph-khband { animation: gph-khband-x var(--gl-d-splash) linear both; }
+@keyframes gph-khband-x { 0% { transform: scaleX(0); animation-timing-function: var(--gl-ease-sharp); } 18% { transform: scaleX(1.04); } 26%, 100% { transform: none; } }
+.gph-khero.is-stun .gph-khecho { translate: 14px 10px; animation: gph-khecho-x var(--gl-d-splash) linear both; }
+@keyframes gph-khecho-x { 0% { transform: scaleX(0); opacity: 1; animation-timing-function: var(--gl-ease-sharp); } 10% { transform: none; opacity: 1; } 50%, 100% { transform: none; opacity: 0; } }
+.gph-khero.is-stun .gph-khtag { font-size: var(--gl-is-t-body); animation: gph-khtag-x var(--gl-d-splash) linear both; }
+@keyframes gph-khtag-x { 0%, 18% { transform: scale(2); opacity: 0; animation-timing-function: var(--gl-ease-sharp); } 30%, 100% { transform: none; opacity: 1; } }
+/* a hairline in the tone wipes the rail under the band */
+.gph-khero.is-stun::after { content: ""; position: absolute; left: -40px; right: -80px; top: calc(100% + 26px); height: 2px; background: var(--gph-kt); transform-origin: 0 50%;
+  animation: gph-khwipe var(--gl-d-splash) linear both; }
+@keyframes gph-khwipe { 0%, 10% { transform: scaleX(0); opacity: 1; animation-timing-function: var(--gl-ease-sharp); } 30% { transform: none; opacity: 1; } 60%, 100% { transform: none; opacity: 0; } }
+/* the shockwave without WebGL (or shed): a ring in the tone leaves the chip */
+.gph-khring { position: absolute; left: calc(var(--gph-hax) - var(--gph-hx) + 30px - 70px); top: calc(var(--gph-hay) - var(--gph-hy) + 112px - 70px); width: 140px; height: 140px; border-radius: 50%;
+  box-shadow: inset 0 0 0 3px var(--gph-kt); opacity: 0; animation: gph-khring var(--gl-d-splash) linear both; }
+@keyframes gph-khring { 0%, 18% { transform: scale(0.1); opacity: 1; animation-timing-function: var(--gl-ease-sharp); } 60% { transform: scale(1.4); opacity: 0; } 100% { opacity: 0; } }
+.gph-kheroes.has-burst .gph-khring { display: none; }
+.gph-khburst { position: absolute; width: 320px; height: 320px; pointer-events: none; }
+
 @container gph (max-width: 1080px) {
   .gph-kp { padding: 0 5px; }
   .gph-kname { display: none; }
