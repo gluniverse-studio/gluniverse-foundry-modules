@@ -14,27 +14,40 @@
  * Painting: the template is the skeleton; `update()` writes the text fields
  * and redraws the dial's SVG only when its markup changes. The clock's beats
  * (a die seating, a throw, a Clearing) are played by the controller through
- * the renderer slot; this HUD installs the 2D fallback for them
- * (`_fallbackRenderer`), and a 3D renderer can take any of them over.
+ * the renderer slot. This HUD installs the 2D fallback for them
+ * (`_fallbackRenderer`) and, while the Tension Clock runs, loads the 3D
+ * Tension Dice (tension/dice-host.mjs), which take the beats over wherever a
+ * WebGL context can be had and hand them back when it is lost.
+ *
+ * Three things of the clock are drawn outside this element, on the page
+ * (`TN_LAYERS`): the Clearing's band under the HUD, the dice over it, and the
+ * small call-out over the dice (tension/overlay.mjs). This element is
+ * transformed, so nothing `position: fixed` can live inside it.
  */
 
 import { MODULE_ID, SETTINGS, FALLBACK_TINTS, WATCHES } from "../const.js";
 import { motionDuration } from "../../../core/motion.mjs";
+import { motionScale } from "../../../core/theme.mjs";
 import { Features } from "../features.js";
 import { TimeEngine } from "../engine.js";
 import { WeatherStore } from "../weather/weather-store.js";
 import { WeatherEngine } from "../weather/engine.js";
 import { WeatherEffect } from "../weather/effects.js";
 import { Tension, seesTruth, isStreamUser } from "../tension/controller.mjs";
-import { dialSvg, dialClasses, dieGlyph, lightMark, socketPoint, GEO } from "../tension/dial.mjs";
-import { emptyState, viewFor, watchOf } from "../tension/model.mjs";
+import { dialSvg, dialClasses, dieGlyph, lightMark, socketPoint, GEO, GEO_DISC } from "../tension/dial.mjs";
+import { emptyState, viewFor, viewWithSeated, watchOf } from "../tension/model.mjs";
 import { rendererDrawsDice, setFallbackRenderer } from "../tension/renderer.mjs";
-import { TN_TIMING } from "../tension/const.mjs";
+import { TN_LAYERS, TN_TIMING } from "../tension/const.mjs";
+import { createTensionOverlay } from "../tension/overlay.mjs";
+import { TensionDiceHost } from "../tension/dice-host.mjs";
+import { TensionSound } from "../tension/sound.mjs";
 import * as TStore from "../tension/store.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 const LIGHTS = WATCHES.map((w) => w.light);
+/** The dial's staging between a beat's start and its dice landing (tension/dice-host.mjs). */
+const FX_REST = Object.freeze({ hold: null, hit: -1, strike: false, flash: false, full: false, drained: false });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const L = (k, d) => (d ? game.i18n.format(k, d) : game.i18n.localize(k));
 const markSvg = (light, s) => `<svg width="${s}" height="${s}" viewBox="${-s / 2} ${-s / 2} ${s} ${s}" aria-hidden="true">${lightMark(light, s * 0.92)}</svg>`;
@@ -97,11 +110,14 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   };
 
   _wx = null;           // WeatherEffect (the bar's weather layer), lazily created
+  _wxHub = null;        // the same weather in the hub of the collapsed disc
+  _fx = { ...FX_REST }; // the dial's staging while a beat plays
+  _overlay = null;      // the Clearing's band and the call-outs (tension/overlay.mjs)
+  _dice = null;         // the 3D Tension Dice's bridge (tension/dice-host.mjs)
   _dialSig = null;      // the dial markup last drawn
   _sig = null;          // the text fields last written
   _glitchT = null;      // 1 Hz scramble while the temporal distortion is live
   _menuOpen = false;
-  _callT = null;
   _callDone = Promise.resolve();
   _unsub = null;
 
@@ -126,8 +142,9 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   async _onRender(context, options) {
     await super._onRender(context, options);
     GlctHud.instance = this;
-    this._wx?.destroy(); this._wx = null;   // the weather host is recreated on re-render
-    this._dialSig = null; this._sig = null;
+    this._wx?.destroy(); this._wx = null;   // the weather hosts are recreated on re-render
+    this._wxHub?.destroy(); this._wxHub = null;
+    this._dialSig = null; this._sig = null; this._hubSig = null;
     this._menuOpen = false;
     this._applyFeatureGates();
     this._streamUserHook ??= Hooks.on("updateSetting", (s) => {
@@ -141,6 +158,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this._applyPosition();
     this._wireViewportClamp();
     this._activateInteractions();
+    this._syncTensionLayers();
     this.update();
     this._paintWeather();
     this._applyGlitch();
@@ -163,11 +181,17 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async _onClose(options) {
     clearInterval(this._glitchT); this._glitchT = null;
-    clearTimeout(this._clampT); clearTimeout(this._callT);
+    clearTimeout(this._clampT);
     this._wx?.destroy(); this._wx = null;
+    this._wxHub?.destroy(); this._wxHub = null;
     this._unsub?.(); this._unsub = null;
     Tension.setBeatContext(null);
     setFallbackRenderer(null);
+    this._dice?.destroy(); this._dice = null;
+    this._overlay?.destroy(); this._overlay = null;
+    this._fx = { ...FX_REST };
+    this._topMut?.disconnect(); this._topMut = null;
+    this._topSize?.disconnect(); this._topSize = null;
     if (this._onViewportResize) window.removeEventListener("resize", this._onViewportResize);
     if (this._streamUserHook != null) { Hooks.off("updateSetting", this._streamUserHook); this._streamUserHook = null; }
     if (this._sceneHook != null) { Hooks.off("canvasReady", this._sceneHook); this._sceneHook = null; }
@@ -186,12 +210,28 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     return viewFor({ state: { ...st, daily: { ...st.daily, n: 0 } }, now, truth: false });
   }
 
+  /**
+   * The view as the dial draws it while a beat plays: the dice a 3D renderer
+   * still has in the air are not counted yet (`hold`), and a Clearing shows
+   * the clock full while its dice lift (`full`).
+   */
+  _staged(view) {
+    const fx = this._fx;
+    if (fx.full) return viewWithSeated(view, 6);
+    return fx.hold == null ? view : viewWithSeated(view, fx.hold);
+  }
+
+  /** Whether nothing of the clock is drawn for this viewer (the GM's per-scene hide). */
+  _off() {
+    return TStore.sceneHidden(canvas?.scene) && !seesTruth();
+  }
+
   /** Repaint the text fields and the dial (each only when it changed). */
   update() {
     if (!this.rendered) return;
     const now = TimeEngine.worldTime;
     const st = TimeEngine.getStateAt(now);
-    const view = this._view(now);
+    const view = this._staged(this._view(now));
     const truth = seesTruth();
     const root = this.element.querySelector(".hud-root");
     if (!root) return;
@@ -215,7 +255,9 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       Hooks.callAll(`${MODULE_ID}.timeChanged`, st);
     }
     this._paintDial(view);
+    this._paintHub(st);
     this._paintControls(view, truth);
+    this._dice?.sync();
   }
 
   _paintText(st, view, truth) {
@@ -297,20 +339,48 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   _paintDial(view) {
     const host = this.element.querySelector("[data-dial]");
     if (!host) return;
-    host.className = `gltn-dialbox ${dialClasses(view)}${Tension.running ? "" : " is-plain"}`;
-    const svg = dialSvg(view, { lights: LIGHTS, drawsDice: rendererDrawsDice() || !Tension.running, id: "gltnhud" });
+    const fx = this._fx;
+    host.className = `gltn-dialbox ${dialClasses(view)}${Tension.running ? "" : " is-plain"}${this.collapsed ? " is-disc" : ""}${fx.strike ? " is-strike" : ""}${fx.flash ? " is-flash" : ""}`;
+    const svg = dialSvg(view, {
+      lights: LIGHTS, drawsDice: rendererDrawsDice() || !Tension.running, id: "gltnhud",
+      geo: this._geo(), hit: fx.hit, drained: fx.drained
+    });
     if (svg === this._dialSig) return;
     this._dialSig = svg;
     host.innerHTML = svg;
+  }
+
+  /** The dial's geometry: the bar's dial, or the disc the HUD collapses to. */
+  _geo() { return this.collapsed ? GEO_DISC : GEO; }
+
+  /** The collapsed disc's hub carries the Watch's Light (the bar that names it is gone). */
+  _paintHub(st) {
+    const mark = this.element.querySelector("[data-hubmark]");
+    if (!mark) return;
+    const w = WATCHES[st.watchIndex] ?? WATCHES[0];
+    if (this._hubSig === w.light) return;
+    this._hubSig = w.light;
+    mark.className = `gltn-hubmark l-${w.light}`;
+    mark.innerHTML = markSvg(w.light, 26);
   }
 
   _paintControls(view, truth) {
     const root = this.element;
     if (!truth) return;
     const gm = view.gm;
-    this._setText("[data-odds]", gm && Tension.running ? L("GLTN.hud.odds", {
-      n: L(gm.dice === 1 ? "GLTN.chat.die" : "GLTN.chat.dice", { n: gm.dice }), p: gm.odds
-    }) : "");
+    // "3 dice · 42%": the count in text, the chance in the heat's tone once it is worth a look
+    const odds = root.querySelector("[data-odds]");
+    const oddsSig = gm && Tension.running ? `${gm.dice}|${gm.odds}` : "";
+    if (odds && odds.dataset.sig !== oddsSig) {
+      odds.dataset.sig = oddsSig;
+      if (!oddsSig) odds.replaceChildren();
+      else {
+        const n = document.createElement("b"), dot = document.createElement("i"), p = document.createElement("b");
+        n.textContent = L(gm.dice === 1 ? "GLTN.chat.die" : "GLTN.chat.dice", { n: gm.dice });
+        dot.textContent = "·"; p.textContent = `${gm.odds}%`;
+        odds.replaceChildren(n, dot, p);
+      }
+    }
     const busy = Tension._playing > 0;
     root.querySelectorAll("[data-tncall]").forEach((b) => { b.disabled = !gm?.canRoll || busy; });
     root.querySelectorAll('[data-action="setClock"]').forEach((b) => {
@@ -345,8 +415,9 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       },
       socketPoint: (k) => {
         const r = dial?.getBoundingClientRect();
-        const p = socketPoint(k);
-        const s = r ? r.width / (GEO.box * 2) : 1;
+        const geo = this._geo();
+        const p = socketPoint(k, geo);
+        const s = r ? r.width / (geo.box * 2) : 1;
         return { x: (r?.left ?? 0) + p.x * s, y: (r?.top ?? 0) + p.y * s, angle: p.angle };
       }
     };
@@ -363,8 +434,11 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const dur = (ms) => motionDuration(ms, hud.element);
     const sockets = () => hud.element?.querySelector("[data-dial]");
     const flash = (el, cls, ms) => { if (!el) return; el.classList.remove(cls); void el.getBoundingClientRect(); el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms); };
+    // every client plays its own sounds from the beats it draws; a clock hidden from this viewer is silent
+    const sound = (name, opts) => { if (!hud._off()) TensionSound.play(name, opts); };
     return {
       async seat(evt) {
+        sound(evt.heavy ? "seatHeavy" : "seat", { at: dur(TN_TIMING.seat) * 0.55 });
         const dial = sockets();
         const g = dial?.querySelector(`[data-socket="${evt.socket}"]`);
         flash(g, "is-arriving", dur(TN_TIMING.seat) + 40);
@@ -377,6 +451,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
         const single = p.kind === "single";
         const hub = hud.element?.querySelector("[data-hubdie]");
         const shown = p.faces ?? Array(p.count).fill(null);
+        sound(p.kind === "clearing" ? "throw" : "roll");
         dial?.classList.add("is-rolling");
         if (single && hub) hub.classList.add("is-on");
         const t0 = performance.now(), total = dur(TN_TIMING.shuffle);
@@ -403,6 +478,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
             g?.classList.toggle("is-lit", f === 1);
           }
         }
+        if (p.complication === true) sound("one"); else if (p.complication === false) sound("safe");
         hud._showCall(p);
         await wait(dur(TN_TIMING.seat));
       },
@@ -421,13 +497,11 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     };
   }
 
-  /** The call-out a roll lands with: every screen calls Complication (or Safe, for now). */
-  _showCall(p) {
-    const call = this.element?.querySelector("[data-call]");
-    if (!call) return;
+  /** What the small call-out says of a roll: every screen calls Complication (or Safe, for now). */
+  _callFor(p) {
     const dice = L(p.count === 1 ? "GLTN.chat.die" : "GLTN.chat.dice", { n: p.count });
     const callName = L(`GLTN.call.${p.call}`);
-    this._setText("[data-calleyebrow]", p.kind === "single" ? L("GLTN.hud.eyebrowSingle", { call: callName }) : L("GLTN.hud.eyebrow", { call: callName, dice }));
+    const eyebrow = p.kind === "single" ? L("GLTN.hud.eyebrowSingle", { call: callName }) : L("GLTN.hud.eyebrow", { call: callName, dice });
     let text, sub = "";
     if (p.sealed || p.complication == null) text = L("GLTN.verdict.secret");
     else if (p.complication) {
@@ -435,19 +509,103 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       if (seesTruth()) sub = L(`GLTN.severity.${p.severity}`);
       else if (p.call === "dangerous") sub = L("GLTN.verdict.worse");
     } else text = L("GLTN.verdict.safe");
-    this._setText("[data-calltext]", text);
-    this._setText("[data-callsub]", sub);
-    call.classList.toggle("is-red", !!p.complication);
-    call.classList.add("is-on");
-    clearTimeout(this._callT);
-    this._callDone = new Promise((resolve) => {
-      this._callT = setTimeout(() => {
-        call.classList.remove("is-on");
-        this.element?.querySelectorAll(".is-lit").forEach((el) => el.classList.remove("is-lit"));
-        this.element?.querySelector("[data-hubdie]")?.classList.remove("is-on");
-        resolve();
-      }, motionDuration(TN_TIMING.hold, this.element));
-    });
+    return { eyebrow, text, sub, red: p.complication === true };
+  }
+
+  /**
+   * What the band's call-out says of a Clearing: its name while the dice are
+   * in the air (`p` null), then the verdict. The GM reads the Severity; a
+   * player reads only that something is on its way.
+   */
+  _clearingCallFor(p) {
+    if (!p) return { eyebrow: L("GLTN.name"), text: L("GLTN.call.clearing") };
+    const eyebrow = L("GLTN.band.eyebrow", { name: L("GLTN.name"), call: L("GLTN.call.clearing") });
+    if (p.sealed || p.complication == null) return { eyebrow, text: L("GLTN.verdict.secret"), sub: L("GLTN.band.secret") };
+    if (!p.complication) return { eyebrow, text: L("GLTN.verdict.safe"), sub: L("GLTN.band.safe") };
+    const ones = Number(p.ones) || 0;
+    const came = ones > 1 ? L("GLTN.band.ones", { n: ones }) : L("GLTN.band.one");
+    return { eyebrow, text: L("GLTN.verdict.complication"), red: true, sub: seesTruth() ? `${L(`GLTN.severity.${p.severity}`)} · ${came}` : came };
+  }
+
+  /** Where the small call-out sits: centred under the HUD, at the HUD's scale. */
+  _miniAt() {
+    const r = this.element?.querySelector(".hud-root")?.getBoundingClientRect();
+    if (!r?.width) return { x: window.innerWidth / 2, y: 120, scale: 1 };
+    return { x: r.left + r.width / 2, y: r.bottom + 12, scale: 1 };
+  }
+
+  /**
+   * The call-out a roll lands with when the 2D dice played it (or a 3D move
+   * was cut short): up for the reading time, then gone, the 1s unlit with it.
+   */
+  _showCall(p) {
+    if (!this.element || this._off()) return;
+    const end = () => {
+      this.element?.querySelectorAll(".is-lit").forEach((el) => el.classList.remove("is-lit"));
+      this.element?.querySelector("[data-hubdie]")?.classList.remove("is-on");
+    };
+    const hold = motionDuration(TN_TIMING.hold, this.element);
+    const shown = this._overlay?.mini(this._callFor(p), { ...this._miniAt(), hold }) ?? wait(hold);
+    this._callDone = shown.then(end, end);
+  }
+
+  /* --------------------- the dice and the page layers -------------------- */
+
+  /**
+   * While the Tension Clock runs: the overlay (cheap DOM) and the 3D dice
+   * (loaded lazily, once, by their bridge). Switched off, both are gone.
+   */
+  _syncTensionLayers() {
+    if (!Tension.running) {
+      this._dice?.destroy(); this._dice = null;
+      this._overlay?.destroy(); this._overlay = null;
+      this._fx = { ...FX_REST };
+      return;
+    }
+    this._overlay ??= createTensionOverlay({ motion: () => motionScale(this.element), ghost: L("GLTN.call.clearing") });
+    TensionSound.preload();
+    if (!this._dice) {
+      this._dice = new TensionDiceHost(this._dicePort());
+      this._dice.start();
+    }
+  }
+
+  /** Everything the dice's bridge may ask of this HUD. */
+  _dicePort() {
+    const hud = this;
+    return {
+      dial: () => hud.element?.querySelector("[data-dial]") ?? null,
+      geo: () => hud._geo(),
+      motion: () => motionScale(hud.element),
+      view: () => (hud.rendered ? hud._view() : null),
+      off: () => !hud.rendered || hud._off(),
+      playing: () => Tension._playing > 0,
+      overlay: () => hud._overlay,
+      fxNow: () => hud._fx,
+      fx: (patch, paint = true) => {
+        let changed = false;
+        for (const [k, v] of Object.entries(patch)) if (hud._fx[k] !== v) { hud._fx[k] = v; changed = true; }
+        if (changed && paint) hud.update();
+      },
+      recoil: (r) => hud._recoil(r),
+      repaint: () => hud.update(),
+      call: (p) => hud._callFor(p),
+      clearingCall: (p) => hud._clearingCallFor(p),
+      miniAt: () => hud._miniAt(),
+      showCall: (p) => hud._showCall(p)
+    };
+  }
+
+  /**
+   * The dice struck something: the dial is shoved and springs back about its
+   * centre, and the HUD shakes (the dice's RECOIL, per frame; null = at rest).
+   * The dice have already moved by the same amounts in this frame.
+   */
+  _recoil(r) {
+    const punch = this.element?.querySelector("[data-punch]");
+    const root = this.element?.querySelector(".hud-root");
+    if (punch) punch.style.transform = r && (r.scale !== 1 || r.x || r.y) ? `translate(${r.x}px,${r.y}px) scale(${r.scale})` : "";
+    if (root) root.style.transform = r && (r.shakeX || r.shakeY) ? `translate(${r.shakeX}px,${r.shakeY}px)` : "";
   }
 
   /* ------------------------------ weather ------------------------------- */
@@ -472,11 +630,13 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       scrim?.classList.add("off");
       bar?.classList.remove("has-wx");
     };
-    if (!enabled) { off(); this._wx?.destroy(); this._wx = null; return; }
+    const hub = this.element.querySelector("[data-wxhub]");
+    const hubOff = () => { hub?.classList.add("off"); this._wxHub?.pause(); };
+    if (!enabled) { off(); hubOff(); this._wx?.destroy(); this._wx = null; this._wxHub?.destroy(); this._wxHub = null; return; }
 
     const cur = WeatherEngine.getCurrent();
     const hex = cur?.hex;
-    if (!hex) { off(); this._wx?.pause(); return; }
+    if (!hex) { off(); hubOff(); this._wx?.pause(); return; }
     const e = hex.effect ?? {};
 
     cell?.classList.remove("hidden");
@@ -508,6 +668,14 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     } else {
       this._wx?.pause();
     }
+    // collapsed, the bar is gone and the same weather shows through the disc's hub
+    if (hub && this.collapsed) {
+      hub.classList.remove("off");
+      if (!this._wxHub) this._wxHub = WeatherEffect.create(hub, e);
+      else this._wxHub.setSpec(e);
+      this._wxHub?.resize();
+      this._wxHub?.resume();
+    } else hubOff();
   }
 
   async _onOpenWeather() {
@@ -553,19 +721,54 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   _applyPosition() {
     const el = this.element;
     el.style.position = "fixed";
-    el.style.zIndex = "70";
+    el.style.zIndex = String(TN_LAYERS.hud);
     el.style.transform = "translateX(-50%)";
     let pos = {};
     try { pos = game.settings.get(MODULE_ID, SETTINGS.hudPosition) ?? {}; } catch { /* ignore */ }
     const cx = Number.isFinite(pos.cx) ? pos.cx
       : Number.isFinite(pos.left) ? pos.left + el.getBoundingClientRect().width / 2
       : null;
-    if (Number.isFinite(cx) && Number.isFinite(pos.top)) {
+    this._placed = Number.isFinite(cx) && Number.isFinite(pos.top);
+    if (this._placed) {
       el.style.left = `${cx}px`; el.style.top = `${pos.top}px`;
       this._clampToViewport();
     } else {
-      el.style.left = "50%"; el.style.top = "6px";
+      // Top centre, under whatever is already there (`_topClearance`).
+      el.style.left = "50%"; el.style.top = `${Math.round(this._topClearance() + 6)}px`;
     }
+    this._watchTop();
+    this._dice?.layout();
+  }
+
+  /**
+   * The bottom edge of whatever the game system or another module pins at the
+   * top centre (Foundry's `#ui-top`), or 0 with nothing there. A system that
+   * owns that spot (Daggerheart's Fear tracker and its tabs) was being drawn
+   * UNDER this HUD, which sits above Foundry's interface: its tracker was
+   * hidden and only the tabs showed, peeking out under the bar. The HUD's
+   * default place is below it. A place the user dragged the HUD to is theirs.
+   */
+  _topClearance() {
+    let y = 0;
+    for (const el of document.getElementById("ui-top")?.children ?? []) {
+      const r = el.getBoundingClientRect();
+      if (!(r.width > 0 && r.height > 0)) continue;
+      // scrollHeight reaches what hangs below the element's own box (the tracker's tabs)
+      y = Math.max(y, r.top + Math.max(r.height, el.scrollHeight));
+    }
+    return y > 0 && y < window.innerHeight / 3 ? y : 0;
+  }
+
+  /** Whatever sits at the top centre may arrive, grow or go after this HUD is drawn: follow it. */
+  _watchTop() {
+    const top = document.getElementById("ui-top");
+    if (this._topMut || !top || typeof ResizeObserver !== "function") return;
+    const again = () => { if (this.rendered && !this._placed) this._applyPosition(); };
+    this._topSize = new ResizeObserver(again);
+    const watch = () => { this._topSize.disconnect(); for (const el of top.children) this._topSize.observe(el); };
+    this._topMut = new MutationObserver(() => { watch(); again(); });
+    this._topMut.observe(top, { childList: true });
+    watch();
   }
 
   /** Keep the HUD fully on screen (it is centre-anchored, so bound the centre by half the width). */
@@ -581,6 +784,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const top = Math.min(Math.max(r.top, m), Math.max(m, window.innerHeight - m - r.height));
     el.style.left = `${Math.round(cx)}px`;
     el.style.top = `${Math.round(top)}px`;
+    this._dice?.layout();
   }
 
   _wireViewportClamp() {
@@ -618,6 +822,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       window.removeEventListener("pointerup", up);
       if (!moved) return;
       const r = el.getBoundingClientRect();
+      this._placed = true;
       try { await game.settings.set(MODULE_ID, SETTINGS.hudPosition, { cx: Math.round(r.left + r.width / 2), top: Math.round(r.top) }); } catch { /* ignore */ }
     };
     window.addEventListener("pointermove", move);
@@ -671,9 +876,10 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const next = !this.collapsed;
     try { await game.settings.set(MODULE_ID, SETTINGS.hudCollapsed, next); } catch { /* ignore */ }
     this.element.querySelector(".hud-root")?.classList.toggle("is-collapsed", next);
+    this.update();                // the dial is redrawn in its other geometry, and the dice are told
     this._paintWeather();
     clearTimeout(this._clampT);
-    this._clampT = setTimeout(() => this._clampToViewport(), 60);
+    this._clampT = setTimeout(() => { this._clampToViewport(); this._dice?.layout(); }, 60);
   }
   async _onSetTime() {
     if (!game.user.isGM) return;
@@ -715,7 +921,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     root?.classList.toggle("glitched", on);
     clearInterval(this._glitchT); this._glitchT = null;
     if (on) {
-      this._wx?.pause();
+      this._wx?.pause(); this._wxHub?.pause();
       this._corrupt();
       this._glitchT = setInterval(() => { if (this.rendered) this._corrupt(); }, 1000);
     } else if (was) {

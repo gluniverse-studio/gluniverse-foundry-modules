@@ -17,6 +17,7 @@
           <span class="dline"><span data-dy></span><sup data-ord></sup> <span data-moshort></span></span>
           <span class="sub"><span class="moon"><span class="shadow" data-moon></span></span><span data-season></span></span>
         </div>
+        <span class="vsep"></span>
         <button type="button" class="wxmini hidden" data-weather data-action="openWeather"
                 aria-label="{{localize 'GLCT.weather.chipHint'}}" title="{{localize 'GLCT.weather.chipHint'}}">
           <span class="wxmini-ico"><i data-wxicon class="fa-solid fa-cloud"></i></span>
@@ -50,13 +51,22 @@
   </div>
   <div class="biteline" aria-hidden="true"></div>
 
-  {{!-- The Tension Clock's dial (drawn by tension/dial.mjs), its lock band and
-        the call-out a roll lands with. A 3D renderer (#205) draws over it. --}}
+  {{!-- The Tension Clock's dial (drawn by tension/dial.mjs) and its lock band.
+        The 3D Tension Dice are drawn over it from their own layer on the page,
+        and so are the Clearing's band and the call-out (tension/overlay.mjs).
+        The punch box is what recoils when a die strikes; collapsed, the dial is
+        a disc and its hub carries the weather and the Watch's Light. --}}
   <div class="gltn-host" data-tension title="{{localize 'GLTN.hud.collapseHint'}}">
-    <div class="gltn-dialbox" data-dial></div>
+    <div class="gltn-punch" data-punch>
+      <div class="gltn-dialbox" data-dial></div>
+      <div class="gltn-hub" aria-hidden="true">
+        <div class="gltn-hub-wx off" data-wxhub></div>
+        <div class="gltn-hub-scrim"></div>
+        <span class="gltn-hubmark" data-hubmark></span>
+      </div>
+    </div>
     <div class="gltn-hub1" data-hubdie></div>
     <div class="gltn-lock" data-lock><i class="fa-solid fa-lock"></i><b>{{localize 'GLTN.hud.locked'}}</b><span>{{localize 'GLTN.hud.lockedSub'}}</span></div>
-    <div class="gltn-call" data-call><span class="gltn-call-eyebrow" data-calleyebrow></span><b class="gltn-call-text" data-calltext></b><span class="gltn-call-sub" data-callsub></span></div>
     <span class="gltn-hidden-badge" data-hiddenbadge title="{{localize 'GLTN.hud.hiddenHint'}}"><i class="fa-solid fa-eye-slash"></i></span>
   </div>
 

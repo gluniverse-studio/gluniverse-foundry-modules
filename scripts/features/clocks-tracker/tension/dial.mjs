@@ -10,16 +10,28 @@
  * rim; the Hourly face warms its passed segments. The sixth is ominous: hatched
  * until it is filled.
  *
+ * Two geometries, both from the approved drafts (shape A+): the dial in the bar
+ * (`GEO`, 180 px across its rim) and the disc the HUD collapses to
+ * (`GEO_DISC`: wider, on a moat plate, with a hub large enough to carry the
+ * Watch's Light). A seated die is 28 px in both, which is the size the 3D
+ * Tension Dice are told (`dialLayout`).
+ *
  * Every class is `gltn-`; colour comes from styles/clocks-tracker-tension.css.
  */
 
 import { SOCKETS } from "./const.mjs";
 import { segmentAngle } from "./model.mjs";
+import { faceGlyph } from "./dice/faces.mjs";
 
 /** The dial's geometry (px in the SVG's own units; the box is ±BOX). */
 export const GEO = Object.freeze({
-  hub: 11, s0: 16, s1: 44, lip: 48, lipW: 3, sock: 67.5, pocket: 30, die: 24,
-  edge: 90, mark: 16, gap: 2.75, box: 98
+  hub: 11, s0: 16, s1: 44, lip: 48, lipW: 3, sock: 67.5, pocket: 32, die: 28,
+  edge: 90, mark: 16, gap: 2.75, box: 98, disc: false
+});
+/** The collapsed HUD: the clock alone, as a disc. */
+export const GEO_DISC = Object.freeze({
+  hub: 28, s0: 32, s1: 57, lip: 60.5, lipW: 3, sock: 77.5, pocket: 32, die: 28,
+  edge: 101, mark: 16, gap: 3, box: 107, disc: true
 });
 
 const D2R = Math.PI / 180;
@@ -52,41 +64,39 @@ export function lightMark(light, s) {
   return `<path d="M${r2(t[0])},${r2(t[1])}A${r2(s * 0.42)},${r2(s * 0.42)} 0 1 0 ${r2(b[0])},${r2(b[1])}A${r2(s * 0.5)},${r2(s * 0.5)} 0 0 1 ${r2(t[0])},${r2(t[1])}Z" fill="currentColor"/>`;
 }
 
-/** Pip positions per face, in a unit box (−1..1). */
-const PIPS = {
-  1: [[0, 0]],
-  2: [[-1, -1], [1, 1]],
-  3: [[-1, -1], [0, 0], [1, 1]],
-  4: [[-1, -1], [1, -1], [-1, 1], [1, 1]],
-  5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]],
-  6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]]
-};
-
 /**
- * A 2D Tension Die: a dark square with its face's pips, or — when the face is
- * not known on this client — a die with one solid diamond. A 1 at rest is never
- * lit; the HUD lights it only while a roll's call-out is up.
+ * A 2D Tension Die: the dark block seen from above, with the 3D die's own
+ * marks (dice/faces.mjs `faceGlyph`): cut pips for 2 to 6, and for the 1 the
+ * hazard plate with its stroke. A face not known on this client is a blank
+ * block, as the 3D die is. A 1 at rest is never lit: its stroke is a dark red
+ * and the HUD lights it only while a roll's call-out is up.
  */
 export function dieGlyph(faceValue, size = GEO.die) {
-  const h = size / 2, k = size * 0.27, pr = size * 0.085;
-  let pips = "";
-  if (PIPS[faceValue]) for (const [x, y] of PIPS[faceValue]) pips += `<circle cx="${r2(x * k)}" cy="${r2(y * k)}" r="${r2(pr)}"/>`;
-  else pips = `<path d="M0,${r2(-size * 0.17)}L${r2(size * 0.17)},0L0,${r2(size * 0.17)}L${r2(-size * 0.17)},0Z"/>`;
-  return `<rect x="${-h}" y="${-h}" width="${size}" height="${size}" rx="${r2(size * 0.16)}" class="gltn-die-body"/>`
-    + `<rect x="${-h + 1.5}" y="${-h + 1.5}" width="${size - 3}" height="${size - 3}" rx="${r2(size * 0.12)}" class="gltn-die-rim"/>`
-    + `<g class="gltn-die-pips">${pips}</g>`;
+  const h = size / 2, v = Number(faceValue), known = Number.isInteger(v) && v >= 1 && v <= 6;
+  const g = known ? faceGlyph(v, size) : null;
+  return `<rect x="${-h}" y="${-h}" width="${size}" height="${size}" rx="${r2(size * 0.14)}" class="gltn-die-body"/>`
+    + `<rect x="${-h + 1.5}" y="${-h + 1.5}" width="${size - 3}" height="${size - 3}" rx="${r2(size * 0.1)}" class="gltn-die-rim"/>`
+    + (g ? `<path d="${g.paper}" fill-rule="evenodd" class="gltn-die-pips"/>` : "")
+    + (g?.danger ? `<path d="${g.danger}" class="gltn-die-danger"/>` : "");
 }
 
 let uid = 0;
 
 /**
- * The dial's markup. `opts.drawsDice` (a 3D renderer seats its own dice) leaves
- * the Sockets empty of 2D glyphs; `opts.lights` is the six Watches' Light keys.
+ * The dial's markup.
+ *   lights     the six Watches' Light keys
+ *   drawsDice  a 3D renderer seats its own dice: the Sockets get no 2D glyphs
+ *   geo        GEO (the bar's dial) or GEO_DISC (the collapsed HUD)
+ *   hit        the Socket a die has just struck: it and its segment are drawn
+ *              struck paper for the hitstop (-1: none)
+ *   drained    a Clearing has lifted the dice out: the Sockets are drawn empty
+ *              while the clock still shows its full heat
  */
-export function dialSvg(view, { lights = [], drawsDice = false, id = `gltn${++uid}` } = {}) {
-  const G = GEO, B = G.box;
+export function dialSvg(view, { lights = [], drawsDice = false, id = `gltn${++uid}`, geo = GEO, hit = -1, drained = false } = {}) {
+  const G = geo, B = G.box;
   const daily = view.face === "daily";
   let s = `<svg class="gltn-svg" viewBox="${-B} ${-B} ${B * 2} ${B * 2}" width="${B * 2}" height="${B * 2}" aria-hidden="true">`;
+  if (G.disc) s += `<circle r="${B - 0.5}" class="gltn-moat"/>`;
   s += `<defs><pattern id="${id}h" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(25)"><rect width="1.6" height="5" class="gltn-hatchline"/></pattern>`
     + `<pattern id="${id}c" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(25)"><rect width="2" height="6" class="gltn-lockline"/></pattern></defs>`;
   s += `<circle r="${G.edge}" class="gltn-ground"/><circle r="${G.edge}" class="gltn-wash"/>`;
@@ -107,7 +117,7 @@ export function dialSvg(view, { lights = [], drawsDice = false, id = `gltn${++ui
     const light = lights[k] ?? "daylight";
     const full = view.n >= SOCKETS;
     const st = full ? "full" : seg.state;
-    const cls = `gltn-seg is-${st}${daily ? ` l-${light}` : ""}${seg.sixth ? " is-sixth" : ""}`;
+    const cls = `gltn-seg is-${st}${daily ? ` l-${light}` : ""}${seg.sixth ? " is-sixth" : ""}${hit === k ? " is-hit" : ""}`;
     const d = sector(G.s0, G.s1, a0, a1, G.gap);
     s += `<g class="${cls}" data-seg="${k}"><path d="${d}" class="gltn-body"/>`;
     if (seg.sixth && st !== "full" && st !== "passed") s += `<path d="${d}" fill="url(#${id}h)" class="gltn-hatch"/>`;
@@ -120,9 +130,10 @@ export function dialSvg(view, { lights = [], drawsDice = false, id = `gltn${++ui
     s += `<path d="${arcCW(G.lip, a0 + go, a1 - go)}" class="gltn-lip" stroke-width="${G.lipW}"/></g>`;
   }
 
-  for (const sock of view.sockets) {
+  for (const sock0 of view.sockets) {
+    const sock = drained ? { ...sock0, state: "empty", face: null } : sock0;
     const k = sock.k, a = segmentAngle(k), [x, y] = pt(G.sock, a), p = G.pocket, h = p / 2;
-    s += `<g transform="translate(${x},${y}) rotate(${a})" class="gltn-socket is-${sock.state}${sock.sixth ? " is-sixth" : ""}" data-socket="${k}">`
+    s += `<g transform="translate(${x},${y}) rotate(${a})" class="gltn-socket is-${sock.state}${sock.sixth ? " is-sixth" : ""}${hit === k ? " is-hit" : ""}" data-socket="${k}">`
       + `<rect x="${-h}" y="${-h}" width="${p}" height="${p}" class="gltn-well"/>`;
     if (sock.sixth && sock.state !== "seated") s += `<rect x="${-h + 1}" y="${-h + 1}" width="${p - 2}" height="${p - 2}" fill="url(#${id}h)" class="gltn-hatch"/>`;
     s += `<rect x="${-h + 0.5}" y="${-h + 0.5}" width="${p - 1}" height="${p - 1}" class="gltn-wellline"/>`
@@ -132,7 +143,7 @@ export function dialSvg(view, { lights = [], drawsDice = false, id = `gltn${++ui
       const c = h + 2.5, q = 6;
       s += `<path d="M${-c},${-c + q}V${-c}H${-c + q}M${c - q},${-c}H${c}V${-c + q}M${c},${c - q}V${c}H${c - q}M${-c + q},${c}H${-c}V${c - q}" class="gltn-corners"/>`;
     }
-    if (sock.state === "seated" && !drawsDice) s += `<g class="gltn-die" data-face="${sock.face ?? ""}">${dieGlyph(sock.face)}</g>`;
+    if (sock.state === "seated" && !drawsDice) s += `<g class="gltn-die" data-face="${sock.face ?? ""}">${dieGlyph(sock.face, G.die)}</g>`;
     s += `</g>`;
   }
 
@@ -147,15 +158,15 @@ export function dialSvg(view, { lights = [], drawsDice = false, id = `gltn${++ui
   });
 
   // where the face starts: noon on the Daily face, the clock's first stretch on the Hourly
-  if (daily) s += `<path d="M-5,${-G.edge - 6}H5L0,${-G.edge + 2.5}Z" class="gltn-north"/>`;
+  if (daily) s += G.disc ? `<path d="M-5,${-G.edge - 5}H5L0,${-G.edge + 3}Z" class="gltn-north"/>` : `<path d="M-5,${-G.edge - 6}H5L0,${-G.edge + 2.5}Z" class="gltn-north"/>`;
   else s += `<path d="M-4.5,${-G.edge}H4.5L0,${-G.edge + 8}Z" transform="rotate(${segmentAngle(0) - 30})" class="gltn-north gltn-start"/>`;
 
   s += `<circle r="${G.hub}" class="gltn-hubdisc"/>`;
   if (view.gm && Number.isFinite(view.gm.hand)) {
-    const h0 = 4, h1 = G.lip + G.lipW / 2;
+    const h0 = G.disc ? G.hub + 1.5 : 4, h1 = G.lip + G.lipW / 2;
     s += `<path d="M${P(h0, view.gm.hand)}L${P(h1, view.gm.hand)}" class="gltn-hand-shade"/><path d="M${P(h0, view.gm.hand)}L${P(h1, view.gm.hand)}" class="gltn-hand"/>`;
   }
-  s += `<circle r="3" class="gltn-axle"/>`;
+  if (!G.disc) s += `<circle r="3" class="gltn-axle"/>`;
   if (view.locked) s += `<circle r="${G.edge - 1}" fill="url(#${id}c)" class="gltn-shutter"/>`;
   s += `</svg>`;
   return s;
@@ -167,7 +178,22 @@ export function dialClasses(view) {
 }
 
 /** Where Socket k sits, in the dial's own px (the box's top left is 0,0). */
-export function socketPoint(k) {
-  const [x, y] = pt(GEO.sock, segmentAngle(k));
-  return { x: GEO.box + x, y: GEO.box + y, angle: segmentAngle(k) };
+export function socketPoint(k, geo = GEO) {
+  const [x, y] = pt(geo.sock, segmentAngle(k));
+  return { x: geo.box + x, y: geo.box + y, angle: segmentAngle(k) };
+}
+
+/**
+ * What the 3D Tension Dice are told of a dial drawn in the box `rect`
+ * ({ left, top, width }, viewport CSS px): six Socket centres with a seated
+ * die's edge and its turn, and the dial's centre, rim and well. This is the
+ * whole hand-over to `createTensionDice().setSockets`.
+ */
+export function dialLayout(rect, geo = GEO) {
+  const k = rect.width / (geo.box * 2), cx = rect.left + geo.box * k, cy = rect.top + geo.box * k;
+  return {
+    scale: k,
+    sockets: Array.from({ length: SOCKETS }, (_, i) => { const p = socketPoint(i, geo); return { x: rect.left + p.x * k, y: rect.top + p.y * k, size: geo.die * k, angle: p.angle }; }),
+    dial: { x: cx, y: cy, edge: geo.edge * k, pocket: geo.pocket * k }
+  };
 }

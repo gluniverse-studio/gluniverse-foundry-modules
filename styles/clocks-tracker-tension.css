@@ -9,10 +9,12 @@
    until it fills. On the Daily face only the rim warms, so each segment keeps
    its Watch's Light. Durations are the suite's (`--gl-d-*`).
 
-   Roots: #glct-hud .gltn-host, .gltn-dialog, .gltn-line.
+   Roots: #glct-hud .gltn-host, .gltn-fx (the page layers a roll draws on:
+   the Clearing's band and the call-outs, tension/overlay.mjs), .gltn-dialog,
+   .gltn-line.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-:where(#glct-hud .gltn-host, .gltn-dialog, .gltn-line) {
+:where(#glct-hud .gltn-host, .gltn-fx, .gltn-dialog, .gltn-line) {
   --gltn-ink-0: var(--gl-is-ink-0);
   --gltn-ink-1: var(--gl-is-ink-1);
   --gltn-ink-2: var(--gl-is-ink-2);
@@ -41,10 +43,12 @@
   position: absolute; z-index: 4;
   left: calc(var(--glct-cx, 98px) - var(--glct-dial, 196px) / 2);
   top: calc(var(--glct-cy, 98px) - var(--glct-dial, 196px) / 2);
-  width: 196px; height: 196px;
+  width: var(--glct-dial, 196px); height: var(--glct-dial, 196px);
   font-family: var(--gltn-font); color: var(--gltn-text);
   filter: drop-shadow(0 14px 22px rgb(var(--gl-tint-dark) / 0.5)) drop-shadow(0 1px 2px rgb(var(--gl-tint-dark) / 0.7));
 }
+/* what recoils when a die strikes: the dial and its hub, about the dial's centre */
+#glct-hud .gltn-punch { position: absolute; inset: 0; transform-origin: 50% 50%; }
 #glct-hud .gltn-dialbox { position: absolute; inset: 0; transform-origin: 50% 50%; }
 #glct-hud .gltn-dialbox > svg { display: block; overflow: visible; }
 
@@ -57,6 +61,8 @@
 .gltn-dialbox.n5 { --gltn-tone: color-mix(in oklab, var(--gltn-ember) 45%, var(--gltn-red)); --gltn-wash: 9%; --gltn-edgec: var(--gltn-tone); --gltn-hatchc: var(--gltn-red); }
 .gltn-dialbox.n6 { --gltn-tone: var(--gltn-red); --gltn-wash: 30%; --gltn-edgec: var(--gltn-tone); --gltn-hatchc: var(--gltn-red); }
 
+/* collapsed, the dial is a disc on a moat plate */
+.gltn-moat { fill: var(--gltn-ink-0); stroke: var(--gltn-line-strong); stroke-width: 1; }
 .gltn-ground { fill: var(--gltn-ink-1); }
 .gltn-wash { fill: color-mix(in srgb, var(--gltn-tone) var(--gltn-wash), transparent); }
 .gltn-tick { stroke: var(--gltn-ink-6); stroke-width: 1; fill: none; }
@@ -93,7 +99,25 @@
 .gltn-dialbox.face-daily .gltn-seg.is-current.l-darkness .gltn-mark { color: var(--gltn-paper); }
 .gltn-dialbox.face-daily .gltn-seg.is-passed .gltn-mark { opacity: 0.5; }
 .gltn-dialbox.face-daily .gltn-seg:is(.is-passed, .is-full) .gltn-lip { stroke-width: 4.5; }
+.gltn-dialbox.face-daily .gltn-seg.is-full .gltn-mark { opacity: 0.7; }
 .gltn-dialbox.face-daily.n6 .gltn-seg.is-full.l-darkness .gltn-body { stroke: var(--gltn-red); }
+
+/* Struck: a die's contact (tension/dice-host.mjs). For the hitstop the Socket
+   it landed in and that Socket's segment are paper; the sixth strikes the
+   whole dial for a frame or two; a Clearing thrown from a clock that was not
+   just filled flashes it full. These are the loudest states the dial has, so
+   they outrank every face and heat rule above: :is() takes the specificity of
+   its most specific argument, and #gltn-struck is an id nothing carries. */
+.gltn-dialbox:is(.is-flash, #gltn-struck) .gltn-seg .gltn-body { fill: var(--gltn-paper); }
+.gltn-dialbox:is(.is-flash, #gltn-struck) .gltn-seg .gltn-lip { stroke: var(--gltn-paper); }
+.gltn-dialbox .gltn-seg:is(.is-hit, #gltn-struck) .gltn-body { fill: var(--gltn-paper); stroke: none; }
+.gltn-dialbox .gltn-seg:is(.is-hit, #gltn-struck) .gltn-lip { stroke: var(--gltn-paper); }
+.gltn-dialbox .gltn-seg:is(.is-hit, #gltn-struck) .gltn-mark { color: var(--gltn-on); opacity: 1; }
+.gltn-dialbox .gltn-seg:is(.is-hit, #gltn-struck) :is(.gltn-ring, .gltn-hatch) { display: none; }
+.gltn-dialbox:is(.is-strike, #gltn-struck) .gltn-seg .gltn-body { fill: var(--gltn-paper); stroke: none; }
+.gltn-dialbox:is(.is-strike, #gltn-struck) :is(.gltn-seg .gltn-lip, .gltn-edge) { stroke: var(--gltn-paper); }
+.gltn-dialbox:is(.is-strike, #gltn-struck) .gltn-seg :is(.gltn-hatch, .gltn-ring) { display: none; }
+.gltn-dialbox:is(.is-strike, #gltn-struck) .gltn-seg .gltn-mark { color: var(--gltn-on); opacity: 1; }
 
 /* Sockets */
 .gltn-well { fill: var(--gltn-ink-0); }
@@ -106,15 +130,22 @@
 .gltn-corners { fill: none; stroke: var(--gltn-paper); stroke-width: 1.5; }
 .gltn-dialbox.n5 .gltn-socket.is-sixth .gltn-corners { stroke: var(--gltn-red); stroke-width: 2; }
 .gltn-dialbox.n5 .gltn-socket.is-sixth .gltn-wellline { stroke: var(--gltn-red); }
+.gltn-dialbox .gltn-socket:is(.is-hit, #gltn-struck) .gltn-well { fill: var(--gltn-paper); }
+.gltn-dialbox .gltn-socket:is(.is-hit, #gltn-struck) .gltn-wellline { stroke: var(--gltn-paper); stroke-width: 2.5; }
+.gltn-dialbox .gltn-socket:is(.is-hit, #gltn-struck) :is(.gltn-hatch, .gltn-seat) { display: none; }
 /* the clock switched off: the dial is the day alone */
 .gltn-dialbox.is-plain :is(.gltn-socket, .gltn-track) { display: none; }
 
-/* the 2D Tension Die: dark resin with a steel rim; a 1 lights only under its call-out */
+/* the 2D Tension Die, drawn where no WebGL context can be had: dark resin with
+   a steel rim and the 3D die's own marks (dice/faces.mjs). Cut pips for 2 to 6;
+   the 1 is a hazard plate whose stroke is a dark red at rest. A 1 lights only
+   under its call-out: the plate goes red and the stroke white-hot. */
 .gltn-die-body { fill: var(--gltn-ink-2); stroke: var(--gltn-ink-0); stroke-width: 1; }
 .gltn-die-rim { fill: none; stroke: var(--gltn-steel); stroke-width: 1; opacity: 0.7; }
 .gltn-die-pips { fill: var(--gltn-paper); }
-.gltn-socket.is-lit .gltn-die-body { fill: var(--gltn-red); }
-.gltn-socket.is-lit .gltn-die-pips { fill: var(--gltn-on); }
+.gltn-die-danger { fill: color-mix(in oklab, var(--gltn-red) 42%, var(--gltn-ink-0)); }
+.gltn-socket.is-lit .gltn-die-pips { fill: var(--gltn-red); }
+.gltn-socket.is-lit .gltn-die-danger { fill: var(--gltn-paper); }
 .gltn-socket.is-lit .gltn-wellline { stroke: var(--gltn-red); stroke-width: 2.5; }
 
 /* the hand: the exact time, the GM's only */
@@ -185,25 +216,78 @@
 }
 #glct-hud .gltn-hub1.is-on { display: block; animation: gltn-tumble var(--gl-d-tap) linear 6 alternate; }
 #glct-hud .gltn-hub1 svg { display: block; overflow: visible; }
-#glct-hud .gltn-hub1.is-lit .gltn-die-body { fill: var(--gltn-red); }
-#glct-hud .gltn-hub1.is-lit .gltn-die-pips { fill: var(--gltn-on); }
+#glct-hud .gltn-hub1.is-lit .gltn-die-pips { fill: var(--gltn-red); }
+#glct-hud .gltn-hub1.is-lit .gltn-die-danger { fill: var(--gltn-paper); }
 
-/* the call-out: a band under the dial, red for a Complication */
-#glct-hud .gltn-call {
-  position: absolute; left: 50%; top: calc(100% + 6px); transform: translate(-50%, -6px); z-index: 6; pointer-events: none;
-  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 22px 8px; white-space: nowrap;
-  background: var(--gltn-ink-0); color: var(--gltn-text); opacity: 0;
-  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
-  box-shadow: inset 0 2px 0 var(--gltn-paper);
-  transition: opacity var(--gl-d-quick) var(--gl-ease), transform var(--gl-d-quick) var(--gl-ease);
+/* ═══ The collapsed disc's hub ═════════════════════════════════════════════
+   The bar that names the Watch and the weather is gone, so the hub carries
+   both: the weather's own look behind a scrim, and the Watch's Light. */
+#glct-hud .gltn-hub { display: none; }
+#glct-hud .hud-root.is-collapsed .gltn-hub {
+  position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; transform: translate(-50%, -50%);
+  display: flex; align-items: center; justify-content: center; pointer-events: none;
+  border-radius: 50%; overflow: hidden; background: var(--gltn-ink-0); box-shadow: inset 0 0 0 1px var(--gltn-line-strong);
 }
-#glct-hud .gltn-call.is-on { opacity: 1; transform: translate(-50%, 0); }
-#glct-hud .gltn-call.is-red { background: var(--gltn-red); color: var(--gltn-on); box-shadow: none; }
-#glct-hud .gltn-call-eyebrow { font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gltn-dim); }
-#glct-hud .gltn-call.is-red .gltn-call-eyebrow { color: var(--gltn-on); opacity: 0.8; }
-#glct-hud .gltn-call-text { font-size: 18px; font-weight: 800; letter-spacing: 0.02em; line-height: 1; }
-#glct-hud .gltn-call-sub { font-size: var(--gl-is-t-meta); font-weight: 600; }
-#glct-hud .gltn-call-sub:empty { display: none; }
+#glct-hud .gltn-hub-wx { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; }
+#glct-hud .gltn-hub-wx.off { display: none; }
+#glct-hud .gltn-hub-scrim {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(circle, rgb(var(--gl-tint-dark) / 0.5) 0%, rgb(var(--gl-tint-dark) / 0.15) 75%);
+  box-shadow: inset 0 0 0 1px var(--gltn-line-strong);
+}
+#glct-hud .gltn-hubmark { position: relative; display: block; color: var(--gltn-paper); filter: drop-shadow(0 1px 2px rgb(var(--gl-tint-dark) / 0.9)); }
+#glct-hud .gltn-hubmark svg { display: block; }
+#glct-hud .hud-root.is-locked .gltn-hub { filter: saturate(0.12) brightness(0.52); }
+#glct-hud .hud-root.glitched .gltn-hub-wx { opacity: 0; }
+
+/* ═══ The page layers: the Clearing's band and the call-outs ══════════════════
+   Two fixed, click-through layers on the page (tension/overlay.mjs; their
+   stacking is TN_LAYERS): under the HUD, the veil, the band and the Clearing's
+   call-out, drawn in 1080-high units and scaled to the viewport; over the dice,
+   the small call-out a Risky roll lands with. Everything here rests hidden and
+   is moved by the overlay's own clock, in step with the dice: nothing below is
+   a transition or an animation. */
+.gltn-fx {
+  position: fixed; inset: 0; overflow: hidden; pointer-events: none;
+  font-family: var(--gltn-font); color: var(--gltn-text); -webkit-font-smoothing: antialiased;
+}
+.gltn-fx.is-off { display: none; }
+.gltn-fx .gltn-veil { position: absolute; inset: 0; background: var(--gltn-ink-0); opacity: 0; }
+.gltn-fx .gltn-fxscale { position: absolute; left: 0; top: 0; height: 1080px; transform-origin: 0 0; }
+.gltn-fx .gltn-band {
+  position: absolute; left: 0; right: 0; overflow: hidden; opacity: 0; background: var(--gltn-ink-0);
+  box-shadow: inset 0 1px 0 var(--gltn-line-strong), inset 0 -1px 0 var(--gltn-line-strong);
+}
+.gltn-fx .gltn-band-ghost {
+  position: absolute; left: 60px; top: 50%; transform: translateY(-50%) skewX(-25deg); white-space: nowrap;
+  font-size: 372px; line-height: 0.8; font-weight: 900; font-stretch: 125%; letter-spacing: -0.04em; text-transform: uppercase;
+  color: var(--gltn-paper); opacity: 0.05;
+}
+.gltn-fx .gltn-callout { position: absolute; visibility: hidden; transform-origin: 0 50%; }
+.gltn-fx .gltn-callout-eyebrow {
+  display: flex; align-items: center; gap: 10px; margin: 0 0 10px 2px; white-space: nowrap;
+  font-size: 15px; font-weight: 700; line-height: 1; letter-spacing: 0.16em; text-transform: uppercase; color: var(--gltn-paper);
+}
+/* the cut, as a tick */
+.gltn-fx .gltn-callout-eyebrow b { display: inline-block; width: 9px; height: 16px; background: var(--gltn-red); clip-path: polygon(46.6% 0, 100% 0, 53.4% 100%, 0 100%); }
+.gltn-fx .gltn-callout-slab {
+  --gltn-slab-h: 64px;
+  display: inline-block; height: var(--gltn-slab-h); line-height: var(--gltn-slab-h); white-space: nowrap;
+  padding: 0 calc(var(--gltn-slab-h) * 0.466 + 22px) 0 22px;
+  background: var(--gltn-paper); color: var(--gltn-on);
+  font-size: 46px; font-weight: 800; font-stretch: 112%; letter-spacing: -0.015em;
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--gltn-slab-h) * 0.466) 100%, 0 100%);
+}
+.gltn-fx .gltn-callout.is-red .gltn-callout-slab { background: var(--gltn-red); }
+.gltn-fx .gltn-callout-sub { margin: 12px 0 0 2px; min-height: 18px; white-space: nowrap; font-size: 15px; font-weight: 500; line-height: 1.2; color: var(--gltn-dim); }
+/* the small one: centred under the HUD, over whatever map is there */
+.gltn-fx .gltn-callout.is-mini { transform-origin: 50% 0; display: flex; flex-direction: column; align-items: center; }
+.gltn-fx .gltn-callout.is-mini .gltn-callout-eyebrow { font-size: 11px; margin: 0 0 6px; gap: 7px; }
+.gltn-fx .gltn-callout.is-mini .gltn-callout-eyebrow b { width: 7px; height: 12px; }
+.gltn-fx .gltn-callout.is-mini .gltn-callout-eyebrow span { background: rgb(var(--gl-tint-dark) / 0.82); padding: 3px 6px; margin: -3px -6px; }
+.gltn-fx .gltn-callout.is-mini .gltn-callout-slab { --gltn-slab-h: 34px; font-size: 22px; padding-left: 13px; padding-right: calc(var(--gltn-slab-h) * 0.466 + 13px); }
+.gltn-fx .gltn-callout.is-mini .gltn-callout-sub { margin: 7px 0 0; min-height: 0; font-size: 12px; color: var(--gltn-text); text-shadow: 0 1px 3px rgb(var(--gl-tint-dark) / 0.9); }
+.gltn-fx .gltn-callout.is-mini .gltn-callout-sub:empty { display: none; }
 
 /* ═══ Dialogs ═════════════════════════════════════════════════════════════ */
 .gltn-dialog .gltn-hint { font-size: var(--gl-is-t-meta); color: var(--gltn-dim); }

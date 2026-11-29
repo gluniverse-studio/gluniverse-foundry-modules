@@ -300,7 +300,8 @@ export const Tension = {
         Hooks.callAll(TENSION_HOOKS.seat, p);
         this._emit();
         await playBeat("seat", p, this._freshCtx(ctx));
-        await wait(TN_TIMING.seatGap);
+        // The 3D dice keep their own beat between two seats and before a Clearing lifts.
+        if (!rendererDrawsDice()) await wait(TN_TIMING.seatGap);
         break;
       }
       case "roll":

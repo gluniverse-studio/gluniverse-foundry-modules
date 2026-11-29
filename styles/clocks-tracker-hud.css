@@ -124,6 +124,13 @@
 #glct-hud .hud-root.n6 { --glct-tone: var(--glct-red); --glct-railc: var(--glct-tone); --glct-slab: color-mix(in srgb, var(--glct-red) 15%, var(--glct-ink-0)); }
 #glct-hud .hud-root.is-locked { --glct-railc: var(--glct-line-strong); }
 #glct-hud .hud-root.is-hidden-here { display: none; }
+/* The slab's soft shadow on the table. Its own still element rather than a
+   filter on the root: the weather layer repaints every frame, and a filter
+   there would re-blur the whole HUD with it. */
+#glct-hud .hud-root::before {
+  content: ""; position: absolute; left: 20px; right: 20px; top: 14px; height: var(--glct-bar-h); pointer-events: none;
+  background: rgb(var(--gl-tint-dark) / 0.5); filter: blur(11px); transform: skewX(-25deg);
+}
 
 #glct-hud .bar {
   position: absolute; left: 0; top: 0; width: var(--glct-hud-w); height: var(--glct-bar-h);
@@ -186,6 +193,7 @@
   text-shadow: 0 1px 2px rgb(var(--gl-tint-dark) / 0.75);
 }
 #glct-hud .wxmini.hidden { display: none; }
+#glct-hud .vsep:has(+ .wxmini.hidden) { display: none; }
 #glct-hud .wxmini-ico {
   --glct-k: var(--glct-cut-xs);
   width: 26px; height: 26px; display: grid; place-items: center; flex: none; font-size: 12px;
@@ -221,8 +229,11 @@
 /* the GM's readout: the exact time and the odds of a Risky roll now */
 #glct-hud .gmread { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
 #glct-hud .gmclock { font-family: var(--glct-num); font-variant-numeric: tabular-nums; font-size: 26px; font-weight: 600; line-height: 1; color: var(--glct-text); }
-#glct-hud .gmodds { font-family: var(--glct-num); font-variant-numeric: tabular-nums; font-size: var(--gl-is-t-meta); font-weight: 600; line-height: 1; color: var(--glct-dim); white-space: nowrap; }
-#glct-hud .hud-root:is(.n4, .n5, .n6) .gmodds { color: var(--glct-tone); }
+#glct-hud .gmodds { display: inline-flex; gap: 5px; min-height: 11px; font-family: var(--glct-num); font-variant-numeric: tabular-nums; font-size: var(--gl-is-t-meta); font-weight: 600; line-height: 1; color: var(--glct-dim); white-space: nowrap; }
+#glct-hud .gmodds b { font-weight: 600; color: var(--glct-text); }
+#glct-hud .gmodds i { font-style: normal; color: var(--glct-faint); }
+/* the chance takes the heat's tone once it is worth a look; the count stays text */
+#glct-hud .hud-root:is(.n4, .n5, .n6) .gmodds b:last-child { color: var(--glct-tone); }
 /* a player's: the Watch to come */
 #glct-hud .then { display: flex; flex-direction: column; gap: 6px; }
 #glct-hud .then .k { font-size: var(--gl-is-t-meta); font-weight: 700; line-height: 1; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glct-faint); }
@@ -308,7 +319,9 @@
 #glct-hud .tnmenu-rule { height: 1px; background: var(--glct-line); margin: 4px 0; }
 
 /* ═══ Collapsed: the clock alone ══════════════════════════════════════════ */
-#glct-hud .hud-root.is-collapsed { width: var(--glct-dial); height: var(--glct-dial); }
+/* the dial becomes a disc on a moat plate (tension/dial.mjs GEO_DISC: 214px across) */
+#glct-hud .hud-root.is-collapsed { --glct-dial: 214px; width: var(--glct-dial); height: var(--glct-dial); }
+#glct-hud .hud-root.is-collapsed::before { display: none; }
 #glct-hud .hud-root.is-collapsed :is(.bar, .biteline, .under, .tnmenu) { display: none; }
 #glct-hud .hud-root.is-collapsed .gltn-host { left: 0; top: 0; cursor: grab; }
 

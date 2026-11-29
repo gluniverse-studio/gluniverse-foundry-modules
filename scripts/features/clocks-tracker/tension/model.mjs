@@ -503,6 +503,29 @@ export function viewFor({ state, now = 0, truth = false, locked = false, hidden 
   return view;
 }
 
+/**
+ * A view redrawn as if exactly `n` dice were seated, whatever the state says.
+ * The HUD draws it while the dice and the state disagree for a moment: a die
+ * the state already holds is still in the air (a 3D renderer seats it on
+ * contact, not when its beat starts), or a Clearing thrown from a clock that
+ * was not full (Clear now) shows it full while the dice lift. Everything that
+ * follows the fill is redrawn for n: the heat, the segments, the Sockets and
+ * the GM's odds. A Socket the state does not hold shows a die of no known face.
+ */
+export function viewWithSeated(view, n) {
+  const k0 = Math.max(0, Math.min(SOCKETS, Math.floor(finite(n))));
+  if (!view || k0 === view.n) return view;
+  const daily = view.face === "daily";
+  return {
+    ...view,
+    n: k0,
+    heat: k0,
+    segments: view.segments.map((s) => ({ ...s, state: s.k < k0 ? "passed" : (daily ? s.k === view.watch : s.k === k0) ? "current" : "future" })),
+    sockets: view.sockets.map((s) => ({ ...s, state: s.k < k0 ? "seated" : s.k === k0 ? "next" : "empty", face: s.k < k0 ? s.face ?? null : null })),
+    gm: view.gm ? { ...view.gm, odds: oddsPercent(k0), dice: Math.max(1, k0), canTakeBack: view.gm.canTakeBack && k0 > 0 } : null
+  };
+}
+
 /** The GM's hand: the exact time on the face (compass degrees), Hourly from the clock's start. */
 export function handAngle(clock, now, start) {
   if (clock === "daily") {

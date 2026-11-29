@@ -20,9 +20,16 @@
  *   &n=4             dice seated on the Hourly Clock
  *   &locked=1        a combat is running: the clock dims and locks
  *   &tension=0       the clock switched off (the dial is the day alone)
- *   &play=seat       play a beat through the real playback and the 2D fallback:
- *                    seat (Time Passes), risky, single (Risky on an empty clock),
- *                    clearing (the sixth die and its Clearing); &ones=1 forces a 1
+ *   &play=seat       play a beat through the real playback, on the 3D Tension
+ *                    Dice the HUD loads: seat (Time Passes), risky, single
+ *                    (Risky on an empty clock), clearing (the sixth die and its
+ *                    Clearing), takeback, letgo; &ones=1 forces a 1; &delay=2500
+ *                    waits for the dice to load (earlier, the 2D dice play it)
+ *   &nogl=1          no WebGL context can be had: the 2D dice and their beats
+ *   &lose=4000       lose the dice's WebGL context this many ms in (it is rebuilt)
+ *   &volume=0        this client's sound volume (0.6); plays are listed in
+ *                    window.__sounds (the page has no audio engine)
+ *   &motion=0        the motion scale on the HUD (--gl-motion-scale)
  *   &secret=1        the secret roll (the throw seen, the faces sealed)
  *   &mission=1       a mission countdown is live
  *   &impl=old        origin/main's code and styles (needs --old)
@@ -208,7 +215,18 @@ try {
     async set(t) { this.worldTime = t; GlctHud.refreshState(); }
   };
   const isGM = q.get("gm") !== "0";
+  // No WebGL at all: the dice report "unavailable" and the HUD's 2D dice play every beat.
+  if (q.get("nogl") === "1") {
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...a) { return /webgl/.test(type) ? null : real.call(this, type, ...a); };
+  }
+  // The page has no audio engine: what would have been played is listed instead.
+  window.__sounds = [];
   globalThis.game = {
+    audio: {
+      locked: false, interface: {},
+      async play(src, o = {}) { window.__sounds.push({ file: src.split("/").pop(), t: Math.round(performance.now()), volume: o.volume, delay: +(o.delay ?? 0).toFixed(3), offset: +(o.offset ?? 0).toFixed(3) }); return { stop() {} }; }
+    },
     user: { id: "u1", isGM, name: "GM" },
     users: Object.assign([{ id: "u1", isGM: true, active: true }], { activeGM: { id: "u1" } }),
     settings: {
@@ -270,6 +288,8 @@ try {
   Tension.shown = tst; Tension.shownSeq = 0;
   Tension.locked = q.get("locked") === "1";
   S("tension.secretRoll", q.get("secret") === "1");
+  S("tension.volume", q.has("volume") ? Number(q.get("volume")) : 0.6);
+  if (q.has("motion")) document.body.style.setProperty("--gl-motion-scale", q.get("motion"));
 
   const { GlctHud } = await import(BASE + "scripts/features/clocks-tracker/apps/hud.js");
   window.GlctHud = GlctHud;
@@ -282,7 +302,10 @@ try {
     const draw = () => (ones ? 1 : 3 + Math.floor(Math.random() * 4));
     const now = time.worldTime;
     let out;
-    if (play === "seat" || play === "clearing") {
+    if (play === "takeback" || play === "letgo") {
+      out = { state: play === "letgo" ? { ...tst, hourly: { faces: [], start: now } } : { ...tst, hourly: { faces: tst.hourly.faces.slice(0, -1), start: tst.hourly.start } },
+        events: play === "letgo" ? [{ type: "cleared", clock: "hourly" }] : [{ type: "takeback", clock: "hourly", socket: tst.hourly.faces.length - 1 }] };
+    } else if (play === "seat" || play === "clearing") {
       const from = play === "clearing" ? tst.hourly.start + 5 * 600 : now;
       if (play === "clearing") tst = { ...tst, active: "hourly", hourly: { faces: [4, 2, 6, 3, 5], start: tst.hourly.start } };
       out = TM.advance(tst, { from, to: from + (face === "daily" && play === "seat" ? TM.secondsToNextWatch(from) : 600) }, draw);
@@ -295,6 +318,10 @@ try {
     const events = out.events.map((e) => (e.roll && secret && !isGM ? { ...e, roll: TM.sealRoll(e.roll) } : e));
     setTimeout(() => Tension._enqueue({ seq: 1, events, state: { ...out.state, seq: 1 }, faces: null }), Number(q.get("delay") ?? 600));
   }
+  if (q.has("lose")) setTimeout(() => {
+    const c = document.querySelector(".gltn-dice-canvas");
+    (c?.getContext("webgl2") ?? c?.getContext("webgl"))?.getExtension("WEBGL_lose_context")?.loseContext();
+  }, Number(q.get("lose")));
   const seek = q.get("seek");
   if (seek != null) {
     const fx = await import(BASE + "scripts/features/clocks-tracker/weather/effects.js");
