@@ -153,7 +153,7 @@ import { TIMING } from '/scripts/features/pf2e-rail/const.mjs';
 import * as K from '/scripts/features/pf2e-rail/skill-actions.mjs';
 import * as G from '/scripts/core/pf2e-degree.mjs';
 import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER } from '/tools/pf2e-rail-fixtures.mjs';
-import { breechSeated, kitPress, playKitSound } from '/scripts/features/pf2e-rail/kits/act.mjs';
+import { kitPress, playKitSound } from '/scripts/features/pf2e-rail/kits/act.mjs';
 import { kitOf } from '/scripts/features/pf2e-rail/kits/read.mjs';
 import { KITPANEL } from '/scripts/features/pf2e-rail/kits/view.mjs';
 const report = (e) => { document.getElementById('err').textContent += (e?.stack ?? e) + '\\n'; };
@@ -253,7 +253,10 @@ try {
       if (!same && panel === 'ammo' && sniper) playKitSound('breech');
       render();
     },
-    closeKit() { if (open.drawer === 'kit') { open.drawer = null; this.kitPanel = null; render(); } },
+    closeKit() { if (open.drawer === 'kit') { open.drawer = null; this.kitPanel = null; this.held = false; render(); } },
+    get breechBusy() { const st = this.breechOpen?.stage; return st === 'feed' || st === 'seat'; },
+    held: false,
+    flushHeld() { if (this.held) { this.held = false; render(); } },
   };
   if (sniper && open.drawer === 'kit' && (open.panel ?? 'ammo') === 'ammo') KH.kitPanel = { panel: 'ammo', strike: null, fresh: q.get('still') !== '1', sel: q.get('sel'), stage: q.get('stage') };
   function refreshKit() { update({ ...model, kit: kitOf(sniper.actor) }); }
@@ -284,10 +287,12 @@ try {
       D.drive(root, S.liveOf(next), { raised: t('GLRAIL.shield.raised'), raise: t('GLRAIL.shield.raise') });
       if (S.tookHit(prev.vitals ?? prev.creature, next.vitals ?? next.creature)) D.flinch(root);
       model = next; prev = next;
-    } else { model = next; render(); }
-    const fed = KH.breechOpen?.stage === 'feed', mo = momentsOf(was, next, { fresh });
+    } else if (KH.breechBusy) { model = next; KH.held = true; }
+    else { model = next; render(); }
+    const mo = momentsOf(was, next, { fresh });
+    /* as the host: a load in flight is seated by PF2e's answer, not the diff */
+    if (KH.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'load' && b !== 'unload');
     playMoments(host.firstElementChild, mo, { light, heroAt: echoed?.isConnected ? echoed : null, sound: playKitSound });
-    if (fed && mo.kit?.includes('load')) breechSeated(KH, D.breechWait(host.firstElementChild));
   }
 
   /* ── the finder ── typing redraws the panel only, and keeps the caret */

@@ -52,7 +52,7 @@ import { mayRead as scaleMayRead, scaleFor, setting as scaleSetting } from "../p
 import { railScale, scalePeek } from "../pf2e-scale/view.mjs";
 import { SCALE_HOOK, SETTINGS as SCALE_SETTINGS } from "../pf2e-scale/const.mjs";
 import { metagame } from "../pf2e-odds/observe.mjs";
-import { breechSeated, kitPress, playKitSound } from "./kits/act.mjs";
+import { kitPress, playKitSound } from "./kits/act.mjs";
 import { KITPANEL } from "./kits/view.mjs";
 import { BreechSteel } from "./kits/steel.mjs";
 import { chamberOf, formsOf } from "./kits/read.mjs";
@@ -460,11 +460,12 @@ export class RailHost {
     } else {
       const was = this.model;
       this.update(model);
-      /* read before the beat: playing it seats the breech */
-      const fed = this.breechOpen?.stage === "feed";
       const mo = momentsOf(was, model, { fresh: this.fresh });
+      /* a load in flight on the breech is seated by PF2e's own answer to
+         that press (kits/act.mjs), never by a diff that cannot say whose
+         round it was; the gauge's beat plays when the breech lands */
+      if (this.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "load" && b !== "unload");
       playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound });
-      if (fed && mo.kit?.includes("load")) breechSeated(this, D.breechWait(this.root));
     }
     this.fresh = false;
   }
@@ -517,6 +518,7 @@ export class RailHost {
 
   render({ arrive = false } = {}) {
     if (!this.model || !this.el) return;
+    this.held = false;
     /* The press a tooltip stands on is about to be replaced, and so is the
        card that lit a token: neither would ever hear the pointer leave. */
     if (this.el.contains(game.tooltip?.element ?? null)) game.tooltip.deactivate();
@@ -552,8 +554,18 @@ export class RailHost {
       D.drive(root, S.liveOf(next), { raised: t("GLRAIL.shield.raised"), raise: t("GLRAIL.shield.raise") });
       if (S.tookHit(this.prev.vitals ?? this.prev.creature, next.vitals ?? next.creature)) D.flinch(root);
       this.model = this.prev = next;
+    } else if (this.breechBusy) {
+      /* a load in flight keeps its breech: the cartridge on its way to the
+         chamber may be the last of its stack, which PF2e is deleting */
+      this.model = next; this.held = true;
     } else { this.model = next; this.render(); }
   }
+
+  /** A load is in flight on the open breech (fed or seating). */
+  get breechBusy() { const s = this.breechOpen?.stage; return s === "feed" || s === "seat"; }
+
+  /** Draw what a load in flight held back, once it has landed or backed out. */
+  flushHeld() { if (this.held) { this.held = false; this.render(); } }
 
   /* ── drawers ────────────────────────────────────────────────── */
 
@@ -603,12 +615,13 @@ export class RailHost {
    *  one. False lets the key fall through to whatever else is bound. */
   openBreech() {
     const actor = this.subj?.actor;
-    if (!actor || this.model?.readonly || !chamberOf(actor)) return false;
+    /* a folded rail draws no drawer: the key is not ours then */
+    if (!actor || this.model?.readonly || this.model?.folded || !chamberOf(actor)) return false;
     if (!(this.open.drawer === "kit" && this.kitPanel?.panel === "ammo")) this.openKit("ammo");
     return true;
   }
 
-  closeKit() { if (this.open.drawer === "kit") { this.open.drawer = null; this.kitPanel = null; this.render(); } }
+  closeKit() { if (this.open.drawer === "kit") { this.open.drawer = null; this.kitPanel = null; this.held = false; this.render(); } }
 
   kitDrawer() {
     const actor = this.subj?.actor, p = this.kitPanel;

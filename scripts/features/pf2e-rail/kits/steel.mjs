@@ -269,12 +269,15 @@ export class BreechSteel {
       this.surface = Surfaces.register({
         id: `${FEATURE_ID}.steel`,
         element: () => this.canvas,
-        pause: () => { const r = this.canvas?.isConnected ? this.canvas.getBoundingClientRect() : null; if (!r?.width) this.halt(); },
+        /* hidden tab, off screen or the budget asked: stop the loop and the claim */
+        pause: () => this.halt(),
         resume: () => this.wake(),
         release: () => this.drop(),
         /* an open breech is a still picture a release would wipe */
         holds: () => this.on,
       });
+      /* a shed rung that changes while the breech rests swaps the skin at once */
+      this.offBudget = Budget.onChange(() => { if (this.scene()) this.sync(performance.now()); });
       /* compiled in idle time, so the first reload never pays for it */
       const idle = globalThis.requestIdleCallback ?? ((fn) => setTimeout(fn, 200));
       idle(() => { if (this.ensure()) this.wake(); });
@@ -296,7 +299,30 @@ export class BreechSteel {
   }
 
   listen(c) {
-    c.addEventListener("webglcontextlost", (e) => { e.preventDefault(); this.gl = null; this.u = null; this.halt(); this.skin(false); });
+    c.addEventListener("webglcontextlost", (e) => {
+      /* a retired canvas's late loss is not ours */
+      if (e.target !== this.canvas) return;
+      e.preventDefault();
+      this.halt(); this.skin(false);
+      this.gl = null; this.u = null;
+      /* a lost context stays lost on its canvas: the next draw builds on a new one */
+      this.fresh();
+      this.wake();
+    });
+  }
+
+  /** Swap in a new canvas where the old one stood (a lost or released
+   *  context cannot be rebuilt on its own canvas). */
+  fresh() {
+    const old = this.canvas;
+    if (!old) return;
+    const c = document.createElement("canvas");
+    c.className = old.className;
+    c.setAttribute("aria-hidden", "true");
+    this.listen(c);
+    if (old.parentNode) old.replaceWith(c);
+    this.canvas = c;
+    this.surface?.observe();
   }
 
   /** Build the context and the program; false where WebGL2 is unavailable. */
@@ -377,13 +403,15 @@ export class BreechSteel {
    *  holds the light. */
   sync(now) {
     const sc = this.scene(), ms = (n) => n * Math.max(0.0001, token(this.root, RELOAD.length, RELOAD.fallback) / RELOAD.fallback);
-    if (!this.ladder.allows("steel") || !sc || !this.gl) {
+    if (!this.ladder.allows("steel") || !sc) {
       if (this.on || !sc) this.clear();
       this.skin(false);
       if (!sc) this.wasLoad = false;
       return false;
     }
-    this.surface?.use();
+    /* not drawing to a canvas nobody can see (the surface says when) */
+    if (this.surface && !this.surface.use()) return false;
+    /* built lazily on the current canvas: after a release or a loss this is a new one */
     if (!this.ensure()) { this.skin(false); return false; }
     const c = this.canvas, box = c.getBoundingClientRect();
     if (!box.width || !box.height) { this.skin(false); return false; }
@@ -500,17 +528,11 @@ export class BreechSteel {
   drop() {
     this.halt();
     this.skin(false);
-    loseContext(this.gl);
+    const gl = this.gl;
     this.gl = null; this.u = null;
-    const old = this.canvas;
-    if (old) {
-      const c = document.createElement("canvas");
-      c.className = old.className;
-      c.setAttribute("aria-hidden", "true");
-      this.listen(c);
-      old.replaceWith(c);
-      this.canvas = c;
-    }
+    /* retire the canvas before losing its context, so its loss event is ignored */
+    this.fresh();
+    loseContext(gl);
   }
 
   dispose() {
@@ -518,6 +540,7 @@ export class BreechSteel {
     this.skin(false);
     this.watch?.disconnect();
     this.watch = null;
+    this.offBudget?.(); this.offBudget = null;
     this.root?.removeEventListener("pointermove", this.moveH);
     loseContext(this.gl);
     this.gl = null; this.u = null;

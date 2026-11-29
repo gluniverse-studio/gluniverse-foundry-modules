@@ -94,14 +94,21 @@ export async function loadRound(actor, weapon, ammo) {
   /* a full chamber, or one holding another kind of round, is emptied first
      (detach puts unspent rounds back in the pack) */
   if (loaded.length && (room <= 0 || loaded.some((s) => s.name !== ammo.name))) for (const s of loaded) await s.detach({ skipConfirm: true });
-  await weapon.attach(ammo, { quantity: 1, stack: true });
+  const took = await weapon.attach(ammo, { quantity: 1, stack: true });
+  /* seated is what the weapon now holds, not what was asked for: PF2e can
+     answer false, or resolve having attached nothing */
+  const now = actor.items?.get?.(weapon.id) ?? weapon;
+  if (took === false || !loadedOf(now).some((s) => s.name === ammo.name && (s.quantity ?? 0) > 0)) return false;
+  /* the line in chat is told apart: a round already in the weapon stays seated */
   if (game.combat) {
-    const token = actor.getActiveTokens(false, true).shift();
-    await ChatMessage.create({
-      speaker: ChatMessage.getSpeaker({ actor, token }),
-      content: `<p>${t("GLRAIL.kit.chamber.reloadedChat", { actor: actor.name, weapon: weapon.name, ammo: ammo.name })}</p>`,
-      style: CONST.CHAT_MESSAGE_STYLES.EMOTE,
-    });
+    try {
+      const token = actor.getActiveTokens(false, true).shift();
+      await ChatMessage.create({
+        speaker: ChatMessage.getSpeaker({ actor, token }),
+        content: `<p>${t("GLRAIL.kit.chamber.reloadedChat", { actor: actor.name, weapon: weapon.name, ammo: ammo.name })}</p>`,
+        style: CONST.CHAT_MESSAGE_STYLES.EMOTE,
+      });
+    } catch (e) { warn("PF2e HUD | reload line", e); }
   }
   return true;
 }
@@ -124,16 +131,20 @@ export function breechStage(host, stage, id = null) {
   if (id) p.sel = id;
   D.breechStage(host.root, stage);
   if (stage === "feed") playKitSound("feed");
+  /* backed out: what the rail held back while the round was in flight */
+  if (!stage) host.flushHeld?.();
 }
 
-/** PF2e took the round. The `load` beat seats it and sends the breech home;
- *  should no beat come (the refresh lost), the breech is put away anyway and
- *  the gauge says the truth. */
-export function breechLoaded(host, actor, id) {
-  const p = host.breechOpen;
-  host.lastRound?.set(actor.id, id);
-  if (!p || p.stage !== "feed") return;
-  setTimeout(() => { if (host.breechOpen === p && p.stage === "feed") host.closeKit(); }, reloadMs(host) * 2 + 400);
+/** PF2e seated the round this panel `p` presented: the bolt drives it home
+ *  and the breech goes back down. Driven by PF2e's answer to the press, for
+ *  that weapon and that round, never by a diff (which cannot say whose round
+ *  it was: another client's, a second weapon's). Nothing if `p` is no longer
+ *  the open breech or is not presenting. */
+export function seatBreech(host, p) {
+  if (!p || host.breechOpen !== p || p.stage !== "feed") return;
+  playKitSound("load");
+  const r = D.kitBeat(host.root, "load");
+  breechSeated(host, r?.wait ?? 0);
 }
 
 /** The `load` beat played on the open breech (drive.mjs kitBeat, `long`):
@@ -236,27 +247,34 @@ export async function kitPress(host, verb, button, event) {
   if (v === "load") {
     /* one reload at a time: a second press while PF2e is still answering
        the first would detach the round that press is about to seat */
-    if (host.kitBusy) return null;
+    /* nor a press on a breech whose round is still on its way home */
+    const p = host.breechOpen;
+    if (host.kitBusy || p?.stage) return null;
     const ch = chamberOf(actor, host.kitPanel?.strike ?? null);
     const weapon = ch ? actor.items.get(list(actor.system?.actions)[+ch.strike]?.item?.id) : null;
     const ammo = actor.items.get(a);
     if (!weapon || !ammo) return deny();
     host.kitBusy = true;
     /* the round is PRESENTED at the chamber's mouth and no further: it is
-       seated by the `load` beat, which only PF2e's own change can cause */
-    breechStage(host, "feed", a);
+       seated only once PF2e says the weapon holds it */
+    if (p) breechStage(host, "feed", a);
     let ok = false;
     try { ok = await loadRound(actor, weapon, ammo); } catch (e) { warn("PF2e HUD | reload", e); } finally { host.kitBusy = false; }
+    /* the answer belongs to the panel that asked: one closed (or replaced)
+       meanwhile is left alone */
+    const here = !!p && host.breechOpen === p;
     /* refused: the round backs out to the drum, heard, and the chamber says so */
-    if (!ok) { breechStage(host, null); D.breechRefused(host.root); playKitSound("unload"); return deny(); }
-    breechLoaded(host, actor, a);
+    if (!ok) { if (here) { breechStage(host, null); D.breechRefused(host.root); } playKitSound("unload"); return deny(); }
+    host.lastRound?.set(actor.id, a);
+    if (here) seatBreech(host, p);
     return host.spend(ch.reload, false, ctx);
   }
   if (v === "unload") {
     const ch = chamberOf(actor, host.kitPanel?.strike ?? null);
     const weapon = ch ? list(actor.system?.actions)[+ch.strike]?.item : null;
-    if (!weapon || host.kitBusy) return deny();
-    for (const s of loadedOf(weapon)) await s.detach({ skipConfirm: true });
+    if (!weapon || host.kitBusy || host.breechOpen?.stage) return deny();
+    host.kitBusy = true;
+    try { for (const s of loadedOf(weapon)) await s.detach({ skipConfirm: true }); } finally { host.kitBusy = false; }
     return null;
   }
   if (v === "aim") {

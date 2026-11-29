@@ -329,7 +329,11 @@ await section("the breech: one drum, one feed way, and nothing seated that PF2e 
     const { SHED_ORDER } = await import("../scripts/features/pf2e-rail/const.mjs");
     ok(SHED_ORDER.includes("steel") && SHED_ORDER.indexOf("light") < SHED_ORDER.indexOf("steel") && /this\.ladder\.allows\("steel"\)/.test(code), "the steel is shed through the rail's ladder, after the light");
     ok(/new BreechSteel\(\{ ladder: this\.light\.ladder \}\)/.test(read("scripts/features/pf2e-rail/host.mjs")) && /this\.steel\.attach\(root\)/.test(read("scripts/features/pf2e-rail/host.mjs")) && /this\.steel\.dispose\(\)/.test(read("scripts/features/pf2e-rail/host.mjs")), "the host owns one steel on the light's ladder, attaches it after the breech is bound, and disposes it");
-    ok(/Surfaces\.register\(/.test(code) && /this\.surface\?\.use\(\)/.test(code) && /webglcontextlost/.test(code) && /holds: \(\) => this\.on/.test(code), "the steel's context is registered with Surfaces, used before a draw, and a lost one falls back");
+    ok(/Surfaces\.register\(/.test(code) && /if \(this\.surface && !this\.surface\.use\(\)\) return false;/.test(code) && /holds: \(\) => this\.on/.test(code), "the steel's context is registered with Surfaces, and a draw honours use() (no drawing a canvas nobody can see)");
+    { const sync = code.slice(code.indexOf("  sync(now) {"), code.indexOf("  sync(now) {") + 900);
+      ok(!/!this\.gl\)/.test(sync.slice(0, sync.indexOf("this.surface.use()"))) && sync.indexOf("this.surface.use()") < sync.indexOf("this.ensure()"), "the context is built lazily on the current canvas inside sync, so a released or lost one comes back (it used to bail on !this.gl first and stay on the fallback for good)"); }
+    ok(/if \(e\.target !== this\.canvas\) return;/.test(code) && /this\.fresh\(\);\s*this\.wake\(\);/.test(code) && /this\.surface\?\.observe\(\)/.test(code), "a lost context gets a new canvas (a lost one stays lost), and a retired canvas's late loss is ignored");
+    ok(/pause: \(\) => this\.halt\(\)/.test(code) && /Budget\.onChange\(/.test(code) && /this\.offBudget\?\.\(\)/.test(code), "a pause stops the loop and its motion claim, and a shed rung changing while the breech rests swaps the skin at once");
     ok(/Budget\.claimMotion\(`\$\{FEATURE_ID\}\.steel`, true\)/.test(code) && /Budget\.claimMotion\(`\$\{FEATURE_ID\}\.steel`, false\)/.test(code), "the steel claims motion only while it draws");
     ok(!/\b(game|canvas\.|ui\.|Hooks|foundry)\b/.test(code.replace(/this\.canvas|c\.canvas|old\.canvas/g, "")), "the steel reaches no world: the preview plays the shipped skin");
     ok(!/setInterval|requestAnimationFrame\(frame\)[\s\S]*requestAnimationFrame\(frame\)[\s\S]*requestAnimationFrame\(frame\)/.test(code) && /if \(more \|\| now < this\.until\)/.test(code) && /if \(this\.raf \|\| document\.hidden\) return/.test(code), "the steel draws only while something moves, and never from a hidden tab");
@@ -373,9 +377,9 @@ await section("the breech: one drum, one feed way, and nothing seated that PF2e 
     await going;
     const after = KR.kitOf(sn.actor);
     ok(after.loaded?.short === "Accelerator" && after.reserve.find((r) => r.id === "acc").qty === 9 && after.reserve.find((r) => r.id === "ooze").qty === 4, "a second press mid-load is refused: one round is loaded, and it is the first one asked for");
-    ok(host.kitPanel.stage === "feed" && host.lastRound.get("pc") === "acc" && host.spent.join() === "1" && !host.kitBusy, "kitPress never seats the round itself (the load beat does); it remembers the round and spends the Reload");
-    A.breechSeated(host, 0);
-    ok(host.kitPanel.stage === "seat", "the load beat seats the breech");
+    ok(host.kitPanel.stage === "seat" && host.lastRound.get("pc") === "acc" && host.spent.join() === "1" && !host.kitBusy, "PF2e's answer to the press seats that round (the seat stage), remembers it and spends the Reload");
+    await A.kitPress(host, "load:ooze", btn, {});
+    ok(KR.kitOf(sn.actor).loaded?.short === "Accelerator" && host.spent.join() === "1", "a press while the round is still going home is ignored");
   }
   {
     const { sn, host, btn } = stand({ fail: true });
@@ -389,21 +393,25 @@ await section("the breech: one drum, one feed way, and nothing seated that PF2e 
     await A.kitPress(host, "load:paint", btn, {});
     ok(!KR.kitOf(sn.actor).loaded && host.kitPanel.stage === null && host.denied === 1, "an empty stack loads nothing and backs out");
     await A.kitPress(host, "load:fire", btn, {});
+    host.kitPanel.stage = null;
     const was = KR.kitOf(sn.actor);
     sn.fire();
     const shot = KR.kitOf(sn.actor);
     ok(shot.spent && !shot.loaded && JSON.stringify(kitMoments(was, shot)) === '["fire"]', "PF2e spends the round and leaves it attached at 0: the chamber reads empty and spent, and that is a shot");
     await A.kitPress(host, "load:ooze", btn, {});
+    host.kitPanel.stage = null;
     const again = KR.kitOf(sn.actor);
     ok(again.loaded?.short === "Ooze" && !again.spent && JSON.stringify(kitMoments(shot, again)) === '["load"]', "another kind loads over the spent case");
-    host.kitPanel.stage = null;
     await A.kitPress(host, "unload", btn, {});
     const out = KR.kitOf(sn.actor);
     ok(!out.loaded && !out.spent && out.reserve.find((r) => r.id === "ooze").qty === 4 && JSON.stringify(kitMoments(again, out)) === '["unload"]', "Unload puts the round back in the pack, and plays no shot");
   }
   const a = strip(src["act.mjs"]);
-  ok(/breechStage\(host, "feed", a\);[\s\S]*await loadRound\(actor, weapon, ammo\)[\s\S]*if \(!ok\) \{ breechStage\(host, null\); D\.breechRefused\(host\.root\); playKitSound\("unload"\); return deny\(\); \}/.test(a) && !/breechStage\(host, "seat"/.test(a), "kitPress presents, asks PF2e, and backs out on a refusal, which is heard and said; only breechSeated (the load beat) seats");
-  ok(/if \(fed && mo\.kit\?\.includes\("load"\)\) breechSeated\(this, D\.breechWait\(this\.root\)\)/.test(host) && /const fed = this\.breechOpen\?\.stage === "feed";/.test(host), "the host seats the breech from the load beat, and only a breech that was presenting");
+  ok(/const p = host\.breechOpen;\s*if \(host\.kitBusy \|\| p\?\.stage\) return null;/.test(a) && /const here = !!p && host\.breechOpen === p;/.test(a) && /if \(here\) seatBreech\(host, p\);/.test(a) && /if \(!ok\) \{ if \(here\) \{ breechStage\(host, null\); D\.breechRefused\(host\.root\); \}/.test(a), "the answer belongs to the panel that asked: it seats or backs out only that breech, and a second press waits for the first to land");
+  ok(/took === false \|\| !loadedOf\(now\)\.some/.test(a) && /catch \(e\) \{ warn\("PF2e HUD \| reload line"/.test(a), "seated is what the weapon holds after PF2e's attach, and the chat line failing cannot unseat it");
+  ok(/if \(this\.breechBusy && mo\.kit\?\.length\) mo\.kit = mo\.kit\.filter/.test(host) && !/breechSeated/.test(host), "a diff never seats the breech (it cannot say whose round it was): only PF2e's answer to the press does");
+  ok(/\} else if \(this\.breechBusy\) \{[\s\S]{0,200}this\.held = true;/.test(host) && /if \(!stage\) host\.flushHeld\?\.\(\);/.test(a), "a redraw is held while a round is in flight (its stack may be deleted under it) and drawn once it lands or backs out");
+  ok(/this\.model\?\.folded/.test(host.slice(host.indexOf("openBreech() {"), host.indexOf("openBreech() {") + 400)), "the open-breech key falls through while the rail is folded");
   ok(/panel\?\.dataset\.stage === "feed"/.test(drv), "a load that finds no breech presenting plays the gauge's short form (the sheet, a macro, another client)");
 });
 
