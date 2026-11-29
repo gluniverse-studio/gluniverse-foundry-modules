@@ -6,8 +6,9 @@
  * change that caused it, whether the change came from a press on the rail,
  * the sheet, a macro or another client:
  *
- *   load     a round goes into the chamber         (the slot clicks shut)
- *   fire     the chamber empties                   (the casing ejects)
+ *   load     a round goes into the chamber         (the bolt drives it home)
+ *   fire     the round is spent                    (the casing ejects)
+ *   unload   a round is taken back out             (it is drawn from the chamber)
  *   aim      Aim is taken                          (the lens draws in)
  *   ignite   Panache lights                        (the flame catches)
  *   spend    Panache goes out                      (the flame is cut)
@@ -19,13 +20,35 @@
  * Flurry of Blows is a press, not a state, and plays from its press.
  *
  * Each beat has a sound (`KIT_SOUNDS`, earshot-made WAVs in
- * assets/pf2e-rail/kits/) and a class on the gauge, `is-<beat>`.
+ * assets/pf2e-rail/kits/) and a class on the gauge, `is-<beat>`. A beat with
+ * steps has a sound for each (`KIT_CUES`): the reload's lock and its settle,
+ * a shot's kick and its casing, timed from the one table the motion is
+ * timed from (kits/breech.mjs).
  *
  * Pure.
  */
+import { RELOAD, SHOT } from "./breech.mjs";
 
-export const KIT_BEATS = Object.freeze(["load", "fire", "aim", "ignite", "spend", "spark", "morph", "mark", "stance", "flurry"]);
-export const KIT_SOUNDS = Object.freeze(Object.fromEntries(KIT_BEATS.map((b) => [b, `assets/pf2e-rail/kits/${b}.wav`])));
+export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "ignite", "spend", "spark", "morph", "mark", "stance", "flurry"]);
+/** Sounds that are a step of something rather than a beat: the breech
+ *  opening, one place of the drum, a round presented (all three from a
+ *  press, kits/act.mjs), the reload settling, a casing landing. */
+export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle", "casing"]);
+export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT_STEPS].map((b) => [b, `assets/pf2e-rail/kits/${b}.wav`])));
+
+/**
+ * The sounds of one beat, as `[sound, at]`, `at` a fraction of the beat's
+ * length. `long` is the whole reload, played on the open breech; without it
+ * the beat is the gauge's short form (the change came from the sheet, a
+ * macro or another client, or the breech was put away).
+ */
+export function kitCues(beat, { long = false } = {}) {
+  if (beat === "load") return long ? [["load", RELOAD.lock], ["settle", RELOAD.land]] : [["load", 0]];
+  if (beat === "fire") return [["fire", 0], ["casing", SHOT.drop]];
+  return KIT_SOUNDS[beat] ? [[beat, 0]] : [];
+}
+/** The token a beat's length is read from, and its fallback in ms. */
+export const kitLength = (beat) => (beat === "fire" ? SHOT : RELOAD);
 
 /** The beats between kit `was` and kit `now` of the same character. `wasForm`
  *  and `nowForm` are the strike rows' form keys (the wheel is the weapon's,
@@ -37,7 +60,10 @@ export function kitMoments(was, now, { wasForm = null, nowForm = null } = {}) {
   switch (now.id) {
     case "chamber": {
       const a = was.loaded ? was.remaining : 0, b = now.loaded ? now.remaining : 0;
-      if (b > a) out.push("load"); else if (b < a) out.push("fire");
+      /* another kind of round in a chamber that stayed full is a load too;
+         a round that left without being spent was taken out, not fired */
+      if (b > a || (b > 0 && b === a && was.loaded?.name !== now.loaded?.name)) out.push("load");
+      else if (b < a) out.push(now.spent || b > 0 ? "fire" : "unload");
       if (now.aim?.on && !was.aim?.on) out.push("aim");
       break;
     }

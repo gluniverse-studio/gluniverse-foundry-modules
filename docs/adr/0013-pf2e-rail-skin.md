@@ -148,6 +148,15 @@ press.
   monk green. A character may wear another (`ph.kitTone`, one of the named
   tones, never a colour). Amber stays the call's and is never a kit tone.
   The seats carry one glyph per kit, lit or not, never a number or a name.
+- **A kit's deep work may stand on the gauge as an object** (draft,
+  2026-11-30). The chamber's reload is the weapon's action, the breech: it
+  rises out of the gauge, takes the space above the vitals and the strikes
+  while a round is chosen and loaded, and goes back into the gauge when the
+  bolt has locked; a shot stands the same action there for one beat. At rest
+  the rail is the 30px gauge and nothing else, and nothing on the rail moves
+  for either. It is drawn in the frame's own materials (ink plates, steel,
+  paper for the round in hand, the kit's tone for the bullet and the feed
+  way) and is not a second light.
 
 ## Consequences
 

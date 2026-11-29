@@ -206,6 +206,9 @@ function chamber(actor, at = null) {
     id: "chamber", strike: String(i), weapon: w.name, img: w.img ?? null,
     capacity, remaining, reload: num(w.system?.reload?.value, 1),
     ...(loadedSub && remaining > 0 ? { loaded: { name: loadedName, short: ammoShort(loadedName), img: loadedSub.img ?? null } } : {}),
+    /* a fired round stays attached at quantity 0: the chamber is empty and
+       holds a spent casing, which is how a shot is told from an unload */
+    ...(remaining <= 0 && (list(am?.loaded).some((r) => num(r.quantity, 0) <= 0) || (!am && subs.length)) ? { spent: true } : {}),
     reserve: reserve.map((r) => ({ ...r, ...(loadedName && r.name === loadedName ? { on: true } : {}) })),
   };
   const aim = bySlug(actor, "aim");

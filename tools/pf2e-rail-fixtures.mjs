@@ -561,3 +561,64 @@ export const KIT_FORMS = (art) => ({ weapon: "w", key: "scythe", list: [
 ].map(([key, name, die, type, traits]) => ({ key, name, img: art(`equipment/weapons/${key}.webp`), die, type, traits, on: key === "scythe" })) });
 /* The seats' glyphs, one kit each, as kits/read.mjs seatKitOf words them. */
 export const KIT_SEATS = { kyra: { id: "monk", tone: "green", on: true, word: "Tiger" }, ezren: { id: "ikons", tone: "void", on: true, word: "Barrow's Edge" }, merisiel: { id: "panache", tone: "ember", on: false }, valeros: { id: "chamber", tone: "info", on: false } };
+
+/* ── a sniper who can be played ─────────────────────────────────────
+   A stand-in PF2e character for the chamber kit, mutable the way PF2e's is:
+   a reload-1 rifle under PF2e's own ammunition (sub-items, `attach`,
+   `detach`, a fired round left attached at quantity 0) and six kinds of
+   round. The preview reads it with the shipped kits/read.mjs and presses it
+   with the shipped kits/act.mjs, so a reload there runs the host's code;
+   the kits check drives the same object. `lag` is how long PF2e takes to
+   answer, `fail` makes it refuse (the load must back out), `changed` is
+   called after every change, as Foundry's update hooks would. */
+export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, loaded = "fire", changed = () => {} } = {}) {
+  const wait = () => (lag > 0 ? new Promise((r) => setTimeout(r, lag)) : Promise.resolve());
+  const stack = (id, name, icon, quantity) => ({ id, name, type: "ammo", img: AMMO(art, icon), quantity, system: {} });
+  const ammo = [
+    stack("proj", "Projectile Ammo", "rounds-small", 24), stack("drift", "Drift Pulse Ammunition", "dispersing-bullet", 3),
+    stack("acc", "Accelerator Ammunition", "beacon-shot", 10), stack("fire", "Elemental Ammunition (Moderate, Fire)", "energized-cartridge-fire", 5),
+    stack("ooze", "Ooze Ammunition (Moderate)", "glue-bullet", 4), stack("paint", "Painter Ammunition", "shining-ammunition", 0),
+  ];
+  const subs = [];
+  const sub = (from, quantity) => {
+    const s = { id: `in-${from.id}`, type: "ammo", name: from.name, img: from.img, quantity,
+      detach: async () => { await wait(); subs.splice(subs.indexOf(s), 1); from.quantity += s.quantity; changed(); } };
+    return s;
+  };
+  const weapon = {
+    id: "rifle", name: "Assassin Rifle", type: "weapon", img: art("equipment/weapons/arquebus.webp"), system: { reload: { value: "1" }, ammo: { capacity: 1 } }, subitems: subs,
+    attach: async (from, { quantity = 1 } = {}) => {
+      await wait();
+      if (state.fail) throw new Error("PF2e refused the attach");
+      from.quantity -= quantity;
+      const had = subs.find((s) => s.name === from.name);
+      if (had) had.quantity += quantity; else subs.push(sub(from, quantity));
+      changed();
+    },
+  };
+  const effects = [];
+  const aim = { id: "aim", slug: "aim", name: "Aim", type: "action", uuid: "Actor.pc.Item.aim", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, selfEffect: { uuid: "Compendium.x.Item.aim", name: "Aim" } }, flags: {} };
+  const deed = { itemId: "deed", label: "One Shot, One Kill", checked: false };
+  const strike = {
+    type: "strike", ready: true, item: weapon,
+    get ammunition() { const n = subs.reduce((a, s) => a + s.quantity, 0); return { compatible: ammo.map((a) => ({ id: a.id })), loaded: subs.map((s) => ({ id: s.id, name: s.name, img: s.img, quantity: s.quantity, max: 1 })), capacity: 1, remaining: 1 - n }; },
+  };
+  const actor = {
+    type: "character", id: "pc", name: "Aaron", flags: {},
+    itemTypes: { action: [aim], feat: [], effect: effects, ammo, treasure: [], equipment: [], weapon: [weapon] },
+    items: { get: (id) => [weapon, aim, ...ammo].find((x) => x.id === id) ?? null },
+    synthetics: { toggles: { "strike-damage": { "one-shot-one-kill": deed } } },
+    system: { actions: [strike], resources: {} },
+    toggleRollOption: async (domain, option, itemId, on) => { deed.checked = !!on; changed(); },
+    createEmbeddedDocuments: async (type, data) => { effects.push({ id: "aimfx", type: "effect", slug: "aim", sourceId: "Compendium.x.Item.aim", system: { rules: [] }, flags: {} }); changed(); return [effects.at(-1)]; },
+    getActiveTokens: () => [],
+  };
+  const state = {
+    actor, weapon, ammo, subs, fail,
+    /** PF2e spends the round on the Strike: it stays attached at quantity 0. */
+    fire() { const s = subs.find((x) => x.quantity > 0); if (!s) return false; s.quantity -= 1; effects.length = 0; changed(); return true; },
+  };
+  const first = ammo.find((a) => a.id === loaded);
+  if (first) { first.quantity -= 1; subs.push(sub(first, 1)); }
+  return state;
+}

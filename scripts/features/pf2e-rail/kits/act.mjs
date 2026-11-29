@@ -10,7 +10,10 @@
  *     effect it names is applied as the card's own button would;
  *   - a toggle through `actor.toggleRollOption` (with its suboption);
  *   - a round is loaded with `weapon.attach(ammo, { quantity, stack })`, as
- *     PF2e's own reload window does, and unloaded with `subitem.detach()`;
+ *     PF2e's own reload window does, and unloaded with `subitem.detach()`.
+ *     The press only PRESENTS the round on the breech (`breechStage`, "feed");
+ *     it is seated by the `load` beat, which PF2e's own change causes, and a
+ *     load PF2e refuses backs the round out (`breechStage`, null);
  *   - a quarry is a TokenMark rule (`target:mark:quarry`), which the slayer's
  *     own modifiers test, on an effect the character owns.
  * A weapon's form is the one write PF2e has no road for: the form's own
@@ -24,6 +27,8 @@ import { SUITE_ID, warn } from "../../../core/const.mjs";
 import { diceSettled } from "../../../core/dice-wait.mjs";
 import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, formCopies, formOfSource, formPatch, formsOf, kitOf } from "./read.mjs";
 import { KIT_SOUNDS } from "./moments.mjs";
+import { RELOAD } from "./breech.mjs";
+import * as D from "../drive.mjs";
 
 export const PANACHE_UUID = "Compendium.pf2e.feat-effects.Item.uBJsxCzNhje8m8jj";
 export const KIT_VOLUME = "ph.kitVolume";
@@ -98,6 +103,54 @@ export async function loadRound(actor, weapon, ammo) {
     });
   }
   return true;
+}
+
+/* ── the breech (kits/breech.mjs) ───────────────────────────────────
+   Where a load stands on the open breech. `host` is the RailHost, or the
+   preview's stand-in for it: `root`, `breechOpen` (the open ammo panel's
+   state, or null), `closeKit()`, `lastRound` (a Map by actor id). */
+
+const reloadMs = (host) => D.token(host.root, RELOAD.length, RELOAD.fallback);
+
+/** Put the open breech in a stage of the load, or back out of it (`null`).
+ *  The stage is the panel's own state, so a redraw mid-load draws it where
+ *  it stands. */
+export function breechStage(host, stage, id = null) {
+  const p = host.breechOpen;
+  if (!p) return;
+  p.stage = stage;
+  p.fedAt = stage === "feed" ? Date.now() : null;
+  if (id) p.sel = id;
+  D.breechStage(host.root, stage);
+  if (stage === "feed") playKitSound("feed");
+}
+
+/** PF2e took the round. The `load` beat seats it and sends the breech home;
+ *  should no beat come (the refresh lost), the breech is put away anyway and
+ *  the gauge says the truth. */
+export function breechLoaded(host, actor, id) {
+  const p = host.breechOpen;
+  host.lastRound?.set(actor.id, id);
+  if (!p || p.stage !== "feed") return;
+  setTimeout(() => { if (host.breechOpen === p && p.stage === "feed") host.closeKit(); }, reloadMs(host) * 2 + 400);
+}
+
+/** The `load` beat played on the open breech (drive.mjs kitBeat, `long`):
+ *  the round is home, and the breech goes back down into the gauge, which
+ *  takes the round as it lands. `wait` is what was left of the feed when
+ *  PF2e answered (drive.mjs breechWait). Timers, never frames. */
+export function breechSeated(host, wait = 0) {
+  const p = host.breechOpen;
+  if (!p) return;
+  p.stage = "seat";
+  const ms = reloadMs(host);
+  setTimeout(async () => {
+    if (host.breechOpen !== p) return;
+    await D.sinkBreech(host.root, ms * (RELOAD.land - RELOAD.sink));
+    if (host.breechOpen !== p) return;
+    host.closeKit();
+    D.kitBeat(host.root, "load");
+  }, wait + ms * RELOAD.sink);
 }
 
 /* ── Panache ────────────────────────────────────────────────────── */
@@ -178,18 +231,29 @@ export async function kitPress(host, verb, button, event) {
   if (v === "open") return host.openKit(a, b ?? null);
   if (v === "tog") return setToggle(actor, a, b === "1", c);
 
+  if (v === "pick") return host.breechOpen && !host.breechOpen.stage ? D.turnBreech(host.root, a) : null;
   if (v === "load") {
+    /* one reload at a time: a second press while PF2e is still answering
+       the first would detach the round that press is about to seat */
+    if (host.kitBusy) return null;
     const ch = chamberOf(actor, host.kitPanel?.strike ?? null);
     const weapon = ch ? actor.items.get(list(actor.system?.actions)[+ch.strike]?.item?.id) : null;
     const ammo = actor.items.get(a);
-    if (!weapon || !(await loadRound(actor, weapon, ammo))) return deny();
-    host.closeKit();
+    if (!weapon || !ammo) return deny();
+    host.kitBusy = true;
+    /* the round is PRESENTED at the chamber's mouth and no further: it is
+       seated by the `load` beat, which only PF2e's own change can cause */
+    breechStage(host, "feed", a);
+    let ok = false;
+    try { ok = await loadRound(actor, weapon, ammo); } catch (e) { warn("PF2e HUD | reload", e); } finally { host.kitBusy = false; }
+    if (!ok) { breechStage(host, null); return deny(); }
+    breechLoaded(host, actor, a);
     return host.spend(ch.reload, false, ctx);
   }
   if (v === "unload") {
     const ch = chamberOf(actor, host.kitPanel?.strike ?? null);
     const weapon = ch ? list(actor.system?.actions)[+ch.strike]?.item : null;
-    if (!weapon) return deny();
+    if (!weapon || host.kitBusy) return deny();
     for (const s of loadedOf(weapon)) await s.detach({ skipConfirm: true });
     return null;
   }

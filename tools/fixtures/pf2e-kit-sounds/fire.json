@@ -1,0 +1,10 @@
+{
+ "name": "fire",
+ "says": "a rifle action kicking back and throwing a casing out",
+ "space": "dry",
+ "layers": [
+  {"sound": "gun/reload", "seed": 1, "cut": [0.07, 0.17], "pitch": -6, "gain": 0},
+  {"sound": "boom/short", "lowpass": 300, "gain": -4, "fade_out": 0.12},
+  {"sound": "gun/reload", "seed": 0, "cut": [0.36, 0.6], "pitch": 2, "gain": -5, "at": 0.09}
+ ]
+}

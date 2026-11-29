@@ -1,0 +1,33 @@
+{
+ "name": "feed",
+ "says": "a cartridge pushed along a metal feed tray",
+ "space": "dry",
+ "layers": [
+  {
+   "sound": "slide/panel",
+   "highpass": 500,
+   "gain": 0,
+   "cut": [
+    0,
+    0.3
+   ]
+  },
+  {
+   "sound": "cabasa/hit",
+   "pitch": -6,
+   "gain": -10,
+   "at": 0.03
+  },
+  {
+   "sound": "tick/metal",
+   "pitch": -4,
+   "gain": -9,
+   "at": 0.22,
+   "cut": [
+    0,
+    0.12
+   ]
+  }
+ ],
+ "dur": 0.4
+}

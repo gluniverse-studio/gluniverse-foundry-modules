@@ -1,0 +1,22 @@
+{
+ "name": "detent",
+ "says": "one detent click of a drum turning",
+ "space": "dry",
+ "layers": [
+  {
+   "sound": "tick/switch",
+   "pitch": -3,
+   "gain": 0
+  },
+  {
+   "sound": "tick/metal",
+   "pitch": -8,
+   "gain": -14,
+   "cut": [
+    0,
+    0.12
+   ],
+   "fade_out": 0.08
+  }
+ ]
+}
