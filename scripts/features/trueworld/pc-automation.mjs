@@ -294,7 +294,7 @@ function battleFormTempHpWrapper(wrapped, ...args) {
 const RUNE_MEMO = new WeakMap();
 
 /** One damaging property rune per weapon: the first rune's dice become one d4, the rest drop. */
-export const propertyRuneAlteration = Object.freeze({
+export const propertyRuneAlteration = {
   slug: null,
   _tw: "property-rune-cap",
   applyTo(target, { item, test } = {}) {
@@ -327,7 +327,7 @@ export const propertyRuneAlteration = Object.freeze({
       target.dieSize = verdict.dieSize;
     }
   },
-});
+};
 
 const CLASS_BLAST_TRAITS = ["impulse", "runesmith", "exemplar"];
 
@@ -340,7 +340,7 @@ export function isClassBlastItem(item) {
 }
 
 /** Branch 2 `S_spell(clamp(ceil(L/2), 1, 10))` on each base term of a class blast's inline roll. */
-export const classBlastAlteration = Object.freeze({
+export const classBlastAlteration = {
   slug: "base",
   _tw: "class-blast-branch2",
   applyTo(target, { item } = {}) {
@@ -353,7 +353,7 @@ export const classBlastAlteration = Object.freeze({
       target.modifier = rhu(Number(target.modifier) * S);
     }
   },
-});
+};
 
 function modifierClass() {
   return globalThis.game?.pf2e?.Modifier ?? null;
@@ -480,7 +480,9 @@ export function applyPcCombatSynthetics(actor) {
  * deferred cap, and the same AdjustModifier also covers AC, saves and attacks. This adjustment
  * sits under the `damage` domain only and runs last, so damage alone is held to +2.
  */
-export const statusCapAdjustment = Object.freeze({
+// Never frozen: PF2e writes its own bookkeeping onto every adjustment and alteration it is handed
+// (adjustModifiers sets `applications = 0`), and a frozen object throws on every damage roll.
+export const statusCapAdjustment = {
   slug: null,
   _tw: "status-cap",
   test(options) {
@@ -491,7 +493,7 @@ export const statusCapAdjustment = Object.freeze({
     return P.PARTY_BUFF_SLUGS.some((s) => slug.includes(s));
   },
   getNewValue: (value) => (value > 2 ? 2 : value),
-});
+};
 
 /* ── 7. Treat Wounds / Battle Medicine healing ──────────────────────────── */
 
