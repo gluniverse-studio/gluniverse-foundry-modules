@@ -187,7 +187,7 @@ export function shiftForms(host, p, form = null) {
   const ms = lengthOf(host, SHIFT);
   /* the anchor is the strike row the new name lands on, measured before the
      drawer moves */
-  const row = host.root?.querySelector(".gph-kform")?.closest(".gph-stk") ?? host.root?.querySelector("[data-forms] .gph-fslab");
+  const row = host.root?.querySelector(".gph-kform")?.closest(".gph-stk") ?? host.root?.querySelector("[data-forms] .gph-rfslab");
   const r = D.kitBeat(host.root, "morph") ?? {}, wait = r.wait ?? 0;
   /* the hero beat: the merged form stamps out over the rail as the name
      opens out of the bar, and folds back into the strike row */
@@ -375,8 +375,8 @@ export async function kitPress(host, verb, button, event) {
     /* the press PRESENTS: the ticks close on the target, nothing moves yet */
     const mv = host.sparkMove = { stage: "present", to: a, free: loose };
     D.sparkStage(host.root, "present", { to: a, free: loose });
-    if (spent) { playKitSound("notch"); backOut(host, "spark", mv); return deny(); }
-    playKitSound("reach");
+    if (spent) { playKitSound("reaper-notch"); backOut(host, "spark", mv); return deny(); }
+    playKitSound("reaper-reach");
     host.kitBusy = true;
     let ok = false;
     try {
@@ -399,8 +399,8 @@ export async function kitPress(host, verb, button, event) {
        ikon and the gauge says "Move the spark"; the next move is free */
     if (k?.id === "ikons" && list(item.system?.traits?.value).includes("transcendence") && host.sparkLoose) {
       host.sparkLoose.add(actor.id);
-      playKitSound("bell");
-      playKitSound("surge");
+      playKitSound("reaper-bell");
+      playKitSound("reaper-surge");
       if (host.sparkOpen) host.closeKit();
       D.sparkStage(host.root, "loose");
       /* the biggest beat Reaper has: the transcendence stamps out over the
@@ -420,7 +420,7 @@ export async function kitPress(host, verb, button, event) {
     host.kitBusy = true;
     /* the form is PRESENTED (its row held in paper, the slab's ghost) and
        nothing changes until PF2e says the weapon is in it */
-    if (p) { p.stage = "present"; p.sel = a; D.formsStage(host.root, "present"); playKitSound("unlock"); }
+    if (p) { p.stage = "present"; p.sel = a; D.formsStage(host.root, "present"); playKitSound("reaper-unlock"); }
     let ok = false;
     try {
       const activation = list(actor.itemTypes?.action).find((i) => i.slug === "activation-shift-weapon");

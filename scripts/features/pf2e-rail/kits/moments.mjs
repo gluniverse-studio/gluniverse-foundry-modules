@@ -39,7 +39,7 @@ export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "ignite
  *  of the list, the form presented, the cut, the draw, the lock. The
  *  spark's: the ticks closing on a target, the diamond seated and its four
  *  ticks snapping, the bell of a transcendence. */
-export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle", "notch", "unlock", "fold", "draw", "lock", "reach", "seat", "bell", "surge"]);
+export const KIT_STEPS = Object.freeze(["breech", "detent", "feed", "settle", "reaper-notch", "reaper-unlock", "reaper-fold", "reaper-draw", "reaper-lock", "reaper-reach", "reaper-seat", "reaper-bell", "reaper-surge"]);
 export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT_STEPS].map((b) => [b, `assets/pf2e-rail/kits/${b}.wav`])));
 
 /** How loud a sound plays against the kits' volume (every WAV is levelled
@@ -47,7 +47,7 @@ export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT
  *  the rest of the mechanism is under it, and one place of the drum is a
  *  small click. */
 export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, detent: 0.4,
-  notch: 0.45, unlock: 0.6, fold: 0.7, draw: 0.65, lock: 0.95, reach: 0.55, seat: 0.9, bell: 0.6, surge: 0.7 });
+  "reaper-notch": 0.45, "reaper-unlock": 0.6, "reaper-fold": 0.7, "reaper-draw": 0.65, "reaper-lock": 0.95, "reaper-reach": 0.55, "reaper-seat": 0.9, "reaper-bell": 0.6, "reaper-surge": 0.7 });
 
 /**
  * The sounds of one beat, as `[sound, at]`, `at` a fraction of the beat's
@@ -59,10 +59,10 @@ export function kitCues(beat, { long = false } = {}) {
   if (beat === "load") return long ? [["load", RELOAD.lock], ["settle", RELOAD.land]] : [["load", 0]];
   /* a form shift: the cut, the draw, the lock and the settle, on the
      shift's table; from elsewhere the strike row's name closes on a lock */
-  if (beat === "morph") return long ? [["fold", 0], ["draw", SHIFT.merge], ["lock", SHIFT.lock], ["settle", SHIFT.land]] : [["lock", 0]];
+  if (beat === "morph") return long ? [["reaper-fold", 0], ["reaper-draw", SHIFT.merge], ["reaper-lock", SHIFT.lock], ["settle", SHIFT.land]] : [["reaper-lock", 0]];
   /* the spark: the diamond drops in (the WAV's drop is 0.1 s in, its four
      ticks follow the ticks' own stagger), then the settle */
-  if (beat === "spark") return long ? [["seat", SEAT.claws - 0.11], ["settle", SEAT.land]] : [["spark", 0]];
+  if (beat === "spark") return long ? [["reaper-seat", SEAT.claws - 0.11], ["settle", SEAT.land]] : [["spark", 0]];
   return KIT_SOUNDS[beat] ? [[beat, 0]] : [];
 }
 /** The token a beat's length is read from, and its fallback in ms: the

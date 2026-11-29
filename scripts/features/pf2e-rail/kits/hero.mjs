@@ -67,16 +67,16 @@ export function heroModel(kind, { name = "", tag = "", num = "", tone = "void" }
 export function heroMarkup(m) {
   if (!m) return "";
   const e = escapeHTML;
-  return `<div class="gph-hero" data-hero="${e(m.kind)}" data-tone="${e(m.tone)}" aria-hidden="true" style="--gph-hk:${m.scale}">`
-    + `<i class="gph-hslash"></i>`
-    + `<i class="gph-hring"></i>`
-    + `<div class="gph-hgrp"><div class="gph-hslab"><span class="gph-htxt">`
-    + (m.tag ? `<em class="gph-htag">${e(m.tag)}</em>` : "")
-    + `<b class="gph-hname">${e(m.name)}</b>`
-    + `<i class="gph-hrule"></i>`
+  return `<div class="gph-rhero" data-hero="${e(m.kind)}" data-tone="${e(m.tone)}" aria-hidden="true" style="--gph-hk:${m.scale}">`
+    + `<i class="gph-rhslash"></i>`
+    + `<i class="gph-rhring"></i>`
+    + `<div class="gph-rhgrp"><div class="gph-rhslab"><span class="gph-rhtxt">`
+    + (m.tag ? `<em class="gph-rhtag">${e(m.tag)}</em>` : "")
+    + `<b class="gph-rhname">${e(m.name)}</b>`
+    + `<i class="gph-rhrule"></i>`
     + `</span>`
     /* the numeral is stamped INSIDE the slab, on its cut end, so the beat
        never lays loose type over a panel it has nothing to do with */
-    + (m.num ? `<span class="gph-hnum">${e(m.num)}</span>` : "")
+    + (m.num ? `<span class="gph-rhnum">${e(m.num)}</span>` : "")
     + `</div></div></div>`;
 }

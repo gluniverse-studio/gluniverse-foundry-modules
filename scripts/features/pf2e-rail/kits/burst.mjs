@@ -102,7 +102,7 @@ export class KitBurst {
     if (!root || this.failed) return;
     if (!this.canvas) {
       const c = document.createElement("canvas");
-      c.className = "gph-burst";
+      c.className = "gph-rburst";
       c.setAttribute("aria-hidden", "true");
       this.canvas = c;
       this.surface = Surfaces.register({

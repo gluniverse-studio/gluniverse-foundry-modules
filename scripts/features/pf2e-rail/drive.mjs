@@ -703,7 +703,7 @@ const sparkGauge = (root) => root?.querySelector?.('[data-kitbar="ikons"]') ?? n
  * commits (`data-commit`: `form:<key>`, `spark:<ikon>`, `noop` for the one
  * already in hand); every other row carries its pick (`data-pick`). On the
  * forms drawer the slab shows the selection as a hairline ghost. `onSel`
- * keeps the host's copy, `sound("notch")` is a row passing. Nothing here
+ * keeps the host's copy, `sound("reaper-notch")` is a row passing. Nothing here
  * changes the character.
  */
 export function bindKitList(root, { onSel = null, sound = null } = {}) {
@@ -717,12 +717,12 @@ export function bindKitList(root, { onSel = null, sound = null } = {}) {
     at = i;
     const key = rows[i].dataset.row, verb = rows[i].dataset.commit, off = verb === "noop" || rows[i].getAttribute("aria-disabled") === "true";
     rows.forEach((r, j) => { r.classList.toggle("is-sel", j === i); r.setAttribute("aria-selected", String(j === i)); r.dataset.kit = j === i ? r.dataset.commit : r.dataset.pick; });
-    for (const el of panel.querySelectorAll(".gph-fline.is-next")) el.classList.toggle("is-sel", el.dataset.line === key);
-    for (const el of panel.querySelectorAll(".gph-fto")) el.classList.toggle("is-sel", el.dataset.to === key && key !== panel.dataset.now);
+    for (const el of panel.querySelectorAll(".gph-rfline.is-next")) el.classList.toggle("is-sel", el.dataset.line === key);
+    for (const el of panel.querySelectorAll(".gph-rfto")) el.classList.toggle("is-sel", el.dataset.to === key && key !== panel.dataset.now);
     panel.dataset.sel = key;
     if (press) { press.dataset.kit = verb; if (off) press.setAttribute("aria-disabled", "true"); else press.removeAttribute("aria-disabled"); }
     rows[i].scrollIntoView?.({ block: "nearest" });
-    sound?.("notch");
+    sound?.("reaper-notch");
     onSel?.(key);
   };
   const step = (dir) => { if (!locked() && rows.length > 1) select(Math.max(0, Math.min(rows.length - 1, at + dir))); };
@@ -799,7 +799,7 @@ export function kitHero(root, model, { anchor = null, burst = null, delay = 0 } 
   const kind = model && HERO_KINDS[model.kind];
   if (!root || !kind || !anchor?.isConnected) return 0;
   const ms = token(root, kind.length, kind.fallback);
-  for (const old of root.querySelectorAll(":scope > .gph-hero")) old.remove();
+  for (const old of root.querySelectorAll(":scope > .gph-rhero")) old.remove();
   const tpl = document.createElement("template");
   tpl.innerHTML = heroMarkup(model);
   const el = tpl.content.firstElementChild;
@@ -816,7 +816,7 @@ export function kitHero(root, model, { anchor = null, burst = null, delay = 0 } 
   root.append(el);
   /* the slab stays on screen: a beat whose anchor sits near an edge slides
      inwards (layout boxes, so the stamp's scale is not measured) */
-  const g = el.querySelector(".gph-hgrp");
+  const g = el.querySelector(".gph-rhgrp");
   if (g) {
     const left = box.left / z + x + g.offsetLeft, right = left + g.offsetWidth, w = innerWidth / z, pad = 12;
     const dx = left < pad ? pad - left : right > w - pad ? Math.max(pad - left, w - pad - right) : 0;
