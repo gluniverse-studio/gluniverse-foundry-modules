@@ -172,6 +172,56 @@ export function bandOf(stage, over = null) {
     px: { top: cy - height / 2, height, centreY: cy, floorLeft: left, floorRight: right, floorTop: cy - halfD, floorBottom: cy + halfD, unit: stage.U },
   };
 }
+/**
+ * Two dice of a recorded six-dice throw (the centre pair), re-measured as a
+ * throw of their own: the frames, start motion, ends and first touches.
+ */
+export function pairOf(sim, ks = [2, 3]) {
+  const pick = (a) => ks.map((k) => a[k]);
+  const hits = pick(sim.hits), firsts = hits.filter((t) => t >= 0), hit0 = firsts.length ? Math.min(...firsts) : -1;
+  return { ...sim, frames: sim.frames.map(pick), ups: pick(sim.ups), v0: pick(sim.v0), w0: pick(sim.w0), hits, hit0, hold: hit0 < 0 ? 0 : sim.hold, play: sim.dur + (hit0 < 0 ? 0 : sim.hold) };
+}
+
+/**
+ * A Complication's Severity: two dice that belong to no Socket come out of the
+ * dark above the band, growing, already tumbling, and are thrown onto it.
+ * `sim` is a two-dice throw (`pairOf`), `values` the 2d6. t = 0 is when they
+ * first show; the throw proper starts at `T2`.
+ */
+export function makePair(stage, sim, values, { inT = TIMING.severityIn } = {}) {
+  for (const d of stage.pair) d.dispose();
+  const dice = (stage.pair = values.map((v) => new Die(stage, { value: v, look: "normal" })));
+  for (const d of dice) { d.loose = true; d.busy = true; d.show(false); }
+  const T2 = inT, fixes = sim.ups.map((axis, k) => faceFix(values[k], axis));
+  const rest = sim.frames[sim.n - 1].map((f, k) => ({ p: f.p.clone(), q: f.q.clone().multiply(fixes[k]) }));
+  const pose = (k, t) => {
+    if (t >= T2) {
+      const f = Math.min(sim.n - 1, warp(t - T2, sim.hit0, sim.hold) * SIM_HZ), i = Math.floor(f), j = Math.min(sim.n - 1, i + 1), u = f - i, a = sim.frames[i][k], b = sim.frames[j][k];
+      const p = a.p.clone().lerp(b.p, u), q = a.q.clone().slerp(b.q, u).multiply(fixes[k]);
+      return { p, q, size: 1, k: 1 + 0.045 * Math.min(8, Math.max(0, p.y - 0.5)) };
+    }
+    // before the throw: its first frame run backwards (higher, further back), speed and spin already matched
+    const tb = t - T2, f0 = sim.frames[0][k], wv = sim.w0[k], wl = wv.length();
+    const p = f0.p.clone().addScaledVector(sim.v0[k], tb * 1.6);
+    const q = new Quaternion().setFromAxisAngle(wv.clone().multiplyScalar(1 / (wl || 1)), wl * tb).multiply(f0.q).multiply(fixes[k]);
+    const g = cubicOut(c01(t / T2));
+    return { p, q, size: 0.25 + 0.75 * g, k: 1 + 0.045 * Math.min(8, Math.max(0, p.y - 0.5)) };
+  };
+  return {
+    sim, values, T2, play: sim.play, restT: T2 + sim.play, scripted: !!sim.scripted,
+    apply: (t) => dice.forEach((d, k) => { d.show(t >= 0); if (t >= 0) { const o = pose(k, t); d.place(o.p, o.q, o.size, o.k); } }),
+    settle: () => dice.forEach((d, k) => d.place(rest[k].p, rest[k].q, 1, 1)),
+    /**
+     * The 2d6 is not the clock's dice: red on a die means a 1 came up, so these never light.
+     * Only a Severe result reddens the band under them.
+     */
+    result: (red) => stage.setUnderRed(!!red),
+    exit: (u) => dice.forEach((d, k) => { const e = cubicIn(c01(u * 1.6 - k * 0.12)); d.place(rest[k].p, rest[k].q, 1, Math.max(1e-4, 1 - e)); if (e >= 1) d.show(false); }),
+    done: () => { for (const d of dice) d.dispose(); if (stage.pair === dice) stage.pair = []; stage.setUnderRed(false); },
+    points: () => rest.map((r) => stage.screenOf(r.p)),
+  };
+}
+
 /** Where and when (on the throw's own clock, hitstop included) each die first touches the band. */
 export function throwHits(stage, sim) {
   let taken = false; // two dice can touch on one frame: one of them takes the hitstop, or the band is shaken twice

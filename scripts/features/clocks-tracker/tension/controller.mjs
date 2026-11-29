@@ -22,6 +22,17 @@
  * Under Angry's secret roll the throw is seen everywhere and the faces only by
  * the GM: the world setting carries no rolled face, a sealed roll goes to
  * everyone else, and GMs get the faces in their own copy of the batch.
+ *
+ * A COMPLICATION'S SEVERITY is a roll of its own: 2d6 on the region's
+ * hostility (`M.severityFor`), thrown on screen as a `severity` beat once the
+ * dice that brought it are at rest. `tension.severityRoll` says who throws it:
+ * auto (the active GM's client, at once), gm or player (by hand: the
+ * Complication waits in `state.pending` and the HUD offers the press). The
+ * faces still come from a Foundry `Roll` on the active GM's client; a player
+ * the GM picked only asks for it, and is the one non-GM whose message this
+ * channel honours (`meta.attested` must be that player). Under the secret roll
+ * nobody else knows a Complication came, so it is rolled at once and only the
+ * GMs who see the truth see it thrown.
  */
 
 import { SUITE_ID } from "../../../core/const.mjs";
@@ -36,7 +47,7 @@ import {
 import * as M from "./model.mjs";
 import * as Store from "./store.mjs";
 import { playBeat, rendererDrawsDice } from "./renderer.mjs";
-import { chatCardHtml } from "./chat-card.mjs";
+import { chatCardHtml, severityCardHtml } from "./chat-card.mjs";
 
 const L = (k, d) => (d ? game.i18n.format(k, d) : game.i18n.localize(k));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -106,6 +117,8 @@ export const Tension = {
     for (const h of ["createSetting", "updateSetting"]) Hooks.on(h, (setting) => this._onSetting(setting));
     for (const h of ["createCombat", "updateCombat", "deleteCombat", "combatStart", "canvasReady"]) Hooks.on(h, () => this._checkLock());
     Hooks.on("updateScene", (scene, changes) => this._onScene(scene, changes));
+    // the GM's pick list for a hand-rolled Severity is the players online now
+    Hooks.on("userConnected", () => this._emit());
     if (Store.isActiveGM()) this._truth = Store.readState();
     this._emit();
   },
@@ -151,6 +164,54 @@ export const Tension = {
   },
 
   async risky({ dangerous = false } = {}) { return this._call("risky", { dangerous }); },
+
+  /** Roll the waiting Complication's Severity: a GM, or the player the GM asked. */
+  async rollSeverity() {
+    const p = (this._truth ?? this.shown)?.pending;
+    if (!p) return;
+    if (game.user?.isGM) return this._call("severity", { id: p.id });
+    if (p.mode !== "player" || p.roller !== game.user?.id) return;
+    emitSocket(TENSION_SOCKET, { type: "severityAsk", id: p.id }, { recipients: [game.users.activeGM?.id].filter(Boolean) });
+  },
+
+  /** Stand a waiting Complication down unrolled: the GM narrates it, or it was a misclick (GM only). */
+  async dismissSeverity() {
+    const p = (this._truth ?? this.shown)?.pending;
+    if (!p || !game.user?.isGM) return;
+    return this._call("dismiss", { id: p.id });
+  },
+
+  /** Hand the waiting Severity roll to a player (GM only; "" takes it back). */
+  async askPlayer(userId) {
+    const p = (this._truth ?? this.shown)?.pending;
+    if (!p || !game.user?.isGM) return;
+    return this._call("ask", { id: p.id, user: String(userId ?? "") });
+  },
+
+  /**
+   * What the waiting Complication says to this viewer, or null when nothing
+   * waits (or the clock is hidden here). Text is localized; `actions` are what
+   * this viewer may press, `players` the GM's pick list.
+   */
+  pendingPrompt() {
+    const p = this.shown?.pending;
+    if (!this.running || !p || this.hiddenHere()) return null;
+    const truth = seesTruth();
+    const name = (id) => game.users?.get(id)?.name ?? "";
+    const eyebrow = L("GLTN.pending.eyebrow", { call: L(`GLTN.call.${p.call}`) });
+    const base = { id: p.id, eyebrow, text: L("GLTN.pending.text"), sub: "", actions: [], players: null, roller: p.roller };
+    if (game.user?.isGM) {
+      // the stream login holds GM rights but is watched: it reads the table's line, never the controls
+      if (!truth) return { ...base, sub: p.roller ? L("GLTN.pending.by", { name: name(p.roller) }) : "" };
+      const actions = [{ id: "roll", label: L(p.mode === "player" ? "GLTN.pending.rollMine" : "GLTN.pending.roll") }, { id: "dismiss", label: L("GLTN.pending.dismiss") }];
+      if (p.mode !== "player") return { ...base, actions };
+      const players = (game.users ?? []).filter((u) => u.active && !u.isGM).map((u) => ({ id: u.id, name: u.name, on: u.id === p.roller }));
+      if (players.length) actions.unshift({ id: "ask", label: L(p.roller ? "GLTN.pending.askOther" : "GLTN.pending.ask") });
+      return { ...base, sub: p.roller ? L("GLTN.pending.waiting", { name: name(p.roller) }) : L(players.length ? "GLTN.pending.pick" : "GLTN.pending.noPlayers"), actions, players };
+    }
+    if (p.mode === "player" && p.roller === game.user?.id) return { ...base, text: L("GLTN.pending.yours"), actions: [{ id: "roll", label: L("GLTN.pending.roll") }] };
+    return { ...base, sub: p.roller ? L("GLTN.pending.by", { name: name(p.roller) }) : L("GLTN.pending.gm") };
+  },
   async takeBack() { return this._call("takeback", {}); },
 
   /** Make `clock` Active; leaving a seated Hourly Clock asks Clear now / Let it go. */
@@ -201,6 +262,28 @@ export const Tension = {
       // The rewind reaches updateWorldTime as a backwards advance, which seats nothing.
       await game.time.advance(-tb.rewind);
       return;
+    }
+    if (action === "severity") {
+      const p = st.pending;
+      if (!p || p.id !== args.id) return;
+      return this._severity(p, args.by ?? game.user.id);
+    }
+    if (action === "dismiss") {
+      const p = st.pending;
+      if (!p || p.id !== args.id) return;
+      const next = M.cloneState(st);
+      next.pending = null;
+      return this._commit(next, [{ type: "pending", pending: null }]);
+    }
+    if (action === "ask") {
+      const p = st.pending;
+      if (!p || p.id !== args.id || p.mode !== "player") return;
+      const u = args.user ? game.users?.get(args.user) : null;
+      const roller = u && !u.isGM ? u.id : "";
+      if (roller === p.roller) return;
+      const next = M.cloneState(st);
+      next.pending = { ...p, roller };
+      return this._commit(next, [{ type: "pending", pending: next.pending }]);
     }
     if (action === "switch") {
       // A scene activation answers to the scene it opens, checked when the switch runs (the
@@ -263,7 +346,8 @@ export const Tension = {
       (secret && !seesTruth(u) ? sealedIds : truthIds).push(u.id);
     }
     const open = { type: "batch", seq: state.seq, events, state, faces: secret ? gmFaces : null };
-    const sealed = { type: "batch", seq: state.seq, events: events.map((e) => (e.roll ? { ...e, roll: M.sealRoll(e.roll) } : e)), state, faces: null };
+    // a sealed viewer is never told a Severity was thrown: under the secret roll it does not know a Complication came
+    const sealed = { type: "batch", seq: state.seq, events: events.filter((e) => e.type !== "severity").map((e) => (e.roll ? { ...e, roll: M.sealRoll(e.roll) } : e)), state, faces: null };
     if (truthIds.length) emitSocket(TENSION_SOCKET, open, { recipients: truthIds });
     if (sealedIds.length) emitSocket(TENSION_SOCKET, sealed, { recipients: sealedIds });
     // Played here before the write lands, so the setting arriving back is
@@ -273,7 +357,46 @@ export const Tension = {
     await Store.writeState(state);
     // The chat line waits for the dice to settle on the GM's own screen.
     if (rolls.length) played.then(() => this._announce(rolls, secret)).catch((e) => console.warn("Tension Clock | chat line failed", e));
+    const sev = events.find((e) => e.type === "severity")?.sev;
+    if (sev) played.then(() => this._announceSeverity(sev, secret)).catch((e) => console.warn("Tension Clock | the Severity card failed", e));
+    // One throw brings one Complication, however many 1s: its Severity follows the dice.
+    const brought = rolls.filter((r) => r.complication).at(-1);
+    if (brought) played.then(() => this._complicate(brought, canvas?.scene?.id ?? "", secret)).catch((e) => console.error("Tension Clock |", e));
     return played;
+  },
+
+  /**
+   * A Complication came: roll its Severity now (auto, and always under the
+   * secret roll), or leave it waiting for a hand on the HUD.
+   */
+  _complicate(roll, scene, secret) {
+    if (!Store.isActiveGM()) return;
+    const mode = secret ? "auto" : Store.severityMode();
+    const p = { id: newId(), roll: roll.id ?? "", call: roll.call, clock: roll.clock, scene, mode, roller: "" };
+    return this._op(async () => {
+      const st = this._truth ?? Store.readState();
+      // a Complication still waiting when the next one comes is thrown first, by the GM
+      if (st.pending) await this._severity(st.pending, game.user.id);
+      if (mode === "auto") return this._severity(p, game.user.id);
+      const next = M.cloneState(this._truth ?? Store.readState());
+      next.pending = M.normalizePending(p);
+      return this._commit(next, [{ type: "pending", pending: next.pending }]);
+    });
+  },
+
+  /** Throw a Complication's Severity (active GM, inside `_op`): 2d6 on the scene's hostility, then its table. */
+  async _severity(p, by) {
+    const scene = p.scene ? game.scenes?.get(p.scene) ?? null : null;
+    const faces = await rollFaces(2);
+    const out = M.severityFor(faces[0] + faces[1], Store.hostilityFor(scene), { dangerous: p.call === "dangerous" });
+    const draw = await drawComplication(out.severity, scene);
+    const sev = M.normalizeSeverityRoll({ id: newId(), roll: p.roll, call: p.call, clock: p.clock, by, faces, hostility: out.hostility, draw });
+    const st = this._truth ?? Store.readState();
+    const next = M.cloneState(st);
+    if (next.pending?.id === p.id) next.pending = null;
+    const events = [{ type: "severity", sev, scene: p.scene }];
+    if (st.pending?.id === p.id) events.unshift({ type: "pending", pending: null });
+    return this._commit(next, events);
   },
 
   /* ------------------------------- playback ------------------------------ */
@@ -302,7 +425,8 @@ export const Tension = {
     const after = M.applyEvent(this.shown ?? M.emptyState(), evt);
     // A clock empties AFTER its dice have been lifted out; every other beat
     // shows its result while it plays.
-    if (evt.type !== "cleared") this.shown = after;
+    // the Active Clock changes face inside its own beat (`swap`), so the old face can turn out first.
+    if (evt.type !== "cleared" && evt.type !== "clock") this.shown = after;
     switch (evt.type) {
       case "seat": {
         const p = { clock: evt.clock, socket: evt.socket, face: evt.face ?? null, heavy: !!evt.heavy };
@@ -319,7 +443,7 @@ export const Tension = {
         const p = {
           id: r.id ?? "", kind: r.kind, call: r.call, clock: r.clock ?? evt.clock, count: r.count,
           faces: r.faces ?? null, ones: r.ones ?? null, complication: r.complication ?? null,
-          severity: r.severity ?? null, sealed: !!r.sealed, truth: seesTruth()
+          sealed: !!r.sealed, truth: seesTruth()
         };
         if (batch.faces?.[p.clock] && p.kind !== "single" && !p.faces) p.faces = [...batch.faces[p.clock]];
         if (batch.faces && r.kind !== "single") this.secretFaces[p.clock] = [...(p.faces ?? [])];
@@ -346,8 +470,32 @@ export const Tension = {
         break;
       }
       case "clock": {
-        Hooks.callAll(TENSION_HOOKS.clock, { active: evt.clock });
+        const from = this.shown?.active ?? null;
+        let swapped = false;
+        const swap = () => {
+          if (swapped) return;
+          swapped = true;
+          this.shown = after;
+          Hooks.callAll(TENSION_HOOKS.clock, { active: evt.clock });
+          this._emit();
+        };
+        if (from && from !== after.active) await playBeat("clock", { from, to: after.active, swap }, this._freshCtx(ctx));
+        swap();   // a renderer that never called it, or no change of face
+        break;
+      }
+      case "pending": {
+        // the state the batch ends on carries it; drawn now so the HUD's prompt comes and goes with its beat
+        if (this.shown) this.shown = { ...this.shown, pending: M.normalizePending(evt.pending) };
+        Hooks.callAll(TENSION_HOOKS.pending, { pending: this.shown?.pending ?? null });
         this._emit();
+        break;
+      }
+      case "severity": {
+        const sev = M.normalizeSeverityRoll(evt.sev);
+        if (!sev) break;
+        const p = { ...sev, truth: seesTruth() };
+        Hooks.callAll(TENSION_HOOKS.severity, p);
+        await playBeat("severity", p, this._freshCtx(ctx));
         break;
       }
       default: break;
@@ -361,13 +509,24 @@ export const Tension = {
 
   _onSocket(payload, meta) {
     if (!this.running || !payload || typeof payload !== "object") return;
-    // Nothing on this channel is honoured unless the server attests a GM sent it.
+    // The one player message honoured: the player the GM asked to roll a waiting Severity, as the server attests.
+    if (payload.type === "severityAsk") {
+      if (!Store.isActiveGM()) return;
+      const by = typeof meta?.attested === "string" ? meta.attested : "";
+      return this._op(() => {
+        const p = (this._truth ?? Store.readState()).pending;
+        if (!by || !p || p.id !== payload.id || p.mode !== "player" || p.roller !== by) return;
+        return this._run("severity", { id: p.id, by });
+      });
+    }
+    // Nothing else on this channel is honoured unless the server attests a GM sent it.
     if (!M.attestedGM(meta, game.users)) return;
     if (payload.type === "batch") return this._enqueue(payload);
     if (payload.type === "gmline" && seesTruth() && Array.isArray(payload.rolls)) return this._gmLines(payload.rolls, payload.scene);
+    if (payload.type === "sevline" && seesTruth() && payload.sev) return this._severityCard(M.normalizeSeverityRoll(payload.sev), true);
     if (payload.type === "intent" && Store.isActiveGM()) {
       const { action, args } = payload;
-      if (["risky", "takeback", "switch"].includes(action)) return this._op(() => this._run(action, args ?? {}));
+      if (["risky", "takeback", "switch", "severity", "ask", "dismiss"].includes(action)) return this._op(() => this._run(action, args ?? {}));
     }
   },
 
@@ -437,35 +596,59 @@ export const Tension = {
         speaker, flags: flags(r.kind),
         content: chatCardHtml({
           call: r.call, clock: r.clock, count: r.count, faces: secret ? null : r.faces, sealed: secret,
-          complication: r.complication, severity: r.severity, single: r.kind === "single"
+          complication: r.complication, single: r.kind === "single"
         }, L)
       });
     }
-    // The GM's own lines. The stream login never authors one (an author always sees its own
+    // Under the secret roll the GMs get the faces in a line of their own. The stream login never authors one (an author always sees its own
     // whisper): when it is the active GM it hands them to one GM who sees the truth.
-    const lines = rolls.filter((r) => r.complication || secret);
+    const lines = secret ? rolls : [];
     if (!lines.length) return;
     if (seesTruth()) return this._gmLines(lines, canvas?.scene?.id);
     const to = game.users.find((u) => u.active && seesTruth(u));
     if (to) emitSocket(TENSION_SOCKET, { type: "gmline", rolls: lines, scene: canvas?.scene?.id ?? null }, { recipients: [to.id] });
   },
 
-  /** Whisper the faces, the Severity and the table's answer to every GM who sees the truth. */
+  /**
+   * A Severity's card: public on an open roll (every screen saw it thrown), else
+   * whispered to the GMs who see the truth. The stream login never authors a
+   * whisper: it hands the card to one GM who does.
+   */
+  async _announceSeverity(sev, secret) {
+    if (!Store.isActiveGM() || !sev || !Store.chatLineOn()) return;
+    if (!secret) return this._severityCard(sev, false);
+    if (seesTruth()) return this._severityCard(sev, true);
+    const to = game.users.find((u) => u.active && seesTruth(u));
+    if (to) emitSocket(TENSION_SOCKET, { type: "sevline", sev }, { recipients: [to.id] });
+  },
+
+  async _severityCard(sev, whisper) {
+    if (!sev) return;
+    const gms = whisper ? game.users.filter((u) => seesTruth(u)).map((u) => u.id) : null;
+    // an empty whisper is a public message
+    if (whisper && !gms.length) return;
+    const by = sev.by ? game.users?.get(sev.by) : null;
+    await ChatMessage.create({
+      speaker: { alias: L("GLTN.name") }, ...(whisper ? { whisper: gms } : {}),
+      flags: { [SUITE_ID]: { [TN_CHAT_FLAG]: { line: true, kind: whisper ? "severity-gm" : "severity" } } },
+      content: severityCardHtml({ ...sev, gm: whisper, byName: by && !by.isGM ? by.name : "" }, L)
+    });
+  },
+
+  /** Whisper the faces of a secret roll to every GM who sees the truth. */
   async _gmLines(rolls, sceneId) {
     const gms = game.users.filter((u) => seesTruth(u)).map((u) => u.id);
     // An empty whisper is a public message: with no GM to tell, the faces stay unposted.
     if (!gms.length) return;
-    // Only the scene the roll was made on; none resolves → the world's tables.
-    const scene = sceneId ? game.scenes?.get(sceneId) ?? null : null;
+    void sceneId;
     const speaker = { alias: L("GLTN.name") };
     const flags = (kind) => ({ [SUITE_ID]: { [TN_CHAT_FLAG]: { line: true, kind } } });
     for (const r of rolls) {
-      const result = r.complication ? await drawComplication(r.severity, scene) : null;
       await ChatMessage.create({
         speaker, whisper: gms, flags: flags(`${r.kind}-gm`),
         content: chatCardHtml({
           gm: true, call: r.call, clock: r.clock, count: r.count, faces: r.faces,
-          complication: r.complication, severity: r.severity, single: r.kind === "single", result
+          complication: r.complication, single: r.kind === "single"
         }, L)
       });
     }
@@ -502,23 +685,28 @@ async function rollFaces(n) {
   return roll.dice.flatMap((d) => d.results.map((r) => r.result));
 }
 
-/** Draw the Severity's RollTable (the scene's, else the world's) and return its text, or "" with none linked. */
+/**
+ * Draw the Severity's RollTable (the scene's, else the world's): { table, name,
+ * desc } (desc is the result's own markup, for the card only), or null with
+ * none linked.
+ */
 async function drawComplication(severity, scene) {
-  if (!SEVERITIES.includes(severity)) return "";
+  if (!SEVERITIES.includes(severity)) return null;
   const uuid = Store.tableFor(severity, scene);
-  if (!uuid) return "";
+  if (!uuid) return null;
   try {
     const table = await fromUuid(uuid);
-    if (!(table instanceof RollTable)) return "";
+    if (!(table instanceof RollTable)) return null;
     const draw = await table.draw({ displayChat: false });
-    const parts = (draw?.results ?? []).map((r) => {
-      const name = r.name || r.text || "";
-      const desc = r.description || "";
-      return `<span class="gltn-card-table">${escapeHTML(table.name)}</span><b class="gltn-card-draw">${escapeHTML(name)}</b>${desc ? `<div class="gltn-card-desc">${desc}</div>` : ""}`;
-    });
-    return parts.join("");
+    const results = draw?.results ?? [];
+    if (!results.length) return null;
+    return {
+      table: table.name ?? "",
+      name: results.map((r) => r.name || r.text || "").filter(Boolean).join(" · "),
+      desc: results.map((r) => r.description || "").filter(Boolean).join("")
+    };
   } catch (e) {
     console.warn("Tension Clock | the Complication table could not be drawn", e);
-    return "";
+    return null;
   }
 }

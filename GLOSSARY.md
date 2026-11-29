@@ -76,7 +76,9 @@ action that caused the roll.
 _Avoid_: encounter, event, trigger
 
 **Severity**:
-How bad a Complication is: Trivial, Minor, Moderate or Major.
+How bad a Complication is: Trivial, Minor, Moderate or Severe (stored as `major`). Rolled
+on 2d6 against the region's **Hostility** (Not so hostile, Normal, Highly hostile), Angry's
+Basic Adventure Complication Table; a Dangerous action takes the next band up.
 _Avoid_: tier, level
 
 ## Chat Cards

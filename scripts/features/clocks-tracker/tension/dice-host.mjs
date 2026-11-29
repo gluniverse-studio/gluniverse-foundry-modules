@@ -89,8 +89,10 @@ export class TensionDiceHost {
       roll: (p) => this._roll(p),
       clear: (evt) => this._clear(evt),
       takeback: (evt) => this._takeback(evt),
+      severity: (p) => this._severity(p),
       lock: (locked) => this._lock(locked)
     });
+    this.sev = null;             // the Severity being thrown
   }
 
   /** Whether the 3D dice are drawing the beats now. */
@@ -217,10 +219,33 @@ export class TensionDiceHost {
     if (!view) return;
     this._setLook(view.locked);
     if (this.port.playing() || this.stage.busy) return;
+    this._reseat(view);
+  }
+
+  /** Put the view's seated dice on the dial, at rest, if they differ. */
+  _reseat(view) {
     const want = view.sockets.map((s) => (s.state === "seated" ? (s.face ?? 0) : null));
     const have = this.stage.values();
     if (want.every((v, k) => v === (have[k] ?? null))) return;
     this._quietly(() => this.stage.setSeated(want));
+  }
+
+  /**
+   * The Active Clock is changing face: the seated dice fade out (`on`), or are
+   * seated on the new face while unseen and fade back in. Resolves when done.
+   */
+  veil(on, ms, easing) {
+    const el = this.stage?.element;
+    if (!el || !this.live || this.port.off()) return Promise.resolve();
+    if (!on) {
+      this.layout();
+      const view = this.port.view();
+      if (view && !this.stage.busy) this._reseat(view);
+    }
+    this._veil?.cancel();
+    const a = el.animate([{ opacity: on ? 1 : 0 }, { opacity: on ? 0 : 1 }], { duration: Math.max(0, ms), easing, fill: "forwards" });
+    this._veil = a;
+    return a.finished.then(() => { if (!on && this._veil === a) { a.cancel(); this._veil = null; } }, () => {});
   }
 
   _setLook(locked) {
@@ -270,6 +295,24 @@ export class TensionDiceHost {
     }
   }
 
+  /**
+   * A Complication's Severity: two dice that are no Socket's thrown onto the
+   * band, the Severity slammed into its call-out when they rest.
+   */
+  async _severity(p) {
+    if (this.port.off()) return;
+    this.layout();
+    this.sev = p;
+    const move = this.stage.severity(p.faces ?? [], { hold: this.port.severityHold(p), red: p.severity === "major" });
+    const r = await move.settled;
+    if (r?.skipped || (r?.interrupted && !Array.isArray(r?.faces))) {
+      // the dice could not throw (no geometry, torn down): the Severity is still called, in the HUD's own time
+      this.sev = null;
+      this.port.overlay()?.resetBand();
+      await this.port.showSeverity(p);
+    }
+  }
+
   /** A Risky roll hops the seated dice: make sure the stage holds them (a batch this client half missed). */
   _ensureSeated(count) {
     if (this.stage.busy) return;
@@ -285,6 +328,7 @@ export class TensionDiceHost {
       // the Clearing's dice are on the band: the clock empties as they leave
       await this._gate;
       this._gate = null;
+      await this.port.drain?.();
       this.port.fx({ hold: null, full: false, drained: false, flash: false }, false);
       return;
     }
@@ -295,6 +339,7 @@ export class TensionDiceHost {
     for (let k = SOCKETS - 1; k >= 0; k--) if (have[k] != null) last = this.stage.unseat(k);
     if (last) await last;
     this.letGo = false;
+    await this.port.drain?.();
     this.port.fx({ hold: null }, false);
   }
 
@@ -328,6 +373,10 @@ export class TensionDiceHost {
     if (roll) this.cur = this.rolls.shift() ?? null;
     if (this.muted || this._flushed("lift")) return;
     const s = p.schedule;
+    if (p.action === ACTIONS.SEVERITY) {
+      this.port.overlay()?.severityIn({ band: this.stage.band(), call: this.port.severityCall(null), ghost: this.port.severityGhost(), ms: s.settled ?? 0 });
+      return;
+    }
     // the fill's swell ends on the throw; with no motion there is no throw to meet
     if (p.action === ACTIONS.CLEARING && s.throw > 0) TensionSound.play("fill", { at: s.throw });
     else if (roll && p.action !== ACTIONS.CLEARING && s.settled > 0) TensionSound.play("roll");
@@ -341,6 +390,8 @@ export class TensionDiceHost {
     // contact: the die is seated, the clock takes its heat, and for the hitstop its segment and Socket are struck paper
     this.port.fx({ hold: null, hit: struck ? c.index : -1, strike: struck && !!c.heavy });
     if (quiet) return;
+    // the heat floods its stretch out of the Socket once the hitstop lets go
+    if (struck) this.port.pour?.(c.index, c.hold);
     TensionSound.play(c.heavy ? "seatHeavy" : "seat");
     if (!struck) return;
     if (c.heavy) this._after(HOST_TIMING.strike * this.port.motion(), () => { if (this._hit === tok) this.port.fx({ strike: false }); });
@@ -368,11 +419,20 @@ export class TensionDiceHost {
   _onThrow() {
     if (this.muted || this._flushed("throw")) return;
     const s = this.plan?.schedule ?? {}, k = this.port.motion();
+    if (this.plan?.action === ACTIONS.SEVERITY) { TensionSound.play("roll"); return; }
     this.port.overlay()?.clearingThrow((s.settled ?? 0) - (s.throw ?? 0) - 200 * k);
     if (s.throw > 0) TensionSound.play("throw");
   }
 
   _onSettled(r) {
+    if (r?.action === ACTIONS.SEVERITY) {
+      const sev = this.sev;
+      if (this.muted || !sev) return;
+      if (this._flushed("settled")) { this.port.overlay()?.resetBand(); this.port.showSeverity(sev); return; }
+      this.port.overlay()?.severityResult(this.port.severityCall(sev));
+      TensionSound.play("omen");
+      return;
+    }
     const p = this.cur;
     if (this.muted || !p) return;
     const ov = this.port.overlay();
@@ -392,6 +452,14 @@ export class TensionDiceHost {
 
   _onExit(e) {
     const ov = this.port.overlay();
+    if (e.action === ACTIONS.SEVERITY) {
+      const sev = this.sev;
+      this.sev = null;
+      if (!this.muted) ov?.clearingExit(); else ov?.resetBand();
+      // the answer stays under the HUD after the band has gone
+      if (sev && !this.muted) this.port.severityAfter(sev);
+      return;
+    }
     if (e.action === ACTIONS.CLEARING) {
       if (!this.muted) ov?.clearingExit();
       const open = this._openGate;

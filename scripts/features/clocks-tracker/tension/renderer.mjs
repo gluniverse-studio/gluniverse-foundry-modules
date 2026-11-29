@@ -13,6 +13,8 @@
  *     roll(roll, ctx)   → Promise,     // resolves when the dice are at rest
  *     clear(evt, ctx)   → Promise?,    // { clock } the clock empties
  *     takeback(evt, ctx)→ Promise?,    // { clock, socket }
+ *     clock(evt, ctx)   → Promise?,    // { from, to, swap() } the Active Clock changes face;
+ *                                      // swap() puts the new face on (the controller calls it after, if not)
  *     lock(locked, ctx) → void
  *   })
  *

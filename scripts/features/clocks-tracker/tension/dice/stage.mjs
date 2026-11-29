@@ -99,6 +99,7 @@ export class DiceStage {
     this.gl = null;                 // { renderer, canvas, scene, cam, key, ground, glows, look } while a context lives
     this.dice = [];                 // by Socket; holes are null
     this.extra = null;              // the single die of an empty clock
+    this.pair = [];                 // a Complication's Severity: two dice that belong to no Socket
     this.sockets = []; this.hub = null;
     this.W = 1920; this.H = 1080; this.U = UNIT_PX; this.ratio = 1;
     this.punch = { s: 1, dx: 0, dy: 0, x: 0, z: 0 }; this.shx = 0; this.shy = 0;
@@ -150,7 +151,7 @@ export class DiceStage {
       if (!gl.renderer.getContext().isContextLost()) gl.renderer.forceContextLoss();   // give the slot back now, not at garbage collection
     } catch { /* already gone */ }
   }
-  all() { return [...this.dice.filter(Boolean), ...(this.extra ? [this.extra] : [])]; }
+  all() { return [...this.dice.filter(Boolean), ...(this.extra ? [this.extra] : []), ...this.pair]; }
 
   /* ── the screen ── */
   /** W, H: the viewport (CSS px). ratio: buffer pixels per CSS px. */
@@ -210,6 +211,8 @@ export class DiceStage {
   setSeated(values, look = "normal") {
     for (const d of this.dice) d?.dispose();
     this.extra?.dispose(); this.extra = null;
+    for (const d of this.pair) d.dispose();
+    this.pair = [];
     this.dice = [];
     values.slice(0, SOCKETS).forEach((v, k) => { if (Number.isInteger(v) && v >= 0 && v <= 6) this.dice[k] = new Die(this, { k, value: v, look }); });
     this.restAll();

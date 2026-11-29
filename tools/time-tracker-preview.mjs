@@ -23,8 +23,13 @@
  *   &play=seat       play a beat through the real playback, on the 3D Tension
  *                    Dice the HUD loads: seat (Time Passes), risky, single
  *                    (Risky on an empty clock), clearing (the sixth die and its
- *                    Clearing), takeback, letgo; &ones=1 forces a 1; &delay=2500
- *                    waits for the dice to load (earlier, the 2D dice play it)
+ *                    Clearing), takeback, letgo, severity (a Complication's 2d6:
+ *                    &faces=3,5 &host=low|normal|high &dangerous=1 &draw=0),
+ *                    clock (the Active Clock changes face, from &face to the other);
+ *                    &ones=1 forces a 1; &delay=2500 waits for the dice to load
+ *                    (earlier, the 2D dice play it)
+ *   &pending=gm      a Complication waits for its Severity: gm, or player
+ *                    (&roller=p1 the player asked; with &gm=0 that player sees the press)
  *   &nogl=1          no WebGL context can be had: the 2D dice and their beats
  *   &lose=4000       lose the dice's WebGL context this many ms in (it is rebuilt)
  *   &volume=0        this client's sound volume (0.6); plays are listed in
@@ -227,8 +232,9 @@ try {
       locked: false, interface: {},
       async play(src, o = {}) { window.__sounds.push({ file: src.split("/").pop(), t: Math.round(performance.now()), volume: o.volume, delay: +(o.delay ?? 0).toFixed(3), offset: +(o.offset ?? 0).toFixed(3) }); return { stop() {} }; }
     },
-    user: { id: "u1", isGM, name: "GM" },
-    users: Object.assign([{ id: "u1", isGM: true, active: true }], { activeGM: { id: "u1" } }),
+    user: isGM ? { id: "u1", isGM, name: "GM" } : { id: "p1", isGM: false, name: "Ana" },
+    users: Object.assign([{ id: "u1", isGM: true, active: true, name: "GM" }, { id: "p1", isGM: false, active: true, name: "Ana" }, { id: "p2", isGM: false, active: true, name: "Bram" }],
+      { activeGM: { id: "u1" }, get(id) { return this.find((u) => u.id === id); } }),
     settings: {
       get(_id, k) { if (values.has(k)) return values.get(k); throw new Error("unset " + k); },
       async set(_id, k, v) { values.set(k, v); return v; },
@@ -285,6 +291,7 @@ try {
   const seatedN = Math.max(0, Math.min(5, Number(q.get("n") ?? (face === "hourly" ? 3 : 0))));
   let tst = TM.emptyState(time.worldTime, face);
   if (face === "hourly") tst = { ...tst, hourly: { faces: [4, 2, 6, 3, 5].slice(0, seatedN), start: time.worldTime - seatedN * 600 - 120 } };
+  if (q.has("pending")) tst = { ...tst, pending: TM.normalizePending({ id: "p-1", roll: "r-1", call: q.get("dangerous") === "1" ? "dangerous" : "risky", clock: face, mode: q.get("pending"), roller: q.get("roller") ?? "" }) };
   Tension.shown = tst; Tension.shownSeq = 0;
   Tension.locked = q.get("locked") === "1";
   S("tension.secretRoll", q.get("secret") === "1");
@@ -309,6 +316,14 @@ try {
       const from = play === "clearing" ? tst.hourly.start + 5 * 600 : now;
       if (play === "clearing") tst = { ...tst, active: "hourly", hourly: { faces: [4, 2, 6, 3, 5], start: tst.hourly.start } };
       out = TM.advance(tst, { from, to: from + (face === "daily" && play === "seat" ? TM.secondsToNextWatch(from) : 600) }, draw);
+    } else if (play === "severity") {
+      const faces = (q.get("faces") ?? "5,6").split(",").map(Number);
+      const sev = TM.normalizeSeverityRoll({ id: "s-1", call: q.get("dangerous") === "1" ? "dangerous" : "risky", clock: face, by: q.get("by") ?? "", faces, hostility: q.get("host") ?? "normal",
+        draw: q.get("draw") === "0" ? null : { table: "Wilderness complications", name: "A wolf pack has your scent", desc: "<p>Howls close in from the treeline. The pack circles the camp at dusk and tests the weakest watch.</p>" } });
+      out = { state: tst, events: [{ type: "severity", sev }] };
+    } else if (play === "clock") {
+      const to = tst.active === "daily" ? "hourly" : "daily";
+      out = { state: { ...tst, active: to }, events: [{ type: "clock", clock: to }] };
     } else {
       out = TM.risky(play === "single" ? { ...tst, active: "hourly", hourly: { faces: [], start: now } } : tst, { dangerous: q.get("dangerous") === "1" }, draw);
       out.events = [{ type: "roll", clock: out.roll.clock, roll: out.roll }];
@@ -382,6 +397,28 @@ try {
         const msg = document.createElement("div");
         msg.className = "chat-message glct-weather-msg";
         msg.innerHTML = '<header class="message-header"><span class="message-sender">GM</span><span class="message-metadata"><time>2m ago</time></span></header><div class="message-content">' + c + "</div>";
+        log.append(msg);
+      }
+      stage.append(log);
+    } else if (view === "tension-cards") {
+      // the Tension Clock's chat cards as they take over their entries: a Complication, then its Severity
+      const CC = await import(BASE + "scripts/features/clocks-tracker/tension/chat-card.mjs");
+      const t = (k, d) => (d ? game.i18n.format(k, d) : game.i18n.localize(k));
+      const sev = (o) => TM.normalizeSeverityRoll({ call: "risky", clock: "hourly", faces: [3, 4], hostility: "normal", ...o });
+      const cards = [
+        CC.chatCardHtml({ call: "risky", clock: "hourly", count: 3, faces: [1, 4, 6], complication: true }, t),
+        CC.severityCardHtml(sev({ call: "dangerous", draw: { table: "Wilderness complications", name: "A wolf pack has your scent", desc: "<p>They circle the camp at dusk; the next rest is interrupted.</p>" } }), t),
+        CC.severityCardHtml(sev({ faces: [6, 6] , draw: null }), t),
+        CC.severityCardHtml({ ...sev({ faces: [2, 3], hostility: "high" }), gm: true, byName: "Ana" }, t)
+      ];
+      const log = document.createElement("div");
+      log.className = "pv-chat";
+      log.id = "chat-log";
+      for (const c of cards) {
+        const msg = document.createElement("div");
+        msg.className = "chat-message gltn-msg";
+        msg.innerHTML = '<header class="message-header"><span class="message-sender">Tension Clock</span><span class="message-metadata"><time>now</time></span></header><div class="message-content">' + c + "</div>";
+        CC.hydrateCard(msg);
         log.append(msg);
       }
       stage.append(log);

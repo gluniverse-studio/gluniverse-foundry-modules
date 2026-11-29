@@ -14,7 +14,7 @@
  */
 
 import { SUITE_ID } from "../../../core/const.mjs";
-import { CLOCKS, SEVERITIES, TN_FLAGS, TN_SETTINGS, tableSetting } from "./const.mjs";
+import { CLOCKS, HOSTILITIES, SEVERITIES, SEVERITY_MODES, TN_FLAGS, TN_SETTINGS, tableSetting } from "./const.mjs";
 import { normalizeState } from "./model.mjs";
 
 const get = (key, fallback) => {
@@ -41,6 +41,18 @@ export async function writeState(state) {
 export const secretRoll = () => !!get(TN_SETTINGS.secretRoll, false);
 export const chatLineOn = () => !!get(TN_SETTINGS.chatLine, true);
 
+/** Who rolls a Complication's Severity: auto (the GM's client, at once), gm or player (by hand). */
+export function severityMode() {
+  const v = get(TN_SETTINGS.severityRoll, "auto");
+  return SEVERITY_MODES.includes(v) ? v : "auto";
+}
+
+/** The world's default hostility. */
+export function worldHostility() {
+  const v = get(TN_SETTINGS.hostility, "normal");
+  return HOSTILITIES.includes(v) ? v : "normal";
+}
+
 /* ------------------------------ scene flags ----------------------------- */
 
 const flag = (scene, key) => {
@@ -56,6 +68,23 @@ export function sceneClock(scene) {
 /** Whether the GM hid the HUD from players on this scene. */
 export function sceneHidden(scene) {
   return flag(scene, TN_FLAGS.hidden) === true;
+}
+
+/** The scene's own hostility, or null when it uses the world's. */
+export function sceneHostility(scene) {
+  const v = flag(scene, TN_FLAGS.hostility);
+  return HOSTILITIES.includes(v) ? v : null;
+}
+
+/** The hostility the Severity is read on for a scene: the scene's, else the world's. */
+export function hostilityFor(scene) {
+  return sceneHostility(scene) ?? worldHostility();
+}
+
+export async function setSceneHostility(scene, hostility) {
+  if (!scene || !game.user?.isGM) return;
+  if (HOSTILITIES.includes(hostility)) await scene.setFlag(SUITE_ID, TN_FLAGS.hostility, hostility);
+  else await scene.unsetFlag(SUITE_ID, TN_FLAGS.hostility);
 }
 
 /** The scene's own RollTable UUIDs, per Severity (blank = use the world's). */

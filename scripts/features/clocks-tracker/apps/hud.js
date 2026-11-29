@@ -27,14 +27,14 @@
 
 import { MODULE_ID, SETTINGS, FALLBACK_TINTS, WATCHES } from "../const.js";
 import { motionDuration } from "../../../core/motion.mjs";
-import { motionScale } from "../../../core/theme.mjs";
+import { motionScale, cssVar } from "../../../core/theme.mjs";
 import { Features } from "../features.js";
 import { TimeEngine } from "../engine.js";
 import { WeatherStore } from "../weather/weather-store.js";
 import { WeatherEngine } from "../weather/engine.js";
 import { WeatherEffect } from "../weather/effects.js";
 import { Tension, seesTruth, isStreamUser } from "../tension/controller.mjs";
-import { dialSvg, dialClasses, dieGlyph, lightMark, socketPoint, GEO, GEO_DISC } from "../tension/dial.mjs";
+import { dialSvg, dialClasses, dieGlyph, lightMark, socketPoint, litStretches, pourSvg, GEO, GEO_DISC } from "../tension/dial.mjs";
 import { emptyState, viewFor, viewWithSeated, watchOf } from "../tension/model.mjs";
 import { rendererDrawsDice, setFallbackRenderer } from "../tension/renderer.mjs";
 import { TN_LAYERS, TN_TIMING } from "../tension/const.mjs";
@@ -51,10 +51,19 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 const LIGHTS = WATCHES.map((w) => w.light);
 /** The dial's staging between a beat's start and its dice landing (tension/dice-host.mjs). */
-const FX_REST = Object.freeze({ hold: null, hit: -1, strike: false, flash: false, full: false, drained: false });
+const FX_REST = Object.freeze({ hold: null, hit: -1, strike: false, flash: false, full: false, drained: false, pour: [], drain: false });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const L = (k, d) => (d ? game.i18n.format(k, d) : game.i18n.localize(k));
 const markSvg = (light, s) => `<svg width="${s}" height="${s}" viewBox="${-s / 2} ${-s / 2} ${s} ${s}" aria-hidden="true">${lightMark(light, s * 0.92)}</svg>`;
+
+/** A table result's description as plain text (it is the GM's markup), cut at `max` characters on a word. */
+function plainText(html, max = 180) {
+  if (!html) return "";
+  const text = (new DOMParser().parseFromString(String(html), "text/html").body.textContent ?? "").replace(/\s+/g, " ").trim();
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max * 0.6)).trimEnd()}…`;
+}
 
 export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   static instance = null;
@@ -262,6 +271,19 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this._paintHub(st);
     this._paintControls(view, truth);
     this._dice?.sync();
+    this._paintPrompt();
+  }
+
+  /** The waiting Complication's prompt under the HUD (and its presses), or nothing. */
+  _paintPrompt() {
+    const ov = this._overlay;
+    if (!ov) return;
+    const at = this._miniAt();
+    ov.prompt(this._off() ? null : Tension.pendingPrompt(), (id, value) => {
+      if (id === "roll") Tension.rollSeverity();
+      else if (id === "ask") Tension.askPlayer(value);
+      else if (id === "dismiss") Tension.dismissSeverity();
+    }, { x: at.x, y: at.y });
   }
 
   _paintText(st, view, truth) {
@@ -347,7 +369,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     host.className = `gltn-dialbox ${dialClasses(view)}${Tension.running ? "" : " is-plain"}${this.collapsed ? " is-disc" : ""}${fx.strike ? " is-strike" : ""}${fx.flash ? " is-flash" : ""}`;
     const svg = dialSvg(view, {
       lights: LIGHTS, drawsDice: rendererDrawsDice() || !Tension.running, id: "gltnhud",
-      geo: this._geo(), hit: fx.hit, drained: fx.drained
+      geo: this._geo(), hit: fx.hit, drained: fx.drained, pour: fx.pour ?? [], drain: !!fx.drain
     });
     if (svg === this._dialSig) return;
     this._dialSig = svg;
@@ -356,6 +378,70 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** The dial's geometry: the bar's dial, or the disc the HUD collapses to. */
   _geo() { return this.collapsed ? GEO_DISC : GEO; }
+
+  /* ------------------------------ the heat ------------------------------ */
+
+  /** The heat's own layer over the dial: in the dial's box, wearing its classes so it takes the same tone. */
+  _pourLayer(view, ks) {
+    const host = this.element?.querySelector("[data-dial]");
+    if (!host) return null;
+    const el = document.createElement("div");
+    el.className = `gltn-dialbox gltn-pourbox ${dialClasses(view)}`;
+    el.innerHTML = pourSvg(view, ks, { geo: this._geo() });
+    host.after(el);
+    return el;
+  }
+
+  /**
+   * A seated die's heat floods its stretch: held unlit from now, then, `delay`
+   * ms on (when the die has struck), poured out from its Socket to either end
+   * of the stretch, where the dial's own slab takes over.
+   */
+  async _pour(k, delay = 0) {
+    if (!this.element || this._off() || !Tension.running) return;
+    this._fx.pour = [...new Set([...(this._fx.pour ?? []), k])];
+    this.update();
+    const done = (layer) => { this._fx.pour = (this._fx.pour ?? []).filter((x) => x !== k); if (this.rendered) this.update(); layer?.remove(); };
+    if (delay > 0) await wait(delay);
+    const view = this.rendered ? this._view() : null;
+    if (!view || this._off() || !litStretches(view).includes(k)) return done(null);
+    const layer = this._pourLayer(view, [k]);
+    if (!layer) return done(null);
+    // in-out: the heat gathers at the Socket, runs, and settles into the ends of the stretch
+    const easing = cssVar("--gl-ease-inout", "ease-in-out", layer);
+    const runs = [...layer.querySelectorAll(".gltn-pour-arc")].map((a) => a.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }],
+      { duration: motionDuration(TN_TIMING.pour, this.element), easing, fill: "forwards" }).finished.catch(() => {}));
+    await Promise.all(runs);
+    done(layer);
+  }
+
+  /**
+   * A Clearing: the heat runs out of every lit stretch back into its Socket,
+   * the sixth first and round to the first, before the clock empties. The
+   * slabs stay unlit after (no repaint): the empty clock is painted next.
+   */
+  async _drain() {
+    const view = this.rendered && !this._off() ? this._view() : null;
+    const ks = view ? litStretches(view) : [];
+    if (!ks.length) return;
+    const layer = this._pourLayer(view, ks);
+    if (!layer) return;
+    this._fx.drain = true;
+    this.update();
+    const order = [...ks].sort((a, b) => b - a);
+    const easing = cssVar("--gl-ease-inout", "ease-in-out", layer);
+    const runs = [];
+    for (const g of layer.querySelectorAll("[data-pour]")) {
+      const delay = motionDuration(TN_TIMING.drainStagger, this.element) * order.indexOf(Number(g.dataset.pour));
+      for (const a of g.querySelectorAll(".gltn-pour-arc")) {
+        runs.push(a.animate([{ strokeDashoffset: 0 }, { strokeDashoffset: 1 }],
+          { duration: motionDuration(TN_TIMING.drain, this.element), delay, easing, fill: "both" }).finished.catch(() => {}));
+      }
+    }
+    await Promise.all(runs);
+    layer.remove();
+    this._fx.drain = false;
+  }
 
   /** The collapsed disc's hub carries the Watch's Light (the bar that names it is gone). */
   _paintHub(st) {
@@ -443,6 +529,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     return {
       async seat(evt) {
         sound(evt.heavy ? "seatHeavy" : "seat", { at: dur(TN_TIMING.seat) * 0.55 });
+        hud._pour(evt.socket, dur(TN_TIMING.seat) * 0.55);
         const dial = sockets();
         const g = dial?.querySelector(`[data-socket="${evt.socket}"]`);
         flash(g, "is-arriving", dur(TN_TIMING.seat) + 40);
@@ -492,10 +579,47 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
         dial?.classList.add("is-clearing");
         await wait(dur(TN_TIMING.clear));
         dial?.classList.remove("is-clearing");
+        await hud._drain();
       },
       async takeback(evt) {
         flash(sockets()?.querySelector(`[data-socket="${evt.socket}"]`), "is-leaving", dur(TN_TIMING.seat) + 40);
         await wait(dur(TN_TIMING.seat));
+      },
+      async severity(p) {
+        await hud._callDone;
+        if (hud._off()) return;
+        sound("roll");
+        await hud._showSeverity(p);
+      },
+      /**
+       * The Active Clock changes face: the seated dice fade, the old face turns
+       * out a quarter-turn back as the new one turns in from ahead, and the rim
+       * flashes as it lands. Silent: nothing got worse.
+       */
+      async clock(p) {
+        await hud._callDone;
+        const host = sockets();
+        if (!host || hud._off() || !hud.element?.isConnected) { p.swap(); return; }
+        const ease = cssVar("--gl-ease", "ease-out", host), inout = cssVar("--gl-ease-inout", "ease-in-out", host);
+        await hud._dice?.veil(true, dur(TN_TIMING.faceDice), inout);
+        const old = host.querySelector(":scope > svg")?.cloneNode(true);
+        p.swap();
+        const now = host.querySelector(":scope > svg");
+        if (!now) return;
+        let ghost = null;
+        if (old) {
+          ghost = document.createElement("div");
+          ghost.className = "gltn-dial-ghost";
+          ghost.append(old);
+          host.append(ghost);
+          ghost.animate([{ transform: "rotate(0deg) scale(1)", opacity: 1 }, { transform: "rotate(-70deg) scale(0.82)", opacity: 0 }],
+            { duration: dur(TN_TIMING.faceOut), easing: inout, fill: "forwards" });
+        }
+        const turnIn = now.animate([{ transform: "rotate(70deg) scale(0.82)", opacity: 0 }, { transform: "rotate(0deg) scale(1)", opacity: 1 }],
+          { duration: dur(TN_TIMING.faceIn), delay: dur(TN_TIMING.faceOut) * 0.45, easing: ease, fill: "backwards" });
+        await turnIn.finished.catch(() => {});
+        ghost?.remove();
+        await hud._dice?.veil(false, dur(TN_TIMING.faceDice), ease);
       },
       lock() { hud.update(); }
     };
@@ -510,16 +634,15 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (p.sealed || p.complication == null) text = L("GLTN.verdict.secret");
     else if (p.complication) {
       text = L("GLTN.verdict.complication");
-      if (seesTruth()) sub = L(`GLTN.severity.${p.severity}`);
-      else if (p.call === "dangerous") sub = L("GLTN.verdict.worse");
+      sub = L("GLTN.verdict.severityNext");
     } else text = L("GLTN.verdict.safe");
     return { eyebrow, text, sub, red: p.complication === true };
   }
 
   /**
    * What the band's call-out says of a Clearing: its name while the dice are
-   * in the air (`p` null), then the verdict. The GM reads the Severity; a
-   * player reads only that something is on its way.
+   * in the air (`p` null), then the verdict. A Complication's Severity is
+   * thrown next, on the same band.
    */
   _clearingCallFor(p) {
     if (!p) return { eyebrow: L("GLTN.name"), text: L("GLTN.call.clearing") };
@@ -528,7 +651,73 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!p.complication) return { eyebrow, text: L("GLTN.verdict.safe"), sub: L("GLTN.band.safe") };
     const ones = Number(p.ones) || 0;
     const came = ones > 1 ? L("GLTN.band.ones", { n: ones }) : L("GLTN.band.one");
-    return { eyebrow, text: L("GLTN.verdict.complication"), red: true, sub: seesTruth() ? `${L(`GLTN.severity.${p.severity}`)} · ${came}` : came };
+    return { eyebrow, text: L("GLTN.verdict.complication"), red: true, sub: came };
+  }
+
+  /**
+   * What the band's call-out says of a Complication's Severity: what the dice
+   * are for while they are in the air (`sev` null), then the Severity, what
+   * it brings, the 2d6, and the table's answer.
+   */
+  _severityCallFor(sev) {
+    const host = (h) => L(`GLTN.hostility.${h}`);
+    if (!sev) return { eyebrow: L("GLTN.severity.title"), text: L("GLTN.severity.rolling"), sub: L("GLTN.severity.rollingSub") };
+    const total = (sev.faces ?? []).reduce((a, f) => a + (Number(f) || 0), 0);
+    const by = sev.by ? game.users?.get(sev.by) : null;
+    const more = [];
+    if (sev.worse) more.push({ cls: "is-note", text: L("GLTN.severity.worse", { from: L(`GLTN.severity.${sev.base}`) }) });
+    if (sev.draw?.table) more.push({ cls: "is-table", text: sev.draw.table });
+    if (sev.draw?.name) more.push({ cls: "is-draw", text: sev.draw.name });
+    const desc = plainText(sev.draw?.desc, 180);
+    if (desc) more.push({ cls: "is-desc", text: desc });
+    return {
+      eyebrow: [L(`GLTN.call.${sev.call}`), host(sev.hostility), by && !by.isGM ? L("GLTN.severity.byName", { name: by.name }) : ""].filter(Boolean).join(" · "),
+      text: L(`GLTN.severity.${sev.severity}`),
+      sub: `${L(`GLTN.encounter.${sev.encounter}`)} · ${L("GLTN.severity.total", { n: total })}`,
+      tone: `sev-${sev.severity}`, red: sev.severity !== "trivial", dice: sev.faces, more
+    };
+  }
+
+  /**
+   * The Severity staged without the 3D dice (no WebGL, or a move cut short):
+   * the band cuts in, two 2D dice tumble in the call-out and settle on the
+   * GM's faces, the Severity slams in, and the band leaves after the reading time.
+   */
+  async _showSeverity(p) {
+    const ov = this._overlay;
+    if (!ov || !this.element || this._off()) return;
+    const tumble = motionDuration(TN_TIMING.shuffle * 1.4, this.element);
+    const call = this._severityCallFor(null);
+    // no 3D dice: the 2D pair is the throw, so it is drawn large
+    const size = 64;
+    ov.severityIn({ call: { ...call, dice: [null, null], diceSize: size }, ghost: L("GLTN.verdict.complication"), ms: tumble });
+    const t0 = performance.now();
+    while (performance.now() - t0 < tumble) {
+      ov.severityRoll?.([1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)], size);
+      await wait(motionDuration(TN_TIMING.shuffleStep, this.element));
+    }
+    ov.severityResult({ ...this._severityCallFor(p), diceSize: size });
+    TensionSound.play("omen");
+    await wait(motionDuration(this._severityHold(p), this.element));
+    ov.clearingExit();
+    this._severityAfter(p);
+  }
+
+  /** How long the Severity holds the band, ms: its reading time, longer for a long table result. */
+  _severityHold(sev) {
+    const words = `${sev?.draw?.name ?? ""} ${plainText(sev?.draw?.desc, 180)}`.split(/\s+/).filter(Boolean).length;
+    return Math.min(TN_TIMING.severityHoldMax, TN_TIMING.severityHold + words * TN_TIMING.severityPerWord);
+  }
+
+  /**
+   * After the band leaves, the answer stays: a small call-out under the HUD in
+   * the Severity's tone (what it is and what it brings) until it has been read.
+   */
+  _severityAfter(sev) {
+    if (!sev || !this.element || this._off()) return;
+    const sub = sev.draw?.name || L(`GLTN.encounter.${sev.encounter}`);
+    const call = { eyebrow: L("GLTN.severity.title"), text: L(`GLTN.severity.${sev.severity}`), sub, tone: `sev-${sev.severity}`, red: sev.severity !== "trivial" };
+    this._overlay?.mini(call, { ...this._miniAt(), hold: motionDuration(TN_TIMING.severityLinger, this.element) });
   }
 
   /** Where the small call-out sits: centred under the HUD, at the HUD's scale. */
@@ -595,8 +784,15 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       repaint: () => hud.update(),
       call: (p) => hud._callFor(p),
       clearingCall: (p) => hud._clearingCallFor(p),
+      severityCall: (sev) => hud._severityCallFor(sev),
+      severityGhost: () => L("GLTN.verdict.complication"),
+      showSeverity: (p) => hud._showSeverity(p),
+      severityHold: (p) => hud._severityHold(p),
+      severityAfter: (p) => hud._severityAfter(p),
       miniAt: () => hud._miniAt(),
-      showCall: (p) => hud._showCall(p)
+      showCall: (p) => hud._showCall(p),
+      pour: (k, delay) => hud._pour(k, delay),
+      drain: () => hud._drain()
     };
   }
 
