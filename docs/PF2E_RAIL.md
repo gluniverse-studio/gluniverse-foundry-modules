@@ -504,29 +504,28 @@ shade bands over them. While a load is in flight the rail's redraw is held
 (`D.breechHand`) before the bolt drives it home. To see it:
 `?kit=chamber&drawer=kit&panel=ammo` (`&bright=1` a parchment map).
 
-**Marking a quarry is the lid** (draft, 2026-11-30; `kits/lid.mjs`,
-`kits/view.mjs` LID). The quarry kit's object is a specimen case's lid,
-risen out of the gauge as the breech is: a card frame, a pin on a sprung arm,
-a spool of thread in the kit's tone. The card is the target's own token
-image and the name this player may say (`host.nameOf`; a hidden name reads
-Target). No blade, no body. Marking stays one press on the empty reticle.
+**Marking a quarry happens in the gauge's quarry slot** (draft, 2026-11-30;
+`kits/mark.mjs`, `kits/view.mjs` QUARRY). No object rises: the slot is the
+instrument. The face is the target's token image drawn as a background
+under the reticle glyph (an image that fails leaves the reticle), and the
+name is the one this player may say (`host.nameOf`; a hidden name reads
+Target). Marking stays one press on the empty reticle.
 
 | Step | What starts it | What plays | Sound |
 |---|---|---|---|
-| rise | a press on the empty reticle with one creature targeted | the lid rises, its frame empty (`RISE`) | `case` |
-| present | same press | the card slides into the frame, askew, unpinned (`PRESENT`) | `card` |
-| pin | PF2e has the effect (`pinLid`, from the answer to the press) | the arm drives the pin through the card (`HUNT.pin`), the card squares, the thread runs off the spool and snaps taut with a glint (`thread`), the lid sinks (`sink`), the gauge takes the face and name (`land`) | `pin`, `thread`, `settle` |
-| deny | the press with none or several targeted | the empty frame rises, shakes once, "Target one creature", sinks (`DENY`) | `case`, `deny` |
-| refused | the effect was not made | the card slides back out, the lid sinks | `card` |
-| unmark | the quarry effect is gone (any client) | the gauge's reticle springs open | `unpin` |
+| present | a press with one creature targeted | the slot takes the target: a tone hairline round it, the reticle open over the face, the name dim (`PRESENT`) | `card` |
+| commit | PF2e has the effect (`commitMark`, from the answer to the press) | the cut wipes across the slot in the tone, the reticle closes on the face, the QUARRY tag stamps and the gauge nudges (`MARK.stamp` of `--gl-d-move`) | `pin` |
+| deny | the press with none or several targeted | the slot shakes and says "Target one creature" in the tone (`DENY`) | `deny` |
+| refused | the effect was not made | the presented target goes back out of the slot | `deny` |
+| unmark | the quarry effect is gone (any client) | the reticle springs open, the tag is gone | `unpin` |
 
-A mark from the sheet, a macro or another client plays the gauge's short
-form (the reticle closes, `pin`). While a mark stands on the lid the rail's
-redraw is held (`lidBusy`) and the diff's `mark` is dropped, so only the
-answer to the press pins the card. To see it: `?kit=quarry` (played on a
-stand-in slayer, `KIT_SLAYER`): press the reticle or Q, Y cycles the targets
-(`&targets=0|1|2`), `&hidden=1`, `&marked=1`, `&fail=1`, `&lag=`,
-`&stage=present|pin|deny|refused` for a still.
+A mark from the sheet, a macro or another client plays the same commit at
+once. While a mark stands the host's `marking` is drawn into the kit
+(`o.kit.marking`), the rail's redraw is held (`markBusy`) and the diff's
+`mark` is dropped, so only the answer to the press commits it. To see it:
+`?kit=quarry` (played on a stand-in slayer, `KIT_SLAYER`): press the reticle
+or Q, Y cycles the targets (`&targets=0|1|2`), `&hidden=1`, `&broken=1`,
+`&marked=1`, `&fail=1`, `&lag=`, `&stage=present|pin|deny|refused` for a still.
 
 **A weapon under PF2e's own ammunition** (it has `system.ammo.capacity`) reloads
 through the chamber's panel even while PF2e Ranged Combat runs, since PF2e's

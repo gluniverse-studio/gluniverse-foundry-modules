@@ -129,6 +129,8 @@ export class RailHost {
     this.kitPanel = null;
     this.lastRound = new Map();
     this.kitBusy = false;
+    /* a mark standing in the quarry slot (kits/mark.mjs) */
+    this.marking = null;
     this.peek = null;
     this.fs = { open: false, query: "", sel: 0, settled: false };
     /* a check the GM calls for (calls.mjs): the GM's DC, how the roll is
@@ -449,7 +451,7 @@ export class RailHost {
       /* The GM's stat block stays open from creature to creature: reading
          one after another is what it is for. */
       if (!(this.open.drawer === "party" || (this.open.drawer === "statblock" && model.creature))) this.open.drawer = null;
-      this.peek = null;
+      this.peek = null; this.marking = null;
       this.model = model;
       this.render({ arrive: true });
     } else {
@@ -460,8 +462,8 @@ export class RailHost {
          that press (kits/act.mjs), never by a diff that cannot say whose
          round it was; the gauge's beat plays when the breech lands */
       if (this.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "load" && b !== "unload");
-      /* so is a mark on the open lid (kits/act.mjs pinLid) */
-      if (this.lidBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "mark");
+      /* so is a mark standing in the quarry slot (kits/act.mjs commitMark) */
+      if (this.markBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "mark");
       playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound });
     }
     this.fresh = false;
@@ -486,6 +488,7 @@ export class RailHost {
   compose() {
     const m = this.model;
     const o = { ...m, ...(m.util ? { util: { ...m.util, open: this.open.drawer } } : {}) };
+    if (this.marking && o.kit?.id === "quarry") o.kit = { ...o.kit, marking: this.marking };
     if (o.deck && m.sk) o.deck = withSkills(o.deck, m.sk, { mode: m.mode ?? "encounter", map: m.turnbar?.map ?? 0, t });
     const call = this.subj?.role !== "gm" && this.subj?.actor?.isOwner ? callModel(this.calls.in, this.subj.actor, { name: checkName, now: Date.now() }) : null;
     /* the arrival plays on the first draw of a call and never on a redraw */
@@ -549,8 +552,8 @@ export class RailHost {
       D.drive(root, S.liveOf(next), { raised: t("GLRAIL.shield.raised"), raise: t("GLRAIL.shield.raise") });
       if (S.tookHit(this.prev.vitals ?? this.prev.creature, next.vitals ?? next.creature)) D.flinch(root);
       this.model = this.prev = next;
-    } else if (this.lidBusy) {
-      /* a lid standing keeps its card: the rail takes the quarry when it lands */
+    } else if (this.markBusy) {
+      /* a mark standing keeps its slot: the rail takes the quarry when it lands */
       this.model = next; this.held = true;
     } else if (this.breechBusy) {
       /* a load in flight keeps its breech: the cartridge on its way to the
@@ -559,8 +562,8 @@ export class RailHost {
     } else { this.model = next; this.render(); }
   }
 
-  /** A mark is standing on the open lid (presented, pinning, refused or denied). */
-  get lidBusy() { return !!this.lidOpen?.stage; }
+  /** A mark is standing in the quarry slot (presented, committing, refused or denied). */
+  get markBusy() { return !!this.marking; }
 
   /** A load is in flight on the open breech (fed or seating). */
   get breechBusy() { const s = this.breechOpen?.stage; return s === "feed" || s === "seat"; }
@@ -640,7 +643,6 @@ export class RailHost {
       return ch ? KITPANEL({ ...ch, tone: this.model?.kit?.id === "chamber" ? this.model.kit.tone : "info" }, "ammo", t, { breech }) : null;
     }
     const kit = this.model?.kit;
-    if (p.panel === "lid") { const d = KITPANEL(kit, "lid", t, { lid: { stage: p.stage ?? null, card: p.card ?? null, fresh: !!p.fresh } }); p.fresh = false; return d; }
     return KITPANEL(kit, p.panel, t);
   }
 
@@ -648,20 +650,19 @@ export class RailHost {
 
   get breechOpen() { return this.open.drawer === "kit" && this.kitPanel?.panel === "ammo" ? this.kitPanel : null; }
 
-  /* ── the lid (kits/lid.mjs) ────────────────────────────────── */
+  /* ── marking (kits/mark.mjs) ──────────────────────────────── */
 
-  get lidOpen() { return this.open.drawer === "kit" && this.kitPanel?.panel === "lid" ? this.kitPanel : null; }
-
-  /** Raise the quarry's lid in a stage (`present` with the target's card,
-   *  or `deny`); returns its state, which kits/act.mjs carries on. */
-  openLid({ stage = null, card = null } = {}) {
-    if (this.model?.readonly || this.model?.folded) return null;
-    this.fs.open = false; this.peek = null;
-    this.kitPanel = { panel: "lid", strike: null, fresh: true, at: Date.now(), stage, card };
-    this.open.drawer = "kit";
+  /** Draw the quarry slot in a stage of a mark (`present` with the target's
+   *  card, or `deny`); returns the mark, which kits/act.mjs carries on. */
+  presentMark({ stage = null, card = null } = {}) {
+    if (!this.model?.kit || this.model.readonly || this.model.folded) return null;
+    this.marking = { at: Date.now(), stage, card };
     this.render();
-    return this.kitPanel;
+    return this.marking;
   }
+
+  /** The mark `p` is over: the slot is the model's again. */
+  endMark(p) { if (p && this.marking === p) { this.marking = null; this.held = false; this.render(); } }
 
   /** A beat played from a press rather than a change of state (Flurry). */
   beat(name) { D.kitBeat(this.root, name); }

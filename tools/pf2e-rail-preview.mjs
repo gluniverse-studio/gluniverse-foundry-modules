@@ -49,12 +49,12 @@
  *          a stage, &mute=1 no sound, &vol=0.6. Every sound is logged with its
  *          time in window.__kitBeats.
  *   &kit=quarry is PLAYED too, on a stand-in slayer (Spectre): press the empty
- *          reticle (or Q) to mark the target as your quarry; the lid rises, the
- *          card is presented, PF2e answers and the pin goes through. Y cycles
+ *          reticle (or Q) to mark the target as your quarry; the slot presents
+ *          the target, PF2e answers and the tag stamps. Y cycles
  *          how many creatures you target (&targets=0|1|2, default 1),
- *          &hidden=1 a target whose name you may not say, &marked=1 starts
+ *          &hidden=1 a target whose name you may not say, &broken=1 one whose image fails, &marked=1 starts
  *          marked (press the reticle to let go), &lag &fail as for the sniper,
- *          &stage=present|pin|deny|refused a still of the lid.
+ *          &stage=present|pin|deny|refused a still of the slot.
  *   &call=1|dc &callmode=gm|blind   a call on a player's rail (dc: the DC shown)
  *   &folded=1  &readonly=1  &bright=1 (a parchment map)
  *   &still=1   no animation, for screenshots
@@ -196,6 +196,7 @@ try {
   const slayer = q.get('kit') === 'quarry' && model.role === 'player'
     ? KIT_SLAYER(art, { lag: +(q.get('lag') ?? 90), fail: q.get('fail') === '1', marked: q.get('marked') === '1', changed: () => { clearTimeout(refreshT); refreshT = setTimeout(() => refreshKit(), 16); } }) : null;
   if (slayer) slayer.target(+(q.get('targets') ?? 1));
+  if (slayer && q.get('broken') === '1') slayer.creatures.goblin.document.texture.src = '/missing.webp';
   const played = sniper ?? slayer;
   globalThis.ui = { notifications: { info: (m) => toast(m) } };
   globalThis.game = { user: { get targets() { return new Set(slayer?.targets ?? []); } }, combat: null, settings: { get: () => +(q.get('vol') ?? 0.6) }, i18n: { localize: (k) => t(k), format: (k, d) => t(k, d) }, pf2e: { rollItemMacro: async (uuid) => toast('game.pf2e.rollItemMacro(' + uuid + ')') } };
@@ -234,16 +235,12 @@ try {
     call: q.get('call'), callMode: q.get('callmode') ?? 'public', callFresh: q.get('still') !== '1' };
   function compose() {
     const o = { ...model, util: { ...(model.util ?? {}), open: open.drawer } };
+    if (KH.marking && o.kit?.id === 'quarry') o.kit = { ...o.kit, marking: KH.marking };
     if (o.deck && model.sk) {
       const all = finder('');
       o.deck = { ...o.deck, skills: { ...o.deck.skills, target: all.target, checks: K.checksOf(all), suggested: K.suggested(all, { mode: model.mode }) } };
     }
     if (fs.open && model.sk) o.overlay = V.FINDER(finder(), t);
-    else if (KH.lidOpen) {
-      const p = KH.kitPanel, d = KITPANEL(model.kit, 'lid', t, { lid: { stage: p.stage ?? null, card: p.card ?? null, fresh: !!p.fresh } });
-      p.fresh = false;
-      if (d) o.overlay = V.DRAWER(d);
-    }
     else if (KH.breechOpen) {
       const p = KH.kitPanel, d = KITPANEL(model.kit, 'ammo', t, { breech: { sel: p.sel, stage: p.stage ?? null, fresh: !!p.fresh, fed: p.stage === 'feed' && p.fedAt ? Date.now() - p.fedAt : null } });
       p.fresh = false;
@@ -269,15 +266,10 @@ try {
       if (!same && panel === 'ammo' && sniper) playKitSound('breech');
       render();
     },
-    get lidOpen() { return slayer && open.drawer === 'kit' && this.kitPanel?.panel === 'lid' ? this.kitPanel : null; },
-    get lidBusy() { return !!this.lidOpen?.stage; },
-    openLid({ stage = null, card = null } = {}) {
-      fs.open = false; open.peek = null;
-      this.kitPanel = { panel: 'lid', strike: null, fresh: q.get('still') !== '1', at: Date.now(), stage, card };
-      open.drawer = 'kit'; open.panel = 'lid';
-      render();
-      return this.kitPanel;
-    },
+    marking: null,
+    get markBusy() { return !!this.marking; },
+    presentMark({ stage = null, card = null } = {}) { if (!model.kit) return null; this.marking = { at: Date.now(), stage, card }; render(); return this.marking; },
+    endMark(p) { if (p && this.marking === p) { this.marking = null; this.held = false; render(); } },
     nameOf: (tk) => (q.get('hidden') === '1' ? '' : tk.name),
     closeKit() { if (open.drawer === 'kit') { open.drawer = null; this.kitPanel = null; this.held = false; render(); } },
     get breechBusy() { const st = this.breechOpen?.stage; return st === 'feed' || st === 'seat'; },
@@ -285,7 +277,7 @@ try {
     flushHeld() { if (this.held) { this.held = false; render(); } },
   };
   if (sniper && open.drawer === 'kit' && (open.panel ?? 'ammo') === 'ammo') KH.kitPanel = { panel: 'ammo', strike: null, fresh: q.get('still') !== '1', sel: q.get('sel'), stage: q.get('stage') };
-  if (slayer && q.get('stage')) { const g = slayer.creatures.goblin; KH.kitPanel = { panel: 'lid', strike: null, fresh: false, at: 0, stage: q.get('stage'), card: q.get('stage') === 'deny' ? null : { name: q.get('hidden') === '1' ? t('GLRAIL.skill.target') : g.name, img: g.document.texture.src } }; open.drawer = 'kit'; open.panel = 'lid'; }
+  if (slayer && q.get('stage')) { const g = slayer.creatures.goblin; KH.marking = { at: 0, stage: q.get('stage'), card: q.get('stage') === 'deny' ? null : { name: q.get('hidden') === '1' ? t('GLRAIL.skill.target') : g.name, img: q.get('broken') === '1' ? '/missing.webp' : g.document.texture.src } }; }
   function refreshKit() { update({ ...model, kit: kitOf(played.actor) }); }
   const light = new RailLight();
   function render({ arrive = false } = {}) {
@@ -311,12 +303,12 @@ try {
       D.drive(root, S.liveOf(next), { raised: t('GLRAIL.shield.raised'), raise: t('GLRAIL.shield.raise') });
       if (S.tookHit(prev.vitals ?? prev.creature, next.vitals ?? next.creature)) D.flinch(root);
       model = next; prev = next;
-    } else if (KH.lidBusy || KH.breechBusy) { model = next; KH.held = true; }
+    } else if (KH.markBusy || KH.breechBusy) { model = next; KH.held = true; }
     else { model = next; render(); }
     const mo = momentsOf(was, next, { fresh });
     /* as the host: a load in flight is seated by PF2e's answer, not the diff */
     if (KH.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'load' && b !== 'unload');
-    if (KH.lidBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'mark');
+    if (KH.markBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'mark');
     playMoments(host.firstElementChild, mo, { light, heroAt: echoed?.isConnected ? echoed : null, sound: playKitSound });
   }
 

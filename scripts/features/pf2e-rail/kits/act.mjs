@@ -16,9 +16,9 @@
  *     load PF2e refuses backs the round out (`breechStage`, null);
  *   - a quarry is a TokenMark rule (`target:mark:quarry`), which the slayer's
  *     own modifiers test, on an effect the character owns. The press only
- *     PRESENTS the target's card in the lid's frame (`openLid`, "present");
- *     it is pinned once the effect exists (`pinLid`), and a mark that never
- *     lands slides the card back out (`refuseLid`).
+ *     PRESENTS the target in the gauge's quarry slot (`presentMark`,
+ *     "present"); it is committed once the effect exists (`commitMark`),
+ *     and a mark that never lands lets the target go (`refuseMark`).
  * A weapon's form is the one write PF2e has no road for: the form's own
  * fields on the same weapon (kits/read.mjs formPatch), so its id, runes and
  * every rule that points at it (an ikon) survive the change.
@@ -31,7 +31,7 @@ import { diceSettled } from "../../../core/dice-wait.mjs";
 import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, formCopies, formOfSource, formPatch, formsOf, kitOf } from "./read.mjs";
 import { KIT_LEVELS, KIT_SOUNDS, kitCues } from "./moments.mjs";
 import { RELOAD } from "./breech.mjs";
-import { DENY, HUNT, PRESENT, RISE } from "./lid.mjs";
+import { DENY, MARK, PRESENT } from "./mark.mjs";
 import * as D from "../drive.mjs";
 
 export const PANACHE_UUID = "Compendium.pf2e.feat-effects.Item.uBJsxCzNhje8m8jj";
@@ -234,55 +234,44 @@ export async function markQuarry(actor, token, name) {
   return (await actor.createEmbeddedDocuments("Item", [data]))?.[0] ?? null;
 }
 
-/* ── the lid (kits/lid.mjs) ─────────────────────────────────────────
-   Where a mark stands on the open lid. `host` is the RailHost, or the
-   preview's stand-in for it: `root`, `lidOpen` (the open lid's state, or
-   null), `openLid({ stage, card })` (draws it rising and returns that state,
-   or null where there is no lid), `closeKit()`. Timers, never frames. */
+/* ── marking (kits/mark.mjs) ──────────────────────────────────────
+   Where a mark stands in the quarry slot. `host` is the RailHost, or the
+   preview's stand-in for it: `root`, `marking` (the mark standing, or
+   null), `presentMark({ stage, card })` (draws the slot in that stage and
+   returns the mark, or null where the gauge is not drawn), `endMark(p)`
+   (the slot is the model's again). Timers, never frames. */
 
-const lidMs = (host, T) => D.token(host.root, T.length, T.fallback);
-const lidGone = async (host, p, ms) => { if (host.lidOpen !== p) return false; await D.sinkLid(host.root, ms); if (host.lidOpen !== p) return false; host.closeKit(); return true; };
+const markMs = (host, T) => D.token(host.root, T.length, T.fallback);
 
-/** Raise the lid (`case`), and slide a card into its frame once it is up (`card`). */
-export function riseLid(host, o) {
-  const p = host.openLid?.(o) ?? null;
-  if (!p) return null;
-  playKitSound("case");
-  if (o.card) setTimeout(() => { if (host.lidOpen === p) playKitSound("card"); }, lidMs(host, RISE));
-  return p;
-}
-
-/** No single target: the empty frame rises, shakes once, says so, sinks. */
-export function denyLid(host) {
-  const p = riseLid(host, { stage: "deny" });
+/** No single target: the slot says so, then is the model's again. */
+export function denyMark(host) {
+  const p = host.presentMark?.({ stage: "deny" }) ?? null;
   if (!p) return false;
-  const ms = lidMs(host, DENY);
-  setTimeout(() => { if (host.lidOpen === p) playKitSound("deny"); }, lidMs(host, RISE));
-  setTimeout(() => lidGone(host, p, ms * (1 - DENY.sink)), ms * DENY.sink);
+  playKitSound("deny");
+  setTimeout(() => host.endMark(p), markMs(host, DENY));
   return true;
 }
 
-/** PF2e has the mark this lid `p` presented: the pin goes through the card,
- *  the thread runs taut, the lid sinks and the gauge takes the quarry (the
- *  `mark` beat's short form, once the rail is drawn again). Driven by the
- *  answer to the press, never by a diff. Waits out the card's slide. */
-export function pinLid(host, p) {
-  if (!p || host.lidOpen !== p || p.stage !== "present") return;
+/** PF2e has the mark this slot `p` presented: the cut wipes, the reticle
+ *  closes and the tag stamps (the `mark` beat), and the slot is the
+ *  model's, which now holds the quarry, as it lands. Driven by the answer
+ *  to the press, never by a diff. Waits out what is left of the presenting. */
+export function commitMark(host, p) {
+  if (!p || host.marking !== p || p.stage !== "present") return;
   p.stage = "pin";
-  const wait = Math.max(0, lidMs(host, RISE) + lidMs(host, PRESENT) - (Date.now() - (p.at ?? 0)));
-  const { ms = lidMs(host, HUNT) } = D.kitBeat(host.root, "mark", { wait }) ?? {};
-  for (const [id, at] of kitCues("mark", { long: true })) setTimeout(() => { if (host.lidOpen === p || id === "settle") playKitSound(id); }, wait + at * ms);
-  setTimeout(async () => { if (await lidGone(host, p, ms * (HUNT.land - HUNT.sink))) D.kitBeat(host.root, "mark"); }, wait + ms * HUNT.sink);
+  const wait = Math.max(0, markMs(host, PRESENT) - (Date.now() - (p.at ?? 0)));
+  const { ms = markMs(host, MARK) } = D.kitBeat(host.root, "mark", { wait }) ?? {};
+  for (const [id, at] of kitCues("mark", { long: true })) setTimeout(() => playKitSound(id), wait + at * ms);
+  setTimeout(() => host.endMark(p), wait + ms * MARK.land);
 }
 
-/** The mark never landed: the card slides back out of the frame, the lid sinks. */
-export function refuseLid(host, p) {
-  if (!p || host.lidOpen !== p) return;
+/** The mark never landed: the presented target goes, the slot is the model's. */
+export function refuseMark(host, p) {
+  if (!p || host.marking !== p) return;
   p.stage = "refused";
-  D.lidStage(host.root, "refused");
-  playKitSound("card");
-  const ms = lidMs(host, PRESENT);
-  setTimeout(() => lidGone(host, p, ms), ms * 2);
+  D.markStage(host.root, "refused");
+  playKitSound("deny");
+  setTimeout(() => host.endMark(p), markMs(host, PRESENT));
 }
 
 /* ── the press ──────────────────────────────────────────────────── */
@@ -367,16 +356,17 @@ export async function kitPress(host, verb, button, event) {
     return host.spend(1, false, ctx);
   }
   if (v === "mark") {
-    /* one mark at a time, and never over a lid still standing */
-    if (host.kitBusy || host.lidOpen?.stage) return null;
+    /* one mark at a time */
+    if (host.kitBusy || host.marking) return null;
     const targets = [...(game.user.targets ?? [])].filter((tk) => tk.actor && tk.actor !== actor);
-    if (targets.length !== 1) { if (!denyLid(host)) ui.notifications?.info(t("GLRAIL.kit.quarry.needTarget")); return deny(); }
+    if (targets.length !== 1) { if (!denyMark(host)) ui.notifications?.info(t("GLRAIL.kit.quarry.needTarget")); return deny(); }
     const tk = targets[0];
     const name = host.nameOf(tk) || t("GLRAIL.skill.target");
     const img = tk.document?.texture?.src ?? tk.actor?.img ?? null;
-    /* the card is PRESENTED in the frame and no further: it is pinned only
-       once the character has the effect */
-    const p = riseLid(host, { stage: "present", card: { name, img } });
+    /* the target is PRESENTED in the slot and no further: it is committed
+       only once the character has the effect */
+    const p = host.presentMark?.({ stage: "present", card: { name, img } }) ?? null;
+    if (p) playKitSound("card");
     host.kitBusy = true;
     let fx = null;
     try {
@@ -384,10 +374,10 @@ export async function kitPress(host, verb, button, event) {
       if (mark) await useItem(mark, event);
       fx = await markQuarry(actor, tk, name);
     } catch (e) { warn("PF2e HUD | mark quarry", e); } finally { host.kitBusy = false; }
-    /* the answer belongs to the lid that asked */
-    const here = !!p && host.lidOpen === p;
-    if (!fx) { if (here) refuseLid(host, p); return deny(); }
-    if (here) pinLid(host, p);
+    /* the answer belongs to the mark that asked */
+    const here = !!p && host.marking === p;
+    if (!fx) { if (here) refuseMark(host, p); return deny(); }
+    if (here) commitMark(host, p);
     return k?.mark?.cost != null ? host.spend(k.mark.cost, false, ctx) : null;
   }
   if (v === "unmark") {

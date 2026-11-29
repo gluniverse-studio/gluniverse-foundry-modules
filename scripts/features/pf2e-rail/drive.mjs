@@ -12,7 +12,7 @@ import { LOW_HEALTH_AT, TIMING } from "./const.mjs";
 import { scaledMs } from "../../core/theme.mjs";
 import { cssZoom } from "../../core/util.mjs";
 import { DRUM, RELOAD, drumIndex, drumOffset, drumPose, drumRest } from "./kits/breech.mjs";
-import { HUNT } from "./kits/lid.mjs";
+import { MARK } from "./kits/mark.mjs";
 import { kitLength } from "./kits/moments.mjs";
 
 const frac = (v, max) => (max > 0 ? Math.max(0, Math.min(1, v / max)) : 0);
@@ -691,27 +691,18 @@ export function sinkBreech(root, ms) {
   return new Promise((done) => setTimeout(done, ms));
 }
 
-/* ── class kits: the lid (kits/lid.mjs, kits/view.mjs LID) ───────── */
+/* ── class kits: the quarry slot (kits/mark.mjs, kits/view.mjs QUARRY) ── */
 
-const lidOf = (root) => root?.querySelector?.("[data-lid]") ?? null;
+const slotOf = (root) => root?.querySelector?.(".gph-kq") ?? null;
 
-/** Put the drawn lid in a stage (kits/lid.mjs LID_STAGES), or none. A stage
- *  change on the drawn lid is a CSS transition from wherever it stands, so a
- *  card PF2e refused slides back out from where it had got to. */
-export function lidStage(root, stage) {
-  const lid = lidOf(root);
-  if (!lid) return false;
-  if (stage) lid.dataset.stage = stage; else delete lid.dataset.stage;
+/** Put the drawn quarry slot in a stage of a mark (kits/mark.mjs
+ *  MARK_STAGES). A CSS transition carries it, so a refused mark lets the
+ *  presented target go from where it stands. */
+export function markStage(root, stage) {
+  const slot = slotOf(root);
+  if (!slot) return false;
+  if (stage) slot.dataset.stage = stage; else delete slot.dataset.stage;
   return true;
-}
-
-/** The lid goes back down into the gauge over `ms`; resolves when it is gone. */
-export function sinkLid(root, ms) {
-  const d = lidOf(root)?.closest(".gph-drawer");
-  if (!d) return Promise.resolve();
-  d.style.setProperty("--gph-lsink", `${Math.max(0, Math.round(ms))}ms`);
-  d.classList.add("is-closing");
-  return new Promise((done) => setTimeout(done, ms));
 }
 
 /** A class kit's beat (kits/moments.mjs): the gauge takes `is-<beat>` for
@@ -743,17 +734,18 @@ export function kitBeat(root, beat, { wait = 0 } = {}) {
     play(panel, wait + ms * 1.5 + 50);
     return { long: true, ms, wait };
   }
-  /* a mark that lands while the lid stands with the card presented is the
-     whole pin, played on the lid (`long`); `wait` is what is left of the
-     card's slide into the frame, which the pin waits for */
-  const lid = lidOf(root);
-  if (beat === "mark" && lid?.dataset.stage === "present") {
-    lid.style.setProperty("--gph-lwait", `${Math.max(0, Math.round(wait))}ms`);
-    lid.style.setProperty("--gph-lpin", String(HUNT.pin));
-    lid.style.setProperty("--gph-lrun", String(HUNT.thread));
-    lid.dataset.stage = "pin";
-    play(lid, wait + ms * 1.2 + 50);
-    return { long: true, ms, wait };
+  /* a mark plays in the gauge's quarry slot: the cut wipes, the reticle
+     closes, the tag stamps at MARK.stamp. One that lands on a slot
+     presenting the target (the press's, kits/act.mjs) commits it there,
+     after `wait`, what is left of the presenting; any other (the sheet, a
+     macro, another client) plays the same commit at once */
+  if (beat === "mark" && bar) {
+    const slot = slotOf(root), long = slot?.dataset.stage === "present";
+    if (long) slot.dataset.stage = "pin";
+    bar.style.setProperty("--gph-kstamp", String(MARK.stamp));
+    bar.style.setProperty("--gph-kwait", `${long ? Math.max(0, Math.round(wait)) : 0}ms`);
+    play(bar, (long ? wait : 0) + ms * MARK.land + 50);
+    return { long, ms, wait: long ? wait : 0 };
   }
   const chamber = ["load", "fire", "unload"].includes(beat);
   const els = [bar, ...(chamber && panel ? [panel] : []), ...(beat === "morph" ? root?.querySelectorAll?.(".gph-kform") ?? [] : [])].filter(Boolean);

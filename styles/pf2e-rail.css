@@ -1721,7 +1721,30 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kret { position: relative; flex: none; width: 20px; height: 20px; display: grid; place-items: center; color: var(--gph-faint); }
 .gph-kret .gph-ic { position: absolute; inset: 0; width: 20px; height: 20px; }
 .gph-kq.on .gph-kret { color: var(--gph-kt); }
-.gph-kface { position: absolute; inset: 4px; border-radius: 50%; background-size: cover; background-position: 50% 20%; }
+.gph-kface { position: absolute; inset: 2px; border-radius: 50%; background-size: cover; background-position: 50% 20%; }
+.gph-kq { position: relative; overflow: hidden; }
+/* the tag: the slot's word for a creature that is the quarry, a slab in the tone */
+.gph-kqtag { flex: none; margin-left: auto; height: 16px; padding: 0 6px; line-height: 16px; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--gph-on-slab); background: var(--gph-kt); clip-path: var(--gph-clip-xs); }
+/* the cut, waiting at the slot's left edge: a slab of the tone on the 115° */
+.gph-kwipe { position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: linear-gradient(115deg, transparent 0 34%, var(--gph-kt-soft) 34% 44%, var(--gph-kt) 44% 56%, var(--gph-kt-soft) 56% 66%, transparent 66%); }
+/* presented: the target the press was given, not yet the quarry. A tone
+   hairline round the slot, the reticle open over a dim face, the name dim;
+   the tag waits, unstamped. */
+.gph-kq.is-marking { box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+.gph-kq.is-marking .gph-kret { color: var(--gph-kt); }
+.gph-kq[data-stage="present"] .gph-kret .gph-ic { transform: scale(1.35) rotate(45deg); transition: transform var(--gl-d-brisk) var(--gl-ease); }
+.gph-kq[data-stage="present"] .gph-kface { opacity: 0.7; }
+.gph-kq[data-stage="present"] b { opacity: 0.6; animation: gph-kname var(--gl-d-brisk) var(--gl-ease) backwards; }
+.gph-kq[data-stage="present"] .gph-kqtag { opacity: 0; }
+.gph-kq[data-stage="pin"] b { color: var(--gph-text); font-weight: 750; }
+/* no single target: the slot says so in the tone, with the rail's deny */
+.gph-kq[data-stage="deny"] { animation: gph-deny var(--gl-d-quick) var(--gl-ease); }
+.gph-kq[data-stage="deny"] b { color: var(--gph-kt); font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; animation: gph-kname var(--gl-d-brisk) var(--gl-ease) both; }
+/* refused: the presented target goes back out of the slot */
+.gph-kq[data-stage="refused"] :is(b, .gph-kface) { opacity: 0; transform: translate3d(-10px, 0, 0); transition: opacity var(--gl-d-brisk) var(--gl-ease), transform var(--gl-d-brisk) var(--gl-ease); }
+.gph-kq[data-stage="refused"] .gph-kret .gph-ic { transform: scale(1.35) rotate(45deg); transition: transform var(--gl-d-brisk) var(--gl-ease); }
 .gph-kp.is-case b { font-family: var(--gph-num); font-weight: 600; }
 .gph-kp.is-case.is-due { box-shadow: inset 0 0 0 1px var(--gph-kt-line); color: var(--gph-text); }
 
@@ -1990,7 +2013,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 
 /* ── the beats (kits/moments.mjs) ── each plays once on the gauge. */
 .gph-kit::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; }
-.gph-kit:is(.is-load, .is-aim, .is-ignite, .is-spark, .is-mark, .is-stance, .is-flurry, .is-morph)::after {
+.gph-kit:is(.is-load, .is-aim, .is-ignite, .is-spark, .is-stance, .is-flurry, .is-morph)::after {
   background: linear-gradient(90deg, transparent 0, var(--gph-kt-soft) 40%, color-mix(in srgb, var(--gph-kt) 45%, transparent) 55%, transparent 75%);
   animation: gph-ksweep var(--gl-d-reveal) var(--gl-ease) both; }
 @keyframes gph-ksweep { from { opacity: 1; translate: -100% 0; } to { opacity: 1; translate: 100% 0; } }
@@ -2022,8 +2045,24 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kit.is-spark .is-ikon.on { animation: gph-kcatch var(--gl-d-move) var(--gl-ease) both; }
 .gph-kit.is-spark .gph-kspark { animation: gph-kstar var(--gl-d-reveal) var(--gl-ease) both; }
 @keyframes gph-kstar { 0% { scale: 3; rotate: -90deg; opacity: 0; } 60% { opacity: 1; } 100% { scale: 1; rotate: 0deg; } }
-.gph-kit.is-mark .gph-kret .gph-ic { animation: gph-kclose var(--gl-d-move) var(--gl-ease) both; }
-@keyframes gph-kclose { 0% { scale: 2.2; rotate: 45deg; opacity: 0; } 100% { scale: 1; rotate: 0deg; opacity: 1; } }
+/* a mark (kits/mark.mjs MARK), in the quarry slot: the cut wipes across it
+   in the tone, the reticle closes on the face, and the tag stamps at
+   `--gph-kstamp` of `--gph-kmark`, which drive.mjs writes from the table
+   (the sound lands there too). A mark the press presented waits
+   `--gph-kwait` for the presenting to finish; any other plays at once. */
+.gph-kit { --gph-kmark: var(--gl-d-move); --gph-kstampat: calc(var(--gph-kwait, 0ms) + var(--gph-kmark) * var(--gph-kstamp, 0.45)); }
+.gph-kit.is-mark .gph-kwipe { animation: gph-kwipe calc(var(--gph-kmark) * var(--gph-kstamp, 0.45)) var(--gl-ease-sharp) var(--gph-kwait, 0ms) both; }
+@keyframes gph-kwipe { 0% { opacity: 1; transform: translate3d(-110%, 0, 0); } 100% { opacity: 1; transform: translate3d(110%, 0, 0); } }
+.gph-kit.is-mark .gph-kret .gph-ic { animation: gph-kclose calc(var(--gph-kmark) * var(--gph-kstamp, 0.45)) var(--gl-ease-sharp) var(--gph-kwait, 0ms) both; }
+@keyframes gph-kclose { 0% { scale: 1.35; rotate: 45deg; } 100% { scale: 1; rotate: 0deg; } }
+.gph-kit.is-mark .gph-kface { animation: gph-kface var(--gl-d-tap) var(--gl-ease) var(--gph-kstampat) both; }
+@keyframes gph-kface { from { opacity: 0.7; } to { opacity: 1; } }
+.gph-kit.is-mark .gph-kqtag { animation: gph-kstamp var(--gl-d-brisk) var(--gl-ease) var(--gph-kstampat) both; }
+@keyframes gph-kstamp { 0% { opacity: 0; scale: 1.7; } 45% { opacity: 1; scale: 0.92; } 100% { opacity: 1; scale: 1; } }
+.gph-kit.is-mark .gph-kq b { animation: gph-kbright var(--gl-d-tap) var(--gl-ease) var(--gph-kstampat) both; }
+@keyframes gph-kbright { from { opacity: 0.6; } to { opacity: 1; } }
+.gph-kit.is-mark { animation: gph-knudge var(--gl-d-brisk) var(--gl-ease) var(--gph-kstampat) both; }
+@keyframes gph-knudge { 0% { translate: 0 2px; } 100% { translate: 0 0; } }
 .gph-kit.is-stance .is-sigil { animation: gph-kcatch var(--gl-d-move) var(--gl-ease) both; }
 .gph-kit.is-flurry .is-flurry { animation: gph-kdouble var(--gl-d-move) var(--gl-ease-sharp) both; }
 @keyframes gph-kdouble { 0%, 50% { translate: 0 0; } 20% { translate: 4px 0; } 70% { translate: 4px 0; } 100% { translate: 0 0; } }
@@ -2033,116 +2072,6 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 /* letting go of a quarry, on the gauge: the empty reticle springs back open */
 .gph-kit.is-unmark .gph-kret .gph-ic { animation: gph-kloose var(--gl-d-move) var(--gl-ease) both; }
 @keyframes gph-kloose { 0% { scale: 0.6; rotate: -40deg; opacity: 0.3; } 100% { scale: 1; rotate: 0deg; opacity: 1; } }
-
-/* ── the lid ── marking a quarry (kits/view.mjs LID, kits/lid.mjs): the
-   specimen case's lid, risen out of the gauge as the breech is, with no
-   title bar. The card frame on the left, the pin on its sprung arm over it,
-   the spool on the right. Form, not material: the rail's inks in hard cel
-   bands (lit edge, body, shade band); the one hue is the kit's tone, on the
-   pin's head, the thread and its spool, and the card in hand is paper.
-
-   Everything that moves is a transform or an opacity. The card's two places
-   (askew in the frame, squared under the pin) are poses, so a card PF2e
-   refused slides back out by the same transition. The pin, which PF2e's
-   answer starts, is keyframes off one length, `--gph-lseat`, at
-   `--gph-lpin` and `--gph-lrun` of the way through, which drive.mjs writes
-   from kits/lid.mjs HUNT (the sounds read the same table). */
-.gph-drawer.is-bare:has(.gph-lid) { width: 320px; }
-.gph-drawer.is-bare.is-closing:has(.gph-lid) { animation-duration: var(--gph-lsink, var(--gl-d-brisk)); }
-.gph-lid { --gph-lseat: var(--gl-d-slow); --gph-lat: calc(var(--gph-lwait, 0ms) + var(--gph-lseat) * var(--gph-lpin, 0.4)); --gph-lsnapat: calc(var(--gph-lwait, 0ms) + var(--gph-lseat) * var(--gph-lrun, 0.55));
-  --gph-lhand: linear-gradient(to bottom, var(--gph-text) 0 2px, var(--gph-paper) 2px 74%, color-mix(in srgb, var(--gph-paper) 80%, var(--gph-ink-0)) 74%);
-  --gph-lhead: linear-gradient(to bottom, color-mix(in srgb, var(--gph-kt) 55%, var(--gph-paper)) 0 30%, var(--gph-kt) 30% 68%, color-mix(in srgb, var(--gph-kt) 70%, var(--gph-ink-0)) 68%);
-  --gph-lbar: linear-gradient(to bottom, var(--gph-ink-6) 0 2px, var(--gph-ink-5) 2px 60%, var(--gph-ink-4) 60%);
-  display: block; width: 320px; transform-origin: 24% 20%; }
-.gph-lbody { position: relative; height: 170px; }
-/* the lid itself: a plate in bands, its lit edge on top */
-.gph-lbody::before { content: ""; position: absolute; inset: 0; clip-path: var(--gph-clip-sm);
-  background: linear-gradient(to bottom, var(--gph-ink-4) 0 3px, var(--gph-ink-2) 3px 80%, var(--gph-ink-1) 80%); box-shadow: inset 0 0 0 1px var(--gph-line); }
-
-/* the frame: a window cut in the lid, rimmed, holding the card */
-.gph-lframe { position: absolute; left: 16px; top: 16px; width: 150px; height: 138px; background: var(--gph-ink-0);
-  box-shadow: inset 0 0 0 3px var(--gph-ink-4), inset 0 0 0 4px var(--gph-line-2); }
-.gph-lempty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--gph-faint); opacity: 0.6; }
-.gph-lempty .gph-ic { width: 38px; height: 38px; }
-.gph-lcard ~ .gph-lempty { opacity: 0; }
-/* the card: the target's own image over the name this player may say */
-.gph-lcard { position: absolute; left: 11px; top: 10px; width: 128px; height: 118px; margin: 0; z-index: 2; background: var(--gph-lhand);
-  transform: translate3d(3px, 4px, 0) rotate(-5deg);
-  transition: transform var(--gl-d-brisk) var(--gl-ease-sharp), opacity var(--gl-d-brisk) var(--gl-ease); }
-.gph-lcard img, .gph-lnoart { position: absolute; left: 4px; top: 4px; width: 120px; height: 84px; object-fit: cover; object-position: 50% 22%; background: var(--gph-ink-1); }
-.gph-lnoart { display: grid; place-items: center; color: var(--gph-kt); }
-.gph-lnoart .gph-ic { width: 34px; height: 34px; }
-.gph-lcard figcaption { position: absolute; left: 0; right: 0; bottom: 0; height: 30px; padding: 0 6px; line-height: 30px; text-align: center;
-  font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gph-on-slab); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gph-lid.is-rising .gph-lcard { animation: gph-lslide var(--gl-d-brisk) var(--gl-ease) var(--gl-d-swift) backwards; }
-@keyframes gph-lslide { from { opacity: 0; transform: translate3d(84px, 18px, 0) rotate(10deg); } }
-
-/* the arm: a bar on a sprung hinge, the pin's head at its free end, standing
-   raised until the pin is driven */
-.gph-lhinge { position: absolute; left: 190px; top: 12px; width: 18px; height: 26px; z-index: 4; background: var(--gph-lbar); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs); }
-.gph-larm { position: absolute; left: 84px; top: 21px; width: 116px; height: 7px; z-index: 5; background: var(--gph-lbar); transform-origin: calc(100% - 6px) 50%;
-  transform: rotate(13deg); transition: transform var(--gl-d-tap) var(--gl-ease-sharp); }
-.gph-lpin { position: absolute; left: 0; top: -4px; width: 14px; height: 14px; border-radius: 50%; background: var(--gph-lhead); }
-.gph-lpin::after { content: ""; position: absolute; left: 6px; top: 13px; width: 2px; height: 14px; background: var(--gph-text); clip-path: polygon(0 0, 100% 0, 100% 80%, 50% 100%, 0 80%); }
-.gph-lglint { position: absolute; left: -6px; top: -10px; width: 26px; height: 26px; opacity: 0; pointer-events: none;
-  background: linear-gradient(var(--gph-text), var(--gph-text)) 50% 0 / 2px 100% no-repeat, linear-gradient(var(--gph-text), var(--gph-text)) 0 50% / 100% 2px no-repeat; }
-
-/* the spool, standing on end: two flanges and the red thread wound between
-   them, in wound turns; while the thread runs a lit band travels across the
-   wrap, which is the spool turning. */
-.gph-lspool { position: absolute; left: 236px; top: 42px; width: 52px; height: 94px; z-index: 1; }
-.gph-lspool::before, .gph-lspool::after { content: ""; position: absolute; left: 0; width: 52px; height: 9px; background: var(--gph-lbar); box-shadow: inset 0 0 0 1px var(--gph-line); }
-.gph-lspool::before { top: 0; }
-.gph-lspool::after { bottom: 0; }
-.gph-lreel { position: absolute; left: 6px; top: 9px; width: 40px; height: 76px; overflow: hidden;
-  background: repeating-linear-gradient(to bottom, var(--gph-kt) 0 5px, color-mix(in srgb, var(--gph-kt) 68%, var(--gph-ink-0)) 5px 6px);
-  box-shadow: inset 5px 0 0 color-mix(in srgb, var(--gph-kt) 55%, var(--gph-paper)), inset -10px 0 0 color-mix(in srgb, var(--gph-kt) 62%, var(--gph-ink-0)); }
-.gph-lreel::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; opacity: 0; background: color-mix(in srgb, var(--gph-kt) 45%, var(--gph-paper)); }
-
-/* the thread: from the spool's wrap to the pin's head, wound in until it runs */
-.gph-lthread { position: absolute; left: 243px; top: 65px; width: 157px; height: 2px; z-index: 3; transform-origin: 0 50%; transform: rotate(195.4deg); pointer-events: none; }
-.gph-lthread i { position: absolute; inset: 0; background: var(--gph-kt); transform-origin: 0 50%; transform: scaleX(0); }
-
-/* what the lid says: its kind, stamped, or a word for a press that did not mark */
-.gph-lstamp, .gph-lsaid { position: absolute; top: 146px; font-size: var(--gl-is-t-meta); font-weight: 800; text-transform: uppercase; white-space: nowrap; pointer-events: none; }
-.gph-lstamp { left: 222px; width: 80px; text-align: center; letter-spacing: 0.22em; color: var(--gph-dim); }
-.gph-lsaid { right: 12px; margin: 0; font-style: normal; letter-spacing: 0.1em; color: var(--gph-kt); opacity: 0; z-index: 6; }
-.gph-lid:is([data-stage="deny"], [data-stage="refused"]) .gph-lstamp { opacity: 0; }
-.gph-lid:is([data-stage="deny"], [data-stage="refused"]) .gph-lsaid { opacity: 1; animation: gph-lsay var(--gl-d-quick) var(--gl-ease) var(--gl-d-swift) backwards; }
-@keyframes gph-lsay { from { opacity: 0; transform: translate3d(8px, 0, 0); } }
-
-/* no single target: the empty frame shakes once, its reticle in the tone */
-.gph-lid[data-stage="deny"] .gph-lframe { animation: gph-lshake var(--gl-d-move) var(--gl-ease) var(--gl-d-swift) both; }
-.gph-lid[data-stage="deny"] .gph-lempty { color: var(--gph-kt); opacity: 1; }
-@keyframes gph-lshake { 0%, 100% { transform: none; } 15% { transform: translate3d(-9px, 0, 0); } 35% { transform: translate3d(7px, 0, 0); } 55% { transform: translate3d(-4px, 0, 0); } 75% { transform: translate3d(2px, 0, 0); } }
-/* refused: the card slides back out of the frame, unpinned */
-.gph-lid[data-stage="refused"] .gph-lcard { opacity: 0; transform: translate3d(84px, 18px, 0) rotate(10deg); }
-
-/* `pin`: home. The arm is down, the card square, the thread taut. */
-.gph-lid[data-stage="pin"] .gph-larm { transform: none; }
-.gph-lid[data-stage="pin"] .gph-lcard { transform: none; }
-.gph-lid[data-stage="pin"] .gph-lthread i { transform: scaleX(1); }
-/* the pin, played (`is-mark`): the arm drives the pin through the card and
-   kicks once on the cork; the card squares up under it; the thread runs off
-   the spool and snaps taut; a glint on the pin's head; the lid pushes in on
-   the pin and settles. 40% is kits/lid.mjs HUNT.pin (the check holds them). */
-.gph-lid.is-mark { animation: gph-lpush var(--gph-lseat) linear var(--gph-lwait, 0ms) both; }
-@keyframes gph-lpush {
-  0% { transform: none; animation-timing-function: var(--gl-exit); }
-  40% { transform: scale(1.045) translate3d(0, 3px, 0); animation-timing-function: var(--gl-ease); }
-  62%, 100% { transform: none; } }
-.gph-lid.is-mark .gph-larm { animation: gph-ldrive calc(var(--gph-lseat) * var(--gph-lpin, 0.4)) var(--gl-exit) var(--gph-lwait, 0ms) both, gph-lkick var(--gl-d-brisk) var(--gl-ease) var(--gph-lat) forwards; }
-@keyframes gph-ldrive { from { transform: rotate(13deg); } to { transform: none; } }
-@keyframes gph-lkick { 0% { transform: rotate(-2.5deg); } 45% { transform: rotate(1deg); } 100% { transform: none; } }
-.gph-lid.is-mark .gph-lcard { animation: gph-lsquare var(--gl-d-brisk) var(--gl-ease) var(--gph-lat) both; }
-@keyframes gph-lsquare { 0% { transform: translate3d(3px, 4px, 0) rotate(-5deg); } 30% { transform: translate3d(0, 3px, 0) scale(0.96); } 100% { transform: none; } }
-.gph-lid.is-mark .gph-lthread i { animation: gph-lrun calc(var(--gph-lseat) * (var(--gph-lrun, 0.55) - var(--gph-lpin, 0.4))) var(--gl-ease-inout) var(--gph-lat) both, gph-lsnap var(--gl-d-brisk) linear var(--gph-lsnapat) forwards; }
-@keyframes gph-lrun { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@keyframes gph-lsnap { 0% { transform: scaleX(1) translate3d(0, 4px, 0); } 25% { transform: scaleX(1) translate3d(0, -3px, 0); } 50% { transform: scaleX(1) translate3d(0, 1.5px, 0); } 75% { transform: scaleX(1) translate3d(0, -0.5px, 0); } 100% { transform: scaleX(1); } }
-.gph-lid.is-mark .gph-lreel::before { animation: gph-lspin calc(var(--gph-lseat) * (var(--gph-lrun, 0.55) - var(--gph-lpin, 0.4)) / 3) linear var(--gph-lat) 3 both; }
-@keyframes gph-lspin { from { opacity: 1; transform: translate3d(-6px, 0, 0); } to { opacity: 1; transform: translate3d(40px, 0, 0); } }
-.gph-lid.is-mark .gph-lglint { animation: gph-lglint var(--gl-d-swift) var(--gl-ease) var(--gph-lsnapat) both; }
-@keyframes gph-lglint { 0% { opacity: 0; transform: scale(0.3); } 25% { opacity: 1; transform: scale(1.25) rotate(15deg); } 100% { opacity: 0; transform: scale(0.6) rotate(45deg); } }
 
 @container gph (max-width: 1080px) {
   .gph-kp { padding: 0 5px; }

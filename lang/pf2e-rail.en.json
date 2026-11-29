@@ -362,7 +362,6 @@
   "GLRAIL.kit.quarry.needTarget": "Target the one creature you mark as your quarry.",
   "GLRAIL.kit.quarry.effect": "Quarry: {name}",
   "GLRAIL.kit.quarry.oneTarget": "Target one creature",
-  "GLRAIL.kit.quarry.refused": "Not marked",
   "GLRAIL.kit.quarry.case": "The trophy case ({n})",
   "GLRAIL.kit.quarry.caseName": "Trophy case",
   "GLRAIL.kit.quarry.choose": "Choose your signature tool’s arsenal",

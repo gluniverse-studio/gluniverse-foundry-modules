@@ -104,14 +104,30 @@ const IKONS = (k, t) => {
 };
 
 /* ── the hunt ─────────────────────────────────────────────────────
-   The reticle over the quarry's face, or an empty reticle that offers Mark
-   Quarry (on the target). The trophy case is one press away. */
-const QUARRY = (k, t) => `
-  <button type="button" class="gph-kq${k.quarry ? " on" : ""}" data-kit="${k.quarry ? "unmark" : "mark"}" title="${attr(k.quarry ? t("GLRAIL.kit.quarry.marked", { name: k.quarry.name }) : t("GLRAIL.kit.quarry.mark"))}">
-    <span class="gph-kret" aria-hidden="true">${k.quarry?.img ? `<span class="gph-kface" style="background-image:url('${attr(k.quarry.img)}')"></span>` : ""}${KICON.reticle}</span>
-    <b>${esc(k.quarry ? k.quarry.name : t("GLRAIL.kit.quarry.none"))}</b>${k.quarry ? "" : `<span class="gph-kc">${glyph(k.mark.cost, t)}</span>`}
+   The quarry slot: the quarry's face under the reticle, its name, and the
+   QUARRY tag; or an empty reticle that offers Mark Quarry (on the target).
+   The trophy case is one press away.
+
+   Marking happens in this slot and nowhere else (kits/mark.mjs). While a
+   mark stands, `k.marking` is the host's: `stage` `present` draws the
+   target the press was given (dim, the reticle open, a tone hairline), `pin`
+   is PF2e's answer (the cut wipes, the reticle closes, the tag stamps),
+   `deny` says the press needs one target, `refused` lets the target go.
+   The face is a background over the reticle glyph, so an image that fails
+   to load leaves the reticle, never a broken picture. */
+const QUARRY = (k, t) => {
+  const m = k.marking ?? null, q = k.quarry ?? null;
+  const shown = m ? m.card ?? null : q ? { name: q.name, img: q.img } : null;
+  const name = m?.stage === "deny" ? t("GLRAIL.kit.quarry.oneTarget") : shown ? shown.name : t("GLRAIL.kit.quarry.none");
+  const on = !!q && !m;
+  return `
+  <button type="button" class="gph-kq${on ? " on" : ""}${m ? " is-marking" : ""}" data-kit="${q && !m ? "unmark" : "mark"}"${m ? ` data-stage="${attr(m.stage)}"` : ""} title="${attr(on ? t("GLRAIL.kit.quarry.marked", { name: q.name }) : t("GLRAIL.kit.quarry.mark"))}">
+    <span class="gph-kret" aria-hidden="true">${shown?.img ? `<span class="gph-kface" style="background-image:url('${attr(shown.img)}')"></span>` : ""}${KICON.reticle}</span>
+    <b>${esc(name)}</b>${on || m?.stage === "present" || m?.stage === "pin" ? `<i class="gph-kqtag">${esc(t("GLRAIL.kit.quarry.label"))}</i>` : ""}${!q && !m ? `<span class="gph-kc">${glyph(k.mark.cost, t)}</span>` : ""}
+    <i class="gph-kwipe" aria-hidden="true"></i>
   </button>
   ${press("open:trophies", `${KICON.trophy}<b>${k.trophies.length}</b>`, { cls: `is-chip is-case${k.blade && !k.blade.chosen ? " is-due" : ""}`, title: t(k.blade && !k.blade.chosen ? "GLRAIL.kit.quarry.choose" : "GLRAIL.kit.quarry.case", { n: k.trophies.length }), label: t("GLRAIL.kit.quarry.case", { n: k.trophies.length }) })}`;
+};
 
 /* ── the monk ─────────────────────────────────────────────────────
    The stance's sigil (lit while it stands; a press takes it), qi as lights,
@@ -191,31 +207,6 @@ const AMMO = (k, t, { sel = null, stage = null, fresh = false, fed = null } = {}
 </div>`;
 };
 
-/* ── the lid ──────────────────────────────────────────────────────
-   Marking a quarry (kits/lid.mjs): the specimen case's lid, risen out of the
-   gauge with no title bar, as the breech is. A card frame on the left, the
-   pin on its sprung arm over it, the spool of thread on the right. The card
-   is the target's own token image and the name this player may say
-   (`host.nameOf`); a hidden name stays hidden. No blade and no body.
-
-   `stage`: `present` (the card is in the frame, askew, unpinned: PF2e not
-   yet heard from), `pin` (PF2e has the mark: the pin goes through, the
-   thread runs taut), `deny` (no single target: the empty frame says so),
-   `refused` (PF2e did not answer: the card slides back out). `fresh` is
-   the draw that rises. */
-const LID = (k, t, { stage = null, fresh = false, card = null } = {}) => `
-<div class="gph-kpanel gph-lid${fresh ? " is-rising" : ""}" data-lid data-tone="${attr(k.tone)}"${stage ? ` data-stage="${attr(stage)}"` : ""}>
-  <div class="gph-lbody">
-    <div class="gph-lframe">${card ? `<figure class="gph-lcard">${card.img ? `<img src="${attr(card.img)}" alt="">` : `<span class="gph-lnoart">${KICON.reticle}</span>`}<figcaption>${esc(card.name)}</figcaption></figure>` : ""}<span class="gph-lempty" aria-hidden="true">${KICON.reticle}</span></div>
-    <span class="gph-lthread" aria-hidden="true"><i></i></span>
-    <div class="gph-lspool" aria-hidden="true"><i class="gph-lreel"></i></div>
-    <div class="gph-larm" aria-hidden="true"><i class="gph-lpin"></i><i class="gph-lglint"></i></div>
-    <i class="gph-lhinge" aria-hidden="true"></i>
-    <b class="gph-lstamp">${esc(t("GLRAIL.kit.quarry.label"))}</b>
-  </div>
-  <em class="gph-lsaid" aria-live="polite">${stage === "deny" ? esc(t("GLRAIL.kit.quarry.oneTarget")) : stage === "refused" ? esc(t("GLRAIL.kit.quarry.refused")) : ""}</em>
-</div>`;
-
 const FORMS = (f, t) => `
 <div class="gph-kpanel is-forms" style="--n:${f.list.length}">
   <p class="gph-klead">${esc(t("GLRAIL.kit.forms.lead"))}</p>
@@ -244,11 +235,10 @@ const MEDIC = (k, t) => `
  *  formsOf), which only the forms panel takes; `breech` is where the chamber's
  *  panel stands (its round, its stage). The chamber's is `bare`: an object
  *  over the gauge, not a window. */
-export function KITPANEL(k, panel, t, { forms = null, breech = {}, lid = {} } = {}) {
+export function KITPANEL(k, panel, t, { forms = null, breech = {} } = {}) {
   if (panel === "forms" && forms) return { title: t("GLRAIL.kit.forms.name"), note: esc(forms.list.find((x) => x.on)?.name ?? ""), body: FORMS(forms, t) };
   if (!k) return null;
   if (panel === "ammo" && k.id === "chamber") return { title: k.weapon, note: esc(t("GLRAIL.kit.chamber.note", { n: k.remaining, max: k.capacity })), body: AMMO(k, t, breech), bare: true };
-  if (panel === "lid" && k.id === "quarry") return { title: t("GLRAIL.kit.quarry.label"), body: LID(k, t, lid), bare: true };
   if (panel === "trophies" && k.id === "quarry") return { title: t("GLRAIL.kit.quarry.caseName"), note: String(k.trophies.length), body: TROPHIES(k, t) };
   if (panel === "medic" && k.medic) return { title: t("GLRAIL.kit.monk.medic"), body: MEDIC(k, t) };
   return null;
