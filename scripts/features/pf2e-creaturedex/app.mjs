@@ -28,6 +28,15 @@ import { dexModel, matchesQuery } from "./model.mjs";
 import { afterHandover } from "./notice.mjs";
 import { buildSections } from "./sections.mjs";
 import { dexHTML, prepareDetail } from "./render.mjs";
+/* Creature Scale's GM plate. Injected after render, from the live actor on
+   this client only: it never reaches the store, a section or a player's model
+   (ledger/sections/model/render import nothing of it). */
+import { mayRead as scaleMayRead, scaleFor, setting as scaleSetting } from "../pf2e-scale/live.mjs";
+import { DEX as SCALE_PLATE } from "../pf2e-scale/view.mjs";
+import { SETTINGS as SCALE_SETTINGS } from "../pf2e-scale/const.mjs";
+import { SUITE_ID } from "../../core/const.mjs";
+/** A key with no text reads as nothing, never as itself. */
+const tScale = (key, data) => { const s = t(key, data); return s === key ? "" : s; };
 import { openFalsify } from "./falsify.mjs";
 import {
   falseSections,
@@ -253,6 +262,28 @@ export class CreaturedexApp extends ApplicationV2 {
     // landed while the player was reading something else.
     const fresh = root?.querySelector(".gldex-section.is-fresh");
     if (fresh && !game.user.isGM) fresh.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    this.#scalePlate().catch(() => {});
+  }
+
+  /** Creature Scale's plate between the detail header and the sections (GM only). */
+  async #scalePlate() {
+    const subject = this.#subject;
+    if (!subject || !scaleMayRead() || !scaleSetting(SCALE_SETTINGS.dex, true)) return;
+    const actor = await this.#actor(subject);
+    const model = actor?.type === "npc" ? await scaleFor(actor) : null;
+    const head = this.element?.querySelector(".gldex-detail-head");
+    if (!model || !head || this.#subject !== subject) return;
+    head.parentElement?.querySelector(".glsc-plate")?.remove();
+    const open = !!scaleSetting(SCALE_SETTINGS.plateOpen, false);
+    head.insertAdjacentHTML("afterend", SCALE_PLATE(model, tScale, { open, notes: !!scaleSetting(SCALE_SETTINGS.notes, true) }));
+    const plate = head.nextElementSibling;
+    plate?.querySelector("[data-glsc-act='warns']")?.addEventListener("click", (event) => {
+      event.preventDefault();
+      const now = !plate.classList.contains("is-open");
+      plate.classList.toggle("is-open", now);
+      event.currentTarget.setAttribute("aria-expanded", String(now));
+      game.settings.set(SUITE_ID, SCALE_SETTINGS.plateOpen, now).catch(() => {});
+    });
   }
 
   /** Filter the shelf in place, so typing never re-renders under the cursor. */

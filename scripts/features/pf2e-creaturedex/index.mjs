@@ -37,6 +37,7 @@ import { ensureSuiteGroup, bindSuiteToolClicks } from "../../core/scene-controls
 import { CreaturedexApp, mayOpen } from "./app.mjs";
 import { dexKey } from "./identity.mjs";
 import { KNOWLEDGE_SETTING, settleDeferred } from "./store.mjs";
+import { SCALE_HOOK } from "../pf2e-scale/const.mjs";
 
 const L = (key) => {
   const s = game.i18n.localize(key);
@@ -275,6 +276,8 @@ function registerLiveRefresh() {
     if (key === `${SUITE_ID}.${SETTINGS.party}` && game.user?.isGM && game.users?.activeGM === game.user) settleDeferred();
     CreaturedexApp.refreshOpen();
   });
+  // Creature Scale's switches changed: its GM plate comes or goes.
+  Hooks.on(SCALE_HOOK, () => CreaturedexApp.refreshOpen());
 }
 
 /**

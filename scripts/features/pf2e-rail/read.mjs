@@ -482,6 +482,7 @@ export function targetOf(target, { know, t, truth = false }) {
   return {
     name: target.name, img: target.img ?? null, known: known || null, defences,
     recallSkill: target.recallSkill ?? null, ...(truth && target.recallDC != null ? { recallDC: target.recallDC } : {}),
+    ...(truth && target.scale ? { scale: target.scale } : {}),
   };
 }
 
@@ -694,7 +695,7 @@ const labelOf = (x, ctx) => {
 export function statOf(actor, ctx) {
   const a = actor.system?.attributes ?? {};
   const iwr = [["immune", a.immunities], ["weak", a.weaknesses], ["resist", a.resistances]]
-    .flatMap(([k, xs]) => list(xs).map((x) => ({ k, text: labelOf(x, ctx) })).filter((x) => x.text));
+    .flatMap(([k, xs]) => list(xs).map((x) => ({ k, type: String(x?.type ?? ""), text: labelOf(x, ctx) })).filter((x) => x.text));
   const speeds = Object.entries(actor.system?.movement?.speeds ?? {}).filter(([, v]) => num(v?.value) > 0)
     .map(([type, v]) => `${typeof v.label === "string" && v.label ? v.label : capWord(type)} ${ctx.t("GLRAIL.speed", { n: v.value })}`);
   const langs = ctx.config?.languages ?? {};
@@ -723,6 +724,8 @@ export function creatureOf(actor, ctx) {
     hp: { value: num(hp.value, 0), max: num(hp.max, 0) }, ...checkMods(actor),
     recallDC: num(actor.identificationDCs?.standard?.dc),
     strikes: npcStrikes, abilities, stat: statOf(actor, ctx), ...(adjust ? { adjust } : {}),
+    /* Creature Scale's bands, only where its gate let the host ask for them */
+    ...(ctx.scale ? { scale: ctx.scale } : {}),
   };
 }
 

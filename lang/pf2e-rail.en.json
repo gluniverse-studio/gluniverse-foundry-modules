@@ -113,6 +113,8 @@
   "GLRAIL.hp.field": "Change Hit Points: −12 for damage, +5 for healing, or a new total",
   "GLRAIL.seat.hp": "{v} of {max} Hit Points",
   "GLRAIL.gm.level": "Level {n}",
+  "GLRAIL.gm.roleWarn": "{role} · {n}",
+  "GLRAIL.gm.roleSaid": "Built as {role}. Building Creatures warnings: {n}. Open the sheet for the read.",
   "GLRAIL.gm.recall": "Recall DC",
   "GLRAIL.gm.foes": "Creatures on the scene, {n}",
   "GLRAIL.hazard.stealth": "Stealth",

@@ -476,11 +476,16 @@ function readPf2eActions() {
     try {
       const b = readFileSync(p, "utf8");
       const out = new Set([...b.matchAll(/slug: `([a-z-]+)`/g)].map((m) => m[1]));
-      const im = /Im = \{([^}]*)\}/.exec(b);
-      if (im) for (const n of im[1].split(",")) out.add(n.trim());
-      /* and what zm attaches beside them: raiseAShield, restForTheNight, earnIncome… */
-      const zm = /Object\.entries\(\{([^}]*?)\.\.\.Im/.exec(b);
-      if (zm) for (const n of zm[1].split(",")) out.add(n.split(":")[0].trim());
+      /* the legacy functions are spread in beside raiseAShield, restForTheNight,
+         earnIncome… under a minified name that changes between releases, so
+         both the spread and the map it names are found by shape */
+      const zm = /Object\.entries\(\{\s*raiseAShield,([^}]*?)\.\.\.(\w+)\s*\}\)/.exec(b);
+      if (zm) {
+        out.add("raiseAShield");
+        for (const n of zm[1].split(",")) if (n.trim()) out.add(n.split(":")[0].trim());
+        const im = new RegExp(`\\b${zm[2]} = \\{([^}]*)\\}`).exec(b);
+        if (im) for (const n of im[1].split(",")) out.add(n.split(":")[0].trim());
+      }
       console.log(`  (PF2e actions read from ${p})`);
       return out;
     } catch { /* no local PF2e */ }
@@ -813,7 +818,7 @@ section("the Hit Point field, tooltips and putting things away", () => {
   ok(known.traits.length === 1 && known.lines.length === 2 && known.actions[0].id === "use", "an item peek: traits, what is left and its doses, Use first");
   const hidden = itemPeek(item("x", "Elixir of Life", "consumable", { quantity: 1, level: { value: 9 }, traits: { value: ["healing"] }, identification: { unidentified: { name: "Unusual Vial" } } }, { isIdentified: false }), { t });
   ok(hidden.name === "Unusual Vial" && hidden.traits.length === 0 && !/9/.test(hidden.from), "an unidentified item peeks under its unidentified name, with no level and no traits");
-  ok(/p\.kind === "item"/.test(h) && /HOVER_PEEKS = new Set\(\["spell", "item", "skill"\]\)/.test(h), "the item peek has its presses, and closes when the pointer leaves");
+  ok(/p\.kind === "item"/.test(h) && /HOVER_PEEKS = new Set\(\["spell", "item", "skill"(, "scale")?\]\)/.test(h), "the item peek has its presses, and closes when the pointer leaves");
   ok(!/data-item="[^"]*" title=/.test(V.ITEMS({ list: [{ id: "a", name: "Potion", qty: 1 }] }, t)), "an item card that peeks carries no tooltip under the peek");
   ok(/\[data-readonly\] button:not\([^)]*\.gph-card\[data-item\]/.test(css), "an observer's item card still peeks, like a spell");
   /* macros and ranks */
@@ -1145,6 +1150,35 @@ section("the GM reads a creature's passives without opening anything", () => {
   }
   console.log(`${problems.length === before ? "✓" : "✗"} a result is shown only after the dice have landed`);
 }
+
+section("Creature Scale's rungs ride the GM's rail and nobody else's", () => {
+  const gmM = STATES.gm(art);
+  const sc = gmM.creature.scale;
+  const html = V.CREATURE(gmM.creature, t) + V.STATBAR(gmM.creature, t);
+  const bands = [sc.ac, sc.hp, sc.perception, ...Object.values(sc.saves),
+    ...gmM.creature.strikes.slice(0, 3).flatMap((s) => [sc.strikes[s.id]?.attack, sc.strikes[s.id]?.damage]),
+    ...sc.iwr.filter((x) => gmM.creature.stat.iwr.some((y) => y.k === x.k && y.type === x.type))].filter(Boolean);
+  const rungs = html.match(/class="glsc glsc-rung[^"]*gph-rung"/g) ?? [];
+  ok(rungs.length === bands.length, `a rung wherever the fixture carries a band (${rungs.length} rungs, ${bands.length} bands)`);
+  ok(/data-tone="ext" data-off="over"/.test(html), "an off-scale band draws its spike");
+  ok(/<b class="gph-role"[^>]*>Brute · 2<\/b>\s*<button type="button" class="gph-sb-all"/.test(html), "the stat bar carries the role and the warning count");
+  const plain = V.CREATURE({ ...gmM.creature, scale: undefined }, t) + V.STATBAR({ ...gmM.creature, scale: undefined }, t);
+  ok(!/glsc-rung|gph-role/.test(plain), "no scale, no rung and no role");
+  for (const [name, fn] of Object.entries(STATES)) {
+    if (name.startsWith("gm") || name === "hazard") continue;
+    ok(!/"scale":\{"(ac|hp|n|saves)"/.test(JSON.stringify(fn(art))), `the player fixture "${name}" carries no scale`);
+  }
+  ok(PEEK_PRESSES.join() === "cast,use,post", "the target peek adds no presses");
+  const tgt = { name: "Ogre", img: null, scale: { ac: { n: 3, tone: "mod", word: "moderate" } } };
+  const know = () => null;
+  ok(R.targetOf(tgt, { know, t, truth: true }).scale && !("scale" in R.targetOf(tgt, { know, t, truth: false })), "a target's scale reaches only a viewer who sees the truth");
+  const fin = V.FINDER({ rows: [], query: "", target: { name: "Ogre", scale: tgt.scale } }, t);
+  ok(/class="gph-tgt is-big" data-scale/.test(fin) && /gph-rung/.test(fin), "the finder's target chip carries the AC rung and opens the scale peek");
+  ok(!/data-scale/.test(V.FINDER({ rows: [], query: "", target: { name: "Ogre" } }, t)), "a chip with no scale opens nothing");
+  const h = src["host.mjs"];
+  ok(/const scaleOn = \(\) => scaleMayRead\(\)/.test(h) && !/scaleFor\([^)]*\)[^;]*isGM/.test(h), "the host asks Creature Scale's own gate, never isGM");
+  ok(/readGM\(\{[\s\S]{0,400}scale,/.test(h), "the GM's read is handed the scale");
+});
 
 console.log(problems.length ? `\n${problems.length} problem(s):\n  ${problems.join("\n  ")}` : `\nall ${passed} checks passed`);
 process.exit(problems.length ? 1 : 0);

@@ -1,0 +1,284 @@
+/* ==========================================================================
+   Creature Scale (pf2e-scale) — Ink and Signal, scoped.
+   docs/adr/0018-creature-scale-skin.md
+
+   Every root carries `.glsc`, which declares the aliases ON that element: a
+   var() resolves where it is declared, so a rung inside a paper host (which
+   also carries `gl-is-paper`) re-reads the paper hues instead of inheriting
+   a dark ancestor's. Nothing here touches :root.
+
+   Two channels, never merged: how many segments are lit says how big the
+   number is on the book's scale; the tone says how hard it is on the party.
+   ========================================================================== */
+
+.glsc {
+  --glsc-ink-0: var(--gl-is-ink-0);
+  --glsc-ink-1: var(--gl-is-ink-1);
+  --glsc-ink-2: var(--gl-is-ink-2);
+  --glsc-ink-3: var(--gl-is-ink-3);
+  --glsc-ink-4: var(--gl-is-ink-4);
+  --glsc-ink-5: var(--gl-is-ink-5);
+  --glsc-text: var(--gl-is-text);
+  --glsc-paper: var(--gl-is-paper);
+  --glsc-dim: var(--gl-is-dim);
+  --glsc-faint: var(--gl-is-faint);
+  --glsc-steel: var(--gl-is-steel);
+  --glsc-on-slab: var(--gl-is-on-slab);
+  --glsc-line: var(--gl-is-line);
+  --glsc-line-2: var(--gl-is-line-strong);
+  --glsc-shade: var(--gl-is-shade);
+  --glsc-font: var(--gl-is-font);
+  --glsc-num: var(--gl-is-num);
+  --glsc-amber: var(--gl-is-amber);
+  /* the five tones: how hard this number is on the party */
+  --glsc-t-ter: var(--gl-is-green);
+  --glsc-t-low: var(--gl-is-info);
+  --glsc-t-mod: var(--gl-is-steel);
+  --glsc-t-high: var(--gl-is-amber);
+  --glsc-t-ext: var(--gl-is-red);
+  --glsc-tone: var(--glsc-t-mod);
+  --glsc-lean: -25deg; /* the cut: a 115° wedge */
+}
+.glsc[data-tone="ter"], .glsc [data-tone="ter"] { --glsc-tone: var(--glsc-t-ter); }
+.glsc[data-tone="low"], .glsc [data-tone="low"] { --glsc-tone: var(--glsc-t-low); }
+.glsc[data-tone="mod"], .glsc [data-tone="mod"] { --glsc-tone: var(--glsc-t-mod); }
+.glsc[data-tone="high"], .glsc [data-tone="high"] { --glsc-tone: var(--glsc-t-high); }
+.glsc[data-tone="ext"], .glsc [data-tone="ext"] { --glsc-tone: var(--glsc-t-ext); }
+
+/* ── the rung: five leaning segments, lit up to the band ──────────────────
+   Stated in px so it never scales with a host's type. */
+.glsc-rung {
+  --glsc-w: 7px;
+  --glsc-h: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  transform: skewX(var(--glsc-lean));
+  vertical-align: middle;
+  line-height: 0;
+  pointer-events: none;
+}
+.glsc-rung > i {
+  display: block;
+  width: var(--glsc-w);
+  height: var(--glsc-h);
+  background: var(--glsc-line-2);
+}
+.glsc-rung[data-n="1"] > i:nth-child(-n + 1),
+.glsc-rung[data-n="2"] > i:nth-child(-n + 2),
+.glsc-rung[data-n="3"] > i:nth-child(-n + 3),
+.glsc-rung[data-n="4"] > i:nth-child(-n + 4),
+.glsc-rung[data-n="5"] > i:nth-child(-n + 5) { background: var(--glsc-tone); }
+.glsc-rung[data-off="over"]::after {
+  content: "";
+  width: 3px;
+  height: calc(var(--glsc-h) + 4px);
+  margin-left: 1px;
+  background: var(--glsc-tone);
+}
+.glsc-rung[data-off="under"] > i:first-child { background: none; box-shadow: inset 0 0 0 1px var(--glsc-tone); }
+.glsc-rung.is-lg { --glsc-w: 11px; --glsc-h: 6px; gap: 3px; }
+.glsc-rung.is-sm { --glsc-w: 5px; --glsc-h: 3px; gap: 1px; }
+.glsc-band {
+  font-family: var(--glsc-num);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--glsc-tone);
+}
+
+/* Strike-in: when the switch turns the marks on, the lit segments fill from
+   the left, one mark after another. */
+.glsc-rung.is-struck { --glsc-i: 0; } /* the mark's place in the stagger, written inline */
+.glsc-rung.is-struck > i {
+  transform-origin: 0 50%;
+  animation: glsc-fill var(--gl-d-quick) var(--gl-ease-sharp) both;
+  animation-delay: calc(var(--gl-d-flash) / 2 * var(--glsc-i, 0));
+}
+@keyframes glsc-fill { from { transform: scaleX(0); } to { transform: none; } }
+/* Step: an edit moved this number into another band. */
+.glsc-rung.is-step { animation: glsc-step var(--gl-d-tap) steps(2) 2; }
+@keyframes glsc-step { 50% { opacity: 0.2; } }
+
+/* ── the mark on a sheet statistic ────────────────────────────────────────
+   A 2px tone bar on the leading edge, a 9% wash and the rung under the
+   number. PF2e's own text colour is left alone. */
+.glsc-host { position: relative; }
+.glsc-host:not(button) {
+  background-image: linear-gradient(90deg, var(--glsc-tone) 0 2px, color-mix(in srgb, var(--glsc-tone) 9%, transparent) 2px);
+}
+.glsc-host > .glsc-rung { margin-left: 6px; }
+.labeled-field.glsc-host > .glsc-rung,
+.skill-entry.glsc-host > .glsc-rung { margin-left: 4px; }
+button.glsc-host { box-shadow: inset 0 -2px 0 var(--glsc-tone); }
+button.glsc-host > .glsc-rung {
+  /* the rung is where a strike button's scale tooltip lives */
+  pointer-events: auto;
+  padding: 4px 2px;
+  margin: -4px 0 -4px 6px;
+}
+
+/* the title-bar switch */
+.window-header .glsc-toggle.is-on { color: var(--gl-is-amber); }
+
+/* ── the read plate: always an ink plate, on any sheet theme ───────────── */
+.glsc-read {
+  margin: 6px 0 4px;
+  background: var(--glsc-ink-1);
+  color: var(--glsc-text);
+  font-family: var(--glsc-font);
+  font-size: 12px;
+  line-height: 1.35;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
+}
+.glsc-read.is-unfinished p { margin: 0; padding: 8px 12px; color: var(--glsc-dim); }
+.glsc-read .glsc-row { display: grid; grid-template-columns: auto 1fr auto; align-items: stretch; }
+.glsc-role {
+  display: grid;
+  align-content: center;
+  padding: 7px 24px 7px 12px;
+  background: var(--glsc-paper);
+  color: var(--glsc-on-slab);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  animation: glsc-slide var(--gl-d-brisk) var(--gl-ease) both;
+}
+@keyframes glsc-slide { from { transform: translateX(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
+.glsc-role small,
+.glsc-tell small,
+.glsc-rd,
+.glsc-ey,
+.glsc-gm,
+.glsc-c small,
+.glsc-pc small,
+.glsc-pl dt {
+  font-family: var(--glsc-num);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.glsc-role small { opacity: 0.7; }
+.glsc-role b { font-family: var(--gl-display, var(--glsc-font)); font-size: 22px; line-height: 1; text-transform: uppercase; letter-spacing: 0.02em; }
+.glsc-role i { font-style: normal; font-size: 11px; opacity: 0.75; margin-top: 2px; }
+.glsc-tells { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 7px 12px; align-items: center; }
+.glsc-tell { display: grid; gap: 1px; }
+.glsc-tell small { color: var(--glsc-faint); }
+.glsc-tell span { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.glsc-tell em { font-style: normal; font-family: var(--glsc-num); font-weight: 400; font-size: 12px; color: var(--glsc-dim); }
+.glsc-meta { display: grid; align-content: center; justify-items: end; gap: 4px; padding: 6px 12px; border-left: 1px solid var(--glsc-line); }
+.glsc-rd { color: var(--glsc-dim); white-space: nowrap; }
+
+/* the warning flag */
+.glsc-flag {
+  all: unset;
+  cursor: pointer;
+  font-family: var(--glsc-num);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  padding: 2px 10px 2px 7px;
+  background: var(--glsc-amber);
+  color: var(--glsc-on-slab);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+}
+.glsc-flag.is-clean { background: var(--glsc-ink-4); color: var(--glsc-dim); }
+.glsc-flag:focus-visible { outline: 2px solid var(--glsc-paper); outline-offset: 1px; }
+
+/* the warning list: opens and closes in height */
+.glsc-list {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--gl-d-quick) var(--gl-ease-inout), opacity var(--gl-d-quick) var(--gl-ease-inout);
+}
+.is-open > .glsc-list { grid-template-rows: 1fr; opacity: 1; }
+.glsc-warns { overflow: hidden; display: grid; gap: 8px; padding: 0 12px; border-top: 1px solid transparent; }
+.is-open > .glsc-list > .glsc-warns { padding: 8px 12px 12px; border-top-color: var(--glsc-line); }
+.glsc-warns.is-empty p { margin: 0; color: var(--glsc-dim); font-size: 12px; }
+.glsc-warn { display: grid; grid-template-columns: 14px 1fr; gap: 8px; }
+.glsc-warn::before { content: ""; width: 8px; height: 8px; margin-top: 4px; background: var(--glsc-amber); transform: skewX(var(--glsc-lean)); }
+.glsc-warn.is-note::before { background: none; box-shadow: inset 0 0 0 1px var(--glsc-steel); }
+.glsc-warn b { display: block; font-size: 12px; font-weight: 600; }
+.glsc-warn b em { font-style: normal; font-family: var(--glsc-num); font-weight: 400; color: var(--glsc-dim); margin-left: 6px; }
+.glsc-warn q { display: block; quotes: none; font-size: 11px; line-height: 1.45; color: var(--glsc-faint); }
+.glsc-warn q.is-book { font-style: italic; }
+.glsc-warn q.is-book::after {
+  content: " · Building Creatures";
+  font-style: normal;
+  font-family: var(--glsc-num);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* ── the tooltip (Foundry's #tooltip, with our class) ─────────────────── */
+#tooltip.glsc-tip {
+  max-width: 380px;
+  padding: 0;
+  background: var(--glsc-ink-0);
+  color: var(--glsc-text);
+  border: 1px solid var(--glsc-line-2);
+  box-shadow: 0 14px 40px var(--glsc-shade);
+  text-align: left;
+}
+.glsc-tipbody { font-family: var(--glsc-font); font-size: 12px; min-width: 300px; }
+.glsc-tipbody header { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; padding: 9px 12px 8px; border-bottom: 1px solid var(--glsc-line); }
+.glsc-tipbody header small { grid-column: 1 / -1; font-family: var(--glsc-num); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--glsc-faint); }
+.glsc-tipbody header b { font-size: 15px; font-weight: 600; }
+.glsc-tipbody header b span { font-family: var(--glsc-num); margin-left: 6px; }
+.glsc-tipband { display: flex; gap: 8px; align-items: center; }
+.glsc-say { margin: 0; padding: 8px 12px 0; color: var(--glsc-dim); line-height: 1.45; }
+.glsc-say b { color: var(--glsc-text); font-weight: 600; }
+.glsc-tipbody table { border-collapse: collapse; width: calc(100% - 24px); margin: 8px 12px 9px; font-family: var(--glsc-num); font-size: 12px; background: none; border: 0; }
+.glsc-tipbody tr { background: none; }
+.glsc-tipbody th { font-size: 11px; letter-spacing: 0.08em; font-weight: 700; color: var(--glsc-faint); text-align: right; padding: 0 6px 4px; background: none; }
+.glsc-tipbody th.hit { color: var(--glsc-tone); }
+.glsc-tipbody td { text-align: right; padding: 3px 6px; color: var(--glsc-faint); border-top: 1px solid var(--glsc-line); }
+.glsc-tipbody th:first-child,
+.glsc-tipbody td:first-child { text-align: left; padding-left: 0; font-size: 11px; letter-spacing: 0.06em; }
+.glsc-tipbody tr.now td { color: var(--glsc-text); }
+.glsc-tipbody tr.now td.hit { background: var(--glsc-tone); color: var(--glsc-on-slab); font-weight: 700; }
+.glsc-tipbody tr.dice td { border-top: 0; padding-top: 0; font-size: 11px; }
+.glsc-tipbody tr.book td { font-style: italic; }
+.glsc-tipbody footer { display: flex; justify-content: space-between; gap: 8px; padding: 6px 12px 8px; border-top: 1px solid var(--glsc-line); font-size: 11px; color: var(--glsc-faint); }
+.glsc-tipbody footer b { font-weight: 400; font-family: var(--glsc-num); letter-spacing: 0.06em; text-transform: uppercase; color: var(--glsc-dim); }
+
+/* ── the Creaturedex GM plate ─────────────────────────────────────────── */
+.glsc-plate {
+  margin: 0 0 10px;
+  background: var(--glsc-ink-2);
+  color: var(--glsc-text);
+  font-family: var(--glsc-font);
+  font-size: 12px;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
+}
+.glsc-plate.is-unfinished p { margin: 0; padding: 8px 12px; color: var(--glsc-dim); }
+.glsc-plate > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 7px 12px; border-bottom: 1px solid var(--glsc-line); }
+.glsc-ey { display: flex; gap: 8px; align-items: center; color: var(--glsc-faint); }
+.glsc-ey .glsc-rung.is-mark { --glsc-tone: var(--glsc-paper); }
+.glsc-gm { color: var(--glsc-on-slab); background: var(--glsc-steel); padding: 1px 8px 1px 6px; clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }
+.glsc-rolebig { font-family: var(--gl-display, var(--glsc-font)); font-size: 15px; text-transform: uppercase; letter-spacing: 0.03em; }
+.glsc-lean { color: var(--glsc-dim); }
+.glsc-sp { flex: 1; }
+.glsc-cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 1px; background: var(--glsc-line); }
+.glsc-c { position: relative; display: grid; gap: 4px; padding: 7px 10px 9px; background: var(--glsc-ink-2); }
+.glsc-c small { color: var(--glsc-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glsc-c b { font-family: var(--glsc-num); font-size: 15px; line-height: 1; }
+.glsc-c b small { font-size: 11px; color: var(--glsc-dim); letter-spacing: 0; text-transform: none; font-weight: 400; }
+.glsc-c.is-aim { background: color-mix(in srgb, var(--glsc-t-ter) 12%, var(--glsc-ink-2)); }
+.glsc-recall { margin: 0; padding: 8px 12px; border-top: 1px solid var(--glsc-line); color: var(--glsc-dim); line-height: 1.5; }
+.glsc-recall b { color: var(--glsc-text); font-weight: 600; }
+
+/* ── the PF2e HUD: the target peek's body and the rail's rungs ─────────── */
+.glsc-peek { display: grid; gap: 0; margin: 4px -2px 0; font-family: var(--glsc-font); }
+.glsc-pgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--glsc-line); }
+.glsc-pc { display: grid; gap: 3px; padding: 6px 8px 7px; background: var(--glsc-ink-1); }
+.glsc-pc small { color: var(--glsc-faint); }
+.glsc-pc small em { font-style: normal; color: var(--glsc-t-ter); font-weight: 700; }
+.glsc-pc b { font-family: var(--glsc-num); font-size: 15px; line-height: 1; }
+.glsc-pc.is-aim { background: color-mix(in srgb, var(--glsc-t-ter) 13%, var(--glsc-ink-1)); }
+.glsc-plines { display: grid; gap: 4px; margin: 0; padding: 7px 0 2px; }
+.glsc-pl { display: grid; grid-template-columns: 84px 1fr; gap: 8px; align-items: center; }
+.glsc-pl dt { color: var(--glsc-faint); }
+.glsc-pl dd { margin: 0; display: flex; gap: 8px; align-items: center; font-size: 12px; }

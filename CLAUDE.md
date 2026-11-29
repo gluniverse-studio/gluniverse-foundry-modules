@@ -100,8 +100,9 @@ etc. (full matrix in `docs/FEATURE_CONTRACT.md`).
   docs/adr/0009-mythic-gme-skin.md, Flatfinder's ink skin,
   docs/adr/0010-flatfinder-skin.md, Destiny Dice's skin,
   docs/adr/0011-destiny-dice-skin.md, the PF2e HUD's skin,
-  docs/adr/0013-pf2e-rail-skin.md, and the Level Ground and Breath and Blood
-  skins, docs/adr/0014-variant-rules-skins.md — each lives only under its features' own
+  docs/adr/0013-pf2e-rail-skin.md, the Level Ground and Breath and Blood
+  skins, docs/adr/0014-variant-rules-skins.md, and Creature Scale's marks,
+  docs/adr/0018-creature-scale-skin.md — each lives only under its features' own
   roots and never on `:root`); `styles/gl-tokens.css` is the single source of truth and
   `styles/gl-motion.css` the single keyframe pool. Use the `--gl-*` tokens and
   the `.gl-*` utilities. The non-negotiables:
@@ -1957,6 +1958,43 @@ animation frames). See `docs/SPELLSPRITE.md`. Before drawing, resizing or
 reviewing an effect, load the `spellsprite-craft` skill: effects read big and
 JRPG, and are benchmarked against the pixelfx reference with
 `node tools/fx-reference.mjs` (fetched locally, never shipped).
+
+**When touching Creature Scale** (`features/pf2e-scale/`, `styles/pf2e-scale.css`,
+`lang/pf2e-scale.en.json`, the benchmark tables in `statsblock-import/benchmarks.js`, or
+its seams in `pf2e-rail/host.mjs` and `pf2e-creaturedex/app.mjs`), re-run its check, plus
+`pf2e-rail-check`, `creaturedex-check`, `reflavor-check` and `trueworld-check`.
+Everything it covers fails silently: a wrong band is a plausible band.
+
+```bash
+node tools/pf2e-scale-check.mjs
+```
+
+Zero problems required. Four things are worth knowing before you change it.
+
+**One gate, and it is not `isGM`.** Every surface asks `mayRead()` in `live.mjs`: the
+feature is on and `seesTruth()` (the stream login holds GM rights and the players watch
+it). It writes nothing at all — client settings only, no flag, no world setting, no
+socket, no chat, nothing in the Creaturedex ledger — so a player cannot find the scale
+in data. The dex's `ledger`, `sections`, `model`, `render` and `store` import nothing
+of it; the plate is injected by `app.mjs` after render, from the live actor.
+
+**Printed, not prepared.** `snapshot.mjs` is the only reader of an actor and reads
+`_source` plus the Elite/Weak step (+2 on d20 numbers, PF2e's own HP step on the base
+level, none under Trueworld, whose stored maximum already holds it), at `actor.level`.
+A frightened creature must not drop a band. Damage is PF2e's own
+`damage({ getFormula: true })`, averaged by the pure `damage.mjs` (persistent ×1.5).
+
+**The Trueworld ruler cannot drift.** The book's printed marks go through the same
+converters that changed the creature (`trueworld/rules.mjs`), then the missing marks
+are derived. The check builds a book creature on every printed mark at every level,
+runs `buildActorConversionPlan` and requires the same band on both rulers. Marks are
+read with `Benchmarks.rawRow()`, never `resolve()`, which flattens under PWoL.
+
+**Two channels.** Lit segments are the band; the tone is how hard it is on the party,
+and a weakness never wears amber or red. The book's reasons are quoted verbatim only
+where the book has a sentence (`QUOTED` in `view.mjs`). To see it:
+`node tools/pf2e-scale-preview.mjs && node tools/preview-server.mjs`, then
+`/.preview/scale.html`. See `docs/PF2E_SCALE.md`.
 
 **When touching the PF2e HUD** (`features/pf2e-rail/`, `styles/pf2e-rail.css`,
 `lang/pf2e-rail.en.json`), re-run its check. Everything it covers fails

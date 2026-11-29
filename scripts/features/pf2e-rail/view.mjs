@@ -55,6 +55,11 @@ import { actionIcon } from "./action-icons.mjs";
 import { GM_MOVES, LOW_HEALTH_AT, SAVES, STRIKE_ROWS } from "./const.mjs";
 import { actionsLeft } from "./shape.mjs";
 import { FORMCELL, KITBAR, SEATKIT } from "./kits/view.mjs";
+import { RUNG } from "../pf2e-scale/view.mjs";
+
+/* Creature Scale's rung, from the plain bands the reader copied (GM only:
+   the host asks for them through that feature's gate, never a player's rail). */
+const RG = (b, size = "sm") => (b ? RUNG(b, { size, extra: "gph-rung" }) : "");
 
 /** Every gesture handle the rail draws, for the host and the check tool. */
 export const HANDLES = Object.freeze([
@@ -157,13 +162,13 @@ export const PLINTH = (p, t, { readonly = false } = {}) => {
    `applyDamage`, so temporary Hit Points absorb first and dying follows. */
 export const hpState = (value, max) => (max > 0 && value / max <= LOW_HEALTH_AT ? "low" : "");
 
-export const METER = (kind, m, t, { big = true } = {}) => {
+export const METER = (kind, m, t, { big = true, rung = "" } = {}) => {
   const v = frac(m.value, m.max), tmp = frac(m.temp ?? 0, m.max);
   const low = kind === "hp" && hpState(m.value, m.max);
   const name = t(kind === "sp" ? "GLRAIL.vitals.spName" : "GLRAIL.vitals.hpName");
   return `
 <div class="gph-meter${big ? "" : " is-small"}" data-meter="${kind}" data-max="${m.max}"${low ? ` data-state="${low}"` : ""} style="--gph-v:${v.toFixed(4)};--gph-was:${v.toFixed(4)};--gph-tmp:${tmp.toFixed(4)}">
-  ${big ? `<span class="gph-mn"><button type="button" class="gph-hpb" data-act="hp" title="${esc(t("GLRAIL.hp.title"))}"><b data-v>${m.value}</b><s>/${m.max}</s>${SR(` ${name}`)}</button><em data-tmp${m.temp ? "" : " hidden"}>${esc(t("GLRAIL.vitals.temp", { n: m.temp ?? 0 }))}</em></span>` : ""}
+  ${big ? `<span class="gph-mn"><button type="button" class="gph-hpb" data-act="hp" title="${esc(t("GLRAIL.hp.title"))}"><b data-v>${m.value}</b><s>/${m.max}</s>${SR(` ${name}`)}</button>${rung}<em data-tmp${m.temp ? "" : " hidden"}>${esc(t("GLRAIL.vitals.temp", { n: m.temp ?? 0 }))}</em></span>` : ""}
   <span class="gph-bar" role="meter" aria-label="${esc(name)}" aria-valuemin="0" aria-valuemax="${m.max}" aria-valuenow="${m.value}"${big ? "" : ` title="${esc(`${name} ${m.value}/${m.max}`)}"`}>
     <i class="gph-chip"></i><i class="gph-fill"></i><i class="gph-half"></i><i class="gph-tmp"></i></span>
   ${big ? "" : `<span class="gph-mk" aria-hidden="true">${esc(t(kind === "sp" ? "GLRAIL.vitals.sp" : "GLRAIL.vitals.hp"))}</span><span class="gph-ms" aria-hidden="true"><b data-v>${m.value}</b></span>`}
@@ -185,8 +190,8 @@ const SHIELD = (s, t) => {
     ${ICON.shield}<span class="gph-shn"><b data-v>${s.hp}</b>/${s.max}</span><span class="gph-shh">${esc(t("GLRAIL.shield.hardness", { n: s.hardness }))}</span><em>${esc(label)}</em></button>`;
 };
 
-const CHECK = (key, mod, t, short) => `<button type="button" class="gph-chk" data-check="${key}" title="${esc(t("GLRAIL.check.roll", { name: t(`GLRAIL.check.${key}`) }))}">
-      <span>${esc(t(`GLRAIL.check.${short}`))}</span><b>${sign(mod)}</b></button>`;
+const CHECK = (key, mod, t, short, rung = "") => `<button type="button" class="gph-chk" data-check="${key}" title="${esc(t("GLRAIL.check.roll", { name: t(`GLRAIL.check.${key}`) }))}">
+      <span>${esc(t(`GLRAIL.check.${short}`))}</span><b>${sign(mod)}</b>${rung}</button>`;
 
 export const VITALS = (v, t) => `
 <section class="gph-pl gph-vitals" data-vitals aria-label="${esc(t("GLRAIL.vitals.label"))}">
@@ -571,7 +576,7 @@ export const FINDER = (f, t) => {
 <section class="gph-finder" role="dialog" aria-label="${esc(t("GLRAIL.skill.sheet"))}" data-finder>
   <header class="gph-fhead">
     <label class="gph-search">${ICON.search}<input type="search" data-find value="${esc(f.query ?? "")}" placeholder="${esc(t("GLRAIL.skill.placeholder"))}" aria-label="${esc(t("GLRAIL.skill.find"))}" autocomplete="off" spellcheck="false" aria-controls="gph-results"></label>
-    ${f.target ? `<span class="gph-tgt is-big">${f.target.img ? `<img src="${esc(f.target.img)}" alt="">` : ""}<span>${esc(t("GLRAIL.skill.vs"))}</span><b>${esc(f.target.name)}</b>${f.target.known ? `<em>${esc(f.target.known)}</em>` : ""}</span>` : `<span class="gph-tgt is-big is-none">${esc(t("GLRAIL.skill.noTarget"))}</span>`}
+    ${f.target ? `<span class="gph-tgt is-big"${f.target.scale ? " data-scale" : ""}>${f.target.img ? `<img src="${esc(f.target.img)}" alt="">` : ""}<span>${esc(t("GLRAIL.skill.vs"))}</span><b>${esc(f.target.name)}</b>${f.target.known ? `<em>${esc(f.target.known)}</em>` : ""}${RG(f.target.scale?.ac)}</span>` : `<span class="gph-tgt is-big is-none">${esc(t("GLRAIL.skill.noTarget"))}</span>`}
     ${f.map ? `<span class="gph-fmap">${esc(t("GLRAIL.turnbar.map"))} <b>${["0", "−5", "−10"][f.map]}</b></span>` : ""}
     <button type="button" class="gph-x" data-act="close" aria-label="${esc(t("GLRAIL.close"))}">${ICON.close}</button>
   </header>
@@ -771,6 +776,7 @@ export const CALLBAR = (c, t) => {
    block says (speeds, languages, each ability's text), is one press away
    in the stat block drawer, which stays open from creature to creature. */
 const IWR_ORDER = ["immune", "weak", "resist"];
+const iwrBand = (n, k, type) => (n.scale?.iwr ?? []).find((x) => x.k === k && x.type === type) ?? null;
 const PASSIVE = (a, t) => `<button type="button" class="gph-pas" data-action="${esc(a.id)}" title="${esc(a.text ? `${a.name} · ${a.text}` : a.name)}">
       <i class="gph-pasg" aria-hidden="true"></i><b>${esc(a.name)}</b></button>`;
 
@@ -782,10 +788,11 @@ export const STATBAR = (n, t) => {
   return `
 <div class="gph-statbar" data-statbar role="group" aria-label="${esc(t("GLRAIL.stat.label", { name: n.name }))}">
   <div class="gph-sb-run">${count ? "" : `<span class="gph-sb-none">${esc(t("GLRAIL.stat.none"))}</span>`}
-    ${iwr.map((g) => `<span class="gph-sb-g" data-iwr="${g.k}"><i>${esc(t(`GLRAIL.stat.${g.k}`))}</i><b>${esc(g.list.map((x) => x.text).join(", "))}</b></span>`).join("")}
+    ${iwr.map((g) => `<span class="gph-sb-g" data-iwr="${g.k}"><i>${esc(t(`GLRAIL.stat.${g.k}`))}</i><b>${g.list.map((x) => `${esc(x.text)}${RG(iwrBand(n, g.k, x.type))}`).join(", ")}</b></span>`).join("")}
     ${(s.passives ?? []).map((a) => PASSIVE(a, t)).join("")}
     ${s.senses?.length ? `<span class="gph-sb-g" data-iwr="senses"><i>${esc(t("GLRAIL.stat.senses"))}</i><b>${esc(s.senses.join(", "))}</b></span>` : ""}
   </div>
+  ${n.scale ? `<b class="gph-role" title="${esc(t("GLRAIL.gm.roleSaid", { role: n.scale.role, n: n.scale.warnings }))}">${esc(n.scale.warnings ? t("GLRAIL.gm.roleWarn", { role: n.scale.role, n: n.scale.warnings }) : n.scale.role)}</b>` : ""}
   <button type="button" class="gph-sb-all" data-drawer="statblock" title="${esc(t("GLRAIL.drawer.statblock"))}" aria-label="${esc(t("GLRAIL.drawer.statblock"))}">${ICON.sheet}<span>${esc(t("GLRAIL.stat.all"))}</span></button>
 </div>`;
 };
@@ -809,35 +816,35 @@ export const STATBLOCK = (n, t) => {
 </div>`;
 };
 
-const NPC_STRIKE = (s, t) => `
+const NPC_STRIKE = (s, t, sc = null) => `
     <div class="gph-nstk">
       <button type="button" class="gph-stn" data-strike="${esc(s.id)}" data-act="peek-strike" title="${esc(s.name)}"><b>${esc(s.short ?? s.name)}</b></button>
-      ${s.variants.map((label, i) => `<button type="button" class="gph-map" data-strike="${esc(s.id)}" data-variant="${i}" aria-label="${esc(t("GLRAIL.strike.attack", { name: s.name, mod: label }))}">${esc(label)}</button>`).join("")}
-      <button type="button" class="gph-dmg" data-dmg="${esc(s.id)}" title="${esc(s.damage ?? "")}" aria-label="${esc(t("GLRAIL.strike.dmgSaid", { name: s.name, f: s.damage ?? "" }))}">${esc(t("GLRAIL.strike.dmg"))}</button>
+      ${s.variants.map((label, i) => `<button type="button" class="gph-map" data-strike="${esc(s.id)}" data-variant="${i}" aria-label="${esc(t("GLRAIL.strike.attack", { name: s.name, mod: label }))}">${esc(label)}${i === 0 ? RG(sc?.attack) : ""}</button>`).join("")}
+      <button type="button" class="gph-dmg" data-dmg="${esc(s.id)}" title="${esc(s.damage ?? "")}" aria-label="${esc(t("GLRAIL.strike.dmgSaid", { name: s.name, f: s.damage ?? "" }))}">${esc(t("GLRAIL.strike.dmg"))}${RG(sc?.damage)}</button>
     </div>`;
 
 const MOVE_CHIP = (a, t) => `<button type="button" class="gph-move" data-action="${esc(a.id)}" title="${esc(a.name)}">
       <span class="gph-cost">${glyph(a.cost, t)}</span><b>${esc(a.name)}</b></button>`;
 
-const npcMoves = (strikes, abilities, t) => {
+const npcMoves = (strikes, abilities, t, scale = null) => {
   const sRows = strikes.slice(0, 3);
   const room = (4 - sRows.length) * 2;
   const shown = abilities.length > room ? abilities.slice(0, room - 1) : abilities;
   const more = abilities.length - shown.length + Math.max(0, strikes.length - sRows.length);
-  return `${sRows.map((s) => NPC_STRIKE(s, t)).join("")}
+  return `${sRows.map((s) => NPC_STRIKE(s, t, scale?.strikes?.[s.id])).join("")}
     <div class="gph-chips">${shown.map((a) => MOVE_CHIP(a, t)).join("")}${more ? `<button type="button" class="gph-move is-more" data-act="sheet"><b>${esc(t("GLRAIL.more", { n: more }))}</b></button>` : ""}</div>`;
 };
 
 export const CREATURE = (n, t) => `
 <section class="gph-pl gph-npc" aria-label="${esc(n.name)}">
-  <div class="gph-ac is-npc" role="img" aria-label="${esc(t("GLRAIL.vitals.acSaid", { n: n.ac }))}"><span aria-hidden="true">${esc(t("GLRAIL.vitals.ac"))}</span><b aria-hidden="true">${n.ac}</b></div>
+  <div class="gph-ac is-npc" role="img" aria-label="${esc(t("GLRAIL.vitals.acSaid", { n: n.ac }))}"><span aria-hidden="true">${esc(t("GLRAIL.vitals.ac"))}</span><b aria-hidden="true">${n.ac}</b>${RG(n.scale?.ac)}</div>
   <div class="gph-npct">
-    ${METER("hp", n.hp, t)}
-    <div class="gph-checks">${CHECK("perception", n.perception, t, "perceptionShort")}${SAVES.map((s) => CHECK(s, n.saves[s], t, `${s}Short`)).join("")}</div>
+    ${METER("hp", n.hp, t, { rung: RG(n.scale?.hp) })}
+    <div class="gph-checks">${CHECK("perception", n.perception, t, "perceptionShort", RG(n.scale?.perception))}${SAVES.map((s) => CHECK(s, n.saves[s], t, `${s}Short`, RG(n.scale?.saves?.[s]))).join("")}</div>
     <div class="gph-know"><span>${esc(t("GLRAIL.gm.level", { n: n.level }))}${n.recallDC != null ? ` · ${esc(t("GLRAIL.gm.recall"))} <b>${n.recallDC}</b>` : ""}${n.adjust ? ` · <em>${esc(n.adjust)}</em>` : ""}</span>
       <button type="button" class="gph-kbtn" data-act="finder">${ICON.skills}${esc(t("GLRAIL.tab.skills"))}</button></div>
   </div>
-  <div class="gph-moves">${npcMoves(n.strikes ?? [], n.abilities ?? [], t)}</div>
+  <div class="gph-moves">${npcMoves(n.strikes ?? [], n.abilities ?? [], t, n.scale)}</div>
 </section>`;
 
 /* A hazard leads with how it is found (Stealth) and how it is stopped (the

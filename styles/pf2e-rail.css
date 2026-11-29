@@ -1834,3 +1834,17 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
   .gph-kp { padding: 0 5px; }
   .gph-kname { display: none; }
 }
+
+/* ── Creature Scale's rungs (pf2e-scale; the GM's rail only) ─────────────
+   The rung is that feature's own `.glsc-rung`; here it is only placed. It
+   sits on the foot of the press it measures, so the panel keeps its height. */
+.gph :is(.gph-chk, .gph-map, .gph-dmg, .gph-ac):has(> .gph-rung) { position: relative; }
+.gph :is(.gph-chk, .gph-map, .gph-dmg, .gph-ac) > .gph-rung { position: absolute; left: 50%; bottom: 2px; translate: -50% 0; }
+.gph .gph-ac > .gph-rung { bottom: 22%; }
+.gph :is(.gph-mn, .gph-sb-g, .gph-tgt) .gph-rung { margin: 0 2px 0 6px; }
+.gph .gph-statbar .gph-role {
+  flex: none; align-self: center; margin: 0 6px; font-size: var(--gl-is-t-meta); line-height: 18px; height: 18px; padding: 1px 8px 1px 6px; font-family: var(--gph-num); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+  background: var(--gph-paper); color: var(--gph-on-slab); clip-path: var(--gph-clip-xs);
+}
+.gph-peek[data-tone="scale"] .gph-traits li[data-tone="role"] { background: var(--gph-paper); color: var(--gph-on-slab); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.gph .gph-tgt[data-scale] { cursor: help; }
