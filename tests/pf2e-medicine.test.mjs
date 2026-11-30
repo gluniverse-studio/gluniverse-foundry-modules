@@ -110,7 +110,7 @@ test("the one-press rank is the highest DC met at least half the time", () => {
 });
 
 test("Medic Dedication's bonus on Trueworld's table is the table's share of PF2e's", () => {
-  assert.deepEqual([1, 2, 3, 4].map(R.twMedicBonus), [0, 3, 4, 6]);
+  assert.deepEqual([1, 2, 3, 4].map(R.twMedicBonus), [0, 3, 4, 8]);
   const rows = R.twTreatRows({ rank: 2, medic: true });
   assert.deepEqual(rows.map((r) => [r.dc, r.formula]), [[14, "2d6"], [18, "2d6+9"]]);
   // PF2e misses the reprint (no +5 in the vanilla roll); Trueworld reads the feat itself.

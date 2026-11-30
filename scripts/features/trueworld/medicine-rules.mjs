@@ -2,12 +2,12 @@
  * Trueworld PF2e v2.0 — Treat Wounds and Battle Medicine as Trueworld numbers them (pure).
  *
  * The Player's Guide (Healing Spells, Potions & Medicine) gives one table:
- * Treat Wounds (DC 14/18/22/26): 2d6 / 2d6+6 / 3d6+12 / 4d6+20, a critical
+ * Treat Wounds (DC 14/18/22/26): 2d6 / 2d6+6 / 3d6+12 / 4d6+26, a critical
  * success doubling the dice only. It says nothing of Medic Dedication's
  * "5 HP at DC 20, 10 HP at DC 30, or 15 HP at DC 40", so this module carries
  * the bonus the way the table carries PF2e's own: at each rank Trueworld's
- * added Hit Points are a fixed share of PF2e's (+6 of +10, +12 of +30, +20 of
- * +50), and the Medic bonus takes that same share (+3 / +4 / +6), rounded
+ * added Hit Points are a fixed share of PF2e's (+6 of +10, +12 of +30, +26 of
+  * +50), and the Medic bonus takes that same share (+3 / +4 / +8), rounded
  * half up as the rulebook rounds (`rhu`). That is a judgement call, made
  * here once; `pc-automation.mjs` (the healing roll) and Breath and Blood
  * (its own window, under Trueworld's PC rules) both read it.
@@ -35,7 +35,7 @@ import { TREAT_WOUNDS_VANILLA_BONUS, treatWoundsFormula } from "./pc-rules.mjs";
 const PF2E_MEDIC = Object.freeze({ trained: 0, expert: 5, master: 10, legendary: 15 });
 const flatOf = (key) => Number(/\+(\d+)$/.exec(TREAT_WOUNDS_TABLE[key]?.formula ?? "")?.[1] ?? 0);
 
-/** Medic Dedication's bonus on Trueworld's table at a rank key (or rank 1-4): 0 / 3 / 4 / 6. */
+/** Medic Dedication's bonus on Trueworld's table at a rank key (or rank 1-4): 0 / 3 / 4 / 8. */
 export function twMedicBonus(rank) {
   const key = typeof rank === "number" ? RANKS[rank] : rank;
   const pf2e = PF2E_MEDIC[key] ?? 0, add = TREAT_WOUNDS_VANILLA_BONUS[key] ?? 0;

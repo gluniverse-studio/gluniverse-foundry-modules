@@ -370,7 +370,7 @@ for (const b of btns) check(`button "${b}" carries glbab-btn`, /\bglbab-btn\b/.t
   check("vanilla DCs unchanged", [1, 2, 3, 4].map((r) => R.treatDC(r)).join() === "15,20,30,40");
   const f = (o) => R.healFormula({ degree: "success", rank: 1, ...tw, ...o });
   check("Trueworld heal: trained 2d6", f({}) === "2d6", f({}));
-  check("Trueworld heal: legendary 4d6+20", f({ rank: 4 }) === "4d6+20", f({ rank: 4 }));
+  check("Trueworld heal: legendary 4d6+26", f({ rank: 4 }) === "4d6+26", f({ rank: 4 }));
   check("Trueworld heal: a critical doubles the dice only", f({ rank: 3, degree: "criticalSuccess" }) === "6d6+12", f({ rank: 3, degree: "criticalSuccess" }));
   check("Trueworld heal: Medic Dedication takes Trueworld's share of its bonus (+3 at expert)", f({ rank: 2, medicDedication: true }) === "2d6+9", f({ rank: 2, medicDedication: true }));
   check("Trueworld heal: Magic Hands adds the level's tier", f({ rank: 1, magicHands: true, level: 10 }) === "2d6+4", f({ rank: 1, magicHands: true, level: 10 }));
@@ -378,7 +378,7 @@ for (const b of btns) check(`button "${b}" carries glbab-btn`, /\bglbab-btn\b/.t
   check("Trueworld heal matches Trueworld's own rewrite", f({ rank: 3 }) === TW.treatWoundsFormula("master"));
   check("vanilla heal unchanged", R.healFormula({ degree: "success", rank: 2 }) === "2d8+10");
   const ch = R.treatChoices(4, { ...tw, trueworldHeal: true });
-  check("Trueworld choices carry the roll", ch.map((c) => c.formula).join() === "2d6,2d6+6,3d6+12,4d6+20", ch.map((c) => c.formula).join());
+  check("Trueworld choices carry the roll", ch.map((c) => c.formula).join() === "2d6,2d6+6,3d6+12,4d6+26", ch.map((c) => c.formula).join());
   const ladderOnly = R.treatChoices(4, tw);
   check("Trueworld without its PC rules: ladder DCs, PF2e's added HP", ladderOnly.map((c) => c.dc).join() === "14,18,22,26" && ladderOnly.every((c) => !("formula" in c)));
   // Assurance under Trueworld is Trueworld's, with no level (it needs PWoL).

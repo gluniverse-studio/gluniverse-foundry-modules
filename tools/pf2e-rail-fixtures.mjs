@@ -287,7 +287,7 @@ export const TRAUMA_CASES = {
   blow: { spec: { trauma: 2, hp: 26, events: [{ id: "e0", reason: "droppedToZero", at: 500 }, { id: "e1", reason: "severeBlow", at: 1000 }] }, hp: 26, reading: twReading({ trauma: 2, tone: "amber", ceiling: 39, event: { id: "e1", after: ["e0"], severe: true } }) },
 };
 /* Trueworld's Treat Wounds by proficiency rank, as trauma.mjs treatOf hands it. */
-export const TREAT_ROWS = [null, { dc: 14, formula: "2d6", critical: "4d6" }, { dc: 18, formula: "2d6+6", critical: "4d6+6" }, { dc: 22, formula: "3d6+12", critical: "6d6+12" }, { dc: 26, formula: "4d6+20", critical: "8d6+20" }];
+export const TREAT_ROWS = [null, { dc: 14, formula: "2d6", critical: "4d6" }, { dc: 18, formula: "2d6+6", critical: "4d6+6" }, { dc: 22, formula: "3d6+12", critical: "6d6+12" }, { dc: 26, formula: "4d6+26", critical: "8d6+26" }];
 const twPips = (n) => TW_TRACK.map((p, i) => ({ on: i < n, ...(p.zone ? { zone: true } : {}) }));
 
 /* Trauma 2 and Drained 1: the ceiling has closed in twice over, and each

@@ -2635,8 +2635,8 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
   same("TW Trained", PR.treatWoundsFormula("trained"), "2d6");
   same("TW Expert", PR.treatWoundsFormula("expert"), "2d6+6");
   same("TW Master", PR.treatWoundsFormula("master"), "3d6+12");
-  same("TW Legendary", PR.treatWoundsFormula("legendary"), "4d6+20");
-  same("TW Legendary crit doubles dice only", PR.treatWoundsFormula("legendary", { critical: true }), "8d6+20");
+  same("TW Legendary", PR.treatWoundsFormula("legendary"), "4d6+26");
+  same("TW Legendary crit doubles dice only", PR.treatWoundsFormula("legendary", { critical: true }), "8d6+26");
   same("TW Trained crit", PR.treatWoundsFormula("trained", { critical: true }), "4d6");
   for (const [dc, rank] of [[14, "trained"], [18, "expert"], [22, "master"], [26, "legendary"], [15, "trained"], [40, "legendary"], [24, "master"]]) same(`TW rank from DC ${dc}`, PR.treatWoundsRankFromDc(dc), rank);
 
@@ -2648,7 +2648,7 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
     });
   // PF2e 8.7.0 treatWoundsMacroCallback: `{(2d8+${bonus})[healing]}`, crit `4d8`, Magic Hands d10.
   same("TW plan Expert success", plan("{(2d8+10)[healing]}", "expert").formula, "{(2d6+6)[healing]}");
-  same("TW plan Legendary crit", plan("{(4d8+50)[healing]}", "legendary", "criticalSuccess").formula, "{(8d6+20)[healing]}");
+  same("TW plan Legendary crit", plan("{(4d8+50)[healing]}", "legendary", "criticalSuccess").formula, "{(8d6+26)[healing]}");
   // Medic Dedication's +10 at DC 30 takes the share Trueworld's table gives the rank (+12 of +30): +4.
   same("TW plan Master + Medic Dedication takes Trueworld's share (+4)", plan("{(2d8+40)[healing]}", "master").formula, "{(3d6+16)[healing]}");
   same("TW plan Magic Hands level → LvT", plan("{(2d10+10)[healing]}", "trained", "success", 10).formula, "{(2d6+4)[healing]}");

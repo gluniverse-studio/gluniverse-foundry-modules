@@ -384,7 +384,7 @@ export const TREAT_WOUNDS_TABLE = Object.freeze({
   trained: { dc: 14, formula: "2d6" },
   expert: { dc: 18, formula: "2d6+6" },
   master: { dc: 22, formula: "3d6+12" },
-  legendary: { dc: 26, formula: "4d6+20" },
+  legendary: { dc: 26, formula: "4d6+26" },
 });
 
 export function shieldCantripHardness(rank) {
