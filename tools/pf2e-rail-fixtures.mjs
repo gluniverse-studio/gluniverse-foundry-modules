@@ -16,12 +16,24 @@
 import { CALL_LIFE, outModel, partyChecks } from "../scripts/features/pf2e-rail/calls.mjs";
 import { KITPANEL } from "../scripts/features/pf2e-rail/kits/view.mjs";
 
+/* Each seat's player (read.mjs playerOf): online in their own colour, or
+   away (Merisiel's player has not joined yet). */
+const PLAYERS = {
+  kyra: { id: "u-ploy", name: "Ploy", on: true, color: "#d9534f" },
+  ezren: { id: "u-tan", name: "Tan", on: true, color: "#5b8def" },
+  merisiel: { id: "u-mint", name: "Mint", on: false, color: "#3fb27f" },
+  valeros: { id: "u-bank", name: "Bank", on: true, color: "#e0a83a" },
+};
 const party = (art, skip) => [
   { id: "kyra", name: "Kyra", img: art("iconics/Kyra.webp"), hp: [61, 61], ac: 22, hero: [1, 3] },
   { id: "ezren", name: "Ezren", img: art("iconics/Ezren.webp"), hp: [29, 52], temp: 6, ac: 20, hero: [2, 3] },
   { id: "merisiel", name: "Merisiel", img: art("iconics/Merisiel.webp"), hp: [11, 58], ac: 24, hero: [0, 3], note: "Frightened 2" },
   { id: "valeros", name: "Valeros", cutout: art("iconics/ValerosFull.webp"), frame: { x: 0, y: 6, scale: 1.2 }, hp: [68, 76], temp: 5, ac: 23, hero: [2, 3] },
-].filter((s) => s.id !== skip);
+].filter((s) => s.id !== skip).map((s) => ({ ...s, player: PLAYERS[s.id] }));
+/* Everyone the seats do not stand for (read.mjs othersOf): on a player's
+   screen the GM and the stream login, and two players with no character
+   who are away. */
+export const USERS_FIX = { on: [{ id: "u-gm", name: "Feem", on: true, color: "#9b7bd4", gm: true }, { id: "u-stream", name: "Stream", on: true, color: "#8a8f98" }], away: ["Guest", "Spare seat"] };
 
 /* ── skills ─────────────────────────────────────────────────────────
    A character's skills as the finder takes them: the sixteen, plus
@@ -113,6 +125,7 @@ function martial(art, o = {}) {
     },
     util: {},
     stack: party(art, "valeros"),
+    users: USERS_FIX,
     ...o,
   };
 }
@@ -325,7 +338,7 @@ const FOES = (art) => [
 function gm(art, o = {}) {
   return {
     role: "gm",
-    plinth: { kind: "npc", name: "Ogre Warrior", sub: "Level 3 · Large Giant", img: art("iconics/UlkaFull.webp"), cutout: art("iconics/UlkaFull.webp"), hp: [50, 50], fold: true },
+    plinth: { kind: "npc", name: "Ogre Warrior", sub: "Level 3 · Large Giant", img: art("iconics/UlkaFull.webp"), cutout: art("iconics/UlkaFull.webp"), hp: [50, 50], fold: true, pin: { on: false } },
     creature: {
       name: "Ogre Warrior", level: 3, ac: 17, hp: { value: 50, max: 50 }, perception: 7, saves: { fortitude: 13, reflex: 6, will: 4 }, recallDC: 18,
       strikes: [
@@ -373,6 +386,7 @@ function gm(art, o = {}) {
     },
     /* a table of five: the GM's two columns */
     stack: [...party(art, null), { id: "seoni", name: "Seoni", cutout: art("iconics/SeoniFull.webp"), hp: [44, 52], ac: 21, hero: [3, 3] }],
+    users: { on: [{ id: "u-stream", name: "Stream", on: true, color: "#8a8f98" }], away: ["Guest"] },
     ...o,
   };
 }

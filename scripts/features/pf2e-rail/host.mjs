@@ -48,10 +48,10 @@ import { withEyes } from "./kits/mark.mjs";
 import { faceLocator } from "../../core/face-frame.mjs";
 import { KitScope } from "./kits/scope.mjs";
 import { momentsOf, playMoments } from "./moments.mjs";
-import { artSrc, costOf, restFrame, readGM, readPlayer, SKILLS, withSkills } from "./read.mjs";
+import { artSrc, costOf, presence, restFrame, readGM, readPlayer, SKILLS, withSkills } from "./read.mjs";
 import { Turn, economyOf, turnKey, upNext } from "./turn.mjs";
 import { answers, echoOf, echoVisible } from "./echo.mjs";
-import { combatOf, isTurnOf, subjectOf } from "./subject.mjs";
+import { combatOf, isTurnOf, pinKeyOf, subjectOf } from "./subject.mjs";
 import { TRAUMA_FEATURE, traumaOf, treatOf } from "./trauma.mjs";
 import { actionPeek, effectRows, inventoryRows, itemPeek, macroSlots, spellPeek, strikePeek } from "./peeks.mjs";
 import { FLAGS, SETTINGS, setting } from "./settings.mjs";
@@ -274,9 +274,15 @@ export class RailHost {
     };
     for (const h of ["updateActor", "createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) this.on(h, stale);
     for (const h of ["updateCombat", "createCombat", "deleteCombat", "combatStart", "createCombatant", "updateCombatant", "deleteCombatant",
-      "targetToken", "controlToken", "createToken", "deleteToken", "canvasReady"]) this.on(h, () => this.schedule());
+      "targetToken", "controlToken", "createToken", "deleteToken", "deleteActor", "canvasReady"]) this.on(h, () => this.schedule());
     this.on("updateToken", (doc, change) => { if (["name", "disposition", "hidden", "actorId", "ring", "texture", "x", "y"].some((k) => k in (change ?? {}))) this.schedule(); });
-    this.on("updateUser", (user, change) => { if (user.id === game.user.id && ("character" in change || "flags" in change)) this.schedule(); });
+    this.on("updateUser", (user, change) => {
+      if (user.id === game.user.id && ("character" in change || "flags" in change)) return this.schedule();
+      /* another user's name, colour, role or character moves the stack's presence */
+      if (["name", "color", "role", "character"].some((k) => k in (change ?? {}))) this.schedule();
+    });
+    /* who is online: the seats' dots and the line of everyone else */
+    for (const h of ["userConnected", "createUser", "deleteUser"]) this.on(h, () => this.schedule());
     this.on("createChatMessage", (m) => { this.onAnswer(m); this.onMessage(m); });
     /* Stunning Blows stops waiting when the Flurry's turn ends (kits/act.mjs) */
     for (const h of ["updateCombat", "deleteCombat"]) this.on(h, (c) => { if (this.stunWatch) stunTurnEnded(this, c, h === "deleteCombat"); });
@@ -355,10 +361,53 @@ export class RailHost {
     const sceneTokens = canvas?.tokens?.placeables ?? [];
     const s = subjectOf({
       isGM, controlled: canvas?.tokens?.controlled ?? [], character: game.user.character ?? null,
-      owned: (a) => a.isOwner, sceneTokens,
+      owned: (a) => a.isOwner, sceneTokens, pinned: isGM ? this.pinnedNow() : null,
     });
     if (s?.role === "gm" && !setting(SETTINGS.gmRail, true)) return null;
     return s;
+  }
+
+  /** The GM's pin (`ph.pinned`), resolved: a token uuid answers with that
+   *  token and its actor, an actor uuid with that actor and its LINKED token
+   *  on this scene, if it has one (an unlinked copy is its own actor, and an
+   *  edit there would land on the copy). Null when nothing is pinned, the
+   *  uuid no longer resolves, or the pin is a creature while this screen has
+   *  the GM rail off (the rail then follows the selection again). */
+  pinnedNow() {
+    const key = setting(SETTINGS.pinned, "");
+    if (!key) return null;
+    let doc = null;
+    try { doc = fromUuidSync(key); } catch { doc = null; }
+    if (!doc) return null;
+    const pin = doc.documentName === "Token" ? (doc.actor ? { actor: doc.actor, token: doc } : null)
+      : doc.documentName === "Actor" ? { actor: doc, token: doc.getActiveTokens?.(true, true)?.[0] ?? null } : null;
+    if (pin && pin.actor.type !== "character" && !setting(SETTINGS.gmRail, true)) return null;
+    return pin;
+  }
+
+  /** Pin the rail's subject to this GM's HUD, or let it go. */
+  async toggleHudPin() {
+    if (!game.user.isGM) return;
+    const s = this.subj;
+    const key = s?.pinned ? "" : pinKeyOf(s?.actor, s?.token);
+    if (!s?.pinned && !key) return;
+    await game.settings.set(SUITE_ID, SETTINGS.pinned, key);
+  }
+
+  /** Who is here, in the plain shape read.mjs takes. */
+  usersNow() {
+    return list(game.users?.contents ?? game.users).map((u) => ({
+      id: u.id, name: u.name, active: !!u.active, isGM: !!u.isGM, character: u.character?.id ?? null,
+      color: u.color?.css ?? (typeof u.color === "string" ? u.color : null),
+      owns: (id) => { const a = game.actors?.get(id); return !!a && a.testUserPermission(u, "OWNER"); },
+    }));
+  }
+
+  /** The stack's seats with their players, and the users line. */
+  seatsWithPresence(self, combat) {
+    const party = this.partyOf(self, combat);
+    const { seats, others } = presence(party, this.usersNow(), game.user.id);
+    return { party: party.map((p) => ({ ...p, player: seats.get(p.actor.id) ?? null })), users: others };
   }
 
   async dataOf(actor) {
@@ -471,7 +520,8 @@ export class RailHost {
       const scale = railScale(await scaleOf(actor), t);
       return readGM({
         ...this.common(), actor, token, name: token?.name, formulas: data.formulas, tokens, selected: token?.id ?? null, scale,
-        turnTokenId: combat?.combatant?.tokenId ?? null, target, know, party: this.partyOf(null, combat), pins: actor ? this.pinsOf(actor) : [],
+        turnTokenId: combat?.combatant?.tokenId ?? null, target, know, ...this.seatsWithPresence(null, combat), pins: actor ? this.pinsOf(actor) : [],
+        pin: actor ? { on: !!subj.pinned } : null,
       });
     }
     const combat = combatOf(game.combats?.contents ?? [], actor, token, canvas?.scene?.id);
@@ -496,7 +546,8 @@ export class RailHost {
       ...this.common(), actor, token, readonly: !actor.isOwner, mode: combat ? "encounter" : "exploration",
       turn: combat ? { mine, next, current, round: combat.round } : null, econ: turn.economy(base), map: mine ? turn.map : 0,
       formulas: data.formulas, blasts: data.blasts, spells: data.spells, rank: v.rank, tab: v.tab,
-      target, know, truth, party: this.partyOf(actor, combat), pins: this.pinsOf(actor),
+      target, know, truth, ...this.seatsWithPresence(actor, combat), pins: this.pinsOf(actor),
+      pin: game.user.isGM ? { on: !!subj.pinned } : null,
       frame: actor.getFlag(SUITE_ID, FLAGS.frame) ?? null, folded: setting(SETTINGS.folded, false),
       trauma: tw ? traumaOf(tw, actor) : null, treat: tw && !treatOwned() ? treatOf(tw) : null,
     });
@@ -1136,6 +1187,7 @@ export class RailHost {
       if (d.act === "fold") { await game.settings.set(SUITE_ID, SETTINGS.folded, !m.folded); return; }
       if (d.act === "close") { if (this.fs.open) this.closeFinder(); else { this.open.drawer = null; this.render(); } return; }
       if (d.act === "frame") return this.frame();
+      if (d.act === "pin") return this.toggleHudPin();
       if (d.act === "call-end") return this.endCall();
       if (d.act === "call-all") { this.calls.who = []; return this.redrawParty(); }
       if (d.callWho) { const w = new Set(this.calls.who); if (!w.delete(d.callWho)) w.add(d.callWho); this.calls.who = [...w]; return this.redrawParty(); }

@@ -27,11 +27,19 @@ const RAIL_TYPES = new Set(["character", "familiar", "npc"]);
  *           or a hazard → the creature or hazard panel; nothing → the panel
  *           with no creature and the hand.
  *
- * @returns {{ role: "player"|"gm", actor: object|null, token: object|null } | null}
+ *   A GM's pin (`pinned`, the actor and token the host resolved from
+ *   `ph.pinned`) wins over what they control: the rail stays on it however
+ *   the selection moves, and says so (`pinned: true`). A pin that names
+ *   nothing the rail draws (deleted, or another actor type) is no pin.
+ *
+ * @returns {{ role: "player"|"gm", actor: object|null, token: object|null, pinned?: true } | null}
  */
-export function subjectOf({ isGM, controlled = [], character = null, owned = () => true, sceneTokens = [] }) {
+export function subjectOf({ isGM, controlled = [], character = null, owned = () => true, sceneTokens = [], pinned = null }) {
   const first = controlled.find((tk) => tk?.actor);
   if (isGM) {
+    const pa = pinned?.actor;
+    if (pa?.type === "character") return { role: "player", actor: pa, token: pinned.token ?? null, pinned: true };
+    if (pa && ["npc", "hazard"].includes(pa.type)) return { role: "gm", actor: pa, token: pinned.token ?? null, pinned: true };
     if (first?.actor?.type === "character") return { role: "player", actor: first.actor, token: first.document ?? first };
     if (first && ["npc", "hazard"].includes(first.actor.type)) return { role: "gm", actor: first.actor, token: first.document ?? first };
     return { role: "gm", actor: null, token: null };
@@ -44,6 +52,14 @@ export function subjectOf({ isGM, controlled = [], character = null, owned = () 
   }
   const tk = sceneTokens.find((x) => x?.actor?.type === "character" && owned(x.actor));
   return tk ? { role: "player", actor: tk.actor, token: tk.document ?? tk } : null;
+}
+
+/** What a pin stores for this subject: an unlinked token's own uuid (its
+ *  actor is that token's alone), else the actor's, so a linked character
+ *  stays pinned from scene to scene. */
+export function pinKeyOf(actor, token) {
+  if (token?.uuid && token.actorLink === false) return token.uuid;
+  return actor?.uuid ?? "";
 }
 
 /** Is it this actor's turn in this combat? A token's actor is compared by
