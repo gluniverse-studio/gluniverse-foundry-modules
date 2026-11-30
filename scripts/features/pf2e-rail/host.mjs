@@ -584,14 +584,14 @@ export class RailHost {
     /* …and one still waiting to open would open on a node no longer drawn */
     else if (this.el.querySelector("[data-tooltip-text]:hover")) game.tooltip?.clearPending?.();
     this.hoverToken(null);
-    /* a hero beat still playing is carried over, for the same character only */
+    /* Reaper's card still playing is carried over, for the same character only */
     const was = this.root, same = this.drawnSubject === this.subjectKey;
     this.drawnSubject = this.subjectKey;
-    const heroes = was && same ? [...was.querySelectorAll(":scope > .gph-rhero")] : [];
+    const heroes = was && same ? [...was.querySelectorAll(":scope > .gph-rcard")] : [];
     for (const h of heroes) h.remove();
     this.el.innerHTML = V.RAIL(this.compose(), t);
     const root = this.root;
-    if (heroes.length) { const box = document.createElement("div"); box.append(...heroes); D.carryKitHero(box, root); }
+    if (heroes.length) { const box = document.createElement("div"); box.append(...heroes); D.carryKitCard(box, root); }
     this.light.attach(root);
     this.panache.attach(root);
     this.monkHeroes?.attach(root);

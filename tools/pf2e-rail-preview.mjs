@@ -389,8 +389,12 @@ try {
   const deedMessage = () => ({ rolls: [{ total: +(q.get('dmg') ?? 27) }], flags: { pf2e: { context: { type: 'damage-roll', target: { token: sniper.mark.document.uuid } } } } });
   let drawn = null;
   function render({ arrive = false } = {}) {
+    /* Reaper's card still playing is carried over, as the host does */
+    const cards = [...(host.firstElementChild?.querySelectorAll(':scope > .gph-rcard') ?? [])];
+    for (const c of cards) c.remove();
     host.innerHTML = V.RAIL(compose(), t);
     const root = host.firstElementChild;
+    if (cards.length) { const box = document.createElement('div'); box.append(...cards); D.carryKitCard(box, root); }
     light.attach(root);
     panache.attach(root);
     KH.monkHeroes?.attach(root);
@@ -769,7 +773,8 @@ try {
   const showTip = (n) => {
     if (n?.hasAttribute('title')) tips();
     if (!n?.dataset.tooltipText) return;
-    tipEl.className = 'active' + (n.dataset.tooltipClass ? ' ' + n.dataset.tooltipClass : '');
+    const cls = n.closest('[data-tooltip-class]')?.dataset.tooltipClass;
+    tipEl.className = 'active' + (cls ? ' ' + cls : '');
     tipEl.textContent = n.dataset.tooltipText;
     const r = n.getBoundingClientRect(), b = tipEl.getBoundingClientRect();
     tipEl.style.left = Math.max(4, Math.min(innerWidth - b.width - 4, r.left + r.width / 2 - b.width / 2)) + 'px';
@@ -779,7 +784,7 @@ try {
   host.addEventListener('pointerleave', () => { clearTimeout(tipT); tipEl.className = ''; });
   document.addEventListener('pointerdown', () => { clearTimeout(tipT); tipEl.className = ''; }, true);
   if (q.get('tip')) setTimeout(() => showTip(host.querySelector(q.get('tip'))), +(q.get('tipat') ?? 300));
-  window.__tip = showTip;
+  window.__tip = (el) => (typeof el === 'string' ? showTip(document.querySelector(el)) : el ? showTip(el) : (tipEl.className = ''));
   window.__rail = { sniper, slayer, swash, monk, reaper, panache, KH, shoot, get model() { return model; }, render, update, V, D, S, K, t, openFinder, newTurn, endTurn, upNext, spendHero, recovery, gmTurn, light, burst, scent };
 
   if (q.get('bench') === '1') {

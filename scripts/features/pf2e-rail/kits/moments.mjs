@@ -97,10 +97,10 @@ export function kitCues(beat, { long = false, kind = null } = {}) {
   if (beat === "kill") return [["hold", DEED_HERO.still], ["slam", DEED_HERO.impact], ["stamp", DEED_HERO.tally]];
   /* a form shift: the cut, the draw, the lock and the settle, on the
      shift's table; from elsewhere the strike row's name closes on a lock */
-  if (beat === "morph") return long ? [["reaper-fold", 0], ["reaper-draw", SHIFT.merge], ["reaper-lock", SHIFT.lock], ["settle", SHIFT.land]] : [["reaper-lock", 0]];
-  /* the spark: the diamond drops in (the WAV's drop is 0.1 s in, its four
-     ticks follow the ticks' own stagger), then the settle */
-  if (beat === "spark") return long ? [["reaper-seat", SEAT.claws - 0.11], ["settle", SEAT.land]] : [["spark", 0]];
+  if (beat === "morph") return long ? [["reaper-fold", SHIFT.unlock], ["reaper-draw", SHIFT.wave], ["reaper-lock", SHIFT.lock], ["settle", SHIFT.land]] : [["reaper-lock", 0]];
+  /* the spark: it seats as it arrives (the WAV's drop is 0.1 s in), then
+     the settle */
+  if (beat === "spark") return long ? [["reaper-seat", SEAT.arrive - 0.09], ["settle", SEAT.land]] : [["spark", 0]];
   if (beat === "mark") return [["pin", MARK.stamp]];
   if (beat === "stance") return long ? [["stance-stamp", MONK.stamp.stamp]] : [["stance-stamp", 0]];
   /* Panache: the instrument's moment (kits/panache.mjs), or the gauge's short beat */

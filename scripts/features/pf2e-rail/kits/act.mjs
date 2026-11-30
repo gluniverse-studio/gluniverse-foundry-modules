@@ -37,8 +37,9 @@ import { KILLCARD } from "./view.mjs";
 import { DENY, HERO, MARK, PRESENT, SCENT } from "./mark.mjs";
 import { MONK, STUN_WATCH } from "./monk.mjs";
 import { SHIFT } from "./shift.mjs";
-import { SEAT } from "./spark.mjs";
-import { heroModel } from "./hero.mjs";
+import { SEAT, TRANSCEND } from "./spark.mjs";
+import { cardModel } from "./card.mjs";
+import { costGlyph } from "../icons.mjs";
 import * as D from "../drive.mjs";
 
 export const PANACHE_UUID = "Compendium.pf2e.feat-effects.Item.uBJsxCzNhje8m8jj";
@@ -416,20 +417,16 @@ function slots(host, step) {
 const lengthOf = (host, table) => D.token(host.root, table.length, table.fallback);
 const kitCuesLong = (beat) => kitCues(beat, { long: true });
 
-/** PF2e changed the weapon the forms drawer `p` presented: the slab plays
- *  the shift, and the drawer closes as the strike row takes the new name.
- *  Nothing if `p` is no longer the open drawer or is not presenting. */
+/** PF2e changed the weapon the forms drawer `p` presented: the stage
+ *  morphs the shape in hand into the new form's (drive.mjs morphForms, with
+ *  the forge's light off its front), and the drawer closes as the strike row
+ *  takes the new name. Nothing if `p` is no longer the open drawer or is
+ *  not presenting. */
 export function shiftForms(host, p, form = null) {
   if (!p || host.formsOpen !== p || p.stage !== "present") return;
   p.stage = "shift";
   const ms = lengthOf(host, SHIFT);
-  /* the anchor is the strike row the new name lands on, measured before the
-     drawer moves */
-  const row = host.root?.querySelector(".gph-kform")?.closest(".gph-stk") ?? host.root?.querySelector("[data-forms] .gph-rfslab");
-  const r = D.kitBeat(host.root, "morph") ?? {}, wait = r.wait ?? 0;
-  /* the hero beat: the merged form stamps out over the rail as the name
-     opens out of the bar, and folds back into the strike row */
-  if (form) D.kitHero(host.root, heroModel("form", { name: form.name, tag: t("GLRAIL.kit.forms.hero"), num: form.die, tone: "void" }), { anchor: row, burst: host.burst, delay: wait + ms * SHIFT.merge });
+  const r = D.kitBeat(host.root, "morph", { light: host.burst, to: form?.key ?? p.sel }) ?? {}, wait = r.wait ?? 0;
   for (const [id, at] of kitCuesLong("morph")) setTimeout(() => playKitSound(id), wait + at * ms);
   setTimeout(() => {
     if (host.formsOpen !== p) return;
@@ -440,21 +437,24 @@ export function shiftForms(host, p, form = null) {
 }
 
 /** PF2e moved the spark the gauge presented (`mv`, the move in flight):
- *  the diamond runs to the new ikon and seats, and the gauge rests. */
+ *  the old ikon draws it in, it arcs over the gauge into the new one, the
+ *  immanence fills it (kits/spark.mjs SEAT, with the soul's light), and the
+ *  immanence card slides up out of the gauge with what the ikon now grants
+ *  (kits/card.mjs). `ikon` is the kit's row for the new ikon. */
 export function seatSpark(host, mv, ikon = null) {
   if (!mv || host.sparkMove !== mv || mv.stage !== "present") return;
   mv.stage = "seat";
   const ms = lengthOf(host, SEAT);
-  const r = D.kitBeat(host.root, "spark") ?? {}, wait = r.wait ?? 0;
-  /* the hero beat: the ikon the spark seats in stamps out over the gauge as
-     the ticks snap, and folds back into it */
-  if (ikon) D.kitHero(host.root, heroModel("spark", { name: ikon.name, tag: t("GLRAIL.kit.ikons.hero"), num: ikon.num, tone: "void" }), { anchor: host.root?.querySelector("[data-kitbar] [data-ikon].is-to"), burst: host.burst, delay: wait + ms * SEAT.claws });
+  const r = D.kitBeat(host.root, "spark", { light: host.burst }) ?? {}, wait = r.wait ?? 0;
+  if (ikon) D.kitCard(host.root, cardModel("immanence", { name: ikon.name, tag: t("GLRAIL.kit.ikons.card.immanence"), img: ikon.img ?? null, text: ikon.immanence ?? "", tone: "void" }),
+    { anchor: host.root?.querySelector('[data-kitbar="ikons"]'), delay: wait + ms * SEAT.fill });
   for (const [id, at] of kitCuesLong("spark")) setTimeout(() => playKitSound(id), wait + at * ms);
   setTimeout(() => {
     if (host.sparkMove !== mv) return;
     host.sparkMove = null;
     D.sparkStage(host.root, null);
     host.flushHeld?.();
+    D.kitChipIn(host.root);
   }, wait + ms * SEAT.land);
 }
 
@@ -672,8 +672,7 @@ export async function kitPress(host, verb, button, event) {
     } catch (e) { warn("PF2e HUD | shift immanence", e); } finally { host.kitBusy = false; }
     if (!ok) { backOut(host, "spark", mv); return deny(); }
     host.sparkLoose?.delete(actor.id);
-    const at = (k.ikons ?? []).findIndex((x) => x.value === a);
-    seatSpark(host, mv, at >= 0 ? { name: k.ikons[at].name, num: String(at + 1) } : null);
+    seatSpark(host, mv, (k.ikons ?? []).find((x) => x.value === a) ?? null);
     return loose ? null : host.spend(k.shift?.cost ?? 1, false, ctx);
   }
   if (v === "use") {
@@ -687,10 +686,15 @@ export async function kitPress(host, verb, button, event) {
       playKitSound("reaper-bell");
       playKitSound("reaper-surge");
       if (host.sparkOpen) host.closeKit();
-      D.sparkStage(host.root, "loose");
-      /* the biggest beat Reaper has: the transcendence stamps out over the
-         rail with the shockwave, and folds back into the loose spark */
-      D.kitHero(host.root, heroModel("transcend", { name: item.name, tag: t("GLRAIL.kit.ikons.heroTranscend"), num: "", tone: "void" }), { anchor: host.root?.querySelector("[data-kitbar] [data-ikon].on"), burst: host.burst });
+      /* the biggest moment Reaper has (kits/spark.mjs TRANSCEND): a column
+         of the soul's light goes up out of the ikon, which is left hollow,
+         and the spark comes back down to hang loose over it; the
+         transcendence card slides up out of the gauge as it erupts */
+      const lit = (k.ikons ?? []).find((x) => x.on && x.transcend?.id === item.id) ?? (k.ikons ?? []).find((x) => x.on);
+      const ms = D.sparkTranscend(host.root, { light: host.burst });
+      D.kitCard(host.root, cardModel("transcend", { name: item.name, tag: t("GLRAIL.kit.ikons.card.transcend"), img: lit?.img ?? null, text: lit?.transcend?.text ?? "", foot: t("GLRAIL.kit.ikons.card.loose"),
+        cost: lit?.transcend?.cost != null ? costGlyph(lit.transcend.cost, "") : "", tone: "void" }), { anchor: host.root?.querySelector('[data-kitbar="ikons"]'), delay: ms * TRANSCEND.crest });
+      setTimeout(() => { if (host.sparkLoose?.has(actor.id) && !host.sparkMove) D.sparkStage(host.root, "loose"); }, ms * TRANSCEND.land);
     }
     const cost = item.system?.actionType?.value === "action" ? item.system?.actions?.value ?? 1 : item.system?.actionType?.value === "reaction" ? "r" : null;
     return cost != null ? host.spend(cost, false, ctx) : null;

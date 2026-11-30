@@ -17,7 +17,9 @@ import { kitLength } from "./kits/moments.mjs";
 import { HOLD } from "./kits/hold.mjs";
 import { DEED_HERO } from "./kits/deed.mjs";
 import { MONK } from "./kits/monk.mjs";
-import { RHERO, HERO_KINDS, heroMarkup } from "./kits/hero.mjs";
+import { CARD, cardMarkup } from "./kits/card.mjs";
+import { NECK, SHIFT, morphStations, morphFrame } from "./kits/shift.mjs";
+import { SEAT, TRANSCEND } from "./kits/spark.mjs";
 
 const frac = (v, max) => (max > 0 ? Math.max(0, Math.min(1, v / max)) : 0);
 
@@ -834,7 +836,7 @@ export function bindKitList(root, { onSel = null, sound = null } = {}) {
     const key = rows[i].dataset.row, verb = rows[i].dataset.commit, off = verb === "noop" || rows[i].getAttribute("aria-disabled") === "true";
     rows.forEach((r, j) => { r.classList.toggle("is-sel", j === i); r.setAttribute("aria-selected", String(j === i)); r.dataset.kit = j === i ? r.dataset.commit : r.dataset.pick; });
     for (const el of panel.querySelectorAll(".gph-rfline.is-next")) el.classList.toggle("is-sel", el.dataset.line === key);
-    for (const el of panel.querySelectorAll(".gph-rfto")) el.classList.toggle("is-sel", el.dataset.to === key && key !== panel.dataset.now);
+    for (const el of panel.querySelectorAll(".gph-rfto, .gph-rfgp")) el.classList.toggle("is-sel", el.dataset.to === key && key !== panel.dataset.now);
     panel.dataset.sel = key;
     if (press) { press.dataset.kit = verb; if (off) press.setAttribute("aria-disabled", "true"); else press.removeAttribute("aria-disabled"); }
     rows[i].scrollIntoView?.({ block: "nearest" });
@@ -906,61 +908,126 @@ export function kitRefused(root, where) {
   if (el) restart(el, "is-refused", token(el, "--gl-d-cinematic", 1200));
 }
 
-/** A hero beat (kits/hero.mjs): the answer breaks out of the rail at
- *  `anchor` (the readout it lands as) for one length, then folds back into
- *  it. `burst` is the HUD's KitBurst (kits/burst.mjs); where it cannot play
- *  the layer keeps its CSS ring. `delay` holds the start (ms). It measures,
- *  it decides nothing: what the beat says is `model`'s. Returns its length. */
-/** A redraw replaces the rail's root, and a hero beat still playing on the
- *  old one would go with it: move it to the new root, its animations sought
- *  back to where the beat stands (re-inserted, CSS would start them at 0). */
-export function carryKitHero(from, to) {
+/* where an element stands in the root: CSS px from the root's bottom-left */
+function inRoot(root, el) {
+  const z = cssZoom(root) || 1, box = root.getBoundingClientRect(), r = el.getBoundingClientRect();
+  return { x: (r.left - box.left) / z, y: (box.bottom - r.bottom) / z, w: r.width / z, h: r.height / z, cx: (r.left + r.width / 2 - box.left) / z, cy: (box.bottom - r.top - r.height / 2) / z };
+}
+
+/** A redraw replaces the rail's root, and a card still playing on the old
+ *  one would go with it: move it to the new root, its animations sought
+ *  back to where it stands (re-inserted, CSS would start them at 0). */
+export function carryKitCard(from, to) {
   if (!from || !to || from === to) return;
-  for (const el of from.querySelectorAll(":scope > .gph-rhero")) {
-    el.style.setProperty("--gph-hwait", `${Math.round(+el.dataset.t0 - performance.now())}ms`);
+  for (const el of from.querySelectorAll(":scope > .gph-rcard")) {
+    el.style.setProperty("--gph-cwait", `${Math.round(+el.dataset.t0 - performance.now())}ms`);
     to.append(el);
   }
 }
 
-export function kitHero(root, model, { anchor = null, burst = null, delay = 0 } = {}) {
-  const kind = model && HERO_KINDS[model.kind];
-  if (!root || !kind || !anchor?.isConnected) return 0;
-  const ms = token(root, kind.length, kind.fallback);
-  for (const old of root.querySelectorAll(":scope > .gph-rhero")) old.remove();
+/** Reaper's card (kits/card.mjs): it slides up out of `anchor` (the gauge)
+ *  after `delay` ms, holds, and slides back down into it. It measures, it
+ *  decides nothing: what it says is `model`'s. Returns its length. */
+export function kitCard(root, model, { anchor = null, delay = 0 } = {}) {
+  if (!root || !model || !anchor?.isConnected) return 0;
+  const ms = token(root, CARD.length, CARD.fallback) * CARD.span;
+  for (const old of root.querySelectorAll(":scope > .gph-rcard")) old.remove();
   const tpl = document.createElement("template");
-  tpl.innerHTML = heroMarkup(model);
+  tpl.innerHTML = cardMarkup(model);
   const el = tpl.content.firstElementChild;
   if (!el) return 0;
-  const z = cssZoom(root) || 1, box = root.getBoundingClientRect(), a = anchor.getBoundingClientRect();
-  /* the anchor, in the root's own px from its bottom-left */
-  const x = (a.left + a.width / 2 - box.left) / z, top = (box.bottom - a.top) / z, mid = (box.bottom - a.top - a.height / 2) / z;
-  el.style.setProperty("--gph-hx", `${Math.round(x)}px`);
-  el.style.setProperty("--gph-hy", `${Math.round(top)}px`);
-  el.style.setProperty("--gph-hm", `${Math.round(top - mid)}px`);
-  el.style.setProperty("--gph-khero", `${Math.round(ms)}ms`);
-  el.style.setProperty("--gph-hwait", `${Math.round(delay)}ms`);
-  /* when the beat starts, so a redraw can seek it (carryKitHero) */
+  const g = inRoot(root, anchor), z = cssZoom(root) || 1;
+  /* its left is the gauge's name slot, right of the ikons, so the light over
+     the ikons is never under it */
+  const slot = anchor.querySelector?.(":scope > :is(.is-transcend, .gph-kname, .gph-rkstamp)");
+  if (slot) { const sl = inRoot(root, slot); g.x = sl.x - 2; }
+  /* it stands on the gauge's top edge, its left on the gauge's left, slid
+     inwards when that would put its far end off the screen */
+  const room = innerWidth / z - (root.getBoundingClientRect().left / z) - 12;
+  el.style.setProperty("--gph-cx", `${Math.round(Math.max(0, Math.min(g.x, room - model.width)))}px`);
+  el.style.setProperty("--gph-cy", `${Math.round(g.y + g.h)}px`);
+  el.style.setProperty("--gph-kcard", `${Math.round(ms)}ms`);
+  el.style.setProperty("--gph-cwait", `${Math.round(delay)}ms`);
+  for (const [k, v] of Object.entries(CARD)) if (typeof v === "number" && k !== "fallback") el.style.setProperty(`--gph-c${k}`, String(v));
   el.dataset.t0 = String(performance.now() + delay);
-  for (const [k, v] of Object.entries(RHERO)) el.style.setProperty(`--gph-h${k}`, String(v));
   root.append(el);
-  /* the slab stays on screen: a beat whose anchor sits near an edge slides
-     inwards (layout boxes, so the stamp's scale is not measured) */
-  const g = el.querySelector(".gph-rhgrp");
-  if (g) {
-    const left = box.left / z + x + g.offsetLeft, right = left + g.offsetWidth, w = innerWidth / z, pad = 12;
-    const dx = left < pad ? pad - left : right > w - pad ? Math.max(pad - left, w - pad - right) : 0;
-    if (dx) el.style.setProperty("--gph-hx", `${Math.round(x + dx)}px`);
-    el.style.setProperty("--gph-hdx", `${Math.round(-dx)}px`);
-    /* the room the slash has on each side of the layer, to the screen's edge
-       less the pad, so it ends on its own cut */
-    const at = box.left / z + x + dx;
-    el.style.setProperty("--gph-hlroom", `${Math.max(0, Math.round(at - pad))}px`);
-    el.style.setProperty("--gph-hrroom", `${Math.max(0, Math.round(w - pad - at))}px`);
-  }
-  const tone = getComputedStyle(el).color;
-  if (burst?.play(root, model.burst, { x, y: mid, tone, delay: delay + ms * RHERO.stamp * 0.6 })) el.dataset.gl = "";
-  setTimeout(() => el.remove(), delay + ms * RHERO.gone + 60);
+  setTimeout(() => el.remove(), delay + ms * CARD.gone + 80);
   return ms;
+}
+
+/* a light (kits/burst.mjs) over two points of the rail, CSS px in the root */
+function lightOver(root, light, kind, { a, b = a, padX, padY = 30, rise, arc = 0, phases, ms, delay = 0, tone }) {
+  if (!light) return false;
+  const x0 = Math.min(a[0], b[0]) - padX, y0 = Math.min(a[1], b[1]) - padY;
+  const box = { x: x0, y: y0, w: Math.abs(a[0] - b[0]) + padX * 2, h: padY + rise + Math.abs(a[1] - b[1]) };
+  return light.play(root, kind, { box, a: [a[0] - x0, a[1] - y0], b: [b[0] - x0, b[1] - y0], arc, phases, ms, delay, tone });
+}
+
+/** The spark's transcendence on the gauge (kits/spark.mjs TRANSCEND): the
+ *  ikon holding it tightens, the column goes up, the ikon is left hollow
+ *  and the spark hangs loose over it. `light` is the HUD's KitBurst; where it
+ *  cannot play the gauge's CSS carries it. Returns its length. */
+export function sparkTranscend(root, { light = null } = {}) {
+  const bar = sparkGauge(root), lit = bar?.querySelector("[data-ikon].on");
+  if (!bar || !lit) return 0;
+  const ms = token(root, TRANSCEND.length, TRANSCEND.fallback);
+  bar.style.setProperty("--gph-ktrans", `${Math.round(ms)}ms`);
+  bar.style.setProperty("--gph-ktxg", `${(lit.parentElement?.offsetLeft ?? 0) + lit.offsetLeft + lit.offsetWidth / 2}px`);
+  for (const k of ["gather", "erupt", "crest", "loose"]) bar.style.setProperty(`--gph-kt${k}`, String(TRANSCEND[k]));
+  stageOn(bar, "transcend");
+  restart(bar, "is-transcending", ms * TRANSCEND.land);
+  const at = inRoot(root, lit), tone = getComputedStyle(bar).getPropertyValue("--gph-kt") || "#a070e0";
+  const gl = lightOver(root, light, "transcend", { a: [at.cx, at.cy], padX: 230, padY: 30, rise: 300, phases: [TRANSCEND.gather, TRANSCEND.erupt, TRANSCEND.crest, TRANSCEND.loose], ms, tone });
+  bar.toggleAttribute("data-gl", !!gl);
+  return ms;
+}
+
+/** The gauge's new transcendence deals in after a move's redraw. */
+export function kitChipIn(root) {
+  const chip = sparkGauge(root)?.querySelector(":scope > .is-transcend");
+  if (chip) restart(chip, "is-in", token(root, "--gl-d-swift", 340) + 50);
+}
+
+/** A weapon's form re-forming on the forms stage (kits/shift.mjs SHIFT):
+ *  one path, re-formed a frame at a time from the shape in hand to the
+ *  shape of `to` (the form's key), its seams and its front riding with it.
+ *  `light` throws the forge's sparks off the front. */
+export function morphForms(root, to, { wait = 0, ms = 0, light = null } = {}) {
+  const panel = formsOf(root), svg = panel?.querySelector(".gph-rfsvg");
+  const ghost = svg?.querySelector(`.gph-rfgp[data-to="${CSS.escape(String(to))}"]`);
+  if (!svg || !ghost) return false;
+  const head = (s) => { const [profile, mass, reach] = String(s ?? "").split("|"); return { profile, mass: +mass || 0, reach: reach === "1" }; };
+  const m = morphStations(head(svg.dataset.head), head(ghost.dataset.head));
+  const body = svg.querySelector(".gph-rfbody"), clip = svg.querySelector(".gph-rfclipp"), edge = svg.querySelector(".gph-rfedge");
+  const seams = [...svg.querySelectorAll(".gph-rfseam")], front = svg.querySelector(".gph-rffront");
+  const draw = (T) => {
+    const f = morphFrame(m, T);
+    body?.setAttribute("d", f.d); clip?.setAttribute("d", f.d); edge?.setAttribute("d", f.edge);
+    seams.forEach((l, i) => l.setAttribute("transform", `translate(${Math.round(f.seams[i] * 10) / 10} 0)`));
+    if (front) { front.setAttribute("transform", `translate(${Math.round((f.front ?? 0) * 10) / 10} 0)`); front.style.visibility = f.front == null ? "hidden" : ""; }
+  };
+  draw(0);
+  const t0 = performance.now() + wait, span = Math.max(1, ms * (SHIFT.formed - SHIFT.wave)), lead = ms * SHIFT.wave;
+  let raf = 0;
+  const frame = (now) => {
+    const T = (now - t0 - lead) / span;
+    draw(Math.max(0, Math.min(1, T)));
+    if (T < 1 && svg.isConnected) raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+  /* a background tab starves animation frames: the shape lands regardless */
+  setTimeout(() => { cancelAnimationFrame(raf); if (svg.isConnected) draw(1); }, wait + lead + span + 40);
+  /* the forge's light rides the front from the socket to the new tip */
+  if (light) {
+    const r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal, z = cssZoom(root) || 1, box = root.getBoundingClientRect();
+    const k = Math.min(r.width / vb.width, r.height / vb.height), ox = r.width - vb.width * k, oy = (r.height - vb.height * k) / 2;
+    const P = (gx, gy) => [(r.left + ox + (gx - vb.x) * k - box.left) / z, (box.bottom - (r.top + oy + (gy - vb.y) * k)) / z];
+    const tip = Math.max(...m.b.map(([x]) => x)), neck = m.b[m.st.findIndex((st) => st.u >= NECK)]?.[0] ?? 14;
+    const tone = getComputedStyle(panel).getPropertyValue("--gph-kt") || "#a070e0";
+    const A = P(0, 66), N = P(neck, 66);
+    if (lightOver(root, light, "forge", { a: A, b: P(tip, 66), arc: N[0] - A[0], padX: 50, padY: 60, rise: 110, phases: [SHIFT.unlock, SHIFT.wave, SHIFT.formed, SHIFT.lock], ms, delay: wait, tone })) panel.dataset.gl = "";
+  }
+  return true;
 }
 
 /** A class kit's beat (kits/moments.mjs): the gauge takes `is-<beat>` for
@@ -973,7 +1040,7 @@ export function kitHero(root, model, { anchor = null, burst = null, delay = 0 } 
  *  form. A shot is the gauge's alone, and quiet. Returns `{ long, ms, wait }`:
  *  the beat's length and how long it holds for the feed to finish, which
  *  its sounds are timed against. */
-export function kitBeat(root, beat, { wait = 0 } = {}) {
+export function kitBeat(root, beat, { wait = 0, light = null, to = null } = {}) {
   const cls = `is-${beat}`, len = kitLength(beat);
   const ms = token(root, len.length, len.fallback);
   const bar = root?.querySelector?.("[data-kitbar]"), panel = breechOf(root);
@@ -1011,7 +1078,9 @@ export function kitBeat(root, beat, { wait = 0 } = {}) {
     const wait = stageWait(forms);
     forms.style.setProperty("--gph-kwait", `${wait}ms`);
     forms.dataset.stage = "shift";
+    for (const k of ["unlock", "wave", "formed", "lock"]) forms.style.setProperty(`--gph-kf${k}`, String(SHIFT[k]));
     play(forms, wait + ms * 1.2 + 50);
+    morphForms(root, to ?? forms.dataset.sel, { wait, ms, light });
     return { long: true, ms, wait };
   }
   /* a spark that moves while the gauge stands presented is the whole seat:
@@ -1026,9 +1095,16 @@ export function kitBeat(root, beat, { wait = 0 } = {}) {
     triad?.style.setProperty("--gph-ktx", `${mid(to)}px`);
     triad?.style.setProperty("--gph-korg", mid(to) >= mid(from) ? "0%" : "100%");
     ikons.forEach((el) => { el.classList.toggle("is-from", el === from); el.classList.toggle("is-to", el === to); });
+    /* the gauge's tone line runs out from the ikon that takes the spark */
+    gauge.style.setProperty("--gph-ktxg", `${(triad?.offsetLeft ?? 0) + to.offsetLeft + to.offsetWidth / 2}px`);
     gauge.style.setProperty("--gph-kwait", `${wait}ms`);
+    for (const k of ["gather", "leave", "arrive", "fill"]) gauge.style.setProperty(`--gph-ks${k}`, String(SEAT[k]));
     gauge.dataset.stage = "seat";
     play(gauge, wait + ms * 1.2 + 50);
+    /* the soul's light: drawn in, out, over the gauge and into the new ikon */
+    const fa = inRoot(root, from), ta = inRoot(root, to), tone = getComputedStyle(gauge).getPropertyValue("--gph-kt") || "#a070e0";
+    const gl = lightOver(root, light, "travel", { a: [fa.cx, fa.cy], b: [ta.cx, ta.cy], padX: 56, padY: 44, rise: 150, arc: 112, phases: [SEAT.gather, SEAT.leave, SEAT.arrive, SEAT.fill], ms, delay: wait, tone });
+    gauge.toggleAttribute("data-gl", !!gl);
     return { long: true, ms, wait };
   }
   if (beat === "load" && panel?.dataset.stage === "feed") {
