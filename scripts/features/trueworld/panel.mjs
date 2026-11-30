@@ -6,6 +6,11 @@
  *   • an NPC or Hazard sheet gets the conversion badge, override mode, Apex
  *     toggle, Signature queue and Breakable Parts (`npcPanelHTML`), GM only.
  *
+ * "GM" here is `seesTruth()`, never `isGM`: the stream login holds GM rights
+ * and the players watch it. It is drawn the PC strip as a readout with no
+ * button on it, and no NPC strip at all; `panelPowers` is the one answer and
+ * `act`/`change` ask it again, so a stale button does nothing either.
+ *
  * pf2e's actor sheets are AppV1, so the render hook hands over jQuery; an AppV2
  * sheet hands over an element. Both are handled. The strip is prepended to the
  * sheet's main tab and wired by delegation on its own root; the sheet
@@ -15,6 +20,7 @@
  */
 
 import { warn } from "../../core/const.mjs";
+import { isStreamLogin, seesTruth } from "../../core/gm-authority.mjs";
 import { PART_TEMPLATES, SIGNATURE_TEMPLATES } from "./constants.mjs";
 import {
   PREP,
@@ -54,13 +60,25 @@ const SIGNAL_INLINE = "@Check[perception|dc:14|name:Signal Opening|options:truew
 
 /* ── Models ──────────────────────────────────────────────────────────────── */
 
+/**
+ * What this user may do on this actor's strip. `isGM`: a GM who sees the
+ * truth (Trauma by hand, every NPC control). `canEdit`: an owner's own
+ * actions (Signal Opening, Overchannel), never the stream login's, which owns
+ * every actor only through its GM rights.
+ */
+export function panelPowers(actor, user = game.user) {
+  const stream = isStreamLogin(user);
+  return { isGM: seesTruth(user), canEdit: !stream && !!actor?.isOwner };
+}
+
 export function pcPanelModel(actor) {
   const prep = PREP.get(actor) ?? derivePcPrep(actor);
   const p = picks(actor);
+  const { isGM, canEdit } = panelPowers(actor);
   return {
     actorId: actor.id,
-    isGM: !!game.user?.isGM,
-    canEdit: !!actor.isOwner,
+    isGM,
+    canEdit,
     level: prep.level,
     hp: Math.max(0, Number(actor.system?.attributes?.hp?.value) || 0),
     trauma: prep.trauma,
@@ -86,7 +104,7 @@ export function npcPanelModel(actor) {
   const troop = isTroopActor(actor);
   return {
     actorId: actor.id,
-    isGM: !!game.user?.isGM,
+    isGM: seesTruth(),
     type: actor.type,
     level: actorLevel(actor),
     converted: isConverted(actor),
@@ -115,7 +133,7 @@ function inject(app, html) {
     const isPc = actor.type === "character";
     const isNpc = actor.type === "npc" || actor.type === "hazard";
     if (!isPc && !isNpc) return;
-    if (isNpc && !game.user?.isGM) return;
+    if (isNpc && !seesTruth()) return;
     const root = html instanceof HTMLElement ? html : html?.[0] ?? app.element?.[0] ?? app.element;
     if (!root?.querySelector) return;
     root.querySelectorAll(".gltw-panel").forEach((n) => n.remove());
@@ -166,16 +184,17 @@ function wire(panel, actor) {
   });
 }
 
-async function act(actor, action, btn, panel) {
-  const isGM = !!game.user?.isGM;
+/** A press on the strip. Exported for tools/trueworld-check.mjs, which drives it as the stream login. */
+export async function act(actor, action, btn, panel) {
+  const { isGM, canEdit } = panelPowers(actor);
   const p = picks(actor);
   const row = btn.dataset.twRow;
   switch (action) {
     /* PC */
     case "signalOpening":
-      return postSignalOpeningCard({ name: actor.name, inline: SIGNAL_INLINE });
+      return canEdit ? postSignalOpeningCard({ name: actor.name, inline: SIGNAL_INLINE }) : null;
     case "overchannel":
-      return applyOverchannel(actor, p.overchannelRank);
+      return canEdit ? applyOverchannel(actor, p.overchannelRank) : null;
     case "addTrauma":
       return isGM ? adjustTrauma(actor, 1, { reason: "exposure" }) : null;
     case "clearTrauma":
@@ -223,9 +242,9 @@ async function change(actor, field, el) {
     case "partDamage":
       return null;
     case "overrideMode":
-      return game.user?.isGM ? setOverrideMode(actor, el.value) : null;
+      return seesTruth() ? setOverrideMode(actor, el.value) : null;
     case "apex":
-      return game.user?.isGM ? toggleApex(actor, !!el.checked) : null;
+      return seesTruth() ? toggleApex(actor, !!el.checked) : null;
     default:
       return null;
   }

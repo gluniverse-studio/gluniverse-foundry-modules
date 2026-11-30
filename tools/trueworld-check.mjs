@@ -91,7 +91,7 @@ const Combat = await imp(`${FEATURE}/combat.mjs`);
 await imp(`${FEATURE}/chat.mjs`);
 const Setup = await imp(`${FEATURE}/setup.mjs`);
 const App = await imp(`${FEATURE}/app.mjs`);
-await imp(`${FEATURE}/panel.mjs`);
+const Panel = await imp(`${FEATURE}/panel.mjs`);
 const Index = await imp(`${FEATURE}/index.mjs`);
 
 S.registerSettings();
@@ -1769,6 +1769,69 @@ same("Chase round3Shortfall", R.evaluateChaseState({ round: 3, totalPcs: 4, cumu
   asUser(stream);
   Combat.onRenderCombatTracker({ viewed: threatCombat }, trackerRoot, {});
   same("MG3 the stream login is drawn no threat strip", stripInserted, 1);
+
+  // 2b. The sheet strips: the stream login gets the PC readout with no control
+  // on it, no NPC strip at all, and a press that reaches `act` does nothing.
+  const sheetActor = (type, extra = {}) => ({
+    id: `sheet-${type}`,
+    uuid: `Actor.sheet-${type}`,
+    type,
+    name: type,
+    isOwner: true,
+    system: { details: { level: { value: 5 } }, attributes: { hp: { value: 40, max: 60 } } },
+    flags: { [SUITE]: { tw: { trauma: { trauma: 2, traumaDoomed: 0 } } } },
+    items: [],
+    itemTypes: { armor: [], feat: [], condition: [] },
+    update: async () => { sheetWrites += 1; },
+    setFlag: async () => { sheetWrites += 1; },
+    unsetFlag: async () => { sheetWrites += 1; },
+    ...extra,
+  });
+  let sheetWrites = 0;
+  const pcSheet = sheetActor("character");
+  const npcSheet = sheetActor("npc");
+  const actionsIn = (html) => [...html.matchAll(/data-tw-action="([\w-]+)"/g)].map((m) => m[1]).sort().join(",");
+  const panelFor = (user, actor) => {
+    asUser(user);
+    return V.pcPanelHTML(Panel.pcPanelModel(actor), { t: (k) => k });
+  };
+  same("MG3b a truth GM's PC strip carries every control", actionsIn(panelFor(coGm, pcSheet)), "addTrauma,clearTrauma,overchannel,signalOpening");
+  same("MG3b an owning player's PC strip: their own actions, no Trauma by hand", actionsIn(panelFor({ ...player }, pcSheet)), "overchannel,signalOpening");
+  const streamPanel = panelFor(stream, pcSheet);
+  same("MG3b the stream login's PC strip carries no control at all", actionsIn(streamPanel), "");
+  ok("MG3b the stream login's PC strip has no rank picker", !/data-tw-field=/.test(streamPanel));
+  ok("MG3b the stream login still reads the strip (Trauma, ceiling)", /gltw-pc-trauma/.test(streamPanel) && /gltw-hpbar/.test(streamPanel));
+  same("MG3b panelPowers for the stream login", JSON.stringify(Panel.panelPowers(pcSheet, stream)), JSON.stringify({ isGM: false, canEdit: false }));
+  const postedBefore = posted.length;
+  asUser(stream);
+  const pressed = [];
+  for (const action of ["addTrauma", "clearTrauma", "overchannel", "signalOpening", "convertActor", "revertActor", "addPart", "telegraphSignature", "cancelSignature"]) {
+    const target = ["addTrauma", "clearTrauma", "overchannel", "signalOpening"].includes(action) ? pcSheet : npcSheet;
+    // A press that got past the gate reaches the real writers, which may throw on this bare actor: that counts too.
+    pressed.push(await Panel.act(target, action, { dataset: {} }, null).catch(() => "threw"));
+  }
+  same("MG3b a press by the stream login does nothing", `${pressed.every((r) => r === null)}|${sheetWrites}|${posted.length - postedBefore}`, "true|0|0");
+
+  const sheetHooks = [];
+  const prevHooksMG = globalThis.Hooks;
+  globalThis.Hooks = { on: (name, fn) => sheetHooks.push([name, fn]) };
+  Panel.installPanel({ active: () => true });
+  globalThis.Hooks = prevHooksMG;
+  const injectSheet = sheetHooks.find(([name]) => name === "renderActorSheet")?.[1];
+  const drawn = [];
+  const sheetRoot = () => Object.assign(new globalThis.HTMLElement(), {
+    querySelectorAll: () => [],
+    querySelector: () => ({ insertAdjacentHTML: (_where, html) => drawn.push(html), querySelector: () => null }),
+  });
+  asUser(coGm);
+  injectSheet({ actor: npcSheet }, sheetRoot());
+  same("MG3b a truth GM is drawn the NPC strip", drawn.length, 1);
+  asUser(stream);
+  injectSheet({ actor: npcSheet }, sheetRoot());
+  same("MG3b the stream login is drawn no NPC strip", drawn.length, 1);
+  injectSheet({ actor: pcSheet }, sheetRoot());
+  same("MG3b the stream login is drawn the PC strip with no control", `${drawn.length}|${actionsIn(drawn.at(-1) ?? "")}`, "2|");
+
   globalThis.HTMLElement = prevHTMLElement;
   globalThis.document = prevDocument;
   for (const f of ["index", "combat", "setup", "damage", "actors"]) {
@@ -2233,6 +2296,27 @@ for (const [family, keys] of Object.entries(V.DYNAMIC_KEYS ?? {})) {
     ok(`render ${name} no undefined/NaN`, !/\bundefined\b|\bNaN\b|\[object Object\]/.test(html));
     ok(`render ${name} no raw key`, !/GLTW\./.test(html));
   }
+}
+
+// The PC strip is compact: no stat tiles or display numbers, Doomed and TD only when on,
+// and the button row holds the owner's actions only (the GM's −1/+1 sits by the pips).
+{
+  const tk = (k) => k;
+  const pc = (over) => V.pcPanelHTML({
+    actorId: "pc", level: 8, lvt: 4, halfLvt: 2, baseMaxHp: 76, drainedMaxHp: 76, ceiling: 76, hp: 60,
+    trauma: 0, traumaDoomed: 0, effectiveDoomed: 0, drained: 0, armorWeight: "medium", armorPotency: 1, isGM: true, canEdit: true, ...over,
+  }, { t: tk });
+  const calm = pc({});
+  ok("PC strip draws no stat tiles", !/gltw-stat\b|gltw-big/.test(calm));
+  ok("PC strip hides Doomed, TD, penalty and Drained at 0", !/GLTW\.panel\.(effDoomed|td|penalty|drained)/.test(calm));
+  ok("PC strip still prints LvT and ½ LvT", /GLTW\.panel\.lvt/.test(calm) && /GLTW\.panel\.halfLvt/.test(calm));
+  ok("PC strip hides the Base Max note when the ceiling is the base", !/<small>GLTW\.panel\.baseMax/.test(calm));
+  const hurt = pc({ trauma: 5, traumaDoomed: 1, effectiveDoomed: 1, drained: 1, drainedMaxHp: 68, ceiling: 40 });
+  for (const k of ["effDoomed", "td", "penalty", "drained"]) ok(`PC strip tags ${k} when it is on`, hurt.includes(`GLTW.panel.${k}`));
+  ok("PC strip shows the Base Max note under a lowered ceiling", /<small>GLTW\.panel\.baseMax/.test(hurt));
+  const actionsRow = (html) => (html.match(/<div class="gltw-pc-row gltw-pc-actions">([\s\S]*?)<\/div>/)?.[1] ?? "");
+  ok("PC strip: the GM's Trauma pair sits in the readout, not the button row", /gltw-pc-read[\s\S]*data-tw-action="addTrauma"/.test(calm) && !/addTrauma/.test(actionsRow(calm)));
+  ok("PC strip: no button row for a viewer with no own action", !/gltw-pc-actions/.test(pc({ isGM: false, canEdit: false })));
 }
 
 // CSS Ink-and-Signal contract check

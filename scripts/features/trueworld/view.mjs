@@ -915,9 +915,21 @@ function armorLabel(m, t) {
 }
 
 /**
- * PC sheet strip. Model: {actorId, isGM, canEdit, level, hp, trauma,
- * traumaDoomed, effectiveDoomed, baseMaxHp, drainedMaxHp, ceiling, drained,
- * lvt, halfLvt, armorWeight, armorPotency, hasArmorSpec, identity}.
+ * PC sheet strip, three short rows (two for a viewer with no button). Model:
+ * {actorId, isGM, canEdit, level, hp, trauma, traumaDoomed, effectiveDoomed,
+ * baseMaxHp, drainedMaxHp, ceiling, drained, lvt, halfLvt, armorWeight,
+ * armorPotency, hasArmorSpec, identity}.
+ *
+ *   • head: the title, LvT and ½ LvT as reference text, the armor identity;
+ *   • readout: Trauma pips (with the GM's −1/+1 beside them: it edits that
+ *     reading, and the button row then stays one line on a 490px sheet), the
+ *     ceiling as a thin bar, then a tag for each thing that is actually on
+ *     (the penalty zone, Drained, Doomed, Trauma-Doomed): none is drawn at 0;
+ *   • actions: the owner's buttons, one row of small ones.
+ *
+ * `isGM` is "a GM who sees the truth" and `canEdit` already leaves the stream
+ * login out (panel.mjs `panelPowers`): that login is watched by the players and
+ * draws the readout with no button on it.
  */
 export function pcPanelHTML(m, { t }) {
   if (!m) return "";
@@ -925,36 +937,45 @@ export function pcPanelHTML(m, { t }) {
   const hp = Math.max(0, Number(m.hp ?? m.currentHp) || 0);
   const ceil = Math.max(0, Number(m.ceiling) || 0);
   const drainedMax = Math.max(0, Number(m.drainedMaxHp ?? base) || 0);
-  const tone = traumaTone(m.trauma);
-  const penalty = Number(m.trauma) >= 3;
+  const trauma = Math.max(0, Math.trunc(Number(m.trauma) || 0));
+  const tone = traumaTone(trauma);
+  const hpTip = `${t("GLTW.panel.ceiling")} ${int(hp)}/${int(ceil)} · ${t("GLTW.panel.baseMax")} ${int(base)}`;
   const meter = `<div class="gltw-hpbar" style="${fillStyle("hp", hp / base)}; ${fillStyle("ceil", ceil / base)}; ${fillStyle("drain", drainedMax / base)}" role="img" aria-label="${e(`${hp}/${ceil}/${base}`)}"><i class="gltw-hp-fill"></i><i class="gltw-hp-lost"></i><i class="gltw-hp-drain"></i><i class="gltw-hp-ceil"></i></div>`;
+  // The base maximum is only news when the ceiling sits under it (it is always in the tooltip).
+  const baseNote = ceil < base ? `<small>${e(t("GLTW.panel.baseMax"))} ${e(int(base))}</small>` : "";
+
+  const head = `<div class="gltw-pc-row gltw-pc-head">
+<span class="gltw-eyebrow gltw-pc-title">${icon("fa-solid fa-compass")}${e(t("GLTW.panel.title"))}</span>
+<span class="gltw-pc-refs gltw-n"><span>${e(t("GLTW.panel.lvt"))} <b>${e(int(m.lvt))}</b></span><span>${e(t("GLTW.panel.halfLvt"))} <b>${e(int(m.halfLvt))}</b></span></span>
+<span class="gltw-armor" data-weight="${e(m.armorWeight ?? "unarmored")}">${icon("fa-solid fa-shield")}<span>${e(armorLabel(m, t))}</span>${m.armorPotency ? `<b class="gltw-n">+${e(m.armorPotency)}</b>` : ""}</span>
+</div>`;
+
+  const flags = [
+    trauma >= 3 ? tag(t("GLTW.panel.penalty"), "ember") : "",
+    Number(m.drained) > 0 ? tag(`${t("GLTW.panel.drained")} ${m.drained} · −${int(base - drainedMax)}`, "info") : "",
+    Number(m.effectiveDoomed) > 0 ? tag(`${t("GLTW.panel.effDoomed")} ${int(m.effectiveDoomed)}`, "red") : "",
+    Number(m.traumaDoomed) > 0 ? tag(`${t("GLTW.panel.td")} ${int(m.traumaDoomed)}`, "red") : "",
+  ].join("");
+  // Trauma by hand: a −1/+1 pair beside the pips; each button names itself in full.
+  const stepAttrs = (key) => ` aria-label="${e(t(key))}"`;
   const gm = m.isGM
-    ? `<span class="gltw-split">${btn("addTrauma", t("GLTW.panel.addTrauma"), { cls: "is-ghost is-bad" })}${btn("clearTrauma", t("GLTW.panel.clearTrauma"), { cls: "is-ghost", disabled: !Number(m.trauma) })}</span>`
+    ? `<span class="gltw-split gltw-pc-step">${btn("clearTrauma", "−1", { cls: "is-ghost", disabled: !trauma, title: t("GLTW.panel.clearTrauma"), attrs: stepAttrs("GLTW.panel.clearTrauma") })}${btn("addTrauma", "+1", { cls: "is-ghost is-bad", title: t("GLTW.panel.addTrauma"), attrs: stepAttrs("GLTW.panel.addTrauma") })}</span>`
     : "";
+  const readout = `<div class="gltw-pc-row gltw-pc-read">
+<span class="gltw-pc-trauma" title="${e(`${t("GLTW.panel.trauma")} ${trauma}/5`)}"><span class="gltw-pc-k">${e(t("GLTW.panel.trauma"))}</span>${traumaPips(trauma, { small: true })}<b class="gltw-n">${e(int(trauma))}<small>/5</small></b>${gm}</span>
+<span class="gltw-pc-hp" title="${e(hpTip)}"><span class="gltw-pc-k">${e(t("GLTW.panel.ceiling"))}</span>${meter}<span class="gltw-hp gltw-n"><b>${e(int(hp))}</b>/${e(int(ceil))}${baseNote}</span></span>
+${flags}
+</div>`;
+
   const ranks = [1, 2, 3].map((r) => [String(r), t("GLTW.panel.rank", { rank: r })]);
-  const actions = m.canEdit
-    ? `<footer class="gltw-panel-foot">${btn("signalOpening", t("GLTW.panel.signalOpening"), { icon: "fa-solid fa-bullseye" })}<span class="gltw-split">${select("overchannelRank", ranks, String(m.overchannelRank ?? 1), ` aria-label="${e(t("GLTW.panel.overchannel"))}"`)}${btn("overchannel", t("GLTW.panel.overchannel"), { icon: "fa-solid fa-bolt", cls: "is-amber", disabled: Number(m.trauma) >= 5 })}</span><span class="gltw-grow"></span>${gm}</footer>`
+  const own = m.canEdit
+    ? `${btn("signalOpening", t("GLTW.panel.signalOpening"), { icon: "fa-solid fa-bullseye" })}<span class="gltw-split">${select("overchannelRank", ranks, String(m.overchannelRank ?? 1), ` aria-label="${e(t("GLTW.panel.overchannel"))}"`)}${btn("overchannel", t("GLTW.panel.overchannel"), { icon: "fa-solid fa-bolt", cls: "is-amber", disabled: trauma >= 5 })}</span>`
     : "";
+  const actions = own ? `<div class="gltw-pc-row gltw-pc-actions">${own}</div>` : "";
+
   return `<section class="gltw-root gltw-panel gltw-pc-panel" data-actor-id="${e(m.actorId)}" data-tone="${tone}">
-<header class="gltw-panel-head"><span class="gltw-eyebrow">${icon("fa-solid fa-compass")}${e(t("GLTW.panel.title"))}</span><span class="gltw-armor" data-weight="${e(m.armorWeight ?? "unarmored")}">${icon("fa-solid fa-shield")}<span>${e(armorLabel(m, t))}</span>${m.armorPotency ? `<b class="gltw-n">+${e(m.armorPotency)}</b>` : ""}</span></header>
-<div class="gltw-pc-grid">
-  <div class="gltw-pc-trauma">
-    <div class="gltw-readout"><span class="gltw-eyebrow">${e(t("GLTW.panel.trauma"))}</span><b class="gltw-big gltw-n">${e(int(m.trauma))}<small>/5</small></b></div>
-    ${traumaPips(m.trauma)}
-    ${penalty ? tag(t("GLTW.panel.penalty"), "ember") : ""}
-  </div>
-  <div class="gltw-pc-hp">
-    <div class="gltw-hp-top"><span class="gltw-eyebrow">${e(t("GLTW.panel.ceiling"))}</span><span class="gltw-hp gltw-n"><b>${e(int(hp))}</b>/${e(int(ceil))}<small>${e(t("GLTW.panel.baseMax"))} ${e(int(base))}</small></span></div>
-    ${meter}
-    ${Number(m.drained) > 0 ? `<span class="gltw-sub gltw-n">${e(t("GLTW.panel.drained"))} ${e(m.drained)} · −${e(int(base - drainedMax))}</span>` : ""}
-  </div>
-  <div class="gltw-stats gltw-pc-stats">
-    ${stat(t("GLTW.panel.lvt"), int(m.lvt))}
-    ${stat(t("GLTW.panel.halfLvt"), int(m.halfLvt))}
-    ${stat(t("GLTW.panel.effDoomed"), int(m.effectiveDoomed), { tone: Number(m.effectiveDoomed) > 0 ? "red" : "" })}
-    ${stat(t("GLTW.panel.td"), int(m.traumaDoomed), { tone: Number(m.traumaDoomed) > 0 ? "red" : "" })}
-  </div>
-</div>
+${head}
+${readout}
 ${actions}
 </section>`;
 }
