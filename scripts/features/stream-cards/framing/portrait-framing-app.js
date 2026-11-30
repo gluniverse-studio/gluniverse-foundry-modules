@@ -1,6 +1,6 @@
 import { MODULE_ID } from "../../stream/constants.js";
 import { RollCard } from "../cards/roll-card.js";
-import { artFor } from "../pf2e/read-message.js";
+import { artFor } from "../read-shared.mjs";
 import { PF2E_SYSTEM } from "../../stream/chat-filter.mjs";
 import { isDirectorUser } from "../../stream/settings.js";
 import { CARD_FLAGS, getDefaultRollArt, setDefaultRollArt } from "../settings.js";

@@ -19,7 +19,7 @@ import {
   sanitizeChatFilter,
   showsDetail
 } from "../scripts/features/stream/chat-filter.mjs";
-import { readMessage, rowOf } from "../scripts/features/stream-cards/pf2e/read-message.js";
+import { rowOf } from "../scripts/features/stream-cards/pf2e/read-card.mjs";
 import { RP_TEXT } from "../scripts/features/stream-cards/text/read-text.js";
 import { RP_MODES, rpModeFlags } from "../scripts/core/rp-mode.mjs";
 
@@ -119,74 +119,7 @@ describe("both card paths file a message under the same row", () => {
   });
 });
 
-/** A player's skill check against a DC they are allowed to see, against a named target. */
-function checkSnapshot({ authorIsGM = false, chatFilter } = {}) {
-  return {
-    raw: {
-      _id: "msg",
-      blind: false,
-      whisper: [],
-      speaker: { token: "tokA" },
-      flavor: "<h4>Athletics</h4>",
-      content: "",
-      style: 0,
-      flags: { pf2e: { context: { type: "skill-check", dc: { value: 15, visible: true }, outcome: "criticalSuccess", options: [] } } }
-    },
-    derived: {
-      authorName: "Player1",
-      authorIsGM,
-      isReroll: false,
-      rollCount: 1,
-      rolls: [{ total: 25, formula: "1d20+7", dice: [{ faces: 20, results: [18] }], d20Results: [{ result: 18, active: true }], degreeOfSuccess: 3, instances: null }],
-      actor: { name: "Kyra", img: null, hasPlayerOwner: !authorIsGM },
-      token: null,
-      target: { actorName: "Ogre", tokenName: "Ogre", playersCanSeeName: true, hasPlayerOwner: false },
-      item: null,
-      defaultArt: { src: "", focus: null },
-      metagameDcs: true,
-      ...(chatFilter ? { chatFilter } : {}),
-      nameVisibilitySetting: false
-    }
-  };
-}
-
-describe("a row switched off for one author only", () => {
-  test("hides that author's checks and keeps the other's", () => {
-    const filter = filterWith({ skill: { player: false, gm: true } });
-    assert.equal(readMessage(checkSnapshot({ chatFilter: filter })), null);
-    assert.ok(readMessage(checkSnapshot({ authorIsGM: true, chatFilter: filter })));
-  });
-});
-
-describe("card details", () => {
-  test("on by default: degree, DC, target and player name all reach the model", () => {
-    const card = readMessage(checkSnapshot());
-    assert.equal(card.roll.degree, 3);
-    assert.equal(card.roll.dcVisible, true);
-    assert.equal(card.target.name, "Ogre");
-    assert.equal(card.player.name, "Player1");
-    assert.equal(card.fx, "gold");
-  });
-
-  test("each one switched off is removed from the model, not left for the card to hide", () => {
-    const card = readMessage(checkSnapshot({
-      chatFilter: filterWith({}, {
-        degree: { player: false, gm: true },
-        dc: { player: false },
-        target: { player: false, gm: true },
-        playerName: { player: false }
-      })
-    }));
-    assert.equal(card.roll.degree, null);
-    assert.equal(card.roll.dcVisible, false);
-    assert.equal(card.target, null);
-    assert.equal(card.player, null);
-    assert.equal(card.roll.total, 25, "the total is not a detail");
-  });
-
-  test("hiding the degree re-derives the crack from the die alone", () => {
-    const hidden = filterWith({}, { degree: { player: false, gm: false } });
-    // A critical success on a natural 18 must not keep its gold crack once the degree is gone.
-    assert.equal(readMessage(checkSnapshot({ chatFilter: hidden })).fx, null);
-  });
-});
+/*
+ * A row switched off for one author, and each card detail removed from the view rather than left for
+ * the card to hide, are pinned against the Roll Card reader in tests/pf2e-read-card.test.mjs.
+ */

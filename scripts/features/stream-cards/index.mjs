@@ -24,7 +24,7 @@ import { Suite } from "../../core/registry.mjs";
 import { CARDS_FEATURE_ID, CARDS_PREFIX, FEATURE_ID } from "../stream/constants.js";
 import { registerCardFeed, registerPanelSection } from "../stream/extensions.mjs";
 import { SUITE_ID, warn } from "../../core/const.mjs";
-import { CARD_FLAGS, SETTINGS, migrateLegacyChatFilter, registerSettings } from "./settings.js";
+import { CARD_FLAGS, SETTINGS, getSoundVolume, migrateLegacyChatFilter, registerSettings } from "./settings.js";
 import { claimAction, claimChange, renderSection } from "./panel.js";
 import { registerFramingPanel } from "./framing/sheet-panel.js";
 import { RollCardFeed } from "./pf2e/roll-card-feed.js";
@@ -34,6 +34,8 @@ import { DAGGERHEART_SYSTEM, PF2E_SYSTEM } from "../stream/chat-filter.mjs";
 import { crackRenderer } from "./fx/crack-renderer.js";
 import { isConfiguredStreamUser } from "../stream/settings.js";
 import { warmAtIdle } from "../../core/warmup.mjs";
+import { bindCreationFlags } from "../../core/pf2e-message-flags.mjs";
+import { preloadCardSounds } from "./cards/sound.mjs";
 
 Suite.register({
   id: CARDS_FEATURE_ID,
@@ -63,6 +65,11 @@ Suite.register({
     // One feed per system; the overlay asks for the one this world runs.
     registerCardFeed(PF2E_SYSTEM, (overlay) => new RollCardFeed(overlay));
     registerCardFeed(DAGGERHEART_SYSTEM, (overlay) => new DaggerheartCardFeed(overlay));
+
+    // A Roll Card's Target Rows read the author's targets off the message (`cc.targets`), which only
+    // the creating client can record, before it is stored. Shared with Chat Cards and latched, so a
+    // table that keeps PF2e's own chat log still gets rows on the stream.
+    if (game.system?.id === PF2E_SYSTEM) bindCreationFlags();
   },
 
   onReady() {
@@ -95,6 +102,8 @@ Suite.register({
     // Only the stream client ever draws a crack, and its renderer is a WebGL context held for the
     // session once built, so nobody else pays for one.
     if (isConfiguredStreamUser()) warmAtIdle("stream-cards.crack", () => crackRenderer.warm());
+    // Only once a table has turned them up: a silent stream fetches no sound at all.
+    if (isConfiguredStreamUser() && getSoundVolume() > 0) preloadCardSounds();
   },
 
   /**

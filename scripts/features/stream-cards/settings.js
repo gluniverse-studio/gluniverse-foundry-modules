@@ -6,12 +6,13 @@
  * the per-kind / per-audience rows of `statusUpdates` were folded into it, once, by
  * `migrateLegacyChatFilter`.
  *
- * Two live settings. One was moved out of the stream client on the way in:
+ * Three live settings. One was moved out of the stream client on the way in:
  *
  *   `defaultRollArt` → `stream.card.defaultRollArt`
  *
  * The other, `statusUpdates`, is this feature's own: which condition and effect
- * changes become status cards on the stream.
+ * changes become status cards on the stream. The third, `soundVolume`, is how loud the cards' sounds
+ * play on the stream login (`cards/sound.mjs`), off as shipped.
  *
  * The prefix nests inside the parent's `stream.` catch-all and is strictly
  * longer, so the catalog — which sorts routing rules longest-first — files it
@@ -31,12 +32,14 @@
 import { SUITE_ID, warn } from "../../core/const.mjs";
 import { CARDS_PREFIX, DEFAULT_ROLL_ART } from "../stream/constants.js";
 import { DEFAULT_CHAT_FILTER, sanitizeChatFilter } from "../stream/chat-filter.mjs";
-import { setSetting, settingKey } from "../stream/settings.js";
+import { isConfiguredStreamUser, setSetting, settingKey } from "../stream/settings.js";
 import { isFocus } from "./framing/focus-math.js";
+import { SOUND_VOLUME, cardSoundPlayer, sanitizeVolume } from "./cards/sound.mjs";
 
 export const SETTINGS = {
   defaultRollArt: `${CARDS_PREFIX}.defaultRollArt`,
   statusUpdates: `${CARDS_PREFIX}.statusUpdates`,
+  soundVolume: `${CARDS_PREFIX}.soundVolume`,
   /** Legacy: read once by `migrateLegacyChatFilter`, never written, never drawn. */
   basicCards: `${CARDS_PREFIX}.basicCards`
 };
@@ -113,7 +116,38 @@ export function registerSettings() {
     default: foundry.utils.deepClone(DEFAULT_STATUS_UPDATES),
     onChange: () => Hooks.callAll(CARDS_HOOKS.settingsChanged)
   });
+
+  game.settings.register(SUITE_ID, SETTINGS.soundVolume, {
+    name: game.i18n.localize("GLUNIVERSE_STREAM.settings.soundVolume.name"),
+    hint: game.i18n.localize("GLUNIVERSE_STREAM.settings.soundVolume.hint"),
+    // World, not client: the GM sets it from the Control Room, and the stream login is the one that plays.
+    scope: "world",
+    config: false,
+    type: Number,
+    default: SOUND_VOLUME.default,
+    onChange: () => Hooks.callAll(CARDS_HOOKS.settingsChanged)
+  });
 }
+
+/** How loud the cards' sounds play on the stream login, 0 (off, as shipped) to 1. */
+export function getSoundVolume() {
+  try {
+    return sanitizeVolume(game.settings.get(SUITE_ID, SETTINGS.soundVolume));
+  } catch (_error) {
+    return SOUND_VOLUME.default;
+  }
+}
+
+/** GM-only, for the same reason as the others here. */
+export async function setSoundVolume(value) {
+  if (!game.user?.isGM) return getSoundVolume();
+  const next = sanitizeVolume(value);
+  await game.settings.set(SUITE_ID, SETTINGS.soundVolume, next);
+  return next;
+}
+
+/** The player every live card is handed: the stream login only, at the Control Room's volume. */
+export const liveCardSound = cardSoundPlayer({ volume: getSoundVolume, allowed: () => isConfiguredStreamUser() });
 
 /** The picture and framing a GM roll with no art of its own falls back to. */
 export function getDefaultRollArt() {

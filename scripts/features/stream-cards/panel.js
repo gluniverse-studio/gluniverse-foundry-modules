@@ -16,10 +16,13 @@ import { CARDS_FEATURE_ID } from "../stream/constants.js";
 import {
   STATUS_LIFETIME_RANGE,
   getDefaultRollArt,
+  getSoundVolume,
   getStatusSettings,
   setDefaultRollArt,
+  setSoundVolume,
   setStatusSettings
 } from "./settings.js";
+import { SOUND_VOLUME } from "./cards/sound.mjs";
 import { openPortraitFramingApp } from "./framing/portrait-framing-app.js";
 
 export async function renderSection() {
@@ -27,6 +30,7 @@ export async function renderSection() {
     featurePath(CARDS_FEATURE_ID, "templates/section.hbs"),
     {
       defaultRollArt: getDefaultRollArt(),
+      sound: { ...SOUND_VOLUME, value: getSoundVolume(), percent: Math.round(getSoundVolume() * 100) },
       status: getStatusSettings(),
       statusLifetime: { ...STATUS_LIFETIME_RANGE, percent: Math.round(getStatusSettings().lifetimeFactor * 100) },
       // Status cards are read off PF2e's condition items; anywhere else the switches would do nothing.
@@ -45,6 +49,10 @@ export async function renderSection() {
 export async function claimChange(name, value) {
   if (name === "defaultRollArt.src") {
     await setArt(String(value ?? ""));
+    return true;
+  }
+  if (name === "soundVolume") {
+    await setSoundVolume(value);
     return true;
   }
   if (name.startsWith("statusUpdates.")) {

@@ -35,7 +35,7 @@ export const CSS_UNFOLD = "cubic-bezier(.7,0,.1,1)";
  * because a beat only reads as one when its parts are timed against each other.
  */
 export const CARD_MOTION = Object.freeze({
-  // A roll card arriving.
+  // A roll card arriving, the moment its message posts.
   cardIn: 480,
   ruleIn: 360,
   stripDelay: 120,
@@ -48,31 +48,32 @@ export const CARD_MOTION = Object.freeze({
   nameDelay: 190,
   actionIn: 360,
   actionDelay: 290,
-  dividerIn: 340,
-  dividerDelay: 220,
-  metaIn: 300,
-  metaDelay: 360,
-  headlineIn: 420,
-  headlineDelay: 260,
+  partIn: 300,
+  partDelay: 300,
   quoteIn: 420,
   quoteDelay: 280,
-  dieDelay: 160,
+  // A card that arrives with nothing to wait for (a cast, an action) strikes after this.
+  landedHold: 380,
+  // While the dice tumble: the blank die's turn and the ghost stamp's hatch drift, looped.
+  dieTumble: 1100,
+  hatchDrift: 900,
+  // The dice land: the Plate is struck (the Tension Clock's contact beat).
   dieSpin: 430,
   dieSettle: 190,
   dieFlicker: 460,
   dieFlickerStep: 50,
-  totalIn: 380,
-  totalDelay: 280,
+  stampDelay: 200,
+  stampIn: 340,
   count: 540,
-  countHold: 600,
-  noTotalHold: 680,
-  // The outcome landing.
-  labelIn: 300,
+  wordIn: 280,
+  wordDelay: 160,
+  echoIn: 320,
+  echoDelay: 220,
+  dcIn: 280,
+  dcDelay: 280,
+  stampHold: 560,
   ruleTone: 560,
-  diePopUp: 150,
-  diePopDown: 230,
-  totalPop: 320,
-  climaxDelay: 160,
+  // The light after the stamp.
   glowIn: 220,
   glowRest: 880,
   critPop: 540,
@@ -80,19 +81,21 @@ export const CARD_MOTION = Object.freeze({
   pop: 580,
   popGlowIn: 280,
   popGlowOut: 600,
-  // A card rewritten in place: a reroll, the next step of a spell chain.
+  // Target Rows striking their saves, one after another.
+  rowsDelay: 420,
+  rowStagger: 90,
+  rowStamp: 280,
+  rowAmountDelay: 120,
+  // A card rewritten in place: a reroll, a chip, the damage folding in.
   updateOut: 180,
   chipIn: 280,
   updateRuleIn: 400,
   updateIn: 320,
-  updateCount: 600,
-  updateHold: 680,
-  // The damage row dropping in under its attack.
+  reshape: 380,
   damageDrop: 380,
   damagePartIn: 280,
   damagePartStagger: 70,
   damageCount: 620,
-  damageCritPop: 500,
   // Leaving: slide toward the edge the stack hugs, then close the gap it leaves.
   exitSlide: 300,
   exitCollapse: 260,
@@ -129,7 +132,7 @@ export function timing(root = null) {
 
 /**
  * The card's resting shape: the slab's polygon with the chamfer on its lower right, the same polygon
- * the stylesheet clips `.glus-rc-main`, `.glus-sc-strip` and `.glus-rc-damage` to. An entrance that
+ * the stylesheet clips `.glus-rc-main` and `.glus-sc-strip` to. An entrance that
  * unfolds a plate starts on the folded copy and ends on this one, so the card never changes shape when
  * the animation is cleared. Both have the same five points, which is what lets the browser interpolate
  * between them.
@@ -156,7 +159,8 @@ export function el(tag, className, text) {
 
 /** anime.js animation as a promise that also settles if the animation is cancelled. */
 export function tween(target, params) {
-  if (!target) return Promise.resolve();
+  // An empty list (a card with no rows, no chips) is nothing to move, not a warning in the console.
+  if (!target || (typeof target.length === "number" && typeof target !== "string" && !target.length)) return Promise.resolve();
   return new Promise((resolve) => {
     animate(target, { ...params, onComplete: resolve });
     setTimeout(resolve, (params.duration ?? 0) + (params.delay ?? 0) + CARD_MOTION.settleSlack);

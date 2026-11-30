@@ -5,7 +5,7 @@
  * The page IMPORTS the shipped `RollCard` and `StatusCard` and links the shipped
  * stylesheets (gl-fonts, gl-tokens, gl-motion, stream, stream-cards), so what you
  * judge is what ships. The models are hand-built in the shape the PF2e readers
- * hand over (see `pf2e/read-message.js` and `pf2e/read-status.js`); nothing here
+ * hand over (see `pf2e/read-card.mjs` and `pf2e/read-status.js`); nothing here
  * restates a card's markup or its motion.
  *
  * What it shows:
@@ -112,6 +112,13 @@ const html = String.raw`<!doctype html>
 </div>
 <script type="module">
 import { RollCard } from "/scripts/features/stream-cards/cards/roll-card.js";
+import { foldDamage, fromLegacy, sealPending } from "/scripts/features/stream-cards/cards/view-model.mjs";
+import { defaultLabel } from "/scripts/features/stream-cards/cards/labels.mjs";
+/** A legacy preview model as the card's view, its damage folded in. */
+const viewOf = (model, damage) => {
+  const view = fromLegacy(model);
+  return damage ? foldDamage(view, fromLegacy({ ...model, damage, roll: null, duality: null })) : view;
+};
 import { StatusCard } from "/scripts/features/stream-cards/cards/status-card.js";
 import { readMessage as readDaggerheart } from "/scripts/features/stream-cards/daggerheart/read-message.js";
 import * as DH from "/tests/fixtures/daggerheart/messages.mjs";
@@ -246,29 +253,19 @@ const DAGGERHEART = {
 
 /* The labels the Roleplay Chat feature will hand over; the card falls back to the key otherwise. */
 const LABELS = { Thinks: "Thinks", Narrates: "Narration" };
-const label = (key) => LABELS[key];
+const label = (key, data) => LABELS[key] ?? defaultLabel(key, data);
 
 /** The settled state, reached without the entrance: what a card looks like once it has landed. */
 async function settle(card, spec) {
-  card.setPending(false);
-  const total = card.element.querySelector(".glus-rc-total");
-  if (total) total.textContent = card.headlineValue();
-  if (spec.later) card.setChips(spec.later);
-  // A duality die's two faces are set by its spin, which a still never runs.
-  for (const value of card.element.querySelectorAll(".glus-rc-dd-value")) value.textContent = spec.model.duality[value.dataset.side];
-  if (spec.model.fx === "gold" || spec.model.fx === "red") card.climax();
-  if (!spec.damage) return;
-  await card.addDamage(spec.damage);
-  // The count-up's last write is a timer; under a virtual-time screenshot budget it can be left mid-count.
-  const damageTotal = card.element.querySelector(".glus-rc-damage-total");
-  if (damageTotal) damageTotal.textContent = spec.damage.total;
+  if (spec.later) card.render(viewOf({ ...spec.model, chips: spec.later.chips }, spec.damage));
+  card.settle();
 }
 
 async function mountRolls(root, list, offset) {
   // Live, a card joins the stack on its turn and enters at once, as the feed does: appended early it
   // would sit fully drawn until its entrance began.
   const jobs = list.map((spec, i) => new Promise((done) => {
-    const card = new RollCard(spec.model, { label });
+    const card = new RollCard(still ? viewOf(spec.model, spec.damage) : sealPending(viewOf(spec.model)), { label });
     if (still) {
       root.append(card.element);
       return settle(card, spec).then(done);
@@ -276,9 +273,11 @@ async function mountRolls(root, list, offset) {
     setTimeout(async () => {
       root.append(card.element);
       await card.enter();
-      if (spec.damage) await card.addDamage(spec.damage);
+      await new Promise((r) => setTimeout(r, 1200));
+      await card.land(viewOf(spec.model));
+      if (spec.damage) await card.refresh(viewOf(spec.model, spec.damage));
       // The GM's claim lands a moment after the card, as an update to the message it shows.
-      if (spec.later) await new Promise((r) => setTimeout(r, 700)).then(() => card.setChips(spec.later));
+      if (spec.later) await new Promise((r) => setTimeout(r, 700)).then(() => card.setChips(fromLegacy({ ...spec.model, chips: spec.later.chips })));
       done();
     }, offset + i * 220);
   }));

@@ -1,5 +1,5 @@
 /**
- * Plain dice rolls and typed chat, read into roll-card models.
+ * Plain dice rolls and typed chat, read into Roll Card views (`pf2e/read-card.mjs`).
  *
  * In a PF2e world the chat overlay clones no chat card at all — every message goes through this
  * reader — so before these two kinds existed a `/r 2d6+3` and a line of speech reached the stream as
@@ -11,12 +11,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { DEFAULT_CHAT_FILTER } from "../scripts/features/stream/chat-filter.mjs";
-import {
-  diceFaces,
-  plainText,
-  readMessage,
-  singleD20Of
-} from "../scripts/features/stream-cards/pf2e/read-message.js";
+import { readStreamCard as readMessage } from "../scripts/features/stream-cards/pf2e/read-card.mjs";
+import { diceFaces, singleD20Of } from "../scripts/features/stream-cards/read-shared.mjs";
+import { plainText } from "../scripts/features/stream-cards/text/read-text.js";
+import { defaultLabel } from "../scripts/features/stream-cards/cards/labels.mjs";
+import { sayWith } from "../scripts/features/stream-cards/cards/view.mjs";
+
+const say = sayWith(defaultLabel);
 
 /** The shape `snapshot.js` builds, with only what these paths read. */
 function snapshot({ style = 0, content = "", flavor = "", rolls = [], authorIsGM = false, speaker = {}, chatFilter, authorName = "Player1" } = {}) {
@@ -49,17 +50,17 @@ describe("a plain dice roll", () => {
   test("becomes a roll card carrying its formula, its faces and its total", () => {
     const card = readMessage(snapshot({ rolls: [d6Roll] }));
     assert.equal(card.kind, "roll");
-    assert.equal(card.roll.formula, "2d6 + 3");
-    assert.equal(card.roll.total, 10);
-    assert.equal(card.roll.natural, null, "a 2d6 has no natural d20 to draw");
-    assert.equal(card.roll.degree, null, "PF2e resolved no outcome, so the card says nothing about one");
-    assert.equal(card.action.labelKey, "PlainRoll");
-    assert.equal(card.action.sub, "4 · 3");
+    assert.equal(card.plate.formula, "2d6 + 3");
+    assert.equal(card.plate.n, 10);
+    assert.equal(card.plate.die, null, "a 2d6 has no natural d20 to draw");
+    assert.equal(card.plate.word, null, "PF2e resolved no outcome, so the card says nothing about one");
+    assert.equal(card.head.name.k, "PlainRoll");
+    assert.equal(card.plate.faces, "4 · 3");
   });
 
   test("a 1d20+N draws its natural, and a 20 cracks gold", () => {
     const plain = readMessage(snapshot({ rolls: [d20Roll] }));
-    assert.equal(plain.roll.natural, 12);
+    assert.equal(plain.plate.die.natural, 12);
     assert.equal(plain.fx, null);
     const nat20 = readMessage(snapshot({ rolls: [{ ...d20Roll, total: 25, dice: [{ faces: 20, results: [20] }] }] }));
     assert.equal(nat20.fx, "gold");
@@ -67,8 +68,7 @@ describe("a plain dice roll", () => {
 
   test("its own flavor is the headline when it has one", () => {
     const card = readMessage(snapshot({ rolls: [d6Roll], flavor: "<h4>Falling damage</h4>" }));
-    assert.equal(card.action.label, "Falling damage");
-    assert.equal(card.action.labelKey, null);
+    assert.equal(say(card.head.name), "Falling damage");
   });
 
   test("the switch silences it without silencing the rest", () => {
@@ -96,13 +96,14 @@ describe("a typed chat message", () => {
   test("speech, an emote and out-of-character each headline differently", () => {
     const ic = readMessage(snapshot({ style: 2, content: "<p>Stand back.</p>", speaker: { alias: "Kyra" } }));
     assert.equal(ic.kind, "text");
-    assert.deepEqual(ic.text, { body: "Stand back.", style: "speech" });
-    assert.equal(ic.action.labelKey, "Says");
-    assert.equal(ic.actor.name, "Kyra", "a speaker with no actor behind it still has a name");
+    assert.equal(ic.text.body, "Stand back.");
+    assert.equal(ic.text.style, "speech");
+    assert.equal(ic.head.name.k, "Says");
+    assert.equal(ic.who.name, "Kyra", "a speaker with no actor behind it still has a name");
 
     assert.equal(readMessage(snapshot({ style: 3, content: "waves" })).text.style, "emote");
-    assert.equal(readMessage(snapshot({ style: 3, content: "waves" })).action.labelKey, "Emotes");
-    assert.equal(readMessage(snapshot({ style: 1, content: "brb", chatFilter: withOoc })).action.labelKey, "OutOfCharacter");
+    assert.equal(readMessage(snapshot({ style: 3, content: "waves" })).head.name.k, "Emotes");
+    assert.equal(readMessage(snapshot({ style: 1, content: "brb", chatFilter: withOoc })).head.name.k, "OutOfCharacter");
   });
 
   test("out-of-character chat ships off, for players and the GM alike", () => {
@@ -129,7 +130,7 @@ describe("a typed chat message", () => {
   });
 
   test("the author falls back to the speaker's name and then to the player", () => {
-    assert.equal(readMessage(snapshot({ style: 1, content: "brb", authorName: "Player2", chatFilter: withOoc })).actor.name, "Player2");
+    assert.equal(readMessage(snapshot({ style: 1, content: "brb", authorName: "Player2", chatFilter: withOoc })).who.name, "Player2");
   });
 
   test("each row is its own, and each column is its own", () => {

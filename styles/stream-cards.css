@@ -1,583 +1,506 @@
 /*
  * GLUniverse Suite — stream-cards.
  *
- * The roll card and the status card, in Ink and Signal (DESIGN.md) under the stream view's skin
- * (docs/adr/0007-stream-view-skin.md, docs/adr/0012-ink-and-signal-core.md). The skin's ink, paper and
- * tones (`--glus-*`) are aliased from core's `--gl-is-*` in styles/stream.css on every stream root, this
- * one included; the two signals only the cards use (info, ember) are aliased below under `--glus-rc-*`.
- * Motion lengths live in CARD_MOTION (cards/card-motion.js). Class prefix: .glus-rc-* (roll card),
- * .glus-sc-* (status card).
+ * The Roll Card and the status card, in Ink and Signal (DESIGN.md) under the stream view's skin
+ * (docs/adr/0007-stream-view-skin.md, 0012), speaking the Chat Card's language (docs/adr/0023,
+ * 0021): an ink slab with one cut corner, the eye band sheared on the 115° cut, the Plate (the total
+ * and the Degree in words on one slab in the Degree's colour), damage chips in PF2e Areas' colours,
+ * and one Target Row per creature. The skin's ink, paper and tones (`--glus-*`) are aliased from
+ * core's `--gl-is-*` in styles/stream.css on every stream root, this one included; the few the cards
+ * alone read are aliased below under `--glus-rc-*`. Motion lengths live in CARD_MOTION
+ * (cards/card-motion.js). Class prefix: .glus-rc-* (roll card), .glus-sc-* (status card).
  *
- * The card is a chamfered slab: black-leaning ink, paper type, and one tone. The tone is a solid tag
- * beside the result (amber for a critical, the crack's own gold; red for a fumble) and a rule along the
- * top edge; it is the only colour on the card, so a glance reads the outcome before it reads a word.
- * Nothing on it glows at rest: the crit's light is a beat that fades back out.
+ * The floor: every length is a multiple of --u, one percent of a 1920px frame at the card scale, and
+ * no text is set under 1.25u, which is 12px on a 1080p capture at the shipped size (50%).
+ * `tools/stream-check.mjs` measures it. A stream is watched shrunk down, often on a phone.
  *
  * Two voices of type, both scoped to the cards (--glus-sans, --glus-serif below), never :root:
- *   sans   everything the card says, and every number on it: totals, dice, DCs, damage, values
- *   serif  only narrated text: the emote, thought and narration quote styles
- *
- * Every length is a multiple of --u, one percent of a 1920px frame, so the card keeps its proportions at
- * any stream resolution. --glus-rc-scale scales the whole card.
+ *   sans   everything the card says, and every number on it
+ *   serif  only narrated text: the emote, thought and narration quotes, and a spoken line's asides
  *
  * State lives in data attributes on the root:
- *   data-tone     crit-success | success | failure | crit-failure | none | arcane | divine | occult | primal
- *                 (a tradition is spelled out in the action line, so it carries no hue: paper, like none)
- *   data-pending  present while the total is still counting; the outcome colour waits for it to clear
- *   data-blind    a player's own blind roll, always info blue: a fact with no verdict on it
- *   data-npc      a GM creature roll
+ *   data-kind     check | damage | cast | action | roll | text
+ *   data-tone     crit | success | failure | fumble | heal | blind | hope | fear | none
+ *   data-pending  the dice have not landed: the Plate is a hatched ghost, nothing of the result shows
+ *   data-npc      a creature the GM runs
+ *   data-no-art   no usable picture: a monogram holds the band
  */
 
 /*
  * Card roles. The status card shares this selector: a custom property is substituted where it is
- * *declared*, so a status card that merely referenced a role declared on .glus-rc alone would resolve it
- * to the guaranteed-invalid value.
+ * *declared*, so a status card that merely referenced a role declared on .glus-rc alone would resolve
+ * it to the guaranteed-invalid value.
  */
 .glus-rc,
 .glus-sc {
-  /*
-   * The cards' two voices. Scoped here rather than on :root so no other feature inherits them.
-   * Both faces are declared in gl-fonts.css; the suite tokens behind them are the fallbacks.
-   */
+  /* Scoped here rather than on :root so no other feature inherits them; faces declared in gl-fonts.css. */
   --glus-sans: "Google Sans Flex", var(--gl-is-font);
   --glus-serif: "Cormorant Garamond", var(--gl-thai), Georgia, "Times New Roman", serif;
-  /* Google Sans Flex is variable: numerals sit a touch under bold, running text a touch over normal. */
   --glus-weight-numeral: 650;
   --glus-weight-body: 450;
 
-  /* The two signals only the cards read, aliased from core like the rest of the skin. */
+  --u: calc(var(--glus-rc-scale, 1) * 19.2px);
+  /* the 115° cut: a slanted edge runs 0.466 of its height */
+  --glus-k: 0.466;
+  --glus-cut: calc(1.1 * var(--u));
+  --glus-cut-sm: calc(0.3 * var(--u));
+  --glus-wedge: calc(0.42 * var(--u));
+  /* the smallest type on any card: 12px at 1080p, shipped size */
+  --glus-t-min: calc(1.25 * var(--u));
+  /* a hairline cut along a slant: device pixels, so it never vanishes or turns into a slab */
+  --glus-slit: 3px;
+
+  /* The signals only the cards read, aliased from core like the rest of the skin. */
   --glus-rc-info: var(--gl-is-info);
   --glus-rc-ember: var(--gl-is-ember);
-  /* Type on a filled tone slab (a verdict tag, a chip). */
+  --glus-rc-gold: var(--glus-amber);       /* a critical: the crack's own gold (FX_BREAK_COLORS.gold) */
+  --glus-rc-gold-hot: color-mix(in oklab, var(--glus-amber) 55%, var(--glus-paper));
   --glus-rc-on-slab: var(--gl-is-on-slab);
 
-  /* A degree's tone. A critical is amber, the crit crack's own gold (FX_BREAK_COLORS.gold). */
-  --glus-rc-deg-crit-success: var(--glus-amber);
-  --glus-rc-deg-success: var(--glus-green);
-  --glus-rc-deg-failure: var(--glus-steel);
-  --glus-rc-deg-crit-failure: var(--glus-red);
-  --glus-rc-deg-none: var(--glus-paper);
-  --glus-rc-blind: var(--glus-rc-info);
-
-  /* One shadow for every glyph that can sit over the crack or over bright art. Two tight layers: the
-     total and the die repaint every frame while they count and spin, and a wide blur is paid each time. */
-  --glus-rc-text-shadow: 0 1px 0 rgb(var(--gl-tint-dark)), 0 0 4px rgb(var(--gl-tint-dark) / 0.9);
-
-  /* The slab: a chamfer on the lower right, the suite's cut. Every plate below clips to its own. */
-  --glus-cut: calc(0.62 * var(--u));
-  --glus-cut-sm: calc(0.18 * var(--u));
-  --glus-wedge: calc(0.42 * var(--u));
+  /* Each tone's slab, and the type set on it. */
+  --glus-rc-slab: var(--glus-ink-4);
+  --glus-rc-on: var(--glus-text);
+  --glus-rc-tone: var(--glus-steel);
 }
 
+/* ═══ The roll card ═══════════════════════════════════════════════════════ */
+
 .glus-rc {
-  --u: calc(var(--glus-rc-scale, 1) * 19.2px);
-  --glus-rc-tone: var(--glus-rc-deg-none);
   position: relative;
   display: grid;
-  width: calc(28 * var(--u));
+  width: calc(38 * var(--u));
   font-family: var(--glus-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--glus-text);
   pointer-events: none;
 }
 
-.glus-rc[data-tone="crit-success"] { --glus-rc-tone: var(--glus-rc-deg-crit-success); }
-.glus-rc[data-tone="success"] { --glus-rc-tone: var(--glus-rc-deg-success); }
-.glus-rc[data-tone="failure"] { --glus-rc-tone: var(--glus-rc-deg-failure); }
-.glus-rc[data-tone="crit-failure"] { --glus-rc-tone: var(--glus-rc-deg-crit-failure); }
-/* A blind roll is info blue whatever the outcome; pending beats everything until the total settles. */
-.glus-rc[data-blind][data-tone] { --glus-rc-tone: var(--glus-rc-blind); }
-.glus-rc[data-pending][data-tone] { --glus-rc-tone: var(--glus-rc-deg-none); }
+.glus-rc[data-tone="crit"] { --glus-rc-tone: var(--glus-rc-gold); --glus-rc-slab: var(--glus-rc-gold); --glus-rc-on: var(--glus-rc-on-slab); }
+.glus-rc[data-tone="success"] { --glus-rc-tone: var(--glus-paper); --glus-rc-slab: var(--glus-paper); --glus-rc-on: var(--glus-rc-on-slab); }
+.glus-rc[data-tone="failure"] { --glus-rc-tone: var(--glus-steel); --glus-rc-slab: var(--glus-ink-6); --glus-rc-on: var(--glus-paper); }
+.glus-rc[data-tone="fumble"] { --glus-rc-tone: var(--glus-red); --glus-rc-slab: var(--glus-red); --glus-rc-on: var(--glus-rc-on-slab); }
+.glus-rc[data-tone="heal"] { --glus-rc-tone: var(--glus-green); }
+.glus-rc[data-tone="blind"] { --glus-rc-tone: var(--glus-rc-info); --glus-rc-slab: var(--glus-rc-info); --glus-rc-on: var(--glus-rc-on-slab); }
+.glus-rc[data-pending] { --glus-rc-tone: var(--glus-steel); }
 
-/* ── Main strip ── */
 /*
- * No filter, no backdrop blur and no drop shadow on the card: its total counts and its die spins every
- * frame, and a filter on an ancestor of a moving layer re-rasterises the whole card on each of them; a
- * backdrop blur re-samples the map behind every plate on each of those frames too, for a plate that lets
- * almost nothing through. The slab is near-opaque ink, which is what separates it from a bright map.
+ * The slab. No filter, no backdrop blur and no drop shadow: the die tumbles and the total lands on
+ * it every frame of an entrance, and a filter on an ancestor of a moving layer re-rasterises the
+ * whole card each time. The slab is near-opaque ink, which is what lifts it off a bright map.
  */
 .glus-rc-main {
   position: relative;
-  height: calc(4.4 * var(--u));
   display: grid;
-  grid-template-columns: calc(5 * var(--u)) minmax(0, 1fr) auto;
+  grid-template-columns: calc(13 * var(--u)) minmax(0, 1fr);
+  grid-template-areas: "band who" "res res" "dmg dmg" "rows rows" "quote quote";
   background: color-mix(in oklab, var(--glus-ink-1) 97%, transparent);
-  box-shadow: inset 0 0 0 1px var(--glus-line);
+  box-shadow: inset 0 0 0 1px var(--glus-line-strong);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--glus-cut)), calc(100% - var(--glus-cut)) 100%, 0 100%);
   overflow: hidden;
 }
 
-/*
- * Portrait: cropped, never stretched, feathered into the strip on the right and at top and bottom.
- * The frame owns the feather and the clipping; the image moves inside it. Unframed, the image covers
- * the frame near its top. Framed (a detected face or a GM's focus point), the image is sized and
- * shifted in frame widths by --glus-rc-art-scale/-left/-top. State sits on the frame as data-kind and
- * data-framed (not :has(), which older OBS browser sources lack).
- */
-.glus-rc-art-frame {
-  --glus-rc-art-w: calc(8.2 * var(--u));
-  position: absolute;
-  left: 0;
-  top: 0;
-  height: 100%;
-  width: var(--glus-rc-art-w);
+/* ── HEAD: the eye band, sheared on the cut, then who and what ── */
+.glus-rc-band {
+  --glus-rc-band-h: calc(6 * var(--u));
+  grid-area: band;
+  position: relative;
+  height: var(--glus-rc-band-h);
   overflow: hidden;
-  /* Mask stops, not veils: a mask reads alpha only, so the colour here is
-     inert and routing it through a tint channel would say something untrue. */
-  -webkit-mask-image: linear-gradient(90deg, #000 30%, rgb(0 0 0 / 0.5) 58%, transparent 100%),
-    linear-gradient(180deg, transparent, #000 10%, #000 90%, transparent);
-  -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(90deg, #000 30%, rgb(0 0 0 / 0.5) 58%, transparent 100%),
-    linear-gradient(180deg, transparent, #000 10%, #000 90%, transparent);
-  mask-composite: intersect;
+  background: var(--glus-ink-4);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--glus-rc-band-h) * var(--glus-k)) 100%, 0 100%);
+}
+/* a paper slit along the cut, the Cutline rail's and the Chat Card's */
+.glus-rc-band::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 0;
+  width: calc(var(--glus-rc-band-h) * var(--glus-k) + var(--glus-slit));
+  height: 100%;
+  background: var(--glus-paper);
+  clip-path: polygon(calc(100% - var(--glus-slit)) 0, 100% 0, var(--glus-slit) 100%, 0 100%);
+  opacity: 0.85;
 }
 .glus-rc-art {
   position: absolute;
   left: 0;
   top: 0;
-  height: 100%;
   width: 100%;
+  height: 100%;
   max-width: none;
   max-height: none;
   border: 0;
-  object-fit: cover;
-  object-position: 50% 14%;
   display: block;
-  transition: width var(--gl-d-reveal) var(--gl-ease), left var(--gl-d-reveal) var(--gl-ease),
-    top var(--gl-d-reveal) var(--gl-ease);
+  object-fit: cover;
+  object-position: 50% 18%;
 }
-.glus-rc-art-frame[data-framed] .glus-rc-art {
+/* Framed (a GM's focus or a detected one): sized and shifted in band widths by --glus-rc-art-*. */
+.glus-rc-band[data-framed] .glus-rc-art {
   height: auto;
-  width: calc(var(--glus-rc-art-w) * var(--glus-rc-art-scale));
-  left: calc(var(--glus-rc-art-w) * var(--glus-rc-art-left));
-  top: calc(var(--glus-rc-art-w) * var(--glus-rc-art-top));
+  width: calc(100% * var(--glus-rc-art-scale));
+  left: calc(100% * var(--glus-rc-art-left));
+  top: calc(13 * var(--u) * var(--glus-rc-art-top));
   object-fit: fill;
 }
-.glus-rc[data-no-art] .glus-rc-art-frame { display: none; }
-.glus-rc-monogram { display: none; }
-.glus-rc[data-no-art] .glus-rc-monogram {
+.glus-rc-mono { display: none; }
+.glus-rc[data-no-art] .glus-rc-art { display: none; }
+.glus-rc[data-no-art] .glus-rc-mono {
   position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: calc(4.4 * var(--u));
+  inset: 0;
   display: grid;
   place-items: center;
-  font-family: var(--glus-sans);
-  font-weight: 750;
-  font-stretch: 116%;
-  font-size: calc(1.9 * var(--u));
-  color: color-mix(in oklab, var(--glus-rc-tone) 55%, var(--glus-faint));
-  background: linear-gradient(90deg, var(--glus-ink-3), transparent);
-  transition: color var(--gl-d-swift) var(--gl-ease);
-}
-
-.glus-rc-art-frame[data-kind="token"]:not([data-framed]) { --glus-rc-art-w: calc(7.2 * var(--u)); }
-.glus-rc-art-frame[data-kind="token"]:not([data-framed]) .glus-rc-art { object-position: 50% 50%; }
-
-.glus-rc-text,
-.glus-rc-result {
-  position: relative;
-  z-index: 1;
-  text-shadow: var(--glus-rc-text-shadow);
-}
-
-/* ── Identity column ── */
-.glus-rc-text {
-  grid-column: 2;
-  padding-right: calc(0.7 * var(--u));
-  display: grid;
-  align-content: center;
-  gap: calc(0.2 * var(--u));
-  min-width: 0;
-}
-.glus-rc-player {
-  font-weight: 700;
-  font-stretch: 116%;
-  font-size: calc(0.58 * var(--u));
-  letter-spacing: 0.08em;
-  color: var(--glus-dim);
-  text-transform: uppercase;
-  display: flex;
-  gap: calc(0.4 * var(--u));
-  align-items: center;
-  white-space: nowrap;
-  min-height: calc(0.78 * var(--u));
-}
-.glus-rc[data-npc] .glus-rc-player-name { color: color-mix(in oklab, var(--glus-red) 72%, var(--glus-dim)); }
-.glus-rc-name {
-  font-weight: var(--glus-weight-numeral);
-  font-stretch: 104%;
-  font-size: calc(1.3 * var(--u));
+  padding-right: calc(2 * var(--u));
+  font-size: calc(3.4 * var(--u));
+  font-weight: 800;
   line-height: 1;
-  letter-spacing: -0.01em;
-  color: var(--glus-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  /* Thai tone marks stack above the line box; at line-height 1 the clip would cut them off
-     ("น้ำ" reads "นำ"). The padding widens the clip and the margin gives the space back. */
-  padding-block: 0.2em;
-  margin-block: -0.2em;
+  color: var(--glus-paper);
+  background: repeating-linear-gradient(-55deg, rgb(var(--gl-tint-light) / 0.06) 0 1px, transparent 1px 7px), var(--glus-ink-5);
 }
-.glus-rc-action {
-  font-weight: var(--glus-weight-body);
-  font-size: calc(0.74 * var(--u));
-  color: var(--glus-dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.glus-rc-action-label { color: var(--glus-text); font-weight: 600; }
-.glus-rc-map {
-  font-weight: 650;
-  font-size: calc(0.58 * var(--u));
-  font-variant-numeric: tabular-nums;
-  color: var(--glus-faint);
-  letter-spacing: 0.04em;
-  margin-left: calc(0.3 * var(--u));
-}
-/* A chip beside the player name: a small solid tone slab, on-slab type, cut with the tag's wedge. */
-.glus-rc-chip {
-  font-weight: 750;
-  font-stretch: 116%;
-  font-size: calc(0.58 * var(--u));
-  line-height: 1.1;
-  letter-spacing: 0.06em;
-  color: var(--glus-rc-on-slab);
-  padding: calc(0.08 * var(--u)) calc(0.3 * var(--u)) calc(0.08 * var(--u)) calc(var(--glus-wedge) * 0.6 + 0.2 * var(--u));
-  clip-path: polygon(calc(var(--glus-wedge) * 0.6) 0, 100% 0, 100% 100%, 0 100%);
-  text-transform: uppercase;
-  text-shadow: none;
-}
-.glus-rc-chip[data-chip="blind"] { background: var(--glus-rc-blind); }
-.glus-rc-chip[data-chip="reroll"] { background: var(--glus-amber); }
 
-/* ── Result column ── */
-.glus-rc-result {
-  grid-column: 3;
+.glus-rc-who {
+  grid-area: who;
+  min-width: 0;
   display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(0.3 * var(--u));
+  padding: calc(0.5 * var(--u)) calc(1.1 * var(--u)) calc(0.5 * var(--u)) calc(0.3 * var(--u));
+}
+.glus-rc-line { display: flex; align-items: center; gap: calc(0.55 * var(--u)); min-width: 0; }
+/* The name never shrinks as a box: RollCard#fitName steps its type down (--glus-rc-name-k) instead. */
+.glus-rc-name {
+  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(1.9 * var(--glus-rc-name-k, 1) * var(--u));
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--glus-paper);
+}
+/* The player's name: who rolled, as the audience knows them. A GM creature says NPC. */
+.glus-rc-tag,
+.glus-rc-chip {
+  flex: none;
+  padding: calc(0.12 * var(--u)) calc(0.55 * var(--u)) calc(0.12 * var(--u)) calc(0.45 * var(--u));
+  font-size: var(--glus-t-min);
+  font-weight: 750;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--glus-paper);
+  background: var(--glus-ink-5);
+}
+.glus-rc-tag { box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
+.glus-rc-tag--gm { color: color-mix(in oklab, var(--glus-red) 60%, var(--glus-paper)); }
+/* A chip says something about the roll itself (blind, a reroll, +1 Fear): a slab on the wedge. */
+.glus-rc-chip {
+  color: var(--glus-rc-on-slab);
+  background: var(--glus-paper);
+  box-shadow: none;
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--glus-wedge)) 100%, 0 100%);
+  padding-right: calc(0.9 * var(--u));
+}
+.glus-rc-chip[data-chip="blind"] { background: var(--glus-rc-info); }
+
+.glus-rc-what { display: flex; align-items: baseline; gap: calc(0.55 * var(--u)); min-width: 0; white-space: nowrap; }
+.glus-rc-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: calc(1.45 * var(--u));
+  font-weight: 650;
+  line-height: 1.2;
+  color: var(--glus-text);
+}
+.glus-rc-glyph { flex: none; font-family: "Pathfinder2eActions"; font-size: calc(1.5 * var(--u)); line-height: 1; color: var(--glus-paper); }
+/* Detail that does not fit is dropped whole, never cut: the items wrap onto a line nobody sees. */
+.glus-rc-meta {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  height: 1.25em;
+  line-height: 1.25;
+  overflow: hidden;
+  font-size: var(--glus-t-min);
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--glus-dim);
+}
+.glus-rc-meta > span { flex: none; }
+.glus-rc-meta > span + span::before { content: "\00B7"; margin: 0 calc(0.45 * var(--u)); color: var(--glus-faint); }
+/* Nothing done but speaking: the "what" line is the quote's verb, quiet. */
+.glus-rc[data-kind="text"] .glus-rc-title { font-size: var(--glus-t-min); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--glus-dim); }
+
+/* ── PLATE: the die, the stamp, its echo, the DC ── */
+.glus-rc-res {
+  grid-area: res;
+  display: flex;
+  align-items: center;
+  gap: calc(0.7 * var(--u));
+  min-width: 0;
+  height: calc(5.2 * var(--u));
+  padding: 0 calc(1.2 * var(--u)) 0 calc(0.9 * var(--u));
+  border-top: 1px solid var(--glus-line);
+}
+/* the Plate owns its damage: no rule between them */
+.glus-rc-res:not(:empty) + .glus-rc-dmg { border-top: 0; padding-top: 0; }
+.glus-rc-res:empty,
+.glus-rc-dmg:empty,
+.glus-rc-rows:empty { display: none; }
+
+.glus-rc-die { position: relative; flex: none; display: block; width: calc(2.9 * var(--u)); height: calc(2.9 * var(--u)); font-style: normal; }
+.glus-rc-die svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.glus-rc-die-body { fill: var(--glus-ink-2); stroke: var(--glus-ink-6); stroke-width: 1; }
+.glus-rc-die-n {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: calc(1.3 * var(--u));
+  font-weight: 750;
+  line-height: 1;
+  color: var(--glus-paper);
+}
+.glus-rc-die--max .glus-rc-die-body { fill: var(--glus-rc-gold); stroke: var(--glus-rc-gold-hot); }
+.glus-rc-die--min .glus-rc-die-body { fill: var(--glus-red); stroke: var(--glus-red); }
+.glus-rc-die:is(.glus-rc-die--max, .glus-rc-die--min) .glus-rc-die-n { color: var(--glus-rc-on-slab); }
+.glus-rc-die--blank .glus-rc-die-body { fill: var(--glus-ink-2); stroke: var(--glus-dim); stroke-dasharray: 3 2; }
+/* rolled, its face not the stream's to see (a creature's die, a blind roll) */
+.glus-rc-die--hidden .glus-rc-die-body { fill: var(--glus-ink-3); stroke: var(--glus-ink-6); }
+
+/* The stamp: the total and the Degree in words, one slab in the Degree's colour, cut at 115°. */
+.glus-rc-stamp {
+  --glus-rc-stamp-h: calc(3.5 * var(--u));
+  position: relative;
+  flex: none;
+  display: inline-flex;
   align-items: center;
   gap: calc(0.6 * var(--u));
-  padding: 0 calc(0.95 * var(--u)) 0 calc(0.8 * var(--u));
+  height: var(--glus-rc-stamp-h);
+  padding: 0 calc(var(--glus-rc-stamp-h) * var(--glus-k) + 0.9 * var(--u)) 0 calc(0.8 * var(--u));
+  background: var(--glus-rc-slab);
+  color: var(--glus-rc-on);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--glus-rc-stamp-h) * var(--glus-k)) 100%, 0 100%);
 }
-/*
- * data-lean: the outcome box is absent, because the system resolved no degree and no DC is on show. The
- * room goes to the identity column, where the skill, spell, action and target live and where nothing
- * else on screen says the same thing. An attribute rather than :has(), which older OBS browser sources
- * lack.
- */
-.glus-rc[data-lean] .glus-rc-result { padding-left: calc(0.45 * var(--u)); gap: calc(0.45 * var(--u)); }
-.glus-rc[data-lean] .glus-rc-text { padding-right: calc(0.4 * var(--u)); }
-/* The divider between who and what: a hairline, drawn down from its middle on arrival. */
-.glus-rc-result::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 20%;
-  bottom: 20%;
-  width: 1px;
-  background: var(--glus-line-strong);
-  transform-origin: center;
-  transition: background-color var(--gl-d-swift) var(--gl-ease);
-}
-/* Once the outcome lands, the divider becomes the result's tone edge, full height to meet the top rule. */
-.glus-rc:is([data-tone="crit-success"], [data-tone="success"], [data-tone="failure"], [data-tone="crit-failure"],
-  [data-tone="hope"], [data-tone="fear"], [data-tone="hit"], [data-tone="miss"]):not([data-pending]) .glus-rc-result::before {
-  top: 0;
-  bottom: 0;
-  width: max(2px, calc(0.1 * var(--u)));
-  background: var(--glus-rc-tone);
-}
-.glus-rc-degree {
-  display: grid;
-  justify-items: end;
-  gap: calc(0.22 * var(--u));
-}
-/*
- * The verdict: a solid slab of the tone with ink type, cut along 115° on the side that faces the name.
- * It is the loudest thing on the card after the total, because it is the one thing every viewer wants.
- */
-.glus-rc-degree-label {
-  display: block;
-  padding: calc(0.12 * var(--u)) calc(0.4 * var(--u)) calc(0.12 * var(--u)) calc(var(--glus-wedge) + 0.26 * var(--u));
-  background: var(--glus-rc-tone);
-  color: var(--glus-rc-on-slab);
-  clip-path: polygon(var(--glus-wedge) 0, 100% 0, 100% 100%, 0 100%);
-  font-weight: 750;
-  font-stretch: 116%;
-  font-size: calc(0.6 * var(--u));
-  line-height: 1.1;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  text-shadow: none;
-  /*
-   * A two-word verdict ("Critical Success") stacks on two lines rather than taking the name's room: the
-   * name is the one thing on the card nothing else on screen says, and on a critical it was cut to
-   * three letters. A one-word verdict never reaches the cap and stays one line.
-   */
-  max-width: calc(5.4 * var(--u));
-  text-align: right;
-  text-wrap: balance;
-  transition: background-color var(--gl-d-swift) var(--gl-ease);
-}
-.glus-rc[data-pending] .glus-rc-degree-label { visibility: hidden; }
-.glus-rc-degree-meta,
-.glus-rc-spell-line {
-  font-weight: 650;
-  font-stretch: 110%;
-  font-size: calc(0.58 * var(--u));
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-  display: flex;
-  align-items: baseline;
-  gap: calc(0.25 * var(--u));
-  text-transform: uppercase;
-}
-.glus-rc-degree-meta { color: var(--glus-dim); }
-.glus-rc-big-number {
-  font-weight: var(--glus-weight-numeral);
-  font-stretch: 100%;
-  font-size: calc(0.98 * var(--u));
-  letter-spacing: -0.01em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  color: var(--glus-text);
-  margin-left: calc(0.08 * var(--u));
-}
-.glus-rc-total {
-  font-weight: var(--glus-weight-numeral);
-  font-size: calc(2.75 * var(--u));
-  letter-spacing: -0.04em;
-  line-height: 1;
-  min-width: calc(2.1 * var(--u));
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  color: var(--glus-text);
-  transition: color var(--gl-d-swift) var(--gl-ease);
-}
-.glus-rc[data-tone="crit-success"] .glus-rc-total,
-.glus-rc[data-tone="crit-failure"] .glus-rc-total { color: var(--glus-rc-tone); }
-.glus-rc[data-blind] .glus-rc-total { color: var(--glus-rc-blind); }
-.glus-rc[data-pending] .glus-rc-total { color: var(--glus-text); }
-
-/* Natural die: a d20 silhouette with the natural value large and centred. */
-.glus-rc-die {
-  position: relative;
-  width: calc(2.75 * var(--u));
-  height: calc(2.75 * var(--u));
+.glus-rc-n { font-size: calc(2.9 * var(--u)); font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
+.glus-rc-word { font-size: calc(1.65 * var(--u)); font-weight: 750; line-height: 1; white-space: nowrap; }
+.glus-rc-stamp--long .glus-rc-word { font-size: calc(1.45 * var(--u)); }
+.glus-rc-lead { font-size: var(--glus-t-min); font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.8; }
+/* A roll with no Degree (initiative, no DC, a plain roll): the total on steel. */
+.glus-rc[data-tone="none"] .glus-rc-stamp { --glus-rc-slab: var(--glus-ink-4); --glus-rc-on: var(--glus-text); }
+/* the echo: two slivers of the same cut, thrown off the stamp's slanted edge */
+.glus-rc-echo {
   flex: none;
+  width: calc(1.8 * var(--u));
+  height: calc(3.5 * var(--u));
+  margin-left: calc(3.5 * var(--u) * var(--glus-k) * -0.5 - 0.95 * var(--u));
+  transform: skewX(-25deg);
+  background: linear-gradient(90deg, var(--glus-rc-slab) 0 40%, transparent 40% 66%, color-mix(in srgb, var(--glus-rc-slab) 55%, transparent) 66% 82%, transparent 82%);
 }
-.glus-rc-die svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
+/* A failure is no slab of colour, so it is drawn: a steel edge on the slab, its word in steel. */
+.glus-rc[data-tone="failure"] .glus-rc-stamp { box-shadow: inset 0 0 0 1px var(--glus-steel); }
+.glus-rc[data-tone="failure"] .glus-rc-word { color: var(--glus-steel); }
+.glus-rc[data-tone="failure"] .glus-rc-echo { background: linear-gradient(90deg, var(--glus-steel) 0 40%, transparent 40% 66%, var(--glus-ink-6) 66% 82%, transparent 82%); }
+
+.glus-rc-dc,
+.glus-rc-formula { margin-left: auto; flex: none; display: flex; align-items: baseline; gap: calc(0.4 * var(--u)); white-space: nowrap; }
+.glus-rc-tagl + .glus-rc-dc { margin-left: calc(1.2 * var(--u)); }
+.glus-rc-tagl > b { font-size: calc(1.6 * var(--u)); }
+.glus-rc-dc > span { flex: none; font-size: var(--glus-t-min); font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; color: var(--glus-dim); }
+.glus-rc-dc > b { font-size: calc(1.9 * var(--u)); font-weight: 750; line-height: 1; color: var(--glus-text); }
+.glus-rc-formula { flex-direction: column; align-items: flex-end; gap: calc(0.15 * var(--u)); font-size: calc(1.4 * var(--u)); font-weight: 650; color: var(--glus-text); }
+.glus-rc-formula em { font-style: normal; font-size: var(--glus-t-min); font-weight: 600; letter-spacing: 0.04em; color: var(--glus-dim); }
+
+/* While the dice tumble: the stamp is a hatched ghost of its own shape, and says nothing. */
+.glus-rc[data-pending] .glus-rc-stamp {
+  min-width: calc(13 * var(--u));
+  background: repeating-linear-gradient(-55deg, rgb(var(--gl-tint-light) / 0.22) 0 1px, transparent 1px 6px), var(--glus-ink-3);
+  box-shadow: inset 0 0 0 1px var(--glus-steel);
 }
-.glus-rc-die-edge {
-  fill: color-mix(in oklab, var(--glus-ink-0) 70%, transparent);
-  stroke: var(--glus-steel);
-  stroke-width: 2.5;
-  stroke-linejoin: miter;
-  transition: stroke var(--gl-d-brisk) var(--gl-ease), fill var(--gl-d-brisk) var(--gl-ease);
+/* the ghost's one word: the dice are still rolling */
+.glus-rc-word--ghost { font-size: var(--glus-t-min); font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glus-steel); }
+.glus-rc[data-pending] .glus-rc-echo,
+.glus-rc[data-pending] .glus-rc-dc { visibility: hidden; }
+
+/* ── DAMAGE: the total on its plate, the first chip on the plate's cut, then the rest ── */
+.glus-rc-dmg {
+  grid-area: dmg;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: calc(0.5 * var(--u)) calc(0.7 * var(--u));
+  min-width: 0;
+  padding: calc(0.65 * var(--u)) calc(1.2 * var(--u)) calc(0.75 * var(--u)) calc(0.9 * var(--u));
+  border-top: 1px solid var(--glus-line);
 }
-.glus-rc-die-facet {
-  fill: none;
-  stroke: var(--glus-steel);
-  stroke-width: 1.5;
-  opacity: 0.22;
-  transition: stroke var(--gl-d-brisk) var(--gl-ease);
+.glus-rc-dstamp { display: inline-flex; align-items: center; flex: none; }
+.glus-rc-dplate {
+  --glus-rc-dp-h: calc(3 * var(--u));
+  display: inline-flex;
+  align-items: center;
+  height: var(--glus-rc-dp-h);
+  padding: 0 calc(var(--glus-rc-dp-h) * var(--glus-k) + 0.6 * var(--u)) 0 calc(0.7 * var(--u));
+  background: var(--glus-paper);
+  color: var(--glus-rc-on-slab);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--glus-rc-dp-h) * var(--glus-k)) 100%, 0 100%);
 }
-.glus-rc-die-value {
-  position: absolute;
-  inset: 0;
+.glus-rc-dplate[data-tone="crit"] { background: var(--glus-rc-gold); }
+.glus-rc-dplate[data-tone="heal"] { background: var(--glus-green); }
+.glus-rc-dn { font-size: calc(2.3 * var(--u)); font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
+.glus-rc-dword { margin-left: calc(0.5 * var(--u)); font-size: var(--glus-t-min); font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; color: var(--glus-dim); }
+.glus-rc[data-pending] .glus-rc-dplate { min-width: calc(5 * var(--u)); background: repeating-linear-gradient(-55deg, rgb(var(--gl-tint-light) / 0.22) 0 1px, transparent 1px 6px), var(--glus-ink-3); }
+
+/* A damage chip: the type's icon on its PF2e Areas colour, the type in words. */
+.glus-rc-dchip {
+  --glus-rc-dc-h: calc(2.4 * var(--u));
+  display: inline-flex;
+  align-items: center;
+  gap: calc(0.55 * var(--u));
+  height: var(--glus-rc-dc-h);
+  padding: 0 calc(1.1 * var(--u)) 0 0;
+  white-space: nowrap;
+  font-size: calc(1.3 * var(--u));
+  font-weight: 650;
+  color: var(--glus-text);
+  background: color-mix(in oklab, var(--glus-rc-mat, var(--glus-ink-6)) 30%, var(--glus-ink-3));
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--glus-cut-sm)) 100%, 0 100%);
+}
+/* nested on the plate's cut: the plate's slant meets the chip's own left edge */
+.glus-rc-dstamp > .glus-rc-dchip { margin-left: calc(var(--glus-rc-dp-h, 3 * var(--u)) * var(--glus-k) * -1 + 0.35 * var(--u)); clip-path: polygon(calc(var(--glus-rc-dc-h) * var(--glus-k)) 0, 100% 0, calc(100% - var(--glus-cut-sm)) 100%, 0 100%); }
+.glus-rc-dstamp > .glus-rc-dchip .glus-rc-chip-ico { padding-left: calc(var(--glus-rc-dc-h) * var(--glus-k) * 0.6); width: calc(var(--glus-rc-dc-h) * 1.25); }
+.glus-rc-chip-ico {
+  align-self: stretch;
   display: grid;
   place-items: center;
+  width: var(--glus-rc-dc-h);
+  font-size: calc(1.15 * var(--u));
   line-height: 1;
-  font-weight: 700;
-  font-size: calc(1.1 * var(--u));
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  color: var(--glus-text);
-  text-shadow: var(--glus-rc-text-shadow);
-  transition: color var(--gl-d-brisk) var(--gl-ease);
+  background: var(--glus-rc-mat, var(--glus-ink-6));
+  color: var(--glus-rc-mat-hot, var(--glus-paper));
+  color: oklch(from var(--glus-rc-mat, var(--glus-ink-6)) clamp(0.14, (0.62 - l) * 1000, 0.95) calc(c * 0.35) h);
 }
-.glus-rc-die[data-natural="max"] .glus-rc-die-edge {
-  stroke: var(--glus-rc-deg-crit-success);
-  fill: color-mix(in oklab, var(--glus-rc-deg-crit-success) 22%, var(--glus-ink-0));
+.glus-rc-dchip b { font-weight: 750; color: var(--glus-paper); }
+.glus-rc-dchip--persistent {
+  padding: 0 calc(0.9 * var(--u)) 0 calc(0.3 * var(--u));
+  background: none;
+  clip-path: none;
+  border-radius: calc(1.2 * var(--u));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--glus-rc-mat, var(--glus-ink-6)) 60%, var(--glus-rc-mat-hot, var(--glus-dim)));
 }
-.glus-rc-die[data-natural="max"] .glus-rc-die-facet { stroke: var(--glus-rc-deg-crit-success); }
-.glus-rc-die[data-natural="max"] .glus-rc-die-value { color: var(--glus-rc-deg-crit-success); }
-.glus-rc-die[data-natural="min"] .glus-rc-die-edge {
-  stroke: var(--glus-rc-deg-crit-failure);
-  fill: color-mix(in oklab, var(--glus-rc-deg-crit-failure) 22%, var(--glus-ink-0));
-}
-.glus-rc-die[data-natural="min"] .glus-rc-die-facet { stroke: var(--glus-rc-deg-crit-failure); }
-.glus-rc-die[data-natural="min"] .glus-rc-die-value { color: var(--glus-rc-deg-crit-failure); }
-.glus-rc[data-blind] .glus-rc-die .glus-rc-die-edge,
-.glus-rc[data-blind] .glus-rc-die .glus-rc-die-facet { stroke: var(--glus-rc-blind); }
-.glus-rc[data-blind] .glus-rc-die .glus-rc-die-value { color: var(--glus-rc-blind); }
-.glus-rc[data-pending] .glus-rc-die .glus-rc-die-edge {
-  stroke: var(--glus-steel);
-  fill: color-mix(in oklab, var(--glus-ink-0) 70%, transparent);
-}
-.glus-rc[data-pending] .glus-rc-die .glus-rc-die-facet { stroke: var(--glus-steel); }
-.glus-rc[data-pending] .glus-rc-die .glus-rc-die-value { color: var(--glus-text); }
+.glus-rc-dchip--persistent .glus-rc-chip-ico { align-self: center; width: calc(1.7 * var(--u)); height: calc(1.7 * var(--u)); border-radius: 50%; font-size: calc(0.95 * var(--u)); }
 
-/* Spell cast: the spell name is the headline, the DC or attack bonus sits under it. */
-.glus-rc-spell {
+/* ── ROWS: one creature a line ── */
+.glus-rc-rows { grid-area: rows; display: grid; min-width: 0; }
+.glus-rc-row {
   display: grid;
-  justify-items: end;
-  gap: calc(0.22 * var(--u));
-  max-width: calc(11 * var(--u));
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: calc(0.6 * var(--u));
+  min-height: calc(3.1 * var(--u));
+  padding: 0 calc(1.2 * var(--u)) 0 calc(0.9 * var(--u));
+  border-top: 1px solid var(--glus-line);
+  box-shadow: inset 3px 0 0 var(--glus-rc-row-tone, transparent);
 }
-.glus-rc-spell-name {
-  font-weight: var(--glus-weight-numeral);
-  font-stretch: 104%;
-  font-size: calc(1.5 * var(--u));
-  letter-spacing: -0.02em;
-  line-height: 1;
-  color: var(--glus-text);
-  text-align: right;
+/* the row's own Degree, as a bar at its left edge: two rows that went differently look different */
+.glus-rc-row[data-tone="crit"] { --glus-rc-row-tone: var(--glus-rc-gold); }
+.glus-rc-row[data-tone="success"] { --glus-rc-row-tone: var(--glus-paper); }
+.glus-rc-row[data-tone="failure"] { --glus-rc-row-tone: var(--glus-steel); }
+.glus-rc-row[data-tone="fumble"] { --glus-rc-row-tone: var(--glus-red); }
+.glus-rc-medal { display: block; width: calc(2.4 * var(--u)); height: calc(2.4 * var(--u)); color: var(--glus-paper); font-style: normal; }
+.glus-rc-medal svg { display: block; width: 100%; height: 100%; }
+.glus-rc-medal-disc { fill: var(--glus-ink-0); stroke: currentColor; stroke-width: 1.6; }
+.glus-rc-medal-ring { fill: none; stroke: var(--glus-steel); stroke-width: 2.6; }
+.glus-rc-medal[data-kind="friendly"] .glus-rc-medal-ring { stroke: var(--glus-green); }
+.glus-rc-medal:is([data-kind="hostile"], [data-kind="boss"]) .glus-rc-medal-ring { stroke: var(--glus-red); }
+.glus-rc-rname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(1.45 * var(--glus-rc-name-k, 1) * var(--u)); font-weight: 650; color: var(--glus-text); }
+.glus-rc-rname[data-wrap] { white-space: normal; line-height: 1.1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.glus-rc-rres { display: flex; align-items: center; gap: calc(0.5 * var(--u)); }
+.glus-rc-mini {
+  padding: calc(0.2 * var(--u)) calc(0.8 * var(--u)) calc(0.2 * var(--u)) calc(0.5 * var(--u));
+  font-size: var(--glus-t-min);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-  /* Same clip as the name: room for Thai tone marks, given back by the margin. */
-  padding-block: 0.15em;
-  margin-block: -0.15em;
+  color: var(--glus-rc-on-slab);
+  background: var(--glus-paper);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--glus-wedge)) 100%, 0 100%);
 }
-.glus-rc-spell-line {
-  color: var(--glus-rc-tone);
-  transition: color var(--gl-d-swift) var(--gl-ease);
+.glus-rc-mini[data-tone="crit"] { background: var(--glus-rc-gold); }
+.glus-rc-mini[data-tone="failure"] { background: var(--glus-ink-5); color: var(--glus-paper); }
+.glus-rc-mini[data-tone="fumble"] { background: var(--glus-red); }
+.glus-rc-saved { font-size: var(--glus-t-min); font-weight: 700; color: var(--glus-faint); }
+.glus-rc-mult { font-size: calc(1.35 * var(--u)); font-weight: 750; color: var(--glus-paper); }
+.glus-rc-rside:not(:empty) { margin-left: calc(0.3 * var(--u)); padding-left: calc(0.8 * var(--u)); border-left: 1px solid var(--glus-line-strong); }
+.glus-rc-amt { display: block; min-width: calc(2.6 * var(--u)); text-align: right; font-size: calc(1.9 * var(--u)); font-weight: 800; line-height: 1; color: var(--glus-paper); }
+.glus-rc-nosave { font-size: var(--glus-t-min); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--glus-faint); }
+/* a row still waiting on its save: a short hatched bar where the answer will land */
+.glus-rc-wait {
+  display: block;
+  width: calc(6 * var(--u));
+  height: calc(1.6 * var(--u));
+  background: repeating-linear-gradient(-55deg, rgb(var(--gl-tint-light) / 0.22) 0 1px, transparent 1px 5px), var(--glus-ink-3);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--glus-wedge)) 100%, 0 100%);
 }
+.glus-rc-row[data-state="waiting"] .glus-rc-rname { color: var(--glus-dim); }
+.glus-rc-more { padding: calc(0.4 * var(--u)) calc(1.2 * var(--u)) calc(0.6 * var(--u)) calc(3.5 * var(--u)); font-size: var(--glus-t-min); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--glus-dim); border-top: 1px solid var(--glus-line); }
 
-/* ── Layers over the strip ── */
+/* ── the light: the top rule in the tone, the crack's canvas and its glow ── */
 .glus-rc-fx,
 .glus-rc-glow,
-.glus-rc-hair {
-  position: absolute;
-  pointer-events: none;
-}
+.glus-rc-hair { position: absolute; pointer-events: none; }
+/*
+ * The crack and its light sit BEHIND the type, on the Plate and damage tiers only: the stamp strikes
+ * over the fracture it made. The field is sized in its canvas's height, so a canvas over the whole
+ * card would crack it in slabs. An absolutely placed grid child takes its grid area as its box.
+ */
 .glus-rc-fx {
+  grid-area: res;
   inset: 0;
   width: 100%;
   height: 100%;
   z-index: 0;
+  opacity: 0.45;
+  mix-blend-mode: screen;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0 40%, #000 68%);
+  mask-image: linear-gradient(90deg, transparent 0 40%, #000 68%);
 }
-/* The crit's light: a stronger wash of the tone behind the result, never a glow around the edge. */
+.glus-rc-band,
+.glus-rc-who,
+.glus-rc-res,
+.glus-rc-dmg,
+.glus-rc-rows,
+.glus-rc-quote { position: relative; z-index: 1; }
 .glus-rc-glow {
+  grid-area: res;
   inset: 0;
   z-index: 0;
   opacity: 0;
-  background: radial-gradient(90% 160% at 90% 50%, color-mix(in oklab, var(--glus-rc-tone) 26%, transparent), transparent 65%);
+  background: radial-gradient(ellipse at 30% 60%, color-mix(in srgb, var(--glus-rc-tone) 45%, transparent), transparent 70%);
 }
-/* The tone's top rule: square to the slab, solid from the left and gone before the chamfer. */
-/*
- * The tone's top rule. While nothing is decided (a total still counting, a card with no outcome) it is a
- * quiet paper rule that fades out to the right. Once an outcome lands it is a solid tone edge across the
- * whole plate, and with the tone edge down the result's left (below) it brackets the answer: the
- * outcome reads from across the room before the tag's word does.
- */
 .glus-rc-hair {
+  z-index: 4;
   left: 0;
   right: 0;
   top: 0;
-  height: max(2px, calc(0.1 * var(--u)));
-  z-index: 3;
+  height: max(2px, calc(0.2 * var(--u)));
   transform-origin: left;
-  background: linear-gradient(90deg, var(--glus-rc-tone), var(--glus-rc-tone) 34%, color-mix(in oklab, var(--glus-rc-tone) 30%, transparent) 72%, transparent);
-}
-.glus-rc:is([data-tone="crit-success"], [data-tone="success"], [data-tone="failure"], [data-tone="crit-failure"],
-  [data-tone="hope"], [data-tone="fear"], [data-tone="hit"], [data-tone="miss"]):not([data-pending]) .glus-rc-hair {
-  height: max(2px, calc(0.14 * var(--u)));
-  background: var(--glus-rc-tone);
-}
-.glus-rc[data-blind][data-tone] .glus-rc-hair {
-  background: repeating-linear-gradient(90deg, var(--glus-rc-tone) 0 calc(0.5 * var(--u)), transparent 0 calc(0.8 * var(--u)));
+  background: linear-gradient(90deg, var(--glus-rc-tone), var(--glus-rc-tone) 35%, color-mix(in oklab, var(--glus-rc-tone) 30%, transparent) 75%, transparent);
 }
 
-/* ── Damage row ── */
-.glus-rc-damage {
-  --glus-cut: calc(0.42 * var(--u));
-  position: relative;
-  margin-left: calc(2.4 * var(--u));
-  margin-top: max(1px, calc(0.08 * var(--u)));
-  height: calc(2.5 * var(--u));
-  display: flex;
-  align-items: center;
-  gap: calc(0.55 * var(--u));
-  padding: 0 calc(0.95 * var(--u)) 0 calc(0.8 * var(--u));
-  background: color-mix(in oklab, var(--glus-ink-2) 97%, transparent);
-  box-shadow: inset 0 0 0 1px var(--glus-line);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--glus-cut)), calc(100% - var(--glus-cut)) 100%, 0 100%);
-  overflow: hidden;
-  text-shadow: var(--glus-rc-text-shadow);
-}
-.glus-rc-damage > :not(.glus-rc-fx) { position: relative; z-index: 1; }
-.glus-rc-damage-key {
-  font-weight: 700;
-  font-stretch: 116%;
-  font-size: calc(0.58 * var(--u));
-  letter-spacing: 0.06em;
-  color: var(--glus-faint);
-  text-transform: uppercase;
-}
-.glus-rc-damage-parts {
-  display: flex;
-  gap: calc(0.5 * var(--u));
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-}
-.glus-rc-damage-part {
-  display: flex;
-  align-items: center;
-  gap: calc(0.25 * var(--u));
-  font-weight: 550;
-  font-size: calc(0.64 * var(--u));
-  font-variant-numeric: tabular-nums;
-  color: var(--glus-text);
-  white-space: nowrap;
-}
-.glus-rc-damage-part i {
-  font-size: calc(0.66 * var(--u));
-  color: var(--glus-steel);
-}
-/*
- * The type is written beside its icon, so the icon carries no hue of its own (the Signal Rule). Fire is
- * the one exception, because heat is exactly what ember means.
- */
-.glus-rc-damage-part[data-type="fire"] i { color: var(--glus-rc-ember); }
-.glus-rc-damage-crit {
-  font-weight: 750;
-  font-stretch: 116%;
-  font-size: calc(0.58 * var(--u));
-  line-height: 1.1;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--glus-rc-on-slab);
-  background: var(--glus-rc-deg-crit-success);
-  padding: calc(0.08 * var(--u)) calc(0.3 * var(--u)) calc(0.08 * var(--u)) calc(var(--glus-wedge) * 0.8 + 0.2 * var(--u));
-  clip-path: polygon(calc(var(--glus-wedge) * 0.8) 0, 100% 0, 100% 100%, 0 100%);
-  text-shadow: none;
-}
-.glus-rc-damage-total {
-  font-weight: var(--glus-weight-numeral);
-  font-size: calc(1.55 * var(--u));
-  letter-spacing: -0.03em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  color: var(--glus-text);
-}
-.glus-rc-damage[data-crit] .glus-rc-damage-total { color: var(--glus-rc-deg-crit-success); }
-
-/*
- * GLUniverse Stream: PF2e status card.
+/* ═══ The status card ═══════════════════════════════════════════════════════
  *
- * Deliberately the damage row's size, not the roll card's: a condition is a consequence, and a
- * consequence that arrives at the same weight as the roll that caused it reads as a second roll. Same
- * --u, so it scales with the overlay; same slab, same top rule, same feathered art, struck square.
+ * What just happened to a creature that was not a roll. The roll card's width (one column, one edge)
+ * and a single shorter tier: a consequence at the weight of its cause reads as a second roll.
  *
  * State lives in data attributes on the root:
  *   data-tone    applied (pressure arriving) | cleared (pressure letting go) | none
@@ -585,54 +508,43 @@
  *   data-no-art  no usable picture: a monogram holds the thumbnail's place
  */
 .glus-sc {
-  --u: calc(var(--glus-rc-scale, 1) * 19.2px);
-  --glus-cut: calc(0.42 * var(--u));
   --glus-sc-applied: var(--glus-amber);
   --glus-sc-cleared: var(--glus-green);
   --glus-sc-tone: var(--glus-steel);
   position: relative;
   display: grid;
-  width: calc(22 * var(--u));
-  margin-left: calc(2.4 * var(--u));
+  width: calc(38 * var(--u));
   font-family: var(--glus-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--glus-text);
   pointer-events: none;
-}
-/* In a right-hand corner the indent mirrors, so the subordinate card steps in from the edge it hugs. */
-[data-side="right"] > .glus-sc {
-  margin-left: 0;
-  margin-right: calc(2.4 * var(--u));
 }
 .glus-sc[data-tone="applied"] { --glus-sc-tone: var(--glus-sc-applied); }
 .glus-sc[data-tone="cleared"] { --glus-sc-tone: var(--glus-sc-cleared); }
 
 .glus-sc-strip {
   position: relative;
-  height: calc(2.6 * var(--u));
+  height: calc(3.6 * var(--u));
   display: flex;
   align-items: center;
-  gap: calc(0.5 * var(--u));
-  padding: 0 calc(0.9 * var(--u)) 0 0;
+  gap: calc(0.7 * var(--u));
+  padding: 0 calc(1 * var(--u)) 0 0;
   background: color-mix(in oklab, var(--glus-ink-1) 97%, transparent);
-  box-shadow: inset 0 0 0 1px var(--glus-line);
+  box-shadow: inset 0 0 0 1px var(--glus-line-strong);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--glus-cut)), calc(100% - var(--glus-cut)) 100%, 0 100%);
   overflow: hidden;
-  text-shadow: var(--glus-rc-text-shadow);
 }
 
-/*
- * Thumbnail: the roll card's framing re-struck as a square (focus-math's squareFocus), the strip's full
- * height, feathered into the slab on its right like the roll card's portrait.
- */
+/* The thumbnail: the band's framing re-struck as a square, sheared on the cut like the band. */
 .glus-sc-art-frame {
-  --glus-sc-art-w: calc(2.6 * var(--u));
+  --glus-sc-art-w: calc(4.6 * var(--u));
   position: relative;
   flex: none;
   width: var(--glus-sc-art-w);
-  height: var(--glus-sc-art-w);
+  height: 100%;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, #000 55%, transparent);
-  mask-image: linear-gradient(90deg, #000 55%, transparent);
+  background: var(--glus-ink-4);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 3.6 * var(--u) * var(--glus-k)) 100%, 0 100%);
 }
 .glus-sc-art {
   position: absolute;
@@ -646,8 +558,6 @@
   display: block;
   object-fit: cover;
   object-position: 50% 16%;
-  transition: width var(--gl-d-reveal) var(--gl-ease), left var(--gl-d-reveal) var(--gl-ease),
-    top var(--gl-d-reveal) var(--gl-ease);
 }
 .glus-sc-art-frame[data-framed] .glus-sc-art {
   height: auto;
@@ -663,179 +573,111 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: calc(2.6 * var(--u));
-  height: calc(2.6 * var(--u));
-  font-weight: 750;
-  font-stretch: 116%;
-  font-size: calc(1.1 * var(--u));
-  color: color-mix(in oklab, var(--glus-sc-tone) 55%, var(--glus-faint));
-  background: linear-gradient(90deg, var(--glus-ink-3), transparent);
+  width: calc(4.6 * var(--u));
+  height: 100%;
+  font-weight: 800;
+  font-size: calc(1.9 * var(--u));
+  color: var(--glus-faint);
+  background: var(--glus-ink-4);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 3.6 * var(--u) * var(--glus-k)) 100%, 0 100%);
 }
 
+/* StatusCard#fitName steps the type down (--glus-sc-name-k) before a name is ever cut. */
 .glus-sc-name {
-  font-weight: 650;
-  font-stretch: 104%;
-  font-size: calc(0.7 * var(--u));
-  color: var(--glus-text);
-  white-space: nowrap;
+  flex: none;
+  max-width: calc(16 * var(--u));
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: calc(6 * var(--u));
-  flex: none;
+  white-space: nowrap;
+  font-weight: 750;
+  font-size: calc(1.5 * var(--glus-sc-name-k, 1) * var(--u));
+  color: var(--glus-paper);
 }
-.glus-sc[data-npc] .glus-sc-name { color: color-mix(in oklab, var(--glus-red) 40%, var(--glus-text)); }
+.glus-sc[data-npc] .glus-sc-name { color: color-mix(in oklab, var(--glus-red) 35%, var(--glus-paper)); }
 
 /*
- * Chips: the conditions themselves. The row scrolls nothing: a chip that does not fit fades out at the
- * strip's edge rather than being cut off square. (Mask stops, not veils: a mask reads alpha only.)
+ * Chips: the conditions themselves. A chip that does not fit fades out at the strip's edge rather
+ * than being cut off square (mask stops, not veils: a mask reads alpha only).
  */
 .glus-sc-chips {
   display: flex;
   align-items: center;
-  gap: calc(0.4 * var(--u));
+  gap: calc(0.5 * var(--u));
   flex: 1;
   min-width: 0;
-  justify-content: flex-start;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 1.2 * var(--u)), transparent);
-  mask-image: linear-gradient(90deg, #000 calc(100% - 1.2 * var(--u)), transparent);
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 1.4 * var(--u)), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 1.4 * var(--u)), transparent);
 }
 .glus-sc-chip {
   --glus-sc-chip-tone: var(--glus-sc-applied);
   display: flex;
   align-items: center;
-  gap: calc(0.22 * var(--u));
+  gap: calc(0.35 * var(--u));
   flex: none;
-  padding: calc(0.12 * var(--u)) calc(0.4 * var(--u));
-  background: color-mix(in oklab, var(--glus-sc-chip-tone) 15%, var(--glus-ink-2));
-  box-shadow: inset 2px 0 0 var(--glus-sc-chip-tone);
+  height: calc(2.3 * var(--u));
+  padding: 0 calc(1 * var(--u)) 0 calc(0.45 * var(--u));
+  background: color-mix(in oklab, var(--glus-sc-chip-tone) 16%, var(--glus-ink-3));
+  box-shadow: inset 3px 0 0 var(--glus-sc-chip-tone);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--glus-cut-sm)) 100%, 0 100%);
   white-space: nowrap;
 }
 .glus-sc-chip[data-direction="lowered"],
 .glus-sc-chip[data-direction="lost"] { --glus-sc-chip-tone: var(--glus-sc-cleared); }
 /* An effect is quieter than a condition: it is bookkeeping the table opted into seeing. */
-.glus-sc-chip[data-kind="effect"] { background: color-mix(in oklab, var(--glus-sc-chip-tone) 7%, var(--glus-ink-2)); }
-.glus-sc-chip-icon {
-  width: calc(0.9 * var(--u));
-  height: calc(0.9 * var(--u));
-  border: 0;
-  object-fit: contain;
-  flex: none;
-}
-.glus-sc-chip-mark {
-  font-weight: 750;
-  font-size: calc(0.62 * var(--u));
-  line-height: 1;
-  color: var(--glus-sc-chip-tone);
-}
-.glus-sc-chip-name {
-  font-weight: 600;
-  font-size: calc(0.66 * var(--u));
-  color: var(--glus-text);
-}
-.glus-sc-chip-value {
-  font-weight: 750;
-  font-size: calc(0.92 * var(--u));
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  color: var(--glus-sc-chip-tone);
-}
+.glus-sc-chip[data-kind="effect"] { background: color-mix(in oklab, var(--glus-sc-chip-tone) 7%, var(--glus-ink-3)); }
+.glus-sc-chip-icon { width: calc(1.6 * var(--u)); height: calc(1.6 * var(--u)); border: 0; object-fit: contain; flex: none; }
+.glus-sc-chip-mark { font-weight: 800; font-size: var(--glus-t-min); line-height: 1; color: var(--glus-sc-chip-tone); }
+.glus-sc-chip-name { font-weight: 650; font-size: calc(1.3 * var(--u)); color: var(--glus-text); }
+.glus-sc-chip-value { font-weight: 800; font-size: calc(1.6 * var(--u)); line-height: 1; color: var(--glus-sc-chip-tone); }
 /* Only a status that ended carries a word ("ended"); every other direction is said by its mark. */
-.glus-sc-chip-state {
-  font-weight: 700;
-  font-stretch: 116%;
-  font-size: calc(0.58 * var(--u));
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--glus-dim);
-}
+.glus-sc-chip-state { font-weight: 750; font-size: var(--glus-t-min); letter-spacing: 0.08em; text-transform: uppercase; color: var(--glus-dim); }
 
 .glus-sc-hair {
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
-  height: max(2px, calc(0.09 * var(--u)));
+  height: max(2px, calc(0.2 * var(--u)));
   transform-origin: left;
   background: linear-gradient(90deg, var(--glus-sc-tone), var(--glus-sc-tone) 30%, color-mix(in oklab, var(--glus-sc-tone) 30%, transparent) 70%, transparent);
   pointer-events: none;
 }
-/* A status that pulls one way is a decided thing too: the same solid edge the roll card's outcome takes. */
 .glus-sc:is([data-tone="applied"], [data-tone="cleared"]) .glus-sc-hair { background: var(--glus-sc-tone); }
 
-/*
- * ── Plain rolls and chat ──────────────────────────────────────────────────────
+/* ═══ Typed lines ═══════════════════════════════════════════════════════════
  *
- * In a PF2e world the overlay clones no chat cards at all, so a `/r 2d6+3` and a line somebody typed
- * are drawn here too. Both keep the roll card's shape: same slab, same top rule, same framed art.
- */
-
-/* A plain roll's formula sits where a degree's meta line does, so the column keeps its rhythm; it is
- * the only thing on the card the die and the total do not already say. Not upper-cased: `2d6+3`. */
-.glus-rc[data-kind="roll"] .glus-rc-degree-meta {
-  max-width: calc(8 * var(--u));
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: block;
-  text-transform: none;
-  letter-spacing: 0.02em;
-  font-stretch: 100%;
-  font-size: calc(0.6 * var(--u));
-  color: var(--glus-text);
-}
-
-/* A damage roll with no attack to merge into lists its parts under the tag. They wrap onto a second line
- * rather than squeezing the creature's name, which is the only thing on the card that says whose it was. */
-.glus-rc[data-kind="damage"] .glus-rc-degree-meta {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  max-width: calc(7.5 * var(--u));
-  row-gap: calc(0.08 * var(--u));
-  line-height: 1.2;
-}
-.glus-rc-meta-part { white-space: nowrap; }
-/* The separator ends a line rather than starting the next one. */
-.glus-rc-meta-part:not(:last-child)::after { content: "\00B7"; margin-inline-start: calc(0.25 * var(--u)); color: var(--glus-faint); }
-
-/*
- * A chat message is words, and words need width. The result column gives up its `auto` sizing and
- * takes the larger share of the strip; both tracks stay shrinkable, so a long name cannot push the
- * quote out of the card.
- */
-.glus-rc[data-kind="text"] .glus-rc-main {
-  grid-template-columns: calc(5 * var(--u)) minmax(0, 11fr) minmax(0, 17fr);
-}
-/*
  * Spoken lines are set in the sans, in quotation marks. Everything narrated rather than spoken (an
- * emote, a thought, the narrator) is the serif italic, the cards' only use of it.
+ * emote, a thought, the narrator) is the serif italic, the cards' only use of it. The quote is cut to
+ * its lines, so an arriving card never grows and moves the stack under it.
  */
 .glus-rc-quote {
-  /* Size steps (`quoteSize` in text/read-text.js): the shorter the line, the larger it is set, and
-     every step's size × line-height × lines fits the strip, so the card never changes height. */
-  --glus-q: 0.92;
-  --glus-q-serif: 1.12;
+  --glus-q: 1.5;
+  --glus-q-serif: 1.85;
   --glus-q-lines: 3;
+  grid-area: quote;
   min-width: 0;
+  margin: 0;
+  padding: calc(0.7 * var(--u)) calc(1.2 * var(--u)) calc(0.95 * var(--u)) calc(0.9 * var(--u));
+  border-top: 1px solid var(--glus-line);
+  box-shadow: inset 3px 0 0 var(--glus-rc-quote-tone, var(--glus-paper));
   font-size: calc(var(--glus-q) * var(--u));
   font-weight: var(--glus-weight-body);
   line-height: 1.3;
   color: var(--glus-text);
-  /* Then it is cut — the card is a glance, and a growing card moves the stack under it. */
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: var(--glus-q-lines);
   line-clamp: var(--glus-q-lines);
   overflow: hidden;
 }
-/* Budget: size × line-height × lines ≤ 4.2u, inside the 4.4u strip. */
-.glus-rc-quote[data-size="m"] { --glus-q: 1.04; --glus-q-serif: 1.2; }
-.glus-rc-quote[data-size="s"] { --glus-q: 1.3; --glus-q-serif: 1.5; --glus-q-lines: 2; line-height: 1.2; }
-.glus-rc-quote[data-size="xs"] { --glus-q: 1.62; --glus-q-serif: 1.8; --glus-q-lines: 2; line-height: 1.15; }
+/* Size steps (`quoteSize` in text/read-text.js): the shorter the line, the larger it is set. */
+.glus-rc-quote[data-size="m"] { --glus-q: 1.6; --glus-q-serif: 1.85; }
+.glus-rc-quote[data-size="s"] { --glus-q: 1.85; --glus-q-serif: 2.1; --glus-q-lines: 2; line-height: 1.2; }
+.glus-rc-quote[data-size="xs"] { --glus-q: 2.2; --glus-q-serif: 2.45; --glus-q-lines: 2; line-height: 1.15; }
 .glus-rc-quote[data-style="speech"]::before { content: "\201C"; color: var(--glus-rc-tone); }
 .glus-rc-quote[data-style="speech"]::after { content: "\201D"; color: var(--glus-rc-tone); }
-/* The serif's small x-height wants more size to read level with the sans. Its Thai comes from the
-   sans companion, which `font-size-adjust` brings down to the serif's x-height so the two scripts sit
-   level on one line. */
+/* The serif's small x-height wants more size to read level with the sans. */
 .glus-rc-quote[data-style="emote"],
 .glus-rc-quote[data-style="thought"],
 .glus-rc-quote[data-style="narration"] {
@@ -848,17 +690,14 @@
 }
 .glus-rc-quote[data-style="emote"] { color: var(--glus-text); }
 /* A thought is the one line nobody said aloud: it steps back to dim, still the serif's italic. */
-.glus-rc-quote[data-style="thought"] { color: var(--glus-dim); }
+.glus-rc-quote[data-style="thought"] { color: var(--glus-dim); --glus-rc-quote-tone: var(--glus-steel); }
+.glus-rc-quote[data-style="ooc"] { --glus-rc-quote-tone: var(--glus-ink-6); }
+.glus-rc-quote[data-style="narration"] { --glus-rc-quote-tone: var(--glus-amber); }
 .glus-rc-quote[data-style="narration"] { color: var(--glus-text); }
-.glus-rc-quote[data-style="narration"][data-size="l"] { --glus-q-serif: 1.2; }
-/* A short line is the whole message: it carries weight as well as size, in the sans and the serif. */
 .glus-rc-quote[data-style][data-size="xs"],
 .glus-rc-quote[data-style][data-size="s"] { font-weight: 600; }
-.glus-rc-quote[data-style="ooc"] {
-  color: var(--glus-dim);
-}
-/* An aside in a spoken line ("Hold the line! *draws her blade* Run!") is narrated, so it takes the
-   serif; the quote marks close before it and reopen after it. */
+.glus-rc-quote[data-style="ooc"] { color: var(--glus-dim); }
+/* An aside in a spoken line is narrated, so it takes the serif; the quote marks close and reopen. */
 .glus-rc-aside {
   font-family: var(--glus-serif);
   font-style: italic;
@@ -872,7 +711,6 @@
   font-family: var(--glus-sans);
   font-style: normal;
   font-size: calc(var(--glus-q) / var(--glus-q-serif) * 1em);
-  /* The aside's adjust is inherited as the serif's ratio; on the sans it would shrink the mark. */
   font-size-adjust: none;
   color: var(--glus-rc-tone);
 }
@@ -882,3 +720,5 @@
 .glus-rc-aside[data-opens] { margin-inline-end: 0.04em; }
 .glus-rc-quote[data-open="aside"]::before,
 .glus-rc-quote[data-close="aside"]::after { content: none; }
+/* Speech marks a tone: a spoken line's marks are paper; a narrator's card wears no band art. */
+.glus-rc[data-kind="text"] { --glus-rc-tone: var(--glus-paper); }

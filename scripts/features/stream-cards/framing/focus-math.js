@@ -8,15 +8,22 @@
 
 import { CROP_ZOOM } from "../../../core/portrait-crop.mjs";
 
-/** Width : height of the roll card's art area (8.2u x 4.4u). */
-export const ART_ASPECT = 8.2 / 4.4;
+/** Width : height of the roll card's eye band (13u x 6u), the art behind the card's head tier. */
+export const ART_ASPECT = 13 / 6;
 
 /**
- * How the card frames a head from the suite locator (a head box, hair included): the same shot as
- * cropForFace gives a MediaPipe face box, which is about 1.35 times smaller than a head.
- * headX is where the head's centre sits across the crop.
+ * How the card frames a head from the suite locator (a head box, hair included): an eye band, the
+ * Cutline rail's shot opened up for a taller strip (initiative/cutline.mjs EYE_FRAMES). The head
+ * runs past the band top and bottom (headRatio over 1), the eyes sit on eyeLine, and the eyes are
+ * the locator's own eye point (`cropFor(..., { eyes: true })`). headX is where the eyes sit across
+ * the band: left of centre, since the 115° cut eats the band's right side.
  */
-export const CARD_HEAD_FRAME = Object.freeze({ aspect: ART_ASPECT, headRatio: 1.35 / 3.2, eyeLine: 0.42, eyeInHead: 0.55, headX: 0.4 });
+export const CARD_HEAD_FRAME = Object.freeze({ aspect: ART_ASPECT, headRatio: 1.45, eyeLine: 0.46, eyeInHead: 0.55, headX: 0.44 });
+
+/** A MediaPipe face box (brow to chin) spans this many face heights of the band. */
+export const FACE_SPAN = 1.75;
+/** Where the face box's centre (about the nose) sits down the band. */
+export const FACE_LINE = 0.55;
 
 /** Zoomed detection windows, as fractions of the image's short side. */
 export const TILE_FRACTIONS = [0.6, 0.4];
@@ -62,9 +69,9 @@ export function pickFace(detections, width, height) {
   return best ? { score: best.score, votes: best.votes, box: best.box } : null;
 }
 
-/** A crop that frames a face with the shoulders below it, the face a little left of and above centre. */
+/** A crop that frames a face as an eye band: brow to mouth, a little left of centre. */
 export function cropForFace(box, width, height, aspect = ART_ASPECT) {
-  let h = Math.min(height, box.height * 3.2);
+  let h = Math.min(height, box.height * FACE_SPAN);
   let w = h * aspect;
   if (w > width) {
     w = width;
@@ -72,7 +79,7 @@ export function cropForFace(box, width, height, aspect = ART_ASPECT) {
   }
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
-  return clampCrop({ x: cx - w * 0.4, y: cy - h * 0.42, width: w, height: h }, width, height);
+  return clampCrop({ x: cx - w * CARD_HEAD_FRAME.headX, y: cy - h * FACE_LINE, width: w, height: h }, width, height);
 }
 
 /** The card's framing when nothing better is known: full width, near the top. */
@@ -83,7 +90,7 @@ export function defaultCrop(width, height, aspect = ART_ASPECT) {
     h = height;
     w = h * aspect;
   }
-  return { x: (width - w) / 2, y: (height - h) * 0.14, width: w, height: h };
+  return { x: (width - w) / 2, y: Math.min(height - h, height * 0.12), width: w, height: h };
 }
 
 export function clampCrop(crop, width, height) {
@@ -111,18 +118,19 @@ export function fromFocus(focus, width, height, aspect = ART_ASPECT) {
 /**
  * The same framing, as a square: what the status card's thumbnail shows.
  *
- * A card focus is shaped for the roll card's 8.2:4.4 art box, so handing it straight to a square
- * thumbnail would show a face pushed left and a lot of shoulder. The head sits at a known place inside
- * that crop — `CARD_HEAD_FRAME.headX` across it, `eyeLine` down it — so the square is re-struck about
- * that point instead, its side the crop's own height, with the head a little above centre so the
- * shoulders close the bottom of the frame rather than the chin.
+ * A card focus is an eye band (13:6), so handing it straight to a square thumbnail would show a
+ * slot of forehead and eyes pushed left. The eyes sit at a known place inside that band —
+ * `CARD_HEAD_FRAME.headX` across it, `eyeLine` down it — so the square is re-struck about that
+ * point instead, its side THUMB_SPAN band heights (the whole face), the eyes a little above centre.
  *
  * Still in image widths, so `placement()` takes it unchanged. `y` may exceed 1 on tall art: it is
  * measured in widths, like the focus it came from.
  */
+export const THUMB_SPAN = 1.8;
+
 export function squareFocus(focus) {
   const height = focus.w / ART_ASPECT;
-  const side = Math.min(1, height);
+  const side = Math.min(1, height * THUMB_SPAN);
   const cx = focus.x + focus.w * CARD_HEAD_FRAME.headX;
   const cy = focus.y + height * CARD_HEAD_FRAME.eyeLine;
   return {

@@ -99,6 +99,8 @@ import * as M from "/scripts/features/roleplay-chat/model.mjs";
 import { readText } from "/scripts/features/stream-cards/text/read-text.js";
 import { rpModeFlags } from "/scripts/core/rp-mode.mjs";
 import { RollCard } from "/scripts/features/stream-cards/cards/roll-card.js";
+import { fromLegacy } from "/scripts/features/stream-cards/cards/view-model.mjs";
+import { defaultLabel } from "/scripts/features/stream-cards/cards/labels.mjs";
 
 const qs = new URLSearchParams(location.search);
 const only = Number(qs.get("only"));
@@ -301,10 +303,9 @@ const lines = [
 ];
 for (const [mode, style, alias, content, actor] of lines) {
   const model = readText({ style, content, speaker: { alias }, flags: rpModeFlags(mode), whisper: [], blind: false }, { actor });
-  const card = new RollCard({ ...model, kind: "text", visibility: "public", player: { name: mode === "narrator" ? "GM" : "Mint" } }, { label: (k) => LABELS[k] ?? k });
+  const card = new RollCard(fromLegacy({ ...model, kind: "text", visibility: "public", player: { name: mode === "narrator" ? "GM" : "Mint" } }), { label: (k, d) => LABELS[k] ?? defaultLabel(k, d) });
   $("#cards").append(card.element);
-  card.setPending?.(false);
-  card.element.dataset.tone = model.tone ?? "none";
+  card.settle();
 }
 window.__ready = true;
 </script></body></html>

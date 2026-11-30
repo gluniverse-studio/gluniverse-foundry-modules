@@ -46,7 +46,7 @@ import {
 } from "../../stream/chat-filter.mjs";
 import { isPublicText, isTypedText, playersSeeDisplayName, readText, speakerNameHidden, textRowOf } from "../text/read-text.js";
 // The plain-roll card and the whisper/blind rule are not PF2e's; they are shared rather than restated.
-import { readPlainRoll, visibilityOf } from "../pf2e/read-message.js";
+import { readPlainRoll, visibilityOf } from "../read-shared.mjs";
 
 export const SYSTEM_ID = DAGGERHEART_SYSTEM;
 
@@ -528,7 +528,7 @@ function isObject(value) {
 }
 
 /**
- * The fields this reader adds to a RollCardModel (see `../pf2e/read-message.js` for the rest):
+ * The fields this reader adds to a RollCardModel (see `../cards/view-model.mjs`, `fromLegacy`, for how it becomes a view):
  *
  * @typedef {object} DaggerheartModelFields
  * @property {"duality"|"adversary"|"damage"|"feature"|"roll"|"text"} dhKind

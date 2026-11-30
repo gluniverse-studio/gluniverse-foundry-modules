@@ -20,6 +20,7 @@
 
 import { remove } from "../../stream/motion/engine.js";
 import { isFocus, placement, squareFocus } from "../framing/focus-math.js";
+import { fitType, floorOf } from "./fit.mjs";
 import {
   CSS_UNFOLD,
   EASE_EXIT,
@@ -118,7 +119,16 @@ export class StatusCard {
     this.frameArt(img, model.actor?.focus);
 
     this.q(".glus-sc-name").textContent = model.actor?.name ?? "";
+    this.fitName();
     this.q(".glus-sc-chips").replaceChildren(...model.changes.map((change) => this.buildChip(change)));
+  }
+
+  /** The creature's name steps its type down to the floor before it is ever cut (cards/fit.mjs). */
+  fitName() {
+    const name = this.q(".glus-sc-name");
+    if (!name?.isConnected) return;
+    name.style.removeProperty("--glus-sc-name-k");
+    fitType(name, name.clientWidth, floorOf(1.5), "--glus-sc-name-k");
   }
 
   buildChip(change) {
@@ -176,6 +186,7 @@ export class StatusCard {
 
   /** Entrance: the top rule draws, the strip unfolds downwards, then each chip lands in turn. */
   async enter() {
+    this.fitName();
     const u = this.unit();
     const d = timing(this.element);
     const side = sideOf(this.element);

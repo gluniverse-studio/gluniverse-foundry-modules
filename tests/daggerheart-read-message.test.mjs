@@ -375,18 +375,22 @@ describe("messages handled deliberately", () => {
 
 /* ── the feed ─────────────────────────────────────────────────────────── */
 
+/** The Roll Card's interface as the feed uses it; each call is recorded with what it drew. */
 class FakeCard {
-  constructor(model) {
-    this.model = model;
+  constructor(view) {
+    this.view = view;
     this.calls = [];
     this.destroyed = false;
     this.element = { dataset: {}, isConnected: true };
   }
   enter() { this.calls.push(["enter"]); }
-  async update(model, options) { this.model = model; this.calls.push(["update", options]); }
-  setChips(model) { this.model = { ...this.model, chips: model.chips }; this.calls.push(["chips", model.chips.map((c) => c.id)]); }
-  async addDamage(damageModel) { this.calls.push(["damage", damageModel.total]); }
-  removeDamage() { this.calls.push(["removeDamage"]); }
+  land(view) { this.view = view; this.calls.push(["land"]); }
+  async update(view, options) { this.view = view; this.calls.push(["update", options]); }
+  setChips(view) { this.view = { ...this.view, chips: view.chips }; this.calls.push(["chips", view.chips.map((c) => c.id)]); }
+  refresh(view) {
+    this.view = view;
+    this.calls.push(view.damage ? ["damage", view.damage.total] : ["removeDamage"]);
+  }
 }
 
 function harness() {
@@ -438,7 +442,7 @@ describe("the feed", () => {
     await feed.handleCreate(message);
     const record = feed.byMessageId.get(message.id);
     assert.ok(record);
-    assert.deepEqual(record.card.model.chips, []);
+    assert.deepEqual(record.card.view.chips, []);
 
     live.set(message.id, withFlags(rolled, { claimed: { fear: true } }));
     await feed.handleUpdate(message, { flags: { [SYSTEM]: { claimed: { fear: true } } } });
@@ -453,7 +457,7 @@ describe("the feed", () => {
     const message = post(rolled);
     feed.waitForDice = async () => live.set(message.id, withFlags(rolled, { claimed: { fear: true } }));
     await feed.handleCreate(message);
-    assert.deepEqual(feed.byMessageId.get(message.id).card.model.chips, [FEAR_CHIP]);
+    assert.deepEqual(feed.byMessageId.get(message.id).card.view.chips, [{ ...FEAR_CHIP }]);
   });
 
   test("a reroll rewrites the card in place with the Reroll chip", async () => {
@@ -470,7 +474,8 @@ describe("the feed", () => {
     const [name, options] = record.card.calls.at(-1);
     assert.equal(name, "update");
     assert.deepEqual(options, { reroll: true });
-    assert.equal(record.card.model.roll.outcomeKey, "WithHope");
+    assert.equal(record.model.roll.outcomeKey, "WithHope");
+    assert.equal(record.card.view.plate.word.k, "WithHope");
   });
 
   test("an update that changes nothing the card says leaves it alone", async () => {
@@ -481,7 +486,7 @@ describe("the feed", () => {
     const record = feed.byMessageId.get(message.id);
     live.set(message.id, withFlags(live.get(message.id), { claimed: { damage: true } }));
     await feed.handleUpdate(message, { flags: {} });
-    assert.deepEqual(record.card.calls, [["enter"]]);
+    assert.deepEqual(record.card.calls, [["enter"], ["land"]]);
   });
 
   test("damage merges under the attack that offered it, once", async () => {

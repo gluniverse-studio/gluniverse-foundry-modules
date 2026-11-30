@@ -247,6 +247,21 @@ export function targetsFor(message, viewer, { linked = null, applied = {}, toolb
 
 export const rpModeFor = (message) => rpModeOf(message?.flags);
 
+/**
+ * Whether the other side of a check (whose AC or DC it was rolled against) is a creature a player
+ * owns, resolved the way PF2e's reroll path does from the flags: the origin when the roller is the
+ * context's target (a save against a spell), the target otherwise (a Strike).
+ */
+export function opposerOwnedOf(message) {
+  const context = message?.flags?.pf2e?.context;
+  if (!context) return false;
+  let roller = null;
+  try { roller = message.actor?.uuid ?? null; } catch { roller = null; }
+  const ref = roller && context.target?.actor === roller ? context.origin : context.target;
+  if (!ref?.actor) return false;
+  try { return !!fromUuidSync(ref.actor)?.hasPlayerOwner; } catch { return false; }
+}
+
 /** Toolbelt's Target Helper on a message, while Toolbelt is on in this world. */
 export function toolbeltFor(message) {
   if (!game.modules?.get(TOOLBELT_ID)?.active) return null;

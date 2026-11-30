@@ -5,7 +5,7 @@
  * whisper. The stream's audience is everybody watching, and a whisper reaches only its recipients, a
  * single player included. A blind roll is hidden from its own roller. Neither is news for the stream.
  *
- * The roll-card readers (`stream-cards/pf2e/read-message.js`, `daggerheart/read-message.js`,
+ * The roll-card readers (`stream-cards/pf2e/read-card.mjs`, `daggerheart/read-message.js`,
  * `text/read-text.js`) apply the same rule; this is the cloned-card path's copy of it, kept pure so the
  * tests can hold the two to each other.
  *

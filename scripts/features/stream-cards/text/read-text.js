@@ -2,7 +2,7 @@
  * A chat message somebody typed -> the text half of a stream card. System-agnostic.
  *
  * Pure: no `game`, no DOM, importable under plain Node. Every system reader builds its card from this
- * (the PF2e reader in `../pf2e/read-message.js` today), so a line of speech reads the same on every
+ * (the PF2e reader in `../pf2e/read-card.mjs` today), so a line of speech reads the same on every
  * kind of world and a filter row means the same thing on all of them.
  *
  * What a reader hands in is the plain message (`raw`) and the identity it has already decided for the
