@@ -695,7 +695,7 @@ export function breechHero(root, { wait = 0, ms = 920 } = {}) {
   return hero;
 }
 
-/* ── class kits: Aim's tag (kits/hold.mjs, kits/view.mjs AIMTAG) ──── */
+/* ── class kits: Aim's card (kits/hold.mjs, kits/view.mjs MARKCARD) ──── */
 
 const holdOf = (root) => root?.querySelector?.("[data-hold]") ?? null;
 
@@ -707,7 +707,7 @@ export function holdStage(root, stage) {
   return true;
 }
 
-/** PF2e did not mark anything: the tag shakes and goes. Resolves when it
+/** PF2e did not mark anything: the card shakes and goes. Resolves when it
  *  is gone. */
 export function holdRefused(root) {
   const h = holdOf(root);
@@ -717,20 +717,28 @@ export function holdRefused(root) {
   return new Promise((done) => setTimeout(done, ms));
 }
 
-/** A kit's hero beat (kits/deed.mjs): `html` (kits/view.mjs DEEDHERO) is
- *  laid over the gauge for one length and taken away; the press it folds
- *  into takes its small beat as it lands. Returns its length in ms, or 0
- *  where there is no gauge. */
+/** One Shot, One Kill's hero (kits/deed.mjs): `html` (kits/view.mjs
+ *  KILLCARD) is laid over the gauge for one length and taken away. The
+ *  card folds into the deed's own press, measured here (`--gph-kox`,
+ *  `--gph-koy`: the press's centre in the card's box), which takes its
+ *  small beat as the card lands in it. Returns the card and its length in
+ *  ms, or null where there is no gauge. */
 export function deedHero(root, html, { beat = "cut" } = {}) {
   const bar = root?.querySelector?.("[data-kitbar]");
-  if (!bar) return 0;
+  if (!bar) return null;
   const ms = token(root, DEED_HERO.length, DEED_HERO.fallback);
   bar.parentElement.querySelector(".gph-kherow")?.remove();
   bar.insertAdjacentHTML("afterend", html);
-  const el = bar.nextElementSibling;
+  const el = bar.nextElementSibling, card = el.querySelector(".gph-kkc");
+  const deed = bar.querySelector("[data-kpk=\"deed\"]");
+  if (card && deed) {
+    const c = card.getBoundingClientRect(), d = deed.getBoundingClientRect();
+    card.style.setProperty("--gph-kox", `${Math.round(d.left + d.width / 2 - c.left)}px`);
+    card.style.setProperty("--gph-koy", `${Math.round(d.top + d.height / 2 - c.top)}px`);
+  }
   setTimeout(() => kitBeat(root, beat), ms * DEED_HERO.fold);
   setTimeout(() => el.remove(), ms + 60);
-  return ms;
+  return { el, card, ms };
 }
 
 /* ── class kits: the quarry slot (kits/mark.mjs, kits/view.mjs QUARRY) ── */
@@ -976,11 +984,11 @@ export function kitBeat(root, beat, { wait = 0 } = {}) {
     if (!hold) el.addEventListener("animationend", () => el.classList.remove(cls), { once: true });
     setTimeout(() => el.classList.remove(cls), hold || token(root, "--gl-d-cinematic", 900) * 2);
   };
-  /* Aim while its tag stands presented: the commit, on the tag (kits/hold.mjs
-     HOLD). The gauge's lens takes the face when it lands. */
+  /* Aim while its card stands presented: the commit, on the card
+     (kits/hold.mjs HOLD): the focus pulls, the corners lock, it settles. */
   const hold = holdOf(root);
   if (beat === "aim" && hold?.dataset.stage === "present") {
-    hold.style.setProperty("--gph-hsnap", String(HOLD.snap));
+    hold.style.setProperty("--gph-mc-lock", String(HOLD.lock));
     hold.dataset.stage = "hold";
     play(hold, ms * 1.2 + 50);
     return { long: true, ms, wait: 0 };

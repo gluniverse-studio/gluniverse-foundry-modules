@@ -33,6 +33,14 @@
 @property --gph-was { syntax: "<number>"; inherits: true; initial-value: 0; }
 @property --gph-tab { syntax: "<number>"; inherits: true; initial-value: 0; }
 @property --gph-crack { syntax: "<length>"; inherits: false; initial-value: 0px; }
+/* Aim's card and the kill card (kits/hold.mjs, kits/deed.mjs): the cut and the
+   reticle tween with the card, and the damage rolls up as a whole number */
+@property --gph-mc-cut { syntax: "<length>"; inherits: true; initial-value: 10px; }
+@property --gph-mc-rw { syntax: "<length>"; inherits: true; initial-value: 30px; }
+@property --gph-mc-rh { syntax: "<length>"; inherits: true; initial-value: 16px; }
+@property --gph-mc-ry { syntax: "<percentage>"; inherits: true; initial-value: 50%; }
+@property --gph-kk-r { syntax: "<length>"; inherits: false; initial-value: 32px; }
+@property --gph-kn { syntax: "<integer>"; inherits: false; initial-value: 0; }
 
 .gph {
   /* Ink and Signal, aliased (ADR 0012). Sizes, cuts and states are read
@@ -2114,63 +2122,143 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kpat li.is-immune { opacity: 0.6; }
 .gph-kpat li.is-immune em { color: var(--gph-faint); }
 
-/* ── Aim's tag (kits/hold.mjs, kits/view.mjs AIMTAG) ── a tag hung on the
-   gauge's top edge over the lens, as the turn bar hangs off the strikes:
-   AIM and the mark's name, cut at its right end on the 115° cut. A tone
-   slab while the aim is held; hairline while a press waits on PF2e
-   (`present`, a tone line travelling under it) and once the shot has let the
-   breath go (`loosed`). On PF2e's answer (`hold`) the slab wipes in from
-   the left and snaps at `--gph-hsnap` of `--gph-hlen` (kits/hold.mjs HOLD:
-   60% is its snap; the kits check holds the two together). */
-.gph-kholdw { position: absolute; left: 3px; bottom: calc(100% + 32px); z-index: 6; pointer-events: none; max-width: calc(var(--gph-vw) - 6px);
+/* ── Aim's mark card (kits/hold.mjs, kits/view.mjs MARKCARD) ── hung on
+   the gauge's top edge, as the turn bar hangs off the strikes: a strip with
+   AIM and the mark's name, and at its right end the mark's face in the
+   reticle, both ends cut on the 115° cut (`--gph-mc-cut` is 0.466 of the
+   card's height, so the cut keeps its angle as the card grows). At rest it
+   is the strip (`on`: AIM a tone slab, the corners on the face; `loosed`:
+   the shot let the breath go, hairline, no corners, the face dimmed). While
+   a press waits on PF2e (`present`) the card is a scope view: the face large
+   and soft, the corners wide and drifting with the breath, a tone line
+   running under the strip. On PF2e's answer (`hold`) the focus pulls
+   (30%), the corners LOCK (38%, the scope's glint), and the view settles
+   back down into the strip (70% to the end): kits/hold.mjs HOLD, over
+   `--gph-hlen`, a motion token (the kits check holds the two together). */
+.gph-kholdw { position: absolute; left: 3px; bottom: calc(100% + 32px); z-index: 6; width: calc(var(--gph-vw) - 6px); height: 22px; pointer-events: none;
   --gph-kt-soft: color-mix(in srgb, var(--gph-kt) 22%, transparent); --gph-kt-line: color-mix(in srgb, var(--gph-kt) 55%, transparent); }
-.gph-kmtag { --gph-hlen: var(--gl-d-move); position: relative; display: flex; align-items: center; gap: 6px; height: 18px; padding: 0 14px 0 6px; overflow: hidden;
-  background: var(--gph-ink-1); box-shadow: inset 0 0 0 1px var(--gph-kt-line); clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 100%, 0 100%); }
-.gph-kmtag::before { content: ""; position: absolute; inset: 0; background: var(--gph-kt); transform-origin: 0 50%; transform: scaleX(0); }
-.gph-kmtag::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--gph-kt) 40% 60%, transparent); opacity: 0; }
-.gph-kmtag > * { position: relative; font-style: normal; white-space: nowrap; font-size: var(--gl-is-t-meta); text-transform: uppercase; transition: color var(--gl-d-tap) var(--gl-ease); }
-.gph-kmtag > span { font-weight: 800; letter-spacing: 0.14em; color: var(--gph-kt); }
-.gph-kmtag > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; letter-spacing: 0.08em; color: var(--gph-text); }
-.gph-kmtag > em { display: none; font-weight: 800; letter-spacing: 0.14em; color: var(--gph-red); }
-/* held: the slab, its words on it */
-.gph-kmtag[data-stage="on"]::before { transform: none; }
-.gph-kmtag[data-stage="on"] > * { color: var(--gph-on-slab); }
-/* loosed: hairline again, the name kept, dimmer */
-.gph-kmtag[data-stage="loosed"] { box-shadow: inset 0 0 0 1px var(--gph-line-2); }
-.gph-kmtag[data-stage="loosed"] > :is(span, b) { color: var(--gph-dim); }
-/* presented: it comes up off the gauge and a tone line runs under it */
-.gph-kmtag[data-stage="present"] { animation: gph-kmup var(--gl-d-quick) var(--gl-ease) both; }
-@keyframes gph-kmup { from { opacity: 0; transform: translate3d(0, 6px, 0); } }
-.gph-kmtag[data-stage="present"]::after { animation: gph-kmrun var(--gl-d-glide) var(--gl-ease-inout) infinite; }
+.gph-kmc { --gph-hlen: var(--gl-d-reveal); --gph-mc-h: 22px; --gph-mc-hx: 92px; --gph-mc-fw: 50px; --gph-mc-cut: 10px; --gph-mc-vw: var(--gph-mc-fw);
+  --gph-mc-rx: 50%; --gph-mc-ry: 50%; --gph-mc-rw: 30px; --gph-mc-rh: 16px;
+  position: absolute; left: 0; right: 0; bottom: 0; height: var(--gph-mc-h); pointer-events: auto;
+  background: var(--gph-ink-0); box-shadow: inset 0 0 0 1px var(--gph-kt-line);
+  clip-path: polygon(0 0, calc(100% - var(--gph-mc-cut)) 0, 100% 100%, 0 100%); }
+/* the face: the view at the strip's right end, its left edge on the cut */
+.gph-kmc-view { position: absolute; right: 0; top: 0; bottom: 0; width: var(--gph-mc-vw); overflow: hidden; background: var(--gph-ink-2);
+  clip-path: polygon(var(--gph-mc-cut) 0, 100% 0, 100% 100%, 0 100%); }
+.gph-kmc-face { position: absolute; inset: 0; display: grid; place-items: center; color: var(--gph-kt); transform-origin: var(--gph-mc-rx) var(--gph-mc-ry); }
+.gph-kmc-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 26%; scale: var(--gph-mc-zoom, 1.7); transform-origin: 54% 34%; }
+.gph-kmc-face .gph-ic { width: 14px; height: 14px; }
+/* the scope view's shade: the strip reads over the face */
+.gph-kmc-view::after { content: ""; position: absolute; inset: 0; opacity: 0; pointer-events: none;
+  background: linear-gradient(to top, var(--gph-ink-0) 0, transparent 34%), linear-gradient(to right, var(--gph-ink-0) 0, transparent 22%); }
+/* the reticle: four corners in the tone round (--gph-mc-rx, --gph-mc-ry) */
+.gph-kmc-ret, .gph-kkc-ret { position: absolute; pointer-events: none;
+  background:
+    linear-gradient(var(--gph-kt) 0 0) 0 0 / 6px 2px no-repeat, linear-gradient(var(--gph-kt) 0 0) 0 0 / 2px 6px no-repeat,
+    linear-gradient(var(--gph-kt) 0 0) 100% 0 / 6px 2px no-repeat, linear-gradient(var(--gph-kt) 0 0) 100% 0 / 2px 6px no-repeat,
+    linear-gradient(var(--gph-kt) 0 0) 0 100% / 6px 2px no-repeat, linear-gradient(var(--gph-kt) 0 0) 0 100% / 2px 6px no-repeat,
+    linear-gradient(var(--gph-kt) 0 0) 100% 100% / 6px 2px no-repeat, linear-gradient(var(--gph-kt) 0 0) 100% 100% / 2px 6px no-repeat;
+  filter: drop-shadow(0 0 1px var(--gph-ink-0)); }
+.gph-kmc-ret { left: calc(var(--gph-mc-rx) - var(--gph-mc-rw) / 2); top: calc(var(--gph-mc-ry) - var(--gph-mc-rh) / 2); width: var(--gph-mc-rw); height: var(--gph-mc-rh); }
+/* the hairlines through the reticle's centre, open round the face */
+.gph-kmc-x, .gph-kkc-x { position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: linear-gradient(var(--gph-kt-line) 0 0) var(--gph-x-x, 50%) 0 / 1px 100% no-repeat, linear-gradient(var(--gph-kt-line) 0 0) 0 var(--gph-x-y, 50%) / 100% 1px no-repeat;
+  -webkit-mask-image: radial-gradient(circle at var(--gph-x-x, 50%) var(--gph-x-y, 50%), transparent 22px, #000 23px); mask-image: radial-gradient(circle at var(--gph-x-x, 50%) var(--gph-x-y, 50%), transparent 22px, #000 23px); }
+.gph-kmc-x { --gph-x-x: var(--gph-mc-rx); --gph-x-y: var(--gph-mc-ry); }
+/* the strip: AIM and the mark's name, on the card's foot */
+.gph-kmc-strip { position: absolute; left: 0; bottom: 0; right: var(--gph-mc-fw); height: 22px; z-index: 1; display: flex; align-items: center; gap: 7px; padding: 0 6px 0 4px; }
+.gph-kmc-strip > * { font-style: normal; white-space: nowrap; font-size: var(--gl-is-t-meta); text-transform: uppercase; }
+.gph-kmc-tag { position: relative; display: grid; place-items: center; height: 15px; padding: 0 6px; font-weight: 800; letter-spacing: 0.14em; color: var(--gph-kt); box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+.gph-kmc-tag::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--gph-kt); transform-origin: 0 50%; transform: scaleX(0); }
+.gph-kmc-strip > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; letter-spacing: 0.08em; color: var(--gph-text); }
+.gph-kmc-strip > em { display: none; font-weight: 800; letter-spacing: 0.14em; color: var(--gph-red); }
+.gph-kmc-strip::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--gph-kt) 40% 60%, transparent); opacity: 0; }
+/* the scope view's readout: the weapon and the round about to be fired */
+.gph-kmc-trace { position: absolute; left: 4px; right: calc(var(--gph-mc-fw) / 2); top: 50%; height: 1px; pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, transparent, var(--gph-paper) 70%, var(--gph-paper)); transform-origin: 0 50%; }
+
+/* held: AIM is a slab, its word on it */
+.gph-kmc[data-stage="on"] .gph-kmc-tag, .gph-kmc[data-stage="hold"] .gph-kmc-tag { color: var(--gph-on-slab); box-shadow: none; }
+.gph-kmc[data-stage="on"] .gph-kmc-tag::before { transform: none; }
+/* loosed: hairline, the corners gone, the face dimmed; the name stays */
+.gph-kmc[data-stage="loosed"] { box-shadow: inset 0 0 0 1px var(--gph-line-2); }
+.gph-kmc[data-stage="loosed"] .gph-kmc-tag { color: var(--gph-dim); box-shadow: inset 0 0 0 1px var(--gph-line-2); }
+.gph-kmc[data-stage="loosed"] .gph-kmc-strip > b { color: var(--gph-dim); }
+.gph-kmc[data-stage="loosed"] .gph-kmc-ret { opacity: 0; }
+.gph-kmc[data-stage="loosed"] .gph-kmc-face { opacity: 0.6; filter: grayscale(0.45); }
+
+/* presented: the card rises into the scope view, the face large and soft,
+   the corners wide and drifting with the breath, a tone line under the strip */
+.gph-kmc:is([data-stage="present"], [data-stage="hold"]) { --gph-mc-zoom: 1; --gph-mc-h: var(--gph-mc-hx); --gph-mc-cut: 43px; --gph-mc-vw: 64%; --gph-mc-rw: 46px; --gph-mc-rh: 46px; --gph-mc-ry: 40%;
+  box-shadow: inset 0 2px 0 var(--gph-kt), inset 0 0 0 1px var(--gph-kt-line), 0 10px 22px var(--gl-is-shade); }
+.gph-kmc:is([data-stage="present"], [data-stage="hold"]) .gph-kmc-view::after { opacity: 1; }
+.gph-kmc[data-stage="present"] { animation: gph-mcrise var(--gl-d-swift) var(--gl-ease) both; }
+@keyframes gph-mcrise { from { height: var(--gph-mc-h0, 22px); --gph-mc-cut: 10px; opacity: var(--gph-mc-o0, 0); } }
+.gph-kmc[data-stage="present"] .gph-kmc-view { animation: gph-mcopen var(--gl-d-swift) var(--gl-ease) both; }
+@keyframes gph-mcopen { from { width: 50px; } }
+.gph-kmc[data-stage="present"] .gph-kmc-face { scale: 1.16; filter: blur(3px) brightness(0.8); transition: none; }
+.gph-kmc[data-stage="present"] .gph-kmc-ret { animation: gph-mcdrift calc(var(--gl-d-cinematic) * 1.4) var(--gl-ease-inout) infinite; }
+@keyframes gph-mcdrift { 0%, 100% { translate: 0 0; } 25% { translate: 3px -2px; } 50% { translate: -1px -3px; } 75% { translate: -3px 1px; } }
+.gph-kmc[data-stage="present"] .gph-kmc-x { opacity: 0.45; }
+.gph-kmc[data-stage="present"] .gph-kmc-strip::after { animation: gph-kmrun var(--gl-d-glide) var(--gl-ease-inout) infinite; }
 @keyframes gph-kmrun { 0% { opacity: 1; transform: translate3d(-100%, 0, 0); } 100% { opacity: 1; transform: translate3d(100%, 0, 0); } }
-/* PF2e's answer: the slab wipes in and snaps; its words turn onto it */
-.gph-kmtag[data-stage="hold"]::before { animation: gph-kmfill var(--gph-hlen) linear both; }
-@keyframes gph-kmfill { 0% { transform: scaleX(0); animation-timing-function: var(--gl-ease-sharp); } 60%, 100% { transform: none; } }
-.gph-kmtag[data-stage="hold"] { animation: gph-kmsnap var(--gph-hlen) linear both; }
-@keyframes gph-kmsnap { 0%, 58% { transform: none; } 60% { transform: translate3d(0, -2px, 0); animation-timing-function: var(--gl-ease); } 100% { transform: none; } }
-.gph-kmtag[data-stage="hold"] > * { color: var(--gph-on-slab); transition-delay: calc(var(--gph-hlen) * var(--gph-hsnap, 0.6) * 0.75); }
+
+/* PF2e's answer: focus (30%), lock (38%), settle into the strip (70%-100%) */
+.gph-kmc[data-stage="hold"] { animation: gph-mchold var(--gph-hlen) linear both; }
+@keyframes gph-mchold {
+  0%, 38% { height: var(--gph-mc-hx); --gph-mc-cut: 43px; translate: 0 0; }
+  40% { translate: 0 -2px; animation-timing-function: var(--gl-ease); }
+  46% { translate: 0 0; }
+  70% { height: var(--gph-mc-hx); --gph-mc-cut: 43px; animation-timing-function: var(--gl-ease-sharp); }
+  100% { height: 22px; --gph-mc-cut: 10px; box-shadow: inset 0 0 0 1px var(--gph-kt-line); } }
+.gph-kmc[data-stage="hold"] .gph-kmc-view { animation: gph-mcview var(--gph-hlen) linear both; }
+@keyframes gph-mcview { 0%, 70% { width: 64%; animation-timing-function: var(--gl-ease-sharp); } 100% { width: 50px; } }
+.gph-kmc[data-stage="hold"] .gph-kmc-view::after { animation: gph-mcshade var(--gph-hlen) linear both; }
+@keyframes gph-mcshade { 0%, 70% { opacity: 1; } 90%, 100% { opacity: 0; } }
+.gph-kmc[data-stage="hold"] .gph-kmc-face { animation: gph-mcface var(--gph-hlen) linear both; }
+@keyframes gph-mcface {
+  0% { scale: 1.16; filter: blur(3px) brightness(0.8); animation-timing-function: var(--gl-ease-sharp); }
+  30% { scale: 1.02; filter: blur(0) brightness(1); }
+  38% { scale: 1; filter: brightness(1.45); animation-timing-function: var(--gl-ease); }
+  48%, 100% { scale: 1; filter: brightness(1); } }
+.gph-kmc[data-stage="hold"] .gph-kmc-face img { animation: gph-mcimg var(--gph-hlen) linear both; }
+@keyframes gph-mcimg { 0%, 70% { scale: 1; animation-timing-function: var(--gl-ease-sharp); } 100% { scale: 1.7; } }
+.gph-kmc[data-stage="hold"] .gph-kmc-ret { animation: gph-mcret var(--gph-hlen) linear both; }
+@keyframes gph-mcret {
+  0% { --gph-mc-rw: 46px; --gph-mc-rh: 46px; --gph-mc-ry: 40%; animation-timing-function: var(--gl-ease-sharp); }
+  30% { --gph-mc-rw: 30px; --gph-mc-rh: 30px; }
+  36% { --gph-mc-rw: 25px; --gph-mc-rh: 25px; }
+  38% { --gph-mc-rw: 28px; --gph-mc-rh: 28px; animation-timing-function: var(--gl-ease); }
+  46%, 70% { --gph-mc-rw: 28px; --gph-mc-rh: 28px; --gph-mc-ry: 40%; animation-timing-function: var(--gl-ease-sharp); }
+  100% { --gph-mc-rw: 30px; --gph-mc-rh: 16px; --gph-mc-ry: 50%; } }
+.gph-kmc[data-stage="hold"] .gph-kmc-x { animation: gph-mcx var(--gph-hlen) linear both; }
+@keyframes gph-mcx { 0% { opacity: 0.45; } 30% { opacity: 0.6; } 38% { opacity: 1; } 70% { opacity: 0.6; } 80%, 100% { opacity: 0; } }
+.gph-kmc[data-stage="hold"] .gph-kmc-tag::before { animation: gph-mctag var(--gph-hlen) linear both; }
+@keyframes gph-mctag { 0%, 26% { transform: scaleX(0); animation-timing-function: var(--gl-ease-sharp); } 38%, 100% { transform: none; } }
+.gph-kmc[data-stage="hold"] .gph-kmc-tag { transition: color var(--gl-d-tap) var(--gl-ease) calc(var(--gph-hlen) * var(--gph-mc-lock, 0.38) * 0.8); }
+
 /* refused: it shakes once, says so, and goes */
-.gph-kmtag.is-refused { animation: gph-kmno var(--gl-d-move) var(--gl-ease) forwards; }
-.gph-kmtag.is-refused > :is(span, b) { display: none; }
-.gph-kmtag.is-refused > em { display: inline; }
+.gph-kmc.is-refused { animation: gph-kmno var(--gl-d-move) var(--gl-ease) forwards; }
+.gph-kmc.is-refused .gph-kmc-strip > :is(.gph-kmc-tag, b) { display: none; }
+.gph-kmc.is-refused .gph-kmc-strip > em { display: inline; }
+.gph-kmc.is-refused .gph-kmc-face { filter: grayscale(1) brightness(0.6); }
 @keyframes gph-kmno { 0% { transform: translate3d(-4px, 0, 0); } 15% { transform: translate3d(3px, 0, 0); } 30% { transform: none; opacity: 1; } 100% { opacity: 0; } }
 
-/* Aim's lens on the gauge while the mark stands: the face, held in four
-   corner ticks in the tone. The shot lets the breath go: the ticks spring
-   off (`is-loose`) and stay gone (`is-loosed`), the face dims. */
-.gph-kp.is-aim.on { background: var(--gph-ink-0); box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
-.gph-kmark { display: grid; place-items: center; width: 18px; height: 18px; overflow: hidden; clip-path: var(--gph-clip-xs); transition: opacity var(--gl-d-move) var(--gl-ease), filter var(--gl-d-move) var(--gl-ease); }
-.gph-kmark img { width: 18px; height: 18px; object-fit: cover; }
-.gph-kmark .gph-ic { color: var(--gph-kt); }
-.gph-kticks { position: absolute; inset: 2px; pointer-events: none;
-  background:
-    linear-gradient(var(--gph-kt) 0 0) 0 0 / 5px 2px no-repeat, linear-gradient(var(--gph-kt) 0 0) 0 0 / 2px 5px no-repeat,
-    linear-gradient(var(--gph-kt) 0 0) 100% 0 / 5px 2px no-repeat, linear-gradient(var(--gph-kt) 0 0) 100% 0 / 2px 5px no-repeat,
-    linear-gradient(var(--gph-kt) 0 0) 0 100% / 5px 2px no-repeat, linear-gradient(var(--gph-kt) 0 0) 0 100% / 2px 5px no-repeat,
-    linear-gradient(var(--gph-kt) 0 0) 100% 100% / 5px 2px no-repeat, linear-gradient(var(--gph-kt) 0 0) 100% 100% / 2px 5px no-repeat; }
-.gph-kp.is-aim.is-loosed .gph-kticks { opacity: 0; }
-.gph-kp.is-aim.is-loosed .gph-kmark { opacity: 0.55; filter: grayscale(0.5); }
-.gph-kp.is-aim.is-loosed { box-shadow: inset 0 0 0 1px var(--gph-line-2); }
+/* the shot taken while aimed lets the breath go (the gauge's `loose` beat,
+   kits/act.mjs playLoose): the tracer runs down the strip into the face
+   (the scope's WebGL, this line where it cannot play), the face flashes, the
+   corners spring off, the card kicks back and AIM's slab drains. Impact at
+   30% (kits/act.mjs LOOSE_HIT). */
+.gph-kit.is-loose + .gph-kholdw .gph-kmc { animation: gph-mckick var(--gl-d-move) linear both; }
+@keyframes gph-mckick { 0%, 30% { translate: 0 0; } 34% { translate: -3px 0; animation-timing-function: var(--gl-ease); } 60%, 100% { translate: 0 0; } }
+.gph-kit.is-loose + .gph-kholdw .gph-kmc:not([data-gl]) .gph-kmc-trace { animation: gph-mctrace var(--gl-d-move) linear both; }
+@keyframes gph-mctrace { 0% { opacity: 1; transform: scaleX(0); animation-timing-function: var(--gl-ease-sharp); } 30% { opacity: 1; transform: none; } 60%, 100% { opacity: 0; transform: none; } }
+.gph-kit.is-loose + .gph-kholdw .gph-kmc-face { animation: gph-mcflash var(--gl-d-move) linear both; }
+@keyframes gph-mcflash { 0%, 28% { opacity: 1; filter: none; } 31% { opacity: 1; filter: brightness(2.2); } 60% { opacity: 1; filter: none; } 100% { opacity: 0.6; filter: grayscale(0.45); } }
+.gph-kit.is-loose + .gph-kholdw .gph-kmc-ret { animation: gph-mcoff var(--gl-d-move) linear both; }
+@keyframes gph-mcoff { 0%, 30% { opacity: 1; scale: 1; animation-timing-function: var(--gl-exit); } 100% { opacity: 0; scale: 1.9; } }
+.gph-kit.is-loose + .gph-kholdw .gph-kmc-tag::before { transform-origin: 100% 50%; animation: gph-kmdrain var(--gl-d-move) linear both; }
+@keyframes gph-kmdrain { 0%, 30% { transform: none; animation-timing-function: var(--gl-exit); } 80%, 100% { transform: scaleX(0); } }
 
 /* One Shot, One Kill: one slab topped on the cut. Armed, the press is the
    tone and the slab is struck into it; idle or spent, a hollow outline. */
@@ -2178,78 +2266,114 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kdeed .gph-kd-cut { opacity: 0; stroke-width: 1.2; }
 .gph-kp.is-deed.on .gph-kdeed :is(.gph-kd-top, .gph-kd-bot) { fill: currentColor; }
 
-/* ── the deed's hero beat (kits/deed.mjs, kits/view.mjs DEEDHERO) ──
-   One Shot, One Kill spent: for one splash length the deed breaks out of the
-   gauge, its own parts at many times their size. A band of ink cut on the
-   115° cut wipes in with the deed's first line; the deed's slab (the press's
-   two pieces) slams down onto it; a paper hairline slices it along its cut;
-   the top is thrown, shards and a ring go out from the cut; the second line
-   stamps on a paper tag; and the whole folds back down into the press it
-   lands as. Hard cel bands, the cut, type and tone: no weapon, no shot.
-   Every step stops on kits/deed.mjs DEED_HERO's fractions (slam 16%, slash
-   34%, split 42%, stamp 56%, fold 80%; the kits check holds them together),
+/* ── the deed's hero (kits/deed.mjs, kits/view.mjs KILLCARD) ── the kill
+   card: Aim's card grown into a scope view over the gauge for one splash
+   length. A side slab on the 115° cut (the deed's glyph and name in the
+   rail's type, the damage in the rail's numerals) and the face the hit
+   landed on in the reticle. It wipes up out of the gauge in soft focus
+   (rise 14%), the focus pulls and it goes still, the breath held (still
+   30%); the shot leaves the slab's edge (shot 36%, kits/scope.mjs) and lands
+   (impact 42%): the face flashes, the corners kick, the card is knocked; the
+   damage rolls up (tally 60%), and from fold (84%) the whole card falls into
+   the deed's press (`--gph-kox`/`--gph-koy`, measured by drive.mjs). Every
+   stop is kits/deed.mjs DEED_HERO's (the kits check holds them together),
    over `--gph-dhlen`, a motion token, so the tier scales it. Own rail only. */
-.gph-kherow { position: absolute; left: 0; bottom: calc(100% + 3px); width: var(--gph-vw); height: 30px; z-index: 8; pointer-events: none;
-  }
-.gph-khero { --gph-dhlen: var(--gl-d-splash); position: absolute; right: -150px; bottom: 0; width: 460px; height: 230px; transform-origin: 294px calc(100% - 15px);
-  animation: gph-dhall var(--gph-dhlen) linear both; }
-@keyframes gph-dhall {
-  0% { opacity: 0; transform: translate3d(-18px, 26px, 0) rotate(-3deg) scale(0.6); animation-timing-function: var(--gl-ease-sharp); }
-  10% { opacity: 1; }
-  16% { transform: scale(1.03); animation-timing-function: var(--gl-ease); }
-  22% { transform: none; }
-  56% { transform: translate3d(2px, -2px, 0); animation-timing-function: var(--gl-ease); }
-  60% { transform: none; }
-  80% { opacity: 1; transform: none; animation-timing-function: var(--gl-exit); }
-  100% { opacity: 0; transform: scale(0.06); } }
+.gph-kherow { position: absolute; left: 0; bottom: calc(100% + 3px); width: var(--gph-vw); height: 30px; z-index: 8; pointer-events: none; }
+.gph-kkc { --gph-dhlen: var(--gl-d-splash); --gph-kk-cut: 52px;
+  position: absolute; left: 3px; bottom: 32px; width: 440px; height: 112px; overflow: hidden;
+  background: var(--gph-ink-0); box-shadow: inset 0 2px 0 var(--gph-kt), inset 0 0 0 1px var(--gph-kt-line);
+  clip-path: polygon(0 0, calc(100% - var(--gph-kk-cut)) 0, 100% 100%, 0 100%); filter: drop-shadow(0 12px 18px var(--gl-is-shade));
+  transform-origin: var(--gph-kox, 50%) var(--gph-koy, 100%); animation: gph-kkall var(--gph-dhlen) linear both; }
+@keyframes gph-kkall {
+  0% { opacity: 0; translate: 0 12px; clip-path: polygon(0 0, 0 0, 0 100%, 0 100%); animation-timing-function: var(--gl-ease-sharp); }
+  14% { opacity: 1; translate: 0 0; clip-path: polygon(0 0, calc(100% - var(--gph-kk-cut)) 0, 100% 100%, 0 100%); }
+  42% { transform: none; translate: 0 0; animation-timing-function: var(--gl-ease); }
+  43% { translate: -4px 2px; }
+  47% { translate: 2px -1px; }
+  54% { translate: 0 0; }
+  84% { opacity: 1; transform: none; animation-timing-function: var(--gl-exit); }
+  100% { opacity: 0; transform: scale(0.05); } }
+.gph-kkc-view { position: absolute; left: 136px; right: 0; top: 0; bottom: 0; overflow: hidden; background: var(--gph-ink-2); }
+.gph-kkc-face { position: absolute; inset: 0; display: grid; place-items: center; color: var(--gph-kt); transform-origin: 50% 42%; animation: gph-kkface var(--gph-dhlen) linear both; }
+.gph-kkc-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 26%; }
+.gph-kkc-face .gph-ic { width: 28px; height: 28px; }
+@keyframes gph-kkface {
+  0% { scale: 1.2; filter: blur(4px) brightness(0.75); animation-timing-function: var(--gl-ease); }
+  14% { scale: 1.12; filter: blur(2px) brightness(0.85); animation-timing-function: var(--gl-ease-sharp); }
+  30% { scale: 1.03; filter: blur(0) brightness(1); }
+  41% { scale: 1.06; filter: brightness(1); }
+  42% { scale: 1.06; filter: brightness(2.4) contrast(1.2); animation-timing-function: var(--gl-ease); }
+  52%, 100% { scale: 1.04; filter: brightness(0.86) contrast(1.15) saturate(0.8); } }
+.gph-kkc-view::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to right, var(--gph-ink-0) 0, transparent 30%); }
+.gph-kkc-ret { left: calc(50% - var(--gph-kk-r) / 2); top: calc(42% - var(--gph-kk-r) / 2); width: var(--gph-kk-r); height: var(--gph-kk-r); animation: gph-kkret var(--gph-dhlen) linear both; }
+@keyframes gph-kkret {
+  0% { --gph-kk-r: 70px; opacity: 0; animation-timing-function: var(--gl-ease); }
+  14% { --gph-kk-r: 58px; opacity: 1; animation-timing-function: var(--gl-ease-sharp); }
+  30% { --gph-kk-r: 32px; }
+  41% { --gph-kk-r: 29px; }
+  42% { --gph-kk-r: 46px; animation-timing-function: var(--gl-ease); }
+  54%, 100% { --gph-kk-r: 32px; opacity: 1; } }
+.gph-kkc-x { --gph-x-y: 42%; animation: gph-kkx var(--gph-dhlen) linear both; }
+@keyframes gph-kkx { 0%, 14% { opacity: 0; } 30% { opacity: 0.7; } 42% { opacity: 1; } 60%, 100% { opacity: 0.45; } }
+/* the shot's CSS line, where the scope cannot play */
+.gph-kkc-trace { position: absolute; left: 132px; right: 50%; top: 42%; height: 1px; opacity: 0; pointer-events: none; z-index: 1;
+  background: linear-gradient(90deg, transparent, var(--gph-paper) 80%, var(--gph-paper)); transform-origin: 0 50%; }
+.gph-kkc:not([data-gl]) .gph-kkc-trace { animation: gph-kktrace var(--gph-dhlen) linear both; }
+@keyframes gph-kktrace { 0%, 36% { opacity: 1; transform: scaleX(0); } 42% { opacity: 1; transform: none; } 60%, 100% { opacity: 0; transform: none; } }
+/* the side slab: the deed's name, the damage, the face's name */
+.gph-kkc-side { position: absolute; left: 0; top: 0; bottom: 0; width: 190px; z-index: 2; display: flex; flex-direction: column; gap: 4px; padding: 11px 0 9px 12px;
+  background: var(--gph-ink-0); box-shadow: inset 0 2px 0 var(--gph-kt); clip-path: polygon(0 0, 100% 0, calc(100% - var(--gph-kk-cut)) 100%, 0 100%); }
+.gph-kkc-side > * { animation: gph-kkin var(--gph-dhlen) linear both; }
+@keyframes gph-kkin { 0%, 8% { opacity: 0; translate: -8px 0; animation-timing-function: var(--gl-ease); } 22%, 100% { opacity: 1; translate: 0 0; } }
+.gph-kkc-deed { display: flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--gph-kt); }
+.gph-kkc-deed .gph-kdeed { width: 14px; height: 14px; flex: none; }
+.gph-kkc-deed .gph-kdeed :is(.gph-kd-top, .gph-kd-bot) { fill: currentColor; }
+.gph-kkc-deed b { font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; }
+.gph-kkc-n { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; }
+.gph-kkc-n em { animation: gph-kkem var(--gph-dhlen) linear both; }
+@keyframes gph-kkem { 0%, 41% { opacity: 0; } 44%, 100% { opacity: 1; } }
+.gph-kkc-n b { font-family: var(--gph-num); font-size: 34px; line-height: 1; font-weight: 600; color: var(--gph-text); font-variant-numeric: tabular-nums;
+  counter-reset: gph-kn var(--gph-kn); transform-origin: 0 100%; animation: gph-kkn var(--gph-dhlen) linear both; }
+.gph-kkc-n b::after { content: counter(gph-kn); }
+@keyframes gph-kkn {
+  0%, 41% { --gph-kn: 0; opacity: 0; scale: 1; }
+  42% { --gph-kn: 0; opacity: 1; animation-timing-function: var(--gl-ease); }
+  60% { --gph-kn: var(--gph-kdmg, 0); scale: 1.1; animation-timing-function: var(--gl-ease); }
+  68%, 100% { --gph-kn: var(--gph-kdmg, 0); opacity: 1; scale: 1; } }
+.gph-kkc-n em { font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gph-dim); }
+.gph-kkc-at { margin-top: auto; font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gph-dim); white-space: nowrap; }
 
-/* the band: ink, cut on both ends, a tone rule on its top edge */
-.gph-kh-band { position: absolute; left: 0; right: 0; top: 104px; height: 64px; background: var(--gph-ink-0);
-  box-shadow: inset 0 3px 0 var(--gph-kt), inset 0 -1px 0 var(--gph-line-2); clip-path: polygon(30px 0, 100% 0, calc(100% - 30px) 100%, 0 100%); transform-origin: 0 50%;
-  animation: gph-dhband var(--gph-dhlen) linear both; }
-@keyframes gph-dhband { 0% { transform: scaleX(0); animation-timing-function: var(--gl-ease-sharp); } 16%, 100% { transform: none; } }
-.gph-kh-l1 { position: absolute; left: 44px; top: 112px; font-size: 34px; line-height: 48px; font-weight: 800; font-style: italic; letter-spacing: 0.02em; text-transform: uppercase; color: var(--gph-text); white-space: nowrap;
-  animation: gph-dhl1 var(--gph-dhlen) linear both; }
-@keyframes gph-dhl1 { 0%, 8% { opacity: 0; transform: translate3d(-40px, 0, 0); animation-timing-function: var(--gl-ease-sharp); } 16%, 100% { opacity: 1; transform: none; } }
+/* the sniper's light (kits/scope.mjs): laid over a card for each play */
+.gph-rscope { position: absolute; z-index: 61; pointer-events: none; }
+.gph[data-folded] .gph-rscope { display: none; }
 
-/* the slab: the press's glyph at size, flat, topped on the 115° cut */
-.gph-kh-slab { position: absolute; left: 259px; top: 64px; width: 70px; height: 133px; animation: gph-dhslam var(--gph-dhlen) linear both; }
-@keyframes gph-dhslam {
-  0% { opacity: 0; transform: translate3d(0, -96px, 0) rotate(-12deg) scale(1.3); animation-timing-function: var(--gl-ease-sharp); }
-  13% { opacity: 1; transform: translate3d(0, 6px, 0) scale(1.04, 0.95); animation-timing-function: var(--gl-ease); }
-  16%, 100% { opacity: 1; transform: none; } }
-/* flat: the press's slab at size, the tone as its fill, like the glyph */
-.gph-kh-slab { filter: drop-shadow(0 10px 14px var(--gl-is-shade)); }
-.gph-kh-slab > i { position: absolute; inset: 0; background: var(--gph-kt); }
-.gph-kh-top { clip-path: polygon(0 26.3%, 100% 0, 100% 39.5%, 0 64%); animation: gph-dhtop var(--gph-dhlen) linear both; }
-@keyframes gph-dhtop { 0%, 42% { opacity: 1; transform: none; animation-timing-function: var(--gl-exit); } 72%, 100% { opacity: 0; transform: translate3d(84px, -70px, 0) rotate(32deg); } }
-.gph-kh-bot { clip-path: polygon(0 64%, 100% 39.5%, 100% 100%, 0 100%); animation: gph-dhbot var(--gph-dhlen) linear both; }
-@keyframes gph-dhbot { 0%, 42% { transform: none; } 46% { transform: translate3d(-2px, 5px, 0); animation-timing-function: var(--gl-ease); } 54%, 100% { transform: none; } }
-
-/* the slice: a paper hairline along the slab's own cut, far past it */
-.gph-kh-slash { position: absolute; left: 114px; top: 131px; width: 360px; height: 3px; background: linear-gradient(90deg, transparent, var(--gph-paper) 18% 82%, transparent);
-  transform-origin: 50% 50%; rotate: -25.6deg; animation: gph-dhslash var(--gph-dhlen) linear both; }
-@keyframes gph-dhslash { 0%, 30% { opacity: 1; transform: scaleX(0); animation-timing-function: var(--gl-ease-sharp); } 34% { opacity: 1; transform: none; } 52%, 100% { opacity: 0; transform: none; } }
-
-/* what goes out from the cut: shards of the slab, and a ring */
-.gph-kh-shard { --a: calc(var(--i) * 52deg - 150deg); position: absolute; left: 290px; top: 128px; width: 9px; height: 16px; background: var(--gph-kt);
-  clip-path: polygon(0 30%, 100% 0, 100% 70%, 0 100%); opacity: 0; animation: gph-dhshard var(--gph-dhlen) linear both; }
-@keyframes gph-dhshard { 0%, 42% { opacity: 0; transform: none; animation-timing-function: var(--gl-exit); } 44% { opacity: 1; }
-  72%, 100% { opacity: 0; transform: translate3d(calc(cos(var(--a)) * 104px), calc(sin(var(--a)) * 104px), 0) rotate(calc(var(--i) * 70deg)); } }
-.gph-kh-ring { position: absolute; left: 270px; top: 108px; width: 48px; height: 48px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--gph-kt), 0 0 0 1px var(--gph-kt-line); opacity: 0;
-  animation: gph-dhring var(--gph-dhlen) linear both; }
-@keyframes gph-dhring { 0%, 42% { opacity: 0; transform: scale(0.2); animation-timing-function: var(--gl-exit); } 44% { opacity: 1; } 74%, 100% { opacity: 0; transform: scale(3.4); } }
-
-/* the second line, stamped on a paper tag */
-.gph-kh-l2 { position: absolute; left: 236px; top: 168px; padding: 2px 18px 2px 12px; font-size: 26px; line-height: 34px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap;
-  color: var(--gph-on-slab); background: var(--gph-paper); clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); rotate: -5deg;
-  animation: gph-dhstamp var(--gph-dhlen) linear both; }
-@keyframes gph-dhstamp { 0%, 52% { opacity: 0; transform: scale(1.9); animation-timing-function: var(--gl-ease-sharp); } 56% { opacity: 1; transform: scale(0.94); animation-timing-function: var(--gl-ease); } 60%, 100% { opacity: 1; transform: none; } }
-
-/* Aim's lock: the ticks close onto the face as the lens is pulled in a
-   hair, a small beat (the tag's slab has just snapped) */
-.gph-kit.is-aim .is-aim .gph-kticks { animation: gph-ktclose var(--gl-d-swift) var(--gl-ease-sharp) both; }
-@keyframes gph-ktclose { 0% { scale: 1.9; opacity: 0; } 60% { scale: 0.9; opacity: 1; } 100% { scale: 1; } }
+/* ── the kit's hover cards (kits/view.mjs KPEEK) ── resting on a part of
+   the gauge (or on Aim's card) opens its card above them, after the rail's
+   peek wait: what the part is, its numbers, its rules text as the item
+   states it, and what a press does and costs. Never while a press is in
+   flight, a hero plays or a drawer stands over the gauge. */
+.gph-kpeeks { position: absolute; left: 3px; bottom: calc(100% + 37px); z-index: 9; width: 300px; height: 0; pointer-events: none;
+  --gph-kt-line: color-mix(in srgb, var(--gph-kt) 55%, transparent); }
+.gph-kholdw ~ .gph-kpeeks { bottom: calc(100% + 61px); }
+.gph-kpk { position: absolute; left: 0; bottom: 0; width: 300px; padding: 9px 11px 9px; visibility: hidden; opacity: 0; translate: 0 4px;
+  background: var(--gph-ink-1); box-shadow: inset 0 2px 0 var(--gph-kt-line), inset 0 0 0 1px var(--gph-line-2), 0 10px 22px var(--gl-is-shade); clip-path: var(--gph-clip-sm);
+  transition: opacity var(--gl-d-quick) var(--gl-ease), translate var(--gl-d-quick) var(--gl-ease), visibility var(--gl-d-instant) linear var(--gl-d-quick); }
+.gph:has([data-kpk="aim"]:hover) .gph-kpk[data-for="aim"],
+.gph:has([data-kpk="breech"]:hover) .gph-kpk[data-for="breech"],
+.gph:has([data-kpk="deed"]:hover) .gph-kpk[data-for="deed"] { visibility: visible; opacity: 1; translate: 0 0; transition-delay: var(--gl-d-move), var(--gl-d-move), var(--gl-d-move); }
+.gph:has(.gph-kmc:is([data-stage="present"], [data-stage="hold"]), .gph-kherow, .gph-drawer) .gph-kpeeks { display: none; }
+.gph-kpk header { display: flex; align-items: center; gap: 7px; }
+.gph-kpk header b { font-size: var(--gl-is-t-lead); font-weight: 700; color: var(--gph-text); }
+.gph-kpk header .gph-kc { color: var(--gph-kt); }
+.gph-kpk header em { margin-left: auto; padding: 1px 6px; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gph-dim); box-shadow: inset 0 0 0 1px var(--gph-line-2); white-space: nowrap; }
+.gph-kpk header em.on { color: var(--gph-on-slab); background: var(--gph-kt); box-shadow: none; }
+.gph-kpk dl { margin: 7px 0 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; }
+.gph-kpk dl > div { display: contents; }
+.gph-kpk dt { font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gph-faint); }
+.gph-kpk dd { margin: 0; font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--gph-text); }
+.gph-kpk p { margin: 7px 0 0; font-size: var(--gl-is-t-meta); line-height: 1.4; color: var(--gph-dim); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden; }
+.gph-kpk footer { margin-top: 8px; padding-top: 7px; font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--gph-text); box-shadow: inset 0 1px 0 var(--gph-line); }
+.gph-kpk footer span { margin-right: 8px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gph-kt); }
 
 /* ── the beats (kits/moments.mjs) ── each plays once on the gauge. */
 .gph-kit::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; }
@@ -2282,8 +2406,6 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
    The lens is already drawn loosed (ticks hidden); the keyframe starts from
    them, so a class taken off early leaves the right end state. */
 .gph-kit.is-loose .is-aim .gph-kticks { animation: gph-kloose var(--gl-d-move) var(--gl-exit) both; }
-.gph-kit.is-loose + .gph-kholdw .gph-kmtag::before { transform-origin: 100% 50%; animation: gph-kmdrain var(--gl-d-swift) var(--gl-exit) both; }
-@keyframes gph-kmdrain { from { transform: none; } to { transform: scaleX(0); } }
 @keyframes gph-kloose { from { opacity: 1; scale: 1; } to { opacity: 0; scale: 1.9; } }
 /* the deed armed: the slab is struck down into the press */
 .gph-kit.is-deed .is-deed .gph-kdeed { animation: gph-kstrike var(--gl-d-swift) var(--gl-ease-sharp) both; }

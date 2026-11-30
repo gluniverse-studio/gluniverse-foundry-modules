@@ -610,7 +610,10 @@ export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, failAim = 
       delete: async () => { await wait(); effects.splice(effects.indexOf(e), 1); changed(); } };
     return e;
   };
-  const aim = { id: "aim", slug: "aim", name: "Aim", type: "action", uuid: "Actor.pc.Item.aim", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, selfEffect: { uuid: "Compendium.x.Item.aim", name: "Aim" } }, flags: {} };
+  /* the rules text is a stand-in (the hover cards read the item's own) */
+  const aim = { id: "aim", slug: "aim", name: "Aim", type: "action", uuid: "Actor.pc.Item.aim", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, selfEffect: { uuid: "Compendium.x.Item.aim", name: "Aim" },
+    description: { value: "<p>You steady your weapon and pick out one creature you can see as your mark.</p><p>Until the start of your next turn, your ranged Strikes against your mark gain the benefits of your sniper training. @UUID[Compendium.x.Item.aim]{Effect: Aim}</p>" } }, flags: {} };
+  const sniperWay = { id: "deed", slug: "way-of-the-sniper", name: "Way of the Sniper", type: "feat", system: { description: { value: "<p><strong>One Shot, One Kill</strong> When you roll Stealth for initiative, your first successful Strike in the encounter deals an additional [[/r 1d6]]{1d6 precision damage}.</p>" } }, flags: {} };
   const deed = { itemId: "deed", label: "One Shot, One Kill", checked: !!armed };
   const strike = {
     type: "strike", ready: true, item: weapon,
@@ -618,8 +621,8 @@ export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, failAim = 
   };
   const actor = {
     type: "character", id: "pc", name: "Aaron", flags: {},
-    itemTypes: { action: [aim], feat: [], effect: effects, ammo, treasure: [], equipment: [], weapon: [weapon] },
-    items: { get: (id) => [weapon, aim, ...ammo].find((x) => x.id === id) ?? null },
+    itemTypes: { action: [aim], feat: [sniperWay], effect: effects, ammo, treasure: [], equipment: [], weapon: [weapon] },
+    items: { get: (id) => [weapon, aim, sniperWay, ...ammo].find((x) => x.id === id) ?? null },
     synthetics: { toggles: { "strike-damage": { "one-shot-one-kill": deed } } },
     system: { actions: [strike], resources: {} },
     toggleRollOption: async (domain, option, itemId, on) => { deed.checked = !!on; changed(); },

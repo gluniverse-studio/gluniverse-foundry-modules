@@ -32,8 +32,8 @@ import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, deedSpends,
 import { KIT_LEVELS, KIT_SOUNDS, heroCues, kitCues } from "./moments.mjs";
 import { RELOAD } from "./breech.mjs";
 import { HOLD } from "./hold.mjs";
-import { DEED_HERO, deedLines } from "./deed.mjs";
-import { DEEDHERO } from "./view.mjs";
+import { DEED_HERO, deedDamage, deedTarget } from "./deed.mjs";
+import { KILLCARD } from "./view.mjs";
 import { DENY, HERO, MARK, PRESENT, SCENT } from "./mark.mjs";
 import { MONK, STUN_WATCH } from "./monk.mjs";
 import { SHIFT } from "./shift.mjs";
@@ -191,7 +191,7 @@ export function breechSeated(host, wait = 0) {
   }, wait + ms * RELOAD.sink);
 }
 
-/* ── Aim's tag (kits/hold.mjs) ─────────────────────────────────────
+/* ── Aim's card (kits/hold.mjs) ─────────────────────────────────────
    Aim in flight. `host.aimHold` is the press's own state ({ stage, name,
    img, fresh }), drawn on the gauge by the view (kits/read.mjs aimed),
    and the rail's redraw is held while it stands (as the breech's). */
@@ -225,14 +225,21 @@ async function takeAim(host, actor, k, event, ctx, deny) {
   return host.spend(k.aim.cost, false, ctx);
 }
 
-/** PF2e has the mark: the tag's slab wipes in and snaps, and the lens takes
- *  the face. Timers, never frames (a background tab starves them). */
+/** PF2e has the mark: the focus pulls, the corners lock with the glint
+ *  (kits/scope.mjs, on HOLD.lock, measured on the card as it stands then),
+ *  and the card settles into its strip. Timers, never frames (a background
+ *  tab starves them). */
 export function commitHold(host, hold) {
   if (host.aimHold !== hold) return;
   const ms = holdMs(host);
   D.kitBeat(host.root, "aim");
   hold.stage = "hold";
-  setTimeout(() => { if (host.aimHold === hold) playKitSound("hold"); }, ms * HOLD.snap);
+  setTimeout(() => {
+    if (host.aimHold !== hold) return;
+    playKitSound("hold");
+    const card = host.root?.querySelector?.(".gph-kmc[data-stage=\"hold\"]");
+    if (card && host.scope?.play(host.root, "glint", { box: card.getBoundingClientRect(), to: centreOf(card.querySelector(".gph-kmc-ret")), tone: toneOf(card) })) card.dataset.gl = "";
+  }, ms * HOLD.lock);
   setTimeout(() => {
     if (host.aimHold !== hold) return;
     host.aimHold = null;
@@ -242,24 +249,56 @@ export function commitHold(host, hold) {
   }, ms * HOLD.land);
 }
 
-/** PF2e put nothing on the character: the tag shakes off, heard. */
+/** PF2e put nothing on the character: the card shakes off, heard. */
 export function refuseHold(host, hold) {
   playKitSound("loose");
   D.holdRefused(host.root).then(() => { if (host.aimHold !== hold) return; host.aimHold = null; host.held = false; host.render(); });
 }
 
+/* a viewport point: an element's centre */
+const centreOf = (el) => { const r = el?.getBoundingClientRect?.(); return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; };
+/* the kit's tone as the element resolves it (any CSS colour) */
+const toneOf = (el) => (el && globalThis.getComputedStyle ? getComputedStyle(el).getPropertyValue("--gph-kt").trim() : "") || "white";
+
+/** The round fired while aimed let the held breath go (the `loose` beat,
+ *  after the card is drawn loosed): the tracer runs down the card's strip
+ *  into the face, landing on LOOSE_HIT of the gauge's beat, where the
+ *  stylesheet kicks the corners off. The CSS line stands in where WebGL
+ *  cannot play. */
+export const LOOSE_HIT = 0.3;
+export function playLoose(host) {
+  const card = host.root?.querySelector?.(".gph-kmc");
+  if (!card) return false;
+  const r = card.getBoundingClientRect(), to = centreOf(card.querySelector(".gph-kmc-ret"));
+  const ms = D.token(host.root, "--gl-d-move", 420);
+  const ok = host.scope?.play(host.root, "shot", { box: r, from: { x: r.left + 4, y: to?.y ?? r.top + r.height / 2 }, to, tone: toneOf(card), impactAt: ms * LOOSE_HIT });
+  if (ok) card.dataset.gl = "";
+  return !!ok;
+}
+
 /* ── the deed's hero beat (kits/deed.mjs) ───────────────────────── */
 
-/** One Shot, One Kill spent: the hero beat over `host`'s gauge, its sounds
- *  on its steps, the rail's redraw held while it plays (`host.heroUntil`)
- *  so the toggle going off cannot take it down mid-beat, then drawn. */
-export function playDeedHero(host, kit) {
+/** One Shot, One Kill spent by `message` (the hit's damage): the kill card
+ *  over `host`'s gauge, on the face the hit landed on (else the mark), the
+ *  shot crossing it on DEED_HERO.shot so it lands on `impact`; its sounds on
+ *  its steps, the rail's redraw held while it plays (`host.heroUntil`) so
+ *  the toggle going off cannot take it down mid-beat, then drawn. */
+export function playDeedHero(host, kit, message = null) {
   if (kit?.id !== "chamber" || !kit.deed) return 0;
-  const ms = D.deedHero(host.root, DEEDHERO(deedLines(kit.deed.label), kit.tone));
-  if (!ms) return 0;
+  const at = deedTarget(message), seen = at ? host.markOf?.(at) : null;
+  const face = seen ?? (kit.aim?.on ? kit.aim.at : null) ?? null;
+  const hero = D.deedHero(host.root, KILLCARD({ label: kit.deed.label, name: face?.name ?? "", img: face?.img ?? null, dmg: deedDamage(message) }, kit.tone, t));
+  if (!hero) return 0;
+  const { card, ms } = hero;
   host.heroUntil = Date.now() + ms;
   host.deedAt = Date.now();
-  for (const [id, at] of kitCues("kill")) { if (at > 0) setTimeout(() => playKitSound(id), at * ms); else playKitSound(id); }
+  /* measured once the card has risen (`rise`): it is at its full size then */
+  setTimeout(() => {
+    if (!card?.isConnected) return;
+    const r = card.getBoundingClientRect(), side = card.querySelector(".gph-kkc-side")?.getBoundingClientRect(), to = centreOf(card.querySelector(".gph-kkc-ret"));
+    if (to && host.scope?.play(host.root, "kill", { box: r, from: { x: (side?.right ?? r.left) + 2, y: to.y }, to, tone: toneOf(card), impactAt: ms * (DEED_HERO.impact - DEED_HERO.rise) })) card.dataset.gl = "";
+  }, ms * DEED_HERO.rise);
+  for (const [id, at2] of kitCues("kill")) { if (at2 > 0) setTimeout(() => playKitSound(id), at2 * ms); else playKitSound(id); }
   setTimeout(() => { host.heroUntil = 0; host.flushHeld?.(); }, ms + 80);
   return ms;
 }

@@ -9,7 +9,7 @@
  *   load     a round goes into the chamber         (it snaps home in the chamber)
  *   fire     the round is spent                    (the slot reads Empty; quiet)
  *   unload   a round is taken back out             (it is drawn from the chamber)
- *   aim      Aim is taken                          (the tag fills on the mark)
+ *   aim      Aim is taken                          (the card locks on the mark)
  *   loose    the round is fired while aimed        (the held breath is let go)
  *   deed     One Shot, One Kill is armed           (its slab is struck in)
  *   cut      the deed is spent or put away         (the slab is cut through)
@@ -49,7 +49,7 @@ export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "loose"
 /** Sounds that are a step of something rather than a beat: the breech
  *  opening, one row of the rack, a round presented (all three from a
  *  press, kits/act.mjs), the hero's slash, the reload settling; Aim's press presented
- *  (`draw`) and its tag snapping onto the mark (`hold`); a quarry presented in the slot, its
+ *  (`draw`) and its card locking on the mark (`hold`); a quarry presented in the slot, its
  *  tag stamping, a press that marks nothing, the hero beat's card, lock and fold
  *  (kits/mark.mjs); Panache's (kits/panache.mjs): the strike, the
  *  flame catching full or low, the jet, the cut snuffing it, a flame
@@ -91,10 +91,10 @@ export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, fe
  */
 export function kitCues(beat, { long = false, kind = null } = {}) {
   if (beat === "load") return long ? [["whoosh", RELOAD.slash], ["load", RELOAD.lock], ["settle", RELOAD.land]] : [["load", 0]];
-  /* the tag's slab snaps at HOLD.snap; from the sheet, the gauge's click */
-  if (beat === "aim") return long ? [["hold", HOLD.snap]] : [["aim", 0]];
-  /* the deed's hero: the slab lands, is sliced, the second line stamps */
-  if (beat === "kill") return [["slam", 0], ["cut", DEED_HERO.slash], ["stamp", DEED_HERO.stamp]];
+  /* the card's corners lock at HOLD.lock; from the sheet, the gauge's click */
+  if (beat === "aim") return long ? [["hold", HOLD.lock]] : [["aim", 0]];
+  /* the deed's hero: the breath is held, the shot lands, the damage rolls up */
+  if (beat === "kill") return [["hold", DEED_HERO.still], ["slam", DEED_HERO.impact], ["stamp", DEED_HERO.tally]];
   /* a form shift: the cut, the draw, the lock and the settle, on the
      shift's table; from elsewhere the strike row's name closes on a lock */
   if (beat === "morph") return long ? [["reaper-fold", 0], ["reaper-draw", SHIFT.merge], ["reaper-lock", SHIFT.lock], ["settle", SHIFT.land]] : [["reaper-lock", 0]];

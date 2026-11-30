@@ -529,40 +529,55 @@ the chosen round's full name, on two lines where it needs them; the owner's
 rule is full names on the HUD and no ellipsis. To see it: `?kit=chamber&drawer=kit&panel=ammo`
 (`&bright=1` a parchment map, `&lag=3000` holds the feed, `&fail=1` refuses).
 
-**Aim and One Shot, One Kill are an instrument** (draft, 2026-11-30;
-`kits/hold.mjs`, `kits/view.mjs` LENS, AIMTAG, DEED). SF2e's Aim (`aim`, its
-self effect "Effect: Aim") marks one creature until the operative's next
-turn (`target:mark:aim`); the reader takes the mark from the effect's
-TokenMark (`aim.at.uuid`), and the host resolves it to the face and the name
-this viewer may say (`markOf`, `kits/read.mjs` `aimed`). At rest and for routine changes it is a readout built from the rail's parts; the
-rarest moment, the deed spent, is a hero beat (the owner's rules, 2026-11-30).
-The lens holds the mark's face in four tone ticks, and a tag hangs on the
-gauge's top edge, AIM and the name, cut on the 115° cut, a tone slab while
-the aim is held.
+**Aim and One Shot, One Kill are an instrument** (draft, 2026-11-30, reworked
+the same day under RULES §12; `kits/hold.mjs`, `kits/deed.mjs`, `kits/scope.mjs`,
+`kits/view.mjs` LENS, MARKCARD, KILLCARD, KPEEK). SF2e's Aim (`aim`, its self
+effect "Effect: Aim") marks one creature until the operative's next turn
+(`target:mark:aim`); the reader takes the mark from the effect's TokenMark
+(`aim.at.uuid`), and the host resolves it to the face and the name this viewer
+may say (`markOf`, `kits/read.mjs` `aimed`). The first pass stamped words
+("ONE SHOT / ONE KILL" on a band); the owner judged that cheesy, so now the
+instrument itself transforms and the light is the sniper's own. At rest Aim is
+the **mark card**, a strip hung on the gauge's top edge: AIM (a tone slab while
+the breath is held), the mark's name, and at its right end the mark's face in
+the reticle, both ends on the 115° cut.
 
 | Step | What starts it | What plays | Sound |
 |---|---|---|---|
-| present | a press on the lens, one creature targeted | the tag comes up in hairline with the name, a tone line runs under it | `draw` |
-| hold | PF2e's answer to that press (Effect: Aim is on) | the slab wipes in from the left and snaps (`HOLD.snap`); the lens takes the face, its ticks closing as it is pulled in a hair | `hold` |
-| refused | no target, several, or no effect | the press is denied; a tag in flight shakes, says No mark, goes | `loose` |
-| loose | the round is fired while aimed (once per Aim) | the slab drains, the lens's ticks spring off; the name stays, in hairline, until SF2e ends the effect | `loose` |
+| present | a press on the lens, one creature targeted | the card rises into a scope view: the face large and out of focus, the reticle's corners wide and drifting with the breath, a tone line running under the strip | `draw` |
+| hold | PF2e's answer to that press (Effect: Aim is on) | over `HOLD.length` (`--gl-d-reveal`): the focus pulls (`focus`), the corners close and lock with the scope's glint, a contracting ring and an anamorphic hairline (`lock`), and the view settles back down into the strip (`settle`..`land`) | `hold` |
+| refused | no target, several, or no effect | the press is denied; a card in flight shakes, says No mark, goes | `loose` |
+| loose | the round is fired while aimed (once per Aim) | the shot's tracer runs down the strip into the face (`playLoose`, impact at `LOOSE_HIT`), the face flashes, the corners spring off, the card kicks and AIM drains; the name stays, in hairline, until SF2e ends the effect | `loose` |
 | deed | One Shot, One Kill armed | its slab is struck into the press | `deed` |
-| kill (hero) | a Strike's damage that carried the deed has landed (the watcher, after the dice), on the character's own rail | for one splash length (720 ms) the deed breaks out of the rail: a band of ink cut on the 115° cut wipes in with ONE SHOT, the deed's slab slams down onto it at many times its size, a paper hairline slices it on its cut, the top is thrown with shards and a ring, ONE KILL stamps on a paper tag, and it all folds back into the press (`kits/deed.mjs` DEED_HERO) | `slam`, `cut`, `stamp` |
+| kill (hero) | a Strike's damage that carried the deed has landed (the watcher, after the dice), on the character's own rail | the **kill card** for one splash length (`kits/deed.mjs` DEED_HERO): it wipes up out of the gauge in soft focus on the face the hit landed on (`deedTarget`, else the mark) (`rise`), the focus pulls and it goes still (`still`), the tracer leaves the side slab (`shot`) and lands (`impact`: flash, kick, sparks), the damage the message carries rolls up in the rail's numerals beside the deed's name in the rail's own type (`tally`, `deedDamage`), and the card folds into the deed's press, measured (`fold`) | `hold`, `slam`, `stamp` |
 | cut | the deed put away by hand | a hairline crosses it on the cut and its top slides off | `cut` |
+
+**The scope** (`kits/scope.mjs`, `KitScope`) is one WebGL2 canvas per HUD laid
+over the card for each play: `glint` and `shot`/`kill`, device-pixel hairlines,
+registered with `Surfaces`, shed on the kits' `burst` step, motion claimed only
+while it draws; where it cannot play the cards keep a CSS line (`data-gl`
+absent). **Hover cards** (`KPEEK`, `.gph-kpeeks`): the lens and the mark card,
+the slot and Reload, and the deed each open a card above the gauge after the
+rail's peek wait: what the part is, its numbers, its rules text as the item
+states it (`kits/read.mjs` `ruleOf`; the deed's from the feat that grants its
+toggle), and what a press does and costs. Those parts carry no `title`. The
+cards are pure CSS (`:has(:hover)`), so they open the same in the preview and
+in Foundry, and never while a press is in flight, a hero plays or a drawer is up.
 
 Aim's benefit is not spent by a shot (it lasts until the next turn), so only
 the breath is: whether one was let go is the host's memory per effect
 (`aimLoose`), never stored. The press presents and PF2e's answer commits, as
-the breech's: a diff never fills the tag (`aimHold` filters the `aim` beat,
+the breech's: a diff never locks the card (`aimHold` filters the `aim` beat,
 and the rail's redraw is held while a press is in flight). PF2e leaves the
 deed's toggle on, so the watcher turns it off after the dice of a Strike's
 damage that carried `one-shot-one-kill` (`deedSpends`), on one client; every
 client hears it first (`onDeedSpent`), and the host plays the hero only on that
-character's own rail (never the stream login), holding its redraw for the
-length (`heroUntil`) and dropping the diff's `cut` that follows. To
-see it: `?kit=chamber`, A aims, B fires, Z ends the Aim (the next turn),
-`&aimed=1&deed=1&loosed=1` for stills, `&hold=present` for the press in
-flight, `&targets=0`, `&failaim=1`, `&dice=` (ms before the deed is spent).
+character's own rail (never the stream login), with the message this viewer
+may see, holding its redraw for the length (`heroUntil`) and dropping the
+diff's `cut` that follows. To see it: `?kit=chamber`, A aims, B fires, Z ends
+the Aim (the next turn), `&aimed=1&deed=1&loosed=1` for stills, `&hold=present`
+for the press in flight, `&heroseek=0..1` freezes the kill card, `&dmg=` the
+damage it shows, `&targets=0`, `&failaim=1`, `&dice=` (ms before the deed is spent).
 
 **Marking a quarry: the slot's eye window unfolds into a quarry card and folds back**
 (reworked 2026-11-30 after the owner judged the v2.21 beat cheesy, RULES 12;
