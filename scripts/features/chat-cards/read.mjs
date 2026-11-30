@@ -19,11 +19,15 @@
  *   basic    true when the origin is a basic save (`item:defense:basic`).
  *   rpMode   Roleplay Chat's mode for this line ("say" | "do" | "think" | "narrator" | null).
  *   round    the encounter round the message was created in (`cc.turn`), or null.
+ *   merge    { name, total }: the earlier damage card this one may merge with (merge.mjs
+ *            `mergeOffer`), already tested against the log and the viewer's rights; or absent.
+ *   canSplit true when this viewer may split a merged card (the GM, or its author).
  */
 
 import { ATTACK_TYPES, BASIC_SAVE_MULTIPLIER, CHECK_TYPES, DAMAGE_TYPES, DEGREE_ORDER, DEGREES } from "./constants.mjs";
 import { readCheck, readDamage, rollClass } from "./rolls.mjs";
 import { baseDegree } from "../../core/pf2e-degree.mjs";
+import { sourcesOf } from "./merge.mjs";
 
 const STYLE_OOC = 1;
 
@@ -74,6 +78,21 @@ function privacyOf(message, viewer, users) {
     ? whisper.map((id) => users?.[id]?.name).filter(Boolean)
     : null;
   return { sealed, gmOnly, whisperTo: toNames && toNames.length ? toNames : null };
+}
+
+/**
+ * Whether the viewer could read a merged message's source as the message it was: the truth always;
+ * otherwise not a blind roll, and not a whisper to somebody else (its author reads their own).
+ */
+function sourceReadable(source, viewer) {
+  if (viewer?.truth) return true;
+  const data = source?.source;
+  if (!data || typeof data !== "object") return true;
+  if (data.blind) return false;
+  const whisper = Array.isArray(data.whisper) ? data.whisper : [];
+  if (!whisper.length) return true;
+  const author = typeof data.author === "object" ? data.author?._id : data.author;
+  return !!viewer?.id && (whisper.includes(viewer.id) || author === viewer.id);
 }
 
 /**
@@ -253,6 +272,9 @@ export function readCard(message, env = {}) {
     map: 0,
     fold: { modifiers: [], traits: Array.isArray(context?.traits) ? context.traits : [] },
     damage: null,
+    merged: null,
+    merge: null,
+    canSplit: false,
     targets: [],
     text: null
   };
@@ -288,6 +310,19 @@ export function readCard(message, env = {}) {
           return chip;
         })
       };
+    }
+    // a merge (ours or PF2e Toolbelt's): what it was made of, each source's Degree as this viewer may see it
+    const sources = sourcesOf(message);
+    if (sources && card.damage) {
+      // a source this viewer could not read on its own (blind, or whispered to others) says nothing here
+      // either: a merge made in public must not hand out a secret roll's item, total or Degree
+      card.merged = { sources: sources.map((x) => (sourceReadable(x, viewer)
+        ? { name: x.name || "", total: Number.isFinite(x.total) ? x.total : null, degree: degreeFor(x.outcome, viewer) }
+        : { name: "", total: null, degree: null, sealed: true })) };
+      card.damage.critical = false;
+      card.canSplit = !!env.canSplit;
+    } else if (card.damage && env.merge && Number.isFinite(env.merge.total)) {
+      card.merge = { name: String(env.merge.name ?? ""), total: env.merge.total };
     }
   }
 

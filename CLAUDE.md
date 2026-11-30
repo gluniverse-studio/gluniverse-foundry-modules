@@ -1962,7 +1962,7 @@ Everything it covers fails silently:
 node tools/chat-cards-check.mjs
 ```
 
-Zero problems required. Four things are worth knowing before you change it.
+Zero problems required. Five things are worth knowing before you change it.
 
 **Taken over at draw time, never rewritten** (docs/adr/0021-chat-cards.md). The
 card root goes before `.message-content` and PF2e's own buttons are moved into
@@ -1983,10 +1983,18 @@ draws without its rows. The check refuses one.
 **Nothing is drawn before `ready`**: the env is partial then and
 `ui.chat.render()` does not redraw a message, so `onReady` redraws the log
 (`redrawAll`). A feature's strip on a PF2e card ships its section form under
-`.glcc-card` (docs/adr/0020-chat-cards-sections.md). To see it:
+`.glcc-card` (docs/adr/0020-chat-cards-sections.md).
+
+**Merge and Split are the only writes to the log** (`merge.mjs`, docs/adr/0022-chat-cards-merge.md).
+A merged message is one DamageRoll with one instance per type (persistent apart, its larger
+formula kept) and its sources stored whole in `cc.merged`; a PF2e Toolbelt merge reads the same.
+The offer is retested at the press. Both writes delete first (the server's all-or-nothing batch is
+the lock against a double merge) and put the originals back by id if the create fails. A merge
+keeps `degreeOfSuccess` (critical-hit immunity reads it), never widens an audience, and is refused
+for rolls `mergeConflict` names (different bypass; a critical beside a hit with precision). To see it:
 `node tools/chat-cards-preview.mjs && node tools/preview-server.mjs`, then
-`/.preview/chat-cards.html` (`as=gm|player|stream`, `w`, `compact`, `pending`).
-Apply, Roll save and Undo need a live session. See `docs/CHAT_CARDS.md`.
+`/.preview/chat-cards.html` (`as=gm|player|stream`, `w`, `compact`, `pending`, `merged`).
+Apply, Roll save, Undo, Merge and Split need a live session. See `docs/CHAT_CARDS.md`.
 
 **When touching Diorama** (`features/diorama/`, `styles/diorama*.css`,
 `templates/diorama/`, `vendor/three/`), re-run its check. Everything it covers

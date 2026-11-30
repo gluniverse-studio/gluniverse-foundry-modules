@@ -96,9 +96,21 @@ The stream overlay's cards for rolls and status changes, drawn from the stored m
 _Avoid_: chat cards
 
 **Degree**:
-The outcome of a check: Critical Success, Success, Failure or Critical Failure. A Chat
-Card's largest element, shown only to viewers allowed to see it.
+The outcome of a check: Critical Success, Success, Failure or Critical Failure. Said in words
+on the check's stamp, beside its total, and shown only to viewers allowed to see it.
 _Avoid_: result, outcome, DoS
+
+**Plate**:
+The filled ground a Chat Card's hero value stands on, so it reads first: a check's stamp in
+its Degree's colour, a damage total on paper (gold for a critical, green for healing), a roll
+with no Degree on steel.
+_Avoid_: badge, pill, chip (a chip is a damage type)
+
+**Merged damage**:
+One damage message made from two of one creature's damage rolls against the same targets,
+with one instance per damage type, so a resistance or weakness applies once (Double Slice,
+Flurry of Blows). Split gives the two rolls back.
+_Avoid_: combined roll, injected damage (Toolbelt's other action)
 
 **Target Row**:
 One line on a Chat Card for one creature the roll was aimed at, with that creature's Degree
@@ -108,4 +120,4 @@ _Avoid_: target line (that is the canvas's targeting line), target chip
 **Turn Group**:
 Consecutive Chat Cards from one speaker in one turn, drawn under a single header and joined
 by a spine: a Strike, its damage and the saves it caused.
-_Avoid_: thread, merged messages, stack
+_Avoid_: thread, merged messages (that is Merged damage), stack

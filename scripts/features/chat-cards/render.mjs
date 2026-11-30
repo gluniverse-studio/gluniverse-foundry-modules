@@ -3,38 +3,53 @@
  * out, importable under plain Node (the check and the preview draw with it).
  *
  * `renderCard(card, opts)` takes the model `readCard()` returns (read.mjs) and draws the card
- * root: the header (medallion, name, eye band), the identity line, the Degree unit, the damage
- * sum, the Target Rows and this feature's own controls. The host inserts the root between
- * Foundry's hidden `.message-header` and `.message-content`; `.message-content` stays where it is
- * and is the card's body (a chat line, PF2e's description, other features' strips), styled by the
- * sheet. Nothing here decides who may see what: a field the viewer may not see is not in the model.
+ * root. The host inserts it between Foundry's hidden `.message-header` and `.message-content`;
+ * `.message-content` stays where it is and is the card's body (a chat line, PF2e's description,
+ * other features' strips), styled by the sheet. Nothing here decides who may see what: a field the
+ * viewer may not see is not in the model. Every string from the model is escaped here.
  *
- * Slots, each an empty element marked `data-glcc-slot`, filled by the host with Foundry's and
- * PF2e's own nodes (PF2e binds listeners per element, so its buttons are moved, never redrawn):
- *   meta       Foundry's time and delete, in the header corner
- *   primary    PF2e's main buttons; the host adds `glcc-btn glcc-btn--primary` (and
- *              `glcc-btn--spent` once their result exists)
- *   secondary  PF2e's small buttons; the host adds `glcc-btn glcc-btn--secondary`
- *   strip      PF2e's apply strip, `glcc-sq` on each; only on a damage card with no Target Rows
- *   error      hidden until the host has something to say (an apply that failed, a token that
- *              left): the host sets the text on its `[data-glcc-error-text]` child and unhides it
+ * The grammar: a card is up to four zones, always in this order, each a different shape.
  *
- * A fold (the modifiers behind "why", a cast's rows behind its tally) is shown by the sheet while
- * the root carries `glcc-open`, which the host toggles on `fold`.
+ *   IDENTITY   what it was        art on the spine · name · kind line ("STRIKE · MAP −5")
+ *   RESULT     how it came out    the hero value on its PLATE, a filled ground of its own:
+ *                                 a check's stamp ("34 / Critical Hit") in the Degree's colour,
+ *                                 the die and modifier quiet at the line's far end; a damage
+ *                                 total on paper (gold when a critical doubled it, green when
+ *                                 it heals) with its first type chip nested on the plate's cut
+ *                                 ("15 / Slashing"); a roll with no Degree on steel
+ *   TARGETS    against whom       one row per creature, its medallion on the spine; under the
+ *                                 name what happened to it ("beat AC 16 by 18", a save's Degree)
+ *   PRESSES    what to press      icon buttons at the right end of the row they act on
+ *
+ * The presses never share a line with the result. They sit beside the thing they act on: a
+ * Strike's Damage beside its target, Apply beside the creature that takes it, "all" beside the
+ * count. Merge hangs from the seam above the newer of two damage rolls; Split sits on a merged
+ * card's title line.
+ *
+ * Slots, each an empty element marked `data-glcc-slot`, filled by the takeover (takeover.mjs)
+ * with Foundry's and PF2e's own nodes (PF2e binds listeners per element, so its buttons are moved,
+ * never redrawn):
+ *   meta    Foundry's time and delete, in the header corner
+ *   press   PF2e's buttons, as icon buttons
+ *   strip   PF2e's apply strip, on a damage card with no Target Rows ("Selected tokens")
+ *   error   hidden until the host has something to say: the host sets the text on its
+ *           `[data-glcc-error-text]` child and unhides it
+ *
+ * A fold (the modifiers behind the die, a cast's rows behind its tally) is shown by the sheet
+ * while the root carries `glcc-open`, which the host toggles on `fold`.
  *
  * This feature's own controls carry `data-glcc-action` (and a row's `data-glcc-key`):
- *   fold · roll-save · roll-all-saves · apply · apply-all · undo · undo-all · dismiss-error
- * and are drawn only where the model allows them (`canRoll`, `canApply`, `state`).
+ *   fold · roll-save · roll-all-saves · apply · apply-all · undo · undo-all · merge · split ·
+ *   dismiss-error
+ * and are drawn only where the model allows them (`canRoll`, `canApply`, `state`, `merge`,
+ * `canSplit`).
  *
- * The beat: with `opts.state.pending` the root carries `glcc-pending` and the Degree unit is a
- * hatched ghost. The host lands it by swapping that class for `glcc-landed`, which is the only
- * thing the sheet animates on; a card drawn already settled carries neither and plays nothing.
+ * The beat: with `opts.state.pending` the root carries `glcc-pending`; the host lands it by
+ * swapping that class for `glcc-landed`, which is the only thing the sheet animates on.
  *
  * Turn Groups are the host's: the header is always drawn, and the host marks the `<li>` with
- * `glcc-cont` (continues the card above: the sheet hides this header and runs the spine up) and
- * `glcc-tail-no` (another card of the group follows: the spine runs on down).
- *
- * Every string from the model is escaped here: names and text are a player's.
+ * `glcc-cont` and `glcc-tail-no`. A damage card right under its own Strike or cast in a group
+ * (`opts.said`) says the name once: no title line.
  */
 
 import { escapeHTML } from "../../core/util.mjs";
@@ -47,16 +62,19 @@ const safeColor = (c) => (typeof c === "string" && /^#[0-9a-f]{3,8}$/i.test(c) ?
 const safeUrl = (u) => (typeof u === "string" && u && !/^\s*javascript:/i.test(u) ? u : null);
 const safeFa = (c) => (typeof c === "string" && /^fa-[a-z0-9-]+$/.test(c) ? c : "fa-burst");
 
-/** One icon: Font Awesome sharp solid, as Foundry ships it. */
 const ico = (name, title = "") => `<i class="glcc-ico fa-sharp fa-solid ${name}"${title ? ` title="${esc(title)}"` : ""} inert></i>`;
+
+/**
+ * A localised sentence with markup inside it ("beat <b>AC 16</b> by <b>18</b>"): the sentence is
+ * escaped whole, then each `{part}` is put back as the markup the caller built (already escaped).
+ */
+function phrase(t, key, parts) {
+  const marks = Object.fromEntries(Object.keys(parts).map((k) => [k, `\u0001${k}\u0001`]));
+  return esc(t(key, marks)).replace(/\u0001(\w+)\u0001/g, (_, k) => parts[k] ?? "");
+}
 
 /* ── drawn glyphs ──────────────────────────────────────────────────────────── */
 
-/**
- * The Cutline medallion's glyphs (initiative `cutline.mjs` MEDAL_GLYPH): friendly star, hostile
- * chevron, neutral diamond, boss crown, secret "?". Kept beside the renderer because that module
- * reaches the rail's own world; the paths are the same drawing.
- */
 const MEDAL_GLYPH = Object.freeze({
   friendly: '<path d="M20 9 22.6 17.4 31 20 22.6 22.6 20 31 17.4 22.6 9 20 17.4 17.4Z" fill="currentColor"/>',
   hostile: '<path d="M12 14H28L24 18 20 28 16 18Z" fill="currentColor"/>',
@@ -65,7 +83,6 @@ const MEDAL_GLYPH = Object.freeze({
   secret: '<path d="M15.2 16.2a4.9 4.9 0 1 1 7.5 4.1c-1.6 1-2.1 1.7-2.1 3.3h-2.9c0-2.7 1-4 2.9-5.2a2.1 2.1 0 1 0-2.6-2.2Zm2.3 9.6h3.2v3.2h-3.2Z" fill="currentColor"/>'
 });
 
-/** The type medallion: an ink disc, a paper ring, a dashed ring in the disposition tone, one glyph. */
 export function medallion(kind, cls = "") {
   const k = MEDAL_GLYPH[kind] ? kind : "neutral";
   return `<i class="glcc-medal glcc-medal--${k}${cls}"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false">`
@@ -75,7 +92,6 @@ export function medallion(kind, cls = "") {
 
 const HEX = "0,-11.5 9.96,-5.75 9.96,5.75 0,11.5 -9.96,5.75 -9.96,-5.75";
 
-/** The d20 as it landed: its natural inside, lit for a 20 or a 1; blank when the face is not known. */
 export function die(natural) {
   const known = Number.isInteger(natural);
   const cls = !known ? " glcc-die--blank" : natural === 20 ? " glcc-die--max" : natural === 1 ? " glcc-die--min" : "";
@@ -89,14 +105,10 @@ export function die(natural) {
 
 const ACTION_GLYPH = Object.freeze({ 1: "1", 2: "2", 3: "3", reaction: "R", free: "F", R: "R", F: "F", r: "R", f: "F" });
 
-/** PF2e's action-cost glyph, in PF2e's own font. */
 function actionGlyph(actions) {
   const g = ACTION_GLYPH[actions] ?? ACTION_GLYPH[String(actions ?? "")] ?? null;
   return g ? `<span class="glcc-glyph" aria-hidden="true">${g}</span>` : "";
 }
-
-/** Item, spell and feat cards carry the big identity line; everything else the small one. */
-const BIG_TYPES = new Set(["spell", "feat", "action", "consumable", "equipment", "weapon", "armor", "shield", "treasure", "backpack"]);
 
 function artFrame(identity, size, fallbackIcon) {
   const src = safeUrl(identity?.img);
@@ -107,34 +119,23 @@ function artFrame(identity, size, fallbackIcon) {
 
 const DEGREE_TONE = Object.freeze({ crit: "crit", success: "success", failure: "failure", fumble: "fumble" });
 
-/** A Degree's words: PF2e's own for a Strike (Critical Hit, Hit, Miss, Critical Miss). */
 function degreeWord(degree, attack, t) {
   return t(`GLCC.degree.${attack ? "attack." : ""}${degree.key}`);
 }
 
-function mini(degree, t, short = false) {
+/** A Degree as a small tag (Target Rows): the word, shortened where the card is narrow. */
+function mini(degree, t) {
   const tone = DEGREE_TONE[degree.tone] ?? "success";
   const full = t(`GLCC.degree.${degree.key}`);
   const brief = t(`GLCC.degree.short.${degree.key}`);
-  const inner = short && brief !== full
+  const inner = brief !== full
     ? `<span class="glcc-mini-full">${esc(full)}</span><span class="glcc-mini-short">${esc(brief)}</span>`
     : esc(full);
-  return `<span class="glcc-mini glcc-mini--${tone}">${inner}</span>`;
+  return `<span class="glcc-mini glcc-mini--${tone}" title="${esc(full)}">${inner}</span>`;
 }
 
 const multLabel = (m) => (m === 0.5 ? "×½" : `×${m}`);
-
-const dcIcon = (dc) => (dc?.slug === "armor" || dc?.slug === "ac" ? "fa-shield-halved" : "fa-bullseye");
-
-/** One-line note the host drops into the `notes` slot: an error (dismissible) or a hint. */
-export function renderNote({ tone = "error", text = "", dismiss = true } = {}, t = (k) => k) {
-  const error = tone !== "hint";
-  return `<div class="glcc-note glcc-note--${error ? "error" : "hint"}" role="${error ? "alert" : "status"}">`
-    + ico(error ? "fa-triangle-exclamation" : "fa-hand-pointer")
-    + `<span>${esc(text)}</span>`
-    + (error && dismiss ? `<button type="button" class="glcc-sq glcc-sq--quiet glcc-sq--mini" data-glcc-action="dismiss-error" title="${esc(t("GLCC.action.dismiss"))}" aria-label="${esc(t("GLCC.action.dismiss"))}">${ico("fa-xmark")}</button>` : "")
-    + "</div>";
-}
+const isAC = (dc) => dc?.slug === "armor" || dc?.slug === "ac";
 
 /* ── header ────────────────────────────────────────────────────────────────── */
 
@@ -178,7 +179,7 @@ function whisperStrip(card, opts) {
   return `<div class="glcc-wstrip">${ico("fa-ear-listen")}<span>${esc(opts.t("GLCC.whisper.label"))}</span>${ico("fa-arrow-right")}<b>${esc(to.join(", "))}</b></div>`;
 }
 
-/* ── identity ──────────────────────────────────────────────────────────────── */
+/* ── IDENTITY: what it was ─────────────────────────────────────────────────── */
 
 function traitList(traits, max) {
   const list = (traits ?? []).map((x) => strip(typeof x === "string" ? x : (x?.label ?? x?.name ?? ""))).filter(Boolean);
@@ -188,13 +189,14 @@ function traitList(traits, max) {
 }
 
 function idLine({ name, meta, glyph = "", big = false }) {
-  const parts = meta.filter(Boolean);
+  // a part is a word, or { text, cls } for one that is set apart (the DC)
+  const parts = meta.filter(Boolean).map((m) => (typeof m === "string" ? { text: m, cls: "" } : m));
+  const words = parts.map((m, i) => `<span class="${i ? m.cls : "glcc-idlead"}">${esc(m.text)}</span>`).join("");
   return `<div class="glcc-id${big ? " glcc-id--big" : ""}"><span class="glcc-idname">${esc(name)}</span>${glyph}`
-    + (parts.length ? `<span class="glcc-idmeta">${parts.map((m, i) => `<span${i ? "" : ' class="glcc-idlead"'}>${esc(m)}</span>`).join("")}</span>` : "")
+    + (parts.length ? `<span class="glcc-idmeta">${words}</span>` : "")
     + "</div>";
 }
 
-/** The identity of a card about an item itself (a spell cast, an item or action posted to chat). */
 function itemIdentity(card, t) {
   const it = card.identity ?? {};
   const type = it.type ?? "item";
@@ -209,45 +211,88 @@ const CHECK_ICON = Object.freeze({
   "perception-check": "fa-eye", initiative: "fa-flag-swallowtail", "flat-check": "fa-coin-blank", "counteract-check": "fa-ban"
 });
 
+/** The multiple attack penalty, said in the kind line: "MAP −5". */
+function mapWord(card, t) {
+  if (!card.map) return "";
+  const mod = (card.fold?.modifiers ?? []).find((m) => m.value < 0 && /multiple attack/i.test(m.label));
+  return t("GLCC.id.map", { value: mod ? num(mod.value) : `×${card.map}` });
+}
+
+/** A check with no single target to say it under: its DC rides the kind line ("SAVE · DC 21 · VS FIREBALL"). */
+function dcWord(card, t) {
+  if ((card.targets?.length ?? 0) === 1 || !card.dc?.shown || !Number.isFinite(card.dc.value)) return "";
+  return { text: t(isAC(card.dc) ? "GLCC.id.ac" : "GLCC.id.dc", { value: card.dc.value }), cls: "glcc-iddc" };
+}
+
 function checkIdentity(card, t) {
   const it = card.identity;
   const type = card.type ?? "check";
   const icon = CHECK_ICON[type] ?? "fa-dice-d20";
   const kindWord = t(`GLCC.check.${CHECK_ICON[type] ? type : "check"}`);
-  // PF2e's title, split short (read.mjs headingOf): "Fortitude" + Save, "Initiative" + Perception.
   const h = card.heading ?? { name: strip(card.title), aside: null, actions: null };
   if (card.attack) {
-    return artFrame(it, "", icon) + idLine({ name: it?.name || h.aside || h.name || kindWord, meta: [kindWord, ...traitList(card.fold?.traits?.length ? [] : it?.traits, 2)], glyph: actionGlyph(it?.actions ?? 1) });
+    return artFrame(it, "", icon) + idLine({ name: it?.name || h.aside || h.name || kindWord, meta: [kindWord, mapWord(card, t), dcWord(card, t)], glyph: actionGlyph(it?.actions ?? 1) });
   }
   if (type === "saving-throw") {
-    return artFrame(it, "", icon) + idLine({ name: h.name || kindWord, meta: [kindWord, it?.name ? t("GLCC.id.versus", { name: it.name }) : ""] });
+    return artFrame(it, "", icon) + idLine({ name: h.name || kindWord, meta: [kindWord, dcWord(card, t), it?.name ? t("GLCC.id.versus", { name: it.name }) : ""] });
   }
   const name = it?.name || h.name || kindWord;
   const lead = it?.name && h.name && h.name !== it.name ? h.name : h.aside || (name === kindWord ? t("GLCC.check.check") : kindWord);
-  return artFrame(it, "", icon) + idLine({ name, meta: [lead], glyph: actionGlyph(it?.actions ?? h.actions) });
+  return artFrame(it, "", icon) + idLine({ name, meta: [lead, dcWord(card, t)], glyph: actionGlyph(it?.actions ?? h.actions) });
 }
 
-/* ── the Degree unit ───────────────────────────────────────────────────────── */
+/* ── PRESSES ───────────────────────────────────────────────────────────────── */
 
-function sum(roll) {
-  if (!roll) return "";
-  const open = Number.isInteger(roll.natural);
-  return `<span class="glcc-eq">${open ? die(roll.natural) : ""}`
-    + (open && Number.isFinite(roll.modifier) ? `<span class="glcc-mod">${signed(roll.modifier)}</span><span class="glcc-eqs">=</span>` : "")
-    + `<span class="glcc-total">${Number.isFinite(roll.total) ? num(roll.total) : "?"}</span></span>`;
+/** One icon button. The mark is a number or a mark ("×2", "23", "ALL"), never a sentence. */
+function ib({ action = "", icon, label = "", title, cls = "", key = "", attrs = "" }) {
+  return `<button type="button" class="glcc-ib${cls ? ` ${cls}` : ""}"${action ? ` data-glcc-action="${action}"` : ""}${key ? ` data-glcc-key="${esc(key)}"` : ""}`
+    + ` title="${esc(title)}" aria-label="${esc(title)}"${attrs}>${ico(icon)}${label ? `<b>${esc(label)}</b>` : ""}</button>`;
 }
 
-function mapPenalty(card, t) {
-  if (!card.map) return "";
-  const mod = (card.fold?.modifiers ?? []).find((m) => m.value < 0 && /multiple attack/i.test(m.label));
-  const text = mod ? num(mod.value) : `×${card.map}`;
-  return `<span class="glcc-pen" title="${esc(t("GLCC.map"))}">${ico("fa-swords")}${text}</span>`;
+const SLOT = '<span class="glcc-slot" data-glcc-slot="press"></span>';
+const press = (inner) => `<span class="glcc-press">${inner}</span>`;
+
+/* ── RESULT: the stamp, and how it was made ────────────────────────────────── */
+
+/** The d20 as it landed and the modifier; it is the "why" toggle where there is something to open. */
+function maths(card, t) {
+  const r = card.roll ?? {};
+  if (!Number.isInteger(r.natural)) return "";
+  const inner = die(r.natural) + (Number.isFinite(r.modifier) ? `<span class="glcc-mod">${signed(r.modifier)}</span>` : "");
+  const hasFold = (card.fold?.modifiers?.length ?? 0) + (card.fold?.traits?.length ?? 0) > 0;
+  if (!hasFold) return `<span class="glcc-maths">${inner}</span>`;
+  const why = esc(t("GLCC.action.why"));
+  return `<button type="button" class="glcc-maths" data-glcc-action="fold" aria-expanded="false" title="${why}" aria-label="${why}">${inner}</button>`;
 }
 
-function foldToggle(card, t) {
-  const has = (card.fold?.modifiers?.length ?? 0) + (card.fold?.traits?.length ?? 0) > 0;
-  if (!has) return "";
-  return `<button type="button" class="glcc-why" data-glcc-action="fold" aria-expanded="false" title="${esc(t("GLCC.action.why"))}" aria-label="${esc(t("GLCC.action.why"))}"><i class="glcc-chev fa-sharp fa-solid fa-chevron-down" inert></i></button>`;
+/**
+ * The stamp: the total and the Degree in words, one filled slab in the Degree's tone, alone on
+ * its line but for the die that made it, set quietly at the line's far end.
+ */
+function stamp(card, opts) {
+  const { t } = opts;
+  const r = card.roll ?? {};
+  const total = Number.isFinite(r.total) ? num(r.total) : "?";
+  const word = card.degree ? degreeWord(card.degree, card.attack, t) : "";
+  // the two longest Degrees ("Critical Success", "Critical Failure") are set a step narrower, so the die still ends the line
+  return `<div class="glcc-res"><span class="glcc-stamp${word.length > 13 ? " glcc-stamp--long" : ""}"><b class="glcc-stamp-n">${total}</b>`
+    + (word ? `<span class="glcc-stamp-w">${esc(word)}</span>` : "")
+    + `</span>${card.degree ? '<i class="glcc-echo"></i>' : ""}${maths(card, t)}</div>`;
+}
+
+/** The roll against its DC, in words: "beat AC 16 by 18", "missed DC 21 by 6". */
+function versus(card, t) {
+  if (!card.dc?.shown || !Number.isFinite(card.dc.value)) return "";
+  const r = card.roll ?? {};
+  const dc = `<b title="${esc(t(`GLCC.dc.${isAC(card.dc) ? "ac" : "dc"}`))}">${esc(t(isAC(card.dc) ? "GLCC.id.ac" : "GLCC.id.dc", { value: card.dc.value }))}</b>`;
+  const margin = card.degree && Number.isFinite(r.total) ? r.total - card.dc.value : null;
+  if (margin == null) return `<span class="glcc-vs">${phrase(t, "GLCC.vs.against", { dc })}</span>`;
+  return `<span class="glcc-vs">${phrase(t, margin >= 0 ? "GLCC.vs.beat" : "GLCC.vs.missed", { dc, margin: `<b class="glcc-margin">${Math.abs(margin)}</b>` })}</span>`;
+}
+
+/** A card with presses and no single target to put them beside: they end a line of their own under the stamp. */
+function pressLine(tail) {
+  return `<div class="glcc-how">${tail}</div>`;
 }
 
 function foldBody(card) {
@@ -258,16 +303,6 @@ function foldBody(card) {
     + (mods.length ? `<dl class="glcc-mods">${mods.map((m) => `<dt>${esc(m.label)}</dt><dd${m.value < 0 ? ' class="glcc-neg"' : ""}>${signed(m.value)}</dd>`).join("")}</dl>` : "")
     + (traits.length ? `<div class="glcc-traits">${traits.map((x) => `<span class="glcc-trait">${esc(x)}</span>`).join("")}</div>` : "")
     + "</div>";
-}
-
-function degreeUnit(card, opts) {
-  const { t } = opts;
-  if (!card.roll && !card.degree) return "";
-  const slab = card.degree ? `<span class="glcc-slab">${esc(degreeWord(card.degree, card.attack, t))}</span>` : "";
-  const bare = card.degree ? "" : " glcc-unit--bare";
-  return `<div class="glcc-degree"><span class="glcc-unit${bare}">${slab}${sum(card.roll)}</span>`
-    + (card.degree ? '<i class="glcc-echo"></i>' : "")
-    + mapPenalty(card, t) + foldToggle(card, t) + "</div>";
 }
 
 function shiftLine(card, t) {
@@ -281,134 +316,159 @@ function shiftLine(card, t) {
 
 /* ── damage ────────────────────────────────────────────────────────────────── */
 
-function chip(c, opts, withTotal) {
+/** A chip: the type's icon on its colour and the type in words; several types carry their amounts. */
+function chip(c, opts, many, tight = false) {
   const { t } = opts;
   const pair = opts.colors?.[c.material];
   const body = safeColor(pair?.[0]);
   const hot = safeColor(pair?.[1]);
   const style = body && hot ? ` style="--glcc-mat:${body};--glcc-mat-hot:${hot}"` : "";
+  const typeWord = t(`GLCC.damage.type.${c.type}`);
   const tag = c.persistent ? t("GLCC.damage.persistent") : c.splash ? t("GLCC.damage.splash") : c.precision ? t("GLCC.damage.precision") : "";
-  const amount = c.persistent && c.formula ? c.formula : (withTotal && Number.isFinite(c.total) ? num(c.total) : "");
-  return `<span class="glcc-chip${c.persistent ? " glcc-chip--persistent" : ""}${body ? "" : " glcc-chip--plain"}" data-type="${esc(c.type)}"${style}>`
+  const amount = c.persistent && c.formula ? c.formula : (many && Number.isFinite(c.total) ? num(c.total) : "");
+  const title = [amount, typeWord, tag].filter(Boolean).join(" ");
+  return `<span class="glcc-chip${c.persistent ? " glcc-chip--persistent" : ""}${many ? " glcc-chip--amt" : ""}" data-type="${esc(c.type)}"${style} title="${esc(title)}">`
     + `<i class="glcc-chip-ico fa-sharp fa-solid ${safeFa(c.icon)}" inert></i>`
     + (amount ? `<b>${esc(amount)}</b>` : "")
-    + esc(t(`GLCC.damage.type.${c.type}`))
+    + (c.persistent || tight ? "" : `<span class="glcc-chip-w">${esc(typeWord)}</span>`)
     + (tag ? `<em>${esc(tag)}</em>` : "")
     + "</span>";
 }
 
-function diceRow(damage) {
-  const faces = (damage.chips ?? []).flatMap((c) => (Array.isArray(c.dice) ? c.dice : []));
+/** The dice as they landed, grouped by die size, then the flat part: "[4][7] +4". */
+function diceRow(d, t) {
+  const faces = (d.chips ?? []).filter((c) => !c.persistent).flatMap((c) => (Array.isArray(c.dice) ? c.dice : []));
   if (!faces.length) return "";
-  const cell = (d) => {
-    const v = typeof d === "object" && d ? d.result ?? d.value : d;
-    const max = typeof d === "object" && d && Number.isFinite(d.faces) && v === d.faces;
-    return Number.isFinite(v) ? `<b${max ? ' class="glcc-max"' : ""}>${v}</b>` : "";
-  };
-  return `<span class="glcc-dice">${faces.slice(0, 24).map(cell).join("")}</span>`;
+  const groups = new Map();
+  for (const f of faces.slice(0, 24)) {
+    if (!Number.isFinite(f?.result)) continue;
+    if (!groups.has(f.faces)) groups.set(f.faces, []);
+    groups.get(f.faces).push(f);
+  }
+  let out = "";
+  for (const [size, list] of groups) {
+    out += `<span class="glcc-dg" title="${list.length}d${size}">${list.map((f) => `<b${f.result === f.faces ? ' class="glcc-max"' : ""}>${f.result}</b>`).join("")}</span>`;
+  }
+  const sum = faces.reduce((a, f) => a + (Number.isFinite(f?.result) ? f.result : 0), 0);
+  const dealt = (d.chips ?? []).filter((c) => !c.persistent).reduce((a, c) => a + (Number.isFinite(c.total) ? c.total : 0), 0);
+  const flat = d.critical ? dealt / 2 - sum : dealt - sum;
+  if (Number.isInteger(flat) && flat !== 0 && Math.abs(flat) < 100) out += `<span class="glcc-flat">${signed(flat)}</span>`;
+  // the plate is gold already: the doubling is said once more in the working, as type
+  if (d.critical) out += `<span class="glcc-x2t" title="${esc(t("GLCC.damage.doubled"))}">×2</span>`;
+  return `<span class="glcc-dice">${out}</span>`;
 }
 
+/**
+ * The plate under a damage or healing total: what the number is worth. Paper at face value, gold
+ * when a critical doubled it, green when it heals. The type is the chip's business.
+ */
+function plate(total, d, t) {
+  const tone = d.healing ? "heal" : d.critical ? "crit" : "dealt";
+  const title = t(d.healing ? "GLCC.plate.healing" : d.critical ? "GLCC.plate.critical" : "GLCC.plate.damage");
+  return `<span class="glcc-plate glcc-plate--${tone}" title="${esc(title)}"><b class="glcc-plate-n">${total}</b></span>`;
+}
+
+/** The damage's own line: the total, then what it is in words, then how the dice fell. */
 function damageSum(card, opts) {
   const d = card.damage;
   if (!d) return "";
   const chips = d.chips ?? [];
-  const many = chips.length > 1;
-  const crit = d.critical ? '<span class="glcc-mini glcc-mini--crit">×2</span>' : "";
-  return `<div class="glcc-sum"><span class="glcc-hero">${d.healing ? "+" : ""}${Number.isFinite(d.total) ? num(d.total) : "?"}</span>`
-    + `<span class="glcc-chips">${chips.map((c) => chip(c, opts, many)).join("")}</span>${crit}${diceRow(d)}</div>`;
+  const now = chips.filter((c) => !c.persistent);
+  const many = now.length > 1;
+  // persistent damage has not happened yet: it waits at the end, ringed
+  const later = chips.filter((c) => c.persistent).map((c) => chip(c, opts, many)).join("");
+  // a merged card's dice belong to its sources (Split shows them); it says only what remains to come
+  const dice = (card.merged ? "" : diceRow(d, opts.t)) + later;
+  // the total stands on its plate; the first type chip nests on the plate's cut
+  const total = `${d.healing ? "+" : ""}${Number.isFinite(d.total) ? num(d.total) : "?"}`;
+  const [first, ...rest] = now.map((c) => chip(c, opts, many, now.length > 2));
+  return `<div class="glcc-sum"><span class="glcc-dstamp">${plate(total, d, opts.t)}${first ?? ""}</span>`
+    + rest.join("") + dice + "</div>";
 }
 
-/* ── Target Rows ───────────────────────────────────────────────────────────── */
+/* ── TARGETS: against whom, and the presses that act on them ───────────────── */
 
-function rowSide(row, card, opts, bulk) {
+/** What a row took once applied: "took 11", "healed 12". */
+function took(amount, healing, t) {
+  const n = `<b>${Number.isFinite(amount) ? num(amount) : ""}</b>`;
+  return `<span class="glcc-took">${ico("fa-check")}${phrase(t, healing ? "GLCC.row.healed" : "GLCC.row.took", { amount: n })}</span>`;
+}
+
+/** What a row says under its name: the save's Degree in words, its total, the multiplier it earned. */
+function rowSub(row, card, t) {
+  if (card.kind === "check") { const v = versus(card, t); return v ? `<span class="glcc-rsub">${v}</span>` : ""; }
+  if (!row.save?.degree) return "";
+  // once applied, the row keeps the Degree and lets go of the working
+  if (row.state === "applied") return `<span class="glcc-rsub">${mini(row.save.degree, t)}</span>`;
+  const total = Number.isFinite(row.save.total) ? `<span class="glcc-saved" title="${esc(t("GLCC.row.saveTotal"))}">${ico("fa-dice-d20")}${num(row.save.total)}</span>` : "";
+  const mult = card.damage && Number.isFinite(row.multiplier) && row.multiplier !== 1 ? `<span class="glcc-mult">${multLabel(row.multiplier)}</span>` : "";
+  return `<span class="glcc-rsub">${mini(row.save.degree, t)}${total}${mult}</span>`;
+}
+
+/** The right end of a row: what was taken and Undo, or the row's presses. */
+function rowSide(row, card, opts, bulk, slot) {
   const { t } = opts;
-  const key = esc(row.key);
-  const onDamage = !!card.damage;
+  const key = row.key;
+  const healing = !!card.damage?.healing;
   if (row.state === "applied") {
-    return `<span class="glcc-took">${ico("fa-check")}<b>${Number.isFinite(row.applied?.amount) ? num(row.applied.amount) : ""}</b></span>`
-      + `<button type="button" class="glcc-sq glcc-sq--quiet" data-glcc-action="undo" data-glcc-key="${key}" title="${esc(t("GLCC.action.undo"))}" aria-label="${esc(t("GLCC.action.undo"))}">${ico("fa-rotate-left")}</button>`;
+    return took(row.applied?.amount, healing, t) + ib({ action: "undo", key, icon: "fa-rotate-left", title: t("GLCC.action.undo"), cls: "glcc-ib--quiet" });
   }
   if (row.state === "pending") {
-    if (row.canRoll && !bulk.soloRoll) {
-      return `<button type="button" class="glcc-btn glcc-btn--secondary" data-glcc-action="roll-save" data-glcc-key="${key}">${ico("fa-dice-d20")}${esc(t("GLCC.action.rollSave"))}</button>`;
+    if (row.canRoll) {
+      return ib({ action: "roll-save", key, icon: "fa-dice-d20", title: `${t(row.owned ? "GLCC.action.rollYourSave" : "GLCC.action.rollSave")}: ${row.name}`, cls: bulk.soloRoll ? "glcc-ib--primary" : "" });
     }
-    return `<span class="glcc-wait${row.owned ? " glcc-wait--you" : ""}">${ico(row.owned ? "fa-arrow-down" : "fa-hourglass-half")}${esc(t(row.owned ? "GLCC.row.yourSave" : "GLCC.row.save"))}</span>`;
+    return `<span class="glcc-wait" title="${esc(t("GLCC.row.save"))}">${ico("fa-hourglass-half")}</span>`;
   }
-  if (onDamage) {
+  if (card.damage) {
     if (!row.canApply || !Number.isFinite(row.amount)) return Number.isFinite(row.amount) ? `<span class="glcc-took"><b>${num(row.amount)}</b></span>` : "";
-    const label = t(card.damage.healing ? "GLCC.action.heal" : "GLCC.action.apply", { amount: row.amount, name: row.name });
-    return `<button type="button" class="glcc-sq ${bulk.applyAll ? "glcc-sq--apply" : "glcc-sq--primary"}" data-glcc-action="apply" data-glcc-key="${key}" title="${esc(label)}" aria-label="${esc(label)}">`
-      + `${ico(card.damage.healing ? "fa-heart" : "fa-heart-crack")}<b>${num(row.amount)}</b></button>`;
+    const label = t(healing ? "GLCC.action.heal" : "GLCC.action.apply", { amount: row.amount, name: row.name });
+    return slot + ib({ action: "apply", key, icon: healing ? "fa-heart" : "fa-heart-crack", label: num(row.amount), title: label, cls: `glcc-ib--amt ${bulk.applyAll ? "" : "glcc-ib--primary"}` });
   }
-  // a check's row: what it was rolled against, and by how much
-  if (card.kind === "check" && card.dc?.shown && Number.isFinite(card.dc.value)) {
-    const margin = card.degree && Number.isFinite(card.roll?.total) ? `<span class="glcc-margin">${signed(card.roll.total - card.dc.value)}</span>` : "";
-    return `<span class="glcc-dc" title="${esc(t(`GLCC.dc.${dcIcon(card.dc) === "fa-shield-halved" ? "ac" : "dc"}`))}">${ico(dcIcon(card.dc))}${card.dc.value}</span>${margin}`;
-  }
-  // a cast's row once the save is in: its Degree and total
-  if (row.save) {
-    return (row.save.degree ? mini(row.save.degree, t, true) : "")
-      + (Number.isFinite(row.save.total) ? `<span class="glcc-saved" title="${esc(t("GLCC.row.saveTotal"))}">${ico("fa-person-running")}<b>${num(row.save.total)}</b></span>` : "");
-  }
-  return "";
+  return slot;
 }
 
-function rowSub(row, card, opts) {
-  if (!card.damage || !row.save) return "";
-  const { t } = opts;
-  return '<span class="glcc-rsub">'
-    + (row.save.degree ? mini(row.save.degree, t) : "")
-    + (Number.isFinite(row.multiplier) && row.save.degree ? `<span class="glcc-mult">${multLabel(row.multiplier)}</span>` : "")
-    + (Number.isFinite(row.save.total) ? `<span class="glcc-saved" title="${esc(t("GLCC.row.saveTotal"))}">${ico("fa-person-running")}${num(row.save.total)}</span>` : "")
-    + "</span>";
+/** One target, one row: medallion on the spine, the name, what it earned, and its presses. */
+function targetRow(row, card, opts, bulk, slot = "") {
+  const state = row.state === "applied" ? " glcc-row--applied" : row.state === "pending" ? " glcc-row--waiting" : "";
+  const sub = rowSub(row, card, opts.t);
+  const side = rowSide(row, card, opts, bulk, slot);
+  return `<div class="glcc-row${state}${row.owned ? " glcc-row--you" : ""}${sub ? " glcc-row--two" : ""}" data-glcc-key="${esc(row.key)}">`
+    + medallion(row.kind, " glcc-medal--row")
+    + `<span class="glcc-rname">${esc(row.name)}</span>${sub}`
+    + (side ? `<span class="glcc-rside">${side}</span>` : "")
+    + "</div>";
 }
 
-function targetRows(card, opts, bulk) {
+function targetRows(card, opts, bulk, soloSlot = "") {
   const rows = card.targets ?? [];
   if (!rows.length) return "";
-  const body = rows.map((row) => {
-    const state = row.state === "applied" ? " glcc-row--applied" : row.state === "pending" ? " glcc-row--waiting" : "";
-    return `<div class="glcc-row${state}${row.owned ? " glcc-row--you" : ""}" data-glcc-key="${esc(row.key)}">`
-      + medallion(row.kind, " glcc-medal--row")
-      + `<span class="glcc-rname">${esc(row.name)}</span>`
-      + eyeBand(row.img, opts, "glcc-rband")
-      + `<span class="glcc-rside">${rowSide(row, card, opts, bulk)}</span>`
-      + rowSub(row, card, opts)
-      + "</div>";
-  }).join("");
-  return `<div class="glcc-rows">${body}</div>`;
+  return `<div class="glcc-rows">${rows.map((row) => targetRow(row, card, opts, bulk, rows.length === 1 ? soloSlot : "")).join("")}</div>`;
 }
 
-/** A spell's rows folded to one line, once its damage is rolled (`opts.tally`). */
-function tally(card, opts) {
+/** This feature's own "all" presses. */
+function bulkPress(card, opts, bulk) {
+  const { t } = opts;
+  const healing = !!card.damage?.healing;
+  let out = "";
+  if (bulk.rollAll) out += ib({ action: "roll-all-saves", icon: "fa-dice-d20", label: t("GLCC.action.all"), title: `${t("GLCC.action.rollAllSaves")} (${bulk.rollable.length})`, cls: card.damage ? "" : "glcc-ib--primary" });
+  if (bulk.applyAll) out += ib({ action: "apply-all", icon: healing ? "fa-heart" : "fa-heart-crack", label: t("GLCC.action.all"), title: `${t("GLCC.action.applyAll")} (${bulk.appliable.length})`, cls: "glcc-ib--primary" });
+  if (bulk.undoAll) out += `<span class="glcc-took" title="${esc(t("GLCC.done.applied", { n: bulk.applied.length }))}">${ico("fa-check-double")}${esc(t("GLCC.done.short"))}</span>` + ib({ action: "undo-all", icon: "fa-rotate-left", label: t("GLCC.action.all"), title: t("GLCC.action.undoAll"), cls: "glcc-ib--quiet" });
+  return out;
+}
+
+/**
+ * Several targets: the zone opens with a line of its own. The count in words on the left (and on a
+ * cast, how the saves fell), the presses that act on all of them on the right.
+ */
+function targetsHead(card, opts, bulk, { folded = false } = {}) {
   const { t } = opts;
   const rows = card.targets ?? [];
-  const count = (pred) => rows.filter(pred).length;
-  const saved = count((r) => r.save?.degree && r.save.degree.rank >= 2);
-  const failed = count((r) => r.save?.degree?.rank === 1);
-  const fumbled = count((r) => r.save?.degree?.rank === 0);
-  const cell = (n, icon, cls, key) => (n ? `<span class="glcc-tally-n${cls}" title="${esc(t(key, { n }))}">${ico(icon)}${n}</span>` : "");
-  return `<button type="button" class="glcc-tally" data-glcc-action="fold" aria-expanded="false">${ico("fa-crosshairs")}<span>${esc(t("GLCC.tally.targets", { n: rows.length }))}</span>`
-    + cell(saved, "fa-shield-check", "", "GLCC.tally.saved")
-    + cell(failed, "fa-shield-slash", " glcc-tally-n--failure", "GLCC.tally.failed")
-    + cell(fumbled, "fa-skull", " glcc-tally-n--fumble", "GLCC.tally.fumbled")
-    + '<i class="glcc-chev fa-sharp fa-solid fa-chevron-down" inert></i></button>';
-}
-
-/** This feature's own full-width presses for the rows, and the done line after them. */
-function bulkActions(card, opts, bulk) {
-  const { t } = opts;
-  let out = "";
-  const main = (action, icon, label, n, key = "") => `<button type="button" class="glcc-btn glcc-btn--primary" data-glcc-action="${action}"${key ? ` data-glcc-key="${esc(key)}"` : ""}>`
-    + `<span class="glcc-plaque">${ico(icon)}</span>${esc(label)}${n ? `<span class="glcc-count">${n}</span>` : ""}</button>`;
-  if (bulk.rollAll) out += main("roll-all-saves", "fa-dice-d20", t("GLCC.action.rollAllSaves"), bulk.rollable.length);
-  else if (bulk.soloRoll) out += main("roll-save", "fa-person-running", t("GLCC.action.rollYourSave"), 0, bulk.rollable[0].key);
-  if (bulk.applyAll) out += main("apply-all", card.damage?.healing ? "fa-heart" : "fa-heart-crack", t("GLCC.action.applyAll"), bulk.appliable.length);
-  if (bulk.undoAll) {
-    out += `<div class="glcc-done">${ico("fa-circle-check")}<span>${esc(t("GLCC.done.applied", { n: bulk.applied.length }))}</span>`
-      + `<button type="button" class="glcc-btn glcc-btn--secondary" data-glcc-action="undo-all">${ico("fa-rotate-left")}${esc(t("GLCC.action.undoAll"))}</button></div>`;
-  }
-  return out;
+  const inner = `${ico("fa-crosshairs")}<b class="glcc-tally-c">${esc(t("GLCC.tally.targets", { n: rows.length }))}</b>`;
+  const title = esc(t("GLCC.tally.targets", { n: rows.length }));
+  const left = folded
+    ? `<button type="button" class="glcc-tally" data-glcc-action="fold" aria-expanded="false" title="${title}" aria-label="${title}">${inner}<i class="glcc-chev fa-sharp fa-solid fa-chevron-down" inert></i></button>`
+    : `<span class="glcc-tally">${inner}</span>`;
+  return `<div class="glcc-tline">${left}${press(SLOT + bulkPress(card, opts, bulk))}</div>`;
 }
 
 function bulkOf(card) {
@@ -425,9 +485,22 @@ function bulkOf(card) {
   };
 }
 
-/* ── the card ──────────────────────────────────────────────────────────────── */
+/* ── merged damage ─────────────────────────────────────────────────────────── */
 
-const SLOT = (name, cls) => `<div class="${cls}" data-glcc-slot="${name}"></div>`;
+/** What a merged card was made of: one quiet line per roll, its Degree in a word, its amount at the end. */
+function mergedSources(card, t) {
+  const list = card.merged?.sources ?? [];
+  return `<ul class="glcc-srcs">${list.map((s) => {
+    const tone = DEGREE_TONE[s.degree?.tone] ?? "success";
+    const word = s.degree ? t(`GLCC.degree.src.${s.degree.key}`) : "";
+    if (s.sealed) return `<li class="glcc-src glcc-src--sealed"><span class="glcc-src-name">${esc(t("GLCC.sealed.label"))}</span></li>`;
+    return `<li class="glcc-src"><span class="glcc-src-name">${esc(s.name)}</span>`
+      + (word ? `<span class="glcc-src-deg glcc-src-deg--${tone}" title="${esc(t(`GLCC.degree.attack.${s.degree.key}`))}">${esc(word)}</span>` : "")
+      + (Number.isFinite(s.total) ? `<b class="glcc-src-n">${num(s.total)}</b>` : "") + "</li>";
+  }).join("")}</ul>`;
+}
+
+/* ── the card ──────────────────────────────────────────────────────────────── */
 
 function toneOf(card) {
   if (card.damage?.healing) return "heal";
@@ -438,38 +511,66 @@ function toneOf(card) {
 function section(card, opts) {
   const { t } = opts;
   const bulk = bulkOf(card);
-  const rows = card.targets?.length ? (opts.tally && card.kind === "cast" ? tally(card, opts) + `<div class="glcc-fold">${targetRows(card, opts, bulk)}</div>` : targetRows(card, opts, bulk)) : "";
-  const own = bulkActions(card, opts, bulk);
-  const slots = `<div class="glcc-actions">${own}${SLOT("primary", "glcc-slot glcc-slot--primary")}${SLOT("secondary", "glcc-slot glcc-slot--secondary")}</div>`;
-  /* PF2e's roll notes (a Strike's critical specialization, Stunning Blows'
-     save, a spell's heightened line): PF2e writes them into the flavor, which
-     lives in the header this card hides, so the takeover moves PF2e's own list
-     here, its inline checks still bound (takeover.mjs fillSlots) */
-  const rules = SLOT("rules", "glcc-rules");
   const dismiss = esc(t("GLCC.action.dismiss"));
   const notes = '<div class="glcc-note glcc-note--error" data-glcc-slot="error" role="alert" hidden>'
     + ico("fa-triangle-exclamation") + "<span data-glcc-error-text></span>"
-    + `<button type="button" class="glcc-sq glcc-sq--quiet glcc-sq--mini" data-glcc-action="dismiss-error" title="${dismiss}" aria-label="${dismiss}">${ico("fa-xmark")}</button></div>`;
+    + `<button type="button" class="glcc-ib glcc-ib--quiet" data-glcc-action="dismiss-error" title="${dismiss}" aria-label="${dismiss}">${ico("fa-xmark")}</button></div>`;
+  const rows = card.targets?.length ?? 0;
+  /* PF2e's roll notes (a Strike's critical specialization, Stunning Blows' save, a spell's
+     heightened line): PF2e writes them into the flavor, which lives in the header this card
+     hides, so the takeover moves PF2e's own list here, its inline checks still bound
+     (takeover.mjs fillSlots) */
+  const rules = '<div class="glcc-rules" data-glcc-slot="rules"></div>';
 
   switch (card.kind) {
     case "check": {
-      const oneLine = !card.degree && !card.targets?.length;
-      const body = oneLine
-        ? checkIdentity(card, t) + `<span class="glcc-unit glcc-unit--bare glcc-unit--inline">${sum(card.roll)}</span>` + foldToggle(card, t) + foldBody(card) + rules
-        : checkIdentity(card, t) + degreeUnit(card, opts) + shiftLine(card, t) + foldBody(card) + rows + rules + slots + notes;
-      return `<section class="glcc-sec${oneLine ? " glcc-sec--line" : ""}"><i class="glcc-sweep"></i>${body}</section>`;
+      if (!card.degree && !rows) {
+        // a roll with no Degree to show (initiative, a check with no DC): one line, as shipped
+        const body = checkIdentity(card, t) + `<span class="glcc-unit glcc-unit--bare glcc-unit--inline"><span class="glcc-eq">${Number.isInteger(card.roll?.natural) ? die(card.roll.natural) : ""}`
+          + (Number.isFinite(card.roll?.modifier) && Number.isInteger(card.roll?.natural) ? `<span class="glcc-mod">${signed(card.roll.modifier)}</span>` : "")
+          // the total on a steel plate: no Degree, so no Degree's colour; the plate's cut is the "="
+          + `<span class="glcc-total glcc-total--plate">${Number.isFinite(card.roll?.total) ? num(card.roll.total) : "?"}</span></span></span>` + foldBody(card) + rules;
+        return `<section class="glcc-sec glcc-sec--line"><i class="glcc-sweep"></i>${body}</section>`;
+      }
+      // one target: PF2e's presses sit on its row. None or several: at the end of the quiet line.
+      const onRow = rows === 1;
+      const body = checkIdentity(card, t) + stamp(card, opts) + (onRow ? "" : pressLine(press(SLOT)))
+        + shiftLine(card, t) + foldBody(card) + targetRows(card, opts, bulk, press(SLOT)) + rules + notes;
+      return `<section class="glcc-sec"><i class="glcc-sweep"></i>${body}</section>`;
     }
     case "damage": {
       const it = card.identity;
-      const kindWord = t(card.damage?.healing ? "GLCC.kind.healing" : "GLCC.kind.damage");
-      const head = artFrame(it, "small", card.damage?.healing ? "fa-heart-pulse" : "fa-burst")
-        + `<div class="glcc-title"><span class="glcc-item">${esc(it?.name || strip(card.title) || kindWord)}</span>${it?.name || card.title ? `<span class="glcc-kind">${esc(kindWord)}</span>` : ""}</div>`;
-      const stripSlot = card.targets?.length ? "" : SLOT("strip", "glcc-strip");
-      return `<section class="glcc-sec">${head}${damageSum(card, opts)}${rows}${stripSlot}${rules}${slots}${notes}</section>`;
+      const healing = !!card.damage?.healing;
+      const kindWord = t(healing ? "GLCC.kind.healing" : "GLCC.kind.damage");
+      const merged = !!card.merged;
+      const said = !!opts.said && !merged;
+      const art = merged ? `<i class="glcc-art glcc-art--glyph glcc-art--small">${ico("fa-merge")}</i>` : artFrame(it, "small", healing ? "fa-heart-pulse" : "fa-burst");
+      // a damage card right under its own Strike or cast says the name once: no title line
+      const head = said ? art
+        : art + `<div class="glcc-title"><span class="glcc-item">${esc(merged ? t("GLCC.merge.title") : (it?.name || strip(card.title) || kindWord))}</span>`
+          + `<span class="glcc-kind">${esc(merged ? t("GLCC.merge.rolls", { n: card.merged.sources.length }) : (it?.name || card.title ? kindWord : ""))}</span>`
+          + (merged && card.canSplit ? ib({ action: "split", icon: "fa-split", title: t("GLCC.merge.split", { n: card.merged.sources.length }), cls: "glcc-ib--quiet glcc-ib--small" }) : "") + "</div>";
+      // Merge hangs from the seam between this roll and the one above: the two totals it would join
+      const offer = card.merge ? esc(t("GLCC.merge.offer", { name: card.merge.name, total: card.merge.total })) : "";
+      const seam = card.merge
+        ? `<button type="button" class="glcc-seam" data-glcc-action="merge" title="${offer}" aria-label="${offer}">`
+          + `${ico("fa-merge")}<b>${num(card.merge.total)} + ${num(card.damage.total)} = ${num(card.merge.total + card.damage.total)}</b></button>`
+        : "";
+      let zone;
+      if (rows === 1) zone = targetRows(card, opts, bulk, SLOT);
+      else if (rows) zone = targetsHead(card, opts, bulk) + targetRows(card, opts, bulk);
+      // no Target Rows: PF2e's own strip applies to whatever is selected, and says so
+      else zone = `<div class="glcc-tline glcc-tline--sel"><span class="glcc-tally" title="${esc(t("GLCC.tally.selected"))}">${ico("fa-crosshairs")}<b class="glcc-tally-c">${esc(t("GLCC.tally.selected"))}</b></span>${press(`${SLOT}<span class="glcc-strip" data-glcc-slot="strip"></span>`)}</div>`;
+      return `<section class="glcc-sec glcc-sec--dmg${said ? " glcc-sec--said" : ""}${seam ? " glcc-sec--mergeto" : ""}">${seam}${head}${damageSum(card, opts)}${merged ? mergedSources(card, t) : ""}${zone}${rules}${notes}</section>`;
     }
     case "cast":
-    case "item":
-      return `<section class="glcc-sec">${itemIdentity(card, t)}${rows}${rules}${slots}${notes}</section>`;
+    case "item": {
+      if (!rows) return `<section class="glcc-sec glcc-sec--id">${itemIdentity(card, t)}${press(SLOT)}${rules}${notes}</section>`;
+      const folded = !!opts.tally;
+      return `<section class="glcc-sec">${itemIdentity(card, t)}${targetsHead(card, opts, bulk, { folded })}`
+        + (folded ? `<div class="glcc-fold">${targetRows(card, opts, bulk)}</div>` : targetRows(card, opts, bulk))
+        + `${rules}${notes}</section>`;
+    }
     default:
       return "";
   }
@@ -483,11 +584,11 @@ const RP_ICON = Object.freeze({ say: "fa-quote-left", do: "fa-hand-fist", think:
  * @param {object} card   `readCard()`'s model (read.mjs)
  * @param {object} [opts]
  * @param {(key: string, data?: object) => string} [opts.t]   localiser for `GLCC.*`
- * @param {boolean} [opts.compact]                            drawn for the compact density (the sheet reads `body.glcc-compact`)
  * @param {Record<string, [string, string]>} [opts.colors]    material → [body, hot] (pf2e-aoe's pairs)
  * @param {Record<string, string>} [opts.eye]                 image url → CSS object-position that frames the eyes
  * @param {{pending?: boolean}} [opts.state]                  pending: the dice have not settled
- * @param {boolean} [opts.tally]                              fold a cast's Target Rows to the one-line tally
+ * @param {boolean} [opts.tally]                              fold a cast's Target Rows behind its "N targets" line
+ * @param {boolean} [opts.said]                               a damage card right under its own Strike or cast
  * @returns {string}
  */
 export function renderCard(card, opts = {}) {
@@ -507,10 +608,9 @@ export function renderCard(card, opts = {}) {
   if (p.sealed) return out + header(card, o) + "</section>";
   out += whisperStrip(card, o) + header(card, o);
   out += section(card, o);
-  // a Roleplay Chat line's mode mark hangs from the root onto the line below it (`.message-content`)
   if (RP_ICON[mode]) out += `<b class="glcc-mode" title="${esc(o.t(`GLCC.rp.${mode}`))}">${ico(RP_ICON[mode])}</b>`;
   return out + "</section>";
 }
 
 /** The parts, for the preview and the check. */
-export const renderParts = Object.freeze({ medallion, die, renderNote });
+export const renderParts = Object.freeze({ medallion, die });

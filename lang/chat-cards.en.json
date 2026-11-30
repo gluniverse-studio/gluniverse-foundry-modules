@@ -12,6 +12,8 @@
   "GLCC.error.noSave": "The save could not be rolled from this card. Roll it from the spell's card.",
   "GLCC.error.tokenGone": "{name} is no longer on this scene.",
   "GLCC.error.notApplied": "Nothing was applied to {name}.",
+  "GLCC.error.notMerged": "These damage rolls can no longer be merged.",
+  "GLCC.error.notSplit": "This damage could not be split back.",
   "GLCC.warn.dorako": "Chat Cards is standing down: Dorako UI is active and styles the chat log itself.",
 
   "GLCC.degree.criticalSuccess": "Critical Success",
@@ -26,6 +28,10 @@
   "GLCC.degree.short.success": "Success",
   "GLCC.degree.short.failure": "Failure",
   "GLCC.degree.short.criticalFailure": "Crit Failure",
+  "GLCC.degree.src.criticalSuccess": "Crit",
+  "GLCC.degree.src.success": "Hit",
+  "GLCC.degree.src.failure": "Miss",
+  "GLCC.degree.src.criticalFailure": "Crit miss",
 
   "GLCC.action.dismiss": "Dismiss",
   "GLCC.action.why": "Show what went into this roll",
@@ -37,6 +43,26 @@
   "GLCC.action.apply": "Apply {amount} to {name}",
   "GLCC.action.heal": "Heal {name} for {amount}",
   "GLCC.action.applyAll": "Apply all",
+  "GLCC.action.all": "ALL",
+
+  "GLCC.press.damage": "Roll damage",
+  "GLCC.press.critical": "Roll critical damage (doubled)",
+  "GLCC.press.healing": "Roll healing",
+  "GLCC.press.template": "Place template",
+  "GLCC.press.templateClear": "Clear placed templates",
+  "GLCC.press.shieldBlock": "Shield Block: toggle before applying",
+  "GLCC.press.use": "Use",
+  "GLCC.press.useMark": "USE",
+  "GLCC.press.spellAttack": "Roll spell attack",
+  "GLCC.press.counteract": "Counteract",
+  "GLCC.press.roll": "Roll",
+  "GLCC.body.more": "Show the full description",
+  "GLCC.body.less": "Show less",
+
+  "GLCC.merge.title": "Combined damage",
+  "GLCC.merge.rolls": "{n} rolls",
+  "GLCC.merge.offer": "Merge with {name} ({total}) into one damage instance",
+  "GLCC.merge.split": "Split back into {n} damage rolls",
 
   "GLCC.rp.say": "Say",
   "GLCC.rp.do": "Do",
@@ -77,6 +103,12 @@
 
   "GLCC.id.rank": "{type} {rank}",
   "GLCC.id.versus": "vs {name}",
+  "GLCC.id.map": "MAP {value}",
+  "GLCC.id.ac": "AC {value}",
+  "GLCC.id.dc": "DC {value}",
+  "GLCC.vs.against": "vs {dc}",
+  "GLCC.vs.beat": "beat {dc} by {margin}",
+  "GLCC.vs.missed": "missed {dc} by {margin}",
 
   "GLCC.check.attack-roll": "Strike",
   "GLCC.check.spell-attack-roll": "Spell attack",
@@ -87,7 +119,6 @@
   "GLCC.check.counteract-check": "Counteract",
   "GLCC.check.check": "Check",
 
-  "GLCC.map": "Multiple attack penalty",
   "GLCC.shift.nat20": "Natural 20",
   "GLCC.shift.nat1": "Natural 1",
   "GLCC.shift.raised": "raised {from} to {to}",
@@ -98,6 +129,10 @@
   "GLCC.damage.persistent": "persistent",
   "GLCC.damage.splash": "splash",
   "GLCC.damage.precision": "precision",
+  "GLCC.damage.doubled": "Critical: doubled",
+  "GLCC.plate.damage": "Damage",
+  "GLCC.plate.critical": "Critical damage: doubled",
+  "GLCC.plate.healing": "Healing",
   "GLCC.damage.type.bludgeoning": "Bludgeoning",
   "GLCC.damage.type.piercing": "Piercing",
   "GLCC.damage.type.slashing": "Slashing",
@@ -115,15 +150,15 @@
   "GLCC.damage.type.spirit": "Spirit",
   "GLCC.damage.type.untyped": "Untyped",
 
-  "GLCC.row.yourSave": "Your save",
   "GLCC.row.save": "Save",
   "GLCC.row.saveTotal": "Save total",
+  "GLCC.row.took": "took {amount}",
+  "GLCC.row.healed": "healed {amount}",
   "GLCC.dc.ac": "Armor Class",
   "GLCC.dc.dc": "Difficulty Class",
 
   "GLCC.tally.targets": "{n} targets",
-  "GLCC.tally.saved": "{n} saved",
-  "GLCC.tally.failed": "{n} failed",
-  "GLCC.tally.fumbled": "{n} critically failed",
-  "GLCC.done.applied": "Applied to {n}"
+  "GLCC.tally.selected": "Selected tokens",
+  "GLCC.done.applied": "Applied to {n}",
+  "GLCC.done.short": "applied"
 }
