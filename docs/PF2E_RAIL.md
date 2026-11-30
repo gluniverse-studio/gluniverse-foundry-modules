@@ -201,7 +201,7 @@ No press opens a dialog of the HUD's own, with one exception: Treat Wounds
 | Blast step / damage | `ElementalBlast#attack({ element, damageType, melee, mapIncreases })` / `#damage` |
 | Skill action (sheet, deck) | `game.pf2e.actions.get(slug).use({ actors, statistic, multipleAttackPenalty, event })` — `statistic` is the sheet row the press stands in, `multipleAttackPenalty` the MAP step pressed (the action's name rolls at the turn's own step), else PF2e's legacy function of that name; Earn Income → `game.pf2e.actions.earnIncome(actor)` |
 | Spell card | `entry.cast(spell, { rank, slotId })` |
-| Action / feat (peek Use) | `game.pf2e.rollItemMacro(uuid, event)` — PF2e spends the frequency and applies the self-effect |
+| Action / feat (peek Use) | `game.pf2e.rollItemMacro(uuid, event)` — PF2e spends the frequency and applies the self-effect (a turn or round frequency only in an encounter, below) |
 | Post (peek) | `item.toMessage` / `spell.toMessage` |
 | Toggle / stance | `actor.toggleRollOption(domain, option, itemId, value)` |
 | Raise | `game.pf2e.actions.raiseAShield({ actors, event })` |
@@ -216,6 +216,16 @@ No press opens a dialog of the HUD's own, with one exception: Treat Wounds
 | Exploration activity | `actor.update({ "system.exploration": [id] })` (one at a time); a standard one the character lacks is first `actor.createEmbeddedDocuments("Item", [game.items.fromCompendium(doc)])` from `pf2e.actionspf2e` |
 | Seat | GM: control that PC's token; player: open the sheet they can observe |
 | Foe | control that token |
+
+**Rounds are counted only in an encounter** (`core/pf2e-frequency.mjs`).
+A turn or round frequency (Shift Immanence, Flurry of Blows, any "once per
+round" action) is read full while the character is not a combatant of a
+started encounter, and a use there spends nothing: `installFrequencyHold`
+takes the drop PF2e writes out of the update on `preUpdateItem`, whichever
+road made it (the rail, the sheet, a macro), so a use out of a fight never
+leaves it spent for the next one. In an encounter PF2e counts and refills it as ever. Longer
+frequencies (a minute, an hour, a day) are real out of combat and are never
+touched. `tests/pf2e-frequency.test.mjs` pins it.
 
 `presses.mjs` lists every `data-*` handle and `data-act` the view draws; the
 check refuses one without a handler, and every finder slug PF2e's bundle does
@@ -943,7 +953,7 @@ PF2e's answer morphs the silhouette from the socket to the tip (`SHIFT`, the
 forge's light on its front). The stage's hover has the whole form (damage,
 group, reach, traits, what a shift does). The divine spark moves on the
 gauge: a press on another ikon presents (corner ticks close on it), PF2e's
-answer (Shift Immanence, once a round in an encounter) carries the spark
+answer (Shift Immanence, once a round in an encounter, free out of one) carries the spark
 across and seats it (`SEAT`), and the immanence card (`CARD`, under two
 seconds) slides up out of the gauge, placed clear of the party's seats and
 the turn bar. A transcendence (`TRANSCEND`) sends a column of the soul's

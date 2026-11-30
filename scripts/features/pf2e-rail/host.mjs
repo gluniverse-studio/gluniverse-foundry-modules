@@ -72,6 +72,7 @@ import { aimed, chamberOf, formsOf } from "./kits/read.mjs";
 import { medicOf, nextRank } from "./medic.mjs";
 import { actionMod, battleMedicine, medicineOwner, patientFace, treatWounds } from "./medicine.mjs";
 import { bmState, featMatches } from "../../core/pf2e-medicine.mjs";
+import { actorInCombat } from "../../core/pf2e-frequency.mjs";
 
 /** PF2e Ranged Combat is running and offers its Reload action. */
 const rangedCombat = () => !!(game.modules.get("pf2e-ranged-combat")?.active && typeof game.pf2eRangedCombat?.reload === "function");
@@ -550,7 +551,7 @@ export class RailHost {
     const current = cb ? (veiled ? t("GLRAIL.turnbar.someone") : nameFor(cb.token, cb.actor) || t("GLRAIL.skill.target")) : "";
     this.combatNow = combat ?? null;
     return readPlayer({
-      ...this.common(), actor, token, readonly: !actor.isOwner, mode: combat ? "encounter" : "exploration",
+      ...this.common(), actor, token, readonly: !actor.isOwner, mode: combat ? "encounter" : "exploration", inCombat: actorInCombat(actor),
       turn: combat ? { mine, next, current, round: combat.round } : null, econ: turn.economy(base), map: mine ? turn.map : 0,
       formulas: data.formulas, blasts: data.blasts, spells: data.spells, rank: v.rank, tab: v.tab,
       target, know, truth, ...this.seatsWithPresence(actor, combat), pins: this.pinsOf(actor),

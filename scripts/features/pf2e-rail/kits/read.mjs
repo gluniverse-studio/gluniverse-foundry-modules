@@ -36,6 +36,7 @@
 
 import { SUITE_ID as SUITE } from "../../../core/const.mjs";
 import { actionText, ikonText } from "./text.mjs";
+import { freqLeft } from "../../../core/pf2e-frequency.mjs";
 export { SUITE };
 /** The flag a weapon's captured forms live in, and its current form. */
 export const FORMS_FLAG = "ph.forms";
@@ -89,9 +90,12 @@ export const costOf = (item) => {
   if (type === "action") return num(item.system?.actions?.value, 1);
   return null;
 };
+/* a turn or round frequency is full out of combat (core/pf2e-frequency.mjs);
+   kitOf sets FIGHT from its ctx, as it sets L */
+let FIGHT = true;
 const freqOf = (item) => {
   const f = item?.system?.frequency;
-  return f && num(f.max) ? { left: num(f.value, num(f.max)), max: num(f.max), per: String(f.per ?? "") } : null;
+  return f && num(f.max) ? { left: freqLeft(f, FIGHT) ?? num(f.max), max: num(f.max), per: String(f.per ?? "") } : null;
 };
 const effectFrom = (actor, item) => {
   const uuid = item?.system?.selfEffect?.uuid;
@@ -452,6 +456,7 @@ export const KIT_IDS = Object.freeze(KITS.map(([k]) => k));
 export function kitOf(actor, ctx = {}) {
   if (actor?.type !== "character") return null;
   L = typeof ctx.loc === "function" ? ctx.loc : (x) => x;
+  FIGHT = ctx.inCombat !== false;
   for (const [, read] of KITS) {
     const m = read(actor, ctx);
     if (!m) continue;

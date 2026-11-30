@@ -39,6 +39,7 @@ import { MONK, STUN_WATCH } from "./monk.mjs";
 import { SHIFT } from "./shift.mjs";
 import { SEAT, TRANSCEND } from "./spark.mjs";
 import { turnKey } from "../turn.mjs";
+import { actorInCombat } from "../../../core/pf2e-frequency.mjs";
 import { seesTruth } from "../../pf2e-odds/view.mjs";
 import { cardModel } from "./card.mjs";
 import { costGlyph } from "../icons.mjs";
@@ -708,7 +709,8 @@ export async function kitPress(host, verb, button, event) {
     /* the list chose; the move plays on the gauge, the instrument */
     if (host.sparkOpen) host.closeKit();
     const shift = loose ? null : actor.items.get(k.shift?.id);
-    const spent = !!shift && !!game.combat?.started && (shift.system?.frequency?.value ?? 1) <= 0;
+    /* spent only in an encounter: out of combat there are no rounds */
+    const spent = !!shift && actorInCombat(actor) && (shift.system?.frequency?.value ?? 1) <= 0;
     /* the press PRESENTS: the ticks close on the target, nothing moves yet */
     const mv = host.sparkMove = { stage: "present", to: a, free: loose };
     D.sparkStage(host.root, "present", { to: a, free: loose });
