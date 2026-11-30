@@ -166,11 +166,14 @@ export function installTreatHold() {
   Hooks.on("preCreateChatMessage", (doc, data, options, userId) => {
     try {
       if (options?.[TREAT_HELD] || (userId && userId !== globalThis.game?.user?.id)) return true;
+      /* no dice board, nothing to wait for */
+      if (typeof globalThis.game?.dice3d?.waitFor3DAnimationByMessageID !== "function") return true;
       const source = typeof doc?.toObject === "function" ? doc.toObject() : { ...data };
       const id = treatFollowupOf(source);
       if (!id || !globalThis.game?.messages?.get?.(id)) return true;
       delete source._id;
-      afterTreatCheck(id, () => globalThis.ChatMessage?.implementation?.create?.(source, { ...options, [TREAT_HELD]: true }))
+      /* a check deleted meanwhile (PF2e's reroll clears its follow-ups) takes its follow-up with it */
+      afterTreatCheck(id, () => (globalThis.game?.messages?.get?.(id) ? globalThis.ChatMessage?.implementation?.create?.(source, { ...options, [TREAT_HELD]: true }) : null))
         .catch((error) => warn("PF2e Treat Wounds: a held healing roll could not be posted", error));
       return false;
     } catch (error) {

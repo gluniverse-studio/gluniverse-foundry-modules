@@ -506,6 +506,17 @@ test("a Treat Wounds healing roll waits for the check's dice, then posts once, i
     land();
     await new Promise((r) => setTimeout(r, 10));
     assert.deepEqual(posts.map((x) => [x.data.flavor ?? null, x.options[seam.TREAT_HELD], x.data._id]), [[null, true, undefined], ["risky", true, undefined]], "both post once the dice land, in PF2e's order, as new messages");
+    /* a reroll deletes the check (and PF2e its follow-ups) while one still waits: it never posts */
+    let land2;
+    game.dice3d = { waitFor3DAnimationByMessageID: () => new Promise((r) => { land2 = r; }) };
+    assert.equal(hold(heal, healData, {}, game.user.id), false);
+    game.messages.get = () => null;
+    await new Promise((r) => setTimeout(r, 10));
+    land2();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(posts.length, 2, "a follow-up of a deleted check is dropped");
+    delete game.dice3d;
+    assert.equal(hold(heal, healData, {}, game.user.id), true, "with no dice board there is nothing to wait for");
     assert.equal(seam.treatFollowupOf({ flags: { pf2e: { origin: { messageId: checkId }, context: { options: ["action:demoralize"] } } }, rolls: [JSON.stringify({ class: "DamageRoll" })] }), null, "only Treat Wounds' follow-ups are held");
   } finally {
     game.messages.get = prevGet;

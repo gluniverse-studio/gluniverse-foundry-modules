@@ -639,6 +639,9 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
     eq(heal.title, "Treat Wounds", `the healing is named for the action (${who})`);
     eq(readCard(TW.check, { viewer, users }).kind, "check", `the Treat Wounds check itself stays a check (${who})`);
   }
+  const risky = structuredClone(TW.heal);
+  risky.flavor = "<strong>Risky Surgery</strong>";
+  eq(readCard(risky, { viewer: VIEW.gm, users }).title, "Risky Surgery", "Risky Surgery's damage keeps PF2e's own label");
   const crit = structuredClone(TW.heal);
   crit.flags.pf2e.context.outcome = "criticalSuccess";
   ok(readCard(crit, { viewer: VIEW.gm, users }).damage?.critical === false, "the check's critical success does not paint its healing as a doubled critical");

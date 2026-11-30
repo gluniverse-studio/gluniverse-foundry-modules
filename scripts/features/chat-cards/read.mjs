@@ -343,8 +343,12 @@ export function readCard(message, env = {}) {
   }
 
   if (kind === "damage") {
-    // the healing under a Treat Wounds check is named for the action, not "Treat Wounds (Medicine Check)"
-    if (borrowedContext(message, context) && card.heading?.name) card.title = card.heading.name;
+    // a roll under a Treat Wounds check is named by its own flavour ("Healing Roll: Treat Wounds",
+    // "Risky Surgery"), else for the action, never "Treat Wounds (Medicine Check)"
+    if (borrowedContext(message, context)) {
+      const own = textOf(/<strong[^>]*>([\s\S]*?)<\/strong>/i.exec(String(message.flavor ?? ""))?.[1]).replace(/^[^:]*:\s*/, "");
+      if (own || card.heading?.name) card.title = own || card.heading.name;
+    }
     const dmg = readDamage((message.rolls ?? [])[0]);
     if (dmg) {
       const open = !!viewer.truth || dmg.breakdown;
