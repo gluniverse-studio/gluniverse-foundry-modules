@@ -130,5 +130,30 @@ export function readDamage(raw) {
   };
 }
 
+const unescape = (s) => s.replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+/**
+ * What raised or lowered a check's Degree past the dice, as PF2e names it: the `data-tooltip` of
+ * the `adjusted` span in the flavor's result line (`<div class="result degree-of-success">Result:
+ * <span class="unadjusted">Success</span> <span class="criticalSuccess adjusted"
+ * data-tooltip="Confident Evasion">…`). PF2e stores no label anywhere else. It is a rule
+ * element's label (an item's name) or an i18n key (incapacitation: `PF2E.TraitIncapacitation`).
+ * The DC line can carry an `adjusted` span too (its circumstances), so only the result line is read.
+ */
+export function adjustmentLabel(flavor) {
+  const html = String(flavor ?? "");
+  const at = html.search(/class="[^"]*\bdegree-of-success\b/);
+  if (at < 0) return null;
+  const end = html.indexOf("</div>", at);
+  const line = html.slice(at, end < 0 ? undefined : end);
+  for (const [, attrs] of line.matchAll(/<span\b([^>]*)>/g)) {
+    const cls = /\bclass="([^"]*)"/.exec(attrs)?.[1] ?? "";
+    if (!cls.split(/\s+/).includes("adjusted")) continue;
+    const tip = /\bdata-tooltip="([^"]*)"/.exec(attrs)?.[1];
+    return tip ? unescape(tip).trim() || null : null;
+  }
+  return null;
+}
+
 /** The roll's class as stored ("CheckRoll", "DamageRoll", "Roll" …). */
 export const rollClass = (raw) => asRoll(raw)?.class ?? null;

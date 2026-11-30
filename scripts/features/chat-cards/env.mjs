@@ -17,6 +17,7 @@ import { iwrHint } from "./iwr.mjs";
 import { toolbeltSaves } from "./toolbelt.mjs";
 import { saveSpecOf } from "./groups.mjs";
 import { TOOLBELT_ID } from "./merge.mjs";
+import { saveFacts } from "./read.mjs";
 import { Suite } from "../../core/registry.mjs";
 import { get as dexSetting, knownSections, partyMode } from "../pf2e-creaturedex/store.mjs";
 import { dexKey } from "../pf2e-creaturedex/identity.mjs";
@@ -219,8 +220,8 @@ export function targetsFor(message, viewer, { linked = null, applied = {}, toolb
     const tbSave = toolbelt?.saves?.[tokenDoc.id] ?? null;
     if (save) {
       const msg = game.messages?.get(save.message);
-      const roll = msg?.rolls?.[0];
-      row.save = { outcome: save.outcome, total: Number.isFinite(roll?.total) ? roll.total : null };
+      // the summary's outcome (the latest reroll's), and what moved it from the message
+      row.save = msg ? { ...saveFacts(msg), outcome: save.outcome } : { outcome: save.outcome, total: null };
     } else if (tbSave) {
       // a save Toolbelt rolled privately is the GM's and its owner's; anyone else sees only that it was rolled
       const open = !tbSave.private || viewer.truth || !!tokenDoc.actor?.isOwner;

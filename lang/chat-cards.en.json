@@ -124,6 +124,8 @@
   "GLCC.shift.nat1": "Natural 1",
   "GLCC.shift.raised": "raised {from} to {to}",
   "GLCC.shift.lowered": "lowered {from} to {to}",
+  "GLCC.shift.adjusted": "Adjusted",
+  "GLCC.shift.was": "{cause} · was {from}",
 
   "GLCC.kind.damage": "Damage",
   "GLCC.kind.healing": "Healing",

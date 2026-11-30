@@ -20,8 +20,8 @@
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { readCheck, readDamage, flavorParts } from "../scripts/features/chat-cards/rolls.mjs";
-import { borrowedContext, headingOf, readCard, rowAmount } from "../scripts/features/chat-cards/read.mjs";
+import { adjustmentLabel, readCheck, readDamage, flavorParts } from "../scripts/features/chat-cards/rolls.mjs";
+import { borrowedContext, degreeSteps, headingOf, readCard, rowAmount, saveFacts } from "../scripts/features/chat-cards/read.mjs";
 import { areaLinks, summarize, turnGroups } from "../scripts/features/chat-cards/groups.mjs";
 import { BASIC_SAVE_MULTIPLIER, DAMAGE_TYPES, DEGREES, FLAGS, PREFIX, SETTINGS, ownFlag } from "../scripts/features/chat-cards/constants.mjs";
 import { DAMAGE_ONLY_COLORS, MATERIAL_COLORS } from "../scripts/features/pf2e-aoe/render/look.mjs";
@@ -91,7 +91,8 @@ for (const m of GM.messages) {
       ok(card.roll?.natural == null && card.roll?.modifier == null && card.fold.modifiers.length === 0,
         `${where}: a hidden breakdown hides the natural and the modifiers (total minus natural is the modifier)`);
     }
-    if (card.shift) ok(card.degree != null && card.roll?.natural != null, `${where}: a shift line needs the Degree and the natural shown`);
+    if (card.shifts?.length) ok(card.degree != null, `${where}: a shift line needs the Degree shown`);
+    if (card.shifts?.some((x) => x.cause === "natural")) ok(card.roll?.natural != null, `${where}: a natural's shift line needs the natural shown`);
   }
 }
 
@@ -124,7 +125,7 @@ for (const m of GM.messages) {
   const shifted = readCard({ ...byId(GM, "fivjUpIuWbv2596R"), rolls: [JSON.stringify({ ...JSON.parse(byId(GM, "fivjUpIuWbv2596R").rolls[0]),
     total: 21, terms: [{ class: "Die", faces: 20, results: [{ result: 20, active: true }] }, { class: "NumericTerm", number: 1 }] })] },
   { viewer: VIEW.gm, users });
-  eq(shifted.shift, { from: "success", to: "criticalSuccess", natural: 20 }, "a natural 20 that raised a Hit is named");
+  eq(shifted.shifts, [{ cause: "natural", from: "success", to: "criticalSuccess", up: true, natural: 20 }], "a natural 20 that raised a Hit is named");
 }
 
 /* ── Target Rows and basic saves ──────────────────────────────────────── */
@@ -501,6 +502,39 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   ok(/truth: !!env\.viewer\?\.truth/.test(read("scripts/features/chat-cards/host.mjs")), "the host hands the takeover the viewer's truth");
   ok(/const rules = '<div class="glcc-rules" data-glcc-slot="rules"><\/div>';/.test(ren) && (ren.match(/\$\{rules\}|\+ rules\b/g) ?? []).length === 5, "a check (in both its layouts), a damage card and an item card (with and without rows) each carry the notes' slot");
   ok(/li\.chat-message\.glcc-msg > \.message-header \{ display: none; \}/.test(css) && /\.glcc-rules:empty \{ display: none; \}/.test(css) && /\.glcc-rules a:is\(\.inline-check, \.inline-roll\)/.test(css), "the header stays hidden, an empty notes slot takes no room, and an inline check in a note is a press in the card's look");
+
+  /* The body's GM-only marks (a description the GM set "GM only" in PF2e's editor, a hidden DC in
+     one) follow the notes' rule: PF2e removes them for a non-GM only, so the stream login would show
+     a GM-only Breath Weapon. Driven through fillSlots on a stub card body. */
+  const bodyFor = (truth) => {
+    const doc = { createElement: () => { const n = { className: "", innerHTML: "", text: "", append: (s) => { n.text += s; } }; return n; } };
+    const node = (name, tagName, { gm = false, parentGM = false, first = null } = {}) => {
+      const x = { name, tagName, gone: false, classes: [], tags: [], dataset: gm ? { visibility: "gm" } : {}, ownerDocument: doc, firstElementChild: first,
+        parentElement: { closest: () => (parentGM ? {} : null) }, classList: { add: (c) => x.classes.push(c) },
+        remove: () => { x.gone = true; }, prepend: (n) => x.tags.push(n), matches: () => gm,
+        querySelector: (sel) => (sel === ".glcc-tag" ? [x, first].filter(Boolean).flatMap((y) => y.tags).find((n) => n.className === "glcc-tag") ?? null : null) };
+      return x;
+    };
+    const p = node("p", "P");
+    const block = node("block", "DIV", { gm: true, first: p });
+    const dc = node("dc", "SPAN", { gm: true });
+    const inner = node("inner", "SPAN", { gm: true, parentGM: true });
+    const gms = [block, dc, inner];
+    const bodyClasses = [];
+    const body = { textContent: "", querySelector: () => null, classList: { add: (c) => bodyClasses.push(c) },
+      querySelectorAll: (sel) => (sel === '[data-visibility="gm"]' ? gms.filter((x) => !x.gone) : []) };
+    const content = { querySelectorAll: (sel) => (sel === ".card-content" ? [body] : []), querySelector: () => null, append: () => {}, classList: { add: () => {} } };
+    const li = { querySelector: (sel) => (sel === ".message-content" ? content : null), ownerDocument: doc };
+    fillSlots(li, { querySelector: () => null }, {}, { truth, t: (k) => `[${k}]` });
+    return { kept: gms.filter((x) => !x.gone).map((x) => x.name).join(","), block: block.classes.join(" "), tag: p.tags.map((n) => n.text).join("|"), dcTagged: dc.classes.length + dc.tags.length + inner.classes.length, emptied: bodyClasses.includes("glcc-emptied") };
+  };
+  eq([bodyFor(false).kept, bodyFor(false).emptied], ["", true], "a GM-only description never reaches the card of a viewer short of the truth (the stream login), and the body it empties takes no room");
+  eq(bodyFor(true), { kept: "block,dc,inner", block: "glcc-gm-block", tag: "[GLCC.gmOnlyNote]", dcTagged: 0, emptied: false },
+    "the truth keeps a GM-only description, set off as a block with the GM tag leading its first line; an inline mark and a nested one are not tagged");
+  ok(/\.card-content \.glcc-gm-block \{[^}]*display: block;[^}]*line-height: inherit;[^}]*box-shadow: inset 2px 0 0 var\(--glcc-amber\)/.test(css),
+    "a GM-only body block is full width at the body's line height (PF2e's 1em let the fold show a third line) with the amber spine");
+  ok(/\.glcc-clamped:not\(\.glcc-unclamped\) \.card-content:has\(> \.glcc-gm-block:first-child\) \{ max-height: calc\(2lh \+ 1px \+ var\(--glcc-gm-pad\)\); \}/.test(css),
+    "a description that opens on a GM-only block folds on the same two lines, below its inset");
 }
 
 /* ── weakness, resistance and immunity on a Target Row (iwr.mjs) ─────────────
@@ -631,6 +665,46 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   ok(/rollThroughToolbelt\(message, \[tok\]\)/.test(host) && /named\.length === 1/.test(host), "with no card to roll from, a Toolbelt row is pressed only when exactly one row prints that name");
   ok(/li\.chat-message\.glcc-msg:has\(\.glcc-rows\) \.message-content \.pf2e-toolbelt-target-targetRows \{ display: none; \}/.test(css), "Toolbelt's own target rows stand down where a card draws Target Rows");
   ok(!/spell's card/.test(read("lang/chat-cards.en.json")), "the no-save message does not send a player to a spell card that may not exist");
+}
+
+/* ── A Degree an ability moved: Evasion, Juggernaut, incapacitation (live capture) ── */
+
+{
+  const ADJ = JSON.parse(read("tools/fixtures/chat-cards/pf2e-8.7.2-adjusted.json"));
+  const save = ADJ.messages.find((m) => m.speaker.alias === "Merisiel");
+  const plain = ADJ.messages.find((m) => m.speaker.alias === "Kyra");
+  const ctx = save.flags.pf2e.context;
+  eq([ctx.type, ctx.unadjustedOutcome, ctx.outcome], ["saving-throw", "success", "criticalSuccess"],
+    "the capture is a Success PF2e raised to a Critical Success (unadjustedOutcome beside outcome)");
+  eq(adjustmentLabel(save.flavor), "Confident Evasion", "the adjustment is named from the result line's tooltip, as PF2e drew it");
+  eq(adjustmentLabel('<div class="target-dc"><span class="adjusted increase" data-tooltip="Cover: +2">DC 22</span></div><div class="result degree-of-success">Result: <span class="success">Success</span></div>'), null,
+    "the DC line's own adjusted span (circumstances) is not an adjustment of the Degree");
+  eq(adjustmentLabel('<div class="result degree-of-success"><span data-tooltip="PF2E.TraitIncapacitation" class="adjusted criticalSuccess">x</span></div>'), "PF2E.TraitIncapacitation",
+    "attribute order does not matter; an i18n key is kept for the renderer to localize");
+  const gm = readCard(save, { viewer: VIEW.gm, users });
+  eq(gm.shifts, [{ cause: "adjust", from: "success", to: "criticalSuccess", up: true, label: "Confident Evasion" }], "the save card names what raised it");
+  ok(/Confident Evasion/.test(renderCard(gm)) && /raised/.test(renderCard(gm, { t: (k, d) => k === "GLCC.shift.raised" ? `raised ${d.from} to ${d.to}` : k })),
+    "the save card draws the raise in words");
+  eq(readCard(plain, { viewer: VIEW.gm, users }).shifts, [], "a save nothing moved draws no shift line");
+  eq(readCard(save, { viewer: VIEW.playerNoResults, users }).shifts, [], "no shift line where the Degree is not shown (a player without \"show results\")");
+  eq(degreeSteps({ outcome: "criticalSuccess", unadjusted: "success", total: 21, natural: 20, dc: 25, naturalShown: true, label: "Evasion" }).map((x) => [x.cause, x.from, x.to]),
+    [["natural", "failure", "success"], ["adjust", "success", "criticalSuccess"]], "a natural 20 and Evasion are two steps, in PF2e's order");
+  eq(degreeSteps({ outcome: "criticalSuccess", unadjusted: "success", total: 21, natural: 20, dc: 25, naturalShown: false }).map((x) => x.cause), ["adjust"],
+    "a natural's step needs the natural shown");
+  ok(degreeSteps({ outcome: "failure", unadjusted: "success", label: "PF2E.TraitIncapacitation" })[0]?.up === false, "a lowered Degree reads as lowered");
+  // the row on the damage card: the Degree it was, struck, the cause on hover
+  const facts = saveFacts(save);
+  eq([facts.outcome, facts.unadjusted, facts.label, facts.dc], ["criticalSuccess", "success", "Confident Evasion", 30], "saveFacts reads a save message for its row");
+  const damage = ADJ.messages.find((m) => m.flags.pf2e?.context?.type === "damage-roll");
+  const rowCard = readCard(damage, { viewer: VIEW.gm, users, basic: true, targets: [{ key: "a", name: "Merisiel", save: facts }, { key: "b", name: "Kyra", save: saveFacts(plain) }] });
+  eq(rowCard.targets.map((r) => r.save.shifts.length), [1, 0], "the raised row carries its step, the plain one none");
+  const tw = (k, d = {}) => (k === "GLCC.shift.was" ? `${d.cause} · was ${d.from}` : k);
+  const rowHtml = renderCard(rowCard, { t: tw });
+  ok(/class="glcc-rwas glcc-rwas--up" title="Confident Evasion: GLCC\.shift\.raised">.*?<b>Confident Evasion<\/b> · was <s>GLCC\.degree\.short\.success<\/s>/.test(rowHtml)
+    && (rowHtml.match(/class="glcc-rwas /g) ?? []).length === 1 && /"GLCC\.shift\.was"/.test(read("lang/chat-cards.en.json")),
+    "the raised row names its cause and strikes the Degree it was, on a line of its own; the other row has none");
+  eq(readCard(damage, { viewer: VIEW.playerNoResults, users, basic: true, targets: [{ key: "a", name: "Merisiel", save: facts }] }).targets[0].save.shifts, [],
+    "a player who may not see the row's Degree is not told what moved it");
 }
 
 /* ── Treat Wounds: the healing PF2e posts from a check, with the check's flags copied on ── */

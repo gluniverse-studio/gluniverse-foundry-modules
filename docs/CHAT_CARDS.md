@@ -30,8 +30,13 @@ Hit, Miss, Critical Miss). A damage total stands on paper at face value, gold wh
 it, green when it heals, on a plate as tall as the stamp with its first type chip nested on the cut
 ("15 / Slashing"). A roll with no Degree (initiative, a check against no DC) is one line, its total
 on steel. Green is for healing only. The natural d20 (gold on a 20, red on a 1) and the modifier sit
-quietly at the end of the stamp's line and open the modifiers behind them. When a natural shifts the
-Degree a line says so ("Natural 20 · Hit raised to Critical Hit").
+quietly at the end of the stamp's line and open the modifiers behind them. When something moved the
+Degree past the total against the DC, a line per step says what and from what, in PF2e's order: a
+natural ("Natural 20 · raised Hit to Critical Hit") and then PF2e's degree adjustment, an ability
+such as Evasion or Juggernaut, or incapacitation ("Confident Evasion · raised Success to Critical
+Success"). PF2e stores the adjustment as `unadjustedOutcome` beside the outcome and names it only in
+its result line's tooltip (`adjustmentLabel`); `degreeSteps` in `read.mjs` is the one reading of
+both. The lines follow the Degree's visibility, and a natural's needs the natural shown.
 
 **Identity.** The speaker's eye band (the Cutline's framing) and a disposition medallion (friendly
 star, hostile chevron, neutral diamond, boss crown, secret `?`); the item, spell or feat's own art
@@ -56,7 +61,8 @@ Damage and Place template on its targets line; an item's Use beside its name.
 **Target Rows.** On a Strike, a spell attack, a spell cast and their damage cards, one row per
 target the creator had (`cc.targets`), plus every creature whose save links to the cast. Under the
 name, what happened to it in words: "beat AC 16 by 18" on a Strike, the save's Degree, total and
-multiplier on an area (basic saves: ×0, ×½, ×1, ×2). Apply carries its amount ("♥ 15"). A row the
+multiplier on an area (basic saves: ×0, ×½, ×1, ×2). A save something moved says so under it, on a
+quiet line of its own: "⇈ Confident Evasion · was ~~Success~~", every step on hover. Apply carries its amount ("♥ 15"). A row the
 viewer may act on carries Roll save; the GM also gets Roll all saves and Apply all, and Undo per row
 ("took 11") and Undo all once applied. Several targets open with a "N targets" line. Once a cast's
 damage is rolled its rows fold behind that line and the damage card holds them. A damage card with
@@ -146,6 +152,12 @@ and says so: the GM tag in words on its own line, an amber spine and a dashed am
 card's ink. PF2e grounds every `[data-visibility="gm"]` mark in its light theme's `#e8e8ef`, which
 under the card's pale type is unreadable, so the card restyles them all (a hidden DC too).
 `venom=1&theme=light` on the preview shows it.
+The body follows the same rule. A description the GM set "GM only" in PF2e's editor (a homebrew
+creature's Breath Weapon) is removed unless the viewer sees the truth, since PF2e removes it only for
+a non-GM and the stream login holds GM rights; for the truth it is a set-off block with the amber spine,
+the GM tag leading its first line, at the body's own line height (PF2e's `inline-block` at `1em`
+pressed the text against the rim and let the fold show a third line). The fold is stated in lines
+(`2lh`), never pixels, and a template link ("40-foot cone") is a chip like the other inline links.
 
 **Flags** are written on the creator's own message at creation: `cc.targets` (PF2e keeps only one
 target) and `cc.turn` (when an encounter has started); a message that already carries them (a
@@ -214,6 +226,12 @@ press, on the log as it is then.
 - **The beat that shows its answer early.** While the dice roll, the stamp is a hatched ghost and
   nothing else that tells the result shows: not the die, not "beat AC 16 by 18", not which damage
   press the Degree lit.
+- **A GM-only body reaching the stream.** PF2e strips `[data-visibility="gm"]` only for a non-GM, after
+  the render hook, so a GM-only description drawn as it arrives is on the stream login's screen. The
+  takeover removes the body's GM marks (and the notes') unless the viewer sees the truth.
+- **A natural's line that names the adjusted Degree.** A natural 20 under Evasion moved the Degree
+  twice; read against the final outcome it says "Natural 20 raised Failure to Critical Success".
+  `degreeSteps` reads the natural against `unadjustedOutcome` and the adjustment as its own step.
 - **A press with no handler** does nothing. Every `data-glcc-action` the renderer draws has a branch
   in the host's click handler; the description fold binds its own (it sits outside the card root).
   The check walks both.
@@ -231,7 +249,8 @@ node tools/chat-cards-check.mjs
 Zero problems required. It drives the reader, privacy for the GM, the stream login and a player,
 the rows and their amounts, Turn Groups and area links on 42 messages captured from a live PF2e
 8.7.2 world (`tools/fixtures/chat-cards/`), plus a captured live Apply all and Undo all
-(`pf2e-8.7.2-applied.json`), the flag shapes, the headings and PF2e's bundle seams. It merges
+(`pf2e-8.7.2-applied.json`), a Breath Weapon whose Reflex save Confident Evasion raised
+(`pf2e-8.7.2-adjusted.json`), the flag shapes, the headings and PF2e's bundle seams. It merges
 Valeros's two captured damage rolls and splits them back, reads a Toolbelt merge, and pins the
 plates, every press's handler and every `GLCC.*` key the markup uses.
 

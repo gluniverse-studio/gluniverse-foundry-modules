@@ -307,13 +307,36 @@ function foldBody(card) {
     + "</div>";
 }
 
+/** PF2e's own label for what adjusted a Degree: an ability's name, or an i18n key (incapacitation). */
+const causeOf = (step, t) => step.cause === "natural"
+  ? t(step.natural === 20 ? "GLCC.shift.nat20" : "GLCC.shift.nat1")
+  : (step.label ? (/^[A-Z0-9]+(\.[A-Za-z0-9-]+)+$/.test(step.label) ? t(step.label) : step.label) : t("GLCC.shift.adjusted"));
+
+/** One step in words: "raised Success to Critical Success". `kind` picks the degree words. */
+const stepWords = (step, t, kind = "") => t(step.up ? "GLCC.shift.raised" : "GLCC.shift.lowered",
+  { from: t(`GLCC.degree.${kind}${step.from}`), to: t(`GLCC.degree.${kind}${step.to}`) });
+
+/** What moved the Degree, one line a step: the cause in the Degree's tone, then what it moved. */
 function shiftLine(card, t) {
-  const s = card.shift;
-  if (!s) return "";
-  const up = s.natural === 20;
-  const words = (k) => t(`GLCC.degree.${card.attack ? "attack." : ""}${k}`);
-  return `<div class="glcc-shift">${ico(up ? "fa-angles-up" : "fa-angles-down")}${esc(t(up ? "GLCC.shift.nat20" : "GLCC.shift.nat1"))}`
-    + `<span>${esc(t(up ? "GLCC.shift.raised" : "GLCC.shift.lowered", { from: words(s.from), to: words(s.to) }))}</span></div>`;
+  const steps = card.shifts ?? [];
+  if (!steps.length) return "";
+  const kind = card.attack ? "attack." : "";
+  return steps.map((s) => `<div class="glcc-shift glcc-shift--${s.cause}">${ico(s.up ? "fa-angles-up" : "fa-angles-down")}${esc(causeOf(s, t))}`
+    + `<span>${esc(stepWords(s, t, kind))}</span></div>`).join("");
+}
+
+/** A row whose save something moved (a natural, Evasion, Juggernaut): one quiet line under it, the
+ *  cause and the Degree it was, struck ("took ~~18~~ 23" says "was" the same way); every step on hover. */
+function wasLine(row, t) {
+  const steps = row.save?.shifts ?? [];
+  if (!steps.length) return "";
+  const up = steps.at(-1).up;
+  const title = steps.map((x) => `${causeOf(x, t)}: ${stepWords(x, t)}`).join(" · ");
+  const words = phrase(t, "GLCC.shift.was", {
+    cause: `<b>${esc(steps.map((x) => causeOf(x, t)).join(", "))}</b>`,
+    from: `<s>${esc(t(`GLCC.degree.short.${steps[0].from}`))}</s>`
+  });
+  return `<span class="glcc-rwas glcc-rwas--${up ? "up" : "down"}" title="${esc(title)}">${ico(up ? "fa-angles-up" : "fa-angles-down")}<span>${words}</span></span>`;
 }
 
 /* ── damage ────────────────────────────────────────────────────────────────── */
@@ -512,7 +535,7 @@ function targetRow(row, card, opts, bulk, slot = "") {
   const side = rowSide(row, card, opts, bulk, slot);
   return `<div class="glcc-row${state}${row.owned ? " glcc-row--you" : ""}${sub ? " glcc-row--two" : ""}" data-glcc-key="${esc(row.key)}">`
     + medallion(row.kind, " glcc-medal--row")
-    + `<span class="glcc-rname">${esc(row.name)}</span>${sub}${why}`
+    + `<span class="glcc-rname">${esc(row.name)}</span>${sub}${sub ? wasLine(row, opts.t) : ""}${why}`
     + (side ? `<span class="glcc-rside">${side}</span>` : "")
     + "</div>";
 }
