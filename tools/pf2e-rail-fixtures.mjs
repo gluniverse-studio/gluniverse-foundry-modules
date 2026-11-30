@@ -659,7 +659,10 @@ export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, failAim = 
       delete: async () => { await wait(); effects.splice(effects.indexOf(e), 1); changed(); } };
     return e;
   };
-  const aim = { id: "aim", slug: "aim", name: "Aim", type: "action", uuid: "Actor.pc.Item.aim", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, selfEffect: { uuid: "Compendium.x.Item.aim", name: "Aim" } }, flags: {} };
+  /* the rules text is a stand-in (the hover tips read the item's own) */
+  const aim = { id: "aim", slug: "aim", name: "Aim", type: "action", uuid: "Actor.pc.Item.aim", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, selfEffect: { uuid: "Compendium.x.Item.aim", name: "Aim" },
+    description: { value: "<p>You steady your weapon and pick out one creature you can see as your mark.</p><p>Until the start of your next turn, your ranged Strikes against your mark gain the benefits of your sniper training. @UUID[Compendium.x.Item.aim]{Effect: Aim}</p>" } }, flags: {} };
+  const sniperWay = { id: "deed", slug: "way-of-the-sniper", name: "Way of the Sniper", type: "feat", system: { description: { value: "<p><strong>One Shot, One Kill</strong> When you roll Stealth for initiative, your first successful Strike in the encounter deals an additional [[/r 1d6]]{1d6 precision damage}.</p>" } }, flags: {} };
   const deed = { itemId: "deed", label: "One Shot, One Kill", checked: !!armed };
   const strike = {
     type: "strike", ready: true, item: weapon,
@@ -667,8 +670,8 @@ export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, failAim = 
   };
   const actor = {
     type: "character", id: "pc", name: "Aaron", flags: {},
-    itemTypes: { action: [aim], feat: [], effect: effects, ammo, treasure: [], equipment: [], weapon: [weapon] },
-    items: { get: (id) => [weapon, aim, ...ammo].find((x) => x.id === id) ?? null },
+    itemTypes: { action: [aim], feat: [sniperWay], effect: effects, ammo, treasure: [], equipment: [], weapon: [weapon] },
+    items: { get: (id) => [weapon, aim, sniperWay, ...ammo].find((x) => x.id === id) ?? null },
     synthetics: { toggles: { "strike-damage": { "one-shot-one-kill": deed } } },
     system: { actions: [strike], resources: {} },
     toggleRollOption: async (domain, option, itemId, on) => { deed.checked = !!on; changed(); },
@@ -707,8 +710,12 @@ export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, failAim = 
    `fail` makes it refuse the effect (the card must slide back out). */
 export function KIT_SLAYER(art = () => null, { lag = 0, fail = false, marked = false, changed = () => {} } = {}) {
   const wait = () => (lag > 0 ? new Promise((r) => setTimeout(r, lag)) : Promise.resolve());
-  const mark = { id: "mq", slug: "mark-quarry", name: "Mark Quarry", type: "action", uuid: "Actor.sp.Item.mq", system: { actionType: { value: "free" }, actions: { value: null }, traits: { value: ["slayer"] } }, flags: {} };
-  const claim = { id: "ct", slug: "claim-trophy", name: "Claim Trophy", type: "action", uuid: "Actor.sp.Item.ct", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] } }, flags: {} };
+  /* the rules text is a stand-in for the preview's hovers; a live tooltip reads the item's own */
+  const desc = (html) => ({ description: { value: html } });
+  const mark = { id: "mq", slug: "mark-quarry", name: "Mark Quarry", type: "action", uuid: "Actor.sp.Item.mq", system: { actionType: { value: "free" }, actions: { value: null }, traits: { value: ["slayer"] }, ...desc("<p><strong>Requirements</strong> You can see the creature.</p><hr /><p>You single out one creature as your quarry. Your slayer abilities that name your quarry apply to it until you mark another or it dies. You can have only one quarry at a time.</p>") }, flags: {} };
+  const claim = { id: "ct", slug: "claim-trophy", name: "Claim Trophy", type: "action", uuid: "Actor.sp.Item.ct", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["manipulate"] }, ...desc("<p><strong>Requirements</strong> Your quarry died within your reach this round.</p><hr /><p>You take a trophy from your fallen quarry and set it in your case. Note its traits, damage type and tradition; your arsenal draws on them.</p>") }, flags: {} };
+  const reinforce = { id: "ra", slug: "reinforce-arsenal", name: "Reinforce Arsenal", type: "action", uuid: "Actor.sp.Item.ra", system: { actionType: { value: "action" }, actions: { value: 2 }, traits: { value: ["concentrate"] }, frequency: { max: 1, value: 1, per: "day" }, ...desc("<p>You tune your signature tool against what your trophies have taught you, choosing a specialized arsenal for the day.</p>") }, flags: {} };
+  const bladeItem = { id: "bb", name: "Bloodseeking Blade", type: "feat", system: { ...desc("<p>Your signature tool hungers for your quarry. Choose a specialized arsenal; it shapes how your Strikes against your quarry land.</p>") }, flags: {} };
   const trophy = (id, name, img, traits, damage, tradition) => ({ id, name: `Trophy: ${name}`, type: "treasure", img, system: { description: { value: `<p><strong>Traits:</strong> ${traits}</p><p><strong>Damage Type:</strong> ${damage}</p><p><strong>Tradition:</strong> ${tradition}</p>` } } });
   const treasure = [
     trophy("t1", "The Whispering Shard", art("equipment/consumables/other-consumables/holy-water.webp"), "Undead or Aberration", "Cold or Spirit", "Occult"),
@@ -728,8 +735,8 @@ export function KIT_SLAYER(art = () => null, { lag = 0, fail = false, marked = f
   const ogre = creature("ogre", "Ogre Glutton", art("iconics/Harsk.webp"));
   const actor = {
     type: "character", id: "sp", name: "Spectre", flags: {},
-    itemTypes: { action: [mark, claim], feat: [], effect: effects, ammo: [], treasure, equipment: [], weapon: [] },
-    items: { get: (id) => [mark, claim, ...treasure, ...effects].find((x) => x.id === id) ?? null },
+    itemTypes: { action: [mark, claim, reinforce], feat: [bladeItem], effect: effects, ammo: [], treasure, equipment: [], weapon: [] },
+    items: { get: (id) => [mark, claim, reinforce, bladeItem, ...treasure, ...effects].find((x) => x.id === id) ?? null },
     synthetics: { toggles: { all: { "bloodseeking-blade-specialized-arsenal": blade } } },
     system: { actions: [], resources: {} },
     toggleRollOption: async (domain, option, itemId, on, sub) => { blade.checked = !!on; for (const s of blade.suboptions) s.selected = s.value === sub; changed(); },
@@ -766,11 +773,14 @@ export function KIT_SWASH(art = () => null, { lit = null, changed = () => {} } =
   const messages = [];
   const panache = (brief) => ({ id: "pan-fx", slug: "effect-panache", name: "Effect: Panache", type: "effect", system: { duration: brief ? { value: 1, unit: "rounds", expiry: "turn-end" } : { unit: "unlimited" }, rules: [] }, flags: {} });
   const finisher = { itemId: "fin", label: "Finisher", checked: false, enabled: false, suboptions: [{ value: "confident", label: "Confident", selected: true }, { value: "bleeding", label: "Bleeding", selected: false }] };
-  const feat = (id, slug, name, traits = [], actionType = "action") => ({ id, slug, name, type: "feat", system: { traits: { value: traits }, actionType: { value: actionType }, actions: { value: 1 } } });
+  const feat = (id, slug, name, traits = [], actionType = "action", text = "") => ({ id, slug, name, type: "feat", system: { traits: { value: traits }, actionType: { value: actionType }, actions: { value: 1 }, description: { value: text } } });
+  /* the finishers' rules as PF2e's compendium words them (Player Core 2), inline syntax and all */
+  const CONFIDENT = "<p><strong>Requirements</strong> You have panache.</p><hr /><p>You make an incredibly graceful attack, piercing your foe's defenses. Make a Strike. If it misses, you deal half your @UUID[Compendium.pf2e.classfeatures.Item.Precise Strike]{precise strike} damage to the target. This damage has the same type as your weapon's damage.</p>";
+  const BLEEDING = "<p><strong>Requirements</strong> You have panache and are wielding an agile or finesse weapon or unarmed attack that deals slashing or piercing damage.</p><hr /><p>Your blow inflicts profuse bleeding. Make a slashing or piercing Strike. If you hit, the target also takes [[/r (@actor.flags.pf2e.swashbuckler.preciseStrike)d6[persistent,bleed]]]{persistent bleed damage} equal to your precise strike damage.</p>";
   const actor = {
-    type: "character", id: "pc", name: "Hangedman", isOwner: true,
+    type: "character", id: "pc", name: "Hangedman", isOwner: true, level: 5,
     flags: { pf2e: { swashbuckler: { preciseStrike: 3 } } },
-    itemTypes: { action: [], feat: [feat("pan", "panache", "Panache", [], "passive"), feat("cf", "confident-finisher", "Confident Finisher", ["finisher"]), feat("bf", "bleeding-finisher", "Bleeding Finisher", ["finisher"])], effect: effects, ammo: [], treasure: [], equipment: [], weapon: [] },
+    itemTypes: { action: [], feat: [feat("pan", "panache", "Panache", [], "passive"), feat("cf", "confident-finisher", "Confident Finisher", ["finisher"], "action", CONFIDENT), feat("bf", "bleeding-finisher", "Bleeding Finisher", ["finisher"], "action", BLEEDING)], effect: effects, ammo: [], treasure: [], equipment: [], weapon: [] },
     synthetics: { toggles: { all: { finisher } } },
     system: { actions: [], resources: {} },
     toggleRollOption: async (domain, option, itemId, on, sub) => { finisher.checked = !!on; if (sub) finisher.suboptions.forEach((s) => { s.selected = s.value === sub; }); changed(); },
@@ -817,8 +827,14 @@ export function KIT_SWASH(art = () => null, { lit = null, changed = () => {} } =
    stand-in for Dice So Nice. */
 export function KIT_MONK(art = () => null, { lag = 0, hits = 2, letGo = null, changed = () => {} } = {}) {
   const wait = () => (lag > 0 ? new Promise((r) => setTimeout(r, lag)) : Promise.resolve());
-  const stance = (id, slug, name) => ({ id, slug, name, type: "action", uuid: `Actor.pc.Item.${id}`, img: null, flags: {},
-    system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["stance"] }, selfEffect: { uuid: `Compendium.x.Item.${slug}`, name: `Stance: ${name}` } } });
+  /* the rules text a hover reads (paraphrased stand-ins, with the enrichers PF2e writes) */
+  const RULES = {
+    ti: "<p><strong>Requirements</strong> You are unarmored.</p><hr /><p>You enter the stance of a tiger and can make @UUID[Compendium.pf2e.feat-effects.Item.x]{Tiger Claw} attacks: 1d8 slashing, agile, finesse, nonlethal, unarmed. While in Tiger Stance, when you Step you can move 10 feet if your Speed is at least 20 feet.</p>",
+    cr: "<p><strong>Requirements</strong> You are unarmored.</p><hr /><p>You hold your arms like a crane's wings. You gain a +1 circumstance bonus to AC, but the only Strikes you can make are crane wing attacks: 1d6 bludgeoning, agile, finesse, nonlethal, unarmed. While in Crane Stance, reduce the DC for High Jump and Long Jump by 5.</p>",
+    mo: "<p><strong>Requirements</strong> You are unarmored and touching the ground.</p><hr /><p>You gain a +4 status bonus to AC and a +2 circumstance bonus to saves against being Shoved or Tripped, your Dexterity modifier to AC is capped at +0, and your Speeds take a –5-foot penalty. You can make falling stone attacks: 1d8 bludgeoning, forceful, nonlethal, unarmed.</p>",
+  };
+  const stance = (id, slug, name) => ({ id, slug, name, type: "action", uuid: `Actor.pc.Item.${id}`, img: null, flags: {}, description: RULES[id],
+    system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["stance"] }, description: { value: RULES[id] }, selfEffect: { uuid: `Compendium.x.Item.${slug}`, name: `Stance: ${name}` } } });
   const stances = [stance("ti", "tiger-stance", "Tiger Stance"), stance("cr", "crane-stance", "Crane Stance"), stance("mo", "mountain-stance", "Mountain Stance")];
   const flurry = { id: "fl", slug: "flurry-of-blows", name: "Flurry of Blows", type: "action", uuid: "Actor.pc.Item.fl", flags: {}, system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["flourish", "monk"] } } };
   const effects = [];
@@ -836,7 +852,7 @@ export function KIT_MONK(art = () => null, { lag = 0, hits = 2, letGo = null, ch
   } });
   const fist = { type: "strike", ready: true, label: "Fist", item: { id: "fist", name: "Fist", category: "unarmed", system: { traits: { value: ["agile", "finesse", "unarmed"] } } }, variants: [0, 1, 2].map(variant) };
   const actor = {
-    type: "character", id: "pc", name: "Vital", flags: {},
+    type: "character", id: "pc", uuid: "Actor.pc", name: "Vital", flags: {}, classDC: { dc: { value: 21 } },
     itemTypes: { action: [flurry, ...stances], feat: [], effect: effects, ammo: [], treasure: [], equipment: [], weapon: [] },
     items: { get: (id) => [flurry, ...stances].find((x) => x.id === id) ?? null },
     synthetics: { toggles: { damage: { "stunning-blows": toggle } } },
@@ -858,6 +874,15 @@ export function KIT_MONK(art = () => null, { lag = 0, hits = 2, letGo = null, ch
     actor, stances, effects, toggle, hits, letGo, refuse: false,
     /** a focus spell cast from the sheet, or a Refocus */
     qi(delta) { const f = actor.system.resources.focus; f.value = Math.max(0, Math.min(f.max, f.value + delta)); changed(); },
+    /** the Fortitude save PF2e rolls from the Stunning Blows note on the damage
+     *  card (an inline check: origin the monk, DC his class DC), as the
+     *  creature struck: `fail`, `crit` (a critical failure), `pass`, or
+     *  `hidden` (a degree this viewer may not see) */
+    save(kind = "fail") {
+      const outcome = { fail: "failure", crit: "criticalFailure", pass: "success", hidden: "failure" }[kind] ?? "failure";
+      return { id: `s${++mid}`, hidden: kind === "hidden", rolls: [{ total: 15, dice: [{ faces: 20, results: [{ result: 9 }] }] }], speaker: { token: "goblin" },
+        flags: { pf2e: { context: { type: "saving-throw", domains: ["fortitude", "saving-throw", "all"], outcome, origin: { actor: "Actor.pc" }, dc: { slug: "monk", value: 21, label: "Monk DC" } } } } };
+    },
   };
   /* in Tiger Stance to start */
   effects.push({ id: "fx-ti", type: "effect", slug: "stance-tiger-stance", sourceId: stances[0].system.selfEffect.uuid, system: { rules: [] }, flags: {} });
@@ -885,6 +910,17 @@ export const REAPER_FORMS = [
   ["lance", "Black Lance", "spear", "d8", "piercing", ["deadly-d8", "jousting-d6"]],
   ["bo-staff", "Blackstaff", "club", "d8", "bludgeoning", ["parry", "reach"]],
 ];
+/* PF2e 8.7's descriptions of the three ikons and their transcendences */
+export const REAPER_IKON_TEXT = {
+  "barrows-edge": "<p><strong>Usage</strong> melee weapon that deals slashing or piercing damage</p><hr /><p>This blade subtly rattles in its scabbard, as if it wants to be unsheathed so it can consume violence.</p>\n<p><strong>Immanence</strong> The barrow's edge deals 1 additional spirit damage per weapon damage die to a creature it Strikes. If the creature is below half its maximum Hit Points, the weapon deals 3 additional spirit damage per weapon damage dice instead. Barrow's edge rattles more strongly when an enemy below half its maximum Hit Points is within the weapon's reach to let you know a foe is verging closer to death.</p>\n<p><strong>Transcendence—</strong>@UUID[Compendium.pf2e.actionspf2e.Item.vZwa0PZLQvm3X5ME]{Drink of my Foes} <span class=\"action-glyph\">1</span> (healing, transcendence, vitality)</p>\n<p>@Embed[Compendium.pf2e.actionspf2e.Item.vZwa0PZLQvm3X5ME inline]</p>",
+  "scar-of-the-survivor": "<p><strong>Usage</strong> imbued in the skin</p><hr /><p>A scar on your body commemorates a time someone tried to end your story and failed—a testament to your resilience and fortitude.</p>\n<p><strong>Immanence</strong> Divine energy spreads outward from your scar, reinforcing your flesh. You gain the benefits of the Diehard feat and a +1 status bonus to Fortitude saving throws.</p>\n<p><strong>Transcendence—</strong>@UUID[Compendium.pf2e.actionspf2e.Item.JdpUaQeNwoVr2VHL]{No Scar but This} <span class=\"action-glyph\">1</span> (concentrate, healing, transcendence, vitality)</p>",
+  "victors-wreath": "<p><strong>Usage</strong> worn headwear or belt (typically a sash)</p><hr /><p>This symbol of victory—whether a laurel worn around the head or a medal that hangs from your neck—reminds you and your allies that victory is the only acceptable outcome.</p>\n<p><strong>Immanence</strong> (aura, emotion, mental) You inspire your allies to greater glory. You and all your allies in a 15-foot emanation gain a +1 status bonus to attack rolls.</p>\n<p><strong>Transcendence—</strong>@UUID[Compendium.pf2e.actionspf2e.Item.IEBBHnI7wWRt44KG]{One Moment till Glory} <span class=\"action-glyph\">1</span> (concentrate, emotion, mental, transcendence)</p>",
+};
+export const REAPER_TRANSCEND_TEXT = [
+  "<p><strong>Requirements</strong> Your last action was a successful Strike with the @UUID[Compendium.pf2e.classfeatures.Item.LfgeEJgJdA8WAKV8]{Barrow's Edge}</p><hr /><p><strong>Effect</strong> Your blade glows as it absorbs your foe's vitality. You regain Hit Points equal to half the damage dealt.</p>",
+  "<p>Your wounds knit shut with hardly a scratch. You regain @Damage[(ceil(@actor.level/2))d8[healing,vitality]|shortLabel] Hit Points. At 3rd level and every 2 levels thereafter, the healing increases by 1d8.</p>",
+  "<p>You rally your allies, carrying them from the brink of disaster to the verge of victory. Each ally in your aura can immediately attempt a new saving throw with a +2 status bonus against one ongoing negative effect or condition currently affecting it that required a save. Use the result of the new save to determine the outcome of the effect, unless the new save would have a worse result than the original save, in which case nothing happens. Each ally can gain this benefit against a given effect only once.</p>\n<p>@UUID[Compendium.pf2e.feat-effects.Item.xHbMPpYEPwI0tmcV]{Effect: One Moment till Glory}</p>",
+];
 export function KIT_REAPER(art = () => null, { lag = 0, fail = false, spark = "barrows-edge", form = "scythe", changed = () => {} } = {}) {
   const wait = () => (lag > 0 ? new Promise((r) => setTimeout(r, lag)) : Promise.resolve());
   const state = { fail };
@@ -908,14 +944,15 @@ export function KIT_REAPER(art = () => null, { lag = 0, fail = false, spark = "b
   const IKONS = [["barrows-edge", "Barrow's Edge", "equipment/weapons/scythe.webp", "Drink of my Foes"],
     ["scar-of-the-survivor", "Scar of the Survivor", "conditions/wounded.webp", "No Scar but This"],
     ["victors-wreath", "Victor's Wreath", "equipment/other/spellhearts/five-feather-wreath.webp", "One Moment till Glory"]];
-  const feats = IKONS.map(([slug, name, img], i) => ({ id: `ik${i}`, slug, name, img: art(img), type: "feat", system: { traits: { value: ["ikon"] } } }));
+  /* PF2e's own descriptions (class features, actions), so the hover and the card read real text */
+  const feats = IKONS.map(([slug, name, img], i) => ({ id: `ik${i}`, slug, name, img: art(img), type: "feat", system: { traits: { value: ["ikon"] }, description: { value: REAPER_IKON_TEXT[slug] } } }));
   const shift = { id: "shift", slug: "shift-immanence", name: "Shift Immanence", type: "action", uuid: "Actor.pc.Item.shift", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, frequency: { value: 1, max: 1, per: "round" } }, flags: {} };
-  const transcends = IKONS.map(([, , , name], i) => ({ id: `tr${i}`, slug: name.toLowerCase().replace(/[^a-z]+/g, "-"), name, type: "action", uuid: `Actor.pc.Item.tr${i}`, system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["transcendence"] } }, flags: { pf2e: { grantedBy: { id: `ik${i}` } } } }));
+  const transcends = IKONS.map(([, , , name], i) => ({ id: `tr${i}`, slug: name.toLowerCase().replace(/[^a-z]+/g, "-"), name, type: "action", uuid: `Actor.pc.Item.tr${i}`, system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["transcendence"] }, description: { value: REAPER_TRANSCEND_TEXT[i] } }, flags: { pf2e: { grantedBy: { id: `ik${i}` } } } }));
   const activation = { id: "act", slug: "activation-shift-weapon", name: "Shift Weapon", type: "action", uuid: "Actor.pc.Item.act", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] } }, flags: {} };
   const toggle = { itemId: "spark", label: "Divine Spark", checked: true, suboptions: IKONS.map(([value, label]) => ({ value, label, selected: value === spark })) };
   const strike = { type: "strike", ready: true, item: weapon };
   const actor = {
-    type: "character", id: "pc", name: "Reaper", flags: {},
+    type: "character", id: "pc", name: "Reaper", flags: {}, level: 5,
     itemTypes: { action: [shift, ...transcends, activation], feat: feats, effect: [], ammo: [], treasure: [], equipment: [], weapon: [weapon] },
     items: { get: (id) => [weapon, shift, activation, ...transcends, ...feats].find((x) => x.id === id) ?? null },
     synthetics: { toggles: { all: { "divine-spark": toggle } } },

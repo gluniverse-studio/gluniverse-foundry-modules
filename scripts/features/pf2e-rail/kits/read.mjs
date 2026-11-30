@@ -35,6 +35,7 @@
  */
 
 import { SUITE_ID as SUITE } from "../../../core/const.mjs";
+import { actionText, ikonText } from "./text.mjs";
 export { SUITE };
 /** The flag a weapon's captured forms live in, and its current form. */
 export const FORMS_FLAG = "ph.forms";
@@ -65,6 +66,21 @@ const toggleOf = (actor, option, domain = null) => {
 const toggleId = (g, option) => `${g.domain}|${option}|${g.itemId ?? ""}`;
 /* PF2e hands some labels over as i18n keys; the host's `loc` reads them. */
 let L = (x) => x;
+/** An item's rules text as plain words for a hover tip (kits/view.mjs
+ *  CHAMBER_TIPS): tags dropped, inline links and rolls read as their labels,
+ *  cut at a sentence near `max` characters. Null where it has none. */
+export function ruleOf(item, max = 320) {
+  const html = item?.system?.description?.value ?? "";
+  if (typeof html !== "string" || !html.trim()) return null;
+  let s = html.replace(/<\/(p|li|h\d)>/gi, " ").replace(/<br\s*\/?>/gi, " ").replace(/<[^>]*>/g, "")
+    .replace(/@\w+\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@\w+\[[^\]]*\]/g, "")
+    .replace(/\[\[[^\]]*\]\]\{([^}]*)\}/g, "$1").replace(/\[\[\/\w+\s+([^\]]*)\]\]/g, "$1")
+    .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ").trim();
+  if (!s) return null;
+  if (s.length > max) { const cut = s.lastIndexOf(". ", max); s = cut > max * 0.5 ? s.slice(0, cut + 1) : `${s.slice(0, max).replace(/\s+\S*$/, "")}…`; }
+  return s;
+}
 const word = (x) => (typeof x === "string" && /^[A-Z][A-Za-z0-9]*\.[A-Za-z0-9.]+$/.test(x) ? L(x) : x);
 export const costOf = (item) => {
   const type = item?.system?.actionType?.value;
@@ -85,6 +101,25 @@ const effectFrom = (actor, item) => {
 };
 
 /* ── words ──────────────────────────────────────────────────────── */
+
+/** An item's rules as one plain-text paragraph for a hover (the tooltip is
+ *  text, never markup): enrichers become their labels, tags go, and it is
+ *  cut at a sentence near `max` characters. Empty where there is none. */
+export function ruleText(item, max = 300) {
+  const raw = String(item?.system?.description?.value ?? "");
+  if (!raw) return "";
+  const text = raw
+    .replace(/@\w+\[[^\]]*\]\{([^}]*)\}/g, "$1")
+    .replace(/@\w+\[([^\]]*)\]/g, (_, p) => String(p).split(/[.|]/).pop())
+    .replace(/\[\[[^\]]*\]\]\{([^}]*)\}/g, "$1")
+    .replace(/\[\[\/\w+\s+([^\]]*)\]\]/g, "$1")
+    .replace(/<\/(p|li|h\d)>/gi, " ").replace(/<hr[^>]*>/gi, " ").replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, "’")
+    .replace(/\s+/g, " ").trim();
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max), end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("; "));
+  return end > max * 0.45 ? cut.slice(0, end + 1) : `${cut.replace(/\s+\S*$/, "")}…`;
+}
 
 const GRADES = new Set(["lesser", "moderate", "greater", "major", "minor", "true", "commercial", "tactical", "advanced", "superior", "elite", "ultimate", "standard"]);
 
@@ -156,7 +191,8 @@ export function formsOf(weapon) {
   const key = table.some((f) => f.key === at) ? at : table[0].key;
   return {
     weapon: weapon.id, key,
-    list: table.map((f) => ({ key: f.key, name: f.name, img: f.img ?? null, die: f.damage?.die ? `${f.damage.dice ?? 1}${f.damage.die}` : "", type: f.damage?.damageType ?? "", group: f.group ?? null, reach: list(f.traits).includes("reach"), traits: list(f.traits).slice(0, 4), on: f.key === key })),
+    list: table.map((f) => ({ key: f.key, name: f.name, img: f.img ?? null, die: f.damage?.die ? `${f.damage.dice ?? 1}${f.damage.die}` : "", type: f.damage?.damageType ?? "", group: f.group ?? null,
+      category: f.category ?? null, range: num(f.range), reach: list(f.traits).includes("reach"), traits: list(f.traits).filter((t) => t !== "magical"), on: f.key === key })),
   };
 }
 
@@ -199,7 +235,7 @@ function chamber(actor, at = null) {
   const reserve = list(actor.itemTypes?.ammo ?? actor.itemTypes?.consumable?.filter?.((c) => c.system?.category === "ammo"))
     .filter((x) => !x.system?.containerId || x.system.containerId !== w.id)
     .filter((x) => (compat.size ? compat.has(x.id) : x.isAmmoFor ? x.isAmmoFor(w) : true))
-    .map((x) => ({ id: x.id, name: x.name, short: ammoShort(x.name), img: x.img ?? null, qty: num(x.quantity ?? x.system?.quantity, 0) }))
+    .map((x) => ({ id: x.id, name: x.name, short: ammoShort(x.name), img: x.img ?? null, qty: num(x.quantity ?? x.system?.quantity, 0), ...(ruleOf(x) ? { rule: ruleOf(x) } : {}) }))
     .sort((x, y) => (y.qty > 0) - (x.qty > 0));
   const loadedName = loadedSub?.name ?? null;
   const m = {
@@ -221,28 +257,72 @@ function chamber(actor, at = null) {
     const fx = effectFrom(actor, aim);
     const tm = list(fx?.system?.rules).find((r) => r?.key === "TokenMark" && (r.slug === "aim" || !r.slug));
     m.aim = {
-      id: aim.id, cost: costOf(aim) ?? 1, on: !!fx, ...(fx ? { effect: fx.id, ...(tm?.uuid ? { at: { uuid: tm.uuid } } : {}) } : {}),
+      id: aim.id, cost: costOf(aim) ?? 1, on: !!fx, ...(ruleOf(aim) ? { rule: ruleOf(aim) } : {}), ...(fx ? { effect: fx.id, ...(tm?.uuid ? { at: { uuid: tm.uuid } } : {}) } : {}),
       ...(first ? { mark: { id: toggleId(first, "sniper-first-mark-strike"), on: !!first.checked && first.enabled !== false } } : {}),
     };
   }
   const deed = toggleOf(actor, "one-shot-one-kill");
-  if (deed && !deed.alwaysActive) m.deed = { id: toggleId(deed, "one-shot-one-kill"), label: word(deed.label) ?? "One Shot, One Kill", on: !!deed.checked };
+  if (deed && !deed.alwaysActive) {
+    const feat = deed.itemId ? actor.items?.get?.(deed.itemId) : null;
+    m.deed = { id: toggleId(deed, "one-shot-one-kill"), label: word(deed.label) ?? "One Shot, One Kill", on: !!deed.checked, ...(ruleOf(feat) ? { rule: ruleOf(feat), from: feat.name } : {}) };
+  }
   return m;
 }
 
+/* An item's rules as the plain words a tooltip can carry: no markup, PF2e's
+   inline syntax read as its label (a link's label, a roll's formula), cut at
+   a sentence near `max`. `gist` is its first sentence, for a row. */
+const RULE_MAX = 520;
+export function rulesText(html, max = RULE_MAX) {
+  const s = String(html ?? "")
+    .replace(/<strong>(Requirements|Trigger|Frequency|Cost|Effect)<\/strong>/gi, "$1:").replace(/<\/(p|li|h\d)>/gi, " ").replace(/<hr\s*\/?>/gi, " ").replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/@\w+\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@\w+\[(?:[^\[\]]|\[[^\]]*\])*\]/g, "")
+    .replace(/\[\[\/(?:b?r|gmr|pr)\s+((?:[^\[\]]|\[[^\]]*\])*?)\]\](?:\{([^}]*)\})?/g, (_, f, label) => label ?? f.replace(/\[[^\]]*\]/g, "").replace(/#.*$/, "").trim())
+    .replace(/<\/strong>\s*(?=\S)/gi, "").replace(/\s+([,.;:])/g, "$1").replace(/\s+/g, " ").trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max), end = cut.lastIndexOf(". ");
+  return `${end > max * 0.5 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, "")}…`;
+}
+/* the line a row shows: what the action does, not what it needs or how it
+   reads. The effect is what follows PF2e's rule (`<hr>`) after its
+   Requirements or Trigger; a sentence with nothing to play by (flavour, or
+   the bare "Make a Strike.") is passed over. */
+const PLAYS = /\b(hit|miss|damage|target|DC|bonus|penalty|check|save|saving|persistent|flat-footed|off-guard|prone|frightened|Speed|reaction|free action)\b/i;
+export function gistOf(html) {
+  const parts = String(html ?? "").split(/<hr\s*\/?>/i);
+  const text = rulesText(parts[parts.length - 1], 2000);
+  const lines = text.match(/[^.!?]+[.!?]+/g)?.map((x) => x.trim()) ?? [text];
+  const pick = lines.find((x) => PLAYS.test(x) && !/^Make an? (?:[\w-]+ )*Strike\.$/i.test(x)) ?? lines[0] ?? "";
+  return pick.length > 170 ? rulesText(pick, 160) : pick;
+}
+
+/* a finisher that still deals half Precise Strike on a miss (Confident
+   Finisher, Player Core 2: "Failure You deal half your precise strike
+   damage"), read from its own rules so a homebrew one says so too */
+const HALF_ON_MISS = /\b(?:fail(?:s|ure)?|miss(?:es)?)\b[^.]*\bhalf (?:of )?(?:your |the )?precise strike damage/i;
 function panache(actor) {
   const lit = effects(actor).find((e) => e.slug === "effect-panache") ?? null;
   if (!bySlug(actor, "panache") && !lit) return null;
   const g = toggleOf(actor, "finisher", "all");
   const subs = list(g?.suboptions);
   const finishers = actionsOf(actor).filter((i) => traitsOf(i).has("finisher") && i.system?.actionType?.value !== "passive");
+  /* each finisher with what a player needs to choose it from the HUD: its
+     cost, the first line of its rules and the whole of them */
+  const detail = (item) => {
+    if (!item) return {};
+    const text = rulesText(item.system?.description?.value);
+    return { ...(costOf(item) != null ? { cost: costOf(item) } : {}), ...(text ? { text, gist: gistOf(item.system?.description?.value) } : {}), ...(HALF_ON_MISS.test(text) ? { half: true } : {}) };
+  };
+  const findFin = (s) => finishers.find((f) => slugify(f.name).startsWith(String(s.value)) || slugify(f.name) === `${s.value}-finisher`) ?? null;
   const rows = subs.length
-    ? subs.map((s) => ({ value: s.value, name: (finishers.find((f) => slugify(f.name).startsWith(String(s.value)) || slugify(f.name) === `${s.value}-finisher`)?.name) ?? word(s.label) ?? s.value, armed: !!g?.checked && !!s.selected }))
-    : finishers.map((f) => ({ value: null, name: f.name, armed: !!g?.checked }));
+    ? subs.map((s) => { const item = findFin(s); return { value: s.value, name: item?.name ?? word(s.label) ?? s.value, armed: !!g?.checked && !!s.selected, ...detail(item) }; })
+    : finishers.map((f) => ({ value: null, name: f.name, armed: !!g?.checked, ...detail(f) }));
   const flags = actor.flags?.pf2e?.swashbuckler ?? {};
+  const level = num(actor.level ?? actor.system?.details?.level?.value);
   return {
     id: "panache", on: !!lit, ...(lit && lit.system?.duration?.unit === "rounds" ? { brief: true } : {}),
-    ...(num(flags.preciseStrike) ? { precise: num(flags.preciseStrike) } : {}),
+    ...(num(flags.preciseStrike) ? { precise: num(flags.preciseStrike) } : {}), ...(level ? { level } : {}),
     ...(g ? { finisher: { id: toggleId(g, "finisher"), list: rows } } : rows.length ? { finisher: { id: null, list: rows } } : {}),
   };
 }
@@ -251,15 +331,21 @@ function ikons(actor) {
   const g = toggleOf(actor, "divine-spark");
   if (!g) return null;
   const feats = list(actor.itemTypes?.feat);
+  const level = num(actor.level ?? actor.system?.details?.level?.value);
   const transcend = actionsOf(actor).filter((i) => traitsOf(i).has("transcendence"));
   const seen = new Set();
   const rows = list(g.suboptions).filter((s) => (seen.has(s.value) ? false : seen.add(s.value))).map((s) => {
     const feat = feats.find((f) => f.slug === s.value && transcend.some((x) => x.flags?.pf2e?.grantedBy?.id === f.id))
       ?? feats.find((f) => f.slug === s.value);
     const tr = transcend.find((x) => feat && x.flags?.pf2e?.grantedBy?.id === feat.id);
+    /* the words the gauge says on hover and the card says on a move: the
+       ikon's Usage and Immanence, its transcendence's Requirements and Effect */
+    const words = feat ? ikonText(feat, { level }) : null, act = tr ? actionText(tr, { level }) : null;
     return {
       value: s.value, name: s.label && !/^\{/.test(s.label) ? s.label : feat?.name ?? s.value, on: !!s.selected,
-      ...(feat?.img ? { img: feat.img } : {}), ...(tr ? { transcend: { id: tr.id, name: tr.name, cost: costOf(tr) } } : {}),
+      ...(feat?.img ? { img: feat.img } : {}),
+      ...(words?.immanence ? { immanence: words.immanence } : {}), ...(words?.usage ? { usage: words.usage } : {}), ...(words?.traits ? { traits: words.traits } : {}),
+      ...(tr ? { transcend: { id: tr.id, name: tr.name, cost: costOf(tr), ...(act?.text ? { text: act.text } : {}), ...(act?.req ? { req: act.req } : {}) } } : {}),
     };
   });
   const shift = bySlug(actor, "shift-immanence");
@@ -287,18 +373,43 @@ function quarry(actor) {
   const trophies = list(actor.itemTypes?.treasure).concat(list(actor.itemTypes?.equipment)).filter((i) => /^trophy\b/i.test(String(i.name ?? ""))).map(trophyOf);
   const blade = toggleOf(actor, "bloodseeking-blade-specialized-arsenal");
   const m = {
-    id: "quarry", mark: { id: mark.id, cost: costOf(mark) },
+    id: "quarry", mark: { id: mark.id, name: String(mark.name ?? ""), cost: costOf(mark), rule: ruleText(mark) },
     ...(fx ? { quarry: { effect: fx.id, name: q.name ?? String(fx.name ?? "").replace(/^quarry\s*:\s*/i, ""), img: q.img ?? fx.img ?? null, ...(rule?.uuid ? { uuid: rule.uuid } : {}) } } : {}),
     trophies,
   };
   const claim = bySlug(actor, "claim-trophy"), reinforce = bySlug(actor, "reinforce-arsenal") ?? actionsOf(actor).find((i) => /^reinforce arsenal$/i.test(i.name)) ?? null;
-  if (claim) m.claim = { id: claim.id };
-  if (reinforce) m.reinforce = { id: reinforce.id };
+  const use = (i) => ({ id: i.id, name: String(i.name ?? ""), cost: costOf(i), rule: ruleText(i), ...(freqOf(i) ? { freq: freqOf(i) } : {}) });
+  if (claim) m.claim = use(claim);
+  if (reinforce) m.reinforce = use(reinforce);
   if (blade && list(blade.suboptions).length) {
     const picked = list(blade.suboptions).find((s) => s.selected && blade.checked);
-    m.blade = { id: toggleId(blade, "bloodseeking-blade-specialized-arsenal"), ...(picked ? { chosen: picked.value } : {}), choices: list(blade.suboptions).map((s) => ({ value: s.value, label: word(s.label) ?? s.value, on: !!picked && picked.value === s.value })) };
+    const holder = blade.itemId ? actor.items?.get?.(blade.itemId) ?? null : null;
+    m.blade = { id: toggleId(blade, "bloodseeking-blade-specialized-arsenal"), name: String(holder?.name ?? ""), rule: ruleText(holder), ...(picked ? { chosen: picked.value } : {}), choices: list(blade.suboptions).map((s) => ({ value: s.value, label: word(s.label) ?? s.value, on: !!picked && picked.value === s.value })) };
   }
   return m;
+}
+
+/** A rules text as one plain paragraph for a tooltip: enrichers read as
+ *  their labels, markup gone, cut at a sentence near `max`. Pure. */
+export function plainRules(html, max = 260) {
+  let s = String(html ?? "")
+    .replace(/<strong>\s*(Requirements?|Trigger|Frequency|Effect|Cost)\s*<\/strong>\s*/gi, "$1: ")
+    .replace(/@\w+\[[^\]]*\]\{([^}]*)\}/g, "$1")
+    .replace(/@(?:Check|Damage|Template)\[([^\]|]*)[^\]]*\]/g, (_, w) => w.replace(/^\w/, (c) => c.toUpperCase()))
+    .replace(/\[\[\/[a-z]+ ([^\]]*)\]\](?:\{([^}]*)\})?/gi, (_, f, w) => w ?? f)
+    .replace(/<\/(p|li|h\d)>/gi, " ").replace(/<br\s*\/?>/gi, " ").replace(/<hr[^>]*>/gi, " ").replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ").trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max), at = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("; "));
+  return at > max * 0.5 ? cut.slice(0, at + 1) : `${cut.replace(/\s+\S*$/, "")}…`;
+}
+
+/** The Strike Flurry of Blows rolls (kits/act.mjs flurry): the character's
+ *  first unarmed Strike, else their first melee one. */
+export function flurryStrike(actor) {
+  const strikes = list(actor?.system?.actions).filter((s) => s?.type === "strike" && s.ready !== false);
+  return strikes.find((x) => x.item?.category === "unarmed" || list(x.item?.system?.traits?.value).includes("unarmed")) ?? strikes.find((x) => !x.item?.isRanged) ?? strikes[0] ?? null;
 }
 
 function monk(actor, ctx = {}) {
@@ -310,13 +421,19 @@ function monk(actor, ctx = {}) {
   const st = on ?? stances[0] ?? null;
   const focus = actor.system?.resources?.focus;
   const stun = toggleOf(actor, "stunning-blows");
+  /* what a hover tells: each stance's rules, the two Strikes' bonuses at
+     the MAP steps Flurry rolls them, and the class DC the save is against */
+  const strike = flurryStrike(actor);
+  const mods = list(strike?.variants).slice(0, 3).map((v) => String(v?.label ?? "")).filter(Boolean);
+  const dc = num(actor.classDC?.dc?.value ?? actor.system?.attributes?.classDC?.value);
+  const rules = (i) => plainRules(i?.description ?? i?.system?.description?.value);
   const m = {
-    id: "monk", flurry: { id: flurry.id, cost: costOf(flurry) ?? 1 },
-    ...(st ? { stance: { id: st.id, name: st.name.replace(/\s+stance$/i, ""), on: !!on, cost: costOf(st) } } : {}),
-    /* every stance the character knows, for the seal's faces (the board) */
-    ...(stances.length ? { stances: stances.map((s) => ({ id: s.id, name: s.name.replace(/\s+stance$/i, ""), on: s === on, cost: costOf(s) })) } : {}),
+    id: "monk", flurry: { id: flurry.id, cost: costOf(flurry) ?? 1, ...(strike ? { strike: String(strike.label ?? strike.item?.name ?? ""), mods } : {}), ...(freqOf(flurry) ? { freq: freqOf(flurry) } : {}) },
+    ...(st ? { stance: { id: st.id, name: st.name.replace(/\s+stance$/i, ""), on: !!on, cost: costOf(st), text: rules(st) } } : {}),
+    /* every stance the character knows, a slab each in the drawer */
+    ...(stances.length ? { stances: stances.map((s) => ({ id: s.id, name: s.name.replace(/\s+stance$/i, ""), on: s === on, cost: costOf(s), text: rules(s) })) } : {}),
     ...(focus && num(focus.max) ? { qi: [Math.min(num(focus.value, 0), num(focus.max)), num(focus.max)] } : {}),
-    ...(stun && !stun.alwaysActive ? { stun: { id: toggleId(stun, "stunning-blows"), label: word(stun.label) ?? "Stunning Blows", on: !!stun.checked } } : {}),
+    ...(stun && !stun.alwaysActive ? { stun: { id: toggleId(stun, "stunning-blows"), label: word(stun.label) ?? "Stunning Blows", on: !!stun.checked, ...(dc != null ? { dc } : {}) } } : {}),
   };
   const medic = bySlug(actor, "battle-medicine");
   if (medic && ctx.party) {

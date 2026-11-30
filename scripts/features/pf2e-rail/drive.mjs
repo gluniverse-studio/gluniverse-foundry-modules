@@ -17,7 +17,9 @@ import { kitLength } from "./kits/moments.mjs";
 import { HOLD } from "./kits/hold.mjs";
 import { DEED_HERO } from "./kits/deed.mjs";
 import { MONK } from "./kits/monk.mjs";
-import { RHERO, HERO_KINDS, heroMarkup } from "./kits/hero.mjs";
+import { CARD, cardMarkup } from "./kits/card.mjs";
+import { NECK, SHIFT, morphStations, morphFrame } from "./kits/shift.mjs";
+import { SEAT, TRANSCEND } from "./kits/spark.mjs";
 
 const frac = (v, max) => (max > 0 ? Math.max(0, Math.min(1, v / max)) : 0);
 
@@ -697,50 +699,55 @@ export function sinkBreech(root, ms) {
   return new Promise((done) => setTimeout(done, ms));
 }
 
-/** The seat's hero beat (RULES §11): PF2e has the round, and for the
- *  length of the seat it breaks out of the drawer as the rail's own parts
- *  scaled up: a tone slash on the 115° cut, the round as a big paper slab
- *  driving home along it, the Loaded stamp on the lock. From `sink` it
- *  collapses into the gauge's slot, which takes the round's name on `land`
- *  (the host's redraw then removes it). Mounted on the rail's root, outside
- *  the drawer's clip, at the chamber's place; its steps hang off the seat's
- *  own length and the RELOAD table. Built from the presented round's mark
- *  and name (textContent: a round's name is the player's). */
+/** The seat's hand-off (RULES §12: the instrument itself moves, never a
+ *  poster). PF2e has the round: it snaps home in the drawer (the stylesheet,
+ *  on `.is-load`), and from `sink`, as the drawer goes down, the round
+ *  itself, the chamber's paper slab at its own size, drops out of the
+ *  chamber into the gauge's slot and is gone into it on `land`, where the
+ *  slot's own beat takes it. Mounted on the rail's root, outside the
+ *  drawer's clip, over the chamber's seat; its steps hang off the seat's
+ *  own length and the RELOAD table. Built from the seated round's mark and
+ *  name (textContent: a round's name is the player's). */
 export function breechHero(root, { wait = 0, ms = 920 } = {}) {
-  const panel = breechOf(root), chamber = panel?.querySelector(".gph-bchamber"), shell = panel?.querySelector(".gph-bseat .gph-bshell");
-  if (!root || !chamber || !shell) return null;
+  const panel = breechOf(root), seat = panel?.querySelector(".gph-bseat"), shell = seat?.querySelector(".gph-bshell");
+  if (!root || !seat || !shell) return null;
   root.querySelector(".gph-bhero")?.remove();
-  const z = zoomOf(root), rr = root.getBoundingClientRect(), cr = chamber.getBoundingClientRect();
+  const z = zoomOf(root), rr = root.getBoundingClientRect(), sr = seat.getBoundingClientRect();
   const slot = root.querySelector("[data-kitbar] .gph-kslot")?.getBoundingClientRect();
   const hero = document.createElement("div");
   hero.className = "gph-bhero";
   hero.setAttribute("aria-hidden", "true");
   hero.dataset.tone = panel.dataset.tone ?? "info";
-  const x = (cr.left - rr.left) / z, y = (cr.top + cr.height / 2 - rr.top) / z;
   const set = (k, v) => hero.style.setProperty(k, v);
-  set("left", `${Math.round(x)}px`); set("top", `${Math.round(y)}px`);
+  set("left", `${Math.round((sr.left - rr.left) / z)}px`); set("top", `${Math.round((sr.top - rr.top) / z)}px`);
+  set("width", `${Math.round(sr.width / z)}px`);
   set("--gph-kseat", `${ms}ms`); set("--gph-kwait", `${wait}ms`);
-  set("--gph-kslash", String(RELOAD.slash)); set("--gph-klock", String(RELOAD.lock)); set("--gph-ksink", String(RELOAD.sink)); set("--gph-kland", String(RELOAD.land));
-  /* where it collapses to: the gauge's slot, at the slot's height */
+  set("--gph-klock", String(RELOAD.lock)); set("--gph-ksink", String(RELOAD.sink)); set("--gph-kland", String(RELOAD.land));
+  /* where it drops to: the gauge's slot, its round's mark on the slot's */
   if (slot) {
-    set("--gph-hdx", `${Math.round((slot.left - cr.left) / z)}px`);
-    set("--gph-hdy", `${Math.round((slot.top + slot.height / 2 - cr.top - cr.height / 2) / z)}px`);
+    set("--gph-hdx", `${Math.round((slot.left - sr.left) / z)}px`);
+    set("--gph-hdy", `${Math.round((slot.top + slot.height / 2 - sr.top - sr.height / 2) / z)}px`);
+    set("--gph-hs", String(Math.min(1, Math.round((slot.height / sr.height) * 100) / 100)));
   }
   const el = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
   const round = el("span", "gph-bh-round"), img = shell.querySelector("img");
   if (img) { const i = document.createElement("img"); i.src = img.src; i.alt = ""; round.append(i); }
   const name = el("b", ""); name.textContent = shell.querySelector("b")?.textContent ?? ""; round.append(name);
-  const stamp = el("b", "gph-bh-stamp"); stamp.textContent = panel.dataset.hero ?? "";
-  const row = el("span", "gph-bh-row"); row.append(round, stamp);
-  hero.append(el("i", "gph-bh-slash"), el("i", "gph-bh-lines"), row);
+  hero.append(round);
   root.append(hero);
-  /* the slash runs past the slab and its stamp, however long the name */
-  set("--gph-hw", `${Math.ceil(row.scrollWidth)}px`);
   setTimeout(() => hero.remove(), wait + ms * 1.2);
   return hero;
 }
 
-/* ── class kits: Aim's tag (kits/hold.mjs, kits/view.mjs AIMTAG) ──── */
+/** Where the round in the open breech catches the light as it seats: the
+ *  lit edge at its leading end, a viewport point (kits/act.mjs seatBreech
+ *  plays the scope's `seat` glint there). Null where no round is seated. */
+export function breechTip(root) {
+  const seat = breechOf(root)?.querySelector(".gph-bseat"), r = seat?.getBoundingClientRect?.();
+  return r && seat.querySelector(".gph-bshell") ? { box: breechOf(root).querySelector(".gph-bchamber").getBoundingClientRect(), to: { x: r.right - 4, y: r.top + 1 } } : null;
+}
+
+/* ── class kits: Aim's card (kits/hold.mjs, kits/view.mjs MARKCARD) ──── */
 
 const holdOf = (root) => root?.querySelector?.("[data-hold]") ?? null;
 
@@ -752,7 +759,25 @@ export function holdStage(root, stage) {
   return true;
 }
 
-/** PF2e did not mark anything: the tag shakes and goes. Resolves when it
+/** Aim has ended (SF2e took the effect off, the turn came round): the
+ *  card `old`, drawn before the redraw that dropped it, is put back over
+ *  the gauge for one beat and lets go of the mark: the corners spring open,
+ *  the face fades and the strip wipes off on the cut (`is-ending`). Nothing
+ *  where the redraw still carries a card or the old one is still drawn. */
+export function aimEnds(root, old) {
+  const bar = root?.querySelector?.("[data-kitbar=\"chamber\"]");
+  if (!bar || !old || old.isConnected || bar.parentElement.querySelector(".gph-kholdw")) return false;
+  const card = old.querySelector(".gph-kmc");
+  if (!card || !["on", "loosed"].includes(card.dataset.stage)) return false;
+  for (const n of old.querySelectorAll("[data-tooltip-text]")) n.removeAttribute("data-tooltip-text");
+  card.style.pointerEvents = "none";
+  old.classList.add("is-ending");
+  bar.after(old);
+  setTimeout(() => old.remove(), token(root, "--gl-d-move", 420) + 50);
+  return true;
+}
+
+/** PF2e did not mark anything: the card shakes and goes. Resolves when it
  *  is gone. */
 export function holdRefused(root) {
   const h = holdOf(root);
@@ -762,20 +787,28 @@ export function holdRefused(root) {
   return new Promise((done) => setTimeout(done, ms));
 }
 
-/** A kit's hero beat (kits/deed.mjs): `html` (kits/view.mjs DEEDHERO) is
- *  laid over the gauge for one length and taken away; the press it folds
- *  into takes its small beat as it lands. Returns its length in ms, or 0
- *  where there is no gauge. */
+/** One Shot, One Kill's hero (kits/deed.mjs): `html` (kits/view.mjs
+ *  KILLCARD) is laid over the gauge for one length and taken away. The
+ *  card folds into the deed's own press, measured here (`--gph-kox`,
+ *  `--gph-koy`: the press's centre in the card's box), which takes its
+ *  small beat as the card lands in it. Returns the card and its length in
+ *  ms, or null where there is no gauge. */
 export function deedHero(root, html, { beat = "cut" } = {}) {
   const bar = root?.querySelector?.("[data-kitbar]");
-  if (!bar) return 0;
+  if (!bar) return null;
   const ms = token(root, DEED_HERO.length, DEED_HERO.fallback);
   bar.parentElement.querySelector(".gph-kherow")?.remove();
   bar.insertAdjacentHTML("afterend", html);
-  const el = bar.nextElementSibling;
+  const el = bar.nextElementSibling, card = el.querySelector(".gph-kkc");
+  const deed = bar.querySelector(".gph-kp.is-deed");
+  if (card && deed) {
+    const c = card.getBoundingClientRect(), d = deed.getBoundingClientRect();
+    card.style.setProperty("--gph-kox", `${Math.round(d.left + d.width / 2 - c.left)}px`);
+    card.style.setProperty("--gph-koy", `${Math.round(d.top + d.height / 2 - c.top)}px`);
+  }
   setTimeout(() => kitBeat(root, beat), ms * DEED_HERO.fold);
   setTimeout(() => el.remove(), ms + 60);
-  return ms;
+  return { el, card, ms };
 }
 
 /* ── class kits: the quarry slot (kits/mark.mjs, kits/view.mjs QUARRY) ── */
@@ -792,7 +825,34 @@ export function markStage(root, stage) {
   return true;
 }
 
+/** Where the quarry card unfolds from and folds back into: the slot's eye
+ *  window, as the card's own transform (its origin is its band's top-left),
+ *  written on the hero as `--gph-qx/--gph-qy` and `--gph-qsx/--gph-qsy`.
+ *  Measured from layout boxes (offsets, and the window's own unscaled
+ *  rect), never from the card's animated one. Returns the two points the
+ *  wisp runs between (the band's centre, the window's), CSS px from the
+ *  root's top-left, or null where there is no card. It measures, it
+ *  decides nothing. */
+export function foldQuarryCard(root, hero, slot) {
+  const card = hero?.querySelector(".gph-kqcard"), band = card?.querySelector(".gph-kqc-band"), win = slot?.querySelector(".gph-kret");
+  if (!card || !band || !win) return null;
+  const z = zoomOf(root), rr = root.getBoundingClientRect(), hr = hero.getBoundingClientRect(), wr = win.getBoundingClientRect();
+  const cx = card.offsetLeft, cy = card.offsetTop, bw = band.offsetWidth || 1, bh = band.offsetHeight || 1;
+  const wx = (wr.left - hr.left) / z, wy = (wr.top - hr.top) / z, ww = wr.width / z, wh = wr.height / z;
+  const set = (k, v) => hero.style.setProperty(k, v);
+  set("--gph-qx", `${(wx - cx).toFixed(1)}px`); set("--gph-qy", `${(wy - cy).toFixed(1)}px`);
+  set("--gph-qsx", (ww / bw).toFixed(4)); set("--gph-qsy", (wh / bh).toFixed(4));
+  const hx = (hr.left - rr.left) / z, hy = (hr.top - rr.top) / z;
+  return { from: { x: hx + cx + bw / 2, y: hy + cy + bh / 2 }, to: { x: hx + wx + ww / 2, y: hy + wy + wh / 2 } };
+}
+
 /* ── class kits: the monk's instrument (DRAFT; kits/monk.mjs) ──────── */
+
+/** Put the Stunning Blows chip, on the gauge and in the drawer, in a state
+ *  (kits/monk.mjs STUN_STATES), or at rest (`null`). */
+export function stunChip(root, state) {
+  for (const el of root?.querySelectorAll?.("[data-stun]") ?? []) el.dataset.stun = state ?? "";
+}
 
 /** Put Flurry's slots, on the gauge and in the drawer, in a step
  *  (kits/monk.mjs FLURRY_STEPS), or empty (`null`). A slot filling plays
@@ -844,7 +904,7 @@ export function bindKitList(root, { onSel = null, sound = null } = {}) {
     const key = rows[i].dataset.row, verb = rows[i].dataset.commit, off = verb === "noop" || rows[i].getAttribute("aria-disabled") === "true";
     rows.forEach((r, j) => { r.classList.toggle("is-sel", j === i); r.setAttribute("aria-selected", String(j === i)); r.dataset.kit = j === i ? r.dataset.commit : r.dataset.pick; });
     for (const el of panel.querySelectorAll(".gph-rfline.is-next")) el.classList.toggle("is-sel", el.dataset.line === key);
-    for (const el of panel.querySelectorAll(".gph-rfto")) el.classList.toggle("is-sel", el.dataset.to === key && key !== panel.dataset.now);
+    for (const el of panel.querySelectorAll(".gph-rfto, .gph-rfgp")) el.classList.toggle("is-sel", el.dataset.to === key && key !== panel.dataset.now);
     panel.dataset.sel = key;
     if (press) { press.dataset.kit = verb; if (off) press.setAttribute("aria-disabled", "true"); else press.removeAttribute("aria-disabled"); }
     rows[i].scrollIntoView?.({ block: "nearest" });
@@ -916,61 +976,141 @@ export function kitRefused(root, where) {
   if (el) restart(el, "is-refused", token(el, "--gl-d-cinematic", 1200));
 }
 
-/** A hero beat (kits/hero.mjs): the answer breaks out of the rail at
- *  `anchor` (the readout it lands as) for one length, then folds back into
- *  it. `burst` is the HUD's KitBurst (kits/burst.mjs); where it cannot play
- *  the layer keeps its CSS ring. `delay` holds the start (ms). It measures,
- *  it decides nothing: what the beat says is `model`'s. Returns its length. */
-/** A redraw replaces the rail's root, and a hero beat still playing on the
- *  old one would go with it: move it to the new root, its animations sought
- *  back to where the beat stands (re-inserted, CSS would start them at 0). */
-export function carryKitHero(from, to) {
+/* where an element stands in the root: CSS px from the root's bottom-left */
+function inRoot(root, el) {
+  const z = cssZoom(root) || 1, box = root.getBoundingClientRect(), r = el.getBoundingClientRect();
+  return { x: (r.left - box.left) / z, y: (box.bottom - r.bottom) / z, w: r.width / z, h: r.height / z, cx: (r.left + r.width / 2 - box.left) / z, cy: (box.bottom - r.top - r.height / 2) / z };
+}
+
+/** A redraw replaces the rail's root, and a card still playing on the old
+ *  one would go with it: move it to the new root, its animations sought
+ *  back to where it stands (re-inserted, CSS would start them at 0). */
+export function carryKitCard(from, to) {
   if (!from || !to || from === to) return;
-  for (const el of from.querySelectorAll(":scope > .gph-rhero")) {
-    el.style.setProperty("--gph-hwait", `${Math.round(+el.dataset.t0 - performance.now())}ms`);
+  for (const el of from.querySelectorAll(":scope > .gph-rcard")) {
+    el.style.setProperty("--gph-cwait", `${Math.round(+el.dataset.t0 - performance.now())}ms`);
     to.append(el);
   }
 }
 
-export function kitHero(root, model, { anchor = null, burst = null, delay = 0 } = {}) {
-  const kind = model && HERO_KINDS[model.kind];
-  if (!root || !kind || !anchor?.isConnected) return 0;
-  const ms = token(root, kind.length, kind.fallback);
-  for (const old of root.querySelectorAll(":scope > .gph-rhero")) old.remove();
+/** Reaper's card (kits/card.mjs): it slides up out of `anchor` (the gauge)
+ *  after `delay` ms, holds, and slides back down into it. It measures, it
+ *  decides nothing: what it says is `model`'s. Returns its length. */
+export function kitCard(root, model, { anchor = null, delay = 0 } = {}) {
+  if (!root || !model || !anchor?.isConnected) return 0;
+  const ms = token(root, CARD.length, CARD.fallback) * CARD.span;
+  for (const old of root.querySelectorAll(":scope > .gph-rcard")) old.remove();
   const tpl = document.createElement("template");
-  tpl.innerHTML = heroMarkup(model);
+  tpl.innerHTML = cardMarkup(model);
   const el = tpl.content.firstElementChild;
   if (!el) return 0;
-  const z = cssZoom(root) || 1, box = root.getBoundingClientRect(), a = anchor.getBoundingClientRect();
-  /* the anchor, in the root's own px from its bottom-left */
-  const x = (a.left + a.width / 2 - box.left) / z, top = (box.bottom - a.top) / z, mid = (box.bottom - a.top - a.height / 2) / z;
-  el.style.setProperty("--gph-hx", `${Math.round(x)}px`);
-  el.style.setProperty("--gph-hy", `${Math.round(top)}px`);
-  el.style.setProperty("--gph-hm", `${Math.round(top - mid)}px`);
-  el.style.setProperty("--gph-khero", `${Math.round(ms)}ms`);
-  el.style.setProperty("--gph-hwait", `${Math.round(delay)}ms`);
-  /* when the beat starts, so a redraw can seek it (carryKitHero) */
-  el.dataset.t0 = String(performance.now() + delay);
-  for (const [k, v] of Object.entries(RHERO)) el.style.setProperty(`--gph-h${k}`, String(v));
+  const g = inRoot(root, anchor), z = cssZoom(root) || 1;
+  /* its left is the gauge's name slot, right of the ikons, so the light over
+     the ikons is never under it */
+  const slot = anchor.querySelector?.(":scope > :is(.is-transcend, .gph-kname, .gph-rkstamp)");
+  if (slot) { const sl = inRoot(root, slot); g.x = sl.x - 2; }
+  /* it stands on the gauge's top edge, its left on the gauge's left, slid
+     inwards when that would put its far end off the screen. It never lies
+     over the party's seats or the turn bar: it stands on top of the turn
+     bar where the two share a column, and steps right of a seat it would
+     touch (or, with no room for that, up over it) */
+  const room = innerWidth / z - (root.getBoundingClientRect().left / z) - 12;
+  let x = Math.max(0, Math.min(g.x, room - model.width)), y = g.y + g.h;
+  el.style.visibility = "hidden";
   root.append(el);
-  /* the slab stays on screen: a beat whose anchor sits near an edge slides
-     inwards (layout boxes, so the stamp's scale is not measured) */
-  const g = el.querySelector(".gph-rhgrp");
-  if (g) {
-    const left = box.left / z + x + g.offsetLeft, right = left + g.offsetWidth, w = innerWidth / z, pad = 12;
-    const dx = left < pad ? pad - left : right > w - pad ? Math.max(pad - left, w - pad - right) : 0;
-    if (dx) el.style.setProperty("--gph-hx", `${Math.round(x + dx)}px`);
-    el.style.setProperty("--gph-hdx", `${Math.round(-dx)}px`);
-    /* the room the slash has on each side of the layer, to the screen's edge
-       less the pad, so it ends on its own cut */
-    const at = box.left / z + x + dx;
-    el.style.setProperty("--gph-hlroom", `${Math.max(0, Math.round(at - pad))}px`);
-    el.style.setProperty("--gph-hrroom", `${Math.max(0, Math.round(w - pad - at))}px`);
+  const h = (el.offsetHeight || 106);
+  const across = (r) => r.x < x + model.width && r.x + r.w > x;
+  for (const tb of root.querySelectorAll("[data-turnbar]")) { const r = inRoot(root, tb); if (across(r)) y = Math.max(y, r.y + r.h); }
+  for (const seat of root.querySelectorAll(".gph-seat")) {
+    const r = inRoot(root, seat);
+    if (!(across(r) && r.y < y + h && r.y + r.h > y)) continue;
+    if (r.x + r.w + 8 + model.width <= room) x = r.x + r.w + 8;
+    else y = Math.max(y, r.y + r.h + 4);
   }
-  const tone = getComputedStyle(el).color;
-  if (burst?.play(root, model.burst, { x, y: mid, tone, delay: delay + ms * RHERO.stamp * 0.6 })) el.dataset.gl = "";
-  setTimeout(() => el.remove(), delay + ms * RHERO.gone + 60);
+  el.style.visibility = "";
+  el.style.setProperty("--gph-cx", `${Math.round(x)}px`);
+  el.style.setProperty("--gph-cy", `${Math.round(y)}px`);
+  el.style.setProperty("--gph-kcard", `${Math.round(ms)}ms`);
+  el.style.setProperty("--gph-cwait", `${Math.round(delay)}ms`);
+  for (const [k, v] of Object.entries(CARD)) if (typeof v === "number" && k !== "fallback") el.style.setProperty(`--gph-c${k}`, String(v));
+  el.dataset.t0 = String(performance.now() + delay);
+  setTimeout(() => el.remove(), delay + ms * CARD.gone + 80);
   return ms;
+}
+
+/* a light (kits/burst.mjs) over two points of the rail, CSS px in the root */
+function lightOver(root, light, kind, { a, b = a, padX, padY = 30, rise, arc = 0, phases, ms, delay = 0, tone }) {
+  if (!light) return false;
+  const x0 = Math.min(a[0], b[0]) - padX, y0 = Math.min(a[1], b[1]) - padY;
+  const box = { x: x0, y: y0, w: Math.abs(a[0] - b[0]) + padX * 2, h: padY + rise + Math.abs(a[1] - b[1]) };
+  return light.play(root, kind, { box, a: [a[0] - x0, a[1] - y0], b: [b[0] - x0, b[1] - y0], arc, phases, ms, delay, tone });
+}
+
+/** The spark's transcendence on the gauge (kits/spark.mjs TRANSCEND): the
+ *  ikon holding it tightens, the column goes up, the ikon is left hollow
+ *  and the spark hangs loose over it. `light` is the HUD's KitBurst; where it
+ *  cannot play the gauge's CSS carries it. Returns its length. */
+export function sparkTranscend(root, { light = null } = {}) {
+  const bar = sparkGauge(root), lit = bar?.querySelector("[data-ikon].on");
+  if (!bar || !lit) return 0;
+  const ms = token(root, TRANSCEND.length, TRANSCEND.fallback);
+  bar.style.setProperty("--gph-ktrans", `${Math.round(ms)}ms`);
+  bar.style.setProperty("--gph-ktxg", `${(lit.parentElement?.offsetLeft ?? 0) + lit.offsetLeft + lit.offsetWidth / 2}px`);
+  for (const k of ["gather", "erupt", "crest", "loose"]) bar.style.setProperty(`--gph-kt${k}`, String(TRANSCEND[k]));
+  stageOn(bar, "transcend");
+  restart(bar, "is-transcending", ms * TRANSCEND.land);
+  const at = inRoot(root, lit), tone = getComputedStyle(bar).getPropertyValue("--gph-kt") || "#a070e0";
+  const gl = lightOver(root, light, "transcend", { a: [at.cx, at.cy], padX: 230, padY: 30, rise: 300, phases: [TRANSCEND.gather, TRANSCEND.erupt, TRANSCEND.crest, TRANSCEND.loose], ms, tone });
+  bar.toggleAttribute("data-gl", !!gl);
+  return ms;
+}
+
+/** The gauge's new transcendence deals in after a move's redraw. */
+export function kitChipIn(root) {
+  const chip = sparkGauge(root)?.querySelector(":scope > .is-transcend");
+  if (chip) restart(chip, "is-in", token(root, "--gl-d-swift", 340) + 50);
+}
+
+/** A weapon's form re-forming on the forms stage (kits/shift.mjs SHIFT):
+ *  one path, re-formed a frame at a time from the shape in hand to the
+ *  shape of `to` (the form's key), its seams and its front riding with it.
+ *  `light` throws the forge's sparks off the front. */
+export function morphForms(root, to, { wait = 0, ms = 0, light = null } = {}) {
+  const panel = formsOf(root), svg = panel?.querySelector(".gph-rfsvg");
+  const ghost = svg?.querySelector(`.gph-rfgp[data-to="${CSS.escape(String(to))}"]`);
+  if (!svg || !ghost) return false;
+  const head = (s) => { const [profile, mass, reach] = String(s ?? "").split("|"); return { profile, mass: +mass || 0, reach: reach === "1" }; };
+  const m = morphStations(head(svg.dataset.head), head(ghost.dataset.head));
+  const body = svg.querySelector(".gph-rfbody"), clip = svg.querySelector(".gph-rfclipp"), edge = svg.querySelector(".gph-rfedge");
+  const seams = [...svg.querySelectorAll(".gph-rfseam")], front = svg.querySelector(".gph-rffront");
+  const draw = (T) => {
+    const f = morphFrame(m, T);
+    body?.setAttribute("d", f.d); clip?.setAttribute("d", f.d); edge?.setAttribute("d", f.edge);
+    seams.forEach((l, i) => l.setAttribute("transform", `translate(${Math.round(f.seams[i] * 10) / 10} 0)`));
+    if (front) { front.setAttribute("transform", `translate(${Math.round((f.front ?? 0) * 10) / 10} 0)`); front.style.visibility = f.front == null ? "hidden" : ""; }
+  };
+  draw(0);
+  const t0 = performance.now() + wait, span = Math.max(1, ms * (SHIFT.formed - SHIFT.wave)), lead = ms * SHIFT.wave;
+  let raf = 0;
+  const frame = (now) => {
+    const T = (now - t0 - lead) / span;
+    draw(Math.max(0, Math.min(1, T)));
+    if (T < 1 && svg.isConnected) raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+  /* a background tab starves animation frames: the shape lands regardless */
+  setTimeout(() => { cancelAnimationFrame(raf); if (svg.isConnected) draw(1); }, wait + lead + span + 40);
+  /* the forge's light rides the front from the socket to the new tip */
+  if (light) {
+    const r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal, z = cssZoom(root) || 1, box = root.getBoundingClientRect();
+    const k = Math.min(r.width / vb.width, r.height / vb.height), ox = 0, oy = (r.height - vb.height * k) / 2; /* xMinYMid */
+    const P = (gx, gy) => [(r.left + ox + (gx - vb.x) * k - box.left) / z, (box.bottom - (r.top + oy + (gy - vb.y) * k)) / z];
+    const tip = Math.max(...m.b.map(([x]) => x)), neck = m.b[m.st.findIndex((st) => st.u >= NECK)]?.[0] ?? 14;
+    const tone = getComputedStyle(panel).getPropertyValue("--gph-kt") || "#a070e0";
+    const A = P(0, 66), N = P(neck, 66);
+    if (lightOver(root, light, "forge", { a: A, b: P(tip, 66), arc: N[0] - A[0], padX: 26, padY: 26, rise: 44, phases: [SHIFT.unlock, SHIFT.wave, SHIFT.formed, SHIFT.lock], ms, delay: wait, tone })) panel.dataset.gl = "";
+  }
+  return true;
 }
 
 /** A class kit's beat (kits/moments.mjs): the gauge takes `is-<beat>` for
@@ -983,7 +1123,7 @@ export function kitHero(root, model, { anchor = null, burst = null, delay = 0 } 
  *  form. A shot is the gauge's alone, and quiet. Returns `{ long, ms, wait }`:
  *  the beat's length and how long it holds for the feed to finish, which
  *  its sounds are timed against. */
-export function kitBeat(root, beat, { wait = 0 } = {}) {
+export function kitBeat(root, beat, { wait = 0, light = null, to = null } = {}) {
   const cls = `is-${beat}`, len = kitLength(beat);
   const ms = token(root, len.length, len.fallback);
   const bar = root?.querySelector?.("[data-kitbar]"), panel = breechOf(root);
@@ -994,11 +1134,11 @@ export function kitBeat(root, beat, { wait = 0 } = {}) {
     if (!hold) el.addEventListener("animationend", () => el.classList.remove(cls), { once: true });
     setTimeout(() => el.classList.remove(cls), hold || token(root, "--gl-d-cinematic", 900) * 2);
   };
-  /* Aim while its tag stands presented: the commit, on the tag (kits/hold.mjs
-     HOLD). The gauge's lens takes the face when it lands. */
+  /* Aim while its card stands presented: the commit, on the card
+     (kits/hold.mjs HOLD): the focus pulls, the corners lock, it settles. */
   const hold = holdOf(root);
   if (beat === "aim" && hold?.dataset.stage === "present") {
-    hold.style.setProperty("--gph-hsnap", String(HOLD.snap));
+    hold.style.setProperty("--gph-mc-lock", String(HOLD.lock));
     hold.dataset.stage = "hold";
     play(hold, ms * 1.2 + 50);
     return { long: true, ms, wait: 0 };
@@ -1021,7 +1161,9 @@ export function kitBeat(root, beat, { wait = 0 } = {}) {
     const wait = stageWait(forms);
     forms.style.setProperty("--gph-kwait", `${wait}ms`);
     forms.dataset.stage = "shift";
+    for (const k of ["unlock", "wave", "formed", "lock"]) forms.style.setProperty(`--gph-kf${k}`, String(SHIFT[k]));
     play(forms, wait + ms * 1.2 + 50);
+    morphForms(root, to ?? forms.dataset.sel, { wait, ms, light });
     return { long: true, ms, wait };
   }
   /* a spark that moves while the gauge stands presented is the whole seat:
@@ -1036,14 +1178,22 @@ export function kitBeat(root, beat, { wait = 0 } = {}) {
     triad?.style.setProperty("--gph-ktx", `${mid(to)}px`);
     triad?.style.setProperty("--gph-korg", mid(to) >= mid(from) ? "0%" : "100%");
     ikons.forEach((el) => { el.classList.toggle("is-from", el === from); el.classList.toggle("is-to", el === to); });
+    /* the gauge's tone line runs out from the ikon that takes the spark */
+    gauge.style.setProperty("--gph-ktxg", `${(triad?.offsetLeft ?? 0) + to.offsetLeft + to.offsetWidth / 2}px`);
     gauge.style.setProperty("--gph-kwait", `${wait}ms`);
+    for (const k of ["gather", "leave", "arrive", "fill"]) gauge.style.setProperty(`--gph-ks${k}`, String(SEAT[k]));
     gauge.dataset.stage = "seat";
     play(gauge, wait + ms * 1.2 + 50);
+    /* the soul's light: drawn in, out, over the gauge and into the new ikon */
+    const fa = inRoot(root, from), ta = inRoot(root, to), tone = getComputedStyle(gauge).getPropertyValue("--gph-kt") || "#a070e0";
+    const gl = lightOver(root, light, "travel", { a: [fa.cx, fa.cy], b: [ta.cx, ta.cy], padX: 56, padY: 44, rise: 150, arc: 112, phases: [SEAT.gather, SEAT.leave, SEAT.arrive, SEAT.fill], ms, delay: wait, tone });
+    gauge.toggleAttribute("data-gl", !!gl);
     return { long: true, ms, wait };
   }
   if (beat === "load" && panel?.dataset.stage === "feed") {
     const wait = breechWait(root);
     panel.style.setProperty("--gph-klock", String(RELOAD.lock));
+    panel.style.setProperty("--gph-ksink", String(RELOAD.sink));
     panel.style.setProperty("--gph-kwait", `${wait}ms`);
     panel.dataset.stage = "seat";
     play(panel, wait + ms * 1.5 + 50);
@@ -1055,24 +1205,27 @@ export function kitBeat(root, beat, { wait = 0 } = {}) {
      presenting the target (the press's, kits/act.mjs) commits it there,
      after `wait`, what is left of the presenting; any other (the sheet, a
      macro, another client) plays the same commit at once */
-  /* the press's mark is first the hero beat above the gauge (HERO), which
-     collapses into the slot as the slot's own commit starts */
+  /* the press's mark is first the hero beat above the gauge (HERO): the
+     slot's eye window unfolds into the quarry card and folds back into it,
+     and the slot's own commit starts as the fold does */
   if (beat === "mark" && bar) {
     const slot = slotOf(root), long = slot?.dataset.stage === "present";
     const hero = long ? root.querySelector(".gph-kqhero") : null;
     const heroMs = hero ? token(root, HERO.length, HERO.fallback) : 0;
     const heroWait = long ? Math.max(0, Math.round(wait)) : 0;
-    const slotWait = heroWait + Math.round(heroMs * HERO.collapse);
+    const slotWait = heroWait + Math.round(heroMs * HERO.fold);
     if (long) slot.dataset.stage = "pin";
+    let scent = null;
     if (hero) {
-      for (const k of ["slash", "stamp", "collapse"]) hero.style.setProperty(`--gph-h${k}`, String(HERO[k]));
+      for (const k of ["open", "lock", "fold"]) hero.style.setProperty(`--gph-h${k}`, String(HERO[k]));
       hero.style.setProperty("--gph-hwait", `${heroWait}ms`);
       play(hero, heroWait + heroMs + 50);
+      scent = foldQuarryCard(root, hero, slot);
     }
     bar.style.setProperty("--gph-kstamp", String(MARK.stamp));
     bar.style.setProperty("--gph-kwait", `${slotWait}ms`);
     play(bar, slotWait + ms * MARK.land + 50);
-    return { long, ms, wait: slotWait, heroWait, heroMs };
+    return { long, ms, wait: slotWait, heroWait, heroMs, scent };
   }
   const chamber = ["load", "fire", "unload"].includes(beat);
   /* a form change from elsewhere: the wheel turns and the strike row's name

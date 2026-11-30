@@ -24,6 +24,7 @@ import { density, targetRowsOn } from "./settings.mjs";
 import { itemOf, rpModeFor, speakerOf, targetsFor, usersOf, viewerOf } from "./env.mjs";
 import { APPLIED_FLAG, appliedFor, applyToToken, isFoldedApply, tagApplied, undoApplied } from "./apply.mjs";
 import { mountCard } from "./takeover.mjs";
+import { viewsAsAudience } from "../roleplay-chat/identity.mjs";
 
 const COLORS = Object.freeze({ ...MATERIAL_COLORS, ...DAMAGE_ONLY_COLORS });
 
@@ -108,6 +109,16 @@ function envFor(message, sums) {
   return env;
 }
 
+/** Who PF2e's `owner` visibility asks about (UserVisibilityPF2e.process): the
+ *  speaker's actor, else the message, and the message's target for an
+ *  opposer's note. The stream login holds GM rights over every NPC, but an
+ *  owner-only press is never its: the audience owns nothing. */
+function ownerOf(message) {
+  const doc = message.speakerActor ?? message;
+  const opp = message.target?.actor ?? null;
+  return { isOwner: !!doc?.isOwner && !viewsAsAudience(), hasPlayerOwner: !!doc?.hasPlayerOwner, opposer: opp ? !!opp.hasPlayerOwner : null };
+}
+
 export function onRender(message, html) {
   if (!(html instanceof HTMLElement) || html.dataset.glccDone) return;
   if (game.system?.id !== "pf2e" || dorakoActive()) return;
@@ -123,7 +134,7 @@ export function onRender(message, html) {
     const card = readCard(message.toObject(), env);
     const pending = fresh.has(message.id) && !landed.has(message.id) && hasDice(message);
     const markup = renderCard(card, { t, compact: density() === "compact", colors: COLORS, state: { pending }, tally: !!env.tally });
-    const root = mountCard(html, markup, card, { pending, spent: primarySpent(message, sums), msgClass: CSS.msg });
+    const root = mountCard(html, markup, card, { pending, spent: primarySpent(message, sums), truth: !!env.viewer?.truth, owner: ownerOf(message), msgClass: CSS.msg });
     if (!root) return;
     bindActions(root, message, card);
     frameImages(root, ".glcc-eye img", EYE_BAND);
