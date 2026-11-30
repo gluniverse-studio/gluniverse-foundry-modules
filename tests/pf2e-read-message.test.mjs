@@ -288,6 +288,7 @@ test("a Treat Wounds healing roll under a copied skill-check context is a damage
   heal.raw.flavor = "<strong>Healing Roll: Treat Wounds</strong> (Critical Success)";
   const card = readMessage(heal);
   assert.equal(card?.kind, "damage");
-  assert.equal(card.action.label, "Healing Roll: Treat Wounds", "named by PF2e's own flavour, which says it heals");
+  assert.equal(card.action.label, "Healing Roll: Treat Wounds", "named by PF2e's own flavour");
+  assert.equal(card.damage.labelKey, "Healing", "the healing is labelled Healing, never Damage");
   assert.equal(readMessage(base)?.kind, "check", "the check itself stays a check");
 });

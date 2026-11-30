@@ -317,10 +317,13 @@ function readDamage(raw, derived) {
     .filter((i) => !i.kinds || i.kinds.includes("damage"))
     .map((i) => ({ type: i.type ?? "untyped", amount: i.total ?? 0, persistent: !!i.persistent }));
   const crit = roll.degreeOfSuccess === 3;
+  // a roll of healing alone (Treat Wounds, a Heal spell's healing) says so, never "Damage"
+  const instances = roll.instances ?? [];
+  const healing = instances.length > 0 && instances.every((i) => Array.isArray(i.kinds) && i.kinds.includes("healing") && !i.kinds.includes("damage"));
   return {
-    // Treat Wounds' follow-ups carry no action header, only PF2e's "<strong>Healing Roll: Treat Wounds</strong>"
-    action: { label: headingText(raw.flavor) ?? strongText(raw.flavor) ?? derived.item?.name ?? "", labelKey: null, sub: null, map: 0 },
-    damage: { total: roll.total ?? 0, parts, crit },
+    // Treat Wounds' follow-ups carry no action header and no item, only PF2e's "<strong>Healing Roll: Treat Wounds</strong>"
+    action: { label: headingText(raw.flavor) ?? derived.item?.name ?? strongText(raw.flavor) ?? "", labelKey: null, sub: null, map: 0 },
+    damage: { total: roll.total ?? 0, parts, crit, ...(healing ? { labelKey: "Healing" } : {}) },
     fx: crit ? "pop" : null
   };
 }
