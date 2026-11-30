@@ -121,6 +121,8 @@ input[type=range]{padding:0; width:230px}
 #sheet .grid.sheet-big{grid-template-columns:repeat(2, 540px)}
 #sheet .grid.sheet-dying{grid-template-columns:repeat(6, 150px)}
 #sheet .grid.sheet-dying-big{grid-template-columns:repeat(3, 360px)}
+#sheet .grid.sheet-trauma{grid-template-columns:repeat(8, 150px)}
+#sheet .grid.sheet-trauma-big{grid-template-columns:repeat(4, 360px)}
 </style>
 
 <canvas id="gl"></canvas>
@@ -168,6 +170,13 @@ input[type=range]{padding:0; width:230px}
       <label class="f">Numbers
         <select id="nums"><option value="1">Shown</option><option value="0">Hidden</option></select>
       </label>
+      <label class="f">Trauma
+        <select id="trauma">
+          <option value="">No Trueworld</option><option value="0">0</option><option value="1">1</option><option value="2">2</option>
+          <option value="3">3</option><option value="4">4</option><option value="5">5</option>
+        </select>
+      </label>
+      <button class="hot" id="blow">Severe Blow</button>
     </div>
     <div class="read" id="read"></div>
   </div>
@@ -209,6 +218,15 @@ input[type=range]{padding:0; width:230px}
   <h2>Dying · arriving and leaving</h2>
   <p class="note">Frozen points on the real model: hit points to dying 1 with the words entering from the right; dying at its maximum to dead — the liquid running out, the ticker coasting to a stop, the line drawing, DEAD coming up; dead revived back to dying 2; dying clearing back to hit points. Dying over a broken guard hides the fracture.</p>
   <div class="grid" id="row-dying-seq"></div>
+
+  <h2>Trueworld Trauma</h2>
+  <p class="note">A player character under Trueworld. The bar is drawn on the character's whole maximum; the span above the recoverable ceiling is sealed, a flat dark plate closed by a hairline in Trueworld's tone for the Trauma count (steel, amber, ember, red). Each Trauma takes a tenth and Drained takes more. From Trauma 3 the sealed span is hatched. The liquid's colour still reads hit points over what can be recovered. Every number comes from <code>trueworld/vitality.mjs</code>; every cell is the real model.</p>
+  <div class="grid" id="row-trauma"></div>
+  <div class="grid" id="row-trauma-liq" style="margin-top:22px"></div>
+  <h2>Trueworld · a Severe Blow</h2>
+  <p class="note">Frozen points on the real model: a critical hit takes more than half the character's maximum, the Trauma seals another tenth, and the guard-break fracture fires once at the wound, stands, and goes out. Then the same on a guard that was already broken, and the blow given up by the shed.</p>
+  <div class="grid" id="row-trauma-blow"></div>
+  <div class="grid" id="row-trauma-edge" style="margin-top:22px"></div>
 
   <h2>Shed under load</h2>
   <p class="note">Flow given up: the liquid keeps its colour, its bloodied look and its straight edge, and loses only its motion.</p>
@@ -318,6 +336,10 @@ const DYING_COL = /*__DYING_COL__*/;
 const DYING_HOT = /*__DYING_HOT__*/;
 /* The flatline, DEAD and a dead bar's frame: ramp.mjs's DEAD_STEEL. */
 const DEAD_STEEL = /*__DEAD_STEEL__*/;
+/* Trueworld: ramp.mjs's SEAL_TONES as floats, and the plan resource-bar-preview.mjs
+   read out of trueworld/vitality.mjs (no rule is restated in this page). */
+const SEAL_TONES = /*__SEAL_TONES__*/;
+const TRAUMA = /*__TRAUMA_PLAN__*/;
 /* The readout's rest, hit, heal and outline inks: ramp.mjs's READOUT_INK. */
 const READOUT_INK = /*__READOUT_INK__*/;
 /* shader.mjs's TICKER_BAND: one repetition of the ticker strip spans this much
@@ -1063,6 +1085,64 @@ function dyingSequence(row, size = {}) {
 }
 dyingSequence(document.getElementById("row-dying-seq"));
 
+/* ── Trueworld Trauma ─────────────────────────────────────────────────────
+   Each cell owns a BarAnim holding hit points over the character's whole
+   maximum, as host.mjs reads them under a seal, with the ceiling reported the way
+   its syncTrauma reports it. `p` is one row of TRAUMA.cases:
+   { title, sub, hp, base, ceiling, tone, penalty }. */
+/* Dividers off is how the table plays, so it is how the seal is judged;
+   ?seg=10 draws the same cells with them. */
+const TRAUMA_SEG = +(new URLSearchParams(location.search).get("seg") ?? 0);
+function traumaCell(host, p, spec = {}, { then = null, to = null, ms = 0, tick = false, broken = false, blowShed = false } = {}) {
+  const end = to ?? p;
+  add(host, { title: p.title, sub: "<i>" + p.sub + "</i>", seg: TRAUMA_SEG, max: p.base, ceiling: end.ceiling, sealed: true, tone: end.tone, seed: 41, ...spec });
+  const a = new BarAnim(p.hp / p.base, { motionScale: 1 });
+  a.setCeiling(p.ceiling / p.base, { wounded: p.penalty, silent: true });
+  if (broken) a.setBroken(true, { at: p.hp / p.base });
+  for (let t = 0; t < 2400; t += 8) a.step(8);
+  then?.(a);
+  for (let t = 0; t < ms; t += 8) a.step(Math.min(8, ms - t));
+  /* A held frame keeps no floating delta: it would hang over the sheet for good. */
+  if (!tick) a.popups.length = 0;
+  const c = cells[cells.length - 1];
+  c.anim = a;
+  c.tick = tick;
+  c.blowShed = blowShed;
+  return a;
+}
+/* A Severe Blow as the bar meets it, in the order Trueworld writes it: the hit
+   lands, then the Trauma closes the ceiling in, then its event fires the
+   fracture. */
+const severeBlow = (from, to) => (a) => {
+  a.set(to.hp / to.base, { max: to.base });
+  a.step(16);
+  a.setCeiling(to.ceiling / to.base, { wounded: to.penalty });
+  a.strike({ at: a.frac });
+};
+function traumaRows(ids, size = {}) {
+  const C = TRAUMA.cases;
+  for (const key of ["t0", "t1", "t2", "t3", "t4", "t5", "drained", "both"]) traumaCell(document.getElementById(ids.ladder), C[key], size);
+  if (ids.liquids) {
+    for (const liquid of LIQUIDS) {
+      traumaCell(document.getElementById(ids.liquids), C.t1, { title: liquid + " · Trauma 1", liquid, ...size });
+      traumaCell(document.getElementById(ids.liquids), C.t3, { title: liquid + " · Trauma 3", liquid, ...size });
+    }
+  }
+  const blow = document.getElementById(ids.blow);
+  for (const ms of [90, 400, 900, 1700, 2500])
+    traumaCell(blow, C.blowFrom, { title: "Severe Blow · " + ms + "ms", sub: "<i>" + C.blowTo.sub + "</i>", ...size }, { then: severeBlow(C.blowFrom, C.blowTo), to: C.blowTo, ms });
+  const edge = document.getElementById(ids.edge);
+  traumaCell(edge, C.blowFrom, { title: "Blow on a broken guard", sub: "<i>900ms · the standing fracture shatters again</i>", ...size }, { then: severeBlow(C.blowFrom, C.blowTo), to: C.blowTo, ms: 900, broken: true });
+  traumaCell(edge, C.blowFrom, { title: "Blow, shed", sub: "<i>400ms · given up whole; the seal stays</i>", ...size }, { then: severeBlow(C.blowFrom, C.blowTo), to: C.blowTo, ms: 400, blowShed: true });
+  traumaCell(edge, C.t3, { title: "Numbers refused", sub: "<i>no ceiling: the bar as it was</i>", hideNumbers: true, ...size });
+  traumaCell(edge, C.low, { ...size });
+  traumaCell(edge, C.t3, { title: "Trauma 3, guard broken", sub: "<i>the fracture crosses the seal</i>", ...size }, { broken: true });
+  const dying = traumaCell(edge, C.down, { title: "Down at Trauma 3", sub: "<i>dying takes the bar; the seal gives way</i>", ...size }, { tick: true });
+  dying.setDying(dyState(1, 4), { silent: true });
+  traumaCell(edge, C.t3, { title: "Trauma 3, temp HP", sub: "<i>the plate rides the same scale</i>", temp: 0.2, ...size });
+}
+traumaRows({ ladder: "row-trauma", liquids: "row-trauma-liq", blow: "row-trauma-blow", edge: "row-trauma-edge" });
+
 /* ── The frozen sequence ──────────────────────────────────────────────────
    Each cell owns a BarAnim advanced to a fixed point on the timeline with the
    real step(), then never stepped again. The render loop only advances `live`,
@@ -1098,9 +1178,25 @@ for (const liquid of LIQUIDS) {
 {
   const sheet = new URLSearchParams(location.search).get("sheet");
   const page = document.querySelector(".page");
-  if (sheet && (LIQUIDS.includes(sheet) || sheet === "names" || sheet === "compare" || sheet === "dying")) {
+  if (sheet && (LIQUIDS.includes(sheet) || sheet === "names" || sheet === "compare" || sheet === "dying" || sheet === "trauma")) {
     const keep = new Set();
-    if (sheet === "dying") {
+    if (sheet === "trauma") {
+      /* Trueworld's Trauma at token size and enlarged, in the switcher's liquid
+         (?liquid= picks it): the ladder, a Severe Blow frozen, and the edges. */
+      const section = document.createElement("section");
+      section.id = "sheet";
+      let html = "";
+      for (const [tag, cls, label] of [["s", "sheet-trauma", "token size, 128px"], ["b", "sheet-trauma-big", "enlarged"]]) {
+        html += "<h2>trauma · " + liquidDefault + " · " + label + "</h2><div class=\"grid " + cls + "\" id=\"tw" + tag + "-ladder\"></div>"
+          + "<h2>a Severe Blow · " + label + "</h2><div class=\"grid " + cls + "\" id=\"tw" + tag + "-blow\"></div>"
+          + "<div class=\"grid " + cls + "\" id=\"tw" + tag + "-edge\" style=\"margin-top:22px\"></div>";
+      }
+      section.innerHTML = html;
+      page.prepend(section);
+      keep.add(section);
+      traumaRows({ ladder: "tws-ladder", blow: "tws-blow", edge: "tws-edge" }, { w: 128, h: 30.72 });
+      traumaRows({ ladder: "twb-ladder", blow: "twb-blow", edge: "twb-edge" }, { w: 340, h: 64 });
+    } else if (sheet === "dying") {
       /* Every liquid down the dying plan at token size, then enlarged, then the
          frozen sequence at token size and enlarged (in the switcher's liquid;
          ?liquid= picks it). */
@@ -1275,6 +1371,16 @@ document.getElementById("dying").addEventListener("change", (e) => {
 });
 let liveHideNumbers = false;
 document.getElementById("nums").addEventListener("change", (e) => { liveHideNumbers = e.target.value === "0"; });
+/* Trueworld on the live bar: the model holds hit points over the whole maximum
+   and the ceiling is reported beside them, as host.mjs does it. */
+document.getElementById("trauma").addEventListener("change", (e) => {
+  const row = e.target.value === "" ? null : TRAUMA.live[+e.target.value];
+  liveCell.spec = { role: 0, seg: 10, max: TRAUMA.liveBase, ...(row ? { sealed: true, ceiling: row.ceiling, tone: row.tone } : {}) };
+  live.setCeiling(row ? row.ceiling / row.base : 1, { wounded: !!row?.penalty });
+  /* Hit points cannot stand above the ceiling: Trueworld clamps them as it lands. */
+  if (row && live.target > row.ceiling / row.base) { live.set(row.ceiling / row.base, { max: TRAUMA.liveBase }); syncScrub(); }
+});
+document.getElementById("blow").addEventListener("click", () => live.strike({ at: live.frac }));
 
 /* ── Render ───────────────────────────────────────────────────────────── */
 
@@ -1335,23 +1441,34 @@ function draw(now) {
     const rampKey = a ? liveRamp : (s.ramp || "default");
     const temp = a ? liveTemp : (s.temp ?? 0);
 
+    /* Trueworld's ceiling, exactly as host.mjs writes it: the primary bar, only
+       for a viewer who may read its numbers; k lays every length out under it. */
+    const isHero = (s.role ?? 0) === 0;
+    const hideNumbers = c === liveCell ? liveHideNumbers : !!s.hideNumbers;
+    const sealed = isHero && !!a && !!s.sealed;
+    const seal = sealed && !hideNumbers;
+    const k = sealed && !seal ? 1 / Math.max(a.span, 1e-4) : 1;
+    const on = (v) => (k === 1 ? v : Math.min(1, v * k));
+    gl.uniform1f(U.uCeil, seal ? a.span : 1);
+    gl.uniform1f(U.uWound, seal ? a.wound * (1 - Math.max(a.dying, a.dead)) : 0);
+    gl.uniform3fv(U.uSealCol, SEAL_TONES[s.tone] ?? SEAL_TONES.steel);
+
     gl.uniform1f(U.uTime, a ? a.time : t + (s.timeOffset ?? 0));
     gl.uniform1f(U.uTexel, 1 / w);
     gl.uniform1f(U.uAspect, w / h);
-    gl.uniform1f(U.uFrac, frac);
-    gl.uniform1f(U.uGhost, ghost);
+    gl.uniform1f(U.uFrac, on(frac));
+    gl.uniform1f(U.uGhost, on(ghost));
     gl.uniform1f(U.uBloom, a ? a.bloom : (s.bloom ?? 0));
     gl.uniform1f(U.uFlash, a ? a.flash : (s.flash ?? 0));
     gl.uniform1f(U.uLow, a ? a.low : Math.max(0, (0.25 - frac) / 0.25));
     /* Temp HP is measured against hit points, which neither the ticker nor the
        flatline is showing. */
-    gl.uniform1f(U.uTemp, a?.dyingOn || a?.deadOn ? 0 : temp);
+    gl.uniform1f(U.uTemp, a?.dyingOn || a?.deadOn ? 0 : on(c === liveCell ? temp : (s.temp ?? temp)));
     gl.uniform1f(U.uCracked, s.cracked ?? 0);
     /* The guard break rides the primary bar only, exactly as host.mjs writes it:
        a hard 0 on the rails, so the shader skips its one expensive branch — and
        it gives way to dying and to death. */
-    const isHero = (s.role ?? 0) === 0;
-    gl.uniform1f(U.uBreak, isHero ? (a ? a.broken * (1 - Math.max(a.dying, a.dead)) : (s.brk ?? 0)) : 0);
+    gl.uniform1f(U.uBreak, isHero ? (a ? Math.max(a.broken, c.blowShed ? 0 : a.blow) * (1 - Math.max(a.dying, a.dead)) : (s.brk ?? 0)) : 0);
     /* The ticker and the flatline, exactly as host.mjs writes them: the primary
        bar only. */
     const dy = isHero && a ? a : null;
@@ -1364,11 +1481,10 @@ function draw(now) {
     gl.uniform3fv(U.uDyingCol, DYING_COL);
     gl.uniform3fv(U.uDyingHot, DYING_HOT);
     gl.uniform3fv(U.uSteel, DEAD_STEEL);
-    const hideNumbers = c === liveCell ? liveHideNumbers : !!s.hideNumbers;
     if (c.seed === undefined) c.seed = s.seed ?? Math.random() * 100;
     writeWords(U, dy, { aspect: w / h, seed: c.seed, hideNumbers });
     gl.uniform1f(U.uBreakT, isHero ? (a ? a.breakT : (s.brkT ?? 0)) : 0);
-    gl.uniform1f(U.uBreakX, isHero ? (a ? a.breakX : (s.brkX ?? frac)) : 0);
+    gl.uniform1f(U.uBreakX, isHero ? (a ? on(a.breakX) : (s.brkX ?? frac)) : 0);
     gl.uniform1f(U.uBreakFlow, isHero ? (s.brkFlow ?? 1) : 0);
     /* Stable per bar, as the token id makes it in play — a fracture that
        reshuffles its shards every frame is confetti. */
@@ -1380,12 +1496,12 @@ function draw(now) {
     gl.uniform1f(U.uFade, s.fade ?? 1);
     gl.uniform1f(U.uRole, s.role ?? 0);
     gl.uniform1f(U.uHit, a ? a.hit : (s.hit ?? 0));
-    gl.uniform1f(U.uHitX, a ? a.hitX : (s.hitX ?? frac));
+    gl.uniform1f(U.uHitX, a ? on(a.hitX) : (s.hitX ?? frac));
     gl.uniform1f(U.uHeal, a ? a.heal : (s.heal ?? 0));
     gl.uniform1f(U.uSpark, a ? a.hit : (s.hit ?? 0));
     gl.uniform1f(U.uChip, a ? a.chip : (s.chip ?? 0));
     gl.uniform1f(U.uWave, a ? a.wave : (s.wave ?? 0));
-    gl.uniform1f(U.uWaveX, a ? a.waveX : (s.waveX ?? frac));
+    gl.uniform1f(U.uWaveX, a ? on(a.waveX) : (s.waveX ?? frac));
     /* The liquid's motion rides the primary bar only, exactly as host.mjs
        writes it; a shed cell zeroes flow. */
     gl.uniform1f(U.uFlow, isHero ? (s.flow ?? 1) : 0);
@@ -1409,7 +1525,9 @@ function draw(now) {
          Always hit points — the model's own readout(), which host.mjs prints
          too; while dying or dead the words are the reading and this fades out
          under them. */
-      const { value: cur, max: shownMax } = a ? a.readout(s.max) : { value: Math.round(frac * s.max), max: s.max };
+      const { value: cur, max: whole } = a ? a.readout(s.max) : { value: Math.round(frac * s.max), max: s.max };
+      /* A viewer the seal is not drawn for is printed what can be recovered. */
+      const shownMax = sealed && !seal ? s.ceiling : whole;
       const readAlpha = Math.max(0, 1 - 4 * (a ? Math.max(a.dying, a.dead) : 0));
       /* Colour follows the event and decays back to white. The maximum shares
          it and steps back by one notch of opacity — enough to rank the two,

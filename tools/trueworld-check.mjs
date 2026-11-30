@@ -3296,6 +3296,97 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
   }
 }
 
+/* ── The vitality seam (vitality.mjs) ─────────────────────────────────────
+   Resource Bars and the PF2e HUD draw Trauma, the recoverable ceiling and a
+   Severe Blow, and print only what this module returns. It must stay a
+   reading: the rules' own numbers, nothing written, nothing decided about who
+   sees what. A number that drifts here is wrong on two features at once and
+   on neither of their checks. */
+{
+  const Vit = await imp("scripts/features/trueworld/vitality.mjs");
+  const Rules = await imp("scripts/features/trueworld/rules.mjs");
+  const Actors = await imp("scripts/features/trueworld/actors.mjs");
+  const TwView = await imp("scripts/features/trueworld/view.mjs");
+  const TwSettings = await imp("scripts/features/trueworld/constants.mjs");
+  const { fakePc } = await imp("tools/trauma-fixtures.mjs");
+  const vsrc = readFileSync(join(ROOT, "scripts/features/trueworld/vitality.mjs"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  ok("vitality.mjs writes nothing", !/setFlag|unsetFlag|\.update\(|\.create\(|\.delete\(|settings\.set/.test(vsrc));
+  ok("vitality.mjs decides no visibility", !/isGM|seesTruth|testUserPermission|ownership/.test(vsrc));
+  ok("vitality.mjs restates no formula", !/Math\.(floor|ceil|round)|\* ?0\.\d|\/ ?10\b/.test(vsrc));
+
+  /* The track: five pips, the zone where the penalties begin, each tone the panel's. */
+  same("TRAUMA_TRACK length", Vit.TRAUMA_TRACK.length, 5);
+  for (const pip of Vit.TRAUMA_TRACK) {
+    const r = Rules.resolveDamageTrauma({ rawDamage: 500, currentHp: 10, baseMaxHp: 49, trauma: pip.n - 1, level: 5 });
+    same(`a Trauma on ${pip.n - 1} makes ${pip.n}`, r.newTrauma, pip.n);
+    same(`TRAUMA_TRACK[${pip.n}].zone is where the rules' penalties apply`, pip.zone, r.penaltyAcSave !== 0);
+    same(`TRAUMA_TRACK[${pip.n}].tone`, pip.tone, TwView.traumaTone(pip.n));
+  }
+  {
+    const top = Vit.TRAUMA_TRACK.length;
+    const r = Rules.resolveDamageTrauma({ rawDamage: 500, currentHp: 10, baseMaxHp: 49, trauma: top, level: 5 });
+    ok("the track ends where the rules cap the count (one more becomes Doomed)", r.newTrauma === top && r.newTraumaDoomed === 1);
+  }
+
+  /* A character's reading is derivePcPrep's, which is the rules' ceiling. */
+  for (const spec of [{}, { trauma: 1 }, { trauma: 3 }, { trauma: 5, traumaDoomed: 2 }, { drained: 2 }, { trauma: 2, drained: 1 }]) {
+    const actor = fakePc(spec), v = Vit.pcVitality(actor), prep = Actors.derivePcPrep(actor);
+    const id = `pcVitality(${JSON.stringify(spec)})`;
+    same(`${id}.base`, v.base, prep.baseMaxHp);
+    same(`${id}.drainedMax`, v.drainedMax, prep.drainedMaxHp);
+    same(`${id}.ceiling`, v.ceiling, Rules.computeRecoverableCeiling(prep.baseMaxHp, { trauma: spec.trauma ?? 0, drained: spec.drained ?? 0, level: 5 }));
+    same(`${id}.trauma`, v.trauma, spec.trauma ?? 0);
+    same(`${id}.traumaDoomed`, v.traumaDoomed, spec.traumaDoomed ?? 0);
+    same(`${id}.drained`, v.drained, spec.drained ?? 0);
+    same(`${id}.tone`, v.tone, TwView.traumaTone(spec.trauma ?? 0));
+    same(`${id}.penalty`, v.penalty, prep.penaltyAcSave !== 0);
+  }
+  ok("an NPC, a familiar and a hazard carry no Trauma", ["npc", "familiar", "hazard"].every((type) => Vit.pcVitality({ type, flags: {} }) === null) && Vit.pcVitality(null) === null);
+
+  /* Bounded Vitality off: the Trauma is still read, the ceiling is not offered. */
+  {
+    const key = TwSettings.SETTINGS.pcHpChassis, was = settingsStore.get(key);
+    settingsStore.set(key, false);
+    const v = Vit.pcVitality(fakePc({ trauma: 3 }));
+    ok("with Bounded Vitality off the reading carries no base and no ceiling", v.trauma === 3 && v.penalty === true && v.base === null && v.drainedMax === null && v.ceiling === null);
+    settingsStore.set(key, was);
+    ok("…and they come back with the dial", Vit.pcVitality(fakePc({ trauma: 3 })).ceiling > 0);
+  }
+
+  /* The newest Trauma event: the last log entry that has a reason. */
+  {
+    const ev = (events) => Vit.lastTraumaEvent(fakePc({ trauma: 1, events }));
+    ok("no log, no event", ev([]) === null && Vit.lastTraumaEvent({}) === null && Vit.lastTraumaEvent(null) === null);
+    const e = ev([{ id: "a", reason: "droppedToZero", at: 10 }, { id: "b", reason: "severeBlow", at: 20 }, { id: "c", reason: null, at: 30 }]);
+    ok("the newest entry with a reason, as { id, reason, at, after }", e?.id === "b" && e.reason === Vit.TRAUMA_REASONS.severeBlow && e.at === 20 && JSON.stringify(e.after) === '["a"]');
+    ok("after is every id logged before it, in the log's order, whatever the clocks say", JSON.stringify(ev([{ id: "x", reason: null, at: 90 }, { id: "y", reason: "droppedToZero", at: 50 }, { id: "z", reason: "severeBlow", at: 10 }]).after) === '["x","y"]');
+    ok("an Undo's newest event cannot name the one it replaced", !ev([{ id: "a", reason: "droppedToZero", at: 10 }]).after.includes("b"));
+    ok("an entry that gave no Trauma is passed over", ev([{ id: "c", reason: null, at: 30 }]) === null);
+    const r = Rules.resolveDamageTrauma({ rawDamage: 30, isCrit: true, currentHp: 44, baseMaxHp: 49, trauma: 0, level: 5 });
+    const z = Rules.resolveDamageTrauma({ rawDamage: 500, currentHp: 10, baseMaxHp: 49, trauma: 0, level: 5 });
+    ok("TRAUMA_REASONS are the reasons resolveDamageTrauma gives", r.traumaReason === Vit.TRAUMA_REASONS.severeBlow && z.traumaReason === Vit.TRAUMA_REASONS.droppedToZero, `${r.traumaReason} / ${z.traumaReason}`);
+    /* The log is written from commitTrauma's own strings (damage.mjs), which no rule function hands back. */
+    const dmgSrc = read("scripts/features/trueworld/damage.mjs");
+    const written = dmgSrc.match(/const traumaReason = [^;]*;/g) ?? [];
+    ok("…and the reasons commitTrauma writes into the log", written.length > 0 && written.every((line) => Object.values(Vit.TRAUMA_REASONS).every((reason) => line.includes(`"${reason}"`))), written.join(" | "));
+    ok("live() is Trueworld's preparation running, not its toggle", typeof Vit.live === "function" && Vit.live() === Actors.prepareActive());
+  }
+
+  /* Treat Wounds by rank is the table, and nothing while the PC rules are off. */
+  {
+    const ranks = ["untrained", "trained", "expert", "master", "legendary"];
+    ok("untrained has no Treat Wounds", Vit.treatWoundsAt(0) === null && Vit.treatWoundsAt(9) === null);
+    for (let rank = 1; rank < ranks.length; rank++) {
+      const row = Rules.TREAT_WOUNDS_TABLE[ranks[rank]], got = Vit.treatWoundsAt(rank);
+      ok(`treatWoundsAt(${rank}) is the table's ${ranks[rank]} row`, got?.rank === ranks[rank] && got.dc === row.dc && got.formula === row.formula && typeof got.critical === "string" && got.critical !== got.formula, JSON.stringify(got));
+    }
+    const key = TwSettings.SETTINGS.pcRules, was = settingsStore.get(key);
+    settingsStore.set(key, false);
+    ok("with the PC rules off Treat Wounds is PF2e's own", Vit.treatWoundsAt(2) === null);
+    settingsStore.set(key, was);
+  }
+}
+
 if (problems.length) {
   console.log(problems.map((p) => `  ✗ ${p}`).join("\n"));
   console.log(`\ntrueworld-check: ${problems.length} problem(s) in ${checks} checks`);

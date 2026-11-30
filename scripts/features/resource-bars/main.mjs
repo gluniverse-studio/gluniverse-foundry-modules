@@ -18,6 +18,7 @@ import { host, hosts, projectedHost } from "./host.mjs";
 import { injectTokenConfig } from "./token-config.mjs";
 import { LOW_HEALTH_AT } from "./ramp.mjs";
 import { breakSourceActive, tokensForCombatant } from "./break.mjs";
+import { loadTraumaSource, traumaSourceActive } from "./trauma.mjs";
 import { LABEL_SETTING_KEYS } from "./mystify.mjs";   // names
 import { DEFAULT_LIQUID, LIQUIDS } from "./shader.mjs";
 
@@ -85,6 +86,9 @@ function currentOptions() {
     breakFx: !!get(SETTINGS.breakFx, true) && breakSourceActive(),
     /* PF2e's own condition, so it needs PF2e and nothing else. */
     dyingFx: !!get(SETTINGS.dyingFx, true) && game.system?.id === "pf2e",
+    /* Trueworld's Trauma: false whenever Trueworld is not running, for the
+       guard break's reason. */
+    traumaFx: !!get(SETTINGS.traumaFx, true) && traumaSourceActive(),
     bloom: !!get(SETTINGS.bloom, true),
     offsetX: Number(get(SETTINGS.offsetX, 0)) || 0,
     offsetY: Number(get(SETTINGS.offsetY, 0)) || 0,
@@ -299,6 +303,10 @@ export function onReady() {
 
   if (canvas?.ready) host.attach();
   warmAtIdle("resource-bars", () => host.warm());
+
+  /* Trueworld's readers are loaded only while Trueworld is on (trauma.mjs), and
+     a bar read before they arrive has no ceiling: read every bar again once. */
+  loadTraumaSource().then((ok) => { if (ok) for (const h of hosts()) h.refreshAll(); });
 }
 
 export function onDisable() {

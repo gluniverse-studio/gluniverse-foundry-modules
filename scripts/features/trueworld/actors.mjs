@@ -581,6 +581,11 @@ function prepareHazardDerivedWrapper(wrapped, ...args) {
   return res;
 }
 
+/** True once Trueworld's own preparation is installed and running (its onInit).
+ *  The feature's toggle flips the moment the GM ticks it; its rules only apply
+ *  after the reload, and a reader must not print its numbers before then. */
+export const prepareActive = () => !!_active();
+
 export function installPrepare({ active }) {
   _active = active;
   try {

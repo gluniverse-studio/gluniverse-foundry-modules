@@ -95,6 +95,18 @@ export const DYING_HOT = PALETTE.orchidHot;
 export const DEAD_STEEL = IS.steel;
 
 /**
+ * The tones of Trueworld's sealed span: the seam at the recoverable ceiling and
+ * the hatch over it at Trauma 3 and over. Keyed by the word Trueworld's own
+ * `traumaTone` returns (steel with no Trauma, where only Drained seals; amber
+ * at 1 to 2; ember in the penalty zone; red at 5), so the bar, the character
+ * sheet's panel and the PF2e HUD say one thing in one colour.
+ * `tools/resource-bar-check.mjs` holds the keys to `traumaTone`'s answers.
+ *
+ * Not ramp stops: the seal is what the fill cannot reach.
+ */
+export const SEAL_TONES = Object.freeze({ steel: IS.steel, amber: IS.amber, ember: IS.ember, red: IS.red });
+
+/**
  * The readout's inks. At rest it is paper text on an ink outline; an impact
  * drags it toward the signal for what happened (red for a hit, green for a
  * heal), and a floating delta is drawn in that signal outright. The signals are

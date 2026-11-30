@@ -60,6 +60,8 @@ function countTo(node, to) {
 export function setMeter(el, m) {
   if (!el || !m) return;
   const max = +el.dataset.max || m.max;
+  /* Trueworld's ceiling, where the meter carries one: low is read against it */
+  const cap = +el.dataset.cap || max;
   const was = parseFloat(el.style.getPropertyValue("--gph-v")) || 0;
   const v = frac(m.value, max);
   if (v > was + 1e-4) {
@@ -69,7 +71,7 @@ export function setMeter(el, m) {
   el.style.setProperty("--gph-v", v.toFixed(4));
   el.style.setProperty("--gph-was", v.toFixed(4));
   el.style.setProperty("--gph-tmp", frac(m.temp ?? 0, max).toFixed(4));
-  if (el.dataset.meter === "hp") el.toggleAttribute("data-state", max > 0 && m.value / max <= LOW_HEALTH_AT);
+  if (el.dataset.meter === "hp") el.toggleAttribute("data-state", cap > 0 && m.value / cap <= LOW_HEALTH_AT);
   if (el.hasAttribute("data-state")) el.dataset.state = "low";
   for (const n of el.querySelectorAll("[data-v]")) countTo(n, m.value);
   const tmp = el.querySelector("[data-tmp]");
@@ -511,6 +513,49 @@ export function dyingBeat(rail, { from, to }) {
   moved.forEach((b, i) => b.style.setProperty("--k", String(to > from ? i : moved.length - 1 - i)));
   restartAll(moved, to > from ? "is-burn" : "is-exhale", ms + moved.length * scaledMs(70, root));
   if (to > from) restart(root, "is-flicker", ms);
+}
+
+/**
+ * Trueworld gives a Trauma. The pips that lit burn in, the span the ceiling
+ * just closed over flashes shut on the bar (`capFrom` to `capTo`, shares of the
+ * whole maximum), and a tag stands beside the numeral for a beat:
+ * `labels.trauma`, or `labels.severe` when it was a Severe Blow, which also
+ * sends a cut across the vitals plate and flickers the rail's edges. A Severe
+ * Blow may arrive a rail after its Trauma (moments.mjs); alone, it plays the
+ * tag, the cut and the flicker over the plate as it stands.
+ */
+export function traumaBeat(rail, { from = null, to = null, capFrom = null, capTo = null, severe = false } = {}, labels = {}) {
+  const root = rootOf(rail);
+  const row = root?.querySelector(".gph-tw");
+  if (!row) return;
+  const ms = scaledMs(620, root);
+  if (from != null && to != null && to > from) {
+    const lit = [...row.querySelectorAll(".gph-twp i")].slice(from, to);
+    lit.forEach((b, i) => b.style.setProperty("--k", String(i)));
+    restartAll(lit, "is-new", ms + lit.length * scaledMs(70, root));
+  }
+  const meter = root.querySelector('.gph-life [data-meter="hp"]');
+  if (meter && capFrom != null && capTo != null && capFrom > capTo + 1e-4) {
+    meter.style.setProperty("--gph-capwas", capFrom.toFixed(4));
+    restart(meter, "is-sealing", ms);
+  }
+  const text = severe ? labels.severe : labels.trauma;
+  const hold = scaledMs(1840, root);
+  const line = meter?.querySelector(".gph-mn");
+  line?.querySelector(".gph-twtag")?.remove();
+  if (line && text && hold) {
+    const tag = document.createElement("i");
+    tag.className = `gph-twtag${severe ? " is-severe" : ""}`;
+    tag.dataset.tone = row.dataset.tone ?? "steel";
+    tag.setAttribute("aria-hidden", "true");
+    tag.textContent = text;
+    line.append(tag);
+    setTimeout(() => tag.remove(), hold);
+  }
+  if (severe) {
+    restart(root.querySelector("[data-vitals]"), "is-severe", scaledMs(920, root));
+    restart(root, "is-flicker", ms);
+  }
 }
 
 /** The drawer drawn now: the key of what it shows. The rise plays only on

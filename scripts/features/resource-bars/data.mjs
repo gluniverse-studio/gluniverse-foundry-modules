@@ -79,11 +79,19 @@ function readShield(actor) {
 /**
  * Everything the renderer needs for one token.
  *
+ * `seal` is Trueworld's (trauma.mjs: `{ base, ceiling }`, or null). Under it the
+ * prepared maximum of a character's Hit Points is the recoverable ceiling, which
+ * moves whenever a Trauma lands; read on that, every Trauma would move the fill
+ * with no hit point lost and replay as a heal. So the primary bar is read on the
+ * character's whole maximum instead, which only a level changes, and the
+ * ceiling is the model's own channel (BarAnim#setCeiling).
+ *
  * @param {Token} token
- * @param {{ bothBars: boolean, pf2eLayers: boolean }} opts
+ * @param {{ bothBars: boolean, pf2eLayers: boolean, seal: { base: number, ceiling: number } | null }} opts
  */
-export function readToken(token, { bothBars = true, pf2eLayers = true } = {}) {
-  const hero = readBar(token, "bar1");
+export function readToken(token, { bothBars = true, pf2eLayers = true, seal = null } = {}) {
+  let hero = readBar(token, "bar1");
+  if (hero && seal && seal.base > 0) hero = { value: hero.value, max: seal.base, frac: clamp01(hero.value / seal.base) };
   const rail = bothBars ? readBar(token, "bar2") : null;
   if (!hero && !rail) return null;
 
