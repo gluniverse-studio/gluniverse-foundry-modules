@@ -67,8 +67,9 @@ const SIGNAL_INLINE = "@Check[perception|dc:14|name:Signal Opening|options:truew
  * every actor only through its GM rights.
  */
 export function panelPowers(actor, user = game.user) {
-  const stream = isStreamLogin(user);
-  return { isGM: seesTruth(user), canEdit: !stream && !!actor?.isOwner };
+  // `isOwner` is worked out for this client; ask for the user that was named.
+  const owner = actor?.testUserPermission?.(user, "OWNER") ?? actor?.isOwner;
+  return { isGM: seesTruth(user), canEdit: !isStreamLogin(user) && !!owner };
 }
 
 export function pcPanelModel(actor) {
