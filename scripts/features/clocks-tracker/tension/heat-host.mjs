@@ -42,6 +42,8 @@ const LADDER_ID = "clocks-tension-heat";
 const PROGRAM = Object.freeze({ key: "tension-heat", vert: HEAT_VERT, frag: HEAT_FRAG, uniforms: HEAT_UNIFORMS });
 /** Accept a frame a little early so the cadence locks to whole display frames. */
 const FRAME_SLACK = 0.85;
+/** How long past its end a tween waits for a frame before it lands on its own (ms). */
+const LAND_SLACK = 50;
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
@@ -94,7 +96,8 @@ export class HeatLayer {
     this._claim = false;
     this._failed = false;
     this._ladder = Budget.ladder(LADDER_ID, SHED_ORDER);
-    this._offBudget = Budget.onChange(() => { if (this._fit()) this._draw(); });
+    // a ladder that recovers must start the flow again, not only resize
+    this._offBudget = Budget.onChange(() => { if (this._fit()) this._draw(); this._kick(); });
     this._frame = Budget.measure(LADDER_ID, () => this._draw());
     this.surface = Surfaces.register({
       id: LADDER_ID,
@@ -167,9 +170,10 @@ export class HeatLayer {
 
   destroy() {
     this._stop();
-    for (const a of this.anims.values()) a.done?.();
+    for (const a of this.anims.values()) { clearTimeout(a.timer); a.done?.(); }
     this.anims.clear();
     this._offBudget?.();
+    this._ladder?.dispose?.();
     this.surface?.dispose();
     this._unclaim();
     this.canvas?.remove();
@@ -180,13 +184,26 @@ export class HeatLayer {
 
   _tween(k, from, to, ms, delay, easing) {
     return new Promise((resolve) => {
-      this.anims.get(k)?.done?.();
+      const prev = this.anims.get(k);
+      if (prev) { clearTimeout(prev.timer); prev.done?.(); }
       const ease = easingFn(easing);
       this.fill[k] = from;
       this.own[k] = 1;
-      this.anims.set(k, { from, to, start: now() + Math.max(0, delay), dur: Math.max(1, ms), ease, done: resolve });
+      const a = { from, to, start: now() + Math.max(0, delay), dur: Math.max(1, ms), ease, done: resolve, timer: 0 };
+      // a paused surface draws no frames, so a tween also lands at its wall-clock deadline: the playback queue waits on it
+      a.timer = setTimeout(() => { if (this.anims.get(k) === a) { this._land(k, a, now()); this._draw(); } }, Math.max(0, delay) + a.dur + LAND_SLACK);
+      this.anims.set(k, a);
       this._kick();
     });
+  }
+
+  /** A tween reaches its end: the stretch holds its value and its stir settles from now. */
+  _land(k, a, t) {
+    clearTimeout(a.timer);
+    this.fill[k] = a.to;
+    this.anims.delete(k);
+    this._landed[k] = t;
+    a.done();
   }
 
   _readColors(all) {
@@ -255,7 +272,7 @@ export class HeatLayer {
       const x = (t - a.start) / a.dur;
       if (x < 0) { this.fill[k] = a.from; continue; }
       this.fill[k] = a.from + (a.to - a.from) * a.ease(Math.min(1, x));
-      if (x >= 1) { this.fill[k] = a.to; this.anims.delete(k); this._landed[k] = t; a.done(); }
+      if (x >= 1) this._land(k, a, t);
     }
   }
 

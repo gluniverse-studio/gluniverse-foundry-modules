@@ -239,7 +239,8 @@ ${GROOVES_GLSL}
   float band = clamp(bandT, 0.0, 1.0);
   float away = mix(1.0 - band, band, uFace);           // 0 on the die's side of the band
   float sy = away - uPhase * kS * 6.0 - rndS;
-  float cellS = hash(vec2(laneS, floor(sy) + float(k)));
+  // the cell index wraps by the cells a loop crosses, so the seed is the same either side of the seam
+  float cellS = hash(vec2(laneS, mod(floor(sy), kS * 6.0) + float(k)));
   float liveS = step(0.84 - 0.2 * uHeat, cellS) * uFlow * smoothstep(0.45, 0.8, stir);
   // each drifts off its lane's centre line, so they never march in rows
   vec2 cp = vec2((fract(axS) - 0.5 - (fract(cellS * 7.3) - 0.5) * 0.5) * (60.0 / cellsS) * radians(1.0) * r, (fract(sy) - 0.5) * (uRing.y - uRing.x));

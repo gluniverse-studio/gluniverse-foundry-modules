@@ -644,6 +644,8 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
         const ease = cssVar("--gl-ease", "ease-out", host), inout = cssVar("--gl-ease-inout", "ease-in-out", host);
         await hud._dice?.veil(true, dur(TN_TIMING.faceDice), inout);
         const old = host.querySelector(":scope > svg")?.cloneNode(true);
+        // the old face keeps its own dial box (face and rung classes), or the new face's rules repaint it
+        const oldClass = host.className.replace(/\bis-(strike|flash)\b/g, "").trim();
         hud._heat?.copyInto(old);
         p.swap();
         const now = host.querySelector(":scope > svg");
@@ -651,9 +653,9 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
         let ghost = null;
         if (old) {
           ghost = document.createElement("div");
-          ghost.className = "gltn-dial-ghost";
+          ghost.className = `${oldClass} gltn-dial-ghost`;
           ghost.append(old);
-          host.append(ghost);
+          host.after(ghost);
           ghost.animate([{ transform: "rotate(0deg) scale(1)", opacity: 1 }, { transform: "rotate(-70deg) scale(0.82)", opacity: 0 }],
             { duration: dur(TN_TIMING.faceOut), easing: inout, fill: "forwards" });
         }
