@@ -24,7 +24,9 @@ instance. A merge only means what the rule says if one roll carries every instan
   persistent damage kept apart and only its larger formula kept: Toolbelt's shape, which PF2e's own
   Apply reads. It keeps the higher `degreeOfSuccess` and every term's `crit` mark, which is what
   PF2e's critical-hit immunity reads. The sources are stored whole on it (`cc.merged`), and Split
-  recreates them exactly.
+  recreates them exactly. Its flavour carries the sources' roll notes, once each: PF2e stores a
+  roll's notes only in the flavour, and one of them is Stunning Blows' save (a Flurry merged without
+  it leaves the save nowhere to roll).
 - **Both writes delete first.** Foundry's server deletes a batch all or nothing and refuses it whole
   when a message is already gone, so it is the lock: a second merge of the same pair is refused
   rather than doubling the damage. If the create is refused after, the originals are created again

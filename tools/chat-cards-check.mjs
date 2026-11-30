@@ -25,7 +25,7 @@ import { headingOf, readCard, rowAmount } from "../scripts/features/chat-cards/r
 import { areaLinks, summarize, turnGroups } from "../scripts/features/chat-cards/groups.mjs";
 import { BASIC_SAVE_MULTIPLIER, DAMAGE_TYPES, DEGREES, FLAGS, PREFIX, SETTINGS, ownFlag } from "../scripts/features/chat-cards/constants.mjs";
 import { DAMAGE_ONLY_COLORS, MATERIAL_COLORS } from "../scripts/features/pf2e-aoe/render/look.mjs";
-import { expectedValue, mergeConflict, mergeOffer, mergeRolls, mergeable, mergedMessageData, sourcesOf, splitData, targetKeys, TOOLBELT_ID } from "../scripts/features/chat-cards/merge.mjs";
+import { expectedValue, mergeConflict, mergeOffer, mergeRolls, mergeable, mergedMessageData, rollNotesOf, sourcesOf, splitData, targetKeys, TOOLBELT_ID } from "../scripts/features/chat-cards/merge.mjs";
 import { renderCard } from "../scripts/features/chat-cards/render.mjs";
 import { SUITE_ID } from "../scripts/core/const.mjs";
 
@@ -343,6 +343,23 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   // merging a merge flattens: three sources, not a merge inside a merge
   const third = mergedMessageData(merged, crit, { names: ["", "Longsword"] });
   eq(sourcesOf(third).length, 3, "merging a merged card adds to its sources");
+
+  // PF2e keeps a damage roll's notes only in its flavour; one is Stunning Blows' save, which a
+  // Flurry's merged damage card must still call for (once: both Strikes carry the same note)
+  const STUN = '<li class="roll-note" data-item-id="sb"><strong>Stunning Blows</strong> The target must succeed at a @Check[fortitude|against:monk|name:Monk|traits:incapacitation|overrideTraits:true] save against your class DC or be @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 1}.</li>';
+  const SPEC = '<li class="roll-note" data-visibility="gm"><strong>Brawling</strong> The target is <ul><li>slowed 1</li></ul> until the end of your next turn.</li>';
+  const noted = (m, items) => ({ ...m, flavor: `${m.flavor ?? ""}<ul class="notes">\n${items.join("\n")}\n</ul>` });
+  eq(rollNotesOf(noted(hit, [STUN, SPEC]).flavor), [STUN, SPEC], "a flavour's roll notes are read whole, a note holding a list of its own included");
+  const critSpec = rollNotesOf(crit.flavor);
+  eq(critSpec.length, 1, "the fixture's critical carries PF2e's Critical Specialization note");
+  ok(rollNotesOf(data.flavor).join() === critSpec.join(), "a merge keeps a source's roll note (the critical's specialization)");
+  const flurry = mergedMessageData(noted(hit, [STUN]), noted(crit, [STUN, SPEC]), { names: ["Fist", "Fist"] });
+  eq(rollNotesOf(flurry.flavor), [STUN, ...critSpec, SPEC], "a merged damage card keeps its sources' roll notes, Stunning Blows' save once");
+  eq((flurry.flavor.match(/<ul class="notes">/g) ?? []).length, 1, "a merged flavour holds one notes list");
+  eq(rollNotesOf('<ul class="debug-notes"><li>x</li></ul><ul data-class="notes"><li>y</li></ul>'), [], "only a list whose class is notes is PF2e's");
+  ok(/@Check\[fortitude\|against:monk/.test(flurry.flavor) && flurry.flavor.indexOf("</h4>") < flurry.flavor.indexOf('class="notes"'), "the save link rides the merged flavour after the headings, where PF2e puts its notes");
+  eq(rollNotesOf(mergedMessageData({ ...flurry, _id: "m2", rolls: flurry.rolls.map((r) => JSON.stringify(r)) }, noted(crit, [STUN]), { names: ["", "Fist"] }).flavor), [STUN, ...critSpec, SPEC], "merging a merge keeps the notes once");
+  ok(!/class="notes"/.test(mergedMessageData(hit, hit, { names: ["Longsword", "Longsword"] }).flavor), "two rolls with no notes merge with no notes list");
 
   // PF2e Toolbelt's merge reads as the same card
   const tb = { ...merged, flags: { pf2e: { context: { options: [] } }, [TOOLBELT_ID]: { mergeDamage: { merged: true, data: [

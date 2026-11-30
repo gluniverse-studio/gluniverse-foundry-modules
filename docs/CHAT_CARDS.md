@@ -138,6 +138,9 @@ Fortitude save, a heightened line) into the message flavor, which Foundry draws 
 `.message-header`, the header this card hides. The takeover moves PF2e's own `ul.notes` into the
 card's `rules` slot (moved, never redrawn), so an inline check in a note keeps PF2e's listener; it
 is drawn as one ruled line per note with the check as a press. `stun=1` on the preview shows it.
+The flavor is the only place PF2e stores a roll's notes, so a merged message writes its sources'
+notes back into its own flavor, once each (`mergedMessageData`): without them a merged Flurry of
+Blows has no Stunning Blows save to roll.
 
 **Flags** are written on the creator's own message at creation: `cc.targets` (PF2e keeps only one
 target) and `cc.turn` (when an encounter has started); a message that already carries them (a

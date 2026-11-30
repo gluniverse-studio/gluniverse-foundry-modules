@@ -1993,7 +1993,8 @@ A merged message is one DamageRoll with one instance per type (persistent apart,
 formula kept) and its sources stored whole in `cc.merged`; a PF2e Toolbelt merge reads the same.
 The offer is retested at the press. Both writes delete first (the server's all-or-nothing batch is
 the lock against a double merge) and put the originals back by id if the create fails. A merge
-keeps `degreeOfSuccess` (critical-hit immunity reads it), never widens an audience, and is refused
+keeps `degreeOfSuccess` (critical-hit immunity reads it) and its sources' roll notes, once each (PF2e stores
+them only in the flavour, and Stunning Blows' save is one), never widens an audience, and is refused
 for rolls `mergeConflict` names (different bypass; a critical beside a hit with precision). To see it:
 `node tools/chat-cards-preview.mjs && node tools/preview-server.mjs`, then
 `/.preview/chat-cards.html` (`as=gm|player|stream`, `w`, `compact`, `pending`, `merged`).

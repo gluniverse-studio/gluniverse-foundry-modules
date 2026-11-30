@@ -203,6 +203,51 @@ function entriesOf(message, name) {
 
 const OPTION_KEPT = /^(item|self):/;
 
+/** The balanced element that opens at `at` in `html` (`<tag ...>` to its own `</tag>`), or "". */
+function elementAt(html, at, tag) {
+  const open = new RegExp(`<${tag}\\b|</${tag}\\s*>`, "gi");
+  open.lastIndex = at;
+  let depth = 0;
+  for (let m = open.exec(html); m; m = open.exec(html)) {
+    depth += m[0][1] === "/" ? -1 : 1;
+    if (!depth) return html.slice(at, m.index + m[0].length);
+  }
+  return "";
+}
+
+/**
+ * PF2e's roll notes in a stored flavour, each `<li>` as PF2e wrote it. PF2e keeps a damage roll's
+ * notes ONLY there (`RollNotePF2e.notesToHTML` into the flavour's `<ul class="notes">`; the message
+ * stores no other copy), and one of them is what calls for a save (Stunning Blows' `@Check`): a
+ * merge that rewrites the flavour from the headings alone loses the save with nothing reported.
+ */
+export function rollNotesOf(flavor) {
+  const html = String(flavor ?? "");
+  const out = [];
+  const lists = /<ul\b[^>]*\sclass="(?:[^"]*\s)?notes(?:\s[^"]*)?"[^>]*>/gi;
+  for (let m = lists.exec(html); m; m = lists.exec(html)) {
+    const ul = elementAt(html, m.index, "ul");
+    if (!ul) continue;
+    const inner = ul.slice(m[0].length, ul.length - "</ul>".length);
+    const items = /<li\b/gi;
+    for (let i = items.exec(inner); i; i = items.exec(inner)) {
+      const li = elementAt(inner, i.index, "li");
+      if (!li) break;
+      out.push(li);
+      items.lastIndex = i.index + li.length;
+    }
+    lists.lastIndex = m.index + ul.length;
+  }
+  return out;
+}
+
+/** The sources' notes, once each: both Strikes of a Flurry carry the one Stunning Blows note, and
+ *  a merged roll is one damage, so it calls for one save. As PF2e writes the list. */
+function mergedNotes(sources) {
+  const notes = unique(sources.flatMap((s) => rollNotesOf(s.source?.flavor)));
+  return notes.length ? `<ul class="notes">\n${notes.join("\n")}\n</ul>` : "";
+}
+
 /**
  * The merged message's data, from two stored damage messages (older first). `names` are what the
  * card calls each source (its item); `label` is the merged flavour's heading. Returns null when
@@ -218,7 +263,7 @@ export function mergedMessageData(older, newer, { names = [], label = "Damage Ro
   // the stored flavour PF2e and the stream read: one line per source, its Degree in PF2e's words
   const flavor = sources.map((s) => `<h4 class="action"><strong>${esc(label)}: ${esc(s.name)}</strong>`
     + (s.outcome ? ` <span class="subtitle degree-of-success">(<span class="${esc(s.outcome)}">${esc(outcomeLabel(s.outcome))}</span>)</span>` : "")
-    + "</h4>").join("");
+    + "</h4>").join("") + mergedNotes(sources);
   const own = {};
   const targets = ownFlag(newer, SUITE_ID, FLAGS.targets) ?? ownFlag(older, SUITE_ID, FLAGS.targets);
   const turn = ownFlag(newer, SUITE_ID, FLAGS.turn) ?? ownFlag(older, SUITE_ID, FLAGS.turn);
