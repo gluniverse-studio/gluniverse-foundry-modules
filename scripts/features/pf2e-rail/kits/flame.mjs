@@ -1,27 +1,30 @@
 /**
- * PF2e HUD — class kits, Panache on the rail: its moments, the hero beat,
- * and the flame.
+ * PF2e HUD — class kits, Panache on the rail: its moments, the card the
+ * gauge lifts, and the fencer's light.
  *
  * At rest Panache is the gauge's readout (kits/panache.mjs). A moment plays
  * the gauge's parts from the stylesheet at the fractions kits/panache.mjs
  * states, written on the gauge as `--gph-p<step>` with the moment as
- * `data-pan`. A big moment is also a hero beat (RULES 11): the hero layer
- * (kits/view.mjs PANACHE_HERO), the gauge's parts at size above it, stamps,
- * rolls and slashes for under a second and collapses back into the gauge.
+ * `data-pan`. A big moment also lifts a card off the gauge's top edge
+ * (kits/view.mjs PANACHE_HERO, RULES 12): what the flame gives, or the
+ * finisher it was spent on, at the rail's own type; it folds back into the
+ * gauge, or is cut in two as Panache is spent.
  *
- * The one effect is a WebGL2 canvas over the gauge and the hero's box, drawn
- * only during a moment from `flameFrame`: the glyph's flame inside the
- * press (clipped to it), the hairline that strikes it and its smoke; on a
- * hero beat the same flame at size over the stamp, coming home to the
- * glyph's wick, a finisher's tongue flying from the gauge to the stamp, and
- * the stamp's shockwave ring. At rest it is clear.
+ * The one effect is a WebGL2 canvas over the gauge and the card's box, drawn
+ * only during a moment from `flameFrame`: the glyph's flame inside the press
+ * (clipped to it) and its smoke; the flourish, a blade's arc of light that
+ * curls into the wick and lights it, with the wick's bloom; the lunge, the
+ * flame drawn out along the rail to strike past the finisher's card (a star
+ * and a ring on the point) or to fall short and drop its embers. At rest it
+ * is clear.
  *
  * Only for its own character's Panache, never another player's change, and
  * never while Critical's cut-in is up. Degrading through `SHED_ORDER`: the
- * flame shed, the hero still stamps with no fire; the hero shed, the gauge
- * still plays; a motion tier of none swaps the states and plays the sounds.
- * The canvas is registered with `Surfaces` and claims motion only while it
- * draws. Hairlines are device pixels. Pure DOM and core: no `game`.
+ * flame shed, the card still lifts with no light; the card shed (`hero`),
+ * the gauge still plays; a motion tier of none swaps the states and plays
+ * the sounds. The canvas is registered with `Surfaces` and claims motion
+ * only while it draws. Hairlines are device pixels. Pure DOM and core: no
+ * `game`.
  */
 import { Surfaces } from "../../../core/gl-surfaces.mjs";
 import { Budget } from "../../../core/budget.mjs";
@@ -32,16 +35,20 @@ import { PANACHE_HERO } from "./view.mjs";
 
 const MAX_DPR = 2;
 /** The hero's box over the gauge, px: it breaks out of the rail upward. */
-export const HERO_BOX = Object.freeze({ w: 600, h: 210, left: -12 });
+export const HERO_BOX = Object.freeze({ w: 600, h: 130, left: -12 });
+/** Where a lunge strikes when no card says (the card shed): px from the wick. */
+export const LUNGE_TIP = Object.freeze({ x: 470, y: 34 });
 
 const VERT = `#version 300 es
 in vec2 aPos;
 void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
-/* Device pixels from the canvas's corner, y up. Every flame is cel-banded
-   like the rail (a hard core, a body, an edge); edges and hairlines are one
-   device pixel of antialiasing. Sizes are px at the glyph's scale; the
-   hero's flame is the same flame scaled up (uBigScale). */
+/* Device pixels from the canvas's corner, y up. Every light is cel-banded
+   like the rail (a paper core, a body, a tone edge) with one soft tone halo;
+   edges and hairlines are one device pixel of antialiasing. Sizes are CSS px
+   times uDpr. Three things draw: the glyph's flame inside the press (clipped
+   to it), the fencer's light (the flourish, the lunge) and its embers, and
+   the two marks a moment leaves (the wick's bloom, the strike's glint). */
 const FRAG = `#version 300 es
 precision highp float;
 uniform float uDpr;
@@ -52,17 +59,17 @@ uniform float uPush;
 uniform float uFlare;
 uniform float uCut;
 uniform float uSmoke;
-uniform float uSweep;
 uniform vec4 uPress;   // the flame press: x0, y0, x1, y1
 uniform vec2 uWick;    // the glyph's wick
-uniform float uBig;
-uniform vec2 uBigAt;   // where the hero's flame stands now
-uniform float uBigScale;
-uniform float uBigCut;
-uniform float uTongue;
-uniform vec2 uStamp;   // the stamp's wick, where the tongue lands
-uniform float uRing;
-uniform vec2 uRingAt;
+uniform float uArc;    // the flourish's clock (-1 none)
+uniform float uArcSize;
+uniform float uBloom;
+uniform float uLunge;  // the lunge's clock (-1 none)
+uniform float uReach;
+uniform float uRetract;
+uniform float uDroop;
+uniform float uGlint;
+uniform vec2 uTip;     // where the lunge strikes
 uniform vec3 uTone;
 uniform vec3 uPaper;
 uniform vec3 uInk;
@@ -71,11 +78,14 @@ out vec4 oColor;
 const float CUT = 0.4663; // tan(25deg): the 115-degree cut, leaning right
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float h1(float i, float s) { return hash(vec2(i * 1.731 + s, s * 3.17 + 0.5)); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 vec4 over(vec4 top, vec4 under) { return top + under * (1.0 - top.a); }
+vec2 bez(vec2 a, vec2 b, vec2 c, vec2 d, float t) { float u = 1.0 - t; return u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d; }
+float easeOut(float x) { x = clamp(x, 0.0, 1.0); return 1.0 - pow(1.0 - x, 4.0); }
 
 /* one flame of height H on a wick at p = 0; cutLine is where the 115-degree
    cut stands (it comes down to put the flame out) */
@@ -101,6 +111,42 @@ vec4 flame(vec2 p, float H, float flare, float cutLine, float seed) {
   return col;
 }
 
+/* a blade of light along a cubic from s0 (its tail) to s1 (its head): the
+   width runs from w0 at the tail to w1 at the head; a paper core, a tone
+   body, a soft tone halo. */
+vec4 blade(vec2 px, vec2 A, vec2 B, vec2 C, vec2 D, float s0, float s1, float w0, float w1, float alpha) {
+  float d = uDpr;
+  if (alpha <= 0.0 || s1 - s0 < 1e-3) return vec4(0.0);
+  float best = 1e9, along = 0.0, rr = 1.0;
+  vec2 prev = bez(A, B, C, D, s0);
+  for (int i = 1; i <= 28; i++) {
+    float a = float(i) / 28.0;
+    vec2 P = bez(A, B, C, D, mix(s0, s1, a));
+    vec2 pa = px - prev, ba = P - prev;
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
+    float t = (float(i - 1) + h) / 28.0;
+    float r = mix(w0, w1, t) * d;
+    float dist = length(pa - ba * h) - r;
+    if (dist < best) { best = dist; along = t; rr = r; }
+    prev = P;
+  }
+  float body = 1.0 - smoothstep(-0.5 * d, 0.5 * d, best);
+  float core = 1.0 - smoothstep(-0.5 * d, 0.5 * d, best + rr * 0.55);
+  float halo = exp(-max(best, 0.0) / (7.0 * d)) * 0.42 * (0.35 + 0.65 * along);
+  vec3 c = mix(uTone, uPaper, core);
+  vec4 col = vec4(c * body, body);
+  col = over(col, vec4(uTone * halo, halo));
+  return col * alpha;
+}
+
+/* an ember: a small round mark, paper as it leaves, tone, then ink */
+vec4 ember(vec2 px, vec2 P, float r, float life, float dull) {
+  float d = uDpr;
+  float a = (1.0 - smoothstep(r - 0.5 * d, r + 0.5 * d, length(px - P))) * pow(1.0 - life, 1.4);
+  vec3 c = life < 0.25 && dull < 0.5 ? mix(uPaper, uTone, life * 4.0) : mix(uTone, uInk, smoothstep(0.4, 1.0, life) * 0.6 + dull * 0.3);
+  return vec4(c * a, a);
+}
+
 void main() {
   float d = uDpr;
   vec2 px = gl_FragCoord.xy;
@@ -118,25 +164,6 @@ void main() {
   }
   col = over(small * inPress, col);
 
-  /* the strike: a paper hairline on the cut, three sparks behind it */
-  if (uSweep >= 0.0 && uSweep < 1.05) {
-    float x0 = mix(uPress.z - 2.0 * d, uWick.x, uSweep);
-    float e = abs((px.x - x0) + (px.y - uWick.y) * CUT);
-    float a = (1.0 - smoothstep(0.5 * d, 1.5 * d, e)) * (1.0 - smoothstep(0.85, 1.05, uSweep)) * inPress;
-    col = over(col, vec4(uPaper * a, a));
-    for (int i = 0; i < 3; i++) {
-      float fi = float(i);
-      float s = uSweep - 0.06 - fi * 0.05;
-      if (s <= 0.0) continue;
-      vec2 P = vec2(mix(uPress.z - 2.0 * d, uWick.x, s) + 3.0 * d * fi, uWick.y + (4.0 + 4.0 * fi) * d + sin(s * 9.0 + fi) * 2.0 * d);
-      vec2 Q = P + vec2(3.0 * d, 0.6 * d);
-      vec2 pa = px - P, ba = Q - P;
-      float dist = length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
-      float sa = (1.0 - smoothstep(0.4 * d, 1.2 * d, dist)) * (1.0 - smoothstep(0.7, 1.0, s)) * inPress;
-      col = over(vec4(mix(uPaper, uTone, s) * sa, sa), col);
-    }
-  }
-
   /* the thread of smoke after the cut, inside the press */
   if (uSmoke > 0.0) {
     float L = (4.0 + 14.0 * uSmoke) * d;
@@ -148,51 +175,98 @@ void main() {
     }
   }
 
-  /* the hero's flame: the glyph's flame at size, standing at the stamp and
-     coming home to the wick */
-  if (uBig > 0.0) {
-    vec2 q = (px - uBigAt) / uBigScale;
-    float bh = 13.0 * d * uBig;
-    col = over(flame(q, bh, 0.25, mix(bh * 1.5 + 10.0 * d, -2.0 * d, uBigCut), 3.0), col);
-  }
-
-  /* a finisher's tongue: the flame torn from the gauge to the stamp on an
-     arc that swings out along the slash, tapering behind its head */
-  if (uTongue >= 0.0) {
-    vec2 A = uWick, B = uStamp, C = vec2(max(A.x, B.x) + 150.0 * d, mix(A.y, B.y, 0.55));
-    float best = 1e9, along = 0.0;
-    vec2 prev = vec2(0.0);
-    for (int i = 0; i <= 16; i++) {
-      float s = max(uTongue - 0.45 * float(i) / 16.0, 0.0);
-      vec2 P = mix(mix(A, C, s), mix(C, B, s), s);
-      if (i > 0) {
-        vec2 pa = px - P, ba = prev - P;
-        float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
-        float w = (float(i) - h) / 16.0;
-        float r = mix(7.0, 0.8, w) * d * (1.0 - 0.6 * smoothstep(0.85, 1.0, uTongue));
-        float dist = length(pa - ba * h) - r;
-        if (dist < best) { best = dist; along = w; }
-      }
-      prev = P;
+  /* the flourish: a fencer's arc drawn over the press, out to the right and
+     up and over, curling down into the wick; it folds into the wick once it
+     arrives, and its embers rise and die after it */
+  if (uArc >= 0.0) {
+    float S = uArcSize * d;
+    vec2 A = uWick + vec2(118.0, 6.0) * S, B = uWick + vec2(104.0, 96.0) * S, C = uWick + vec2(-70.0, 88.0) * S, D = uWick + vec2(0.0, 3.0) * d;
+    float u = clamp(uArc, 0.0, 1.0);
+    float s1 = u * u * (3.0 - 2.0 * u);
+    float s0 = mix(max(0.0, s1 - 0.55), 1.0, smoothstep(1.0, 1.55, uArc));
+    float fade = 1.0 - smoothstep(1.35, 1.6, uArc);
+    col = over(blade(px, A, B, C, D, s0, s1, 0.5, mix(1.8, 3.0, uArcSize), fade * (0.6 + 0.4 * uArcSize)), col);
+    for (int i = 0; i < 18; i++) {
+      float fi = float(i);
+      float born = 0.06 + 0.92 * (fi + h1(fi, 1.0) * 0.6) / 18.0;
+      float age = uArc - born;
+      float life = age / (0.6 + 0.7 * h1(fi, 2.0));
+      if (age < 0.0 || life >= 1.0) continue;
+      float sb = born * born * (3.0 - 2.0 * born);
+      vec2 P0 = bez(A, B, C, D, sb);
+      vec2 v = vec2((h1(fi, 3.0) - 0.5) * 30.0, 10.0 + 26.0 * h1(fi, 4.0)) * S;
+      vec2 P = P0 + v * age + vec2(sin(age * 7.0 + fi) * 2.0 * d, 0.0);
+      col = over(ember(px, P, (0.9 + 0.9 * h1(fi, 5.0)) * d, life, 0.0), col);
     }
-    float a = 1.0 - smoothstep(0.0, d, best);
-    vec3 c = along < 0.25 ? uPaper : along < 0.6 ? mix(uTone, uPaper, 0.42) : uTone;
-    col = over(vec4(c * a, a), col);
   }
 
-  /* the stamp's shockwave: a tone ring, one device pixel and a half, gone
-     in a fifth of the beat */
-  if (uRing >= 0.0 && uRing < 1.0) {
-    vec2 e = (px - uRingAt) / vec2(1.0, 0.42);
-    float R = mix(20.0, 190.0, 1.0 - pow(1.0 - uRing, 3.0)) * d;
-    float a = (1.0 - smoothstep(0.6 * d, 1.6 * d, abs(length(e) - R))) * (1.0 - uRing);
-    col = over(col, vec4(mix(uTone, uPaper, 0.3) * a, a));
+  /* the wick taking: a tight ring and a breath of light, gone at once */
+  if (uBloom >= 0.0 && uBloom < 1.0) {
+    float e = 1.0 - pow(1.0 - uBloom, 3.0);
+    vec2 q = (px - uWick - vec2(0.0, 5.0 * d)) / vec2(1.0, 0.8);
+    float R = mix(3.0, 22.0, e) * d;
+    float ring = (1.0 - smoothstep(0.5 * d, 1.4 * d, abs(length(q) - R))) * (1.0 - uBloom) * 0.85;
+    float glow = exp(-dot(q, q) / (60.0 * d * d)) * (1.0 - uBloom) * 0.5;
+    col = over(vec4(mix(uTone, uPaper, 0.35) * ring, ring), col);
+    col = over(col, vec4(mix(uPaper, uTone, 0.5) * glow, glow));
+  }
+
+  /* the lunge: the flame drawn out of the press along the rail to the tip,
+     thick at the hilt and keen at the point. A hit holds, then draws back
+     into its tip; a miss stops short, sags and falls away in embers. */
+  if (uLunge >= 0.0) {
+    vec2 A = uWick + vec2(0.0, 4.0 * d);
+    vec2 T = uTip - vec2(20.0, 30.0) * d * uDroop;
+    vec2 B = A + vec2(14.0, 30.0) * d;
+    vec2 C = vec2(mix(A.x, uTip.x, 0.2), uTip.y - 10.0 * d * uDroop);
+    float s1 = uReach * easeOut(uLunge);
+    float s0 = uRetract * s1;
+    float a = (1.0 - smoothstep(0.65, 1.0, uRetract)) * (1.0 - 0.55 * uDroop);
+    float shake = uDroop > 0.0 ? sin(uTime * 38.0) * 1.2 * d * uDroop : 0.0;
+    col = over(blade(px + vec2(0.0, shake), A, B, C, T, s0, s1, 3.4, 1.3, a), col);
+    vec2 head = bez(A, B, C, T, s1);
+    float hd = length(px - head);
+    float ha = (1.0 - smoothstep(2.0 * d, 3.2 * d, hd)) * a * (1.0 - uDroop);
+    col = over(vec4(uPaper * ha, ha), col);
+    /* embers: a hit throws them forward off the point; a miss lets them fall */
+    float spray = uReach >= 1.0 ? 1.0 : 0.0;
+    for (int i = 0; i < 22; i++) {
+      float fi = float(i);
+      float born = spray > 0.5 ? 1.0 : 0.75 + 0.9 * h1(fi, 6.0);
+      float age = uLunge - born;
+      float life = age / (spray > 0.5 ? 1.6 + 1.8 * h1(fi, 7.0) : 1.2 + 1.2 * h1(fi, 7.0));
+      if (age < 0.0 || life >= 1.0) continue;
+      vec2 P0 = spray > 0.5 ? uTip : bez(A, B, C, T, uReach * (0.6 + 0.4 * h1(fi, 8.0)));
+      float ang = spray > 0.5 ? mix(-1.25, 1.25, h1(fi, 9.0)) + (h1(fi, 10.0) < 0.2 ? 3.14159 : 0.0) : -1.57 + (h1(fi, 9.0) - 0.4) * 1.2;
+      float sp = spray > 0.5 ? 14.0 + 46.0 * h1(fi, 11.0) : 3.0 + 6.0 * h1(fi, 11.0);
+      vec2 v = vec2(cos(ang), sin(ang)) * sp * d;
+      float g = spray > 0.5 ? 3.0 : 9.0;
+      vec2 P = P0 + v * (1.0 - exp(-age * 1.6)) * 1.6 - vec2(0.0, g * d * age * age);
+      col = over(ember(px, P, (0.7 + 0.8 * h1(fi, 12.0)) * d, life, 1.0 - spray), col);
+    }
+  }
+
+  /* the strike: a four-point star on the tip and one ring, a fifth of the
+     beat; paper, with the ring in the tone */
+  if (uGlint >= 0.0 && uGlint < 1.0) {
+    float e = 1.0 - pow(1.0 - uGlint, 3.0);
+    vec2 q = px - uTip;
+    float L = mix(12.0, 64.0, e) * d, Lv = L * 0.42;
+    float w = mix(1.6, 0.7, e) * d;
+    float rh = (1.0 - smoothstep(0.0, w, abs(q.y))) * max(0.0, 1.0 - abs(q.x) / L);
+    float rv = (1.0 - smoothstep(0.0, w, abs(q.x))) * max(0.0, 1.0 - abs(q.y) / Lv);
+    float core = 1.0 - smoothstep(mix(4.0, 0.5, e) * d, mix(4.0, 0.5, e) * d + d, length(q));
+    float sa = clamp(max(max(rh, rv), core), 0.0, 1.0) * pow(1.0 - uGlint, 1.3);
+    float R = mix(5.0, 44.0, e) * d;
+    float ring = (1.0 - smoothstep(0.5 * d, 1.4 * d, abs(length(q / vec2(1.0, 0.7)) - R))) * (1.0 - uGlint) * 0.8;
+    col = over(vec4(uPaper * sa, sa), col);
+    col = over(col, vec4(mix(uTone, uPaper, 0.3) * ring, ring));
   }
   oColor = col;
 }`;
 
 /** Every uniform the flame declares; `draw` and `place` write each one. */
-export const FLAME_UNIFORMS = Object.freeze(["uDpr", "uTime", "uLit", "uTall", "uPush", "uFlare", "uCut", "uSmoke", "uSweep", "uPress", "uWick", "uBig", "uBigAt", "uBigScale", "uBigCut", "uTongue", "uStamp", "uRing", "uRingAt", "uTone", "uPaper", "uInk"]);
+export const FLAME_UNIFORMS = Object.freeze(["uDpr", "uTime", "uLit", "uTall", "uPush", "uFlare", "uCut", "uSmoke", "uPress", "uWick", "uArc", "uArcSize", "uBloom", "uLunge", "uReach", "uRetract", "uDroop", "uGlint", "uTip", "uTone", "uPaper", "uInk"]);
 export { FRAG as FLAME_FRAG };
 
 const rgb = (el, name, fallback) => {
@@ -347,20 +421,20 @@ export class PanacheFlame {
     const X = (x) => ((x - cr.left) / cr.width) * W, Y = (y) => H - ((y - cr.top) / cr.height) * H;
     const pr = press.getBoundingClientRect(), gr = glyph.getBoundingClientRect();
     const wick = [X(gr.left + gr.width / 2), Y(gr.bottom - gr.height * 0.12)];
-    /* the hero's parts are placed at rest (their keyframes transform them),
-       from the layout, which no transform moves; the canvas and the hero
-       share their corner */
+    /* the card is placed at rest (its keyframes transform it), from the
+       layout, which no transform moves; the canvas and the card's host share
+       their corner. The lunge strikes just past the card's cut, along its
+       foot, so the line writes the card. */
     const hero = this.playing?.hero ? this.hero : null;
-    const hw = hero && offsetIn(hero.querySelector(".gph-panhwick"), hero), slab = hero && offsetIn(hero.querySelector(".gph-panhslab"), hero);
-    const stamp = hw ? [(hw.x + hw.w / 2) * dpr, H - (hw.y + hw.h) * dpr] : wick;
-    this.geom = { wick, stamp, scale: hw ? Math.max(1, hw.h / 13) : 1 };
+    const card = hero && offsetIn(hero.querySelector(".gph-pcard.is-finisher"), hero);
+    const tip = card ? [Math.min(card.x + card.w + 18, HERO_BOX.w - 66) * dpr, H - (card.y + card.h + 4) * dpr] : [wick[0] + LUNGE_TIP.x * dpr, wick[1] + LUNGE_TIP.y * dpr];
+    this.geom = { wick, tip };
     const gl = this.gl, u = this.u;
     gl.viewport(0, 0, W, H);
     gl.uniform1f(u.uDpr, dpr);
     gl.uniform4f(u.uPress, X(pr.left), Y(pr.bottom), X(pr.right), Y(pr.top));
     gl.uniform2f(u.uWick, ...wick);
-    gl.uniform2f(u.uStamp, ...stamp);
-    gl.uniform2f(u.uRingAt, slab ? (slab.x + slab.w * 0.45) * dpr : stamp[0], slab ? H - (slab.y + slab.h / 2) * dpr : stamp[1]);
+    gl.uniform2f(u.uTip, ...tip);
     gl.uniform3fv(u.uTone, rgb(bar, "--gph-kt", INK_SIGNAL.ember));
     gl.uniform3fv(u.uPaper, rgb(bar, "--gl-is-paper", INK_SIGNAL.paper));
     gl.uniform3fv(u.uInk, rgb(bar, "--gl-is-ink-0", INK_SIGNAL.ink0));
@@ -400,7 +474,6 @@ export class PanacheFlame {
     if (!gl || !g) return;
     this.surface?.use();
     const f = flameFrame(p.kind, k);
-    const h = ease(f.home), big = p.hero ? f.big : 0;
     gl.uniform1f(u.uTime, seconds);
     gl.uniform1f(u.uLit, f.lit);
     gl.uniform1f(u.uTall, f.tall);
@@ -408,13 +481,14 @@ export class PanacheFlame {
     gl.uniform1f(u.uFlare, f.flare);
     gl.uniform1f(u.uCut, f.cut);
     gl.uniform1f(u.uSmoke, f.smoke);
-    gl.uniform1f(u.uSweep, f.sweep);
-    gl.uniform1f(u.uBig, big);
-    gl.uniform2f(u.uBigAt, g.stamp[0] + (g.wick[0] - g.stamp[0]) * h, g.stamp[1] + (g.wick[1] - g.stamp[1]) * h);
-    gl.uniform1f(u.uBigScale, g.scale + (1 - g.scale) * h);
-    gl.uniform1f(u.uBigCut, f.bigCut);
-    gl.uniform1f(u.uTongue, p.hero ? f.tongue : -1);
-    gl.uniform1f(u.uRing, p.hero ? f.ring : -1);
+    gl.uniform1f(u.uArc, f.arc);
+    gl.uniform1f(u.uArcSize, f.arcSize);
+    gl.uniform1f(u.uBloom, f.bloom);
+    gl.uniform1f(u.uLunge, f.lunge);
+    gl.uniform1f(u.uReach, f.reach);
+    gl.uniform1f(u.uRetract, f.retract);
+    gl.uniform1f(u.uDroop, f.droop);
+    gl.uniform1f(u.uGlint, f.glint);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

@@ -2847,17 +2847,17 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph .gph-tgt[data-scale] { cursor: help; }
 
 /* ── Panache's instrument ── the gauge itself (kits/view.mjs PANACHE,
-   kits/panache.mjs, kits/flame.mjs), draft 2026-11-30. A HUD readout, never
-   a prop: the tone is a slab under the flame press cut on the 115° line
-   (`.gph-kfill`), the whole press while Panache is full and a stub under the
-   glyph, with its tag, while it is brief. Precise Strike's numeral rolls in
-   a window (`.gph-kroll`). A moment is `data-pan` on the gauge, its steps
-   the fractions of one length kits/panache.mjs states (written as
-   `--gph-p<step>`, `--gph-plen`): the slab wipes in on the cut, the
-   numeral rolls, the tag stamps, the cut wipes the slab out. The one effect
-   is the flame on its canvas (`.gph-kflame`): glyph-sized and clipped to
-   the press on the gauge, at size over the hero beat. It is drawn only
-   during a moment; at rest it is clear. */
+   kits/panache.mjs, kits/flame.mjs), reworked 2026-11-30 (RULES 12). A HUD
+   readout at rest: the tone is a slab under the flame press cut on the 115°
+   line (`.gph-kfill`), the whole press while Panache is full and a stub
+   under the glyph, with its tag, while it is brief. Precise Strike's numeral
+   rolls in a window (`.gph-kroll`). A moment is `data-pan` on the gauge, its
+   steps the fractions of one length kits/panache.mjs states (written as
+   `--gph-p<step>`, `--gph-plen`). The press answers at once (a dip), the
+   fencer's light (the flame's canvas, `.gph-kflame`) draws the flourish that
+   lights it or the lunge that spends it, and the gauge's parts follow it:
+   the slab wipes in on the cut, a light runs the gauge's top edge, the
+   numeral rolls as the card folds into it. At rest the canvas is clear. */
 .gph-kp.is-flame { --gph-kstub: 34px; isolation: isolate; }
 .gph-kp.is-flame.on { background: var(--gph-ink-3); color: var(--gph-on-slab); box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
 .gph-kp.is-flame > :not(.gph-kfill, .gph-kflame) { position: relative; z-index: 1; }
@@ -2872,122 +2872,187 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
   font-family: var(--gph-num); font-size: var(--gl-is-t-meta); font-weight: 700; color: var(--gph-on-slab); }
 .gph-kp.is-flame.is-brief { padding-left: 9px; }
 .gph-kp.is-flame.is-brief > b { margin-left: 12px; }
-/* the flame's canvas lies over the gauge and the hero's box (kits/flame.mjs
+/* the flame's canvas lies over the gauge and the card's box (kits/flame.mjs
    places it), and is shown only while a moment draws */
 .gph-kflame { position: absolute; z-index: 61; pointer-events: none; }
 .gph-kflame[hidden] { display: none; }
 .gph-kroll { display: inline-block; height: 1.25em; overflow: hidden; vertical-align: middle; line-height: 1.25em; }
 .gph-kroll > span { display: block; }
+/* the light that runs the gauge's top edge (`glint`): drawn only in a moment
+   (the gauge's own beat sweep is the same pseudo-element at rest) */
+.gph-kit[data-pan]::after { content: ""; position: absolute; inset: auto; left: 0; top: 0; width: 34%; height: 2px; pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, transparent, var(--gph-paper) 70%, var(--gph-kt)); transform: translate3d(-100%, 0, 0); }
 
-/* the press answers at once: a tap as the strike runs in */
+/* the press answers at once: a dip as the light is drawn, then it waits,
+   its edge brightening, for the flourish to come down into it */
 .gph-kit[data-pan] { --gph-pat: var(--gph-plen, 620ms); }
-.gph-kit:is([data-pan="full"], [data-pan="brief"]) .is-flame { animation: gph-ptap calc(var(--gph-pat) * 0.3) var(--gl-ease) calc(var(--gph-pat) * var(--gph-pstrike)) both; }
+.gph-kit:is([data-pan="full"], [data-pan="brief"]) .is-flame { animation: gph-ptap calc(var(--gph-pat) * 0.3) var(--gl-ease) calc(var(--gph-pat) * var(--gph-pstrike)) both,
+  gph-pwait calc(var(--gph-pat) * (var(--gph-pcatch) - var(--gph-parc))) var(--gl-ease-inout) calc(var(--gph-pat) * var(--gph-parc)) both; }
 @keyframes gph-ptap { 0% { transform: scale(0.94); } 100% { transform: none; } }
+@keyframes gph-pwait { 0% { box-shadow: inset 0 0 0 1px var(--gph-line); } 90% { box-shadow: inset 0 0 0 1px var(--gph-kt); } 100% { box-shadow: inset 0 0 0 1px var(--gph-kt-line); } }
 /* the glyph steps aside for the flame while it draws, and is back at rest */
 .gph-kit[data-flame] .is-flame .gph-ic { animation: gph-pglyph var(--gph-pat) linear both; }
 @keyframes gph-pglyph { 0%, 88% { opacity: 0; } 100% { opacity: 1; } }
 .gph-kit:is([data-pan="full"], [data-pan="brief"]):not([data-flame]) .is-flame .gph-ic { animation: gph-kcatch calc(var(--gph-pat) * 0.5) var(--gl-ease) calc(var(--gph-pat) * var(--gph-pcatch)) both; }
 
-/* catch: the slab wipes in on the cut (a stub, for the brief flame), the
-   label turns to the slab's ink, and Precise Strike's numeral rolls in */
-.gph-kit[data-pan="full"] .is-flame .gph-kfill { animation: gph-pfill calc(var(--gph-pat) * 0.36) var(--gl-ease) calc(var(--gph-pat) * var(--gph-pcatch)) both; }
+/* catch: the slab wipes in on the cut (a stub, for the brief flame) and the
+   label turns to the slab's ink; a light runs the top edge from the press */
+.gph-kit[data-pan="full"] .is-flame .gph-kfill { animation: gph-pfill calc(var(--gph-pat) * 0.3) var(--gl-ease) calc(var(--gph-pat) * var(--gph-pcatch)) both; }
 @keyframes gph-pfill { from { transform: translate3d(-102%, 0, 0) skewX(-25deg); } to { transform: skewX(-25deg); } }
-.gph-kit[data-pan="brief"] .is-flame .gph-kfill { animation: gph-pstub calc(var(--gph-pat) * 0.3) var(--gl-ease) calc(var(--gph-pat) * var(--gph-pcatch)) both; }
+.gph-kit[data-pan="brief"] .is-flame .gph-kfill { animation: gph-pstub calc(var(--gph-pat) * 0.26) var(--gl-ease) calc(var(--gph-pat) * var(--gph-pcatch)) both; }
 @keyframes gph-pstub { from { transform: translate3d(-102%, 0, 0) skewX(-25deg); } to { transform: translate3d(calc(-100% + var(--gph-kstub) + 14px), 0, 0) skewX(-25deg); } }
-.gph-kit[data-pan="full"] .is-flame > b { animation: gph-pink calc(var(--gph-pat) * 0.2) var(--gl-ease) calc(var(--gph-pat) * (var(--gph-pcatch) + 0.12)) both; }
+.gph-kit[data-pan="full"] .is-flame > b { animation: gph-pink calc(var(--gph-pat) * 0.2) var(--gl-ease) calc(var(--gph-pat) * (var(--gph-pcatch) + 0.1)) both; }
 @keyframes gph-pink { from { color: var(--gph-dim); } }
-.gph-kit:is([data-pan="full"], [data-pan="brief"]) .gph-kroll > span { animation: gph-proll calc(var(--gph-pat) * 0.3) var(--gl-ease) calc(var(--gph-pat) * (var(--gph-pcatch) + 0.06)) both; }
-@keyframes gph-proll { 0% { transform: none; color: var(--gph-dim); } 45% { transform: translate3d(0, -100%, 0); color: var(--gph-dim); } 46% { transform: translate3d(0, 100%, 0); } 100% { transform: none; } }
-.gph-kit[data-pan="brief"] .gph-kbrief { animation: gph-pstamp calc(var(--gph-pat) * 0.26) var(--gl-ease-sharp) calc(var(--gph-pat) * (var(--gph-pcatch) + 0.16)) both; }
+.gph-kit[data-pan="full"]::after { animation: gph-pglint calc(var(--gph-pat) * 0.3) var(--gl-ease-inout) calc(var(--gph-pat) * var(--gph-pglint)) both; }
+@keyframes gph-pglint { 0% { opacity: 1; transform: translate3d(-100%, 0, 0); } 85% { opacity: 1; } 100% { opacity: 0; transform: translate3d(300%, 0, 0); } }
+.gph-kit[data-pan="brief"] .gph-kbrief { animation: gph-pstamp calc(var(--gph-pat) * 0.22) var(--gl-ease-sharp) calc(var(--gph-pat) * (var(--gph-pcatch) + 0.12)) both; }
 @keyframes gph-pstamp { from { transform: scale(1.7); opacity: 0; } 60% { opacity: 1; } to { transform: none; opacity: 1; } }
 /* the full flame's one push */
 .gph-kit[data-pan="full"] .is-flame > b { translate: 0 0; }
 .gph-kit[data-pan="full"] .gph-kv { animation: gph-ppush calc(var(--gph-pat) * 0.24) var(--gl-ease) calc(var(--gph-pat) * (var(--gph-ppush) - 0.06)) both; }
 @keyframes gph-ppush { 0% { transform: none; } 40% { transform: translate3d(2px, 0, 0); } 100% { transform: none; } }
+/* the card folds into the gauge: Precise Strike's numeral rolls in lit as it
+   lands, and the finishers' count takes the light (they can be armed now) */
+.gph-kit:is([data-pan="full"], [data-pan="brief"]) .gph-kroll > span { animation: gph-proll calc(var(--gph-pat) * 0.22) var(--gl-ease) calc(var(--gph-pat) * var(--gph-pcollapse)) both; }
+@keyframes gph-proll { 0% { transform: none; color: var(--gph-dim); } 45% { transform: translate3d(0, -100%, 0); color: var(--gph-dim); } 46% { transform: translate3d(0, 100%, 0); } 100% { transform: none; } }
+.gph-kit:is([data-pan="full"], [data-pan="brief"]) .is-fincount { animation: gph-punlock calc(var(--gph-pat) * 0.24) var(--gl-ease) calc(var(--gph-pat) * (var(--gph-pcollapse) + 0.06)) both; }
+@keyframes gph-punlock { 0% { box-shadow: inset 0 0 0 1px var(--gph-line); } 30% { box-shadow: inset 0 0 0 1px var(--gph-kt); color: var(--gph-text); } 100% { } }
 
 /* stoke: the stub fills to the whole slab and the label takes its ink */
 .gph-kit[data-pan="stoke"] .is-flame .gph-kfill { animation: gph-pfillup calc(var(--gph-pat) * 0.6) var(--gl-ease) calc(var(--gph-pat) * var(--gph-pstoke)) both; }
 @keyframes gph-pfillup { from { transform: translate3d(calc(-100% + var(--gph-kstub) + 14px), 0, 0) skewX(-25deg); } to { transform: skewX(-25deg); } }
 .gph-kit[data-pan="stoke"] .is-flame > b { animation: gph-pinkup calc(var(--gph-pat) * 0.16) var(--gl-ease) calc(var(--gph-pat) * (var(--gph-pstoke) + 0.04)) both; }
 @keyframes gph-pinkup { from { color: var(--gph-kt); } }
+.gph-kit[data-pan="stoke"]::after { animation: gph-pglint calc(var(--gph-pat) * 0.5) var(--gl-ease-inout) calc(var(--gph-pat) * (var(--gph-pstoke) + 0.2)) both; }
+
+/* the lunge: the press draws back as the flame jets (the anticipation),
+   then gives as the line leaves it; a hit knocks the numeral, a miss lets
+   the press sag */
+.gph-kit:is([data-pan="release"], [data-pan="lost"]) .is-flame { animation: gph-ppull calc(var(--gph-pat) * (var(--gph-pthrust) + 0.08)) var(--gl-ease-sharp) calc(var(--gph-pat) * var(--gph-pflare, 0)) both; }
+@keyframes gph-ppull { 0% { transform: none; } 70% { transform: translate3d(-2px, 0, 0) scale(0.96, 1); } 86% { transform: translate3d(2px, 0, 0); } 100% { transform: none; } }
+.gph-kit[data-pan="release"] .gph-kv { animation: gph-phit calc(var(--gph-pat) * 0.16) var(--gl-ease) calc(var(--gph-pat) * var(--gph-phit)) both; }
+@keyframes gph-phit { 0% { transform: translate3d(3px, 0, 0); color: var(--gph-paper); } 100% { transform: none; } }
+.gph-kit[data-pan="lost"] .is-flame .gph-kfill { opacity: 1; }
+.gph-kit[data-pan="lost"] .gph-kv { animation: gph-pfalter calc(var(--gph-pat) * 0.2) var(--gl-ease) calc(var(--gph-pat) * var(--gph-pfalter)) both; }
+@keyframes gph-pfalter { 0% { transform: none; } 50% { transform: translate3d(0, 2px, 0); opacity: 0.6; } 100% { transform: none; } }
 
 /* release, lost and the gutter: the cut wipes the slab out to the right and
    takes the flame; the label goes back to ink, the numeral rolls out and
    back in unlit. Release jets first (the flame, on its canvas). */
-.gph-kit:is([data-pan="release"], [data-pan="lost"]) .is-flame .gph-kfill { animation: gph-pwipe calc(var(--gph-pat) * 0.3) var(--gl-ease-sharp) calc(var(--gph-pat) * (var(--gph-psnuff) - 0.04)) both; }
+.gph-kit:is([data-pan="release"], [data-pan="lost"]) .is-flame .gph-kfill { animation: gph-pwipe calc(var(--gph-pat) * 0.26) var(--gl-ease-sharp) calc(var(--gph-pat) * (var(--gph-psnuff) - 0.04)) both; }
 @keyframes gph-pwipe { from { transform: skewX(-25deg); } to { transform: translate3d(102%, 0, 0) skewX(-25deg); } }
 .gph-kit[data-pan="gutter"] .is-flame .gph-kfill { animation: gph-pgutter calc(var(--gph-pat) * 0.5) var(--gl-ease) calc(var(--gph-pat) * var(--gph-psnuff)) both; }
 @keyframes gph-pgutter { from { transform: translate3d(calc(-100% + var(--gph-kstub) + 14px), 0, 0) skewX(-25deg); } to { transform: translate3d(-102%, 0, 0) skewX(-25deg); } }
 .gph-kit:is([data-pan="release"], [data-pan="lost"]) .is-flame > b { animation: gph-pout calc(var(--gph-pat) * 0.2) var(--gl-ease) calc(var(--gph-pat) * var(--gph-psnuff)) both; }
 @keyframes gph-pout { from { color: var(--gph-on-slab); } }
-.gph-kit:is([data-pan="release"], [data-pan="lost"], [data-pan="gutter"]) .gph-kroll > span { animation: gph-pdrop calc(var(--gph-pat) * 0.4) var(--gl-ease) calc(var(--gph-pat) * var(--gph-psnuff)) both; }
+.gph-kit:is([data-pan="release"], [data-pan="lost"], [data-pan="gutter"]) .gph-kroll > span { animation: gph-pdrop calc(var(--gph-pat) * 0.36) var(--gl-ease) calc(var(--gph-pat) * var(--gph-psnuff)) both; }
 @keyframes gph-pdrop { 0% { transform: none; color: var(--gph-kt); } 45% { transform: translate3d(0, 100%, 0); opacity: 0; } 46% { transform: translate3d(0, -100%, 0); } 100% { transform: none; opacity: 1; } }
 /* the jet: the slab flares toward paper and the press's edge takes a paper
    hairline, held until the cut */
-.gph-kit[data-pan="release"] .is-flame { animation: gph-pflare calc(var(--gph-pat) * (var(--gph-psnuff) - var(--gph-pflare))) var(--gl-ease) calc(var(--gph-pat) * var(--gph-pflare)) both; }
-@keyframes gph-pflare { 0% { box-shadow: inset 0 0 0 1px var(--gph-paper); } 80% { box-shadow: inset 0 0 0 1px var(--gph-paper); } 100% { box-shadow: inset 0 0 0 1px var(--gph-kt-line); } }
 .gph-kfill::after { content: ""; position: absolute; inset: 0; background: var(--gph-paper); opacity: 0; }
 .gph-kit[data-pan="release"] .is-flame .gph-kfill::after { animation: gph-pjet calc(var(--gph-pat) * (var(--gph-psnuff) - var(--gph-pflare))) var(--gl-ease-inout) calc(var(--gph-pat) * var(--gph-pflare)) both; }
 @keyframes gph-pjet { 0% { opacity: 0; } 25% { opacity: 0.55; } 75% { opacity: 0.4; } 100% { opacity: 0; } }
-/* the finisher that landed: the chips (now waiting) give back the light once */
-.gph-kit[data-pan="release"] .is-fincount { animation: gph-pchip calc(var(--gph-pat) * 0.4) var(--gl-ease) calc(var(--gph-pat) * var(--gph-psnuff)) both; }
+/* the finisher spent: the count (now waiting) gives back the light once */
+.gph-kit[data-pan="release"] .is-fincount { animation: gph-pchip calc(var(--gph-pat) * 0.36) var(--gl-ease) calc(var(--gph-pat) * var(--gph-psnuff)) both; }
 @keyframes gph-pchip { from { box-shadow: inset 0 0 0 1px var(--gph-kt); } }
 
-/* ── Panache's hero beat ── (RULES 11) the moment PF2e answers, the gauge's
-   own parts at size breaking out of the rail above it (kits/view.mjs
-   PANACHE_HERO): a tone type slab stamped on the 115° cut with the flame's
-   wick in it, Precise's numeral rolling in at size, and on a finisher that
-   hits the finisher's full name and two tone slashes across the rail. Then
-   the whole of it collapses into the gauge it came from, which lands in its
-   new state. Timed by the same table as the gauge (`--gph-p<step>`,
-   `--gph-plen`). Only transform and opacity move. With the flame shed the
-   wick wears a flat flame of its own. */
-.gph-panhost { --gph-pat: var(--gph-plen, 720ms); position: absolute; z-index: 60; width: 600px; height: 210px; pointer-events: none; visibility: hidden; }
+/* ── Panache's card ── (RULES 12) the moment PF2e answers, a card at the
+   rail's own type (kits/view.mjs PANACHE_HERO): Panache caught lifts off the
+   gauge's top edge on a hinge, says what the flame gives and how long, and
+   folds back down into the gauge it came from; a finisher that hits is
+   written along the lunge, struck, and sliced in two on the 115° cut as
+   Panache is spent. A plate, an edge in the tone, numerals that roll: the
+   rail's parts, never a poster. Timed by the same table as the gauge
+   (`--gph-p<step>`, `--gph-plen`). Only transform, clip and opacity move. */
+.gph-panhost { --gph-pat: var(--gph-plen, 720ms); position: absolute; z-index: 60; width: 600px; height: 130px; pointer-events: none; visibility: hidden; perspective: 520px; perspective-origin: 30% 100%; }
 .gph-panhost.is-on { visibility: visible; }
 .gph-panhero { --gph-kt-line: color-mix(in srgb, var(--gph-kt) 55%, transparent); position: absolute; inset: 0; }
-.gph-panhin { position: absolute; left: 12px; bottom: 8px; display: grid; justify-items: start; gap: 6px; transform-origin: 40px 100%; }
-.gph-panhslab { position: relative; display: flex; align-items: center; gap: 12px; height: 74px; padding: 0 60px 0 20px;
-  background: var(--gph-kt); color: var(--gph-on-slab); clip-path: polygon(0 0, 100% 0, calc(100% - 34px) 100%, 0 100%); }
-.gph-panhwick { position: relative; display: block; width: 30px; height: 56px; }
-.gph-panhword { font-family: var(--gph-font); font-size: calc(var(--gl-is-t-display) * 2.4); font-weight: 800; line-height: 1; letter-spacing: 0.04em; text-transform: uppercase; }
-.gph-panhturn { display: grid; justify-items: center; font-style: normal; padding: 6px 10px; background: var(--gph-ink-0); color: var(--gph-kt); }
-.gph-panhturn > b { font-family: var(--gph-num); font-size: calc(var(--gl-is-t-display) * 1.4); line-height: 1; }
-.gph-panhturn > span { font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
-.gph-panhname { margin-left: 22px; padding: 5px 26px 5px 12px; background: var(--gph-ink-0); color: var(--gph-paper); font-family: var(--gph-font);
-  font-size: calc(var(--gl-is-t-title) * 1.4); font-weight: 700; max-width: 520px; box-shadow: inset 2px 0 0 var(--gph-kt);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 15px) 100%, 0 100%); }
-.gph-panhnum { display: flex; align-items: center; gap: 10px; margin-left: 30px; padding: 2px 26px 2px 12px; background: var(--gph-ink-0);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%); }
-.gph-panhnum > span { font-size: var(--gl-is-t-body); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gph-dim); }
-.gph-panhnum > b { display: block; height: 1.1em; overflow: hidden; font-family: var(--gph-num); font-size: calc(var(--gl-is-t-display) * 2); line-height: 1.1; color: var(--gph-kt); }
-.gph-panhnum > b > i { display: block; font-style: normal; }
-.gph-panhslash { position: absolute; left: -20px; bottom: 54px; width: 620px; height: 12px; background: var(--gph-kt); transform-origin: 0 50%; opacity: 0; }
-.gph-panhslash.is-thin { bottom: 40px; height: 3px; background: var(--gph-paper); }
+.gph-pcard { position: absolute; color: var(--gph-text); }
+.gph-pc-edge { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--gph-kt); transform-origin: 0 50%; }
+.gph-pc-name { font-family: var(--gph-font); font-weight: 700; line-height: 1; white-space: nowrap; }
 
-/* the stamp: the slab lands on the cut with one overshoot; the numeral
-   rolls in after it, the name wipes in on the cut */
-.gph-panhost.is-on .gph-panhslab { animation: gph-panhstamp calc(var(--gph-pat) * 0.2) var(--gl-pop) calc(var(--gph-pat) * var(--gph-pstamp)) both; }
-@keyframes gph-panhstamp { from { opacity: 0; transform: translate3d(-18px, 0, 0) scale(1.9); } 30% { opacity: 1; } to { opacity: 1; transform: none; } }
-.gph-panhost.is-on .gph-panhturn { animation: gph-panhstamp calc(var(--gph-pat) * 0.16) var(--gl-pop) calc(var(--gph-pat) * (var(--gph-pstamp) + 0.08)) both; }
-.gph-panhost.is-on .gph-panhnum { animation: gph-panhtag calc(var(--gph-pat) * 0.14) var(--gl-ease) calc(var(--gph-pat) * (var(--gph-pstamp) + 0.06)) both; }
-.gph-panhost.is-on .gph-panhnum > b > i { animation: gph-panhroll calc(var(--gph-pat) * 0.18) var(--gl-snap) calc(var(--gph-pat) * (var(--gph-pstamp) + 0.1)) both; }
-.gph-panhost.is-on .gph-panhname { animation: gph-panhtag calc(var(--gph-pat) * 0.14) var(--gl-ease) calc(var(--gph-pat) * (var(--gph-pstamp) + 0.04)) both; }
-@keyframes gph-panhtag { from { opacity: 0; transform: translate3d(-40px, 0, 0) skewX(-25deg); } to { opacity: 1; transform: none; } }
-@keyframes gph-panhroll { from { transform: translate3d(0, 100%, 0); } to { transform: none; } }
-/* a finisher's slashes leave the gauge across the rail before the stamp */
-.gph-panhost.is-on .gph-panhslash { animation: gph-panhslash calc(var(--gph-pat) * 0.22) var(--gl-ease-sharp) calc(var(--gph-pat) * var(--gph-pslash)) both; }
-.gph-panhost.is-on .gph-panhslash.is-thin { animation-delay: calc(var(--gph-pat) * (var(--gph-pslash) + 0.03)); }
-@keyframes gph-panhslash { 0% { opacity: 1; transform: rotate(-9deg) skewX(-25deg) scaleX(0); } 45% { opacity: 1; transform: rotate(-9deg) skewX(-25deg) scaleX(1); }
-  100% { opacity: 0; transform: rotate(-9deg) skewX(-25deg) translate3d(70%, 0, 0) scaleX(0.3); } }
-/* the collapse: the hero folds back into the gauge's press */
-.gph-panhost.is-on .gph-panhin { animation: gph-panhcollapse calc(var(--gph-pat) * (var(--gph-pland) - var(--gph-pcollapse))) var(--gl-ease-sharp) calc(var(--gph-pat) * var(--gph-pcollapse)) both; }
-@keyframes gph-panhcollapse { from { opacity: 1; transform: none; } 70% { opacity: 1; } to { opacity: 0; transform: translate3d(0, 26px, 0) scale(0.18); } }
+/* Panache caught: a plate the gauge's width, standing on its top edge */
+.gph-pcard.is-panache { left: 12px; bottom: 0; width: var(--gph-vw, 268px); padding: 0 0 6px; overflow: hidden;
+  background: var(--gph-ink-1); box-shadow: inset 0 0 0 1px var(--gph-line); filter: drop-shadow(0 6px 10px var(--gl-is-shade));
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 7px) 100%, 0 100%); transform-origin: 50% 100%; }
+.gph-pcard.is-panache header { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px 0 9px; }
+.gph-pc-glyph { display: grid; place-items: center; width: 14px; height: 14px; color: var(--gph-kt); }
+.gph-pc-glyph .gph-ic { width: 14px; height: 14px; fill: var(--gph-kt); }
+.gph-pcard.is-panache .gph-pc-name { font-size: var(--gl-is-t-title); letter-spacing: 0.1em; text-transform: uppercase; }
+.gph-pc-when { margin-left: auto; white-space: nowrap; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gph-kt); }
+.gph-pc-rows { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; margin: 0; padding: 0 6px; }
+.gph-pc-rows > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 24px; padding: 0 8px;
+  background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs); }
+.gph-pc-rows dt { font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gph-dim); white-space: nowrap; }
+.gph-pc-rows dd { margin: 0; }
+.gph-pc-rows dd > b { display: block; height: 1.25em; overflow: hidden; font-family: var(--gph-num); font-size: var(--gl-is-t-lead); font-weight: 700; line-height: 1.25em; color: var(--gph-kt); }
+.gph-pc-rows dd > b > i { display: block; font-style: normal; }
+/* one pass of light across the plate as it stands up */
+.gph-pc-sheen { position: absolute; top: 0; bottom: 0; left: 0; width: 30%; pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, transparent, rgb(var(--gl-tint-light) / 0.09), transparent); transform: translate3d(-110%, 0, 0) skewX(-25deg); }
 
-/* the flame shed: the wick wears a flat flame of the rail's own */
-.gph-panhwick::before { content: ""; position: absolute; inset: 0 3px 0; background: var(--gph-on-slab); opacity: 0;
-  clip-path: polygon(50% 0, 82% 45%, 100% 78%, 50% 100%, 0 78%, 18% 45%); }
-.gph-panhost.is-on:not([data-flame]) .gph-panhwick::before { animation: gph-panhwickup calc(var(--gph-pat) * 0.2) var(--gl-snap) calc(var(--gph-pat) * var(--gph-pstamp)) both; }
-@keyframes gph-panhwickup { from { opacity: 0; transform: scale(0.2, 0.2); } to { opacity: 1; transform: none; } }
+/* it stands up on its hinge (lift), the edge draws across, the name and the
+   rows follow, the numerals roll in; then it folds down into the gauge */
+.gph-panhost.is-on .gph-pcard.is-panache { animation: gph-pcrise calc(var(--gph-pat) * 0.18) var(--gl-snap) calc(var(--gph-pat) * var(--gph-plift)) both; }
+.gph-panhost.is-on .gph-panhero:is([data-hero="full"], [data-hero="brief"]) { transform-origin: 30% 100%;
+  animation: gph-pcfold calc(var(--gph-pat) * (var(--gph-pland) - var(--gph-pcollapse))) var(--gl-ease-sharp) calc(var(--gph-pat) * var(--gph-pcollapse)) both; }
+@keyframes gph-pcrise { from { opacity: 0; transform: perspective(520px) rotateX(-88deg); } 35% { opacity: 1; } to { opacity: 1; transform: perspective(520px) rotateX(0deg); } }
+@keyframes gph-pcfold { from { transform: none; opacity: 1; } 75% { opacity: 1; } to { transform: scale(0.92, 0); opacity: 0; } }
+.gph-panhost.is-on .is-panache .gph-pc-edge { animation: gph-pcedge calc(var(--gph-pat) * 0.16) var(--gl-ease) calc(var(--gph-pat) * (var(--gph-plift) + 0.04)) both; }
+@keyframes gph-pcedge { from { transform: scaleX(0); } to { transform: none; } }
+.gph-panhost.is-on .is-panache :is(.gph-pc-glyph, .gph-pc-name) { animation: gph-pcin calc(var(--gph-pat) * 0.14) var(--gl-ease) calc(var(--gph-pat) * (var(--gph-plift) + 0.03)) both; }
+.gph-panhost.is-on .is-panache .gph-pc-when { animation: gph-pcin calc(var(--gph-pat) * 0.14) var(--gl-ease) calc(var(--gph-pat) * (var(--gph-plift) + 0.07)) both; }
+@keyframes gph-pcin { from { opacity: 0; transform: translate3d(-10px, 0, 0); } to { opacity: 1; transform: none; } }
+.gph-panhost.is-on .is-panache .gph-pc-rows > div { animation: gph-pcrow calc(var(--gph-pat) * 0.14) var(--gl-ease) calc(var(--gph-pat) * (var(--gph-plift) + 0.05 + var(--i, 0) * 0.04)) both; }
+@keyframes gph-pcrow { from { opacity: 0; transform: translate3d(0, 6px, 0); } to { opacity: 1; transform: none; } }
+.gph-panhost.is-on .is-panache .gph-pc-rows dd > b > i { animation: gph-pcroll calc(var(--gph-pat) * 0.16) var(--gl-snap) calc(var(--gph-pat) * (var(--gph-plift) + 0.09 + var(--i, 0) * 0.04)) both; }
+@keyframes gph-pcroll { from { transform: translate3d(0, 100%, 0); } to { transform: none; } }
+.gph-panhost.is-on .is-panache .gph-pc-sheen { animation: gph-pcsheen calc(var(--gph-pat) * 0.3) var(--gl-ease-inout) calc(var(--gph-pat) * (var(--gph-plift) + 0.12)) both; }
+@keyframes gph-pcsheen { 0% { opacity: 1; transform: translate3d(-110%, 0, 0) skewX(-25deg); } 100% { opacity: 1; transform: translate3d(360%, 0, 0) skewX(-25deg); } }
+
+/* a finisher that hits: one plate written along the lunge, its foot on the
+   line; the face is drawn twice, each half clipped on the 115° cut, so the
+   cut can part them */
+.gph-pcard.is-finisher { --gph-pcx: 60%; left: 140px; bottom: 22px; height: 40px; }
+.gph-pc-half { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 30px 0 10px; white-space: nowrap;
+  background: var(--gph-ink-1); box-shadow: inset 0 0 0 1px var(--gph-line); }
+.gph-pc-half.is-a { position: relative; clip-path: polygon(0 0, calc(var(--gph-pcx) + 9px) 0, calc(var(--gph-pcx) - 9px) 100%, 0 100%); }
+.gph-pc-half.is-b { position: absolute; inset: 0; clip-path: polygon(calc(var(--gph-pcx) + 9px) 0, 100% 0, calc(100% - 18px) 100%, calc(var(--gph-pcx) - 9px) 100%); }
+.gph-pc-tag { display: flex; align-items: center; gap: 4px; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gph-kt); }
+.gph-pc-tag .gph-ic { width: 11px; height: 11px; }
+.gph-pcard.is-finisher .gph-pc-name { font-size: var(--gl-is-t-display); letter-spacing: 0.01em; }
+.gph-pc-dice { display: flex; align-items: baseline; gap: 4px; }
+.gph-pc-dice > b { font-family: var(--gph-num); font-size: var(--gl-is-t-title); font-weight: 700; color: var(--gph-kt); }
+.gph-pc-dice > em { font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gph-dim); }
+.gph-pc-flash { position: absolute; inset: 0; background: var(--gph-paper); opacity: 0; pointer-events: none;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%); }
+.gph-pc-slice { position: absolute; top: -6px; bottom: -6px; left: calc(var(--gph-pcx) - 1px); width: 2px; background: var(--gph-paper); opacity: 0; transform: skewX(-25deg) scaleY(0); }
+
+/* written in behind the lunge's point, struck (a paper flash, a knock along
+   the line), then the cut: a paper hairline down the 115° line and the two
+   halves part along it and go */
+.gph-panhost.is-on .gph-pcard.is-finisher { animation: gph-pcwrite calc(var(--gph-pat) * (var(--gph-phit) - var(--gph-pthrust)) * 0.8) var(--gl-ease-inout) calc(var(--gph-pat) * (var(--gph-pthrust) + (var(--gph-phit) - var(--gph-pthrust)) * 0.25)) both; }
+.gph-panhost.is-on .gph-panhero[data-hero="release"] { animation: gph-pcknock calc(var(--gph-pat) * 0.14) var(--gl-ease) calc(var(--gph-pat) * var(--gph-phit)); }
+@keyframes gph-pcwrite { from { opacity: 0; transform: translate3d(-28px, 0, 0); } to { opacity: 1; transform: none; } }
+@keyframes gph-pcknock { 0% { transform: translate3d(4px, 0, 0); } 100% { transform: none; } }
+.gph-panhost.is-on .is-finisher .gph-pc-edge { animation: gph-pcedge calc(var(--gph-pat) * 0.12) var(--gl-ease) calc(var(--gph-pat) * var(--gph-phit)) both; }
+.gph-panhost.is-on .is-finisher .gph-pc-flash { animation: gph-pcflash calc(var(--gph-pat) * 0.12) var(--gl-ease) calc(var(--gph-pat) * var(--gph-phit)) both; }
+@keyframes gph-pcflash { 0% { opacity: 0; } 4% { opacity: 0.6; } 100% { opacity: 0; } }
+.gph-panhost.is-on .is-finisher .gph-pc-slice { animation: gph-pcslice calc(var(--gph-pat) * 0.18) var(--gl-ease-sharp) calc(var(--gph-pat) * (var(--gph-psnuff) - 0.03)) both; }
+@keyframes gph-pcslice { 0% { opacity: 1; transform: skewX(-25deg) scaleY(0); } 45% { opacity: 1; transform: skewX(-25deg) scaleY(1); } 100% { opacity: 0; transform: skewX(-25deg) scaleY(1); } }
+.gph-panhost.is-on .is-finisher .gph-pc-half.is-a { animation: gph-pcparta calc(var(--gph-pat) * (var(--gph-pcollapse) - var(--gph-psnuff))) var(--gl-ease) calc(var(--gph-pat) * (var(--gph-psnuff) + 0.02)) both; }
+.gph-panhost.is-on .is-finisher .gph-pc-half.is-b { animation: gph-pcpartb calc(var(--gph-pat) * (var(--gph-pcollapse) - var(--gph-psnuff))) var(--gl-ease) calc(var(--gph-pat) * (var(--gph-psnuff) + 0.02)) both; }
+@keyframes gph-pcparta { from { transform: none; opacity: 1; } 40% { opacity: 1; } to { transform: translate3d(-10px, 6px, 0) rotate(-1.5deg); opacity: 0; } }
+@keyframes gph-pcpartb { from { transform: none; opacity: 1; } 40% { opacity: 1; } to { transform: translate3d(14px, -8px, 0) rotate(1.5deg); opacity: 0; } }
+
+/* the finishers' drawer: what every finisher shares, then each with its cost
+   and the first line of its rules (the whole of them on hover) */
+.gph-kpanel.is-finishers .gph-klead { padding: 0 2px 6px; max-width: 360px; }
+.gph-kp.is-fin { flex-direction: column; align-items: stretch; gap: 2px; padding: 5px 10px 6px; }
+.gph-kfin-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.gph-kfin-g { font-size: var(--gl-is-t-meta); font-weight: 500; line-height: 1.35; color: var(--gph-dim); max-width: 340px; }
+.gph-kp.is-fin.on .gph-kfin-g { color: var(--gph-on-slab); opacity: 0.8; }
+.gph-kp.is-fin .gph-kc { position: absolute; right: 8px; bottom: 5px; }
 
 /* the gauge's short form for a stoke (the instrument shed, or the beat from
    another client) */

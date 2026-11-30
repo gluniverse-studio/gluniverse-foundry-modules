@@ -230,15 +230,51 @@ function chamber(actor, at = null) {
   return m;
 }
 
+/* An item's rules as the plain words a tooltip can carry: no markup, PF2e's
+   inline syntax read as its label (a link's label, a roll's formula), cut at
+   a sentence near `max`. `gist` is its first sentence, for a row. */
+const RULE_MAX = 520;
+export function rulesText(html, max = RULE_MAX) {
+  const s = String(html ?? "")
+    .replace(/<strong>(Requirements|Trigger|Frequency|Cost|Effect)<\/strong>/gi, "$1:").replace(/<\/(p|li|h\d)>/gi, " ").replace(/<hr\s*\/?>/gi, " ").replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/@\w+\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@\w+\[(?:[^\[\]]|\[[^\]]*\])*\]/g, "")
+    .replace(/\[\[\/(?:b?r|gmr|pr)\s+((?:[^\[\]]|\[[^\]]*\])*?)\]\](?:\{([^}]*)\})?/g, (_, f, label) => label ?? f.replace(/\[[^\]]*\]/g, "").replace(/#.*$/, "").trim())
+    .replace(/<\/strong>\s*(?=\S)/gi, "").replace(/\s+([,.;:])/g, "$1").replace(/\s+/g, " ").trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max), end = cut.lastIndexOf(". ");
+  return `${end > max * 0.5 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, "")}…`;
+}
+/* the line a row shows: what the action does, not what it needs or how it
+   reads. The effect is what follows PF2e's rule (`<hr>`) after its
+   Requirements or Trigger; a sentence with nothing to play by (flavour, or
+   the bare "Make a Strike.") is passed over. */
+const PLAYS = /\b(hit|miss|damage|target|DC|bonus|penalty|check|save|saving|persistent|flat-footed|off-guard|prone|frightened|Speed|reaction|free action)\b/i;
+export function gistOf(html) {
+  const parts = String(html ?? "").split(/<hr\s*\/?>/i);
+  const text = rulesText(parts[parts.length - 1], 2000);
+  const lines = text.match(/[^.!?]+[.!?]+/g)?.map((x) => x.trim()) ?? [text];
+  const pick = lines.find((x) => PLAYS.test(x) && !/^Make an? (?:[\w-]+ )*Strike\.$/i.test(x)) ?? lines[0] ?? "";
+  return pick.length > 170 ? rulesText(pick, 160) : pick;
+}
+
 function panache(actor) {
   const lit = effects(actor).find((e) => e.slug === "effect-panache") ?? null;
   if (!bySlug(actor, "panache") && !lit) return null;
   const g = toggleOf(actor, "finisher", "all");
   const subs = list(g?.suboptions);
   const finishers = actionsOf(actor).filter((i) => traitsOf(i).has("finisher") && i.system?.actionType?.value !== "passive");
+  /* each finisher with what a player needs to choose it from the HUD: its
+     cost, the first line of its rules and the whole of them */
+  const detail = (item) => {
+    if (!item) return {};
+    const text = rulesText(item.system?.description?.value);
+    return { ...(costOf(item) != null ? { cost: costOf(item) } : {}), ...(text ? { text, gist: gistOf(item.system?.description?.value) } : {}) };
+  };
+  const findFin = (s) => finishers.find((f) => slugify(f.name).startsWith(String(s.value)) || slugify(f.name) === `${s.value}-finisher`) ?? null;
   const rows = subs.length
-    ? subs.map((s) => ({ value: s.value, name: (finishers.find((f) => slugify(f.name).startsWith(String(s.value)) || slugify(f.name) === `${s.value}-finisher`)?.name) ?? word(s.label) ?? s.value, armed: !!g?.checked && !!s.selected }))
-    : finishers.map((f) => ({ value: null, name: f.name, armed: !!g?.checked }));
+    ? subs.map((s) => { const item = findFin(s); return { value: s.value, name: item?.name ?? word(s.label) ?? s.value, armed: !!g?.checked && !!s.selected, ...detail(item) }; })
+    : finishers.map((f) => ({ value: null, name: f.name, armed: !!g?.checked, ...detail(f) }));
   const flags = actor.flags?.pf2e?.swashbuckler ?? {};
   return {
     id: "panache", on: !!lit, ...(lit && lit.system?.duration?.unit === "rounds" ? { brief: true } : {}),

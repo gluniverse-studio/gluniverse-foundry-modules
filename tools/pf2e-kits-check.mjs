@@ -511,12 +511,12 @@ await section("Panache is the gauge's readout at rest and a hero beat when PF2e 
   /* the frame the shader is handed */
   const F = flameFrame;
   ok(F("full", 0).lit === 0 && F("full", 1).lit === 1 && F("brief", 1).lit < 1 && F("brief", 1).tall === 0, "the full flame stands up; the brief one stays low");
-  ok(F("full", 0.1).sweep > 0 && F("full", 0.9).sweep === -1 && F("release", 0.5).sweep === -1, "the strike's hairline runs only before the catch");
+  ok(F("full", 0.02).arc === -1 && F("full", PB.full.arc + 0.1).arc > 0 && F("full", PB.full.catch).arc === 1 && F("release", 0.5).arc === -1 && F("brief", 0.2).arcSize < F("full", 0.2).arcSize, "the flourish is drawn only on a catch, reaches the wick on the catch, and a failed bravado's is the short flick");
   ok(F("release", 0.14).flare > 0.9 && F("lost", 0.05).flare === 0 && F("release", 1).cut === 1 && F("release", 1).smoke > 0 && F("release", 0.05).smoke === 0, "a landed finisher jets; a miss does not; the cut takes the flame and the smoke comes after");
   ok(F("stoke", 0).tall === 0 && F("stoke", 1).tall === 1, "a stoke grows the flame from low to full");
   /* the sounds come from the same rows */
   for (const k of PANACHE_KINDS) for (const [id, at] of panacheCues(k)) ok(KIT_SOUNDS[id] && at >= 0 && at <= 1, `the ${k} moment cues "${id}", which has no sound`);
-  ok(eq(kitCues("ignite", { long: true, kind: "full" }), [["strike", 0], ["catch", PB.full.catch], ["panache-stamp", PB.full.stamp]]) && eq(kitCues("spend", { long: true, kind: "release" }), [["flare", 0], ["finisher", PB.release.slash], ["snuff", PB.release.snuff]]), "the sounds are timed from kits/panache.mjs, the table the motion reads");
+  ok(eq(kitCues("ignite", { long: true, kind: "full" }), [["strike", 0], ["catch", PB.full.catch], ["panache-stamp", PB.full.lift]]) && eq(kitCues("spend", { long: true, kind: "release" }), [["flare", 0], ["finisher", PB.release.thrust], ["snuff", PB.release.snuff]]), "the sounds are timed from kits/panache.mjs, the table the motion reads");
   ok(eq(kitCues("ignite", { kind: "brief" }), [["catch-low", 0]]) && eq(kitCues("spend", { kind: "lost" }), [["snuff", 0]]) && eq(kitCues("spend", { kind: "gutter" }), [["spend", 0]]), "the gauge's short form still says which flame it was");
   ok(existsSync(ROOT + "tools/fixtures/pf2e-kit-sounds/snuff.json") && !/sword|swing/.test(read("tools/fixtures/pf2e-kit-sounds/gutter.json")), "the spend is a flame going out, not a sword swish (the recipes ship)");
   const FL = await import("../scripts/features/pf2e-rail/kits/flame.mjs"), FL0 = FL;
@@ -533,15 +533,16 @@ await section("Panache is the gauge's readout at rest and a hero beat when PF2e 
   {
     const swash = { ...KITS.panache, precise: 3, finisher: { id: "all|finisher|fin", list: [{ value: "bleeding", name: "Bleeding Finisher", armed: true }] } };
     const rel = KV.PANACHE_HERO("release", { ...KITS.panache, on: false }, t, { was: swash }), full = KV.PANACHE_HERO("full", swash, t), br = KV.PANACHE_HERO("brief", { ...swash, brief: true }, t);
-    ok((rel.match(/class="gph-panhslash/g) ?? []).length === 2 && /class="gph-panhword">Finisher</.test(rel) && /class="gph-panhname">Bleeding Finisher</.test(rel), "a finisher that hits stamps FINISHER with the finisher's full name, under two slashes across the rail");
-    ok(/class="gph-panhwick"/.test(full) && /class="gph-panhnum">[\s\S]*\+3/.test(full) && !/gph-panhslash|gph-panhname/.test(full) && /class="gph-panhturn"><b>1<\/b>/.test(br) && !/gph-panhnum/.test(br), "the catch stamps Panache with its wick and Precise at size; the brief one stamps its one turn");
-    ok([rel, full, br].every((h) => /aria-hidden="true"/.test(h) && !/data-kit=|<button/.test(h)), "the hero is a picture: hidden from the reader, no press in it");
+    ok((rel.match(/class="gph-pc-half is-[ab]"/g) ?? []).length === 2 && (rel.match(/class="gph-pc-name">Bleeding Finisher</g) ?? []).length === 2 && /class="gph-pc-slice"/.test(rel) && /\+\d+d6/.test(rel) && !/gph-panh(?:slab|word|slash)/.test(rel), "a finisher that hits is one card, its full name and its dice, drawn twice so the cut can part it; no stamped slab");
+    ok(/class="gph-pcard is-panache"/.test(full) && /Precise Strike[\s\S]*\+3[\s\S]*\+3d6/.test(full) && /GLRAIL\.kit\.panache\.untilSpent|Until spent/.test(full) && !/3d6/.test(br) && /untilNext|next turn/i.test(br), "the catch lifts a card saying what the flame gives and for how long; the brief one is the short card, until the next turn ends");
+    ok([rel, full, br].every((h) => /aria-hidden="true"/.test(h) && !/data-kit=|<button/.test(h)), "the card is a picture: hidden from the reader, no press in it");
   }
-  ok(/\.gph-panhost \{[^}]*pointer-events: none[^}]*\}/.test(pc) && /\.gph-panhost \{[^}]*width: 600px; height: 210px/.test(pc) && FL0.HERO_BOX.w === 600 && FL0.HERO_BOX.h === 210, "the hero breaks out of the rail: a box wider than the gauge above it (CSS and flame.mjs agree), and takes no press");
-  ok(/\.gph-panhslab \{[^}]*clip-path: polygon\(0 0, 100% 0, calc\(100% - 34px\) 100%, 0 100%\)/.test(pc) && /gph-panhstamp[^;]*var\(--gl-pop\)/.test(pc) && /gph-panhcollapse[^;]*var\(--gph-pcollapse\)/.test(pc), "the hero stamps a slab cut at 115° with one overshoot and collapses back into the gauge on the table's step");
-  ok(/\.gph-panhost\.is-on:not\(\[data-flame\]\) \.gph-panhwick::before/.test(pc), "with the flame shed the hero's wick wears a flat flame of its own");
-  ok(F("release", PB.release.slash + 0.05).tongue > 0 && F("release", PB.release.stamp + 0.1).big === 1 && F("release", PB.release.stamp + 0.1).ring > 0 && F("release", PB.release.stamp).ring === -1 && F("release", 0.05).tongue === -1, "a finisher's tongue flies from the gauge to the stamp, the flame stands there at size and the stamp rings");
-  ok(F("full", PB.full.catch + 0.15).big === 1 && F("full", PB.full.collapse - 0.01).home === 0 && F("full", PB.full.land).home === 1 && F("full", 1).big === 0 && F("full", 1).lit === 1, "the hero's flame catches at size and comes home to the glyph's wick, where the press's flame takes over");
+  ok(/\.gph-panhost \{[^}]*pointer-events: none[^}]*\}/.test(pc) && /\.gph-panhost \{[^}]*width: 600px; height: 130px/.test(pc) && FL0.HERO_BOX.w === 600 && FL0.HERO_BOX.h === 130, "the card's box sits over the gauge (CSS and flame.mjs agree), and takes no press");
+  ok(/\.gph-pcard\.is-panache \{[^}]*font-size|\.gph-pcard\.is-panache \.gph-pc-name \{[^}]*font-size: var\(--gl-is-t-title\)/.test(pc) && !/--gl-is-t-display\) \* [2-9]/.test(pc), "the card speaks at the rail's own type (RULES 12): no word set at poster size");
+  ok(/gph-pcrise[^;]*var\(--gph-plift\)/.test(pc) && /gph-pcfold[^;]*var\(--gph-pcollapse\)/.test(pc) && /gph-pcpart[ab][^;]*var\(--gph-psnuff\)/.test(pc) && /gph-pcwrite[^;]*var\(--gph-pthrust\)/.test(pc), "the card lifts on the table's step and folds home on collapse; the finisher's is written on the lunge and parted on the snuff");
+  ok(!/data-flame\][^{]*gph-pc|gph-pc[^{]*\[data-flame\]/.test(pc), "with the light shed the card still lifts and parts: it needs no canvas");
+  ok(F("release", PB.release.thrust + 0.05).lunge > 0 && F("release", PB.release.hit).lunge === 1 && F("release", PB.release.hit + 0.1).glint > 0 && F("release", PB.release.hit - 0.01).glint === -1 && F("lost", PB.lost.falter + 0.1).glint === -1 && F("lost", 0.5).reach < F("release", 0.5).reach && F("lost", PB.lost.snuff).droop > 0, "a finisher lunges and strikes (a star on the point); a miss lunges short, sags and never strikes");
+  ok(F("full", PB.full.catch + 0.05).bloom > 0 && F("full", PB.full.catch + 0.05).lit > 0.5 && F("full", 1).lit === 1 && F("release", 1).retract === 1, "the flourish lights the wick where it lands; a lunge draws back into its point");
   ok(SHED_ORDER0.indexOf("flame") < SHED_ORDER0.indexOf("hero") && /this\.ladder\.allows\("hero"\)/.test(flSrc), "the hero is shed after the flame (the gauge still plays its moment)");
   ok(/panache\.play\(root, kind, \{ kit, was: mo\.kitWas \?\? null, t \}\)/.test(read("scripts/features/pf2e-rail/moments.mjs")) && /out\.kitWas = was\.kit/.test(read("scripts/features/pf2e-rail/moments.mjs")), "the hero names what was armed from the kit before the spend");
   /* the flame: every uniform declared and written; shed, registered, claimed */
@@ -563,6 +564,19 @@ await section("Panache is the gauge's readout at rest and a hero beat when PF2e 
   }
   /* the jet reads: it holds most of the way to the cut, inside the press */
   ok(PB.release.snuff - PB.release.flare >= 0.4 && F("release", PB.release.snuff - 0.15).flare > 0.9 && /uFlare > 0\.0/.test(FL.FLAME_FRAG) && /gph-pjet/.test(pc), "the hit's jet is held, bright and long, and still inside the press");
+  /* hover reveals the rules (RULES 12): every part of the kit says what it is, what it gives, what it costs and what a press does */
+  {
+    const KRd = await import("../scripts/features/pf2e-rail/kits/read.mjs");
+    const html = "<p><strong>Requirements</strong> You have panache.</p><hr /><p>You make an incredibly graceful attack. Make a Strike. If it misses, you deal half your @UUID[Compendium.pf2e.x]{precise strike} damage to the target.</p>";
+    ok(KRd.gistOf(html) === "If it misses, you deal half your precise strike damage to the target." && !/@UUID|<|Requirements/.test(KRd.rulesText(html).replace(/^Requirements/, "")), "a finisher's row line is what it does (not its requirement, its flavour or the bare Strike), and its rules are plain words");
+    const k = { ...KITS.panache, precise: 3, finisher: { id: "all|finisher|fin", list: [{ value: "confident", name: "Confident Finisher", armed: false, cost: 1, gist: "If it misses, half damage.", text: "Requirements: You have panache. Make a Strike." }] } };
+    const bar = KV.KITBAR(k, t), out = KV.KITBAR({ ...k, on: false }, t), drawer = KV.KITPANEL(k, "finishers", t);
+    const tip = (h, sel) => (new RegExp(`<[^>]*${sel}[^>]*title="([^"]*)"|<[^>]*title="([^"]*)"[^>]*${sel}`).exec(h) ?? []).slice(1).find(Boolean) ?? "";
+    ok(/\+3d6/.test(tip(bar, "is-flame")) && /Press/.test(tip(bar, "is-flame")) && /bravado/.test(tip(out, "is-flame")), "the flame's tooltip says what it gives (Precise Strike, the finisher's dice), how it is gained and what a press does");
+    ok(/agile or finesse/.test(tip(bar, "gph-kv")) && /3d6/.test(tip(bar, "gph-kv")) && /attack actions/.test(tip(bar, "is-fincount")) && /\+3d6/.test(tip(bar, "is-fincount")), "Precise Strike's and the finishers' tooltips carry their rules and costs");
+    ok(drawer && /class="gph-klead">[^<]*\+3d6/.test(drawer.body) && /class="gph-kfin-g">If it misses/.test(drawer.body) && /title="[^"]*arm Confident Finisher[^"]*Requirements: You have panache/.test(drawer.body) && /class="gph-kc"/.test(drawer.body), "each finisher in the drawer carries its cost, the line of rules it plays by, and the whole of them with what a press does on hover");
+    ok(!/data-tooltip=/.test(bar + drawer.body), "tooltips ride `title` (the host makes them Foundry's data-tooltip-text), never data-tooltip");
+  }
   ok(/panacheFor\(model\) \{[\s\S]{0,200}this\.subj\?\.role === "gm" \|\| !actor\?\.isOwner/.test(host), "the instrument plays only on the character's own rail (never the GM's, never another player's)");
 });
 

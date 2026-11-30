@@ -717,11 +717,14 @@ export function KIT_SWASH(art = () => null, { lit = null, changed = () => {} } =
   const messages = [];
   const panache = (brief) => ({ id: "pan-fx", slug: "effect-panache", name: "Effect: Panache", type: "effect", system: { duration: brief ? { value: 1, unit: "rounds", expiry: "turn-end" } : { unit: "unlimited" }, rules: [] }, flags: {} });
   const finisher = { itemId: "fin", label: "Finisher", checked: false, enabled: false, suboptions: [{ value: "confident", label: "Confident", selected: true }, { value: "bleeding", label: "Bleeding", selected: false }] };
-  const feat = (id, slug, name, traits = [], actionType = "action") => ({ id, slug, name, type: "feat", system: { traits: { value: traits }, actionType: { value: actionType }, actions: { value: 1 } } });
+  const feat = (id, slug, name, traits = [], actionType = "action", text = "") => ({ id, slug, name, type: "feat", system: { traits: { value: traits }, actionType: { value: actionType }, actions: { value: 1 }, description: { value: text } } });
+  /* the finishers' rules as PF2e's compendium words them (Player Core 2), inline syntax and all */
+  const CONFIDENT = "<p><strong>Requirements</strong> You have panache.</p><hr /><p>You make an incredibly graceful attack, piercing your foe's defenses. Make a Strike. If it misses, you deal half your @UUID[Compendium.pf2e.classfeatures.Item.Precise Strike]{precise strike} damage to the target. This damage has the same type as your weapon's damage.</p>";
+  const BLEEDING = "<p><strong>Requirements</strong> You have panache and are wielding an agile or finesse weapon or unarmed attack that deals slashing or piercing damage.</p><hr /><p>Your blow inflicts profuse bleeding. Make a slashing or piercing Strike. If you hit, the target also takes [[/r (@actor.flags.pf2e.swashbuckler.preciseStrike)d6[persistent,bleed]]]{persistent bleed damage} equal to your precise strike damage.</p>";
   const actor = {
     type: "character", id: "pc", name: "Hangedman", isOwner: true,
     flags: { pf2e: { swashbuckler: { preciseStrike: 3 } } },
-    itemTypes: { action: [], feat: [feat("pan", "panache", "Panache", [], "passive"), feat("cf", "confident-finisher", "Confident Finisher", ["finisher"]), feat("bf", "bleeding-finisher", "Bleeding Finisher", ["finisher"])], effect: effects, ammo: [], treasure: [], equipment: [], weapon: [] },
+    itemTypes: { action: [], feat: [feat("pan", "panache", "Panache", [], "passive"), feat("cf", "confident-finisher", "Confident Finisher", ["finisher"], "action", CONFIDENT), feat("bf", "bleeding-finisher", "Bleeding Finisher", ["finisher"], "action", BLEEDING)], effect: effects, ammo: [], treasure: [], equipment: [], weapon: [] },
     synthetics: { toggles: { all: { finisher } } },
     system: { actions: [], resources: {} },
     toggleRollOption: async (domain, option, itemId, on, sub) => { finisher.checked = !!on; if (sub) finisher.suboptions.forEach((s) => { s.selected = s.value === sub; }); changed(); },
