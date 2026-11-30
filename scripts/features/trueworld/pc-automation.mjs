@@ -23,7 +23,7 @@ import { MIXED, registerWrapper } from "../../core/wrapper.mjs";
 import * as P from "./pc-rules.mjs";
 import { lvt, rhu, sSpell } from "./rules.mjs";
 import { getSetting } from "./settings.mjs";
-import { SETTINGS } from "./constants.mjs";
+import { FLAGS, SETTINGS, readFlag } from "./constants.mjs";
 
 const t = (key) => globalThis.game?.i18n?.localize?.(key) ?? key;
 
@@ -32,6 +32,26 @@ let _active = () => false;
 export const pcRulesOn = () => !!_active() && getSetting(SETTINGS.pcRules) !== false;
 
 const isPc = (actor) => actor?.type === "character";
+
+/** A creature Trueworld has converted (its stats sit on the Trueworld ruler); read off the flag, never `rawBackup` alone. */
+const isConvertedCreature = (actor) =>
+  (actor?.type === "npc" || actor?.type === "hazard") && readFlag(actor?.flags, FLAGS.state)?.sourceState === "converted";
+
+/** Holders with stats of their own; any other (loot, party, vehicle) is a stash, not a drinker. */
+const STAT_HOLDERS = new Set(["character", "npc", "hazard", "familiar"]);
+
+/**
+ * Whether an item held by `actor` (null: a world or compendium item) reads Trueworld numbers:
+ * a PC, a converted creature, or no creature at all (a stash, a shop, the sidebar), so a potion
+ * reads what drinking it will heal. A creature still on printed numbers (an unconverted NPC or
+ * hazard, a familiar) keeps PF2e's. The PC-rules dial gates all of it (`pcRulesOn`).
+ */
+export function onTrueworldRuler(actor) {
+  if (!actor) return true;
+  if (isPc(actor) || isConvertedCreature(actor)) return true;
+  return !STAT_HOLDERS.has(actor.type);
+}
+
 const RULE_KEYS = new Set([
   "FlatModifier", "AdjustModifier", "DamageDice", "DamageAlteration",
   "ActiveEffectLike", "TempHP", "Resistance", "Weakness", "FastHealing",
@@ -99,6 +119,7 @@ export function ruleContext(rule, value) {
     selections: item?.flags?.system?.rulesSelections ?? {},
     features: new Set(P.OVERRIDE_FEATURES.filter((s) => hasFeature(actor, s))),
     actorType: actor?.type ?? null,
+    converted: isConvertedCreature(actor),
     equipmentEffect: item?.type === "effect" && /\.equipment-effects\./.test(String(item?.sourceId ?? item?._stats?.compendiumSource ?? "")),
   };
 }
@@ -106,7 +127,9 @@ export function ruleContext(rule, value) {
 function resolveValueWrapper(wrapped, value, ...rest) {
   if ((typeof value === "string" || typeof value === "number") && RULE_KEYS.has(this?.key)) {
     try {
-      if (pcRulesOn() && isPc(this.actor)) {
+      // A converted creature takes only the equipment-effect healing branch (see `ruleOverride`).
+      const npcEffect = !isPc(this.actor) && this.item?.type === "effect" && isConvertedCreature(this.actor);
+      if (pcRulesOn() && (isPc(this.actor) || npcEffect)) {
         const next = P.ruleOverride(ruleContext(this, value));
         if (next !== undefined) value = next;
       }
@@ -229,8 +252,14 @@ function shieldPrepareBaseWrapper(wrapped, ...args) {
 
 /* ── 4. Healing consumables (Elixir of Life + Branch 2) ─────────────────── */
 
+/**
+ * Scale one prepared healing consumable (Elixir of Life Branch 1, else Branch 2 by item level) when
+ * its holder is on the Trueworld ruler (`onTrueworldRuler`). Derived only: PF2e prepares every item
+ * from a fresh copy of `_source`, which is never touched, so moving the item copies the printed
+ * numbers and the new holder scales them exactly once.
+ */
 export function applyHealingConsumable(item) {
-  if (!item || !isPc(item.actor)) return null;
+  if (!item || !onTrueworldRuler(item.actor ?? null)) return null;
   const dmg = item.system?.damage;
   if (!dmg || dmg.kind !== "healing" || !dmg.formula) return null;
   const res = P.healingItemFormula({
@@ -243,6 +272,39 @@ export function applyHealingConsumable(item) {
     item.system.description.value = P.rewriteHealingEnricher(item.system.description.value, res.formula);
   }
   return res;
+}
+
+/**
+ * PF2e's consumable sheet draws `system.damage.formula` from PREPARED data and submits the whole
+ * form on any change, so editing a scaled potion's price would save the Trueworld formula as the
+ * printed one, and the next preparation would scale it again. A submitted formula that is the
+ * prepared one, and not source's, is the sheet echoing it back: it is dropped from the update.
+ * A formula the GM actually typed differs from the prepared one and is saved as printed.
+ */
+export function dropEchoedHealingFormula(item, changes) {
+  if (item?.type !== "consumable" || !changes || typeof changes !== "object") return false;
+  const shown = item.system?.damage?.formula;
+  const printed = item._source?.system?.damage?.formula;
+  if (typeof shown !== "string" || shown === printed) return false;
+  const nested = changes.system?.damage;
+  if (nested && typeof nested === "object" && nested.formula === shown) {
+    delete nested.formula;
+    return true;
+  }
+  if (changes["system.damage.formula"] === shown) {
+    delete changes["system.damage.formula"];
+    return true;
+  }
+  return false;
+}
+
+function consumablePreUpdateWrapper(wrapped, changes, ...rest) {
+  try {
+    dropEchoedHealingFormula(this, changes);
+  } catch (error) {
+    warn("trueworld | healing item update guard failed", error);
+  }
+  return wrapped(changes, ...rest);
 }
 
 function consumablePrepareBaseWrapper(wrapped, ...args) {
@@ -598,6 +660,7 @@ export function installPcAutomation({ active }) {
   out.shield = tryWrap("CONFIG.PF2E.Item.documentClasses.shield.prototype.prepareBaseData", shieldPrepareBaseWrapper);
   out.shieldUpdate = tryWrap("CONFIG.PF2E.Item.documentClasses.shield.prototype._preUpdate", shieldPreUpdateWrapper);
   out.consumable = tryWrap("CONFIG.PF2E.Item.documentClasses.consumable.prototype.prepareBaseData", consumablePrepareBaseWrapper);
+  out.consumableUpdate = tryWrap("CONFIG.PF2E.Item.documentClasses.consumable.prototype._preUpdate", consumablePreUpdateWrapper);
   out.battleForm = tryWrap("game.pf2e.RuleElements.builtin.BattleForm.prototype.beforePrepareData", battleFormBeforeWrapper);
   tryWrap("game.pf2e.RuleElements.builtin.BattleForm.prototype.onCreate", battleFormTempHpWrapper);
   tryWrap("game.pf2e.RuleElements.builtin.BattleForm.prototype.onDelete", battleFormTempHpWrapper);

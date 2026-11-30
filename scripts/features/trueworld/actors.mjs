@@ -616,16 +616,29 @@ export function installPrepare({ active }) {
   }
 }
 
+const isHealingConsumable = (item) => item?.type === "consumable" && item.system?.damage?.kind === "healing";
+
+/**
+ * Re-prepare what Trueworld derives at prepare time after a dial moves: characters and hazards,
+ * and every other holder of a healing consumable (a converted NPC, a loot or party actor, the
+ * sidebar), whose formula follows the PC-rules dial (`applyHealingConsumable`).
+ */
 export function resetPreparedCharacters() {
-  for (const actor of globalThis.game?.actors ?? []) {
-    if (actor?.type !== "character" && actor?.type !== "hazard") continue;
+  const reset = (doc) => {
     try {
-      actor.reset();
-      actor.render?.(false);
+      doc.reset();
+      doc.render?.(false);
     } catch {
       /* continue */
     }
+  };
+  const derives = (actor) => actor?.type === "character" || actor?.type === "hazard" || actor?.items?.some?.(isHealingConsumable);
+  for (const actor of globalThis.game?.actors ?? []) if (derives(actor)) reset(actor);
+  // An unlinked token's actor is its own document: resetting the base actor leaves it as it was.
+  for (const token of globalThis.canvas?.scene?.tokens ?? []) {
+    if (!token?.actorLink && derives(token.actor)) reset(token.actor);
   }
+  for (const item of globalThis.game?.items ?? []) if (isHealingConsumable(item)) reset(item);
 }
 
 /* ── Legacy `pf2e-flatten` Modifier Cleanup ──────────────────────────────── */
