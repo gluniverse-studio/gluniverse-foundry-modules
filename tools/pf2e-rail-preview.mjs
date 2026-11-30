@@ -823,9 +823,18 @@ try {
     const cls = n.closest('[data-tooltip-class]')?.dataset.tooltipClass;
     tipEl.className = 'active' + (cls ? ' ' + cls : '');
     tipEl.textContent = n.dataset.tooltipText;
+    /* the direction the host's sideTip() writes, placed the way Foundry's
+       _setAnchor places it (beside the press, centred on it) */
     const r = n.getBoundingClientRect(), b = tipEl.getBoundingClientRect();
-    tipEl.style.left = Math.max(4, Math.min(innerWidth - b.width - 4, r.left + r.width / 2 - b.width / 2)) + 'px';
-    tipEl.style.top = Math.max(4, r.top - b.height - 6) + 'px';
+    const dir = n.closest('[data-tooltip-direction]')?.dataset.tooltipDirection ?? D.tipSide(r, innerWidth);
+    const clampX = (x) => Math.max(4, Math.min(innerWidth - b.width - 4, x)), clampY = (y) => Math.max(4, Math.min(innerHeight - b.height - 4, y));
+    if (dir === 'LEFT' || dir === 'RIGHT') {
+      tipEl.style.left = clampX(dir === 'LEFT' ? r.left - b.width - 5 : r.right + 5) + 'px';
+      tipEl.style.top = clampY(r.top + r.height / 2 - b.height / 2) + 'px';
+    } else {
+      tipEl.style.left = clampX(r.left + r.width / 2 - b.width / 2) + 'px';
+      tipEl.style.top = Math.max(4, r.top - b.height - 6) + 'px';
+    }
   };
   host.addEventListener('pointerover', (e) => { const n = e.target.closest('[data-tooltip-text]'); clearTimeout(tipT); if (!n) { tipEl.className = ''; return; } tipT = setTimeout(() => showTip(n), 300); });
   host.addEventListener('pointerleave', () => { clearTimeout(tipT); tipEl.className = ''; });

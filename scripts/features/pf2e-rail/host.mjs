@@ -221,8 +221,6 @@ export class RailHost {
     el.addEventListener("pointerover", (e) => this.onOver(e));
     el.addEventListener("pointerout", (e) => this.onOut(e));
     el.addEventListener("wheel", (e) => this.onWheel(e), { passive: false });
-    /* Foundry's tooltips open above the press, clear of the rail. */
-    el.dataset.tooltipDirection = "UP";
     this.tipObs = new MutationObserver(() => this.tips());
     this.tipObs.observe(el, { childList: true, subtree: true });
     this.keyH = (e) => this.onKey(e);
@@ -1547,9 +1545,28 @@ export class RailHost {
     this.togglePin(pressOf(c).dataset.skillAction);
   }
 
+  /** Foundry's tooltip opens beside the press it is about (D.tipSide), never
+   *  over the row above it. A direction the markup states (the fly's) wins;
+   *  the one written here is marked, so it is decided again where the press
+   *  stands now. Every titled press the pointer entered is sided (a pin icon
+   *  inside a titled action), since Foundry hears each one's pointerenter. */
+  sideTip(e) {
+    const SEL = "[data-tooltip-text], [data-tooltip]";
+    for (let tip = e.target.closest?.(SEL); tip && this.el?.contains(tip); tip = tip.parentElement?.closest(SEL)) {
+      const own = tip.closest("[data-tooltip-direction]");
+      if (own && !own.hasAttribute("data-gph-tip")) return;
+      tip.dataset.tooltipDirection = D.tipSide(tip.getBoundingClientRect(), window.innerWidth);
+      tip.dataset.gphTip = "";
+    }
+  }
+
   onOver(e) {
+    this.sideTip(e);
     const tc = e.target.closest(TOKEN_CARD);
     if (tc) this.hoverToken(tc, e);
+    /* the pointer reached the peek: a card or key it crossed on the way
+       does not swap it */
+    if (e.target.closest(".gph-peek")) return void clearTimeout(this.peekT);
     const chip = e.pointerType === "touch" ? null : e.target.closest(SCALE_CHIP);
     if (chip) {
       if (this.peek?.kind === "scale") return void clearTimeout(this.peekT);

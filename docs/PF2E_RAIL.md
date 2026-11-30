@@ -136,10 +136,20 @@ stat block, which is read while creatures are picked on the canvas.
 **Tooltips.** The view states what a press is in `title` (it is pure, and the
 preview has nothing else). On Foundry the host moves every `title` to
 `data-tooltip-text` as markup lands (one MutationObserver on `#gph-host`), so
-they open as Foundry's own tooltips, above the press, in half the time.
-Always `-text`, never `data-tooltip`: that one is rendered as HTML, and item
+they open as Foundry's own tooltips in half the time. They open **beside**
+the press, towards the middle of the screen (`sideTip` on pointerover, `D.tipSide`),
+never above it: Foundry's own choice at the foot of the screen is upwards, and
+the rail's lists, the party seats and the kits' pickers (the breech, the forms,
+the stances) all run in columns, so a tip above lay over the row the pointer
+went to next. A direction the markup states (the fly's) wins. Always `-text`, never `data-tooltip`: that one is rendered as HTML, and item
 and macro names are whatever a player typed. A redraw puts away a tooltip
 standing on a node it is about to replace.
+
+**Peeks stand beside.** A card's, a Strike's or an action's peek opens beside the
+thing it is a peek of, towards the middle of the rail, and above its plate
+(`placePeek`, `besideX`): it covers none of the rail and nothing straight above
+what it is about, where the pointer (or the canvas) goes next. A card or key
+the pointer crosses on its way into a peek never swaps it.
 
 **Cards stand for tokens.** Resting on a card in the GM's hand or on a party
 seat lights that token on the canvas, the way the combat tracker's rows do
@@ -333,9 +343,10 @@ the sheet.
 a key for `TIMING.flyOpen` raises that skill's row of the sheet over it
 (`flyOf`, `V.SKILLFLY`): the same keys and the same presses as the sheet, so
 an action rolled there is `useSkillAction` with that row's skill, MAP steps
-included. The key under it is still the plain check. The fly stands edge to
-edge on its key (`placeFly`), so the pointer walks up into it over no other
-key; it closes `TIMING.peekClose` after the pointer leaves both, and with one
+included. The key under it is still the plain check. The fly stands beside
+its key, edge to edge and foot to foot (`placeFly`), towards the middle of the
+rail: the pointer walks sideways into it over no other key, and the keys above
+and below stay in reach. Its rows' tooltips open away from the key; it closes `TIMING.peekClose` after the pointer leaves both, and with one
 fly up the next key's follows at the card peek's pace. It lists every action
 the skill can roll, whatever the mode, and leaves out what the sheet leaves
 out (a trained-only action under an untrained skill). A finger's press never
