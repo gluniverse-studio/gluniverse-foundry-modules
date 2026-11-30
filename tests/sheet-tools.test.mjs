@@ -61,10 +61,9 @@ test("a switch-like tool is drawn as on or off when the menu opens", () => {
 test("every AppV1 header button the suite adds is marked", () => {
   const files = {
     "scripts/features/critical/module.js": "HEADER_BTN_CLASS",
-    "scripts/features/initiative/gluniverse-initiative.mjs": "gluni-portrait-frame",
+    "scripts/core/portrait-cropper.mjs": "CROPPER_ACTION",
     "scripts/features/pf2e-fx/looks-app.mjs": "glfx-open",
     "scripts/features/diorama/view/standee-app.mjs": "gldio-standee-open",
-    "scripts/features/stream-cards/framing/sheet-header.js": "class: ACTION",
     "scripts/features/pf2e-recall/index.mjs": "glrk-open",
     "scripts/features/pf2e-creaturedex/index.mjs": "gldex-open",
     "scripts/features/pf2e-scale/sheet.mjs": "glsc-toggle",

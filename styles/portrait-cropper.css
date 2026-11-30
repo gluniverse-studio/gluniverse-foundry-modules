@@ -1,0 +1,242 @@
+/* GLUniverse Suite — Portrait Framing (scripts/core/portrait-cropper.mjs).
+   One window for every surface that draws an actor's portrait. Prefix `glpc-`.
+   The previews keep their own features' skins; this sheet only lays them out. */
+
+.gl-portrait-cropper .window-content {
+  padding: 0;
+  overflow: hidden;
+  color: var(--gl-text);
+  background: var(--gl-ink-1);
+  font-family: var(--gl-display);
+}
+
+.glpc {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100%;
+  min-height: 0;
+  font-size: var(--gl-fs-sm);
+  line-height: var(--gl-lh-snug);
+}
+
+/* ── the stage: bar, canvas, zoom ── */
+
+.glpc-stage {
+  grid-column: 1;
+  grid-row: 1;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.glpc-bar,
+.glpc-zoom {
+  display: flex;
+  align-items: center;
+  gap: var(--gl-sp-4);
+  min-width: 0;
+  padding: var(--gl-sp-4) var(--gl-sp-6);
+  background: var(--gl-ink-0);
+}
+.glpc-bar { border-bottom: 1px solid var(--gl-hair); }
+.glpc-zoom { border-top: 1px solid var(--gl-hair); }
+
+.glpc-bar-name { display: grid; min-width: 0; gap: 2px; }
+.glpc-bar-name b { overflow: hidden; color: var(--gl-text-bright); font-size: var(--gl-fs-md); font-weight: var(--gl-weight-bold); text-overflow: ellipsis; white-space: nowrap; }
+.glpc-bar-name small { overflow: hidden; color: var(--gl-text-dim); font-size: var(--gl-fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+.glpc-bar-tools { display: flex; gap: var(--gl-sp-2); margin-left: auto; }
+
+.glpc-chip {
+  flex: none;
+  padding: 2px var(--gl-sp-3);
+  border-radius: var(--gl-r-pill);
+  color: var(--gl-text-dim);
+  background: rgb(var(--gl-tint-light) / 0.06);
+  font-size: var(--gl-fs-2xs);
+  font-style: normal;
+  font-weight: var(--gl-weight-bold);
+  letter-spacing: var(--gl-track-wide);
+  text-transform: uppercase;
+}
+.glpc-chip[data-state="set"] { color: var(--gl-text-bright); background: rgb(var(--gl-tint-light) / 0.14); }
+.glpc-chip[data-state="edited"] { color: var(--gl-ink-0); background: var(--gl-accent); }
+
+.glpc button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gl-sp-3);
+  width: auto;
+  min-height: 30px;
+  margin: 0;
+  padding: 0 var(--gl-sp-5);
+  border: 1px solid var(--gl-edge);
+  border-radius: var(--gl-r-sm);
+  color: var(--gl-text);
+  background: var(--gl-surface-inset);
+  font: inherit;
+  font-size: var(--gl-fs-sm);
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color var(--gl-d-quick) var(--gl-ease), color var(--gl-d-quick) var(--gl-ease), background-color var(--gl-d-quick) var(--gl-ease);
+}
+.glpc button:hover:not(:disabled) { border-color: var(--gl-accent); color: var(--gl-text-bright); }
+.glpc button:focus-visible { outline: var(--gl-focus-outline); outline-offset: 1px; }
+.glpc button:disabled { opacity: 0.4; cursor: default; }
+.glpc .glpc-tool { width: 30px; padding: 0; }
+.glpc .glpc-primary { color: var(--gl-ink-0); background: var(--gl-accent); border-color: var(--gl-accent); }
+.glpc .glpc-primary:hover:not(:disabled) { color: var(--gl-ink-0); filter: brightness(1.1); }
+
+/* The canvas: the art moves under a frame that stays in the middle. Outside
+   the frame the art is dimmed, not hidden, so what is about to come into the
+   shot is always in view. */
+.glpc-canvas {
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+  background-color: var(--gl-ink-0);
+  background-image:
+    linear-gradient(45deg, rgb(var(--gl-tint-light) / 0.04) 25%, transparent 25% 75%, rgb(var(--gl-tint-light) / 0.04) 75%),
+    linear-gradient(45deg, rgb(var(--gl-tint-light) / 0.04) 25%, transparent 25% 75%, rgb(var(--gl-tint-light) / 0.04) 75%);
+  background-position: 0 0, 12px 12px;
+  background-size: 24px 24px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+.glpc-canvas.is-dragging { cursor: grabbing; }
+.glpc-canvas:focus-visible .glpc-frame { outline: 2px solid var(--gl-accent); outline-offset: 2px; }
+
+.glpc-art {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  image-rendering: auto;
+}
+
+.glpc-frame {
+  position: absolute;
+  box-shadow: 0 0 0 1px rgb(var(--gl-tint-light) / 0.85), 0 0 0 100vmax rgb(var(--gl-tint-dark) / 0.62);
+  pointer-events: none;
+}
+/* Thirds, faint, for placing a face by eye. */
+.glpc-frame::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to right, transparent calc(33.333% - 0.5px), rgb(var(--gl-tint-light) / 0.16) 0 calc(33.333% + 0.5px), transparent 0 calc(66.666% - 0.5px), rgb(var(--gl-tint-light) / 0.16) 0 calc(66.666% + 0.5px), transparent 0),
+    linear-gradient(to bottom, transparent calc(33.333% - 0.5px), rgb(var(--gl-tint-light) / 0.16) 0 calc(33.333% + 0.5px), transparent 0 calc(66.666% - 0.5px), rgb(var(--gl-tint-light) / 0.16) 0 calc(66.666% + 0.5px), transparent 0);
+}
+/* The far end of an initiative strip fades out on the rail. */
+.glpc-bleed {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background:
+    repeating-linear-gradient(115deg, rgb(var(--gl-tint-dark) / 0.35) 0 2px, transparent 2px 8px),
+    linear-gradient(to right, transparent, rgb(var(--gl-tint-dark) / 0.55));
+  border-left: 1px dashed rgb(var(--gl-tint-light) / 0.35);
+}
+/* Where the eyes belong on this surface. */
+.glpc-guide {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border: 1px solid var(--gl-accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(var(--gl-tint-dark) / 0.6);
+}
+.glpc-guide::before,
+.glpc-guide::after {
+  content: "";
+  position: absolute;
+  background: var(--gl-accent);
+}
+.glpc-guide::before { top: 50%; left: -8px; right: -8px; height: 1px; }
+.glpc-guide::after { left: 50%; top: -8px; bottom: -8px; width: 1px; }
+/* Where the face locator found the eyes. */
+.glpc-eye {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gl-text-bright);
+  box-shadow: 0 0 0 2px rgb(var(--gl-tint-dark) / 0.7);
+  pointer-events: none;
+}
+.glpc [hidden] { display: none !important; }
+
+.glpc-zoom input[type="range"] { flex: 0 1 220px; min-width: 80px; margin: 0; accent-color: var(--gl-accent); }
+.glpc-zoom output { flex: none; min-width: 4.5ch; color: var(--gl-text-bright); font-variant-numeric: tabular-nums; }
+.glpc-hint { overflow: hidden; margin-left: auto; color: var(--gl-text-faint); font-size: var(--gl-fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── the surfaces, each a live preview at true size ── */
+
+.glpc-list {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  overflow-y: auto;
+  padding: var(--gl-sp-5);
+  border-left: 1px solid var(--gl-hair);
+  background: var(--gl-ink-0);
+}
+.glpc-group + .glpc-group { margin-top: var(--gl-sp-6); }
+.glpc-group h3 {
+  margin: 0 0 var(--gl-sp-3);
+  border: 0;
+  color: var(--gl-text-dim);
+  font-size: var(--gl-fs-2xs);
+  font-weight: var(--gl-weight-bold);
+  letter-spacing: var(--gl-track-xwide);
+  text-transform: uppercase;
+}
+.glpc-surface {
+  display: grid;
+  gap: var(--gl-sp-2);
+  margin-bottom: var(--gl-sp-3);
+  padding: var(--gl-sp-4);
+  border-radius: var(--gl-r-sm);
+  background: rgb(var(--gl-tint-light) / 0.03);
+  box-shadow: inset 0 0 0 1px var(--gl-hair);
+  cursor: pointer;
+  transition: box-shadow var(--gl-d-quick) var(--gl-ease), background-color var(--gl-d-quick) var(--gl-ease);
+}
+.glpc-surface:hover { background: rgb(var(--gl-tint-light) / 0.06); }
+.glpc-surface:focus-visible { outline: var(--gl-focus-outline); outline-offset: 1px; }
+.glpc-surface.is-current { background: rgb(var(--gl-tint-light) / 0.07); box-shadow: inset 0 0 0 1px var(--gl-accent), inset 3px 0 0 var(--gl-accent); }
+.glpc-surface-head { display: flex; align-items: center; justify-content: space-between; gap: var(--gl-sp-3); }
+.glpc-surface-head b { color: var(--gl-text-bright); font-weight: var(--gl-weight-bold); }
+.glpc-surface > small { color: var(--gl-text-dim); font-size: var(--gl-fs-xs); }
+.glpc-preview { display: flex; justify-content: center; overflow: hidden; padding: var(--gl-sp-3) 0; pointer-events: none; }
+.glpc-empty { margin: 0; color: var(--gl-text-dim); }
+
+/* The initiative cards are the rail's own, with the numeral's overhang and
+   the bleed beside them; drawn a little smaller to fit the column. */
+.glpc-preview .gluni-portrait-preview-host { zoom: 0.78; }
+.glpc-preview .gluni-card--frame-preview { margin-block: 6px; cursor: inherit; }
+.glpc-preview .glus-crop-preview { padding: 6px; }
+
+.glpc-foot {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--gl-sp-3);
+  padding: var(--gl-sp-4) var(--gl-sp-6);
+  border-top: 1px solid var(--gl-hair);
+  background: var(--gl-ink-0);
+}
+.glpc-foot-gap { flex: 1; }

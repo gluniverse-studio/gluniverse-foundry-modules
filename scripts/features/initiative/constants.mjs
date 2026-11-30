@@ -287,20 +287,11 @@ export const LOCALIZATION_FALLBACKS = Object.freeze({
   "GLUNI.DeathSaves.Stable": "Stable",
   "GLUNI.DeathSaves.Success.Aria": "Death save successes {value} of {max}",
   "GLUNI.DeathSaves.Failure.Aria": "Death save failures {value} of {max}",
-  "GLUNI.PortraitConfig.ActiveCard": "Active card",
-  "GLUNI.PortraitConfig.Button": "Initiative Portrait",
-  "GLUNI.PortraitConfig.Expanded": "Expanded",
-  "GLUNI.PortraitConfig.Hint": "Tune how this actor's image is cropped in normal and active initiative cards. Right-drag a preview to reposition; use the mouse wheel over a preview to adjust zoom.",
-  "GLUNI.PortraitConfig.Normal": "Normal",
-  "GLUNI.PortraitConfig.NormalCard": "Idle card",
-  "GLUNI.PortraitConfig.Open": "Configure initiative portrait",
-  "GLUNI.PortraitConfig.PositionX": "X",
-  "GLUNI.PortraitConfig.PositionY": "Y",
-  "GLUNI.PortraitConfig.PreviewHint": "Right-drag to reposition. Mouse wheel adjusts zoom.",
-  "GLUNI.PortraitConfig.Reset": "Reset",
-  "GLUNI.PortraitConfig.Save": "Save",
-  "GLUNI.PortraitConfig.Scale": "Zoom",
-  "GLUNI.PortraitConfig.Title": "{name} Initiative Portrait",
+  "GLUNI.PortraitConfig.ActiveCard": "Opened for its turn",
+  "GLUNI.PortraitConfig.Expanded": "Card on its turn",
+  "GLUNI.PortraitConfig.Normal": "Card",
+  "GLUNI.PortraitConfig.NormalCard": "Resting in the rail",
+  "GLUNI.PortraitConfig.Panel": "Initiative rail",
   "GLUNI.Round": "Round",
   "GLUNI.Splash.Break": "GUARD BREAK",
   "GLUNI.Splash.Cycle": "INITIATIVE - CYCLE {round}",
@@ -421,13 +412,18 @@ export const CONFIGURABLE_ACTOR_TYPES = new Set(["character", "npc", "pc"]);
 // A hand-set frame starts from the top band of the art (the stylesheet's own
 // default, --gluni-portrait-*-x/-y/-scale on .gluni-card).
 export const PORTRAIT_FRAME_DEFAULTS = Object.freeze({
-  normal: Object.freeze({ x: 50, y: 20, scale: 1 }),
-  expanded: Object.freeze({ x: 50, y: 18, scale: 1 })
+  normal: Object.freeze({ x: 50, y: 20, scale: 1, tx: 0, ty: 0, mk: 1 }),
+  expanded: Object.freeze({ x: 50, y: 18, scale: 1, tx: 0, ty: 0, mk: 1 })
 });
+// Hand-set frames are free: the art may sit anywhere, and zoom well out past
+// its own edges or in to a few of its pixels (core/portrait-crop.mjs
+// CROP_ZOOM). The bounds only keep a corrupt flag from producing a
+// non-number; x and y are the crop point of frames written before `v: 2`.
 export const PORTRAIT_FRAME_LIMITS = Object.freeze({
-  // Position is intentionally free-form: the range runs well past the portrait's
-  // own edges so a frame can be pushed fully out of view in any direction.
-  x: Object.freeze({ min: -200, max: 300 }),
-  y: Object.freeze({ min: -200, max: 300 }),
-  scale: Object.freeze({ min: 0.25, max: 6 })
+  x: Object.freeze({ min: -1e6, max: 1e6 }),
+  y: Object.freeze({ min: -1e6, max: 1e6 }),
+  tx: Object.freeze({ min: -1e6, max: 1e6 }),
+  ty: Object.freeze({ min: -1e6, max: 1e6 }),
+  scale: Object.freeze({ min: 1e-4, max: 1e5 }),
+  mk: Object.freeze({ min: 1e-6, max: 1 })
 });

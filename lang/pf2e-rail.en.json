@@ -12,11 +12,7 @@
   "GLRAIL.frame.hint": "Drag · scroll · Enter",
   "GLRAIL.frame.panelTitle": "HUD",
   "GLRAIL.frame.panelSub": "Plinth and party seat",
-  "GLRAIL.frame.panelHint": "Drag to move, scroll to zoom, double-click to reset.",
   "GLRAIL.frame.seat": "Party seat",
-  "GLRAIL.frame.x": "X",
-  "GLRAIL.frame.y": "Y",
-  "GLRAIL.frame.zoom": "Zoom",
   "GLRAIL.hero.name": "Hero Points",
   "GLRAIL.hero.gem": "Hero Point {i} of {max}",
   "GLRAIL.hero.count": "{n} of {max} Hero Points",
@@ -622,5 +618,6 @@
   "GLRAIL.kit.chamber.keyName": "Open the breech",
   "GLRAIL.kit.chamber.keyHint": "Raises your reload weapon’s chamber from the HUD so you can choose a round and load it. Does nothing if your character has no reload weapon.",
   "GLRAIL.settings.kitVolume.name": "Class kit sounds",
-  "GLRAIL.settings.kitVolume.hint": "How loud the HUD’s class kits play on this computer (a round loading, Panache catching, the spark moving). 0 is silent."
+  "GLRAIL.settings.kitVolume.hint": "How loud the HUD’s class kits play on this computer (a round loading, Panache catching, the spark moving). 0 is silent.",
+  "GLRAIL.frame.plinth": "Plinth"
 }

@@ -13,7 +13,9 @@ the eyes inside it; each feature turns the result into its own CSS.
 | Stream roll cards | the card's own shot (`CARD_HEAD_FRAME`) | first of three passes, before MediaPipe and smartcrop |
 
 Hand-set framing always wins: the initiative `init.portraitFrame` flag, the comms
-scale/offsets (applied on top), and the roll cards' `portraitFocus`.
+scale/offsets (applied on top), and the roll cards' `portraitFocus`. The cards,
+the PF2e HUD and the roll cards are framed by hand in one window
+([PORTRAIT_FRAMING.md](PORTRAIT_FRAMING.md)).
 
 ## Setting
 

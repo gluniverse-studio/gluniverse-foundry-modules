@@ -330,6 +330,31 @@ export function drive(rail, live, labels = {}) {
 export const FRAME0 = Object.freeze({ x: 0, y: 0, scale: 1 });
 const r2 = (n) => Math.round(n * 100) / 100;
 
+/** How far a frame may go: the art anywhere, zoomed well past its own edges
+ *  either way (core/portrait-crop.mjs CROP_ZOOM). Only a corrupt number is held. */
+export const FRAME_LIMITS = Object.freeze({ x: [-1e6, 1e6], y: [-1e6, 1e6], scale: [1e-4, 1e5] });
+const clampTo = ([lo, hi], v) => Math.min(hi, Math.max(lo, v));
+
+export function normalizeFrame(f) {
+  const x = Number(f?.x), y = Number(f?.y), s = Number(f?.scale);
+  return {
+    x: r2(clampTo(FRAME_LIMITS.x, Number.isFinite(x) ? x : 0)),
+    y: r2(clampTo(FRAME_LIMITS.y, Number.isFinite(y) ? y : 0)),
+    scale: Math.round(clampTo(FRAME_LIMITS.scale, Number.isFinite(s) && s > 0 ? s : 1) * 1000) / 1000,
+  };
+}
+
+/**
+ * The frame zoomed by `k` about a point of the figure box (percent of it),
+ * which stays where it is: the figure scales from its foot (50% 100%) after
+ * its offset, so the offset is moved to make up the difference.
+ */
+export function zoomFrameAt(f, k, px, py) {
+  const z = clampTo(FRAME_LIMITS.scale, f.scale * k);
+  const r = z / f.scale;
+  return normalizeFrame({ x: (px - 50) - r * (px - 50 - f.x), y: (py - 100) - r * (py - 100 - f.y), scale: z });
+}
+
 export function setFrame(plinth, f) {
   if (!plinth) return;
   plinth.style.setProperty("--fdx", String(+f.x || 0));
@@ -371,7 +396,10 @@ export function framePlinth(plinth, start, { onCommit, onExit, rest = null } = {
   };
   const wheel = (e) => {
     e.preventDefault(); e.stopPropagation();
-    f = { ...f, scale: Math.round(Math.min(8, Math.max(0.1, f.scale * (e.deltaY < 0 ? 1.08 : 1 / 1.08))) * 1000) / 1000 };
+    /* about the cursor, so the face under it stays under it */
+    const r = fig.getBoundingClientRect();
+    const px = r.width ? ((e.clientX - r.left) / r.width) * 100 : 50, py = r.height ? ((e.clientY - r.top) / r.height) * 100 : 50;
+    f = zoomFrameAt(f, e.deltaY < 0 ? 1.08 : 1 / 1.08, px, py);
     setFrame(plinth, f);
     clearTimeout(wheelT); wheelT = setTimeout(commit, TIMING.frameSettle);
   };

@@ -6,6 +6,8 @@
  * aspect, so one focus fits every card size.
  */
 
+import { CROP_ZOOM } from "../../../core/portrait-crop.mjs";
+
 /** Width : height of the roll card's art area (8.2u x 4.4u). */
 export const ART_ASPECT = 8.2 / 4.4;
 
@@ -130,8 +132,13 @@ export function squareFocus(focus) {
   };
 }
 
+/**
+ * A usable focus. It is not held to the picture: a GM may place the art anywhere and zoom out past
+ * its edges (the sheet's Portrait Framing window, core/portrait-crop.mjs CROP_ZOOM), and the card's
+ * bed shows where the art does not reach.
+ */
 export function isFocus(value) {
-  return !!value && [value.x, value.y, value.w].every(Number.isFinite) && value.w > 0 && value.w <= 1.0001;
+  return !!value && [value.x, value.y, value.w].every(Number.isFinite) && value.w > 0 && value.w <= CROP_ZOOM.max + 1e-4;
 }
 
 /**

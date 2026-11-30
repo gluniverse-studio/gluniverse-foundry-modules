@@ -3,7 +3,6 @@
   "GLS.feature.stream-cards.hint": "In PF2e and Daggerheart worlds, the stream's chat overlay shows compact roll cards instead of cloned chat cards: check, target, the die, DC, total and outcome, over character art framed on the face.",
   "GLUNIVERSE_STREAM.settings.defaultRollArt.name": "Default GM Roll Art",
   "GLUNIVERSE_STREAM.settings.defaultRollArt.hint": "Picture and framing used on roll cards for GM rolls with no art of their own. The Director panel provides a picker.",
-  "GLUNIVERSE_STREAM.sheetHeader.frameArt": "Frame For Stream",
   "GLUNIVERSE_STREAM.rollCard.CritSuccess": "Critical Success",
   "GLUNIVERSE_STREAM.rollCard.Success": "Success",
   "GLUNIVERSE_STREAM.rollCard.Failure": "Failure",
@@ -98,5 +97,10 @@
   "GLUNIVERSE_STREAM.cardsPanel.enabledHint": "Draw status cards at all.",
   "GLUNIVERSE_STREAM.cardsPanel.valueChangesHint": "A condition's value moving, such as frightened 1 rising to 2 or ticking back down.",
   "GLUNIVERSE_STREAM.cardsPanel.removalsHint": "A condition ending.",
-  "GLUNIVERSE_STREAM.cardsPanel.lifetimeHint": "How long a status card stays up, as a share of the chat overlay's card lifetime."
+  "GLUNIVERSE_STREAM.cardsPanel.lifetimeHint": "How long a status card stays up, as a share of the chat overlay's card lifetime.",
+  "GLUNIVERSE_STREAM.framing.panel": "Stream",
+  "GLUNIVERSE_STREAM.framing.card": "Roll card",
+  "GLUNIVERSE_STREAM.framing.cardSub": "On the stream overlay",
+  "GLUNIVERSE_STREAM.framing.preview": "Framing preview",
+  "GLUNIVERSE_STREAM.framing.notOwner": "You need to own this actor to change its framing."
 }

@@ -613,6 +613,20 @@
   --gluni-portrait-active-x: 50%;
   --gluni-portrait-active-y: 18%;
   --gluni-portrait-active-scale: 1;
+  /* A hand-set frame (the sheet's Portrait Framing window) holds the crop
+     point at 50% and places the art with this translate, in the strip's own
+     size, so moving it means the same at every zoom. The eye frames leave it 0. */
+  --gluni-portrait-normal-tx: 0%;
+  --gluni-portrait-normal-ty: 0%;
+  --gluni-portrait-active-tx: 0%;
+  --gluni-portrait-active-ty: 0%;
+  /* That frame fits the whole picture inside the art (contain), so nothing is
+     cut away wherever it is moved; the eye frames are a cover fit. */
+  --gluni-portrait-normal-fit: cover;
+  --gluni-portrait-active-fit: cover;
+  /* Shrinks the boss mask's radii under a contain fit (portraitMaskK). */
+  --gluni-portrait-normal-mask-k: 1;
+  --gluni-portrait-active-mask-k: 1;
   --gluni-portrait-quality-cap: 1;
   /* The live crop. Each state points these at its own values; the magic move
      tweens them inline so the band opens on its own path instead of being
@@ -620,8 +634,13 @@
   --gluni-portrait-x: var(--gluni-portrait-normal-x);
   --gluni-portrait-y: var(--gluni-portrait-normal-y);
   --gluni-portrait-scale: var(--gluni-portrait-normal-scale);
-  /* Where the boss mask centres. An eye frame says where the head landed;
-     hand-set frames leave these unset and the mask follows the crop. */
+  --gluni-portrait-tx: var(--gluni-portrait-normal-tx);
+  --gluni-portrait-ty: var(--gluni-portrait-normal-ty);
+  --gluni-portrait-fit: var(--gluni-portrait-normal-fit);
+  --gluni-portrait-mask-k: var(--gluni-portrait-normal-mask-k);
+  /* Where the boss mask centres. An eye frame says where the head landed, a
+     hand-set frame where the strip's middle lands; an older hand-set frame
+     leaves these unset and the mask follows the crop. */
   --gluni-portrait-mask-x: var(--gluni-portrait-normal-mask-x, var(--gluni-portrait-x));
   --gluni-portrait-mask-y: var(--gluni-portrait-normal-mask-y, var(--gluni-portrait-y));
   --gluni-accent: var(--gluni-steel);
@@ -766,10 +785,10 @@
   height: 100%;
   max-width: none;
   border: 0;
-  object-fit: cover;
+  object-fit: var(--gluni-portrait-fit);
   object-position: var(--gluni-portrait-x) var(--gluni-portrait-y);
   transform-origin: var(--gluni-portrait-x) var(--gluni-portrait-y);
-  transform: scale(calc(var(--gluni-portrait-scale) * var(--gluni-portrait-quality-cap)));
+  transform: translate(var(--gluni-portrait-tx), var(--gluni-portrait-ty)) scale(calc(var(--gluni-portrait-scale) * var(--gluni-portrait-quality-cap)));
   transition:
     transform var(--gl-d-glide) var(--gluni-ease),
     object-position var(--gl-d-glide) var(--gluni-ease),
@@ -1226,6 +1245,10 @@
   --gluni-portrait-x: var(--gluni-portrait-active-x);
   --gluni-portrait-y: var(--gluni-portrait-active-y);
   --gluni-portrait-scale: var(--gluni-portrait-active-scale);
+  --gluni-portrait-tx: var(--gluni-portrait-active-tx);
+  --gluni-portrait-ty: var(--gluni-portrait-active-ty);
+  --gluni-portrait-fit: var(--gluni-portrait-active-fit);
+  --gluni-portrait-mask-k: var(--gluni-portrait-active-mask-k);
   --gluni-portrait-mask-x: var(--gluni-portrait-active-mask-x, var(--gluni-portrait-x));
   --gluni-portrait-mask-y: var(--gluni-portrait-active-mask-y, var(--gluni-portrait-y));
   --gluni-numx: -46px;
@@ -1738,13 +1761,13 @@
 /* The creature dissolves into the miasma at its edges. Without this mask the
    dread canvas sits under an opaque full-bleed image and can never be seen. */
 .gluni-card--boss .gluni-card-portrait {
-  -webkit-mask-image: radial-gradient(42% 150% at var(--gluni-portrait-mask-x) var(--gluni-portrait-mask-y), #000 0%, #000 40%, rgb(0 0 0 / 0.6) 64%, rgb(0 0 0 / 0.18) 84%, transparent 100%);
-  mask-image: radial-gradient(42% 150% at var(--gluni-portrait-mask-x) var(--gluni-portrait-mask-y), #000 0%, #000 40%, rgb(0 0 0 / 0.6) 64%, rgb(0 0 0 / 0.18) 84%, transparent 100%);
+  -webkit-mask-image: radial-gradient(calc(42% * var(--gluni-portrait-mask-k)) calc(150% * var(--gluni-portrait-mask-k)) at var(--gluni-portrait-mask-x) var(--gluni-portrait-mask-y), #000 0%, #000 40%, rgb(0 0 0 / 0.6) 64%, rgb(0 0 0 / 0.18) 84%, transparent 100%);
+  mask-image: radial-gradient(calc(42% * var(--gluni-portrait-mask-k)) calc(150% * var(--gluni-portrait-mask-k)) at var(--gluni-portrait-mask-x) var(--gluni-portrait-mask-y), #000 0%, #000 40%, rgb(0 0 0 / 0.6) 64%, rgb(0 0 0 / 0.18) 84%, transparent 100%);
 }
 
 .gluni-card--active.gluni-card--boss .gluni-card-portrait {
-  -webkit-mask-image: radial-gradient(46% 130% at var(--gluni-portrait-mask-x) var(--gluni-portrait-mask-y), #000 0%, #000 44%, rgb(0 0 0 / 0.62) 66%, rgb(0 0 0 / 0.2) 84%, transparent 100%);
-  mask-image: radial-gradient(46% 130% at var(--gluni-portrait-mask-x) var(--gluni-portrait-mask-y), #000 0%, #000 44%, rgb(0 0 0 / 0.62) 66%, rgb(0 0 0 / 0.2) 84%, transparent 100%);
+  -webkit-mask-image: radial-gradient(calc(46% * var(--gluni-portrait-mask-k)) calc(130% * var(--gluni-portrait-mask-k)) at var(--gluni-portrait-mask-x) var(--gluni-portrait-mask-y), #000 0%, #000 44%, rgb(0 0 0 / 0.62) 66%, rgb(0 0 0 / 0.2) 84%, transparent 100%);
+  mask-image: radial-gradient(calc(46% * var(--gluni-portrait-mask-k)) calc(130% * var(--gluni-portrait-mask-k)) at var(--gluni-portrait-mask-x) var(--gluni-portrait-mask-y), #000 0%, #000 44%, rgb(0 0 0 / 0.62) 66%, rgb(0 0 0 / 0.2) 84%, transparent 100%);
 }
 
 /* What the boss stands in when no WebGL draws it: heat pooled under the eyes. */
@@ -2632,29 +2655,15 @@
   font-family: var(--gluni-font-family);
 }
 
-.gluni-adhoc-form,
-.gluni-portrait-config-form {
+.gluni-adhoc-form {
   display: grid;
   gap: 11px;
 }
 
-.gluni-adhoc-row,
-.gluni-portrait-config-grid {
+.gluni-adhoc-row {
   display: grid;
   grid-template-columns: minmax(0, 0.86fr) minmax(0, 1fr);
   gap: 10px;
-}
-
-/* Panels other features add (core/portrait-panels.mjs) take their own width
-   after the two card panels. */
-.gluni-portrait-config-grid--extra {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-flow: column;
-  grid-auto-columns: max-content;
-}
-
-.gluni-portrait-config-panel--extra {
-  align-content: start;
 }
 
 .gluni-adhoc-field {
@@ -2663,8 +2672,7 @@
   margin: 0;
 }
 
-.gluni-adhoc-field span,
-.gluni-portrait-control span {
+.gluni-adhoc-field span {
   color: var(--gluni-text-dim);
   font-size: 11px;
   font-weight: var(--gl-weight-bold);
@@ -2704,55 +2712,12 @@
   font-size: 15px;
 }
 
-.gluni-portrait-config-note {
-  margin: 0;
-  color: var(--gluni-text-dim);
-  font-size: 11px;
-  line-height: 1.4;
-}
-
-.gluni-portrait-config-panel {
-  display: grid;
-  gap: 9px;
-  min-width: 0;
-  padding: 10px;
-  background: var(--gl-ink-0);
-  box-shadow: inset 0 0 0 1px var(--gluni-line);
-}
-
-.gluni-portrait-config-panel-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-.gluni-portrait-config-panel-head strong {
-  color: var(--gluni-white);
-  font-size: 12px;
-  font-weight: var(--gl-weight-bold);
-  line-height: 1;
-  text-transform: uppercase;
-}
-
-.gluni-portrait-config-panel-head span {
-  overflow: hidden;
-  color: var(--gluni-text-dim);
-  font-size: 11px;
-  line-height: 1;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
 /* Preview cards are the rail's own cards at the rail's own sizes, with room
    for the numeral on the inner side and the strip's bleed on the outer. */
 .gluni-card--frame-preview {
   justify-self: center;
   width: 284px;
   margin-inline: 34px 40px;
-  cursor: grab;
   transform: none;
   transition: none;
 }
@@ -2768,37 +2733,6 @@
   user-select: none;
   pointer-events: none;
   transition: none;
-}
-
-.gluni-card--frame-preview.gluni-portrait-preview--dragging {
-  cursor: grabbing;
-}
-
-.gluni-portrait-control {
-  display: grid;
-  grid-template-columns: 58px minmax(0, 1fr) 58px;
-  align-items: center;
-  gap: 7px;
-  margin: 0;
-}
-
-.gluni-portrait-control input[type="range"] {
-  width: 100%;
-  margin: 0;
-  accent-color: var(--gluni-cyan);
-}
-
-.gluni-portrait-control input[type="number"] {
-  width: 58px;
-  height: 24px;
-  padding: 0 5px;
-  border: 1px solid rgb(var(--gl-tint-light) / 0.2);
-  border-radius: 2px;
-  color: var(--gluni-white);
-  background: rgb(var(--gl-tint-dark) / 0.42);
-  font-family: inherit;
-  font-size: 11px;
-  text-align: right;
 }
 
 .gluni-adhoc-row {
@@ -2891,11 +2825,6 @@
 
   .gluni-round-chip-label span { display: none; }
 
-  .gluni-portrait-config-grid,
-  .gluni-portrait-config-grid--extra {
-    grid-template-columns: 1fr;
-    grid-auto-flow: row;
-  }
 }
 
 /* ---- Contrast ------------------------------------------------------------ */
