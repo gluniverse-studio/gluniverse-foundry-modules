@@ -577,7 +577,8 @@ li.chat-message.glcc-msg > .message-content a:is(.content-link, .inline-roll, .i
 li.chat-message.glcc-msg .glcc-rules:empty { display: none; }
 li.chat-message.glcc-msg .glcc-rules ul.notes { display: grid; gap: 4px; margin: 0 0 calc(var(--glcc-gap) + 2px); padding: 0; list-style: none; border: 0; }
 li.chat-message.glcc-msg .glcc-rules li.roll-note { margin: 0; padding: 3px 0 4px 9px; border: 0; box-shadow: inset 2px 0 0 var(--glcc-line-strong); font-size: var(--gl-is-t-body); line-height: 1.45; color: var(--glcc-dim); text-wrap: pretty; }
-li.chat-message.glcc-msg .glcc-rules li.roll-note > strong:first-child { display: block; font-size: var(--gl-is-t-meta); font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glcc-text); }
+li.chat-message.glcc-msg .glcc-rules li.roll-note > strong:first-child,
+li.chat-message.glcc-msg .glcc-rules li.roll-note > .glcc-tag:first-child + strong { display: block; font-size: var(--gl-is-t-meta); font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glcc-text); }
 li.chat-message.glcc-msg .glcc-rules a:is(.inline-check, .inline-roll) {
   display: inline-flex; align-items: center; gap: 5px; margin: 1px 0; padding: 1px 10px 1px 7px; border: 0; border-radius: 0; font-weight: 700; color: var(--glcc-text); background: var(--glcc-ink-4);
   box-shadow: inset 0 0 0 1px var(--glcc-line-strong); clip-path: polygon(0 0, 100% 0, calc(100% - var(--gl-is-cut-xs)) 100%, 0 100%);
@@ -585,6 +586,19 @@ li.chat-message.glcc-msg .glcc-rules a:is(.inline-check, .inline-roll) {
 li.chat-message.glcc-msg .glcc-rules a:is(.inline-check, .inline-roll):hover { background: var(--glcc-ink-5); }
 li.chat-message.glcc-msg .glcc-rules a:is(.inline-check, .inline-roll) i { color: var(--glcc-dim); }
 li.chat-message.glcc-msg .glcc-rules a.content-link { padding: 0 3px; border: 0; border-radius: 0; background: none; color: var(--glcc-text); box-shadow: inset 0 -1px 0 var(--glcc-line-strong); }
+/* PF2e's GM-only mark ([data-visibility="gm"]: a creature's affliction note, a hidden DC): PF2e
+   grounds it in its light theme's #e8e8ef with a dotted brown outline, which under the card's pale
+   type is unreadable. Here it is the card's own secret, in the GM tag's amber (never a filled warm
+   plate): a raised ink, the sealed card's faint hatch and a dashed amber hairline. A link that
+   carries the mark keeps its slab (its rule wins). */
+li.chat-message.glcc-msg [data-visibility="gm"]:not(.dice-result > *) {
+  background: repeating-linear-gradient(-55deg, rgb(var(--gl-tint-light) / 0.04) 0 1px, transparent 1px 7px), var(--glcc-ink-3);
+  outline: 1px dashed color-mix(in oklab, var(--glcc-amber) 55%, transparent); outline-offset: -1px;
+}
+li.chat-message.glcc-msg [data-visibility="gm"] [data-visibility="gm"] { background: var(--glcc-ink-2); outline: 0; }
+/* a GM-only roll note: the amber spine, and the GM tag (takeover.mjs) on its own line above the title */
+li.chat-message.glcc-msg .glcc-rules li.roll-note[data-visibility="gm"] { padding: 5px 9px 6px 11px; box-shadow: inset 2px 0 0 var(--glcc-amber); }
+li.chat-message.glcc-msg .glcc-rules li.roll-note[data-visibility="gm"] > .glcc-tag:first-child { display: flex; margin-bottom: 4px; }
 /* a PF2e button this feature does not know stays where PF2e put it, in the card's small shape */
 li.chat-message.glcc-msg > .message-content :is(.card-buttons, .message-buttons) { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 calc(var(--glcc-gap) + 4px); padding: 0; }
 /* a spell's variants (PF2e's spell-variant buttons): one full-width row each, the name wraps, the glyph stays right */

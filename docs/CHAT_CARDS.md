@@ -141,6 +141,11 @@ is drawn as one ruled line per note with the check as a press. `stun=1` on the p
 The flavor is the only place PF2e stores a roll's notes, so a merged message writes its sources'
 notes back into its own flavor, once each (`mergedMessageData`): without them a merged Flurry of
 Blows has no Stunning Blows save to roll.
+A GM-only note (a creature's affliction on its Strike) reaches only a viewer who sees the truth,
+and says so: the GM tag in words on its own line, an amber spine and a dashed amber rim on the
+card's ink. PF2e grounds every `[data-visibility="gm"]` mark in its light theme's `#e8e8ef`, which
+under the card's pale type is unreadable, so the card restyles them all (a hidden DC too).
+`venom=1&theme=light` on the preview shows it.
 
 **Flags** are written on the creator's own message at creation: `cc.targets` (PF2e keeps only one
 target) and `cc.turn` (when an encounter has started); a message that already carries them (a

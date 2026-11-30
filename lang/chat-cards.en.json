@@ -73,6 +73,7 @@
   "GLCC.sealed.label": "rolled in secret",
   "GLCC.sealed.hint": "Only the GM sees this roll",
   "GLCC.gmOnly": "GM",
+  "GLCC.gmOnlyNote": "GM only",
   "GLCC.whisper.label": "Whisper",
 
   "GLCC.type.item": "Item",

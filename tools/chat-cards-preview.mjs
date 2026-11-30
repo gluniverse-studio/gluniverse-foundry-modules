@@ -99,7 +99,7 @@ ${foundryCss}${pf2eCss}${sheets}
 <div class="pv-bar">
   <b>Chat Cards</b>
   <a href="?as=gm">GM</a><a href="?as=player">player</a><a href="?as=stream">stream</a>
-  <a href="?w=400">400px</a><a href="?compact=1">compact</a><a href="?pending=1">beat</a><a href="?merged=1">merged</a><a href="?iwr=post">IWR applied</a><a href="?iwr=pre">IWR hint</a>
+  <a href="?w=400">400px</a><a href="?compact=1">compact</a><a href="?pending=1">beat</a><a href="?merged=1">merged</a><a href="?iwr=post">IWR applied</a><a href="?iwr=pre">IWR hint</a><a href="?venom=1&theme=light">GM-only note</a>
 </div>
 <pre class="pv-err" id="err"></pre>
 <section id="chat" class="sidebar-tab chat-sidebar"><ol class="chat-log"></ol></section>
@@ -110,6 +110,8 @@ const AS = q.get("as") ?? "gm";
 document.documentElement.style.setProperty("--pv-w", (Number(q.get("w")) || 300) + "px");
 if (q.get("compact") === "1") document.body.classList.add("glcc-compact");
 document.body.classList.add("glcc-on");
+// Foundry draws the sidebar in its light theme by default, and PF2e keys its GM-only ground to it
+if (q.get("theme") === "light") document.getElementById("chat").classList.add("themed", "theme-light");
 const t = (k, d) => { let s = LANG[k] ?? k; if (d) s = s.replace(/\\{(\\w+)\\}/g, (_, n) => (n in d ? String(d[n]) : "{" + n + "}")); return s; };
 try {
   const [{ readCard }, { renderCard }, { mountCard }, { summarize, turnGroups, areaLinks }, { MATERIAL_COLORS, DAMAGE_ONLY_COLORS }, env, merge] = await Promise.all([
@@ -149,11 +151,22 @@ try {
   const STUN_NOTE = '<ul class="notes"><li class="roll-note" data-item-id="sb" data-visibility="all"><strong>Stunning Blows</strong> The target must succeed at a '
     + '<a class="inline-check with-repost" data-pf2-check="fortitude" data-against="monk" data-pf2-traits="incapacitation" data-override-traits="" data-pf2-label="Monk DC"><i class="fa-solid fa-dice-d20"></i><span class="label">DC 21 Fortitude</span></a>'
     + ' save against your class DC or be <a class="content-link" draggable="true"><i class="fa-solid fa-face-dizzy"></i>Stunned 1</a> (or <a class="content-link" draggable="true"><i class="fa-solid fa-face-dizzy"></i>Stunned 3</a> on a critical failure).</li></ul>';
+  // a creature's GM-only affliction note on its Strike (PF2e marks it data-visibility="gm", the DC inside too)
+  let venomed = false;
+  const VENOM_NOTE = '<ul class="notes"><li class="roll-note" data-visibility="gm"><strong>Whiptail Centipede Venom</strong> '
+    + '<p><strong>Saving Throw</strong> <a class="inline-check with-repost" data-pf2-check="fortitude" data-pf2-dc="14"><i class="fa-solid fa-dice-d20"></i><span class="label"><span data-visibility="gm">DC 14</span> Fortitude</span></a></p>'
+    + '<p><strong>Maximum Duration</strong> 6 rounds</p><p><strong>Stage 1</strong> <a class="inline-roll roll" data-mode="roll"><i class="fa-solid fa-dice-d20"></i>1d8 poison</a> damage and <a class="content-link" draggable="true"><i class="fa-solid fa-face-dizzy"></i>Clumsy 1</a> (1 round)</p></li></ul>';
   for (const m of messages) {
     const holder = document.createElement("div");
     holder.innerHTML = m.html;
     const li = holder.firstElementChild;
     ol.append(li);
+    if (q.get("venom") === "1" && !venomed && m.raw.flags?.pf2e?.context?.type === "attack-roll") {
+      venomed = true;
+      const head = li.querySelector(".message-header");
+      const fl = head.querySelector(".flavor-text") ?? head.appendChild(Object.assign(document.createElement("span"), { className: "flavor-text" }));
+      fl.insertAdjacentHTML("beforeend", VENOM_NOTE);
+    }
     if (q.get("stun") === "1" && !stunned && m.raw.flags?.pf2e?.context?.type === "damage-roll" && (m.raw.flags.pf2e.context.domains ?? []).includes("strike-damage")) {
       stunned = true;
       const head = li.querySelector(".message-header");
