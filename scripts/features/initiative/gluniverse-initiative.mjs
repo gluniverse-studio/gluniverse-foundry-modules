@@ -1,12 +1,12 @@
 import { createTimeline, stagger, cubicBezier, createMotionOwner, motionDuration } from "../../core/motion.mjs";
 import { onSocket, emitSocket } from "../../core/socket.mjs";
 import { onThemeChange, scaledMs } from "../../core/theme.mjs";
-import { sheetTool } from "../../core/sheet-tools.mjs";
 import { faceLocator } from "../../core/face-frame.mjs";
-import { CARD_BOX, STRIP_BLEED, CONDITION_CHIP_MAX, cardKind, eyeFrames, hpReading, medallion, medallionKind, stripBoxes } from "./cutline.mjs";
+import { CARD_BOX, EYE_FRAMES, EYE_X, STRIP_BLEED, CONDITION_CHIP_MAX, cardKind, eyeFrames, hpReading, medallion, medallionKind, stripBoxes } from "./cutline.mjs";
 import { Budget, supersampleFloor } from "../../core/budget.mjs";
 import { Surfaces } from "../../core/gl-surfaces.mjs";
-import { portraitPanels } from "../../core/portrait-panels.mjs";
+import { registerPortraitPanel } from "../../core/portrait-panels.mjs";
+import { coverToCrop, cropToCover } from "../../core/portrait-crop.mjs";
 import { cssZoom } from "../../core/util.mjs";
 
 /**
@@ -163,12 +163,9 @@ export function onInit() {
   Hooks.on("createActiveEffect", effect => overlay?.onActorItemChange(resolveEffectActor(effect)));
   Hooks.on("deleteActiveEffect", effect => overlay?.onActorItemChange(resolveEffectActor(effect)));
   Hooks.on("updateActiveEffect", effect => overlay?.onActorItemChange(resolveEffectActor(effect)));
-  Hooks.on("getApplicationHeaderButtons", (app, buttons) => addPortraitHeaderButton(app, buttons));
-  Hooks.on("getApplicationV1HeaderButtons", (app, buttons) => addPortraitHeaderButton(app, buttons));
-  Hooks.on("getActorSheetHeaderButtons", (app, buttons) => addPortraitHeaderButton(app, buttons));
-  Hooks.on("getHeaderControlsApplicationV2", (app, controls) => addPortraitHeaderControl(app, controls));
-  Hooks.on("renderApplicationV1", (app, html) => injectPortraitTitlebarButton(app, html));
-  Hooks.on("renderApplicationV2", (app, html) => injectPortraitTitlebarButton(app, html));
+  // The card portraits are framed in the sheet header's one Portrait Framing window
+  // (core/portrait-cropper.mjs), which this panel puts the two cards in.
+  registerPortraitPanel(initiativePortraitPanel());
   Hooks.on("renderTokenHUD", (hud, html, data) => {
     addGuardBreakTokenHudButton(hud, html, data);
     addBreakGaugeTokenHudButton(hud, html, data);
@@ -4794,7 +4791,7 @@ const CHIP_DROP = 6;
 
 // The mask pair always resolves (auto frames set it, others inherit the crop point), and must
 // travel with the art or an auto-framed boss's mask snaps ahead of its portrait.
-const PORTRAIT_VARS = ["--gluni-portrait-x", "--gluni-portrait-y", "--gluni-portrait-scale", "--gluni-portrait-mask-x", "--gluni-portrait-mask-y"];
+const PORTRAIT_VARS = ["--gluni-portrait-x", "--gluni-portrait-y", "--gluni-portrait-scale", "--gluni-portrait-mask-x", "--gluni-portrait-mask-y", "--gluni-portrait-tx", "--gluni-portrait-ty", "--gluni-portrait-mask-k"];
 // Where the crop is read, primed and tweened: the art itself. The sheet states
 // the pair on the card and the art inherits it, so an inline value on the art
 // wins, and a frame of the crop restyles one element. Written on the card it
@@ -4802,7 +4799,7 @@ const PORTRAIT_VARS = ["--gluni-portrait-x", "--gluni-portrait-y", "--gluni-port
 const PORTRAIT_NODE = ".gluni-card-portrait";
 // Units for PORTRAIT_VARS, in the same order. Both halves of the write pass
 // state the same values, so they read them from one place.
-const PORTRAIT_UNITS = ["%", "%", "", "%", "%"];
+const PORTRAIT_UNITS = ["%", "%", "", "%", "%", "%", "%", ""];
 
 // The lengths inside a slab that differ between card states: the numeral's
 // overhang, the pad before the medallion, the medallion, the eye strip, the
@@ -5237,7 +5234,9 @@ function renderCombatantStyle(card) {
   // The cap softens a hand-set zoom on small art. An eye frame has already
   // bounded its own enlargement (cutline.mjs MAX_UPSCALE), and a cap on top of
   // it would pull the band off the eyes.
-  if (card.portraitFrame && !card.portraitFrame.auto && card.portrait) {
+  // A frame from the Portrait Framing window is drawn exactly as it was
+  // previewed, so it is not capped either.
+  if (card.portraitFrame && !card.portraitFrame.auto && card.portraitFrame.v !== 2 && card.portrait) {
     styleParts.push(`--gluni-portrait-quality-cap: ${getPortraitScaleCap(card.portrait).toFixed(3)};`);
   }
   return styleParts.length ? ` style="${escapeAttr(styleParts.join(" "))}"` : "";
@@ -5475,165 +5474,125 @@ function computePortraitScaleCap(width, height) {
   return clamp(ratio, 0.22, 1);
 }
 
-function addPortraitHeaderButton(app, buttons) {
-  const actor = getActorFromSheet(app);
-  if (!canConfigurePortrait(actor)) return;
-  if (buttons.some(button => button.class === "gluni-portrait-frame")) return;
-
-  buttons.unshift(sheetTool({
-    label: localize("GLUNI.PortraitConfig.Button"),
-    class: "gluni-portrait-frame",
-    icon: "fa-solid fa-crop-simple",
-    onclick: event => {
-      event?.preventDefault?.();
-      openPortraitConfigDialog(actor);
-    }
-  }));
-}
-
-function addPortraitHeaderControl(app, controls) {
-  const actor = getActorFromSheet(app);
-  if (!canConfigurePortrait(actor)) return;
-  if (controls.some(control => control.action === "gluni-portrait-frame")) return;
-
-  controls.unshift({
-    action: "gluni-portrait-frame",
-    icon: "fa-solid fa-crop-simple",
-    label: localize("GLUNI.PortraitConfig.Button"),
-    onClick: event => {
-      event?.preventDefault?.();
-      openPortraitConfigDialog(actor);
-    },
-    visible: true
-  });
-}
-
-function injectPortraitTitlebarButton(app, html) {
-  const actor = getActorFromSheet(app);
-  if (!canConfigurePortrait(actor)) return;
-
-  const element = getHTMLElement(html) ?? getHTMLElement(app.element) ?? app.element;
-  const wrapper = element?.closest?.(".app, .application, .window-app") ?? element;
-  const header = app.window?.header ?? wrapper?.querySelector?.(".window-header");
-  // The suite's sheet menu (core/sheet-tools.mjs) already holds this button when it is drawn.
-  if (!header || header.querySelector("[data-gluni-portrait-frame], .gluni-portrait-frame, .gl-sheet-tools")) return;
-
-  const button = document.createElement("a");
-  button.className = "header-button gluni-portrait-frame";
-  button.dataset.gluniPortraitFrame = "true";
-  button.dataset.action = "gluni-portrait-frame";
-  button.title = localize("GLUNI.PortraitConfig.Open");
-  button.innerHTML = `<i class="fa-solid fa-crop-simple" aria-hidden="true"></i>${localize("GLUNI.PortraitConfig.Button")}`;
-  button.addEventListener("click", event => {
-    event.preventDefault();
-    event.stopPropagation();
-    openPortraitConfigDialog(actor);
-  });
-
-  const close = header.querySelector('[data-action="close"], .close');
-  if (close) header.insertBefore(button, close);
-  else header.appendChild(button);
-}
-
-function getActorFromSheet(app) {
-  const document = app?.actor ?? app?.document ?? app?.object ?? app?.options?.document;
-  return document?.documentName === "Actor" ? document : null;
-}
-
 function canConfigurePortrait(actor) {
   if (!actor || !CONFIGURABLE_ACTOR_TYPES.has(actor.type)) return false;
   return game.user.isGM || actor.isOwner || actor.testUserPermission?.(game.user, "OWNER");
 }
 
-function openPortraitConfigDialog(actor) {
-  const portrait = actor.img || FALLBACK_PORTRAIT;
-  // The sliders start from whatever the card shows now: the hand-set frame, or
-  // the eye band the locator placed, so a GM nudges it rather than starting over.
-  const frame = getPortraitFrame(actor, portrait) ?? normalizePortraitFrame(null);
-  // Other features frame the same portrait for surfaces of their own (the PF2e HUD's plinth and
-  // seats); each adds a panel through core/portrait-panels.mjs and owns its own flag.
-  const panels = portraitPanels(actor);
-  const panelEl = (root, panel) => getHTMLElement(root)?.querySelector?.(`[data-frame-panel="${panel.id}"]`);
-  const eachPanel = async (fn) => {
-    for (const panel of panels) {
-      try { await fn(panel); } catch (error) { console.warn(`${MODULE_ID} | portrait panel ${panel.id}`, error); }
+const PORTRAIT_MODES = ["normal", "expanded"];
+
+/**
+ * The box each card's art is framed in: its eye strip and the strip's bleed
+ * (cutline.mjs CARD_BOX), on a right rail. Only the aspect matters to the frame;
+ * the size is the preview's.
+ */
+const PORTRAIT_BOX = Object.freeze({
+  normal: Object.freeze({ w: CARD_BOX.normal.strip + STRIP_BLEED, h: CARD_BOX.normal.h }),
+  expanded: Object.freeze({ w: CARD_BOX.active.strip + STRIP_BLEED, h: CARD_BOX.active.h })
+});
+
+/** Where the eyes belong in that box: the eye frames' own line (cutline.mjs). */
+function portraitGuide(mode) {
+  const box = mode === "expanded" ? CARD_BOX.active : CARD_BOX.normal;
+  return { x: (EYE_X * box.strip) / (box.strip + STRIP_BLEED), y: EYE_FRAMES[mode].eyeLine };
+}
+
+const portraitSrc = actor => actor?.img || FALLBACK_PORTRAIT;
+
+/**
+ * The two cards' panel in the sheet's Portrait Framing window
+ * (core/portrait-panels.mjs). A frame written here (`v: 2`) fits the whole
+ * picture inside the strip's art, holds the crop point at 50% and places the
+ * art with a translate (core/portrait-crop.mjs), so it can sit anywhere and
+ * zoom out past its own edges without being cut, and has no zoom at which
+ * position stops meaning anything. Frames written before read as they were.
+ */
+function initiativePortraitPanel() {
+  const automatic = async (actor, { detect = false, wait = false } = {}) => {
+    const src = portraitSrc(actor);
+    if (src !== FALLBACK_PORTRAIT && (detect || wait)) {
+      if (detect) await faceLocator.forget(src);
+      await faceLocator.request(src);
+    }
+    return autoPortraitFrame(src) ?? normalizePortraitFrame(null);
+  };
+  return {
+    id: "initiative",
+    label: "GLUNI.PortraitConfig.Panel",
+    applies: canConfigurePortrait,
+    surfaces: actor => PORTRAIT_MODES.map(mode => ({
+      key: mode,
+      label: mode === "expanded" ? "GLUNI.PortraitConfig.Expanded" : "GLUNI.PortraitConfig.Normal",
+      sub: mode === "expanded" ? "GLUNI.PortraitConfig.ActiveCard" : "GLUNI.PortraitConfig.NormalCard",
+      src: portraitSrc(actor),
+      box: PORTRAIT_BOX[mode],
+      guide: portraitGuide(mode),
+      bleed: STRIP_BLEED / PORTRAIT_BOX[mode].w
+    })),
+    // What the card shows now: the hand-set frame, or the eye band the locator
+    // placed, so a GM nudges it rather than starting over.
+    async start(actor, mode, img) {
+      const stored = actor.getFlag(MODULE_ID, FLAGS.portraitFrame);
+      if (isPortraitModeSet(stored, mode)) {
+        const value = normalizePortraitFrame(stored)[mode];
+        // An older frame is drawn with the rail's quality cap on its zoom.
+        if (stored.v !== 2) value.scale *= computePortraitScaleCap(img.w, img.h);
+        return { crop: coverToCrop(value, img, PORTRAIT_BOX[mode], { contain: value.fit === "contain" }), set: true };
+      }
+      const frame = await automatic(actor);
+      return { crop: coverToCrop(frame[mode], img, PORTRAIT_BOX[mode]), set: false };
+    },
+    async auto(actor, mode, img, { detect = false } = {}) {
+      const frame = await automatic(actor, { detect, wait: true });
+      return coverToCrop(frame[mode], img, PORTRAIT_BOX[mode]);
+    },
+    preview: (actor, mode) => renderPortraitPreviewCard(mode, portraitSrc(actor), actor.name),
+    paint(el, mode, crop, img) {
+      const card = el?.querySelector?.("[data-frame-preview]");
+      if (!card) return;
+      const value = cropToCover(crop, img, PORTRAIT_BOX[mode], { contain: true });
+      card.setAttribute("style", renderSinglePortraitFrameStyle(mode, { ...value, fit: "contain" }));
+    },
+    // Each card is stored on its own: one left on automatic keeps following
+    // the face locator (getPortraitFrame).
+    async save(actor, states) {
+      const stored = actor.getFlag(MODULE_ID, FLAGS.portraitFrame);
+      const hand = PORTRAIT_MODES.filter(mode => states[mode] && !states[mode].auto);
+      const frame = { v: 2 };
+      for (const mode of hand) {
+        const state = states[mode];
+        // A card the GM did not touch is kept exactly as stored.
+        if (!state.touched && stored?.v === 2 && isPortraitModeSet(stored, mode)) { frame[mode] = stored[mode]; continue; }
+        // An older one is restated as a window frame (the same pixels, read at
+        // its capped zoom in start), unless its cover fit was clipping art a
+        // contain fit would show: then it keeps that fit, cap folded in.
+        if (!state.touched && isPortraitModeSet(stored, mode) && stored.v !== 2) {
+          const old = normalizePortraitFrame(stored)[mode];
+          const scale = old.scale * computePortraitScaleCap(state.img.w, state.img.h);
+          const clips = scale < 1 || old.x < 0 || old.x > 100 || old.y < 0 || old.y > 100;
+          if (clips) { frame[mode] = { x: old.x, y: old.y, scale, tx: 0, ty: 0, fit: "cover" }; continue; }
+        }
+        frame[mode] = { ...cropToCover(state.crop, state.img, PORTRAIT_BOX[mode], { contain: true }), mk: portraitMaskK(state.img, PORTRAIT_BOX[mode]) };
+      }
+      // One update, and a replacement rather than a merge: a card put back on
+      // automatic loses its key, and a failed write loses nothing.
+      const path = `flags.${MODULE_ID}.${FLAGS.portraitFrame}`;
+      const O = globalThis.foundry?.data?.operators;
+      const update = {};
+      if (!hand.length) {
+        if (stored === undefined) return;
+        if (O?.ForcedDeletion) update[path] = new O.ForcedDeletion();
+        else update[path.replace(/\.([^.]+)$/, ".-=$1")] = null;
+      } else if (O?.ForcedReplacement) update[path] = O.ForcedReplacement.create(frame);
+      else update[path.replace(/\.([^.]+)$/, ".==$1")] = frame;
+      await actor.update(update);
+      overlay?.broadcastRefresh();
     }
   };
-
-  const DialogV2 = foundry.applications?.api?.DialogV2;
-  if (!DialogV2) return;
-
-  const dialog = new DialogV2({
-    window: { title: formatLocalized("GLUNI.PortraitConfig.Title", { name: actor.name }), resizable: false },
-    classes: ["gluni-portrait-dialog"],
-    position: { width: 880 + 240 * panels.length },
-    content: renderPortraitConfigDialog(actor, frame, portrait, panels),
-    buttons: [
-      {
-        action: "reset",
-        // Not a submit button: Enter in a number field submits with the first submit button.
-        type: "button",
-        icon: "fa-solid fa-rotate-left",
-        label: localize("GLUNI.PortraitConfig.Reset"),
-        callback: async () => {
-          await actor.unsetFlag(MODULE_ID, FLAGS.portraitFrame);
-          await eachPanel(panel => panel.reset?.(actor));
-          overlay?.broadcastRefresh();
-        }
-      },
-      {
-        action: "save",
-        icon: "fa-solid fa-check",
-        label: localize("GLUNI.PortraitConfig.Save"),
-        default: true,
-        callback: async (event, button) => {
-          const nextFrame = readPortraitConfigForm(button.form);
-          // A save made for another panel alone must not turn the automatic (head-framed) card
-          // portrait into a hand-set one.
-          if (JSON.stringify(nextFrame) !== openedFrame) await actor.setFlag(MODULE_ID, FLAGS.portraitFrame, nextFrame);
-          await eachPanel(panel => panel.save?.(panelEl(button.form, panel), actor));
-          overlay?.broadcastRefresh();
-        }
-      }
-    ]
-  });
-  // DialogV2 only honours a `render` option for its static confirm/prompt/wait
-  // helpers — a directly-constructed instance never calls it. Attach the live
-  // preview listeners once the render promise resolves and the DOM exists.
-  let openedFrame = null;
-  dialog.render({ force: true }).then(() => {
-    openedFrame = JSON.stringify(readPortraitConfigForm(dialog.element));
-    activatePortraitConfigDialog(dialog.element);
-    eachPanel(panel => panel.activate?.(panelEl(dialog.element, panel), actor));
-  });
 }
 
-function renderPortraitConfigDialog(actor, frame, portrait, panels = []) {
-  const extra = panels.map(panel => {
-    let body = "";
-    try { body = panel.render(actor); } catch (error) { console.warn(`${MODULE_ID} | portrait panel ${panel.id}`, error); return ""; }
-    return `
-        <section class="gluni-portrait-config-panel gluni-portrait-config-panel--extra" data-frame-panel="${escapeAttr(panel.id)}">
-          <div class="gluni-portrait-config-panel-head">
-            <strong>${escapeHTML(localize(panel.label))}</strong>
-            <span>${escapeHTML(localize(panel.sub))}</span>
-          </div>
-          ${body}
-        </section>`;
-  }).join("");
-  return `
-    <div class="gluni-portrait-config-form" autocomplete="off">
-      <p class="gluni-portrait-config-note">${localize("GLUNI.PortraitConfig.Hint")}</p>
-      <div class="gluni-portrait-config-grid${extra ? " gluni-portrait-config-grid--extra" : ""}">
-        ${renderPortraitConfigPanel("normal", localize("GLUNI.PortraitConfig.Normal"), frame.normal, portrait, actor.name)}
-        ${renderPortraitConfigPanel("expanded", localize("GLUNI.PortraitConfig.Expanded"), frame.expanded, portrait, actor.name)}${extra}
-      </div>
-    </div>
-  `;
-}
-
-function renderPortraitConfigPanel(mode, label, values, portrait, actorName) {
-  const frameStyle = renderSinglePortraitFrameStyle(mode, values);
+/** One card, at the rail's own size, drawn with the rail's own markup. */
+function renderPortraitPreviewCard(mode, portrait, actorName) {
   const previewClasses = [
     "gluni-card",
     "gluni-card--frame-preview",
@@ -5642,12 +5601,8 @@ function renderPortraitConfigPanel(mode, label, values, portrait, actorName) {
   ].join(" ");
 
   return `
-    <section class="gluni-portrait-config-panel" data-frame-mode="${mode}">
-      <div class="gluni-portrait-config-panel-head">
-        <strong>${escapeHTML(label)}</strong>
-        <span>${mode === "expanded" ? localize("GLUNI.PortraitConfig.ActiveCard") : localize("GLUNI.PortraitConfig.NormalCard")}</span>
-      </div>
-      <article class="${previewClasses}" data-frame-preview="${mode}" style="${escapeAttr(frameStyle)}" title="${localize("GLUNI.PortraitConfig.PreviewHint")}">
+    <div class="gluni-portrait-dialog gluni-portrait-preview-host">
+      <article class="${previewClasses}" data-frame-preview="${mode}">
         <div class="gluni-card-surface">
         <div class="gluni-card-slab" aria-hidden="true"></div>
         <div class="gluni-card-strip-bed" aria-hidden="true"></div>
@@ -5665,98 +5620,8 @@ function renderPortraitConfigPanel(mode, label, values, portrait, actorName) {
         <div class="gluni-card-kicker">${mode === "expanded" ? `<span class="gluni-active-tag">${localize("GLUNI.Controls.Turn").toUpperCase()}</span>` : ""}</div>
         </div>
       </article>
-      ${renderPortraitControl(mode, "x", localize("GLUNI.PortraitConfig.PositionX"), values.x, PORTRAIT_FRAME_LIMITS.x.min, PORTRAIT_FRAME_LIMITS.x.max, 1)}
-      ${renderPortraitControl(mode, "y", localize("GLUNI.PortraitConfig.PositionY"), values.y, PORTRAIT_FRAME_LIMITS.y.min, PORTRAIT_FRAME_LIMITS.y.max, 1)}
-      ${renderPortraitControl(mode, "scale", localize("GLUNI.PortraitConfig.Scale"), values.scale, PORTRAIT_FRAME_LIMITS.scale.min, PORTRAIT_FRAME_LIMITS.scale.max, 0.01)}
-    </section>
+    </div>
   `;
-}
-
-function renderPortraitControl(mode, property, label, value, min, max, step) {
-  const name = `${mode}.${property}`;
-  const displayValue = property === "scale" ? Number(value).toFixed(2) : Math.round(value);
-  return `
-    <label class="gluni-portrait-control">
-      <span>${escapeHTML(label)}</span>
-      <input type="range" name="${escapeAttr(name)}" min="${min}" max="${max}" step="${step}" value="${displayValue}" data-frame-input="${mode}" data-frame-property="${property}">
-      <input type="number" name="${escapeAttr(name)}" min="${min}" max="${max}" step="${step}" value="${displayValue}" data-frame-input="${mode}" data-frame-property="${property}">
-    </label>
-  `;
-}
-
-function activatePortraitConfigDialog(html) {
-  const element = getHTMLElement(html);
-  const form = element?.querySelector(".gluni-portrait-config-form");
-  if (!form) return;
-
-  const updatePreviews = () => {
-    const frame = readPortraitConfigForm(form);
-    for (const mode of ["normal", "expanded"]) {
-      const preview = form.querySelector(`[data-frame-preview="${mode}"]`);
-      if (!preview) continue;
-      preview.style.setProperty("--gluni-portrait-normal-x", `${frame[mode].x}%`);
-      preview.style.setProperty("--gluni-portrait-normal-y", `${frame[mode].y}%`);
-      preview.style.setProperty("--gluni-portrait-normal-scale", frame[mode].scale);
-      preview.style.setProperty("--gluni-portrait-active-x", `${frame[mode].x}%`);
-      preview.style.setProperty("--gluni-portrait-active-y", `${frame[mode].y}%`);
-      preview.style.setProperty("--gluni-portrait-active-scale", frame[mode].scale);
-    }
-  };
-
-  form.addEventListener("input", event => {
-    const input = event.target.closest("[data-frame-input]");
-    if (!input) return;
-    syncPortraitInputs(form, input);
-    updatePreviews();
-  });
-
-  for (const preview of form.querySelectorAll("[data-frame-preview]")) {
-    preview.addEventListener("wheel", event => {
-      event.preventDefault();
-      const mode = preview.dataset.framePreview;
-      const scaleInput = form.querySelector(`input[type="number"][name="${mode}.scale"]`);
-      if (!scaleInput) return;
-      const delta = event.deltaY > 0 ? -0.04 : 0.04;
-      setPortraitInputValue(form, mode, "scale", Number(scaleInput.value) + delta);
-      updatePreviews();
-    }, { passive: false });
-
-    preview.addEventListener("pointerdown", event => {
-      // Primary-button drag pans the frame freely in any direction.
-      if (event.button !== 0) return;
-      event.preventDefault();
-      const mode = preview.dataset.framePreview;
-      const startRect = (preview.querySelector(".gluni-card-portrait-wrap") ?? preview).getBoundingClientRect();
-      const startX = Number(form.querySelector(`input[type="number"][name="${mode}.x"]`)?.value ?? 50);
-      const startY = Number(form.querySelector(`input[type="number"][name="${mode}.y"]`)?.value ?? 50);
-
-      preview.setPointerCapture(event.pointerId);
-      preview.classList.add("gluni-portrait-preview--dragging");
-
-      const onMove = moveEvent => {
-        const deltaX = ((moveEvent.clientX - event.clientX) / startRect.width) * 100;
-        const deltaY = ((moveEvent.clientY - event.clientY) / startRect.height) * 100;
-        setPortraitInputValue(form, mode, "x", startX - deltaX);
-        setPortraitInputValue(form, mode, "y", startY - deltaY);
-        updatePreviews();
-      };
-      const onUp = upEvent => {
-        if (preview.hasPointerCapture(upEvent.pointerId)) preview.releasePointerCapture(upEvent.pointerId);
-        preview.classList.remove("gluni-portrait-preview--dragging");
-        preview.removeEventListener("pointermove", onMove);
-        preview.removeEventListener("pointerup", onUp);
-        preview.removeEventListener("pointercancel", onUp);
-      };
-
-      preview.addEventListener("pointermove", onMove);
-      preview.addEventListener("pointerup", onUp);
-      preview.addEventListener("pointercancel", onUp);
-    });
-
-    preview.addEventListener("contextmenu", event => event.preventDefault());
-  }
-
-  updatePreviews();
 }
 
 function openAdhocInitiativeDialog({ combat, onCreate }) {
@@ -5787,8 +5652,9 @@ function openAdhocInitiativeDialog({ combat, onCreate }) {
       }
     ]
   });
-  // See openPortraitConfigDialog: the `render` option is ignored for a
-  // directly-constructed DialogV2, so wire listeners off the render promise.
+  // DialogV2 only honours a `render` option for its static confirm/prompt/wait
+  // helpers; a directly-constructed one never calls it, so wire listeners off
+  // the render promise.
   dialog.render({ force: true }).then(() => activateAdhocInitiativeDialog(dialog.element));
 }
 
@@ -6000,42 +5866,6 @@ async function confirmAdhocDelete(combatant) {
   return window.confirm(formatLocalized("GLUNI.AdHoc.DeleteConfirm", { name }));
 }
 
-function syncPortraitInputs(form, input) {
-  const name = input.getAttribute("name");
-  if (!name) return;
-  const mode = input.dataset.frameInput;
-  const property = input.dataset.frameProperty;
-  const value = normalizePortraitValue(property, input.value);
-
-  for (const related of form.querySelectorAll(`[name="${name}"]`)) {
-    related.value = property === "scale" ? value.toFixed(2) : String(Math.round(value));
-  }
-
-  setPortraitInputValue(form, mode, property, value);
-}
-
-function setPortraitInputValue(form, mode, property, rawValue) {
-  const value = normalizePortraitValue(property, rawValue);
-  const displayValue = property === "scale" ? value.toFixed(2) : String(Math.round(value));
-  for (const input of form.querySelectorAll(`[name="${mode}.${property}"]`)) {
-    input.value = displayValue;
-  }
-}
-
-function readPortraitConfigForm(html) {
-  const form = getHTMLElement(html)?.querySelector?.(".gluni-portrait-config-form") ?? getHTMLElement(html);
-  const frame = clonePortraitFrameDefaults();
-
-  for (const mode of ["normal", "expanded"]) {
-    for (const property of ["x", "y", "scale"]) {
-      const input = form?.querySelector?.(`input[type="number"][name="${mode}.${property}"]`);
-      frame[mode][property] = normalizePortraitValue(property, input?.value ?? PORTRAIT_FRAME_DEFAULTS[mode][property]);
-    }
-  }
-
-  return frame;
-}
-
 /**
  * A GM's hand-set frame for the actor; failing that, the eye band placed from the suite's face
  * locator; failing that (the art has not been analysed yet), null, which leaves the stylesheet's
@@ -6043,8 +5873,58 @@ function readPortraitConfigForm(html) {
  */
 function getPortraitFrame(actor, portrait = actor?.img, frameFor = {}) {
   const stored = actor?.getFlag?.(MODULE_ID, FLAGS.portraitFrame);
-  if (stored && typeof stored === "object") return normalizePortraitFrame(stored);
-  return autoPortraitFrame(portrait, frameFor);
+  if (!stored || typeof stored !== "object") return autoPortraitFrame(portrait, frameFor);
+  const own = normalizePortraitFrame(stored);
+  if (PORTRAIT_MODES.every(mode => isPortraitModeSet(stored, mode))) return own;
+  // The Portrait Framing window set one card and left the other automatic:
+  // that one is the eye band, or the stylesheet's band until it lands.
+  const auto = autoPortraitFrame(portrait, frameFor) ?? clonePortraitFrameDefaults();
+  const entry = auto.auto ? faceLocator.peek(portrait) : null;
+  const frame = { v: 2, composed: true, mask: {} };
+  for (const mode of PORTRAIT_MODES) {
+    if (isPortraitModeSet(stored, mode)) frame[mode] = own[mode];
+    else {
+      // Restated in the hand-set card's form (contain, translate), so the turn
+      // change tweens one kind of frame into the same kind.
+      const box = frameFor.boxes?.[mode] ?? (mode === "expanded" ? CARD_BOX.active : CARD_BOX.normal);
+      const wrap = { w: box.strip + STRIP_BLEED, h: box.h };
+      const img = entry?.w > 0 && entry?.h > 0 ? { w: entry.w, h: entry.h } : null;
+      if (!img) {
+        frame[mode] = { ...auto[mode] };
+        if (auto.mask?.[mode]) frame.mask[mode] = auto.mask[mode];
+        continue;
+      }
+      const from = auto[mode];
+      const to = { ...cropToCover(coverToCrop(from, img, wrap), img, wrap, { contain: true }), fit: "contain", mk: portraitMaskK(img, wrap) };
+      frame[mode] = to;
+      const m = auto.mask?.[mode];
+      if (m) {
+        // The same point on screen, in the new frame's own box.
+        const screen = (p, l) => p + from.scale * (l - p);
+        const local = (s, t) => 50 + (s - 50 - t) / to.scale;
+        frame.mask[mode] = { x: Math.round(local(screen(from.x, m.x), to.tx) * 10) / 10, y: Math.round(local(screen(from.y, m.y), to.ty) * 10) / 10 };
+      }
+    }
+  }
+  return frame;
+}
+
+/**
+ * The boss mask's radii are a share of the portrait's own box, and the box is
+ * scaled with the art. A contain fit draws the picture smaller in that box and
+ * scales it up further, so its radii are shrunk by the ratio of the two fits to
+ * fade the same face on screen as a cover fit does.
+ */
+function portraitMaskK(img, box) {
+  const contain = Math.min(box.w / img.w, box.h / img.h), cover = Math.max(box.w / img.w, box.h / img.h);
+  return cover > 0 ? Math.round((contain / cover) * 1e6) / 1e6 : 1;
+}
+
+/** Is this card's frame hand-set? Older frames set both cards; a `v: 2` frame names each one it sets. */
+function isPortraitModeSet(stored, mode) {
+  if (!stored || typeof stored !== "object") return false;
+  if (stored.v !== 2) return true;
+  return !!stored[mode] && typeof stored[mode] === "object";
 }
 
 const autoFramePending = new Set();
@@ -6072,6 +5952,8 @@ function autoPortraitFrame(portrait, frameFor = {}) {
   return frames ? { ...frames, auto: true } : null;
 }
 
+const PORTRAIT_FRAME_PROPS = ["x", "y", "scale", "tx", "ty", "mk"];
+
 function normalizePortraitFrame(value) {
   const frame = clonePortraitFrameDefaults();
   if (!value || typeof value !== "object") return frame;
@@ -6079,8 +5961,15 @@ function normalizePortraitFrame(value) {
   for (const mode of ["normal", "expanded"]) {
     const source = value[mode];
     if (!source || typeof source !== "object") continue;
-    for (const property of ["x", "y", "scale"]) {
+    for (const property of PORTRAIT_FRAME_PROPS) {
       frame[mode][property] = normalizePortraitValue(property, source[property] ?? frame[mode][property]);
+    }
+  }
+  if (value.v === 2) {
+    frame.v = 2;
+    // A window frame fits the whole picture inside the art (contain).
+    for (const mode of ["normal", "expanded"]) {
+      if (value[mode] && typeof value[mode] === "object") frame[mode].fit = value[mode].fit === "cover" ? "cover" : "contain";
     }
   }
 
@@ -6089,46 +5978,52 @@ function normalizePortraitFrame(value) {
 
 function normalizePortraitValue(property, value) {
   const number = Number(value);
-  const fallback = property === "scale" ? 1 : 50;
-  const safeValue = Number.isFinite(number) ? number : fallback;
+  const fallback = property === "scale" || property === "mk" ? 1 : property === "tx" || property === "ty" ? 0 : 50;
+  const safeValue = Number.isFinite(number) && ((property !== "scale" && property !== "mk") || number > 0) ? number : fallback;
   const limits = PORTRAIT_FRAME_LIMITS[property];
   return clamp(safeValue, limits.min, limits.max);
 }
 
-function renderPortraitFrameStyle(frame) {
-  // An eye frame is computed, not typed: it skips the hand-set limits, which
-  // would clamp a tight band on small art.
-  const value = frame?.auto ? frame : normalizePortraitFrame(frame);
-  const mask = frame?.mask?.normal && frame.mask.expanded
-    ? [
-      `--gluni-portrait-normal-mask-x: ${frame.mask.normal.x}%;`,
-      `--gluni-portrait-normal-mask-y: ${frame.mask.normal.y}%;`,
-      `--gluni-portrait-active-mask-x: ${frame.mask.expanded.x}%;`,
-      `--gluni-portrait-active-mask-y: ${frame.mask.expanded.y}%;`
-    ]
-    : [];
-  return [
-    ...mask,
-    `--gluni-portrait-normal-x: ${value.normal.x}%;`,
-    `--gluni-portrait-normal-y: ${value.normal.y}%;`,
-    `--gluni-portrait-normal-scale: ${value.normal.scale};`,
-    `--gluni-portrait-active-x: ${value.expanded.x}%;`,
-    `--gluni-portrait-active-y: ${value.expanded.y}%;`,
-    `--gluni-portrait-active-scale: ${value.expanded.scale};`
-  ].join(" ");
+/**
+ * Where a hand-set frame (`v: 2`) puts the boss mask: on the portrait's own
+ * box, before its translate and scale, at the point drawn in the strip's
+ * middle, so the mask stays on the art the GM framed there.
+ */
+function portraitMaskOf(value) {
+  const at = (p, t) => Math.round((p + (50 - p - t) / (value.scale || 1)) * 10) / 10;
+  return { x: at(value.x, value.tx ?? 0), y: at(value.y, value.ty ?? 0) };
 }
 
-function renderSinglePortraitFrameStyle(mode, values) {
-  const frame = normalizePortraitFrame({ [mode]: values });
-  const value = frame[mode];
+function renderPortraitFrameStyle(frame) {
+  // An eye frame is computed, not typed: it skips the hand-set limits; so does
+  // a frame already put together from a hand-set card and an eye band.
+  const value = frame?.auto || frame?.composed ? frame : normalizePortraitFrame(frame);
+  const parts = [];
+  for (const [mode, state] of [["normal", "normal"], ["expanded", "active"]]) {
+    const card = value[mode];
+    const mask = frame?.mask?.[mode] ?? (card.fit === "contain" ? portraitMaskOf(card) : null);
+    if (mask) parts.push(`--gluni-portrait-${state}-mask-x: ${mask.x}%;`, `--gluni-portrait-${state}-mask-y: ${mask.y}%;`);
+    parts.push(...portraitModeStyle(state, card));
+  }
+  return parts.join(" ");
+}
+
+function portraitModeStyle(state, value) {
   return [
-    `--gluni-portrait-normal-x: ${value.x}%;`,
-    `--gluni-portrait-normal-y: ${value.y}%;`,
-    `--gluni-portrait-normal-scale: ${value.scale};`,
-    `--gluni-portrait-active-x: ${value.x}%;`,
-    `--gluni-portrait-active-y: ${value.y}%;`,
-    `--gluni-portrait-active-scale: ${value.scale};`
-  ].join(" ");
+    `--gluni-portrait-${state}-fit: ${value.fit === "contain" ? "contain" : "cover"};`,
+    `--gluni-portrait-${state}-mask-k: ${value.mk ?? 1};`,
+    `--gluni-portrait-${state}-x: ${value.x}%;`,
+    `--gluni-portrait-${state}-y: ${value.y}%;`,
+    `--gluni-portrait-${state}-scale: ${value.scale};`,
+    `--gluni-portrait-${state}-tx: ${value.tx ?? 0}%;`,
+    `--gluni-portrait-${state}-ty: ${value.ty ?? 0}%;`
+  ];
+}
+
+/** One mode's frame on a preview card, which shows that mode in either state. */
+function renderSinglePortraitFrameStyle(mode, values) {
+  const value = { ...normalizePortraitFrame({ [mode]: values })[mode], fit: values?.fit };
+  return [...portraitModeStyle("normal", value), ...portraitModeStyle("active", value)].join(" ");
 }
 
 function clonePortraitFrameDefaults() {

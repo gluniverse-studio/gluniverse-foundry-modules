@@ -184,8 +184,9 @@ and its cards are unchanged.
 
 Character art is framed on the face automatically: the suite's head locator
 (see [FACE_FRAME.md](FACE_FRAME.md)), then MediaPipe's detector, then smartcrop. A GM can set the framing by hand in the control panel's
-**Frame Portraits**, or from any actor sheet's **Frame For Stream** header
-button. A GM roll with no art of its own can show a chosen picture, framed the
+**Frame Portraits**, or from any actor sheet's **Portrait Framing** button,
+whose window frames the roll card beside every other surface that draws the
+portrait ([PORTRAIT_FRAMING.md](PORTRAIT_FRAMING.md)). A GM roll with no art of its own can show a chosen picture, framed the
 same way.
 
 The look is setting-neutral, because the stream sits over whatever world the

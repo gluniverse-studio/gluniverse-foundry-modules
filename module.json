@@ -73,7 +73,8 @@
     "styles/pf2e-rail.css",
     "styles/level-ground.css",
     "styles/breath-and-blood.css",
-    "styles/trueworld.css"
+    "styles/trueworld.css",
+    "styles/portrait-cropper.css"
   ],
   "languages": [
     {

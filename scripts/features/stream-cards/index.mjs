@@ -26,7 +26,7 @@ import { registerCardFeed, registerPanelSection } from "../stream/extensions.mjs
 import { SUITE_ID, warn } from "../../core/const.mjs";
 import { CARD_FLAGS, SETTINGS, migrateLegacyChatFilter, registerSettings } from "./settings.js";
 import { claimAction, claimChange, renderSection } from "./panel.js";
-import { registerFramingSheetHeader } from "./framing/sheet-header.js";
+import { registerFramingPanel } from "./framing/sheet-panel.js";
 import { RollCardFeed } from "./pf2e/roll-card-feed.js";
 import { registerStatusHooks } from "./pf2e/status-watch.js";
 import { DaggerheartCardFeed } from "./daggerheart/card-feed.js";
@@ -50,10 +50,10 @@ Suite.register({
   registerSettings() { registerSettings(); },
 
   onInit() {
-    // The actor-sheet "Frame For Stream" header button is this feature's, not
-    // the stream client's — the standalone module registered it from its own
-    // entry point, which would have made `stream` import a child.
-    registerFramingSheetHeader();
+    // The roll card's place in the actor sheet's Portrait Framing window
+    // (core/portrait-cropper.mjs) is this feature's, not the stream client's:
+    // registering it from `stream` would have made it import a child.
+    registerFramingPanel();
 
     // The feed factory MUST be registered at init, not ready. `stream` builds
     // its ChatOverlay during *its* onReady, and the overlay asks for a feed in

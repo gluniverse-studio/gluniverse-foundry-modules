@@ -57,6 +57,8 @@ export const SCALED_WINDOWS = Object.freeze({
     "glbab-dialog-frame",
     "glct-trk-dialog", "glct-settime", "gltn-dialog",
     "gluni-portrait-dialog", "gluni-adhoc-dialog",
+    // core: the sheet's Portrait Framing window
+    "gl-portrait-cropper",
     "gllg-generate",
     "gl-aoe-create-dialog", "glvr-cfg-root", "gltw-dialog-frame",
   ]),

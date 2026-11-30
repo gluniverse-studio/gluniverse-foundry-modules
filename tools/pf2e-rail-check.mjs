@@ -43,6 +43,7 @@ import { DRAWER_BODIES, PARTY_ACTORS, checkNameOf } from "./pf2e-rail-fixtures.m
 import * as C from "../scripts/features/pf2e-rail/calls.mjs";
 import * as FP from "../scripts/features/pf2e-rail/frame-panel.mjs";
 import { portraitPanels } from "../scripts/core/portrait-panels.mjs";
+import * as Crop from "../scripts/core/portrait-crop.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const read = (p) => readFileSync(ROOT + p, "utf8").replace(/\r\n/g, "\n");
@@ -305,21 +306,30 @@ section("a frame is drawn only on the picture it was made on", () => {
   ok(/rest: restFrame\(/.test(src["host.mjs"]), "a double-click on the rail puts the frame back to the rest frame, not to 1");
 });
 
-section("the sheet header's framing dialog frames the HUD too", () => {
+section("the sheet header's Portrait Framing window frames the HUD too", () => {
   const html = FP.framePanelBody({ cutout: "/cut/vital.webp" }, null, t, { x: 0, y: 39.36, scale: 2 });
   ok(/class="gph gph-fp"/.test(html) && /data-fp-plinth/.test(html) && /class="gph-sfig is-cut"/.test(html), "the panel draws the plinth and a seat with the rail's own markup");
   ok(/--fdx:0;--fdy:39.36;--fz:2/.test(html), "unframed, it opens on the rest frame");
-  ok(["x", "y", "scale"].every((p) => new RegExp(`data-fp="${p}"`).test(html)) && !/ name="/.test(html), "x, y and zoom fields, none named (the initiative form's FormData stays its own)");
-  ok(/data-fp-was="/.test(html) && /data-fp-rest="/.test(html), "it remembers what it opened on, so a save for the cards alone leaves the HUD frame be");
+  ok(!/<input/.test(html) && !/ name="/.test(html), "no fields of its own: the window edits the crop");
   const framed = FP.framePanelBody({ img: "/art/a.webp" }, { x: 5, y: 9000, scale: 99 }, t);
-  ok(/--fdy:400;--fz:8/.test(framed) && !/is-cut/.test(framed), "values are held to the rail's own limits");
+  ok(/--fdy:9000;--fz:99/.test(framed) && !/is-cut/.test(framed), "a frame may sit anywhere and zoom as far as the window can");
   ok(/registerFramePanel\(\)/.test(strip(src["index.mjs"])) && /onInit\(\)\s*\{\s*registerFramePanel\(\);/.test(src["index.mjs"]), "the panel is registered from onInit, never at import");
-  ok(/data-fp-src="\/cut\/vital\.webp"/.test(html) && /src: root\.dataset\.fpSrc/.test(src["frame-panel.mjs"]), "the dialog's frame names the picture it previewed, not one resolved again at save");
+  ok(/src: plinth\.src/.test(src["frame-panel.mjs"]), "the window's frame names the picture it previewed, not one resolved again at save");
   ok(portraitPanels({ type: "character" }).length === 0, "nothing is registered at import time");
-  const init = read("scripts/features/initiative/gluniverse-initiative.mjs");
-  ok(/portraitPanels\(actor\)/.test(init) && /panel\.save\?\.\(/.test(init) && /panel\.reset\?\.\(/.test(init) && /panel\.activate\?\.\(/.test(init), "the initiative dialog lays out, wires, saves and resets every registered panel");
-  ok(/!== openedFrame\) await actor\.setFlag\(MODULE_ID, FLAGS\.portraitFrame/.test(init), "a save for another panel leaves the automatic card framing be");
-  ok(/action: "reset",[^}]*type: "button"/.test(init), "Enter in a field never resets (Reset is not a submit button)");
+  /* the window's crop and the plinth's translate and zoom are one geometry */
+  const img = { w: 600, h: 900 };
+  for (const f of [{ x: 0, y: 0, scale: 1 }, { x: 12.5, y: -40, scale: 2.4 }, { x: -300, y: 900, scale: 0.3 }]) {
+    const back = Crop.cropToContain(Crop.containToCrop(f, img, R.FIG_BOX), img, R.FIG_BOX);
+    ok(["x", "y", "scale"].every((k) => Math.abs(back[k] - f[k]) < 1e-3), `a plinth frame reads back as the same crop (${JSON.stringify(f)} → ${JSON.stringify(back)})`);
+  }
+  /* the rail's own wheel zooms about the cursor: the point under it stays put */
+  const at = (f, px, py) => [50 + f.x + f.scale * (px - 50), 100 + f.y + f.scale * (py - 100)];
+  const f0 = { x: 6, y: -12, scale: 1.4 }, P = [30, 40];
+  const local = [50 + (P[0] - 50 - f0.x) / f0.scale, 100 + (P[1] - 100 - f0.y) / f0.scale];
+  const f1 = Drive.zoomFrameAt(f0, 1.08, ...P);
+  const moved = at(f1, ...local);
+  ok(Math.abs(moved[0] - P[0]) < 0.02 && Math.abs(moved[1] - P[1]) < 0.02, `the rail's wheel keeps the point under the cursor still (${moved.map((n) => n.toFixed(2))})`);
+  ok(/zoomFrameAt\(f, /.test(src["drive.mjs"]), "the rail's wheel goes through zoomFrameAt");
   const css = read("styles/pf2e-rail.css");
   ok(/\.gph-sfig\.is-cut \.gph-fig \{[^}]*overflow: hidden/.test(css), "a seat's cut-out is held to its box");
   ok(/\.gph-plinth\.is-cut \.gph-fig \{[^}]*clip-path: inset\(-100vh/.test(css), "the plinth's cut-out is free above and held at the sides and the foot");

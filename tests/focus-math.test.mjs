@@ -63,7 +63,8 @@ describe("crops", () => {
   test("isFocus rejects junk", () => {
     assert.equal(isFocus(null), false);
     assert.equal(isFocus({ x: 0, y: 0, w: 0 }), false);
-    assert.equal(isFocus({ x: 0, y: 0, w: 2 }), false);
+    assert.equal(isFocus({ x: 0, y: 0, w: 40 }), false, "wider than the widest zoom-out");
+    assert.equal(isFocus({ x: -3, y: 9, w: 2 }), true, "a hand frame may sit off the picture and zoom out past it");
     assert.equal(isFocus({ x: "a", y: 0, w: 0.5 }), false);
   });
 });

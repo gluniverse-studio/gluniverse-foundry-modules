@@ -110,10 +110,11 @@ contract; the check holds every reader to it path for path).
   exactly that). Unframed, a cut-out rests at its ring subject's scale
   (`restFrame`), zoomed about the square's middle, because a ring subject is
   padded. A cut-out is held to its box in a seat, and at the sides and the
-  foot on the plinth. The frame is set on the rail (the frame button) or
-  from the actor sheet header's crop button, whose dialog carries a HUD
-  panel beside the initiative cards' (`frame-panel.mjs`, registered through
-  `core/portrait-panels.mjs`; it needs the initiative feature on).
+  foot on the plinth. The frame is set on the rail (the frame button; the wheel zooms about the
+  cursor, `zoomFrameAt`) or in the actor sheet's Portrait Framing window,
+  which carries the plinth beside every other surface
+  (`frame-panel.mjs`, registered through `core/portrait-panels.mjs`;
+  [PORTRAIT_FRAMING.md](PORTRAIT_FRAMING.md)).
 - **Exploration activities** are the character's own exploration items,
   then (world setting `ph.coreExploration`, on by default) PF2e's nine
   standard ones the character does not carry, by slug

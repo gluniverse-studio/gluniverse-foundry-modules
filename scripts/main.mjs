@@ -20,6 +20,7 @@ import { initFaceFrameSocket } from "./core/face-frame.mjs";
 import { Budget } from "./core/budget.mjs";
 import { initWindowScale } from "./core/ui-scale.mjs";
 import { wireSheetTools } from "./core/sheet-tools.mjs";
+import { wirePortraitCropper } from "./core/portrait-cropper.mjs";
 
 // Side-effecting import: every feature calls Suite.register(...) on load.
 import "./features/index.mjs";
@@ -51,6 +52,8 @@ Hooks.once("ready", async () => {
   initFaceFrameSocket();
   await runMigrations();
   await Suite.runPhase("onReady");
+  // One Portrait Framing button for every surface the features registered.
+  wirePortraitCropper();
   // After every feature has added its header hooks: their sheet buttons go
   // into one menu so an AppV1 title bar keeps its title and its Close button.
   wireSheetTools();
