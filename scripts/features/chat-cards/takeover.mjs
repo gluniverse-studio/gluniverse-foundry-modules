@@ -133,6 +133,18 @@ export function resolveOwner(scope, who = null) {
   }
 }
 
+/** A GM-only roll note (a creature's affliction on its Strike) says so in words,
+ *  in the header's GM tag (render.mjs), on a line of its own above its title.
+ *  Only a viewer who sees the truth still holds one (fillSlots). */
+function gmTag(note, t) {
+  if (note.querySelector(".glcc-tag")) return;
+  const tag = note.ownerDocument.createElement("span");
+  tag.className = "glcc-tag";
+  tag.innerHTML = '<i class="glcc-ico fa-sharp fa-solid fa-eye-slash" inert></i>';
+  tag.append(t("GLCC.gmOnlyNote"));
+  note.prepend(tag);
+}
+
 export function fillSlots(li, root, card, { spent = false, truth = false, owner = null, t = (k) => k } = {}) {
   const slot = (name) => root.querySelector(`[data-glcc-slot="${name}"]`);
   const meta = li.querySelector(".message-header .message-metadata");
@@ -148,6 +160,7 @@ export function fillSlots(li, root, card, { spent = false, truth = false, owner 
   if (notes && slot("rules")) {
     resolveOwner(notes, owner);
     if (!truth) for (const el of notes.querySelectorAll('[data-visibility="gm"]')) el.remove();
+    else for (const el of notes.querySelectorAll('li[data-visibility="gm"]')) gmTag(el, t);
     if (notes.querySelector("li")) slot("rules").append(notes);
   }
   const content = li.querySelector(".message-content");

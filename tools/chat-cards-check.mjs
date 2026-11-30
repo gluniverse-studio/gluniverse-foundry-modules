@@ -462,16 +462,18 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   /* PF2e strips a GM-only note only for a non-GM (UserVisibilityPF2e.process), so the stream login
      holds them: driven through fillSlots on a stub DOM, the GM-only note goes unless the viewer is the truth */
   const { fillSlots } = await import("../scripts/features/chat-cards/takeover.mjs");
-  const notesFor = (truth, { extra = [], owner = null } = {}) => {
-    const items = [{ name: "all", dataset: { visibility: "all" } }, { name: "gm", dataset: { visibility: "gm" } }, ...extra].map((x) => ({ ...x, dataset: { ...x.dataset }, gone: false }));
+  const notesFor = (truth, { extra = [], owner = null, tagged = false } = {}) => {
+    const items = [{ name: "all", dataset: { visibility: "all" } }, { name: "gm", dataset: { visibility: "gm" } }, ...extra].map((x) => ({ ...x, dataset: { ...x.dataset }, gone: false, tags: [] }));
     const live = () => items.filter((x) => !x.gone);
-    const el = (x) => ({ dataset: x.dataset, remove: () => { x.gone = true; } });
-    const notes = { querySelectorAll: (sel) => { const v = /^\[data-visibility="(\w+)"\]$/.exec(sel)?.[1]; return v ? live().filter((x) => x.dataset.visibility === v).map(el) : []; }, querySelector: (sel) => (sel === "li" ? live()[0] ?? null : null) };
+    const doc = { createElement: () => { const n = { className: "", innerHTML: "", text: "", append: (s) => { n.text += s; } }; return n; } };
+    const el = (x) => ({ dataset: x.dataset, ownerDocument: doc, remove: () => { x.gone = true; }, prepend: (n) => x.tags.push(n), querySelector: (sel) => (sel === ".glcc-tag" ? x.tags.find((n) => n.className === "glcc-tag") ?? null : null) });
+    const notes = { querySelectorAll: (sel) => { const v = /^(?:li)?\[data-visibility="(\w+)"\]$/.exec(sel)?.[1]; return v ? live().filter((x) => x.dataset.visibility === v).map(el) : []; }, querySelector: (sel) => (sel === "li" ? live()[0] ?? null : null) };
     const moved = [];
     const rules = { append: (n) => moved.push(n) };
     const li = { querySelector: (sel) => (sel === ".message-header ul.notes" ? notes : null) };
     const root = { querySelector: (sel) => (sel === '[data-glcc-slot="rules"]' ? rules : null) };
-    fillSlots(li, root, {}, { truth, owner });
+    fillSlots(li, root, {}, { truth, owner, t: (k) => `[${k}]` });
+    if (tagged) return live().map((x) => `${x.name}:${x.tags.map((n) => `${n.className}=${n.text}`).join("|")}`).join(",");
     return { moved: moved.length, kept: live().map((x) => x.name).join(",") };
   };
   /* a check whose Degree this viewer is not shown is the one-line layout: it carries the slot too,
@@ -481,6 +483,10 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   ok(bare.degree == null && /glcc-sec--line/.test(renderCard(bare)) && /data-glcc-slot="rules"/.test(renderCard(bare)), "a one-line check (no Degree shown, no Target Rows) still carries the notes' slot");
   eq(notesFor(false), { moved: 1, kept: "all" }, "a GM-only roll note never reaches the card of a viewer short of the truth (the stream login)");
   eq(notesFor(true), { moved: 1, kept: "all,gm" }, "the truth keeps a GM-only roll note on the card");
+  /* PF2e grounds a GM-only mark in its light theme (#e8e8ef), under the card's pale type: the card
+     restyles it, and a GM-only note says so in words, in the GM tag, once and only on the GM's note */
+  eq(notesFor(true, { tagged: true }), "all:,gm:glcc-tag=[GLCC.gmOnlyNote]", "a GM-only roll note the truth keeps carries the GM tag, and a note for everyone does not");
+  ok(/li\.chat-message\.glcc-msg \[data-visibility="gm"\]:not\(\.dice-result > \*\) \{\s*background:[^}]*var\(--glcc-ink-3\)/.test(css), "a GM-only mark sits on the card's own ink, never PF2e's light-theme ground");
   /* PF2e resolves `owner` only after the render hook (ChatMessagePF2e#renderHTML calls UserVisibilityPF2e.process
      once super.renderHTML, which fires renderChatMessageHTML, has returned), so the card resolves it first */
   const OWN = [{ name: "self", dataset: { visibility: "owner" } }, { name: "opp", dataset: { visibility: "owner", whose: "opposer" } }, { name: "press", dataset: { visibility: "owner", action: "x" } }];
