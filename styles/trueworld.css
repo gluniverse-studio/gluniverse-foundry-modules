@@ -997,18 +997,6 @@
 .gltw-panel .gltw-armor[data-weight="medium"] { --gltw-tone: var(--gltw-amber); }
 .gltw-panel .gltw-armor[data-weight="heavy"] { --gltw-tone: var(--gltw-steel); }
 
-.gltw-panel .gltw-pc-grid {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 16px;
-}
-.gltw-panel .gltw-pc-trauma { display: flex; flex-direction: column; gap: 7px; }
-.gltw-panel .gltw-pc-trauma .gltw-big { color: var(--gltw-tone); }
-.gltw-panel .gltw-pc-hp { display: flex; flex-direction: column; gap: 7px; min-width: 0; padding-top: 2px; }
-.gltw-panel .gltw-hp-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.gltw-panel .gltw-pc-stats { grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-
 /* Trauma pips: five slabs, the last three are the penalty zone. */
 .gltw-root .gltw-pips { display: inline-flex; align-items: center; gap: 3px; }
 .gltw-root .gltw-pip {
@@ -1056,16 +1044,65 @@
   background: var(--gltw-text);
 }
 
-.gltw-panel .gltw-panel-foot {
+/* The PC strip: three short rows (two with no button). The head carries the
+   title, the reference numbers and the armor identity; the readout carries
+   Trauma (and the GM's −1/+1), the ceiling and a tag for each thing that is
+   on; the actions are the owner's one row of small buttons. A PF2e 8.7 sheet's
+   main tab gives it about 490px. */
+.gltw-root.gltw-pc-panel {
+  gap: 5px;
+  margin: 0 0 8px;
+  padding: 6px 10px 7px;
+}
+.gltw-pc-panel .gltw-pc-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding-top: 10px;
-  border-top: 1px solid var(--gltw-rule);
+  gap: 5px 10px;
+  min-width: 0;
 }
-.gltw-panel .gltw-panel-foot .gltw-btn { height: 24px; padding: 0 9px; font-size: var(--gl-is-t-meta); }
-.gltw-panel .gltw-panel-foot select { height: 24px; font-size: var(--gl-is-t-meta); }
+.gltw-pc-panel .gltw-pc-k {
+  font: 600 var(--gl-is-t-meta)/1 var(--gltw-font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gltw-faint);
+  white-space: nowrap;
+}
+
+.gltw-pc-panel .gltw-pc-head { padding-bottom: 5px; border-bottom: 1px solid var(--gltw-rule); }
+.gltw-pc-panel .gltw-pc-title { letter-spacing: 0.08em; color: var(--gltw-paper); white-space: nowrap; }
+.gltw-pc-panel .gltw-pc-title i { color: var(--gltw-tone); }
+.gltw-pc-panel .gltw-pc-refs {
+  display: inline-flex;
+  gap: 8px;
+  font-size: var(--gl-is-t-meta);
+  color: var(--gltw-faint);
+  white-space: nowrap;
+}
+.gltw-pc-panel .gltw-pc-refs b { font-weight: 700; color: var(--gltw-dim); }
+.gltw-pc-panel .gltw-armor { margin-left: auto; padding: 3px 7px; white-space: nowrap; }
+
+.gltw-pc-panel .gltw-pc-trauma { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.gltw-pc-panel .gltw-pc-trauma > b { font-size: var(--gl-is-t-lead); font-weight: 700; color: var(--gltw-tone); }
+.gltw-pc-panel .gltw-pc-trauma > b small { font-size: var(--gl-is-t-meta); font-weight: 500; color: var(--gltw-faint); }
+/* The ceiling takes the rest of the row and never narrows below its own text:
+   a tag that does not fit beside it wraps under it rather than overlapping. */
+.gltw-pc-panel .gltw-pc-hp {
+  display: flex;
+  flex: 1 1 150px;
+  align-items: center;
+  gap: 6px;
+}
+.gltw-pc-panel .gltw-pc-hp .gltw-hpbar { flex: 1 1 auto; min-width: 40px; height: 5px; }
+.gltw-pc-panel .gltw-pc-hp .gltw-hp b { font-size: var(--gl-is-t-body); }
+.gltw-pc-panel .gltw-pc-hp .gltw-hp small { margin-left: 4px; }
+.gltw-pc-panel .gltw-tag { padding: 2px 6px; }
+
+.gltw-pc-panel .gltw-pc-actions { gap: 4px; }
+.gltw-pc-panel .gltw-pc-actions .gltw-btn { height: 22px; padding: 0 8px; gap: 5px; font-size: var(--gl-is-t-meta); }
+.gltw-pc-panel .gltw-pc-actions select { height: 22px; padding: 0 4px; font-size: var(--gl-is-t-meta); }
+.gltw-pc-panel .gltw-pc-step { gap: 2px; margin-left: 2px; }
+.gltw-pc-panel .gltw-pc-step .gltw-btn { height: 20px; min-width: 26px; padding: 0 5px; font-size: var(--gl-is-t-meta); }
 
 /* NPC / Hazard */
 .gltw-panel .gltw-conv {

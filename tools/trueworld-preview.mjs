@@ -13,8 +13,9 @@
  *     (Encounter twice: a mixed fight and a lone non-Apex solo that raises the
  *     Apex advisory);
  *   • the Threat strip at the top of a combat tracker, one per Threat Band;
- *   • the PC Trauma / Ceiling / Armor strip and the Apex boss's Breakable Parts
- *     strip, on a PF2e parchment sheet and a dark one;
+ *   • the PC Trauma / Ceiling / Armor strip (GM, player and stream-login views)
+ *     and the Apex boss's Breakable Parts strip, on a PF2e parchment sheet and
+ *     a dark one;
  *   • all eleven chat cards at a chat log's 14px, on parchment and a dark log.
  *
  * Serve it — a file:// page does not run its module script:
@@ -64,8 +65,8 @@ const html = `<!doctype html>
   .msg.dark { background: #23242b; color: #ddd; border-color: #3a3c46; }
   .msg header { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 4px; }
   .msg header small { font-weight: 400; opacity: .6; }
-  /* A stand-in for a PF2e actor sheet's main tab: 16px host type. */
-  .sheet { width: 560px; background: #e9e3d2; color: #191813; border: 1px solid #7a6f5a; padding: 10px; font-size: 16px; }
+  /* A stand-in for a PF2e actor sheet's main tab: 16px host type, the 490px a live 8.7 sheet gives the strip. */
+  .sheet { width: 490px; background: #e9e3d2; color: #191813; border: 1px solid #7a6f5a; padding: 10px; font-size: 16px; }
   .sheet.dark { background: #1d1e24; color: #ddd; border-color: #3a3c46; }
   .sheet h1 { margin: 6px 0 0; font: 700 22px Signika, sans-serif; }
   .sheet p { margin: 4px 0 0; font-size: 14px; opacity: .75; }
@@ -213,10 +214,11 @@ if (trackers) {
 
 /* ── Sheet strips ──────────────────────────────────────────────────────── */
 
-function pcPanelModel(p, isGM) {
+// isGM: a GM who sees the truth. canEdit false: the stream login (or a non-owner).
+function pcPanelModel(p, isGM, canEdit = true) {
   const identity = R.armorIdentity(p.armor, p.potency, { hasArmorSpec: false });
   return {
-    actorId: p.id, isGM, canEdit: true, level: p.level, hp: p.hp, trauma: p.trauma, traumaDoomed: p.trauma >= 5 ? 1 : 0,
+    actorId: p.id, isGM, canEdit, level: p.level, hp: p.hp, trauma: p.trauma, traumaDoomed: p.trauma >= 5 ? 1 : 0,
     effectiveDoomed: R.effectiveDoomed(0, p.trauma >= 5 ? 1 : 0), baseMaxHp: p.baseMaxHp, drainedMaxHp: p.drainedMaxHp,
     ceiling: p.ceiling, drained: p.drained, lvt: R.lvt(p.level), halfLvt: R.halfLvt(p.level),
     armorWeight: p.armor, armorPotency: p.potency, identity, overchannelRank: 1,
@@ -246,6 +248,8 @@ if (sheets) {
     sheet(true, V.npcPanelHTML(apexIdle, { t }), "Vexarion the Ash Wyrm", "Creature 12 · Apex, ready to telegraph"),
     sheet(false, V.npcPanelHTML(rawModel, { t }), "Goblin Pyro", "Creature 3 · raw PF2e"),
     sheet(true, V.pcPanelHTML(pcPanelModel(PCS[3], true), { t }), "Valeros", "Fighter 8 · light armor, Trauma 5 + Trauma-Doomed"),
+    sheet(false, V.pcPanelHTML(pcPanelModel(PCS[2], true), { t }), "Kyra", "Champion 7 · heavy armor, Trauma 0 · GM view"),
+    sheet(true, V.pcPanelHTML(pcPanelModel(PCS[2], false, false), { t }), "Kyra", "Champion 7 · heavy armor, Trauma 0 · stream login: a readout, no controls"),
   ].join("");
 }
 
