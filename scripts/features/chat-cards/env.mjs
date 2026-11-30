@@ -220,9 +220,14 @@ export function targetsFor(message, viewer, { linked = null, applied = {}, toolb
     const tbSave = toolbelt?.saves?.[tokenDoc.id] ?? null;
     if (save) {
       const msg = game.messages?.get(save.message);
-      // the summary's outcome (the latest reroll's), and what moved it from the message, but only
-      // from a save this viewer may read as it is (a GM roll or a blind one is not a public row's to tell)
-      const open = !!msg && (viewer.truth || (msg.isContentVisible !== false && !msg.blind));
+      // the summary's outcome (the latest reroll's), and what moved it from the message, but only from
+      // a save this viewer may read as it is: the truth, or a public save, their own, or one whispered
+      // to them as a player. A GM roll whispers to every GM, the stream login too, so being one of its
+      // GMs is not enough, and a blind roll never is.
+      const whisper = Array.isArray(msg?.whisper) ? msg.whisper : [];
+      const asGM = !!game.users?.get(viewer.id)?.isGM; // viewer.isGM is false for the stream login
+      const open = !!msg && (viewer.truth || (!msg.blind
+        && (!whisper.length || msg.author?.id === viewer.id || (!asGM && whisper.includes(viewer.id)))));
       row.save = open ? { ...saveFacts(msg), outcome: save.outcome }
         : { outcome: save.outcome, total: Number.isFinite(msg?.rolls?.[0]?.total) ? msg.rolls[0].total : null };
     } else if (tbSave) {

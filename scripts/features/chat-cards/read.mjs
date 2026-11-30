@@ -142,10 +142,11 @@ function rollLine(check, viewer) {
  * and DC are stored. Without the line, PF2e's `unadjustedOutcome` is taken as stored. The caller shows the steps only beside a Degree
  * this viewer may see, as PF2e's own result line does.
  */
-export function degreeSteps({ outcome, unadjusted = null, total = null, natural = null, dc = null, adjusted = null, label = null, naturalShown = false } = {}) {
+export function degreeSteps({ outcome, unadjusted = null, total = null, natural = null, face = natural, dc = null, adjusted = null, label = null, naturalShown = false } = {}) {
   if (!outcome || !DEGREES[outcome]) return [];
   const known = Number.isFinite(total) && Number.isFinite(dc);
-  const worked = known && Number.isInteger(natural) ? DEGREE_ORDER[3 - degreeOf(total, dc, natural)] : null;
+  // `face` is PF2e's naturalResult (rolls.mjs readCheck): a Mythic Point's fixed 10 has no d20
+  const worked = known && Number.isInteger(face) ? DEGREE_ORDER[3 - degreeOf(total, dc, face)] : null;
   const stored = unadjusted && DEGREES[unadjusted] ? unadjusted : outcome;
   const pre = adjusted === false ? outcome : adjusted === true ? (worked ?? stored) : stored;
   const step = (cause, from, to, extra) => ({ cause, from, to, up: DEGREES[to].rank > DEGREES[from].rank, ...extra });
@@ -173,6 +174,7 @@ export function saveFacts(message) {
     unadjusted: DEGREES[context?.unadjustedOutcome] ? context.unadjustedOutcome : null,
     ...(resultAdjustment(message?.flavor) ?? {}),
     natural: check?.natural ?? null,
+    face: check?.face ?? null,
     dc: Number.isFinite(Number(context?.dc?.value)) ? Number(context.dc.value) : null,
     breakdown: !!check?.breakdown
   };
@@ -389,6 +391,7 @@ export function readCard(message, env = {}) {
       unadjusted: DEGREES[context?.unadjustedOutcome] ? context.unadjustedOutcome : null,
       total: check?.total,
       natural: check?.natural,
+      face: check?.face,
       dc: dc?.value,
       ...resultAdjustment(message?.flavor),
       naturalShown: card.roll?.natural != null
