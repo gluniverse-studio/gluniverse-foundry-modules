@@ -961,6 +961,93 @@ hit points at all, has no raster, texture or cache entry carrying its dying valu
 
 ---
 
+## Trauma (Trueworld)
+
+Trueworld (`features/trueworld/`) gives a player character Trauma, and each
+Trauma takes a tenth of their Hit Points away until it is cleared: they can only
+heal up to a *recoverable ceiling*. Drained lowers the same ceiling. While
+Trueworld is enabled the primary bar of a character shows it; with Trueworld off
+nothing of it is loaded and the bar is exactly what it was. NPCs carry no Trauma.
+
+### The seam
+
+`trauma.mjs` is to Trueworld what `break.mjs` is to the initiative tracker. It
+asks the registry (`Suite.enabled("trueworld")`), loads
+`trueworld/vitality.mjs` with a dynamic `import()` only then, and returns that
+module's reading: `{ seal: { ceil, base, ceiling } | null, tone, penalty, event }`.
+No formula is restated here. `vitality.mjs` reads `derivePcPrep`, which is
+`computeRecoverableCeiling` over the character's Trauma and Drained, and the
+tone and the penalty are Trueworld's own answers (`traumaTone`, the Trauma 3+
+penalty). `seal` is null while Trueworld's Bounded Vitality dial is off (the
+character's Hit Points are then PF2e's) or the primary bar is bound to something
+that is not `attributes.hp`. The world setting `rb.traumaFx` switches the whole
+thing off.
+
+### The scale
+
+Under Trueworld, PF2e's prepared `hp.max` **is** the ceiling, and it moves every
+time a Trauma lands. Read on that, every Trauma would shift the fill with no Hit
+Point lost and replay as a heal. So under a seal the primary bar is read on the
+character's whole maximum instead (`readToken`'s `seal`), which only a level
+changes: 41 of 49 with a ceiling of 44 is a fill to 41, a seam at 44 and a sealed
+span from 44 to 49. The ceiling is the model's own channel
+(`BarAnim#setCeiling`): a length, so it glides once (`TIMING.sealMs`) and never
+springs. A seal arriving or leaving (the readers landing after the first draw,
+the GM's switch, a level) changes the scale and no Hit Point, so it is applied
+silently.
+
+The verdicts stay *Hit Points over what can be recovered*: the ramp, the
+bloodied look and low health all read `uFrac / uCeil`, so a character at their
+ceiling is green and calm however much of the bar is sealed. `BarAnim#span` is
+the ceiling opening to the whole bar as the dying gauge or the flatline takes
+over, since neither is Hit Points.
+
+### The look
+
+The sealed span is not liquid and not trough. It is a plate, lifted from the
+well's ink with a little of the tone in it, **always hatched**, closed by a seam
+at the ceiling in Trueworld's tone for the count (steel with Drained alone,
+amber at Trauma 1 and 2, ember at 3 and 4, red at 5: `ramp.mjs` `SEAL_TONES`).
+The hatch is what tells a sealed span from Hit Points merely lost, with or
+without dividers: the empty well is flat and dark, the seal is ruled. At rest
+the hatch is the suite's quiet steel; from Trauma 3 (the penalty zone) it lights
+in the tone, which is the wounded look. The hatch is the doomed zone's language
+(45°, the same pitch); every line is sized in device pixels. The plate has no
+light of its own, so it never competes with the liquid. Constants: `SEAL` in
+`shader.mjs`; uniforms `uCeil`, `uWound`, `uSealCol`.
+
+### A Severe Blow
+
+A Trauma from a critical hit or a critically failed save (not from dropping to
+0) is a Severe Blow. Trueworld logs each Trauma with its reason, and
+`syncTrauma` fires `BarAnim#strike` once for an event that is newer than the
+last one seen: the first reading only records it, and an Undo (which prunes the
+log back to an older event) fires nothing. The strike is the guard-break
+fracture, from the same shared field, as a moment: it lands at the hit, spreads
+over `breakInMs`, stands `blowHoldMs` and goes out over `blowOutMs`. It never
+sets the guard broken; on a guard already broken the standing fracture shatters
+again in place. It is its own `SHED_ORDER` entry (`blow`) and draws nothing at
+motion "none".
+
+### Who sees it
+
+The ceiling prints a maximum, so it is behind the readout's own gate
+(`sealFor` → `canViewNumbers`), with the ticker's one difference: "on hover"
+reads as "always", because the seal sets the scale the fill is drawn on and a
+bar that rescaled under every pointer could not be read. "Never", the viewer's
+or the GM's, means never, and a viewer who may not read a hostile's numbers has
+none: they are shown the bar on its old scale, Hit Points over what can be
+recovered, with nothing sealed (`writeUniforms`' `k`) and the old maximum
+printed. The fracture is not a number: like the guard break it rides the bar's
+own visibility, and Trueworld posts every Trauma to the whole table anyway.
+
+To see it: `/.preview/bars.html?sheet=trauma` (dividers off, as the table
+plays; `&seg=10` with them, `&liquid=mercury|lava`), or the Trauma rows of the
+full page. The cases are built from a stand-in character through the shipped
+Trueworld readers (`tools/trauma-fixtures.mjs`).
+
+---
+
 ## Permission
 
 **The feature never shows more than `displayBars` already permits.** A GM who

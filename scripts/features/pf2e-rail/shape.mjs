@@ -38,12 +38,16 @@ export function shapeOf(o) {
   if (c.deck?.skills) c.deck.skills = { ...c.deck.skills, query: "" };
   if (c.plinth) {
     if (c.plinth.hero) c.plinth.hero = [0, c.plinth.hero[1]];
-    if (c.plinth.hp) c.plinth.hp = [0, c.plinth.hp[1]];
+    if (c.plinth.hp) c.plinth.hp = [0, ...c.plinth.hp.slice(1)];
     c.plinth.frame = null;
   }
   if (c.vitals) {
     c.vitals.hp = blankMeter(c.vitals.hp);
     c.vitals.sp = blankMeter(c.vitals.sp);
+    /* Trueworld's newest Trauma event draws nothing: momentsOf reads it, and
+       a Severe Blow's beat must land on the rail the Trauma just redrew, not
+       redraw it again. The count, the ceiling and the tone are shape. */
+    if (c.vitals.tw) c.vitals.tw = { ...c.vitals.tw, event: null };
     /* A shield breaking is shape (the press stops being one); its HP and
        its Raise are values. */
     if (c.vitals.shield) c.vitals.shield = { ...c.vitals.shield, hp: 0, raised: false };

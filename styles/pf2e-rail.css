@@ -51,6 +51,7 @@
   --gph-steel: var(--gl-is-steel);
   --gph-on-slab: var(--gl-is-on-slab);
   --gph-amber: var(--gl-is-amber);
+  --gph-ember: var(--gl-is-ember);
   --gph-red: var(--gl-is-red);
   --gph-green: var(--gl-is-green);
   --gph-info: var(--gl-is-info);
@@ -376,7 +377,7 @@
 .gph-bar { position: relative; display: block; height: 8px; background: var(--gph-ink-0); box-shadow: inset 0 0 0 1px var(--gph-line); overflow: hidden; }
 .gph-fill { position: absolute; inset: 1px auto 1px 1px; width: calc((100% - 2px) * var(--gph-v)); background: var(--gph-paper);
   transition: --gph-v var(--gl-d-swift) var(--gl-ease), background var(--gl-d-quick) var(--gl-ease); }
-.gph-half { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--gph-ink-0); opacity: 0.85; }
+.gph-half { position: absolute; left: calc(50% * var(--gph-cap, 1)); top: 0; bottom: 0; width: 1px; background: var(--gph-ink-0); opacity: 0.85; }
 /* The chip trail: the length just lost stays lit in red for a beat, then
    drains after the fill. A heal has no trail; the fill sweeps up instead. */
 .gph-chip { position: absolute; inset: 1px auto 1px 1px; width: calc((100% - 2px) * var(--gph-was)); background: var(--gph-red);
@@ -394,6 +395,71 @@
 .gph-meter.is-small .gph-fill { background: var(--gph-dim); }
 .gph-mk { grid-column: 1; grid-row: 1; font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.04em; color: var(--gph-faint); }
 .gph-ms { grid-column: 3; grid-row: 1; font-family: var(--gph-num); font-size: var(--gl-is-t-meta); color: var(--gph-dim); font-variant-numeric: tabular-nums; }
+
+/* ══ TRAUMA (Trueworld) ═══════════════════════════════════════════
+   Drawn only while Trueworld is on. The span of the bar the character cannot
+   recover is sealed: a plate, always hatched (that hatch is what tells it
+   from Hit Points merely lost), closed by a seam in Trueworld's tone for the
+   count. From the penalty zone on the hatch lights in that tone. Drained's
+   own share is hatched in info. The fill never reaches the seam, and the
+   half tick is half of what can be recovered. Under it, the row: the five
+   pips sheared on the cut, the penalty zone set apart, and what Hit Points
+   recover to. */
+:is(.gph-meter, .gph-tw, .gph-twtag)[data-tone] { --gph-tone: var(--gph-steel); }
+:is(.gph-meter, .gph-tw, .gph-twtag)[data-tone="amber"] { --gph-tone: var(--gph-amber); }
+:is(.gph-meter, .gph-tw, .gph-twtag)[data-tone="ember"] { --gph-tone: var(--gph-ember); }
+:is(.gph-meter, .gph-tw, .gph-twtag)[data-tone="red"] { --gph-tone: var(--gph-red); }
+.gph-seal, .gph-sealdr { position: absolute; inset: 1px 1px 1px auto; width: calc((100% - 2px) * (1 - var(--gph-cap, 1)));
+  background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--gph-steel) 62%, transparent) 0 1px, transparent 1px 4px), color-mix(in srgb, var(--gph-tone) 16%, var(--gph-ink-4)); }
+.gph-meter[data-wound] .gph-seal { background: repeating-linear-gradient(115deg, var(--gph-tone) 0 1px, transparent 1px 4px), color-mix(in srgb, var(--gph-tone) 22%, var(--gph-ink-2)); }
+.gph-sealdr { width: calc((100% - 2px) * (1 - var(--gph-drn, 1)));
+  background: repeating-linear-gradient(115deg, var(--gph-info) 0 1px, transparent 1px 4px), color-mix(in srgb, var(--gph-info) 18%, var(--gph-ink-3)); }
+.gph-ceil { position: absolute; top: 0; bottom: 0; left: calc(1px + (100% - 2px) * var(--gph-cap, 1)); width: 2px; margin-left: -1px; background: var(--gph-tone); }
+/* A Trauma lands (moments.mjs): the span the ceiling just closed over stands
+   lit in the tone for a beat, then gives way to the plate under it. */
+.gph-sealnew { position: absolute; top: 1px; bottom: 1px; left: calc(1px + (100% - 2px) * var(--gph-cap, 1)); opacity: 0; background: var(--gph-tone);
+  width: calc((100% - 2px) * (var(--gph-capwas, var(--gph-cap, 1)) - var(--gph-cap, 1))); }
+.gph-meter.is-sealing .gph-sealnew { animation: gph-tw-shut var(--gl-d-reveal) var(--gl-ease) both; }
+@keyframes gph-tw-shut { 0%, 30% { opacity: 1; } 100% { opacity: 0; } }
+
+.gph-tw { position: relative; display: flex; align-items: center; gap: 5px; height: 12px; min-width: 0; white-space: nowrap; font-size: var(--gl-is-t-meta); line-height: 1; }
+.gph-twk { font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gph-faint); }
+/* A track that is full and still counting has no room for its name: the
+   pips and the count past them say it, and the tooltip says the rest. */
+.gph-tw:has(.gph-twd) .gph-twk { display: none; }
+.gph-tw[data-wound] .gph-twk { color: var(--gph-tone); }
+.gph-twp { display: inline-flex; align-items: center; gap: 2px; padding: 0 2px; }
+.gph-twp i { width: 7px; height: 8px; transform: skewX(-25deg); box-shadow: inset 0 0 0 1px var(--gph-line-2); }
+.gph-twp i.z { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gph-ember) 50%, var(--gph-line-2)); }
+.gph-twp i:not(.z) + i.z { margin-left: 3px; }
+.gph-twp i.on { background: var(--gph-tone); box-shadow: none; }
+.gph-twd { font-family: var(--gph-num); font-weight: 600; color: var(--gph-red); font-variant-numeric: tabular-nums; }
+.gph-twh { margin-left: auto; font-weight: 600; color: var(--gph-dim); font-variant-numeric: tabular-nums; }
+/* With Stamina on the plate there is no row to spare: the pips ride the
+   numeral's own line, and what Hit Points recover to stays on the bar and in
+   the tooltip. */
+.gph-life:has([data-meter="sp"]) { position: relative; }
+.gph-life:has([data-meter="sp"]) .gph-tw { position: absolute; right: 0; top: 4px; }
+.gph-life:has([data-meter="sp"]) .gph-tw :is(.gph-twk, .gph-twh) { display: none; }
+/* The moment. A pip that lit burns in, and a tag stands beside the numeral
+   for a beat, ink on a slab cut on the rail's angle: Trauma in its tone, a
+   Severe Blow in paper. It stands on the numeral's line so the row and the
+   bar under it are seen changing. A Severe Blow also sends one cut across the
+   plate. */
+.gph-twp i.is-new { animation: gph-tw-pip var(--gl-d-reveal) var(--gl-ease) both; animation-delay: calc(var(--k, 0) * var(--gl-d-flash)); }
+@keyframes gph-tw-pip { 0% { scale: 0.3; } 30% { scale: 2.1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--gph-tone) 45%, transparent); } 100% { scale: 1; } }
+.gph-mn .gph-twtag { position: absolute; right: 0; top: 0; z-index: 1; display: flex; align-items: center; height: 18px; margin: 0; padding: 0 8px 0 14px; pointer-events: none;
+  font-family: var(--gph-font); font-size: var(--gl-is-t-meta); font-style: normal; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gph-on-slab); background: var(--gph-tone);
+  animation: gph-tw-tag calc(var(--gl-d-slow) * 2) var(--gl-ease) both; }
+.gph-mn .gph-twtag.is-severe { background: var(--gph-text); }
+@keyframes gph-tw-tag {
+  0% { clip-path: polygon(100% 0, 100% 0, 100% 100%, 100% 100%); }
+  12%, 84% { clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); }
+  100% { clip-path: polygon(8px 0, 8px 0, 0 100%, 0 100%); } }
+.gph-vitals.is-severe::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background: linear-gradient(115deg, transparent 46%, color-mix(in srgb, var(--gph-text) 85%, transparent) 46% 50%, transparent 50%) 0 0 / 300% 100% no-repeat;
+  animation: gph-tw-cut var(--gl-d-glide) var(--gl-ease) both; }
+@keyframes gph-tw-cut { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
 
 /* ══ VITALS ═══════════════════════════════════════════════════════ */
 /* Every plate stands on the rail's four rows: 24px presses, 2px apart, 5px

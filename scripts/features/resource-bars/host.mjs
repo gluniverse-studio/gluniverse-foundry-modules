@@ -29,13 +29,14 @@
 
 import { SUITE_ID } from "../../core/const.mjs";
 import { DEFAULT_LIQUID, fragmentShader, READOUT_INSET, READOUT_RUN, TICKER_BAND, VERTEX_SHADER } from "./shader.mjs";
-import { rampUniform, hexToFloat3, TEMP_COLOR, SHIELD_COLOR, RAIL_COLOR, BREAK_AMBER, BREAK_HOT, DYING_COLOR, DYING_HOT, DEAD_STEEL, READOUT_INK } from "./ramp.mjs";
+import { rampUniform, hexToFloat3, TEMP_COLOR, SHIELD_COLOR, RAIL_COLOR, BREAK_AMBER, BREAK_HOT, DYING_COLOR, DYING_HOT, DEAD_STEEL, READOUT_INK, SEAL_TONES } from "./ramp.mjs";
 import { BarAnim, POPUP_LIFT, POPUP_RISE, RevealAnim, SHED_ORDER, TICKER_FULL } from "./anim.mjs";
 import { DIVIDER, FLAGS, LAYOUT, ROLE, SEGMENTS } from "./constants.mjs";
 import { readDead, readDying, readToken, sameReading } from "./data.mjs";
 import { acquireStrip, deadParts, onStripsChanged, releaseStrip, resetStrips, stripKey, tickerParts } from "./ticker.mjs";
 import { canViewBars, canViewNumbers } from "./visibility.mjs";
 import { isBroken } from "./break.mjs";
+import { isSevereBlow, readTrauma } from "./trauma.mjs";
 import { getAtlas, resetAtlas, runGeometry, TEXT_VERTEX_SHADER, TEXT_FRAGMENT_SHADER } from "./atlas.mjs";
 import { createBloomFilter } from "../../core/bloom.mjs";
 import { Budget } from "../../core/budget.mjs";
@@ -84,6 +85,9 @@ const HIT_INK = hexToFloat3(READOUT_INK.hit);
 const HEAL_INK = hexToFloat3(READOUT_INK.heal);
 const EDGE_INK = hexToFloat3(READOUT_INK.edge);
 
+/** The sealed span's tones as floats, by Trueworld's word for the Trauma count. */
+const SEAL_INK = Object.freeze(Object.fromEntries(Object.entries(SEAL_TONES).map(([k, v]) => [k, hexToFloat3(v)])));
+
 /**
  * A stable per-token seed for the guard-break fracture, in the 0..100 range the
  * initiative tracker seeds its own crack meshes in.
@@ -120,6 +124,9 @@ function makeBarMesh(role, opts) {
     uTemp: 0, uCracked: 0, uSeg: opts.segments, uSegW: opts.segW ?? 0,
     uRole: role, uFade: 1,
     uBreak: 0, uBreakT: 0, uBreakX: 1, uBreakFlow: 1, uSeed: opts.seed,
+    /* Trueworld's ceiling: 1 and 0 on every bar that has none. */
+    uCeil: 1, uWound: 0,
+    uSealCol: new Float32Array(SEAL_INK.steel),
     uHit: 0, uHitX: 1, uHeal: 0, uSpark: 0, uChip: 0, uWave: 0, uWaveX: 1,
     uFlow: 1, uSurge: 0,
     uDying: 0, uDyingT: 0, uDyingSlots: 0, uDyingDead: 0, uDyingLevel: 0, uDyingPulse: 0,
@@ -158,6 +165,12 @@ class BarEntry {
     this.textMesh = null;
     this.popupMesh = null;
     this.reading = null;
+    /* Trueworld's Trauma for this token (trauma.mjs), or null; and the newest
+       Trauma event this entry has seen, null until the first reading that had
+       Trueworld behind it, so a scene loading never replays an old Severe Blow. */
+    this.trauma = null;
+    this.eventAt = null;
+    this.eventId = null;
     this.lastNumber = "";
     this.popupText = null;
     /** Per-row geometry, in world pixels: { w, h, y }. Fixed by the layout. */
@@ -217,11 +230,20 @@ class BarEntry {
    * with the fade-in would read as the hit happening now.
    */
   read(opts, { silent = false } = {}) {
-    const next = readToken(this.token, opts);
+    /* Trueworld's Trauma first: under its seal the primary bar is read on the
+       character's whole maximum, so a Trauma landing moves the ceiling and not
+       the fill (trauma.mjs, data.mjs). */
+    const trauma = opts.traumaFx ? readTrauma(this.token) : null;
+    const next = readToken(this.token, { ...opts, seal: trauma?.seal ?? null });
     if (!next) { this.reading = null; return; }
     const first = !this.reading;
     const changed = !sameReading(this.reading, next);
     this.reading = next;
+    /* The scale itself moved: a seal arriving (Trueworld's module landing after
+       the first draw, the GM's switch), leaving, or a new whole maximum. No hit
+       point changed, so nothing is replayed as a hit or a heal. */
+    const rescaled = (this.trauma?.seal?.base ?? 0) !== (trauma?.seal?.base ?? 0);
+    if (rescaled) silent = true;
 
     if (changed) {
       const set = (role, bar, max) => {
@@ -244,6 +266,41 @@ class BarEntry {
     /* Dying rides the same road for the same reason: it arrives as a condition
        item with no hit points moving. */
     this.syncDying(opts, { silent: first || silent });
+    /* So does Trauma: a flag on the actor, and a ceiling that moves with no hit
+       point moving when the GM adds one by hand. */
+    this.syncTrauma(trauma, { silent: first || silent });
+  }
+
+  /**
+   * Trueworld's Trauma (`tr`, trauma.mjs's reading or null), onto the primary
+   * bar's model: the recoverable ceiling, the wound hatch at Trauma 3 and over,
+   * and a Severe Blow's fracture, fired once. It writes only the model. Who may
+   * see the seal is decided where it is drawn (writeUniforms, `sealFor`): it
+   * prints a maximum, so it is behind the readout's own gate.
+   *
+   * A Severe Blow is Trueworld's newest Trauma event when its reason says so.
+   * The first reading only records it; after that an event fires when it is
+   * newer than the last one seen, so an Undo (which prunes the log back to an
+   * older event) fires nothing.
+   */
+  syncTrauma(tr, { silent = false } = {}) {
+    const bar = this.reading?.hero;
+    if (!bar) return;
+    const a = this.animFor("hero", bar.frac);
+    a.motionScale = this.host.motionScale;
+    this.trauma = tr;
+    a.setCeiling(tr?.seal ? tr.seal.ceil : 1, { wounded: !!tr?.seal && tr.penalty, silent });
+    if (!tr) return;
+    const ev = tr.event;
+    if (this.eventAt === null) {
+      this.eventAt = ev?.at ?? 0;
+      this.eventId = ev?.id ?? null;
+      return;
+    }
+    if (!ev || !(ev.at > this.eventAt) || ev.id === this.eventId) return;
+    this.eventAt = ev.at;
+    this.eventId = ev.id;
+    if (!silent && isSevereBlow(ev)) a.strike({ at: a.frac });
   }
 
   /**
@@ -583,6 +640,7 @@ class BarHost {
       pf2eLayers: this.opts.pf2eLayers,
       breakFx: this.opts.breakFx,
       dyingFx: this.opts.dyingFx,
+      traumaFx: this.opts.traumaFx,
     }, { silent: !entry.vis.shown });
     /* A token with no readable bar still keeps its entry when it can show a
        name — a light, a marker or a loot pile gets `── NAME ──` in the slot. */
@@ -1090,22 +1148,36 @@ class BarHost {
       const a = entry.anims[role];
       const u = mesh.shader.uniforms;
 
-      u.uSeg = role === "hero" ? this.segmentsFor(r.hero) : 0;
+      /* Trueworld's ceiling, on the primary bar. Under a seal the reading and
+         the model are on the character's whole maximum (data.mjs), and the span
+         past the ceiling is drawn sealed — for a viewer who may read the bar's
+         numbers (sealFor). A viewer who may not is shown the bar as it was, hit
+         points over what can be recovered: `k` stretches every length back onto
+         that scale and no seal is drawn. With no seal at all k is 1. */
+      const sealed = role === "hero" && a ? entry.trauma?.seal ?? null : null;
+      const seal = sealed ? this.sealFor(entry) : null;
+      const k = sealed && !seal ? 1 / Math.max(a.span, 1e-4) : 1;
+      const on = (v) => (k === 1 ? v : Math.min(1, v * k));
+      u.uCeil = seal ? a.span : 1;
+      u.uWound = seal ? a.wound * (1 - Math.max(a.dying, a.dead)) : 0;
+      if (seal) u.uSealCol.set(SEAL_INK[entry.trauma.tone] ?? SEAL_INK.steel);
+
+      u.uSeg = role === "hero" ? this.segmentsFor(sealed && !seal ? { max: sealed.ceiling } : r.hero) : 0;
       u.uSegW = this.dividerWidth() / base.h;
       u.uFade = entry.vis.fade;
       u.uTime = a ? a.time + entry.seed : 0;
-      u.uFrac = a ? a.frac : bar.frac;
-      u.uGhost = a && this.allows("ghost") ? a.ghost : u.uFrac;
+      u.uFrac = on(a ? a.frac : bar.frac);
+      u.uGhost = a && this.allows("ghost") ? on(a.ghost) : u.uFrac;
       u.uBloom = a && this.allows("bloom") ? a.bloom : 0;
       u.uFlash = a ? a.flash : 0;
       u.uLow = role === "hero" ? (a ? a.low : Math.max(0, (this.opts.lowAt - bar.frac) / this.opts.lowAt)) : 0;
       u.uHit = a && this.allows("ring") ? a.hit : 0;
-      u.uHitX = a ? a.hitX : bar.frac;
+      u.uHitX = on(a ? a.hitX : bar.frac);
       u.uHeal = a ? a.heal : 0;
       u.uSpark = a && this.allows("sparks") ? a.hit : 0;
       u.uChip = a && this.allows("ghost") ? a.chip : 0;
       u.uWave = a && this.allows("wave") ? a.wave : 0;
-      u.uWaveX = a ? a.waveX : u.uFrac;
+      u.uWaveX = a ? on(a.waveX) : u.uFrac;
       /* The liquid rides the primary bar only; the rails keep a flat plate and
          get hard zeros. Each part of its motion is its own shed entry: the
          animated layer, and the surge through it after a change. The surge is
@@ -1116,7 +1188,7 @@ class BarHost {
       u.uSurge = liquid && a && this.allows("surge") ? clamp(a.surge, -1, 1) : 0;
       /* Temp HP is measured against hit points, which neither the dying gauge nor
          the flatline is showing. */
-      u.uTemp = role === "hero" && !a?.dyingOn && !a?.deadOn ? r.temp : 0;
+      u.uTemp = role === "hero" && !a?.dyingOn && !a?.deadOn ? on(r.temp) : 0;
       u.uCracked = role === "shield" ? (r.shield?.broken ? 1 : 0) : 0;
 
       /* The fracture rides the primary bar and nothing else, so the rails get a
@@ -1131,9 +1203,12 @@ class BarHost {
       /* Dying and death outrank a broken guard on the bar, as they do on the
          token: the seams give way as the orchid or the flatline takes over, and
          come back if both clear while the guard is still broken. */
-      u.uBreak = brk ? brk.broken * (1 - Math.max(brk.dying, brk.dead)) : 0;
+      /* A Severe Blow (Trueworld) is the same fracture, fired once: the stronger
+         of the two is drawn. It is a moment, so the shed gives it up whole. */
+      const blow = brk && this.allows("blow") ? brk.blow : 0;
+      u.uBreak = brk ? Math.max(brk.broken, blow) * (1 - Math.max(brk.dying, brk.dead)) : 0;
       u.uBreakT = brk ? brk.breakT : 0;
-      u.uBreakX = brk ? brk.breakX : 0;
+      u.uBreakX = brk ? on(brk.breakX) : 0;
       u.uBreakFlow = brk && flowing ? 1 : 0;
 
       /* The ticker and the flatline, on the primary bar and nothing else — the
@@ -1160,6 +1235,25 @@ class BarHost {
     }
 
     this.writeNumbers(entry, r);
+  }
+
+  /**
+   * What Trueworld seals on this entry's primary bar, for this client: the
+   * reading's `seal`, or null.
+   *
+   * The readout's own gate, with the ticker's one difference: "on hover" reads
+   * as "always". The seal sets the scale the fill is drawn on, so a bar that
+   * rescaled itself under every passing pointer would be a bar nobody could
+   * read; and it reveals nothing a hover would not, because hover mode already
+   * shows any viewer who can see the bar its numbers. "Never", the viewer's or
+   * the GM's, still means never: that viewer sees the bar as it was, hit points
+   * over what can be recovered, with nothing sealed (writeUniforms' `k`).
+   */
+  sealFor(entry) {
+    const seal = entry.trauma?.seal;
+    if (!seal) return null;
+    const mode = this.opts.numbers === "never" ? "never" : "always";
+    return canViewNumbers(entry.token, mode) ? seal : null;
   }
 
   /**
@@ -1308,9 +1402,15 @@ class BarHost {
        draws (writeWords), and this fades out under them; what it prints on the
        way out and back in is the hit points underneath, which the model snaps
        rather than counting a gauge fraction across (readout). */
-    const { value, max: shownMax } = a
+    const { value, max: whole } = a
       ? a.readout(r.hero.max)
       : { value: Math.round(r.hero.frac * r.hero.max), max: r.hero.max };
+    /* Under Trueworld's seal the reading is on the character's whole maximum,
+       and that is the maximum printed beside the sealed span. A viewer the seal
+       is not drawn for is printed the maximum they were always shown: what can
+       be recovered. */
+    const sealed = entry.trauma?.seal;
+    const shownMax = sealed && !this.sealFor(entry) ? sealed.ceiling : whole;
     const label = value + "/" + shownMax;
 
     /* Cached against everything that shapes the run, not only its text. Size

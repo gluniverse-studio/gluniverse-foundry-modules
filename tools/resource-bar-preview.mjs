@@ -42,7 +42,37 @@ const arg = (name) => process.argv.find((a) => a.startsWith("--" + name + "="))?
 const {
   FRAGMENT_SHADERS, LIQUIDS, DEFAULT_LIQUID, PREVIEW_VERTEX_SHADER, READOUT_INSET, READOUT_RUN, TICKER_BAND, UNIFORMS,
 } = await import(new URL("scripts/features/resource-bars/shader.mjs", ROOT).href);
-const { rampUniform, TEMP_COLOR, SHIELD_COLOR, RAIL_COLOR, BREAK_AMBER, BREAK_HOT, DYING_COLOR, DYING_HOT, DEAD_STEEL, READOUT_INK, hexToFloat3 } = await import(new URL("scripts/features/resource-bars/ramp.mjs", ROOT).href);
+const { rampUniform, TEMP_COLOR, SHIELD_COLOR, RAIL_COLOR, BREAK_AMBER, BREAK_HOT, DYING_COLOR, DYING_HOT, DEAD_STEEL, READOUT_INK, SEAL_TONES, hexToFloat3 } = await import(new URL("scripts/features/resource-bars/ramp.mjs", ROOT).href);
+/* Trueworld's Trauma, read through the shipped seam on stand-in characters: the
+   page is handed numbers and restates no rule. */
+const { traumaCase } = await import(new URL("tools/trauma-fixtures.mjs", ROOT).href);
+const traumaRow = (title, sub, spec) => {
+  const { v, hp } = traumaCase(spec);
+  return { title, sub: sub(v, hp), hp, base: v.base, ceiling: v.ceiling, tone: v.tone, penalty: v.penalty };
+};
+const said = (v, hp) => hp + "/" + v.base + " · heals to " + v.ceiling;
+const TRAUMA_PLAN = {
+  cases: {
+    t0: traumaRow("Trauma 0", (v, hp) => hp + "/" + v.base + " · nothing sealed", {}),
+    t1: traumaRow("Trauma 1", said, { trauma: 1, hp: 41 }),
+    t2: traumaRow("Trauma 2", said, { trauma: 2, hp: 33 }),
+    t3: traumaRow("Trauma 3", (v, hp) => said(v, hp) + " · hatched", { trauma: 3, hp: 30 }),
+    t4: traumaRow("Trauma 4", said, { trauma: 4 }),
+    t5: traumaRow("Trauma 5", said, { trauma: 5 }),
+    drained: traumaRow("Drained 2", (v, hp) => said(v, hp) + " · steel seam", { drained: 2, hp: 40 }),
+    both: traumaRow("Trauma 2, Drained 1", said, { trauma: 2, drained: 1, hp: 30 }),
+    low: traumaRow("Trauma 3, low", (v, hp) => said(v, hp) + " · a quarter of the ceiling", { trauma: 3, hp: 6 }),
+    down: traumaRow("Down at Trauma 3", said, { trauma: 3, hp: 0 }),
+    blowFrom: traumaRow("Before the blow", said, { trauma: 1 }),
+    blowTo: traumaRow("Severe Blow", (v, hp) => "a critical hit: " + said(v, hp), { trauma: 2, hp: 26 }),
+  },
+  /* The live bar: a 160 HP character at each Trauma. */
+  liveBase: 160,
+  live: [0, 1, 2, 3, 4, 5].map((trauma) => {
+    const { v } = traumaCase({ trauma });
+    return { base: 160, ceiling: Math.round((160 * v.ceiling) / v.base), tone: v.tone, penalty: v.penalty };
+  }),
+};
 /* The bloom Foundry actually runs. The preview used to carry its own, gentler
    numbers (threshold 1.05, knee 0.55 on an unclamped float buffer), which
    flattered exactly the near-white peaks that bloom hardest on the table. */
@@ -137,6 +167,8 @@ function page(animImport, root) {
     "/*__DYING_COL__*/": JSON.stringify(hexToFloat3(DYING_COLOR)),
     "/*__DYING_HOT__*/": JSON.stringify(hexToFloat3(DYING_HOT)),
     "/*__DEAD_STEEL__*/": JSON.stringify(hexToFloat3(DEAD_STEEL)),
+    "/*__SEAL_TONES__*/": JSON.stringify(Object.fromEntries(Object.entries(SEAL_TONES).map(([k, v]) => [k, hexToFloat3(v)]))),
+    "/*__TRAUMA_PLAN__*/": JSON.stringify(TRAUMA_PLAN),
     /* ramp.mjs's READOUT_INK, as the floats host.mjs hands the text shader. */
     "/*__READOUT_INK__*/": JSON.stringify(Object.fromEntries(Object.entries(READOUT_INK).map(([k, v]) => [k, hexToFloat3(v)]))),
     /* The ticker's band, for the offset host.mjs's writeWords computes from it. */

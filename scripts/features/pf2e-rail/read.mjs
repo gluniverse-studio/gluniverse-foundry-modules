@@ -164,7 +164,12 @@ export function plinthOf(actor, ctx) {
     if (actor.type === "character" && hero) p.hero = [num(hero.value, 0), num(hero.max, 3)];
     if (ctx.turn?.mine) p.turn = true;
   } else p.fold = true;
-  if (hp && num(hp.max)) p.hp = [num(hp.value, 0), num(hp.max)];
+  if (hp && num(hp.max)) {
+    /* under Trueworld's ceiling the numeral is over the whole maximum, as on
+       the vitals plate, and "low" is still read against what can be recovered */
+    const seal = sealOf(actor, ctx);
+    p.hp = seal ? [num(hp.value, 0), seal.base, seal.ceiling] : [num(hp.value, 0), num(hp.max)];
+  }
   const conds = condsOf(actor);
   if (conds.length) p.conds = conds;
   if (dead) p.dead = true;
@@ -208,19 +213,52 @@ export function shieldOf(actor) {
   };
 }
 
+/**
+ * Trueworld's ceiling on a character's Hit Points, or null. `ctx.trauma` is
+ * the host's reading (trauma.mjs); its `base` and `ceiling` exist only while
+ * Trueworld sets the character's Hit Points. PF2e's prepared maximum is then
+ * the ceiling itself, so the meter is drawn on the whole maximum instead and
+ * the span past the ceiling is drawn sealed.
+ */
+const sealOf = (actor, ctx) => {
+  const tw = actor?.type === "character" ? ctx?.trauma : null;
+  return tw && num(tw.base) > 0 && num(tw.ceiling) != null ? { base: num(tw.base), ceiling: Math.min(num(tw.ceiling), num(tw.base)), drainedMax: Math.min(num(tw.drainedMax, tw.base), num(tw.base)) } : null;
+};
+
+/**
+ * The Trauma row of the vitals plate: the pips, the tone, and (under a ceiling
+ * that has closed in) what Hit Points recover to. `event` is the newest logged
+ * Trauma; it draws nothing and only `momentsOf` reads it.
+ */
+export function traumaRowOf(actor, ctx) {
+  const tw = actor?.type === "character" ? ctx?.trauma : null;
+  if (!tw) return undefined;
+  const n = Math.max(0, num(tw.trauma, 0));
+  const seal = sealOf(actor, ctx);
+  const closed = seal && seal.ceiling < seal.base;
+  return {
+    trauma: n, pips: list(tw.track).map((p, i) => ({ on: i < n, ...(p.zone ? { zone: true } : {}) })), tone: tw.tone ?? "steel",
+    ...(tw.penalty ? { penalty: true } : {}), ...(num(tw.doomed, 0) > 0 ? { doomed: num(tw.doomed) } : {}),
+    ...(closed ? { heals: seal.ceiling, base: seal.base, ...(seal.drainedMax < seal.base ? { drained: { n: num(tw.drained, 0), at: seal.drainedMax } } : {}) } : {}),
+    event: tw.event ? { id: String(tw.event.id), at: num(tw.event.at, 0), severe: !!tw.event.severe } : null,
+  };
+}
+
 export function vitalsOf(actor, ctx) {
   const hp = actor.system?.attributes?.hp ?? {};
+  const seal = sealOf(actor, ctx);
   const v = {
     ac: num(actor.armorClass?.value ?? actor.system?.attributes?.ac?.value, 10),
-    hp: { value: num(hp.value, 0), max: num(hp.max, 0), temp: num(hp.temp, 0) },
+    hp: { value: num(hp.value, 0), max: seal ? seal.base : num(hp.max, 0), temp: num(hp.temp, 0), ...(seal ? { cap: seal.ceiling } : {}) },
     ...checkMods(actor),
   };
+  const tw = traumaRowOf(actor, ctx);
   if (ctx.stamina && hp.sp && num(hp.sp.max)) v.sp = { value: num(hp.sp.value, 0), max: num(hp.sp.max) };
   const classDC = num(actor.classDC?.dc?.value ?? actor.system?.attributes?.classDC?.value);
   if (actor.type === "character" && classDC != null) v.classDC = classDC;
   const shield = shieldOf(actor);
   if (shield) v.shield = shield;
-  return { ac: v.ac, hp: v.hp, ...(v.sp ? { sp: v.sp } : {}), ...(v.classDC != null ? { classDC: v.classDC } : {}), perception: v.perception, saves: v.saves, ...(v.shield ? { shield: v.shield } : {}) };
+  return { ac: v.ac, hp: v.hp, ...(tw ? { tw } : {}), ...(v.sp ? { sp: v.sp } : {}), ...(v.classDC != null ? { classDC: v.classDC } : {}), perception: v.perception, saves: v.saves, ...(v.shield ? { shield: v.shield } : {}) };
 }
 
 /* ── strikes ────────────────────────────────────────────────────── */
@@ -604,7 +642,8 @@ export function readPlayer(ctx) {
   };
   const tab = ctx.tab && (ctx.tab !== "spells" || spells) ? ctx.tab : spells ? "spells" : "actions";
   const { skills, lores } = skillsOf(actor);
-  const sk = { skills, ...(lores.length ? { lores } : {}), target: targetOf(ctx.target, ctx), pins: [...(ctx.pins ?? [])] };
+  /* Trueworld's Treat Wounds (its DC and healing by rank), where its PC rules are on */
+  const sk = { skills, ...(lores.length ? { lores } : {}), target: targetOf(ctx.target, ctx), pins: [...(ctx.pins ?? [])], ...(ctx.treat && !slim ? { treat: ctx.treat } : {}) };
   const model = {
     role: "player", mode: ctx.mode,
     ...(slim ? { slim: true } : {}),

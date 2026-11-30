@@ -251,6 +251,55 @@ function companion(art, o = {}) {
   };
 }
 
+/* ── Trueworld: Valeros carrying Trauma ───────────────────────────────
+   What trueworld/vitality.mjs reads for the stand-in of
+   tools/trauma-fixtures.mjs (a level 5 fighter whose whole maximum is 49), in
+   the shape the host hands the reader (trauma.mjs traumaOf). `spec` is that
+   stand-in's recipe: pf2e-rail-check rebuilds every row through the shipped
+   Trueworld readers and holds this table to them, so no number here can drift
+   from Trueworld's rules. `hp` is the Hit Points the case stands at. */
+const TW_TRACK = [false, false, true, true, true].map((zone) => ({ zone }));
+const twReading = (o = {}) => ({ trauma: 0, doomed: 0, drained: 0, tone: "steel", penalty: false, track: TW_TRACK, base: 49, drainedMax: 49, ceiling: 49, event: null, ...o });
+export const TRAUMA_CASES = {
+  t0: { spec: {}, hp: 49, reading: twReading() },
+  t1: { spec: { trauma: 1, hp: 41 }, hp: 41, reading: twReading({ trauma: 1, tone: "amber", ceiling: 44 }) },
+  t2: { spec: { trauma: 2, hp: 33 }, hp: 33, reading: twReading({ trauma: 2, tone: "amber", ceiling: 39 }) },
+  t3: { spec: { trauma: 3, hp: 30 }, hp: 30, reading: twReading({ trauma: 3, tone: "ember", penalty: true, ceiling: 34 }) },
+  t4: { spec: { trauma: 4 }, hp: 29, reading: twReading({ trauma: 4, tone: "ember", penalty: true, ceiling: 29 }) },
+  t5: { spec: { trauma: 5, traumaDoomed: 1 }, hp: 24, reading: twReading({ trauma: 5, doomed: 1, tone: "red", penalty: true, ceiling: 24 }) },
+  drained: { spec: { drained: 2, hp: 40 }, hp: 40, reading: twReading({ drained: 2, drainedMax: 45, ceiling: 45 }) },
+  both: { spec: { trauma: 2, drained: 1, hp: 30 }, hp: 30, reading: twReading({ trauma: 2, drained: 1, tone: "amber", drainedMax: 47, ceiling: 37 }) },
+  /* a Severe Blow: a critical hit took Valeros from Trauma 1 to 2 */
+  blow: { spec: { trauma: 2, hp: 26, events: [{ id: "e1", reason: "severeBlow", at: 1000 }] }, hp: 26, reading: twReading({ trauma: 2, tone: "amber", ceiling: 39, event: { id: "e1", at: 1000, severe: true } }) },
+};
+/* Trueworld's Treat Wounds by proficiency rank, as trauma.mjs treatOf hands it. */
+export const TREAT_ROWS = [null, { dc: 14, formula: "2d6", critical: "4d6" }, { dc: 18, formula: "2d6+6", critical: "4d6+6" }, { dc: 22, formula: "3d6+12", critical: "6d6+12" }, { dc: 26, formula: "4d6+20", critical: "8d6+20" }];
+const twPips = (n) => TW_TRACK.map((p, i) => ({ on: i < n, ...(p.zone ? { zone: true } : {}) }));
+
+/* Trauma 2 and Drained 1: the ceiling has closed in twice over, and each
+   share is drawn. Exploring, where Treat Wounds is offered. */
+function trauma(art, o = {}) {
+  const m = martial(art);
+  m.mode = "exploration";
+  m.turnbar = { mode: "exploration", activities: EXPLORE };
+  m.plinth = { ...m.plinth, turn: false, hp: [30, 49, 37], conds: [{ slug: "drained", name: "Drained", value: 1, icon: art("conditions/drained.webp"), tone: "danger" }] };
+  m.vitals = { ...m.vitals, hp: { value: 30, max: 49, temp: 0, cap: 37 },
+    tw: { trauma: 2, pips: twPips(2), tone: "amber", heals: 37, base: 49, drained: { n: 1, at: 47 }, event: null } };
+  m.sk = { ...m.sk, treat: TREAT_ROWS };
+  return { ...m, ...o };
+}
+
+/* Trauma 5 and one more, after a Severe Blow: the penalty zone, the track
+   full, the sixth carried as Doomed. */
+function traumaDeep(art, o = {}) {
+  const m = martial(art);
+  m.plinth = { ...m.plinth, hp: [18, 49, 24] };
+  m.vitals = { ...m.vitals, hp: { value: 18, max: 49, temp: 0, cap: 24 },
+    tw: { trauma: 5, pips: twPips(5), tone: "red", penalty: true, doomed: 1, heals: 24, base: 49, event: { id: "e1", at: 1000, severe: true } } };
+  m.sk = { ...m.sk, treat: TREAT_ROWS };
+  return { ...m, ...o };
+}
+
 /* ── dying: Valeros knocked out on the ogre's turn ───────────────────── */
 function dying(art) {
   const m = martial(art);
@@ -524,7 +573,7 @@ export const DRAWER_BODIES = {
   ranks: (V, t, art, model) => ({ title: t("GLRAIL.spell.hand"), note: "DC 25 · +15", body: V.RANKS(model.deck?.spells, t) }),
 };
 
-export const STATES = { martial, prepared, spontaneous, kineticist, companion, dying, gm, hazard, "gm-empty": gmEmpty, stress, "gm-horde": gmHorde };
+export const STATES = { martial, prepared, spontaneous, kineticist, companion, dying, trauma, "trauma-deep": traumaDeep, gm, hazard, "gm-empty": gmEmpty, stress, "gm-horde": gmHorde };
 
 /* ── class kits ─────────────────────────────────────────────────────
    One model per kit, in the shape kits/read.mjs reads, for the preview's

@@ -88,6 +88,10 @@ export const TIMING = Object.freeze({
   deadDrainMs: 540, // --gl-d-glide  the liquid running out of the bar, and the ticker coasting to a stop
   deadOutMs: 540,  // --gl-d-glide   the flatline fading back when a creature is revived
   tickerInMs: 920, // --gl-d-slow    the words sliding in from the right as dying lands
+  sealMs: 540,     // --gl-d-glide   Trueworld's ceiling closing in, or opening after a rest
+  woundMs: 320,    // --gl-d-brisk   the hatch arriving over the sealed span at Trauma 3
+  blowHoldMs: 1400, // how long a Severe Blow's fracture stands once it has landed
+  blowOutMs: 540,  // --gl-d-glide   and going out again: a blow is a moment, not a state
 });
 
 /** Where the low-health state engages. Mirrored by ramp.mjs's LOW_HEALTH_AT. */
@@ -292,6 +296,20 @@ export class BarAnim {
     this.breakX = this.frac;
     /** Set by the renderer from the shed budget: freeze the fracture, keep it. */
     this.breakFrozen = false;
+    /* A Severe Blow (Trueworld): the same fracture, once. `blow` is how present
+       it is, 1 from the frame it lands, held and then let go. It shares the
+       guard break's clock and nucleus, and the renderer draws whichever of the
+       two is stronger. */
+    this.blow = 0;
+
+    /* Trueworld's recoverable ceiling. `ceil` is the share of the bar the
+       character can still recover (1 = nothing sealed); `wound` is how present
+       the hatch over the sealed span is (Trauma 3 and over). Under a ceiling
+       every length here is a share of the character's whole maximum, so the
+       fill can never pass `ceil`, and the verdicts (low health) read hit points
+       over what can be recovered. */
+    this.ceil = 1;
+    this.wound = 0;
 
     /* PF2e dying and death. While `_dyingOn` the ticker owns the fill's length
        and `hp` is only remembered, to glide back to when dying clears; while
@@ -343,6 +361,8 @@ export class BarAnim {
     this._dyingOn = false;
     this._deadOn = false;
     this._levelTarget = 0;
+    this._ceilTarget = 1;
+    this._woundOn = false;
 
     /* Live tweens, each { tw, at }: `at` is the `_live` time it started.
          _impact    one change's whole reaction — replaced by every set()
@@ -352,6 +372,9 @@ export class BarAnim {
          _gauge     the fill gliding between hit points, the dying gauge and the
                     flatline's empty bar
          _breakOut  the fracture fading when a break is cleared
+         _blow      a Severe Blow's fracture, held and let go
+         _ceilTw / _woundTw
+                    the ceiling closing in or opening, and the wound hatch
          _gloss     the hover gloss
          _dyingFade / _dyingLevelTw / _dyingPulseTw
                     the orchid arriving or leaving, the heartbeat crossfading to
@@ -364,6 +387,9 @@ export class BarAnim {
     this._drain = null;
     this._gauge = null;
     this._breakOut = null;
+    this._blow = null;
+    this._ceilTw = null;
+    this._woundTw = null;
     this._gloss = null;
     this._dyingFade = null;
     this._dyingLevelTw = null;
@@ -649,6 +675,55 @@ export class BarAnim {
   }
 
   /**
+   * A Severe Blow (Trueworld): the guard-break fracture, fired once.
+   *
+   * The same shatter, from the same field, on the same clock: it lands at
+   * `at`, spreads over `breakInMs`, stands for `blowHoldMs` and goes out over
+   * `blowOutMs`. A blow is a moment, so unlike a broken guard it leaves nothing
+   * behind, and at motion "none" it draws nothing at all. On a guard that is
+   * already broken the standing fracture shatters again where it is: its nucleus
+   * is the scar of the break and is not moved.
+   */
+  strike({ at = this.frac } = {}) {
+    if (this.motionScale === 0) return;
+    if (!this._breakOn && !(this.broken > 0)) this.breakX = clamp01(at);
+    /* Shed, the fracture's clock is frozen: it arrives already formed. */
+    this.breakT = this.breakFrozen ? BREAK_SETTLE_S : 0;
+    this.blow = 1;
+    this._changedAt = this._now;
+    this._blow = this._play(timeline().add(this, {
+      blow: [1, 0], duration: this._ms("blowOutMs"), ease: LINEAR,
+    }, this._ms("breakInMs") + this._ms("blowHoldMs")));
+  }
+
+  /**
+   * Report Trueworld's recoverable ceiling as a share of the bar (1 = nothing
+   * sealed), and whether the sealed span is wounded (Trauma 3 and over).
+   *
+   * The ceiling is a length, so it glides once and stops, like the fill: no
+   * spring, no overshoot. Quiet (a first read, a bar that was hidden, motion
+   * "none") it is simply there. Idempotent.
+   */
+  setCeiling(share, { wounded = false, silent = false } = {}) {
+    const to = clamp01(Number.isFinite(share) ? share : 1);
+    const quiet = silent || this.motionScale === 0;
+    if (to !== this._ceilTarget) {
+      this._ceilTarget = to;
+      if (quiet) {
+        this._ceilTw = null;
+        this.ceil = to;
+      } else {
+        this._ceilTw = this._play(tween(this, { ceil: [this.ceil, to], duration: this._ms("sealMs"), ease: GLIDE }));
+      }
+    }
+    const on = !!wounded;
+    if (on !== this._woundOn) {
+      this._woundOn = on;
+      this._channel("_woundTw", "wound", on ? 1 : 0, "woundMs", quiet);
+    }
+  }
+
+  /**
    * Report the creature's PF2e dying state: `core/pf2e-dying.mjs`'s reading, or
    * null when it is not dying.
    *
@@ -795,6 +870,13 @@ export class BarAnim {
       this.broken = this._breakOn ? 1 : 0;
       this._breakOut = null;
       this.breakT = BREAK_SETTLE_S;
+      /* A Severe Blow is a moment and has no still form; the ceiling and its
+         hatch are state, and stand where the reading puts them. */
+      this.blow = 0;
+      this._blow = null;
+      this.ceil = this._ceilTarget;
+      this.wound = this._woundOn ? 1 : 0;
+      this._ceilTw = this._woundTw = null;
       /* Dying and death are state too: the orchid, the words and the flatline are
          there, still, with the heartbeat at whatever strength the reading gives it,
          its clock parked, and the words entered in full (the host centres them). */
@@ -851,7 +933,7 @@ export class BarAnim {
     /* The fracture's clock. One rate for the whole life of the crack: the same
        walk that spreads it in TIMING.breakInMs then carries its pulse and its
        flow, so at full motion both run in real seconds and match the token's. */
-    if ((this._breakOn || this.broken > 0) && !this.breakFrozen) {
+    if ((this._breakOn || this.broken > 0 || this.blow > 0) && !this.breakFrozen) {
       this.breakT += (live / Math.max(1, this._ms("breakInMs"))) * BREAK_SETTLE_S;
       if (this.breakT > BREAK_WRAP) this.breakT -= BREAK_WRAP;
     }
@@ -859,6 +941,9 @@ export class BarAnim {
       this._breakOut = null;
       this.broken = 0;
     }
+    this._seekTo("_blow", "blow", 0);
+    this._seekTo("_ceilTw", "ceil", this._ceilTarget);
+    this._seekTo("_woundTw", "wound", this._woundOn ? 1 : 0);
 
     /* The dying clock: the veins' orbits and the heartbeat, on the idle clock's
        rule — scaled by the motion tier, and frozen by the renderer off screen or
@@ -902,7 +987,19 @@ export class BarAnim {
    *  points, and the arterial red and its breath would fight the orchid and the
    *  flatline's steel. */
   get low() {
-    return clamp01((LOW_AT - this.frac) / LOW_AT) * (1 - Math.max(this.dying, this.dead));
+    /* Over what can be recovered: a character at their ceiling is not low,
+       however much of the bar Trauma has sealed. */
+    const hp = this.ceil < 1 ? clamp01(this.frac / Math.max(this.ceil, 1e-4)) : this.frac;
+    return clamp01((LOW_AT - hp) / LOW_AT) * (1 - Math.max(this.dying, this.dead));
+  }
+
+  /**
+   * How much of the bar hit points span: the recoverable ceiling, opening to
+   * the whole bar as the dying gauge or the flatline takes it over (neither is
+   * hit points, and neither has a ceiling). At 1 nothing is sealed.
+   */
+  get span() {
+    return 1 - (1 - this.ceil) * (1 - Math.max(this.dying, this.dead));
   }
 
   /**
@@ -915,6 +1012,7 @@ export class BarAnim {
     if (this._hover || this._gloss) return true;
     if (this.ghost !== this.frac || this._impact || this._count || this._drain || this._gauge) return true;
     if (this.popups.length) return true;
+    if (this._blow || this._ceilTw || this._woundTw) return true;
     if (this._dyingFade || this._dyingLevelTw || this._dyingPulseTw || this._deadFade || this._tickerStop || this._tickerEnter) return true;
     /* A dying creature's heartbeat and ticker are the same standing cost as a
        broken one's fracture. A dead bar has nothing left to animate once the
@@ -1047,6 +1145,9 @@ export class RevealAnim {
  *   breakFlow  freezes a fracture at its settled frame
  *   dyingFlow  freezes the dying veins, heartbeat and words where they are
  *
+ * `blow` is a Severe Blow's one-shot fracture (Trueworld), given up whole: it is
+ * a moment, and the Trauma it marks stays on the bar as the sealed span.
+ *
  * What degrades is the motion, never the state: a frozen fracture keeps its
  * crack, a still liquid keeps its colour, its bloodied look and its edge, a
  * frozen dying ticker keeps its orchid, its words and its fill. A shed that could
@@ -1055,7 +1156,7 @@ export class RevealAnim {
  * allowed to make.
  */
 export const SHED_ORDER = Object.freeze([
-  "sweep", "flow", "reveal", "breakFlow", "dyingFlow", "popups", "sparks", "ring", "surge", "numbers", "punch", "ghost",
+  "sweep", "flow", "reveal", "breakFlow", "dyingFlow", "popups", "sparks", "ring", "blow", "surge", "numbers", "punch", "ghost",
   "wave", "bloom",
   "flurry", "nameDecode", // names: the cipher's standing flurry; a label's decode (snaps when shed)
 ]);

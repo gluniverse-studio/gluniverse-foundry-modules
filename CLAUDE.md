@@ -708,6 +708,24 @@ always hit points and fades out under both (`BarAnim#readout`); and the flatline
 drains the fill as a length change, draws its line and DEAD in steel with no hue,
 and writes nothing to the creature.
 
+Trueworld's Trauma seals the top of a character's primary bar (`trauma.mjs`),
+and five things there fail silently. **The numbers are Trueworld's**: the bar
+loads `trueworld/vitality.mjs` lazily, only while `Suite.enabled("trueworld")`,
+and restates no formula; a static import loads Trueworld into a world that
+switched it off. **Under a seal the bar is read on the whole maximum**
+(`readToken`'s `seal`), because PF2e's prepared `hp.max` is then the ceiling
+and moves with every Trauma; read on that, each Trauma replays as a heal. The
+verdicts (ramp, bloodied, low) still read Hit Points over the ceiling
+(`uFrac / uCeil`). **The seal is behind the readout's gate** (`sealFor`, with
+"on hover" read as "always"): it prints a maximum, and a refused viewer gets
+the old scale with nothing sealed. **The plate is always hatched**, steel at
+rest and the tone from Trauma 3: an unhatched plate reads as Hit Points merely
+lost, most of all with dividers off, which is how the table plays. **A Severe
+Blow is a moment** (`BarAnim#strike`, shed as `blow`), fired once from
+Trueworld's event log on an event newer than the last one seen, never on the
+first reading, and it never sets the guard broken. `resource-bar-check` pins
+all of it; `/.preview/bars.html?sheet=trauma` draws it.
+
 To see it, `node tools/resource-bar-preview.mjs --out=.preview/bars.html` writes
 a page that compiles all three liquids' real shaders in a real WebGL2 context and
 drives them with the real animation model, which it **imports** from the repo.
@@ -2197,6 +2215,16 @@ call; never decide one in the host alone. Headless Chrome runs slowly enough
 that the frame budget sheds the light, so a live capture there shows nothing
 unless the probe overrides `light.ladder.allows`. To see it: `node tools/pf2e-rail-preview.mjs && node
 tools/preview-server.mjs`. See `docs/PF2E_RAIL.md`.
+
+**Trueworld's Trauma rides the Hit Points** (`trauma.mjs`, `vitals.tw`), only
+while `Suite.enabled("trueworld")`: the host loads `trueworld/vitality.mjs`
+lazily and hands its reading to the pure reader, which restates no rule. Under
+Trueworld's Hit Points the numeral is over the whole maximum and
+`vitals.hp.cap` is the ceiling, so low is read against the cap. The newest
+Trauma event is kept out of `shapeOf`: Trueworld writes it after the Trauma,
+and a Severe Blow's beat must land on the rail the Trauma just redrew.
+`playMoments` needs `t` from the host for the tag's words. Its fixtures
+(`TRAUMA_CASES`) are held to the shipped Trueworld readers by the check.
 
 **When touching the PF2e HUD's class kits** (`features/pf2e-rail/kits/`,
 the CLASS KITS section of `styles/pf2e-rail.css`, `assets/pf2e-rail/kits/`),

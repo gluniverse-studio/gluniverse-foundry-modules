@@ -243,6 +243,8 @@ player, a changed turn key for the GM). The preview calls the same two.
 | You become next (`upNext`, `turnbar.next`) | the bar knocks twice and its label pops |
 | A Hero Point is spent | the gem cracks; with a roll echoed in the last `TIMING.rerollWindow`, its light streaks to that press and lands amber |
 | A dying bead is lit / put out | it burns and the rail's edges flicker red / it exhales |
+| Trueworld gives a Trauma | the pip burns in, the span it sealed flashes shut, a tag stands beside the numeral |
+| …and it was a Severe Blow | the tag says so, a cut crosses the vitals plate, the rail's edges flicker |
 | A creature's turn (GM) | the light in its disposition, its card rises |
 
 **On deck** is a state, not a moment: while the turn after the current one
@@ -263,6 +265,40 @@ within `TIMING.rerollWindow`.
 **The dying beads** follow the dying value, whatever moved it: a recovery
 check, a hit while dying (which burns, as it should), healing. Death plays no
 bead; stabilising is the light coming back.
+
+## Trueworld's Trauma (`trauma.mjs`)
+
+While the `trueworld` feature is enabled, a character's Hit Points show
+Trueworld's Trauma. With it off the host imports nothing of Trueworld and the
+model carries no `vitals.tw`: the rail is what it was. NPCs carry no Trauma.
+
+The host asks the registry, loads `trueworld/vitality.mjs` lazily, and hands
+its reading to the pure reader as `ctx.trauma` (and Trueworld's Treat Wounds
+table as `ctx.treat`). Every number is Trueworld's; the rail restates no rule
+and reads no Trueworld flag itself.
+
+- **The numeral** is Hit Points over the whole maximum (`41 /49`), because
+  under Trueworld PF2e's prepared maximum is the ceiling and moves with every
+  Trauma. `vitals.hp.cap` is the ceiling: low is read against it.
+- **The bar** seals the span past the ceiling: a hatched plate and a seam in
+  the Trauma's tone, lit in that tone from Trauma 3, with Drained's own share
+  hatched in info. The half tick is half of what can be recovered.
+- **The row** under it: five pips sheared on the cut, the penalty zone set
+  apart, and "heals to 44" once the ceiling has closed in. Past the fifth the
+  count is printed (`+1`, carried as Doomed). With Stamina on the plate the
+  pips ride the numeral's line instead.
+- **Without Trueworld's Hit Points** (its Bounded Vitality dial off) only the
+  pips are drawn; the meter stays PF2e's.
+- **Treat Wounds** in the finder says Trueworld's DC and healing at the
+  roller's Medicine rank (`sk.treat`), while its PC rules are on.
+
+A Trauma is the count rising; a Severe Blow is Trueworld's newest logged event
+being one. Trueworld writes the log after the Trauma, so the event is kept out
+of the shape (`shapeOf`) and its beat lands on the rail the Trauma just redrew.
+Nothing here is GM-only: Trueworld posts a Trauma to the table, and the rail
+never mounts on the stream login. To see it:
+`/.preview/pf2e-rail.html?state=martial&tw=t0|t1|t2|t3|t4|t5|drained|both`,
+`&moment=trauma|severe` (keys 6 and 7).
 
 ## The MAP steps
 

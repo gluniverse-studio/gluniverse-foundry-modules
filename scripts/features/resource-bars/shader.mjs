@@ -121,6 +121,9 @@ export const UNIFORMS = Object.freeze({
   uBreakFlow: "float", // the energy flowing along the seams, 0 once shed under load
   uSeed: "float",      // per-token seed, so two broken creatures shatter differently
 
+  uCeil: "float",      // Trueworld's recoverable ceiling as a share of the bar, 1 = none; hero row only
+  uWound: "float",     // the hatch over the sealed span at Trauma 3+, 0..1
+
   uDying: "float",      // PF2e dying gauge's hold on the primary bar, 0..1 (0 = hit points); hero row only
   uDyingT: "float",     // the veins' and the heartbeat's clock, seconds, wrapping at the idle loop
   uDyingSlots: "float", // the gauge's slots: dying max + doomed
@@ -146,6 +149,7 @@ export const UNIFORMS = Object.freeze({
   uDyingCol: "vec3",  // --gl-orchid, sRGB 0..1
   uDyingHot: "vec3",  // --gl-orchid-hot, sRGB 0..1
   uSteel: "vec3",     // --gl-is-steel, sRGB 0..1: the flatline, DEAD and a dead bar's frame
+  uSealCol: "vec3",   // the seam's and the wound hatch's tone, sRGB 0..1 (ramp.mjs SEAL_TONES)
 });
 
 /** Frame shape and the numeric run's safe inset, in bar-height units.
@@ -393,6 +397,26 @@ export const DEAD_PHASES = Object.freeze({ lineFrom: 0.42, lineTo: 0.78, textFro
 export const DYING_HATCH = 0.22;
 
 /**
+ * The sealed span above Trueworld's recoverable ceiling (`uCeil`).
+ *
+ *   shut   uCeil at or above this draws no seal: a bar with no ceiling is 1
+ *   plate  how far the sealed plate is lifted from ink-0 towards the frame's
+ *          ink-6: flat and dark, but not the empty well, which is a reading
+ *   tint   how much of the tone the plate takes, so it is never the well's grey
+ *   rest   the hatch at rest, towards the suite's steel: the plate is always
+ *          hatched, which is what tells it from Hit Points merely lost
+ *   hatch  the same hatch lit in the tone at Trauma 3+ (the wounded look)
+ *   seam   the line at the ceiling, in the tone, as a share of full strength
+ *   seamPx its width in device pixels
+ *
+ * The seam and the hatch lines are sized in device pixels alone; the hatch's
+ * pitch is the doomed zone's (DYING_HATCH), world-sized and floored. The seal
+ * must read at a glance on a bar with no dividers and still sit under the
+ * liquid: it has no light of its own until the wound lights it.
+ */
+export const SEAL = Object.freeze({ shut: 0.9995, plate: 0.52, tint: 0.24, rest: 0.5, hatch: 0.72, seam: 0.95, seamPx: 2 });
+
+/**
  * How bright each liquid's peaks get — its plumes, its sheen, its pools — as
  * named numbers rather than literals in the GLSL.
  *
@@ -503,6 +527,13 @@ const float DYING_ORBIT = ` + f4(DYING_ORBIT) + `;
 const float DYING_DEPTH = ` + f4(DYING_DEPTH) + `;
 const float DYING_SAT = ` + f4(DYING_SAT) + `;
 const float DYING_HATCH = ` + f4(DYING_HATCH) + `;
+const float SEAL_SHUT = ` + f4(SEAL.shut) + `;
+const float SEAL_PLATE = ` + f4(SEAL.plate) + `;
+const float SEAL_TINT = ` + f4(SEAL.tint) + `;
+const float SEAL_REST = ` + f4(SEAL.rest) + `;
+const float SEAL_SEAM = ` + f4(SEAL.seam) + `;
+const float SEAL_SEAM_PX = ` + f4(SEAL.seamPx) + `;
+const float SEAL_HATCH = ` + f4(SEAL.hatch) + `;
 const float TICKER_BAND = ` + f4(TICKER_BAND) + `;
 const float DEAD_BAND = ` + f4(DEAD_BAND) + `;
 const float DEAD_GAP = ` + f4(DEAD_GAP) + `;
@@ -540,6 +571,8 @@ uniform float uBreakT;
 uniform float uBreakX;
 uniform float uBreakFlow;
 uniform float uSeed;
+uniform float uCeil;
+uniform float uWound;
 uniform float uDying;
 uniform float uDyingT;
 uniform float uDyingSlots;
@@ -563,6 +596,7 @@ uniform vec3  uBreakHot;
 uniform vec3  uDyingCol;
 uniform vec3  uDyingHot;
 uniform vec3  uSteel;
+uniform vec3  uSealCol;
 
 /* The guard-break fracture, shared verbatim with the initiative tracker's token
    overlay and card portraits and with the etched-chat crit crack. Only the field
@@ -1118,12 +1152,17 @@ void main(void) {
      "Bloodied" (under half) is a state of the *liquid* — each shows it in its own
      idiom, paler and calmer, never darker — so the colour itself stays on the
      ramp rather than being dragged towards a darker danger colour. */
-  float bloodied = hero * (1.0 - smoothstep(0.485, 0.50, uFrac));
-  float rampT = clamp(uFrac / 0.72, 0.0, 1.0);
+  /* Under a recoverable ceiling (Trueworld) the bar's length is hit points over
+     the character's whole maximum, and the verdict is still hit points over what
+     can be recovered: hpN. Every other bar has uCeil 1, and hpN is uFrac. */
+  float ceilN = clamp(uCeil, 0.0001, 1.0);
+  float hpN = clamp(uFrac / ceilN, 0.0, 1.0);
+  float bloodied = hero * (1.0 - smoothstep(0.485, 0.50, hpN));
+  float rampT = clamp(hpN / 0.72, 0.0, 1.0);
   vec3 base = uRole < 0.5 ? rampAt(rampT) : (uRole < 1.5 ? uRailCol : uShieldCol);
   float grey = dot(base, vec3(0.299, 0.587, 0.114));
   base = mix(base, vec3(grey), mix(0.24, 0.06, hero));
-  base = mix(base, uTempCol, 0.16 * smoothstep(0.6, 1.0, uFrac) * hero);
+  base = mix(base, uTempCol, 0.16 * smoothstep(0.6, 1.0, hpN) * hero);
   /* …and the bottom of the range goes further, into a hot arterial red that no
      ramp stop reaches. This is the one place the fill is allowed to editorialise,
      because "you are about to die" is not a shade of the same information. */
@@ -1289,6 +1328,40 @@ void main(void) {
      is added outright, which is the point of it. */
   C += max(vec3(1.0) - C, vec3(0.0)) * headCol * headIn * HEAD_REST;
   C += headCol * headIn * HEAD_BLOOM * uBloom;
+
+  /* ── The recoverable ceiling ───────────────────────────────────────────
+     Trueworld: Trauma and Drained take the top of a character's Hit Points away
+     until they rest. That span is sealed: a flat plate where the well was, a
+     little of Trueworld's tone for the Trauma count in it, closed by one line
+     at the ceiling in that tone. It is not liquid and not trough; the fill can
+     never reach it, because the reading is on the whole maximum and Hit Points
+     stop at the ceiling.
+
+     The plate is always hatched, in the doomed zone's language: hairlines at
+     45°, each sized in device pixels alone, on a pitch that scales with the bar
+     and is floored at four device pixels. That hatch is what tells a sealed
+     span from Hit Points merely lost, with or without dividers. At rest it is
+     the suite's quiet steel; at Trauma 3 and over (the penalty zone) it lights in
+     the tone.
+
+     uCeil arrives 1 on the rails, on every bar without a ceiling and on any bar
+     whose viewer may not read its numbers, and this is skipped. */
+  float sealOn = hero * (1.0 - step(SEAL_SHUT, uCeil));
+  if (sealOn > 0.5) {
+    float ceilX = mix(fx0, fx1, ceilN);
+    float mSeal = mFillA * rbEdge(ceilX - px * 0.5, ceilX + px * 0.5, p.x) * (1.0 - mFill);
+    vec3 sealPlate = mix(mix(INK0, FRAME, SEAL_PLATE), uSealCol, SEAL_TINT * SEAL_PLATE);
+    C = mix(C, sealPlate, mSeal);
+    float sealP = max(DYING_HATCH, px * 4.0);
+    float sealD = abs(fract((p.x + p.y) / sealP) - 0.5) * sealP * 0.7071068;
+    float sealW = px * 0.9;
+    float sealHatch = 1.0 - smoothstep(sealW * 0.5, sealW * 0.5 + px, sealD);
+    C = mix(C, STEEL, sealHatch * mSeal * SEAL_REST * (1.0 - uWound));
+    C += uSealCol * sealHatch * mSeal * uWound * SEAL_HATCH;
+    float seamW = px * SEAL_SEAM_PX;
+    float seam = (1.0 - smoothstep(seamW * 0.5, seamW * 0.5 + px, abs(p.x - ceilX))) * mFillA;
+    C = mix(C, uSealCol, seam * SEAL_SEAM);
+  }
 
   C = mix(C, strokeCol, mStroke); A = mix(A, 1.0, mStroke);
   C += STEEL * tickMark * 0.85; A = max(A, min(tickMark * 0.9, 1.0));
