@@ -2390,6 +2390,7 @@ for (const [family, keys] of Object.entries(V.DYNAMIC_KEYS ?? {})) {
 
 const PR = await imp(`${FEATURE}/pc-rules.mjs`);
 const PC = await imp(`${FEATURE}/pc-automation.mjs`);
+const IN = await imp(`${FEATURE}/inline.mjs`);
 
 // ── 10a. §1.2 LvT / Half-LvT substitution on the formula shapes PF2e 8.7.0's packs actually ship ──
 {
@@ -2635,8 +2636,8 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
   same("TW Trained", PR.treatWoundsFormula("trained"), "2d6");
   same("TW Expert", PR.treatWoundsFormula("expert"), "2d6+6");
   same("TW Master", PR.treatWoundsFormula("master"), "3d6+12");
-  same("TW Legendary", PR.treatWoundsFormula("legendary"), "4d6+20");
-  same("TW Legendary crit doubles dice only", PR.treatWoundsFormula("legendary", { critical: true }), "8d6+20");
+  same("TW Legendary", PR.treatWoundsFormula("legendary"), "4d6+26");
+  same("TW Legendary crit doubles dice only", PR.treatWoundsFormula("legendary", { critical: true }), "8d6+26");
   same("TW Trained crit", PR.treatWoundsFormula("trained", { critical: true }), "4d6");
   for (const [dc, rank] of [[14, "trained"], [18, "expert"], [22, "master"], [26, "legendary"], [15, "trained"], [40, "legendary"], [24, "master"]]) same(`TW rank from DC ${dc}`, PR.treatWoundsRankFromDc(dc), rank);
 
@@ -2648,7 +2649,7 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
     });
   // PF2e 8.7.0 treatWoundsMacroCallback: `{(2d8+${bonus})[healing]}`, crit `4d8`, Magic Hands d10.
   same("TW plan Expert success", plan("{(2d8+10)[healing]}", "expert").formula, "{(2d6+6)[healing]}");
-  same("TW plan Legendary crit", plan("{(4d8+50)[healing]}", "legendary", "criticalSuccess").formula, "{(8d6+20)[healing]}");
+  same("TW plan Legendary crit", plan("{(4d8+50)[healing]}", "legendary", "criticalSuccess").formula, "{(8d6+26)[healing]}");
   // Medic Dedication's +10 at DC 30 takes the share Trueworld's table gives the rank (+12 of +30): +4.
   same("TW plan Master + Medic Dedication takes Trueworld's share (+4)", plan("{(2d8+40)[healing]}", "master").formula, "{(3d6+16)[healing]}");
   same("TW plan Magic Hands level → LvT", plan("{(2d10+10)[healing]}", "trained", "success", 10).formula, "{(2d6+4)[healing]}");
@@ -2969,6 +2970,8 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
   same("A PC spell's inline roll × S_spell(cast rank 5)", (await fireball.getDescriptionData()).value, `@Damage[${R.rhu(10 * R.sSpell(5))}d6[fire]|options:trueworld:scaled] DC 25`);
   const wand = item({ type: "consumable", slug: "wand-of-x", level: 9, actor: pcActor(9), system: { traits: { value: ["magical", "wand"] }, description: { value: "@Damage[6d6[fire]] (@Check[reflex|dc:28])" } } });
   same("A PC magic item: Branch 2 at the item's rank, item level off its DC", (await wand.getDescriptionData()).value, `@Damage[${R.rhu(6 * R.sSpell(5))}d6[fire]|options:trueworld:scaled] (@Check[reflex|dc:19])`);
+  const venom = item({ type: "consumable", slug: "dragon-bile", level: 15, actor: pcActor(15), system: { traits: { value: ["alchemical", "consumable", "injury", "poison"] }, description: { value: "@Check[fortitude|dc:36] Stage 3 @Damage[9d6[poison]]" } } });
+  same("A PC's alchemical poison: its stages on the item's rank, item level off its DC", (await venom.getDescriptionData()).value, `@Check[fortitude|dc:21] Stage 3 @Damage[${R.rhu(9 * R.sSpell(8))}d6[poison]|options:trueworld:scaled]`);
   const npcConv = { type: "npc", level: 10, _source: { system: { details: { level: { value: 10 } } } }, flags: { "gluniverse-foundry-modules": { "tw.state": { sourceState: "converted" } } } };
   const npcStrike = item({ type: "melee", slug: "jaws", actor: npcConv, system: { traits: { value: [] }, description: { value: "@Damage[2d6[fire]] DC 29 Fortitude" } } });
   same("A converted creature's Strike text: × S_mob, its DC loses the level", (await npcStrike.getDescriptionData()).value, `@Damage[${Math.max(1, R.rhu(2 * R.sMob(10)))}d6[fire]|options:trueworld:scaled] DC 19 Fortitude`);
@@ -3032,7 +3035,31 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
   same("Consumable wrapper: True Elixir of Life 6d6+26", elixir.system.damage.formula, "6d6+26");
   const acidFlask = new FakeConsumable({ slug: "acid-flask", level: { value: 1 }, damage: { formula: "1d6", kind: "damage", type: "acid" }, description: { value: "" } }, pcActor(1));
   acidFlask.prepareBaseData();
-  same("Consumable wrapper: damaging consumables untouched (Branch 7)", acidFlask.system.damage.formula, "1d6");
+  same("Consumable wrapper: a rank 1 damaging consumable keeps its dice", acidFlask.system.damage.formula, "1d6");
+  // The owner's ruling: a PC's damaging non-magical item rolls on its rank, as a magic item does, and
+  // consume() rolls what the text says (tests/trueworld-damaging-items.test.mjs).
+  const snareOn = (actor) => {
+    const s = new FakeConsumable({ slug: "rending-snare", level: { value: 14 }, traits: { value: ["consumable", "mechanical", "snare", "trap"] }, damage: { formula: "10d8", kind: "damage", type: "piercing" }, description: { value: "" } }, actor);
+    s.prepareBaseData();
+    return s;
+  };
+  same("Consumable wrapper: Lv 14 Rending Snare consume() 7d8", snareOn(pcActor(14)).system.damage.formula, `${R.rhu(10 * R.sSpell(7))}d8`);
+  same("Consumable wrapper: the snare's source intact", snareOn(pcActor(14))._source.system.damage.formula, "10d8");
+  same("Consumable wrapper: a loot actor's snare keeps 10d8", snareOn({ type: "loot", flags: {} }).system.damage.formula, "10d8");
+  const breath = new FakeConsumable({ slug: "green-dragons-breath-potion-wyrm", level: { value: 17 }, traits: { value: ["consumable", "magical", "poison", "potion"] }, damage: { formula: "10d6", kind: "damage", type: "poison" }, description: { value: "" } }, pcActor(17));
+  breath.prepareBaseData();
+  same("Consumable wrapper: a magic breath potion's consume() is on its rank", breath.system.damage.formula, `${R.rhu(10 * R.sSpell(9))}d6`);
+  {
+    const policy = (traits, type = "consumable") => IN.policyFor({ type, traits, level: 15, actorType: "character", actorLevel: 15 });
+    same("Inline: an alchemical poison's stage on its rank", IN.rewriteInlineRolls("@Damage[9d6[poison]]", policy(["alchemical", "poison"]), () => null).html, `@Damage[${R.rhu(9 * R.sSpell(8))}d6[poison]|options:trueworld:scaled]`);
+    same("Inline: a snare's damage on its rank", policy(["snare", "trap"]).decide("10d8[piercing]", "damage").why, "pc-mundane-item");
+    same("Inline: a talisman's damage on its rank", policy(["magical", "talisman"]).decide("10d6[fire]", "damage").why, "pc-magic-item");
+    same("Inline: a talisman's healing is kept", policy(["magical", "talisman"]).decide("(2d8+5)[healing]", "healing").kind, "keep");
+    same("Inline: a mundane item's healing is kept", policy([], "armor").decide("3d8[healing]", "healing").kind, "keep");
+    same("Inline: a bomb keeps its damage", policy(["alchemical", "bomb"], "weapon").decide("4d6[fire]", "damage").why, "pc-branch7-item");
+    same("Inline: ammunition keeps its damage", policy(["consumable", "magical"], "ammo").decide("6d6[force]", "damage").why, "pc-branch7-item");
+    same("Inline: a non-magical weapon keeps its damage", policy([], "weapon").decide("4d6[fire]", "damage").why, "pc-branch7-item");
+  }
   // The formula is the item's, so every holder on the Trueworld ruler reads it (tests/trueworld-healing-items.test.mjs).
   const majorOn = (actor) => {
     const p = new FakeConsumable({ slug: "healing-potion-major", level: { value: 18 }, damage: { formula: "8d8+30", kind: "healing", type: "vitality" }, description: { value: "" } }, actor);
@@ -3049,9 +3076,9 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
     const echoed = new FakeConsumable({ slug: "healing-potion-major", level: { value: 18 }, damage: { formula: "8d8+30", kind: "healing", type: "vitality" }, description: { value: "" } }, { type: "loot", flags: {} });
     echoed.prepareBaseData();
     const sheet = { system: { damage: { formula: "6d8+22" }, price: { value: { gp: 9 } } } };
-    ok("Sheet echo of the scaled formula is dropped", PC.dropEchoedHealingFormula(echoed, sheet) && !("formula" in sheet.system.damage) && sheet.system.price.value.gp === 9);
+    ok("Sheet echo of the scaled formula is dropped", PC.dropEchoedConsumableFormula(echoed, sheet) && !("formula" in sheet.system.damage) && sheet.system.price.value.gp === 9);
     const typed = { "system.damage.formula": "5d8+20" };
-    ok("A typed formula is kept", !PC.dropEchoedHealingFormula(echoed, typed) && typed["system.damage.formula"] === "5d8+20");
+    ok("A typed formula is kept", !PC.dropEchoedConsumableFormula(echoed, typed) && typed["system.damage.formula"] === "5d8+20");
   }
   same("Converted NPC equipment-effect Fast Healing scaled", PR.ruleOverride({ key: "FastHealing", field: "value", value: 10, itemLevel: 1, equipmentEffect: true, predicate: ["soothing-tonic:soothing-tonic-major"], actorType: "npc", converted: true }), 7);
   same("Unconverted NPC equipment-effect Fast Healing untouched", PR.ruleOverride({ key: "FastHealing", field: "value", value: 10, itemLevel: 1, equipmentEffect: true, predicate: ["soothing-tonic:soothing-tonic-major"], actorType: "npc", converted: false }), undefined);

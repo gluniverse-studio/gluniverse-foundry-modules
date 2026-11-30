@@ -516,7 +516,12 @@ function auditPcItem(pack, key, d) {
       const out = P.healingItemFormula({ slug: sys.slug ?? sluggify(d.name), formula: sys.damage.formula, level: sys.level?.value ?? 1 });
       hit({ ...base, where: "system.damage", seam: "pc-consumable", verdict: "handled", handler: `healing-item Branch ${out.branch}`, raw: sys.damage.formula, out: out.formula });
     } else {
-      hit({ ...base, where: "system.damage", seam: "pc-consumable", verdict: "nothing", handler: "damaging consumable: Branch 7 (alchemical tools, ammunition-like)", raw: sys.damage.formula });
+      // What `consume()` rolls, on the decision the description's inline rolls get.
+      const info = itemInfo(d, { actorType: "character", actorLevel: PC_LEVEL, converted: false });
+      const out = I.scaleConsumableDamage(I.policyFor(info), sys.damage.formula, pcResolver({ itemLevel: info.level }));
+      const why = out.decision?.why ?? "none";
+      if (out.decision?.kind === "branch2") hit({ ...base, where: "system.damage", seam: "pc-consumable", verdict: "handled", handler: `damaging consumable: ${why} (applyDamagingConsumable)`, raw: sys.damage.formula, out: out.formula, changed: out.changed });
+      else hit({ ...base, where: "system.damage", seam: "pc-consumable", verdict: out.decision ? "nothing" : "unhandled", handler: `damaging consumable: ${why}`, raw: sys.damage.formula });
     }
   }
 }
@@ -865,7 +870,8 @@ const JUDGEMENT_CALLS = [
   "",
   "- **Feat and action inline rolls** that read your level go on the rank ruler at rank ⌈L/2⌉ (Branch 2, as an impulse); a fixed number is kept (Branch 7). Transcendence actions are class blasts (No Scar but This at Lv 7: 4d8 → 3d8). Drink of my Foes (half the damage dealt) and One Moment till Glory (+2 status) carry no level number.",
   "- **Spell descriptions**: every inline roll × S_spell(cast rank); an unamped cantrip only heightens at ranks 3, 5, 7 and 9.",
-  "- **Magic items**: inline rolls × S_spell(item rank) (a roll that reads your level, at your rank). Weapons, bombs, snares, talismans, ammunition and mundane or alchemical gear keep theirs (Branch 7).",
+  "- **Magic items**: inline rolls × S_spell(item rank) (a roll that reads your level, at your rank).",
+  "- **Non-magical items, and every snare and talisman** (poisons, alchemical tools, gadgets, gear): their damage takes the magic item's rule, inline rolls (affliction stages too) and the formula `consume()` rolls (the owner's ruling; the book's Branch 7 kept a high-level poison at its printed dice). Their healing rolls are kept, a magical talisman's or snare's too. Weapons, bombs and ammunition keep theirs (Branch 7: their damage is the Strike's, under the striking cap and the bomb tier rule).",
   "- **Printed DCs**: a character's item loses its item level (PWoL's convention). On a converted creature, an item's text loses its item level, a Strike's or an effect's the creature's level (an ability's DCs were already in the conversion plan). Spell and feat prose DCs are kept.",
   "- **A bare level on a d20 bonus reads 0** (Untrained Improvisation, Follow the Expert…), floored at 0; a level gate on a d20 bonus (a ternary) is kept.",
   "- **A feature's step progression** (a ternary or bracket on level) is kept as printed; \"your level\" alone is the Level Bonus.",

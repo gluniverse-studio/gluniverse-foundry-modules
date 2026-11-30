@@ -313,7 +313,7 @@ export function treatWoundsRankFromDc(dc) {
 }
 
 /**
- * Treat Wounds / Battle Medicine: Trained 2d6, Expert 2d6+6, Master 3d6+12, Legendary 4d6+20;
+ * Treat Wounds / Battle Medicine: Trained 2d6, Expert 2d6+6, Master 3d6+12, Legendary 4d6+26;
  * a critical success doubles the healing DICE only. `extra` carries PF2e's non-rank bonuses
  * (Medic Dedication) already converted by the caller.
  */

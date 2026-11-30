@@ -6,21 +6,22 @@ Every number in PF2e's data that depends on a level, a rank or an item level, ru
 
 | verdict | hits |
 | --- | --- |
-| handled | 53969 |
-| nothing (named reason) | 5768 |
+| handled | 54428 |
+| nothing (named reason) | 5309 |
 | unhandled, ruled on (below) | 2 |
 | **unhandled (gaps)** | **0** |
 | total hits | 59739 |
 
 Documents read: 29567; creatures: 7834; creature items: 92808.
 
-Before this audit's mechanisms (`--legacy`: every hit a handler this change added owns counted as a gap), main left **11068** of these hits unhandled.
+Before this audit's mechanisms (`--legacy`: every hit a handler this change added owns counted as a gap), main left **11087** of these hits unhandled.
 
 ## Judgement calls (the rulebook's principles, where it names no number)
 
 - **Feat and action inline rolls** that read your level go on the rank ruler at rank ⌈L/2⌉ (Branch 2, as an impulse); a fixed number is kept (Branch 7). Transcendence actions are class blasts (No Scar but This at Lv 7: 4d8 → 3d8). Drink of my Foes (half the damage dealt) and One Moment till Glory (+2 status) carry no level number.
 - **Spell descriptions**: every inline roll × S_spell(cast rank); an unamped cantrip only heightens at ranks 3, 5, 7 and 9.
-- **Magic items**: inline rolls × S_spell(item rank) (a roll that reads your level, at your rank). Weapons, bombs, snares, talismans, ammunition and mundane or alchemical gear keep theirs (Branch 7).
+- **Magic items**: inline rolls × S_spell(item rank) (a roll that reads your level, at your rank).
+- **Non-magical items, and every snare and talisman** (poisons, alchemical tools, gadgets, gear): their damage takes the magic item's rule, inline rolls (affliction stages too) and the formula `consume()` rolls (the owner's ruling; the book's Branch 7 kept a high-level poison at its printed dice). Their healing rolls are kept, a magical talisman's or snare's too. Weapons, bombs and ammunition keep theirs (Branch 7: their damage is the Strike's, under the striking cap and the bomb tier rule).
 - **Printed DCs**: a character's item loses its item level (PWoL's convention). On a converted creature, an item's text loses its item level, a Strike's or an effect's the creature's level (an ability's DCs were already in the conversion plan). Spell and feat prose DCs are kept.
 - **A bare level on a d20 bonus reads 0** (Untrained Improvisation, Follow the Expert…), floored at 0; a level gate on a d20 bonus (a ternary) is kept.
 - **A feature's step progression** (a ternary or bracket on level) is kept as printed; "your level" alone is the Level Bonus.
@@ -44,9 +45,9 @@ Before this audit's mechanisms (`--legacy`: every hit a handler this change adde
 | mob-rule | 3089 | 447 | 0 |
 | mob-spell | 547 | 0 | 0 |
 | mob-strike | 13889 | 1649 | 0 |
-| pc-consumable | 31 | 53 | 0 |
+| pc-consumable | 84 | 0 | 0 |
 | pc-dc | 1530 | 460 | 0 |
-| pc-inline | 1701 | 985 | 0 |
+| pc-inline | 2107 | 579 | 0 |
 | pc-rule | 1835 | 1022 | 2 |
 | pc-shield | 125 | 0 | 0 |
 | pc-spell | 547 | 0 | 0 |
@@ -69,7 +70,7 @@ Before this audit's mechanisms (`--legacy`: every hit a handler this change adde
 | campaign-effects | 8 | 12 | 0 |
 | class-features | 104 | 62 | 0 |
 | classes | 0 | 1 | 0 |
-| equipment | 3597 | 862 | 0 |
+| equipment | 4056 | 403 | 0 |
 | equipment-effects | 491 | 11 | 0 |
 | familiar-abilities | 9 | 3 | 0 |
 | feat-effects | 220 | 209 | 0 |
@@ -92,7 +93,7 @@ Before this audit's mechanisms (`--legacy`: every hit a handler this change adde
 | nothing · mob-strike · creature Lv <= 1 keeps printed numbers | 1649 |
 | handled · pc-dc · pc-item-dc (strip item level) | 1530 |
 | handled · mob-actor · conversion plan (d20 strip; Lv <= 1 keeps HP/damage) | 1044 |
-| handled · pc-inline · pc-magic-item | 859 |
+| handled · pc-inline · pc-magic-item | 878 |
 | handled · pc-weapon · Fundamental Striking cap (capWeaponDice) | 858 |
 | handled · mob-inline · creature conversion plan (unchanged at this size) | 832 |
 | nothing · mob-inline · creature Lv <= 1 keeps printed numbers | 647 |
@@ -105,18 +106,18 @@ Before this audit's mechanisms (`--legacy`: every hit a handler this change adde
 | handled · mob-inline · runtime mob-item (Branch 3, S_mob) | 441 |
 | nothing · pc-rule · a creature's d20 bonus or penalty (PWoL: no level in it) | 438 |
 | nothing · pc-inline · pc-fixed-feature | 403 |
+| handled · pc-inline · pc-mundane-item | 387 |
 | handled · pc-rule · ruleDecision: your-level | 350 |
 | nothing · pc-dc · feat/action prose DC (a simple or World Ladder DC, not level-built) | 349 |
 | handled · pc-rule · rulePostScale: item effect × S_spell(rank) | 341 |
-| nothing · pc-inline · pc-mundane-item | 324 |
 | handled · pc-rule · rulePostScale: spell effect × S_spell(rank) | 304 |
 | handled · pc-rule · strike (Fundamental Striking cap on the synthetic weapon) | 303 |
 | nothing · mob-rule · creature Lv <= 1 keeps printed numbers | 301 |
 | handled · mob-actor · conversion plan: hp details × HP % (its FastHealing rule by mobRuleScale) | 270 |
-| nothing · pc-inline · pc-branch7-item | 258 |
 | handled · pc-inline · pc-level-scaled | 230 |
 | handled · mob-rule · Strike rule attack (toNPCAttacks: level off, Branch 4) | 204 |
 | nothing · mob-dc · spell prose DC (the caster's DC is the converted spellcasting entry's) | 177 |
+| nothing · pc-inline · pc-branch7-item | 170 |
 | handled · mob-dc · runtime consumable DC (strip the item level) | 152 |
 | nothing · pc-rule · a feature's fixed number (Branch 7: no level in it) | 151 |
 | handled · mob-inline · healing-item (consumable wrapper) | 141 |
@@ -141,16 +142,17 @@ Before this audit's mechanisms (`--legacy`: every hit a handler this change adde
 | handled · pc-rule · ruleDecision: equipment-effect | 59 |
 | handled · mob-rule · ruleDecision: equipment-effect (a converted creature drinks on the item's ruler) | 59 |
 | handled · mob-dc · runtime weapon DC (strip the item level) | 56 |
-| nothing · pc-consumable · damaging consumable: Branch 7 (alchemical tools, ammunition-like) | 53 |
 | handled · pc-rule · spell getDamage (the whole spell roll is scaled, its rule dice with it) | 47 |
 | nothing · mob-hazard · hazard Lv <= 1 keeps printed numbers | 38 |
 | nothing · pc-rule · battle form with no printed number | 38 |
 | handled · pc-spell · spell getDamage: unamped cantrip (base dice, heighten at 3/5/7/9) | 36 |
 | nothing · mob-dc · level-0 item | 34 |
 | nothing · pc-weapon · weapon persistent rider: Branch 7 | 34 |
+| handled · pc-consumable · damaging consumable: pc-mundane-item (applyDamagingConsumable) | 28 |
 | handled · pc-inline · healing-item (consumable wrapper) | 28 |
 | nothing · pc-dc · level-0 item (nothing to strip) | 25 |
 | handled · pc-consumable · healing-item Branch 2 | 25 |
+| handled · pc-consumable · damaging consumable: pc-magic-item (applyDamagingConsumable) | 25 |
 | nothing · pc-rule · not a Trueworld number (a speed, reach, radius, light, size, choice or option) | 24 |
 | handled · mob-strike · creature conversion plan (unchanged at this size) | 22 |
 | handled · mob-dc · runtime ammo DC (strip the item level) | 22 |
@@ -165,6 +167,7 @@ Before this audit's mechanisms (`--legacy`: every hit a handler this change adde
 | handled · pc-rule · max HP: beside the chassis (pcHpExtras; a level reads its Level Bonus) | 6 |
 | nothing · pc-rule · a level comparison (who can flank you), not a magnitude | 6 |
 | nothing · pc-rule · an item's printed step progression (kept, as a feature's) | 6 |
+| nothing · pc-inline · pc-item-healing-kept | 6 |
 | handled · pc-consumable · healing-item Branch 1 | 6 |
 | handled · pc-rule · spell getDamage (the whole spell roll is scaled, its rule numbers with it) | 5 |
 | handled · mob-dc · runtime effect DC (strip the creature level) | 4 |

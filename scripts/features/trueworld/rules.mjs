@@ -384,7 +384,7 @@ export const TREAT_WOUNDS_TABLE = Object.freeze({
   trained: { dc: 14, formula: "2d6" },
   expert: { dc: 18, formula: "2d6+6" },
   master: { dc: 22, formula: "3d6+12" },
-  legendary: { dc: 26, formula: "4d6+20" },
+  legendary: { dc: 26, formula: "4d6+26" },
 });
 
 export function shieldCantripHardness(rank) {
@@ -532,7 +532,8 @@ export function convertDamage(entry) {
     return { branch: 4, scalar, formula: convertOne(entry.formula, true) };
   }
 
-  // Branch 7: Default (PC Weapons, Bombs, Snares, Talismans, Ammo, Non-Spell Class Features)
+  // Branch 7: Default (PC Weapons, Bombs, Ammo, Non-Spell Class Features; a PC item's inline damage is
+  // inline.mjs `policyFor`'s, where snares, talismans and non-magical gear roll on their rank)
   return { branch: 7, scalar: 1.0, formula: entry?.formula, instances: entry?.instances };
 }
 

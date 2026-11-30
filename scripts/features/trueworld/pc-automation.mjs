@@ -354,7 +354,7 @@ function shieldPrepareBaseWrapper(wrapped, ...args) {
   return res;
 }
 
-/* ── 4. Healing consumables (Elixir of Life + Branch 2) ─────────────────── */
+/* ── 4. Consumables: healing (Elixir of Life + Branch 2) and damage ────── */
 
 /**
  * Scale one prepared healing consumable (Elixir of Life Branch 1, else Branch 2 by item level) when
@@ -379,13 +379,50 @@ export function applyHealingConsumable(item) {
 }
 
 /**
- * PF2e's consumable sheet draws `system.damage.formula` from PREPARED data and submits the whole
+ * Scale one prepared damaging consumable held by a PC (a snare, a dragon's breath potion, a
+ * gadget) on the decision its description's inline rolls get (`policyFor`: Branch 2 by item level
+ * for a magic or a non-magical item). `ConsumablePF2e#consume` rolls `system.damage.formula` as is,
+ * so without this the sheet's roll keeps the printed dice while the text beside it is scaled.
+ * Derived only, like `applyHealingConsumable`: `_source` is never touched.
+ */
+export function applyDamagingConsumable(item) {
+  const dmg = item?.system?.damage;
+  if (!dmg || dmg.kind === "healing" || !dmg.formula || !isPc(item.actor)) return null;
+  const info = inlineInfo(item);
+  if (!info) return null;
+  const res = I.scaleConsumableDamage(I.policyFor(info), dmg.formula, rollDataResolver(item));
+  if (res.changed) dmg.formula = res.formula;
+  return res;
+}
+
+/**
+ * One item's `@path` reader for the formula folder, read lazily from `item.getRollData()`: a
+ * number, or a numeric string, else null. The description rewrite and `consume()`'s formula share
+ * it, so a path resolves the same way in the text and in the roll.
+ */
+function rollDataResolver(item) {
+  let rollData = null;
+  return (path) => {
+    try {
+      rollData ??= item.getRollData?.() ?? {};
+    } catch {
+      rollData = {};
+    }
+    const v = path.split(".").reduce((o, k) => (o == null ? o : o[k]), rollData);
+    const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+    return Number.isFinite(n) ? n : null;
+  };
+}
+
+/**
+ * PF2e's consumable sheet draws `system.damage.formula` from PREPARED data (a healing or a
+ * damaging consumable's, both scaled at prepare time) and submits the whole
  * form on any change, so editing a scaled potion's price would save the Trueworld formula as the
  * printed one, and the next preparation would scale it again. A submitted formula that is the
  * prepared one, and not source's, is the sheet echoing it back: it is dropped from the update.
  * A formula the GM actually typed differs from the prepared one and is saved as printed.
  */
-export function dropEchoedHealingFormula(item, changes) {
+export function dropEchoedConsumableFormula(item, changes) {
   if (item?.type !== "consumable" || !changes || typeof changes !== "object") return false;
   const shown = item.system?.damage?.formula;
   const printed = item._source?.system?.damage?.formula;
@@ -404,9 +441,9 @@ export function dropEchoedHealingFormula(item, changes) {
 
 function consumablePreUpdateWrapper(wrapped, changes, ...rest) {
   try {
-    dropEchoedHealingFormula(this, changes);
+    dropEchoedConsumableFormula(this, changes);
   } catch (error) {
-    warn("trueworld | healing item update guard failed", error);
+    warn("trueworld | consumable update guard failed", error);
   }
   return wrapped(changes, ...rest);
 }
@@ -417,6 +454,11 @@ function consumablePrepareBaseWrapper(wrapped, ...args) {
     if (pcRulesOn()) applyHealingConsumable(this);
   } catch (error) {
     warn("trueworld | healing item conversion failed", error);
+  }
+  try {
+    if (pcRulesOn()) applyDamagingConsumable(this);
+  } catch (error) {
+    warn("trueworld | damaging item conversion failed", error);
   }
   return res;
 }
@@ -786,14 +828,7 @@ export function rewriteItemDescription(item, html, policy = undefined) {
     policy = info ? I.policyFor(info) : null;
   }
   if (!policy) return html;
-  let rollData = null;
-  const resolve = (path) => {
-    rollData ??= item.getRollData?.() ?? {};
-    const v = path.split(".").reduce((o, k) => (o == null ? o : o[k]), rollData);
-    const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
-    return Number.isFinite(n) ? n : null;
-  };
-  return I.rewriteInlineRolls(html, policy, resolve).html;
+  return I.rewriteInlineRolls(html, policy, rollDataResolver(item)).html;
 }
 
 /**
