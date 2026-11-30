@@ -23,7 +23,8 @@ globalThis.game = {
 globalThis.ui = { notifications: { info: (m) => notes.push(m), warn: (m) => notes.push(m) } };
 globalThis.foundry = { utils: { mergeObject: (a, b) => ({ ...a, ...b }) } };
 globalThis.document = { addEventListener: () => {} };
-globalThis.Hooks = { on: () => {} };
+const hooks = {};
+globalThis.Hooks = { on: (name, fn) => { (hooks[name] ??= []).push(fn); return fn; } };
 const SLUGS = { "2XEYQNZTCGpdkyR6": "effect-battle-medicine-immunity", "Lb4q2bBAgxamtix5": "effect-treat-wounds-immunity", "KOVUFiN6nkttuiRb": "effect-shielded-recovery" };
 globalThis.fromUuid = async (uuid) => ({ toObject: () => ({ _id: "src", name: "Effect", type: "effect", system: { slug: SLUGS[uuid.split(".").pop()], duration: { value: 1, unit: "days" } }, flags: {} }) });
 
@@ -468,4 +469,47 @@ test("two Treat Wounds that overlap never leave the seam naming a finished run",
     await second;
     assert.equal(seam.currentTreatWounds(), null, "no run is current once both have ended");
   } finally { off(); }
+});
+
+/* PF2e posts Treat Wounds' healing (and Risky Surgery's damage) the moment the check's message
+   exists, so Dice So Nice threw the healing dice beside the d20 and the total spoiled the degree. */
+test("a Treat Wounds healing roll waits for the check's dice, then posts once, in order", async () => {
+  seam.installTreatHold();
+  seam.installTreatHold();
+  const pre = hooks.preCreateChatMessage ?? [];
+  assert.equal(pre.length, 1, "one hold, however many features install it");
+  const hold = pre[0];
+  const checkId = "check000000000001";
+  const check = { id: checkId, rolls: [{}] };
+  const prevGet = game.messages.get;
+  game.messages.get = (id) => (id === checkId ? check : null);
+  let land;
+  const landed = new Promise((r) => { land = r; });
+  game.dice3d = { waitFor3DAnimationByMessageID: () => landed };
+  const posts = [];
+  globalThis.ChatMessage = { implementation: { create: async (data, options) => { posts.push({ data, options }); return { id: `m${posts.length}` }; } } };
+  const msg = (rollClass, extra = {}) => {
+    const src = { _id: "x", flags: { pf2e: { origin: { messageId: checkId }, context: { type: "skill-check", options: ["action:treat-wounds"] } } }, rolls: [JSON.stringify({ class: rollClass })], ...extra };
+    return [{ toObject: () => structuredClone(src) }, src];
+  };
+  try {
+    const [heal, healData] = msg("DamageRoll");
+    const [risky, riskyData] = msg("DamageRoll", { flavor: "risky" });
+    assert.equal(hold(heal, healData, {}, game.user.id), false, "the healing is refused for now");
+    assert.equal(hold(risky, riskyData, {}, game.user.id), false, "and so is Risky Surgery's damage");
+    const [own, ownData] = msg("CheckRoll");
+    assert.equal(hold(own, ownData, {}, game.user.id), true, "a check is never held");
+    assert.equal(hold(heal, healData, { [seam.TREAT_HELD]: true }, game.user.id), true, "a held message is let through when it comes back");
+    assert.equal(hold(heal, healData, {}, "someone-else"), true, "another client's creation is its own to hold");
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(posts.length, 0, "nothing posts while the check's dice are in the air");
+    land();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(posts.map((x) => [x.data.flavor ?? null, x.options[seam.TREAT_HELD], x.data._id]), [[null, true, undefined], ["risky", true, undefined]], "both post once the dice land, in PF2e's order, as new messages");
+    assert.equal(seam.treatFollowupOf({ flags: { pf2e: { origin: { messageId: checkId }, context: { options: ["action:demoralize"] } } }, rolls: [JSON.stringify({ class: "DamageRoll" })] }), null, "only Treat Wounds' follow-ups are held");
+  } finally {
+    game.messages.get = prevGet;
+    delete game.dice3d;
+    delete globalThis.ChatMessage;
+  }
 });

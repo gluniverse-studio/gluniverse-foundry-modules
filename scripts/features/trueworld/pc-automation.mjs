@@ -28,6 +28,7 @@ import { getSetting } from "./settings.mjs";
 import { FLAGS, SETTINGS, readFlag } from "./constants.mjs";
 import { hasFeat } from "../../core/pf2e-medicine.mjs";
 import { twMedicBonus } from "./medicine-rules.mjs";
+import { TREAT_HELD, afterTreatCheck } from "../../core/pf2e-treat-seam.mjs";
 
 const t = (key) => globalThis.game?.i18n?.localize?.(key) ?? key;
 
@@ -727,7 +728,9 @@ export function onPreCreateTreatWounds(message, data, options) {
     const source = typeof message.toObject === "function" ? message.toObject() : { ...data };
     delete source._id;
     const vanilla = { ...source, rolls: [typeof roll.toJSON === "function" ? roll.toJSON() : roll] };
-    const create = (data) => globalThis.ChatMessage?.implementation?.create?.(data, { twTreatWounds: true });
+    /* posted once the check's dice have landed (the suite's Treat Wounds hold), never beside them */
+    const create = (data) => afterTreatCheck(flags?.pf2e?.origin?.messageId ?? null,
+      () => globalThis.ChatMessage?.implementation?.create?.(data, { twTreatWounds: true, [TREAT_HELD]: true }));
     (async () => {
       const healing = await new RollCls(plan.formula).evaluate();
       const posted = await create({ ...source, rolls: [healing.toJSON()] });

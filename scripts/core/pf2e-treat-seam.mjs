@@ -22,10 +22,16 @@
  * and PF2e's results (`[{ actor, message, outcome, roll }]`, empty when the
  * dialog was closed). A caller may pass `medicine` (the patients it treats);
  * it is taken off the options before PF2e sees them.
+ *
+ * PF2e posts the healing roll (and Risky Surgery's) the moment the check's message
+ * exists, so Dice So Nice throws the healing dice beside the d20 and the total is
+ * on the table before the check lands. `installTreatHold()` holds those messages
+ * back until the check's dice have settled on the poster's client.
  */
 
 import { warn } from "./const.mjs";
 import { isBattleMedicine } from "./pf2e-medicine.mjs";
+import { diceSettled } from "./dice-wait.mjs";
 
 const listeners = new Set();
 /* the runs in progress, newest last: two Treat Wounds may overlap (two windows, a GM and a macro) and end in either order */
@@ -67,6 +73,7 @@ function healerOf(opts) {
 /** Install the seam. Idempotent; false when PF2e's Treat Wounds is not where 8.7 keeps it. */
 export function installTreatSeam() {
   if (installed) return true;
+  installTreatHold();
   const action = globalThis.game?.pf2e?.actions?.get?.("treat-wounds");
   let proto = null;
   try { proto = Object.getPrototypeOf(action?.toActionVariant?.() ?? null); } catch { proto = null; }
@@ -97,4 +104,78 @@ export function installTreatSeam() {
   };
   installed = true;
   return true;
+}
+
+/* ── the healing waits for its check ─────────────────────────────────────── */
+
+/** The create option a message carries once it has waited for its check (the hold lets it through). */
+export const TREAT_HELD = "glTreatHeld";
+const rollClassOf = (r) => {
+  if (!r) return null;
+  if (typeof r === "string") { try { return JSON.parse(r)?.class ?? null; } catch { return null; } }
+  return r.class ?? r.constructor?.name ?? null;
+};
+
+/**
+ * The check a Treat Wounds follow-up roll came from, or null. PF2e's
+ * `treatWoundsMacroCallback` posts the healing (and Risky Surgery's damage)
+ * with the check's own flags plus `pf2e.origin.messageId`, and a roll that is
+ * not a CheckRoll. Pure over the message's data.
+ */
+export function treatFollowupOf(data) {
+  const pf2e = data?.flags?.pf2e ?? null;
+  const origin = pf2e?.origin?.messageId ?? null;
+  if (!origin || typeof origin !== "string") return null;
+  const opts = Array.isArray(pf2e?.context?.options) ? pf2e.context.options : [];
+  if (!opts.includes("action:treat-wounds")) return null;
+  const rolls = Array.isArray(data?.rolls) ? data.rolls : [];
+  if (!rolls.length || rolls.some((r) => rollClassOf(r) === "CheckRoll")) return null;
+  return origin;
+}
+
+/* per check: the chain its follow-ups are posted on, so they keep PF2e's order */
+const waits = new Map();
+
+/**
+ * Run `post()` once the dice of check `checkId` have landed on this client,
+ * after any follow-up of the same check queued before it. Resolves to what
+ * `post` resolves to. Anything that re-posts a Treat Wounds follow-up
+ * (Trueworld's own healing roll) posts through this, with `TREAT_HELD` in
+ * its create options, so the hold lets it through.
+ */
+export function afterTreatCheck(checkId, post) {
+  const check = checkId ? globalThis.game?.messages?.get?.(checkId) : null;
+  const before = waits.get(checkId) ?? (check ? diceSettled(check) : Promise.resolve());
+  const result = before.then(() => post());
+  const next = result.catch(() => {}).finally(() => { if (waits.get(checkId) === next) waits.delete(checkId); });
+  if (checkId) waits.set(checkId, next);
+  return result;
+}
+
+let holding = false;
+
+/**
+ * Hold PF2e's Treat Wounds follow-up messages until the check's dice land:
+ * the creation is refused in `preCreateChatMessage` and made again, with the
+ * same data and options plus `TREAT_HELD`, once the check has settled.
+ * Idempotent.
+ */
+export function installTreatHold() {
+  if (holding) return;
+  holding = true;
+  Hooks.on("preCreateChatMessage", (doc, data, options, userId) => {
+    try {
+      if (options?.[TREAT_HELD] || (userId && userId !== globalThis.game?.user?.id)) return true;
+      const source = typeof doc?.toObject === "function" ? doc.toObject() : { ...data };
+      const id = treatFollowupOf(source);
+      if (!id || !globalThis.game?.messages?.get?.(id)) return true;
+      delete source._id;
+      afterTreatCheck(id, () => globalThis.ChatMessage?.implementation?.create?.(source, { ...options, [TREAT_HELD]: true }))
+        .catch((error) => warn("PF2e Treat Wounds: a held healing roll could not be posted", error));
+      return false;
+    } catch (error) {
+      warn("PF2e Treat Wounds: the healing hold failed; PF2e's roll posts at once", error);
+      return true;
+    }
+  });
 }

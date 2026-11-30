@@ -21,7 +21,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readCheck, readDamage, flavorParts } from "../scripts/features/chat-cards/rolls.mjs";
-import { headingOf, readCard, rowAmount } from "../scripts/features/chat-cards/read.mjs";
+import { borrowedContext, headingOf, readCard, rowAmount } from "../scripts/features/chat-cards/read.mjs";
 import { areaLinks, summarize, turnGroups } from "../scripts/features/chat-cards/groups.mjs";
 import { BASIC_SAVE_MULTIPLIER, DAMAGE_TYPES, DEGREES, FLAGS, PREFIX, SETTINGS, ownFlag } from "../scripts/features/chat-cards/constants.mjs";
 import { DAMAGE_ONLY_COLORS, MATERIAL_COLORS } from "../scripts/features/pf2e-aoe/render/look.mjs";
@@ -622,6 +622,28 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   ok(/rollThroughToolbelt\(message, \[tok\]\)/.test(host) && /named\.length === 1/.test(host), "with no card to roll from, a Toolbelt row is pressed only when exactly one row prints that name");
   ok(/li\.chat-message\.glcc-msg:has\(\.glcc-rows\) \.message-content \.pf2e-toolbelt-target-targetRows \{ display: none; \}/.test(css), "Toolbelt's own target rows stand down where a card draws Target Rows");
   ok(!/spell's card/.test(read("lang/chat-cards.en.json")), "the no-save message does not send a player to a spell card that may not exist");
+}
+
+/* ── Treat Wounds: the healing PF2e posts from a check, with the check's flags copied on ── */
+
+{
+  const TW = JSON.parse(read("tools/fixtures/chat-cards/pf2e-8.7.2-treat-wounds.json"));
+  const ctx = (m) => m.flags.pf2e.context;
+  eq([ctx(TW.heal).type, TW.heal.flags.pf2e.origin?.messageId, JSON.parse(TW.heal.rolls[0]).class], ["skill-check", TW.check._id, "DamageRoll"],
+    "PF2e's Treat Wounds healing carries the check's skill-check context, its origin and a DamageRoll (the live capture)");
+  ok(borrowedContext(TW.heal, ctx(TW.heal)) && !borrowedContext(TW.check, ctx(TW.check)), "the healing's context is the check's, borrowed; the check's own is not");
+  for (const [who, viewer] of Object.entries(VIEW)) {
+    const heal = readCard(TW.heal, { viewer, users });
+    eq([heal.kind, heal.damage?.healing, heal.degree, heal.roll], ["damage", true, null, null], `Treat Wounds healing draws as healing, not as a second check (${who})`);
+    ok(heal.damage?.critical === false, `a healing roll under a critical Treat Wounds is not a critical hit (${who})`);
+    eq(heal.title, "Treat Wounds", `the healing is named for the action (${who})`);
+    eq(readCard(TW.check, { viewer, users }).kind, "check", `the Treat Wounds check itself stays a check (${who})`);
+  }
+  const crit = structuredClone(TW.heal);
+  crit.flags.pf2e.context.outcome = "criticalSuccess";
+  ok(readCard(crit, { viewer: VIEW.gm, users }).damage?.critical === false, "the check's critical success does not paint its healing as a doubled critical");
+  const html = renderCard(readCard(TW.heal, { viewer: VIEW.gm, users }));
+  ok(/glcc-card--damage/.test(html) && /glcc-tone-heal/.test(html) && !/glcc-card--check/.test(html), "the healing card renders as a heal card");
 }
 
 if (problems.length) {

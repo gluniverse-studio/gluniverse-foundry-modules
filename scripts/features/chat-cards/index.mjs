@@ -16,6 +16,7 @@ import { registerSettings } from "./settings.mjs";
 import { applyDensity, dorakoActive, onCreate, onDelete, onPreCreate, onRender, onSettingChange, onUpdate, redrawAll, scheduleRegroup } from "./host.mjs";
 import { noteTaken } from "./apply.mjs";
 import * as Read from "./read.mjs";
+import { installTreatHold } from "../../core/pf2e-treat-seam.mjs";
 
 Suite.register({
   id: FEATURE_ID,
@@ -40,6 +41,8 @@ Suite.register({
   },
 
   onReady() {
+    // PF2e posts Treat Wounds' healing beside the check's d20: hold it until the d20 lands
+    installTreatHold();
     if (dorakoActive()) {
       if (game.user.isGM) ui.notifications?.warn(game.i18n.localize("GLCC.warn.dorako"));
       return;

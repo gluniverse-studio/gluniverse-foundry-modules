@@ -1,0 +1,168 @@
+{
+ "note": "PF2e 8.7.2 Treat Wounds, captured live (lab world, names scrubbed): the check and the healing PF2e posts from it with the check flags copied plus pf2e.origin.messageId",
+ "check": {
+  "_id": "2W6ATO2wcDRCUW9q",
+  "author": "8UB9mKQki6GwgMyL",
+  "style": 0,
+  "flavor": "<h4 class=\"action\">\n    <strong>Treat Wounds</strong>\n    \n        <span class=\"subtitle degree-of-success\">\n            (<span>Medicine Check</span>)\n        </span>\n</h4><div class=\"target-dc-result\" data-tooltip-class=\"pf2e\" data-tooltip-direction=\"UP\">\n    <div class=\"target-dc\"><span data-whose=\"opposer\">DC 14</span></div>\n    <div class=\"result degree-of-success\">Result: <span class=\"success\">Success</span> <span data-whose=\"opposer\">by +6</span></div>\n</div><div class=\"tags traits\" data-tooltip-class=\"pf2e\"><span class=\"tag\" data-slug=\"exploration\" data-tooltip=\"PF2E.TraitDescriptionExploration\">Exploration</span><span class=\"tag\" data-slug=\"healing\" data-tooltip=\"PF2E.TraitDescriptionHealing\">Healing</span><span class=\"tag\" data-slug=\"manipulate\" data-tooltip=\"PF2E.TraitDescriptionManipulate\">Manipulate</span></div><hr><div class=\"tags modifiers\"><span class=\"tag tag_transparent\" data-slug=\"wis\">Wisdom +4</span><span class=\"tag tag_transparent\" data-slug=\"proficiency\">Master +13</span><span class=\"tag tag_transparent\" data-slug=\"healers-toolkit-expanded\">Healer's Toolkit (Expanded) +1</span></div><ul class=\"notes\">\n<li class=\"roll-note\" data-item-id=\"YQ3TdCjnjEvrqJSA\"><strong>Blood-Root Injection</strong> On a successful Treat Wounds, the target also gains temporary Hit Points equal to your level for 1 minute. Apply @UUID[Compendium.world.aegis-fallen-mycarnate.Item.pp7CkY5b8nMXQaTX]{Effect: Blood-Root Injection} to the target.</li>\n<li class=\"roll-note\" data-item-id=\"qTcDt4mDtuieGlRF\"><strong>Continual Recovery</strong> When you Treat Wounds, your patient becomes immune for only 10 minutes instead of 1 hour. This applies only to your Treat Wounds activities, not any other the patient receives.</li>\n<li class=\"roll-note\" data-item-id=\"bSSiFgj5MyanATyx\"><strong>Ward Medic</strong> When you use Treat Disease or Treat Wounds, you can treat up to two targets. If you're a master in Medicine, you can treat up to four targets, and if you're legendary, you can treat up to eight targets.</li>\n</ul>",
+  "content": "20",
+  "speaker": {
+   "alias": "Healer"
+  },
+  "whisper": [],
+  "blind": false,
+  "rolls": [
+   "{\"class\":\"CheckRoll\",\"options\":{\"type\":\"skill-check\",\"action\":null,\"dice\":\"1d20\",\"domains\":[\"medicine\",\"wis-based\",\"skill-check\",\"wis-skill-check\",\"all\",\"check\",\"medicine-check\"],\"isReroll\":false,\"totalModifier\":18,\"damaging\":false,\"rollerId\":\"6hQDN6hJIBz25d9D\",\"showBreakdown\":true,\"degreeOfSuccess\":2},\"dice\":[],\"formula\":\"1d20 + 18\",\"terms\":[{\"class\":\"Die\",\"options\":{\"flavor\":null},\"evaluated\":true,\"number\":1,\"faces\":20,\"modifiers\":[],\"results\":[{\"result\":2,\"active\":true}]},{\"class\":\"OperatorTerm\",\"options\":{},\"evaluated\":true,\"operator\":\"+\"},{\"class\":\"NumericTerm\",\"options\":{\"flavor\":null},\"evaluated\":true,\"number\":18}],\"total\":20,\"evaluated\":true}"
+  ],
+  "flags": {
+   "pf2e": {
+    "context": {
+     "type": "skill-check",
+     "options": [
+      "action:treat-wounds",
+      "check:statistic:medicine",
+      "check:type:skill",
+      "exploration",
+      "healing",
+      "manipulate",
+      "skill:acrobatics:rank:3",
+      "skill:arcana:rank:0",
+      "skill:athletics:rank:2",
+      "skill:crafting:rank:0",
+      "skill:deception:rank:0",
+      "skill:diplomacy:rank:0",
+      "skill:intimidation:rank:0",
+      "skill:medicine:rank:3",
+      "skill:nature:rank:0",
+      "skill:occultism:rank:0",
+      "skill:performance:rank:0",
+      "skill:religion:rank:0",
+      "skill:society:rank:0",
+      "skill:stealth:rank:1",
+      "skill:survival:rank:1",
+      "skill:thievery:rank:1"
+     ],
+     "outcome": "success",
+     "unadjustedOutcome": "success",
+     "title": "<h4 class=\"action\">\n    <strong>Treat Wounds</strong>\n    \n        <span class=\"subtitle degree-of-success\">\n            (<span>Medicine Check</span>)\n        </span>\n</h4>",
+     "dc": {
+      "value": 14,
+      "visible": true
+     },
+     "traits": [
+      "exploration",
+      "healing",
+      "manipulate"
+     ]
+    },
+    "modifiers": [
+     {
+      "slug": "wis",
+      "label": "Wisdom",
+      "modifier": 4,
+      "type": "ability",
+      "enabled": true
+     },
+     {
+      "slug": "proficiency",
+      "label": "Master",
+      "modifier": 13,
+      "type": "proficiency",
+      "enabled": true
+     },
+     {
+      "slug": "healers-toolkit-expanded",
+      "label": "Healer's Toolkit (Expanded)",
+      "modifier": 1,
+      "type": "item",
+      "enabled": true
+     }
+    ]
+   }
+  }
+ },
+ "heal": {
+  "_id": "Ogo4QIvi2aXp16dG",
+  "author": "8UB9mKQki6GwgMyL",
+  "style": 0,
+  "flavor": "<strong>Healing Roll: Treat Wounds</strong> (Success)",
+  "content": "",
+  "speaker": {
+   "alias": "Healer"
+  },
+  "whisper": [],
+  "blind": false,
+  "rolls": [
+   "{\"class\":\"DamageRoll\",\"options\":{\"showBreakdown\":true},\"dice\":[],\"formula\":\"{(2d6)[healing]}\",\"terms\":[{\"class\":\"InstancePool\",\"options\":{},\"evaluated\":true,\"terms\":[\"(2d6)[healing]\"],\"modifiers\":[],\"rolls\":[{\"class\":\"DamageInstance\",\"options\":{\"flavor\":\"healing\"},\"dice\":[],\"formula\":\"(2d6)[healing]\",\"terms\":[{\"class\":\"Grouping\",\"options\":{\"flavor\":\"healing\"},\"evaluated\":true,\"term\":{\"class\":\"Die\",\"options\":{},\"evaluated\":true,\"number\":2,\"faces\":6,\"modifiers\":[],\"results\":[{\"result\":4,\"active\":true},{\"result\":3,\"active\":true}]}}],\"total\":7,\"evaluated\":true}],\"results\":[{\"result\":7,\"active\":true}]}],\"total\":7,\"evaluated\":true}"
+  ],
+  "flags": {
+   "pf2e": {
+    "context": {
+     "type": "skill-check",
+     "options": [
+      "action:treat-wounds",
+      "check:statistic:medicine",
+      "check:type:skill",
+      "exploration",
+      "healing",
+      "manipulate",
+      "skill:acrobatics:rank:3",
+      "skill:arcana:rank:0",
+      "skill:athletics:rank:2",
+      "skill:crafting:rank:0",
+      "skill:deception:rank:0",
+      "skill:diplomacy:rank:0",
+      "skill:intimidation:rank:0",
+      "skill:medicine:rank:3",
+      "skill:nature:rank:0",
+      "skill:occultism:rank:0",
+      "skill:performance:rank:0",
+      "skill:religion:rank:0",
+      "skill:society:rank:0",
+      "skill:stealth:rank:1",
+      "skill:survival:rank:1",
+      "skill:thievery:rank:1"
+     ],
+     "outcome": "success",
+     "unadjustedOutcome": "success",
+     "title": "<h4 class=\"action\">\n    <strong>Treat Wounds</strong>\n    \n        <span class=\"subtitle degree-of-success\">\n            (<span>Medicine Check</span>)\n        </span>\n</h4>",
+     "dc": {
+      "value": 14,
+      "visible": true
+     },
+     "traits": [
+      "exploration",
+      "healing",
+      "manipulate"
+     ]
+    },
+    "origin": {
+     "messageId": "2W6ATO2wcDRCUW9q"
+    },
+    "modifiers": [
+     {
+      "slug": "wis",
+      "label": "Wisdom",
+      "modifier": 4,
+      "type": "ability",
+      "enabled": true
+     },
+     {
+      "slug": "proficiency",
+      "label": "Master",
+      "modifier": 13,
+      "type": "proficiency",
+      "enabled": true
+     },
+     {
+      "slug": "healers-toolkit-expanded",
+      "label": "Healer's Toolkit (Expanded)",
+      "modifier": 1,
+      "type": "item",
+      "enabled": true
+     }
+    ]
+   }
+  }
+ }
+}
