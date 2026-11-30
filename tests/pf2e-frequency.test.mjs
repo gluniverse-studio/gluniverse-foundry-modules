@@ -2,7 +2,7 @@
    (scripts/core/pf2e-frequency.mjs). */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { actorInCombat, combatFrequency, freqLeft, holdsUse } from "../scripts/core/pf2e-frequency.mjs";
+import { actorInCombat, combatFrequency, freqLeft, holdsUse, installFrequencyHold, useHeld } from "../scripts/core/pf2e-frequency.mjs";
 import { freqOf } from "../scripts/features/pf2e-rail/read.mjs";
 import { kitOf } from "../scripts/features/pf2e-rail/kits/read.mjs";
 
@@ -25,14 +25,12 @@ test("a spent round frequency reads full out of combat and spent in it", () => {
 });
 
 test("a use out of combat spends nothing; in combat it does", () => {
-  for (const shape of [() => ({ system: { frequency: { value: 0 } } }), () => ({ "system.frequency.value": 0 }), () => ({ system: { "frequency.value": 0 } })]) {
-    const out = shape();
-    assert.equal(holdsUse(item("round", 1), out, false), true);
-    assert.equal(JSON.stringify(out).includes("value"), false, JSON.stringify(out));
-    const fight = shape();
-    assert.equal(holdsUse(item("round", 1), fight, true), false);
-    assert.deepEqual(fight, shape());
-  }
+  const out = { system: { frequency: { value: 0 } } };
+  assert.equal(holdsUse(item("round", 1), out, false), true);
+  assert.deepEqual(out, {});
+  const fight = { system: { frequency: { value: 0 } } };
+  assert.equal(holdsUse(item("round", 1), fight, true), false);
+  assert.deepEqual(fight, { system: { frequency: { value: 0 } } });
   /* other fields of the update go through */
   const mixed = { name: "x", system: { frequency: { value: 0, max: 2 } } };
   holdsUse(item("turn", 1, 2), mixed, false);
@@ -68,4 +66,22 @@ test("the rail's pips and Reaper's Shift Immanence read full out of combat", () 
   };
   assert.equal(kitOf(actor, { inCombat: false })?.shift?.freq?.left, 1);
   assert.equal(kitOf(actor, { inCombat: true })?.shift?.freq?.left, 0);
+});
+
+test("only the HUD's own uses are held; a value typed into the sheet is kept", async () => {
+  const hooks = {};
+  globalThis.Hooks = { on: (name, fn) => { hooks[name] = fn; } };
+  globalThis.game = { combats: [] };
+  installFrequencyHold();
+  const shift = { uuid: "Actor.a.Item.s", actor: { uuid: "Actor.a" }, ...item("round", 1) };
+  const typed = { system: { frequency: { value: 0 } } };
+  hooks.preUpdateItem(shift, typed);
+  assert.deepEqual(typed, { system: { frequency: { value: 0 } } });
+  const used = { system: { frequency: { value: 0 } } };
+  await useHeld(shift, async () => hooks.preUpdateItem(shift, used));
+  assert.deepEqual(used, {});
+  /* and once the use is over, nothing is held */
+  const after = { system: { frequency: { value: 0 } } };
+  hooks.preUpdateItem(shift, after);
+  assert.deepEqual(after, { system: { frequency: { value: 0 } } });
 });

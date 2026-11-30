@@ -11,9 +11,11 @@
  *
  *   - a reader shows a turn or round frequency as full while the character
  *     is not in an encounter (`freqLeft`);
- *   - a use out of combat spends nothing (`holdsUse`, from `preUpdateItem`):
- *     the drop PF2e writes is taken out of the update, so a use out of a
- *     fight never leaves it spent for the next one.
+ *   - a use the HUD makes out of combat spends nothing (`useHeld` around
+ *     the use, `holdsUse` from `preUpdateItem`): the drop PF2e writes is
+ *     taken out of that update, so a use out of a fight never leaves it
+ *     spent for the next one. Only the HUD's own uses are held: a GM or a
+ *     player typing a value into the sheet's uses field keeps it.
  *
  * Longer frequencies (per minute, hour, day) are real out of combat too and
  * are never touched.
@@ -40,29 +42,6 @@ export function freqLeft(f, inCombat) {
   return Math.max(0, Math.min(max, Number.isFinite(v) ? v : max));
 }
 
-/** The value an update would write to an item's frequency, or undefined. */
-const writtenValue = (changes) => {
-  if (!changes || typeof changes !== "object") return undefined;
-  if ("system.frequency.value" in changes) return changes["system.frequency.value"];
-  const s = changes.system;
-  if (s && typeof s === "object") {
-    if ("frequency.value" in s) return s["frequency.value"];
-    if (s.frequency && typeof s.frequency === "object" && "value" in s.frequency) return s.frequency.value;
-  }
-  return undefined;
-};
-
-const dropValue = (changes) => {
-  delete changes["system.frequency.value"];
-  const s = changes.system;
-  if (!s || typeof s !== "object") return;
-  delete s["frequency.value"];
-  if (s.frequency && typeof s.frequency === "object") {
-    delete s.frequency.value;
-    if (!Object.keys(s.frequency).length) delete s.frequency;
-  }
-  if (!Object.keys(s).length) delete changes.system;
-};
 
 /**
  * `preUpdateItem`: an update that spends a turn or round frequency on a
@@ -72,11 +51,14 @@ const dropValue = (changes) => {
  */
 export function holdsUse(item, changes, inCombat) {
   if (inCombat || !combatFrequency(item?.system?.frequency)) return false;
-  const next = writtenValue(changes);
-  if (next === undefined) return false;
+  /* Foundry hands preUpdate the update expanded, so the value is nested */
+  const f = changes?.system?.frequency;
+  if (!f || typeof f !== "object" || !("value" in f)) return false;
   const now = Number(item.system.frequency.value ?? item.system.frequency.max);
-  if (!(Number(next) < now)) return false;
-  dropValue(changes);
+  if (!(Number(f.value) < now)) return false;
+  delete f.value;
+  if (!Object.keys(f).length) delete changes.system.frequency;
+  if (!Object.keys(changes.system).length) delete changes.system;
   return true;
 }
 
@@ -93,13 +75,25 @@ export function actorInCombat(actor, combats = globalThis.game?.combats) {
   return false;
 }
 
+/* the items the HUD is using right now, by uuid (this client only: PF2e
+   writes the drop on the client that pressed) */
+const held = new Set();
+
+/** Run `use` (the HUD's use of `item`: PF2e's `rollItemMacro`) with its
+ *  frequency held: out of combat the drop it writes is not kept. */
+export async function useHeld(item, use) {
+  const id = item?.uuid;
+  if (!id || held.has(id)) return use();
+  held.add(id);
+  try { return await use(); } finally { held.delete(id); }
+}
+
 let installed = false;
-/** Wire `holdsUse` to `preUpdateItem`, once. On every client: the update
- *  is stripped on the client that writes it (the rail, the sheet, a macro). */
+/** Wire `holdsUse` to `preUpdateItem`, once, for the items `useHeld` holds. */
 export function installFrequencyHold() {
   if (installed) return;
   installed = true;
   Hooks.on("preUpdateItem", (item, changes) => {
-    try { if (item?.actor) holdsUse(item, changes, actorInCombat(item.actor)); } catch (e) { warn("frequency hold", e); }
+    try { if (item?.actor && held.has(item.uuid)) holdsUse(item, changes, actorInCombat(item.actor)); } catch (e) { warn("frequency hold", e); }
   });
 }

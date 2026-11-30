@@ -220,10 +220,10 @@ No press opens a dialog of the HUD's own, with one exception: Treat Wounds
 **Rounds are counted only in an encounter** (`core/pf2e-frequency.mjs`).
 A turn or round frequency (Shift Immanence, Flurry of Blows, any "once per
 round" action) is read full while the character is not a combatant of a
-started encounter, and a use there spends nothing: `installFrequencyHold`
-takes the drop PF2e writes out of the update on `preUpdateItem`, whichever
-road made it (the rail, the sheet, a macro), so a use out of a fight never
-leaves it spent for the next one. In an encounter PF2e counts and refills it as ever. Longer
+started encounter, and a use the HUD makes there spends nothing: the use runs
+inside `useHeld`, and `installFrequencyHold` takes the drop PF2e writes out
+of that update on `preUpdateItem`, so a use out of a fight never leaves it
+spent for the next one. A value typed into the sheet's uses field is kept. In an encounter PF2e counts and refills it as ever. Longer
 frequencies (a minute, an hour, a day) are real out of combat and are never
 touched. `tests/pf2e-frequency.test.mjs` pins it.
 
