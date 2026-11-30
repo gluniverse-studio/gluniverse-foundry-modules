@@ -714,7 +714,7 @@ export class RailHost {
   panacheFor(model) {
     const actor = this.subj?.actor;
     if (this.subj?.role === "gm" || !actor?.isOwner || model?.kit?.id !== "panache") return {};
-    return { panache: this.panache, kit: model.kit, t, cause: () => spendCause(game.messages?.contents?.slice(-8) ?? [], actor.id, { visible: (m) => echoVisible(m, { userId: game.user.id, stream: this.stream }) }) };
+    return { panache: this.panache, kit: model.kit, t, cause: () => spendCause(game.messages?.contents?.slice(-8) ?? [], actor.id, { visible: (m) => echoVisible(m, { userId: game.user.id, stream: this.stream }), degreeShown: (m) => this.degreeShown(m) }) };
   }
 
   /** Open a kit's panel as the drawer: `ammo`, `trophies`, `medic`, or a
@@ -807,6 +807,8 @@ export class RailHost {
   /** A stance is presented or stamping in the drawer (kits/act.mjs). */
   get stancesBusy() { return !!this.stancesOpen?.stage; }
   /** May this viewer see a roll's degree (the echo's rule)? */
+  /** May this viewer see the roll at all (the echo's rule). */
+  rollShown(message) { return echoVisible(message, { userId: game.user.id, stream: this.stream }); }
   degreeShown(message) { return !this.stream && echoVisible(message, { userId: game.user.id, stream: this.stream }) && (seesTruth() || metagame("results")); }
   /** May this viewer see a check's DC (PF2e's own "show DCs", or a DC the
    *  check marks visible)? */
@@ -838,12 +840,15 @@ export class RailHost {
     playDeedHero(this, this.model?.kit, message);
   }
 
-  /** Aim's mark as this viewer may see it: the token's art and its name as
-   *  this viewer may say it, or null. */
+  /** Aim's mark (and One Shot, One Kill's card) as this viewer may see it:
+   *  the token's art and its name as this viewer may say it (the target
+   *  plate's rule, targetFor), or null; a token the GM has hidden is
+   *  nothing to anyone short of the truth. */
   markOf(uuid) {
     try {
       const doc = fromUuidSync(uuid);
-      return doc ? { name: nameFor(doc, doc.actor), img: doc.texture?.src ?? doc.actor?.img ?? null } : null;
+      if (!doc || (doc.hidden && !seesTruth())) return null;
+      return { name: nameFor(doc, doc.actor), img: doc.texture?.src ?? doc.actor?.img ?? null };
     } catch { return null; }
   }
 

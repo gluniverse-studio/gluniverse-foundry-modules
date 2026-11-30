@@ -455,7 +455,7 @@ function section(card, opts) {
     case "check": {
       const oneLine = !card.degree && !card.targets?.length;
       const body = oneLine
-        ? checkIdentity(card, t) + `<span class="glcc-unit glcc-unit--bare glcc-unit--inline">${sum(card.roll)}</span>` + foldToggle(card, t) + foldBody(card)
+        ? checkIdentity(card, t) + `<span class="glcc-unit glcc-unit--bare glcc-unit--inline">${sum(card.roll)}</span>` + foldToggle(card, t) + foldBody(card) + rules
         : checkIdentity(card, t) + degreeUnit(card, opts) + shiftLine(card, t) + foldBody(card) + rows + rules + slots + notes;
       return `<section class="glcc-sec${oneLine ? " glcc-sec--line" : ""}"><i class="glcc-sweep"></i>${body}</section>`;
     }

@@ -235,7 +235,7 @@ function chamber(actor, at = null) {
   const reserve = list(actor.itemTypes?.ammo ?? actor.itemTypes?.consumable?.filter?.((c) => c.system?.category === "ammo"))
     .filter((x) => !x.system?.containerId || x.system.containerId !== w.id)
     .filter((x) => (compat.size ? compat.has(x.id) : x.isAmmoFor ? x.isAmmoFor(w) : true))
-    .map((x) => ({ id: x.id, name: x.name, short: ammoShort(x.name), img: x.img ?? null, qty: num(x.quantity ?? x.system?.quantity, 0) }))
+    .map((x) => ({ id: x.id, name: x.name, short: ammoShort(x.name), img: x.img ?? null, qty: num(x.quantity ?? x.system?.quantity, 0), ...(ruleOf(x) ? { rule: ruleOf(x) } : {}) }))
     .sort((x, y) => (y.qty > 0) - (x.qty > 0));
   const loadedName = loadedSub?.name ?? null;
   const m = {

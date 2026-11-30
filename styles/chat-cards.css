@@ -379,6 +379,7 @@ button.glcc-why:hover .glcc-chev { color: var(--glcc-paper); }
 .glcc-idmeta > span { flex: none; }
 .glcc-idmeta > span:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .glcc-sec--line > .glcc-fold { flex: 0 0 100%; margin-top: 0; }
+.glcc-sec--line > .glcc-rules { flex: 0 0 100%; }
 .glcc-sec--line > button.glcc-why { margin: 0; }
 .glcc-unit--inline { --glcc-eq-h: 26px; --glcc-uh: 26px; clip-path: polygon(calc(26px * var(--glcc-k)) 0, 100% 0, calc(100% - 26px * var(--glcc-k)) 100%, 0 100%); }
 .glcc-unit--inline .glcc-eq { padding: 0 calc(26px * var(--glcc-k) + 4px); gap: 5px; }

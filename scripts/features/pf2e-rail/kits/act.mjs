@@ -39,6 +39,7 @@ import { MONK, STUN_WATCH } from "./monk.mjs";
 import { SHIFT } from "./shift.mjs";
 import { SEAT, TRANSCEND } from "./spark.mjs";
 import { turnKey } from "../turn.mjs";
+import { seesTruth } from "../../pf2e-odds/view.mjs";
 import { cardModel } from "./card.mjs";
 import { costGlyph } from "../icons.mjs";
 import * as D from "../drive.mjs";
@@ -368,15 +369,18 @@ const targetOf = (m) => m?.flags?.pf2e?.context?.target?.token ?? m?.flags?.pf2e
 export function stunThreat(host, first, second) {
   if (!first || !second) return null;
   const a = targetOf(first), b = targetOf(second);
-  if (a && b && a !== b) return null;
+  /* both Strikes name the one creature: a Flurry with no target, or one
+     Strike's target missing, waits for no save */
+  if (!a || !b || a !== b) return null;
   if (!hit(first) && !hit(second)) return null;
-  return { target: a ?? b ?? null, shown: shownHit(host, first) || shownHit(host, second) };
+  return { target: a, shown: shownHit(host, first) || shownHit(host, second) };
 }
 
 /** Is `message` the Fortitude save against Stunning Blows that `watch`
  *  waits for? A saving throw PF2e rolled from the note on the monk's damage
- *  card (the inline check: its origin is the monk, its DC his class DC), for
- *  the creature the Flurry struck, while the watch lasts. Pure. */
+ *  card (the inline check: its origin is the monk, its DC his class DC, its
+ *  roll options the note's incapacitation), by the creature the Flurry
+ *  struck, while the watch lasts. Pure. */
 export function isStunSave(watch, message, now = Date.now()) {
   const ctx = message?.flags?.pf2e?.context;
   if (!watch || ctx?.type !== "saving-throw" || now - watch.at > watch.ttl) return false;
@@ -384,9 +388,13 @@ export function isStunSave(watch, message, now = Date.now()) {
   const fort = list(ctx.domains).includes("fortitude") || ctx.statistic === "fortitude";
   const dc = ctx.dc ?? {};
   const classDc = ["monk", "class", "class-dc"].includes(dc.slug) || (watch.dc != null && Number(dc.value) === watch.dc);
+  /* the note's check is `traits:incapacitation`, which PF2e hands a save as
+     roll options only (a save's context.traits is empty): a Fortitude save
+     against the monk's DC for anything else does not carry it */
+  const stun = list(ctx.options).some((o) => o === "incapacitation" || o === "item:trait:incapacitation");
   const who = ctx.target?.token ?? message?.speaker?.token ?? null;
-  const same = !watch.target || !who || String(watch.target).endsWith(String(who));
-  return fort && classDc && same;
+  const same = !!watch.target && !!who && String(watch.target).endsWith(String(who));
+  return fort && classDc && stun && same;
 }
 
 /** The save Stunning Blows waits on has come in (kits/act.mjs flurry armed
@@ -398,12 +406,16 @@ export function isStunSave(watch, message, now = Date.now()) {
  *                          save is a quiet "Resisted"
  *    degree shown only     the same, with no line: the DC is not named
  *    degree hidden         a quiet "Save rolled", and nothing else
+ *    roll hidden           nothing: the watch keeps waiting (a blind save,
+ *                          a whisper this viewer is not in)
  *
  *  Nothing of the creature is kept: the watch is spent and the chip is
  *  armed again. */
 export async function stunSave(host, message) {
   const w = host.stunWatch;
-  if (!isStunSave(w, message)) return false;
+  /* a blind save, or a whisper this viewer is not in, is not heard at all:
+     even "Save rolled" would say a private save happened */
+  if (!isStunSave(w, message) || !host.rollShown?.(message)) return false;
   host.stunWatch = null;
   clearTimeout(w.timer);
   await diceSettled(message);
@@ -710,9 +722,10 @@ export async function kitPress(host, verb, button, event) {
     const item = actor.items.get(a);
     if (!item) return deny();
     /* one of Reaper's moments at a time: a transcendence pressed again while
-       the spark is still moving or the last transcendence still plays */
+       the spark is still moving or the last transcendence still plays; and
+       none while the spark is loose (it is in no ikon to transcend from) */
     const transcends = k?.id === "ikons" && list(item.system?.traits?.value).includes("transcendence");
-    if (transcends && (host.kitBusy || host.sparkMove || host.root?.querySelector?.('[data-kitbar="ikons"]:is([data-stage="seat"], [data-stage="transcend"])'))) return null;
+    if (transcends && (host.kitBusy || host.sparkMove || host.sparkLoose?.has(actor.id) || host.root?.querySelector?.('[data-kitbar="ikons"]:is([data-stage="seat"], [data-stage="transcend"])'))) return null;
     if (transcends) host.kitBusy = true;
     try { await useItem(item, event); } finally { if (transcends) host.kitBusy = false; }
     /* a transcendence lets the spark loose: the diamond lifts out of its
@@ -849,7 +862,10 @@ async function flurry(host, actor, k, event, ctx, button) {
   /* Stunning Blows armed and threatened: the chip waits for the save,
      which PF2e puts on the damage card (the feat's note) */
   const threat = k?.stun?.on ? stunThreat(host, first, second) : null;
-  if (threat) {
+  /* the originating turn, read live: one that ended while the second
+     Strike's dialog or dice were up has already passed stunTurnEnded, and
+     a watch armed for it would never be let go */
+  if (threat && (!ctx?.key || turnKey(ctx.combat) === ctx.key)) {
     clearTimeout(host.stunWatch?.timer);
     /* in an encounter it waits until the turn ends (stunTurnEnded);
        outside one, for STUN_WATCH */
@@ -866,11 +882,15 @@ async function flurry(host, actor, k, event, ctx, button) {
 /* ── the watcher ────────────────────────────────────────────────── */
 
 /** The one client that writes for an actor: its first active player owner,
- *  else the active GM. Two clients answering one roll would light Panache
- *  twice. */
+ *  else the active GM, never the stream login (it holds GM rights, and its
+ *  watcher is off: chosen, nothing would be written). Two clients answering
+ *  one roll would light Panache twice. */
 export function writesFor(actor) {
-  const owners = list(game.users).filter((u) => u.active && !u.isGM && actor.testUserPermission?.(u, "OWNER")).sort((a, b) => a.id.localeCompare(b.id));
-  return (owners[0] ?? game.users.activeGM)?.id === game.user.id;
+  const users = list(game.users), byId = (a, b) => a.id.localeCompare(b.id);
+  const owners = users.filter((u) => u.active && !u.isGM && actor.testUserPermission?.(u, "OWNER")).sort(byId);
+  const gms = users.filter((u) => u.active && seesTruth(u)).sort(byId);
+  const gm = gms.includes(game.users.activeGM) ? game.users.activeGM : gms[0];
+  return (owners[0] ?? gm)?.id === game.user.id;
 }
 
 const traitsOfMessage = (m) => {

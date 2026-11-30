@@ -145,7 +145,7 @@ try {
     const e = env.envFor(m, { as: AS, messages, links, sums });
     const card = readCard(m.raw, e);
     const markup = renderCard(card, { t, compact: q.get("compact") === "1", colors, state: { pending: pending && m.raw.rolls.length > 0 }, tally: !!e.tally });
-    mountCard(li, markup, card, { pending: pending && m.raw.rolls.length > 0, spent: env.spent(m, sums) });
+    mountCard(li, markup, card, { pending: pending && m.raw.rolls.length > 0, spent: env.spent(m, sums), truth: !!e.viewer?.truth });
     const g = groups[m.id];
     li.classList.toggle("glcc-cont", !!g && !g.head);
     li.classList.toggle("glcc-tail-no", !!g && !g.tail);

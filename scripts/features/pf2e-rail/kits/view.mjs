@@ -111,6 +111,11 @@ export const CHAMBER_TIPS = {
       row(t, "GLRAIL.kit.chamber.reload", t("GLRAIL.kit.chamber.pkActions", { n: k.reload })),
       row(t, "GLRAIL.kit.chamber.pkPress", t("GLRAIL.kit.chamber.pkBreechPress")));
   },
+  /* one round in the breech's rack: its name and count, its own rules
+     text, and what a press does */
+  round: (k, r, t) => lines(`${r.name}${r.on ? ` · ${t("GLRAIL.kit.chamber.loaded")}` : ""}`,
+    row(t, "GLRAIL.kit.chamber.pkReserve", t("GLRAIL.kit.chamber.pkRounds", { n: r.qty })),
+    r.rule, row(t, "GLRAIL.kit.chamber.pkPress", t("GLRAIL.kit.chamber.loadTitle"))),
   deed: (k, t) => {
     const d = k.deed;
     return lines(`${d.label} · ${t(d.on ? "GLRAIL.kit.chamber.pkArmed" : "GLRAIL.kit.chamber.pkIdle")}`,
@@ -468,21 +473,21 @@ const AMMO = (k, t, { sel = null, stage = null, fresh = false, fed = null } = {}
   };
   const row = (r, i) => {
     const on = i === at, off = Math.floor(i / RACK.page) !== page;
-    return `<button type="button" class="gph-bround${on ? " is-sel" : ""}${r.qty > 0 ? "" : " is-out"}${r.on ? " on" : ""}${off ? " is-off" : ""}" role="option" tabindex="-1" aria-selected="${on}" data-round="${attr(r.id)}" data-kit="${on ? "load" : "pick"}:${attr(r.id)}"${on && !(r.qty > 0) ? ' aria-disabled="true"' : ""} style="--i:${i}" title="${attr(r.name)}" aria-label="${attr(t("GLRAIL.kit.chamber.roundSaid", { ammo: r.name, n: r.qty }))}">${SHELL(r)}<em class="gph-bn"${counts(r)}><span>×${r.qty}</span></em></button>`;
+    return `<button type="button" class="gph-bround${on ? " is-sel" : ""}${r.qty > 0 ? "" : " is-out"}${r.on ? " on" : ""}${off ? " is-off" : ""}" role="option" tabindex="-1" aria-selected="${on}" data-round="${attr(r.id)}" data-kit="${on ? "load" : "pick"}:${attr(r.id)}"${on && !(r.qty > 0) ? ' aria-disabled="true"' : ""} style="--i:${i}" title="${attr(CHAMBER_TIPS.round(k, r, t))}"${TIP} aria-label="${attr(t("GLRAIL.kit.chamber.roundSaid", { ammo: r.name, n: r.qty }))}">${SHELL(r)}<em class="gph-bn"${counts(r)}><span>×${r.qty}</span></em></button>`;
   };
   const fedStyle = stage === "feed" && fed != null ? `;--gph-bfed:${-Math.max(0, Math.round(fed))}ms` : "";
   return `
 <div class="gph-kpanel is-ammo gph-breech${fresh ? " is-rising" : ""}${stage === "feed" && fed != null ? " is-fed" : ""}" data-breech data-tone="${attr(k.tone)}" data-hero="${attr(t("GLRAIL.kit.chamber.loaded"))}" data-n="${n}"${cur ? ` data-sel="${attr(cur.id)}"` : ""}${stage ? ` data-stage="${attr(stage)}"` : ""}${pages > 1 ? " data-paged" : ""} style="--gph-bat:${at};--gph-bpage:${page}${fedStyle}">
   <div class="gph-baction">
     <div class="gph-bchamber${full ? " is-full" : ""}${k.spent ? " is-spent" : ""}">${full
-      ? `<button type="button" class="gph-bseat" data-kit="unload" title="${attr(t("GLRAIL.kit.chamber.unloadTitle", { ammo: k.loaded.name }))}" aria-label="${attr(t("GLRAIL.kit.chamber.unloadTitle", { ammo: k.loaded.name }))}">${SHELL(k.loaded)}</button>`
+      ? `<button type="button" class="gph-bseat" data-kit="unload" title="${attr(t("GLRAIL.kit.chamber.unloadTitle", { ammo: k.loaded.name }))}"${TIP} aria-label="${attr(t("GLRAIL.kit.chamber.unloadTitle", { ammo: k.loaded.name }))}">${SHELL(k.loaded)}</button>`
       : '<span class="gph-bseat"></span>'}<span class="gph-bghost" aria-hidden="true">${SHELL(null)}</span><i class="gph-bflash" aria-hidden="true"></i><em class="gph-bsaid${full ? "" : " is-empty"}" data-refused="${attr(t("GLRAIL.kit.chamber.refused"))}" data-seated="${attr(t("GLRAIL.kit.chamber.loaded"))}"><span>${esc(full ? (k.capacity > 1 ? `${k.remaining}/${k.capacity}` : t("GLRAIL.kit.chamber.label")) : t("GLRAIL.kit.chamber.empty"))}</span></em></div>
     <div class="gph-brack" data-rack tabindex="0" role="listbox" aria-label="${attr(t("GLRAIL.kit.chamber.rack"))}">${n ? `<div class="gph-brows">${list.map(row).join("")}<i class="gph-bgate" aria-hidden="true"></i></div>` : `<p class="gph-dnone">${esc(t("GLRAIL.kit.chamber.noAmmo"))}</p>`}</div>
     ${pages > 1 ? `<span class="gph-bpages" aria-hidden="true">${Array.from({ length: pages }, (_, p) => `<i${p === page ? ' class="on"' : ""}></i>`).join("")}</span>` : ""}
   </div>
   <div class="gph-bkeys">
     <ul class="gph-bread" aria-live="polite">${list.map((r, i) => `<li data-for="${attr(r.id)}"${i === at ? ' class="is-sel"' : ""}><b>${esc(r.name)}</b></li>`).join("")}</ul>
-    ${cur ? `<button type="button" class="gph-bload" data-loadpress data-kit="load:${attr(cur.id)}"${cur.qty > 0 ? "" : ' aria-disabled="true"'} title="${attr(t("GLRAIL.kit.chamber.loadTitle"))}"><kbd>${esc(t("GLRAIL.kit.chamber.enter"))}</kbd><span>${esc(t("GLRAIL.kit.chamber.load"))}</span><span class="gph-kc">${glyph(k.reload, t)}</span></button>` : ""}
+    ${cur ? `<button type="button" class="gph-bload" data-loadpress data-kit="load:${attr(cur.id)}"${cur.qty > 0 ? "" : ' aria-disabled="true"'} title="${attr(t("GLRAIL.kit.chamber.loadTitle"))}"${TIP}><kbd>${esc(t("GLRAIL.kit.chamber.enter"))}</kbd><span>${esc(t("GLRAIL.kit.chamber.load"))}</span><span class="gph-kc">${glyph(k.reload, t)}</span></button>` : ""}
   </div>
 </div>`;
 };
@@ -619,7 +624,7 @@ const SPARKLIST = (k, t, { sel = null, loose = false } = {}) => {
   <ul class="gph-rflist" data-list tabindex="0" role="listbox" aria-label="${attr(t("GLRAIL.kit.ikons.label"))}" data-tooltip-class="gph-ktip">${list.map((x, i) => `
     <li style="--i:${i}"><button type="button" class="gph-rfrow gph-srow${x.on ? " on" : ""}${x.value === at ? " is-sel" : ""}" role="option" tabindex="-1" aria-selected="${x.value === at}" data-row="${attr(x.value)}" data-pick="${attr(verb(x))}" data-commit="${attr(verb(x))}" data-kit="${attr(verb(x))}"${!x.on && spent ? ' aria-disabled="true"' : ""} title="${attr(ikonTip(k, x, t, { spent, loose }))}">
       <span class="gph-rsmed">${x.img ? `<img src="${attr(x.img)}" alt="">` : KICON.ikon}${x.on ? `<i class="gph-kspark">${KICON.spark}</i>` : ""}</span><b>${esc(x.name)}</b><em>${esc(x.on ? (loose ? t("GLRAIL.kit.ikons.loose") : t("GLRAIL.kit.ikons.holdsShort")) : loose ? t("GLRAIL.kit.ikons.free") : spent ? t("GLRAIL.kit.ikons.spentShort") : "")}</em></button>
-      ${x.transcend ? press(`use:${x.transcend.id}`, `<span>${esc(x.transcend.name)}</span>`, { cls: `is-chip is-transcend${x.on ? "" : " is-wait"}`, disabled: !x.on, title: transcendTip(x, t, { wait: !x.on }), cost: x.transcend.cost, t }) : ""}</li>`).join("")}</ul>
+      ${x.transcend ? press(`use:${x.transcend.id}`, `<span>${esc(x.transcend.name)}</span>`, { cls: `is-chip is-transcend${x.on && !loose ? "" : " is-wait"}`, disabled: !x.on || loose, title: transcendTip(x, t, { wait: !x.on || loose }), cost: x.transcend.cost, t }) : ""}</li>`).join("")}</ul>
   <div class="gph-rfkeys">
     ${k.shift?.freq ? `<span class="gph-rsfreq${spent ? "" : " on"}"><i></i>${esc(t(spent ? "GLRAIL.kit.ikons.shiftSpent" : loose ? "GLRAIL.kit.ikons.free" : "GLRAIL.kit.ikons.shiftReady"))}</span>` : ""}
     <button type="button" class="gph-rfpress" data-listpress data-kit="${attr(verb(list.find((x) => x.value === at) ?? {}))}"${list.find((x) => x.value === at)?.on && !loose || spent ? ' aria-disabled="true"' : ""} title="${attr(t("GLRAIL.kit.ikons.shiftTitle"))}"><kbd>${esc(t("GLRAIL.kit.chamber.enter"))}</kbd><span>${esc(t("GLRAIL.kit.ikons.shift"))}</span>${loose ? "" : `<span class="gph-kc">${glyph(k.shift?.cost ?? 1, t)}</span>`}</button>

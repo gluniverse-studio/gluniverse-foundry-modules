@@ -319,6 +319,16 @@ await section("the breech: a rail drawer, one chosen row, and nothing seated tha
   ok(/class="gph-bsaid is-empty"/.test(emptyBody) && emptyBody.includes(`<span>${t("GLRAIL.kit.chamber.empty")}</span>`), "an empty chamber says Empty in its own well");
   ok(/class="gph-bsaid[^"]*" data-refused="[^"]+" data-seated="[^"]+"/.test(panel.body) && /\.gph-breech\.is-refused \.gph-bsaid::after \{ display: flex/.test(read("styles/pf2e-rail.css")) && /restart\(panel, "is-refused"/.test(read("scripts/features/pf2e-rail/drive.mjs")), "a refused load is stamped on the chamber, and a seated one too");
   ok([...panel.body.matchAll(/class="gph-bround[^"]*" role="option" tabindex="-1"/g)].length === k.reserve.length, "the rack is one stop for the keys: no row takes Tab");
+  {
+    /* every part of the breech says what it is on hover, laid out a line per fact (gph-ktip), a row with its round's own rules */
+    const ruled = { ...k, reserve: k.reserve.map((r, i) => (i === 0 ? { ...r, rule: "Ruled round." } : r)) };
+    const body = KV.KITPANEL({ ...ruled, loaded: ruled.loaded ?? { name: ruled.reserve[0].name, short: "x" }, remaining: Math.max(1, ruled.remaining) }, "ammo", t, { breech: { sel: ruled.reserve[0].id } }).body;
+    const rows = [...body.matchAll(/<button type="button" class="gph-bround[^>]*>/g)].map((m) => m[0]);
+    const tag = (cls) => body.match(new RegExp(`<button type="button" class="${cls}"[^>]*>`))?.[0] ?? "";
+    ok(rows.length === k.reserve.length && rows.every((r) => /data-tooltip-class="gph-ktip"/.test(r) && /title="[^"]*\n[^"]*"/.test(r)) && /title="[^"]*Ruled round\.[^"]*"/.test(rows[0])
+      && /data-tooltip-class="gph-ktip"/.test(tag("gph-bload")) && /data-tooltip-class="gph-ktip"/.test(tag("gph-bseat")),
+      "every round in the rack, Load and Unload carry the kits' hover, and a round's says its count and its own rules");
+  }
   /* the mix */
   const { KIT_LEVELS } = await import("../scripts/features/pf2e-rail/kits/moments.mjs");
   for (const id of Object.keys(KIT_LEVELS)) ok(KIT_SOUNDS[id], `KIT_LEVELS levels "${id}", which has no sound`);
@@ -510,6 +520,7 @@ await section("Panache is the gauge's readout at rest and a hero beat when PF2e 
   ok(spendCause([msg(dmg)], "pc", { now }) === "release" && spendCause([msg(miss)], "pc", { now }) === "lost", "a finisher's damage is a release, its miss a loss (read from its own chat message)");
   ok(spendCause([], "pc", { now }) === "gutter" && spendCause([msg(dmg, "npc")], "pc", { now }) === "gutter" && spendCause([msg(dmg, "pc", now - 60000)], "pc", { now }) === "gutter", "no finisher of this character's, just now: the flame guttered");
   ok(spendCause([msg({ type: "saving-throw", outcome: "failure", options: ["finisher"] })], "pc", { now }) === "gutter", "the finisher toggle rides every roll while armed: only a Strike's attack or damage is the finisher");
+  ok(spendCause([msg(miss)], "pc", { now, degreeShown: () => false }) === "gutter" && spendCause([msg({ ...miss, outcome: "criticalFailure" })], "pc", { now, degreeShown: () => false }) === "gutter" && spendCause([msg(dmg)], "pc", { now, degreeShown: () => false }) === "release" && /degreeShown: \(m\) => this\.degreeShown\(m\)/.test(host), "a finisher's miss whose degree this viewer is not shown is a gutter, never lost or fumble (which the ½ tells apart)");
   ok(spendCause([msg({ ...miss, outcome: "criticalFailure" })], "pc", { now }) === "fumble" && panacheKind("spend", {}, "fumble") === "lost", "a critical miss is a fumble, which lunges short like any miss");
   {
     const was = { precise: 3, finisher: { list: [{ name: "Confident Finisher", armed: true, half: true }, { name: "Bleeding Finisher", armed: false }] } };
@@ -815,8 +826,9 @@ await section("the monk's instrument: rail parts, press and answer, and nothing 
   const C = (o, tk) => ({ flags: { pf2e: { context: { outcome: o, ...(tk ? { target: { token: tk } } : {}) } } } });
   const H1 = { degreeShown: () => true };
   ok(A.stunThreat(H1, C("success", "a"), C("failure", "a"))?.shown && A.stunThreat(H1, C("failure", "a"), C("criticalSuccess", "a")) && !A.stunThreat(H1, C("failure", "a"), C("criticalFailure", "a"))
-    && !A.stunThreat(H1, C("success", "a"), C("success", "b")) && A.stunThreat({ degreeShown: () => false }, C("success"), C("success"))?.shown === false,
-    "Stunning Blows threatens when both Strikes hit one creature and either hits; a hit this viewer may not see still waits for the save, quietly");
+    && !A.stunThreat(H1, C("success", "a"), C("success", "b")) && A.stunThreat({ degreeShown: () => false }, C("success", "a"), C("success", "a"))?.shown === false
+    && !A.stunThreat(H1, C("success"), C("success")) && !A.stunThreat(H1, C("success", "a"), C("success")) && !A.stunThreat(H1, C("success"), C("failure", "a")),
+    "Stunning Blows threatens when both Strikes name one creature and either hits (a Strike with no target threatens nothing); a hit this viewer may not see still waits for the save, quietly");
   const one = await run({ outcomes: ["failure", "success"] });
   ok(one.watch?.actor === "Actor.pc" && one.watch.target === "T1" && one.watch.dc === 21 && one.watch.ttl === STUN_WATCH && one.waits.join() === "true" && !one.heroes.some(([b]) => b === "stun" || b === "flurry"),
     "one hit is enough: the chip waits for the save (the monk, the creature struck, his class DC); nothing lands from the Flurry itself");
@@ -825,11 +837,12 @@ await section("the monk's instrument: rail parts, press and answer, and nothing 
   ok(hidden.watch && hidden.waits.length === 0, "a Flurry whose degrees this viewer may not see waits for the save without lighting the chip");
   /* the save: matched by origin and the class DC (PF2e stores the save's DC as a bare value), for the creature struck */
   const W = { actor: "Actor.pc", target: "Scene.s.Token.T1", dc: 21, at: 1000, ttl: STUN_WATCH };
-  const SV = (o = {}) => ({ speaker: {}, flags: { pf2e: { context: { type: "saving-throw", domains: ["fortitude", "saving-throw"], origin: { actor: "Actor.pc" }, dc: { value: 21 }, target: { token: "Scene.s.Token.T1" }, outcome: "failure", ...o } } } });
+  const SV = (o = {}) => ({ speaker: {}, flags: { pf2e: { context: { type: "saving-throw", domains: ["fortitude", "saving-throw"], origin: { actor: "Actor.pc" }, dc: { value: 21 }, target: { token: "Scene.s.Token.T1" }, options: ["incapacitation", "item:trait:incapacitation", "self:type:npc"], outcome: "failure", ...o } } } });
   ok(A.isStunSave(W, SV(), 2000) && !A.isStunSave(W, SV({ domains: ["reflex", "saving-throw"] }), 2000) && !A.isStunSave(W, SV({ origin: { actor: "Actor.other" } }), 2000)
     && !A.isStunSave(W, SV({ dc: { value: 19 } }), 2000) && !A.isStunSave(W, SV({ target: { token: "Scene.s.Token.T9" } }), 2000) && !A.isStunSave(W, SV(), 1000 + STUN_WATCH + 1)
-    && !A.isStunSave(null, SV(), 2000) && !A.isStunSave(W, { flags: { pf2e: { context: { type: "attack-roll" } } } }, 2000),
-    "the save Stunning Blows waits for is a Fortitude save, from the monk, against his class DC, by the creature struck, inside the watch; nothing else is");
+    && !A.isStunSave(null, SV(), 2000) && !A.isStunSave(W, { flags: { pf2e: { context: { type: "attack-roll" } } } }, 2000)
+    && !A.isStunSave(W, SV({ options: ["self:type:npc"] }), 2000) && !A.isStunSave(W, SV({ target: null }), 2000) && !A.isStunSave({ ...W, target: null }, SV(), 2000),
+    "the save Stunning Blows waits for is a Fortitude save from the note (incapacitation in its roll options), from the monk, against his class DC, by the creature struck, inside the watch; nothing else is (another Fortitude save against his DC, a save naming no creature)");
   /* what the chip says is what PF2e would show this viewer: the DC only
      where it shows DCs, the result only where it shows results, else only
      that a save was rolled */
@@ -839,7 +852,7 @@ await section("the monk's instrument: rail parts, press and answer, and nothing 
     ["success", true, true, "resist", "GLRAIL.kit.monk.stunResisted"], ["criticalSuccess", true, false, "resist", "GLRAIL.kit.monk.stunResisted"],
     ["failure", false, true, "resist", "GLRAIL.kit.monk.stunRolled"], ["success", false, false, "resist", "GLRAIL.kit.monk.stunRolled"]]) {
     const heroes = [], waits = [];
-    const h = { stunWatch: { ...W, at: Date.now() }, model: { kit: { stun: { label: "Stunning Blows" } } }, root: null, degreeShown: () => shown, dcShown: () => dcs, monkHero: (b, w) => heroes.push([b, w]), kitStunWait: (on) => waits.push(on) };
+    const h = { stunWatch: { ...W, at: Date.now() }, model: { kit: { stun: { label: "Stunning Blows" } } }, root: null, rollShown: () => true, degreeShown: () => shown, dcShown: () => dcs, monkHero: (b, w) => heroes.push([b, w]), kitStunWait: (on) => waits.push(on) };
     const D0 = globalThis.document; globalThis.document = undefined;
     await A.stunSave(h, SV({ outcome }));
     globalThis.document = D0;
@@ -847,8 +860,14 @@ await section("the monk's instrument: rail parts, press and answer, and nothing 
     ok(heroes.length === 1 && heroes[0][0] === beat && text === said && !h.stunWatch && waits.join() === "false" && (beat !== "stun" || (w.crit === (outcome === "criticalFailure") && w.word === "GLRAIL.kit.monk.stunLanded")),
       `a ${outcome} save, ${shown ? (dcs ? "result and DC shown" : "result shown, DC hidden") : "result hidden"}: ${beat} "${said}", and the watch is spent`);
   }
+  {
+    const heroes = [], h = { stunWatch: { ...W, at: Date.now() }, rollShown: () => false, degreeShown: () => false, monkHero: (b) => heroes.push(b), kitStunWait: () => heroes.push("wait") };
+    ok(await A.stunSave(h, SV()) === false && !!h.stunWatch && heroes.length === 0 && /rollShown\(message\) \{ return echoVisible\(message, /.test(host),
+      "a save this viewer may not see (blind, or a whisper not to them) says nothing, not even \"Save rolled\", and the watch keeps waiting");
+  }
   /* in an encounter the wait ends with the Flurry's turn, not after a time */
-  const inFight = await run({ outcomes: ["success", "failure"], ctx: { combat: { id: "c1" }, key: "c1:2:3" } });
+  const inFight = await run({ outcomes: ["success", "failure"], ctx: { combat: { id: "c1", round: 2, turn: 3 }, key: "c1:2:3" } });
+  ok(!(await run({ outcomes: ["success", "failure"], ctx: { combat: { id: "c1", round: 2, turn: 4 }, key: "c1:2:3" } })).watch, "a Flurry whose turn ended while its second Strike was up arms no watch for that turn");
   ok(inFight.watch?.ttl === Infinity && inFight.watch.combat === "c1" && inFight.watch.key === "c1:2:3" && !inFight.watch.timer, "in an encounter the chip waits for the save until the turn ends, with no time limit");
   {
     const waits = [], h = { stunWatch: { ...inFight.watch }, kitStunWait: (on) => waits.push(on) };
@@ -956,6 +975,20 @@ await section("Panache follows bravado and finishers, on one client, after the d
   const w = a.slice(a.indexOf("export function watchKits("));
   ok(/if \(stream\) return;/.test(w), "the stream login never writes Panache");
   ok(/!writesFor\(actor\)/.test(w) && /u\.active && !u\.isGM/.test(a) && /activeGM/.test(a), "one client writes: the first active player owner, else the active GM");
+  ok(/markOf\(uuid\) \{[\s\S]{0,120}if \(!doc \|\| \(doc\.hidden && !seesTruth\(\)\)\) return null;\s*return \{ name: nameFor\(doc, doc\.actor\), img: doc\.texture\?\.src/.test(strip(host)), "the mark and the kill card show a token the GM hid to nobody short of the truth, and otherwise its name and token art as the target plate does");
+  {
+    /* the stream login holds GM rights and its watcher is off: chosen, nothing is written */
+    const A = await import("../scripts/features/pf2e-rail/kits/act.mjs");
+    const G0 = globalThis.game, stream = { id: "a", active: true, isGM: true }, gm = { id: "b", active: true, isGM: true };
+    const users = [stream, gm]; users.activeGM = stream;
+    globalThis.game = { users, user: gm, settings: { get: (_s, k) => (/streamUserId$/.test(k) ? "a" : undefined) } };
+    const noOwner = { testUserPermission: () => false };
+    const gmWrites = A.writesFor(noOwner);
+    globalThis.game.user = stream;
+    const streamWrites = A.writesFor(noOwner);
+    globalThis.game = G0;
+    ok(gmWrites && !streamWrites, "with no player owner online, the writer is a GM who is not the stream login, even when Foundry's active GM is the stream login");
+  }
   ok(/diceSettled\(message\)\.then/.test(w), "the flame changes after the dice land");
   /* a success over the brief flame makes it full in one write: a delete and a
      create are two documents, and a redraw between them reads spend, ignite */
@@ -1255,6 +1288,20 @@ await section("Reaper: the move, the transcendence, the morph, the card, the hov
   ok(/querySelectorAll\("\[data-turnbar\]"\)/.test(drive) && /querySelectorAll\("\.gph-seat"\)/.test(drive) && CARD.span * CARD.fallback < 2000, "Reaper's card stands clear of the party's seats and the turn bar, and is gone in under two seconds");
   const spark = KV.KITPANEL(reaperKit, "spark", t, {}).body;
   ok(/data-tooltip-class="gph-ktip"/.test(spark) && (spark.match(/title="/g) ?? []).length >= reaperKit.ikons.length * 2, "the spark's list carries every ikon's and transcendence's hover");
+  {
+    /* a transcendence let the spark loose: no ikon holds it, so none transcends until it is moved */
+    const lit = reaperKit.ikons.find((x) => x.on && x.transcend);
+    const chip = (body) => body.match(new RegExp(`<button[^>]*data-kit="use:${lit.transcend.id}"[^>]*>`))?.[0] ?? "";
+    const A = await import("../scripts/features/pf2e-rail/kits/act.mjs");
+    const G0 = globalThis.game, rolled = [];
+    globalThis.game = { ...(G0 ?? {}), pf2e: { rollItemMacro: async (u) => rolled.push(u) } };
+    const actor = { id: "rp", items: { get: (id) => (id === lit.transcend.id ? { uuid: "Item.tr", system: { traits: { value: ["transcendence"] } } } : null) } };
+    const h = { subj: { actor }, model: { kit: reaperKit }, root: null, sparkLoose: new Set(["rp"]), spendCtx: () => null, deny() {} };
+    const out = await A.kitPress(h, `use:${lit.transcend.id}`, { getAttribute: () => null }, {});
+    globalThis.game = G0;
+    ok(!/aria-disabled/.test(chip(KV.KITPANEL(reaperKit, "spark", t, { spark: { loose: false } }).body)) && /aria-disabled="true"/.test(chip(KV.KITPANEL(reaperKit, "spark", t, { spark: { loose: true } }).body))
+      && out === null && rolled.length === 0, "while the spark is loose the lit ikon's Transcend waits in the drawer, and a press on it (the gauge's too) is refused");
+  }
   ok(!/data-tooltip="/.test(src["view.mjs"]), "a hover is plain text (data-tooltip-text via title), never data-tooltip's HTML");
   ok(/\.gph-ktip#tooltip \{[^}]*white-space: pre-line/.test(css), "the kits' hover is laid out a line per fact");
   ok(/data-tooltip-class="gph-ktip" title=/.test(KV.FORMCELL({ id: "0", name: "Black Scythe", form: { n: 8 } }, t)), "the strike row's form cell says what it opens");

@@ -162,10 +162,10 @@ export function flameFrame(kind, k) {
  * Why Panache went out, read from the finisher's own chat message, which
  * every client already holds: `release` a finisher's damage was rolled,
  * `lost` its attack failed, `fumble` it critically failed, else `gutter` (the brief flame expired, or the
- * effect was removed). `messages` are the latest chat messages, newest last;
+ * effect was removed; also an attack whose degree `degreeShown` hides). `messages` are the latest chat messages, newest last;
  * `actorId` the character; only a message from the last `within` ms counts.
  */
-export function spendCause(messages, actorId, { now = Date.now(), within = 20000, visible = () => true } = {}) {
+export function spendCause(messages, actorId, { now = Date.now(), within = 20000, visible = () => true, degreeShown = () => true } = {}) {
   const list = Array.isArray(messages) ? messages : [];
   for (let i = list.length - 1; i >= 0; i--) {
     const m = list[i];
@@ -177,6 +177,9 @@ export function spendCause(messages, actorId, { now = Date.now(), within = 20000
     /* the finisher that spent it, if this viewer may not see it, says nothing */
     if (!visible(m)) return "gutter";
     if (ctx.type === "damage-roll") return "release";
+    /* a miss and a critical miss draw differently (the ½): neither is read
+       from a roll whose degree this viewer is not shown */
+    if (ctx.type === "attack-roll" && !degreeShown(m)) return "gutter";
     if (ctx.type === "attack-roll" && ctx.outcome === "failure") return "lost";
     if (ctx.type === "attack-roll" && ctx.outcome === "criticalFailure") return "fumble";
   }

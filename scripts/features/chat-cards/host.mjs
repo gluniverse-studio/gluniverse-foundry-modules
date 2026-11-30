@@ -123,7 +123,7 @@ export function onRender(message, html) {
     const card = readCard(message.toObject(), env);
     const pending = fresh.has(message.id) && !landed.has(message.id) && hasDice(message);
     const markup = renderCard(card, { t, compact: density() === "compact", colors: COLORS, state: { pending }, tally: !!env.tally });
-    const root = mountCard(html, markup, card, { pending, spent: primarySpent(message, sums), msgClass: CSS.msg });
+    const root = mountCard(html, markup, card, { pending, spent: primarySpent(message, sums), truth: !!env.viewer?.truth, msgClass: CSS.msg });
     if (!root) return;
     bindActions(root, message, card);
     frameImages(root, ".glcc-eye img", EYE_BAND);

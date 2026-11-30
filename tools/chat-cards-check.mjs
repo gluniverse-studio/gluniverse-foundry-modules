@@ -270,8 +270,30 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
 //    specialization) is still there and still bound to PF2e's listener
 {
   const take = read("scripts/features/chat-cards/takeover.mjs"), ren = read("scripts/features/chat-cards/render.mjs"), css = read("styles/chat-cards.css");
-  ok(/const notes = li\.querySelector\("\.message-header ul\.notes"\);\s*if \(notes && slot\("rules"\)\) slot\("rules"\)\.append\(notes\);/.test(take), "the takeover moves PF2e's roll notes out of the hidden header onto the card (moved, never redrawn)");
-  ok(/const rules = SLOT\("rules", "glcc-rules"\);/.test(ren) && (ren.match(/\$\{rules\}|\+ rules \+/g) ?? []).length === 3, "a check, a damage and an item card each carry the notes' slot");
+  ok(/const notes = li\.querySelector\("\.message-header ul\.notes"\);/.test(take) && /slot\("rules"\)\.append\(notes\)/.test(take), "the takeover moves PF2e's roll notes out of the hidden header onto the card (moved, never redrawn)");
+  /* PF2e strips a GM-only note only for a non-GM (UserVisibilityPF2e.process), so the stream login
+     holds them: driven through fillSlots on a stub DOM, the GM-only note goes unless the viewer is the truth */
+  const { fillSlots } = await import("../scripts/features/chat-cards/takeover.mjs");
+  const notesFor = (truth) => {
+    const items = [{ vis: "all", gone: false }, { vis: "gm", gone: false }];
+    const live = () => items.filter((x) => !x.gone);
+    const notes = { querySelectorAll: (sel) => (sel === '[data-visibility="gm"]' ? live().filter((x) => x.vis === "gm").map((x) => ({ remove: () => { x.gone = true; } })) : []), querySelector: (sel) => (sel === "li" ? live()[0] ?? null : null) };
+    const moved = [];
+    const rules = { append: (n) => moved.push(n) };
+    const li = { querySelector: (sel) => (sel === ".message-header ul.notes" ? notes : null) };
+    const root = { querySelector: (sel) => (sel === '[data-glcc-slot="rules"]' ? rules : null) };
+    fillSlots(li, root, {}, { truth });
+    return { moved: moved.length, kept: live().map((x) => x.vis).join(",") };
+  };
+  /* a check whose Degree this viewer is not shown is the one-line layout: it carries the slot too,
+     or a note (Confident Finisher's half damage) stays buried in the hidden header */
+  const { renderCard } = await import("../scripts/features/chat-cards/render.mjs");
+  const bare = readCard(byId(GM, "fivjUpIuWbv2596R"), { viewer: VIEW.playerNoResults, users });
+  ok(bare.degree == null && /glcc-sec--line/.test(renderCard(bare)) && /data-glcc-slot="rules"/.test(renderCard(bare)), "a one-line check (no Degree shown, no Target Rows) still carries the notes' slot");
+  eq(notesFor(false), { moved: 1, kept: "all" }, "a GM-only roll note never reaches the card of a viewer short of the truth (the stream login)");
+  eq(notesFor(true), { moved: 1, kept: "all,gm" }, "the truth keeps a GM-only roll note on the card");
+  ok(/truth: !!env\.viewer\?\.truth/.test(read("scripts/features/chat-cards/host.mjs")), "the host hands the takeover the viewer's truth");
+  ok(/const rules = SLOT\("rules", "glcc-rules"\);/.test(ren) && (ren.match(/\$\{rules\}|\+ rules\b/g) ?? []).length === 4, "a check (in both its layouts), a damage and an item card each carry the notes' slot");
   ok(/li\.chat-message\.glcc-msg > \.message-header \{ display: none; \}/.test(css) && /\.glcc-rules:empty \{ display: none; \}/.test(css) && /\.glcc-rules a:is\(\.inline-check, \.inline-roll\)/.test(css), "the header stays hidden, an empty notes slot takes no room, and an inline check in a note is a press in the card's look");
 }
 

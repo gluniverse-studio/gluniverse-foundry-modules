@@ -21,15 +21,20 @@ const PRIMARY = new Set(PRIMARY_ACTIONS);
 const SECONDARY = new Set(SECONDARY_ACTIONS);
 const SAVE = new Set(SAVE_ACTIONS);
 
-export function fillSlots(li, root, card, { spent = false } = {}) {
+export function fillSlots(li, root, card, { spent = false, truth = false } = {}) {
   const slot = (name) => root.querySelector(`[data-glcc-slot="${name}"]`);
   const meta = li.querySelector(".message-header .message-metadata");
   if (meta && slot("meta")) slot("meta").append(meta);
   /* PF2e's roll notes ride the flavor, in the header the card hides: moved,
      never redrawn, so an inline check in one (Stunning Blows' Fortitude save,
-     a critical specialization) keeps PF2e's own listener */
+     a critical specialization) keeps PF2e's own listener. PF2e removes a
+     GM-only note (or a hidden DC in one) only for a non-GM, so the stream
+     login still holds them: they go unless this viewer sees the truth */
   const notes = li.querySelector(".message-header ul.notes");
-  if (notes && slot("rules")) slot("rules").append(notes);
+  if (notes && slot("rules")) {
+    if (!truth) for (const el of notes.querySelectorAll('[data-visibility="gm"]')) el.remove();
+    if (notes.querySelector("li")) slot("rules").append(notes);
+  }
   const content = li.querySelector(".message-content");
   if (!content) return;
   const rows = (card?.targets?.length ?? 0) > 0;
@@ -57,7 +62,7 @@ export function fillSlots(li, root, card, { spent = false } = {}) {
 }
 
 /** Mounts a card's markup onto a rendered message. Returns the root, or null when the markup is empty. */
-export function mountCard(li, markup, card, { pending = false, spent = false, msgClass = "glcc-msg" } = {}) {
+export function mountCard(li, markup, card, { pending = false, spent = false, truth = false, msgClass = "glcc-msg" } = {}) {
   const doc = li.ownerDocument;
   const holder = doc.createElement("div");
   holder.innerHTML = String(markup ?? "").trim();
@@ -68,6 +73,6 @@ export function mountCard(li, markup, card, { pending = false, spent = false, ms
   root.classList.add(pending ? "glcc-pending" : "glcc-settled");
   const content = li.querySelector(".message-content");
   if (content) li.insertBefore(root, content); else li.append(root);
-  fillSlots(li, root, card, { spent });
+  fillSlots(li, root, card, { spent, truth });
   return root;
 }
