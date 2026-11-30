@@ -265,6 +265,16 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   eq(headingOf(null), null, "no title, no heading");
 }
 
+// ── PF2e's roll notes ride the flavor, inside the header the card hides: the takeover moves PF2e's
+//    own list onto the card, so an inline check in one (Stunning Blows' Fortitude save, a critical
+//    specialization) is still there and still bound to PF2e's listener
+{
+  const take = read("scripts/features/chat-cards/takeover.mjs"), ren = read("scripts/features/chat-cards/render.mjs"), css = read("styles/chat-cards.css");
+  ok(/const notes = li\.querySelector\("\.message-header ul\.notes"\);\s*if \(notes && slot\("rules"\)\) slot\("rules"\)\.append\(notes\);/.test(take), "the takeover moves PF2e's roll notes out of the hidden header onto the card (moved, never redrawn)");
+  ok(/const rules = SLOT\("rules", "glcc-rules"\);/.test(ren) && (ren.match(/\$\{rules\}|\+ rules \+/g) ?? []).length === 3, "a check, a damage and an item card each carry the notes' slot");
+  ok(/li\.chat-message\.glcc-msg > \.message-header \{ display: none; \}/.test(css) && /\.glcc-rules:empty \{ display: none; \}/.test(css) && /\.glcc-rules a:is\(\.inline-check, \.inline-roll\)/.test(css), "the header stays hidden, an empty notes slot takes no room, and an inline check in a note is a press in the card's look");
+}
+
 if (problems.length) {
   console.error(`chat-cards-check: ${problems.length} problem(s)\n  - ${problems.join("\n  - ")}`);
   process.exit(1);

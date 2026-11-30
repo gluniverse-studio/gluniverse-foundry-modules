@@ -39,6 +39,7 @@ export const KICON = Object.freeze({
   trophy: I('<path d="M4.5 2.5h7v3a3.5 3.5 0 0 1-7 0z"/><path d="M4.5 3.5H2.5c0 2 1 3 2.2 3.2M11.5 3.5h2c0 2-1 3-2.2 3.2"/><path d="M8 9v2.6M5.5 13.5h5"/>'),
   fist: I('<path d="M4 7V4.6a1.2 1.2 0 0 1 2.4 0V7M6.4 6.6V3.8a1.2 1.2 0 0 1 2.4 0v2.8M8.8 6.6V4.4a1.2 1.2 0 0 1 2.4 0v3"/><path d="M4 7c-1 .2-1.6 1-1.6 2 0 2.6 2 4.6 4.8 4.6h1.2c2.4 0 3.9-1.8 3.9-4.2V6.8a1.1 1.1 0 0 0-2.2 0"/>'),
   stance: I('<path d="M8 1.8v12.4M3 4.5l10 7M13 4.5l-10 7"/><circle cx="8" cy="8" r="2.4"/>'),
+  stun: I('<path d="M10.6 4.4 14.2 8l-3.6 3.6L7 8z" class="f"/><path d="M1.9 12.6 4 3.6M4.8 12.6 6.9 3.6"/>'),
   wheel: I('<circle cx="8" cy="8" r="5.8"/><circle cx="8" cy="8" r="1.8"/><path d="M8 2.2v4M8 9.8v4M2.2 8h4M9.8 8h4"/>'),
   cross: I('<path d="M6.2 2.5h3.6v3.7h3.7v3.6H9.8v3.7H6.2V9.8H2.5V6.2h3.7z"/>'),
   eject: I('<path d="M3 10.5h10M8 2.5l5 5.5H3z"/>'),
@@ -53,8 +54,14 @@ const glyph = (c, t) => (c != null ? costGlyph(c, t(costKey(c), { cost: c })) : 
 const attr = (s) => esc(String(s ?? ""));
 
 /* A press on the gauge. `on` lights it in the kit's tone. */
-const press = (verb, inner, { on = false, cls = "", title = "", label = "", cost = null, disabled = false, t } = {}) =>
-  `<button type="button" class="gph-kp${cls ? ` ${cls}` : ""}${on ? " on" : ""}" data-kit="${attr(verb)}"${cost != null ? ` data-cost="${attr(cost)}"` : ""}${title ? ` title="${attr(title)}"` : ""}${label ? ` aria-label="${attr(label)}"` : ""}${on ? ' aria-pressed="true"' : ""}${disabled ? ' aria-disabled="true"' : ""}>${inner}${cost != null && t ? `<span class="gph-kc">${glyph(cost, t)}</span>` : ""}</button>`;
+const press = (verb, inner, { on = false, cls = "", title = "", label = "", cost = null, disabled = false, t, tip = false, data = "" } = {}) =>
+  `<button type="button" class="gph-kp${cls ? ` ${cls}` : ""}${on ? " on" : ""}" data-kit="${attr(verb)}"${data}${cost != null ? ` data-cost="${attr(cost)}"` : ""}${title ? ` title="${attr(title)}"` : ""}${tip ? TIPCLS : ""}${label ? ` aria-label="${attr(label)}"` : ""}${on ? ' aria-pressed="true"' : ""}${disabled ? ' aria-disabled="true"' : ""}>${inner}${cost != null && t ? `<span class="gph-kc">${glyph(cost, t)}</span>` : ""}</button>`;
+
+/* A tooltip that carries the rules: Foundry's tooltip, plain text in lines
+   (the host turns `title` into `data-tooltip-text`), set left in a wider
+   box by its class. */
+const TIPCLS = ' data-tooltip-class="gph-ktip"';
+const lines = (...l) => l.filter((x) => x != null && x !== "").join("\n");
 
 const tog = (g, on, sub = "") => `tog:${g}:${on ? 1 : 0}${sub ? `:${sub}` : ""}`;
 
@@ -210,13 +217,32 @@ const QHERO = (k, t) => {
    both Strikes, carrying its two Strike slots (kits/monk.mjs): they arm on
    the press and fill one by one as PF2e answers each Strike. */
 const SLOTS = (at, t) => `<span class="gph-kslots" data-flurry="${attr(at ?? "")}" role="img" aria-label="${attr(t(at ? `GLRAIL.kit.monk.slots.${at}` : "GLRAIL.kit.monk.slots.rest"))}"><i></i><i></i></span>`;
-const STUN = (k, t, { full = false } = {}) => (k.stun ? press(tog(k.stun.id, !k.stun.on), `<i class="gph-kpip"></i><span>${esc(full ? k.stun.label : t("GLRAIL.kit.monk.stunShort"))}</span><em class="gph-kmland">${esc(t("GLRAIL.kit.monk.stunLanded"))}</em>`, {
-  on: k.stun.on, cls: "is-chip is-stun", title: t(k.stun.on ? "GLRAIL.kit.monk.stunArmed" : "GLRAIL.kit.monk.stunOff"), label: k.stun.label }) : "");
+const costWord = (c, t) => (c != null ? t(costKey(c), { cost: c }) : "");
+/* what a hover tells, per part: the rules, the numbers, what a press does */
+export const MONK_TIPS = {
+  stance: (x, k, t) => lines(`${t("GLRAIL.kit.monk.heroStance", { name: x.name })} · ${costWord(x.cost, t)}`, x.text,
+    t(x.on ? "GLRAIL.kit.monk.tip.held" : k.stance?.on ? "GLRAIL.kit.monk.tip.enterEnds" : "GLRAIL.kit.monk.tip.enter", { held: k.stance?.name ?? "" })),
+  sigil: (k, t) => (k.stance?.on ? lines(t("GLRAIL.kit.monk.inStance", { name: k.stance.name }), k.stance.text, t("GLRAIL.kit.monk.tip.open"))
+    : lines(t("GLRAIL.kit.monk.tip.noStance"), t("GLRAIL.kit.monk.tip.open"))),
+  qi: (k, t) => lines(t("GLRAIL.kit.monk.qi", { n: k.qi[0], max: k.qi[1] }), t("GLRAIL.kit.monk.tip.qi")),
+  flurry: (k, t) => lines(`${t("GLRAIL.kit.monk.flurryName")} · ${costWord(k.flurry.cost, t)}`,
+    k.flurry.mods?.length > 1 ? t("GLRAIL.kit.monk.tip.flurryMods", { strike: k.flurry.strike, a: k.flurry.mods[0], b: k.flurry.mods[1] }) : t("GLRAIL.kit.monk.flurryTitle"),
+    t("GLRAIL.kit.monk.tip.flurryOnce"), k.stun?.on ? t("GLRAIL.kit.monk.tip.flurryStun") : ""),
+  stun: (k, t) => lines(`${k.stun.label} · ${t(k.stunAt === "wait" ? "GLRAIL.kit.monk.tip.stunWait" : k.stun.on ? "GLRAIL.kit.monk.tip.stunOn" : "GLRAIL.kit.monk.tip.stunOff")}`,
+    t("GLRAIL.kit.monk.tip.stunRule", { dc: k.stun.dc ?? "?" }),
+    t(k.stunAt === "wait" ? "GLRAIL.kit.monk.tip.stunWhere" : k.stun.on ? "GLRAIL.kit.monk.tip.stunPressOff" : "GLRAIL.kit.monk.tip.stunPressOn")),
+};
+/* Stunning Blows: on the gauge a lens (its mark, lit while armed; the
+   gauge is as wide as the vitals and a worded chip would push Flurry off
+   its edge), in the drawer a chip with its whole name. `data-stun` is
+   where it stands (kits/monk.mjs STUN_STATES). */
+const STUN = (k, t, { full = false } = {}) => (k.stun ? press(tog(k.stun.id, !k.stun.on), full ? `<i class="gph-kpip"></i><span>${esc(k.stun.label)}</span>` : KICON.stun, {
+  on: k.stun.on, cls: full ? "is-chip is-stun" : "is-lens is-stun", title: MONK_TIPS.stun(k, t), label: k.stun.label, tip: true, data: ` data-stun="${attr(k.stunAt ?? "")}"` }) : "");
 const MONK = (k, t) => `
-  ${k.stance ? press("open:stances", `${KICON.stance}<b>${esc(k.stance.name)}</b>`, { on: k.stance.on, cls: "is-sigil", title: t(k.stance.on ? "GLRAIL.kit.monk.inStance" : "GLRAIL.kit.monk.enter", { name: k.stance.name }), cost: k.stance.on ? null : k.stance.cost, t }) : ""}
-  ${k.qi ? `<span class="gph-kqi" role="img" aria-label="${attr(t("GLRAIL.kit.monk.qi", { n: k.qi[0], max: k.qi[1] }))}">${k.stun ? "" : `<span>${esc(t("GLRAIL.kit.monk.qiShort"))}</span>`}${Array.from({ length: k.qi[1] }, (_, i) => `<i class="${i < k.qi[0] ? "on" : ""}" style="--i:${i}"></i>`).join("")}</span>` : ""}
+  ${k.stance ? press("open:stances", `${KICON.stance}<b>${esc(k.stance.name)}</b>`, { on: k.stance.on, cls: `is-sigil${k.stance.name.length > 8 ? " is-long" : ""}`, title: MONK_TIPS.sigil(k, t), tip: true, cost: k.stance.on ? null : k.stance.cost, t }) : ""}
+  ${k.qi ? `<span class="gph-kqi" role="img" aria-label="${attr(t("GLRAIL.kit.monk.qi", { n: k.qi[0], max: k.qi[1] }))}" title="${attr(MONK_TIPS.qi(k, t))}"${TIPCLS}>${Array.from({ length: k.qi[1] }, (_, i) => `<i class="${i < k.qi[0] ? "on" : ""}" style="--i:${i}"></i>`).join("")}</span>` : ""}
   ${STUN(k, t)}
-  ${press("flurry", `<b>${esc(t("GLRAIL.kit.monk.flurry"))}</b>${SLOTS(k.flurryAt, t)}`, { cls: "is-flurry", title: t("GLRAIL.kit.monk.flurryTitle"), cost: k.flurry.cost, t })}
+  ${press("flurry", `<b>${esc(t("GLRAIL.kit.monk.flurry"))}</b>${SLOTS(k.flurryAt, t)}`, { cls: "is-flurry", title: MONK_TIPS.flurry(k, t), tip: true, cost: k.flurry.cost, t })}
   ${k.medic ? press("open:medic", KICON.cross, { cls: "is-lens", title: t("GLRAIL.kit.monk.medic"), label: t("GLRAIL.kit.monk.medic") }) : ""}`;
 
 const BODY = { chamber: CHAMBER, panache: PANACHE, ikons: IKONS, quarry: QUARRY, monk: MONK };
@@ -312,17 +338,17 @@ const AMMO = (k, t, { sel = null, stage = null, fresh = false, fed = null } = {}
    its stage (kits/monk.mjs STANCE_STAGES). */
 const STANCES = (k, t, { sel = null, stage = null } = {}) => {
   const list = k.stances ?? (k.stance ? [k.stance] : []);
-  const row = (x) => `<li><button type="button" class="gph-kst${x.on ? " on" : ""}${x.id === sel && stage ? " is-sel" : ""}" data-stance="${attr(x.id)}" data-kit="${x.on ? "noop" : `stance:${attr(x.id)}`}" title="${attr(t(x.on ? "GLRAIL.kit.monk.inStance" : "GLRAIL.kit.monk.enter", { name: x.name }))}"${x.on ? ' aria-current="true"' : ""}>
+  const row = (x) => `<li><button type="button" class="gph-kst${x.on ? " on" : ""}${x.id === sel && stage ? " is-sel" : ""}" data-stance="${attr(x.id)}" data-kit="${x.on ? "noop" : `stance:${attr(x.id)}`}" title="${attr(MONK_TIPS.stance(x, k, t))}"${TIPCLS} aria-label="${attr(t(x.on ? "GLRAIL.kit.monk.inStance" : "GLRAIL.kit.monk.enter", { name: x.name }))}"${x.on ? ' aria-current="true"' : ""}>
     <i class="gph-kst-m">${KICON.stance}</i><b>${esc(x.name)}</b><i class="gph-tag gph-kheld">${esc(t("GLRAIL.kit.monk.held"))}</i>${x.on ? "" : `<span class="gph-kc">${glyph(x.cost, t)}</span>`}</button></li>`;
   const qi = k.qi ? `
   <p class="gph-dhead">${esc(t("GLRAIL.kit.monk.qiShort"))}</p>
-  <div class="gph-kqr" data-qi="${k.qi[0]}" role="img" aria-label="${attr(t("GLRAIL.kit.monk.qi", { n: k.qi[0], max: k.qi[1] }))}"><span class="gph-kqr-p">${Array.from({ length: k.qi[1] }, (_, i) => `<i class="${i < k.qi[0] ? "on" : ""}" style="--i:${i}"></i>`).join("")}</span><b class="gph-kqr-n"><span>${k.qi[0]}</span><em>/${k.qi[1]}</em></b></div>` : "";
+  <div class="gph-kqr" data-qi="${k.qi[0]}" role="img" aria-label="${attr(t("GLRAIL.kit.monk.qi", { n: k.qi[0], max: k.qi[1] }))}" title="${attr(MONK_TIPS.qi(k, t))}"${TIPCLS}><span class="gph-kqr-p">${Array.from({ length: k.qi[1] }, (_, i) => `<i class="${i < k.qi[0] ? "on" : ""}" style="--i:${i}"></i>`).join("")}</span><b class="gph-kqr-n"><span>${k.qi[0]}</span><em>/${k.qi[1]}</em></b></div>` : "";
   return `
 <div class="gph-kpanel is-stances" data-tone="${attr(k.tone)}">
   <p class="gph-dhead">${esc(t("GLRAIL.kit.monk.stances"))}</p>
   <ul class="gph-kstl" data-stances${stage ? ` data-stage="${attr(stage)}"` : ""}>${list.map(row).join("")}</ul>${qi}
   <p class="gph-dhead">${esc(t("GLRAIL.kit.monk.flurryName"))}</p>
-  <div class="gph-kfr">${press("flurry", `<b>${esc(t("GLRAIL.kit.monk.flurryTwo"))}</b>${SLOTS(k.flurryAt, t)}`, { cls: "is-flurry is-row", title: t("GLRAIL.kit.monk.flurryTitle"), cost: k.flurry.cost, t })}${STUN(k, t, { full: true })}</div>
+  <div class="gph-kfr">${press("flurry", `<b>${esc(t("GLRAIL.kit.monk.flurryTwo"))}</b>${SLOTS(k.flurryAt, t)}`, { cls: "is-flurry is-row", title: MONK_TIPS.flurry(k, t), tip: true, cost: k.flurry.cost, t })}${STUN(k, t, { full: true })}</div>
 </div>`;
 };
 

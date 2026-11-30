@@ -441,6 +441,11 @@ function section(card, opts) {
   const rows = card.targets?.length ? (opts.tally && card.kind === "cast" ? tally(card, opts) + `<div class="glcc-fold">${targetRows(card, opts, bulk)}</div>` : targetRows(card, opts, bulk)) : "";
   const own = bulkActions(card, opts, bulk);
   const slots = `<div class="glcc-actions">${own}${SLOT("primary", "glcc-slot glcc-slot--primary")}${SLOT("secondary", "glcc-slot glcc-slot--secondary")}</div>`;
+  /* PF2e's roll notes (a Strike's critical specialization, Stunning Blows'
+     save, a spell's heightened line): PF2e writes them into the flavor, which
+     lives in the header this card hides, so the takeover moves PF2e's own list
+     here, its inline checks still bound (takeover.mjs fillSlots) */
+  const rules = SLOT("rules", "glcc-rules");
   const dismiss = esc(t("GLCC.action.dismiss"));
   const notes = '<div class="glcc-note glcc-note--error" data-glcc-slot="error" role="alert" hidden>'
     + ico("fa-triangle-exclamation") + "<span data-glcc-error-text></span>"
@@ -451,7 +456,7 @@ function section(card, opts) {
       const oneLine = !card.degree && !card.targets?.length;
       const body = oneLine
         ? checkIdentity(card, t) + `<span class="glcc-unit glcc-unit--bare glcc-unit--inline">${sum(card.roll)}</span>` + foldToggle(card, t) + foldBody(card)
-        : checkIdentity(card, t) + degreeUnit(card, opts) + shiftLine(card, t) + foldBody(card) + rows + slots + notes;
+        : checkIdentity(card, t) + degreeUnit(card, opts) + shiftLine(card, t) + foldBody(card) + rows + rules + slots + notes;
       return `<section class="glcc-sec${oneLine ? " glcc-sec--line" : ""}"><i class="glcc-sweep"></i>${body}</section>`;
     }
     case "damage": {
@@ -460,11 +465,11 @@ function section(card, opts) {
       const head = artFrame(it, "small", card.damage?.healing ? "fa-heart-pulse" : "fa-burst")
         + `<div class="glcc-title"><span class="glcc-item">${esc(it?.name || strip(card.title) || kindWord)}</span>${it?.name || card.title ? `<span class="glcc-kind">${esc(kindWord)}</span>` : ""}</div>`;
       const stripSlot = card.targets?.length ? "" : SLOT("strip", "glcc-strip");
-      return `<section class="glcc-sec">${head}${damageSum(card, opts)}${rows}${stripSlot}${slots}${notes}</section>`;
+      return `<section class="glcc-sec">${head}${damageSum(card, opts)}${rows}${stripSlot}${rules}${slots}${notes}</section>`;
     }
     case "cast":
     case "item":
-      return `<section class="glcc-sec">${itemIdentity(card, t)}${rows}${slots}${notes}</section>`;
+      return `<section class="glcc-sec">${itemIdentity(card, t)}${rows}${rules}${slots}${notes}</section>`;
     default:
       return "";
   }

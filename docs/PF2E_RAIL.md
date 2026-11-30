@@ -662,20 +662,46 @@ the stream login. A success lights it, a failure that is not critical lights
 it until the end of the next turn, and a finisher's damage roll (or its
 miss) spends it.
 
-**The monk's instrument** (draft, 2026-11-30; `kits/monk.mjs`,
-`kits/monk-hero.mjs`, `kits/view.mjs` MONK and STANCES). On the gauge: the
-stance's slab, the qi pips, the Stunning Blows chip and the Flurry press with
-its two Strike slots. The stance slab opens the stances drawer: a slab per
-stance the character knows, the held one tagged HELD. A press presents a
-stance (its slab lifts, `stancesBusy` holds the redraw) and PF2e's answer
-stamps it; a refusal backs out. Flurry arms its two slots, and each fills
-only once its own Strike's message is posted and its dice have landed
-(`diceSettled`); the degree shows only where the echo's rule allows
-(`degreeShown`). The hero beats (a stance, Flurry, a landed Stunning Blows,
-each Strike's slash) are `MonkHero`, on this screen only, with a WebGL burst
-shed through `burst` and a CSS ring under it. Nothing of a creature struck is
-read or drawn. To see it: `?kit=monk` (S the drawer, Shift+F a Flurry, Q/W
-qi; `&hits=2|1|0`, `&letgo=0|1`, `&dice=`, `&stun=0`).
+**The monk's instrument** (draft, reworked 2026-11-30 after RULES 12; `kits/monk.mjs`,
+`kits/monk-hero.mjs`, `kits/view.mjs` MONK, STANCES and MONK_TIPS). On the gauge:
+the stance's slab, the qi pips, Stunning Blows as a lens (its mark: two strokes
+on the cut meeting a diamond) and the Flurry press with its two Strike slots.
+The gauge is as wide as the vitals plate; a worded Stunning Blows chip pushed
+Flurry's slots and cost off its right edge, and a stance name longer than eight
+letters steps down to the meta size (printed whole). The stance slab opens the
+stances drawer: a slab per stance, the held one tagged HELD, the Flurry row with
+the worded Stunning Blows chip.
+
+A press presents a stance and PF2e's answer commits it: the drawer's slab fills
+on the cut while its mark turns a sixth onto itself and HELD slides home; on the
+gauge a ghost of the stance slab, at its own size and place, clears, draws the qi
+in (WebGL), fills on the cut under the new name and lets the breath out (a ring
+and a hairline along the gauge), then hands over to the redrawn gauge. Flurry
+arms its slots; each fills once its Strike's dice land, and the slot is fired up
+the cut (a hit bursts into qi sparks, a miss whiffs as a paper hairline); two
+shown hits fuse the slots and hang a small "2 hits" tag.
+
+**Stunning Blows follows PF2e's rule**: both Strikes at one creature and EITHER
+hits (and deals damage). The kit never reads the creature. A Flurry that threatens
+it arms a watch (`host.stunWatch`, `STUN_WATCH` long) and the chip waits
+(`data-stun="wait"`). PF2e puts the Fortitude save on the damage card (the feat's
+roll note, an inline check against the class DC); the save it rolls is matched by
+`isStunSave` (a Fortitude save, origin the monk, DC his class DC (PF2e stores a
+save's DC as a bare value), by the creature struck, inside the watch), heard
+through `watchKits({ onSave })`, and answered once its dice land
+(`stunSave`): a failure opens the chip into a card (Stunning Blows, Landed, the
+line; a critical failure a heavier edge and rupture), a success a quiet
+"Resisted" tag, a degree this viewer may not see nothing. The watch is spent and
+nothing of the creature is kept. Every beat is `MonkHero`, on this screen only;
+the qi is one WebGL canvas shed through `burst`, with CSS rings under it.
+
+Every kit part carries its rules in Foundry's tooltip (`MONK_TIPS`: the stance's
+own rules text through `plainRules`, the Flurry Strike's two bonuses, the class
+DC, what a press does), in lines (`data-tooltip-class="gph-ktip"`).
+
+To see it: `?kit=monk` (S the drawer, Shift+F a Flurry, Q/W qi; `&hits=2|1|0`,
+`&letgo=0|1`, `&dice=`, `&stun=0`, `&save=fail|crit|pass|hidden|none`,
+`&savein=`). The preview stands in for Foundry's tooltip.
 
 **Reaper's forms and spark** (draft, 2026-11-30; `kits/shift.mjs`,
 `kits/spark.mjs`, `kits/hero.mjs`, `kits/burst.mjs`, `kits/view.mjs`

@@ -768,8 +768,14 @@ export function KIT_SWASH(art = () => null, { lit = null, changed = () => {} } =
    stand-in for Dice So Nice. */
 export function KIT_MONK(art = () => null, { lag = 0, hits = 2, letGo = null, changed = () => {} } = {}) {
   const wait = () => (lag > 0 ? new Promise((r) => setTimeout(r, lag)) : Promise.resolve());
-  const stance = (id, slug, name) => ({ id, slug, name, type: "action", uuid: `Actor.pc.Item.${id}`, img: null, flags: {},
-    system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["stance"] }, selfEffect: { uuid: `Compendium.x.Item.${slug}`, name: `Stance: ${name}` } } });
+  /* the rules text a hover reads (paraphrased stand-ins, with the enrichers PF2e writes) */
+  const RULES = {
+    ti: "<p><strong>Requirements</strong> You are unarmored.</p><hr /><p>You enter the stance of a tiger and can make @UUID[Compendium.pf2e.feat-effects.Item.x]{Tiger Claw} attacks: 1d8 slashing, agile, finesse, nonlethal, unarmed. While in Tiger Stance, when you Step you can move 10 feet if your Speed is at least 20 feet.</p>",
+    cr: "<p><strong>Requirements</strong> You are unarmored.</p><hr /><p>You hold your arms like a crane's wings. You gain a +1 circumstance bonus to AC, but the only Strikes you can make are crane wing attacks: 1d6 bludgeoning, agile, finesse, nonlethal, unarmed. While in Crane Stance, reduce the DC for High Jump and Long Jump by 5.</p>",
+    mo: "<p><strong>Requirements</strong> You are unarmored and touching the ground.</p><hr /><p>You gain a +4 status bonus to AC and a +2 circumstance bonus to saves against being Shoved or Tripped, your Dexterity modifier to AC is capped at +0, and your Speeds take a –5-foot penalty. You can make falling stone attacks: 1d8 bludgeoning, forceful, nonlethal, unarmed.</p>",
+  };
+  const stance = (id, slug, name) => ({ id, slug, name, type: "action", uuid: `Actor.pc.Item.${id}`, img: null, flags: {}, description: RULES[id],
+    system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["stance"] }, description: { value: RULES[id] }, selfEffect: { uuid: `Compendium.x.Item.${slug}`, name: `Stance: ${name}` } } });
   const stances = [stance("ti", "tiger-stance", "Tiger Stance"), stance("cr", "crane-stance", "Crane Stance"), stance("mo", "mountain-stance", "Mountain Stance")];
   const flurry = { id: "fl", slug: "flurry-of-blows", name: "Flurry of Blows", type: "action", uuid: "Actor.pc.Item.fl", flags: {}, system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["flourish", "monk"] } } };
   const effects = [];
@@ -787,7 +793,7 @@ export function KIT_MONK(art = () => null, { lag = 0, hits = 2, letGo = null, ch
   } });
   const fist = { type: "strike", ready: true, label: "Fist", item: { id: "fist", name: "Fist", category: "unarmed", system: { traits: { value: ["agile", "finesse", "unarmed"] } } }, variants: [0, 1, 2].map(variant) };
   const actor = {
-    type: "character", id: "pc", name: "Vital", flags: {},
+    type: "character", id: "pc", uuid: "Actor.pc", name: "Vital", flags: {}, classDC: { dc: { value: 21 } },
     itemTypes: { action: [flurry, ...stances], feat: [], effect: effects, ammo: [], treasure: [], equipment: [], weapon: [] },
     items: { get: (id) => [flurry, ...stances].find((x) => x.id === id) ?? null },
     synthetics: { toggles: { damage: { "stunning-blows": toggle } } },
@@ -809,6 +815,15 @@ export function KIT_MONK(art = () => null, { lag = 0, hits = 2, letGo = null, ch
     actor, stances, effects, toggle, hits, letGo, refuse: false,
     /** a focus spell cast from the sheet, or a Refocus */
     qi(delta) { const f = actor.system.resources.focus; f.value = Math.max(0, Math.min(f.max, f.value + delta)); changed(); },
+    /** the Fortitude save PF2e rolls from the Stunning Blows note on the damage
+     *  card (an inline check: origin the monk, DC his class DC), as the
+     *  creature struck: `fail`, `crit` (a critical failure), `pass`, or
+     *  `hidden` (a degree this viewer may not see) */
+    save(kind = "fail") {
+      const outcome = { fail: "failure", crit: "criticalFailure", pass: "success", hidden: "failure" }[kind] ?? "failure";
+      return { id: `s${++mid}`, hidden: kind === "hidden", rolls: [{ total: 15, dice: [{ faces: 20, results: [{ result: 9 }] }] }], speaker: { token: "goblin" },
+        flags: { pf2e: { context: { type: "saving-throw", domains: ["fortitude", "saving-throw", "all"], outcome, origin: { actor: "Actor.pc" }, dc: { slug: "monk", value: 21, label: "Monk DC" } } } } };
+    },
   };
   /* in Tiger Stance to start */
   effects.push({ id: "fx-ti", type: "effect", slug: "stance-tiger-stance", sourceId: stances[0].system.selfEffect.uuid, system: { rules: [] }, flags: {} });

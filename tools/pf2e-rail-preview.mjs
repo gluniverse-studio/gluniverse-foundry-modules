@@ -71,7 +71,9 @@
  *          Strike's dice land. &hits=2|1|0 how many Strikes hit, &letgo=0|1 a
  *          Strike whose dialog is closed, &dice=900 how long the dice tumble,
  *          &shown=0 this viewer may not see the degrees, &lag=90, &stun=0
- *          Stunning Blows down. Stills: &drawer=kit&panel=stances&sel=cr
+ *          Stunning Blows down. &save=fail|crit|pass|hidden|none the Fortitude
+ *          save PF2e rolls from the damage card, as the creature, &savein ms
+ *          after the Flurry (1400). Stills: &drawer=kit&panel=stances&sel=cr
  *          &stage=present, &flurry=arm|one|two. Keys: Q spend a qi, W Refocus,
  *          S the stances drawer, Shift+F a Flurry.
  *   &kit=ikons is PLAYED too, on a stand-in Reaper (fixtures KIT_REAPER): press
@@ -172,10 +174,16 @@ const html = `<!doctype html>
     color: #f4f4f7; background: #0a0b11; box-shadow: inset 0 0 0 1px #ffffff29; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.on { opacity: 1; }
   #err { position: fixed; left: 8px; top: 8px; color: #ff6b6b; font: 12px monospace; white-space: pre; z-index: 999; }
+  /* a stand-in for Foundry's tooltip: the host turns "title" into
+     "data-tooltip-text" (host.mjs tips()), and Foundry draws it here with the
+     class a press names ("data-tooltip-class") */
+  #tooltip { position: fixed; z-index: 1000; max-width: 300px; padding: 4px 8px; background: #0b0a13ee; border: 1px solid #45434f; border-radius: 4px; color: #e7e7ef; font: 14px/1.4 "Signika", system-ui, sans-serif; pointer-events: none; display: none; }
+  #tooltip.active { display: block; }
   #bench { position: fixed; right: 320px; top: 10px; color: #f4f4f7; font: 12px/1.5 monospace; background: #000c; padding: 8px 10px; z-index: 999; white-space: pre; }
 </style></head>
 <body>
 <pre id="err"></pre>
+<aside id="tooltip" role="tooltip"></aside>
 <div class="screen" id="screen"><div class="map"></div><div class="controls"><i></i><i></i><i></i><i></i><i></i></div><div class="sidebar"></div><div id="interface"></div><div class="toast" id="toast"></div></div>
 <script type="module">
 import * as V from '/scripts/features/pf2e-rail/view.mjs';
@@ -188,7 +196,7 @@ import { TIMING } from '/scripts/features/pf2e-rail/const.mjs';
 import * as K from '/scripts/features/pf2e-rail/skill-actions.mjs';
 import * as G from '/scripts/core/pf2e-degree.mjs';
 import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER, KIT_SLAYER, KIT_SWASH, KIT_MONK, KIT_REAPER } from '/tools/pf2e-rail-fixtures.mjs';
-import { kitPress, playDeedHero, playKitSound } from '/scripts/features/pf2e-rail/kits/act.mjs';
+import { kitPress, playDeedHero, playKitSound, stunSave } from '/scripts/features/pf2e-rail/kits/act.mjs';
 import { aimed, deedSpends, kitOf, formsOf } from '/scripts/features/pf2e-rail/kits/read.mjs';
 import { PanacheFlame } from '/scripts/features/pf2e-rail/kits/flame.mjs';
 import { spendCause } from '/scripts/features/pf2e-rail/kits/panache.mjs';
@@ -293,7 +301,7 @@ try {
   function compose() {
     const o = { ...model, util: { ...(model.util ?? {}), open: open.drawer } };
     if (KH.marking && o.kit?.id === 'quarry') o.kit = { ...o.kit, marking: KH.marking };
-    if (o.kit?.id === 'monk') o.kit = { ...o.kit, flurryAt: KH.kitFlurry ?? null };
+    if (o.kit?.id === 'monk') o.kit = { ...o.kit, flurryAt: KH.kitFlurry ?? null, stunAt: KH.kitStun ?? null };
     if (o.deck && model.sk) {
       const all = finder('');
       o.deck = { ...o.deck, skills: { ...o.deck.skills, target: all.target, checks: K.checksOf(all), suggested: K.suggested(all, { mode: model.mode }) } };
@@ -301,7 +309,7 @@ try {
     if (KH.aimHold && o.kit) o.kit = aimed(o.kit, { hold: KH.aimHold });
     if (fs.open && model.sk) o.overlay = V.FINDER(finder(), t);
     else if (KH.stancesOpen) {
-      const p = KH.kitPanel, d = KITPANEL({ ...model.kit, flurryAt: KH.kitFlurry }, 'stances', t, { stances: { sel: p.sel, stage: p.stage ?? null } });
+      const p = KH.kitPanel, d = KITPANEL({ ...model.kit, flurryAt: KH.kitFlurry, stunAt: KH.kitStun }, 'stances', t, { stances: { sel: p.sel, stage: p.stage ?? null } });
       if (d) o.overlay = V.DRAWER(d);
     }
     else if (KH.formsOpen) { const p = KH.kitPanel, d = KITPANEL(model.kit, 'forms', t, { forms: formsOf(reaper.weapon), shift: { sel: p.sel, stage: p.stage ?? null } }); if (d) o.overlay = V.DRAWER({ ...d, close: t('GLRAIL.close') }); }
@@ -328,7 +336,13 @@ try {
     get stancesOpen() { return monk && open.drawer === 'kit' && this.kitPanel?.panel === 'stances' ? this.kitPanel : null; },
     get stancesBusy() { return !!this.stancesOpen?.stage; },
     kitFlurry: q.get('flurry') || null,
-    degreeShown: () => q.get('shown') !== '0',
+    degreeShown: (m) => q.get('shown') !== '0' && !m?.hidden,
+    /* Stunning Blows waiting on its save: the stand-in rolls it as the
+       creature after &savein ms (&save=fail|crit|pass|hidden|none) */
+    kitStun: null, _sw: null,
+    kitStunWait(on) { this.kitStun = on ? 'wait' : null; D.stunChip(host.firstElementChild, this.kitStun); },
+    get stunWatch() { return this._sw; },
+    set stunWatch(w) { this._sw = w; if (w && monk && q.get('save') !== 'none') setTimeout(() => stunSave(KH, monk.save(q.get('save') ?? 'fail')), +(q.get('savein') ?? 1400)); },
     monkHero(beat, words) { this.monkHeroes ??= new MonkHero(); return this.monkHeroes.play(host.firstElementChild, beat, words); },
     deny: (el) => deny(el), spendCtx: () => null, spend: (cost) => spend(cost), beat: (name) => D.kitBeat(host.firstElementChild, name),
     openKit(panel, strike = null, { sel = null, stage = null } = {}) {
@@ -728,6 +742,22 @@ try {
     if (play[0]) swash.arm();
     setTimeout(() => { play[1](swash); if (q.get('seek') != null) setTimeout(() => panache.seek(+q.get('seek')), 60); }, +(q.get('at') ?? 700));
   }
+  /* the host's tips() and Foundry's tooltip, stood in: titles become
+     data-tooltip-text after every draw, and a resting pointer shows it */
+  const tipEl = document.getElementById('tooltip');
+  let tipT = 0;
+  const tips = () => { for (const n of host.querySelectorAll('[title]')) { const s = n.getAttribute('title'); n.removeAttribute('title'); if (s) n.dataset.tooltipText = s; } };
+  new MutationObserver(tips).observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ['title'] });
+  tips();
+  const showTip = (n) => {
+    tipEl.className = 'active' + (n.dataset.tooltipClass ? ' ' + n.dataset.tooltipClass : '');
+    tipEl.textContent = n.dataset.tooltipText;
+    const r = n.getBoundingClientRect(), b = tipEl.getBoundingClientRect();
+    tipEl.style.left = Math.max(4, Math.min(innerWidth - b.width - 4, r.left + r.width / 2 - b.width / 2)) + 'px';
+    tipEl.style.top = Math.max(4, r.top - b.height - 6) + 'px';
+  };
+  host.addEventListener('pointerover', (e) => { const n = e.target.closest('[data-tooltip-text]'); clearTimeout(tipT); if (!n) { tipEl.className = ''; return; } tipT = setTimeout(() => showTip(n), 300); });
+  host.addEventListener('pointerleave', () => { clearTimeout(tipT); tipEl.className = ''; });
   window.__rail = { sniper, slayer, swash, monk, reaper, panache, KH, shoot, get model() { return model; }, render, update, V, D, S, K, t, openFinder, newTurn, endTurn, upNext, spendHero, recovery, gmTurn, light, burst };
 
   if (q.get('bench') === '1') {

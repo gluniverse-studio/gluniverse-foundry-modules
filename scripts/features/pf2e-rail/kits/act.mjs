@@ -28,14 +28,14 @@
  */
 import { SUITE_ID, warn } from "../../../core/const.mjs";
 import { diceSettled } from "../../../core/dice-wait.mjs";
-import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, deedSpends, formCopies, formOfSource, formPatch, formsOf, kitOf, sparkOf } from "./read.mjs";
+import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, deedSpends, formCopies, formOfSource, formPatch, formsOf, flurryStrike, kitOf, sparkOf } from "./read.mjs";
 import { KIT_LEVELS, KIT_SOUNDS, heroCues, kitCues } from "./moments.mjs";
 import { RELOAD } from "./breech.mjs";
 import { HOLD } from "./hold.mjs";
 import { DEED_HERO, deedLines } from "./deed.mjs";
 import { DEEDHERO } from "./view.mjs";
 import { DENY, MARK, PRESENT } from "./mark.mjs";
-import { MONK } from "./monk.mjs";
+import { MONK, STUN_WATCH } from "./monk.mjs";
 import { SHIFT } from "./shift.mjs";
 import { SEAT } from "./spark.mjs";
 import { heroModel } from "./hero.mjs";
@@ -284,9 +284,9 @@ export function stampStance(host, p) {
   if (!r?.long) return;
   p.stage = "stamp";
   setTimeout(() => playKitSound("stance-stamp"), r.ms * MONK.stamp.stamp);
-  /* the medium hero beat: the stance's name stamps above the gauge */
+  /* the gauge's stance slab re-forms under the new name (kits/monk-hero.mjs) */
   const st = (host.model?.kit?.stances ?? []).find((x) => x.id === p.sel);
-  if (st) host.monkHero?.("stance", { word: t("GLRAIL.kit.monk.heroStance", { name: st.name }), tag: t("GLRAIL.kit.monk.held") });
+  if (st) host.monkHero?.("stance", { word: st.name });
   setTimeout(() => {
     if (host.stancesOpen !== p) return;
     p.stage = null; p.sel = null;
@@ -309,14 +309,57 @@ const hit = (m) => ["success", "criticalSuccess"].includes(m?.flags?.pf2e?.conte
 const shownHit = (host, m) => hit(m) && !!host.degreeShown?.(m);
 const targetOf = (m) => m?.flags?.pf2e?.context?.target?.token ?? m?.flags?.pf2e?.context?.target?.actor ?? null;
 
-/** Did this Flurry land Stunning Blows? Both Strikes hit one creature, and
- *  this viewer may see both degrees (the echo's rule). The kit reads the
- *  monk's own two rolls and nothing of the creature they hit. */
-export function landedStun(host, first, second) {
-  if (!hit(first) || !hit(second)) return false;
+/** Did this Flurry threaten Stunning Blows? PF2e's rule: both Strikes
+ *  at one creature, and EITHER hits (and deals damage, which the damage
+ *  roll decides; the save is on that roll's card). `shown` is whether this
+ *  viewer may see a hit (the echo's rule): a Flurry whose degrees are hidden
+ *  still waits for the save, quietly. The kit reads the monk's own two
+ *  rolls and nothing of the creature they hit. */
+export function stunThreat(host, first, second) {
+  if (!first || !second) return null;
   const a = targetOf(first), b = targetOf(second);
-  if (a && b && a !== b) return false;
-  return !!(host.degreeShown?.(first) && host.degreeShown?.(second));
+  if (a && b && a !== b) return null;
+  if (!hit(first) && !hit(second)) return null;
+  return { target: a ?? b ?? null, shown: shownHit(host, first) || shownHit(host, second) };
+}
+
+/** Is `message` the Fortitude save against Stunning Blows that `watch`
+ *  waits for? A saving throw PF2e rolled from the note on the monk's damage
+ *  card (the inline check: its origin is the monk, its DC his class DC), for
+ *  the creature the Flurry struck, while the watch lasts. Pure. */
+export function isStunSave(watch, message, now = Date.now()) {
+  const ctx = message?.flags?.pf2e?.context;
+  if (!watch || ctx?.type !== "saving-throw" || now - watch.at > watch.ttl) return false;
+  if ((ctx.origin?.actor ?? null) !== watch.actor) return false;
+  const fort = list(ctx.domains).includes("fortitude") || ctx.statistic === "fortitude";
+  const dc = ctx.dc ?? {};
+  const classDc = ["monk", "class", "class-dc"].includes(dc.slug) || (watch.dc != null && Number(dc.value) === watch.dc);
+  const who = ctx.target?.token ?? message?.speaker?.token ?? null;
+  const same = !watch.target || !who || String(watch.target).endsWith(String(who));
+  return fort && classDc && same;
+}
+
+/** The save Stunning Blows waits on has come in (kits/act.mjs flurry armed
+ *  `host.stunWatch`): once its dice land the chip answers on this rail. A
+ *  failed save is the biggest beat (the chip opens into its card); a made
+ *  one a quiet tag; a degree this viewer may not see, nothing. Nothing of
+ *  the creature is kept: the watch is spent and the chip is armed again. */
+export async function stunSave(host, message) {
+  const w = host.stunWatch;
+  if (!isStunSave(w, message)) return false;
+  host.stunWatch = null;
+  clearTimeout(w.timer);
+  await diceSettled(message);
+  host.kitStunWait?.(false);
+  if (!host.degreeShown?.(message)) return true;
+  const out = message.flags.pf2e.context.outcome, k = host.model?.kit;
+  if (out === "failure" || out === "criticalFailure") {
+    const crit = out === "criticalFailure";
+    D.kitBeat(host.root, "stun");
+    host.monkHero?.("stun", { eyebrow: k?.stun?.label ?? "", word: t("GLRAIL.kit.monk.stunLanded"), line: t(crit ? "GLRAIL.kit.monk.stunLineCrit" : "GLRAIL.kit.monk.stunLine", { dc: w.dc ?? "" }), crit });
+    playKitSound("stun");
+  } else if (out === "success" || out === "criticalSuccess") host.monkHero?.("resist", { tag: t("GLRAIL.kit.monk.stunResisted") });
+  return true;
 }
 
 /** Flurry's slots to a step (`null`: empty), on the host and the drawn rail. */
@@ -691,8 +734,7 @@ export async function kitPress(host, verb, button, event) {
  *  (both hits, one creature, degrees this viewer may see) stamps the chip.
  *  Then the slots clear. */
 async function flurry(host, actor, k, event, ctx, button) {
-  const strikes = list(actor.system?.actions).filter((s) => s?.type === "strike" && s.ready !== false);
-  const s = strikes.find((x) => x.item?.category === "unarmed" || list(x.item?.system?.traits?.value).includes("unarmed")) ?? strikes.find((x) => !x.item?.isRanged) ?? strikes[0];
+  const s = flurryStrike(actor);
   const item = actor.items.get(k?.flurry?.id);
   if (!s || !item || host.kitFlurry) return host.deny(button);
   slots(host, "arm");
@@ -705,27 +747,30 @@ async function flurry(host, actor, k, event, ctx, button) {
   await diceSettled(first);
   host.spend(k.flurry.cost ?? 1, true, ctx);
   slots(host, "one"); playKitSound("knock");
-  host.monkHero?.("slash", { n: 1, hit: shownHit(host, first) }); playKitSound("strike-slash");
+  host.monkHero?.("strike", { n: 1, hit: shownHit(host, first) }); playKitSound("strike-slash");
   const second = await strikeMessage(s.variants?.[Math.min(2, map + 1)], event);
   if (!second) { await pause(ms(host, MONK.fill, 140)); return slots(host, null); }
   host.spend(0, true, ctx);
   await diceSettled(second);
   slots(host, "two"); playKitSound("knock-2");
-  host.monkHero?.("slash", { n: 2, hit: shownHit(host, second) }); playKitSound("strike-slash");
-  const stun = !!k?.stun?.on && landedStun(host, first, second);
-  if (stun) {
-    /* the biggest beat: Stunning Blows landed */
+  host.monkHero?.("strike", { n: 2, hit: shownHit(host, second) }); playKitSound("strike-slash");
+  if (shownHit(host, first) && shownHit(host, second)) {
+    /* both hit: the slots fuse through the press */
     await pause(ms(host, MONK.fill, 140));
-    D.kitBeat(host.root, "stun");
-    host.monkHero?.("stun", { word: k.stun.label, tag: t("GLRAIL.kit.monk.stunLanded") });
-    playKitSound("stun");
-  } else if (shownHit(host, first) && shownHit(host, second)) {
-    /* both hit: the large beat */
-    await pause(ms(host, MONK.fill, 140));
-    host.monkHero?.("flurry", { word: t("GLRAIL.kit.monk.flurry"), tag: t("GLRAIL.kit.monk.twoHits") });
+    host.monkHero?.("flurry", { tag: t("GLRAIL.kit.monk.twoHits") });
     playKitSound("flurry-hit");
   }
-  await pause(ms(host, MONK.linger, 420) + (stun ? ms(host, MONK.land, 320) : 0));
+  /* Stunning Blows armed and threatened: the chip waits for the save,
+     which PF2e puts on the damage card (the feat's note) */
+  const threat = k?.stun?.on ? stunThreat(host, first, second) : null;
+  if (threat) {
+    clearTimeout(host.stunWatch?.timer);
+    const watch = { actor: actor.uuid, target: threat.target, dc: k.stun.dc ?? null, at: Date.now(), ttl: STUN_WATCH };
+    watch.timer = setTimeout(() => { if (host.stunWatch === watch) { host.stunWatch = null; host.kitStunWait?.(false); } }, STUN_WATCH);
+    host.stunWatch = watch;
+    if (threat.shown) host.kitStunWait?.(true);
+  }
+  await pause(ms(host, MONK.linger, 420));
   if (host.kitFlurry === "two") slots(host, null);
 }
 
@@ -753,8 +798,14 @@ const traitsOfMessage = (m) => {
  * will roll none (a miss). Read after the dice land, so a flame never lights
  * under dice still tumbling.
  */
-export function watchKits({ stream = false, onDeedSpent = null } = {}) {
+export function watchKits({ stream = false, onDeedSpent = null, onSave = null } = {}) {
   if (stream) return;
+  /* a saving throw may be the one Stunning Blows waits for (the host's
+     own watch decides; kits/act.mjs isStunSave) */
+  Hooks.on("createChatMessage", (message) => {
+    if (message.flags?.pf2e?.context?.type !== "saving-throw") return;
+    try { onSave?.(message); } catch (e) { warn("PF2e HUD | stun save", e); }
+  });
   /* One Shot, One Kill: the first hit's damage spends the deed. Once the
      dice have landed every client hears it (`onDeedSpent`: the hero beat,
      on the owner's own rail), and PF2e leaves its toggle on, so the one
