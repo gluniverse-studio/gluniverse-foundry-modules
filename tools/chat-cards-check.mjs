@@ -20,7 +20,7 @@
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { adjustmentLabel, readCheck, readDamage, flavorParts } from "../scripts/features/chat-cards/rolls.mjs";
+import { resultAdjustment, readCheck, readDamage, flavorParts } from "../scripts/features/chat-cards/rolls.mjs";
 import { borrowedContext, degreeSteps, headingOf, readCard, rowAmount, saveFacts } from "../scripts/features/chat-cards/read.mjs";
 import { areaLinks, summarize, turnGroups } from "../scripts/features/chat-cards/groups.mjs";
 import { BASIC_SAVE_MULTIPLIER, DAMAGE_TYPES, DEGREES, FLAGS, PREFIX, SETTINGS, ownFlag } from "../scripts/features/chat-cards/constants.mjs";
@@ -676,11 +676,19 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   const ctx = save.flags.pf2e.context;
   eq([ctx.type, ctx.unadjustedOutcome, ctx.outcome], ["saving-throw", "success", "criticalSuccess"],
     "the capture is a Success PF2e raised to a Critical Success (unadjustedOutcome beside outcome)");
-  eq(adjustmentLabel(save.flavor), "Confident Evasion", "the adjustment is named from the result line's tooltip, as PF2e drew it");
-  eq(adjustmentLabel('<div class="target-dc"><span class="adjusted increase" data-tooltip="Cover: +2">DC 22</span></div><div class="result degree-of-success">Result: <span class="success">Success</span></div>'), null,
+  eq(resultAdjustment(save.flavor), { adjusted: true, label: "Confident Evasion" }, "the adjustment is named from the result line's tooltip, as PF2e drew it");
+  eq(resultAdjustment(plain.flavor), { adjusted: false, label: null }, "a result line with no adjusted span says nothing was adjusted");
+  eq(resultAdjustment("<strong>Reflex</strong>"), null, "a flavor with no result line says nothing either way");
+  eq(resultAdjustment('<div class="target-dc"><span class="adjusted increase" data-tooltip="Cover: +2">DC 22</span></div><div class="result degree-of-success">Result: <span class="success">Success</span></div>'), { adjusted: false, label: null },
     "the DC line's own adjusted span (circumstances) is not an adjustment of the Degree");
-  eq(adjustmentLabel('<div class="result degree-of-success"><span data-tooltip="PF2E.TraitIncapacitation" class="adjusted criticalSuccess">x</span></div>'), "PF2E.TraitIncapacitation",
-    "attribute order does not matter; an i18n key is kept for the renderer to localize");
+  eq(resultAdjustment('<h4 class="action"><span class="subtitle degree-of-success">(Reflex)</span></h4><div class="target-dc"><span class="adjusted" data-tooltip="Cover">DC 22</span></div><div class="result degree-of-success"><span data-tooltip="PF2E.TraitIncapacitation" class="adjusted criticalSuccess">x</span></div>'),
+    { adjusted: true, label: "PF2E.TraitIncapacitation" }, "only the div that is both result and degree-of-success is read; attribute order does not matter; an i18n key is kept for the renderer");
+  // PF2e's reroll rewrites the outcome and the result line, never unadjustedOutcome (CheckPF2e.rerollFromMessage)
+  const reroll = structuredClone(plain);
+  reroll.flags.pf2e.context.unadjustedOutcome = "success";
+  eq(readCard(reroll, { viewer: VIEW.gm, users }).shifts, [], "a reroll keeping the first roll's unadjustedOutcome draws no step its result line does not show");
+  eq(degreeSteps({ outcome: "criticalSuccess", unadjusted: "failure", total: 32, natural: 15, dc: 30, adjusted: true, label: "Evasion" }).map((x) => [x.from, x.to]), [["success", "criticalSuccess"]],
+    "with the line confirming an adjustment, the Degree before it is worked out from the kept die, total and DC (a reroll's stored one is stale)");
   const gm = readCard(save, { viewer: VIEW.gm, users });
   eq(gm.shifts, [{ cause: "adjust", from: "success", to: "criticalSuccess", up: true, label: "Confident Evasion" }], "the save card names what raised it");
   ok(/Confident Evasion/.test(renderCard(gm)) && /raised/.test(renderCard(gm, { t: (k, d) => k === "GLCC.shift.raised" ? `raised ${d.from} to ${d.to}` : k })),
@@ -692,6 +700,12 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   eq(degreeSteps({ outcome: "criticalSuccess", unadjusted: "success", total: 21, natural: 20, dc: 25, naturalShown: false }).map((x) => x.cause), ["adjust"],
     "a natural's step needs the natural shown");
   ok(degreeSteps({ outcome: "failure", unadjusted: "success", label: "PF2E.TraitIncapacitation" })[0]?.up === false, "a lowered Degree reads as lowered");
+  const net = renderCard(readCard(ADJ.messages.find((m) => m.flags.pf2e?.context?.type === "damage-roll"), { viewer: VIEW.gm, users, basic: true,
+    targets: [{ key: "a", name: "x", save: { outcome: "success", unadjusted: "failure", total: 25, natural: 1, dc: 25, adjusted: true, label: "PF2E.TraitIncapacitation", breakdown: true } }] }));
+  ok(!/glcc-rwas/.test(net), "steps that cancel out (a natural 1, then incapacitation) strike nothing on the row");
+  ok(/const open = !!msg && \(viewer\.truth \|\| \(msg\.isContentVisible !== false && !msg\.blind\)\);/.test(read("scripts/features/chat-cards/env.mjs"))
+    && /row\.save = open \? \{ \.\.\.saveFacts\(msg\)/.test(read("scripts/features/chat-cards/env.mjs")),
+    "a row tells what moved a save only from a save the viewer may read (a GM roll or a blind one tells nothing more)");
   // the row on the damage card: the Degree it was, struck, the cause on hover
   const facts = saveFacts(save);
   eq([facts.outcome, facts.unadjusted, facts.label, facts.dc], ["criticalSuccess", "success", "Confident Evasion", 30], "saveFacts reads a save message for its row");

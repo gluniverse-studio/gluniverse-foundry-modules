@@ -31,8 +31,8 @@
  */
 
 import { ATTACK_TYPES, BASIC_SAVE_MULTIPLIER, CHECK_TYPES, DAMAGE_TYPES, DEGREE_ORDER, DEGREES } from "./constants.mjs";
-import { adjustmentLabel, readCheck, readDamage, rollClass } from "./rolls.mjs";
-import { baseDegree } from "../../core/pf2e-degree.mjs";
+import { readCheck, readDamage, resultAdjustment, rollClass } from "./rolls.mjs";
+import { baseDegree, degreeOf } from "../../core/pf2e-degree.mjs";
 import { sourcesOf } from "./merge.mjs";
 import { appliedView, reasonsShown } from "./iwr.mjs";
 
@@ -134,14 +134,20 @@ function rollLine(check, viewer) {
  * Every step that moved a Degree past the total against the DC, in the order PF2e applies them:
  * first a natural 20 or 1 (`{ cause: "natural", natural, from, to }`; needs the DC and the natural
  * shown to this viewer), then PF2e's degree adjustment (`{ cause: "adjust", label, from, to }`: an
- * ability such as Evasion or Juggernaut, or incapacitation), which PF2e stores as
- * `unadjustedOutcome` beside the outcome and names in its result's tooltip (rolls.mjs
- * `adjustmentLabel`). `up` says which way each step went. The caller shows them only beside a
- * Degree this viewer may see, as PF2e's own result line does.
+ * ability such as Evasion or Juggernaut, or incapacitation). `up` says which way each step went.
+ * `adjusted` is what PF2e's result line says (rolls.mjs `resultAdjustment`; null when the flavor
+ * has none): a reroll rewrites that line and the outcome but keeps the first roll's
+ * `unadjustedOutcome`, so the line decides whether there was an adjustment, and when it says so the
+ * Degree before it is worked out as PF2e does (the bands, then the natural) wherever the die, total
+ * and DC are stored. Without the line, PF2e's `unadjustedOutcome` is taken as stored. The caller shows the steps only beside a Degree
+ * this viewer may see, as PF2e's own result line does.
  */
-export function degreeSteps({ outcome, unadjusted = null, total = null, natural = null, dc = null, label = null, naturalShown = false } = {}) {
+export function degreeSteps({ outcome, unadjusted = null, total = null, natural = null, dc = null, adjusted = null, label = null, naturalShown = false } = {}) {
   if (!outcome || !DEGREES[outcome]) return [];
-  const pre = unadjusted && DEGREES[unadjusted] ? unadjusted : outcome;
+  const known = Number.isFinite(total) && Number.isFinite(dc);
+  const worked = known && Number.isInteger(natural) ? DEGREE_ORDER[3 - degreeOf(total, dc, natural)] : null;
+  const stored = unadjusted && DEGREES[unadjusted] ? unadjusted : outcome;
+  const pre = adjusted === false ? outcome : adjusted === true ? (worked ?? stored) : stored;
   const step = (cause, from, to, extra) => ({ cause, from, to, up: DEGREES[to].rank > DEGREES[from].rank, ...extra });
   const steps = [];
   if (naturalShown && (natural === 20 || natural === 1) && Number.isFinite(dc) && Number.isFinite(total)) {
@@ -165,7 +171,7 @@ export function saveFacts(message) {
     outcome,
     total: check?.total ?? null,
     unadjusted: DEGREES[context?.unadjustedOutcome] ? context.unadjustedOutcome : null,
-    label: adjustmentLabel(message?.flavor),
+    ...(resultAdjustment(message?.flavor) ?? {}),
     natural: check?.natural ?? null,
     dc: Number.isFinite(Number(context?.dc?.value)) ? Number(context.dc.value) : null,
     breakdown: !!check?.breakdown
@@ -384,7 +390,7 @@ export function readCard(message, env = {}) {
       total: check?.total,
       natural: check?.natural,
       dc: dc?.value,
-      label: adjustmentLabel(message?.flavor),
+      ...resultAdjustment(message?.flavor),
       naturalShown: card.roll?.natural != null
     }) : [];
     card.fold.modifiers = (viewer.truth || check?.breakdown) ? modifiersOf(flags) : [];

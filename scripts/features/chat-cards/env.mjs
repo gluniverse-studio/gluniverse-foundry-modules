@@ -220,8 +220,11 @@ export function targetsFor(message, viewer, { linked = null, applied = {}, toolb
     const tbSave = toolbelt?.saves?.[tokenDoc.id] ?? null;
     if (save) {
       const msg = game.messages?.get(save.message);
-      // the summary's outcome (the latest reroll's), and what moved it from the message
-      row.save = msg ? { ...saveFacts(msg), outcome: save.outcome } : { outcome: save.outcome, total: null };
+      // the summary's outcome (the latest reroll's), and what moved it from the message, but only
+      // from a save this viewer may read as it is (a GM roll or a blind one is not a public row's to tell)
+      const open = !!msg && (viewer.truth || (msg.isContentVisible !== false && !msg.blind));
+      row.save = open ? { ...saveFacts(msg), outcome: save.outcome }
+        : { outcome: save.outcome, total: Number.isFinite(msg?.rolls?.[0]?.total) ? msg.rolls[0].total : null };
     } else if (tbSave) {
       // a save Toolbelt rolled privately is the GM's and its owner's; anyone else sees only that it was rolled
       const open = !tbSave.private || viewer.truth || !!tokenDoc.actor?.isOwner;

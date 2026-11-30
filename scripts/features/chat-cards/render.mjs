@@ -54,7 +54,7 @@
 
 import { escapeHTML } from "../../core/util.mjs";
 import { reasonTone } from "./iwr.mjs";
-import { DAMAGE_TYPES } from "./constants.mjs";
+import { DAMAGE_TYPES, DEGREES } from "./constants.mjs";
 
 const esc = (v) => escapeHTML(String(v ?? ""));
 const strip = (html) => String(html ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
@@ -329,8 +329,10 @@ function shiftLine(card, t) {
  *  cause and the Degree it was, struck ("took ~~18~~ 23" says "was" the same way); every step on hover. */
 function wasLine(row, t) {
   const steps = row.save?.shifts ?? [];
-  if (!steps.length) return "";
-  const up = steps.at(-1).up;
+  const from = steps[0]?.from, to = steps.at(-1)?.to;
+  // steps that cancel out (a natural 1, then incapacitation) leave the Degree where it was: nothing to strike
+  if (!steps.length || from === to) return "";
+  const up = DEGREES[to].rank > DEGREES[from].rank;
   const title = steps.map((x) => `${causeOf(x, t)}: ${stepWords(x, t)}`).join(" · ");
   const words = phrase(t, "GLCC.shift.was", {
     cause: `<b>${esc(steps.map((x) => causeOf(x, t)).join(", "))}</b>`,
