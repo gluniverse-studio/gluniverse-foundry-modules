@@ -35,6 +35,7 @@ import { WeatherEngine } from "../weather/engine.js";
 import { WeatherEffect } from "../weather/effects.js";
 import { Tension, seesTruth, isStreamUser } from "../tension/controller.mjs";
 import { dialSvg, dialClasses, dieGlyph, lightMark, socketPoint, litStretches, pourSvg, GEO, GEO_DISC } from "../tension/dial.mjs";
+import { HeatLayer } from "../tension/heat-host.mjs";
 import { emptyState, viewFor, viewWithSeated, watchOf } from "../tension/model.mjs";
 import { rendererDrawsDice, setFallbackRenderer } from "../tension/renderer.mjs";
 import { TN_LAYERS, TN_TIMING } from "../tension/const.mjs";
@@ -63,6 +64,26 @@ function plainText(html, max = 180) {
   if (text.length <= max) return text;
   const cut = text.slice(0, max);
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max * 0.6)).trimEnd()}…`;
+}
+
+/**
+ * Give a cloned dial its own SVG ids, and point its references at them: two
+ * dials on the page sharing ids resolve every `url(#…)` to the first, so the
+ * outgoing face would be painted with the incoming face's gradients.
+ */
+function ghostIds(svg, suffix = "-ghost") {
+  const ids = new Set();
+  for (const el of svg.querySelectorAll("[id]")) { ids.add(el.id); el.id += suffix; }
+  if (!ids.size) return;
+  const ref = /url\(#([^)]+)\)/g;
+  for (const el of [svg, ...svg.querySelectorAll("*")]) {
+    for (const at of [...el.attributes]) {
+      let v = at.value;
+      if (v.includes("url(#")) v = v.replace(ref, (m, id) => (ids.has(id) ? `url(#${id}${suffix})` : m));
+      if ((at.name === "href" || at.name === "xlink:href") && v.startsWith("#") && ids.has(v.slice(1))) v += suffix;
+      if (v !== at.value) el.setAttribute(at.name, v);
+    }
+  }
 }
 
 export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -202,6 +223,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     setFallbackRenderer(null);
     this._dice?.destroy(); this._dice = null;
     this._overlay?.destroy(); this._overlay = null;
+    this._heat?.destroy(); this._heat = null;
     this._fx = { ...FX_REST };
     this._topMut?.disconnect(); this._topMut = null;
     this._topSize?.disconnect(); this._topSize = null;
@@ -367,13 +389,38 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!host) return;
     const fx = this._fx;
     host.className = `gltn-dialbox ${dialClasses(view)}${Tension.running ? "" : " is-plain"}${this.collapsed ? " is-disc" : ""}${fx.strike ? " is-strike" : ""}${fx.flash ? " is-flash" : ""}`;
+    const heat = this._heatLayer();
     const svg = dialSvg(view, {
       lights: LIGHTS, drawsDice: rendererDrawsDice() || !Tension.running, id: "gltnhud",
-      geo: this._geo(), hit: fx.hit, drained: fx.drained, pour: fx.pour ?? [], drain: !!fx.drain
+      geo: this._geo(), hit: fx.hit, drained: fx.drained, pour: fx.pour ?? [], drain: !!fx.drain,
+      heat: heat ? "gl" : "svg"
     });
-    if (svg === this._dialSig) return;
-    this._dialSig = svg;
-    host.innerHTML = svg;
+    if (svg !== this._dialSig) {
+      this._dialSig = svg;
+      host.innerHTML = svg;
+    }
+    heat?.mount(host.querySelector("[data-heatslot]"), host, view, this._geo(), { pour: fx.pour ?? [] });
+  }
+
+  /**
+   * The heat's live layer (tension/heat-host.mjs), while the clock runs and a
+   * WebGL2 context can be had; null otherwise, and the dial draws its SVG plate.
+   * A layer that fails (no context, a program that will not compile) is
+   * dropped for the session and the dial repaints without it.
+   */
+  _heatLayer() {
+    if (!Tension.running || this._heatFailed) return null;
+    if (!this._heat) {
+      this._heat = HeatLayer.create();
+      if (!this._heat) { this._heatFailed = true; return null; }
+      this._heat.onFail = () => {
+        this._heatFailed = true;
+        this._heat?.destroy(); this._heat = null;
+        this._dialSig = null;
+        if (this.rendered) this.update();
+      };
+    }
+    return this._heat;
   }
 
   /** The dial's geometry: the bar's dial, or the disc the HUD collapses to. */
@@ -405,6 +452,11 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (delay > 0) await wait(delay);
     const view = this.rendered ? this._view() : null;
     if (!view || this._off() || !litStretches(view).includes(k)) return done(null);
+    if (this._heat?.live) {
+      // the live layer pours it in itself, out of the Socket, with a molten front
+      await this._heat.pour(k, motionDuration(TN_TIMING.pour, this.element), cssVar("--gl-ease-inout", "ease-in-out", this.element));
+      return done(null);
+    }
     const layer = this._pourLayer(view, [k]);
     if (!layer) return done(null);
     // in-out: the heat gathers at the Socket, runs, and settles into the ends of the stretch
@@ -424,6 +476,15 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const view = this.rendered && !this._off() ? this._view() : null;
     const ks = view ? litStretches(view) : [];
     if (!ks.length) return;
+    if (this._heat?.live) {
+      const order = [...ks].sort((a, b) => b - a);
+      this._fx.drain = true;
+      this.update();
+      await this._heat.drain(ks, motionDuration(TN_TIMING.drain, this.element),
+        (k) => motionDuration(TN_TIMING.drainStagger, this.element) * order.indexOf(k), cssVar("--gl-ease-inout", "ease-in-out", this.element));
+      this._fx.drain = false;
+      return;
+    }
     const layer = this._pourLayer(view, ks);
     if (!layer) return;
     this._fx.drain = true;
@@ -603,16 +664,21 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
         const ease = cssVar("--gl-ease", "ease-out", host), inout = cssVar("--gl-ease-inout", "ease-in-out", host);
         await hud._dice?.veil(true, dur(TN_TIMING.faceDice), inout);
         const old = host.querySelector(":scope > svg")?.cloneNode(true);
+        // the old face keeps its own dial box (face and rung classes), or the new face's rules repaint it
+        const oldClass = host.className.replace(/\bis-(strike|flash)\b/g, "").trim();
+        hud._heat?.copyInto(old);
+        if (old) ghostIds(old);
         p.swap();
         const now = host.querySelector(":scope > svg");
         if (!now) return;
         let ghost = null;
         if (old) {
           ghost = document.createElement("div");
-          ghost.className = "gltn-dial-ghost";
+          ghost.className = `${oldClass} gltn-dial-ghost`;
           ghost.append(old);
-          host.append(ghost);
-          ghost.animate([{ transform: "rotate(0deg) scale(1)", opacity: 1 }, { transform: "rotate(-70deg) scale(0.82)", opacity: 0 }],
+          host.after(ghost);
+          // the svg turns, not the box: the box keeps the dial's own opacity (a glitched HUD dims it)
+          old.animate([{ transform: "rotate(0deg) scale(1)", opacity: 1 }, { transform: "rotate(-70deg) scale(0.82)", opacity: 0 }],
             { duration: dur(TN_TIMING.faceOut), easing: inout, fill: "forwards" });
         }
         const turnIn = now.animate([{ transform: "rotate(70deg) scale(0.82)", opacity: 0 }, { transform: "rotate(0deg) scale(1)", opacity: 1 }],

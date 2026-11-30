@@ -128,6 +128,22 @@ function supported() {
   return shared.supported;
 }
 
+/**
+ * The shared context, for the time HUD's other WebGL surface (the Tension
+ * Clock's heat, tension/heat-host.mjs). A holder claims it while it has a
+ * picture to keep drawing and lets go when idle; the context is freed once
+ * nobody, weather or heat, holds a claim.
+ */
+export const SharedFx = Object.freeze({
+  renderer,
+  supported,
+  claim() { shared.claims++; },
+  unclaim() {
+    shared.claims = Math.max(0, shared.claims - 1);
+    if (shared.claims === 0) shared.renderer?.release();
+  }
+});
+
 const LIVE = new Set();
 const ALL = new Set();          // every effect not yet destroyed
 let rafId = 0;

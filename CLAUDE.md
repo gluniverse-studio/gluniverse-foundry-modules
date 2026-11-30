@@ -386,6 +386,22 @@ the `severity` event is filtered out of the sealed batch and thrown at once: a
 prompt or a reveal on a player's screen would tell them a Complication came.
 Severe is stored as `major` (the key world settings already hold).
 
+**The heat is light** (docs/adr/0023-tension-heat-light.md): a seated die lights
+its stretch through `tension/heat.mjs`'s shader, drawn by `tension/heat-host.mjs` on the
+weather's shared WebGL2 context (`SharedFx`, never a context of its own) into a canvas the dial
+seats in a `<foreignObject>` over its ground and under everything structural
+(`dialSvg` `heat: "gl"`); without WebGL the dial draws the same plate still (`heat: "svg"`).
+It is a black body (`HEAT_RAMP`, the rung's typed `--gltn-heat*` colours; from three dice the
+body is `--gltn-tone`), calm at rest and loud only through the stir (`HEAT_STIR`, one value a
+stretch: the plate a pour runs on, every plate at five dice and full). The Daily face's lit lip
+and edge arcs are SVG strokes on the plate's own gradient, in both heat modes. The frame budget
+reads a steady 30 fps as a slow client and sheds the flow, so a stepped capture must hold the
+ladder open or it records a still plate.
+Three things fail silently: a uniform the host never writes (a black plate, or one that never
+pours), a stretch the dial leaves clear with no layer under it (a hole), and a rate on `uPhase`
+that is not a whole number of turns. `tension-clock-check` pins all three; it cannot compile
+GLSL, so look at `/.preview/time.html` after touching the shader.
+
 **The 3D dice meet the HUD in one file**, `tension/dice-host.mjs`, and four
 more things fail silently at that seam. **A die counts at CONTACT**, not when
 its beat starts: the bridge holds the dial at its old count

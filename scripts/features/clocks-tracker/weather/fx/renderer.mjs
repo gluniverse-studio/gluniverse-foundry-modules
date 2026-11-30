@@ -9,6 +9,10 @@
  * frame into the corner of it and copies that corner onto its own 2D canvas in
  * the same task (`drawImage` of a WebGL canvas reads the frame just drawn).
  *
+ * The Tension Clock's heat (tension/heat-host.mjs) draws on this same context
+ * through `drawProgram`, under its own key, so the time HUD holds one context
+ * however much of it is lit.
+ *
  * Programs are compiled per look, lazily, the first time a look is drawn; a
  * program that fails to compile is reported once and that look draws nothing
  * (the host's CSS-only tint stays), rather than throwing every frame.
@@ -67,6 +71,10 @@ export class FxRenderer {
   }
 
   _compile(look) {
+    return this._build(look, VERT, fragmentShader(look), UNIFORMS);
+  }
+
+  _build(look, vsrc, fsrc, names) {
     const gl = this.gl;
     const sh = (type, src) => {
       const s = gl.createShader(type);
@@ -79,8 +87,8 @@ export class FxRenderer {
       }
       return s;
     };
-    const vs = sh(gl.VERTEX_SHADER, VERT);
-    const fs = sh(gl.FRAGMENT_SHADER, fragmentShader(look));
+    const vs = sh(gl.VERTEX_SHADER, vsrc);
+    const fs = sh(gl.FRAGMENT_SHADER, fsrc);
     if (!vs || !fs) return null;
     const prog = gl.createProgram();
     gl.attachShader(prog, vs);
@@ -94,7 +102,10 @@ export class FxRenderer {
       return null;
     }
     const loc = {};
-    for (const name of UNIFORMS) loc[name] = gl.getUniformLocation(prog, name === "uBolt" ? "uBolt[0]" : name);
+    for (const name of names) {
+      loc[name] = gl.getUniformLocation(prog, name);
+      if (!loc[name]) loc[name] = gl.getUniformLocation(prog, `${name}[0]`);
+    }
     return { prog, loc };
   }
 
@@ -140,6 +151,33 @@ export class FxRenderer {
     if (L.uFlash) gl.uniform1f(L.uFlash, u.uFlash);
     if (L.uBolt) gl.uniform2fv(L.uBolt, u.uBolt);
     if (L.uBoltA) gl.uniform1f(L.uBoltA, u.uBoltA);
+    gl.bindVertexArray(this.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return { canvas: this.canvas, sx: 0, sy: this.canvas.height - h, w, h };
+  }
+
+  /**
+   * Draw one frame of another surface's program on this context: `spec` is
+   * { key, vert, frag, uniforms }, compiled once under `spec.key` (a failed
+   * one is reported once and draws nothing); `write(gl, loc)` sets its
+   * uniforms. Returns the source rect to copy from, as `draw` does.
+   */
+  drawProgram(spec, write, w, h) {
+    if (!this.ensure()) return null;
+    const gl = this.gl, key = `program:${spec.key}`;
+    if (!this.programs.has(key)) this.programs.set(key, this._build(spec.key, spec.vert, spec.frag, spec.uniforms));
+    const p = this.programs.get(key);
+    if (!p) return null;
+    if (this.canvas.width < w || this.canvas.height < h) {
+      this.canvas.width = Math.max(this.canvas.width, w);
+      this.canvas.height = Math.max(this.canvas.height, h);
+    }
+    gl.viewport(0, 0, w, h);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(p.prog);
+    write(gl, p.loc);
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     return { canvas: this.canvas, sx: 0, sy: this.canvas.height - h, w, h };
