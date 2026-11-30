@@ -288,7 +288,7 @@ export const LOCALIZATION_FALLBACKS = Object.freeze({
   "GLUNI.DeathSaves.Success.Aria": "Death save successes {value} of {max}",
   "GLUNI.DeathSaves.Failure.Aria": "Death save failures {value} of {max}",
   "GLUNI.PortraitConfig.ActiveCard": "Active card",
-  "GLUNI.PortraitConfig.Button": "Frame",
+  "GLUNI.PortraitConfig.Button": "Initiative Portrait",
   "GLUNI.PortraitConfig.Expanded": "Expanded",
   "GLUNI.PortraitConfig.Hint": "Tune how this actor's image is cropped in normal and active initiative cards. Right-drag a preview to reposition; use the mouse wheel over a preview to adjust zoom.",
   "GLUNI.PortraitConfig.Normal": "Normal",

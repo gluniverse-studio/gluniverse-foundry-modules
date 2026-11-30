@@ -18,6 +18,7 @@
 
 import { Suite } from "../../core/registry.mjs";
 import { SUITE_ID } from "../../core/const.mjs";
+import { sheetTool } from "../../core/sheet-tools.mjs";
 import { DEFAULT_PRESENTATION, FEATURE_ID, PRESENTATIONS, SUBJECT_TYPES } from "./constants.mjs";
 import { RecallApp } from "./app.mjs";
 import { hasLadder } from "./store.mjs";
@@ -123,12 +124,12 @@ function registerHeaderButtons() {
     if (!game.user.isGM || !game.settings.get(SUITE_ID, "rk.sheetButton")) return;
     const doc = docOf(app);
     if (!doc) return;
-    buttons.unshift({
+    buttons.unshift(sheetTool({
       class: "glrk-open",
       icon: "fa-solid fa-book-open-reader",
       label: buttonLabel(),
       onclick: () => RecallApp.show(doc),
-    });
+    }));
   };
   // AppV1 class names, not document names: the journal entry sheet is
   // `JournalSheet` and a page's own sheet is `JournalPageSheet` (or the text

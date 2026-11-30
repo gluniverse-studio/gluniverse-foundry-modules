@@ -32,7 +32,7 @@ switches are shown in the Control Center; `scale.plateOpen` is not:
 
 | Key | Type | Default | What |
 |---|---|---|---|
-| `scale.sheet` | Boolean | true | Marks and read plate on NPC sheets. The sheet's title-bar button writes it. |
+| `scale.sheet` | Boolean | true | Marks and read plate on NPC sheets. The Scale switch in the sheet's GLUniverse menu writes it. |
 | `scale.rail` | Boolean | true | Rungs on the PF2e HUD's creature panel and the target peek. |
 | `scale.dex` | Boolean | true | The Scale plate in the Creaturedex GM view. |
 | `scale.notes` | Boolean | true | Show the consistency notes (section 7, tier `note`) as well as the balance warnings. |
@@ -327,13 +327,19 @@ One gate, `mayRead(user)` in `live.mjs`: the feature is enabled **and** `seesTru
 
 ### 9.1 NPC sheet (`sheet.mjs`)
 
-- **Switch**: a title-bar button (`getActorSheetHeaderButtons`, class `glsc-toggle`, the rung
-  glyph and "Scale"). It flips `scale.sheet` and re-renders every open NPC sheet.
+- **Switch**: "Scale" in the sheet's GLUniverse menu (`getActorSheetHeaderButtons`, class
+  `glsc-toggle`, marked with `sheetTool()` so `core/sheet-tools.mjs` files it with the
+  suite's other title-bar tools; the menu draws it as a switch from `scale.sheet`). It flips
+  `scale.sheet` and re-renders every open NPC sheet.
 - **Marks** (on `renderActorSheet` for `actor.type === "npc"`): every statistic of section 5
   that the sheet draws gets class `glsc glsc-host`, `data-tone`, `data-band`, an injected
   `<i class="glsc-rung">` and a tooltip. PF2e's DOM is not restructured and its text colour
-  is not changed: the mark is a 2px tone bar on the leading edge, a 9% tone wash, and the rung
-  under the number. Targets, from PF2e's sheet (verify each against 8.7.2; a selector that
+  is not changed and no width moves: on a statistic row (AC, HP, Perception, a save, an
+  attribute, a spell DC or attack) the rung lies under the number (`is-corner`, in 5px of
+  bottom padding the row is given); on a skill pill it follows the text; on a resistance or
+  weakness it leads it like a bullet (`is-lead`); on a strike button it follows the label over
+  a 2px tone underline and carries the tooltip. A rung appended into a row pushed the number
+  into the next cell, which is why rows place it absolutely. Targets, from PF2e's sheet (verify each against 8.7.2; a selector that
   finds nothing is skipped and logged once, never thrown):
   `input[data-property="system.attributes.ac.value"]`, `…hp.max`, `system.perception.mod`,
   `system.saves.<s>.value`, `system.abilities.<a>.mod`; `.skills .skill-entry[data-statistic]`;
@@ -346,10 +352,12 @@ One gate, `mayRead(user)` in `live.mjs`: the feature is enabled **and** `seesTru
   swaps the tones for their paper values. The tone aliases are declared on `.glsc` itself, so
   the class pair must sit on the **same element**: a `var()` resolves where it is declared,
   and an alias inherited from a dark ancestor keeps the dark hue.
-- **Read plate** (`.glsc-read`), inserted after the sheet's header block: the role slab
-  ("Built as BRUTE, leans Soldier"), the tells (Aim at, Its wall, Leads with), the reading
-  ("Read as Vanilla · Level 7", or "Trueworld", "Flat", "Elite: level 8"), and the warning
-  flag ("2 warnings"). Pressing the flag expands the list (`scale.plateOpen`). The plate and
+- **Read plate** (`.glsc-read`), inserted after the sheet's header block, a strip two or three
+  lines high: the role slab ("Built as BRUTE, leans Soldier"), the tells one per line as a
+  `<dl>` (Aim at, Its wall, Leads with; two columns once the plate is wide enough), the
+  warning flag ("2 warnings") and the reading under it ("Vanilla · Level 7", or "Trueworld",
+  "Flat", "Elite: read as level 8"). PF2e styles `dl`, `dt`, `dd` and `b` on its sheet, so
+  the plate states every colour and margin of its own. Pressing the flag expands the list (`scale.plateOpen`). The plate and
   the tooltip are always **ink** plates, on any sheet theme (ADR 0010's precedent).
 - **Tooltip** (`data-tooltip-html` with `data-tooltip-class="glsc glsc-tip"`): the statistic,
   its number, band word and large rung; one sentence ("1 over the Moderate mark, 2 under
@@ -410,7 +418,7 @@ no raw hex, no text under 11px, no Etched Glass token or utility.
 | `--glsc-lean` | `-25deg`, the cut (a 115° wedge) |
 
 Components: the **rung** (five segments leaning on the cut; three sizes: 5×3, 7×4, 11×6 px,
-stated in px so it never scales with a host's type); the **read plate** (ink plate, 10px cut
+stated in px so it never scales with a host's type); the **read plate** (ink plate, 8px cut
 corner, the role on a paper slab cut at the wedge); the **flag** (amber slab, wedge cut);
 the **tooltip**; the **Scale plate**. Washes are `color-mix()` against `--glsc-tone`, struck
 inline (never `--gl-accent-soft` and its kin, which resolve at `:root`). Type: 11, 12, 13, 15
@@ -482,7 +490,7 @@ shipped sheet, on a light and a dark host, for the fixtures (`?fixture=`, `?read
 `?ground=paper|ink`). Also re-run `pf2e-rail-check`, `creaturedex-check`, `reflavor-check`
 and `trueworld-check`.
 
-Only a live v14 session proves the sheet selectors, the title-bar button, the tooltip class
+Only a live v14 session proves the sheet selectors, the sheet-menu switch, the tooltip class
 and `damage({ getFormula: true })`.
 
 ## 13. Known seams

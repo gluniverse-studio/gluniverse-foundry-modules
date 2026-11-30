@@ -32,6 +32,7 @@
 
 import { Suite } from "../../core/registry.mjs";
 import { SUITE_ID, warn } from "../../core/const.mjs";
+import { sheetTool } from "../../core/sheet-tools.mjs";
 import { DELIVERY, FEATURE_ID, PREFIX, SETTINGS } from "./constants.mjs";
 import { ensureSuiteGroup, bindSuiteToolClicks } from "../../core/scene-controls.mjs";
 import { CreaturedexApp, mayOpen } from "./app.mjs";
@@ -128,12 +129,12 @@ function registerHeaderButtons() {
     if (!mayOpen()) return;
     const options = target(app);
     if (!options) return;
-    buttons.unshift({
+    buttons.unshift(sheetTool({
       class: "gldex-open",
       icon: "fa-solid fa-book-skull",
       label: label(),
       onclick: () => CreaturedexApp.open(options),
-    });
+    }));
   });
 }
 

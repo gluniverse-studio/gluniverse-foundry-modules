@@ -97,7 +97,7 @@
   "GLUNI.AdHoc.Type.NPC": "NPC",
   "GLUNI.AdHoc.Visibility": "Visibility",
   "GLUNI.PortraitConfig.Open": "Configure initiative portrait",
-  "GLUNI.PortraitConfig.Button": "Frame",
+  "GLUNI.PortraitConfig.Button": "Initiative Portrait",
   "GLUNI.PortraitConfig.Title": "{name} Initiative Portrait",
   "GLUNI.PortraitConfig.Hint": "Tune how this actor's image is cropped in normal and active initiative cards. Right-drag a preview to reposition; use the mouse wheel over a preview to adjust zoom.",
   "GLUNI.PortraitConfig.Normal": "Normal",

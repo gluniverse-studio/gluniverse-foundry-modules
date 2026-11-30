@@ -1104,33 +1104,55 @@
 .gltw-pc-panel .gltw-pc-step { gap: 2px; margin-left: 2px; }
 .gltw-pc-panel .gltw-pc-step .gltw-btn { height: 20px; min-width: 26px; padding: 0 5px; font-size: var(--gl-is-t-meta); }
 
-/* NPC / Hazard */
+/* NPC / Hazard: one row (title, standing, mode, Apex switch, the one button);
+   an Apex's Signature and Breakable Parts open under it while Apex is on. */
+.gltw-root.gltw-npc-panel {
+  gap: 0;
+  margin: 0 0 8px;
+  padding: 4px 6px 4px 10px;
+  clip-path: var(--gltw-clip-sm);
+}
+.gltw-npc-panel .gltw-npc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 26px;
+}
+.gltw-npc-panel .gltw-npc-title { color: var(--gltw-paper); letter-spacing: 0.08em; white-space: nowrap; }
+.gltw-npc-panel .gltw-npc-title i { color: var(--gltw-tone); }
 .gltw-panel .gltw-conv {
   --gltw-tone: var(--gltw-steel);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
+  gap: 5px;
+  padding: 3px 7px;
   font: 700 var(--gl-is-t-meta)/1.1 var(--gltw-font);
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  white-space: nowrap;
   color: var(--gltw-tone);
   background: color-mix(in oklab, var(--gltw-tone) 14%, var(--gltw-ink-3));
   clip-path: var(--gltw-clip-xs);
 }
 .gltw-panel .gltw-conv[data-state="converted"] { --gltw-tone: var(--gltw-green); }
-.gltw-panel .gltw-npc-conv .gltw-btn { height: 24px; padding: 0 9px; font-size: var(--gl-is-t-meta); }
-.gltw-panel .gltw-apex-block {
+.gltw-npc-panel .gltw-npc-mode { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.gltw-npc-panel .gltw-npc-mode select { width: auto; height: 22px; padding: 0 4px; font-size: var(--gl-is-t-meta); }
+.gltw-npc-panel .gltw-apex-toggle { align-items: center; gap: 6px; font-size: var(--gl-is-t-meta); white-space: nowrap; }
+.gltw-npc-panel .gltw-apex-toggle b { font-weight: 600; color: var(--gltw-paper); }
+.gltw-npc-panel .gltw-btn { height: 22px; padding: 0 8px; gap: 5px; font-size: var(--gl-is-t-meta); }
+.gltw-npc-panel .gltw-apex-block {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 9px 10px;
-  background: var(--gltw-ink-2);
-  clip-path: var(--gltw-clip-xs);
+  gap: 6px;
+  margin: 4px 0 2px;
+  padding: 6px 0 2px;
+  border-top: 1px solid var(--gltw-rule);
 }
-.gltw-panel.is-apex .gltw-apex-block { box-shadow: inset 2px 0 0 var(--gltw-amber); }
-.gltw-panel .gltw-apex-toggle b { color: var(--gltw-paper); }
-.gltw-panel .gltw-apex-block .gltw-btn { height: 24px; padding: 0 9px; font-size: var(--gl-is-t-meta); }
+.gltw-npc-panel .gltw-apex-block select { height: 22px; padding: 0 4px; font-size: var(--gl-is-t-meta); }
+.gltw-npc-panel .gltw-apex-block .gltw-subhead { margin: 2px 0 0; padding-top: 6px; }
+.gltw-npc-panel .gltw-part { gap: 4px; padding: 6px 8px; }
+.gltw-npc-panel .gltw-part .gltw-num { height: 22px; }
 .gltw-root .gltw-queued-slab {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

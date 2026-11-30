@@ -12,6 +12,7 @@
 
 import { SUITE_ID } from "../../core/const.mjs";
 import { escapeHTML } from "../../core/util.mjs";
+import { sheetTool } from "../../core/sheet-tools.mjs";
 import { FLOURISHES, LOOK_FLAG, MATERIALS, SETTINGS, TIMING, WEAPON_STYLES } from "./constants.mjs";
 import { applyLook, isEmptyLook, mergeLooks, normalizeLook } from "./looks.mjs";
 import { compile } from "./compile.mjs";
@@ -390,7 +391,7 @@ export function addLookControls(on) {
   const legacy = (app, buttons) => {
     const doc = lookableDoc(app);
     if (!doc) return;
-    buttons.unshift({ class: "glfx-open", icon: "fa-solid fa-wand-magic-sparkles", label: L("GLFX.look.button"), onclick: () => openLook(doc) });
+    buttons.unshift(sheetTool({ class: "glfx-open", icon: "fa-solid fa-wand-magic-sparkles", label: L("GLFX.look.button"), onclick: () => openLook(doc) }));
   };
   on("getActorSheetHeaderButtons", legacy);
   on("getItemSheetHeaderButtons", legacy);

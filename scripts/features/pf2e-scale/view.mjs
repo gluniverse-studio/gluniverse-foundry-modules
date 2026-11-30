@@ -138,23 +138,33 @@ export const QUOTED = new Set(["wall", "threeHigh", "twoExtremeSaves", "acAndHp"
 
 /* ── the read plate (NPC sheet) ───────────────────────────────────── */
 
+/**
+ * One tell is one line: its label, what it names, the number and the rung.
+ * The label is a column of its own, so the tells' names line up down the plate.
+ */
 const TELL = (key, x, t) => {
   if (!x?.j) return "";
   const what = x.key === "strike" || x.key === "spell" ? x.name : x.key === "weakness" ? x.name : t(`GLSC.stat.${x.key}`);
   const num = x.key === "strike" && x.formula ? x.formula : valueText(x.j);
-  return `<div class="glsc-tell" data-tone="${x.j.tone}" data-tell="${key}"><small>${esc(t(`GLSC.tell.${key}`))}</small><span>${esc(what)} <em>${esc(num)}</em>${RUNG(x.j)}</span></div>`;
+  return `<div class="glsc-tell" data-tone="${x.j.tone}" data-tell="${key}"><dt>${esc(t(`GLSC.tell.${key}`))}</dt><dd><b>${esc(what)}</b><em>${esc(num)}</em>${RUNG(x.j, { size: "sm" })}</dd></div>`;
 };
 
+/**
+ * The plate under the sheet's name: a strip two lines high. The role on a
+ * paper slab, the tells in two columns, the warning flag and the ruler at the
+ * end; the warning list opens under it.
+ */
 export function READ(model, t, { open = false, notes = true } = {}) {
   if (!model) return "";
   if (model.unfinished) return `<section class="glsc glsc-read is-unfinished"><p>${esc(t("GLSC.read.unfinished"))}</p></section>`;
   const r = roleText(model, t);
   const n = model.warnings?.length ?? 0;
   const tells = model.tells ?? {};
+  const lean = [r.boss, r.leans].filter(Boolean).join(" · ");
   return `<section class="glsc glsc-read${open ? " is-open" : ""}" data-glsc-read>
   <div class="glsc-row">
-    <div class="glsc-role"><small>${esc(t("GLSC.role.builtAs"))}</small><b>${esc(r.role)}</b>${r.leans || r.boss ? `<i>${esc([r.boss, r.leans].filter(Boolean).join(" · "))}</i>` : ""}</div>
-    <div class="glsc-tells">${TELL("aimAt", tells.aimAt, t)}${TELL("wall", tells.wall, t)}${TELL("leadsWith", tells.leadsWith, t)}${TELL("opening", tells.opening, t)}</div>
+    <div class="glsc-role"><small>${esc(t("GLSC.role.builtAs"))}</small><b>${esc(r.role)}</b>${lean ? `<i>${esc(lean)}</i>` : ""}</div>
+    <dl class="glsc-tells">${TELL("aimAt", tells.aimAt, t)}${TELL("wall", tells.wall, t)}${TELL("leadsWith", tells.leadsWith, t)}${TELL("opening", tells.opening, t)}</dl>
     <div class="glsc-meta"><button type="button" class="glsc-flag${n ? "" : " is-clean"}" data-glsc-act="warns" aria-expanded="${open}">${esc(flagText(model, t))}</button><span class="glsc-rd">${esc(readingText(model, t))}</span></div>
   </div>
   <div class="glsc-list">${WARNS(model, t, { notes })}</div>

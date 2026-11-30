@@ -5,6 +5,7 @@ import {
 import { cssVar, motionScale } from "../../core/theme.mjs";
 import { onSocket, emitSocket } from "../../core/socket.mjs";
 import { clamp, clamp01, clampNumber } from "../../core/util.mjs";
+import { sheetTool } from "../../core/sheet-tools.mjs";
 import { diceSettled } from "../../core/dice-wait.mjs";
 import { Surfaces } from "../../core/gl-surfaces.mjs";
 import { Budget } from "../../core/budget.mjs";
@@ -1456,12 +1457,12 @@ function registerActorSheetHooks() {
     if (!actor) return;
     if (!canConfigure(actor)) return;
     if (buttons.some((b) => b.class === HEADER_BTN_CLASS)) return;
-    buttons.unshift({
+    buttons.unshift(sheetTool({
       class: HEADER_BTN_CLASS,
       icon: "fa-solid fa-bolt",
       label: game.i18n.localize("GLUC.Actor.HeaderButton"),
       onclick: (event) => openConfig(actor, event)
-    });
+    }));
   });
   Hooks.on(
     "getHeaderControlsActorSheetV2",

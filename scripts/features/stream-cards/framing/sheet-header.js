@@ -1,6 +1,7 @@
 import { MODULE_ID } from "../../stream/constants.js";
 import { isDirectorUser } from "../../stream/settings.js";
 import { openPortraitFramingApp } from "./portrait-framing-app.js";
+import { sheetTool } from "../../../core/sheet-tools.mjs";
 
 /** Both the ApplicationV2 control's `action` and the ApplicationV1 button's class. */
 const ACTION = `${MODULE_ID}-frame-art`;
@@ -24,7 +25,7 @@ export function registerFramingSheetHeader() {
   Hooks.on("getActorSheetHeaderButtons", (sheet, buttons) => {
     const actor = sheet?.actor ?? sheet?.document;
     if (!Array.isArray(buttons) || !canFrame(actor) || buttons.some(button => button?.class === ACTION)) return;
-    buttons.unshift({ class: ACTION, icon: "fas fa-crop-simple", label: label(), onclick: () => openFor(actor) });
+    buttons.unshift(sheetTool({ class: ACTION, icon: "fas fa-crop-simple", label: label(), onclick: () => openFor(actor) }));
   });
   for (const hook of V2_HOOKS) Hooks.on(hook, (app, controls) => addControl(app, controls));
   // An ApplicationV2 header control only names an action, which the sheet itself would have to handle,

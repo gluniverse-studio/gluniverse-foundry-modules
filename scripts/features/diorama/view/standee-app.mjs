@@ -24,6 +24,7 @@
  */
 
 import { SUITE_ID, warn } from "../../../core/const.mjs";
+import { sheetTool } from "../../../core/sheet-tools.mjs";
 import { FLAG_ART_MARKS, FLAG_CREATURE_HEIGHT, FLAG_HEIGHT_CM, FLAG_STANDEE } from "../constants.mjs";
 import {
   CM_PER_FT, MIN_MARK_SPAN, artMarksOf, autoHeight, cmPerUnit, cmToFtIn, ftInToCm, heightCmOf, isMetric,
@@ -531,12 +532,12 @@ function onHeaderControls(app, controls) {
 function onHeaderButtons(app, buttons) {
   const actor = app?.actor ?? app?.document ?? app?.object;
   if (!mayEdit(actor) || !Array.isArray(buttons) || buttons.some((b) => b?.class === "gldio-standee-open")) return;
-  buttons.unshift({
+  buttons.unshift(sheetTool({
     label: t("GLDIO.standee.header"),
     class: "gldio-standee-open",
     icon: "fa-solid fa-person",
     onclick: () => openStandeeConfig(actor),
-  });
+  }));
 }
 
 let _wired = false;

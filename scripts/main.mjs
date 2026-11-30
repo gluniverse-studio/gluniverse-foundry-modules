@@ -19,6 +19,7 @@ import { runMigrations } from "./core/migration.mjs";
 import { initFaceFrameSocket } from "./core/face-frame.mjs";
 import { Budget } from "./core/budget.mjs";
 import { initWindowScale } from "./core/ui-scale.mjs";
+import { wireSheetTools } from "./core/sheet-tools.mjs";
 
 // Side-effecting import: every feature calls Suite.register(...) on load.
 import "./features/index.mjs";
@@ -50,6 +51,9 @@ Hooks.once("ready", async () => {
   initFaceFrameSocket();
   await runMigrations();
   await Suite.runPhase("onReady");
+  // After every feature has added its header hooks: their sheet buttons go
+  // into one menu so an AppV1 title bar keeps its title and its Close button.
+  wireSheetTools();
 
   const mod = game.modules.get(SUITE_ID);
   if (mod) {

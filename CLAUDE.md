@@ -37,6 +37,9 @@ scripts/
     dice-wait.mjs           When a message's Dice So Nice dice have landed
     quick-palette.mjs       Ctrl+K GM search; features add results with
                             registerQuickProvider() from their onInit
+    sheet-tools.mjs         One "GLUniverse" title-bar menu on AppV1 sheets: a
+                            feature's header button is marked with sheetTool()
+                            and filed there, never left in the title bar
   features/
     index.mjs               Imports every adapter (import order = UI order)
     <featureId>/index.mjs   Adapter: Suite.register({...}) + the ported code
