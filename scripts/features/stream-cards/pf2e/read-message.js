@@ -318,7 +318,8 @@ function readDamage(raw, derived) {
     .map((i) => ({ type: i.type ?? "untyped", amount: i.total ?? 0, persistent: !!i.persistent }));
   const crit = roll.degreeOfSuccess === 3;
   return {
-    action: { label: headingText(raw.flavor) ?? derived.item?.name ?? "", labelKey: null, sub: null, map: 0 },
+    // Treat Wounds' follow-ups carry no action header, only PF2e's "<strong>Healing Roll: Treat Wounds</strong>"
+    action: { label: headingText(raw.flavor) ?? strongText(raw.flavor) ?? derived.item?.name ?? "", labelKey: null, sub: null, map: 0 },
     damage: { total: roll.total ?? 0, parts, crit },
     fx: crit ? "pop" : null
   };
@@ -479,6 +480,13 @@ function usable(src) {
 }
 
 /** Text of the first heading in PF2e's flavor or content HTML ("Reflex Saving Throw", "Melee Strike: Club"). */
+/** The first `<strong>` of a flavour, as text, or null. */
+function strongText(html) {
+  const inner = typeof html === "string" ? html.match(/<strong[^>]*>([\s\S]*?)<\/strong>/i)?.[1] : null;
+  const text = inner ? decodeEntities(inner.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim() : "";
+  return text || null;
+}
+
 export function headingText(html) {
   if (typeof html !== "string") return null;
   const match = html.match(/<h[34][^>]*>([\s\S]*?)<\/h[34]>/i);

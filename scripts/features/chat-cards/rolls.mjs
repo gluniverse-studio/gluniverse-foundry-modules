@@ -79,10 +79,12 @@ export function readCheck(raw) {
 export function flavorParts(flavor) {
   const tags = String(flavor ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const persistent = tags.includes("persistent");
-  /* the kinds PF2e writes into the flavour: an untyped instance carries both ("damage,healing",
-     Treat Wounds' critical failure), and is damage. Healing is an instance of healing alone. */
-  const healing = tags.includes("healing") && !tags.includes("damage");
-  const type = tags.find((t) => !["persistent", "precision", "splash", "healing", "damage"].includes(t)) ?? (healing ? "vitality" : "untyped");
+  const typed = tags.find((t) => !["persistent", "precision", "splash", "healing", "damage"].includes(t)) ?? null;
+  /* the kinds PF2e writes into the flavour: an UNTYPED instance carries both ("damage,healing",
+     Treat Wounds' critical failure) and is damage; a typed one with both (three-action Heal's
+     "damage,healing,vitality") keeps reading as healing, as it always has */
+  const healing = tags.includes("healing") && (!!typed || !tags.includes("damage"));
+  const type = typed ?? (healing ? "vitality" : "untyped");
   return { type, persistent, healing };
 }
 

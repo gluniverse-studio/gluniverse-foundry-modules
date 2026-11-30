@@ -3149,8 +3149,7 @@ const IN = await imp(`${FEATURE}/inline.mjs`);
   const pfHealRoll = Object.assign(new EvalRoll("2d8 + 10"), { kinds: new Set(["healing"]), dice: [{ number: 2, faces: 8, total: 9 }], total: 19 });
   same("PF2e-shaped healing roll read structurally", PC.vanillaHealingFormula(pfHealRoll), "{(2d8+10)[healing]}");
   same("Crit-fail damage roll is not healing", PC.vanillaHealingFormula(Object.assign(new EvalRoll("1d8"), { kinds: new Set(["damage"]), dice: [{ number: 1, faces: 8, total: 3 }], total: 3 })), null);
-  // PF2e 8.7.2 gives the crit-fail `{(1d8)}` (untyped) BOTH kinds, read live: it is still damage
-  same("Crit-fail untyped roll (damage + healing kinds) is not healing", PC.vanillaHealingFormula(Object.assign(new EvalRoll("1d8"), { kinds: new Set(["damage", "healing"]), dice: [{ number: 1, faces: 8, total: 3 }], total: 3 })), null);
+  // PF2e 8.7.2 gives the crit-fail `{(1d8)}` (untyped) BOTH kinds (read live), so the outcome decides
   same("Treat Wounds critical failure plans no Trueworld healing", PC.planTreatWoundsHealing({ flags: { pf2e: { origin: { messageId: "c" }, context: { options: ["action:treat-wounds"], outcome: "criticalFailure", dc: { value: 14 } } } }, formula: "{(2d8)[healing]}", level: 5 }), null);
   const twMsg = {
     rolls: [pfHealRoll],

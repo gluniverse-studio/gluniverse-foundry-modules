@@ -1162,7 +1162,7 @@ function registerDetector() {
     if (message?.flags?.["gluniverse-foundry-modules"]?.spotlight) return;
     // PF2e posts Treat Wounds' healing with the check's flags copied on, its
     // critical success included: the check already had its cut-in.
-    if (treatFollowupOf(message?.toObject?.() ?? message)) return;
+    if (treatFollowupOf(message)) return;
     void waitForDiceThenProcess(adapter, message);
   });
 }

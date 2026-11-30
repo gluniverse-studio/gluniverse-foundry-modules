@@ -285,7 +285,9 @@ test("a Treat Wounds healing roll under a copied skill-check context is a damage
   heal.raw.flags.pf2e.origin = { messageId: "check0000000001" };
   heal.raw.flags.pf2e.context.outcome = "criticalSuccess";
   heal.derived.rolls = [{ className: "DamageRoll", formula: "4d6", total: 15, d20Results: null, degreeOfSuccess: null, instances: [{ type: "vitality", total: 15, persistent: false, kinds: ["healing"] }] }];
+  heal.raw.flavor = "<strong>Healing Roll: Treat Wounds</strong> (Critical Success)";
   const card = readMessage(heal);
   assert.equal(card?.kind, "damage");
+  assert.equal(card.action.label, "Healing Roll: Treat Wounds", "named by PF2e's own flavour, which says it heals");
   assert.equal(readMessage(base)?.kind, "check", "the check itself stays a check");
 });
