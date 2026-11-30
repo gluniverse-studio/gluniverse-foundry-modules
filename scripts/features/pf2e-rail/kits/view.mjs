@@ -131,19 +131,37 @@ const aimTagOf = (k) => (k.hold ? k.hold : k.aim?.on ? { stage: k.aim.loosed ? "
    states read apart at rest. Its moments move these parts (kits/panache.mjs,
    kits/flame.mjs); nothing rises off the gauge. */
 const PANACHE = (k, t) => `
-  ${press("panache", `<i class="gph-kfill" aria-hidden="true"></i>${KICON.flame}<b>${esc(t("GLRAIL.kit.panache.name"))}</b>${k.on && k.brief ? `<i class="gph-kbrief">${esc(t("GLRAIL.kit.panache.briefTag"))}</i>` : ""}`, { on: k.on, cls: `is-flame${k.on && k.brief ? " is-brief" : ""}`, title: t(k.on ? (k.brief ? "GLRAIL.kit.panache.brief" : "GLRAIL.kit.panache.lit") : "GLRAIL.kit.panache.out"), label: t("GLRAIL.kit.panache.name") })}
+  ${press("panache", `<i class="gph-kfill" aria-hidden="true"></i>${KICON.flame}<b>${esc(t("GLRAIL.kit.panache.name"))}</b>${k.on && k.brief ? `<i class="gph-kbrief">${esc(t("GLRAIL.kit.panache.briefTag"))}</i>` : ""}`, { on: k.on, cls: `is-flame${k.on && k.brief ? " is-brief" : ""}`, title: panacheTip(k, t), label: t("GLRAIL.kit.panache.name") })}
   ${k.precise ? `<span class="gph-kv${k.on ? " on" : ""}" title="${attr(t("GLRAIL.kit.panache.preciseTitle", { n: k.precise }))}"><span>${esc(t("GLRAIL.kit.panache.precise"))}</span><b class="gph-kroll"><span>+${k.precise}</span></b></span>` : ""}
   ${finisherChip(k, t)}`;
 
+/* What hovering the flame says: the state, how long it lasts, how it is
+   gained, what it gives while it burns, and what a press does. The rules
+   are PF2e's (Player Core 2): a bravado success gives panache until a
+   finisher spends it, a failure until the end of the next turn; Precise
+   Strike is the character's own number (`preciseStrike`), in d6 on a
+   finisher. A player reads the whole of it from the HUD. */
+export const panacheTip = (k, t) => [
+  t(k.on ? (k.brief ? "GLRAIL.kit.panache.brief" : "GLRAIL.kit.panache.lit") : "GLRAIL.kit.panache.out"),
+  k.precise ? t("GLRAIL.kit.panache.givesTip", { n: k.precise }) : "",
+  t(k.on ? "GLRAIL.kit.panache.pressOut" : "GLRAIL.kit.panache.pressIn"),
+].filter(Boolean).join(" ");
+
+/** A finisher's extra damage on a hit: Precise Strike in d6 (Player Core 2). */
+export const finisherDice = (k) => (k?.precise ? `+${k.precise}d6` : "");
+
 /* The finishers are named in full, never cut short (the owner: full names on
    the HUD, 1080p and 900p), so the gauge holds only their count, lit while
-   one is armed, and opens the list as a rail drawer (`finishers`). */
+   one is armed, and opens the list as a rail drawer (`finishers`). Its
+   tooltip says what a finisher costs the turn and which one is armed. */
 const finisherChip = (k, t) => {
   const list = k.finisher?.list ?? [];
   if (!list.length) return "";
   const armed = list.find((f) => f.armed);
-  return press("open:finishers", `${KICON.finisher}<b>${list.length}</b>`, { on: !!armed, cls: `is-chip is-fincount${k.on ? "" : " is-wait"}`,
-    title: armed ? t("GLRAIL.kit.panache.armed", { name: armed.name }) : t("GLRAIL.kit.panache.finishersTitle", { n: list.length }), label: t("GLRAIL.kit.panache.finishers") });
+  const dice = finisherDice(k);
+  const title = [armed ? t("GLRAIL.kit.panache.chipArmed", { name: armed.name }) : t("GLRAIL.kit.panache.finishersTitle", { n: list.length }),
+    dice ? t("GLRAIL.kit.panache.finisherHits", { dice }) : "", t("GLRAIL.kit.panache.finisherCost"), t(k.on ? "GLRAIL.kit.panache.chipPress" : "GLRAIL.kit.panache.chipWait")].filter(Boolean).join(" ");
+  return press("open:finishers", `${KICON.finisher}<b>${list.length}</b>`, { on: !!armed, cls: `is-chip is-fincount${k.on ? "" : " is-wait"}`, title, label: t("GLRAIL.kit.panache.finishers") });
 };
 
 /* ── the ikons ────────────────────────────────────────────────────
@@ -445,12 +463,21 @@ const TROPHIES = (k, t) => `
 </div>`;
 
 /* Panache's finishers, in full: one press each arms it (PF2e's own toggle),
-   and the armed one says so. Without Panache they wait. */
-const FINISHERS = (k, t) => `
+   and the armed one says so. Without Panache they wait. Each row carries its
+   cost and the first line of its rules, and its tooltip the whole rules text
+   and what the press will do; the drawer's lead says what every finisher
+   shares (the dice on a hit, the panache spent, no more attacks this turn),
+   so the finisher can be chosen and played from the HUD. */
+const FINISHERS = (k, t) => {
+  const dice = finisherDice(k);
+  return `
 <div class="gph-kpanel is-finishers" data-tone="${attr(k.tone)}">
-  <ul class="gph-kfins">${k.finisher.list.map((f) => `<li>${press(k.finisher.id ? tog(k.finisher.id, !f.armed, f.value ?? "") : "noop", `<b>${esc(f.name)}</b><em>${esc(t(k.on ? (f.armed ? "GLRAIL.kit.panache.armedTag" : "GLRAIL.kit.panache.armTag") : "GLRAIL.kit.panache.needsTag"))}</em>`, {
-    on: f.armed, cls: "is-fin", disabled: !k.on, title: t(k.on ? (f.armed ? "GLRAIL.kit.panache.armed" : "GLRAIL.kit.panache.arm") : "GLRAIL.kit.panache.needs", { name: f.name }) })}</li>`).join("")}</ul>
+  <p class="gph-klead">${esc(dice ? t("GLRAIL.kit.panache.lead", { dice }) : t("GLRAIL.kit.panache.leadNoDice"))}</p>
+  <ul class="gph-kfins">${k.finisher.list.map((f) => `<li>${press(k.finisher.id ? tog(k.finisher.id, !f.armed, f.value ?? "") : "noop", `<span class="gph-kfin-h"><b>${esc(f.name)}</b><em>${esc(t(k.on ? (f.armed ? "GLRAIL.kit.panache.armedTag" : "GLRAIL.kit.panache.armTag") : "GLRAIL.kit.panache.needsTag"))}</em></span>${f.gist ? `<span class="gph-kfin-g">${esc(f.gist)}</span>` : ""}`, {
+    on: f.armed, cls: "is-fin", disabled: !k.on, cost: f.cost ?? null, t,
+    title: [t(k.on ? (f.armed ? "GLRAIL.kit.panache.armed" : "GLRAIL.kit.panache.arm") : "GLRAIL.kit.panache.needs", { name: f.name }), f.text ?? ""].filter(Boolean).join(" — ") })}</li>`).join("")}</ul>
 </div>`;
+};
 
 const MEDIC = (k, t) => `
 <div class="gph-kpanel is-medic" data-tone="${attr(k.tone)}">
@@ -480,27 +507,35 @@ const SEAT_ICON = { chamber: "round", panache: "flame", ikons: "spark", quarry: 
 export const SEATKIT = (s, t) => (s?.id ? `<span class="gph-skit${s.on ? " on" : ""}" data-tone="${attr(s.tone)}" title="${attr(t(`GLRAIL.kit.seat.${s.id}.${s.on ? "on" : "off"}`, { word: s.word ?? "" }))}">${KICON[SEAT_ICON[s.id]] ?? ""}</span>` : "");
 
 
-/* ── Panache's hero beat ──────────────────────────────────────────
-   For under a second a Panache moment breaks out of the rail (RULES 11) as
-   the gauge's own parts scaled up, then collapses back into it: a type slab
-   stamped on the 115° cut, Precise Strike's numeral at size, and on a
-   finisher that lands a tone slash across the rail, the word FINISHER and the
-   finisher's full name. Never a prop, never at rest, and never pressed
-   (`aria-hidden`): the gauge holds the state. `kind` is full, brief or
-   release (kits/panache.mjs HERO_KINDS); `was` the kit before, which names
-   the finisher that was armed. The flame at size is kits/flame.mjs's canvas,
-   aimed at `.gph-panhwick`. */
+/* ── Panache's card ───────────────────────────────────────────────
+   The moment PF2e answers, the gauge lifts a card off its own top edge
+   (RULES 12): a rail plate at the rail's own type, never a poster. Panache
+   caught says what the flame now gives (Precise Strike, the finisher's dice)
+   and how long it lasts, then folds back into the gauge. A finisher that
+   hits is written along the lunge: the finisher's name and its dice, which
+   the cut slices in two as Panache is spent (the face is drawn twice, each
+   half clipped on the 115° cut). Never pressed (`aria-hidden`): the gauge
+   holds the state. `kind` is full, brief or release (kits/panache.mjs
+   HERO_KINDS); `was` the kit before, which names the finisher armed. */
 export const PANACHE_HERO = (kind, k, t, { was = null } = {}) => {
-  const fin = kind === "release" ? (was?.finisher?.list ?? []).find((f) => f.armed)?.name ?? null : null;
-  const word = kind === "release" ? t("GLRAIL.kit.panache.finisherWord") : t("GLRAIL.kit.panache.name");
-  const precise = k?.precise ?? was?.precise ?? null;
+  const n = k?.precise ?? was?.precise ?? null;
+  const tone = attr(k?.tone ?? was?.tone ?? "ember");
+  if (kind === "release") {
+    const fin = (was?.finisher?.list ?? []).find((f) => f.armed)?.name ?? t("GLRAIL.kit.panache.finisherWord");
+    const dice = finisherDice({ precise: n });
+    const face = `<i class="gph-pc-edge"></i><span class="gph-pc-tag">${KICON.finisher}<span>${esc(t("GLRAIL.kit.panache.finisherWord"))}</span></span><b class="gph-pc-name">${esc(fin)}</b>${dice ? `<span class="gph-pc-dice"><b>${esc(dice)}</b><em>${esc(t("GLRAIL.kit.panache.precision"))}</em></span>` : ""}`;
+    return `
+<div class="gph-panhero" data-hero="release" data-tone="${tone}" aria-hidden="true">
+  <div class="gph-pcard is-finisher"><div class="gph-pc-half is-a">${face}</div><div class="gph-pc-half is-b">${face}</div><i class="gph-pc-flash"></i><i class="gph-pc-slice"></i></div>
+</div>`;
+  }
+  const rows = [n ? [t("GLRAIL.kit.panache.preciseLong"), `+${n}`] : null, n && kind === "full" ? [t("GLRAIL.kit.panache.finisherWord"), finisherDice({ precise: n })] : null].filter(Boolean);
   return `
-<div class="gph-panhero" data-hero="${attr(kind)}" data-tone="${attr(k?.tone ?? "ember")}" aria-hidden="true">
-  <div class="gph-panhin">
-    ${kind === "release" ? '<i class="gph-panhslash"></i><i class="gph-panhslash is-thin"></i>' : ""}
-    <div class="gph-panhslab"><i class="gph-panhwick"></i><b class="gph-panhword">${esc(word)}</b>${kind === "brief" ? `<em class="gph-panhturn"><b>1</b><span>${esc(t("GLRAIL.kit.panache.turnWord"))}</span></em>` : ""}</div>
-    ${fin ? `<span class="gph-panhname">${esc(fin)}</span>` : ""}
-    ${precise && kind !== "brief" ? `<span class="gph-panhnum"><span>${esc(t("GLRAIL.kit.panache.precise"))}</span><b><i>+${precise}</i></b></span>` : ""}
+<div class="gph-panhero" data-hero="${attr(kind)}" data-tone="${tone}" aria-hidden="true">
+  <div class="gph-pcard is-panache"><i class="gph-pc-edge"></i>
+    <header><span class="gph-pc-glyph">${KICON.flame}</span><b class="gph-pc-name">${esc(t("GLRAIL.kit.panache.name"))}</b><em class="gph-pc-when">${esc(t(kind === "brief" ? "GLRAIL.kit.panache.untilNext" : "GLRAIL.kit.panache.untilSpent"))}</em></header>
+    ${rows.length ? `<dl class="gph-pc-rows">${rows.map(([k2, v], i) => `<div style="--i:${i}"><dt>${esc(k2)}</dt><dd><b><i>${esc(v)}</i></b></dd></div>`).join("")}</dl>` : ""}
+    <i class="gph-pc-sheen"></i>
   </div>
 </div>`;
 };

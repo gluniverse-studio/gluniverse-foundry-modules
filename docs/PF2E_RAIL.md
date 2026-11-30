@@ -626,52 +626,58 @@ them off the character. A shift (`formPatch`) writes only `FORM_FIELDS`
 `magical`. The weapon's id, runes and every rule pointing at it (an ikon)
 survive, which a copy would not do.
 
-**Panache is the gauge's readout at rest and a hero beat when PF2e answers**
-(draft, 2026-11-30; `kits/panache.mjs`, `kits/flame.mjs`, kits/view.mjs
-PANACHE and PANACHE_HERO). At rest it is the rail's own parts: the flame press
-carries a tone slab cut on the 115° line (`.gph-kfill`), the whole press
-while Panache is full, a stub under the glyph with its turn stamped on it
-(`1`) while it is brief, so the two read apart at rest. Precise Strike's
-numeral rolls in a window (`.gph-kroll`). The finishers are a count chip on
-the gauge (lit while one is armed) that opens the finishers' drawer, where
-every finisher is named in full and armed with one press: the gauge is a
-fixed width and a name on it would be cut short.
+**Panache is the gauge's readout at rest, and the instrument transforms when
+PF2e answers** (reworked 2026-11-30 after v2.21, RULES 12; `kits/panache.mjs`,
+`kits/flame.mjs`, kits/view.mjs PANACHE and PANACHE_HERO). At rest it is the
+rail's own parts: the flame press carries a tone slab cut on the 115° line
+(`.gph-kfill`), the whole press while Panache is full, a stub under the glyph
+with its turn stamped on it (`1`) while it is brief. Precise Strike's numeral
+rolls in a window (`.gph-kroll`). The finishers are a count chip on the gauge
+(lit while one is armed) that opens the finishers' drawer, where every
+finisher is named in full, with its cost and the line of rules it plays by,
+and armed with one press.
 
-The big moments are hero beats (the owner, RULES 11): for under a second
-they break out of the rail as the gauge's parts at size (`.gph-panhost`, a
-600 × 210 box over the gauge): a type slab stamped on the cut with one
-overshoot, the flame standing at size in its wick, Precise's numeral rolling
-in at size, then the whole of it collapses into the gauge, which lands in its
-new state. Scaled to the moment: a finisher that hits is the biggest, Panache
-catching full a medium one, the brief flame a small one, and the rest stay on
-the gauge.
+The v2.21 beats stamped poster-sized words (PANACHE, FINISHER) and slashes;
+the owner found them cheesy. Now the flame is the fencer's light: a bravado
+that lands draws a **flourish** in it (a blade's arc over the press that
+curls down into the wick and lights it, shedding embers), and the gauge lifts
+a **card** off its own top edge on a hinge, at the rail's own type, saying
+what the flame gives (Precise Strike `+N`, the finisher's `+Nd6`) and how
+long it lasts, then folds back down into the gauge, where the numeral rolls
+in lit and the finishers' count takes the light. A finisher that hits is a
+**lunge**: the press draws back, the flame is drawn out of it into a line
+along the rail, the finisher's card is written in behind the point, the point
+strikes (a four-point star, a ring, embers thrown forward), and the 115° cut
+slices the card in two as the gauge's slab is wiped out. A miss lunges short,
+sags and drops its embers.
 
 | Moment | What starts it | Length | What plays | Sound |
 |---|---|---|---|---|
-| full | `ignite`, not brief | splash, 720 ms | the strike runs the press, the flame catches at size above the gauge, PANACHE stamps with Precise `+N`, a tone ring; the hero collapses and the flame comes home to the glyph's wick | `strike`, `catch`, `panache-stamp` |
-| brief | `ignite`, brief | reveal, 620 ms | the same, smaller: PANACHE with `1 Turn` stamped beside it; the gauge lands on its stub | `strike`, `catch-low` |
-| stoke | `stoke` (a brief flame made full) | move, 420 ms | on the gauge: the stub fills to the whole slab | `stoke` |
-| release | `spend`, a finisher's damage | slow, 920 ms | the press jets, two tone slashes leave the gauge across the rail and the flame's tongue flies to the stamp; FINISHER stamps with the finisher's full name and Precise; the cut takes the gauge's slab and the hero's flame; the hero collapses | `flare`, `finisher`, `snuff` |
-| lost | `spend`, a finisher that missed | move, 420 ms | on the gauge: the cut wipes it out, smoke | `snuff` |
+| full | `ignite`, not brief | splash, 720 ms | the press dips; the flourish; the wick takes (bloom), the slab wipes in, a light runs the gauge's top edge; the card stands up (Panache, Until spent, Precise Strike, Finisher) and folds into the gauge | `strike`, `catch`, `panache-stamp` |
+| brief | `ignite`, brief | reveal, 620 ms | the same with a short flick and the short card (Ends next turn, Precise Strike); the gauge lands on its stub | `strike`, `catch-low` |
+| stoke | `stoke` (a brief flame made full) | move, 420 ms | on the gauge: the stub fills to the whole slab, the edge light runs | `stoke` |
+| release | `spend`, a finisher's damage | slow, 920 ms | the press jets and draws back; the lunge writes the finisher's card (its full name, `+Nd6 precision`); the point strikes; the cut parts the card and wipes the slab | `flare`, `finisher`, `snuff` |
+| lost | `spend`, a finisher that missed | reveal, 620 ms | the lunge falls short and sags, embers fall; the cut wipes the slab, smoke | `finisher`, `snuff` |
 | gutter | `spend`, anything else | move, 420 ms | on the gauge: the stub drains back, smoke | `gutter` |
 
 The timing is one table (`PANACHE_BEATS`): `kits/flame.mjs` writes it on the
-gauge and the hero as `--gph-p<step>` with the moment as `data-pan`, the
+gauge and the card as `--gph-p<step>` with the moment as `data-pan`, the
 shader is driven from `flameFrame`, and `kitCues` times the sounds from the
-same rows. The one effect is a WebGL2 canvas over the gauge and the hero's
-box, drawn only during a moment: the glyph-sized flame clipped to the press,
-the strike's hairline and the smoke; on a hero beat the same flame at size,
-coming home to the wick, a finisher's tongue and the stamp's ring. At rest it
-is hidden and clear. It is registered with `Surfaces`, claims motion only
-while it draws, and is shed through `SHED_ORDER`: `flame` (the hero stamps
-with a flat flame of the rail's own), then `hero` (the gauge plays its moment
-alone). Why Panache went out is read on every client from the finisher's own
-chat message (`spendCause`); the finisher the hero names is the one armed in
-the kit before the spend (`mo.kitWas`). It plays only on the character's own
-rail (`host.panacheFor`), never the GM's, another player's or the stream
-login's, and stands down while Critical's cut-in is up. To see it:
+same rows. The one effect is a WebGL2 canvas over the gauge and the card's
+box (600 × 130), drawn only during a moment. It is registered with
+`Surfaces`, claims motion only while it draws, and is shed through
+`SHED_ORDER`: `flame` (the card still lifts and parts with no light), then
+`hero` (the gauge plays its moment alone). Hover says the rules: the flame
+(how it is gained, what it gives, what a press does), Precise Strike (its
+rule and the finisher's dice), the finishers' count (what a finisher costs the
+turn) and each finisher in the drawer (its whole rules text, `rulesText` /
+`gistOf` in kits/read.mjs). Why Panache went out is read on every client from
+the finisher's own chat message (`spendCause`); the finisher the card names is
+the one armed in the kit before the spend (`mo.kitWas`). It plays only on the
+character's own rail (`host.panacheFor`), never the GM's, another player's or
+the stream login's, and stands down while Critical's cut-in is up. To see it:
 `?kit=panache` (keys 1–5, A; `&play=full|brief|stoke|release|lost|gutter`,
-`&seek=`, `&noflame=1`; `&noshed=1` holds the flame and the hero against the
+`&seek=`, `&noflame=1`; `&noshed=1` holds the flame and the card against the
 frame budget, which headless Chrome sheds).
 
 **Panache is written by one client**, after the dice land: the first active
