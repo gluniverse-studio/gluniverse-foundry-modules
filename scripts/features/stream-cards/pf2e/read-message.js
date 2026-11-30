@@ -219,6 +219,9 @@ function applyDetails(model, filter, author) {
 
 function kindOf(pf2e, context, derived, raw) {
   const type = context?.type;
+  // PF2e posts Treat Wounds' healing (and its critical failure's damage) with the check's flags copied
+  // on, plus `origin.messageId`: the context says skill-check over a DamageRoll, which is no check.
+  if (type && CHECK_TYPES.has(type) && pf2e.origin?.messageId && Array.isArray(derived.rolls?.[0]?.instances)) return "damage";
   if (type && CHECK_TYPES.has(type)) return derived.rollCount > 0 ? "check" : null;
   if (type === "damage-roll") return derived.rollCount > 0 ? "damage" : null;
   if (type === "spell-cast" || pf2e.casting) return "cast";
@@ -314,9 +317,13 @@ function readDamage(raw, derived) {
     .filter((i) => !i.kinds || i.kinds.includes("damage"))
     .map((i) => ({ type: i.type ?? "untyped", amount: i.total ?? 0, persistent: !!i.persistent }));
   const crit = roll.degreeOfSuccess === 3;
+  // a roll of healing alone (Treat Wounds, a Heal spell's healing) says so, never "Damage"
+  const instances = roll.instances ?? [];
+  const healing = instances.length > 0 && instances.every((i) => Array.isArray(i.kinds) && i.kinds.includes("healing") && !i.kinds.includes("damage"));
   return {
-    action: { label: headingText(raw.flavor) ?? derived.item?.name ?? "", labelKey: null, sub: null, map: 0 },
-    damage: { total: roll.total ?? 0, parts, crit },
+    // Treat Wounds' follow-ups carry no action header and no item, only PF2e's "<strong>Healing Roll: Treat Wounds</strong>"
+    action: { label: headingText(raw.flavor) ?? derived.item?.name ?? strongText(raw.flavor) ?? "", labelKey: null, sub: null, map: 0 },
+    damage: { total: roll.total ?? 0, parts, crit, ...(healing ? { labelKey: "Healing" } : {}) },
     fx: crit ? "pop" : null
   };
 }
@@ -476,6 +483,13 @@ function usable(src) {
 }
 
 /** Text of the first heading in PF2e's flavor or content HTML ("Reflex Saving Throw", "Melee Strike: Club"). */
+/** The first `<strong>` of a flavour, as text, or null. */
+function strongText(html) {
+  const inner = typeof html === "string" ? html.match(/<strong[^>]*>([\s\S]*?)<\/strong>/i)?.[1] : null;
+  const text = inner ? decodeEntities(inner.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim() : "";
+  return text || null;
+}
+
 export function headingText(html) {
   if (typeof html !== "string") return null;
   const match = html.match(/<h[34][^>]*>([\s\S]*?)<\/h[34]>/i);

@@ -82,6 +82,7 @@ const DEFAULT_LABELS = {
   Blind: "Blind",
   Reroll: "Reroll",
   Damage: "Damage",
+  Healing: "Healing",
   CritDouble: "Crit ×2",
   DC: "DC",
   // Fallbacks for a check whose chat flavor carries no heading to read — an inline @Check link, a flat
@@ -320,7 +321,7 @@ export class RollCard {
     } else if (model.damage) {
       // A damage roll with no attack card to merge into: the damage total is the headline.
       const degree = el("div", "glus-rc-degree");
-      degree.append(el("span", "glus-rc-degree-label", model.damage.crit ? this.label(model.damage.critKey ?? "CritDouble") : this.label("Damage")));
+      degree.append(el("span", "glus-rc-degree-label", model.damage.crit ? this.label(model.damage.critKey ?? "CritDouble") : this.label(model.damage.labelKey ?? "Damage")));
       // One span per part, so a list that wraps breaks between parts and never inside "4 cold".
       const meta = el("span", "glus-rc-degree-meta");
       for (const p of model.damage.parts ?? []) meta.append(el("span", "glus-rc-meta-part", `${p.amount} ${p.label ?? p.type}`));
@@ -808,7 +809,7 @@ export class RollCard {
       chip.append(document.createTextNode(`${part.amount} ${part.label ?? part.type ?? ""}`.trim()));
       parts.append(chip);
     }
-    row.append(canvas, el("span", "glus-rc-damage-key", this.label("Damage")), parts);
+    row.append(canvas, el("span", "glus-rc-damage-key", this.label(damage.labelKey ?? "Damage")), parts);
     if (damage.crit) row.append(el("span", "glus-rc-damage-crit", this.label(damage.critKey ?? "CritDouble")));
     const total = el("span", "glus-rc-damage-total", "0");
     row.append(total);

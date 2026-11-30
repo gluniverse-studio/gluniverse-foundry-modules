@@ -175,6 +175,7 @@ eq(C.durationLabel(1250), "1250 ms", "durationLabel");
 eq(C.durationLabel("800"), "800 ms", "durationLabel reads the slider's string value");
 eq(C.durationLabel(undefined), "0 ms", "durationLabel never prints NaN");
 ok(/addEventListener\("input"[^;]*durationLabel\(/.test(sources["module.js"]), "module.js: the slider readout must follow input, not the last save");
+ok(/if \(treatFollowupOf\(message\)\) return;/.test(sources["module.js"]), "module.js: a Treat Wounds healing roll (the check's flags copied on) plays no second cut-in");
 ok(/\{\{durationLabel\}\}/.test(templates["gm-config.html"]), "gm-config.html: the readout must render durationLabel");
 
 /* ── colour from a token, for PIXI ───────────────────────────────────────── */
