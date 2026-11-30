@@ -354,7 +354,7 @@ function shieldPrepareBaseWrapper(wrapped, ...args) {
   return res;
 }
 
-/* ── 4. Healing consumables (Elixir of Life + Branch 2) ─────────────────── */
+/* ── 4. Consumables: healing (Elixir of Life + Branch 2) and damage ────── */
 
 /**
  * Scale one prepared healing consumable (Elixir of Life Branch 1, else Branch 2 by item level) when
@@ -375,6 +375,33 @@ export function applyHealingConsumable(item) {
   if (item.system.description && typeof item.system.description.value === "string") {
     item.system.description.value = P.rewriteHealingEnricher(item.system.description.value, res.formula);
   }
+  return res;
+}
+
+/**
+ * Scale one prepared damaging consumable held by a PC (a snare, a dragon's breath potion, a
+ * gadget) on the decision its description's inline rolls get (`policyFor`: Branch 2 by item level
+ * for a magic or a non-magical item). `ConsumablePF2e#consume` rolls `system.damage.formula` as is,
+ * so without this the sheet's roll keeps the printed dice while the text beside it is scaled.
+ * Derived only, like `applyHealingConsumable`: `_source` is never touched.
+ */
+export function applyDamagingConsumable(item) {
+  const dmg = item?.system?.damage;
+  if (!dmg || dmg.kind === "healing" || !dmg.formula || !isPc(item.actor)) return null;
+  const info = inlineInfo(item);
+  if (!info) return null;
+  let rollData = null;
+  const resolve = (path) => {
+    try {
+      rollData ??= item.getRollData?.() ?? {};
+    } catch {
+      rollData = {};
+    }
+    const v = path.split(".").reduce((o, k) => (o == null ? o : o[k]), rollData);
+    return typeof v === "number" && Number.isFinite(v) ? v : null;
+  };
+  const res = I.scaleConsumableDamage(I.policyFor(info), dmg.formula, resolve);
+  if (res.changed) dmg.formula = res.formula;
   return res;
 }
 
@@ -417,6 +444,11 @@ function consumablePrepareBaseWrapper(wrapped, ...args) {
     if (pcRulesOn()) applyHealingConsumable(this);
   } catch (error) {
     warn("trueworld | healing item conversion failed", error);
+  }
+  try {
+    if (pcRulesOn()) applyDamagingConsumable(this);
+  } catch (error) {
+    warn("trueworld | damaging item conversion failed", error);
   }
   return res;
 }

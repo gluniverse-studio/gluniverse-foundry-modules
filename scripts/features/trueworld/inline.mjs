@@ -17,7 +17,12 @@
  *     a non-spell class feature (Branch 7) and is kept;
  *   - a PC's magic item: Branch 2 `S_spell(ceil(item level/2))` ("a damaging magic item"); its
  *     printed d20 DCs lose the item's level (Proficiency Without Level);
- *   - a PC's weapon, bomb, snare, talisman, ammunition and non-magical gear: Branch 7, kept;
+ *   - a PC's damaging non-magical item (a poison, an alchemical tool, a snare, a gadget, gear):
+ *     the same, damage only (the owner's ruling: the book's Branch 7 kept a high-level poison at
+ *     its printed dice against creatures whose Hit Points Trueworld shrinks). Its healing rolls
+ *     are kept, as before;
+ *   - a PC's weapon, bomb and ammunition: Branch 7, kept (their damage is the Strike's, under the
+ *     striking cap and the bomb tier rule);
  *   - a converted NPC's or hazard's spell, item, or tokened ability (Lv 2+): Branch 3, dice ×
  *     `S_mob(L)`. Its plain abilities were already converted in its source (`buildItemConversionPlan`).
  *
@@ -466,7 +471,10 @@ export function levelTokens(formula) {
 /* ── Who rescales what ───────────────────────────────────────────────────── */
 
 const MAGIC_TRAITS = ["magical", "arcane", "divine", "occult", "primal"];
-const BRANCH7_TRAITS = ["bomb", "snare", "talisman", "ammunition"];
+// Weapons, bombs and ammunition: their damage is a Strike's (capWeaponDice, the bomb tier rule).
+// Snares and talismans left this list by the owner's ruling and roll on the item's rank.
+const BRANCH7_TRAITS = ["bomb", "ammunition"];
+const EX_BRANCH7_TRAITS = ["snare", "talisman"];
 export const CLASS_BLAST_TRAITS = Object.freeze(["impulse", "runesmith", "exemplar", "transcendence"]);
 const PC_TYPES = new Set(["character"]);
 const MOB_TYPES = new Set(["npc", "hazard"]);
@@ -504,6 +512,8 @@ export function policyFor(info = {}) {
     if (physical) {
       const magic = MAGIC_TRAITS.some((t) => traits.includes(t));
       const branch7 = type === "ammo" || BRANCH7_TRAITS.some((t) => traits.includes(t)) || (type === "weapon" && !magic);
+      // A healing roll on gear, a snare or a talisman was Branch 7 before the ruling and stays so.
+      const keepsHealing = !magic || EX_BRANCH7_TRAITS.some((t) => traits.includes(t));
       const rank = rankFromLevel(itemLevel);
       return {
         owner: "pc",
@@ -511,10 +521,10 @@ export function policyFor(info = {}) {
         decide: (formula, kindHint) => {
           if (info.healingConsumable && kindHint === "healing") return { kind: "keep", why: "healing-item" };
           if (branch7) return { kind: "keep", why: "pc-branch7-item" };
-          if (!magic) return { kind: "keep", why: "pc-mundane-item" };
+          if (keepsHealing && kindHint === "healing") return { kind: "keep", why: "pc-item-healing-kept" };
           const tok = levelTokens(formula);
           const r = tok.actor ? rankFromLevel(L) : rank;
-          return { kind: "branch2", S: sSpell(r), rank: r, why: "pc-magic-item" };
+          return { kind: "branch2", S: sSpell(r), rank: r, why: magic ? "pc-magic-item" : "pc-mundane-item" };
         },
       };
     }
@@ -558,6 +568,20 @@ export function policyFor(info = {}) {
     };
   }
   return null;
+}
+
+/**
+ * A consumable's `system.damage.formula` (what `ConsumablePF2e#consume` rolls, as is) on the same
+ * decision its description's inline rolls get, so the roll from the sheet and the roll from the
+ * text agree. Damage only: a healing consumable is `healingItemFormula`'s. Returns
+ * `{ formula, changed, decision }`; `changed` false leaves the printed formula.
+ */
+export function scaleConsumableDamage(policy, formula, resolve = () => null) {
+  const src = String(formula ?? "");
+  if (!policy || policy.owner !== "pc" || !src.trim()) return { formula: src, changed: false, decision: null };
+  const decision = policy.decide(src, "damage");
+  const res = applyDecision(src, decision, resolve);
+  return { formula: res.changed ? res.formula : src, changed: !!res.changed && res.formula !== src, decision };
 }
 
 /** A cantrip heightens one step at ranks 3, 5, 7 and 9: the rank its numbers are read at. */
