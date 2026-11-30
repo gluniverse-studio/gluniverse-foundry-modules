@@ -1741,8 +1741,13 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kp.is-ikon img { width: 20px; height: 20px; object-fit: cover; clip-path: var(--gph-clip-xs); filter: grayscale(0.7) brightness(0.7); transition: filter var(--gl-d-quick) var(--gl-ease); }
 .gph-kp.is-ikon.on { background: var(--gph-ink-0); box-shadow: inset 0 0 0 1px var(--gph-kt), 0 0 10px var(--gph-kt-soft); }
 .gph-kp.is-ikon.on img, .gph-kp.is-ikon:hover img { filter: none; }
-/* spent this round: dimmed, still a press (it answers "Spent this round") */
-.gph-kp.is-ikon.is-spent { opacity: var(--gl-is-disabled); }
+/* spent this round: the art goes grey under one hairline on the 115° cut
+   (the rail's spent mark), the frame stays; still a press (it answers
+   "Spent this round") */
+.gph-kp.is-ikon.is-spent img { filter: grayscale(1) brightness(0.45); }
+.gph-kp.is-ikon.is-spent:hover img { filter: grayscale(1) brightness(0.7); }
+.gph-kp.is-ikon.is-spent::after { content: ""; position: absolute; inset: 4px; z-index: 2; pointer-events: none;
+  background: linear-gradient(115deg, transparent calc(50% - 0.75px), color-mix(in srgb, var(--gph-text) 45%, var(--gph-kt)) calc(50% - 0.75px) calc(50% + 0.75px), transparent calc(50% + 0.75px)); opacity: 0.8; }
 .gph-kspark { position: absolute; right: -2px; top: -3px; display: grid; color: var(--gph-kt); filter: drop-shadow(0 0 3px var(--gph-kt)); }
 .gph-kspark .gph-ic { width: 11px; height: 11px; }
 .gph-kname { flex: 1 1 auto; min-width: 0; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gl-is-t-body); font-weight: 650; color: var(--gph-dim); }
@@ -2548,36 +2553,37 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-rfglyph { flex: none; width: 52px; height: 22px; overflow: visible; }
 .gph-rfglyph path { fill: currentColor; stroke: var(--gph-ink-0); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .gph-rfdie { flex: none; font-family: var(--gph-num); font-weight: 700; font-variant-numeric: tabular-nums; }
-/* the stage: the form in hand */
-.gph-rfslab { position: relative; height: 138px; overflow: hidden; background: var(--gph-ink-1); clip-path: var(--gph-clip-sm);
+/* the stage: the form in hand, one slim slab (owner, 2026-11-30: tight, a
+   silhouette). The glyph sits at its cut end, 40px tall, a flat tone-white
+   silhouette with a stub of haft off the slab's edge and a tone hairline on
+   its lit edge; the name, facts and die stand beside it. The seams only show
+   while a change is presented or playing. */
+.gph-rfslab { --gph-rfgw: 131px; position: relative; height: 52px; overflow: hidden; background: var(--gph-ink-1); clip-path: var(--gph-clip-sm);
   box-shadow: inset 0 0 0 1px var(--gph-line), inset 3px 0 0 var(--gph-kt); }
-.gph-rfsvg { position: absolute; left: 3px; right: 10px; bottom: 6px; width: calc(100% - 13px); height: 90px; overflow: visible; }
-.gph-rfhaft { fill: var(--gph-ink-5); }
-.gph-rfhaftlit { fill: color-mix(in srgb, var(--gph-paper) 35%, var(--gph-ink-6)); }
-.gph-rfc-lit { stop-color: color-mix(in srgb, var(--gph-paper) 62%, var(--gph-kt)); }
-.gph-rfc-body { stop-color: color-mix(in srgb, var(--gph-paper) 14%, var(--gph-ink-6)); }
-.gph-rfc-shade { stop-color: var(--gph-ink-4); }
-.gph-rfbody { fill: url(#gph-rfcel); stroke: var(--gph-ink-0); stroke-width: 1px; vector-effect: non-scaling-stroke; }
-.gph-rfedge { fill: none; stroke: var(--gph-kt); stroke-width: 1.2px; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: 0.85; }
-.gph-rfseam { stroke: var(--gph-ink-0); stroke-width: 1.2px; vector-effect: non-scaling-stroke; opacity: 0.6; }
+.gph-rfsvg { position: absolute; left: 3px; top: 6px; width: var(--gph-rfgw); height: 40px; overflow: visible; }
+.gph-rfhaft { fill: color-mix(in srgb, var(--gph-text) 30%, var(--gph-ink-5)); }
+.gph-rfbody { fill: color-mix(in srgb, var(--gph-text) 84%, var(--gph-kt)); }
+.gph-rfedge { fill: none; stroke: var(--gph-kt); stroke-width: 1px; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: 0.9; }
+.gph-rfseam { stroke: var(--gph-ink-0); stroke-width: 1px; vector-effect: non-scaling-stroke; opacity: 0; }
 .gph-rffront { fill: color-mix(in srgb, var(--gph-text) 65%, var(--gph-kt)); opacity: 0; }
-.gph-rfglint { fill: color-mix(in srgb, var(--gph-text) 50%, transparent); opacity: 0; }
+.gph-rfglint { fill: color-mix(in srgb, var(--gph-kt) 70%, transparent); opacity: 0; }
 /* the selection's ghost: its own shape, a dashed tone hairline */
-.gph-rfgp { fill: none; stroke: var(--gph-kt); stroke-width: 1px; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; opacity: 0; transition: opacity var(--gl-d-quick) var(--gl-ease); }
+.gph-rfgp { fill: none; stroke: var(--gph-kt); stroke-width: 1px; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; opacity: 0; transition: opacity var(--gl-d-quick) var(--gl-ease); }
 .gph-rfgp.is-sel { opacity: 0.75; }
-/* the words over it: name and die, the facts under them */
-.gph-rfline { position: absolute; left: 14px; right: 12px; top: 9px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 10px; row-gap: 2px; color: var(--gph-text); }
-.gph-rfline b { min-width: 0; white-space: normal; overflow-wrap: normal; line-height: 1.05; font-size: var(--gl-is-t-lead); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+/* the words beside it: name and die, the facts under them */
+.gph-rfline { position: absolute; left: calc(var(--gph-rfgw) + 14px); right: 12px; top: 0; bottom: 2px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: baseline; column-gap: 10px; row-gap: 3px; color: var(--gph-text); }
+.gph-rfline b { min-width: 0; white-space: normal; overflow-wrap: normal; line-height: 1.05; font-size: var(--gl-is-t-lead); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
 .gph-rfline .gph-rfdie { font-size: var(--gl-is-t-title); color: var(--gph-kt); }
-.gph-rfline em { grid-column: 1 / -1; font-style: normal; font-size: var(--gl-is-t-meta); color: var(--gph-dim); }
+.gph-rfline em { grid-column: 1 / -1; font-style: normal; font-size: var(--gl-is-t-meta); line-height: 1.1; color: var(--gph-dim); }
 .gph-rfline.is-next { opacity: 0; }
 .gph-rflock { position: absolute; left: 3px; right: 0; bottom: 0; height: 2px; background: var(--gph-kt); transform-origin: 0 50%; transition: transform var(--gl-d-brisk) var(--gl-ease-sharp), opacity var(--gl-d-quick) var(--gl-ease); }
-/* the ghost's words: what the selection would make of it */
-.gph-rfghost { position: absolute; left: 14px; right: 50%; bottom: 7px; height: 14px; pointer-events: none; }
-.gph-rfto { position: absolute; inset: 0; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gph-kt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+/* the ghost's words: what the selection would make of it, in the facts' line */
+.gph-rfghost { position: absolute; left: calc(var(--gph-rfgw) + 14px); right: 12px; bottom: 9px; height: 13px; pointer-events: none; }
+.gph-rfto { position: absolute; inset: 0; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.07em; line-height: 13px; text-transform: uppercase; color: var(--gph-kt); white-space: nowrap;
   opacity: 0; transform: translate3d(-6px, 0, 0); transition: opacity var(--gl-d-quick) var(--gl-ease), transform var(--gl-d-quick) var(--gl-ease); }
-.gph-rfto::before { content: ""; display: inline-block; width: 12px; height: 7px; margin-right: 6px; background: currentColor; clip-path: polygon(0 0, 70% 0, 100% 50%, 70% 100%, 0 100%, 30% 50%); }
-.gph-rfto.is-sel { opacity: 0.9; transform: none; }
+.gph-rfto::before { content: ""; display: inline-block; width: 10px; height: 6px; margin-right: 5px; background: currentColor; clip-path: polygon(0 0, 70% 0, 100% 50%, 70% 100%, 0 100%, 30% 50%); }
+.gph-rfto.is-sel { opacity: 1; transform: none; }
+.gph-rfslab:has(.gph-rfto.is-sel) .gph-rfline.is-now em { opacity: 0; }
 /* the rows */
 .gph-rflist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-height: 248px; overflow-y: auto; outline: none; scrollbar-width: thin; scrollbar-color: var(--gph-ink-5) transparent; }
 .gph-rflist li { display: flex; gap: 2px; animation: gph-kdeal var(--gl-d-swift) var(--gl-ease) both; animation-delay: calc(var(--gl-stagger) * var(--i, 0)); }
@@ -2625,14 +2631,14 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
    snap shut on the lock */
 .gph-rfshift.is-morph .gph-rfseam { animation-name: gph-rfseam; }
 @keyframes gph-rfseam {
-  0% { stroke: var(--gph-kt-line); stroke-width: 1.2px; opacity: 1; animation-timing-function: var(--gl-ease-sharp); }
-  12% { stroke: color-mix(in srgb, var(--gph-text) 70%, var(--gph-kt)); stroke-width: 3.2px; opacity: 1; }
-  62% { stroke: color-mix(in srgb, var(--gph-text) 55%, var(--gph-kt)); stroke-width: 2.6px; opacity: 1; animation-timing-function: var(--gl-ease-sharp); }
+  0% { stroke: var(--gph-kt-line); stroke-width: 1px; opacity: 1; animation-timing-function: var(--gl-ease-sharp); }
+  12% { stroke: color-mix(in srgb, var(--gph-text) 70%, var(--gph-kt)); stroke-width: 2px; opacity: 1; }
+  62% { stroke: color-mix(in srgb, var(--gph-text) 55%, var(--gph-kt)); stroke-width: 1.6px; opacity: 1; animation-timing-function: var(--gl-ease-sharp); }
   66% { stroke: var(--gph-text); stroke-width: 0.4px; opacity: 1; animation-timing-function: var(--gl-ease); }
-  80%, 100% { stroke: var(--gph-ink-0); stroke-width: 1.2px; opacity: 0.6; } }
+  80%, 100% { stroke: var(--gph-ink-0); stroke-width: 1px; opacity: 0; } }
 /* the lit edge burns with the front and cools after the lock */
 .gph-rfshift.is-morph .gph-rfedge { animation-name: gph-rfedge; }
-@keyframes gph-rfedge { 0%, 12% { stroke-width: 1.2px; opacity: 0.85; } 16% { stroke: color-mix(in srgb, var(--gph-text) 40%, var(--gph-kt)); stroke-width: 1.8px; opacity: 1; } 62% { stroke: color-mix(in srgb, var(--gph-text) 40%, var(--gph-kt)); stroke-width: 1.8px; opacity: 1; } 66% { stroke: var(--gph-text); stroke-width: 2.2px; } 86%, 100% { stroke: var(--gph-kt); stroke-width: 1.2px; opacity: 0.85; } }
+@keyframes gph-rfedge { 0%, 12% { stroke-width: 1px; opacity: 0.9; } 16% { stroke: color-mix(in srgb, var(--gph-text) 40%, var(--gph-kt)); stroke-width: 1.4px; opacity: 1; } 62% { stroke: color-mix(in srgb, var(--gph-text) 40%, var(--gph-kt)); stroke-width: 1.4px; opacity: 1; } 66% { stroke: var(--gph-text); stroke-width: 1.8px; } 86%, 100% { stroke: var(--gph-kt); stroke-width: 1px; opacity: 0.9; } }
 /* the front: a line of light on the cut riding the re-forming (its place is
    the morph's, drive.mjs) */
 .gph-rfshift.is-morph .gph-rffront { animation-name: gph-rffront; }
@@ -2644,12 +2650,12 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 @keyframes gph-rfgone { 0%, 12% { opacity: 0.9; } 16%, 100% { opacity: 0; } }
 /* the plates part a hair (unlock), the head swells and is struck home on
    the lock: one recoil, then rest */
-.gph-rfshift.is-morph .gph-rfsvg { animation-name: gph-rfclack; transform-origin: 30% 50%; }
+.gph-rfshift.is-morph .gph-rfsvg { animation-name: gph-rfclack; transform-origin: 0 50%; }
 @keyframes gph-rfclack {
   0% { transform: none; animation-timing-function: var(--gl-ease-sharp); }
-  12% { transform: translate3d(1px, -1px, 0) scale(1.025); }
-  62% { transform: translate3d(1px, -1px, 0) scale(1.025); animation-timing-function: var(--gl-ease-sharp); }
-  66% { transform: translate3d(-3px, 0, 0) scale(0.995); animation-timing-function: var(--gl-ease); }
+  12% { transform: translate3d(1px, 0, 0) scale(1.04); }
+  62% { transform: translate3d(1px, 0, 0) scale(1.04); animation-timing-function: var(--gl-ease-sharp); }
+  66% { transform: translate3d(-2px, 0, 0) scale(0.99); animation-timing-function: var(--gl-ease); }
   74%, 100% { transform: none; } }
 /* the glint runs the new edge after the lock */
 .gph-rfshift.is-morph .gph-rfglint { animation-name: gph-rfglint; }
@@ -2710,6 +2716,9 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kit:is([data-stage="present"], [data-stage="seat"], [data-stage="transcend"])::after { animation: none; opacity: 0; }
 .gph-kit[data-stage] .is-ikon { pointer-events: none; }
 .gph-kit[data-stage="loose"] .is-ikon { pointer-events: auto; }
+/* one moment at a time: the name slot's transcendence takes no second press
+   while a move or a transcendence is still playing */
+.gph-kit:is([data-stage="present"], [data-stage="seat"], [data-stage="transcend"]) > .is-transcend { pointer-events: none; }
 /* the gauge's tone line, run out both ways from the ikon that takes the
    light (and, on a transcendence, from the one that gives it up) */
 .gph-kit[data-kitbar="ikons"]::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; z-index: 4; pointer-events: none; opacity: 0;
@@ -2807,6 +2816,14 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 @keyframes gph-rktline { 0%, 16% { transform: scaleX(0); opacity: 1; animation-timing-function: var(--gl-ease); } 42% { transform: scaleX(1); opacity: 0.85; } 62%, 100% { transform: scaleX(1); opacity: 0; } }
 .gph-kit[data-stage="transcend"][data-gl]::before { animation-name: none; }
 .gph-kit[data-stage="transcend"] .is-ikon:not(.on) .gph-kiticks i { animation-name: gph-rktfree; }
+/* the gauge itself takes the light: it floods from the cut as the column
+   erupts and cools by the time the spark hangs loose */
+.gph-kit[data-stage="transcend"] { animation: gph-rktgauge var(--gph-ktrans) linear both; }
+@keyframes gph-rktgauge {
+  0%, 10% { box-shadow: inset 0 0 0 0 transparent, inset 0 2px 0 var(--gph-kt-line), inset 0 0 0 1px var(--gph-line); animation-timing-function: var(--gl-ease-sharp); }
+  16% { box-shadow: inset 0 -30px 24px -18px color-mix(in srgb, var(--gph-kt) 55%, transparent), inset 0 2px 0 var(--gph-kt), inset 0 0 0 1px var(--gph-kt); animation-timing-function: var(--gl-ease); }
+  42% { box-shadow: inset 0 -30px 24px -22px color-mix(in srgb, var(--gph-kt) 26%, transparent), inset 0 2px 0 var(--gph-kt-line), inset 0 0 0 1px var(--gph-kt-line); }
+  62%, 100% { box-shadow: inset 0 0 0 0 transparent, inset 0 2px 0 var(--gph-kt-line), inset 0 0 0 1px var(--gph-line); } }
 @keyframes gph-rktfree { 0%, 42% { opacity: 0; } 62%, 100% { opacity: 0.45; } }
 
 /* the refusal: the ticks spring, the pip shakes, the name slot says so */
@@ -2814,14 +2831,19 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
   background: var(--gph-ink-0); color: var(--gph-red); box-shadow: inset 2px 0 0 currentColor; clip-path: var(--gph-clip-xs); opacity: 0; pointer-events: none; }
 .gph-rkstamp::after { content: attr(data-spent); }
 .gph-kit.is-refused .gph-rkstamp { animation: gph-rkstampin var(--gl-d-cinematic) var(--gl-ease) both; }
-@keyframes gph-rkstampin { 0% { opacity: 0; transform: translate3d(-6px, 0, 0); } 10% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
+/* it wipes over the name slot on the cut and off again, never a cross-fade
+   of two lines of type */
+@keyframes gph-rkstampin { 0% { opacity: 1; clip-path: polygon(0 0, 0 0, -8% calc(100% - var(--gl-is-cut-xs)), -12% 100%, -12% 100%); animation-timing-function: var(--gl-ease); } 10% { opacity: 1; clip-path: var(--gph-clip-xs); } 82% { opacity: 1; clip-path: var(--gph-clip-xs); animation-timing-function: var(--gl-exit); } 100% { opacity: 1; clip-path: polygon(112% 0, 112% 0, 108% calc(100% - var(--gl-is-cut-xs)), 100% 100%, 100% 100%); } }
 .gph-kit.is-refused .gph-kfreq { animation: gph-rkno var(--gl-d-move) var(--gl-ease) both; }
 @keyframes gph-rkno { 0%, 100% { transform: none; } 25% { transform: translate3d(-2px, 0, 0) scale(1.4); } 60% { transform: translate3d(2px, 0, 0) scale(1.4); } }
 /* loose: a transcendence spent the immanence; its ikon is hollow, the spark
    breathes over it and the gauge says Move the spark, in the tone */
 .gph-kit[data-stage="loose"] .gph-rkstamp { opacity: 1; color: var(--gph-kt); animation: gph-rkstampin2 var(--gl-d-swift) var(--gl-ease) both; }
 .gph-kit[data-stage="loose"] .gph-rkstamp::after { content: attr(data-loose); }
-@keyframes gph-rkstampin2 { from { opacity: 0; transform: translate3d(-6px, 0, 0); } }
+@keyframes gph-rkstampin2 { from { clip-path: polygon(0 0, 0 0, -8% calc(100% - var(--gl-is-cut-xs)), -12% 100%, -12% 100%); } to { clip-path: var(--gph-clip-xs); } }
+/* the name slot under it is spent with the immanence: the stamp wipes over
+   it on the cut, never cross-fades two lines of type */
+.gph-kit[data-stage="loose"] > :is(.is-transcend, .gph-kname) { visibility: hidden; }
 .gph-kit[data-stage="loose"] .is-ikon.on { background: var(--gph-ink-0); box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
 .gph-kit[data-stage="loose"] .is-ikon.on img { filter: grayscale(0.85) brightness(0.55); }
 .gph-kit[data-stage="loose"] .is-ikon.on .gph-kspark { animation: gph-rkbreathe calc(var(--gl-d-cinematic) * 2) var(--gl-ease-inout) infinite; transform: translate3d(-5px, -9px, 0) scale(1.35); }
@@ -2836,6 +2858,15 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-rsmed .gph-kspark { right: -4px; top: -4px; }
 .gph-srow em { width: auto; margin-left: auto; }
 .gph-srow.on em { color: var(--gph-kt); }
+/* a row Shift Immanence cannot reach this round: legible, not faded. Its
+   art greys under the spent hairline, its name dims, and its tag says when
+   it comes back, beside the hollow once-a-round pip */
+.gph-srow[aria-disabled="true"] { opacity: 1; color: var(--gph-dim); background: var(--gph-ink-1); }
+.gph-srow[aria-disabled="true"] .gph-rsmed img { filter: grayscale(1) brightness(0.45); }
+.gph-srow[aria-disabled="true"] .gph-rsmed::after { content: ""; position: absolute; inset: 1px; pointer-events: none;
+  background: linear-gradient(115deg, transparent calc(50% - 0.75px), color-mix(in srgb, var(--gph-text) 45%, var(--gph-kt)) calc(50% - 0.75px) calc(50% + 0.75px), transparent calc(50% + 0.75px)); }
+.gph-srow[aria-disabled="true"] em { display: flex; align-items: center; gap: 6px; color: var(--gph-faint); }
+.gph-srow[aria-disabled="true"] em::before { content: ""; flex: none; width: 5px; height: 5px; rotate: 45deg; box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
 .gph-srow.is-sel.on em { color: var(--gph-on-slab); }
 .gph-rsparklist .is-transcend { flex: none; max-width: 170px; height: 28px; min-height: 28px; max-height: 28px; font-size: var(--gl-is-t-meta); }
 .gph-rsparklist .is-transcend.is-wait { opacity: var(--gl-is-disabled); }
@@ -2853,7 +2884,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
    and sinks back into it. Its steps are CARD's fractions (rise 9%, sink
    84%) of `--gph-kcard`; kits/card.mjs states them, pf2e-kits-check holds
    these to it. Placed by drive.mjs kitCard. */
-.gph-rcard { --gph-cd: var(--gph-kcard, calc(var(--gl-d-cinematic) * 2)); --gph-cdl: var(--gph-cwait, 0ms);
+.gph-rcard { --gph-cd: var(--gph-kcard, calc(var(--gl-d-cinematic) * 1.6)); --gph-cdl: var(--gph-cwait, 0ms);
   position: absolute; left: var(--gph-cx); bottom: var(--gph-cy); z-index: 60; width: var(--gph-cw); padding-top: 24px; overflow: hidden; pointer-events: none; font-family: var(--gph-font); }
 .gph-rcard > *, .gph-rcard .gph-rcwords > *, .gph-rcard .gph-rcsheen { animation-duration: var(--gph-cd); animation-delay: var(--gph-cdl); animation-fill-mode: both; animation-timing-function: linear; }
 .gph-rcbody { position: relative; display: grid; grid-template-columns: 58px minmax(0, 1fr); min-height: 62px; background: var(--gph-ink-1);

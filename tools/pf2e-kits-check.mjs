@@ -1226,6 +1226,8 @@ await section("Reaper: the move, the transcendence, the morph, the card, the hov
   const panel = KV.KITPANEL(reaperKit, "forms", t, { forms }).body;
   ok((panel.match(/class="gph-rfrow[^"]*"[^>]*title="/g) ?? []).length === forms.list.length && /class="gph-rfslab gph-rfstage" data-tooltip-class="gph-ktip" title="/.test(panel), "every form row and the stage carry their hover");
   ok((panel.match(/class="gph-rfgp/g) ?? []).length === forms.list.length - 1 && /data-head="/.test(panel), "every other form's shape is on the stage as a ghost, for the selection and the morph");
+  ok(/\.gph-rfslab \{[^}]*height: 52px/.test(css) && !/gph-rfcel|gph-rfhaftlit/.test(css + panel) && /preserveAspectRatio="xMinYMid meet"/.test(panel) && /ox = 0, oy/.test(drive), "the forms stage is one slim slab with a flat silhouette at its cut end, and the forge's light is placed on it as drawn (owner, 2026-11-30)");
+  ok(/querySelectorAll\("\[data-turnbar\]"\)/.test(drive) && /querySelectorAll\("\.gph-seat"\)/.test(drive) && CARD.span * CARD.fallback < 2000, "Reaper's card stands clear of the party's seats and the turn bar, and is gone in under two seconds");
   const spark = KV.KITPANEL(reaperKit, "spark", t, {}).body;
   ok(/data-tooltip-class="gph-ktip"/.test(spark) && (spark.match(/title="/g) ?? []).length >= reaperKit.ikons.length * 2, "the spark's list carries every ikon's and transcendence's hover");
   ok(!/data-tooltip="/.test(src["view.mjs"]), "a hover is plain text (data-tooltip-text via title), never data-tooltip's HTML");

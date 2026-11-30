@@ -13,9 +13,12 @@
  *              new ikon, a ring opens off it and a few motes are thrown up
  *              and fall back
  *   transcend  a transcendence (TRANSCEND): the spark draws in tight, a
- *              column of the soul's light goes up out of the ikon, embers
- *              rise off it, a hairline shock runs the gauge's top edge both
- *              ways, and the spark comes back down out of it to hang loose
+ *              column of the soul's light goes up out of the ikon (a broad
+ *              foot drawing in to a hot spine, two hairline wisps wound
+ *              round it), embers rise off it, its head blooms once at the
+ *              crest and throws a crown of motes, a hairline shock runs the
+ *              gauge's top edge both ways, and the spark comes back down out
+ *              of it to hang loose
  *   forge      a weapon's form re-forming (kits/shift.mjs SHIFT): a line of
  *              light rides the re-forming front from the socket to the tip
  *              on the 115° cut, throwing sparks that arc and fall
@@ -40,8 +43,8 @@ import { MORPH_LAG, NECK } from "./shift.mjs";
  *  anchors (CSS px), which the drive sizes the canvas from. */
 export const BURSTS = Object.freeze({
   travel: Object.freeze({ kind: 0, pad: 40, rise: 64 }),
-  transcend: Object.freeze({ kind: 1, pad: 170, rise: 190 }),
-  forge: Object.freeze({ kind: 2, pad: 30, rise: 40 }),
+  transcend: Object.freeze({ kind: 1, pad: 170, rise: 300 }),
+  forge: Object.freeze({ kind: 2, pad: 26, rise: 44 }),
 });
 /** The largest canvas side the light will take (CSS px). */
 export const BURST_BOX = 420;
@@ -163,22 +166,48 @@ void main() {
     /* after the crest the column lets go of the ikon: its foot rises after
        its head and it thins out upward, the soul going */
     float rel = clamp((t - crest) / (loose + 0.18 - crest), 0.0, 1.0);
-    float H = 210.0 * d * up + 60.0 * d * rel;
+    float H = 236.0 * d * up + 60.0 * d * rel;
     float foot = H * eout(rel) * 0.95;
     vec2 q = p - uA;
     float y = q.y + 4.0 * d;
     if (y > foot && H > 0.0) {
       float yy = (y - foot) / max(H - foot, 1.0);
+      float hy = clamp(y / max(H, 1.0), 0.0, 1.0);
       float n = fbm(vec2(q.x / (10.0 * d), y / (16.0 * d) - t * 10.0));
       float sway = (n - 0.5) * 9.0 * d * (y / (70.0 * d));
-      float w = mix(18.0, 3.0, clamp(y / max(H, 1.0), 0.0, 1.0)) * d * (0.7 + 0.6 * n);
+      /* a broad foot that draws in to a hot spine: the column, then the
+         sheath of light it stands in */
+      float w = mix(30.0, 4.0, pow(hy, 0.7)) * d * (0.72 + 0.56 * n);
       float x = abs(q.x + sway);
-      float body = 1.0 - smoothstep(w * 0.3, w, x);
+      float body = 1.0 - smoothstep(w * 0.25, w, x);
       float ends = (1.0 - smoothstep(0.72, 1.0, yy)) * smoothstep(0.0, 0.12, yy + step(rel, 0.0));
       float life = 1.0 - smoothstep(0.55, 1.0, rel);
-      k += body * ends * life * (0.6 + 0.7 * n);
-      k += exp(-x / (14.0 * d)) * ends * life * 0.35;
-      hot += body * ends * life * (1.0 - smoothstep(0.0, w * 0.4, x)) * 0.9;
+      k += body * ends * life * (0.62 + 0.7 * n);
+      k += exp(-x / (mix(30.0, 12.0, hy) * d)) * ends * life * 0.42;
+      hot += body * ends * life * (1.0 - smoothstep(0.0, w * 0.32, x)) * 1.05;
+      /* two hairline wisps wound round it, climbing: the soul's light
+         twisting up out of the vessel */
+      for (float s = 0.0; s < 2.0; s++) {
+        float ph = y / (34.0 * d) - t * 9.0 + s * 3.1416;
+        float wx = sin(ph) * w * 1.15 + sway;
+        float front = step(0.0, sin(ph + 1.5708));
+        float wl = 1.0 - smoothstep(0.5 * d, 1.4 * d, abs(q.x - wx));
+        k += wl * ends * life * (0.45 + 0.45 * front) * smoothstep(0.04, 0.2, hy);
+      }
+    }
+    /* the crest: the column's head blooms once and throws a crown of
+       motes out and up, as the soul goes */
+    float cr = (t - crest) / 0.22;
+    if (cr > 0.0 && cr < 1.0) {
+      vec2 top = uA + vec2(0.0, 236.0 * d);
+      hot += dotl(p, top, (4.0 + 10.0 * eout(cr)) * d) * (1.0 - cr) * 0.9;
+      k += exp(-length(p - top) / (18.0 * d)) * (1.0 - cr) * 0.5;
+      for (float i = 0.0; i < 14.0; i++) {
+        float a = 0.25 + 2.64 * (i + h1(i + 400.0) * 0.6) / 14.0;
+        vec2 v = vec2(cos(a), sin(a)) * (30.0 + 26.0 * h1(i + 410.0)) * d;
+        vec2 e = top + v * eout(cr) + vec2(0.0, -22.0 * d) * cr * cr;
+        k += dotl(p, e, 1.3 * d) * (1.0 - cr) * 1.2;
+      }
     }
     /* the shock: a hairline running the gauge's top edge both ways */
     float sh = (t - erupt) / 0.4;
@@ -189,16 +218,17 @@ void main() {
     }
     /* a flattened ring at the ikon's foot, on the rail's plane */
     float rr = length(q * vec2(1.0, 2.6));
-    float RR = 44.0 * d * eout((t - erupt) / 0.3);
+    float RR = 52.0 * d * eout((t - erupt) / 0.3), R2 = 30.0 * d * eout((t - erupt - 0.05) / 0.3);
     k += exp(-pow((rr - RR) / (1.2 * d), 2.0)) * (1.0 - smoothstep(erupt, erupt + 0.34, t)) * step(erupt, t);
+    k += exp(-pow((rr - R2) / (1.0 * d), 2.0)) * 0.6 * (1.0 - smoothstep(erupt + 0.05, erupt + 0.36, t)) * step(erupt + 0.05, t);
     hot += exp(-length(q) / (5.0 * d)) * (1.0 - smoothstep(erupt, erupt + 0.1, t)) * step(erupt, t) * 2.0;
     /* embers off the column */
-    for (float i = 0.0; i < 40.0; i++) {
+    for (float i = 0.0; i < 56.0; i++) {
       float born = erupt + h1(i + 200.0) * (loose - erupt);
       float age = (t - born) / (0.3 + 0.14 * h1(i + 250.0));
       if (age < 0.0 || age > 1.0) continue;
-      float x0 = (h1(i + 210.0) - 0.5) * 22.0 * d;
-      vec2 e = uA + vec2(x0 + sin(age * 5.0 + i * 1.7) * 9.0 * d * age + (h1(i + 230.0) - 0.5) * 46.0 * d * age, (16.0 + 190.0 * h1(i + 220.0)) * d * eout(age));
+      float x0 = (h1(i + 210.0) - 0.5) * 34.0 * d;
+      vec2 e = uA + vec2(x0 + sin(age * 5.0 + i * 1.7) * 9.0 * d * age + (h1(i + 230.0) - 0.5) * 56.0 * d * age, (16.0 + 210.0 * h1(i + 220.0)) * d * eout(age));
       k += dotl(p, e, (1.0 + 1.0 * h1(i + 240.0)) * d) * (1.0 - age) * 1.1;
     }
     /* the spark itself: carried up in the column, back down to hang loose */
@@ -221,20 +251,20 @@ void main() {
        glow round it */
     vec2 dir = normalize(vec2(-0.4226, 0.9063));
     float along = dot(p - fr, dir), across = abs(dot(p - fr, vec2(dir.y, -dir.x)));
-    float line = (1.0 - smoothstep(0.6 * d, 1.6 * d, across)) * (1.0 - smoothstep(24.0 * d, 38.0 * d, abs(along)));
-    k += line * on + exp(-across / (7.0 * d)) * (1.0 - smoothstep(10.0 * d, 40.0 * d, abs(along))) * on * 0.5;
+    float line = (1.0 - smoothstep(0.5 * d, 1.3 * d, across)) * (1.0 - smoothstep(11.0 * d, 18.0 * d, abs(along)));
+    k += line * on + exp(-across / (4.0 * d)) * (1.0 - smoothstep(5.0 * d, 18.0 * d, abs(along))) * on * 0.5;
     hot += line * on * 0.8;
     /* sparks thrown off the front as it passes, arcing back and falling */
-    for (float i = 0.0; i < 44.0; i++) {
+    for (float i = 0.0; i < 28.0; i++) {
       float su = h1(i + 300.0);
       float bornW = 0.5 * (1.0 - ${MORPH_LAG}) + ${MORPH_LAG} * su;
       float age = (W - bornW) * (formed - wave) / (0.22 + 0.12 * h1(i + 340.0));
       if (age < 0.0 || age > 1.0) continue;
       float sx = su < ${NECK} ? uA.x + uArc * su / ${NECK} : mix(uA.x + uArc, uB.x, (su - ${NECK}) / (1.0 - ${NECK}));
-      vec2 o = vec2(sx, uA.y + (h1(i + 310.0) - 0.5) * 26.0 * d);
-      vec2 v = vec2(-10.0 - 40.0 * h1(i + 320.0), 30.0 + 60.0 * h1(i + 330.0)) * d;
-      vec2 e = o + v * age + vec2(0.0, -90.0 * d) * age * age;
-      float sz = (1.0 + 0.8 * h1(i + 350.0)) * d;
+      vec2 o = vec2(sx, uA.y + (h1(i + 310.0) - 0.5) * 12.0 * d);
+      vec2 v = vec2(-6.0 - 20.0 * h1(i + 320.0), 14.0 + 28.0 * h1(i + 330.0)) * d;
+      vec2 e = o + v * age + vec2(0.0, -46.0 * d) * age * age;
+      float sz = (0.8 + 0.5 * h1(i + 350.0)) * d;
       k += dotl(p, e, sz) * (1.0 - age) * 1.3;
       hot += dotl(p, e, sz * 0.6) * (1.0 - age) * 0.6;
     }

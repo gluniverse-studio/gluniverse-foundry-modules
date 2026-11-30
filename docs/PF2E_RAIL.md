@@ -770,20 +770,27 @@ To see it: `?kit=monk` (S the drawer, Shift+F a Flurry, Q/W qi; `&hits=2|1|0`,
 `&letgo=0|1`, `&dice=`, `&stun=0`, `&save=fail|crit|pass|hidden|none`,
 `&savein=`). The preview stands in for Foundry's tooltip.
 
-**Reaper's forms and spark** (draft, 2026-11-30; `kits/shift.mjs`,
-`kits/spark.mjs`, `kits/hero.mjs`, `kits/burst.mjs`, `kits/view.mjs`
+**Reaper's forms and spark** (2026-11-30; `kits/shift.mjs`,
+`kits/spark.mjs`, `kits/card.mjs`, `kits/burst.mjs`, `kits/view.mjs`
 FORMSHIFT and SPARKLIST). A shifting weapon's forms are a rail drawer over
-the strike row's form cell: a slab reading the form in hand, with a glyph built
-from the form's own PF2e fields (group, damage type, die, reach), and a row per
-captured form. The arrows, the wheel or a press move the selection; Enter or
-Shift presents it, and PF2e's answer plays the shift on the slab (`SHIFT`).
-The divine spark moves on the gauge: a press on another ikon presents (corner
-ticks close on it), PF2e's answer (Shift Immanence, once a round in an
-encounter) runs the diamond across and seats it (`SEAT`); a transcendence lets
-the spark loose. Both hold the redraw through `breechBusy` while in flight. The
-hero beat (`RHERO`, `HERO_KINDS`: spark smallest, form bigger, transcendence
-biggest) plays from the press that asked, with a WebGL ring (`KitBurst`,
-registered with `Surfaces`, shed first) or a CSS ring. Reaper keeps violet.
+the strike row's form cell: one slim slab (52px) reading the form in hand, a
+flat silhouette glyph at its cut end built from the form's own PF2e fields
+(group, damage type, die, reach), and a row per captured form. The arrows,
+the wheel or a press move the selection (its outline lies over the glyph as a
+dashed ghost, "into …" in the facts' line); Enter or Shift presents it, and
+PF2e's answer morphs the silhouette from the socket to the tip (`SHIFT`, the
+forge's light on its front). The stage's hover has the whole form (damage,
+group, reach, traits, what a shift does). The divine spark moves on the
+gauge: a press on another ikon presents (corner ticks close on it), PF2e's
+answer (Shift Immanence, once a round in an encounter) carries the spark
+across and seats it (`SEAT`), and the immanence card (`CARD`, under two
+seconds) slides up out of the gauge, placed clear of the party's seats and
+the turn bar. A transcendence (`TRANSCEND`) sends a column of the soul's
+light up out of the ikon (`KitBurst`, registered with `Surfaces`, shed
+first; a CSS fallback) and lets the spark loose. A press mid-beat is
+refused. Every ikon, the spark tag, the transcendence and every form carry
+a hover whose first line is the essence and the rest PF2e's rules. Reaper
+keeps violet.
 To see it: `?kit=ikons` (M a new round; `&panel=forms|spark&sel=&stage=present`,
 `&loose=1`, `&combat=1`).
 

@@ -248,28 +248,34 @@ const finisherChip = (k, t) => {
    a line per fact. Each ikon carries the parts its moments light: the
    immanence that fills it (`gph-rkimm`), and the ticks. */
 const tipLines = (...xs) => xs.flat().filter((x) => x != null && x !== "").join("\n");
-/** An ikon's hover: what it is, what it grants, its transcendence, and what
- *  a press on it does now. */
-export const ikonTip = (k, x, t, { spent = false, loose = false } = {}) => tipLines(
-  x.on ? t("GLRAIL.kit.ikons.tip.holds", { name: x.name }) : x.name,
-  x.usage ? t("GLRAIL.kit.ikons.tip.usage", { usage: x.usage }) : null,
-  x.immanence ? t("GLRAIL.kit.ikons.tip.immanence", { traits: x.traits ? ` (${x.traits})` : "", text: x.immanence }) : null,
-  x.transcend ? t("GLRAIL.kit.ikons.tip.transcend", { name: x.transcend.name, cost: costWord(x.transcend.cost, t), text: x.transcend.text ?? "" }) : null,
-  x.on ? (loose ? t("GLRAIL.kit.ikons.tip.pressLooseHere") : null)
-    : t(loose ? "GLRAIL.kit.ikons.tip.pressFree" : spent ? "GLRAIL.kit.ikons.tip.pressSpent" : "GLRAIL.kit.ikons.tip.press", { cost: costWord(k.shift?.cost ?? 1, t) }),
-);
+/** An ikon's hover. Its first line is the essence: the ikon, and what it is
+ *  doing or what a press on it will do; the rest are its rules (what its
+ *  immanence grants, its transcendence) and its usage, last. */
+export const ikonTip = (k, x, t, { spent = false, loose = false } = {}) => {
+  const cost = costWord(k.shift?.cost ?? 1, t);
+  const head = x.on ? t(loose ? "GLRAIL.kit.ikons.tip.looseHere" : "GLRAIL.kit.ikons.tip.holds", { name: x.name })
+    : t(loose ? "GLRAIL.kit.ikons.tip.pressFree" : spent ? "GLRAIL.kit.ikons.tip.pressSpent" : "GLRAIL.kit.ikons.tip.press", { name: x.name, cost });
+  return tipLines(
+    head,
+    x.immanence ? t("GLRAIL.kit.ikons.tip.immanence", { traits: x.traits ? ` (${x.traits})` : "", text: x.immanence }) : null,
+    x.transcend ? t("GLRAIL.kit.ikons.tip.transcend", { name: x.transcend.name, cost: costWord(x.transcend.cost, t), text: x.transcend.text ?? "" }) : null,
+    x.usage ? t("GLRAIL.kit.ikons.tip.usage", { usage: x.usage }) : null,
+  );
+};
 /** The spark tag's hover: where the spark is, Shift Immanence's cost and
- *  whether it is spent, the energized spark's damage. */
+ *  whether it is spent, the energized spark's damage, what a press opens. */
 export const sparkTip = (k, t, { spent = false, loose = false } = {}) => {
   const lit = k.ikons?.find((x) => x.on);
+  const cost = k.shift ? costWord(k.shift.cost, t) : "";
   return tipLines(
     loose ? t("GLRAIL.kit.ikons.tip.sparkLoose") : lit ? t("GLRAIL.kit.ikons.tip.sparkIn", { name: lit.name }) : t("GLRAIL.kit.ikons.none"),
-    k.shift ? t("GLRAIL.kit.ikons.tip.shift", { cost: costWord(k.shift.cost, t) }) + (k.shift.freq ? ` ${t(spent ? "GLRAIL.kit.ikons.shiftSpent" : "GLRAIL.kit.ikons.shiftReady")}.` : "") : null,
+    k.shift ? (k.shift.freq ? t("GLRAIL.kit.ikons.tip.shiftState", { cost, state: t(spent ? "GLRAIL.kit.ikons.tip.stateSpent" : "GLRAIL.kit.ikons.tip.stateReady") }) : t("GLRAIL.kit.ikons.tip.shift", { cost })) : null,
     k.energy ? t("GLRAIL.kit.ikons.tip.energy", { type: k.energy }) : null,
     t("GLRAIL.kit.ikons.tip.list"),
   );
 };
-/** A transcendence's hover: what it costs, needs and does, and the spark. */
+/** A transcendence's hover: its name and cost first, then what it needs,
+ *  what it does, and what it leaves of the spark. */
 export const transcendTip = (x, t, { wait = false } = {}) => tipLines(
   t("GLRAIL.kit.ikons.tip.transcendHead", { name: x.transcend.name, cost: costWord(x.transcend.cost, t) }),
   x.transcend.req ? t("GLRAIL.kit.ikons.tip.req", { req: x.transcend.req }) : null,
@@ -509,10 +515,11 @@ const STANCES = (k, t, { sel = null, stage = null } = {}) => {
 };
 
 /* ── a weapon's forms ─────────────────────────────────────────────
-   A rail drawer over the strike row's form cell. On top, the STAGE: the
-   form in hand drawn large in the rail's inks (a haft running in from the
-   drawer's edge, the head in hard cel bands, a tone hairline on its lit
-   edge), its name, die and facts over it. Its shape is the form's own PF2e
+   A rail drawer over the strike row's form cell. On top, the STAGE: one
+   slim slab (owner, 2026-11-30: tight, a silhouette, not a drawing) with
+   the form in hand as a flat silhouette glyph at its cut end (a stub of
+   haft running in from the slab's edge, a tone hairline on its lit edge),
+   its name, facts and die beside it. Its shape is the form's own PF2e
    data (kits/shift.mjs headOf: group, damage type, die, reach), so two
    forms are two shapes. The selection lies over it as a hairline ghost of
    its own shape, so a player sees what the weapon will become before they
@@ -538,9 +545,10 @@ const typeOf = (x, t) => (TYPE_WORD.has(x.type) ? t(`GLRAIL.kit.forms.type.${x.t
 const cap = (w) => (w ? w[0].toUpperCase() + w.slice(1) : "");
 /* a form's facts in one line: group, category, reach */
 const factsOf = (x, t) => [cap(x.group ?? ""), x.category ?? "", x.reach ? t("GLRAIL.kit.forms.reachFt") : ""].filter(Boolean).join(" · ");
-/** A form's hover: its damage, its facts, its traits, what a press does. */
+/** A form's hover: its name and damage first (and that it is in hand),
+ *  then its facts, its traits, and what a press (a shift) does. */
 export const formTip = (x, t) => tipLines(
-  `${x.name} · ${x.die} ${typeOf(x, t)}`,
+  `${x.name} · ${x.die} ${typeOf(x, t)}${x.on ? ` · ${t("GLRAIL.kit.forms.inHand")}` : ""}`,
   factsOf(x, t),
   x.traits?.length ? t("GLRAIL.kit.forms.tipTraits", { traits: x.traits.map(traitWord).join(", ") }) : null,
   t(x.on ? "GLRAIL.kit.forms.tipInHand" : "GLRAIL.kit.forms.tipPress"),
@@ -568,17 +576,9 @@ const FORMSHIFT = (f, t, { sel = null, stage = null } = {}) => {
   return `
 <div class="gph-kpanel is-forms gph-rfshift" data-forms data-tone="void" data-now="${attr(cur.key)}" data-sel="${attr(gate.key)}"${stage ? ` data-stage="${attr(stage)}"` : ""} style="--n:${list.length}">
   <div class="gph-rfslab gph-rfstage" data-tooltip-class="gph-ktip" title="${attr(formTip(cur, t))}">
-    <svg class="gph-rfsvg" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" preserveAspectRatio="xMaxYMid meet" aria-hidden="true" focusable="false" data-head="${attr(headAttr(cur))}">
-      <defs>
-        <linearGradient id="gph-rfcel" gradientUnits="userSpaceOnUse" x1="0" y1="${y0}" x2="0" y2="${y1}">
-          <stop offset="0" class="gph-rfc-lit"/><stop offset="${r1(((HEAD.cy - 9 - y0) / (y1 - y0)) * 100) / 100}" class="gph-rfc-lit"/>
-          <stop offset="${r1(((HEAD.cy - 9 - y0) / (y1 - y0)) * 100) / 100}" class="gph-rfc-body"/><stop offset="${r1(((HEAD.cy + 7 - y0) / (y1 - y0)) * 100) / 100}" class="gph-rfc-body"/>
-          <stop offset="${r1(((HEAD.cy + 7 - y0) / (y1 - y0)) * 100) / 100}" class="gph-rfc-shade"/><stop offset="1" class="gph-rfc-shade"/>
-        </linearGradient>
-        <clipPath id="gph-rfclip"><path class="gph-rfclipp" d="${rest.d}"/></clipPath>
-      </defs>
-      <rect class="gph-rfhaft" x="${x0 - 400}" y="60" width="${-x0 + 401}" height="12"/>
-      <rect class="gph-rfhaftlit" x="${x0 - 400}" y="60" width="${-x0 + 401}" height="1.6"/>
+    <svg class="gph-rfsvg" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" preserveAspectRatio="xMinYMid meet" aria-hidden="true" focusable="false" data-head="${attr(headAttr(cur))}">
+      <defs><clipPath id="gph-rfclip"><path class="gph-rfclipp" d="${rest.d}"/></clipPath></defs>
+      <rect class="gph-rfhaft" x="${x0}" y="61" width="${-x0 + 1}" height="10"/>
       <path class="gph-rfbody" d="${rest.d}"/>
       <g class="gph-rfin" clip-path="url(#gph-rfclip)">
         <g class="gph-rfseams">${rest.seams.map(SEAM).join("")}</g>

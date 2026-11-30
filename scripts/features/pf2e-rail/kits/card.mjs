@@ -17,6 +17,9 @@
  * rail never mounts on the stream login), and draws only what the press
  * already named: nothing here reads a world.
  *
+ * It never lies over the party's seats or the turn bar (drive.mjs kitCard
+ * places it clear of both), and it is gone in under two seconds.
+ *
  * Stated here once: when each step lands, as fractions of the card's
  * length (`span` times a motion token, so the tier scales it). The
  * stylesheet plays the steps from `--gph-kcard`.
@@ -34,7 +37,7 @@ import { ruleWords } from "./text.mjs";
  *   sink   it starts back down into the gauge
  *   gone   nothing of it is left
  */
-export const CARD = Object.freeze({ length: "--gl-d-cinematic", fallback: 1200, span: 2, rise: 0.09, words: 0.16, sink: 0.84, gone: 1 });
+export const CARD = Object.freeze({ length: "--gl-d-cinematic", fallback: 1200, span: 1.6, rise: 0.09, words: 0.16, sink: 0.84, gone: 1 });
 
 /** Each card's kind: how wide it is (CSS px) and how many characters of
  *  rules text it carries (cut on a sentence; the hover has the rest). */
