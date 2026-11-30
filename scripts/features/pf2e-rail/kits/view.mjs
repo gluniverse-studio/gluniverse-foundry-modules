@@ -53,8 +53,16 @@ const glyph = (c, t) => (c != null ? costGlyph(c, t(costKey(c), { cost: c })) : 
 const attr = (s) => esc(String(s ?? ""));
 
 /* A press on the gauge. `on` lights it in the kit's tone. */
-const press = (verb, inner, { on = false, cls = "", title = "", label = "", cost = null, disabled = false, t } = {}) =>
-  `<button type="button" class="gph-kp${cls ? ` ${cls}` : ""}${on ? " on" : ""}" data-kit="${attr(verb)}"${cost != null ? ` data-cost="${attr(cost)}"` : ""}${title ? ` title="${attr(title)}"` : ""}${label ? ` aria-label="${attr(label)}"` : ""}${on ? ' aria-pressed="true"' : ""}${disabled ? ' aria-disabled="true"' : ""}>${inner}${cost != null && t ? `<span class="gph-kc">${glyph(cost, t)}</span>` : ""}</button>`;
+const press = (verb, inner, { on = false, cls = "", title = "", label = "", cost = null, disabled = false, tip = false, t } = {}) =>
+  `<button type="button" class="gph-kp${cls ? ` ${cls}` : ""}${on ? " on" : ""}" data-kit="${attr(verb)}"${cost != null ? ` data-cost="${attr(cost)}"` : ""}${title ? ` title="${attr(title)}"` : ""}${tip ? TIP : ""}${label ? ` aria-label="${attr(label)}"` : ""}${on ? ' aria-pressed="true"' : ""}${disabled ? ' aria-disabled="true"' : ""}>${inner}${cost != null && t ? `<span class="gph-kc">${glyph(cost, t)}</span>` : ""}</button>`;
+
+/* A hover that tells the whole rule (RULES 12): Foundry's tooltip, as plain
+   text in lines (`data-tooltip-text`, which host.mjs tips() writes from the
+   title), in the kit's tooltip class so its lines stand (white-space). */
+const TIP = ' data-tooltip-class="gph-ktip"';
+const lines = (...l) => l.filter((x) => x != null && String(x).trim()).join("\n");
+const costWord = (c, t) => (c != null ? t(costKey(c), { cost: c }) : "");
+const headOfUse = (name, cost, t, freq = null) => [name, costWord(cost, t), freq ? t("GLRAIL.kit.quarry.tipFreq", { left: freq.left, max: freq.max, per: freq.per }) : ""].filter(Boolean).join(" · ");
 
 const tog = (g, on, sub = "") => `tog:${g}:${on ? 1 : 0}${sub ? `:${sub}` : ""}`;
 
@@ -158,48 +166,77 @@ const IKONS = (k, t) => {
 };
 
 /* ── the hunt ─────────────────────────────────────────────────────
-   The quarry slot: the quarry's face under the reticle, its name, and the
-   QUARRY tag; or an empty reticle that offers Mark Quarry (on the target).
-   The trophy case is one press away.
+   The quarry slot is an EYE WINDOW: the quarry's eyes in a narrow band,
+   held by four corner brackets in the tone (the reticle, as HUD parts), its
+   name, and the QUARRY tag; or the empty window that offers Mark Quarry (on
+   the target). The trophy case is one press away.
 
    Marking happens in this slot and nowhere else (kits/mark.mjs). While a
    mark stands, `k.marking` is the host's: `stage` `present` draws the
-   target the press was given (dim, the reticle open, a tone hairline), `pin`
-   is PF2e's answer (the cut wipes, the reticle closes, the tag stamps),
-   `deny` says the press needs one target, `refused` lets the target go.
-   The face is a background over the reticle glyph, so an image that fails
-   to load leaves the reticle, never a broken picture. */
+   target the press was given (its eyes dim and grey, the brackets open wide,
+   a tone hairline), `pin` is PF2e's answer (the brackets snap shut, the tag
+   stamps), `deny` says the press needs one target, `refused` lets the
+   target go. The face is a background over the reticle glyph, so an image
+   that fails to load leaves the reticle, never a broken picture.
+
+   Every part says its whole rule on hover (RULES 12): what it is, what it
+   costs, how often, what a press does. */
+const BRACKETS = '<i class="gph-kbr" aria-hidden="true"></i>';
+const quarryTip = (k, t, m, q) => {
+  if (m?.stage === "deny") return t("GLRAIL.kit.quarry.needTarget");
+  const rule = lines(headOfUse(k.mark.name || t("GLRAIL.kit.quarry.markName"), k.mark.cost, t), k.mark.rule);
+  if (m) return lines(t("GLRAIL.kit.quarry.marked", { name: m.card?.name ?? "" }), rule);
+  if (q) return lines(t("GLRAIL.kit.quarry.marked", { name: q.name }), rule, t("GLRAIL.kit.quarry.pressUnmark"));
+  return lines(rule, t("GLRAIL.kit.quarry.mark"));
+};
+const caseTip = (k, t) => {
+  const chosen = k.blade?.choices.find((c) => c.on);
+  return lines(t("GLRAIL.kit.quarry.case", { n: k.trophies.length }),
+    k.blade ? (chosen ? t("GLRAIL.kit.quarry.tipArsenal", { name: chosen.label }) : t("GLRAIL.kit.quarry.choose")) : "",
+    t("GLRAIL.kit.quarry.pressCase"));
+};
 const QUARRY = (k, t) => {
   const m = k.marking ?? null, q = k.quarry ?? null;
   const shown = m ? m.card ?? null : q ? { name: q.name, img: q.img } : null;
   const name = m?.stage === "deny" ? t("GLRAIL.kit.quarry.oneTarget") : shown ? shown.name : t("GLRAIL.kit.quarry.none");
   const on = !!q && !m;
   return `
-  <button type="button" class="gph-kq${on ? " on" : ""}${m ? " is-marking" : ""}" data-kit="${q && !m ? "unmark" : "mark"}"${m ? ` data-stage="${attr(m.stage)}"` : ""} title="${attr(on ? t("GLRAIL.kit.quarry.marked", { name: q.name }) : t("GLRAIL.kit.quarry.mark"))}">
-    <span class="gph-kret" aria-hidden="true">${shown?.img ? `<span class="gph-kface" style="background-image:url('${attr(shown.img)}')"></span>` : ""}${KICON.reticle}</span>
+  <button type="button" class="gph-kq${on ? " on" : ""}${m ? " is-marking" : ""}" data-kit="${q && !m ? "unmark" : "mark"}"${m ? ` data-stage="${attr(m.stage)}"` : ""} title="${attr(quarryTip(k, t, m, q))}"${TIP}>
+    <span class="gph-kret" aria-hidden="true">${shown?.img ? `<span class="gph-kface" style="background-image:url('${attr(shown.img)}')"></span>` : ""}${KICON.reticle}${BRACKETS}</span>
     <b>${esc(name)}</b>${on || m?.stage === "present" || m?.stage === "pin" ? `<i class="gph-kqtag">${esc(t("GLRAIL.kit.quarry.label"))}</i>` : ""}${!q && !m ? `<span class="gph-kc">${glyph(k.mark.cost, t)}</span>` : ""}
     <i class="gph-kwipe" aria-hidden="true"></i>
   </button>
-  ${press("open:trophies", `${KICON.trophy}<b>${k.trophies.length}</b>`, { cls: `is-chip is-case${k.blade && !k.blade.chosen ? " is-due" : ""}`, title: t(k.blade && !k.blade.chosen ? "GLRAIL.kit.quarry.choose" : "GLRAIL.kit.quarry.case", { n: k.trophies.length }), label: t("GLRAIL.kit.quarry.case", { n: k.trophies.length }) })}`;
+  ${press("open:trophies", `${KICON.trophy}<b>${k.trophies.length}</b>`, { cls: `is-chip is-case${k.blade && !k.blade.chosen ? " is-due" : ""}`, title: caseTip(k, t), tip: true, label: t("GLRAIL.kit.quarry.case", { n: k.trophies.length }) })}`;
 };
 
-/* The hero beat of a mark (kits/mark.mjs HERO): the slot's parts scaled up
-   above the gauge, drawn while a press's mark stands and played only when
-   PF2e answers (`is-hero`, drive.mjs). A slash, a slab on the cut with the
-   target's face (a background, so a failed image leaves the slab and the
-   reticle), a large reticle, the QUARRY stamp and the name, a ring. Never
-   drawn at rest. */
+/* The hero beat of a mark (kits/mark.mjs HERO): the slot's eye window
+   unfolded into a quarry card the gauge's width, standing on it. Drawn while
+   a press's mark stands and played only when PF2e answers (`is-mark`,
+   drive.mjs, which also measures the window the card unfolds from and folds
+   back into). The band holds the eyes twice: lit, and over it an unlit copy
+   (grey, in the dark) in a sleeve the light runs along the 115° cut,
+   uncovering the lit one; the brackets lock on the eyes, a glint crosses
+   the eye line, the name is set in the foot with the slot's own tag. The
+   ghost is the CSS afterimage of the fold where the WebGL wisp cannot play
+   (`data-gl` absent). Faces are backgrounds, so a failed image leaves the
+   ink band and the reticle. Never drawn at rest. */
 const QHERO = (k, t) => {
   const c = k.marking?.card;
   if (!c || !["present", "pin"].includes(k.marking.stage)) return "";
+  const face = (cls) => (c.img ? `<span class="${cls}" style="background-image:url('${attr(c.img)}')"></span>` : "");
   return `
 <div class="gph-kqhero" data-tone="${attr(k.tone)}" aria-hidden="true">
-  <i class="gph-kqh-slash"></i><i class="gph-kqh-slash is-thin"></i>
-  <div class="gph-kqh-slab">${c.img ? `<span class="gph-kqh-face" style="background-image:url('${attr(c.img)}')"></span>` : ""}</div>
-  <i class="gph-kqh-ring"></i><i class="gph-kqh-ring is-late"></i>
-  <span class="gph-kqh-ret">${KICON.reticle}</span>
-  <b class="gph-kqh-stamp">${esc(t("GLRAIL.kit.quarry.label"))}</b>
-  <span class="gph-kqh-name">${esc(c.name)}</span>
+  <div class="gph-kqcard">
+    <div class="gph-kqc-band">
+      ${KICON.reticle}${face("gph-kqc-face")}
+      <span class="gph-kqc-dark">${face("gph-kqc-face is-dark")}</span>
+      <i class="gph-kqc-light"></i>
+      <i class="gph-kqc-glint"></i>
+      <i class="gph-kbr is-lock"></i>
+    </div>
+    <div class="gph-kqc-foot"><i class="gph-kqtag">${esc(t("GLRAIL.kit.quarry.label"))}</i><b>${esc(c.name)}</b></div>
+  </div>
+  ${face("gph-kqc-ghost")}
 </div>`;
 };
 
@@ -400,11 +437,11 @@ const SPARKLIST = (k, t, { sel = null, loose = false } = {}) => {
 
 const TROPHIES = (k, t) => `
 <div class="gph-kpanel is-trophies" data-tone="${attr(k.tone)}">
-  ${k.blade ? `<div class="gph-kblade"><span>${esc(t(k.blade.chosen ? "GLRAIL.kit.quarry.arsenal" : "GLRAIL.kit.quarry.choose"))}</span>${k.blade.choices.map((c) => press(tog(k.blade.id, true, c.value), `<span>${esc(c.label)}</span>`, { on: c.on, cls: "is-chip" })).join("")}</div>` : ""}
+  ${k.blade ? `<div class="gph-kblade"><span>${esc(t(k.blade.chosen ? "GLRAIL.kit.quarry.arsenal" : "GLRAIL.kit.quarry.choose"))}</span>${k.blade.choices.map((c) => press(tog(k.blade.id, true, c.value), `<span>${esc(c.label)}</span>`, { on: c.on, cls: "is-chip", tip: true, title: lines(c.on ? `${c.label} · ${t("GLRAIL.kit.quarry.tipChosen")}` : c.label, k.blade.rule ? (k.blade.name ? `${k.blade.name}: ${k.blade.rule}` : k.blade.rule) : "", c.on ? "" : t("GLRAIL.kit.quarry.pressChoice", { name: c.label })) })).join("")}</div>` : ""}
   <ul class="gph-ktro">${k.trophies.map((x, i) => `
-    <li class="gph-ktro-c" style="--i:${i}">${x.img ? `<img src="${attr(x.img)}" alt="">` : KICON.trophy}<b>${esc(x.name)}</b>
+    <li class="gph-ktro-c" style="--i:${i}" title="${attr(lines(x.name, x.traits ? `${t("GLRAIL.kit.quarry.traits")}: ${x.traits}` : "", x.damage ? `${t("GLRAIL.kit.quarry.damage")}: ${x.damage}` : "", x.tradition ? `${t("GLRAIL.kit.quarry.tradition")}: ${x.tradition}` : ""))}"${TIP}>${x.img ? `<img src="${attr(x.img)}" alt="">` : KICON.trophy}<b>${esc(x.name)}</b>
       <dl>${x.traits ? `<dt>${esc(t("GLRAIL.kit.quarry.traits"))}</dt><dd>${esc(x.traits)}</dd>` : ""}${x.damage ? `<dt>${esc(t("GLRAIL.kit.quarry.damage"))}</dt><dd>${esc(x.damage)}</dd>` : ""}${x.tradition ? `<dt>${esc(t("GLRAIL.kit.quarry.tradition"))}</dt><dd>${esc(x.tradition)}</dd>` : ""}</dl></li>`).join("") || `<li class="gph-dnone">${esc(t("GLRAIL.kit.quarry.noTrophies"))}</li>`}</ul>
-  <div class="gph-kfoot">${k.claim ? press(`use:${k.claim.id}`, `<span>${esc(t("GLRAIL.kit.quarry.claim"))}</span>`, { cls: "is-chip" }) : ""}${k.reinforce ? press(`use:${k.reinforce.id}`, `<span>${esc(t("GLRAIL.kit.quarry.reinforce"))}</span>`, { cls: "is-chip" }) : ""}</div>
+  <div class="gph-kfoot">${[[k.claim, "GLRAIL.kit.quarry.claim"], [k.reinforce, "GLRAIL.kit.quarry.reinforce"]].map(([x, key]) => (x ? press(`use:${x.id}`, `<span>${esc(t(key))}</span>`, { cls: "is-chip", cost: x.cost, t, tip: true, title: lines(headOfUse(x.name || t(key), x.cost, t, x.freq), x.rule, t("GLRAIL.kit.quarry.pressUse")) }) : "")).join("")}</div>
 </div>`;
 
 /* Panache's finishers, in full: one press each arms it (PF2e's own toggle),

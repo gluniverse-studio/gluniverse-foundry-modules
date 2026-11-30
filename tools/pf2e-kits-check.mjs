@@ -22,7 +22,7 @@ import * as KR from "../scripts/features/pf2e-rail/kits/read.mjs";
 import * as KV from "../scripts/features/pf2e-rail/kits/view.mjs";
 import { KIT_BEATS, KIT_SOUNDS, KIT_STEPS, formChange, heroCues, kitCues, kitMoments } from "../scripts/features/pf2e-rail/kits/moments.mjs";
 import { RACK, RELOAD, STAGES, rackAfter, rackBack, rackPage, rackStep } from "../scripts/features/pf2e-rail/kits/breech.mjs";
-import { DENY, HERO, MARK, MARK_STAGES, PRESENT } from "../scripts/features/pf2e-rail/kits/mark.mjs";
+import { DENY, HERO, MARK, MARK_STAGES, PRESENT, SCENT } from "../scripts/features/pf2e-rail/kits/mark.mjs";
 import { KIT_SLAYER, KIT_SNIPER } from "./pf2e-rail-fixtures.mjs";
 import { FLURRY_STEPS, MONK, STANCE_STAGES } from "../scripts/features/pf2e-rail/kits/monk.mjs";
 import { SHIFT, HEAD, headOf, headPlates } from "../scripts/features/pf2e-rail/kits/shift.mjs";
@@ -48,7 +48,7 @@ const seen = new Set();
 const t = (k, d) => { seen.add(k); let s = lang[k] ?? `‹${k}›`; if (d) for (const [a, b] of Object.entries(d)) s = s.replaceAll(`{${a}}`, String(b)); return s; };
 const loc = (k) => `L:${k}`;
 const DIR = "scripts/features/pf2e-rail/kits/";
-const src = Object.fromEntries(["read.mjs", "view.mjs", "moments.mjs", "act.mjs", "breech.mjs", "mark.mjs", "monk.mjs", "shift.mjs", "spark.mjs", "hero.mjs", "burst.mjs"].map((f) => [f, read(DIR + f)]));
+const src = Object.fromEntries(["read.mjs", "view.mjs", "moments.mjs", "act.mjs", "breech.mjs", "mark.mjs", "monk.mjs", "shift.mjs", "spark.mjs", "hero.mjs", "burst.mjs", "scent.mjs"].map((f) => [f, read(DIR + f)]));
 const host = read("scripts/features/pf2e-rail/host.mjs");
 
 /* ══ fake characters ═══════════════════════════════════════════════════ */
@@ -845,13 +845,15 @@ await section("marking: the slot presents the target, and only PF2e's answer sta
   /* the table */
   ok(MARK.stamp > 0 && MARK.stamp < MARK.land && MARK.land <= 1, "the commit's steps are in order and done within one length");
   ok([PRESENT, MARK, DENY].every((T) => /^--gl-d-[a-z]+$/.test(T.length) && T.fallback > 0), "every length of a mark is a --gl-d-* token");
-  ok(HERO.length === "--gl-d-splash" && HERO.fallback >= 400 && HERO.fallback <= 900 && 0 < HERO.slash && HERO.slash < HERO.stamp && HERO.stamp < HERO.collapse && HERO.collapse < 1, "the hero beat is one --gl-d-splash (400–900 ms, RULES 11): the slash, then the stamp, then the collapse into the slot");
-  ok(JSON.stringify(heroCues()) === JSON.stringify([["slash", 0], ["pin", HERO.stamp]]) && /slash\.wav$/.test(KIT_SOUNDS.slash) && existsSync(ROOT + "assets/pf2e-rail/kits/slash.wav"), "the hero sounds its slash as it starts and the stamp as QUARRY lands, timed from kits/mark.mjs");
+  ok(HERO.length === "--gl-d-splash" && HERO.fallback >= 400 && HERO.fallback <= 900 && 0 < HERO.open && HERO.open < HERO.lock && HERO.lock < HERO.fold && HERO.fold < 1, "the hero beat is one --gl-d-splash (400–900 ms, RULES 11): the window unfolds, the brackets lock, the card folds back");
+  ok(/^--gl-d-[a-z]+$/.test(SCENT.length) && SCENT.fallback < 1000, "the wisp is a motion token, gone inside a second");
+  ok(JSON.stringify(heroCues()) === JSON.stringify([["card", 0], ["pin", HERO.lock], ["whoosh", HERO.fold]]) && ["card", "pin", "whoosh"].every((x) => existsSync(ROOT + `assets/pf2e-rail/kits/${x}.wav`)), "the hero sounds the card as it unfolds, the pin as the brackets lock, the whoosh as it folds, timed from kits/mark.mjs");
   ok(MARK_STAGES.join() === "present,pin,deny,refused", "a mark's stages are present, pin, deny and refused");
   ok(JSON.stringify(kitCues("mark", { long: true })) === JSON.stringify([["pin", MARK.stamp]]) && JSON.stringify(kitCues("mark")) === JSON.stringify([["pin", MARK.stamp]]) && JSON.stringify(kitCues("unmark")) === '[["unmark",0]]',
     "a mark sounds once, as the tag stamps, timed from kits/mark.mjs, the table the motion reads");
   ok(/pin\.wav$/.test(KIT_SOUNDS.mark) && /unpin\.wav$/.test(KIT_SOUNDS.unmark) && !existsSync(ROOT + "assets/pf2e-rail/kits/mark.wav"), "a mark sounds as the stamp (the shipped low ping is gone), letting go as its release");
   ok(!existsSync(ROOT + "scripts/features/pf2e-rail/kits/lid.mjs") && !/gph-l(?:id|card|arm|pin|spool|reel|thread|frame)\b/.test(read("styles/pf2e-rail.css") + src["view.mjs"]), "no prop: marking draws no lid, card, pin, arm or spool");
+  ok(!/gph-kqh-(?:slash|stamp|ring|slab)/.test(read("styles/pf2e-rail.css") + src["view.mjs"]), "not cheesy (RULES 12): no poster stamp, no slash, no ring, no slab on the mark");
 
   /* the markup: the gauge's own slot */
   const k = KITS.quarry, e = EMPTY.quarry;
@@ -859,11 +861,25 @@ await section("marking: the slot presents the target, and only PF2e's answer sta
   const present = bar({ ...e, marking: { stage: "present", card: { name: "<b>Goblin</b>", img: "g.webp" } } });
   ok(/class="gph-kq is-marking" data-kit="mark" data-stage="present"/.test(present) && present.includes("&lt;b&gt;Goblin&lt;/b&gt;") && !present.includes("<b>Goblin"), "a press presents the target in the gauge's own slot, by the name it was given, escaped");
   ok(!/<img/.test(present) && /class="gph-kface" style="background-image:url\('g\.webp'\)"/.test(present) && /gph-kface[^]*?<svg/.test(present), "the face is a background over the reticle glyph: an image that fails leaves the reticle, never a broken picture");
-  ok(/class="gph-kqhero" data-tone[^>]*aria-hidden="true"/.test(present) && /class="gph-kqh-face" style="background-image:url\('g\.webp'\)"/.test(present) && present.includes(">" + t("GLRAIL.kit.quarry.label") + "<") && !/class="gph-kqhero/.test(bar(k)) && !/class="gph-kqhero/.test(bar(e)), "the hero is drawn only while a press's mark stands (never at rest), with the face as a background and the rail's own QUARRY tag");
+  ok(/class="gph-kqhero" data-tone[^>]*aria-hidden="true"/.test(present) && /class="gph-kqc-face" style="background-image:url\('g\.webp'\)"/.test(present) && /class="gph-kqc-dark"><span class="gph-kqc-face is-dark" style="background-image:url\('g\.webp'\)"/.test(present) && /<div class="gph-kqc-foot"><i class="gph-kqtag">/.test(present) && present.includes(">" + t("GLRAIL.kit.quarry.label") + "<") && !/class="gph-kqhero/.test(bar(k)) && !/class="gph-kqhero/.test(bar(e)), "the hero is drawn only while a press's mark stands (never at rest): the eyes lit, the unlit sleeve over them, the slot's own QUARRY tag in the foot");
+  ok(/class="gph-kbr is-lock"/.test(present) && /gph-kret[^]*?gph-kbr/.test(present) && !/gph-kqc-face/.test(KV.KITBAR({ ...e, marking: { stage: "present", card: { name: "x", img: null } } }, t)), "the card's brackets are the slot's own, and a target with no image draws the ink band and the reticle");
   const deny = bar({ ...e, marking: { stage: "deny" } });
   ok(/data-stage="deny"/.test(deny) && deny.includes(t("GLRAIL.kit.quarry.oneTarget")) && !/gph-kface|gph-kqtag|gph-kqhero/.test(deny), "a press with no single target says so in the slot, with no face and no tag");
   ok(/gph-kq on" data-kit="unmark"/.test(bar(k)) && /class="gph-kqtag"/.test(bar(k)) && !/gph-kqtag/.test(bar(e)), "the quarry wears the tag; no quarry, no tag");
   ok(!/data-stage/.test(bar(k)) && !/is-marking/.test(bar(k)), "at rest the slot is the model's, with nothing standing in it");
+  /* every part says its whole rule on hover (RULES 12): plain text in lines,
+     in the kit's tooltip class; Foundry's data-tooltip would render markup */
+  const said = (html, cls) => { const m = new RegExp(`class="[^"]*${cls}[^"]*"[^>]*title="([^"]*)"[^>]*data-tooltip-class="gph-ktip"`).exec(html); return m ? m[1] : null; };
+  const kk = { ...k, mark: { ...k.mark, name: "Mark Quarry", cost: "f", rule: "You single out <one> creature." }, claim: { id: "ct", name: "Claim Trophy", cost: 1, rule: "Take a trophy." }, reinforce: { id: "ra", name: "Reinforce Arsenal", cost: 2, rule: "Tune it.", freq: { left: 1, max: 1, per: "day" } } };
+  const tipOn = said(bar(kk), "gph-kq on"), tipOff = said(bar({ ...kk, quarry: undefined }), "gph-kq"), tipCase = said(bar(kk), "is-case");
+  ok(tipOn && tipOn.includes(t("GLRAIL.kit.quarry.marked", { name: k.quarry.name })) && tipOn.includes("&lt;one&gt;") && tipOn.includes(t("GLRAIL.cost.f")) && tipOn.includes(t("GLRAIL.kit.quarry.pressUnmark")), "the quarry's hover names it, gives Mark Quarry's rule and cost (escaped), and says a press lets it go");
+  ok(tipOff && tipOff.includes(t("GLRAIL.kit.quarry.mark")) && tipOff.includes("Mark Quarry") && !tipOff.includes(t("GLRAIL.kit.quarry.pressUnmark")), "the empty window's hover gives the rule and says what a press marks");
+  ok(tipCase && tipCase.includes(t("GLRAIL.kit.quarry.pressCase")), "the trophy chip's hover says what it holds and what a press opens");
+  const panel = KV.KITPANEL(kk, "trophies", t)?.body ?? "";
+  const useTip = said(panel, "is-chip") ?? "";
+  ok(/Reinforce Arsenal · 2 actions · 1\/1 per day/.test(panel.replace(/&#39;|&amp;/g, "")) && panel.includes(t("GLRAIL.kit.quarry.pressUse")) && useTip.length > 0, "Claim Trophy and Reinforce Arsenal say their rule, cost, frequency and what a press does");
+  ok((panel.match(/data-tooltip-class="gph-ktip"/g) ?? []).length >= kk.trophies.length + 2 && !/data-tooltip="/.test(panel + bar(kk)), "every trophy, choice and action in the case has its hover, and none is Foundry's markup tooltip");
+  ok(KR.ruleText({ system: { description: { value: "<p>Strike @UUID[Compendium.pf2e.x.Item.y]{your quarry} for [[/r 1d6]]{1d6} damage.</p><p>Then rest.</p>" } } }) === "Strike your quarry for 1d6 damage. Then rest." && KR.ruleText({ system: { description: { value: "a ".repeat(400) } } }).endsWith("…"), "a rule is read as plain text: enrichers become their labels, tags go, a long one is cut");
 
   /* the stylesheet */
   const css = read("styles/pf2e-rail.css");
@@ -871,10 +887,15 @@ await section("marking: the slot presents the target, and only PF2e's answer sta
   ok(new RegExp(`var\\(--gph-kstamp, ${MARK.stamp}\\)`).test(kitCss) && !/var\(--gph-kstamp, (?!0\.45\))/.test(kitCss), "the stylesheet's fallback for the stamp is MARK.stamp");
   const drv = read("scripts/features/pf2e-rail/drive.mjs");
   ok(/setProperty\("--gph-kstamp", String\(MARK\.stamp\)\)/.test(drv) && /\.gph-kit \{ --gph-kmark: var\(--gl-d-move\);/.test(kitCss) && MARK.length === "--gl-d-move", "drive.mjs writes the stamp from the table, and the commit's length is MARK's");
-  ok(/\.gph-kqhero:not\(\.is-mark\) \{ display: none; \}/.test(kitCss) && /\.gph-kqhero \{ --gph-hlen: var\(--gl-d-splash\);/.test(kitCss) && /bottom: calc\(100% \+/.test(/\.gph-kqhero \{[^}]*\}/.exec(kitCss)?.[0] ?? ""), "the hero is hidden until PF2e's answer plays it, lasts HERO's length and stands above the rail, out of its bounds");
-  for (const k of ["slash", "stamp", "collapse"]) ok(new RegExp(`var\\(--gph-h${k}, ${HERO[k]}\\)`).test(kitCss) && !new RegExp(`var\\(--gph-h${k}, (?!${HERO[k]}\\))`).test(kitCss), `the stylesheet's fallback for the hero's ${k} is HERO.${k}`);
-  ok(/for \(const k of \["slash", "stamp", "collapse"\]\) hero\.style\.setProperty\(`--gph-h\$\{k\}`, String\(HERO\[k\]\)\)/.test(drv) && /clip-path: polygon\(0 0, 100% 0, calc\(100% - 44px\) 100%, 0 100%\)/.test(kitCss), "drive.mjs writes the hero's steps from the table, and its slab is on the cut");
-  for (const name of ["gph-kwipe", "gph-kclose", "gph-kface", "gph-kstamp", "gph-knudge", "gph-qhcollapse", "gph-qhslash", "gph-qhfade", "gph-qhslab", "gph-qhret", "gph-qhring", "gph-qhstamp", "gph-qhname"]) {
+  const heroRule = /\.gph-kqhero \{[^}]*\}/.exec(kitCss)?.[0] ?? "";
+  ok(/\.gph-kqhero:not\(\.is-mark\) \{ display: none; \}/.test(kitCss) && /--gph-hlen: var\(--gl-d-splash\);/.test(heroRule) && /bottom: calc\(100% \+ 39px\)/.test(heroRule) && /width: var\(--gph-vw\)/.test(heroRule), "the hero is hidden until PF2e's answer plays it, lasts HERO's length and stands on the gauge, the gauge's width (inside the HUD, not a poster beside it)");
+  for (const k of ["open", "lock", "fold"]) ok(new RegExp(`var\\(--gph-h${k}, ${HERO[k]}\\)`).test(kitCss) && !new RegExp(`var\\(--gph-h${k}, (?!${HERO[k]}\\))`).test(kitCss), `the stylesheet's fallback for the hero's ${k} is HERO.${k}`);
+  ok(/for \(const k of \["open", "lock", "fold"\]\) hero\.style\.setProperty\(`--gph-h\$\{k\}`, String\(HERO\[k\]\)\)/.test(drv) && /scent = foldQuarryCard\(root, hero, slot\)/.test(drv), "drive.mjs writes the hero's steps from the table and measures the window the card unfolds from");
+  ok(/@keyframes gph-qhopen \{ 0% \{[^}]*transform: translate\(var\(--gph-qx[^}]*scale\(var\(--gph-qsx/.test(kitCss) && /@keyframes gph-qhfold \{[^@]*100% \{[^}]*transform: translate\(var\(--gph-qx[^}]*scale\(var\(--gph-qsx/.test(kitCss), "the card unfolds out of the slot's window and folds back into it: the instrument transforms");
+  ok(/gph-qhopen [^;]*? backwards,/.test(kitCss) && /gph-qhfold [^;]*? forwards;/.test(kitCss), "the open fills only before it plays and the fold only after, so neither overrides the other's hold");
+  ok(/\.gph-kqhero\[data-gl\] \.gph-kqc-ghost \{ display: none; \}/.test(kitCss) && /if \(played\) hero\.dataset\.gl = ""/.test(src["act.mjs"]), "the CSS afterimage stands in for the wisp, and only where the wisp did not play");
+  ok(/\.gph-kqc-dark, \.gph-kqhero\.is-mark \.gph-kqc-light \{ animation: gph-qhsweep/.test(kitCss) && /\.gph-kqc-dark \.gph-kqc-face \{ animation: gph-qhhold/.test(kitCss) && /linear-gradient\(115deg/.test(/\.gph-kqc-light \{[^}]*\}/.exec(kitCss)?.[0] ?? ""), "the light runs along the 115° cut, carrying the unlit sleeve off while its face is held still");
+  for (const name of ["gph-kwipe", "gph-kwin", "gph-kclose", "gph-kface", "gph-kstamp", "gph-knudge", "gph-qhopen", "gph-qhdrift", "gph-qhfold", "gph-qhpush", "gph-qhsweep", "gph-qhhold", "gph-qhlock", "gph-qhglint", "gph-qhname", "gph-qhghost"]) {
     const body = new RegExp(`@keyframes ${name} \\{((?:[^{}]*\\{[^}]*\\})*)\\s*\\}`).exec(kitCss)?.[1];
     ok(body, `@keyframes ${name} is defined`);
     for (const [, prop] of (body ?? "").matchAll(/([a-z-]+)\s*:/g)) ok(["transform", "opacity", "translate", "scale", "rotate"].includes(prop), `@keyframes ${name} animates ${prop}; a mark moves by transform and opacity`);
@@ -930,6 +951,14 @@ await section("marking: the slot presents the target, and only PF2e's answer sta
   const a = strip(src["act.mjs"]);
   ok(/const here = !!p && host\.marking === p;\s*if \(!fx\) \{ if \(here\) refuseMark\(host, p\); return deny\(\); \}\s*if \(here\) commitMark\(host, p\);/.test(a), "the answer belongs to the mark that asked: it commits or refuses only that mark");
   ok(/setTimeout\(\(\) => host\.endMark\(p\), at0 \+ ms \* MARK\.land\)/.test(a) && /const cues = r\.heroMs \? heroCues\(\)/.test(a), "the slot goes back to the model when the commit lands, timed from the table");
+  ok(/host\.scent\?\.play\(host\.root, \{ \.\.\.r\.scent, tone: [^}]*ms: markMs\(host, SCENT\), delay: r\.heroWait \+ r\.heroMs \* HERO\.fold \}\)/.test(a), "the wisp leaves with the fold, for SCENT's length, only after a hero beat (the press's own)");
+  /* the wisp: registered, shed, claimed only while drawing, every uniform written */
+  const sc = strip(src["scent.mjs"]);
+  ok(/Surfaces\.register\(/.test(sc) && /this\.surface\?\.use\(\)/.test(sc) && /Budget\.ladder\(FEATURE_ID, SHED_ORDER\)/.test(sc) && /this\.ladder\.allows\("burst"\)/.test(sc), "the wisp's context is registered with Surfaces, used before each draw, and shed with the kits' effects");
+  ok(/claimMotion\(`\$\{FEATURE_ID\}\.scent`, true\)/.test(sc) && /claimMotion\(`\$\{FEATURE_ID\}\.scent`, false\)/.test(sc) && /uDpr/.test(sc), "the wisp claims motion only while it draws, and its hairlines are device px");
+  for (const [, u] of src["scent.mjs"].matchAll(/uniform \w+ (u\w+);/g)) ok(new RegExp(`u\\.${u}\\b`).test(sc), `the wisp's uniform ${u} is declared and written`);
+  ok(!/(?<![.\w])(game|canvas|foundry|ui|Hooks)\./.test(sc), "kits/scent.mjs is pure: the preview plays the shipped wisp");
+  ok(/this\.scent\.attach\(root\)/.test(host) && /this\.scent\.dispose\(\)/.test(host), "the host keeps the wisp under the rail and frees it");
   ok(/if \(this\.markBusy && mo\.kit\?\.length\) mo\.kit = mo\.kit\.filter\(\(b\) => b !== "mark"\)/.test(host) && /\} else if \(this\.markBusy\) \{[\s\S]{0,160}this\.held = true;/.test(host) && /if \(this\.marking && o\.kit\?\.id === "quarry"\) o\.kit = \{ \.\.\.o\.kit, marking: this\.marking \}/.test(host), "a diff never commits a mark, the rail's redraw is held while one stands, and the slot is drawn from the host's mark");
 });
 

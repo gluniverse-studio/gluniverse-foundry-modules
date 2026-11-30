@@ -34,7 +34,7 @@ import { RELOAD } from "./breech.mjs";
 import { HOLD } from "./hold.mjs";
 import { DEED_HERO, deedLines } from "./deed.mjs";
 import { DEEDHERO } from "./view.mjs";
-import { DENY, MARK, PRESENT } from "./mark.mjs";
+import { DENY, HERO, MARK, PRESENT, SCENT } from "./mark.mjs";
 import { MONK } from "./monk.mjs";
 import { SHIFT } from "./shift.mjs";
 import { SEAT } from "./spark.mjs";
@@ -490,6 +490,13 @@ export function commitMark(host, p) {
      after it is heard only when there was no hero to hear */
   const cues = r.heroMs ? heroCues().map(([id, at]) => [id, r.heroWait + at * r.heroMs]) : kitCues("mark", { long: true }).map(([id, at]) => [id, at0 + at * ms]);
   for (const [id, t0] of cues) setTimeout(() => playKitSound(id), t0);
+  /* the wisp trails the card's fold into the window (kits/scent.mjs); where
+     it cannot play, the hero keeps its CSS afterimage */
+  if (r.scent && r.heroMs) {
+    const hero = host.root?.querySelector?.(".gph-kqhero");
+    const played = hero && host.scent?.play(host.root, { ...r.scent, tone: getComputedStyle(hero).color, ms: markMs(host, SCENT), delay: r.heroWait + r.heroMs * HERO.fold });
+    if (played) hero.dataset.gl = "";
+  }
   setTimeout(() => host.endMark(p), at0 + ms * MARK.land);
 }
 

@@ -86,6 +86,25 @@ const effectFrom = (actor, item) => {
 
 /* ── words ──────────────────────────────────────────────────────── */
 
+/** An item's rules as one plain-text paragraph for a hover (the tooltip is
+ *  text, never markup): enrichers become their labels, tags go, and it is
+ *  cut at a sentence near `max` characters. Empty where there is none. */
+export function ruleText(item, max = 300) {
+  const raw = String(item?.system?.description?.value ?? "");
+  if (!raw) return "";
+  const text = raw
+    .replace(/@\w+\[[^\]]*\]\{([^}]*)\}/g, "$1")
+    .replace(/@\w+\[([^\]]*)\]/g, (_, p) => String(p).split(/[.|]/).pop())
+    .replace(/\[\[[^\]]*\]\]\{([^}]*)\}/g, "$1")
+    .replace(/\[\[\/\w+\s+([^\]]*)\]\]/g, "$1")
+    .replace(/<\/(p|li|h\d)>/gi, " ").replace(/<hr[^>]*>/gi, " ").replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, "’")
+    .replace(/\s+/g, " ").trim();
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max), end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("; "));
+  return end > max * 0.45 ? cut.slice(0, end + 1) : `${cut.replace(/\s+\S*$/, "")}…`;
+}
+
 const GRADES = new Set(["lesser", "moderate", "greater", "major", "minor", "true", "commercial", "tactical", "advanced", "superior", "elite", "ultimate", "standard"]);
 
 /** An ammunition's name as the chamber prints it: "Elemental Ammunition
@@ -287,16 +306,18 @@ function quarry(actor) {
   const trophies = list(actor.itemTypes?.treasure).concat(list(actor.itemTypes?.equipment)).filter((i) => /^trophy\b/i.test(String(i.name ?? ""))).map(trophyOf);
   const blade = toggleOf(actor, "bloodseeking-blade-specialized-arsenal");
   const m = {
-    id: "quarry", mark: { id: mark.id, cost: costOf(mark) },
+    id: "quarry", mark: { id: mark.id, name: String(mark.name ?? ""), cost: costOf(mark), rule: ruleText(mark) },
     ...(fx ? { quarry: { effect: fx.id, name: q.name ?? String(fx.name ?? "").replace(/^quarry\s*:\s*/i, ""), img: q.img ?? fx.img ?? null, ...(rule?.uuid ? { uuid: rule.uuid } : {}) } } : {}),
     trophies,
   };
   const claim = bySlug(actor, "claim-trophy"), reinforce = bySlug(actor, "reinforce-arsenal") ?? actionsOf(actor).find((i) => /^reinforce arsenal$/i.test(i.name)) ?? null;
-  if (claim) m.claim = { id: claim.id };
-  if (reinforce) m.reinforce = { id: reinforce.id };
+  const use = (i) => ({ id: i.id, name: String(i.name ?? ""), cost: costOf(i), rule: ruleText(i), ...(freqOf(i) ? { freq: freqOf(i) } : {}) });
+  if (claim) m.claim = use(claim);
+  if (reinforce) m.reinforce = use(reinforce);
   if (blade && list(blade.suboptions).length) {
     const picked = list(blade.suboptions).find((s) => s.selected && blade.checked);
-    m.blade = { id: toggleId(blade, "bloodseeking-blade-specialized-arsenal"), ...(picked ? { chosen: picked.value } : {}), choices: list(blade.suboptions).map((s) => ({ value: s.value, label: word(s.label) ?? s.value, on: !!picked && picked.value === s.value })) };
+    const holder = blade.itemId ? actor.items?.get?.(blade.itemId) ?? null : null;
+    m.blade = { id: toggleId(blade, "bloodseeking-blade-specialized-arsenal"), name: String(holder?.name ?? ""), rule: ruleText(holder), ...(picked ? { chosen: picked.value } : {}), choices: list(blade.suboptions).map((s) => ({ value: s.value, label: word(s.label) ?? s.value, on: !!picked && picked.value === s.value })) };
   }
   return m;
 }

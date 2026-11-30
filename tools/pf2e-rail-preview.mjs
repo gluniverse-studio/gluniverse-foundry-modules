@@ -55,7 +55,9 @@
  *          how many creatures you target (&targets=0|1|2, default 1),
  *          &hidden=1 a target whose name you may not say, &broken=1 one whose image fails, &marked=1 starts
  *          marked (press the reticle to let go), &lag &fail as for the sniper,
- *          &stage=present|pin|deny|refused a still of the slot.
+ *          &stage=present|pin|deny|refused a still of the slot; &noscent=1 without the
+ *          WebGL wisp (its CSS afterimage). Every kit press is a tooltip on hover
+ *          (stood in for Foundry's); &tip=<selector> opens one for a still.
  *   &kit=panache is PLAYED too, on a stand-in swashbuckler (KIT_SWASH): the
  *          gauge plays its own moments. Keys: 1 a bravado success, 2 a
  *          bravado failure (the brief flame), 3 a finisher that hit, 4 one that
@@ -172,6 +174,11 @@ const html = `<!doctype html>
     color: #f4f4f7; background: #0a0b11; box-shadow: inset 0 0 0 1px #ffffff29; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.on { opacity: 1; }
   #err { position: fixed; left: 8px; top: 8px; color: #ff6b6b; font: 12px monospace; white-space: pre; z-index: 999; }
+  /* Foundry's tooltip, stood in for: what host.mjs tips() makes of a title
+     (data-tooltip-text, data-tooltip-class), drawn as Foundry draws it */
+  #tooltip { position: fixed; z-index: 9999; padding: 5px 9px; max-width: 360px; font: 400 14px/1.35 "Signika", system-ui, sans-serif; color: #efefef;
+    background: rgb(17 17 20 / 0.96); border: 1px solid #3a3a42; border-radius: 4px; box-shadow: 0 2px 10px #000a; pointer-events: none; }
+  #tooltip.gph-ktip { white-space: pre-line; text-align: start; max-width: 340px; line-height: 1.4; }
   #bench { position: fixed; right: 320px; top: 10px; color: #f4f4f7; font: 12px/1.5 monospace; background: #000c; padding: 8px 10px; z-index: 999; white-space: pre; }
 </style></head>
 <body>
@@ -183,6 +190,7 @@ import * as D from '/scripts/features/pf2e-rail/drive.mjs';
 import * as S from '/scripts/features/pf2e-rail/shape.mjs';
 import { RailLight } from '/scripts/features/pf2e-rail/light.mjs';
 import { KitBurst } from '/scripts/features/pf2e-rail/kits/burst.mjs';
+import { QuarryScent } from '/scripts/features/pf2e-rail/kits/scent.mjs';
 import { momentsOf, playMoments } from '/scripts/features/pf2e-rail/moments.mjs';
 import { TIMING } from '/scripts/features/pf2e-rail/const.mjs';
 import * as K from '/scripts/features/pf2e-rail/skill-actions.mjs';
@@ -364,6 +372,8 @@ try {
   }
   const light = new RailLight();
   const burst = KH.burst = new KitBurst();
+  const scent = KH.scent = new QuarryScent();
+  if (q.get('noscent') === '1') scent.failed = true;
   let drawn = null;
   function render({ arrive = false } = {}) {
     host.innerHTML = V.RAIL(compose(), t);
@@ -372,6 +382,7 @@ try {
     panache.attach(root);
     KH.monkHeroes?.attach(root);
     burst.attach(root);
+    scent.attach(root);
     root.style.setProperty('--gph-gutter-r', gutter() + 'px');
     if (arrive) { root.classList.add('is-arriving'); setTimeout(() => root.classList.remove('is-arriving'), 900); }
     if (open.drawer && !fs.open) D.placeDrawer(root);
@@ -728,7 +739,22 @@ try {
     if (play[0]) swash.arm();
     setTimeout(() => { play[1](swash); if (q.get('seek') != null) setTimeout(() => panache.seek(+q.get('seek')), 60); }, +(q.get('at') ?? 700));
   }
-  window.__rail = { sniper, slayer, swash, monk, reaper, panache, KH, shoot, get model() { return model; }, render, update, V, D, S, K, t, openFinder, newTurn, endTurn, upNext, spendHero, recovery, gmTurn, light, burst };
+  /* Foundry's tooltip on hover, as the host's tips() would set it up:
+     ?tip=<selector> opens it on that element for a still */
+  const tipEl = document.createElement('div'); tipEl.id = 'tooltip'; tipEl.hidden = true; document.body.append(tipEl);
+  const showTip = (el) => {
+    const s = el?.getAttribute('title') ?? el?.dataset.tooltipText; if (!s) return;
+    if (el.hasAttribute('title')) { el.dataset.tooltipText = s; el.removeAttribute('title'); }
+    tipEl.className = el.dataset.tooltipClass ?? ''; tipEl.textContent = el.dataset.tooltipText; tipEl.hidden = false;
+    const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+    tipEl.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px'; tipEl.style.top = Math.max(6, r.top - h - 8) + 'px';
+  };
+  document.addEventListener('pointerover', (e) => { const el = e.target.closest?.('#interface [title], #interface [data-tooltip-text]'); if (el) showTip(el); else tipEl.hidden = true; });
+  /* a press puts Foundry's tooltip away, as Foundry does */
+  document.addEventListener('pointerdown', () => { tipEl.hidden = true; }, true);
+  if (q.get('tip')) setTimeout(() => showTip(host.querySelector(q.get('tip'))), +(q.get('tipat') ?? 300));
+  window.__tip = showTip;
+  window.__rail = { sniper, slayer, swash, monk, reaper, panache, KH, shoot, get model() { return model; }, render, update, V, D, S, K, t, openFinder, newTurn, endTurn, upNext, spendHero, recovery, gmTurn, light, burst, scent };
 
   if (q.get('bench') === '1') {
     const N = 60, o = compose();

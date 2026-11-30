@@ -564,25 +564,41 @@ see it: `?kit=chamber`, A aims, B fires, Z ends the Aim (the next turn),
 `&aimed=1&deed=1&loosed=1` for stills, `&hold=present` for the press in
 flight, `&targets=0`, `&failaim=1`, `&dice=` (ms before the deed is spent).
 
-**Marking a quarry is a hero beat that collapses into the gauge's quarry slot**
-(draft, 2026-11-30; `kits/mark.mjs`, `kits/view.mjs` QUARRY and QHERO). At
-rest the slot is the readout. The face is the target's token image drawn as a
-background (an image that fails leaves the reticle), and the name is the one
-this player may say (`host.nameOf`; a hidden name reads Target). Marking stays
-one press on the empty reticle. On PF2e's answer the slot's own parts break out
-above the rail for one `--gl-d-splash` (`HERO`): a red slash, the face in a
-slab on the 115° cut, a large reticle closing on it, the QUARRY tag stamped
-large with the name under it, and a ring; then everything collapses into the
-slot's reticle and the slot's commit plays. CSS only, no WebGL.
+**Marking a quarry: the slot's eye window unfolds into a quarry card and folds back**
+(reworked 2026-11-30 after the owner judged the v2.21 beat cheesy, RULES 12;
+`kits/mark.mjs`, `kits/view.mjs` QUARRY and QHERO, `kits/scent.mjs`). At rest
+the slot is an EYE WINDOW: the quarry's eyes in a 30 x 16 band (the token image
+as a background, at the eye line), held by four corner brackets in the tone
+(`.gph-kbr`, the reticle drawn as HUD parts), the name this player may say
+(`host.nameOf`; a hidden name reads Target) and the QUARRY tag. An image that
+fails leaves the reticle glyph under it. Marking stays one press on the empty
+window. On PF2e's answer the instrument itself transforms for one
+`--gl-d-splash` (`HERO`): the window unfolds into a card the gauge's width
+standing on it, the eyes still unlit; a band of the tone's light runs along the
+115° cut and lights them (a sleeve of the unlit eyes carried off, its face held
+still, transforms only); the brackets close in from the band's corners and lock;
+a glint crosses the eye line; the name is set in the foot with the slot's own
+tag. Then the card folds back into the window, and a spectral wisp of the tone
+trails the fold and rises away (`QuarryScent`, WebGL2, registered with
+`Surfaces`, shed as "burst", a CSS afterimage without it). No poster type, no
+slash, no ring.
 
 | Step | What starts it | What plays | Sound |
 |---|---|---|---|
-| present | a press with one creature targeted | the slot takes the target: a tone hairline round it, the reticle open over the face, the name dim (`PRESENT`) | `card` |
-| hero | PF2e has the effect (`commitMark`, from the answer to the press) | above the rail: slash and slab (to `HERO.slash`), the reticle closes (to `HERO.stamp`), QUARRY stamps and the ring goes out, then the collapse (from `HERO.collapse`) | `slash`, then `pin` at the stamp |
-| commit | the collapse reaching the slot | the cut wipes across the slot in the tone, the reticle closes, the tag stamps and the gauge nudges (`MARK.stamp` of `--gl-d-move`) | (none after a hero) |
+| present | a press with one creature targeted | the window takes the target: its eyes grey and dark, the brackets open wide, a tone hairline round the slot, the name dim (`PRESENT`) | `card` |
+| hero | PF2e has the effect (`commitMark`, from the answer to the press) | above the gauge: the window unfolds (to `HERO.open`), the light crosses the eyes and the brackets lock (to `HERO.lock`), the glint and the name, then the fold into the window (from `HERO.fold`) with the wisp (`SCENT`) | `card`, `pin` at the lock, `whoosh` at the fold |
+| commit | the fold reaching the window | the window comes back, the brackets snap shut, the light crosses the slot once, the tag stamps and the gauge nudges (`MARK.stamp` of `--gl-d-move`) | (none after a hero) |
 | deny | the press with none or several targeted | the slot shakes and says "Target one creature" in the tone (`DENY`) | `deny` |
 | refused | the effect was not made | the presented target goes back out of the slot; no hero | `deny` |
-| unmark | the quarry effect is gone (any client) | the reticle springs open, the tag is gone | `unpin` |
+| unmark | the quarry effect is gone (any client) | the brackets spring back open, the tag is gone | `unpin` |
+
+**Every part of the kit says its whole rule on hover** (RULES 12): the window,
+the trophy chip, each trophy, each arsenal choice, Claim Trophy and Reinforce
+Arsenal carry a `title` that the host turns into Foundry's tooltip
+(`data-tooltip-text`), in the kit's tooltip class (`data-tooltip-class="gph-ktip"`,
+`white-space: pre-line`): the action's name, cost and frequency, its rule as
+plain text (`kits/read.mjs` `ruleText`: enrichers become their labels, tags go,
+cut near 300 characters) and what a press does.
 
 A mark from the sheet, a macro or another client plays the slot's commit at
 once, with no hero: the hero is the answer to this player's own press. While a mark stands the host's `marking` is drawn into the kit
@@ -590,7 +606,9 @@ once, with no hero: the hero is the answer to this player's own press. While a m
 `mark` is dropped, so only the answer to the press commits it. To see it:
 `?kit=quarry` (played on a stand-in slayer, `KIT_SLAYER`): press the reticle
 or Q, Y cycles the targets (`&targets=0|1|2`), `&hidden=1`, `&broken=1`,
-`&marked=1`, `&fail=1`, `&lag=`, `&stage=present|pin|deny|refused` for a still.
+`&marked=1`, `&fail=1`, `&lag=`, `&stage=present|pin|deny|refused` for a still,
+`&noscent=1` for the CSS afterimage, `&tip=<selector>` to open a hover (the preview
+stands in for Foundry's tooltip).
 
 **A weapon under PF2e's own ammunition** (it has `system.ammo.capacity`) reloads
 through the chamber's panel even while PF2e Ranged Combat runs, since PF2e's
