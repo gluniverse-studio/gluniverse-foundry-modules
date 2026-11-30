@@ -606,6 +606,19 @@ li.chat-message.glcc-msg > .message-content .card-content > :last-child { margin
 li.chat-message.glcc-msg > .message-content :is(p, ul, ol) { margin: 0 0 5px; text-wrap: pretty; }
 li.chat-message.glcc-msg > .message-content :is(strong, b, h3, h4) { font-weight: 700; color: var(--glcc-text); }
 li.chat-message.glcc-msg > .message-content hr { margin: 6px 0; border: 0; border-top: 1px solid var(--glcc-line); background: none; }
+/* PF2e's addendum (a rule element's addition to a description, e.g. a Muse's rider): PF2e frames it
+   in parchment with dark-brown type, which on the ink ground is unreadable. A set-off block of the
+   body, in the body's own type. */
+li.chat-message.glcc-msg > .message-content .addendum {
+  margin: 6px 0; padding: 6px 9px 7px; border: 0; border-image: none; border-radius: 0;
+  background: var(--glcc-ink-3); box-shadow: inset 2px 0 0 var(--glcc-line-strong); color: var(--glcc-dim);
+}
+li.chat-message.glcc-msg > .message-content .addendum + .addendum { margin-top: 4px; }
+li.chat-message.glcc-msg > .message-content .addendum h4 {
+  margin: 0 0 4px; padding: 0; text-align: left; font-size: var(--gl-is-t-meta); font-weight: 750; line-height: 14px;
+  letter-spacing: 0.1em; text-transform: uppercase; color: var(--glcc-text);
+}
+li.chat-message.glcc-msg > .message-content .addendum > :last-child { margin-bottom: 0; }
 li.chat-message.glcc-msg > .message-content a:is(.content-link, .inline-roll, .inline-check) {
   padding: 0 4px; border: 0; border-radius: 0; background: var(--glcc-ink-4); box-shadow: inset 0 0 0 1px var(--glcc-line-strong); color: var(--glcc-text);
 }

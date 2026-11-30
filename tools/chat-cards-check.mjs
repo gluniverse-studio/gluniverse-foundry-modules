@@ -243,6 +243,17 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   }
 }
 
+/* ── the body: PF2e's light-theme blocks restated on ink ─────────────────────
+   PF2e styles `.chat-message .addendum` (a rule element's addition to a description) with
+   dark-brown type in a parchment frame; left alone it reads 1.2:1 on the card's ground. */
+{
+  const css = read("styles/chat-cards.css");
+  const rule = css.match(/li\.chat-message\.glcc-msg > \.message-content \.addendum \{([^}]*)\}/)?.[1] ?? "";
+  ok(/(^|[;\s])color:\s*var\(--glcc-/.test(rule), "the body restates PF2e's .addendum type in a --glcc-* colour (PF2e's is dark brown)");
+  ok(/border-image:\s*none/.test(rule), "the body drops PF2e's parchment frame on .addendum");
+  ok(/(^|[;\s])background:\s*var\(--glcc-/.test(rule), "the body sets .addendum's ground from a --glcc-* token");
+}
+
 /* ── headings: PF2e's check titles, split short for a 300px card ──────────── */
 {
   eq(headingOf("Fortitude Saving Throw"), { name: "Fortitude", aside: null, actions: null }, "a save title drops 'Saving Throw'");
