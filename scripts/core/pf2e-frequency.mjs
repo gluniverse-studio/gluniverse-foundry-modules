@@ -138,25 +138,29 @@ export function installFrequencyHold() {
   /* the start is told on the client that starts it (round 0 → 1) and rides
      the update's options to every client; the active GM writes */
   Hooks.on("preUpdateCombat", (combat, changes, options) => {
-    if (!combat?.started && Number(changes?.round) >= 1) options[START_OPTION] = true;
+    /* by id: a batch shares one options object across its combats */
+    if (!combat?.started && Number(changes?.round) >= 1) options[START_OPTION] = [...(options[START_OPTION] ?? []), combat.id];
   });
   Hooks.on("updateCombat", (combat, _changes, options) => {
-    if (!options?.[START_OPTION] || !game.user?.isActiveGM) return;
-    refillCombatants(combat).catch((e) => warn("frequency refill", e));
+    if (!options?.[START_OPTION]?.includes?.(combat?.id) || !game.user?.isActiveGM) return;
+    refillCombatants(combat);
   });
   Hooks.on("preUpdateItem", (item, changes) => {
     try { if (item?.actor && takeHold(item, changes)) holdsUse(item, changes, actorInCombat(item.actor)); } catch (e) { warn("frequency hold", e); }
   });
 }
 
-/** Refill every combatant's turn and round frequencies, once per actor. */
-async function refillCombatants(combat) {
-  const seen = new Set();
+/** Refill every combatant's turn and round frequencies, once per actor.
+ *  Every batch is read before the first write: an actor read after an
+ *  await could have spent a use in round 1 that the refill then hands back. */
+function refillCombatants(combat) {
+  const batches = new Map();
   for (const cb of combat?.combatants ?? []) {
     const a = cb?.actor;
-    if (!a || seen.has(a.uuid)) continue;
-    seen.add(a.uuid);
-    const updates = refillUpdates(a);
-    if (updates.length) await a.updateEmbeddedDocuments("Item", updates);
+    if (!a || batches.has(a.uuid)) continue;
+    batches.set(a.uuid, [a, refillUpdates(a)]);
+  }
+  for (const [a, updates] of batches.values()) {
+    if (updates.length) a.updateEmbeddedDocuments("Item", updates).catch((e) => warn("frequency refill", a.name, e));
   }
 }

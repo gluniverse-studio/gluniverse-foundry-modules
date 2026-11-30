@@ -117,18 +117,18 @@ test("an encounter's start refills every combatant's turn and round uses, once, 
   installFrequencyHold();
   const mk = (id, per, value, max = 1) => ({ id, system: { frequency: { per, value, max } } });
   const writes = [];
-  const actor = (uuid, items) => ({ uuid, itemTypes: { action: items, feat: [] }, updateEmbeddedDocuments: async (type, ups) => { writes.push([uuid, type, ups]); } });
-  const reaper = actor("Actor.r", [mk("shift", "round", 0), mk("tattoo", "day", 0), mk("full", "turn", 1), mk("twice", "round", 0, 2)]);
-  assert.deepEqual(refillUpdates(reaper), [{ _id: "shift", "system.frequency.value": 1 }, { _id: "twice", "system.frequency.value": 2 }]);
+  const actor = (uuid, items, feats = []) => ({ uuid, itemTypes: { action: items, feat: feats }, updateEmbeddedDocuments: async (type, ups) => { writes.push([uuid, type, ups]); } });
+  const reaper = actor("Actor.r", [mk("shift", "round", 0), mk("tattoo", "day", 0), mk("full", "turn", 1), mk("twice", "round", 0, 2)], [mk("feat", "turn", 0)]);
+  assert.deepEqual(refillUpdates(reaper), [{ _id: "shift", "system.frequency.value": 1 }, { _id: "twice", "system.frequency.value": 2 }, { _id: "feat", "system.frequency.value": 1 }]);
   const goblin = actor("Actor.g", [mk("x", "round", 0)]);
-  const combat = { started: false, combatants: [{ actor: reaper }, { actor: reaper }, { actor: goblin }, { actor: null }] };
+  const combat = { id: "c1", started: false, combatants: [{ actor: reaper }, { actor: reaper }, { actor: goblin }, { actor: null }] };
   /* the start is told on the client that starts it ... */
   const options = {};
   hooks.preUpdateCombat(combat, { round: 1, turn: 0 }, options);
-  assert.equal(options[START_OPTION], true);
+  assert.deepEqual(options[START_OPTION], ["c1"]);
   /* ... and only a start: a later round carries nothing */
   const later = {};
-  hooks.preUpdateCombat({ started: true }, { round: 2 }, later);
+  hooks.preUpdateCombat({ id: "c2", started: true }, { round: 2 }, later);
   assert.equal(later[START_OPTION], undefined);
   /* a player's client writes nothing */
   globalThis.game = { combats: [], user: { isActiveGM: false } };
@@ -139,7 +139,11 @@ test("an encounter's start refills every combatant's turn and round uses, once, 
   globalThis.game = { combats: [], user: { isActiveGM: true } };
   hooks.updateCombat(combat, {}, options);
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(writes.map(([u, ty, ups]) => [u, ty, ups.length]), [["Actor.r", "Item", 2], ["Actor.g", "Item", 1]]);
+  assert.deepEqual(writes, [["Actor.r", "Item", refillUpdates(reaper)], ["Actor.g", "Item", [{ _id: "x", "system.frequency.value": 1 }]]]);
+  /* another combat in the same batch, already underway, is not refilled */
+  hooks.updateCombat({ ...combat, id: "c2" }, {}, options);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(writes.length, 2);
   /* an update without the start option refills nothing */
   hooks.updateCombat(combat, {}, {});
   await new Promise((r) => setTimeout(r, 0));
