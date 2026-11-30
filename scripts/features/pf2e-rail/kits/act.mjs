@@ -49,8 +49,14 @@ const t = (k, d) => (d ? game.i18n.format(k, d) : game.i18n.localize(k));
 
 /* ── sound ──────────────────────────────────────────────────────── */
 
+/* The kits are silent for now: the owner found the sounds distracting at
+   the table. The cues, assets and volume setting stay; flip this to bring
+   them back. */
+export const KIT_SFX = false;
+
 /** A beat's sound, on this client, at this client's kit volume. */
 export function playKitSound(beat) {
+  if (!KIT_SFX) return;
   const src = KIT_SOUNDS[beat];
   let volume = 0.5;
   try { volume = Number(game.settings.get(SUITE_ID, KIT_VOLUME)); } catch { /* unregistered: the default */ }
