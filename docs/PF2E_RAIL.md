@@ -735,32 +735,41 @@ the stance's slab, the qi pips, Stunning Blows as a lens (its mark: two strokes
 on the cut meeting a diamond) and the Flurry press with its two Strike slots.
 The gauge is as wide as the vitals plate; a worded Stunning Blows chip pushed
 Flurry's slots and cost off its right edge, and a stance name longer than eight
-letters steps down to the meta size (printed whole). The stance slab opens the
+letters steps down to the meta size; where it still does not fit (Wild Winds,
+Monastic Archer, Clinging Shadows) the slab gives way and the name breaks onto a
+second line (printed whole, never cut). The stance slab opens the
 stances drawer: a slab per stance, the held one tagged HELD, the Flurry row with
 the worded Stunning Blows chip.
 
 A press presents a stance and PF2e's answer commits it: the drawer's slab fills
 on the cut while its mark turns a sixth onto itself and HELD slides home; on the
-gauge a ghost of the stance slab, at its own size and place, clears, draws the qi
-in (WebGL), fills on the cut under the new name and lets the breath out (a ring
-and a hairline along the gauge), then hands over to the redrawn gauge. Flurry
+gauge a ghost of the stance slab, at its own size and place (no wider than the
+gauge leaves its slab), clears and draws in on itself while the qi (WebGL) is
+drawn off the slab's outline into the sigil, fills on the cut behind a paper
+edge under the new name, locks with one paper flash as the sigil's arms flare
+once, and lets the breath out along the gauge's top edge, then hands over to the
+redrawn gauge (which plays no short form of its own under it). Flurry
 arms its slots; each fills once its Strike's dice land, and the slot is fired up
 the cut (a hit bursts into qi sparks, a miss whiffs as a paper hairline); two
 shown hits fuse the slots and hang a small "2 hits" tag.
 
 **Stunning Blows follows PF2e's rule**: both Strikes at one creature and EITHER
 hits (and deals damage). The kit never reads the creature. A Flurry that threatens
-it arms a watch (`host.stunWatch`, `STUN_WATCH` long) and the chip waits
+it arms a watch (`host.stunWatch`; in an encounter until the Flurry's turn ends,
+`stunTurnEnded`; outside one `STUN_WATCH` long) and the chip waits
 (`data-stun="wait"`). PF2e puts the Fortitude save on the damage card (the feat's
 roll note, an inline check against the class DC); the save it rolls is matched by
 `isStunSave` (a Fortitude save, origin the monk, DC his class DC (PF2e stores a
 save's DC as a bare value), by the creature struck, inside the watch), heard
 through `watchKits({ onSave })`, and answered once its dice land
-(`stunSave`): a failure opens the chip into a card (Stunning Blows, Landed, the
-line; a critical failure a heavier edge and rupture), a success a quiet
-"Resisted" tag, a degree this viewer may not see nothing. The watch is spent and
+(`stunSave`), as far as PF2e would show this viewer the save: a failure opens the
+chip into a card (Stunning Blows, Landed, and "Fortitude failed against DC 21"
+only where the viewer may see DCs, `host.dcShown`: seesTruth or PF2e's "show
+DCs"; a critical failure a heavier edge and rupture), a success a quiet
+"Resisted" tag, a degree this viewer may not see only "Save rolled". The watch is spent and
 nothing of the creature is kept. Every beat is `MonkHero`, on this screen only;
-the qi is one WebGL canvas shed through `burst`, with CSS rings under it.
+the qi is one WebGL canvas shed through `burst`, with a CSS ring under it for the
+stun.
 
 Every kit part carries its rules in Foundry's tooltip (`MONK_TIPS`: the stance's
 own rules text through `plainRules`, the Flurry Strike's two bonuses, the class
@@ -768,7 +777,7 @@ DC, what a press does), in lines (`data-tooltip-class="gph-ktip"`).
 
 To see it: `?kit=monk` (S the drawer, Shift+F a Flurry, Q/W qi; `&hits=2|1|0`,
 `&letgo=0|1`, `&dice=`, `&stun=0`, `&save=fail|crit|pass|hidden|none`,
-`&savein=`). The preview stands in for Foundry's tooltip.
+`&savein=`, `&dcs=0`). The preview stands in for Foundry's tooltip.
 
 **Reaper's forms and spark** (2026-11-30; `kits/shift.mjs`,
 `kits/spark.mjs`, `kits/card.mjs`, `kits/burst.mjs`, `kits/view.mjs`

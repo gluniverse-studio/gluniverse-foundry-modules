@@ -84,7 +84,8 @@ export function heroMarkup(beat, w = {}) {
       + `<span class="gph-kmheye">${esc(w.eyebrow ?? "")}</span><b class="gph-kmhword">${esc(w.word ?? "")}</b>`
       + `${w.line ? `<span class="gph-kmhline">${esc(w.line)}</span>` : ""}</div><i class="gph-kmhring"></i></div>`;
   }
-  return `<div class="gph-kmhero is-stance"><span class="gph-kmhslab"><i class="gph-kmhfill"></i><i class="gph-kmhsig"><span>${w.icon ?? ""}</span><span>${w.icon ?? ""}</span></i><b class="gph-kmhname">${esc(w.word ?? "")}</b></span><i class="gph-kmhrule"></i></div>`;
+  /* a long name is set as the gauge sets it (kits/view.mjs: past 8 letters) */
+  return `<div class="gph-kmhero is-stance${String(w.word ?? "").length > 8 ? " is-long" : ""}"><span class="gph-kmhslab"><i class="gph-kmhfill"></i><i class="gph-kmhflash"></i><i class="gph-kmhsig"><span>${w.icon ?? ""}</span><span>${w.icon ?? ""}</span></i><b class="gph-kmhname">${esc(w.word ?? "")}</b></span><i class="gph-kmhrule"></i></div>`;
 }
 
 const MAX_DPR = 2;
@@ -96,11 +97,12 @@ in vec2 aPos;
 void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
 /* Qi, in device pixels about the centre, gone at uT = 1. Three modes:
-   0 breath   motes spiral in to the centre (the inhale), then one hairline
-              ring and a short glow let it out
+   0 breath   motes are drawn off the slab's outline into the sigil (the
+              inhale), which gathers their light; at the lock its own arms
+              flare once, and the qi runs out along the gauge's top edge
    1 impact   a fan of short sparks out along uDir and a small ring
-   2 rupture  the ring pinches in, then breaks outward in two rings with
-              sparks and motes thrown out; uPow > 1 is a critical failure
+   2 rupture  the ring pinches in, then breaks outward as seven short arcs
+              with sparks thrown out; uPow > 1 is a critical failure
    Tone light only, screened with a paper core; nothing at rest. */
 const FRAG = `#version 300 es
 precision highp float;
@@ -110,6 +112,8 @@ uniform float uMode;
 uniform float uPow;
 uniform vec2 uSize;
 uniform vec2 uDir;
+uniform vec4 uBox;
+uniform vec2 uRule;
 uniform vec3 uTone;
 uniform vec3 uPaper;
 out vec4 outColor;
@@ -122,25 +126,60 @@ void main() {
   float a = atan(p.y, p.x);
   float tone = 0.0, paper = 0.0;
   if (uMode < 0.5) {
+    /* uBox is the slab about the sigil (left, right, bottom, top) and uRule
+       the gauge's top edge (its height, how far it runs right), CSS px, y up */
     float g = clamp(uT / 0.42, 0.0, 1.0);
     float o = clamp((uT - 0.42) / 0.58, 0.0, 1.0);
-    for (int i = 0; i < 18; i++) {
+    float on = step(0.001, o);
+    /* the inhale: the qi is drawn off the slab's own outline into the sigil,
+       slowly away and fast home, each mote trailing its path */
+    vec2 lo = uBox.xz - 6.0, hi = uBox.yw + 6.0, ext = hi - lo;
+    float per = 2.0 * (ext.x + ext.y);
+    for (int i = 0; i < 26; i++) {
       float fi = float(i);
-      float ang = fi / 18.0 * 6.2831853 + hash(fi) * 0.5 + g * 1.4;
-      float r0 = 58.0 + 34.0 * hash(fi + 3.0);
-      float k = clamp(g * (1.0 + 0.5 * hash(fi + 9.0)), 0.0, 1.0);
-      float rr = mix(r0, 4.0, k * k);
-      vec2 c = vec2(cos(ang), sin(ang)) * rr;
-      float d = length(p - c);
-      float live = smoothstep(0.0, 0.15, g) * (1.0 - smoothstep(0.85, 1.0, k));
-      tone += (smoothstep(2.6, 0.8, d) + smoothstep(7.0, 0.0, d) * 0.28) * live;
-      vec2 tail = c * (1.0 + 0.22 * (1.0 - k));
-      float seg = clamp(dot(p - c, tail - c) / max(dot(tail - c, tail - c), 0.001), 0.0, 1.0);
-      tone += smoothstep(1.4, 0.3, length(p - mix(c, tail, seg))) * live * 0.6 * (1.0 - seg);
+      float d0 = fract(fi / 26.0 + hash(fi) * 0.03) * per;
+      vec2 s0 = d0 < ext.x ? vec2(lo.x + d0, hi.y)
+        : d0 < ext.x + ext.y ? vec2(hi.x, hi.y - (d0 - ext.x))
+        : d0 < 2.0 * ext.x + ext.y ? vec2(hi.x - (d0 - ext.x - ext.y), lo.y)
+        : vec2(lo.x, lo.y + (d0 - 2.0 * ext.x - ext.y));
+      float lag = hash(fi + 2.0) * 0.32;
+      float k = clamp((g - lag) / (1.0 - lag), 0.0, 1.0), kk = k * k, kt = max(kk - 0.16, 0.0);
+      vec2 ctl = s0 * 0.45 + normalize(vec2(-s0.y, s0.x) + 0.0001) * (hash(fi + 4.0) - 0.5) * 18.0;
+      vec2 c = mix(mix(s0, ctl, kk), ctl * (1.0 - kk), kk);
+      vec2 tl = mix(mix(s0, ctl, kt), ctl * (1.0 - kt), kt);
+      float live = smoothstep(0.0, 0.1, k) * (1.0 - smoothstep(0.9, 1.0, k));
+      float dh = length(p - c);
+      tone += (smoothstep(2.0, 0.6, dh) + smoothstep(6.0, 0.0, dh) * 0.22) * live;
+      vec2 sg = c - tl;
+      float h = clamp(dot(p - tl, sg) / max(dot(sg, sg), 0.001), 0.0, 1.0);
+      tone += smoothstep(1.3, 0.3, length(p - tl - sg * h)) * live * 0.7 * h;
     }
-    float R = mix(8.0, 58.0, ease(o));
-    tone += hair(r - R, mix(0.6, 1.6, o)) * step(0.001, o) * (1.0 - o);
-    paper += smoothstep(14.0, 0.0, r) * step(0.001, o) * (1.0 - smoothstep(0.0, 0.5, o)) * 0.8;
+    /* the sigil gathers the light it takes in */
+    float ch = smoothstep(0.3, 1.0, g) * (1.0 - on);
+    tone += smoothstep(mix(3.0, 10.0, ch), 0.0, r) * ch * 0.6;
+    paper += smoothstep(3.5, 0.0, r) * ch * ch * 0.8;
+    /* the lock: a paper core, and the sigil's own six arms flare out along
+       themselves once, gone by a third of the exhale */
+    float lk = (1.0 - smoothstep(0.0, 0.3, o)) * on;
+    paper += smoothstep(9.0, 0.0, r) * lk;
+    for (int i = 0; i < 6; i++) {
+      float ang = radians(i < 2 ? 90.0 + 180.0 * float(i) : i < 4 ? 35.0 + 180.0 * float(i - 2) : 145.0 + 180.0 * float(i - 4));
+      float da = abs(mod(a - ang + 3.14159265, 6.2831853) - 3.14159265);
+      float head = mix(6.0, 17.0, ease(o / 0.3));
+      tone += smoothstep(head - 7.0, head, r) * step(r, head) * smoothstep(1.2 / max(r, 1.0), 0.0, da * 0.5) * lk;
+    }
+    /* the exhale: the qi runs out along the gauge's top edge */
+    for (int i = 0; i < 9; i++) {
+      float fi = float(i);
+      float lag = hash(fi + 11.0) * 0.35;
+      float e = ease(clamp((o - lag) / 0.6, 0.0, 1.0));
+      float x = mix(2.0, min(uRule.y, 124.0) * (0.55 + 0.45 * hash(fi + 13.0)), e);
+      float y = uRule.x + (hash(fi + 17.0) - 0.5) * 3.0;
+      float dx = x - p.x, v = smoothstep(1.1, 0.2, abs(p.y - y)) * (1.0 - e) * step(0.001, e);
+      /* a paper head on a tone tail, so it reads along the tone hairline */
+      tone += smoothstep(-0.8, 0.2, dx) * (1.0 - smoothstep(0.0, 11.0, dx)) * v;
+      paper += smoothstep(-0.8, 0.2, dx) * (1.0 - smoothstep(0.0, 2.5, dx)) * v * 0.8;
+    }
   } else if (uMode < 1.5) {
     float e = ease(uT), fade = 1.0 - uT;
     float base = atan(uDir.y, uDir.x);
@@ -161,14 +200,16 @@ void main() {
     float o = clamp((uT - 0.18) / 0.82, 0.0, 1.0), e = ease(o), fade = 1.0 - o;
     float R0 = mix(30.0, 9.0, pinch * pinch);
     tone += hair(r - R0, 0.8) * (1.0 - step(0.001, o)) * smoothstep(0.0, 0.3, pinch);
-    float R1 = mix(9.0, 96.0 * uPow, e), R2 = mix(9.0, 62.0 * uPow, ease(o * 1.25));
-    tone += hair(r - R1, mix(0.8, 2.6, o)) * fade * step(0.001, o);
-    tone += hair(r - R2, 0.6) * fade * step(0.001, o) * 0.7;
+    /* the held breath breaks: a short ring of qi, broken into seven arcs
+       that turn as they open, gone well inside the card's reach */
+    float R1 = mix(9.0, 44.0 * uPow, e);
+    float arcs = step(0.38, fract(a / 6.2831853 * 7.0 + o * 0.35 + 0.5));
+    tone += hair(r - R1, mix(1.4, 0.6, o)) * arcs * fade * fade * step(0.001, o);
     for (int i = 0; i < 14; i++) {
       float fi = float(i);
       float ang = fi / 14.0 * 6.2831853 + hash(fi) * 0.35;
       float da = abs(mod(a - ang + 3.14159265, 6.2831853) - 3.14159265);
-      float head = mix(10.0, (70.0 + 40.0 * hash(fi + 7.0)) * uPow, e);
+      float head = mix(10.0, (40.0 + 30.0 * hash(fi + 7.0)) * uPow, e);
       float len = mix(6.0, 22.0, fade);
       float along = smoothstep(head - len, head, r) * step(r, head);
       float across = smoothstep(1.5 / max(r, 1.0), 0.0, da * 0.5);
@@ -181,7 +222,7 @@ void main() {
   outColor = vec4(col, clamp(max(tone, paper), 0.0, 1.0));
 }`;
 
-const UNIFORMS = ["uDpr", "uT", "uMode", "uPow", "uSize", "uDir", "uTone", "uPaper"];
+const UNIFORMS = ["uDpr", "uT", "uMode", "uPow", "uSize", "uDir", "uBox", "uRule", "uTone", "uPaper"];
 const rgb = (el, name, fallback) => {
   const v = cssVar(name, "", el);
   return /^#[0-9a-f]{6}$/i.test(v) ? hexToRgbFloat(v) : hexToRgbFloat(fallback);
@@ -193,7 +234,7 @@ export class MonkHero {
     this.layer = null;
     this.canvas = null;
     this.gl = null; this.u = null;
-    this.raf = 0; this.timer = 0; this.drawing = false;
+    this.raf = 0; this.timer = 0; this.stopTimer = 0; this.drawing = false;
     this.failed = false;
     this.ladder = Budget.ladder(FEATURE_ID, SHED_ORDER);
     this.surface = null;
@@ -291,6 +332,13 @@ export class MonkHero {
     /* the rest of the gauge to its right edge, for the breath's hairline */
     hero.style.setProperty("--gph-hgw", px(gr.right - pr.left));
     hero.style.setProperty("--gph-hgy", px(gr.top - rr.top));
+    /* the stance's ghost is no wider than the gauge leaves its slab, so a
+       long name breaks as the redrawn slab will, never over the rest */
+    if (beat === "stance") {
+      const cs = getComputedStyle(gauge), gap = parseFloat(cs.columnGap) || 0;
+      const rest = [...gauge.children].filter((c) => c !== piece).reduce((n, c) => n + c.getBoundingClientRect().width + gap * z, 0);
+      hero.style.setProperty("--gph-hmax", px(gr.width - rest - (parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)) * z));
+    }
     /* a beat of the same kind replaces the one still playing */
     this.layer.querySelectorAll(`.gph-kmhero.is-${beat}`).forEach((x) => x.remove());
     hero.dataset.t0 = String(performance.now());
@@ -298,17 +346,24 @@ export class MonkHero {
     setTimeout(() => hero.remove(), ms + 40);
     const qi = QI[beat];
     if (qi && !(beat === "strike" && !w.hit)) {
-      /* the qi sits on the sigil, the tip of the fired slot, the chip */
-      const cx = (pr.left + pr.width / 2 - rr.left) / z, cy = (pr.top + pr.height / 2 - rr.top) / z;
+      /* the qi sits on the sigil (the ghost's own, measured), the tip of
+         the fired slot, the chip */
+      const sig = beat === "stance" ? hero.querySelector(".gph-kmhsig")?.getBoundingClientRect() : null;
+      const sx = sig ? sig.left + sig.width / 2 : pr.left + pr.width / 2, sy = sig ? sig.top + sig.height / 2 : pr.top + pr.height / 2;
+      const cx = (sx - rr.left) / z, cy = (sy - rr.top) / z;
       const at = beat === "strike" ? { x: cx + 15, y: cy - 34 } : { x: cx, y: cy };
-      this.qi(root, qi, at, ms * qi.at, { pow: beat === "stun" && w.crit ? 1.35 : 1 });
+      /* the slab and the gauge's top edge about the sigil, y up */
+      const sb = hero.querySelector(".gph-kmhslab")?.getBoundingClientRect() ?? pr;
+      const box = [(sb.left - sx) / z, (sb.right - sx) / z, (sy - sb.bottom) / z, (sy - sb.top) / z];
+      const rule = [(sy - gr.top) / z + 1, (gr.right - sx) / z];
+      this.qi(root, qi, at, ms * qi.at, { pow: beat === "stun" && w.crit ? 1.35 : 1, box, rule });
     }
     return ms;
   }
 
   /** The qi effect at `at` (CSS px in the root), from `delay` ms; none when
    *  shed or without WebGL2 (the stylesheet's own rings stand in). */
-  qi(root, spec, at, delay, { pow = 1 } = {}) {
+  qi(root, spec, at, delay, { pow = 1, box = [0, 0, 0, 0], rule = [0, 0] } = {}) {
     if (!this.ladder.allows("burst")) return false;
     this.surface?.use();
     if (!this.ensure()) return false;
@@ -316,9 +371,10 @@ export class MonkHero {
     const W = Math.round(BOX * dpr);
     if (c.width !== W) { c.width = W; c.height = W; }
     Object.assign(c.style, { left: `${Math.round(at.x - BOX / 2)}px`, top: `${Math.round(at.y - BOX / 2)}px` });
-    /* qi still running gives way to this one */
+    /* qi still running gives way to this one, and so does its fallback stop
+       (left running, it would cut the new qi short) */
     this.stopQi();
-    clearTimeout(this.timer);
+    clearTimeout(this.timer); clearTimeout(this.stopTimer);
     if (c.parentNode !== this.layer) this.layer.append(c);
     this.layer.classList.add("has-qi");
     const gl = this.gl, u = this.u, len = token(root, spec.length, spec.fallback);
@@ -329,6 +385,8 @@ export class MonkHero {
     gl.uniform1f(u.uPow, pow);
     /* up the cut: 115°, as the slots lean */
     gl.uniform2f(u.uDir, Math.cos((65 * Math.PI) / 180), Math.sin((65 * Math.PI) / 180));
+    gl.uniform4f(u.uBox, box[0], box[1], box[2], box[3]);
+    gl.uniform2f(u.uRule, rule[0], rule[1]);
     const tone = root.querySelector("[data-kitbar]");
     gl.uniform3fv(u.uTone, rgb(tone, "--gph-kt", INK_SIGNAL.green));
     gl.uniform3fv(u.uPaper, rgb(root, "--gph-paper", INK_SIGNAL.paper));
@@ -343,7 +401,7 @@ export class MonkHero {
         if (k < 1) this.raf = requestAnimationFrame(frame); else this.stopQi();
       };
       this.raf = requestAnimationFrame(frame);
-      setTimeout(() => this.stopQi(), len + 200);
+      this.stopTimer = setTimeout(() => this.stopQi(), len + 200);
     }, delay);
     return true;
   }
@@ -382,7 +440,7 @@ export class MonkHero {
   }
 
   dispose() {
-    clearTimeout(this.timer);
+    clearTimeout(this.timer); clearTimeout(this.stopTimer);
     this.drop();
     this.layer?.remove();
     this.layer = null;

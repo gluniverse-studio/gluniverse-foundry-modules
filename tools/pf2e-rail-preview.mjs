@@ -76,7 +76,7 @@
  *          &shown=0 this viewer may not see the degrees, &lag=90, &stun=0
  *          Stunning Blows down. &save=fail|crit|pass|hidden|none the Fortitude
  *          save PF2e rolls from the damage card, as the creature, &savein ms
- *          after the Flurry (1400). Stills: &drawer=kit&panel=stances&sel=cr
+ *          after the Flurry (1400); &dcs=0 this viewer may not see the DC. Stills: &drawer=kit&panel=stances&sel=cr
  *          &stage=present, &flurry=arm|one|two. Keys: Q spend a qi, W Refocus,
  *          S the stances drawer, Shift+F a Flurry.
  *   &kit=ikons is PLAYED too, on a stand-in Reaper (fixtures KIT_REAPER): press
@@ -348,6 +348,7 @@ try {
     get stancesBusy() { return !!this.stancesOpen?.stage; },
     kitFlurry: q.get('flurry') || null,
     degreeShown: (m) => q.get('shown') !== '0' && !m?.hidden,
+    dcShown: () => q.get('dcs') !== '0',
     /* Stunning Blows waiting on its save: the stand-in rolls it as the
        creature after &savein ms (&save=fail|crit|pass|hidden|none) */
     kitStun: null, _sw: null,

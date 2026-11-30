@@ -38,6 +38,7 @@ import { DENY, HERO, MARK, PRESENT, SCENT } from "./mark.mjs";
 import { MONK, STUN_WATCH } from "./monk.mjs";
 import { SHIFT } from "./shift.mjs";
 import { SEAT, TRANSCEND } from "./spark.mjs";
+import { turnKey } from "../turn.mjs";
 import { cardModel } from "./card.mjs";
 import { costGlyph } from "../icons.mjs";
 import * as D from "../drive.mjs";
@@ -331,14 +332,16 @@ export function stampStance(host, p) {
   if (!r?.long) return;
   p.stage = "stamp";
   setTimeout(() => playKitSound("stance-stamp"), r.ms * MONK.stamp.stamp);
-  /* the gauge's stance slab re-forms under the new name (kits/monk-hero.mjs) */
+  /* the gauge's stance slab re-forms under the new name (kits/monk-hero.mjs);
+     when it does, that IS the gauge's beat, and the gauge's short form is
+     not played after it (a second beat under the ghost's hand-over) */
   const st = (host.model?.kit?.stances ?? []).find((x) => x.id === p.sel);
-  if (st) host.monkHero?.("stance", { word: st.name });
+  const reformed = st ? host.monkHero?.("stance", { word: st.name }) ?? 0 : 0;
   setTimeout(() => {
     if (host.stancesOpen !== p) return;
     p.stage = null; p.sel = null;
     if (host.held) host.flushHeld(); else D.stanceStage(host.root, null);
-    D.kitBeat(host.root, "stance");
+    if (!reformed) D.kitBeat(host.root, "stance");
   }, r.ms * MONK.stamp.settle + 30);
 }
 
@@ -387,10 +390,17 @@ export function isStunSave(watch, message, now = Date.now()) {
 }
 
 /** The save Stunning Blows waits on has come in (kits/act.mjs flurry armed
- *  `host.stunWatch`): once its dice land the chip answers on this rail. A
- *  failed save is the biggest beat (the chip opens into its card); a made
- *  one a quiet tag; a degree this viewer may not see, nothing. Nothing of
- *  the creature is kept: the watch is spent and the chip is armed again. */
+ *  `host.stunWatch`): once its dice land the chip answers on this rail, as
+ *  far as PF2e would show this viewer the save:
+ *
+ *    degree and DC shown   a failure opens the chip into its card, "Landed"
+ *                          over "Fortitude failed against DC 21"; a made
+ *                          save is a quiet "Resisted"
+ *    degree shown only     the same, with no line: the DC is not named
+ *    degree hidden         a quiet "Save rolled", and nothing else
+ *
+ *  Nothing of the creature is kept: the watch is spent and the chip is
+ *  armed again. */
 export async function stunSave(host, message) {
   const w = host.stunWatch;
   if (!isStunSave(w, message)) return false;
@@ -398,14 +408,28 @@ export async function stunSave(host, message) {
   clearTimeout(w.timer);
   await diceSettled(message);
   host.kitStunWait?.(false);
-  if (!host.degreeShown?.(message)) return true;
+  if (!host.degreeShown?.(message)) { host.monkHero?.("resist", { tag: t("GLRAIL.kit.monk.stunRolled") }); return true; }
   const out = message.flags.pf2e.context.outcome, k = host.model?.kit;
   if (out === "failure" || out === "criticalFailure") {
     const crit = out === "criticalFailure";
+    const line = w.dc != null && host.dcShown?.(message) ? t(crit ? "GLRAIL.kit.monk.stunLineCrit" : "GLRAIL.kit.monk.stunLine", { dc: w.dc }) : "";
     D.kitBeat(host.root, "stun");
-    host.monkHero?.("stun", { eyebrow: k?.stun?.label ?? "", word: t("GLRAIL.kit.monk.stunLanded"), line: t(crit ? "GLRAIL.kit.monk.stunLineCrit" : "GLRAIL.kit.monk.stunLine", { dc: w.dc ?? "" }), crit });
+    host.monkHero?.("stun", { eyebrow: k?.stun?.label ?? "", word: t("GLRAIL.kit.monk.stunLanded"), line, crit });
     playKitSound("stun");
   } else if (out === "success" || out === "criticalSuccess") host.monkHero?.("resist", { tag: t("GLRAIL.kit.monk.stunResisted") });
+  return true;
+}
+
+/** The turn the Flurry was made in has ended (or its encounter is gone):
+ *  Stunning Blows stops waiting, quietly. A watch armed outside an
+ *  encounter has no turn and keeps its time limit instead. */
+export function stunTurnEnded(host, combat, gone = false) {
+  const w = host.stunWatch;
+  if (!w?.key || !combat || combat.id !== w.combat) return false;
+  if (!gone && turnKey(combat) === w.key) return false;
+  host.stunWatch = null;
+  clearTimeout(w.timer);
+  host.kitStunWait?.(false);
   return true;
 }
 
@@ -827,8 +851,11 @@ async function flurry(host, actor, k, event, ctx, button) {
   const threat = k?.stun?.on ? stunThreat(host, first, second) : null;
   if (threat) {
     clearTimeout(host.stunWatch?.timer);
-    const watch = { actor: actor.uuid, target: threat.target, dc: k.stun.dc ?? null, at: Date.now(), ttl: STUN_WATCH };
-    watch.timer = setTimeout(() => { if (host.stunWatch === watch) { host.stunWatch = null; host.kitStunWait?.(false); } }, STUN_WATCH);
+    /* in an encounter it waits until the turn ends (stunTurnEnded);
+       outside one, for STUN_WATCH */
+    const key = ctx?.key ?? null;
+    const watch = { actor: actor.uuid, target: threat.target, dc: k.stun.dc ?? null, at: Date.now(), ttl: key ? Infinity : STUN_WATCH, combat: key ? ctx.combat?.id ?? null : null, key };
+    if (!key) watch.timer = setTimeout(() => { if (host.stunWatch === watch) { host.stunWatch = null; host.kitStunWait?.(false); } }, STUN_WATCH);
     host.stunWatch = watch;
     if (threat.shown) host.kitStunWait?.(true);
   }

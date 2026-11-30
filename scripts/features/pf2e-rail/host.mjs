@@ -59,7 +59,7 @@ import { mayRead as scaleMayRead, scaleFor, setting as scaleSetting } from "../p
 import { railScale, scalePeek } from "../pf2e-scale/view.mjs";
 import { SCALE_HOOK, SETTINGS as SCALE_SETTINGS } from "../pf2e-scale/const.mjs";
 import { metagame } from "../pf2e-odds/observe.mjs";
-import { kitPress, playDeedHero, playKitSound, playLoose, stunSave } from "./kits/act.mjs";
+import { kitPress, playDeedHero, playKitSound, playLoose, stunSave, stunTurnEnded } from "./kits/act.mjs";
 import { KITPANEL } from "./kits/view.mjs";
 import { MonkHero } from "./kits/monk-hero.mjs";
 import { aimed, chamberOf, formsOf } from "./kits/read.mjs";
@@ -262,6 +262,8 @@ export class RailHost {
     this.on("updateToken", (doc, change) => { if (["name", "disposition", "hidden", "actorId", "ring", "texture", "x", "y"].some((k) => k in (change ?? {}))) this.schedule(); });
     this.on("updateUser", (user, change) => { if (user.id === game.user.id && ("character" in change || "flags" in change)) this.schedule(); });
     this.on("createChatMessage", (m) => { this.onAnswer(m); this.onMessage(m); });
+    /* Stunning Blows stops waiting when the Flurry's turn ends (kits/act.mjs) */
+    for (const h of ["updateCombat", "deleteCombat"]) this.on(h, (c) => { if (this.stunWatch) stunTurnEnded(this, c, h === "deleteCombat"); });
     onSocket(FEATURE_ID, (payload, _claimed, meta) => this.onCall(payload, meta?.attested ?? null));
     this.on("pf2eRangedCombatReload", (actor, weapon) => this.onReloaded(actor, weapon));
     this.on("renderHotbar", () => { this.dock(); if (this.open.drawer === "macros" && this.model) this.render(); });
@@ -806,6 +808,9 @@ export class RailHost {
   get stancesBusy() { return !!this.stancesOpen?.stage; }
   /** May this viewer see a roll's degree (the echo's rule)? */
   degreeShown(message) { return !this.stream && echoVisible(message, { userId: game.user.id, stream: this.stream }) && (seesTruth() || metagame("results")); }
+  /** May this viewer see a check's DC (PF2e's own "show DCs", or a DC the
+   *  check marks visible)? */
+  dcShown(message) { return !this.stream && (seesTruth() || metagame("dcs") || !!message?.flags?.pf2e?.context?.dc?.visible); }
 
   /** A class kit's hero beat (kits/monk-hero.mjs), on this screen only: never on
    *  the stream login. */
