@@ -62,11 +62,17 @@ export function readCheck(raw) {
   const kept = d20 ? d20.results.filter((r) => r.active !== false && !r.discarded) : [];
   const rolled = d20 ? d20.results.map((r) => ({ result: r.result, kept: r.active !== false && !r.discarded })) : [];
   const natural = kept.length === 1 ? kept[0].result : null;
+  // PF2e's own natural (CheckRoll#naturalResult), which its DegreeOfSuccess reads: the d20's face, or
+  // for a check with no dice at all (a fixed-value check such as Assurance) its first number. Only the Degree's
+  // working reads it (read.mjs degreeSteps); a deterministic check shows no die.
+  const deterministic = !JSON.stringify(roll.terms ?? []).includes('"faces"');
+  const face = deterministic ? Number((roll.terms ?? []).find((t) => t?.class === "NumericTerm")?.number ?? NaN) : natural;
   const total = Number.isFinite(Number(roll.total)) ? Number(roll.total) : null;
   const degree = Number.isInteger(roll.options?.degreeOfSuccess) ? roll.options.degreeOfSuccess : null;
   return {
     total,
     natural,
+    face: Number.isFinite(face) ? face : null,
     rolled,
     modifier: flatModifier(roll, natural),
     formula: typeof roll.formula === "string" ? roll.formula : "",
@@ -128,6 +134,37 @@ export function readDamage(raw) {
     critRule: roll.options?.critRule ?? null,
     breakdown: roll.options?.showBreakdown !== false
   };
+}
+
+const unescape = (s) => s.replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+/**
+ * PF2e's result line in a check's flavor (`<div class="result degree-of-success">Result: <span
+ * class="unadjusted">Success</span> <span class="criticalSuccess adjusted" data-tooltip="Confident
+ * Evasion">…`), read for its degree adjustment. Returns null when the flavor has no result line;
+ * otherwise `{ adjusted, label }`: whether PF2e adjusted the Degree, and its own name for what did
+ * (a rule element's label, an item's name, or an i18n key: incapacitation is
+ * `PF2E.TraitIncapacitation`). PF2e stores the label nowhere else, and a reroll rewrites this line
+ * while it keeps the first roll's `unadjustedOutcome`, so this line says whether there was an
+ * adjustment. The DC line carries an `adjusted` span of its own (its circumstances) and an action's
+ * header a `degree-of-success` subtitle, so only a div that is both `result` and `degree-of-success`
+ * is read.
+ */
+export function resultAdjustment(flavor) {
+  const html = String(flavor ?? "");
+  for (const m of html.matchAll(/<div\b([^>]*)>/g)) {
+    const cls = (/\bclass="([^"]*)"/.exec(m[1])?.[1] ?? "").split(/\s+/);
+    if (!cls.includes("result") || !cls.includes("degree-of-success")) continue;
+    const end = html.indexOf("</div>", m.index);
+    const line = html.slice(m.index, end < 0 ? undefined : end);
+    for (const [, attrs] of line.matchAll(/<span\b([^>]*)>/g)) {
+      if (!(/\bclass="([^"]*)"/.exec(attrs)?.[1] ?? "").split(/\s+/).includes("adjusted")) continue;
+      const tip = /\bdata-tooltip="([^"]*)"/.exec(attrs)?.[1];
+      return { adjusted: true, label: tip ? unescape(tip).trim() || null : null };
+    }
+    return { adjusted: false, label: null };
+  }
+  return null;
 }
 
 /** The roll's class as stored ("CheckRoll", "DamageRoll", "Roll" …). */

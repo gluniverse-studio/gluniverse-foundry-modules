@@ -145,6 +145,23 @@ function gmTag(note, t) {
   note.prepend(tag);
 }
 
+/** A GM-only block in a card's body (a description, or part of one, the GM set "GM only" in PF2e's
+ *  editor) says so in words too: the GM tag leads its first line, inline, so a folded description
+ *  still shows two lines of its text. Only the outermost block is tagged. */
+const BODY_BLOCK = new Set(["DIV", "SECTION", "P", "UL", "OL", "BLOCKQUOTE", "TABLE"]);
+function gmBodyBlock(block, t) {
+  if (!BODY_BLOCK.has(block.tagName) || block.parentElement?.closest('[data-visibility="gm"]')) return;
+  block.classList.add("glcc-gm-block");
+  if (block.querySelector(".glcc-tag")) return;
+  const first = block.firstElementChild;
+  const line = first && ["P", "DIV"].includes(first.tagName) && !first.matches('[data-visibility="gm"]') ? first : block;
+  const tag = block.ownerDocument.createElement("span");
+  tag.className = "glcc-tag";
+  tag.innerHTML = '<i class="glcc-ico fa-sharp fa-solid fa-eye-slash" inert></i>';
+  tag.append(t("GLCC.gmOnlyNote"));
+  line.prepend(tag);
+}
+
 export function fillSlots(li, root, card, { spent = false, truth = false, owner = null, t = (k) => k } = {}) {
   const slot = (name) => root.querySelector(`[data-glcc-slot="${name}"]`);
   const meta = li.querySelector(".message-header .message-metadata");
@@ -165,6 +182,18 @@ export function fillSlots(li, root, card, { spent = false, truth = false, owner 
   }
   const content = li.querySelector(".message-content");
   if (!content) return;
+  /* The body's GM-only marks follow the same rule as the notes': PF2e removes them only for a
+     non-GM (after this hook), so the stream login, which holds GM rights and is watched by the
+     players, would show a GM-only description. They go unless this viewer sees the truth; for the
+     truth a GM-only block says so (gmBodyBlock) */
+  for (const body of content.querySelectorAll(".card-content")) {
+    resolveOwner(body, owner);
+    for (const el of body.querySelectorAll('[data-visibility="gm"]')) {
+      if (!truth) el.remove(); else gmBodyBlock(el, t);
+    }
+    // a description that was all GM-only leaves nothing to read: it takes no room
+    if (!truth && !body.textContent?.trim() && !body.querySelector?.("img, button, a")) body.classList?.add("glcc-emptied");
+  }
   const rows = (card?.targets?.length ?? 0) > 0;
   const press = slot("press");
   const late = [];

@@ -13,7 +13,9 @@
  *   speaker  { name, img, kind, owned }   the speaker as this viewer may see it (host applies
  *            PF2e's `playersCanSeeName`); `kind` is a medallion kind (constants MEDAL_KINDS).
  *   item     { name, img, type, actions, rank, level, traits }   the origin item, when resolvable.
- *   targets  [{ key, name, img, kind, owned, gone, save?: { outcome, total }, applied?, hint?, dexDefense? }]
+ *   targets  [{ key, name, img, kind, owned, gone, save?, applied?, hint?, dexDefense? }]
+ *            `save`: `{ outcome, total, unadjusted?, label?, natural?, dc?, breakdown? }`, the save
+ *            message's outcome and total, and what `degreeSteps` needs to say what moved it.
  *            `gone`: the token has left the scene; the row stays, struck, with no controls.
  *            `applied`: what PF2e applied from this card (apply.mjs `appliedFor`): `{ amount,
  *            taken, applications, visibility, canUndo, shield }`. `hint`: the GM's pre-apply
@@ -29,8 +31,8 @@
  */
 
 import { ATTACK_TYPES, BASIC_SAVE_MULTIPLIER, CHECK_TYPES, DAMAGE_TYPES, DEGREE_ORDER, DEGREES } from "./constants.mjs";
-import { readCheck, readDamage, rollClass } from "./rolls.mjs";
-import { baseDegree } from "../../core/pf2e-degree.mjs";
+import { readCheck, readDamage, resultAdjustment, rollClass } from "./rolls.mjs";
+import { baseDegree, degreeOf } from "../../core/pf2e-degree.mjs";
 import { sourcesOf } from "./merge.mjs";
 import { appliedView, reasonsShown } from "./iwr.mjs";
 
@@ -77,7 +79,12 @@ function privacyOf(message, viewer, users) {
   const blind = !!message.blind;
   const allGM = whisper.length > 0 && whisper.every((id) => users?.[id]?.isGM);
   // A blind roll is sealed for anyone who is not the truth; its author included (Foundry hides it too).
-  const sealed = blind && !truth;
+  // A whispered roll reaches everyone (ChatMessage#visible) with its content hidden from anyone who is
+  // neither a recipient nor its author (#isContentVisible), a GM included: a player's Self Roll is sealed
+  // for the rest of the table, its Degree and what moved it too.
+  const author = typeof message.author === "object" ? message.author?._id ?? message.author?.id : message.author;
+  const recipient = !whisper.length || (!!viewer?.id && (whisper.includes(viewer.id) || author === viewer.id));
+  const sealed = (blind && !truth) || !recipient;
   const gmOnly = !sealed && (blind || allGM);
   const toNames = !gmOnly && whisper.length > 0
     ? whisper.map((id) => users?.[id]?.name).filter(Boolean)
@@ -128,14 +135,54 @@ function rollLine(check, viewer) {
   };
 }
 
-/** When a natural 20 or 1 moved the Degree, and from what. Needs the DC, so only where it is known. */
-function shiftOf(check, dcValue, key) {
-  if (!check || !Number.isFinite(dcValue) || !key) return null;
-  if (check.natural !== 20 && check.natural !== 1) return null;
-  const base = baseDegree(check.total, dcValue);
-  const now = DEGREES[key].rank;
-  if (!Number.isInteger(base) || base === now) return null;
-  return { from: DEGREE_ORDER[3 - base], to: key, natural: check.natural };
+/**
+ * Every step that moved a Degree past the total against the DC, in the order PF2e applies them:
+ * first a natural 20 or 1 (`{ cause: "natural", natural, from, to }`; needs the DC and the natural
+ * shown to this viewer), then PF2e's degree adjustment (`{ cause: "adjust", label, from, to }`: an
+ * ability such as Evasion or Juggernaut, or incapacitation). `up` says which way each step went.
+ * `adjusted` is what PF2e's result line says (rolls.mjs `resultAdjustment`; null when the flavor
+ * has none): a reroll rewrites that line and the outcome but keeps the first roll's
+ * `unadjustedOutcome`, so the line decides whether there was an adjustment, and when it says so the
+ * Degree before it is worked out as PF2e does (the bands, then the natural) wherever the die, total
+ * and DC are stored. Without the line, PF2e's `unadjustedOutcome` is taken as stored. The caller shows the steps only beside a Degree
+ * this viewer may see, as PF2e's own result line does.
+ */
+export function degreeSteps({ outcome, unadjusted = null, total = null, natural = null, face = natural, dc = null, adjusted = null, label = null, naturalShown = false } = {}) {
+  if (!outcome || !DEGREES[outcome]) return [];
+  const known = Number.isFinite(total) && Number.isFinite(dc);
+  // `face` is PF2e's naturalResult (rolls.mjs readCheck): a fixed-value check (Assurance) has no d20
+  const worked = known && Number.isInteger(face) ? DEGREE_ORDER[3 - degreeOf(total, dc, face)] : null;
+  const stored = unadjusted && DEGREES[unadjusted] ? unadjusted : outcome;
+  const pre = adjusted === false ? outcome : adjusted === true ? (worked ?? stored) : stored;
+  const step = (cause, from, to, extra) => ({ cause, from, to, up: DEGREES[to].rank > DEGREES[from].rank, ...extra });
+  const steps = [];
+  if (naturalShown && (natural === 20 || natural === 1) && Number.isFinite(dc) && Number.isFinite(total)) {
+    const base = baseDegree(total, dc);
+    const from = Number.isInteger(base) ? DEGREE_ORDER[3 - base] : null;
+    if (from && from !== pre) steps.push(step("natural", from, pre, { natural }));
+  }
+  if (pre !== outcome) steps.push(step("adjust", pre, outcome, { label: label ? String(label) : null }));
+  return steps;
+}
+
+/**
+ * A save message as a Target Row reads it (env `targets[].save`): its outcome and total, and what
+ * `degreeSteps` needs to say what moved its Degree. Takes the stored message or the live document.
+ */
+export function saveFacts(message) {
+  const context = message?.flags?.pf2e?.context ?? null;
+  const check = readCheck((message?.rolls ?? [])[0]);
+  const outcome = outcomeKey(context, check);
+  return {
+    outcome,
+    total: check?.total ?? null,
+    unadjusted: DEGREES[context?.unadjustedOutcome] ? context.unadjustedOutcome : null,
+    ...(resultAdjustment(message?.flavor) ?? {}),
+    natural: check?.natural ?? null,
+    face: check?.face ?? null,
+    dc: Number.isFinite(Number(context?.dc?.value)) ? Number(context.dc.value) : null,
+    breakdown: !!check?.breakdown
+  };
 }
 
 /** The DC, shown to the truth and under PF2e's "show DCs" metagame setting. */
@@ -232,7 +279,12 @@ function targetRow(t, ctx) {
     owned: !!t.owned,
     gone: !!t.gone,
     state: t.applied ? "applied" : save ? "rolled" : ctx.wantsSave ? "pending" : "ready",
-    save: save ? { degree: degreeShown, total: Number.isFinite(save.total) ? save.total : null } : null,
+    // a save's Degree, and what moved it (a natural, an ability such as Evasion) wherever it is shown
+    save: save ? {
+      degree: degreeShown,
+      total: Number.isFinite(save.total) ? save.total : null,
+      shifts: degreeShown ? degreeSteps({ ...save, naturalShown: !!ctx.viewer?.truth || !!save.breakdown }) : []
+    } : null,
     applied: t.applied ? appliedOf(t.applied, t, ctx) : null,
     // the GM's hint before Apply: which defences PF2e's own tests match (never a number)
     hint: !t.applied && ctx.viewer?.truth && ctx.damage && !ctx.damage.healing && t.hint?.items?.length ? t.hint : null,
@@ -315,7 +367,7 @@ export function readCard(message, env = {}) {
     heading: headingOf(context?.title),
     degree: null,
     roll: null,
-    shift: null,
+    shifts: [],
     dc: null,
     map: 0,
     fold: { modifiers: [], traits: Array.isArray(context?.traits) ? context.traits : [] },
@@ -337,8 +389,19 @@ export function readCard(message, env = {}) {
     card.roll = rollLine(check, viewer);
     card.dc = dc;
     card.map = mapOf(context);
-    // The shift line names the DC's effect, so it follows the degree's visibility and needs the natural shown.
-    card.shift = card.degree && card.roll?.natural != null ? shiftOf(check, dc?.value, key) : null;
+    // What moved the Degree, beside the Degree only: a natural's step needs the natural shown, and
+    // PF2e's adjustment (Evasion, Juggernaut, incapacitation) is read off what it stored. A GM roll
+    // reaches every GM, the stream login too: on a GM-only card only the truth reads what moved it.
+    card.shifts = card.degree && (viewer.truth || !privacy.gmOnly) ? degreeSteps({
+      outcome: key,
+      unadjusted: DEGREES[context?.unadjustedOutcome] ? context.unadjustedOutcome : null,
+      total: check?.total,
+      natural: check?.natural,
+      face: check?.face,
+      dc: dc?.value,
+      ...resultAdjustment(message?.flavor),
+      naturalShown: card.roll?.natural != null
+    }) : [];
     card.fold.modifiers = (viewer.truth || check?.breakdown) ? modifiersOf(flags) : [];
   }
 

@@ -56,6 +56,7 @@
   --glcc-tone: var(--glcc-steel);
   --glcc-rim: var(--glcc-line-strong);
   --glcc-ground: var(--glcc-ink-1);
+  --glcc-gm-pad: 3px;           /* a GM-only body block's inset over and under its text */
 
   /* density: comfortable */
   --glcc-face: 26px;
@@ -451,6 +452,15 @@ li.chat-message.glcc-msg:has(> .glcc-card--sealed) > .message-content { display:
 .glcc-tone-failure .glcc-margin { color: var(--glcc-dim); }
 .glcc-tone-fumble .glcc-margin { color: var(--glcc-red); }
 .glcc-mult { font-family: var(--glcc-num); font-size: var(--gl-is-t-meta); font-weight: 700; color: var(--glcc-paper); }
+/* a row whose save something moved (a natural, Evasion, Juggernaut): one quiet line under its Degree,
+   the cause named and the Degree it was struck, the row's why-line shape (.glcc-rwhy). The save's own
+   card says it in full (.glcc-shift). */
+.glcc-rwas { grid-column: 1 / -1; display: flex; align-items: center; gap: 5px; min-width: 0; font-size: var(--gl-is-t-meta); line-height: 15px; color: var(--glcc-dim); }
+.glcc-rwas > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glcc-rwas b { font-weight: 700; color: var(--glcc-text); }
+.glcc-rwas s { text-decoration-thickness: 1px; }
+.glcc-rwas .glcc-ico { flex: none; width: auto; font-size: 9px; }
+.glcc-rwas--up .glcc-ico { color: var(--glcc-paper); }
 .glcc-took { display: inline-flex; align-items: center; gap: 4px; margin-right: 4px; font-family: var(--glcc-num); font-size: var(--gl-is-t-title); color: var(--glcc-dim); }
 .glcc-took .glcc-ico { color: var(--glcc-dim); }
 .glcc-took b { font-weight: 700; }
@@ -567,10 +577,12 @@ li.chat-message.glcc-msg > .message-content .addendum h4 {
   letter-spacing: 0.1em; text-transform: uppercase; color: var(--glcc-text);
 }
 li.chat-message.glcc-msg > .message-content .addendum > :last-child { margin-bottom: 0; }
-li.chat-message.glcc-msg > .message-content a:is(.content-link, .inline-roll, .inline-check) {
+/* an inline link is one chip, whatever PF2e drew it as: a template link (`a.effect-area`, "40-foot cone")
+   included, which PF2e otherwise grounds in its light content-link plate with a border */
+li.chat-message.glcc-msg > .message-content a:is(.content-link, .inline-roll, .inline-check, .effect-area) {
   padding: 0 4px; border: 0; border-radius: 0; background: var(--glcc-ink-4); box-shadow: inset 0 0 0 1px var(--glcc-line-strong); color: var(--glcc-text);
 }
-li.chat-message.glcc-msg > .message-content a:is(.content-link, .inline-roll, .inline-check) i { color: var(--glcc-dim); }
+li.chat-message.glcc-msg > .message-content a:is(.content-link, .inline-roll, .inline-check, .effect-area) i { color: var(--glcc-dim); }
 /* PF2e's roll notes, moved onto the card from the hidden header (takeover.mjs):
    one ruled line each, the note's title as its eyebrow, an inline check in
    one (Stunning Blows' Fortitude save) the card's secondary press */
@@ -596,6 +608,17 @@ li.chat-message.glcc-msg [data-visibility="gm"]:not(.dice-result > *) {
   outline: 1px dashed color-mix(in oklab, var(--glcc-amber) 55%, transparent); outline-offset: -1px;
 }
 li.chat-message.glcc-msg [data-visibility="gm"] [data-visibility="gm"] { background: var(--glcc-ink-2); outline: 0; }
+/* a GM-only block of a card's body (a description set "GM only" in PF2e's editor): set off like a
+   GM-only roll note, the amber spine and the GM tag leading its first line (takeover.mjs
+   gmBodyBlock), at the body's own line height and full width. PF2e's inline-block at 1em pressed
+   the text against the rim and squeezed the lines, so the two-line fold showed a sliver of a third. */
+li.chat-message.glcc-msg > .message-content .card-content .glcc-gm-block {
+  display: block; margin: 0 0 5px; padding: var(--glcc-gm-pad) 8px var(--glcc-gm-pad) 10px; line-height: inherit;
+  box-shadow: inset 2px 0 0 var(--glcc-amber);
+}
+li.chat-message.glcc-msg > .message-content .card-content .glcc-gm-block:last-child,
+li.chat-message.glcc-msg > .message-content .card-content .glcc-gm-block > :last-child { margin-bottom: 0; }
+li.chat-message.glcc-msg > .message-content .card-content .glcc-gm-block .glcc-tag { display: inline-flex; margin-right: 7px; vertical-align: 1px; }
 /* a GM-only roll note: the amber spine, and the GM tag (takeover.mjs) on its own line above the title */
 li.chat-message.glcc-msg .glcc-rules li.roll-note[data-visibility="gm"] { padding: 5px 9px 6px 11px; box-shadow: inset 2px 0 0 var(--glcc-amber); }
 li.chat-message.glcc-msg .glcc-rules li.roll-note[data-visibility="gm"] > .glcc-tag:first-child { display: flex; margin-bottom: 4px; }
@@ -1030,9 +1053,11 @@ body.glcc-on .glcc-src-n { justify-self: end; font-family: var(--glcc-num); font
    their end opens the rest. */
 body.glcc-on li.chat-message.glcc-msg > .message-content :is(.card-buttons, .message-buttons, .owner-buttons, .spell-button):not(:has(button:not([hidden]))) { display: none; }
 body.glcc-on li.chat-message.glcc-msg > .message-content.glcc-clamped { position: relative; }
-body.glcc-on li.chat-message.glcc-msg > .message-content.glcc-clamped .card-content { max-height: 37px; overflow: hidden; padding-bottom: 0; margin-bottom: calc(var(--glcc-gap) + 4px); }
+body.glcc-on li.chat-message.glcc-msg > .message-content.glcc-clamped .card-content { max-height: calc(2lh + 1px); overflow: hidden; padding-bottom: 0; margin-bottom: calc(var(--glcc-gap) + 4px); }
 body.glcc-on li.chat-message.glcc-msg > .message-content.glcc-clamped .card-content :is(p, ul, ol) { margin-bottom: 1px; }
 body.glcc-on li.chat-message.glcc-msg > .message-content.glcc-clamped .card-content hr { display: none; }
+/* a description that opens on a GM-only block folds on the same two lines, below its inset */
+body.glcc-on li.chat-message.glcc-msg > .message-content.glcc-clamped:not(.glcc-unclamped) .card-content:has(> .glcc-gm-block:first-child) { max-height: calc(2lh + 1px + var(--glcc-gm-pad)); }
 body.glcc-on li.chat-message.glcc-msg > .message-content > button.glcc-more {
   position: absolute; z-index: 1; right: var(--glcc-pad); top: 15px; display: grid; place-items: center; width: 24px; min-width: 0; height: 24px; min-height: 0; margin: 0; padding: 0;
   border: 0; border-radius: 0; box-shadow: -14px 0 10px -2px var(--glcc-ground); background: var(--glcc-ground); color: var(--glcc-dim); cursor: pointer;

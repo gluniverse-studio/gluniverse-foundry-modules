@@ -560,9 +560,11 @@ export async function onCreate(message) {
   }
 }
 
-export function onUpdate(message) {
+export function onUpdate(message, changes = {}) {
   const applied = ownFlag(message, SUITE_ID, APPLIED_FLAG);
   if (applied?.message) redraw(applied.message);
+  // Conceal or Reveal changes who may read a save, and so what its Target Rows may say of it
+  if (changes && ("whisper" in changes || "blind" in changes)) redrawLinked(message);
 }
 
 export function onDelete(message) {

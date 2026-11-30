@@ -1,0 +1,680 @@
+{
+ "note": "Captured 2026-11-30 from a live PF2e 8.7.2 world (Foundry 14.371): a Breath Weapon action card (DC 30 basic Reflex), three Reflex saves pressed from its inline link, and its damage. The second save is a Success that Confident Evasion raised to a Critical Success (context.unadjustedOutcome beside context.outcome; the adjustment named in the flavor). PC names replaced.",
+ "messages": [
+  {
+   "_id": "mAIRbCOtBYmjPgXG",
+   "author": "6hQDN6hJIBz25d9D",
+   "timestamp": 1796055508775,
+   "style": 0,
+   "speaker": {
+    "scene": "LI8YnzNIPyyQbGZa",
+    "actor": "wGyDSyft6ED1s88h",
+    "token": null,
+    "alias": "Red Dragon (Young)"
+   },
+   "whisper": [],
+   "blind": false,
+   "flavor": "",
+   "content": "<div class=\"pf2e chat-card action-card\" data-actor-id=\"wGyDSyft6ED1s88h\" data-item-id=\"XEGhYyAV5esqnhae\">\n    <header class=\"card-header flexrow\">\n        <img src=\"icons/magic/fire/projectile-fireball-smoke-orange.webp\" alt=\"Breath Weapon\">\n        <h3>Breath Weapon <span class=\"action-glyph\">2</span></h3>\n        <div class=\"tags paizo-style\" data-tooltip-class=\"pf2e\">\n                    <span class=\"tag\" data-trait data-tooltip=\"PF2E.TraitDescriptionArcane\">Arcane</span>\n                    <span class=\"tag\" data-trait data-tooltip=\"PF2E.TraitDescriptionFire\">Fire</span>\n        </div>\n    </header>\n\n        <div class=\"card-content\">\n            <p>The dragon breathes a blast of flame that deals <a class=\"inline-roll roll\" data-formula=\"{6d6[fire]}\" data-base-formula=\"6d6[fire]\" data-damage-roll=\"6d6[fire]\" data-traits=\"arcane,fire\" data-roll-options=\"area-damage\" data-item-id=\"XEGhYyAV5esqnhae\" data-flavor=\"Breath Weapon\"><i class=\"fa-solid fa-dice-d6\" inert></i><span>6d6 fire</span></a> damage in a <a class=\"effect-area\" data-distance=\"40\" data-effect-area data-type=\"cone\" data-traits=\"arcane,fire\" data-item-uuid=\"Actor.wGyDSyft6ED1s88h.Item.XEGhYyAV5esqnhae\"><i class=\"fa-solid fa-circle-quarter fa-flip-horizontal\" inert></i>40-foot cone</a> (<a class=\"inline-check with-repost\" data-pf2-traits=\"arcane,fire\" data-pf2-roll-options=\"area-effect,damaging-effect\" data-pf2-repost-flavor=\"Breath Weapon\" data-pf2-show-dc=\"gm\" data-pf2-label=\"Breath Weapon DC\" data-pf2-check=\"reflex\" data-roller-role=\"target\" data-item-uuid=\"Actor.wGyDSyft6ED1s88h.Item.XEGhYyAV5esqnhae\" data-pf2-dc=\"30\"><i inert class=\"fa-solid fa-person-running\"></i><span class=\"label\"><span data-visibility=\"gm\">DC 30</span> Basic Reflex</span><i class=\"fa-solid fa-comment repost\" data-pf2-repost title=\"Post prompt to chat\"></i></a> save).</p><p>It can't use Breath Weapon again for <a class=\"inline-roll gmroll\" data-mode=\"gm\" data-flavor=\"Recharge Breath Weapon\" data-formula=\"1d4\" data-tooltip aria-label=\"1d4\" data-damage-roll><i class=\"fa-solid fa-dice-d4\" inert></i>1d4 rounds</a>.</p>\n        </div>\n\n</div>",
+   "rolls": [],
+   "flags": {
+    "pf2e": {
+     "origin": {
+      "actor": "Actor.wGyDSyft6ED1s88h",
+      "uuid": "Actor.wGyDSyft6ED1s88h.Item.XEGhYyAV5esqnhae",
+      "type": "action",
+      "rollOptions": [
+       "origin:type:npc",
+       "origin:signature:9ca91d92-4f5f-545f-b10d-f4dd0cb386d3",
+       "origin:creature",
+       "origin:level:7",
+       "origin:mode:living",
+       "origin:size:2",
+       "origin:size:medium",
+       "origin:item:type:action",
+       "origin:item:id:XEGhYyAV5esqnhae",
+       "origin:item:breath-weapon",
+       "origin:item:slug:breath-weapon",
+       "origin:item:trait:arcane",
+       "origin:item:trait:fire",
+       "origin:item:magical",
+       "origin:item:action:type:action",
+       "origin:item:action:cost:2"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "_id": "GupDkFZxShGsF2om",
+   "author": "6hQDN6hJIBz25d9D",
+   "timestamp": 1796055510443,
+   "style": 0,
+   "speaker": {
+    "scene": "LI8YnzNIPyyQbGZa",
+    "token": "D5ZapaJNMQOS0fG8",
+    "actor": "VPxEmHBT1hWjDSoD",
+    "alias": "Kyra"
+   },
+   "whisper": [],
+   "blind": false,
+   "flavor": "<h4 class=\"action\"><strong>Reflex Saving Throw</strong></h4><div class=\"target-dc-result\" data-tooltip-class=\"pf2e\" data-tooltip-direction=\"UP\">\n    <div class=\"target-dc\"><span data-whose=\"opposer\">Origin: Red Dragon (Young)</span> <span data-visibility=\"gm\" data-whose=\"opposer\">(Breath Weapon DC 30)</span></div>\n    <div class=\"result degree-of-success\">Result: <span class=\"failure\">Failure</span> <span data-visibility=\"gm\" data-whose=\"opposer\">by -7</span></div>\n</div><hr><div class=\"tags modifiers\"><span class=\"tag tag_transparent\" data-slug=\"dex\">Dexterity +4</span><span class=\"tag tag_transparent\" data-slug=\"proficiency\">Master +13</span></div>",
+   "content": "23",
+   "rolls": [
+    "{\"class\":\"CheckRoll\",\"options\":{\"type\":\"saving-throw\",\"action\":null,\"dice\":\"1d20\",\"domains\":[\"reflex\",\"dex-based\",\"saving-throw\",\"all\",\"check\",\"reflex-check\"],\"isReroll\":false,\"totalModifier\":17,\"damaging\":false,\"rollerId\":\"6hQDN6hJIBz25d9D\",\"showBreakdown\":true,\"degreeOfSuccess\":1},\"dice\":[],\"formula\":\"1d20 + 17\",\"terms\":[{\"class\":\"Die\",\"options\":{\"flavor\":null},\"evaluated\":true,\"number\":1,\"faces\":20,\"modifiers\":[],\"results\":[{\"result\":6,\"active\":true}]},{\"class\":\"OperatorTerm\",\"options\":{},\"evaluated\":true,\"operator\":\"+\"},{\"class\":\"NumericTerm\",\"options\":{\"flavor\":null},\"evaluated\":true,\"number\":17}],\"total\":23,\"evaluated\":true}"
+   ],
+   "flags": {
+    "pf2e": {
+     "context": {
+      "actor": "VPxEmHBT1hWjDSoD",
+      "token": "D5ZapaJNMQOS0fG8",
+      "origin": {
+       "actor": "Actor.wGyDSyft6ED1s88h"
+      },
+      "target": {
+       "actor": "Actor.VPxEmHBT1hWjDSoD",
+       "token": "Scene.LI8YnzNIPyyQbGZa.Token.D5ZapaJNMQOS0fG8"
+      },
+      "type": "saving-throw",
+      "identifier": null,
+      "domains": [
+       "reflex",
+       "dex-based",
+       "saving-throw",
+       "all",
+       "check",
+       "reflex-check"
+      ],
+      "dc": {
+       "label": "Breath Weapon DC",
+       "value": 30
+      },
+      "notes": [],
+      "options": [
+       "arcane",
+       "area-effect",
+       "fire",
+       "item:trait:arcane",
+       "item:trait:fire",
+       "item:type:action"
+      ],
+      "messageMode": "public",
+      "skipDialog": true,
+      "rollTwice": false,
+      "substitutions": [],
+      "dosAdjustments": {
+       "success": {
+        "label": "Reflex Mastery",
+        "amount": 1
+       }
+      },
+      "traits": [],
+      "title": "Reflex Saving Throw",
+      "createMessage": true,
+      "outcome": "failure",
+      "unadjustedOutcome": "failure",
+      "contextualOptions": {
+       "postRoll": [
+        "check:total:23",
+        "check:total:natural:6",
+        "check:roll:total:natural:6",
+        "check:total:delta:-7",
+        "check:outcome:unadjusted:failure"
+       ]
+      },
+      "isReroll": false
+     },
+     "modifierName": "reflex",
+     "modifiers": [
+      {
+       "slug": "dex",
+       "label": "Dexterity",
+       "domains": [
+        "reflex",
+        "dex-based",
+        "saving-throw",
+        "all"
+       ],
+       "modifier": 4,
+       "type": "ability",
+       "ability": "dex",
+       "adjustments": [],
+       "force": false,
+       "enabled": true,
+       "ignored": false,
+       "source": null,
+       "custom": false,
+       "damageType": null,
+       "damageCategory": null,
+       "critical": null,
+       "tags": [],
+       "hideIfDisabled": false,
+       "kind": "modifier",
+       "predicate": []
+      },
+      {
+       "slug": "proficiency",
+       "label": "Master",
+       "domains": [
+        "reflex",
+        "dex-based",
+        "saving-throw",
+        "all"
+       ],
+       "modifier": 13,
+       "type": "proficiency",
+       "ability": null,
+       "adjustments": [],
+       "force": false,
+       "enabled": true,
+       "ignored": false,
+       "source": null,
+       "custom": false,
+       "damageType": null,
+       "damageCategory": null,
+       "critical": null,
+       "tags": [],
+       "hideIfDisabled": false,
+       "kind": "bonus",
+       "predicate": []
+      }
+     ],
+     "origin": {
+      "actor": "Actor.wGyDSyft6ED1s88h",
+      "uuid": "Actor.wGyDSyft6ED1s88h.Item.XEGhYyAV5esqnhae",
+      "type": "action",
+      "rollOptions": [
+       "origin:type:npc",
+       "origin:signature:9ca91d92-4f5f-545f-b10d-f4dd0cb386d3",
+       "origin:creature",
+       "origin:level:7",
+       "origin:mode:living",
+       "origin:size:2",
+       "origin:size:medium",
+       "origin:item:type:action",
+       "origin:item:id:XEGhYyAV5esqnhae",
+       "origin:item:breath-weapon",
+       "origin:item:slug:breath-weapon",
+       "origin:item:trait:arcane",
+       "origin:item:trait:fire",
+       "origin:item:magical",
+       "origin:item:action:type:action",
+       "origin:item:action:cost:2"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "_id": "gVonTl5qFvwedqcz",
+   "author": "6hQDN6hJIBz25d9D",
+   "timestamp": 1796055510445,
+   "style": 0,
+   "speaker": {
+    "scene": "LI8YnzNIPyyQbGZa",
+    "token": "04onoFSk3X8ELZMs",
+    "actor": "7bpXi7pibwzwa6oo",
+    "alias": "Merisiel"
+   },
+   "whisper": [],
+   "blind": false,
+   "flavor": "<h4 class=\"action\"><strong>Reflex Saving Throw</strong></h4><div class=\"target-dc-result\" data-tooltip-class=\"pf2e\" data-tooltip-direction=\"UP\">\n    <div class=\"target-dc\"><span data-whose=\"opposer\">Origin: Red Dragon (Young)</span> <span data-visibility=\"gm\" data-whose=\"opposer\">(Breath Weapon DC 30)</span></div>\n    <div class=\"result degree-of-success\">Result: <span class=\"unadjusted\">Success</span> <span class=\"criticalSuccess adjusted\" data-tooltip=\"Confident Evasion\">Critical Success</span> <span data-visibility=\"gm\" data-whose=\"opposer\">by +5</span></div>\n</div><hr><div class=\"tags modifiers\"><span class=\"tag tag_transparent\" data-slug=\"dex\">Dexterity +4</span><span class=\"tag tag_transparent\" data-slug=\"proficiency\">Master +13</span></div>",
+   "content": "35",
+   "rolls": [
+    "{\"class\":\"CheckRoll\",\"options\":{\"type\":\"saving-throw\",\"action\":null,\"dice\":\"1d20\",\"domains\":[\"reflex\",\"dex-based\",\"saving-throw\",\"all\",\"check\",\"reflex-check\"],\"isReroll\":false,\"totalModifier\":17,\"damaging\":false,\"rollerId\":\"6hQDN6hJIBz25d9D\",\"showBreakdown\":true,\"degreeOfSuccess\":3},\"dice\":[],\"formula\":\"1d20 + 17\",\"terms\":[{\"class\":\"Die\",\"options\":{\"flavor\":null},\"evaluated\":true,\"number\":1,\"faces\":20,\"modifiers\":[],\"results\":[{\"result\":18,\"active\":true}]},{\"class\":\"OperatorTerm\",\"options\":{},\"evaluated\":true,\"operator\":\"+\"},{\"class\":\"NumericTerm\",\"options\":{\"flavor\":null},\"evaluated\":true,\"number\":17}],\"total\":35,\"evaluated\":true}"
+   ],
+   "flags": {
+    "pf2e": {
+     "context": {
+      "actor": "7bpXi7pibwzwa6oo",
+      "token": "04onoFSk3X8ELZMs",
+      "origin": {
+       "actor": "Actor.wGyDSyft6ED1s88h"
+      },
+      "target": {
+       "actor": "Actor.7bpXi7pibwzwa6oo",
+       "token": "Scene.LI8YnzNIPyyQbGZa.Token.04onoFSk3X8ELZMs"
+      },
+      "type": "saving-throw",
+      "identifier": null,
+      "domains": [
+       "reflex",
+       "dex-based",
+       "saving-throw",
+       "all",
+       "check",
+       "reflex-check"
+      ],
+      "dc": {
+       "label": "Breath Weapon DC",
+       "value": 30
+      },
+      "notes": [],
+      "options": [
+       "arcane",
+       "area-effect",
+       "fire",
+       "item:trait:arcane",
+       "item:trait:fire",
+       "item:type:action"
+      ],
+      "messageMode": "public",
+      "skipDialog": true,
+      "rollTwice": false,
+      "substitutions": [],
+      "dosAdjustments": {
+       "success": {
+        "label": "Confident Evasion",
+        "amount": 1
+       }
+      },
+      "traits": [],
+      "title": "Reflex Saving Throw",
+      "createMessage": true,
+      "outcome": "criticalSuccess",
+      "unadjustedOutcome": "success",
+      "contextualOptions": {
+       "postRoll": [
+        "check:total:35",
+        "check:total:natural:18",
+        "check:roll:total:natural:18",
+        "check:total:delta:5",
+        "check:outcome:unadjusted:success"
+       ]
+      },
+      "isReroll": false
+     },
+     "modifierName": "reflex",
+     "modifiers": [
+      {
+       "slug": "dex",
+       "label": "Dexterity",
+       "domains": [
+        "reflex",
+        "dex-based",
+        "saving-throw",
+        "all"
+       ],
+       "modifier": 4,
+       "type": "ability",
+       "ability": "dex",
+       "adjustments": [],
+       "force": false,
+       "enabled": true,
+       "ignored": false,
+       "source": null,
+       "custom": false,
+       "damageType": null,
+       "damageCategory": null,
+       "critical": null,
+       "tags": [],
+       "hideIfDisabled": false,
+       "kind": "modifier",
+       "predicate": []
+      },
+      {
+       "slug": "proficiency",
+       "label": "Master",
+       "domains": [
+        "reflex",
+        "dex-based",
+        "saving-throw",
+        "all"
+       ],
+       "modifier": 13,
+       "type": "proficiency",
+       "ability": null,
+       "adjustments": [],
+       "force": false,
+       "enabled": true,
+       "ignored": false,
+       "source": null,
+       "custom": false,
+       "damageType": null,
+       "damageCategory": null,
+       "critical": null,
+       "tags": [],
+       "hideIfDisabled": false,
+       "kind": "bonus",
+       "predicate": []
+      },
+      {
+       "slug": "charmed-life",
+       "label": "Charmed Life",
+       "domains": [
+        "reflex",
+        "dex-based",
+        "saving-throw",
+        "all"
+       ],
+       "modifier": 2,
+       "type": "circumstance",
+       "ability": null,
+       "adjustments": [],
+       "force": false,
+       "enabled": false,
+       "ignored": true,
+       "source": "Actor.7bpXi7pibwzwa6oo.Item.3eNdUbhac7SBM9tf",
+       "custom": false,
+       "damageType": null,
+       "damageCategory": null,
+       "critical": null,
+       "tags": [],
+       "hideIfDisabled": false,
+       "kind": "bonus",
+       "predicate": [
+        "charmed-life"
+       ]
+      }
+     ],
+     "origin": {
+      "actor": "Actor.wGyDSyft6ED1s88h",
+      "uuid": "Actor.wGyDSyft6ED1s88h.Item.XEGhYyAV5esqnhae",
+      "type": "action",
+      "rollOptions": [
+       "origin:type:npc",
+       "origin:signature:9ca91d92-4f5f-545f-b10d-f4dd0cb386d3",
+       "origin:creature",
+       "origin:level:7",
+       "origin:mode:living",
+       "origin:size:2",
+       "origin:size:medium",
+       "origin:item:type:action",
+       "origin:item:id:XEGhYyAV5esqnhae",
+       "origin:item:breath-weapon",
+       "origin:item:slug:breath-weapon",
+       "origin:item:trait:arcane",
+       "origin:item:trait:fire",
+       "origin:item:magical",
+       "origin:item:action:type:action",
+       "origin:item:action:cost:2"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "_id": "hEb5fgwunuQXy1LF",
+   "author": "6hQDN6hJIBz25d9D",
+   "timestamp": 1796055510447,
+   "style": 0,
+   "speaker": {
+    "scene": "LI8YnzNIPyyQbGZa",
+    "token": "KNoeOU5qgDvjJ1iy",
+    "actor": "zueTgSgLA6JMIWly",
+    "alias": "Amiri"
+   },
+   "whisper": [],
+   "blind": false,
+   "flavor": "<h4 class=\"action\"><strong>Reflex Saving Throw</strong></h4><div class=\"target-dc-result\" data-tooltip-class=\"pf2e\" data-tooltip-direction=\"UP\">\n    <div class=\"target-dc\"><span data-whose=\"opposer\">Origin: Red Dragon (Young)</span> <span data-visibility=\"gm\" data-whose=\"opposer\">(Breath Weapon DC 30)</span></div>\n    <div class=\"result degree-of-success\">Result: <span class=\"criticalFailure\">Critical Failure</span> <span data-visibility=\"gm\" data-whose=\"opposer\">by -17</span></div>\n</div><hr><div class=\"tags modifiers\"><span class=\"tag tag_transparent\" data-slug=\"dex\">Dexterity +1</span><span class=\"tag tag_transparent\" data-slug=\"proficiency\">Trained +9</span></div>",
+   "content": "13",
+   "rolls": [
+    "{\"class\":\"CheckRoll\",\"options\":{\"type\":\"saving-throw\",\"action\":null,\"dice\":\"1d20\",\"domains\":[\"reflex\",\"dex-based\",\"saving-throw\",\"all\",\"check\",\"reflex-check\"],\"isReroll\":false,\"totalModifier\":10,\"damaging\":false,\"rollerId\":\"6hQDN6hJIBz25d9D\",\"showBreakdown\":true,\"degreeOfSuccess\":0},\"dice\":[],\"formula\":\"1d20 + 10\",\"terms\":[{\"class\":\"Die\",\"options\":{\"flavor\":null},\"evaluated\":true,\"number\":1,\"faces\":20,\"modifiers\":[],\"results\":[{\"result\":3,\"active\":true}]},{\"class\":\"OperatorTerm\",\"options\":{},\"evaluated\":true,\"operator\":\"+\"},{\"class\":\"NumericTerm\",\"options\":{\"flavor\":null},\"evaluated\":true,\"number\":10}],\"total\":13,\"evaluated\":true}"
+   ],
+   "flags": {
+    "pf2e": {
+     "context": {
+      "actor": "zueTgSgLA6JMIWly",
+      "token": "KNoeOU5qgDvjJ1iy",
+      "origin": {
+       "actor": "Actor.wGyDSyft6ED1s88h"
+      },
+      "target": {
+       "actor": "Actor.zueTgSgLA6JMIWly",
+       "token": "Scene.LI8YnzNIPyyQbGZa.Token.KNoeOU5qgDvjJ1iy"
+      },
+      "type": "saving-throw",
+      "identifier": null,
+      "domains": [
+       "reflex",
+       "dex-based",
+       "saving-throw",
+       "all",
+       "check",
+       "reflex-check"
+      ],
+      "dc": {
+       "label": "Breath Weapon DC",
+       "value": 30
+      },
+      "notes": [],
+      "options": [
+       "arcane",
+       "area-effect",
+       "fire",
+       "item:trait:arcane",
+       "item:trait:fire",
+       "item:type:action"
+      ],
+      "messageMode": "public",
+      "skipDialog": true,
+      "rollTwice": false,
+      "substitutions": [],
+      "dosAdjustments": {},
+      "traits": [],
+      "title": "Reflex Saving Throw",
+      "createMessage": true,
+      "outcome": "criticalFailure",
+      "unadjustedOutcome": "criticalFailure",
+      "contextualOptions": {
+       "postRoll": [
+        "check:total:13",
+        "check:total:natural:3",
+        "check:roll:total:natural:3",
+        "check:total:delta:-17",
+        "check:outcome:unadjusted:critical-failure"
+       ]
+      },
+      "isReroll": false
+     },
+     "modifierName": "reflex",
+     "modifiers": [
+      {
+       "slug": "dex",
+       "label": "Dexterity",
+       "domains": [
+        "reflex",
+        "dex-based",
+        "saving-throw",
+        "all"
+       ],
+       "modifier": 1,
+       "type": "ability",
+       "ability": "dex",
+       "adjustments": [],
+       "force": false,
+       "enabled": true,
+       "ignored": false,
+       "source": null,
+       "custom": false,
+       "damageType": null,
+       "damageCategory": null,
+       "critical": null,
+       "tags": [],
+       "hideIfDisabled": false,
+       "kind": "modifier",
+       "predicate": []
+      },
+      {
+       "slug": "proficiency",
+       "label": "Trained",
+       "domains": [
+        "reflex",
+        "dex-based",
+        "saving-throw",
+        "all"
+       ],
+       "modifier": 9,
+       "type": "proficiency",
+       "ability": null,
+       "adjustments": [],
+       "force": false,
+       "enabled": true,
+       "ignored": false,
+       "source": null,
+       "custom": false,
+       "damageType": null,
+       "damageCategory": null,
+       "critical": null,
+       "tags": [],
+       "hideIfDisabled": false,
+       "kind": "bonus",
+       "predicate": []
+      },
+      {
+       "slug": "warding-tattoo",
+       "label": "Warding Tattoo",
+       "domains": [
+        "reflex",
+        "dex-based",
+        "saving-throw",
+        "all"
+       ],
+       "modifier": 1,
+       "type": "status",
+       "ability": null,
+       "adjustments": [],
+       "force": false,
+       "enabled": false,
+       "ignored": true,
+       "source": "Actor.zueTgSgLA6JMIWly.Item.uhui0OhGrxXDkXho",
+       "custom": false,
+       "damageType": null,
+       "damageCategory": null,
+       "critical": null,
+       "tags": [],
+       "hideIfDisabled": false,
+       "kind": "bonus",
+       "predicate": [
+        "warding-tattoo"
+       ]
+      }
+     ],
+     "origin": {
+      "actor": "Actor.wGyDSyft6ED1s88h",
+      "uuid": "Actor.wGyDSyft6ED1s88h.Item.XEGhYyAV5esqnhae",
+      "type": "action",
+      "rollOptions": [
+       "origin:type:npc",
+       "origin:signature:9ca91d92-4f5f-545f-b10d-f4dd0cb386d3",
+       "origin:creature",
+       "origin:level:7",
+       "origin:mode:living",
+       "origin:size:2",
+       "origin:size:medium",
+       "origin:item:type:action",
+       "origin:item:id:XEGhYyAV5esqnhae",
+       "origin:item:breath-weapon",
+       "origin:item:slug:breath-weapon",
+       "origin:item:trait:arcane",
+       "origin:item:trait:fire",
+       "origin:item:magical",
+       "origin:item:action:type:action",
+       "origin:item:action:cost:2"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "_id": "BdbdJZtjz3ORXPks",
+   "author": "6hQDN6hJIBz25d9D",
+   "timestamp": 1796055514306,
+   "style": 0,
+   "speaker": {
+    "scene": "LI8YnzNIPyyQbGZa",
+    "actor": "wGyDSyft6ED1s88h",
+    "token": null,
+    "alias": "Red Dragon (Young)"
+   },
+   "whisper": [],
+   "blind": false,
+   "flavor": "<h4 class=\"action\">\n    <strong>Breath Weapon</strong>\n    <span class=\"action-glyph\">2</span>\n        <span class=\"subtitle degree-of-success\">\n            (<span>Damage Roll</span>)\n        </span>\n</h4>\n<div class=\"tags\" data-tooltip-class=\"pf2e\"><span class=\"tag\" data-tooltip=\"PF2E.TraitDescriptionArcane\" data-trait=\"arcane\">Arcane</span><span class=\"tag\" data-tooltip=\"PF2E.TraitDescriptionFire\" data-trait=\"fire\">Fire</span></div>\n<hr><div class=\"tags modifiers\"><span class=\"tag tag_transparent\" data-visibility=\"gm\">6d6 Fire</span></div>",
+   "content": "21",
+   "rolls": [
+    "{\"class\":\"DamageRoll\",\"options\":{\"showBreakdown\":false},\"dice\":[],\"formula\":\"{6d6[fire]}\",\"terms\":[{\"class\":\"InstancePool\",\"options\":{},\"evaluated\":true,\"terms\":[\"6d6[fire]\"],\"modifiers\":[],\"rolls\":[{\"class\":\"DamageInstance\",\"options\":{\"flavor\":\"fire\"},\"dice\":[],\"formula\":\"6d6[fire]\",\"terms\":[{\"class\":\"Die\",\"options\":{\"flavor\":\"fire\"},\"evaluated\":true,\"number\":6,\"faces\":6,\"modifiers\":[],\"results\":[{\"result\":1,\"active\":true},{\"result\":5,\"active\":true},{\"result\":1,\"active\":true},{\"result\":6,\"active\":true},{\"result\":6,\"active\":true},{\"result\":2,\"active\":true}]}],\"total\":21,\"evaluated\":true}],\"results\":[{\"result\":21,\"active\":true}]}],\"total\":21,\"evaluated\":true}"
+   ],
+   "flags": {
+    "pf2e": {
+     "context": {
+      "type": "damage-roll",
+      "sourceType": "save",
+      "actor": "wGyDSyft6ED1s88h",
+      "token": null,
+      "target": null,
+      "domains": [
+       "damage",
+       "inline-damage",
+       "XEGhYyAV5esqnhae-inline-damage",
+       "breath-weapon-inline-damage"
+      ],
+      "options": [
+       "arcane",
+       "area-damage",
+       "fire",
+       "item:trait:arcane",
+       "item:trait:fire",
+       "item:type:action"
+      ],
+      "contextualOptions": {},
+      "notes": [],
+      "secret": false,
+      "messageMode": "public",
+      "traits": [
+       "arcane",
+       "fire"
+      ],
+      "skipDialog": true,
+      "outcome": null,
+      "unadjustedOutcome": null
+     },
+     "target": null,
+     "modifiers": [],
+     "dice": [],
+     "origin": {
+      "actor": "Actor.wGyDSyft6ED1s88h",
+      "uuid": "Actor.wGyDSyft6ED1s88h.Item.XEGhYyAV5esqnhae",
+      "type": "action",
+      "rollOptions": [
+       "origin:type:npc",
+       "origin:signature:9ca91d92-4f5f-545f-b10d-f4dd0cb386d3",
+       "origin:creature",
+       "origin:level:7",
+       "origin:mode:living",
+       "origin:size:2",
+       "origin:size:medium",
+       "origin:item:type:action",
+       "origin:item:id:XEGhYyAV5esqnhae",
+       "origin:item:breath-weapon",
+       "origin:item:slug:breath-weapon",
+       "origin:item:trait:arcane",
+       "origin:item:trait:fire",
+       "origin:item:magical",
+       "origin:item:action:type:action",
+       "origin:item:action:cost:2"
+      ]
+     },
+     "strike": null
+    },
+    "gluniverse-foundry-modules": {
+     "cc": {
+      "targets": [
+       {
+        "token": "Scene.LI8YnzNIPyyQbGZa.Token.D5ZapaJNMQOS0fG8",
+        "actor": "Actor.VPxEmHBT1hWjDSoD"
+       },
+       {
+        "token": "Scene.LI8YnzNIPyyQbGZa.Token.04onoFSk3X8ELZMs",
+        "actor": "Actor.7bpXi7pibwzwa6oo"
+       },
+       {
+        "token": "Scene.LI8YnzNIPyyQbGZa.Token.KNoeOU5qgDvjJ1iy",
+        "actor": "Actor.zueTgSgLA6JMIWly"
+       }
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

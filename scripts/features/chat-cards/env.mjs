@@ -17,6 +17,7 @@ import { iwrHint } from "./iwr.mjs";
 import { toolbeltSaves } from "./toolbelt.mjs";
 import { saveSpecOf } from "./groups.mjs";
 import { TOOLBELT_ID } from "./merge.mjs";
+import { saveFacts } from "./read.mjs";
 import { Suite } from "../../core/registry.mjs";
 import { get as dexSetting, knownSections, partyMode } from "../pf2e-creaturedex/store.mjs";
 import { dexKey } from "../pf2e-creaturedex/identity.mjs";
@@ -219,8 +220,17 @@ export function targetsFor(message, viewer, { linked = null, applied = {}, toolb
     const tbSave = toolbelt?.saves?.[tokenDoc.id] ?? null;
     if (save) {
       const msg = game.messages?.get(save.message);
-      const roll = msg?.rolls?.[0];
-      row.save = { outcome: save.outcome, total: Number.isFinite(roll?.total) ? roll.total : null };
+      // the summary's outcome (the latest reroll's), and what moved it from the message, but only from
+      // a save this viewer may read as it is: the truth, or a public save, their own, or one whispered
+      // to them as a player. A GM roll whispers to every GM, the stream login too, so being one of its
+      // GMs is not enough, and a blind roll never is.
+      // The truth reads it only where Foundry shows it to them too: a player's Self Roll is not theirs.
+      const whisper = Array.isArray(msg?.whisper) ? msg.whisper : [];
+      const asGM = !!game.users?.get(viewer.id)?.isGM; // viewer.isGM is false for the stream login
+      const reads = !whisper.length || msg?.author?.id === viewer.id || (whisper.includes(viewer.id) && (viewer.truth || !asGM));
+      const open = !!msg && reads && (!msg.blind || viewer.truth);
+      row.save = open ? { ...saveFacts(msg), outcome: save.outcome }
+        : { outcome: save.outcome, total: Number.isFinite(msg?.rolls?.[0]?.total) ? msg.rolls[0].total : null };
     } else if (tbSave) {
       // a save Toolbelt rolled privately is the GM's and its owner's; anyone else sees only that it was rolled
       const open = !tbSave.private || viewer.truth || !!tokenDoc.actor?.isOwner;
