@@ -223,7 +223,11 @@ round" action) is read full while the character is not a combatant of a
 started encounter, and a use the HUD makes there spends nothing: the use runs
 inside `useHeld`, and `installFrequencyHold` takes the drop PF2e writes out
 of that update on `preUpdateItem`, so a use out of a fight never leaves it
-spent for the next one. A value typed into the sheet's uses field is kept. In an encounter PF2e counts and refills it as ever. Longer
+spent for the next one. A value typed into the sheet's uses field is kept.
+When an encounter starts, the active GM refills every combatant's turn and
+round frequencies (`refillUpdates`; the start rides the first update's
+options from `preUpdateCombat`), so a use spent from the sheet, a macro or
+the last fight is back for round 1, a reaction before the first turn included. In an encounter PF2e counts and refills it as ever. Longer
 frequencies (a minute, an hour, a day) are real out of combat and are never
 touched. `tests/pf2e-frequency.test.mjs` pins it.
 
