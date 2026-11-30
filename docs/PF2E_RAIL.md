@@ -699,7 +699,7 @@ beats from the model difference, like every rail moment. Each beat adds
 `is-<beat>` to the gauge (`drive.mjs` `kitBeat`) and plays its sounds
 (`kitCues`: `assets/pf2e-rail/kits/<beat>.wav`, or the step it is aliased to in
 `KIT_ALIAS`, and a beat's steps, such as the reload's `settle`) locally at the client setting `ph.kitVolume`, mixed by
-`KIT_LEVELS`. The sounds were made with earshot (CREDITS.md).
+`KIT_LEVELS`. The sounds were made with earshot (CREDITS.md). **The kits are silent for now**: `KIT_SFX` in `kits/act.mjs` is false, so `playKitSound` returns at once; the cues, the WAVs and the volume setting stay, and setting it true brings every sound back.
 
 `node tools/pf2e-kits-check.mjs` drives the readers with fake characters
 and pins the presses, the keys, the beats, the sounds and the skin. To see
