@@ -12,6 +12,7 @@
 
 import { FLAGS, ownFlag } from "./constants.mjs";
 import { SUITE_ID } from "../../core/const.mjs";
+import { sourcesOf } from "./merge.mjs";
 
 /** Out of combat, two lines from one speaker this close together still read as one beat. */
 export const GROUP_WINDOW_MS = 120000;
@@ -29,12 +30,15 @@ export function summarize(message, { takeover = false } = {}) {
   const pf2e = message?.flags?.pf2e ?? {};
   const ctx = pf2e.context ?? {};
   const turn = ownFlag(message, SUITE_ID, FLAGS.turn) ?? null;
+  // a merged damage roll (ours or PF2e Toolbelt's, which stores no type) answers every source's Strike
+  const sources = sourcesOf(message);
   return {
     id: message?._id ?? message?.id ?? null,
     speaker: speakerKey(message),
     at: Number(message?.timestamp) || 0,
-    type: ctx.type ?? null,
+    type: ctx.type ?? (sources ? "damage-roll" : null),
     origin: pf2e.origin?.uuid ?? null,
+    origins: sources ? [...new Set(sources.map((x) => x.origin).filter(Boolean))] : [],
     sourceType: ctx.sourceType ?? null,
     outcome: ctx.outcome ?? null,
     saver: ctx.type === "saving-throw" ? (ctx.target?.actor ?? ctx.actor ?? null) : null,

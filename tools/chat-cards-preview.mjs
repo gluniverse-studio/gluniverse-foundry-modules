@@ -16,6 +16,7 @@
  *   compact=1             compact density
  *   pending=1             every dice card waits for its dice, and lands after `land` ms (default 1500)
  *   only=<id,id>          just these messages
+ *   merged=1              Valeros's two damage rolls merged (merge.mjs, on the captured rolls), as Merge leaves them
  *
  * Paizo's art is never copied into the repo: `.preview/systems/pf2e` is a link to the installed system.
  */
@@ -92,7 +93,7 @@ ${foundryCss}${pf2eCss}${sheets}
 <div class="pv-bar">
   <b>Chat Cards</b>
   <a href="?as=gm">GM</a><a href="?as=player">player</a><a href="?as=stream">stream</a>
-  <a href="?w=400">400px</a><a href="?compact=1">compact</a><a href="?pending=1">beat</a>
+  <a href="?w=400">400px</a><a href="?compact=1">compact</a><a href="?pending=1">beat</a><a href="?merged=1">merged</a>
 </div>
 <pre class="pv-err" id="err"></pre>
 <section id="chat" class="sidebar-tab chat-sidebar"><ol class="chat-log"></ol></section>
@@ -105,34 +106,54 @@ if (q.get("compact") === "1") document.body.classList.add("glcc-compact");
 document.body.classList.add("glcc-on");
 const t = (k, d) => { let s = LANG[k] ?? k; if (d) s = s.replace(/\\{(\\w+)\\}/g, (_, n) => (n in d ? String(d[n]) : "{" + n + "}")); return s; };
 try {
-  const [{ readCard }, { renderCard }, { mountCard }, { summarize, turnGroups, areaLinks }, { MATERIAL_COLORS, DAMAGE_ONLY_COLORS }, env] = await Promise.all([
+  const [{ readCard }, { renderCard }, { mountCard }, { summarize, turnGroups, areaLinks }, { MATERIAL_COLORS, DAMAGE_ONLY_COLORS }, env, merge] = await Promise.all([
     import("${rel}/scripts/features/chat-cards/read.mjs"),
     import("${rel}/scripts/features/chat-cards/render.mjs"),
     import("${rel}/scripts/features/chat-cards/takeover.mjs"),
     import("${rel}/scripts/features/chat-cards/groups.mjs"),
     import("${rel}/scripts/features/pf2e-aoe/render/look.mjs"),
-    import("${rel}/tools/chat-cards-preview-env.mjs")
+    import("${rel}/tools/chat-cards-preview-env.mjs"),
+    import("${rel}/scripts/features/chat-cards/merge.mjs")
   ]);
   const file = AS === "player" ? "player" : "gm";
   const data = await (await fetch("${rel}/tools/fixtures/chat-cards/pf2e-8.7.2-" + file + ".json")).json();
   const only = q.get("only")?.split(",");
-  const messages = data.messages.filter((m) => (m.raw.content || m.raw.rolls.length) && m.raw.speaker?.alias !== "Foundry Virtual Tabletop")
+  let messages = data.messages.filter((m) => (m.raw.content || m.raw.rolls.length) && m.raw.speaker?.alias !== "Foundry Virtual Tabletop")
     .filter((m) => !only || only.includes(m.id));
+  // Merge, as the host does it: one message from Valeros's two damage rolls, in the newer one's place
+  if (q.get("merged") === "1") {
+    const [a, b] = ["wYoHSHG4Ud8B2Lb3", "glmXjYt7eI7oFLXb"].map((id) => messages.find((m) => m.id === id));
+    if (a && b) {
+      const made = merge.mergedMessageData(a.raw, b.raw, { names: ["+1 Striking Longsword", "+1 Striking Longsword"], label: "Damage Roll",
+        outcomeLabel: (k) => t("GLCC.degree.attack." + k) });
+      const id = "mergedPreview0001";
+      const raw = { ...made, _id: id, author: b.raw.author, timestamp: b.raw.timestamp, rolls: made.rolls.map((r) => JSON.stringify(r)) };
+      const m = { id, raw, html: b.html.replaceAll(b.id, id) };
+      messages = messages.filter((x) => x !== a).map((x) => (x === b ? m : x));
+    }
+  }
   const colors = { ...MATERIAL_COLORS, ...DAMAGE_ONLY_COLORS };
   const sums = messages.map((m) => summarize(m.raw));
   const links = areaLinks(sums);
   const groups = turnGroups(sums);
   const ol = document.querySelector("#chat .chat-log");
   const pending = q.get("pending") === "1";
+  const log = messages.map((m) => m.raw);
   for (const m of messages) {
     const holder = document.createElement("div");
     holder.innerHTML = m.html;
     const li = holder.firstElementChild;
     ol.append(li);
     const e = env.envFor(m, { as: AS, messages, links, sums });
+    // the host's merge offer and Split, on the fixtures: the GM, or the author of every message involved
+    const may = (raw) => AS === "gm" || (AS === "player" && raw.author !== "8UB9mKQki6GwgMyL");
+    const partner = may(m.raw) && !merge.sourcesOf(m.raw) ? merge.mergeOffer(log, m.id, groups) : null;
+    const older = partner ? messages.find((x) => x.id === partner) : null;
+    if (older && may(older.raw)) e.merge = { name: env.envFor(older, { as: AS, messages, links, sums }).item?.name ?? "", total: JSON.parse(older.raw.rolls[0]).total };
+    e.canSplit = may(m.raw);
     const card = readCard(m.raw, e);
-    const markup = renderCard(card, { t, compact: q.get("compact") === "1", colors, state: { pending: pending && m.raw.rolls.length > 0 }, tally: !!e.tally });
-    mountCard(li, markup, card, { pending: pending && m.raw.rolls.length > 0, spent: env.spent(m, sums) });
+    const markup = renderCard(card, { t, colors, state: { pending: pending && m.raw.rolls.length > 0 }, tally: !!e.tally, said: env.said(m, sums, groups) });
+    mountCard(li, markup, card, { pending: pending && m.raw.rolls.length > 0, spent: env.spent(m, sums), t });
     const g = groups[m.id];
     li.classList.toggle("glcc-cont", !!g && !g.head);
     li.classList.toggle("glcc-tail-no", !!g && !g.tail);

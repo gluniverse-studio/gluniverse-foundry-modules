@@ -10,6 +10,11 @@
  *
  * Two things are written at creation, both flags on the creating user's own message: the targets
  * they had (`cc.targets`; PF2e keeps one) and the encounter turn (`cc.turn`, for Turn Groups).
+ *
+ * Merge and Split (merge.mjs) are the only writes to the log itself: Merge creates one message from
+ * two damage rolls and deletes them; Split recreates the sources a merge kept and deletes it. Both
+ * are offered only to the GM or the author of every message they touch, and Merge's test is run
+ * again at the press.
  */
 
 import { SUITE_ID, log, warn } from "../../core/const.mjs";
@@ -24,6 +29,7 @@ import { density, targetRowsOn } from "./settings.mjs";
 import { itemOf, rpModeFor, speakerOf, targetsFor, usersOf, viewerOf } from "./env.mjs";
 import { APPLIED_FLAG, appliedFor, applyToToken, isFoldedApply, tagApplied, undoApplied } from "./apply.mjs";
 import { mountCard } from "./takeover.mjs";
+import { mergeOffer, mergedMessageData, sourcesOf, splitData } from "./merge.mjs";
 
 const COLORS = Object.freeze({ ...MATERIAL_COLORS, ...DAMAGE_ONLY_COLORS });
 
@@ -58,21 +64,55 @@ export function onPreCreate(doc, data, options, userId) {
   if (userId !== game.user?.id) return;
   const type = data?.flags?.pf2e?.context?.type ?? doc?.flags?.pf2e?.context?.type ?? null;
   const update = {};
-  if (RECORDED.has(type)) {
+  const carried = (key) => ownFlag(data, SUITE_ID, key) != null;
+  if (RECORDED.has(type) && !carried(FLAGS.targets)) {
     const targets = [...(game.user.targets ?? [])].map((tok) => ({ token: tok.document?.uuid, actor: tok.actor?.uuid ?? null })).filter((x) => x.token);
     if (targets.length) update[`flags.${SUITE_ID}.${FLAGS.targets}`] = targets;
   }
   const combat = game.combat;
-  if (combat?.started) update[`flags.${SUITE_ID}.${FLAGS.turn}`] = { combat: combat.id, round: combat.round, turn: combat.turn };
+  if (combat?.started && !carried(FLAGS.turn)) update[`flags.${SUITE_ID}.${FLAGS.turn}`] = { combat: combat.id, round: combat.round, turn: combat.turn };
   if (Object.keys(update).length) doc.updateSource(update);
 }
 
 /* ── the takeover ─────────────────────────────────────────────────────── */
 
+/** The messages this viewer can see, in log order. */
+function visibleMessages() {
+  return (game.messages?.contents ?? []).filter((m) => m.visible !== false && !isFoldedApply(m));
+}
+
 /** The messages this viewer can see, in log order, summarised for the relations. */
-function visibleSummaries() {
-  return (game.messages?.contents ?? []).filter((m) => m.visible !== false && !isFoldedApply(m))
-    .map((m) => summarize(m.toObject(), { takeover: isTakeover(m) }));
+function visibleSummaries(messages = visibleMessages()) {
+  return messages.map((m) => summarize(m.toObject(), { takeover: isTakeover(m) }));
+}
+
+/** The item a damage source is called by on a merged card: its item, else PF2e's flavour heading. */
+function sourceName(message) {
+  const item = itemOf(message);
+  if (item?.name) return item.name;
+  const head = /<strong[^>]*>([\s\S]*?)<\/strong>/i.exec(String(message?.flavor ?? ""))?.[1] ?? "";
+  return head.replace(/<[^>]*>/g, "").replace(/^[^:]*:\s*/, "").trim();
+}
+
+/** Whether this user may rewrite these messages: the GM, or their author. */
+const mayRewrite = (...messages) => game.user?.isGM || messages.every((m) => m?.isAuthor);
+
+const hasApplied = (id) => Object.keys(appliedFor(id) ?? {}).length > 0;
+
+/**
+ * The earlier damage message this one would merge with, for this user, or null. Only this card's
+ * own Turn Group is read in full: a merge never reaches outside it.
+ */
+function mergePartner(message, messages = visibleMessages(), sums = visibleSummaries(messages)) {
+  if (!mayRewrite(message) || summarize(message.toObject()).type !== "damage-roll") return null;
+  const groups = turnGroups(sums);
+  const group = groups[message.id]?.group;
+  if (!group || groups[message.id].head) return null;
+  const members = messages.filter((m) => groups[m.id]?.group === group);
+  const log = members.map((m) => m.toObject());
+  const id = mergeOffer(log, message.id, groups, hasApplied);
+  const older = id ? game.messages?.get(id) : null;
+  return older && mayRewrite(older) ? older : null;
 }
 
 /** Whether a later damage card already answers this card's primary (its damage was rolled). */
@@ -83,7 +123,7 @@ function primarySpent(message, sums) {
   const at = sums.findIndex((s) => s.id === message.id);
   if (at < 0) return false;
   for (const s of sums.slice(at + 1)) {
-    if (s.origin === origin && s.type === "damage-roll") return true;
+    if (s.type === "damage-roll" && (s.origin === origin || s.origins?.includes(origin))) return true;
     if (s.origin === origin && (s.type === "attack-roll" || s.type === "spell-cast")) return false;
   }
   return false;
@@ -94,7 +134,8 @@ function envFor(message, sums) {
   const item = itemOf(message);
   const turn = ownFlag(message, SUITE_ID, FLAGS.turn);
   const env = { viewer, users: usersOf(), speaker: speakerOf(message), item, rpMode: rpModeFor(message), round: Number.isInteger(turn?.round) ? turn.round : null };
-  const type = message.flags?.pf2e?.context?.type;
+  // a PF2e Toolbelt merge stores no type: it is a damage roll all the same
+  const type = message.flags?.pf2e?.context?.type ?? (sourcesOf(message) ? "damage-roll" : null);
   if (targetRowsOn() && (type === "spell-cast" || type === "damage-roll" || type === "attack-roll" || type === "spell-attack-roll")) {
     const links = areaLinks(sums);
     const castId = type === "spell-cast" ? message.id : links.of[message.id];
@@ -118,12 +159,17 @@ export function onRender(message, html) {
   if (isFoldedApply(message)) { html.classList.add("glcc-folded"); return; }
   if (isTakeover(message)) return;
   try {
-    const sums = visibleSummaries();
+    const messages = visibleMessages();
+    const sums = visibleSummaries(messages);
     const env = envFor(message, sums);
-    const card = readCard(message.toObject(), env);
+    const data = message.toObject();
+    const partner = sourcesOf(data) ? null : mergePartner(message, messages, sums);
+    if (partner) env.merge = { name: sourceName(partner), total: partner.rolls?.[0]?.total };
+    env.canSplit = mayRewrite(message);
+    const card = readCard(data, env);
     const pending = fresh.has(message.id) && !landed.has(message.id) && hasDice(message);
-    const markup = renderCard(card, { t, compact: density() === "compact", colors: COLORS, state: { pending }, tally: !!env.tally });
-    const root = mountCard(html, markup, card, { pending, spent: primarySpent(message, sums), msgClass: CSS.msg });
+    const markup = renderCard(card, { t, colors: COLORS, state: { pending }, tally: !!env.tally, said: saidAbove(message.id, sums) });
+    const root = mountCard(html, markup, card, { pending, spent: primarySpent(message, sums), msgClass: CSS.msg, t });
     if (!root) return;
     bindActions(root, message, card);
     frameImages(root, ".glcc-eye img", EYE_BAND);
@@ -131,6 +177,19 @@ export function onRender(message, html) {
   } catch (e) {
     warn("Chat Cards | could not draw a card", message?.id, e);
   }
+}
+
+/**
+ * Whether a damage card sits right under its own Strike or cast in one Turn Group: then the name
+ * has been said, and the card draws no title line.
+ */
+function saidAbove(id, sums) {
+  const at = sums.findIndex((s) => s.id === id);
+  const me = sums[at];
+  const prev = sums[at - 1];
+  if (!me || !prev || me.type !== "damage-roll" || !me.origin || prev.origin !== me.origin) return false;
+  const groups = turnGroups(sums);
+  return !!groups[id] && !groups[id].head && groups[prev.id]?.group === groups[id].group;
 }
 
 /* ── row and card actions ─────────────────────────────────────────────── */
@@ -215,6 +274,20 @@ function bindActions(root, message, card) {
         el.disabled = false;
         return;
       }
+      case "merge": {
+        el.disabled = true;
+        try { if (!(await mergeWithPartner(message))) setError(root, loc("GLCC.error.notMerged")); }
+        catch (e) { warn("Chat Cards | merge", e); setError(root, loc("GLCC.error.notMerged")); }
+        el.disabled = false;
+        return;
+      }
+      case "split": {
+        el.disabled = true;
+        try { if (!(await splitMerged(message))) setError(root, loc("GLCC.error.notSplit")); }
+        catch (e) { warn("Chat Cards | split", e); setError(root, loc("GLCC.error.notSplit")); }
+        el.disabled = false;
+        return;
+      }
       case "undo":
       case "undo-all": {
         const applied = appliedFor(message.id);
@@ -225,6 +298,40 @@ function bindActions(root, message, card) {
       default: return;
     }
   });
+}
+
+/* ── merge and split: the only writes to the log ───────────────────────── */
+
+/**
+ * Merges this damage message with the earlier one it is offered with: the merged message is
+ * created first, then the two are deleted, so a refused create loses nothing. The offer's test is
+ * run again here, on the log as it is now.
+ */
+async function mergeWithPartner(message) {
+  const older = mergePartner(message);
+  if (!older) return false;
+  const data = mergedMessageData(older.toObject(), message.toObject(), {
+    names: [sourceName(older), sourceName(message)],
+    label: loc("PF2E.DamageRoll"),
+    outcomeLabel: (k) => loc(`PF2E.Check.Result.Degree.Attack.${k}`)
+  });
+  if (!data) return false;
+  const Message = getDocumentClass("ChatMessage");
+  const created = await Message.create(data);
+  if (!created) return false;
+  await Message.deleteDocuments([older.id, message.id]);
+  return true;
+}
+
+/** Splits a merged message (ours or PF2e Toolbelt's) back into the rolls it was made of. */
+async function splitMerged(message) {
+  if (!mayRewrite(message)) return false;
+  const sources = splitData(message.toObject());
+  if (!sources?.length) return false;
+  const Message = getDocumentClass("ChatMessage");
+  for (const source of sources) await Message.create(source);
+  await message.delete();
+  return true;
 }
 
 /* ── Turn Groups, the beat, and keeping linked cards current ──────────── */
@@ -267,21 +374,38 @@ export function redrawAll() {
 /** A new save, damage card or applied damage changes the cards it belongs to. */
 function redrawLinked(message) {
   const applied = ownFlag(message, SUITE_ID, APPLIED_FLAG);
-  if (applied?.message) redraw(applied.message);
   const sums = visibleSummaries();
+  if (applied?.message) { redraw(applied.message); redrawGroupAfter(applied.message, sums); }
   const links = areaLinks(sums);
   const castId = links.of[message.id];
   if (castId) {
     redraw(castId);
     for (const d of links.casts[castId]?.damages ?? []) if (d !== message.id) redraw(d);
   }
-  const origin = message?.flags?.pf2e?.origin?.uuid;
-  if (origin && message.flags?.pf2e?.context?.type === "damage-roll") {
+  const own = summarize(message.toObject());
+  if (own.type === "damage-roll") {
+    // the Strikes this damage answers: its own origin, or every source's when it is a merge
     const at = sums.findIndex((s) => s.id === message.id);
-    for (let i = at - 1; i >= 0; i--) {
-      if (sums[i].origin !== origin) continue;
-      if (["attack-roll", "spell-attack-roll", "spell-cast"].includes(sums[i].type)) { redraw(sums[i].id); break; }
+    for (const origin of new Set([own.origin, ...own.origins].filter(Boolean))) {
+      for (let i = (at < 0 ? sums.length : at) - 1; i >= 0; i--) {
+        if (sums[i].origin !== origin) continue;
+        if (["attack-roll", "spell-attack-roll", "spell-cast"].includes(sums[i].type)) { redraw(sums[i].id); break; }
+      }
     }
+    // a damage card's merge offer reads the damage card above it
+    redrawGroupAfter(message.id, sums);
+  }
+}
+
+/** Re-draws the damage cards after this message in its Turn Group (their merge offer reads it). */
+function redrawGroupAfter(id, sums) {
+  const groups = turnGroups(sums);
+  const group = groups[id]?.group;
+  const at = sums.findIndex((s) => s.id === id);
+  if (!group || at < 0) return;
+  for (const s of sums.slice(at + 1)) {
+    if (groups[s.id]?.group !== group) break;
+    if (s.type === "damage-roll") redraw(s.id);
   }
 }
 
@@ -306,6 +430,12 @@ export function onDelete(message) {
   fresh.delete(message.id);
   landed.delete(message.id);
   redrawLinked(message);
+  // a deleted damage roll (a merge's source, a split's merge) changes the merge offer on its
+  // speaker's other damage cards; it is no longer in the log, so its Turn Group cannot be read
+  const gone = summarize(message.toObject());
+  if (gone.type === "damage-roll") {
+    for (const s of visibleSummaries()) if (s.type === "damage-roll" && s.speaker === gone.speaker) redraw(s.id);
+  }
   scheduleRegroup();
 }
 

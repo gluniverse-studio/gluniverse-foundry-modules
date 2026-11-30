@@ -11,6 +11,12 @@
  * the area's row "pending" forever. The reader (`read.mjs`), the roll reader (`rolls.mjs`) and the
  * relations (`groups.mjs`) are pure, so they are driven here against real PF2e 8.7.2 messages
  * (tools/fixtures/chat-cards/, captured from a live world as the GM and as a player).
+ *
+ * Merging fails as quietly: a merged roll that sums two instances of one type into two instances
+ * applies a resistance twice; one that keeps both persistent formulas burns twice; a merged card
+ * that keeps a source's critical paints the whole sum gold; a Split that loses a source deletes a
+ * roll from the log. The merge (`merge.mjs`) is pure too, and is driven on Valeros's two real
+ * damage rolls (a Hit and a Critical Hit with one longsword: Double Slice's shape).
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -19,6 +25,8 @@ import { headingOf, readCard, rowAmount } from "../scripts/features/chat-cards/r
 import { areaLinks, summarize, turnGroups } from "../scripts/features/chat-cards/groups.mjs";
 import { BASIC_SAVE_MULTIPLIER, DAMAGE_TYPES, DEGREES, FLAGS, PREFIX, SETTINGS, ownFlag } from "../scripts/features/chat-cards/constants.mjs";
 import { DAMAGE_ONLY_COLORS, MATERIAL_COLORS } from "../scripts/features/pf2e-aoe/render/look.mjs";
+import { expectedValue, mergeOffer, mergeRolls, mergeable, mergedMessageData, sourcesOf, splitData, targetKeys, TOOLBELT_ID } from "../scripts/features/chat-cards/merge.mjs";
+import { renderCard } from "../scripts/features/chat-cards/render.mjs";
 import { SUITE_ID } from "../scripts/core/const.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -263,6 +271,112 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   eq(headingOf(demo), { name: "Demoralize", aside: "Intimidation", actions: 1 }, "an action title gives the action, its glyph and its skill");
   eq(headingOf("Jet de Réflexes"), { name: "Jet de Réflexes", aside: null, actions: null }, "a title in another language is kept whole");
   eq(headingOf(null), null, "no title, no heading");
+}
+
+/* ── merge: two damage rolls, one damage instance per type ───────────────── */
+{
+  const hit = byId(GM, "wYoHSHG4Ud8B2Lb3");     // 15 slashing, a Hit
+  const crit = byId(GM, "glmXjYt7eI7oFLXb");    // 26 slashing, a Critical Hit
+  const roll = mergeRolls(hit.rolls[0], crit.rolls[0]);
+  const d = readDamage(roll);
+  eq([d.total, d.instances.length, d.instances[0].type], [41, 1, "slashing"], "a Hit's 15 and a Critical Hit's 26 slashing merge into ONE 41 slashing instance (resistance applies once)");
+  eq(d.instances[0].dice.map((x) => x.result), [4, 7, 3, 6], "the merged instance keeps every die face, older roll first");
+  ok(roll.terms[0].results.length === 1 && roll.terms[0].results[0].result === 41, "the merged pool's results match its instances");
+  eq([expectedValue("2d8 + 4"), expectedValue("(2 * (2d8 + 4))"), expectedValue("1d6"), expectedValue("nonsense()")], [13, 26, 3.5, 0], "expected values read dice and arithmetic");
+
+  // persistent damage is kept apart, and only the larger formula survives (Toolbelt's rule)
+  const inst = (flavor, formula, total) => ({ class: "DamageInstance", options: { flavor }, formula: `(${formula})[${flavor}]`, total, terms: [{ class: "NumericTerm", number: total }] });
+  const roll2 = (...rolls) => ({ class: "DamageRoll", options: {}, total: rolls.reduce((s, r) => s + r.total, 0), terms: [{ class: "InstancePool", rolls }] });
+  const a = roll2(inst("slashing", "2d6", 7), inst("persistent,fire", "1d6", 0));
+  const b = roll2(inst("fire", "1d6", 4), inst("persistent,fire", "2d6", 0), inst("bleed", "1d4", 0));
+  const m = readDamage(mergeRolls(a, b));
+  eq(m.instances.map((i) => [i.type, i.persistent, i.formula]), [["slashing", false, "(2d6)[slashing]"], ["fire", true, "(2d6)[persistent,fire]"], ["fire", false, "(1d6)[fire]"], ["bleed", false, "(1d4)[bleed]"]],
+    "persistent fire stays apart from fire and keeps only the larger formula (2d6 over 1d6)");
+  eq(m.total, 11, "the merged total is the instances' (a persistent instance totals 0, as PF2e stores it)");
+
+  const log = GM.messages.map((x) => x.raw);
+  const groups = turnGroups(log.map((x) => summarize(x)));
+  eq(mergeOffer(log, crit._id, groups), hit._id, "the newer of Valeros's two damage rolls offers to merge with the earlier one");
+  eq(mergeOffer(log, hit._id, groups), null, "the earlier damage roll offers nothing (nothing of his before it in the turn)");
+  eq(mergeOffer(log, crit._id, groups, (id) => id === hit._id), null, "no merge once damage from either roll has been applied");
+  eq(mergeOffer(log, "9qy3EHuE2nXrgWnr", groups), null, "an area's damage against saves is never offered (Fireball)");
+  ok(!mergeable(byId(GM, "wdPKfMIasccfmHo2")), "healing is never merged");
+  const elsewhere = log.map((x) => (x._id === hit._id ? { ...x, flags: { ...x.flags, pf2e: { ...x.flags.pf2e, context: { ...x.flags.pf2e.context, target: { token: "Scene.x.Token.other" } } } } } : x));
+  eq(mergeOffer(elsewhere, crit._id, groups), null, "two rolls against different targets are not merged");
+  const apart = { ...groups, [crit._id]: { ...groups[crit._id], group: "another" } };
+  eq(mergeOffer(log, crit._id, apart), null, "a merge never reaches outside the card's Turn Group");
+  eq(targetKeys(crit), ["Scene.e7UFqycGAk061APH.Token.IJbukXheyIVVESlo"], "a damage roll's targets fall back to PF2e's own target");
+
+  const data = mergedMessageData(hit, crit, { names: ["Longsword", "Longsword"], label: "Damage Roll", outcomeLabel: (k) => k });
+  ok(data.flags["dice-so-nice"]?.skip === true, "a merged message is not thrown again by Dice So Nice");
+  ok(data.flags.pf2e.context.type === "damage-roll" && data.flags.pf2e.context.target?.token === crit.flags.pf2e.context.target.token, "a merged message is a damage roll against the same target");
+  ok(data.flags.pf2e.context.options.every((o) => /^(item|self):/.test(o)), "a merged message keeps only item: and self: roll options (Toolbelt's rule)");
+  const sources = sourcesOf(data);
+  eq(sources.map((x) => [x.name, x.outcome, x.total]), [["Longsword", "success", 15], ["Longsword", "criticalSuccess", 26]], "a merge stores its sources in order, with their Degrees and totals");
+  const merged = { ...data, _id: "merged", rolls: data.rolls.map((r) => JSON.stringify(r)) };
+  ok(summarize(merged).type === "damage-roll" && summarize(merged).origins.includes(hit.flags.pf2e.origin.uuid), "a merged message answers its sources' Strike (the Strike's Damage press reads as spent)");
+  const gmCard = readCard(merged, { viewer: VIEW.gm, users, canSplit: true });
+  ok(gmCard.merged && gmCard.damage.total === 41 && gmCard.damage.critical === false && gmCard.canSplit, "the merged card is one paper total of 41: no longer one roll's critical");
+  eq(gmCard.merged.sources.map((x) => x.degree?.key), ["success", "criticalSuccess"], "the GM sees each source's Degree");
+  const hidden = readCard(merged, { viewer: VIEW.playerNoResults, users });
+  ok(hidden.merged.sources.every((x) => x.degree == null) && !hidden.canSplit, "a source's Degree follows \"show results\"; Split is not offered without the right");
+  const html = renderCard(gmCard, { t: (k) => k });
+  ok(/data-glcc-action="split"/.test(html) && !/glcc-dice/.test(html) && /glcc-plate--dealt/.test(html), "the merged card draws Split, a paper plate and no dice (they belong to the sources)");
+  ok(!/data-glcc-action="split"/.test(renderCard(hidden, { t: (k) => k })), "no Split for a viewer who may not split");
+  const offered = readCard(crit, { viewer: VIEW.gm, users, merge: { name: "Longsword", total: 15 } });
+  ok(/data-glcc-action="merge"[\s\S]*15 \+ 26 = 41/.test(renderCard(offered, { t: (k) => k })), "the offer hangs on the newer card, carrying both totals");
+  const back = splitData(merged);
+  eq(back.length, 2, "Split recreates both sources");
+  const strip = (x) => { const c = JSON.parse(JSON.stringify(x)); delete c._id; delete c.timestamp; delete c.sound; if (c.flags) delete c.flags["dice-so-nice"]; return c; };
+  eq(strip(back[0]), strip(hit), "Split gives the earlier roll back as it was stored");
+  eq(strip(back[1]), strip(crit), "Split gives the later roll back as it was stored");
+  ok(back.every((x) => x.flags["dice-so-nice"]?.skip === true), "split rolls are not thrown again");
+  // merging a merge flattens: three sources, not a merge inside a merge
+  const third = mergedMessageData(merged, crit, { names: ["", "Longsword"] });
+  eq(sourcesOf(third).length, 3, "merging a merged card adds to its sources");
+
+  // PF2e Toolbelt's merge reads as the same card
+  const tb = { ...merged, flags: { pf2e: { context: { options: [] } }, [TOOLBELT_ID]: { mergeDamage: { merged: true, data: [
+    { name: "Longsword", outcome: "success", source: hit }, { name: "Longsword", outcome: "criticalSuccess", source: crit }] } } } };
+  eq(sourcesOf(tb).map((x) => [x.name, x.outcome, x.total]), [["Longsword", "success", 15], ["Longsword", "criticalSuccess", 26]], "a PF2e Toolbelt merge's sources read like ours");
+  ok(summarize(tb).type === "damage-roll" && readCard(tb, { viewer: VIEW.gm, users }).merged?.sources.length === 2, "a Toolbelt merge, which stores no type, is still a merged damage card");
+  eq(splitData(tb).length, 2, "a Toolbelt merge splits back too");
+}
+
+/* ── the markup: every press has a handler, every string a key, every hero value a plate ─── */
+{
+  const host = read("scripts/features/chat-cards/host.mjs");
+  const render = read("scripts/features/chat-cards/render.mjs");
+  const takeover = read("scripts/features/chat-cards/takeover.mjs");
+  const actions = new Set([...render.matchAll(/data-glcc-action="([a-z-]+)"/g), ...render.matchAll(/action: "([a-z-]+)"/g)].map((x) => x[1]));
+  for (const a of actions) ok(new RegExp(`case "${a}"`).test(host), `the card's "${a}" press has a branch in the host's click handler`);
+  ok(/dataset\.glccAction = "body"/.test(takeover) && /addEventListener\("click"/.test(takeover), "the description fold binds its own press (it sits outside the card root)");
+  const lang = JSON.parse(read("lang/chat-cards.en.json"));
+  for (const src of [render, takeover, host]) {
+    for (const [, key] of src.matchAll(/"(GLCC\.[A-Za-z0-9.-]+)"/g)) ok(key in lang, `${key} is in lang/chat-cards.en.json`);
+  }
+  for (const k of Object.keys(DEGREES)) for (const fam of ["GLCC.degree.", "GLCC.degree.attack.", "GLCC.degree.short.", "GLCC.degree.src."]) ok(`${fam}${k}` in lang, `${fam}${k} is in the lang file (built at runtime)`);
+  for (const k of Object.keys(lang)) ok(!Object.keys(lang).some((o) => o.startsWith(`${k}.`)), `${k} is not also the head of another key (Foundry drops the whole file)`);
+
+  const card = (id, env = {}) => renderCard(readCard(byId(GM, id), { viewer: VIEW.gm, users, ...env }), { t: (k) => k });
+  ok(/glcc-plate--crit/.test(card("glmXjYt7eI7oFLXb")) && /glcc-x2t/.test(card("glmXjYt7eI7oFLXb")), "a critical's damage stands on a gold plate, its ×2 said once more in the working");
+  ok(/glcc-plate--dealt/.test(card("wYoHSHG4Ud8B2Lb3")), "a Hit's damage stands on a paper plate");
+  ok(/glcc-plate--heal/.test(card("wdPKfMIasccfmHo2")), "healing stands on a green plate");
+  ok(/glcc-total--plate/.test(card("UhZAaM8JmoQyddzE")), "a roll with no Degree (initiative) stands on a steel plate");
+  ok(/glcc-stamp-n">34</.test(card("fivjUpIuWbv2596R")) && /glcc-stamp-w">GLCC\.degree\.attack\.criticalSuccess</.test(card("fivjUpIuWbv2596R")), "a Strike's stamp carries its total and its Degree in words");
+  ok(!/glcc-btn/.test(render) && /glcc-ib/.test(render), "every press is an icon button: no full-width rows");
+
+  const css = read("styles/chat-cards.css");
+  for (const tone of ["crit", "heal"]) ok(new RegExp(`\\.glcc-plate--${tone} \\{ background: var\\(--glcc-`).test(css), `the ${tone} plate's ground is a --glcc-* token`);
+  ok(/\.glcc-plate \{[^}]*background: var\(--glcc-paper\)/.test(css), "a damage plate is paper at face value");
+  ok(/\.glcc-tone-failure \.glcc-stamp::before/.test(css), "a Failure's ink stamp has its drawn edge (it would not stand out of the card without one)");
+  ok(/\.glcc-total--plate \{[^}]*background: var\(--glcc-steel\)/.test(css), "a roll with no Degree stands on steel");
+  // the Floor Rule is for type: an icon glyph (an -ico, a chevron) may be drawn smaller
+  for (const [, sel, body] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const px = Number(/font-size:\s*(\d+(?:\.\d+)?)px/.exec(body)?.[1]);
+    if (Number.isFinite(px) && !/-ico\b|glcc-chev|> i\b/.test(sel)) ok(px >= 11, `${sel.trim()} sets type under the 11px floor (${px}px)`);
+  }
+  ok(!/#[0-9a-f]{3,8}\b/i.test(css.replace(/\/\*[\s\S]*?\*\//g, "")), "the sheet carries no raw hex: every colour is a token");
 }
 
 if (problems.length) {

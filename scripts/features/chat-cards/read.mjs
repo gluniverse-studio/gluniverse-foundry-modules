@@ -19,11 +19,15 @@
  *   basic    true when the origin is a basic save (`item:defense:basic`).
  *   rpMode   Roleplay Chat's mode for this line ("say" | "do" | "think" | "narrator" | null).
  *   round    the encounter round the message was created in (`cc.turn`), or null.
+ *   merge    { name, total }: the earlier damage card this one may merge with (merge.mjs
+ *            `mergeOffer`), already tested against the log and the viewer's rights; or absent.
+ *   canSplit true when this viewer may split a merged card (the GM, or its author).
  */
 
 import { ATTACK_TYPES, BASIC_SAVE_MULTIPLIER, CHECK_TYPES, DAMAGE_TYPES, DEGREE_ORDER, DEGREES } from "./constants.mjs";
 import { readCheck, readDamage, rollClass } from "./rolls.mjs";
 import { baseDegree } from "../../core/pf2e-degree.mjs";
+import { sourcesOf } from "./merge.mjs";
 
 const STYLE_OOC = 1;
 
@@ -253,6 +257,9 @@ export function readCard(message, env = {}) {
     map: 0,
     fold: { modifiers: [], traits: Array.isArray(context?.traits) ? context.traits : [] },
     damage: null,
+    merged: null,
+    merge: null,
+    canSplit: false,
     targets: [],
     text: null
   };
@@ -288,6 +295,15 @@ export function readCard(message, env = {}) {
           return chip;
         })
       };
+    }
+    // a merge (ours or PF2e Toolbelt's): what it was made of, each source's Degree as this viewer may see it
+    const sources = sourcesOf(message);
+    if (sources && card.damage) {
+      card.merged = { sources: sources.map((x) => ({ name: x.name || "", total: Number.isFinite(x.total) ? x.total : null, degree: degreeFor(x.outcome, viewer) })) };
+      card.damage.critical = false;
+      card.canSplit = !!env.canSplit;
+    } else if (card.damage && env.merge && Number.isFinite(env.merge.total)) {
+      card.merge = { name: String(env.merge.name ?? ""), total: env.merge.total };
     }
   }
 

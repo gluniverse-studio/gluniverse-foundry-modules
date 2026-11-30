@@ -7,6 +7,12 @@
  * would be dead. `.message-content` is left in place as the card's body, so other features' strips
  * and Roleplay Chat's text treatment keep working on it. The host and the preview page both call
  * this, so the preview takes over PF2e's real markup exactly as a live client does.
+ *
+ * A moved button becomes an icon button: an icon and at most a mark ("×2", "20", "USE") in front,
+ * a tooltip and an aria-label, and PF2e's own words kept inside it, out of sight. It lands in the
+ * card's one `press` slot, which render.mjs puts beside the thing it acts on (the target's row, the
+ * "N targets" line, the name of an item with no targets). The press the Degree earned (a Hit's
+ * Damage, a Critical Hit's Critical) is the paper one.
  */
 
 /** PF2e's buttons by role. Anything not listed stays where PF2e put it. */
@@ -16,43 +22,153 @@ export const SECONDARY_ACTIONS = Object.freeze(["spell-template", "spell-templat
 export const SAVE_ACTIONS = Object.freeze(["spell-save", "save", "roll-area-save"]);
 /** The boxes PF2e draws its buttons in; one left empty by the move is marked so it takes no room. */
 export const BUTTON_BOXES = ".message-buttons, .card-buttons, .spell-button, .damage-application";
+/** A description longer than this folds to its first two lines. */
+export const FOLD_AT = 110;
 
 const PRIMARY = new Set(PRIMARY_ACTIONS);
 const SECONDARY = new Set(SECONDARY_ACTIONS);
 const SAVE = new Set(SAVE_ACTIONS);
 
-export function fillSlots(li, root, card, { spent = false } = {}) {
+const SHAPE_ICON = Object.freeze({ burst: "fa-circle-dot", emanation: "fa-bullseye", cone: "fa-triangle", line: "fa-ruler-horizontal", cylinder: "fa-circle-dot", square: "fa-square", cube: "fa-square" });
+
+const words = (el) => el.textContent.replace(/\s+/g, " ").trim();
+const isStrikeDamage = (action) => action === "strike-damage" || action === "elemental-blast-damage";
+
+/** What a PF2e button shows once it is an icon button: its icon, an optional mark, its tooltip. */
+function faceOf(button, card, t) {
+  const action = button.dataset.action;
+  const said = words(button);
+  const healing = /heal/i.test(said) || (card?.identity?.traits ?? []).some((x) => /healing/i.test(typeof x === "string" ? x : x?.label ?? ""));
+  switch (action) {
+    case "strike-damage":
+    case "elemental-blast-damage":
+      return /critical/.test(button.dataset.outcome ?? "")
+        ? { icon: "fa-burst", mark: "×2", title: t("GLCC.press.critical") }
+        : { icon: "fa-burst", title: t("GLCC.press.damage") };
+    case "spell-damage": return healing ? { icon: "fa-heart-pulse", title: said || t("GLCC.press.healing") } : { icon: "fa-burst", title: said || t("GLCC.press.damage") };
+    case "spell-template": {
+      // PF2e's label names the area ("Place 20-foot burst"): its size is the mark, its shape the icon
+      const m = /(\d+)[-\s]?(?:foot|feet|ft\.?)\s+(\w+)/i.exec(said);
+      return { icon: SHAPE_ICON[m?.[2]?.toLowerCase()] ?? "fa-draw-circle", mark: m ? m[1] : "", title: said || t("GLCC.press.template") };
+    }
+    case "spell-template-clear": return { icon: "fa-trash", title: said || t("GLCC.press.templateClear") };
+    case "shieldBlock": return { icon: "fa-shield", title: t("GLCC.press.shieldBlock") };
+    // the one press whose icon does not say its verb carries the verb as its mark
+    case "consume": return { icon: "fa-hand-sparkles", mark: t("GLCC.press.useMark"), title: said || t("GLCC.press.use") };
+    case "spell-attack": case "spell-attack-2": case "spell-attack-3": return { icon: "fa-wand-sparkles", title: said || t("GLCC.press.spellAttack") };
+    case "spell-counteract": return { icon: "fa-ban", title: said || t("GLCC.press.counteract") };
+    default: {
+      const dc = /DC\s*(\d+)/i.exec(said);
+      return { icon: "fa-dice-d20", mark: dc ? dc[1] : "", title: said || t("GLCC.press.roll") };
+    }
+  }
+}
+
+/** Turns a PF2e button into an icon button, in place: its listeners and its words stay on it. */
+function face(button, { icon, mark = "", title }) {
+  const doc = button.ownerDocument;
+  const keep = doc.createElement("span");
+  keep.className = "glcc-ib-words";
+  keep.append(...button.childNodes);
+  const i = doc.createElement("i");
+  i.className = `glcc-ico fa-sharp fa-solid ${icon}`;
+  i.setAttribute("inert", "");
+  button.append(i);
+  if (mark) { const b = doc.createElement("b"); b.textContent = mark; button.append(b); }
+  button.append(keep);
+  button.classList.add("glcc-ib");
+  button.title = title;
+  button.setAttribute("aria-label", title);
+}
+
+/** Whether this is the card's next press: a Strike's damage button the Degree earned, or any other primary. */
+function earned(button, card) {
+  if (!isStrikeDamage(button.dataset.action)) return true;
+  const tone = card?.degree?.tone;
+  const crit = /critical/.test(button.dataset.outcome ?? "");
+  if (tone === "crit") return crit;
+  if (tone === "success") return !crit;
+  return false;
+}
+
+/** A long description folds to its first two lines; the chevron at their end opens it. */
+function foldBody(li, card, t) {
+  const content = li.querySelector(".message-content");
+  const body = content?.querySelector(".pf2e.chat-card .card-content");
+  if (!body || (card?.kind !== "cast" && card?.kind !== "item") || body.textContent.trim().length <= FOLD_AT) return;
+  content.classList.add("glcc-clamped");
+  const more = li.ownerDocument.createElement("button");
+  more.type = "button";
+  more.className = "glcc-more";
+  more.dataset.glccAction = "body";
+  const say = (open) => {
+    const label = t(open ? "GLCC.body.less" : "GLCC.body.more");
+    more.title = label;
+    more.setAttribute("aria-label", label);
+    more.setAttribute("aria-expanded", String(open));
+  };
+  say(false);
+  more.innerHTML = '<i class="glcc-chev fa-sharp fa-solid fa-chevron-down" inert></i>';
+  more.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    say(content.classList.toggle("glcc-unclamped"));
+  });
+  content.append(more);
+}
+
+export function fillSlots(li, root, card, { spent = false, t = (k) => k } = {}) {
   const slot = (name) => root.querySelector(`[data-glcc-slot="${name}"]`);
   const meta = li.querySelector(".message-header .message-metadata");
   if (meta && slot("meta")) slot("meta").append(meta);
   const content = li.querySelector(".message-content");
   if (!content) return;
   const rows = (card?.targets?.length ?? 0) > 0;
+  const press = slot("press");
+  const late = [];
   for (const button of content.querySelectorAll("button[data-action]")) {
     const action = button.dataset.action;
     if (action === "applyDamage") {
-      button.classList.add("glcc-sq");
-      if (!rows && slot("strip")) slot("strip").append(button);
+      // with Target Rows the rows apply (pressing this button, which stays hidden in the body);
+      // without, PF2e's strip applies to the selected tokens
+      const strip = !rows && slot("strip");
+      if (strip) {
+        const m = button.dataset.multiplier;
+        const first = !strip.children.length;
+        const total = Number.isFinite(card?.damage?.total) ? String(card.damage.total) : "";
+        face(button, {
+          icon: m === "-1" ? "fa-heart" : "fa-heart-crack",
+          mark: m === "0.5" ? "½" : m === "2" ? "×2" : m === "3" ? "×3" : (first ? total : ""),
+          title: words(button) || button.title
+        });
+        if (first) button.classList.add("glcc-ib--primary", "glcc-ib--amt");
+        strip.append(button);
+      }
       continue;
     }
     // With Target Rows, a save is rolled from its row; PF2e's button stays (hidden) for the host to press.
     if (SAVE.has(action) && rows) { button.hidden = true; continue; }
+    if (action === "spell-template-clear") { button.hidden = true; continue; }
     if (PRIMARY.has(action) || SAVE.has(action)) {
-      button.classList.add("glcc-btn", "glcc-btn--primary");
-      if (spent) button.classList.add("glcc-btn--spent");
-      slot("primary")?.append(button);
+      face(button, faceOf(button, card, t));
+      if (!spent && earned(button, card)) button.classList.add("glcc-ib--primary");
+      late.push(button);
     } else if (SECONDARY.has(action)) {
-      button.classList.add("glcc-btn", "glcc-btn--secondary");
-      slot("secondary")?.append(button);
+      face(button, faceOf(button, card, t));
+      button.classList.add("glcc-ib--quiet");
+      press?.append(button);
     }
   }
+  // quiet presses first, the next press last: the card's right edge is where the next press is
+  for (const b of late) press?.append(b);
+  foldBody(li, card, t);
   for (const box of content.querySelectorAll(BUTTON_BOXES)) {
-    if (!box.querySelector("button:not([hidden])")) box.classList.add("glcc-emptied");
+    if (!box.querySelector("button:not([hidden]):not(.glcc-ib)")) box.classList.add("glcc-emptied");
   }
 }
 
 /** Mounts a card's markup onto a rendered message. Returns the root, or null when the markup is empty. */
-export function mountCard(li, markup, card, { pending = false, spent = false, msgClass = "glcc-msg" } = {}) {
+export function mountCard(li, markup, card, { pending = false, spent = false, msgClass = "glcc-msg", t } = {}) {
   const doc = li.ownerDocument;
   const holder = doc.createElement("div");
   holder.innerHTML = String(markup ?? "").trim();
@@ -63,6 +179,6 @@ export function mountCard(li, markup, card, { pending = false, spent = false, ms
   root.classList.add(pending ? "glcc-pending" : "glcc-settled");
   const content = li.querySelector(".message-content");
   if (content) li.insertBefore(root, content); else li.append(root);
-  fillSlots(li, root, card, { spent });
+  fillSlots(li, root, card, { spent, t: t ?? ((k) => k) });
   return root;
 }

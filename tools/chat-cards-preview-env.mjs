@@ -120,8 +120,17 @@ export function spent(m, sums) {
   if (!origin || !["attack-roll", "spell-attack-roll", "spell-cast"].includes(type)) return false;
   const at = sums.findIndex((s) => s.id === m.id);
   for (const s of sums.slice(at + 1)) {
-    if (s.origin === origin && s.type === "damage-roll") return true;
+    if (s.type === "damage-roll" && (s.origin === origin || s.origins?.includes(origin))) return true;
     if (s.origin === origin && (s.type === "attack-roll" || s.type === "spell-cast")) return false;
   }
   return false;
+}
+
+/** The host's "said once" rule: a damage card right under its own Strike or cast in one Turn Group. */
+export function said(m, sums, groups) {
+  const at = sums.findIndex((s) => s.id === m.id);
+  const me = sums[at];
+  const prev = sums[at - 1];
+  if (!me || !prev || me.type !== "damage-roll" || !me.origin || prev.origin !== me.origin) return false;
+  return !!groups[m.id] && !groups[m.id].head && groups[prev.id]?.group === groups[m.id].group;
 }

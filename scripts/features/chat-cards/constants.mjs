@@ -36,7 +36,9 @@ export const FLAGS = Object.freeze({
   /** `[{ token, actor }]` uuids: the author's targets when the message was created. PF2e keeps one. */
   targets: `${PREFIX}targets`,
   /** `{ combat, round, turn }`: the encounter turn the message was created in, for Turn Groups. */
-  turn: `${PREFIX}turn`
+  turn: `${PREFIX}turn`,
+  /** `{ sources: [{ name, outcome, total, origin, source }] }`: a merged damage message's sources (merge.mjs). */
+  merged: `${PREFIX}merged`
 });
 
 export const DENSITIES = Object.freeze(["comfortable", "compact"]);

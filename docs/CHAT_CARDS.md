@@ -6,9 +6,9 @@ PF2e only, Foundry v14 only (`minimumGeneration: 14`), off by default.
 Every message in the PF2e chat log in the suite's own look, with the play in front: the Degree and
 the total first, one Target Row per creature with what it takes and one press to apply it, and
 Turn Groups that keep a Strike, its damage and its saves under one header. The words are in
-`GLOSSARY.md` ("Chat Cards"); the two decisions that are hard to reverse are ADR 0021 (one ink look,
-PF2e's own buttons pressed per target) and ADR 0020 (another feature's strip is a section inside a
-Chat Card, not a plate).
+`GLOSSARY.md` ("Chat Cards"); the decisions that are hard to reverse are ADR 0021 (one ink look,
+PF2e's own buttons pressed per target), ADR 0020 (another feature's strip is a section inside a
+Chat Card, not a plate) and ADR 0022 (merged damage replaces two messages with one).
 
 ## What the table sees
 
@@ -16,27 +16,58 @@ Chat Card, not a plate).
 core `--gl-is-*` tokens on the feature's own roots (`li.chat-message.glcc-msg`, `.glcc-card`). No
 themes. The only per-player choice is density (`cc.density`, comfortable or compact).
 
-**Degree first.** A check card leads with its Degree as a slab: Critical Success gold (it glows only
-during its beat, flat at rest), Success paper, Failure dim ink, Critical Failure red. Strikes use
-PF2e's words (Critical Hit, Hit, Miss, Critical Miss). Green is for healing only. Beside the Degree:
-the natural d20 (gold on a 20, red on a 1), the modifier and the total, large. When a natural shifts
-the Degree a line says so ("Natural 20 · Hit raised to Critical Hit"). A check with no Degree (an
-initiative roll, a check against no DC) is one line.
+**Four zones, always in this order.** Identity (what it was), result (how it came out), targets
+(against whom) and presses (what to press now), each its own shape, 8px apart, a hairline before
+the targets. A table in a live game reads a card in about a second: who, what, the result, against
+whom, and what is left to press. Presses never share a line with the result, and no press takes a
+row of its own.
+
+**The plate.** Every card's hero value stands on a filled ground of its own, so the eye lands on it
+first. A check's is its stamp: the total and the Degree in words ("34 / Critical Hit"), one cut slab
+in the Degree's colour: Critical Success gold (it glows only during its beat, flat at rest), Success
+paper, Failure ink with a drawn edge, Critical Failure red. Strikes use PF2e's words (Critical Hit,
+Hit, Miss, Critical Miss). A damage total stands on paper at face value, gold when a critical doubled
+it, green when it heals, on a plate as tall as the stamp with its first type chip nested on the cut
+("15 / Slashing"). A roll with no Degree (initiative, a check against no DC) is one line, its total
+on steel. Green is for healing only. The natural d20 (gold on a 20, red on a 1) and the modifier sit
+quietly at the end of the stamp's line and open the modifiers behind them. When a natural shifts the
+Degree a line says so ("Natural 20 · Hit raised to Critical Hit").
 
 **Identity.** The speaker's eye band (the Cutline's framing) and a disposition medallion (friendly
 star, hostile chevron, neutral diamond, boss crown, secret `?`); the item, spell or feat's own art
-and name on the card's first line.
+and name on the card's first line, and a kind line under it ("STRIKE · MAP −5", "SAVE · DC 21 · VS
+FIREBALL"). A damage card right under its own Strike or cast in a Turn Group says the name once: no
+title line. A spell's or item's description folds to its first two lines, with a chevron to open it.
 
-**Damage.** The total, then one chip per damage instance coloured from PF2e Areas' material table
-(`MATERIAL_COLORS`; bleed is `DAMAGE_ONLY_COLORS`, a log-only colour), the type told apart by its
-icon, persistent and precision marked.
+**Damage.** The plate, then one chip per damage instance coloured from PF2e Areas' material table
+(`MATERIAL_COLORS`; bleed is `DAMAGE_ONLY_COLORS`, a log-only colour) and named in words (three
+or more types show icon and amount, the name in the tooltip), persistent and precision marked, then
+the dice as they landed as thin outlines (so they never read as buttons) and the flat part ("+4").
+A critical says ×2 once more in gold type.
+
+**Presses.** Every press is a small icon button (28px, 24px compact) with a tooltip and an
+aria-label; a mark beside the icon is a number or a mark ("×2", "20", "ALL", "USE"), never a
+sentence. PF2e's own buttons are moved in and keep their words, out of sight. The paper press is the
+card's next one: the Damage a Hit earned, the Critical a Critical Hit earned; ink is a lesser press,
+an outline a toggle or an undo. A Strike's Damage and Critical sit on its target's row; Block and
+Apply on the creature's row; Roll all saves and Apply all on the "N targets" line; a cast's Roll
+Damage and Place template on its targets line; an item's Use beside its name.
 
 **Target Rows.** On a Strike, a spell attack, a spell cast and their damage cards, one row per
-target the creator had (`cc.targets`), plus every creature whose save links to the cast. A row
-carries the target's save Degree and total, the multiplier it earned (basic saves: ×0, ×½, ×1, ×2),
-the amount, and a square Apply. A row the viewer may act on carries Roll save; the GM also gets Roll
-all saves and Apply all, and Undo per row and Undo all once applied. Once a cast's damage is rolled
-its rows fold to a one-line tally and the damage card holds them.
+target the creator had (`cc.targets`), plus every creature whose save links to the cast. Under the
+name, what happened to it in words: "beat AC 16 by 18" on a Strike, the save's Degree, total and
+multiplier on an area (basic saves: ×0, ×½, ×1, ×2). Apply carries its amount ("♥ 15"). A row the
+viewer may act on carries Roll save; the GM also gets Roll all saves and Apply all, and Undo per row
+("took 11") and Undo all once applied. Several targets open with a "N targets" line. Once a cast's
+damage is rolled its rows fold behind that line and the damage card holds them. A damage card with
+no rows applies to the selected tokens with PF2e's own strip, and says so.
+
+**Merged damage** (ADR 0022). When the same creature rolls damage against the same targets twice in
+one Turn Group (Double Slice, Flurry of Blows, Twin Takedown), the newer card offers Merge on a tab
+hanging from its seam, carrying both totals ("32 + 15 = 47"). The merged card says the sum first, on
+paper, with the summed per-type chips; then each source as a quiet line with its Degree and amount;
+one Target Row and one Apply. Its dice belong to the sources, so it draws none; Split, on its title
+line, gives the two rolls back. A message PF2e Toolbelt merged is drawn as the same card.
 
 **Turn Groups.** Messages from one speaker in one encounter turn (`cc.turn`) share one header and a
 spine; outside combat a two-minute window stands in. Whispers and takeover cards never join. A
@@ -60,12 +91,14 @@ Pure modules (no `game`, no DOM), which the check and the preview import:
 | `rolls.mjs` | A stored roll's natural, modifier, total, Degree and damage instances |
 | `read.mjs` | `readCard(message, env)`: the card model for one viewer. Every privacy decision is made here; a field the viewer may not see is not in the model. `headingOf` splits PF2e's check titles short |
 | `groups.mjs` | `summarize`, `turnGroups`, `areaLinks` (a cast, its saves and its damage cards) |
+| `merge.mjs` | `mergeOffer` (when Merge is offered), `mergeRolls` and `mergedMessageData` (the merged message), `sourcesOf` (ours or Toolbelt's), `splitData` |
 | `render.mjs` | `renderCard(card, opts)`: markup only |
 | `constants.mjs` | Names and tables, and `ownFlag` |
 
 World glue: `env.mjs` (viewer, speaker, item, targets), `takeover.mjs` (moves PF2e's buttons and
-Foundry's time and delete into the card's slots), `apply.mjs` (a row's Apply and Undo), `host.mjs`
-(hooks, actions, redraws), `index.mjs` (the adapter).
+Foundry's time and delete into the card's slots as icon buttons, folds a long description),
+`apply.mjs` (a row's Apply and Undo), `host.mjs` (hooks, actions, Merge and Split, redraws),
+`index.mjs` (the adapter).
 
 **Taken over at draw time, never rewritten.** `renderChatMessageHTML` inserts the card root before
 `.message-content` and moves PF2e's own buttons into it, because PF2e binds its listeners to its own
@@ -79,7 +112,12 @@ the override is gone before the click returns. The applied-damage message PF2e p
 the row; Undo presses that message's own Revert.
 
 **Flags** are written on the creator's own message at creation: `cc.targets` (PF2e keeps only one
-target) and `cc.turn` (when an encounter has started).
+target) and `cc.turn` (when an encounter has started); a message that already carries them (a
+merge, a split) keeps its own. A merged message carries `cc.merged`, its sources whole.
+
+**Merge and Split are the only writes to the log.** Merge creates the merged message, then deletes
+the two; Split creates the sources again, in order, then deletes the merge. The offer's test runs
+again at the press, on the log as it is then.
 
 ## What fails silently
 
@@ -98,6 +136,17 @@ target) and `cc.turn` (when an encounter has started).
   (`PF2E_BUNDLE=<pf2e.mjs>` to point it elsewhere).
 - **A section of another feature drawn as a plate** reads as a second card inside the first. A
   feature's strip on a PF2e card ships its section form under `.glcc-card` (ADR 0020).
+- **A merge that keeps two instances of one type** applies a resistance twice, and one that keeps
+  both persistent formulas burns twice. `mergeRolls` sums by type (persistent and bleed apart,
+  the larger persistent formula kept), and the check drives it on two captured rolls.
+- **A merged card that keeps a source's critical** paints the whole sum gold. The reader clears it;
+  each source keeps its own Degree on its line.
+- **The beat that shows its answer early.** While the dice roll, the stamp is a hatched ghost and
+  nothing else that tells the result shows: not the die, not "beat AC 16 by 18", not which damage
+  press the Degree lit.
+- **A press with no handler** does nothing. Every `data-glcc-action` the renderer draws has a branch
+  in the host's click handler; the description fold binds its own (it sits outside the card root).
+  The check walks both.
 
 Stands down beside Dorako UI (`pf2e-dorako-ui`): two restylers on one log fight each other.
 Takeover cards (the Tension Clock's lines, Resource Trackers' pool rolls, the weather card, Loot Gen)
@@ -112,7 +161,9 @@ node tools/chat-cards-check.mjs
 Zero problems required. It drives the reader, privacy for the GM, the stream login and a player,
 the rows and their amounts, Turn Groups and area links on 42 messages captured from a live PF2e
 8.7.2 world (`tools/fixtures/chat-cards/`), plus a captured live Apply all and Undo all
-(`pf2e-8.7.2-applied.json`), the flag shapes, the headings and PF2e's bundle seams.
+(`pf2e-8.7.2-applied.json`), the flag shapes, the headings and PF2e's bundle seams. It merges
+Valeros's two captured damage rolls and splits them back, reads a Toolbelt merge, and pins the
+plates, every press's handler and every `GLCC.*` key the markup uses.
 
 To see it:
 
@@ -121,13 +172,14 @@ node tools/chat-cards-preview.mjs && node tools/preview-server.mjs
 ```
 
 then `/.preview/chat-cards.html` (`as=gm|player|stream`, `w=400`, `compact=1`, `pending=1` for the
-beat, `only=<ids>`). It runs the shipped reader, renderer and takeover on PF2e's real markup under
+beat, `merged=1` for Valeros's two damage rolls merged, `only=<ids>`). It runs the shipped reader, renderer and takeover on PF2e's real markup under
 Foundry's and PF2e's stylesheets; PF2e's art and Foundry's icons are linked, never copied.
-The preview cannot press a button: Apply, Roll save and Undo need a live session.
+The preview cannot press a button: Apply, Roll save, Undo, Merge and Split need a live session.
 
 ## Not yet
 
 - The eye framing waits on the Cutline branch: the band uses face framing's head crop until then,
   and the medallion and eye helpers move into core with it.
 - Target Rows do not yet stand down beside PF2e Toolbelt's Target Helper.
-- Item, spell and action description cards keep PF2e's body under the card's header (phase 2).
+- Item, spell and action description cards keep PF2e's body under the card's header, folded to two
+  lines (the rest of phase 2: traits folded, inline links as chips).
