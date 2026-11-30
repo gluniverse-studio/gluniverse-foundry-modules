@@ -24,7 +24,7 @@ import { SUITE_ID, warn } from "../../core/const.mjs";
 import { Suite } from "../../core/registry.mjs";
 import * as M from "../../core/pf2e-medicine.mjs";
 import { setTreatPrompt } from "../../core/pf2e-treat-seam.mjs";
-import { actionMod } from "./medicine.mjs";
+import { actionMod, patientFace } from "./medicine.mjs";
 import { treatHTML, treatModel, treatPatient } from "./treat-view.mjs";
 
 const t = (k, d) => (d ? game.i18n.format(k, d) : game.i18n.localize(k));
@@ -59,8 +59,9 @@ export async function openTreatDialog(ctx) {
   const kind = ctx.kind === "battle" ? "battle" : "treat";
   const rowsAt = rowsAtFor(actor, tw);
   const named = list(ctx.medicine?.patients).filter(Boolean);
-  const aimed = named.length ? named : [...(game.user?.targets ?? [])].map((tk) => tk.actor).filter(Boolean);
-  const patients = aimed.map((p) => treatPatient(p, actor, { kind, suite: SUITE_ID }));
+  /* one patient for Battle Medicine, the healer's cap for Treat Wounds (Ward Medic) */
+  const aimed = named.length ? named : [...(game.user?.targets ?? [])].map((tk) => tk.actor).filter(Boolean).slice(0, kind === "battle" ? 1 : M.treatCap(actor));
+  const patients = aimed.map((p) => treatPatient(p, actor, { kind, suite: SUITE_ID, face: patientFace }));
   /* Trueworld's table heals only under its PC rules (treatWoundsAt answers null without them) */
   const pc = !!tw?.treatWoundsAt?.(1);
   const note = tw ? t(pc ? (kind === "battle" ? "GLTW.treat.noteBattle" : "GLTW.treat.note") : "GLTW.treat.noteDcOnly") : null;
@@ -73,13 +74,13 @@ export async function openTreatDialog(ctx) {
   open?.close(null);
   return new Promise((resolve) => {
     const root = document.createElement("div");
-    root.className = "gph-twd";
+    root.className = "gph-trw";
     root.dataset.kind = kind;
     let done = false;
     const close = (value) => {
       if (done) return;
       done = true;
-      document.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keydown", onKey, true);
       root.classList.add("is-leaving");
       setTimeout(() => root.remove(), 160);
       if (open?.root === root) open = null;
@@ -94,7 +95,8 @@ export async function openTreatDialog(ctx) {
       const m = model();
       /* the patients the window showed are the ones it treats: the seam's
          listener writes their immunity, as it does for a HUD press */
-      if (m && !named.length && aimed.length) ctx.medicine = { ...(ctx.medicine ?? {}), patients: aimed };
+      if (m?.blocked) { ui.notifications?.warn?.(t("GLRAIL.medic.immune", { name: patients[0]?.name ?? "", healer: actor.name })); return; }
+      if (m && !named.length && aimed.length) ctx.medicine = { ...(ctx.medicine ?? {}), patients: aimed, ...(kind === "battle" && patients[0]?.state === "bypass" ? { bypass: true } : {}) };
       close(m ? m.selection : null);
     };
     const onKey = (e) => {
@@ -104,7 +106,7 @@ export async function openTreatDialog(ctx) {
       if (e.key === "Enter" && tag !== "BUTTON") { e.preventDefault(); e.stopImmediatePropagation(); return roll(); }
       if (/^[1-4]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && tag !== "INPUT") {
         const m = model();
-        if (m.rows.some((r) => r.rank === +e.key)) { e.preventDefault(); e.stopImmediatePropagation(); state.rank = +e.key; draw(); root.querySelector(`[data-twd-rank="${e.key}"]`)?.focus(); }
+        if (m?.rows.some((r) => r.rank === +e.key)) { e.preventDefault(); e.stopImmediatePropagation(); state.rank = +e.key; draw(); root.querySelector(`[data-twd-rank="${e.key}"]`)?.focus(); }
       }
     };
     root.addEventListener("click", (e) => {
@@ -121,11 +123,12 @@ export async function openTreatDialog(ctx) {
       draw();
       root.querySelector(`[data-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${d[key]}"]`)?.focus();
     });
-    document.addEventListener("keydown", onKey, true);
+    /* on the window, ahead of every document listener (the HUD eats Escape for its drawers) */
+    window.addEventListener("keydown", onKey, true);
     draw();
     document.body.append(root);
     requestAnimationFrame(() => root.classList.add("is-in"));
-    root.querySelector(".gph-twd-roll")?.focus();
+    root.querySelector(".gph-trw-roll")?.focus();
     open = { root, close };
   });
 }

@@ -552,6 +552,7 @@
   "GLRAIL.medic.self": "{name} (you)",
   "GLRAIL.medic.twImmune": "Treat Wounds: immune",
   "GLRAIL.medic.bonusTip": "Heals {value} more ({from}): the patient's own feat, added when the healing is applied",
+  "GLRAIL.medic.unknown": "Unknown creature",
   "GLRAIL.medic.hour": "1 h",
   "GLRAIL.medic.hourTip": "Battle Medicine leaves this patient immune for 1 hour, not 1 day (Robust Health or Godless Healing)",
   "GLRAIL.treat.title": "Treat Wounds",

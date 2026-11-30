@@ -434,7 +434,7 @@ try {
   const TREAT_STATE = { skill: q.get('tskill'), rank: q.get('tr') ? +q.get('tr') : null, modifier: +(q.get('tmod') ?? 0), feats: null };
   function drawTreat() {
     const kind = q.get('treat');
-    document.querySelector('.gph-twd')?.remove();
+    document.querySelector('.gph-trw')?.remove();
     if (!kind) return;
     const feat = (slug) => ({ id: slug, type: 'feat', slug, system: { slug } });
     const skills = { medicine: { rank: 3, mod: 17, label: 'Medicine' }, ...(kind === 'natural' ? { nature: { rank: 2, mod: 14, label: 'Nature' } } : {}) };
@@ -447,7 +447,7 @@ try {
     const note = tw ? t(kind === 'battle' ? 'GLTW.treat.noteBattle' : 'GLTW.treat.note') : null;
     const m = treatModel({ actor: healer, kind: kind === 'battle' ? 'battle' : 'treat', rowsAt, patients: pats.map((p) => treatPatient(p, healer, { kind: kind === 'battle' ? 'battle' : 'treat' })), state: TREAT_STATE, note });
     const el = document.createElement('div');
-    el.className = 'gph-twd is-in';
+    el.className = 'gph-trw is-in';
     el.innerHTML = treatHTML(m, t);
     el.addEventListener('click', (e) => {
       const b = e.target.closest('[data-twd-rank], [data-twd-skill], [data-twd-mod], [data-twd-feat]');

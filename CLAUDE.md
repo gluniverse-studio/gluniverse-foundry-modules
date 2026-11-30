@@ -2255,8 +2255,11 @@ which decides its own, is off. `playMoments` needs `t` from the host for the tag
 Three things fail silently. **Every road is PF2e's `treat-wounds` action**,
 wrapped once on its variant's prototype: a press that calls anything else
 skips the immunity and Trueworld's relabel. **The immunity is per healer**
-(the `med.immunity` flag), and only the patients a suite road names get one;
-guessing from targets on a sheet roll writes it on the wrong creature.
+(the `med.immunity` flag, matched by the healer's uuid: two unlinked tokens of
+one creature share an id), and only the patients a suite road names get one;
+guessing from targets on a sheet roll writes it on the wrong creature. The GM
+writes for a player only on a patient the check aimed at, and only as many as
+it treats (`onAsk`): one message is one immunity, or Ward Medic's cap.
 **Trueworld's relabel changes option text only**, never a value, or the
 dialog submits a rank the DC map downstream does not expect. While the HUD
 runs its own Treat Wounds window answers in PF2e's prompt's place

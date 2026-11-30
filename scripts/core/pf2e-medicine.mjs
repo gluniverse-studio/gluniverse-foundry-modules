@@ -86,6 +86,8 @@ export function bmImmunity(patient, healer, { suite = "gluniverse-foundry-module
     if (bab) { if (bab === id) return e; continue; }
     if (slugOf(e) !== BM_EFFECT.slug) continue;
     const mark = medMark(e, suite);
+    /* by uuid first: two unlinked tokens of one creature share an actor id */
+    if (mark?.uuid) { if (mark.uuid === uuid) return e; continue; }
     if (mark?.healer) { if (mark.healer === id) return e; continue; }
     const origin = e.system?.context?.origin?.actor ?? null;
     if (origin && uuid && origin !== uuid) continue;
@@ -96,6 +98,13 @@ export function bmImmunity(patient, healer, { suite = "gluniverse-foundry-module
 
 /** Is `patient` immune to Treat Wounds (anyone's)? The effect, or null. */
 export const twImmunity = (patient) => effectsOf(patient).find((e) => live(e) && slugOf(e) === TW_EFFECT.slug) ?? null;
+
+/** How many patients one Treat Wounds check treats: one, or Ward Medic's two, four and eight at expert, master and legendary. */
+export function treatCap(healer) {
+  if (!hasFeat(healer, "ward-medic")) return 1;
+  const r = medicineRank(healer);
+  return r >= 4 ? 8 : r >= 3 ? 4 : r >= 2 ? 2 : 1;
+}
 
 /** How long Battle Medicine leaves `patient` immune: a day, an hour with Godless Healing or Robust Health. */
 export const bmDuration = (patient) => (hasFeat(patient, "godless-healing") || hasFeat(patient, "robust-health") ? { value: 1, unit: "hours" } : { value: 1, unit: "days" });

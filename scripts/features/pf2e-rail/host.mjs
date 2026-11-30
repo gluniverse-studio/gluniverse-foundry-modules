@@ -70,8 +70,8 @@ import { KITPANEL } from "./kits/view.mjs";
 import { MonkHero } from "./kits/monk-hero.mjs";
 import { aimed, chamberOf, formsOf } from "./kits/read.mjs";
 import { medicOf, nextRank } from "./medic.mjs";
-import { actionMod, battleMedicine, medicineOwner, treatWounds } from "./medicine.mjs";
-import { featMatches } from "../../core/pf2e-medicine.mjs";
+import { actionMod, battleMedicine, medicineOwner, patientFace, treatWounds } from "./medicine.mjs";
+import { bmState, featMatches } from "../../core/pf2e-medicine.mjs";
 
 /** PF2e Ranged Combat is running and offers its Reload action. */
 const rangedCombat = () => !!(game.modules.get("pf2e-ranged-combat")?.active && typeof game.pf2eRangedCombat?.reload === "function");
@@ -569,7 +569,7 @@ export class RailHost {
     const target = [...(game.user?.targets ?? [])][0]?.actor ?? null;
     const rows = !owner && tw?.live?.() && typeof tw.treatWoundsFor === "function" ? tw.treatWoundsFor(actor) : null;
     const party = list(game.actors?.party?.members).filter((a) => a?.type === "character");
-    const m = medicOf(actor, { party: party.length ? party : this.partyOf(actor, null).map((p) => p.actor), target, rows, owner, pick: this.medicPick.get(actor.id) ?? null, suite: SUITE_ID, mod: actionMod(actor, "medicine", { battle: true }) });
+    const m = medicOf(actor, { party: party.length ? party : this.partyOf(actor, null).map((p) => p.actor), target, rows, owner, pick: this.medicPick.get(actor.id) ?? null, suite: SUITE_ID, mod: actionMod(actor, "medicine", { battle: true }), face: patientFace });
     return m;
   }
 
@@ -591,9 +591,13 @@ export class RailHost {
          frequency), then the Battle Medicine it grants, which costs nothing more */
       const item = m.visit ? actor.items.get(m.visit.id) : null;
       if (!item) return this.deny(button);
+      /* the patient first: a Stride spent on a patient Battle Medicine would refuse is an action lost */
+      const patient = [...(game.user?.targets ?? [])][0]?.actor ?? null;
+      if (!patient) { ui.notifications?.info?.(t("GLRAIL.medic.noPatient")); return this.deny(button); }
+      if (bmState(patient, actor, { suite: SUITE_ID }) === "immune") { ui.notifications?.warn?.(t("GLRAIL.medic.immune", { name: patientFace(patient).name, healer: actor.name })); return this.deny(button); }
       await game.pf2e.rollItemMacro(item.uuid, event);
       this.spend(m.visit.cost, false, ctx);
-      return battleMedicine({ healer: actor, rank: m.pick, event });
+      return battleMedicine({ healer: actor, patient, rank: m.pick, event });
     }
     if (v !== "bm") return;
     /* the target first: an unlinked NPC token's actor shares its id with the

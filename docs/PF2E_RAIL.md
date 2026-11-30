@@ -372,6 +372,9 @@ When the roll resolves the immunity is written, which PF2e leaves to a drag:
 Patients from outside the party (an NPC ally, a prisoner) are patients only
 while targeted, listed after the party; a target's actor is used before the
 world actor of the same id, so an unlinked token's immunity lands on the token.
+A creature whose name is hidden from players (PF2e's `playersCanSeeName`) is
+listed as "Unknown creature" with its token's art, never its portrait
+(`patientFace`), on the bar, the drawer, the window and every notice.
 Each patient row also says what their own feats add (`healingBonus`: Robust
 Health's level, Godless Healing's 5, which PF2e adds itself when the healing is
 applied) and when Battle Medicine leaves them immune for an hour. A healer with
@@ -381,7 +384,11 @@ Recovery with the immunity.
 Who writes: the presser, when they may update the patient; otherwise the
 authority GM over the suite socket (`pf2e-rail.medicine`), honoured only when
 the attested sender owns the healer and the check message is theirs, recent,
-of the right kind and not already spent. To see it:
+of the right kind and not already spent, and only for a patient that check
+aimed at (the message's own target, else the sender's targets, else a party
+member with no token on the scene) and only as many as it treats: one for
+Battle Medicine, one for Treat Wounds or Ward Medic's 2/4/8 (`treatCap`),
+counted from the effects already written with that message. To see it:
 `/.preview/pf2e-rail.html?medic=ready|immune|bypass|none|owned|tw`, `&drawer=medic`.
 
 ## The Treat Wounds window (`treat-view.mjs`, `treat-dialog.mjs`)
@@ -398,8 +405,13 @@ patients and where they stand, and one press that names what it rolls (1–4
 pick a card, Enter rolls, Esc closes). Its answer is PF2e's `selection`, so
 PF2e still rolls the check through its Statistic, applies the feats and posts
 the healing with its Apply buttons. The patients it listed are the ones it
-treats: rolling names them to the seam, and their immunity is written. With
-the HUD off PF2e's prompt opens as before (relabelled by Trueworld while that
+treats (one for Battle Medicine, the healer's cap for Treat Wounds): rolling
+names them to the seam, and their immunity is written. Battle Medicine on a
+patient already immune to this healer cannot be rolled; one the Medic
+Dedication may still treat spends it. The root is `.gph-trw`; `.gph-twd` is
+Trauma's doomed count on the rail and must stay inline. With
+the HUD off, or on a client that draws no rail (the stream login, a pf2e-hud
+world), PF2e's prompt opens as before (relabelled by Trueworld while that
 runs); while Breath and Blood redirects medicine its window opens instead,
 before PF2e is reached. To see it: `/.preview/pf2e-rail.html?treat=treat|battle|natural|pf2e`.
 

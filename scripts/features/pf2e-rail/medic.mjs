@@ -49,7 +49,7 @@ export function pf2eRowsFor(actor) {
  * @param {object} actor  the healer (a PF2e character)
  * @param {{ party?: object[], target?: object|null, rows?: object[]|null, owner?: string|null, pick?: number|null, suite?: string }} o
  */
-export function medicOf(actor, { party = [], target = null, rows = null, owner = null, pick = null, suite, mod: given = null } = {}) {
+export function medicOf(actor, { party = [], target = null, rows = null, owner = null, pick = null, suite, mod: given = null, face = null } = {}) {
   if (actor?.type !== "character") return null;
   const bm = featOf(actor, "battle-medicine");
   if (!bm) return null;
@@ -60,10 +60,12 @@ export function medicOf(actor, { party = [], target = null, rows = null, owner =
   const rank = rs?.length ? (rs.find((r) => r.rank === pick)?.rank ?? M.pickRank(rs, mod)) : null;
   const seen = new Set();
   const people = [...list(party), actor].filter((p) => p && !seen.has(p.id) && seen.add(p.id));
+  /* how the viewer may see a patient (the host's patientFace: a hidden name stays hidden) */
+  const shown = (p) => { const f = face?.(p); return { name: f?.name ?? p.name ?? "", img: f ? f.img ?? null : p.img ?? null }; };
   const patientOf = (p) => {
     const bonus = M.healingBonus(p);
     return {
-      id: p.id, name: p.name ?? "", img: p.img ?? null,
+      id: p.id, ...shown(p),
       ...(p === actor || p.id === actor.id ? { self: true } : {}),
       ...(target && p.id === target.id ? { target: true } : {}),
       ...(p.type && p.type !== "character" ? { npc: true } : {}),

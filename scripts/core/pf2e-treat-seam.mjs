@@ -28,7 +28,8 @@ import { warn } from "./const.mjs";
 import { isBattleMedicine } from "./pf2e-medicine.mjs";
 
 const listeners = new Set();
-let current = null;
+/* the runs in progress, newest last: two Treat Wounds may overlap (two windows, a GM and a macro) and end in either order */
+const runs = [];
 let prompt = null;
 
 /**
@@ -45,7 +46,7 @@ export function setTreatPrompt(fn) {
 let installed = false;
 
 /** The Treat Wounds running now, or null. */
-export const currentTreatWounds = () => current;
+export const currentTreatWounds = () => runs.at(-1) ?? null;
 
 /** Hand `fn(ctx, results)` every Treat Wounds that resolves. Returns an off switch. */
 export function onTreatWounds(fn) {
@@ -77,8 +78,7 @@ export function installTreatSeam() {
   proto.use = async function glTreatWounds(args = {}, ...rest) {
     const { medicine = null, ...opts } = args ?? {};
     const ctx = { actor: healerOf(opts), kind: isBattleMedicine(opts.rollOptions) ? "battle" : "treat", medicine, options: opts };
-    const prev = current;
-    current = ctx;
+    runs.push(ctx);
     let results;
     try {
       if (!opts.selection && prompt && ctx.actor) {
@@ -88,7 +88,7 @@ export function installTreatSeam() {
       }
       results = await original.call(this, opts, ...rest);
     } finally {
-      current = prev;
+      runs.splice(runs.indexOf(ctx), 1);
     }
     for (const fn of listeners) {
       try { await fn(ctx, Array.isArray(results) ? results : []); } catch (error) { warn("PF2e Treat Wounds seam: a listener failed", error); }

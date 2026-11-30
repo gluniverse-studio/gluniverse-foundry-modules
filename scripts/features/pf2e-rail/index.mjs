@@ -65,11 +65,14 @@ Suite.register({
     /* Battle Medicine's immunity is written whether or not this client draws
        a rail: the card's link is pressed from chat, and the GM writes for a
        player who may not update the patient (medicine.mjs). */
-    if (game.system.id === "pf2e") { try { installMedicine(); installTreatDialog(); } catch (e) { warn("PF2e HUD | medicine", e); } }
+    if (game.system.id === "pf2e") { try { installMedicine(); } catch (e) { warn("PF2e HUD | medicine", e); } }
     if (game.system.id === "pf2e") watchKits({ stream: isStream(), onDeedSpent: (actor, message) => host?.deedSpent(actor, message), onSave: (message) => host?.stunSave(message) });
     if (!shouldMount({ system: game.system.id, stream: isStream(), pf2eHud })) return;
     host = new RailHost({ stream: isStream() });
     try { host.mount(); } catch (e) { warn("PF2e HUD | mount", e); }
+    /* the window answers for PF2e's prompt only where a rail is drawn: the
+       stream login and a pf2e-hud world keep PF2e's own (relabelled by Trueworld) */
+    if (game.system.id === "pf2e") { try { installTreatDialog(); } catch (e) { warn("PF2e HUD | Treat Wounds window", e); } }
   },
 
   api: {

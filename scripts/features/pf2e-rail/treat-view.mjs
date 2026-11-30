@@ -74,55 +74,58 @@ export function treatModel({ actor, kind = "treat", rowsAt, patients = [], state
     skills: skills.map((s) => ({ ...s, on: s.skill === sk.skill })),
     skill: sk, rows: rows.map((r) => ({ ...r, on: r.rank === pick })), row, modifier,
     feats, patients, note,
+    /* Battle Medicine on a patient already immune to this healer (and no Medic Dedication to spend): nothing to roll */
+    blocked: kind === "battle" && patients.length > 0 && patients.every((p) => p.state === "immune"),
     selection: { skill: sk.skill, rank: row.key, modifier, feats: Object.fromEntries(feats.map((f) => [f.slug, f.on])) },
   };
 }
 
 /** A patient as the window lists them: where they stand with this healer, and their own feats' healing. */
-export function treatPatient(patient, healer, { kind = "treat", suite } = {}) {
+export function treatPatient(patient, healer, { kind = "treat", suite, face = null } = {}) {
   const opts = suite ? { suite } : {};
   const bonus = M.healingBonus(patient, { battle: kind === "battle" });
   const immune = kind === "battle" ? M.bmState(patient, healer, opts) : (M.twImmunity(patient) ? "immune" : "ready");
-  return { id: patient.id, name: patient.name ?? "", img: patient.img ?? null, state: immune, ...(bonus ? { bonus } : {}), ...(patient.id === healer?.id ? { self: true } : {}) };
+  const f = face?.(patient);
+  return { id: patient.id, name: f?.name ?? patient.name ?? "", img: f ? f.img ?? null : patient.img ?? null, state: immune, ...(bonus ? { bonus } : {}), ...(patient.id === healer?.id ? { self: true } : {}) };
 }
 
 const RANKCARD = (r, t) => `
-      <button type="button" class="gph-twd-rk${r.on ? " on" : ""}" data-twd-rank="${r.rank}" role="radio" aria-checked="${r.on}">
-        <span class="gph-twd-rkh"><i class="gph-twd-badge" data-rank="${r.rank}">${esc(t(`GLRAIL.prof.${r.rank}Short`))}</i><b>${esc(t(`GLRAIL.prof.${r.rank}`))}</b><kbd>${r.rank}</kbd></span>
-        <span class="gph-twd-dc">${esc(t("GLRAIL.skill.dcShort", { dc: r.dc }))}</span>
-        <span class="gph-twd-heal">${esc(r.formula)}</span>
-        <span class="gph-twd-crit">${esc(t("GLRAIL.treat.crit", { formula: r.critical }))}</span>
-        <span class="gph-twd-odds"><i style="--p:${Math.round((r.chance ?? 0) * 100)}%"></i><em>${pct(r.chance)}</em></span>
+      <button type="button" class="gph-trw-rk${r.on ? " on" : ""}" data-twd-rank="${r.rank}" role="radio" aria-checked="${r.on}">
+        <span class="gph-trw-rkh"><i class="gph-trw-badge" data-rank="${r.rank}">${esc(t(`GLRAIL.prof.${r.rank}Short`))}</i><b>${esc(t(`GLRAIL.prof.${r.rank}`))}</b><kbd>${r.rank}</kbd></span>
+        <span class="gph-trw-dc">${esc(t("GLRAIL.skill.dcShort", { dc: r.dc }))}</span>
+        <span class="gph-trw-heal">${esc(r.formula)}</span>
+        <span class="gph-trw-crit">${esc(t("GLRAIL.treat.crit", { formula: r.critical }))}</span>
+        <span class="gph-trw-odds"><i style="--p:${Math.round((r.chance ?? 0) * 100)}%"></i><em>${pct(r.chance)}</em></span>
       </button>`;
 
-const PATIENT = (p, t) => `<li class="gph-twd-pat" data-state="${esc(p.state)}">${p.img ? `<img src="${esc(p.img)}" alt="">` : "<i></i>"}<b>${esc(p.self ? t("GLRAIL.medic.self", { name: p.name }) : p.name)}</b>${
-  p.bonus ? `<i class="gph-twd-plus" title="${esc(t("GLRAIL.medic.bonusTip", { value: p.bonus.value, from: p.bonus.labels.join(", ") }))}">+${esc(p.bonus.value)}</i>` : ""}<em>${esc(t(`GLRAIL.treat.patient.${p.state}`))}</em></li>`;
+const PATIENT = (p, t) => `<li class="gph-trw-pat" data-state="${esc(p.state)}">${p.img ? `<img src="${esc(p.img)}" alt="">` : "<i></i>"}<b>${esc(p.self ? t("GLRAIL.medic.self", { name: p.name }) : p.name)}</b>${
+  p.bonus ? `<i class="gph-trw-plus" title="${esc(t("GLRAIL.medic.bonusTip", { value: p.bonus.value, from: p.bonus.labels.join(", ") }))}">+${esc(p.bonus.value)}</i>` : ""}<em>${esc(t(`GLRAIL.treat.patient.${p.state}`))}</em></li>`;
 
 /** The window's markup. */
 export function treatHTML(m, t) {
   const title = t(m.battle ? "GLRAIL.medic.name" : "GLRAIL.treat.title");
   const r = m.row;
   return `
-<div class="gph-twd-scrim" data-twd-cancel></div>
-<section class="gph-twd-win" role="dialog" aria-modal="true" aria-label="${esc(title)}" data-tone="green">
-  <header class="gph-twd-head">
-    ${m.healer.img ? `<img class="gph-twd-face" src="${esc(m.healer.img)}" alt="">` : ""}
-    <div class="gph-twd-who"><span class="gph-twd-kicker">${ICON.cross}${esc(title)}</span><b>${esc(m.healer.name)}</b><span class="gph-twd-mod">${esc(m.skill.label)} <em>${esc(sign(m.skill.mod))}</em></span></div>
-    <button type="button" class="gph-twd-x" data-twd-cancel aria-label="${esc(t("GLRAIL.close"))}">${ICON.close}</button>
+<div class="gph-trw-scrim" data-twd-cancel></div>
+<section class="gph-trw-win" role="dialog" aria-modal="true" aria-label="${esc(title)}" data-tone="green">
+  <header class="gph-trw-head">
+    ${m.healer.img ? `<img class="gph-trw-face" src="${esc(m.healer.img)}" alt="">` : ""}
+    <div class="gph-trw-who"><span class="gph-trw-kicker">${ICON.cross}${esc(title)}</span><b>${esc(m.healer.name)}</b><span class="gph-trw-mod">${esc(m.skill.label)} <em>${esc(sign(m.skill.mod))}</em></span></div>
+    <button type="button" class="gph-trw-x" data-twd-cancel aria-label="${esc(t("GLRAIL.close"))}">${ICON.close}</button>
   </header>
-  ${m.skills.length > 1 ? `<div class="gph-twd-skills" role="radiogroup" aria-label="${esc(t("GLRAIL.treat.skill"))}">${m.skills.map((s) => `
-    <button type="button" class="gph-twd-sk${s.on ? " on" : ""}" data-twd-skill="${esc(s.skill)}" role="radio" aria-checked="${s.on}"><b>${esc(s.label)}</b><em>${esc(sign(s.mod))}</em></button>`).join("")}</div>` : ""}
-  <div class="gph-twd-ranks" role="radiogroup" aria-label="${esc(t("GLRAIL.medic.dc"))}" style="--n:${m.rows.length}">${m.rows.map((x) => RANKCARD(x, t)).join("")}</div>
-  <div class="gph-twd-opts">
-    <div class="gph-twd-step" role="group" aria-label="${esc(t("GLRAIL.treat.modifier"))}"><span>${esc(t("GLRAIL.treat.modifier"))}</span>
-      <button type="button" class="gph-twd-sb" data-twd-mod="-1" aria-label="${esc(t("GLRAIL.treat.lower"))}">−</button><b>${esc(m.modifier ? sign(m.modifier) : "0")}</b><button type="button" class="gph-twd-sb" data-twd-mod="1" aria-label="${esc(t("GLRAIL.treat.raise"))}">+</button></div>
-    ${m.feats.map((f) => `<button type="button" class="gph-twd-feat${f.on ? " on" : ""}" data-twd-feat="${esc(f.slug)}" role="switch" aria-checked="${f.on}"><i></i>${esc(t(`GLRAIL.treat.feat.${f.slug}`))}</button>`).join("")}
+  ${m.skills.length > 1 ? `<div class="gph-trw-skills" role="radiogroup" aria-label="${esc(t("GLRAIL.treat.skill"))}">${m.skills.map((s) => `
+    <button type="button" class="gph-trw-sk${s.on ? " on" : ""}" data-twd-skill="${esc(s.skill)}" role="radio" aria-checked="${s.on}"><b>${esc(s.label)}</b><em>${esc(sign(s.mod))}</em></button>`).join("")}</div>` : ""}
+  <div class="gph-trw-ranks" role="radiogroup" aria-label="${esc(t("GLRAIL.medic.dc"))}" style="--n:${m.rows.length}">${m.rows.map((x) => RANKCARD(x, t)).join("")}</div>
+  <div class="gph-trw-opts">
+    <div class="gph-trw-step" role="group" aria-label="${esc(t("GLRAIL.treat.modifier"))}"><span>${esc(t("GLRAIL.treat.modifier"))}</span>
+      <button type="button" class="gph-trw-sb" data-twd-mod="-1" aria-label="${esc(t("GLRAIL.treat.lower"))}">−</button><b>${esc(m.modifier ? sign(m.modifier) : "0")}</b><button type="button" class="gph-trw-sb" data-twd-mod="1" aria-label="${esc(t("GLRAIL.treat.raise"))}">+</button></div>
+    ${m.feats.map((f) => `<button type="button" class="gph-trw-feat${f.on ? " on" : ""}" data-twd-feat="${esc(f.slug)}" role="switch" aria-checked="${f.on}"><i></i>${esc(t(`GLRAIL.treat.feat.${f.slug}`))}</button>`).join("")}
   </div>
-  ${m.patients.length ? `<ul class="gph-twd-pats" aria-label="${esc(t("GLRAIL.medic.patients"))}">${m.patients.map((p) => PATIENT(p, t)).join("")}</ul>` : `<p class="gph-twd-none">${esc(t(m.battle ? "GLRAIL.treat.noPatientBattle" : "GLRAIL.treat.noPatient"))}</p>`}
-  ${m.note ? `<p class="gph-twd-note">${esc(m.note)}</p>` : ""}
-  <footer class="gph-twd-foot">
-    <button type="button" class="gph-twd-cancel" data-twd-cancel>${esc(t("GLRAIL.treat.cancel"))}<kbd>Esc</kbd></button>
-    <button type="button" class="gph-twd-roll" data-twd-roll><span>${esc(t("GLRAIL.treat.roll", { skill: m.skill.label, mod: sign(m.skill.mod), dc: r.dc }))}</span><em>${esc(t("GLRAIL.treat.rollHeals", { formula: r.formula, chance: pct(r.chance) }))}</em><kbd>↵</kbd></button>
+  ${m.patients.length ? `<ul class="gph-trw-pats" aria-label="${esc(t("GLRAIL.medic.patients"))}">${m.patients.map((p) => PATIENT(p, t)).join("")}</ul>` : `<p class="gph-trw-none">${esc(t(m.battle ? "GLRAIL.treat.noPatientBattle" : "GLRAIL.treat.noPatient"))}</p>`}
+  ${m.note ? `<p class="gph-trw-note">${esc(m.note)}</p>` : ""}
+  <footer class="gph-trw-foot">
+    <button type="button" class="gph-trw-cancel" data-twd-cancel>${esc(t("GLRAIL.treat.cancel"))}<kbd>Esc</kbd></button>
+    <button type="button" class="gph-trw-roll" data-twd-roll${m.blocked ? ' aria-disabled="true"' : ""}><span>${esc(t("GLRAIL.treat.roll", { skill: m.skill.label, mod: sign(m.skill.mod), dc: r.dc }))}</span><em>${esc(t("GLRAIL.treat.rollHeals", { formula: r.formula, chance: pct(r.chance) }))}</em><kbd>↵</kbd></button>
   </footer>
 </section>`;
 }

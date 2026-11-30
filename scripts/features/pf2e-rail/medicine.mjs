@@ -39,7 +39,7 @@
 import { SUITE_ID, warn } from "../../core/const.mjs";
 import { Suite } from "../../core/registry.mjs";
 import { emitSocket, onSocket } from "../../core/socket.mjs";
-import { isAuthority, authorityGM } from "../../core/gm-authority.mjs";
+import { isAuthority, authorityGM, seesTruth } from "../../core/gm-authority.mjs";
 import * as M from "../../core/pf2e-medicine.mjs";
 import { installTreatSeam, onTreatWounds } from "../../core/pf2e-treat-seam.mjs";
 
@@ -90,6 +90,21 @@ const tokenOf = (actor) => actor?.getActiveTokens?.(true, false)?.[0] ?? actor?.
 /** Battle Medicine's patient when nobody named one: the user's first target. */
 export const targetPatient = () => [...(game.user?.targets ?? [])][0]?.actor ?? null;
 
+/**
+ * A patient as this viewer may see them: a character as itself; any other
+ * creature as its token shows it, and as "Unknown creature" with the token's
+ * art (never the actor's portrait) while its name is hidden from players
+ * (PF2e's playersCanSeeName), as pf2e-odds' nameFor reads it.
+ */
+export function patientFace(patient) {
+  if (!patient) return { name: "", img: null };
+  if (patient.type === "character" || patient.hasPlayerOwner) return { name: patient.name ?? "", img: patient.img ?? null };
+  const doc = tokenOf(patient)?.document ?? null;
+  const hidden = !seesTruth() && (doc ? doc.playersCanSeeName === false : true);
+  if (hidden) return { name: t("GLRAIL.medic.unknown"), img: doc?.texture?.src ?? null, hidden: true };
+  return { name: doc?.name ?? patient.name ?? "", img: doc?.texture?.src ?? patient.img ?? null };
+}
+
 const canWrite = (actor) => !!actor?.canUserModify?.(game.user, "update");
 
 /* ── the immunities ─────────────────────────────────────────────── */
@@ -110,7 +125,7 @@ export async function writeBmImmunity(patient, healer, messageId = null) {
   const src = await effectSource(M.BM_EFFECT.uuid, {
     name: `${t("GLRAIL.medic.immunityName")} (${healer.name})`,
     duration: M.bmDuration(patient),
-    flags: { [SUITE_ID]: { [M.MED_FLAG]: { healer: healer.id, message: messageId } } },
+    flags: { [SUITE_ID]: { [M.MED_FLAG]: { healer: healer.id, uuid: healer.uuid, message: messageId } } },
   });
   if (!src) return null;
   src.system.context = { ...(src.system.context ?? {}), origin: { actor: healer.uuid, token: tokenOf(healer)?.document?.uuid ?? null, item: null, spellcasting: null, rollOptions: [] } };
@@ -154,18 +169,40 @@ async function writeBypass(healer) {
 /** Has a check message been spent on an immunity already (any patient's effect names it)? */
 const spent = (patient, messageId) => !!messageId && list(patient?.itemTypes?.effect).some((e) => M.medMark(e, SUITE_ID)?.message === messageId);
 
+/** How many patients one check may leave an immunity on: Battle Medicine one, Treat Wounds its cap. */
+const capOf = (kind, healer) => (kind === "battle" ? 1 : M.treatCap(healer));
+
 /** Write what an attempt leaves, here or on the authority GM's client. */
 async function settle(kind, healer, patients, messageId) {
-  for (const patient of patients) {
+  for (const patient of patients.slice(0, capOf(kind, healer))) {
     if (!patient || spent(patient, messageId)) continue;
     if (canWrite(patient)) {
       await (kind === "battle" ? writeBattle(patient, healer, messageId) : writeTwImmunity(patient, healer, messageId));
       continue;
     }
     const gm = authorityGM();
-    if (!gm) { ui.notifications?.warn?.(t("GLRAIL.medic.noGM", { name: patient.name })); continue; }
+    if (!gm) { ui.notifications?.warn?.(t("GLRAIL.medic.noGM", { name: patientFace(patient).name })); continue; }
     emitSocket(MED_SOCKET, { op: "immunity", kind, healer: healer.uuid, patient: patient.uuid, message: messageId }, { recipients: [gm.id] });
   }
+}
+
+/** Every creature carrying an immunity a check message wrote (world actors and this scene's unlinked tokens). */
+function markedBy(messageId) {
+  const seen = new Set();
+  const actors = [...list(game.actors), ...list(globalThis.canvas?.tokens?.placeables).map((tk) => tk.actor)];
+  for (const a of actors) if (a?.uuid && !seen.has(a.uuid) && spent(a, messageId)) seen.add(a.uuid);
+  return seen;
+}
+/* patients the GM is still writing for a message, so two asks arriving together cannot both pass the count */
+const granting = new Map();
+
+/** Did the check `message` carries aim at `patient`? Its own target, else the user's targets, else a party member with no token here. */
+function aimedAt(message, patient, user) {
+  const target = message.flags?.pf2e?.context?.target?.actor ?? null;
+  if (target) return target === patient.uuid;
+  const token = tokenOf(patient);
+  if (token) return list(user.targets).some((tk) => tk === token || (tk?.document?.uuid && tk.document.uuid === token.document?.uuid));
+  return !!list(game.actors?.party?.members).some((m) => m?.uuid === patient.uuid);
 }
 
 /** The authority GM's half: re-derive everything from the documents, never from the payload. */
@@ -183,7 +220,22 @@ async function onAsk(payload, _claimed, meta) {
   const opts = list(ctx.options);
   const kind = M.isBattleMedicine(opts) ? "battle" : opts.includes("action:treat-wounds") ? "treat" : null;
   if (!kind || kind !== payload.kind || spent(patient, message.id)) return;
-  await (kind === "battle" ? writeBattle(patient, healer, message.id) : writeTwImmunity(patient, healer, message.id));
+  /* one check is one patient (Battle Medicine) or the healer's cap (Treat
+     Wounds, Ward Medic), and only ones it aimed at: a player who may ask for
+     one immunity may not spread a check over every creature in the world */
+  if (!aimedAt(message, patient, user)) return;
+  const held = granting.get(message.id) ?? new Set();
+  const done = new Set([...markedBy(message.id), ...held]);
+  if (done.has(patient.uuid) || done.size >= capOf(kind, healer)) return;
+  held.add(patient.uuid);
+  granting.set(message.id, held);
+  try {
+    await (kind === "battle" ? writeBattle(patient, healer, message.id) : writeTwImmunity(patient, healer, message.id));
+  } finally {
+    /* written: the effect itself counts from here (markedBy) */
+    held.delete(patient.uuid);
+    if (!held.size && granting.get(message.id) === held) granting.delete(message.id);
+  }
 }
 
 /** The seam's listener: every Treat Wounds that resolved, wherever it was pressed. */
@@ -217,7 +269,7 @@ export async function battleMedicine({ healer, patient = null, rank = null, even
   patient ??= targetPatient();
   if (!patient) { ui.notifications?.info?.(t("GLRAIL.medic.noPatient")); return null; }
   const state = M.bmState(patient, healer, { suite: SUITE_ID });
-  if (state === "immune") { ui.notifications?.warn?.(t("GLRAIL.medic.immune", { name: patient.name, healer: healer.name })); return null; }
+  if (state === "immune") { ui.notifications?.warn?.(t("GLRAIL.medic.immune", { name: patientFace(patient).name, healer: healer.name })); return null; }
   const action = game.pf2e?.actions?.get?.("treat-wounds");
   if (!action) return null;
   const token = tokenOf(patient);

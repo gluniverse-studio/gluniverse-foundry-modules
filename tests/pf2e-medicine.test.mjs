@@ -188,7 +188,7 @@ test("Battle Medicine writes PF2e's immunity on the patient once, marked with th
   assert.equal(created[0].on, "reaper");
   assert.equal(e.system.slug, "effect-battle-medicine-immunity");
   assert.deepEqual(e.system.duration, { value: 1, unit: "hours" }, "Robust Health: an hour");
-  assert.deepEqual(e.flags[SUITE]["med.immunity"], { healer: "vital", message: "m1" });
+  assert.deepEqual(e.flags[SUITE]["med.immunity"], { healer: "vital", uuid: "Actor.vital", message: "m1" });
   assert.equal(e.system.context.origin.actor, "Actor.vital");
   // the same healer again: refused before any roll
   const before = calls.length;
@@ -346,4 +346,126 @@ test("a patient the window showed is treated: rolling names them to the seam", a
   await action.use({ actors: [actor("vital")] });
   off();
   assert.deepEqual(created.map((c) => [c.on, c.doc.system.slug]), [["ward-w", "effect-treat-wounds-immunity"]]);
+});
+
+/* ── the review's pins: the GM's writes, hidden names, the window's root ── */
+
+const socketMod = await import("../scripts/core/socket.mjs");
+const fs = await import("node:fs");
+
+test("the window's root is its own class, never Trauma's doomed badge", () => {
+  const css = fs.readFileSync(new URL("../styles/pf2e-rail.css", import.meta.url), "utf8");
+  const viewSrc = fs.readFileSync(new URL("../scripts/features/pf2e-rail/view.mjs", import.meta.url), "utf8");
+  const html = view.treatHTML(view.treatModel({ actor: actor("vital"), rowsAt: (rank) => R.twTreatRows({ rank }) }), (k) => k);
+  const classes = new Set([...html.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(/\s+/)));
+  for (const c of [...classes].filter((x) => x.startsWith("gph-"))) assert.ok(!new RegExp(`class="[^"]*\\b${c}\\b`).test(viewSrc), `${c} is the window's alone`);
+  // every rule that lays a full-screen layer down belongs to the window's root
+  for (const m of css.matchAll(/^([^{\n]+)\{[^}]*position:\s*fixed[^}]*inset:\s*0/gm)) assert.ok(!/\.gph-twd\b/.test(m[1]), `the badge is never fixed: ${m[1]}`);
+});
+
+test("a healer's immunity is matched by uuid: two unlinked tokens of one creature are two healers", () => {
+  const a = { ...actor("guard"), uuid: "Scene.s.Token.a.Actor.guard" };
+  const b = { ...actor("guard"), uuid: "Scene.s.Token.b.Actor.guard" };
+  const patient = actor("p", { effects: [effect("effect-battle-medicine-immunity", { flags: { [SUITE]: { "med.immunity": { healer: "guard", uuid: a.uuid, message: "x" } } } })] });
+  assert.ok(M.bmImmunity(patient, a));
+  assert.equal(M.bmImmunity(patient, b), null);
+  assert.equal(M.treatCap(actor("v")), 1);
+  assert.equal(M.treatCap(actor("v", { feats: ["ward-medic"], rank: 3 })), 4);
+});
+
+test("the GM writes an asked immunity only on a patient the check aimed at, and only as many as it treats", async () => {
+  created.length = 0;
+  let handler = null;
+  const keep = { user: game.user, users: game.users, socketOn: game.socket.on, messages: game.messages, actors: game.actors, fromUuid: globalThis.fromUuid };
+  game.socket.on = (_ch, fn) => { handler = fn; };
+  socketMod.initSocketDispatcher();
+  const gm = { id: "u-gm", isGM: true, active: true };
+  const tok = (id) => ({ document: { uuid: `Scene.s.Token.${id}` } });
+  const player = { id: "u-player", isGM: false, targets: new Set() };
+  game.user = gm;
+  game.users = { activeGM: gm, get: (id) => (id === "u-player" ? player : id === "u-gm" ? gm : null) };
+  const healer = { ...actor("vital"), testUserPermission: () => true };
+  const ward = { ...actor("ward", { feats: ["ward-medic"], rank: 2 }), testUserPermission: () => true };
+  const patients = Object.fromEntries(["p1", "p2", "p3", "p4", "p5", "p6"].map((id) => { const p = actor(id, { owner: false }); const tk = tok(id); p.getActiveTokens = () => [tk]; p.tk = tk; return [id, p]; }));
+  const docs = { [healer.uuid]: healer, [ward.uuid]: ward, ...Object.fromEntries(Object.values(patients).map((p) => [p.uuid, p])) };
+  globalThis.fromUuid = async (uuid) => docs[uuid] ?? keep.fromUuid(uuid);
+  game.actors = Object.values(docs);
+  const msgs = {};
+  const msg = (id, actorId, options, target = null) => (msgs[id] = { id, author: { id: "u-player" }, timestamp: Date.now(), flags: { pf2e: { context: { actor: actorId, options, ...(target ? { target: { actor: target } } : {}) } } } });
+  game.messages = { get: (id) => msgs[id] ?? null };
+  const ask = (kind, h, p, message) => handler({ __feature: rail.MED_SOCKET, op: "immunity", kind, healer: h.uuid, patient: p.uuid, message }, "u-player");
+  const flush = () => new Promise((r) => setTimeout(r, 5));
+  try {
+    // Battle Medicine aimed at p1: the immunity lands on p1, and nobody else
+    msg("b1", "vital", ["action:battle-medicine"], patients.p1.uuid);
+    ask("battle", healer, patients.p2, "b1"); await flush();
+    assert.equal(created.length, 0, "not the check's target");
+    ask("battle", healer, patients.p1, "b1"); await flush();
+    assert.deepEqual(created.map((c) => c.on), ["p1"]);
+    // no target in the message: the user's targets decide, and one check is one patient
+    msg("b2", "vital", ["action:battle-medicine"]);
+    player.targets = new Set([patients.p2.tk, patients.p3.tk]);
+    ask("battle", healer, patients.p4, "b2"); await flush();
+    assert.equal(created.length, 1, "not targeted");
+    ask("battle", healer, patients.p2, "b2"); ask("battle", healer, patients.p3, "b2"); await flush();
+    assert.deepEqual(created.map((c) => c.on), ["p1", "p2"], "two asks together still write one");
+    // Treat Wounds: one patient, or Ward Medic's two at expert
+    msg("t1", "vital", ["action:treat-wounds"]);
+    player.targets = new Set([patients.p5.tk, patients.p6.tk]);
+    ask("treat", healer, patients.p5, "t1"); ask("treat", healer, patients.p6, "t1"); await flush();
+    assert.deepEqual(created.slice(2).map((c) => c.on), ["p5"]);
+    msg("t2", "ward", ["action:treat-wounds"]);
+    player.targets = new Set([patients.p3.tk, patients.p4.tk, patients.p1.tk]);
+    for (const id of ["p3", "p4", "p1"]) ask("treat", ward, patients[id], "t2");
+    await flush();
+    assert.deepEqual(created.slice(3).map((c) => c.on), ["p3", "p4"]);
+  } finally {
+    Object.assign(game, { user: keep.user, users: keep.users, messages: keep.messages, actors: keep.actors });
+    game.socket.on = keep.socketOn;
+    globalThis.fromUuid = keep.fromUuid;
+  }
+});
+
+test("a creature whose name is hidden from players is a patient without its name or portrait", () => {
+  const npc = { ...actor("ghoul"), type: "npc", img: "portrait.webp" };
+  const doc = { name: "Ghoul Stalker", texture: { src: "token.webp" }, playersCanSeeName: false };
+  npc.getActiveTokens = () => [{ document: doc }];
+  assert.deepEqual(rail.patientFace(npc), { name: "GLRAIL.medic.unknown", img: "token.webp", hidden: true });
+  doc.playersCanSeeName = true;
+  assert.deepEqual(rail.patientFace(npc), { name: "Ghoul Stalker", img: "token.webp" });
+  doc.playersCanSeeName = false;
+  const healer = actor("vital", { feats: ["battle-medicine"] });
+  const m = medicOf(healer, { party: [], target: npc, face: rail.patientFace });
+  assert.equal(m.target.name, "GLRAIL.medic.unknown");
+  assert.equal(m.target.img, "token.webp");
+  assert.equal(view.treatPatient(npc, healer, { face: rail.patientFace }).name, "GLRAIL.medic.unknown");
+  const keep = game.user;
+  game.user = { id: "u-gm", isGM: true };
+  try { assert.equal(rail.patientFace(npc).name, "Ghoul Stalker", "the GM sees the truth"); } finally { game.user = keep; }
+});
+
+test("the window will not roll Battle Medicine on a patient immune to this healer", () => {
+  const healer = actor("vital");
+  const immune = actor("reaper", { effects: [bmMark("vital")] });
+  const m = view.treatModel({ actor: healer, kind: "battle", rowsAt: (rank) => R.twTreatRows({ rank }), patients: [view.treatPatient(immune, healer, { kind: "battle" })] });
+  assert.equal(m.blocked, true);
+  assert.match(view.treatHTML(m, (k) => k), /data-twd-roll aria-disabled="true"/);
+  assert.equal(view.treatModel({ actor: healer, kind: "treat", rowsAt: (rank) => R.twTreatRows({ rank }), patients: [view.treatPatient(immune, healer)] }).blocked, false);
+});
+
+test("two Treat Wounds that overlap never leave the seam naming a finished run", async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const off = seam.setTreatPrompt(async (ctx) => {
+    if (ctx.actor.id === "second") await gate;
+    return { skill: "medicine", rank: "trained", modifier: 0, feats: {} };
+  });
+  try {
+    const first = action.use({ actors: [actor("first")] });
+    const second = action.use({ actors: [actor("second")] });
+    await first; /* the first ends while the second still waits on its window */
+    release();
+    await second;
+    assert.equal(seam.currentTreatWounds(), null, "no run is current once both have ended");
+  } finally { off(); }
 });
