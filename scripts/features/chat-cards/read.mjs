@@ -250,11 +250,26 @@ function targetRow(t, ctx) {
   return row;
 }
 
+/**
+ * A roll that carries a check's context it did not make: PF2e's Treat Wounds posts its healing
+ * (and Risky Surgery's damage) with the check message's own flags copied over, plus
+ * `pf2e.origin.messageId`, so the context still says "skill-check" over a DamageRoll. The roll
+ * decides what the card is; the copied outcome is the check's, not this roll's.
+ */
+export function borrowedContext(message, context) {
+  const type = context?.type ?? null;
+  if (!type || !CHECK_TYPES.includes(type)) return false;
+  if (!message?.flags?.pf2e?.origin?.messageId) return false;
+  const rolls = message.rolls ?? [];
+  return rolls.length > 0 && rollClass(rolls[0]) === "DamageRoll";
+}
+
 /** The card's kind, from what PF2e stored. */
 function kindOf(message, context) {
   const type = context?.type ?? null;
   if (type === "damage-roll" || type === "damage-taken") return "damage";
   if (type === "spell-cast") return "cast";
+  if (borrowedContext(message, context)) return "damage";
   if (type && CHECK_TYPES.includes(type)) return "check";
   const rolls = message.rolls ?? [];
   if (rolls.length && rollClass(rolls[0]) === "DamageRoll") return "damage";
@@ -328,6 +343,12 @@ export function readCard(message, env = {}) {
   }
 
   if (kind === "damage") {
+    // a roll under a Treat Wounds check is named by its own flavour ("Healing Roll: Treat Wounds",
+    // "Risky Surgery"), else for the action, never "Treat Wounds (Medicine Check)"
+    if (borrowedContext(message, context)) {
+      const own = textOf(/<strong[^>]*>([\s\S]*?)<\/strong>/i.exec(String(message.flavor ?? ""))?.[1]).replace(/^[^:]*:\s*/, "");
+      if (own || card.heading?.name) card.title = own || card.heading.name;
+    }
     const dmg = readDamage((message.rolls ?? [])[0]);
     if (dmg) {
       const open = !!viewer.truth || dmg.breakdown;
@@ -335,7 +356,7 @@ export function readCard(message, env = {}) {
         total: dmg.total,
         healing: dmg.healing,
         // A critical hit's damage: PF2e stores the attack's degree on the damage roll and its context.
-        critical: dmg.degree === 3 || context?.outcome === "criticalSuccess",
+        critical: dmg.degree === 3 || (context?.outcome === "criticalSuccess" && !borrowedContext(message, context)),
         critRule: dmg.critRule,
         chips: dmg.instances.map((i) => {
           const chip = chipOf(i);
