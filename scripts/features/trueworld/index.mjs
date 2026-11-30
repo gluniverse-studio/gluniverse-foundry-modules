@@ -24,6 +24,7 @@ import * as app from "./app.mjs";
 import * as panel from "./panel.mjs";
 import * as pc from "./pc-automation.mjs";
 import * as pcRules from "./pc-rules.mjs";
+import * as medicine from "./medicine.mjs";
 
 let LIVE = false;
 const TOOL = "gltw-open";
@@ -151,6 +152,8 @@ function onReady() {
   actors.resetPreparedCharacters();
 
   onSocket(FEATURE_ID, handleSocketMessage);
+  // PF2e's Treat Wounds dialog, relabelled to the DCs and healing Trueworld rolls (medicine.mjs).
+  medicine.installTreatPrompt({ live: () => LIVE, heals: () => pc.pcRulesOn(), t: (k, d) => (d ? game.i18n.format(k, d) : game.i18n.localize(k)) });
 
   if (isActiveGM()) {
     actors.repairBakedAdjustments()

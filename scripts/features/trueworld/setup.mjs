@@ -25,6 +25,11 @@ const pf2eSetting = (key) => {
 
 const RANK_NAMES = ["untrained", "trained", "expert", "master", "legendary"];
 
+/** What a conflict does at the table, where the bare warning would leave the GM guessing.
+ *  Breath and Blood takes Treat Wounds and Battle Medicine over (its own window, Resolve
+ *  Points), so Trueworld's medicine reaches the table only through that window. */
+const CONFLICT_DETAIL = Object.freeze({ "breath-and-blood": "GLTW.setup.conflictMedicine" });
+
 export function setupModel() {
   const enabled = pf2eSetting(PWOL.enabled) === true;
   const modifiers = PWOL.modifiers.map(([key, want], i) => {
@@ -38,7 +43,7 @@ export function setupModel() {
     } catch {
       return false;
     }
-  }).map((id) => ({ id, title: t(Suite.get(id)?.title ?? id) }));
+  }).map((id) => ({ id, title: t(Suite.get(id)?.title ?? id), ...(CONFLICT_DETAIL[id] ? { detail: t(CONFLICT_DETAIL[id]) } : {}) }));
 
   const unconverted = unconvertedWorldActors().length;
   const legacyFlattenCount = countLegacyFlattenActors();
@@ -78,12 +83,12 @@ export async function promptSetup(openWindow) {
   if (!model.problems) return;
 
   for (const c of model.conflicts) {
-    ui.notifications?.warn(t("GLTW.setup.conflictWarn", { feature: c.title }), { permanent: true });
+    ui.notifications?.warn(`${t("GLTW.setup.conflictWarn", { feature: c.title })}${c.detail ? ` ${c.detail}` : ""}`, { permanent: true });
   }
 
   const lines = [];
   if (!model.pwol.ok) lines.push(`<p>${t("GLTW.setup.pwlOff")}</p>`);
-  for (const c of model.conflicts) lines.push(`<p>${t("GLTW.setup.conflictWarn", { feature: c.title })}</p>`);
+  for (const c of model.conflicts) lines.push(`<p>${t("GLTW.setup.conflictWarn", { feature: c.title })}${c.detail ? ` ${c.detail}` : ""}</p>`);
 
   const DialogV2 = foundry.applications?.api?.DialogV2;
   if (!DialogV2) return;

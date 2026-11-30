@@ -20,6 +20,8 @@ import { RailHost } from "./host.mjs";
 import { registerFramePanel } from "./frame-panel.mjs";
 import { isConfiguredStreamUser } from "../stream/settings.js";
 import { captureForms, watchKits } from "./kits/act.mjs";
+import { installMedicine } from "./medicine.mjs";
+import { installTreatDialog } from "./treat-dialog.mjs";
 
 let host = null;
 
@@ -60,6 +62,10 @@ Suite.register({
     if (pf2eHud && game.user.isGM) ui.notifications?.warn(game.i18n.localize("GLRAIL.warn.pf2eHud"), { permanent: false });
     /* Panache from a bravado roll is written whether or not this client
        draws a rail: the player may be rolling from the sheet. */
+    /* Battle Medicine's immunity is written whether or not this client draws
+       a rail: the card's link is pressed from chat, and the GM writes for a
+       player who may not update the patient (medicine.mjs). */
+    if (game.system.id === "pf2e") { try { installMedicine(); installTreatDialog(); } catch (e) { warn("PF2e HUD | medicine", e); } }
     if (game.system.id === "pf2e") watchKits({ stream: isStream(), onDeedSpent: (actor, message) => host?.deedSpent(actor, message), onSave: (message) => host?.stunSave(message) });
     if (!shouldMount({ system: game.system.id, stream: isStream(), pf2eHud })) return;
     host = new RailHost({ stream: isStream() });

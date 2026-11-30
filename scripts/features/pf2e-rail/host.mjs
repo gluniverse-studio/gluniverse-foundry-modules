@@ -18,6 +18,9 @@
  *   raise shield game.pf2e.actions.raiseAShield({ actors })
  *   reload       game.pf2eRangedCombat.reload() (PF2e Ranged Combat, when it runs)
  *   rest         game.pf2e.actions.restForTheNight({ actors })
+ *   medic        game.pf2e.actions.get("treat-wounds").use with Battle
+ *                Medicine's roll option and the patient (medicine.mjs), or
+ *                Breath and Blood's own window while it owns medicine
  *   hit points   actor.modifyTokenAttribute("attributes.hp", ±n, true) — PF2e's
  *                applyDamage, as the token HUD's own field does; a typed total
  *                is actor.update
@@ -29,6 +32,7 @@
  * two to each other, and `onClick` below answers each.
  */
 import { SUITE_ID, warn } from "../../core/const.mjs";
+import { escapeHTML as esc } from "../../core/util.mjs";
 import { Suite } from "../../core/registry.mjs";
 import * as V from "./view.mjs";
 import * as D from "./drive.mjs";
@@ -65,6 +69,9 @@ import { kitPress, playDeedHero, playKitSound, playLoose, stunSave, stunTurnEnde
 import { KITPANEL } from "./kits/view.mjs";
 import { MonkHero } from "./kits/monk-hero.mjs";
 import { aimed, chamberOf, formsOf } from "./kits/read.mjs";
+import { medicOf, nextRank } from "./medic.mjs";
+import { actionMod, battleMedicine, medicineOwner, treatWounds } from "./medicine.mjs";
+import { featMatches } from "../../core/pf2e-medicine.mjs";
 
 /** PF2e Ranged Combat is running and offers its Reload action. */
 const rangedCombat = () => !!(game.modules.get("pf2e-ranged-combat")?.active && typeof game.pf2eRangedCombat?.reload === "function");
@@ -119,8 +126,6 @@ const traumaOn = () => { try { return Suite.enabled(TRAUMA_FEATURE); } catch { r
 /* Breath and Blood redirects PF2e's Treat Wounds to its own dialog and decides
    the DC and the healing there (Trueworld's own pass steps aside for it), so
    the press must not print Trueworld's while that feature is on. */
-const TREAT_OWNER = "breath-and-blood";
-const treatOwned = () => { try { return Suite.enabled(TREAT_OWNER); } catch { return false; } };
 async function traumaReaders() {
   if (!traumaOn()) return null;
   traumaLoad ??= import("../trueworld/vitality.mjs").then((m) => (traumaSource = m), (e) => { warn("PF2e HUD: Trueworld's Trauma could not be read", e); return null; });
@@ -159,6 +164,8 @@ export class RailHost {
     /* the spark's move in flight on the gauge ({ stage, to }), or null */
     this.sparkMove = null;
     this.lastRound = new Map();
+    /* the DC each character's Battle Medicine is rolled at, once picked (medic.mjs) */
+    this.medicPick = new Map();
     this.kitBusy = false;
     /* Aim in flight (kits/hold.mjs), and the Aim effect whose held breath
        a shot let go, by actor id (never stored) */
@@ -549,8 +556,55 @@ export class RailHost {
       target, know, truth, ...this.seatsWithPresence(actor, combat), pins: this.pinsOf(actor),
       pin: game.user.isGM ? { on: !!subj.pinned } : null,
       frame: actor.getFlag(SUITE_ID, FLAGS.frame) ?? null, folded: setting(SETTINGS.folded, false),
-      trauma: tw ? traumaOf(tw, actor) : null, treat: tw && !treatOwned() ? treatOf(tw) : null,
+      trauma: tw ? traumaOf(tw, actor) : null, treat: tw && !medicineOwner() ? treatOf(tw, actor) : null,
+      medic: this.medicFor(actor, tw),
     });
+  }
+
+  /** The Medic (medic.mjs) for a character with Battle Medicine: Trueworld's
+   *  rows while it runs and Breath and Blood does not own medicine, the party
+   *  as patients, the user's target as the one the bar treats. */
+  medicFor(actor, tw) {
+    const owner = medicineOwner();
+    const target = [...(game.user?.targets ?? [])][0]?.actor ?? null;
+    const rows = !owner && tw?.live?.() && typeof tw.treatWoundsFor === "function" ? tw.treatWoundsFor(actor) : null;
+    const party = list(game.actors?.party?.members).filter((a) => a?.type === "character");
+    const m = medicOf(actor, { party: party.length ? party : this.partyOf(actor, null).map((p) => p.actor), target, rows, owner, pick: this.medicPick.get(actor.id) ?? null, suite: SUITE_ID, mod: actionMod(actor, "medicine", { battle: true }) });
+    return m;
+  }
+
+  /** A press on the Medic's bar or its drawer (`data-medic`). */
+  async pressMedic(verb, button, event) {
+    const actor = this.subj?.actor, m = this.model?.medic;
+    if (!actor || !m) return;
+    const [v, arg] = String(verb).split(":");
+    if (v === "rank") {
+      const to = arg ? +arg : nextRank(m);
+      if (!to || !m.rows?.some((r) => r.rank === to)) return this.deny(button);
+      this.medicPick.set(actor.id, to);
+      return this.schedule();
+    }
+    if (button.getAttribute("aria-disabled") === "true") return this.deny(button);
+    const ctx = this.spendCtx();
+    if (v === "visit") {
+      /* Doctor's Visitation: its own card (PF2e's use: the Stride, its
+         frequency), then the Battle Medicine it grants, which costs nothing more */
+      const item = m.visit ? actor.items.get(m.visit.id) : null;
+      if (!item) return this.deny(button);
+      await game.pf2e.rollItemMacro(item.uuid, event);
+      this.spend(m.visit.cost, false, ctx);
+      return battleMedicine({ healer: actor, rank: m.pick, event });
+    }
+    if (v !== "bm") return;
+    /* the target first: an unlinked NPC token's actor shares its id with the
+       world actor it was made from, and only the token's own carries its effects */
+    const aimed = [...(game.user?.targets ?? [])][0]?.actor ?? null;
+    const patient = arg ? (aimed?.id === arg ? aimed : game.actors.get(arg) ?? null) : aimed;
+    /* no target: the bar opens the patients, who are each one press */
+    if (!patient) { if (this.open.drawer !== "medic") { this.open.drawer = "medic"; this.render(); } return; }
+    this.expect(button);
+    const res = await battleMedicine({ healer: actor, patient, rank: m.pick, event });
+    if (res?.length) this.spend(m.cost, false, ctx);
   }
 
   async refresh() {
@@ -620,7 +674,7 @@ export class RailHost {
 
   compose() {
     const m = this.model;
-    const o = { ...m, ...(m.util ? { util: { ...m.util, open: this.open.drawer } } : {}) };
+    const o = { ...m, ...(m.util ? { util: { ...m.util, open: this.open.drawer } } : {}), ...(m.medic ? { medic: { ...m.medic, open: this.open.drawer === "medic" } } : {}) };
     if (this.marking && o.kit?.id === "quarry") o.kit = { ...o.kit, marking: this.marking };
     /* the quarry's eyes, aimed by the face locator where it has the art (kits/mark.mjs) */
     if (o.kit?.id === "quarry") o.kit = withEyes(o.kit, (src) => this.faceOf(src), { dpr: globalThis.devicePixelRatio || 1 });
@@ -772,6 +826,7 @@ export class RailHost {
     if (kind === "effects") return { title: t("GLRAIL.drawer.effects"), body: V.DLIST({ rows: effectRows(actor) }, t) };
     if (kind === "strikes") return { title: t("GLRAIL.drawer.strikes"), body: V.DLIST({ rows: (m.strikes?.list ?? []).map((s) => ({ key: `strike:${s.id}`, act: true, name: s.name, icon: s.img, n: s.variants[m.turnbar?.map ?? 0] ?? s.variants[0], meta: s.damage })) }, t) };
     if (kind === "kit") return this.kitDrawer();
+    if (kind === "medic") return m.medic ? { title: t("GLRAIL.medic.name"), note: esc(t("GLRAIL.medic.note", { mod: `${m.medic.mod < 0 ? "−" : "+"}${Math.abs(m.medic.mod)}` })), body: V.MEDICDRAWER(m.medic, t) } : null;
     if (kind === "explore") return { title: t("GLRAIL.turnbar.chooseActivity"), body: V.DLIST({ rows: (m.turnbar?.activities ?? []).map((a) => ({ key: `explore:${a.id}`, act: true, name: a.name, ...(a.on ? { tag: t("GLRAIL.turnbar.on") } : a.std ? { meta: t("GLRAIL.turnbar.standard") } : {}) })), empty: t("GLRAIL.turnbar.none") }, t) };
     return null;
   }
@@ -788,7 +843,7 @@ export class RailHost {
     return { panache: this.panache, kit: model.kit, t, cause: () => spendCause(game.messages?.contents?.slice(-8) ?? [], actor.id, { visible: (m) => echoVisible(m, { userId: game.user.id, stream: this.stream }), degreeShown: (m) => this.degreeShown(m) }) };
   }
 
-  /** Open a kit's panel as the drawer: `ammo`, `trophies`, `medic`, or a
+  /** Open a kit's panel as the drawer: `ammo`, `trophies`, `stances`, or a
    *  weapon's `forms` (with the strike it is on). The chamber's is the
    *  breech, which rises from the gauge with the bolt drawn back. */
   openKit(panel, strike = null, { sel = null, stage = null } = {}) {
@@ -1087,7 +1142,7 @@ export class RailHost {
   expect(button) {
     const actor = this.subj?.actor;
     if (!actor || !button) return;
-    const sel = ["data-strike", "data-variant", "data-dmg", "data-crit", "data-check", "data-skill-action", "data-stat"]
+    const sel = ["data-strike", "data-variant", "data-dmg", "data-crit", "data-check", "data-skill-action", "data-stat", "data-medic"]
       .filter((a) => button.hasAttribute(a)).map((a) => `[${a}="${CSS.escape(button.getAttribute(a))}"]`).join("");
     this.pending = { actorId: actor.id, at: Date.now(), sel };
   }
@@ -1184,6 +1239,7 @@ export class RailHost {
     if (m.readonly && !b.matches("[data-drawer],[data-act='fold'],[data-act='close']")) return;
     try {
       if (d.kit) return kitPress(this, d.kit, b, e);
+      if (d.medic) return this.pressMedic(d.medic, b, e);
       if (d.act === "fold") { await game.settings.set(SUITE_ID, SETTINGS.folded, !m.folded); return; }
       if (d.act === "close") { if (this.fs.open) this.closeFinder(); else { this.open.drawer = null; this.render(); } return; }
       if (d.act === "frame") return this.frame();
@@ -1405,6 +1461,8 @@ export class RailHost {
         button, { kind: "variant", id: a.id, stat, anchor });
     }
     const ctx = this.spendCtx();
+    /* Treat Wounds names the targeted patients, so their immunity lands (medicine.mjs) */
+    if (a.slug === "treat-wounds" && action) { await treatWounds({ healer: actor, event, statistic: a.skill.slug }); return this.spend(a.cost, false, ctx); }
     if (action) await action.use({ actors: [actor], statistic: a.skill.slug, event, ...(kind ? { variant: kind } : {}), ...(a.attack ? { multipleAttackPenalty: mapArg(map, a.mapStep) } : {}) });
     else {
       const legacy = game.pf2e.actions[camel(a.slug)];
@@ -1444,6 +1502,8 @@ export class RailHost {
     if (p.kind === "action") {
       const item = actor.items.get(p.id);
       this.closePeek();
+      /* Battle Medicine goes straight to the check (medicine.mjs), on the target */
+      if (pa === "use" && featMatches(item?.slug, "battle-medicine") && this.model?.medic) return this.pressMedic("bm", this.root?.querySelector('[data-medic="bm"]') ?? document.createElement("button"), event);
       if (pa === "use") { const ctx = this.spendCtx(); await game.pf2e.rollItemMacro(item.uuid, event); return this.spend(costOf(item), false, ctx); }
       if (pa === "post") return item?.toMessage(event);
     }

@@ -42,7 +42,9 @@
 @property --gph-kk-r { syntax: "<length>"; inherits: false; initial-value: 32px; }
 @property --gph-kn { syntax: "<integer>"; inherits: false; initial-value: 0; }
 
-.gph {
+/* The skin's aliases hold on the rail and on the one window it opens outside
+   it (the Treat Wounds window, .gph-twd); the rail's layout below is its own. */
+.gph, .gph-twd {
   /* Ink and Signal, aliased (ADR 0012). Sizes, cuts and states are read
      straight from core below. */
   --gph-ink-0: var(--gl-is-ink-0);
@@ -104,7 +106,8 @@
   --gph-vw: 268px;
   --gph-sw: 300px;
   --gph-uw: 40px;
-
+}
+.gph {
   position: absolute;
   left: 12px;
   right: var(--gph-gutter-r, 12px);
@@ -1943,7 +1946,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kpanel { --gph-kt-soft: color-mix(in srgb, var(--gph-kt, var(--gph-paper)) 22%, transparent); --gph-kt-line: color-mix(in srgb, var(--gph-kt, var(--gph-paper)) 55%, transparent); display: grid; gap: 10px; }
 .gph-klead { margin: 0; font-size: var(--gl-is-t-body); line-height: 1.45; color: var(--gph-dim); }
 .gph-kfoot { display: flex; gap: 4px; justify-content: flex-end; }
-.gph-kwheel, .gph-ktro, .gph-kpat { list-style: none; margin: 0; padding: 0; }
+.gph-kwheel, .gph-ktro { list-style: none; margin: 0; padding: 0; }
 @keyframes gph-kdeal { from { opacity: 0; translate: 0 8px; } }
 
 /* ── the breech ── the chamber's panel (kits/view.mjs AMMO): a rail drawer
@@ -2215,13 +2218,6 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-ktro-c dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 6px; font-size: var(--gl-is-t-meta); }
 .gph-ktro-c dt { color: var(--gph-faint); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .gph-ktro-c dd { margin: 0; color: var(--gph-dim); }
-.gph-kpat { display: grid; gap: 2px; }
-.gph-kpat li { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line); }
-.gph-kpat img { width: 22px; height: 22px; object-fit: cover; border-radius: var(--gl-is-radius); }
-.gph-kpat b { font-size: var(--gl-is-t-body); font-weight: 650; }
-.gph-kpat em { margin-left: auto; font-style: normal; font-size: var(--gl-is-t-meta); color: var(--gph-kt); }
-.gph-kpat li.is-immune { opacity: 0.6; }
-.gph-kpat li.is-immune em { color: var(--gph-faint); }
 
 /* ── Aim's mark card (kits/hold.mjs, kits/view.mjs MARKCARD) ── hung on
    the gauge's top edge, as the turn bar hangs off the strikes: a strip with
@@ -3492,3 +3488,176 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 /* the gauge's short form for a stoke (the instrument shed, or the beat from
    another client) */
 .gph-kit.is-stoke .is-flame .gph-ic { animation: gph-kcatch var(--gl-d-move) var(--gl-ease) both; }
+
+/* ══ THE MEDIC ═════════════════════════════════════════════════════
+   Battle Medicine, its own thing (view.mjs MEDICBAR, medic.mjs), for any
+   character with the feat: a tab stacked on the turn bar over the strikes
+   (the vitals' top edge is a class kit's, the deck's is where its hands and
+   the skill sheet rise). It may run past the strikes as far as the deck's
+   tabs, which never rise. Its tone is green (`--gph-kt` from data-tone);
+   a GM's call covers it while it is up. Every press is 24px. */
+.gph-medic {
+  --gph-kt-line: color-mix(in srgb, var(--gph-kt) 55%, transparent);
+  position: absolute; left: calc(var(--gph-vw) + 6px); bottom: calc(100% + 3px); z-index: 6;
+  display: flex; align-items: center; gap: 3px; height: 30px; padding: 0 3px; max-width: calc(var(--gph-sw) + 112px);
+  background: var(--gph-ink-1); box-shadow: inset 0 2px 0 var(--gph-kt-line), inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs);
+}
+.gph:has(.gph-turnbar) .gph-medic { bottom: calc(100% + 32px); }
+.gph[data-folded] .gph-medic, .gph[data-down] .gph-medic { display: none; }
+/* the tabs close to icons: the tab runs no further than they do, short of the skill sheet */
+@container gph (max-width: 1260px) { .gph-medic { max-width: calc(var(--gph-sw) + 40px); } .gph-mr > em { display: none; } }
+.gph-medic > button { position: relative; flex: none; display: flex; align-items: center; gap: 6px; height: 24px; min-height: 24px; max-height: 24px; padding: 0 8px;
+  font-size: var(--gl-is-t-meta); white-space: nowrap; color: var(--gph-dim);
+  background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs);
+  transition: background var(--gl-d-quick) var(--gl-ease), color var(--gl-d-quick) var(--gl-ease), scale var(--gl-d-tap) var(--gl-ease); }
+.gph-medic > button:hover { background: var(--gph-ink-5); color: var(--gph-text); }
+.gph-medic > button:active { scale: var(--gl-is-press); }
+.gph-medic > button[aria-disabled="true"] { opacity: var(--gl-is-disabled); }
+.gph-medic .gph-ic { width: 14px; height: 14px; }
+/* the press: lit in the tone while it has a patient to treat */
+.gph-medic > .gph-mb { flex: 0 1 auto; min-width: 0; color: var(--gph-text); }
+/* only the patient's name gives way: the name of the press, its glyph and its cost never do */
+.gph-mb > :not(.gph-mb-who) { flex: none; }
+.gph-mb > b { font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.gph-mb > .gph-ic { color: var(--gph-kt); }
+.gph-mb-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 650; color: var(--gph-kt); }
+.gph-mb-who[data-state="none"] { color: var(--gph-faint); font-weight: 500; }
+.gph-mb-who[data-state="immune"] { color: var(--gph-faint); }
+.gph-mb-who[data-state="bypass"] { color: var(--gph-amber); }
+.gph-medic > .gph-mb:not(.is-idle):not(.is-wait) { color: var(--gph-on-slab); background: var(--gph-kt); box-shadow: none; }
+.gph-mb:not(.is-idle):not(.is-wait) :is(.gph-ic, .gph-mb-who, .gph-cost) { color: var(--gph-on-slab); }
+.gph-medic > .gph-mb:not(.is-idle):not(.is-wait):hover { background: color-mix(in srgb, var(--gph-kt) 82%, var(--gph-paper)); }
+/* the DC it rolls at: the rank's letter, the DC, the healing, the chance */
+.gph-mr > b { font-weight: 800; color: var(--gph-text); }
+.gph-mr > span { font-family: var(--gph-num); font-variant-numeric: tabular-nums; font-weight: 600; color: var(--gph-text); }
+.gph-mr > .gph-mr-h { color: var(--gph-kt); }
+.gph-mr > em { font-style: normal; font-family: var(--gph-num); font-variant-numeric: tabular-nums; color: var(--gph-faint); }
+.gph-mp > b { font-family: var(--gph-num); font-variant-numeric: tabular-nums; font-weight: 650; }
+
+/* the patients drawer */
+.gph-medd { display: grid; gap: 8px; width: 420px; }
+.gph-mranks { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 3px; }
+.gph-mrk { display: grid; gap: 3px; align-content: center; height: 64px; min-height: 64px; max-height: 64px; padding: 0 8px;
+  background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs); transition: background var(--gl-d-quick) var(--gl-ease); }
+.gph-mrk:hover { background: var(--gph-ink-5); }
+.gph-mrk > b { font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gph-dim); }
+.gph-mrk > span { font-family: var(--gph-num); font-variant-numeric: tabular-nums; font-size: var(--gl-is-t-body); font-weight: 650; color: var(--gph-text); }
+.gph-mrk > .gph-mrk-h { font-size: var(--gl-is-t-meta); color: var(--gph-kt); }
+.gph-mrk > em { font-style: normal; font-family: var(--gph-num); font-size: var(--gl-is-t-meta); color: var(--gph-faint); }
+.gph-mrk.on { background: var(--gph-ink-4); box-shadow: inset 0 2px 0 var(--gph-kt), inset 0 0 0 1px var(--gph-kt-line); }
+.gph-mrk.on > b { color: var(--gph-kt); }
+.gph-mpats { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.gph-mpat { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; min-height: 32px; max-height: 32px; padding: 0 8px;
+  background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line); transition: background var(--gl-d-quick) var(--gl-ease); }
+.gph-mpat:hover { background: var(--gph-ink-5); }
+.gph-mpat > img, .gph-mpat-img { flex: none; width: 24px; height: 24px; object-fit: cover; object-position: top; background: var(--gph-ink-5); }
+.gph-mpat > b { flex: 0 1 auto; min-width: 7ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gl-is-t-body); font-weight: 650; }
+.gph-mpat > em { margin-left: auto; flex: none; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 650; color: var(--gph-kt); }
+.gph-mpat > .gph-tag { margin-left: 0; flex: none; }
+/* what the patient's own feats add (PF2e applies it): a number, in the tone */
+.gph-mpat-plus { flex: none; font-style: normal; font-family: var(--gph-num); font-variant-numeric: tabular-nums; font-size: var(--gl-is-t-meta); font-weight: 700; color: var(--gph-kt); }
+.gph-mpat.is-target { box-shadow: inset 2px 0 0 var(--gph-kt), inset 0 0 0 1px var(--gph-line-2); }
+.gph-mpat[data-state="immune"] > :is(b, img) { opacity: 0.55; }
+.gph-mpat[data-state="immune"] > em { color: var(--gph-faint); }
+.gph-mpat[data-state="bypass"] > em { color: var(--gph-amber); }
+.gph-mfoot { margin: 0; }
+.gph-mvisit { height: 48px; min-height: 48px; max-height: 48px; }
+
+/* ══ THE TREAT WOUNDS WINDOW ═════════════════════════════════════════
+   treat-view.mjs: PF2e's Treat Wounds prompt, asked in the rail's skin
+   (ADR 0013), with the answers in front of the player. One card per DC the
+   healer can attempt (the DC, the healing, a critical's, the chance), the
+   patients, the switches PF2e offers, and one press that says what it rolls.
+   Its own root (.gph-twd, aliased with the rail above), over a scrim, at the
+   modal layer. Every control states its own size (the Size-It-Yourself Rule):
+   Foundry's elements layer sizes every button to one 28px line. */
+.gph-twd { position: fixed; inset: 0; z-index: var(--gl-z-modal); display: grid; place-items: center;
+  font-family: var(--gph-font); font-size: var(--gl-is-t-body); line-height: 1.3; color: var(--gph-text); -webkit-font-smoothing: antialiased; }
+.gph-twd *, .gph-twd *::before, .gph-twd *::after { box-sizing: border-box; }
+.gph-twd :where(button[class*="gph-twd"]) { all: unset; box-sizing: border-box; cursor: pointer; line-height: 1; font-family: var(--gph-font); font-size: var(--gl-is-t-body); color: inherit; }
+.gph-twd :where(button[class*="gph-twd"]):focus-visible { outline: 2px solid var(--gph-paper); outline-offset: 2px; }
+.gph-twd kbd { font-family: var(--gph-num); font-size: var(--gl-is-t-meta); color: var(--gph-faint); padding: 1px 4px; box-shadow: inset 0 0 0 1px var(--gph-line); background: none; border: 0; }
+.gph-twd-scrim { position: absolute; inset: 0; background: var(--gph-scrim-lo); opacity: 0; transition: opacity var(--gl-d-quick) var(--gl-ease); }
+.gph-twd-win { --gph-kt: var(--gl-is-green); --gph-kt-line: color-mix(in srgb, var(--gph-kt) 55%, transparent); position: relative; display: grid; gap: 12px; width: min(560px, calc(100vw / var(--gl-ui-scale, 1) - 32px)); max-height: calc(100vh / var(--gl-ui-scale, 1) - 48px); overflow: auto; padding: 16px 18px 16px;
+  background: var(--gph-ink-1); box-shadow: inset 0 3px 0 var(--gph-kt), inset 0 0 0 1px var(--gph-line-2);
+  clip-path: var(--gph-clip-lg); opacity: 0; translate: 0 10px; transition: opacity var(--gl-d-quick) var(--gl-ease), translate var(--gl-d-brisk) var(--gl-ease); }
+.gph-twd.is-in .gph-twd-scrim, .gph-twd.is-in .gph-twd-win { opacity: 1; translate: 0 0; }
+.gph-twd.is-leaving .gph-twd-scrim, .gph-twd.is-leaving .gph-twd-win { opacity: 0; translate: 0 6px; }
+
+.gph-twd-head { display: flex; align-items: center; gap: 12px; }
+.gph-twd-face { flex: none; width: 48px; height: 48px; object-fit: cover; object-position: top; background: var(--gph-ink-3); clip-path: var(--gph-clip-sm); border: 0; }
+.gph-twd-who { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.gph-twd-kicker { display: flex; align-items: center; gap: 6px; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gph-kt); }
+.gph-twd-kicker .gph-ic { width: 13px; height: 13px; }
+.gph-twd-who > b { font-size: var(--gl-is-t-title); font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gph-twd-mod { font-size: var(--gl-is-t-meta); color: var(--gph-dim); }
+.gph-twd-mod > em { font-style: normal; font-family: var(--gph-num); font-weight: 700; color: var(--gph-text); }
+.gph-twd .gph-twd-x { flex: none; display: grid; place-items: center; width: 28px; height: 28px; color: var(--gph-dim); transition: color var(--gl-d-quick) var(--gl-ease), background var(--gl-d-quick) var(--gl-ease); }
+.gph-twd .gph-twd-x:hover { color: var(--gph-text); background: var(--gph-ink-4); }
+.gph-twd-x .gph-ic { width: 14px; height: 14px; }
+
+/* the skill, when Natural Medicine & co. offer another */
+.gph-twd-skills { display: flex; gap: 3px; }
+.gph-twd .gph-twd-sk { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs); color: var(--gph-dim); }
+.gph-twd-sk > em { font-style: normal; font-family: var(--gph-num); color: var(--gph-faint); }
+.gph-twd .gph-twd-sk.on { background: var(--gph-paper); color: var(--gph-on-slab); box-shadow: none; }
+.gph-twd .gph-twd-sk.on > em { color: var(--gph-on-slab); }
+
+/* the DCs: a card each, the one a press rolls lit in the tone */
+.gph-twd-ranks { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 4px; }
+.gph-twd .gph-twd-rk { position: relative; display: grid; gap: 5px; align-content: start; min-height: 112px; padding: 10px 10px 10px;
+  background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-sm);
+  transition: background var(--gl-d-quick) var(--gl-ease), box-shadow var(--gl-d-quick) var(--gl-ease), scale var(--gl-d-tap) var(--gl-ease); }
+.gph-twd .gph-twd-rk:hover { background: var(--gph-ink-5); }
+.gph-twd .gph-twd-rk:active { scale: var(--gl-is-press); }
+.gph-twd .gph-twd-rk.on { background: var(--gph-ink-4); box-shadow: inset 0 3px 0 var(--gph-kt), inset 0 0 0 1px var(--gph-kt-line, var(--gph-line-2)); }
+.gph-twd-rkh { display: flex; align-items: center; gap: 6px; }
+.gph-twd-rkh > b { font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gph-dim); }
+.gph-twd-rk.on .gph-twd-rkh > b { color: var(--gph-text); }
+.gph-twd-rkh > kbd { margin-left: auto; }
+.gph-twd-badge { display: grid; place-items: center; width: 16px; height: 16px; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; color: var(--gph-text); background: var(--gph-rank-1); }
+.gph-twd-badge[data-rank="2"] { background: var(--gph-rank-2); }
+.gph-twd-badge[data-rank="3"] { background: var(--gph-rank-3); }
+.gph-twd-badge[data-rank="4"] { background: var(--gph-rank-4); }
+.gph-twd-dc { font-family: var(--gph-num); font-variant-numeric: tabular-nums; font-size: var(--gl-is-t-lead); font-weight: 750; }
+.gph-twd-heal { font-family: var(--gph-num); font-variant-numeric: tabular-nums; font-weight: 700; color: var(--gph-kt); }
+.gph-twd-crit { font-family: var(--gph-num); font-size: var(--gl-is-t-meta); color: var(--gph-faint); }
+.gph-twd-odds { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+.gph-twd-odds > i { flex: 1; height: 3px; background: linear-gradient(90deg, var(--gph-kt) var(--p), var(--gph-ink-5) var(--p)); }
+.gph-twd-odds > em { font-style: normal; font-family: var(--gph-num); font-size: var(--gl-is-t-meta); font-weight: 650; color: var(--gph-dim); }
+
+/* the DC modifier and PF2e's switches */
+.gph-twd-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gph-twd-step { display: flex; align-items: center; gap: 2px; height: 30px; padding-left: 10px; background: var(--gph-ink-2); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs); }
+.gph-twd-step > span { font-size: var(--gl-is-t-meta); color: var(--gph-dim); margin-right: 6px; }
+.gph-twd-step > b { min-width: 28px; text-align: center; font-family: var(--gph-num); font-weight: 700; }
+.gph-twd .gph-twd-sb { display: grid; place-items: center; width: 28px; height: 30px; font-size: var(--gl-is-t-lead); color: var(--gph-dim); transition: background var(--gl-d-quick) var(--gl-ease), color var(--gl-d-quick) var(--gl-ease); }
+.gph-twd .gph-twd-sb:hover { background: var(--gph-ink-4); color: var(--gph-text); }
+.gph-twd .gph-twd-feat { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; background: var(--gph-ink-2); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs); color: var(--gph-dim); }
+.gph-twd-feat > i { width: 10px; height: 10px; box-shadow: inset 0 0 0 1.5px var(--gph-faint); }
+.gph-twd .gph-twd-feat.on { color: var(--gph-text); }
+.gph-twd-feat.on > i { background: var(--gph-kt); box-shadow: none; }
+
+/* the patients */
+.gph-twd-pats { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.gph-twd-pat { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px 0 4px; background: var(--gph-ink-2); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs); }
+.gph-twd-pat > img, .gph-twd-pat > i:first-child { flex: none; width: 24px; height: 24px; object-fit: cover; object-position: top; background: var(--gph-ink-5); border: 0; }
+.gph-twd-pat > b { font-weight: 650; }
+.gph-twd-pat > em { font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 650; color: var(--gph-kt); }
+.gph-twd-pat[data-state="immune"] > em { color: var(--gph-amber); }
+.gph-twd-pat[data-state="bypass"] > em { color: var(--gph-amber); }
+.gph-twd-plus { font-style: normal; font-family: var(--gph-num); font-size: var(--gl-is-t-meta); font-weight: 700; color: var(--gph-kt); }
+.gph-twd-none, .gph-twd-note { margin: 0; font-size: var(--gl-is-t-meta); line-height: 1.45; color: var(--gph-dim); }
+.gph-twd-note { padding-left: 10px; box-shadow: inset 2px 0 0 var(--gph-line-2); }
+
+/* the press: paper, the one thing on the window that is a slab */
+.gph-twd-foot { display: flex; align-items: stretch; gap: 6px; }
+.gph-twd .gph-twd-cancel { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; color: var(--gph-dim); background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs); transition: color var(--gl-d-quick) var(--gl-ease), background var(--gl-d-quick) var(--gl-ease); }
+.gph-twd .gph-twd-cancel:hover { color: var(--gph-text); background: var(--gph-ink-5); }
+.gph-twd .gph-twd-roll { flex: 1; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; align-content: center; column-gap: 10px; row-gap: 3px; height: 44px; padding: 0 14px;
+  background: var(--gph-kt); color: var(--gph-on-slab); clip-path: var(--gph-clip-sm); transition: background var(--gl-d-quick) var(--gl-ease), scale var(--gl-d-tap) var(--gl-ease); }
+.gph-twd .gph-twd-roll:hover { background: color-mix(in srgb, var(--gph-kt) 82%, var(--gph-paper)); }
+.gph-twd .gph-twd-roll:active { scale: var(--gl-is-press); }
+.gph-twd-roll > span { font-weight: 800; letter-spacing: 0.04em; }
+.gph-twd-roll > em { font-style: normal; font-family: var(--gph-num); font-size: var(--gl-is-t-meta); font-weight: 650; grid-row: 2; }
+.gph-twd-roll > kbd { grid-row: 1 / span 2; grid-column: 2; align-self: center; color: var(--gph-on-slab); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gph-on-slab) 40%, transparent); }

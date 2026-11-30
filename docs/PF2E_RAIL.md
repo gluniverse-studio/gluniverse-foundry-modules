@@ -189,7 +189,8 @@ encounter. It is a reminder, never a rule.
 
 ## What every press calls
 
-No press opens a dialog of the HUD's own. Where PF2e shows its
+No press opens a dialog of the HUD's own, with one exception: Treat Wounds
+(below, "The Treat Wounds window"). Where PF2e shows its
 `CheckModifiersDialog`, that is PF2e following the user's own setting.
 
 | Press | PF2e call |
@@ -204,6 +205,8 @@ No press opens a dialog of the HUD's own. Where PF2e shows its
 | Post (peek) | `item.toMessage` / `spell.toMessage` |
 | Toggle / stance | `actor.toggleRollOption(domain, option, itemId, value)` |
 | Raise | `game.pf2e.actions.raiseAShield({ actors, event })` |
+| Battle Medicine (the Medic bar, its drawer, the deck's peek, the feat card's `[[/act treat-wounds]]`) | `game.pf2e.actions.get("treat-wounds").use({ actors, rollOptions: ["action:battle-medicine"], target, selection? })` — `selection` (the rank) skips PF2e's dialog; the card's link opens it. Breath and Blood's window (`openTreatWounds("battle")`) while it owns medicine |
+| Treat Wounds (skills, finder) | the same action with no Battle Medicine option; the user's targets are the patients the immunity lands on |
 | Reload (PF2e Ranged Combat) | `game.pf2eRangedCombat.reload()` — the module picks the weapon (it asks only when several could be loaded) and the actor (an open sheet, else the controlled token, else the user's character); the actions are spent on its `pf2eRangedCombatReload` hook |
 | Item | `item.consume()`; resting on the card peeks (text, what is left, Use and Post), as a spell does |
 | Hit Points (the numeral) | a field in the numeral's place: `−12` / `+5` → `actor.modifyTokenAttribute("attributes.hp", ±n, true)`, which is PF2e's `applyDamage` (temporary Hit Points first, dying after), as the token HUD's own field does; a bare number → `actor.update` clamped to 0…max. Owners only; the GM's creature panel has it too |
@@ -333,6 +336,72 @@ Nothing here is GM-only: Trueworld posts a Trauma to the table, and the rail
 never mounts on the stream login. To see it:
 `/.preview/pf2e-rail.html?state=martial&tw=t0|t1|t2|t3|t4|t5|drained|both`,
 `&moment=trauma|severe` (keys 6 and 7).
+
+## The Medic (`medic.mjs`, `medicine.mjs`)
+
+Battle Medicine is not a class kit: any character with the feat (the slug, or
+a reprint such as `battle-medicine-ff`) gets a green tab stacked on the turn
+bar over the strikes — the press, the rank chip (DC, healing, the chance to
+meet it) and the patients count — and a drawer (`drawer=medic`) with every
+rank and every party member's standing with **this** healer: Ready, Immune, or
+Immune · Medic when Medic Dedication can treat them anyway. Doctor's
+Visitation sits at the drawer's foot when held. The model is `medicOf`
+(pure); the rows are PF2e's, or Trueworld's while it runs, and null while
+Breath and Blood owns medicine (its window decides).
+
+One press rolls PF2e's own Treat Wounds action as Battle Medicine on the
+target, at the rank picked (else the highest DC met at least half the time,
+`pickRank`), with no dialog. The rules every surface reads are
+`core/pf2e-medicine.mjs`; the one seam on PF2e's `TreatWoundsActionVariant#use`
+is `core/pf2e-treat-seam.mjs` (also what Trueworld's dialog relabel reads).
+When the roll resolves the immunity is written, which PF2e leaves to a drag:
+
+- **Battle Medicine** — PF2e's effect (feat-effects `2XEYQNZTCGpdkyR6`) on the
+  patient after any attempt, marked with the healer (`med.immunity` flag and
+  `context.origin`), 1 day, or 1 hour on a patient with Godless Healing or
+  Robust Health. Another healer is not refused by it; an effect a player
+  dragged on with no healer named refuses everyone.
+- **Medic Dedication** is not a shorter immunity: once a day (once an hour at
+  master Medicine) it treats an immune patient anyway, spent as a marker
+  effect on the healer (`gl-medic-immune-treated`).
+- **Treat Wounds** — PF2e's effect (`Lb4q2bBAgxamtix5`, 1 hour, 10 minutes with
+  the healer's Continual Recovery) on the patients a HUD press named (the
+  user's targets). A Treat Wounds rolled from the sheet names nobody and
+  writes nothing.
+
+Patients from outside the party (an NPC ally, a prisoner) are patients only
+while targeted, listed after the party; a target's actor is used before the
+world actor of the same id, so an unlinked token's immunity lands on the token.
+Each patient row also says what their own feats add (`healingBonus`: Robust
+Health's level, Godless Healing's 5, which PF2e adds itself when the healing is
+applied) and when Battle Medicine leaves them immune for an hour. A healer with
+Shielded Recovery and a shield in hand gives the ally PF2e's Effect: Shielded
+Recovery with the immunity.
+
+Who writes: the presser, when they may update the patient; otherwise the
+authority GM over the suite socket (`pf2e-rail.medicine`), honoured only when
+the attested sender owns the healer and the check message is theirs, recent,
+of the right kind and not already spent. To see it:
+`/.preview/pf2e-rail.html?medic=ready|immune|bypass|none|owned|tw`, `&drawer=medic`.
+
+## The Treat Wounds window (`treat-view.mjs`, `treat-dialog.mjs`)
+
+While the HUD runs, every Treat Wounds that does not already say its DC — the
+sheet's skill action, an inline `[[/act treat-wounds]]`, Battle Medicine's
+card, a macro, the finder — opens the HUD's own window in place of PF2e's
+prompt (`setTreatPrompt` on the seam). It asks PF2e's questions in the rail's
+skin: one card per DC the healer can attempt (DC, healing, a critical's
+healing, the chance at the modifier PF2e will really roll, `actionMod`: the
+Healer's Toolkit counts), the skill when Natural Medicine and the like offer
+another, the DC modifier, Risky Surgery and Mortal Healing as switches, the
+patients and where they stand, and one press that names what it rolls (1–4
+pick a card, Enter rolls, Esc closes). Its answer is PF2e's `selection`, so
+PF2e still rolls the check through its Statistic, applies the feats and posts
+the healing with its Apply buttons. The patients it listed are the ones it
+treats: rolling names them to the seam, and their immunity is written. With
+the HUD off PF2e's prompt opens as before (relabelled by Trueworld while that
+runs); while Breath and Blood redirects medicine its window opens instead,
+before PF2e is reached. To see it: `/.preview/pf2e-rail.html?treat=treat|battle|natural|pf2e`.
 
 ## The MAP steps
 
@@ -503,7 +572,7 @@ is keyed on the mechanic, never on a character: the first test in
 | panache | `effect-panache`, the `all:finisher` toggle | Panache from bravado, spent by a finisher (the watcher) | the flame, the finisher chips |
 | ikons | the `divine-spark` toggle's suboptions, Shift Immanence's frequency | nothing | a spark move (uses Shift Immanence), each ikon's transcendence |
 | quarry | the slayer's actions and the playtest toggles | the quarry effect (`ph.quarry` flag + PF2e's TokenMark `quarry`) | mark/unmark, the trophy case, the arsenal choice |
-| monk | the stance effect, focus as qi, `stunning-blows` | nothing | the stance, Flurry (two Strikes at the next MAP steps), Battle Medicine |
+| monk | the stance effect, focus as qi, `stunning-blows` | nothing | the stance, Flurry (two Strikes at the next MAP steps) |
 
 **The chamber reads rounds, never `remaining`.** PF2e's
 `strike.ammunition.remaining` is the room left in the chamber (capacity less
@@ -885,7 +954,7 @@ beats from the model difference, like every rail moment. Each beat adds
 and pins the presses, the keys, the beats, the sounds and the skin. To see
 the kits: `node tools/pf2e-rail-preview.mjs && node tools/preview-server.mjs`,
 then `/.preview/pf2e-rail.html?kit=chamber|panache|ikons|quarry|monk`, with
-`&drawer=kit&panel=ammo|forms|trophies|medic` for a panel and `&beat=…` for
+`&drawer=kit&panel=ammo|forms|trophies` for a panel and `&beat=…` for
 a beat. `kit=chamber` is played: a stand-in sniper (`KIT_SNIPER` in the
 fixtures) is read by the shipped reader and pressed through the shipped
 `kitPress`, so a reload there runs the host's code. R opens the breech, B

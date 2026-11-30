@@ -18,6 +18,7 @@
  */
 
 import { treatWoundsFormula } from "../trueworld/pc-rules.mjs";
+import { twMedicBonus } from "../trueworld/medicine-rules.mjs";
 import { TREAT_WOUNDS_TABLE, assuranceResult as twAssurance, lvt } from "../trueworld/rules.mjs";
 
 export const RULES_VERSION = "0.9";
@@ -453,14 +454,15 @@ export const treatChoices = (healerRank, opts = {}) =>
  *
  * Under Trueworld's PC rules it is Trueworld's table instead (2d6, 2d6+6,
  * 3d6+12, 4d6+20; a critical success doubles the dice only), with Medic
- * Dedication's bonus kept and Magic Hands adding the level's tier, exactly as
+ * Dedication's bonus on Trueworld's share of it (+3 / +4 / +6, trueworld/
+ * medicine-rules.mjs twMedicBonus) and Magic Hands adding the level's tier, exactly as
  * Trueworld rewrites PF2e's own Treat Wounds roll (`planTreatWoundsHealing`).
  */
 export function healFormula({ degree, rank, medicDedication = false, magicHands = false, level = 0, trueworld = false }) {
   if (degree !== "success" && degree !== "criticalSuccess") return null;
   const r = rankOf(rank);
   if (trueworld) {
-    const extra = (medicDedication ? (r - 1) * 5 : 0) + (magicHands ? lvt(level) : 0);
+    const extra = (medicDedication ? twMedicBonus(r) : 0) + (magicHands ? lvt(level) : 0);
     return treatWoundsFormula(TW_RANK[r], { critical: degree === "criticalSuccess", extra });
   }
   const bonus = TREAT[r].added + (medicDedication ? (r - 1) * 5 : 0) + (magicHands ? Math.max(0, int(level)) : 0);

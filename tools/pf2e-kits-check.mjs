@@ -160,7 +160,7 @@ await section("panache, ikons, quarry and monk", () => {
   const m0 = KR.kitOf(vital(false), { loc, party }), m1 = KR.kitOf(vital(true), { loc, party });
   ok(m0.id === "monk" && m0.stance?.name === "Tiger" && !m0.stance.on && m1.stance.on, "the stance is lit by its stance-<slug> effect");
   ok(JSON.stringify(m1.qi) === "[2,3]" && m1.stun?.on && m1.flurry.id === "fl", "qi is the focus pool; Stunning Blows the character's toggle");
-  ok(m1.medic?.list.map((p) => `${p.name}:${p.immune}`).join() === "Aaron:true,Hangedman:false", "the medic list marks who is immune to Battle Medicine today");
+  ok(!("medic" in m1), "Battle Medicine is no kit's: the monk kit carries no medic (pf2e-rail/medic.mjs is every healer's)");
   ok(KR.kitOf({ ...vital(true), type: "npc" }) === null, "only characters carry a kit");
   const own = KR.kitOf(char({ ...aaronParts(), flags: { [SUITE]: { [KR.TONE_FLAG]: "ember" } } }));
   ok(own.tone === "ember", "a character's own tone (ph.kitTone) wins over the kit's");
@@ -221,9 +221,9 @@ await section("every kit draws, and every press it draws is answered", () => {
     const bar = KV.KITBAR(k, t);
     ok(bar.includes(`data-kitbar="${k.id}"`) && bar.includes(`data-tone="${k.tone}"`), `${k.id}: the gauge carries its kit and its tone`);
     marks.push(bar, KV.SEATKIT(KR.seatKitOf(k), t));
-    for (const panel of ["ammo", "trophies", "medic", "stances"]) { const p = KV.KITPANEL(k, panel, t); if (p) marks.push(p.body, p.title, String(p.note ?? "")); }
+    for (const panel of ["ammo", "trophies", "stances"]) { const p = KV.KITPANEL(k, panel, t); if (p) marks.push(p.body, p.title, String(p.note ?? "")); }
   }
-  ok(KV.KITPANEL(KITS.chamber, "ammo", t) && KV.KITPANEL(KITS.quarry, "trophies", t) && KV.KITPANEL(KITS.monk, "medic", t), "the ammo, trophy and medic panels open on their kits");
+  ok(KV.KITPANEL(KITS.chamber, "ammo", t) && KV.KITPANEL(KITS.quarry, "trophies", t) && !KV.KITPANEL(KITS.monk, "medic", t), "the ammo and trophy panels open on their kits, and no kit has a medic panel");
   ok(KV.KITPANEL(KITS.panache, "ammo", t) === null, "a panel never opens on another kit");
   const fp = KV.KITPANEL(null, "forms", t, { forms }), fs2 = KV.KITPANEL(null, "forms", t, { forms, shift: { sel: "maul" } });
   marks.push(fp.body, fs2.body, KV.FORMCELL({ id: "0", form: { key: "scythe", n: 2 } }, t));

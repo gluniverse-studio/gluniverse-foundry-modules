@@ -2249,6 +2249,21 @@ time. Treat Wounds prints Trueworld's formula only while Breath and Blood,
 which decides its own, is off. `playMoments` needs `t` from the host for the tag's words. Its fixtures
 (`TRAUMA_CASES`) are held to the shipped Trueworld readers by the check.
 
+**Battle Medicine and Treat Wounds** (`core/pf2e-medicine.mjs`,
+`core/pf2e-treat-seam.mjs`, `pf2e-rail/medic.mjs`, `pf2e-rail/medicine.mjs`,
+`trueworld/medicine*.mjs`) are pinned by `node --test tests/pf2e-medicine.test.mjs`.
+Three things fail silently. **Every road is PF2e's `treat-wounds` action**,
+wrapped once on its variant's prototype: a press that calls anything else
+skips the immunity and Trueworld's relabel. **The immunity is per healer**
+(the `med.immunity` flag), and only the patients a suite road names get one;
+guessing from targets on a sheet roll writes it on the wrong creature.
+**Trueworld's relabel changes option text only**, never a value, or the
+dialog submits a rank the DC map downstream does not expect. While the HUD
+runs its own Treat Wounds window answers in PF2e's prompt's place
+(`setTreatPrompt`); its answer must stay PF2e's `selection` shape, or PF2e
+rolls nothing and says nothing. Battle Medicine is the rail's own (any
+character with the feat), never a class kit.
+
 **When touching the PF2e HUD's class kits** (`features/pf2e-rail/kits/`,
 the CLASS KITS section of `styles/pf2e-rail.css`, `assets/pf2e-rail/kits/`),
 re-run their check and the rail's:

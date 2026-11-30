@@ -26,6 +26,8 @@ import * as I from "./inline.mjs";
 import { lvt, rhu, sSpell } from "./rules.mjs";
 import { getSetting } from "./settings.mjs";
 import { FLAGS, SETTINGS, readFlag } from "./constants.mjs";
+import { hasFeat } from "../../core/pf2e-medicine.mjs";
+import { twMedicBonus } from "./medicine-rules.mjs";
 
 const t = (key) => globalThis.game?.i18n?.localize?.(key) ?? key;
 
@@ -670,7 +672,7 @@ export const TREAT_RANK_OPTION = "trueworld:treat-wounds-rank:";
  * Battle Medicine, which rolls `[[/act treat-wounds]]`). Pure over plain message data; returns
  * null when the message is not a Treat Wounds healing roll.
  */
-export function planTreatWoundsHealing({ flags, formula, level = 1 } = {}) {
+export function planTreatWoundsHealing({ flags, formula, level = 1, medicDedication = false } = {}) {
   const pf2e = flags?.pf2e ?? null;
   const ctx = pf2e?.context ?? null;
   const opts = Array.isArray(ctx?.options) ? ctx.options : [];
@@ -687,7 +689,9 @@ export function planTreatWoundsHealing({ flags, formula, level = 1 } = {}) {
   const rankOpt = opts.find((o) => typeof o === "string" && o.startsWith(TREAT_RANK_OPTION));
   const rank = decoded?.rank ?? (rankOpt ? rankOpt.slice(TREAT_RANK_OPTION.length) : P.treatWoundsRankFromDc(ctx?.dc?.value));
   const medic = decoded ? decoded.medic : bonus - (P.TREAT_WOUNDS_VANILLA_BONUS[rank] ?? 0);
-  const extra = Math.max(0, medic) + (magicHands ? lvt(level) : 0);
+  // Medic Dedication's bonus on Trueworld's share of it (medicine-rules.mjs twMedicBonus). PF2e adds
+  // it only for the exact `medic-dedication` slug, so a reprint (`-ff`) arrives as `medicDedication`.
+  const extra = (medic > 0 || medicDedication ? twMedicBonus(rank) : 0) + (magicHands ? lvt(level) : 0);
   const tw = P.treatWoundsFormula(rank, { critical, extra });
   return { rank, critical, formula: `{(${tw})[healing]}`, trueworld: tw };
 }
@@ -717,7 +721,7 @@ export function onPreCreateTreatWounds(message, data, options) {
     const speakerActor = message?.speaker?.actor ?? data?.speaker?.actor;
     const actor = message?.actor ?? globalThis.game?.actors?.get?.(speakerActor) ?? null;
     if (!isPc(actor)) return true;
-    const plan = planTreatWoundsHealing({ flags, formula: vanillaHealingFormula(roll), level: actor.level ?? 1 });
+    const plan = planTreatWoundsHealing({ flags, formula: vanillaHealingFormula(roll), level: actor.level ?? 1, medicDedication: hasFeat(actor, "medic-dedication") });
     if (!plan || !roll) return true;
     const RollCls = roll.constructor;
     const source = typeof message.toObject === "function" ? message.toObject() : { ...data };

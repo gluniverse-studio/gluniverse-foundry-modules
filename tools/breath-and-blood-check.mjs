@@ -249,7 +249,7 @@ for (const f of ["rules.mjs", "constants.mjs", "classify.mjs", "views.mjs"]) {
   const hit = code.split("\n").find((l) => GLOBALS.test(l) && !/^\s*import\b/.test(l));
   check(`${f} is pure`, !hit, hit?.trim());
   const imports = [...sources[f].matchAll(/^import[^"]*"([^"]+)"/gm)].map((m) => m[1]);
-  check(`${f} imports only pure modules`, imports.every((i) => /^\.\/(rules|constants|classify)\.mjs$|\/core\/util\.mjs$|^\.\.\/trueworld\/(rules|pc-rules)\.mjs$/.test(i)), imports.join(", "));
+  check(`${f} imports only pure modules`, imports.every((i) => /^\.\/(rules|constants|classify)\.mjs$|\/core\/util\.mjs$|^\.\.\/trueworld\/(rules|pc-rules|medicine-rules)\.mjs$/.test(i)), imports.join(", "));
 }
 check("rules.mjs uses no Math.random", !/Math\.random/.test(strip(rulesSrc)));
 
@@ -372,7 +372,7 @@ for (const b of btns) check(`button "${b}" carries glbab-btn`, /\bglbab-btn\b/.t
   check("Trueworld heal: trained 2d6", f({}) === "2d6", f({}));
   check("Trueworld heal: legendary 4d6+20", f({ rank: 4 }) === "4d6+20", f({ rank: 4 }));
   check("Trueworld heal: a critical doubles the dice only", f({ rank: 3, degree: "criticalSuccess" }) === "6d6+12", f({ rank: 3, degree: "criticalSuccess" }));
-  check("Trueworld heal: Medic Dedication keeps its 5 a rank", f({ rank: 2, medicDedication: true }) === "2d6+11", f({ rank: 2, medicDedication: true }));
+  check("Trueworld heal: Medic Dedication takes Trueworld's share of its bonus (+3 at expert)", f({ rank: 2, medicDedication: true }) === "2d6+9", f({ rank: 2, medicDedication: true }));
   check("Trueworld heal: Magic Hands adds the level's tier", f({ rank: 1, magicHands: true, level: 10 }) === "2d6+4", f({ rank: 1, magicHands: true, level: 10 }));
   check("Trueworld heal: a failure heals nothing", R.healFormula({ degree: "failure", rank: 2, ...tw }) === null);
   check("Trueworld heal matches Trueworld's own rewrite", f({ rank: 3 }) === TW.treatWoundsFormula("master"));
