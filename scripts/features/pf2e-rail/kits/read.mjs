@@ -35,6 +35,7 @@
  */
 
 import { SUITE_ID as SUITE } from "../../../core/const.mjs";
+import { actionText, ikonText } from "./text.mjs";
 export { SUITE };
 /** The flag a weapon's captured forms live in, and its current form. */
 export const FORMS_FLAG = "ph.forms";
@@ -156,7 +157,8 @@ export function formsOf(weapon) {
   const key = table.some((f) => f.key === at) ? at : table[0].key;
   return {
     weapon: weapon.id, key,
-    list: table.map((f) => ({ key: f.key, name: f.name, img: f.img ?? null, die: f.damage?.die ? `${f.damage.dice ?? 1}${f.damage.die}` : "", type: f.damage?.damageType ?? "", group: f.group ?? null, reach: list(f.traits).includes("reach"), traits: list(f.traits).slice(0, 4), on: f.key === key })),
+    list: table.map((f) => ({ key: f.key, name: f.name, img: f.img ?? null, die: f.damage?.die ? `${f.damage.dice ?? 1}${f.damage.die}` : "", type: f.damage?.damageType ?? "", group: f.group ?? null,
+      category: f.category ?? null, range: num(f.range), reach: list(f.traits).includes("reach"), traits: list(f.traits).filter((t) => t !== "magical"), on: f.key === key })),
   };
 }
 
@@ -251,15 +253,21 @@ function ikons(actor) {
   const g = toggleOf(actor, "divine-spark");
   if (!g) return null;
   const feats = list(actor.itemTypes?.feat);
+  const level = num(actor.level ?? actor.system?.details?.level?.value);
   const transcend = actionsOf(actor).filter((i) => traitsOf(i).has("transcendence"));
   const seen = new Set();
   const rows = list(g.suboptions).filter((s) => (seen.has(s.value) ? false : seen.add(s.value))).map((s) => {
     const feat = feats.find((f) => f.slug === s.value && transcend.some((x) => x.flags?.pf2e?.grantedBy?.id === f.id))
       ?? feats.find((f) => f.slug === s.value);
     const tr = transcend.find((x) => feat && x.flags?.pf2e?.grantedBy?.id === feat.id);
+    /* the words the gauge says on hover and the card says on a move: the
+       ikon's Usage and Immanence, its transcendence's Requirements and Effect */
+    const words = feat ? ikonText(feat, { level }) : null, act = tr ? actionText(tr, { level }) : null;
     return {
       value: s.value, name: s.label && !/^\{/.test(s.label) ? s.label : feat?.name ?? s.value, on: !!s.selected,
-      ...(feat?.img ? { img: feat.img } : {}), ...(tr ? { transcend: { id: tr.id, name: tr.name, cost: costOf(tr) } } : {}),
+      ...(feat?.img ? { img: feat.img } : {}),
+      ...(words?.immanence ? { immanence: words.immanence } : {}), ...(words?.usage ? { usage: words.usage } : {}), ...(words?.traits ? { traits: words.traits } : {}),
+      ...(tr ? { transcend: { id: tr.id, name: tr.name, cost: costOf(tr), ...(act?.text ? { text: act.text } : {}), ...(act?.req ? { req: act.req } : {}) } } : {}),
     };
   });
   const shift = bySlug(actor, "shift-immanence");

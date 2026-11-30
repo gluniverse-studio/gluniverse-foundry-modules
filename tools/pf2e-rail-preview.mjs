@@ -173,10 +173,14 @@ const html = `<!doctype html>
   .toast.on { opacity: 1; }
   #err { position: fixed; left: 8px; top: 8px; color: #ff6b6b; font: 12px monospace; white-space: pre; z-index: 999; }
   #bench { position: fixed; right: 320px; top: 10px; color: #f4f4f7; font: 12px/1.5 monospace; background: #000c; padding: 8px 10px; z-index: 999; white-space: pre; }
+/* a stand-in for Foundry tooltip (dark theme): the kits hover text is
+   data-tooltip-text, and data-tooltip-class adds its layout class */
+#tooltip { position: fixed; z-index: 200; padding: 4px 8px; max-width: 300px; font: 14px/1.35 var(--gl-font-body, sans-serif); color: #efe6d8; background: #0b0a13ee; border: 1px solid #5e5a6a; border-radius: 4px; box-shadow: 0 0 10px #000a; pointer-events: none; opacity: 0; transition: opacity 120ms; }
+#tooltip.active { opacity: 1; }
 </style></head>
 <body>
 <pre id="err"></pre>
-<div class="screen" id="screen"><div class="map"></div><div class="controls"><i></i><i></i><i></i><i></i><i></i></div><div class="sidebar"></div><div id="interface"></div><div class="toast" id="toast"></div></div>
+<div class="screen" id="screen"><div class="map"></div><div class="controls"><i></i><i></i><i></i><i></i><i></i></div><div class="sidebar"></div><div id="interface"></div><div class="toast" id="toast"></div></div><div id="tooltip"></div>
 <script type="module">
 import * as V from '/scripts/features/pf2e-rail/view.mjs';
 import * as D from '/scripts/features/pf2e-rail/drive.mjs';
@@ -366,8 +370,12 @@ try {
   const burst = KH.burst = new KitBurst();
   let drawn = null;
   function render({ arrive = false } = {}) {
+    /* Reaper's card still playing is carried over, as the host does */
+    const cards = [...(host.firstElementChild?.querySelectorAll(':scope > .gph-rcard') ?? [])];
+    for (const c of cards) c.remove();
     host.innerHTML = V.RAIL(compose(), t);
     const root = host.firstElementChild;
+    if (cards.length) { const box = document.createElement('div'); box.append(...cards); D.carryKitCard(box, root); }
     light.attach(root);
     panache.attach(root);
     KH.monkHeroes?.attach(root);
@@ -728,6 +736,31 @@ try {
     if (play[0]) swash.arm();
     setTimeout(() => { play[1](swash); if (q.get('seek') != null) setTimeout(() => panache.seek(+q.get('seek')), 60); }, +(q.get('at') ?? 700));
   }
+  /* Foundry's tooltip, as the host's tips() and TooltipManager give it: a
+     title becomes data-tooltip-text; resting on it shows the text above it */
+  const tip = document.getElementById('tooltip');
+  let tipT = 0;
+  function showTip(el) {
+    if (!el) { tip.classList.remove('active'); tip.className = ''; return; }
+    if (el.hasAttribute('title')) { el.dataset.tooltipText = el.getAttribute('title'); el.removeAttribute('title'); }
+    const text = el.dataset.tooltipText;
+    if (!text) return;
+    tip.className = '';
+    tip.textContent = text;
+    const cls = el.closest('[data-tooltip-class]')?.dataset.tooltipClass;
+    if (cls) tip.classList.add(...cls.split(' '));
+    tip.classList.add('active');
+    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.round(Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2))) + 'px';
+    tip.style.top = Math.round(Math.max(6, r.top - h - 8)) + 'px';
+  }
+  document.addEventListener('pointerover', (e) => {
+    const el = e.target.closest?.('[title], [data-tooltip-text]');
+    clearTimeout(tipT);
+    if (!el || !host.contains(el)) return showTip(null);
+    tipT = setTimeout(() => showTip(el), 250);
+  });
+  window.__tip = (sel) => showTip(sel ? document.querySelector(sel) : null);
   window.__rail = { sniper, slayer, swash, monk, reaper, panache, KH, shoot, get model() { return model; }, render, update, V, D, S, K, t, openFinder, newTurn, endTurn, upNext, spendHero, recovery, gmTurn, light, burst };
 
   if (q.get('bench') === '1') {

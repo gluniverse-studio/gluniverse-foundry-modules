@@ -25,10 +25,12 @@ import { RACK, RELOAD, STAGES, rackAfter, rackBack, rackPage, rackStep } from ".
 import { DENY, HERO, MARK, MARK_STAGES, PRESENT } from "../scripts/features/pf2e-rail/kits/mark.mjs";
 import { KIT_SLAYER, KIT_SNIPER } from "./pf2e-rail-fixtures.mjs";
 import { FLURRY_STEPS, MONK, STANCE_STAGES } from "../scripts/features/pf2e-rail/kits/monk.mjs";
-import { SHIFT, HEAD, headOf, headPlates } from "../scripts/features/pf2e-rail/kits/shift.mjs";
-import { SEAT } from "../scripts/features/pf2e-rail/kits/spark.mjs";
-import { RHERO, HERO_KINDS, heroModel, heroMarkup } from "../scripts/features/pf2e-rail/kits/hero.mjs";
+import { SHIFT, HEAD, SEAMS, MORPH_LAG, NECK, headOf, headPlates, morphStations, morphFrame, restFrame, stationAt } from "../scripts/features/pf2e-rail/kits/shift.mjs";
+import { SEAT, TRANSCEND } from "../scripts/features/pf2e-rail/kits/spark.mjs";
+import { CARD, CARD_KINDS, cardModel, cardMarkup } from "../scripts/features/pf2e-rail/kits/card.mjs";
 import { BURSTS, BURST_BOX } from "../scripts/features/pf2e-rail/kits/burst.mjs";
+import { actionText, ikonText, plainText, ruleWords, traitWord } from "../scripts/features/pf2e-rail/kits/text.mjs";
+import { KIT_REAPER, REAPER_IKON_TEXT, REAPER_TRANSCEND_TEXT } from "./pf2e-rail-fixtures.mjs";
 import { SHED_ORDER } from "../scripts/features/pf2e-rail/const.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -48,7 +50,7 @@ const seen = new Set();
 const t = (k, d) => { seen.add(k); let s = lang[k] ?? `‹${k}›`; if (d) for (const [a, b] of Object.entries(d)) s = s.replaceAll(`{${a}}`, String(b)); return s; };
 const loc = (k) => `L:${k}`;
 const DIR = "scripts/features/pf2e-rail/kits/";
-const src = Object.fromEntries(["read.mjs", "view.mjs", "moments.mjs", "act.mjs", "breech.mjs", "mark.mjs", "monk.mjs", "shift.mjs", "spark.mjs", "hero.mjs", "burst.mjs"].map((f) => [f, read(DIR + f)]));
+const src = Object.fromEntries(["read.mjs", "view.mjs", "moments.mjs", "act.mjs", "breech.mjs", "mark.mjs", "monk.mjs", "shift.mjs", "spark.mjs", "card.mjs", "burst.mjs", "text.mjs"].map((f) => [f, read(DIR + f)]));
 const host = read("scripts/features/pf2e-rail/host.mjs");
 
 /* ══ fake characters ═══════════════════════════════════════════════════ */
@@ -936,74 +938,140 @@ await section("marking: the slot presents the target, and only PF2e's answer sta
 /* ══ keys, settings, skin ══════════════════════════════════════════════ */
 
 
-/* Reaper (draft): the form shift, the spark's seat and the hero beat. Each
-   fails silently: a step out of order plays a sound before what it belongs
-   to, a keyframe stop off its table lands the slab off its sound, a glyph
-   that ignores the form's data shows a sword for a maul, and a burst that
-   is not registered and shed keeps a context and the frame budget busy. */
-await section("Reaper: the shift, the seat and the hero beat", async () => {
-  const css = read("styles/pf2e-rail.css"), tokens = read("styles/gl-tokens.css");
+/* Reaper (draft rework): the move of the spark, the transcendence, the form
+   morph, the card and the hover. Each fails silently: a step out of order
+   plays a light before what it belongs to, a keyframe stop off its table
+   lands the instrument off its light, a morph that does not share stations
+   pops instead of re-forming, a glyph that ignores the form's data shows a
+   sword for a maul, a light that is not registered and shed keeps a context
+   and the frame budget busy, and a part with no hover leaves a player
+   unable to play the character from the HUD. */
+await section("Reaper: the move, the transcendence, the morph, the card, the hover", async () => {
+  const css = read("styles/pf2e-rail.css"), tokens = read("styles/gl-tokens.css"), drive = strip(read("scripts/features/pf2e-rail/drive.mjs"));
   const inc = (o, keys) => keys.every((k, i) => i === 0 || o[keys[i - 1]] < o[k]) && keys.every((k) => o[k] > 0 && o[k] <= 1);
-  ok(inc(SHIFT, ["merge", "draw", "lock", "sink", "land"]), "the shift's steps land in order, inside one length");
-  ok(inc(SEAT, ["lift", "run", "claws", "land"]), "the seat's steps land in order, inside one length");
-  ok(inc(RHERO, ["slash", "stamp", "fold", "gone"]), "the hero beat's steps land in order, inside one length");
+  ok(inc(SHIFT, ["unlock", "wave", "formed", "lock", "sink", "land"]), "the shift's steps land in order, inside one length");
+  ok(inc(SEAT, ["gather", "leave", "arrive", "fill", "land"]), "the move's steps land in order, inside one length");
+  ok(inc(TRANSCEND, ["gather", "erupt", "crest", "loose", "land"]), "the transcendence's steps land in order, inside one length");
+  ok(inc(CARD, ["rise", "words", "sink", "gone"]), "the card's steps land in order, inside one length");
   const ms = (tok) => { const m = new RegExp(tok.replace(/-/g, "\\-") + ":\\s*calc\\((\\d+)ms").exec(tokens); return m ? +m[1] : NaN; };
-  for (const [k, v] of Object.entries(HERO_KINDS)) {
-    ok(ms(v.length) >= 400 && ms(v.length) <= 900 && ms(v.length) === v.fallback, `the ${k} hero beat lasts 400-900 ms on a motion token (${v.length})`);
-    ok(BURSTS[v.burst], `the ${k} hero beat fires a burst that exists (${v.burst})`);
-  }
-  for (const [k, b] of Object.entries(BURSTS)) ok(b.ms < 1000 && b.reach * 1.25 + 10 < BURST_BOX / 2, `the ${k} burst dies inside a second and fits its canvas`);
-  ok(HERO_KINDS.transcend.scale > HERO_KINDS.form.scale && HERO_KINDS.form.scale > HERO_KINDS.spark.scale, "the beat is scaled to the moment: transcend, then the form merge, then the spark");
+  for (const [n, T] of Object.entries({ SHIFT, SEAT, TRANSCEND, CARD })) ok(ms(T.length) === T.fallback, `${n} reads a motion token, so the tier scales it (${T.length})`);
+  ok(TRANSCEND.erupt - TRANSCEND.gather > 0 && SEAT.leave > SEAT.gather, "each moment draws in before it lets go (anticipation)");
+  /* the stylesheet's stops are the tables' */
   const frame = (name) => (css.match(new RegExp(`@keyframes ${name} \\{([\\s\\S]*?)\\} \\}`)) ?? [])[1] ?? "";
   const pct = (x) => `${Math.round(x * 100)}%`;
-  ok(frame("gph-rhslash").includes(pct(RHERO.slash)) && frame("gph-rhslash").includes(pct(RHERO.fold)), "the slash's stops are RHERO's slash and fold");
-  ok(frame("gph-rhstamp").includes(pct(RHERO.stamp)) && frame("gph-rhstamp").includes(pct(RHERO.fold)), "the slab's stops are RHERO's stamp and fold");
-  ok(frame("gph-rhnum").includes(pct(RHERO.stamp)) && frame("gph-rhnum").includes(pct(RHERO.fold)), "the numeral's stops are RHERO's stamp and fold");
-  ok(heroModel("form", { name: " " }) === null && heroModel("nope", { name: "x" }) === null, "a beat with nothing to say, or of no kind, draws nothing");
-  const mk = heroMarkup(heroModel("form", { name: "<img src=x>", tag: "T", num: "1d12" }));
-  ok(!/<img/.test(mk) && /&lt;img/.test(mk) && /gph-rhnum">1d12</.test(mk), "the hero beat escapes what it prints and carries the numeral");
-  for (const c of ["gph-rhslash", "gph-rhslab", "gph-rhname", "gph-rhtag", "gph-rhrule", "gph-rhnum", "gph-rhring", "gph-rhgrp"]) ok(mk.includes(c) && css.includes(`.${c}`), `the hero's ${c} is drawn and styled`);
-  const slabOf = (h) => h.slice(h.indexOf('class="gph-rhslab"'), h.indexOf("</div>", h.indexOf('class="gph-rhslab"')));
-  ok(slabOf(mk).includes('class="gph-rhnum"') && slabOf(heroMarkup(heroModel("spark", { name: "Victor's Wreath", num: "3" }))).includes('class="gph-rhnum"'), "the numeral is stamped inside the slab, never loose over another panel");
-  const rule = (sel) => (css.match(new RegExp(sel.replace(/[.[\]()*>"=]/g, (c) => "\\" + c) + " \\{[^}]*\\}")) ?? [""])[0];
-  for (const sel of [".gph-rfline b", ".gph-rfrow b", ".gph-stk .gph-stn > b"]) ok(/white-space: normal/.test(rule(sel)) && !/ellipsis/.test(rule(sel)), `${sel} names a form whole: it wraps, never ends in an ellipsis`);
-  ok(/width: calc\(min\(var\(--gph-hsl\), var\(--gph-hlroom/.test(rule(".gph-rhslash")) && /--gph-hlroom/.test(strip(read("scripts/features/pf2e-rail/drive.mjs"))), "the slash ends on its own cut inside the screen, never at the screen's edge");
-  ok(/\.gph-rhero\[data-gl\] \.gph-rhring \{ display: none/.test(css), "the CSS ring stands in for the burst, and only where the burst did not play");
-  ok(/const heroes = was && same \? \[\.\.\.was\.querySelectorAll\(":scope > \.gph-rhero"\)\]/.test(read("scripts/features/pf2e-rail/host.mjs")) && /el\.dataset\.t0 = String\(performance\.now\(\) \+ delay\)/.test(read("scripts/features/pf2e-rail/drive.mjs")), "a redraw carries Reaper's hero beat over, sought back to where it stands");
+  const stops = (name, ...xs) => ok(frame(name) && xs.every((x) => frame(name).includes(pct(x))), `@keyframes ${name} stops on its table (${xs.map(pct).join(", ")})`);
+  stops("gph-rksfrom", SEAT.gather, SEAT.leave); stops("gph-rksfromimg", SEAT.gather, SEAT.leave); stops("gph-rksto", SEAT.arrive, SEAT.fill, SEAT.land);
+  stops("gph-rksfill", SEAT.arrive, SEAT.fill, SEAT.land); stops("gph-rkline", SEAT.arrive, SEAT.fill, SEAT.land); stops("gph-rkpip", SEAT.arrive, SEAT.fill);
+  stops("gph-rktlit", TRANSCEND.gather, TRANSCEND.erupt, TRANSCEND.crest); stops("gph-rktspark", TRANSCEND.gather, TRANSCEND.erupt, TRANSCEND.crest, TRANSCEND.loose);
+  stops("gph-rktsparkgl", TRANSCEND.gather, TRANSCEND.erupt, TRANSCEND.loose); stops("gph-rktimm", TRANSCEND.gather, TRANSCEND.erupt, TRANSCEND.crest);
+  stops("gph-rfseam", SHIFT.unlock, SHIFT.formed, SHIFT.lock); stops("gph-rffront", SHIFT.wave); stops("gph-rfclack", SHIFT.unlock, SHIFT.formed, SHIFT.lock);
+  stops("gph-rfglint", SHIFT.lock); stops("gph-rfsnap", SHIFT.lock);
+  stops("gph-rcrise", CARD.rise, CARD.sink); stops("gph-rcrule", CARD.rise, CARD.sink); stops("gph-rcword", CARD.rise, CARD.words, CARD.sink);
+  ok(/morphForms\(root, to \?\? forms\.dataset\.sel, \{ wait, ms, light \}\)/.test(drive) && /SHIFT\.formed - SHIFT\.wave/.test(drive), "the morph's path is driven over the shift's own wave, from the same answer as its CSS");
+  ok(/phases: \[SEAT\.gather, SEAT\.leave, SEAT\.arrive, SEAT\.fill\]/.test(drive) && /phases: \[TRANSCEND\.gather, TRANSCEND\.erupt, TRANSCEND\.crest, TRANSCEND\.loose\]/.test(drive) && /phases: \[SHIFT\.unlock, SHIFT\.wave, SHIFT\.formed, SHIFT\.lock\]/.test(drive), "each light is handed its own table's fractions, so it lands on the instrument's steps");
+
+  /* the morph: one shape becoming another, not a cross-fade */
+  const scythe = headOf({ type: "slashing", group: "polearm", die: "d10" }), maul = headOf({ type: "bludgeoning", group: "hammer", die: "d12" }), lance = headOf({ type: "piercing", group: "spear", die: "d8", traits: ["reach"] });
+  for (const [x, y] of [[scythe, maul], [maul, lance], [lance, scythe]]) {
+    const m = morphStations(x, y), f0 = morphFrame(m, 0), f1 = morphFrame(m, 1), fm = morphFrame(m, 0.5);
+    const pts = (d) => (d.match(/[ML]/g) ?? []).length;
+    ok(m.a.length === m.b.length && m.a.length === m.st.length, "both shapes are read at the same stations");
+    ok(pts(f0.d) === pts(f1.d) && pts(fm.d) === pts(f0.d), "one path re-forms: the same points at every frame of the morph");
+    const ext = (d) => { const p = [...d.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((q) => [+q[1], +q[2]]); return [Math.max(...p.map((v) => v[0])), Math.min(...p.map((v) => v[1])), Math.max(...p.map((v) => v[1]))].join(","); };
+    ok(ext(f0.d) === ext(restFrame(x).d) && ext(f1.d) === ext(restFrame(y).d), "the morph starts on the shape in hand and ends on the new one");
+    ok(fm.d !== f0.d && fm.d !== f1.d, "halfway through, the shape is neither form: it is re-forming");
+    ok(f0.front === null && f1.front === null && fm.front !== null, "the front stands only while the shape re-forms");
+    ok(f0.seams.length === SEAMS.length && fm.seams.length === SEAMS.length, "every seam is carried through the morph");
+    ok(/^M0 /.test(f0.d) && /^M0 /.test(fm.d) && /^M0 /.test(f1.d), "the socket never moves while the head re-forms");
+  }
+  ok(stationAt(0, 0.3) > stationAt(1, 0.3) && stationAt(1, 1) === 1 && stationAt(0, 0) === 0, "the re-forming runs from the socket to the tip");
+  ok(MORPH_LAG > 0 && MORPH_LAG < 1 && NECK > 0 && NECK < 0.5, "the lag and the neck are fractions");
   {
-    /* carried at 'now': a beat due to start in 300 ms still waits 300 ms; one
-       200 ms in resumes 200 ms in, never twice its delay off */
-    const { carryKitHero } = await import("../scripts/features/pf2e-rail/drive.mjs");
+    const rs = restFrame(maul), m = morphStations(scythe, maul), f1 = morphFrame(m, 1);
+    const span = (d) => { const xs = [...d.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((q) => +q[1]); return Math.max(...xs); };
+    ok(Math.abs(span(rs.d) - span(f1.d)) < 0.5, "a morph ends exactly on the new form's own shape");
+  }
+
+  /* the light */
+  const b = strip(src["burst.mjs"]);
+  const declared = [...b.matchAll(/uniform \w+ (u\w+)/g)].map((m) => m[1]);
+  for (const u of declared) ok(new RegExp(`u\\.${u}\\b`).test(b), `the light's uniform ${u} is declared and never written`);
+  ok(SHED_ORDER[0] === "burst" && /this\.ladder\.allows\("burst"\)/.test(b) && /Budget\.ladder\(FEATURE_ID, SHED_ORDER\)/.test(b), "the light is shed first, through the rail's ladder");
+  ok(/Surfaces\.register\(/.test(b) && /this\.surface\?\.use\(\)/.test(b), "the light's context is registered and used before each draw");
+  ok(/claimMotion\(`\$\{FEATURE_ID\}\.burst`, true\)/.test(b) && /claimMotion\(`\$\{FEATURE_ID\}\.burst`, false\)/.test(b), "the light claims motion only while it draws");
+  ok(/scaledMs\(/.test(b) && /uDpr/.test(b), "the light follows the motion tier and draws its hairlines in device px");
+  ok(Object.values(BURSTS).every((x) => x.rise + 40 <= BURST_BOX) && new Set(Object.values(BURSTS).map((x) => x.kind)).size === Object.keys(BURSTS).length, "every light has its own branch and fits its canvas");
+  ok(/\$\{MORPH_LAG\}/.test(src["burst.mjs"]) && /\$\{NECK\}/.test(src["burst.mjs"]) && /import \{ MORPH_LAG, NECK \} from "\.\/shift\.mjs"/.test(b), "the forge's front reads the morph's own lag and neck, never a copy");
+  ok(/\.gph-kit\[data-stage="seat"\]:not\(\[data-gl\]\) \.gph-rkbead/.test(css) && /toggleAttribute\("data-gl", !!gl\)/.test(drive), "without WebGL the spark still runs the gauge (the CSS diamond)");
+  ok(/this\.burst\.attach\(root\)/.test(host) && /this\.burst\.dispose\(\)/.test(host), "the host keeps the light under the rail and frees it");
+  for (const f of ["burst.mjs", "card.mjs", "shift.mjs", "spark.mjs", "text.mjs"]) ok(!/(?<![.\w])(game|canvas|foundry|ui|Hooks)\./.test(strip(src[f])), `kits/${f} is pure: the preview plays the shipped one`);
+
+  /* the card: the rail's card language, never a poster */
+  ok(cardModel("immanence", { name: " " }) === null && cardModel("nope", { name: "x" }) === null, "a card with nothing to say, or of no kind, draws nothing");
+  const mk = cardMarkup(cardModel("transcend", { name: "<img src=x>", tag: "T", text: "You regain Hit Points equal to half the damage dealt.", foot: "F" }));
+  ok(!/<img src=x>/.test(mk) && /&lt;img/.test(mk), "the card escapes what it prints");
+  for (const c of ["gph-rcard", "gph-rcbody", "gph-rcart", "gph-rcwords", "gph-rctag", "gph-rcname", "gph-rctext", "gph-rcfoot", "gph-rcrule"]) ok(mk.includes(c) && css.includes(`.${c}`), `the card's ${c} is drawn and styled`);
+  const rule = (sel) => (css.match(new RegExp(sel.replace(/[.[\]()*>"=]/g, (c) => "\\" + c) + " \\{[^}]*\\}")) ?? [""])[0];
+  ok(/font-size: var\(--gl-is-t-lead\)/.test(rule(".gph-rcname")) && !/gph-rhero|--gph-hk/.test(css), "the card's name is the rail's lead type, and no poster slab is left (RULES 12)");
+  ok(Object.values(CARD_KINDS).every((k) => k.width <= 420), "a card is the HUD's size");
+  ok(ruleWords("You inspire your allies to greater glory. You and all your allies in a 15-foot emanation gain a +1 status bonus to attack rolls.") === "You and all your allies in a 15-foot emanation gain a +1 status bonus to attack rolls.", "a card leads with the rule, not the colour");
+  const a = strip(src["act.mjs"]);
+  const fn = (name) => a.slice(a.indexOf(`export function ${name}(`), a.indexOf("\n}", a.indexOf(`export function ${name}(`)));
+  ok(/kitCard\(host\.root, cardModel\("immanence"/.test(fn("seatSpark")) && /kitBeat\(host\.root, "spark", \{ light: host\.burst \}\)/.test(fn("seatSpark")), "the move and its card play only from PF2e's answer (seatSpark)");
+  ok(/kitBeat\(host\.root, "morph", \{ light: host\.burst/.test(fn("shiftForms")), "the morph plays only from PF2e's answer (shiftForms)");
+  ok(/cardModel\("transcend"/.test(a) && a.indexOf('cardModel("transcend"') > a.indexOf("await useItem(item, event)", a.indexOf('if (v === "use")')) && /sparkTranscend\(host\.root/.test(a), "a transcendence plays after PF2e has used it");
+  ok(/querySelectorAll\(":scope > \.gph-rcard"\)/.test(host) && /carryKitCard/.test(host), "a redraw carries the card over, sought back to where it stands");
+  {
+    const { carryKitCard } = await import("../scripts/features/pf2e-rail/drive.mjs");
     const now = performance.now(), got = [];
     const el = (t0) => { const props = {}; return { dataset: { t0: String(t0) }, style: { setProperty: (k, v) => { props[k] = v; } }, props }; };
     const due = el(now + 300), playing = el(now - 200);
-    const from = { querySelectorAll: () => [due, playing] }, to = { append: (x) => got.push(x) };
-    carryKitHero(from, to);
-    const ms = (e) => parseFloat(e.props["--gph-hwait"]);
-    ok(got.length === 2 && Math.abs(ms(due) - 300) < 40 && Math.abs(ms(playing) + 200) < 40, `a carried hero resumes where it stands (${ms(due)}, ${ms(playing)})`);
+    carryKitCard({ querySelectorAll: () => [due, playing] }, { append: (x) => got.push(x) });
+    const w = (e) => parseFloat(e.props["--gph-cwait"]);
+    ok(got.length === 2 && Math.abs(w(due) - 300) < 40 && Math.abs(w(playing) + 200) < 40, `a carried card resumes where it stands (${w(due)}, ${w(playing)})`);
   }
-  const b = strip(src["burst.mjs"]);
-  const declared = [...b.matchAll(/uniform \w+ (u\w+)/g)].map((m) => m[1]);
-  for (const u of declared) ok(new RegExp(`u\\.${u}\\b`).test(b), `the burst's uniform ${u} is declared and never written`);
-  ok(SHED_ORDER[0] === "burst" && /this\.ladder\.allows\("burst"\)/.test(b) && /Budget\.ladder\(FEATURE_ID, SHED_ORDER\)/.test(b), "the burst is shed first, through the rail's ladder");
-  ok(/Surfaces\.register\(/.test(b) && /this\.surface\?\.use\(\)/.test(b), "the burst's context is registered and used before each draw");
-  ok(/claimMotion\(`\$\{FEATURE_ID\}\.burst`, true\)/.test(b) && /claimMotion\(`\$\{FEATURE_ID\}\.burst`, false\)/.test(b), "the burst claims motion only while it draws");
-  ok(/scaledMs\(/.test(b) && /uDpr/.test(b), "the burst follows the motion tier and draws its hairlines in device px");
-  for (const f of ["burst.mjs", "hero.mjs", "shift.mjs", "spark.mjs"]) ok(!/(?<![.\w])(game|canvas|foundry|ui|Hooks)\./.test(strip(src[f])), `kits/${f} is pure: the preview plays the shipped one`);
-  ok(/this\.burst\.attach\(root\)/.test(host) && /this\.burst\.dispose\(\)/.test(host), "the host keeps the burst under the rail and frees it");
-  const a = strip(src["act.mjs"]);
-  const fn = (name) => a.slice(a.indexOf(`export function ${name}(`), a.indexOf("\n}", a.indexOf(`export function ${name}(`)));
-  ok(/kitHero\(host\.root, heroModel\("form"/.test(fn("shiftForms")) && /kitHero\(host\.root, heroModel\("spark"/.test(fn("seatSpark")), "the form merge and the spark's seat are hero beats, played only from PF2e's answer");
-  ok(/heroModel\("transcend"/.test(a) && a.indexOf('heroModel("transcend"') > a.indexOf("await useItem(item, event)", a.indexOf('if (v === "use")')), "a transcendence is the biggest beat, after PF2e has used it");
-  for (const id of KIT_STEPS) ok(existsSync(ROOT + KIT_SOUNDS[id]), `the ${id} sound is missing (${KIT_SOUNDS[id]})`);
+
+  /* the hover: every part says what it does, in PF2e's own words */
+  const reaperKit = KR.kitOf(KIT_REAPER().actor, { loc });
+  const bar = KV.KITBAR ? KV.KITBAR(reaperKit, t) : "";
+  const gauge = bar || "";
+  for (const x of reaperKit.ikons) {
+    ok(x.immanence && x.usage && x.transcend?.text, `${x.name}: the reader has its Usage, Immanence and its transcendence's text`);
+    const tip = KV.ikonTip(reaperKit, x, t, {});
+    ok(tip.includes(x.immanence) && tip.includes(x.transcend.text) && tip.split("\n").length >= 4, `${x.name}'s hover says its immanence, its transcendence and what a press does`);
+  }
+  ok(/3d8/.test(reaperKit.ikons[1].transcend.text) && !/@|\[|\{/.test(reaperKit.ikons[1].transcend.text), "an inline roll is read at the actor's level (No Scar but This: 3d8 at 5th)");
+  ok(!/Effect: One Moment till Glory/.test(reaperKit.ikons[2].transcend.text), "a paragraph that is only an effect link is left off");
+  ok(reaperKit.ikons[0].transcend.req === "Your last action was a successful Strike with the Barrow's Edge", "a transcendence's Requirements are read apart from its effect");
+  ok(reaperKit.ikons[2].traits === "aura, emotion, mental" && !reaperKit.ikons[2].immanence.startsWith("("), "an immanence's traits are read apart from its text");
+  ok(plainText("<p>@UUID[Compendium.x]{Label} and @Check[fortitude|dc:20] [[/r 2d6]]{2d6 fire}</p>") === "Label and fortitude 2d6 fire", "inline syntax reads as its words");
+  ok(traitWord("versatile-p") === "versatile P" && traitWord("deadly-d10") === "deadly d10", "a trait slug reads as words");
+  ok(ikonText({ system: { description: { value: REAPER_IKON_TEXT["barrows-edge"] } } }).immanence.startsWith("The barrow's edge deals") && actionText({ system: { description: { value: REAPER_TRANSCEND_TEXT[0] } } }).text.startsWith("Your blade glows"), "PF2e's own ikon and transcendence texts are read");
+  const tipSpark = KV.sparkTip(reaperKit, t, {});
+  ok(/Shift Immanence/.test(tipSpark) && /1 action/.test(tipSpark) && /once a round/.test(tipSpark), "the spark's hover says Shift Immanence's cost and frequency");
+  const forms = KR.formsOf(KIT_REAPER().weapon);
+  for (const x of forms.list) {
+    const tip = KV.formTip(x, t);
+    ok(tip.includes(x.die) && tip.includes(x.name) && (!x.traits.length || /Traits:/.test(tip)) && (!x.reach || /reach 10 ft/.test(tip)), `${x.name}'s hover says its damage, traits and reach`);
+  }
+  const panel = KV.KITPANEL(reaperKit, "forms", t, { forms }).body;
+  ok((panel.match(/class="gph-rfrow[^"]*"[^>]*title="/g) ?? []).length === forms.list.length && /class="gph-rfslab gph-rfstage" data-tooltip-class="gph-ktip" title="/.test(panel), "every form row and the stage carry their hover");
+  ok((panel.match(/class="gph-rfgp/g) ?? []).length === forms.list.length - 1 && /data-head="/.test(panel), "every other form's shape is on the stage as a ghost, for the selection and the morph");
+  const spark = KV.KITPANEL(reaperKit, "spark", t, {}).body;
+  ok(/data-tooltip-class="gph-ktip"/.test(spark) && (spark.match(/title="/g) ?? []).length >= reaperKit.ikons.length * 2, "the spark's list carries every ikon's and transcendence's hover");
+  ok(!/data-tooltip="/.test(src["view.mjs"]), "a hover is plain text (data-tooltip-text via title), never data-tooltip's HTML");
+  ok(/\.gph-ktip#tooltip \{[^}]*white-space: pre-line/.test(css), "the kits' hover is laid out a line per fact");
+  ok(/data-tooltip-class="gph-ktip" title=/.test(KV.FORMCELL({ id: "0", name: "Black Scythe", form: { n: 8 } }, t)), "the strike row's form cell says what it opens");
+
   ok(KR.KIT_TONE.ikons === "void" && /--gph-void:/.test(css), "Reaper keeps violet (RULES 4)");
+  for (const sel of [".gph-rfline b", ".gph-rfrow b", ".gph-stk .gph-stn > b"]) ok(/white-space: normal/.test(rule(sel)) && !/ellipsis/.test(rule(sel)), `${sel} names a form whole: it wraps, never ends in an ellipsis`);
   /* the glyph is the form's own data */
   ok(headOf({ type: "slashing", group: "axe", die: "d12" }).profile === "bit" && headOf({ type: "slashing", group: "sword" }).profile === "edge"
     && headOf({ type: "piercing", group: "spear" }).profile === "point" && headOf({ type: "bludgeoning", group: "staff", traits: ["reach"] }).profile === "staff"
     && headOf({ type: "bludgeoning", group: "hammer" }).profile === "mass", "a form's glyph follows its damage type and group");
   ok(headOf({ type: "bludgeoning", die: "d12" }).mass > headOf({ type: "bludgeoning", die: "d6" }).mass, "a heavier die draws a heavier head");
   ok(headPlates(headOf({ type: "slashing", traits: ["reach"] })).len - headPlates(headOf({ type: "slashing" })).len === HEAD.reach, "reach carries the head out by HEAD.reach");
-  ok(headPlates(headOf({ type: "slashing", group: "sword", die: "d10" })).plates.length > 2, "a glyph is cut into plates on the 115° seams");
+  for (const id of KIT_STEPS) ok(existsSync(ROOT + KIT_SOUNDS[id]), `the ${id} sound is missing (${KIT_SOUNDS[id]})`);
 });
 
 await section("every key resolves, including the runtime-built ones", () => {

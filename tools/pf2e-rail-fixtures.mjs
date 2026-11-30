@@ -836,6 +836,17 @@ export const REAPER_FORMS = [
   ["lance", "Black Lance", "spear", "d8", "piercing", ["deadly-d8", "jousting-d6"]],
   ["bo-staff", "Blackstaff", "club", "d8", "bludgeoning", ["parry", "reach"]],
 ];
+/* PF2e 8.7's descriptions of the three ikons and their transcendences */
+export const REAPER_IKON_TEXT = {
+  "barrows-edge": "<p><strong>Usage</strong> melee weapon that deals slashing or piercing damage</p><hr /><p>This blade subtly rattles in its scabbard, as if it wants to be unsheathed so it can consume violence.</p>\n<p><strong>Immanence</strong> The barrow's edge deals 1 additional spirit damage per weapon damage die to a creature it Strikes. If the creature is below half its maximum Hit Points, the weapon deals 3 additional spirit damage per weapon damage dice instead. Barrow's edge rattles more strongly when an enemy below half its maximum Hit Points is within the weapon's reach to let you know a foe is verging closer to death.</p>\n<p><strong>Transcendence—</strong>@UUID[Compendium.pf2e.actionspf2e.Item.vZwa0PZLQvm3X5ME]{Drink of my Foes} <span class=\"action-glyph\">1</span> (healing, transcendence, vitality)</p>\n<p>@Embed[Compendium.pf2e.actionspf2e.Item.vZwa0PZLQvm3X5ME inline]</p>",
+  "scar-of-the-survivor": "<p><strong>Usage</strong> imbued in the skin</p><hr /><p>A scar on your body commemorates a time someone tried to end your story and failed—a testament to your resilience and fortitude.</p>\n<p><strong>Immanence</strong> Divine energy spreads outward from your scar, reinforcing your flesh. You gain the benefits of the Diehard feat and a +1 status bonus to Fortitude saving throws.</p>\n<p><strong>Transcendence—</strong>@UUID[Compendium.pf2e.actionspf2e.Item.JdpUaQeNwoVr2VHL]{No Scar but This} <span class=\"action-glyph\">1</span> (concentrate, healing, transcendence, vitality)</p>",
+  "victors-wreath": "<p><strong>Usage</strong> worn headwear or belt (typically a sash)</p><hr /><p>This symbol of victory—whether a laurel worn around the head or a medal that hangs from your neck—reminds you and your allies that victory is the only acceptable outcome.</p>\n<p><strong>Immanence</strong> (aura, emotion, mental) You inspire your allies to greater glory. You and all your allies in a 15-foot emanation gain a +1 status bonus to attack rolls.</p>\n<p><strong>Transcendence—</strong>@UUID[Compendium.pf2e.actionspf2e.Item.IEBBHnI7wWRt44KG]{One Moment till Glory} <span class=\"action-glyph\">1</span> (concentrate, emotion, mental, transcendence)</p>",
+};
+export const REAPER_TRANSCEND_TEXT = [
+  "<p><strong>Requirements</strong> Your last action was a successful Strike with the @UUID[Compendium.pf2e.classfeatures.Item.LfgeEJgJdA8WAKV8]{Barrow's Edge}</p><hr /><p><strong>Effect</strong> Your blade glows as it absorbs your foe's vitality. You regain Hit Points equal to half the damage dealt.</p>",
+  "<p>Your wounds knit shut with hardly a scratch. You regain @Damage[(ceil(@actor.level/2))d8[healing,vitality]|shortLabel] Hit Points. At 3rd level and every 2 levels thereafter, the healing increases by 1d8.</p>",
+  "<p>You rally your allies, carrying them from the brink of disaster to the verge of victory. Each ally in your aura can immediately attempt a new saving throw with a +2 status bonus against one ongoing negative effect or condition currently affecting it that required a save. Use the result of the new save to determine the outcome of the effect, unless the new save would have a worse result than the original save, in which case nothing happens. Each ally can gain this benefit against a given effect only once.</p>\n<p>@UUID[Compendium.pf2e.feat-effects.Item.xHbMPpYEPwI0tmcV]{Effect: One Moment till Glory}</p>",
+];
 export function KIT_REAPER(art = () => null, { lag = 0, fail = false, spark = "barrows-edge", form = "scythe", changed = () => {} } = {}) {
   const wait = () => (lag > 0 ? new Promise((r) => setTimeout(r, lag)) : Promise.resolve());
   const state = { fail };
@@ -859,14 +870,15 @@ export function KIT_REAPER(art = () => null, { lag = 0, fail = false, spark = "b
   const IKONS = [["barrows-edge", "Barrow's Edge", "equipment/weapons/scythe.webp", "Drink of my Foes"],
     ["scar-of-the-survivor", "Scar of the Survivor", "conditions/wounded.webp", "No Scar but This"],
     ["victors-wreath", "Victor's Wreath", "equipment/other/spellhearts/five-feather-wreath.webp", "One Moment till Glory"]];
-  const feats = IKONS.map(([slug, name, img], i) => ({ id: `ik${i}`, slug, name, img: art(img), type: "feat", system: { traits: { value: ["ikon"] } } }));
+  /* PF2e's own descriptions (class features, actions), so the hover and the card read real text */
+  const feats = IKONS.map(([slug, name, img], i) => ({ id: `ik${i}`, slug, name, img: art(img), type: "feat", system: { traits: { value: ["ikon"] }, description: { value: REAPER_IKON_TEXT[slug] } } }));
   const shift = { id: "shift", slug: "shift-immanence", name: "Shift Immanence", type: "action", uuid: "Actor.pc.Item.shift", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, frequency: { value: 1, max: 1, per: "round" } }, flags: {} };
-  const transcends = IKONS.map(([, , , name], i) => ({ id: `tr${i}`, slug: name.toLowerCase().replace(/[^a-z]+/g, "-"), name, type: "action", uuid: `Actor.pc.Item.tr${i}`, system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["transcendence"] } }, flags: { pf2e: { grantedBy: { id: `ik${i}` } } } }));
+  const transcends = IKONS.map(([, , , name], i) => ({ id: `tr${i}`, slug: name.toLowerCase().replace(/[^a-z]+/g, "-"), name, type: "action", uuid: `Actor.pc.Item.tr${i}`, system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["transcendence"] }, description: { value: REAPER_TRANSCEND_TEXT[i] } }, flags: { pf2e: { grantedBy: { id: `ik${i}` } } } }));
   const activation = { id: "act", slug: "activation-shift-weapon", name: "Shift Weapon", type: "action", uuid: "Actor.pc.Item.act", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] } }, flags: {} };
   const toggle = { itemId: "spark", label: "Divine Spark", checked: true, suboptions: IKONS.map(([value, label]) => ({ value, label, selected: value === spark })) };
   const strike = { type: "strike", ready: true, item: weapon };
   const actor = {
-    type: "character", id: "pc", name: "Reaper", flags: {},
+    type: "character", id: "pc", name: "Reaper", flags: {}, level: 5,
     itemTypes: { action: [shift, ...transcends, activation], feat: feats, effect: [], ammo: [], treasure: [], equipment: [], weapon: [weapon] },
     items: { get: (id) => [weapon, shift, activation, ...transcends, ...feats].find((x) => x.id === id) ?? null },
     synthetics: { toggles: { all: { "divine-spark": toggle } } },
