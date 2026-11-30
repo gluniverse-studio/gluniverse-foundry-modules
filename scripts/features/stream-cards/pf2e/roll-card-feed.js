@@ -114,7 +114,8 @@ export class RollCardFeed {
   holdTumblingRows(view, record, links) {
     const castId = record.castId;
     const saves = castId ? links.casts?.[castId]?.saves ?? [] : [];
-    const rolling = new Set(saves.filter((s) => this.tumbling.has(s.message)).map((s) => String(s.token ?? "").split(".").pop()));
+    // Row keys are the target's full token uuid, the same uuid the link records.
+    const rolling = new Set(saves.filter((s) => this.tumbling.has(s.message) && s.token).map((s) => String(s.token)));
     if (!rolling.size || !view.rows?.length) return view;
     return {
       ...view,
@@ -179,8 +180,9 @@ export class RollCardFeed {
   homeFor(messageId, view, type, originKey, links) {
     const castId = links.of?.[messageId] ?? null;
     if (type === "saving-throw") {
+      // Only a cast draws Target Rows; a save folded into an action card would vanish.
       const record = castId ? this.live(this.byMessageId.get(castId)) : null;
-      return record ? { record, as: "save" } : null;
+      return record?.kind === "cast" ? { record, as: "save" } : null;
     }
     if (view.kind === "damage") {
       const cast = castId ? this.live(this.byMessageId.get(castId)) : null;

@@ -79,7 +79,11 @@ export function readStreamCard(snapshot, env = {}, { pending = false } = {}) {
     view = fromLegacy({ id: raw._id, kind: "text", visibility, player: who.player ? { name: who.player } : null, ...legacy });
   } else if (kind === "roll") {
     view = fromLegacy({ id: raw._id, kind: "roll", visibility, actor: legacyActor(who, derived), player: who.player ? { name: who.player } : null, ...readPlainRoll(raw, derived) });
-    if (visibility === "ownBlind" && view.plate) view.plate = { ...view.plate, faces: null };
+    // A blind roll keeps that it was rolled and nothing of how: no faces, no natural, no crack.
+    if (visibility === "ownBlind" && view.plate) {
+      view.plate = { ...view.plate, faces: null, die: view.plate.die ? { ...view.plate.die, natural: null } : null };
+      view.fx = null;
+    }
   } else {
     view = buildView(kind, raw, context, derived, env, visibility, who);
   }

@@ -46,7 +46,7 @@ export function streamEnvOf(message, links = null) {
     const castId = type === "spell-cast" ? message.id : all.of[message.id];
     const linked = castId ? all.casts[castId] : null;
     const toolbelt = type === "damage-roll" ? toolbeltFor(message) : null;
-    env.targets = targetsFor(message, viewer, { linked, applied: type === "damage-roll" ? appliedFor(message.id) : {}, toolbelt });
+    env.targets = sealPrivateSaves(targetsFor(message, viewer, { linked, applied: type === "damage-roll" ? appliedFor(message.id) : {}, toolbelt }), linked);
     const anchor = linked?.kind === "action" ? game.messages?.get(castId) : null;
     env.basic = !!item?.basic || !!toolbelt?.basic || (anchor ? basicLinkIn(anchor, linked.save?.statistic) : false);
     env.saveDefense = !!item?.save;
@@ -54,8 +54,18 @@ export function streamEnvOf(message, links = null) {
   return env;
 }
 
-/** The cast or action card a save answers, by Chat Cards' area links, or null. */
-export function castOfSave(messageId, links = null) {
-  const all = links ?? linksNow();
-  return all.of[messageId] ?? null;
+/**
+ * A save rolled privately (whispered, or blind) is in this client's log only because the stream login
+ * holds GM rights: no player received it. Chat Cards still hands its outcome and total to a row the
+ * viewer may not read in full; on the stream that would put a GM's secret save in front of the whole
+ * audience. Its row keeps that it was rolled, and nothing of how, as a Toolbelt private save does.
+ */
+export function sealPrivateSaves(rows, linked) {
+  if (!linked?.saves?.length) return rows;
+  return rows.map((row) => {
+    const save = linked.saves.find((s) => s.token === row.key || (!s.token && s.actor && s.actor === row.actorUuid));
+    const msg = save ? game.messages?.get(save.message) : null;
+    const secret = !!msg && (msg.blind || (Array.isArray(msg.whisper) && msg.whisper.length > 0));
+    return secret && row.save ? { ...row, save: { outcome: null, total: null } } : row;
+  });
 }

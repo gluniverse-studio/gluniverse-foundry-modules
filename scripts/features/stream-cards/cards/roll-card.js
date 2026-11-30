@@ -278,7 +278,8 @@ export class RollCard {
 
   /** Runs `fn` after every beat already queued; resolves when it has. */
   run(fn) {
-    const next = this.queue.then(() => (this.destroyed ? null : fn())).catch((error) => console.warn("stream cards | roll card beat failed", error));
+    // From the moment the card starts to leave, nothing queued behind it may draw on it again.
+    const next = this.queue.then(() => (this.destroyed || this.exiting ? null : fn())).catch((error) => console.warn("stream cards | roll card beat failed", error));
     this.queue = next;
     return next;
   }
@@ -549,6 +550,7 @@ export class RollCard {
       if (!same(was.damage, view.damage)) {
         const grew = !this.slots.damage.childElementCount;
         await this.reshape(() => this.renderPart("damage", view), d);
+        if (this.destroyed || this.exiting) return;
         if (view.damage) this.stampDamage(d, grew ? d("damageDrop") / 2 : 0);
       }
       if (!same(was.rows, view.rows) || was.more !== view.more) {
@@ -576,9 +578,12 @@ export class RollCard {
           }
           this.slots.rows.replaceChildren(frag);
         }, d);
+        if (this.destroyed || this.exiting) return;
         this.stampRows(changed, d);
       }
       if (!same(was.text, view.text)) this.renderQuote(view);
+      // A new head or new rows are new names: fit them as render does.
+      this.fitName();
       if (was.fx !== view.fx && view.fx) this.climax();
     });
   }
@@ -640,6 +645,7 @@ export class RollCard {
    * Resolves once it is gone.
    */
   async exit() {
+    this.exiting = true;
     this.version++;
     this.stopLoops();
     const root = this.element;
