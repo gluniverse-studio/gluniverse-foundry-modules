@@ -62,6 +62,26 @@ viewer may act on carries Roll save; the GM also gets Roll all saves and Apply a
 damage is rolled its rows fold behind that line and the damage card holds them. A damage card with
 no rows applies to the selected tokens with PF2e's own strip, and says so.
 
+**Saves from anything that calls for one.** A spell's cast card, a creature's own action (Breath
+Weapon), a feat or a consumable whose card has an inline save link (one save; several links to the
+same save count as one), and damage that calls for a save with no card before it (a sheet's
+`@Damage`) each anchor the saves rolled after them. Roll save presses PF2e's own roller, in that
+order: the spell's save button, the action's inline link, PF2e Toolbelt's row, and last the item's
+own `@Check[...]` rolled through PF2e's Statistic. "Basic" comes from the spell, from the item's
+`@Check` text, from Toolbelt's flag or from the link's label in PF2e's words.
+
+**What it took, and why** (`iwr.mjs`). Once applied, a row says what really got through, PF2e's own
+number: the offer is struck and the real one stands in the direction's tone ("took ~~18~~ 23", ember
+when a weakness added, info blue when a defence took some off, steel when none of it landed). Under
+the name, one line says why in PF2e's list: "▲ Weak to fire +5", "▼ Resists fire 3 −3", "⛨ Shield −5",
+"⊘ Immune to fire", with the damage type in its PF2e Areas colour and PF2e's own wording on hover.
+The why is a creature's secret: the GM sees it, everyone sees it on a creature with a player owner
+(PF2e's own rule), and a player sees it once their party has truly learned the creature's Defense
+section in the Creaturedex (a section held as a lie does not count). Before Apply the GM gets a
+hint: a dashed "Weak to fire" with no number and a mark on the Apply press (▲ ▼ ⊘ ±), from PF2e's own
+`test()` on the creature's defences; how much is PF2e's to work out on Apply. "Takes no damage"
+folds into its row too, with no Undo (PF2e has nothing to revert).
+
 **Merged damage** (ADR 0022). When the same creature rolls damage against the same targets twice in
 one Turn Group (Double Slice, Flurry of Blows, Twin Takedown), the newer card offers Merge on a tab
 hanging from its seam, carrying both totals ("32 + 15 = 47"). The merged card says the sum first, on
@@ -91,6 +111,8 @@ Pure modules (no `game`, no DOM), which the check and the preview import:
 | `rolls.mjs` | A stored roll's natural, modifier, total, Degree and damage instances |
 | `read.mjs` | `readCard(message, env)`: the card model for one viewer. Every privacy decision is made here; a field the viewer may not see is not in the model. `headingOf` splits PF2e's check titles short |
 | `groups.mjs` | `summarize`, `turnGroups`, `areaLinks` (a cast, its saves and its damage cards) |
+| `iwr.mjs` | What an applied row took and why (`readAppliedMessage`, `appliedView`), who may read why, and the GM's pre-apply hint (`iwrHint`) |
+| `toolbelt.mjs` | PF2e Toolbelt's Target Helper saves, read off its flag (`toolbeltSaves`) |
 | `merge.mjs` | `mergeOffer` (when Merge is offered), `mergeRolls` and `mergedMessageData` (the merged message), `sourcesOf` (ours or Toolbelt's), `splitData` |
 | `render.mjs` | `renderCard(card, opts)`: markup only |
 | `constants.mjs` | Names and tables, and `ownFlag` |
@@ -130,6 +152,18 @@ when the user could not recreate every source as its author. The offer's test ru
 press, on the log as it is then.
 
 ## What fails silently
+
+- **"Took" is PF2e's `damageTaken`, never a sum.** PF2e passes it to its own actor update between
+  Apply and its message, after IWR, hardness, a shield and temporary Hit Points, uncapped by the
+  Hit Points the creature had; it is stored nowhere else. `noteTaken` catches it in
+  `preUpdateActor`. An HP delta is capped at 0 HP and would read a killing blow as resistance.
+- **PF2e's IWR list is in its message's content only** (`.iwr[data-applications]`, Handlebars
+  escaped, `data-visibility` all or gm). The check pins the template and PF2e's bundle.
+- **"Takes no damage" stores no `appliedDamage`.** A tag that waited for it never tagged an immune
+  row, which then stood unapplied with Apply still offered.
+- **Toolbelt's saves post no message.** Its Target Helper keeps them in its flag on the damage
+  message, so a row that read only save messages waited forever on a save the table could see. Its
+  own rows stand down under ours (`:has(.glcc-rows)`).
 
 - **A flag read by its dotted key finds nothing.** `cc.targets` written through an update path is
   stored nested (`{ cc: { targets } }`). Read every suite flag through `ownFlag`, which accepts both
@@ -208,7 +242,6 @@ The preview cannot press a button: Apply, Roll save, Undo, Merge and Split need 
 
 - The eye framing waits on the Cutline branch: the band uses face framing's head crop until then,
   and the medallion and eye helpers move into core with it.
-- Target Rows do not yet stand down beside PF2e Toolbelt's Target Helper.
 - Item, spell and action description cards keep PF2e's body under the card's header, folded to two
   lines (the rest of phase 2: traits folded, inline links as chips).
 - A save rolled from a roll note (Stunning Blows' Fortitude save) is not yet linked back to the

@@ -39,6 +39,8 @@ const eq = (a, b, msg) => ok(Object.is(a, b) || JSON.stringify(a) === JSON.strin
 const GM = JSON.parse(read("tools/fixtures/chat-cards/pf2e-8.7.2-gm.json"));
 const PLAYER = JSON.parse(read("tools/fixtures/chat-cards/pf2e-8.7.2-player.json"));
 const APPLIED = JSON.parse(read("tools/fixtures/chat-cards/pf2e-8.7.2-applied.json"));
+const pick = (x) => [x.taken, x.tone, x.reasons.map((r) => r.category)];
+const LANG_CC = JSON.parse(read("lang/chat-cards.en.json"));
 const byId = (set, id) => set.messages.find((m) => m.id === id)?.raw;
 const users = { "8UB9mKQki6GwgMyL": { name: "Gamemaster", isGM: true } };
 for (const m of PLAYER.messages) if (m.raw.author && !users[m.raw.author]) users[m.raw.author] = { name: "Player", isGM: false };
@@ -214,6 +216,13 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
     ok(saver && beforeAwait(saver, "game.user.getActiveTokens()"), "PF2e's spell-save roller must read the selection before any await");
     ok(saveAt >= 0 || /case `spell-save`/.test(src), "PF2e's chat card still has a spell-save action");
     ok(/revertDamage:\s*ChatLogPF2e\.#\w/.test(src), "PF2e's chat log still answers revertDamage (row Undo presses it)");
+    // what got through: PF2e hands it to its own actor update, before it posts the applied message
+    const upd = src.search(/this\.update\(foundry\.utils\.deepClone\(\w+\.updates\), \{\s*damageTaken: \w+\.totalApplied/);
+    const post = src.indexOf("appliedDamage: be,");
+    ok(upd >= 0 && post > upd, "PF2e's applyDamage passes damageTaken to its actor update before it posts the applied-damage message (a row's 'took' is that number)");
+    ok(/iwr: \{\s*applications: \w+\.applications,\s*visibility: this\.hasPlayerOwner \? `all` : `gm`/.test(src), "PF2e still writes its IWR list into the applied message, shown to all only for a creature with a player owner");
+    const tpl = bundle.replace(/pf2e\.mjs$/, "templates/chat/damage/damage-taken.hbs");
+    if (existsSync(tpl)) ok(/class="iwr"[\s\S]*data-visibility="\{\{iwr\.visibility\}\}"[\s\S]*data-applications="\{\{json iwr\.applications\}\}"/.test(readFileSync(tpl, "utf8")), "PF2e's damage-taken template still carries data-visibility and data-applications on .iwr");
     ok(/getActiveTokens\(\) \{\s*return[^}]*\.map\(\(\w\) => \w\.document\)/.test(src), "PF2e's UserPF2e#getActiveTokens still answers with TokenDocuments (the overrides hand it documents)");
   }
 }
@@ -466,6 +475,136 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   ok(/truth: !!env\.viewer\?\.truth/.test(read("scripts/features/chat-cards/host.mjs")), "the host hands the takeover the viewer's truth");
   ok(/const rules = '<div class="glcc-rules" data-glcc-slot="rules"><\/div>';/.test(ren) && (ren.match(/\$\{rules\}|\+ rules\b/g) ?? []).length === 5, "a check (in both its layouts), a damage card and an item card (with and without rows) each carry the notes' slot");
   ok(/li\.chat-message\.glcc-msg > \.message-header \{ display: none; \}/.test(css) && /\.glcc-rules:empty \{ display: none; \}/.test(css) && /\.glcc-rules a:is\(\.inline-check, \.inline-roll\)/.test(css), "the header stays hidden, an empty notes slot takes no room, and an inline check in a note is a press in the card's look");
+}
+
+/* ── weakness, resistance and immunity on a Target Row (iwr.mjs) ─────────────
+   Every number is PF2e's: what got through is its own update's damageTaken, why is the list its
+   applyIWR wrote into the applied-damage message, and who may read why is its data-visibility. */
+{
+  const { decodeAttr, readAppliedMessage, appliedView, reasonTone, iwrHint, reasonsShown, IWR_CATEGORIES } = await import("../scripts/features/chat-cards/iwr.mjs");
+  // PF2e's damage-taken.hbs: {{json iwr.applications}} inside an attribute, escaped by Handlebars
+  const hbs = (v) => String(v).replace(/[&<>"'\x60=]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#x27;", "\x60": "&#x60;", "=": "&#x3D;" })[c]);
+  const apps = [{ category: "weakness", type: "Fire", adjustment: 5 }, { category: "resistance", type: "physical 5 (except silver)", adjustment: -5, ignored: false }];
+  const content = (list, vis) => '<section class="damage-taken"><span class="statements">x</span><span class="iwr" data-visibility="' + vis + '" data-applications="' + hbs(JSON.stringify(list)) + '"><i class="fa-solid fa-circle-info small"></i></span></section>';
+  eq(decodeAttr("&quot;a&#x3D;b&#x27;&amp;&#60;"), "\"a=b'&<", "Handlebars' attribute escapes decode back");
+  const said = readAppliedMessage({ content: content(apps, "gm"), flags: { pf2e: { appliedDamage: { updates: [], shield: null } } } });
+  eq(said.applications.map((a) => [a.category, a.type, a.adjustment]), [["weakness", "Fire", 5], ["resistance", "physical 5 (except silver)", -5]], "PF2e's IWR list reads back off its applied-damage message");
+  eq([said.visibility, said.canUndo, said.shield], ["gm", true, false], "PF2e's visibility, Undo and shield read back");
+  const none = readAppliedMessage({ content: '<section class="damage-taken"><span class="statements">takes no damage</span></section>', flags: { pf2e: {} } });
+  eq([none.applications, none.visibility, none.canUndo], [[], null, false], "\"takes no damage\" has no list and nothing to revert");
+  eq(readAppliedMessage({ content: content([{ category: 1 }, "x", { category: "weakness", type: "fire", adjustment: "5" }], "all") }).applications, [], "anything that is not an application (PF2e's own test) is dropped");
+
+  const v = (o) => appliedView(o);
+  eq(pick(v({ offered: 18, taken: 23, applications: [{ category: "weakness", type: "Fire", adjustment: 5 }] })), [23, "up", ["weakness"]], "a weakness: took 23 of 18, up, one reason");
+  eq(pick(v({ offered: 18, taken: 0, applications: [{ category: "immunity", type: "fire", adjustment: -18 }] })), [0, "none", ["immunity"]], "an immunity: took nothing, steel");
+  eq(pick(v({ offered: 9, taken: 1, shield: true, applications: [{ category: "resistance", type: "fire 3", adjustment: -3 }] })), [1, "down", ["resistance", "shield"]], "a resistance and a shield block: the block is the gap the list does not explain");
+  eq(v({ offered: 9, taken: 1, shield: true, applications: [{ category: "resistance", type: "fire 3", adjustment: -3 }] }).reasons.at(-1).adjustment, -5, "the reasons add up to what got through");
+  eq(pick(v({ offered: 10, taken: 7, applications: [] })), [7, "down", ["other"]], "a damage-received modifier with no shield is one 'other' line");
+  eq(pick(v({ offered: 10, taken: 10, applications: [] })), [10, null, []], "nothing moved: no tone, no reasons");
+  eq(pick(v({ offered: 18, taken: null, applications: [{ category: "weakness", type: "Fire", adjustment: 5 }] })), [23, "up", ["weakness"]], "a tag written before taken existed: the offer moved by PF2e's adjustments");
+  eq(pick(v({ offered: 5, taken: null, applications: [{ category: "resistance", type: "fire 10", adjustment: -5 }, { category: "reduction", type: "Hardness", adjustment: -3 }] })), [0, "none", ["resistance", "reduction"]], "hardness is taken after IWR and never below 0");
+  eq(pick(v({ offered: 12, taken: -12, healing: true })), [12, null, []], "healing says what was healed and nothing else");
+  eq([reasonTone({ category: "weakness", adjustment: 5 }), reasonTone({ category: "resistance", adjustment: -5 }), reasonTone({ category: "immunity", adjustment: -7 }), reasonTone({ category: "resistance", adjustment: 0, ignored: true })], ["up", "down", "none", "none"], "each reason's direction");
+  for (const c of [...Object.keys(IWR_CATEGORIES), "shield", "other", "ignored"]) ok(typeof LANG_CC["GLCC.iwr." + c] === "string", "the reason word GLCC.iwr." + c + " exists (built at runtime)");
+  for (const k of ["GLCC.iwr.moved", "GLCC.iwr.hint"]) ok(typeof LANG_CC[k] === "string", k + " exists");
+
+  // the hint: PF2e's own test() on each instance, no number
+  const iw = (type, hit, extra = {}) => ({ type, label: type + " 5", applicationLabel: type, test: (o) => hit(o), ...extra });
+  const fireOpts = ["damage", "damage:type:fire", "damage:category:energy"];
+  const has = (k) => (o) => o.includes(k);
+  const h = (defences, o = {}) => iwrHint({ instances: [{ type: "fire", description: fireOpts }], defences, ...o });
+  eq(h({ weaknesses: [iw("fire", has("damage:type:fire"))] })?.kind, "up", "a matching weakness hints up");
+  eq(h({ weaknesses: [iw("fire", has("damage:type:fire"))] })?.items[0].label, "fire", "a hint names the defence without its value");
+  eq(h({ resistances: [iw("fire", has("damage:type:fire"))] })?.kind, "down", "a matching resistance hints down");
+  eq(h({ immunities: [iw("fire", has("damage:type:fire"))] })?.kind, "none", "immunity to all of it hints none");
+  eq(h({ weaknesses: [iw("cold", has("damage:type:cold"))] }), null, "a defence that does not match says nothing");
+  eq(h({ weaknesses: [iw("fire", has("damage:type:fire"))], resistances: [iw("energy", has("damage:category:energy"))] })?.kind, "mixed", "a weakness and a resistance together hint mixed");
+  eq(h({ immunities: [iw("critical-hits", () => true)] }), null, "immunity to critical hits says nothing on a hit");
+  eq(h({ immunities: [iw("critical-hits", () => true)] }, { critical: true })?.kind, "down", "on a critical it counts, and the rest still lands");
+  eq(h({ immunities: [iw("precision", () => true)] }), null, "precision immunity needs a precision part");
+  eq(h({}, { affected: () => false })?.items[0].category, "unaffected", "a creature PF2e says the type does not affect");
+  eq(h({ weaknesses: [{ type: "fire", test: () => { throw new Error("x"); } }] }), null, "a defence whose test throws is no hint");
+  eq([reasonsShown({ truth: true }), reasonsShown({ visibility: "all" }), reasonsShown({ visibility: "gm" }), reasonsShown({ visibility: "gm", dexDefense: true })], [true, true, false, true], "who reads why: the truth, PF2e's 'all', or a party that learned the Defense section");
+
+  // the reader and the renderer on the live Fireball (two rows), applied with PF2e's IWR
+  const raw = APPLIED.messages.map((m) => m.raw);
+  const [cast, , , dmg] = raw;
+  const links = areaLinks(raw.map((m) => summarize(m)));
+  const saves = links.casts[cast._id].saves;
+  const [a, b] = saves.map((x) => x.token);
+  const base = (t) => ({ key: t, name: t === a ? "Goblin Pyro" : "Kyra", kind: t === a ? "hostile" : "friendly", owned: false, save: { outcome: saves.find((x) => x.token === t).outcome, total: 15 } });
+  const applied = { amount: 23, taken: 28, applications: [{ category: "weakness", type: "Fire", adjustment: 5 }], visibility: "gm", canUndo: true, shield: false };
+  const envOf = (viewer, extra = {}) => ({ viewer, users, basic: true, targets: [{ ...base(a), applied, ...extra }, { ...base(b), applied: { amount: 11, taken: 0, applications: [{ category: "immunity", type: "fire", adjustment: -11 }], visibility: "all", canUndo: false, shield: false } }] });
+  const gm = readCard(dmg, envOf(VIEW.gm));
+  eq([gm.targets[0].applied.amount, gm.targets[0].applied.offered, gm.targets[0].applied.tone, gm.targets[0].applied.reasons.length], [28, 23, "up", 1], "the GM's row: took 28 of 23, and why");
+  const pl = readCard(dmg, envOf(VIEW.player));
+  eq([pl.targets[0].applied.amount, pl.targets[0].applied.reasons], [28, []], "a player sees what an NPC took and never why (PF2e shows that to the GM)");
+  eq(pl.targets[1].applied.reasons.length, 1, "a player sees why a character with a player owner took what it took (PF2e's 'all')");
+  eq(readCard(dmg, envOf(VIEW.stream)).targets[0].applied.reasons, [], "the stream login is a player here");
+  eq(readCard(dmg, envOf(VIEW.player, { dexDefense: true })).targets[0].applied.reasons.length, 1, "a party that learned the creature's Defense section in the Creaturedex reads why");
+  const tt = (k, d) => { let x = LANG_CC[k] ?? k; if (d) x = x.replace(/\{(\w+)\}/g, (_, n) => (n in d ? String(d[n]) : "{" + n + "}")); return x; };
+  const html = renderCard(gm, { t: tt, colors: { ...MATERIAL_COLORS, ...DAMAGE_ONLY_COLORS } });
+  ok(/glcc-took--up/.test(html) && /<s class="glcc-was">23<\/s><b>28<\/b>/.test(html), "the row strikes its offer and prints what got through, toned up");
+  ok(/glcc-why--up/.test(html) && /Weak to /.test(html) && /PF2E\.Damage\.IWR\.ApplicationBreakdown\.weakness/.test(html), "the reason is drawn in our words, with PF2e's own wording on hover");
+  ok(/glcc-why-t" style="--glcc-mat:#/.test(html), "a damage type in a reason wears its PF2e Areas colour");
+  const rows = html.split('data-glcc-key="').slice(1);
+  ok(/data-glcc-action="undo"/.test(rows[0]) && !/data-glcc-action="undo"/.test(rows[1]), "\"takes no damage\" offers no Undo (PF2e has nothing to revert)");
+  ok(!/glcc-why/.test(renderCard(pl, { t: (k) => k }).split('data-glcc-key="')[1]), "a player's NPC row draws no reason");
+  const hinted = { kind: "up", items: [{ category: "weakness", type: "fire", label: "Fire" }] };
+  const pre = (viewer) => readCard(dmg, { viewer, users, basic: true, targets: [{ ...base(a), hint: hinted }] });
+  ok(pre(VIEW.gm).targets[0].hint && /glcc-why--hint/.test(renderCard(pre(VIEW.gm), { t: (k) => k })) && /glcc-hmark--up/.test(renderCard(pre(VIEW.gm), { t: (k) => k })), "the GM's row hints before Apply, on the line and on the press");
+  ok(!pre(VIEW.player).targets[0].hint && !pre(VIEW.stream).targets[0].hint, "only the truth gets the hint");
+  ok(!/glcc-why--hint[^"]*"[^>]*>[^<]*\d/.test(renderCard(pre(VIEW.gm), { t: (k) => k })), "a hint carries no number");
+
+  // the world glue: PF2e's numbers, caught where PF2e makes them
+  const app = read("scripts/features/chat-cards/apply.mjs"), env = read("scripts/features/chat-cards/env.mjs"), idx = read("scripts/features/chat-cards/index.mjs");
+  ok(/Hooks\.on\("preUpdateActor", noteTaken\)/.test(idx) && /options\?\.damageTaken/.test(app), "what got through is PF2e's own damageTaken, caught in preUpdateActor");
+  ok(/pf2e\.context\?\.type !== "damage-taken"/.test(app) && /applied \? null : 0/.test(app), "\"takes no damage\" (no appliedDamage) is still tagged, with taken 0");
+  ok(/if \(viewer\.truth && damage && !row\.applied\) row\.hint = hintFor/.test(env), "the env builds the hint for the truth only");
+  ok(/includes\("defense"\)/.test(env) && /knownSections\(/.test(env) && !/falseSections/.test(env), "the Creaturedex opens why only on a Defense section known truly (a lie does not count)");
+}
+
+/* ── a creature's own action that calls for a save (Breath Weapon), and PF2e Toolbelt's saves ── */
+{
+  const { saveLinkOf } = await import("../scripts/features/chat-cards/groups.mjs");
+  const { toolbeltSaves } = await import("../scripts/features/chat-cards/toolbelt.mjs");
+  // the Breath Weapon card and the save rolled from its link, as a live PF2e 8.7.2 session stored them
+  const LINK = '<a class="inline-check with-repost" data-pf2-traits="arcane,fire" data-pf2-roll-options="area-effect,damaging-effect" data-pf2-label="Breath Weapon DC" data-pf2-check="reflex" data-roller-role="target" data-item-uuid="Scene.S.Token.D.Actor.A.Item.BW" data-pf2-dc="36"><i inert class="fa-solid fa-person-running"></i><span class="label"><span data-visibility="gm">DC 36</span> Basic Reflex</span></a>';
+  const ORIGIN = "Scene.S.Token.D.Actor.A.Item.BW";
+  const card = { _id: "bw", speaker: { token: "D" }, timestamp: 1, content: "<p>deals damage (" + LINK + " save)</p>", flags: { pf2e: { origin: { uuid: ORIGIN, type: "action" } } } };
+  const save = { _id: "sv", speaker: { token: "G" }, timestamp: 2, flags: { pf2e: { origin: { uuid: ORIGIN }, context: { type: "saving-throw", outcome: "criticalFailure", target: { actor: "Scene.S.Token.G.Actor.g", token: "Scene.S.Token.G" } } } } };
+  const dmg = { _id: "dm", speaker: { token: "D" }, timestamp: 3, flags: { pf2e: { origin: { uuid: ORIGIN }, context: { type: "damage-roll", sourceType: "save" } } } };
+  eq(saveLinkOf(card.content), { statistic: "reflex", dc: 36 }, "an action card's one inline save link reads as its save");
+  eq(saveLinkOf(card.content + LINK.replace("reflex", "will")), null, "two save links: which one a row means would be a guess");
+  eq(saveLinkOf('<a class="inline-check" data-pf2-check="athletics">x</a>'), null, "a skill check is not a save");
+  const links = areaLinks([card, save, dmg].map((m) => summarize(m)));
+  eq([links.casts.bw?.kind, links.casts.bw?.save?.statistic, links.of.sv, links.of.dm], ["action", "reflex", "bw", "bw"], "Breath Weapon's card anchors its save and its damage, as a spell's cast does");
+  eq(links.casts.bw.saves.map((x) => [x.token, x.outcome]), [["Scene.S.Token.G", "criticalFailure"]], "the save rolled from the link names its saver");
+  const bare = areaLinks([{ ...card, content: "<p>no save</p>" }, dmg, { ...save, _id: "sv2", timestamp: 4 }].map((m) => summarize(m)));
+  eq([bare.casts.bw, bare.casts.dm?.kind, bare.of.dm, bare.of.sv2], [undefined, "damage", "dm", "dm"], "an action card that calls for no save anchors nothing; damage that calls for a save with no card before it anchors the saves after it (a sheet's @Damage)");
+  eq(saveLinkOf(card.content + LINK), { statistic: "reflex", dc: 36 }, "two links to one save are one save");
+  const { saveSpecOf } = await import("../scripts/features/chat-cards/groups.mjs");
+  eq(saveSpecOf("deals @Damage[15d6[fire]] (@Check[reflex|dc:36|basic|options:area-effect] save)"), { statistic: "reflex", dc: 36, basic: true, options: ["area-effect"] }, "an item's own @Check names its save, basic and DC, in no language");
+  eq(saveSpecOf("@Check[type:fortitude|dc:20|basic:true]"), { statistic: "fortitude", dc: 20, basic: true, options: [] }, "the older @Check syntax reads too");
+  eq(saveSpecOf("@Check[fortitude|dc:20] then @Check[will|dc:20]"), null, "saves of different statistics: no guess");
+  eq(saveSpecOf("@Check[athletics|dc:20]"), null, "a skill check is not a save");
+
+  const tbMsg = { flags: { "pf2e-toolbelt": { targetHelper: { type: "damage", targets: ["Scene.S.Token.V", 3], saveVariants: { null: { basic: true, dc: 36, statistic: "reflex", saves: {
+    V: { die: 4, success: "failure", value: 10, private: false, roll: "{}", statistic: "reflex" },
+    H: { die: 20, success: "nope", value: 40 },
+    P: { die: 12, success: "success", value: 30, private: true, roll: "{}", statistic: "reflex" } } } } } } } };
+  eq(toolbeltSaves(tbMsg), { statistic: "reflex", dc: 36, basic: true, targets: ["Scene.S.Token.V"], saves: { V: { outcome: "failure", total: 10, private: false }, P: { outcome: "success", total: 30, private: true } } }, "Toolbelt's Target Helper saves read off its flag; anything not in its shape is dropped");
+  eq(toolbeltSaves({ flags: { "pf2e-toolbelt": { targetHelper: { type: "damage", targets: [] } } } }), null, "a Toolbelt message with no save variant is no save");
+
+  const env = read("scripts/features/chat-cards/env.mjs"), host = read("scripts/features/chat-cards/host.mjs"), css = read("styles/chat-cards.css");
+  ok(/toolbelt\?\.saves\?\.\[tokenDoc\.id\]/.test(env) && /!tbSave\.private \|\| viewer\.truth \|\| !!tokenDoc\.actor\?\.isOwner/.test(env), "a row takes its save from Toolbelt's flag when no save message links, and a private one only for the truth and its owner");
+  ok(/s\.token === uuid \|\| \(!s\.token && s\.actor && s\.actor === tokenDoc\.actor\?\.uuid\)/.test(env), "a save that names only its actor still finds its row");
+  ok(/basicLinkIn\(anchor, linked\.save\?\.statistic\)/.test(host) && /PF2E\.InlineCheck\.BasicWithSave/.test(env), "a creature's action is basic when its save link says so in PF2e's own words");
+  ok(/a\.inline-check\[data-pf2-check="reflex"\]/.test(host) && /links\.length === 1 \? links\[0\] : null/.test(host), "Roll save presses the action's one inline save link when there is no spell save button");
+  ok(/rollFromItem\(message, \[tok\]\)/.test(host) && /statistic\.roll\(\{\s*dc: \{ value: spec\.dc \},\s*item,/.test(host), "with no card and no Toolbelt row, the save is rolled through PF2e's own Statistic from the item's @Check, the item as its origin");
+  ok(/rollThroughToolbelt\(message, \[tok\]\)/.test(host) && /named\.length === 1/.test(host), "with no card to roll from, a Toolbelt row is pressed only when exactly one row prints that name");
+  ok(/li\.chat-message\.glcc-msg:has\(\.glcc-rows\) \.message-content \.pf2e-toolbelt-target-targetRows \{ display: none; \}/.test(css), "Toolbelt's own target rows stand down where a card draws Target Rows");
+  ok(!/spell's card/.test(read("lang/chat-cards.en.json")), "the no-save message does not send a player to a spell card that may not exist");
 }
 
 if (problems.length) {
