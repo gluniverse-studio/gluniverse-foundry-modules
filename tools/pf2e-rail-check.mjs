@@ -929,13 +929,34 @@ section("a skill's key, rested on, offers that skill's actions", () => {
   ok(/if \(gen === this\.gen\) this\.targetScale = model;/.test(host), "an older refresh resolving late never hands the scale peek its target");
   ok(/mode: "exploration"/.test(host.slice(host.indexOf("flyModel(check) {"), host.indexOf("peekSkill(key) {"))), "the fly reads the catalogue useSkillAction looks a press up in");
   ok(/const fly = button\?\.closest\?\.\("\.gph-fly"\)/.test(host), "an action that asks which variant asks over the key, not over a fly that is gone");
-  ok(/if \(fly\) D\.placeFly\(root, anchor, peek\)/.test(host), "the fly stands on its key");
+  ok(/if \(fly\) D\.placeFly\(root, anchor, peek\)/.test(host), "the fly stands beside its key");
   ok(/this\.peek, \{ again: true \}\)/.test(host) && /if \(again\) peek\.classList\.add\("is-again"\)/.test(host) && /\.gph-peek\.is-again:not\(\.is-closing\) \{ animation: none; \}/.test(css), "a peek redrawn under the pointer does not rise again: mid-rise its rows sit a row low, and the press lands on the wrong action");
   ok(/if \(this\.peek && !HOVER_PEEKS\.has\(this\.peek\.kind\)\) return;/.test(host), "a peek the player pressed for (which variant?) is never swapped for the fly of the key under the pointer");
-  /* placeFly: edge to edge with the key, inside the rail */
-  const style = new Map(), el = (r, w) => ({ getBoundingClientRect: () => r, offsetWidth: w, style: { setProperty: (k, v) => style.set(k, v) } });
-  Drive.placeFly(el({ left: 0, right: 1600, top: 600, bottom: 900, width: 1600 }), el({ left: 1500, right: 1590, top: 820, bottom: 844 }), el({}, 264));
-  ok(style.get("--gph-peek-y") === "80px" && style.get("--gph-peek-x") === "1336px", "the fly's foot is the key's top edge, and it never leaves the rail's width");
+  /* placeFly: beside the key, edge to edge and foot to foot, inside the rail */
+  const style = new Map(), el = (r, w) => ({ getBoundingClientRect: () => r, offsetWidth: w, dataset: {}, style: { setProperty: (k, v) => style.set(k, v) } });
+  const flyR = el({}, 264), railR = el({ left: 0, right: 1600, top: 600, bottom: 900, width: 1600 });
+  Drive.placeFly(railR, el({ left: 1200, right: 1290, top: 820, bottom: 844 }), flyR);
+  ok(style.get("--gph-peek-y") === "56px" && style.get("--gph-peek-x") === "936px" && flyR.dataset.side === "left", "a key right of the middle flies to its left, its right edge on the key's left edge and its foot on the key's foot");
+  ok(flyR.dataset.tooltipDirection === "LEFT", "the fly's rows tip away from the key");
+  const flyL = el({}, 264);
+  Drive.placeFly(railR, el({ left: 300, right: 390, top: 820, bottom: 844 }), flyL);
+  ok(style.get("--gph-peek-x") === "390px" && flyL.dataset.side === "right" && flyL.dataset.tooltipDirection === "RIGHT", "a key left of the middle flies to its right, edge to edge");
+  const flyE = el({}, 264);
+  Drive.placeFly(railR, el({ left: 1500, right: 1590, top: 820, bottom: 844 }), flyE);
+  ok(style.get("--gph-peek-x") === "1236px" && flyE.dataset.side === "left", "the fly never covers its own key, nor leaves the rail's width");
+  /* besideX: towards the middle, the other side when that has no room, never off the rail */
+  const bx = (o) => Drive.besideX({ width: 1600, w: 300, gap: 6, ...o });
+  ok(bx({ left: 100, right: 170 }).side === "right" && bx({ left: 100, right: 170 }).x === 176, "a peek left of the middle stands to its right, a gap off it");
+  ok(bx({ left: 1400, right: 1470 }).side === "left" && bx({ left: 1400, right: 1470 }).x === 1094, "a peek right of the middle stands to its left, a gap off it");
+  { const tight = Drive.besideX({ width: 1000, w: 600, gap: 6, left: 200, right: 450 });
+    ok(tight.side === "right" && tight.x === 400, "a peek with room on neither side keeps its side and the rail's width holds it"); }
+  /* placePeek: beside its anchor, clear of the plate (it covers none of the rail) */
+  const pk = el({}, 300), pl = { getBoundingClientRect: () => ({ top: 800 }) };
+  Drive.placePeek({ ...railR, querySelector: () => null }, { ...el({ left: 500, right: 570, top: 820, bottom: 890 }), closest: () => pl }, pk);
+  ok(pk.dataset.side === "right" && style.get("--gph-peek-x") === "576px" && style.get("--gph-peek-y") === "108px", "a card's peek stands beside the card and above its plate, never over the card or the column above it");
+  ok(Drive.tipSide({ left: 100, right: 200 }, 1600) === "RIGHT" && Drive.tipSide({ left: 1400, right: 1500 }, 1600) === "LEFT", "a tooltip opens beside its press, towards the middle of the screen");
+  ok(!/tooltipDirection = "UP"/.test(host) && /onOver\(e\) \{\s*this\.sideTip\(e\);/.test(host) && /if \(own && !own\.hasAttribute\("data-gph-tip"\)\) return;/.test(host) && /tip = tip\.parentElement\?\.closest\(SEL\)/.test(host), "no tooltip on the rail opens over the row above its press (the kits' pickers are columns); a direction the markup states wins");
+  ok(/if \(e\.target\.closest\("\.gph-peek"\)\) return void clearTimeout\(this\.peekT\);/.test(host), "a card or key the pointer crossed on its way into a peek never swaps it");
   ok(/\.gph-fly \{[^}]*max-height: calc\(100vh \/ var\(--gl-ui-scale, 1\) - var\(--gph-peek-y/.test(css) && /\.gph-flyacts \{[^}]*overflow-y: auto/.test(css), "a fly taller than the screen above its key scrolls inside itself (900p)");
 });
 

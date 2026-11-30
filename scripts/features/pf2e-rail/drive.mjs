@@ -408,8 +408,10 @@ export const zoomOf = cssZoom;
 /* ── placing a drawer and a peek ──────────────────────────────────
    Both are measured at the moment they open, in the rail's own unscaled
    pixels (`zoom` is the suite's Interface Scale, or the preview's fit). A
-   drawer stands over the tiles that opened it; a peek over the thing it is a
-   peek of, held inside the rail's width. */
+   drawer stands over the tiles that opened it. A peek and a fly stand BESIDE
+   the thing they are a peek of, never over it: the rail's lists and the skill
+   sheet run in columns, and the canvas a player reaches for next is straight
+   up, so a peek on top covers the very row the pointer goes to. */
 export function placeDrawer(root, zoom = zoomOf(root)) {
   const nav = root?.querySelector(".gph-util") ?? root?.querySelector(".gph-deck");
   if (!nav) return;
@@ -417,30 +419,60 @@ export function placeDrawer(root, zoom = zoomOf(root)) {
   root.style.setProperty("--gph-drawer-r", `${Math.max(0, Math.round((rr.right - nr.right) / zoom))}px`);
 }
 
+/** The gap between a card peek and the card it is a peek of. */
+export const PEEK_GAP = 6;
+
+/** Which side of its anchor a peek of width `w` stands on, and where its
+ *  left edge lands, in the rail's unscaled pixels. It opens towards the
+ *  middle of the rail (away from the party's seats on the left and the
+ *  sidebar on the right), takes the other side when that one has no room,
+ *  and never leaves the rail's width. Pure: the check drives it. */
+export function besideX({ width, left, right, w, gap = 0 }) {
+  const toRight = (left + right) / 2 <= width / 2;
+  const rx = right + gap, lx = left - gap - w;
+  const fitsR = rx + w <= width, fitsL = lx >= 0;
+  const side = toRight ? (fitsR || !fitsL ? "right" : "left") : (fitsL || !fitsR ? "left" : "right");
+  const x = side === "right" ? rx : lx;
+  return { side, x: Math.max(0, Math.min(width - w, x)) };
+}
+
+/** Which way Foundry's tooltip opens off a press on the rail: beside it,
+ *  towards the middle of the screen. Upwards (Foundry's choice at the foot
+ *  of the screen) it lies over the row above, and the rail's lists, the
+ *  seats and the kits' pickers all run in columns. */
+export function tipSide(rect, width) {
+  return (rect.left + rect.right) / 2 <= width / 2 ? "RIGHT" : "LEFT";
+}
+
+/** A card's or a Strike's peek: beside it, and clear of its plate and of
+ *  anything risen over the plate there (the turn bar on the strikes), so it
+ *  covers none of the rail and nothing straight above what it is a peek of. */
 export function placePeek(root, anchor, peek, zoom = zoomOf(root)) {
   if (!root || !anchor || !peek) return;
   const rr = root.getBoundingClientRect(), ar = anchor.getBoundingClientRect();
   const w = peek.offsetWidth || 280;
-  const x = Math.max(0, Math.min(rr.width / zoom - w, ((ar.left + ar.right) / 2 - rr.left) / zoom - w / 2));
-  /* It stands clear of its plate and of anything risen over the plate under
-     it (the turn bar on the strikes), never on top of them. */
+  const { side, x } = besideX({ width: rr.width / zoom, left: (ar.left - rr.left) / zoom, right: (ar.right - rr.left) / zoom, w, gap: PEEK_GAP });
   let top = Math.min(ar.top, anchor.closest(".gph-pl")?.getBoundingClientRect().top ?? ar.top);
   const bar = root.querySelector("[data-turnbar]")?.getBoundingClientRect();
   const px0 = rr.left + x * zoom, px1 = px0 + w * zoom;
   if (bar && bar.right > px0 && bar.left < px1) top = Math.min(top, bar.top);
+  peek.dataset.side = side;
   peek.style.setProperty("--gph-peek-x", `${Math.round(x)}px`);
   peek.style.setProperty("--gph-peek-y", `${Math.round((rr.bottom - top) / zoom + 8)}px`);
 }
 
-/** A skill's fly stands on its key, edge to edge: the pointer walks straight
- *  up into it, over no other key. */
+/** A skill's fly stands beside its key, edge to edge and foot to foot: the
+ *  pointer walks sideways straight into it over no other key, and the keys
+ *  above and below stay in reach. Its rows' tooltips open away from the key. */
 export function placeFly(root, anchor, fly, zoom = zoomOf(root)) {
   if (!root || !anchor || !fly) return;
   const rr = root.getBoundingClientRect(), ar = anchor.getBoundingClientRect();
   const w = fly.offsetWidth || 264;
-  const x = Math.max(0, Math.min(rr.width / zoom - w, ((ar.left + ar.right) / 2 - rr.left) / zoom - w / 2));
+  const { side, x } = besideX({ width: rr.width / zoom, left: (ar.left - rr.left) / zoom, right: (ar.right - rr.left) / zoom, w });
+  fly.dataset.side = side;
+  fly.dataset.tooltipDirection = side === "right" ? "RIGHT" : "LEFT";
   fly.style.setProperty("--gph-peek-x", `${Math.round(x)}px`);
-  fly.style.setProperty("--gph-peek-y", `${Math.round((rr.bottom - ar.top) / zoom)}px`);
+  fly.style.setProperty("--gph-peek-y", `${Math.max(0, Math.round((rr.bottom - ar.bottom) / zoom))}px`);
 }
 
 /* ── the moments (moments.mjs decides; these play) ────────────────
