@@ -81,6 +81,21 @@ function privacyOf(message, viewer, users) {
 }
 
 /**
+ * Whether the viewer could read a merged message's source as the message it was: the truth always;
+ * otherwise not a blind roll, and not a whisper to somebody else (its author reads their own).
+ */
+function sourceReadable(source, viewer) {
+  if (viewer?.truth) return true;
+  const data = source?.source;
+  if (!data || typeof data !== "object") return true;
+  if (data.blind) return false;
+  const whisper = Array.isArray(data.whisper) ? data.whisper : [];
+  if (!whisper.length) return true;
+  const author = typeof data.author === "object" ? data.author?._id : data.author;
+  return !!viewer?.id && (whisper.includes(viewer.id) || author === viewer.id);
+}
+
+/**
  * The Degree as this viewer may see it: always for the truth, otherwise only under PF2e's
  * "show results" metagame setting. PF2e decides a DC-less check has no degree, and so do we.
  */
@@ -299,7 +314,11 @@ export function readCard(message, env = {}) {
     // a merge (ours or PF2e Toolbelt's): what it was made of, each source's Degree as this viewer may see it
     const sources = sourcesOf(message);
     if (sources && card.damage) {
-      card.merged = { sources: sources.map((x) => ({ name: x.name || "", total: Number.isFinite(x.total) ? x.total : null, degree: degreeFor(x.outcome, viewer) })) };
+      // a source this viewer could not read on its own (blind, or whispered to others) says nothing here
+      // either: a merge made in public must not hand out a secret roll's item, total or Degree
+      card.merged = { sources: sources.map((x) => (sourceReadable(x, viewer)
+        ? { name: x.name || "", total: Number.isFinite(x.total) ? x.total : null, degree: degreeFor(x.outcome, viewer) }
+        : { name: "", total: null, degree: null, sealed: true })) };
       card.damage.critical = false;
       card.canSplit = !!env.canSplit;
     } else if (card.damage && env.merge && Number.isFinite(env.merge.total)) {

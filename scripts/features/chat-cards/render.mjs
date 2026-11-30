@@ -493,6 +493,7 @@ function mergedSources(card, t) {
   return `<ul class="glcc-srcs">${list.map((s) => {
     const tone = DEGREE_TONE[s.degree?.tone] ?? "success";
     const word = s.degree ? t(`GLCC.degree.src.${s.degree.key}`) : "";
+    if (s.sealed) return `<li class="glcc-src glcc-src--sealed"><span class="glcc-src-name">${esc(t("GLCC.sealed.label"))}</span></li>`;
     return `<li class="glcc-src"><span class="glcc-src-name">${esc(s.name)}</span>`
       + (word ? `<span class="glcc-src-deg glcc-src-deg--${tone}" title="${esc(t(`GLCC.degree.attack.${s.degree.key}`))}">${esc(word)}</span>` : "")
       + (Number.isFinite(s.total) ? `<b class="glcc-src-n">${num(s.total)}</b>` : "") + "</li>";

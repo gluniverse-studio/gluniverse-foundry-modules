@@ -752,7 +752,7 @@ body.glcc-on li.chat-message.glcc-msg button.glcc-ib {
   transition: background-color var(--gl-d-quick) var(--gl-ease), color var(--gl-d-quick) var(--gl-ease), box-shadow var(--gl-d-quick) var(--gl-ease), transform var(--gl-d-tap) var(--gl-ease);
 }
 body.glcc-on li.chat-message.glcc-msg button.glcc-ib:not(:has(> b)) { width: var(--glcc-ib); padding: 0; }
-body.glcc-on li.chat-message.glcc-msg button.glcc-ib[hidden] { display: none; }
+body.glcc-on li.chat-message.glcc-msg :is(button.glcc-ib[hidden], button.glcc-ib.hidden) { display: none; }
 body.glcc-on li.chat-message.glcc-msg button.glcc-ib:hover { background: var(--glcc-ink-6); color: var(--glcc-paper); }
 body.glcc-on li.chat-message.glcc-msg button.glcc-ib:active { transform: scale(var(--gl-is-press)); }
 body.glcc-on .glcc-ib > .glcc-ico { width: auto; margin: 0; font-size: 13px; color: inherit; }
@@ -958,6 +958,7 @@ body.glcc-on .glcc-srcs > .glcc-src {
   font-size: var(--gl-is-t-body); line-height: 17px; color: var(--glcc-dim);
 }
 body.glcc-on .glcc-src-name { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+body.glcc-on .glcc-src--sealed .glcc-src-name { font-weight: 400; font-style: italic; color: var(--glcc-dim); }
 body.glcc-on .glcc-src-deg { font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--glcc-paper); white-space: nowrap; }
 body.glcc-on .glcc-src-deg--crit { color: var(--glcc-gold); }
 body.glcc-on .glcc-src-deg--failure { color: var(--glcc-dim); }

@@ -1966,7 +1966,10 @@ draws without its rows. The check refuses one.
 **Merge and Split are the only writes to the log** (`merge.mjs`, docs/adr/0022-chat-cards-merge.md).
 A merged message is one DamageRoll with one instance per type (persistent apart, its larger
 formula kept) and its sources stored whole in `cc.merged`; a PF2e Toolbelt merge reads the same.
-The offer is retested at the press, and the merge is created before the two are deleted. To see it:
+The offer is retested at the press. Both writes delete first (the server's all-or-nothing batch is
+the lock against a double merge) and put the originals back by id if the create fails. A merge
+keeps `degreeOfSuccess` (critical-hit immunity reads it), never widens an audience, and is refused
+for rolls `mergeConflict` names (different bypass; a critical beside a hit with precision). To see it:
 `node tools/chat-cards-preview.mjs && node tools/preview-server.mjs`, then
 `/.preview/chat-cards.html` (`as=gm|player|stream`, `w`, `compact`, `pending`, `merged`).
 Apply, Roll save, Undo, Merge and Split need a live session. See `docs/CHAT_CARDS.md`.

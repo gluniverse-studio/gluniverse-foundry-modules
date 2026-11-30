@@ -115,9 +115,13 @@ the row; Undo presses that message's own Revert.
 target) and `cc.turn` (when an encounter has started); a message that already carries them (a
 merge, a split) keeps its own. A merged message carries `cc.merged`, its sources whole.
 
-**Merge and Split are the only writes to the log.** Merge creates the merged message, then deletes
-the two; Split creates the sources again, in order, then deletes the merge. The offer's test runs
-again at the press, on the log as it is then.
+**Merge and Split are the only writes to the log.** Both delete first and create after. Foundry's
+server deletes a batch all or nothing and refuses it whole when a message is already gone, so a
+second press, or a second client merging the same pair, is refused instead of making a second
+copy of the damage. If the create is then refused, the originals come back with their own ids.
+Split is refused while damage applied from the merge stands (its Undo lives on that message) and
+when the user could not recreate every source as its author. The offer's test runs again at the
+press, on the log as it is then.
 
 ## What fails silently
 
@@ -141,6 +145,24 @@ again at the press, on the log as it is then.
   the larger persistent formula kept), and the check drives it on two captured rolls.
 - **A merged card that keeps a source's critical** paints the whole sum gold. The reader clears it;
   each source keeps its own Degree on its line.
+- **A merged roll that forgets it was a critical** gets past critical-hit immunity. PF2e reads that
+  immunity off the roll's `degreeOfSuccess` and works out the doubled part from each term's own
+  `crit` mark, so the merge keeps the higher degree and every term as it was. Two things PF2e
+  applies to a whole roll cannot be kept for half of one, so those pairs are not offered
+  (`mergeConflict`): rolls that bypass IWR differently, and a critical beside a hit when either
+  carries precision (PF2e halves the precision of a critical roll).
+- **A merge that widens an audience.** Two messages merge only when they were for the same people
+  (blind or not, the same whisper list). A Toolbelt merge made in public can still hold a private
+  source, so a source the viewer could not read on its own draws as "rolled in secret", with no
+  item, total or Degree.
+- **A redraw during a delete brings the card back.** Foundry queues `updateMessage`, and when the
+  message's element is gone by the time it runs it posts the message as new. A merge deletes two
+  messages and each one's hook redraws the other, so the host gathers redraws and runs them a task
+  later, only for messages still in the log and still drawn (`flushRedraws`).
+- **A moved Apply button applies the first roll.** PF2e finds a button's roll with
+  `closest("[data-roll-index]")` on the box the button leaves, so the takeover copies the index
+  onto the button. Clear templates is never hidden by the takeover: PF2e shows and hides it with
+  its `hidden` class as areas come and go.
 - **The beat that shows its answer early.** While the dice roll, the stamp is a hatched ghost and
   nothing else that tells the result shows: not the die, not "beat AC 16 by 18", not which damage
   press the Degree lit.

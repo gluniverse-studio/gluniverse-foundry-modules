@@ -25,7 +25,7 @@ import { headingOf, readCard, rowAmount } from "../scripts/features/chat-cards/r
 import { areaLinks, summarize, turnGroups } from "../scripts/features/chat-cards/groups.mjs";
 import { BASIC_SAVE_MULTIPLIER, DAMAGE_TYPES, DEGREES, FLAGS, PREFIX, SETTINGS, ownFlag } from "../scripts/features/chat-cards/constants.mjs";
 import { DAMAGE_ONLY_COLORS, MATERIAL_COLORS } from "../scripts/features/pf2e-aoe/render/look.mjs";
-import { expectedValue, mergeOffer, mergeRolls, mergeable, mergedMessageData, sourcesOf, splitData, targetKeys, TOOLBELT_ID } from "../scripts/features/chat-cards/merge.mjs";
+import { expectedValue, mergeConflict, mergeOffer, mergeRolls, mergeable, mergedMessageData, sourcesOf, splitData, targetKeys, TOOLBELT_ID } from "../scripts/features/chat-cards/merge.mjs";
 import { renderCard } from "../scripts/features/chat-cards/render.mjs";
 import { SUITE_ID } from "../scripts/core/const.mjs";
 
@@ -341,6 +341,37 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   eq(sourcesOf(tb).map((x) => [x.name, x.outcome, x.total]), [["Longsword", "success", 15], ["Longsword", "criticalSuccess", 26]], "a PF2e Toolbelt merge's sources read like ours");
   ok(summarize(tb).type === "damage-roll" && readCard(tb, { viewer: VIEW.gm, users }).merged?.sources.length === 2, "a Toolbelt merge, which stores no type, is still a merged damage card");
   eq(splitData(tb).length, 2, "a Toolbelt merge splits back too");
+
+  // a critical keeps its meaning through the merge: PF2e reads critical-hit immunity off the roll's
+  // degreeOfSuccess and each term's own `crit`, so both have to survive
+  const crit2 = JSON.parse(JSON.stringify(roll));
+  ok(roll.options.degreeOfSuccess === 3, "a Hit merged with a Critical Hit is a critical roll to PF2e (degreeOfSuccess 3): critical-hit immunity still applies");
+  ok(/"crit":2/.test(JSON.stringify(crit2.terms[0].rolls[0].terms)), "the critical's doubled term keeps its crit mark, so PF2e removes only the critical's doubling (critImmuneTotal)");
+  eq(mergeRolls(hit.rolls[0], hit.rolls[0]).options.degreeOfSuccess, 2, "two Hits merge as a Hit");
+  const raw = (m) => JSON.parse(typeof m.rolls[0] === "string" ? m.rolls[0] : JSON.stringify(m.rolls[0]));
+  const withBypass = raw(crit); withBypass.options.bypass = { immunity: { ignore: [], downgrade: [], redirect: [] }, resistance: { ignore: [{ type: "physical", max: null }], redirect: [] } };
+  eq(mergeConflict(raw(hit), withBypass), "bypass", "two rolls that bypass IWR differently are not merged (PF2e applies a roll's bypass to every instance in it)");
+  eq(mergeRolls(raw(hit), withBypass), null, "mergeRolls refuses them too");
+  const both = raw(hit); both.options.bypass = withBypass.options.bypass;
+  ok(mergeConflict(both, withBypass) === null && mergeRolls(both, withBypass).options.bypass?.resistance.ignore.length === 1, "the same bypass on both is kept on the merge");
+  const precise = raw(hit); precise.terms[0].rolls[0].terms = [{ class: "Grouping", options: { flavor: "precision" }, term: { class: "NumericTerm", number: 3 } }];
+  eq(mergeConflict(precise, raw(crit)), "precision", "a Hit with precision is not merged with a Critical Hit (PF2e would halve the Hit's precision on a creature immune to both)");
+  ok(mergeConflict(precise, raw(hit)) === null, "precision beside a Hit of the same degree merges");
+  const whispered = { ...crit, whisper: ["gm"] };
+  eq(mergeOffer([hit, whispered], whispered._id, groups), null, "a whisper is never merged with a public roll (a merge never widens its audience)");
+  eq(mergeOffer([hit, { ...crit, blind: true }], crit._id, groups), null, "a blind roll is never merged with an open one");
+
+  // a merge made in public never hands out what a private source hid
+  const secret = { ...tb, flags: { ...tb.flags, [TOOLBELT_ID]: { mergeDamage: { merged: true, data: [
+    { name: "Longsword", outcome: "success", source: hit }, { name: "Hidden blade", outcome: "criticalSuccess", source: { ...crit, blind: true } }] } } } };
+  const asPlayer = readCard(secret, { viewer: { ...VIEW.player, id: "nobody" }, users });
+  const lost = asPlayer.merged.sources[1];
+  ok(lost.sealed && lost.name === "" && lost.total == null && lost.degree == null, "a blind source of a public merge shows a player no item, no total and no Degree");
+  ok(readCard(secret, { viewer: VIEW.gm, users }).merged.sources[1].name === "Hidden blade", "the GM still reads it");
+  const toOther = { ...secret, flags: { ...secret.flags, [TOOLBELT_ID]: { mergeDamage: { merged: true, data: [
+    { name: "Longsword", outcome: "success", source: hit }, { name: "Whispered", outcome: "success", source: { ...crit, whisper: ["someone-else"], author: "someone-else" } }] } } } };
+  ok(readCard(toOther, { viewer: { ...VIEW.player, id: "nobody" }, users }).merged.sources[1].sealed, "a source whispered to somebody else is sealed too");
+  ok(/glcc-src--sealed[\s\S]*GLCC\.sealed\.label/.test(renderCard(asPlayer, { t: (k) => k })), "a sealed source draws only \"rolled in secret\"");
 }
 
 /* ── the markup: every press has a handler, every string a key, every hero value a plate ─── */
@@ -350,6 +381,23 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   const takeover = read("scripts/features/chat-cards/takeover.mjs");
   const actions = new Set([...render.matchAll(/data-glcc-action="([a-z-]+)"/g), ...render.matchAll(/action: "([a-z-]+)"/g)].map((x) => x[1]));
   for (const a of actions) ok(new RegExp(`case "${a}"`).test(host), `the card's "${a}" press has a branch in the host's click handler`);
+  // merge and split take the server as their lock: delete first (a batch is all or nothing and refused
+  // whole when a message is gone), create after, and put the originals back by id when the create fails
+  const fn = (name) => host.slice(host.indexOf(`function ${name}(`), host.indexOf("\n}\n", host.indexOf(`function ${name}(`)));
+  for (const name of ["mergeWithPartner", "splitMerged"]) {
+    const body = fn(name);
+    ok(body.indexOf("deleteDocuments") > -1 && body.indexOf("deleteDocuments") < body.search(/Message\.create(Documents)?\((data|sources)/), `${name} deletes before it creates (the server refuses a second merge of the same messages)`);
+    ok(/gone\.length !==/.test(body), `${name} checks the server really deleted what it asked for`);
+    ok(/keepId: true/.test(body), `${name} puts the originals back with their own ids when the create is refused`);
+    ok(/exclusive\(/.test(body), `${name} runs one at a time per message on this client`);
+  }
+  ok(/mayRecreate/.test(fn("splitMerged")) && /hasApplied\(message\.id\)/.test(fn("splitMerged")), "Split is refused while applied damage stands, and when a source could not be recreated as its author");
+  ok(/function redraw\(id\) \{[\s\S]*?setTimeout\(flushRedraws/.test(host) && /game\.messages\?\.get\(id\)[\s\S]*?li\.chat-message\[data-message-id/.test(fn("flushRedraws")), "redraws run a task later, only for a message still in the log and drawn (Foundry posts a missing one as new: a deleted card comes back)");
+  ok(!/updateMessage\?\.\(/.test(host.replace(fn("flushRedraws"), "")) && /updateMessage\?\.\(/.test(fn("flushRedraws")), "nothing but flushRedraws asks Foundry to redraw a message");
+  ok(/env\.canSplit = mayRewrite\(message\) && !hasApplied\(message\.id\)/.test(host), "Split is not offered while applied damage stands (its Undo lives on the merged message)");
+  ok(/button\.closest\("\[data-roll-index\]"\)/.test(takeover) && /button\.dataset\.rollIndex = index/.test(takeover), "a moved Apply button carries PF2e's roll index (it applies roll 0 otherwise)");
+  ok(!/spell-template-clear"\) \{ button\.hidden/.test(takeover) && /"spell-template-clear"/.test(takeover), "Clear templates is never hidden by the takeover: PF2e toggles its hidden class");
+  ok(/button\.glcc-ib\.hidden/.test(read("styles/chat-cards.css")), "a faced button honours PF2e's hidden class");
   ok(/dataset\.glccAction = "body"/.test(takeover) && /addEventListener\("click"/.test(takeover), "the description fold binds its own press (it sits outside the card root)");
   const lang = JSON.parse(read("lang/chat-cards.en.json"));
   for (const src of [render, takeover, host]) {

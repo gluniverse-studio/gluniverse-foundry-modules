@@ -133,6 +133,10 @@ export function fillSlots(li, root, card, { spent = false, t = (k) => k } = {}) 
       // without, PF2e's strip applies to the selected tokens
       const strip = !rows && slot("strip");
       if (strip) {
+        // PF2e finds which roll a button applies with closest("[data-roll-index]"), which it set on
+        // the box this button is leaving: the button carries it along, or every one applies roll 0
+        const index = button.closest("[data-roll-index]")?.dataset.rollIndex;
+        if (index != null) button.dataset.rollIndex = index;
         const m = button.dataset.multiplier;
         const first = !strip.children.length;
         const total = Number.isFinite(card?.damage?.total) ? String(card.damage.total) : "";
@@ -148,7 +152,8 @@ export function fillSlots(li, root, card, { spent = false, t = (k) => k } = {}) 
     }
     // With Target Rows, a save is rolled from its row; PF2e's button stays (hidden) for the host to press.
     if (SAVE.has(action) && rows) { button.hidden = true; continue; }
-    if (action === "spell-template-clear") { button.hidden = true; continue; }
+    // spell-template-clear is a SECONDARY press: PF2e shows and hides it with its `hidden` class as
+    // areas come and go (toggleClearEffectAreaButton), so it is never hidden here
     if (PRIMARY.has(action) || SAVE.has(action)) {
       face(button, faceOf(button, card, t));
       if (!spent && earned(button, card)) button.classList.add("glcc-ib--primary");

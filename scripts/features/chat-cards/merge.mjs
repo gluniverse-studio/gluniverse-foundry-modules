@@ -11,8 +11,8 @@
  * Split recreates them exactly. A message PF2e Toolbelt merged (`pf2e-toolbelt.mergeDamage`) is
  * read the same way, so the table sees one merged card whichever module made it.
  *
- * The host does the writing (create the merged message, delete the two; or the reverse), behind
- * `mergeOffer()`'s test, which it runs again at the press.
+ * The host does the writing (delete the two, then create the merged message; or the reverse),
+ * behind `mergeOffer()`'s test, which it runs again at the press.
  */
 
 import { SUITE_ID } from "../../core/const.mjs";
@@ -65,6 +65,37 @@ function joinTerms(terms) {
 
 const poolOf = (roll) => (roll?.terms ?? []).find((t) => t?.class === "InstancePool") ?? null;
 
+/** PF2e's degree on a damage roll (3 is a critical hit), or null. */
+const degreeOf = (roll) => (Number.isInteger(roll?.options?.degreeOfSuccess) ? roll.options.degreeOfSuccess : null);
+
+/** A roll's IWR bypass (adamantine, "ignore resistance") as a comparable key; "" when it bypasses nothing. */
+function bypassKey(roll) {
+  const b = roll?.options?.bypass;
+  if (!b || typeof b !== "object") return "";
+  const lists = [b.immunity?.ignore, b.immunity?.downgrade, b.immunity?.redirect, b.resistance?.ignore, b.resistance?.redirect];
+  return lists.every((l) => !Array.isArray(l) || !l.length) ? "" : JSON.stringify(lists.map((l) => l ?? []));
+}
+
+/** Whether any of a roll's instances carries precision damage. */
+const hasPrecision = (roll) => /"flavor":"[^"]*\bprecision\b/.test(JSON.stringify(poolOf(roll)?.rolls ?? []));
+
+/**
+ * Why two damage rolls cannot be one instance, or null when they can. PF2e applies a roll's
+ * bypass and its critical-hit immunity to the whole roll, so a merge keeps them only when they
+ * mean the same for both: the same bypass, and no critical beside a hit when either carries
+ * precision (PF2e halves the precision of a roll it treats as critical, which would undercount
+ * the hit's on a creature immune to both).
+ */
+export function mergeConflict(older, newer) {
+  const a = asRoll(older);
+  const b = asRoll(newer);
+  if (!poolOf(a) || !poolOf(b)) return "shape";
+  if (bypassKey(a) !== bypassKey(b)) return "bypass";
+  const crit = [degreeOf(a), degreeOf(b)].map((d) => d === 3);
+  if (crit[0] !== crit[1] && (hasPrecision(a) || hasPrecision(b))) return "precision";
+  return null;
+}
+
 /**
  * Two stored DamageRolls (older first) as one: one instance per type (persistent apart, and only
  * the larger persistent formula kept), the totals summed. Returns roll JSON, or null when either is
@@ -74,7 +105,7 @@ export function mergeRolls(older, newer) {
   const a = asRoll(older);
   const b = asRoll(newer);
   const pools = [poolOf(a), poolOf(b)];
-  if (!pools[0] || !pools[1]) return null;
+  if (!pools[0] || !pools[1] || mergeConflict(a, b)) return null;
   const groups = [];
   for (const pool of pools) {
     for (const inst of pool.rolls ?? []) {
@@ -103,10 +134,16 @@ export function mergeRolls(older, newer) {
   });
   // a persistent instance's stored total is 0 (PF2e totals it only when it is evaluated as persistent)
   const total = rolls.reduce((s, r) => s + r.total, 0);
+  const degrees = [degreeOf(a), degreeOf(b)].filter((d) => d != null);
+  const degree = degrees.length ? Math.max(...degrees) : null;
   return {
     class: "DamageRoll",
     options: {
       critRule: b.options?.critRule ?? a.options?.critRule ?? null,
+      // PF2e reads critical-hit immunity off the roll's degree, and each term's own `crit` says how
+      // much of it was doubled, so a hit merged with a critical loses only the critical's doubling
+      ...(degree == null ? {} : { degreeOfSuccess: degree }),
+      ...(bypassKey(a) ? { bypass: clone(a.options.bypass) } : {}),
       ignoredResistances: [...(a.options?.ignoredResistances ?? []), ...(b.options?.ignoredResistances ?? [])],
       showBreakdown: a.options?.showBreakdown !== false && b.options?.showBreakdown !== false
     },
@@ -241,6 +278,9 @@ export function targetKeys(message) {
   return [...new Set(list)].sort();
 }
 
+/** Who a message was for: blind or not, and its whisper list. */
+const audienceKey = (m) => `${m?.blind ? 1 : 0}|${[...(Array.isArray(m?.whisper) ? m.whisper : [])].sort().join(",")}`;
+
 /** Whether a stored message is a damage roll that may be merged at all (not healing, not a save's area). */
 export function mergeable(message) {
   const ctx = message?.flags?.pf2e?.context ?? {};
@@ -256,7 +296,8 @@ export function mergeable(message) {
  * The earlier damage message this one would merge with, or null. `log` is the viewer's visible
  * messages in order (stored data), `groups` their Turn Groups (groups.mjs), `applied(id)` whether
  * damage from a message has been applied. Both cards must be the same speaker's, in one Turn
- * Group, against the same targets, and nothing applied from either yet.
+ * Group, against the same targets and for the same audience, nothing applied from either yet,
+ * and no `mergeConflict` between their rolls.
  */
 export function mergeOffer(log, id, groups, applied = () => false) {
   const at = log.findIndex((m) => (m?._id ?? m?.id) === id);
@@ -274,6 +315,9 @@ export function mergeOffer(log, id, groups, applied = () => false) {
     if (!isDamage) continue;
     if (!mergeable(m) || applied(mid)) return null;
     if (JSON.stringify(targetKeys(m)) !== mine) return null;
+    // one message has one audience: a merge never widens a whisper or a blind roll
+    if (audienceKey(m) !== audienceKey(me)) return null;
+    if (mergeConflict(m?.rolls?.[0], me?.rolls?.[0])) return null;
     return mid;
   }
   return null;

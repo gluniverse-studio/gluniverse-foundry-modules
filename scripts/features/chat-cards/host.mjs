@@ -17,7 +17,7 @@
  * again at the press.
  */
 
-import { SUITE_ID, log, warn } from "../../core/const.mjs";
+import { SUITE_ID, err, log, warn } from "../../core/const.mjs";
 import { diceSettled, hasDice } from "../../core/dice-wait.mjs";
 import { frameImages } from "../../core/face-frame.mjs";
 import { DAMAGE_ONLY_COLORS, MATERIAL_COLORS } from "../pf2e-aoe/render/look.mjs";
@@ -165,7 +165,8 @@ export function onRender(message, html) {
     const data = message.toObject();
     const partner = sourcesOf(data) ? null : mergePartner(message, messages, sums);
     if (partner) env.merge = { name: sourceName(partner), total: partner.rolls?.[0]?.total };
-    env.canSplit = mayRewrite(message);
+    // Split is refused while applied damage stands: its Undo is recorded against this message
+    env.canSplit = mayRewrite(message) && !hasApplied(message.id);
     const card = readCard(data, env);
     const pending = fresh.has(message.id) && !landed.has(message.id) && hasDice(message);
     const markup = renderCard(card, { t, colors: COLORS, state: { pending }, tally: !!env.tally, said: saidAbove(message.id, sums) });
@@ -302,36 +303,71 @@ function bindActions(root, message, card) {
 
 /* ── merge and split: the only writes to the log ───────────────────────── */
 
-/**
- * Merges this damage message with the earlier one it is offered with: the merged message is
- * created first, then the two are deleted, so a refused create loses nothing. The offer's test is
- * run again here, on the log as it is now.
- */
-async function mergeWithPartner(message) {
-  const older = mergePartner(message);
-  if (!older) return false;
-  const data = mergedMessageData(older.toObject(), message.toObject(), {
-    names: [sourceName(older), sourceName(message)],
-    label: loc("PF2E.DamageRoll"),
-    outcomeLabel: (k) => loc(`PF2E.Check.Result.Degree.Attack.${k}`)
-  });
-  if (!data) return false;
-  const Message = getDocumentClass("ChatMessage");
-  const created = await Message.create(data);
-  if (!created) return false;
-  await Message.deleteDocuments([older.id, message.id]);
-  return true;
+/** Message ids a merge or a split on this client is rewriting right now: a second press waits its turn. */
+const rewriting = new Set();
+
+/** Runs a rewrite of these messages unless one is already running on any of them. */
+async function exclusive(ids, run) {
+  if (ids.some((id) => rewriting.has(id))) return false;
+  for (const id of ids) rewriting.add(id);
+  try { return await run(); } finally { for (const id of ids) rewriting.delete(id); }
 }
 
-/** Splits a merged message (ours or PF2e Toolbelt's) back into the rolls it was made of. */
-async function splitMerged(message) {
-  if (!mayRewrite(message)) return false;
+/** Whether this user may create a message as it was stored: a GM always, a player only as its author. */
+const mayRecreate = (data) => game.user?.isGM || (data?.author ?? null) === game.user?.id;
+
+/**
+ * Merges this damage message with the earlier one it is offered with. The offer's test is run
+ * again here, on the log as it is now. The two are deleted FIRST, in one request: Foundry's server
+ * deletes a batch all or nothing and refuses it whole when either message is already gone, so a
+ * second client merging the same pair (or a double press) gets a refusal instead of a second copy
+ * of the damage. The merged message is created after; if that is refused, the two come back
+ * exactly as they were (their own ids, so anything recorded against them still finds them).
+ */
+function mergeWithPartner(message) {
+  const older = mergePartner(message);
+  if (!older) return false;
+  return exclusive([older.id, message.id], async () => {
+    if (!mergePartner(message)) return false;
+    const originals = [older.toObject(), message.toObject()];
+    const data = mergedMessageData(originals[0], originals[1], {
+      names: [sourceName(older), sourceName(message)],
+      label: loc("PF2E.DamageRoll"),
+      outcomeLabel: (k) => loc(`PF2E.Check.Result.Degree.Attack.${k}`)
+    });
+    if (!data) return false;
+    const Message = getDocumentClass("ChatMessage");
+    const gone = await Message.deleteDocuments(originals.map((m) => m._id)).catch((e) => { warn("Chat Cards | merge refused", e); return []; });
+    if (gone.length !== originals.length) return false;
+    const created = await Message.create(data).catch((e) => { warn("Chat Cards | merged message refused", e); return null; });
+    if (created) return true;
+    await Message.createDocuments(originals, { keepId: true }).catch((e) => err("Chat Cards | merge could not be undone", e, originals));
+    return false;
+  });
+}
+
+/**
+ * Splits a merged message (ours or PF2e Toolbelt's) back into the rolls it was made of. Refused
+ * while damage applied from it stands (its Undo lives on this message), and when this user could
+ * not recreate every source as it was. The merged message is deleted first (the server is the
+ * lock, as for a merge), the sources are created in one request, and if any is refused the ones
+ * that were made are removed and the merged message comes back with its own id.
+ */
+function splitMerged(message) {
+  if (!mayRewrite(message) || hasApplied(message.id)) return false;
   const sources = splitData(message.toObject());
-  if (!sources?.length) return false;
-  const Message = getDocumentClass("ChatMessage");
-  for (const source of sources) await Message.create(source);
-  await message.delete();
-  return true;
+  if (!sources?.length || !sources.every(mayRecreate)) return false;
+  return exclusive([message.id], async () => {
+    const original = message.toObject();
+    const Message = getDocumentClass("ChatMessage");
+    const gone = await Message.deleteDocuments([original._id]).catch((e) => { warn("Chat Cards | split refused", e); return []; });
+    if (gone.length !== 1) return false;
+    const made = await Message.createDocuments(sources).catch((e) => { warn("Chat Cards | split sources refused", e); return []; });
+    if (made.length === sources.length) return true;
+    if (made.length) await Message.deleteDocuments(made.map((m) => m.id)).catch((e) => warn("Chat Cards | split cleanup", e));
+    await Message.create(original, { keepId: true }).catch((e) => err("Chat Cards | split could not be undone", e, original));
+    return false;
+  });
 }
 
 /* ── Turn Groups, the beat, and keeping linked cards current ──────────── */
@@ -357,11 +393,29 @@ function regroup() {
   }
 }
 
-/** Re-draws a message wherever it is shown, so a card follows what happened after it. */
+const redrawQueued = new Set();
+
+/**
+ * Re-draws a message wherever it is shown, so a card follows what happened after it. Redraws are
+ * gathered and run a task later, and only for a message still in the log and still drawn there.
+ * Foundry queues `updateMessage` and, when it finds no element for the message by the time it runs,
+ * POSTS the message as new: a redraw asked for during a batch delete (a merge deletes two, and each
+ * one's hook redraws the other) would put a deleted card back in the log for good.
+ */
 function redraw(id) {
-  const m = game.messages?.get(id);
-  if (!m) return;
-  try { ui.chat?.updateMessage?.(m); } catch (e) { log("Chat Cards | redraw", e); }
+  if (!id) return;
+  if (!redrawQueued.size) setTimeout(flushRedraws, 0);
+  redrawQueued.add(id);
+}
+
+function flushRedraws() {
+  const ids = [...redrawQueued];
+  redrawQueued.clear();
+  for (const id of ids) {
+    const m = game.messages?.get(id);
+    if (!m || !document.querySelector(`li.chat-message[data-message-id="${id}"]`)) continue;
+    try { ui.chat?.updateMessage?.(m); } catch (e) { log("Chat Cards | redraw", e); }
+  }
 }
 
 /** Every message already in a log (the sidebar, a popout) drawn again: the first draw at ready. */

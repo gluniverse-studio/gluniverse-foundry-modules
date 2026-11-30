@@ -22,8 +22,17 @@ instance. A merge only means what the rule says if one roll carries every instan
 - **A merge replaces the two messages with one.** The merged message carries one ghost DamageRoll
   whose InstancePool sums each type's instances (their terms joined, so every die face stays), with
   persistent damage kept apart and only its larger formula kept: Toolbelt's shape, which PF2e's own
-  Apply reads. It is created first and the two are deleted after, so a refused create loses nothing.
-  The sources are stored whole on it (`cc.merged`), and Split recreates them exactly and deletes it.
+  Apply reads. It keeps the higher `degreeOfSuccess` and every term's `crit` mark, which is what
+  PF2e's critical-hit immunity reads. The sources are stored whole on it (`cc.merged`), and Split
+  recreates them exactly.
+- **Both writes delete first.** Foundry's server deletes a batch all or nothing and refuses it whole
+  when a message is already gone, so it is the lock: a second merge of the same pair is refused
+  rather than doubling the damage. If the create is refused after, the originals are created again
+  with their own ids. Split is refused while applied damage stands and when the user could not
+  recreate each source as its author.
+- **A merge keeps one audience and one set of rules.** Only messages for the same people (blind or
+  not, the same whispers) merge, and not rolls PF2e would treat differently as one: a different IWR
+  bypass, or a critical beside a hit when either carries precision.
   Dice So Nice is told not to throw either again (`flags.dice-so-nice.skip`).
 - **A Toolbelt merge is the same card.** Its `pf2e-toolbelt.mergeDamage` flag is read like ours, so
   the table sees one merged card whichever module made it, and our Split takes it apart too.
