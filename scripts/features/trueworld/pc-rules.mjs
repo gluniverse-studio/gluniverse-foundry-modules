@@ -452,10 +452,23 @@ function predicateHas(predicate, needle) {
  * Decide the Trueworld value data for one PF2e rule element, or `undefined` to leave it alone.
  *
  * `ctx`: { itemSlug, itemType, key, slug, path, selectors, mode, property, predicate, field, value,
- * level, originLevel, itemLevel, con, selections, features (Set of feature slugs), actorType }.
+ * level, originLevel, itemLevel, con, selections, features (Set of feature slugs), actorType,
+ * converted (a Trueworld-converted creature), equipmentEffect }.
  */
 export function ruleOverride(ctx = {}) {
   const { itemSlug = "", key, slug = null, path = "", mode = null, property = null, field = "value", value } = ctx;
+
+  // Branch 2 healing granted by an item's effect (e.g. Soothing Tonic's Fast Healing): a property of
+  // the item, so a converted creature that drinks it heals on the same ruler as a PC.
+  if (
+    (ctx.actorType === "character" || ctx.converted === true) &&
+    ctx.equipmentEffect && (key === "FastHealing" || key === "TempHP") && field === "value" && typeof value === "number" && value > 0
+  ) {
+    const tierLevel = sharedEffectTierLevel(ctx.predicate);
+    const scaled = Math.max(1, rhu(value * sSpell(rankFromLevel(tierLevel ?? int(ctx.itemLevel, 1)))));
+    return scaled === value ? undefined : scaled;
+  }
+
   if (ctx.actorType !== "character") return undefined;
   const level = int(ctx.level, 1);
   const features = ctx.features instanceof Set ? ctx.features : new Set(ctx.features ?? []);
@@ -508,13 +521,6 @@ export function ruleOverride(ctx = {}) {
   // Shield cantrip Hardness by rank tier: R1–2 3 | R3–5 5 | R6–8 7 | R9–10 9.
   if (itemSlug === "spell-effect-shield" && key === "ActiveEffectLike" && path === "system.attributes.shield.hardness") {
     return shieldCantripHardness(clamp(int(ctx.itemLevel, 1), 1, 10));
-  }
-
-  // Branch 2 healing granted by an item's effect (e.g. Soothing Tonic's Fast Healing).
-  if (ctx.equipmentEffect && (key === "FastHealing" || key === "TempHP") && field === "value" && typeof value === "number" && value > 0) {
-    const tierLevel = sharedEffectTierLevel(ctx.predicate);
-    const scaled = Math.max(1, rhu(value * sSpell(rankFromLevel(tierLevel ?? int(ctx.itemLevel, 1)))));
-    return scaled === value ? undefined : scaled;
   }
 
   // Generic §1.2 substitution on non-d20 magnitudes.

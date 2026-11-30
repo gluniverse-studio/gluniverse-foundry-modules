@@ -2909,6 +2909,20 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
   const acidFlask = new FakeConsumable({ slug: "acid-flask", level: { value: 1 }, damage: { formula: "1d6", kind: "damage", type: "acid" }, description: { value: "" } }, pcActor(1));
   acidFlask.prepareBaseData();
   same("Consumable wrapper: damaging consumables untouched (Branch 7)", acidFlask.system.damage.formula, "1d6");
+  // The formula is the item's, so every holder on the Trueworld ruler reads it (tests/trueworld-healing-items.test.mjs).
+  const majorOn = (actor) => {
+    const p = new FakeConsumable({ slug: "healing-potion-major", level: { value: 18 }, damage: { formula: "8d8+30", kind: "healing", type: "vitality" }, description: { value: "" } }, actor);
+    p.prepareBaseData();
+    return p.system.damage.formula;
+  };
+  const twState = (sourceState) => ({ [SUITE]: { tw: { state: { sourceState } } } });
+  same("Consumable wrapper: converted NPC 6d8+22", majorOn({ type: "npc", flags: twState("converted") }), "6d8+22");
+  same("Consumable wrapper: unconverted NPC keeps 8d8+30", majorOn({ type: "npc", flags: twState("raw") }), "8d8+30");
+  same("Consumable wrapper: loot / merchant 6d8+22", majorOn({ type: "loot", flags: {} }), "6d8+22");
+  same("Consumable wrapper: world item 6d8+22", majorOn(null), "6d8+22");
+  same("Consumable wrapper: familiar keeps 8d8+30", majorOn({ type: "familiar", flags: {} }), "8d8+30");
+  same("Converted NPC equipment-effect Fast Healing scaled", PR.ruleOverride({ key: "FastHealing", field: "value", value: 10, itemLevel: 1, equipmentEffect: true, predicate: ["soothing-tonic:soothing-tonic-major"], actorType: "npc", converted: true }), 7);
+  same("Unconverted NPC equipment-effect Fast Healing untouched", PR.ruleOverride({ key: "FastHealing", field: "value", value: 10, itemLevel: 1, equipmentEffect: true, predicate: ["soothing-tonic:soothing-tonic-major"], actorType: "npc", converted: false }), undefined);
 
   // Battle Form through the wrapper (PF2e merges brackets in beforePrepareData, Trueworld after)
   const bfItem = { system: { level: { value: 4 } } };

@@ -23,7 +23,7 @@ import { MIXED, registerWrapper } from "../../core/wrapper.mjs";
 import * as P from "./pc-rules.mjs";
 import { lvt, rhu, sSpell } from "./rules.mjs";
 import { getSetting } from "./settings.mjs";
-import { SETTINGS } from "./constants.mjs";
+import { FLAGS, SETTINGS, readFlag } from "./constants.mjs";
 
 const t = (key) => globalThis.game?.i18n?.localize?.(key) ?? key;
 
@@ -32,6 +32,26 @@ let _active = () => false;
 export const pcRulesOn = () => !!_active() && getSetting(SETTINGS.pcRules) !== false;
 
 const isPc = (actor) => actor?.type === "character";
+
+/** A creature Trueworld has converted (its stats sit on the Trueworld ruler); read off the flag, never `rawBackup` alone. */
+const isConvertedCreature = (actor) =>
+  (actor?.type === "npc" || actor?.type === "hazard") && readFlag(actor?.flags, FLAGS.state)?.sourceState === "converted";
+
+/** Holders with stats of their own; any other (loot, party, vehicle) is a stash, not a drinker. */
+const STAT_HOLDERS = new Set(["character", "npc", "hazard", "familiar"]);
+
+/**
+ * Whether an item held by `actor` (null: a world or compendium item) reads Trueworld numbers:
+ * a PC, a converted creature, or no creature at all (a stash, a shop, the sidebar), so a potion
+ * reads what drinking it will heal. A creature still on printed numbers (an unconverted NPC or
+ * hazard, a familiar) keeps PF2e's. The PC-rules dial gates all of it (`pcRulesOn`).
+ */
+export function onTrueworldRuler(actor) {
+  if (!actor) return true;
+  if (isPc(actor) || isConvertedCreature(actor)) return true;
+  return !STAT_HOLDERS.has(actor.type);
+}
+
 const RULE_KEYS = new Set([
   "FlatModifier", "AdjustModifier", "DamageDice", "DamageAlteration",
   "ActiveEffectLike", "TempHP", "Resistance", "Weakness", "FastHealing",
@@ -99,6 +119,7 @@ export function ruleContext(rule, value) {
     selections: item?.flags?.system?.rulesSelections ?? {},
     features: new Set(P.OVERRIDE_FEATURES.filter((s) => hasFeature(actor, s))),
     actorType: actor?.type ?? null,
+    converted: isConvertedCreature(actor),
     equipmentEffect: item?.type === "effect" && /\.equipment-effects\./.test(String(item?.sourceId ?? item?._stats?.compendiumSource ?? "")),
   };
 }
@@ -106,7 +127,9 @@ export function ruleContext(rule, value) {
 function resolveValueWrapper(wrapped, value, ...rest) {
   if ((typeof value === "string" || typeof value === "number") && RULE_KEYS.has(this?.key)) {
     try {
-      if (pcRulesOn() && isPc(this.actor)) {
+      // A converted creature takes only the equipment-effect healing branch (see `ruleOverride`).
+      const npcEffect = !isPc(this.actor) && this.item?.type === "effect" && isConvertedCreature(this.actor);
+      if (pcRulesOn() && (isPc(this.actor) || npcEffect)) {
         const next = P.ruleOverride(ruleContext(this, value));
         if (next !== undefined) value = next;
       }
@@ -229,8 +252,14 @@ function shieldPrepareBaseWrapper(wrapped, ...args) {
 
 /* ── 4. Healing consumables (Elixir of Life + Branch 2) ─────────────────── */
 
+/**
+ * Scale one prepared healing consumable (Elixir of Life Branch 1, else Branch 2 by item level) when
+ * its holder is on the Trueworld ruler (`onTrueworldRuler`). Derived only: PF2e prepares every item
+ * from a fresh copy of `_source`, which is never touched, so moving the item copies the printed
+ * numbers and the new holder scales them exactly once.
+ */
 export function applyHealingConsumable(item) {
-  if (!item || !isPc(item.actor)) return null;
+  if (!item || !onTrueworldRuler(item.actor ?? null)) return null;
   const dmg = item.system?.damage;
   if (!dmg || dmg.kind !== "healing" || !dmg.formula) return null;
   const res = P.healingItemFormula({
