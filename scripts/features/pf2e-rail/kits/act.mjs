@@ -218,7 +218,10 @@ async function takeAim(host, actor, k, event, ctx, deny) {
   const targets = [...(game.user.targets ?? [])].filter((tk) => tk.actor && tk.actor !== actor);
   if (targets.length !== 1) { ui.notifications?.info(t("GLRAIL.kit.chamber.needTarget")); return deny(); }
   const tk = targets[0];
-  const hold = { stage: "present", name: host.nameOf(tk), img: tk.document?.texture?.src ?? tk.actor?.img ?? null, fresh: true };
+  /* the mark as this viewer may see it (host.markOf, the target plate's
+     rule): a token the GM hid is a faceless card */
+  const seen = host.markOf?.(tk.document?.uuid) ?? null;
+  const hold = { stage: "present", name: seen?.name ?? "", img: seen?.img ?? null, fresh: true };
   host.aimHold = hold;
   host.render();
   hold.fresh = false;
@@ -289,14 +292,16 @@ export function playLoose(host) {
 /* ── the deed's hero beat (kits/deed.mjs) ───────────────────────── */
 
 /** One Shot, One Kill spent by `message` (the hit's damage): the kill card
- *  over `host`'s gauge, on the face the hit landed on (else the mark), the
+ *  over `host`'s gauge, on the face the hit landed on as this viewer may
+ *  see it (faceless when it is hidden from them; the mark only when the hit
+ *  names no creature, never in place of a hidden one), the
  *  shot crossing it on DEED_HERO.shot so it lands on `impact`; its sounds on
  *  its steps, the rail's redraw held while it plays (`host.heroUntil`) so
  *  the toggle going off cannot take it down mid-beat, then drawn. */
 export function playDeedHero(host, kit, message = null) {
   if (kit?.id !== "chamber" || !kit.deed) return 0;
-  const at = deedTarget(message), seen = at ? host.markOf?.(at) : null;
-  const face = seen ?? (kit.aim?.on ? kit.aim.at : null) ?? null;
+  const at = deedTarget(message);
+  const face = (at ? host.markOf?.(at) : kit.aim?.on ? kit.aim.at : null) ?? null;
   const hero = D.deedHero(host.root, KILLCARD({ label: kit.deed.label, name: face?.name ?? "", img: face?.img ?? null, dmg: deedDamage(message), prec: deedPrecision(message) }, kit.tone, t));
   if (!hero) return 0;
   const { card, ms } = hero;
@@ -377,24 +382,28 @@ export function stunThreat(host, first, second) {
 }
 
 /** Is `message` the Fortitude save against Stunning Blows that `watch`
- *  waits for? A saving throw PF2e rolled from the note on the monk's damage
- *  card (the inline check: its origin is the monk, its DC his class DC, its
- *  roll options the note's incapacitation), by the creature the Flurry
- *  struck, while the watch lasts. Pure. */
+ *  waits for? A saving throw PF2e rolled from the stock note on the monk's
+ *  damage card (`@Check[fortitude|against:monk|traits:incapacitation|…]`:
+ *  its origin is the monk, its DC's slug the note's `monk`, its roll
+ *  options the note's incapacitation), by the creature the Flurry struck,
+ *  while the watch lasts. Pure. */
 export function isStunSave(watch, message, now = Date.now()) {
   const ctx = message?.flags?.pf2e?.context;
   if (!watch || ctx?.type !== "saving-throw" || now - watch.at > watch.ttl) return false;
   if ((ctx.origin?.actor ?? null) !== watch.actor) return false;
   const fort = list(ctx.domains).includes("fortitude") || ctx.statistic === "fortitude";
-  const dc = ctx.dc ?? {};
-  const classDc = ["monk", "class", "class-dc"].includes(dc.slug) || (watch.dc != null && Number(dc.value) === watch.dc);
+  /* the note's identity: PF2e's inline check hands `against:monk` to the save
+     as its DC's slug (context.dc.slug). A DC that only equals his class DC
+     in number is another save (a critical specialization's is `class`) */
+  const noteDc = ctx.dc?.slug === "monk";
   /* the note's check is `traits:incapacitation`, which PF2e hands a save as
-     roll options only (a save's context.traits is empty): a Fortitude save
-     against the monk's DC for anything else does not carry it */
+     roll options only (a save's context.traits is empty) */
   const stun = list(ctx.options).some((o) => o === "incapacitation" || o === "item:trait:incapacitation");
-  const who = ctx.target?.token ?? message?.speaker?.token ?? null;
-  const same = !!watch.target && !!who && String(watch.target).endsWith(String(who));
-  return fort && classDc && stun && same;
+  /* the creature struck, by full uuid (PF2e stores the save's roller as the
+     check's target): a bare token id can name a token on another scene */
+  const who = [ctx.target?.token, ctx.target?.actor].filter((u) => typeof u === "string" && u);
+  const same = !!watch.target && who.includes(watch.target);
+  return fort && noteDc && stun && same;
 }
 
 /** The save Stunning Blows waits on has come in (kits/act.mjs flurry armed

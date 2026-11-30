@@ -806,10 +806,14 @@ export class RailHost {
   get stancesOpen() { return this.open.drawer === "kit" && this.kitPanel?.panel === "stances" ? this.kitPanel : null; }
   /** A stance is presented or stamping in the drawer (kits/act.mjs). */
   get stancesBusy() { return !!this.stancesOpen?.stage; }
-  /** May this viewer see a roll's degree (the echo's rule)? */
-  /** May this viewer see the roll at all (the echo's rule). */
-  rollShown(message) { return echoVisible(message, { userId: game.user.id, stream: this.stream }); }
-  degreeShown(message) { return !this.stream && echoVisible(message, { userId: game.user.id, stream: this.stream }) && (seesTruth() || metagame("results")); }
+  /** May this viewer see the roll at all? Foundry's own answer
+   *  (`isContentVisible`): a blind roll is hidden from its non-GM author and
+   *  a whisper from those it is not sent to, while a GM sees a blind roll
+   *  Foundry shows them. Never on the stream login. */
+  rollShown(message) { return !this.stream && message?.isContentVisible === true; }
+  /** May this viewer see a roll's degree: the roll, and the truth or PF2e's
+   *  "show results". */
+  degreeShown(message) { return this.rollShown(message) && (seesTruth() || metagame("results")); }
   /** May this viewer see a check's DC (PF2e's own "show DCs", or a DC the
    *  check marks visible)? */
   dcShown(message) { return !this.stream && (seesTruth() || metagame("dcs") || !!message?.flags?.pf2e?.context?.dc?.visible); }

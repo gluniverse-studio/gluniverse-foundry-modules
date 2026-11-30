@@ -274,16 +274,17 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   /* PF2e strips a GM-only note only for a non-GM (UserVisibilityPF2e.process), so the stream login
      holds them: driven through fillSlots on a stub DOM, the GM-only note goes unless the viewer is the truth */
   const { fillSlots } = await import("../scripts/features/chat-cards/takeover.mjs");
-  const notesFor = (truth) => {
-    const items = [{ vis: "all", gone: false }, { vis: "gm", gone: false }];
+  const notesFor = (truth, { extra = [], owner = null } = {}) => {
+    const items = [{ name: "all", dataset: { visibility: "all" } }, { name: "gm", dataset: { visibility: "gm" } }, ...extra].map((x) => ({ ...x, dataset: { ...x.dataset }, gone: false }));
     const live = () => items.filter((x) => !x.gone);
-    const notes = { querySelectorAll: (sel) => (sel === '[data-visibility="gm"]' ? live().filter((x) => x.vis === "gm").map((x) => ({ remove: () => { x.gone = true; } })) : []), querySelector: (sel) => (sel === "li" ? live()[0] ?? null : null) };
+    const el = (x) => ({ dataset: x.dataset, remove: () => { x.gone = true; } });
+    const notes = { querySelectorAll: (sel) => { const v = /^\[data-visibility="(\w+)"\]$/.exec(sel)?.[1]; return v ? live().filter((x) => x.dataset.visibility === v).map(el) : []; }, querySelector: (sel) => (sel === "li" ? live()[0] ?? null : null) };
     const moved = [];
     const rules = { append: (n) => moved.push(n) };
     const li = { querySelector: (sel) => (sel === ".message-header ul.notes" ? notes : null) };
     const root = { querySelector: (sel) => (sel === '[data-glcc-slot="rules"]' ? rules : null) };
-    fillSlots(li, root, {}, { truth });
-    return { moved: moved.length, kept: live().map((x) => x.vis).join(",") };
+    fillSlots(li, root, {}, { truth, owner });
+    return { moved: moved.length, kept: live().map((x) => x.name).join(",") };
   };
   /* a check whose Degree this viewer is not shown is the one-line layout: it carries the slot too,
      or a note (Confident Finisher's half damage) stays buried in the hidden header */
@@ -292,6 +293,14 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   ok(bare.degree == null && /glcc-sec--line/.test(renderCard(bare)) && /data-glcc-slot="rules"/.test(renderCard(bare)), "a one-line check (no Degree shown, no Target Rows) still carries the notes' slot");
   eq(notesFor(false), { moved: 1, kept: "all" }, "a GM-only roll note never reaches the card of a viewer short of the truth (the stream login)");
   eq(notesFor(true), { moved: 1, kept: "all,gm" }, "the truth keeps a GM-only roll note on the card");
+  /* PF2e resolves `owner` only after the render hook (ChatMessagePF2e#renderHTML calls UserVisibilityPF2e.process
+     once super.renderHTML, which fires renderChatMessageHTML, has returned), so the card resolves it first */
+  const OWN = [{ name: "self", dataset: { visibility: "owner" } }, { name: "opp", dataset: { visibility: "owner", whose: "opposer" } }, { name: "press", dataset: { visibility: "owner", action: "x" } }];
+  eq(notesFor(false, { extra: OWN, owner: { isOwner: true, hasPlayerOwner: false, opposer: true } }), { moved: 1, kept: "all,opp,press" }, "an owner-only note of a GM's NPC never reaches the stream login's card (PF2e makes it the GM's after this hook); an opposer's note follows the target, a press its owner");
+  eq(notesFor(false, { extra: OWN, owner: { isOwner: false, hasPlayerOwner: true, opposer: false } }), { moved: 1, kept: "all,self" }, "a player-owned speaker's owner note is everyone's, as PF2e makes it; a press is its owner's alone");
+  eq(notesFor(false, { extra: OWN }), { moved: 1, kept: "all" }, "with no owner facts an owner note is the GM's: it fails closed");
+  ok(/owner: ownerOf\(message\)/.test(read("scripts/features/chat-cards/host.mjs")) && /const doc = message\.speakerActor \?\? message;/.test(read("scripts/features/chat-cards/host.mjs")), "the host hands the takeover PF2e's owner facts: the speaker's actor, else the message, and the target");
+  ok(/\.glcc-card\.glcc-pending \.glcc-rules \{ display: none; \}/.test(css), "PF2e's roll notes (which follow the outcome) are held, room and all, while the dice roll, and shown when they land, as the Degree is");
   ok(/truth: !!env\.viewer\?\.truth/.test(read("scripts/features/chat-cards/host.mjs")), "the host hands the takeover the viewer's truth");
   ok(/const rules = SLOT\("rules", "glcc-rules"\);/.test(ren) && (ren.match(/\$\{rules\}|\+ rules\b/g) ?? []).length === 4, "a check (in both its layouts), a damage and an item card each carry the notes' slot");
   ok(/li\.chat-message\.glcc-msg > \.message-header \{ display: none; \}/.test(css) && /\.glcc-rules:empty \{ display: none; \}/.test(css) && /\.glcc-rules a:is\(\.inline-check, \.inline-roll\)/.test(css), "the header stays hidden, an empty notes slot takes no room, and an inline check in a note is a press in the card's look");

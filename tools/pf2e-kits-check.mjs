@@ -709,6 +709,15 @@ await section("Aim's card and the deed: presented, locked on PF2e's answer, let 
       ok(k.aim.on && k.aim.at?.uuid === sn.mark.document.uuid && host.aimHold?.stage === "hold" && host.spent.join() === "1", "PF2e's answer settles the hold on the creature targeted, and Aim's action is spent");
     }
     {
+      /* a token the GM hid from this viewer: the press presents a faceless card, never its art */
+      const { sn, host, btn } = stand();
+      host.markOf = () => null;
+      sn.mark.document.texture = { src: "ogre.webp" };
+      const going = A.kitPress(host, "aim", btn, {});
+      ok(host.aimHold?.stage === "present" && host.aimHold.name === "" && host.aimHold.img === null, "Aim at a token hidden from this viewer presents a faceless card (host.markOf's rule), never the token's art or name");
+      await going;
+    }
+    {
       const { host, btn } = stand({}, 0);
       await A.kitPress(host, "aim", btn, {});
       ok(host.denied === 1 && !host.aimHold && !host.spent.length, "no target, or several: nothing rises, the press is denied");
@@ -722,6 +731,8 @@ await section("Aim's card and the deed: presented, locked on PF2e's answer, let 
   ok(/if \(this\.aimHold && mo\.kit\?\.length\) mo\.kit = mo\.kit\.filter\(\(b\) => b !== "aim"\)/.test(host), "a diff never settles the hold: only PF2e's answer to the press does");
   ok(/setTimeout\(\(\) => \{\s*if \(host\.aimHold !== hold\) return;\s*playKitSound\("hold"\);[\s\S]{0,200}host\.scope\?\.play\(host\.root, "glint"[\s\S]{0,200}\}, ms \* HOLD\.lock\);/.test(a), "the glint fires on HOLD.lock, measured on the card as it stands then, and only while that press still stands");
 
+  ok(/const at = deedTarget\(message\);\s*const face = \(at \? host\.markOf\?\.\(at\) : kit\.aim\?\.on \? kit\.aim\.at : null\) \?\? null;/.test(a),
+    "the kill card shows the creature the hit names as this viewer may see it, faceless when it is hidden from them; Aim's mark stands in only for a hit that names no creature");
   /* the deed's hero beat: the kill card (RULES §12) */
   const { DEED_HERO, deedDamage, deedTarget } = await import("../scripts/features/pf2e-rail/kits/deed.mjs");
   const { KIT_HEROES } = await import("../scripts/features/pf2e-rail/kits/moments.mjs");
@@ -835,14 +846,18 @@ await section("the monk's instrument: rail parts, press and answer, and nothing 
   ok(!(await run({ armed: false })).watch && !(await run({ outcomes: ["failure", "failure"] })).watch && !(await run({ targets: ["T1", "T2"] })).watch, "no watch when Stunning Blows is down, both Strikes miss, or they struck two creatures");
   const hidden = await run({ shown: false });
   ok(hidden.watch && hidden.waits.length === 0, "a Flurry whose degrees this viewer may not see waits for the save without lighting the chip");
-  /* the save: matched by origin and the class DC (PF2e stores the save's DC as a bare value), for the creature struck */
+  /* the save: matched by origin and the stock note's `against:monk` (PF2e stores it as the save's DC slug), for the creature struck */
   const W = { actor: "Actor.pc", target: "Scene.s.Token.T1", dc: 21, at: 1000, ttl: STUN_WATCH };
-  const SV = (o = {}) => ({ speaker: {}, flags: { pf2e: { context: { type: "saving-throw", domains: ["fortitude", "saving-throw"], origin: { actor: "Actor.pc" }, dc: { value: 21 }, target: { token: "Scene.s.Token.T1" }, options: ["incapacitation", "item:trait:incapacitation", "self:type:npc"], outcome: "failure", ...o } } } });
+  const SV = (o = {}) => ({ speaker: {}, flags: { pf2e: { context: { type: "saving-throw", domains: ["fortitude", "saving-throw"], origin: { actor: "Actor.pc" }, dc: { slug: "monk", value: 21 }, target: { token: "Scene.s.Token.T1" }, options: ["incapacitation", "item:trait:incapacitation", "self:type:npc"], outcome: "failure", ...o } } } });
   ok(A.isStunSave(W, SV(), 2000) && !A.isStunSave(W, SV({ domains: ["reflex", "saving-throw"] }), 2000) && !A.isStunSave(W, SV({ origin: { actor: "Actor.other" } }), 2000)
     && !A.isStunSave(W, SV({ dc: { value: 19 } }), 2000) && !A.isStunSave(W, SV({ target: { token: "Scene.s.Token.T9" } }), 2000) && !A.isStunSave(W, SV(), 1000 + STUN_WATCH + 1)
     && !A.isStunSave(null, SV(), 2000) && !A.isStunSave(W, { flags: { pf2e: { context: { type: "attack-roll" } } } }, 2000)
     && !A.isStunSave(W, SV({ options: ["self:type:npc"] }), 2000) && !A.isStunSave(W, SV({ target: null }), 2000) && !A.isStunSave({ ...W, target: null }, SV(), 2000),
     "the save Stunning Blows waits for is a Fortitude save from the note (incapacitation in its roll options), from the monk, against his class DC, by the creature struck, inside the watch; nothing else is (another Fortitude save against his DC, a save naming no creature)");
+  ok(!A.isStunSave(W, SV({ dc: { value: 21 } }), 2000) && !A.isStunSave(W, SV({ dc: { slug: "class", value: 21 } }), 2000)
+    && !A.isStunSave(W, { ...SV({ target: null }), speaker: { token: "T1" } }, 2000) && !A.isStunSave(W, SV({ target: { token: "Scene.other.Token.T1" } }), 2000)
+    && !A.isStunSave({ ...W, target: "T1" }, SV({ target: { token: "Scene.other.Token.T1" } }), 2000),
+    "an incapacitation Fortitude save from the monk whose DC only equals his class DC in number (no `against:monk`) is not the note's; the creature struck is matched by full token uuid, never by a token id another scene can share");
   /* what the chip says is what PF2e would show this viewer: the DC only
      where it shows DCs, the result only where it shows results, else only
      that a save was rolled */
@@ -862,8 +877,17 @@ await section("the monk's instrument: rail parts, press and answer, and nothing 
   }
   {
     const heroes = [], h = { stunWatch: { ...W, at: Date.now() }, rollShown: () => false, degreeShown: () => false, monkHero: (b) => heroes.push(b), kitStunWait: () => heroes.push("wait") };
-    ok(await A.stunSave(h, SV()) === false && !!h.stunWatch && heroes.length === 0 && /rollShown\(message\) \{ return echoVisible\(message, /.test(host),
+    ok(await A.stunSave(h, SV()) === false && !!h.stunWatch && heroes.length === 0 && /rollShown\(message\) \{ return !this\.stream && message\?\.isContentVisible === true; \}/.test(host),
       "a save this viewer may not see (blind, or a whisper not to them) says nothing, not even \"Save rolled\", and the watch keeps waiting");
+  }
+  {
+    /* Foundry decides who sees a roll (isContentVisible): a GM sees a blind save Foundry shows them, so the watch answers it there */
+    const body = /rollShown\(message\) \{ (return [^}]*) \}/.exec(host)?.[1];
+    let shows = () => null;
+    try { if (body) shows = new Function("message", body); } catch { /* not a method body: the pin below fails */ }
+    ok(shows.call({ stream: false }, { blind: true, isContentVisible: true }) === true && shows.call({ stream: false }, { blind: true, isContentVisible: false }) === false && shows.call({ stream: true }, { isContentVisible: true }) === false
+      && /degreeShown\(message\) \{ return this\.rollShown\(message\) && \(seesTruth\(\) \|\| metagame\("results"\)\); \}/.test(host),
+      "a save's visibility is Foundry's isContentVisible (a GM's blind save is heard; the stream login never), and its degree adds the truth or \"show results\" on top");
   }
   /* in an encounter the wait ends with the Flurry's turn, not after a time */
   const inFight = await run({ outcomes: ["success", "failure"], ctx: { combat: { id: "c1", round: 2, turn: 3 }, key: "c1:2:3" } });

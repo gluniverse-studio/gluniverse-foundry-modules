@@ -745,6 +745,9 @@ li.chat-message.glcc-msg[data-glrp-mode="ooc"] > .message-content {
 .glcc-card.glcc-pending > .glcc-sec { background: none; }
 .glcc-card.glcc-pending .glcc-degree::before { opacity: 1; }
 .glcc-card.glcc-pending :is(.glcc-unit, .glcc-echo, .glcc-margin, .glcc-pen, .glcc-shift, .glcc-why) { visibility: hidden; }
+/* PF2e's roll notes follow the outcome (a critical specialization comes only
+   with a critical): held, room and all, until the dice land, as the Degree is */
+.glcc-card.glcc-pending .glcc-rules { display: none; }
 .glcc-sweep {
   position: absolute; inset: 0; pointer-events: none; opacity: 0; font-style: normal;
   mask-image: linear-gradient(to bottom, transparent, black 36px, black calc(100% - 26px), transparent);
