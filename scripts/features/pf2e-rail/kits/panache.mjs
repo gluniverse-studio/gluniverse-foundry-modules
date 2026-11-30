@@ -72,12 +72,25 @@ export function panacheCues(kind) {
   return [];
 }
 
-/** Which moment a kit beat is. `cause` is the spend's (see `spendCause`). */
+/** Which moment a kit beat is. `cause` is the spend's (see `spendCause`):
+ *  a critical miss (`fumble`) lunges short like any miss. */
 export function panacheKind(beat, kit, cause = "gutter") {
   if (beat === "ignite") return kit?.brief ? "brief" : "full";
   if (beat === "stoke") return "stoke";
-  if (beat === "spend") return ["release", "lost"].includes(cause) ? cause : "gutter";
+  if (beat === "spend") return cause === "fumble" ? "lost" : ["release", "lost"].includes(cause) ? cause : "gutter";
   return null;
+}
+
+/**
+ * What a miss still deals, as the dice the ½ is of (`"3d6"`), or null: only
+ * a plain failure (`cause` "lost", never a critical failure, `fumble`) with
+ * a finisher armed in `was` (the kit before the spend) whose rules deal half
+ * Precise Strike on a miss (kits/read.mjs `half`: Confident Finisher).
+ */
+export function grazeOf(was, cause) {
+  if (cause !== "lost" || !was?.precise) return null;
+  const armed = (was.finisher?.list ?? []).find((x) => x.armed);
+  return armed?.half ? `${was.precise}d6` : null;
 }
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -148,7 +161,7 @@ export function flameFrame(kind, k) {
 /**
  * Why Panache went out, read from the finisher's own chat message, which
  * every client already holds: `release` a finisher's damage was rolled,
- * `lost` its attack missed, else `gutter` (the brief flame expired, or the
+ * `lost` its attack failed, `fumble` it critically failed, else `gutter` (the brief flame expired, or the
  * effect was removed). `messages` are the latest chat messages, newest last;
  * `actorId` the character; only a message from the last `within` ms counts.
  */
@@ -164,7 +177,8 @@ export function spendCause(messages, actorId, { now = Date.now(), within = 20000
     /* the finisher that spent it, if this viewer may not see it, says nothing */
     if (!visible(m)) return "gutter";
     if (ctx.type === "damage-roll") return "release";
-    if (ctx.type === "attack-roll" && ["failure", "criticalFailure"].includes(ctx.outcome)) return "lost";
+    if (ctx.type === "attack-roll" && ctx.outcome === "failure") return "lost";
+    if (ctx.type === "attack-roll" && ctx.outcome === "criticalFailure") return "fumble";
   }
   return "gutter";
 }

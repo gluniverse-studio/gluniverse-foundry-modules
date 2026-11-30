@@ -664,7 +664,13 @@ in lit and the finishers' count takes the light. A finisher that hits is a
 along the rail, the finisher's card is written in behind the point, the point
 strikes (a four-point star, a ring, embers thrown forward), and the 115° cut
 slices the card in two as the gauge's slab is wiped out. A miss lunges short,
-sags and drops its embers.
+sags and drops its embers; with a finisher armed that still deals half Precise
+Strike on a failure (Confident Finisher, `half` in kits/read.mjs) it leaves a
+dim ½ and its dice where the point fell short, never on a critical miss
+(`spendCause` answers `fumble` for one, and `grazeOf` decides). Both cards
+are the gauge's width, stand on it and are at most 50px tall, so the whole
+moment stays over the vitals column: never over the strikes or the turn bar
+beside it, never under the party list above it.
 
 | Moment | What starts it | Length | What plays | Sound |
 |---|---|---|---|---|
@@ -672,14 +678,14 @@ sags and drops its embers.
 | brief | `ignite`, brief | reveal, 620 ms | the same with a short flick and the short card (Ends next turn, Precise Strike); the gauge lands on its stub | `strike`, `catch-low` |
 | stoke | `stoke` (a brief flame made full) | move, 420 ms | on the gauge: the stub fills to the whole slab, the edge light runs | `stoke` |
 | release | `spend`, a finisher's damage | slow, 920 ms | the press jets and draws back; the lunge writes the finisher's card (its full name, `+Nd6 precision`); the point strikes; the cut parts the card and wipes the slab | `flare`, `finisher`, `snuff` |
-| lost | `spend`, a finisher that missed | reveal, 620 ms | the lunge falls short and sags, embers fall; the cut wipes the slab, smoke | `finisher`, `snuff` |
+| lost | `spend`, a finisher that missed | reveal, 620 ms | the lunge falls short and sags, embers fall (a dim ½ for Confident Finisher on a failure); the cut wipes the slab, smoke | `finisher`, `snuff` |
 | gutter | `spend`, anything else | move, 420 ms | on the gauge: the stub drains back, smoke | `gutter` |
 
 The timing is one table (`PANACHE_BEATS`): `kits/flame.mjs` writes it on the
 gauge and the card as `--gph-p<step>` with the moment as `data-pan`, the
 shader is driven from `flameFrame`, and `kitCues` times the sounds from the
 same rows. The one effect is a WebGL2 canvas over the gauge and the card's
-box (600 × 130), drawn only during a moment. It is registered with
+box (286 × 130, the vitals column), drawn only during a moment. It is registered with
 `Surfaces`, claims motion only while it draws, and is shed through
 `SHED_ORDER`: `flame` (the card still lifts and parts with no light), then
 `hero` (the gauge plays its moment alone). Hover says the rules: the flame
@@ -693,7 +699,7 @@ character's own rail (`host.panacheFor`), never the GM's, another player's or
 the stream login's, and stands down while Critical's cut-in is up. To see it:
 `?kit=panache` (keys 1–5, A; `&play=full|brief|stoke|release|lost|gutter`,
 `&seek=`, `&noflame=1`; `&noshed=1` holds the flame and the card against the
-frame budget, which headless Chrome sheds).
+frame budget, which headless Chrome sheds). Every part's hover is Foundry's tooltip in the kits' class (`data-tooltip-class="gph-ktip"`, a line per fact): the flame's state and how it is gained, Precise Strike at the character's level, the finishers' count with each finisher, and each drawer row's whole rules with its hit and miss damage.
 
 **Panache is written by one client**, after the dice land: the first active
 player owner of the character, else the active GM (`writesFor`), and never
