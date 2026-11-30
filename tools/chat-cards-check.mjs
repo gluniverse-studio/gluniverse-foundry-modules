@@ -694,6 +694,12 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   ok(/Confident Evasion/.test(renderCard(gm)) && /raised/.test(renderCard(gm, { t: (k, d) => k === "GLCC.shift.raised" ? `raised ${d.from} to ${d.to}` : k })),
     "the save card draws the raise in words");
   eq(readCard(plain, { viewer: VIEW.gm, users }).shifts, [], "a save nothing moved draws no shift line");
+  // a GM roll whispers to every GM, the stream login too
+  const gmRoll = { ...save, whisper: [VIEW.gm.id, VIEW.stream.id] };
+  const gmUsers = { ...users, [VIEW.gm.id]: { name: "GM", isGM: true }, [VIEW.stream.id]: { name: "Stream", isGM: true } };
+  eq([readCard(gmRoll, { viewer: VIEW.stream, users: gmUsers }).privacy.gmOnly, readCard(gmRoll, { viewer: VIEW.stream, users: gmUsers }).shifts],
+    [true, []], "a GM roll's own card tells the stream login nothing of what moved it");
+  eq(readCard(gmRoll, { viewer: VIEW.gm, users: gmUsers }).shifts.length, 1, "the truth still reads it on a GM roll");
   eq(readCard(save, { viewer: VIEW.playerNoResults, users }).shifts, [], "no shift line where the Degree is not shown (a player without \"show results\")");
   eq(degreeSteps({ outcome: "criticalSuccess", unadjusted: "success", total: 21, natural: 20, dc: 25, naturalShown: true, label: "Evasion" }).map((x) => [x.cause, x.from, x.to]),
     [["natural", "failure", "success"], ["adjust", "success", "criticalSuccess"]], "a natural 20 and Evasion are two steps, in PF2e's order");
@@ -706,11 +712,11 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   ok(/const open = !!msg && \(viewer\.truth \|\| \(!msg\.blind\s*&& \(!whisper\.length \|\| msg\.author\?\.id === viewer\.id \|\| \(!asGM && whisper\.includes\(viewer\.id\)\)\)\)\);/.test(read("scripts/features/chat-cards/env.mjs"))
     && /row\.save = open \? \{ \.\.\.saveFacts\(msg\)/.test(read("scripts/features/chat-cards/env.mjs")),
     "a row tells what moved a save only from a save the viewer may read: never a blind one, and a GM roll (whispered to every GM, the stream login too) only to the truth");
-  // a Mythic Point reroll substitutes a fixed 10 for the d20: PF2e's naturalResult is that number
-  const mythic = readCheck(JSON.stringify({ class: "CheckRoll", total: 28, terms: [{ class: "NumericTerm", number: 10 }, { class: "OperatorTerm", operator: "+" }, { class: "NumericTerm", number: 18 }], options: { degreeOfSuccess: 3 } }));
-  eq([mythic.natural, mythic.face], [null, 10], "a check with no dice shows no die, and its first number is PF2e's natural for the Degree's working");
-  eq(degreeSteps({ outcome: "criticalSuccess", unadjusted: "failure", total: 28, natural: mythic.natural, face: mythic.face, dc: 25, adjusted: true, label: "Evasion" }).map((x) => [x.from, x.to]),
-    [["success", "criticalSuccess"]], "a Mythic reroll's Degree before its adjustment is worked out from its fixed 10, never the first roll's stored one");
+  // a fixed-value check (Assurance's 10 + proficiency) has no d20: PF2e's naturalResult is its first number
+  const fixed = readCheck(JSON.stringify({ class: "CheckRoll", total: 28, terms: [{ class: "NumericTerm", number: 10 }, { class: "OperatorTerm", operator: "+" }, { class: "NumericTerm", number: 18 }], options: { degreeOfSuccess: 3 } }));
+  eq([fixed.natural, fixed.face], [null, 10], "a check with no dice shows no die, and its first number is PF2e's natural for the Degree's working");
+  eq(degreeSteps({ outcome: "criticalSuccess", unadjusted: "failure", total: 28, natural: fixed.natural, face: fixed.face, dc: 25, adjusted: true, label: "Evasion" }).map((x) => [x.from, x.to]),
+    [["success", "criticalSuccess"]], "a fixed-value check's Degree before its adjustment is worked out from its fixed 10, never a stored one");
   eq(readCheck(save.rolls[0]).face, readCheck(save.rolls[0]).natural, "a d20 check's face is its natural");
   // the row on the damage card: the Degree it was, struck, the cause on hover
   const facts = saveFacts(save);

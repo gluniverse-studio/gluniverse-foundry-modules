@@ -34,11 +34,13 @@ quietly at the end of the stamp's line and open the modifiers behind them. When 
 Degree past the total against the DC, a line per step says what and from what, in PF2e's order: a
 natural ("Natural 20 · raised Hit to Critical Hit") and then PF2e's degree adjustment, an ability
 such as Evasion or Juggernaut, or incapacitation ("Confident Evasion · raised Success to Critical
-Success"). PF2e names the adjustment only in its result line's tooltip (`resultAdjustment` in
-`rolls.mjs`) and stores `unadjustedOutcome` beside the outcome; `degreeSteps` in `read.mjs` is the
-one reading of both. The lines follow the Degree's visibility, and a natural's needs the natural
-shown. A row tells what moved a save only from a save its viewer may read (public, their own, or
-whispered to them as a player): a GM roll whispers to every GM, the stream login too.
+Success"). PF2e names the adjustment it applied only in its result line's tooltip
+(`resultAdjustment` in `rolls.mjs`; `context.dosAdjustments` lists every candidate) and stores
+`unadjustedOutcome` beside the outcome; `degreeSteps` in `read.mjs` is the one reading of both. The
+lines follow the Degree's visibility, and a natural's needs the natural shown. A GM roll whispers to
+every GM, the stream login too, so on a GM-only card only the truth reads them, and a row tells what
+moved a save only from a save its viewer may read (public, their own, or whispered to them as a
+player).
 
 **Identity.** The speaker's eye band (the Cutline's framing) and a disposition medallion (friendly
 star, hostile chevron, neutral diamond, boss crown, secret `?`); the item, spell or feat's own art
@@ -238,7 +240,7 @@ press, on the log as it is then.
 - **A reroll's stale `unadjustedOutcome`.** PF2e's reroll rewrites the outcome and the result line and
   keeps the first roll's `unadjustedOutcome`. The result line says whether there was an adjustment;
   when it says so, the Degree before it is worked out as PF2e does, from PF2e's natural (the d20, or
-  a Mythic Point's fixed 10: `readCheck`'s `face`), the total and the DC.
+  a fixed-value check's number, such as Assurance's 10: `readCheck`'s `face`), the total and the DC.
 - **A press with no handler** does nothing. Every `data-glcc-action` the renderer draws has a branch
   in the host's click handler; the description fold binds its own (it sits outside the card root).
   The check walks both.

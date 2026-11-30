@@ -63,7 +63,7 @@ export function readCheck(raw) {
   const rolled = d20 ? d20.results.map((r) => ({ result: r.result, kept: r.active !== false && !r.discarded })) : [];
   const natural = kept.length === 1 ? kept[0].result : null;
   // PF2e's own natural (CheckRoll#naturalResult), which its DegreeOfSuccess reads: the d20's face, or
-  // for a check with no dice at all (a Mythic Point's fixed 10) its first number. Only the Degree's
+  // for a check with no dice at all (a fixed-value check such as Assurance) its first number. Only the Degree's
   // working reads it (read.mjs degreeSteps); a deterministic check shows no die.
   const deterministic = !JSON.stringify(roll.terms ?? []).includes('"faces"');
   const face = deterministic ? Number((roll.terms ?? []).find((t) => t?.class === "NumericTerm")?.number ?? NaN) : natural;

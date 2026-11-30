@@ -145,7 +145,7 @@ function rollLine(check, viewer) {
 export function degreeSteps({ outcome, unadjusted = null, total = null, natural = null, face = natural, dc = null, adjusted = null, label = null, naturalShown = false } = {}) {
   if (!outcome || !DEGREES[outcome]) return [];
   const known = Number.isFinite(total) && Number.isFinite(dc);
-  // `face` is PF2e's naturalResult (rolls.mjs readCheck): a Mythic Point's fixed 10 has no d20
+  // `face` is PF2e's naturalResult (rolls.mjs readCheck): a fixed-value check (Assurance) has no d20
   const worked = known && Number.isInteger(face) ? DEGREE_ORDER[3 - degreeOf(total, dc, face)] : null;
   const stored = unadjusted && DEGREES[unadjusted] ? unadjusted : outcome;
   const pre = adjusted === false ? outcome : adjusted === true ? (worked ?? stored) : stored;
@@ -385,8 +385,9 @@ export function readCard(message, env = {}) {
     card.dc = dc;
     card.map = mapOf(context);
     // What moved the Degree, beside the Degree only: a natural's step needs the natural shown, and
-    // PF2e's adjustment (Evasion, Juggernaut, incapacitation) is read off what it stored.
-    card.shifts = card.degree ? degreeSteps({
+    // PF2e's adjustment (Evasion, Juggernaut, incapacitation) is read off what it stored. A GM roll
+    // reaches every GM, the stream login too: on a GM-only card only the truth reads what moved it.
+    card.shifts = card.degree && (viewer.truth || !privacy.gmOnly) ? degreeSteps({
       outcome: key,
       unadjusted: DEGREES[context?.unadjustedOutcome] ? context.unadjustedOutcome : null,
       total: check?.total,
