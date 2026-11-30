@@ -61,57 +61,116 @@ const tog = (g, on, sub = "") => `tog:${g}:${on ? 1 : 0}${sub ? `:${sub}` : ""}`
 /* ── the chamber ──────────────────────────────────────────────────
    The slot is the gauge's heart: the round sitting in it, named, or a
    hollow slot that says Empty in the kit's tone (the one word to act on).
-   Aim is a lens beside it; the deed a chip; Reload carries its cost. */
+   Aim is a lens beside it; the deed a chip; Reload carries its cost. Each
+   part names the hover card it opens (`data-kpk`, KPEEKS): the card says
+   everything a tooltip would, so these carry no `title`. */
 const CHAMBER = (k, t) => {
   const full = !!k.loaded && k.remaining > 0;
-  const reserve = k.reserve?.reduce((n, r) => n + (r.qty > 0 ? r.qty : 0), 0) ?? 0;
   return `
-  ${k.aim ? press("aim", LENS(k.aim), { on: k.aim.on, cls: `is-lens is-aim${k.aim.loosed ? " is-loosed" : ""}`, title: aimTitle(k.aim, t), label: t("GLRAIL.kit.chamber.aim"), cost: k.aim.on ? null : k.aim.cost, t }) : ""}
-  <button type="button" class="gph-kslot${full ? " is-full" : " is-empty"}" data-kit="open:ammo" title="${attr(t("GLRAIL.kit.chamber.slotTitle", { weapon: k.weapon }))}" aria-label="${attr(full ? t("GLRAIL.kit.chamber.loadedSaid", { ammo: k.loaded.name, n: k.remaining, max: k.capacity }) : t("GLRAIL.kit.chamber.emptySaid"))}">
+  ${k.aim ? press("aim", LENS(k.aim), { on: k.aim.on, cls: `is-lens is-aim${k.aim.loosed ? " is-loosed" : ""}`, label: aimSaid(k.aim, t), cost: k.aim.on ? null : k.aim.cost, t }).replace("<button ", '<button data-kpk="aim" ') : ""}
+  <button type="button" class="gph-kslot${full ? " is-full" : " is-empty"}" data-kit="open:ammo" data-kpk="breech" aria-label="${attr(full ? t("GLRAIL.kit.chamber.loadedSaid", { ammo: k.loaded.name, n: k.remaining, max: k.capacity }) : t("GLRAIL.kit.chamber.emptySaid"))}">
     <span class="gph-kround" aria-hidden="true">${full && k.loaded.img ? `<img src="${attr(k.loaded.img)}" alt="">` : KICON.round}</span>
     <b>${esc(full ? k.loaded.short : t("GLRAIL.kit.chamber.empty"))}</b>
     ${k.capacity > 1 ? `<em>${k.remaining}/${k.capacity}</em>` : ""}
   </button>
-  ${press("open:ammo", KICON.reload, { cls: `is-lens is-reload${full ? "" : " is-due"}`, title: t("GLRAIL.kit.chamber.reloadTitle", { n: reserve }), label: t("GLRAIL.kit.chamber.reload"), cost: k.reload, t })}
-  ${k.deed ? press(tog(k.deed.id, !k.deed.on), DEED, { on: k.deed.on, cls: "is-lens is-deed", title: t(k.deed.on ? "GLRAIL.kit.chamber.deedArmed" : "GLRAIL.kit.chamber.deedIdle", { name: k.deed.label }), label: k.deed.label }) : ""}`;
+  ${press("open:ammo", KICON.reload, { cls: `is-lens is-reload${full ? "" : " is-due"}`, label: t("GLRAIL.kit.chamber.reload"), cost: k.reload, t }).replace("<button ", '<button data-kpk="breech" ')}
+  ${k.deed ? press(tog(k.deed.id, !k.deed.on), DEED, { on: k.deed.on, cls: "is-lens is-deed", label: t(k.deed.on ? "GLRAIL.kit.chamber.deedArmed" : "GLRAIL.kit.chamber.deedIdle", { name: k.deed.label }) }).replace("<button ", '<button data-kpk="deed" ') : ""}`;
 };
 
-/* Aim's lens: the scope mark while nothing is marked; the mark's own face
-   while Aim stands, held in four corner ticks in the tone (the breath held),
-   which the shot lets go (`is-loosed`: the ticks are gone, the face dims). */
-const LENS = (aim) => (aim.on ? `<span class="gph-kmark">${aim.at?.img ? `<img src="${attr(aim.at.img)}" alt="">` : KICON.scope}</span><i class="gph-kticks" aria-hidden="true"></i>` : KICON.scope);
-const aimTitle = (aim, t) => (!aim.on ? t("GLRAIL.kit.chamber.aim")
+/* Aim's lens: the scope mark; while Aim stands it is held in four corner
+   ticks in the tone (the breath held), which the shot lets go (`is-loosed`).
+   The mark's face is the card's (MARKCARD), not the lens's. */
+const LENS = (aim) => `<span class="gph-kmark">${KICON.scope}</span>${aim.on ? '<i class="gph-kticks" aria-hidden="true"></i>' : ""}`;
+const aimSaid = (aim, t) => (!aim.on ? t("GLRAIL.kit.chamber.aim")
   : t(aim.loosed ? "GLRAIL.kit.chamber.aimLoosed" : "GLRAIL.kit.chamber.aiming", { name: aim.at?.name || t("GLRAIL.kit.chamber.theMark") }));
 /* One Shot, One Kill: one slab, the first shot, topped on the cut. Armed it
    is struck in the tone; spent or put away it is a hollow outline. */
 const DEED = I('<path class="gph-kd-top" d="M5 5.6 11 2.6v4.5L5 9.9z"/><path class="gph-kd-bot" d="M5 9.9l6-2.8V14H5z"/><path class="gph-kd-cut" d="M3.2 10.8 12.8 6.2"/>', "gph-ic gph-kdeed");
 
-/* ── the deed's hero beat (kits/deed.mjs) ────────────────────────
-   For one splash length over the gauge: a band of ink cut on the 115° cut
-   with the deed's first line on it, the deed's slab at many times its size
-   (the same two pieces as the press's glyph, so the press is what it folds
-   back into), the hairline that slices it, the shards and a ring that go out
-   from the cut, and the second line stamped on a paper tag. Nothing to press. */
-export const DEEDHERO = ([first, second], tone) => `
-<div class="gph-kherow" data-tone="${attr(tone)}" aria-hidden="true"><div class="gph-khero" data-hero="kill">
-  <i class="gph-kh-band"></i><b class="gph-kh-l1">${esc(first)}</b>
-  <span class="gph-kh-slab"><i class="gph-kh-top"></i><i class="gph-kh-bot"></i></span>
-  <i class="gph-kh-slash"></i><i class="gph-kh-ring"></i>
-  ${[0, 1, 2, 3, 4, 5].map((i) => `<i class="gph-kh-shard" style="--i:${i}"></i>`).join("")}
-  ${second ? `<b class="gph-kh-l2">${esc(second)}</b>` : ""}
+/* The reticle: four corners in the tone, and the hairlines through its
+   centre. One element each, so the stylesheet moves them as one. */
+const RETICLE = (p) => `<i class="${p}-x" aria-hidden="true"></i><i class="${p}-ret" aria-hidden="true"></i>`;
+const FACE = (img) => (img ? `<img src="${attr(img)}" alt="">` : KICON.scope);
+
+/* ── Aim's mark card (kits/hold.mjs) ─────────────────────────────
+   Hung on the gauge's top edge, as the turn bar hangs off the strikes: a
+   strip with AIM and the mark's name as this viewer may say it, and at its
+   right end the mark's face in the reticle, cut on the 115° cut. The strip
+   is the readout at rest (`on`: the AIM slab in the tone; `loosed`: the
+   shot let the breath go, hairline, the corners gone). While a press is in
+   flight the card is a scope view (`present`: the face large and soft, the
+   corners wide and drifting with the breath), and on PF2e's answer
+   (`hold`) the focus pulls, the corners lock with the glint, and the view
+   settles back down into the strip. Nothing to press: the lens is the
+   press; resting on it opens Aim's card. */
+export const MARKCARD = (h, t) => `
+<div class="gph-kmc" data-hold data-stage="${attr(h.stage)}" data-kpk="aim">
+  <span class="gph-kmc-view" aria-hidden="true"><span class="gph-kmc-face">${FACE(h.img)}</span>${RETICLE("gph-kmc")}</span>
+  <span class="gph-kmc-strip"><span class="gph-kmc-tag">${esc(t("GLRAIL.kit.chamber.aimTag"))}</span><b>${esc(h.name || t("GLRAIL.kit.chamber.theMark"))}</b><em>${esc(t("GLRAIL.kit.chamber.aimRefused"))}</em></span>
+  <i class="gph-kmc-trace" aria-hidden="true"></i>
+</div>`;
+
+/** The card the gauge carries: the press in flight, else the aim held. */
+const markOf = (k) => (k.hold ? k.hold : k.aim?.on ? { stage: k.aim.loosed ? "loosed" : "on", name: k.aim.at?.name ?? "", img: k.aim.at?.img ?? null } : null);
+
+/* ── One Shot, One Kill's hero (kits/deed.mjs) ───────────────────
+   The kill card: the mark card grown into a scope view for one splash
+   length over the gauge. The face the hit landed on in the reticle, the
+   tracer's CSS line (the scope's WebGL draws the shot where it can), and a
+   side slab on the 115° cut with the deed's glyph and name in the rail's
+   type and the damage in the rail's numerals, rolled up by the stylesheet
+   (`--gph-kdmg`). Nothing to press. */
+export const KILLCARD = ({ label, name = "", img = null, dmg = null }, tone, t) => `
+<div class="gph-kherow" data-tone="${attr(tone)}" aria-hidden="true"><div class="gph-kkc" data-hero="kill"${dmg != null ? ` style="--gph-kdmg: ${Math.max(0, Math.round(dmg))}"` : ""}>
+  <span class="gph-kkc-view"><span class="gph-kkc-face">${FACE(img)}</span>${RETICLE("gph-kkc")}</span>
+  <i class="gph-kkc-trace"></i>
+  <span class="gph-kkc-side">
+    <span class="gph-kkc-deed">${DEED}<b>${esc(label)}</b></span>
+    ${dmg != null ? `<span class="gph-kkc-n"><b></b><em>${esc(t("GLRAIL.kit.chamber.dealt"))}</em></span>` : ""}
+    ${name ? `<span class="gph-kkc-at">${esc(name)}</span>` : ""}
+  </span>
 </div></div>`;
 
-/* ── Aim's tag (kits/hold.mjs) ───────────────────────────────────
-   A tag hung on the gauge's top edge over the lens: AIM and the mark's name
-   as this viewer may say it. A tone slab while the aim is held; hairline
-   while a press waits on PF2e (`present`), and again once the shot has let
-   the breath go (`loosed`). `hold` is the slab wiping in on PF2e's answer.
-   Nothing to press: the lens is the press. */
-export const AIMTAG = (h, t) => `
-<div class="gph-kmtag" data-hold data-stage="${attr(h.stage)}" aria-hidden="true"><span>${esc(t("GLRAIL.kit.chamber.aimTag"))}</span><b>${esc(h.name || t("GLRAIL.kit.chamber.theMark"))}</b><em>${esc(t("GLRAIL.kit.chamber.aimRefused"))}</em></div>`;
+/* ── the hover cards (RULES §12: a player can play the whole character
+   from the HUD) ── one card per part, drawn beside the gauge (the gauge
+   clips to its cut) and opened by the stylesheet while the pointer rests on
+   the part that names it (`data-kpk`): what it is, its numbers, its rules
+   text as the item states it (kits/read.mjs ruleOf), and what a press does
+   and costs. Plain text, escaped. */
+const KPEEK = (id, { name, cost = null, tag = null, on = false, lines = [], rule = "", press: p = "" }, t) => `
+<div class="gph-kpk" data-for="${attr(id)}">
+  <header><b>${esc(name)}</b>${cost != null ? `<span class="gph-kc">${glyph(cost, t)}</span>` : ""}${tag ? `<em${on ? ' class="on"' : ""}>${esc(tag)}</em>` : ""}</header>
+  ${lines.length ? `<dl>${lines.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl>` : ""}
+  ${rule ? `<p>${esc(rule)}</p>` : ""}
+  ${p ? `<footer><span>${esc(t("GLRAIL.kit.chamber.pkPress"))}</span>${esc(p)}</footer>` : ""}
+</div>`;
 
-/** The tag the gauge carries: the press in flight, else the aim held. */
-const aimTagOf = (k) => (k.hold ? k.hold : k.aim?.on ? { stage: k.aim.loosed ? "loosed" : "on", name: k.aim.at?.name ?? "" } : null);
+const CHAMBER_PEEKS = (k, t) => {
+  const full = !!k.loaded && k.remaining > 0, a = k.aim, d = k.deed;
+  const reserve = k.reserve?.reduce((n, r) => n + (r.qty > 0 ? r.qty : 0), 0) ?? 0;
+  const mark = a?.at?.name || t("GLRAIL.kit.chamber.theMark");
+  return [
+    a ? KPEEK("aim", {
+      name: t("GLRAIL.kit.chamber.aim"), cost: a.cost, on: a.on, tag: t(a.on ? (a.loosed ? "GLRAIL.kit.chamber.pkLet" : "GLRAIL.kit.chamber.pkHeld") : "GLRAIL.kit.chamber.pkNone"),
+      lines: a.on ? [[t("GLRAIL.kit.chamber.pkMark"), mark], [t("GLRAIL.kit.chamber.pkLasts"), t("GLRAIL.kit.chamber.pkNextTurn")],
+        [t("GLRAIL.kit.chamber.pkBreath"), t(a.loosed ? "GLRAIL.kit.chamber.pkBreathLet" : "GLRAIL.kit.chamber.pkBreathHeld")],
+        ...(a.mark ? [[t("GLRAIL.kit.chamber.pkFirst"), t(a.mark.on ? "GLRAIL.kit.chamber.pkReady" : "GLRAIL.kit.chamber.pkSpent")]] : [])] : [],
+      rule: a.rule ?? "", press: t(a.on ? "GLRAIL.kit.chamber.pkAimAgain" : "GLRAIL.kit.chamber.pkAimPress", { n: a.cost }),
+    }, t) : "",
+    KPEEK("breech", {
+      name: k.weapon, cost: k.reload, tag: full ? t("GLRAIL.kit.chamber.loaded") : t("GLRAIL.kit.chamber.empty"), on: full,
+      lines: [[t("GLRAIL.kit.chamber.inSlot"), full ? `${k.loaded.name}${k.capacity > 1 ? ` ${k.remaining}/${k.capacity}` : ""}` : t("GLRAIL.kit.chamber.empty")],
+        [t("GLRAIL.kit.chamber.pkReserve"), t("GLRAIL.kit.chamber.pkRounds", { n: reserve })], [t("GLRAIL.kit.chamber.reload"), t("GLRAIL.kit.chamber.pkActions", { n: k.reload })]],
+      press: t("GLRAIL.kit.chamber.pkBreechPress"),
+    }, t),
+    d ? KPEEK("deed", {
+      name: d.label, on: d.on, tag: t(d.on ? "GLRAIL.kit.chamber.pkArmed" : "GLRAIL.kit.chamber.pkIdle"),
+      lines: [[t("GLRAIL.kit.chamber.pkSpentBy"), t("GLRAIL.kit.chamber.pkSpentHow")], ...(d.from && d.from !== d.label ? [[t("GLRAIL.kit.chamber.pkFrom"), d.from]] : [])],
+      rule: d.rule ?? "", press: t(d.on ? "GLRAIL.kit.chamber.pkDeedOff" : "GLRAIL.kit.chamber.pkDeedOn"),
+    }, t) : "",
+  ].join("");
+};
+const PEEKS = { chamber: CHAMBER_PEEKS };
 
 /* ── Panache ──────────────────────────────────────────────────────
    The flame is the press that says it: lit, it burns in ember behind the
@@ -221,10 +280,10 @@ const MONK = (k, t) => `
 
 const BODY = { chamber: CHAMBER, panache: PANACHE, ikons: IKONS, quarry: QUARRY, monk: MONK };
 
-/** The gauge over the vitals, and Aim's tag on its top edge (a sibling:
- *  the gauge clips to its cut). */
+/** The gauge over the vitals, Aim's card on its top edge and the kit's
+ *  hover cards (siblings: the gauge clips to its cut). */
 export const KITBAR = (k, t) => (k && BODY[k.id] ? `
-<div class="gph-kit" data-kitbar="${attr(k.id)}" data-tone="${attr(k.tone)}" role="group" aria-label="${attr(t(`GLRAIL.kit.${k.id}.label`))}">${BODY[k.id](k, t)}</div>${k.id === "quarry" ? QHERO(k, t) : ""}${aimTagOf(k) ? `<div class="gph-kholdw" data-tone="${attr(k.tone)}">${AIMTAG(aimTagOf(k), t)}</div>` : ""}` : "");
+<div class="gph-kit" data-kitbar="${attr(k.id)}" data-tone="${attr(k.tone)}" role="group" aria-label="${attr(t(`GLRAIL.kit.${k.id}.label`))}">${BODY[k.id](k, t)}</div>${k.id === "quarry" ? QHERO(k, t) : ""}${k.id === "chamber" && markOf(k) ? `<div class="gph-kholdw" data-tone="${attr(k.tone)}">${MARKCARD(markOf(k), t)}</div>` : ""}${PEEKS[k.id] ? `<div class="gph-kpeeks" data-tone="${attr(k.tone)}" aria-hidden="true">${PEEKS[k.id](k, t)}</div>` : ""}` : "");
 
 /* ── the strike row's form cell ───────────────────────────────────
    A weapon that takes other forms carries the wheel beside its name; the

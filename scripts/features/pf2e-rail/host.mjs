@@ -42,6 +42,7 @@ import { RailLight } from "./light.mjs";
 import { PanacheFlame } from "./kits/flame.mjs";
 import { spendCause } from "./kits/panache.mjs";
 import { KitBurst } from "./kits/burst.mjs";
+import { KitScope } from "./kits/scope.mjs";
 import { momentsOf, playMoments } from "./moments.mjs";
 import { artSrc, costOf, restFrame, readGM, readPlayer, SKILLS, withSkills } from "./read.mjs";
 import { Turn, economyOf, turnKey, upNext } from "./turn.mjs";
@@ -55,7 +56,7 @@ import { mayRead as scaleMayRead, scaleFor, setting as scaleSetting } from "../p
 import { railScale, scalePeek } from "../pf2e-scale/view.mjs";
 import { SCALE_HOOK, SETTINGS as SCALE_SETTINGS } from "../pf2e-scale/const.mjs";
 import { metagame } from "../pf2e-odds/observe.mjs";
-import { kitPress, playDeedHero, playKitSound } from "./kits/act.mjs";
+import { kitPress, playDeedHero, playKitSound, playLoose } from "./kits/act.mjs";
 import { KITPANEL } from "./kits/view.mjs";
 import { MonkHero } from "./kits/monk-hero.mjs";
 import { aimed, chamberOf, formsOf } from "./kits/read.mjs";
@@ -174,6 +175,8 @@ export class RailHost {
     this.panache = new PanacheFlame();
     /* the hero beat's burst (kits/burst.mjs), one canvas per HUD */
     this.burst = new KitBurst();
+    /* the sniper's light (kits/scope.mjs): Aim's glint, the shot's tracer */
+    this.scope = new KitScope();
   }
 
   /* ── lifecycle ──────────────────────────────────────────────── */
@@ -222,6 +225,8 @@ export class RailHost {
     this.panache = new PanacheFlame();
     this.burst.dispose();
     this.burst = new KitBurst();
+    this.scope.dispose();
+    this.scope = new KitScope();
     this.el?.remove();
     this.el = null;
     this.dock(false);
@@ -501,6 +506,8 @@ export class RailHost {
       /* …and a stance presented in the drawer is stamped by PF2e's answer */
       if (this.stancesBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "stance");
       playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound, ...this.panacheFor(model) });
+      /* the shot taken while aimed: its tracer down Aim's card */
+      if (mo.kit?.includes("loose")) playLoose(this);
     }
     this.fresh = false;
   }
@@ -579,6 +586,7 @@ export class RailHost {
     this.panache.attach(root);
     this.monkHeroes?.attach(root);
     this.burst.attach(root);
+    this.scope.attach(root);
     if (arrive) { root.classList.add("is-arriving"); setTimeout(() => root.classList.remove("is-arriving"), D.token(root, "--gl-d-cinematic", 900)); }
     if (this.open.drawer && !this.fs.open) D.placeDrawer(root);
     this.drawnDrawer = D.drawerAgain(root, this.open.drawer && !this.fs.open ? `${this.open.drawer}:${this.kitPanel?.panel ?? ""}` : null, this.drawnDrawer);
@@ -779,7 +787,7 @@ export class RailHost {
     if (this.stream || !actor || this.subj?.role === "gm" || this.subj?.actor?.id !== actor.id) return;
     /* a damage roll this viewer may not see does not say it hit */
     if (message && !echoVisible(message, { userId: game.user.id, stream: this.stream })) return;
-    playDeedHero(this, this.model?.kit);
+    playDeedHero(this, this.model?.kit, message);
   }
 
   /** Aim's mark as this viewer may see it: the token's art and its name as

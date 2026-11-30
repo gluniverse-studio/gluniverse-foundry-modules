@@ -65,6 +65,21 @@ const toggleOf = (actor, option, domain = null) => {
 const toggleId = (g, option) => `${g.domain}|${option}|${g.itemId ?? ""}`;
 /* PF2e hands some labels over as i18n keys; the host's `loc` reads them. */
 let L = (x) => x;
+/** An item's rules text as plain words for a hover card (kits/view.mjs
+ *  KPEEK): tags dropped, inline links and rolls read as their labels,
+ *  cut at a sentence near `max` characters. Null where it has none. */
+export function ruleOf(item, max = 320) {
+  const html = item?.system?.description?.value ?? "";
+  if (typeof html !== "string" || !html.trim()) return null;
+  let s = html.replace(/<\/(p|li|h\d)>/gi, " ").replace(/<br\s*\/?>/gi, " ").replace(/<[^>]*>/g, "")
+    .replace(/@\w+\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@\w+\[[^\]]*\]/g, "")
+    .replace(/\[\[[^\]]*\]\]\{([^}]*)\}/g, "$1").replace(/\[\[\/\w+\s+([^\]]*)\]\]/g, "$1")
+    .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ").trim();
+  if (!s) return null;
+  if (s.length > max) { const cut = s.lastIndexOf(". ", max); s = cut > max * 0.5 ? s.slice(0, cut + 1) : `${s.slice(0, max).replace(/\s+\S*$/, "")}…`; }
+  return s;
+}
 const word = (x) => (typeof x === "string" && /^[A-Z][A-Za-z0-9]*\.[A-Za-z0-9.]+$/.test(x) ? L(x) : x);
 export const costOf = (item) => {
   const type = item?.system?.actionType?.value;
@@ -221,12 +236,15 @@ function chamber(actor, at = null) {
     const fx = effectFrom(actor, aim);
     const tm = list(fx?.system?.rules).find((r) => r?.key === "TokenMark" && (r.slug === "aim" || !r.slug));
     m.aim = {
-      id: aim.id, cost: costOf(aim) ?? 1, on: !!fx, ...(fx ? { effect: fx.id, ...(tm?.uuid ? { at: { uuid: tm.uuid } } : {}) } : {}),
+      id: aim.id, cost: costOf(aim) ?? 1, on: !!fx, ...(ruleOf(aim) ? { rule: ruleOf(aim) } : {}), ...(fx ? { effect: fx.id, ...(tm?.uuid ? { at: { uuid: tm.uuid } } : {}) } : {}),
       ...(first ? { mark: { id: toggleId(first, "sniper-first-mark-strike"), on: !!first.checked && first.enabled !== false } } : {}),
     };
   }
   const deed = toggleOf(actor, "one-shot-one-kill");
-  if (deed && !deed.alwaysActive) m.deed = { id: toggleId(deed, "one-shot-one-kill"), label: word(deed.label) ?? "One Shot, One Kill", on: !!deed.checked };
+  if (deed && !deed.alwaysActive) {
+    const feat = deed.itemId ? actor.items?.get?.(deed.itemId) : null;
+    m.deed = { id: toggleId(deed, "one-shot-one-kill"), label: word(deed.label) ?? "One Shot, One Kill", on: !!deed.checked, ...(ruleOf(feat) ? { rule: ruleOf(feat), from: feat.name } : {}) };
+  }
   return m;
 }
 

@@ -183,12 +183,13 @@ import * as D from '/scripts/features/pf2e-rail/drive.mjs';
 import * as S from '/scripts/features/pf2e-rail/shape.mjs';
 import { RailLight } from '/scripts/features/pf2e-rail/light.mjs';
 import { KitBurst } from '/scripts/features/pf2e-rail/kits/burst.mjs';
+import { KitScope } from '/scripts/features/pf2e-rail/kits/scope.mjs';
 import { momentsOf, playMoments } from '/scripts/features/pf2e-rail/moments.mjs';
 import { TIMING } from '/scripts/features/pf2e-rail/const.mjs';
 import * as K from '/scripts/features/pf2e-rail/skill-actions.mjs';
 import * as G from '/scripts/core/pf2e-degree.mjs';
 import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER, KIT_SLAYER, KIT_SWASH, KIT_MONK, KIT_REAPER } from '/tools/pf2e-rail-fixtures.mjs';
-import { kitPress, playDeedHero, playKitSound } from '/scripts/features/pf2e-rail/kits/act.mjs';
+import { kitPress, playDeedHero, playKitSound, playLoose } from '/scripts/features/pf2e-rail/kits/act.mjs';
 import { aimed, deedSpends, kitOf, formsOf } from '/scripts/features/pf2e-rail/kits/read.mjs';
 import { PanacheFlame } from '/scripts/features/pf2e-rail/kits/flame.mjs';
 import { spendCause } from '/scripts/features/pf2e-rail/kits/panache.mjs';
@@ -360,10 +361,13 @@ try {
     if (!sniper?.fire()) return;
     const ctx = { type: 'damage-roll', domains: ['strike-damage'], options: sniper.deed.checked ? ['one-shot-one-kill'] : [] };
     /* as the watcher: once the dice land the owner's rail plays the hero, and the writer turns PF2e's toggle off */
-    if (deedSpends(ctx) && q.get('miss') !== '1') setTimeout(() => { playDeedHero(KH, model.kit); sniper.actor.toggleRollOption('strike-damage', 'one-shot-one-kill', 'deed', false); }, +(q.get('dice') ?? 900));
+    if (deedSpends(ctx) && q.get('miss') !== '1') setTimeout(() => { playDeedHero(KH, model.kit, deedMessage()); sniper.actor.toggleRollOption('strike-damage', 'one-shot-one-kill', 'deed', false); }, +(q.get('dice') ?? 900));
   }
   const light = new RailLight();
   const burst = KH.burst = new KitBurst();
+  const scope = KH.scope = new KitScope();
+  /* the hit's damage message, as PF2e posts it: its total and the token it landed on (&dmg=) */
+  const deedMessage = () => ({ rolls: [{ total: +(q.get('dmg') ?? 27) }], flags: { pf2e: { context: { type: 'damage-roll', target: { token: sniper.mark.document.uuid } } } } });
   let drawn = null;
   function render({ arrive = false } = {}) {
     host.innerHTML = V.RAIL(compose(), t);
@@ -372,6 +376,7 @@ try {
     panache.attach(root);
     KH.monkHeroes?.attach(root);
     burst.attach(root);
+    scope.attach(root);
     root.style.setProperty('--gph-gutter-r', gutter() + 'px');
     if (arrive) { root.classList.add('is-arriving'); setTimeout(() => root.classList.remove('is-arriving'), 900); }
     if (open.drawer && !fs.open) D.placeDrawer(root);
@@ -407,6 +412,7 @@ try {
     if (KH.stancesBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'stance');
     playMoments(host.firstElementChild, mo, { light, heroAt: echoed?.isConnected ? echoed : null, sound: playKitSound,
       ...(swash && next.kit?.id === 'panache' ? { panache, kit: next.kit, t, cause: () => spendCause(swash.messages, 'pc') } : {}) });
+    if (mo.kit?.includes('loose')) playLoose(KH);
   }
 
   /* ── the finder ── typing redraws the panel only, and keeps the caret */
@@ -710,8 +716,11 @@ try {
      the hero is taken away on a real-time timer and the held redraw flushed
      after it, so both are frozen and every animation is paused and seeked */
   if (sniper && q.get('heroseek') != null && model.kit?.deed) {
-    playDeedHero(KH, model.kit);
+    const heroT0 = performance.now();
+    const heroMs = playDeedHero(KH, model.kit, deedMessage());
     KH.flushHeld = () => {};
+    /* the scope's light frozen at the same moment, once it has started */
+    setTimeout(() => scope.seekAt(heroT0 + heroMs * Math.min(1, Math.max(0, +q.get('heroseek')))), heroMs + 100);
     const w = host.querySelector('.gph-kherow');
     if (w) {
       w.remove = () => {};
