@@ -143,9 +143,10 @@ export const MORPH_N = 56;
 /** How far the re-forming lags from the socket to the tip, as a share of
  *  the wave: 0 would re-form every station at once, 1 one after another. */
 export const MORPH_LAG = 0.55;
-/** The forms stage's frame, in glyph units: the haft runs off its left edge
- *  (x0), the longest head (an edge on a reach haft) ends inside x1. */
-export const STAGE = Object.freeze({ x0: -40, x1: 262, y0: 34, y1: 120 });
+/** The forms stage's frame, in glyph units: a stub of haft runs in from its
+ *  left edge (x0), the longest head (an edge on a reach haft) ends inside x1.
+ *  The stage draws it as a compact silhouette, 40px tall. */
+export const STAGE = Object.freeze({ x0: -20, x1: 262, y0: 34, y1: 120 });
 /** Where the seams cross the head, as stations (between NECK and the tip):
  *  the plates a shift unlocks, re-forms and locks again. */
 export const SEAMS = Object.freeze([NECK, 0.36, 0.52, 0.68, 0.84]);

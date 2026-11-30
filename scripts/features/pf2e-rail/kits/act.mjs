@@ -678,7 +678,12 @@ export async function kitPress(host, verb, button, event) {
   if (v === "use") {
     const item = actor.items.get(a);
     if (!item) return deny();
-    await useItem(item, event);
+    /* one of Reaper's moments at a time: a transcendence pressed again while
+       the spark is still moving or the last transcendence still plays */
+    const transcends = k?.id === "ikons" && list(item.system?.traits?.value).includes("transcendence");
+    if (transcends && (host.kitBusy || host.sparkMove || host.root?.querySelector?.('[data-kitbar="ikons"]:is([data-stage="seat"], [data-stage="transcend"])'))) return null;
+    if (transcends) host.kitBusy = true;
+    try { await useItem(item, event); } finally { if (transcends) host.kitBusy = false; }
     /* a transcendence lets the spark loose: the diamond lifts out of its
        ikon and the gauge says "Move the spark"; the next move is free */
     if (k?.id === "ikons" && list(item.system?.traits?.value).includes("transcendence") && host.sparkLoose) {

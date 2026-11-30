@@ -942,15 +942,30 @@ export function kitCard(root, model, { anchor = null, delay = 0 } = {}) {
   const slot = anchor.querySelector?.(":scope > :is(.is-transcend, .gph-kname, .gph-rkstamp)");
   if (slot) { const sl = inRoot(root, slot); g.x = sl.x - 2; }
   /* it stands on the gauge's top edge, its left on the gauge's left, slid
-     inwards when that would put its far end off the screen */
+     inwards when that would put its far end off the screen. It never lies
+     over the party's seats or the turn bar: it stands on top of the turn
+     bar where the two share a column, and steps right of a seat it would
+     touch (or, with no room for that, up over it) */
   const room = innerWidth / z - (root.getBoundingClientRect().left / z) - 12;
-  el.style.setProperty("--gph-cx", `${Math.round(Math.max(0, Math.min(g.x, room - model.width)))}px`);
-  el.style.setProperty("--gph-cy", `${Math.round(g.y + g.h)}px`);
+  let x = Math.max(0, Math.min(g.x, room - model.width)), y = g.y + g.h;
+  el.style.visibility = "hidden";
+  root.append(el);
+  const h = (el.offsetHeight || 106);
+  const across = (r) => r.x < x + model.width && r.x + r.w > x;
+  for (const tb of root.querySelectorAll("[data-turnbar]")) { const r = inRoot(root, tb); if (across(r)) y = Math.max(y, r.y + r.h); }
+  for (const seat of root.querySelectorAll(".gph-seat")) {
+    const r = inRoot(root, seat);
+    if (!(across(r) && r.y < y + h && r.y + r.h > y)) continue;
+    if (r.x + r.w + 8 + model.width <= room) x = r.x + r.w + 8;
+    else y = Math.max(y, r.y + r.h + 4);
+  }
+  el.style.visibility = "";
+  el.style.setProperty("--gph-cx", `${Math.round(x)}px`);
+  el.style.setProperty("--gph-cy", `${Math.round(y)}px`);
   el.style.setProperty("--gph-kcard", `${Math.round(ms)}ms`);
   el.style.setProperty("--gph-cwait", `${Math.round(delay)}ms`);
   for (const [k, v] of Object.entries(CARD)) if (typeof v === "number" && k !== "fallback") el.style.setProperty(`--gph-c${k}`, String(v));
   el.dataset.t0 = String(performance.now() + delay);
-  root.append(el);
   setTimeout(() => el.remove(), delay + ms * CARD.gone + 80);
   return ms;
 }
@@ -1020,12 +1035,12 @@ export function morphForms(root, to, { wait = 0, ms = 0, light = null } = {}) {
   /* the forge's light rides the front from the socket to the new tip */
   if (light) {
     const r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal, z = cssZoom(root) || 1, box = root.getBoundingClientRect();
-    const k = Math.min(r.width / vb.width, r.height / vb.height), ox = r.width - vb.width * k, oy = (r.height - vb.height * k) / 2;
+    const k = Math.min(r.width / vb.width, r.height / vb.height), ox = 0, oy = (r.height - vb.height * k) / 2; /* xMinYMid */
     const P = (gx, gy) => [(r.left + ox + (gx - vb.x) * k - box.left) / z, (box.bottom - (r.top + oy + (gy - vb.y) * k)) / z];
     const tip = Math.max(...m.b.map(([x]) => x)), neck = m.b[m.st.findIndex((st) => st.u >= NECK)]?.[0] ?? 14;
     const tone = getComputedStyle(panel).getPropertyValue("--gph-kt") || "#a070e0";
     const A = P(0, 66), N = P(neck, 66);
-    if (lightOver(root, light, "forge", { a: A, b: P(tip, 66), arc: N[0] - A[0], padX: 50, padY: 60, rise: 110, phases: [SHIFT.unlock, SHIFT.wave, SHIFT.formed, SHIFT.lock], ms, delay: wait, tone })) panel.dataset.gl = "";
+    if (lightOver(root, light, "forge", { a: A, b: P(tip, 66), arc: N[0] - A[0], padX: 26, padY: 26, rise: 44, phases: [SHIFT.unlock, SHIFT.wave, SHIFT.formed, SHIFT.lock], ms, delay: wait, tone })) panel.dataset.gl = "";
   }
   return true;
 }
