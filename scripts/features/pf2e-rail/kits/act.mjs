@@ -32,7 +32,7 @@ import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, deedSpends,
 import { KIT_LEVELS, KIT_SOUNDS, heroCues, kitCues } from "./moments.mjs";
 import { RELOAD } from "./breech.mjs";
 import { HOLD } from "./hold.mjs";
-import { DEED_HERO, deedDamage, deedTarget } from "./deed.mjs";
+import { DEED_HERO, deedDamage, deedPrecision, deedTarget } from "./deed.mjs";
 import { KILLCARD } from "./view.mjs";
 import { DENY, HERO, MARK, PRESENT, SCENT } from "./mark.mjs";
 import { MONK, STUN_WATCH } from "./monk.mjs";
@@ -170,6 +170,13 @@ export function seatBreech(host, p) {
      the settle is heard once the seated breech has gone down (p.landed) */
   const cue = (id) => { if (host.breechOpen === p || p.landed) playKitSound(id); };
   for (const [id, at] of kitCues("load", { long: true })) { if (wait + at * ms > 0) setTimeout(() => cue(id), wait + at * ms); else cue(id); }
+  /* the lock catches the light: the scope's glint on the round's end,
+     measured as it stands then, only while that breech is still up */
+  setTimeout(() => {
+    if (host.breechOpen !== p) return;
+    const tip = D.breechTip(host.root), panel = host.root?.querySelector?.(".gph-breech");
+    if (tip && host.scope?.play(host.root, "seat", { ...tip, tone: toneOf(panel) })) panel.dataset.gl = "";
+  }, wait + ms * RELOAD.lock);
   breechSeated(host, wait);
 }
 
@@ -288,7 +295,7 @@ export function playDeedHero(host, kit, message = null) {
   if (kit?.id !== "chamber" || !kit.deed) return 0;
   const at = deedTarget(message), seen = at ? host.markOf?.(at) : null;
   const face = seen ?? (kit.aim?.on ? kit.aim.at : null) ?? null;
-  const hero = D.deedHero(host.root, KILLCARD({ label: kit.deed.label, name: face?.name ?? "", img: face?.img ?? null, dmg: deedDamage(message) }, kit.tone, t));
+  const hero = D.deedHero(host.root, KILLCARD({ label: kit.deed.label, name: face?.name ?? "", img: face?.img ?? null, dmg: deedDamage(message), prec: deedPrecision(message) }, kit.tone, t));
   if (!hero) return 0;
   const { card, ms } = hero;
   host.heroUntil = Date.now() + ms;

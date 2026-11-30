@@ -66,8 +66,8 @@ const toggleOf = (actor, option, domain = null) => {
 const toggleId = (g, option) => `${g.domain}|${option}|${g.itemId ?? ""}`;
 /* PF2e hands some labels over as i18n keys; the host's `loc` reads them. */
 let L = (x) => x;
-/** An item's rules text as plain words for a hover card (kits/view.mjs
- *  KPEEK): tags dropped, inline links and rolls read as their labels,
+/** An item's rules text as plain words for a hover tip (kits/view.mjs
+ *  CHAMBER_TIPS): tags dropped, inline links and rolls read as their labels,
  *  cut at a sentence near `max` characters. Null where it has none. */
 export function ruleOf(item, max = 320) {
   const html = item?.system?.description?.value ?? "";

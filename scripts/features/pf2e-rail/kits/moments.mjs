@@ -10,6 +10,7 @@
  *   fire     the round is spent                    (the slot reads Empty; quiet)
  *   unload   a round is taken back out             (it is drawn from the chamber)
  *   aim      Aim is taken                          (the card locks on the mark)
+ *   unaim    Aim ends                              (the card lets go of the mark)
  *   loose    the round is fired while aimed        (the held breath is let go)
  *   deed     One Shot, One Kill is armed           (its slab is struck in)
  *   cut      the deed is spent or put away         (the slab is cut through)
@@ -45,7 +46,7 @@ import { MONK } from "./monk.mjs";
 import { SHIFT } from "./shift.mjs";
 import { SEAT } from "./spark.mjs";
 
-export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "loose", "deed", "cut", "ignite", "spend", "stoke", "spark", "morph", "mark", "unmark", "stance", "flurry", "qi", "stun"]);
+export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "unaim", "loose", "deed", "cut", "ignite", "spend", "stoke", "spark", "morph", "mark", "unmark", "stance", "flurry", "qi", "stun"]);
 /** Sounds that are a step of something rather than a beat: the breech
  *  opening, one row of the rack, a round presented (all three from a
  *  press, kits/act.mjs), the hero's slash, the reload settling; Aim's press presented
@@ -70,14 +71,14 @@ export const KIT_HEROES = Object.freeze(["kill"]);
  *  shipped low ping is gone), letting go its release; the monk's beats are
  *  the instrument's own steps (a stance the stamp, Flurry the slots arming,
  *  a landed Stunning Blows the ring, qi a bead). */
-export const KIT_ALIAS = Object.freeze({ mark: "pin", unmark: "unpin", stance: "stance-stamp", flurry: "arm", stun: "ring", qi: "bead" });
+export const KIT_ALIAS = Object.freeze({ unaim: "unpin", mark: "pin", unmark: "unpin", stance: "stance-stamp", flurry: "arm", stun: "ring", qi: "bead" });
 export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT_STEPS].map((b) => [b, `assets/pf2e-rail/kits/${KIT_ALIAS[b] ?? b}.wav`])));
 
 /** How loud a sound plays against the kits' volume (every WAV is levelled
  *  alike, so the mix is here): the snap is the loudest thing a reload does,
  *  the rest of the reload is under it, and one row of the rack is a
  *  small click. */
-export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, whoosh: 0.6, detent: 0.4, draw: 0.45, hold: 0.8, loose: 0.5, deed: 0.75, cut: 0.6, slam: 0.9, stamp: 0.85,
+export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, feed: 0.7, unload: 0.7, whoosh: 0.6, detent: 0.4, draw: 0.45, hold: 0.8, unaim: 0.45, loose: 0.5, deed: 0.75, cut: 0.6, slam: 0.9, stamp: 0.85,
   pin: 0.8, mark: 0.8, card: 0.45, unpin: 0.6, unmark: 0.6, deny: 0.5, slash: 0.6,
   strike: 0.75, catch: 0.9, "catch-low": 0.7, stoke: 0.7, flare: 0.85, snuff: 0.9, gutter: 0.6, "panache-stamp": 0.6, finisher: 0.95,
   "stance-stamp": 0.95, stance: 0.95, arm: 0.6, flurry: 0.6, knock: 0.85, "knock-2": 0.85, ring: 0.55, stun: 0.55, bead: 0.5, qi: 0.5, "strike-slash": 0.5, "flurry-hit": 0.8,
@@ -90,7 +91,7 @@ export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, fe
  * macro or another client, or the breech was put away).
  */
 export function kitCues(beat, { long = false, kind = null } = {}) {
-  if (beat === "load") return long ? [["whoosh", RELOAD.slash], ["load", RELOAD.lock], ["settle", RELOAD.land]] : [["load", 0]];
+  if (beat === "load") return long ? [["load", RELOAD.lock], ["settle", RELOAD.land]] : [["load", 0]];
   /* the card's corners lock at HOLD.lock; from the sheet, the gauge's click */
   if (beat === "aim") return long ? [["hold", HOLD.lock]] : [["aim", 0]];
   /* the deed's hero: the breath is held, the shot lands, the damage rolls up */
@@ -137,6 +138,8 @@ export function kitMoments(was, now, { wasForm = null, nowForm = null } = {}) {
          the mark stays until SF2e ends the effect (kits/hold.mjs) */
       if (b < a && now.spent && was.aim?.on && now.aim?.on && !was.aim.loosed && was.aim.effect === now.aim.effect) out.push("loose");
       if (now.aim?.on && (!was.aim?.on || (was.aim.effect && now.aim.effect && was.aim.effect !== now.aim.effect))) out.push("aim");
+      /* Aim ended: the card lets go of the mark (drive.mjs aimEnds) */
+      else if (was.aim?.on && !now.aim?.on) out.push("unaim");
       if (now.deed && was.deed) { if (now.deed.on && !was.deed.on) out.push("deed"); else if (!now.deed.on && was.deed.on) out.push("cut"); }
       break;
     }

@@ -9,6 +9,9 @@
  *          thin anamorphic streak through the reticle's centre, and a ring
  *          that CONTRACTS onto the face (the opposite of a burst: the shot
  *          is being drawn in, not let out).
+ *   seat   a round snaps home in the breech (kits/breech.mjs `lock`): the
+ *          glint's core and streak without its ring, on the round's lit
+ *          edge at its leading end: the light the lock catches.
  *   shot   the round crosses the card (the shot taken while aimed, and One
  *          Shot, One Kill's hero, kits/deed.mjs): a hairline tracer with a
  *          hot head and a cooling wake, then the impact on the face, a white
@@ -35,6 +38,8 @@ export const SCOPE_FX = Object.freeze({
   glint: Object.freeze({ ms: 320, mode: 0, travel: 0, reach: 46 }),
   shot: Object.freeze({ ms: 460, mode: 1, travel: 0.2, reach: 22 }),
   kill: Object.freeze({ ms: 560, mode: 1, travel: 0.12, reach: 52 }),
+  /* the reload's lock: the glint without its ring, on the round's lit edge */
+  seat: Object.freeze({ ms: 280, mode: 2, travel: 0, reach: 0 }),
 });
 /** Room kept around the card for the light to spill (CSS px). */
 export const SCOPE_PAD = 64;
@@ -48,7 +53,7 @@ const FRAG = `#version 300 es
 precision highp float;
 uniform float uDpr;
 uniform float uT;       // 0..1 through the effect
-uniform float uMode;    // 0 glint, 1 shot
+uniform float uMode;    // 0 glint, 1 shot, 2 the glint without its ring
 uniform float uTravel;  // the fraction the round takes to cross
 uniform float uReach;   // device px the impact throws to
 uniform vec2 uA;        // where the round leaves, device px
@@ -65,7 +70,7 @@ void main() {
   float white = 0.0, tone = 0.0;
   vec2 q = p - uB;
   float r = length(q);
-  if (uMode < 0.5) {
+  if (uMode < 0.5 || uMode > 1.5) {
     /* the glint: a white core, gone in the first third */
     white += exp(-r / (5.0 * d)) * (1.0 - smoothstep(0.0, 0.4, t)) * 1.6;
     /* the anamorphic streak: a hairline that runs out fast and thins away */
@@ -76,7 +81,7 @@ void main() {
     tone += exp(-abs(q.x) / (0.8 * d)) * exp(-abs(q.y) / (L * 0.22)) * (1.0 - smoothstep(0.08, 0.45, t)) * 0.6;
     /* the ring closes onto the face, lands, and goes */
     float k = outc(t / 0.34);
-    tone += ring(r, mix(uReach, 13.0, k) * d, mix(3.2, 0.9, k) * d) * smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(0.4, 0.75, t));
+    tone += ring(r, mix(uReach, 13.0, k) * d, mix(3.2, 0.9, k) * d) * smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(0.4, 0.75, t)) * step(uMode, 0.5);
   } else {
     float h = clamp(t / uTravel, 0.0, 1.0);
     vec2 ab = uB - uA, H = uA + ab * h;

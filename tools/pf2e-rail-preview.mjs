@@ -393,7 +393,7 @@ try {
   if (q.get('noscent') === '1') scent.failed = true;
   const scope = KH.scope = new KitScope();
   /* the hit's damage message, as PF2e posts it: its total and the token it landed on (&dmg=) */
-  const deedMessage = () => ({ rolls: [{ total: +(q.get('dmg') ?? 27) }], flags: { pf2e: { context: { type: 'damage-roll', target: { token: sniper.mark.document.uuid } } } } });
+  const deedMessage = () => ({ rolls: [{ total: +(q.get('dmg') ?? 27), formula: '{(3d8 + 1d6[precision] + 4)[piercing]}' }], flags: { pf2e: { context: { type: 'damage-roll', target: { token: sniper.mark.document.uuid } } } } });
   let drawn = null;
   function render({ arrive = false } = {}) {
     /* Reaper's card still playing is carried over, as the host does */
@@ -426,7 +426,7 @@ try {
      then whatever moved plays its moment, decided by the shipped module. */
   let echoed = null;
   function update(next, { fresh = false } = {}) {
-    const root = host.firstElementChild, was = model;
+    const root = host.firstElementChild, was = model, aimCard = root?.querySelector('.gph-kholdw') ?? null;
     if (prev && S.shapeOf(prev) === S.shapeOf(next)) {
       D.drive(root, S.liveOf(next), { raised: t('GLRAIL.shield.raised'), raise: t('GLRAIL.shield.raise') });
       if (S.tookHit(prev.vitals ?? prev.creature, next.vitals ?? next.creature)) D.flinch(root);
@@ -444,6 +444,7 @@ try {
     playMoments(host.firstElementChild, mo, { light, heroAt: echoed?.isConnected ? echoed : null, sound: playKitSound,
       ...(swash && next.kit?.id === 'panache' ? { panache, kit: next.kit, t, cause: () => spendCause(swash.messages, 'pc') } : {}) });
     if (mo.kit?.includes('loose')) playLoose(KH);
+    if (mo.kit?.includes('unaim')) D.aimEnds(host.firstElementChild, aimCard);
   }
 
   /* ── the finder ── typing redraws the panel only, and keeps the caret */

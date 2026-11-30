@@ -40,6 +40,18 @@ export function deedDamage(message) {
   return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
 }
 
+/** The deed's own share of the hit, as the dice it added: PF2e writes the
+ *  precision dice into the damage formula flavoured `[precision]` (`1d6`,
+ *  or `2d6` where they add up), the card's small note beside the total.
+ *  Null when the formula carries none. */
+export function deedPrecision(message) {
+  const f = message?.rolls?.[0]?.formula;
+  if (typeof f !== "string") return null;
+  const by = new Map();
+  for (const [, n, d] of f.matchAll(/(\d*)d(\d+)\s*\[precision\]/gi)) by.set(d, (by.get(d) ?? 0) + (Number(n) || 1));
+  return by.size ? [...by].map(([d, n]) => `${n}d${d}`).join(" + ") : null;
+}
+
 /** The token the hit landed on, from PF2e's context (its uuid), or null. */
 export function deedTarget(message) {
   const tg = message?.flags?.pf2e?.context?.target;

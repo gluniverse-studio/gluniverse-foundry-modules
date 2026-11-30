@@ -56,18 +56,20 @@ export const rackBack = (k, r) => (r?.qty ?? 0) + (r?.on && k?.loaded ? Math.max
  * The load, once PF2e has seated the round. `length` is the token one
  * length is read from; the rest are fractions of it:
  *
- *   slash  the hero beat's slash cuts in, and its whoosh with it
- *   lock   the round snaps home: the cut wipes the chamber, the tag stamps
- *          and the row's count rolls
+ *   lock   the round snaps home past its seat and settles back on it (a
+ *          detent), a light runs the chamber's lip and the scope's glint
+ *          catches the round's end; the cut wipes the chamber, the tag
+ *          stamps and the row's count rolls
  *   sink   the drawer starts back down into the gauge, on the snap's
- *          rebound: a loaded weapon is not looked at
+ *          rebound (a loaded weapon is not looked at), and the round drops
+ *          out of the chamber into the gauge's slot
  *   land   the gauge has it: the slot takes the round's name
  *
  * Before any of it, on the press, the round is only PRESENTED at the
  * chamber's mouth (the `feed` stage): nothing is seated until PF2e says so,
  * and a load PF2e refuses backs out from there.
  */
-export const RELOAD = Object.freeze({ length: "--gl-d-slow", fallback: 920, slash: 0, lock: 0.42, sink: 0.62, land: 0.9 });
+export const RELOAD = Object.freeze({ length: "--gl-d-slow", fallback: 920, lock: 0.42, sink: 0.62, land: 0.9 });
 
 /** The stages a breech is drawn in (`data-stage`); none is the open breech. */
 export const STAGES = Object.freeze(["feed", "seat"]);

@@ -465,7 +465,7 @@ under the rack, or a press on the row), and every other row is
 | open | a press on the slot or Reload | the drawer rises, the rows deal in | `breech` |
 | choose | arrows, wheel, a press on a row; Page Up / Page Down | the gate travels to the row; past seven kinds the rows slide a whole page and the page's pip lights | `detent` |
 | feed | the load press | the round lifts out of its row to the chamber's mouth, half inside the slab, and the lip lights; the row stands hollow with its count; the round it replaces slides out | `feed` |
-| seat | PF2e's change (the `load` beat) | the hero beat: with a whoosh (`RELOAD.slash`), a tone slash on the 115° cut breaks out of the drawer, the round as a big paper slab is driven home along it and slams on the lock (`RELOAD.lock`) as LOADED stamps; in the drawer the cut wipes the slab, the row's count rolls to what it now holds and the kind the chamber held rolls back up; from `sink` the slab and stamp collapse into the gauge's slot and the drawer goes down, and the slot takes the name (`land`) | `whoosh`, `load`, `settle` |
+| seat | PF2e's change (the `load` beat) | the round is driven home and runs a hair past its seat on the lock (`RELOAD.lock`), and the detent takes it back; a light runs the chamber's lip on the cut, the scope's `seat` glint catches the round's lit edge at its leading end, the cut wipes the slab and Loaded stamps in the tag column; the row's count rolls to what it now holds and the kind the chamber held rolls back up; from `sink` the drawer goes down and the round itself, at its own size, drops out of the chamber into the gauge's slot, which takes the name (`land`) | `load`, `settle` |
 | back out | PF2e refuses the attach | the round returns to its row, the chamber stamps "Won't seat" in red, the press is denied | `unload` |
 | spent | PF2e spends the round (the `fire` beat) | the gauge's shipped 3px nudge; the slot reads Empty. Nothing on the breech | `fire` (a tick) |
 | unload | the round leaves unspent (the `unload` beat) | it drops from the chamber toward the rack | `unload` |
@@ -497,15 +497,19 @@ seat) and `--gph-bmouth` (the mouth under the seat). A row's lift
 (`--gph-blift`) and the gate's place (`--gph-bat`, the one variable
 `bindBreech` writes) are both measured from the pitch, so they cannot drift.
 
-**HUD at rest, a hero beat on the answer** (the owner, 2026-11-30, RULES §11).
-Everything up to PF2e's answer is the drawer, at the rail's scale. The answer
-is the one moment the reload breaks out: `drive.mjs` `breechHero` mounts a
-layer on the rail's root (outside the drawer's clip) at the chamber's place,
-built from the rail's parts scaled up (a tone slash, speed lines, the round's
-slab at display size, the Loaded stamp), and collapses it into the gauge's
-slot, measured, between `sink` and `land`. About 830 ms at the shipped tier,
-every step a RELOAD fraction of the seat's length. It plays only on the long
-load (a press on the open breech), never for a load from elsewhere.
+**The instrument moves on the answer, never a poster** (the owner, 2026-11-30,
+RULES §12; the polish pass retired the §11 slash, speed lines and display-size
+LOADED slab). Everything is the drawer at the rail's scale: the detent on the
+lock (`gph-bdetent`), the light along the lip (`gph-blip`), the scope's glint
+without its ring (`kits/scope.mjs` `seat`, played by `kits/act.mjs`
+`seatBreech` on `RELOAD.lock`, measured by `drive.mjs` `breechTip`; the lip
+light stands in where WebGL cannot play), and from `sink` the hand-off:
+`drive.mjs` `breechHero` mounts the seated round, the chamber's own paper
+slab, on the rail's root over the seat and drops it into the gauge's slot,
+measured, as the drawer goes down; the chamber empties as it leaves
+(`--gph-ksink`). About 830 ms at the shipped tier, every step a RELOAD
+fraction, transforms and opacity only. It plays only on the long load (a
+press on the open breech), never for a load from elsewhere.
 
 **Form, not material.** The breech is drawn in the rail's inks in hard bands
 (a lit edge, the body, a shade band, as a cel is shaded), never a
@@ -531,7 +535,7 @@ rule is full names on the HUD and no ellipsis. To see it: `?kit=chamber&drawer=k
 
 **Aim and One Shot, One Kill are an instrument** (draft, 2026-11-30, reworked
 the same day under RULES §12; `kits/hold.mjs`, `kits/deed.mjs`, `kits/scope.mjs`,
-`kits/view.mjs` LENS, MARKCARD, KILLCARD, KPEEK). SF2e's Aim (`aim`, its self
+`kits/view.mjs` LENS, MARKCARD, KILLCARD, CHAMBER_TIPS). SF2e's Aim (`aim`, its self
 effect "Effect: Aim") marks one creature until the operative's next turn
 (`target:mark:aim`); the reader takes the mark from the effect's TokenMark
 (`aim.at.uuid`), and the host resolves it to the face and the name this viewer
@@ -546,23 +550,29 @@ the reticle, both ends on the 115° cut.
 |---|---|---|---|
 | present | a press on the lens, one creature targeted | the card rises into a scope view: the face large and out of focus, the reticle's corners wide and drifting with the breath, a tone line running under the strip | `draw` |
 | hold | PF2e's answer to that press (Effect: Aim is on) | over `HOLD.length` (`--gl-d-reveal`): the focus pulls (`focus`), the corners close and lock with the scope's glint, a contracting ring and an anamorphic hairline (`lock`), and the view settles back down into the strip (`settle`..`land`) | `hold` |
+| unaim | Aim ends (SF2e takes the effect off) | the card drawn before the redraw is put back for one beat (`drive.mjs` `aimEnds`): the corners spring open, the face greys, AIM drains and the strip wipes off on the cut; the lens settles. No slab | `unaim` (the unpin) |
 | refused | no target, several, or no effect | the press is denied; a card in flight shakes, says No mark, goes | `loose` |
 | loose | the round is fired while aimed (once per Aim) | the shot's tracer runs down the strip into the face (`playLoose`, impact at `LOOSE_HIT`), the face flashes, the corners spring off, the card kicks and AIM drains; the name stays, in hairline, until SF2e ends the effect | `loose` |
 | deed | One Shot, One Kill armed | its slab is struck into the press | `deed` |
-| kill (hero) | a Strike's damage that carried the deed has landed (the watcher, after the dice), on the character's own rail | the **kill card** for one splash length (`kits/deed.mjs` DEED_HERO): it wipes up out of the gauge in soft focus on the face the hit landed on (`deedTarget`, else the mark) (`rise`), the focus pulls and it goes still (`still`), the tracer leaves the side slab (`shot`) and lands (`impact`: flash, kick, sparks), the damage the message carries rolls up in the rail's numerals beside the deed's name in the rail's own type (`tally`, `deedDamage`), and the card folds into the deed's press, measured (`fold`) | `hold`, `slam`, `stamp` |
+| kill (hero) | a Strike's damage that carried the deed has landed (the watcher, after the dice), on the character's own rail | the **kill card** for one splash length (`kits/deed.mjs` DEED_HERO): it wipes up out of the gauge in soft focus on the face the hit landed on (`deedTarget`, else the mark) (`rise`), the focus pulls and it goes still (`still`), the tracer leaves the side slab (`shot`) and lands (`impact`: flash, kick, sparks), the hit's whole damage the message carries rolls up in the rail's numerals beside the deed's name in the rail's own type, the deed's own precision dice noted small under it (`tally`, `deedDamage`, `deedPrecision`), and the card folds into the deed's press, measured (`fold`) | `hold`, `slam`, `stamp` |
 | cut | the deed put away by hand | a hairline crosses it on the cut and its top slides off | `cut` |
 
 **The scope** (`kits/scope.mjs`, `KitScope`) is one WebGL2 canvas per HUD laid
 over the card for each play: `glint` and `shot`/`kill`, device-pixel hairlines,
 registered with `Surfaces`, shed on the kits' `burst` step, motion claimed only
 while it draws; where it cannot play the cards keep a CSS line (`data-gl`
-absent). **Hover cards** (`KPEEK`, `.gph-kpeeks`): the lens and the mark card,
-the slot and Reload, and the deed each open a card above the gauge after the
-rail's peek wait: what the part is, its numbers, its rules text as the item
-states it (`kits/read.mjs` `ruleOf`; the deed's from the feat that grants its
-toggle), and what a press does and costs. Those parts carry no `title`. The
-cards are pure CSS (`:has(:hover)`), so they open the same in the preview and
-in Foundry, and never while a press is in flight, a hero plays or a drawer is up.
+absent). **The hover** is Foundry's tooltip, as on every kit (`CHAMBER_TIPS`:
+`title` the host turns into `data-tooltip-text`, in `gph-ktip`): the lens and
+Aim's card at rest, the slot and Reload, and the deed each say what the part
+is, its cost and state, its numbers (mark, how long, breath, first Strike,
+round, reserve, reload cost), its rules text as the item states it
+(`kits/read.mjs` `ruleOf`; the deed's from the feat that grants its toggle),
+and what a press does. A card in flight carries no tip.
+
+Aim's card rises by its clip (`gph-mcrise`, `gph-mcopen`), never its box; the
+settle back into the strip still moves the card's height and the face's
+width, because a transform would scale the corners' hairlines and the face's
+crop, so the card is a layout root (`contain: layout`) while it does.
 
 Aim's benefit is not spent by a shot (it lasts until the next turn), so only
 the breath is: whether one was let go is the host's memory per effect
