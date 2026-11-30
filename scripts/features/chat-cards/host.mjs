@@ -24,13 +24,14 @@ import { DAMAGE_ONLY_COLORS, MATERIAL_COLORS } from "../pf2e-aoe/render/look.mjs
 import { CSS, FLAGS, ownFlag } from "./constants.mjs";
 import { readCard } from "./read.mjs";
 import { renderCard } from "./render.mjs";
-import { areaLinks, summarize, turnGroups } from "./groups.mjs";
+import { areaLinks, saveSpecOf, summarize, turnGroups } from "./groups.mjs";
 import { density, targetRowsOn } from "./settings.mjs";
-import { itemOf, rpModeFor, speakerOf, targetsFor, usersOf, viewerOf } from "./env.mjs";
+import { basicLinkIn, itemOf, rpModeFor, speakerOf, targetsFor, toolbeltFor, usersOf, viewerOf } from "./env.mjs";
 import { APPLIED_FLAG, appliedFor, applyToToken, isFoldedApply, tagApplied, undoApplied } from "./apply.mjs";
 import { mountCard } from "./takeover.mjs";
 import { mergeOffer, mergedMessageData, sourcesOf, splitData } from "./merge.mjs";
 import { viewsAsAudience } from "../roleplay-chat/identity.mjs";
+import { KNOWLEDGE_SETTING } from "../pf2e-creaturedex/store.mjs";
 
 const COLORS = Object.freeze({ ...MATERIAL_COLORS, ...DAMAGE_ONLY_COLORS });
 
@@ -141,8 +142,11 @@ function envFor(message, sums) {
     const links = areaLinks(sums);
     const castId = type === "spell-cast" ? message.id : links.of[message.id];
     const linked = castId ? links.casts[castId] : null;
-    env.targets = targetsFor(message, viewer, { linked, applied: type === "damage-roll" ? appliedFor(message.id) : {} });
-    env.basic = !!item?.basic;
+    const toolbelt = type === "damage-roll" ? toolbeltFor(message) : null;
+    env.targets = targetsFor(message, viewer, { linked, applied: type === "damage-roll" ? appliedFor(message.id) : {}, toolbelt });
+    // a spell says basic on itself; a creature's action says it on its save link, Toolbelt in its flag
+    const anchor = linked?.kind === "action" ? game.messages?.get(castId) : null;
+    env.basic = !!item?.basic || !!toolbelt?.basic || (anchor ? basicLinkIn(anchor, linked.save?.statistic) : false);
     env.saveDefense = !!item?.save;
     // A cast's rows fold to its tally once its damage is rolled: the damage card holds the rows then.
     env.tally = type === "spell-cast" && (linked?.damages?.length ?? 0) > 0;
@@ -222,7 +226,13 @@ function setError(root, text) {
  * callers read document fields (`flags.pf2e`), so a placeable here throws inside PF2e.
  */
 function rollSaves(li, tokens) {
-  const button = li?.querySelector?.('button[data-action="spell-save"], button[data-action="save"]');
+  // a spell's cast card has PF2e's save button; a creature's action has its one inline save link,
+  // whose handler (InlineRollLinks, delegated from the document) reads the same selection
+  const button = li?.querySelector?.('button[data-action="spell-save"], button[data-action="save"]')
+    ?? (() => {
+      const links = [...(li?.querySelectorAll?.('a.inline-check[data-pf2-check="fortitude"], a.inline-check[data-pf2-check="reflex"], a.inline-check[data-pf2-check="will"]') ?? [])];
+      return links.length === 1 ? links[0] : null;
+    })();
   if (!button || !tokens.length) return false;
   const user = game.user;
   const own = Object.prototype.hasOwnProperty.call(user, "getActiveTokens");
@@ -237,6 +247,61 @@ function rollSaves(li, tokens) {
     button.hidden = hidden;
   }
   return true;
+}
+
+/**
+ * With no card of its own to roll from (the action's card is not in this log), a damage card PF2e
+ * Toolbelt tracks rolls through Toolbelt's own rows, which stay in its markup though the sheet hides
+ * them, so the result lands in Toolbelt's flag where the rows read it. Toolbelt's rows carry no token
+ * id: a row is found by the name it prints, and only when exactly one row with that name offers a
+ * roll. The GM's "all" also presses Toolbelt's own NPC roll.
+ */
+function rollThroughToolbelt(message, tokens, { all = false } = {}) {
+  if (!toolbeltFor(message)) return false;
+  const li = document.querySelector(`#chat li[data-message-id="${message.id}"]`);
+  const rows = [...(li?.querySelectorAll(".pf2e-toolbelt-target-targetRows .target-row") ?? [])];
+  let pressed = false;
+  if (all) {
+    const npcs = li?.querySelector('[data-action="roll-saves"]');
+    if (npcs) { npcs.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); pressed = true; }
+  }
+  for (const tok of tokens) {
+    if (all && !tok.actor?.hasPlayerOwner && pressed) continue;
+    const named = rows.filter((r) => r.querySelector(".target-header .name")?.textContent.trim() === tok.name);
+    const press = named.length === 1 ? named[0].querySelector('[data-action="roll-save"]') : null;
+    if (!press) continue;
+    press.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    pressed = true;
+  }
+  return pressed;
+}
+
+/**
+ * The last road: no card to press and no Toolbelt row (damage from a sheet's inline `@Damage`). The
+ * origin item's own text names the save (`@Check[reflex|dc:36|basic]`, groups.mjs `saveSpecOf`),
+ * and each token rolls it through PF2e's own Statistic, with the item and its actor as the origin,
+ * which is what PF2e's inline link passes; the save carries the item as its origin, so it links.
+ */
+function rollFromItem(message, tokens) {
+  let item = null;
+  try { item = message.item ?? fromUuidSync(message.flags?.pf2e?.origin?.uuid ?? ""); } catch { item = null; }
+  const spec = item && item.type !== "spell" ? saveSpecOf(item.system?.description?.value) : null;
+  if (!spec || !Number.isFinite(spec.dc)) return false;
+  let rolled = false;
+  for (const tok of tokens) {
+    const statistic = tok.actor?.getStatistic?.(spec.statistic);
+    if (!statistic) continue;
+    const slug = item.slug ?? item.name?.slugify?.() ?? null;
+    statistic.roll({
+      dc: { value: spec.dc },
+      item,
+      origin: item.actor ?? null,
+      extraRollOptions: [...spec.options, ...(slug ? [`origin:action:slug:${slug}`] : [])],
+      skipDialog: tokens.length > 1
+    });
+    rolled = true;
+  }
+  return rolled;
 }
 
 /** The cast card a damage or save card belongs to, for rolling saves from the damage card. */
@@ -264,12 +329,12 @@ function bindActions(root, message, card) {
       case "dismiss-error": el.closest('[data-glcc-slot="error"]')?.setAttribute("hidden", ""); return;
       case "roll-save": {
         const tok = tokenFrom(key);
-        if (!tok || !rollSaves(castLi(message), [tok])) setError(root, loc("GLCC.error.noSave"));
+        if (!tok || !(rollSaves(castLi(message), [tok]) || rollThroughToolbelt(message, [tok]) || rollFromItem(message, [tok]))) setError(root, loc("GLCC.error.noSave"));
         return;
       }
       case "roll-all-saves": {
         const toks = card.targets.filter((r) => r.canRoll).map((r) => tokenFrom(r.key)).filter(Boolean);
-        if (!rollSaves(castLi(message), toks)) setError(root, loc("GLCC.error.noSave"));
+        if (!(rollSaves(castLi(message), toks) || rollThroughToolbelt(message, toks, { all: true }) || rollFromItem(message, toks))) setError(root, loc("GLCC.error.noSave"));
         return;
       }
       case "apply":
@@ -427,6 +492,15 @@ function flushRedraws() {
     if (!m || !document.querySelector(`li.chat-message[data-message-id="${id}"]`)) continue;
     try { ui.chat?.updateMessage?.(m); } catch (e) { log("Chat Cards | redraw", e); }
   }
+}
+
+/**
+ * `updateSetting`: when the Creaturedex hands the party a section, a damage card's rows may now say
+ * why a creature took what it took (env.mjs `dexDefenseKnown`): those cards are drawn again.
+ */
+export function onSettingChange(setting) {
+  if (setting?.key !== `${SUITE_ID}.${KNOWLEDGE_SETTING}`) return;
+  for (const m of visibleMessages()) if (m.flags?.pf2e?.context?.type === "damage-roll" || sourcesOf(m)) redraw(m.id);
 }
 
 /** Every message already in a log (the sidebar, a popout) drawn again: the first draw at ready. */

@@ -315,3 +315,11 @@ and markup, so it cannot drift into showing a window that does not exist. Frames
 `unseal` (a section learned while the window is open; `&seek=300` freezes the
 unseal), `complete`, `hazard`, `empty`, `narrow`, `falsify`, `draft` and `chat`
 (the notices at a real chat log's 14px). `?only=<frame>` shows one.
+
+## Read by Chat Cards
+
+A Chat Card's Target Row says why a creature took what it took (its weaknesses, resistances and
+immunities, as PF2e applied them). For a creature with no player owner that is shown to a player
+only once their party has truly learned its Defense section here: `knownSections` with Party
+Knowledge's read, never `falseSections`, since PF2e's reasons are the truth and would give a lie
+away. Chat Cards writes nothing to the dex, and it redraws its damage cards when the dex changes.

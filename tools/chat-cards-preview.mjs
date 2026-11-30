@@ -20,6 +20,9 @@
  *                         writes it into the flavor (a stand-in of its enriched markup: the
  *                         Fortitude inline check and the condition links)
  *   merged=1              Valeros's two damage rolls merged (merge.mjs, on the captured rolls), as Merge leaves them
+ *   iwr=post|pre          the damage cards' rows applied through PF2e's weakness, resistance and
+ *                         immunity (post: what got through and why, as appliedFor reads it), or
+ *                         the GM's hint before Apply (pre)
  *
  * Paizo's art is never copied into the repo: `.preview/systems/pf2e` is a link to the installed system.
  */
@@ -96,7 +99,7 @@ ${foundryCss}${pf2eCss}${sheets}
 <div class="pv-bar">
   <b>Chat Cards</b>
   <a href="?as=gm">GM</a><a href="?as=player">player</a><a href="?as=stream">stream</a>
-  <a href="?w=400">400px</a><a href="?compact=1">compact</a><a href="?pending=1">beat</a><a href="?merged=1">merged</a>
+  <a href="?w=400">400px</a><a href="?compact=1">compact</a><a href="?pending=1">beat</a><a href="?merged=1">merged</a><a href="?iwr=post">IWR applied</a><a href="?iwr=pre">IWR hint</a>
 </div>
 <pre class="pv-err" id="err"></pre>
 <section id="chat" class="sidebar-tab chat-sidebar"><ol class="chat-log"></ol></section>
@@ -164,6 +167,26 @@ try {
     const older = partner ? messages.find((x) => x.id === partner) : null;
     if (older && may(older.raw)) e.merge = { name: env.envFor(older, { as: AS, messages, links, sums }).item?.name ?? "", total: JSON.parse(older.raw.rolls[0]).total };
     e.canSplit = may(m.raw);
+    // weakness, resistance and immunity on the rows, as PF2e states them (iwr.mjs)
+    const IWR = q.get("iwr");
+    if (IWR && m.raw.flags?.pf2e?.context?.type === "damage-roll" && e.targets?.length) {
+      const total = JSON.parse(m.raw.rolls[0]).total;
+      const POST = [
+        (n) => ({ amount: n, taken: n + 5, applications: [{ category: "weakness", type: "Fire", adjustment: 5 }], visibility: "gm", canUndo: true }),
+        (n) => ({ amount: n, taken: Math.max(0, n - 8), shield: true, applications: [{ category: "resistance", type: "fire 3", adjustment: -3 }], visibility: "all", canUndo: true }),
+        (n) => ({ amount: n, taken: 0, applications: [{ category: "immunity", type: "fire", adjustment: -n }], visibility: "gm", canUndo: false })
+      ];
+      const PRE = [
+        { kind: "up", items: [{ category: "weakness", type: "fire", label: "Fire" }] },
+        { kind: "mixed", items: [{ category: "weakness", type: "slashing", label: "Slashing" }, { category: "resistance", type: "physical", label: "Physical (except silver)" }] },
+        { kind: "none", items: [{ category: "immunity", type: "fire", label: "Fire" }] }
+      ];
+      e.targets = e.targets.map((row, i) => {
+        if (IWR === "pre") return { ...row, hint: PRE[i % PRE.length] };
+        const mult = { criticalSuccess: 0, success: 0.5, failure: 1, criticalFailure: 2 }[row.save?.outcome] ?? 1;
+        return { ...row, applied: POST[i % POST.length](Math.floor(total * mult)), dexDefense: AS !== "gm" && q.get("dex") === "1" };
+      });
+    }
     const card = readCard(m.raw, e);
     const markup = renderCard(card, { t, colors, state: { pending: pending && m.raw.rolls.length > 0 }, tally: !!e.tally, said: env.said(m, sums, groups) });
     mountCard(li, markup, card, { pending: pending && m.raw.rolls.length > 0, spent: env.spent(m, sums), truth: !!e.viewer?.truth, t });

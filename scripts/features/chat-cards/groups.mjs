@@ -7,7 +7,9 @@
  *   Turn Groups   consecutive cards from one speaker in one turn share one header and a spine.
  *   Area links    an effect's cast, the saves made against it and its damage share the origin
  *                 item's uuid; each save and damage card is linked to the latest cast of that item
- *                 before it, and the cast learns who saved and how.
+ *                 before it, and the cast learns who saved and how. A creature's own action that
+ *                 calls for a save (Breath Weapon: an item card with one inline save link) is a
+ *                 cast too: a save rolled from its link carries the action as its origin.
  */
 
 import { FLAGS, ownFlag } from "./constants.mjs";
@@ -23,6 +25,44 @@ function speakerKey(message) {
   if (sp.token) return `t:${sp.scene ?? ""}.${sp.token}`;
   if (sp.actor) return `a:${sp.actor}`;
   return `n:${sp.alias ?? ""}:${message?.author ?? ""}`;
+}
+
+const SAVE_LINK = /<a\b[^>]*\bclass="[^"]*\binline-check\b[^"]*"[^>]*>/gi;
+
+/**
+ * The one save an item card calls for, from its inline check link (`@Check[reflex|dc:36|basic]`):
+ * `{ statistic, dc }`, or null when it calls for none, or for saves of different statistics (which
+ * one a row means would be a guess). Several links to one save (a repeated DC) are one save. A
+ * spell's cast card carries PF2e's own save button and is not read here.
+ */
+export function saveLinkOf(content) {
+  const links = [...String(content ?? "").matchAll(SAVE_LINK)].map((m) => m[0])
+    .filter((tag) => /\bdata-pf2-check="(?:fortitude|reflex|will)"/.test(tag));
+  const stats = new Set(links.map((tag) => /\bdata-pf2-check="(\w+)"/.exec(tag)[1]));
+  if (stats.size !== 1) return null;
+  const statistic = [...stats][0];
+  const dc = Number(/\bdata-pf2-dc="(\d+)"/.exec(links[0])?.[1]);
+  return { statistic, dc: Number.isFinite(dc) ? dc : null };
+}
+
+/**
+ * The save an item's own text calls for, from its enricher syntax (`@Check[reflex|dc:36|basic]`,
+ * or the older `@Check[type:reflex|dc:36|basic:true]`): `{ statistic, dc, basic, options }`, or null
+ * when it calls for none or for saves of different statistics. Language-free, unlike the label
+ * PF2e draws ("Basic Reflex").
+ */
+export function saveSpecOf(text) {
+  const specs = [...String(text ?? "").matchAll(/@Check\[([^\]]*)\]/gi)].map((m) => {
+    const parts = m[1].split("|").map((p) => p.trim());
+    const head = parts[0].replace(/^type:/i, "").toLowerCase();
+    const get = (k) => parts.find((p) => p.toLowerCase().startsWith(`${k}:`))?.slice(k.length + 1) ?? null;
+    const dc = Number(get("dc"));
+    const basic = parts.some((p) => /^basic(?::\s*true)?$/i.test(p));
+    const options = (get("options") ?? "").split(",").map((o) => o.trim()).filter(Boolean);
+    return { statistic: head, dc: Number.isFinite(dc) ? dc : null, basic, options };
+  }).filter((x) => ["fortitude", "reflex", "will"].includes(x.statistic));
+  if (!specs.length || new Set(specs.map((x) => x.statistic)).size !== 1) return null;
+  return { ...specs[0], basic: specs.some((x) => x.basic) };
 }
 
 /** A message's summary: everything the relations need and nothing else. */
@@ -43,6 +83,8 @@ export function summarize(message, { takeover = false } = {}) {
     outcome: ctx.outcome ?? null,
     saver: ctx.type === "saving-throw" ? (ctx.target?.actor ?? ctx.actor ?? null) : null,
     saverToken: ctx.type === "saving-throw" ? (ctx.target?.token ?? null) : null,
+    // an item card (no check of its own) that calls for one save: the anchor of that save's area
+    saveLink: !ctx.type && pf2e.origin?.uuid ? saveLinkOf(message?.content) : null,
     whispered: (message?.whisper?.length ?? 0) > 0 || !!message?.blind,
     turn: turn && typeof turn === "object" ? { combat: turn.combat ?? null, round: turn.round ?? null, turn: turn.turn ?? null } : null,
     takeover: !!takeover
@@ -81,7 +123,10 @@ export function turnGroups(summaries) {
 }
 
 /**
- * Area links. Returns `{ casts: { [castId]: { origin, saves: [...], damages: [ids] } }, of: { [id]: castId } }`.
+ * Area links. Returns `{ casts: { [castId]: { origin, kind, save, saves: [...], damages: [ids] } }, of: { [id]: castId } }`.
+ * `kind` is "cast" (a spell) or "action" (an item card calling for one save, `save` its statistic and DC),
+ * or "damage": damage that calls for a save (`sourceType: "save"`) with no card of its own before it
+ * (an inline `@Damage` pressed on a sheet) anchors the saves rolled after it.
  * A save names its saver (actor and token uuid), its outcome and the message it came from; a later
  * save by the same saver against the same cast replaces the earlier one (a reroll).
  */
@@ -91,9 +136,15 @@ export function areaLinks(summaries) {
   const latest = new Map();
   for (const s of summaries) {
     if (!s?.id || !s.origin) continue;
-    if (s.type === "spell-cast") {
-      casts[s.id] = { origin: s.origin, saves: [], damages: [] };
+    if (s.type === "spell-cast" || s.saveLink) {
+      casts[s.id] = { origin: s.origin, saves: [], damages: [], kind: s.type === "spell-cast" ? "cast" : "action", save: s.saveLink ?? null };
       latest.set(s.origin, s.id);
+      continue;
+    }
+    if (!latest.get(s.origin) && s.type === "damage-roll" && s.sourceType === "save") {
+      casts[s.id] = { origin: s.origin, saves: [], damages: [s.id], kind: "damage", save: null };
+      latest.set(s.origin, s.id);
+      of[s.id] = s.id;
       continue;
     }
     const castId = latest.get(s.origin);

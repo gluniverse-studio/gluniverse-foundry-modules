@@ -13,7 +13,8 @@
 import { Suite } from "../../core/registry.mjs";
 import { CSS, FEATURE_ID, PREFIX } from "./constants.mjs";
 import { registerSettings } from "./settings.mjs";
-import { applyDensity, dorakoActive, onCreate, onDelete, onPreCreate, onRender, onUpdate, redrawAll, scheduleRegroup } from "./host.mjs";
+import { applyDensity, dorakoActive, onCreate, onDelete, onPreCreate, onRender, onSettingChange, onUpdate, redrawAll, scheduleRegroup } from "./host.mjs";
+import { noteTaken } from "./apply.mjs";
 import * as Read from "./read.mjs";
 
 Suite.register({
@@ -33,6 +34,8 @@ Suite.register({
 
   onInit() {
     Hooks.on("preCreateChatMessage", onPreCreate);
+    // what got through: PF2e passes it to its own actor update, between Apply and its message
+    Hooks.on("preUpdateActor", noteTaken);
     Hooks.on("renderChatMessageHTML", onRender);
   },
 
@@ -47,6 +50,8 @@ Suite.register({
     Hooks.on("updateChatMessage", onUpdate);
     Hooks.on("deleteChatMessage", onDelete);
     Hooks.on("renderChatLog", scheduleRegroup);
+    // a Creaturedex reveal may open why a creature took what it took
+    Hooks.on("updateSetting", onSettingChange);
     // The log's first draw happens before ready, which onRender leaves to PF2e: draw it now.
     redrawAll();
   },

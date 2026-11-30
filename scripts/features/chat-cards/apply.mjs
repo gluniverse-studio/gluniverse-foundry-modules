@@ -14,10 +14,18 @@
  * the pending apply, so the card can show the row as applied and Undo can press that message's own
  * `revertDamage` button. Nothing is stored on the damage card itself: a player applying to their own
  * token could not write to the GM's message anyway.
+ *
+ * The tag also carries what got through (`taken`): PF2e hands its own actor update the damage it
+ * took after weakness, resistance, immunity, hardness, a shield and temporary Hit Points
+ * (`options.damageTaken`, never capped at the creature's Hit Points), and stores it nowhere else.
+ * `noteTaken` catches it in `preUpdateActor` on the applying client, between PF2e's update and its
+ * message. When nothing got through PF2e makes no update and stores no `appliedDamage`, and the
+ * message ("takes no damage") is still tagged, with `taken: 0` and no Undo.
  */
 
 import { SUITE_ID } from "../../core/const.mjs";
 import { PREFIX, ownFlag } from "./constants.mjs";
+import { readAppliedMessage } from "./iwr.mjs";
 
 export const APPLIED_FLAG = `${PREFIX}appliedFrom`;
 
@@ -51,7 +59,7 @@ export async function applyToToken(message, tokenDoc, { multiplier = 1, amount =
   const own = Object.prototype.hasOwnProperty.call(user, "getActiveTokens");
   const before = user.getActiveTokens;
   const was = button.dataset.multiplier;
-  pending = { message: message.id, key: key ?? tokenDoc.uuid, amount, at: Date.now() };
+  pending = { message: message.id, key: key ?? tokenDoc.uuid, amount, actor: tokenDoc.actor?.uuid ?? null, taken: null, at: Date.now() };
   let settled;
   const done = new Promise((resolve) => { settled = resolve; });
   pending.resolve = settled;
@@ -70,26 +78,50 @@ export async function applyToToken(message, tokenDoc, { multiplier = 1, amount =
   return result;
 }
 
+/**
+ * `preUpdateActor`: the damage PF2e's own update says got through, for the apply in flight. PF2e
+ * updates the contextual clone, which shares the target's uuid.
+ */
+export function noteTaken(actor, _changes, options, userId) {
+  if (!pending || (userId && userId !== game.user?.id)) return;
+  const taken = Number(options?.damageTaken);
+  if (!Number.isFinite(taken) || !actor?.uuid || actor.uuid !== pending.actor) return;
+  pending.taken = taken;
+}
+
 /** `preCreateChatMessage`: tag PF2e's applied-damage message with the card and row it came from. */
 export function tagApplied(doc, data, _options, userId) {
   if (!pending || userId !== game.user?.id) return;
-  const applied = data?.flags?.pf2e?.appliedDamage ?? doc?.flags?.pf2e?.appliedDamage;
-  if (!applied) return;
-  const tag = { message: pending.message, key: pending.key, amount: pending.amount };
+  const pf2e = data?.flags?.pf2e ?? doc?.flags?.pf2e ?? {};
+  const applied = pf2e.appliedDamage ?? null;
+  // "takes no damage" has no appliedDamage (PF2e changed nothing), but it is this apply's message
+  if (!applied && pf2e.context?.type !== "damage-taken") return;
+  const taken = Number.isFinite(pending.taken) ? pending.taken : applied ? null : 0;
+  const tag = { message: pending.message, key: pending.key, amount: pending.amount, ...(taken == null ? {} : { taken }) };
   doc.updateSource({ [`flags.${SUITE_ID}.${APPLIED_FLAG}`]: tag });
   const resolve = pending.resolve;
   pending = null;
   resolve?.({ ok: true });
 }
 
-/** `{ [rowKey]: { amount, appliedMessage } }` for a card, read from the log. Reverted applies are gone. */
+/**
+ * `{ [rowKey]: applied }` for a card, read from the log. Reverted applies are gone. Each:
+ * `{ amount, taken, appliedMessage, applications, visibility, canUndo, shield }`, the last four
+ * as PF2e's message states them (iwr.mjs `readAppliedMessage`).
+ */
 export function appliedFor(cardId) {
   const out = {};
   for (const m of game.messages ?? []) {
     const tag = ownFlag(m, SUITE_ID, APPLIED_FLAG);
     if (!tag || tag.message !== cardId) continue;
     if (m.flags?.pf2e?.appliedDamage?.isReverted) { delete out[tag.key]; continue; }
-    out[tag.key] = { amount: tag.amount ?? null, appliedMessage: m.id };
+    const said = readAppliedMessage(m);
+    out[tag.key] = {
+      amount: tag.amount ?? null,
+      taken: Number.isFinite(tag.taken) ? tag.taken : null,
+      appliedMessage: m.id,
+      ...said
+    };
   }
   return out;
 }

@@ -53,6 +53,8 @@
  */
 
 import { escapeHTML } from "../../core/util.mjs";
+import { reasonTone } from "./iwr.mjs";
+import { DAMAGE_TYPES } from "./constants.mjs";
 
 const esc = (v) => escapeHTML(String(v ?? ""));
 const strip = (html) => String(html ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
@@ -388,11 +390,72 @@ function damageSum(card, opts) {
 
 /* ── TARGETS: against whom, and the presses that act on them ───────────────── */
 
-/** What a row took once applied: "took 11", "healed 12". */
-function took(amount, healing, t) {
-  const n = `<b>${Number.isFinite(amount) ? num(amount) : ""}</b>`;
-  return `<span class="glcc-took">${ico("fa-check")}${phrase(t, healing ? "GLCC.row.healed" : "GLCC.row.took", { amount: n })}</span>`;
+/**
+ * What a row took once applied: "took 11", "healed 12". When PF2e's weakness, resistance or
+ * immunity moved it, the row's offer is struck before it and the number takes the direction's tone
+ * (ember up, info down, steel when none of it landed): "took ~~18~~ 23".
+ */
+function took(applied, healing, t) {
+  const amount = applied?.amount;
+  const tone = healing ? null : applied?.tone ?? null;
+  const was = tone && Number.isFinite(applied?.offered) ? `<s class="glcc-was">${num(applied.offered)}</s>` : "";
+  const n = `${was}<b>${Number.isFinite(amount) ? num(amount) : ""}</b>`;
+  const title = tone ? ` title="${esc(t("GLCC.iwr.moved", { from: applied.offered, to: amount }))}"` : "";
+  return `<span class="glcc-took${tone ? ` glcc-took--${tone}` : ""}"${title}>${ico("fa-check")}${phrase(t, healing ? "GLCC.row.healed" : "GLCC.row.took", { amount: n })}</span>`;
 }
+
+/* ── why a creature took what it took: PF2e's weakness, resistance and immunity ── */
+
+const TONE_ICON = Object.freeze({ up: "fa-caret-up", down: "fa-caret-down", none: "fa-ban" });
+const REASON_ICON = Object.freeze({ shield: "fa-shield", reduction: "fa-cube" });
+/** PF2e's own wording for each category it writes (its iwr-breakdown.hbs), the tooltip. */
+const PF2E_BREAKDOWN = "PF2E.Damage.IWR.ApplicationBreakdown";
+const PF2E_CATEGORIES = Object.freeze(["unaffected", "immunity", "weakness", "resistance", "reduction"]);
+
+/** A damage type named in a label ("Fire", "fire 5") wears its PF2e Areas colour. */
+function typeStyle(label, opts) {
+  const word = String(label ?? "").trim().split(/\s+/)[0]?.toLowerCase();
+  const meta = DAMAGE_TYPES[word];
+  const body = meta ? safeColor(opts.colors?.[meta.material]?.[0]) : null;
+  return body ? ` style="--glcc-mat:${body}"` : "";
+}
+
+/** One reason: "▲ Weak to fire +5", "▼ Resists fire 5 −5", "⛨ Shield −5", "⊘ Immune to fire −18". */
+function reason(r, opts) {
+  const { t } = opts;
+  const tone = reasonTone(r);
+  const icon = REASON_ICON[r.category] ?? TONE_ICON[tone] ?? "fa-circle-info";
+  const key = r.ignored ? "ignored" : r.category;
+  const type = r.type ? `<span class="glcc-why-t"${typeStyle(r.type, opts)}>${esc(r.type)}</span>` : "";
+  const words = phrase(t, `GLCC.iwr.${PF2E_CATEGORIES.includes(key) || ["ignored", "shield", "other"].includes(key) ? key : "other"}`, { type });
+  const adj = r.adjustment !== 0 && !r.ignored ? `<b class="glcc-why-n">${signed(r.adjustment)}</b>` : "";
+  const pf2e = r.ignored ? `${PF2E_BREAKDOWN}.ignored` : r.redirect ? `${PF2E_BREAKDOWN}.redirect.${r.category}`
+    : PF2E_CATEGORIES.includes(r.category) ? `${PF2E_BREAKDOWN}.${r.category}` : null;
+  const title = pf2e ? t(pf2e, { type: r.type, redirect: r.redirect ?? "", adjustment: r.adjustment === 0 ? "−0" : signed(r.adjustment) }) : strip(words);
+  return `<span class="glcc-why glcc-why--${tone}" title="${esc(title)}">${ico(icon)}${words}${adj}</span>`;
+}
+
+/** The reasons an applied row took what it took, in PF2e's order. */
+const reasonsOf = (applied, opts) => (applied?.reasons ?? []).map((r) => reason(r, opts)).join("");
+
+/**
+ * The GM's hint before Apply: dashed, and with no number, because which defence wins and by how
+ * much is PF2e's to work out on Apply. Two at most, then a count.
+ */
+function hintOf(hint, opts) {
+  const { t } = opts;
+  if (!hint?.items?.length) return "";
+  const shown = hint.items.slice(0, 2).map((i) => {
+    const tone = i.category === "weakness" ? "up" : i.category === "resistance" ? "down" : "none";
+    const type = `<span class="glcc-why-t"${typeStyle(i.label, opts)}>${esc(i.label)}</span>`;
+    return `<span class="glcc-why glcc-why--hint glcc-why--${tone}" title="${esc(t("GLCC.iwr.hint"))}">${ico(TONE_ICON[tone])}${phrase(t, `GLCC.iwr.${i.category}`, { type })}</span>`;
+  }).join("");
+  const more = hint.items.length > 2 ? `<span class="glcc-why glcc-why--hint">+${hint.items.length - 2}</span>` : "";
+  return `<span class="glcc-hint">${shown}${more}</span>`;
+}
+
+/** The mark a hint puts on the Apply press: which way PF2e is going to move the amount. */
+const HINT_MARK = Object.freeze({ up: "▲", down: "▼", none: "⊘", mixed: "±" });
 
 /** What a row says under its name: the save's Degree in words, its total, the multiplier it earned. */
 function rowSub(row, card, t) {
@@ -405,13 +468,25 @@ function rowSub(row, card, t) {
   return `<span class="glcc-rsub">${mini(row.save.degree, t)}${total}${mult}</span>`;
 }
 
+/**
+ * Why the row took what it took (applied), or what PF2e is about to weigh (the GM's hint): a line of
+ * its own across the whole row, under the name and the save, so it never fights the presses for room.
+ */
+function rowWhy(row, card, opts) {
+  if (card.kind === "check") return "";
+  const why = row.state === "applied" ? reasonsOf(row.applied, opts) : hintOf(row.hint, opts);
+  return why ? `<span class="glcc-rwhy">${why}</span>` : "";
+}
+
 /** The right end of a row: what was taken and Undo, or the row's presses. */
 function rowSide(row, card, opts, bulk, slot) {
   const { t } = opts;
   const key = row.key;
   const healing = !!card.damage?.healing;
   if (row.state === "applied") {
-    return took(row.applied?.amount, healing, t) + ib({ action: "undo", key, icon: "fa-rotate-left", title: t("GLCC.action.undo"), cls: "glcc-ib--quiet" });
+    // "takes no damage" has nothing for PF2e to revert
+    const undo = row.applied?.canUndo === false ? "" : ib({ action: "undo", key, icon: "fa-rotate-left", title: t("GLCC.action.undo"), cls: "glcc-ib--quiet" });
+    return took(row.applied, healing, t) + undo;
   }
   if (row.state === "pending") {
     if (row.canRoll) {
@@ -422,7 +497,9 @@ function rowSide(row, card, opts, bulk, slot) {
   if (card.damage) {
     if (!row.canApply || !Number.isFinite(row.amount)) return Number.isFinite(row.amount) ? `<span class="glcc-took"><b>${num(row.amount)}</b></span>` : "";
     const label = t(healing ? "GLCC.action.heal" : "GLCC.action.apply", { amount: row.amount, name: row.name });
-    return slot + ib({ action: "apply", key, icon: healing ? "fa-heart" : "fa-heart-crack", label: num(row.amount), title: label, cls: `glcc-ib--amt ${bulk.applyAll ? "" : "glcc-ib--primary"}` });
+    const mark = row.hint && HINT_MARK[row.hint.kind] ? `<span class="glcc-hmark glcc-hmark--${row.hint.kind}" aria-hidden="true">${HINT_MARK[row.hint.kind]}</span>` : "";
+    const press = ib({ action: "apply", key, icon: healing ? "fa-heart" : "fa-heart-crack", label: num(row.amount), title: mark ? `${label} · ${t("GLCC.iwr.hint")}` : label, cls: `glcc-ib--amt ${bulk.applyAll ? "" : "glcc-ib--primary"}` });
+    return slot + (mark ? press.replace(/<\/button>$/, `${mark}</button>`) : press);
   }
   return slot;
 }
@@ -431,10 +508,11 @@ function rowSide(row, card, opts, bulk, slot) {
 function targetRow(row, card, opts, bulk, slot = "") {
   const state = row.state === "applied" ? " glcc-row--applied" : row.state === "pending" ? " glcc-row--waiting" : "";
   const sub = rowSub(row, card, opts.t);
+  const why = rowWhy(row, card, opts);
   const side = rowSide(row, card, opts, bulk, slot);
   return `<div class="glcc-row${state}${row.owned ? " glcc-row--you" : ""}${sub ? " glcc-row--two" : ""}" data-glcc-key="${esc(row.key)}">`
     + medallion(row.kind, " glcc-medal--row")
-    + `<span class="glcc-rname">${esc(row.name)}</span>${sub}`
+    + `<span class="glcc-rname">${esc(row.name)}</span>${sub}${why}`
     + (side ? `<span class="glcc-rside">${side}</span>` : "")
     + "</div>";
 }

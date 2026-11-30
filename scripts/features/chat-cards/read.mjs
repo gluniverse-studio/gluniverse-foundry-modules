@@ -13,8 +13,12 @@
  *   speaker  { name, img, kind, owned }   the speaker as this viewer may see it (host applies
  *            PF2e's `playersCanSeeName`); `kind` is a medallion kind (constants MEDAL_KINDS).
  *   item     { name, img, type, actions, rank, level, traits }   the origin item, when resolvable.
- *   targets  [{ key, name, img, kind, owned, gone, save?: { outcome, total }, applied?: { amount } }]
+ *   targets  [{ key, name, img, kind, owned, gone, save?: { outcome, total }, applied?, hint?, dexDefense? }]
  *            `gone`: the token has left the scene; the row stays, struck, with no controls.
+ *            `applied`: what PF2e applied from this card (apply.mjs `appliedFor`): `{ amount,
+ *            taken, applications, visibility, canUndo, shield }`. `hint`: the GM's pre-apply
+ *            IWR hint (iwr.mjs `iwrHint`). `dexDefense`: the viewer's party has learned the
+ *            creature's Defense section in the Creaturedex.
  *            the card's targets in order, already resolved and visibility-filtered by the host.
  *   basic    true when the origin is a basic save (`item:defense:basic`).
  *   rpMode   Roleplay Chat's mode for this line ("say" | "do" | "think" | "narrator" | null).
@@ -28,6 +32,7 @@ import { ATTACK_TYPES, BASIC_SAVE_MULTIPLIER, CHECK_TYPES, DAMAGE_TYPES, DEGREE_
 import { readCheck, readDamage, rollClass } from "./rolls.mjs";
 import { baseDegree } from "../../core/pf2e-degree.mjs";
 import { sourcesOf } from "./merge.mjs";
+import { appliedView, reasonsShown } from "./iwr.mjs";
 
 const STYLE_OOC = 1;
 
@@ -189,6 +194,32 @@ export function rowAmount(damage, saveOutcome, basic) {
   return { multiplier, amount };
 }
 
+/**
+ * What an applied row says to this viewer: what it took, against what it was offered, and why. The
+ * why (PF2e's weakness, resistance and immunity list) is a creature's secret: it is in the model
+ * only for the truth, for a creature PF2e shows it to all for (a player owner), or for a party
+ * that has learned its Defense section in the Creaturedex. The number is PF2e's "takes 23 damage",
+ * which its own message prints to everyone who may read it.
+ */
+function appliedOf(a, t, ctx) {
+  const healing = !!ctx.damage?.healing;
+  const view = appliedView({
+    offered: Number.isFinite(a.amount) ? a.amount : null,
+    taken: Number.isFinite(a.taken) ? a.taken : null,
+    applications: Array.isArray(a.applications) ? a.applications : [],
+    shield: !!a.shield,
+    healing
+  });
+  const open = reasonsShown({ truth: !!ctx.viewer?.truth, visibility: a.visibility ?? null, dexDefense: !!t.dexDefense });
+  return {
+    amount: view.taken,
+    offered: view.offered,
+    tone: view.tone,
+    reasons: open ? view.reasons : [],
+    canUndo: a.canUndo !== false
+  };
+}
+
 /** A target row as this viewer may see it. */
 function targetRow(t, ctx) {
   const save = t.save ?? null;
@@ -202,7 +233,9 @@ function targetRow(t, ctx) {
     gone: !!t.gone,
     state: t.applied ? "applied" : save ? "rolled" : ctx.wantsSave ? "pending" : "ready",
     save: save ? { degree: degreeShown, total: Number.isFinite(save.total) ? save.total : null } : null,
-    applied: t.applied ? { amount: t.applied.amount ?? null } : null,
+    applied: t.applied ? appliedOf(t.applied, t, ctx) : null,
+    // the GM's hint before Apply: which defences PF2e's own tests match (never a number)
+    hint: !t.applied && ctx.viewer?.truth && ctx.damage && !ctx.damage.healing && t.hint?.items?.length ? t.hint : null,
     amount: null,
     multiplier: null,
     canRoll: false,

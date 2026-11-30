@@ -1994,7 +1994,16 @@ keeps `degreeOfSuccess` (critical-hit immunity reads it), never widens an audien
 for rolls `mergeConflict` names (different bypass; a critical beside a hit with precision). To see it:
 `node tools/chat-cards-preview.mjs && node tools/preview-server.mjs`, then
 `/.preview/chat-cards.html` (`as=gm|player|stream`, `w`, `compact`, `pending`, `merged`).
-Apply, Roll save, Undo, Merge and Split need a live session. See `docs/CHAT_CARDS.md`.
+Apply, Roll save, Undo, Merge and Split need a live session.
+
+**What a row took and why is PF2e's** (`iwr.mjs`). The number is the `damageTaken` PF2e passes
+to its own actor update, caught in `preUpdateActor` and stored on the `cc.appliedFrom` tag; the why
+is the IWR list PF2e writes into its applied message (`.iwr[data-applications]`) and nowhere else,
+shown to a player only where PF2e's `data-visibility` says all or their party truly knows the
+creature's Creaturedex Defense section. Nothing restates `applyIWR`; the GM's pre-apply hint only
+asks PF2e's own `test()`, so it carries no number. Saves link to whatever called for them (a cast,
+an action card's inline save link, or the damage itself), and beside PF2e Toolbelt the rows read its
+flag (`toolbelt.mjs`): its saves post no message. See `docs/CHAT_CARDS.md`.
 
 **When touching Diorama** (`features/diorama/`, `styles/diorama*.css`,
 `templates/diorama/`, `vendor/three/`), re-run its check. Everything it covers
