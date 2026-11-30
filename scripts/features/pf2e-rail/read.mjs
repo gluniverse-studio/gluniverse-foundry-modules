@@ -20,6 +20,7 @@ import { SAVES, STANDARD_EXPLORATION, STD_EXPLORE } from "./const.mjs";
 import { checksOf, finderModel, suggested } from "./skill-actions.mjs";
 import { formsOf, kitOf, seatKitOf } from "./kits/read.mjs";
 import { hex6 } from "../../core/util.mjs";
+import { freqLeft } from "../../core/pf2e-frequency.mjs";
 
 /** PF2e's sixteen skills, in the sheet's order. */
 export const SKILLS = Object.freeze([
@@ -65,12 +66,13 @@ export function spellCost(spell) {
   return r ? `${r[1]}-${r[2]}` : null;
 }
 
-/** A frequency as the view's pips: what is left of it, per what. */
-export function freqOf(item, loc = (k) => k, frequencies = {}) {
+/** A frequency as the view's pips: what is left of it, per what. A turn
+ *  or round frequency is full out of combat (core/pf2e-frequency.mjs). */
+export function freqOf(item, loc = (k) => k, frequencies = {}, inCombat = true) {
   const f = item?.system?.frequency;
   const max = num(f?.max);
   if (!max) return undefined;
-  const left = Math.max(0, Math.min(max, num(f.value, max)));
+  const left = freqLeft(f, inCombat) ?? max;
   return { used: max - left, max, per: loc(frequencies[f.per] ?? f.per ?? "") };
 }
 
@@ -425,6 +427,10 @@ export function togglesOf(actor) {
 
 const ACTIVE_TYPES = new Set(["action", "reaction", "free"]);
 
+/** Is the character in an encounter, for its frequencies: the host says
+ *  (`ctx.inCombat`), else the rail's mode does. */
+const inCombatOf = (ctx) => (typeof ctx?.inCombat === "boolean" ? ctx.inCombat : ctx?.mode === "encounter");
+
 /** Everything the actor owns with an action cost: actions and feats, the
  *  stances last; exploration and downtime belong to the exploration bar. */
 export function actionRows(actor, ctx) {
@@ -435,7 +441,7 @@ export function actionRows(actor, ctx) {
     .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
   const rows = items.map((i) => {
     const stance = traitsOf(i).has("stance");
-    const freq = freqOf(i, ctx.loc, ctx.config?.frequencies);
+    const freq = freqOf(i, ctx.loc, ctx.config?.frequencies, inCombatOf(ctx));
     return {
       id: i.id, name: i.name, cost: costOf(i), ...(freq ? { freq } : {}),
       ...(stance ? { stance: true, active: effects.has(`stance-${i.slug}`) } : {}),
@@ -699,7 +705,7 @@ export function readPlayer(ctx) {
     plinth: plinthOf(actor, { ...ctx, role: "player" }),
     vitals: vitalsOf(actor, ctx),
     strikes: { list: strikes },
-    ...(() => { const k = slim ? null : kitOf(actor, { loc: ctx.loc }); return k ? { kit: k } : {}; })(),
+    ...(() => { const k = slim ? null : kitOf(actor, { loc: ctx.loc, inCombat: inCombatOf(ctx) }); return k ? { kit: k } : {}; })(),
     /* Battle Medicine, its own thing (medic.mjs): the host builds it, with the party and the target */
     ...(ctx.medic && !slim ? { medic: ctx.medic } : {}),
     deck: null,

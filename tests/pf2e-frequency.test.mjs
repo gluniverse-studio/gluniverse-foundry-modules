@@ -1,0 +1,114 @@
+/* Turn and round frequencies are counted only in an encounter
+   (scripts/core/pf2e-frequency.mjs). */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { actorInCombat, combatFrequency, freqLeft, holdsUse, installFrequencyHold, useHeld } from "../scripts/core/pf2e-frequency.mjs";
+import { freqOf } from "../scripts/features/pf2e-rail/read.mjs";
+import { kitOf } from "../scripts/features/pf2e-rail/kits/read.mjs";
+
+/* installFrequencyHold wires once per process: one Hooks for the file */
+const hooks = {};
+globalThis.Hooks = { on: (name, fn) => { hooks[name] = fn; } };
+
+const item = (per, value, max = 1) => ({ system: { frequency: { per, value, max } } });
+
+test("only turn and round frequencies are combat frequencies", () => {
+  assert.equal(combatFrequency({ per: "round", max: 1 }), true);
+  assert.equal(combatFrequency({ per: "turn", max: 1 }), true);
+  for (const per of ["PT1M", "PT10M", "PT1H", "day", "PT24H", ""]) assert.equal(combatFrequency({ per, max: 1 }), false, per);
+  assert.equal(combatFrequency(null), false);
+});
+
+test("a spent round frequency reads full out of combat and spent in it", () => {
+  const f = { per: "round", value: 0, max: 1 };
+  assert.equal(freqLeft(f, false), 1);
+  assert.equal(freqLeft(f, true), 0);
+  /* a daily one is real out of combat too */
+  assert.equal(freqLeft({ per: "day", value: 0, max: 1 }, false), 0);
+  assert.equal(freqLeft({ per: "round", max: 0 }, false), null);
+});
+
+test("a use out of combat spends nothing; in combat it does", () => {
+  const out = { system: { frequency: { value: 0 } } };
+  assert.equal(holdsUse(item("round", 1), out, false), true);
+  assert.deepEqual(out, {});
+  const fight = { system: { frequency: { value: 0 } } };
+  assert.equal(holdsUse(item("round", 1), fight, true), false);
+  assert.deepEqual(fight, { system: { frequency: { value: 0 } } });
+  /* other fields of the update go through */
+  const mixed = { name: "x", system: { frequency: { value: 0, max: 2 } } };
+  holdsUse(item("turn", 1, 2), mixed, false);
+  assert.deepEqual(mixed, { name: "x", system: { frequency: { max: 2 } } });
+  /* a raise, a daily use and an update with no frequency are untouched */
+  const up = { system: { frequency: { value: 1 } } };
+  assert.equal(holdsUse(item("round", 0), up, false), false);
+  assert.deepEqual(up, { system: { frequency: { value: 1 } } });
+  const daily = { system: { frequency: { value: 0 } } };
+  assert.equal(holdsUse(item("day", 1), daily, false), false);
+  assert.equal(holdsUse(item("round", 1), { name: "y" }, false), false);
+});
+
+test("in combat means a combatant of a started encounter", () => {
+  const actor = { uuid: "Actor.a" }, other = { uuid: "Actor.b" };
+  const combat = (started, ...actors) => ({ started, combatants: actors.map((a) => ({ actor: a })) });
+  assert.equal(actorInCombat(actor, [combat(true, actor)]), true);
+  assert.equal(actorInCombat(actor, [combat(false, actor)]), false);
+  assert.equal(actorInCombat(actor, [combat(true, other)]), false);
+  assert.equal(actorInCombat(actor, [combat(true, { uuid: "Actor.a" })]), true);
+  assert.equal(actorInCombat(actor, []), false);
+});
+
+test("the rail's pips and Reaper's Shift Immanence read full out of combat", () => {
+  const shift = { id: "s", ...item("round", 0) };
+  assert.equal(freqOf(shift, undefined, undefined, false).used, 0);
+  assert.equal(freqOf(shift, undefined, undefined, true).used, 1);
+  const actor = {
+    type: "character", items: { get: () => null }, system: { actions: [] },
+    synthetics: { toggles: { all: { "divine-spark": { suboptions: [{ value: "ikon", label: "Ikon", selected: true }], itemId: null } } } },
+    itemTypes: { feat: [], action: [{ id: "s", slug: "shift-immanence", name: "Shift Immanence", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, frequency: { per: "round", value: 0, max: 1 } } }], effect: [] },
+    getFlag: () => null, flags: {},
+  };
+  assert.equal(kitOf(actor, { inCombat: false })?.shift?.freq?.left, 1);
+  assert.equal(kitOf(actor, { inCombat: true })?.shift?.freq?.left, 0);
+});
+
+test("only the HUD's own uses are held; a value typed into the sheet is kept", async () => {
+  globalThis.game = { combats: [] };
+  installFrequencyHold();
+  const shift = { uuid: "Actor.a.Item.s", actor: { uuid: "Actor.a" }, ...item("round", 1) };
+  const typed = { system: { frequency: { value: 0 } } };
+  hooks.preUpdateItem(shift, typed);
+  assert.deepEqual(typed, { system: { frequency: { value: 0 } } });
+  const used = { system: { frequency: { value: 0 } } };
+  await useHeld(shift, async () => hooks.preUpdateItem(shift, used));
+  assert.deepEqual(used, {});
+  /* and once the use is over, nothing is held */
+  const after = { system: { frequency: { value: 0 } } };
+  hooks.preUpdateItem(shift, after);
+  assert.deepEqual(after, { system: { frequency: { value: 0 } } });
+});
+
+test("each HUD use holds its own drop, and only that one", async () => {
+  globalThis.game = { combats: [] };
+  installFrequencyHold();
+  const pre = hooks.preUpdateItem;
+  const shift = { uuid: "Actor.a.Item.t", actor: { uuid: "Actor.a" }, ...item("round", 1) };
+  const drop = () => ({ system: { frequency: { value: 0 } } });
+  /* a value typed while the HUD's use is in flight, after its drop, is kept */
+  let typed;
+  await useHeld(shift, async () => { const d = drop(); pre(shift, d); assert.deepEqual(d, {}); typed = drop(); pre(shift, typed); });
+  assert.deepEqual(typed, drop());
+  /* two uses pressed in turn, the first settling before the second's drop
+     arrives (PF2e's drop is the first write of a use, so drops come in
+     press order) */
+  let land;
+  const first = useHeld(shift, async () => { const d = drop(); pre(shift, d); assert.deepEqual(d, {}); });
+  const second = useHeld(shift, () => new Promise((r) => { land = r; }));
+  await first;
+  const late = drop(); pre(shift, late);
+  assert.deepEqual(late, {});
+  land(); await second;
+  /* nothing is left held */
+  const after = drop(); pre(shift, after);
+  assert.deepEqual(after, drop());
+});

@@ -22,6 +22,7 @@ import { isConfiguredStreamUser } from "../stream/settings.js";
 import { captureForms, watchKits } from "./kits/act.mjs";
 import { installMedicine } from "./medicine.mjs";
 import { installTreatDialog } from "./treat-dialog.mjs";
+import { installFrequencyHold } from "../../core/pf2e-frequency.mjs";
 
 let host = null;
 
@@ -66,6 +67,11 @@ Suite.register({
        a rail: the card's link is pressed from chat, and the GM writes for a
        player who may not update the patient (medicine.mjs). */
     if (game.system.id === "pf2e") { try { installMedicine(); } catch (e) { warn("PF2e HUD | medicine", e); } }
+    /* Out of combat there are no rounds: a turn or round frequency used
+       there (Shift Immanence, from the rail or the sheet) spends nothing
+       (core/pf2e-frequency.mjs). Every client, rail or not: the update is
+       stripped on the client that writes it. */
+    if (game.system.id === "pf2e") installFrequencyHold();
     if (game.system.id === "pf2e") watchKits({ stream: isStream(), onDeedSpent: (actor, message) => host?.deedSpent(actor, message), onSave: (message) => host?.stunSave(message) });
     if (!shouldMount({ system: game.system.id, stream: isStream(), pf2eHud })) return;
     host = new RailHost({ stream: isStream() });

@@ -72,6 +72,7 @@ import { aimed, chamberOf, formsOf } from "./kits/read.mjs";
 import { medicOf, nextRank } from "./medic.mjs";
 import { actionMod, battleMedicine, medicineOwner, patientFace, treatWounds } from "./medicine.mjs";
 import { bmState, featMatches } from "../../core/pf2e-medicine.mjs";
+import { actorInCombat, useHeld } from "../../core/pf2e-frequency.mjs";
 
 /** PF2e Ranged Combat is running and offers its Reload action. */
 const rangedCombat = () => !!(game.modules.get("pf2e-ranged-combat")?.active && typeof game.pf2eRangedCombat?.reload === "function");
@@ -550,7 +551,7 @@ export class RailHost {
     const current = cb ? (veiled ? t("GLRAIL.turnbar.someone") : nameFor(cb.token, cb.actor) || t("GLRAIL.skill.target")) : "";
     this.combatNow = combat ?? null;
     return readPlayer({
-      ...this.common(), actor, token, readonly: !actor.isOwner, mode: combat ? "encounter" : "exploration",
+      ...this.common(), actor, token, readonly: !actor.isOwner, mode: combat ? "encounter" : "exploration", inCombat: actorInCombat(actor),
       turn: combat ? { mine, next, current, round: combat.round } : null, econ: turn.economy(base), map: mine ? turn.map : 0,
       formulas: data.formulas, blasts: data.blasts, spells: data.spells, rank: v.rank, tab: v.tab,
       target, know, truth, ...this.seatsWithPresence(actor, combat), pins: this.pinsOf(actor),
@@ -595,7 +596,7 @@ export class RailHost {
       const patient = [...(game.user?.targets ?? [])][0]?.actor ?? null;
       if (!patient) { ui.notifications?.info?.(t("GLRAIL.medic.noPatient")); return this.deny(button); }
       if (bmState(patient, actor, { suite: SUITE_ID }) === "immune") { ui.notifications?.warn?.(t("GLRAIL.medic.immune", { name: patientFace(patient).name, healer: actor.name })); return this.deny(button); }
-      await game.pf2e.rollItemMacro(item.uuid, event);
+      await useHeld(item, () => game.pf2e.rollItemMacro(item.uuid, event));
       this.spend(m.visit.cost, false, ctx);
       return battleMedicine({ healer: actor, patient, rank: m.pick, event });
     }
@@ -1508,7 +1509,7 @@ export class RailHost {
       this.closePeek();
       /* Battle Medicine goes straight to the check (medicine.mjs), on the target */
       if (pa === "use" && featMatches(item?.slug, "battle-medicine") && this.model?.medic) return this.pressMedic("bm", this.root?.querySelector('[data-medic="bm"]') ?? document.createElement("button"), event);
-      if (pa === "use") { const ctx = this.spendCtx(); await game.pf2e.rollItemMacro(item.uuid, event); return this.spend(costOf(item), false, ctx); }
+      if (pa === "use") { const ctx = this.spendCtx(); await useHeld(item, () => game.pf2e.rollItemMacro(item.uuid, event)); return this.spend(costOf(item), false, ctx); }
       if (pa === "post") return item?.toMessage(event);
     }
     if (p.kind === "item") {
