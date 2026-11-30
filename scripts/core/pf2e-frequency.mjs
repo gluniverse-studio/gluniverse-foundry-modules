@@ -15,13 +15,17 @@
  *     the use, `holdsUse` from `preUpdateItem`): the drop PF2e writes is
  *     taken out of that update, so a use out of a fight never leaves it
  *     spent for the next one. Only the HUD's own uses are held: a GM or a
- *     player typing a value into the sheet's uses field keeps it.
+ *     player typing a value into the sheet's uses field keeps it;
+ *   - when an encounter starts, every combatant's turn and round
+ *     frequencies are refilled (`refillUpdates`, written by the active GM
+ *     from `updateCombat`), so a use spent out of combat (the sheet, a
+ *     macro) or in the last fight is back for round 1, reactions included.
  *
  * Longer frequencies (per minute, hour, day) are real out of combat too and
  * are never touched.
  *
  * Pure apart from `actorInCombat`, which reads `game.combats`, and
- * `installFrequencyHold`, which wires the hook.
+ * `installFrequencyHold`, which wires the hooks.
  */
 
 import { warn } from "./const.mjs";
@@ -61,6 +65,24 @@ export function holdsUse(item, changes, inCombat) {
   if (!Object.keys(changes.system).length) delete changes.system;
   return true;
 }
+
+/** The item updates that refill `actor`'s turn and round frequencies
+ *  (its actions and feats), one per item that is not full. */
+export function refillUpdates(actor) {
+  const items = [...(actor?.itemTypes?.action ?? []), ...(actor?.itemTypes?.feat ?? [])];
+  const out = [];
+  for (const i of items) {
+    const f = i?.system?.frequency;
+    if (!combatFrequency(f)) continue;
+    const max = Number(f.max);
+    if (!Number.isFinite(max) || max <= 0 || Number(f.value) >= max) continue;
+    out.push({ _id: i.id, "system.frequency.value": max });
+  }
+  return out;
+}
+
+/** The option an encounter's first update carries to every client. */
+export const START_OPTION = "glFreqRefill";
 
 /** Is `actor` a combatant of a started encounter (any scene)? */
 export function actorInCombat(actor, combats = globalThis.game?.combats) {
@@ -108,11 +130,33 @@ const takeHold = (item, changes) => {
 };
 
 let installed = false;
-/** Wire `holdsUse` to `preUpdateItem`, once, for the items `useHeld` holds. */
+/** Wire `holdsUse` to `preUpdateItem`, once, for the items `useHeld` holds;
+ *  and the refill to an encounter's start. */
 export function installFrequencyHold() {
   if (installed) return;
   installed = true;
+  /* the start is told on the client that starts it (round 0 → 1) and rides
+     the update's options to every client; the active GM writes */
+  Hooks.on("preUpdateCombat", (combat, changes, options) => {
+    if (!combat?.started && Number(changes?.round) >= 1) options[START_OPTION] = true;
+  });
+  Hooks.on("updateCombat", (combat, _changes, options) => {
+    if (!options?.[START_OPTION] || !game.user?.isActiveGM) return;
+    refillCombatants(combat).catch((e) => warn("frequency refill", e));
+  });
   Hooks.on("preUpdateItem", (item, changes) => {
     try { if (item?.actor && takeHold(item, changes)) holdsUse(item, changes, actorInCombat(item.actor)); } catch (e) { warn("frequency hold", e); }
   });
+}
+
+/** Refill every combatant's turn and round frequencies, once per actor. */
+async function refillCombatants(combat) {
+  const seen = new Set();
+  for (const cb of combat?.combatants ?? []) {
+    const a = cb?.actor;
+    if (!a || seen.has(a.uuid)) continue;
+    seen.add(a.uuid);
+    const updates = refillUpdates(a);
+    if (updates.length) await a.updateEmbeddedDocuments("Item", updates);
+  }
 }

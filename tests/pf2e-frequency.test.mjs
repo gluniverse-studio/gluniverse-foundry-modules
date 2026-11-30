@@ -2,7 +2,7 @@
    (scripts/core/pf2e-frequency.mjs). */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { actorInCombat, combatFrequency, freqLeft, holdsUse, installFrequencyHold, useHeld } from "../scripts/core/pf2e-frequency.mjs";
+import { actorInCombat, combatFrequency, freqLeft, holdsUse, installFrequencyHold, refillUpdates, START_OPTION, useHeld } from "../scripts/core/pf2e-frequency.mjs";
 import { freqOf } from "../scripts/features/pf2e-rail/read.mjs";
 import { kitOf } from "../scripts/features/pf2e-rail/kits/read.mjs";
 
@@ -111,4 +111,37 @@ test("each HUD use holds its own drop, and only that one", async () => {
   /* nothing is left held */
   const after = drop(); pre(shift, after);
   assert.deepEqual(after, drop());
+});
+
+test("an encounter's start refills every combatant's turn and round uses, once, on the active GM", async () => {
+  installFrequencyHold();
+  const mk = (id, per, value, max = 1) => ({ id, system: { frequency: { per, value, max } } });
+  const writes = [];
+  const actor = (uuid, items) => ({ uuid, itemTypes: { action: items, feat: [] }, updateEmbeddedDocuments: async (type, ups) => { writes.push([uuid, type, ups]); } });
+  const reaper = actor("Actor.r", [mk("shift", "round", 0), mk("tattoo", "day", 0), mk("full", "turn", 1), mk("twice", "round", 0, 2)]);
+  assert.deepEqual(refillUpdates(reaper), [{ _id: "shift", "system.frequency.value": 1 }, { _id: "twice", "system.frequency.value": 2 }]);
+  const goblin = actor("Actor.g", [mk("x", "round", 0)]);
+  const combat = { started: false, combatants: [{ actor: reaper }, { actor: reaper }, { actor: goblin }, { actor: null }] };
+  /* the start is told on the client that starts it ... */
+  const options = {};
+  hooks.preUpdateCombat(combat, { round: 1, turn: 0 }, options);
+  assert.equal(options[START_OPTION], true);
+  /* ... and only a start: a later round carries nothing */
+  const later = {};
+  hooks.preUpdateCombat({ started: true }, { round: 2 }, later);
+  assert.equal(later[START_OPTION], undefined);
+  /* a player's client writes nothing */
+  globalThis.game = { combats: [], user: { isActiveGM: false } };
+  hooks.updateCombat(combat, {}, options);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(writes.length, 0);
+  /* the active GM refills each actor once */
+  globalThis.game = { combats: [], user: { isActiveGM: true } };
+  hooks.updateCombat(combat, {}, options);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(writes.map(([u, ty, ups]) => [u, ty, ups.length]), [["Actor.r", "Item", 2], ["Actor.g", "Item", 1]]);
+  /* an update without the start option refills nothing */
+  hooks.updateCombat(combat, {}, {});
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(writes.length, 2);
 });
