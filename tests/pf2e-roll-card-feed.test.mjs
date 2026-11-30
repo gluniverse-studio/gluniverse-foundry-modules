@@ -25,6 +25,16 @@ test("a folded save still rolling holds its row, matched by the token's full uui
   assert.equal(f.holdTumblingRows({ rows: [rolled] }, { castId: "cast1" }, links).rows[0].state, "rolled");
 });
 
+test("a rolling save that names only its actor holds the row of that actor's token", () => {
+  const f = new RollCardFeed({ streamMode: { active: true } }, { status: {}, messages: () => new Map(), actorOfToken: (uuid) => (uuid === TOKEN ? "Actor.ogre" : null) });
+  f.tumbling.add("save2");
+  const links = { casts: { cast1: { saves: [{ message: "save2", token: null, actor: "Actor.ogre" }] } }, of: {} };
+  const other = { ...rolled, key: "Scene.sc1.Token.tok2" };
+  const view = f.holdTumblingRows({ rows: [rolled, other] }, { castId: "cast1" }, links);
+  assert.equal(view.rows[0].state, "waiting");
+  assert.equal(view.rows[1].state, "rolled", "another creature's row is not held");
+});
+
 test("a save folds into a live cast, never into an action card, which draws no rows", () => {
   const f = feed();
   const live = (kind) => ({ kind, card: { destroyed: false }, touchedAt: Date.now() });

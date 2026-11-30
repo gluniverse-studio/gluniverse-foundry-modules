@@ -62,8 +62,12 @@ export class RollCardFeed {
     chatSettings = getChatSettings,
     messages = () => globalThis.game?.messages,
     status = null,
-    sound = liveCardSound
+    sound = liveCardSound,
+    actorOfToken = (uuid) => {
+      try { return globalThis.fromUuidSync?.(uuid)?.actor?.uuid ?? null; } catch { return null; }
+    }
   } = {}) {
+    this.actorOfToken = actorOfToken;
     this.overlay = overlay;
     this.Card = Card;
     this.sound = sound;
@@ -114,12 +118,16 @@ export class RollCardFeed {
   holdTumblingRows(view, record, links) {
     const castId = record.castId;
     const saves = castId ? links.casts?.[castId]?.saves ?? [] : [];
-    // Row keys are the target's full token uuid, the same uuid the link records.
-    const rolling = new Set(saves.filter((s) => this.tumbling.has(s.message) && s.token).map((s) => String(s.token)));
-    if (!rolling.size || !view.rows?.length) return view;
+    // Row keys are the target's full token uuid, the same uuid the link records. A save that names
+    // only its actor is matched as Chat Cards matches it: through the row token's actor.
+    const tumbling = saves.filter((s) => this.tumbling.has(s.message));
+    const tokens = new Set(tumbling.filter((s) => s.token).map((s) => String(s.token)));
+    const actors = new Set(tumbling.filter((s) => !s.token && s.actor).map((s) => String(s.actor)));
+    if ((!tokens.size && !actors.size) || !view.rows?.length) return view;
+    const rolling = (key) => tokens.has(key) || (actors.size > 0 && actors.has(String(this.actorOfToken(key) ?? "")));
     return {
       ...view,
-      rows: view.rows.map((r) => (rolling.has(String(r.key)) ? { ...r, state: "waiting", degree: null, total: null, amount: null, mult: null } : r))
+      rows: view.rows.map((r) => (rolling(String(r.key)) ? { ...r, state: "waiting", degree: null, total: null, amount: null, mult: null } : r))
     };
   }
 
