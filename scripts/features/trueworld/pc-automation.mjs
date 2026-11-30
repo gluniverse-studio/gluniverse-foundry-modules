@@ -274,6 +274,39 @@ export function applyHealingConsumable(item) {
   return res;
 }
 
+/**
+ * PF2e's consumable sheet draws `system.damage.formula` from PREPARED data and submits the whole
+ * form on any change, so editing a scaled potion's price would save the Trueworld formula as the
+ * printed one, and the next preparation would scale it again. A submitted formula that is the
+ * prepared one, and not source's, is the sheet echoing it back: it is dropped from the update.
+ * A formula the GM actually typed differs from the prepared one and is saved as printed.
+ */
+export function dropEchoedHealingFormula(item, changes) {
+  if (item?.type !== "consumable" || !changes || typeof changes !== "object") return false;
+  const shown = item.system?.damage?.formula;
+  const printed = item._source?.system?.damage?.formula;
+  if (typeof shown !== "string" || shown === printed) return false;
+  const nested = changes.system?.damage;
+  if (nested && typeof nested === "object" && nested.formula === shown) {
+    delete nested.formula;
+    return true;
+  }
+  if (changes["system.damage.formula"] === shown) {
+    delete changes["system.damage.formula"];
+    return true;
+  }
+  return false;
+}
+
+function consumablePreUpdateWrapper(wrapped, changes, ...rest) {
+  try {
+    dropEchoedHealingFormula(this, changes);
+  } catch (error) {
+    warn("trueworld | healing item update guard failed", error);
+  }
+  return wrapped(changes, ...rest);
+}
+
 function consumablePrepareBaseWrapper(wrapped, ...args) {
   const res = wrapped(...args);
   try {
@@ -627,6 +660,7 @@ export function installPcAutomation({ active }) {
   out.shield = tryWrap("CONFIG.PF2E.Item.documentClasses.shield.prototype.prepareBaseData", shieldPrepareBaseWrapper);
   out.shieldUpdate = tryWrap("CONFIG.PF2E.Item.documentClasses.shield.prototype._preUpdate", shieldPreUpdateWrapper);
   out.consumable = tryWrap("CONFIG.PF2E.Item.documentClasses.consumable.prototype.prepareBaseData", consumablePrepareBaseWrapper);
+  out.consumableUpdate = tryWrap("CONFIG.PF2E.Item.documentClasses.consumable.prototype._preUpdate", consumablePreUpdateWrapper);
   out.battleForm = tryWrap("game.pf2e.RuleElements.builtin.BattleForm.prototype.beforePrepareData", battleFormBeforeWrapper);
   tryWrap("game.pf2e.RuleElements.builtin.BattleForm.prototype.onCreate", battleFormTempHpWrapper);
   tryWrap("game.pf2e.RuleElements.builtin.BattleForm.prototype.onDelete", battleFormTempHpWrapper);

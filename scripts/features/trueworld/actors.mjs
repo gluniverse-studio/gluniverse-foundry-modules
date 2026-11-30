@@ -632,8 +632,11 @@ export function resetPreparedCharacters() {
       /* continue */
     }
   };
-  for (const actor of globalThis.game?.actors ?? []) {
-    if (actor?.type === "character" || actor?.type === "hazard" || actor?.items?.some?.(isHealingConsumable)) reset(actor);
+  const derives = (actor) => actor?.type === "character" || actor?.type === "hazard" || actor?.items?.some?.(isHealingConsumable);
+  for (const actor of globalThis.game?.actors ?? []) if (derives(actor)) reset(actor);
+  // An unlinked token's actor is its own document: resetting the base actor leaves it as it was.
+  for (const token of globalThis.canvas?.scene?.tokens ?? []) {
+    if (!token?.actorLink && derives(token.actor)) reset(token.actor);
   }
   for (const item of globalThis.game?.items ?? []) if (isHealingConsumable(item)) reset(item);
 }

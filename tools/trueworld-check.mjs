@@ -2752,6 +2752,7 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
     prepareBaseData() {
       this.system = structuredClone(this._source.system);
     }
+    async _preUpdate() {}
   }
   globalThis.game.pf2e = {
     RuleElement: FakeRuleElement,
@@ -2767,6 +2768,7 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
   ok("PC install wraps ShieldPF2e#prepareBaseData", installed.shield);
   ok("PC install wraps ShieldPF2e#_preUpdate", installed.shieldUpdate);
   ok("PC install wraps ConsumablePF2e#prepareBaseData", installed.consumable);
+  ok("PC install wraps ConsumablePF2e#_preUpdate (sheet echo guard)", installed.consumableUpdate);
   ok("PC install wraps BattleForm#beforePrepareData", installed.battleForm);
   ok("PC install registers Treat Wounds preCreate hook inside onInit only", hookLog.some(([n]) => n === "preCreateChatMessage"));
 
@@ -2921,6 +2923,14 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
   same("Consumable wrapper: loot / merchant 6d8+22", majorOn({ type: "loot", flags: {} }), "6d8+22");
   same("Consumable wrapper: world item 6d8+22", majorOn(null), "6d8+22");
   same("Consumable wrapper: familiar keeps 8d8+30", majorOn({ type: "familiar", flags: {} }), "8d8+30");
+  {
+    const echoed = new FakeConsumable({ slug: "healing-potion-major", level: { value: 18 }, damage: { formula: "8d8+30", kind: "healing", type: "vitality" }, description: { value: "" } }, { type: "loot", flags: {} });
+    echoed.prepareBaseData();
+    const sheet = { system: { damage: { formula: "6d8+22" }, price: { value: { gp: 9 } } } };
+    ok("Sheet echo of the scaled formula is dropped", PC.dropEchoedHealingFormula(echoed, sheet) && !("formula" in sheet.system.damage) && sheet.system.price.value.gp === 9);
+    const typed = { "system.damage.formula": "5d8+20" };
+    ok("A typed formula is kept", !PC.dropEchoedHealingFormula(echoed, typed) && typed["system.damage.formula"] === "5d8+20");
+  }
   same("Converted NPC equipment-effect Fast Healing scaled", PR.ruleOverride({ key: "FastHealing", field: "value", value: 10, itemLevel: 1, equipmentEffect: true, predicate: ["soothing-tonic:soothing-tonic-major"], actorType: "npc", converted: true }), 7);
   same("Unconverted NPC equipment-effect Fast Healing untouched", PR.ruleOverride({ key: "FastHealing", field: "value", value: 10, itemLevel: 1, equipmentEffect: true, predicate: ["soothing-tonic:soothing-tonic-major"], actorType: "npc", converted: false }), undefined);
 

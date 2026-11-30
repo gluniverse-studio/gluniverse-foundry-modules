@@ -42,6 +42,26 @@ class FakeConsumable {
   toObject() {
     return structuredClone(this._source);
   }
+  /** PF2e 8.7.2 ConsumablePF2e#_preUpdate (wrapped by Trueworld); the stand-in only records. */
+  async _preUpdate(changes) {
+    this.lastChanges = changes;
+  }
+  /** Document#update, reduced: _preUpdate, then the changes land in source and it re-initialises. */
+  async update(changes) {
+    await this._preUpdate(changes);
+    const merge = (into, from) => {
+      for (const [k, v] of Object.entries(from)) {
+        if (k.includes(".")) {
+          const path = k.split(".");
+          const last = path.pop();
+          path.reduce((o, p) => (o[p] ??= {}), into)[last] = v;
+        } else if (v && typeof v === "object" && !Array.isArray(v)) merge((into[k] ??= {}), v);
+        else into[k] = v;
+      }
+    };
+    merge(this._source, changes);
+    this.reset();
+  }
 }
 globalThis.Hooks = { on: () => {} };
 globalThis.CONFIG = { PF2E: { Item: { documentClasses: { consumable: FakeConsumable, weapon: class extends Inert {}, shield: class extends Inert {} } } } };
@@ -50,6 +70,7 @@ const PC = await import("../scripts/features/trueworld/pc-automation.mjs");
 const PR = await import("../scripts/features/trueworld/pc-rules.mjs");
 const installed = PC.installPcAutomation({ active: () => true });
 assert.ok(installed.consumable, "the consumable wrapper installs");
+assert.ok(installed.consumableUpdate, "the consumable update guard installs");
 
 // Major Healing Potion, PF2e 8.7.2: Lv 18, 8d8+30 vitality healing. Trueworld §1.5: 6d8+22.
 const PRINTED = "8d8+30";
@@ -135,4 +156,21 @@ test("an equipment effect's healing on a converted NPC takes the same Branch 2 s
   assert.equal(PR.ruleOverride(ctx({ actorType: "npc", converted: false })), undefined);
   // The PC-only table stays PC-only on a converted creature.
   assert.equal(PR.ruleOverride({ actorType: "npc", converted: true, key: "Resistance", field: "value", value: "@actor.level" }), undefined);
+});
+
+test("editing a scaled potion on its sheet never saves the Trueworld formula as the printed one", async () => {
+  // PF2e's consumable sheet draws system.damage.formula from prepared data and submits the whole form.
+  const stash = potionOn({ type: "loot", flags: {} });
+  assert.equal(stash.system.damage.formula, TRUEWORLD);
+  await stash.update({ system: { damage: { formula: TRUEWORLD, kind: "healing", type: "vitality" }, price: { value: { gp: 99 } } } });
+  assert.equal(stash._source.system.damage.formula, PRINTED, "the sheet's echo must not reach source");
+  assert.equal(stash._source.system.price.value.gp, 99, "the rest of the edit lands");
+  assert.equal(stash.system.damage.formula, TRUEWORLD, "scaled once, not twice");
+  await stash.update({ "system.damage.formula": TRUEWORLD });
+  assert.equal(stash._source.system.damage.formula, PRINTED, "dotted form too");
+  // A formula the GM really typed is the new printed one.
+  await stash.update({ system: { damage: { formula: "4d8+20" } } });
+  assert.equal(stash._source.system.damage.formula, "4d8+20");
+  const moved = new FakeConsumable(stash.toObject().system, pc());
+  assert.equal(moved.system.damage.formula, PR.healingItemFormula({ slug: "healing-potion-major", formula: "4d8+20", level: 18 }).formula);
 });
