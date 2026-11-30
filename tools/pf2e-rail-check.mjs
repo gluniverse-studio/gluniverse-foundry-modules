@@ -25,7 +25,7 @@ import * as S from "../scripts/features/pf2e-rail/shape.mjs";
 import * as R from "../scripts/features/pf2e-rail/read.mjs";
 import { Turn, economyOf, turnKey, upNext } from "../scripts/features/pf2e-rail/turn.mjs";
 import { answers, echoOf } from "../scripts/features/pf2e-rail/echo.mjs";
-import { combatOf, isTurnOf, shouldMount, subjectOf } from "../scripts/features/pf2e-rail/subject.mjs";
+import { combatOf, isTurnOf, pinKeyOf, shouldMount, subjectOf } from "../scripts/features/pf2e-rail/subject.mjs";
 import { PEEK_PRESSES, ROW_KEYS, actionPeek, effectRows, inventoryRows, itemPeek, macroSlots, spellPeek, strikePeek } from "../scripts/features/pf2e-rail/peeks.mjs";
 import { PRESSES } from "../scripts/features/pf2e-rail/presses.mjs";
 import { FEATURE_ID, PREFIX, SHED_ORDER, STANDARD_EXPLORATION, STD_EXPLORE } from "../scripts/features/pf2e-rail/const.mjs";
@@ -556,6 +556,68 @@ section("whose rail it is", () => {
   ok(combatOf([combat], npc, { id: "t1" }, "s") === combat && combatOf([{ ...combat, started: false }], npc, { id: "t1" }, "s") === null, "an encounter only once the combat has started");
   ok(combatOf([combat], npc, { id: "t1" }, "other") === null, "and only on this scene");
   ok(isTurnOf(combat.combatant, npc, { id: "t1" }) && !isTurnOf(combat.combatant, npc, { id: "t2" }), "two tokens of one actor are two turns");
+});
+
+section("a GM's pin holds the rail, whatever is selected", () => {
+  const pc = { id: "p", type: "character", uuid: "Actor.p" }, npc = { id: "n", type: "npc", uuid: "Actor.n" }, loot = { id: "l", type: "loot" };
+  const tok = { id: "t9", uuid: "Scene.s.Token.t9", actorLink: false };
+  const pinNpc = subjectOf({ isGM: true, controlled: [{ actor: pc }], pinned: { actor: npc, token: tok } });
+  ok(pinNpc.role === "gm" && pinNpc.actor === npc && pinNpc.token === tok && pinNpc.pinned === true, "a pinned creature wins over a controlled character, and says it is pinned");
+  const pinPc = subjectOf({ isGM: true, controlled: [{ actor: npc }], pinned: { actor: pc, token: null } });
+  ok(pinPc.role === "player" && pinPc.actor === pc && pinPc.pinned, "a pinned character is that character's player rail");
+  ok(subjectOf({ isGM: true, controlled: [{ actor: npc }], pinned: { actor: loot } }).actor === npc, "a pin on an actor the rail cannot draw is no pin");
+  ok(subjectOf({ isGM: true, controlled: [{ actor: npc }], pinned: null }).pinned === undefined, "no pin: the selection, unmarked");
+  ok(subjectOf({ isGM: false, controlled: [], character: pc, pinned: { actor: npc } }).actor === pc, "a player has no pin");
+  ok(pinKeyOf(npc, tok) === "Scene.s.Token.t9" && pinKeyOf(pc, { uuid: "Scene.s.Token.x", actorLink: true }) === "Actor.p" && pinKeyOf(pc, null) === "Actor.p",
+    "the pin stores an unlinked token by its own uuid, a linked actor by the actor's (it follows them from scene to scene)");
+  const h = strip(src["host.mjs"]);
+  ok(/pinned: isGM \? this\.pinnedNow\(\) : null/.test(h), "the host hands only a GM's pin to subjectOf");
+  const pn = h.slice(h.indexOf("pinnedNow() {"), h.indexOf("async toggleHudPin("));
+  ok(/getActiveTokens\?\.\(true, true\)/.test(pn) && !/tk\?\.actor/.test(pn), "a pinned directory actor stays that actor: only a linked token stands for it, never an unlinked copy");
+  ok(/SETTINGS\.gmRail/.test(pn) && /SETTINGS\.gmRail/.test(read(DIR + "pin-menu.mjs")), "with the GM rail off a creature pin is no pin, and the directory does not offer one");
+  ok(/d\.act === "pin"\) return this\.toggleHudPin\(\)/.test(h) && /if \(!game\.user\.isGM\) return;/.test(h.slice(h.indexOf("async toggleHudPin("), h.indexOf("usersNow("))), "the plinth's pin is answered, and only for a GM");
+  /* a class method defined twice is silently the second one: the HUD's pin
+     once shared its name with the skill finder's and pressed a skill pin */
+  const methods = [...h.matchAll(/^  (?:async |static )?([A-Za-z_$][\w$]*)\([^)]*\) \{$/gm)].map((x) => x[1]);
+  const dup = methods.filter((m, i) => methods.indexOf(m) !== i);
+  ok(!dup.length, `the host defines a method twice, so the first is never called: ${[...new Set(dup)].join(", ")}`);
+  ok(SETTINGS.pinned === "ph.pinned" && /SETTINGS\.pinned, \{ scope: "client"/.test(src["settings.mjs"]), "the pin is a client setting: this GM's screen, never the table's");
+  const g = STATES.gm(art), html = V.RAIL({ ...g, plinth: { ...g.plinth, pin: { on: true } } }, t);
+  ok(/class="gph-pin is-on" data-act="pin" aria-pressed="true"/.test(html) && html.includes(t("GLRAIL.pin.tag")), "a pinned plinth draws its pin lit, and says Pinned");
+  ok(!/data-act="pin"/.test(V.RAIL(STATES.martial(art), t)), "a player's plinth draws no pin");
+  const pm = read(DIR + "pin-menu.mjs");
+  ok(/getActorContextOptions/.test(pm) && /getActorDirectoryEntryContext/.test(pm) && /game\.user\?\.isGM/.test(pm), "the Actors directory offers the pin, to a GM only, under both hook names");
+  ok(/registerPinMenu\(/.test(src["index.mjs"].slice(src["index.mjs"].indexOf("onInit()"), src["index.mjs"].indexOf("onReady()"))), "the directory's pin is wired from onInit, never at import");
+});
+
+section("the stack says who is online", () => {
+  const owns = (ids) => (id) => ids.includes(id);
+  const users = [
+    { id: "gm", name: "Feem", active: true, isGM: true, color: "#9b7bd4", owns: () => true },
+    { id: "a", name: "Ploy", active: false, isGM: false, character: "kyra", color: "#d9534f", owns: owns(["kyra"]) },
+    { id: "b", name: "Tan", active: true, isGM: false, character: null, color: "#5b8def", owns: owns(["kyra", "ezren"]) },
+    { id: "c", name: "Mint", active: false, isGM: false, character: null, color: "url(x)", owns: owns([]) },
+    { id: "me", name: "Me", active: true, isGM: false, character: "valeros", owns: owns(["valeros"]) },
+  ];
+  ok(R.playerOf("kyra", users)?.id === "a", "a seat is its assigned player's, online or not");
+  ok(R.playerOf("ezren", users)?.id === "b" && R.playerOf("ezren", users).on === true, "else a player who owns it");
+  ok(R.playerOf("nobody", users) === null, "a GM owns everything and stands for no seat");
+  ok(R.presenceOf(users[3]).color === undefined && R.presenceOf(users[0]).color === "#9b7bd4", "a user's colour is kept only as a plain hex (it lands in a style)");
+  const { seats, others } = R.presence([{ actor: { id: "kyra" } }, { actor: { id: "ezren" } }], users, "me");
+  ok(seats.get("kyra").on === false && seats.get("ezren").on === true, "each seat carries its player's presence");
+  ok(others.on.map((u) => u.id).join() === "gm" && others.away.join() === "Mint", `everyone else, the viewer left out: online by name, away counted (got ${JSON.stringify(others)})`);
+  ok(R.othersOf([users[0], users[1]], { seated: ["a"], self: "gm" }) === null, "nobody else: no line");
+  const ord = R.othersOf([{ id: "x", name: "X", active: true }, { id: "g", name: "G", active: true, isGM: true }]);
+  ok(ord.on[0].id === "g", "a GM leads the line");
+  const html = V.RAIL(STATES.martial(art), t);
+  ok(/class="gph-son" data-on style="--gph-uc:#d9534f"/.test(html) && /data-seat="merisiel" data-away/.test(html), "an online seat's dot wears its player's colour; an away seat is marked");
+  ok(/class="gph-users"/.test(html) && /<em>GM<\/em>/.test(html) && html.includes(t("GLRAIL.users.away", { n: 2 })) && /title="Guest, Spare seat"/.test(html), "the users line names who is online, tags the GM, and counts the rest");
+  ok(V.SEAT({ id: "x", name: "X", player: { id: "u", name: "Ploy", on: true } }, t).includes("Ploy, online"), "a seat says its player's presence to a screen reader");
+  ok(/class="gph-stack"/.test(V.RAIL({ ...STATES["gm-empty"](art), stack: [], users: { on: [{ id: "s", name: "S", on: true }], away: [] } }, t)), "with no party the stack still carries the users line");
+  const host = strip(src["host.mjs"]);
+  ok(/"userConnected"/.test(host), "a user joining or leaving redraws the stack");
+  ok(/\.\.\.this\.seatsWithPresence\(null, combat\)/.test(host) && /\.\.\.this\.seatsWithPresence\(actor, combat\)/.test(host), "both rails read the seats with their presence");
+  ok(/\.gph-seat \{ --gph-sk: 0\.2\d;/.test(css), "the seats are the compact size");
 });
 
 /* ══ keys ══════════════════════════════════════════════════════════════ */

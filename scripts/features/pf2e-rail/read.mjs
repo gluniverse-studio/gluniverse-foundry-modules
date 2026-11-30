@@ -19,6 +19,7 @@ import { readPf2eDead, readPf2eDying } from "../../core/pf2e-dying.mjs";
 import { SAVES, STANDARD_EXPLORATION, STD_EXPLORE } from "./const.mjs";
 import { checksOf, finderModel, suggested } from "./skill-actions.mjs";
 import { formsOf, kitOf, seatKitOf } from "./kits/read.mjs";
+import { hex6 } from "../../core/util.mjs";
 
 /** PF2e's sixteen skills, in the sheet's order. */
 export const SKILLS = Object.freeze([
@@ -573,8 +574,9 @@ export function exploringOf(actor) {
  *  note, and nothing that is a number. The art and the frame are the
  *  plinth's (`artOf` on the seat's token, the owner's `ph.frame`); exploring,
  *  the seat names the activity, which is the table's to see, not a number. */
-export function seatOf(actor, { t, observe = true, turn = false, self = false, token = null, frame = null, exploring = false }) {
+export function seatOf(actor, { t, observe = true, turn = false, self = false, token = null, frame = null, exploring = false, player = null }) {
   const s = { id: actor.id, name: actor.name, ...artOf(actor, token) };
+  if (player) s.player = player;
   const framed = frameFor(frame, s) ?? restFrame(actor, token);
   if (framed) s.frame = framed;
   if (exploring) { const x = exploringOf(actor); if (x) s.explore = x; }
@@ -594,6 +596,50 @@ export function seatOf(actor, { t, observe = true, turn = false, self = false, t
   if (turn) s.turn = true;
   if (self) s.self = true;
   return s;
+}
+
+/* ── who is here ────────────────────────────────────────────────
+   The rail hides Foundry's player list, so the stack says who is connected:
+   a dot on each seat for the player it stands for, and one line for every
+   other user (the GMs first, then the rest), the viewer left out. A user is
+   handed in plain: { id, name, color, active, isGM, character (actor id),
+   owns(actorId) }. Names and presence are what Foundry's own list shows
+   every user, so nothing here is a secret. */
+
+/** A user as the stack draws them. The colour is Foundry's user colour and
+ *  is kept only as a plain hex, since it lands in a style attribute. */
+export function presenceOf(u) {
+  if (!u) return null;
+  const color = hex6(u.color, null);
+  return { id: u.id, name: u.name, on: !!u.active, ...(color ? { color } : {}), ...(u.isGM ? { gm: true } : {}) };
+}
+
+/** The player a seat stands for: the user whose assigned character it is
+ *  (connected or not: that is who is missing), else a player who owns it,
+ *  the one connected first. GMs own everything and stand for nothing. */
+export function playerOf(actorId, users) {
+  const players = list(users).filter((u) => !u.isGM);
+  const assigned = players.filter((u) => u.character === actorId);
+  const owners = players.filter((u) => u.character !== actorId && u.owns?.(actorId));
+  const pick = assigned.find((u) => u.active) ?? assigned[0] ?? owners.find((u) => u.active) ?? owners[0] ?? null;
+  return presenceOf(pick);
+}
+
+/** Everyone the seats do not stand for, the viewer left out: those online
+ *  by name (GMs first), those away only counted, so the line stays one line.
+ *  Null when there is nobody to name. */
+export function othersOf(users, { seated = [], self = null } = {}) {
+  const skip = new Set([...seated, self].filter(Boolean));
+  const rest = list(users).filter((u) => u?.id && !skip.has(u.id));
+  const on = rest.filter((u) => u.active).sort((a, b) => (b.isGM ? 1 : 0) - (a.isGM ? 1 : 0)).map(presenceOf);
+  const away = rest.filter((u) => !u.active).map((u) => String(u.name ?? ""));
+  return on.length || away.length ? { on, away } : null;
+}
+
+/** The stack's seats with their players, and the line of everyone else. */
+export function presence(party, users, self) {
+  const seats = new Map(list(party).map((p) => [p.actor.id, playerOf(p.actor.id, users)]));
+  return { seats, others: othersOf(users, { seated: [...seats.values()].filter(Boolean).map((p) => p.id), self }) };
 }
 
 /* ── the deck's tabs ────────────────────────────────────────────── */
@@ -627,7 +673,8 @@ export function withSkills(deck, sk, { mode, map, t }) {
  *   formulas Map<id, {damage, critical}>, blasts (ElementalBlast configs) | null,
  *   spells (entries for spellsOf) | null, rank, tab,
  *   target { name, img, recallSkill, recallDC } | null, know (stat) → number|{lo,hi}|null, truth,
- *   party [{ actor, observe, turn, token, frame, exploring }], pins, frame, folded
+ *   party [{ actor, observe, turn, token, frame, exploring, player }], pins, frame, folded,
+ *   users (othersOf) | null, pin { on } | null (a GM's screen only)
  */
 export function readPlayer(ctx) {
   const { actor, t } = ctx;
@@ -655,11 +702,13 @@ export function readPlayer(ctx) {
     deck: null,
     sk,
     ...(slim ? {} : { util: {} }),
-    stack: list(ctx.party).map((p) => seatOf(p.actor, { t, observe: p.observe, turn: p.turn, token: p.token, frame: p.frame, exploring: p.exploring })),
+    stack: list(ctx.party).map((p) => seatOf(p.actor, { t, observe: p.observe, turn: p.turn, token: p.token, frame: p.frame, exploring: p.exploring, player: p.player })),
+    ...(ctx.users ? { users: ctx.users } : {}),
     ...(ctx.folded ? { folded: true } : {}),
     ...(ctx.readonly ? { readonly: true } : {}),
   };
   model.deck = { tab, ...parts, tabs: tabsOf(parts) };
+  if (ctx.pin) model.plinth.pin = { on: !!ctx.pin.on };
   return model;
 }
 
@@ -785,17 +834,20 @@ export function hazardOf(actor, ctx) {
  * @param {object} ctx
  *   actor (the selected npc/hazard) | null, token, t, loc, config,
  *   tokens (scene tokens in scene order), selected (token id), turnTokenId,
- *   target, know (the truth), party [{ actor, observe, turn, token, frame, exploring }], pins, frame
+ *   target, know (the truth), party [{ actor, observe, turn, token, frame, exploring, player }], pins, frame,
+ *   users (othersOf) | null, pin { on } | null
  */
 export function readGM(ctx) {
   const { actor, t } = ctx;
-  const stack = list(ctx.party).map((p) => seatOf(p.actor, { t, observe: true, turn: p.turn, token: p.token, frame: p.frame, exploring: p.exploring }));
+  const stack = list(ctx.party).map((p) => seatOf(p.actor, { t, observe: true, turn: p.turn, token: p.token, frame: p.frame, exploring: p.exploring, player: p.player }));
+  const users = ctx.users ? { users: ctx.users } : {};
   const foes = foesOf(ctx.tokens, { selected: ctx.selected, turnTokenId: ctx.turnTokenId });
   if (!actor) {
-    return { role: "gm", plinth: { kind: "npc", name: t("GLRAIL.gm.title"), sub: t(foes.foes.length ? "GLRAIL.gm.none" : "GLRAIL.empty.title"), fold: true }, ...(foes.foes.length ? { foes } : {}), stack };
+    return { role: "gm", plinth: { kind: "npc", name: t("GLRAIL.gm.title"), sub: t(foes.foes.length ? "GLRAIL.gm.none" : "GLRAIL.empty.title"), fold: true }, ...(foes.foes.length ? { foes } : {}), stack, ...users };
   }
   const plinth = plinthOf(actor, { ...ctx, role: "gm" });
-  const m = { role: "gm", plinth, foes, stack };
+  if (ctx.pin) plinth.pin = { on: !!ctx.pin.on };
+  const m = { role: "gm", plinth, foes, stack, ...users };
   if (actor.type === "hazard") { m.hazard = hazardOf(actor, ctx); m.creature = null; }
   else {
     m.creature = creatureOf(actor, ctx);

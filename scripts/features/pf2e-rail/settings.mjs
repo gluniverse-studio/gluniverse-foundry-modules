@@ -9,6 +9,9 @@
  *     for one creature never crowd another's;
  *   - whether the rail is folded, and the three preferences below: client
  *     settings, because they are about this screen;
+ *   - the actor a GM pinned to their HUD (`ph.pinned`, a token or actor
+ *     uuid, "" for none): a client setting, because a pin is about what
+ *     this GM is looking at, never the table;
  *   - whether the exploration bar offers PF2e's standard activities to a
  *     character who lacks them: a world setting, the table's.
  * The action economy is stored nowhere (turn.mjs).
@@ -22,6 +25,7 @@ export const SETTINGS = Object.freeze({
   folded: "ph.folded",
   coreExploration: "ph.coreExploration",
   kitVolume: "ph.kitVolume",
+  pinned: "ph.pinned",
 });
 
 export const FLAGS = Object.freeze({
@@ -51,6 +55,7 @@ export function registerSettings() {
     scope: "world", config: true, type: Boolean, default: true,
   });
   game.settings.register(SUITE_ID, SETTINGS.folded, { scope: "client", config: false, type: Boolean, default: false });
+  game.settings.register(SUITE_ID, SETTINGS.pinned, { scope: "client", config: false, type: String, default: "" });
   /* the class kits' beats (kits/moments.mjs), on this client only */
   game.settings.register(SUITE_ID, SETTINGS.kitVolume, {
     name: "GLRAIL.settings.kitVolume.name",

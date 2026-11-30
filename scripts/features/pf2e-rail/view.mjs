@@ -142,6 +142,7 @@ export const PLINTH = (p, t, { readonly = false } = {}) => {
     <b title="${esc(p.name)}">${esc(p.name)}</b>
     <span class="gph-sub"><span class="gph-subt">${esc(p.sub ?? "")}</span>${p.speed ? `<span class="gph-spd">${esc(p.speed)}</span>` : ""}${p.hp ? `<span class="gph-fhp" data-fold-hp${hpState(...p.hp) ? ' data-state="low"' : ""}><b>${p.hp[0]}</b><s>/${p.hp[1]}</s>${SR(` ${t("GLRAIL.vitals.hpName")}`)}</span>` : ""}</span>
   </span>
+  ${p.pin ? `<button type="button" class="gph-pin${p.pin.on ? " is-on" : ""}" data-act="pin" aria-pressed="${!!p.pin.on}" title="${esc(t(p.pin.on ? "GLRAIL.pin.off" : "GLRAIL.pin.on"))}" aria-label="${esc(t(p.pin.on ? "GLRAIL.pin.offLabel" : "GLRAIL.pin.onLabel"))}">${ICON.pin}${p.pin.on ? `<span>${esc(t("GLRAIL.pin.tag"))}</span>` : ""}</button>` : ""}
   ${p.fold === false ? "" : `<button type="button" class="gph-fold" data-act="fold" aria-label="${esc(t(p.folded ? "GLRAIL.fold.show" : "GLRAIL.fold.hide"))}" aria-expanded="${!p.folded}">${ICON.fold}</button>`}
 </section>`;
 };
@@ -692,22 +693,35 @@ export const PEEK = ({ name, from, traits = [], lines = [], text = "", actions =
 const seatSaid = (s, t) => [s.name,
   s.hp ? t("GLRAIL.seat.hp", { v: s.hp[0], max: s.hp[1] }) : "", s.temp ? t("GLRAIL.vitals.temp", { n: s.temp }) : "",
   s.ac != null ? t("GLRAIL.vitals.acSaid", { n: s.ac }) : "", s.hero ? t("GLRAIL.hero.count", { n: s.hero[0], max: s.hero[1] }) : "",
-  s.turn ? t("GLRAIL.seat.turn") : "", s.note ?? "", s.explore ? t("GLRAIL.seat.exploring", { name: s.explore }) : ""].filter(Boolean).join(", ");
+  s.turn ? t("GLRAIL.seat.turn") : "", s.note ?? "", s.explore ? t("GLRAIL.seat.exploring", { name: s.explore }) : "",
+  s.player ? t(s.player.on ? "GLRAIL.seat.online" : "GLRAIL.seat.away", { name: s.player.name }) : ""].filter(Boolean).join(", ");
+
+/* Who is connected: a dot in the user's own colour, lit while they are
+   online, an empty ring while they are away. The colour is the user's
+   (Foundry's player list wears it too), handed in as a plain hex. */
+const UC = (p) => (p?.color ? ` style="--gph-uc:${esc(p.color)}"` : "");
+export const PRESENCE = (p, t) => (p ? `<i class="gph-son"${p.on ? " data-on" : ""}${UC(p)} title="${esc(t(p.on ? "GLRAIL.seat.online" : "GLRAIL.seat.away", { name: p.name }))}"></i>` : "");
+
+/* Everyone the seats do not stand for, on one line under them: the GMs and
+   anybody else online by name, the rest one "+n away" whose tooltip names
+   them. It is where Foundry's player list was, so it says the same thing. */
+export const USERS = (u, t) => (!u || !(u.on?.length || u.away?.length) ? "" : `
+<div class="gph-users" role="list" aria-label="${esc(t("GLRAIL.users.label"))}">${(u.on ?? []).map((x) => `<span class="gph-user" role="listitem"${x.gm ? " data-gm" : ""}${UC(x)} title="${esc(t("GLRAIL.seat.online", { name: x.name }))}"><i class="gph-son" data-on></i><b>${esc(x.name)}</b>${x.gm ? `<em>${esc(t("GLRAIL.users.gm"))}</em>` : ""}</span>`).join("")}${
+  u.away?.length ? `<span class="gph-user is-away" role="listitem" title="${esc(u.away.join(", "))}"><i class="gph-son"></i><b>${esc(t("GLRAIL.users.away", { n: u.away.length }))}</b></span>` : ""}</div>`);
 
 export const SEAT = (s, t) => {
   const hpF = s.hp ? frac(s.hp[0], s.hp[1]) : 0, tF = s.hp && s.temp ? frac(s.temp, s.hp[1]) : 0;
   const art = s.cutout || s.img;
   return `
-<div class="gph-seat${s.self ? " is-self" : ""}${s.turn ? " is-turn" : ""}"${s.id ? ` data-seat="${esc(s.id)}"` : ""}${s.state ? ` data-state="${s.state}"` : ""}${s.hp && hpState(...s.hp) ? ' data-low=""' : ""}
+<div class="gph-seat${s.self ? " is-self" : ""}${s.turn ? " is-turn" : ""}"${s.id ? ` data-seat="${esc(s.id)}"` : ""}${s.player && !s.player.on ? " data-away" : ""}${s.state ? ` data-state="${s.state}"` : ""}${s.hp && hpState(...s.hp) ? ' data-low=""' : ""}
   style="--gph-f:${hpF.toFixed(4)};--gph-tf:${tF.toFixed(4)}${s.frame ? `;${frameVars(s.frame)}` : ""}" role="img" aria-label="${esc(seatSaid(s, t))}" data-name="${esc(s.name)}">
   <span class="gph-sfig${s.cutout ? " is-cut" : ""}" aria-hidden="true"><span class="gph-sfig-in">
     <span class="gph-plate"></span>
     <span class="gph-fig"><span class="gph-img"${art ? ` style="background-image:url('${esc(art)}')"` : ""}></span></span>
   </span>${s.hp ? '<span class="gph-sbar"><i class="gph-sbar-hp"></i><i class="gph-sbar-tmp"></i></span>' : ""}</span>
   <span class="gph-sid">
-    <span class="gph-srow"><b class="gph-sname">${esc(s.name)}</b>${s.kit ? SEATKIT(s.kit, t) : ""}${s.hero ? `<span class="gph-shero" aria-hidden="true">${Array.from({ length: s.hero[1] }, (_, i) => `<i class="${i < s.hero[0] ? "on" : ""}"></i>`).join("")}</span>` : ""}</span>
-    <span class="gph-ssub">${s.ac != null ? `<span class="gph-sac">${esc(t("GLRAIL.vitals.ac"))} <b>${s.ac}</b></span>` : ""}${s.note ? `<span class="gph-snote">${esc(s.note)}</span>` : s.hp ? `<span class="gph-shp"><b data-v>${s.hp[0]}</b>/${s.hp[1]}</span>` : ""}</span>
-    ${s.explore ? `<span class="gph-sexp" title="${esc(s.explore)}">${esc(s.explore)}</span>` : ""}
+    <span class="gph-srow">${PRESENCE(s.player, t)}<b class="gph-sname">${esc(s.name)}</b>${s.kit ? SEATKIT(s.kit, t) : ""}${s.hero ? `<span class="gph-shero" aria-hidden="true">${Array.from({ length: s.hero[1] }, (_, i) => `<i class="${i < s.hero[0] ? "on" : ""}"></i>`).join("")}</span>` : ""}</span>
+    <span class="gph-ssub">${s.ac != null ? `<span class="gph-sac">${esc(t("GLRAIL.vitals.ac"))} <b>${s.ac}</b></span>` : ""}${s.note ? `<span class="gph-snote">${esc(s.note)}</span>` : s.hp ? `<span class="gph-shp"><b data-v>${s.hp[0]}</b>/${s.hp[1]}</span>` : ""}${s.explore ? `<span class="gph-sexp" title="${esc(s.explore)}">${esc(s.explore)}</span>` : ""}</span>
   </span>
 </div>`;
 };
@@ -963,7 +977,7 @@ export const RAIL = (o, t) => {
     : VITALS(o.vitals, t) + STRIKES(o.strikes ?? { list: [] }, t) + DECK(o.deck, t) + (o.slim ? "" : UTIL(o.util, t));
   return `
 <div class="gph" data-role="${o.role}" data-mode="${o.mode ?? "exploration"}" data-map="${o.turnbar?.map ?? 0}"${o.slim ? " data-slim" : ""}${o.folded ? " data-folded" : ""}${o.readonly ? " data-readonly" : ""}${o.role !== "gm" && (o.plinth?.dead || o.plinth?.dying) ? ` data-down="${o.plinth.dead ? "dead" : "dying"}"` : ""}${o.overlay ? " data-overlay" : ""}>
-  ${o.stack?.length ? `<div class="gph-stack" role="group" aria-label="${esc(t("GLRAIL.party"))}">${o.stack.map((s) => SEAT(s, t)).join("")}${o.role === "gm" ? `<button type="button" class="gph-pcb${o.calling ? " is-live" : ""}" data-drawer="party" title="${esc(t("GLRAIL.call.openTitle"))}">${o.calling ? ICON.call : ICON.party}<span>${esc(o.calling ? o.calling.name : t("GLRAIL.call.open"))}</span>${o.calling ? `<em>${esc(t("GLRAIL.call.tally", { n: o.calling.n, of: o.calling.of }))}</em>` : ""}</button>` : ""}</div>` : ""}
+  ${o.stack?.length || o.users ? `<div class="gph-stack" role="group" aria-label="${esc(t("GLRAIL.party"))}">${(o.stack ?? []).map((s) => SEAT(s, t)).join("")}${USERS(o.users, t)}${o.role === "gm" && o.stack?.length ? `<button type="button" class="gph-pcb${o.calling ? " is-live" : ""}" data-drawer="party" title="${esc(t("GLRAIL.call.openTitle"))}">${o.calling ? ICON.call : ICON.party}<span>${esc(o.calling ? o.calling.name : t("GLRAIL.call.open"))}</span>${o.calling ? `<em>${esc(t("GLRAIL.call.tally", { n: o.calling.n, of: o.calling.of }))}</em>` : ""}</button>` : ""}</div>` : ""}
   <div class="gph-rail">
     ${PLINTH({ ...o.plinth, folded: o.folded }, t, { readonly: o.readonly })}
     <div class="gph-body">${o.turnbar && o.role !== "gm" ? TURNBAR(o.turnbar, t) : ""}${o.kit && o.role !== "gm" && !o.slim ? KITBAR(o.kit, t) : ""}${o.call && o.role !== "gm" ? CALLBAR(o.call, t) : ""}${o.role === "gm" && o.creature ? STATBAR(o.creature, t) : ""}${body}</div>

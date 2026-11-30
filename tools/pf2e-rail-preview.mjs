@@ -24,6 +24,7 @@
  *   &tw=t0|t1|t2|t3|t4|t5|drained|both|blow   Trueworld's Trauma on a player's rail,
  *          read through the shipped reader from the fixtures' table (TRAUMA_CASES);
  *          &twsp=1 with Stamina on the plate (the pips ride the numeral's line)
+ *   &pin=1   the GM's plinth pinned (press the pin to toggle it)
  *   &w=1920&h=1080   the stand-in screen (default: the window)
  *   &sidebar=0       collapse the sidebar (default open, 300px)
  *   &peek=strike|spell|action|item   open that peek (item wants &tab=items)
@@ -304,6 +305,7 @@ try {
     if (reaper) model.strikes = formRow(model.strikes);
     else if (kit?.form) model.strikes = { ...model.strikes, list: model.strikes.list.map((s, i) => (i ? s : { ...s, name: kit.form.name, form: { key: 'scythe', n: kit.form.n } })) };
   }
+  if (q.get('pin') === '1' && model.plinth?.pin) model.plinth.pin = { on: true };
   if (q.get('readonly') === '1') { model.readonly = true; if (model.turnbar?.mode === 'encounter') model.turnbar = { ...model.turnbar, observer: model.plinth.name }; }
   if (q.get('tab') && model.deck) model.deck = { ...model.deck, tab: q.get('tab') };
   if (q.get('map') && model.turnbar) model.turnbar = { ...model.turnbar, map: +q.get('map') };
@@ -643,6 +645,7 @@ try {
     if (d.act === 'call-dismiss') { pc.call = null; render(); return; }
     if (d.answer) { pc.call = null; render(); toast('statistic.roll({ messageMode: "' + pc.callMode + '" })'); return; }
     if (d.pcheck) { toast('statistic.roll({ messageMode: "gm" }) for ' + d.actor); return; }
+    if (d.act === 'pin' && model.plinth?.pin) { model.plinth.pin = { on: !model.plinth.pin.on }; render(); toast('ph.pinned ← ' + (model.plinth.pin.on ? 'the creature' : '""')); return; }
     if (d.act === 'frame') { const p = host.querySelector('[data-plinth]'); D.framePlinth(p, model.plinth.frame, { onCommit: (f) => { model.plinth.frame = f; toast('ph.frame ← ' + JSON.stringify(f)); } }); return; }
     if (d.hero) { const n = +d.hero, m = clone(model); m.plinth.hero[0] = m.plinth.hero[0] === n ? n - 1 : n; update(m); return; }
     if (d.pip != null) { const m = clone(model), e2 = m.turnbar.economy; if (d.pip === 'r') e2.reaction = !e2.reaction; else { const i = +d.pip, left = e2.max - e2.spent; e2.spent = e2.max - (i < left ? i : i + 1); } update(m); return; }

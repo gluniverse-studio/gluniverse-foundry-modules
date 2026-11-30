@@ -22,6 +22,15 @@ seam between that pure rail and Foundry.
   controlled → the hand alone (the empty plate is drawn only when the scene has
   no creatures at all). A GM controlling a PC gets that PC's player rail.
 - `ph.gmRail` off hides the GM rail on that screen.
+- **A GM's pin** wins over all of it: the plinth's pin button (GM only) or the
+  Actors directory's right-click (*Pin to the HUD*, `pin-menu.mjs`) holds the
+  rail on one character, creature or hazard however the selection moves, and
+  the plinth wears a *Pinned* slab until it is pressed again. The pin is the
+  client setting `ph.pinned`: an unlinked token's own uuid, else the actor's
+  (`pinKeyOf`), so a linked character stays pinned from scene to scene. A pin
+  that no longer resolves is no pin, and the rail follows the selection. The
+  host's method is `toggleHudPin`; the skill finder owns `togglePin`, and
+  the check refuses a host method defined twice.
 
 It never mounts on the **stream login** (`isConfiguredStreamUser`, read through
 the stream feature's setting, which exists whether or not that feature is on),
@@ -78,7 +87,18 @@ contract; the check holds every reader to it path for path).
   the plinth's own figure markup scaled by `--gph-sk`. Hit Points are a bar
   on the plate's foot. Exploring, a seat names the member's exploration
   activity, for the GM and the party alike (it is not a number, so a
-  LIMITED seat shows it too).
+  LIMITED seat shows it too). Seats are compact (`--gph-sk: 0.24`, one name
+  line and one numbers line).
+- **Who is here.** The rail hides Foundry's player list, so the stack says
+  it instead. Each seat carries its player (`playerOf`: the user whose
+  assigned character it is, connected or not, else a player who owns it, the
+  connected one first): a dot in that user's colour while they are online, an
+  empty ring and a dimmed seat while they are away. Under the seats one line
+  (`othersOf`) names everyone the seats do not stand for, GMs first and
+  tagged, and counts the ones away (`+2 away`, named on hover); the viewer is
+  left out. The host hands users in plain (`usersNow`) and redraws on
+  `userConnected` and on a user's name, colour, role or character changing.
+  The colour lands in a style attribute, so only a plain hex is kept.
 - **The portrait's frame** (`ph.frame`: `{ x, y, scale, src }`) is an offset
   and a zoom on one picture, so it names the picture it was made on and is
   drawn on that picture only (`frameFor` in `read.mjs`). The plinth and the

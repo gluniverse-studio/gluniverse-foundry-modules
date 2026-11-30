@@ -14,6 +14,7 @@ import { Suite } from "../../core/registry.mjs";
 import { SUITE_ID, warn } from "../../core/const.mjs";
 import { FEATURE_ID, PREFIX } from "./const.mjs";
 import { registerSettings } from "./settings.mjs";
+import { registerPinMenu } from "./pin-menu.mjs";
 import { shouldMount } from "./subject.mjs";
 import { RailHost } from "./host.mjs";
 import { registerFramePanel } from "./frame-panel.mjs";
@@ -21,6 +22,7 @@ import { isConfiguredStreamUser } from "../stream/settings.js";
 import { captureForms, watchKits } from "./kits/act.mjs";
 
 let host = null;
+
 
 /** The stream login is read through the stream feature's own setting, which
  *  is registered whether or not that feature is on. */
@@ -44,6 +46,7 @@ Suite.register({
      button), so a portrait is framed for every surface from one place */
   onInit() {
     registerFramePanel();
+    registerPinMenu({ mounted: () => !!host });
     /* R opens the breech of the rail's reload weapon (rebindable) */
     game.keybindings.register(SUITE_ID, "ph.openBreech", {
       name: "GLRAIL.kit.chamber.keyName", hint: "GLRAIL.kit.chamber.keyHint",
