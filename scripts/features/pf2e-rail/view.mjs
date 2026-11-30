@@ -160,17 +160,28 @@ export const PLINTH = (p, t, { readonly = false } = {}) => {
    `editMeter`) that takes what a table says out loud — "−12", "+5", or the
    new total. Damage and healing typed there go through PF2e's own
    `applyDamage`, so temporary Hit Points absorb first and dying follows. */
-export const hpState = (value, max) => (max > 0 && value / max <= LOW_HEALTH_AT ? "low" : "");
+/* `cap` is Trueworld's recoverable ceiling where the meter is drawn on the
+   whole maximum (read.mjs sealOf): low is read against what can be recovered,
+   so a character at their ceiling is never red for the Trauma they carry. */
+export const hpState = (value, max, cap = max) => (cap > 0 && value / cap <= LOW_HEALTH_AT ? "low" : "");
 
-export const METER = (kind, m, t, { big = true, rung = "" } = {}) => {
+/* Under Trueworld's ceiling (`m.cap` below `m.max`) the span the character
+   cannot recover is drawn sealed: a hatched plate closed by a seam in the
+   Trauma's tone (`tw`, the Trauma row's model), lit in that tone from the
+   penalty zone on, with Drained's own share hatched in info. The numeral stays
+   Hit Points over the whole maximum; the row under the bar says what they
+   recover to. Nothing of it is drawn without a ceiling that has closed in. */
+export const METER = (kind, m, t, { big = true, rung = "", tw = null } = {}) => {
   const v = frac(m.value, m.max), tmp = frac(m.temp ?? 0, m.max);
-  const low = kind === "hp" && hpState(m.value, m.max);
+  const low = kind === "hp" && hpState(m.value, m.max, m.cap ?? m.max);
   const name = t(kind === "sp" ? "GLRAIL.vitals.spName" : "GLRAIL.vitals.hpName");
+  const sealed = m.cap != null && m.cap < m.max;
+  const seal = sealed ? `;--gph-cap:${frac(m.cap, m.max).toFixed(4)}${tw?.drained ? `;--gph-drn:${frac(tw.drained.at, m.max).toFixed(4)}` : ""}` : "";
   return `
-<div class="gph-meter${big ? "" : " is-small"}" data-meter="${kind}" data-max="${m.max}"${low ? ` data-state="${low}"` : ""} style="--gph-v:${v.toFixed(4)};--gph-was:${v.toFixed(4)};--gph-tmp:${tmp.toFixed(4)}">
+<div class="gph-meter${big ? "" : " is-small"}" data-meter="${kind}" data-max="${m.max}"${m.cap != null ? ` data-cap="${m.cap}"` : ""}${sealed ? ` data-tone="${esc(tw?.tone ?? "steel")}"${tw?.penalty ? " data-wound" : ""}` : ""}${low ? ` data-state="${low}"` : ""} style="--gph-v:${v.toFixed(4)};--gph-was:${v.toFixed(4)};--gph-tmp:${tmp.toFixed(4)}${seal}">
   ${big ? `<span class="gph-mn"><button type="button" class="gph-hpb" data-act="hp" title="${esc(t("GLRAIL.hp.title"))}"><b data-v>${m.value}</b><s>/${m.max}</s>${SR(` ${name}`)}</button>${rung}<em data-tmp${m.temp ? "" : " hidden"}>${esc(t("GLRAIL.vitals.temp", { n: m.temp ?? 0 }))}</em></span>` : ""}
-  <span class="gph-bar" role="meter" aria-label="${esc(name)}" aria-valuemin="0" aria-valuemax="${m.max}" aria-valuenow="${m.value}"${big ? "" : ` title="${esc(`${name} ${m.value}/${m.max}`)}"`}>
-    <i class="gph-chip"></i><i class="gph-fill"></i><i class="gph-half"></i><i class="gph-tmp"></i></span>
+  <span class="gph-bar" role="meter" aria-label="${esc(name)}" aria-valuemin="0" aria-valuemax="${m.max}" aria-valuenow="${m.value}"${sealed ? ` aria-valuetext="${esc(t("GLRAIL.trauma.hpSaid", { value: m.value, max: m.max, ceiling: m.cap }))}"` : ""}${big ? "" : ` title="${esc(`${name} ${m.value}/${m.max}`)}"`}>
+    ${sealed ? `<i class="gph-seal"></i>${tw?.drained ? '<i class="gph-sealdr"></i>' : ""}<i class="gph-sealnew"></i>` : ""}<i class="gph-chip"></i><i class="gph-fill"></i><i class="gph-half"></i><i class="gph-tmp"></i>${sealed ? '<i class="gph-ceil"></i>' : ""}</span>
   ${big ? "" : `<span class="gph-mk" aria-hidden="true">${esc(t(kind === "sp" ? "GLRAIL.vitals.sp" : "GLRAIL.vitals.hp"))}</span><span class="gph-ms" aria-hidden="true"><b data-v>${m.value}</b></span>`}
 </div>`;
 };
@@ -190,6 +201,27 @@ const SHIELD = (s, t) => {
     ${ICON.shield}<span class="gph-shn"><b data-v>${s.hp}</b>/${s.max}</span><span class="gph-shh">${esc(t("GLRAIL.shield.hardness", { n: s.hardness }))}</span><em>${esc(label)}</em></button>`;
 };
 
+/* ── Trueworld's Trauma ───────────────────────────────────────────
+   A row under the Hit Points, drawn only while Trueworld is on (the reader
+   hands no `tw` otherwise): the five pips of its track in its own tone for the
+   count, the penalty zone set apart, and what Hit Points recover to once the
+   ceiling has closed in. Every number is Trueworld's; the tooltip says where
+   the sealed span went, Trauma's share and Drained's. */
+export const TRAUMA = (tw, t) => {
+  const max = tw.pips.length;
+  const said = t("GLRAIL.trauma.said", { n: tw.trauma, max });
+  const title = [tw.heals != null ? t("GLRAIL.trauma.title", { ceiling: tw.heals, max: tw.base }) : said,
+    tw.heals != null && tw.trauma ? t("GLRAIL.trauma.titleTrauma", { n: tw.trauma, hp: (tw.drained?.at ?? tw.base) - tw.heals }) : "",
+    tw.drained ? t("GLRAIL.trauma.titleDrained", { n: tw.drained.n, hp: tw.base - tw.drained.at }) : "",
+    tw.penalty ? t("GLRAIL.trauma.titlePenalty") : "", tw.doomed ? t("GLRAIL.trauma.titleDoomed", { n: tw.doomed }) : ""].filter(Boolean).join(" ");
+  return `
+    <div class="gph-tw" data-trauma="${tw.trauma}" data-tone="${esc(tw.tone)}"${tw.penalty ? " data-wound" : ""} title="${esc(title)}">
+      <span class="gph-twk" aria-hidden="true">${esc(t("GLRAIL.trauma.label"))}</span>
+      <span class="gph-twp" role="img" aria-label="${esc(said)}">${tw.pips.map((p) => `<i class="${[p.on ? "on" : "", p.zone ? "z" : ""].filter(Boolean).join(" ")}"></i>`).join("")}</span>${tw.doomed ? `<b class="gph-twd" aria-hidden="true">+${tw.doomed}</b>` : ""}
+      ${tw.heals != null ? `<span class="gph-twh">${esc(t("GLRAIL.trauma.heals", { n: tw.heals }))}</span>` : ""}
+    </div>`;
+};
+
 const CHECK = (key, mod, t, short, rung = "") => `<button type="button" class="gph-chk" data-check="${key}" title="${esc(t("GLRAIL.check.roll", { name: t(`GLRAIL.check.${key}`) }))}">
       <span>${esc(t(`GLRAIL.check.${short}`))}</span><b>${sign(mod)}</b>${rung}</button>`;
 
@@ -197,7 +229,7 @@ export const VITALS = (v, t) => `
 <section class="gph-pl gph-vitals" data-vitals aria-label="${esc(t("GLRAIL.vitals.label"))}">
   <div class="gph-ac" role="img" aria-label="${esc(t("GLRAIL.vitals.acSaid", { n: v.ac }))}"><span aria-hidden="true">${esc(t("GLRAIL.vitals.ac"))}</span><b aria-hidden="true">${v.ac}</b></div>
   <div class="gph-life">
-    ${METER("hp", v.hp, t)}
+    ${METER("hp", v.hp, t, { tw: v.tw ?? null })}${v.tw ? TRAUMA(v.tw, t) : ""}
     ${v.sp ? METER("sp", v.sp, t, { big: false }) : ""}
     <div class="gph-vfoot">${v.shield ? SHIELD(v.shield, t) : ""}${v.classDC != null ? `<span class="gph-cdc">${esc(t("GLRAIL.vitals.classDC"))} <b>${v.classDC}</b></span>` : ""}</div>
   </div>
@@ -517,7 +549,7 @@ const CHIP = (a, t, sel, k, { query = "", option = true } = {}) => {
   const other = a.stat ? a.skill.slug !== a.stat : !!a.best;
   const said = esc([a.name, a.cost != null ? t(costKey(a.cost), { cost: a.cost }) : "", `${a.skill.name} ${sign(a.mapMod ?? a.skill.mod)}`,
     a.vs ? `${t("GLRAIL.skill.vs")} ${a.vs.label}${known ? "" : " ??"}` : "", chance != null ? pctOf(chance) : "", a.secret ? t("GLRAIL.skill.secret") : ""].filter(Boolean).join(", "));
-  const title = esc([a.variants ? t("GLRAIL.skill.atMap", { name: a.name }) : a.name, a.vs ? `${t("GLRAIL.skill.vs")} ${a.vs.label}${a.vs.dc != null ? ` (DC ${a.vs.dc})` : ""}` : a.note ?? "", a.secret ? t("GLRAIL.skill.secretTitle") : ""].filter(Boolean).join(" · "));
+  const title = esc([a.variants ? t("GLRAIL.skill.atMap", { name: a.name }) : a.name, a.vs ? `${t("GLRAIL.skill.vs")} ${a.vs.label}${a.vs.dc != null ? ` (DC ${a.vs.dc})` : ""}` : a.note ?? "", a.heals ?? "", a.secret ? t("GLRAIL.skill.secretTitle") : ""].filter(Boolean).join(" · "));
   const face = `${actionIcon(a.slug)}<b>${marked(a.name, query)}</b>${a.cost != null ? `<span class="gph-cost">${costGlyph(a.cost)}</span>` : ""}${a.secret ? ICON.secret : ""}`;
   const tail = `${other ? `<i class="gph-cskill">${esc(a.skill.name.slice(0, 3))} ${sign(a.skill.mod)}</i>` : ""}${a.pinned ? `<span class="gph-pinmk" title="${esc(t("GLRAIL.skill.pinned"))}">${ICON.pin}</span>` : ""}<em class="gph-codds"${oddsTone(chance) ? ` data-tone="${oddsTone(chance)}"` : ""}>${a.vs ? (chance != null ? pctOf(chance) : known ? esc(t("GLRAIL.skill.dcShort", { dc: a.vs.dc })) : esc(t("GLRAIL.skill.unknown"))) : ""}</em>`;
   const cls = `gph-fa${sel ? " is-sel" : ""}${a.pinned ? " is-pinned" : ""}`;
@@ -552,7 +584,7 @@ const SELINE = (p, f, t) => {
     : f.target || !a.note ? "" : esc(a.note);
   const odds = a.vs?.chance != null ? `<em${oddsTone(a.vs.chance) ? ` data-tone="${oddsTone(a.vs.chance)}"` : ""}>${esc(t("GLRAIL.skill.chanceOf", { chance: pctOf(a.vs.chance) }))}</em>` : "";
   const hint = !a.vs && !f.target && !a.note ? esc(t("GLRAIL.skill.pickTarget")) : "";
-  return `<p class="gph-fsel" aria-live="polite"><b>${esc(a.name)}</b><span>${esc(a.skill.name)} ${mod}</span>${vs ? `<span>${vs}</span>` : ""}${odds}${hint ? `<span class="gph-fdim">${hint}</span>` : ""}${a.secret ? `<span class="gph-fdim">${esc(t("GLRAIL.skill.secretTitle"))}</span>` : ""}</p>`;
+  return `<p class="gph-fsel" aria-live="polite"><b>${esc(a.name)}</b><span>${esc(a.skill.name)} ${mod}</span>${vs ? `<span>${vs}</span>` : ""}${odds}${a.heals ? `<span>${esc(a.heals)}</span>` : ""}${hint ? `<span class="gph-fdim">${hint}</span>` : ""}${a.secret ? `<span class="gph-fdim">${esc(t("GLRAIL.skill.secretTitle"))}</span>` : ""}</p>`;
 };
 
 export const FINDER = (f, t) => {

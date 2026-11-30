@@ -14,6 +14,10 @@
  *     its light streaks to that press, the one a reroll answers;
  *   - a dying bead moves: one put out exhales, one lit burns red and the
  *     rail's edges flicker;
+ *   - Trueworld gives a Trauma: the pip that lit burns in, the span it sealed
+ *     flashes shut on the bar, and the row says so for a beat; when it was a
+ *     Severe Blow the row says that instead, a cut crosses the plate and the
+ *     rail's edges flicker;
  *   - on the GM's screen, a creature's turn: the light in its disposition's
  *     colour, and its card rises;
  *   - a class kit changes (kits/moments.mjs): a round goes in or out, Aim,
@@ -35,7 +39,11 @@ export const downOf = (m) => (m && m.role !== "gm" && (m.plinth?.dead || m.plint
  *  lights them again; dying to dead is still down and plays nothing. */
 export const relight = (was, now) => (!was && now ? "out" : was && !now ? "in" : null);
 
-const NONE = Object.freeze({ light: null, tone: null, ignite: false, card: null, call: false, hero: null, dying: null, kit: Object.freeze([]) });
+const NONE = Object.freeze({ light: null, tone: null, ignite: false, card: null, call: false, hero: null, dying: null, trauma: null, severe: false, kit: Object.freeze([]) });
+
+/** Where the recoverable ceiling stands on a vitals plate, as a share of the
+ *  whole maximum (1 with nothing sealed, or with no ceiling drawn). */
+const capOf = (v) => (v?.hp?.cap != null && v.hp.max > 0 ? Math.min(1, v.hp.cap / v.hp.max) : 1);
 
 /**
  * What plays between rail `was` and rail `now` of the same subject. `fresh`
@@ -64,6 +72,20 @@ export function momentsOf(was, now, { fresh = false } = {}) {
   if (Number.isFinite(h0) && Number.isFinite(h1) && h1 < h0) out.hero = { from: h0, to: h1 };
   const d0 = was.plinth?.dying?.value, d1 = now.plinth?.dying?.value;
   if (Number.isFinite(d0) && Number.isFinite(d1) && d0 !== d1 && !now.plinth?.dead) out.dying = { from: d0, to: d1 };
+  /* Trueworld's Trauma (vitals.tw, drawn only while that feature is on). A
+     Trauma is the count rising, or a sixth landing as Doomed; clearing one
+     plays nothing. A Severe Blow is its newest logged event being one, read
+     off the event and not the count: Trueworld writes the log after the
+     Trauma, so it may arrive on the next rail. It is new when it follows the
+     event the last rail held in Trueworld's own log (`after`): an Undo prunes
+     the log back to an older event, which does not, and no clock is compared
+     (an event's time is the writing client's). */
+  const t0 = was.vitals?.tw, t1 = now.vitals?.tw;
+  if (t0 && t1) {
+    if (t1.trauma > t0.trauma || (t1.doomed ?? 0) > (t0.doomed ?? 0)) out.trauma = { from: t0.trauma, to: t1.trauma, capFrom: capOf(was.vitals), capTo: capOf(now.vitals) };
+    const e0 = t0.event, e1 = t1.event;
+    out.severe = !!e1?.severe && e1.id !== e0?.id && (!e0 || (e1.after ?? []).includes(e0.id));
+  }
   out.kit = kitMoments(was.kit, now.kit, formChange(was, now));
   if (out.kit?.length) out.kitWas = was.kit ?? null;
   return out;
@@ -90,6 +112,7 @@ export function playMoments(root, mo, { light = null, heroAt = null, sound = nul
   if (mo.call) D.callUp(root);
   if (mo.hero) D.spendHero(root, mo.hero, typeof heroAt === "function" ? heroAt() : heroAt);
   if (mo.dying) D.dyingBeat(root, mo.dying);
+  if (mo.trauma || mo.severe) D.traumaBeat(root, { ...(mo.trauma ?? {}), severe: !!mo.severe }, { trauma: t("GLRAIL.trauma.tag"), severe: t("GLRAIL.trauma.severeTag") });
   /* a kit beat's steps sound when they land: timers, never frames, so a
      reload heard from a background tab is still in time */
   for (const beat of mo.kit ?? []) {

@@ -29,6 +29,7 @@
  * two to each other, and `onClick` below answers each.
  */
 import { SUITE_ID, warn } from "../../core/const.mjs";
+import { Suite } from "../../core/registry.mjs";
 import * as V from "./view.mjs";
 import * as D from "./drive.mjs";
 import * as S from "./shape.mjs";
@@ -47,6 +48,7 @@ import { artSrc, costOf, restFrame, readGM, readPlayer, SKILLS, withSkills } fro
 import { Turn, economyOf, turnKey, upNext } from "./turn.mjs";
 import { answers, echoOf, echoVisible } from "./echo.mjs";
 import { combatOf, isTurnOf, subjectOf } from "./subject.mjs";
+import { TRAUMA_FEATURE, traumaOf, treatOf } from "./trauma.mjs";
 import { actionPeek, effectRows, inventoryRows, itemPeek, macroSlots, spellPeek, strikePeek } from "./peeks.mjs";
 import { FLAGS, SETTINGS, setting } from "./settings.mjs";
 import { clearKnowledgeCache, knownStat } from "../pf2e-odds/knowledge.mjs";
@@ -103,6 +105,22 @@ const scaleOn = () => scaleMayRead() && !!scaleSetting(SCALE_SETTINGS.rail, true
 async function scaleOf(actor) {
   if (!actor || actor.type !== "npc" || !scaleOn()) return null;
   try { return await scaleFor(actor); } catch { return null; }
+}
+/* Trueworld's Trauma on the rail. Its readers (trueworld/vitality.mjs) are
+   loaded lazily and only while that feature is enabled, as combat-intro loads
+   its own collaborators: with Trueworld off nothing of it is imported and the
+   rail reads no Trauma. */
+let traumaSource = null, traumaLoad = null;
+const traumaOn = () => { try { return Suite.enabled(TRAUMA_FEATURE); } catch { return false; } };
+/* Breath and Blood redirects PF2e's Treat Wounds to its own dialog and decides
+   the DC and the healing there (Trueworld's own pass steps aside for it), so
+   the press must not print Trueworld's while that feature is on. */
+const TREAT_OWNER = "breath-and-blood";
+const treatOwned = () => { try { return Suite.enabled(TREAT_OWNER); } catch { return false; } };
+async function traumaReaders() {
+  if (!traumaOn()) return null;
+  traumaLoad ??= import("../trueworld/vitality.mjs").then((m) => (traumaSource = m), (e) => { warn("PF2e HUD: Trueworld's Trauma could not be read", e); return null; });
+  return traumaSource ?? traumaLoad;
 }
 /* A skill's key on the rail: rested on, its actions rise over it. */
 const SKILL_KEY = ".gph-ck[data-check]";
@@ -450,6 +468,9 @@ export class RailHost {
     if (truth) await this.scaleTarget(target);
     const data = await this.dataOf(actor);
     const v = this.viewOf(actor);
+    /* Trueworld's Trauma and its Treat Wounds, for a character's own rail.
+       Never on the stream login (the rail does not mount there either). */
+    const tw = this.stream ? null : await traumaReaders();
     const cb = combat?.combatant;
     const veiled = !truth && !!(cb?.hidden || cb?.token?.hidden);
     const current = cb ? (veiled ? t("GLRAIL.turnbar.someone") : nameFor(cb.token, cb.actor) || t("GLRAIL.skill.target")) : "";
@@ -460,6 +481,7 @@ export class RailHost {
       formulas: data.formulas, blasts: data.blasts, spells: data.spells, rank: v.rank, tab: v.tab,
       target, know, truth, party: this.partyOf(actor, combat), pins: this.pinsOf(actor),
       frame: actor.getFlag(SUITE_ID, FLAGS.frame) ?? null, folded: setting(SETTINGS.folded, false),
+      trauma: tw ? traumaOf(tw, actor) : null, treat: tw && !treatOwned() ? treatOf(tw) : null,
     });
   }
 
@@ -500,7 +522,7 @@ export class RailHost {
       if (this.markBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "mark");
       /* …and a stance presented in the drawer is stamped by PF2e's answer */
       if (this.stancesBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "stance");
-      playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound, ...this.panacheFor(model) });
+      playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound, t, ...this.panacheFor(model) });
     }
     this.fresh = false;
   }

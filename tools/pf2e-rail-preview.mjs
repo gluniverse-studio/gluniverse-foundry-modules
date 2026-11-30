@@ -20,7 +20,10 @@
  * install the rail draws its empty fields.
  *
  *   ?state=martial | prepared | spontaneous | kineticist | companion | dying
- *          | gm | hazard | gm-empty | stress | gm-horde   (default martial)
+ *          | trauma | trauma-deep | gm | hazard | gm-empty | stress | gm-horde   (default martial)
+ *   &tw=t0|t1|t2|t3|t4|t5|drained|both|blow   Trueworld's Trauma on a player's rail,
+ *          read through the shipped reader from the fixtures' table (TRAUMA_CASES);
+ *          &twsp=1 with Stamina on the plate (the pips ride the numeral's line)
  *   &w=1920&h=1080   the stand-in screen (default: the window)
  *   &sidebar=0       collapse the sidebar (default open, 300px)
  *   &peek=strike|spell|action|item   open that peek (item wants &tab=items)
@@ -32,8 +35,10 @@
  *   &light=in|out|home&lt=0.3   play the rail light (light.mjs), frozen at lt for a still
  *   &tone=hostile|friendly|neutral   …in a disposition's colour (the GM's)
  *   &next=1   you are up next (the on-deck bar)
- *   &moment=home|call|hero|burn|exhale|gmturn   play that moment once,
- *          through the shipped moments.mjs (hero streaks to an echoed press)
+ *   &moment=home|call|hero|burn|exhale|gmturn|trauma|severe   play that moment once,
+ *          through the shipped moments.mjs (hero streaks to an echoed press;
+ *          trauma lands the Trauma of &tw= on the one before it, severe a
+ *          Severe Blow on Trauma 1; keys 6 and 7 play them again)
  *   &echo=<selector>,<total>,<degree 0-3>   a roll echo on that press
  *   &drawer=inventory|effects|rest|macros|ranks|party (the GM's; &called=1 a call out,
  *          &who=kyra,ezren the characters picked, &mode=public|gm|blind)
@@ -187,7 +192,8 @@ import { momentsOf, playMoments } from '/scripts/features/pf2e-rail/moments.mjs'
 import { TIMING } from '/scripts/features/pf2e-rail/const.mjs';
 import * as K from '/scripts/features/pf2e-rail/skill-actions.mjs';
 import * as G from '/scripts/core/pf2e-degree.mjs';
-import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER, KIT_SLAYER, KIT_SWASH, KIT_MONK, KIT_REAPER } from '/tools/pf2e-rail-fixtures.mjs';
+import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER, KIT_SLAYER, KIT_SWASH, KIT_MONK, KIT_REAPER, TRAUMA_CASES, TREAT_ROWS } from '/tools/pf2e-rail-fixtures.mjs';
+import { traumaRowOf } from '/scripts/features/pf2e-rail/read.mjs';
 import { kitPress, playDeedHero, playKitSound } from '/scripts/features/pf2e-rail/kits/act.mjs';
 import { aimed, deedSpends, kitOf, formsOf } from '/scripts/features/pf2e-rail/kits/read.mjs';
 import { PanacheFlame } from '/scripts/features/pf2e-rail/kits/flame.mjs';
@@ -216,6 +222,20 @@ try {
   const stateName = q.get('state') || 'martial';
   let model = STATES[stateName](art);
   if (q.get('folded') === '1') model.folded = true;
+  /* Trueworld's Trauma: a case of the fixtures' table through the shipped
+     reader, as the host's reading reaches it. */
+  const twModel = (m, key) => {
+    const c = TRAUMA_CASES[key];
+    if (!c || m.role !== 'player') return m;
+    const r = c.reading, n = structuredClone(m);
+    n.plinth.hp = [c.hp, r.base, r.ceiling];
+    n.vitals.hp = { value: c.hp, max: r.base, temp: 0, cap: r.ceiling };
+    n.vitals.tw = traumaRowOf({ type: 'character' }, { trauma: r });
+    if (q.get('twsp') === '1') n.vitals.sp = { value: 14, max: 22 };
+    if (n.sk) n.sk.treat = TREAT_ROWS;
+    return n;
+  };
+  if (q.get('tw')) model = twModel(model, q.get('tw'));
   /* a class kit over the vitals, and a kit glyph on every seat */
   /* the chamber is PLAYED: a stand-in PF2e sniper, read by the shipped
      kits/read.mjs and pressed through the shipped kits/act.mjs, so a reload
@@ -405,7 +425,7 @@ try {
     if (Date.now() - KH.deedAt < 3000 && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'cut');
     if (mo.kit?.includes('loose') && next.kit?.aim?.effect) { aimLoose.set('pc', next.kit.aim.effect); next.kit.aim.loosed = true; if (!KH.held) render(); }
     if (KH.stancesBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'stance');
-    playMoments(host.firstElementChild, mo, { light, heroAt: echoed?.isConnected ? echoed : null, sound: playKitSound,
+    playMoments(host.firstElementChild, mo, { light, heroAt: echoed?.isConnected ? echoed : null, sound: playKitSound, t,
       ...(swash && next.kit?.id === 'panache' ? { panache, kit: next.kit, t, cause: () => spendCause(swash.messages, 'pc') } : {}) });
   }
 
@@ -683,6 +703,8 @@ try {
     if (e.key === 'k') { recovery(true); return; }
     if (e.key === 'f') { recovery(false); return; }
     if (e.key === 'g') { gmTurn(); return; }
+    if (e.key === '6') { traumaLands(); return; }
+    if (e.key === '7') { severeBlow(); return; }
     if (e.key === 'e' && model.turnbar) { const m = clone(model), enc = m.mode !== 'encounter'; m.mode = enc ? 'encounter' : 'exploration'; m.turnbar = enc ? { mode: 'encounter', mine: false, current: 'Kyra', economy: { max: 3, spent: 0, reaction: true }, map: 0 } : { mode: 'exploration', activities: [{ id: 'search', name: 'Search', on: true }, { id: 'avoid-notice', name: 'Avoid Notice' }, { id: 'scout', name: 'Scout' }] }; model = m; render(); return; }
     const m = clone(model), hp = m.vitals?.hp ?? m.creature?.hp; if (!hp) return;
     if (e.key === 'h') { const dmg = 7, soak = Math.min(hp.temp ?? 0, dmg); hp.temp = (hp.temp ?? 0) - soak; hp.value = Math.max(0, hp.value - (dmg - soak)); if (m.plinth.hp) m.plinth.hp[0] = hp.value; update(m); }
@@ -692,6 +714,20 @@ try {
     if (e.key === 'd') { m.plinth.dying = m.plinth.dying ? null : { value: 1, max: 4 }; update(m); }
   });
 
+  /* Trueworld's moments, as two rails of one subject: the Trauma of &tw= lands
+     on the one before it; a Severe Blow lands on Trauma 1, the Trauma first
+     and its logged event on the next rail, as Trueworld writes them. */
+  const TW_ORDER = ['t0', 't1', 't2', 't3', 't4', 't5'];
+  function traumaLands() {
+    const to = TW_ORDER.includes(q.get('tw')) && q.get('tw') !== 't0' ? q.get('tw') : 't3';
+    model = twModel(model, TW_ORDER[TW_ORDER.indexOf(to) - 1]); render();
+    update(twModel(model, to));
+  }
+  function severeBlow() {
+    model = twModel(model, 't1'); render();
+    update(twModel(model, 't2'));
+    setTimeout(() => update(twModel(model, 'blow')), 60);
+  }
   render({ arrive: q.get('still') !== '1' });
   if (q.get('turn') === 'ignite') newTurn();
   if (q.get('hp') != null) { const b = host.querySelector('[data-act="hp"]'); if (b) { editHp(b); const i = host.querySelector('.gph-hpin'); if (i) i.value = q.get('hp'); } }
@@ -705,6 +741,8 @@ try {
     if (mo === 'burn') recovery(false);
     if (mo === 'exhale') recovery(true);
     if (mo === 'gmturn') gmTurn();
+    if (mo === 'trauma') traumaLands();
+    if (mo === 'severe') severeBlow();
   }
   /* a still of the deed's hero beat at a fraction of its length (&heroseek=0..1):
      the hero is taken away on a real-time timer and the held redraw flushed
