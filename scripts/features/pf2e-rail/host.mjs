@@ -498,7 +498,7 @@ export class RailHost {
       this.model = model;
       this.render({ arrive: true });
     } else {
-      const was = this.model;
+      const was = this.model, aimCard = this.root?.querySelector(".gph-kholdw") ?? null;
       this.update(model);
       const mo = momentsOf(was, model, { fresh: this.fresh });
       /* a load in flight on the breech is seated by PF2e's own answer to
@@ -518,6 +518,8 @@ export class RailHost {
       playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound, ...this.panacheFor(model) });
       /* the shot taken while aimed: its tracer down Aim's card */
       if (mo.kit?.includes("loose")) playLoose(this);
+      /* Aim ended: its card lets go of the mark */
+      if (mo.kit?.includes("unaim")) D.aimEnds(this.root, aimCard);
     }
     this.fresh = false;
   }

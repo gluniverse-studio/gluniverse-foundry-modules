@@ -1878,7 +1878,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-bghost .gph-ic { display: none; }
 /* the cut that wipes the slab when the round is home */
 .gph-bflash { position: absolute; inset: 0; z-index: 3; opacity: 0; pointer-events: none;
-  background: linear-gradient(115deg, transparent 40%, var(--gph-kt-line) 40% 47%, var(--gph-kt) 47% 53%, transparent 53%); }
+  background: linear-gradient(115deg, transparent 42%, var(--gph-kt-line) 42% 47%, color-mix(in srgb, var(--gph-kt) 50%, var(--gph-text)) 47% 50%, var(--gph-kt-line) 50% 53%, transparent 53%); }
 /* what the chamber says of itself, in the tag column: Loaded quietly (or
    its count); Empty in its own well in the tone, the one word to act on.
    The stamps (Seated, Won't seat) are tags cut on the 115° edge. */
@@ -1888,6 +1888,9 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
   clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); }
 .gph-bsaid::before { content: attr(data-seated); color: var(--gph-on-slab); background: var(--gph-kt); }
 .gph-bsaid::after { content: attr(data-refused); color: var(--gph-text); background: var(--gph-red); }
+/* a round going into an empty chamber: the tag goes back to its column,
+   so Loaded stamps beside the round, never over it */
+.gph-breech:is([data-stage], .is-load) .gph-bsaid.is-empty { right: 8px; left: auto; font-family: var(--gph-num); font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.12em; animation: none; }
 .gph-breech.is-refused .gph-bsaid { right: 8px; left: auto; opacity: 1; animation: none; }
 .gph-breech.is-refused .gph-bsaid span { opacity: 0; }
 .gph-breech.is-refused .gph-bsaid::after { display: flex; animation: gph-bno var(--gl-d-cinematic) var(--gl-ease) both; }
@@ -2017,60 +2020,43 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-breech.is-unload .gph-bghost { animation: gph-bdraw var(--gl-d-move) var(--gl-ease) both; }
 @keyframes gph-bdraw { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate3d(0, var(--gph-bmouth), 0); } }
 
-/* the hero beat (drive.mjs breechHero; RULES §11): PF2e's answer is the
-   one moment the reload breaks out of the rail. For the seat's length the
-   rail's own parts stand up scaled: a tone slash on the 115° cut, the round
-   as a big paper slab driven home along it, speed lines, the Loaded stamp
-   on the lock. From `sink` the slab and the stamp collapse into the gauge's
-   slot (`--gph-hdx`, `--gph-hdy`, measured) and the slash wipes off; on
-   `land` the slot has the name and the rail's redraw takes the layer away.
-   Every step hangs off the seat's own length and the RELOAD fractions,
-   which drive.mjs writes on the layer. */
-.gph-bhero { position: absolute; z-index: 60; width: 0; height: 0; pointer-events: none;
-  --gph-kt-line: color-mix(in srgb, var(--gph-kt) 55%, transparent);
-  --gph-hcut: calc(var(--gph-kwait, 0ms) + var(--gph-kseat) * var(--gph-kslash, 0));
-  --gph-hpush: calc(var(--gph-kseat) * var(--gph-klock, 0.42));
-  --gph-hat: calc(var(--gph-kwait, 0ms) + var(--gph-hpush));
+/* the lock, felt (RULES §12: the instrument moves, never a poster). The
+   round is driven home and runs a hair past its seat, then the detent takes
+   it back (`gph-bdetent`, from the lock); a light runs the chamber's lip on
+   the cut out to the tag; the scope's glint catches the round's end
+   (kits/scope.mjs `seat`, kits/act.mjs seatBreech). Nothing leaves the
+   drawer but the round itself, from `sink` (drive.mjs breechHero). */
+.gph-breech.is-load .gph-bseat { animation: gph-bdetent var(--gl-d-swift) var(--gl-ease) var(--gph-kat) forwards, gph-bgone var(--gl-d-instant) linear calc(var(--gph-kwait, 0ms) + var(--gph-kseat) * var(--gph-ksink, 0.62)) forwards; }
+@keyframes gph-bdetent {
+  0% { transform: translate3d(0, -2px, 0); }
+  28% { transform: translate3d(0, 1px, 0); animation-timing-function: var(--gl-ease); }
+  100% { transform: none; } }
+.gph-bchamber::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; z-index: 3; opacity: 0; pointer-events: none;
+  background: linear-gradient(90deg, transparent 0 34%, var(--gph-kt) 46%, var(--gph-text) 50%, var(--gph-kt) 54%, transparent 66% 100%); }
+.gph-breech.is-load .gph-bchamber::after { animation: gph-blip var(--gl-d-move) var(--gl-ease) var(--gph-kat) both; }
+@keyframes gph-blip { 0% { opacity: 1; transform: translate3d(-50%, 0, 0); } 100% { opacity: 0; transform: translate3d(50%, 0, 0); } }
+
+/* the hand-off (drive.mjs breechHero): the seated round, the chamber's own
+   paper slab at its own size, laid over the seat. It stands hidden until
+   `sink`; then, as the drawer goes down, it drops out of the chamber onto
+   the gauge's slot (`--gph-hdx`, `--gph-hdy`, at the slot's height
+   `--gph-hs`, measured), falling as the drawer does (`--gl-exit`), and is
+   gone into it on `land`, where the slot's own beat takes the round. The
+   chamber empties as it leaves (`--gph-ksink` on the breech). */
+.gph-bhero { position: absolute; z-index: 60; height: 28px; pointer-events: none; opacity: 0;
   --gph-hsink: calc(var(--gph-kwait, 0ms) + var(--gph-kseat) * var(--gph-ksink, 0.62));
-  --gph-hcol: calc(var(--gph-kseat) * (var(--gph-kland, 0.9) - var(--gph-ksink, 0.62))); }
-.gph-bh-slash { position: absolute; left: -44px; top: -40px; width: calc(var(--gph-hw, 560px) + 150px); height: 80px; background: var(--gph-kt);
-  clip-path: polygon(38px 0, 100% 0, calc(100% - 38px) 100%, 0 100%); transform-origin: 0 50%;
-  animation: gph-hslash var(--gl-d-quick) var(--gl-ease-sharp) var(--gph-hcut) both, gph-hwipe var(--gph-hcol) var(--gl-exit) var(--gph-hsink) forwards; }
-@keyframes gph-hslash { 0% { opacity: 1; scale: 0 1; } 100% { opacity: 1; scale: 1 1; } }
-@keyframes gph-hwipe { to { opacity: 0; translate: 45% 0; } }
-/* the slash's shade band and lit edge, as every part of the rail is cut */
-.gph-bh-slash::before { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, color-mix(in srgb, var(--gph-kt) 55%, var(--gph-text)) 0 3px, transparent 3px 72%, color-mix(in srgb, var(--gph-kt) 70%, var(--gph-ink-0)) 72%); }
-.gph-bh-lines { position: absolute; left: -140px; top: -52px; width: 560px; height: 104px;
-  background: repeating-linear-gradient(to bottom, transparent 0 21px, var(--gph-text) 21px 22px, transparent 22px 33px);
-  clip-path: polygon(46px 0, 100% 0, calc(100% - 46px) 100%, 0 100%);
-  animation: gph-hlines var(--gph-hpush) var(--gl-exit) var(--gph-kwait, 0ms) both; }
-@keyframes gph-hlines { 0% { opacity: 0; transform: translate3d(-160px, 0, 0); } 30% { opacity: 0.55; } 100% { opacity: 0; transform: translate3d(220px, 0, 0); } }
-.gph-bh-row { position: absolute; left: 0; top: 0; height: 0; display: flex; align-items: center; transform-origin: 0 0;
-  animation: gph-hcollapse var(--gph-hcol) var(--gl-exit) var(--gph-hsink) forwards; }
-@keyframes gph-hcollapse { to { opacity: 0; transform: translate3d(var(--gph-hdx, 0px), var(--gph-hdy, 0px), 0) scale(0.4); } }
-/* the round, driven home: it accelerates along the slash and slams on the
-   lock, then takes the knock back */
-.gph-bh-round { position: relative; flex: none; display: flex; align-items: center; gap: 14px; height: 60px; padding: 0 62px 0 20px;
-  color: var(--gph-on-slab); font-size: calc(var(--gl-is-t-display) * 1.45); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap;
-  background: linear-gradient(to bottom, var(--gph-text) 0 2px, var(--gph-paper) 2px 70%, color-mix(in srgb, var(--gph-paper) 82%, var(--gph-ink-0)) 70%);
-  box-shadow: inset 7px 0 0 var(--gph-kt); clip-path: polygon(0 0, 100% 0, calc(100% - 28px) 100%, 0 100%);
-  animation: gph-hdrive var(--gph-hpush) linear var(--gph-kwait, 0ms) both, gph-hknock var(--gl-d-swift) var(--gl-ease) var(--gph-hat) both; }
-.gph-bh-round img { width: 40px; height: 40px; object-fit: contain; }
-@keyframes gph-hdrive {
-  0% { opacity: 0; transform: translate3d(-260px, 0, 0); }
-  1% { opacity: 1; transform: translate3d(-260px, 0, 0); animation-timing-function: var(--gl-exit); }
-  100% { opacity: 1; transform: none; } }
-@keyframes gph-hknock { 0% { translate: 12px 0; } 100% { translate: 0 0; } }
-/* the slam: the slab goes white for a frame and gives it back */
-.gph-bh-round::after { content: ""; position: absolute; inset: 0; background: var(--gph-text); opacity: 0;
-  animation: gph-bhflash var(--gl-d-move) var(--gl-ease) var(--gph-hat) both; }
-@keyframes gph-bhflash { 0% { opacity: 0; } 1% { opacity: 0.9; } 100% { opacity: 0; } }
-/* the stamp: Loaded, ink on the slash, struck on the lock with the tilt of the cut */
-.gph-bh-stamp { flex: none; display: flex; align-items: center; height: 46px; margin-left: -20px; padding: 0 22px 0 30px;
-  font-size: calc(var(--gl-is-t-display) * 1.1); font-weight: 800; letter-spacing: 0.26em; text-transform: uppercase; color: var(--gph-text);
-  background: var(--gph-ink-0); box-shadow: inset 0 -3px 0 var(--gph-kt); clip-path: polygon(20px 0, 100% 0, calc(100% - 20px) 100%, 0 100%);
-  transform-origin: 30% 60%; animation: gph-hstamp var(--gl-d-swift) var(--gl-ease-sharp) var(--gph-hat) both; }
-@keyframes gph-hstamp { 0% { opacity: 0; transform: scale(1.9) rotate(-8deg); } 1% { opacity: 1; transform: scale(1.9) rotate(-8deg); } 100% { opacity: 1; transform: rotate(-3deg); } }
+  --gph-hcol: calc(var(--gph-kseat) * (var(--gph-kland, 0.9) - var(--gph-ksink, 0.62)));
+  transform-origin: 0 50%; animation: gph-hdrop var(--gph-hcol) var(--gl-exit) var(--gph-hsink) forwards; }
+@keyframes gph-hdrop {
+  0% { opacity: 1; transform: none; }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(var(--gph-hdx, 0px), var(--gph-hdy, 0px), 0) scale(var(--gph-hs, 0.86)); } }
+.gph-bh-round { position: absolute; inset: 0; display: flex; align-items: center; gap: 7px; padding: 0 8px 0 6px;
+  color: var(--gph-on-slab); font-size: var(--gl-is-t-body); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap;
+  background: linear-gradient(to bottom, var(--gph-text) 0 1px, var(--gph-paper) 1px 70%, color-mix(in srgb, var(--gph-paper) 82%, var(--gph-ink-0)) 70%);
+  box-shadow: inset 3px 0 0 var(--gph-kt); clip-path: var(--gph-clip-xs); }
+.gph-bh-round img { flex: none; width: 18px; height: 18px; object-fit: contain; }
+.gph-bh-round b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* under the rack: the chosen round's full name, said once, and the key. A
    strip of ink, no slab: the row is the press, this only names the key and
@@ -2193,10 +2179,14 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kmc:is([data-stage="present"], [data-stage="hold"]) { --gph-mc-zoom: 1; --gph-mc-h: var(--gph-mc-hx); --gph-mc-cut: 43px; --gph-mc-vw: 64%; --gph-mc-rw: 46px; --gph-mc-rh: 46px; --gph-mc-ry: 40%;
   box-shadow: inset 0 2px 0 var(--gph-kt), inset 0 0 0 1px var(--gph-kt-line), 0 10px 22px var(--gl-is-shade); }
 .gph-kmc:is([data-stage="present"], [data-stage="hold"]) .gph-kmc-view::after { opacity: 1; }
+/* it rises by its clip, never its box: the scope view is laid out at its
+   full size at once and uncovered from the strip up, the cut keeping its
+   115° as it climbs (both ends of the top edge move together), and the
+   face is uncovered from the strip's right end */
 .gph-kmc[data-stage="present"] { animation: gph-mcrise var(--gl-d-swift) var(--gl-ease) both; }
-@keyframes gph-mcrise { from { height: var(--gph-mc-h0, 22px); --gph-mc-cut: 10px; opacity: var(--gph-mc-o0, 0); } }
+@keyframes gph-mcrise { from { opacity: 0; clip-path: polygon(0 calc(var(--gph-mc-hx) - 22px), calc(100% - 10px) calc(var(--gph-mc-hx) - 22px), 100% 100%, 0 100%); } }
 .gph-kmc[data-stage="present"] .gph-kmc-view { animation: gph-mcopen var(--gl-d-swift) var(--gl-ease) both; }
-@keyframes gph-mcopen { from { width: 50px; } }
+@keyframes gph-mcopen { from { clip-path: polygon(calc(100% - 40px) 0, 100% 0, 100% 100%, calc(100% - 50px) 100%); } }
 .gph-kmc[data-stage="present"] .gph-kmc-face { scale: 1.16; filter: blur(3px) brightness(0.8); transition: none; }
 .gph-kmc[data-stage="present"] .gph-kmc-ret { animation: gph-mcdrift calc(var(--gl-d-cinematic) * 1.4) var(--gl-ease-inout) infinite; }
 @keyframes gph-mcdrift { 0%, 100% { translate: 0 0; } 25% { translate: 3px -2px; } 50% { translate: -1px -3px; } 75% { translate: -3px 1px; } }
@@ -2205,7 +2195,10 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 @keyframes gph-kmrun { 0% { opacity: 1; transform: translate3d(-100%, 0, 0); } 100% { opacity: 1; transform: translate3d(100%, 0, 0); } }
 
 /* PF2e's answer: focus (30%), lock (38%), settle into the strip (70%-100%) */
-.gph-kmc[data-stage="hold"] { animation: gph-mchold var(--gph-hlen) linear both; }
+/* the settle back into the strip is the one place the card's box moves (the
+   face's crop and the corners' hairlines would scale with a transform); the
+   card is a layout root, so it lays out nothing but itself */
+.gph-kmc[data-stage="hold"] { contain: layout; animation: gph-mchold var(--gph-hlen) linear both; }
 @keyframes gph-mchold {
   0%, 38% { height: var(--gph-mc-hx); --gph-mc-cut: 43px; translate: 0 0; }
   40% { translate: 0 -2px; animation-timing-function: var(--gl-ease); }
@@ -2260,6 +2253,18 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 @keyframes gph-mcoff { 0%, 30% { opacity: 1; scale: 1; animation-timing-function: var(--gl-exit); } 100% { opacity: 0; scale: 1.9; } }
 .gph-kit.is-loose + .gph-kholdw .gph-kmc-tag::before { transform-origin: 100% 50%; animation: gph-kmdrain var(--gl-d-move) linear both; }
 @keyframes gph-kmdrain { 0%, 30% { transform: none; animation-timing-function: var(--gl-exit); } 80%, 100% { transform: scaleX(0); } }
+
+/* Aim ended (drive.mjs aimEnds, the `unaim` beat): the card drawn before
+   the redraw is put back for one beat and lets go of the mark. The corners
+   spring open off the face, the face greys and goes, and the strip wipes off
+   along the 115° cut from its far end. Quiet: no slab, no flash. */
+.gph-kholdw.is-ending .gph-kmc { animation: gph-mcend var(--gl-d-move) var(--gl-ease-inout) both; }
+@keyframes gph-mcend { 0%, 30% { clip-path: polygon(0 0, calc(100% - var(--gph-mc-cut)) 0, 100% 100%, 0 100%); }
+  100% { clip-path: polygon(0 0, 0 0, var(--gph-mc-cut) 100%, 0 100%); } }
+.gph-kholdw.is-ending .gph-kmc-ret { animation: gph-mcoff var(--gl-d-swift) var(--gl-exit) both; }
+.gph-kholdw.is-ending .gph-kmc-face { animation: gph-mcunface var(--gl-d-swift) var(--gl-ease) both; }
+@keyframes gph-mcunface { to { opacity: 0.35; filter: grayscale(1); } }
+.gph-kholdw.is-ending .gph-kmc-tag::before { transform-origin: 100% 50%; animation: gph-kmdrain var(--gl-d-swift) linear both; }
 
 /* One Shot, One Kill: one slab topped on the cut. Armed, the press is the
    tone and the slab is struck into it; idle or spent, a hollow outline. */
@@ -2342,39 +2347,14 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
   60% { --gph-kn: var(--gph-kdmg, 0); scale: 1.1; animation-timing-function: var(--gl-ease); }
   68%, 100% { --gph-kn: var(--gph-kdmg, 0); opacity: 1; scale: 1; } }
 .gph-kkc-n em { font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gph-dim); }
+/* the deed's own dice, noted small under the total, as the damage lands */
+.gph-kkc-p { margin-top: -1px; font-size: var(--gl-is-t-meta); font-weight: 600; letter-spacing: 0.06em; color: var(--gph-faint); white-space: nowrap; }
+.gph-kkc-side > .gph-kkc-p { animation: gph-kkem var(--gph-dhlen) linear both; }
 .gph-kkc-at { margin-top: auto; font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gph-dim); white-space: nowrap; }
 
 /* the sniper's light (kits/scope.mjs): laid over a card for each play */
 .gph-rscope { position: absolute; z-index: 61; pointer-events: none; }
 .gph[data-folded] .gph-rscope { display: none; }
-
-/* ── the kit's hover cards (kits/view.mjs KPEEK) ── resting on a part of
-   the gauge (or on Aim's card) opens its card above them, after the rail's
-   peek wait: what the part is, its numbers, its rules text as the item
-   states it, and what a press does and costs. Never while a press is in
-   flight, a hero plays or a drawer stands over the gauge. */
-.gph-kpeeks { position: absolute; left: 3px; bottom: calc(100% + 37px); z-index: 9; width: 300px; height: 0; pointer-events: none;
-  --gph-kt-line: color-mix(in srgb, var(--gph-kt) 55%, transparent); }
-.gph-kholdw ~ .gph-kpeeks { bottom: calc(100% + 61px); }
-.gph-kpk { position: absolute; left: 0; bottom: 0; width: 300px; padding: 9px 11px 9px; visibility: hidden; opacity: 0; translate: 0 4px;
-  background: var(--gph-ink-1); box-shadow: inset 0 2px 0 var(--gph-kt-line), inset 0 0 0 1px var(--gph-line-2), 0 10px 22px var(--gl-is-shade); clip-path: var(--gph-clip-sm);
-  transition: opacity var(--gl-d-quick) var(--gl-ease), translate var(--gl-d-quick) var(--gl-ease), visibility var(--gl-d-instant) linear var(--gl-d-quick); }
-.gph:has([data-kpk="aim"]:hover) .gph-kpk[data-for="aim"],
-.gph:has([data-kpk="breech"]:hover) .gph-kpk[data-for="breech"],
-.gph:has([data-kpk="deed"]:hover) .gph-kpk[data-for="deed"] { visibility: visible; opacity: 1; translate: 0 0; transition-delay: var(--gl-d-move), var(--gl-d-move), var(--gl-d-move); }
-.gph:has(.gph-kmc:is([data-stage="present"], [data-stage="hold"]), .gph-kherow, .gph-drawer) .gph-kpeeks { display: none; }
-.gph-kpk header { display: flex; align-items: center; gap: 7px; }
-.gph-kpk header b { font-size: var(--gl-is-t-lead); font-weight: 700; color: var(--gph-text); }
-.gph-kpk header .gph-kc { color: var(--gph-kt); }
-.gph-kpk header em { margin-left: auto; padding: 1px 6px; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gph-dim); box-shadow: inset 0 0 0 1px var(--gph-line-2); white-space: nowrap; }
-.gph-kpk header em.on { color: var(--gph-on-slab); background: var(--gph-kt); box-shadow: none; }
-.gph-kpk dl { margin: 7px 0 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; }
-.gph-kpk dl > div { display: contents; }
-.gph-kpk dt { font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gph-faint); }
-.gph-kpk dd { margin: 0; font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--gph-text); }
-.gph-kpk p { margin: 7px 0 0; font-size: var(--gl-is-t-meta); line-height: 1.4; color: var(--gph-dim); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden; }
-.gph-kpk footer { margin-top: 8px; padding-top: 7px; font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--gph-text); box-shadow: inset 0 1px 0 var(--gph-line); }
-.gph-kpk footer span { margin-right: 8px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gph-kt); }
 
 /* ── the beats (kits/moments.mjs) ── each plays once on the gauge. */
 .gph-kit::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; }
@@ -2403,6 +2383,10 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph:has(.gph-breech[data-stage]) .gph-kslot > * { opacity: 0; animation: none; }
 .gph-kit.is-aim .is-lens.is-aim { animation: gph-kfocus var(--gl-d-swift) var(--gl-ease-sharp) both; }
 @keyframes gph-kfocus { 0% { scale: 1; } 35% { scale: 0.86; } 70% { scale: 1.05; } 100% { scale: 1; } }
+/* Aim ended: the lens lets its mark go with a small settle, as its card
+   lets go of the face above it (drive.mjs aimEnds) */
+.gph-kit.is-unaim .is-lens.is-aim .gph-kmark { animation: gph-kunaim var(--gl-d-swift) var(--gl-ease) both; }
+@keyframes gph-kunaim { 0% { opacity: 0.4; scale: 1.14; } 100% { opacity: 1; scale: 1; } }
 /* the held breath let go by the shot: the lens's ticks spring off its corners.
    The lens is already drawn loosed (ticks hidden); the keyframe starts from
    them, so a class taken off early leaves the right end state. */

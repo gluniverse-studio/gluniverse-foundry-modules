@@ -654,47 +654,52 @@ export function sinkBreech(root, ms) {
   return new Promise((done) => setTimeout(done, ms));
 }
 
-/** The seat's hero beat (RULES §11): PF2e has the round, and for the
- *  length of the seat it breaks out of the drawer as the rail's own parts
- *  scaled up: a tone slash on the 115° cut, the round as a big paper slab
- *  driving home along it, the Loaded stamp on the lock. From `sink` it
- *  collapses into the gauge's slot, which takes the round's name on `land`
- *  (the host's redraw then removes it). Mounted on the rail's root, outside
- *  the drawer's clip, at the chamber's place; its steps hang off the seat's
- *  own length and the RELOAD table. Built from the presented round's mark
- *  and name (textContent: a round's name is the player's). */
+/** The seat's hand-off (RULES §12: the instrument itself moves, never a
+ *  poster). PF2e has the round: it snaps home in the drawer (the stylesheet,
+ *  on `.is-load`), and from `sink`, as the drawer goes down, the round
+ *  itself, the chamber's paper slab at its own size, drops out of the
+ *  chamber into the gauge's slot and is gone into it on `land`, where the
+ *  slot's own beat takes it. Mounted on the rail's root, outside the
+ *  drawer's clip, over the chamber's seat; its steps hang off the seat's
+ *  own length and the RELOAD table. Built from the seated round's mark and
+ *  name (textContent: a round's name is the player's). */
 export function breechHero(root, { wait = 0, ms = 920 } = {}) {
-  const panel = breechOf(root), chamber = panel?.querySelector(".gph-bchamber"), shell = panel?.querySelector(".gph-bseat .gph-bshell");
-  if (!root || !chamber || !shell) return null;
+  const panel = breechOf(root), seat = panel?.querySelector(".gph-bseat"), shell = seat?.querySelector(".gph-bshell");
+  if (!root || !seat || !shell) return null;
   root.querySelector(".gph-bhero")?.remove();
-  const z = zoomOf(root), rr = root.getBoundingClientRect(), cr = chamber.getBoundingClientRect();
+  const z = zoomOf(root), rr = root.getBoundingClientRect(), sr = seat.getBoundingClientRect();
   const slot = root.querySelector("[data-kitbar] .gph-kslot")?.getBoundingClientRect();
   const hero = document.createElement("div");
   hero.className = "gph-bhero";
   hero.setAttribute("aria-hidden", "true");
   hero.dataset.tone = panel.dataset.tone ?? "info";
-  const x = (cr.left - rr.left) / z, y = (cr.top + cr.height / 2 - rr.top) / z;
   const set = (k, v) => hero.style.setProperty(k, v);
-  set("left", `${Math.round(x)}px`); set("top", `${Math.round(y)}px`);
+  set("left", `${Math.round((sr.left - rr.left) / z)}px`); set("top", `${Math.round((sr.top - rr.top) / z)}px`);
+  set("width", `${Math.round(sr.width / z)}px`);
   set("--gph-kseat", `${ms}ms`); set("--gph-kwait", `${wait}ms`);
-  set("--gph-kslash", String(RELOAD.slash)); set("--gph-klock", String(RELOAD.lock)); set("--gph-ksink", String(RELOAD.sink)); set("--gph-kland", String(RELOAD.land));
-  /* where it collapses to: the gauge's slot, at the slot's height */
+  set("--gph-klock", String(RELOAD.lock)); set("--gph-ksink", String(RELOAD.sink)); set("--gph-kland", String(RELOAD.land));
+  /* where it drops to: the gauge's slot, its round's mark on the slot's */
   if (slot) {
-    set("--gph-hdx", `${Math.round((slot.left - cr.left) / z)}px`);
-    set("--gph-hdy", `${Math.round((slot.top + slot.height / 2 - cr.top - cr.height / 2) / z)}px`);
+    set("--gph-hdx", `${Math.round((slot.left - sr.left) / z)}px`);
+    set("--gph-hdy", `${Math.round((slot.top + slot.height / 2 - sr.top - sr.height / 2) / z)}px`);
+    set("--gph-hs", String(Math.min(1, Math.round((slot.height / sr.height) * 100) / 100)));
   }
   const el = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
   const round = el("span", "gph-bh-round"), img = shell.querySelector("img");
   if (img) { const i = document.createElement("img"); i.src = img.src; i.alt = ""; round.append(i); }
   const name = el("b", ""); name.textContent = shell.querySelector("b")?.textContent ?? ""; round.append(name);
-  const stamp = el("b", "gph-bh-stamp"); stamp.textContent = panel.dataset.hero ?? "";
-  const row = el("span", "gph-bh-row"); row.append(round, stamp);
-  hero.append(el("i", "gph-bh-slash"), el("i", "gph-bh-lines"), row);
+  hero.append(round);
   root.append(hero);
-  /* the slash runs past the slab and its stamp, however long the name */
-  set("--gph-hw", `${Math.ceil(row.scrollWidth)}px`);
   setTimeout(() => hero.remove(), wait + ms * 1.2);
   return hero;
+}
+
+/** Where the round in the open breech catches the light as it seats: the
+ *  lit edge at its leading end, a viewport point (kits/act.mjs seatBreech
+ *  plays the scope's `seat` glint there). Null where no round is seated. */
+export function breechTip(root) {
+  const seat = breechOf(root)?.querySelector(".gph-bseat"), r = seat?.getBoundingClientRect?.();
+  return r && seat.querySelector(".gph-bshell") ? { box: breechOf(root).querySelector(".gph-bchamber").getBoundingClientRect(), to: { x: r.right - 4, y: r.top + 1 } } : null;
 }
 
 /* ── class kits: Aim's card (kits/hold.mjs, kits/view.mjs MARKCARD) ──── */
@@ -706,6 +711,24 @@ export function holdStage(root, stage) {
   const h = holdOf(root);
   if (!h) return false;
   h.dataset.stage = stage;
+  return true;
+}
+
+/** Aim has ended (SF2e took the effect off, the turn came round): the
+ *  card `old`, drawn before the redraw that dropped it, is put back over
+ *  the gauge for one beat and lets go of the mark: the corners spring open,
+ *  the face fades and the strip wipes off on the cut (`is-ending`). Nothing
+ *  where the redraw still carries a card or the old one is still drawn. */
+export function aimEnds(root, old) {
+  const bar = root?.querySelector?.("[data-kitbar=\"chamber\"]");
+  if (!bar || !old || old.isConnected || bar.parentElement.querySelector(".gph-kholdw")) return false;
+  const card = old.querySelector(".gph-kmc");
+  if (!card || !["on", "loosed"].includes(card.dataset.stage)) return false;
+  for (const n of old.querySelectorAll("[data-tooltip-text]")) n.removeAttribute("data-tooltip-text");
+  card.style.pointerEvents = "none";
+  old.classList.add("is-ending");
+  bar.after(old);
+  setTimeout(() => old.remove(), token(root, "--gl-d-move", 420) + 50);
   return true;
 }
 
@@ -732,7 +755,7 @@ export function deedHero(root, html, { beat = "cut" } = {}) {
   bar.parentElement.querySelector(".gph-kherow")?.remove();
   bar.insertAdjacentHTML("afterend", html);
   const el = bar.nextElementSibling, card = el.querySelector(".gph-kkc");
-  const deed = bar.querySelector("[data-kpk=\"deed\"]");
+  const deed = bar.querySelector(".gph-kp.is-deed");
   if (card && deed) {
     const c = card.getBoundingClientRect(), d = deed.getBoundingClientRect();
     card.style.setProperty("--gph-kox", `${Math.round(d.left + d.width / 2 - c.left)}px`);
@@ -1110,6 +1133,7 @@ export function kitBeat(root, beat, { wait = 0, light = null, to = null } = {}) 
   if (beat === "load" && panel?.dataset.stage === "feed") {
     const wait = breechWait(root);
     panel.style.setProperty("--gph-klock", String(RELOAD.lock));
+    panel.style.setProperty("--gph-ksink", String(RELOAD.sink));
     panel.style.setProperty("--gph-kwait", `${wait}ms`);
     panel.dataset.stage = "seat";
     play(panel, wait + ms * 1.5 + 50);
