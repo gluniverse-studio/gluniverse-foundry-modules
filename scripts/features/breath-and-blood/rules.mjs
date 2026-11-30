@@ -454,7 +454,7 @@ export const treatChoices = (healerRank, opts = {}) =>
  *
  * Under Trueworld's PC rules it is Trueworld's table instead (2d6, 2d6+6,
  * 3d6+12, 4d6+26; a critical success doubles the dice only), with Medic
- * Dedication's bonus on Trueworld's share of it (+3 / +4 / +6, trueworld/
+ * Dedication's bonus on Trueworld's share of it (+3 / +4 / +8, trueworld/
  * medicine-rules.mjs twMedicBonus) and Magic Hands adding the level's tier, exactly as
  * Trueworld rewrites PF2e's own Treat Wounds roll (`planTreatWoundsHealing`).
  */

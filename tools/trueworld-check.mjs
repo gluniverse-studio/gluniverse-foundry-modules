@@ -3076,9 +3076,9 @@ const IN = await imp(`${FEATURE}/inline.mjs`);
     const echoed = new FakeConsumable({ slug: "healing-potion-major", level: { value: 18 }, damage: { formula: "8d8+30", kind: "healing", type: "vitality" }, description: { value: "" } }, { type: "loot", flags: {} });
     echoed.prepareBaseData();
     const sheet = { system: { damage: { formula: "6d8+22" }, price: { value: { gp: 9 } } } };
-    ok("Sheet echo of the scaled formula is dropped", PC.dropEchoedHealingFormula(echoed, sheet) && !("formula" in sheet.system.damage) && sheet.system.price.value.gp === 9);
+    ok("Sheet echo of the scaled formula is dropped", PC.dropEchoedConsumableFormula(echoed, sheet) && !("formula" in sheet.system.damage) && sheet.system.price.value.gp === 9);
     const typed = { "system.damage.formula": "5d8+20" };
-    ok("A typed formula is kept", !PC.dropEchoedHealingFormula(echoed, typed) && typed["system.damage.formula"] === "5d8+20");
+    ok("A typed formula is kept", !PC.dropEchoedConsumableFormula(echoed, typed) && typed["system.damage.formula"] === "5d8+20");
   }
   same("Converted NPC equipment-effect Fast Healing scaled", PR.ruleOverride({ key: "FastHealing", field: "value", value: 10, itemLevel: 1, equipmentEffect: true, predicate: ["soothing-tonic:soothing-tonic-major"], actorType: "npc", converted: true }), 7);
   same("Unconverted NPC equipment-effect Fast Healing untouched", PR.ruleOverride({ key: "FastHealing", field: "value", value: 10, itemLevel: 1, equipmentEffect: true, predicate: ["soothing-tonic:soothing-tonic-major"], actorType: "npc", converted: false }), undefined);

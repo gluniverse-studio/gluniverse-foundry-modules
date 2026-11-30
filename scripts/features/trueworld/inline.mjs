@@ -17,10 +17,10 @@
  *     a non-spell class feature (Branch 7) and is kept;
  *   - a PC's magic item: Branch 2 `S_spell(ceil(item level/2))` ("a damaging magic item"); its
  *     printed d20 DCs lose the item's level (Proficiency Without Level);
- *   - a PC's damaging non-magical item (a poison, an alchemical tool, a snare, a gadget, gear):
- *     the same, damage only (the owner's ruling: the book's Branch 7 kept a high-level poison at
- *     its printed dice against creatures whose Hit Points Trueworld shrinks). Its healing rolls
- *     are kept, as before;
+ *   - a PC's damaging non-magical item (a poison, an alchemical tool, a gadget, gear), and every
+ *     snare and talisman, magical or not: the same, damage only (the owner's ruling: the book's
+ *     Branch 7 kept a high-level poison at its printed dice against creatures whose Hit Points
+ *     Trueworld shrinks). Their healing rolls are kept, as before;
  *   - a PC's weapon, bomb and ammunition: Branch 7, kept (their damage is the Strike's, under the
  *     striking cap and the bomb tier rule);
  *   - a converted NPC's or hazard's spell, item, or tokened ability (Lv 2+): Branch 3, dice ×
