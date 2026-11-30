@@ -10,6 +10,7 @@
  *
  * Two things are written at creation, both flags on the creating user's own message: the targets
  * they had (`cc.targets`; PF2e keeps one) and the encounter turn (`cc.turn`, for Turn Groups).
+ * Core writes them (pf2e-message-flags.mjs) while this feature or the stream's Roll Cards is on.
  *
  * Merge and Split (merge.mjs) are the only writes to the log itself: Merge creates one message from
  * two damage rolls and deletes them; Split recreates the sources a merge kept and deletes it. Both
@@ -26,7 +27,7 @@ import { readCard } from "./read.mjs";
 import { renderCard } from "./render.mjs";
 import { areaLinks, saveSpecOf, summarize, turnGroups } from "./groups.mjs";
 import { density, targetRowsOn } from "./settings.mjs";
-import { basicLinkIn, itemOf, rpModeFor, speakerOf, targetsFor, toolbeltFor, usersOf, viewerOf } from "./env.mjs";
+import { basicLinkIn, itemOf, opposerOwnedOf, rpModeFor, speakerOf, targetsFor, toolbeltFor, usersOf, viewerOf } from "./env.mjs";
 import { APPLIED_FLAG, appliedFor, applyToToken, isFoldedApply, tagApplied, undoApplied } from "./apply.mjs";
 import { mountCard } from "./takeover.mjs";
 import { mergeOffer, mergedMessageData, sourcesOf, splitData } from "./merge.mjs";
@@ -59,21 +60,12 @@ export const dorakoActive = () => !!game.modules?.get("pf2e-dorako-ui")?.active;
 
 /* ── creation: targets, turn, applies ─────────────────────────────────── */
 
-const RECORDED = new Set(["attack-roll", "spell-attack-roll", "damage-roll", "spell-cast", "skill-check", "check"]);
-
+/**
+ * The targets and the encounter turn are recorded by core (pf2e-message-flags.mjs), bound from
+ * onInit beside this hook: the stream's Roll Cards read them too, with this feature off.
+ */
 export function onPreCreate(doc, data, options, userId) {
   tagApplied(doc, data, options, userId);
-  if (userId !== game.user?.id) return;
-  const type = data?.flags?.pf2e?.context?.type ?? doc?.flags?.pf2e?.context?.type ?? null;
-  const update = {};
-  const carried = (key) => ownFlag(data, SUITE_ID, key) != null;
-  if (RECORDED.has(type) && !carried(FLAGS.targets)) {
-    const targets = [...(game.user.targets ?? [])].map((tok) => ({ token: tok.document?.uuid, actor: tok.actor?.uuid ?? null })).filter((x) => x.token);
-    if (targets.length) update[`flags.${SUITE_ID}.${FLAGS.targets}`] = targets;
-  }
-  const combat = game.combat;
-  if (combat?.started && !carried(FLAGS.turn)) update[`flags.${SUITE_ID}.${FLAGS.turn}`] = { combat: combat.id, round: combat.round, turn: combat.turn };
-  if (Object.keys(update).length) doc.updateSource(update);
 }
 
 /* ── the takeover ─────────────────────────────────────────────────────── */
@@ -135,7 +127,7 @@ function envFor(message, sums) {
   const viewer = viewerOf();
   const item = itemOf(message);
   const turn = ownFlag(message, SUITE_ID, FLAGS.turn);
-  const env = { viewer, users: usersOf(), speaker: speakerOf(message), item, rpMode: rpModeFor(message), round: Number.isInteger(turn?.round) ? turn.round : null };
+  const env = { viewer, users: usersOf(), speaker: speakerOf(message), item, rpMode: rpModeFor(message), round: Number.isInteger(turn?.round) ? turn.round : null, opposerOwned: opposerOwnedOf(message) };
   // a PF2e Toolbelt merge stores no type: it is a damage roll all the same
   const type = message.flags?.pf2e?.context?.type ?? (sourcesOf(message) ? "damage-roll" : null);
   if (targetRowsOn() && (type === "spell-cast" || type === "damage-roll" || type === "attack-roll" || type === "spell-attack-roll")) {

@@ -17,6 +17,7 @@ import { applyDensity, dorakoActive, onCreate, onDelete, onPreCreate, onRender, 
 import { noteTaken } from "./apply.mjs";
 import * as Read from "./read.mjs";
 import { installTreatHold } from "../../core/pf2e-treat-seam.mjs";
+import { bindCreationFlags } from "../../core/pf2e-message-flags.mjs";
 
 Suite.register({
   id: FEATURE_ID,
@@ -35,6 +36,8 @@ Suite.register({
 
   onInit() {
     Hooks.on("preCreateChatMessage", onPreCreate);
+    // the targets and the turn, recorded once however many readers are on (the stream's too)
+    bindCreationFlags();
     // what got through: PF2e passes it to its own actor update, between Apply and its message
     Hooks.on("preUpdateActor", noteTaken);
     Hooks.on("renderChatMessageHTML", onRender);

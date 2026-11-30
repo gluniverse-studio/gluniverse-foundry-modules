@@ -5,6 +5,8 @@
  * Cards"). Everything a card decides from data lives in `read.mjs`; this file only names things.
  */
 
+import { CREATION_FLAGS } from "../../core/pf2e-message-flags.mjs";
+
 export const FEATURE_ID = "chat-cards";
 
 /**
@@ -31,12 +33,16 @@ export const SETTINGS = Object.freeze({
   targetRows: `${PREFIX}targetRows`
 });
 
-/** Flags this feature writes, under the suite scope. Never content: the stream reads that. */
+/**
+ * Flags this feature reads and writes, under the suite scope. Never content: the stream reads that.
+ * `targets` and `turn` are written at creation by core (pf2e-message-flags.mjs) while this feature
+ * or the stream's Roll Cards is on; their keys are core's, restated nowhere.
+ */
 export const FLAGS = Object.freeze({
   /** `[{ token, actor }]` uuids: the author's targets when the message was created. PF2e keeps one. */
-  targets: `${PREFIX}targets`,
+  targets: CREATION_FLAGS.targets,
   /** `{ combat, round, turn }`: the encounter turn the message was created in, for Turn Groups. */
-  turn: `${PREFIX}turn`,
+  turn: CREATION_FLAGS.turn,
   /** `{ sources: [{ name, outcome, total, origin, source }] }`: a merged damage message's sources (merge.mjs). */
   merged: `${PREFIX}merged`
 });

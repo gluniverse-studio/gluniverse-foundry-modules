@@ -4,8 +4,9 @@ import { cropFor } from "../../../core/face-frame-math.mjs";
 import { ART_ASPECT, CARD_HEAD_FRAME, clampCrop, cropForFace, pickFace, tileWindows, toFocus } from "./focus-math.js";
 
 const VENDOR = `modules/${MODULE_ID}/scripts/vendor`;
-// v2: results from the suite head detector replace the MediaPipe-only ones.
-const CACHE_KEY = `${MODULE_ID}.stream.card.portraitFocus.v2`;
+// v3: the card's art is an eye band (13:6), framed on the locator's eye point. v2 framings were
+// struck for the old 8.2:4.4 portrait box and would sit a head too low.
+const CACHE_KEY = `${MODULE_ID}.stream.card.portraitFocus.v3`;
 const CACHE_LIMIT = 400;
 /** How long a card waits for the suite's head before falling back; a later head still replaces the fallback. */
 const HEAD_BUDGET_MS = 2500;
@@ -127,7 +128,7 @@ export class PortraitFramer {
       if (face) return { focus: toFocus(cropForFace(face.box, width, height, ART_ASPECT), width), method: "face" };
     }
     if (tools?.smartcrop) {
-      const { topCrop } = await tools.smartcrop.crop(canvas, { width: 186, height: 100, minScale: 0.5 });
+      const { topCrop } = await tools.smartcrop.crop(canvas, { width: Math.round(100 * ART_ASPECT), height: 100, minScale: 0.5 });
       if (topCrop) return { focus: toFocus(topCrop, width), method: "smart" };
     }
     return null;
@@ -141,7 +142,7 @@ export class PortraitFramer {
   async locateHead(src) {
     if (!faceLocator.enabled) return null;
     const entry = await faceLocator.request(src);
-    const crop = entry && cropFor(entry, CARD_HEAD_FRAME);
+    const crop = entry && cropFor(entry, CARD_HEAD_FRAME, { eyes: true });
     if (!crop) return null;
     const shifted = clampCrop({ ...crop, x: crop.x + crop.width * (0.5 - CARD_HEAD_FRAME.headX) }, entry.w, entry.h);
     return { focus: toFocus(shifted, entry.w), method: "head" };

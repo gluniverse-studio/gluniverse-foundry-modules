@@ -1688,6 +1688,28 @@ per-kind rows of `statusUpdates` were folded into it once by
 `migrateLegacyChatFilter`. A row tagged with `systems` is offered only in those
 worlds (`rowAppliesTo`), and every tag must name a system in `ROLL_CARD_SYSTEMS`.
 
+**PF2e is read through Chat Cards' reader, and the attack or cast is the card**
+(docs/adr/0023-roll-cards-read-through-chat-cards.md). `stream-cards/pf2e/read-card.mjs`
+runs `readCard` as the stream login (no truth) and only maps its model onto the
+card's view (`cards/view-model.mjs`); a rule decided there instead of in
+`chat-cards/read.mjs` is a second reader, and two readers of one message
+disagree on the stream while the GM's chat looks right. Four things fail
+silently. **Saves and damage fold into their attack or cast** through
+`roll-card-feed.js` `homeFor` (Chat Cards' `areaLinks` for saves; `originKeyOf`
+for damage), only while that card is up; a fold that misses posts a second card
+and the stack runs six deep for one Fireball. **The card's beats are one queue**
+(`RollCard#run`): a beat that awaits another beat from inside `run` deadlocks
+the card on its pending Plate (`refresh` calls `landNow`, never `land`). **The
+card's names are fitted after it is in the document** (`cards/fit.mjs`, from
+`render`, `enter` and `settle`): measured on a detached card the fit does
+nothing and a long name is cut. And **Target Rows need the author's targets**,
+which only the creating client can record (`core/pf2e-message-flags.mjs`, bound
+by both features). The gallery draws every state from Chat Cards' captured world
+through the shipped reader: `node tools/roll-cards-preview.mjs && node
+tools/preview-server.mjs 8979`, then `/.preview/roll-cards.html` (`play`,
+`scale`, `only`). `tests/pf2e-read-card.test.mjs` and
+`tests/stream-card-fit.test.mjs` pin the reader and the fit.
+
 **Daggerheart has its own reader, and its messages change after they post.**
 `stream-cards/daggerheart/read-message.js` is pure (the world is
 `daggerheart/snapshot.js`'s) and reads the plate the `gluniverse-daggerheart`
@@ -1723,7 +1745,7 @@ Two more that are invisible in a diff. A status card is the **damage row's**
 size, not the roll card's: a consequence drawn at the weight of its cause reads
 as a second roll and the two compete for one glance, so `stream-check` measures
 both strips. And its thumbnail must place `squareFocus(focus)`, never the card's
-own focus — that focus is struck for an 8.2:4.4 art box, and in a square it shows
+own focus — that focus is struck for the 13:6 eye band, and in a square it shows
 a face pushed left and a lot of shoulder, which reads as the framing being broken
 rather than as the wrong box.
 

@@ -6,7 +6,7 @@
  * on the stream:
  *
  *   - the cloned chat card (`chat-overlay.js`), which every world without roll cards uses;
- *   - the PF2e roll card reader (`stream-cards/pf2e/read-message.js`);
+ *   - the PF2e roll card reader (`stream-cards/pf2e/read-card.mjs`);
  *   - the Daggerheart roll card reader (`stream-cards/daggerheart/read-message.js`);
  *   - the PF2e status card reader (`stream-cards/pf2e/read-status.js`), where the column is whose
  *     creature it is rather than who posted, since a condition is posted by nobody.

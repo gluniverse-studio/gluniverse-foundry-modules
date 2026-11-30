@@ -7,7 +7,7 @@
 
 import { MODULE_ID } from "../../stream/constants.js";
 import { CARD_FLAGS } from "../settings.js";
-import { artFor } from "./read-message.js";
+import { artFor } from "../read-shared.mjs";
 import { isFocus } from "../framing/focus-math.js";
 
 /**

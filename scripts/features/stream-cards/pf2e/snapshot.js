@@ -1,5 +1,5 @@
 /**
- * Live ChatMessagePF2e -> the plain snapshot `readMessage` reads.
+ * Live ChatMessagePF2e -> the plain snapshot `readStreamCard` (read-card.mjs) reads.
  *
  * Keep in step with tools/capture-pf2e-fixtures.js: the fixtures were captured in this shape, so a field
  * added here must be added there (and recaptured) before the reader relies on it.
@@ -21,9 +21,11 @@ export function snapshotMessage(message) {
       flavor: message.flavor ?? "",
       content: message.content ?? "",
       // Foundry's chat style (OTHER/OOC/IC/EMOTE). It is what tells a line somebody typed from the
-      // default every roll and every system card also carries — see TEXT_STYLES in read-message.js.
+      // default every roll and every system card also carries — see TEXT_STYLES in text/read-text.js.
       style: message.style ?? 0,
-      flags: source.flags ?? {}
+      flags: source.flags ?? {},
+      // The stored rolls, as Chat Cards' `readCard` reads them (read-card.mjs).
+      rolls: Array.isArray(source.rolls) ? [...source.rolls] : []
     },
     derived: {
       authorName: message.author?.name ?? null,
@@ -39,7 +41,7 @@ export function snapshotMessage(message) {
       chatFilter: getChatFilter(),
       nameVisibilitySetting: !!game.pf2e?.settings?.tokens?.nameVisibility,
       // The two inputs PF2e's own result flavor reads, beside `context.dc.visible` (already in the raw
-      // flags), to decide whether a player sees a DC. See `dcShown` in read-message.js.
+      // flags), to decide whether a player sees a DC. Chat Cards' `dcFor` (chat-cards/read.mjs) reads them for the stream login.
       metagameDcs: !!game.pf2e?.settings?.metagame?.dcs,
       opposer: opposerOf(message)
     }

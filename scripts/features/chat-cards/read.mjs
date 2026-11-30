@@ -23,6 +23,8 @@
  *            creature's Defense section in the Creaturedex.
  *            the card's targets in order, already resolved and visibility-filtered by the host.
  *   basic    true when the origin is a basic save (`item:defense:basic`).
+ *   opposerOwned  true when the check's other side (whose AC or DC it was) is a creature a player
+ *            owns: PF2e prints that DC to its players (env.mjs `opposerOwnedOf`).
  *   rpMode   Roleplay Chat's mode for this line ("say" | "do" | "think" | "narrator" | null).
  *   round    the encounter round the message was created in (`cc.turn`), or null.
  *   merge    { name, total }: the earlier damage card this one may merge with (merge.mjs
@@ -185,11 +187,16 @@ export function saveFacts(message) {
   };
 }
 
-/** The DC, shown to the truth and under PF2e's "show DCs" metagame setting. */
-function dcFor(context, viewer) {
+/**
+ * The DC, shown wherever PF2e's own result line shows it to this viewer: to the truth, under the
+ * "show DCs" metagame setting, when the check itself says so (`dc.visible`, an inline check's
+ * showDC), and when the other side is a creature a player owns (a PC's own AC or DC is no secret
+ * to its table; env `opposerOwned`).
+ */
+function dcFor(context, viewer, env = {}) {
   const value = Number(context?.dc?.value);
   if (!Number.isFinite(value)) return null;
-  const shown = !!viewer?.truth || !!viewer?.metagame?.dcs;
+  const shown = !!viewer?.truth || !!viewer?.metagame?.dcs || context?.dc?.visible === true || env.opposerOwned === true;
   return { value, shown, slug: context?.dc?.slug ?? null };
 }
 
@@ -384,7 +391,7 @@ export function readCard(message, env = {}) {
   if (kind === "check") {
     const check = readCheck((message.rolls ?? [])[0]);
     const key = outcomeKey(context, check);
-    const dc = dcFor(context, viewer);
+    const dc = dcFor(context, viewer, env);
     card.degree = degreeFor(key, viewer);
     card.roll = rollLine(check, viewer);
     card.dc = dc;

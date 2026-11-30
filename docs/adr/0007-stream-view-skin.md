@@ -1,6 +1,8 @@
 # 0007 · A scoped black skin for the stream view
 
-Status: accepted (2026-11-03)
+Status: accepted (2026-11-03). Amended by 0023 (2026-12-01): the roll card's shape is now the
+Plate strip with Target Rows and a fitted name, read through Chat Cards' reader; the skin and its
+scoping rules here are unchanged.
 
 ## Context
 

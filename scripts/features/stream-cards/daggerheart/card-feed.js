@@ -3,7 +3,9 @@ import { waitForDiceAnimation } from "../../stream/dice-wait.js";
 import { getChatSettings } from "../../stream/settings.js";
 import { getDefaultRollArt } from "../settings.js";
 import { portraitFramer } from "../framing/portrait-framer.js";
-import { artFor } from "../pf2e/read-message.js";
+import { artFor } from "../read-shared.mjs";
+import { liveLabel } from "../cards/labels.mjs";
+import { foldDamage, fromLegacy, sealPending } from "../cards/view-model.mjs";
 import { readMessage } from "./read-message.js";
 import { snapshotMessage } from "./snapshot.js";
 
@@ -18,6 +20,10 @@ export const MERGE_WINDOW_MS = 60_000;
  * `updateChatMessage` and the card is rewritten where it stands. Damage is a message of its own that
  * names no attack — the damage button reads the weapon off the attack card and rolls afresh — so it
  * joins the most recent card from the same actor that offered "Roll damage".
+ *
+ * A card arrives the moment its message posts, sealed while the dice tumble, and lands once they stop
+ * (docs/adr/0023). Its damage folds in the same way. The reader still builds the older RollCardModel;
+ * `fromLegacy` turns it into the card's view, keeping every decision the reader made.
  *
  * Cards share the chat overlay's stack, so `maxVisible` and removal cover them like any other card. There
  * are no status cards in a Daggerheart world.
@@ -57,21 +63,39 @@ export class DaggerheartCardFeed {
     }
   }
 
+  /** The record's whole card: its roll, its damage folded in (sealed while that damage's dice tumble). */
+  viewOf(record) {
+    const view = fromLegacy(record.model);
+    if (!record.damage) return view;
+    const damage = fromLegacy({ ...record.model, damage: record.damage, roll: null, duality: null });
+    return foldDamage(view, record.damagePending ? sealPending(damage) : damage);
+  }
+
   async handleCreate(message) {
     const first = this.read(message);
     if (!first || first.dhKind === "feature") return;
+    const target = first.kind === "damage" ? this.findMergeTarget(first) : null;
+    let record;
+    if (target) {
+      record = target;
+      this.mergeDamage(record, message.id, first, { pending: true });
+    } else {
+      record = this.show(message.id, first, { pending: true });
+    }
     await this.waitForDice(message);
     const live = game.messages?.get?.(message.id);
-    if (!this.overlay.streamMode.active || !live) return;
+    if (!this.overlay.streamMode.active || record.exiting || record.card?.destroyed) return;
     // Read again: the GM's Fear is claimed onto a fear roll moments after it posts, and a reroll can land
     // while the dice were still tumbling. The card shows the message as it is now.
-    const model = this.read(live);
-    if (!model) return;
-    if (model.kind === "damage") {
-      const target = this.findMergeTarget(model);
-      if (target) return this.mergeDamage(target, message.id, model);
+    const model = live ? this.read(live) : null;
+    if (target) {
+      if (!model?.damage) return this.unmergeDamage(record, message.id);
+      return this.mergeDamage(record, message.id, model);
     }
-    this.show(message.id, model);
+    if (!model) return this.retire(record);
+    record.model = model;
+    this.touch(record, model.fx);
+    record.card.land(this.viewOf(record));
   }
 
   /**
@@ -98,7 +122,7 @@ export class DaggerheartCardFeed {
       if (sameDamage(record.damage, model.damage)) return;
       record.damage = model.damage;
       this.touch(record, record.model.fx);
-      return record.card.addDamage(model.damage);
+      return record.card.refresh(this.viewOf(record));
     }
 
     if (!model) return this.retire(record);
@@ -110,9 +134,9 @@ export class DaggerheartCardFeed {
     record.model = model;
     if (resultSignature(previous) !== resultSignature(model)) {
       this.touch(record, model.fx);
-      return record.card.update(model, { reroll: model.rerolls > previous.rerolls });
+      return record.card.update(this.viewOf(record), { reroll: model.rerolls > previous.rerolls });
     }
-    if (chipSignature(previous) !== chipSignature(model)) record.card.setChips(model);
+    if (chipSignature(previous) !== chipSignature(model)) record.card.setChips(this.viewOf(record));
   }
 
   handleDelete(message) {
@@ -134,7 +158,8 @@ export class DaggerheartCardFeed {
     if (this.byMessageId.get(messageId) === record) this.byMessageId.delete(messageId);
     record.messageIds.delete(messageId);
     record.damage = null;
-    record.card.removeDamage?.();
+    record.damagePending = false;
+    record.card.refresh(this.viewOf(record));
   }
 
   /** The most recent card from the same actor that offered "Roll damage", within the window. */
@@ -152,10 +177,11 @@ export class DaggerheartCardFeed {
     return best;
   }
 
-  show(messageId, model) {
+  show(messageId, model, { pending = false } = {}) {
     const overlay = this.overlay;
     overlay.applySettings();
-    const card = new this.Card(model, { label: localizeLabel, framer: portraitFramer });
+    const view = fromLegacy(model);
+    const card = new this.Card(pending ? sealPending(view) : view, { label: liveLabel, framer: portraitFramer });
     const record = {
       element: card.element,
       card,
@@ -176,18 +202,20 @@ export class DaggerheartCardFeed {
     this.touch(record, model.fx);
     overlay.enforceMaxVisible();
     card.enter();
+    return record;
   }
 
-  async mergeDamage(record, messageId, model) {
+  mergeDamage(record, messageId, model, { pending = false } = {}) {
     record.messageIds.add(messageId);
     this.byMessageId.set(messageId, record);
     record.damage = model.damage;
+    record.damagePending = pending;
     // One damage roll per attack card. The system claims the button when it is pressed, so the next
     // damage roll from this actor belongs to something else and gets a card of its own. Kept on the
     // record, not the model: every update to the attack (a reroll, the Fear claim) replaces the model.
     record.damageTaken = true;
     this.touch(record, model.damage?.crit ? "gold" : record.model.fx);
-    await record.card.addDamage(model.damage);
+    return record.card.refresh(this.viewOf(record));
   }
 
   /** Restarts the card's lifetime. Critical cards stay up longer. */
@@ -247,7 +275,3 @@ function sameDamage(a, b) {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }
 
-function localizeLabel(key) {
-  const path = `GLUNIVERSE_STREAM.rollCard.${key}`;
-  return game.i18n?.has?.(path) ? game.i18n.localize(path) : undefined;
-}

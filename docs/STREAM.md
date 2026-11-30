@@ -168,19 +168,47 @@ changes, never on a sight refresh; PF2e Odds and Diorama both read it.
 ## Roll cards
 
 In PF2e and Daggerheart (`gluniverse-daggerheart`) worlds the chat overlay shows
-compact cards instead of cloned chat cards: player, character, check, target,
-the die, DC, total and outcome. Damage merges under its attack, spells update in
-place, rerolls rewrite their card, and criticals crack in gold or red using the
-suite's Broken-condition shader.
+compact cards instead of cloned chat cards. Every card is one shape
+([ADR 0023](adr/0023-roll-cards-read-through-chat-cards.md)): an eye-band
+portrait beside the character's name, their player and the action; under it the
+**Plate** (the die, the total, the Degree in words, the DC); then the damage and
+one **Target Row** per creature it was aimed at.
 
-Each system has a reader of its own and one card draws them both. The overlay
-holds one feed, asked for by system id: `registerCardFeed(system, factory)` in
-`stream/extensions.mjs` keeps one factory per system, and `stream-cards`
-registers both from its `onInit`. A world running any other system gets no feed
-and clones Foundry's chat cards, exactly as before. The card reads a few optional
-model fields only the Daggerheart reader sets (the duality die, an outcome named
-by key, chips beside the player name, a feature's price); PF2e sets none of them
-and its cards are unchanged.
+**The attack or the cast is the card.** Its saves fold in as rows and its damage
+as the damage tier while the card is up, so a Fireball with four saves and its
+damage is one card, not six. A card whose rows still wait on saves stays up
+longer, to at most twice the overlay's lifetime, and those rows then say No
+save. Anything that arrives after the card left gets a card of its own. Rows are
+capped at four, then "+N more", and a card arrives at its final height with its
+rows reserved, so the stack never jumps. Rerolls and merged damage rewrite their
+card in place, and criticals crack in gold or red using the suite's
+Broken-condition shader, a beat behind the stamp and inside the result tier.
+
+**It arrives at post and stamps when the dice land.** While Dice So Nice rolls
+the Plate is pending, a blank die tumbling and a hatched stamp, and the result
+strikes at `diceSettled` (`core/dice-wait.mjs`), as on every other suite
+surface. A row stamps when its own save's dice land.
+
+**PF2e is read through Chat Cards' reader.** `pf2e/read-card.mjs` runs
+`readCard` (`chat-cards/read.mjs`) as the stream login, a viewer with no truth,
+so every DC, degree, hidden name and blind roll is answered exactly as Chat Cards
+answers a player, and turns that model into the card's view
+(`cards/view-model.mjs`). It restates no rule. The author's targets and turn are
+recorded on the creating client by `core/pf2e-message-flags.mjs`, which both
+features bind, so the rows work with Chat Cards switched off. Daggerheart keeps
+its own reader (below), whose model becomes the same view through `fromLegacy`.
+
+The overlay holds one feed, asked for by system id: `registerCardFeed(system,
+factory)` in `stream/extensions.mjs` keeps one factory per system, and
+`stream-cards` registers both from its `onInit`. A world running any other
+system gets no feed and clones Foundry's chat cards, exactly as before.
+
+**Legibility is a floor.** Nothing on a card is under 12px at 1080p at the
+shipped size (`--glus-t-min`, 1.25u), and a name of under 20 characters is never
+cut. Names are fitted (`cards/fit.mjs`): on the head line the player tag gives way
+first, then the name's type steps down to the floor, then the chips move to the
+action line; a Target Row's name steps down and then takes a second line inside
+the row's own height. Only a name wider than that is ellipsed.
 
 Character art is framed on the face automatically: the suite's head locator
 (see [FACE_FRAME.md](FACE_FRAME.md)), then MediaPipe's detector, then smartcrop. A GM can set the framing by hand in the control panel's
@@ -193,8 +221,10 @@ The look is setting-neutral, because the stream sits over whatever world the
 table plays in, and it is Ink and Signal ([DESIGN.md](../DESIGN.md)): every value
 is aliased from core's `--gl-is-*`. The strip is a black plate with one chamfered
 corner and a 1px inset hairline (`PLATE_CLIP` in `card-motion.js`, which the roll
-strip, the damage row and the status strip all clip to exactly). Tone is a top
-rule that fades out to the right and a solid verdict tag; nothing glows at rest,
+strip and the status strip clip to exactly). The portrait band is sheared on the
+115° cut with a paper slit along it. Tone is a top rule that fades out to the
+right and a solid stamp on the wedge; a failure is a steel slab, not a red one;
+nothing glows at rest,
 and a crit's light is a beat that flares and goes, leaving the crack. The tones
 are signals: amber for a critical (the crack's own gold), green for a success,
 steel for a failure, red for a critical failure and info blue for a blind roll.
@@ -334,7 +364,7 @@ condition is a consequence; drawn at the same weight as the roll that caused it,
 it reads as a second roll and the two compete for the same glance. Same `--u`,
 same top rule, same glass, same framed art — the roll card's own framing
 re-struck as a square (and cut round), so the head is in the frame rather than
-pushed left by a crop shaped for an 8.2:4.4 box. A chip says its direction with a
+pushed left by a crop shaped for the 13:6 eye band. A chip says its direction with a
 mark and its value; the word is printed only for a condition that ended, since
 "gained", "raised" and "eased" restate the mark and their room pushed a two-chip
 card's second chip off the edge.
@@ -392,6 +422,11 @@ the player's own chat card does not carry.
 
 ## What the roll card does not say
 
+The Plate says the verdict once. A target's name is never in the head ("vs Ogre
+Warrior" cut off mid-word was the old card's commonest failure): even a single
+target is a Target Row. MAP and a spell's rank ride the Plate's line as a tag
+rather than the action's meta, where they were cut mid-word.
+
 "Result", "Natural 20" and "Natural 1" are gone from the outcome box. They
 restated the number already drawn on the die beside them, in the widest type on
 the card, and the room they held came out of the skill, spell, action and target
@@ -419,10 +454,15 @@ the cards, `OVERLAY_MOTION` (`constants.js`, read with `overlayTiming(el)`) for
 cloned cards and presentations. A card enters from the side of the screen its
 corner is on (the chat root carries `data-side`) and leaves the same way, then
 its height and margins close together, so the stack below it slides up instead
-of jumping. Nothing overshoots except the degree chip's small pop, and nothing
+of jumping. A roll card's beats run one after another through its own queue (`RollCard#run`):
+enter, then the land at `diceSettled` (the die spins onto its face, the stamp
+strikes in from the cut, the Degree follows, then the echo and the DC, then the
+light), then each row as its save lands, so a row never races the Plate's stamp.
+Nothing overshoots except a number landing (the stamp's pop and a row's amount,
+`EASE_POP`), and nothing
 is blurred: a filter on every card was the most expensive thing the overlay
 drew, and a backdrop blur under a card's near-opaque plate cost about four times
-the frames on the card gallery's entrances (`tools/roll-cards-preview.mjs?play&bench`)
+the frames on the card gallery's entrances (`tools/roll-cards-preview.mjs?play`)
 for a blur nobody could see. Every animation the overlay waits on also has a timer behind it, so a
 background tab that never fires its finish still removes the card.
 
@@ -461,6 +501,17 @@ real-shaped message from `tests/fixtures/daggerheart/messages.mjs` (the ones the
 tests read) put through the shipped reader. `?still` shows the settled state,
 `?scale=0.5` the shipped default size, `?bg=bright` a pale floor, `?only=dh` the
 Daggerheart columns alone.
+
+The card gallery is `node tools/roll-cards-preview.mjs && node
+tools/preview-server.mjs 8979`, then `/.preview/roll-cards.html`: one cell per
+state (a critical with its damage folded in, a pending Plate, a Fireball with
+every save, seven targets and the count, a blind roll, the Daggerheart plates,
+typed lines, status cards). Its PF2e cells are not hand-built either: they are
+Chat Cards' captured PF2e world (`tools/roll-cards-fixtures.mjs`) read as the
+stream login by the shipped reader (`tools/roll-cards-cells.mjs`). `play` plays
+every entrance, pending and then the dice landing; `scale`, `only` and
+`floor=light` as above. `window.__cards` holds every card, so a probe can
+re-render one with a long name and measure it.
 
 To see the overlay and the rooms, `node tools/stream-preview.mjs && node
 tools/preview-server.mjs`, then `/.preview/stream.html`. `?view=overlay` puts

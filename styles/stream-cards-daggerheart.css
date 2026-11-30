@@ -1,17 +1,17 @@
 /*
- * GLUniverse Suite — stream-cards, the Daggerheart roll card.
+ * GLUniverse Suite — stream-cards, the Daggerheart Roll Card.
  *
  * Tokens come from styles/gl-tokens.css through the stream skin's aliases; the card itself, its roles and
  * its two voices (--glus-sans, --glus-serif) from styles/stream-cards.css, which loads first. Class
  * prefix: .glus-rc-dd-* for the duality die; everything else is the shared .glus-rc-* card.
  *
- * What this sheet adds:
- *   data-tone    hope | fear (a duality roll's outcome), hit | miss (an adversary's d20). A critical
- *                uses the shared crit-success tone, a reaction the shared none.
- *   the duality die   one die's footprint split down the middle: Hope's face on the left in amber, Fear's
- *                on the right in info blue. data-out on the die lights the half that won — both on a
- *                critical, neither on a reaction (data-out="none") or while the total is counting.
- *   the Fear chip     "+1 Fear" beside the player name once the GM has taken the Fear.
+ * What this sheet adds (docs/adr/0023):
+ *   data-tone    hope | fear: a duality roll's outcome, on the Plate's slab. A critical uses the shared
+ *                crit tone (gold, and the crack), a reaction the shared none.
+ *   the duality die   one lozenge split down the middle: Hope's face on the left in amber, Fear's on the
+ *                right in info blue. data-out on the die lights the half that won — both on a critical,
+ *                neither on a reaction (data-out="none") or while the dice tumble.
+ *   the Fear chip     "+1 Fear" beside the player's name once the GM has taken the Fear.
  *
  * In Ink and Signal like the card it extends (DESIGN.md, docs/adr/0007-stream-view-skin.md). Hope and
  * Fear are the two hues a duality roll is about, so they sit as far apart as the signals allow: Hope is
@@ -24,70 +24,33 @@
   --glus-rc-dd-hope: var(--glus-amber);
   --glus-rc-dd-fear: var(--glus-rc-info);
 }
-.glus-rc[data-tone="hope"] { --glus-rc-tone: var(--glus-rc-dd-hope); }
-.glus-rc[data-tone="fear"] { --glus-rc-tone: var(--glus-rc-dd-fear); }
-.glus-rc[data-tone="hit"] { --glus-rc-tone: var(--glus-red); }
-.glus-rc[data-tone="miss"] { --glus-rc-tone: var(--glus-steel); }
+.glus-rc[data-tone="hope"] { --glus-rc-tone: var(--glus-rc-dd-hope); --glus-rc-slab: var(--glus-rc-dd-hope); --glus-rc-on: var(--glus-rc-on-slab); }
+.glus-rc[data-tone="fear"] { --glus-rc-tone: var(--glus-rc-dd-fear); --glus-rc-slab: var(--glus-rc-dd-fear); --glus-rc-on: var(--glus-rc-on-slab); }
 
 /* ── The duality die ── */
-.glus-rc-duality {
-  width: calc(3.1 * var(--u));
-  height: calc(3.1 * var(--u));
-}
-/* The outline only: the halves underneath carry the fill. */
-.glus-rc-duality .glus-rc-dd-edge {
-  fill: none;
-  stroke: var(--glus-steel);
-}
-.glus-rc-dd-half {
-  stroke: none;
-  transition: fill var(--gl-d-swift) var(--gl-ease);
-}
-.glus-rc-dd-half[data-side="hope"] { fill: color-mix(in oklab, var(--glus-rc-dd-hope) 8%, var(--glus-ink-0)); }
-.glus-rc-dd-half[data-side="fear"] { fill: color-mix(in oklab, var(--glus-rc-dd-fear) 8%, var(--glus-ink-0)); }
-.glus-rc-dd-split {
-  stroke: var(--glus-steel);
-  stroke-width: 1.5;
-  opacity: 0.45;
-}
-.glus-rc-dd-value {
+.glus-rc-dd { width: calc(5 * var(--u)); height: calc(3.6 * var(--u)); }
+.glus-rc-dd svg { position: absolute; inset: 0; }
+.glus-rc-dd-half { fill: var(--glus-ink-3); }
+.glus-rc-dd-rim { fill: none; }
+.glus-rc-dd:is([data-out="hope"], [data-out="crit"]) .glus-rc-dd-half[data-side="hope"] { fill: var(--glus-rc-dd-hope); }
+.glus-rc-dd:is([data-out="fear"], [data-out="crit"]) .glus-rc-dd-half[data-side="fear"] { fill: var(--glus-rc-dd-fear); }
+.glus-rc-dd-n {
   position: absolute;
-  top: 50%;
-  transform: translate(-50%, -50%);
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  display: grid;
+  place-items: center;
+  font-size: calc(1.4 * var(--u));
+  font-weight: 800;
   line-height: 1;
-  font-family: var(--glus-sans);
-  font-weight: 700;
-  font-size: calc(1.04 * var(--u));
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-  text-shadow: var(--glus-rc-text-shadow);
-  transition: color var(--gl-d-swift) var(--gl-ease), opacity var(--gl-d-swift) var(--gl-ease);
+  color: var(--glus-paper);
 }
-.glus-rc-dd-value[data-side="hope"] { left: 31%; color: var(--glus-rc-dd-hope); }
-.glus-rc-dd-value[data-side="fear"] { left: 69%; color: var(--glus-rc-dd-fear); }
-/* Two two-digit faces in one die's width: smaller and tighter, or "11" and "11" run together. */
-.glus-rc-dd-value[data-digits="2"] { font-size: calc(0.8 * var(--u)); letter-spacing: -0.04em; }
-.glus-rc-dd-value[data-digits="2"][data-side="hope"] { left: 29%; }
-.glus-rc-dd-value[data-digits="2"][data-side="fear"] { left: 71%; }
+.glus-rc-dd-n[data-side="hope"] { left: 0; }
+.glus-rc-dd-n[data-side="fear"] { right: 0; }
+.glus-rc-dd[data-out="hope"] .glus-rc-dd-n[data-side="hope"],
+.glus-rc-dd[data-out="fear"] .glus-rc-dd-n[data-side="fear"],
+.glus-rc-dd[data-out="crit"] .glus-rc-dd-n { color: var(--glus-rc-on-slab); }
 
-/* The half that won is lit; both on a critical. The settled outcome waits for the total, like the tone. */
-.glus-rc:not([data-pending]) .glus-rc-duality[data-out="hope"] .glus-rc-dd-half[data-side="hope"],
-.glus-rc:not([data-pending]) .glus-rc-duality[data-out="crit"] .glus-rc-dd-half[data-side="hope"] {
-  fill: color-mix(in oklab, var(--glus-rc-dd-hope) 30%, var(--glus-ink-0));
-}
-.glus-rc:not([data-pending]) .glus-rc-duality[data-out="fear"] .glus-rc-dd-half[data-side="fear"],
-.glus-rc:not([data-pending]) .glus-rc-duality[data-out="crit"] .glus-rc-dd-half[data-side="fear"] {
-  fill: color-mix(in oklab, var(--glus-rc-dd-fear) 30%, var(--glus-ink-0));
-}
-.glus-rc:not([data-pending]) .glus-rc-duality[data-out="hope"] .glus-rc-dd-edge { stroke: var(--glus-rc-dd-hope); }
-.glus-rc:not([data-pending]) .glus-rc-duality[data-out="fear"] .glus-rc-dd-edge { stroke: var(--glus-rc-dd-fear); }
-.glus-rc:not([data-pending]) .glus-rc-duality[data-out="crit"] .glus-rc-dd-edge { stroke: var(--glus-rc-deg-crit-success); }
-/* The face that lost steps back. */
-.glus-rc:not([data-pending]) .glus-rc-duality[data-out="hope"] .glus-rc-dd-value[data-side="fear"],
-.glus-rc:not([data-pending]) .glus-rc-duality[data-out="fear"] .glus-rc-dd-value[data-side="hope"] { opacity: 0.42; }
-/* A reaction throws the duality away: two plain faces, neither one a colour. */
-.glus-rc-duality[data-out="none"] .glus-rc-dd-half { fill: color-mix(in oklab, var(--glus-ink-0) 70%, transparent); }
-.glus-rc-duality[data-out="none"] .glus-rc-dd-value { color: var(--glus-text); }
-
-/* ── Chips ── */
+/* ── The Fear chip ── */
 .glus-rc-chip[data-chip="fear"] { color: var(--glus-rc-on-slab); background: var(--glus-rc-dd-fear); }

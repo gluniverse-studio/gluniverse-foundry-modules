@@ -112,6 +112,13 @@ const html = String.raw`<!doctype html>
 <body>
 <script type="module">
 import { RollCard } from "/scripts/features/stream-cards/cards/roll-card.js";
+import { foldDamage, fromLegacy, sealPending } from "/scripts/features/stream-cards/cards/view-model.mjs";
+import { defaultLabel } from "/scripts/features/stream-cards/cards/labels.mjs";
+/** A legacy preview model as the card's view, its damage folded in. */
+const viewOf = (model, damage) => {
+  const view = fromLegacy(model);
+  return damage ? foldDamage(view, fromLegacy({ ...model, damage, roll: null, duality: null })) : view;
+};
 import { StatusCard } from "/scripts/features/stream-cards/cards/status-card.js";
 import { onAirState, OUT_OF_COMBAT_MODES, TAB_ICONS } from "/scripts/features/stream/room-model.mjs";
 import { PANEL_TABS } from "/scripts/features/stream/extensions.mjs";
@@ -211,7 +218,8 @@ async function overlay() {
         rootEl.append(card);
         return { element: card, exit: async () => card.remove() };
       }
-      const card = spec.status ? new StatusCard(spec.status, { label: () => null }) : new RollCard(spec.model, { label: () => null });
+      const view = spec.status ? null : viewOf(spec.model, spec.damage);
+      const card = spec.status ? new StatusCard(spec.status, { label: () => null }) : new RollCard(still ? view : sealPending(view), { label: defaultLabel });
       rootEl.append(card.element);
       return card;
     };
@@ -219,21 +227,12 @@ async function overlay() {
       const card = make();
       if (!card.enter) return done(card);
       if (still) {
-        if (card.setPending) {
-          card.setPending(false);
-          const total = card.element.querySelector(".glus-rc-total");
-          if (total) total.textContent = card.headlineValue();
-          if (spec.model.fx) card.climax();
-          if (spec.damage) {
-            await card.addDamage(spec.damage);
-            const t = card.element.querySelector(".glus-rc-damage-total");
-            if (t) t.textContent = spec.damage.total;
-          }
-        }
+        card.settle?.();
         return done(card);
       }
       await card.enter();
-      if (spec.damage) await card.addDamage(spec.damage);
+      // The dice land a moment after the post, as diceSettled reports them live.
+      if (card.land) await new Promise((r) => setTimeout(r, 1200)).then(() => card.land(viewOf(spec.model, spec.damage)));
       done(card);
     };
     if (still) run(); else setTimeout(run, offset + i * 360);

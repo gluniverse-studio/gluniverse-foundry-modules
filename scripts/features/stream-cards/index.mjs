@@ -34,6 +34,7 @@ import { DAGGERHEART_SYSTEM, PF2E_SYSTEM } from "../stream/chat-filter.mjs";
 import { crackRenderer } from "./fx/crack-renderer.js";
 import { isConfiguredStreamUser } from "../stream/settings.js";
 import { warmAtIdle } from "../../core/warmup.mjs";
+import { bindCreationFlags } from "../../core/pf2e-message-flags.mjs";
 
 Suite.register({
   id: CARDS_FEATURE_ID,
@@ -63,6 +64,11 @@ Suite.register({
     // One feed per system; the overlay asks for the one this world runs.
     registerCardFeed(PF2E_SYSTEM, (overlay) => new RollCardFeed(overlay));
     registerCardFeed(DAGGERHEART_SYSTEM, (overlay) => new DaggerheartCardFeed(overlay));
+
+    // A Roll Card's Target Rows read the author's targets off the message (`cc.targets`), which only
+    // the creating client can record, before it is stored. Shared with Chat Cards and latched, so a
+    // table that keeps PF2e's own chat log still gets rows on the stream.
+    if (game.system?.id === PF2E_SYSTEM) bindCreationFlags();
   },
 
   onReady() {

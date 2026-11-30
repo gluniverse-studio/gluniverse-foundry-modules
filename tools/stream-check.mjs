@@ -399,10 +399,10 @@ for (const f of ["styles/stream.css", "styles/stream-cards.css", "styles/stream-
 // anything else on screen. They are gone; nothing here would notice them coming
 // back, because a card with a redundant label in it renders perfectly.
 {
-  const card = strip(read("scripts/features/stream-cards/cards/roll-card.js"));
+  const labels = strip(read("scripts/features/stream-cards/cards/labels.mjs"));
   for (const gone of ["Result", "Natural20", "Natural1"]) {
-    if (new RegExp(`["'\`]${gone}["'\`]`).test(card)) {
-      fail(`stream-cards/cards/roll-card.js: the "${gone}" label is back — the die beside it already says the number, and the room it takes comes out of the skill/spell/action line`);
+    if (new RegExp(`\\b${gone}:`).test(labels)) {
+      fail(`stream-cards/cards/labels.mjs: the "${gone}" label is back — the die beside it already says the number, and the room it takes comes out of the skill/spell/action line`);
     }
   }
   const lang = JSON.parse(read("lang/stream-cards.en.json"));
@@ -413,24 +413,35 @@ for (const f of ["styles/stream.css", "styles/stream-cards.css", "styles/stream-
   }
   // A check with no heading in its flavor falls back to a key, not to PF2e's raw
   // context type: "flat-check" is an identifier, not a phrase to put on a stream.
-  const reader = strip(read("scripts/features/stream-cards/pf2e/read-message.js"));
+  const reader = strip(read("scripts/features/stream-cards/pf2e/read-card.mjs"));
   const keys = reader.match(/CHECK_TYPE_KEYS = Object\.freeze\(\{([\s\S]*?)\}\)/);
-  if (!keys) fail("stream-cards/pf2e/read-message.js: could not find CHECK_TYPE_KEYS");
+  if (!keys) fail("stream-cards/pf2e/read-card.mjs: could not find CHECK_TYPE_KEYS");
   else {
     const names = [...keys[1].matchAll(/:\s*"([A-Za-z]+)"/g)].map((m) => m[1]);
-    if (!names.length) fail("read-message.js: CHECK_TYPE_KEYS is empty — every accepted check type needs a label behind it");
+    if (!names.length) fail("read-card.mjs: CHECK_TYPE_KEYS is empty — every accepted check type needs a label behind it");
     for (const name of names) {
-      // Built at runtime from the model, so nothing else catches a missing one.
+      // Built at runtime from the view, so nothing else catches a missing one.
       if (!(`GLUNIVERSE_STREAM.rollCard.${name}` in lang)) {
         fail(`lang/stream-cards.en.json: GLUNIVERSE_STREAM.rollCard.${name} is not defined — a check with no heading would headline with the key itself`);
       }
-      if (!new RegExp(`\\b${name}:`).test(card)) {
-        fail(`roll-card.js: DEFAULT_LABELS has no ${name} — the English fallback is what a world with no translation loaded shows`);
+      if (!new RegExp(`\\b${name}:`).test(labels)) {
+        fail(`labels.mjs: DEFAULT_LABELS has no ${name} — the English fallback is what a world with no translation loaded shows`);
       }
     }
   }
-  if (/label:\s*isSpellAttack \? derived\.item\.name : heading \?\? context\.type/.test(reader)) {
-    fail("read-message.js: a check's headline falls back to PF2e's raw context type — hand over a CHECK_TYPE_KEYS key instead");
+  if (/text\((context\.)?type\)/.test(reader)) {
+    fail("read-card.mjs: a check's headline is PF2e's raw context type — hand over a CHECK_TYPE_KEYS key instead");
+  }
+  // Every key the view model, the reader and the view hand the card resolves, in the lang file and in
+  // the English fallback: a key built from a part is drawn at runtime, so nothing else catches it.
+  const used = new Set();
+  for (const f of ["scripts/features/stream-cards/pf2e/read-card.mjs", "scripts/features/stream-cards/cards/view-model.mjs", "scripts/features/stream-cards/cards/view.mjs"]) {
+    for (const m of strip(read(f)).matchAll(/\blabel\("([A-Za-z.]+)"/g)) used.add(m[1]);
+    for (const m of strip(read(f)).matchAll(/\{ k: "([A-Za-z.]+)"/g)) used.add(m[1]);
+  }
+  for (const key of used) {
+    if (!(`GLUNIVERSE_STREAM.rollCard.${key}` in lang)) fail(`lang/stream-cards.en.json: GLUNIVERSE_STREAM.rollCard.${key} is not defined — the card would print the key`);
+    if (!new RegExp(`(^|[\\s{,])"?${key.replace(".", "\\.")}"?:`, "m").test(labels)) fail(`labels.mjs: DEFAULT_LABELS has no ${key}`);
   }
 }
 
@@ -442,28 +453,18 @@ for (const f of ["styles/stream.css", "styles/stream-cards.css", "styles/stream-
 // every flat check on the stream with no Success and no Failure on it while the
 // card rendered perfectly.
 {
-  const reader = strip(read("scripts/features/stream-cards/pf2e/read-message.js"));
-  const check = reader.match(/function readCheck\([\s\S]*?\n\}/);
-  if (!check) fail("stream-cards/pf2e/read-message.js: could not find readCheck");
-  else {
-    if (/dcValue === null \?\s*null\s*:/.test(check[0])) {
-      fail("read-message.js: the degree of success is gated on a DC being in the message context — that silences every flat check");
-    }
-    if (!/degreeOf\(/.test(check[0])) {
-      fail("read-message.js: readCheck must resolve its degree through degreeOf, which reads PF2e's own outcome first");
-    }
+  // The Degree is Chat Cards' (`readCard`, which reads the outcome PF2e recorded on the message and
+  // on the roll). The Roll Card reader takes it from there and never decides one: a guess here puts a
+  // Degree on the stream that the player's own chat card does not carry.
+  const reader = strip(read("scripts/features/stream-cards/pf2e/read-card.mjs"));
+  if (!/card\.degree/.test(reader)) fail("read-card.mjs: the check's Degree no longer comes from readCard (card.degree)");
+  if (/function degreeOf\(/.test(reader) || /total\s*>=?\s*[\w.?]*dc/i.test(reader)) {
+    fail("read-card.mjs: derives a Degree of its own — the Degree is the one readCard read off PF2e's outcome");
   }
-  const degree = reader.match(/export function degreeOf\([\s\S]*?\n\}/);
-  if (!degree) fail("read-message.js: could not find degreeOf");
-  else if (!/context\?\.outcome/.test(degree[0]) || !/degreeOfSuccess/.test(degree[0])) {
-    fail("read-message.js: degreeOf must read the outcome PF2e recorded, on the message and on the roll, before anything else");
-  }
-  // Deriving a degree is for flat checks alone: they have no critical degrees, so
-  // the comparison is the whole answer. Every other type's ±10 bands and its
-  // natural-20 shift are the system's to apply, and a guess here would put a
-  // degree on the stream that the player's own chat card does not carry.
-  else if (!/flat-check/.test(degree[0])) {
-    fail("read-message.js: degreeOf derives a degree without naming flat-check — no other check type may be guessed at");
+  const chat = strip(read("scripts/features/chat-cards/read.mjs"));
+  const outcome = chat.match(/function outcomeKey\([\s\S]*?\n\}/)?.[0] ?? "";
+  if (!/context\?\.outcome/.test(outcome) || !/check\?\.degree/.test(outcome)) {
+    fail("chat-cards/read.mjs: readCard no longer reads the outcome PF2e recorded, on the message and on the roll");
   }
 }
 
@@ -578,21 +579,20 @@ for (const f of ["styles/stream.css", "styles/stream-cards.css", "styles/stream-
 // roll, and the two cards then compete for the same glance. The damage row is the
 // size that says "this belongs to what you just saw".
 {
-  const css = read("styles/stream-cards.css");
-  const heightOf = (selector) => {
-    const rule = css.match(new RegExp(`\\${selector} \\{([\\s\\S]*?)\\n\\}`));
-    const height = rule?.[1].match(/height: calc\(([0-9.]+) \* var\(--u\)\)/);
-    return height ? Number(height[1]) : null;
-  };
-  const main = heightOf(".glus-rc-main");
-  const damage = heightOf(".glus-rc-damage");
-  const status = heightOf(".glus-sc-strip");
-  if (main === null || damage === null || status === null) {
-    fail("styles/stream-cards.css: could not read the strip heights (.glus-rc-main, .glus-rc-damage, .glus-sc-strip)");
+  const css = strip(read("styles/stream-cards.css"));
+  const prop = (name) => Number(css.match(new RegExp(`${name}: calc\\(([0-9.]+) \\* var\\(--u\\)\\)`))?.[1] ?? NaN);
+  const plate = Number(css.match(/\.glus-rc-res \{[\s\S]*?\n  height: calc\(([0-9.]+) \* var\(--u\)\)/)?.[1] ?? NaN);
+  const damage = prop("--glus-rc-dp-h");
+  const status = Number(css.match(/\.glus-sc-strip \{[\s\S]*?\n  height: calc\(([0-9.]+) \* var\(--u\)\)/)?.[1] ?? NaN);
+  if (![plate, damage, status].every(Number.isFinite)) {
+    fail("styles/stream-cards.css: could not read the tier heights (.glus-rc-res, --glus-rc-dp-h, .glus-sc-strip)");
   } else {
-    if (status >= main) fail(`styles/stream-cards.css: the status strip (${status}u) is not smaller than the roll card's (${main}u) — a consequence at the same weight as its cause reads as a second roll`);
-    if (status > damage * 1.25) fail(`styles/stream-cards.css: the status strip (${status}u) has grown well past the damage row it is sized against (${damage}u)`);
+    if (status >= plate) fail(`styles/stream-cards.css: the status strip (${status}u) is not smaller than the Roll Card's Plate tier (${plate}u) — a consequence at the same weight as its cause reads as a second roll`);
+    if (status > damage * 1.25) fail(`styles/stream-cards.css: the status strip (${status}u) has grown well past the damage plate it is sized against (${damage}u)`);
   }
+  // One width for every card: a status card is shorter, never narrower.
+  const width = (sel) => css.match(new RegExp(`\\n\\${sel} \\{[\\s\\S]*?width: calc\\(([0-9.]+) \\* var\\(--u\\)\\)`))?.[1];
+  if (!width(".glus-rc") || width(".glus-rc") !== width(".glus-sc")) fail("styles/stream-cards.css: .glus-rc and .glus-sc are not one width — every card in the stack is one column");
 }
 
 /* ------------------------------------------- the cards stay setting-neutral -- */
@@ -619,7 +619,7 @@ for (const f of ["styles/stream.css", "styles/stream-cards.css", "styles/stream-
       fail(`card-motion.js: PLATE_CLIP has ${points(plate)} points and PLATE_CLIP_FOLDED ${points(folded)} — the unfold snaps instead of interpolating`);
     }
     // Each plate the motion unfolds rests on exactly that polygon.
-    for (const sel of [".glus-rc-main", ".glus-rc-damage", ".glus-sc-strip"]) {
+    for (const sel of [".glus-rc-main", ".glus-sc-strip"]) {
       const rule = cssBody.match(new RegExp(`(?:^|\\n)${sel.replace(/\./g, "\\.")} \\{([\\s\\S]*?)\\n\\}`))?.[1] ?? "";
       const clip = rule.match(/clip-path:\s*([^;]+);/)?.[1] ?? null;
       if (!clip || norm(clip) !== norm(plate)) {
@@ -630,7 +630,8 @@ for (const f of ["styles/stream.css", "styles/stream-cards.css", "styles/stream-
   // Every other polygon is a chamfer or a wedge cut from the skin's own tokens,
   // never a raw length: a raw one does not follow --u and drifts off the scale.
   for (const m of cssBody.matchAll(/polygon\(([^;]*)\)\s*;/g)) {
-    if (!/var\(--glus-(cut|cut-sm|wedge)\)/.test(m[1])) fail(`styles/stream-cards.css: a polygon cut from a raw length (${norm(m[0]).slice(0, 60)}…) — cut it from --glus-cut / --glus-wedge`);
+    // The 115° slant against a tier's own height (--glus-k) is the motif; a hairline is --glus-slit.
+    if (!/var\(--glus-(cut|cut-sm|wedge|k|slit)\)/.test(m[1])) fail(`styles/stream-cards.css: a polygon cut from a raw length (${norm(m[0]).slice(0, 60)}…) — cut it from --glus-cut / --glus-wedge / --glus-k`);
   }
   if (/var\(--gl-tech\)/.test(cssBody)) {
     fail("styles/stream-cards.css: a label uses --gl-tech — the cards carry no monospace; labels are the sans at a wide track");
@@ -661,9 +662,9 @@ for (const f of ["styles/stream.css", "styles/stream-cards.css", "styles/stream-
   // Asides are built from text nodes, never markup: a chat body is any client's markup.
   {
     const rc = strip(read("scripts/features/stream-cards/cards/roll-card.js"));
-    const build = rc.match(/buildQuote\(text\)\s*\{([\s\S]*?)\n  \}/)?.[1] ?? "";
+    const build = rc.match(/renderQuote\(view\)\s*\{([\s\S]*?)\n  \}/)?.[1] ?? "";
     if (!/glus-rc-aside/.test(build) || /innerHTML/.test(build)) {
-      fail("roll-card.js buildQuote: asides must be built as .glus-rc-aside spans through textContent / text nodes, never innerHTML");
+      fail("roll-card.js renderQuote: asides must be built as .glus-rc-aside spans through textContent / text nodes, never innerHTML");
     }
   }
   for (const style of ["emote", "thought", "narration"]) {
@@ -705,32 +706,40 @@ for (const f of ["styles/stream.css", "styles/stream-cards.css", "styles/stream-
 // stream through this reader or not at all — and "not at all" looks exactly like
 // the overlay being switched off. Everything below fails in that same silence.
 {
-  const reader = strip(read("scripts/features/stream-cards/pf2e/read-message.js"));
+  const reader = strip(read("scripts/features/stream-cards/pf2e/read-card.mjs"));
+  const shared = strip(read("scripts/features/stream-cards/read-shared.mjs"));
   const textReader = strip(read("scripts/features/stream-cards/text/read-text.js"));
   const card = strip(read("scripts/features/stream-cards/cards/roll-card.js"));
+  const labels = strip(read("scripts/features/stream-cards/cards/labels.mjs"));
   const lang = JSON.parse(read("lang/stream-cards.en.json"));
 
   // Typed text is read once, system-agnostically, in `text/read-text.js`, and every
   // system reader builds on it. A reader that grew its own copy again would let a
   // line of speech read differently per system, and the filter rows with it.
   if (!/from "\.\.\/text\/read-text\.js"/.test(reader)) {
-    fail("read-message.js: no longer imports the shared text reader (../text/read-text.js)");
+    fail("read-card.mjs: no longer imports the shared text reader (../text/read-text.js)");
   }
   if (/TEXT_STYLES = Object\.freeze/.test(reader) || /function readText\(/.test(reader)) {
-    fail("read-message.js: declares its own TEXT_STYLES or readText — typed text belongs to text/read-text.js");
+    fail("read-card.mjs: declares its own TEXT_STYLES or readText — typed text belongs to text/read-text.js");
   }
-  if (/\b(game|canvas|ui|foundry|Hooks|document)\s*[.?]/.test(textReader)) {
-    fail("text/read-text.js: reads the world or the DOM — it is pure, and the next system's reader imports it under Node");
+  for (const [f, src] of [["text/read-text.js", textReader], ["read-card.mjs", reader], ["read-shared.mjs", shared], ["cards/view-model.mjs", strip(read("scripts/features/stream-cards/cards/view-model.mjs"))], ["cards/view.mjs", strip(read("scripts/features/stream-cards/cards/view.mjs"))]]) {
+    if (/\b(game|canvas|ui|foundry|Hooks|document)\s*[.?]/.test(src)) {
+      fail(`${f}: reads the world or the DOM — it is pure, and the check, the tests and the gallery import it under Node`);
+    }
   }
 
   // Which kinds reach the stream is the chat filter's, in `stream`. A reader that
   // stopped consulting it would put every row back on the stream with the page
   // still showing them switched off.
   if (!/allows\(filter, rowOf\(/.test(reader)) {
-    fail("read-message.js: readMessage no longer gates the kind through the chat filter (allows(filter, rowOf(...)))");
+    fail("read-card.mjs: readStreamCard no longer gates the kind through the chat filter (allows(filter, rowOf(...)))");
   }
   if (/basicCards/.test(reader)) {
-    fail("read-message.js: still reads basicCards — those switches were folded into stream.chatFilter");
+    fail("read-card.mjs: still reads basicCards — those switches were folded into stream.chatFilter");
+  }
+  // What a Roll Card says is what the stream login's Chat Card says (docs/adr/0023).
+  if (!/from "\.\.\/\.\.\/chat-cards\/read\.mjs"/.test(reader) || !/readCard\(raw, env\)/.test(reader)) {
+    fail("read-card.mjs: no longer reads PF2e rolls through Chat Cards' readCard — the stream and the log would say different things");
   }
 
   // Style is the whole test for a chat card. Style OTHER (0) is the default every
@@ -742,55 +751,48 @@ for (const f of ["styles/stream.css", "styles/stream-cards.css", "styles/stream-
   const rpText = textReader.match(/RP_TEXT = Object\.freeze\(\{([\s\S]*?)\n\}\)/);
   if (!styles) fail("text/read-text.js: could not find TEXT_STYLES");
   if (!rpText) fail("text/read-text.js: could not find RP_TEXT");
-  if (styles) {
-    if (/^\s*0\s*:/m.test(styles[1])) {
-      fail("text/read-text.js: TEXT_STYLES accepts style 0 (OTHER) — that is the default every roll and every system card carries, not a line somebody typed");
-    }
+  if (styles && /^\s*0\s*:/m.test(styles[1])) {
+    fail("text/read-text.js: TEXT_STYLES accepts style 0 (OTHER) — that is the default every roll and every system card carries, not a line somebody typed");
   }
   for (const block of [styles?.[1], rpText?.[1]].filter(Boolean)) {
     for (const m of block.matchAll(/key:\s*"([A-Za-z]+)"/g)) {
-      // Built at runtime from the model, so nothing else catches a missing one.
       if (!(`GLUNIVERSE_STREAM.rollCard.${m[1]}` in lang)) {
         fail(`lang/stream-cards.en.json: GLUNIVERSE_STREAM.rollCard.${m[1]} is not defined — a chat card would headline with the key itself`);
       }
-      if (!new RegExp(`\\b${m[1]}:`).test(card)) {
-        fail(`roll-card.js: DEFAULT_LABELS has no ${m[1]} — the English fallback is what a world with no translation loaded shows`);
+      if (!new RegExp(`\\b${m[1]}:`).test(labels)) {
+        fail(`labels.mjs: DEFAULT_LABELS has no ${m[1]} — the English fallback is what a world with no translation loaded shows`);
       }
     }
   }
-  for (const key of ["PlainRoll", "Unknown"]) {
+  for (const key of ["PlainRoll", "Unknown", "Rolling"]) {
     if (!(`GLUNIVERSE_STREAM.rollCard.${key}` in lang)) fail(`lang/stream-cards.en.json: GLUNIVERSE_STREAM.rollCard.${key} is not defined`);
-    if (!new RegExp(`\\b${key}:`).test(card)) fail(`roll-card.js: DEFAULT_LABELS has no ${key}`);
+    if (!new RegExp(`\\b${key}:`).test(labels)) fail(`labels.mjs: DEFAULT_LABELS has no ${key}`);
   }
 
   // A message body is arbitrary HTML from any client in the world. The card sets
   // it through textContent and the reader flattens it first; innerHTML anywhere
   // on that path is a script tag on the one screen in a session nobody watches.
   if (/innerHTML/.test(reader) || /innerHTML/.test(textReader)) {
-    fail("read-message.js / text/read-text.js: touches innerHTML — the readers are pure and flatten chat HTML to text");
+    fail("read-card.mjs / text/read-text.js: touches innerHTML — the readers are pure and flatten chat HTML to text");
   }
-  const quote = card.match(/\n  buildQuote\([\s\S]*?\n  \}/);
-  if (!quote) fail("roll-card.js: could not find buildQuote");
+  const quote = card.match(/\n  renderQuote\([\s\S]*?\n  \}/);
+  if (!quote) fail("roll-card.js: could not find renderQuote");
   else if (/innerHTML/.test(quote[0]) || !/textContent/.test(quote[0])) {
     fail("roll-card.js: the quote is not set through textContent — a chat message is arbitrary markup from any client in the world");
+  }
+  // Every other string reaches the card through view.mjs, which escapes all of it.
+  const view = strip(read("scripts/features/stream-cards/cards/view.mjs"));
+  for (const m of view.matchAll(/\$\{(say\([^}]*\)|[a-z]+\.(name|player|t))\}/g)) {
+    fail(`cards/view.mjs: interpolates ${m[1]} unescaped — every model string goes through esc()`);
   }
 
   // The natural die is drawn only for a roll that has one. A 10d20 has no
   // "natural", and a d20 drawn with one of its ten results on it is a lie about
   // the roll that renders perfectly.
-  const single = reader.match(/export function singleD20Of\([\s\S]*?\n\}/);
-  if (!single) fail("read-message.js: could not find singleD20Of");
+  const single = shared.match(/export function singleD20Of\([\s\S]*?\n\}/);
+  if (!single) fail("read-shared.mjs: could not find singleD20Of");
   else if (!/length !== 1/.test(single[0])) {
-    fail("read-message.js: singleD20Of does not require exactly one d20 rolling exactly once — any other shape has no natural to draw");
-  }
-
-  // The plain roll's box says the formula and nothing else: the die beside it
-  // already carries the natural and the total is drawn in the widest type on the
-  // card, so a word over it costs the column the one thing neither of them says.
-  const formula = card.match(/\n  buildFormula\([\s\S]*?\n  \}/);
-  if (!formula) fail("roll-card.js: could not find buildFormula");
-  else if (/glus-rc-degree-label/.test(formula[0])) {
-    fail("roll-card.js: the plain roll's box carries a label as well as its formula — \"Roll\" is already the headline on the left");
+    fail("read-shared.mjs: singleD20Of does not require exactly one d20 rolling exactly once — any other shape has no natural to draw");
   }
 }
 
@@ -821,11 +823,13 @@ for (const f of ["styles/stream.css", "styles/stream-cards.css", "styles/stream-
   if (!/speakerNameHidden\(/.test(reader)) {
     fail("daggerheart/read-message.js: the hidden-name rule is not the shared speakerNameHidden — a name hidden over the token could print on the stream");
   }
-  // The Fear claim lands moments after a roll, often while a reroll's result is fading out. Without the
-  // stamp, the redraw after the fade puts the older chips back and the "+1 Fear" is gone for good.
-  if (!/this\.chipStamp = \(this\.chipStamp \?\? 0\) \+ 1/.test(card) || !/this\.chipStamp !== chipsBefore/.test(card)) {
-    fail("roll-card.js: update() no longer keeps chips set during its fade — a Fear claim landing mid-reroll is overwritten by the older chips");
+  // The Fear claim lands moments after a roll, often while a reroll's result is fading out. Every beat
+  // runs after the one before it (`run`), so the claim's redraw comes after the reroll's and the
+  // "+1 Fear" stays; a beat that skipped the queue would be overwritten by the older chips.
+  for (const beat of ["enter", "land", "refresh", "update"]) {
+    if (!new RegExp(`\\n  ${beat}\\([^)]*\\) \\{\\n    return this\\.run\\(`).test(card)) fail(`roll-card.js: ${beat}() does not run through the card's beat queue (this.run) — a Fear claim landing mid-reroll is overwritten by the older chips`);
   }
+  if (!/setChips\(view\) \{\s*return this\.refresh\(/.test(card)) fail("roll-card.js: setChips() does not go through refresh(), so it skips the beat queue");
   if (!/chatFilter:\s*getChatFilter\(\)/.test(snapshot)) {
     fail("daggerheart/snapshot.js: the snapshot does not carry the chat filter — the reader would fall back to the defaults forever");
   }
@@ -835,8 +839,8 @@ for (const f of ["styles/stream.css", "styles/stream-cards.css", "styles/stream-
     if (!(`GLUNIVERSE_STREAM.rollCard.${key}` in lang)) {
       fail(`lang/stream-cards.en.json: GLUNIVERSE_STREAM.rollCard.${key} is not defined — the Daggerheart reader hands it to the card`);
     }
-    if (!new RegExp(`\\b${key}:`).test(card)) {
-      fail(`roll-card.js: DEFAULT_LABELS has no ${key} — the English fallback is what a world with no translation loaded shows`);
+    if (!new RegExp(`\\b${key}:`).test(strip(read("scripts/features/stream-cards/cards/labels.mjs")))) {
+      fail(`labels.mjs: DEFAULT_LABELS has no ${key} — the English fallback is what a world with no translation loaded shows`);
     }
   }
   // The cloned-card path files Daggerheart messages by their kind too, so a row means the same with
@@ -1006,13 +1010,19 @@ for (const f of ["styles/stream.css", "styles/stream-cards.css", "styles/stream-
       if (sel !== ".glus-rc-glow") fail(`${f}: "${sel}" paints a radial wash at rest — the No Glow Rule`);
     }
   }
-  // The Floor Rule, at the card's design size (scale 1, where --u is 19.2px): no text under 11px, so no
-  // font-size under 0.58u. Every length here is in --u, so a label that is 9px at design size is 4.5px
-  // at the overlay's default half size, which on a 1080p stream is noise, not a word.
-  const FLOOR_U = 11 / 19.2;
+  // The legibility floor (docs/adr/0023): no text under 12px on a 1080p capture at the shipped card
+  // size (scale 0.5, where --u is 9.6px), so no font-size under 1.25u — `--glus-t-min`. A stream is
+  // watched shrunk down, often on a phone. Icons are glyphs, not words, and are exempt.
+  const FLOOR_U = 1.25;
+  const tMin = strip(read("styles/stream-cards.css")).match(/--glus-t-min:\s*calc\(([0-9.]+) \* var\(--u\)\)/)?.[1];
+  if (Number(tMin) !== FLOOR_U) fail(`styles/stream-cards.css: --glus-t-min is ${tMin}u — the floor is ${FLOOR_U}u (12px at 1080p, shipped size)`);
   for (const f of ["styles/stream-cards.css", "styles/stream-cards-daggerheart.css"]) {
-    for (const m of strip(read(f)).matchAll(/font-size:\s*calc\(([0-9.]+)\s*\*\s*var\(--u\)\)/g)) {
-      if (Number(m[1]) < FLOOR_U) fail(`${f}: font-size ${m[1]}u is ${(Number(m[1]) * 19.2).toFixed(1)}px at design size — under the 11px floor (0.58u)`);
+    for (const m of strip(read(f)).matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+      const sel = m[1].trim();
+      if (/ico|glyph|-die\b|medal/.test(sel)) continue;
+      for (const fs of m[2].matchAll(/font-size:\s*calc\(([0-9.]+)\s*\*\s*var\(--u\)\)/g)) {
+        if (Number(fs[1]) < FLOOR_U) fail(`${f}: "${sel}" sets text at ${fs[1]}u (${(Number(fs[1]) * 9.6).toFixed(1)}px at 1080p) — under the ${FLOOR_U}u floor; use --glus-t-min`);
+      }
     }
   }
   // A card's total counts and its die spins every frame, so a backdrop blur under a near-opaque plate

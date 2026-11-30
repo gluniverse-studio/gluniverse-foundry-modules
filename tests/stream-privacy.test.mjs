@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import { readMessage } from "../scripts/features/stream-cards/pf2e/read-message.js";
 import { snapshotMessage } from "../scripts/features/stream-cards/pf2e/snapshot.js";
 import { readStatusChange } from "../scripts/features/stream-cards/pf2e/read-status.js";
 import { snapshotStatusChange } from "../scripts/features/stream-cards/pf2e/status-snapshot.js";
@@ -16,11 +15,6 @@ import { DEFAULT_CHAT_FILTER } from "../scripts/features/stream/chat-filter.mjs"
 
 const capture = JSON.parse(readFileSync(new URL("./fixtures/pf2e/capture-player.json", import.meta.url), "utf8"));
 const fixture = (label) => structuredClone(capture.messages.find((m) => m.label === label));
-const withDerived = (label, patch) => {
-  const snapshot = fixture(label);
-  Object.assign(snapshot.derived, patch);
-  return snapshot;
-};
 
 /** The few `game` reads the snapshot builders make, with PF2e's settings set as a test asks. */
 function stubGame({ metagameDcs = false, uuids = {} } = {}) {
@@ -31,35 +25,11 @@ function stubGame({ metagameDcs = false, uuids = {} } = {}) {
   globalThis.fromUuidSync = (uuid) => uuids[uuid] ?? null;
 }
 
-describe("a DC reaches the stream only where PF2e shows it to players", () => {
-  test("a player's strike against an NPC withholds its AC", () => {
-    const card = readMessage(fixture("strike-map5"));
-    assert.equal(card.roll.dc, 12, "the value stays on the model; the degree came from it");
-    assert.equal(card.roll.dcVisible, false);
-  });
-
-  test("each of PF2e's three reasons to show it shows it", () => {
-    assert.equal(readMessage(withDerived("strike-map5", { opposer: { hasPlayerOwner: true } })).roll.dcVisible, true);
-    assert.equal(readMessage(withDerived("strike-map5", { metagameDcs: true })).roll.dcVisible, true);
-    const visible = fixture("strike-map5");
-    visible.raw.flags.pf2e.context.dc.visible = true;
-    assert.equal(readMessage(visible).roll.dcVisible, true);
-  });
-
-  test("a GM's roll keeps its DC hidden whatever the opposer", () => {
-    const card = readMessage(withDerived("gm-npc-strike", { opposer: { hasPlayerOwner: true }, metagameDcs: true }));
-    assert.equal(card.roll.dcVisible, false);
-  });
-
-  test("a spell's save DC shows for a player's caster and not for an NPC's", () => {
-    assert.equal(readMessage(fixture("spell-save-cast")).spell.dc, 19);
-    const npc = fixture("spell-save-cast");
-    npc.derived.actor.hasPlayerOwner = false;
-    assert.equal(readMessage(npc).spell.dc, null);
-    npc.derived.metagameDcs = true;
-    assert.equal(readMessage(npc).spell.dc, 19, "the world's metagame setting shows every DC");
-  });
-
+/*
+ * What a Roll Card may say (a DC, a blind roll's result, a creature's natural) is pinned in
+ * tests/pf2e-read-card.test.mjs, against the reader the cards draw from. The snapshot's half stays here.
+ */
+describe("the snapshot", () => {
   test("the snapshot names the opposer the way PF2e's reroll path does", () => {
     const message = (context, rollerUuid) => ({
       id: "m1",
@@ -81,45 +51,6 @@ describe("a DC reaches the stream only where PF2e shows it to players", () => {
     // No context, or nobody on the other side.
     assert.equal(snapshotMessage(message(undefined, "Actor.pc")).derived.opposer, null);
     assert.equal(snapshotMessage(message({ origin: null, target: { actor: "Actor.pc" } }, "Actor.pc")).derived.opposer, null);
-  });
-});
-
-describe("a player's own blind roll shows that they rolled, never how it went", () => {
-  test("a check loses its natural, total, degree, DC and crack, and keeps the Blind visibility", () => {
-    const blind = fixture("strike-crit");
-    blind.raw.blind = true;
-    blind.derived.metagameDcs = true;
-    const card = readMessage(blind);
-    assert.equal(card.visibility, "ownBlind");
-    assert.deepEqual(card.roll, { natural: null, total: null, dc: null, dcVisible: false, degree: null });
-    assert.equal(card.fx, null, "a gold crack says critical success in everything but words");
-  });
-
-  test("a plain roll loses its total and its faces, and keeps its formula", () => {
-    const blind = fixture("skill-nodc");
-    blind.raw.blind = true;
-    delete blind.raw.flags.pf2e.context;
-    blind.derived.rolls = [{ total: 11, formula: "2d6+3", dice: [{ faces: 6, results: [4, 4] }], d20Results: null }];
-    const card = readMessage(blind);
-    assert.equal(card.kind, "roll");
-    assert.equal(card.roll.total, null);
-    assert.equal(card.roll.formula, "2d6+3");
-    assert.equal(card.action.sub, null, "the faces under the headline are the result too");
-  });
-
-  test("a damage roll loses its total, its parts and its crit", () => {
-    const blind = fixture("strike-crit-damage");
-    blind.raw.blind = true;
-    const card = readMessage(blind);
-    assert.deepEqual(card.damage, { total: null, parts: [], crit: false });
-    assert.equal(card.fx, null);
-  });
-
-  test("a public roll is untouched", () => {
-    const card = readMessage(fixture("strike-crit"));
-    assert.equal(card.visibility, "public");
-    assert.equal(card.roll.natural, 20);
-    assert.equal(card.fx, "gold");
   });
 });
 

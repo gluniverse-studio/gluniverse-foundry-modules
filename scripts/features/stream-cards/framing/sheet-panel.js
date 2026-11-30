@@ -6,7 +6,7 @@ import { escapeHTML } from "../../../core/util.mjs";
 import { cropToFocus, focusToCrop } from "../../../core/portrait-crop.mjs";
 import { CARD_FLAGS } from "../settings.js";
 import { RollCard } from "../cards/roll-card.js";
-import { artFor } from "../pf2e/read-message.js";
+import { artFor } from "../read-shared.mjs";
 import { ART_ASPECT, CARD_HEAD_FRAME, defaultCrop, isFocus, toFocus } from "./focus-math.js";
 import { portraitFramer } from "./portrait-framer.js";
 

@@ -92,7 +92,9 @@ the time and delete controls in its corner.
 _Avoid_: chat message (Foundry's word for the stored thing), roll card (the stream's)
 
 **Roll Cards**:
-The stream overlay's cards for rolls and status changes, drawn from the stored message.
+The stream overlay's cards for rolls, chat lines and status changes, drawn from the stored message:
+a strip whose hero is a Plate, with a Target Row under it for each creature the roll was aimed
+at. A Roll Card says what the stream login's Chat Card says, never more.
 _Avoid_: chat cards
 
 **Degree**:
@@ -101,7 +103,7 @@ on the check's stamp, beside its total, and shown only to viewers allowed to see
 _Avoid_: result, outcome, DoS
 
 **Plate**:
-The filled ground a Chat Card's hero value stands on, so it reads first: a check's stamp in
+The filled ground a Chat Card's or Roll Card's hero value stands on, so it reads first: a check's stamp in
 its Degree's colour, a damage total on paper (gold for a critical, green for healing), a roll
 with no Degree on steel.
 _Avoid_: badge, pill, chip (a chip is a damage type)
@@ -113,8 +115,8 @@ Flurry of Blows). Split gives the two rolls back.
 _Avoid_: combined roll, injected damage (Toolbelt's other action)
 
 **Target Row**:
-One line on a Chat Card for one creature the roll was aimed at, with that creature's Degree
-and, on damage, what it takes and the button to apply it.
+One line on a Chat Card or a Roll Card for one creature the roll was aimed at, with that
+creature's Degree and, on damage, what it takes (and, on a Chat Card, the button to apply it).
 _Avoid_: target line (that is the canvas's targeting line), target chip
 
 **Turn Group**:
