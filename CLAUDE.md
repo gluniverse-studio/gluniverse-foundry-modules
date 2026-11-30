@@ -1708,7 +1708,10 @@ by both features). The gallery draws every state from Chat Cards' captured world
 through the shipped reader: `node tools/roll-cards-preview.mjs && node
 tools/preview-server.mjs 8979`, then `/.preview/roll-cards.html` (`play`,
 `scale`, `only`). `tests/pf2e-read-card.test.mjs` and
-`tests/stream-card-fit.test.mjs` pin the reader and the fit.
+`tests/stream-card-fit.test.mjs` pin the reader and the fit. The card's sounds
+(`cards/sound.mjs`) play on the stream login only, at `stream.card.soundVolume`,
+which ships at 0; a blind roll never plays the critical's sound, which would
+say how it went (`tests/stream-card-sound.test.mjs`).
 
 **Daggerheart has its own reader, and its messages change after they post.**
 `stream-cards/daggerheart/read-message.js` is pure (the world is

@@ -238,6 +238,15 @@ on any other world takes the same plate and inner rule and nothing else; what
 is inside it is Foundry's. The skin and why it is scoped are in
 [ADR 0007](adr/0007-stream-view-skin.md).
 
+**Sound.** A card can sound its beats: the strip arriving, a result striking, a
+critical, a critical failure, a Target Row's answer (`cards/sound.mjs`, files in
+`assets/stream-cards/sounds/`, made with earshot). They play on the stream login
+only, never on a player's screen, through Foundry's interface channel, at the
+**Card sounds** volume in the Control Room's Roll Cards section
+(`stream.card.soundVolume`, a world setting). It ships at 0%: a table turns the
+sounds on, never finds them on. A settled card makes no sound, and a blind roll
+makes no critical sound, since that would say which way it went.
+
 Card size follows the stream's width and the **Roll card size** slider (default
 50%). That slider lives in the stream client's `chatSettings`, not here: it
 scales the overlay, which the stream client owns.

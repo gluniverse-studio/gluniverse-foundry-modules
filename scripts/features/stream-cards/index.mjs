@@ -24,7 +24,7 @@ import { Suite } from "../../core/registry.mjs";
 import { CARDS_FEATURE_ID, CARDS_PREFIX, FEATURE_ID } from "../stream/constants.js";
 import { registerCardFeed, registerPanelSection } from "../stream/extensions.mjs";
 import { SUITE_ID, warn } from "../../core/const.mjs";
-import { CARD_FLAGS, SETTINGS, migrateLegacyChatFilter, registerSettings } from "./settings.js";
+import { CARD_FLAGS, SETTINGS, getSoundVolume, migrateLegacyChatFilter, registerSettings } from "./settings.js";
 import { claimAction, claimChange, renderSection } from "./panel.js";
 import { registerFramingPanel } from "./framing/sheet-panel.js";
 import { RollCardFeed } from "./pf2e/roll-card-feed.js";
@@ -35,6 +35,7 @@ import { crackRenderer } from "./fx/crack-renderer.js";
 import { isConfiguredStreamUser } from "../stream/settings.js";
 import { warmAtIdle } from "../../core/warmup.mjs";
 import { bindCreationFlags } from "../../core/pf2e-message-flags.mjs";
+import { preloadCardSounds } from "./cards/sound.mjs";
 
 Suite.register({
   id: CARDS_FEATURE_ID,
@@ -101,6 +102,8 @@ Suite.register({
     // Only the stream client ever draws a crack, and its renderer is a WebGL context held for the
     // session once built, so nobody else pays for one.
     if (isConfiguredStreamUser()) warmAtIdle("stream-cards.crack", () => crackRenderer.warm());
+    // Only once a table has turned them up: a silent stream fetches no sound at all.
+    if (isConfiguredStreamUser() && getSoundVolume() > 0) preloadCardSounds();
   },
 
   /**

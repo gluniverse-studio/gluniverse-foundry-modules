@@ -1,7 +1,7 @@
 import { RollCard } from "../cards/roll-card.js";
 import { waitForDiceAnimation } from "../../stream/dice-wait.js";
 import { getChatSettings } from "../../stream/settings.js";
-import { getDefaultRollArt } from "../settings.js";
+import { getDefaultRollArt, liveCardSound } from "../settings.js";
 import { portraitFramer } from "../framing/portrait-framer.js";
 import { artFor } from "../read-shared.mjs";
 import { liveLabel } from "../cards/labels.mjs";
@@ -37,9 +37,10 @@ export class DaggerheartCardFeed {
    * @param {Function} [deps.waitForDice] resolves once a message's dice have landed
    * @param {Function} [deps.chatSettings] the overlay's lifetime settings
    */
-  constructor(overlay, { Card = RollCard, snapshot = snapshotMessage, waitForDice = waitForDiceAnimation, chatSettings = getChatSettings } = {}) {
+  constructor(overlay, { Card = RollCard, snapshot = snapshotMessage, waitForDice = waitForDiceAnimation, chatSettings = getChatSettings, sound = liveCardSound } = {}) {
     this.overlay = overlay;
     this.Card = Card;
+    this.sound = sound;
     this.snapshot = snapshot;
     this.waitForDice = waitForDice;
     this.chatSettings = chatSettings;
@@ -181,7 +182,7 @@ export class DaggerheartCardFeed {
     const overlay = this.overlay;
     overlay.applySettings();
     const view = fromLegacy(model);
-    const card = new this.Card(pending ? sealPending(view) : view, { label: liveLabel, framer: portraitFramer });
+    const card = new this.Card(pending ? sealPending(view) : view, { label: liveLabel, framer: portraitFramer, sound: this.sound });
     const record = {
       element: card.element,
       card,

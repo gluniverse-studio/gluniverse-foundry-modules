@@ -38,6 +38,9 @@ draws that as one card with a Plate and a row per target.
   shipped size (`--glus-t-min`, 1.25u), and a name of under 20 characters is never cut. Names are
   fitted (`cards/fit.mjs`): the player tag gives way first, then the type steps down to the floor,
   then a Target Row takes a second line inside its own height.
+- **Sound is the stream login's, and ships off.** The card's beats play short earshot-made sounds
+  on the stream login only (never a player's screen, which has its own dice), at a Control Room
+  volume that ships at 0 (`stream.card.soundVolume`). A blind roll never sounds its critical.
 - **Target recording is shared.** The author's targets and turn (`cc.targets`, `cc.turn`) can only be
   recorded on the creating client, before the message is stored. Both features bind the one writer
   (`core/pf2e-message-flags.mjs`, latched), so a table that keeps PF2e's own chat log still gets

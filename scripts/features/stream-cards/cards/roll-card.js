@@ -79,11 +79,13 @@ export class RollCard {
    * @param {Record<string, [string, string]>} [options.colors]  Damage material → [body, hot] (PF2e Areas).
    * @param {{peek: Function, request: Function, watch?: Function}} [options.framer]  Finds the eyes in the art.
    */
-  constructor(view, { label, colors, framer } = {}) {
+  constructor(view, { label, colors, framer, sound } = {}) {
     this.label = typeof label === "function" ? (key, data) => label(key, data) ?? defaultLabel(key, data) : defaultLabel;
     this.say = sayWith(this.label);
     this.colors = colors ?? {};
     this.framer = framer ?? null;
+    /** Plays one of CARD_SOUNDS (cards/sound.mjs); the feeds hand the stream login's player in. */
+    this.sound = typeof sound === "function" ? sound : () => false;
     this.view = view;
     this.version = 0;
     this.destroyed = false;
@@ -310,6 +312,7 @@ export class RollCard {
       tween(root, { opacity: [0, 1], translateX: [side * 1.2 * u, 0], duration: d("cardIn"), ease: EASE_OUT });
       tween(this.q(".glus-rc-hair"), { scaleX: [0, 1], duration: d("ruleIn"), ease: EASE_SNAP });
       main.style.clipPath = STRIP_CLIP_FOLDED;
+      this.sound("arrive", { at: d("stripDelay") + d("unfold") / 2 });
       await wait(d("stripDelay"));
       if (!this.alive(version)) return;
 
@@ -374,6 +377,7 @@ export class RollCard {
         { clipPath: "inset(0 100% 0 0)", transform: `translateX(${-0.8 * u}px) scale(1.08)` },
         { clipPath: "inset(0 0 0 0)", transform: "none" }
       ], { duration: d("stampIn"), delay, easing: CSS_UNFOLD }).then(() => stamp.getAnimations?.().forEach((a) => a.cancel()));
+      this.sound("stamp", { at: delay + d("stampIn") / 2 });
       const n = stamp.querySelector(".glus-rc-n");
       const value = typeof v.plate?.n === "number" ? v.plate.n : null;
       if (n && value != null && value >= 0) {
@@ -418,6 +422,8 @@ export class RollCard {
     const u = this.unit();
     rows.forEach((row, i) => {
       const at = delay + i * d("rowStagger");
+      // A row still waiting on its save has no answer to strike, so it makes no sound.
+      if (row.querySelector(".glus-rc-mini, .glus-rc-amt, .glus-rc-nosave")) this.sound("row", { at: at + d("rowStamp") / 2 });
       tween(row.querySelectorAll(".glus-rc-mini, .glus-rc-saved, .glus-rc-mult"), { opacity: [0, 1], translateX: [0.6 * u, 0], duration: d("rowStamp"), delay: at, ease: EASE_OUT });
       const amt = row.querySelector(".glus-rc-amt");
       if (amt) tween(amt, { opacity: [0, 1], scale: [1.3, 1], duration: d("rowStamp"), delay: at + d("rowAmountDelay"), ease: EASE_POP });
@@ -438,6 +444,8 @@ export class RollCard {
       const color = v.tone === "blind" ? "info" : v.fx;
       this.crack = crackRenderer.add(this.q(".glus-rc-fx"), { color, impact: this.impactAt(stamp), ...CRACK_SHAPE });
       if (quiet) return;
+      // A blind roll's crack is in its own tone so it cannot say which way it went; nor may its sound.
+      if (v.tone !== "blind") this.sound(v.fx === "red" ? "fumble" : "crit");
       // The light is the beat, not the card: it flares and goes, and the crack is what stays.
       tween(glow, { opacity: [{ from: 0, to: 1, duration: d("glowIn") }, { to: 0, duration: d("glowRest") }], ease: EASE_OUT });
       tween(stamp, { scale: [1.18, 1], filter: ["brightness(1.6)", "brightness(1)"], duration: d("critPop"), ease: EASE_POP });

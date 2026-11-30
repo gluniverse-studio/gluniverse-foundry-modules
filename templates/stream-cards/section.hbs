@@ -8,6 +8,10 @@
     <button type="button" class="gluniverse-stream-btn gluniverse-stream-btn--small" data-action="frame-default-roll-art" title="{{localize 'GLUNIVERSE_STREAM.cardsPanel.frameHint'}}" {{#unless defaultRollArt.src}}disabled{{/unless}}><i class="fas fa-crop-simple"></i> {{localize "GLUNIVERSE_STREAM.cardsPanel.frame"}}</button>
   </div>
   <p class="gluniverse-stream-form-hint">{{localize "GLUNIVERSE_STREAM.cardsPanel.defaultArtHint"}} {{#if defaultRollArt.focus}}{{localize "GLUNIVERSE_STREAM.cardsPanel.framedByHand"}}{{else}}{{localize "GLUNIVERSE_STREAM.cardsPanel.framedAuto"}}{{/if}}</p>
+  <label class="gluniverse-stream-range" title="{{localize 'GLUNIVERSE_STREAM.settings.soundVolume.hint'}}"><span>{{localize "GLUNIVERSE_STREAM.settings.soundVolume.name"}}</span>
+    <input type="range" name="soundVolume" value="{{sound.value}}" min="{{sound.min}}" max="{{sound.max}}" step="{{sound.step}}" {{#unless canEdit}}disabled{{/unless}}>
+    <output data-for="soundVolume">{{sound.percent}}%</output>
+  </label>
   <div class="gluniverse-stream-actions">
     <button type="button" class="gluniverse-stream-btn gluniverse-stream-btn--small" data-action="portrait-framing" title="{{localize 'GLUNIVERSE_STREAM.cardsPanel.portraitsHint'}}"><i class="fas fa-crop-simple"></i> {{localize "GLUNIVERSE_STREAM.cardsPanel.portraits"}}</button>
   </div>

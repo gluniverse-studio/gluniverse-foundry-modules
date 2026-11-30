@@ -133,5 +133,7 @@
   "GLUNIVERSE_STREAM.framing.card": "Roll card",
   "GLUNIVERSE_STREAM.framing.cardSub": "On the stream overlay",
   "GLUNIVERSE_STREAM.framing.preview": "Framing preview",
-  "GLUNIVERSE_STREAM.framing.notOwner": "You need to own this actor to change its framing."
+  "GLUNIVERSE_STREAM.framing.notOwner": "You need to own this actor to change its framing.",
+  "GLUNIVERSE_STREAM.settings.soundVolume.name": "Card sounds",
+  "GLUNIVERSE_STREAM.settings.soundVolume.hint": "How loud the roll cards' sounds play on the stream login: a card arriving, a result striking, a critical. 0% (off) as shipped; the players' own screens never play them."
 }

@@ -14,6 +14,7 @@
  *   play        play every entrance (pending, then the dice landing) instead of the settled cards
  *   only=<ids>  comma-separated cell ids to draw (the `data-cell` on each cell)
  *   floor=light a light map under the cards instead of the dark one
+ *   sound       play the cards' sounds out loud while `play` runs (they are always logged)
  *
  * Serve it; a file:// page does not run its module script:
  *
@@ -21,7 +22,8 @@
  *   → http://localhost:8979/.preview/roll-cards.html
  *
  * `document.body.dataset.done` is set once every card has settled; `window.__cards` holds every card
- * (`{ id, card }`), for probes that re-render one (a name-fit measurement, say).
+ * (`{ id, card }`), for probes that re-render one (a name-fit measurement, say), and `window.__sounds`
+ * every sound a card asked for, with where its peak was placed (`{ name, delay, offset, volume }`).
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -69,6 +71,7 @@ import { RollCard } from "/scripts/features/stream-cards/cards/roll-card.js";
 import { StatusCard } from "/scripts/features/stream-cards/cards/status-card.js";
 import { defaultLabel } from "/scripts/features/stream-cards/cards/labels.mjs";
 import { sealPending } from "/scripts/features/stream-cards/cards/view-model.mjs";
+import { cardSoundPlayer } from "/scripts/features/stream-cards/cards/sound.mjs";
 import { DAMAGE_ONLY_COLORS, MATERIAL_COLORS } from "/scripts/features/pf2e-aoe/render/look.mjs";
 
 const CELLS = ${CELLS};
@@ -79,6 +82,20 @@ const scale = Number(qs.get("scale")) || 0.5;
 const play = qs.has("play");
 const only = qs.get("only")?.split(",").filter(Boolean) ?? null;
 if (qs.get("floor") === "light") document.body.classList.add("pv-light");
+// The shipped player over a stand-in engine: every sound is logged, and heard only with ?sound.
+const sound = cardSoundPlayer({
+  volume: () => 1,
+  log: (window.__sounds = []),
+  audio: () => ({
+    interface: null,
+    play(src, { volume, delay, offset }) {
+      if (!qs.has("sound")) return;
+      const a = new Audio("/" + src.replace(/^modules\/[^/]+\//, ""));
+      a.volume = volume;
+      setTimeout(() => { a.currentTime = offset; a.play().catch(() => {}); }, delay * 1000);
+    }
+  })
+});
 document.body.style.setProperty("--glus-rc-scale", String(scale));
 document.body.style.setProperty("--pv-col", Math.max(240, 38 * 19.2 * scale + 24) + "px");
 
@@ -96,7 +113,7 @@ await Promise.all(CELLS.filter((c) => !only || only.includes(c.id)).map(async (c
   const rolled = !c.status && !!c.view.plate?.die;
   const card = c.status
     ? new StatusCard(c.status, { label: () => null })
-    : new RollCard(play && rolled ? sealPending(c.view) : c.view, { label: defaultLabel, colors: COLORS });
+    : new RollCard(play && rolled ? sealPending(c.view) : c.view, { label: defaultLabel, colors: COLORS, sound });
   cell.querySelector(".pv-stack").append(card.element);
   (window.__cards ??= []).push({ id: c.id, card });
   if (c.status) return play ? card.enter() : card.fitName();

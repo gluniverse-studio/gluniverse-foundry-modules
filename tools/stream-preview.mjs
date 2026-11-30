@@ -298,6 +298,7 @@ async function room() {
     defaultRollArt: { src: "worlds/campaign/art/gm-roll.webp", focus: null },
     status: { enabled: true, valueChanges: true, removals: false, lifetimeFactor: 0.6 },
     statusLifetime: { min: 0.25, max: 1, step: 0.05, percent: 60 },
+    sound: { min: 0, max: 1, step: 0.05, value: 0, percent: 0 },
     statusCards: true,
     canEdit: !readOnly
   });
@@ -362,7 +363,8 @@ async function roomBefore({ camera, chat, users, tokenRows, detectedUi, status, 
   const cardsSection = Handlebars.compile(await text("/.preview/stream-before/cards-section.hbs"))({
     defaultRollArt: { src: "worlds/campaign/art/gm-roll.webp", focus: null },
     status: { enabled: true, valueChanges: true, removals: false, lifetimeFactor: 0.6 },
-    statusLifetime: { min: 0.25, max: 1, step: 0.05, percent: 60 }, statusCards: true, canEdit: true
+    statusLifetime: { min: 0.25, max: 1, step: 0.05, percent: 60 }, statusCards: true, canEdit: true,
+    sound: { min: 0, max: 1, step: 0.05, value: 0, percent: 0 }
   });
   const targetsSection = Handlebars.compile(await text("/templates/stream-targets/section.hbs"))({
     targeting: { ...DEFAULT_TARGETING_SETTINGS }, weightPercent: Math.round(DEFAULT_TARGETING_SETTINGS.intensity * 100), showVisibility: true, canEdit: true,
