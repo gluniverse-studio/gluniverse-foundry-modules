@@ -75,18 +75,37 @@ export function actorInCombat(actor, combats = globalThis.game?.combats) {
   return false;
 }
 
-/* the items the HUD is using right now, by uuid (this client only: PF2e
-   writes the drop on the client that pressed) */
-const held = new Set();
+/* The HUD's uses in flight, one token each, by item uuid (this client
+   only: PF2e writes the drop on the client that pressed). Each use holds
+   ONE write of the frequency's value, PF2e's drop, which comes first in
+   its use: the first such write takes the oldest token, so a second use
+   holds its own drop and a write after the drop (a value typed into the
+   sheet) is kept. */
+const held = new Map();
 
 /** Run `use` (the HUD's use of `item`: PF2e's `rollItemMacro`) with its
  *  frequency held: out of combat the drop it writes is not kept. */
 export async function useHeld(item, use) {
   const id = item?.uuid;
-  if (!id || held.has(id)) return use();
-  held.add(id);
-  try { return await use(); } finally { held.delete(id); }
+  if (!id) return use();
+  const token = {};
+  held.set(id, [...(held.get(id) ?? []), token]);
+  try { return await use(); } finally {
+    const left = (held.get(id) ?? []).filter((x) => x !== token);
+    if (left.length) held.set(id, left); else held.delete(id);
+  }
 }
+
+/** Take the oldest hold on `item` for an update that writes its
+ *  frequency's value. True when there was one. */
+const takeHold = (item, changes) => {
+  const f = changes?.system?.frequency;
+  const list = held.get(item?.uuid);
+  if (!list?.length || !f || typeof f !== "object" || !("value" in f)) return false;
+  list.shift();
+  if (!list.length) held.delete(item.uuid);
+  return true;
+};
 
 let installed = false;
 /** Wire `holdsUse` to `preUpdateItem`, once, for the items `useHeld` holds. */
@@ -94,6 +113,6 @@ export function installFrequencyHold() {
   if (installed) return;
   installed = true;
   Hooks.on("preUpdateItem", (item, changes) => {
-    try { if (item?.actor && held.has(item.uuid)) holdsUse(item, changes, actorInCombat(item.actor)); } catch (e) { warn("frequency hold", e); }
+    try { if (item?.actor && takeHold(item, changes)) holdsUse(item, changes, actorInCombat(item.actor)); } catch (e) { warn("frequency hold", e); }
   });
 }
