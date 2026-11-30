@@ -40,6 +40,7 @@ import {
 } from "./rules.mjs";
 import { readDials } from "./settings.mjs";
 import { applyPcCombatSynthetics } from "./pc-automation.mjs";
+import { isHpFeatRule, isStaticHpFeat, pcHpExtras } from "./pc-rules.mjs";
 
 const t = (key, data) => (data ? game.i18n.format(key, data) : game.i18n.localize(key));
 
@@ -148,8 +149,32 @@ function hasArmorSpecialization(actor, weight) {
 
 function hasToughnessFeat(actor) {
   return (actor?.items ?? []).some(
-    (i) => i.type === "feat" && /^(toughness|mountains-stoutness)$/i.test(String(i.slug ?? i.system?.slug ?? "")),
+    (i) => i.type === "feat" && (/^(toughness|mountains-stoutness)$/i.test(String(i.slug ?? i.system?.slug ?? "")) || isStaticHpFeat(i)),
   );
+}
+
+/**
+ * What PF2e's own rule elements add to a character's max HP beside the chassis (`pcHpExtras`),
+ * read off the prepared `attributes.hp` statistic; before PF2e has built it, nothing.
+ */
+export function hpBonusOf(actor) {
+  const mods = actor?.system?.attributes?.hp?.modifiers;
+  if (!Array.isArray(mods)) return { extras: 0, hpFeat: false, prepared: false };
+  const rows = mods.map((m) => {
+    const rule = m?.rule ?? null;
+    const sels = rule ? [rule.selectors ?? rule.selector].flat().filter(Boolean) : [];
+    const item = rule?.item ?? null;
+    return {
+      modifier: m?.modifier,
+      enabled: m?.enabled,
+      ignored: m?.ignored,
+      fromRule: !!rule,
+      hpFeat: !!rule && isHpFeatRule(rule, item?.type),
+      drained: item?.type === "condition" && (item.slug ?? item.system?.slug) === "drained",
+      perLevel: sels.includes("hp-per-level") && !sels.includes("hp"),
+    };
+  });
+  return { ...pcHpExtras(rows, actorLevel(actor)), prepared: true };
 }
 
 /** Compare two actor references safely across PF2e contextual actor clones & unlinked tokens (S4). */
@@ -196,8 +221,9 @@ export function derivePcPrep(actor) {
   const ancestryHp = toInt(actor.ancestry?.system?.hp ?? actor.system?.attributes?.ancestryhp, 8);
   const classHp = toInt(actor.class?.system?.hp ?? actor.system?.attributes?.classhp, 8);
   const conMod = toInt(actor.abilities?.con?.mod ?? actor.system?.abilities?.con?.mod, 0);
-  const toughness = hasToughnessFeat(actor);
-  const baseMaxHp = pcBaseMaxHp({ ancestryHp, classHp, conMod, level, toughness });
+  const hpBonus = hpBonusOf(actor);
+  const toughness = hpBonus.hpFeat || hasToughnessFeat(actor);
+  const baseMaxHp = pcBaseMaxHp({ ancestryHp, classHp, conMod, level, toughness, extras: hpBonus.extras });
   const drained = drainedOf(actor);
   const tr = readTrauma(actor);
   const drainedMaxHp = computeDrainedMaxHp(baseMaxHp, drained, level);
@@ -211,6 +237,8 @@ export function derivePcPrep(actor) {
     lvt: lvt(level),
     halfLvt: halfLvt(level),
     baseMaxHp,
+    hpExtras: hpBonus.extras,
+    hpPrepared: hpBonus.prepared,
     drained,
     drainedMaxHp,
     trauma: tr.trauma,
@@ -367,7 +395,9 @@ export function applyPcPreparation(actor) {
     return;
   }
   const dials = readDials();
-  const prep = PREP.get(actor) ?? derivePcPrep(actor);
+  // PF2e has built `attributes.hp` by now: a cached prep from before it misses the HP rules add.
+  const cached = PREP.get(actor);
+  const prep = cached?.hpPrepared ? cached : derivePcPrep(actor);
   PREP.set(actor, prep);
 
   // Ensure Heavy Armor S/P Resistance survives PF2e's prepareDerivedData rebuild
@@ -724,9 +754,28 @@ export async function convertActor(actor, { force = false, quiet = false } = {})
     : actor.toObject();
   const plan = buildActorConversionPlan(rawSource, { adjustment });
   if (!plan) return false;
-  await applyConversionPlan(actor, plan, cur?.rawBackup ?? plan.rawBackup, cur);
+  await applyConversionPlan(actor, plan, cur?.rawBackup ? withNewBackups(cur.rawBackup, plan.rawBackup) : plan.rawBackup, cur);
   if (!quiet) ui.notifications?.info(t("GLTW.notify.converted", { name: actor.name, level: plan.level }));
   return true;
+}
+
+const readBackupPath = (d20, path) => {
+  if (!d20 || typeof d20 !== "object") return undefined;
+  if (path in d20) return d20[path];
+  return path.split(".").reduce((o, k) => (o == null || typeof o !== "object" ? undefined : o[k]), d20);
+};
+
+/**
+ * A forced re-convert keeps the creature's first backup (its printed numbers), but a path the
+ * conversion has learned to write since (the Regeneration printed beside HP) is not in it: that
+ * path's printed value is still the creature's own, so it joins the backup, or a revert could
+ * never restore it and every later re-convert would convert the converted text again.
+ * Exported for the check.
+ */
+export function withNewBackups(old, fresh) {
+  const add = Object.entries(fresh?.d20 ?? {}).filter(([path]) => readBackupPath(old?.d20, path) === undefined);
+  if (!add.length) return old;
+  return { ...old, d20: { ...(old.d20 ?? {}), ...Object.fromEntries(add) } };
 }
 
 /**
