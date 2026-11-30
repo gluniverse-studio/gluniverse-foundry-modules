@@ -168,14 +168,14 @@ export function calibrationTable() {
 
 /* ── PC Vitality & Monster HP Conversion ─────────────────────────────────── */
 
-export function pcBaseMaxHp({ ancestryHp = 8, classHp = 8, conMod = 0, level = 1, toughness = false }) {
+export function pcBaseMaxHp({ ancestryHp = 8, classHp = 8, conMod = 0, level = 1, toughness = false, extras = 0 }) {
   const L = Math.max(1, Math.trunc(Number(level) || 1));
   const anc = Math.max(0, Math.trunc(Number(ancestryHp) || 0));
   const cls = Math.max(4, Math.trunc(Number(classHp) || 6));
   const con = Math.trunc(Number(conMod) || 0);
   const base = anc + Math.floor(1.5 * cls) + 2 * con + (L - 1) * Math.ceil(0.45 * cls);
   const bonus = toughness ? lvt(L) + 2 : 0;
-  return Math.max(1, base + bonus);
+  return Math.max(1, base + bonus + (Math.trunc(Number(extras) || 0)));
 }
 
 export function convertMonsterHp(rawHp, level, { adjustment = "none" } = {}) {
@@ -268,6 +268,15 @@ export function convertRegen(rawValue, level) {
   const L = clampLevel(level);
   if (L <= 1) return rhu(v);
   return Math.max(1, rhu(v * sHp(L)));
+}
+
+const HP_DETAIL_RE = /\b(regeneration|fast healing)(\s+)(\d+)/gi;
+
+/** "regeneration 30 (deactivated by acid)" → the HP % column on every printed number (GM Guide §4 step 4). */
+export function convertHpDetails(text, level) {
+  const L = clampLevel(level);
+  if (L <= 1 || typeof text !== "string" || !text) return text;
+  return text.replace(HP_DETAIL_RE, (_m, word, sp, n) => `${word}${sp}${convertRegen(Number(n), L)}`);
 }
 
 /* ── Dice Expression Parsing & Nearest-Die Step-Down Re-Synthesizer ──────── */
@@ -608,6 +617,9 @@ function convertSingleTypedExpr(rawExpr, level, isArea) {
   const wrappedParens = formula.startsWith("(") && formula.endsWith(")");
   if (wrappedParens) formula = formula.slice(1, -1).trim();
   if (!/\d/.test(formula)) return rawExpr;
+  // A formula that reads roll data (`(@actor.level)d6`) has no number until it is rolled; it is
+  // scaled at render time instead (inline.mjs), never folded into a constant here.
+  if (formula.includes("@")) return rawExpr;
   const res = convertDamage({ branchHint: isArea ? "mobArea" : "mobStrike", level, formula });
   const out = wrappedParens || (tag && /[+-]/.test(res.formula)) ? `(${res.formula})` : res.formula;
   return `${out}${tag}`;
@@ -787,6 +799,14 @@ export function buildActorConversionPlan(actorData, { adjustment = "none" } = {}
       ...w,
       value: convertResistance(w.value, level),
     }));
+  }
+  // The Regeneration / Fast Healing a creature prints beside its HP (its rule element is scaled
+  // when PF2e resolves it, mob-rules.mjs).
+  const hpDetails = attrs.hp?.details;
+  const nextDetails = convertHpDetails(hpDetails, level);
+  if (typeof hpDetails === "string" && nextDetails !== hpDetails) {
+    rawBackup.d20["system.attributes.hp.details"] = hpDetails;
+    actorUpdate["system.attributes.hp.details"] = nextDetails;
   }
 
   return { level, rawBackup, actorUpdate, itemUpdates, convertedBt, scaled: true, stripped: true };

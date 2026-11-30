@@ -435,9 +435,18 @@ export function pcShieldStats({ hardness = 5, hpMax = 20, itemLevel = 0, reinfor
 
 /* ── Rule-element override table (PF2e 8.7.0 shapes) ────────────────────── */
 
-const NON_D20_KEYS = new Set(["Resistance", "Weakness", "TempHP", "FastHealing"]);
-const LVT_AEL_PATHS = new Set(["flags.system.rageTempHP"]);
-const isDamageSelector = (s) => /(^|-)damage$|(^|-)healing$|^healing-received$/.test(String(s ?? ""));
+const NON_D20_KEYS = new Set(["Resistance", "Weakness", "TempHP", "FastHealing", "LoseHitPoints"]);
+/** ActiveEffectLike paths that hold a non-d20 magnitude (Temp HP, resistance, healing on rest). */
+const PHYSICAL_TYPES = new Set(["weapon", "armor", "shield", "equipment", "consumable", "ammo", "backpack", "treasure"]);
+const LVT_AEL_PATHS = new Set(["flags.system.rageTempHP", "flags.system.elementalBulwark.value", "system.attributes.hp.recoveryAddend", "flags.system.cloisterRobeResistance"]);
+export const isDamageSelector = (s) => /(^|-)damage$|(^|-)healing$|^healing-received$/.test(String(s ?? ""));
+/** A selector a d20 roll reads (attack, AC, saves, Perception, skills, initiative, DCs). */
+export const isD20Selector = (s) =>
+  /^(?:ac|attack|attack-roll|[\w{}|.-]*-attack(?:-roll)?|saving-throw|fortitude|reflex|will|perception|initiative|skill-check|[\w{}|.-]+-check|[\w{}|.-]+-dc|dc|acrobatics|arcana|athletics|crafting|deception|diplomacy|intimidation|medicine|nature|occultism|performance|religion|society|stealth|survival|thievery|[\w-]+-lore|lore|all)$/.test(String(s ?? ""));
+/** A damage selector PF2e folds into a spell's own roll, which `SpellPF2e#getDamage` rescales whole. */
+const isSpellDamageSelector = (s) => /(^|-)spell-(damage|healing)$/.test(String(s ?? ""));
+/** Keys whose value is a non-d20 magnitude the rank ruler applies to. */
+const MAGNITUDE_KEYS = new Set(["TempHP", "FastHealing", "Resistance", "Weakness", "LoseHitPoints"]);
 const ITEM_LEVEL_SLUGS = new Set(["effect-thermal-nimbus", "stance-thermal-nimbus", "deflecting-wave"]);
 
 function predicateHas(predicate, needle) {
@@ -450,12 +459,25 @@ function predicateHas(predicate, needle) {
 
 /**
  * Decide the Trueworld value data for one PF2e rule element, or `undefined` to leave it alone.
+ * The value goes to PF2e's own `resolveValue`; `rulePostScale` then rescales what PF2e resolved.
  *
  * `ctx`: { itemSlug, itemType, key, slug, path, selectors, mode, property, predicate, field, value,
  * level, originLevel, itemLevel, con, selections, features (Set of feature slugs), actorType,
- * converted (a Trueworld-converted creature), equipmentEffect }.
+ * converted (a Trueworld-converted creature), equipmentEffect, spellEffect }.
  */
 export function ruleOverride(ctx = {}) {
+  return ruleDecision(ctx).value;
+}
+
+/** `ruleOverride` with the rule that decided it: `{ value, reason }` (reason null = none did). */
+export function ruleDecision(ctx = {}) {
+  const r = decide(ctx);
+  return r && typeof r === "object" && "reason" in r ? r : { value: undefined, reason: null };
+}
+
+const as = (reason, value) => ({ value, reason });
+
+function decide(ctx) {
   const { itemSlug = "", key, slug = null, path = "", mode = null, property = null, field = "value", value } = ctx;
 
   // Branch 2 healing granted by an item's effect (e.g. Soothing Tonic's Fast Healing): a property of
@@ -466,10 +488,10 @@ export function ruleOverride(ctx = {}) {
   ) {
     const tierLevel = sharedEffectTierLevel(ctx.predicate);
     const scaled = Math.max(1, rhu(value * sSpell(rankFromLevel(tierLevel ?? int(ctx.itemLevel, 1)))));
-    return scaled === value ? undefined : scaled;
+    return as("equipment-effect", scaled === value ? undefined : scaled);
   }
 
-  if (ctx.actorType !== "character") return undefined;
+  if (ctx.actorType !== "character") return null;
   const level = int(ctx.level, 1);
   const features = ctx.features instanceof Set ? ctx.features : new Set(ctx.features ?? []);
   const greaterWs = features.has("greater-weapon-specialization") || features.has("greater-weapon-specialization-barbarian");
@@ -477,66 +499,181 @@ export function ruleOverride(ctx = {}) {
 
   // Weapon Specialization (+ Greater): the value is the final number; Greater's ×2 is neutralised.
   if (slug === "weapon-specialization") {
-    if (key === "AdjustModifier" && mode === "multiply") return 1;
-    if (key === "FlatModifier" && field === "value") return weaponSpecializationValue(2, { greater: greaterWs });
+    if (key === "AdjustModifier" && mode === "multiply") return as("weapon-specialization", 1);
+    if (key === "FlatModifier" && field === "value") return as("weapon-specialization", weaponSpecializationValue(2, { greater: greaterWs }));
     if (key === "AdjustModifier" && field === "value") {
       const rank = predicateHas(ctx.predicate, "item:proficiency:rank:4") ? 4 : predicateHas(ctx.predicate, "item:proficiency:rank:3") ? 3 : 2;
-      return weaponSpecializationValue(rank, { greater: greaterWs });
+      return as("weapon-specialization", weaponSpecializationValue(rank, { greater: greaterWs }));
     }
   }
 
   // Barbarian Rage damage +2/+4/+6 (Giant +4/+6/+9); agile halving (multiply) is PF2e's own.
   if (slug === "rage" && field === "value" && (key === "FlatModifier" || (key === "AdjustModifier" && mode === "upgrade"))) {
-    return rageDamage(level, { giant: predicateHas(ctx.predicate, "item:oversized"), greater: greaterWs });
+    return as("rage", rageDamage(level, { giant: predicateHas(ctx.predicate, "item:oversized"), greater: greaterWs }));
   }
   if (itemSlug === "instinct" && key === "ActiveEffectLike" && path === "flags.system.ragingResistance" && mode === "override") {
-    return ragingResistance(level);
+    return as("raging-resistance", ragingResistance(level));
   }
   if (itemSlug === "effect-renewed-vigor" && key === "TempHP" && field === "value") {
-    return renewedVigor(level, ctx.con, { fullLevel: int(selections.outcome, 2) === 1 });
+    return as("renewed-vigor", renewedVigor(level, ctx.con, { fullLevel: int(selections.outcome, 2) === 1 }));
   }
 
   // Swashbuckler: finisher dice 2/3/4/5d6, flat Precise +1/+2/+3.
   if (itemSlug === "precise-strike") {
-    if (key === "FlatModifier" && slug === "precise-strike" && field === "value") return preciseStrikeFlat(level);
-    if (key === "DamageDice" && slug === "finisher" && field === "diceNumber") return finisherDice(level);
+    if (key === "FlatModifier" && slug === "precise-strike" && field === "value") return as("precise-strike", preciseStrikeFlat(level));
+    if (key === "DamageDice" && slug === "finisher" && field === "diceNumber") return as("finisher", finisherDice(level));
   }
-  if (itemSlug === "strategic-strike" && key === "DamageDice" && field === "diceNumber") return strategicStrikeDice(level);
-  if (itemSlug === "implements-empowerment" && key === "FlatModifier" && field === "value") return "min(3, @weapon.system.damage.dice)";
+  if (itemSlug === "strategic-strike" && key === "DamageDice" && field === "diceNumber") return as("strategic-strike", strategicStrikeDice(level));
+  if (itemSlug === "implements-empowerment" && key === "FlatModifier" && field === "value") return as("implements-empowerment", "min(3, @weapon.system.damage.dice)");
 
   // Kineticist Elemental Blast dice (the +1/+2 per die rides a synthetic modifier).
   if (itemSlug === "elemental-blast" && key === "DamageAlteration" && property === "dice-number" && field === "value") {
-    return elementalBlast(level).dice;
+    return as("elemental-blast", elementalBlast(level).dice);
   }
 
   // Inventor Overdrive +1/+2/+3 (Crit +2/+4/+6).
   if (itemSlug === "effect-overdrive" && key === "FlatModifier" && slug === "overdrive" && field === "value") {
-    return overdriveDamage(ctx.originLevel ?? level, { critical: selections.baseDamage === "critical-success" });
+    return as("overdrive", overdriveDamage(ctx.originLevel ?? level, { critical: selections.baseDamage === "critical-success" }));
   }
 
   // Self-only spell riders (exempt from the party cap).
-  if (itemSlug === "effect-unleash-psyche" && key === "FlatModifier" && field === "value") return "min(10, @spell.level)";
-  if (itemSlug === "sorcerous-potency" && key === "FlatModifier" && field === "value") return "max(1, floor(@spell.level / 2))";
+  if (itemSlug === "effect-unleash-psyche" && key === "FlatModifier" && field === "value") return as("unleash-psyche", "min(10, @spell.level)");
+  if (itemSlug === "sorcerous-potency" && key === "FlatModifier" && field === "value") return as("sorcerous-potency", "max(1, floor(@spell.level / 2))");
 
   // Shield cantrip Hardness by rank tier: R1–2 3 | R3–5 5 | R6–8 7 | R9–10 9.
-  if (itemSlug === "spell-effect-shield" && key === "ActiveEffectLike" && path === "system.attributes.shield.hardness") {
-    return shieldCantripHardness(clamp(int(ctx.itemLevel, 1), 1, 10));
+  // Glass Shield is a shield cantrip too: the same table.
+  if ((itemSlug === "spell-effect-shield" || itemSlug === "spell-effect-glass-shield") && key === "ActiveEffectLike" && path === "system.attributes.shield.hardness") {
+    return as("shield-cantrip", shieldCantripHardness(clamp(int(ctx.itemLevel, 1), 1, 10)));
+  }
+
+  // §1.2: "your level" never reaches a d20 roll. A bare level on a d20 bonus reads 0; a level gate stays.
+  if (field === "value" && typeof value === "string" && (key === "FlatModifier" || key === "AdjustModifier")) {
+    const sels = ctx.selectors ?? [];
+    if (sels.length && sels.every(isD20Selector) && !sels.some(isDamageSelector)) {
+      const next = substituteLevelTokens(value, { level: 0, originLevel: ctx.originLevel != null ? 0 : null });
+      // What is left of a level-built bonus never turns into a penalty (Untrained Improvisation's tail).
+      return next === value ? null : as("d20-level-strip", evalArithmetic(`max(0, ${next})`));
+    }
   }
 
   // Generic §1.2 substitution on non-d20 magnitudes.
-  if (field !== "value" || typeof value !== "string") return undefined;
+  if (field !== "value" || typeof value !== "string") return null;
+  const sels = ctx.selectors ?? [];
   const generic =
     NON_D20_KEYS.has(key) ||
-    (key === "FlatModifier" && (ctx.selectors ?? []).some(isDamageSelector)) ||
+    ((key === "FlatModifier" || key === "AdjustModifier" || key === "DamageAlteration") && sels.length && sels.every(isDamageSelector)) ||
+    (key === "FlatModifier" && sels.includes("hp")) ||
     (key === "ActiveEffectLike" && LVT_AEL_PATHS.has(path));
-  if (!generic) return undefined;
+  if (!generic) return null;
   const next = substituteLevelTokens(value, {
     level,
     originLevel: ctx.originLevel,
     itemLevel: ctx.itemLevel,
-    includeItemLevel: ITEM_LEVEL_SLUGS.has(itemSlug),
+    // An item's own "half its level" (a Cloister Robe's resistance) reads the item level's Level Bonus.
+    includeItemLevel: ITEM_LEVEL_SLUGS.has(itemSlug) || (key === "ActiveEffectLike" && PHYSICAL_TYPES.has(ctx.itemType)),
   });
-  return next === value ? undefined : evalArithmetic(next);
+  return next === value ? null : as("your-level", evalArithmetic(next));
+}
+
+/* ── Max HP beside the chassis ───────────────────────────────────────────── */
+
+const ruleSelectors = (rule) => {
+  const s = rule?.selectors ?? rule?.selector;
+  return Array.isArray(s) ? s : s ? [s] : [];
+};
+const ruleValue = (rule) => rule?._source?.value ?? rule?.value;
+
+/**
+ * An HP feat: a feat whose rule adds Hit Points by level (Toughness, Mountain's Stoutness, Thick
+ * Skin, Fey Skin, Jotun's Heart…). Trueworld counts one of them, as Level Bonus + 2 (Player Guide
+ * Step 2: "Toughness adds Level Bonus + 2 Max HP (max 1 HP feat)").
+ */
+export function isHpFeatRule(rule, itemType = rule?.item?.type) {
+  if (itemType !== "feat" || rule?.key !== "FlatModifier" || !ruleSelectors(rule).includes("hp")) return false;
+  const v = ruleValue(rule);
+  return typeof v === "string" && /@actor\.(level|system\.details\.level\.value)\b/.test(v) && !/^\s*-/.test(v);
+}
+
+/** Whether a feat item carries an HP-feat rule that always applies (no predicate). */
+export const isStaticHpFeat = (item) =>
+  item?.type === "feat" &&
+  (item.system?.rules ?? []).some((r) => isHpFeatRule(r, "feat") && !(Array.isArray(r.predicate) ? r.predicate.length : r.predicate));
+
+/**
+ * The Hit Points PF2e's own rule elements add on top of the chassis, and whether one of them is an
+ * HP feat. `mods`: PF2e's prepared `attributes.hp` modifiers, as
+ * `{ modifier, enabled, ignored, fromRule, hpFeat, drained, perLevel }`. The chassis replaces
+ * ancestry, class and Constitution HP, so only a rule's modifier is carried: a flat bonus at its
+ * printed value (a Belt of Good Health, an archetype's Resiliency, a boon), a level-built one
+ * already on the Level Bonus (`ruleDecision` "your-level"), an hp-per-level bonus at Level Bonus
+ * per point. Drained is the chassis' own (Level Bonus per value), and the HP feat is its +LvT+2.
+ */
+export function pcHpExtras(mods = [], level = 1) {
+  const L = Math.max(1, Math.trunc(Number(level) || 1));
+  let extras = 0;
+  let hpFeat = false;
+  for (const m of mods) {
+    if (!m?.fromRule || m.enabled === false || m.ignored) continue;
+    if (m.drained) continue;
+    if (m.hpFeat) {
+      hpFeat = true;
+      continue;
+    }
+    const v = Number(m.modifier) || 0;
+    extras += m.perLevel ? rhu((v / L) * lvt(L)) : v;
+  }
+  return { extras, hpFeat };
+}
+
+/** True when a rule element's raw value reads a level or a rank (anywhere: a magnitude or a gate). */
+export const readsLevel = (value) =>
+  typeof value === "string" && /@(?:actor\.(?:level|system\.details\.level\.value)|item\.(?:level|rank|system\.level\.value|origin\.(?:level|system\.details\.level\.value))|spell\.(?:rank|level))\b/.test(value);
+
+/**
+ * The rank ruler on a resolved value (§1.5, Branch 2): a number printed for a spell's rank or an
+ * item's level is a spell's number at that rank. Applies to what PF2e resolved, after
+ * `ruleOverride` (which wins: a value it decided is never rescaled again).
+ *
+ *   - a spell effect's Temp HP, Fast Healing, resistance, weakness, HP loss and damage, at its rank
+ *     (the effect's level is the cast rank);
+ *   - an item effect's, at `ceil(item level / 2)` (a shared multi-tier effect reads its tier);
+ *   - a feat's or class feature's are not: a printed progression keeps its table (§1.2 only
+ *     rewrites "your level"), and a spell's own damage is `SpellPF2e#getDamage`'s whole roll.
+ *
+ * Returns the scaled number, or undefined to keep PF2e's.
+ */
+export function rulePostScale(ctx = {}, resolved) {
+  if (ctx.actorType !== "character" || typeof resolved !== "number" || !Number.isFinite(resolved) || resolved === 0) return undefined;
+  const rank = postScaleRank(ctx);
+  if (rank == null) return undefined;
+  const S = sSpell(rank);
+  const out = rhu(resolved * S);
+  if (resolved > 0) return Math.max(1, out) === resolved ? undefined : Math.max(1, out);
+  return out === resolved ? undefined : out;
+}
+
+/** The rank `rulePostScale` reads, or null when the rank ruler does not apply. */
+export function postScaleRank(ctx = {}) {
+  const { key, field = "value", value } = ctx;
+  if (ruleDecision(ctx).reason) return null;
+  if (ctx.mode === "multiply") return null;
+  const sels = ctx.selectors ?? [];
+  const magnitude =
+    (MAGNITUDE_KEYS.has(key) && field === "value") ||
+    // A spell's shield (Shield amped: "Psychic Amped Cantrips scale with the table above").
+    (key === "ActiveEffectLike" && field === "value" && ctx.spellEffect && ctx.path === "system.attributes.shield.hardness") ||
+    (key === "DamageDice" && field === "diceNumber") ||
+    ((key === "FlatModifier" || key === "AdjustModifier") && field === "value" && sels.length && sels.every(isDamageSelector)) ||
+    (key === "DamageAlteration" && field === "value" && ctx.property === "dice-number" && sels.length && sels.every(isDamageSelector));
+  if (!magnitude) return null;
+  if (key !== "TempHP" && key !== "FastHealing" && key !== "LoseHitPoints" && key !== "Resistance" && key !== "Weakness" && sels.length && sels.every(isSpellDamageSelector)) return null;
+  if (ctx.itemType === "spell") return null;
+  if (ctx.spellEffect) return clamp(int(ctx.itemLevel, 1), 1, 10);
+  if (ctx.equipmentEffect) return rankFromLevel(sharedEffectTierLevel(ctx.predicate) ?? int(ctx.itemLevel, 1));
+  // A feat's effect that prints its number off the rank it was used at (Blood Sovereignty's
+  // 2 × @item.level Hit Points): that rank's ruler.
+  if (ctx.itemType === "effect" && typeof value === "string" && /@item\.(level|rank)\b/.test(value)) return clamp(int(ctx.itemLevel, 1), 1, 10);
+  return null;
 }
 
 /**

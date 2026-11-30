@@ -21,6 +21,8 @@
 import { warn } from "../../core/const.mjs";
 import { MIXED, registerWrapper } from "../../core/wrapper.mjs";
 import * as P from "./pc-rules.mjs";
+import * as M from "./mob-rules.mjs";
+import * as I from "./inline.mjs";
 import { lvt, rhu, sSpell } from "./rules.mjs";
 import { getSetting } from "./settings.mjs";
 import { FLAGS, SETTINGS, readFlag } from "./constants.mjs";
@@ -52,10 +54,13 @@ export function onTrueworldRuler(actor) {
   return !STAT_HOLDERS.has(actor.type);
 }
 
+export const isConvertedMob = isConvertedCreature;
+const mobLevel = (actor) => Math.trunc(Number(actor?._source?.system?.details?.level?.value ?? actor?.level ?? 0) || 0);
 const RULE_KEYS = new Set([
   "FlatModifier", "AdjustModifier", "DamageDice", "DamageAlteration",
-  "ActiveEffectLike", "TempHP", "Resistance", "Weakness", "FastHealing",
+  "ActiveEffectLike", "TempHP", "Resistance", "Weakness", "FastHealing", "LoseHitPoints",
 ]);
+const sourceIdOf = (item) => String(item?.sourceId ?? item?._stats?.compendiumSource ?? item?.flags?.core?.sourceId ?? "");
 
 function sluggify(text) {
   const fn = globalThis.game?.pf2e?.system?.sluggify;
@@ -120,24 +125,120 @@ export function ruleContext(rule, value) {
     features: new Set(P.OVERRIDE_FEATURES.filter((s) => hasFeature(actor, s))),
     actorType: actor?.type ?? null,
     converted: isConvertedCreature(actor),
-    equipmentEffect: item?.type === "effect" && /\.equipment-effects\./.test(String(item?.sourceId ?? item?._stats?.compendiumSource ?? "")),
+    equipmentEffect: item?.type === "effect" && /\.equipment-effects\./.test(sourceIdOf(item)),
+    spellEffect:
+      item?.type === "effect" &&
+      (/^spell-effect-/.test(String(item?.slug ?? item?.system?.slug ?? "")) || /\.spell-effects\./.test(sourceIdOf(item))),
   };
 }
 
+/** The converted creature an effect came from, or null (PF2e's `EffectPF2e#origin`). */
+function effectOrigin(item) {
+  if (item?.type !== "effect") return null;
+  try {
+    const origin = item.origin ?? null;
+    return origin && origin !== item.actor ? origin : null;
+  } catch {
+    return null;
+  }
+}
+
+export function creatureOrigin(item) {
+  const origin = effectOrigin(item);
+  return origin && isConvertedMob(origin) ? origin : null;
+}
+
+/** The character an effect came from (a spell a PC cast on a creature), or null. */
+export function characterOrigin(item) {
+  const origin = effectOrigin(item);
+  return origin && isPc(origin) ? origin : null;
+}
+
+/** The pure `mobRuleScale` context for one rule element on a converted creature (exported for the check). */
+export function mobRuleContext(rule, value) {
+  const actor = rule?.actor ?? rule?.item?.actor ?? null;
+  const field =
+    value === rule?.value ? "value" : value === rule?.diceNumber ? "diceNumber" : value === rule?.dieSize ? "dieSize" : "other";
+  const selectors = Array.isArray(rule?.selectors) && rule.selectors.length
+    ? rule.selectors
+    : Array.isArray(rule?.selector)
+      ? rule.selector
+      : rule?.selector
+        ? [rule.selector]
+        : [];
+  return {
+    key: rule?.key,
+    field,
+    selectors,
+    mode: rule?.mode ?? null,
+    property: rule?.property ?? null,
+    itemType: rule?.item?.type ?? null,
+    value: typeof value === "string" ? value : null,
+    level: mobLevel(actor),
+  };
+}
+
+/**
+ * One rule decides each value. `ruleDecision` rewrites the value data before PF2e reads it (the
+ * named class rules, "your level" → LvT, no level on a d20); otherwise what PF2e resolved is
+ * rescaled afterwards: `rulePostScale` puts a spell's or an item's number on its rank,
+ * `mobRuleScale` gives a converted creature's extra dice, healing and resistances its columns.
+ */
 function resolveValueWrapper(wrapped, value, ...rest) {
+  let post = null;
   if ((typeof value === "string" || typeof value === "number") && RULE_KEYS.has(this?.key)) {
     try {
-      // A converted creature takes only the equipment-effect healing branch (see `ruleOverride`).
-      const npcEffect = !isPc(this.actor) && this.item?.type === "effect" && isConvertedCreature(this.actor);
-      if (pcRulesOn() && (isPc(this.actor) || npcEffect)) {
-        const next = P.ruleOverride(ruleContext(this, value));
-        if (next !== undefined) value = next;
+      const maker = creatureOrigin(this.item);
+      if (maker && pcRulesOn() && isPc(this.actor)) {
+        // A creature's effect on someone else (its weakness, its aura's Temp HP): its numbers are
+        // the creature's, on the creature's columns at the creature's level.
+        const ctx = { ...mobRuleContext(this, value), level: mobLevel(maker) };
+        post = (out) => M.mobRuleScale(ctx, out);
+      } else if (pcRulesOn() && isPc(this.actor)) {
+        const ctx = ruleContext(this, value);
+        const decision = P.ruleDecision(ctx);
+        if (decision.reason) {
+          if (decision.value !== undefined) value = decision.value;
+        } else post = (out) => P.rulePostScale(ctx, out);
+      } else if (_active() && isConvertedCreature(this.actor)) {
+        // A converted creature drinking a potion heals on the item's ruler, as a PC does (the
+        // equipment-effect branch of `ruleDecision`); every other number on it takes its columns.
+        let decided = false;
+        const caster = characterOrigin(this.item);
+        if (caster && pcRulesOn()) {
+          // A character's effect on a creature (a spell's resistance, a weakness it opens) is the
+          // character's number: the character's rank ruler, at the character's level.
+          const ctx = { ...ruleContext(this, value), actorType: "character", level: Number(caster.level ?? 1) || 1 };
+          const decision = P.ruleDecision(ctx);
+          decided = true;
+          if (decision.reason) {
+            if (decision.value !== undefined) value = decision.value;
+          } else post = (out) => P.rulePostScale(ctx, out);
+        } else if (pcRulesOn() && this.item?.type === "effect") {
+          const decision = P.ruleDecision(ruleContext(this, value));
+          if (decision.reason) {
+            decided = true;
+            if (decision.value !== undefined) value = decision.value;
+          }
+        }
+        if (!decided) {
+          const ctx = mobRuleContext(this, value);
+          post = (out) => M.mobRuleScale(ctx, out);
+        }
       }
     } catch (error) {
       warn("trueworld | rule-element override fell back to PF2e", error);
     }
   }
-  return wrapped(value, ...rest);
+  const out = wrapped(value, ...rest);
+  if (!post) return out;
+  try {
+    const next = post(out);
+    return next === undefined ? out : next;
+  } catch (error) {
+    warn("trueworld | rule-element rescale fell back to PF2e", error);
+    return out;
+  }
 }
 
 /* ── 2. Weapons: Fundamental Striking 3-die cap & bombs ─────────────────── */
@@ -391,22 +492,25 @@ export const propertyRuneAlteration = {
   },
 };
 
-const CLASS_BLAST_TRAITS = ["impulse", "runesmith", "exemplar"];
-
-/** §7.1 spell-scaled class blasts rolled from inline `@Damage` (Impulses, Explode, Runesmith, Exemplar). */
+/** §7.1 spell-scaled class blasts rolled from inline `@Damage` (Impulses, Explode, Runesmith, Exemplar, transcendence). */
 export function isClassBlastItem(item) {
   if (!item || !isPc(item.actor)) return false;
-  if (!["action", "feat"].includes(item.type)) return false;
-  const traits = item.system?.traits?.value ?? [];
-  return (item.slug ?? item.system?.slug) === "explode" || CLASS_BLAST_TRAITS.some((tr) => traits.includes(tr));
+  return I.isClassBlast({ type: item.type, slug: item.slug ?? item.system?.slug ?? "", traits: item.system?.traits?.value ?? [] });
 }
 
-/** Branch 2 `S_spell(clamp(ceil(L/2), 1, 10))` on each base term of a class blast's inline roll. */
+const hasOption = (test, option) =>
+  test instanceof Set ? test.has(option) : Array.isArray(test) ? test.includes(option) : false;
+
+/**
+ * Branch 2 `S_spell(clamp(ceil(L/2), 1, 10))` on each base term of a class blast's inline roll —
+ * the fallback for a roll whose description never went through `getDescriptionData`. The rewrite
+ * there (inline.mjs) marks the roll `trueworld:scaled`, and a marked roll is never scaled twice.
+ */
 export const classBlastAlteration = {
   slug: "base",
   _tw: "class-blast-branch2",
-  applyTo(target, { item } = {}) {
-    if (!pcRulesOn() || !isClassBlastItem(item)) return;
+  applyTo(target, { item, test } = {}) {
+    if (!pcRulesOn() || !isClassBlastItem(item) || hasOption(test, I.SCALED_OPTION)) return;
     const rank = P.classBlastRank(Number(item.actor.level) || 1);
     const S = sSpell(rank);
     if ("diceNumber" in target) {
@@ -639,6 +743,113 @@ export function onPreCreateTreatWounds(message, data, options) {
   }
 }
 
+/* ── 8. Inline rolls and printed DCs in descriptions (inline.mjs) ───────── */
+
+/** The plain facts about one item that `policyFor` decides on, or null when Trueworld has no say. */
+export function inlineInfo(item) {
+  const actor = item?.actor ?? null;
+  if (!actor) return null;
+  const pc = isPc(actor);
+  if (pc ? !pcRulesOn() : !(_active() && isConvertedMob(actor))) return null;
+  const sys = item.system ?? {};
+  const traits = sys.traits?.value ?? [];
+  const spell = item.type === "spell";
+  return {
+    type: item.type,
+    slug: item.slug ?? sys.slug ?? "",
+    traits,
+    level: Number(item.level ?? sys.level?.value ?? 0) || 0,
+    rank: spell ? Number(item.rank ?? sys.location?.heightenedLevel ?? sys.level?.value ?? 1) || 1 : null,
+    baseRank: spell ? Number(item.baseRank ?? sys.level?.value ?? 1) || 1 : null,
+    isCantrip: spell && !!(item.isCantrip ?? traits.includes("cantrip")),
+    focus: traits.includes("focus"),
+    amped: (sys.traits?.otherTags ?? []).includes("amped"),
+    healingConsumable: item.type === "consumable" && sys.damage?.kind === "healing",
+    actorType: actor.type,
+    actorLevel: pc ? Number(actor.level ?? 1) || 1 : mobLevel(actor),
+    converted: !pc,
+  };
+}
+
+/** Rewrite one piece of an item's description text; the text unchanged when nothing applies. */
+export function rewriteItemDescription(item, html, policy = undefined) {
+  if (typeof html !== "string" || !html) return html;
+  if (policy === undefined) {
+    const info = inlineInfo(item);
+    policy = info ? I.policyFor(info) : null;
+  }
+  if (!policy) return html;
+  let rollData = null;
+  const resolve = (path) => {
+    rollData ??= item.getRollData?.() ?? {};
+    const v = path.split(".").reduce((o, k) => (o == null ? o : o[k]), rollData);
+    const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+    return Number.isFinite(n) ? n : null;
+  };
+  return I.rewriteInlineRolls(html, policy, resolve).html;
+}
+
+/**
+ * `ItemPF2e#getDescriptionData` hands out a copy of the prepared description, so the rewrite never
+ * reaches the item's source (the sheet's editor reads `_source`) and runs again, the same way, on
+ * every render. The override and addenda texts are copied before they are rewritten: PF2e caches
+ * its markdown pass on the shared objects.
+ */
+async function descriptionDataWrapper(wrapped, ...args) {
+  const data = await wrapped(...args);
+  try {
+    const info = data ? inlineInfo(this) : null;
+    const policy = info ? I.policyFor(info) : null;
+    if (policy) {
+      if (typeof data.value === "string") data.value = rewriteItemDescription(this, data.value, policy);
+      if (Array.isArray(data.override)) {
+        data.override = data.override.map((o) => (typeof o?.text === "string" ? { ...o, text: rewriteItemDescription(this, o.text, policy) } : o));
+      }
+      if (Array.isArray(data.addenda)) {
+        data.addenda = data.addenda.map((a) =>
+          Array.isArray(a?.contents)
+            ? { ...a, contents: a.contents.map((c) => (typeof c?.text === "string" ? { ...c, text: rewriteItemDescription(this, c.text, policy) } : c)) }
+            : a,
+        );
+      }
+    }
+  } catch (error) {
+    warn("trueworld | inline roll rescale fell back to PF2e", error);
+  }
+  return data;
+}
+
+/* ── 9. A Strike rule on a converted creature (mob-rules.mjs) ───────────── */
+
+/**
+ * PF2e builds the melee attack a Strike rule adds to an NPC at prepare time, from the rule's
+ * printed numbers. On a converted creature it gets what a printed Strike got in the conversion.
+ * Only the rule's synthetic weapon: the sheet's "generate attack" makes a real melee item, which
+ * the conversion converts when it is created.
+ */
+function npcAttacksWrapper(wrapped, ...args) {
+  const out = wrapped(...args);
+  try {
+    if (_active() && this?.rule && isConvertedMob(this.actor) && Array.isArray(out)) {
+      const level = mobLevel(this.actor);
+      // PF2e returns [this weapon's attack, ...its alternate usages' attacks], and each alternate usage
+      // (a clone that keeps `rule`) comes through this wrapper itself: only the first is this call's.
+      for (const melee of out.slice(0, 1)) {
+        const src = melee?._source?.system ?? melee?.system ?? {};
+        const conv = M.convertNpcAttack({ bonus: src.bonus?.value ?? null, damageRolls: src.damageRolls ?? {} }, level);
+        if (!conv || typeof melee.updateSource !== "function") continue;
+        const update = {};
+        if (conv.bonus != null) update["system.bonus.value"] = conv.bonus;
+        if (conv.damageRolls) update["system.damageRolls"] = conv.damageRolls;
+        melee.updateSource(update);
+      }
+    }
+  } catch (error) {
+    warn("trueworld | creature Strike rule conversion fell back to PF2e", error);
+  }
+  return out;
+}
+
 /* ── Install ─────────────────────────────────────────────────────────────── */
 
 function tryWrap(target, fn) {
@@ -664,6 +875,8 @@ export function installPcAutomation({ active }) {
   out.battleForm = tryWrap("game.pf2e.RuleElements.builtin.BattleForm.prototype.beforePrepareData", battleFormBeforeWrapper);
   tryWrap("game.pf2e.RuleElements.builtin.BattleForm.prototype.onCreate", battleFormTempHpWrapper);
   tryWrap("game.pf2e.RuleElements.builtin.BattleForm.prototype.onDelete", battleFormTempHpWrapper);
+  out.description = tryWrap("CONFIG.Item.documentClass.prototype.getDescriptionData", descriptionDataWrapper);
+  out.npcAttacks = tryWrap("CONFIG.PF2E.Item.documentClasses.weapon.prototype.toNPCAttacks", npcAttacksWrapper);
   Hooks.on("preCreateChatMessage", onPreCreateTreatWounds);
   return out;
 }

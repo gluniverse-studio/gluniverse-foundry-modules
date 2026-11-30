@@ -444,6 +444,21 @@ same("Barbarian Lv20", R.pcBaseMaxHp({ ancestryHp: 8, classHp: 12, conMod: 5, le
   );
   const rePlan = R.buildActorConversionPlan(rebuilt);
   same("S12 Forced re-convert keeps HP 90 (never double-scales)", rePlan.actorUpdate["system.attributes.hp.max"], 90);
+
+  // A creature converted before the plan wrote its printed Regeneration: a forced re-convert backs
+  // the printed text up beside the old backup, so revert restores it and a second re-convert
+  // converts the printed number again, never the converted one.
+  const troll = { ...dragon, system: { ...dragon.system, attributes: { ...dragon.system.attributes, hp: { ...dragon.system.attributes.hp, details: "regeneration 20 (deactivated by acid or fire)" } } } };
+  const oldBackup = { ...stored, d20: expand(Object.fromEntries(Object.entries(plan10.rawBackup.d20).filter(([p]) => p !== "system.attributes.hp.details"))) };
+  const firstPlan = R.buildActorConversionPlan(Actors.reconstructRawFromBackup(troll, oldBackup));
+  const merged = Actors.withNewBackups(oldBackup, firstPlan.rawBackup);
+  same("re-convert backs up the printed Regeneration it now writes", merged.d20["system.attributes.hp.details"], "regeneration 20 (deactivated by acid or fire)");
+  ok("re-convert keeps the old backup's own entries", merged.d20.system?.attributes?.ac?.value === 30 || merged.d20["system.attributes.ac.value"] === 30);
+  same("an old backup that already has the path is kept as it is", Actors.withNewBackups(merged, firstPlan.rawBackup), merged);
+  const convertedTroll = { ...troll, system: { ...troll.system, attributes: { ...troll.system.attributes, hp: { ...troll.system.attributes.hp, details: firstPlan.actorUpdate["system.attributes.hp.details"] } } } };
+  const secondPlan = R.buildActorConversionPlan(Actors.reconstructRawFromBackup(convertedTroll, merged));
+  same("a second re-convert converts the printed Regeneration again (no compounding)", secondPlan.actorUpdate["system.attributes.hp.details"], firstPlan.actorUpdate["system.attributes.hp.details"]);
+  same("revert restores the printed Regeneration", R.buildActorRevertPlan(merged).actorUpdate["system.attributes.hp.details"], "regeneration 20 (deactivated by acid or fire)");
 }
 
 /* ═══ 4. Summoner/Eidolon AoE Tie-Break, Rest, Chase, Troops, Undo ═════════ */
@@ -2531,9 +2546,34 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
   same("Single-tier effect uses its own level", fromRule(tonicFh, { slug: "effect-x" }, { itemLevel: 19, equipmentEffect: true }), R.rhu(10 * R.sSpell(10)));
   same("Fast Healing off a non-equipment effect untouched", fromRule(tonicFh, { slug: "effect-regenerate" }, { itemLevel: 19 }), undefined);
   const d20 = { key: "FlatModifier", selector: "deception", type: "circumstance", value: "@actor.level" };
-  same("d20 FlatModifier untouched", fromRule(d20, { slug: "some-feat" }), undefined);
+  // "Never add your level to a d20 roll" (Player Guide): a bare level on a check is taken off,
+  // the rest of the value kept; a level gate (a ternary on the level) is the feat's own progression.
+  same("d20 FlatModifier: the level comes off", fromRule(d20, { slug: "some-feat" }), 0);
+  same("d20 FlatModifier: 2 + level keeps the 2", fromRule({ ...d20, value: "2+@actor.level" }, { slug: "some-feat" }), 2);
+  same("d20 FlatModifier: a level gate stays", fromRule({ ...d20, value: "ternary(gte(@actor.level,10),2,1)" }, { slug: "some-feat" }), undefined);
   const hpPer = { key: "FlatModifier", selector: "hp", value: "@actor.level" };
-  same("HP FlatModifier left to the HP chassis", fromRule(hpPer, { slug: "some-feat" }), undefined);
+  same("HP FlatModifier by level → Level Bonus (Ghostly Resistance's −level is −LvT)", fromRule(hpPer, { slug: "some-feat" }), R.lvt(10));
+  same("HP FlatModifier −level → −LvT", fromRule({ ...hpPer, value: "-1 * @actor.level" }, { slug: "ghostly-resistance" }), -R.lvt(10));
+  // The chassis: one HP feat is +LvT+2; every other rule's HP rides on top at its value
+  ok("Toughness is an HP feat", PR.isHpFeatRule({ key: "FlatModifier", selector: "hp", value: "@actor.level" }, "feat"));
+  ok("Thick Skin (same rule) is an HP feat", PR.isStaticHpFeat({ type: "feat", system: { rules: [{ key: "FlatModifier", selector: "hp", value: "@actor.level" }] } }));
+  ok("A predicated HP feat is not a static one", !PR.isStaticHpFeat({ type: "feat", system: { rules: [{ key: "FlatModifier", selector: "hp", value: "@actor.level", predicate: ["x"] }] } }));
+  ok("Ghostly Resistance's −level is not an HP feat", !PR.isHpFeatRule({ key: "FlatModifier", selector: "hp", value: "-1 * @actor.level" }, "feat"));
+  ok("A level on an effect is not an HP feat", !PR.isHpFeatRule({ key: "FlatModifier", selector: "hp", value: "@item.origin.level" }, "effect"));
+  same(
+    "HP extras: Belt +4, Resiliency +6, Toughness counted as the HP feat, drained left to the chassis",
+    JSON.stringify(PR.pcHpExtras([
+      { fromRule: true, modifier: 4 },
+      { fromRule: true, modifier: 6 },
+      { fromRule: true, modifier: 4, hpFeat: true },
+      { fromRule: true, modifier: -8, drained: true },
+      { fromRule: true, modifier: 20, enabled: false },
+      { fromRule: false, modifier: 120 },
+    ], 10)),
+    JSON.stringify({ extras: 10, hpFeat: true }),
+  );
+  same("HP extras: hp-per-level 1 at Lv 10 → LvT", PR.pcHpExtras([{ fromRule: true, modifier: 10, perLevel: true }], 10).extras, R.lvt(10));
+  same("pcBaseMaxHp carries the extras", R.pcBaseMaxHp({ ancestryHp: 8, classHp: 10, conMod: 2, level: 5, extras: 4 }) - R.pcBaseMaxHp({ ancestryHp: 8, classHp: 10, conMod: 2, level: 5 }), 4);
   same("Ternary resistance untouched", fromRule({ key: "Resistance", value: "ternary(gte(@actor.level,15),15,ternary(gte(@actor.level,10),10,5))" }, { slug: "x" }), undefined);
   same("Extra DamageDice buckets untouched", fromRule({ key: "DamageDice", diceNumber: "ternary(gte(@actor.level,18),3,ternary(gte(@actor.level,10),2,1))", selector: "melee-strike-damage" }, { slug: "vicious-swing" }, { field: "diceNumber", value: "ternary(gte(@actor.level,18),3,ternary(gte(@actor.level,10),2,1))" }), undefined);
   same("NPC rule elements never rewritten", PR.ruleOverride({ actorType: "npc", key: "Resistance", field: "value", value: "@actor.level", level: 10 }), undefined);
@@ -2686,7 +2726,11 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
       Object.assign(this, d);
     }
     resolveValue(value) {
-      return value;
+      // `_eval`: stand in for PF2e's resolve (tokens replaced, then evaluated) on plain formulas
+      if (!this._eval || typeof value !== "string") return value;
+      const lvl = Number(this.actor?.level ?? 0);
+      const n = Number(value.replace(/@actor\.level/g, String(lvl)));
+      return Number.isFinite(n) ? n : value;
     }
   }
   class FakeBattleForm extends FakeRuleElement {
@@ -2760,7 +2804,21 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
     Modifier: FakeModifier,
     system: { sluggify: (s) => String(s).replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase() },
   };
-  globalThis.CONFIG = { PF2E: { Item: { documentClasses: { weapon: FakeWeapon, shield: FakeShield, consumable: FakeConsumable } } } };
+  class FakeItemBase {
+    async getDescriptionData() {
+      return { ...this.system.description };
+    }
+    getRollData() {
+      return { actor: { level: this.actor?.level ?? 1 }, item: { level: this.level ?? 1, rank: this.rank ?? 1 } };
+    }
+  }
+  FakeWeapon.prototype.toNPCAttacks = function () {
+    return this._npcAttacks ?? [];
+  };
+  globalThis.CONFIG = {
+    Item: { documentClass: FakeItemBase },
+    PF2E: { Item: { documentClasses: { weapon: FakeWeapon, shield: FakeShield, consumable: FakeConsumable } } },
+  };
 
   const installed = PC.installPcAutomation({ active: () => true });
   ok("PC install wraps RuleElement#resolveValue", installed.resolveValue);
@@ -2770,6 +2828,8 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
   ok("PC install wraps ConsumablePF2e#prepareBaseData", installed.consumable);
   ok("PC install wraps ConsumablePF2e#_preUpdate (sheet echo guard)", installed.consumableUpdate);
   ok("PC install wraps BattleForm#beforePrepareData", installed.battleForm);
+  ok("PC install wraps ItemPF2e#getDescriptionData", installed.description);
+  ok("PC install wraps WeaponPF2e#toNPCAttacks", installed.npcAttacks);
   ok("PC install registers Treat Wounds preCreate hook inside onInit only", hookLog.some(([n]) => n === "preCreateChatMessage"));
 
   const pcActor = (level = 10, extra = {}) => ({
@@ -2888,6 +2948,67 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
   const ffDie = { slug: "base", diceNumber: 2, dieSize: "d6" };
   PC.classBlastAlteration.applyTo(ffDie, { item: fighterFeat });
   same("Non-blast class feats untouched (Branch 7)", ffDie.diceNumber, 2);
+  const exemplar = pcActor(7);
+  const noScar = { type: "action", slug: "no-scar-but-this", actor: exemplar, system: { traits: { value: ["exemplar", "transcendence", "healing", "vitality"] } } };
+  const scarDie = { slug: "base", diceNumber: 4, dieSize: "d8" }; // (ceil(7/2))d8 at Lv 7
+  PC.classBlastAlteration.applyTo(scarDie, { item: noScar });
+  same("Transcendence action (No Scar but This) is a class blast: 4d8 × S_spell(4) → 3d8", scarDie.diceNumber, 3);
+  const marked = { slug: "base", diceNumber: 3, dieSize: "d8" };
+  PC.classBlastAlteration.applyTo(marked, { item: noScar, test: new Set(["trueworld:scaled"]) });
+  same("A roll the description already scaled is never scaled twice", marked.diceNumber, 3);
+
+  // Descriptions through ItemPF2e#getDescriptionData (inline.mjs)
+  const item = (data) => Object.assign(Object.create(CONFIG.Item.documentClass.prototype), data);
+  const scarItem = item({ ...noScar, level: 1, system: { ...noScar.system, description: { value: "<p>@Damage[(ceil(@actor.level/2))d8[healing,vitality]]</p>" } } });
+  const scarDesc = await scarItem.getDescriptionData();
+  same("No Scar but This at Lv 7 renders 3d8, marked scaled", scarDesc.value, "<p>@Damage[3d8[healing,vitality]|options:trueworld:scaled]</p>");
+  same("The item's prepared description is untouched", scarItem.system.description.value, "<p>@Damage[(ceil(@actor.level/2))d8[healing,vitality]]</p>");
+  same("A second render gives the same text (idempotent)", (await scarItem.getDescriptionData()).value, scarDesc.value);
+  const fireball = item({ type: "spell", slug: "fireball", rank: 5, actor: pcActor(9), system: { level: { value: 3 }, traits: { value: ["fire", "concentrate", "manipulate"] }, description: { value: "@Damage[10d6[fire]] DC 25" } } });
+  same("A PC spell's inline roll × S_spell(cast rank 5)", (await fireball.getDescriptionData()).value, `@Damage[${R.rhu(10 * R.sSpell(5))}d6[fire]|options:trueworld:scaled] DC 25`);
+  const wand = item({ type: "consumable", slug: "wand-of-x", level: 9, actor: pcActor(9), system: { traits: { value: ["magical", "wand"] }, description: { value: "@Damage[6d6[fire]] (@Check[reflex|dc:28])" } } });
+  same("A PC magic item: Branch 2 at the item's rank, item level off its DC", (await wand.getDescriptionData()).value, `@Damage[${R.rhu(6 * R.sSpell(5))}d6[fire]|options:trueworld:scaled] (@Check[reflex|dc:19])`);
+  const npcConv = { type: "npc", level: 10, _source: { system: { details: { level: { value: 10 } } } }, flags: { "gluniverse-foundry-modules": { "tw.state": { sourceState: "converted" } } } };
+  const npcStrike = item({ type: "melee", slug: "jaws", actor: npcConv, system: { traits: { value: [] }, description: { value: "@Damage[2d6[fire]] DC 29 Fortitude" } } });
+  same("A converted creature's Strike text: × S_mob, its DC loses the level", (await npcStrike.getDescriptionData()).value, `@Damage[${Math.max(1, R.rhu(2 * R.sMob(10)))}d6[fire]|options:trueworld:scaled] DC 19 Fortitude`);
+  const npcRaw = item({ type: "melee", slug: "jaws", actor: { ...npcConv, flags: {} }, system: { traits: { value: [] }, description: { value: "@Damage[2d6[fire]]" } } });
+  same("An unconverted creature's text is untouched", (await npcRaw.getDescriptionData()).value, "@Damage[2d6[fire]]");
+
+  // Rule elements resolved, then rescaled (rulePostScale / mobRuleScale)
+  const effResist = new FakeRuleElement({ _eval: true, key: "Resistance", value: 10, actor: pcActor(11), item: { type: "effect", slug: "spell-effect-x", level: 6, flags: {} } });
+  same("Spell effect resistance 10 at rank 6 → ×S_spell(6)", effResist.resolveValue(effResist.value), R.rhu(10 * R.sSpell(6)));
+  const featFh = new FakeRuleElement({ _eval: true, key: "FastHealing", value: 5, actor: pcActor(11), item: { type: "feat", slug: "x", level: 4, flags: {} } });
+  same("A feat's printed progression is kept", featFh.resolveValue(featFh.value), 5);
+  const mobRegen = new FakeRuleElement({ _eval: true, key: "FastHealing", type: "regeneration", value: 20, actor: npcConv, item: { type: "action", slug: "regeneration", flags: {} } });
+  same("Converted creature Regeneration 20 × HP% (Lv 10)", mobRegen.resolveValue(mobRegen.value), R.convertRegen(20, 10));
+  const mobSneak = new FakeRuleElement({ _eval: true, key: "DamageDice", selector: "strike-damage", diceNumber: 2, actor: npcConv, item: { type: "action", slug: "sneak-attack", flags: {} } });
+  same("Converted creature Sneak Attack 2 dice × S_mob (Lv 10)", mobSneak.resolveValue(mobSneak.diceNumber), Math.max(1, R.rhu(2 * R.sMob(10))));
+  const rawSneak = new FakeRuleElement({ _eval: true, key: "DamageDice", selector: "strike-damage", diceNumber: 2, actor: { ...npcConv, flags: {} }, item: { type: "action", slug: "sneak-attack", flags: {} } });
+  same("Unconverted creature rule elements untouched", rawSneak.resolveValue(rawSneak.diceNumber), 2);
+
+  // A Strike rule's melee attack on a converted creature
+  const strikeWeapon = new FakeWeapon({ damage: { dice: 1, die: "d6" } }, npcConv);
+  strikeWeapon.rule = { key: "Strike" };
+  const synth = { _source: { system: { bonus: { value: 22 }, damageRolls: { a: { damage: "2d8+8", damageType: "piercing" } } } }, updateSource(u) { this.updated = u; } };
+  strikeWeapon._npcAttacks = [synth];
+  strikeWeapon.toNPCAttacks({ keepId: true });
+  same("Strike rule attack: the level comes off its bonus", synth.updated?.["system.bonus.value"], 12);
+  same("Strike rule attack: Branch 4 damage", synth.updated?.["system.damageRolls"]?.a?.damage, R.convertDamage({ branchHint: "mobStrike", level: 10, formula: "2d8+8", adjustment: "none" }).formula);
+  const sheetMelee = { _source: { system: { bonus: { value: 22 }, damageRolls: {} } }, updateSource(u) { this.updated = u; } };
+  const realWeapon = new FakeWeapon({ damage: { dice: 1, die: "d6" } }, npcConv);
+  realWeapon._npcAttacks = [sheetMelee];
+  realWeapon.toNPCAttacks();
+  same("A real weapon's generated attack is left to the conversion", sheetMelee.updated, undefined);
+  // PF2e's toNPCAttacks returns [this attack, ...alternate usages' attacks], and each alternate usage
+  // (a clone keeping `rule`) is converted by its own wrapped call: the outer one converts only its own.
+  const altMelee = { _source: { system: { bonus: { value: 12 }, damageRolls: {} } }, updateSource(u) { this.updated = u; } };
+  const primary = { _source: { system: { bonus: { value: 22 }, damageRolls: {} } }, updateSource(u) { this.updated = u; } };
+  const withAlt = new FakeWeapon({ damage: { dice: 1, die: "d6" } }, npcConv);
+  withAlt.rule = { key: "Strike" };
+  withAlt._npcAttacks = [primary, altMelee];
+  withAlt.toNPCAttacks({ keepId: true });
+  same("Strike rule attack: an alternate usage is not converted a second time", altMelee.updated, undefined);
+  same("Strike rule attack: the weapon's own attack is", primary.updated?.["system.bonus.value"], 12);
 
   // Shields & consumables through the wrappers
   const steel = new FakeShield({ slug: "steel-shield", level: { value: 0 }, hardness: 5, hp: { value: 20, max: 20 }, runes: { reinforcing: 0 } }, pcActor(5));
@@ -3495,10 +3616,30 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
   }
 }
 
+// Coverage: every level-, rank- or item-level number in PF2e's own compendia has a Trueworld
+// handler, a named reason to keep it, or an owner ruling (tools/trueworld-coverage.mjs). A new
+// PF2e release that adds an unowned number fails here. Skipped where PF2e is not installed.
+let coverageNote = "coverage skipped (no PF2e packs)";
+{
+  const C = await import(pathToFileURL(join(ROOT, "tools/trueworld-coverage.mjs")).href);
+  if (existsSync(C.DEFAULT_PACKS) && existsSync(join(C.DEFAULT_PACKS, "spells"))) {
+    let hits = [];
+    try {
+      hits = await C.audit();
+    } catch (error) {
+      ok(`coverage audit runs (${error?.message ?? error})`, false);
+    }
+    const gaps = hits.filter(C.isGap);
+    for (const g of gaps.slice(0, 20)) problems.push(`coverage gap: ${g.seam} · ${g.handler}: ${g.doc} (${g.pack}) ${g.raw ?? ""}`);
+    ok(`coverage: ${hits.length} PF2e numbers, ${gaps.length} with no handler`, hits.length > 0 && gaps.length === 0);
+    coverageNote = `coverage ${hits.length - gaps.length}/${hits.length}`;
+  }
+}
+
 if (problems.length) {
   console.log(problems.map((p) => `  ✗ ${p}`).join("\n"));
   console.log(`\ntrueworld-check: ${problems.length} problem(s) in ${checks} checks`);
   process.exit(1);
 }
-console.log(`trueworld-check: ${checks} checks, 24/24 Golden Vectors, 27/27 calibration rows, PC rules automation, 0 problems`);
+console.log(`trueworld-check: ${checks} checks, 24/24 Golden Vectors, 27/27 calibration rows, PC rules automation, ${coverageNote}, 0 problems`);
 process.exit(0);
