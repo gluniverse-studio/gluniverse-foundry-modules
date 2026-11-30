@@ -21,6 +21,8 @@
  *   - It self-gates on Trueworld being enabled, and Trueworld's module is loaded
  *     with a dynamic `import()` only then: a world running the bars alone never
  *     loads it, and cannot draw a seal from a flag a switched-off feature left.
+ *     It also asks the module whether it is `live()`: the toggle reads as on
+ *     from the GM's tick, the ceiling holds Hit Points only after the reload.
  *
  * ── Permission ──
  *
@@ -81,10 +83,10 @@ const clamp01 = (n) => (n < 0 ? 0 : n > 1 ? 1 : n);
  * which the host fires a Severe Blow from.
  *
  * @returns {{ seal: { ceil: number, base: number, ceiling: number } | null, tone: string,
- *   penalty: boolean, event: { id: string, reason: string, at: number } | null } | null}
+ *   penalty: boolean, event: { id: string, reason: string, at: number, after: string[] } | null } | null}
  */
 export function readTrauma(token) {
-  if (!source || !traumaSourceActive()) return null;
+  if (!source || !traumaSourceActive() || !source.live()) return null;
   let v;
   try {
     v = source.pcVitality(token?.actor);
@@ -101,6 +103,41 @@ export function readTrauma(token) {
     penalty: !!v.penalty,
     event: v.event ?? null,
   };
+}
+
+/**
+ * Did this event happen since the last reading? `seen` is what that reading
+ * held: undefined when there was none (the first reading of a token, or the
+ * first after Trueworld's answer went away), null when the log held no Trauma
+ * event, otherwise the newest event's id.
+ *
+ * A first reading only records, so a scene loading replays nothing. After
+ * that an event is new when it follows the one seen in Trueworld's own log
+ * (`event.after`). An Undo prunes the log back to an older event, which does
+ * not follow the one it replaced, and fires nothing. No clock is compared:
+ * an event's time is the writing client's.
+ */
+export function traumaEventIsNew(seen, event) {
+  if (seen === undefined || !event || event.id === seen) return false;
+  return seen === null || (event.after ?? []).includes(seen);
+}
+
+/**
+ * How the primary bar is scaled for one viewer. `span` is the model's ceiling
+ * as a share of the whole maximum (1 with nothing sealed), `sealed` whether
+ * Trueworld seals anything on this bar, `mayRead` whether this viewer may read
+ * the bar's numbers.
+ *
+ * A viewer who may read them gets the seal: `ceil` is the span and lengths are
+ * drawn as they are (`on` is the identity). A viewer who may not gets the bar
+ * as it was, Hit Points over what can be recovered: no seal (`ceil` 1) and
+ * every length stretched back onto the ceiling's scale, never past the end.
+ */
+export function sealScale(span, { sealed = false, mayRead = false } = {}) {
+  if (!sealed) return { ceil: 1, on: (v) => v };
+  if (mayRead) return { ceil: span, on: (v) => v };
+  const k = 1 / Math.max(span, 1e-4);
+  return { ceil: 1, on: (v) => Math.min(1, v * k) };
 }
 
 /** Is this event a Severe Blow (Trueworld's own reason for it)? */

@@ -12,9 +12,14 @@
  * maximum by Trueworld's own `pcBaseMaxHp` is 49.
  */
 import { SUITE_ID } from "../scripts/core/const.mjs";
-import * as vitality from "../scripts/features/trueworld/vitality.mjs";
+import * as shipped from "../scripts/features/trueworld/vitality.mjs";
 
-export { vitality };
+/* The shipped readers, answering as a world where Trueworld is running: under
+   Node nothing installs its preparation, so `live()` would say no. */
+export const vitality = Object.freeze({ ...shipped, live: () => true });
+/* The same readers as they answer before Trueworld's init (the GM ticked the
+   feature and has not reloaded). */
+export const vitalityIdle = Object.freeze({ ...shipped });
 
 let ids = 0;
 

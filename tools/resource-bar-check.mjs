@@ -2774,7 +2774,7 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
   const lang = JSON.parse(await src("lang/resource-bars.en.json"));
   const T = await import(new URL("scripts/features/resource-bars/trauma.mjs", ROOT).href);
   const { Suite } = await import(new URL("scripts/core/registry.mjs", ROOT).href);
-  const { fakePc, vitality } = await import(new URL("tools/trauma-fixtures.mjs", ROOT).href);
+  const { fakePc, vitality, vitalityIdle } = await import(new URL("tools/trauma-fixtures.mjs", ROOT).href);
   const tokenOf = (actor, bar = "attributes.hp") => ({ id: "tk-" + actor.id, actor, document: { bar1: { attribute: bar } } });
 
   /* Off. Under plain Node no feature is registered, which is exactly a world
@@ -2802,6 +2802,10 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
   Suite.register({ id: "trueworld", title: "Trueworld", core: true });
   if (T.traumaSourceActive() !== true) no("traumaSourceActive() says no with trueworld registered and on.");
   if (T.readTrauma(tokenOf(fakePc({ trauma: 3 }))) !== null) no("readTrauma answers before Trueworld's readers are loaded.");
+  /* Ticked, not yet reloaded: the toggle says on, Trueworld's preparation is not running. */
+  T.setTraumaSource(vitalityIdle);
+  if (vitalityIdle.live() !== false || T.readTrauma(tokenOf(fakePc({ trauma: 3 }))) !== null)
+    no("readTrauma answers before Trueworld's init: the bar is rescaled to a ceiling nothing is holding Hit Points to.");
   T.setTraumaSource(vitality);
   for (const spec of [{}, { trauma: 1, hp: 41 }, { trauma: 3, hp: 30 }, { trauma: 5 }, { drained: 2 }, { trauma: 2, drained: 1 }]) {
     const actor = fakePc(spec), v = vitality.pcVitality(actor), r = T.readTrauma(tokenOf(actor));
@@ -2817,6 +2821,29 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
     const r = T.readTrauma(tokenOf(fakePc({ trauma: 3, events: [{ id: "e1", reason: "severeBlow", at: 9 }] })));
     if (!r || r.seal !== null) no("With Trueworld's Hit Points off the bar is still given a ceiling; it is then drawn on a maximum the character does not have.");
     else if (!T.isSevereBlow(r.event)) no("With Trueworld's Hit Points off a Severe Blow is lost with the ceiling; the fracture needs no ceiling.");
+  }
+  /* Which event is new, driven: the host's whole firing rule is this function. */
+  {
+    const N = T.traumaEventIsNew;
+    const log = (...ids) => vitality.lastTraumaEvent(fakePc({ trauma: 1, events: ids.map((id, i) => ({ id, reason: "severeBlow", at: 1000 - i * 100 })) }));
+    const a = log("a"), ab = log("a", "b"), abc = log("a", "b", "c");
+    if (N(undefined, ab) || N(undefined, null)) no("The first reading of a token fires its old Severe Blow instead of only recording it (a scene load would replay it).");
+    if (!N(null, a)) no("The first Trauma event of a character that had none is not new.");
+    if (!N("a", ab) || !N("a", abc)) no("An event that follows the one last seen is not new. (These fixtures' clocks run backwards on purpose: the log's order decides, never an event's time.)");
+    if (N("b", ab)) no("The same event fires twice.");
+    if (N("b", a)) no("An Undo, which leaves an older event newest, fires a Severe Blow.");
+    if (N("zz", ab)) no("An event that does not follow the one last seen fires.");
+    if (N("a", null) || N(null, null)) no("No event fires.");
+  }
+  /* The scale a viewer is given, driven. */
+  {
+    const S = T.sealScale;
+    const open = S(0.8, { sealed: false, mayRead: true }), may = S(0.8, { sealed: true, mayRead: true }), not = S(0.8, { sealed: true, mayRead: false });
+    if (open.ceil !== 1 || open.on(0.6) !== 0.6) no("A bar with nothing sealed is rescaled.");
+    if (may.ceil !== 0.8 || may.on(0.6) !== 0.6) no("A viewer who may read the numbers is not given the seal at the ceiling with lengths on the whole maximum.");
+    if (not.ceil !== 1) no("A viewer who may not read the numbers is given the ceiling (uCeil below 1 draws the seal).");
+    if (Math.abs(not.on(0.6) - 0.75) > 1e-12 || not.on(0.8) !== 1 || not.on(0.95) !== 1 || not.on(0) !== 0) no("A refused viewer's lengths are not Hit Points over the ceiling, held at the end of the bar.");
+    if (!Number.isFinite(S(0, { sealed: true }).on(0.5))) no("A ceiling of nothing breaks the refused viewer's scale.");
   }
   T.setTraumaSource(vitality);
   if (!T.isSevereBlow({ id: "a", reason: vitality.TRAUMA_REASONS.severeBlow, at: 1 }) || T.isSevereBlow({ id: "a", reason: vitality.TRAUMA_REASONS.droppedToZero, at: 1 }) || T.isSevereBlow(null))
@@ -2837,7 +2864,9 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
     const glsl = strip(shader.fragmentShader(liquid));
     if (!/float sealOn = hero \* \(1\.0 - step\(SEAL_SHUT, uCeil\)\);/.test(glsl)) no("The " + liquid + " shader does not draw the seal from uCeil on the primary bar only.");
     const block = glsl.slice(glsl.indexOf("float sealOn"), glsl.indexOf("C = mix(C, strokeCol, mStroke)"));
-    if (!/\* \(1\.0 - mFill\)/.test(block)) no("The " + liquid + " seal is not cut out of the liquid; it would paint over the fill.");
+    if (!/float mSeal = [^;]*\* \(1\.0 - mFill\) \* \(1\.0 - mTempArea\);/.test(block)) no("The " + liquid + " seal is not cut out of the liquid and of temporary Hit Points; it would paint over them.");
+    if (!/float seam = \(1\.0 - smoothstep\(seamW \* 0\.5, seamW \* 0\.5 \+ px, abs\(p\.x - ceilX - seamW \* 0\.5\)\)\) \* mFillA \* \(1\.0 - mFill\);/.test(block))
+      no("The " + liquid + " seam is not on the plate's side of the ceiling and cut out of the fill: a character resting at the ceiling has the liquid's last pixel painted in the tone, and a fill past an opening ceiling is crossed by a line.");
     if (!/float seamW = px \* SEAL_SEAM_PX;/.test(block) || !/float sealW = px \* 0\.9;/.test(block) || !/float sealP = max\(DYING_HATCH, px \* 4\.0\);/.test(block))
       no("The " + liquid + " seal's seam or hatch is not sized in device pixels (px); it is a slab zoomed in and gone zoomed out.");
     if (!/mix\(C, STEEL, sealHatch \* mSeal \* SEAL_REST \* \(1\.0 - uWound\)\)/.test(block) || !/uSealCol \* sealHatch \* mSeal \* uWound \* SEAL_HATCH/.test(block))
@@ -2847,13 +2876,14 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
     const wu = bodyOf(h, "  writeUniforms(entry");
     if (!/const sealed = role === "hero" && a \? entry\.trauma\?\.seal \?\? null : null;/.test(wu) || !/const seal = sealed \? this\.sealFor\(entry\) : null;/.test(wu))
       no("writeUniforms does not take the seal through sealFor(entry), on the primary bar only.");
-    if (!/u\.uCeil = seal \? a\.span : 1;/.test(wu) || !/u\.uWound = seal \? a\.wound \* \(1 - Math\.max\(a\.dying, a\.dead\)\) : 0;/.test(wu) || !/if \(seal\) u\.uSealCol\.set\(SEAL_INK\[entry\.trauma\.tone\] \?\? SEAL_INK\.steel\);/.test(wu))
+    if (!/u\.uCeil = ceil;/.test(wu) || !/u\.uWound = seal \? a\.wound \* \(1 - Math\.max\(a\.dying, a\.dead\)\) : 0;/.test(wu) || !/if \(seal\) u\.uSealCol\.set\(SEAL_INK\[entry\.trauma\.tone\] \?\? SEAL_INK\.steel\);/.test(wu))
       no("writeUniforms does not write uCeil, uWound and uSealCol from the gated seal each frame; a refused viewer must get uCeil 1 and uWound 0.");
-    if (!/const k = sealed && !seal \? 1 \/ Math\.max\(a\.span, 1e-4\) : 1;/.test(wu))
+    if (!/const \{ ceil, on \} = sealScale\(a \? a\.span : 1, \{ sealed: !!sealed, mayRead: !!seal \}\);/.test(wu)
+      || !["u.uFrac = on(", "on(a.ghost)", "u.uHitX = on(", "on(a.waveX)", "on(r.temp)"].every((s) => wu.includes(s)))
       no("A viewer the seal is not drawn for is not shown the bar on its old scale (hit points over what can be recovered); the fill would stop short of a ceiling they may not see.");
     /* The gate: the readout's own, with hover read as always; never means never. */
     const sf = bodyOf(h, "sealFor(entry) {");
-    if (!/const mode = this\.opts\.numbers === "never" \? "never" : "always";/.test(sf) || !/return canViewNumbers\(entry\.token, mode\) \? seal : null;/.test(sf))
+    if (!/const mode = this\.opts\.numbers === "never" \? "never" : "always";/.test(sf) || !/entry\.sealShown = canViewNumbers\(entry\.token, mode\);/.test(sf))
       no("sealFor does not put the seal behind canViewNumbers (\"never\" refused, anything else as \"always\").");
     if (/isGM|seesTruth|ownership|testUserPermission/.test(sf)) no("sealFor carries a visibility rule of its own; canViewNumbers already decided.");
     const wn = bodyOf(h, "writeNumbers(entry, r) {");
@@ -2923,9 +2953,15 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
   {
     const st = bodyOf(h, "syncTrauma(tr, {");
     if (!/a\.setCeiling\(tr\?\.seal \? tr\.seal\.ceil : 1, \{ wounded: !!tr\?\.seal && tr\.penalty, silent \}\);/.test(st)) no("syncTrauma does not report the ceiling and the wound to the model.");
-    if (!/if \(this\.eventAt === null\) \{[\s\S]*?return;\s*\}/.test(st)) no("The first reading of a character fires its old Severe Blow instead of only recording it.");
-    if (!/if \(!ev \|\| !\(ev\.at > this\.eventAt\) \|\| ev\.id === this\.eventId\) return;/.test(st)) no("A Severe Blow is not fired once, on an event newer than the last one seen (an Undo leaves an older one newest).");
-    if (!/if \(!silent && isSevereBlow\(ev\)\) a\.strike\(\{ at: a\.frac \}\);/.test(st)) no("syncTrauma does not fire the fracture for a Severe Blow alone, and never on a bar that was hidden.");
+    if (!/this\.eventSeen = undefined;/.test(bodyOf(h, "constructor(token")) && !/this\.eventSeen = undefined;\s*this\.sealShown = undefined;/.test(h)) no("A new entry does not start with no Trauma event read.");
+    if (!/if \(!tr\) \{ this\.eventSeen = undefined; return; \}/.test(st)) no("A reading with no Trueworld behind it keeps the event last seen: switching the effect back on fires a blow from minutes ago.");
+    if (!/const fresh = traumaEventIsNew\(this\.eventSeen, ev\);\s*this\.eventSeen = ev\?\.id \?\? null;/.test(st)) no("syncTrauma does not decide a new event through traumaEventIsNew and then record it.");
+    if (!/if \(fresh && !silent && isSevereBlow\(ev\)\) a\.strike\(\{ at: a\.frac \}\);/.test(st)) no("syncTrauma does not fire the fracture for a new Severe Blow alone, and never on a bar that was hidden.");
+    if (/\.at\b(?! *:)/.test(st.replace(/at: a\.frac/g, ""))) no("syncTrauma compares an event's time; that is the writing client's clock.");
+    /* The seal's gate is held while the bar fades out. */
+    const sf = bodyOf(h, "  sealFor(entry");
+    if (!/if \(entry\.vis\.shown \|\| entry\.sealShown === undefined\) \{[\s\S]*?entry\.sealShown = canViewNumbers\(entry\.token, mode\);\s*\}\s*return entry\.sealShown \? seal : null;/.test(sf))
+      no("sealFor asks the gate again while the bar fades out: bars.visible is already false then, so the seal vanishes and the fill jumps to the other scale under a hover letting go.");
     const wu = bodyOf(h, "  writeUniforms(entry");
     if (!/const blow = brk && this\.allows\("blow"\) \? brk\.blow : 0;/.test(wu) || !/Math\.max\(brk\.broken, blow\)/.test(wu))
       no("The blow does not reach uBreak beside the standing break, behind its own shed entry.");

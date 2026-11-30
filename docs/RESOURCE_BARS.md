@@ -973,8 +973,9 @@ nothing of it is loaded and the bar is exactly what it was. NPCs carry no Trauma
 
 `trauma.mjs` is to Trueworld what `break.mjs` is to the initiative tracker. It
 asks the registry (`Suite.enabled("trueworld")`), loads
-`trueworld/vitality.mjs` with a dynamic `import()` only then, and returns that
-module's reading: `{ seal: { ceil, base, ceiling } | null, tone, penalty, event }`.
+`trueworld/vitality.mjs` with a dynamic `import()` only then, asks it whether
+Trueworld is `live()` (the toggle reads on from the GM's tick; the ceiling
+holds Hit Points only after the reload), and returns that module's reading: `{ seal: { ceil, base, ceiling } | null, tone, penalty, event }`.
 No formula is restated here. `vitality.mjs` reads `derivePcPrep`, which is
 `computeRecoverableCeiling` over the character's Trauma and Drained, and the
 tone and the penalty are Trueworld's own answers (`traumaTone`, the Trauma 3+
@@ -1008,6 +1009,9 @@ The sealed span is not liquid and not trough. It is a plate, lifted from the
 well's ink with a little of the tone in it, **always hatched**, closed by a seam
 at the ceiling in Trueworld's tone for the count (steel with Drained alone,
 amber at Trauma 1 and 2, ember at 3 and 4, red at 5: `ramp.mjs` `SEAL_TONES`).
+The seam stands on the plate's side of the ceiling, and plate and seam give way
+to the fill and to temporary Hit Points: a character rests at the ceiling, and
+a seam centred on it would paint the liquid's last pixel.
 The hatch is what tells a sealed span from Hit Points merely lost, with or
 without dividers: the empty well is flat and dark, the seal is ruled. At rest
 the hatch is the suite's quiet steel; from Trauma 3 (the penalty zone) it lights
@@ -1020,9 +1024,11 @@ light of its own, so it never competes with the liquid. Constants: `SEAL` in
 
 A Trauma from a critical hit or a critically failed save (not from dropping to
 0) is a Severe Blow. Trueworld logs each Trauma with its reason, and
-`syncTrauma` fires `BarAnim#strike` once for an event that is newer than the
-last one seen: the first reading only records it, and an Undo (which prunes the
-log back to an older event) fires nothing. The strike is the guard-break
+`syncTrauma` fires `BarAnim#strike` once for an event that follows the last
+one seen in that log (`traumaEventIsNew`, on the event's `after` ids): the
+first reading only records it, an Undo (which prunes the log back to an older
+event) fires nothing, and a reading with no Trueworld behind it forgets what
+was seen. No time is compared: an event's time is the writing client's clock. The strike is the guard-break
 fracture, from the same shared field, as a moment: it lands at the hit, spreads
 over `breakInMs`, stands `blowHoldMs` and goes out over `blowOutMs`. It never
 sets the guard broken; on a guard already broken the standing fracture shatters
@@ -1037,8 +1043,10 @@ reads as "always", because the seal sets the scale the fill is drawn on and a
 bar that rescaled under every pointer could not be read. "Never", the viewer's
 or the GM's, means never, and a viewer who may not read a hostile's numbers has
 none: they are shown the bar on its old scale, Hit Points over what can be
-recovered, with nothing sealed (`writeUniforms`' `k`) and the old maximum
-printed. The fracture is not a number: like the guard break it rides the bar's
+recovered, with nothing sealed (`sealScale`) and the old maximum printed. The
+answer is held while the bar fades out: Foundry clears `bars.visible` the
+moment a hover lets go, and a gate asked then would drop the seal and rescale
+the fill as it fades. The fracture is not a number: like the guard break it rides the bar's
 own visibility, and Trueworld posts every Trauma to the whole table anyway.
 
 To see it: `/.preview/bars.html?sheet=trauma` (dividers off, as the table

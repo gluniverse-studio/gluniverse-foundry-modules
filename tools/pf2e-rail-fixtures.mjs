@@ -270,7 +270,7 @@ export const TRAUMA_CASES = {
   drained: { spec: { drained: 2, hp: 40 }, hp: 40, reading: twReading({ drained: 2, drainedMax: 45, ceiling: 45 }) },
   both: { spec: { trauma: 2, drained: 1, hp: 30 }, hp: 30, reading: twReading({ trauma: 2, drained: 1, tone: "amber", drainedMax: 47, ceiling: 37 }) },
   /* a Severe Blow: a critical hit took Valeros from Trauma 1 to 2 */
-  blow: { spec: { trauma: 2, hp: 26, events: [{ id: "e1", reason: "severeBlow", at: 1000 }] }, hp: 26, reading: twReading({ trauma: 2, tone: "amber", ceiling: 39, event: { id: "e1", at: 1000, severe: true } }) },
+  blow: { spec: { trauma: 2, hp: 26, events: [{ id: "e0", reason: "droppedToZero", at: 500 }, { id: "e1", reason: "severeBlow", at: 1000 }] }, hp: 26, reading: twReading({ trauma: 2, tone: "amber", ceiling: 39, event: { id: "e1", after: ["e0"], severe: true } }) },
 };
 /* Trueworld's Treat Wounds by proficiency rank, as trauma.mjs treatOf hands it. */
 export const TREAT_ROWS = [null, { dc: 14, formula: "2d6", critical: "4d6" }, { dc: 18, formula: "2d6+6", critical: "4d6+6" }, { dc: 22, formula: "3d6+12", critical: "6d6+12" }, { dc: 26, formula: "4d6+20", critical: "8d6+20" }];
@@ -295,7 +295,7 @@ function traumaDeep(art, o = {}) {
   const m = martial(art);
   m.plinth = { ...m.plinth, hp: [18, 49, 24] };
   m.vitals = { ...m.vitals, hp: { value: 18, max: 49, temp: 0, cap: 24 },
-    tw: { trauma: 5, pips: twPips(5), tone: "red", penalty: true, doomed: 1, heals: 24, base: 49, event: { id: "e1", at: 1000, severe: true } } };
+    tw: { trauma: 5, pips: twPips(5), tone: "red", penalty: true, doomed: 1, heals: 24, base: 49, event: { id: "e1", after: ["e0"], severe: true } } };
   m.sk = { ...m.sk, treat: TREAT_ROWS };
   return { ...m, ...o };
 }

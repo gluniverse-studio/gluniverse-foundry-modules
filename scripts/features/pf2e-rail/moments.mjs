@@ -76,13 +76,15 @@ export function momentsOf(was, now, { fresh = false } = {}) {
      Trauma is the count rising, or a sixth landing as Doomed; clearing one
      plays nothing. A Severe Blow is its newest logged event being one, read
      off the event and not the count: Trueworld writes the log after the
-     Trauma, so it may arrive on the next rail, and an Undo (which prunes the
-     log back to an older event) is never later than the one it replaced. */
+     Trauma, so it may arrive on the next rail. It is new when it follows the
+     event the last rail held in Trueworld's own log (`after`): an Undo prunes
+     the log back to an older event, which does not, and no clock is compared
+     (an event's time is the writing client's). */
   const t0 = was.vitals?.tw, t1 = now.vitals?.tw;
   if (t0 && t1) {
     if (t1.trauma > t0.trauma || (t1.doomed ?? 0) > (t0.doomed ?? 0)) out.trauma = { from: t0.trauma, to: t1.trauma, capFrom: capOf(was.vitals), capTo: capOf(now.vitals) };
     const e0 = t0.event, e1 = t1.event;
-    out.severe = !!e1?.severe && e1.id !== e0?.id && e1.at > (e0?.at ?? 0);
+    out.severe = !!e1?.severe && e1.id !== e0?.id && (!e0 || (e1.after ?? []).includes(e0.id));
   }
   out.kit = kitMoments(was.kit, now.kit, formChange(was, now));
   if (out.kit?.length) out.kitWas = was.kit ?? null;

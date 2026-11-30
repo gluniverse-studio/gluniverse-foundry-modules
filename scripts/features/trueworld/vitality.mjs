@@ -14,13 +14,24 @@
  */
 
 import { FLAGS, readFlag } from "./constants.mjs";
-import { PREP, derivePcPrep } from "./actors.mjs";
+import { PREP, derivePcPrep, prepareActive } from "./actors.mjs";
 import { TREAT_WOUNDS_TABLE } from "./rules.mjs";
 import { treatWoundsFormula } from "./pc-rules.mjs";
 import { readDials } from "./settings.mjs";
 import { traumaTone } from "./view.mjs";
 
-/** The reasons an event in the log gave a Trauma (`resolveDamageTrauma`'s). */
+/**
+ * Is Trueworld actually running on this client? Its toggle reads as on from
+ * the moment the GM ticks it, but its preparation (the ceiling on Hit Points)
+ * and its Treat Wounds are installed at init, after the reload. Until then its
+ * numbers are not in force, and a reader that printed them would show a
+ * ceiling nothing is holding. Every reader asks this beside the toggle.
+ */
+export function live() {
+  return prepareActive();
+}
+
+/** The reasons an event in the log gave a Trauma (`commitTrauma`'s, in damage.mjs). */
 export const TRAUMA_REASONS = Object.freeze({ severeBlow: "severeBlow", droppedToZero: "droppedToZero" });
 
 /**
@@ -37,16 +48,22 @@ const RANK_KEYS = Object.freeze(["untrained", "trained", "expert", "master", "le
 
 /**
  * The newest logged event that gave this character a Trauma, or null.
- * `{ id, reason, at }`: a reader fires a Severe Blow once, on an id it has not
- * seen with a time later than the last one it saw (an Undo prunes the log, and
- * the entry before it must not fire again).
+ * `{ id, reason, at, after }`: `after` is the ids of every event logged before
+ * it, oldest first. A reader fires a Severe Blow once, on an id that follows
+ * the last one it saw: an Undo prunes the log back to an older event, whose
+ * `after` cannot hold the one it replaced, so it fires nothing. The order is
+ * the log's own, never `at`: that is the writing client's clock, and two
+ * clients' clocks do not agree.
  */
 export function lastTraumaEvent(actor) {
   const log = readFlag(actor?.flags, FLAGS.eventLog);
   if (!Array.isArray(log)) return null;
   for (let i = log.length - 1; i >= 0; i--) {
     const e = log[i];
-    if (e?.eventId && e.reason) return { id: String(e.eventId), reason: String(e.reason), at: Number(e.timestamp) || 0 };
+    if (!e?.eventId || !e.reason) continue;
+    const after = [];
+    for (let j = 0; j < i; j++) if (log[j]?.eventId) after.push(String(log[j].eventId));
+    return { id: String(e.eventId), reason: String(e.reason), at: Number(e.timestamp) || 0, after };
   }
   return null;
 }
@@ -65,7 +82,7 @@ export function lastTraumaEvent(actor) {
  *
  * @returns {{ trauma: number, traumaDoomed: number, drained: number, tone: string, penalty: boolean,
  *   base: number|null, drainedMax: number|null, ceiling: number|null,
- *   event: {id: string, reason: string, at: number}|null } | null}
+ *   event: {id: string, reason: string, at: number, after: string[]}|null } | null}
  */
 export function pcVitality(actor) {
   if (actor?.type !== "character") return null;

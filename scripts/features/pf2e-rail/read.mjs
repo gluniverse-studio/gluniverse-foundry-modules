@@ -240,7 +240,7 @@ export function traumaRowOf(actor, ctx) {
     trauma: n, pips: list(tw.track).map((p, i) => ({ on: i < n, ...(p.zone ? { zone: true } : {}) })), tone: tw.tone ?? "steel",
     ...(tw.penalty ? { penalty: true } : {}), ...(num(tw.doomed, 0) > 0 ? { doomed: num(tw.doomed) } : {}),
     ...(closed ? { heals: seal.ceiling, base: seal.base, ...(seal.drainedMax < seal.base ? { drained: { n: num(tw.drained, 0), at: seal.drainedMax } } : {}) } : {}),
-    event: tw.event ? { id: String(tw.event.id), at: num(tw.event.at, 0), severe: !!tw.event.severe } : null,
+    event: tw.event ? { id: String(tw.event.id), after: Array.isArray(tw.event.after) ? tw.event.after.map(String) : [], severe: !!tw.event.severe } : null,
   };
 }
 

@@ -112,6 +112,11 @@ async function scaleOf(actor) {
    rail reads no Trauma. */
 let traumaSource = null, traumaLoad = null;
 const traumaOn = () => { try { return Suite.enabled(TRAUMA_FEATURE); } catch { return false; } };
+/* Breath and Blood redirects PF2e's Treat Wounds to its own dialog and decides
+   the DC and the healing there (Trueworld's own pass steps aside for it), so
+   the press must not print Trueworld's while that feature is on. */
+const TREAT_OWNER = "breath-and-blood";
+const treatOwned = () => { try { return Suite.enabled(TREAT_OWNER); } catch { return false; } };
 async function traumaReaders() {
   if (!traumaOn()) return null;
   traumaLoad ??= import("../trueworld/vitality.mjs").then((m) => (traumaSource = m), (e) => { warn("PF2e HUD: Trueworld's Trauma could not be read", e); return null; });
@@ -476,7 +481,7 @@ export class RailHost {
       formulas: data.formulas, blasts: data.blasts, spells: data.spells, rank: v.rank, tab: v.tab,
       target, know, truth, party: this.partyOf(actor, combat), pins: this.pinsOf(actor),
       frame: actor.getFlag(SUITE_ID, FLAGS.frame) ?? null, folded: setting(SETTINGS.folded, false),
-      trauma: tw ? traumaOf(tw, actor) : null, treat: tw ? treatOf(tw) : null,
+      trauma: tw ? traumaOf(tw, actor) : null, treat: tw && !treatOwned() ? treatOf(tw) : null,
     });
   }
 

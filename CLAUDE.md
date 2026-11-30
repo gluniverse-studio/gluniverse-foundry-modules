@@ -712,18 +712,22 @@ Trueworld's Trauma seals the top of a character's primary bar (`trauma.mjs`),
 and five things there fail silently. **The numbers are Trueworld's**: the bar
 loads `trueworld/vitality.mjs` lazily, only while `Suite.enabled("trueworld")`,
 and restates no formula; a static import loads Trueworld into a world that
-switched it off. **Under a seal the bar is read on the whole maximum**
+switched it off. It also asks `live()`: the toggle reads on from the GM's tick,
+and nothing holds the ceiling until the reload. **Under a seal the bar is read on the whole maximum**
 (`readToken`'s `seal`), because PF2e's prepared `hp.max` is then the ceiling
 and moves with every Trauma; read on that, each Trauma replays as a heal. The
 verdicts (ramp, bloodied, low) still read Hit Points over the ceiling
 (`uFrac / uCeil`). **The seal is behind the readout's gate** (`sealFor`, with
 "on hover" read as "always"): it prints a maximum, and a refused viewer gets
-the old scale with nothing sealed. **The plate is always hatched**, steel at
+the old scale with nothing sealed (`sealScale`). The answer is held while the
+bar fades out, when `bars.visible` is already false. **The plate is always hatched**, steel at
 rest and the tone from Trauma 3: an unhatched plate reads as Hit Points merely
 lost, most of all with dividers off, which is how the table plays. **A Severe
 Blow is a moment** (`BarAnim#strike`, shed as `blow`), fired once from
-Trueworld's event log on an event newer than the last one seen, never on the
-first reading, and it never sets the guard broken. `resource-bar-check` pins
+Trueworld's event log on an event that follows the last one seen
+(`traumaEventIsNew`, by the log's order and never an event's time, which is
+the writing client's clock), never on the first reading, and it never sets the
+guard broken. `resource-bar-check` pins
 all of it; `/.preview/bars.html?sheet=trauma` draws it.
 
 To see it, `node tools/resource-bar-preview.mjs --out=.preview/bars.html` writes
@@ -2222,8 +2226,10 @@ lazily and hands its reading to the pure reader, which restates no rule. Under
 Trueworld's Hit Points the numeral is over the whole maximum and
 `vitals.hp.cap` is the ceiling, so low is read against the cap. The newest
 Trauma event is kept out of `shapeOf`: Trueworld writes it after the Trauma,
-and a Severe Blow's beat must land on the rail the Trauma just redrew.
-`playMoments` needs `t` from the host for the tag's words. Its fixtures
+and a Severe Blow's beat must land on the rail the Trauma just redrew. It is
+new when it follows the last rail's event in the log (`after`), never by its
+time. Treat Wounds prints Trueworld's formula only while Breath and Blood,
+which decides its own, is off. `playMoments` needs `t` from the host for the tag's words. Its fixtures
 (`TRAUMA_CASES`) are held to the shipped Trueworld readers by the check.
 
 **When touching the PF2e HUD's class kits** (`features/pf2e-rail/kits/`,

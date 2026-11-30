@@ -38,7 +38,7 @@ import * as K from "../scripts/features/pf2e-rail/skill-actions.mjs";
 const { SKILL_ACTIONS } = K;
 import { STATES, TRAUMA_CASES, TREAT_ROWS } from "./pf2e-rail-fixtures.mjs";
 import { TRAUMA_FEATURE, traumaOf, treatOf } from "../scripts/features/pf2e-rail/trauma.mjs";
-import { fakePc, vitality } from "./trauma-fixtures.mjs";
+import { fakePc, vitality, vitalityIdle } from "./trauma-fixtures.mjs";
 import { DRAWER_BODIES, PARTY_ACTORS, checkNameOf } from "./pf2e-rail-fixtures.mjs";
 import * as C from "../scripts/features/pf2e-rail/calls.mjs";
 import * as FP from "../scripts/features/pf2e-rail/frame-panel.mjs";
@@ -1202,6 +1202,8 @@ section("Trueworld's Trauma rides the Hit Points, and only while Trueworld is on
   ok(J(treatOf(vitality)) === J(TREAT_ROWS), `TREAT_ROWS is not Trueworld's Treat Wounds table (got ${J(treatOf(vitality))})`);
   /* nothing without a source, and nothing for anything but a character */
   ok(traumaOf(null, fakePc({ trauma: 3 })) === null && treatOf(null) === null, "no Trueworld module, no reading");
+  /* ticked and not yet reloaded: Trueworld's own preparation is not running */
+  ok(vitalityIdle.live() === false && traumaOf(vitalityIdle, fakePc({ trauma: 3 })) === null && treatOf(vitalityIdle) === null, "before Trueworld's init nothing holds its ceiling, and the rail reads none of its numbers");
   ok(traumaOf(vitality, { type: "npc", flags: {} }) === null && traumaOf(vitality, { type: "hazard" }) === null, "an NPC and a hazard carry no Trauma");
   const pc = (c, o = {}) => { const a = fighter(); a.system.attributes.hp = { value: c.hp, max: c.reading.ceiling ?? 76, temp: 0 }; return R.readPlayer(ctxBase(a, { trauma: c.reading, treat: TREAT_ROWS, ...o })); };
   /* Trueworld off: the reader is handed nothing and the rail is what it was */
@@ -1219,7 +1221,7 @@ section("Trueworld's Trauma rides the Hit Points, and only while Trueworld is on
   ok(J(both.vitals.tw) === J(fxBoth.vitals.tw) && J(both.vitals.hp) === J(fxBoth.vitals.hp), `the trauma fixture is the reader's model of Trauma 2, Drained 1 (reader ${J(both.vitals.tw)})`);
   ok(J({ ...deep.vitals.tw, event: null }) === J({ ...fxDeep.vitals.tw, event: null }) && deep.vitals.hp.cap === fxDeep.vitals.hp.cap, `the trauma-deep fixture is the reader's model of Trauma 5 (reader ${J(deep.vitals.tw)})`);
   ok(deep.vitals.tw.penalty === true && deep.vitals.tw.doomed === 1 && deep.vitals.tw.tone === "red", "Trauma 5 and one more: the penalty, the count past the track, red");
-  ok(J(pc(TRAUMA_CASES.blow).vitals.tw.event) === J({ id: "e1", at: 1000, severe: true }), "the newest Trauma event rides the model, marked when it was a Severe Blow");
+  ok(J(pc(TRAUMA_CASES.blow).vitals.tw.event) === J({ id: "e1", after: ["e0"], severe: true }), "the newest Trauma event rides the model with the ids logged before it, marked when it was a Severe Blow, and with no clock in it");
   const t0 = pc(TRAUMA_CASES.t0);
   ok(t0.vitals.tw.trauma === 0 && !("heals" in t0.vitals.tw) && t0.vitals.hp.cap === 49, "Trauma 0: the track, empty, and nothing to heal to");
   /* Bounded Vitality off: Trueworld hands no base and no ceiling */
@@ -1244,7 +1246,7 @@ section("Trueworld's Trauma rides the Hit Points, and only while Trueworld is on
   const drv = strip(src["drive.mjs"]);
   ok(/const cap = \+el\.dataset\.cap \|\| max;/.test(drv) && /cap > 0 && m\.value \/ cap <= LOW_HEALTH_AT/.test(drv), "the driven meter reads low against the same ceiling");
   /* shape: the event draws nothing, the count is shape */
-  const withEvent = structuredClone(m2); withEvent.vitals.tw.event = { id: "e9", at: 5, severe: true };
+  const withEvent = structuredClone(m2); withEvent.vitals.tw.event = { id: "e9", after: ["e1"], severe: true };
   ok(S.shapeOf(m2) === S.shapeOf(withEvent) && S.shapeOf(m2) !== S.shapeOf(pc(TRAUMA_CASES.t3)), "a new Trauma event alone redraws nothing; a new count is shape");
   /* the moments */
   const P = (c, ev = c.reading.event) => { const m = pc({ ...c, reading: { ...c.reading, event: ev } }); return { role: "player", turnbar: null, plinth: m.plinth, vitals: m.vitals }; };
@@ -1256,8 +1258,11 @@ section("Trueworld's Trauma rides the Hit Points, and only while Trueworld is on
   mo = momentsOf(P(TRAUMA_CASES.t1), P(TRAUMA_CASES.blow));
   ok(mo.severe === true && mo.trauma?.to === 2, "both in one rail play together");
   ok(!momentsOf(P(TRAUMA_CASES.blow), P(TRAUMA_CASES.blow)).severe, "the same event never plays twice");
-  ok(!momentsOf(P(TRAUMA_CASES.blow, { id: "e2", at: 2000, severe: true }), P(TRAUMA_CASES.blow)).severe, "an Undo, which leaves an older event newest, plays nothing");
-  ok(!momentsOf(P(TRAUMA_CASES.t2), P(TRAUMA_CASES.blow, { id: "e3", at: 3000, severe: false })).severe, "a Trauma from dropping to 0 is no Severe Blow");
+  ok(momentsOf(P(TRAUMA_CASES.t2, { id: "e0", after: [], severe: false }), P(TRAUMA_CASES.blow)).severe === true, "…and when it follows the event the last rail held");
+  ok(!momentsOf(P(TRAUMA_CASES.blow, { id: "e2", after: ["e0", "e1"], severe: true }), P(TRAUMA_CASES.blow)).severe, "an Undo, which leaves an older event newest, plays nothing");
+  ok(!momentsOf(P(TRAUMA_CASES.blow, { id: "zz", after: [], severe: true }), P(TRAUMA_CASES.blow)).severe, "an event that does not follow the one last seen plays nothing");
+  ok(!momentsOf(P(TRAUMA_CASES.t2), P(TRAUMA_CASES.blow, { id: "e3", after: ["e0", "e1"], severe: false })).severe, "a Trauma from dropping to 0 is no Severe Blow");
+  ok(!/\.at\b/.test(strip(src["moments.mjs"]).match(/const t0 = was\.vitals\?\.tw[\s\S]*?out\.kit = /)?.[0] ?? ".at"), "no clock decides a Severe Blow: an event's time is the writing client's");
   ok(momentsOf(off, off).trauma === null && momentsOf(off, off).severe === false, "with no Trauma on the rail there is no such moment");
   const mom = strip(src["moments.mjs"]);
   ok(/if \(mo\.trauma \|\| mo\.severe\) D\.traumaBeat\(root, /.test(mom) && typeof Drive.traumaBeat === "function", "playMoments plays the Trauma beat");
@@ -1274,7 +1279,8 @@ section("Trueworld's Trauma rides the Hit Points, and only while Trueworld is on
   ok(TRAUMA_FEATURE === "trueworld" && /Suite\.enabled\(TRAUMA_FEATURE\)/.test(host), "the host asks the registry whether Trueworld is enabled");
   ok(/if \(!traumaOn\(\)\) return null;\s*traumaLoad \?\?= import\("\.\.\/trueworld\/vitality\.mjs"\)/.test(host), "Trueworld's readers load lazily, and only behind that gate");
   for (const [f, code] of Object.entries(src)) ok(!/from\s+["']\.\.\/trueworld\//.test(code), `${f} imports Trueworld statically; with Trueworld off nothing of it may load`);
-  ok(/const tw = this\.stream \? null : await traumaReaders\(\);/.test(host) && /trauma: tw \? traumaOf\(tw, actor\) : null, treat: tw \? treatOf\(tw\) : null,/.test(host), "the player's read is handed Trueworld's reading, and the stream login none");
+  ok(/const tw = this\.stream \? null : await traumaReaders\(\);/.test(host) && /trauma: tw \? traumaOf\(tw, actor\) : null, treat: tw && !treatOwned\(\) \? treatOf\(tw\) : null,/.test(host), "the player's read is handed Trueworld's reading, and the stream login none");
+  ok(/const TREAT_OWNER = "breath-and-blood";/.test(host) && /Suite\.enabled\(TREAT_OWNER\)/.test(host), "Treat Wounds prints Trueworld's formula only while Breath and Blood, which decides its own, is off");
   ok(!/readGM\(\{[^}]*trauma/.test(host), "the GM's read of a creature is handed none");
   ok(!/computeRecoverableCeiling|TREAT_WOUNDS_TABLE|tw\.trauma["']/.test(Object.values(src).join("\n")), "the rail restates no Trueworld rule and reads no Trueworld flag itself");
   /* Treat Wounds says Trueworld's DC and healing at the roller's rank */

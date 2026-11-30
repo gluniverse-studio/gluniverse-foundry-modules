@@ -3358,11 +3358,18 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
     const ev = (events) => Vit.lastTraumaEvent(fakePc({ trauma: 1, events }));
     ok("no log, no event", ev([]) === null && Vit.lastTraumaEvent({}) === null && Vit.lastTraumaEvent(null) === null);
     const e = ev([{ id: "a", reason: "droppedToZero", at: 10 }, { id: "b", reason: "severeBlow", at: 20 }, { id: "c", reason: null, at: 30 }]);
-    ok("the newest entry with a reason, as { id, reason, at }", e?.id === "b" && e.reason === Vit.TRAUMA_REASONS.severeBlow && e.at === 20);
+    ok("the newest entry with a reason, as { id, reason, at, after }", e?.id === "b" && e.reason === Vit.TRAUMA_REASONS.severeBlow && e.at === 20 && JSON.stringify(e.after) === '["a"]');
+    ok("after is every id logged before it, in the log's order, whatever the clocks say", JSON.stringify(ev([{ id: "x", reason: null, at: 90 }, { id: "y", reason: "droppedToZero", at: 50 }, { id: "z", reason: "severeBlow", at: 10 }]).after) === '["x","y"]');
+    ok("an Undo's newest event cannot name the one it replaced", !ev([{ id: "a", reason: "droppedToZero", at: 10 }]).after.includes("b"));
     ok("an entry that gave no Trauma is passed over", ev([{ id: "c", reason: null, at: 30 }]) === null);
     const r = Rules.resolveDamageTrauma({ rawDamage: 30, isCrit: true, currentHp: 44, baseMaxHp: 49, trauma: 0, level: 5 });
     const z = Rules.resolveDamageTrauma({ rawDamage: 500, currentHp: 10, baseMaxHp: 49, trauma: 0, level: 5 });
     ok("TRAUMA_REASONS are the reasons resolveDamageTrauma gives", r.traumaReason === Vit.TRAUMA_REASONS.severeBlow && z.traumaReason === Vit.TRAUMA_REASONS.droppedToZero, `${r.traumaReason} / ${z.traumaReason}`);
+    /* The log is written from commitTrauma's own strings (damage.mjs), which no rule function hands back. */
+    const dmgSrc = read("scripts/features/trueworld/damage.mjs");
+    const written = dmgSrc.match(/const traumaReason = [^;]*;/g) ?? [];
+    ok("…and the reasons commitTrauma writes into the log", written.length > 0 && written.every((line) => Object.values(Vit.TRAUMA_REASONS).every((reason) => line.includes(`"${reason}"`))), written.join(" | "));
+    ok("live() is Trueworld's preparation running, not its toggle", typeof Vit.live === "function" && Vit.live() === Actors.prepareActive());
   }
 
   /* Treat Wounds by rank is the table, and nothing while the PC rules are off. */

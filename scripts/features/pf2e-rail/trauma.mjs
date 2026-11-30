@@ -4,8 +4,10 @@
  * Trueworld keeps a character's Trauma and the ceiling their Hit Points can
  * recover to. The rail shows both and decides neither: every number here is
  * Trueworld's own, read through `trueworld/vitality.mjs` (`source`), which the
- * host loads lazily and only while that feature is enabled. With no source the
- * answers are null, and the rail is exactly what it was.
+ * host loads lazily and only while that feature is enabled. With no source,
+ * or one that is not `live()` yet (the GM ticked Trueworld and has not
+ * reloaded, so nothing holds its ceiling), the answers are null and the rail
+ * is exactly what it was.
  *
  * Nothing here is GM-only. Trueworld posts a Trauma to the whole table, and
  * the rail a character's numbers are drawn on is their own (or the GM's read
@@ -25,17 +27,18 @@ export const TRAUMA_FEATURE = "trueworld";
  * `base`, `drainedMax` and `ceiling` are present only while Trueworld's
  * Bounded Vitality sets the character's Hit Points; without them the meter
  * stays PF2e's and only the pips are drawn. `event` is the newest logged
- * Trauma, with `severe` true when it was a Severe Blow.
+ * Trauma, with `severe` true when it was a Severe Blow and `after` the ids
+ * logged before it (how `momentsOf` tells a new event from an Undo).
  */
 export function traumaOf(source, actor) {
-  const v = source?.pcVitality?.(actor);
+  const v = source?.live?.() ? source.pcVitality(actor) : null;
   if (!v) return null;
   const sealed = Number(v.base) > 0 && v.ceiling != null;
   return {
     trauma: v.trauma, doomed: v.traumaDoomed, drained: v.drained, tone: v.tone, penalty: !!v.penalty,
     track: source.TRAUMA_TRACK.map((p) => ({ zone: !!p.zone })),
     ...(sealed ? { base: v.base, drainedMax: v.drainedMax, ceiling: v.ceiling } : {}),
-    event: v.event ? { id: v.event.id, at: v.event.at, severe: v.event.reason === source.TRAUMA_REASONS.severeBlow } : null,
+    event: v.event ? { id: v.event.id, after: [...(v.event.after ?? [])], severe: v.event.reason === source.TRAUMA_REASONS.severeBlow } : null,
   };
 }
 
@@ -45,7 +48,7 @@ export function traumaOf(source, actor) {
  * `{ dc, formula, critical }` per rank, straight from its table.
  */
 export function treatOf(source) {
-  if (!source?.treatWoundsAt) return null;
+  if (!source?.live?.()) return null;
   const rows = [0, 1, 2, 3, 4].map((rank) => {
     const r = rank ? source.treatWoundsAt(rank) : null;
     return r ? { dc: r.dc, formula: r.formula, critical: r.critical } : null;

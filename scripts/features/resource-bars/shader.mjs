@@ -1335,7 +1335,10 @@ void main(void) {
      little of Trueworld's tone for the Trauma count in it, closed by one line
      at the ceiling in that tone. It is not liquid and not trough; the fill can
      never reach it, because the reading is on the whole maximum and Hit Points
-     stop at the ceiling.
+     stop at the ceiling. The line stands on the plate's side of the ceiling and
+     both give way to the fill and to temporary Hit Points: a character rests at
+     the ceiling, and a line centred on it would paint the liquid's last pixel
+     in the tone; while a ceiling is still opening the fill may be past it.
 
      The plate is always hatched, in the doomed zone's language: hairlines at
      45°, each sized in device pixels alone, on a pitch that scales with the bar
@@ -1349,7 +1352,7 @@ void main(void) {
   float sealOn = hero * (1.0 - step(SEAL_SHUT, uCeil));
   if (sealOn > 0.5) {
     float ceilX = mix(fx0, fx1, ceilN);
-    float mSeal = mFillA * rbEdge(ceilX - px * 0.5, ceilX + px * 0.5, p.x) * (1.0 - mFill);
+    float mSeal = mFillA * rbEdge(ceilX - px * 0.5, ceilX + px * 0.5, p.x) * (1.0 - mFill) * (1.0 - mTempArea);
     vec3 sealPlate = mix(mix(INK0, FRAME, SEAL_PLATE), uSealCol, SEAL_TINT * SEAL_PLATE);
     C = mix(C, sealPlate, mSeal);
     float sealP = max(DYING_HATCH, px * 4.0);
@@ -1359,7 +1362,7 @@ void main(void) {
     C = mix(C, STEEL, sealHatch * mSeal * SEAL_REST * (1.0 - uWound));
     C += uSealCol * sealHatch * mSeal * uWound * SEAL_HATCH;
     float seamW = px * SEAL_SEAM_PX;
-    float seam = (1.0 - smoothstep(seamW * 0.5, seamW * 0.5 + px, abs(p.x - ceilX))) * mFillA;
+    float seam = (1.0 - smoothstep(seamW * 0.5, seamW * 0.5 + px, abs(p.x - ceilX - seamW * 0.5))) * mFillA * (1.0 - mFill);
     C = mix(C, uSealCol, seam * SEAL_SEAM);
   }
 

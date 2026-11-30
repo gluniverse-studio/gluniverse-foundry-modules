@@ -377,7 +377,7 @@
 .gph-bar { position: relative; display: block; height: 8px; background: var(--gph-ink-0); box-shadow: inset 0 0 0 1px var(--gph-line); overflow: hidden; }
 .gph-fill { position: absolute; inset: 1px auto 1px 1px; width: calc((100% - 2px) * var(--gph-v)); background: var(--gph-paper);
   transition: --gph-v var(--gl-d-swift) var(--gl-ease), background var(--gl-d-quick) var(--gl-ease); }
-.gph-half { position: absolute; left: calc(50% * var(--gph-cap, 1)); top: 0; bottom: 0; width: 1px; background: var(--gph-ink-0); opacity: 0.85; }
+.gph-half { position: absolute; left: calc(1px + (100% - 2px) * 0.5 * var(--gph-cap, 1)); top: 0; bottom: 0; width: 1px; background: var(--gph-ink-0); opacity: 0.85; }
 /* The chip trail: the length just lost stays lit in red for a beat, then
    drains after the fill. A heal has no trail; the fill sweeps up instead. */
 .gph-chip { position: absolute; inset: 1px auto 1px 1px; width: calc((100% - 2px) * var(--gph-was)); background: var(--gph-red);

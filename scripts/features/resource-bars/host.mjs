@@ -36,7 +36,7 @@ import { readDead, readDying, readToken, sameReading } from "./data.mjs";
 import { acquireStrip, deadParts, onStripsChanged, releaseStrip, resetStrips, stripKey, tickerParts } from "./ticker.mjs";
 import { canViewBars, canViewNumbers } from "./visibility.mjs";
 import { isBroken } from "./break.mjs";
-import { isSevereBlow, readTrauma } from "./trauma.mjs";
+import { isSevereBlow, readTrauma, sealScale, traumaEventIsNew } from "./trauma.mjs";
 import { getAtlas, resetAtlas, runGeometry, TEXT_VERTEX_SHADER, TEXT_FRAGMENT_SHADER } from "./atlas.mjs";
 import { createBloomFilter } from "../../core/bloom.mjs";
 import { Budget } from "../../core/budget.mjs";
@@ -165,12 +165,14 @@ class BarEntry {
     this.textMesh = null;
     this.popupMesh = null;
     this.reading = null;
-    /* Trueworld's Trauma for this token (trauma.mjs), or null; and the newest
-       Trauma event this entry has seen, null until the first reading that had
-       Trueworld behind it, so a scene loading never replays an old Severe Blow. */
+    /* Trueworld's Trauma for this token (trauma.mjs), or null; the newest
+       Trauma event this entry has seen (undefined until a reading has
+       Trueworld behind it, so a scene loading never replays an old Severe
+       Blow); and whether this viewer was shown the seal when the bar was last
+       up (sealFor). */
     this.trauma = null;
-    this.eventAt = null;
-    this.eventId = null;
+    this.eventSeen = undefined;
+    this.sealShown = undefined;
     this.lastNumber = "";
     this.popupText = null;
     /** Per-row geometry, in world pixels: { w, h, y }. Fixed by the layout. */
@@ -279,9 +281,11 @@ class BarEntry {
    * prints a maximum, so it is behind the readout's own gate.
    *
    * A Severe Blow is Trueworld's newest Trauma event when its reason says so.
-   * The first reading only records it; after that an event fires when it is
-   * newer than the last one seen, so an Undo (which prunes the log back to an
-   * older event) fires nothing.
+   * The first reading only records it; after that an event fires when it
+   * follows the last one seen (`traumaEventIsNew`), so an Undo, which prunes
+   * the log back to an older event, fires nothing. A reading with no Trueworld
+   * behind it forgets what was seen: the next one only records again, or an
+   * effect switched back on would fire a blow from minutes ago.
    */
   syncTrauma(tr, { silent = false } = {}) {
     const bar = this.reading?.hero;
@@ -290,17 +294,11 @@ class BarEntry {
     a.motionScale = this.host.motionScale;
     this.trauma = tr;
     a.setCeiling(tr?.seal ? tr.seal.ceil : 1, { wounded: !!tr?.seal && tr.penalty, silent });
-    if (!tr) return;
+    if (!tr) { this.eventSeen = undefined; return; }
     const ev = tr.event;
-    if (this.eventAt === null) {
-      this.eventAt = ev?.at ?? 0;
-      this.eventId = ev?.id ?? null;
-      return;
-    }
-    if (!ev || !(ev.at > this.eventAt) || ev.id === this.eventId) return;
-    this.eventAt = ev.at;
-    this.eventId = ev.id;
-    if (!silent && isSevereBlow(ev)) a.strike({ at: a.frac });
+    const fresh = traumaEventIsNew(this.eventSeen, ev);
+    this.eventSeen = ev?.id ?? null;
+    if (fresh && !silent && isSevereBlow(ev)) a.strike({ at: a.frac });
   }
 
   /**
@@ -1156,9 +1154,8 @@ class BarHost {
          that scale and no seal is drawn. With no seal at all k is 1. */
       const sealed = role === "hero" && a ? entry.trauma?.seal ?? null : null;
       const seal = sealed ? this.sealFor(entry) : null;
-      const k = sealed && !seal ? 1 / Math.max(a.span, 1e-4) : 1;
-      const on = (v) => (k === 1 ? v : Math.min(1, v * k));
-      u.uCeil = seal ? a.span : 1;
+      const { ceil, on } = sealScale(a ? a.span : 1, { sealed: !!sealed, mayRead: !!seal });
+      u.uCeil = ceil;
       u.uWound = seal ? a.wound * (1 - Math.max(a.dying, a.dead)) : 0;
       if (seal) u.uSealCol.set(SEAL_INK[entry.trauma.tone] ?? SEAL_INK.steel);
 
@@ -1247,13 +1244,21 @@ class BarHost {
    * read; and it reveals nothing a hover would not, because hover mode already
    * shows any viewer who can see the bar its numbers. "Never", the viewer's or
    * the GM's, still means never: that viewer sees the bar as it was, hit points
-   * over what can be recovered, with nothing sealed (writeUniforms' `k`).
+   * over what can be recovered, with nothing sealed (`sealScale`).
+   *
+   * A bar on its way out keeps the answer it was up with. The gate reads
+   * `token.bars.visible`, which Foundry clears the moment a hover lets go,
+   * while the bar is still drawn for the length of its fade: asked then, the
+   * seal would vanish and the fill jump to the other scale as it fades.
    */
   sealFor(entry) {
     const seal = entry.trauma?.seal;
     if (!seal) return null;
-    const mode = this.opts.numbers === "never" ? "never" : "always";
-    return canViewNumbers(entry.token, mode) ? seal : null;
+    if (entry.vis.shown || entry.sealShown === undefined) {
+      const mode = this.opts.numbers === "never" ? "never" : "always";
+      entry.sealShown = canViewNumbers(entry.token, mode);
+    }
+    return entry.sealShown ? seal : null;
   }
 
   /**

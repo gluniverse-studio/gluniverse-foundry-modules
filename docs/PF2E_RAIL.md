@@ -290,10 +290,14 @@ and reads no Trueworld flag itself.
 - **Without Trueworld's Hit Points** (its Bounded Vitality dial off) only the
   pips are drawn; the meter stays PF2e's.
 - **Treat Wounds** in the finder says Trueworld's DC and healing at the
-  roller's Medicine rank (`sk.treat`), while its PC rules are on.
+  roller's Medicine rank (`sk.treat`), while its PC rules are on and Breath
+  and Blood, which decides its own, is off.
+- **Before Trueworld's init** (the GM ticked it and has not reloaded) its
+  readers say they are not `live()` and the rail reads none of its numbers.
 
 A Trauma is the count rising; a Severe Blow is Trueworld's newest logged event
-being one. Trueworld writes the log after the Trauma, so the event is kept out
+being one, and new when it follows the last rail's event in the log (`after`;
+an Undo's does not, and no clock is compared). Trueworld writes the log after the Trauma, so the event is kept out
 of the shape (`shapeOf`) and its beat lands on the rail the Trauma just redrew.
 Nothing here is GM-only: Trueworld posts a Trauma to the table, and the rail
 never mounts on the stream login. To see it:
