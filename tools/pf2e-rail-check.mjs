@@ -961,7 +961,7 @@ section("the skill sheet shows every skill, and never has to be opened", () => {
   const host = src["host.mjs"];
   ok(/querySelectorAll\("\[data-finder\] \[data-k\]"\)/.test(host) && /if \(e\.key === "Enter"\) \{ eat\(\); if \(c\) pressOf\(c\)\.click\(\)/.test(host), "Enter presses the selected key, a check or an action alike");
   ok(/d\.stat \?\? null\)/.test(host) && /rows\.find\(\(r\) => r\.key === stat\)\?\.actions\.find/.test(host) && /statistic: a\.skill\.slug/.test(host), "a press on the sheet rolls with the row it stands in");
-  ok(/"data-skill-action", "data-stat"\]/.test(host), "the echo lands on the row that rolled, not on the action's first row");
+  ok(/"data-skill-action", "data-stat"(, "data-medic")?\]/.test(host), "the echo lands on the row that rolled, not on the action's first row");
 });
 
 section("a skill's key, rested on, offers that skill's actions", () => {
@@ -1362,8 +1362,12 @@ section("Trueworld's Trauma rides the Hit Points, and only while Trueworld is on
   ok(TRAUMA_FEATURE === "trueworld" && /Suite\.enabled\(TRAUMA_FEATURE\)/.test(host), "the host asks the registry whether Trueworld is enabled");
   ok(/if \(!traumaOn\(\)\) return null;\s*traumaLoad \?\?= import\("\.\.\/trueworld\/vitality\.mjs"\)/.test(host), "Trueworld's readers load lazily, and only behind that gate");
   for (const [f, code] of Object.entries(src)) ok(!/from\s+["']\.\.\/trueworld\//.test(code), `${f} imports Trueworld statically; with Trueworld off nothing of it may load`);
-  ok(/const tw = this\.stream \? null : await traumaReaders\(\);/.test(host) && /trauma: tw \? traumaOf\(tw, actor\) : null, treat: tw && !treatOwned\(\) \? treatOf\(tw\) : null,/.test(host), "the player's read is handed Trueworld's reading, and the stream login none");
-  ok(/const TREAT_OWNER = "breath-and-blood";/.test(host) && /Suite\.enabled\(TREAT_OWNER\)/.test(host), "Treat Wounds prints Trueworld's formula only while Breath and Blood, which decides its own, is off");
+  ok(/const tw = this\.stream \? null : await traumaReaders\(\);/.test(host) && /trauma: tw \? traumaOf\(tw, actor\) : null, treat: tw && !medicineOwner\(\) \? treatOf\(tw, actor\) : null,/.test(host), "the player's read is handed Trueworld's reading, and the stream login none");
+  {
+    const med = read("scripts/features/pf2e-rail/medicine.mjs");
+    ok(/const owner = medicineOwner\(\);/.test(host) && /Suite\.enabled\(BAB\) \|\| typeof Suite\.get\(BAB\)\?\.api\?\.openTreatWounds !== "function"/.test(med) && /BAB_REDIRECT\) !== false \? BAB : null/.test(med),
+      "Treat Wounds and the Medic print Trueworld's (or PF2e's) numbers only while Breath and Blood, which decides its own, is not redirecting medicine: one owner, asked one way (medicineOwner)");
+  }
   ok(!/readGM\(\{[^}]*trauma/.test(host), "the GM's read of a creature is handed none");
   ok(!/computeRecoverableCeiling|TREAT_WOUNDS_TABLE|tw\.trauma["']/.test(Object.values(src).join("\n")), "the rail restates no Trueworld rule and reads no Trueworld flag itself");
   /* Treat Wounds says Trueworld's DC and healing at the roller's rank */

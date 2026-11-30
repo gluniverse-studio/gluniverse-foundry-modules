@@ -56,6 +56,7 @@ import { GM_MOVES, LOW_HEALTH_AT, SAVES, STRIKE_ROWS } from "./const.mjs";
 import { actionsLeft } from "./shape.mjs";
 import { FORMCELL, KITBAR, SEATKIT } from "./kits/view.mjs";
 import { RUNG } from "../pf2e-scale/view.mjs";
+import { pickedRow } from "./medic.mjs";
 
 /* Creature Scale's rung, from the plain bands the reader copied (GM only:
    the host asks for them through that feature's gate, never a player's rail). */
@@ -66,7 +67,7 @@ export const HANDLES = Object.freeze([
   "data-act", "data-hero", "data-pip", "data-check", "data-strike", "data-variant", "data-dmg", "data-crit",
   "data-toggle", "data-stance", "data-action", "data-spell", "data-rank-step", "data-tab", "data-item",
   "data-skill-action", "data-stat", "data-find", "data-explore", "data-drawer", "data-row",
-  "data-seat", "data-foe", "data-pa", "data-reload", "data-kit",
+  "data-seat", "data-foe", "data-pa", "data-reload", "data-kit", "data-medic",
 ]);
 
 const sign = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "+0");
@@ -806,6 +807,57 @@ export const CALLBAR = (c, t) => {
 </div>`;
 };
 
+/* ── the Medic ────────────────────────────────────────────────────
+   Battle Medicine is its own thing on the rail, never a class kit: any
+   character with the feat gets a tab stacked on the turn bar over the
+   strikes (a kit holds the vitals' top edge; the deck's hands and sheet
+   rise over its own). One press treats the user's target at
+   the rank shown; the rank chip steps through the DCs the healer holds, each
+   with its healing and the chance to meet it; the count opens the patients
+   drawer, where a press on a patient treats them. Green is the Medic's tone,
+   as amber is the call's. Every number is the model's (medic.mjs). */
+const pct = (c) => (c == null ? "" : `${Math.round(c * 100)}%`);
+const profName = (rank, t) => t(`GLRAIL.prof.${rank}`);
+const patientState = (p, t) => t(`GLRAIL.medic.state.${p.state}`);
+const medicTip = (m, row, t) => [
+  t("GLRAIL.medic.name"),
+  row ? t("GLRAIL.medic.tipRow", { rank: profName(row.rank, t), dc: row.dc, formula: row.formula, critical: row.critical }) : t("GLRAIL.medic.tipOwned"),
+  m.target ? t(`GLRAIL.medic.tipTarget.${m.target.state}`, { name: m.target.name }) : t("GLRAIL.medic.tipNoTarget"),
+  t("GLRAIL.medic.tipImmunity"),
+].join("\n");
+
+export const MEDICBAR = (m, t) => {
+  const row = pickedRow(m), tg = m.target;
+  const wait = tg?.state === "immune";
+  const ready = m.patients.filter((p) => p.state !== "immune").length;
+  const who = tg ? `${tg.name}${tg.state === "ready" ? "" : ` · ${patientState(tg, t)}`}` : t("GLRAIL.medic.noTarget");
+  return `
+<div class="gph-medic" data-tone="green" role="group" aria-label="${esc(t("GLRAIL.medic.name"))}">
+  <button type="button" class="gph-mb${tg ? "" : " is-idle"}${wait ? " is-wait" : ""}" data-medic="bm"${/^[123]$/.test(String(m.cost)) ? ` data-cost="${m.cost}"` : ""}${wait ? ' aria-disabled="true"' : ""} title="${esc(medicTip(m, row, t))}" data-tooltip-class="gph-ktip">
+    ${ICON.cross}<b>${esc(t("GLRAIL.medic.name"))}</b><span class="gph-mb-who" data-state="${esc(tg?.state ?? "none")}">${esc(who)}</span><span class="gph-cost">${glyph(m.cost, t)}</span></button>
+  ${row ? `<button type="button" class="gph-mr" data-medic="rank" title="${esc(t("GLRAIL.medic.rankTitle", { rank: profName(row.rank, t) }))}"${m.rows.length < 2 ? ' aria-disabled="true"' : ""}>
+    <b>${esc(t(`GLRAIL.prof.${row.rank}Short`))}</b><span>${esc(t("GLRAIL.skill.dcShort", { dc: row.dc }))}</span><span class="gph-mr-h">${esc(row.formula)}</span>${row.chance != null ? `<em>${pct(row.chance)}</em>` : ""}</button>` : ""}
+  <button type="button" class="gph-mp" data-drawer="medic" aria-expanded="${!!m.open}" title="${esc(t("GLRAIL.medic.patients"))}" aria-label="${esc(t("GLRAIL.medic.patients"))}">${ICON.party}<b>${ready}/${m.patients.length}</b></button>
+</div>`;
+};
+
+/* The patients drawer: the DCs the healer holds as a choice, then every
+   patient as a press (one press, that patient treated at the chosen DC), each
+   saying where they stand with THIS healer's Battle Medicine and whether
+   Treat Wounds would still find them immune. */
+export const MEDICDRAWER = (m, t) => `
+<div class="gph-medd" data-tone="green">
+  ${m.rows?.length ? `<div class="gph-mranks" role="radiogroup" aria-label="${esc(t("GLRAIL.medic.dc"))}">${m.rows.map((r) => `
+    <button type="button" class="gph-mrk${r.rank === m.pick ? " on" : ""}" data-medic="rank:${r.rank}" role="radio" aria-checked="${r.rank === m.pick}">
+      <b>${esc(profName(r.rank, t))}</b><span class="gph-mrk-dc">${esc(t("GLRAIL.skill.dcShort", { dc: r.dc }))}</span><span class="gph-mrk-h">${esc(r.formula)}</span>${r.chance != null ? `<em>${pct(r.chance)}</em>` : ""}</button>`).join("")}</div>`
+    : `<p class="gph-dnote">${esc(t("GLRAIL.medic.owned"))}</p>`}
+  <ul class="gph-mpats">${m.patients.map((p) => `
+    <li><button type="button" class="gph-mpat${p.target ? " is-target" : ""}" data-medic="bm:${esc(p.id)}" data-state="${esc(p.state)}"${p.state === "immune" ? ' aria-disabled="true"' : ""}>
+      ${p.img ? `<img src="${esc(p.img)}" alt="">` : '<i class="gph-mpat-img"></i>'}<b>${esc(p.self ? t("GLRAIL.medic.self", { name: p.name }) : p.name)}</b>${p.bonus ? `<i class="gph-mpat-plus" title="${esc(t("GLRAIL.medic.bonusTip", { value: p.bonus.value, from: p.bonus.labels.join(", ") }))}">+${esc(p.bonus.value)}</i>` : ""}${p.hour ? `<i class="gph-tag" title="${esc(t("GLRAIL.medic.hourTip"))}">${esc(t("GLRAIL.medic.hour"))}</i>` : ""}<em>${esc(patientState(p, t))}</em>${p.tw ? `<i class="gph-tag">${esc(t("GLRAIL.medic.twImmune"))}</i>` : ""}</button></li>`).join("")}</ul>
+  <p class="gph-dnote gph-mfoot">${esc(m.bypass ? t(m.bypass.ready ? `GLRAIL.medic.bypass.${m.bypass.per}` : `GLRAIL.medic.bypassUsed.${m.bypass.per}`) : t("GLRAIL.medic.immunityRule"))}</p>
+  ${m.visit ? `<button type="button" class="gph-rb gph-mvisit" data-medic="visit"><b>${esc(t("GLRAIL.medic.visit"))}</b><span>${esc(t("GLRAIL.medic.visitNote"))}</span></button>` : ""}
+</div>`;
+
 /* ── the GM's creature panel ──────────────────────────────────────
    AC leads, as on the player's vitals. Then the Hit Points the GM marks,
    the three saves and Perception as presses, and the line read before
@@ -980,7 +1032,7 @@ export const RAIL = (o, t) => {
   ${o.stack?.length || o.users ? `<div class="gph-stack" role="group" aria-label="${esc(t("GLRAIL.party"))}">${(o.stack ?? []).map((s) => SEAT(s, t)).join("")}${USERS(o.users, t)}${o.role === "gm" && o.stack?.length ? `<button type="button" class="gph-pcb${o.calling ? " is-live" : ""}" data-drawer="party" title="${esc(t("GLRAIL.call.openTitle"))}">${o.calling ? ICON.call : ICON.party}<span>${esc(o.calling ? o.calling.name : t("GLRAIL.call.open"))}</span>${o.calling ? `<em>${esc(t("GLRAIL.call.tally", { n: o.calling.n, of: o.calling.of }))}</em>` : ""}</button>` : ""}</div>` : ""}
   <div class="gph-rail">
     ${PLINTH({ ...o.plinth, folded: o.folded }, t, { readonly: o.readonly })}
-    <div class="gph-body">${o.turnbar && o.role !== "gm" ? TURNBAR(o.turnbar, t) : ""}${o.kit && o.role !== "gm" && !o.slim ? KITBAR(o.kit, t) : ""}${o.call && o.role !== "gm" ? CALLBAR(o.call, t) : ""}${o.role === "gm" && o.creature ? STATBAR(o.creature, t) : ""}${body}</div>
+    <div class="gph-body">${o.turnbar && o.role !== "gm" ? TURNBAR(o.turnbar, t) : ""}${o.kit && o.role !== "gm" && !o.slim ? KITBAR(o.kit, t) : ""}${o.medic && o.role !== "gm" && !o.slim && !o.readonly ? MEDICBAR(o.medic, t) : ""}${o.call && o.role !== "gm" ? CALLBAR(o.call, t) : ""}${o.role === "gm" && o.creature ? STATBAR(o.creature, t) : ""}${body}</div>
   </div>
   ${o.overlay ?? ""}
   ${o.peek ?? ""}

@@ -530,6 +530,7 @@ body.gl-motion-cinematic { --gl-motion-scale: 1.4; }
 #stream-pacer-hud,
 #sp-band > .sp-lanes,
 #gph-host,
+.gph-trw-win,
 .glstage-comms,
 .glth-filmstrip,
 .glhex-tooltip,

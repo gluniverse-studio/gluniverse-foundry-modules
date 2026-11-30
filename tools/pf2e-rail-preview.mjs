@@ -44,7 +44,11 @@
  *   &drawer=inventory|effects|rest|macros|ranks|party (the GM's; &called=1 a call out,
  *          &who=kyra,ezren the characters picked, &mode=public|gm|blind)
  *   &kit=chamber|panache|ikons|quarry|monk   a class kit over the vitals (and a glyph
- *          on each seat); &drawer=kit&panel=ammo|forms|trophies|medic its panel;
+ *          on each seat); &drawer=kit&panel=ammo|forms|trophies|stances its panel;
+ *   &treat=treat|battle|natural|pf2e   the Treat Wounds window (treat-view.mjs) over the rail,
+ *          from a stand-in healer; &tr=<rank> the card picked, &tmod=<n> the DC modifier
+ *   &medic=ready|immune|bypass|none|owned|tw   the Medic's Battle Medicine bar over the deck
+ *          (medic.mjs, from stand-in actors); &drawer=medic its patients;
  *          &beat=load|fire|unload|aim|ignite|spend|spark|morph|mark|stance|flurry plays a beat
  *   &kit=chamber is PLAYED, on a stand-in sniper pressed through the shipped
  *          kits/act.mjs: press the slot (or R) for the breech drawer, choose a row with
@@ -146,7 +150,9 @@ for (const rel of wanted) {
 }
 console.log(`art: ${have.length}/${wanted.size} from ${PF2E}`);
 
-const LANG = await readFile(resolve(ROOT, "lang/pf2e-rail.en.json"), "utf8");
+/* the rail's strings, with Trueworld's Treat Wounds notes the window prints (GLTW.treat.*) */
+const LANG = JSON.stringify({ ...JSON.parse(await readFile(resolve(ROOT, "lang/pf2e-rail.en.json"), "utf8")),
+  ...Object.fromEntries(Object.entries(JSON.parse(await readFile(resolve(ROOT, "lang/trueworld.en.json"), "utf8"))).filter(([k]) => k.startsWith("GLTW.treat."))) });
 
 /* Static imports and inlined strings: the rail is drawn while the module
    evaluates, before the load event, so a headless `--screenshot` (which
@@ -207,8 +213,11 @@ import { momentsOf, playMoments } from '/scripts/features/pf2e-rail/moments.mjs'
 import { TIMING } from '/scripts/features/pf2e-rail/const.mjs';
 import * as K from '/scripts/features/pf2e-rail/skill-actions.mjs';
 import * as G from '/scripts/core/pf2e-degree.mjs';
-import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER, KIT_SLAYER, KIT_SWASH, KIT_MONK, KIT_REAPER, TRAUMA_CASES, TREAT_ROWS } from '/tools/pf2e-rail-fixtures.mjs';
+import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER, KIT_SLAYER, KIT_SWASH, KIT_MONK, KIT_REAPER, TRAUMA_CASES, TREAT_ROWS, MEDIC_MODEL } from '/tools/pf2e-rail-fixtures.mjs';
 import { traumaRowOf } from '/scripts/features/pf2e-rail/read.mjs';
+import { treatHTML, treatModel, treatPatient } from '/scripts/features/pf2e-rail/treat-view.mjs';
+import { pf2eTreatRows } from '/scripts/core/pf2e-medicine.mjs';
+import { twTreatRows } from '/scripts/features/trueworld/medicine-rules.mjs';
 import { kitPress, playDeedHero, playKitSound, playLoose, stunSave } from '/scripts/features/pf2e-rail/kits/act.mjs';
 import { aimed, deedSpends, kitOf, formsOf } from '/scripts/features/pf2e-rail/kits/read.mjs';
 import { PanacheFlame } from '/scripts/features/pf2e-rail/kits/flame.mjs';
@@ -306,6 +315,8 @@ try {
     else if (kit?.form) model.strikes = { ...model.strikes, list: model.strikes.list.map((s, i) => (i ? s : { ...s, name: kit.form.name, form: { key: 'scythe', n: kit.form.n } })) };
   }
   if (q.get('pin') === '1' && model.plinth?.pin) model.plinth.pin = { on: true };
+  /* the Medic: Battle Medicine's bar over the deck (&medic=ready|immune|bypass|none|owned|tw; &drawer=medic its patients) */
+  if (q.get('medic') && model.role === 'player') model = { ...model, medic: MEDIC_MODEL(art, q.get('medic')) };
   if (q.get('readonly') === '1') { model.readonly = true; if (model.turnbar?.mode === 'encounter') model.turnbar = { ...model.turnbar, observer: model.plinth.name }; }
   if (q.get('tab') && model.deck) model.deck = { ...model.deck, tab: q.get('tab') };
   if (q.get('map') && model.turnbar) model.turnbar = { ...model.turnbar, map: +q.get('map') };
@@ -329,7 +340,7 @@ try {
   const pc = { called: q.get('called') === '1', who: (q.get('who') ?? '').split(',').filter(Boolean), mode: q.get('mode') ?? 'public', fresh: q.get('still') !== '1',
     call: q.get('call'), callMode: q.get('callmode') ?? 'public', callFresh: q.get('still') !== '1' };
   function compose() {
-    const o = { ...model, util: { ...(model.util ?? {}), open: open.drawer } };
+    const o = { ...model, util: { ...(model.util ?? {}), open: open.drawer }, ...(model.medic ? { medic: { ...model.medic, open: open.drawer === 'medic' } } : {}) };
     if (KH.marking && o.kit?.id === 'quarry') o.kit = { ...o.kit, marking: KH.marking };
     /* the quarry's eyes, as the host aims them from the face locator: hand-marked
        stand-in entries for the two targets' art (&face=0 the stylesheet's crop) */
@@ -418,12 +429,44 @@ try {
   /* the hit's damage message, as PF2e posts it: its total and the token it landed on (&dmg=) */
   const deedMessage = () => ({ rolls: [{ total: +(q.get('dmg') ?? 27), formula: '{(3d8 + 1d6[precision] + 4)[piercing]}' }], flags: { pf2e: { context: { type: 'damage-roll', target: { token: sniper.mark.document.uuid } } } } });
   let drawn = null;
+  /* the Treat Wounds window (treat-view.mjs) over the rail: &treat=treat|battle|natural|pf2e,
+     &tr=<rank> the card picked, &tmod=<n> the DC modifier. Drawn from a stand-in healer through the shipped model. */
+  const TREAT_STATE = { skill: q.get('tskill'), rank: q.get('tr') ? +q.get('tr') : null, modifier: +(q.get('tmod') ?? 0), feats: null };
+  function drawTreat() {
+    const kind = q.get('treat');
+    document.querySelector('.gph-trw')?.remove();
+    if (!kind) return;
+    const feat = (slug) => ({ id: slug, type: 'feat', slug, system: { slug } });
+    const skills = { medicine: { rank: 3, mod: 17, label: 'Medicine' }, ...(kind === 'natural' ? { nature: { rank: 2, mod: 14, label: 'Nature' } } : {}) };
+    const healer = { id: 'vital', name: 'Kyra', img: art('iconics/Kyra.webp'), type: 'character', level: 7, skills, items: ['battle-medicine', 'medic-dedication', 'risky-surgery', ...(kind === 'natural' ? ['natural-medicine'] : [])].map(feat), getRollOptions: () => [] };
+    const pc = (id, name, img, effects = []) => ({ id, name, img: art(img), type: 'character', items: effects, itemTypes: { effect: effects } });
+    const ezren = { ...pc('ezren', 'Ezren', 'iconics/Ezren.webp'), synthetics: { modifiers: { 'healing-received': [() => ({ label: 'Robust Health', type: 'circumstance', modifier: 3 })] } } };
+    const pats = kind === 'battle' ? [ezren] : [ezren, pc('merisiel', 'Merisiel', 'iconics/Merisiel.webp', [{ id: 'tw', type: 'effect', slug: 'effect-treat-wounds-immunity', system: {} }])];
+    const tw = kind !== 'pf2e';
+    const rowsAt = (rank) => (tw ? twTreatRows({ rank, medic: true, level: 7 }) : pf2eTreatRows({ rank, medic: true, level: 7 }));
+    const note = tw ? t(kind === 'battle' ? 'GLTW.treat.noteBattle' : 'GLTW.treat.note') : null;
+    const m = treatModel({ actor: healer, kind: kind === 'battle' ? 'battle' : 'treat', rowsAt, patients: pats.map((p) => treatPatient(p, healer, { kind: kind === 'battle' ? 'battle' : 'treat' })), state: TREAT_STATE, note });
+    const el = document.createElement('div');
+    el.className = 'gph-trw is-in';
+    el.innerHTML = treatHTML(m, t);
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-twd-rank], [data-twd-skill], [data-twd-mod], [data-twd-feat]');
+      if (!b) return;
+      if (b.dataset.twdRank) TREAT_STATE.rank = +b.dataset.twdRank;
+      if (b.dataset.twdSkill) { TREAT_STATE.skill = b.dataset.twdSkill; TREAT_STATE.rank = null; }
+      if (b.dataset.twdMod) TREAT_STATE.modifier += +b.dataset.twdMod;
+      if (b.dataset.twdFeat) TREAT_STATE.feats = { ...m.selection.feats, [b.dataset.twdFeat]: !m.selection.feats[b.dataset.twdFeat] };
+      drawTreat();
+    });
+    document.body.append(el);
+  }
   function render({ arrive = false } = {}) {
     /* Reaper's card still playing is carried over, as the host does */
     const cards = [...(host.firstElementChild?.querySelectorAll(':scope > .gph-rcard') ?? [])];
     for (const c of cards) c.remove();
     host.innerHTML = V.RAIL(compose(), t);
     const root = host.firstElementChild;
+    drawTreat();
     if (cards.length) { const box = document.createElement('div'); box.append(...cards); D.carryKitCard(box, root); }
     light.attach(root);
     panache.attach(root);

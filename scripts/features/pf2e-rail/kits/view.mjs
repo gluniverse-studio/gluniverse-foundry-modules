@@ -15,7 +15,7 @@
  * carries PF2e's own cost glyph, as every press on the rail does.
  *
  * Panels are drawer bodies (view.mjs DRAWER): the ammunition you load, the
- * forms a shifting weapon takes, the trophy case, the medic's patients.
+ * forms a shifting weapon takes, the trophy case.
  *
  * Every handle is one attribute, `data-kit`, whose value is the verb and its
  * argument (`load:<ammo id>`, `spark:<ikon>`); kits/act.mjs answers it.
@@ -408,8 +408,7 @@ const MONK = (k, t) => `
   ${k.stance ? press("open:stances", `${KICON.stance}<b>${esc(k.stance.name)}</b>`, { on: k.stance.on, cls: `is-sigil${k.stance.name.length > 8 ? " is-long" : ""}`, title: MONK_TIPS.sigil(k, t), tip: true, cost: k.stance.on ? null : k.stance.cost, t }) : ""}
   ${k.qi ? `<span class="gph-kqi" role="img" aria-label="${attr(t("GLRAIL.kit.monk.qi", { n: k.qi[0], max: k.qi[1] }))}" title="${attr(MONK_TIPS.qi(k, t))}"${TIP}>${Array.from({ length: k.qi[1] }, (_, i) => `<i class="${i < k.qi[0] ? "on" : ""}" style="--i:${i}"></i>`).join("")}</span>` : ""}
   ${STUN(k, t)}
-  ${press("flurry", `<b>${esc(t("GLRAIL.kit.monk.flurry"))}</b>${SLOTS(k.flurryAt, t)}`, { cls: "is-flurry", title: MONK_TIPS.flurry(k, t), tip: true, cost: k.flurry.cost, t })}
-  ${k.medic ? press("open:medic", KICON.cross, { cls: "is-lens", title: t("GLRAIL.kit.monk.medic"), label: t("GLRAIL.kit.monk.medic") }) : ""}`;
+  ${press("flurry", `<b>${esc(t("GLRAIL.kit.monk.flurry"))}</b>${SLOTS(k.flurryAt, t)}`, { cls: "is-flurry", title: MONK_TIPS.flurry(k, t), tip: true, cost: k.flurry.cost, t })}`;
 
 const BODY = { chamber: CHAMBER, panache: PANACHE, ikons: IKONS, quarry: QUARRY, monk: MONK };
 
@@ -668,13 +667,6 @@ const FINISHERS = (k, t) => {
 </div>`;
 };
 
-const MEDIC = (k, t) => `
-<div class="gph-kpanel is-medic" data-tone="${attr(k.tone)}">
-  <p class="gph-klead">${esc(t("GLRAIL.kit.monk.medicLead"))}</p>
-  <ul class="gph-kpat">${k.medic.list.map((p) => `<li${p.immune ? ' class="is-immune"' : ""}>${p.img ? `<img src="${attr(p.img)}" alt="">` : ""}<b>${esc(p.name)}</b><em>${esc(t(p.immune ? "GLRAIL.kit.monk.immune" : "GLRAIL.kit.monk.ready"))}</em></li>`).join("")}</ul>
-  <div class="gph-kfoot">${press(`use:${k.medic.id}`, `<span>${esc(t("GLRAIL.kit.monk.battleMedicine"))}</span>`, { cls: "is-chip", cost: k.medic.cost, t })}</div>
-</div>`;
-
 /** A panel's drawer, or null. `forms` is the weapon's wheel (kits/read.mjs
  *  formsOf), which only the forms panel takes; `breech` is where the chamber's
  *  panel stands (its round, its stage). The chamber's is a rail drawer like
@@ -687,7 +679,6 @@ export function KITPANEL(k, panel, t, { forms = null, breech = {}, shift = {}, s
   if (panel === "stances" && k.id === "monk") return { title: t("GLRAIL.kit.monk.label"), note: k.qi ? esc(t("GLRAIL.kit.monk.qi", { n: k.qi[0], max: k.qi[1] })) : "", body: STANCES(k, t, stances) };
   if (panel === "trophies" && k.id === "quarry") return { title: t("GLRAIL.kit.quarry.caseName"), note: String(k.trophies.length), body: TROPHIES(k, t) };
   if (panel === "finishers" && k.id === "panache" && k.finisher?.list?.length) return { title: t("GLRAIL.kit.panache.finishers"), note: String(k.finisher.list.length), body: FINISHERS(k, t) };
-  if (panel === "medic" && k.medic) return { title: t("GLRAIL.kit.monk.medic"), body: MEDIC(k, t) };
   return null;
 }
 

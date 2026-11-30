@@ -15,6 +15,7 @@
  */
 import { CALL_LIFE, outModel, partyChecks } from "../scripts/features/pf2e-rail/calls.mjs";
 import { KITPANEL } from "../scripts/features/pf2e-rail/kits/view.mjs";
+import { medicOf } from "../scripts/features/pf2e-rail/medic.mjs";
 
 /* Each seat's player (read.mjs playerOf): online in their own colour, or
    away (Merisiel's player has not joined yet). */
@@ -577,7 +578,8 @@ export const DRAWER_BODIES = {
     { key: "e:offguard", name: "Off-Guard", icon: art("conditions/off-guard.webp"), meta: "−2 circumstance to AC", tag: "Flanked" },
   ] }, t) }),
   rest: (V, t) => ({ title: t("GLRAIL.drawer.rest"), body: V.REST(t) }),
-  kit: (V, t, art, model, o = {}) => (model.kit ? KITPANEL(model.kit, o.panel ?? { chamber: "ammo", quarry: "trophies", monk: "medic", ikons: "forms" }[model.kit.id], t, { forms: KIT_FORMS(art) }) : null),
+  kit: (V, t, art, model, o = {}) => (model.kit ? KITPANEL(model.kit, o.panel ?? { chamber: "ammo", quarry: "trophies", monk: "stances", ikons: "forms" }[model.kit.id], t, { forms: KIT_FORMS(art) }) : null),
+  medic: (V, t, art, model) => (model.medic ? { title: t("GLRAIL.medic.name"), note: `Medicine +${model.medic.mod}`, body: V.MEDICDRAWER(model.medic, t) } : null),
   macros: (V, t, art) => ({ title: t("GLRAIL.drawer.macros"), body: V.MACROS({ page: 1, slots: [
     { id: "m1", name: "Demoralize", img: art("actions/Empty.webp") }, { id: "m2", name: "Treat Wounds", img: null }, { id: "m3", name: "Group Perception", img: null },
     null, null, null, null, null, null, null] }, t) }),
@@ -612,8 +614,7 @@ export const KIT_MODELS = (art) => ({
     trophies: [{ id: "t1", name: "The Whispering Shard", traits: "Undead or Aberration", damage: "Cold or Spirit", tradition: "Occult" },
       { id: "t2", name: "Prophet's Spore-Heart", traits: "Fungus, Humanoid, Undead", damage: "Bludgeoning, Acid, Poison", tradition: "Arcane" }],
     claim: { id: "ct" }, reinforce: { id: "ra" }, blade: { id: "all|bloodseeking-blade-specialized-arsenal|b", chosen: "fearsome", choices: [{ value: "fearsome", label: "Fearsome", on: true }, { value: "shifting", label: "Shifting", on: false }] } },
-  monk: { id: "monk", tone: "green", flurry: { id: "fl", cost: 1 }, stance: { id: "ti", name: "Tiger", on: true, cost: 1 }, qi: [2, 3], stun: { id: "damage|stunning-blows|s", label: "Stunning Blows", on: true },
-    medic: { id: "bm", cost: 1, list: [{ id: "a", name: "Kyra", immune: true }, { id: "b", name: "Ezren", immune: false }, { id: "c", name: "Merisiel", immune: false }] } },
+  monk: { id: "monk", tone: "green", flurry: { id: "fl", cost: 1 }, stance: { id: "ti", name: "Tiger", on: true, cost: 1 }, qi: [2, 3], stun: { id: "damage|stunning-blows|s", label: "Stunning Blows", on: true } },
 });
 /* The forms wheel of the ikons kit's weapon (kits/read.mjs formsOf). */
 export const KIT_FORMS = (art) => ({ weapon: "w", key: "scythe", list: [
@@ -987,3 +988,19 @@ export function KIT_REAPER(art = () => null, { lag = 0, fail = false, spark = "b
     round() { shift.system.frequency.value = shift.system.frequency.max; changed(); },
   });
 }
+
+/* The Medic (medic.mjs), built by the shipped reader from stand-in actors:
+   Valeros, an expert medic with Medic Dedication, and the party, one of them
+   immune to his Battle Medicine. `state` is the target: ready (Ezren),
+   immune (Kyra), bypass (Kyra, with Medic Dedication's daily use left), none,
+   owned (Breath and Blood's window), tw (Trueworld's rows). */
+export const MEDIC_MODEL = (art, state = "ready") => {
+  const feat = (id, slug, o = {}) => ({ id, type: "feat", slug, name: slug, system: { slug, actionType: { value: o.action ? "action" : "passive" }, actions: { value: o.action ? 1 : null } } });
+  const immune = (healer) => ({ id: "imm", type: "effect", slug: "effect-battle-medicine-immunity", flags: { "gluniverse-foundry-modules": { "med.immunity": { healer } } }, system: {} });
+  const pc = (id, name, img, effects = [], items = []) => ({ id, name, img, type: "character", items: [...items, ...effects], itemTypes: { effect: effects } });
+  const healer = { ...pc("valeros", "Valeros", art("iconics/Valeros.webp"), [], [feat("bm", "battle-medicine", { action: true }), ...(state === "immune" ? [] : [feat("md", "medic-dedication")]), feat("dv", "doctors-visitation", { action: true })]), level: 5, skills: { medicine: { rank: 2, mod: 12 } } };
+  const party = [pc("kyra", "Kyra", art("iconics/Kyra.webp"), [immune("valeros")]), { ...pc("ezren", "Ezren", art("iconics/Ezren.webp"), [], [feat("rh", "robust-health")]), synthetics: { modifiers: { "healing-received": [() => ({ label: "Robust Health", type: "circumstance", modifier: 5 })] } } }, pc("merisiel", "Merisiel", art("iconics/Merisiel.webp"), [{ id: "tw", type: "effect", slug: "effect-treat-wounds-immunity", system: {} }])];
+  const target = { ready: party[1], immune: party[0], bypass: party[0], owned: party[1], tw: party[1], none: null }[state] ?? null;
+  const rows = state === "tw" ? [{ rank: 1, dc: 14, formula: "2d6", critical: "4d6" }, { rank: 2, dc: 18, formula: "2d6+9", critical: "4d6+9" }] : null;
+  return medicOf(healer, { party, target, rows, owner: state === "owned" ? "breath-and-blood" : null, suite: "gluniverse-foundry-modules" });
+};

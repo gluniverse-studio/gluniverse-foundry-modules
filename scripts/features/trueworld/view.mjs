@@ -876,7 +876,7 @@ function setupHTML(m, { t }) {
     .join("")}</ul>`;
   const pwRow = `<div class="gltw-setup-row" data-tone="${pw.ok ? "green" : "red"}"><div><b>${e(t("GLTW.setup.pwlTitle"))}</b><p class="gltw-note">${e(t(pw.ok ? "GLTW.setup.pwlOk" : "GLTW.setup.pwlOff"))}</p></div>${status}${pw.ok ? "" : btn("enablePwl", t("GLTW.setup.enablePwl"), { icon: "fa-solid fa-wrench" })}</div>${mods}`;
   const conflicts = (m.conflicts ?? []).length
-    ? m.conflicts.map((c) => alert(t("GLTW.setup.conflictWarn", { feature: c.title }), "red", "fa-solid fa-code-merge")).join("")
+    ? m.conflicts.map((c) => alert(`${t("GLTW.setup.conflictWarn", { feature: c.title })}${c.detail ? ` ${c.detail}` : ""}`, "red", "fa-solid fa-code-merge")).join("")
     : `<div class="gltw-okline">${icon("fa-solid fa-check")}<span>${e(t("GLTW.setup.noConflicts"))}</span></div>`;
   const readiness = section(t("GLTW.setup.readinessHeader"), `${pwRow}${conflicts}`, { tone: m.problems ? "red" : "green" });
 

@@ -2649,7 +2649,8 @@ const PC = await imp(`${FEATURE}/pc-automation.mjs`);
   // PF2e 8.7.0 treatWoundsMacroCallback: `{(2d8+${bonus})[healing]}`, crit `4d8`, Magic Hands d10.
   same("TW plan Expert success", plan("{(2d8+10)[healing]}", "expert").formula, "{(2d6+6)[healing]}");
   same("TW plan Legendary crit", plan("{(4d8+50)[healing]}", "legendary", "criticalSuccess").formula, "{(8d6+20)[healing]}");
-  same("TW plan Master + Medic Dedication keeps +10", plan("{(2d8+40)[healing]}", "master").formula, "{(3d6+22)[healing]}");
+  // Medic Dedication's +10 at DC 30 takes the share Trueworld's table gives the rank (+12 of +30): +4.
+  same("TW plan Master + Medic Dedication takes Trueworld's share (+4)", plan("{(2d8+40)[healing]}", "master").formula, "{(3d6+16)[healing]}");
   same("TW plan Magic Hands level → LvT", plan("{(2d10+10)[healing]}", "trained", "success", 10).formula, "{(2d6+4)[healing]}");
   same("TW plan reads DC when no rank tag", PC.planTreatWoundsHealing({ flags: { pf2e: { origin: { messageId: "x" }, context: { options: ["action:treat-wounds"], outcome: "success", dc: { value: 22 } } } }, formula: "{(2d8+30)[healing]}" }).rank, "master");
   same("TW plan ignores crit-fail damage roll", plan("{(1d8)}", "expert", "criticalFailure"), null);

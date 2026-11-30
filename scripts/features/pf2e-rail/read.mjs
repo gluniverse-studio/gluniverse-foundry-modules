@@ -674,7 +674,8 @@ export function withSkills(deck, sk, { mode, map, t }) {
  *   spells (entries for spellsOf) | null, rank, tab,
  *   target { name, img, recallSkill, recallDC } | null, know (stat) → number|{lo,hi}|null, truth,
  *   party [{ actor, observe, turn, token, frame, exploring, player }], pins, frame, folded,
- *   users (othersOf) | null, pin { on } | null (a GM's screen only)
+ *   users (othersOf) | null, pin { on } | null (a GM's screen only),
+ *   medic (medic.mjs medicOf) | null
  */
 export function readPlayer(ctx) {
   const { actor, t } = ctx;
@@ -698,7 +699,9 @@ export function readPlayer(ctx) {
     plinth: plinthOf(actor, { ...ctx, role: "player" }),
     vitals: vitalsOf(actor, ctx),
     strikes: { list: strikes },
-    ...(() => { const k = slim ? null : kitOf(actor, { loc: ctx.loc, party: [actor, ...list(ctx.party).map((p) => p.actor)] }); return k ? { kit: k } : {}; })(),
+    ...(() => { const k = slim ? null : kitOf(actor, { loc: ctx.loc }); return k ? { kit: k } : {}; })(),
+    /* Battle Medicine, its own thing (medic.mjs): the host builds it, with the party and the target */
+    ...(ctx.medic && !slim ? { medic: ctx.medic } : {}),
     deck: null,
     sk,
     ...(slim ? {} : { util: {} }),

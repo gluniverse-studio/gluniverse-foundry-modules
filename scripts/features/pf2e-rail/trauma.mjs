@@ -44,11 +44,19 @@ export function traumaOf(source, actor) {
 
 /**
  * Trueworld's Treat Wounds by PF2e proficiency rank (index 1 to 4; 0 is
- * untrained and null), or null while its PC rules are off:
- * `{ dc, formula, critical }` per rank, straight from its table.
+ * untrained and null): `{ dc, formula, critical }` per rank. With the healer
+ * (`actor`) it is that healer's (`treatWoundsFor`: Trueworld's DC always,
+ * its table with their Medic Dedication while its PC rules are on, PF2e's
+ * healing when they are off); without one, the bare table, null while the PC
+ * rules are off.
  */
-export function treatOf(source) {
+export function treatOf(source, actor = null) {
   if (!source?.live?.()) return null;
+  if (actor && typeof source.treatWoundsFor === "function") {
+    const out = [null, null, null, null, null];
+    for (const r of source.treatWoundsFor(actor) ?? []) out[r.rank] = { dc: r.dc, formula: r.formula, critical: r.critical };
+    return out.some(Boolean) ? out : null;
+  }
   const rows = [0, 1, 2, 3, 4].map((rank) => {
     const r = rank ? source.treatWoundsAt(rank) : null;
     return r ? { dc: r.dc, formula: r.formula, critical: r.critical } : null;

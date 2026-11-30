@@ -18,6 +18,8 @@ import { PREP, derivePcPrep, prepareActive } from "./actors.mjs";
 import { TREAT_WOUNDS_TABLE } from "./rules.mjs";
 import { treatWoundsFormula } from "./pc-rules.mjs";
 import { readDials } from "./settings.mjs";
+import { healerTreat, twTreatRows } from "./medicine-rules.mjs";
+import { pf2eTreatRows } from "../../core/pf2e-medicine.mjs";
 import { traumaTone } from "./view.mjs";
 
 /**
@@ -112,4 +114,20 @@ export function treatWoundsAt(rank) {
   const row = key ? TREAT_WOUNDS_TABLE[key] : null;
   if (!row) return null;
   return { rank: key, dc: row.dc, formula: treatWoundsFormula(key), critical: treatWoundsFormula(key, { critical: true }) };
+}
+
+/**
+ * Treat Wounds and Battle Medicine for one healer as Trueworld rolls them, one
+ * row per rank they hold: `[{ rank, key, dc, formula, critical }]`. The DC is
+ * always Trueworld's (checks.mjs converts it whenever the feature runs); the
+ * healing is its table, with the healer's Medic Dedication and Magic Hands
+ * (medicine-rules.mjs `twTreatRows`), while the PC rules dial is on, and PF2e's
+ * own roll when it is off.
+ */
+export function treatWoundsFor(actor, rank = undefined) {
+  /* `rank`: the healer's proficiency in the skill they treat with (Natural Medicine's Nature), Medicine by default */
+  const healer = rank === undefined ? healerTreat(actor) : healerTreat(actor, rank);
+  const tw = twTreatRows(healer);
+  if (readDials().pcRules) return tw;
+  return pf2eTreatRows(healer).map((r, i) => ({ ...r, dc: tw[i].dc }));
 }

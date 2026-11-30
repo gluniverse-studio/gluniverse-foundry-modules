@@ -30,8 +30,8 @@
  * kit only shows the current form when its own character owns one.
  *
  * Pure: no world, canvas, UI or system config. The host hands the
- * actor (and the party, for the medic) and the check tool drives these with
- * fake actors.
+ * actor and the check tool drives these with fake actors. Battle Medicine is
+ * no kit's: any character with it gets the Medic (pf2e-rail/medic.mjs).
  */
 
 import { SUITE_ID as SUITE } from "../../../core/const.mjs";
@@ -435,13 +435,8 @@ function monk(actor, ctx = {}) {
     ...(focus && num(focus.max) ? { qi: [Math.min(num(focus.value, 0), num(focus.max)), num(focus.max)] } : {}),
     ...(stun && !stun.alwaysActive ? { stun: { id: toggleId(stun, "stunning-blows"), label: word(stun.label) ?? "Stunning Blows", on: !!stun.checked, ...(dc != null ? { dc } : {}) } } : {}),
   };
-  const medic = bySlug(actor, "battle-medicine");
-  if (medic && ctx.party) {
-    m.medic = {
-      id: medic.id, cost: costOf(medic),
-      list: list(ctx.party).map((p) => ({ id: p.id, name: p.name, img: p.img ?? null, immune: effects(p).some((e) => /battle-medicine-immunity|^effect-battle-medicine/.test(e.slug ?? "") || /battle medicine immunity/i.test(e.name ?? "")) })),
-    };
-  }
+  /* Battle Medicine is not the monk's: any character with the feat gets the
+     Medic (pf2e-rail/medic.mjs), so the kit carries none of it */
   return m;
 }
 
@@ -453,8 +448,7 @@ export const chamberOf = (actor, at = null) => chamber(actor, at);
 export const KITS = Object.freeze([["ikons", ikons], ["panache", panache], ["quarry", quarry], ["monk", monk], ["chamber", (a) => chamber(a)]]);
 export const KIT_IDS = Object.freeze(KITS.map(([k]) => k));
 
-/** The character's kit, or null. `ctx.party` is the other characters (the
- *  medic's patients). A form the character's weapon is in rides along. */
+/** The character's kit, or null. A form the character's weapon is in rides along. */
 export function kitOf(actor, ctx = {}) {
   if (actor?.type !== "character") return null;
   L = typeof ctx.loc === "function" ? ctx.loc : (x) => x;
