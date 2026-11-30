@@ -1802,8 +1802,11 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 
 /* ── the monk ── the stance's sigil, qi as lights, Flurry a press. */
 .gph-kp.is-sigil b { text-transform: none; letter-spacing: 0; font-size: var(--gl-is-t-body); font-weight: 750; }
-/* a long stance name steps down a size rather than push Flurry off the gauge (printed whole, never cut) */
-.gph-kp.is-sigil.is-long b { font-size: var(--gl-is-t-meta); }
+/* a long stance name steps down a size rather than push Flurry off the gauge,
+   and where it still does not fit (Wild Winds, Clinging Shadows) the slab gives
+   way and the name breaks onto a second line: printed whole, never cut */
+.gph-kp.is-sigil.is-long { flex: 0 1 auto; }
+.gph-kp.is-sigil.is-long b { font-size: var(--gl-is-t-meta); white-space: normal; line-height: 1.05; text-align: left; }
 .gph-kqi { flex: none; display: flex; align-items: center; gap: 3px; height: 24px; padding: 0 4px;
   font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gph-faint); }
 .gph-kqi i { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--gph-kt-line); transition: background var(--gl-d-quick) var(--gl-ease); }
@@ -2925,6 +2928,9 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kp.is-stun.on .gph-kpip { background: currentColor; box-shadow: none; }
 .gph-kp.is-stun[data-stun="wait"] { box-shadow: inset 0 0 0 1px var(--gph-kt); }
 .gph-kp.is-stun[data-stun="wait"] :is(.gph-ic, .gph-kpip) { animation: gph-kdue var(--gl-d-cinematic) var(--gl-ease-inout) infinite; }
+/* the monk's beats are his instrument's own: the gauge's shared sweep does
+   not run under them */
+.gph-kit:is(.is-stance, .is-flurry, .is-stun)::after { animation: none; }
 .gph-kit.is-stun .gph-kp.is-stun, .gph-kpanel.is-stances.is-stun .gph-kp.is-stun { animation: gph-kmchip var(--gl-d-splash) linear both; }
 @keyframes gph-kmchip { 0% { transform: none; animation-timing-function: var(--gl-ease); } 20%, 78% { transform: scale(0.84); animation-timing-function: var(--gl-pop); } 100% { transform: none; } }
 
@@ -3032,15 +3038,20 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kmhtag { position: absolute; padding: 2px 8px 2px 6px; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; line-height: 1.3; width: max-content;
   color: var(--gph-on-slab); background: var(--gph-kt); clip-path: var(--gph-clip-xs); }
 
-/* the stance: the gauge's slab re-forms. The sigil turns a sixth onto
-   itself while the qi is drawn in; at `turn` the tone has filled the slab on
-   the cut under the new name, and a hairline runs the gauge's top edge as
-   the breath goes out; at `fade` the redrawn gauge takes over. */
-.gph-kmhero.is-stance { width: max-content; min-width: var(--gph-hw); animation: gph-kmhs-hand var(--gl-d-reveal) linear both; }
+/* the stance: the gauge's slab re-forms. The slab draws in on itself and
+   the sigil turns a sixth onto itself while the qi is drawn in; at `turn`
+   the tone has filled the slab on the cut (a paper edge leading it) under
+   the new name, the slab locks with one paper flash and settles, and a
+   hairline runs the gauge's top edge as the breath goes out; at `fade` the
+   redrawn gauge takes over. All of it inside the slab and that edge. */
+.gph-kmhero.is-stance { width: max-content; min-width: var(--gph-hw); max-width: var(--gph-hmax, none); animation: gph-kmhs-hand var(--gl-d-reveal) linear both; }
 @keyframes gph-kmhs-hand { 0% { opacity: 0; } 6%, 82% { opacity: 1; } 100% { opacity: 0; } }
 .gph-kmhero.is-stance .gph-kmhslab { position: relative; height: 100%; background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-kt-line); animation: gph-kmhs-slab var(--gl-d-reveal) linear both; }
-@keyframes gph-kmhs-slab { 0%, 34% { transform: none; animation-timing-function: var(--gl-ease-sharp); } 42% { transform: scale(1.06); animation-timing-function: var(--gl-ease); } 60%, 100% { transform: none; } }
-.gph-kmhero.is-stance .gph-kmhfill { animation: gph-kmhs-fill var(--gl-d-reveal) linear both; }
+@keyframes gph-kmhs-slab { 0% { transform: none; animation-timing-function: var(--gl-ease-inout); } 32% { transform: scale(0.965); animation-timing-function: var(--gl-ease-sharp); }
+  42% { transform: translate3d(0, 1px, 0) scale(1.05); animation-timing-function: var(--gl-ease); } 52% { transform: scale(0.99); animation-timing-function: var(--gl-ease-inout); } 62%, 100% { transform: none; } }
+.gph-kmhero.is-stance .gph-kmhfill { box-shadow: 2px 0 0 var(--gph-paper); animation: gph-kmhs-fill var(--gl-d-reveal) linear both; }
+.gph-kmhflash { position: absolute; inset: 0; background: var(--gph-paper); opacity: 0; animation: gph-kmhs-flash var(--gl-d-reveal) linear both; }
+@keyframes gph-kmhs-flash { 0%, 40% { opacity: 0; animation-timing-function: var(--gl-ease-sharp); } 42% { opacity: 0.5; animation-timing-function: var(--gl-exit); } 58%, 100% { opacity: 0; } }
 @keyframes gph-kmhs-fill { 0%, 10% { transform: translate3d(-104%, 0, 0) skewX(-25deg); animation-timing-function: var(--gl-ease-sharp); } 42%, 100% { transform: skewX(-25deg); } }
 .gph-kmhsig { position: relative; flex: none; display: grid; width: 14px; height: 14px; animation: gph-kmhs-sig var(--gl-d-reveal) linear both; }
 .gph-kmhsig > span { grid-area: 1 / 1; display: grid; }
@@ -3053,7 +3064,8 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 @keyframes gph-kmhs-on { 0%, 34% { opacity: 0; } 42%, 100% { opacity: 1; } }
 @keyframes gph-kmhs-sig { 0% { transform: rotate(-60deg); animation-timing-function: var(--gl-ease-inout); } 42% { transform: rotate(4deg) scale(1.18); animation-timing-function: var(--gl-ease); } 60%, 100% { transform: none; } }
 .gph-kmhname { position: relative; font-size: var(--gl-is-t-body); font-weight: 750; color: var(--gph-on-slab); animation: gph-kmhs-name var(--gl-d-reveal) linear both; }
-@keyframes gph-kmhs-name { 0%, 16% { opacity: 0; transform: translate3d(8px, 0, 0); animation-timing-function: var(--gl-ease); } 42%, 100% { opacity: 1; transform: none; } }
+.gph-kmhero.is-stance.is-long .gph-kmhname { font-size: var(--gl-is-t-meta); white-space: normal; line-height: 1.05; }
+@keyframes gph-kmhs-name { 0%, 16% { opacity: 0; transform: translate3d(8px, 0, 0); animation-timing-function: var(--gl-ease); } 42% { opacity: 1; transform: translate3d(-1px, 0, 0); animation-timing-function: var(--gl-ease-inout); } 54%, 100% { opacity: 1; transform: none; } }
 .gph-kmhrule { position: absolute; left: 0; top: calc(var(--gph-hgy) - var(--gph-hy) - 1px); width: var(--gph-hgw); height: 2px; background: var(--gph-kt); transform-origin: 0 50%; animation: gph-kmhs-rule var(--gl-d-reveal) linear both; }
 @keyframes gph-kmhs-rule { 0%, 42% { transform: scaleX(0); opacity: 1; animation-timing-function: var(--gl-ease); } 72% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
 
@@ -3104,7 +3116,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 /* without the qi (shed, or no WebGL) a ring goes out of the chip */
 .gph-kmhring { position: absolute; left: calc(50% - 40px); top: calc(50% - 40px); width: 80px; height: 80px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--gph-kt); opacity: 0;
   animation: gph-kmhx-ring var(--gl-d-splash) linear both; }
-@keyframes gph-kmhx-ring { 0%, 20% { transform: scale(0.15); opacity: 1; animation-timing-function: var(--gl-ease); } 70% { transform: scale(1.3); opacity: 0; } 100% { opacity: 0; } }
+@keyframes gph-kmhx-ring { 0%, 20% { transform: scale(0.15); opacity: 1; animation-timing-function: var(--gl-ease); } 70% { transform: scale(0.85); opacity: 0; } 100% { opacity: 0; } }
 .gph-kmheroes.has-qi .gph-kmhring { display: none; }
 
 /* the save was made: a quiet tag on the chip */

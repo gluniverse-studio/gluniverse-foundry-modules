@@ -752,7 +752,7 @@ await section("the monk's instrument: rail parts, press and answer, and nothing 
   /* the Flurry, driven */
   const A = await import("../scripts/features/pf2e-rail/kits/act.mjs");
   globalThis.game = { settings: { get: () => 0 }, combat: null, i18n: { localize: (x) => x, format: (x) => x }, pf2e: { rollItemMacro: async () => null } };
-  const run = async ({ outcomes = ["success", "success"], letGo = null, shown = true, armed = true, targets = ["T1", "T1"] } = {}) => {
+  const run = async ({ outcomes = ["success", "success"], letGo = null, shown = true, armed = true, targets = ["T1", "T1"], ctx = null } = {}) => {
     const steps = [], beats = [], heroes = [], waits = [];
     const msg = (i) => ({ rolls: [{}], flags: { pf2e: { context: { outcome: outcomes[i], target: { token: targets[i] } } } } });
     let n = 0;
@@ -760,7 +760,7 @@ await section("the monk's instrument: rail parts, press and answer, and nothing 
     const actor = { id: "pc", uuid: "Actor.pc", items: { get: (id) => (id === "fl" ? { id: "fl", uuid: "x" } : null) }, system: { actions: [{ type: "strike", ready: true, item: { category: "unarmed", system: { traits: { value: [] } } }, variants: [variant, variant, variant] }] } };
     const h = { subj: { actor }, model: { kit: { ...m, stun: { ...m.stun, on: armed, dc: 21 } } }, root: null, kitBusy: false, _f: null, stunWatch: null,
       get kitFlurry() { return this._f; }, set kitFlurry(v) { this._f = v; steps.push(v ?? "rest"); },
-      deny() { beats.push("deny"); }, spend() {}, spendCtx: () => null, beat: (x) => beats.push(x), degreeShown: () => shown,
+      deny() { beats.push("deny"); }, spend() {}, spendCtx: () => ctx, beat: (x) => beats.push(x), degreeShown: () => shown,
       monkHero: (b, w) => heroes.push([b, w?.hit ?? null]), kitStunWait: (on) => waits.push(on) };
     await A.kitPress(h, "flurry", { getAttribute: () => null }, {});
     clearTimeout(h.stunWatch?.timer);
@@ -792,14 +792,35 @@ await section("the monk's instrument: rail parts, press and answer, and nothing 
     && !A.isStunSave(W, SV({ dc: { value: 19 } }), 2000) && !A.isStunSave(W, SV({ target: { token: "Scene.s.Token.T9" } }), 2000) && !A.isStunSave(W, SV(), 1000 + STUN_WATCH + 1)
     && !A.isStunSave(null, SV(), 2000) && !A.isStunSave(W, { flags: { pf2e: { context: { type: "attack-roll" } } } }, 2000),
     "the save Stunning Blows waits for is a Fortitude save, from the monk, against his class DC, by the creature struck, inside the watch; nothing else is");
-  for (const [outcome, beat, shown] of [["failure", "stun", true], ["criticalFailure", "stun", true], ["success", "resist", true], ["criticalSuccess", "resist", true], ["failure", null, false]]) {
-    const heroes = [], waits = [], kb = [];
-    const h = { stunWatch: { ...W, at: Date.now() }, model: { kit: { stun: { label: "Stunning Blows" } } }, root: null, degreeShown: () => shown, monkHero: (b, w) => heroes.push([b, w]), kitStunWait: (on) => waits.push(on) };
+  /* what the chip says is what PF2e would show this viewer: the DC only
+     where it shows DCs, the result only where it shows results, else only
+     that a save was rolled */
+  for (const [outcome, shown, dcs, beat, said] of [
+    ["failure", true, true, "stun", "GLRAIL.kit.monk.stunLine"], ["criticalFailure", true, true, "stun", "GLRAIL.kit.monk.stunLineCrit"],
+    ["failure", true, false, "stun", ""], ["criticalFailure", true, false, "stun", ""],
+    ["success", true, true, "resist", "GLRAIL.kit.monk.stunResisted"], ["criticalSuccess", true, false, "resist", "GLRAIL.kit.monk.stunResisted"],
+    ["failure", false, true, "resist", "GLRAIL.kit.monk.stunRolled"], ["success", false, false, "resist", "GLRAIL.kit.monk.stunRolled"]]) {
+    const heroes = [], waits = [];
+    const h = { stunWatch: { ...W, at: Date.now() }, model: { kit: { stun: { label: "Stunning Blows" } } }, root: null, degreeShown: () => shown, dcShown: () => dcs, monkHero: (b, w) => heroes.push([b, w]), kitStunWait: (on) => waits.push(on) };
     const D0 = globalThis.document; globalThis.document = undefined;
     await A.stunSave(h, SV({ outcome }));
     globalThis.document = D0;
-    ok((heroes[0]?.[0] ?? null) === beat && !h.stunWatch && waits.join() === "false" && (beat !== "stun" || heroes[0][1].crit === (outcome === "criticalFailure")),
-      `a ${outcome} save${shown ? "" : " this viewer may not see"} answers ${beat ?? "nothing"} on the chip, and spends the watch`);
+    const w = heroes[0]?.[1] ?? {}, text = beat === "stun" ? w.line : w.tag;
+    ok(heroes.length === 1 && heroes[0][0] === beat && text === said && !h.stunWatch && waits.join() === "false" && (beat !== "stun" || (w.crit === (outcome === "criticalFailure") && w.word === "GLRAIL.kit.monk.stunLanded")),
+      `a ${outcome} save, ${shown ? (dcs ? "result and DC shown" : "result shown, DC hidden") : "result hidden"}: ${beat} "${said}", and the watch is spent`);
+  }
+  /* in an encounter the wait ends with the Flurry's turn, not after a time */
+  const inFight = await run({ outcomes: ["success", "failure"], ctx: { combat: { id: "c1" }, key: "c1:2:3" } });
+  ok(inFight.watch?.ttl === Infinity && inFight.watch.combat === "c1" && inFight.watch.key === "c1:2:3" && !inFight.watch.timer, "in an encounter the chip waits for the save until the turn ends, with no time limit");
+  {
+    const waits = [], h = { stunWatch: { ...inFight.watch }, kitStunWait: (on) => waits.push(on) };
+    const same = A.stunTurnEnded(h, { id: "c1", round: 2, turn: 3 }), other = A.stunTurnEnded(h, { id: "c9", round: 1, turn: 0 });
+    const stillWaits = !!h.stunWatch, ended = A.stunTurnEnded(h, { id: "c1", round: 2, turn: 4 });
+    const h2 = { stunWatch: { ...inFight.watch }, kitStunWait: () => {} }, h3 = { stunWatch: { ...one.watch }, kitStunWait: () => {} };
+    ok(!same && !other && stillWaits && ended && !h.stunWatch && waits.join() === "false" && A.stunTurnEnded(h2, { id: "c1", round: 2, turn: 3 }, true) && !h2.stunWatch
+      && !A.stunTurnEnded(h3, { id: "c1", round: 9, turn: 9 }) && !!h3.stunWatch,
+      "the wait ends when the turn moves on or the encounter is gone; another encounter, the same turn, or a watch armed outside one leave it");
+    ok(/for \(const h of \["updateCombat", "deleteCombat"\]\) this\.on\(h, \(c\) => \{ if \(this\.stunWatch\) stunTurnEnded\(this, c, h === "deleteCombat"\); \}\);/.test(strip(host)), "the host ends the wait on the combat's own updates");
   }
   ok(/onSave: \(message\) => host\?\.stunSave\(message\)/.test(read("scripts/features/pf2e-rail/index.mjs")) && /stunSave\(message\) \{ if \(this\.stream \|\| !this\.stunWatch\) return;/.test(strip(host)), "the save is heard on the rail whose own Flurry armed the watch, never on the stream login");
   /* the drawer rises once: a redraw of the same drawer stands still */
@@ -863,8 +884,11 @@ await section("the monk's beats: the instrument re-forms on the answer, qi in it
   ok(/Budget\.ladder\(FEATURE_ID, SHED_ORDER\)/.test(hs) && /\.allows\("burst"\)/.test(hs), "the qi asks the rail's ladder before it draws");
   ok(/claimMotion\([^)]*true\)/.test(hs) && /claimMotion\([^)]*false\)/.test(hs), "the qi claims motion while it draws and lets go after");
   ok(/\.use\(\)/.test(hs), "the qi calls use() before it draws");
+  ok(/this\.stopQi\(\);\s*clearTimeout\(this\.timer\); clearTimeout\(this\.stopTimer\);/.test(hs) && /this\.stopTimer = setTimeout\(/.test(hs), "a second beat mid-qi clears the first qi's fallback stop, so it never cuts the new qi short");
+  ok(/const reformed = st \? host\.monkHero\?\.\("stance"[\s\S]*?if \(!reformed\) D\.kitBeat\(host\.root, "stance"\);/.test(a), "when the gauge's slab re-forms, the gauge's short form does not play again under it");
+  ok(/\.gph-kit:is\(\.is-stance, \.is-flurry, \.is-stun\)::after \{ animation: none; \}/.test(css), "the gauge's shared sweep does not run under the monk's beats");
   const frag = hero.slice(hero.indexOf("const FRAG"), hero.indexOf("}`;", hero.indexOf("const FRAG")));
-  for (const u of ["uDpr", "uT", "uMode", "uPow", "uSize", "uDir", "uTone", "uPaper"]) ok(frag.includes(`uniform `) && new RegExp(`uniform \\w+ ${u};`).test(frag) && new RegExp(`u\\.${u}|this\\.u\\.${u}`).test(hs), `the qi's ${u} is declared and written`);
+  for (const u of ["uDpr", "uT", "uMode", "uPow", "uSize", "uDir", "uBox", "uRule", "uTone", "uPaper"]) ok(frag.includes(`uniform `) && new RegExp(`uniform \\w+ ${u};`).test(frag) && new RegExp(`u\\.${u}|this\\.u\\.${u}`).test(hs), `the qi's ${u} is declared and written`);
   ok(/\/ uDpr/.test(frag), "the qi is drawn in device pixels (hairlines stay hairlines)");
   ok(!/\bgame\b|\bcanvas\.(?!width|height|getContext|remove|style|classList)|\bfoundry\b/.test(hs.replace(/["'`][^"'`]*["'`]/g, "")), "monk-hero.mjs reaches no world");
   ok(/has-qi/.test(hs) && /\.gph-kmheroes\.has-qi \.gph-kmhring \{ display: none; \}/.test(hcss), "without the qi (shed, no WebGL) the stun's rupture is the CSS ring");
@@ -876,7 +900,8 @@ await section("the monk's beats: the instrument re-forms on the answer, qi in it
   ok(/await diceSettled\(first\);[\s\S]*?monkHero\?\.\("strike", \{ n: 1/.test(fl) && /await diceSettled\(second\);[\s\S]*?monkHero\?\.\("strike", \{ n: 2/.test(fl), "each strike plays after its own Strike's dice have landed");
   ok(/hit: shownHit\(host, first\)/.test(fl) && /hit: shownHit\(host, second\)/.test(fl), "a strike bursts only where this viewer may see that it hit");
   ok(/shownHit\(host, first\) && shownHit\(host, second\)\)[\s\S]*?monkHero\?\.\("flurry"/.test(fl), "the slots fuse only when both Strikes are shown hits");
-  ok(!/monkHero\?\.\("stun"/.test(fl) && /export async function stunSave[\s\S]*?await diceSettled\(message\);[\s\S]*?if \(!host\.degreeShown\?\.\(message\)\) return true;[\s\S]*?monkHero\?\.\("stun"/.test(a), "the stun beat plays from the save PF2e rolled, once its dice land, and only where this viewer may see its degree; never from the Flurry");
+  ok(!/monkHero\?\.\("stun"/.test(fl) && /export async function stunSave[\s\S]*?await diceSettled\(message\);[\s\S]*?if \(!host\.degreeShown\?\.\(message\)\) \{ host\.monkHero\?\.\("resist", \{ tag: t\("GLRAIL\.kit\.monk\.stunRolled"\) \}\); return true; \}[\s\S]*?host\.dcShown\?\.\(message\)[\s\S]*?monkHero\?\.\("stun"/.test(a), "the stun beat plays from the save PF2e rolled, once its dice land, only where this viewer may see its degree (else only \"Save rolled\"), naming the DC only where PF2e shows it; never from the Flurry");
+  ok(/dcShown\(message\) \{ return !this\.stream && \(seesTruth\(\) \|\| metagame\("dcs"\)/.test(strip(host)), "the host shows the DC under seesTruth or PF2e's own \"show DCs\"");
   ok((a.match(/monkHero\?\.\("stance"/g) ?? []).length === 1 && /function stampStance[\s\S]*?monkHero\?\.\("stance"/.test(a), "the stance beat plays from PF2e's answer to the press, alone");
   ok(!/qi/.test(H.HERO_BEATS.join()), "a qi pip stays small: no beat of its own");
   ok(!/target|condition|stunned/i.test(hs.replace(/e\.target|event\.target/g, "")), "the beats read nothing of a creature");

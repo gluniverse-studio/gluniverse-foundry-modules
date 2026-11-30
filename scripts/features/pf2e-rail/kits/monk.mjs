@@ -49,10 +49,11 @@ export const STANCE_STAGES = Object.freeze(["present", "stamp"]);
 export const FLURRY_STEPS = Object.freeze(["arm", "one", "two"]);
 
 /** How long, in ms, Stunning Blows waits for its save after a Flurry that
- *  threatened it (kits/act.mjs stunThreat): long enough to roll damage and
- *  for the GM to roll the save from the card's note, short enough that a
- *  save rolled for something else much later is not taken for it. Nothing
- *  of the creature is kept past it. */
+ *  threatened it outside an encounter (kits/act.mjs stunThreat): long
+ *  enough to roll damage and for the GM to roll the save from the card's
+ *  note, short enough that a save rolled for something else much later is
+ *  not taken for it. In an encounter the wait ends with the turn instead
+ *  (kits/act.mjs stunTurnEnded). Nothing of the creature is kept past it. */
 export const STUN_WATCH = 3 * 60 * 1000;
 /** Where the Stunning Blows chip stands (`data-stun`): waiting on the save.
  *  None is at rest (armed or not). */
