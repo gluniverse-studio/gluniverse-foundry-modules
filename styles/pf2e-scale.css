@@ -102,15 +102,28 @@
 @keyframes glsc-step { 50% { opacity: 0.2; } }
 
 /* ── the mark on a sheet statistic ────────────────────────────────────────
-   A 2px tone bar on the leading edge, a 9% wash and the rung under the
-   number. PF2e's own text colour is left alone. */
+   The rung is the mark. On a statistic row it lies under the row's number
+   (`is-corner`), in a strip of bottom padding the row is given, so PF2e's
+   own layout keeps its widths and its text colour; on a run of text (a skill
+   pill) it follows the text, and on a resistance or weakness it leads it like
+   a bullet; on a strike button it sits after the label with a tone underline,
+   and carries the button's scale tooltip. */
 .glsc-host { position: relative; }
-.glsc-host:not(button) {
-  background-image: linear-gradient(90deg, var(--glsc-tone) 0 2px, color-mix(in srgb, var(--glsc-tone) 9%, transparent) 2px);
+.glsc-host > .glsc-rung { margin-left: 5px; }
+.glsc-host.is-cornered { padding-bottom: 5px; }
+.glsc-rung.is-corner {
+  position: absolute;
+  right: 4px;
+  bottom: 1px;
+  margin: 0;
 }
-.glsc-host > .glsc-rung { margin-left: 6px; }
-.labeled-field.glsc-host > .glsc-rung,
-.skill-entry.glsc-host > .glsc-rung { margin-left: 4px; }
+.glsc-host > .glsc-rung.is-lead { margin: 0 5px 0 0; }
+/* the over-the-top spike stays inside the 5px a corner rung is given */
+.glsc-rung.is-corner[data-off="over"]::after { height: calc(var(--glsc-h) + 1px); }
+/* a Scale switch left alone in the title bar (no other suite tool to share the menu with) */
+.window-header .glsc-toggle.is-on { color: var(--gl-is-amber); }
+/* a save is a centred column: its rung is centred under the number */
+.subsection.saves li.glsc-host > .glsc-rung.is-corner { right: auto; left: 50%; translate: -50% 0; }
 button.glsc-host { box-shadow: inset 0 -2px 0 var(--glsc-tone); }
 button.glsc-host > .glsc-rung {
   /* the rung is where a strike button's scale tooltip lives */
@@ -119,34 +132,33 @@ button.glsc-host > .glsc-rung {
   margin: -4px 0 -4px 6px;
 }
 
-/* the title-bar switch */
-.window-header .glsc-toggle.is-on { color: var(--gl-is-amber); }
-
-/* ── the read plate: always an ink plate, on any sheet theme ───────────── */
+/* ── the read plate: always an ink plate, on any sheet theme ─────────────
+   A strip under the sheet's name, two or three lines high: the role on a
+   paper slab, the tells one per line (two columns when the sheet is wide
+   enough), the warning flag and the ruler at the end. */
 .glsc-read {
-  margin: 6px 0 4px;
+  margin: 4px 0;
   background: var(--glsc-ink-1);
   color: var(--glsc-text);
   font-family: var(--glsc-font);
   font-size: 12px;
-  line-height: 1.35;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
+  line-height: 1.3;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
 }
-.glsc-read.is-unfinished p { margin: 0; padding: 8px 12px; color: var(--glsc-dim); }
-.glsc-read .glsc-row { display: grid; grid-template-columns: auto 1fr auto; align-items: stretch; }
+.glsc-read.is-unfinished p { margin: 0; padding: 6px 10px; color: var(--glsc-dim); }
+.glsc-read .glsc-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: stretch; }
 .glsc-role {
   display: grid;
   align-content: center;
-  padding: 7px 24px 7px 12px;
+  padding: 4px 18px 4px 10px;
   background: var(--glsc-paper);
   color: var(--glsc-on-slab);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
   animation: glsc-slide var(--gl-d-brisk) var(--gl-ease) both;
 }
 @keyframes glsc-slide { from { transform: translateX(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
 .glsc-role small,
-.glsc-tell small,
-.glsc-rd,
+.glsc-tell dt,
 .glsc-ey,
 .glsc-gm,
 .glsc-c small,
@@ -157,16 +169,28 @@ button.glsc-host > .glsc-rung {
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
-.glsc-role small { opacity: 0.7; }
-.glsc-role b { font-family: var(--gl-display, var(--glsc-font)); font-size: 22px; line-height: 1; text-transform: uppercase; letter-spacing: 0.02em; }
-.glsc-role i { font-style: normal; font-size: 11px; opacity: 0.75; margin-top: 2px; }
-.glsc-tells { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 7px 12px; align-items: center; }
-.glsc-tell { display: grid; gap: 1px; }
-.glsc-tell small { color: var(--glsc-faint); }
-.glsc-tell span { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; white-space: nowrap; }
-.glsc-tell em { font-style: normal; font-family: var(--glsc-num); font-weight: 400; font-size: 12px; color: var(--glsc-dim); }
-.glsc-meta { display: grid; align-content: center; justify-items: end; gap: 4px; padding: 6px 12px; border-left: 1px solid var(--glsc-line); }
-.glsc-rd { color: var(--glsc-dim); white-space: nowrap; }
+.glsc-role small { opacity: 0.7; line-height: 1.1; }
+.glsc-role b { font-family: var(--gl-display, var(--glsc-font)); font-size: 15px; line-height: 1.1; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; }
+.glsc-role i { font-style: normal; font-size: 11px; line-height: 1.1; opacity: 0.75; white-space: nowrap; }
+.glsc-tells {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(184px, 1fr));
+  align-content: center;
+  gap: 1px 14px;
+  margin: 0;
+  padding: 4px 10px;
+  min-width: 0;
+}
+/* PF2e's sheet styles dl, dt, dd and b itself, so every colour and margin here is stated. */
+.glsc-tell { display: grid; grid-template-columns: 6.4em minmax(0, 1fr); align-items: center; gap: 6px; min-width: 0; line-height: 1.3; }
+.glsc-tell dt { margin: 0; color: var(--glsc-faint); font-weight: 400; white-space: nowrap; letter-spacing: 0.04em; }
+.glsc-tell dd { display: flex; flex-wrap: wrap; align-items: center; gap: 0 5px; margin: 0; min-width: 0; white-space: nowrap; color: var(--glsc-text); }
+.glsc-tell b { flex: 0 0 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 600; color: var(--glsc-text); }
+/* a long formula wraps inside its own box; it never pushes the rung into the next column */
+.glsc-tell em { flex: 0 1 auto; white-space: normal; overflow-wrap: anywhere; font-style: normal; font-family: var(--glsc-num); font-size: 11px; line-height: 1.2; color: var(--glsc-dim); }
+.glsc-tell .glsc-rung { flex: none; }
+.glsc-meta { display: grid; align-content: center; justify-items: end; gap: 3px; padding: 5px 10px 5px 8px; border-left: 1px solid var(--glsc-line); }
+.glsc-rd { max-width: 13em; font-size: 11px; line-height: 1.2; text-align: right; color: var(--glsc-dim); }
 
 /* the warning flag */
 .glsc-flag {

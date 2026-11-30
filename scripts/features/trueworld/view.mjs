@@ -993,19 +993,21 @@ export function npcPanelHTML(m, { t }) {
   const convBtns = converted
     ? btn("revertActor", t("GLTW.panel.revertBtn"), { icon: "fa-solid fa-rotate-left", cls: "is-ghost" })
     : btn("convertActor", t("GLTW.panel.convertBtn"), { icon: "fa-solid fa-wand-magic-sparkles", disabled: m.overrideMode === "manual" });
-  const head = `<header class="gltw-panel-head"><span class="gltw-eyebrow">${icon("fa-solid fa-compass")}${e(t("GLTW.panel.title"))}</span>${badge}<span class="gltw-li-meta gltw-n">${e(t("GLTW.encounter.levelShort", { level: m.level ?? 0 }))}</span>${m.isTroop ? tag(t("GLTW.encounter.troopTag"), "info") : ""}</header>
-<div class="gltw-bar gltw-npc-conv">${field(t("GLTW.panel.overrideMode"), mode, "is-inline")}<span class="gltw-grow"></span>${convBtns}</div>`;
-
+  /* One row: the title, where the creature stands, the mode, the Apex switch and the one button.
+     The sheet already prints the level beside the name, so the strip does not repeat it. */
   const canApex = m.canApex ?? (m.type !== "hazard" && !m.isTroop);
-  if (!canApex) {
-    return `<section class="gltw-root gltw-panel gltw-npc-panel" data-actor-id="${e(m.actorId)}" data-tone="${converted ? "green" : "steel"}">${head}</section>`;
-  }
-
   const apex =
     m.apex && typeof m.apex === "object"
       ? { enabled: !!m.apex.enabled, parts: m.apex.parts ?? [], queuedSignature: m.apex.queuedSignature ?? null }
       : { enabled: !!m.apex, parts: m.parts ?? [], queuedSignature: m.queuedSignature ?? null };
-  const toggle = `<label class="gltw-check gltw-apex-toggle"><input type="checkbox" class="gltw-toggle" data-tw-field="apex"${apex.enabled ? " checked" : ""}><span><b>${e(t("GLTW.panel.apexToggle"))}</b></span></label>`;
+  const toggle = canApex
+    ? `<label class="gltw-check gltw-apex-toggle"><input type="checkbox" class="gltw-toggle" data-tw-field="apex"${apex.enabled ? " checked" : ""}><span><b>${e(t("GLTW.panel.apexToggle"))}</b></span></label>`
+    : "";
+  const head = `<div class="gltw-npc-row"><span class="gltw-eyebrow gltw-npc-title">${icon("fa-solid fa-compass")}${e(t("GLTW.panel.title"))}</span>${badge}${m.isTroop ? tag(t("GLTW.encounter.troopTag"), "info") : ""}<label class="gltw-npc-mode" data-tooltip="${e(t("GLTW.panel.overrideMode"))}">${mode}</label>${toggle}<span class="gltw-grow"></span>${convBtns}</div>`;
+
+  if (!canApex) {
+    return `<section class="gltw-root gltw-panel gltw-npc-panel" data-actor-id="${e(m.actorId)}" data-tone="${converted ? "green" : "steel"}">${head}</section>`;
+  }
   const q = apex.queuedSignature;
   const parts = apex.parts ?? [];
   const sig = !apex.enabled
@@ -1036,7 +1038,7 @@ export function npcPanelHTML(m, { t }) {
       : "";
   const partsBlock = `<div class="gltw-subhead"><span>${e(t("GLTW.panel.parts"))}</span><span class="gltw-n">${e(parts.length)}/2</span></div>${parts.length ? `<ul class="gltw-parts">${partRows}</ul>` : empty(t("GLTW.panel.noParts"))}${adder}`;
 
-  return `<section class="gltw-root gltw-panel gltw-npc-panel${apex.enabled ? " is-apex" : ""}" data-actor-id="${e(m.actorId)}" data-tone="${apex.enabled ? "amber" : converted ? "green" : "steel"}">${head}<div class="gltw-apex-block">${toggle}${sig}</div>${apex.enabled ? partsBlock : ""}</section>`;
+  return `<section class="gltw-root gltw-panel gltw-npc-panel${apex.enabled ? " is-apex" : ""}" data-actor-id="${e(m.actorId)}" data-tone="${apex.enabled ? "amber" : converted ? "green" : "steel"}">${head}${apex.enabled ? `<div class="gltw-apex-block">${sig}${partsBlock}</div>` : ""}</section>`;
 }
 
 /* ═══ Combat tracker strip ═══════════════════════════════════════════════════ */

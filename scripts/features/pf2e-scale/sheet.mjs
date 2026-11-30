@@ -12,6 +12,7 @@
  */
 
 import { SUITE_ID } from "../../core/const.mjs";
+import { sheetTool } from "../../core/sheet-tools.mjs";
 import { STAGGER_CAP, SETTINGS } from "./const.mjs";
 import { mayRead, scaleFor, setting } from "./live.mjs";
 import { READ, RUNG, TIP } from "./view.mjs";
@@ -48,20 +49,27 @@ export function unmark(root) {
   root.querySelectorAll(".glsc-read").forEach((x) => x.remove());
   root.querySelectorAll(".glsc-rung").forEach((x) => x.remove());
   root.querySelectorAll(".glsc-host").forEach((x) => {
-    x.classList.remove("glsc", "glsc-host", "gl-is-paper", "is-struck");
+    x.classList.remove("glsc", "glsc-host", "gl-is-paper", "is-struck", "is-cornered");
     for (const k of ["tone", "band", "tooltipHtml", "tooltipClass", "glscN"]) delete x.dataset[k];
   });
 }
 
-/** Put a mark on `host` for judgement `j`. */
-function mark(host, j, tip, { paper, rungOn = host, tipOn = host, size = "", order = 0, strike = false, step = false }) {
+/**
+ * Put a mark on `host` for judgement `j`. A `corner` rung is laid over the
+ * host's bottom-right corner and takes no room: PF2e's statistic rows are sized
+ * to their own label and number, and a rung appended into the row pushed the
+ * number into the next cell. Inline rungs are kept where the host is a run of
+ * text (a skill pill, a resistance) or a button whose rung carries its tooltip.
+ */
+function mark(host, j, tip, { paper, rungOn = host, tipOn = host, size = "", order = 0, strike = false, step = false, corner = false, lead = false }) {
   if (!host || !j) return false;
   host.classList.add("glsc", "glsc-host");
   if (paper) host.classList.add("gl-is-paper");
+  if (corner) host.classList.add("is-cornered");
   host.dataset.tone = j.tone;
   host.dataset.band = j.word;
-  rungOn.insertAdjacentHTML("beforeend", RUNG(j, { size, extra: [paper ? "gl-is-paper" : "", strike ? "is-struck" : ""].filter(Boolean).join(" ") }));
-  const rung = rungOn.lastElementChild;
+  rungOn.insertAdjacentHTML(lead ? "afterbegin" : "beforeend", RUNG(j, { size, extra: [paper ? "gl-is-paper" : "", strike ? "is-struck" : "", corner ? "is-corner" : "", lead ? "is-lead" : ""].filter(Boolean).join(" ") }));
+  const rung = lead ? rungOn.firstElementChild : rungOn.lastElementChild;
   if (strike && rung) rung.style.setProperty("--glsc-i", String(Math.min(order, STAGGER_CAP)));
   if (step && rung) rung.classList.add("is-step");
   const target = tipOn === "rung" ? rung : tipOn;
@@ -118,20 +126,21 @@ async function decorate(app, root, { strike = false } = {}) {
     if (mark(host, j, TIP(j, { t, flatten, ...tipArgs }), { paper, strike, order, step, ...opts })) order++;
   };
 
-  put(find(root, ".armor-class header", "AC"), model.ac, { stat: "ac" });
-  put(find(root, ".subsection.health header", "Hit Points"), model.hp, { stat: "hp" });
-  put(find(root, ".perception.labeled-field", "Perception"), model.perception, { stat: "perception" });
+  const corner = { corner: true, size: "sm" };
+  put(find(root, ".armor-class header", "AC"), model.ac, { stat: "ac" }, corner);
+  put(find(root, ".subsection.health header", "Hit Points"), model.hp, { stat: "hp" }, corner);
+  put(find(root, ".perception.labeled-field", "Perception"), model.perception, { stat: "perception" }, corner);
   for (const [save, j] of Object.entries(model.saves)) {
-    put(find(root, `.subsection.saves [data-statistic="${save}"]`, save)?.closest("li"), j, { stat: save });
+    put(find(root, `.subsection.saves [data-statistic="${save}"]`, save)?.closest("li"), j, { stat: save }, corner);
   }
   for (const [key, j] of Object.entries(model.abilities)) {
-    put(find(root, `.labeled-field[data-attribute="${key}"]`, key), j, { stat: key }, { size: "sm" });
+    put(find(root, `.labeled-field[data-attribute="${key}"]`, key), j, { stat: key }, corner);
   }
   for (const s of model.skills) {
-    put(root.querySelector(`.skill-entry[data-statistic="${CSS.escape(s.slug)}"]`), s.j, { stat: "skill", name: s.label });
+    put(root.querySelector(`.skill-entry[data-statistic="${CSS.escape(s.slug)}"]`), s.j, { stat: "skill", name: s.label }, { size: "sm" });
   }
-  for (const w of model.weaknesses) put(root.querySelector(`li[data-weakness="${CSS.escape(w.type)}"]`), w.j, { stat: "weakness", name: w.label });
-  for (const r of model.resistances) put(root.querySelector(`li[data-resistance="${CSS.escape(r.type)}"]`), r.j, { stat: "resistance", name: r.label });
+  for (const w of model.weaknesses) put(root.querySelector(`li[data-weakness="${CSS.escape(w.type)}"]`), w.j, { stat: "weakness", name: w.label }, { size: "sm", lead: true });
+  for (const r of model.resistances) put(root.querySelector(`li[data-resistance="${CSS.escape(r.type)}"]`), r.j, { stat: "resistance", name: r.label }, { size: "sm", lead: true });
   for (const s of model.strikes) {
     const li = root.querySelector(`li[data-strike][data-item-id="${CSS.escape(s.id)}"]`);
     if (!li) continue;
@@ -144,8 +153,8 @@ async function decorate(app, root, { strike = false } = {}) {
   for (const sp of model.spells) {
     const entry = root.querySelector(`.spellcasting-entry[data-item-id="${CSS.escape(sp.id)}"]`);
     if (!entry) continue;
-    put(entry.querySelector(".spellDC"), sp.dc, { stat: "dc", name: sp.name });
-    put(entry.querySelector(".spellAttack"), sp.attack, { stat: "spellAttack", name: sp.name });
+    put(entry.querySelector(".spellDC"), sp.dc, { stat: "dc", name: sp.name }, corner);
+    put(entry.querySelector(".spellAttack"), sp.attack, { stat: "spellAttack", name: sp.name }, corner);
   }
   app[LAST] = now;
 }
@@ -155,6 +164,7 @@ const openSheets = () => Object.values(ui.windows ?? {}).filter((app) => app?.[M
 /** Re-draw every open NPC sheet (the switch, or a client setting, changed). */
 export function refreshSheets({ strike = false } = {}) {
   for (const app of openSheets()) {
+    syncButton(app);
     const root = rootOf(app, null);
     if (root) decorate(app, root, { strike }).catch(() => {});
   }
@@ -173,7 +183,7 @@ function onRender(app, html) {
   }
 }
 
-/** The title-bar switch shows whether the marks are on. */
+/** A Scale switch left in the title bar (the only suite tool there) shows whether the marks are on. */
 function syncButton(app) {
   const frame = app?.element?.[0] ?? app?.element;
   const btn = frame?.querySelector?.(".window-header .glsc-toggle");
@@ -183,7 +193,6 @@ function syncButton(app) {
 async function toggle() {
   const on = !setting(SETTINGS.sheet, true);
   await game.settings.set(SUITE_ID, SETTINGS.sheet, on);
-  for (const app of openSheets()) syncButton(app);
   refreshSheets({ strike: on });
 }
 
@@ -191,7 +200,11 @@ export function wireSheet() {
   Hooks.on("getActorSheetHeaderButtons", (app, buttons) => {
     /* PF2e's simple NPC sheet is a sibling of NPCSheetPF2e: no marks are drawn there */
     if (!isNpcSheet(app) || !mayRead() || app.constructor?.name === "SimpleNPCSheet") return;
-    buttons.unshift({ class: "glsc-toggle", icon: "fa-solid fa-signal", label: t("GLSC.button") || "Scale", onclick: () => toggle() });
+    /* a switch: the suite's sheet menu draws whether the marks are on */
+    buttons.unshift(sheetTool(
+      { class: "glsc-toggle", icon: "fa-solid fa-signal", label: t("GLSC.button") || "Scale", onclick: () => toggle() },
+      { active: () => !!setting(SETTINGS.sheet, true) },
+    ));
   });
   Hooks.on("renderNPCSheetPF2e", onRender);
 }

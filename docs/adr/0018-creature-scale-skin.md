@@ -35,9 +35,11 @@ is on the party. A weakness of 10 at level 7 is a big number and an opening.
 - **The plates are always ink.** The read plate and the tooltip are ink on any sheet
   theme (ADR 0010's precedent). The role sits on a paper slab cut at the wedge; the
   warning count is an amber slab.
-- **On the hosts.** On the sheet a mark is a 2px tone bar on the leading edge, a 9%
-  `color-mix()` wash and the rung, on PF2e's own element; PF2e's text colour is not
-  touched. On the HUD the rung is the shared `.glsc-rung` placed by `pf2e-rail.css`;
+- **On the hosts.** On the sheet a mark is the rung alone, on PF2e's own element: under
+  the number on a statistic row, after the text on a skill pill, before it on a resistance or
+  weakness, and over a 2px tone underline on a strike button. PF2e's text colour and widths
+  are not touched (amended 2026-11-30: the leading tone bar and wash were dropped; the bar
+  collided with text that starts at the element's edge and the rung already carries the tone). On the HUD the rung is the shared `.glsc-rung` placed by `pf2e-rail.css`;
   everything else there is `--gph-*`. In the Creaturedex the plate is this skin, beside
   the dex's own.
 - **Motion** is small and decisive, every duration a `--gl-d-*` token: the lit segments

@@ -101,7 +101,7 @@
   "GLSC.reading.vanilla": "Vanilla",
   "GLSC.reading.flat": "Flat",
   "GLSC.reading.trueworld": "Trueworld",
-  "GLSC.read.as": "Read as {reading} · Level {n}",
+  "GLSC.read.as": "{reading} · Level {n}",
   "GLSC.read.elite": "{reading} · Elite: read as level {n}",
   "GLSC.read.weak": "{reading} · Weak: read as level {n}",
   "GLSC.read.clamped": "{reading} · read as level {n}",

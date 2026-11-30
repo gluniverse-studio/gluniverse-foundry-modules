@@ -1,6 +1,7 @@
 import { createTimeline, stagger, cubicBezier, createMotionOwner, motionDuration } from "../../core/motion.mjs";
 import { onSocket, emitSocket } from "../../core/socket.mjs";
 import { onThemeChange, scaledMs } from "../../core/theme.mjs";
+import { sheetTool } from "../../core/sheet-tools.mjs";
 import { faceLocator } from "../../core/face-frame.mjs";
 import { CARD_BOX, STRIP_BLEED, CONDITION_CHIP_MAX, cardKind, eyeFrames, hpReading, medallion, medallionKind, stripBoxes } from "./cutline.mjs";
 import { Budget, supersampleFloor } from "../../core/budget.mjs";
@@ -5479,7 +5480,7 @@ function addPortraitHeaderButton(app, buttons) {
   if (!canConfigurePortrait(actor)) return;
   if (buttons.some(button => button.class === "gluni-portrait-frame")) return;
 
-  buttons.unshift({
+  buttons.unshift(sheetTool({
     label: localize("GLUNI.PortraitConfig.Button"),
     class: "gluni-portrait-frame",
     icon: "fa-solid fa-crop-simple",
@@ -5487,7 +5488,7 @@ function addPortraitHeaderButton(app, buttons) {
       event?.preventDefault?.();
       openPortraitConfigDialog(actor);
     }
-  });
+  }));
 }
 
 function addPortraitHeaderControl(app, controls) {
@@ -5514,7 +5515,8 @@ function injectPortraitTitlebarButton(app, html) {
   const element = getHTMLElement(html) ?? getHTMLElement(app.element) ?? app.element;
   const wrapper = element?.closest?.(".app, .application, .window-app") ?? element;
   const header = app.window?.header ?? wrapper?.querySelector?.(".window-header");
-  if (!header || header.querySelector("[data-gluni-portrait-frame], .gluni-portrait-frame")) return;
+  // The suite's sheet menu (core/sheet-tools.mjs) already holds this button when it is drawn.
+  if (!header || header.querySelector("[data-gluni-portrait-frame], .gluni-portrait-frame, .gl-sheet-tools")) return;
 
   const button = document.createElement("a");
   button.className = "header-button gluni-portrait-frame";
