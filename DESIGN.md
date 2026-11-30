@@ -207,7 +207,7 @@ Flat by default. Depth comes from stepping the ink ramp (window on `ink-1`, plat
 - **Float** (`0 24px 64px var(--gl-is-shade)`): a surface floating over the canvas.
 
 ### Named Rules
-**The No Glow Rule.** Nothing glows at rest. Zero-offset coloured shadows, radial halos and bloom belong to Etched Glass and to the cinematic beats, not to panels.
+**The No Glow Rule.** Nothing glows at rest. Zero-offset coloured shadows, radial halos and bloom belong to Etched Glass and to the cinematic beats, not to panels. The one exception is the Tension Clock's heat, where the glow is the clock's message: a black body lit by each seated die, calm at rest and loud only at a pour, at five dice and when full (docs/adr/0023-tension-heat-light.md).
 
 ## Shapes
 

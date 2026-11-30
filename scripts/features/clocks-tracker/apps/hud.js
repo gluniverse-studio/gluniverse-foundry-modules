@@ -35,6 +35,7 @@ import { WeatherEngine } from "../weather/engine.js";
 import { WeatherEffect } from "../weather/effects.js";
 import { Tension, seesTruth, isStreamUser } from "../tension/controller.mjs";
 import { dialSvg, dialClasses, dieGlyph, lightMark, socketPoint, litStretches, pourSvg, GEO, GEO_DISC } from "../tension/dial.mjs";
+import { HeatLayer } from "../tension/heat-host.mjs";
 import { emptyState, viewFor, viewWithSeated, watchOf } from "../tension/model.mjs";
 import { rendererDrawsDice, setFallbackRenderer } from "../tension/renderer.mjs";
 import { TN_LAYERS, TN_TIMING } from "../tension/const.mjs";
@@ -202,6 +203,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     setFallbackRenderer(null);
     this._dice?.destroy(); this._dice = null;
     this._overlay?.destroy(); this._overlay = null;
+    this._heat?.destroy(); this._heat = null;
     this._fx = { ...FX_REST };
     this._topMut?.disconnect(); this._topMut = null;
     this._topSize?.disconnect(); this._topSize = null;
@@ -367,13 +369,38 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!host) return;
     const fx = this._fx;
     host.className = `gltn-dialbox ${dialClasses(view)}${Tension.running ? "" : " is-plain"}${this.collapsed ? " is-disc" : ""}${fx.strike ? " is-strike" : ""}${fx.flash ? " is-flash" : ""}`;
+    const heat = this._heatLayer();
     const svg = dialSvg(view, {
       lights: LIGHTS, drawsDice: rendererDrawsDice() || !Tension.running, id: "gltnhud",
-      geo: this._geo(), hit: fx.hit, drained: fx.drained, pour: fx.pour ?? [], drain: !!fx.drain
+      geo: this._geo(), hit: fx.hit, drained: fx.drained, pour: fx.pour ?? [], drain: !!fx.drain,
+      heat: heat ? "gl" : "svg"
     });
-    if (svg === this._dialSig) return;
-    this._dialSig = svg;
-    host.innerHTML = svg;
+    if (svg !== this._dialSig) {
+      this._dialSig = svg;
+      host.innerHTML = svg;
+    }
+    heat?.mount(host.querySelector("[data-heatslot]"), host, view, this._geo(), { pour: fx.pour ?? [] });
+  }
+
+  /**
+   * The heat's live layer (tension/heat-host.mjs), while the clock runs and a
+   * WebGL2 context can be had; null otherwise, and the dial draws its SVG plate.
+   * A layer that fails (no context, a program that will not compile) is
+   * dropped for the session and the dial repaints without it.
+   */
+  _heatLayer() {
+    if (!Tension.running || this._heatFailed) return null;
+    if (!this._heat) {
+      this._heat = HeatLayer.create();
+      if (!this._heat) { this._heatFailed = true; return null; }
+      this._heat.onFail = () => {
+        this._heatFailed = true;
+        this._heat?.destroy(); this._heat = null;
+        this._dialSig = null;
+        if (this.rendered) this.update();
+      };
+    }
+    return this._heat;
   }
 
   /** The dial's geometry: the bar's dial, or the disc the HUD collapses to. */
@@ -405,6 +432,11 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (delay > 0) await wait(delay);
     const view = this.rendered ? this._view() : null;
     if (!view || this._off() || !litStretches(view).includes(k)) return done(null);
+    if (this._heat?.live) {
+      // the live layer pours it in itself, out of the Socket, with a molten front
+      await this._heat.pour(k, motionDuration(TN_TIMING.pour, this.element), cssVar("--gl-ease-inout", "ease-in-out", this.element));
+      return done(null);
+    }
     const layer = this._pourLayer(view, [k]);
     if (!layer) return done(null);
     // in-out: the heat gathers at the Socket, runs, and settles into the ends of the stretch
@@ -424,6 +456,15 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const view = this.rendered && !this._off() ? this._view() : null;
     const ks = view ? litStretches(view) : [];
     if (!ks.length) return;
+    if (this._heat?.live) {
+      const order = [...ks].sort((a, b) => b - a);
+      this._fx.drain = true;
+      this.update();
+      await this._heat.drain(ks, motionDuration(TN_TIMING.drain, this.element),
+        (k) => motionDuration(TN_TIMING.drainStagger, this.element) * order.indexOf(k), cssVar("--gl-ease-inout", "ease-in-out", this.element));
+      this._fx.drain = false;
+      return;
+    }
     const layer = this._pourLayer(view, ks);
     if (!layer) return;
     this._fx.drain = true;
@@ -603,6 +644,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
         const ease = cssVar("--gl-ease", "ease-out", host), inout = cssVar("--gl-ease-inout", "ease-in-out", host);
         await hud._dice?.veil(true, dur(TN_TIMING.faceDice), inout);
         const old = host.querySelector(":scope > svg")?.cloneNode(true);
+        hud._heat?.copyInto(old);
         p.swap();
         const now = host.querySelector(":scope > svg");
         if (!now) return;

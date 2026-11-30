@@ -386,7 +386,7 @@ const types = (events) => events.map((e) => e.type);
   const dial = read("scripts/features/clocks-tracker/tension/dial.mjs");
   const classes = [...dial.matchAll(/class="([^"$]+)"/g)].flatMap((m) => m[1].split(/\s+/)).filter(Boolean);
   check(classes.every((c) => c.startsWith("gltn-") || /^(is|l|n|face)-|^n\d$/.test(c)), "every class the dial draws is gltn- (or a state modifier)");
-  for (const f of ["model.mjs", "dial.mjs", "const.mjs", "renderer.mjs"]) {
+  for (const f of ["model.mjs", "dial.mjs", "const.mjs", "renderer.mjs", "heat.mjs"]) {
     const s = strip(read(`scripts/features/clocks-tracker/tension/${f}`));
     check(!/\bgame\.|\bcanvas\.|\bfoundry\.|\bui\.|\bdocument\.|\bwindow\./.test(s), `tension/${f} reaches the world or the DOM`);
   }
@@ -470,6 +470,104 @@ const types = (events) => events.map((e) => e.type);
   const tpl = read("templates/clocks-tracker/hud.hbs");
   check(/\{\{#if truth\}\}[\s\S]*data-action="timePasses"/.test(tpl), "the GM's calls are drawn only for the truth");
   check(!/data-gmclock[\s\S]*\{\{else\}\}[\s\S]*data-gmclock/.test(tpl) && /\{\{#if truth\}\}\s*<div class="gmread"/.test(tpl), "the exact time is drawn only for the truth");
+}
+
+/* ---------------------------- the heat is light --------------------------- */
+// docs/adr/0023-tension-heat-light.md. Everything here fails silently: a uniform the host never
+// writes holds the driver's 0 (a black plate, or a plate that never pours); a stretch the dial
+// leaves clear with no layer under it is a hole; a layer seated over the Sockets buries the dice;
+// a rate on uPhase that is not a whole number of turns steps once a loop.
+{
+  const HT = await import(new URL("scripts/features/clocks-tracker/tension/heat.mjs", ROOT));
+  const host = strip(read("scripts/features/clocks-tracker/tension/heat-host.mjs"));
+  const frag = HT.HEAT_FRAG;
+  const declared = [...frag.matchAll(/^uniform\s+\w+\s+(\w+)/gm)].map((m) => m[1]);
+  check(eq([...declared].sort(), [...HT.HEAT_UNIFORMS].sort()), `the heat's uniform list is exactly what its shader declares (declared ${declared}, listed ${HT.HEAT_UNIFORMS})`);
+  for (const u of HT.HEAT_UNIFORMS) check(new RegExp(`gl\\.uniform\\w+\\(loc\\.${u}\\b`).test(host), `the heat layer never writes ${u}: it holds the driver's value`);
+  const body = frag.replace(/^uniform.*$/gm, "");
+  for (const u of declared) check(new RegExp(`\\b${u}\\b`).test(body), `the heat's shader declares ${u} and never reads it`);
+  // whole turns: every rate on uPhase is a whole-number literal or a count built with floor(); the flow's
+  // rate is its caller's, so every call of flowAt hands it a whole-number literal
+  const flowTurns = [...frag.matchAll(/flowAt\((?:[^(),]|\([^()]*\))*,\s*([^,]+),/g)].map((m) => m[1].trim()).filter((t) => t !== "float k");
+  for (const m of frag.matchAll(/uPhase((?:\s*\*\s*[\w.]+)+)/g)) {
+    const terms = m[1].split("*").map((x) => x.trim()).filter(Boolean);
+    const whole = terms.every((x) => /^\d+\.0$/.test(x) || new RegExp(`float ${x} = [^;]*floor\\(`).test(frag) || (x === "k" && flowTurns.length > 0 && flowTurns.every((t) => /^\d+\.0$/.test(t))));
+    check(whole, `uPhase * ${m[1]} is not a whole number of turns: the heat steps once every ${HT.HEAT_LOOP} s`);
+  }
+  check(HT.SHED_ORDER.every((n) => new RegExp(`allows\\("${n}"\\)`).test(host)), "every rung of the heat's SHED_ORDER is read by its host");
+  check(/Budget\.ladder\(LADDER_ID, SHED_ORDER\)/.test(host) && /Surfaces\.register\(/.test(host), "the heat sheds on the one frame clock and is a registered surface");
+  check(/SharedFx\.renderer\(\)\.drawProgram\(/.test(host) && !/getContext\(\s*["'`]webgl/.test(host), "the heat draws on the time HUD's one shared context, never a context of its own");
+  check(/HEAT_LOOP/.test(host) && /this\._t % HEAT_LOOP/.test(host), "the heat's time reaches the shader as a phase of its loop");
+  check(/!this\.level\.still/.test(host) && HT.heatLevel({ heat: 3, locked: true }).still === true, "a clock locked by combat keeps its heat and holds it still");
+  // what each stretch shows
+  const v = { face: "hourly", n: 3, heat: 3, segments: [0, 1, 2, 3, 4, 5].map((k) => ({ k, state: k < 3 ? "passed" : k === 3 ? "current" : "future", sixth: k === 5 })),
+    sockets: [0, 1, 2, 3, 4, 5].map((k) => ({ k, state: k < 3 ? "seated" : k === 3 ? "next" : "empty", face: k < 3 ? 4 : null, sixth: k === 5 })), marks: [] };
+  check(eq(HT.heatTargets(v), [1, 1, 1, 0, 0, 0]) && eq(HT.heatTargets(v, { pour: [2] }), [1, 1, 0, 0, 0, 0]), "a lit stretch is lit; one held for its pour starts dark for the pour to raise");
+  check(eq(HT.heatOwned(v, { pour: [2] }), [1, 1, 1, 0, 0, 0]), "the layer owns every lit stretch and the one held for its pour");
+  check(HT.heatLevel({ heat: 5 }).throb === 1 && HT.heatLevel({ heat: 4 }).throb === 0 && HT.heatLevel({ heat: 6 }).heat === 1, "the heat throbs one step from the Clearing, and is whole when full");
+  const ease = HT.easingFn("cubic-bezier(0.4, 0, 0.2, 1)");
+  check(ease(0) === 0 && ease(1) === 1 && ease(0.5) > 0.5 && HT.easingFn("linear")(0.3) === 0.3, "the pour's easing is the suite's curve");
+  // the dial's two heats
+  for (const face of ["hourly", "daily"]) {
+    const fv = { ...v, face };
+    const lit = D.litStretches(fv);
+    const svg = D.dialSvg(fv, { heat: "svg" }), gl = D.dialSvg(fv, { heat: "gl" });
+    check((svg.match(/class="gltn-heat"/g) ?? []).length === lit.length && !/data-heatslot/.test(svg), `${face}: the SVG heat draws one plate per lit stretch, and no slot`);
+    check((D.dialSvg(fv, { heat: "svg", pour: [lit[0]] }).match(/class="gltn-heat"/g) ?? []).length === lit.length - 1 && !/class="gltn-heat"/.test(D.dialSvg(fv, { heat: "svg", drain: true })),
+      `${face}: a stretch pouring or draining has no plate: the pour carries it`);
+    check(!/class="gltn-heat"/.test(gl) && /class="gltn-svg is-glheat"/.test(gl), `${face}: the live heat's dial draws no plate of its own and says so`);
+    const at = (re) => gl.search(re);
+    check(at(/data-heatslot/) > at(/class="gltn-wash"/) && at(/data-heatslot/) < at(/class="gltn-tick"/) && at(/data-heatslot/) < at(/data-socket=/) && at(/data-heatslot/) < at(/data-seg=/),
+      `${face}: the live heat is seated over the ground and under the ticks, the segments and the Sockets`);
+    check(/<stop offset="[\d.]+" class="gltn-hs-white"\/>/.test(svg) && /class="gltn-hs-ember"/.test(D.pourSvg(fv, [lit[0]])), `${face}: the plate and its pour share the light's ramp`);
+  }
+  check(/class="gltn-heat-halo"/.test(D.dialSvg(v, { heat: "svg" })) && !/gltn-heat-halo/.test(D.dialSvg({ ...v, face: "daily" }, { heat: "svg" })), "on the Hourly face a seated die lights the ground round its Socket");
+  const tcss = strip(read("styles/clocks-tracker-tension.css"));
+  check(/\.gltn-svg\.is-glheat \.gltn-seg:is\(\.is-passed, \.is-full\) \.gltn-body \{ fill: none; \}/.test(tcss) && /\.gltn-svg\.is-glheat \.gltn-rimheat \{ fill: none; \}/.test(tcss),
+    "under the live heat the dial leaves its lit stretches clear");
+  // the black body's stops follow the rung's typed heat colours, so the SVG plate glides as the live one does
+  for (const s of ["white", "hot", "tone", "ember", "far"]) check(new RegExp(`stop\\.gltn-hs-${s} \\{ stop-color:[^}]*--gltn-heat`).test(tcss), `the plate's ${s} stop follows the heat's colours`);
+  for (const p of ["--gltn-heat", "--gltn-heat-hot", "--gltn-heat-white"]) {
+    check(new RegExp(`@property ${p} \\{ syntax: "<color>"`).test(tcss) && new RegExp(`transition:[^}]*${p} var\\(--gl-d-glide\\)`).test(tcss), `${p} is a typed colour that glides with the rung`);
+    check(new RegExp(`getPropertyValue\\("${p}"\\)`).test(host), `the live heat reads ${p} off the dial box`);
+    for (let n = 1; n <= 6; n++) check(new RegExp(`\\.gltn-dialbox\\.n${n} \\{[^}]*${p}:`).test(tcss), `rung n${n} states ${p}`);
+  }
+  // the ramp is one statement: the shader's stops and the SVG gradient's are HEAT_RAMP's
+  check(Object.values(D.HEAT_RAMP).every((v, i, a) => i === 0 || v > a[i - 1]) && D.HEAT_RAMP.far === 1, "the heat's ramp runs outward, white to far");
+  for (const v of Object.values(D.HEAT_RAMP).slice(0, -1)) check(frag.includes(`seg(${v}, `) || frag.includes(`, ${v}, t)`), `the shader's ramp carries HEAT_RAMP's ${v}`);
+  // the sweep and the machining: both faces' plates are swept in the SVG, the heat's band only on the Hourly face
+  check(HT.heatRing(D.GEO, "hourly").slant === D.GEO.slant && HT.heatRing(D.GEO, "daily").slant === 0 && D.GEO.slant > 0 && D.GEO_DISC.slant === D.GEO.slant, "the live heat is told the Hourly plates' sweep, and none for the Daily rim");
+  check((frag.match(/gv = max\(gv, grooveAt\(/g) ?? []).length === D.HEAT_GROOVES.length, "the shader cuts every groove the dial lists");
+  check(D.HEAT_GROOVES.every((g) => g.a1 - g.a0 < 54) && new Set(D.HEAT_GROOVES.map((g) => g.a1 - g.a0)).size === D.HEAT_GROOVES.length, "no groove runs a plate's whole width, and no two the same length: six plates never close a ring");
+  // calm at rest: the stir is none below five dice, and a pour settles back to the level's own
+  check(HT.heatLevel({ heat: 3 }).stir === 0 && HT.heatLevel({ heat: 4 }).stir === 0 && HT.heatLevel({ heat: 5 }).stir > 0 && HT.heatLevel({ heat: 6 }).stir > HT.heatLevel({ heat: 5 }).stir, "a clock of one to four dice rests unstirred; five simmers, full burns");
+  { const L = HT.heatLevel({ heat: 3 });
+    check(HT.heatStir(L) === 0 && HT.heatStir(L, { pouring: true }) === 1 && HT.heatStir(L, { since: 0 }) === 1 && HT.heatStir(L, { since: HT.HEAT_STIR.settle }) === 0
+      && HT.heatStir(L, { since: HT.HEAT_STIR.settle / 2 }) < 0.5, "a pour stirs the clock whole and it settles back to rest"); }
+  check(/fil = smoothstep\([\d.]+, [\d.]+, fil\) \* stir;/.test(frag) && /liveS = [^;]*smoothstep\([\d.]+, [\d.]+, stir\);/.test(frag) && /lifeS = liveS \*/.test(frag), "filaments and embers show only with the stir: a resting clock has neither");
+  // the stir is each plate's own: the shader reads it per stretch, and the host raises it only on the stretch a pour runs on
+  check(/uniform float uStir\[6\]/.test(frag) && /stir = stirOf\(k\)/.test(frag) && !/uStir(?!\[)/.test(frag.replace(/^uniform.*$/gm, "").replace(/\/\/.*$/gm, "")), "the stir is read per stretch, never as one number for the clock");
+  check(/pouring: this\.anims\.has\(k\)/.test(host) && /this\._landed\[k\] = t/.test(host), "a pour stirs the stretch it runs on, and that stretch settles from its own landing");
+  // the far end stays the far end: the ramp is bent by an exponent (1 stays 1), never scaled
+  check(/float t = pow\(clamp\(\(dC - uNear\) \/ uReach, 0\.0, 1\.0\), /.test(frag) && HT.HEAT_BURN.hot > HT.HEAT_BURN.cool, "a fuller clock burns further out by bending the ramp, so the hub end is near black at every rung");
+  // an ember holds on an ordinary display: its core is floored in device px
+  check(new RegExp(`rc = max\\(${HT.HEAT_EMBER.core}, ${HT.HEAT_EMBER.px} \\* u\\)`).test(frag) && HT.HEAT_EMBER.px >= 1, "an ember's core never goes under a device pixel");
+  // the Daily face's lines are lit only where the heat is, and its ticks are cut for their ground
+  { const dv = { ...v, face: "daily" };
+    for (const mode of ["svg", "gl"]) {
+      const s = D.dialSvg(dv, { heat: mode }), n = D.litStretches(dv).length;
+      check((s.match(/class="gltn-lip-heat"/g) ?? []).length === n && (s.match(/class="gltn-edge-heat"/g) ?? []).length === n, `daily (${mode}): each lit stretch lights its own lip and its own arc of the edge`);
+      check((s.match(/class="gltn-tick is-onhot"/g) ?? []).length === 1 && (s.match(/class="gltn-tick is-onheat"/g) ?? []).length === 1, `daily (${mode}): the ticks over lit plates are cut for their ground`);
+    }
+    check(!/gltn-lip-heat|gltn-edge-heat|is-onhot/.test(D.dialSvg(v, { heat: "gl" })) && !/gltn-lip-heat/.test(D.dialSvg(dv, { heat: "gl", drain: true })), "the Hourly face and a draining Daily face light no line");
+    check(/\.face-daily \.gltn-edge \{ stroke:[^}]*--gltn-heat-deep/.test(tcss) && !/face-daily:is\([^)]*\) \.gltn-tick/.test(tcss), "the Daily edge is dark under its lit arcs, and no rule darkens every tick at once"); }
+  // the chrome and the plate are one colour from three dice up
+  for (let n = 3; n <= 6; n++) check(new RegExp(`\\.gltn-dialbox\\.n${n} \\{ --gltn-heat: var\\(--gltn-tone\\);`).test(tcss), `rung n${n}: the plate's body is the rung's tone`);
+  check(Number.isInteger(HT.HEAT_FLOW.drift[0]) && HT.HEAT_FLOW.drift[0] <= 2 && HT.HEAT_FLOW.drift[2] <= 0.2 && HT.HEAT_FLOW.drift[2] < HT.HEAT_FLOW.run[2] / 2, "the resting drift is two turns a loop at most and moves the ramp a fifth at most, well under the stirred run");
+  const hudSrc = strip(read("scripts/features/clocks-tracker/apps/hud.js"));
+  check(/heat: heat \? "gl" : "svg"/.test(hudSrc) && /heat\?\.mount\(host\.querySelector\("\[data-heatslot\]"\)/.test(hudSrc), "the HUD seats the live heat on every paint, and falls back to the SVG plate");
+  check(/hud\._heat\?\.copyInto\(old\)/.test(hudSrc), "the Active Clock's old face turns out with its heat");
+  check(/this\._heat\?\.live[\s\S]{0,200}this\._heat\.pour\(/.test(hudSrc) && /this\._heat\?\.live[\s\S]{0,400}this\._heat\.drain\(/.test(hudSrc), "the live heat pours and drains itself");
 }
 
 /* ------------------- the dial's two shapes and its 2D die ------------------- */

@@ -152,17 +152,42 @@ Picked from the drafts (shape A+): the bar keeps the date, the Watch, the weathe
 the GM's controls, with the round clock, about 180 px, as its centrepiece. Collapsed,
 the HUD is the clock alone as a disc, dice still seated. The HUD warms as it fills and
 the sixth segment is ominous; players never read a number. On the Daily face the heat
-rides the rim: the stretch behind each seated die is a slab of the heat tone with its
-Socket cut into it, so each segment keeps showing its Watch's Light while the clock
-filling reads round the edge as surely as the Hourly face's slabs read round the middle.
+rides the rim: the stretch behind each seated die is lit, with its Socket cut into it, so
+each segment keeps showing its Watch's Light while the clock filling reads round the edge
+as surely as the Hourly face's lit segments read round the middle.
+
+**The heat is light** (ADR 0023). A seated die lights its own stretch as a black body: white
+only at the lip by its Socket, a hot step, the saturated body, cooling to near black at the far
+end (`HEAT_RAMP`; the colours are the rung's `--gltn-heat`, `--gltn-heat-hot` and
+`--gltn-heat-white`). Every plate is swept (`GEO.slant`); a lit Hourly plate carries three
+machined grooves (`HEAT_GROOVES`, staggered so six plates never close a ring, fading with the
+heat), the cut's 25° grain, a white lip on its Socket edge and a shade on the hub side, and
+the die lights the ground round its Socket. On the Daily face the lit rim falls off toward each
+plate's ends, and a lit Watch's lip and its arc of the edge are lit the same way (the ticks are
+cut for their ground: dark behind the die, pale beside it). A fuller clock burns further out
+by bending the ramp (`HEAT_BURN`), so the hub end stays near black. From three dice up the
+plate's body is the rung's `--gltn-tone`. At rest the heat only drifts; the loud motion is the
+stir (`HEAT_STIR`), one value a stretch: a pour or a drain stirs its own plate and it settles,
+one step from the Clearing every plate simmers and throbs, a heartbeat, and full, the whole
+dial burns, with embers (`HEAT_EMBER`, floored in device px). It is the one thing in the suite allowed to glow at rest, because the glow is the
+clock's message. The shader is `tension/heat.mjs` (pure); `tension/heat-host.mjs` draws it
+on the weather's shared WebGL2 context (`SharedFx`, so the HUD opens no new context) into a
+2D canvas the dial seats in a `<foreignObject>` over its ground and under its ticks, segments,
+Sockets and hand (`dialSvg` `heat: "gl"`, which leaves the lit stretches clear). It flows at
+30 fps while ambient motion is allowed, holds still while combat locks the clock, and sheds
+through `clocks-tension-heat` (full rate, flow, resolution). Without WebGL the dial draws the
+same plate itself, held still (`heat: "svg"`, the same ramp from `HEAT_RAMP`, `HEAT_REACH` and
+`heatNear` in `dial.mjs`).
+
 **The heat pours.** The heat tone is a typed colour (`@property --gltn-tone`), so a rung glides
 into the next and the whole dial warms as one. When a die strikes its Socket, its stretch is
 held unlit (`dialSvg` `pour`) and, once the hitstop lets go, the heat floods it out of the
 Socket to both ends (`pourSvg`, a layer over the dial clipped to the very sector the dial
-draws, so it lands exactly on the slab that replaces it). A Clearing, or a clock let go, runs
-it the other way: every lit stretch drains back into its Socket, the sixth first, before the
-clock empties and the tone cools to grey. Web Animations on stroke offsets only: no context,
-no frame loop, nothing to shed. Hex Flower weather, its
+draws, so it lands exactly on the plate that replaces it; the arcs carry the plate's own
+gradient). A Clearing, or a clock let go, runs it the other way: every lit stretch drains back
+into its Socket, the sixth first, before the clock empties and the tone cools to grey. Under
+the live heat the layer runs both itself, as a tween of each stretch's fill with a white-hot
+front leading it; in the SVG path they are Web Animations on stroke offsets. Hex Flower weather, its
 shader looks and the weather window stay, moved and restyled into the new HUD.
 Delving's strip, atmosphere and turn card are gone (ADR 0017).
 
@@ -303,6 +328,8 @@ engine; settings `tension.`, i18n `GLTN.*`, CSS `gltn-`):
   `tension.hostility` (normal), `tension.table.<severity>` (RollTable UUIDs).
 - `controller.mjs`: the truth on the active GM's client (every `updateWorldTime`, the calls,
   the rolls, the chat line) and the playback on every client.
+- `heat.mjs`: the heat's shader, its uniforms and what each stretch shows (pure);
+  `heat-host.mjs`: the live layer in the HUD (ADR 0023).
 - `dial.mjs`: the dial's SVG from a view model, in both geometries, and `dialLayout`, the
   hand-over to the 3D dice; `renderer.mjs`: the renderer slot.
 - `dice/`: the 3D Tension Dice (`index.mjs` the stage and its moves, `faces.mjs` the marks,
