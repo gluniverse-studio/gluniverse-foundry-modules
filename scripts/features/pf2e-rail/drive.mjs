@@ -747,6 +747,27 @@ export function markStage(root, stage) {
   return true;
 }
 
+/** Where the quarry card unfolds from and folds back into: the slot's eye
+ *  window, as the card's own transform (its origin is its band's top-left),
+ *  written on the hero as `--gph-qx/--gph-qy` and `--gph-qsx/--gph-qsy`.
+ *  Measured from layout boxes (offsets, and the window's own unscaled
+ *  rect), never from the card's animated one. Returns the two points the
+ *  wisp runs between (the band's centre, the window's), CSS px from the
+ *  root's top-left, or null where there is no card. It measures, it
+ *  decides nothing. */
+export function foldQuarryCard(root, hero, slot) {
+  const card = hero?.querySelector(".gph-kqcard"), band = card?.querySelector(".gph-kqc-band"), win = slot?.querySelector(".gph-kret");
+  if (!card || !band || !win) return null;
+  const z = zoomOf(root), rr = root.getBoundingClientRect(), hr = hero.getBoundingClientRect(), wr = win.getBoundingClientRect();
+  const cx = card.offsetLeft, cy = card.offsetTop, bw = band.offsetWidth || 1, bh = band.offsetHeight || 1;
+  const wx = (wr.left - hr.left) / z, wy = (wr.top - hr.top) / z, ww = wr.width / z, wh = wr.height / z;
+  const set = (k, v) => hero.style.setProperty(k, v);
+  set("--gph-qx", `${(wx - cx).toFixed(1)}px`); set("--gph-qy", `${(wy - cy).toFixed(1)}px`);
+  set("--gph-qsx", (ww / bw).toFixed(4)); set("--gph-qsy", (wh / bh).toFixed(4));
+  const hx = (hr.left - rr.left) / z, hy = (hr.top - rr.top) / z;
+  return { from: { x: hx + cx + bw / 2, y: hy + cy + bh / 2 }, to: { x: hx + wx + ww / 2, y: hy + wy + wh / 2 } };
+}
+
 /* ── class kits: the monk's instrument (DRAFT; kits/monk.mjs) ──────── */
 
 /** Put Flurry's slots, on the gauge and in the drawer, in a step
@@ -1010,24 +1031,27 @@ export function kitBeat(root, beat, { wait = 0 } = {}) {
      presenting the target (the press's, kits/act.mjs) commits it there,
      after `wait`, what is left of the presenting; any other (the sheet, a
      macro, another client) plays the same commit at once */
-  /* the press's mark is first the hero beat above the gauge (HERO), which
-     collapses into the slot as the slot's own commit starts */
+  /* the press's mark is first the hero beat above the gauge (HERO): the
+     slot's eye window unfolds into the quarry card and folds back into it,
+     and the slot's own commit starts as the fold does */
   if (beat === "mark" && bar) {
     const slot = slotOf(root), long = slot?.dataset.stage === "present";
     const hero = long ? root.querySelector(".gph-kqhero") : null;
     const heroMs = hero ? token(root, HERO.length, HERO.fallback) : 0;
     const heroWait = long ? Math.max(0, Math.round(wait)) : 0;
-    const slotWait = heroWait + Math.round(heroMs * HERO.collapse);
+    const slotWait = heroWait + Math.round(heroMs * HERO.fold);
     if (long) slot.dataset.stage = "pin";
+    let scent = null;
     if (hero) {
-      for (const k of ["slash", "stamp", "collapse"]) hero.style.setProperty(`--gph-h${k}`, String(HERO[k]));
+      for (const k of ["open", "lock", "fold"]) hero.style.setProperty(`--gph-h${k}`, String(HERO[k]));
       hero.style.setProperty("--gph-hwait", `${heroWait}ms`);
       play(hero, heroWait + heroMs + 50);
+      scent = foldQuarryCard(root, hero, slot);
     }
     bar.style.setProperty("--gph-kstamp", String(MARK.stamp));
     bar.style.setProperty("--gph-kwait", `${slotWait}ms`);
     play(bar, slotWait + ms * MARK.land + 50);
-    return { long, ms, wait: slotWait, heroWait, heroMs };
+    return { long, ms, wait: slotWait, heroWait, heroMs, scent };
   }
   const chamber = ["load", "fire", "unload"].includes(beat);
   /* a form change from elsewhere: the wheel turns and the strike row's name

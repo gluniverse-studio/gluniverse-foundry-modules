@@ -42,6 +42,7 @@ import { RailLight } from "./light.mjs";
 import { PanacheFlame } from "./kits/flame.mjs";
 import { spendCause } from "./kits/panache.mjs";
 import { KitBurst } from "./kits/burst.mjs";
+import { QuarryScent } from "./kits/scent.mjs";
 import { momentsOf, playMoments } from "./moments.mjs";
 import { artSrc, costOf, restFrame, readGM, readPlayer, SKILLS, withSkills } from "./read.mjs";
 import { Turn, economyOf, turnKey, upNext } from "./turn.mjs";
@@ -174,6 +175,8 @@ export class RailHost {
     this.panache = new PanacheFlame();
     /* the hero beat's burst (kits/burst.mjs), one canvas per HUD */
     this.burst = new KitBurst();
+    /* the quarry's scent (kits/scent.mjs), one canvas per HUD */
+    this.scent = new QuarryScent();
   }
 
   /* ── lifecycle ──────────────────────────────────────────────── */
@@ -222,6 +225,8 @@ export class RailHost {
     this.panache = new PanacheFlame();
     this.burst.dispose();
     this.burst = new KitBurst();
+    this.scent.dispose();
+    this.scent = new QuarryScent();
     this.el?.remove();
     this.el = null;
     this.dock(false);
@@ -579,6 +584,7 @@ export class RailHost {
     this.panache.attach(root);
     this.monkHeroes?.attach(root);
     this.burst.attach(root);
+    this.scent.attach(root);
     if (arrive) { root.classList.add("is-arriving"); setTimeout(() => root.classList.remove("is-arriving"), D.token(root, "--gl-d-cinematic", 900)); }
     if (this.open.drawer && !this.fs.open) D.placeDrawer(root);
     this.drawnDrawer = D.drawerAgain(root, this.open.drawer && !this.fs.open ? `${this.open.drawer}:${this.kitPanel?.panel ?? ""}` : null, this.drawnDrawer);

@@ -658,8 +658,12 @@ export function KIT_SNIPER(art = () => null, { lag = 0, fail = false, failAim = 
    `fail` makes it refuse the effect (the card must slide back out). */
 export function KIT_SLAYER(art = () => null, { lag = 0, fail = false, marked = false, changed = () => {} } = {}) {
   const wait = () => (lag > 0 ? new Promise((r) => setTimeout(r, lag)) : Promise.resolve());
-  const mark = { id: "mq", slug: "mark-quarry", name: "Mark Quarry", type: "action", uuid: "Actor.sp.Item.mq", system: { actionType: { value: "free" }, actions: { value: null }, traits: { value: ["slayer"] } }, flags: {} };
-  const claim = { id: "ct", slug: "claim-trophy", name: "Claim Trophy", type: "action", uuid: "Actor.sp.Item.ct", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] } }, flags: {} };
+  /* the rules text is a stand-in for the preview's hovers; a live tooltip reads the item's own */
+  const desc = (html) => ({ description: { value: html } });
+  const mark = { id: "mq", slug: "mark-quarry", name: "Mark Quarry", type: "action", uuid: "Actor.sp.Item.mq", system: { actionType: { value: "free" }, actions: { value: null }, traits: { value: ["slayer"] }, ...desc("<p><strong>Requirements</strong> You can see the creature.</p><hr /><p>You single out one creature as your quarry. Your slayer abilities that name your quarry apply to it until you mark another or it dies. You can have only one quarry at a time.</p>") }, flags: {} };
+  const claim = { id: "ct", slug: "claim-trophy", name: "Claim Trophy", type: "action", uuid: "Actor.sp.Item.ct", system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["manipulate"] }, ...desc("<p><strong>Requirements</strong> Your quarry died within your reach this round.</p><hr /><p>You take a trophy from your fallen quarry and set it in your case. Note its traits, damage type and tradition; your arsenal draws on them.</p>") }, flags: {} };
+  const reinforce = { id: "ra", slug: "reinforce-arsenal", name: "Reinforce Arsenal", type: "action", uuid: "Actor.sp.Item.ra", system: { actionType: { value: "action" }, actions: { value: 2 }, traits: { value: ["concentrate"] }, frequency: { max: 1, value: 1, per: "day" }, ...desc("<p>You tune your signature tool against what your trophies have taught you, choosing a specialized arsenal for the day.</p>") }, flags: {} };
+  const bladeItem = { id: "bb", name: "Bloodseeking Blade", type: "feat", system: { ...desc("<p>Your signature tool hungers for your quarry. Choose a specialized arsenal; it shapes how your Strikes against your quarry land.</p>") }, flags: {} };
   const trophy = (id, name, img, traits, damage, tradition) => ({ id, name: `Trophy: ${name}`, type: "treasure", img, system: { description: { value: `<p><strong>Traits:</strong> ${traits}</p><p><strong>Damage Type:</strong> ${damage}</p><p><strong>Tradition:</strong> ${tradition}</p>` } } });
   const treasure = [
     trophy("t1", "The Whispering Shard", art("equipment/consumables/other-consumables/holy-water.webp"), "Undead or Aberration", "Cold or Spirit", "Occult"),
@@ -679,8 +683,8 @@ export function KIT_SLAYER(art = () => null, { lag = 0, fail = false, marked = f
   const ogre = creature("ogre", "Ogre Glutton", art("iconics/Harsk.webp"));
   const actor = {
     type: "character", id: "sp", name: "Spectre", flags: {},
-    itemTypes: { action: [mark, claim], feat: [], effect: effects, ammo: [], treasure, equipment: [], weapon: [] },
-    items: { get: (id) => [mark, claim, ...treasure, ...effects].find((x) => x.id === id) ?? null },
+    itemTypes: { action: [mark, claim, reinforce], feat: [bladeItem], effect: effects, ammo: [], treasure, equipment: [], weapon: [] },
+    items: { get: (id) => [mark, claim, reinforce, bladeItem, ...treasure, ...effects].find((x) => x.id === id) ?? null },
     synthetics: { toggles: { all: { "bloodseeking-blade-specialized-arsenal": blade } } },
     system: { actions: [], resources: {} },
     toggleRollOption: async (domain, option, itemId, on, sub) => { blade.checked = !!on; for (const s of blade.suboptions) s.selected = s.value === sub; changed(); },

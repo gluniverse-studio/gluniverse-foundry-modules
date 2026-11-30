@@ -50,7 +50,7 @@ export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "loose"
  *  opening, one row of the rack, a round presented (all three from a
  *  press, kits/act.mjs), the hero's slash, the reload settling; Aim's press presented
  *  (`draw`) and its tag snapping onto the mark (`hold`); a quarry presented in the slot, its
- *  tag stamping, a press that marks nothing, the hero beat's slash
+ *  tag stamping, a press that marks nothing, the hero beat's card, lock and fold
  *  (kits/mark.mjs); Panache's (kits/panache.mjs): the strike, the
  *  flame catching full or low, the jet, the cut snuffing it, a flame
  *  guttering out; a form shift's (kits/shift.mjs): one place of the list, the
@@ -109,9 +109,10 @@ export function kitCues(beat, { long = false, kind = null } = {}) {
   if (beat === "spend" && (kind === "release" || kind === "lost")) return [["snuff", 0]];
   return KIT_SOUNDS[beat] ? [[beat, 0]] : [];
 }
-/** The quarry hero beat's sounds, as `[sound, at]` of HERO's length: the slash as
- *  it starts, the stamp as QUARRY lands. The slot's commit after it is silent. */
-export const heroCues = () => [["slash", 0], ["pin", HERO.stamp]];
+/** The quarry hero beat's sounds, as `[sound, at]` of HERO's length: the card
+ *  as the window unfolds, the pin as the brackets lock on the eyes, the
+ *  whoosh as it folds back. The slot's commit after it is silent. */
+export const heroCues = () => [["card", 0], ["pin", HERO.lock], ["whoosh", HERO.fold]];
 /** The table a beat's length is read from (its token and fallback in ms):
  *  Aim's is the hold's, the deed's its hero's, a mark's the slot's, a
  *  stance's the stamp's, a form change's the shift's, the spark's the seat's,

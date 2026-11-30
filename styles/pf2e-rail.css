@@ -1625,6 +1625,11 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph:has(.gph-pc) .gph-stack { opacity: 0; translate: -8px 0; pointer-events: none; }
 .gph[data-role="gm"]:has(.gph-seat + .gph-seat) .gph-drawer:has(.gph-statblock) { left: 380px; }
 
+/* a class kit part's hover (RULES 12, kits/view.mjs TIP): Foundry's own
+   tooltip, outside the rail, in lines, carrying the whole rule, its cost and
+   frequency, and what a press does. Only the kit's own tooltip class. */
+.gph-ktip#tooltip { white-space: pre-line; text-align: start; max-width: 340px; line-height: 1.4; }
+
 /* ══ CLASS KITS ═════════════════════════════════════════════════════
    The one mechanic a character's class plays every turn (kits/), as a tab
    on the vitals plate's top edge, the way the turn bar is a tab on the
@@ -1732,40 +1737,55 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kname { flex: 1 1 auto; min-width: 0; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gl-is-t-body); font-weight: 650; color: var(--gph-dim); }
 .gph-kp.is-transcend { flex: 1 1 auto; text-transform: none; letter-spacing: 0; font-size: var(--gl-is-t-body); font-weight: 650; color: var(--gph-text); box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
 
-/* ── the hunt ── the quarry's face inside the reticle, drawn in the tone. */
-.gph-kq { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 7px; height: 24px; min-height: 24px; max-height: 24px; padding: 0 8px 0 3px;
+/* ── the hunt ── the quarry slot is an EYE WINDOW: the quarry's eyes in a
+   narrow band held by four corner brackets in the tone (the reticle, drawn
+   as HUD parts), its name, its tag. The window is what the hero beat's card
+   unfolds out of and folds back into (kits/mark.mjs). */
+.gph-kq { position: relative; overflow: hidden; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 24px; min-height: 24px; max-height: 24px; padding: 0 8px 0 3px;
   background: var(--gph-ink-0); box-shadow: inset 0 0 0 1px var(--gph-line-2); clip-path: var(--gph-clip-xs); transition: background var(--gl-d-quick) var(--gl-ease); }
 .gph-kq:hover { background: var(--gph-ink-2); }
 .gph-kq b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gl-is-t-body); font-weight: 650; color: var(--gph-dim); }
 .gph-kq.on b { color: var(--gph-text); font-weight: 750; }
 .gph-kq .gph-kc { margin-left: auto; color: var(--gph-dim); }
-.gph-kret { position: relative; flex: none; width: 20px; height: 20px; display: grid; place-items: center; color: var(--gph-faint); }
-.gph-kret .gph-ic { position: absolute; inset: 0; width: 20px; height: 20px; }
-.gph-kq.on .gph-kret { color: var(--gph-kt); }
-.gph-kface { position: absolute; inset: 2px; border-radius: 50%; background-size: cover; background-position: 50% 20%; }
-.gph-kq { position: relative; overflow: hidden; }
+/* the window: 30 x 16, the reticle glyph under the face (a face that fails
+   to load leaves the glyph), the brackets over both */
+.gph-kret { position: relative; flex: none; width: 30px; height: 16px; display: grid; place-items: center; color: var(--gph-faint); }
+.gph-kret .gph-ic { width: 12px; height: 12px; }
+.gph-kq.on .gph-kret, .gph-kq.is-marking .gph-kret { color: var(--gph-kt); }
+.gph-kface { position: absolute; inset: 1px; z-index: 1; background-size: cover; background-position: 50% 38%; transition: filter var(--gl-d-brisk) var(--gl-ease), opacity var(--gl-d-brisk) var(--gl-ease), translate var(--gl-d-brisk) var(--gl-ease); }
+/* the brackets: four corners of the tone, sized in px (never scaled art) */
+.gph-kbr { position: absolute; inset: 0; z-index: 2; pointer-events: none; --gph-kbra: 5px; --gph-kbrw: 1px;
+  background: linear-gradient(currentColor, currentColor) 0 0 / var(--gph-kbra) var(--gph-kbrw), linear-gradient(currentColor, currentColor) 0 0 / var(--gph-kbrw) var(--gph-kbra),
+    linear-gradient(currentColor, currentColor) 100% 0 / var(--gph-kbra) var(--gph-kbrw), linear-gradient(currentColor, currentColor) 100% 0 / var(--gph-kbrw) var(--gph-kbra),
+    linear-gradient(currentColor, currentColor) 0 100% / var(--gph-kbra) var(--gph-kbrw), linear-gradient(currentColor, currentColor) 0 100% / var(--gph-kbrw) var(--gph-kbra),
+    linear-gradient(currentColor, currentColor) 100% 100% / var(--gph-kbra) var(--gph-kbrw), linear-gradient(currentColor, currentColor) 100% 100% / var(--gph-kbrw) var(--gph-kbra);
+  background-repeat: no-repeat; transition: scale var(--gl-d-brisk) var(--gl-ease), opacity var(--gl-d-brisk) var(--gl-ease); }
+.gph-kq:not(.on):not(.is-marking) .gph-kbr { opacity: 0.55; }
+.gph-kq:hover .gph-kbr { opacity: 1; }
 /* the tag: the slot's word for a creature that is the quarry, a slab in the tone */
 .gph-kqtag { flex: none; margin-left: auto; height: 16px; padding: 0 6px; line-height: 16px; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase;
   color: var(--gph-on-slab); background: var(--gph-kt); clip-path: var(--gph-clip-xs); }
-/* the cut, waiting at the slot's left edge: a slab of the tone on the 115° */
+/* the light that crossed the card's eyes, crossing the slot once: a band of
+   the tone on the 115°, a paper core */
 .gph-kwipe { position: absolute; inset: 0; pointer-events: none; opacity: 0;
-  background: linear-gradient(115deg, transparent 0 34%, var(--gph-kt-soft) 34% 44%, var(--gph-kt) 44% 56%, var(--gph-kt-soft) 56% 66%, transparent 66%); }
-/* presented: the target the press was given, not yet the quarry. A tone
-   hairline round the slot, the reticle open over a dim face, the name dim;
-   the tag waits, unstamped. */
+  background: linear-gradient(115deg, transparent 0 34%, var(--gph-kt-soft) 46%, var(--gph-kt-line) 49.4%, var(--gph-paper) 50%, var(--gph-kt-line) 50.6%, var(--gph-kt-soft) 54%, transparent 66%); mix-blend-mode: screen; }
+/* presented: the target the press was given, not yet the quarry. Its eyes
+   grey and in the dark, the brackets open wide, the name dim; the tag waits. */
 .gph-kq.is-marking { box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
-.gph-kq.is-marking .gph-kret { color: var(--gph-kt); }
-.gph-kq[data-stage="present"] .gph-kret .gph-ic { transform: scale(1.35) rotate(45deg); transition: transform var(--gl-d-brisk) var(--gl-ease); }
-.gph-kq[data-stage="present"] .gph-kface { opacity: 0.7; }
+.gph-kq[data-stage="present"] .gph-kface { filter: grayscale(1) brightness(0.55); }
+.gph-kq[data-stage="present"] .gph-kbr { scale: 1.3 1.6; }
 .gph-kq[data-stage="present"] b { opacity: 0.6; animation: gph-kname var(--gl-d-brisk) var(--gl-ease) backwards; }
 .gph-kq:is([data-stage="present"], [data-stage="refused"]) .gph-kqtag { opacity: 0; }
 .gph-kq[data-stage="pin"] b { color: var(--gph-text); font-weight: 750; }
 /* no single target: the slot says so in the tone, with the rail's deny */
 .gph-kq[data-stage="deny"] { animation: gph-deny var(--gl-d-quick) var(--gl-ease); }
 .gph-kq[data-stage="deny"] b { color: var(--gph-kt); font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; animation: gph-kname var(--gl-d-brisk) var(--gl-ease) both; }
-/* refused: the presented target goes back out of the slot */
-.gph-kq[data-stage="refused"] :is(b, .gph-kface) { opacity: 0; transform: translate3d(-10px, 0, 0); transition: opacity var(--gl-d-brisk) var(--gl-ease), transform var(--gl-d-brisk) var(--gl-ease); }
-.gph-kq[data-stage="refused"] .gph-kret .gph-ic { transform: scale(1.35) rotate(45deg); transition: transform var(--gl-d-brisk) var(--gl-ease); }
+/* refused: the presented target goes back out of the slot, the brackets open */
+.gph-kq[data-stage="refused"] :is(b, .gph-kface) { opacity: 0; translate: -10px 0; transition: opacity var(--gl-d-brisk) var(--gl-ease), translate var(--gl-d-brisk) var(--gl-ease); }
+.gph-kq[data-stage="refused"] .gph-kbr { scale: 1.3 1.6; opacity: 0.5; }
+/* the quarry's scent (kits/scent.mjs): the wisp's canvas, over the card
+   and the gauge, clear at rest */
+.gph-kscent { position: absolute; z-index: 31; pointer-events: none; }
 .gph-kp.is-case b { font-family: var(--gph-num); font-weight: 600; }
 .gph-kp.is-case.is-due { box-shadow: inset 0 0 0 1px var(--gph-kt-line); color: var(--gph-text); }
 
@@ -2279,20 +2299,23 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kit.is-spark .is-ikon.on { animation: gph-kcatch var(--gl-d-move) var(--gl-ease) both; }
 .gph-kit.is-spark .gph-kspark { animation: gph-kstar var(--gl-d-reveal) var(--gl-ease) both; }
 @keyframes gph-kstar { 0% { scale: 3; rotate: -90deg; opacity: 0; } 60% { opacity: 1; } 100% { scale: 1; rotate: 0deg; } }
-/* a mark (kits/mark.mjs MARK), in the quarry slot: the cut wipes across it
-   in the tone, the reticle closes on the face, and the tag stamps at
-   `--gph-kstamp` of `--gph-kmark`, which drive.mjs writes from the table
-   (the sound lands there too). A mark the press presented waits
-   `--gph-kwait` for the presenting to finish; any other plays at once. */
+/* a mark (kits/mark.mjs MARK), in the quarry slot. After a hero beat the
+   card folds back into the window: the window comes back as it lands, the
+   brackets snap shut on the eyes, the light crosses the slot once and the
+   tag stamps at `--gph-kstamp` of `--gph-kmark`, which drive.mjs writes from
+   the table (the sound lands there too). `--gph-kwait` is the fold's start
+   (or what is left of the presenting); a mark from elsewhere plays at once. */
 .gph-kit { --gph-kmark: var(--gl-d-move); --gph-kstampat: calc(var(--gph-kwait, 0ms) + var(--gph-kmark) * var(--gph-kstamp, 0.45)); }
-.gph-kit.is-mark .gph-kwipe { animation: gph-kwipe calc(var(--gph-kmark) * var(--gph-kstamp, 0.45)) var(--gl-ease-sharp) var(--gph-kwait, 0ms) both; }
+.gph-kit.is-mark .gph-kwipe { animation: gph-kwipe calc(var(--gph-kmark) * 0.8) var(--gl-ease-inout) calc(var(--gph-kwait, 0ms) + var(--gph-kmark) * var(--gph-kstamp, 0.45) * 0.6) both; }
 @keyframes gph-kwipe { 0% { opacity: 1; transform: translate3d(-110%, 0, 0); } 100% { opacity: 1; transform: translate3d(110%, 0, 0); } }
-.gph-kit.is-mark .gph-kret .gph-ic { animation: gph-kclose calc(var(--gph-kmark) * var(--gph-kstamp, 0.45)) var(--gl-ease-sharp) var(--gph-kwait, 0ms) both; }
-@keyframes gph-kclose { 0% { scale: 1.35; rotate: 45deg; } 100% { scale: 1; rotate: 0deg; } }
+.gph-kit.is-mark .gph-kret { animation: gph-kwin calc(var(--gph-kmark) * var(--gph-kstamp, 0.45)) var(--gl-ease) var(--gph-kwait, 0ms) both; }
+@keyframes gph-kwin { 0%, 55% { opacity: 0; } 100% { opacity: 1; } }
+.gph-kit.is-mark .gph-kbr { animation: gph-kclose calc(var(--gph-kmark) * var(--gph-kstamp, 0.45)) var(--gl-snap) var(--gph-kwait, 0ms) both; }
+@keyframes gph-kclose { 0% { scale: 1.3 1.6; } 100% { scale: 1; } }
 .gph-kit.is-mark .gph-kface { animation: gph-kface var(--gl-d-tap) var(--gl-ease) var(--gph-kstampat) both; }
 @keyframes gph-kface { from { opacity: 0.7; } to { opacity: 1; } }
-.gph-kit.is-mark .gph-kqtag { animation: gph-kstamp var(--gl-d-brisk) var(--gl-ease) var(--gph-kstampat) both; }
-@keyframes gph-kstamp { 0% { opacity: 0; scale: 1.7; } 45% { opacity: 1; scale: 0.92; } 100% { opacity: 1; scale: 1; } }
+.gph-kit.is-mark .gph-kqtag { animation: gph-kstamp var(--gl-d-brisk) var(--gl-snap) var(--gph-kstampat) both; }
+@keyframes gph-kstamp { 0% { opacity: 0; scale: 1.25; } 100% { opacity: 1; scale: 1; } }
 .gph-kit.is-mark .gph-kq b { animation: gph-kbright var(--gl-d-tap) var(--gl-ease) var(--gph-kstampat) both; }
 @keyframes gph-kbright { from { opacity: 0.6; } to { opacity: 1; } }
 .gph-kit.is-mark { animation: gph-knudge var(--gl-d-brisk) var(--gl-ease) var(--gph-kstampat) both; }
@@ -2303,71 +2326,95 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kform.is-morph .gph-ic { animation: gph-kturn var(--gl-d-reveal) var(--gl-ease) both; }
 @keyframes gph-kturn { from { rotate: -180deg; scale: 1.4; } to { rotate: 0deg; scale: 1; } }
 
-/* letting go of a quarry, on the gauge: the empty reticle springs back open */
-.gph-kit.is-unmark .gph-kret .gph-ic { animation: gph-kunmark var(--gl-d-move) var(--gl-ease) both; }
-@keyframes gph-kunmark { 0% { scale: 0.6; rotate: -40deg; opacity: 0.3; } 100% { scale: 1; rotate: 0deg; opacity: 1; } }
+/* letting go of a quarry, on the gauge: the empty window's brackets spring
+   back open */
+.gph-kit.is-unmark :is(.gph-kret .gph-ic, .gph-kbr) { animation: gph-kunmark var(--gl-d-move) var(--gl-ease) both; }
+@keyframes gph-kunmark { 0% { scale: 0.6; opacity: 0.3; } 100% { scale: 1; opacity: 1; } }
 
 /* ── the hero beat of a mark (kits/view.mjs QHERO, kits/mark.mjs HERO) ──
-   The one moment the quarry slot breaks out of the rail (RULES 11): its own
-   parts scaled up above the gauge for one --gl-d-splash, then collapsed
-   into the slot's reticle, where the slot's commit takes over. A red slash
-   crosses the rail, a slab on the 115° cut snaps in with the target's face
-   and a tone offset behind it, a large reticle closes on the face, QUARRY
-   stamps with the name under it, a ring goes out. Slabs, the cut, type and
-   the tone; never a prop. Every step hangs off `--gph-hlen` at the table's
-   fractions (`--gph-hslash`, `--gph-hstamp`, `--gph-hcollapse`), which
-   drive.mjs writes from HERO, after `--gph-hwait`. Drawn only while a
-   press's mark stands, played only on PF2e's answer, never at rest. */
-.gph-kqhero { --gph-hlen: var(--gl-d-splash); --gph-hw: var(--gph-hwait, 0ms);
-  --gph-hat-slash: calc(var(--gph-hw) + var(--gph-hlen) * var(--gph-hslash, 0.2));
-  --gph-hat-stamp: calc(var(--gph-hw) + var(--gph-hlen) * var(--gph-hstamp, 0.42));
-  --gph-hat-collapse: calc(var(--gph-hw) + var(--gph-hlen) * var(--gph-hcollapse, 0.72));
-  position: absolute; left: -6px; bottom: calc(100% + 3px); z-index: 30; width: 540px; height: 236px; pointer-events: none;
-  transform-origin: 22px calc(100% - 15px); }
+   The instrument itself transforms (RULES 12): the slot's eye window
+   unfolds into a quarry card the gauge's width, standing on it, and folds
+   back into the window it came out of. Inside, the eyes wait unlit; a band
+   of the tone's light runs along the 115° cut (a sleeve of the unlit eyes
+   carried off by it, its face held still by a counter-move, so nothing but
+   transforms move); the brackets close in from the band's corners and lock
+   on the eyes; a glint crosses the eye line; the name is set in the foot
+   with the slot's own tag. The fold leaves the WebGL wisp (kits/scent.mjs)
+   or, without it, the CSS afterimage (`.gph-kqc-ghost`). The rail's type
+   and parts at the rail's scale: no poster, no slash. Every step hangs off
+   `--gph-hlen` at the table's fractions (`--gph-hopen`, `--gph-hlock`,
+   `--gph-hfold`), which drive.mjs writes from HERO after `--gph-hwait`, with
+   the window's place as `--gph-qx/qy/qsx/qsy`. Drawn only while a press's
+   mark stands, played only on PF2e's answer, never at rest. */
+.gph-kqhero {
+  --gph-kt-soft: color-mix(in srgb, var(--gph-kt) 22%, transparent);
+  --gph-kt-line: color-mix(in srgb, var(--gph-kt) 55%, transparent);
+  --gph-hlen: var(--gl-d-splash); --gph-hw: var(--gph-hwait, 0ms);
+  --gph-hat-open: calc(var(--gph-hw) + var(--gph-hlen) * var(--gph-hopen, 0.2));
+  --gph-hat-lock: calc(var(--gph-hw) + var(--gph-hlen) * var(--gph-hlock, 0.46));
+  --gph-hat-fold: calc(var(--gph-hw) + var(--gph-hlen) * var(--gph-hfold, 0.7));
+  --gph-qband: 84px; --gph-qcut: 39px;
+  position: absolute; left: 0; width: var(--gph-vw); height: 108px; bottom: calc(100% + 39px); z-index: 30; pointer-events: none; color: var(--gph-kt); }
 .gph-kqhero:not(.is-mark) { display: none; }
 .gph[data-folded] .gph-kqhero, .gph[data-down] .gph-kqhero { display: none; }
-.gph-kqhero > * { position: absolute; display: block; }
-/* the slash: a bar of the tone across the rail, a paper hairline beside it */
-.gph-kqh-slash { left: -70px; top: 150px; width: 640px; height: 12px; background: var(--gph-kt); transform-origin: 0 50%; rotate: -16deg; }
-.gph-kqh-slash.is-thin { top: 170px; left: -40px; height: 3px; background: var(--gph-paper); }
-/* the slab: the target's face on the cut, a tone slab offset behind it */
-.gph-kqh-slab { left: 16px; top: 16px; width: 172px; height: 172px; overflow: hidden; background: var(--gph-ink-0);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 44px) 100%, 0 100%); box-shadow: inset 0 5px 0 var(--gph-kt); }
-.gph-kqhero::before { content: ""; position: absolute; left: 26px; top: 26px; width: 172px; height: 172px; background: var(--gph-kt);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 44px) 100%, 0 100%); }
-.gph-kqh-face { position: absolute; inset: 5px 0 0 0; background-size: cover; background-position: 50% 22%; }
-/* the reticle, large, over the face */
-.gph-kqh-ret { left: 40px; top: 42px; width: 120px; height: 120px; color: var(--gph-kt); }
-.gph-kqh-ret .gph-ic { width: 120px; height: 120px; stroke-width: 1.2; filter: drop-shadow(0 0 2px var(--gph-ink-0)); }
-.gph-kqh-ring { left: 60px; top: 62px; width: 80px; height: 80px; border-radius: 50%; box-shadow: inset 0 0 0 3px var(--gph-kt); opacity: 0; }
-.gph-kqh-ring.is-late { box-shadow: inset 0 0 0 2px var(--gph-paper); }
-/* the stamp and the name: the slot's tag and name, at full volume */
-.gph-kqh-stamp { left: 166px; top: 64px; padding: 0.12em 0.95em 0.08em 0.35em; rotate: -6deg; font-size: 46px; font-weight: 800; font-stretch: 116%; letter-spacing: 0.04em; line-height: 1; text-transform: uppercase;
-  color: var(--gph-on-slab); background: var(--gph-kt); clip-path: polygon(0 0, 100% 0, calc(100% - 0.6em) 100%, 0 100%); }
-.gph-kqh-name { left: 182px; top: 122px; max-width: 330px; padding: 5px 22px 5px 9px; rotate: -6deg; overflow-wrap: anywhere; line-height: 1.25;
-  font-size: var(--gl-is-t-lead); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gph-on-slab); background: var(--gph-paper);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
+/* the card: a rail plate, its tone hairline on top, its origin the band's
+   top-left (the window's) */
+.gph-kqcard { position: absolute; inset: 0; transform-origin: 0 0; background: var(--gph-ink-1);
+  box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs); }
+.gph-kqc-band { position: absolute; left: 0; top: 0; right: 0; height: var(--gph-qband); overflow: hidden; display: grid; place-items: center; background: var(--gph-ink-0); box-shadow: inset 0 2px 0 var(--gph-kt-line); }
+.gph-kqc-band > .gph-ic { width: 34px; height: 34px; color: var(--gph-kt-line); }
+.gph-kqc-face { position: absolute; left: 0; top: 0; width: var(--gph-vw); height: var(--gph-qband); background-size: cover; background-position: 50% 38%; }
+.gph-kqc-face.is-dark { left: var(--gph-qcut); filter: grayscale(1) brightness(0.3) contrast(1.1); }
+/* the sleeve of the unlit eyes, its left edge on the 115° cut, just off the
+   band to start; the light rides that edge */
+.gph-kqc-dark { position: absolute; top: 0; left: calc(0px - var(--gph-qcut)); width: calc(var(--gph-vw) + var(--gph-qcut)); height: var(--gph-qband); overflow: hidden;
+  clip-path: polygon(var(--gph-qcut) 0, 100% 0, 100% 100%, 0 100%); background: var(--gph-ink-0); }
+.gph-kqc-light { position: absolute; z-index: 2; top: -4px; left: calc(0px - var(--gph-qcut) / 2 - 48px); width: 96px; height: calc(var(--gph-qband) + 8px);
+  background: linear-gradient(115deg, transparent 22%, var(--gph-kt-soft) 40%, var(--gph-kt-line) 49.2%, var(--gph-paper) 50%, var(--gph-kt-line) 50.8%, var(--gph-kt-soft) 60%, transparent 78%); mix-blend-mode: screen; opacity: 0; }
+/* the brackets, locked on the eyes: a box round the eye line, 2px */
+.gph-kbr.is-lock { inset: 20% 31% 24% 31%; z-index: 3; --gph-kbra: 12px; --gph-kbrw: 2px; color: var(--gph-kt); filter: drop-shadow(0 0 3px var(--gph-kt-soft)); }
+/* the glint: one hairline of paper across the eye line, in a tone glow */
+.gph-kqc-glint { position: absolute; z-index: 4; left: 0; right: 0; top: 47%; height: 1px; background: var(--gph-paper); box-shadow: 0 0 6px 1px var(--gph-kt); opacity: 0; }
+/* the foot: the slot's own tag and the name, in the rail's type */
+.gph-kqc-foot { position: absolute; left: 0; right: 0; top: var(--gph-qband); bottom: 0; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 6px; }
+.gph-kqc-foot .gph-kqtag { margin-left: 0; }
+.gph-kqc-foot b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gl-is-t-body); font-weight: 750; color: var(--gph-text); }
+/* the afterimage the fold leaves where the WebGL wisp cannot play: the eyes
+   once more in the tone's light, rising and thinning */
+.gph-kqc-ghost { position: absolute; left: 0; top: 0; width: var(--gph-vw); height: var(--gph-qband); background-size: cover; background-position: 50% 38%;
+  background-color: var(--gph-kt); background-blend-mode: luminosity; opacity: 0;
+  mask-image: radial-gradient(closest-side, #000 35%, transparent); }
+.gph-kqhero[data-gl] .gph-kqc-ghost { display: none; }
 
 /* played */
-.gph-kqhero.is-mark { animation: gph-qhcollapse calc(var(--gph-hlen) * (1 - var(--gph-hcollapse, 0.72))) var(--gl-exit) var(--gph-hat-collapse) both; }
-@keyframes gph-qhcollapse { 0% { transform: none; opacity: 1; } 100% { transform: scale(0.08); opacity: 0; } }
-.gph-kqhero.is-mark .gph-kqh-slash { animation: gph-qhslash calc(var(--gph-hlen) * var(--gph-hslash, 0.2)) var(--gl-ease-sharp) var(--gph-hw) both, gph-qhfade var(--gl-d-swift) var(--gl-ease) var(--gph-hat-stamp) forwards; }
-.gph-kqhero.is-mark .gph-kqh-slash.is-thin { animation-delay: calc(var(--gph-hw) + var(--gl-stagger)), var(--gph-hat-stamp); }
-@keyframes gph-qhslash { 0% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
-@keyframes gph-qhfade { 0% { opacity: 1; } 100% { opacity: 0; } }
-.gph-kqhero.is-mark :is(.gph-kqh-slab, .gph-kqh-face) { animation: none; }
-.gph-kqhero.is-mark .gph-kqh-slab, .gph-kqhero.is-mark::before { animation: gph-qhslab calc(var(--gph-hlen) * var(--gph-hslash, 0.2)) var(--gl-ease) var(--gph-hw) both; }
-.gph-kqhero.is-mark::before { animation-delay: calc(var(--gph-hw) + var(--gl-stagger)); }
-@keyframes gph-qhslab { 0% { opacity: 0; transform: translate3d(-110px, 0, 0) skewX(-14deg) scaleX(0.4); } 70% { opacity: 1; transform: translate3d(8px, 0, 0) scaleX(1.03); } 100% { opacity: 1; transform: none; } }
-.gph-kqhero.is-mark .gph-kqh-ret { animation: gph-qhret calc(var(--gph-hlen) * (var(--gph-hstamp, 0.42) - var(--gph-hslash, 0.2))) var(--gl-ease-sharp) var(--gph-hat-slash) both; }
-@keyframes gph-qhret { 0% { opacity: 0; transform: scale(2.4) rotate(90deg); } 30% { opacity: 1; } 100% { opacity: 1; transform: none; } }
-.gph-kqhero.is-mark .gph-kqh-ring { animation: gph-qhring calc(var(--gph-hlen) * 0.4) var(--gl-ease) var(--gph-hat-stamp) both; }
-.gph-kqhero.is-mark .gph-kqh-ring.is-late { animation-delay: calc(var(--gph-hat-stamp) + var(--gl-stagger) * 2); }
-@keyframes gph-qhring { 0% { opacity: 1; transform: scale(0.4); } 100% { opacity: 0; transform: scale(2.8); } }
-.gph-kqhero.is-mark .gph-kqh-stamp { animation: gph-qhstamp var(--gl-d-brisk) var(--gl-ease) var(--gph-hat-stamp) both; }
-@keyframes gph-qhstamp { 0% { opacity: 0; scale: 2.4; } 40% { opacity: 1; scale: 0.92; } 100% { opacity: 1; scale: 1; } }
-.gph-kqhero.is-mark .gph-kqh-name { animation: gph-qhname var(--gl-d-quick) var(--gl-ease) calc(var(--gph-hat-stamp) + var(--gl-stagger) * 2) both; }
-@keyframes gph-qhname { 0% { opacity: 0; transform: translate3d(48px, 0, 0); } 100% { opacity: 1; transform: none; } }
+.gph-kqhero.is-mark .gph-kqcard { animation:
+  gph-qhopen calc(var(--gph-hlen) * var(--gph-hopen, 0.2)) var(--gl-ease) var(--gph-hw) backwards,
+  gph-qhdrift calc(var(--gph-hlen) * (var(--gph-hfold, 0.7) - var(--gph-hopen, 0.2))) var(--gl-ease-inout) var(--gph-hat-open) both,
+  gph-qhfold calc(var(--gph-hlen) * (1 - var(--gph-hfold, 0.7))) var(--gl-ease-sharp) var(--gph-hat-fold) forwards; }
+@keyframes gph-qhopen { 0% { opacity: 0.4; transform: translate(var(--gph-qx, 0px), var(--gph-qy, 0px)) scale(var(--gph-qsx, 0.2), var(--gph-qsy, 0.2)); } 100% { opacity: 1; transform: none; } }
+@keyframes gph-qhdrift { 0% { translate: 0 0; } 100% { translate: 0 -3px; } }
+@keyframes gph-qhfold { 0% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--gph-qx, 0px), var(--gph-qy, 0px)) scale(var(--gph-qsx, 0.2), var(--gph-qsy, 0.2)); } }
+/* the eyes push in slightly while they are held */
+.gph-kqhero.is-mark .gph-kqc-face { animation: gph-qhpush calc(var(--gph-hlen) * var(--gph-hfold, 0.7)) var(--gl-ease) var(--gph-hw) both; }
+@keyframes gph-qhpush { 0% { scale: 1.08; } 100% { scale: 1; } }
+/* the light: the sleeve goes off along the cut, its face held still */
+.gph-kqhero.is-mark .gph-kqc-dark, .gph-kqhero.is-mark .gph-kqc-light { animation: gph-qhsweep calc(var(--gph-hlen) * (var(--gph-hlock, 0.46) - var(--gph-hopen, 0.2))) var(--gl-ease-inout) var(--gph-hat-open) both; }
+.gph-kqhero.is-mark .gph-kqc-dark .gph-kqc-face { animation: gph-qhhold calc(var(--gph-hlen) * (var(--gph-hlock, 0.46) - var(--gph-hopen, 0.2))) var(--gl-ease-inout) var(--gph-hat-open) both, gph-qhpush calc(var(--gph-hlen) * var(--gph-hfold, 0.7)) var(--gl-ease) var(--gph-hw) both; }
+@keyframes gph-qhsweep { 0% { opacity: 1; transform: translate3d(0, 0, 0); } 100% { opacity: 1; transform: translate3d(calc(var(--gph-vw) + var(--gph-qcut) + 30px), 0, 0); } }
+@keyframes gph-qhhold { 0% { transform: translate3d(0, 0, 0); } 100% { transform: translate3d(calc(0px - var(--gph-vw) - var(--gph-qcut) - 30px), 0, 0); } }
+/* the brackets close in from the band's corners and lock as the light
+   leaves the eyes */
+.gph-kqhero.is-mark .gph-kbr.is-lock { animation: gph-qhlock calc(var(--gph-hlen) * (var(--gph-hlock, 0.46) - var(--gph-hopen, 0.2) * 0.5)) var(--gl-snap) calc(var(--gph-hw) + var(--gph-hlen) * var(--gph-hopen, 0.2) * 0.5) both; }
+@keyframes gph-qhlock { 0% { opacity: 0; scale: 2.6 2.1; } 25% { opacity: 1; } 100% { opacity: 1; scale: 1; } }
+.gph-kqhero.is-mark .gph-kqc-glint { animation: gph-qhglint calc(var(--gph-hlen) * (var(--gph-hfold, 0.7) - var(--gph-hlock, 0.46))) var(--gl-ease) var(--gph-hat-lock) both; }
+@keyframes gph-qhglint { 0% { opacity: 1; scale: 0 1; } 35% { opacity: 1; scale: 1 1; } 100% { opacity: 0; scale: 1 1; } }
+/* the name is set as the brackets lock: the tag stamps small, the name
+   comes in on the rail's own step */
+.gph-kqhero.is-mark .gph-kqc-foot .gph-kqtag { animation: gph-kstamp var(--gl-d-brisk) var(--gl-snap) var(--gph-hat-lock) both; }
+.gph-kqhero.is-mark .gph-kqc-foot b { animation: gph-qhname var(--gl-d-quick) var(--gl-ease) calc(var(--gph-hat-lock) + var(--gl-stagger)) both; }
+@keyframes gph-qhname { 0% { opacity: 0; translate: -8px 0; } 100% { opacity: 1; translate: 0 0; } }
+.gph-kqhero.is-mark .gph-kqc-ghost { animation: gph-qhghost calc(var(--gph-hlen) * (1 - var(--gph-hfold, 0.7)) * 2) var(--gl-ease) var(--gph-hat-fold) forwards; }
+@keyframes gph-qhghost { 0% { opacity: 0.35; translate: 0 0; scale: 1; } 100% { opacity: 0; translate: 0 -14px; scale: 1.04; } }
 
 /* ── a weapon's forms ── a rail drawer over the strike row (kits/view.mjs
    FORMSHIFT, kits/shift.mjs). Draft (2026-11-30). The slab on top reads
