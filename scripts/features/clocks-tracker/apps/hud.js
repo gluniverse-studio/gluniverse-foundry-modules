@@ -66,6 +66,26 @@ function plainText(html, max = 180) {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max * 0.6)).trimEnd()}…`;
 }
 
+/**
+ * Give a cloned dial its own SVG ids, and point its references at them: two
+ * dials on the page sharing ids resolve every `url(#…)` to the first, so the
+ * outgoing face would be painted with the incoming face's gradients.
+ */
+function ghostIds(svg, suffix = "-ghost") {
+  const ids = new Set();
+  for (const el of svg.querySelectorAll("[id]")) { ids.add(el.id); el.id += suffix; }
+  if (!ids.size) return;
+  const ref = /url\(#([^)]+)\)/g;
+  for (const el of [svg, ...svg.querySelectorAll("*")]) {
+    for (const at of [...el.attributes]) {
+      let v = at.value;
+      if (v.includes("url(#")) v = v.replace(ref, (m, id) => (ids.has(id) ? `url(#${id}${suffix})` : m));
+      if ((at.name === "href" || at.name === "xlink:href") && v.startsWith("#") && ids.has(v.slice(1))) v += suffix;
+      if (v !== at.value) el.setAttribute(at.name, v);
+    }
+  }
+}
+
 export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   static instance = null;
 
@@ -647,6 +667,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
         // the old face keeps its own dial box (face and rung classes), or the new face's rules repaint it
         const oldClass = host.className.replace(/\bis-(strike|flash)\b/g, "").trim();
         hud._heat?.copyInto(old);
+        if (old) ghostIds(old);
         p.swap();
         const now = host.querySelector(":scope > svg");
         if (!now) return;
@@ -656,7 +677,8 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
           ghost.className = `${oldClass} gltn-dial-ghost`;
           ghost.append(old);
           host.after(ghost);
-          ghost.animate([{ transform: "rotate(0deg) scale(1)", opacity: 1 }, { transform: "rotate(-70deg) scale(0.82)", opacity: 0 }],
+          // the svg turns, not the box: the box keeps the dial's own opacity (a glitched HUD dims it)
+          old.animate([{ transform: "rotate(0deg) scale(1)", opacity: 1 }, { transform: "rotate(-70deg) scale(0.82)", opacity: 0 }],
             { duration: dur(TN_TIMING.faceOut), easing: inout, fill: "forwards" });
         }
         const turnIn = now.animate([{ transform: "rotate(70deg) scale(0.82)", opacity: 0 }, { transform: "rotate(0deg) scale(1)", opacity: 1 }],
