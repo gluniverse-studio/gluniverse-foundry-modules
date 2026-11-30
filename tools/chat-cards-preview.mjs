@@ -16,6 +16,9 @@
  *   compact=1             compact density
  *   pending=1             every dice card waits for its dice, and lands after `land` ms (default 1500)
  *   only=<id,id>          just these messages
+ *   stun=1                the first Strike damage card carries Stunning Blows' roll note, as PF2e
+ *                         writes it into the flavor (a stand-in of its enriched markup: the
+ *                         Fortitude inline check and the condition links)
  *
  * Paizo's art is never copied into the repo: `.preview/systems/pf2e` is a link to the installed system.
  */
@@ -124,11 +127,21 @@ try {
   const groups = turnGroups(sums);
   const ol = document.querySelector("#chat .chat-log");
   const pending = q.get("pending") === "1";
+  let stunned = false;
+  const STUN_NOTE = '<ul class="notes"><li class="roll-note" data-item-id="sb" data-visibility="all"><strong>Stunning Blows</strong> The target must succeed at a '
+    + '<a class="inline-check with-repost" data-pf2-check="fortitude" data-against="monk" data-pf2-traits="incapacitation" data-override-traits="" data-pf2-label="Monk DC"><i class="fa-solid fa-dice-d20"></i><span class="label">DC 21 Fortitude</span></a>'
+    + ' save against your class DC or be <a class="content-link" draggable="true"><i class="fa-solid fa-face-dizzy"></i>Stunned 1</a> (or <a class="content-link" draggable="true"><i class="fa-solid fa-face-dizzy"></i>Stunned 3</a> on a critical failure).</li></ul>';
   for (const m of messages) {
     const holder = document.createElement("div");
     holder.innerHTML = m.html;
     const li = holder.firstElementChild;
     ol.append(li);
+    if (q.get("stun") === "1" && !stunned && m.raw.flags?.pf2e?.context?.type === "damage-roll" && (m.raw.flags.pf2e.context.domains ?? []).includes("strike-damage")) {
+      stunned = true;
+      const head = li.querySelector(".message-header");
+      const fl = head.querySelector(".flavor-text") ?? head.appendChild(Object.assign(document.createElement("span"), { className: "flavor-text" }));
+      fl.insertAdjacentHTML("beforeend", STUN_NOTE);
+    }
     const e = env.envFor(m, { as: AS, messages, links, sums });
     const card = readCard(m.raw, e);
     const markup = renderCard(card, { t, compact: q.get("compact") === "1", colors, state: { pending: pending && m.raw.rolls.length > 0 }, tally: !!e.tally });

@@ -25,6 +25,11 @@ export function fillSlots(li, root, card, { spent = false } = {}) {
   const slot = (name) => root.querySelector(`[data-glcc-slot="${name}"]`);
   const meta = li.querySelector(".message-header .message-metadata");
   if (meta && slot("meta")) slot("meta").append(meta);
+  /* PF2e's roll notes ride the flavor, in the header the card hides: moved,
+     never redrawn, so an inline check in one (Stunning Blows' Fortitude save,
+     a critical specialization) keeps PF2e's own listener */
+  const notes = li.querySelector(".message-header ul.notes");
+  if (notes && slot("rules")) slot("rules").append(notes);
   const content = li.querySelector(".message-content");
   if (!content) return;
   const rows = (card?.targets?.length ?? 0) > 0;

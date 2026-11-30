@@ -1625,10 +1625,12 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph:has(.gph-pc) .gph-stack { opacity: 0; translate: -8px 0; pointer-events: none; }
 .gph[data-role="gm"]:has(.gph-seat + .gph-seat) .gph-drawer:has(.gph-statblock) { left: 380px; }
 
-/* a class kit part's hover (RULES 12, kits/view.mjs TIP): Foundry's own
-   tooltip, outside the rail, in lines, carrying the whole rule, its cost and
-   frequency, and what a press does. Only the kit's own tooltip class. */
-.gph-ktip#tooltip { white-space: pre-line; text-align: start; max-width: 340px; line-height: 1.4; }
+/* a class kit part's hover (RULES 12, kits/view.mjs TIP and MONK_TIPS):
+   Foundry's own tooltip, outside the rail, in lines, carrying the whole rule,
+   its cost and frequency, and what a press does; the first line names the
+   part. Only the kit's own tooltip class. */
+.gph-ktip#tooltip { max-width: 300px; white-space: pre-line; text-align: left; line-height: 1.45; }
+.gph-ktip#tooltip::first-line { font-weight: 700; }
 
 /* ══ CLASS KITS ═════════════════════════════════════════════════════
    The one mechanic a character's class plays every turn (kits/), as a tab
@@ -1791,7 +1793,9 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 
 /* ── the monk ── the stance's sigil, qi as lights, Flurry a press. */
 .gph-kp.is-sigil b { text-transform: none; letter-spacing: 0; font-size: var(--gl-is-t-body); font-weight: 750; }
-.gph-kqi { flex: none; display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px;
+/* a long stance name steps down a size rather than push Flurry off the gauge (printed whole, never cut) */
+.gph-kp.is-sigil.is-long b { font-size: var(--gl-is-t-meta); }
+.gph-kqi { flex: none; display: flex; align-items: center; gap: 3px; height: 24px; padding: 0 4px;
   font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gph-faint); }
 .gph-kqi i { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--gph-kt-line); transition: background var(--gl-d-quick) var(--gl-ease); }
 .gph-kqi i.on { background: var(--gph-kt); box-shadow: 0 0 6px var(--gph-kt-soft); }
@@ -2684,24 +2688,32 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
    with the tag stamping at 45% (kits/monk.mjs MONK.stamp.stamp; the kits
    check holds the two together). */
 
-/* Stunning Blows: a chip with its pip, lit in the tone while armed */
+/* Stunning Blows. On the gauge a lens, its mark a diamond struck from every
+   side (the gauge is as wide as the vitals, and a worded chip pushed Flurry
+   off its right edge); in the drawer a chip with its whole name. Signal
+   Rule: armed is a tone outline, never a fill; down, the diamond is a
+   hairline. Waiting on the save (`data-stun="wait"`) the outline is the full
+   tone and the mark breathes. The moment it lands is a card that opens out
+   of the chip (kits/monk-hero.mjs); the chip gives under it and takes it
+   back. */
 .gph-kp.is-stun { flex: none; gap: 4px; padding: 0 6px; overflow: visible; }
+.gph-kp.is-lens.is-stun { padding: 0; }
+.gph-kp.is-stun:not(.on) .gph-ic .f { fill: none; stroke: currentColor; }
 .gph-kpip { width: 6px; height: 6px; rotate: 45deg; box-shadow: inset 0 0 0 1px currentColor; }
-/* Signal Rule: armed is a tone outline, never a fill; the chip fills only
-   for the LANDED moment */
 .gph-kp.is-stun.on { color: var(--gph-kt); background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
 .gph-kp.is-stun.on:hover { background: var(--gph-ink-5); }
 .gph-kp.is-stun.on .gph-kpip { background: currentColor; box-shadow: none; }
-.gph-kmland { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
-  color: var(--gph-on-slab); background: var(--gph-kt); clip-path: var(--gph-clip-xs); opacity: 0; pointer-events: none; }
-/* landed: the chip stamps LANDED, and the press beside it is wiped */
-.gph-kit.is-stun .gph-kmland, .gph-kpanel.is-stances.is-stun .gph-kmland { animation: gph-kmland var(--gl-d-cinematic) var(--gl-ease) both; }
-@keyframes gph-kmland { 0% { opacity: 0; transform: scale(1.6); } 14% { opacity: 1; transform: none; } 78% { opacity: 1; } 100% { opacity: 0; } }
+.gph-kp.is-stun[data-stun="wait"] { box-shadow: inset 0 0 0 1px var(--gph-kt); }
+.gph-kp.is-stun[data-stun="wait"] :is(.gph-ic, .gph-kpip) { animation: gph-kdue var(--gl-d-cinematic) var(--gl-ease-inout) infinite; }
+.gph-kit.is-stun .gph-kp.is-stun, .gph-kpanel.is-stances.is-stun .gph-kp.is-stun { animation: gph-kmchip var(--gl-d-splash) linear both; }
+@keyframes gph-kmchip { 0% { transform: none; animation-timing-function: var(--gl-ease); } 20%, 78% { transform: scale(0.84); animation-timing-function: var(--gl-pop); } 100% { transform: none; } }
 
 /* Flurry's slots: two Strikes, leaning on the cut. Empty they are
    hairlines; armed they wait in the tone; each fills when its Strike's
    dice land, and they clear when the Flurry is over. */
-.gph-kslots { display: inline-flex; gap: 3px; margin-left: 2px; }
+.gph-kslots { display: inline-flex; gap: 3px; padding: 0 3px 0 1px; }
+/* the slots lean on the cut (skewX), so their box is padded for the lean: an
+   unpadded box let the last slot poke past the press into its neighbour */
 .gph-kslots i { width: 5px; height: 12px; transform: skewX(-25deg); box-shadow: inset 0 0 0 1px var(--gph-line-2);
   transition: box-shadow var(--gl-d-quick) var(--gl-ease), background var(--gl-d-quick) var(--gl-ease); }
 .gph-kslots[data-flurry="arm"] i, .gph-kslots[data-flurry="one"] i:last-child { box-shadow: inset 0 0 0 1px var(--gph-kt); animation: gph-kdue var(--gl-d-cinematic) var(--gl-ease-inout) infinite; }
@@ -2750,17 +2762,18 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kstl[data-stage="present"] .gph-kst.is-sel::after { animation: gph-kdraw var(--gl-d-tap) var(--gl-ease-sharp) both; }
 @keyframes gph-kdraw { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .gph-kstl[data-stage="present"] .gph-kst.is-sel .gph-kheld { opacity: 0; }
-/* the stamp: the tone wipes the slab on the cut up to 45%, where the tag
-   stamps HELD and the mark fills; the stance held before lets go */
+/* going in: the tone wipes the slab on the cut up to 45%, where the mark
+   lands its turn and HELD has slid home; the stance held before lets go */
 .gph-kst::before { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--gph-kt) 26%, transparent); opacity: 0; pointer-events: none;
   clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
 .gph-kstl.is-stance .gph-kst.is-sel::before { animation: gph-kmwipe var(--gph-kseat2) linear both; }
 @keyframes gph-kmwipe { 0% { opacity: 1; transform: translate3d(-102%, 0, 0); animation-timing-function: var(--gl-ease-sharp); } 45% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
 .gph-kstl.is-stance .gph-kst.is-sel::after { transform: scaleX(1); }
 .gph-kstl.is-stance .gph-kst.is-sel .gph-kheld { animation: gph-kheld var(--gph-kseat2) linear both; }
-@keyframes gph-kheld { 0%, 44% { opacity: 0; transform: scale(1.7); } 45% { opacity: 1; transform: scale(1.7); animation-timing-function: var(--gl-ease-sharp); } 70%, 100% { opacity: 1; transform: none; } }
-.gph-kstl.is-stance .gph-kst.is-sel .gph-kst-m { animation: gph-kmark var(--gph-kseat2) linear both; }
-@keyframes gph-kmark { 0%, 44% { transform: none; } 45% { transform: scale(1.25); } 80%, 100% { transform: none; } }
+@keyframes gph-kheld { 0%, 30% { opacity: 0; transform: translate3d(10px, 0, 0); animation-timing-function: var(--gl-ease); } 45%, 100% { opacity: 1; transform: none; } }
+.gph-kstl.is-stance .gph-kst.is-sel .gph-kst-m .gph-ic { animation: gph-kmark var(--gph-kseat2) linear both; }
+/* the mark turns a sixth onto itself as the stance goes in */
+@keyframes gph-kmark { 0% { transform: rotate(-60deg); animation-timing-function: var(--gl-ease-inout); } 45% { transform: rotate(4deg) scale(1.15); animation-timing-function: var(--gl-ease); } 80%, 100% { transform: none; } }
 .gph-kstl[data-stage="stamp"] .gph-kst.on .gph-kheld { animation: gph-kletgo var(--gl-d-quick) var(--gl-ease) both; }
 @keyframes gph-kletgo { to { opacity: 0; transform: translate3d(6px, 0, 0); } }
 
@@ -2783,96 +2796,101 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kp.is-flurry.is-row .gph-kslots { margin-left: auto; }
 .gph-kp.is-flurry.is-row .gph-kslots i { width: 7px; height: 16px; }
 .gph-kfr .gph-kp.is-stun { height: 30px; min-height: 30px; max-height: 30px; padding: 0 9px; }
-/* ── the hero beat (DRAFT; kits/monk-hero.mjs) ── the moment PF2e answers a big
-   press breaks out of the rail as the rail's own parts scaled up: a tone
-   band on the 115° cut with a paper echo behind it, a big type slab, a tag,
-   a numeral, a slash. Persona 3 Reload's motion: it snaps in past its size,
-   holds, and collapses into the readout it lands as. Every percentage is a
-   fraction of kits/monk-hero.mjs HERO (stamp, collapse); the kits check holds
-   them together. Transform and opacity only. Nothing here at rest. */
+/* ── the monk's beats (DRAFT; kits/monk-hero.mjs; RULES 12) ── when PF2e
+   answers, the instrument itself moves: a ghost of the gauge's own part, at
+   its size and in its place, re-forms over it, and the qi (one WebGL canvas,
+   a CSS ring without it) breathes in its light. No poster type: the words
+   are the rail's own type at its sizes, and the only card is the stun's,
+   in the suite's card language. Every percentage is a fraction of
+   kits/monk-hero.mjs HERO; the kits check holds them together. Transform and
+   opacity only. Nothing here at rest. */
 .gph-kmheroes { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 60; pointer-events: none; overflow: visible; }
-/* the band is as wide as its words, never narrower than the beat's own
-   width: a name is printed whole on one line, never cut */
-.gph-kmhero { position: absolute; left: 0; top: 0; display: flex; align-items: center; box-sizing: border-box; pointer-events: none;
-  --gph-kmhcut: 0.47; }
-.gph-kmhband, .gph-kmhecho { position: absolute; inset: 0; transform-origin: 0 50%;
-  clip-path: polygon(calc(var(--gph-kmhh) * var(--gph-kmhcut)) 0, 100% 0, calc(100% - var(--gph-kmhh) * var(--gph-kmhcut)) 100%, 0 100%); }
-.gph-kmhband { background: linear-gradient(to bottom, color-mix(in srgb, var(--gph-kt) 60%, var(--gph-paper)) 0 3px, var(--gph-kt) 3px 70%, color-mix(in srgb, var(--gph-kt) 72%, var(--gph-ink-0)) 70%); }
-.gph-kmhecho { background: var(--gph-paper); translate: 10px 7px; }
-.gph-kmhword { position: relative; padding: 0 calc(var(--gph-kmhh) * 0.95) 0 calc(var(--gph-kmhh) * 0.62); font-style: italic; font-weight: 900; text-transform: uppercase; letter-spacing: 0.02em; line-height: 1; color: var(--gph-on-slab); transform-origin: 0 50%; }
-.gph-kmhtag { position: absolute; right: calc(var(--gph-kmhh) * 0.5); bottom: -11px; padding: 3px 9px 3px 7px; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase;
-  color: var(--gph-on-slab); background: var(--gph-paper); clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+.gph-kmhero { position: absolute; left: var(--gph-hx); top: var(--gph-hy); width: var(--gph-hw); height: var(--gph-hh); box-sizing: border-box; pointer-events: none; }
+.gph-kmhburst { position: absolute; width: 260px; height: 260px; pointer-events: none; }
+.gph-kmhslab { position: absolute; inset: 0; display: flex; align-items: center; gap: 5px; padding: 0 7px; overflow: hidden; clip-path: var(--gph-clip-xs); }
+.gph-kmhfill { position: absolute; top: 0; bottom: 0; left: -12px; right: -12px; background: var(--gph-kt); transform: skewX(-25deg); }
+.gph-kmhtag { position: absolute; padding: 2px 8px 2px 6px; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; line-height: 1.3; width: max-content;
+  color: var(--gph-on-slab); background: var(--gph-kt); clip-path: var(--gph-clip-xs); }
 
-/* stance (medium): the name stamps on a band above the gauge and shrinks
-   into the stance slab */
-.gph-kmhero.is-stance { --gph-kmhh: 46px; left: calc(var(--gph-hx) - 8px); top: calc(var(--gph-hy) - 66px); width: max-content; min-width: 300px; height: 46px; transform-origin: 50% 50%;
-  animation: gph-kmhcollapse-s var(--gl-d-glide) linear both; }
-@keyframes gph-kmhcollapse-s { 0%, 70% { transform: none; opacity: 1; animation-timing-function: var(--gl-exit); }
-  100% { transform: translate(calc(var(--gph-hax) - var(--gph-hx) - 142px), calc(var(--gph-hay) - var(--gph-hy) + 43px)) scale(0.12, 0.3); opacity: 0; } }
-.gph-kmhero.is-stance .gph-kmhword { font-size: calc(var(--gl-is-t-title) * 1.9); }
-.gph-kmhero.is-stance .gph-kmhband { animation: gph-kmhband-s var(--gl-d-glide) linear both; }
-@keyframes gph-kmhband-s { 0% { transform: scaleX(0); animation-timing-function: var(--gl-ease-sharp); } 22% { transform: scaleX(1.05); } 30%, 100% { transform: none; } }
-.gph-kmhero.is-stance .gph-kmhecho { animation: gph-kmhecho-s var(--gl-d-glide) linear both; }
-@keyframes gph-kmhecho-s { 0% { transform: scaleX(0); opacity: 1; animation-timing-function: var(--gl-ease-sharp); } 14% { transform: none; opacity: 1; } 50%, 100% { transform: none; opacity: 0; } }
-.gph-kmhero.is-stance .gph-kmhword { animation: gph-kmhword-s var(--gl-d-glide) linear both; }
-@keyframes gph-kmhword-s { 0%, 6% { transform: translate3d(-30px, 0, 0) scale(1.7); opacity: 0; animation-timing-function: var(--gl-ease-sharp); } 22% { transform: scale(0.95); opacity: 1; } 30%, 100% { transform: none; opacity: 1; } }
-.gph-kmhero.is-stance .gph-kmhtag { animation: gph-kmhtag-s var(--gl-d-glide) linear both; }
-@keyframes gph-kmhtag-s { 0%, 22% { transform: scale(1.8); opacity: 0; animation-timing-function: var(--gl-ease-sharp); } 34%, 100% { transform: none; opacity: 1; } }
+/* the stance: the gauge's slab re-forms. The sigil turns a sixth onto
+   itself while the qi is drawn in; at `turn` the tone has filled the slab on
+   the cut under the new name, and a hairline runs the gauge's top edge as
+   the breath goes out; at `fade` the redrawn gauge takes over. */
+.gph-kmhero.is-stance { width: max-content; min-width: var(--gph-hw); animation: gph-kmhs-hand var(--gl-d-reveal) linear both; }
+@keyframes gph-kmhs-hand { 0% { opacity: 0; } 6%, 82% { opacity: 1; } 100% { opacity: 0; } }
+.gph-kmhero.is-stance .gph-kmhslab { position: relative; height: 100%; background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-kt-line); animation: gph-kmhs-slab var(--gl-d-reveal) linear both; }
+@keyframes gph-kmhs-slab { 0%, 34% { transform: none; animation-timing-function: var(--gl-ease-sharp); } 42% { transform: scale(1.06); animation-timing-function: var(--gl-ease); } 60%, 100% { transform: none; } }
+.gph-kmhero.is-stance .gph-kmhfill { animation: gph-kmhs-fill var(--gl-d-reveal) linear both; }
+@keyframes gph-kmhs-fill { 0%, 10% { transform: translate3d(-104%, 0, 0) skewX(-25deg); animation-timing-function: var(--gl-ease-sharp); } 42%, 100% { transform: skewX(-25deg); } }
+.gph-kmhsig { position: relative; flex: none; display: grid; width: 14px; height: 14px; animation: gph-kmhs-sig var(--gl-d-reveal) linear both; }
+.gph-kmhsig > span { grid-area: 1 / 1; display: grid; }
+.gph-kmhsig .gph-ic { width: 14px; height: 14px; }
+/* the sigil is the tone on the cleared slab while the qi is drawn in, and
+   ink on the fill once it lands */
+.gph-kmhsig > span:first-child { color: var(--gph-kt); animation: gph-kmhs-off var(--gl-d-reveal) linear both; }
+.gph-kmhsig > span + span { color: var(--gph-on-slab); animation: gph-kmhs-on var(--gl-d-reveal) linear both; }
+@keyframes gph-kmhs-off { 0%, 34% { opacity: 1; } 42%, 100% { opacity: 0; } }
+@keyframes gph-kmhs-on { 0%, 34% { opacity: 0; } 42%, 100% { opacity: 1; } }
+@keyframes gph-kmhs-sig { 0% { transform: rotate(-60deg); animation-timing-function: var(--gl-ease-inout); } 42% { transform: rotate(4deg) scale(1.18); animation-timing-function: var(--gl-ease); } 60%, 100% { transform: none; } }
+.gph-kmhname { position: relative; font-size: var(--gl-is-t-body); font-weight: 750; color: var(--gph-on-slab); animation: gph-kmhs-name var(--gl-d-reveal) linear both; }
+@keyframes gph-kmhs-name { 0%, 16% { opacity: 0; transform: translate3d(8px, 0, 0); animation-timing-function: var(--gl-ease); } 42%, 100% { opacity: 1; transform: none; } }
+.gph-kmhrule { position: absolute; left: 0; top: calc(var(--gph-hgy) - var(--gph-hy) - 1px); width: var(--gph-hgw); height: 2px; background: var(--gph-kt); transform-origin: 0 50%; animation: gph-kmhs-rule var(--gl-d-reveal) linear both; }
+@keyframes gph-kmhs-rule { 0%, 42% { transform: scaleX(0); opacity: 1; animation-timing-function: var(--gl-ease); } 72% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
 
-/* a slash (small): one Strike landed. A tone blade if it hit and this
-   viewer may see that; a paper hairline if it was only rolled */
-.gph-kmhero.is-slash { left: calc(var(--gph-hax) - 230px); top: var(--gph-hay); width: 460px; height: 0; }
-.gph-kmhslash { position: absolute; left: 0; right: 0; top: -3px; height: 7px; rotate: -14deg;
-  background: linear-gradient(to bottom, var(--gph-kt) 0 2px, var(--gph-paper) 2px 5px, var(--gph-kt) 5px);
-  clip-path: polygon(0 50%, 6% 0, 100% 0, 94% 100%, 0 100%);
-  animation: gph-kmhslash var(--gl-d-swift) linear both; }
-.gph-kmhero.is-slash[data-n="2"] .gph-kmhslash { rotate: 14deg; }
-.gph-kmhero.is-slash[data-hit="0"] .gph-kmhslash { top: -1px; height: 2px; background: var(--gph-paper); clip-path: none; }
-@keyframes gph-kmhslash { 0% { transform: translate3d(-55%, 0, 0) scaleX(0.2); opacity: 0; animation-timing-function: var(--gl-ease-sharp); }
-  30% { transform: none; opacity: 1; } 55% { transform: none; opacity: 1; animation-timing-function: var(--gl-exit); } 100% { transform: translate3d(45%, 0, 0) scaleX(0.3); opacity: 0; } }
+/* a Strike of the Flurry: its slot is fired up the cut. A hit bursts into
+   qi at the tip (`tip`); a miss whiffs past as a paper hairline. */
+.gph-kmhero.is-strike { overflow: visible; }
+.gph-kmhshot { position: absolute; left: calc(50% - 3px); top: calc(50% - 6px); width: 6px; height: 12px; background: var(--gph-paper); transform-origin: 50% 100%;
+  animation: gph-kmhshot var(--gl-d-swift) linear both; }
+@keyframes gph-kmhshot { 0% { opacity: 1; transform: skewX(-25deg); animation-timing-function: var(--gl-ease-sharp); }
+  45% { opacity: 1; transform: translate3d(15px, -34px, 0) skewX(-25deg) scale(0.7, 3.4); animation-timing-function: var(--gl-ease); }
+  100% { opacity: 0; transform: translate3d(19px, -42px, 0) skewX(-25deg) scale(0.3, 0.2); } }
+.gph-kmhero.is-strike[data-hit="0"] .gph-kmhshot { left: calc(50% - 1px); width: 2px; background: var(--gph-paper); animation-name: gph-kmhwhiff; }
+@keyframes gph-kmhwhiff { 0% { opacity: 0.8; transform: skewX(-25deg); animation-timing-function: var(--gl-ease-sharp); }
+  45% { opacity: 0.6; transform: translate3d(19px, -42px, 0) skewX(-25deg) scaleY(3.2); }
+  100% { opacity: 0; transform: translate3d(27px, -58px, 0) skewX(-25deg) scaleY(1.4); } }
 
-/* Flurry (large): both Strikes hit. FLURRY and a big 2 over the press,
-   collapsing into its slots */
-.gph-kmhero.is-flurry { --gph-kmhh: 62px; left: calc(var(--gph-hax) - 190px); top: calc(var(--gph-hy) - 84px); width: max-content; min-width: 330px; height: 62px; transform-origin: 50% 50%;
-  animation: gph-kmhcollapse-f var(--gl-d-reveal) linear both; }
-@keyframes gph-kmhcollapse-f { 0%, 72% { transform: none; opacity: 1; animation-timing-function: var(--gl-exit); }
-  100% { transform: translate(25px, 69px) scale(0.1, 0.25); opacity: 0; } }
-.gph-kmhero.is-flurry .gph-kmhword { padding-left: 104px; font-size: calc(var(--gl-is-t-title) * 2.4); animation: gph-kmhword-f var(--gl-d-reveal) linear both; }
-.gph-kmhnum { position: absolute; left: 22px; top: 50%; translate: 0 -54%; font-family: var(--gph-num); font-size: calc(var(--gl-is-t-title) * 5.2); font-weight: 800; line-height: 1; color: var(--gph-paper); z-index: 1;
-  animation: gph-kmhnum var(--gl-d-reveal) linear both; }
-@keyframes gph-kmhnum { 0%, 8% { transform: translate3d(0, -60%, 0) scale(1.5); opacity: 0; animation-timing-function: var(--gl-ease-sharp); } 20% { transform: scale(0.92); opacity: 1; } 28%, 100% { transform: none; opacity: 1; } }
-.gph-kmhero.is-flurry .gph-kmhband { animation: gph-kmhband-f var(--gl-d-reveal) linear both; }
-@keyframes gph-kmhband-f { 0% { transform: scaleX(0); animation-timing-function: var(--gl-ease-sharp); } 20% { transform: scaleX(1.06); } 28%, 100% { transform: none; } }
-.gph-kmhero.is-flurry .gph-kmhecho { animation: gph-kmhecho-f var(--gl-d-reveal) linear both; }
-@keyframes gph-kmhecho-f { 0% { transform: scaleX(0); opacity: 1; animation-timing-function: var(--gl-ease-sharp); } 12% { transform: none; opacity: 1; } 46%, 100% { transform: none; opacity: 0; } }
-@keyframes gph-kmhword-f { 0%, 6% { transform: translate3d(-36px, 0, 0) scale(1.8); opacity: 0; animation-timing-function: var(--gl-ease-sharp); } 20% { transform: scale(0.95); opacity: 1; } 28%, 100% { transform: none; opacity: 1; } }
-.gph-kmhero.is-flurry .gph-kmhtag { animation: gph-kmhtag-f var(--gl-d-reveal) linear both; }
-@keyframes gph-kmhtag-f { 0%, 20% { transform: scale(1.8); opacity: 0; animation-timing-function: var(--gl-ease-sharp); } 32%, 100% { transform: none; opacity: 1; } }
+/* both Strikes hit: the two slots fuse, a paper sheen runs the press on
+   the cut (`fuse`), and the press hangs a small tag off its corner */
+.gph-kmhero.is-flurry .gph-kmhslab { background: none; }
+.gph-kmhero.is-flurry .gph-kmhfill { right: auto; width: 34%; background: var(--gph-paper); opacity: 0.55; animation: gph-kmhf-sheen var(--gl-d-glide) linear both; }
+@keyframes gph-kmhf-sheen { 0%, 14% { transform: translate3d(-140%, 0, 0) skewX(-25deg); animation-timing-function: var(--gl-ease-sharp); } 36% { transform: translate3d(360%, 0, 0) skewX(-25deg); } 100% { transform: translate3d(360%, 0, 0) skewX(-25deg); } }
+.gph-kmhfuse { position: absolute; right: 21px; top: calc(50% - 6px); width: 5px; height: 12px; background: var(--gph-paper); animation: gph-kmhf-fuse var(--gl-d-glide) linear both; }
+.gph-kmhfuse + .gph-kmhfuse { right: 13px; animation-name: gph-kmhf-fuse2; }
+@keyframes gph-kmhf-fuse { 0% { transform: skewX(-25deg); opacity: 1; animation-timing-function: var(--gl-ease-sharp); } 14% { transform: translate3d(4px, 0, 0) skewX(-25deg) scaleX(1.8); opacity: 1; } 36%, 100% { transform: translate3d(4px, 0, 0) skewX(-25deg) scaleX(1.8); opacity: 0; } }
+@keyframes gph-kmhf-fuse2 { 0% { transform: skewX(-25deg); opacity: 1; animation-timing-function: var(--gl-ease-sharp); } 14% { transform: translate3d(-4px, 0, 0) skewX(-25deg) scaleX(1.8); opacity: 1; } 36%, 100% { transform: translate3d(-4px, 0, 0) skewX(-25deg) scaleX(1.8); opacity: 0; } }
+.gph-kmhero.is-flurry .gph-kmhtag { right: 2px; bottom: calc(100% + 6px); animation: gph-kmhf-tag var(--gl-d-glide) linear both; }
+@keyframes gph-kmhf-tag { 0%, 20% { opacity: 0; transform: translate3d(0, 6px, 0); animation-timing-function: var(--gl-ease); } 36%, 80% { opacity: 1; transform: none; animation-timing-function: var(--gl-exit); } 100% { opacity: 0; transform: translate3d(0, -3px, 0); } }
 
-/* Stunning Blows (largest): a wide band across the rail, the words stamped
-   on it, a shockwave at the chip, all collapsing into the chip's LANDED */
-.gph-kmhero.is-stun { --gph-kmhh: 84px; left: calc(var(--gph-hx) - 30px); top: calc(var(--gph-hy) - 112px); width: max-content; min-width: 620px; height: 84px; transform-origin: 50% 50%;
-  animation: gph-kmhcollapse-x var(--gl-d-splash) linear both; }
-@keyframes gph-kmhcollapse-x { 0%, 74% { transform: none; opacity: 1; animation-timing-function: var(--gl-exit); }
-  100% { transform: translate(calc(var(--gph-hax) - var(--gph-hx) - 280px), calc(var(--gph-hay) - var(--gph-hy) + 70px)) scale(0.08, 0.2); opacity: 0; } }
-.gph-kmhero.is-stun .gph-kmhword { font-size: calc(var(--gl-is-t-title) * 3.1); animation: gph-kmhword-x var(--gl-d-splash) linear both; }
-@keyframes gph-kmhword-x { 0%, 5% { transform: translate3d(-48px, 0, 0) scale(2.1); opacity: 0; animation-timing-function: var(--gl-ease-sharp); } 18% { transform: scale(0.94); opacity: 1; } 26%, 100% { transform: none; opacity: 1; } }
-.gph-kmhero.is-stun .gph-kmhband { animation: gph-kmhband-x var(--gl-d-splash) linear both; }
-@keyframes gph-kmhband-x { 0% { transform: scaleX(0); animation-timing-function: var(--gl-ease-sharp); } 18% { transform: scaleX(1.04); } 26%, 100% { transform: none; } }
-.gph-kmhero.is-stun .gph-kmhecho { translate: 14px 10px; animation: gph-kmhecho-x var(--gl-d-splash) linear both; }
-@keyframes gph-kmhecho-x { 0% { transform: scaleX(0); opacity: 1; animation-timing-function: var(--gl-ease-sharp); } 10% { transform: none; opacity: 1; } 50%, 100% { transform: none; opacity: 0; } }
-.gph-kmhero.is-stun .gph-kmhtag { font-size: var(--gl-is-t-body); animation: gph-kmhtag-x var(--gl-d-splash) linear both; }
-@keyframes gph-kmhtag-x { 0%, 18% { transform: scale(2); opacity: 0; animation-timing-function: var(--gl-ease-sharp); } 30%, 100% { transform: none; opacity: 1; } }
-/* a hairline in the tone wipes the rail under the band */
-.gph-kmhero.is-stun::after { content: ""; position: absolute; left: -40px; right: -80px; top: calc(100% + 26px); height: 2px; background: var(--gph-kt); transform-origin: 0 50%;
-  animation: gph-kmhwipe var(--gl-d-splash) linear both; }
-@keyframes gph-kmhwipe { 0%, 10% { transform: scaleX(0); opacity: 1; animation-timing-function: var(--gl-ease-sharp); } 30% { transform: none; opacity: 1; } 60%, 100% { transform: none; opacity: 0; } }
-/* the shockwave without WebGL (or shed): a ring in the tone leaves the chip */
-.gph-kmhring { position: absolute; left: calc(var(--gph-hax) - var(--gph-hx) + 30px - 70px); top: calc(var(--gph-hay) - var(--gph-hy) + 112px - 70px); width: 140px; height: 140px; border-radius: 50%;
-  box-shadow: inset 0 0 0 3px var(--gph-kt); opacity: 0; animation: gph-kmhring var(--gl-d-splash) linear both; }
-@keyframes gph-kmhring { 0%, 18% { transform: scale(0.1); opacity: 1; animation-timing-function: var(--gl-ease-sharp); } 60% { transform: scale(1.4); opacity: 0; } 100% { opacity: 0; } }
-.gph-kmheroes.has-burst .gph-kmhring { display: none; }
-.gph-kmhburst { position: absolute; width: 320px; height: 320px; pointer-events: none; }
+/* Stunning Blows landed: the chip opens into a card (the suite's card: an
+   ink plate, the tone on its edge, the 115° cut, an eyebrow, the word, the
+   line), the qi ruptures out of the chip as it opens (`open`), and at
+   `fold` the card folds back into the chip it came from. A critical
+   failure carries a heavier edge and a stronger rupture. */
+.gph-kmhero.is-stun { overflow: visible; }
+.gph-kmhcard { position: absolute; left: -16px; bottom: calc(100% + 10px); display: grid; gap: 2px; min-width: 196px; width: max-content; padding: 7px 26px 8px 15px;
+  background: var(--gph-ink-1); box-shadow: inset 0 0 0 1px var(--gph-line-2); clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+  transform-origin: 29px calc(100% + 22px); animation: gph-kmhx-card var(--gl-d-splash) linear both; }
+@keyframes gph-kmhx-card { 0% { opacity: 0; transform: scale(0.1); animation-timing-function: var(--gl-ease); } 20% { opacity: 1; transform: none; } 78% { opacity: 1; transform: none; animation-timing-function: var(--gl-exit); } 100% { opacity: 0; transform: scale(0.1); } }
+.gph-kmhedge { position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--gph-kt); transform-origin: 50% 100%; animation: gph-kmhx-edge var(--gl-d-splash) linear both; }
+.gph-kmhero.is-stun[data-crit="1"] .gph-kmhedge { width: 6px; }
+@keyframes gph-kmhx-edge { 0%, 8% { transform: scaleY(0); animation-timing-function: var(--gl-ease-sharp); } 20%, 100% { transform: none; } }
+.gph-kmheye { font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gph-kt); animation: gph-kmhx-in var(--gl-d-splash) linear both; }
+.gph-kmhero.is-stun .gph-kmhword { font-size: var(--gl-is-t-display); font-weight: 800; line-height: 1.05; color: var(--gph-text); animation: gph-kmhx-in2 var(--gl-d-splash) linear both; }
+.gph-kmhline { font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--gph-dim); animation: gph-kmhx-in3 var(--gl-d-splash) linear both; }
+@keyframes gph-kmhx-in { 0%, 12% { opacity: 0; transform: translate3d(10px, 0, 0); animation-timing-function: var(--gl-ease); } 26%, 100% { opacity: 1; transform: none; } }
+@keyframes gph-kmhx-in2 { 0%, 16% { opacity: 0; transform: translate3d(12px, 0, 0); animation-timing-function: var(--gl-ease); } 30%, 100% { opacity: 1; transform: none; } }
+@keyframes gph-kmhx-in3 { 0%, 20% { opacity: 0; transform: translate3d(12px, 0, 0); animation-timing-function: var(--gl-ease); } 34%, 100% { opacity: 1; transform: none; } }
+/* without the qi (shed, or no WebGL) a ring goes out of the chip */
+.gph-kmhring { position: absolute; left: calc(50% - 40px); top: calc(50% - 40px); width: 80px; height: 80px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--gph-kt); opacity: 0;
+  animation: gph-kmhx-ring var(--gl-d-splash) linear both; }
+@keyframes gph-kmhx-ring { 0%, 20% { transform: scale(0.15); opacity: 1; animation-timing-function: var(--gl-ease); } 70% { transform: scale(1.3); opacity: 0; } 100% { opacity: 0; } }
+.gph-kmheroes.has-qi .gph-kmhring { display: none; }
+
+/* the save was made: a quiet tag on the chip */
+.gph-kmhero.is-resist .gph-kmhtag { left: 50%; bottom: calc(100% + 6px); color: var(--gph-dim); background: var(--gph-ink-2); box-shadow: inset 0 0 0 1px var(--gph-line-2);
+  animation: gph-kmhr-tag var(--gl-d-move) linear both; }
+@keyframes gph-kmhr-tag { 0% { opacity: 0; transform: translate3d(-50%, 5px, 0); animation-timing-function: var(--gl-ease); } 20%, 70% { opacity: 1; transform: translate3d(-50%, 0, 0); animation-timing-function: var(--gl-exit); } 100% { opacity: 0; transform: translate3d(-50%, -3px, 0); } }
 
 @container gph (max-width: 1080px) {
   .gph-kp { padding: 0 5px; }

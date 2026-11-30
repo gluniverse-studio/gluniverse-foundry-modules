@@ -358,6 +358,29 @@ function quarry(actor) {
   return m;
 }
 
+/** A rules text as one plain paragraph for a tooltip: enrichers read as
+ *  their labels, markup gone, cut at a sentence near `max`. Pure. */
+export function plainRules(html, max = 260) {
+  let s = String(html ?? "")
+    .replace(/<strong>\s*(Requirements?|Trigger|Frequency|Effect|Cost)\s*<\/strong>\s*/gi, "$1: ")
+    .replace(/@\w+\[[^\]]*\]\{([^}]*)\}/g, "$1")
+    .replace(/@(?:Check|Damage|Template)\[([^\]|]*)[^\]]*\]/g, (_, w) => w.replace(/^\w/, (c) => c.toUpperCase()))
+    .replace(/\[\[\/[a-z]+ ([^\]]*)\]\](?:\{([^}]*)\})?/gi, (_, f, w) => w ?? f)
+    .replace(/<\/(p|li|h\d)>/gi, " ").replace(/<br\s*\/?>/gi, " ").replace(/<hr[^>]*>/gi, " ").replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ").trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max), at = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("; "));
+  return at > max * 0.5 ? cut.slice(0, at + 1) : `${cut.replace(/\s+\S*$/, "")}…`;
+}
+
+/** The Strike Flurry of Blows rolls (kits/act.mjs flurry): the character's
+ *  first unarmed Strike, else their first melee one. */
+export function flurryStrike(actor) {
+  const strikes = list(actor?.system?.actions).filter((s) => s?.type === "strike" && s.ready !== false);
+  return strikes.find((x) => x.item?.category === "unarmed" || list(x.item?.system?.traits?.value).includes("unarmed")) ?? strikes.find((x) => !x.item?.isRanged) ?? strikes[0] ?? null;
+}
+
 function monk(actor, ctx = {}) {
   const flurry = bySlug(actor, "flurry-of-blows");
   if (!flurry) return null;
@@ -367,13 +390,19 @@ function monk(actor, ctx = {}) {
   const st = on ?? stances[0] ?? null;
   const focus = actor.system?.resources?.focus;
   const stun = toggleOf(actor, "stunning-blows");
+  /* what a hover tells: each stance's rules, the two Strikes' bonuses at
+     the MAP steps Flurry rolls them, and the class DC the save is against */
+  const strike = flurryStrike(actor);
+  const mods = list(strike?.variants).slice(0, 3).map((v) => String(v?.label ?? "")).filter(Boolean);
+  const dc = num(actor.classDC?.dc?.value ?? actor.system?.attributes?.classDC?.value);
+  const rules = (i) => plainRules(i?.description ?? i?.system?.description?.value);
   const m = {
-    id: "monk", flurry: { id: flurry.id, cost: costOf(flurry) ?? 1 },
-    ...(st ? { stance: { id: st.id, name: st.name.replace(/\s+stance$/i, ""), on: !!on, cost: costOf(st) } } : {}),
-    /* every stance the character knows, for the seal's faces (the board) */
-    ...(stances.length ? { stances: stances.map((s) => ({ id: s.id, name: s.name.replace(/\s+stance$/i, ""), on: s === on, cost: costOf(s) })) } : {}),
+    id: "monk", flurry: { id: flurry.id, cost: costOf(flurry) ?? 1, ...(strike ? { strike: String(strike.label ?? strike.item?.name ?? ""), mods } : {}), ...(freqOf(flurry) ? { freq: freqOf(flurry) } : {}) },
+    ...(st ? { stance: { id: st.id, name: st.name.replace(/\s+stance$/i, ""), on: !!on, cost: costOf(st), text: rules(st) } } : {}),
+    /* every stance the character knows, a slab each in the drawer */
+    ...(stances.length ? { stances: stances.map((s) => ({ id: s.id, name: s.name.replace(/\s+stance$/i, ""), on: s === on, cost: costOf(s), text: rules(s) })) } : {}),
     ...(focus && num(focus.max) ? { qi: [Math.min(num(focus.value, 0), num(focus.max)), num(focus.max)] } : {}),
-    ...(stun && !stun.alwaysActive ? { stun: { id: toggleId(stun, "stunning-blows"), label: word(stun.label) ?? "Stunning Blows", on: !!stun.checked } } : {}),
+    ...(stun && !stun.alwaysActive ? { stun: { id: toggleId(stun, "stunning-blows"), label: word(stun.label) ?? "Stunning Blows", on: !!stun.checked, ...(dc != null ? { dc } : {}) } } : {}),
   };
   const medic = bySlug(actor, "battle-medicine");
   if (medic && ctx.party) {

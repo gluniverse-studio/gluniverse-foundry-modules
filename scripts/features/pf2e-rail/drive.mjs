@@ -770,6 +770,12 @@ export function foldQuarryCard(root, hero, slot) {
 
 /* ── class kits: the monk's instrument (DRAFT; kits/monk.mjs) ──────── */
 
+/** Put the Stunning Blows chip, on the gauge and in the drawer, in a state
+ *  (kits/monk.mjs STUN_STATES), or at rest (`null`). */
+export function stunChip(root, state) {
+  for (const el of root?.querySelectorAll?.("[data-stun]") ?? []) el.dataset.stun = state ?? "";
+}
+
 /** Put Flurry's slots, on the gauge and in the drawer, in a step
  *  (kits/monk.mjs FLURRY_STEPS), or empty (`null`). A slot filling plays
  *  once (`is-fill`); arming and clearing are transitions. */

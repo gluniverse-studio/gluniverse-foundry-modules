@@ -56,7 +56,7 @@ import { mayRead as scaleMayRead, scaleFor, setting as scaleSetting } from "../p
 import { railScale, scalePeek } from "../pf2e-scale/view.mjs";
 import { SCALE_HOOK, SETTINGS as SCALE_SETTINGS } from "../pf2e-scale/const.mjs";
 import { metagame } from "../pf2e-odds/observe.mjs";
-import { kitPress, playDeedHero, playKitSound } from "./kits/act.mjs";
+import { kitPress, playDeedHero, playKitSound, stunSave } from "./kits/act.mjs";
 import { KITPANEL } from "./kits/view.mjs";
 import { MonkHero } from "./kits/monk-hero.mjs";
 import { aimed, chamberOf, formsOf } from "./kits/read.mjs";
@@ -150,6 +150,10 @@ export class RailHost {
     this.marking = null;
     /* where the monk's Flurry slots stand (kits/monk.mjs FLURRY_STEPS), or null */
     this.kitFlurry = null;
+    /* Stunning Blows waiting on its save (kits/act.mjs stunSave): the
+       watch, and where the chip stands (kits/monk.mjs STUN_STATES) */
+    this.stunWatch = null;
+    this.kitStun = null;
     this.peek = null;
     this.fs = { open: false, query: "", sel: 0, settled: false };
     /* a check the GM calls for (calls.mjs): the GM's DC, how the roll is
@@ -220,6 +224,7 @@ export class RailHost {
     this.hoverToken(null);
     this.light.dispose();
     this.monkHeroes?.dispose();
+    clearTimeout(this.stunWatch?.timer);
     this.light = new RailLight();
     this.panache.dispose();
     this.panache = new PanacheFlame();
@@ -543,7 +548,7 @@ export class RailHost {
     if (this.fs.open && m.sk) o.overlay = V.FINDER(this.finder(), t);
     else if (this.open.drawer) { const d = this.drawer(this.open.drawer); if (d) o.overlay = V.DRAWER(d); }
     /* Flurry's slots are drawn where they stand, so a redraw mid-Flurry keeps them */
-    if (o.kit?.id === "monk") o.kit = { ...o.kit, flurryAt: this.kitFlurry ?? null };
+    if (o.kit?.id === "monk") o.kit = { ...o.kit, flurryAt: this.kitFlurry ?? null, stunAt: this.kitStun ?? null };
     return o;
   }
 
@@ -738,7 +743,7 @@ export class RailHost {
       return ch ? KITPANEL({ ...ch, tone: this.model?.kit?.id === "chamber" ? this.model.kit.tone : "info" }, "ammo", t, { breech }) : null;
     }
     const kit = this.model?.kit;
-    if (p.panel === "stances") return KITPANEL(kit ? { ...kit, flurryAt: this.kitFlurry } : null, "stances", t, { stances: { sel: p.sel, stage: p.stage ?? null } });
+    if (p.panel === "stances") return KITPANEL(kit ? { ...kit, flurryAt: this.kitFlurry, stunAt: this.kitStun } : null, "stances", t, { stances: { sel: p.sel, stage: p.stage ?? null } });
     return KITPANEL(kit, p.panel, t);
   }
 
@@ -774,6 +779,15 @@ export class RailHost {
   /** A class kit's hero beat (kits/monk-hero.mjs), on this screen only: never on
    *  the stream login. */
   monkHero(beat, words) { if (this.stream || !this.root) return 0; this.monkHeroes ??= new MonkHero(); return this.monkHeroes.play(this.root, beat, words); }
+
+  /** The Stunning Blows chip waits on its save, or no longer does. */
+  kitStunWait(on) { this.kitStun = on ? "wait" : null; D.stunChip(this.root, this.kitStun); }
+
+  /** A saving throw came in: the one Stunning Blows waits for answers the
+   *  chip (kits/act.mjs stunSave). Only the watch this rail's own Flurry
+   *  armed can match, so another player's save or another rail never does;
+   *  never on the stream login (the watcher is not wired there). */
+  stunSave(message) { if (this.stream || !this.stunWatch) return; stunSave(this, message).catch((e) => warn("PF2e HUD | stun save", e)); }
 
   /** A beat played from a press rather than a change of state (Flurry). */
   beat(name) { D.kitBeat(this.root, name); }

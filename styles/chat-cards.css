@@ -623,6 +623,20 @@ li.chat-message.glcc-msg > .message-content a:is(.content-link, .inline-roll, .i
   padding: 0 4px; border: 0; border-radius: 0; background: var(--glcc-ink-4); box-shadow: inset 0 0 0 1px var(--glcc-line-strong); color: var(--glcc-text);
 }
 li.chat-message.glcc-msg > .message-content a:is(.content-link, .inline-roll, .inline-check) i { color: var(--glcc-dim); }
+/* PF2e's roll notes, moved onto the card from the hidden header (takeover.mjs):
+   one ruled line each, the note's title as its eyebrow, an inline check in
+   one (Stunning Blows' Fortitude save) the card's secondary press */
+li.chat-message.glcc-msg .glcc-rules:empty { display: none; }
+li.chat-message.glcc-msg .glcc-rules ul.notes { display: grid; gap: 4px; margin: 0 0 calc(var(--glcc-gap) + 2px); padding: 0; list-style: none; border: 0; }
+li.chat-message.glcc-msg .glcc-rules li.roll-note { margin: 0; padding: 3px 0 4px 9px; border: 0; box-shadow: inset 2px 0 0 var(--glcc-line-strong); font-size: var(--gl-is-t-body); line-height: 1.45; color: var(--glcc-dim); text-wrap: pretty; }
+li.chat-message.glcc-msg .glcc-rules li.roll-note > strong:first-child { display: block; font-size: var(--gl-is-t-meta); font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glcc-text); }
+li.chat-message.glcc-msg .glcc-rules a:is(.inline-check, .inline-roll) {
+  display: inline-flex; align-items: center; gap: 5px; margin: 1px 0; padding: 1px 10px 1px 7px; border: 0; border-radius: 0; font-weight: 700; color: var(--glcc-text); background: var(--glcc-ink-4);
+  box-shadow: inset 0 0 0 1px var(--glcc-line-strong); clip-path: polygon(0 0, 100% 0, calc(100% - var(--gl-is-cut-xs)) 100%, 0 100%);
+}
+li.chat-message.glcc-msg .glcc-rules a:is(.inline-check, .inline-roll):hover { background: var(--glcc-ink-5); }
+li.chat-message.glcc-msg .glcc-rules a:is(.inline-check, .inline-roll) i { color: var(--glcc-dim); }
+li.chat-message.glcc-msg .glcc-rules a.content-link { padding: 0 3px; border: 0; border-radius: 0; background: none; color: var(--glcc-text); box-shadow: inset 0 -1px 0 var(--glcc-line-strong); }
 /* a PF2e button this feature does not know stays where PF2e put it, in the card's small shape */
 li.chat-message.glcc-msg > .message-content :is(.card-buttons, .message-buttons) { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 calc(var(--glcc-gap) + 4px); padding: 0; }
 li.chat-message.glcc-msg > .message-content :is(.card-buttons, .message-buttons) button:not(.glcc-sq, .glcc-btn) {
