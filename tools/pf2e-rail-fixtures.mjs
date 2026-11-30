@@ -729,7 +729,7 @@ export function KIT_SWASH(art = () => null, { lit = null, changed = () => {} } =
   const CONFIDENT = "<p><strong>Requirements</strong> You have panache.</p><hr /><p>You make an incredibly graceful attack, piercing your foe's defenses. Make a Strike. If it misses, you deal half your @UUID[Compendium.pf2e.classfeatures.Item.Precise Strike]{precise strike} damage to the target. This damage has the same type as your weapon's damage.</p>";
   const BLEEDING = "<p><strong>Requirements</strong> You have panache and are wielding an agile or finesse weapon or unarmed attack that deals slashing or piercing damage.</p><hr /><p>Your blow inflicts profuse bleeding. Make a slashing or piercing Strike. If you hit, the target also takes [[/r (@actor.flags.pf2e.swashbuckler.preciseStrike)d6[persistent,bleed]]]{persistent bleed damage} equal to your precise strike damage.</p>";
   const actor = {
-    type: "character", id: "pc", name: "Hangedman", isOwner: true,
+    type: "character", id: "pc", name: "Hangedman", isOwner: true, level: 5,
     flags: { pf2e: { swashbuckler: { preciseStrike: 3 } } },
     itemTypes: { action: [], feat: [feat("pan", "panache", "Panache", [], "passive"), feat("cf", "confident-finisher", "Confident Finisher", ["finisher"], "action", CONFIDENT), feat("bf", "bleeding-finisher", "Bleeding Finisher", ["finisher"], "action", BLEEDING)], effect: effects, ammo: [], treasure: [], equipment: [], weapon: [] },
     synthetics: { toggles: { all: { finisher } } },

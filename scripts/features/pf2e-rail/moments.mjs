@@ -93,8 +93,9 @@ export function playMoments(root, mo, { light = null, heroAt = null, sound = nul
   /* a kit beat's steps sound when they land: timers, never frames, so a
      reload heard from a background tab is still in time */
   for (const beat of mo.kit ?? []) {
-    const kind = kit?.id === "panache" ? panacheKind(beat, kit, beat === "spend" ? (typeof cause === "function" ? cause() : cause) ?? "gutter" : null) : null;
-    const up = kind && panache ? panache.play(root, kind, { kit, was: mo.kitWas ?? null, t }) : null;
+    const why = kit?.id === "panache" && beat === "spend" ? (typeof cause === "function" ? cause() : cause) ?? "gutter" : null;
+    const kind = kit?.id === "panache" ? panacheKind(beat, kit, why) : null;
+    const up = kind && panache ? panache.play(root, kind, { kit, was: mo.kitWas ?? null, t, cause: why }) : null;
     const { long = false, ms = 0, wait = 0 } = up ? { long: true, ms: up.ms } : D.kitBeat(root, beat) ?? {};
     for (const [id, at] of kitCues(beat, { long, kind })) { if (wait + at * ms > 0) setTimeout(() => sound?.(id), wait + at * ms); else sound?.(id); }
   }

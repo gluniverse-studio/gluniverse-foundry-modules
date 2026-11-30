@@ -3251,7 +3251,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
    Panache is spent. A plate, an edge in the tone, numerals that roll: the
    rail's parts, never a poster. Timed by the same table as the gauge
    (`--gph-p<step>`, `--gph-plen`). Only transform, clip and opacity move. */
-.gph-panhost { --gph-pat: var(--gph-plen, 720ms); position: absolute; z-index: 60; width: 600px; height: 130px; pointer-events: none; visibility: hidden; perspective: 520px; perspective-origin: 30% 100%; }
+.gph-panhost { --gph-pat: var(--gph-plen, 720ms); position: absolute; z-index: 60; width: 286px; height: 130px; pointer-events: none; visibility: hidden; perspective: 520px; perspective-origin: 30% 100%; }
 .gph-panhost.is-on { visibility: visible; }
 .gph-panhero { --gph-kt-line: color-mix(in srgb, var(--gph-kt) 55%, transparent); position: absolute; inset: 0; }
 .gph-pcard { position: absolute; color: var(--gph-text); }
@@ -3259,16 +3259,16 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-pc-name { font-family: var(--gph-font); font-weight: 700; line-height: 1; white-space: nowrap; }
 
 /* Panache caught: a plate the gauge's width, standing on its top edge */
-.gph-pcard.is-panache { left: 12px; bottom: 0; width: var(--gph-vw, 268px); padding: 0 0 6px; overflow: hidden;
+.gph-pcard.is-panache { left: 12px; bottom: 0; width: var(--gph-vw, 268px); padding: 0 0 3px; overflow: hidden;
   background: var(--gph-ink-1); box-shadow: inset 0 0 0 1px var(--gph-line); filter: drop-shadow(0 6px 10px var(--gl-is-shade));
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 7px) 100%, 0 100%); transform-origin: 50% 100%; }
-.gph-pcard.is-panache header { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px 0 9px; }
+.gph-pcard.is-panache header { display: flex; align-items: center; gap: 7px; height: 24px; padding: 0 12px 0 9px; }
 .gph-pc-glyph { display: grid; place-items: center; width: 14px; height: 14px; color: var(--gph-kt); }
 .gph-pc-glyph .gph-ic { width: 14px; height: 14px; fill: var(--gph-kt); }
 .gph-pcard.is-panache .gph-pc-name { font-size: var(--gl-is-t-title); letter-spacing: 0.1em; text-transform: uppercase; }
 .gph-pc-when { margin-left: auto; white-space: nowrap; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gph-kt); }
 .gph-pc-rows { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; margin: 0; padding: 0 6px; }
-.gph-pc-rows > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 24px; padding: 0 8px;
+.gph-pc-rows > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 21px; padding: 0 8px;
   background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs); }
 .gph-pc-rows dt { font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gph-dim); white-space: nowrap; }
 .gph-pc-rows dd { margin: 0; }
@@ -3297,22 +3297,26 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-panhost.is-on .is-panache .gph-pc-sheen { animation: gph-pcsheen calc(var(--gph-pat) * 0.3) var(--gl-ease-inout) calc(var(--gph-pat) * (var(--gph-plift) + 0.12)) both; }
 @keyframes gph-pcsheen { 0% { opacity: 1; transform: translate3d(-110%, 0, 0) skewX(-25deg); } 100% { opacity: 1; transform: translate3d(360%, 0, 0) skewX(-25deg); } }
 
-/* a finisher that hits: one plate written along the lunge, its foot on the
-   line; the face is drawn twice, each half clipped on the 115° cut, so the
-   cut can part them */
-.gph-pcard.is-finisher { --gph-pcx: 60%; left: 140px; bottom: 22px; height: 40px; }
-.gph-pc-half { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 30px 0 10px; white-space: nowrap;
+/* a finisher that hits: one plate the gauge's width, standing over the gauge
+   (never over the strikes beside it), its foot on the lunge's line: the tag
+   and the dice on one line, the name under them; the face is drawn twice,
+   each half clipped on the 115° cut, so the cut can part them */
+.gph-pcard.is-finisher { --gph-pcx: 62%; left: 12px; bottom: 0; width: var(--gph-vw, 268px); }
+.gph-pc-half { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 46px; padding: 4px 22px 4px 10px; box-sizing: border-box;
   background: var(--gph-ink-1); box-shadow: inset 0 0 0 1px var(--gph-line); }
-.gph-pc-half.is-a { position: relative; clip-path: polygon(0 0, calc(var(--gph-pcx) + 9px) 0, calc(var(--gph-pcx) - 9px) 100%, 0 100%); }
-.gph-pc-half.is-b { position: absolute; inset: 0; clip-path: polygon(calc(var(--gph-pcx) + 9px) 0, 100% 0, calc(100% - 18px) 100%, calc(var(--gph-pcx) - 9px) 100%); }
+.gph-pc-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; white-space: nowrap; }
+.gph-pcard.is-finisher .gph-pc-name { white-space: normal; line-height: 1; }
+/* the 115° cut over the plate's 46px: 22px across, 11 either side of --gph-pcx */
+.gph-pc-half.is-a { position: relative; clip-path: polygon(0 0, calc(var(--gph-pcx) + 11px) 0, calc(var(--gph-pcx) - 11px) 100%, 0 100%); }
+.gph-pc-half.is-b { position: absolute; inset: 0; clip-path: polygon(calc(var(--gph-pcx) + 11px) 0, 100% 0, calc(100% - 22px) 100%, calc(var(--gph-pcx) - 11px) 100%); }
 .gph-pc-tag { display: flex; align-items: center; gap: 4px; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gph-kt); }
 .gph-pc-tag .gph-ic { width: 11px; height: 11px; }
 .gph-pcard.is-finisher .gph-pc-name { font-size: var(--gl-is-t-display); letter-spacing: 0.01em; }
 .gph-pc-dice { display: flex; align-items: baseline; gap: 4px; }
-.gph-pc-dice > b { font-family: var(--gph-num); font-size: var(--gl-is-t-title); font-weight: 700; color: var(--gph-kt); }
+.gph-pc-dice > b { font-family: var(--gph-num); font-size: var(--gl-is-t-lead); font-weight: 700; color: var(--gph-kt); }
 .gph-pc-dice > em { font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gph-dim); }
 .gph-pc-flash { position: absolute; inset: 0; background: var(--gph-paper); opacity: 0; pointer-events: none;
-  clip-path: polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%); }
+  clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%); }
 .gph-pc-slice { position: absolute; top: -6px; bottom: -6px; left: calc(var(--gph-pcx) - 1px); width: 2px; background: var(--gph-paper); opacity: 0; transform: skewX(-25deg) scaleY(0); }
 
 /* written in behind the lunge's point, struck (a paper flash, a knock along
@@ -3330,7 +3334,18 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-panhost.is-on .is-finisher .gph-pc-half.is-a { animation: gph-pcparta calc(var(--gph-pat) * (var(--gph-pcollapse) - var(--gph-psnuff))) var(--gl-ease) calc(var(--gph-pat) * (var(--gph-psnuff) + 0.02)) both; }
 .gph-panhost.is-on .is-finisher .gph-pc-half.is-b { animation: gph-pcpartb calc(var(--gph-pat) * (var(--gph-pcollapse) - var(--gph-psnuff))) var(--gl-ease) calc(var(--gph-pat) * (var(--gph-psnuff) + 0.02)) both; }
 @keyframes gph-pcparta { from { transform: none; opacity: 1; } 40% { opacity: 1; } to { transform: translate3d(-10px, 6px, 0) rotate(-1.5deg); opacity: 0; } }
-@keyframes gph-pcpartb { from { transform: none; opacity: 1; } 40% { opacity: 1; } to { transform: translate3d(14px, -8px, 0) rotate(1.5deg); opacity: 0; } }
+@keyframes gph-pcpartb { from { transform: none; opacity: 1; } 40% { opacity: 1; } to { transform: translate3d(10px, -8px, 0) rotate(1.5deg); opacity: 0; } }
+
+/* a miss that still deals half Precise Strike (Confident Finisher): a dim ½
+   where the lunge fell short, the dice it is half of beside it; no plate.
+   It sags with the point, holds, and goes with the dull embers. kits/flame.mjs
+   stands it on the lunge's path; this place is the shed light's. */
+.gph-pc-graze { position: absolute; left: 96px; top: 52px; display: flex; align-items: baseline; gap: 3px; opacity: 0; white-space: nowrap;
+  color: color-mix(in srgb, var(--gph-kt) 62%, var(--gph-dim)); }
+.gph-pc-graze > b { font-family: var(--gph-num); font-size: var(--gl-is-t-title); font-weight: 700; line-height: 1; }
+.gph-pc-graze > em { font-style: normal; font-family: var(--gph-num); font-size: var(--gl-is-t-meta); font-weight: 600; letter-spacing: 0.02em; color: var(--gph-dim); }
+.gph-panhost.is-on .gph-pc-graze { animation: gph-pcgraze calc(var(--gph-pat) * (var(--gph-pland) - var(--gph-pfalter))) var(--gl-ease) calc(var(--gph-pat) * var(--gph-pfalter)) both; }
+@keyframes gph-pcgraze { 0% { opacity: 0; transform: translate3d(0, -3px, 0); } 18% { opacity: 0.85; transform: none; } 70% { opacity: 0.85; transform: translate3d(0, 2px, 0); } 100% { opacity: 0; transform: translate3d(0, 4px, 0); } }
 
 /* the finishers' drawer: what every finisher shares, then each with its cost
    and the first line of its rules (the whole of them on hover) */

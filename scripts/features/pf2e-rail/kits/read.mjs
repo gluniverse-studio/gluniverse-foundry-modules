@@ -297,6 +297,10 @@ export function gistOf(html) {
   return pick.length > 170 ? rulesText(pick, 160) : pick;
 }
 
+/* a finisher that still deals half Precise Strike on a miss (Confident
+   Finisher, Player Core 2: "Failure You deal half your precise strike
+   damage"), read from its own rules so a homebrew one says so too */
+const HALF_ON_MISS = /\b(?:fail(?:s|ure)?|miss(?:es)?)\b[^.]*\bhalf (?:of )?(?:your |the )?precise strike damage/i;
 function panache(actor) {
   const lit = effects(actor).find((e) => e.slug === "effect-panache") ?? null;
   if (!bySlug(actor, "panache") && !lit) return null;
@@ -308,16 +312,17 @@ function panache(actor) {
   const detail = (item) => {
     if (!item) return {};
     const text = rulesText(item.system?.description?.value);
-    return { ...(costOf(item) != null ? { cost: costOf(item) } : {}), ...(text ? { text, gist: gistOf(item.system?.description?.value) } : {}) };
+    return { ...(costOf(item) != null ? { cost: costOf(item) } : {}), ...(text ? { text, gist: gistOf(item.system?.description?.value) } : {}), ...(HALF_ON_MISS.test(text) ? { half: true } : {}) };
   };
   const findFin = (s) => finishers.find((f) => slugify(f.name).startsWith(String(s.value)) || slugify(f.name) === `${s.value}-finisher`) ?? null;
   const rows = subs.length
     ? subs.map((s) => { const item = findFin(s); return { value: s.value, name: item?.name ?? word(s.label) ?? s.value, armed: !!g?.checked && !!s.selected, ...detail(item) }; })
     : finishers.map((f) => ({ value: null, name: f.name, armed: !!g?.checked, ...detail(f) }));
   const flags = actor.flags?.pf2e?.swashbuckler ?? {};
+  const level = num(actor.level ?? actor.system?.details?.level?.value);
   return {
     id: "panache", on: !!lit, ...(lit && lit.system?.duration?.unit === "rounds" ? { brief: true } : {}),
-    ...(num(flags.preciseStrike) ? { precise: num(flags.preciseStrike) } : {}),
+    ...(num(flags.preciseStrike) ? { precise: num(flags.preciseStrike) } : {}), ...(level ? { level } : {}),
     ...(g ? { finisher: { id: toggleId(g, "finisher"), list: rows } } : rows.length ? { finisher: { id: null, list: rows } } : {}),
   };
 }

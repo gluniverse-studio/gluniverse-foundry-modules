@@ -30,14 +30,20 @@ import { Surfaces } from "../../../core/gl-surfaces.mjs";
 import { Budget } from "../../../core/budget.mjs";
 import { INK_SIGNAL, cssVar, hexToRgbFloat } from "../../../core/theme.mjs";
 import { FEATURE_ID, SHED_ORDER } from "../const.mjs";
-import { HERO_KINDS, PANACHE_BEATS, flameFrame } from "./panache.mjs";
+import { HERO_KINDS, LUNGE_REACH, PANACHE_BEATS, flameFrame, grazeOf } from "./panache.mjs";
 import { PANACHE_HERO } from "./view.mjs";
 
 const MAX_DPR = 2;
-/** The hero's box over the gauge, px: it breaks out of the rail upward. */
-export const HERO_BOX = Object.freeze({ w: 600, h: 130, left: -12 });
-/** Where a lunge strikes when no card says (the card shed): px from the wick. */
-export const LUNGE_TIP = Object.freeze({ x: 470, y: 34 });
+/** The hero's box over the gauge, px: it breaks out of the rail upward, and
+ *  only over the gauge's own column (the vitals), so neither the card nor
+ *  its light ever covers the strikes beside it, or the turn bar on them. */
+export const HERO_BOX = Object.freeze({ w: 286, h: 130, left: -12 });
+/** Where a lunge strikes when no card says (the card shed, or a miss): px
+ *  from the wick, right and up: the finisher's card's foot, under its dice. */
+export const LUNGE_TIP = Object.freeze({ x: 212, y: 14 });
+/** How far inside the finisher card's right end the point strikes, px, so
+ *  the star stays in the column. */
+const TIP_IN = 44;
 
 const VERT = `#version 300 es
 in vec2 aPos;
@@ -251,13 +257,13 @@ void main() {
   if (uGlint >= 0.0 && uGlint < 1.0) {
     float e = 1.0 - pow(1.0 - uGlint, 3.0);
     vec2 q = px - uTip;
-    float L = mix(12.0, 64.0, e) * d, Lv = L * 0.42;
+    float L = mix(10.0, 42.0, e) * d, Lv = L * 0.46;
     float w = mix(1.6, 0.7, e) * d;
     float rh = (1.0 - smoothstep(0.0, w, abs(q.y))) * max(0.0, 1.0 - abs(q.x) / L);
     float rv = (1.0 - smoothstep(0.0, w, abs(q.x))) * max(0.0, 1.0 - abs(q.y) / Lv);
     float core = 1.0 - smoothstep(mix(4.0, 0.5, e) * d, mix(4.0, 0.5, e) * d + d, length(q));
     float sa = clamp(max(max(rh, rv), core), 0.0, 1.0) * pow(1.0 - uGlint, 1.3);
-    float R = mix(5.0, 44.0, e) * d;
+    float R = mix(5.0, 32.0, e) * d;
     float ring = (1.0 - smoothstep(0.5 * d, 1.4 * d, abs(length(q / vec2(1.0, 0.7)) - R))) * (1.0 - uGlint) * 0.8;
     col = over(vec4(uPaper * sa, sa), col);
     col = over(col, vec4(mix(uTone, uPaper, 0.3) * ring, ring));
@@ -347,16 +353,19 @@ export class PanacheFlame {
    * `{ ms }`, the moment's length (the sounds are timed against it), or
    * null when it did not play.
    */
-  play(root, kind, { kit = null, was = null, t = (k) => k } = {}) {
+  play(root, kind, { kit = null, was = null, t = (k) => k, cause = null } = {}) {
     if (!this.allowed(root, kind)) return null;
     const bar = gaugeOf(root), b = PANACHE_BEATS[kind], ms = tokenMs(bar, b.length, b.fallback);
     this.stop();
-    const p = { kind, ms, bar, t0: performance.now(), gl: false, hero: false, from: was?.brief ? "brief" : "full" };
+    /* a miss that still deals half Precise Strike leaves its dim ½ (no card) */
+    const graze = kind === "lost" ? grazeOf(was, cause) : null;
+    const p = { kind, ms, bar, t0: performance.now(), gl: false, hero: false, graze: false, from: was?.brief ? "brief" : "full" };
     this.playing = p;
     /* the hero: the gauge's parts at size, over the gauge */
-    if (HERO_KINDS.includes(kind) && this.ladder.allows("hero")) {
+    if ((HERO_KINDS.includes(kind) || graze) && this.ladder.allows("hero")) {
       this.hero ??= Object.assign(document.createElement("div"), { className: "gph-panhost" });
-      this.hero.innerHTML = PANACHE_HERO(kind, kit, t, { was });
+      this.hero.innerHTML = PANACHE_HERO(kind, kit, t, { was, graze });
+      p.graze = !!graze;
       root.append(this.hero);
       const g = bar.getBoundingClientRect(), r = root.getBoundingClientRect(), z = root.offsetWidth ? r.width / root.offsetWidth : 1;
       this.hero.style.left = `${Math.round((g.left - r.left) / z + HERO_BOX.left)}px`;
@@ -365,6 +374,7 @@ export class PanacheFlame {
       p.hero = true;
     }
     p.gl = this.ladder.allows("flame") && this.place(root, bar);
+    if (p.graze) this.aimGraze(root, bar);
     if (!p.gl && this.canvas) this.canvas.hidden = true;
     /* restart every keyframe from its first frame */
     delete bar.dataset.pan; void bar.offsetWidth;
@@ -423,11 +433,11 @@ export class PanacheFlame {
     const wick = [X(gr.left + gr.width / 2), Y(gr.bottom - gr.height * 0.12)];
     /* the card is placed at rest (its keyframes transform it), from the
        layout, which no transform moves; the canvas and the card's host share
-       their corner. The lunge strikes just past the card's cut, along its
-       foot, so the line writes the card. */
+       their corner. The lunge runs along the card's foot and strikes under
+       its dice, inside the gauge's column, so the line writes the card. */
     const hero = this.playing?.hero ? this.hero : null;
     const card = hero && offsetIn(hero.querySelector(".gph-pcard.is-finisher"), hero);
-    const tip = card ? [Math.min(card.x + card.w + 18, HERO_BOX.w - 66) * dpr, H - (card.y + card.h + 4) * dpr] : [wick[0] + LUNGE_TIP.x * dpr, wick[1] + LUNGE_TIP.y * dpr];
+    const tip = card ? [(card.x + card.w - TIP_IN) * dpr, H - (card.y + card.h - 1) * dpr] : [wick[0] + LUNGE_TIP.x * dpr, wick[1] + LUNGE_TIP.y * dpr];
     this.geom = { wick, tip };
     const gl = this.gl, u = this.u;
     gl.viewport(0, 0, W, H);
@@ -439,6 +449,24 @@ export class PanacheFlame {
     gl.uniform3fv(u.uPaper, rgb(bar, "--gl-is-paper", INK_SIGNAL.paper));
     gl.uniform3fv(u.uInk, rgb(bar, "--gl-is-ink-0", INK_SIGNAL.ink0));
     return true;
+  }
+
+  /** Stand the miss's ½ where the lunge falls short: the shader's own path
+   *  (A wick, B, C, T the tip) at its reach, in the host's px. Without the
+   *  flame's geometry it keeps its place in the stylesheet. */
+  aimGraze(root, bar) {
+    const el = this.hero?.querySelector(".gph-pc-graze");
+    if (!el) return;
+    let at = null;
+    if (this.geom && this.playing?.gl && this.canvas) {
+      const dpr = this.canvas.width / (parseFloat(this.canvas.style.width) || HERO_BOX.w), H = this.canvas.height;
+      const [wx, wy] = this.geom.wick, [tx, ty] = this.geom.tip;
+      const A = [wx, wy + 4 * dpr], B = [A[0] + 14 * dpr, A[1] + 30 * dpr], C = [A[0] + (tx - A[0]) * 0.2, ty], T = [tx, ty];
+      const s = LUNGE_REACH.lost, u = 1 - s;
+      const P = [0, 1].map((i) => u * u * u * A[i] + 3 * u * u * s * B[i] + 3 * u * s * s * C[i] + s * s * s * T[i]);
+      at = [P[0] / dpr, (H - P[1]) / dpr];
+    }
+    if (at) { el.style.left = `${Math.round(at[0] + 6)}px`; el.style.top = `${Math.round(at[1] - 26)}px`; }
   }
 
   ensure() {
