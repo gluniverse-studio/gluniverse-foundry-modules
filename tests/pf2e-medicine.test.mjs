@@ -516,6 +516,7 @@ test("a Treat Wounds healing roll waits for the check's dice, then posts once, i
     await new Promise((r) => setTimeout(r, 10));
     assert.equal(posts.length, 2, "a follow-up of a deleted check is dropped");
     delete game.dice3d;
+    game.messages.get = (id) => (id === checkId ? check : null);
     assert.equal(hold(heal, healData, {}, game.user.id), true, "with no dice board there is nothing to wait for");
     assert.equal(seam.treatFollowupOf({ flags: { pf2e: { origin: { messageId: checkId }, context: { options: ["action:demoralize"] } } }, rolls: [JSON.stringify({ class: "DamageRoll" })] }), null, "only Treat Wounds' follow-ups are held");
   } finally {
