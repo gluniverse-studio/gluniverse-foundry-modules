@@ -224,10 +224,11 @@ export function targetsFor(message, viewer, { linked = null, applied = {}, toolb
       // a save this viewer may read as it is: the truth, or a public save, their own, or one whispered
       // to them as a player. A GM roll whispers to every GM, the stream login too, so being one of its
       // GMs is not enough, and a blind roll never is.
+      // The truth reads it only where Foundry shows it to them too: a player's Self Roll is not theirs.
       const whisper = Array.isArray(msg?.whisper) ? msg.whisper : [];
       const asGM = !!game.users?.get(viewer.id)?.isGM; // viewer.isGM is false for the stream login
-      const open = !!msg && (viewer.truth || (!msg.blind
-        && (!whisper.length || msg.author?.id === viewer.id || (!asGM && whisper.includes(viewer.id)))));
+      const reads = !whisper.length || msg?.author?.id === viewer.id || (whisper.includes(viewer.id) && (viewer.truth || !asGM));
+      const open = !!msg && reads && (!msg.blind || viewer.truth);
       row.save = open ? { ...saveFacts(msg), outcome: save.outcome }
         : { outcome: save.outcome, total: Number.isFinite(msg?.rolls?.[0]?.total) ? msg.rolls[0].total : null };
     } else if (tbSave) {

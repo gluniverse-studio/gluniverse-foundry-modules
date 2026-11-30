@@ -717,9 +717,10 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   const net = renderCard(readCard(ADJ.messages.find((m) => m.flags.pf2e?.context?.type === "damage-roll"), { viewer: VIEW.gm, users, basic: true,
     targets: [{ key: "a", name: "x", save: { outcome: "success", unadjusted: "failure", total: 25, natural: 1, dc: 25, adjusted: true, label: "PF2E.TraitIncapacitation", breakdown: true } }] }));
   ok(!/glcc-rwas/.test(net), "steps that cancel out (a natural 1, then incapacitation) strike nothing on the row");
-  ok(/const open = !!msg && \(viewer\.truth \|\| \(!msg\.blind\s*&& \(!whisper\.length \|\| msg\.author\?\.id === viewer\.id \|\| \(!asGM && whisper\.includes\(viewer\.id\)\)\)\)\);/.test(read("scripts/features/chat-cards/env.mjs"))
+  ok(/const reads = !whisper\.length \|\| msg\?\.author\?\.id === viewer\.id \|\| \(whisper\.includes\(viewer\.id\) && \(viewer\.truth \|\| !asGM\)\);\s*const open = !!msg && reads && \(!msg\.blind \|\| viewer\.truth\);/.test(read("scripts/features/chat-cards/env.mjs"))
+    && /if \(changes && \("whisper" in changes \|\| "blind" in changes\)\) redrawLinked\(message\);/.test(read("scripts/features/chat-cards/host.mjs"))
     && /row\.save = open \? \{ \.\.\.saveFacts\(msg\)/.test(read("scripts/features/chat-cards/env.mjs")),
-    "a row tells what moved a save only from a save the viewer may read: never a blind one, and a GM roll (whispered to every GM, the stream login too) only to the truth");
+    "a row tells what moved a save only where its viewer may read the save: never a blind one, a GM roll (whispered to every GM, the stream login too) only to the truth, a Self Roll only to its roller; Conceal and Reveal redraw the rows");
   // a fixed-value check (Assurance's 10 + proficiency) has no d20: PF2e's naturalResult is its first number
   const fixed = readCheck(JSON.stringify({ class: "CheckRoll", total: 28, terms: [{ class: "NumericTerm", number: 10 }, { class: "OperatorTerm", operator: "+" }, { class: "NumericTerm", number: 18 }], options: { degreeOfSuccess: 3 } }));
   eq([fixed.natural, fixed.face], [null, 10], "a check with no dice shows no die, and its first number is PF2e's natural for the Degree's working");
