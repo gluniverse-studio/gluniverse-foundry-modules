@@ -79,7 +79,12 @@ function privacyOf(message, viewer, users) {
   const blind = !!message.blind;
   const allGM = whisper.length > 0 && whisper.every((id) => users?.[id]?.isGM);
   // A blind roll is sealed for anyone who is not the truth; its author included (Foundry hides it too).
-  const sealed = blind && !truth;
+  // A whispered roll reaches everyone (ChatMessage#visible) with its content hidden from anyone who is
+  // neither a recipient nor its author (#isContentVisible), a GM included: a player's Self Roll is sealed
+  // for the rest of the table, its Degree and what moved it too.
+  const author = typeof message.author === "object" ? message.author?._id ?? message.author?.id : message.author;
+  const recipient = !whisper.length || (!!viewer?.id && (whisper.includes(viewer.id) || author === viewer.id));
+  const sealed = (blind && !truth) || !recipient;
   const gmOnly = !sealed && (blind || allGM);
   const toNames = !gmOnly && whisper.length > 0
     ? whisper.map((id) => users?.[id]?.name).filter(Boolean)

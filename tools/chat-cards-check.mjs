@@ -700,6 +700,14 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   eq([readCard(gmRoll, { viewer: VIEW.stream, users: gmUsers }).privacy.gmOnly, readCard(gmRoll, { viewer: VIEW.stream, users: gmUsers }).shifts],
     [true, []], "a GM roll's own card tells the stream login nothing of what moved it");
   eq(readCard(gmRoll, { viewer: VIEW.gm, users: gmUsers }).shifts.length, 1, "the truth still reads it on a GM roll");
+  // a whispered roll reaches everyone with its content hidden from non-recipients (Foundry's
+  // ChatMessage#visible / #isContentVisible): a player's Self Roll is sealed for the rest of the table
+  const selfRoll = { ...save, author: "self-roller", whisper: ["self-roller"] };
+  const other = readCard(selfRoll, { viewer: VIEW.player, users });
+  eq([other.privacy.sealed, other.degree, other.shifts, other.roll], [true, null, [], null], "another player's Self Roll is sealed: no Degree, no total, nothing of what moved it");
+  eq(readCard(selfRoll, { viewer: VIEW.gm, users }).privacy.sealed, true, "Foundry hides a Self Roll from a GM who is not its recipient, and so does the card");
+  const own = readCard(selfRoll, { viewer: { ...VIEW.player, id: "self-roller" }, users });
+  eq([own.privacy.sealed, own.shifts.length], [false, 1], "the roller reads their own Self Roll and what moved it");
   eq(readCard(save, { viewer: VIEW.playerNoResults, users }).shifts, [], "no shift line where the Degree is not shown (a player without \"show results\")");
   eq(degreeSteps({ outcome: "criticalSuccess", unadjusted: "success", total: 21, natural: 20, dc: 25, naturalShown: true, label: "Evasion" }).map((x) => [x.cause, x.from, x.to]),
     [["natural", "failure", "success"], ["adjust", "success", "criticalSuccess"]], "a natural 20 and Evasion are two steps, in PF2e's order");
