@@ -20,7 +20,10 @@
  * install the rail draws its empty fields.
  *
  *   ?state=martial | prepared | spontaneous | kineticist | companion | dying
- *          | gm | hazard | gm-empty | stress | gm-horde   (default martial)
+ *          | trauma | trauma-deep | gm | hazard | gm-empty | stress | gm-horde   (default martial)
+ *   &tw=t0|t1|t2|t3|t4|t5|drained|both|blow   Trueworld's Trauma on a player's rail,
+ *          read through the shipped reader from the fixtures' table (TRAUMA_CASES);
+ *          &twsp=1 with Stamina on the plate (the pips ride the numeral's line)
  *   &w=1920&h=1080   the stand-in screen (default: the window)
  *   &sidebar=0       collapse the sidebar (default open, 300px)
  *   &peek=strike|spell|action|item   open that peek (item wants &tab=items)
@@ -32,8 +35,10 @@
  *   &light=in|out|home&lt=0.3   play the rail light (light.mjs), frozen at lt for a still
  *   &tone=hostile|friendly|neutral   …in a disposition's colour (the GM's)
  *   &next=1   you are up next (the on-deck bar)
- *   &moment=home|call|hero|burn|exhale|gmturn   play that moment once,
- *          through the shipped moments.mjs (hero streaks to an echoed press)
+ *   &moment=home|call|hero|burn|exhale|gmturn|trauma|severe   play that moment once,
+ *          through the shipped moments.mjs (hero streaks to an echoed press;
+ *          trauma lands the Trauma of &tw= on the one before it, severe a
+ *          Severe Blow on Trauma 1; keys 6 and 7 play them again)
  *   &echo=<selector>,<total>,<degree 0-3>   a roll echo on that press
  *   &drawer=inventory|effects|rest|macros|ranks|party (the GM's; &called=1 a call out,
  *          &who=kyra,ezren the characters picked, &mode=public|gm|blind)
@@ -55,7 +60,10 @@
  *          how many creatures you target (&targets=0|1|2, default 1),
  *          &hidden=1 a target whose name you may not say, &broken=1 one whose image fails, &marked=1 starts
  *          marked (press the reticle to let go), &lag &fail as for the sniper,
- *          &stage=present|pin|deny|refused a still of the slot.
+ *          &stage=present|pin|deny|refused a still of the slot; &noscent=1 without the
+ *          WebGL wisp (its CSS afterimage); &face=0 the stylesheet's eye crop, not the
+ *          face locator's (stand-in entries). Every kit press is a tooltip on hover
+ *          (stood in for Foundry's); &tip=<selector> opens one for a still.
  *   &kit=panache is PLAYED too, on a stand-in swashbuckler (KIT_SWASH): the
  *          gauge plays its own moments. Keys: 1 a bravado success, 2 a
  *          bravado failure (the brief flame), 3 a finisher that hit, 4 one that
@@ -71,7 +79,9 @@
  *          Strike's dice land. &hits=2|1|0 how many Strikes hit, &letgo=0|1 a
  *          Strike whose dialog is closed, &dice=900 how long the dice tumble,
  *          &shown=0 this viewer may not see the degrees, &lag=90, &stun=0
- *          Stunning Blows down. Stills: &drawer=kit&panel=stances&sel=cr
+ *          Stunning Blows down. &save=fail|crit|pass|hidden|none the Fortitude
+ *          save PF2e rolls from the damage card, as the creature, &savein ms
+ *          after the Flurry (1400); &dcs=0 this viewer may not see the DC. Stills: &drawer=kit&panel=stances&sel=cr
  *          &stage=present, &flurry=arm|one|two. Keys: Q spend a qi, W Refocus,
  *          S the stances drawer, Shift+F a Flurry.
  *   &kit=ikons is PLAYED too, on a stand-in Reaper (fixtures KIT_REAPER): press
@@ -172,10 +182,16 @@ const html = `<!doctype html>
     color: #f4f4f7; background: #0a0b11; box-shadow: inset 0 0 0 1px #ffffff29; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.on { opacity: 1; }
   #err { position: fixed; left: 8px; top: 8px; color: #ff6b6b; font: 12px monospace; white-space: pre; z-index: 999; }
+  /* a stand-in for Foundry's tooltip: the host turns "title" into
+     "data-tooltip-text" (host.mjs tips()), and Foundry draws it here with the
+     class a press names ("data-tooltip-class") */
+  #tooltip { position: fixed; z-index: 1000; max-width: 300px; padding: 4px 8px; background: #0b0a13ee; border: 1px solid #45434f; border-radius: 4px; color: #e7e7ef; font: 14px/1.4 "Signika", system-ui, sans-serif; pointer-events: none; display: none; }
+  #tooltip.active { display: block; }
   #bench { position: fixed; right: 320px; top: 10px; color: #f4f4f7; font: 12px/1.5 monospace; background: #000c; padding: 8px 10px; z-index: 999; white-space: pre; }
 </style></head>
 <body>
 <pre id="err"></pre>
+<aside id="tooltip" role="tooltip"></aside>
 <div class="screen" id="screen"><div class="map"></div><div class="controls"><i></i><i></i><i></i><i></i><i></i></div><div class="sidebar"></div><div id="interface"></div><div class="toast" id="toast"></div></div>
 <script type="module">
 import * as V from '/scripts/features/pf2e-rail/view.mjs';
@@ -183,12 +199,16 @@ import * as D from '/scripts/features/pf2e-rail/drive.mjs';
 import * as S from '/scripts/features/pf2e-rail/shape.mjs';
 import { RailLight } from '/scripts/features/pf2e-rail/light.mjs';
 import { KitBurst } from '/scripts/features/pf2e-rail/kits/burst.mjs';
+import { QuarryScent } from '/scripts/features/pf2e-rail/kits/scent.mjs';
+import { withEyes } from '/scripts/features/pf2e-rail/kits/mark.mjs';
+import { KitScope } from '/scripts/features/pf2e-rail/kits/scope.mjs';
 import { momentsOf, playMoments } from '/scripts/features/pf2e-rail/moments.mjs';
 import { TIMING } from '/scripts/features/pf2e-rail/const.mjs';
 import * as K from '/scripts/features/pf2e-rail/skill-actions.mjs';
 import * as G from '/scripts/core/pf2e-degree.mjs';
-import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER, KIT_SLAYER, KIT_SWASH, KIT_MONK, KIT_REAPER } from '/tools/pf2e-rail-fixtures.mjs';
-import { kitPress, playDeedHero, playKitSound } from '/scripts/features/pf2e-rail/kits/act.mjs';
+import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER, KIT_SLAYER, KIT_SWASH, KIT_MONK, KIT_REAPER, TRAUMA_CASES, TREAT_ROWS } from '/tools/pf2e-rail-fixtures.mjs';
+import { traumaRowOf } from '/scripts/features/pf2e-rail/read.mjs';
+import { kitPress, playDeedHero, playKitSound, playLoose, stunSave } from '/scripts/features/pf2e-rail/kits/act.mjs';
 import { aimed, deedSpends, kitOf, formsOf } from '/scripts/features/pf2e-rail/kits/read.mjs';
 import { PanacheFlame } from '/scripts/features/pf2e-rail/kits/flame.mjs';
 import { spendCause } from '/scripts/features/pf2e-rail/kits/panache.mjs';
@@ -200,6 +220,8 @@ window.addEventListener('unhandledrejection', (e) => report(e.reason));
 const q = new URLSearchParams(location.search);
 const HAVE = new Set(${JSON.stringify(have)});
 const art = (p) => (HAVE.has(p) ? '/.preview/pf2e-rail-art/' + p : null);
+/* the face locator's entries for the slayer's targets, marked by hand on the art (head box, eye line) */
+const QUARRY_FACES = { "Fumbus.webp": { k: "s", w: 512, h: 512, b: [0.42, 0.29, 0.38, 0.35], e: [0.654, 0.445], ep: 1 }, "Harsk.webp": { k: "s", w: 512, h: 512, b: [0.46, 0.09, 0.24, 0.3], e: [0.57, 0.2], ep: 1 } };
 try {
   const lang = ${LANG};
   const t = (k, d) => { let s = lang[k] ?? k; if (d) for (const [a, b] of Object.entries(d)) s = s.replaceAll('{' + a + '}', b); return s; };
@@ -216,6 +238,20 @@ try {
   const stateName = q.get('state') || 'martial';
   let model = STATES[stateName](art);
   if (q.get('folded') === '1') model.folded = true;
+  /* Trueworld's Trauma: a case of the fixtures' table through the shipped
+     reader, as the host's reading reaches it. */
+  const twModel = (m, key) => {
+    const c = TRAUMA_CASES[key];
+    if (!c || m.role !== 'player') return m;
+    const r = c.reading, n = structuredClone(m);
+    n.plinth.hp = [c.hp, r.base, r.ceiling];
+    n.vitals.hp = { value: c.hp, max: r.base, temp: 0, cap: r.ceiling };
+    n.vitals.tw = traumaRowOf({ type: 'character' }, { trauma: r });
+    if (q.get('twsp') === '1') n.vitals.sp = { value: 14, max: 22 };
+    if (n.sk) n.sk.treat = TREAT_ROWS;
+    return n;
+  };
+  if (q.get('tw')) model = twModel(model, q.get('tw'));
   /* a class kit over the vitals, and a kit glyph on every seat */
   /* the chamber is PLAYED: a stand-in PF2e sniper, read by the shipped
      kits/read.mjs and pressed through the shipped kits/act.mjs, so a reload
@@ -250,7 +286,7 @@ try {
   const formRow = (strikes) => { if (!reaper) return strikes; const f = formsOf(reaper.weapon); return { ...strikes, list: strikes.list.map((s, i) => (i ? s : { ...s, id: '0', name: reaper.weapon.name, short: reaper.weapon.name, img: reaper.weapon.img, form: { key: f.key, n: f.list.length } })) }; };
   /* the one creature targeted (&targets=0: none), as game.user.targets holds it */
   globalThis.ui = { notifications: { info: (m) => toast(m) } };
-  globalThis.game = { user: { get targets() { return new Set(slayer ? slayer.targets ?? [] : sniper && q.get('targets') !== '0' ? [sniper.mark] : []); } }, combat: q.get('combat') === '1' ? { started: true } : null, dice3d: monk ? { waitFor3DAnimationByMessageID: () => new Promise((r) => setTimeout(r, +(q.get('dice') ?? 900))) } : undefined, settings: { get: () => +(q.get('vol') ?? 0.6) }, i18n: { localize: (k) => t(k), format: (k, d) => t(k, d) }, pf2e: { rollItemMacro: async (uuid) => toast('game.pf2e.rollItemMacro(' + uuid + ')') } };
+  globalThis.game = { user: { get targets() { return new Set(slayer ? slayer.targets ?? [] : sniper && q.get('targets') !== '0' ? [sniper.mark] : []); } }, combat: q.get('combat') === '1' ? { started: true } : null, dice3d: monk ? { waitFor3DAnimationByMessageID: () => new Promise((r) => setTimeout(r, +(q.get('dice') ?? 900))) } : undefined, settings: { get: () => +(q.get('vol') ?? 0.6) }, i18n: { localize: (k) => t(k), format: (k, d) => t(k, d) }, pf2e: { rollItemMacro: async (uuid) => { reaper?.use(uuid); toast('game.pf2e.rollItemMacro(' + uuid + ')'); } } };
   globalThis.fromUuid = async (u) => (sniper ? sniper.aimSource() : { toObject: () => ({ type: 'effect', flags: { src: u } }) });
   globalThis.foundry = { audio: { AudioHelper: { play: ({ src, volume }) => {
     const file = src.split('/').slice(2).join('/');
@@ -293,7 +329,10 @@ try {
   function compose() {
     const o = { ...model, util: { ...(model.util ?? {}), open: open.drawer } };
     if (KH.marking && o.kit?.id === 'quarry') o.kit = { ...o.kit, marking: KH.marking };
-    if (o.kit?.id === 'monk') o.kit = { ...o.kit, flurryAt: KH.kitFlurry ?? null };
+    /* the quarry's eyes, as the host aims them from the face locator: hand-marked
+       stand-in entries for the two targets' art (&face=0 the stylesheet's crop) */
+    if (o.kit?.id === 'quarry' && q.get('face') !== '0') o.kit = withEyes(o.kit, (src) => QUARRY_FACES[String(src).split('/').pop()] ?? null, { dpr: devicePixelRatio || 1 });
+    if (o.kit?.id === 'monk') o.kit = { ...o.kit, flurryAt: KH.kitFlurry ?? null, stunAt: KH.kitStun ?? null };
     if (o.deck && model.sk) {
       const all = finder('');
       o.deck = { ...o.deck, skills: { ...o.deck.skills, target: all.target, checks: K.checksOf(all), suggested: K.suggested(all, { mode: model.mode }) } };
@@ -301,7 +340,7 @@ try {
     if (KH.aimHold && o.kit) o.kit = aimed(o.kit, { hold: KH.aimHold });
     if (fs.open && model.sk) o.overlay = V.FINDER(finder(), t);
     else if (KH.stancesOpen) {
-      const p = KH.kitPanel, d = KITPANEL({ ...model.kit, flurryAt: KH.kitFlurry }, 'stances', t, { stances: { sel: p.sel, stage: p.stage ?? null } });
+      const p = KH.kitPanel, d = KITPANEL({ ...model.kit, flurryAt: KH.kitFlurry, stunAt: KH.kitStun }, 'stances', t, { stances: { sel: p.sel, stage: p.stage ?? null } });
       if (d) o.overlay = V.DRAWER(d);
     }
     else if (KH.formsOpen) { const p = KH.kitPanel, d = KITPANEL(model.kit, 'forms', t, { forms: formsOf(reaper.weapon), shift: { sel: p.sel, stage: p.stage ?? null } }); if (d) o.overlay = V.DRAWER({ ...d, close: t('GLRAIL.close') }); }
@@ -328,7 +367,14 @@ try {
     get stancesOpen() { return monk && open.drawer === 'kit' && this.kitPanel?.panel === 'stances' ? this.kitPanel : null; },
     get stancesBusy() { return !!this.stancesOpen?.stage; },
     kitFlurry: q.get('flurry') || null,
-    degreeShown: () => q.get('shown') !== '0',
+    degreeShown: (m) => q.get('shown') !== '0' && !m?.hidden,
+    dcShown: () => q.get('dcs') !== '0',
+    /* Stunning Blows waiting on its save: the stand-in rolls it as the
+       creature after &savein ms (&save=fail|crit|pass|hidden|none) */
+    kitStun: null, _sw: null,
+    kitStunWait(on) { this.kitStun = on ? 'wait' : null; D.stunChip(host.firstElementChild, this.kitStun); },
+    get stunWatch() { return this._sw; },
+    set stunWatch(w) { this._sw = w; if (w && monk && q.get('save') !== 'none') setTimeout(() => stunSave(KH, monk.save(q.get('save') ?? 'fail')), +(q.get('savein') ?? 1400)); },
     monkHero(beat, words) { this.monkHeroes ??= new MonkHero(); return this.monkHeroes.play(host.firstElementChild, beat, words); },
     deny: (el) => deny(el), spendCtx: () => null, spend: (cost) => spend(cost), beat: (name) => D.kitBeat(host.firstElementChild, name),
     openKit(panel, strike = null, { sel = null, stage = null } = {}) {
@@ -360,18 +406,29 @@ try {
     if (!sniper?.fire()) return;
     const ctx = { type: 'damage-roll', domains: ['strike-damage'], options: sniper.deed.checked ? ['one-shot-one-kill'] : [] };
     /* as the watcher: once the dice land the owner's rail plays the hero, and the writer turns PF2e's toggle off */
-    if (deedSpends(ctx) && q.get('miss') !== '1') setTimeout(() => { playDeedHero(KH, model.kit); sniper.actor.toggleRollOption('strike-damage', 'one-shot-one-kill', 'deed', false); }, +(q.get('dice') ?? 900));
+    if (deedSpends(ctx) && q.get('miss') !== '1') setTimeout(() => { playDeedHero(KH, model.kit, deedMessage()); sniper.actor.toggleRollOption('strike-damage', 'one-shot-one-kill', 'deed', false); }, +(q.get('dice') ?? 900));
   }
   const light = new RailLight();
   const burst = KH.burst = new KitBurst();
+  const scent = KH.scent = new QuarryScent();
+  if (q.get('noscent') === '1') scent.failed = true;
+  const scope = KH.scope = new KitScope();
+  /* the hit's damage message, as PF2e posts it: its total and the token it landed on (&dmg=) */
+  const deedMessage = () => ({ rolls: [{ total: +(q.get('dmg') ?? 27), formula: '{(3d8 + 1d6[precision] + 4)[piercing]}' }], flags: { pf2e: { context: { type: 'damage-roll', target: { token: sniper.mark.document.uuid } } } } });
   let drawn = null;
   function render({ arrive = false } = {}) {
+    /* Reaper's card still playing is carried over, as the host does */
+    const cards = [...(host.firstElementChild?.querySelectorAll(':scope > .gph-rcard') ?? [])];
+    for (const c of cards) c.remove();
     host.innerHTML = V.RAIL(compose(), t);
     const root = host.firstElementChild;
+    if (cards.length) { const box = document.createElement('div'); box.append(...cards); D.carryKitCard(box, root); }
     light.attach(root);
     panache.attach(root);
     KH.monkHeroes?.attach(root);
     burst.attach(root);
+    scent.attach(root);
+    scope.attach(root);
     root.style.setProperty('--gph-gutter-r', gutter() + 'px');
     if (arrive) { root.classList.add('is-arriving'); setTimeout(() => root.classList.remove('is-arriving'), 900); }
     if (open.drawer && !fs.open) D.placeDrawer(root);
@@ -390,7 +447,7 @@ try {
      then whatever moved plays its moment, decided by the shipped module. */
   let echoed = null;
   function update(next, { fresh = false } = {}) {
-    const root = host.firstElementChild, was = model;
+    const root = host.firstElementChild, was = model, aimCard = root?.querySelector('.gph-kholdw') ?? null;
     if (prev && S.shapeOf(prev) === S.shapeOf(next)) {
       D.drive(root, S.liveOf(next), { raised: t('GLRAIL.shield.raised'), raise: t('GLRAIL.shield.raise') });
       if (S.tookHit(prev.vitals ?? prev.creature, next.vitals ?? next.creature)) D.flinch(root);
@@ -405,8 +462,10 @@ try {
     if (Date.now() - KH.deedAt < 3000 && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'cut');
     if (mo.kit?.includes('loose') && next.kit?.aim?.effect) { aimLoose.set('pc', next.kit.aim.effect); next.kit.aim.loosed = true; if (!KH.held) render(); }
     if (KH.stancesBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'stance');
-    playMoments(host.firstElementChild, mo, { light, heroAt: echoed?.isConnected ? echoed : null, sound: playKitSound,
+    playMoments(host.firstElementChild, mo, { light, heroAt: echoed?.isConnected ? echoed : null, sound: playKitSound, t,
       ...(swash && next.kit?.id === 'panache' ? { panache, kit: next.kit, t, cause: () => spendCause(swash.messages, 'pc') } : {}) });
+    if (mo.kit?.includes('loose')) playLoose(KH);
+    if (mo.kit?.includes('unaim')) D.aimEnds(host.firstElementChild, aimCard);
   }
 
   /* ── the finder ── typing redraws the panel only, and keeps the caret */
@@ -683,6 +742,8 @@ try {
     if (e.key === 'k') { recovery(true); return; }
     if (e.key === 'f') { recovery(false); return; }
     if (e.key === 'g') { gmTurn(); return; }
+    if (e.key === '6') { traumaLands(); return; }
+    if (e.key === '7') { severeBlow(); return; }
     if (e.key === 'e' && model.turnbar) { const m = clone(model), enc = m.mode !== 'encounter'; m.mode = enc ? 'encounter' : 'exploration'; m.turnbar = enc ? { mode: 'encounter', mine: false, current: 'Kyra', economy: { max: 3, spent: 0, reaction: true }, map: 0 } : { mode: 'exploration', activities: [{ id: 'search', name: 'Search', on: true }, { id: 'avoid-notice', name: 'Avoid Notice' }, { id: 'scout', name: 'Scout' }] }; model = m; render(); return; }
     const m = clone(model), hp = m.vitals?.hp ?? m.creature?.hp; if (!hp) return;
     if (e.key === 'h') { const dmg = 7, soak = Math.min(hp.temp ?? 0, dmg); hp.temp = (hp.temp ?? 0) - soak; hp.value = Math.max(0, hp.value - (dmg - soak)); if (m.plinth.hp) m.plinth.hp[0] = hp.value; update(m); }
@@ -692,6 +753,20 @@ try {
     if (e.key === 'd') { m.plinth.dying = m.plinth.dying ? null : { value: 1, max: 4 }; update(m); }
   });
 
+  /* Trueworld's moments, as two rails of one subject: the Trauma of &tw= lands
+     on the one before it; a Severe Blow lands on Trauma 1, the Trauma first
+     and its logged event on the next rail, as Trueworld writes them. */
+  const TW_ORDER = ['t0', 't1', 't2', 't3', 't4', 't5'];
+  function traumaLands() {
+    const to = TW_ORDER.includes(q.get('tw')) && q.get('tw') !== 't0' ? q.get('tw') : 't3';
+    model = twModel(model, TW_ORDER[TW_ORDER.indexOf(to) - 1]); render();
+    update(twModel(model, to));
+  }
+  function severeBlow() {
+    model = twModel(model, 't1'); render();
+    update(twModel(model, 't2'));
+    setTimeout(() => update(twModel(model, 'blow')), 60);
+  }
   render({ arrive: q.get('still') !== '1' });
   if (q.get('turn') === 'ignite') newTurn();
   if (q.get('hp') != null) { const b = host.querySelector('[data-act="hp"]'); if (b) { editHp(b); const i = host.querySelector('.gph-hpin'); if (i) i.value = q.get('hp'); } }
@@ -705,13 +780,18 @@ try {
     if (mo === 'burn') recovery(false);
     if (mo === 'exhale') recovery(true);
     if (mo === 'gmturn') gmTurn();
+    if (mo === 'trauma') traumaLands();
+    if (mo === 'severe') severeBlow();
   }
   /* a still of the deed's hero beat at a fraction of its length (&heroseek=0..1):
      the hero is taken away on a real-time timer and the held redraw flushed
      after it, so both are frozen and every animation is paused and seeked */
   if (sniper && q.get('heroseek') != null && model.kit?.deed) {
-    playDeedHero(KH, model.kit);
+    const heroT0 = performance.now();
+    const heroMs = playDeedHero(KH, model.kit, deedMessage());
     KH.flushHeld = () => {};
+    /* the scope's light frozen at the same moment, once it has started */
+    setTimeout(() => scope.seekAt(heroT0 + heroMs * Math.min(1, Math.max(0, +q.get('heroseek')))), heroMs + 100);
     const w = host.querySelector('.gph-kherow');
     if (w) {
       w.remove = () => {};
@@ -728,7 +808,31 @@ try {
     if (play[0]) swash.arm();
     setTimeout(() => { play[1](swash); if (q.get('seek') != null) setTimeout(() => panache.seek(+q.get('seek')), 60); }, +(q.get('at') ?? 700));
   }
-  window.__rail = { sniper, slayer, swash, monk, reaper, panache, KH, shoot, get model() { return model; }, render, update, V, D, S, K, t, openFinder, newTurn, endTurn, upNext, spendHero, recovery, gmTurn, light, burst };
+  /* the host's tips() and Foundry's tooltip, stood in: titles become
+     data-tooltip-text after every draw, and a resting pointer shows it.
+     ?tip=<selector> opens it on that element for a still; a press puts it
+     away, as Foundry does */
+  const tipEl = document.getElementById('tooltip');
+  let tipT = 0;
+  const tips = () => { for (const n of host.querySelectorAll('[title]')) { const s = n.getAttribute('title'); n.removeAttribute('title'); if (s) n.dataset.tooltipText = s; } };
+  new MutationObserver(tips).observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ['title'] });
+  tips();
+  const showTip = (n) => {
+    if (n?.hasAttribute('title')) tips();
+    if (!n?.dataset.tooltipText) return;
+    const cls = n.closest('[data-tooltip-class]')?.dataset.tooltipClass;
+    tipEl.className = 'active' + (cls ? ' ' + cls : '');
+    tipEl.textContent = n.dataset.tooltipText;
+    const r = n.getBoundingClientRect(), b = tipEl.getBoundingClientRect();
+    tipEl.style.left = Math.max(4, Math.min(innerWidth - b.width - 4, r.left + r.width / 2 - b.width / 2)) + 'px';
+    tipEl.style.top = Math.max(4, r.top - b.height - 6) + 'px';
+  };
+  host.addEventListener('pointerover', (e) => { const n = e.target.closest('[data-tooltip-text]'); clearTimeout(tipT); if (!n) { tipEl.className = ''; return; } tipT = setTimeout(() => showTip(n), 300); });
+  host.addEventListener('pointerleave', () => { clearTimeout(tipT); tipEl.className = ''; });
+  document.addEventListener('pointerdown', () => { clearTimeout(tipT); tipEl.className = ''; }, true);
+  if (q.get('tip')) setTimeout(() => showTip(host.querySelector(q.get('tip'))), +(q.get('tipat') ?? 300));
+  window.__tip = (el) => (typeof el === 'string' ? showTip(document.querySelector(el)) : el ? showTip(el) : (tipEl.className = ''));
+  window.__rail = { sniper, slayer, swash, monk, reaper, panache, KH, shoot, get model() { return model; }, render, update, V, D, S, K, t, openFinder, newTurn, endTurn, upNext, spendHero, recovery, gmTurn, light, burst, scent };
 
   if (q.get('bench') === '1') {
     const N = 60, o = compose();

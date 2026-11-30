@@ -111,6 +111,12 @@ the override is gone before the click returns. The applied-damage message PF2e p
 `preCreateChatMessage` with the card and row (`cc.appliedFrom`), folded out of the log, and shown on
 the row; Undo presses that message's own Revert.
 
+**Roll notes.** PF2e writes a roll's notes (a critical specialization, Stunning Blows'
+Fortitude save, a heightened line) into the message flavor, which Foundry draws inside
+`.message-header`, the header this card hides. The takeover moves PF2e's own `ul.notes` into the
+card's `rules` slot (moved, never redrawn), so an inline check in a note keeps PF2e's listener; it
+is drawn as one ruled line per note with the check as a press. `stun=1` on the preview shows it.
+
 **Flags** are written on the creator's own message at creation: `cc.targets` (PF2e keeps only one
 target) and `cc.turn` (when an encounter has started); a message that already carries them (a
 merge, a split) keeps its own. A merged message carries `cc.merged`, its sources whole.
@@ -205,3 +211,8 @@ The preview cannot press a button: Apply, Roll save, Undo, Merge and Split need 
 - Target Rows do not yet stand down beside PF2e Toolbelt's Target Helper.
 - Item, spell and action description cards keep PF2e's body under the card's header, folded to two
   lines (the rest of phase 2: traits folded, inline links as chips).
+- A save rolled from a roll note (Stunning Blows' Fortitude save) is not yet linked back to the
+  damage card's Target Row: PF2e's inline check carries no item origin, so `areaLinks` cannot pair
+  it. Proposed: the row presses the note's check for its own token and tags the save it creates
+  (`cc.savedFrom`, as `cc.appliedFrom`), the row shows the save's Degree, and the GM gets Apply
+  Stunned 1 or 3 by that Degree, with Undo.

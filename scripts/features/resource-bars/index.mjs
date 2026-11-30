@@ -161,6 +161,19 @@ function registerSettings() {
     config: game.system?.id === "pf2e",
   });
 
+  /* Trueworld's Trauma, carried onto a player character's bar: the span above
+     the recoverable ceiling sealed, hatched from Trauma 3, and a Severe Blow's
+     fracture. World-scoped for breakFx's reason, and inert like it while the
+     feature that owns the state (Trueworld) is off. Offered only under PF2e,
+     which is the only system Trueworld runs on. */
+  world(SETTINGS.traumaFx, {
+    name: "GLRB.Settings.TraumaFx.Name",
+    hint: "GLRB.Settings.TraumaFx.Hint",
+    type: Boolean,
+    default: true,
+    config: game.system?.id === "pf2e",
+  });
+
   /* Off by default. The filter is four passes over the rectangle that holds
      every visible bar, re-run on every canvas frame whether or not anything is
      changing, and what it adds at rest is a halo around light the liquid is

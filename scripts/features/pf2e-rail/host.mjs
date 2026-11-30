@@ -29,6 +29,7 @@
  * two to each other, and `onClick` below answers each.
  */
 import { SUITE_ID, warn } from "../../core/const.mjs";
+import { Suite } from "../../core/registry.mjs";
 import * as V from "./view.mjs";
 import * as D from "./drive.mjs";
 import * as S from "./shape.mjs";
@@ -42,11 +43,16 @@ import { RailLight } from "./light.mjs";
 import { PanacheFlame } from "./kits/flame.mjs";
 import { spendCause } from "./kits/panache.mjs";
 import { KitBurst } from "./kits/burst.mjs";
+import { QuarryScent } from "./kits/scent.mjs";
+import { withEyes } from "./kits/mark.mjs";
+import { faceLocator } from "../../core/face-frame.mjs";
+import { KitScope } from "./kits/scope.mjs";
 import { momentsOf, playMoments } from "./moments.mjs";
 import { artSrc, costOf, restFrame, readGM, readPlayer, SKILLS, withSkills } from "./read.mjs";
 import { Turn, economyOf, turnKey, upNext } from "./turn.mjs";
 import { answers, echoOf, echoVisible } from "./echo.mjs";
 import { combatOf, isTurnOf, subjectOf } from "./subject.mjs";
+import { TRAUMA_FEATURE, traumaOf, treatOf } from "./trauma.mjs";
 import { actionPeek, effectRows, inventoryRows, itemPeek, macroSlots, spellPeek, strikePeek } from "./peeks.mjs";
 import { FLAGS, SETTINGS, setting } from "./settings.mjs";
 import { clearKnowledgeCache, knownStat } from "../pf2e-odds/knowledge.mjs";
@@ -55,7 +61,7 @@ import { mayRead as scaleMayRead, scaleFor, setting as scaleSetting } from "../p
 import { railScale, scalePeek } from "../pf2e-scale/view.mjs";
 import { SCALE_HOOK, SETTINGS as SCALE_SETTINGS } from "../pf2e-scale/const.mjs";
 import { metagame } from "../pf2e-odds/observe.mjs";
-import { kitPress, playDeedHero, playKitSound } from "./kits/act.mjs";
+import { kitPress, playDeedHero, playKitSound, playLoose, stunSave, stunTurnEnded } from "./kits/act.mjs";
 import { KITPANEL } from "./kits/view.mjs";
 import { MonkHero } from "./kits/monk-hero.mjs";
 import { aimed, chamberOf, formsOf } from "./kits/read.mjs";
@@ -104,6 +110,22 @@ async function scaleOf(actor) {
   if (!actor || actor.type !== "npc" || !scaleOn()) return null;
   try { return await scaleFor(actor); } catch { return null; }
 }
+/* Trueworld's Trauma on the rail. Its readers (trueworld/vitality.mjs) are
+   loaded lazily and only while that feature is enabled, as combat-intro loads
+   its own collaborators: with Trueworld off nothing of it is imported and the
+   rail reads no Trauma. */
+let traumaSource = null, traumaLoad = null;
+const traumaOn = () => { try { return Suite.enabled(TRAUMA_FEATURE); } catch { return false; } };
+/* Breath and Blood redirects PF2e's Treat Wounds to its own dialog and decides
+   the DC and the healing there (Trueworld's own pass steps aside for it), so
+   the press must not print Trueworld's while that feature is on. */
+const TREAT_OWNER = "breath-and-blood";
+const treatOwned = () => { try { return Suite.enabled(TREAT_OWNER); } catch { return false; } };
+async function traumaReaders() {
+  if (!traumaOn()) return null;
+  traumaLoad ??= import("../trueworld/vitality.mjs").then((m) => (traumaSource = m), (e) => { warn("PF2e HUD: Trueworld's Trauma could not be read", e); return null; });
+  return traumaSource ?? traumaLoad;
+}
 /* A skill's key on the rail: rested on, its actions rise over it. */
 const SKILL_KEY = ".gph-ck[data-check]";
 /* A card or a seat that stands for a token on the canvas. */
@@ -149,6 +171,10 @@ export class RailHost {
     this.marking = null;
     /* where the monk's Flurry slots stand (kits/monk.mjs FLURRY_STEPS), or null */
     this.kitFlurry = null;
+    /* Stunning Blows waiting on its save (kits/act.mjs stunSave): the
+       watch, and where the chip stands (kits/monk.mjs STUN_STATES) */
+    this.stunWatch = null;
+    this.kitStun = null;
     this.peek = null;
     this.fs = { open: false, query: "", sel: 0, settled: false };
     /* a check the GM calls for (calls.mjs): the GM's DC, how the roll is
@@ -174,6 +200,10 @@ export class RailHost {
     this.panache = new PanacheFlame();
     /* the hero beat's burst (kits/burst.mjs), one canvas per HUD */
     this.burst = new KitBurst();
+    /* the quarry's scent (kits/scent.mjs), one canvas per HUD */
+    this.scent = new QuarryScent();
+    /* the sniper's light (kits/scope.mjs): Aim's glint, the shot's tracer */
+    this.scope = new KitScope();
   }
 
   /* ── lifecycle ──────────────────────────────────────────────── */
@@ -217,11 +247,16 @@ export class RailHost {
     this.hoverToken(null);
     this.light.dispose();
     this.monkHeroes?.dispose();
+    clearTimeout(this.stunWatch?.timer);
     this.light = new RailLight();
     this.panache.dispose();
     this.panache = new PanacheFlame();
     this.burst.dispose();
     this.burst = new KitBurst();
+    this.scent.dispose();
+    this.scent = new QuarryScent();
+    this.scope.dispose();
+    this.scope = new KitScope();
     this.el?.remove();
     this.el = null;
     this.dock(false);
@@ -245,6 +280,8 @@ export class RailHost {
     this.on("updateToken", (doc, change) => { if (["name", "disposition", "hidden", "actorId", "ring", "texture", "x", "y"].some((k) => k in (change ?? {}))) this.schedule(); });
     this.on("updateUser", (user, change) => { if (user.id === game.user.id && ("character" in change || "flags" in change)) this.schedule(); });
     this.on("createChatMessage", (m) => { this.onAnswer(m); this.onMessage(m); });
+    /* Stunning Blows stops waiting when the Flurry's turn ends (kits/act.mjs) */
+    for (const h of ["updateCombat", "deleteCombat"]) this.on(h, (c) => { if (this.stunWatch) stunTurnEnded(this, c, h === "deleteCombat"); });
     onSocket(FEATURE_ID, (payload, _claimed, meta) => this.onCall(payload, meta?.attested ?? null));
     this.on("pf2eRangedCombatReload", (actor, weapon) => this.onReloaded(actor, weapon));
     this.on("renderHotbar", () => { this.dock(); if (this.open.drawer === "macros" && this.model) this.render(); });
@@ -450,6 +487,9 @@ export class RailHost {
     if (truth) await this.scaleTarget(target);
     const data = await this.dataOf(actor);
     const v = this.viewOf(actor);
+    /* Trueworld's Trauma and its Treat Wounds, for a character's own rail.
+       Never on the stream login (the rail does not mount there either). */
+    const tw = this.stream ? null : await traumaReaders();
     const cb = combat?.combatant;
     const veiled = !truth && !!(cb?.hidden || cb?.token?.hidden);
     const current = cb ? (veiled ? t("GLRAIL.turnbar.someone") : nameFor(cb.token, cb.actor) || t("GLRAIL.skill.target")) : "";
@@ -460,6 +500,7 @@ export class RailHost {
       formulas: data.formulas, blasts: data.blasts, spells: data.spells, rank: v.rank, tab: v.tab,
       target, know, truth, party: this.partyOf(actor, combat), pins: this.pinsOf(actor),
       frame: actor.getFlag(SUITE_ID, FLAGS.frame) ?? null, folded: setting(SETTINGS.folded, false),
+      trauma: tw ? traumaOf(tw, actor) : null, treat: tw && !treatOwned() ? treatOf(tw) : null,
     });
   }
 
@@ -483,7 +524,7 @@ export class RailHost {
       this.model = model;
       this.render({ arrive: true });
     } else {
-      const was = this.model;
+      const was = this.model, aimCard = this.root?.querySelector(".gph-kholdw") ?? null;
       this.update(model);
       const mo = momentsOf(was, model, { fresh: this.fresh });
       /* a load in flight on the breech is seated by PF2e's own answer to
@@ -500,7 +541,11 @@ export class RailHost {
       if (this.markBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "mark");
       /* …and a stance presented in the drawer is stamped by PF2e's answer */
       if (this.stancesBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "stance");
-      playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound, ...this.panacheFor(model) });
+      playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound, t, ...this.panacheFor(model) });
+      /* the shot taken while aimed: its tracer down Aim's card */
+      if (mo.kit?.includes("loose")) playLoose(this);
+      /* Aim ended: its card lets go of the mark */
+      if (mo.kit?.includes("unaim")) D.aimEnds(this.root, aimCard);
     }
     this.fresh = false;
   }
@@ -528,6 +573,8 @@ export class RailHost {
     const m = this.model;
     const o = { ...m, ...(m.util ? { util: { ...m.util, open: this.open.drawer } } : {}) };
     if (this.marking && o.kit?.id === "quarry") o.kit = { ...o.kit, marking: this.marking };
+    /* the quarry's eyes, aimed by the face locator where it has the art (kits/mark.mjs) */
+    if (o.kit?.id === "quarry") o.kit = withEyes(o.kit, (src) => this.faceOf(src), { dpr: globalThis.devicePixelRatio || 1 });
     if (o.deck && m.sk) o.deck = withSkills(o.deck, m.sk, { mode: m.mode ?? "encounter", map: m.turnbar?.map ?? 0, t });
     const call = this.subj?.role !== "gm" && this.subj?.actor?.isOwner ? callModel(this.calls.in, this.subj.actor, { name: checkName, now: Date.now() }) : null;
     /* the arrival plays on the first draw of a call and never on a redraw */
@@ -538,7 +585,7 @@ export class RailHost {
     if (this.fs.open && m.sk) o.overlay = V.FINDER(this.finder(), t);
     else if (this.open.drawer) { const d = this.drawer(this.open.drawer); if (d) o.overlay = V.DRAWER(d); }
     /* Flurry's slots are drawn where they stand, so a redraw mid-Flurry keeps them */
-    if (o.kit?.id === "monk") o.kit = { ...o.kit, flurryAt: this.kitFlurry ?? null };
+    if (o.kit?.id === "monk") o.kit = { ...o.kit, flurryAt: this.kitFlurry ?? null, stunAt: this.kitStun ?? null };
     return o;
   }
 
@@ -567,18 +614,20 @@ export class RailHost {
     /* …and one still waiting to open would open on a node no longer drawn */
     else if (this.el.querySelector("[data-tooltip-text]:hover")) game.tooltip?.clearPending?.();
     this.hoverToken(null);
-    /* a hero beat still playing is carried over, for the same character only */
+    /* Reaper's card still playing is carried over, for the same character only */
     const was = this.root, same = this.drawnSubject === this.subjectKey;
     this.drawnSubject = this.subjectKey;
-    const heroes = was && same ? [...was.querySelectorAll(":scope > .gph-rhero")] : [];
+    const heroes = was && same ? [...was.querySelectorAll(":scope > .gph-rcard")] : [];
     for (const h of heroes) h.remove();
     this.el.innerHTML = V.RAIL(this.compose(), t);
     const root = this.root;
-    if (heroes.length) { const box = document.createElement("div"); box.append(...heroes); D.carryKitHero(box, root); }
+    if (heroes.length) { const box = document.createElement("div"); box.append(...heroes); D.carryKitCard(box, root); }
     this.light.attach(root);
     this.panache.attach(root);
     this.monkHeroes?.attach(root);
     this.burst.attach(root);
+    this.scent.attach(root);
+    this.scope.attach(root);
     if (arrive) { root.classList.add("is-arriving"); setTimeout(() => root.classList.remove("is-arriving"), D.token(root, "--gl-d-cinematic", 900)); }
     if (this.open.drawer && !this.fs.open) D.placeDrawer(root);
     this.drawnDrawer = D.drawerAgain(root, this.open.drawer && !this.fs.open ? `${this.open.drawer}:${this.kitPanel?.panel ?? ""}` : null, this.drawnDrawer);
@@ -687,7 +736,7 @@ export class RailHost {
   panacheFor(model) {
     const actor = this.subj?.actor;
     if (this.subj?.role === "gm" || !actor?.isOwner || model?.kit?.id !== "panache") return {};
-    return { panache: this.panache, kit: model.kit, t, cause: () => spendCause(game.messages?.contents?.slice(-8) ?? [], actor.id, { visible: (m) => echoVisible(m, { userId: game.user.id, stream: this.stream }) }) };
+    return { panache: this.panache, kit: model.kit, t, cause: () => spendCause(game.messages?.contents?.slice(-8) ?? [], actor.id, { visible: (m) => echoVisible(m, { userId: game.user.id, stream: this.stream }), degreeShown: (m) => this.degreeShown(m) }) };
   }
 
   /** Open a kit's panel as the drawer: `ammo`, `trophies`, `medic`, or a
@@ -732,7 +781,7 @@ export class RailHost {
       return ch ? KITPANEL({ ...ch, tone: this.model?.kit?.id === "chamber" ? this.model.kit.tone : "info" }, "ammo", t, { breech }) : null;
     }
     const kit = this.model?.kit;
-    if (p.panel === "stances") return KITPANEL(kit ? { ...kit, flurryAt: this.kitFlurry } : null, "stances", t, { stances: { sel: p.sel, stage: p.stage ?? null } });
+    if (p.panel === "stances") return KITPANEL(kit ? { ...kit, flurryAt: this.kitFlurry, stunAt: this.kitStun } : null, "stances", t, { stances: { sel: p.sel, stage: p.stage ?? null } });
     return KITPANEL(kit, p.panel, t);
   }
 
@@ -757,17 +806,52 @@ export class RailHost {
   /** The mark `p` is over: the slot is the model's again. */
   endMark(p) { if (p && this.marking === p) { this.marking = null; this.held = false; this.render(); } }
 
+  /** The face locator's entry for a quarry's art (kits/mark.mjs withEyes),
+   *  from its cache, or null. Art not analysed yet is asked for once and
+   *  keeps the stylesheet's crop until it lands; the slot is redrawn then
+   *  only while nothing is standing or held in the rail. */
+  faceOf(src) {
+    const e = src ? faceLocator.peek(src) : null;
+    if (e !== undefined) return e;
+    this.facePending ??= new Set();
+    if (!this.facePending.has(src)) {
+      this.facePending.add(src);
+      faceLocator.request(src).then((found) => {
+        if (found && this.root && !this.marking && !this.held && this.model?.kit?.quarry?.img === src) this.render();
+      }).catch(() => {});
+    }
+    return null;
+  }
+
   /* ── the monk's instrument (DRAFT; kits/monk.mjs) ───────────── */
 
   get stancesOpen() { return this.open.drawer === "kit" && this.kitPanel?.panel === "stances" ? this.kitPanel : null; }
   /** A stance is presented or stamping in the drawer (kits/act.mjs). */
   get stancesBusy() { return !!this.stancesOpen?.stage; }
-  /** May this viewer see a roll's degree (the echo's rule)? */
-  degreeShown(message) { return !this.stream && echoVisible(message, { userId: game.user.id, stream: this.stream }) && (seesTruth() || metagame("results")); }
+  /** May this viewer see the roll at all? Foundry's own answer
+   *  (`isContentVisible`): a blind roll is hidden from its non-GM author and
+   *  a whisper from those it is not sent to, while a GM sees a blind roll
+   *  Foundry shows them. Never on the stream login. */
+  rollShown(message) { return !this.stream && message?.isContentVisible === true; }
+  /** May this viewer see a roll's degree: the roll, and the truth or PF2e's
+   *  "show results". */
+  degreeShown(message) { return this.rollShown(message) && (seesTruth() || metagame("results")); }
+  /** May this viewer see a check's DC (PF2e's own "show DCs", or a DC the
+   *  check marks visible)? */
+  dcShown(message) { return !this.stream && (seesTruth() || metagame("dcs") || !!message?.flags?.pf2e?.context?.dc?.visible); }
 
   /** A class kit's hero beat (kits/monk-hero.mjs), on this screen only: never on
    *  the stream login. */
   monkHero(beat, words) { if (this.stream || !this.root) return 0; this.monkHeroes ??= new MonkHero(); return this.monkHeroes.play(this.root, beat, words); }
+
+  /** The Stunning Blows chip waits on its save, or no longer does. */
+  kitStunWait(on) { this.kitStun = on ? "wait" : null; D.stunChip(this.root, this.kitStun); }
+
+  /** A saving throw came in: the one Stunning Blows waits for answers the
+   *  chip (kits/act.mjs stunSave). Only the watch this rail's own Flurry
+   *  armed can match, so another player's save or another rail never does;
+   *  never on the stream login (the watcher is not wired there). */
+  stunSave(message) { if (this.stream || !this.stunWatch) return; stunSave(this, message).catch((e) => warn("PF2e HUD | stun save", e)); }
 
   /** A beat played from a press rather than a change of state (Flurry). */
   beat(name) { D.kitBeat(this.root, name); }
@@ -779,15 +863,18 @@ export class RailHost {
     if (this.stream || !actor || this.subj?.role === "gm" || this.subj?.actor?.id !== actor.id) return;
     /* a damage roll this viewer may not see does not say it hit */
     if (message && !echoVisible(message, { userId: game.user.id, stream: this.stream })) return;
-    playDeedHero(this, this.model?.kit);
+    playDeedHero(this, this.model?.kit, message);
   }
 
-  /** Aim's mark as this viewer may see it: the token's art and its name as
-   *  this viewer may say it, or null. */
+  /** Aim's mark (and One Shot, One Kill's card) as this viewer may see it:
+   *  the token's art and its name as this viewer may say it (the target
+   *  plate's rule, targetFor), or null; a token the GM has hidden is
+   *  nothing to anyone short of the truth. */
   markOf(uuid) {
     try {
       const doc = fromUuidSync(uuid);
-      return doc ? { name: nameFor(doc, doc.actor), img: doc.texture?.src ?? doc.actor?.img ?? null } : null;
+      if (!doc || (doc.hidden && !seesTruth())) return null;
+      return { name: nameFor(doc, doc.actor), img: doc.texture?.src ?? doc.actor?.img ?? null };
     } catch { return null; }
   }
 

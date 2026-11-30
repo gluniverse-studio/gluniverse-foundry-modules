@@ -516,6 +516,11 @@ function section(card, opts) {
     + ico("fa-triangle-exclamation") + "<span data-glcc-error-text></span>"
     + `<button type="button" class="glcc-ib glcc-ib--quiet" data-glcc-action="dismiss-error" title="${dismiss}" aria-label="${dismiss}">${ico("fa-xmark")}</button></div>`;
   const rows = card.targets?.length ?? 0;
+  /* PF2e's roll notes (a Strike's critical specialization, Stunning Blows' save, a spell's
+     heightened line): PF2e writes them into the flavor, which lives in the header this card
+     hides, so the takeover moves PF2e's own list here, its inline checks still bound
+     (takeover.mjs fillSlots) */
+  const rules = '<div class="glcc-rules" data-glcc-slot="rules"></div>';
 
   switch (card.kind) {
     case "check": {
@@ -524,13 +529,13 @@ function section(card, opts) {
         const body = checkIdentity(card, t) + `<span class="glcc-unit glcc-unit--bare glcc-unit--inline"><span class="glcc-eq">${Number.isInteger(card.roll?.natural) ? die(card.roll.natural) : ""}`
           + (Number.isFinite(card.roll?.modifier) && Number.isInteger(card.roll?.natural) ? `<span class="glcc-mod">${signed(card.roll.modifier)}</span>` : "")
           // the total on a steel plate: no Degree, so no Degree's colour; the plate's cut is the "="
-          + `<span class="glcc-total glcc-total--plate">${Number.isFinite(card.roll?.total) ? num(card.roll.total) : "?"}</span></span></span>` + foldBody(card);
+          + `<span class="glcc-total glcc-total--plate">${Number.isFinite(card.roll?.total) ? num(card.roll.total) : "?"}</span></span></span>` + foldBody(card) + rules;
         return `<section class="glcc-sec glcc-sec--line"><i class="glcc-sweep"></i>${body}</section>`;
       }
       // one target: PF2e's presses sit on its row. None or several: at the end of the quiet line.
       const onRow = rows === 1;
       const body = checkIdentity(card, t) + stamp(card, opts) + (onRow ? "" : pressLine(press(SLOT)))
-        + shiftLine(card, t) + foldBody(card) + targetRows(card, opts, bulk, press(SLOT)) + notes;
+        + shiftLine(card, t) + foldBody(card) + targetRows(card, opts, bulk, press(SLOT)) + rules + notes;
       return `<section class="glcc-sec"><i class="glcc-sweep"></i>${body}</section>`;
     }
     case "damage": {
@@ -556,15 +561,15 @@ function section(card, opts) {
       else if (rows) zone = targetsHead(card, opts, bulk) + targetRows(card, opts, bulk);
       // no Target Rows: PF2e's own strip applies to whatever is selected, and says so
       else zone = `<div class="glcc-tline glcc-tline--sel"><span class="glcc-tally" title="${esc(t("GLCC.tally.selected"))}">${ico("fa-crosshairs")}<b class="glcc-tally-c">${esc(t("GLCC.tally.selected"))}</b></span>${press(`${SLOT}<span class="glcc-strip" data-glcc-slot="strip"></span>`)}</div>`;
-      return `<section class="glcc-sec glcc-sec--dmg${said ? " glcc-sec--said" : ""}${seam ? " glcc-sec--mergeto" : ""}">${seam}${head}${damageSum(card, opts)}${merged ? mergedSources(card, t) : ""}${zone}${notes}</section>`;
+      return `<section class="glcc-sec glcc-sec--dmg${said ? " glcc-sec--said" : ""}${seam ? " glcc-sec--mergeto" : ""}">${seam}${head}${damageSum(card, opts)}${merged ? mergedSources(card, t) : ""}${zone}${rules}${notes}</section>`;
     }
     case "cast":
     case "item": {
-      if (!rows) return `<section class="glcc-sec glcc-sec--id">${itemIdentity(card, t)}${press(SLOT)}${notes}</section>`;
+      if (!rows) return `<section class="glcc-sec glcc-sec--id">${itemIdentity(card, t)}${press(SLOT)}${rules}${notes}</section>`;
       const folded = !!opts.tally;
       return `<section class="glcc-sec">${itemIdentity(card, t)}${targetsHead(card, opts, bulk, { folded })}`
         + (folded ? `<div class="glcc-fold">${targetRows(card, opts, bulk)}</div>` : targetRows(card, opts, bulk))
-        + `${notes}</section>`;
+        + `${rules}${notes}</section>`;
     }
     default:
       return "";

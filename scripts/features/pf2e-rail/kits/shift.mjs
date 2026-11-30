@@ -127,24 +127,109 @@ export function headPlates(head) {
   return { plates, len: r1(len), outline: path([...top, ...[...bot].reverse()]) };
 }
 
+/* ── the morph ─────────────────────────────────────────────────────
+   A shift is one shape becoming another, not a cross-fade: both
+   silhouettes are read at the same stations along the weapon, so the old
+   one's every point has a place on the new one to travel to. The neck
+   (socket to where the head starts, longer under reach) takes the first
+   NECK of the stations and the head the rest, so the socket never slides
+   while the head re-forms. A vertical step (a guard, a beard) is read twice,
+   once from each side, so it stays a hard edge in both shapes. */
+
+/** How much of the stations the neck takes. */
+export const NECK = 0.2;
+/** Uniform stations along the weapon (more are added at every corner). */
+export const MORPH_N = 56;
+/** How far the re-forming lags from the socket to the tip, as a share of
+ *  the wave: 0 would re-form every station at once, 1 one after another. */
+export const MORPH_LAG = 0.55;
+/** The forms stage's frame, in glyph units: a stub of haft runs in from its
+ *  left edge (x0), the longest head (an edge on a reach haft) ends inside x1.
+ *  The stage draws it as a compact silhouette, 40px tall. */
+export const STAGE = Object.freeze({ x0: -20, x1: 262, y0: 34, y1: 120 });
+/** Where the seams cross the head, as stations (between NECK and the tip):
+ *  the plates a shift unlocks, re-forms and locks again. */
+export const SEAMS = Object.freeze([NECK, 0.36, 0.52, 0.68, 0.84]);
+
+const neckEnd = (head) => HEAD.socket + (head.reach ? HEAD.reach : 0);
+/* the x a station stands at on a head of length `len` */
+const xAt = (head, len, u) => (u <= NECK ? (u / NECK) * neckEnd(head) : neckEnd(head) + ((u - NECK) / (1 - NECK)) * (len - neckEnd(head)));
+/* the station an x stands at (the inverse of xAt) */
+const uAt = (head, len, x) => (x <= neckEnd(head) ? (NECK * x) / Math.max(1e-6, neckEnd(head)) : NECK + ((1 - NECK) * (x - neckEnd(head))) / Math.max(1e-6, len - neckEnd(head)));
+
+/* an edge's height at x, from the left (side -1) or the right (+1) of a
+   vertical step there; inside a run, wherever the run is */
+function edgeAt(pts, x, side) {
+  const hits = pts.filter(([px]) => Math.abs(px - x) < 1e-6);
+  if (hits.length > 1) return side < 0 ? hits[0][1] : hits.at(-1)[1];
+  return at(pts, x);
+}
+
+/**
+ * Two heads read at shared stations: `u` and `side` per station, and each
+ * head's `x`, `top` and `bot` there. The morph lerps between them.
+ */
+export function morphStations(from, to) {
+  const A = silhouette(from), B = silhouette(to);
+  const keys = new Map();
+  const add = (u, side) => { const k = `${u.toFixed(5)}:${side}`; if (!keys.has(k)) keys.set(k, { u, side }); };
+  for (let j = 0; j < MORPH_N; j++) add(j / (MORPH_N - 1), 0);
+  for (const [head, sil] of [[from, A], [to, B]]) for (const [x] of [...sil.top, ...sil.bot]) { const u = uAt(head, sil.len, x); if (u > 0 && u < 1) { add(u, -1); add(u, 1); } }
+  const st = [...keys.values()].sort((p, q) => p.u - q.u || p.side - q.side);
+  const read = (head, sil) => st.map(({ u, side }) => { const x = xAt(head, sil.len, u); return [x, edgeAt(sil.top, x, side), edgeAt(sil.bot, x, side)]; });
+  return { st, a: read(from, A), b: read(to, B) };
+}
+
+const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+/** Where station `u` is in the re-forming at wave progress `T` (0..1). */
+export const stationAt = (u, T) => clamp01((T - MORPH_LAG * u) / (1 - MORPH_LAG));
+
+/**
+ * One frame of the morph at wave progress `T` (0..1): the body's outline,
+ * its lit top edge (an open path), the seams' x on the centre line, and
+ * where the re-forming front stands (`front`, glyph x; null before and
+ * after). While a station re-forms it swells a little about the centre
+ * line, so the head reads as re-cast rather than slid.
+ */
+export function morphFrame(m, T) {
+  const pts = m.st.map(({ u }, j) => {
+    const p = stationAt(u, T), e = ease(p), swell = 1 + 0.16 * Math.sin(Math.PI * p);
+    const [xa, ta, ba] = m.a[j], [xb, tb, bb] = m.b[j];
+    const top = ta + (tb - ta) * e, bot = ba + (bb - ba) * e;
+    return [xa + (xb - xa) * e, HEAD.cy + (top - HEAD.cy) * swell, HEAD.cy + (bot - HEAD.cy) * swell];
+  });
+  const P = ([x, y]) => `${r1(x)} ${r1(y)}`;
+  const d = `M${pts.map(([x, t]) => P([x, t])).join("L")}L${[...pts].reverse().map(([x, , b]) => P([x, b])).join("L")}Z`;
+  const edge = `M${pts.map(([x, t]) => P([x, t])).join("L")}`;
+  const xOf = (u) => { const j = m.st.findIndex((s) => s.u >= u); return pts[Math.max(0, j)][0]; };
+  const uf = (T - 0.5 * (1 - MORPH_LAG)) / MORPH_LAG;
+  return { d, edge, seams: SEAMS.map(xOf), front: uf > 0 && uf < 1 ? xOf(uf) : null };
+}
+
+/** A head's outline at rest, read at its own stations (the ghost of a
+ *  form, and the body a stage is drawn with before any morph). */
+export const restFrame = (head) => morphFrame(morphStations(head, head), 1);
+
 /**
  * The shift, once PF2e has changed the weapon. `length` is the token one
  * length is read from; the rest are fractions of it:
  *
- *   merge  the old name is cut and the slab has closed to a black bar: for
- *          a moment there is no form (its glyph folds back to the socket)
- *   draw   the new name has opened out of the bar, its die rolled over and
- *          its glyph drawn plate by plate
- *   lock   the lock hairline snaps under the slab, a glint runs it
- *   sink   the drawer starts to close
- *   land   the strike row has the new name
+ *   unlock  the head's plates have parted on their seams, the seams lit
+ *   wave    the re-forming starts at the socket and runs out to the tip
+ *           (each station MORPH_LAG behind the one before it), the front
+ *           a line of light with sparks thrown off it
+ *   formed  the last station, the tip, has its new shape
+ *   lock    the seams snap shut and the body clacks; a glint runs the edge
+ *   sink    the drawer starts to close
+ *   land    the strike row has the new name
  *
- * Before any of it the form is only PRESENTED (the `present` stage): the
- * row is held in paper and the slab shows it as a hairline ghost. Nothing
- * changes until PF2e says the weapon is in the new form; a change PF2e
- * refuses backs out from there.
+ * Before any of it the form is only PRESENTED (the `present` stage): its
+ * row is held in paper and its outline lies over the stage as a ghost.
+ * Nothing changes until PF2e says the weapon is in the new form; a change
+ * PF2e refuses backs out from there.
  */
-export const SHIFT = Object.freeze({ length: "--gl-d-slow", fallback: 920, merge: 0.4, draw: 0.8, lock: 0.82, sink: 0.88, land: 0.96 });
+export const SHIFT = Object.freeze({ length: "--gl-d-cinematic", fallback: 1200, unlock: 0.12, wave: 0.16, formed: 0.62, lock: 0.66, sink: 0.9, land: 0.98 });
 
 /** The stages the forms drawer is drawn in (`data-stage`). */
 export const STAGES = Object.freeze(["present", "shift"]);
