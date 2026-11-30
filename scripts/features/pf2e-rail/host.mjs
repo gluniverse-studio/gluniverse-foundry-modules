@@ -43,6 +43,8 @@ import { PanacheFlame } from "./kits/flame.mjs";
 import { spendCause } from "./kits/panache.mjs";
 import { KitBurst } from "./kits/burst.mjs";
 import { QuarryScent } from "./kits/scent.mjs";
+import { withEyes } from "./kits/mark.mjs";
+import { faceLocator } from "../../core/face-frame.mjs";
 import { KitScope } from "./kits/scope.mjs";
 import { momentsOf, playMoments } from "./moments.mjs";
 import { artSrc, costOf, restFrame, readGM, readPlayer, SKILLS, withSkills } from "./read.mjs";
@@ -545,6 +547,8 @@ export class RailHost {
     const m = this.model;
     const o = { ...m, ...(m.util ? { util: { ...m.util, open: this.open.drawer } } : {}) };
     if (this.marking && o.kit?.id === "quarry") o.kit = { ...o.kit, marking: this.marking };
+    /* the quarry's eyes, aimed by the face locator where it has the art (kits/mark.mjs) */
+    if (o.kit?.id === "quarry") o.kit = withEyes(o.kit, (src) => this.faceOf(src), { dpr: globalThis.devicePixelRatio || 1 });
     if (o.deck && m.sk) o.deck = withSkills(o.deck, m.sk, { mode: m.mode ?? "encounter", map: m.turnbar?.map ?? 0, t });
     const call = this.subj?.role !== "gm" && this.subj?.actor?.isOwner ? callModel(this.calls.in, this.subj.actor, { name: checkName, now: Date.now() }) : null;
     /* the arrival plays on the first draw of a call and never on a redraw */
@@ -775,6 +779,23 @@ export class RailHost {
 
   /** The mark `p` is over: the slot is the model's again. */
   endMark(p) { if (p && this.marking === p) { this.marking = null; this.held = false; this.render(); } }
+
+  /** The face locator's entry for a quarry's art (kits/mark.mjs withEyes),
+   *  from its cache, or null. Art not analysed yet is asked for once and
+   *  keeps the stylesheet's crop until it lands; the slot is redrawn then
+   *  only while nothing is standing or held in the rail. */
+  faceOf(src) {
+    const e = src ? faceLocator.peek(src) : null;
+    if (e !== undefined) return e;
+    this.facePending ??= new Set();
+    if (!this.facePending.has(src)) {
+      this.facePending.add(src);
+      faceLocator.request(src).then((found) => {
+        if (found && this.root && !this.marking && !this.held && this.model?.kit?.quarry?.img === src) this.render();
+      }).catch(() => {});
+    }
+    return null;
+  }
 
   /* ── the monk's instrument (DRAFT; kits/monk.mjs) ───────────── */
 

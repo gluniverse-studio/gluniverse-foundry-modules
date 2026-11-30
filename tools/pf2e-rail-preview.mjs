@@ -56,7 +56,8 @@
  *          &hidden=1 a target whose name you may not say, &broken=1 one whose image fails, &marked=1 starts
  *          marked (press the reticle to let go), &lag &fail as for the sniper,
  *          &stage=present|pin|deny|refused a still of the slot; &noscent=1 without the
- *          WebGL wisp (its CSS afterimage). Every kit press is a tooltip on hover
+ *          WebGL wisp (its CSS afterimage); &face=0 the stylesheet's eye crop, not the
+ *          face locator's (stand-in entries). Every kit press is a tooltip on hover
  *          (stood in for Foundry's); &tip=<selector> opens one for a still.
  *   &kit=panache is PLAYED too, on a stand-in swashbuckler (KIT_SWASH): the
  *          gauge plays its own moments. Keys: 1 a bravado success, 2 a
@@ -194,6 +195,7 @@ import * as S from '/scripts/features/pf2e-rail/shape.mjs';
 import { RailLight } from '/scripts/features/pf2e-rail/light.mjs';
 import { KitBurst } from '/scripts/features/pf2e-rail/kits/burst.mjs';
 import { QuarryScent } from '/scripts/features/pf2e-rail/kits/scent.mjs';
+import { withEyes } from '/scripts/features/pf2e-rail/kits/mark.mjs';
 import { KitScope } from '/scripts/features/pf2e-rail/kits/scope.mjs';
 import { momentsOf, playMoments } from '/scripts/features/pf2e-rail/moments.mjs';
 import { TIMING } from '/scripts/features/pf2e-rail/const.mjs';
@@ -212,6 +214,8 @@ window.addEventListener('unhandledrejection', (e) => report(e.reason));
 const q = new URLSearchParams(location.search);
 const HAVE = new Set(${JSON.stringify(have)});
 const art = (p) => (HAVE.has(p) ? '/.preview/pf2e-rail-art/' + p : null);
+/* the face locator's entries for the slayer's targets, marked by hand on the art (head box, eye line) */
+const QUARRY_FACES = { "Fumbus.webp": { k: "s", w: 512, h: 512, b: [0.42, 0.29, 0.38, 0.35], e: [0.654, 0.445], ep: 1 }, "Harsk.webp": { k: "s", w: 512, h: 512, b: [0.46, 0.09, 0.24, 0.3], e: [0.57, 0.2], ep: 1 } };
 try {
   const lang = ${LANG};
   const t = (k, d) => { let s = lang[k] ?? k; if (d) for (const [a, b] of Object.entries(d)) s = s.replaceAll('{' + a + '}', b); return s; };
@@ -305,6 +309,9 @@ try {
   function compose() {
     const o = { ...model, util: { ...(model.util ?? {}), open: open.drawer } };
     if (KH.marking && o.kit?.id === 'quarry') o.kit = { ...o.kit, marking: KH.marking };
+    /* the quarry's eyes, as the host aims them from the face locator: hand-marked
+       stand-in entries for the two targets' art (&face=0 the stylesheet's crop) */
+    if (o.kit?.id === 'quarry' && q.get('face') !== '0') o.kit = withEyes(o.kit, (src) => QUARRY_FACES[String(src).split('/').pop()] ?? null, { dpr: devicePixelRatio || 1 });
     if (o.kit?.id === 'monk') o.kit = { ...o.kit, flurryAt: KH.kitFlurry ?? null, stunAt: KH.kitStun ?? null };
     if (o.deck && model.sk) {
       const all = finder('');

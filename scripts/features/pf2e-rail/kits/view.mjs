@@ -292,7 +292,8 @@ const IKONS = (k, t) => {
    a tone hairline), `pin` is PF2e's answer (the brackets snap shut, the tag
    stamps), `deny` says the press needs one target, `refused` lets the
    target go. The face is a background over the reticle glyph, so an image
-   that fails to load leaves the reticle, never a broken picture.
+   that fails to load leaves the reticle, never a broken picture; its crop is
+   the face locator's where the host has one (`eyes`, kits/mark.mjs withEyes).
 
    Every part says its whole rule on hover (RULES 12): what it is, what it
    costs, how often, what a press does. */
@@ -312,12 +313,12 @@ const caseTip = (k, t) => {
 };
 const QUARRY = (k, t) => {
   const m = k.marking ?? null, q = k.quarry ?? null;
-  const shown = m ? m.card ?? null : q ? { name: q.name, img: q.img } : null;
+  const shown = m ? m.card ?? null : q ? { name: q.name, img: q.img, eyes: q.eyes } : null;
   const name = m?.stage === "deny" ? t("GLRAIL.kit.quarry.oneTarget") : shown ? shown.name : t("GLRAIL.kit.quarry.none");
   const on = !!q && !m;
   return `
   <button type="button" class="gph-kq${on ? " on" : ""}${m ? " is-marking" : ""}" data-kit="${q && !m ? "unmark" : "mark"}"${m ? ` data-stage="${attr(m.stage)}"` : ""} title="${attr(quarryTip(k, t, m, q))}"${TIP}>
-    <span class="gph-kret" aria-hidden="true">${shown?.img ? `<span class="gph-kface" style="background-image:url('${attr(shown.img)}')"></span>` : ""}${KICON.reticle}${BRACKETS}</span>
+    <span class="gph-kret" aria-hidden="true">${shown?.img ? `<span class="gph-kface" style="background-image:url('${attr(shown.img)}')${shown.eyes?.win ? `;${attr(shown.eyes.win)}` : ""}"></span>` : ""}${KICON.reticle}${BRACKETS}</span>
     <b>${esc(name)}</b>${on || m?.stage === "present" || m?.stage === "pin" ? `<i class="gph-kqtag">${esc(t("GLRAIL.kit.quarry.label"))}</i>` : ""}${!q && !m ? `<span class="gph-kc">${glyph(k.mark.cost, t)}</span>` : ""}
     <i class="gph-kwipe" aria-hidden="true"></i>
   </button>
@@ -338,7 +339,7 @@ const QUARRY = (k, t) => {
 const QHERO = (k, t) => {
   const c = k.marking?.card;
   if (!c || !["present", "pin"].includes(k.marking.stage)) return "";
-  const face = (cls) => (c.img ? `<span class="${cls}" style="background-image:url('${attr(c.img)}')"></span>` : "");
+  const face = (cls) => (c.img ? `<span class="${cls}" style="background-image:url('${attr(c.img)}')${c.eyes?.band ? `;${attr(c.eyes.band)}` : ""}"></span>` : "");
   return `
 <div class="gph-kqhero" data-tone="${attr(k.tone)}" aria-hidden="true">
   <div class="gph-kqcard">

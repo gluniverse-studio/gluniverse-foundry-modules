@@ -588,12 +588,14 @@ as a background, at the eye line), held by four corner brackets in the tone
 (`host.nameOf`; a hidden name reads Target) and the QUARRY tag. An image that
 fails leaves the reticle glyph under it. Marking stays one press on the empty
 window. On PF2e's answer the instrument itself transforms for one
-`--gl-d-splash` (`HERO`): the window unfolds into a card the gauge's width
-standing on it, the eyes still unlit; a band of the tone's light runs along the
-115° cut and lights them (a sleeve of the unlit eyes carried off, its face held
-still, transforms only); the brackets close in from the band's corners and lock;
-a glint crosses the eye line; the name is set in the foot with the slot's own
-tag. Then the card folds back into the window, and a spectral wisp of the tone
+`--gl-d-cinematic` (`HERO`): the window unfolds into a card the gauge's width
+standing on it, the eyes still unlit, the name coming in dim; a band of the
+tone's light runs along the 115° cut and lights them (a sleeve of the unlit eyes
+carried off, its face held still, transforms only); the brackets close in from
+the band's corners and lock; a glint crosses the eye line; the name brightens
+and the slot's own tag stamps beside it. The open and the lock keep a splash's
+pace (about 140 and 340 ms in); the length goes to the hold, so the name is on
+the card for about 0.9 s and is read. Then the card folds back into the window, and a spectral wisp of the tone
 trails the fold and rises away (`QuarryScent`, WebGL2, registered with
 `Surfaces`, shed as "burst", a CSS afterimage without it). No poster type, no
 slash, no ring.
@@ -624,6 +626,16 @@ or Q, Y cycles the targets (`&targets=0|1|2`), `&hidden=1`, `&broken=1`,
 `&marked=1`, `&fail=1`, `&lag=`, `&stage=present|pin|deny|refused` for a still,
 `&noscent=1` for the CSS afterimage, `&tip=<selector>` to open a hover (the preview
 stands in for Foundry's tooltip).
+
+**The eyes are aimed by the suite's face locator** (`core/face-frame.mjs`,
+docs/FACE_FRAME.md) where it has the art: the host's `faceOf` reads its cache
+(`peek`) and `kits/mark.mjs` `withEyes` turns the entry into an inline crop for
+the window and the card's band (`cropFor(..., { eyes: true })`, `EYE_SHOT`: the
+eyes and the bridge in the window, brow to mouth in the band with the eye line
+at the locked brackets' 48%; never more than two device pixels a source pixel).
+Art not analysed yet is asked for once and keeps the stylesheet's crop (50% 38%,
+cover) until it lands, as does art with no head found. The preview stands in
+hand-marked entries for its two targets (`&face=0` for the stylesheet's crop).
 
 **A weapon under PF2e's own ammunition** (it has `system.ammo.capacity`) reloads
 through the chamber's panel even while PF2e Ranged Combat runs, since PF2e's

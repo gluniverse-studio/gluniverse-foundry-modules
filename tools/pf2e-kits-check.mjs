@@ -22,7 +22,7 @@ import * as KR from "../scripts/features/pf2e-rail/kits/read.mjs";
 import * as KV from "../scripts/features/pf2e-rail/kits/view.mjs";
 import { KIT_BEATS, KIT_SOUNDS, KIT_STEPS, formChange, heroCues, kitCues, kitMoments } from "../scripts/features/pf2e-rail/kits/moments.mjs";
 import { RACK, RELOAD, STAGES, rackAfter, rackBack, rackPage, rackStep } from "../scripts/features/pf2e-rail/kits/breech.mjs";
-import { DENY, HERO, MARK, MARK_STAGES, PRESENT, SCENT } from "../scripts/features/pf2e-rail/kits/mark.mjs";
+import { DENY, EYE_SHOT, EYE_UPSCALE, HERO, MARK, MARK_STAGES, PRESENT, SCENT, eyeCrops, withEyes } from "../scripts/features/pf2e-rail/kits/mark.mjs";
 import { KIT_SLAYER, KIT_SNIPER } from "./pf2e-rail-fixtures.mjs";
 import { FLURRY_STEPS, MONK, STANCE_STAGES, STUN_STATES, STUN_WATCH } from "../scripts/features/pf2e-rail/kits/monk.mjs";
 import { SHIFT, HEAD, SEAMS, MORPH_LAG, NECK, headOf, headPlates, morphStations, morphFrame, restFrame, stationAt } from "../scripts/features/pf2e-rail/kits/shift.mjs";
@@ -921,7 +921,9 @@ await section("marking: the slot presents the target, and only PF2e's answer sta
   /* the table */
   ok(MARK.stamp > 0 && MARK.stamp < MARK.land && MARK.land <= 1, "the commit's steps are in order and done within one length");
   ok([PRESENT, MARK, DENY].every((T) => /^--gl-d-[a-z]+$/.test(T.length) && T.fallback > 0), "every length of a mark is a --gl-d-* token");
-  ok(HERO.length === "--gl-d-splash" && HERO.fallback >= 400 && HERO.fallback <= 900 && 0 < HERO.open && HERO.open < HERO.lock && HERO.lock < HERO.fold && HERO.fold < 1, "the hero beat is one --gl-d-splash (400–900 ms, RULES 11): the window unfolds, the brackets lock, the card folds back");
+  ok(HERO.length === "--gl-d-cinematic" && HERO.fallback === 1200 && 0 < HERO.open && HERO.open < HERO.lock && HERO.lock < HERO.fold && HERO.fold < 1, "the hero beat is one --gl-d-cinematic: the window unfolds, the brackets lock, the card folds back");
+  ok(HERO.open * HERO.fallback <= 160 && HERO.lock * HERO.fallback <= 360 && (1 - HERO.fold) * HERO.fallback <= 220, "the open, the lock and the fold keep the splash's pace (the length goes to the hold, never to a slow open)");
+  ok((HERO.fold - HERO.open) * HERO.fallback >= 820 && (HERO.fold - HERO.open) * HERO.fallback <= 1000, "the name is on the card from the open to the fold, about 0.9 s, long enough to be read");
   ok(/^--gl-d-[a-z]+$/.test(SCENT.length) && SCENT.fallback < 1000, "the wisp is a motion token, gone inside a second");
   ok(JSON.stringify(heroCues()) === JSON.stringify([["card", 0], ["pin", HERO.lock], ["whoosh", HERO.fold]]) && ["card", "pin", "whoosh"].every((x) => existsSync(ROOT + `assets/pf2e-rail/kits/${x}.wav`)), "the hero sounds the card as it unfolds, the pin as the brackets lock, the whoosh as it folds, timed from kits/mark.mjs");
   ok(MARK_STAGES.join() === "present,pin,deny,refused", "a mark's stages are present, pin, deny and refused");
@@ -939,6 +941,31 @@ await section("marking: the slot presents the target, and only PF2e's answer sta
   ok(!/<img/.test(present) && /class="gph-kface" style="background-image:url\('g\.webp'\)"/.test(present) && /gph-kface[^]*?<svg/.test(present), "the face is a background over the reticle glyph: an image that fails leaves the reticle, never a broken picture");
   ok(/class="gph-kqhero" data-tone[^>]*aria-hidden="true"/.test(present) && /class="gph-kqc-face" style="background-image:url\('g\.webp'\)"/.test(present) && /class="gph-kqc-dark"><span class="gph-kqc-face is-dark" style="background-image:url\('g\.webp'\)"/.test(present) && /<div class="gph-kqc-foot"><i class="gph-kqtag">/.test(present) && present.includes(">" + t("GLRAIL.kit.quarry.label") + "<") && !/class="gph-kqhero/.test(bar(k)) && !/class="gph-kqhero/.test(bar(e)), "the hero is drawn only while a press's mark stands (never at rest): the eyes lit, the unlit sleeve over them, the slot's own QUARRY tag in the foot");
   ok(/class="gph-kbr is-lock"/.test(present) && /gph-kret[^]*?gph-kbr/.test(present) && !/gph-kqc-face/.test(KV.KITBAR({ ...e, marking: { stage: "present", card: { name: "x", img: null } } }, t)), "the card's brackets are the slot's own, and a target with no image draws the ink band and the reticle");
+  /* the eyes: aimed by the face locator where it has the art, the stylesheet's crop where not */
+  const goblin = { k: "s", w: 512, h: 512, b: [0.42, 0.29, 0.38, 0.35], e: [0.654, 0.445], ep: 1 };
+  const eyeAt = (css, shot, entry) => {
+    const [, sw, sh, px, py] = /background-size:([\d.]+)% ([\d.]+)%;background-position:([\d.-]+)% ([\d.-]+)%/.exec(css) ?? [];
+    const dw = (+sw / 100) * shot.w, dh = (+sh / 100) * shot.h;
+    return { x: (shot.w - dw) * (+px / 100) + entry.e[0] * dw, y: (shot.h - dh) * (+py / 100) + entry.e[1] * dh, perPx: dw / entry.w };
+  };
+  const ec = eyeCrops(goblin);
+  const atBand = ec && eyeAt(ec.band, EYE_SHOT.band, goblin), atWin = ec && eyeAt(ec.win, EYE_SHOT.win, goblin);
+  ok(atBand && Math.abs(atBand.x - EYE_SHOT.band.w / 2) < 1 && Math.abs(atBand.y - EYE_SHOT.band.h * EYE_SHOT.band.eyeLine) < 1 && Math.abs(atWin.x - EYE_SHOT.win.w / 2) < 0.5 && Math.abs(atWin.y - EYE_SHOT.win.h * EYE_SHOT.win.eyeLine) < 0.5,
+    `the face locator's eye line lands on the band's eye line, centred, where the brackets lock and the glint runs, and on the window's (band ${atBand?.x.toFixed(1)},${atBand?.y.toFixed(1)})`);
+  ok(EYE_SHOT.band.eyeLine === 0.48 && /\.gph-kbr\.is-lock \{ inset: 20% 31% 24% 31%;/.test(read("styles/pf2e-rail.css")) && /\.gph-kqc-glint \{[^}]*top: 47%;/.test(read("styles/pf2e-rail.css")), "the band's eye line is the locked brackets' centre (48%) and the glint's line");
+  ok(eyeCrops(null) === null && eyeCrops(undefined) === null && eyeCrops({ k: "n", w: 512, h: 512 }) === null && eyeCrops({ k: "s", w: 0, h: 0, b: [0, 0, 1, 1] }) === null && !!eyeCrops({ k: "f", w: 512, h: 512 }) && !!eyeCrops({ ...goblin, e: undefined }),
+    "no entry, or nothing found, keeps the stylesheet's crop; a framed token is all head; a head with no eye line is cropped on the head's usual eye line");
+  const tiny = { k: "s", w: 256, h: 256, b: [0.3, 0.2, 0.4, 0.4], e: [0.5, 0.4] }, tc = eyeCrops(tiny, { dpr: 2 });
+  const capped = (css, shot) => eyeAt(css, shot, tiny).perPx * 2 <= Math.max(EYE_UPSCALE, 2 * Math.max(shot.w / tiny.w, shot.h / tiny.h)) + 0.01;
+  ok(tc && capped(tc.band, EYE_SHOT.band) && capped(tc.win, EYE_SHOT.win) && eyeAt(eyeCrops(tiny).band, EYE_SHOT.band, tiny).perPx > eyeAt(tc.band, EYE_SHOT.band, tiny).perPx, "a small token is never enlarged past two device pixels a source pixel: the crop widens instead");
+  const kin = { ...e, marking: { stage: "present", card: { name: "G", img: "g.webp" } } }, kout = withEyes(kin, (src) => (src === "g.webp" ? goblin : undefined));
+  const other = { id: "chamber" };
+  ok(kout !== kin && !kin.marking.card.eyes && kout.marking.card.eyes?.band === ec.band && withEyes(kin, () => null) === kin && withEyes(other, () => goblin) === other, "withEyes copies the kit, adds the card's eyes from the locator's entry, and leaves a kit with no entry, or any other kit, as it was");
+  const aimed = bar(kout), atRest = bar(withEyes(k, () => goblin));
+  ok(aimed.includes(`style="background-image:url('g.webp');${ec.band}"`) && aimed.includes(`class="gph-kface" style="background-image:url('g.webp');${ec.win}"`) && atRest.includes(ec.win) && !bar(k).includes("background-size"),
+    "the card's band, its unlit sleeve and the slot's window draw the locator's crop inline, at rest too; without an entry the stylesheet's crop stands");
+  ok(/if \(o\.kit\?\.id === "quarry"\) o\.kit = withEyes\(o\.kit, \(src\) => this\.faceOf\(src\)/.test(src["host.mjs"] ?? read("scripts/features/pf2e-rail/host.mjs")) && /faceOf\(src\) \{\s*const e = src \? faceLocator\.peek\(src\) : null;/.test(read("scripts/features/pf2e-rail/host.mjs")) && !/from "[^"]*face-frame\.mjs"/.test(read("scripts/features/pf2e-rail/kits/mark.mjs")),
+    "the host aims the eyes from the face locator's cache (a miss asks once and keeps the stylesheet's crop); kits/mark.mjs stays pure");
   const deny = bar({ ...e, marking: { stage: "deny" } });
   ok(/data-stage="deny"/.test(deny) && deny.includes(t("GLRAIL.kit.quarry.oneTarget")) && !/gph-kface|gph-kqtag|gph-kqhero/.test(deny), "a press with no single target says so in the slot, with no face and no tag");
   ok(/gph-kq on" data-kit="unmark"/.test(bar(k)) && /class="gph-kqtag"/.test(bar(k)) && !/gph-kqtag/.test(bar(e)), "the quarry wears the tag; no quarry, no tag");
@@ -964,14 +991,15 @@ await section("marking: the slot presents the target, and only PF2e's answer sta
   const drv = read("scripts/features/pf2e-rail/drive.mjs");
   ok(/setProperty\("--gph-kstamp", String\(MARK\.stamp\)\)/.test(drv) && /\.gph-kit \{ --gph-kmark: var\(--gl-d-move\);/.test(kitCss) && MARK.length === "--gl-d-move", "drive.mjs writes the stamp from the table, and the commit's length is MARK's");
   const heroRule = /\.gph-kqhero \{[^}]*\}/.exec(kitCss)?.[0] ?? "";
-  ok(/\.gph-kqhero:not\(\.is-mark\) \{ display: none; \}/.test(kitCss) && /--gph-hlen: var\(--gl-d-splash\);/.test(heroRule) && /bottom: calc\(100% \+ 39px\)/.test(heroRule) && /width: var\(--gph-vw\)/.test(heroRule), "the hero is hidden until PF2e's answer plays it, lasts HERO's length and stands on the gauge, the gauge's width (inside the HUD, not a poster beside it)");
+  ok(/\.gph-kqhero:not\(\.is-mark\) \{ display: none; \}/.test(kitCss) && /--gph-hlen: var\(--gl-d-cinematic\);/.test(heroRule) && /bottom: calc\(100% \+ 39px\)/.test(heroRule) && /width: var\(--gph-vw\)/.test(heroRule), "the hero is hidden until PF2e's answer plays it, lasts HERO's length and stands on the gauge, the gauge's width (inside the HUD, not a poster beside it)");
   for (const k of ["open", "lock", "fold"]) ok(new RegExp(`var\\(--gph-h${k}, ${HERO[k]}\\)`).test(kitCss) && !new RegExp(`var\\(--gph-h${k}, (?!${HERO[k]}\\))`).test(kitCss), `the stylesheet's fallback for the hero's ${k} is HERO.${k}`);
   ok(/for \(const k of \["open", "lock", "fold"\]\) hero\.style\.setProperty\(`--gph-h\$\{k\}`, String\(HERO\[k\]\)\)/.test(drv) && /scent = foldQuarryCard\(root, hero, slot\)/.test(drv), "drive.mjs writes the hero's steps from the table and measures the window the card unfolds from");
   ok(/@keyframes gph-qhopen \{ 0% \{[^}]*transform: translate\(var\(--gph-qx[^}]*scale\(var\(--gph-qsx/.test(kitCss) && /@keyframes gph-qhfold \{[^@]*100% \{[^}]*transform: translate\(var\(--gph-qx[^}]*scale\(var\(--gph-qsx/.test(kitCss), "the card unfolds out of the slot's window and folds back into it: the instrument transforms");
   ok(/gph-qhopen [^;]*? backwards,/.test(kitCss) && /gph-qhfold [^;]*? forwards;/.test(kitCss), "the open fills only before it plays and the fold only after, so neither overrides the other's hold");
+  ok(/\.gph-kqc-foot b \{ animation: gph-qhname [^;]*?var\(--gph-hat-open\)[^;]*?both, gph-qhset [^;]*?var\(--gph-hat-lock\) forwards;/.test(kitCss) && /@keyframes gph-qhname \{[^}]*\}\s*100% \{ opacity: 0\.6;/.test(kitCss), "the name comes in dim with the open and is set as the brackets lock; the set never fills back over the open");
   ok(/\.gph-kqhero\[data-gl\] \.gph-kqc-ghost \{ display: none; \}/.test(kitCss) && /if \(played\) hero\.dataset\.gl = ""/.test(src["act.mjs"]), "the CSS afterimage stands in for the wisp, and only where the wisp did not play");
   ok(/\.gph-kqc-dark, \.gph-kqhero\.is-mark \.gph-kqc-light \{ animation: gph-qhsweep/.test(kitCss) && /\.gph-kqc-dark \.gph-kqc-face \{ animation: gph-qhhold/.test(kitCss) && /linear-gradient\(115deg/.test(/\.gph-kqc-light \{[^}]*\}/.exec(kitCss)?.[0] ?? ""), "the light runs along the 115° cut, carrying the unlit sleeve off while its face is held still");
-  for (const name of ["gph-kwipe", "gph-kwin", "gph-kclose", "gph-kface", "gph-kstamp", "gph-knudge", "gph-qhopen", "gph-qhdrift", "gph-qhfold", "gph-qhpush", "gph-qhsweep", "gph-qhhold", "gph-qhlock", "gph-qhglint", "gph-qhname", "gph-qhghost"]) {
+  for (const name of ["gph-kwipe", "gph-kwin", "gph-kclose", "gph-kface", "gph-kstamp", "gph-knudge", "gph-qhopen", "gph-qhdrift", "gph-qhfold", "gph-qhpush", "gph-qhsweep", "gph-qhhold", "gph-qhlock", "gph-qhglint", "gph-qhname", "gph-qhset", "gph-qhghost"]) {
     const body = new RegExp(`@keyframes ${name} \\{((?:[^{}]*\\{[^}]*\\})*)\\s*\\}`).exec(kitCss)?.[1];
     ok(body, `@keyframes ${name} is defined`);
     for (const [, prop] of (body ?? "").matchAll(/([a-z-]+)\s*:/g)) ok(["transform", "opacity", "translate", "scale", "rotate"].includes(prop), `@keyframes ${name} animates ${prop}; a mark moves by transform and opacity`);

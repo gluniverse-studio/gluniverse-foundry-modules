@@ -2469,17 +2469,17 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
    with the slot's own tag. The fold leaves the WebGL wisp (kits/scent.mjs)
    or, without it, the CSS afterimage (`.gph-kqc-ghost`). The rail's type
    and parts at the rail's scale: no poster, no slash. Every step hangs off
-   `--gph-hlen` at the table's fractions (`--gph-hopen`, `--gph-hlock`,
+   `--gph-hlen` (one --gl-d-cinematic) at the table's fractions (`--gph-hopen`, `--gph-hlock`,
    `--gph-hfold`), which drive.mjs writes from HERO after `--gph-hwait`, with
    the window's place as `--gph-qx/qy/qsx/qsy`. Drawn only while a press's
    mark stands, played only on PF2e's answer, never at rest. */
 .gph-kqhero {
   --gph-kt-soft: color-mix(in srgb, var(--gph-kt) 22%, transparent);
   --gph-kt-line: color-mix(in srgb, var(--gph-kt) 55%, transparent);
-  --gph-hlen: var(--gl-d-splash); --gph-hw: var(--gph-hwait, 0ms);
-  --gph-hat-open: calc(var(--gph-hw) + var(--gph-hlen) * var(--gph-hopen, 0.2));
-  --gph-hat-lock: calc(var(--gph-hw) + var(--gph-hlen) * var(--gph-hlock, 0.46));
-  --gph-hat-fold: calc(var(--gph-hw) + var(--gph-hlen) * var(--gph-hfold, 0.7));
+  --gph-hlen: var(--gl-d-cinematic); --gph-hw: var(--gph-hwait, 0ms);
+  --gph-hat-open: calc(var(--gph-hw) + var(--gph-hlen) * var(--gph-hopen, 0.12));
+  --gph-hat-lock: calc(var(--gph-hw) + var(--gph-hlen) * var(--gph-hlock, 0.28));
+  --gph-hat-fold: calc(var(--gph-hw) + var(--gph-hlen) * var(--gph-hfold, 0.85));
   --gph-qband: 84px; --gph-qcut: 39px;
   position: absolute; left: 0; width: var(--gph-vw); height: 108px; bottom: calc(100% + 39px); z-index: 30; pointer-events: none; color: var(--gph-kt); }
 .gph-kqhero:not(.is-mark) { display: none; }
@@ -2515,32 +2515,34 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 
 /* played */
 .gph-kqhero.is-mark .gph-kqcard { animation:
-  gph-qhopen calc(var(--gph-hlen) * var(--gph-hopen, 0.2)) var(--gl-ease) var(--gph-hw) backwards,
-  gph-qhdrift calc(var(--gph-hlen) * (var(--gph-hfold, 0.7) - var(--gph-hopen, 0.2))) var(--gl-ease-inout) var(--gph-hat-open) both,
-  gph-qhfold calc(var(--gph-hlen) * (1 - var(--gph-hfold, 0.7))) var(--gl-ease-sharp) var(--gph-hat-fold) forwards; }
+  gph-qhopen calc(var(--gph-hlen) * var(--gph-hopen, 0.12)) var(--gl-ease) var(--gph-hw) backwards,
+  gph-qhdrift calc(var(--gph-hlen) * (var(--gph-hfold, 0.85) - var(--gph-hopen, 0.12))) var(--gl-ease-inout) var(--gph-hat-open) both,
+  gph-qhfold calc(var(--gph-hlen) * (1 - var(--gph-hfold, 0.85))) var(--gl-ease-sharp) var(--gph-hat-fold) forwards; }
 @keyframes gph-qhopen { 0% { opacity: 0.4; transform: translate(var(--gph-qx, 0px), var(--gph-qy, 0px)) scale(var(--gph-qsx, 0.2), var(--gph-qsy, 0.2)); } 100% { opacity: 1; transform: none; } }
 @keyframes gph-qhdrift { 0% { translate: 0 0; } 100% { translate: 0 -3px; } }
 @keyframes gph-qhfold { 0% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--gph-qx, 0px), var(--gph-qy, 0px)) scale(var(--gph-qsx, 0.2), var(--gph-qsy, 0.2)); } }
 /* the eyes push in slightly while they are held */
-.gph-kqhero.is-mark .gph-kqc-face { animation: gph-qhpush calc(var(--gph-hlen) * var(--gph-hfold, 0.7)) var(--gl-ease) var(--gph-hw) both; }
+.gph-kqhero.is-mark .gph-kqc-face { animation: gph-qhpush calc(var(--gph-hlen) * var(--gph-hfold, 0.85)) var(--gl-ease) var(--gph-hw) both; }
 @keyframes gph-qhpush { 0% { scale: 1.08; } 100% { scale: 1; } }
 /* the light: the sleeve goes off along the cut, its face held still */
-.gph-kqhero.is-mark .gph-kqc-dark, .gph-kqhero.is-mark .gph-kqc-light { animation: gph-qhsweep calc(var(--gph-hlen) * (var(--gph-hlock, 0.46) - var(--gph-hopen, 0.2))) var(--gl-ease-inout) var(--gph-hat-open) both; }
-.gph-kqhero.is-mark .gph-kqc-dark .gph-kqc-face { animation: gph-qhhold calc(var(--gph-hlen) * (var(--gph-hlock, 0.46) - var(--gph-hopen, 0.2))) var(--gl-ease-inout) var(--gph-hat-open) both, gph-qhpush calc(var(--gph-hlen) * var(--gph-hfold, 0.7)) var(--gl-ease) var(--gph-hw) both; }
+.gph-kqhero.is-mark .gph-kqc-dark, .gph-kqhero.is-mark .gph-kqc-light { animation: gph-qhsweep calc(var(--gph-hlen) * (var(--gph-hlock, 0.28) - var(--gph-hopen, 0.12))) var(--gl-ease-inout) var(--gph-hat-open) both; }
+.gph-kqhero.is-mark .gph-kqc-dark .gph-kqc-face { animation: gph-qhhold calc(var(--gph-hlen) * (var(--gph-hlock, 0.28) - var(--gph-hopen, 0.12))) var(--gl-ease-inout) var(--gph-hat-open) both, gph-qhpush calc(var(--gph-hlen) * var(--gph-hfold, 0.85)) var(--gl-ease) var(--gph-hw) both; }
 @keyframes gph-qhsweep { 0% { opacity: 1; transform: translate3d(0, 0, 0); } 100% { opacity: 1; transform: translate3d(calc(var(--gph-vw) + var(--gph-qcut) + 30px), 0, 0); } }
 @keyframes gph-qhhold { 0% { transform: translate3d(0, 0, 0); } 100% { transform: translate3d(calc(0px - var(--gph-vw) - var(--gph-qcut) - 30px), 0, 0); } }
 /* the brackets close in from the band's corners and lock as the light
    leaves the eyes */
-.gph-kqhero.is-mark .gph-kbr.is-lock { animation: gph-qhlock calc(var(--gph-hlen) * (var(--gph-hlock, 0.46) - var(--gph-hopen, 0.2) * 0.5)) var(--gl-snap) calc(var(--gph-hw) + var(--gph-hlen) * var(--gph-hopen, 0.2) * 0.5) both; }
+.gph-kqhero.is-mark .gph-kbr.is-lock { animation: gph-qhlock calc(var(--gph-hlen) * (var(--gph-hlock, 0.28) - var(--gph-hopen, 0.12) * 0.5)) var(--gl-snap) calc(var(--gph-hw) + var(--gph-hlen) * var(--gph-hopen, 0.12) * 0.5) both; }
 @keyframes gph-qhlock { 0% { opacity: 0; scale: 2.6 2.1; } 25% { opacity: 1; } 100% { opacity: 1; scale: 1; } }
-.gph-kqhero.is-mark .gph-kqc-glint { animation: gph-qhglint calc(var(--gph-hlen) * (var(--gph-hfold, 0.7) - var(--gph-hlock, 0.46))) var(--gl-ease) var(--gph-hat-lock) both; }
+.gph-kqhero.is-mark .gph-kqc-glint { animation: gph-qhglint var(--gl-d-brisk) var(--gl-ease) var(--gph-hat-lock) both; }
 @keyframes gph-qhglint { 0% { opacity: 1; scale: 0 1; } 35% { opacity: 1; scale: 1 1; } 100% { opacity: 0; scale: 1 1; } }
-/* the name is set as the brackets lock: the tag stamps small, the name
-   comes in on the rail's own step */
+/* the name comes in with the open, dim, as the slot presents it, and is
+   set as the brackets lock: it brightens and the tag stamps small. It is
+   on the card from the open to the fold, about 0.9 s, so it is read. */
 .gph-kqhero.is-mark .gph-kqc-foot .gph-kqtag { animation: gph-kstamp var(--gl-d-brisk) var(--gl-snap) var(--gph-hat-lock) both; }
-.gph-kqhero.is-mark .gph-kqc-foot b { animation: gph-qhname var(--gl-d-quick) var(--gl-ease) calc(var(--gph-hat-lock) + var(--gl-stagger)) both; }
-@keyframes gph-qhname { 0% { opacity: 0; translate: -8px 0; } 100% { opacity: 1; translate: 0 0; } }
-.gph-kqhero.is-mark .gph-kqc-ghost { animation: gph-qhghost calc(var(--gph-hlen) * (1 - var(--gph-hfold, 0.7)) * 2) var(--gl-ease) var(--gph-hat-fold) forwards; }
+.gph-kqhero.is-mark .gph-kqc-foot b { animation: gph-qhname var(--gl-d-quick) var(--gl-ease) calc(var(--gph-hat-open) - var(--gl-stagger)) both, gph-qhset var(--gl-d-tap) var(--gl-ease) var(--gph-hat-lock) forwards; }
+@keyframes gph-qhname { 0% { opacity: 0; translate: -8px 0; } 100% { opacity: 0.6; translate: 0 0; } }
+@keyframes gph-qhset { 0% { opacity: 0.6; } 100% { opacity: 1; } }
+.gph-kqhero.is-mark .gph-kqc-ghost { animation: gph-qhghost calc(var(--gph-hlen) * (1 - var(--gph-hfold, 0.85)) * 2) var(--gl-ease) var(--gph-hat-fold) forwards; }
 @keyframes gph-qhghost { 0% { opacity: 0.35; translate: 0 0; scale: 1; } 100% { opacity: 0; translate: 0 -14px; scale: 1.04; } }
 
 /* ── a weapon's forms ── a rail drawer over the strike row (kits/view.mjs
