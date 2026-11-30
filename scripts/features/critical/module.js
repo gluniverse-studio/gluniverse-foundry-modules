@@ -7,6 +7,7 @@ import { onSocket, emitSocket } from "../../core/socket.mjs";
 import { clamp, clamp01, clampNumber } from "../../core/util.mjs";
 import { sheetTool } from "../../core/sheet-tools.mjs";
 import { diceSettled } from "../../core/dice-wait.mjs";
+import { treatFollowupOf } from "../../core/pf2e-treat-seam.mjs";
 import { Surfaces } from "../../core/gl-surfaces.mjs";
 import { Budget } from "../../core/budget.mjs";
 import { warmAtIdle, warmPixi } from "../../core/warmup.mjs";
@@ -1159,6 +1160,9 @@ function registerDetector() {
     // A Spotlight Roll card is posted the moment its degree has already been
     // played centre-screen on every client; a second cut-in would be a replay.
     if (message?.flags?.["gluniverse-foundry-modules"]?.spotlight) return;
+    // PF2e posts Treat Wounds' healing with the check's flags copied on, its
+    // critical success included: the check already had its cut-in.
+    if (treatFollowupOf(message?.toObject?.() ?? message)) return;
     void waitForDiceThenProcess(adapter, message);
   });
 }

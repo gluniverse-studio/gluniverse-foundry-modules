@@ -720,6 +720,8 @@ export function planTreatWoundsHealing({ flags, formula, level = 1, medicDedicat
   const ctx = pf2e?.context ?? null;
   const opts = Array.isArray(ctx?.options) ? ctx.options : [];
   if (!pf2e?.origin?.messageId || !opts.includes("action:treat-wounds")) return null;
+  /* a critical failure deals PF2e's 1d8 damage: Trueworld prints no healing for it */
+  if (ctx?.outcome === "criticalFailure") return null;
   if (!/healing/.test(String(formula ?? ""))) return null;
   const vanilla = P.parseVanillaTreatWounds(formula);
   if (!vanilla) return null;
@@ -746,7 +748,9 @@ export function planTreatWoundsHealing({ flags, formula, level = 1, medicDedicat
 export function vanillaHealingFormula(roll) {
   if (!roll) return null;
   const kinds = roll.kinds;
-  const healing = kinds && typeof kinds.has === "function" ? kinds.has("healing") : /healing/.test(String(roll.formula ?? ""));
+  /* PF2e gives an untyped instance both kinds: the critical failure's `{(1d8)}` reads
+     ["damage", "healing"], and is damage. Healing is a roll of healing alone. */
+  const healing = kinds && typeof kinds.has === "function" ? kinds.has("healing") && !kinds.has("damage") : /healing/.test(String(roll.formula ?? ""));
   if (!healing) return null;
   const dice = Array.isArray(roll.dice) ? roll.dice : [];
   if (!dice.length || !Number.isFinite(Number(roll.total))) return /healing/.test(String(roll.formula ?? "")) ? roll.formula : null;

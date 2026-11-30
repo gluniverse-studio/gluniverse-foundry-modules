@@ -219,6 +219,9 @@ function applyDetails(model, filter, author) {
 
 function kindOf(pf2e, context, derived, raw) {
   const type = context?.type;
+  // PF2e posts Treat Wounds' healing (and its critical failure's damage) with the check's flags copied
+  // on, plus `origin.messageId`: the context says skill-check over a DamageRoll, which is no check.
+  if (type && CHECK_TYPES.has(type) && pf2e.origin?.messageId && Array.isArray(derived.rolls?.[0]?.instances)) return "damage";
   if (type && CHECK_TYPES.has(type)) return derived.rollCount > 0 ? "check" : null;
   if (type === "damage-roll") return derived.rollCount > 0 ? "damage" : null;
   if (type === "spell-cast" || pf2e.casting) return "cast";

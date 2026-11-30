@@ -275,3 +275,17 @@ describe("rules", () => {
     assert.equal(headingText(null), null);
   });
 });
+
+/* PF2e posts Treat Wounds' healing with the check's flags copied on (skill-check, its outcome) plus
+   `origin.messageId`: the stream drew it as a second check, "Critical Success" and all. */
+test("a Treat Wounds healing roll under a copied skill-check context is a damage card, not a check", () => {
+  const capture = captures.gm;
+  const base = capture.messages.find((m) => m.raw?.flags?.pf2e?.context?.type === "skill-check");
+  const heal = structuredClone(base);
+  heal.raw.flags.pf2e.origin = { messageId: "check0000000001" };
+  heal.raw.flags.pf2e.context.outcome = "criticalSuccess";
+  heal.derived.rolls = [{ className: "DamageRoll", formula: "4d6", total: 15, d20Results: null, degreeOfSuccess: null, instances: [{ type: "vitality", total: 15, persistent: false, kinds: ["healing"] }] }];
+  const card = readMessage(heal);
+  assert.equal(card?.kind, "damage");
+  assert.equal(readMessage(base)?.kind, "check", "the check itself stays a check");
+});

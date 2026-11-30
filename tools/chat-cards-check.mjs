@@ -68,6 +68,8 @@ const VIEW = {
   ok(fire.healing === false && crit.healing === false, "damage is never read as healing");
   eq(flavorParts("persistent,fire"), { type: "fire", persistent: true, healing: false }, "a persistent instance keeps its type");
   eq(flavorParts("precision,piercing").type, "piercing", "precision is a modifier on a type, not a type");
+  eq(flavorParts("damage,healing"), { type: "untyped", persistent: false, healing: false }, "an untyped instance's two kinds (Treat Wounds' critical failure, read live) are damage, not healing");
+  eq(flavorParts("healing").healing, true, "an instance of healing alone heals");
 }
 
 /* ── privacy: what each viewer is handed ──────────────────────────────── */
