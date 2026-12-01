@@ -48,7 +48,7 @@ import {
   PORTRAIT_MIN_PIXELS, CONFIGURABLE_ACTOR_TYPES, PORTRAIT_FRAME_DEFAULTS,
   PORTRAIT_FRAME_LIMITS
 } from "./constants.mjs";
-import { normalizeInitiativeNumber, getDisposition, formatRound, formatInitiative, localize, formatLocalized, modulo, clamp, wait, escapeHTML, escapeAttr, escapeCSSIdentifier } from "./util.mjs";
+import { normalizeInitiativeNumber, getDisposition, formatRound, formatInitiative, localize, formatLocalized, modulo, clamp, wait, escapeHTML, escapeAttr, escapeCSSIdentifier, dragPlacement } from "./util.mjs";
 import { FX_SUPERSAMPLE, FX_GLSL_NOISE, FX_FRAG_BREAK, FX_FRAG_DYING, FX_FRAG_DELAY, FX_FRAG_SCRAMBLE, FX_FRAG_TYRANT, FX_FRAG_TURN, FX_FRAG_TURN_BAKE, FX_FRAG_TURN_PLAY, FX_FRAG_DOWNSAMPLE, rgbFloat, FX_VERT_MESH, makeFxMesh, setFxMeshQuad, destroyFxMesh } from "./gl.mjs";
 import { TokenOverlayManager, getMarkerSheets, prewarmStatusShaders } from "./token-overlay.mjs";
 import { DiceHold, isInitiativeRollMessage, combatantsForMessage, COMBAT_INTRO_FLAG } from "./dice-hold.mjs";
@@ -2361,7 +2361,12 @@ export class GLUniverseInitiativeOverlay {
   // stack is taller than the room under it, the whole shell is scaled down to
   // fit (`--gluni-fit`, multiplied into the interface scale), never below
   // FIT_MIN, where the type would stop being readable.
-  measureFloatingControls() {
+  //
+  // A rail the user dragged is measured from where an undragged one starts, not
+  // from where it was dropped: a drag moves the rail and never resizes it, so a
+  // rail pulled down runs off the bottom of the screen at the size it had. A
+  // drop calls this before the position is saved, hence `dragged`.
+  measureFloatingControls({ dragged } = {}) {
     const shell = this.root?.querySelector(".gluni-shell");
     if (!shell) return null;
     const viewport = window.innerHeight || document.documentElement.clientHeight || 0;
@@ -2374,7 +2379,9 @@ export class GLUniverseInitiativeOverlay {
     const applied = Number.parseFloat(shell.style.getPropertyValue("--gluni-fit")) || 1;
     // Visual px per layout px with the fit taken back out: the interface scale.
     const ui = rect.height ? rect.height / natural / applied : 1;
-    const room = viewport - rect.top - FIT_MARGIN;
+    const moved = dragged ?? Number.isFinite(game.settings.get(MODULE_ID, SETTINGS.position)?.x);
+    const top = moved ? this.measurePlacement(game.settings.get(MODULE_ID, SETTINGS.edge) || "right").top : rect.top;
+    const room = viewport - top - FIT_MARGIN;
     const fit = clamp(room / (natural * ui), FIT_MIN, 1);
     return { shell, fit: Math.round(fit * 1000) / 1000 };
   }
@@ -3840,12 +3847,16 @@ export class GLUniverseInitiativeOverlay {
   startTrackerDrag(event) {
     event.preventDefault();
     const rect = this.root.getBoundingClientRect();
+    // Only the handle is kept on screen (dragPlacement), so its box is read once
+    // here, relative to the rail; the rail itself may run off any edge.
+    const grip = event.target.closest(".gluni-drag-handle")?.getBoundingClientRect();
 
     this.drag = {
       startX: event.clientX,
       startY: event.clientY,
       rootX: rect.left,
-      rootY: rect.top
+      rootY: rect.top,
+      handle: grip ? { x: grip.left - rect.left, y: grip.top - rect.top, w: grip.width, h: grip.height } : null
     };
 
     this.root.classList.add("gluni-initiative--dragging");
@@ -3895,8 +3906,12 @@ export class GLUniverseInitiativeOverlay {
   onPointerMove = event => {
     if (!this.drag) return;
 
-    const x = clamp(this.drag.rootX + event.clientX - this.drag.startX, 0, window.innerWidth - this.root.offsetWidth);
-    const y = clamp(this.drag.rootY + event.clientY - this.drag.startY, 0, window.innerHeight - this.root.offsetHeight);
+    const { x, y } = dragPlacement(
+      this.drag.rootX + event.clientX - this.drag.startX,
+      this.drag.rootY + event.clientY - this.drag.startY,
+      this.drag.handle,
+      { w: window.innerWidth, h: window.innerHeight }
+    );
 
     this.root.style.left = `${Math.round(x)}px`;
     this.root.style.top = `${Math.round(y)}px`;
@@ -3911,7 +3926,7 @@ export class GLUniverseInitiativeOverlay {
     this.drag = null;
     // A move changes which side has room for the delayed column; the markup does
     // not change, so nothing else would place it again.
-    this.applyFloatingControls(this.measureFloatingControls());
+    this.applyFloatingControls(this.measureFloatingControls({ dragged: true }));
 
     const rect = this.root.getBoundingClientRect();
     await game.settings.set(MODULE_ID, SETTINGS.position, {

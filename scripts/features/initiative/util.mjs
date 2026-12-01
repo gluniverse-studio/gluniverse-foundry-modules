@@ -69,3 +69,21 @@ export function escapeCSSIdentifier(value) {
   if (globalThis.CSS?.escape) return CSS.escape(raw);
   return raw.replace(/[^a-zA-Z0-9_-]/g, match => `\\${match}`);
 }
+
+// Where a dragged rail may go. The rail is free to leave the screen on any
+// side, however long the order runs: only its drag handle is held inside the
+// viewport, so it can always be grabbed and brought back. Clamping the whole
+// rail instead pinned a long one to the window, and a rail taller than the
+// window had a negative bound that snapped it upward on the first move.
+// `handle` is the handle's box relative to the rail's top left corner, in
+// screen px; without one, a corner of KEEP px stays on screen.
+const DRAG_KEEP = 24;
+export function dragPlacement(x, y, handle, viewport) {
+  const h = handle && handle.w > 0 && handle.h > 0 ? handle : { x: 0, y: 0, w: DRAG_KEEP, h: DRAG_KEEP };
+  const vw = Math.max(0, Number(viewport?.w) || 0);
+  const vh = Math.max(0, Number(viewport?.h) || 0);
+  return {
+    x: clamp(x, -h.x, Math.max(-h.x, vw - h.x - h.w)) + 0,
+    y: clamp(y, -h.y, Math.max(-h.y, vh - h.y - h.h)) + 0
+  };
+}
