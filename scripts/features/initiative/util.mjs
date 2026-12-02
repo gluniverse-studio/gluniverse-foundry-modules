@@ -87,3 +87,20 @@ export function dragPlacement(x, y, handle, viewport) {
     y: clamp(y, -h.y, Math.max(-h.y, vh - h.y - h.h)) + 0
   };
 }
+
+// The rail's shell is scaled by a transform (the Interface Scale times the
+// rail's fit), so a card measured on screen is `scale` times its layout size.
+// Anything written back inside the shell (a drag offset, a reorder gap) is in
+// layout px and must be divided by it, or it moves `scale` times the pointer.
+export function drawnScale(el, rect = el?.getBoundingClientRect?.()) {
+  const w = el?.offsetWidth;
+  const k = w && rect?.width ? rect.width / w : 1;
+  return Number.isFinite(k) && k > 0 ? k : 1;
+}
+
+// A card being dragged follows the pointer: `delta` screen px is this many
+// layout px inside a shell drawn at `scale`.
+export function cardDragOffset(delta, scale = 1) {
+  const k = Number(scale) > 0 ? Number(scale) : 1;
+  return Math.round((Number(delta) || 0) / k) + 0;
+}

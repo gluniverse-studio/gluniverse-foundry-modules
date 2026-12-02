@@ -485,45 +485,85 @@ body.gl-motion-cinematic { --gl-motion-scale: 1.4; }
   --gl-z-modal: 160;
   --gl-z-tooltip: 180;
 
-  /* ── Interface scale (per-client, suite-wide) ──
-     Set live on <html> from the core.uiScale setting; consumed by the global
-     scaling rule below and by the Initiative overlay's own transform. */
+  /* ── Interface scale (per-client) ──
+     Set live on <html> from the core.uiScale setting. Each feature's roots
+     re-declare it below as the global scale times that feature's own factor
+     (core.uiScaleFeatures → --gl-ui-scale-f-<featureId>), so anything inside a
+     feature reads its own scale by inheritance. --gl-ui-scale-global keeps the
+     global value reachable there (a declaration may not read itself). */
   --gl-ui-scale: 1;
+  --gl-ui-scale-global: var(--gl-ui-scale, 1);
+}
+
+/* Registered so a feature's product computes to a number (JS reads it back
+   with getComputedStyle) and so it inherits as one. */
+@property --gl-ui-scale {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
 }
 
 /* ════════════════════════════════════════════════════════════════════════
-   Suite-wide interface scale
-   Every UI this suite puts on screen is sized by `--gl-ui-scale` so a single
-   slider (Control Center → GLUniverse Suite → Interface Scale) sizes them
-   together. There are two roads, one per kind of UI:
+   Interface scale
+   Every UI this suite puts on screen is sized by `--gl-ui-scale` so one slider
+   (Control Center → GLUniverse Suite → Interface Scale) sizes them together,
+   and the Interface Scale window adds one slider per feature on top of it. A
+   feature is drawn at the global scale times its own factor. There are two
+   roads, one per kind of UI:
 
      • HUDs, docks, overlays, menus and toasts: CSS `zoom`, the list below.
        This is the ONE place that enumerates them — when a feature adds a
-       floating HUD / overlay, add its outermost root selector here.
+       floating HUD / overlay, add its outermost root selector here, to its
+       feature's block above the list, and to SCALE_SURFACES in
+       scripts/core/ui-scale.mjs (tests/ui-scale.test.mjs holds the three
+       together).
      • Foundry-managed windows (ApplicationV2 and DialogV2 that Foundry
        positions): Foundry's own `position.scale`, from
-       scripts/core/ui-scale.mjs (SCALED_WINDOWS). Never zoom one: Foundry
-       writes a window's left/top in screen pixels and drags it by the raw
-       pointer delta, and zoom multiplies an element's own insets, so a zoomed
-       window opens off-centre and runs ahead of the pointer.
+       scripts/core/ui-scale.mjs (SCALE_SURFACES), which also writes the
+       window's own `--gl-ui-scale`. Never zoom one: Foundry writes a window's
+       left/top in screen pixels and drags it by the raw pointer delta, and zoom
+       multiplies an element's own insets, so a zoomed window opens off-centre
+       and runs ahead of the pointer.
 
    Two things zoom does NOT adjust inside a zoomed root, and both must be
    handled by the feature: a `vw`/`vh` length (write
-   `calc(100vh / var(--gl-ui-scale, 1))`), and a position JS writes from
-   screen coordinates (getBoundingClientRect, clientX, innerWidth), which is
-   divided by `el.currentCSSZoom` (cssZoom() in core/util.mjs).
+   `calc(100vh / var(--gl-ui-scale, 1))`, which reads the feature's own scale
+   inside its roots), and a position JS writes from screen coordinates
+   (getBoundingClientRect, clientX, innerWidth), which is divided by
+   `el.currentCSSZoom` (cssZoom() in core/util.mjs).
 
-   Intentionally not listed:
-     • #gluni-initiative  — scales itself via `transform: scale(var(--gl-ui-scale))`
-       (its fixed edge-anchoring needs transform, not zoom).
-     • #gls-control-center — the panel that hosts the slider; scaling it would
-       make it resize under the cursor while dragging. It is drawn in Foundry's
-       own form styling, so it follows Foundry's scale rather than the suite's.
+   Intentionally not zoomed:
+     • .gluni-initiative  — the rail scales its shell with
+       `transform: scale(var(--gl-ui-scale))` (its fixed edge-anchoring needs
+       transform, not zoom); it still takes its feature's scale below.
+     • #gls-control-center, #gls-ui-scale — the windows that host the sliders;
+       scaling them would resize them under the cursor while dragging. They are
+       drawn in Foundry's own form styling, so they follow Foundry's scale.
      • Full-screen cinematics and splashes (Combat Intro, Critical, Spotlight
        Roll, Theatre's and Stage's overlays, the stream view) and layers that
        follow the board or the 3D dice (Odds tags, speech bubbles, Diorama's
        view): they are sized from the viewport or from the canvas, not the UI.
    ════════════════════════════════════════════════════════════════════════ */
+
+/* Each feature's roots: the global scale times the feature's own factor. */
+#glct-hud { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-clocks-tracker, 1)); }
+#glct-tracker-hud { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-clocks-trackers, 1)); }
+#glct-weather-hud { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-clocks-weather, 1)); }
+.gluni-initiative,
+.gluni-context-menu,
+.gluni-break-gauge-editor { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-initiative, 1)); }
+#gph-host,
+.gph-trw-win { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-pf2e-rail, 1)); }
+#stream-pacer-hud,
+#sp-band > .sp-lanes { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-stream-pacer, 1)); }
+#gltimer-hud { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-timer, 1)); }
+.insight-notification { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-insight, 1)); }
+.glstage-comms { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-stage, 1)); }
+.glth-filmstrip { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-theatre, 1)); }
+.glhex-tooltip { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-hexcrawl, 1)); }
+#glrp-lane > .glrp-line { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-roleplay-chat, 1)); }
+.gldio-toast { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-diorama, 1)); }
+
 #glct-hud,
 #glct-tracker-hud,
 #glct-weather-hud,
@@ -879,6 +919,25 @@ body.gl-motion-cinematic { --gl-motion-scale: 1.4; }
 .gls-cc-item.is-locked > summary > .gls-cc-name { opacity: 0.6; }
 .gls-cc-body { display: flex; flex-direction: column; gap: 0.5rem; padding: 0 0 0.75rem 1.75rem; }
 .gls-cc-fields { display: flex; flex-direction: column; gap: 0.5rem; }
+
+/* The Interface Scale window, in the same vocabulary. The feature list scrolls
+   between the global slider and the footer. */
+#gls-ui-scale .window-content { max-height: calc(100vh - 120px); }
+.gls-sc { flex: 1 1 auto; min-height: 0; gap: 0.5rem; }
+.gls-sc-features { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; gap: 0.5rem; }
+.gls-sc-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.gls-sc-row > label { display: flex; align-items: center; gap: 0.5rem; }
+.gls-sc-icon { flex: none; width: 1.25em; text-align: center; }
+.gls-sc-row .form-fields { align-items: center; }
+.gls-sc-eff {
+  flex: none;
+  min-width: 3.5em;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+.gls-sc-reset { flex: none; }
+.gls-sc-reset:disabled { visibility: hidden; }
 
 /* Shared numeric field (the timer panel still uses it). */
 .gls-input {

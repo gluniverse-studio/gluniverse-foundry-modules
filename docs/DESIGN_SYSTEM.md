@@ -355,25 +355,42 @@ as `blur(10px)` escapes it and looks correct doing it.
 ### 10. Every UI follows the Interface Scale
 
 The per-client Interface Scale (`core.uiScale`, `--gl-ui-scale` on `<html>`)
-sizes everything the suite puts on screen, by one of two roads:
+sizes everything the suite puts on screen, and each feature has a factor of its
+own on top of it (`core.uiScaleFeatures`, edited in the Interface Scale window
+the Control Center opens). A feature is drawn at the global scale times its
+factor. Every surface is listed once, under its owning feature, in
+`SCALE_SURFACES` (`scripts/core/ui-scale.mjs`), and it is sized by one of two
+roads:
 
 - **HUDs, docks, overlays, menus, toasts**: CSS `zoom`, through the one root
-  list in `gl-tokens.css`. A new floating root is added there.
+  list in `gl-tokens.css`. A new floating root is added there, to its
+  feature's block above that list (which re-declares `--gl-ui-scale` as
+  `--gl-ui-scale-global × --gl-ui-scale-f-<featureId>`), and to the feature's
+  `roots`. `tests/ui-scale.test.mjs` holds the three together.
 - **Windows Foundry positions** (ApplicationV2, suite-skinned DialogV2):
-  Foundry's own `position.scale`, from `SCALED_WINDOWS` in
-  `scripts/core/ui-scale.mjs`. A new window is added there. Never zoom a
-  window: Foundry writes its `left`/`top` in screen pixels and drags it by the
-  raw pointer delta, and zoom multiplies an element's own insets, so a zoomed
-  window opens off-centre and runs ahead of the pointer.
+  Foundry's own `position.scale`, from the feature's `ids` or `classes`;
+  the window's element also gets its own `--gl-ui-scale`. A new window is
+  added there. Never zoom a window: Foundry writes its `left`/`top` in screen
+  pixels and drags it by the raw pointer delta, and zoom multiplies an
+  element's own insets, so a zoomed window opens off-centre and runs ahead of
+  the pointer.
+
+Inside a feature's root `--gl-ui-scale` is that feature's scale, by
+inheritance, so a feature's CSS reads it the way it always has. JS must read it
+off the feature's own element (`getComputedStyle(root)`; it is registered as a
+number), never off `<html>`, which carries only the global value.
 
 Inside a zoomed root, two things are not adjusted by zoom and fail silently at
 any scale but 1. A `vw`/`vh` length is not scaled (write
 `calc(100vh / var(--gl-ui-scale, 1))`). And a position JS measures on screen
 (`getBoundingClientRect`, `clientX`, `innerWidth`) is in screen pixels while a
 length written into the zoomed element's style is in its own, so it is divided
-by `cssZoom(el)` (`core/util.mjs`) before it is written. Full-screen cinematics
-and layers that follow the board are sized from the viewport or the canvas and
-are deliberately not scaled.
+by `cssZoom(el)` (`core/util.mjs`) before it is written. The initiative rail
+scales its shell with a transform instead, and the same holds there: a drag
+offset or gap is divided by the shell's drawn scale, and a card cloned onto the
+body is laid out at its own size and scaled into its screen box. Full-screen
+cinematics and layers that follow the board are sized from the viewport or the
+canvas and are deliberately not scaled.
 
 ---
 
