@@ -27,9 +27,9 @@ import { readCard } from "./read.mjs";
 import { renderCard } from "./render.mjs";
 import { areaLinks, saveSpecOf, summarize, turnGroups } from "./groups.mjs";
 import { density, targetRowsOn } from "./settings.mjs";
-import { basicLinkIn, itemOf, opposerOwnedOf, rpModeFor, speakerOf, targetsFor, toolbeltFor, usersOf, viewerOf } from "./env.mjs";
+import { basicLinkIn, itemOf, opposerOf, opposerOwnedOf, rpModeFor, speakerOf, targetsFor, toolbeltFor, usersOf, viewerOf } from "./env.mjs";
 import { APPLIED_FLAG, appliedFor, applyToToken, isFoldedApply, tagApplied, undoApplied } from "./apply.mjs";
-import { mountCard } from "./takeover.mjs";
+import { fitTraits, mountCard } from "./takeover.mjs";
 import { mergeOffer, mergedMessageData, sourcesOf, splitData } from "./merge.mjs";
 import { viewsAsAudience } from "../roleplay-chat/identity.mjs";
 import { KNOWLEDGE_SETTING } from "../pf2e-creaturedex/store.mjs";
@@ -127,7 +127,7 @@ function envFor(message, sums) {
   const viewer = viewerOf();
   const item = itemOf(message);
   const turn = ownFlag(message, SUITE_ID, FLAGS.turn);
-  const env = { viewer, users: usersOf(), speaker: speakerOf(message), item, rpMode: rpModeFor(message), round: Number.isInteger(turn?.round) ? turn.round : null, opposerOwned: opposerOwnedOf(message) };
+  const env = { viewer, users: usersOf(), speaker: speakerOf(message), item, rpMode: rpModeFor(message), round: Number.isInteger(turn?.round) ? turn.round : null, opposerOwned: opposerOwnedOf(message), opposer: opposerOf(message, viewer) };
   // a PF2e Toolbelt merge stores no type: it is a damage roll all the same
   const type = message.flags?.pf2e?.context?.type ?? (sourcesOf(message) ? "damage-roll" : null);
   if (targetRowsOn() && (type === "spell-cast" || type === "damage-roll" || type === "attack-roll" || type === "spell-attack-roll")) {
@@ -176,10 +176,12 @@ export function onRender(message, html) {
     env.canSplit = mayRewrite(message) && !hasApplied(message.id);
     const card = readCard(data, env);
     const pending = fresh.has(message.id) && !landed.has(message.id) && hasDice(message);
-    const markup = renderCard(card, { t, colors: COLORS, state: { pending }, tally: !!env.tally, said: saidAbove(message.id, sums) });
+    const compact = density() === "compact";
+    const markup = renderCard(card, { t, colors: COLORS, state: { pending }, tally: !!env.tally, said: saidAbove(message.id, sums), compact });
     const root = mountCard(html, markup, card, { pending, spent: primarySpent(message, sums), truth: !!env.viewer?.truth, owner: ownerOf(message), msgClass: CSS.msg, t });
     if (!root) return;
     bindActions(root, message, card);
+    if (compact) whenPlaced(html, () => fitTraits(root));
     frameImages(root, ".glcc-eye img", EYE_BAND);
     scheduleRegroup();
   } catch (e) {
@@ -316,6 +318,11 @@ function bindActions(root, message, card) {
       case "fold": {
         const open = root.classList.toggle("glcc-open");
         for (const b of root.querySelectorAll('[data-glcc-action="fold"]')) b.setAttribute("aria-expanded", String(open));
+        return;
+      }
+      case "traits": {
+        const row = el.closest(".glcc-traits");
+        if (row) el.setAttribute("aria-expanded", String(row.classList.toggle("glcc-traits--open")));
         return;
       }
       case "dismiss-error": el.closest('[data-glcc-slot="error"]')?.setAttribute("hidden", ""); return;
@@ -574,4 +581,15 @@ export function onDelete(message) {
 
 export function applyDensity(value = density()) {
   document.body.classList.toggle(CSS.compact, value === "compact");
+  // the working folds behind the die only in compact: the cards are drawn for one density
+  if (game.ready) redrawAll();
+}
+
+/** Run once the card is in the document and laid out (a render hook hands it over detached). */
+function whenPlaced(el, fn, tries = 20) {
+  // a timer, not an animation frame: a background tab starves those
+  setTimeout(() => {
+    if (el.isConnected && el.offsetParent !== null) fn();
+    else if (tries > 0) whenPlaced(el, fn, tries - 1);
+  }, 50);
 }

@@ -92,7 +92,7 @@
   position: relative;
   display: grid;
   grid-template-columns: calc(13 * var(--u)) minmax(0, 1fr);
-  grid-template-areas: "band who" "res res" "dmg dmg" "rows rows" "quote quote";
+  grid-template-areas: "band who" "res res" "why why" "dmg dmg" "rows rows" "quote quote";
   background: color-mix(in oklab, var(--glus-ink-1) 97%, transparent);
   box-shadow: inset 0 0 0 1px var(--glus-line-strong);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--glus-cut)), calc(100% - var(--glus-cut)) 100%, 0 100%);
@@ -253,6 +253,7 @@
 /* the Plate owns its damage: no rule between them */
 .glus-rc-res:not(:empty) + .glus-rc-dmg { border-top: 0; padding-top: 0; }
 .glus-rc-res:empty,
+.glus-rc-why:empty,
 .glus-rc-dmg:empty,
 .glus-rc-rows:empty { display: none; }
 
@@ -329,6 +330,32 @@
 .glus-rc-word--ghost { font-size: var(--glus-t-min); font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glus-steel); }
 .glus-rc[data-pending] .glus-rc-echo,
 .glus-rc[data-pending] .glus-rc-dc { visibility: hidden; }
+
+/* ── WHY: what decided the Degree, a quiet line a Decisive Modifier, under the Plate ── */
+.glus-rc-why {
+  grid-area: why;
+  display: grid;
+  gap: calc(0.2 * var(--u));
+  min-width: 0;
+  padding: 0 calc(1.2 * var(--u)) calc(0.6 * var(--u)) calc(0.9 * var(--u));
+  margin-top: calc(-0.4 * var(--u));
+}
+.glus-rc-why-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 calc(0.5 * var(--u));
+  min-width: 0;
+  font-size: var(--glus-t-min);
+  line-height: 1.25;
+  color: var(--glus-dim);
+}
+.glus-rc-why-ico { flex: none; font-size: calc(0.9 * var(--u)); color: var(--glus-rc-why); }
+.glus-rc-why-name { font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; color: var(--glus-rc-why); }
+.glus-rc-why-whose::after { content: "\00B7"; margin-left: calc(0.5 * var(--u)); color: var(--glus-faint); }
+.glus-rc-why-line[data-dir="up"] { --glus-rc-why: var(--glus-paper); }
+.glus-rc[data-tone="crit"] .glus-rc-why-line[data-dir="up"] { --glus-rc-why: var(--glus-rc-gold); }
+.glus-rc-why-line[data-dir="down"] { --glus-rc-why: var(--glus-red); }
 
 /* ── DAMAGE: the total on its plate, the first chip on the plate's cut, then the rest ── */
 .glus-rc-dmg {

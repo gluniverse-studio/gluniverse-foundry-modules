@@ -97,6 +97,9 @@ function foldBody(li, card, t) {
   const body = content?.querySelector(".pf2e.chat-card .card-content");
   if (!body || (card?.kind !== "cast" && card?.kind !== "item") || body.textContent.trim().length <= FOLD_AT) return;
   content.classList.add("glcc-clamped");
+  // a spell's stat lines (Range, Targets, Duration, Defense) stay above the fold, however many there are
+  const stats = body.querySelectorAll(":scope > .item-block-line").length;
+  if (stats > 2) content.style.setProperty("--glcc-fold-lines", String(stats));
   const more = li.ownerDocument.createElement("button");
   more.type = "button";
   more.className = "glcc-more";
@@ -257,4 +260,33 @@ export function mountCard(li, markup, card, { pending = false, spent = false, tr
   if (content) li.insertBefore(root, content); else li.append(root);
   fillSlots(li, root, card, { spent, truth, owner, t: t ?? ((k) => k) });
   return root;
+}
+
+/**
+ * Compact density: the trait row is fitted to one line once the card is in the document, and what
+ * does not fit waits behind "+N", which opens the rest in place. Measured, so it needs the card laid
+ * out; a row that was never fitted simply wraps (`glcc-traits--fit` is what clamps it).
+ */
+export function fitTraits(root) {
+  for (const row of root.querySelectorAll(".glcc-traits")) {
+    row.classList.remove("glcc-traits--fit", "glcc-traits--more");
+    const kids = [...row.children].filter((k) => !k.classList.contains("glcc-tmore"));
+    for (const k of kids) k.classList.remove("glcc-tover");
+    const room = row.clientWidth;
+    if (!room) continue;
+    const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+    const widths = kids.map((k) => k.getBoundingClientRect().width + gap);
+    if (widths.reduce((a, b) => a + b, 0) - gap <= room) continue;
+    const press = 30;
+    let used = 0;
+    let keep = 0;
+    while (keep < kids.length && used + widths[keep] <= room - press) used += widths[keep++];
+    while (keep > 0 && kids[keep - 1].matches(".glcc-trait-sep")) keep--;
+    const over = kids.slice(keep);
+    for (const k of over) k.classList.add("glcc-tover");
+    const n = over.filter((k) => k.classList.contains("glcc-trait")).length;
+    const label = row.querySelector(".glcc-tmore-n");
+    if (label) label.textContent = `+${n}`;
+    row.classList.add("glcc-traits--fit", "glcc-traits--more");
+  }
 }

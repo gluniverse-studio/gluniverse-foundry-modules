@@ -35,11 +35,11 @@
  *   error   hidden until the host has something to say: the host sets the text on its
  *           `[data-glcc-error-text]` child and unhides it
  *
- * A fold (the modifiers behind the die, a cast's rows behind its tally) is shown by the sheet
+ * A fold (in compact, the working behind the die; a cast's rows behind its tally) is shown by the sheet
  * while the root carries `glcc-open`, which the host toggles on `fold`.
  *
  * This feature's own controls carry `data-glcc-action` (and a row's `data-glcc-key`):
- *   fold · roll-save · roll-all-saves · apply · apply-all · undo · undo-all · merge · split ·
+ *   fold · traits · roll-save · roll-all-saves · apply · apply-all · undo · undo-all · merge · split ·
  *   dismiss-error
  * and are drawn only where the model allows them (`canRoll`, `canApply`, `state`, `merge`,
  * `canSplit`).
@@ -54,7 +54,7 @@
 
 import { escapeHTML } from "../../core/util.mjs";
 import { reasonTone } from "./iwr.mjs";
-import { DAMAGE_TYPES, DEGREES } from "./constants.mjs";
+import { DAMAGE_TYPES, DEGREES, SHORT_MODS } from "./constants.mjs";
 
 const esc = (v) => escapeHTML(String(v ?? ""));
 const strip = (html) => String(html ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
@@ -205,7 +205,7 @@ function itemIdentity(card, t) {
   const typeWord = t(`GLCC.type.${type}`);
   const lead = Number.isFinite(it.rank) ? t("GLCC.id.rank", { type: typeWord, rank: it.rank }) : typeWord;
   return artFrame(it, "big", "fa-scroll")
-    + idLine({ name: it.name || strip(card.title) || typeWord, meta: [lead, ...traitList(it.traits, 2)], glyph: actionGlyph(it.actions), big: true });
+    + idLine({ name: it.name || strip(card.title) || typeWord, meta: card.traits?.list?.length ? [lead] : [lead, ...traitList(it.traits, 2)], glyph: actionGlyph(it.actions), big: true });
 }
 
 const CHECK_ICON = Object.freeze({
@@ -256,15 +256,29 @@ const press = (inner) => `<span class="glcc-press">${inner}</span>`;
 
 /* ── RESULT: the stamp, and how it was made ────────────────────────────────── */
 
-/** The d20 as it landed and the modifier; it is the "why" toggle where there is something to open. */
-function maths(card, t) {
-  const r = card.roll ?? {};
-  if (!Number.isInteger(r.natural)) return "";
-  const inner = die(r.natural) + (Number.isFinite(r.modifier) ? `<span class="glcc-mod">${signed(r.modifier)}</span>` : "");
-  const hasFold = (card.fold?.modifiers?.length ?? 0) + (card.fold?.traits?.length ?? 0) > 0;
-  if (!hasFold) return `<span class="glcc-maths">${inner}</span>`;
+/** Whether the card has a working to fold behind its die (compact only: comfortable always shows it). */
+const hasWork = (card) => !!(card.working?.roller?.length || card.working?.dc?.mods?.length || card.working?.parts?.length);
+
+/** The fold's press: the thing it sits on, boxed, with a chevron that turns when the working is open. */
+function opener(inner, t, cls = "") {
   const why = esc(t("GLCC.action.why"));
-  return `<button type="button" class="glcc-maths" data-glcc-action="fold" aria-expanded="false" title="${why}" aria-label="${why}">${inner}</button>`;
+  return `<button type="button" class="glcc-maths glcc-opens${cls}" data-glcc-action="fold" aria-expanded="false" title="${why}" aria-label="${why}">${inner}`
+    + '<i class="glcc-chev fa-sharp fa-solid fa-chevron-down" inert></i></button>';
+}
+
+/** The d20 as it landed and the modifier; in compact it is the press that opens the working. */
+function maths(card, opts) {
+  const r = card.roll ?? {};
+  // a fixed-value check has no die: it names what it was rolled with (Assurance)
+  if (!Number.isInteger(r.natural)) {
+    if (!card.substitution?.label) return opts.compact && hasWork(card) ? opener("", opts.t, " glcc-opens--chev") : "";
+    const subst = `<span class="glcc-subst">${esc(card.substitution.label)}</span>`;
+    return opts.compact && hasWork(card) ? opener(subst, opts.t) : `<span class="glcc-maths glcc-subst">${esc(card.substitution.label)}</span>`;
+  }
+  // fortune or misfortune: the d20 PF2e set aside sits faint before the one it kept
+  const twice = r.twice ? `<span class="glcc-die2" title="${esc(opts.t(`GLCC.twice.${r.twice.mode}`))}">${num(r.twice.other)}</span>` : "";
+  const inner = twice + die(r.natural) + (Number.isFinite(r.modifier) ? `<span class="glcc-mod">${signed(r.modifier)}</span>` : "");
+  return opts.compact && hasWork(card) ? opener(inner, opts.t) : `<span class="glcc-maths">${inner}</span>`;
 }
 
 /**
@@ -279,7 +293,7 @@ function stamp(card, opts) {
   // the two longest Degrees ("Critical Success", "Critical Failure") are set a step narrower, so the die still ends the line
   return `<div class="glcc-res"><span class="glcc-stamp${word.length > 13 ? " glcc-stamp--long" : ""}"><b class="glcc-stamp-n">${total}</b>`
     + (word ? `<span class="glcc-stamp-w">${esc(word)}</span>` : "")
-    + `</span>${card.degree ? '<i class="glcc-echo"></i>' : ""}${maths(card, t)}</div>`;
+    + `</span>${card.degree ? '<i class="glcc-echo"></i>' : ""}${maths(card, opts)}</div>`;
 }
 
 /** The roll against its DC, in words: "beat AC 16 by 18", "missed DC 21 by 6". */
@@ -297,14 +311,93 @@ function pressLine(tail) {
   return `<div class="glcc-how">${tail}</div>`;
 }
 
-function foldBody(card) {
-  const mods = card.fold?.modifiers ?? [];
-  const traits = traitList(card.fold?.traits, 12);
-  if (!mods.length && !traits.length) return "";
-  return '<div class="glcc-fold">'
-    + (mods.length ? `<dl class="glcc-mods">${mods.map((m) => `<dt>${esc(m.label)}</dt><dd${m.value < 0 ? ' class="glcc-neg"' : ""}>${signed(m.value)}</dd>`).join("")}</dl>` : "")
-    + (traits.length ? `<div class="glcc-traits">${traits.map((x) => `<span class="glcc-trait">${esc(x)}</span>`).join("")}</div>` : "")
-    + "</div>";
+/* ── how it was made: the trait row, the working, the Decisive Modifiers ───── */
+
+/**
+ * The trait row: every trait PF2e wrote on the roll, in its words and order, its divider between
+ * the action's traits and the item's kept, rarity in PF2e's colours, the rules text on hover. A
+ * save's row is what it resists (its kind line already says "vs Fireball", so the row says no "vs"
+ * of its own). In compact it is fitted to one line after it is in
+ * the document (takeover.mjs fitTraits) and what does not fit waits behind "+N".
+ */
+function traitRow(card, t) {
+  const list = card.traits?.list ?? [];
+  if (!list.some((x) => !x.sep)) return "";
+  const n = list.filter((x) => !x.sep).length;
+  const chips = list.map((x) => (x.sep ? '<i class="glcc-trait-sep" aria-hidden="true"></i>'
+    : `<span class="glcc-trait${x.rarity ? ` glcc-trait--${x.rarity}` : ""}" data-slug="${esc(x.slug)}"${x.tip ? ` data-tooltip="${esc(x.tip)}"` : ""}>${esc(x.label)}</span>`)).join("");
+  const more = esc(t("GLCC.traits.more", { n }));
+  return `<div class="glcc-traits${card.traits.vs ? " glcc-traits--vs" : ""}" data-tooltip-class="pf2e">`
+    + chips
+    + `<button type="button" class="glcc-tmore" data-glcc-action="traits" aria-expanded="false" title="${more}" aria-label="${more}">`
+    + '<span class="glcc-tmore-n"></span><i class="glcc-tmore-less fa-sharp fa-solid fa-chevron-up" inert></i></button></div>';
+}
+
+/** A modifier's short name where the suite has one ("Str", "MAP", "Potency"), its full label on hover. */
+function modName(m, t) {
+  return SHORT_MODS.includes(m.slug) ? t(`GLCC.mod.short.${m.slug}`) : m.label;
+}
+
+const DOT = '<i class="glcc-dot" aria-hidden="true">·</i>';
+
+/** One name and number. `mark` is a Decisive Modifier's direction ("up" helped, "down" hurt). */
+function modPair(m, t, mark = null, colors = null) {
+  const name = m.label ? modName(m, t) : "";
+  const value = m.formula ?? signed(m.value);
+  const typeWord = m.dtype && DAMAGE_TYPES[m.dtype] ? t(`GLCC.damage.type.${m.dtype}`) : "";
+  const cat = m.category === "precision" ? t("GLCC.damage.precision") : m.category === "splash" ? t("GLCC.damage.splash") : m.category === "persistent" ? t("GLCC.damage.persistent") : "";
+  const tail = cat ? `${cat}${m.label ? "" : ` ${typeWord}`}`.trim() : typeWord;
+  const title = [m.label || typeWord, value, m.on === false ? `· ${t("GLCC.work.off")}` : ""].filter(Boolean).join(" ");
+  const cls = m.on === false ? " glcc-mod--off" : mark ? ` glcc-mod--${mark}` : "";
+  const body = m.dtype && DAMAGE_TYPES[m.dtype] ? safeColor(colors?.[DAMAGE_TYPES[m.dtype].material]?.[0]) : null;
+  const style = body ? ` style="--glcc-mat:${body}"` : "";
+  return `<span class="glcc-modp${cls}"${style} title="${esc(title)}">`
+    + (mark ? ico(mark === "up" ? "fa-angles-up" : "fa-angles-down") : "")
+    + (name ? `<span>${esc(name)}</span>` : "")
+    + `<b>${esc(value)}</b>` + (tail ? `<em>${esc(tail)}</em>` : "") + "</span>";
+}
+
+const modLine = (pairs, lead = "") => (pairs.length ? `<div class="glcc-mods">${lead}${pairs.join(DOT)}</div>` : "");
+
+/** "Goblin Warrior 1's AC", "Ezren's DC": whose DC a line of modifiers belongs to. */
+const whoseDc = (card, t) => t("GLCC.work.whose", {
+  name: card.working?.dc?.name || t("GLCC.work.opposer"),
+  dc: t(isAC(card.dc) ? "GLCC.work.ac" : "GLCC.work.dc")
+});
+
+/**
+ * The working: the roller's modifiers, then the DC's (led by whose they are), then a damage roll's
+ * parts. What did not count comes last in each, struck. A Decisive Modifier's pair is marked in the
+ * tone of what it did; the hurting one carries no red here, since its line under the stamp has it.
+ */
+function working(card, opts) {
+  const w = card.working;
+  if (!w) return "";
+  const { t } = opts;
+  const mark = (m, side) => {
+    const d = (card.decisive ?? []).find((x) => x.side === side && x.label === m.label && x.value === m.value);
+    return d ? (d.up ? "up" : "down") : null;
+  };
+  let out = "";
+  if (w.roller?.length) out += modLine(w.roller.map((m) => modPair(m, t, mark(m, "roller"))));
+  if (w.dc?.mods?.length) out += modLine(w.dc.mods.map((m) => modPair(m, t, mark(m, "dc"))), `<span class="glcc-lead">${esc(whoseDc(card, t))}</span>`);
+  if (w.parts?.length) out += modLine(w.parts.map((m) => modPair(m, t, null, opts.colors)));
+  return out ? `<div class="glcc-work">${out}</div>` : "";
+}
+
+/**
+ * A Decisive Modifier's line, one of "what moved the Degree": the modifier and its number, whose
+ * it was when it was the DC's, and the band it moved the check out of: "⇈ Off-guard −2 · Goblin
+ * Warrior 1's AC · raised Miss to Hit". It never folds.
+ */
+function decisiveLines(card, t) {
+  const kind = card.attack ? "attack." : "";
+  return (card.decisive ?? []).map((d) => {
+    const words = stepWords(d, t, kind);
+    const whose = d.side === "dc" ? `<i>${esc(whoseDc(card, t))} ·</i> ` : "";
+    return `<div class="glcc-shift glcc-shift--decisive glcc-shift--${d.up ? "help" : "hurt"}" title="${esc(d.label)}">${ico(d.up ? "fa-angles-up" : "fa-angles-down")}${esc(modName(d, t))} <b>${esc(signed(d.value))}</b>`
+      + `<span>${whose}<i>${esc(words)}</i></span></div>`;
+  }).join("");
 }
 
 /** PF2e's own label for what adjusted a Degree: an ability's name, or an i18n key (incapacitation). */
@@ -323,6 +416,14 @@ function shiftLine(card, t) {
   const kind = card.attack ? "attack." : "";
   return steps.map((s) => `<div class="glcc-shift glcc-shift--${s.cause}">${ico(s.up ? "fa-angles-up" : "fa-angles-down")}${esc(causeOf(s, t))}`
     + `<span>${esc(stepWords(s, t, kind))}</span></div>`).join("");
+}
+
+/** A reroll: PF2e's words for why (a Hero Point), and the result it set aside, struck. */
+function rerollLine(card, t) {
+  const r = card.reroll;
+  if (!r || !Number.isFinite(r.other)) return "";
+  return `<div class="glcc-shift glcc-shift--reroll">${ico("fa-rotate")}${esc(r.label || t("GLCC.reroll.cause"))}`
+    + `<span>${phrase(t, "GLCC.reroll.other", { total: `<s>${num(r.other)}</s>` })}</span></div>`;
 }
 
 /** A row whose save something moved (a natural, Evasion, Juggernaut): one quiet line under it, the
@@ -409,8 +510,10 @@ function damageSum(card, opts) {
   // the total stands on its plate; the first type chip nests on the plate's cut
   const total = `${d.healing ? "+" : ""}${Number.isFinite(d.total) ? num(d.total) : "?"}`;
   const [first, ...rest] = now.map((c) => chip(c, opts, many, now.length > 2));
+  // compact: a small chevron after the dice opens the roll's parts (the dice stay as they are)
+  const open = opts.compact && card.working?.parts?.length ? opener("", opts.t, " glcc-opens--chev") : "";
   return `<div class="glcc-sum"><span class="glcc-dstamp">${plate(total, d, opts.t)}${first ?? ""}</span>`
-    + rest.join("") + dice + "</div>";
+    + rest.join("") + dice + open + "</div>";
 }
 
 /* ── TARGETS: against whom, and the presses that act on them ───────────────── */
@@ -629,16 +732,23 @@ function section(card, opts) {
     case "check": {
       if (!card.degree && !rows) {
         // a roll with no Degree to show (initiative, a check with no DC): one line, as shipped
-        const body = checkIdentity(card, t) + `<span class="glcc-unit glcc-unit--bare glcc-unit--inline"><span class="glcc-eq">${Number.isInteger(card.roll?.natural) ? die(card.roll.natural) : ""}`
-          + (Number.isFinite(card.roll?.modifier) && Number.isInteger(card.roll?.natural) ? `<span class="glcc-mod">${signed(card.roll.modifier)}</span>` : "")
+        // the same die as the stamp's line: fortune's set-aside d20 before it, Assurance in its place
+        const r = card.roll ?? {};
+        const lead = Number.isInteger(r.natural)
+          ? (r.twice ? `<span class="glcc-die2" title="${esc(t(`GLCC.twice.${r.twice.mode}`))}">${num(r.twice.other)}</span>` : "") + die(r.natural)
+            + (Number.isFinite(r.modifier) ? `<span class="glcc-mod">${signed(r.modifier)}</span>` : "")
+          : card.substitution?.label ? `<span class="glcc-subst">${esc(card.substitution.label)}</span>` : "";
+        // compact: a chevron after the line opens the working
+        const open = opts.compact && hasWork(card) ? opener("", t, " glcc-opens--chev") : "";
+        const body = checkIdentity(card, t) + `<span class="glcc-unit glcc-unit--bare glcc-unit--inline"><span class="glcc-eq">${lead}`
           // the total on a steel plate: no Degree, so no Degree's colour; the plate's cut is the "="
-          + `<span class="glcc-total glcc-total--plate">${Number.isFinite(card.roll?.total) ? num(card.roll.total) : "?"}</span></span></span>` + foldBody(card) + rules;
+          + `<span class="glcc-total glcc-total--plate">${Number.isFinite(r.total) ? num(r.total) : "?"}</span></span></span>` + open + traitRow(card, t) + rerollLine(card, t) + working(card, opts) + rules;
         return `<section class="glcc-sec glcc-sec--line"><i class="glcc-sweep"></i>${body}</section>`;
       }
       // one target: PF2e's presses sit on its row. None or several: at the end of the quiet line.
       const onRow = rows === 1;
-      const body = checkIdentity(card, t) + stamp(card, opts) + (onRow ? "" : pressLine(press(SLOT)))
-        + shiftLine(card, t) + foldBody(card) + targetRows(card, opts, bulk, press(SLOT)) + rules + notes;
+      const body = checkIdentity(card, t) + traitRow(card, t) + stamp(card, opts) + (onRow ? "" : pressLine(press(SLOT)))
+        + decisiveLines(card, t) + shiftLine(card, t) + rerollLine(card, t) + working(card, opts) + targetRows(card, opts, bulk, press(SLOT)) + rules + notes;
       return `<section class="glcc-sec"><i class="glcc-sweep"></i>${body}</section>`;
     }
     case "damage": {
@@ -664,13 +774,14 @@ function section(card, opts) {
       else if (rows) zone = targetsHead(card, opts, bulk) + targetRows(card, opts, bulk);
       // no Target Rows: PF2e's own strip applies to whatever is selected, and says so
       else zone = `<div class="glcc-tline glcc-tline--sel"><span class="glcc-tally" title="${esc(t("GLCC.tally.selected"))}">${ico("fa-crosshairs")}<b class="glcc-tally-c">${esc(t("GLCC.tally.selected"))}</b></span>${press(`${SLOT}<span class="glcc-strip" data-glcc-slot="strip"></span>`)}</div>`;
-      return `<section class="glcc-sec glcc-sec--dmg${said ? " glcc-sec--said" : ""}${seam ? " glcc-sec--mergeto" : ""}">${seam}${head}${damageSum(card, opts)}${merged ? mergedSources(card, t) : ""}${zone}${rules}${notes}</section>`;
+      // a damage card under its own Strike says the name once, and the traits with it
+      return `<section class="glcc-sec glcc-sec--dmg${said ? " glcc-sec--said" : ""}${seam ? " glcc-sec--mergeto" : ""}">${seam}${head}${said ? "" : traitRow(card, t)}${damageSum(card, opts)}${merged ? mergedSources(card, t) : ""}${working(card, opts)}${zone}${rules}${notes}</section>`;
     }
     case "cast":
     case "item": {
-      if (!rows) return `<section class="glcc-sec glcc-sec--id">${itemIdentity(card, t)}${press(SLOT)}${rules}${notes}</section>`;
+      if (!rows) return `<section class="glcc-sec glcc-sec--id">${itemIdentity(card, t)}${press(SLOT)}${traitRow(card, t)}${rules}${notes}</section>`;
       const folded = !!opts.tally;
-      return `<section class="glcc-sec">${itemIdentity(card, t)}${targetsHead(card, opts, bulk, { folded })}`
+      return `<section class="glcc-sec">${itemIdentity(card, t)}${traitRow(card, t)}${targetsHead(card, opts, bulk, { folded })}`
         + (folded ? `<div class="glcc-fold">${targetRows(card, opts, bulk)}</div>` : targetRows(card, opts, bulk))
         + `${rules}${notes}</section>`;
     }
@@ -692,6 +803,7 @@ const RP_ICON = Object.freeze({ say: "fa-quote-left", do: "fa-hand-fist", think:
  * @param {{pending?: boolean}} [opts.state]                  pending: the dice have not settled
  * @param {boolean} [opts.tally]                              fold a cast's Target Rows behind its "N targets" line
  * @param {boolean} [opts.said]                               a damage card right under its own Strike or cast
+ * @param {boolean} [opts.compact]                            compact density: the working folds behind the die
  * @returns {string}
  */
 export function renderCard(card, opts = {}) {

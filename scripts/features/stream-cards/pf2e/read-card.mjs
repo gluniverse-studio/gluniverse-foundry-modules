@@ -252,6 +252,20 @@ function checkHead(card, context) {
   return { name: text(name) ?? label(kindKey), meta: meta(lead), glyph: it?.actions ?? h.actions ?? null };
 }
 
+/** The Decisive Modifiers as the card says them: the modifier, whose DC it was, the band it moved. */
+function whyOf(card) {
+  const kind = card.attack ? ATTACK_WORDS : DEGREE_WORDS;
+  const isAC = card.dc?.slug === "armor" || card.dc?.slug === "ac";
+  return (card.decisive ?? []).map((d) => ({
+    name: text(d.label) ?? { t: "" },
+    value: d.value,
+    up: !!d.up,
+    whose: d.side === "dc" ? label("Whose", { name: card.working?.dc?.name || label("TargetWord"), dc: label(isAC ? "AC" : "DC") }) : null,
+    from: label(kind[d.from]),
+    to: label(kind[d.to])
+  }));
+}
+
 function checkView(base, card, context) {
   const degree = card.degree?.key ?? null;
   const natural = Number.isInteger(card.roll?.natural) ? card.roll.natural : null;
@@ -272,6 +286,8 @@ function checkView(base, card, context) {
       faces: null
     }
   };
+  // What decided the Degree: Chat Cards' Decisive Modifiers, only where the stream login sees the margin
+  view.why = whyOf(card);
   // Every creature it was aimed at is a Target Row (a save's "vs Fireball" is its head's detail).
   if (card.type !== "saving-throw" && card.targets?.length) Object.assign(view, capRows(card.targets.map(rowView)));
   return view;
@@ -387,6 +403,8 @@ function applyDetails(view, filter, author) {
     out.rows = (out.rows ?? []).map((r) => ({ ...r, degree: null, mult: null, amount: r.mult != null && r.mult !== 1 ? null : r.amount }));
   }
   if (out.plate?.dc && !showsDetail(filter, "dc", author)) out.plate = { ...out.plate, dc: null };
+  // what moved the Degree names it and how close the DC was: gone with either
+  if (!showsDetail(filter, "degree", author) || !showsDetail(filter, "dc", author)) out.why = [];
   if (!showsDetail(filter, "target", author)) {
     out.rows = [];
     out.more = 0;

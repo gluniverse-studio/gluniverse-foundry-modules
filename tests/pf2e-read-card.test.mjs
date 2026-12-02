@@ -18,6 +18,7 @@ import { originKeyOf } from "../scripts/features/stream-cards/pf2e/roll-card-fee
 import { DEFAULT_CHAT_FILTER } from "../scripts/features/stream/chat-filter.mjs";
 import { DEFAULT_LABELS, defaultLabel } from "../scripts/features/stream-cards/cards/labels.mjs";
 import { sayWith } from "../scripts/features/stream-cards/cards/view.mjs";
+import { SUITE_ID } from "../scripts/core/const.mjs";
 
 const load = (name) => JSON.parse(readFileSync(new URL(`./fixtures/pf2e/${name}`, import.meta.url), "utf8"));
 const captures = { gm: load("capture-gm.json"), player: load("capture-player.json") };
@@ -248,6 +249,21 @@ describe("the GM's chat filter", () => {
     assert.equal(card.rows.length, 0);
     assert.equal(card.who.player, null);
     assert.equal(card.plate.n, 15, "the total is not a detail");
+  });
+
+  test("what moved the Degree goes with the Degree or the DC", () => {
+    const decided = (details) => {
+      const snapshot = fixture("strike-map5");
+      // a DC-side circumstance modifier so large that taking it away must move the Degree
+      const own = (snapshot.raw.flags[SUITE_ID] ??= {});
+      own["cc.dc"] = { actor: null, token: null, mods: [{ slug: "off-guard", label: "Off-guard", modifier: -20, type: "circumstance", enabled: true, ignored: false }] };
+      snapshot.derived.chatFilter = filterWith({}, details);
+      snapshot.derived.metagameDcs = true;
+      return read(snapshot);
+    };
+    assert.ok(decided({}).why.length > 0, "shown where the Degree and the DC are");
+    assert.deepEqual(decided({ degree: { player: false } }).why, []);
+    assert.deepEqual(decided({ dc: { player: false } }).why, []);
   });
 
   test("hiding the Degree re-derives the crack from the die alone", () => {

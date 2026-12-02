@@ -359,16 +359,102 @@ li.chat-message.glcc-msg:has(> .glcc-card--sealed) > .message-content { display:
 .glcc-shift span { font-weight: 600; letter-spacing: 0.02em; text-transform: none; color: var(--glcc-dim); }
 .glcc-tone-failure .glcc-shift, .glcc-tone-failure .glcc-shift .glcc-ico { color: var(--glcc-dim); }
 
-/* the fold: modifiers and traits, or a cast's rows behind its tally; open while the root is */
+/* the fold: a cast's rows behind its tally; open while the root is */
 .glcc-fold { display: none; }
 .glcc-card.glcc-open .glcc-fold { display: block; }
-.glcc-sec--line > .glcc-fold { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--glcc-line); }
-.glcc-mods { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; margin: 0; font-size: var(--gl-is-t-body); color: var(--glcc-dim); }
-.glcc-mods dt { margin: 0; font-weight: inherit; }
-.glcc-mods dd { margin: 0; font-family: var(--glcc-num); font-weight: 700; color: var(--glcc-text); text-align: right; }
-.glcc-mods dd.glcc-neg { color: var(--glcc-red); }
-.glcc-traits { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
-.glcc-trait { padding: 2px 5px; font-size: var(--gl-is-t-meta); font-weight: 650; line-height: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--glcc-dim); box-shadow: inset 0 0 0 1px var(--glcc-line-strong); white-space: nowrap; }
+
+/* ─── How it was made: the trait row, the working, the Decisive Modifiers ────
+   Three quiet rows, all below the Plate and the Target Rows in weight:
+     .glcc-traits   the trait row, closing the IDENTITY zone
+     .glcc-work     the working (modifiers; a damage roll's parts), closing the RESULT zone
+     .glcc-shift--decisive   a Decisive Modifier's line, one of "what moved the Degree" */
+:where(li.glcc-msg, .glcc-card) {
+  /* PF2e's unique is violet and Ink and Signal has none: struck from two tokens, local to this feature */
+  --glcc-unique: color-mix(in oklch, var(--glcc-info) 45%, var(--glcc-red));
+  --glcc-help: var(--glcc-paper);     /* a Decisive Modifier that helped the roller: the Success tone (green is healing's) */
+  --glcc-hurt: var(--glcc-red);       /* one that hurt */
+}
+.glcc-tone-crit { --glcc-help: var(--glcc-gold); }
+
+/* the trait row: every trait PF2e wrote, hairline tags with no fill, so they never read as a
+   Plate, a damage chip or a press; the action's traits, PF2e's divider, then the item's */
+.glcc-traits { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; min-width: 0; margin-top: 5px; }
+.glcc-sec--id > .glcc-traits, .glcc-sec--line > .glcc-traits { flex: 0 0 100%; grid-column: 1 / -1; }
+.glcc-trait {
+  flex: none; padding: 0 4px; font-size: var(--gl-is-t-meta); font-weight: 650; font-stretch: 90%; line-height: 15px; letter-spacing: 0.03em; text-transform: uppercase;
+  white-space: nowrap; color: var(--glcc-steel); box-shadow: inset 0 0 0 1px var(--glcc-line-strong); cursor: help;
+}
+.glcc-trait-sep { flex: none; width: 1px; height: 11px; margin: 0 2px; background: var(--glcc-ink-6); }
+/* rarity, as PF2e colours it: the one trait that is allowed a colour */
+.glcc-trait--uncommon { --glcc-r: var(--glcc-ember); }
+.glcc-trait--rare { --glcc-r: var(--glcc-info); }
+.glcc-trait--unique { --glcc-r: var(--glcc-unique); }
+.glcc-trait:is(.glcc-trait--uncommon, .glcc-trait--rare, .glcc-trait--unique) {
+  font-weight: 750; color: color-mix(in oklab, var(--glcc-r) 78%, var(--glcc-paper));
+  background: color-mix(in oklab, var(--glcc-r) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--glcc-r) 60%, transparent);
+}
+/* "+N": the one press in the row, so the one filled thing in it */
+body.glcc-on li.chat-message.glcc-msg button.glcc-tmore {
+  flex: none; display: none; align-items: center; justify-content: center; gap: 3px; width: auto; min-width: 26px; height: 15px; min-height: 0; margin: 0; padding: 0 5px;
+  border: 0; border-radius: 0; box-shadow: none; cursor: pointer; background: var(--glcc-ink-5); color: var(--glcc-paper);
+  font-family: var(--glcc-num); font-size: var(--gl-is-t-meta); font-weight: 700; line-height: 1; letter-spacing: 0;
+  transition: background var(--gl-d-quick) var(--gl-ease);
+}
+body.glcc-on li.chat-message.glcc-msg button.glcc-tmore:hover { background: var(--glcc-ink-6); }
+body.glcc-on li.chat-message.glcc-msg button.glcc-tmore > i { font-size: 8px; }
+/* compact: one line; what does not fit waits behind "+N" (takeover.mjs fitTraits), which opens the rest in place */
+body.glcc-compact .glcc-traits { margin-top: 4px; }
+body.glcc-compact .glcc-traits--fit:not(.glcc-traits--open) { flex-wrap: nowrap; overflow: hidden; }
+body.glcc-compact .glcc-traits--fit:not(.glcc-traits--open) > .glcc-tover { display: none; }
+body.glcc-compact li.chat-message.glcc-msg .glcc-traits--more > button.glcc-tmore { display: inline-flex; }
+.glcc-traits:not(.glcc-traits--open) .glcc-tmore-less, .glcc-traits--open .glcc-tmore-n { display: none; }
+
+/* the working: one quiet line of name and number pairs, names steel, numbers a step up, a faint
+   dot between; what did not count (a toggle left off, a predicate that failed) last, struck */
+.glcc-work { display: grid; gap: 2px; min-width: 0; margin-top: 5px; }
+.glcc-sec--line > .glcc-work { flex: 0 0 100%; margin-top: 0; }
+.glcc-mods { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 0; min-width: 0; margin: 0; font-size: var(--gl-is-t-meta); line-height: 16px; color: var(--glcc-steel); }
+.glcc-modp { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.glcc-modp > b { font-family: var(--glcc-num); font-weight: 700; color: var(--glcc-dim); }
+.glcc-modp > em { font-style: normal; font-weight: 650; color: color-mix(in oklab, var(--glcc-mat, var(--glcc-text)) 62%, var(--glcc-paper)); }
+.glcc-dot { flex: none; width: 13px; text-align: center; font-style: normal; color: var(--glcc-faint); }
+.glcc-mod--off, .glcc-mod--off > b, .glcc-mod--off > em { color: var(--glcc-faint); text-decoration: line-through; text-decoration-thickness: 1px; }
+/* the other side of the check: the DC's own modifiers, named as the creature's */
+.glcc-lead { display: inline-flex; align-items: center; gap: 4px; margin-right: 7px; font-weight: 650; white-space: nowrap; color: var(--glcc-dim); }
+/* a Decisive Modifier in the line: the one boxed pair. Helping in the help tone; hurting stays
+   steel here, because its line under the stamp already says it in red */
+.glcc-mod--up, .glcc-mod--down { align-items: center; gap: 4px; padding: 0 5px 0 4px; line-height: 15px; font-weight: 700; }
+.glcc-mod--up { --glcc-t: var(--glcc-help); color: var(--glcc-t); background: color-mix(in oklab, var(--glcc-t) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--glcc-t) 70%, transparent); }
+.glcc-mod--down { --glcc-t: var(--glcc-text); color: var(--glcc-t); box-shadow: inset 0 0 0 1px var(--glcc-line-strong); }
+.glcc-mod--up > b, .glcc-mod--down > b { color: var(--glcc-t); }
+.glcc-mod--up > .glcc-ico, .glcc-mod--down > .glcc-ico { width: auto; font-size: 8px; color: var(--glcc-t); }
+/* a Decisive Modifier's line: the shift line, in the tone of what the modifier did; it never folds */
+.glcc-shift.glcc-shift--help, .glcc-shift.glcc-shift--help > .glcc-ico { color: var(--glcc-help); }
+.glcc-shift.glcc-shift--hurt, .glcc-shift.glcc-shift--hurt > .glcc-ico { color: var(--glcc-hurt); }
+.glcc-shift.glcc-shift--decisive > b { font-family: var(--glcc-num); font-weight: 700; letter-spacing: 0; }
+.glcc-shift.glcc-shift--decisive > span { letter-spacing: 0; }
+.glcc-shift.glcc-shift--decisive > span > i { font-style: normal; white-space: nowrap; }
+
+/* fortune or misfortune: the d20 PF2e set aside, faint and struck before the one it kept */
+body.glcc-on :is(.glcc-maths, .glcc-eq) .glcc-die2 { flex: none; font-family: var(--glcc-num); font-size: var(--gl-is-t-meta); font-weight: 700; color: var(--glcc-faint); text-decoration: line-through; text-decoration-thickness: 1px; margin-right: 1px; }
+/* a fixed-value check names what it was rolled with where the die would be */
+body.glcc-on :is(.glcc-maths.glcc-subst, .glcc-opens > .glcc-subst, .glcc-eq > .glcc-subst) { font-family: inherit; font-size: var(--gl-is-t-meta); font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; color: var(--glcc-dim); }
+/* a reroll's line: quiet, the other result struck */
+.glcc-shift.glcc-shift--reroll, .glcc-shift.glcc-shift--reroll > .glcc-ico { color: var(--glcc-dim); }
+.glcc-shift.glcc-shift--reroll s { font-family: var(--glcc-num); font-weight: 700; color: var(--glcc-faint); }
+
+/* compact: the working waits behind the die (a damage roll's behind a chevron after its dice),
+   a boxed quiet press with a chevron that turns, so it reads as openable */
+body.glcc-compact .glcc-card:not(.glcc-open) .glcc-work { display: none; }
+body.glcc-on li.chat-message.glcc-msg button.glcc-maths.glcc-opens, body.glcc-on li.chat-message.glcc-msg button.glcc-opens {
+  padding: 0 2px 0 5px; cursor: pointer; background: var(--glcc-ink-3); box-shadow: inset 0 0 0 1px var(--glcc-line-strong);
+  transition: background var(--gl-d-quick) var(--gl-ease), box-shadow var(--gl-d-quick) var(--gl-ease);
+}
+body.glcc-on li.chat-message.glcc-msg button.glcc-maths.glcc-opens:hover,
+body.glcc-on li.chat-message.glcc-msg .glcc-card.glcc-open button.glcc-maths.glcc-opens { background: var(--glcc-ink-4); box-shadow: inset 0 0 0 1px var(--glcc-dim); }
+body.glcc-on .glcc-opens > .glcc-chev { width: 14px; height: 14px; font-size: 8px; color: var(--glcc-dim); }
+body.glcc-on .glcc-card.glcc-open .glcc-opens > .glcc-chev { transform: rotate(180deg); color: var(--glcc-paper); }
+body.glcc-on li.chat-message.glcc-msg button.glcc-maths.glcc-opens.glcc-opens--chev { height: 20px; margin-left: 4px; padding: 0 1px; }
 
 /* one-line cards: a roll with no Degree to show (initiative, a check with no DC) */
 .glcc-sec--line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 3px; padding-bottom: calc(var(--glcc-gap) + 3px); }
@@ -379,7 +465,6 @@ li.chat-message.glcc-msg:has(> .glcc-card--sealed) > .message-content { display:
 .glcc-sec--line > .glcc-id .glcc-idmeta { letter-spacing: 0.05em; }
 .glcc-idmeta > span { flex: none; }
 .glcc-idmeta > span:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.glcc-sec--line > .glcc-fold { flex: 0 0 100%; margin-top: 0; }
 .glcc-sec--line > .glcc-rules { flex: 0 0 100%; }
 .glcc-unit--inline { --glcc-eq-h: 26px; --glcc-uh: 26px; clip-path: polygon(calc(26px * var(--glcc-k)) 0, 100% 0, calc(100% - 26px * var(--glcc-k)) 100%, 0 100%); }
 .glcc-unit--inline .glcc-eq { padding: 0 calc(26px * var(--glcc-k) + 4px); gap: 5px; }
@@ -930,7 +1015,6 @@ body.glcc-on .glcc-how:not(:has(button:not([hidden]))) { display: none; }
 body.glcc-on .glcc-vs { min-width: 0; font-size: var(--gl-is-t-body); font-weight: 500; line-height: 16px; letter-spacing: 0; text-transform: none; color: var(--glcc-dim); }
 body.glcc-on .glcc-vs b { font-family: var(--glcc-num); font-size: inherit; font-weight: 700; color: var(--glcc-text); }
 body.glcc-on .glcc-tone-failure .glcc-vs .glcc-margin { color: var(--glcc-text); }
-body.glcc-on .glcc-res ~ .glcc-fold { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--glcc-line); }
 
 /* ─── TARGETS: against whom ──────────────────────────────────────────────────
    A hairline opens the zone. One row per creature: its medallion on the spine,
@@ -1053,11 +1137,11 @@ body.glcc-on .glcc-src-n { justify-self: end; font-family: var(--glcc-num); font
    their end opens the rest. */
 body.glcc-on li.chat-message.glcc-msg > .message-content :is(.card-buttons, .message-buttons, .owner-buttons, .spell-button):not(:has(button:not([hidden]))) { display: none; }
 body.glcc-on li.chat-message.glcc-msg > .message-content.glcc-clamped { position: relative; }
-body.glcc-on li.chat-message.glcc-msg > .message-content.glcc-clamped .card-content { max-height: calc(2lh + 1px); overflow: hidden; padding-bottom: 0; margin-bottom: calc(var(--glcc-gap) + 4px); }
+body.glcc-on li.chat-message.glcc-msg > .message-content.glcc-clamped .card-content { max-height: calc(var(--glcc-fold-lines, 2) * 1lh + 1px); overflow: hidden; padding-bottom: 0; margin-bottom: calc(var(--glcc-gap) + 4px); }
 body.glcc-on li.chat-message.glcc-msg > .message-content.glcc-clamped .card-content :is(p, ul, ol) { margin-bottom: 1px; }
 body.glcc-on li.chat-message.glcc-msg > .message-content.glcc-clamped .card-content hr { display: none; }
 /* a description that opens on a GM-only block folds on the same two lines, below its inset */
-body.glcc-on li.chat-message.glcc-msg > .message-content.glcc-clamped:not(.glcc-unclamped) .card-content:has(> .glcc-gm-block:first-child) { max-height: calc(2lh + 1px + var(--glcc-gm-pad)); }
+body.glcc-on li.chat-message.glcc-msg > .message-content.glcc-clamped:not(.glcc-unclamped) .card-content:has(> .glcc-gm-block:first-child) { max-height: calc(var(--glcc-fold-lines, 2) * 1lh + 1px + var(--glcc-gm-pad)); }
 body.glcc-on li.chat-message.glcc-msg > .message-content > button.glcc-more {
   position: absolute; z-index: 1; right: var(--glcc-pad); top: 15px; display: grid; place-items: center; width: 24px; min-width: 0; height: 24px; min-height: 0; margin: 0; padding: 0;
   border: 0; border-radius: 0; box-shadow: -14px 0 10px -2px var(--glcc-ground); background: var(--glcc-ground); color: var(--glcc-dim); cursor: pointer;

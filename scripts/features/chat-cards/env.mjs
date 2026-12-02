@@ -81,6 +81,25 @@ function actionsOf(item) {
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
+/**
+ * An item's traits as PF2e's own chat card labels them: its rarity first when it is not common, each
+ * trait's label from PF2e's trait tables and its rules text as the tooltip key. Read only where a
+ * message stores no trait row of its own (a save's "vs" row).
+ */
+function traitTagsOf(item, traits) {
+  const cfg = globalThis.CONFIG?.PF2E ?? {};
+  const tables = [cfg[`${item.type}Traits`], cfg.actionTraits, cfg.spellTraits, cfg.featTraits, cfg.weaponTraits, cfg.equipmentTraits, cfg.consumableTraits].filter(Boolean);
+  const labelOf = (slug) => {
+    for (const table of tables) if (table[slug]) return game.i18n.localize(table[slug]);
+    return slug;
+  };
+  const out = [];
+  const rarity = item.system?.traits?.rarity;
+  if (rarity && rarity !== "common") out.push({ label: game.i18n.localize(cfg.rarityTraits?.[rarity] ?? rarity), slug: rarity, tip: cfg.traitsDescriptions?.[rarity] ?? null, rarity });
+  for (const slug of traits) out.push({ label: labelOf(slug), slug, tip: cfg.traitsDescriptions?.[slug] ?? null, rarity: null });
+  return out;
+}
+
 /** The message's origin item, resolved. */
 export function itemOf(message) {
   let item = null;
@@ -91,6 +110,7 @@ export function itemOf(message) {
   }
   if (!item) return null;
   const traits = [...(item.system?.traits?.value ?? [])];
+  const traitTags = traitTagsOf(item, traits);
   const rank = Number.isFinite(Number(message?.flags?.pf2e?.origin?.castRank)) ? Number(message.flags.pf2e.origin.castRank)
     : item.type === "spell" ? (item.rank ?? null) : null;
   // a spell states its save; a creature's action, a feat or a consumable writes it into its text
@@ -103,6 +123,7 @@ export function itemOf(message) {
     rank,
     level: item.level ?? null,
     traits,
+    traitTags,
     basic: !!item.system?.defense?.save?.basic || !!spec?.basic,
     save: item.system?.defense?.save?.statistic ?? null,
     saveSpec: spec
@@ -260,6 +281,26 @@ export function opposerOwnedOf(message) {
   const ref = roller && context.target?.actor === roller ? context.origin : context.target;
   if (!ref?.actor) return false;
   try { return !!fromUuidSync(ref.actor)?.hasPlayerOwner; } catch { return false; }
+}
+
+/**
+ * The other side of a check (whose AC or DC it was), named as this viewer may see it: the token the
+ * DC's modifiers were recorded from (`cc.dc`), else the context's target or origin as
+ * `opposerOwnedOf` resolves it. A token whose name the table cannot see is "Unknown".
+ */
+export function opposerOf(message, viewer) {
+  const context = message?.flags?.pf2e?.context;
+  if (!context) return null;
+  const rec = ownFlag(message, SUITE_ID, FLAGS.dc);
+  let roller = null;
+  try { roller = message.actor?.uuid ?? null; } catch { roller = null; }
+  const ref = roller && context.target?.actor === roller ? context.origin : context.target;
+  const tokenDoc = tokenFrom(rec?.token ?? ref?.token ?? null);
+  if (tokenDoc) return { name: targetOf(tokenDoc, viewer).name };
+  let actor = null;
+  try { actor = fromUuidSync(rec?.actor ?? ref?.actor ?? "") ?? null; } catch { actor = null; }
+  if (!actor) return null;
+  return { name: viewer.truth || actor.hasPlayerOwner ? actor.name : game.i18n.localize("GLRP.unknown") };
 }
 
 /** Toolbelt's Target Helper on a message, while Toolbelt is on in this world. */

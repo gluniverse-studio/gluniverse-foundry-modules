@@ -68,6 +68,8 @@ function itemFor(m) {
     actions: spell?.actions ?? null,
     rank: pf2e.origin.castRank ?? spell?.rank ?? null,
     traits: spell?.traits ?? pf2e.context?.traits ?? [],
+    // as the live env labels them (env.mjs traitTagsOf): PF2e's own words and tooltip keys
+    traitTags: (spell?.traits ?? []).map((slug) => ({ label: slug[0].toUpperCase() + slug.slice(1), slug, tip: `PF2E.TraitDescription${slug[0].toUpperCase() + slug.slice(1)}`, rarity: null })),
     basic: !!spell?.basic,
     save: spell?.save ?? null
   };

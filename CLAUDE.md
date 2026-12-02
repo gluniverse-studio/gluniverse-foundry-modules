@@ -2054,6 +2054,16 @@ for rolls `mergeConflict` names (different bypass; a critical beside a hit with 
 `/.preview/chat-cards.html` (`as=gm|player|stream`, `w`, `compact`, `pending`, `merged`).
 Apply, Roll save, Undo, Merge and Split need a live session.
 
+**How a roll was made is read off what PF2e stored when it was made** (`working.mjs`): the trait
+row from the flavor's `.tags.traits` or an item card's header (never `context.traits`, which holds
+the action's traits alone), the modifiers from `flags.pf2e.modifiers`, a damage roll's parts from
+its `options.damage`, and the opposed DC's modifiers from `cc.dc`, which core records from PF2e's
+`Check.roll` at creation (docs/adr/0026-chat-cards-dc-modifiers-at-creation.md; PF2e stores only
+the DC's number) and carries across a PF2e reroll. A Decisive Modifier (circumstance, status or
+untyped; never ability, proficiency, item or the NPC lump `base`) is tested re-stacked as PF2e
+stacks, and it and the DC's modifiers are in the model only where the margin is shown: naming one
+tells how close the roll came. A modifier's `type` is not a damage type (a part's is `dtype`).
+
 **What a row took and why is PF2e's** (`iwr.mjs`). The number is the `damageTaken` PF2e passes
 to its own actor update, caught in `preUpdateActor` and stored on the `cc.appliedFrom` tag; the why
 is the IWR list PF2e writes into its applied message (`.iwr[data-applications]`) and nowhere else,

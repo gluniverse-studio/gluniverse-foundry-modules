@@ -12,7 +12,10 @@
  *   users    { [id]: { name, isGM } }
  *   speaker  { name, img, kind, owned }   the speaker as this viewer may see it (host applies
  *            PF2e's `playersCanSeeName`); `kind` is a medallion kind (constants MEDAL_KINDS).
- *   item     { name, img, type, actions, rank, level, traits }   the origin item, when resolvable.
+ *   item     { name, img, type, actions, rank, level, traits, traitTags }   the origin item, when
+ *            resolvable. `traitTags` are its traits as PF2e labels them (`working.mjs` traitsIn's
+ *            shape), read only where the message stores none: a save's "vs" row.
+ *   opposer  { name }   the other side of a check (whose AC or DC it was) named as this viewer may see it.
  *   targets  [{ key, name, img, kind, owned, gone, save?, applied?, hint?, dexDefense? }]
  *            `save`: `{ outcome, total, unadjusted?, label?, natural?, dc?, breakdown? }`, the save
  *            message's outcome and total, and what `degreeSteps` needs to say what moved it.
@@ -37,6 +40,9 @@ import { readCheck, readDamage, resultAdjustment, rollClass } from "./rolls.mjs"
 import { baseDegree, degreeOf } from "../../core/pf2e-degree.mjs";
 import { sourcesOf } from "./merge.mjs";
 import { appliedView, reasonsShown } from "./iwr.mjs";
+import { damagePartsOf, decisiveOf, modifiersOf, rerollOf, rollTwiceOf, substitutionOf, traitsIn, worthBreaking } from "./working.mjs";
+import { SUITE_ID } from "../../core/const.mjs";
+import { FLAGS, ownFlag } from "./constants.mjs";
 
 const STYLE_OOC = 1;
 
@@ -125,15 +131,19 @@ function degreeFor(key, viewer) {
  * breakdowns" metagame setting for NPC rolls); the total alone otherwise, since natural plus total
  * gives the modifier away.
  */
-function rollLine(check, viewer) {
+function rollLine(check, viewer, context = null) {
   if (!check) return null;
   const open = !!viewer?.truth || check.breakdown;
   const natural = open ? check.natural : null;
+  // fortune or misfortune: the d20 PF2e set aside, beside the one it kept
+  const twice = rollTwiceOf(context);
+  const aside = open && twice && Number.isInteger(natural) ? (check.rolled ?? []).find((r) => !r.kept)?.result ?? null : null;
   return {
     total: check.total,
     natural,
     modifier: open ? check.modifier : null,
-    nat: natural === 20 ? "nat20" : natural === 1 ? "nat1" : null
+    nat: natural === 20 ? "nat20" : natural === 1 ? "nat1" : null,
+    twice: Number.isInteger(aside) ? { mode: twice, other: aside } : null
   };
 }
 
@@ -201,7 +211,7 @@ function dcFor(context, viewer, env = {}) {
 }
 
 /** The modifiers PF2e applied, for the folded "why". Disabled and ignored ones are left out. */
-function modifiersOf(flags) {
+function countedOf(flags) {
   const mods = Array.isArray(flags?.pf2e?.modifiers) ? flags.pf2e.modifiers : [];
   return mods
     .filter((m) => m && m.enabled !== false && !m.ignored && Number.isFinite(Number(m.modifier)))
@@ -323,6 +333,23 @@ export function borrowedContext(message, context) {
   return rolls.length > 0 && rollClass(rolls[0]) === "DamageRoll";
 }
 
+/**
+ * The card's trait row, as PF2e wrote it when the roll was made: a check's or a damage roll's
+ * flavor, an item card's header. A save stores none of its own: it shows the traits of what it
+ * resists, from its origin, marked `vs` (they are what "+2 vs fear" keys on).
+ */
+function traitsOf(message, context, env, kind) {
+  if (kind === "text" || kind === "roll") return null;
+  const own = traitsIn(message?.flavor);
+  if (own.length) return { list: own, vs: false };
+  const card = traitsIn(String(message?.content ?? "").match(/<header\b[\s\S]*?<\/header>/i)?.[0]);
+  if (card.length) return { list: card, vs: false };
+  // only a save reads the live item: what a card stored is the whole of it (an unidentified item's header is empty on purpose)
+  if (context?.type !== "saving-throw") return null;
+  const tags = Array.isArray(env.item?.traitTags) ? env.item.traitTags.filter((x) => x && (x.sep || x.label)) : [];
+  return tags.length ? { list: tags, vs: true } : null;
+}
+
 /** The card's kind, from what PF2e stored. */
 function kindOf(message, context) {
   const type = context?.type ?? null;
@@ -378,6 +405,11 @@ export function readCard(message, env = {}) {
     dc: null,
     map: 0,
     fold: { modifiers: [], traits: Array.isArray(context?.traits) ? context.traits : [] },
+    traits: null,
+    working: null,
+    substitution: null,
+    reroll: null,
+    decisive: [],
     damage: null,
     merged: null,
     merge: null,
@@ -393,7 +425,12 @@ export function readCard(message, env = {}) {
     const key = outcomeKey(context, check);
     const dc = dcFor(context, viewer, env);
     card.degree = degreeFor(key, viewer);
-    card.roll = rollLine(check, viewer);
+    card.roll = rollLine(check, viewer, context);
+    // a fixed-value check (Assurance) has no die to show: it says what it was rolled with instead
+    card.substitution = substitutionOf(context);
+    // a reroll's other result, struck, where this viewer may see the Degree (it says how it changed)
+    const reroll = rerollOf(message);
+    card.reroll = reroll && Number.isFinite(check?.total) ? reroll : null;
     card.dc = dc;
     card.map = mapOf(context);
     // What moved the Degree, beside the Degree only: a natural's step needs the natural shown, and
@@ -409,7 +446,29 @@ export function readCard(message, env = {}) {
       ...resultAdjustment(message?.flavor),
       naturalShown: card.roll?.natural != null
     }) : [];
-    card.fold.modifiers = (viewer.truth || check?.breakdown) ? modifiersOf(flags) : [];
+    const open = !!viewer.truth || !!check?.breakdown;
+    card.fold.modifiers = open ? countedOf(flags) : [];
+    /* How it was made. The roller's modifiers wherever the breakdown is open; the DC's own only where
+       the margin is (they say how far the roll was from it), and the Decisive Modifiers only where
+       both sides they name may be read: naming one tells how close the roll came. */
+    // a GM-only roll reaches every GM, the stream login too: there only the truth reads the margin's working
+    const margin = !!dc?.shown && !!card.degree && Number.isFinite(check?.total) && (!!viewer.truth || !privacy.gmOnly);
+    const roller = open ? modifiersOf(flags.pf2e?.modifiers) : [];
+    const rec = ownFlag(message, SUITE_ID, FLAGS.dc);
+    const dcMods = margin && Array.isArray(rec?.mods) ? modifiersOf(rec.mods) : [];
+    card.working = {
+      roller: worthBreaking(roller) ? roller : null,
+      dc: dcMods.length ? { name: String(env.opposer?.name ?? ""), mods: dcMods } : null,
+      parts: null
+    };
+    card.decisive = margin ? decisiveOf({
+      roller: open ? roller : [],
+      dc: dcMods,
+      total: check.total,
+      dcValue: dc.value,
+      face: check.face,
+      adjustments: context?.dosAdjustments ?? null
+    }) : [];
   }
 
   if (kind === "damage") {
@@ -434,6 +493,11 @@ export function readCard(message, env = {}) {
           return chip;
         })
       };
+      // the roll's parts as PF2e's damage dialog built them, open exactly where its dice are
+      const raw = (message.rolls ?? [])[0];
+      const roll = typeof raw === "string" ? (() => { try { return JSON.parse(raw); } catch { return null; } })() : raw;
+      const parts = open ? damagePartsOf(roll?.options, { critical: card.damage.critical, degree: Number.isInteger(dmg.degree) ? dmg.degree : null }) : [];
+      card.working = { roller: null, dc: null, parts: worthBreaking(parts) ? parts : null };
     }
     // a merge (ours or PF2e Toolbelt's): what it was made of, each source's Degree as this viewer may see it
     const sources = sourcesOf(message);
@@ -459,6 +523,8 @@ export function readCard(message, env = {}) {
   }
 
   if (kind === "text" || kind === "item") card.text = textOf(message?.content).slice(0, 400);
+
+  card.traits = traitsOf(message, context, env, kind);
 
   // A save card waits on its targets' saves; so does the damage of an effect that is resisted by one.
   const wantsSave = (kind === "cast" && !!env.saveDefense) || (kind === "damage" && context?.sourceType === "save");

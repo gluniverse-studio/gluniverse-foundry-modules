@@ -26,6 +26,8 @@
  * @property {{name: Part|null, meta: Part[], glyph: 1|2|3|"reaction"|"free"|null}} head
  *           what was done: "+1 Striking Longsword", then "STRIKE · MAP −5 · VS OGRE"
  * @property {Plate|null} plate     the hero: a check's total and Degree, a cast's DC
+ * @property {Why[]} [why]         what decided the Degree: a Decisive Modifier a line, where the
+ *           stream login may see the margin (Chat Cards' reader decides; GLOSSARY.md)
  * @property {Damage|null} damage   the damage line (folded under its attack, or the hero alone)
  * @property {Row[]} rows           Target Rows, at most ROW_CAP
  * @property {number} more          rows past the cap
@@ -43,6 +45,9 @@
  *
  * @typedef {{kind: "d20", natural: number|null}|{kind: "duality", hope: number|null, fear: number|null,
  *   hopeDie: string, fearDie: string, out: "hope"|"fear"|"crit"|"none"}} Die
+ *
+ * @typedef {{name: Part, value: number, up: boolean, whose: Part|null, from: Part, to: Part}} Why
+ *           "⇈ Off-guard −2 · Goblin's AC · raised Miss to Hit"
  *
  * @typedef {object} Damage
  * @property {number|string|null} total
@@ -117,6 +122,8 @@ export function sealPending(view) {
   }
   if (out.damage) out.damage = { ...out.damage, total: null, tone: out.damage.tone === "heal" ? "heal" : "dealt", chips: out.damage.chips.map((c) => ({ ...c, amount: null })) };
   out.rows = (out.rows ?? []).map((r) => ({ ...r, degree: null, total: null, amount: null, mult: null, state: r.state === "rolled" ? "waiting" : r.state }));
+  // what decided the Degree says the Degree
+  out.why = [];
   return out;
 }
 

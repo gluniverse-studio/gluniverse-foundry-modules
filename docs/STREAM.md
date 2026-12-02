@@ -198,6 +198,15 @@ recorded on the creating client by `core/pf2e-message-flags.mjs`, which both
 features bind, so the rows work with Chat Cards switched off. Daggerheart keeps
 its own reader (below), whose model becomes the same view through `fromLegacy`.
 
+**What decided the Degree** is the one piece of a roll's working the stream shows:
+Chat Cards' Decisive Modifiers, as a quiet line a modifier under the Plate (the
+card's `why` part: "⇈ OFF-GUARD −2 · Goblin's AC · raised Miss to Hit"). The
+trait row and the modifier lists stay off the overlay. Chat Cards' reader puts a
+Decisive Modifier in the model only where its viewer may see the margin, and the
+stream login is a player, so on most NPC rolls the line is simply absent (a PC's
+DC, or PF2e's "show DCs" on, shows it). It arrives with the DC, after the stamp,
+and `sealPending` clears it while the dice roll.
+
 The overlay holds one feed, asked for by system id: `registerCardFeed(system,
 factory)` in `stream/extensions.mjs` keeps one factory per system, and
 `stream-cards` registers both from its `onInit`. A world running any other

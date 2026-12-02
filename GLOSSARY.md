@@ -119,6 +119,14 @@ The outcome of a check: Critical Success, Success, Failure or Critical Failure. 
 on the check's stamp, beside its total, and shown only to viewers allowed to see it.
 _Avoid_: result, outcome, DoS
 
+**Decisive Modifier**:
+A situational modifier (circumstance, status or untyped, such as the multiple attack penalty or
+off-guard) on either side of a check (the roller's, or the DC's it was rolled against) that,
+taken away on its own, would have given the check a different Degree. Ability, proficiency and
+item modifiers are never decisive: they are the creature's standing numbers. Shown only to a
+viewer who may see the check's margin, since naming one tells how close the roll was.
+_Avoid_: significant modifier, modifier that mattered, essential modifier
+
 **Plate**:
 The filled ground a Chat Card's or Roll Card's hero value stands on, so it reads first: a check's stamp in
 its Degree's colour, a damage total on paper (gold for a critical, green for healing), a roll
