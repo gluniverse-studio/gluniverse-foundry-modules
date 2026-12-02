@@ -10,10 +10,10 @@
  *                   and the prompt a waiting Complication shows (the one
  *                   piece here that takes clicks).
  *
- * A Complication's Severity is staged on the Clearing's band: the table dims,
- * the band cuts in with "Complication" across it, two dice are thrown on it,
- * and the big call-out names the Severity, what it brings and the table's
- * answer (text only: a result's description is the chat card's).
+ * A Complication's Severity takes none of the screen: no band, no veil. Its
+ * answer is the small call-out, in the Severity's tone: what it brings, the
+ * 2d6 and the table's answer (text only: a result's description is the chat
+ * card's), held long enough to be read.
  *
  * The HUD is between them and the 3D dice just above it, so the dice leap out
  * of the dial, over the band, and the small call-out is never under a die.
@@ -43,8 +43,6 @@ export const OVERLAY_TIMING = Object.freeze({
   bandOut: 500,       // the band leaves with the dice
   miniIn: 200,        // the small call-out
   miniOut: 250,
-  sevIn: 380,         // the Severity's band cuts in (no lift: the dice come from nowhere on the clock)
-  sevResult: 320,     // the Severity slams into the call-out
   promptIn: 220
 });
 
@@ -57,8 +55,6 @@ function callEl(doc, cls) {
   return el;
 }
 
-/** The room kept above and below a Severity's call-out inside the band, 1080-high px. */
-const SEV_PAD = 36;
 const SEV_TONES = ["sev-trivial", "sev-minor", "sev-moderate", "sev-major"];
 
 /**
@@ -108,7 +104,7 @@ export function createTensionOverlay({ doc = document, motion = () => 1, ghost =
   });
   doc.body.append(under, over);
 
-  let K = 1, bandH = 340, bandC = 567, sevUp = false, sevGrow = 0, lastBand = null, floor = [0, 0], miniScale = 1, destroyed = false, raf = 0, miniT = 0;
+  let K = 1, bandH = 340, bandC = 567, floor = [0, 0], miniScale = 1, destroyed = false, raf = 0, miniT = 0;
   const anims = new Set();
   const k = () => { let v = 1; try { v = Number(motion?.() ?? 1); } catch { v = 1; } return Number.isFinite(v) ? Math.max(0, Math.min(4, v)) : 1; };
 
@@ -177,31 +173,18 @@ export function createTensionOverlay({ doc = document, motion = () => 1, ghost =
   /** Where the band is (`createTensionDice().band()`, viewport CSS px), or the approved default. */
   function layout(band = null) {
     K = win.innerHeight / 1080;
-    lastBand = band;
     const b = band ?? { top: (0.525 * 1080 - 170) * K, height: 340 * K, centreY: 0.525 * 1080 * K };
-    // a Severity with a long table result opens the band about its centre so the reading fits inside it
-    bandH = b.height / K + sevGrow; bandC = b.centreY / K;
+    bandH = b.height / K; bandC = b.centreY / K;
     scaleEl.style.width = `${win.innerWidth / K}px`;
-    Object.assign(bandEl.style, { top: `${b.top / K - sevGrow / 2}px`, height: `${bandH}px` });
-    // the Severity's call-out is taller than a verdict's: centred on the band, not hung from its middle
-    Object.assign(big.style, { left: "150px", top: `${bandC - (sevUp ? (big.offsetHeight || 256) / 2 : 62)}px` });
+    Object.assign(bandEl.style, { top: `${b.top / K}px`, height: `${bandH}px` });
+    Object.assign(big.style, { left: "150px", top: `${bandC - 62}px` });
     applyScale();
   }
   /** Take the Clearing's 2D away at once. */
   function resetBand() {
     drop("band");
     veil(0); bandEl.style.opacity = "0"; bandEl.style.clipPath = "none"; big.style.visibility = "hidden";
-    ghostEl.textContent = ghost; bandEl.classList.remove("is-severity", ...SEV_TONES);
-    if (sevUp || sevGrow) { sevUp = false; sevGrow = 0; layout(lastBand); }
   }
-  const slam = (el, u) => {
-    // the Severity lands heavy: in from large, a hair past, then still
-    const e = u < 0.7 ? cubicOut(u / 0.7) : 1;
-    const over = u < 0.7 ? 0 : Math.sin(((u - 0.7) / 0.3) * Math.PI) * 0.035;
-    el.style.opacity = String(Math.min(1, u * 3));
-    el.style.clipPath = "none";
-    el.style.transform = `scale(${1.35 - 0.35 * e - over})`;
-  };
 
   function miniOut(done = null) {
     drop("mini"); win.clearTimeout(miniT);
@@ -238,41 +221,6 @@ export function createTensionOverlay({ doc = document, motion = () => 1, ghost =
       setCall(big, call);
       tween(OVERLAY_TIMING.resultIn * k(), (u) => callIn(big, u, false), null, "band");
     },
-    /**
-     * A Complication's Severity is thrown: the table dims and the band cuts in
-     * at once, "Complication" written across it, the call-out reading what the
-     * dice are for. `ms` is how long until they rest (the veil deepens till then).
-     */
-    severityIn({ band = null, call = {}, ghost: word = "", ms = 0 } = {}) {
-      const m = k();
-      resetBand(); sevUp = true; layout(band);
-      if (word) ghostEl.textContent = word;
-      bandEl.classList.add("is-severity");
-
-      setCall(big, call);
-      tween(OVERLAY_TIMING.sevIn * m, (u) => { bandIn(cubicOut(u)); veil(VEIL.band * smooth(u)); callIn(big, Math.max(0, u * 1.5 - 0.5), false); }, () => {
-        tween(Math.max(0, ms - OVERLAY_TIMING.sevIn * m), (u) => veil(VEIL.band + (VEIL.thrown - VEIL.band) * u), null, "band");
-      }, "band");
-    },
-    /** The 2D dice tumbling in the call-out (no 3D dice): faces drawn as they turn over. */
-    severityRoll(faces = [], size = 30) {
-      big.querySelector(".gltn-callout-dice").innerHTML = diceHtml(faces, size, " is-tumbling");
-    },
-    /** The dice are at rest: the Severity slams into the call-out. */
-    severityResult(call = {}) {
-      drop("band");
-      veil(VEIL.thrown);
-      // the band takes the Severity's tone: a Trivial one withdraws the red it arrived with
-      bandEl.classList.remove(...SEV_TONES);
-      if (SEV_TONES.includes(call.tone)) bandEl.classList.add(call.tone);
-      setCall(big, call);
-      const from = sevGrow, to = Math.max(0, big.offsetHeight + SEV_PAD * 2 - (bandH - sevGrow));
-      tween(OVERLAY_TIMING.sevResult * k(), (u) => {
-        slam(big, u);
-        if (to !== from) { sevGrow = from + (to - from) * cubicOut(u); layout(lastBand); }
-      }, null, "band");
-    },
-
     /**
      * The waiting Complication's prompt, under the HUD. `model` from the
      * controller's `pendingPrompt()` (null takes it away); `act(id, value)`
@@ -339,6 +287,8 @@ export function createTensionOverlay({ doc = document, motion = () => 1, ghost =
       return new Promise((resolve) => { miniT = win.setTimeout(() => miniOut(resolve), Math.max(0, hold)); });
     },
     miniOut,
+    /** The small call-out's dice as they tumble (the 2D Severity throw): redrawn as they turn over. */
+    miniDice(faces = [], size = 22) { mini.querySelector(".gltn-callout-dice").innerHTML = diceHtml(faces, size, " is-tumbling"); },
 
     /** The GM hid the clock from this viewer: nothing of it is drawn. */
     setHidden(hidden) { under.classList.toggle("is-off", !!hidden); over.classList.toggle("is-off", !!hidden); },

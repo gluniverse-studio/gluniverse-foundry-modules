@@ -39,6 +39,13 @@ export async function writeState(state) {
 }
 
 export const secretRoll = () => !!get(TN_SETTINGS.secretRoll, false);
+
+/** Turn the secret roll on or off for the rolls to come (a world setting: a GM's to write). */
+export async function setSecretRoll(on) {
+  if (!game.user?.isGM) return false;
+  await game.settings.set(SUITE_ID, TN_SETTINGS.secretRoll, !!on);
+  return true;
+}
 export const chatLineOn = () => !!get(TN_SETTINGS.chatLine, true);
 
 /** Who rolls a Complication's Severity: auto (the GM's client, at once), gm or player (by hand). */

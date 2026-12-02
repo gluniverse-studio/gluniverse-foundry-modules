@@ -247,6 +247,9 @@
 #glct-hud .under-l { right: var(--glct-under); justify-content: flex-end; max-width: calc(var(--glct-cx) - var(--glct-bite) + 8px); overflow: hidden; }
 #glct-hud .under-l .tab b { max-width: 96px; }
 #glct-hud .under-r { left: var(--glct-under); }
+/* the GM's one tab hangs under the controls: the row itself is theirs */
+#glct-hud .under-r2 { left: var(--glct-under); top: calc(var(--glct-bar-h) + 38px); }
+#glct-hud .under [hidden] { display: none; }
 #glct-hud .tnb {
   --glct-k: var(--glct-cut-xs);
   appearance: none; border: 0; margin: 0; display: inline-flex; align-items: center; gap: 6px; height: 28px; width: auto; padding: 0 10px;
@@ -261,6 +264,12 @@
 #glct-hud .tnb.is-primary:not([disabled]):hover { background: var(--glct-text); }
 #glct-hud .tnb:not([disabled]):active { transform: scale(var(--gl-is-press)); }
 #glct-hud .tnb[disabled] { opacity: var(--gl-is-disabled); cursor: default; }
+/* A Full Clock: its Clearing is the one loud thing on the row, in the clock's own tone, and Time
+   Passes (still live: the time is still the time) steps back to an ordinary button beside it. */
+#glct-hud .tnb.is-clearing { background: var(--glct-tone); color: var(--glct-on); box-shadow: none; font-weight: 700; letter-spacing: 0.02em; }
+#glct-hud .tnb.is-clearing:not([disabled]):hover { background: color-mix(in oklab, var(--glct-tone) 82%, var(--glct-paper)); }
+#glct-hud .hud-root.is-full .tnb.is-primary { background: var(--glct-ink-2); color: var(--glct-text); box-shadow: inset 0 0 0 1px var(--glct-line-strong); font-weight: 600; }
+#glct-hud .hud-root.is-full .tnb.is-primary:not([disabled]):hover { background: var(--glct-ink-4); }
 /* Dangerous makes things worse: it carries the red edge Risky does not */
 #glct-hud .tnb[data-action="dangerous"] { box-shadow: inset 0 0 0 1px var(--glct-line-strong), inset 2px 0 0 var(--glct-red); }
 #glct-hud .tntoggle { display: inline-flex; height: 28px; padding: 2px; background: var(--glct-ink-0); box-shadow: inset 0 0 0 1px var(--glct-line-strong); }
@@ -273,9 +282,25 @@
 #glct-hud .tntoggle button.on { background: var(--glct-ink-5); color: var(--glct-text); box-shadow: inset 0 -2px 0 var(--glct-paper); }
 #glct-hud .tntoggle button[disabled] { cursor: default; }
 #glct-hud .tntoggle.is-small { height: 24px; } #glct-hud .tntoggle.is-small button { height: 20px; padding: 0 7px; font-size: var(--gl-is-t-meta); }
+/* The viewed scene's Hostility: one mark, two, three (the cut, leaning), and the one in force
+   names itself. A scene with none of its own shows the world's: named in steel, its rule dashed. */
+#glct-hud .tnhost button { display: inline-flex; align-items: center; gap: 6px; padding: 0 7px; font-size: var(--gl-is-t-meta); }
+#glct-hud .tnhost button b { display: none; font-weight: 600; white-space: nowrap; }
+#glct-hud .tnhost button.on b { display: inline; }
+#glct-hud .tnhost-mark { display: inline-flex; gap: 2px; align-items: center; height: 10px; }
+#glct-hud .tnhost-mark i { display: block; width: 5px; height: 10px; background: currentColor; clip-path: polygon(46.6% 0, 100% 0, 53.4% 100%, 0 100%); }
+#glct-hud .tnhost button[data-hostility-set="high"].on { box-shadow: inset 0 -2px 0 var(--glct-red); }
+#glct-hud .tnhost button[data-hostility-set="high"].on .tnhost-mark { color: var(--glct-red); }
+#glct-hud .tnhost.is-world button.on { color: var(--glct-dim); box-shadow: none; background-color: var(--glct-ink-3);
+  background-image: repeating-linear-gradient(90deg, var(--glct-steel) 0 4px, transparent 4px 7px); background-size: 100% 2px; background-position: 0 100%; background-repeat: no-repeat; }
+/* The secret roll, for the next roll: an open eye while rolls are open, struck and lit while it is on. */
+#glct-hud .tnsecret { color: var(--glct-dim); }
+#glct-hud .tnsecret.on { background: var(--glct-paper); color: var(--glct-on); box-shadow: none; }
+#glct-hud .tnsecret.on:not([disabled]):hover { background: var(--glct-text); }
 /* event, goal and deadline tabs */
 #glct-hud .tabs { display: inline-flex; gap: 3px; align-items: center; }
 #glct-hud .under-r .tabs { margin-left: 5px; }
+#glct-hud .under-r2 .tabs { margin-left: 0; }
 #glct-hud .tab {
   --glct-k: var(--glct-cut-xs); --glct-tabc: var(--glct-amber);
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px 0 9px; white-space: nowrap;
@@ -293,7 +318,7 @@
 /* ═══ The GM's secondary menu ═════════════════════════════════════════════ */
 #glct-hud .tnmenu {
   --glct-k: var(--glct-cut);
-  position: absolute; left: calc(var(--glct-under) + 70px); top: calc(var(--glct-bar-h) + 38px); width: 248px; z-index: 6;
+  position: absolute; left: calc(var(--glct-under) + 110px); top: calc(var(--glct-bar-h) + 38px); width: 248px; z-index: 6;
   padding: 8px; display: none; flex-direction: column; gap: 2px;
   background: var(--glct-ink-1); box-shadow: inset 0 0 0 1px var(--glct-line-strong), 0 24px 64px var(--glct-shade); clip-path: var(--glct-chamfer);
 }

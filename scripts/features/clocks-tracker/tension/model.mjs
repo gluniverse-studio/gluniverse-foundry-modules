@@ -16,14 +16,21 @@
  *
  *   { v: 1, seq,
  *     active: "hourly" | "daily",
- *     hourly: { faces: face[] (0..5 seated), start: worldTime the empty clock began },
- *     daily:  { n: 0..5 seated, faces: face[6] (the last face in each Socket) },
+ *     hourly: { faces: face[] (0..6 seated), start: worldTime the empty clock began, on a stretch },
+ *     daily:  { n: 0..6 seated, faces: face[6] (the last face in each Socket),
+ *               fullAt: the Dawn (worldTime) that made it a Full Clock, or null },
  *     last:   the last roll, sealed or not (never replayed; a late joiner's call-out),
  *     pending: a Complication waiting for its Severity to be rolled by hand, or null
  *              { id, roll, call, clock, scene, mode: "gm"|"player", roller: user id or "" } }
  *
  * A face is 1..6, or null when it is not known on this client (Angry's secret
  * roll keeps rolled faces off the world setting).
+ *
+ * The clocks are READ FROM THE TIME (docs/adr/0025): the Hour Clock's dice are
+ * the stretches since its own start, the Day Clock's the Watches since Dawn,
+ * whichever way the time moves. A clock with six dice is a Full Clock and
+ * waits for the GM to call its Clearing (docs/adr/0024); nothing here throws
+ * one because the time moved.
  */
 
 import {
@@ -65,6 +72,14 @@ export function segmentSeconds(clock, now) {
   return clock === "daily" ? secondsToNextWatch(now) : STRETCH_SECONDS;
 }
 
+/** The stretch a time falls in: its start. The Hour Clock's segments fall on :x0. */
+export function stretchStart(seconds) {
+  return Math.floor(finite(seconds) / STRETCH_SECONDS) * STRETCH_SECONDS;
+}
+
+const watchIndex = (t) => Math.floor((t - WATCH_ORIGIN) / SECONDS_PER_WATCH);
+const dayOf = (t) => Math.floor(watchIndex(t) / SOCKETS);
+
 /* ------------------------------- the state ------------------------------ */
 
 /** A fresh clock: the Daily Clock Active, filled to the time of day. */
@@ -72,8 +87,8 @@ export function emptyState(now = 0, active = "daily") {
   return {
     v: 1, seq: 0,
     active: CLOCKS.includes(active) ? active : "daily",
-    hourly: { faces: [], start: finite(now) },
-    daily: { n: watchOf(now), faces: Array(SOCKETS).fill(null) },
+    hourly: { faces: [], start: stretchStart(now) },
+    daily: { n: watchOf(now), faces: Array(SOCKETS).fill(null), fullAt: null },
     last: null,
     pending: null
   };
@@ -84,15 +99,17 @@ export function normalizeState(raw, now = 0) {
   const src = raw && typeof raw === "object" ? raw : null;
   if (!src) return emptyState(now);
   const active = CLOCKS.includes(src.active) ? src.active : "daily";
-  const hf = Array.isArray(src.hourly?.faces) ? src.hourly.faces.slice(0, SOCKETS - 1).map(face) : [];
+  const hf = Array.isArray(src.hourly?.faces) ? src.hourly.faces.slice(0, SOCKETS).map(face) : [];
   const df = Array.from({ length: SOCKETS }, (_, i) => face(src.daily?.faces?.[i]));
-  const dn = Number.isInteger(src.daily?.n) ? Math.max(0, Math.min(SOCKETS - 1, src.daily.n)) : watchOf(now);
+  // a Full Day Clock is one that says which Dawn filled it; any other holds five at most
+  const fullAt = Number.isFinite(src.daily?.fullAt) ? src.daily.fullAt : null;
+  const dn = fullAt != null ? SOCKETS : Number.isInteger(src.daily?.n) ? Math.max(0, Math.min(SOCKETS - 1, src.daily.n)) : watchOf(now);
   return {
     v: 1,
     seq: Math.max(0, Math.floor(finite(src.seq))),
     active,
     hourly: { faces: hf, start: finite(src.hourly?.start, now) },
-    daily: { n: dn, faces: df },
+    daily: { n: dn, faces: df, fullAt },
     last: normalizeRoll(src.last),
     pending: normalizePending(src.pending)
   };
@@ -141,7 +158,7 @@ export function cloneState(s) {
   return {
     ...s,
     hourly: { faces: [...s.hourly.faces], start: s.hourly.start },
-    daily: { n: s.daily.n, faces: [...s.daily.faces] },
+    daily: { n: s.daily.n, faces: [...s.daily.faces], fullAt: s.daily.fullAt ?? null },
     last: s.last ? { ...s.last, faces: s.last.faces ? [...s.last.faces] : null } : null,
     pending: s.pending ? { ...s.pending } : null
   };
@@ -150,6 +167,11 @@ export function cloneState(s) {
 /** How many dice sit in a clock's Sockets. */
 export function seated(state, clock = state.active) {
   return clock === "daily" ? state.daily.n : state.hourly.faces.length;
+}
+
+/** A Full Clock: all six seated, waiting for the GM to call its Clearing. More time adds nothing to it. */
+export function isFull(state, clock = state.active) {
+  return seated(state, clock) >= SOCKETS;
 }
 
 /** The seated faces of a clock, Socket order. */
@@ -238,91 +260,135 @@ export function oddsPercent(n) {
 /* ------------------------------- the advance ---------------------------- */
 
 /**
- * What a time advance from → to does to both clocks.
+ * What a change of the time from → to does to both clocks.
  *
- * Time is the only truth: every advance (Time Passes, the step buttons, set
- * time, another module's rest) arrives here. The Active Clock seats one die per
- * segment boundary crossed; the sixth forces a Clearing; however large the
- * advance, there is at most one Clearing and the dice beyond it are dropped.
- * The Daily Clock's dice are the Watches passed since Dawn, so its fill
- * follows the time of day whichever clock is Active; it rolls only when it is.
+ * Time is the only truth: every change (Time Passes, the step buttons, set
+ * time, another module's rest, a rewind) arrives here, and each clock is read
+ * from where the time now stands. Dice seat as the time moves forward and come
+ * off, the last first, as it moves back, at every step size.
+ *
+ *   The Hour Clock counts stretches since its own start, six at most. A rewind
+ *   past the start leaves it empty, starting at the new time.
+ *   The Day Clock counts Watches since Dawn. Active, the Dawn it reaches seats
+ *   its sixth die. Not Active, it follows the time of day silently and is
+ *   never full: one delve is not punished twice for the same hours.
+ *
+ * The sixth die makes a Full Clock, which waits for the GM (`clearing`): more
+ * time passing adds nothing to it, however much, and a Full Day Clock stays
+ * full past Dawn. Rewinding to before the sixth die takes it off again. A
+ * rewind never undoes a Clearing's throw: the dice it brings back are only the
+ * time read again, and crossing that boundary again fills the clock again.
  *
  * A locked clock (a combat running on the viewed scene) keeps its dice and
- * seats nothing; the Hourly Clock's start moves with the time so a combat
- * never counts as stretches spent. An advance backwards seats nothing, and
- * dice leave only by being rolled — except that the Daily Clock IS the time of
- * day, so rewinding across a Watch boundary moves its fill back with it.
+ * seats nothing; the Hour Clock's start moves with the time so a combat never
+ * counts as stretches spent.
  *
- * Returns { state, events, roll }. `events` are the beats to play, in order:
- *   { type: "seat", clock, socket, face, heavy }  heavy = the sixth die
- *   { type: "clearing", clock, roll }            the forced roll (roll below)
- *   { type: "cleared", clock }                   the clock is empty again
- * `roll` is the Clearing's roll record, or null.
+ * Returns { state, events }. `events` are the beats to play, in order:
+ *   { type: "seat", clock, socket, face, heavy }   heavy = the sixth die
+ *   { type: "takeback", clock, socket }            a die the rewind took off
  */
 export function advance(input, { from, to, locked = false } = {}, draw = () => null) {
   const state = cloneState(input);
   const events = [];
-  let roll = null;
   from = finite(from); to = finite(to);
-  if (to === from) return { state, events, roll };
+  if (to === from) return { state, events };
 
   if (locked) {
-    // The lock keeps the dice. The Hourly Clock's empty start follows the time,
-    // so the combat's rounds are not counted against it afterwards.
+    // The lock keeps the dice. The Hour Clock's start follows the time, so the
+    // combat's rounds are not counted against it afterwards.
     state.hourly.start += to - from;
-    return { state, events, roll };
+    return { state, events };
   }
-
-  if (to < from) {
-    state.daily.n = watchOf(to);
-    return { state, events, roll };
-  }
-
-  // A fill that drifted (a lock that outlasted a Watch, a rewind) is put right
-  // before the boundaries are counted, silently: those dice were never thrown.
-  state.daily.n = watchOf(from);
 
   if (state.active === "hourly") {
-    const k = stretchesCrossed(Math.max(0, from - state.hourly.start), Math.max(0, to - state.hourly.start));
-    for (let i = 0; i < k && !roll; i++) {
-      const socket = state.hourly.faces.length;
-      const f = face(draw());
-      state.hourly.faces.push(f);
-      events.push({ type: "seat", clock: "hourly", socket, face: f, heavy: socket === SOCKETS - 1 });
-      if (state.hourly.faces.length >= SOCKETS) {
-        roll = clearingRoll("hourly", draw);
-        events.push({ type: "clearing", clock: "hourly", roll });
-        state.hourly.faces = [];
-        events.push({ type: "cleared", clock: "hourly" });
-      }
-    }
-    // An empty clock starts counting when it empties: after a Clearing, the
-    // stretches beyond it were dropped, so the new clock starts now.
-    if (roll) state.hourly.start = to;
-    // The Daily Clock fills with the time of day and never rolls.
+    readHour(state.hourly, to, events, draw);
+    // The Day Clock follows the time of day and never fills.
+    state.daily.fullAt = null;
     state.daily.n = watchOf(to);
-    return { state, events, roll };
+    return { state, events };
   }
+  readDay(state.daily, from, to, events, draw);
+  return { state, events };
+}
 
-  // The Daily Clock is Active: one die per Watch boundary; Dawn is the sixth.
-  const b = watchesCrossed(from, to);
+/** The Hour Clock at `to`: stretches since its start, six at most. */
+function readHour(h, to, events, draw) {
+  if (to < h.start) h.start = stretchStart(to);
+  const want = Math.min(SOCKETS, Math.floor((to - h.start) / STRETCH_SECONDS));
+  while (h.faces.length > want) {
+    h.faces.pop();
+    events.push({ type: "takeback", clock: "hourly", socket: h.faces.length });
+  }
+  while (h.faces.length < want) {
+    const socket = h.faces.length, f = face(draw());
+    h.faces.push(f);
+    events.push({ type: "seat", clock: "hourly", socket, face: f, heavy: socket === SOCKETS - 1 });
+  }
+}
+
+/** Count `n` Day dice as seated without a beat: the ones newly counted get a face, as a seated die has. */
+function standDay(d, n, draw) {
+  for (let k = d.n; k < n; k++) d.faces[k] = face(draw());
+  d.n = n;
+}
+
+/** The Active Day Clock from → to: a die per Watch boundary, the Dawn it reaches the sixth. */
+function readDay(d, from, to, events, draw) {
+  if (d.fullAt != null && to >= d.fullAt) return;          // a Full Clock takes nothing more
+  if (to < from) {
+    const cur = d.fullAt != null ? SOCKETS : d.n, want = watchOf(to);
+    // the day the seated dice count: a Full Clock's is the one its Dawn ended
+    const day = d.fullAt != null ? dayOf(d.fullAt) - 1 : dayOf(from);
+    d.fullAt = null;
+    if (dayOf(to) !== day) {
+      // into another day: its Watches as the time stands, with faces of their own and no beat
+      d.n = 0; d.faces = Array(SOCKETS).fill(null);
+      standDay(d, want, draw);
+    } else if (want <= cur) {
+      for (let k = cur - 1; k >= want; k--) events.push({ type: "takeback", clock: "daily", socket: k });
+      d.n = want;
+    } else standDay(d, want, draw);                         // back across Dawn: yesterday's Watches, as the time stands
+    return;
+  }
+  // A fill that drifted (a lock that outlasted a Watch) is put right before the
+  // boundaries are counted, silently: those dice were never thrown in.
+  d.fullAt = null;
+  if (d.n > watchOf(from)) d.n = watchOf(from); else standDay(d, watchOf(from), draw);
+  const b = watchesCrossed(from, to), i0 = watchIndex(from);
   let w = watchOf(from);
-  for (let i = 0; i < b && !roll; i++) {
+  for (let i = 1; i <= b; i++) {
     w = (w + 1) % SOCKETS;
-    const socket = w === 0 ? SOCKETS - 1 : w - 1;
-    const f = face(draw());
-    state.daily.faces[socket] = f;
+    const socket = w === 0 ? SOCKETS - 1 : w - 1, f = face(draw());
+    d.faces[socket] = f;
     events.push({ type: "seat", clock: "daily", socket, face: f, heavy: socket === SOCKETS - 1 });
     if (w === 0) {
-      roll = clearingRoll("daily", draw);
-      events.push({ type: "clearing", clock: "daily", roll });
-      events.push({ type: "cleared", clock: "daily" });
+      // Dawn: the sixth die. The clock is full and waits, whatever time lies beyond.
+      d.n = SOCKETS;
+      d.fullAt = WATCH_ORIGIN + (i0 + i) * SECONDS_PER_WATCH;
+      return;
     }
   }
-  // After a Clearing the Watches beyond it are seated without a throw: the
-  // Daily Clock's fill is the time of day.
-  state.daily.n = watchOf(to);
-  if (roll) for (let i = 0; i < SOCKETS; i++) state.daily.faces[i] = null;
+  d.n = watchOf(to);
+}
+
+/**
+ * The Clearing: the roll of a Full Clock, made when the GM calls it. All six
+ * dice are thrown and the clock starts again: the Hour Clock empty from the
+ * press (the wait cost no dice), the Day Clock reading the time of day.
+ * Returns { state, events, roll }; nothing (no events) unless the Active Clock
+ * is full.
+ */
+export function clearing(input, { now = 0 } = {}, draw = () => null) {
+  const state = cloneState(input);
+  const clock = state.active;
+  if (!isFull(state, clock)) return { state, events: [], roll: null };
+  const roll = clearingRoll(clock, draw);
+  const events = [{ type: "clearing", clock, roll }, { type: "cleared", clock }];
+  if (clock === "hourly") state.hourly = { faces: [], start: stretchStart(now) };
+  else {
+    state.daily = { n: 0, faces: Array(SOCKETS).fill(null), fullAt: null };
+    standDay(state.daily, watchOf(now), draw);
+  }
   return { state, events, roll };
 }
 
@@ -347,44 +413,49 @@ export function sealRoll(roll) {
 
 /**
  * Risky (or Dangerous): the seated dice are rolled and put back. With an
- * empty clock one die is rolled and not kept. Returns { state, roll }.
+ * empty clock one die is rolled and not kept. Any roll of a Full Clock is its
+ * Clearing. Returns { state, roll, events }.
  */
-export function risky(input, { dangerous = false } = {}, draw = () => null) {
+export function risky(input, { dangerous = false, now = 0 } = {}, draw = () => null) {
+  if (isFull(input)) return clearing(input, { now }, draw);
   const state = cloneState(input);
   const clock = state.active;
   const call = dangerous ? "dangerous" : "risky";
   const n = seated(state, clock);
   if (!n) {
     const roll = makeRoll({ kind: "single", call, clock, faces: [face(draw())] });
-    return { state, roll };
+    return { state, roll, events: [{ type: "roll", clock, roll }] };
   }
   const faces = Array.from({ length: n }, () => face(draw()));
   if (clock === "daily") faces.forEach((f, i) => { state.daily.faces[i] = f; });
   else state.hourly.faces = [...faces];
-  return { state, roll: makeRoll({ kind: call, call, clock, faces }) };
+  const roll = makeRoll({ kind: call, call, clock, faces });
+  return { state, roll, events: [{ type: "roll", clock, roll }] };
 }
 
 /**
- * Take back the last die: the GM's correction, which also rewinds the time it
- * added. Hourly: one stretch. Daily: back into the previous Watch, to its last
- * stretch. Returns { state, socket, rewind } (rewind in seconds, positive), or
- * null when there is nothing to take back.
+ * Take back the last die: nothing but "rewind one segment". It names how far
+ * the time goes back and changes no die itself; the rewind reaches `advance`,
+ * which takes the die off as any rewind would. Hour Clock: into the stretch
+ * before the last die (a Full Clock that has waited goes back over the wait
+ * too). Day Clock: into the previous Watch, to its last stretch.
+ * Returns { clock, socket, rewind } (rewind in seconds, positive), or null
+ * when there is nothing to take back.
  */
 export function takeBack(input, { now = 0 } = {}) {
   const clock = input.active;
   const n = seated(input, clock);
   if (!n) return null;
-  const state = cloneState(input);
-  const socket = n - 1;
-  let rewind = STRETCH_SECONDS;
+  now = finite(now);
+  let rewind;
   if (clock === "daily") {
-    const into = SECONDS_PER_WATCH - secondsToNextWatch(now);
-    rewind = into + SECONDS_PER_STRETCH;
-    state.daily.n = n - 1;
+    const since = input.daily.fullAt != null ? now - input.daily.fullAt : SECONDS_PER_WATCH - secondsToNextWatch(now);
+    rewind = Math.max(0, since) + SECONDS_PER_STRETCH;
   } else {
-    state.hourly.faces.pop();
+    const over = Math.max(0, Math.floor((now - input.hourly.start) / STRETCH_SECONDS) - n);
+    rewind = (over + 1) * STRETCH_SECONDS;
   }
-  return { state, socket, clock, rewind };
+  return { clock, socket: n - 1, rewind };
 }
 
 /**
@@ -420,8 +491,11 @@ export function switchClock(input, clock, { now = 0, resolution = null } = {}, d
     events.push({ type: "cleared", clock: "hourly" });
   }
   state.active = clock;
-  state.hourly = { faces: [], start: finite(now) };
-  state.daily.n = watchOf(now);
+  state.hourly = { faces: [], start: stretchStart(now) };
+  // The Day Clock is the time of day. One left full is let go: it never rolls when it is not Active.
+  state.daily.fullAt = null;
+  if (clock === "daily") { state.daily.n = 0; state.daily.faces = Array(SOCKETS).fill(null); standDay(state.daily, watchOf(now), draw); }
+  else state.daily.n = watchOf(now);
   events.push({ type: "clock", clock });
   return { state, events, roll };
 }
@@ -444,9 +518,7 @@ export function drawFrom(faces) {
 
 /**
  * One beat applied to the state a client is DRAWING while an event plays
- * (never to the truth: the truth arrives whole with the batch). The sixth die
- * shows the clock full for the length of its Clearing, so a drawn clock may
- * hold six; `normalizeState` never does.
+ * (never to the truth: the truth arrives whole with the batch).
  */
 export function applyEvent(input, evt) {
   const s = cloneState(input);
@@ -469,7 +541,8 @@ export function applyEvent(input, evt) {
       if (clock === "daily") s.daily.n = 0; else s.hourly.faces = [];
       break;
     case "takeback":
-      if (clock === "daily") s.daily.n = Math.max(0, s.daily.n - 1); else s.hourly.faces.pop();
+      if (clock === "daily") s.daily.n = Math.max(0, Math.min(s.daily.n, Number.isInteger(evt.socket) ? evt.socket : s.daily.n - 1));
+      else s.hourly.faces = s.hourly.faces.slice(0, Number.isInteger(evt.socket) ? evt.socket : -1);
       break;
     case "clock":
       if (CLOCKS.includes(evt.clock)) s.active = evt.clock;
@@ -552,6 +625,7 @@ export function viewFor({ state, now = 0, truth = false, locked = false, hidden 
   const view = {
     face: face0,
     n,
+    full: n >= SOCKETS,
     heat: n,
     watch,
     locked: !!locked,
@@ -570,6 +644,7 @@ export function viewFor({ state, now = 0, truth = false, locked = false, hidden 
       hand: handAngle(face0, now, state.hourly.start),
       canTimePass: !locked,
       canRoll: !locked,
+      canClear: !locked && n >= SOCKETS,
       canTakeBack: !locked && n > 0,
       leaving: leavingHourly(state)
     };
@@ -593,10 +668,11 @@ export function viewWithSeated(view, n) {
   return {
     ...view,
     n: k0,
+    full: k0 >= SOCKETS,
     heat: k0,
     segments: view.segments.map((s) => ({ ...s, state: s.k < k0 ? "passed" : (daily ? s.k === view.watch : s.k === k0) ? "current" : "future" })),
     sockets: view.sockets.map((s) => ({ ...s, state: s.k < k0 ? "seated" : s.k === k0 ? "next" : "empty", face: s.k < k0 ? s.face ?? null : null })),
-    gm: view.gm ? { ...view.gm, odds: oddsPercent(k0), dice: Math.max(1, k0), canTakeBack: view.gm.canTakeBack && k0 > 0 } : null
+    gm: view.gm ? { ...view.gm, odds: oddsPercent(k0), dice: Math.max(1, k0), canClear: view.gm.canRoll && k0 >= SOCKETS, canTakeBack: view.gm.canTakeBack && k0 > 0 } : null
   };
 }
 

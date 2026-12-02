@@ -12,7 +12,7 @@ export const TENSION_FEATURE = "clocks-tension";
 /** The payload tag on the suite's one socket channel. */
 export const TENSION_SOCKET = "clocks-tension";
 
-/** The two clocks, in the order the HUD's Delve / Day toggle names them. */
+/** The two clocks, in the order the HUD's Hour / Day toggle names them: the Hour Clock and the Day Clock (the stored keys keep their first names). */
 export const CLOCKS = Object.freeze(["hourly", "daily"]);
 
 /** Sockets on the rim; there are never more than six Tension Dice. */
@@ -94,10 +94,8 @@ export const TN_TIMING = Object.freeze({
   faceOut: 200,      // the Active Clock changes: the old face turns out...
   faceIn: 440,       // ...and the new one turns in, overlapping it
   faceDice: 160,     // the seated 3D dice fade out before, and back in after
-  severityHold: 3800, // a Complication's Severity stays on the band: it is read aloud
-  severityPerWord: 60,  // ...longer by this much per word of the table's result
-  severityHoldMax: 9000,
-  severityLinger: 45000, // then its small call-out stays under the HUD this long
+  severityThrow: 900,   // a Complication's Severity: its two dice tumble this long (the 2D dice; the 3D pair keeps its own second)
+  severityLinger: 45000, // its small call-out stays under the HUD this long, so the answer can still be read
   clear: 360,       // the dice lift out after a Clearing
   socketWait: 280   // how long a client waits for the event before drawing a new state as it stands
 });
@@ -114,15 +112,21 @@ export const TN_SOUNDS = Object.freeze({
   throw: Object.freeze({ file: "throw.ogg", peak: 0 }),           // six dice across the band
   roll: Object.freeze({ file: "roll.ogg", peak: 0 }),             // Risky, Dangerous, or one die off an empty clock
   one: Object.freeze({ file: "one.ogg", peak: 0 }),               // a 1 came up
-  safe: Object.freeze({ file: "safe.ogg", peak: 0 }),             // none did
-  omen: Object.freeze({ file: "omen.ogg", peak: 0 })              // a Complication's Severity is revealed
+  safe: Object.freeze({ file: "safe.ogg", peak: 0 })              // none did
 });
+
+/**
+ * The sound a Complication's Severity lands with: the ordinary landing sounds,
+ * at their ordinary weight. A Trivial one (a non-encounter) lands as a safe
+ * roll does; anything worse as a 1 does.
+ */
+export const severitySound = (severity) => (severity === "trivial" ? "safe" : "one");
 
 /**
  * Where the clock's fixed layers stack on the page. The time HUD sits above
  * Foundry's interface and below its windows (`--z-index-ui` 60, `--z-index-window`
  * 100); the Clearing's band is drawn under the HUD, the 3D dice over it, and the
- * small call-out over the dice.
+ * small call-out (a Risky roll's verdict, a Complication's Severity) over the dice.
  */
 export const TN_LAYERS = Object.freeze({ under: 69, hud: 70, dice: 71, over: 72 });
 

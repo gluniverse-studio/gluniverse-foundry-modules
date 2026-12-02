@@ -11,6 +11,12 @@
  * (runtime-built ones included), the stream's chat-filter row, and the dial and
  * stylesheet staying inside their prefix.
  *
+ * The clocks are read from the time (docs/adr/0025) and a Full Clock waits for
+ * the GM (docs/adr/0024), and both are pinned here: a rewind takes dice off
+ * exactly as an advance seats them at every step size, the sixth die throws
+ * nothing, a late press starts the new Hour Clock at the press, and the GM's
+ * Hostility switch and secret-roll eye are drawn for the truth alone.
+ *
  * It also drives what the 3D dice meet the HUD through: the dial's two
  * geometries and its 2D die, the sound player (local, silent at 0), and the
  * bridge (tension/dice-host.mjs) against a stand-in for the dice: a reload
@@ -37,10 +43,12 @@ const D = await import(new URL("scripts/features/clocks-tracker/tension/dial.mjs
 const H = 3600, DAY = 86400, STRETCH = 600;
 const always = (f) => () => f;
 const seq = (...faces) => M.drawFrom(faces);
-const hourlyAt = (now, faces = []) => ({ ...M.emptyState(now, "hourly"), hourly: { faces: [...faces], start: now } });
+// an Hour Clock holding `faces` at `now`: its start is that many stretches back, as the time would have it
+const hourlyAt = (now, faces = []) => ({ ...M.emptyState(now, "hourly"), hourly: { faces: [...faces], start: M.stretchStart(now) - faces.length * 600 } });
+const sockets = (events, type) => events.filter((e) => e.type === type).map((e) => e.socket);
 const types = (events) => events.map((e) => e.type);
 
-/* ---------------------------- the Hourly Clock --------------------------- */
+/* ----------------------------- the Hour Clock ---------------------------- */
 {
   const t0 = 10 * H;
   let r = M.advance(hourlyAt(t0), { from: t0, to: t0 + STRETCH }, always(4));
@@ -51,87 +59,183 @@ const types = (events) => events.map((e) => e.type);
   r = M.advance(hourlyAt(t0, [3]), { from: t0, to: t0 + 3 * STRETCH }, always(5));
   check(eq(r.events.map((e) => e.socket), [1, 2, 3]) && r.state.hourly.faces.length === 4,
     "three stretches seat three dice, in Socket order");
-  check(!r.roll, "no Clearing short of six");
 
-  // across a Clearing: four seated, three stretches → two seat, the sixth clears, one is dropped
-  r = M.advance(hourlyAt(t0, [2, 2, 2, 2]), { from: t0, to: t0 + 3 * STRETCH }, seq(4, 5, 1, 2, 3, 4, 5, 6));
-  check(eq(types(r.events), ["seat", "seat", "clearing", "cleared"]), `across a Clearing the beats are seat, seat, clearing, cleared (got ${types(r.events)})`);
+  // the sixth die makes a Full Clock and throws nothing (ADR 0024)
+  const four = hourlyAt(t0, [2, 2, 2, 2]);
+  r = M.advance(four, { from: t0, to: t0 + 3 * STRETCH }, always(5));
+  check(eq(types(r.events), ["seat", "seat"]), `the sixth die seats and nothing is thrown (got ${types(r.events)})`);
   check(r.events[1].heavy === true && r.events[0].heavy === false, "the sixth die is the heavy one");
-  check(r.roll?.count === 6 && eq(r.roll.faces, [1, 2, 3, 4, 5, 6]), "the Clearing throws all six");
-  check(r.state.hourly.faces.length === 0, "after the Clearing the clock is empty: the die beyond it is dropped");
-  check(r.state.hourly.start === t0 + 3 * STRETCH, "the emptied clock starts counting when it emptied");
+  check(r.state.hourly.faces.length === 6 && M.isFull(r.state), "six dice are a Full Clock: the stretch beyond the sixth seats nothing");
+  check(!("roll" in r) || r.roll == null, "an advance never rolls: the Clearing is the GM's call");
+  check(M.facesNeeded(M.advance, four, { from: t0, to: t0 + 3 * STRETCH }) === 2, "an advance asks only for the faces of the dice it seats");
 
-  // two Clearings' worth in one advance → one
-  r = M.advance(hourlyAt(t0), { from: t0, to: t0 + 13 * STRETCH }, always(3));
-  check(types(r.events).filter((t) => t === "clearing").length === 1, "thirteen stretches cause exactly one Clearing");
-  check(r.state.hourly.faces.length === 0, "the dice beyond the one Clearing are dropped");
+  // however long: six seats, no Clearing; and a Full Clock takes nothing more
   r = M.advance(hourlyAt(t0), { from: t0, to: t0 + 365 * DAY }, always(3));
-  check(types(r.events).filter((t) => t === "clearing").length === 1 && r.events.length === 8,
-    "a year's advance is still six seats and one Clearing");
+  check(eq(types(r.events), Array(6).fill("seat")) && M.isFull(r.state), "a year's advance is six seats and a Full Clock, with no Clearing");
+  const waited = M.advance(r.state, { from: t0 + 365 * DAY, to: t0 + 366 * DAY }, always(3));
+  check(!waited.events.length && eq(waited.state.hourly, r.state.hourly), "time passing on a Full Clock seats nothing and changes nothing");
+  check(M.facesNeeded(M.advance, r.state, { from: t0 + 365 * DAY, to: t0 + 366 * DAY }) === 0, "…and asks for no dice");
 
-  // a time not on a stretch: boundaries are counted, not seconds
-  r = M.advance(hourlyAt(t0 + 300), { from: t0 + 300, to: t0 + 300 + STRETCH }, always(3));
-  check(r.events.length === 1, "an advance of one stretch from mid-stretch crosses one boundary");
+  // the start snaps down to a stretch, so the segments fall on :x0 (ADR 0025)
+  check(M.emptyState(t0 + 540, "hourly").hourly.start === t0, "an Hour Clock that becomes Active at :09 starts at :00");
+  r = M.advance(M.emptyState(t0 + 540, "hourly"), { from: t0 + 540, to: t0 + 600 }, always(3));
+  check(r.events.length === 1, "…so its first die seats at :10");
   r = M.advance(hourlyAt(t0), { from: t0, to: t0 + 300 }, always(3));
   check(r.events.length === 0, "half a stretch seats nothing");
-  // stretches count from the Hourly Clock's start, as its hand does (Delve at :09, one minute on)
-  r = M.advance(hourlyAt(t0 + 540), { from: t0 + 540, to: t0 + 600 }, always(3));
-  check(r.events.length === 0, "a minute after the Hourly Clock starts at :09 seats nothing");
-  r = M.advance(hourlyAt(t0 + 540), { from: t0 + 480, to: t0 + 540 }, always(3));
-  check(r.events.length === 0, "coming back up to the Hourly start after a rewind seats nothing");
+  check(M.stretchStart(t0 + 599) === t0 && M.stretchStart(t0 + 600) === t0 + 600, "stretchStart names the stretch a time falls in");
 
-  // backwards: dice leave only by being rolled
-  r = M.advance(hourlyAt(t0, [4, 4]), { from: t0, to: t0 - 2 * STRETCH }, always(3));
-  check(r.state.hourly.faces.length === 2 && !r.events.length, "rewinding the time takes no Hourly die back");
+  // a rewind takes dice off exactly as an advance seats them, at every step size
+  const steps = { stretch: STRETCH, hour: H, Watch: 4 * H, day: DAY, "set time": 37 * 60, "a rest": 8 * H };
+  for (const [name, step] of Object.entries(steps)) {
+    for (const held of [[], [4, 4]]) {
+      const s0 = hourlyAt(t0, held);
+      const fwd = M.advance(s0, { from: t0, to: t0 + step }, always(3));
+      const back = M.advance(fwd.state, { from: t0 + step, to: t0 }, always(3));
+      check(eq(sockets(back.events, "takeback"), sockets(fwd.events, "seat").reverse()) && back.events.length === fwd.events.length,
+        `Hour Clock, ${name} (${held.length} held): the rewind takes off the dice the advance seated, the last first`);
+      check(eq(back.state.hourly, s0.hourly), `Hour Clock, ${name} (${held.length} held): there and back is the clock it started as`);
+    }
+  }
+  // …and from every source of a time change in one go: forward by one size, back by another
+  let st = hourlyAt(t0), t = t0;
+  for (const d of [STRETCH, STRETCH, H, -STRETCH, -37 * 60, 4 * H, -3 * H - 20 * 60, 25 * 60, -DAY, 50 * 60]) {
+    st = M.advance(st, { from: t, to: t + d }, always(2)).state; t += d;
+    const want = Math.min(6, Math.floor((t - st.hourly.start) / STRETCH));
+    check(st.hourly.faces.length === want && st.hourly.start <= t && st.hourly.start % STRETCH === 0, `after a step of ${d / 60} min the Hour Clock reads ${want} from the time`);
+  }
+
+  // a rewind past the start: empty, starting at the new time
+  r = M.advance(hourlyAt(t0, [4, 4]), { from: t0, to: t0 - H - 300 }, always(3));
+  check(r.state.hourly.faces.length === 0 && eq(sockets(r.events, "takeback"), [1, 0]), "a rewind past the Hour Clock's start takes every die off");
+  check(r.state.hourly.start === M.stretchStart(t0 - H - 300), "…and the empty clock starts at the new time");
+  r = M.advance(r.state, { from: t0 - H - 300, to: t0 - H + 300 }, always(3));
+  check(eq(sockets(r.events, "seat"), [0]), "…from which it fills again");
+
+  // a Full Clock that has waited: rewinding the wait takes nothing off; rewinding past the sixth die does
+  const full = { ...M.emptyState(t0 + 1800, "hourly"), hourly: { faces: [1, 2, 3, 4, 5, 6], start: t0 - 3600 } };
+  r = M.advance(full, { from: t0 + 1800, to: t0 + 1200 }, always(3));
+  check(!r.events.length && M.isFull(r.state), "rewinding part of a Full Clock's wait leaves it full");
+  r = M.advance(full, { from: t0 + 1800, to: t0 - 60 }, always(3));
+  check(eq(sockets(r.events, "takeback"), [5]) && eq(r.state.hourly.faces, [1, 2, 3, 4, 5]), "rewinding to before the sixth die takes it off, and only it");
 
   // combat lock: keeps the dice, seats nothing, and the start follows the time
   r = M.advance(hourlyAt(t0, [4]), { from: t0, to: t0 + 4 * STRETCH, locked: true }, always(3));
   check(r.state.hourly.faces.length === 1 && !r.events.length, "a locked clock seats nothing");
-  check(r.state.hourly.start === t0 + 4 * STRETCH, "a locked clock's start moves with the time");
+  check(r.state.hourly.start === t0 - STRETCH + 4 * STRETCH, "a locked clock's start moves with the time");
   check(M.facesNeeded(M.advance, hourlyAt(t0, [4]), { from: t0, to: t0 + 4 * STRETCH, locked: true }) === 0, "a locked advance asks for no dice");
 }
 
-/* ----------------------------- the Daily Clock --------------------------- */
+/* ------------------------------ the Day Clock ---------------------------- */
 {
   // the fill is the Watches since Dawn, hour by hour
   const expect = (h) => (h >= 2 && h < 6 ? 0 : h >= 6 && h < 10 ? 1 : h >= 10 && h < 14 ? 2 : h >= 14 && h < 18 ? 3 : h >= 18 && h < 22 ? 4 : 5);
   let ok = true;
-  for (let h = 0; h < 24; h++) if (M.emptyState(h * H + 30 * 60).daily.n !== expect(h)) { ok = false; fail(`the Daily fill at ${h}:30 is ${M.emptyState(h * H + 1800).daily.n}, not ${expect(h)}`); }
-  check(ok, "the Daily fill follows the Watch");
+  for (let h = 0; h < 24; h++) if (M.emptyState(h * H + 30 * 60).daily.n !== expect(h)) { ok = false; fail(`the Day Clock's fill at ${h}:30 is ${M.emptyState(h * H + 1800).daily.n}, not ${expect(h)}`); }
+  check(ok, "the Day Clock's fill follows the Watch");
 
-  // stepping Watch by Watch from Dawn seats Sockets 0..4, then Dawn is the sixth
+  // stepping Watch by Watch from Dawn seats Sockets 0..4, then Dawn is the sixth: a Full Clock that waits
   let st = M.emptyState(3 * H, "daily"), t = 3 * H;
-  const seen = [];
-  let clearing = 0;
+  const seen = [], kinds = new Set();
   for (let i = 0; i < 6; i++) {
     const to = t + M.secondsToNextWatch(t);
     const r = M.advance(st, { from: t, to }, always(4));
-    for (const e of r.events) { if (e.type === "seat") seen.push(e.socket); if (e.type === "clearing") clearing++; }
+    for (const e of r.events) { kinds.add(e.type); if (e.type === "seat") seen.push(e.socket); }
     st = r.state; t = to;
   }
-  check(eq(seen, [0, 1, 2, 3, 4, 5]), `Watch by Watch the Daily Clock seats Sockets 0–5 (got ${seen})`);
-  check(clearing === 1 && st.daily.n === 0, "the sixth Daily die (Dawn) forces one Clearing and the clock starts again");
+  const DAWN = 26 * H;
+  check(eq(seen, [0, 1, 2, 3, 4, 5]), `Watch by Watch the Day Clock seats Sockets 0–5 (got ${seen})`);
+  check(eq([...kinds], ["seat"]) && M.isFull(st) && st.daily.n === 6 && st.daily.fullAt === DAWN, "the sixth Day die (Dawn) makes a Full Clock, and nothing is thrown");
 
-  // two days in one advance: one Clearing, the fill is the time of day after it
-  const r = M.advance(M.emptyState(11 * H, "daily"), { from: 11 * H, to: 11 * H + 2 * DAY }, always(5));
-  check(types(r.events).filter((x) => x === "clearing").length === 1, "two days on the Daily Clock: one Clearing");
-  check(r.state.daily.n === 2, "after it the Daily fill is the time of day again (Midday: two)");
+  // a Full Day Clock stays full past Dawn, until the press; then it reads the time of day again
+  let late = M.advance(st, { from: DAWN, to: DAWN + 9 * H }, always(4));
+  check(!late.events.length && M.isFull(late.state), "a Day Clock left full past Dawn stays full: Morning seats nothing on it");
+  const press = M.clearing(late.state, { now: DAWN + 9 * H }, always(3));
+  check(eq(types(press.events), ["clearing", "cleared"]) && press.roll.count === 6 && press.roll.clock === "daily", "Roll the Clearing throws the Day Clock's six");
+  check(press.state.daily.n === 2 && press.state.daily.fullAt === null && !M.isFull(press.state), "after the press the Day Clock reads the time of day again (Midday: two)");
+  check(press.state.daily.faces.slice(0, 2).every((f) => f === 3) && press.state.daily.faces.slice(2).every((f) => f == null), "the Watches it then counts are dice with faces, and none of yesterday's faces is kept");
+  check(M.facesNeeded(M.clearing, late.state, { now: DAWN + 9 * H }) === 8, "the press asks for the six thrown and the two it seats");
+  check(M.clearing(st, { now: DAWN + 60 }, always(3)).state.daily.n === 0, "pressed at Dawn the Day Clock starts again empty");
 
-  // a Clearing leaves no face of yesterday's in today's sockets
-  const late = { ...M.emptyState(1 * H, "daily"), daily: { n: 5, faces: [1, 4, 4, 4, 4, null] } };
-  const dawn = M.advance(late, { from: 1 * H, to: 7 * H }, always(3));
-  check(dawn.roll && dawn.state.daily.n === 1 && dawn.state.daily.faces.every((f) => f == null),
-    "a Daily Clearing crossed on the way to Morning keeps none of yesterday's faces");
+  // two days in one advance: the Dawn it reaches fills it, and the rest is dropped
+  let r = M.advance(M.emptyState(11 * H, "daily"), { from: 11 * H, to: 11 * H + 2 * DAY }, always(5));
+  check(eq(sockets(r.events, "seat"), [2, 3, 4, 5]) && r.events.length === 4 && M.isFull(r.state), "two days on the Day Clock: it fills at the first Dawn and waits, with no Clearing");
 
-  // never rolls while the Hourly Clock is Active
-  const h = M.advance(hourlyAt(11 * H), { from: 11 * H, to: 11 * H + 2 * DAY }, always(5));
-  check(!h.events.some((e) => e.clock === "daily"), "while the Hourly Clock is Active the Daily Clock plays no beat");
-  check(h.roll?.clock === "hourly" && types(h.events).filter((x) => x === "clearing").length === 1, "…and the one Clearing is the Hourly Clock's");
-  check(h.state.daily.n === 2, "…but the Daily Clock still fills with the time of day");
+  // never fills while the Hour Clock is Active: Dawn passing under it empties the Day Clock silently
+  const h = M.advance(hourlyAt(23 * H), { from: 23 * H, to: 23 * H + 2 * DAY }, always(5));
+  check(!h.events.some((e) => e.clock === "daily"), "while the Hour Clock is Active the Day Clock plays no beat");
+  check(h.state.daily.n === 5 && h.state.daily.fullAt === null, "…and it follows the time of day, never full");
+  const dawn = M.advance(hourlyAt(23 * H), { from: 23 * H, to: 27 * H }, always(5));
+  check(dawn.state.daily.n === 0 && dawn.state.daily.fullAt === null && !dawn.events.some((e) => e.clock === "daily"), "Dawn passing under the Hour Clock empties the Day Clock silently");
 
-  // rewinding moves the Daily fill (it is the time of day)
-  const back = M.advance(M.emptyState(15 * H, "daily"), { from: 15 * H, to: 9 * H }, always(5));
-  check(back.state.daily.n === 1 && !back.events.length, "rewinding across a Watch boundary moves the Daily fill back, with no beat");
+  // a rewind takes dice off exactly as an advance seats them, at every step size
+  const from = 5 * H + 50 * 60;   // Dawn, ten minutes before Morning
+  const steps = { stretch: STRETCH, hour: H, Watch: 4 * H, day: DAY, "set time": 13 * H + 7 * 60, "a rest": 8 * H };
+  for (const [name, step] of Object.entries(steps)) {
+    const s0 = M.emptyState(from, "daily");
+    const fwd = M.advance(s0, { from, to: from + step }, always(3));
+    const back = M.advance(fwd.state, { from: from + step, to: from }, always(3));
+    check(fwd.events.length > 0 && eq(sockets(back.events, "takeback"), sockets(fwd.events, "seat").reverse()) && back.events.length === fwd.events.length,
+      `Day Clock, ${name}: the rewind takes off the dice the advance seated, the last first`);
+    check(back.state.daily.n === s0.daily.n && back.state.daily.fullAt === null, `Day Clock, ${name}: there and back is the fill it started with`);
+  }
+  // into another day (a set time, a day's step back): that day's Watches with faces of their own, and no beat
+  const today = M.clearing(st, { now: DAWN + 9 * H }, always(3)).state;
+  r = M.advance(today, { from: DAWN + 9 * H, to: DAWN - 19 * H }, always(6));
+  check(r.state.daily.n === 1 && !r.events.length && r.state.daily.faces[0] === 6 && r.state.daily.faces.slice(1).every((f) => f == null),
+    "a rewind into another day reads that day's Watches silently, and keeps none of today's faces");
+  r = M.advance(late.state, { from: DAWN + 9 * H, to: DAWN - 30 * H }, always(6));
+  check(r.state.daily.n === 4 && r.state.daily.fullAt === null && !r.events.length && r.state.daily.faces.slice(0, 4).every((f) => f === 6), "…from a Full Day Clock too");
+  r = M.advance(M.emptyState(15 * H, "daily"), { from: 15 * H, to: 9 * H }, always(5));
+  check(r.state.daily.n === 1 && eq(sockets(r.events, "takeback"), [2, 1]), "rewinding across two Watch boundaries takes two Day dice off");
+
+  // the Dawn bug: a rewind across a Dawn that was cleared never undoes the throw, brings back dice
+  // with faces, and crossing that Dawn again fills the clock, which waits (no second Clearing by itself)
+  const cleared = M.clearing(st, { now: DAWN + H }, always(3)).state;
+  const before = M.advance(cleared, { from: DAWN + H, to: DAWN - 3 * H }, always(2));
+  check(before.state.daily.n === 5 && before.state.daily.fullAt === null && !before.events.length, "rewinding across a cleared Dawn reads yesterday's five Watches, with no beat and no roll");
+  check(before.state.daily.faces.slice(0, 5).every((f) => f === 2), "…as dice with faces, never five faceless ones");
+  const again = M.advance(before.state, { from: DAWN - 3 * H, to: DAWN + H }, always(4));
+  check(eq(types(again.events), ["seat"]) && again.events[0].heavy && M.isFull(again.state), "crossing that Dawn again fills the clock again, and it waits: nothing is thrown");
+
+  // a rewind takes the sixth die off a Full Day Clock, and only past the Dawn that seated it
+  check(M.isFull(M.advance(late.state, { from: DAWN + 9 * H, to: DAWN + H }, always(3)).state), "rewinding part of a Full Day Clock's wait leaves it full");
+  r = M.advance(late.state, { from: DAWN + 9 * H, to: DAWN - 600 }, always(3));
+  check(eq(sockets(r.events, "takeback"), [5]) && r.state.daily.n === 5 && r.state.daily.fullAt === null, "rewinding to before that Dawn takes the sixth die off");
+}
+
+/* ------------------- the Full Clock waits for the GM (ADR 0024) ------------ */
+{
+  const t0 = 10 * H;
+  const full = { ...M.emptyState(t0, "hourly"), hourly: { faces: [1, 2, 3, 4, 5, 6], start: t0 - 3600 } };
+  check(M.isFull(full) && !M.isFull(hourlyAt(t0, [1, 2, 3, 4, 5])), "a Full Clock is six dice, never five");
+  let r = M.clearing(full, { now: t0 }, seq(1, 2, 3, 4, 5, 6));
+  check(eq(types(r.events), ["clearing", "cleared"]) && r.roll.kind === "clearing" && r.roll.count === 6 && eq(r.roll.faces, [1, 2, 3, 4, 5, 6]), "the Clearing throws all six, then the clock empties");
+  check(r.state.hourly.faces.length === 0 && r.state.hourly.start === t0, "after the Clearing the Hour Clock is empty");
+  // a late press starts the new Hour Clock at the press, not when it filled: the wait costs no dice
+  const pressAt = t0 + 20 * 60 + 300;
+  r = M.clearing(full, { now: pressAt }, always(3));
+  check(r.state.hourly.start === t0 + 20 * 60 && r.state.hourly.faces.length === 0, "a late press starts the new Hour Clock at the press (snapped to its stretch)");
+  check(M.advance(r.state, { from: pressAt, to: t0 + 29 * 60 }, always(3)).events.length === 0 && eq(sockets(M.advance(r.state, { from: pressAt, to: t0 + 30 * 60 }, always(3)).events, "seat"), [0]),
+    "…so its first die comes a stretch after the press, and none for the time spent waiting");
+  // nothing rolls a clock that is not full, and any roll of a Full Clock is its Clearing
+  const five = hourlyAt(t0, [1, 2, 3, 4, 5]);
+  check(M.clearing(five, { now: t0 }, always(3)).events.length === 0 && eq(M.clearing(five, { now: t0 }, always(3)).state, five), "the Clearing of a clock that is not full is nothing");
+  for (const dangerous of [false, true]) {
+    r = M.risky(full, { dangerous, now: t0 }, always(2));
+    check(r.roll.kind === "clearing" && r.roll.call === "clearing" && eq(types(r.events), ["clearing", "cleared"]), `${dangerous ? "Dangerous" : "Risky"} on a Full Clock is its Clearing`);
+  }
+  check(M.facesNeeded(M.risky, full, { now: t0 }) === 6, "a Full Clock's roll asks for six faces");
+  // source: the press is a call of its own, Risky's key and Ctrl+K reach it, and no time change throws
+  const ctl = strip(read("scripts/features/clocks-tracker/tension/controller.mjs"));
+  const mdl = strip(read("scripts/features/clocks-tracker/tension/model.mjs"));
+  const adv = mdl.slice(mdl.indexOf("export function advance("), mdl.indexOf("export function clearing("));
+  check(adv.length > 200 && !/clearingRoll|type: "clearing"|type: "cleared"/.test(adv), "nothing in the model's advance throws a Clearing");
+  check(/async clearing\(\) \{ return this\._call\("clearing", \{\}\); \}/.test(ctl) && /action === "clearing" && !M\.isFull\(st\)\) return/.test(ctl), "Roll the Clearing is a call of its own, refused unless the clock is full");
+  check(/M\.isFull\(st\)\s*\? \[\{ key: "clearing", title: L\("GLTN\.call\.rollClearing"\)/.test(ctl), "Ctrl+K offers Roll the Clearing in Risky's and Dangerous's place on a Full Clock");
+  const onTime = ctl.slice(ctl.indexOf("async _onWorldTime("), ctl.indexOf("async _commit("));
+  check(/_timeMoved\(worldTime - delta, worldTime, locked\)/.test(onTime) && /M\.advance\(st, ctx/.test(onTime) && !/clearing/.test(onTime), "a time change reaches the model's advance and nothing else");
+  const mod = strip(read("scripts/features/clocks-tracker/module.js"));
+  check(/"tension\.risky"[\s\S]{0,200}if \(seesTruth\(\) && Tension\.running\) Tension\.risky\(\)/.test(mod), "the Risky key calls Risky, which on a Full Clock is the Clearing");
 }
 
 /* --------------------------- Risky and Dangerous ------------------------- */
@@ -194,12 +298,32 @@ const types = (events) => events.map((e) => e.type);
 
 /* ---------------------------- Take back, odds ---------------------------- */
 {
-  let tb = M.takeBack(hourlyAt(0, [3, 4]), { now: 5000 });
-  check(tb && tb.socket === 1 && tb.rewind === STRETCH && eq(tb.state.hourly.faces, [3]), "Take back on the Hourly Clock removes the last die and rewinds one stretch");
+  // Take back is "rewind one segment": it names a rewind and changes no die; the rewind does, through advance
+  const t = 10 * H;
+  const two = hourlyAt(t + 120, [3, 4]);
+  let tb = M.takeBack(two, { now: t + 120 });
+  check(tb && tb.socket === 1 && tb.rewind === STRETCH && !("state" in tb), "Take back on the Hour Clock names a rewind of one stretch and changes no die itself");
+  let r = M.advance(two, { from: t + 120, to: t + 120 - tb.rewind }, always(3));
+  check(eq(r.state.hourly.faces, [3]) && eq(sockets(r.events, "takeback"), [1]), "…and that rewind takes the last die off, as any rewind would");
   check(M.takeBack(hourlyAt(0), { now: 0 }) === null, "an empty clock has nothing to take back");
+  // a Full Clock that has waited: the take back goes over the wait too, and takes the sixth die off
+  const full = { ...M.emptyState(t + 1500, "hourly"), hourly: { faces: [1, 2, 3, 4, 5, 6], start: t - 3600 } };
+  tb = M.takeBack(full, { now: t + 1500 });
+  r = M.advance(full, { from: t + 1500, to: t + 1500 - tb.rewind }, always(3));
+  check(tb.socket === 5 && eq(sockets(r.events, "takeback"), [5]) && r.state.hourly.faces.length === 5, "Take back on a Full Clock that has waited takes the sixth die off");
   const now = 11 * H + 1800;   // Midday, two dice
-  tb = M.takeBack(M.emptyState(now, "daily"), { now });
-  check(tb && tb.state.daily.n === 1 && M.watchOf(now - tb.rewind) === 1, "Take back on the Daily Clock rewinds into the previous Watch");
+  const day = M.emptyState(now, "daily");
+  tb = M.takeBack(day, { now });
+  r = M.advance(day, { from: now, to: now - tb.rewind }, always(3));
+  check(tb && M.watchOf(now - tb.rewind) === 1 && r.state.daily.n === 1 && eq(sockets(r.events, "takeback"), [1]), "Take back on the Day Clock rewinds into the previous Watch, and the die comes off with it");
+  const fullDay = { ...M.emptyState(26 * H + 5 * H, "daily"), daily: { n: 6, faces: [1, 2, 3, 4, 5, 6], fullAt: 26 * H } };
+  tb = M.takeBack(fullDay, { now: 31 * H });
+  r = M.advance(fullDay, { from: 31 * H, to: 31 * H - tb.rewind }, always(3));
+  check(eq(sockets(r.events, "takeback"), [5]) && r.state.daily.n === 5, "Take back on a Full Day Clock goes back before its Dawn and takes the sixth die off");
+  const ctl = strip(read("scripts/features/clocks-tracker/tension/controller.mjs"));
+  const road = ctl.slice(ctl.indexOf('if (action === "takeback")'), ctl.indexOf('if (action === "severity")'));
+  check(/own\.to === worldTime && own\.delta === delta\) return;/.test(ctl) && /this\._ownRewind = \{ to: now - tb\.rewind, delta: -tb\.rewind \};/.test(road), "Take back's rewind is read once: its own updateWorldTime is passed over");
+  check(/game\.time\.advance\(-tb\.rewind\); \}[\s\S]{0,90}return this\._timeMoved\(now, game\.time\.worldTime, false\)/.test(road) && !/_commit|type: "takeback"/.test(road) && !/type: "takeback"/.test(ctl), "Take back has no path of its own: the controller only rewinds the time");
   const pct = [0, 1, 2, 3, 4, 5, 6].map(M.oddsPercent);
   check(eq(pct, ["16.7", "16.7", "30.6", "42.1", "51.8", "59.8", "66.5"]), `the odds read 16.7 … 66.5 (got ${pct})`);
   check(Math.abs(M.odds(3) - (1 - (5 / 6) ** 3)) < 1e-12, "the odds are 1 − (5/6)^n");
@@ -207,8 +331,14 @@ const types = (events) => events.map((e) => e.type);
 
 /* --------------------------- leaving the Hourly -------------------------- */
 {
-  const rows = [1, 2, 3, 4, 5].map((n) => M.leavingHourly(hourlyAt(0, Array(n).fill(4))).choice);
-  check(eq(rows, ["let", "let", "clear", "clear", "clear"]), `leaving defaults by at least half full (got ${rows})`);
+  const rows = [1, 2, 3, 4, 5, 6].map((n) => M.leavingHourly(hourlyAt(0, Array(n).fill(4))).choice);
+  check(eq(rows, ["let", "let", "clear", "clear", "clear", "clear"]), `leaving defaults by at least half full, a Full Clock included (got ${rows})`);
+  const fullDay = { ...M.emptyState(31 * H, "daily"), daily: { n: 6, faces: [1, 2, 3, 4, 5, 6], fullAt: 26 * H } };
+  const left = M.switchClock(fullDay, "hourly", { now: 31 * H }, always(2));
+  check(!left.roll && left.state.daily.fullAt === null && left.state.daily.n === 1 && left.state.hourly.start === 31 * H, "a Full Day Clock that is left is let go: it never rolls when it is not Active");
+  check(M.switchClock(M.emptyState(15 * H + 1500, "daily"), "hourly", { now: 15 * H + 1500 }).state.hourly.start === 15 * H + 1200, "the Hour Clock's start snaps down to a stretch when it becomes Active");
+  const toDay = M.switchClock(hourlyAt(15 * H, [4]), "daily", { now: 15 * H, resolution: "let" }, always(5));
+  check(toDay.state.daily.n === 3 && toDay.state.daily.faces.slice(0, 3).every((f) => f === 5), "the Day Clock that becomes Active shows its Watches as dice with faces");
   check(M.leavingHourly(hourlyAt(0)) === null && M.leavingHourly(M.emptyState(0, "daily")) === null, "nothing to decide with an empty or inactive Hourly Clock");
   let r = M.switchClock(hourlyAt(0, [4, 4, 4]), "daily", { now: 15 * H }, always(2));
   check(r.roll?.kind === "clearing" && r.roll.count === 6 && r.state.active === "daily", "Clear now throws the Clearing (the clock rounded up to full)");
@@ -229,11 +359,22 @@ const types = (events) => events.map((e) => e.type);
   const r = M.advance(start, { from: t0, to: t0 + 5 * STRETCH }, always(4));
   let drawn = start, peak = 0;
   for (const e of r.events) { drawn = M.applyEvent(drawn, e); peak = Math.max(peak, M.seated(drawn)); }
-  check(peak === 6, "while the sixth die's Clearing plays the drawn clock is full");
+  check(peak === 6, "the sixth die draws the clock full");
   check(M.seated(drawn) === M.seated(r.state) && drawn.active === r.state.active, "the beats replayed on the drawn state land on the truth");
+  const press = M.clearing(r.state, { now: t0 + 5 * STRETCH }, always(2));
+  for (const e of press.events) drawn = M.applyEvent(drawn, e);
+  check(M.seated(drawn) === 0 && M.seated(press.state) === 0, "the Clearing's beats empty the drawn clock, as the truth is");
+  const back = M.advance(hourlyAt(t0, [1, 2, 3, 4]), { from: t0, to: t0 - 2 * STRETCH }, always(4));
+  let d2 = hourlyAt(t0, [1, 2, 3, 4]);
+  for (const e of back.events) d2 = M.applyEvent(d2, e);
+  check(eq(d2.hourly.faces, [1, 2]) && eq(back.state.hourly.faces, [1, 2]), "a rewind's beats take the drawn dice off by Socket");
+  const kept = M.normalizeState({ active: "daily", daily: { n: 3, fullAt: 26 * H, faces: [1, 2, 3, 4, 5, 6] } }, 30 * H);
+  check(kept.daily.n === 6 && kept.daily.fullAt === 26 * H && M.isFull(kept) && M.cloneState(kept).daily.fullAt === 26 * H, "a stored Full Day Clock is read back full, by the Dawn that filled it");
+  check(M.normalizeState({ active: "daily", daily: { n: 6 } }, 0).daily.n === 5 && M.normalizeState({ hourly: { faces: [1, 2, 3, 4, 5, 6] }, active: "hourly" }, 0).hourly.faces.length === 6,
+    "a Day Clock is full only by its Dawn; an Hour Clock by its six dice");
   // normalizer
   const n = M.normalizeState({ active: "nope", hourly: { faces: [9, 1, "x", 3, 4, 5, 6] }, daily: { n: 99 } }, 0);
-  check(n.active === "daily" && n.hourly.faces.length === 5 && n.hourly.faces[0] === null && n.daily.n === 5, "the normalizer repairs a broken state");
+  check(n.active === "daily" && n.hourly.faces.length === 6 && n.hourly.faces[0] === null && n.daily.n === 5, "the normalizer repairs a broken state");
   check(eq(M.normalizeState(null, 15 * H), M.emptyState(15 * H)), "no stored state reads as a fresh clock");
   check(M.normalizeRoll({ kind: "risky", sealed: true, faces: [1] }).faces === null, "a sealed roll carries no faces");
   const sealed = M.sealRoll(M.makeRoll({ kind: "risky", call: "risky", clock: "hourly", faces: [1, 1] }));
@@ -255,6 +396,13 @@ const types = (events) => events.map((e) => e.type);
   check(player.marks.length === 1 && player.marks[0].seg === 4 && player.marks[0].kind === "deadline", "an Hourly-scale deadline marks the Hourly face");
   const dmarks = M.marksFor({ clock: "daily", now, events: [{ name: "Lantern Festival", watch: "dusk" }, { name: "No time" }], watchKeys: ["dawn", "morning", "midday", "afternoon", "dusk", "midnight"] });
   check(dmarks.length === 1 && dmarks[0].seg === 4, "today's events mark the Watch they fall in on the Daily face (none without a Watch)");
+  // a Full Clock: every viewer sees it full; only the truth is offered its Clearing
+  const fullSt = { ...M.emptyState(now, "hourly"), hourly: { faces: [1, 2, 3, 4, 5, 6], start: now - 3700 } };
+  const fullGm = M.viewFor({ state: fullSt, now, truth: true }), fullPl = M.viewFor({ state: fullSt, now, truth: false });
+  check(fullGm.full && fullGm.n === 6 && fullGm.gm.canClear && fullGm.gm.canTimePass && fullGm.gm.canTakeBack, "the GM's view of a Full Clock offers its Clearing, and Time Passes and Take back stay live");
+  check(fullPl.full && fullPl.gm === null && !/canClear/.test(JSON.stringify(fullPl)), "a player's view of a Full Clock is the full clock and nothing else");
+  check(!M.viewFor({ state: fullSt, now, truth: true, locked: true }).gm.canClear && !gm.full && !gm.gm.canClear, "no Clearing is offered under a combat's lock, or on a clock that is not full");
+  check(M.viewWithSeated(fullGm, 5).full === false && M.viewWithSeated(fullGm, 5).gm.canClear === false && M.viewWithSeated(gm, 6).full === true, "the sixth die still in the air is not a Full Clock yet");
   const locked = M.viewFor({ state: st, now, truth: true, locked: true });
   check(locked.locked && !locked.gm.canRoll && !locked.gm.canTimePass && !locked.gm.canTakeBack, "a locked clock offers the GM no call");
   const pv = D.dialSvg(player, { lights: ["twilight", "daylight", "daylight", "daylight", "twilight", "darkness"] });
@@ -309,7 +457,7 @@ const types = (events) => events.map((e) => e.type);
   const askBody = body.slice(ask, guard);
   check(/meta\?\.attested/.test(askBody) && /p\.roller !== by/.test(askBody) && /p\.mode !== "player"/.test(askBody) && /isActiveGM\(\)/.test(askBody),
     "a player's Severity request is honoured only from the server-attested player the GM asked, by the active GM");
-  check(/rollFaces\(2\)/.test(ctl) && /_severity\(p, by\)/.test(ctl), "the Severity's 2d6 is a Foundry Roll on the active GM's client");
+  check(/rollFaces\(2\)/.test(ctl) && /async _severity\(p, by, secret = false\)/.test(ctl), "the Severity's 2d6 is a Foundry Roll on the active GM's client");
   check(/events\.filter\(\(e\) => e\.type !== "severity"\)/.test(ctl), "a sealed viewer's batch carries no Severity (it does not know a Complication came)");
   check(/const mode = secret \? "auto" : Store\.severityMode\(\)/.test(ctl), "under the secret roll the Severity is always thrown at once");
   check(/onSocket\(TENSION_SOCKET,\s*\(payload,\s*_claimed,\s*meta\)\s*=>\s*this\._onSocket\(payload,\s*meta\)\)/.test(ctl), "the socket handler is handed the server's attestation");
@@ -608,7 +756,9 @@ const types = (events) => events.map((e) => e.type);
 /* ------------------------- sounds: local, and silent at 0 ------------------ */
 {
   const names = Object.keys(C.TN_SOUNDS);
-  check(eq(names, ["seat", "seatHeavy", "fill", "throw", "roll", "one", "safe", "omen"]), "the eight sounds are the eight beats (" + names + ")");
+  check(eq(names, ["seat", "seatHeavy", "fill", "throw", "roll", "one", "safe"]), "the seven sounds are the seven beats (" + names + ")");
+  check(!fs.existsSync(new URL("assets/tension-clock/sounds/omen.ogg", ROOT)) && !/omen/i.test(JSON.stringify(C.TN_SOUNDS)), "the Severity's gong is gone: it lands with the ordinary sounds");
+  check(C.severitySound("trivial") === "safe" && C.SEVERITIES.slice(1).every((s) => C.severitySound(s) === "one"), "a Severity lands as a roll does: safe for a Trivial one, the 1's sound for anything worse");
   for (const n of names) check(fs.existsSync(new URL("assets/tension-clock/sounds/" + C.TN_SOUNDS[n].file, ROOT)), "assets/tension-clock/sounds/" + C.TN_SOUNDS[n].file + " is missing");
   check(C.TN_SOUNDS.fill.peak > 0.5 && names.filter((n) => n !== "fill").every((n) => C.TN_SOUNDS[n].peak === 0), "only the fill swells before its hit");
   check(C.TN_SETTINGS.volume === "tension.volume", "the volume is tension.volume");
@@ -661,18 +811,19 @@ const types = (events) => events.map((e) => e.type);
       setSeated: (v) => { calls.push(["setSeated", [...v]]); vals = [...v]; },
       setLook: (l) => calls.push(["setLook", l]),
       seat: (k, v, o) => move("seat", k, v, o), unseat: (k) => move("unseat", k),
-      risky: (f) => move("risky", [...f]), single: (f) => move("single", f), clearing: (f) => move("clearing", [...f]),
+      risky: (f) => move("risky", [...f]), single: (f) => move("single", f), clearing: (f) => move("clearing", [...f]), severity: (f, o) => move("severity", [...f], o),
       values: () => [...vals], band: () => ({ top: 400, height: 300, centreY: 550 }),
       destroy: () => calls.push(["destroy"])
     };
     const emit = (e, p) => { for (const f of [...(listeners.get(e) ?? [])]) f(p); };
     const fx = { hold: null, hit: -1, strike: false, flash: false, full: false, drained: false };
-    const state = { view: null, off: false, playing: false, shown: [], repaints: 0 };
+    const state = { view: null, off: false, playing: false, shown: [], repaints: 0, sevShown: [], sevFallback: [], overlayCalls: 0 };
     const port = {
       dial: () => ({ getBoundingClientRect: () => ({ left: 300, top: 4, width: 196 }) }),
       geo: () => D.GEO, motion: () => 1, view: () => state.view, off: () => state.off, playing: () => state.playing,
-      overlay: () => null, fxNow: () => fx, fx: (patch) => Object.assign(fx, patch), recoil() {}, repaint() { state.repaints++; },
-      call: () => ({}), clearingCall: () => ({}), miniAt: () => ({ x: 0, y: 0, scale: 1 }), showCall: (p) => state.shown.push(p)
+      overlay: () => { state.overlayCalls++; return null; }, fxNow: () => fx, fx: (patch) => Object.assign(fx, patch), recoil() {}, repaint() { state.repaints++; },
+      call: () => ({}), clearingCall: () => ({}), miniAt: () => ({ x: 0, y: 0, scale: 1 }), showCall: (p) => state.shown.push(p),
+      severityShow: (p) => state.sevShown.push(p), showSeverity: async (p) => { state.sevFallback.push(p); }
     };
     const host = new TensionDiceHost(port, { load: async () => ({ createTensionDice: () => stage }), host: {} });
     return { host, stage, emit, calls, moves, fx, state };
@@ -796,6 +947,33 @@ const types = (events) => events.map((e) => e.type);
     r.moves.at(-1).done({ action: "unseat", index: 2 }); await b4;
     check(r.fx.hold === null, "and then the dial follows the state again");
 
+    // a Complication's Severity: two small dice on the hub, heard as a small roll, answered under the HUD.
+    // Nothing of it reaches the Clearing's band, and no gong.
+    for (const [severity, want] of [["major", "one.ogg"], ["trivial", "safe.ogg"]]) {
+      plays.length = 0; r.state.sevShown.length = 0;
+      const sev = { id: "s", call: "risky", clock: "hourly", faces: [5, 6], severity, hostility: "normal" };
+      const sb = r.host.renderer.severity(sev);
+      check(eq(named(r.calls, "severity").at(-1).slice(0, 2), ["severity", [5, 6]]), "a Severity hands the dice its 2d6");
+      const band0 = r.state.overlayCalls;
+      r.emit(DC.EVENTS.PLAN, { action: DC.ACTIONS.SEVERITY, id: 9, schedule: { contact: 20, settled: 40, exit: 1700, done: 2000 } });
+      check(eq(plays.map((x) => x.file), ["roll.ogg"]) && r.state.overlayCalls === band0, "a Severity's pair is heard thrown, and brings no band or veil in");
+      check(!r.fx.full && !r.fx.flash && r.fx.hold === null, "…nor touches the dial's staging");
+      await sleep(45);
+      r.emit(DC.EVENTS.SETTLED, { action: DC.ACTIONS.SEVERITY, faces: [5, 6], ones: [], points: [] });
+      check(r.state.sevShown.length === 1 && r.state.sevShown[0] === sev && eq(plays.map((x) => x.file), ["roll.ogg", want]), `a ${severity} Severity is answered under the HUD and lands with ${want}`);
+      r.moves.at(-1).settled({ action: "severity", faces: [5, 6] }); await sb;
+      r.emit(DC.EVENTS.EXIT, { action: DC.ACTIONS.SEVERITY });
+      check(r.state.sevShown.length === 1 && r.state.overlayCalls === band0, "its dice leaving take nothing away: the answer stays for its reading time");
+      r.moves.at(-1).done({ action: "severity" }); r.emit(DC.EVENTS.DONE, { action: DC.ACTIONS.SEVERITY });
+      await tick();
+    }
+    // dice that cannot roll it still get it called, in the HUD's own time
+    const sb2 = r.host.renderer.severity({ faces: [2, 2], severity: "minor" });
+    r.moves.at(-1).settled({ action: "severity", skipped: true }); await sb2;
+    check(r.state.sevFallback.length === 1, "a Severity the dice could not roll is still thrown, by the HUD's 2D dice");
+    r.moves.at(-1).done({ action: "severity", skipped: true });
+    await tick();
+
     // a clock hidden from this viewer plays nothing
     const before = r.calls.length;
     r.state.off = true; plays.length = 0;
@@ -861,9 +1039,93 @@ const types = (events) => events.map((e) => e.type);
   check(clockBeat && /\{ p\.swap\(\); return; \}/.test(clockBeat) && /p\.swap\(\);\s*const now/.test(clockBeat), "the HUD's face change swaps on every road (closed, hidden, or played)");
   check(!/sound\(/.test(clockBeat), "the face change is silent: nothing got worse");
   // Dismiss is the GM's: it rides the attested-GM intent path, never severityAsk's player exception.
-  check(/\["risky", "takeback", "switch", "severity", "ask", "dismiss"\]\.includes\(action\)/.test(ctlRaw) && /if \(!M\.attestedGM\(meta, game\.users\)\) return;[\s\S]*"dismiss"\]\.includes/.test(ctlRaw),
+  check(/\["risky", "clearing", "takeback", "switch", "severity", "ask", "dismiss"\]\.includes\(action\)/.test(ctlRaw) && /if \(!M\.attestedGM\(meta, game\.users\)\) return;[\s\S]*"dismiss"\]\.includes/.test(ctlRaw),
     "dismissing a waiting Complication is honoured from an attested GM only");
-  check(css.includes(".gltn-band.is-severity.sev-trivial") && /sev-trivial[^{]*\{[^}]*line-strong/.test(css), "a Trivial Severity withdraws the band's red");
+  // The Severity is small: no band, no veil, no gong. Its answer is the small call-out, in its tone.
+  check(!/severityIn|severityResult|sevGrow|is-severity"\)/.test(ovSrc) && !/gltn-band\.is-severity/.test(css), "the Severity takes no band and no veil: nothing of it is staged on the Clearing's layer");
+  check(/\.gltn-callout\.is-mini\.is-severity \.gltn-callout-more \{/.test(css) && /\.is-mini:not\(\.is-severity\) :is\(\.gltn-callout-dice, \.gltn-callout-more\) \{ display: none; \}/.test(css),
+    "the Severity's small call-out shows its 2d6 and the table's answer; a verdict's shows neither");
+  for (const s of C.SEVERITIES.slice(1)) check(css.includes(`.gltn-callout.is-severity.sev-${s}`), `the call-out has no tone for a ${s} Severity`);
+  check(/severityLinger: 45000/.test(read("scripts/features/clocks-tracker/tension/const.mjs")) && /hold: TN_TIMING\.severityLinger \}/.test(hudSrc), "the Severity's answer stays under the HUD for 45 s");
+  const sevShow = /_severityShow\(sev\) \{([\s\S]*?)\n  \}/.exec(hudSrc)?.[1] ?? "";
+  check(sevShow && !/await/.test(sevShow), "the 45 s is not awaited: the next beat is not kept waiting for it");
+  const diceIdx = strip(read("scripts/features/clocks-tracker/tension/dice/index.mjs"));
+  const sevMove = diceIdx.slice(diceIdx.indexOf("function severity("), diceIdx.indexOf("function destroy("));
+  check(/makeHubPair\(/.test(sevMove) && !/bandOf|EVENTS\.LIFT|EVENTS\.THROW|fitShadow\("screen"\)|setUnderRed/.test(sevMove), "the 3D Severity pair is rolled on the hub: no band, no lift, no throw across the screen");
+}
+
+/* ------------- the GM's row: the Clearing, the Hostility switch, the secret eye ------------- */
+// Hidden from players and the stream login alike: every one of them is drawn and honoured for
+// seesTruth() only, never isGM (the stream login holds GM rights and is watched by the players).
+{
+  const tpl = read("templates/clocks-tracker/hud.hbs");
+  // the template as Handlebars would draw it for a viewer (its only logic is {{#if}} / {{else}})
+  const render = (src, ctx) => {
+    let out = src.replace(/\{\{!--[\s\S]*?--\}\}/g, ""), prev;
+    const inner = /\{\{#if (\w+)\}\}((?:(?!\{\{#if )[\s\S])*?)\{\{\/if\}\}/;
+    do { prev = out; out = out.replace(inner, (_, k, body) => { const [yes, no = ""] = body.split("{{else}}"); return ctx[k] ? yes : no; }); } while (out !== prev);
+    return out;
+  };
+  const gmHtml = render(tpl, { truth: true, tension: true }), playerHtml = render(tpl, { truth: false, tension: true }), offHtml = render(tpl, { truth: true, tension: false });
+  check(!/\{\{[#/]if|\{\{else/.test(gmHtml + playerHtml), "the check reads every block of the HUD's template");
+  const gmOnly = ['data-action="rollClearing"', "data-hostility", 'data-action="setHostility"', "data-secretbtn", 'data-action="toggleSecret"', 'data-action="setClock"', 'data-action="takeBack"', "data-menu"];
+  for (const mark of gmOnly) {
+    check(gmHtml.includes(mark), `the GM's HUD has no ${mark}`);
+    check(!playerHtml.includes(mark), `a viewer without the truth (a player, the stream login) is drawn ${mark}`);
+  }
+  for (const mark of gmOnly.slice(0, 5)) check(!offHtml.includes(mark), `${mark} is drawn with the Tension Clock switched off`);
+  check((gmHtml.match(/data-hostility-set="(low|normal|high)"/g) ?? []).length === 3 && C.HOSTILITIES.every((h) => gmHtml.includes(`data-hostility-set="${h}"`)), "the Hostility switch has its three choices, by the stored keys");
+  check(/data-action="rollClearing" data-tnclear hidden/.test(gmHtml) && (gmHtml.match(/data-tnroll/g) ?? []).length === 2, "Roll the Clearing waits hidden beside Risky and Dangerous, which it replaces");
+  check(/\{\{localize 'GLTN\.toggle\.hourly'\}\}[\s\S]{0,160}\{\{localize 'GLTN\.toggle\.daily'\}\}/.test(tpl), "the toggle reads Hour / Day");
+
+  const hud = strip(read("scripts/features/clocks-tracker/apps/hud.js"));
+  for (const fn of ["_onRollClearing", "_onSetHostility", "_onToggleSecret"]) {
+    const body = new RegExp(`async ${fn}\\([^)]*\\) \\{([^\\n]*)\\}`).exec(hud)?.[1] ?? "";
+    check(/^\s*if \(seesTruth\(\)\) await Tension\./.test(body) && !/isGM/.test(body), `${fn} acts for the truth only (seesTruth, never isGM)`);
+    check(new RegExp(`: GlctHud\\.prototype\\.${fn}\\b`).test(hud), `${fn} is not wired to its data-action`);
+  }
+  check(/_paintControls\(view, truth\) \{\s*const root = this\.element;\s*if \(!truth\) return;/.test(hud), "the GM's controls are painted for the truth only");
+  check(/b\.hidden = full/.test(hud) && /clear\.hidden = !full; clear\.disabled = !gm\?\.canClear \|\| busy/.test(hud), "on a Full Clock Risky and Dangerous give way to Roll the Clearing");
+  check(!/data-tncall\]"\)\.forEach\(\(b\) => \{ b\.disabled = [^}]*full/.test(hud), "Time Passes stays live on a Full Clock");
+  check(/host\.hidden = !sw/.test(hud) && /eye\.hidden = !sw/.test(hud) && /classList\.toggle\("is-world", !!sw && !sw\.own\)/.test(hud), "the switches are hidden with no truth to show, and a scene with no Hostility of its own is marked as showing the world's");
+
+  const ctl = strip(read("scripts/features/clocks-tracker/tension/controller.mjs"));
+  const body = (name) => new RegExp(`\\n  (?:async )?${name}\\([^)]*\\) \\{([\\s\\S]*?)\\n  \\},`).exec(ctl)?.[1] ?? "";
+  check(/^\s*if \(!this\.running \|\| !seesTruth\(\)\) return null;/.test(body("gmSwitches")), "what the switches show is handed to the truth only");
+  check(/Store\.hostilityFor\(scene\)/.test(body("gmSwitches")) && /own: Store\.sceneHostility\(scene\) != null/.test(body("gmSwitches")), "the switch shows the scene's Hostility, else the world's, and says which");
+  check(/^\s*if \(!seesTruth\(\)\) return;/.test(body("toggleSecret")) && /Store\.setSecretRoll\(!Store\.secretRoll\(\)\)/.test(body("toggleSecret")), "the eye flips tension.secretRoll, for the truth only");
+  check(/^\s*if \(!seesTruth\(\) \|\| !canvas\?\.scene\) return;/.test(body("setHostility")) && /Store\.setSceneHostility\(canvas\.scene, hostility\)/.test(body("setHostility")), "the switch writes the viewed scene's Hostility, for the truth only");
+  const store = strip(read("scripts/features/clocks-tracker/tension/store.mjs"));
+  check(/export async function setSceneHostility\(scene, hostility\) \{[\s\S]{0,200}setFlag\(SUITE_ID, TN_FLAGS\.hostility, hostility\)/.test(store) && C.TN_FLAGS.hostility === "tension.hostility",
+    "…the same tension.hostility scene flag that Complications on this scene writes");
+  check(/setSceneHostility\(scene, result\.hostility \|\| null\)/.test(read("scripts/features/clocks-tracker/apps/tension-tables.js")), "Complications on this scene still writes that flag");
+  check(/export async function setSecretRoll\(on\) \{[\s\S]{0,160}game\.settings\.set\(SUITE_ID, TN_SETTINGS\.secretRoll, !!on\)/.test(store) && C.TN_SETTINGS.secretRoll === "tension.secretRoll", "the eye's write is the world setting tension.secretRoll");
+
+  // The secret roll is the NEXT roll's: read once when a roll is committed, and carried to that roll's
+  // Severity. A Complication already waiting was made open (only an open one waits) and stays open.
+  check(/async _commit\(next, events, \{ secret = Store\.secretRoll\(\) \} = \{\}\)/.test(ctl) && (ctl.match(/Store\.secretRoll\(\)/g) ?? []).length === 3,
+    "the secret roll is read where a roll is committed (and by the eye and its readout), nowhere else");
+  check(/this\._complicate\(brought, canvas\?\.scene\?\.id \?\? "", secret\)/.test(ctl) && /if \(mode === "auto"\) return this\._severity\(p, game\.user\.id, secret\)/.test(ctl) && /return this\._commit\(next, events, \{ secret \}\)/.test(ctl),
+    "a Severity is thrown in the mode of the roll that brought it, never the setting as it stands when it lands");
+  check(/if \(st\.pending\) await this\._severity\(st\.pending, game\.user\.id, false\)/.test(ctl) && /return this\._severity\(p, args\.by \?\? game\.user\.id, false\)/.test(ctl)
+    && (ctl.match(/\{ type: "pending", pending: [^}]*\}\], \{ secret: false \}\)/g) ?? []).length === 3,
+    "a Complication already waiting keeps the open mode it was made with, whatever the eye says since");
+  check(/TN_SETTINGS\.secretRoll\}` \|\| setting\?\.key === `\$\{SUITE_ID\}\.\$\{TN_SETTINGS\.hostility\}`\)\) return this\._emit\(\)/.test(ctl), "the row redraws when the secret roll or the world's Hostility changes");
+
+  // every reader-facing name is Hour Clock / Day Clock; the stored keys keep their first names
+  const lang = JSON.parse(read("lang/tension-clock.en.json"));
+  check(lang["GLTN.clock.hourly"] === "Hour Clock" && lang["GLTN.clock.daily"] === "Day Clock" && lang["GLTN.toggle.hourly"] === "Hour" && lang["GLTN.toggle.daily"] === "Day", "the clocks are named Hour Clock and Day Clock, and the toggle Hour / Day");
+  for (const [k, v] of Object.entries(lang)) check(!/Hourly|Daily Clock|Delve/.test(v), `${k} still says "${/Hourly|Daily Clock|Delve/.exec(v)?.[0]}"`);
+  check(eq([...C.CLOCKS], ["hourly", "daily"]) && C.TN_SETTINGS.state === "tension.state" && C.TN_FLAGS.clock === "tension.clock", "the stored keys stay hourly / daily, so worlds and outside renderers do not break");
+  const newKeys = ["GLTN.call.rollClearing", "GLTN.call.rollClearingHint", "GLTN.hud.hostilityHint", "GLTN.hud.hostilityWorld", "GLTN.hud.secretOn", "GLTN.hud.secretOff",
+    ...C.HOSTILITIES.map((h) => `GLTN.hostilityShort.${h}`)];
+  for (const k of newKeys) check(typeof lang[k] === "string" && lang[k].length > 0, `lang/tension-clock.en.json has no ${k}`);
+  check(lang["GLTN.hostilityShort.low"] === "Not so hostile" && lang["GLTN.hostilityShort.normal"] === "Normal" && lang["GLTN.hostilityShort.high"] === "Highly hostile", "the switch names the glossary's three Hostilities");
+  const doc = read("docs/TENSION_CLOCK.md");
+  check(!/Hourly Clock|Daily Clock|Delve \/ Day/.test(doc) && /Hour Clock/.test(doc) && /Day Clock/.test(doc) && /Roll the Clearing/.test(doc), "docs/TENSION_CLOCK.md speaks of the Hour Clock, the Day Clock and Roll the Clearing");
+  const hcss = strip(read("styles/clocks-tracker-hud.css"));
+  for (const c of [".tnb.is-clearing", ".tnhost", ".tnhost.is-world", ".tnsecret.on", ".under-r2"]) check(hcss.includes(`#glct-hud ${c}`), `the HUD's stylesheet has no rule for ${c}`);
+  check(/#glct-hud \.under \[hidden\] \{ display: none; \}/.test(hcss), "a hidden control on the GM's row is not drawn (the row's own display would show it)");
 }
 
 if (problems.length) {

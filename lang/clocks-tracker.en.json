@@ -133,7 +133,7 @@
   "GLCT.events.endDay": "End day",
   "GLCT.events.watch": "Watch",
   "GLCT.events.watchAny": "All day",
-  "GLCT.events.watchHint": "The Watch the event falls in marks that segment of the Tension Clock's Daily face",
+  "GLCT.events.watchHint": "The Watch the event falls in marks that segment of the Day Clock's face",
   "GLCT.events.visibleToPlayers": "Visible to players",
   "GLCT.events.pinned": "Always show on HUD",
   "GLCT.events.notePublic": "Public note",

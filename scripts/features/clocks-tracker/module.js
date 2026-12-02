@@ -19,7 +19,7 @@ import { WeatherEngine } from "./weather/engine.js";
 import { WeatherStore } from "./weather/weather-store.js";
 import { migrateToWatches } from "./watch-migration.js";
 import { convertDelveResources } from "./trackers/delve-conversion.js";
-import { Tension } from "./tension/controller.mjs";
+import { Tension, seesTruth } from "./tension/controller.mjs";
 import { registerTensionSettings } from "./tension/settings.mjs";
 import { registerTensionRenderer } from "./tension/renderer.mjs";
 import { TENSION_HOOKS } from "./tension/const.mjs";
@@ -308,7 +308,7 @@ function registerKeybindings() {
   game.keybindings.register(MODULE_ID, "tension.risky", {
     name: "GLTN.keys.risky",
     editable: [{ key: "KeyR", modifiers: ["Alt", "Shift"] }],
-    onDown: () => { if (game.user.isGM && Tension.running) Tension.risky(); return true; },
+    onDown: () => { if (seesTruth() && Tension.running) Tension.risky(); return true; },
     restricted: true
   });
 

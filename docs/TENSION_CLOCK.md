@@ -7,15 +7,20 @@ his Tension Pool ([Definitive, Final Guide](https://theangrygm.com/definitive-te
 2021). The HUD *is* the clock: its six segments are the Active Clock's six parts, each
 with a Socket where a Tension Die seats. The dice are 3D and meant to be felt; the HUD is
 crisp Ink and Signal. Vocabulary: `GLOSSARY.md`, "Tension Clock". Decisions:
-ADR 0015 (the dice throw themselves), 0016 (six Watches), 0017 (Delving removed).
+ADR 0015 (the dice throw themselves), 0016 (six Watches), 0017 (Delving removed), 0024 (a
+Full Clock waits for the GM), 0025 (the clocks are read from the time).
 
 Status: built (2026-11-29). The engine and the HUD (#204), the 3D Tension Dice (#205) and
 the sounds (#206) ship as one feature, proven in a live Foundry v14 session with a GM and a
-player side by side. Research: `docs/research/tension-mechanics.md`.
+player side by side. Reworked 2026-12-02 (ADRs 0024 and 0025): the clocks are the Hour Clock
+and the Day Clock, both are read from the time, a Full Clock waits for *Roll the Clearing*, a
+Severity is thrown small at the HUD, and the GM's row carries the Hostility switch and the
+secret-roll eye. The stored keys stay `hourly` and `daily`. Research:
+`docs/research/tension-mechanics.md`.
 
 ## The day
 
-Six Watches of four hours, each centred on its sun position (ADR 0016). The Daily face
+Six Watches of four hours, each centred on its sun position (ADR 0016). The Day Clock's face
 has noon at the top and time runs clockwise.
 
 | Watch | Hours | Light |
@@ -34,39 +39,53 @@ from Angry's names; old custom shift names are dropped with a one-time notice to
 
 ## The clocks
 
-| Clock | One segment | Full clock | Starts |
+| Clock | One segment | Full Clock | Starts |
 | --- | --- | --- | --- |
-| Hourly | one stretch (10 min) | one hour | empty, when it becomes Active |
-| Daily | one Watch (4 h) | one day | at Dawn |
+| Hour Clock | one stretch (10 min) | one hour | empty, at the stretch it becomes Active in |
+| Day Clock | one Watch (4 h) | one day | at Dawn |
 
-- Only one clock is Active. The GM switches with the HUD's *Delve / Day* toggle; each
-  scene can set a default, so opening a dungeon scene starts the Hourly Clock.
-- Leaving an Hourly Clock with dice seated offers *Clear now* / *Let it go* (Angry's
-  rounding), defaulting by whether it is at least half full.
-- The Daily Clock's seated dice are the Watches passed since Dawn. While the Hourly
-  Clock is Active the Daily Clock fills with the time of day but never rolls, so one
-  delve is not punished twice for the same hours.
+- Only one clock is Active. The GM switches with the HUD's *Hour / Day* toggle; each
+  scene can set a default, so opening a dungeon scene starts the Hour Clock.
+- **Both clocks are read from the time** (ADR 0025). The Hour Clock counts the stretches
+  since its own start, up to six; the start snaps down to a stretch, so its segments fall
+  on :00, :10, :20. The Day Clock counts the Watches since Dawn. An advance seats dice and
+  a rewind takes them off, by the same rule, whatever moved the time.
+- The Hour Clock's start is set when it becomes Active, after its Clearing (at the press),
+  and when a rewind passes it (the clock is then empty and starts at the new time).
+- Leaving an Hour Clock with dice seated offers *Clear now* / *Let it go* (Angry's
+  rounding), defaulting by whether it is at least half full. A Full Hour Clock asks too.
+- While the Hour Clock is Active the Day Clock follows the time of day but never fills and
+  never rolls, so one delve is not punished twice for the same hours. Dawn passing then
+  empties it silently.
 - Today's calendar events and a mission deadline mark the Watch they fall in on the
-  Daily face; an Hourly-scale deadline marks the Hourly face.
+  Day Clock's face; an hour-scale deadline marks the Hour Clock's face.
 
 ## The rules
 
 | The GM calls | What happens |
 | --- | --- |
-| **Time Passes** | Advances the in-game time one segment of the Active Clock; a die seats. The sixth starts a Clearing. |
+| **Time Passes** | Advances the in-game time one segment of the Active Clock; a die seats. The sixth makes a Full Clock. |
 | **Risky** | The seated dice are rolled and put back. With an empty clock one die is rolled and not kept. |
 | **Dangerous** | As Risky; a Complication it brings takes the next Severity band up. |
-| **Clearing** | Forced by the sixth die: all six are lifted out, thrown on every screen, and the clock starts again empty. Never skipped. |
+| **Roll the Clearing** | On a Full Clock only: all six are lifted out, thrown on every screen, and the clock starts again. |
 
-- **Time is the only truth.** Time Passes *is* a time advance, and every other advance
-  (the step buttons, set time, a rest from another module) seats dice: one per stretch
-  on the Hourly Clock, one per Watch boundary on the Daily Clock. However large, one
-  advance causes at most one Clearing; dice beyond it are dropped.
+- **Time is the only truth.** Time Passes *is* a time advance, and every other change of
+  the time (the step buttons, set time, a rest from another module) moves the dice: one
+  per stretch on the Hour Clock, one per Watch boundary on the Day Clock, on in an advance
+  and off in a rewind. No change of the time throws anything.
+- **A Full Clock waits for the GM** (ADR 0024). The sixth die seats heavy, the clock burns
+  full, and nothing is thrown until the GM presses *Roll the Clearing*. While it is full,
+  time still passes and seats nothing; Risky and Dangerous give way to the Clearing (the
+  Risky keybinding and Ctrl+K call it too); *Take back last die* takes the sixth die off.
+  A late press starts the new Hour Clock at the press, so the wait costs no dice. A Day
+  Clock left full past Dawn stays full until the press, then reads the time of day again.
+- **A rewind never undoes a throw.** Rewinding across a Clearing leaves it rolled; crossing
+  that boundary again fills the clock again, and it waits again.
 - Any 1 is a **Complication**, approaching: it lands when the GM chooses and never
   changes the result of the action that caused the roll. However many 1s came up, one
   throw brings one Complication.
 - Its **Severity** is a roll of its own: 2d6 on Angry's Basic Adventure Complication
-  Table, read on the region's hostility, giving Trivial (a non-encounter), Minor (very
+  Table, read on the scene's Hostility, giving Trivial (a non-encounter), Minor (very
   easy), Moderate (easy) or Severe (average). A Dangerous action uses the nearest
   Complication of the next band up, never past Severe.
 
@@ -77,8 +96,8 @@ from Angry's names; old custom shift names are dropped with a one-time notice to
   | Highly hostile | Sev | Sev | Mod | Mod | Min | Min | Triv | Min | Min | Mod | Mod | Sev | Sev |
 
   The two end rows are for a modified roll; a plain 2d6 never reaches them.
-- Dice leave only by being rolled, except the GM's *Take back last die*, a correction
-  that also rewinds the time it added.
+- *Take back last die* is "rewind one segment": it rewinds the time, and the die comes off
+  as that rewind arrives. It has no path of its own.
 - While a combat is running on the viewed scene (started, not prepared) the clock dims
   and locks and keeps its dice.
 - The odds of a Complication on a Risky roll now (16.7% at one die to 66.5% at six) are
@@ -95,17 +114,17 @@ from Angry's names; old custom shift names are dropped with a one-time notice to
 - **Rolls are open by default**: every screen sees the dice thrown and the 1s light.
   A world setting gives Angry's secret roll: the throw is seen, the faces only by the
   GM.
+- **A Full Clock** is the same on every screen: the full, burning clock. Players and the
+  stream login get no call-out for it and no sign that a Clearing is waiting.
 - **Complications**: every screen calls *Complication* and lights the 1s, then the
-  Severity is thrown on the Clearing's band: two dice, the Severity slammed in large in its
-  band's tone, what it brings, the 2d6, and the answer of the RollTable linked for that
-  Severity (one per Severity, world defaults, overridable per scene; with none linked the
-  GM narrates). On an open roll every screen sees all of it, the stream login included.
-  The tone climbs with how bad it is, quietest first: Trivial steel, Minor paper,
-  Moderate ember, Severe red. A Trivial Severity takes the band's red edges away, and the
-  Severity's dice are never lit: a 1 on a Severity die is a low total, not a hazard. The
-  band holds for its reading time (longer for a long table result, up to 9 s), opening
-  about its centre when the answer needs the room, then a small call-out in the
-  Severity's tone stays under the HUD for 45 s so the answer can still be read.
+  Severity is thrown small: two dice rolled at the HUD like a Risky roll, about a second,
+  with no band, veil or dimming. The answer is the small call-out under the HUD: the
+  Severity in its tone, what it brings, the 2d6, and the answer of the RollTable linked
+  for that Severity (one per Severity, world defaults, overridable per scene; with none
+  linked the GM narrates). It stays for 45 s. On an open roll every screen sees all of it,
+  the stream login included. The tone climbs with how bad it is, quietest first: Trivial
+  steel, Minor paper, Moderate ember, Severe red. The Severity's dice are never lit: a 1
+  on a Severity die is a low total, not a hazard. Only the Clearing takes the screen.
 - **Who throws the Severity** is the world setting `tension.severityRoll`: *Automatic*
   (the moment the dice that brought it land), *GM rolls* (the Complication waits on a
   prompt under the HUD until a GM presses *Roll Severity*) or *A player rolls* (the GM
@@ -116,7 +135,8 @@ from Angry's names; old custom shift names are dropped with a one-time notice to
   asked. **Under the secret roll** nobody else knows a Complication came, so its Severity
   is always thrown at once, on the screens of the GMs who see the truth only.
 - **Hostility** is the world setting `tension.hostility` (Normal), which a scene can set
-  for itself in *Complications on this scene…* (the HUD's menu), beside its tables.
+  for itself (the scene flag `tension.hostility`) from the switch on the GM's row, or in
+  *Complications on this scene…* beside its tables.
 - **Chat**: after the dice settle, one public card records the roll: the call, the dice
   as they landed (a 1 lit as the hazard plate) and the verdict, *Complication* (Severity
   next) or *Safe, for now*. Under the secret roll its dice are blank and it says only
@@ -133,7 +153,7 @@ from Angry's names; old custom shift names are dropped with a one-time notice to
   from a message, so a die is stored as an empty span named for its face (`f1`–`f6`,
   `is-sealed`) and drawn from the dial's glyph when the message renders (`hydrateCard`).
   The Severity card's slab takes its band's tone (steel, paper, ember, red).
-- **Changing the Active Clock** (Delve / Day) is a beat of its own: the seated dice fade,
+- **Changing the Active Clock** (Hour / Day) is a beat of its own: the seated dice fade,
   the old face turns out a quarter-turn back as the new one turns in from ahead, and the
   dice come back on the new face. It makes no sound; nothing got worse.
 - **Reload or late join** shows the clock as it stands; a throw in progress is never
@@ -141,28 +161,40 @@ from Angry's names; old custom shift names are dropped with a one-time notice to
 
 ## GM controls
 
-The primary row is *Time Passes*, *Risky*, *Dangerous* and the *Delve / Day* toggle,
-plus two keybindings and Ctrl+K entries. A secondary menu holds the step buttons
-(stretch, hour, Watch, day), rewind, set time, next Watch, the mission, the calendar
-and *Take back last die*.
+The primary row is *Time Passes*, *Risky*, *Dangerous*, the *Hour / Day* toggle, the
+Hostility switch and the secret-roll eye, plus two keybindings and Ctrl+K entries. A
+secondary menu holds the step buttons (stretch, hour, Watch, day), rewind, set time, next
+Watch, the mission, the calendar and *Take back last die*. The GM's one tab (the mission,
+else today's event) hangs under the row.
+
+- **On a Full Clock** Risky and Dangerous are replaced by *Roll the Clearing*, in the
+  clock's tone; Time Passes and the step buttons stay live.
+- **The Hostility switch** has three choices (Not so hostile, Normal, Highly hostile) and
+  shows the viewed scene's Hostility. A scene with none of its own shows the world's,
+  marked as the world's (steel, a dashed rule); picking one gives the scene its own.
+- **The secret-roll eye** flips the world setting `tension.secretRoll`. It decides the
+  next roll only: a roll already thrown is never sealed or revealed, and a Complication
+  already waiting keeps the mode of the roll that brought it.
+- Both are drawn and honoured for `seesTruth()` alone: never for a player, never for the
+  stream login, and nothing on a player's screen says which mode is on.
 
 ## The HUD
 
 Picked from the drafts (shape A+): the bar keeps the date, the Watch, the weather and
 the GM's controls, with the round clock, about 180 px, as its centrepiece. Collapsed,
 the HUD is the clock alone as a disc, dice still seated. The HUD warms as it fills and
-the sixth segment is ominous; players never read a number. On the Daily face the heat
+the sixth segment is ominous; players never read a number. On the Day Clock's face the heat
 rides the rim: the stretch behind each seated die is lit, with its Socket cut into it, so
 each segment keeps showing its Watch's Light while the clock filling reads round the edge
-as surely as the Hourly face's lit segments read round the middle.
+as surely as the Hour Clock's lit segments read round the middle.
 
 **The heat is light** (ADR 0023). A seated die lights its own stretch as a black body: white
 only at the lip by its Socket, a hot step, the saturated body, cooling to near black at the far
 end (`HEAT_RAMP`; the colours are the rung's `--gltn-heat`, `--gltn-heat-hot` and
-`--gltn-heat-white`). Every plate is swept (`GEO.slant`); a lit Hourly plate carries three
+`--gltn-heat-white`). Every plate is swept (`GEO.slant`); a lit Hour Clock plate carries three
 machined grooves (`HEAT_GROOVES`, staggered so six plates never close a ring, fading with the
 heat), the cut's 25° grain, a white lip on its Socket edge and a shade on the hub side, and
-the die lights the ground round its Socket. On the Daily face the lit rim falls off toward each
+the die lights the ground round its Socket. On the Day Clock's face the lit rim falls off toward each
 plate's ends, and a lit Watch's lip and its arc of the edge are lit the same way (the ticks are
 cut for their ground: dark behind the die, pale beside it). A fuller clock burns further out
 by bending the ramp (`HEAT_BURN`), so the hub end stays near black. From three dice up the
@@ -208,7 +240,7 @@ As built (`apps/hud.js`, `tension/dial.mjs`, `styles/clocks-tracker-{hud,tension
 - **Layers.** The HUD's element is transformed (it is centre-anchored), so nothing
   `position: fixed` can live inside it. Three things are drawn on the page instead, stacked by
   `TN_LAYERS`: the Clearing's band, veil and call-out under the HUD (69), the HUD (70), the 3D
-  dice over it (71), the small call-out a Risky roll lands with over the dice (72). All sit
+  dice over it (71), the small call-out a Risky roll or a Severity lands with over the dice (72). All sit
   under Foundry's windows (100). `tension/overlay.mjs` draws the band and the call-outs on
   its own clock (never a CSS animation), in step with the dice at any motion scale.
 - **Where it sits.** Top centre, under whatever the game system or another module pins there
@@ -255,7 +287,7 @@ a cubic ease-in; hitstop 50 → 100 ms with the Socket and segment struck paper;
 compresses 3.5 → 7.5 % and shoves 1.5 → 4 px, then one overshoot over 300 ms; the HUD
 shakes 1.4 → 7.6 px, decaying over 320 ms; a ring off the Socket (a second in the clock's
 heat from the fourth die, a full-rim shock on the sixth); one 150 ms bounce and a 100 ms
-snap. The Clearing's lift starts 120 ms after the sixth settles. Risky landings take a
+snap. Risky landings take a
 2-frame hitstop, a Socket flash and a small recoil; the Clearing's first contact a
 4-frame hitstop and a cut across the band.
 
@@ -278,7 +310,8 @@ which is what lets `tools/tension-clock-check.mjs` drive it with a stand-in.
 - **The renderer.** With a WebGL context the bridge registers as the Tension renderer
   (`drawsDice: true`): `seat` → `seat(socket, face, { heavy })`; `roll` → `risky(faces)`,
   `single(face)` off an empty clock, or `clearing(faces)`; `clear` waits for a Clearing's dice
-  to leave, or lifts the dice out one by one for Let it go; `takeback` → `unseat`; `lock` →
+  to leave, or lifts the dice out one by one for Let it go; `takeback` → `unseat`;
+  `severity` → `severity(faces)`, two small dice rolled either side of the hub; `lock` →
   `setLook("combat")`. With no context (`CONTEXT` "unavailable" or "lost") it unregisters and
   the HUD's 2D fallback plays every beat; "restored" takes them back.
 - **A state shown as it stands** (a reload, a late join, a scene change, a switched clock, a
@@ -290,7 +323,8 @@ which is what lets `tools/tension-clock-check.mjs` drive it with a stand-in.
   the dial about its centre, the HUD and the band, per frame; a Clearing's `LIFT` dims the
   table and brings the band in, `THROW` dims it further, `SETTLED` puts the verdict on the
   band's call-out (the small call-out for a Risky roll), `EXIT` takes them away and the clock
-  empties 140 ms later.
+  empties 140 ms later. A Severity touches none of that staging: its `SETTLED` puts the
+  answer in the small call-out, which keeps its own 45 s after the dice leave.
 - **What a viewer may see is decided before the dice are told.** A sealed roll (the secret
   roll, on a player's screen) carries no faces, so the dice are handed 0: they are thrown and
   land blank. The verdict's text and sound come from the controller's payload, never from the
@@ -308,9 +342,11 @@ which is what lets `tools/tension-clock-check.mjs` drive it with a stand-in.
 the faces, the shed ladder, the vendored engine); `node tools/tension-dice-preview.mjs` is
 their preview on a stand-in HUD (`/.preview/tension-dice.html`). The shipped HUD with the
 dice on it is `/.preview/time.html` (`tools/time-tracker-preview.mjs`): `play=seat|risky|
-single|clearing|takeback|letgo` with `delay=2500` (the dice load first), `nogl=1` (no WebGL:
-the 2D dice), `lose=4000` (lose the context mid-session), `volume`, `motion`; the sounds it
-would have played are listed in `window.__sounds`.
+single|sixth|clearing|takeback|letgo|severity` with `delay=2500` (the dice load first), `n=6`
+(a Full Clock), `scenehost=low|normal|high` (the scene's own Hostility; without it the world's,
+`host=`), `stream=1` (the stream login), `nogl=1` (no WebGL: the 2D dice), `lose=4000` (lose
+the context mid-session), `volume`, `motion`; the sounds it would have played are listed in
+`window.__sounds`.
 
 ## The engine as built
 
@@ -350,19 +386,28 @@ Choices the rules above leave open, as built:
   mode, roller }`); one still waiting when the next comes is thrown first, by the GM.
 - **Clear now** throws a Clearing of six (the clock rounded up to full); **Let it go** drops
   the dice unthrown.
-- **The Daily Clock is the time of day**: after its Clearing the Watches beyond it are seated
-  without a throw, and rewinding the time across a Watch boundary moves its fill back. The
-  Hourly Clock keeps its dice through any rewind.
-- **Take back** rewinds one stretch on the Hourly Clock, and on the Daily Clock to the last
-  stretch of the previous Watch.
+- **The model** is `advance` (any change of the time, either way: seats and take-backs, never
+  a roll), `clearing` (the press, on a Full Clock only) and `risky` (which on a Full Clock is
+  the Clearing). A Full Hour Clock is six faces; a Full Day Clock is `daily.fullAt`, the time
+  of the Dawn that filled it, and it stays full while the time is at or past that.
+- **After a Day Clock's Clearing** the Watches already passed today are seated at once, with
+  faces. A Day Clock rewound back across a Dawn it was cleared at reads yesterday's Watches,
+  also with faces, and plays no beat.
+- **A Full Day Clock that is left** (the GM switches to the Hour Clock) is let go silently:
+  it never rolls while it is not Active.
+- **Take back** names a rewind and nothing else: one stretch on the Hour Clock (plus any
+  stretches a Full Clock has waited), and on the Day Clock to the last stretch of the
+  previous Watch (from a Full Clock, to the last stretch before its Dawn).
 - **The lock** is decided per client from the scene it views; the active GM's decides whether
-  an advance seats. A locked Hourly Clock's start moves with the time, so the combat's rounds
-  are not counted against it.
+  a change of the time moves dice. A locked Hour Clock's start moves with the time, so the
+  combat's rounds are not counted against it.
+- **The secret roll travels with the roll**: `_commit` reads the setting once, when a roll is
+  committed, and hands that mode to the Severity it brings.
 - **Under the secret roll** no rolled face reaches the world setting: the players' copy of a
   roll is sealed (no faces, no Complication), GMs get the faces in their own copy, and the
   public chat card says the dice were rolled in secret. After a reload a GM sees the seated
   dice without their rolled faces.
-- An event marks the Daily face only when it names a Watch (`watch` on the event, its index
+- An event marks the Day Clock's face only when it names a Watch (`watch` on the event, its index
   or key); one without is a tab.
 
 ## Seams
@@ -376,8 +421,8 @@ hooks and draws from their payloads. The suite's own dice register through this 
 they end on) to every other client, then writes the world setting. Every client plays the
 batch's beats in order, one at a time; for each beat it updates the state the HUD draws, fires
 the hook, then awaits the renderer's method (`cleared` is the other way round: the renderer's
-`clear` first, with the dice still drawn, then the clock empties and the hook fires). A Clearing is `seat` (the sixth, `heavy`) →
-`roll` → `settled` → `cleared`. A Risky call is `roll` → `settled`. A Complication's Severity is a
+`clear` first, with the dice still drawn, then the clock empties and the hook fires). A Clearing is two batches: `seat` (the sixth, `heavy`) when the clock fills, and, whenever the GM
+presses *Roll the Clearing*, `roll` → `settled` → `cleared`. A renderer must not expect the roll to follow the sixth seat. A Risky call is `roll` → `settled`. A rewind is one `takeback` per die it takes off, the last seated first. A Complication's Severity is a
 batch of its own once those dice are at rest: `severity` (thrown at once), or `pending` and,
 when someone presses, `pending` (null) → `severity`. A reload or a late
 join draws the setting as it stands and plays nothing. Between two dice seated by one advance
@@ -392,7 +437,7 @@ dice (`drawsDice`) keeps its own beat there, and the controller does not add to 
 | `gluniverse.tension.roll` | dice are thrown | `{ id, kind, call, clock, count, faces, ones, complication, sealed, truth }`: `kind` risky / dangerous / clearing / single (one die off an empty clock, not kept), `call` risky / dangerous / clearing; under the secret roll a player's copy has `sealed: true` and null `faces`, `ones`, `complication` |
 | `gluniverse.tension.settled` | the thrown dice are at rest (after the renderer's `roll` resolves) | the same as `roll` |
 | `gluniverse.tension.cleared` | a clock empties (after a Clearing, or let go) | `{ clock }` |
-| `gluniverse.tension.takeback` | the GM took the last die back | `{ clock, socket }` |
+| `gluniverse.tension.takeback` | a rewind of the time took a die off (the GM's *Take back last die*, or any other rewind) | `{ clock, socket }` |
 | `gluniverse.tension.lock` | a combat locked or released the clock on this client | `{ locked }` |
 | `gluniverse.tension.clock` | the Active Clock changed | `{ active }` |
 | `gluniverse.tension.pending` | a Complication starts or stops waiting for a hand (GM rolls / a player rolls) | `{ pending }`: `{ id, roll, call, clock, scene, mode, roller }` or null |
@@ -410,7 +455,7 @@ registerTensionRenderer({
   takeback(evt, ctx),           // { clock, socket }
   clock(evt, ctx),              // { from, to, swap() }: call swap() to put the new face on;
                                 // the controller calls it after the beat if the renderer did not
-  severity(sev, ctx),           // the severity payload; resolve when it has been read
+  severity(sev, ctx),           // the severity payload; resolve when its dice are at rest
   lock(locked, ctx)
 });
 ```
@@ -424,11 +469,12 @@ chat line waits for `roll` to resolve on the GM's client.
 
 ## Sound
 
-Eight sounds (`assets/tension-clock/sounds/`, `TN_SOUNDS`), credited in that folder's
-`CREDITS.md`. The four a die lands on (`seat`, `seat-heavy`, `safe`, `one`) and the
-Severity's reveal (`omen`, a dark gong) are dark cinematic hits from the Boombox library, as Stream Pacer's cues are, because time passing
+Seven sounds (`assets/tension-clock/sounds/`, `TN_SOUNDS`), credited in that folder's
+`CREDITS.md`. The four a die lands on (`seat`, `seat-heavy`, `safe`, `one`) are dark
+cinematic hits from the Boombox library, as Stream Pacer's cues are, because time passing
 and every throw mean things are getting worse; the dice and the Clearing's swell were
-made with earshot. No Freesound, no Epidemic Sound.
+made with earshot. No Freesound, no Epidemic Sound. A Severity has no sound of its own
+(its gong is gone): it lands with the ordinary ones.
 
 `tension/sound.mjs` plays them through Foundry's audio on the interface channel, on this
 client only. Nothing is broadcast: every client plays its own from the same beats it draws,
@@ -441,7 +487,7 @@ so a sound cannot arrive from another screen out of step with the dice on this o
 | a Clearing's `THROW` | `throw` |
 | a Risky or Dangerous roll, or one die off an empty clock, starts | `roll` |
 | `SETTLED` | `one` if a 1 came up, else `safe`; nothing on a sealed roll, which would give the verdict away |
-| a Severity's `THROW`, then its `SETTLED` | `roll`, then `omen` as the Severity slams in |
+| a Severity's `PLAN`, then its `SETTLED` | `roll`, then `safe` for a Trivial Severity, `one` for anything worse (`severitySound`) |
 
 With the 2D fallback the same sounds come from its beats (the seat's hit lands with the die;
 a Clearing is `throw` and the verdict, with no fill). Nothing sounds on a reload or a state
@@ -475,7 +521,8 @@ HUD and does nothing in a world that does not track time.
 5. The 3D Tension Dice: drop, seat, Clearing.
 6. Sound.
 
-All six are done. Steps 1 and 2 did not depend on the look.
+All six are done. Steps 1 and 2 did not depend on the look. The 2026-12-02 rework (ADRs 0024
+and 0025) followed the first release.
 
 ## Later
 

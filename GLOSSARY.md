@@ -37,7 +37,7 @@ _Avoid_: filled pool
 
 **Watch**:
 One of the six four-hour parts of the in-game day, each centred on its sun position, in
-order: Dawn, Morning, Midday, Afternoon, Dusk, Midnight; the Daily Clock's segments. Each
+order: Dawn, Morning, Midday, Afternoon, Dusk, Midnight; the Day Clock's segments. Each
 has a Light.
 _Avoid_: shift (the old quarter-day), phase, period
 

@@ -127,10 +127,8 @@ export const TIMING = Object.freeze({
   singleHold: 1.9,
   exit: 0.5,
   singleExit: 0.35,
-  /** A Complication's Severity: two dice hurled onto the band from above the table. */
-  severityIn: 0.36,       // they come out of the dark, growing, before the throw proper
-  severityHold: 3.8,      // the Severity stays on the band: it is read aloud
-  severityResultAfter: 0.26,
+  /** A Complication's Severity: two dice rolled small on the hub. */
+  severityHold: 1.6,      // they rest there this long, then lift away (the answer stays in the HUD's call-out)
   unseat: 0.32,
 });
 

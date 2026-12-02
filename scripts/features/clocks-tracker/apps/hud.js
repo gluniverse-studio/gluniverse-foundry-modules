@@ -21,7 +21,8 @@
  *
  * Three things of the clock are drawn outside this element, on the page
  * (`TN_LAYERS`): the Clearing's band under the HUD, the dice over it, and the
- * small call-out over the dice (tension/overlay.mjs). This element is
+ * small call-out over the dice (tension/overlay.mjs): a Risky roll's verdict,
+ * and a Complication's Severity, which takes none of the screen. This element is
  * transformed, so nothing `position: fixed` can live inside it.
  */
 
@@ -38,7 +39,7 @@ import { dialSvg, dialClasses, dieGlyph, lightMark, socketPoint, litStretches, p
 import { HeatLayer } from "../tension/heat-host.mjs";
 import { emptyState, viewFor, viewWithSeated, watchOf } from "../tension/model.mjs";
 import { rendererDrawsDice, setFallbackRenderer } from "../tension/renderer.mjs";
-import { TN_LAYERS, TN_TIMING } from "../tension/const.mjs";
+import { TN_LAYERS, TN_TIMING, severitySound } from "../tension/const.mjs";
 import { createTensionOverlay } from "../tension/overlay.mjs";
 import { TensionDiceHost } from "../tension/dice-host.mjs";
 import { TensionSound } from "../tension/sound.mjs";
@@ -130,6 +131,9 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       timePasses: GlctHud.prototype._onTimePasses,
       risky: GlctHud.prototype._onRisky,
       dangerous: GlctHud.prototype._onDangerous,
+      rollClearing: GlctHud.prototype._onRollClearing,
+      setHostility: GlctHud.prototype._onSetHostility,
+      toggleSecret: GlctHud.prototype._onToggleSecret,
       setClock: GlctHud.prototype._onSetClock,
       setSceneClock: GlctHud.prototype._onSetSceneClock,
       toggleHide: GlctHud.prototype._onToggleHide,
@@ -279,6 +283,8 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     // the heat ladder and the lock ride the root, so the bar warms with the dial
     for (let i = 0; i <= 6; i++) root.classList.toggle(`n${i}`, view.heat === i);
     root.classList.toggle("is-locked", view.locked);
+    // a Full Clock burns and waits: the GM's row offers its Clearing (every screen sees only the burning clock)
+    root.classList.toggle("is-full", !!view.full && Tension.running);
     root.classList.toggle("face-hourly", view.face === "hourly");
     root.classList.toggle("face-daily", view.face === "daily");
 
@@ -533,7 +539,13 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       }
     }
     const busy = Tension._playing > 0;
+    // Time Passes stays live on a Full Clock (the time is still the time); Risky and Dangerous give way to the Clearing
+    const full = !!view.full && Tension.running;
     root.querySelectorAll("[data-tncall]").forEach((b) => { b.disabled = !gm?.canRoll || busy; });
+    root.querySelectorAll("[data-tnroll]").forEach((b) => { b.hidden = full; });
+    const clear = root.querySelector("[data-tnclear]");
+    if (clear) { clear.hidden = !full; clear.disabled = !gm?.canClear || busy; }
+    this._paintSwitches(root);
     root.querySelectorAll('[data-action="setClock"]').forEach((b) => {
       b.classList.toggle("on", b.dataset.clock === view.face);
       b.disabled = !!view.locked || busy;
@@ -547,6 +559,37 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this._setText("[data-takebackkbd]", L(view.face === "daily" ? "GLTN.menu.takeBackDaily" : "GLTN.menu.takeBackHourly"));
     root.querySelector("[data-menu]")?.classList.toggle("is-open", this._menuOpen);
     root.querySelector("[data-menubtn]")?.classList.toggle("on", this._menuOpen);
+  }
+
+  /**
+   * The GM's two switches: the viewed scene's Hostility (a scene with none of
+   * its own shows the world's, marked as the world's) and the secret roll for
+   * the next roll. `gmSwitches()` is null for anyone who does not see the truth.
+   */
+  _paintSwitches(root) {
+    const sw = Tension.gmSwitches();
+    const host = root.querySelector("[data-hostility]");
+    if (host) {
+      host.hidden = !sw;
+      host.classList.toggle("is-world", !!sw && !sw.own);
+      host.querySelectorAll("[data-hostility-set]").forEach((b) => {
+        const h = b.dataset.hostilitySet, on = sw?.hostility === h;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-pressed", String(on));
+        b.title = L(on && !sw?.own ? "GLTN.hud.hostilityWorld" : "GLTN.hud.hostilityHint", { name: L(`GLTN.hostility.${h}`) });
+      });
+    }
+    const eye = root.querySelector("[data-secretbtn]");
+    if (eye) {
+      eye.hidden = !sw;
+      const secret = !!sw?.secret;
+      eye.classList.toggle("on", secret);
+      eye.setAttribute("aria-pressed", String(secret));
+      const label = L(secret ? "GLTN.hud.secretOn" : "GLTN.hud.secretOff");
+      eye.title = label; eye.setAttribute("aria-label", label);
+      const ico = eye.querySelector("i");
+      if (ico) ico.className = `fa-solid ${secret ? "fa-eye-slash" : "fa-eye"}`;
+    }
   }
 
   _setText(sel, txt) {
@@ -708,7 +751,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   /**
    * What the band's call-out says of a Clearing: its name while the dice are
    * in the air (`p` null), then the verdict. A Complication's Severity is
-   * thrown next, on the same band.
+   * thrown next, small, at the HUD.
    */
   _clearingCallFor(p) {
     if (!p) return { eyebrow: L("GLTN.name"), text: L("GLTN.call.clearing") };
@@ -721,13 +764,12 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /**
-   * What the band's call-out says of a Complication's Severity: what the dice
-   * are for while they are in the air (`sev` null), then the Severity, what
-   * it brings, the 2d6, and the table's answer.
+   * What the small call-out says of a Complication's Severity: what the dice
+   * are for while they tumble (`sev` null), then the Severity in its tone,
+   * what it brings, the 2d6, and the table's answer.
    */
   _severityCallFor(sev) {
-    const host = (h) => L(`GLTN.hostility.${h}`);
-    if (!sev) return { eyebrow: L("GLTN.severity.title"), text: L("GLTN.severity.rolling"), sub: L("GLTN.severity.rollingSub") };
+    if (!sev) return { eyebrow: L("GLTN.severity.title"), text: L("GLTN.severity.rolling"), sub: L("GLTN.severity.rollingSub"), tone: "sev-rolling", dice: [null, null], diceSize: 22 };
     const total = (sev.faces ?? []).reduce((a, f) => a + (Number(f) || 0), 0);
     const by = sev.by ? game.users?.get(sev.by) : null;
     const more = [];
@@ -737,53 +779,40 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const desc = plainText(sev.draw?.desc, 180);
     if (desc) more.push({ cls: "is-desc", text: desc });
     return {
-      eyebrow: [L(`GLTN.call.${sev.call}`), host(sev.hostility), by && !by.isGM ? L("GLTN.severity.byName", { name: by.name }) : ""].filter(Boolean).join(" · "),
+      eyebrow: [L("GLTN.pending.eyebrow", { call: L(`GLTN.call.${sev.call}`) }), L(`GLTN.hostility.${sev.hostility}`), by && !by.isGM ? L("GLTN.severity.byName", { name: by.name }) : ""].filter(Boolean).join(" · "),
       text: L(`GLTN.severity.${sev.severity}`),
       sub: `${L(`GLTN.encounter.${sev.encounter}`)} · ${L("GLTN.severity.total", { n: total })}`,
-      tone: `sev-${sev.severity}`, red: sev.severity !== "trivial", dice: sev.faces, more
+      tone: `sev-${sev.severity}`, red: sev.severity !== "trivial", dice: sev.faces, diceSize: 22, more
     };
   }
 
   /**
-   * The Severity staged without the 3D dice (no WebGL, or a move cut short):
-   * the band cuts in, two 2D dice tumble in the call-out and settle on the
-   * GM's faces, the Severity slams in, and the band leaves after the reading time.
+   * The Severity thrown without the 3D dice (no WebGL, or a move cut short):
+   * two small 2D dice tumble in the call-out under the HUD for about a second
+   * and settle on the GM's faces, and the answer takes the call-out.
    */
   async _showSeverity(p) {
     const ov = this._overlay;
     if (!ov || !this.element || this._off()) return;
-    const tumble = motionDuration(TN_TIMING.shuffle * 1.4, this.element);
-    const call = this._severityCallFor(null);
-    // no 3D dice: the 2D pair is the throw, so it is drawn large
-    const size = 64;
-    ov.severityIn({ call: { ...call, dice: [null, null], diceSize: size }, ghost: L("GLTN.verdict.complication"), ms: tumble });
+    const tumble = motionDuration(TN_TIMING.severityThrow, this.element);
+    ov.mini(this._severityCallFor(null), this._miniAt());
     const t0 = performance.now();
     while (performance.now() - t0 < tumble) {
-      ov.severityRoll?.([1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)], size);
+      ov.miniDice([1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)], 22);
       await wait(motionDuration(TN_TIMING.shuffleStep, this.element));
     }
-    ov.severityResult({ ...this._severityCallFor(p), diceSize: size });
-    TensionSound.play("omen");
-    await wait(motionDuration(this._severityHold(p), this.element));
-    ov.clearingExit();
-    this._severityAfter(p);
-  }
-
-  /** How long the Severity holds the band, ms: its reading time, longer for a long table result. */
-  _severityHold(sev) {
-    const words = `${sev?.draw?.name ?? ""} ${plainText(sev?.draw?.desc, 180)}`.split(/\s+/).filter(Boolean).length;
-    return Math.min(TN_TIMING.severityHoldMax, TN_TIMING.severityHold + words * TN_TIMING.severityPerWord);
+    this._severityShow(p);
+    TensionSound.play(severitySound(p?.severity));
   }
 
   /**
-   * After the band leaves, the answer stays: a small call-out under the HUD in
-   * the Severity's tone (what it is and what it brings) until it has been read.
+   * A Complication's Severity, answered: the small call-out under the HUD in
+   * the Severity's tone, held for its reading time (not awaited: the next
+   * beat is not kept waiting, and the next call-out takes its place).
    */
-  _severityAfter(sev) {
+  _severityShow(sev) {
     if (!sev || !this.element || this._off()) return;
-    const sub = sev.draw?.name || L(`GLTN.encounter.${sev.encounter}`);
-    const call = { eyebrow: L("GLTN.severity.title"), text: L(`GLTN.severity.${sev.severity}`), sub, tone: `sev-${sev.severity}`, red: sev.severity !== "trivial" };
-    this._overlay?.mini(call, { ...this._miniAt(), hold: motionDuration(TN_TIMING.severityLinger, this.element) });
+    this._overlay?.mini(this._severityCallFor(sev), { ...this._miniAt(), hold: TN_TIMING.severityLinger });
   }
 
   /** Where the small call-out sits: centred under the HUD, at the HUD's scale. */
@@ -850,11 +879,8 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       repaint: () => hud.update(),
       call: (p) => hud._callFor(p),
       clearingCall: (p) => hud._clearingCallFor(p),
-      severityCall: (sev) => hud._severityCallFor(sev),
-      severityGhost: () => L("GLTN.verdict.complication"),
       showSeverity: (p) => hud._showSeverity(p),
-      severityHold: (p) => hud._severityHold(p),
-      severityAfter: (p) => hud._severityAfter(p),
+      severityShow: (p) => hud._severityShow(p),
       miniAt: () => hud._miniAt(),
       showCall: (p) => hud._showCall(p),
       pour: (k, delay) => hud._pour(k, delay),
@@ -1120,6 +1146,9 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   }
   async _onRisky() { if (seesTruth()) await Tension.risky(); }
   async _onDangerous() { if (seesTruth()) await Tension.risky({ dangerous: true }); }
+  async _onRollClearing() { if (seesTruth()) await Tension.clearing(); }
+  async _onSetHostility(ev, target) { if (seesTruth()) await Tension.setHostility(target.dataset.hostilitySet); }
+  async _onToggleSecret() { if (seesTruth()) await Tension.toggleSecret(); }
   async _onSetClock(ev, target) { if (seesTruth()) await Tension.setActive(target.dataset.clock); }
   async _onTakeBack() { if (seesTruth()) { this._menuOpen = false; await Tension.takeBack(); this.update(); } }
   async _onSetSceneClock(ev, target) {

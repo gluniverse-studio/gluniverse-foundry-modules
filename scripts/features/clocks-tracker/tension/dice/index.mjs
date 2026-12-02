@@ -42,7 +42,7 @@
  *        risky(faces, { hold? })                 the seated dice hop; faces[k] is Socket k
  *        single(face, { hold? })                 one die on the hub, not kept
  *        clearing(faces, { hold? })              the six are thrown; Sockets empty after
- *        severity(faces, { hold?, red? })        a Complication's 2d6 thrown onto the band (no Socket's; never lit, red: the band reddens)
+ *        severity(faces, { hold? })              a Complication's 2d6 rolled small on the hub (no Socket's; never lit)
  *      `hold` is how long a result stays lit, in ms.
  *   setLook("normal" | "combat") dims the seated dice while a combat locks the clock.
  *   band() is where a Clearing lands, CSS px, for the HUD's band and call-out.
@@ -83,7 +83,7 @@ import { c01, rng, mixSeed, isFace } from "./math.mjs";
 import { loadPhysics, physicsReady, physicsFailed, growHops, ThrowSearch } from "./physics.mjs";
 import { scriptThrow } from "./scripted.mjs";
 import { DiceStage, Die } from "./stage.mjs";
-import { makeDrop, makeLeave, makeHops, makeHubRoll, makeThrow, makePair, pairOf, bandOf, throwHits } from "./tracks.mjs";
+import { makeDrop, makeLeave, makeHops, makeHubRoll, makeHubPair, makeThrow, bandOf, throwHits } from "./tracks.mjs";
 import { drawContacts, FX_LIFE, UI_REF_PX, STILL, sameRecoil } from "./fx.mjs";
 
 export { DICE_ID, EVENTS, ACTIONS, CONTACTS, LOOKS, SHED_ORDER, TIMING } from "./const.mjs";
@@ -556,27 +556,25 @@ export function createTensionDice({ host, zIndex = null, motion = null, seed = 1
   }
 
   /**
-   * A Complication's Severity: two dice thrown onto the band (2d6, `faces`).
-   * They are no Socket's, so the clock's dice stay where they are. Always the
-   * hand-written throw: the engine's search is kept for the next Clearing.
+   * A Complication's Severity: two dice rolled small on the hub (2d6, `faces`),
+   * at rest in about a second. They are no Socket's, so the clock's dice stay
+   * where they are, and they never light: a 1 here is a low total, not a hazard.
+   * No band, no lift, no throw: the answer is the HUD's small call-out.
    */
-  function severity(faces = [], { hold = null, red = false } = {}) {
+  function severity(faces = [], { hold = null } = {}) {
     return enqueue(ACTIONS.SEVERITY, (c) => {
-      if (!stage.sockets.length) return false;
       const values = [0, 1].map((k) => (isFace(faces[k]) ? faces[k] : 0));
-      const where = bandOf(stage, band), sim = pairOf(scriptThrow({ seed: mixSeed(seed, 211, ++severities), B: where.B })), pair = makePair(stage, sim, values);
-      const T2 = pair.T2, rest = T2 + sim.play + 0.03, TR = T2 + sim.play + TIMING.severityResultAfter, TX = TR + holdOf(hold, TIMING.severityHold), end = TX + TIMING.exit + 0.02;
-      c.tl.at(0, () => stage.fitShadow("screen"));
-      c.tl.span(0, rest, (u, t) => pair.apply(t));
-      c.tl.at(rest, () => pair.settle());
-      c.tl.at(T2, () => emit(EVENTS.THROW, { action: ACTIONS.SEVERITY }));
-      for (const h of throwHits(stage, sim)) c.hit({ kind: CONTACTS.FLOOR, t: T2 + h.t, hold: h.hold, first: h.first, xy: h.xy, k: h.k });
-      c.tl.at(TR, () => { pair.result(red); c.settle({ faces: values, ones: [], points: pair.points() }); });
+      const pair = makeHubPair(stage, values, { seed: mixSeed(seed, 211, ++severities) });
+      if (!pair) return false;
+      const TR = pair.dur + TIMING.rollResultAfter, TX = TR + holdOf(hold, TIMING.severityHold), end = TX + TIMING.singleExit;
+      c.tl.span(0, pair.dur, (u, t) => pair.apply(t));
+      for (const h of pair.hits) c.hit({ kind: CONTACTS.HUB, t: h.t, hold: h.hold, xy: h.xy });
+      c.tl.at(TR, () => c.settle({ faces: values, ones: [], points: pair.points() }));
       c.tl.hold(TR, TX);
       c.tl.at(TX, () => emit(EVENTS.EXIT, { action: ACTIONS.SEVERITY }));
-      c.tl.span(TX, TX + TIMING.exit, (u) => pair.exit(u));
-      c.tl.at(end, () => { pair.done(); stage.fitShadow("hud"); });
-      c.schedule = { throw: T2, contact: T2 + Math.max(0, sim.hit0), settled: TR, exit: TX };
+      c.tl.span(TX, end, (u) => pair.leave(u));
+      c.tl.at(end, () => pair.done());
+      c.schedule = { contact: pair.hits[0]?.t ?? pair.dur, settled: TR, exit: TX };
       c.result = { scripted: true };
     });
   }

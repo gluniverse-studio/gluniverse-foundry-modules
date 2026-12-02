@@ -74,8 +74,10 @@
     {{#if truth}}
       {{#if tension}}
       <button type="button" class="tnb is-primary" data-action="timePasses" data-tncall title="{{localize 'GLTN.call.timeHint'}}"><i class="fa-solid fa-hourglass-end"></i>{{localize 'GLTN.call.time'}}</button>
-      <button type="button" class="tnb" data-action="risky" data-tncall title="{{localize 'GLTN.call.riskyHint'}}">{{localize 'GLTN.call.risky'}}</button>
-      <button type="button" class="tnb" data-action="dangerous" data-tncall title="{{localize 'GLTN.call.dangerousHint'}}">{{localize 'GLTN.call.dangerous'}}</button>
+      <button type="button" class="tnb" data-action="risky" data-tncall data-tnroll title="{{localize 'GLTN.call.riskyHint'}}">{{localize 'GLTN.call.risky'}}</button>
+      <button type="button" class="tnb" data-action="dangerous" data-tncall data-tnroll title="{{localize 'GLTN.call.dangerousHint'}}">{{localize 'GLTN.call.dangerous'}}</button>
+      {{!-- A Full Clock is rolled one way only: its Clearing takes their place (docs/adr/0024). --}}
+      <button type="button" class="tnb is-clearing" data-action="rollClearing" data-tnclear hidden title="{{localize 'GLTN.call.rollClearingHint'}}"><i class="fa-solid fa-dice"></i>{{localize 'GLTN.call.rollClearing'}}</button>
       {{else}}
       <button type="button" class="tnb" data-step="stretch" data-action="advance" title="{{localize 'GLTN.menu.rewindHint'}}">{{localize 'GLCT.controls.advanceStretch'}}</button>
       <button type="button" class="tnb" data-step="hour" data-action="advance" title="{{localize 'GLTN.menu.rewindHint'}}">{{localize 'GLCT.controls.advanceHour'}}</button>
@@ -93,13 +95,24 @@
         <button type="button" data-action="setClock" data-clock="hourly">{{localize 'GLTN.toggle.hourly'}}</button>
         <button type="button" data-action="setClock" data-clock="daily">{{localize 'GLTN.toggle.daily'}}</button>
       </span>
+      {{!-- The viewed scene's Hostility: the column a Severity's 2d6 is read on. One mark, two, three;
+            the one in force names itself. The truth's alone (never a player's, never the stream login's). --}}
+      <span class="tntoggle tnhost" data-hostility role="group" aria-label="{{localize 'GLTN.tables.hostility'}}">
+        <button type="button" data-action="setHostility" data-hostility-set="low"><span class="tnhost-mark" aria-hidden="true"><i></i></span><b>{{localize 'GLTN.hostilityShort.low'}}</b></button>
+        <button type="button" data-action="setHostility" data-hostility-set="normal"><span class="tnhost-mark" aria-hidden="true"><i></i><i></i></span><b>{{localize 'GLTN.hostilityShort.normal'}}</b></button>
+        <button type="button" data-action="setHostility" data-hostility-set="high"><span class="tnhost-mark" aria-hidden="true"><i></i><i></i><i></i></span><b>{{localize 'GLTN.hostilityShort.high'}}</b></button>
+      </span>
+      <button type="button" class="tnb is-ico tnsecret" data-action="toggleSecret" data-secretbtn aria-pressed="false"><i class="fa-solid fa-eye"></i></button>
       {{/if}}
       <button type="button" class="tnb is-ico" data-action="toggleMenu" data-menubtn aria-label="{{localize 'GLTN.hud.menu'}}" title="{{localize 'GLTN.hud.menu'}}"><i class="fa-solid fa-ellipsis"></i></button>
-      <span class="tabs" data-tabs-r></span>
     {{else}}
       <span class="tabs" data-tabs-r></span>
     {{/if}}
   </div>
+  {{#if truth}}
+  {{!-- The GM's one tab (the mission, else today's event) hangs under the controls: the row is theirs. --}}
+  <div class="under under-r2"><span class="tabs" data-tabs-r></span></div>
+  {{/if}}
 
   {{#if truth}}
   <div class="tnmenu" data-menu>
