@@ -391,7 +391,9 @@ export class SuiteConfigApp extends ApplicationV2 {
 
   async #onSettingChange(el) {
     const s = this.#settings.get(el.name);
-    if (!s || el.disabled) return;
+    // A picker moved to show a value saved elsewhere (the Interface Scale
+    // window) is not an edit, and saving its rounded value would overwrite it.
+    if (!s || el.disabled || el.dataset?.glSync) return;
     let value = el.value;
     if (s.control === "boolean") value = el.checked;
     else if (s.control === "number" || s.control === "range" || (s.control === "select" && s.numeric)) {

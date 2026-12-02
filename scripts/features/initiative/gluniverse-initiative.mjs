@@ -119,7 +119,9 @@ export function onReady() {
   // A new interface scale (the suite's, the rail's or the dock's own) changes
   // how big both are on screen without changing a layout size, so neither the
   // dock's ResizeObserver nor a render notices: placement and fit go stale.
-  Hooks.on(UI_SCALE_HOOK, () => overlay?.refitSoon());
+  // A card drag caches the shell's scale and its drop midpoints, so one that is
+  // live when the scale moves (a focused slider stepped by key) is dropped.
+  Hooks.on(UI_SCALE_HOOK, () => { overlay?.finishCardDrag(); overlay?.refitSoon(); });
 
   // PIXI filters and WebGL shaders cannot observe a CSS custom-property change,
   // so the rail registers its repaint path with the suite's theme module. Any

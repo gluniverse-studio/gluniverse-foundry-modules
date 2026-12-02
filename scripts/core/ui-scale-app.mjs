@@ -276,10 +276,12 @@ export function syncScaleWindow() {
   const app = foundry.applications.instances?.get?.(UiScaleApp.DEFAULT_OPTIONS.id);
   if (app?.rendered) app.syncFromSettings();
   // The Control Center's own Interface Scale slider edits the same setting.
-  // Moved only when the global scale itself moved by a step: the picker rounds
-  // to its step and saves what it shows, so nudging it for a stored value it
-  // merely rounds (1.03 shows as 1.05) would write the rounded value back.
+  // Assigning a picker fires its change, and the picker rounds to its step, so
+  // the move is marked and the Control Center saves nothing for it: otherwise
+  // a stored 1.03 would come back as the 1.05 the picker shows.
   const global = currentScales().global;
   const cc = document.querySelector(`#gls-control-center range-picker[name="${SETTING_UI_SCALE}"]`);
-  if (cc && Math.abs(Number(cc.value) - global) >= SCALE_STEP / 2) cc.value = global;
+  if (!cc || Number(cc.value) === global) return;
+  cc.dataset.glSync = "1";
+  try { cc.value = global; } finally { delete cc.dataset.glSync; }
 }
