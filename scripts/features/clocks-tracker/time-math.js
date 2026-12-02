@@ -7,9 +7,10 @@
  *   1 Watch   = 4 hours = 24 stretches = 14,400 seconds
  *   1 day     = 6 Watches = 144 stretches = 86,400 seconds
  *
- * The six Watches are centred on the sun (docs/adr/0016-six-watches-day.md),
- * so they do not start at midnight: Dawn 02–06, Morning 06–10, Midday 10–14,
- * Afternoon 14–18, Dusk 18–22 and Midnight 22–02, which wraps past midnight.
+ * The six Watches pair up by Light, mirrored about noon
+ * (docs/adr/0027-watches-paired-by-light.md): Dawn 04–08, Morning 08–12,
+ * Afternoon 12–16, Dusk 16–20, Night 20–24 and Midnight 00–04. Noon and
+ * midnight are Watch boundaries; the day the Day Clock counts starts at Dawn.
  * Watch index 0 is Dawn; a Watch's stretches count from its own start.
  *
  * All functions here operate on plain numbers so they can be unit-tested
@@ -22,14 +23,14 @@ export const STRETCHES_PER_HOUR = 6;
 export const HOURS_PER_WATCH = 4;
 export const WATCHES_PER_DAY = 6;
 /** Hour of day the first Watch (Dawn) starts at. */
-export const WATCH_START_HOUR = 2;
+export const WATCH_START_HOUR = 4;
 
 export const STRETCHES_PER_WATCH = STRETCHES_PER_HOUR * HOURS_PER_WATCH; // 24
 export const STRETCHES_PER_DAY = STRETCHES_PER_WATCH * WATCHES_PER_DAY;  // 144
 export const SECONDS_PER_WATCH = SECONDS_PER_STRETCH * STRETCHES_PER_WATCH; // 14400
 export const SECONDS_PER_DAY = SECONDS_PER_STRETCH * STRETCHES_PER_DAY;     // 86400
-const WATCH_START_STRETCH = WATCH_START_HOUR * STRETCHES_PER_HOUR;          // 12
-const WATCH_START_SECONDS = WATCH_START_STRETCH * SECONDS_PER_STRETCH;      // 7200
+const WATCH_START_STRETCH = WATCH_START_HOUR * STRETCHES_PER_HOUR;          // 24
+const WATCH_START_SECONDS = WATCH_START_STRETCH * SECONDS_PER_STRETCH;      // 14400
 
 /** Step sizes expressed in stretches, keyed by name. */
 export const STEP_STRETCHES = {
@@ -55,7 +56,7 @@ export function decompose(seconds) {
   const totalStretches = stretchIndexFromSeconds(seconds);
   const dayOffset = Math.floor(totalStretches / STRETCHES_PER_DAY);
   const stretchOfDay = mod(totalStretches, STRETCHES_PER_DAY);
-  // Stretches since Dawn began; Midnight's two hours after 00:00 land at the end.
+  // Stretches since Dawn began; Midnight (00–04) lands at the end of the day.
   const sinceDawn = mod(stretchOfDay - WATCH_START_STRETCH, STRETCHES_PER_DAY);
   const watchIndex = Math.floor(sinceDawn / STRETCHES_PER_WATCH);
   const stretchInWatch = sinceDawn % STRETCHES_PER_WATCH;

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * tools/time-watches-check.mjs — pin the time engine's six-Watch day (ADR 0016).
+ * tools/time-watches-check.mjs — pin the time engine's six-Watch day (ADRs 0016, 0027).
  *
  *   node tools/time-watches-check.mjs
  *
@@ -8,8 +8,9 @@
  * names a Watch, just the wrong one, and the HUD, the tint and the weather
  * cadence all read the same wrong answer. So the boundaries are driven minute
  * by minute against the table in docs/TENSION_CLOCK.md, with the Light each
- * Watch carries, plus "next Watch", the steps, the HUD state the engine builds,
- * and the one-time drop of the old four-shift names.
+ * Watch carries (two of each, mirrored about noon), plus "next Watch", the
+ * steps, the HUD state the engine builds, the one-time drop of the old
+ * four-shift names and the one-time move off the sun-centred day.
  *
  * Zero problems required. Exits non-zero otherwise.
  */
@@ -31,8 +32,8 @@ const { WATCHES, LIGHTS, STEPS, DEFAULT_WATCH_NAMES, SETTINGS } = await imp(CT +
 
 /* ---- 1. the table ---- */
 const TABLE = [
-  ["dawn", 2, 6, "twilight"], ["morning", 6, 10, "daylight"], ["midday", 10, 14, "daylight"],
-  ["afternoon", 14, 18, "daylight"], ["dusk", 18, 22, "twilight"], ["midnight", 22, 26, "darkness"]
+  ["dawn", 4, 8, "twilight"], ["morning", 8, 12, "daylight"], ["afternoon", 12, 16, "daylight"],
+  ["dusk", 16, 20, "twilight"], ["night", 20, 24, "darkness"], ["midnight", 24, 28, "darkness"]
 ];
 if (WATCHES.length !== 6) fail(`WATCHES has ${WATCHES.length} entries, not 6`);
 TABLE.forEach(([key, , , light], i) => {
@@ -40,20 +41,31 @@ TABLE.forEach(([key, , , light], i) => {
   if (WATCHES[i]?.light !== light) fail(`${key} has Light "${WATCHES[i]?.light}", expected "${light}"`);
   if (!LIGHTS.includes(WATCHES[i]?.light)) fail(`${key}'s Light is not one of ${LIGHTS.join("/")}`);
 });
-if (DEFAULT_WATCH_NAMES.join() !== "Dawn,Morning,Midday,Afternoon,Dusk,Midnight") fail(`default names are ${DEFAULT_WATCH_NAMES.join(", ")}`);
+// Two Watches of each Light, mirrored about noon: [a, b) mirrors to [24 - b, 24 - a).
+for (const light of LIGHTS) {
+  const n = WATCHES.filter((w) => w.light === light).length;
+  if (n !== 2) fail(`${n} Watches are ${light}, expected 2`);
+}
+TABLE.forEach(([key, , b, light]) => {
+  const mirror = TABLE.find(([, a2]) => a2 % 24 === (24 - b + 48) % 24);
+  if (!mirror) fail(`${key} has no mirror about noon`);
+  else if (mirror[3] !== light) fail(`${key} (${light}) does not mirror ${mirror[0]} (${mirror[3]}) about noon`);
+});
+if (DEFAULT_WATCH_NAMES.join() !== "Dawn,Morning,Afternoon,Dusk,Night,Midnight") fail(`default names are ${DEFAULT_WATCH_NAMES.join(", ")}`);
 if (M.HOURS_PER_WATCH !== 4 || M.WATCHES_PER_DAY !== 6 || M.STRETCHES_PER_WATCH !== 24 || M.STRETCHES_PER_DAY !== 144) fail("the day is not six Watches of four hours");
 if (STEPS.join() !== "stretch,hour,watch,day") fail(`STEPS is ${STEPS.join(",")}`);
 
 // Daylight is clear; the two Twilights differ; Midnight is tinted.
 const glow = Object.fromEntries(WATCHES.map((w) => [w.key, w.glow]));
-for (const k of ["morning", "midday", "afternoon"]) if (glow[k] !== "transparent") fail(`${k} (Daylight) tints the scene: ${glow[k]}`);
-for (const k of ["dawn", "dusk", "midnight"]) if (!glow[k] || glow[k] === "transparent") fail(`${k} draws no scene tint`);
+for (const k of ["morning", "afternoon"]) if (glow[k] !== "transparent") fail(`${k} (Daylight) tints the scene: ${glow[k]}`);
+for (const k of ["dawn", "dusk", "night", "midnight"]) if (!glow[k] || glow[k] === "transparent") fail(`${k} draws no scene tint`);
 if (glow.dawn === glow.dusk) fail("Dawn and Dusk share one tint; Dawn is cool and Dusk warm");
 const rgb = (s) => (String(s).match(/[\d.]+/g) ?? []).map(Number);
 const [dr, , db] = rgb(glow.dawn), [ur, , ub] = rgb(glow.dusk), [mr, , mb] = rgb(glow.midnight);
 if (!(db > dr)) fail(`Dawn's tint is not cool (${glow.dawn})`);
 if (!(ur > ub)) fail(`Dusk's tint is not warm (${glow.dusk})`);
 if (!(mb > mr)) fail(`Midnight's tint is not blue (${glow.midnight})`);
+if (glow.night !== glow.midnight) fail("Night and Midnight are both Darkness and tint differently");
 
 /* ---- 2. every minute of the day lands in its Watch ---- */
 const at = (h, m = 0) => h * 3600 + m * 60;
@@ -67,17 +79,17 @@ for (let minute = 0; minute < 24 * 60; minute += 10) {
   if (d.watchIndex !== want) { fail(`${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")} is Watch ${d.watchIndex}, expected ${want} (${TABLE[want][0]})`); break; }
 }
 const named = [
-  [at(1, 59), "midnight"], [at(2), "dawn"], [at(5, 59), "dawn"], [at(6), "morning"], [at(9, 59), "morning"],
-  [at(10), "midday"], [at(13, 59), "midday"], [at(14), "afternoon"], [at(17, 59), "afternoon"],
-  [at(18), "dusk"], [at(21, 59), "dusk"], [at(22), "midnight"], [at(23, 59), "midnight"], [at(0), "midnight"]
+  [at(3, 59), "midnight"], [at(4), "dawn"], [at(7, 59), "dawn"], [at(8), "morning"], [at(11, 59), "morning"],
+  [at(12), "afternoon"], [at(15, 59), "afternoon"], [at(16), "dusk"], [at(19, 59), "dusk"],
+  [at(20), "night"], [at(23, 59), "night"], [at(0), "midnight"], [at(2), "midnight"]
 ];
 for (const [s, key] of named) {
   const d = M.decompose(s);
   const got = WATCHES[d.watchIndex]?.key;
   if (got !== key) fail(`${M.formatClock(d)} reads as ${got}, expected ${key}`);
 }
-// Position inside a Watch: Midnight counts from 22:00 straight across 00:00.
-const pos = [[at(22), 0], [at(23, 50), 11], [at(0), 12], [at(1, 50), 23], [at(2), 0], [at(10, 30), 3]];
+// Position inside a Watch: Midnight counts from 00:00, Night ends on it.
+const pos = [[at(20), 0], [at(23, 50), 23], [at(0), 0], [at(3, 50), 23], [at(4), 0], [at(12, 30), 3]];
 for (const [s, n] of pos) {
   const d = M.decompose(s);
   if (d.stretchInWatch !== n) fail(`${M.formatClock(d)}: stretch ${d.stretchInWatch} of its Watch, expected ${n}`);
@@ -85,11 +97,12 @@ for (const [s, n] of pos) {
   if (d.hourOfWatch !== Math.floor(n / 6)) fail(`${M.formatClock(d)}: hour ${d.hourOfWatch} of its Watch`);
 }
 // Negative world time (before the epoch) decomposes the same way.
-if (WATCHES[M.decompose(-at(1)).watchIndex].key !== "midnight") fail("23:00 the day before the epoch is not Midnight");
+if (WATCHES[M.decompose(-at(1)).watchIndex].key !== "night") fail("23:00 the day before the epoch is not Night");
+if (WATCHES[M.decompose(-at(22)).watchIndex].key !== "midnight") fail("02:00 the day before the epoch is not Midnight");
 
 /* ---- 3. next Watch and the steps ---- */
-for (const [s, want] of [[at(1, 50), at(2)], [at(2), at(6)], [at(21, 50), at(22)], [at(22), at(26)], [at(23), at(26)], [at(13), at(14)],
-  [at(1, 56), at(2)], [at(12, 3), at(14)], [at(9, 59) + 30, at(10)]]) {
+for (const [s, want] of [[at(3, 50), at(4)], [at(4), at(8)], [at(19, 50), at(20)], [at(20), at(24)], [at(23), at(24)], [at(13), at(16)],
+  [at(3, 56), at(4)], [at(12, 3), at(16)], [at(11, 59) + 30, at(12)], [at(0), at(4)]]) {
   const got = s + M.secondsToNextWatch(s);
   if (Math.abs(got - want) > 0) fail(`next Watch from ${M.formatClock(M.decompose(s))} lands at ${got / 3600}h, expected ${want / 3600}h`);
 }
@@ -111,7 +124,7 @@ const stateAt = (h, m = 0) => {
   game.time.calendar = cal;
   return TimeEngine.getStateAt(s);
 };
-for (const [h, m, key, light, name] of [[1, 59, "midnight", "darkness", "Midnight"], [2, 0, "dawn", "twilight", "Dawn"], [12, 0, "midday", "daylight", "Midday"], [19, 0, "dusk", "twilight", "Dusk"]]) {
+for (const [h, m, key, light, name] of [[3, 59, "midnight", "darkness", "Midnight"], [4, 0, "dawn", "twilight", "Dawn"], [12, 0, "afternoon", "daylight", "Afternoon"], [19, 0, "dusk", "twilight", "Dusk"], [21, 0, "night", "darkness", "Night"]]) {
   const st = stateAt(h, m);
   if (st.watch.key !== key || st.watch.light !== light) fail(`state at ${h}:${m}: ${st.watch.key}/${st.watch.light}, expected ${key}/${light}`);
   if (st.watch.name !== name) fail(`state at ${h}:${m} names the Watch "${st.watch.name}", expected "${name}"`);
@@ -120,7 +133,7 @@ for (const [h, m, key, light, name] of [[1, 59, "midnight", "darkness", "Midnigh
 // The GM's names win, a blank one keeps its default, a four-entry list is ignored.
 const names = ["Grey", "", "High Sun", "", "", "Dark"];
 game.settings.get = (_ns, k) => { if (k === SETTINGS.watchNames) return names; throw new Error("unset"); };
-if (TimeEngine.watchNames.join() !== "Grey,Morning,High Sun,Afternoon,Dusk,Dark") fail(`custom names read as ${TimeEngine.watchNames.join(",")}`);
+if (TimeEngine.watchNames.join() !== "Grey,Morning,High Sun,Dusk,Night,Dark") fail(`custom names read as ${TimeEngine.watchNames.join(",")}`);
 game.settings.get = (_ns, k) => { if (k === SETTINGS.watchNames) return ["a", "b", "c", "d"]; throw new Error("unset"); };
 if (TimeEngine.watchNames.join() !== DEFAULT_WATCH_NAMES.join()) fail("a four-name list is read as Watch names");
 
@@ -164,6 +177,47 @@ if (r.log.reseeds !== 1) fail(`a live delve with a six-hour cadence re-seeded th
 r = await run(new Map([[keys.delving, {}]]));
 if (r.log.writes.length || r.log.reseeds) fail("a world with no live delve was written to");
 
+/* ---- 5b. the sun-centred day's names and events move to the Watches paired by Light, once ---- */
+const { realignWatches, realignNames, realignEventWatch, WATCH_DAY } = await imp(CT + "watch-migration.js");
+const rkeys = { watchDay: SETTINGS.watchDay, watchNames: SETTINGS.watchNames, weatherCadencePeriod: SETTINGS.weatherCadencePeriod };
+if (!SETTINGS.watchDay) fail("SETTINGS.watchDay is missing");
+async function realign(store, events = [], { activeGM = true } = {}) {
+  const log = { notices: [], reseeds: 0, writes: [], events: null };
+  const io = {
+    isActiveGM: () => activeGM,
+    get: (k) => { if (!store.has(k)) throw new Error("unset"); return store.get(k); },
+    set: async (k, v) => { store.set(k, v); log.writes.push(k); },
+    readEvents: () => (log.events ?? events).map((e) => ({ ...e })),
+    writeEvents: async (ev) => { log.events = ev; log.writes.push("events"); },
+    notify: (old) => { log.notices.push(old); },
+    reseedWeather: async () => { log.reseeds++; },
+    keys: rkeys
+  };
+  const first = await realignWatches(io);
+  const second = await realignWatches(io);
+  return { first, second, log, store };
+}
+r = await realign(new Map([[rkeys.watchNames, ["Grey", "Lark", "High Sun", "Ember", "Dusk", "Owl"]], [rkeys.weatherCadencePeriod, "watch"]]),
+  [{ id: "a", name: "Feast", watch: "midday" }, { id: "b", name: "Vigil", watch: "midnight" }, { id: "c", name: "Bells", watch: 3 }, { id: "d", name: "None" }]);
+if (r.store.get(rkeys.watchNames).join() !== "Grey,Lark,Ember,,,Owl") fail(`old names moved to ${r.store.get(rkeys.watchNames).join(",")}, expected Grey,Lark,Ember,,,Owl (old default Dusk cleared)`);
+if (r.log.notices.join() !== "High Sun") fail(`the GM's Midday name drop was told as [${r.log.notices.join(",")}]`);
+const ev = Object.fromEntries((r.log.events ?? []).map((e) => [e.id, e.watch]));
+if (ev.a !== "afternoon" || ev.b !== "midnight" || ev.c !== 2 || ev.d !== undefined) fail(`events moved to ${JSON.stringify(ev)}`);
+if (r.log.reseeds !== 1) fail(`a Watch weather cadence was re-seeded ${r.log.reseeds} times, expected once`);
+if (r.store.get(rkeys.watchDay) !== WATCH_DAY) fail("the move did not record that it ran");
+if (r.second.ran) fail("the move to Watches paired by Light ran twice");
+r = await realign(new Map([[rkeys.watchNames, ["Dawn", "Morning", "Midday", "Afternoon", "Dusk", "Midnight"]]]));
+if (r.log.notices.length) fail("the old default names raised a notice");
+if (r.store.get(rkeys.watchNames).length !== 0) fail("the old default names were kept instead of cleared");
+r = await realign(new Map());
+if (r.log.writes.join() !== rkeys.watchDay || r.log.reseeds) fail(`a world with nothing to move was written to: ${r.log.writes.join(", ")}`);
+r = await realign(new Map([[rkeys.watchNames, ["Grey", "", "", "", "", ""]]]), [], { activeGM: false });
+if (r.log.writes.length) fail("a client that is not the active GM moved the Watches");
+r = await realign(new Map([[rkeys.watchDay, WATCH_DAY], [rkeys.watchNames, ["Grey", "", "High Sun", "", "", ""]]]));
+if (r.log.writes.length) fail("names saved in the new day were moved again");
+if (realignNames(["a", "b", "c", "d"]).names.some(Boolean)) fail("a four-name list was moved as Watch names");
+if (realignEventWatch("dusk") !== "dusk" || realignEventWatch(5) !== 5 || realignEventWatch(2) !== 2 || realignEventWatch("x") !== "x") fail("an event Watch that needs no move was moved");
+
 /* ---- 6. worldTime is never written by the migration ---- */
 const mig = src(CT + "watch-migration.js").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 if (/game\.time|worldTime/.test(mig)) fail("watch-migration.js reaches game.time");
@@ -186,4 +240,4 @@ if (problems.length) {
   console.log(`\n${problems.length} problem(s)`);
   process.exit(1);
 }
-console.log("time-watches-check: the six-Watch day holds (boundaries, Light, next Watch, state, migration)");
+console.log("time-watches-check: the six-Watch day holds (boundaries, Light pairs, next Watch, state, migrations)");

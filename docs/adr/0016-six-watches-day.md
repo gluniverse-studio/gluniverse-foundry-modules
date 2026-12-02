@@ -1,6 +1,7 @@
 # 0016 · The time engine's day is six Watches, not four shifts
 
-Status: accepted (2026-11-29)
+Status: accepted (2026-11-29). The hours and names were replaced by ADR 0027 (the
+Watches pair up by Light); the rest stands.
 
 ## Context
 

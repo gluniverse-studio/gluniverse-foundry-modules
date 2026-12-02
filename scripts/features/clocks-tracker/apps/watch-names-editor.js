@@ -1,8 +1,8 @@
 /**
- * GM Watch-name editor: rename the six Watches of the day (ADR 0016) used
- * throughout the HUD. Writes to the world `watchNames` setting; a blank field
- * falls back to that Watch's default name (Angry's: Dawn, Morning, Midday,
- * Afternoon, Dusk, Midnight).
+ * GM Watch-name editor: rename the six Watches of the day (ADRs 0016, 0027)
+ * used throughout the HUD. Writes to the world `watchNames` setting; a blank
+ * field falls back to that Watch's default name (Dawn, Morning, Afternoon,
+ * Dusk, Night, Midnight).
  */
 
 import { MODULE_ID, SETTINGS, WATCHES } from "../const.js";

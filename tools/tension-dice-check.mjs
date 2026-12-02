@@ -387,7 +387,7 @@ await section("the stage as the HUD drives it: order, promises, exact faces, mot
   await null; await null;
   ok(said.filter((m) => /Tension Dice: no WebGL/.test(m)).length === 1, "index.mjs", "a missing context must be said once in the console");
   ok(dice.available === false && log.some((e) => e[0] === C.EVENTS.CONTEXT && e[1].state === "unavailable"), "index.mjs", "with no WebGL the stage must say so (CONTEXT unavailable) and carry on");
-  const sockets = [0, 1, 2, 3, 4, 5].map((k) => { const a = ((240 + 60 * k) * Math.PI) / 180; return { x: 960 + 67.5 * Math.sin(a), y: 102 - 67.5 * Math.cos(a), size: 28 }; });
+  const sockets = [0, 1, 2, 3, 4, 5].map((k) => { const a = ((270 + 60 * k) * Math.PI) / 180; return { x: 960 + 67.5 * Math.sin(a), y: 102 - 67.5 * Math.cos(a), size: 28 }; });
   dice.setSockets({ sockets, dial: { x: 960, y: 102, edge: 90, pocket: 32 } });
   dice.setSeated([5, 1, 6]);
   ok(JSON.stringify(dice.values()) === "[5,1,6,null,null,null]" && log.every((e) => e[0] === C.EVENTS.CONTEXT), "index.mjs", "setSeated must show the state as it stands and announce nothing");
@@ -491,7 +491,7 @@ await section("the stage as the HUD drives it: order, promises, exact faces, mot
 function bareStage() {
   const stage = new ST.DiceStage();
   stage.layout(1920, 1080, 1);
-  const sockets = [0, 1, 2, 3, 4, 5].map((k) => { const deg = (240 + 60 * k) % 360, a = (deg * Math.PI) / 180; return { x: 960 + 67.5 * Math.sin(a), y: 102 - 67.5 * Math.cos(a), size: 28, angle: deg }; });
+  const sockets = [0, 1, 2, 3, 4, 5].map((k) => { const deg = (270 + 60 * k) % 360, a = (deg * Math.PI) / 180; return { x: 960 + 67.5 * Math.sin(a), y: 102 - 67.5 * Math.cos(a), size: 28, angle: deg }; });
   stage.setSockets(sockets, { x: 960, y: 102, size: 28 });
   return stage;
 }

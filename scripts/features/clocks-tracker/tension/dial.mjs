@@ -5,7 +5,8 @@
  *
  * Six segments round a hub, each with a Socket on the rim where its Tension
  * Die seats. Compass degrees, noon at the top, clockwise; segment 0 (Dawn on
- * the Daily face, the first stretch on the Hourly face) is centred at 240°.
+ * the Daily face, the first stretch on the Hourly face) is centred at 270°
+ * (`FACE_START`), so noon falls between Morning and Afternoon.
  * The Daily face keeps each Watch's Light on its segment and carries the heat
  * on the rim: every seated die's stretch of the rim is lit, the Sockets cut
  * into it, so the clock filling reads round the edge as surely as the Hourly
@@ -29,7 +30,7 @@
  */
 
 import { SOCKETS } from "./const.mjs";
-import { segmentAngle } from "./model.mjs";
+import { segmentAngle, FACE_START } from "./model.mjs";
 import { faceGlyph } from "./dice/faces.mjs";
 
 /** The dial's geometry (px in the SVG's own units; the box is ±BOX). */
@@ -243,11 +244,11 @@ export function dialSvg(view, { lights = [], drawsDice = false, id = `gltn${++ui
   let minor = "", major = "", onHot = "", onHeat = "";
   const steps = daily ? 24 : 60;
   for (let i = 0; i < steps; i++) {
-    const a = 210 + (i * 360) / steps;
+    const a = FACE_START - 30 + (i * 360) / steps;
     if (i % (steps / SOCKETS) === 0) major += `M${P(G.edge - 6.5, a)}L${P(G.edge, a)}`;
     else if (daily || i % 2 === 0) {
       // over a lit Daily plate a tick is cut for its ground: dark on the hot metal behind the die, pale on the cooling metal beside it
-      const off = (((a - 240) % 60) + 60) % 60, k = Math.floor((((a - 210) % 360) + 360) % 360 / 60);
+      const off = (((a - FACE_START) % 60) + 60) % 60, k = Math.floor((((a - FACE_START + 30) % 360) + 360) % 360 / 60);
       const d = `M${P(G.edge - 3, a)}L${P(G.edge, a)}`;
       if (lines.includes(k) && off === 0) onHot += d; else if (lines.includes(k)) onHeat += d; else minor += d;
     }
@@ -360,7 +361,7 @@ export function pourSvg(view, ks, { geo = GEO, id = `gltnp${++uid}` } = {}) {
   let ticks = "", major = "";
   if (daily) {
     for (let i = 0; i < 24; i++) {
-      const a = 210 + i * 15;
+      const a = FACE_START - 30 + i * 15;
       if (i % 4 === 0) major += `M${P(G.edge - 6.5, a)}L${P(G.edge, a)}`; else ticks += `M${P(G.edge - 3, a)}L${P(G.edge, a)}`;
     }
   }

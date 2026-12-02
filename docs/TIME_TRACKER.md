@@ -24,25 +24,26 @@ once into Resource Trackers pools (docs/RESOURCE_TRACKERS.md).
 
 ## The day
 
-Six Watches of four hours, each centred on its sun position (docs/adr/0016-six-watches-day.md),
+Six Watches of four hours, two of each Light, mirrored about noon
+(docs/adr/0016-six-watches-day.md, docs/adr/0027-watches-paired-by-light.md),
 in `WATCHES` (`const.js`) and `time-math.js`:
 
 | Watch | Hours | Light |
 | --- | --- | --- |
-| Dawn | 02–06 | Twilight |
-| Morning | 06–10 | Daylight |
-| Midday | 10–14 | Daylight |
-| Afternoon | 14–18 | Daylight |
-| Dusk | 18–22 | Twilight |
-| Midnight | 22–02 | Darkness |
+| Dawn | 04–08 | Twilight |
+| Morning | 08–12 | Daylight |
+| Afternoon | 12–16 | Daylight |
+| Dusk | 16–20 | Twilight |
+| Night | 20–00 | Darkness |
+| Midnight | 00–04 | Darkness |
 
-Midnight wraps past 00:00, so a Watch's stretches count from its own start, not
-from midnight. The stretch (10 minutes) and the hour stay; the GM steps a
+The day starts at Dawn, 04:00, so a Watch's stretches count from its own start,
+not from midnight. The stretch (10 minutes) and the hour stay; the GM steps a
 stretch, an hour, a Watch or a day, and *next Watch* jumps to the next boundary.
-The HUD names the Watch and its Light on every screen. The dial puts Midday at
-the top and runs clockwise. The scene tint (opt-in) follows
-the Watch: Dawn cool blue-grey, Dusk warm amber, Midnight deep blue, Daylight
-clear. The Watch Names menu renames the six; a blank name keeps Angry's.
+The HUD names the Watch and its Light on every screen. The dial puts noon at
+the top, between Morning and Afternoon, and runs clockwise. The scene tint (opt-in) follows
+the Watch: Dawn cool blue-grey, Dusk warm amber, Night and Midnight deep blue,
+Daylight clear. The Watch Names menu renames the six; a blank name keeps the default.
 
 The move from the old four-shift day runs once, on the active GM's client, in
 `watch-migration.js`: custom names for the four shifts (`ct.shiftNames`) are

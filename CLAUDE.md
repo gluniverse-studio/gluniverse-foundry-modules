@@ -327,8 +327,8 @@ The model, view and renderer are pure, which is what
 
 **When touching the day** (`features/clocks-tracker/time-math.js`, `WATCHES` in
 `const.js`, `watch-migration.js`, the HUD's Watch cells and dial), re-run its
-check. The day is six Watches of four hours centred on the sun, Dawn 02–06
-through Midnight 22–02 (docs/adr/0016-six-watches-day.md), and a boundary an
+check. The day is six Watches of four hours, two of each Light, Dawn 04–08
+through Midnight 00–04 (docs/adr/0027-watches-paired-by-light.md), and a boundary an
 hour off still names a Watch, just the wrong one:
 
 ```bash

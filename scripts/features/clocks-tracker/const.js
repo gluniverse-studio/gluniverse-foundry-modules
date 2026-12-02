@@ -41,6 +41,7 @@ export const SETTINGS = {
   calendarConfig: "ct.calendarConfig",// Object: the stored CalendarConfig (custom edits)
   events: "ct.events",                // Array: events & holidays
   watchNames: "ct.watchNames",        // Array<string>: the six Watch names (GM-editable)
+  watchDay: "ct.watchDay",            // String (world): which Watch layout the stored names and events were written for ("" = the old sun-centred day, ADR 0016)
   shiftNames: "ct.shiftNames",        // Array<string>: the OLD four quarter-day names; read once to tell the GM they were dropped
   shiftLevelMode: "ct.shiftLevelMode",// Boolean (world): the old Watch view; no longer read (kept registered for world data)
   mission: "ct.mission",              // Object (world): {active,target,label} stretch-countdown to a target time
@@ -77,21 +78,24 @@ export const SETTINGS = {
 export const TRACKER_TYPES = ["point", "clock", "pool", "task", "hazard", "separator"];
 
 /**
- * The six Watches of the day, in Angry's order from Dawn (ADR 0016). Each is
- * four hours centred on its sun position (the hours live in ./time-math.js);
- * `light` is its Light. `glow` is the scene tint the Watch lays over the
- * board: Dawn cool blue-grey, Dusk warm amber, Midnight deep blue, Daylight
- * clear. The colours are DATA (time of day, read by the tint and by macros off
- * the `timeChanged` state), not theme.
+ * The six Watches of the day, in order from Dawn. Each is four hours, and they
+ * pair up by Light, mirrored about noon (docs/adr/0027-watches-paired-by-light.md):
+ * two Twilights round the sunrise and sunset, two Daylights either side of
+ * noon, two Darknesses either side of midnight. The hours live in
+ * ./time-math.js; `light` is its Light. `glow` is the scene tint the Watch
+ * lays over the board: Dawn cool blue-grey, Dusk warm amber, Night and
+ * Midnight deep blue, Daylight clear. The colours are DATA (time of day, read
+ * by the tint and by macros off the `timeChanged` state), not theme.
  */
 const CLEAR = "transparent";
+const DARK = withAlpha(PALETTE.accent, 0.5);
 export const WATCHES = [
   { key: "dawn",      light: "twilight", glow: withAlpha(mix(PALETTE.textDim, PALETTE.ink3, 0.4), 0.5) },
   { key: "morning",   light: "daylight", glow: CLEAR },
-  { key: "midday",    light: "daylight", glow: CLEAR },
   { key: "afternoon", light: "daylight", glow: CLEAR },
   { key: "dusk",      light: "twilight", glow: withAlpha(PALETTE.warn, 0.4) },
-  { key: "midnight",  light: "darkness", glow: withAlpha(PALETTE.accent, 0.5) }
+  { key: "night",     light: "darkness", glow: DARK },
+  { key: "midnight",  light: "darkness", glow: DARK }
 ];
 
 /** The three Lights a Watch can have (GLOSSARY.md). */
@@ -109,8 +113,8 @@ export const FALLBACK_TINTS = Object.freeze({
   weatherTile: Object.freeze({ tint: "#3a4250", glow: "#7fb4e6" }),
 });
 
-/** Default Watch names, Angry's own (overridable per world). */
-export const DEFAULT_WATCH_NAMES = ["Dawn", "Morning", "Midday", "Afternoon", "Dusk", "Midnight"];
+/** Default Watch names (overridable per world). */
+export const DEFAULT_WATCH_NAMES = ["Dawn", "Morning", "Afternoon", "Dusk", "Night", "Midnight"];
 
 /** Step names usable by GM controls / keybindings. */
 export const STEPS = ["stretch", "hour", "watch", "day"];

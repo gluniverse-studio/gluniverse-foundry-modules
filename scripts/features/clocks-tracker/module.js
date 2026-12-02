@@ -17,7 +17,8 @@ import { TrackerSheet } from "./apps/tracker-sheet.js";
 import { WeatherHud } from "./apps/weather-hud.js";
 import { WeatherEngine } from "./weather/engine.js";
 import { WeatherStore } from "./weather/weather-store.js";
-import { migrateToWatches } from "./watch-migration.js";
+import { migrateToWatches, realignWatches } from "./watch-migration.js";
+import { readEvents, writeEvents } from "./calendar/events.js";
 import { convertDelveResources } from "./trackers/delve-conversion.js";
 import { Tension, seesTruth } from "./tension/controller.mjs";
 import { registerTensionSettings } from "./tension/settings.mjs";
@@ -97,7 +98,8 @@ export function onInit() {
 
 /** Ready lifecycle for the TIME ENGINE (only when `clocks-tracker` is enabled). */
 export async function onReady() {
-  // The move from four shifts to six Watches, once (active GM only). Before the
+  // The moves from four shifts to six Watches and then to Watches paired by
+  // Light, once each (active GM only). Before the
   // weather evaluates, so an old six-hour cadence never reads as missed steps.
   if (game.user.isGM) await runWatchMigration();
   // The HUD is on every screen (docs/TENSION_CLOCK.md); the GM's hide is per scene.
@@ -144,6 +146,22 @@ async function runWatchMigration() {
     });
   } catch (err) {
     console.warn(`${MODULE_ID} | the move to six Watches did not finish`, err);
+  }
+  try {
+    await realignWatches({
+      isActiveGM: () => game.users?.activeGM?.id === game.user.id,
+      get: (key) => game.settings.get(MODULE_ID, key),
+      set: (key, value) => game.settings.set(MODULE_ID, key, value),
+      readEvents,
+      writeEvents,
+      notify: (old) => ui.notifications.info(game.i18n.format("GLCT.watchNames.realigned", {
+        old, names: TimeEngine.watchNames.join(", ")
+      }), { permanent: true }),
+      reseedWeather: () => WeatherEngine.reseedCadence(),
+      keys: { watchDay: SETTINGS.watchDay, watchNames: SETTINGS.watchNames, weatherCadencePeriod: SETTINGS.weatherCadencePeriod }
+    });
+  } catch (err) {
+    console.warn(`${MODULE_ID} | the move to Watches paired by Light did not finish`, err);
   }
 }
 

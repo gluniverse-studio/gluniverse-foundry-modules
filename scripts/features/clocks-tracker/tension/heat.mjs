@@ -24,6 +24,7 @@
  */
 
 import { SOCKETS } from "./const.mjs";
+import { FACE_START } from "./model.mjs";
 import { litStretches, heatNear, HEAT_RAMP, HEAT_REACH, HEAT_DEEP, HEAT_FAR, HEAT_GROOVES, HEAT_GROOVE, HEAT_LIP } from "./dial.mjs";
 
 export { HEAT_RAMP, HEAT_REACH };
@@ -151,7 +152,7 @@ void main() {
   vec2 p = vec2(gl_FragCoord.x * u - uBox, uBox - gl_FragCoord.y * u);
   float r = length(p);
   float ang = degrees(atan(p.x, -p.y));                // compass, noon up, clockwise
-  float rel = mod(ang - 210.0, 360.0);
+  float rel = mod(ang - ${F(FACE_START - 30)}, 360.0);
   // the sweep: a plate's cuts lean +slant at the rim and -slant at the hub, so its centre line turns with the radius
   float bandT = (r - uRing.x) / (uRing.y - uRing.x);
   float sweep = uSlant * (2.0 * clamp(bandT, 0.0, 1.0) - 1.0);
@@ -162,7 +163,7 @@ void main() {
   float f = fillOf(k), own = ownOf(k), stir = stirOf(k);
   if (f <= 0.001 && own < 0.5) { o = vec4(0.0); return; }
 
-  float ca = radians(240.0 + 60.0 * float(k));
+  float ca = radians(${F(FACE_START)} + 60.0 * float(k));
   vec2 sock = vec2(sin(ca), -cos(ca)) * uRing.z;
   // distance from the Socket's well (its square, turned with the stretch): the light starts at the die
   vec2 wq = abs(mat2(cos(ca), sin(ca), -sin(ca), cos(ca)) * (p - sock)) - vec2(uRing.w);
