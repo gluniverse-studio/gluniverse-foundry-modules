@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { dragPlacement } from "../scripts/features/initiative/util.mjs";
+import { dragPlacement, cardDragOffset, drawnScale } from "../scripts/features/initiative/util.mjs";
 
 const VIEW = { w: 1920, h: 1080 };
 // The handle sits at the rail's top right, as the sheet draws it.
@@ -40,4 +40,16 @@ test("the sheet's own drag path uses the bounds, not the window clamp", async ()
   // A drag moves the rail and never resizes it: the drop measures the fit as a
   // dragged rail, from the default top, not from where it landed.
   assert.match(src, /measureFloatingControls\(\{ dragged: true \}\)/);
+});
+
+test("a dragged card follows the pointer at any interface scale", () => {
+  // The shell is scaled by a transform, so screen px are divided back out.
+  assert.equal(cardDragOffset(100, 1), 100);
+  assert.equal(cardDragOffset(150, 1.5), 100);
+  assert.equal(cardDragOffset(80, 0.8), 100);
+  assert.equal(cardDragOffset(-30, 1.5), -20);
+  assert.equal(cardDragOffset(100, 0), 100);
+  assert.equal(drawnScale({ offsetWidth: 284, getBoundingClientRect: () => ({ width: 426 }) }), 1.5);
+  assert.equal(drawnScale({ offsetWidth: 0, getBoundingClientRect: () => ({ width: 426 }) }), 1);
+  assert.equal(drawnScale(null), 1);
 });

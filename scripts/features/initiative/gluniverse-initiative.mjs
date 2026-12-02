@@ -48,7 +48,7 @@ import {
   PORTRAIT_MIN_PIXELS, CONFIGURABLE_ACTOR_TYPES, PORTRAIT_FRAME_DEFAULTS,
   PORTRAIT_FRAME_LIMITS
 } from "./constants.mjs";
-import { normalizeInitiativeNumber, getDisposition, formatRound, formatInitiative, localize, formatLocalized, modulo, clamp, wait, escapeHTML, escapeAttr, escapeCSSIdentifier, dragPlacement } from "./util.mjs";
+import { normalizeInitiativeNumber, getDisposition, formatRound, formatInitiative, localize, formatLocalized, modulo, clamp, wait, escapeHTML, escapeAttr, escapeCSSIdentifier, dragPlacement, drawnScale, cardDragOffset } from "./util.mjs";
 import { FX_SUPERSAMPLE, FX_GLSL_NOISE, FX_FRAG_BREAK, FX_FRAG_DYING, FX_FRAG_DELAY, FX_FRAG_SCRAMBLE, FX_FRAG_TYRANT, FX_FRAG_TURN, FX_FRAG_TURN_BAKE, FX_FRAG_TURN_PLAY, FX_FRAG_DOWNSAMPLE, rgbFloat, FX_VERT_MESH, makeFxMesh, setFxMeshQuad, destroyFxMesh } from "./gl.mjs";
 import { TokenOverlayManager, getMarkerSheets, prewarmStatusShaders } from "./token-overlay.mjs";
 import { DiceHold, isInitiativeRollMessage, combatantsForMessage, COMBAT_INTRO_FLAG } from "./dice-hold.mjs";
@@ -2891,6 +2891,10 @@ export class GLUniverseInitiativeOverlay {
       ghost.style.top = `${box.top}px`;
       ghost.style.width = `${box.width}px`;
       ghost.style.height = `${box.height}px`;
+      // The clone leaves the scaled shell, so it is laid out at the rail's own
+      // size and scaled to the box it was drawn in; sized to the box instead,
+      // its type and slab snap back to 1× inside a stretched frame.
+      fitCloneToBox(clone, box.width, snapshot.scale);
       layer.appendChild(ghost);
       timeline.add(ghost, {
         x: [0, edgeExitDistance(box, edge)],
@@ -3881,6 +3885,9 @@ export class GLUniverseInitiativeOverlay {
       const rect = el.getBoundingClientRect();
       return { id: el.dataset.combatantId, el, mid: rect.top + rect.height / 2 };
     });
+    // The pointer moves in screen px, but the card's offset and the gap are
+    // written inside the scaled shell, where one px draws as `scale` px.
+    const scale = drawnScale(card);
 
     this.cardDrag = {
       combatantId: combatant.id,
@@ -3892,7 +3899,8 @@ export class GLUniverseInitiativeOverlay {
       originalBeforeId: railCards[originalIndex - 1]?.dataset.combatantId ?? null,
       originalAfterId: railCards[originalIndex + 1]?.dataset.combatantId ?? null,
       layout,
-      slotHeight: card.getBoundingClientRect().height + 5,
+      scale,
+      slotHeight: card.offsetHeight + CARD_SLOT_GAP,
       card
     };
 
@@ -3943,7 +3951,7 @@ export class GLUniverseInitiativeOverlay {
     if (distance > 4) this.cardDrag.moved = true;
     if (!this.cardDrag.moved) return;
 
-    this.cardDrag.card.style.setProperty("--gluni-card-drag-y", `${Math.round(event.clientY - this.cardDrag.startY)}px`);
+    this.cardDrag.card.style.setProperty("--gluni-card-drag-y", `${cardDragOffset(event.clientY - this.cardDrag.startY, this.cardDrag.scale)}px`);
     this.updateCardReorder(event.clientY);
   };
 
@@ -3996,7 +4004,8 @@ export class GLUniverseInitiativeOverlay {
     }
 
     drag.card = newCard;
-    drag.slotHeight = newCard.getBoundingClientRect().height + 5;
+    drag.scale = drawnScale(newCard);
+    drag.slotHeight = newCard.offsetHeight + CARD_SLOT_GAP;
     drag.layout = railCards.map(el => {
       const rect = el.getBoundingClientRect();
       return { id: el.dataset.combatantId, el, mid: rect.top + rect.height / 2 };
@@ -4007,7 +4016,7 @@ export class GLUniverseInitiativeOverlay {
     newCard.setPointerCapture?.(drag.pointerId);
 
     if (drag.moved) {
-      newCard.style.setProperty("--gluni-card-drag-y", `${Math.round(drag.lastClientY - drag.startY)}px`);
+      newCard.style.setProperty("--gluni-card-drag-y", `${cardDragOffset(drag.lastClientY - drag.startY, drag.scale)}px`);
       this.updateCardReorder(drag.lastClientY);
     }
   }
@@ -4253,7 +4262,14 @@ export class GLUniverseInitiativeOverlay {
     let inset = STRIP_BLEED;
     const viewportW = window.innerWidth || document.documentElement.clientWidth || 0;
     const viewportH = window.innerHeight || document.documentElement.clientHeight || 0;
-    const width = this.root?.offsetWidth || CARD_BOX.active.w;
+    // The shell is drawn at the rail's interface scale from its outer top
+    // corner, so on screen its column, its header band and the controls'
+    // overhang are all that many times their layout size. The fit is left out:
+    // it is measured after placement, from the room this leaves.
+    const ui = railUiScale(this.root);
+    const width = (this.root?.offsetWidth || CARD_BOX.active.w) * ui;
+    const reach = HEADER_REACH * ui;
+    const band = HEADER_BAND * ui;
     if (edge === "left") {
       const controls = document.getElementById("scene-controls")?.getBoundingClientRect();
       if (controls?.width && controls.left < inset + width) inset = Math.max(inset, Math.round(controls.right) + STRIP_BLEED);
@@ -4263,10 +4279,10 @@ export class GLUniverseInitiativeOverlay {
     const dock = dockNode?.getBoundingClientRect();
     if (dock?.height && viewportW) {
       // The rail's column, with the header controls' overhang on the inner side.
-      const left = edge === "left" ? 0 : viewportW - inset - width - HEADER_REACH;
-      const right = edge === "left" ? inset + width + HEADER_REACH : viewportW;
+      const left = edge === "left" ? 0 : viewportW - inset - width - reach;
+      const right = edge === "left" ? inset + width + reach : viewportW;
       const beside = dock.right > left && dock.left < right;
-      const across = dock.bottom > top - PLACE_GAP && dock.top < top + HEADER_BAND;
+      const across = dock.bottom > top - PLACE_GAP && dock.top < top + band;
       // A dock so tall the rail would start below the middle keeps the overlap:
       // a rail with no room is worse than a covered round block.
       if (beside && across) top = Math.max(top, Math.min(Math.round(dock.bottom) + PLACE_GAP, Math.round(viewportH * PLACE_TOP_MAX)));
@@ -4429,11 +4445,7 @@ export class GLUniverseInitiativeOverlay {
     ghost.querySelector(".gluni-status-flash")?.remove();
     ghost.classList.add("gluni-status-slide-ghost");
     ghost.style.position = "fixed";
-    ghost.style.left = `${Math.round(rect.left)}px`;
-    ghost.style.top = `${Math.round(rect.top)}px`;
-    ghost.style.width = `${Math.round(rect.width)}px`;
-    ghost.style.height = `${Math.round(rect.height)}px`;
-    ghost.style.margin = "0";
+    placeScaledGhost(ghost, rect, drawnScale(card, rect));
     mountOnBody(ghost);
     window.requestAnimationFrame(() => {
       ghost.classList.add(edge === "left" ? "gluni-status-slide-ghost--go-left" : "gluni-status-slide-ghost--go-right");
@@ -4449,11 +4461,7 @@ export class GLUniverseInitiativeOverlay {
     ghost.querySelector(".gluni-status-flash")?.remove();
     ghost.classList.add("gluni-status-slide-ghost", "gluni-status-slide-ghost--cinematic");
     ghost.style.position = "fixed";
-    ghost.style.left = `${Math.round(rect.left)}px`;
-    ghost.style.top = `${Math.round(rect.top)}px`;
-    ghost.style.width = `${Math.round(rect.width)}px`;
-    ghost.style.height = `${Math.round(rect.height)}px`;
-    ghost.style.margin = "0";
+    placeScaledGhost(ghost, rect, drawnScale(card, rect));
     const flash = document.createElement("div");
     flash.className = `gluni-status-flash gluni-status-flash--${colorClass}`;
     flash.innerHTML = `<span>${escapeHTML(text)}</span>`;
@@ -4765,6 +4773,44 @@ function nearestEdge(rect, fallback) {
 // Visual px to leave the viewport from where the card is, through the nearer
 // side. A card's numeral overhangs its slab on the inner side, so the travel
 // carries that too (NUMERAL_REACH) or the last digit is left on the screen.
+// The initiative's interface scale (the suite's, times this feature's own),
+// as the rail's root inherits it. The fit is not in it.
+function railUiScale(root) {
+  if (!root) return 1;
+  const v = Number.parseFloat(getComputedStyle(root).getPropertyValue("--gl-ui-scale"));
+  return Number.isFinite(v) && v > 0 ? v : 1;
+}
+
+// The gap between two rail rows (`.gluni-rail`'s gap), in layout px: one slot
+// of a card reorder is its own height and this.
+const CARD_SLOT_GAP = 5;
+
+// A clone of a rail card drawn outside the scaled shell: laid out at the rail's
+// own width for a box `width` screen px wide, and scaled up into it from its
+// top left, so its type, slab and cut look exactly as they did in the rail.
+function fitCloneToBox(clone, width, scale = 1) {
+  const k = scale > 0 ? scale : 1;
+  if (k === 1) return;
+  clone.style.width = `${width / k}px`;
+  clone.style.transformOrigin = "0 0";
+  clone.style.scale = String(k);
+}
+
+// A card ghost on the body, over the card it copies: placed at the card's
+// screen rect, laid out at its layout size and scaled into the rect.
+function placeScaledGhost(ghost, rect, scale = 1) {
+  const k = scale > 0 ? scale : 1;
+  ghost.style.left = `${Math.round(rect.left)}px`;
+  ghost.style.top = `${Math.round(rect.top)}px`;
+  ghost.style.width = `${rect.width / k}px`;
+  ghost.style.height = `${rect.height / k}px`;
+  ghost.style.margin = "0";
+  if (k !== 1) {
+    ghost.style.transformOrigin = "0 0";
+    ghost.style.scale = String(k);
+  }
+}
+
 function edgeExitDistance(rect, fallback = "right") {
   const width = window.innerWidth || document.documentElement.clientWidth || 0;
   return nearestEdge(rect, fallback) === "left"
@@ -4850,10 +4896,14 @@ function captureMagicSnapshot(item) {
       if (part) fonts[selector] = parseFloat(getComputedStyle(part).fontSize);
     }
   }
+  const rect = item.getBoundingClientRect();
   return {
     node: item,
     combatantId: item.dataset.combatantId ?? null,
-    rect: item.getBoundingClientRect(),
+    rect,
+    // Visual px per layout px (the rail's interface scale times its fit): a
+    // clone drawn outside the shell is scaled by this to look the same.
+    scale: drawnScale(item, rect),
     surface: surface?.getBoundingClientRect() ?? null,
     labels: item.querySelector(":scope > .gluni-card-condition-labels")?.getBoundingClientRect() ?? null,
     active: item.classList.contains("gluni-card--active"),
@@ -6518,7 +6568,12 @@ export function presentCards(combatId, ids = []) {
   if (!rail || !combat) return null;
   const settings = rail.getRenderSettings();
   const width = rail.root?.querySelector(".gluni-rail .gluni-card:not(.gluni-card--active)")?.offsetWidth || CARD_BOX.normal.w;
-  const scale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--gl-ui-scale")) || 1;
+  // The size the rail draws its cards at, so the hand-off lands on it: the
+  // shell's own scale (the initiative's interface scale times the fit) when a
+  // rail is on screen, else the interface scale alone. Read off the rail, not
+  // <html>, which carries only the global scale and not this feature's own.
+  const shell = rail.root?.querySelector(".gluni-shell");
+  const scale = shell?.offsetWidth ? drawnScale(shell) : railUiScale(rail.root);
   const layer = document.createElement("div");
   layer.className = `gluni-initiative gluni-initiative--${settings.edge} gluni-card-ghost-layer gluni-card-ghost-layer--present`;
   layer.setAttribute("aria-hidden", "true");

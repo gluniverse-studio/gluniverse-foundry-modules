@@ -126,7 +126,8 @@ export class SuiteConfigApp extends ApplicationV2 {
   }
 
   /** The suite-wide section (interface scale, etc.) — shown to everyone, open by
-   *  default. Its client settings are per-user, so every user can edit them. */
+   *  default. Its client settings are per-user, so every user can edit them, and
+   *  its menus (the Interface Scale window) are unrestricted. */
   #suiteSection(cat) {
     const section = document.createElement("details");
     section.className = "gls-cc-item";
@@ -140,6 +141,7 @@ export class SuiteConfigApp extends ApplicationV2 {
     body.className = "gls-cc-body";
     body.append(hint(T("GLS.config.suite.hint", "Suite-wide preferences that apply to your screen only.")));
     for (const s of cat.settings) body.appendChild(this.#settingRow(s));
+    for (const m of cat.menus ?? []) body.appendChild(this.#editorRow(m));
     section.append(summary, body);
     return section;
   }
@@ -244,7 +246,7 @@ export class SuiteConfigApp extends ApplicationV2 {
     // World-scoped suite settings (GM choices like icon-only header buttons)
     // are hidden from players — they couldn't save them anyway.
     const suiteSettings = isGM ? suite.settings : suite.settings.filter((s) => s.scope !== "world");
-    if (suiteSettings.length) list.appendChild(this.#suiteSection({ ...suite, settings: suiteSettings }));
+    if (suiteSettings.length || suite.menus.length) list.appendChild(this.#suiteSection({ ...suite, settings: suiteSettings }));
 
     for (const def of Suite.all()) {
       const available = Suite.available(def);

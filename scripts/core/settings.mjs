@@ -3,37 +3,23 @@
  */
 
 import {
-  SUITE_ID, SETTING_MODULE_CONFIG, SETTING_MIGRATION, SETTING_UI_SCALE, SETTING_HEADER_ICON_ONLY
+  SUITE_ID, SETTING_MODULE_CONFIG, SETTING_MIGRATION, SETTING_UI_SCALE, SETTING_UI_SCALE_FEATURES,
+  SETTING_HEADER_ICON_ONLY
 } from "./const.mjs";
 import { Suite } from "./registry.mjs";
 import { SuiteConfigApp } from "./suite-config-app.mjs";
-import { clamp } from "./util.mjs";
 import { registerFaceFrameSettings } from "./face-frame.mjs";
-import { rescaleWindows } from "./ui-scale.mjs";
-
-/** Suite-wide interface-scale bounds (per-client preference). */
-export const UI_SCALE_MIN = 0.6;
-export const UI_SCALE_MAX = 1.6;
+import { applyUiScale, rescaleWindows, UI_SCALE_MIN, UI_SCALE_MAX, SCALE_STEP } from "./ui-scale.mjs";
+import { UiScaleApp, syncScaleWindow } from "./ui-scale-app.mjs";
 
 /**
- * Push the current (or supplied) interface scale onto the document root as the
- * `--gl-ui-scale` custom property. styles/gl-tokens.css zooms every suite HUD
- * and overlay with it, core/ui-scale.mjs hands every suite window the same
- * scale through Foundry's own `position.scale`, and the Initiative overlay
- * reads it for its own transform-scale. It's a per-client preference, so this only ever affects the local screen.
+ * The Interface Scale lives in core/ui-scale.mjs: `applyUiScale()` pushes the
+ * global scale (`--gl-ui-scale`) and every feature's factor onto <html>,
+ * styles/gl-tokens.css zooms each feature's HUDs with its own product, and
+ * `rescaleWindows()` hands every suite window its feature's scale through
+ * Foundry's `position.scale`. Per-client, so only the local screen moves.
  */
-export function applyUiScale(value) {
-  let v = Number(value);
-  if (!Number.isFinite(v)) {
-    try {
-      v = Number(game.settings.get(SUITE_ID, SETTING_UI_SCALE));
-    } catch {
-      v = 1;
-    }
-  }
-  v = clamp(Number.isFinite(v) ? v : 1, UI_SCALE_MIN, UI_SCALE_MAX);
-  document.documentElement?.style.setProperty("--gl-ui-scale", String(v));
-}
+export { applyUiScale, UI_SCALE_MIN, UI_SCALE_MAX };
 
 /**
  * Reflect the GM's "icon-only sheet header buttons" choice on `<body>`.
@@ -74,9 +60,30 @@ export function registerCoreSettings() {
     scope: "client",
     config: true,
     type: Number,
-    range: { min: UI_SCALE_MIN, max: UI_SCALE_MAX, step: 0.05 },
+    range: { min: UI_SCALE_MIN, max: UI_SCALE_MAX, step: SCALE_STEP },
     default: 1,
-    onChange: (v) => { applyUiScale(v); rescaleWindows(); },
+    onChange: () => { applyUiScale(); rescaleWindows(); syncScaleWindow(); },
+  });
+
+  // Each feature's own factor on top of the Interface Scale ({ featureId: n },
+  // 1 when absent). Per-client, edited in the Interface Scale window below.
+  game.settings.register(SUITE_ID, SETTING_UI_SCALE_FEATURES, {
+    scope: "client",
+    config: false,
+    type: Object,
+    default: {},
+    onChange: () => { applyUiScale(); rescaleWindows(); syncScaleWindow(); },
+  });
+
+  // The Interface Scale window: the global slider and one per feature. Every
+  // user may open it (the settings it writes are their own).
+  game.settings.registerMenu(SUITE_ID, "core.uiScaleMenu", {
+    name: "GLS.uiScale.menu.name",
+    label: "GLS.uiScale.menu.label",
+    hint: "GLS.uiScale.menu.hint",
+    icon: "fa-solid fa-up-right-and-down-left-from-center",
+    type: UiScaleApp,
+    restricted: false,
   });
 
   // GM choice, applied on every client: sheet-header buttons render icon-only

@@ -336,6 +336,8 @@ if (params.has("step")) {
   window.__initiativeStep(Number(params.get("step")) || 1);
   if (params.has("seek")) window.__initiativeSeek(Math.min(1, Math.max(0, Number(params.get("seek")) || 0)));
 }
+// The real overlay, for headless drivers (card drag, status ghosts, scale probes).
+window.__initiativeOverlay = overlay;
 window.__initiativeReady = true;
 </script>
 </body>

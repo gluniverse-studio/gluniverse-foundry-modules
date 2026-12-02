@@ -1,5 +1,13 @@
 /**
- * GLUniverse Suite — the Interface Scale (core.uiScale) on suite WINDOWS.
+ * GLUniverse Suite — the Interface Scale (core.uiScale) and each feature's own
+ * scale on top of it (core.uiScaleFeatures).
+ *
+ * A feature is drawn at `global × factor`. The global scale is `--gl-ui-scale`
+ * on <html>; each factor that is not 1 is `--gl-ui-scale-f-<featureId>` there,
+ * and styles/gl-tokens.css re-declares `--gl-ui-scale` on that feature's roots
+ * as the product. Everything inside a root (its zoom, its `100vh / scale`
+ * corrections, the initiative rail's transform) reads the inherited value, so a
+ * feature follows its own scale with nothing of its own to change.
  *
  * HUDs and overlays are scaled by CSS `zoom` (the root list in
  * styles/gl-tokens.css). A Foundry-managed window cannot be: Foundry writes its
@@ -9,84 +17,206 @@
  * `position.scale` (a top-left transform it centres, clamps, drags and resizes
  * with) is the road for windows, and this module drives it.
  *
- * A suite window is named here, by id or by class, exactly once. When a
- * feature adds a window, add it to SCALED_WINDOWS. The Control Center is left
- * out on purpose: it hosts the slider, and must not resize under the cursor.
+ * Every suite surface is named here exactly once, under the feature that owns
+ * it (SCALE_SURFACES). `roots` must match the per-feature blocks in
+ * gl-tokens.css (tests/ui-scale.test.mjs holds the two together). When a
+ * feature adds a HUD or a window, add it here and, for a HUD, in gl-tokens.css.
+ * The Control Center and the Interface Scale window are left out on purpose:
+ * they host the sliders, and must not resize under the cursor.
  */
 
-import { SUITE_ID, SETTING_UI_SCALE } from "./const.mjs";
+import { SUITE_ID, SETTING_UI_SCALE, SETTING_UI_SCALE_FEATURES } from "./const.mjs";
 
-/** Every suite ApplicationV2 window (and suite-skinned DialogV2) Foundry positions. */
-export const SCALED_WINDOWS = Object.freeze({
-  ids: Object.freeze([
-    // clocks-tracker
-    "glct-calendar", "glct-calendar-editor", "glct-weather-editor", "glct-events",
-    "glct-module-config", "glct-watch-names-editor",
-    // breath-and-blood
-    "glbab-rest", "glbab-treat",
-    // critical
-    "gluniverse-foundry-modules-critical-gm-config", "gluniverse-foundry-modules-critical-actor-config",
-    // stream-pacer
-    "stream-pacer-exempt-users", "stream-pacer-peril-text",
-    // statsblock-import
-    "gluniverse-pf2e-statblock-importer", "gluni-reflavor",
-    // loot-gen
-    "gllg-llm-log", "gllg-auditor",
-    // insight, destiny-dice, timer, mythic-gme
-    "insight-compose-dialog", "glddf-face-config", "gltimer-panel", "gmyth-panel",
-    // hexcrawl
-    "glhex-import",
-    // level-ground, trueworld
-    "gllvg-window", "gltw-window",
-    // pf2e-aoe, creaturedex, fx, odds, recall, variant rules
-    "gl-aoe-profiles", "gldex-app", "gldex-falsify", "glfx-rules", "glod-observations",
-    "glrk-app", "glvr-dent-config",
-    // spotlight-roll
-    "glsr-request",
-    // stream, stream-cards, stream-targets
-    "gluniverse-foundry-modules-stream-control-room", "gluniverse-foundry-modules-stream-chat-filter",
-    "gluniverse-foundry-modules-portrait-framing", "gluniverse-targeting-lines-editor",
-  ]),
-  classes: Object.freeze([
-    // windows with runtime ids, and every suite-skinned prompt
-    "glhex-app", "glhex-dialog",
-    "gldio-app", "gldio-env", "gldio-graphics", "gldio-standee",
-    "glfx-look",
-    "glth-editor", "glth-dialog",
-    "glstage-dir-app",
-    "glbab-dialog-frame",
-    "glct-trk-dialog", "glct-settime", "gltn-dialog",
-    "gluni-portrait-dialog", "gluni-adhoc-dialog",
-    // core: the sheet's Portrait Framing window
-    "gl-portrait-cropper",
-    "gllg-generate",
-    "gl-aoe-create-dialog", "glvr-cfg-root", "gltw-dialog-frame",
-  ]),
+/** Bounds of the global scale and of each feature's factor. */
+export const UI_SCALE_MIN = 0.6;
+export const UI_SCALE_MAX = 1.6;
+export const FEATURE_SCALE_MIN = 0.5;
+export const FEATURE_SCALE_MAX = 2;
+export const SCALE_STEP = 0.05;
+
+/** The pseudo-owner of surfaces that belong to the suite itself: they follow
+ *  the global scale only and get no slider of their own. */
+export const CORE_SURFACES = "core";
+
+/**
+ * Every surface the Interface Scale sizes, by owning feature.
+ *   roots    HUD/overlay root selectors (zoomed, or scaled by their own
+ *            transform), exactly as gl-tokens.css lists them
+ *   ids      ApplicationV2 window ids Foundry positions
+ *   classes  window classes, for windows with runtime ids and suite prompts
+ */
+export const SCALE_SURFACES = Object.freeze({
+  [CORE_SURFACES]: { roots: [".glqp"], ids: ["gluniverse-foundry-modules-portrait-framing"], classes: ["gl-portrait-cropper"] },
+  "clocks-tracker": {
+    roots: ["#glct-hud"],
+    ids: ["glct-calendar", "glct-calendar-editor", "glct-events", "glct-module-config", "glct-watch-names-editor"],
+    classes: ["glct-settime"],
+  },
+  "clocks-trackers": { roots: ["#glct-tracker-hud"], ids: [], classes: ["glct-trk-dialog"] },
+  "clocks-tension": { roots: [], ids: [], classes: ["gltn-dialog"] },
+  "clocks-weather": { roots: ["#glct-weather-hud"], ids: ["glct-weather-editor"], classes: [] },
+  "initiative": {
+    roots: [".gluni-initiative", ".gluni-context-menu", ".gluni-break-gauge-editor"],
+    ids: [],
+    classes: ["gluni-portrait-dialog", "gluni-adhoc-dialog"],
+  },
+  "pf2e-rail": { roots: ["#gph-host", ".gph-trw-win"], ids: [], classes: [] },
+  "stream-pacer": { roots: ["#stream-pacer-hud", "#sp-band > .sp-lanes"], ids: ["stream-pacer-exempt-users", "stream-pacer-peril-text"], classes: [] },
+  "timer": { roots: ["#gltimer-hud"], ids: ["gltimer-panel"], classes: [] },
+  "insight": { roots: [".insight-notification"], ids: ["insight-compose-dialog"], classes: [] },
+  "stage": { roots: [".glstage-comms"], ids: [], classes: ["glstage-dir-app"] },
+  "theatre": { roots: [".glth-filmstrip"], ids: [], classes: ["glth-editor", "glth-dialog"] },
+  "hexcrawl": { roots: [".glhex-tooltip"], ids: ["glhex-import"], classes: ["glhex-app", "glhex-dialog"] },
+  "roleplay-chat": { roots: ["#glrp-lane > .glrp-line"], ids: [], classes: [] },
+  "diorama": { roots: [".gldio-toast"], ids: [], classes: ["gldio-app", "gldio-env", "gldio-graphics", "gldio-standee"] },
+  "breath-and-blood": { roots: [], ids: ["glbab-rest", "glbab-treat"], classes: ["glbab-dialog-frame"] },
+  "critical": { roots: [], ids: ["gluniverse-foundry-modules-critical-gm-config", "gluniverse-foundry-modules-critical-actor-config"], classes: [] },
+  "statsblock-import": { roots: [], ids: ["gluniverse-pf2e-statblock-importer", "gluni-reflavor"], classes: [] },
+  "loot-gen": { roots: [], ids: ["gllg-llm-log", "gllg-auditor"], classes: ["gllg-generate"] },
+  "destiny-dice": { roots: [], ids: ["glddf-face-config"], classes: [] },
+  "mythic-gme": { roots: [], ids: ["gmyth-panel"], classes: [] },
+  "level-ground": { roots: [], ids: ["gllvg-window"], classes: [] },
+  "trueworld": { roots: [], ids: ["gltw-window"], classes: ["gltw-dialog-frame"] },
+  "pf2e-aoe": { roots: [], ids: ["gl-aoe-profiles"], classes: ["gl-aoe-create-dialog"] },
+  "pf2e-creaturedex": { roots: [], ids: ["gldex-app", "gldex-falsify"], classes: [] },
+  "pf2e-fx": { roots: [], ids: ["glfx-rules"], classes: ["glfx-look"] },
+  "pf2e-odds": { roots: [], ids: ["glod-observations"], classes: [] },
+  "pf2e-recall": { roots: [], ids: ["glrk-app"], classes: [] },
+  "pf2e-variant-rules": { roots: [], ids: ["glvr-dent-config"], classes: ["glvr-cfg-root"] },
+  "spotlight-roll": { roots: [], ids: ["glsr-request"], classes: [] },
+  "stream": { roots: [], ids: ["gluniverse-foundry-modules-stream-control-room", "gluniverse-foundry-modules-stream-chat-filter"], classes: [] },
+  "stream-targets": { roots: [], ids: ["gluniverse-targeting-lines-editor"], classes: [] },
 });
 
-const IDS = new Set(SCALED_WINDOWS.ids);
-const CLASSES = new Set(SCALED_WINDOWS.classes);
+/** The features that get a slider of their own, in the order they are listed. */
+export const SCALED_FEATURES = Object.freeze(Object.keys(SCALE_SURFACES).filter((id) => id !== CORE_SURFACES));
+
+const WINDOW_OWNER = new Map();
+const CLASS_OWNER = new Map();
+for (const [owner, s] of Object.entries(SCALE_SURFACES)) {
+  for (const id of s.ids) WINDOW_OWNER.set(id, owner);
+  for (const c of s.classes) CLASS_OWNER.set(c, owner);
+}
+
+/** Every suite window id and class, flattened (kept for older readers). */
+export const SCALED_WINDOWS = Object.freeze({
+  ids: Object.freeze([...WINDOW_OWNER.keys()]),
+  classes: Object.freeze([...CLASS_OWNER.keys()]),
+});
+
+const round = (v) => Math.round(v * 1000) / 1000;
+const bound = (v, lo, hi, fallback = 1) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fallback;
+};
+
+/** The global scale, bounded. */
+export const clampGlobalScale = (v) => bound(v, UI_SCALE_MIN, UI_SCALE_MAX);
+
+/** A stored factor map made total: known features only, bounded, and a factor
+ *  of 1 dropped (it is the default and needs no entry). */
+export function sanitizeFactors(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const id of SCALED_FEATURES) {
+    if (!(id in raw)) continue;
+    const f = round(bound(raw[id], FEATURE_SCALE_MIN, FEATURE_SCALE_MAX));
+    if (f !== 1) out[id] = f;
+  }
+  return out;
+}
+
+/** What `featureId` is drawn at: the global scale times its own factor. */
+export function effectiveScale(global, factors, featureId) {
+  const g = clampGlobalScale(global);
+  const f = featureId && featureId !== CORE_SURFACES ? Number(factors?.[featureId]) : NaN;
+  return round(g * (Number.isFinite(f) && f > 0 ? f : 1));
+}
+
+/** The CSS custom property that carries `featureId`'s factor. */
+export const factorVar = (featureId) => `--gl-ui-scale-f-${featureId}`;
+
+/** The feature that owns `app`, or null when it is not a suite window. */
+export function windowOwner(app) {
+  if (!app || app.options?.window?.positioned === false) return null;
+  const id = app.id ?? app.options?.id;
+  if (WINDOW_OWNER.has(id)) return WINDOW_OWNER.get(id);
+  for (const c of app.options?.classes ?? []) if (CLASS_OWNER.has(c)) return CLASS_OWNER.get(c);
+  return null;
+}
 
 /** Is `app` a suite window Foundry positions (and so one this module scales)? */
-export function isScaledWindow(app) {
-  if (!app || app.options?.window?.positioned === false) return false;
-  const id = app.id ?? app.options?.id;
-  if (IDS.has(id)) return true;
-  return (app.options?.classes ?? []).some((c) => CLASSES.has(c));
+export const isScaledWindow = (app) => windowOwner(app) !== null;
+
+/* ------------------------------ live state ------------------------------- */
+
+const read = (key, fallback) => {
+  try { return game.settings.get(SUITE_ID, key); } catch { return fallback; }
+};
+
+/** A preview the Interface Scale window is showing before it is saved. */
+let preview = null;
+
+/** The scales in force on this screen: { global, factors }. */
+export function currentScales() {
+  if (preview) return preview;
+  return {
+    global: clampGlobalScale(read(SETTING_UI_SCALE, 1)),
+    factors: sanitizeFactors(read(SETTING_UI_SCALE_FEATURES, {})),
+  };
 }
 
-/** The current Interface Scale, as `--gl-ui-scale` on <html> carries it. */
-export function currentUiScale() {
-  const v = Number.parseFloat(document.documentElement?.style.getPropertyValue("--gl-ui-scale"));
-  if (Number.isFinite(v) && v > 0) return v;
-  try { return Number(game.settings.get(SUITE_ID, SETTING_UI_SCALE)) || 1; } catch { return 1; }
+/** The current Interface Scale (the global one). */
+export const currentUiScale = () => currentScales().global;
+
+/** What `featureId` is drawn at on this screen. */
+export const featureScale = (featureId) => {
+  const { global, factors } = currentScales();
+  return effectiveScale(global, factors, featureId);
+};
+
+const written = new Set();
+
+/**
+ * Push the scales onto <html>: `--gl-ui-scale` (global) and one factor property
+ * for every feature whose factor is not 1. Passing `scales` previews them
+ * without saving (the Interface Scale window drags its sliders through this);
+ * `applyUiScale()` with nothing goes back to the stored settings.
+ */
+export function applyUiScale(scales) {
+  preview = scales ? { global: clampGlobalScale(scales.global), factors: sanitizeFactors(scales.factors) } : null;
+  const { global, factors } = currentScales();
+  const root = document.documentElement;
+  if (!root) return;
+  root.style.setProperty("--gl-ui-scale", String(global));
+  for (const id of [...written]) {
+    if (id in factors) continue;
+    root.style.removeProperty(factorVar(id));
+    written.delete(id);
+  }
+  for (const [id, f] of Object.entries(factors)) {
+    root.style.setProperty(factorVar(id), String(f));
+    written.add(id);
+  }
 }
 
-/** Scale every open suite window to `scale`, keeping each one on screen. */
-export function rescaleWindows(scale = currentUiScale()) {
-  for (const app of foundry.applications.instances?.values?.() ?? []) {
-    if (!isScaledWindow(app) || !app.rendered) continue;
+/** Write `scale` onto a window: Foundry's transform, and the inherited
+ *  `--gl-ui-scale` its own `100vh / scale` corrections read. */
+function scaleWindow(app, scale, { position = true } = {}) {
+  app.element?.style?.setProperty("--gl-ui-scale", String(scale));
+  if (position) {
     try { app.setPosition({ scale }); } catch { /* a window mid-close */ }
+  }
+}
+
+/** Scale every open suite window to its feature's scale, keeping each on screen. */
+export function rescaleWindows() {
+  for (const app of foundry.applications.instances?.values?.() ?? []) {
+    const owner = windowOwner(app);
+    if (!owner || !app.rendered) continue;
+    const scale = featureScale(owner);
+    if (app.position?.scale === scale) scaleWindow(app, scale, { position: false });
+    else scaleWindow(app, scale);
   }
 }
 
@@ -97,8 +227,13 @@ export function initWindowScale() {
   if (wired) return;
   wired = true;
   Hooks.on("preRenderApplicationV2", (app, _context, options) => {
-    if (!options?.isFirstRender || !isScaledWindow(app)) return;
-    const scale = currentUiScale();
-    options.position = Object.assign(options.position ?? {}, { scale });
+    if (!options?.isFirstRender) return;
+    const owner = windowOwner(app);
+    if (!owner) return;
+    options.position = Object.assign(options.position ?? {}, { scale: featureScale(owner) });
+  });
+  Hooks.on("renderApplicationV2", (app) => {
+    const owner = windowOwner(app);
+    if (owner) scaleWindow(app, app.position?.scale ?? featureScale(owner), { position: false });
   });
 }
