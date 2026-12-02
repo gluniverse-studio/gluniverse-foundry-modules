@@ -4,11 +4,11 @@
 // It is DOM + SVG + CSS and reports its Sockets; the dice are placed by the module at the Sockets it reports.
 
 export const WATCHES = [
-  { name: "Dawn", light: "Twilight" }, { name: "Morning", light: "Daylight" }, { name: "Midday", light: "Daylight" },
-  { name: "Afternoon", light: "Daylight" }, { name: "Dusk", light: "Twilight" }, { name: "Midnight", light: "Darkness" },
+  { name: "Dawn", light: "Twilight" }, { name: "Morning", light: "Daylight" }, { name: "Afternoon", light: "Daylight" },
+  { name: "Dusk", light: "Twilight" }, { name: "Night", light: "Darkness" }, { name: "Midnight", light: "Darkness" },
 ];
 /** Segment k (fill order, 0 = Dawn / first stretch) is centred here: compass degrees, noon at north, clockwise. */
-export const segAngle = (k) => (240 + 60 * k) % 360;
+export const segAngle = (k) => (270 + 60 * k) % 360;   // FACE_START in tension/model.mjs
 export const ODDS = [16.7, 16.7, 30.6, 42.1, 51.8, 59.8, 66.5]; // a Risky roll now; an empty clock rolls one die
 
 const D2R = Math.PI / 180;
@@ -96,7 +96,7 @@ function dial(st, G) {
     const r0 = G.sock + G.pocket / 2 + 1.5, r1 = r0 + 5.5, half = (7 / r1) / D2R, a = segAngle(m.seg) + (twin ? (m.kind === "deadline" ? 1 : -1) * (half + 1) : 0);
     s += `<path d="${sector(r0, r1, a - half, a + half, 0, 1.4)}" class="tn-rimtab is-${m.kind}"/>`;
   }
-  if (!daily) s += `<path d="M-4.5,${-G.edge}H4.5L0,${-G.edge + 8}Z" transform="rotate(210)" class="tn-north tn-start"/>`;
+  if (!daily) s += `<path d="M-4.5,${-G.edge}H4.5L0,${-G.edge + 8}Z" transform="rotate(240)" class="tn-north tn-start"/>`;
   // over layer: the hub cap, and for the GM the hand at the exact time
   let o = "";
   if (st.gm && st.handAngle != null && !st.collapsedHideHand) {

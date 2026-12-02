@@ -46,9 +46,14 @@ to 270°. The dice Sockets, the heat shader and the ticks all read `FACE_START`.
 - `watch-migration.js` `realignWatches` runs once per world, on the active GM, and
   records it in `ct.watchDay`. The GM's Watch names move to the Watch with the same
   key; a custom name for Midday is dropped, with one notice. An event on Midday
-  moves to Afternoon. A weather walk on a Watch cadence is re-seeded, since its
-  periods now turn over at 04:00.
+  moves to Afternoon, and an event stored by index is stored by key. A weather
+  walk on a Watch cadence is re-seeded, since its periods now turn over at 04:00.
+  The marker is written before the re-seed and the notice, so a run that fails
+  part way can run again without moving a name twice.
 - The Day Clock's stored fill is not migrated. It is read from the time (ADR 0025) and
   goes right silently on the next change of the time; until then a world loaded
   between 02:00 and 04:00, or mid-morning, can show one die too many or too few.
+  A Full Day Clock is the exception: it keeps the Dawn it filled at, stored under the
+  old layout (02:00), until the GM rolls its Clearing, so a Take back from it
+  rewinds to 01:50 and the clock reads the time from there.
 - `tools/time-watches-check.mjs` pins the table, the two-of-each rule and the mirror.

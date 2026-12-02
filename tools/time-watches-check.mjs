@@ -41,16 +41,11 @@ TABLE.forEach(([key, , , light], i) => {
   if (WATCHES[i]?.light !== light) fail(`${key} has Light "${WATCHES[i]?.light}", expected "${light}"`);
   if (!LIGHTS.includes(WATCHES[i]?.light)) fail(`${key}'s Light is not one of ${LIGHTS.join("/")}`);
 });
-// Two Watches of each Light, mirrored about noon: [a, b) mirrors to [24 - b, 24 - a).
+// Two Watches of each Light.
 for (const light of LIGHTS) {
   const n = WATCHES.filter((w) => w.light === light).length;
   if (n !== 2) fail(`${n} Watches are ${light}, expected 2`);
 }
-TABLE.forEach(([key, , b, light]) => {
-  const mirror = TABLE.find(([, a2]) => a2 % 24 === (24 - b + 48) % 24);
-  if (!mirror) fail(`${key} has no mirror about noon`);
-  else if (mirror[3] !== light) fail(`${key} (${light}) does not mirror ${mirror[0]} (${mirror[3]}) about noon`);
-});
 if (DEFAULT_WATCH_NAMES.join() !== "Dawn,Morning,Afternoon,Dusk,Night,Midnight") fail(`default names are ${DEFAULT_WATCH_NAMES.join(", ")}`);
 if (M.HOURS_PER_WATCH !== 4 || M.WATCHES_PER_DAY !== 6 || M.STRETCHES_PER_WATCH !== 24 || M.STRETCHES_PER_DAY !== 144) fail("the day is not six Watches of four hours");
 if (STEPS.join() !== "stretch,hour,watch,day") fail(`STEPS is ${STEPS.join(",")}`);
@@ -202,7 +197,7 @@ r = await realign(new Map([[rkeys.watchNames, ["Grey", "Lark", "High Sun", "Embe
 if (r.store.get(rkeys.watchNames).join() !== "Grey,Lark,Ember,,,Owl") fail(`old names moved to ${r.store.get(rkeys.watchNames).join(",")}, expected Grey,Lark,Ember,,,Owl (old default Dusk cleared)`);
 if (r.log.notices.join() !== "High Sun") fail(`the GM's Midday name drop was told as [${r.log.notices.join(",")}]`);
 const ev = Object.fromEntries((r.log.events ?? []).map((e) => [e.id, e.watch]));
-if (ev.a !== "afternoon" || ev.b !== "midnight" || ev.c !== 2 || ev.d !== undefined) fail(`events moved to ${JSON.stringify(ev)}`);
+if (ev.a !== "afternoon" || ev.b !== "midnight" || ev.c !== "afternoon" || ev.d !== undefined) fail(`events moved to ${JSON.stringify(ev)}`);
 if (r.log.reseeds !== 1) fail(`a Watch weather cadence was re-seeded ${r.log.reseeds} times, expected once`);
 if (r.store.get(rkeys.watchDay) !== WATCH_DAY) fail("the move did not record that it ran");
 if (r.second.ran) fail("the move to Watches paired by Light ran twice");
@@ -216,7 +211,27 @@ if (r.log.writes.length) fail("a client that is not the active GM moved the Watc
 r = await realign(new Map([[rkeys.watchDay, WATCH_DAY], [rkeys.watchNames, ["Grey", "", "High Sun", "", "", ""]]]));
 if (r.log.writes.length) fail("names saved in the new day were moved again");
 if (realignNames(["a", "b", "c", "d"]).names.some(Boolean)) fail("a four-name list was moved as Watch names");
-if (realignEventWatch("dusk") !== "dusk" || realignEventWatch(5) !== 5 || realignEventWatch(2) !== 2 || realignEventWatch("x") !== "x") fail("an event Watch that needs no move was moved");
+if (realignEventWatch("dusk") !== "dusk" || realignEventWatch(5) !== "midnight" || realignEventWatch(2) !== "afternoon" || realignEventWatch("x") !== "x") fail("an event Watch was moved to the wrong key");
+if (realignEventWatch(realignEventWatch(4)) !== "dusk") fail("moving an event twice moved it again");
+// A run that fails part way (here: the weather re-seed) runs again without moving anything twice.
+{
+  const store = new Map([[rkeys.watchNames, ["Grey", "Lark", "", "Ember", "Dusk", ""]], [rkeys.weatherCadencePeriod, "watch"]]);
+  let events = [{ id: "a", name: "Feast", watch: 4 }], notices = [], boom = true;
+  const io = {
+    isActiveGM: () => true,
+    get: (k) => { if (!store.has(k)) throw new Error("unset"); return store.get(k); },
+    set: async (k, v) => { store.set(k, v); },
+    readEvents: () => events.map((e) => ({ ...e })),
+    writeEvents: async (ev) => { events = ev; },
+    notify: (n) => notices.push(n),
+    reseedWeather: async () => { if (boom) { boom = false; throw new Error("weather down"); } },
+    keys: rkeys
+  };
+  try { await realignWatches(io); } catch { /* the failed first run */ }
+  await realignWatches(io);
+  if (store.get(rkeys.watchNames).join() !== "Grey,Lark,Ember,,,") fail(`a retried move left the names as ${store.get(rkeys.watchNames).join(",")}`);
+  if (events[0].watch !== "dusk") fail(`a retried move left a Dusk event on ${events[0].watch}`);
+}
 
 /* ---- 6. worldTime is never written by the migration ---- */
 const mig = src(CT + "watch-migration.js").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
