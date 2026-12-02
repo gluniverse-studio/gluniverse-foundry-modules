@@ -211,8 +211,11 @@ export function damagePartsOf(rollOptions, { critical = false, degree = null } =
   return [...out.filter((p) => p.on), ...out.filter((p) => !p.on)];
 }
 
-/** Worth a line of its own: more than one part, or something set aside. A lone "Modifier +7" is the number beside the die. */
-export const worthBreaking = (list) => (list?.length ?? 0) > 1 || (list ?? []).some((x) => !x.on);
+/** What the working draws: only what counted. What PF2e set aside stays in the full list, for the Decisive Modifiers' re-stacking. */
+export const countedOnly = (list) => (Array.isArray(list) ? list.filter((x) => x.on) : []);
+
+/** Worth a line of its own: more than one part that counted. A lone "Modifier +7" is the number beside the die. */
+export const worthBreaking = (list) => countedOnly(list).length > 1;
 
 /**
  * A PF2e reroll (a Hero Point, a fortune effect's reroll): PF2e deletes the message and posts one

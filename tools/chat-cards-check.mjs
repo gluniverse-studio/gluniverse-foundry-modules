@@ -791,12 +791,18 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   ok(saveCard.traits?.vs === true && saveCard.traits.list.length === 2, "a save shows the traits of what it resists, marked vs");
   ok(!/glcc-tvs|>vs</.test(renderCard(saveCard, { t: (k) => k })), "a save's trait row says no vs of its own (its kind line names what it resists)");
 
-  // the working: what counted first, then what was set aside, struck
+  // the working: modifiersOf keeps what was set aside (the Decisive Modifiers re-stack with it); the card draws only what counted
   const map = byId(GM, "hNPd72msuQq9nE3K");
   const roller = modifiersOf(map.flags.pf2e.modifiers);
   eq(roller.map((m) => [m.label, m.on]), [["Strength", true], ["Master", true], ["Weapon Potency", true], ["Multiple Attack Penalty", true], ["Double Slice", false]], "modifiers that counted come first; a toggle left off comes last, set aside");
   const gm = readCard(map, { viewer: VIEW.gm, users });
-  eq(gm.working?.roller?.length, 5, "the GM's working lists every modifier, the one left off too");
+  eq(gm.working?.roller?.map((m) => m.label), ["Strength", "Master", "Weapon Potency", "Multiple Attack Penalty"], "the working draws only the modifiers that counted (Double Slice, left off, is not drawn)");
+  ok(!/glcc-mod--off|line-through/.test(renderCard(gm, { t: (k) => k })), "nothing in the working is struck");
+  ok(!worthBreaking(modifiersOf([{ label: "Strength", modifier: 4, type: "ability" }, { label: "Off", modifier: 2, type: "status", ignored: true }])), "one counted modifier beside a set-aside one is not broken down");
+  for (const m of GM.messages) {
+    const w = readCard(m.raw, { viewer: VIEW.gm, users }).working;
+    if ([...(w?.roller ?? []), ...(w?.dc?.mods ?? []), ...(w?.parts ?? [])].some((x) => x.on === false)) problems.push(`a card's working draws a modifier that did not count (${m.id})`);
+  }
   ok(!worthBreaking(modifiersOf([{ label: "Modifier", slug: "base", modifier: 7, type: "untyped" }])), "a lone NPC \"Modifier +7\" is not broken down (it is the number beside the die)");
   const npc = readCard(byId(GM, "Xs3R3rABEZMp4iCg"), { viewer: VIEW.gm, users });
   eq(npc.working?.roller, null, "an NPC save's lump draws no working line");
