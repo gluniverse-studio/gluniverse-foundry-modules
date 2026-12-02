@@ -87,8 +87,8 @@ export async function migrateToWatches({ isActiveGM, get, set, notify, reseedWea
  * Unlike the first move there is no value to clear, so `ct.watchDay` records
  * that it ran: names saved after it are already in the new day. The writes are
  * ordered so a run that fails part way can run again: the events first (keys
- * only, so moving them twice changes nothing), then the names, then the
- * marker, and only then the weather and the notice. Only the active GM acts;
+ * only, so moving them twice changes nothing) and the weather re-seed (to now,
+ * so twice is once), then the names, then the marker, then the notice. Only the active GM acts;
  * `worldTime` is never touched. The Tension Clock's Day Clock is read from the
  * time (ADR 0025) and puts its count right on the next change of the time.
  * ------------------------------------------------------------------------ */
@@ -100,8 +100,6 @@ const OLD_DAY_DEFAULTS = ["Dawn", "Morning", "Midday", "Afternoon", "Dusk", "Mid
 /** Old index → new index; Midday (2) has no Watch of its own any more. */
 const OLD_TO_NEW = [0, 1, null, 2, 3, 5];
 const MIDDAY = 2;
-/** An event on Midday lands on Afternoon, which starts at noon. */
-const EVENT_KEYS = { midday: "afternoon" };
 const OLD_KEYS = ["dawn", "morning", "midday", "afternoon", "dusk", "midnight"];
 
 const customName = (n, i) => typeof n === "string" && n.trim() !== "" && n.trim() !== OLD_DAY_DEFAULTS[i];
@@ -123,7 +121,7 @@ export function realignNames(old) {
 /** An event's `watch` in the new day, always as a key. Safe to apply twice. */
 export function realignEventWatch(w) {
   const key = Number.isInteger(w) && w >= 0 && w < 6 ? OLD_KEYS[w] : w;
-  return typeof key === "string" && key in EVENT_KEYS ? EVENT_KEYS[key] : key;
+  return key === "midday" ? "afternoon" : key;   // Afternoon starts at noon
 }
 
 /**
@@ -156,6 +154,8 @@ export async function realignWatches({ isActiveGM, get, set, readEvents, writeEv
   });
   if (moved) { await writeEvents(next); done.events = moved; }
 
+  if (read(keys.weatherCadencePeriod) === "watch") { await reseedWeather(); done.cadence = true; }
+
   const old = read(keys.watchNames);
   let dropped = null;
   if (Array.isArray(old) && old.some((n) => typeof n === "string" && n.trim() !== "")) {
@@ -166,8 +166,6 @@ export async function realignWatches({ isActiveGM, get, set, readEvents, writeEv
   }
 
   await set(keys.watchDay, WATCH_DAY);
-
-  if (read(keys.weatherCadencePeriod) === "watch") { await reseedWeather(); done.cadence = true; }
   if (dropped) { notify(dropped); done.notified = true; }
   return done;
 }

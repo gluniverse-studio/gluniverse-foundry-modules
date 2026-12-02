@@ -213,10 +213,11 @@ if (r.log.writes.length) fail("names saved in the new day were moved again");
 if (realignNames(["a", "b", "c", "d"]).names.some(Boolean)) fail("a four-name list was moved as Watch names");
 if (realignEventWatch("dusk") !== "dusk" || realignEventWatch(5) !== "midnight" || realignEventWatch(2) !== "afternoon" || realignEventWatch("x") !== "x") fail("an event Watch was moved to the wrong key");
 if (realignEventWatch(realignEventWatch(4)) !== "dusk") fail("moving an event twice moved it again");
+if (realignEventWatch("constructor") !== "constructor") fail("an unknown event Watch string was rewritten");
 // A run that fails part way (here: the weather re-seed) runs again without moving anything twice.
 {
-  const store = new Map([[rkeys.watchNames, ["Grey", "Lark", "", "Ember", "Dusk", ""]], [rkeys.weatherCadencePeriod, "watch"]]);
-  let events = [{ id: "a", name: "Feast", watch: 4 }], notices = [], boom = true;
+  const store = new Map([[rkeys.watchNames, ["Grey", "Lark", "High Sun", "Ember", "Dusk", ""]], [rkeys.weatherCadencePeriod, "watch"]]);
+  let events = [{ id: "a", name: "Feast", watch: 4 }], notices = [], boom = true, reseeded = 0;
   const io = {
     isActiveGM: () => true,
     get: (k) => { if (!store.has(k)) throw new Error("unset"); return store.get(k); },
@@ -224,13 +225,16 @@ if (realignEventWatch(realignEventWatch(4)) !== "dusk") fail("moving an event tw
     readEvents: () => events.map((e) => ({ ...e })),
     writeEvents: async (ev) => { events = ev; },
     notify: (n) => notices.push(n),
-    reseedWeather: async () => { if (boom) { boom = false; throw new Error("weather down"); } },
+    reseedWeather: async () => { if (boom) { boom = false; throw new Error("weather down"); } reseeded++; },
     keys: rkeys
   };
   try { await realignWatches(io); } catch { /* the failed first run */ }
   await realignWatches(io);
   if (store.get(rkeys.watchNames).join() !== "Grey,Lark,Ember,,,") fail(`a retried move left the names as ${store.get(rkeys.watchNames).join(",")}`);
   if (events[0].watch !== "dusk") fail(`a retried move left a Dusk event on ${events[0].watch}`);
+  if (reseeded !== 1) fail(`a retried move re-seeded the weather ${reseeded} times, expected once`);
+  if (notices.join() !== "High Sun") fail(`a retried move told the GM [${notices.join(",")}], expected the Midday name once`);
+  if (store.get(rkeys.watchDay) !== WATCH_DAY) fail("a retried move did not finish");
 }
 
 /* ---- 6. worldTime is never written by the migration ---- */
