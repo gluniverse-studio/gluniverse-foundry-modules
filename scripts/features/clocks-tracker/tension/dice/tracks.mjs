@@ -173,52 +173,35 @@ export function bandOf(stage, over = null) {
   };
 }
 /**
- * Two dice of a recorded six-dice throw (the centre pair), re-measured as a
- * throw of their own: the frames, start motion, ends and first touches.
+ * A Complication's Severity: two dice that belong to no Socket are rolled
+ * small onto the hub, side by side, the way one die is rolled off an empty
+ * clock. Always written by hand (the engine's search is kept for the rolls
+ * that need it). The first to land takes the hitstop; the second lands a beat
+ * behind it. `values` is the 2d6.
  */
-export function pairOf(sim, ks = [2, 3]) {
-  const pick = (a) => ks.map((k) => a[k]);
-  const hits = pick(sim.hits), firsts = hits.filter((t) => t >= 0), hit0 = firsts.length ? Math.min(...firsts) : -1;
-  return { ...sim, frames: sim.frames.map(pick), ups: pick(sim.ups), v0: pick(sim.v0), w0: pick(sim.w0), hits, hit0, hold: hit0 < 0 ? 0 : sim.hold, play: sim.dur + (hit0 < 0 ? 0 : sim.hold) };
-}
-
-/**
- * A Complication's Severity: two dice that belong to no Socket come out of the
- * dark above the band, growing, already tumbling, and are thrown onto it.
- * `sim` is a two-dice throw (`pairOf`), `values` the 2d6. t = 0 is when they
- * first show; the throw proper starts at `T2`.
- */
-export function makePair(stage, sim, values, { inT = TIMING.severityIn } = {}) {
+export function makeHubPair(stage, values, { seed = 1, spread = 0.66, stagger = 0.07 } = {}) {
+  const hub = stage.hub; if (!hub) return null;
   for (const d of stage.pair) d.dispose();
-  const dice = (stage.pair = values.map((v) => new Die(stage, { value: v, look: "normal" })));
-  for (const d of dice) { d.loose = true; d.busy = true; d.show(false); }
-  const T2 = inT, fixes = sim.ups.map((axis, k) => faceFix(values[k], axis));
-  const rest = sim.frames[sim.n - 1].map((f, k) => ({ p: f.p.clone(), q: f.q.clone().multiply(fixes[k]) }));
-  const pose = (k, t) => {
-    if (t >= T2) {
-      const f = Math.min(sim.n - 1, warp(t - T2, sim.hit0, sim.hold) * SIM_HZ), i = Math.floor(f), j = Math.min(sim.n - 1, i + 1), u = f - i, a = sim.frames[i][k], b = sim.frames[j][k];
-      const p = a.p.clone().lerp(b.p, u), q = a.q.clone().slerp(b.q, u).multiply(fixes[k]);
-      return { p, q, size: 1, k: 1 + 0.045 * Math.min(8, Math.max(0, p.y - 0.5)) };
-    }
-    // before the throw: its first frame run backwards (higher, further back), speed and spin already matched
-    const tb = t - T2, f0 = sim.frames[0][k], wv = sim.w0[k], wl = wv.length();
-    const p = f0.p.clone().addScaledVector(sim.v0[k], tb * 1.6);
-    const q = new Quaternion().setFromAxisAngle(wv.clone().multiplyScalar(1 / (wl || 1)), wl * tb).multiply(f0.q).multiply(fixes[k]);
-    const g = cubicOut(c01(t / T2));
-    return { p, q, size: 0.25 + 0.75 * g, k: 1 + 0.045 * Math.min(8, Math.max(0, p.y - 0.5)) };
-  };
+  const stop = TIMING.hubStopFrames / 60;
+  const rolls = values.slice(0, 2).map((value, k) => {
+    const sim = scriptHub(value, { seed: seed * 53 + k * 977 });
+    const fr = { origin: hub.origin.clone().add(V3((k ? 1 : -1) * spread * hub.size, 0, 0)), yaw: 0, size: hub.size };
+    const d = new Die(stage, { value, lq: sim.lq, frame: fr });
+    d.loose = true; d.busy = true; d.show(false);
+    const at = sim.frames[Math.max(0, Math.round(sim.land * SIM_HZ))].p;
+    return { d, fr, sim, t0: k * stagger, hold: k === 0 && sim.land >= 0 ? stop : 0, at };
+  });
+  stage.pair = rolls.map((r) => r.d);
+  const dice = stage.pair;
   return {
-    sim, values, T2, play: sim.play, restT: T2 + sim.play, scripted: !!sim.scripted,
-    apply: (t) => dice.forEach((d, k) => { d.show(t >= 0); if (t >= 0) { const o = pose(k, t); d.place(o.p, o.q, o.size, o.k); } }),
-    settle: () => dice.forEach((d, k) => d.place(rest[k].p, rest[k].q, 1, 1)),
-    /**
-     * The 2d6 is not the clock's dice: red on a die means a 1 came up, so these never light.
-     * Only a Severe result reddens the band under them.
-     */
-    result: (red) => stage.setUnderRed(!!red),
-    exit: (u) => dice.forEach((d, k) => { const e = cubicIn(c01(u * 1.6 - k * 0.12)); d.place(rest[k].p, rest[k].q, 1, Math.max(1e-4, 1 - e)); if (e >= 1) d.show(false); }),
-    done: () => { for (const d of dice) d.dispose(); if (stage.pair === dice) stage.pair = []; stage.setUnderRed(false); },
-    points: () => rest.map((r) => stage.screenOf(r.p)),
+    dur: Math.max(...rolls.map((r) => r.t0 + r.sim.dur + r.hold)), values,
+    hits: rolls.filter((r) => r.sim.land >= 0).map((r) => ({ t: r.t0 + r.sim.land, hold: r.hold, xy: stage.screenOf(stage.toWorld(r.fr, V3(r.at.x, 0, r.at.z), r.d.lq).p) })),
+    /** Where each rests (CSS px). */
+    points: () => rolls.map((r) => stage.screenOf(stage.toWorld(r.fr, r.sim.lp, r.d.lq).p)),
+    apply: (t) => { for (const r of rolls) { const tt = t - r.t0; r.d.show(tt >= 0); if (tt >= 0) playSeat(stage, r.d, r.fr, r.sim, warp(tt, r.sim.land, r.hold), 0.05); } },
+    /** u 0..1: they lift away and are gone, one after the other. */
+    leave: (u) => { rolls.forEach((r, k) => { const e = cubicIn(c01(u * 1.3 - k * 0.3)); const w = stage.toWorld(r.fr, V3(r.sim.lp.x, 0.5 + 2.2 * e, r.sim.lp.z), r.d.lq); r.d.place(w.p, w.q, w.size, 1 - e); }); },
+    done: () => { for (const d of dice) d.dispose(); if (stage.pair === dice) stage.pair = []; },
   };
 }
 

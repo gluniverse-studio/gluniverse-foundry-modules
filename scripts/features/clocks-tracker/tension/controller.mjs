@@ -3,9 +3,14 @@
  *
  * Two halves run on every client.
  *
- * THE TRUTH (the active GM's client only). Every time advance reaches
- * `updateWorldTime`, however it was made, and is handed to the model; the GM's
- * calls (Risky, Dangerous, Take back, Delve / Day) are model calls too. Faces
+ * THE TRUTH (the active GM's client only). Every change of the time reaches
+ * `updateWorldTime`, however it was made and whichever way it went, and is
+ * handed to the model, which reads both clocks from it (docs/adr/0025); the
+ * GM's calls (Risky, Dangerous, the Clearing, Hour / Day) are model calls too.
+ * The sixth die makes a Full Clock that waits: its Clearing is thrown only
+ * when the GM calls it (docs/adr/0024), so a Clearing is two batches, the
+ * heavy seat and, at the press, roll, settled, cleared. Take back is a rewind
+ * of the time and nothing else: the die comes off as that rewind arrives. Faces
  * are rolled here and nowhere else, with a Foundry `Roll` that is never posted
  * (no Dice So Nice: ADR 0015), and the result goes out as one BATCH: the beats
  * to play and the state they end on. Another GM's buttons send an intent to
@@ -24,7 +29,7 @@
  * everyone else, and GMs get the faces in their own copy of the batch.
  *
  * A COMPLICATION'S SEVERITY is a roll of its own: 2d6 on the region's
- * hostility (`M.severityFor`), thrown on screen as a `severity` beat once the
+ * Hostility (`M.severityFor`), thrown small at the HUD as a `severity` beat once the
  * dice that brought it are at rest. `tension.severityRoll` says who throws it:
  * auto (the active GM's client, at once), gm or player (by hand: the
  * Complication waits in `state.pending` and the HUD offers the press). The
@@ -33,6 +38,11 @@
  * channel honours (`meta.attested` must be that player). Under the secret roll
  * nobody else knows a Complication came, so it is rolled at once and only the
  * GMs who see the truth see it thrown.
+ *
+ * THE SECRET ROLL is read when a roll is made and travels with it: the HUD's
+ * eye flips the world setting for the NEXT roll, and never seals or reveals
+ * one already thrown. A Complication keeps the mode of the roll that brought
+ * it, so one waiting for a hand stays open whatever the eye says since.
  */
 
 import { SUITE_ID } from "../../../core/const.mjs";
@@ -42,7 +52,7 @@ import { escapeHTML, matchesQuery } from "../../../core/util.mjs";
 import { TimeEngine } from "../engine.js";
 import { WATCHES } from "../const.js";
 import {
-  CLOCKS, SEVERITIES, TENSION_HOOKS, TENSION_SOCKET, TN_CHAT_FLAG, TN_TIMING
+  CLOCKS, SEVERITIES, TENSION_HOOKS, TENSION_SOCKET, TN_CHAT_FLAG, TN_SETTINGS, TN_TIMING
 } from "./const.mjs";
 import * as M from "./model.mjs";
 import * as Store from "./store.mjs";
@@ -163,7 +173,36 @@ export const Tension = {
     await game.time.advance(M.segmentSeconds(st.active, game.time.worldTime));
   },
 
+  /** Risky (or Dangerous). Any roll of a Full Clock is its Clearing, so the key and Ctrl+K call that instead. */
   async risky({ dangerous = false } = {}) { return this._call("risky", { dangerous }); },
+
+  /** Roll the Clearing: the GM's call on a Full Clock. Nothing on any other. */
+  async clearing() { return this._call("clearing", {}); },
+
+  /** The secret roll, for the NEXT roll (a GM who sees the truth; the stream login never). */
+  async toggleSecret() {
+    if (!seesTruth()) return;
+    await Store.setSecretRoll(!Store.secretRoll());
+    this._emit();
+  },
+
+  /** Give the viewed scene its own Hostility (the column a Severity's 2d6 is read on). */
+  async setHostility(hostility) {
+    if (!seesTruth() || !canvas?.scene) return;
+    await Store.setSceneHostility(canvas.scene, hostility);
+    this._emit();
+  },
+
+  /**
+   * What the GM's row shows, or null for anyone who does not see the truth:
+   * the viewed scene's Hostility (`own` false: it is the world's, the scene
+   * has none of its own) and whether the next roll is secret.
+   */
+  gmSwitches() {
+    if (!this.running || !seesTruth()) return null;
+    const scene = canvas?.scene ?? null;
+    return { hostility: Store.hostilityFor(scene), own: Store.sceneHostility(scene) != null, secret: Store.secretRoll() };
+  },
 
   /** Roll the waiting Complication's Severity: a GM, or the player the GM asked. */
   async rollSeverity() {
@@ -247,33 +286,38 @@ export const Tension = {
   async _run(action, args = {}) {
     const st = this._truth ?? Store.readState();
     const now = game.time.worldTime;
-    if (action === "risky") {
+    if (action === "risky" || action === "clearing") {
       if (this.locked) return;
-      const opts = { dangerous: !!args.dangerous };
+      // the Clearing is the roll of a Full Clock and of no other; a Risky call on a Full Clock is that Clearing
+      if (action === "clearing" && !M.isFull(st)) return;
+      const opts = { dangerous: !!args.dangerous, now };
       const faces = await rollFaces(M.facesNeeded(M.risky, st, opts));
-      const { state, roll } = M.risky(st, opts, M.drawFrom(faces));
-      return this._commit(state, [{ type: "roll", clock: st.active, roll: { ...roll, id: newId() } }]);
+      const { state, events } = M.risky(st, opts, M.drawFrom(faces));
+      return this._commit(state, withIds(events));
     }
     if (action === "takeback") {
       if (this.locked) return;
       const tb = M.takeBack(st, { now });
       if (!tb) return;
-      if ((await this._commit(tb.state, [{ type: "takeback", clock: tb.clock, socket: tb.socket }])) === false) return;
-      // The rewind reaches updateWorldTime as a backwards advance, which seats nothing.
-      await game.time.advance(-tb.rewind);
-      return;
+      // Nothing but a rewind: the model takes the die off as any rewind would. It is read here, in this
+      // call's own turn, so a call queued behind it never meets the old dice at the new time; the
+      // updateWorldTime this rewind raises is the same change, and is passed over once.
+      this._ownRewind = { to: now - tb.rewind, delta: -tb.rewind };
+      try { await game.time.advance(-tb.rewind); }
+      catch (e) { this._ownRewind = null; throw e; }   // no rewind happened: nothing of it is left to pass over
+      return this._timeMoved(now, game.time.worldTime, false);
     }
     if (action === "severity") {
       const p = st.pending;
       if (!p || p.id !== args.id) return;
-      return this._severity(p, args.by ?? game.user.id);
+      return this._severity(p, args.by ?? game.user.id, false);
     }
     if (action === "dismiss") {
       const p = st.pending;
       if (!p || p.id !== args.id) return;
       const next = M.cloneState(st);
       next.pending = null;
-      return this._commit(next, [{ type: "pending", pending: null }]);
+      return this._commit(next, [{ type: "pending", pending: null }], { secret: false });
     }
     if (action === "ask") {
       const p = st.pending;
@@ -283,7 +327,7 @@ export const Tension = {
       if (roller === p.roller) return;
       const next = M.cloneState(st);
       next.pending = { ...p, roller };
-      return this._commit(next, [{ type: "pending", pending: next.pending }]);
+      return this._commit(next, [{ type: "pending", pending: next.pending }], { secret: false });
     }
     if (action === "switch") {
       // A scene activation answers to the scene it opens, checked when the switch runs (the
@@ -295,21 +339,27 @@ export const Tension = {
       const ctx = { now, resolution: args.resolution ?? null };
       const faces = await rollFaces(M.facesNeeded(M.switchClock, st, args.clock, ctx));
       const { state, events } = M.switchClock(st, args.clock, ctx, M.drawFrom(faces));
-      return this._commit(state, events.map((e) => (e.roll ? { ...e, roll: { ...e.roll, id: newId() } } : e)));
+      return this._commit(state, withIds(events));
     }
   },
 
   async _onWorldTime(worldTime, delta) {
     if (!this.running || !Store.isActiveGM() || !Number.isFinite(delta) || !delta) return;
+    const own = this._ownRewind;
+    this._ownRewind = null;
+    if (own && own.to === worldTime && own.delta === delta) return;   // Take back's rewind, already read in its own turn
     const locked = this.locked;
-    return this._op(async () => {
-      const st = this._truth ?? Store.readState();
-      const ctx = { from: worldTime - delta, to: worldTime, locked };
-      const faces = await rollFaces(M.facesNeeded(M.advance, st, ctx));
-      const { state, events } = M.advance(st, ctx, M.drawFrom(faces));
-      if (!events.length && JSON.stringify(state) === JSON.stringify(st)) return;
-      return this._commit(state, events.map((e) => (e.roll ? { ...e, roll: { ...e.roll, id: newId() } } : e)));
-    });
+    return this._op(() => this._timeMoved(worldTime - delta, worldTime, locked));
+  },
+
+  /** Read the clocks from a change of the time (active GM, inside `_op`). */
+  async _timeMoved(from, to, locked) {
+    const st = this._truth ?? Store.readState();
+    const ctx = { from, to, locked };
+    const faces = await rollFaces(M.facesNeeded(M.advance, st, ctx));
+    const { state, events } = M.advance(st, ctx, M.drawFrom(faces));
+    if (!events.length && JSON.stringify(state) === JSON.stringify(st)) return;
+    return this._commit(state, withIds(events));
   },
 
   /**
@@ -317,9 +367,8 @@ export const Tension = {
    * (so other clients animate rather than jump), then the world setting, then
    * this client's own playback, then the chat line once the dice are at rest.
    */
-  async _commit(next, events) {
+  async _commit(next, events, { secret = Store.secretRoll() } = {}) {
     if (!Store.isActiveGM()) return false;
-    const secret = Store.secretRoll();
     const prev = this._truth ?? Store.readState();
     const state = M.cloneState(next);
     state.seq = prev.seq + 1;
@@ -375,17 +424,20 @@ export const Tension = {
     const p = { id: newId(), roll: roll.id ?? "", call: roll.call, clock: roll.clock, scene, mode, roller: "" };
     return this._op(async () => {
       const st = this._truth ?? Store.readState();
-      // a Complication still waiting when the next one comes is thrown first, by the GM
-      if (st.pending) await this._severity(st.pending, game.user.id);
-      if (mode === "auto") return this._severity(p, game.user.id);
+      // a Complication still waiting when the next one comes is thrown first, by the GM (it was open: only an open one waits)
+      if (st.pending) await this._severity(st.pending, game.user.id, false);
+      if (mode === "auto") return this._severity(p, game.user.id, secret);
       const next = M.cloneState(this._truth ?? Store.readState());
       next.pending = M.normalizePending(p);
-      return this._commit(next, [{ type: "pending", pending: next.pending }]);
+      return this._commit(next, [{ type: "pending", pending: next.pending }], { secret: false });
     });
   },
 
-  /** Throw a Complication's Severity (active GM, inside `_op`): 2d6 on the scene's hostility, then its table. */
-  async _severity(p, by) {
+  /**
+   * Throw a Complication's Severity (active GM, inside `_op`): 2d6 on the scene's Hostility, then its table.
+   * `secret` is the mode of the roll that brought it, never the setting as it stands now.
+   */
+  async _severity(p, by, secret = false) {
     const scene = p.scene ? game.scenes?.get(p.scene) ?? null : null;
     const faces = await rollFaces(2);
     const out = M.severityFor(faces[0] + faces[1], Store.hostilityFor(scene), { dangerous: p.call === "dangerous" });
@@ -396,7 +448,7 @@ export const Tension = {
     if (next.pending?.id === p.id) next.pending = null;
     const events = [{ type: "severity", sev, scene: p.scene }];
     if (st.pending?.id === p.id) events.unshift({ type: "pending", pending: null });
-    return this._commit(next, events);
+    return this._commit(next, events, { secret });
   },
 
   /* ------------------------------- playback ------------------------------ */
@@ -526,12 +578,14 @@ export const Tension = {
     if (payload.type === "sevline" && seesTruth() && payload.sev) return this._severityCard(M.normalizeSeverityRoll(payload.sev), true);
     if (payload.type === "intent" && Store.isActiveGM()) {
       const { action, args } = payload;
-      if (["risky", "takeback", "switch", "severity", "ask", "dismiss"].includes(action)) return this._op(() => this._run(action, args ?? {}));
+      if (["risky", "clearing", "takeback", "switch", "severity", "ask", "dismiss"].includes(action)) return this._op(() => this._run(action, args ?? {}));
     }
   },
 
   /** A state that arrived on the setting with no batch: draw it as it stands (never replayed). */
   _onSetting(setting) {
+    // the GM's row shows the secret roll and the world's Hostility as they stand
+    if (this.running && (setting?.key === `${SUITE_ID}.${TN_SETTINGS.secretRoll}` || setting?.key === `${SUITE_ID}.${TN_SETTINGS.hostility}`)) return this._emit();
     if (!this.running || setting?.key !== `${SUITE_ID}.tension.state`) return;
     const st = Store.readState();
     if (Store.isActiveGM() && (!this._truth || st.seq > this._truth.seq)) this._truth = st;
@@ -658,10 +712,14 @@ export const Tension = {
 
   _quickItems(query) {
     const st = this._truth ?? this.shown ?? Store.readState();
+    // a Full Clock is rolled one way only: its Clearing takes Risky's and Dangerous's place
+    const rolls = M.isFull(st)
+      ? [{ key: "clearing", title: L("GLTN.call.rollClearing"), icon: "fa-solid fa-dice", run: () => this.clearing() }]
+      : [{ key: "risky", title: L("GLTN.call.risky"), icon: "fa-solid fa-dice", run: () => this.risky() },
+        { key: "dangerous", title: L("GLTN.call.dangerous"), icon: "fa-solid fa-skull", run: () => this.risky({ dangerous: true }) }];
     const rows = [
       { key: "time", title: L("GLTN.call.time"), icon: "fa-solid fa-hourglass-end", run: () => this.timePasses() },
-      { key: "risky", title: L("GLTN.call.risky"), icon: "fa-solid fa-dice", run: () => this.risky() },
-      { key: "dangerous", title: L("GLTN.call.dangerous"), icon: "fa-solid fa-skull", run: () => this.risky({ dangerous: true }) },
+      ...rolls,
       { key: "hourly", title: L("GLTN.clock.hourly"), icon: "fa-solid fa-dungeon", run: () => this.setActive("hourly") },
       { key: "daily", title: L("GLTN.clock.daily"), icon: "fa-solid fa-sun", run: () => this.setActive("daily") },
       { key: "takeback", title: L("GLTN.menu.takeBack"), icon: "fa-solid fa-rotate-left", run: () => this.takeBack() }
@@ -676,6 +734,9 @@ export const Tension = {
       }));
   }
 };
+
+/** Every roll a batch carries gets its id here, on the active GM's client. */
+const withIds = (events) => events.map((e) => (e.roll ? { ...e, roll: { ...e.roll, id: newId() } } : e));
 
 /** Roll `n` d6 with a Foundry Roll on this (the GM's) client. Never posted. */
 async function rollFaces(n) {

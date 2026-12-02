@@ -17,7 +17,9 @@
  *      CONTACT, not when its beat starts; the struck Socket and segment are
  *      paper for the hitstop; RECOIL moves the dial, the HUD and the band; a
  *      Clearing's LIFT, THROW, SETTLED and EXIT bring the band and the
- *      call-out in and out.
+ *      call-out in and out. A Clearing is a batch of its own, called by the
+ *      GM on a Full Clock (docs/adr/0024): the sixth die's heavy seat ends its
+ *      move with the dial full and burning, and starts no throw.
  *   4. Plays the sounds from the same events (sound.mjs), so a hit is heard on
  *      the frame it is seen. A move that is flushed (a reload, a lost context,
  *      a state drawn as it stands) is silent.
@@ -37,7 +39,7 @@
  */
 
 import { Budget } from "../../../core/budget.mjs";
-import { TN_LAYERS } from "./const.mjs";
+import { TN_LAYERS, severitySound } from "./const.mjs";
 import { ACTIONS, CONTACTS, EVENTS, LOOKS } from "./dice/const.mjs";
 import { dialLayout } from "./dial.mjs";
 import { registerTensionRenderer } from "./renderer.mjs";
@@ -296,19 +298,18 @@ export class TensionDiceHost {
   }
 
   /**
-   * A Complication's Severity: two dice that are no Socket's thrown onto the
-   * band, the Severity slammed into its call-out when they rest.
+   * A Complication's Severity: two dice that are no Socket's, rolled small on
+   * the hub; the answer is the HUD's small call-out when they rest. No band.
    */
   async _severity(p) {
     if (this.port.off()) return;
     this.layout();
     this.sev = p;
-    const move = this.stage.severity(p.faces ?? [], { hold: this.port.severityHold(p), red: p.severity === "major" });
+    const move = this.stage.severity(p.faces ?? []);
     const r = await move.settled;
     if (r?.skipped || (r?.interrupted && !Array.isArray(r?.faces))) {
-      // the dice could not throw (no geometry, torn down): the Severity is still called, in the HUD's own time
+      // the dice could not roll (no geometry, torn down): the Severity is still called, in the HUD's own time
       this.sev = null;
-      this.port.overlay()?.resetBand();
       await this.port.showSeverity(p);
     }
   }
@@ -373,10 +374,8 @@ export class TensionDiceHost {
     if (roll) this.cur = this.rolls.shift() ?? null;
     if (this.muted || this._flushed("lift")) return;
     const s = p.schedule;
-    if (p.action === ACTIONS.SEVERITY) {
-      this.port.overlay()?.severityIn({ band: this.stage.band(), call: this.port.severityCall(null), ghost: this.port.severityGhost(), ms: s.settled ?? 0 });
-      return;
-    }
+    // a Severity's pair is heard thrown as any small roll is
+    if (p.action === ACTIONS.SEVERITY) { if (s.settled > 0) TensionSound.play("roll"); return; }
     // the fill's swell ends on the throw; with no motion there is no throw to meet
     if (p.action === ACTIONS.CLEARING && s.throw > 0) TensionSound.play("fill", { at: s.throw });
     else if (roll && p.action !== ACTIONS.CLEARING && s.settled > 0) TensionSound.play("roll");
@@ -419,7 +418,6 @@ export class TensionDiceHost {
   _onThrow() {
     if (this.muted || this._flushed("throw")) return;
     const s = this.plan?.schedule ?? {}, k = this.port.motion();
-    if (this.plan?.action === ACTIONS.SEVERITY) { TensionSound.play("roll"); return; }
     this.port.overlay()?.clearingThrow((s.settled ?? 0) - (s.throw ?? 0) - 200 * k);
     if (s.throw > 0) TensionSound.play("throw");
   }
@@ -428,9 +426,10 @@ export class TensionDiceHost {
     if (r?.action === ACTIONS.SEVERITY) {
       const sev = this.sev;
       if (this.muted || !sev) return;
-      if (this._flushed("settled")) { this.port.overlay()?.resetBand(); this.port.showSeverity(sev); return; }
-      this.port.overlay()?.severityResult(this.port.severityCall(sev));
-      TensionSound.play("omen");
+      // the answer goes under the HUD and stays to be read; a move cut short is still answered, in silence
+      this.sev = null;
+      this.port.severityShow(sev);
+      if (!this._flushed("settled")) TensionSound.play(severitySound(sev.severity));
       return;
     }
     const p = this.cur;
@@ -451,15 +450,9 @@ export class TensionDiceHost {
   }
 
   _onExit(e) {
+    // a Severity's dice lift away; its answer stays under the HUD on its own reading time
+    if (e.action === ACTIONS.SEVERITY) return;
     const ov = this.port.overlay();
-    if (e.action === ACTIONS.SEVERITY) {
-      const sev = this.sev;
-      this.sev = null;
-      if (!this.muted) ov?.clearingExit(); else ov?.resetBand();
-      // the answer stays under the HUD after the band has gone
-      if (sev && !this.muted) this.port.severityAfter(sev);
-      return;
-    }
     if (e.action === ACTIONS.CLEARING) {
       if (!this.muted) ov?.clearingExit();
       const open = this._openGate;

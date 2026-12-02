@@ -16,14 +16,18 @@
  *   &gm=0            a player's view (no controls, no time, no odds)
  *   &h=13.5          hour of the day (Watches: Dawn 2–6, Morning 6–10,
  *                    Midday 10–14, Afternoon 14–18, Dusk 18–22, Midnight 22–2)
- *   &face=hourly     the Tension Clock's Active Clock (daily by default: its fill is the time of day)
- *   &n=4             dice seated on the Hourly Clock
+ *   &face=hourly     the Tension Clock's Active Clock: the Hour Clock (the Day Clock by default: its fill is the time of day)
+ *   &n=4             dice seated on the Hour Clock (6: a Full Clock, waiting for its Clearing;
+ *                    with the Day Clock, &n=6 is a Full Day Clock)
+ *   &scenehost=high  the viewed scene's own Hostility (none: it shows the world's, &host=)
+ *   &stream=1        this GM login is the stream's capture login (it sees a player's HUD)
  *   &locked=1        a combat is running: the clock dims and locks
  *   &tension=0       the clock switched off (the dial is the day alone)
  *   &play=seat       play a beat through the real playback, on the 3D Tension
- *                    Dice the HUD loads: seat (Time Passes), risky, single
- *                    (Risky on an empty clock), clearing (the sixth die and its
- *                    Clearing), takeback, letgo, severity (a Complication's 2d6:
+ *                    Dice the HUD loads: seat (Time Passes), sixth (the heavy seat
+ *                    that makes a Full Clock), risky, single (Risky on an empty
+ *                    clock), clearing (the GM's Roll the Clearing on a Full
+ *                    Clock), takeback, letgo, severity (a Complication's 2d6:
  *                    &faces=3,5 &host=low|normal|high &dangerous=1 &draw=0),
  *                    clock (the Active Clock changes face, from &face to the other);
  *                    &ones=1 forces a 1; &delay=2500 waits for the dice to load
@@ -278,7 +282,10 @@ try {
   Suite.enabled = (id) => ({ "clocks-weather": kind !== "none", "clocks-trackers": false })[id] ?? true;
 
   // The viewed scene, with no flags (no per-scene hide, no default clock).
-  globalThis.canvas = { scene: { id: "s1", getFlag: () => undefined } };
+  const sceneFlags = new Map();
+  if (q.has("scenehost")) sceneFlags.set("tension.hostility", q.get("scenehost"));
+  globalThis.canvas = { scene: { id: "s1", getFlag: (_id, k) => sceneFlags.get(k),
+    async setFlag(_id, k, v) { sceneFlags.set(k, v); }, async unsetFlag(_id, k) { sceneFlags.delete(k); } } };
   game.scenes = { active: canvas.scene };
   game.combats = [];
 
@@ -288,13 +295,17 @@ try {
   window.Tension = Tension;
   Tension.running = q.get("tension") !== "0";
   const face = q.get("face") === "hourly" ? "hourly" : "daily";
-  const seatedN = Math.max(0, Math.min(5, Number(q.get("n") ?? (face === "hourly" ? 3 : 0))));
+  const play0 = q.get("play");
+  const seatedN = play0 === "clearing" ? 6 : play0 === "sixth" ? 5 : Math.max(0, Math.min(6, Number(q.get("n") ?? (face === "hourly" ? 3 : 0))));
   let tst = TM.emptyState(time.worldTime, face);
-  if (face === "hourly") tst = { ...tst, hourly: { faces: [4, 2, 6, 3, 5].slice(0, seatedN), start: time.worldTime - seatedN * 600 - 120 } };
+  if (face === "hourly") tst = { ...tst, hourly: { faces: [4, 2, 6, 3, 5, 2].slice(0, seatedN), start: TM.stretchStart(time.worldTime - seatedN * 600) } };
+  else if (seatedN === 6) tst = { ...tst, daily: { n: 6, faces: [4, 2, 6, 3, 5, 2], fullAt: time.worldTime - 600 } };
   if (q.has("pending")) tst = { ...tst, pending: TM.normalizePending({ id: "p-1", roll: "r-1", call: q.get("dangerous") === "1" ? "dangerous" : "risky", clock: face, mode: q.get("pending"), roller: q.get("roller") ?? "" }) };
   Tension.shown = tst; Tension.shownSeq = 0;
   Tension.locked = q.get("locked") === "1";
   S("tension.secretRoll", q.get("secret") === "1");
+  S("tension.hostility", q.get("host") ?? "normal");
+  if (q.get("stream") === "1") S("stream.streamUserId", game.user.id);
   S("tension.volume", q.has("volume") ? Number(q.get("volume")) : 0.6);
   if (q.has("motion")) document.body.style.setProperty("--gl-motion-scale", q.get("motion"));
 
@@ -312,10 +323,11 @@ try {
     if (play === "takeback" || play === "letgo") {
       out = { state: play === "letgo" ? { ...tst, hourly: { faces: [], start: now } } : { ...tst, hourly: { faces: tst.hourly.faces.slice(0, -1), start: tst.hourly.start } },
         events: play === "letgo" ? [{ type: "cleared", clock: "hourly" }] : [{ type: "takeback", clock: "hourly", socket: tst.hourly.faces.length - 1 }] };
-    } else if (play === "seat" || play === "clearing") {
-      const from = play === "clearing" ? tst.hourly.start + 5 * 600 : now;
-      if (play === "clearing") tst = { ...tst, active: "hourly", hourly: { faces: [4, 2, 6, 3, 5], start: tst.hourly.start } };
-      out = TM.advance(tst, { from, to: from + (face === "daily" && play === "seat" ? TM.secondsToNextWatch(from) : 600) }, draw);
+    } else if (play === "seat" || play === "sixth") {
+      out = TM.advance(tst, { from: now, to: now + (face === "daily" ? TM.secondsToNextWatch(now) : 600) }, draw);
+    } else if (play === "clearing") {
+      // the GM's press on a Full Clock: a batch of its own (roll, settled, cleared)
+      out = TM.clearing(tst, { now }, draw);
     } else if (play === "severity") {
       const faces = (q.get("faces") ?? "5,6").split(",").map(Number);
       const sev = TM.normalizeSeverityRoll({ id: "s-1", call: q.get("dangerous") === "1" ? "dangerous" : "risky", clock: face, by: q.get("by") ?? "", faces, hostility: q.get("host") ?? "normal",
@@ -325,8 +337,7 @@ try {
       const to = tst.active === "daily" ? "hourly" : "daily";
       out = { state: { ...tst, active: to }, events: [{ type: "clock", clock: to }] };
     } else {
-      out = TM.risky(play === "single" ? { ...tst, active: "hourly", hourly: { faces: [], start: now } } : tst, { dangerous: q.get("dangerous") === "1" }, draw);
-      out.events = [{ type: "roll", clock: out.roll.clock, roll: out.roll }];
+      out = TM.risky(play === "single" ? { ...tst, active: "hourly", hourly: { faces: [], start: now } } : tst, { dangerous: q.get("dangerous") === "1", now }, draw);
     }
     Tension.shown = tst;
     const secret = q.get("secret") === "1";

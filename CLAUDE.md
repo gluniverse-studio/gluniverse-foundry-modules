@@ -352,15 +352,26 @@ node tools/tension-dice-check.mjs
 Zero problems required. The first drives the rules, the dial, the sound player
 and the dice's bridge to the HUD; the second drives the 3D dice themselves
 (`tension/dice/`: the tracks, Rapier's pre-run under Node, the faces, the shed
-ladder, the vendored engine). Four things fail silently there. **The rules are
-`model.mjs`**, pure and handed a die (`draw`): one Clearing per advance at most,
-Risky on an empty clock keeps nothing, Daily's fill is the time of day. **Only the
+ladder, the vendored engine). The clocks are the Hour Clock and the Day Clock
+(stored as `hourly` and `daily`). Four things fail silently there. **The rules are
+`model.mjs`**, pure and handed a die (`draw`): Risky on an empty clock keeps
+nothing, and both clocks are read from the time (docs/adr/0025). `advance` takes
+any change of the time, either way, and only seats dice or takes them off; a
+rewind must take off exactly what the advance seated at every step size, and
+Take back is only `game.time.advance(-rewind)`. **A Full Clock waits**
+(docs/adr/0024): the sixth die throws nothing, `clearing` is the GM's press
+(`risky` on a Full Clock is that Clearing), and a Full Day Clock is
+`daily.fullAt`. `advance` must never throw a Clearing: another module moving
+the time would then roll for the table. **Only the
 active GM writes**: `tension.state` through `store.mjs`, every throw from a
 Foundry `Roll` on that client, other GMs sending an intent; a socket batch is
 honoured only on `meta.attested` from a GM. **Who sees the truth is
 `seesTruth()`**, never `isGM`: the stream login holds GM rights and is watched
-by the players, so it gets no minutes, no odds and, under the secret roll, no
-faces (the state stores none then). **The seams are one constant and one slot**:
+by the players, so it gets no minutes, no odds, no *Roll the Clearing*, no
+Hostility switch, no secret-roll eye (`gmSwitches()`) and, under the secret
+roll, no faces (the state stores none then). The secret roll is read once, where
+a roll is committed, and travels with it to its Severity: the eye decides the
+next roll only. **The seams are one constant and one slot**:
 every beat fires a `TENSION_HOOKS` hook and plays through `playBeat`, which
 prefers a registered renderer (#205's dice) over the HUD's 2D fallback; a beat
 that bypasses either is missing from the sound and the dice.
@@ -373,9 +384,10 @@ an empty dice row with nothing reported. The stream login never authors a
 whisper: it hands the GM's lines to a GM who sees the truth.
 
 **A Complication's Severity is a roll of its own**: 2d6 on the region's
-hostility (`M.severityFor`, Angry's Basic Adventure Complication Table), thrown
-on the Clearing's band as a `severity` beat after the dice that brought it
-rest. `tension.severityRoll` says who throws it (auto, gm, player); a
+Hostility (`M.severityFor`, Angry's Basic Adventure Complication Table), thrown
+small at the HUD as a `severity` beat after the dice that brought it rest: two
+dice on the hub, no band or veil, the answer in the small call-out for 45 s,
+landing on `severitySound` (`safe` or `one`). `tension.severityRoll` says who throws it (auto, gm, player); a
 hand-rolled one waits in `state.pending` and the overlay's prompt is the press.
 Three things fail silently. The 2d6 is still a `Roll` on the active GM's
 client: a player's press is the one non-GM message the socket honours, and only
@@ -393,7 +405,7 @@ seats in a `<foreignObject>` over its ground and under everything structural
 (`dialSvg` `heat: "gl"`); without WebGL the dial draws the same plate still (`heat: "svg"`).
 It is a black body (`HEAT_RAMP`, the rung's typed `--gltn-heat*` colours; from three dice the
 body is `--gltn-tone`), calm at rest and loud only through the stir (`HEAT_STIR`, one value a
-stretch: the plate a pour runs on, every plate at five dice and full). The Daily face's lit lip
+stretch: the plate a pour runs on, every plate at five dice and full). The Day Clock face's lit lip
 and edge arcs are SVG strokes on the plate's own gradient, in both heat modes. The frame budget
 reads a steady 30 fps as a slow client and sheds the flow, so a stepped capture must hold the
 ladder open or it records a still plate.
@@ -423,7 +435,8 @@ the hazard plate with or without WebGL.
 To see it:
 `node tools/time-tracker-preview.mjs && node tools/preview-server.mjs`, then
 `/.preview/time.html?face=hourly&n=3&play=risky&delay=2500` (the shipped HUD
-with the 3D dice on it; `nogl=1` for the 2D dice, `lose=4000` to lose the
+with the 3D dice on it; `n=6` for a Full Clock, `play=sixth|clearing|severity`,
+`scenehost=`, `stream=1`, `nogl=1` for the 2D dice, `lose=4000` to lose the
 context, sounds listed in `window.__sounds`). The dice alone, on a stand-in
 HUD: `node tools/tension-dice-preview.mjs`, then `/.preview/tension-dice.html`.
 Neither check can compile GLSL, so look at one of them after touching
