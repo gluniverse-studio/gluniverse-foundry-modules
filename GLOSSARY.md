@@ -14,20 +14,26 @@ mounting danger; rolled when full, it may bring a Complication. Part of the time
 tracker: its HUD is the clock, on every screen.
 _Avoid_: Tension Pool (Angry's older, simpler variant), doom pool, Vessel
 
-**Hourly Clock**:
-The Tension Clock at dungeon scale: six segments of several minutes each. It starts and
-ends empty with the scene.
-_Avoid_: delve clock, turn clock
+**Hour Clock**:
+The Tension Clock at dungeon scale: six segments of ten minutes, one hour. It starts empty
+when it becomes the Active Clock and after its Clearing, and its dice are always the
+stretches passed since that start, whichever way the time moves.
+_Avoid_: Hourly Clock, delve clock, turn clock, Delve
 
-**Daily Clock**:
-The Tension Clock at campaign scale: its six segments are the Watches of a day. Enough
-finished Hourly Clocks advance it one Watch.
-_Avoid_: campaign clock, day tracker
+**Day Clock**:
+The Tension Clock at campaign scale: its six segments are the Watches of a day, and its
+dice are the Watches passed since Dawn.
+_Avoid_: Daily Clock, campaign clock, day tracker
 
 **Active Clock**:
-Whichever of the Hourly or Daily Clock is in play, chosen by the GM with a default per
+Whichever of the Hour or Day Clock is in play, chosen by the GM with a default per
 scene. There is only ever one.
 _Avoid_: delving mode (removed)
+
+**Full Clock**:
+A Tension Clock with all six Tension Dice seated, waiting for the GM to call its
+Clearing. More time passing adds nothing to it.
+_Avoid_: filled pool
 
 **Watch**:
 One of the six four-hour parts of the in-game day, each centred on its sun position, in
@@ -45,14 +51,14 @@ _Avoid_: slot, space
 
 **Tension Die**:
 One d6 seated in a Socket; there are never more than six. Dice leave the clock only by
-being rolled.
+being rolled, or when the time they stood for is rewound.
 _Avoid_: token, pip
 
 ## The GM's calls
 
 **Time Passes**:
 The GM's call for a time-consuming action: one Tension Die seats in the next Socket. The
-sixth starts the Clearing.
+sixth makes a Full Clock.
 _Avoid_: add die, tick
 
 **Risky**:
@@ -65,9 +71,10 @@ A Risky call for an action worse than risky: rolled the same way, but a Complica
 brings is one step more severe.
 
 **Clearing**:
-What the sixth Tension Die forces: all six are lifted out and rolled on every screen, and
-the clock starts again empty.
-_Avoid_: Roll of the Pool, full roll
+The roll of a Full Clock, made when the GM calls it: all six Tension Dice are lifted out
+and rolled on every screen, and the clock starts again empty. A full clock is never
+rolled any other way.
+_Avoid_: Roll of the Pool, full roll, roll to clear
 
 **Complication**:
 What any 1 on a rolled Tension Die brings: something approaching that will make the
@@ -77,9 +84,19 @@ _Avoid_: encounter, event, trigger
 
 **Severity**:
 How bad a Complication is: Trivial, Minor, Moderate or Severe (stored as `major`). Rolled
-on 2d6 against the region's **Hostility** (Not so hostile, Normal, Highly hostile), Angry's
-Basic Adventure Complication Table; a Dangerous action takes the next band up.
-_Avoid_: tier, level
+on 2d6 against the region's Hostility, Angry's Basic Adventure Complication Table; a
+Dangerous action takes the next band up.
+_Avoid_: tier, level, intensity roll
+
+**Hostility**:
+How dangerous a region is: Not so hostile, Normal or Highly hostile. It picks the column a
+Severity's 2d6 is read on. The world has one, and a scene may set its own.
+_Avoid_: intensity, danger level
+
+**Secret roll**:
+Angry's way of rolling the Tension Dice: every screen sees the dice thrown, but only the
+GM sees the faces and whether a Complication came. Off, every roll is open.
+_Avoid_: blind roll, hidden roll
 
 ## Chat Cards
 
