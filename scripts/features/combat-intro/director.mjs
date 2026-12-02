@@ -395,13 +395,17 @@ export class Director {
     const colH = (list) => list.reduce((a, h) => a + h, 0) + gap * Math.max(0, list.length - 1);
     // Two columns only when one would leave the cards smaller than the rail's own.
     let cols = 1;
-    let Z = Math.min(1.9, (H * 0.76) / colH(hs), (W * 0.36) / p.width);
-    if (Z < p.scale * 1.2 && n > 5) {
+    let room = Math.min((H * 0.76) / colH(hs), (W * 0.36) / p.width);
+    if (Math.min(1.9, room) < p.scale * 1.2 && n > 5) {
       cols = 2;
       const per = Math.ceil(n / 2);
-      Z = Math.min(1.9, (H * 0.76) / Math.max(colH(hs.slice(0, per)), colH(hs.slice(per))), (W * 0.36) / p.width);
+      room = Math.min((H * 0.76) / Math.max(colH(hs.slice(0, per)), colH(hs.slice(per))), (W * 0.36) / p.width);
     }
-    Z = Math.max(Z, p.scale);
+    // Never smaller than the rail draws its cards, unless the rail's own scale
+    // would not fit the screen (a large Interface Scale): then the sort fits,
+    // and the rail's arrival takes the cards the rest of the way.
+    const Z = Math.max(Math.min(1.9, room), Math.min(p.scale, room));
+    this._presentRoom = room;
     this._presentZ = Z;
     const per = Math.ceil(n / cols);
     this._presentCols = { cols, per };
@@ -469,7 +473,8 @@ export class Director {
     this.timelines.sort?.seek(beatStart(SORT, "settle") + SORT.at(-1)[1]);
     const W = globalThis.innerWidth ?? 1600, H = globalThis.innerHeight ?? 900;
     const plan = this._presentPlan ?? [];
-    const s = p.scale || 1;
+    // The rail's size, held to the screen the same way the sort was.
+    const s = Math.min(p.scale || 1, this._presentRoom ?? Infinity);
     const { cols, per } = this._presentCols ?? { cols: 1, per: plan.length };
     const end = this._columnLayout(plan.map((e) => e.h), { cols, per, Z: s, W, H, width: p.width, gap: 6 });
     const tl = createTimeline({ autoplay: false, defaults: { ease: "inOutQuart" } });

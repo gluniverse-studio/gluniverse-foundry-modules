@@ -8,6 +8,7 @@ import { Surfaces } from "../../core/gl-surfaces.mjs";
 import { registerPortraitPanel } from "../../core/portrait-panels.mjs";
 import { coverToCrop, cropToCover } from "../../core/portrait-crop.mjs";
 import { cssZoom } from "../../core/util.mjs";
+import { UI_SCALE_HOOK } from "../../core/ui-scale.mjs";
 
 /**
  * Wall-clock for a timer that shadows a CSS animation on the rail.
@@ -115,6 +116,10 @@ export function onReady() {
   // two tell it the dock has appeared or gone.
   Hooks.on("renderTrackerHud", () => overlay?.refitSoon());
   Hooks.on("closeTrackerHud", () => overlay?.refitSoon());
+  // A new interface scale (the suite's, the rail's or the dock's own) changes
+  // how big both are on screen without changing a layout size, so neither the
+  // dock's ResizeObserver nor a render notices: placement and fit go stale.
+  Hooks.on(UI_SCALE_HOOK, () => overlay?.refitSoon());
 
   // PIXI filters and WebGL shaders cannot observe a CSS custom-property change,
   // so the rail registers its repaint path with the suite's theme module. Any
@@ -1744,7 +1749,6 @@ export class GLUniverseInitiativeOverlay {
       this.closeInitiativeContextMenu();
       this.root.innerHTML = markup;
       this.lastMarkup = markup;
-      this.reacquireCardDragAfterRender();
     }
 
     // Measured and written before animateTurnChange. The move plans from the
@@ -1753,6 +1757,9 @@ export class GLUniverseInitiativeOverlay {
     // from the wrong box. The write costs the move no second layout, because
     // `--gluni-fit` is registered as non-inherited and only drives a transform.
     if (markupChanged) this.applyFloatingControls(this.measureFloatingControls());
+    // After the fit: a drag rebound to the fresh cards caches their scale and
+    // drop midpoints, which the fit just changed.
+    if (markupChanged) this.reacquireCardDragAfterRender();
 
     if (shouldAnimateTurnChange || shouldContinueMove || shouldReflow) {
       this.animateTurnChange(oldRects, {
@@ -3900,7 +3907,7 @@ export class GLUniverseInitiativeOverlay {
       originalAfterId: railCards[originalIndex + 1]?.dataset.combatantId ?? null,
       layout,
       scale,
-      slotHeight: card.offsetHeight + CARD_SLOT_GAP,
+      slotHeight: cardSlot(card),
       card
     };
 
@@ -4005,7 +4012,7 @@ export class GLUniverseInitiativeOverlay {
 
     drag.card = newCard;
     drag.scale = drawnScale(newCard);
-    drag.slotHeight = newCard.offsetHeight + CARD_SLOT_GAP;
+    drag.slotHeight = cardSlot(newCard);
     drag.layout = railCards.map(el => {
       const rect = el.getBoundingClientRect();
       return { id: el.dataset.combatantId, el, mid: rect.top + rect.height / 2 };
@@ -4781,9 +4788,14 @@ function railUiScale(root) {
   return Number.isFinite(v) && v > 0 ? v : 1;
 }
 
-// The gap between two rail rows (`.gluni-rail`'s gap), in layout px: one slot
-// of a card reorder is its own height and this.
-const CARD_SLOT_GAP = 5;
+// One slot of a card reorder, in layout px: the card's box, its block margins
+// (the acting card keeps 20px under its slab for the chips) and the rail's gap.
+function cardSlot(card) {
+  const style = getComputedStyle(card);
+  const rail = card.parentElement ? getComputedStyle(card.parentElement) : null;
+  const px = (v) => Number.parseFloat(v) || 0;
+  return card.offsetHeight + px(style.marginTop) + px(style.marginBottom) + px(rail?.rowGap);
+}
 
 // A clone of a rail card drawn outside the scaled shell: laid out at the rail's
 // own width for a box `width` screen px wide, and scaled up into it from its

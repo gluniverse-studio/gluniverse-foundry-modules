@@ -82,25 +82,24 @@ export class UiScaleApp extends ApplicationV2 {
 
   #row({ name, label, iconCls, hint, value, min, max, feature }) {
     const input = this.#picker(name, value, min, max);
-    const group = foundry.applications.fields.createFormGroup({ label, hint, input });
+    const group = foundry.applications.fields.createFormGroup({ label, hint, input, rootId: this.id });
     group.classList.add("gls-sc-row");
+    group.dataset.key = name;
     if (feature) group.dataset.feature = feature;
     const labelEl = group.querySelector(":scope > label");
     if (labelEl && iconCls) labelEl.prepend(icon(`gls-sc-icon ${iconCls}`));
     const fields = group.querySelector(".form-fields");
-    if (feature) {
-      const out = el("output", "gls-sc-eff");
-      out.setAttribute("aria-live", "off");
-      fields.append(out);
-      const reset = el("button", "gls-sc-reset icon");
-      reset.type = "button";
-      reset.dataset.action = "resetFeature";
-      reset.dataset.feature = feature;
-      reset.dataset.tooltip = T("GLS.uiScale.reset", "Reset");
-      reset.setAttribute("aria-label", T("GLS.uiScale.reset", "Reset"));
-      reset.append(icon("fa-solid fa-arrow-rotate-left"));
-      fields.append(reset);
-    }
+    const out = el("output", "gls-sc-eff");
+    out.setAttribute("aria-live", "off");
+    fields.append(out);
+    const reset = el("button", "gls-sc-reset icon");
+    reset.type = "button";
+    reset.dataset.action = "resetFeature";
+    reset.dataset.key = name;
+    reset.dataset.tooltip = T("GLS.uiScale.reset", "Reset");
+    reset.setAttribute("aria-label", T("GLS.uiScale.reset", "Reset"));
+    reset.append(icon("fa-solid fa-arrow-rotate-left"));
+    fields.append(reset);
     return group;
   }
 
@@ -191,10 +190,12 @@ export class UiScaleApp extends ApplicationV2 {
     return { global, factors: sanitizeFactors(factors) };
   }
 
+  // HUDs follow a drag live; windows wait for the release. Foundry clamps and
+  // stores a window's size and offsets on every setPosition, so a window
+  // rescaled each frame of a drag up and back down keeps the clamped size.
   #preview(name, value) {
     this.#scales = this.#next(name, value);
     applyUiScale(this.#scales);
-    rescaleWindows();
     this.#refreshReadouts();
   }
 
@@ -217,15 +218,17 @@ export class UiScaleApp extends ApplicationV2 {
   #refreshReadouts(root = this.element) {
     if (!root) return;
     const { global, factors } = this.#scales;
-    for (const row of root.querySelectorAll(".gls-sc-row[data-feature]")) {
-      const id = row.dataset.feature;
+    for (const row of root.querySelectorAll(".gls-sc-row[data-key]")) {
+      const key = row.dataset.key;
+      const isGlobal = key === GLOBAL;
+      const drawn = percent(isGlobal ? global : effectiveScale(global, factors, key));
       const out = row.querySelector(".gls-sc-eff");
       if (out) {
-        out.value = out.textContent = percent(effectiveScale(global, factors, id));
-        out.dataset.tooltip = F("GLS.uiScale.drawnAt", { scale: percent(effectiveScale(global, factors, id)) });
+        out.value = out.textContent = drawn;
+        out.dataset.tooltip = F("GLS.uiScale.drawnAt", { scale: drawn });
       }
       const reset = row.querySelector(".gls-sc-reset");
-      if (reset) reset.disabled = !(id in factors);
+      if (reset) reset.disabled = isGlobal ? global === 1 : !(key in factors);
     }
   }
 
@@ -246,10 +249,10 @@ export class UiScaleApp extends ApplicationV2 {
   }
 
   static async #onResetFeature(_event, target) {
-    const id = target.dataset.feature;
-    if (!id) return;
-    this.#setPicker(id, 1);
-    await this.#save(id, 1);
+    const key = target.dataset.key;
+    if (!key) return;
+    this.#setPicker(key, 1);
+    await this.#save(key, 1);
   }
 
   static async #onResetAll() {
@@ -272,4 +275,10 @@ export class UiScaleApp extends ApplicationV2 {
 export function syncScaleWindow() {
   const app = foundry.applications.instances?.get?.(UiScaleApp.DEFAULT_OPTIONS.id);
   if (app?.rendered) app.syncFromSettings();
+  // The Control Center's own Interface Scale slider edits the same setting.
+  // Moved only when it differs, so its change (which saves the same value
+  // back) cannot loop.
+  const global = currentScales().global;
+  const cc = document.querySelector(`#gls-control-center range-picker[name="${SETTING_UI_SCALE}"]`);
+  if (cc && Number(cc.value) !== global) cc.value = global;
 }

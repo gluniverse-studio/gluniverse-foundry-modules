@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 
 import {
-  SCALE_SURFACES, SCALED_FEATURES, CORE_SURFACES, SCALED_WINDOWS, sanitizeFactors, effectiveScale,
+  SCALE_SURFACES, SCALED_FEATURES, CORE_SURFACES, sanitizeFactors, effectiveScale,
   windowOwner, factorVar, FEATURE_SCALE_MIN, FEATURE_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_MAX,
 } from "../scripts/core/ui-scale.mjs";
 
@@ -79,7 +79,6 @@ test("each window belongs to exactly one owner", () => {
       seen.set(k, owner);
     }
   }
-  assert.equal(SCALED_WINDOWS.ids.length + SCALED_WINDOWS.classes.length, seen.size);
   assert.equal(windowOwner({ id: "gltimer-panel", options: {} }), "timer");
   assert.equal(windowOwner({ id: "x", options: { classes: ["glhex-app"] } }), "hexcrawl");
   assert.equal(windowOwner({ id: "gl-portrait-cropper", options: { classes: ["gl-portrait-cropper"] } }), CORE_SURFACES);

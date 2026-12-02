@@ -98,12 +98,6 @@ for (const [owner, s] of Object.entries(SCALE_SURFACES)) {
   for (const c of s.classes) CLASS_OWNER.set(c, owner);
 }
 
-/** Every suite window id and class, flattened (kept for older readers). */
-export const SCALED_WINDOWS = Object.freeze({
-  ids: Object.freeze([...WINDOW_OWNER.keys()]),
-  classes: Object.freeze([...CLASS_OWNER.keys()]),
-});
-
 const round = (v) => Math.round(v * 1000) / 1000;
 const bound = (v, lo, hi, fallback = 1) => {
   const n = Number(v);
@@ -132,6 +126,12 @@ export function effectiveScale(global, factors, featureId) {
   const f = featureId && featureId !== CORE_SURFACES ? Number(factors?.[featureId]) : NaN;
   return round(g * (Number.isFinite(f) && f > 0 ? f : 1));
 }
+
+/** Fired after the scales on <html> change (saved or previewed). A feature
+ *  that places itself from measured sizes (the initiative rail's fit and its
+ *  room under the Resource Trackers dock) measures again on it: a zoom or a
+ *  transform changes no layout size, so no ResizeObserver sees it. */
+export const UI_SCALE_HOOK = "gluniverse.uiScale.changed";
 
 /** The CSS custom property that carries `featureId`'s factor. */
 export const factorVar = (featureId) => `--gl-ui-scale-f-${featureId}`;
@@ -198,6 +198,7 @@ export function applyUiScale(scales) {
     root.style.setProperty(factorVar(id), String(f));
     written.add(id);
   }
+  globalThis.Hooks?.callAll?.(UI_SCALE_HOOK, { global, factors });
 }
 
 /** Write `scale` onto a window: Foundry's transform, and the inherited
