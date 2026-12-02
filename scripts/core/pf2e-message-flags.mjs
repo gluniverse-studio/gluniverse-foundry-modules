@@ -89,9 +89,34 @@ function spellDcOf(context) {
   return dc && Number(dc.value) === Number(context.dc.value) ? dc : null;
 }
 
-/* A check in flight on this client, newest last. Check.roll creates its message inside itself, so
-   the message of the innermost check still running is the one its breakdown belongs to. */
+/* A check in flight on this client, newest last. Check.roll creates its message inside itself, and
+   two can be in flight at once (two roll dialogs open). PF2e stores the check's whole context in its
+   message (`flags.pf2e.context` is the context spread), so each call marks its context with its own
+   key and its message is found by that key alone. Without the mark (a PF2e that stops spreading the
+   context), an entry is matched on what PF2e stores of the check. */
 const inFlight = [];
+/** The context key a call is marked with. */
+export const CHECK_MARK = "gluniverseCheck";
+let marks = 0;
+
+const tokenUuid = (side) => { try { return side?.token?.document?.uuid ?? side?.token?.uuid ?? null; } catch { return null; } };
+const numOrNull = (v) => (Number.isFinite(Number(v)) && v !== null && v !== "" ? Number(v) : null);
+
+/** What PF2e stores of a check in its message's context, to find its in-flight entry by. */
+function checkKey(context, stored) {
+  return stored ? {
+    type: context?.type ?? null, actor: context?.actor ?? null, identifier: context?.identifier ?? null,
+    dc: numOrNull(context?.dc?.value), target: context?.target?.token ?? null
+  } : {
+    // PF2e stores the roller as its bare id (`flags.pf2e.context.actor`) and the target's token as a uuid
+    type: context?.type ?? null, actor: context?.actor?.id ?? null, identifier: context?.identifier ?? null,
+    dc: numOrNull(context?.dc?.value), target: tokenUuid(context?.target)
+  };
+}
+
+/* type and actor always; the rest wherever both sides know it */
+const sameCheck = (a, b) => a.type === b.type && a.actor === b.actor
+  && ["identifier", "dc", "target"].every((k) => a[k] == null || b[k] == null || a[k] === b[k]);
 
 function wrapCheckRoll() {
   const check = globalThis.game?.pf2e?.Check;
@@ -101,13 +126,20 @@ function wrapCheckRoll() {
     let entry = null;
     try {
       const snap = dcSnapshot(context);
-      // PF2e stores the roller as its bare id in the message's context (`flags.pf2e.context.actor`)
-      if (snap) inFlight.push(entry = { type: context?.type ?? null, actor: context?.actor?.id ?? null, snap });
+      // every call is marked, a bare DC's too: its message then finds its own entry, with nothing in it
+      if (context && typeof context === "object") {
+        const mark = `${Date.now().toString(36)}.${++marks}`;
+        context[CHECK_MARK] = mark;
+        inFlight.push(entry = { mark, key: checkKey(context, false), snap });
+      }
     } catch { entry = null; }
     try {
       return await wrapped(...args);
     } finally {
-      if (entry) inFlight.splice(inFlight.indexOf(entry), 1);
+      if (entry) {
+        inFlight.splice(inFlight.indexOf(entry), 1);
+        if (context?.[CHECK_MARK] === entry.mark) delete context[CHECK_MARK];
+      }
     }
   }, WRAPPER);
   return true;
@@ -127,10 +159,10 @@ export function rememberReplaced(doc, _options, userId) {
     const v = flagAt(doc, key);
     if (v !== undefined) flags[key] = foundry.utils.deepClone(v);
   }
-  if (!Object.keys(flags).length) return;
+  // kept with no flags too: the reroll of a message that had none takes none
   const now = Date.now();
   while (replaced.length && now - replaced[0].at > REPLACED_MS) replaced.shift();
-  replaced.push({ at: now, identifier: context.identifier ?? null, type: context.type ?? null, actor: context.actor ?? null, flags });
+  replaced.push({ at: now, mark: context[CHECK_MARK] ?? null, identifier: context.identifier ?? null, type: context.type ?? null, actor: context.actor ?? null, flags });
 }
 
 /** `preCreateChatMessage`: record the author's targets, the encounter turn and the DC's modifiers on their own message. */
@@ -141,29 +173,37 @@ export function recordCreationFlags(doc, data, _options, userId) {
   const update = {};
   const set = (key, value) => { update[`flags.${SUITE_ID}.${key}`] = value; };
 
-  // a reroll keeps what the message it replaces knew: its targets, its turn, its DC
+  // a reroll keeps what the message it replaces knew, and only that: its targets, its turn, its DC
   if (context?.isReroll) {
-    const at = replaced.findLastIndex((r) => r.type === type && r.actor === (context.actor ?? null) && r.identifier === (context.identifier ?? null));
+    const now = Date.now();
+    // PF2e's reroll deep-clones the old message's flags, so it carries that message's mark: an exact match
+    const mark = context[CHECK_MARK] ?? null;
+    const fresh = (r) => now - r.at <= REPLACED_MS;
+    let at = mark ? replaced.findLastIndex((r) => fresh(r) && r.mark === mark) : -1;
+    if (at < 0) at = replaced.findLastIndex((r) => fresh(r) && !(mark && r.mark) && r.type === type && r.actor === (context.actor ?? null) && r.identifier === (context.identifier ?? null));
     if (at >= 0) {
       const [hit] = replaced.splice(at, 1);
       for (const [key, value] of Object.entries(hit.flags)) if (!carried(data, key)) set(key, value);
+      if (Object.keys(update).length) doc.updateSource(update);
+      return;
     }
   }
 
-  if (RECORDED_TYPES.has(type) && !carried(data, CREATION_FLAGS.targets) && !(`flags.${SUITE_ID}.${CREATION_FLAGS.targets}` in update)) {
+  if (RECORDED_TYPES.has(type) && !carried(data, CREATION_FLAGS.targets)) {
     const targets = [...(game.user.targets ?? [])]
       .map((tok) => ({ token: tok.document?.uuid, actor: tok.actor?.uuid ?? null }))
       .filter((x) => x.token);
     if (targets.length) set(CREATION_FLAGS.targets, targets);
   }
   const combat = game.combat;
-  if (combat?.started && !carried(data, CREATION_FLAGS.turn) && !(`flags.${SUITE_ID}.${CREATION_FLAGS.turn}` in update)) {
+  if (combat?.started && !carried(data, CREATION_FLAGS.turn)) {
     set(CREATION_FLAGS.turn, { combat: combat.id, round: combat.round, turn: combat.turn });
   }
-  if (!carried(data, CREATION_FLAGS.dc) && !(`flags.${SUITE_ID}.${CREATION_FLAGS.dc}` in update)) {
-    const actor = context?.actor ?? null;
-    const at = inFlight.findLastIndex((e) => e.type === type && e.actor === actor);
-    if (at >= 0) set(CREATION_FLAGS.dc, inFlight[at].snap);
+  if (context && !carried(data, CREATION_FLAGS.dc)) {
+    const mark = context[CHECK_MARK] ?? null;
+    const key = checkKey(context, true);
+    const at = mark ? inFlight.findIndex((e) => e.mark === mark) : inFlight.findLastIndex((e) => sameCheck(e.key, key));
+    if (at >= 0 && inFlight[at].snap) set(CREATION_FLAGS.dc, inFlight[at].snap);
   }
   if (Object.keys(update).length) doc.updateSource(update);
 }

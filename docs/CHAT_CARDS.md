@@ -206,9 +206,11 @@ pressed the text against the rim and let the fold show a third line). The fold i
 (the opposed DC's modifiers, ADR 0026); a message that already carries them (a merge, a split) keeps
 its own. `cc.dc` is held from PF2e's `Check.roll`, wrapped through the suite's registry: its
 context's DC is a live StatisticDifficultyClass built against the roll's own options (a flanked
-goblin's off-guard is there and nowhere else), and PF2e stores only its number. A PF2e reroll
-deletes the message and posts a new one with PF2e's flags alone, so the three are carried from the
-deleted message to its reroll. A merged message carries `cc.merged`, its sources whole.
+goblin's off-guard is there and nowhere else), and PF2e stores only its number. Two checks can be in
+flight at once (two roll dialogs), so each call marks its context (`gluniverseCheck`); PF2e stores the
+context spread into `flags.pf2e.context`, and a message takes the breakdown of its own call only. A
+PF2e reroll deletes the message and posts a new one with PF2e's flags alone (a deep copy, the mark
+included), so the three are carried from the deleted message to its reroll, matched by that mark. A merged message carries `cc.merged`, its sources whole.
 
 **Merge and Split are the only writes to the log.** Both delete first and create after. Foundry's
 server deletes a batch all or nothing and refuses it whole when a message is already gone, so a

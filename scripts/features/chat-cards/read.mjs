@@ -344,9 +344,10 @@ function traitsOf(message, context, env, kind) {
   if (own.length) return { list: own, vs: false };
   const card = traitsIn(String(message?.content ?? "").match(/<header\b[\s\S]*?<\/header>/i)?.[0]);
   if (card.length) return { list: card, vs: false };
+  // only a save reads the live item: what a card stored is the whole of it (an unidentified item's header is empty on purpose)
+  if (context?.type !== "saving-throw") return null;
   const tags = Array.isArray(env.item?.traitTags) ? env.item.traitTags.filter((x) => x && (x.sep || x.label)) : [];
-  if (context?.type === "saving-throw") return tags.length ? { list: tags, vs: true } : null;
-  return tags.length ? { list: tags, vs: false } : null;
+  return tags.length ? { list: tags, vs: true } : null;
 }
 
 /** The card's kind, from what PF2e stored. */
@@ -450,7 +451,8 @@ export function readCard(message, env = {}) {
     /* How it was made. The roller's modifiers wherever the breakdown is open; the DC's own only where
        the margin is (they say how far the roll was from it), and the Decisive Modifiers only where
        both sides they name may be read: naming one tells how close the roll came. */
-    const margin = !!dc?.shown && !!card.degree && Number.isFinite(check?.total);
+    // a GM-only roll reaches every GM, the stream login too: there only the truth reads the margin's working
+    const margin = !!dc?.shown && !!card.degree && Number.isFinite(check?.total) && (!!viewer.truth || !privacy.gmOnly);
     const roller = open ? modifiersOf(flags.pf2e?.modifiers) : [];
     const rec = ownFlag(message, SUITE_ID, FLAGS.dc);
     const dcMods = margin && Array.isArray(rec?.mods) ? modifiersOf(rec.mods) : [];
@@ -459,13 +461,13 @@ export function readCard(message, env = {}) {
       dc: dcMods.length ? { name: String(env.opposer?.name ?? ""), mods: dcMods } : null,
       parts: null
     };
-    // under a GM-only roll only the truth reads what moved it, as for the natural's line
-    card.decisive = margin && (viewer.truth || !privacy.gmOnly) ? decisiveOf({
+    card.decisive = margin ? decisiveOf({
       roller: open ? roller : [],
       dc: dcMods,
       total: check.total,
       dcValue: dc.value,
-      face: check.face
+      face: check.face,
+      adjustments: context?.dosAdjustments ?? null
     }) : [];
   }
 
@@ -494,7 +496,7 @@ export function readCard(message, env = {}) {
       // the roll's parts as PF2e's damage dialog built them, open exactly where its dice are
       const raw = (message.rolls ?? [])[0];
       const roll = typeof raw === "string" ? (() => { try { return JSON.parse(raw); } catch { return null; } })() : raw;
-      const parts = open ? damagePartsOf(roll?.options, { critical: card.damage.critical }) : [];
+      const parts = open ? damagePartsOf(roll?.options, { critical: card.damage.critical, degree: Number.isInteger(dmg.degree) ? dmg.degree : null }) : [];
       card.working = { roller: null, dc: null, parts: worthBreaking(parts) ? parts : null };
     }
     // a merge (ours or PF2e Toolbelt's): what it was made of, each source's Degree as this viewer may see it

@@ -270,7 +270,11 @@ function opener(inner, t, cls = "") {
 function maths(card, opts) {
   const r = card.roll ?? {};
   // a fixed-value check has no die: it names what it was rolled with (Assurance)
-  if (!Number.isInteger(r.natural)) return card.substitution?.label ? `<span class="glcc-maths glcc-subst">${esc(card.substitution.label)}</span>` : "";
+  if (!Number.isInteger(r.natural)) {
+    if (!card.substitution?.label) return opts.compact && hasWork(card) ? opener("", opts.t, " glcc-opens--chev") : "";
+    const subst = `<span class="glcc-subst">${esc(card.substitution.label)}</span>`;
+    return opts.compact && hasWork(card) ? opener(subst, opts.t) : `<span class="glcc-maths glcc-subst">${esc(card.substitution.label)}</span>`;
+  }
   // fortune or misfortune: the d20 PF2e set aside sits faint before the one it kept
   const twice = r.twice ? `<span class="glcc-die2" title="${esc(opts.t(`GLCC.twice.${r.twice.mode}`))}">${num(r.twice.other)}</span>` : "";
   const inner = twice + die(r.natural) + (Number.isFinite(r.modifier) ? `<span class="glcc-mod">${signed(r.modifier)}</span>` : "");
@@ -738,7 +742,7 @@ function section(card, opts) {
         const open = opts.compact && hasWork(card) ? opener("", t, " glcc-opens--chev") : "";
         const body = checkIdentity(card, t) + `<span class="glcc-unit glcc-unit--bare glcc-unit--inline"><span class="glcc-eq">${lead}`
           // the total on a steel plate: no Degree, so no Degree's colour; the plate's cut is the "="
-          + `<span class="glcc-total glcc-total--plate">${Number.isFinite(r.total) ? num(r.total) : "?"}</span></span></span>` + open + traitRow(card, t) + working(card, opts) + rules;
+          + `<span class="glcc-total glcc-total--plate">${Number.isFinite(r.total) ? num(r.total) : "?"}</span></span></span>` + open + traitRow(card, t) + rerollLine(card, t) + working(card, opts) + rules;
         return `<section class="glcc-sec glcc-sec--line"><i class="glcc-sweep"></i>${body}</section>`;
       }
       // one target: PF2e's presses sit on its row. None or several: at the end of the quiet line.

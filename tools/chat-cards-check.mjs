@@ -28,7 +28,7 @@ import { DAMAGE_ONLY_COLORS, MATERIAL_COLORS } from "../scripts/features/pf2e-ao
 import { expectedValue, mergeConflict, mergeOffer, mergeRolls, mergeable, mergedMessageData, rollNotesOf, sourcesOf, splitData, targetKeys, TOOLBELT_ID } from "../scripts/features/chat-cards/merge.mjs";
 import { renderCard } from "../scripts/features/chat-cards/render.mjs";
 import { SUITE_ID } from "../scripts/core/const.mjs";
-import { damagePartsOf, decisiveOf, modifiersOf, stackSum, traitsIn, worthBreaking } from "../scripts/features/chat-cards/working.mjs";
+import { adjustedDegree, damagePartsOf, decisiveOf, modifiersOf, stackSum, traitsIn, worthBreaking } from "../scripts/features/chat-cards/working.mjs";
 import { CREATION_FLAGS, dcSnapshot } from "../scripts/core/pf2e-message-flags.mjs";
 import { SHORT_MODS } from "../scripts/features/chat-cards/constants.mjs";
 
@@ -882,6 +882,22 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   ok(/glcc-sec--line/.test(asLine) && /glcc-subst">Assurance</.test(asLine), "Assurance with no DC is still named");
   const initCompact = renderCard(readCard(byId(GM, "UhZAaM8JmoQyddzE"), { viewer: VIEW.gm, users }), { t: (k) => k, compact: true });
   ok(/glcc-sec--line/.test(initCompact) && /glcc-opens--chev/.test(initCompact), "a one-line card's working folds behind a chevron in compact");
+  ok(/glcc-sec--line[\s\S]*glcc-shift--reroll[\s\S]*<s>12<\/s>/.test(renderCard(readCard(line(rr), { viewer: VIEW.gm, users }), { t: ttr })), "a one-line card keeps its reroll's other result");
+  const asCard = readCard(as, { viewer: VIEW.gm, users });
+  asCard.working = { roller: [{ label: "Wis", slug: "wis", value: 3, type: "ability", on: true, ignored: false }, { label: "Expert", slug: "proficiency", value: 6, type: "proficiency", on: true, ignored: false }], dc: null, parts: null };
+  ok(/data-glcc-action="fold"[^>]*>[^]*?glcc-subst">Assurance</.test(renderCard(asCard, { t: (k) => k, compact: true })), "compact: Assurance in the die's place is the press that opens the working");
+
+  // PF2e's adjustment is part of the outcome: a +1 that moved a raw success to a critical one decided nothing under Evasion
+  const evasion = { success: { label: "Evasion", amount: "criticalSuccess" } };
+  const plusOne = modifiersOf([{ slug: "inspire", label: "Courage", modifier: 1, type: "status", enabled: true }]);
+  eq(decisiveOf({ roller: plusOne, total: 35, dcValue: 25, face: 9 }).map((d) => d.label), ["Courage"], "without Evasion the +1 decided it");
+  eq(decisiveOf({ roller: plusOne, total: 35, dcValue: 25, face: 9, adjustments: evasion }).map((d) => d.label), [], "under Evasion both land on a critical success");
+  eq([adjustedDegree(2, { success: { label: "x", amount: 1 } }), adjustedDegree(3, { all: { label: "x", amount: 1 } }), adjustedDegree(0, { all: { label: "x", amount: -1 } }), adjustedDegree(1, { all: { label: "x", amount: 2 } })], [3, 3, 0, 3], "adjustments as PF2e applies them");
+  // splash is stored critical: false, never doubled, and still lands on a critical hit
+  const parts = { damage: { damage: { base: [], dice: [{ slug: "deadly", label: "Deadly", diceNumber: 1, dieSize: "d8", critical: true, enabled: true }], modifiers: [{ slug: "splash", label: "Splash", modifier: 1, damageType: "fire", damageCategory: "splash", critical: false, enabled: true }, { slug: "x", label: "Not doubled", modifier: 2, critical: false, enabled: true }] } } };
+  eq(damagePartsOf(parts, { critical: true, degree: 3 }).map((p) => p.label), ["Deadly", "Splash", "Not doubled"], "a critical keeps every part, critical: false ones undoubled (PF2e's createDamageFormula)");
+  eq(damagePartsOf(parts, { critical: false, degree: 2 }).map((p) => p.label), ["Splash", "Not doubled"], "a hit drops what lands on a critical only");
+  eq(damagePartsOf(parts, { critical: false, degree: 1 }).map((p) => p.label), ["Splash"], "a miss keeps splash alone");
 
   // the recorder: a live DC's modifiers, as plain data, from the side whose statistic it is
   const ctx = { type: "attack-roll", target: { actor: { uuid: "Actor.gob" }, token: { uuid: "Scene.s.Token.gob" } },
@@ -892,15 +908,81 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   const core = read("scripts/core/pf2e-message-flags.mjs");
   ok(/registerWrapper\("game\.pf2e\.Check\.roll"/.test(core) && /finally \{[\s\S]*inFlight\.splice/.test(core), "Check.roll is wrapped through the suite's registry and the in-flight entry always leaves");
   ok(/preDeleteChatMessage", rememberReplaced/.test(core) && /context\?\.isReroll/.test(core), "a reroll keeps the creation flags of the message PF2e deleted to make it");
-  // PF2e stores the roller in the message's context as its bare id: an in-flight entry keyed on the
-  // uuid never matched, and no check ever recorded cc.dc (found in a live session)
-  ok(/inFlight\.push\(entry = \{ type: context\?\.type \?\? null, actor: context\?\.actor\?\.id \?\? null/.test(core) && /const actor = context\?\.actor \?\? null;\s*\n\s*const at = inFlight\.findLastIndex\(\(e\) => e\.type === type && e\.actor === actor\)/.test(core),
-    "the in-flight DC is keyed on the roller's bare id, the shape PF2e stores in flags.pf2e.context.actor");
   eq(byId(GM, "fivjUpIuWbv2596R").flags.pf2e.context.actor, "TMDFyqQtryffdHvE", "PF2e 8.7.2 stores the context's actor as a bare id (the captured world)");
   // a spell card's save button hands Check.roll a bare DC; the spell's casting DC is where its modifiers are
   const spellDc = { value: 16, actor: { uuid: "Actor.ez" }, modifiers: [{ slug: "frightened", label: "Frightened 1", modifier: -1, type: "status", enabled: true }] };
   eq(dcSnapshot({ type: "saving-throw", dc: { value: 16 }, item: { spellcasting: { statistic: { dc: spellDc } } }, origin: { actor: { uuid: "Actor.ez" } } })?.mods?.map((m) => m.label), ["Frightened 1"], "a save from a spell's button records the caster's spell DC modifiers");
   eq(dcSnapshot({ type: "saving-throw", dc: { value: 18 }, item: { spellcasting: { statistic: { dc: spellDc } } } }), null, "only while the spell's DC is the one the save is rolled against");
+}
+
+
+/* ── the recorder, driven: Check.roll wrapped, two checks in flight at once, a reroll ─────────── */
+{
+  const saved = { game: globalThis.game, Hooks: globalThis.Hooks, foundry: globalThis.foundry, libWrapper: globalThis.libWrapper };
+  const hooks = {};
+  globalThis.Hooks = { on: (n, fn) => { (hooks[n] ??= []).push(fn); }, once: () => {} };
+  globalThis.foundry = { utils: { deepClone: (x) => structuredClone(x) } };
+  delete globalThis.libWrapper;
+  const gates = [];
+  const made = [];
+  // PF2e's Check.roll as far as the recorder sees it: an await (the roll dialog), then its message,
+  // whose context carries what PF2e stores of the check (the roller's bare id, the target token's uuid)
+  globalThis.game = { system: { id: "pf2e" }, user: { id: "u1", targets: new Set() }, combat: null, pf2e: { Check: {
+    async roll(_check, ctx) {
+      await new Promise((go) => gates.push(go));
+      // a later wrapper may move the DC (Level Ground's Outmatched) before PF2e stores it
+      if (ctx.bumpDc) ctx.dc.value += 4;
+      // PF2e stores the context spread (pf2e.mjs `E = { ...t, ... }`), the actor as its id, the target as uuids
+      const stored = { ...ctx, actor: ctx.actor?.id ?? null, identifier: ctx.identifier ?? null, dc: { value: ctx.dc?.value }, target: ctx.target ? { token: ctx.target.token?.document?.uuid } : null, isReroll: !!ctx.isReroll };
+      const data = { flags: { pf2e: { context: stored } } };
+      const doc = { flags: data.flags, updateSource(u) { this.made = u; } };
+      for (const fn of hooks.preCreateChatMessage ?? []) fn(doc, data, {}, "u1");
+      made.push({ ctx, dc: doc.made?.[`flags.${SUITE_ID}.${CREATION_FLAGS.dc}`] ?? null, doc });
+      return doc;
+    } } } };
+  const core = await import("../scripts/core/pf2e-message-flags.mjs?driven");
+  core.bindCreationFlags();
+  const dcOf = (tok, label, value = 16) => ({ value, statistic: { actor: { uuid: `Actor.${tok}` }, modifiers: [{ slug: label.toLowerCase(), label, modifier: -2, type: "circumstance", enabled: true }] } });
+  const strike = (tok, label, value) => ({ type: "attack-roll", actor: { id: "val" }, identifier: "val.longsword.melee", dc: dcOf(tok, label, value), target: { actor: { uuid: `Actor.${tok}` }, token: { document: { uuid: `Scene.s.Token.${tok}` } } } });
+  // two Strikes by one creature, both dialogs open, the first one confirmed first
+  const r1 = game.pf2e.Check.roll({}, strike("gobA", "Off-guard"));
+  const r2 = game.pf2e.Check.roll({}, strike("gobB", "Prone"));
+  // and a bare-DC check by the same creature (a printed Breath Weapon DC): it has no breakdown of its own
+  const r3 = game.pf2e.Check.roll({}, { type: "attack-roll", actor: { id: "val" }, identifier: "val.longsword.melee", dc: { value: 30 } });
+  gates[0](); await r1; gates[2](); await r3; gates[1](); await r2;
+  const by = (tok) => made.find((m) => m.ctx.target?.token?.document?.uuid === `Scene.s.Token.${tok}`);
+  eq(by("gobA")?.dc?.mods?.map((m) => m.label), ["Off-guard"], "two checks in flight: each message records its own target's DC");
+  eq(by("gobB")?.dc?.mods?.map((m) => m.label), ["Prone"], "two checks in flight: the other keeps its own");
+  eq(made.find((m) => m.ctx.dc?.value === 30)?.dc ?? null, null, "a bare-DC check borrows no other check's breakdown");
+  // a bare check that stores the same keys (same DC, no target) and a DC moved by a later wrapper
+  const r4 = game.pf2e.Check.roll({}, { ...strike("gobC", "Off-guard"), bumpDc: true });
+  const r5 = game.pf2e.Check.roll({}, { type: "attack-roll", actor: { id: "val" }, identifier: "val.longsword.melee", dc: { value: 16 } });
+  gates[4](); await r5; gates[3](); await r4;
+  eq(by("gobC")?.dc?.mods?.map((m) => m.label), ["Off-guard"], "a DC a later wrapper moved still finds its own breakdown");
+  eq(made.find((m) => m.ctx.dc?.value === 16 && !m.ctx.target)?.dc ?? null, null, "a bare check with the same keys, in flight beside one with a breakdown, borrows nothing");
+  ok(made.every((m) => !(core.CHECK_MARK in m.ctx)), "the mark leaves the live context when the call ends");
+  // a reroll: PF2e deletes the old message, then posts the new one with its own flags alone
+  const old = { flags: { pf2e: { context: { type: "attack-roll", actor: "val", identifier: "val.longsword.melee" } }, [SUITE_ID]: { cc: { dc: { actor: "Actor.gobA", token: null, mods: [] } } } } };
+  for (const fn of hooks.preDeleteChatMessage ?? []) fn(old, {}, "u1");
+  game.user.targets = new Set([{ document: { uuid: "Scene.s.Token.late" }, actor: { uuid: "Actor.late" } }]);
+  const rr = game.pf2e.Check.roll({}, { ...strike("gobA", "Off-guard"), isReroll: true });
+  gates[5](); await rr;
+  const re = made.at(-1).doc.made ?? {};
+  eq(re[`flags.${SUITE_ID}.${CREATION_FLAGS.dc}`]?.actor, "Actor.gobA", "a reroll carries the DC of the message it replaces");
+  ok(!(`flags.${SUITE_ID}.${CREATION_FLAGS.targets}` in re), "a reroll takes no targets the old message did not have");
+  // the reroll of a message that carried no suite flags at all takes none either
+  const bare = { flags: { pf2e: { context: { type: "attack-roll", actor: "val", identifier: "val.longsword.melee" } } } };
+  for (const fn of hooks.preDeleteChatMessage ?? []) fn(bare, {}, "u1");
+  const rb = game.pf2e.Check.roll({}, { type: "attack-roll", actor: { id: "val" }, identifier: "val.longsword.melee", dc: { value: 16 }, isReroll: true });
+  gates[6](); await rb;
+  ok(!(`flags.${SUITE_ID}.${CREATION_FLAGS.targets}` in (made.at(-1).doc.made ?? {})), "the reroll of an unflagged message takes no current targets");
+  // two rerolls of one Strike, both old messages deleted before either reroll is posted: each takes its own
+  const oldOf = (mark, tok) => ({ flags: { pf2e: { context: { type: "attack-roll", actor: "val", identifier: "val.longsword.melee", [core.CHECK_MARK]: mark } }, [SUITE_ID]: { cc: { dc: { actor: `Actor.${tok}`, token: null, mods: [] } } } } });
+  for (const fn of hooks.preDeleteChatMessage ?? []) { fn(oldOf("m.1", "first"), {}, "u1"); fn(oldOf("m.2", "second"), {}, "u1"); }
+  const reOf = (mark) => { const data = { flags: { pf2e: { context: { type: "attack-roll", actor: "val", identifier: "val.longsword.melee", isReroll: true, [core.CHECK_MARK]: mark } } } }; const doc = { flags: data.flags, updateSource(u) { this.made = u; } }; for (const fn of hooks.preCreateChatMessage ?? []) fn(doc, data, {}, "u1"); return doc.made?.[`flags.${SUITE_ID}.${CREATION_FLAGS.dc}`]?.actor ?? null; };
+  eq([reOf("m.1"), reOf("m.2")], ["Actor.first", "Actor.second"], "overlapping rerolls each carry their own message's flags (by the mark PF2e copies)");
+  Object.assign(globalThis, saved);
+  for (const [k, v] of Object.entries(saved)) if (v === undefined) delete globalThis[k];
 }
 
 if (problems.length) {

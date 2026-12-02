@@ -17,8 +17,9 @@
  * that, taken away on its own, would have given the check a different Degree. Taken away means
  * re-stacked the way PF2e stacks (the highest bonus and the lowest penalty of each type; untyped
  * modifiers all add), because removing a status +2 can bring back a status +1 PF2e had set aside.
- * The test runs the same chain the roll did (the bands, then the natural's step), and compares the
- * Degree before PF2e's own adjustment (Evasion): the adjustment's own line follows.
+ * The test runs the same chain the roll did (the bands, the natural's step, then PF2e's stored
+ * adjustments, Evasion's included), and a modifier is decisive only where the final Degree moves.
+ * The line words it in bands, before the natural and the adjustment, which say their own lines.
  */
 
 import { baseDegree, degreeOf } from "../../core/pf2e-degree.mjs";
@@ -111,6 +112,28 @@ function deltaWithout(list, mod) {
   return stackSum(pool.filter((m) => m !== mod)) - stackSum(pool);
 }
 
+const DEGREE_KEYS = ["criticalFailure", "failure", "success", "criticalSuccess"];
+
+/**
+ * PF2e's degree adjustment (DegreeOfSuccess): `adjustments` is the map a check stores in
+ * `context.dosAdjustments` (`{ all | <degree>: { label, amount } }`, amount a degree or a step),
+ * applied to a degree 0..3 exactly as PF2e applies it: the first entry that fits, never raising a
+ * critical success or lowering a critical failure.
+ */
+export function adjustedDegree(degree, adjustments) {
+  if (!Number.isInteger(degree) || !adjustments || typeof adjustments !== "object") return degree;
+  for (const key of ["all", ...DEGREE_KEYS]) {
+    const { label, amount } = adjustments[key] ?? {};
+    if (!amount || !label) continue;
+    if (degree === 3 && amount === 1) continue;
+    if (degree === 0 && amount === -1) continue;
+    if (key !== "all" && DEGREE_KEYS.indexOf(key) !== degree) continue;
+    const to = DEGREE_KEYS.indexOf(amount);
+    return to >= 0 ? to : Math.min(3, Math.max(0, degree + Number(amount)));
+  }
+  return degree;
+}
+
 const keyOf = (degree) => (Number.isInteger(degree) ? DEGREE_ORDER[3 - degree] ?? null : null);
 
 /**
@@ -119,14 +142,16 @@ const keyOf = (degree) => (Number.isInteger(degree) ? DEGREE_ORDER[3 - degree] ?
  *   dc       modifiersOf(cc.dc mods), or []
  *   total, dcValue   the check's total and its DC, as PF2e stored them
  *   face     PF2e's natural (rolls.mjs readCheck `face`), for the natural's step
+ *   adjustments  the check's stored `context.dosAdjustments`, applied to both outcomes
  * Returns `[{ side: "roller" | "dc", label, slug, value, type, from, to, up }]`: `from` the band the
  * check would have landed in without it, `to` the band it landed in (both before the natural's step,
  * which says its own line), `up` whether it helped the roller.
  */
-export function decisiveOf({ roller = [], dc = [], total, dcValue, face = null } = {}) {
+export function decisiveOf({ roller = [], dc = [], total, dcValue, face = null, adjustments = null } = {}) {
   if (!Number.isFinite(total) || !Number.isFinite(dcValue)) return [];
   const nat = Number.isInteger(face) ? face : null;
-  const pre = degreeOf(total, dcValue, nat);
+  const final = (t, d) => adjustedDegree(degreeOf(t, d, nat), adjustments);
+  const pre = final(total, dcValue);
   const band = baseDegree(total, dcValue);
   const out = [];
   const test = (side, list) => {
@@ -137,7 +162,7 @@ export function decisiveOf({ roller = [], dc = [], total, dcValue, face = null }
       if (!delta) continue;
       const t = side === "roller" ? total + delta : total;
       const d = side === "dc" ? dcValue + delta : dcValue;
-      if (degreeOf(t, d, nat) === pre) continue;
+      if (final(t, d) === pre) continue;
       const from = keyOf(baseDegree(t, d));
       const to = keyOf(band);
       if (!from || !to || from === to) continue;
@@ -151,14 +176,16 @@ export function decisiveOf({ roller = [], dc = [], total, dcValue, face = null }
 
 /**
  * A DamageRoll's parts as PF2e's damage dialog built them (`options.damage.damage`): the base dice
- * per type, then extra dice and flat modifiers. A part that applies only on a critical (deadly, a
- * critical specialization) is left out of a roll that was not one, and the reverse. Returns
+ * per type, then extra dice and flat modifiers, kept as PF2e's own formula keeps them
+ * (createDamageFormula): a part marked `critical: true` (deadly) only on a critical hit, everything
+ * else on every hit, and on a miss only splash. Returns
  * `[{ label, formula, value, dtype, category, on }]` (`dtype` the damage type), the ones that counted first.
  */
-export function damagePartsOf(rollOptions, { critical = false } = {}) {
+export function damagePartsOf(rollOptions, { critical = false, degree = null } = {}) {
   const d = rollOptions?.damage?.damage;
   if (!d || typeof d !== "object") return [];
-  const fits = (x) => x?.critical == null || x.critical === critical;
+  const splash = (x) => x?.category === "splash" || x?.damageCategory === "splash";
+  const fits = (x) => (critical || x?.critical !== true) && (degree !== 1 || splash(x));
   const on = (x) => x?.enabled !== false && x?.ignored !== true;
   const dice = (n, size) => (Number.isInteger(n) && n > 0 && /^d\d+$/.test(String(size)) ? `${n}${size}` : null);
   const out = [];

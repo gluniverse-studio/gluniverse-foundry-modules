@@ -403,6 +403,8 @@ function applyDetails(view, filter, author) {
     out.rows = (out.rows ?? []).map((r) => ({ ...r, degree: null, mult: null, amount: r.mult != null && r.mult !== 1 ? null : r.amount }));
   }
   if (out.plate?.dc && !showsDetail(filter, "dc", author)) out.plate = { ...out.plate, dc: null };
+  // what moved the Degree names it and how close the DC was: gone with either
+  if (!showsDetail(filter, "degree", author) || !showsDetail(filter, "dc", author)) out.why = [];
   if (!showsDetail(filter, "target", author)) {
     out.rows = [];
     out.more = 0;

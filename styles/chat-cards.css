@@ -438,7 +438,7 @@ body.glcc-compact li.chat-message.glcc-msg .glcc-traits--more > button.glcc-tmor
 /* fortune or misfortune: the d20 PF2e set aside, faint and struck before the one it kept */
 body.glcc-on :is(.glcc-maths, .glcc-eq) .glcc-die2 { flex: none; font-family: var(--glcc-num); font-size: var(--gl-is-t-meta); font-weight: 700; color: var(--glcc-faint); text-decoration: line-through; text-decoration-thickness: 1px; margin-right: 1px; }
 /* a fixed-value check names what it was rolled with where the die would be */
-body.glcc-on :is(.glcc-maths.glcc-subst, .glcc-eq > .glcc-subst) { font-family: inherit; font-size: var(--gl-is-t-meta); font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; color: var(--glcc-dim); }
+body.glcc-on :is(.glcc-maths.glcc-subst, .glcc-opens > .glcc-subst, .glcc-eq > .glcc-subst) { font-family: inherit; font-size: var(--gl-is-t-meta); font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; color: var(--glcc-dim); }
 /* a reroll's line: quiet, the other result struck */
 .glcc-shift.glcc-shift--reroll, .glcc-shift.glcc-shift--reroll > .glcc-ico { color: var(--glcc-dim); }
 .glcc-shift.glcc-shift--reroll s { font-family: var(--glcc-num); font-weight: 700; color: var(--glcc-faint); }

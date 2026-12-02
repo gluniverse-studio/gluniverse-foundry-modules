@@ -17,7 +17,9 @@ The client that creates a check message writes the opposed statistic's modifiers
 `preCreateChatMessage` beside `cc.targets`, as the `cc.dc` flag. They are held from PF2e's
 `Check.roll`, wrapped through the suite's wrapper registry, because its context's DC is the only
 place they exist: a StatisticDifficultyClass built against the roll's own options, so a flanked
-goblin's off-guard is in it. For a Strike or a skill check
+goblin's off-guard is in it. Each call marks its context with a key of its own, which PF2e stores
+with the rest of the context on the message, so a message takes only its own call's breakdown even
+with two checks in flight or a later wrapper moving the DC. For a Strike or a skill check
 against a creature that is the target's statistic; for a save it is the origin's DC. They are read
 with the same visibility as the margin, so a hidden DC hides its modifiers and every Decisive line
 that depends on them.
