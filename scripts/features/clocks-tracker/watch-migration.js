@@ -88,7 +88,9 @@ export async function migrateToWatches({ isActiveGM, get, set, notify, reseedWea
  * that it ran: names saved after it are already in the new day. The writes are
  * ordered so a run that fails part way can run again: the events first (keys
  * only, so moving them twice changes nothing) and the weather re-seed (to now,
- * so twice is once), then the names, then the marker, then the notice. Only the active GM acts;
+ * so twice is once), then the names, then the marker, then the notice. A
+ * failure between the names and the marker moves the names twice on the retry;
+ * that gap is accepted (two settings writes in a row; the GM can rename). Only the active GM acts;
  * `worldTime` is never touched. The Tension Clock's Day Clock is read from the
  * time (ADR 0025) and puts its count right on the next change of the time.
  * ------------------------------------------------------------------------ */

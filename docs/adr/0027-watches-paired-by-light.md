@@ -48,8 +48,10 @@ to 270°. The dice Sockets, the heat shader and the ticks all read `FACE_START`.
   key; a custom name for Midday is dropped, with one notice. An event on Midday
   moves to Afternoon, and an event stored by index is stored by key. A weather
   walk on a Watch cadence is re-seeded, since its periods now turn over at 04:00.
-  The marker is written before the re-seed and the notice, so a run that fails
-  part way can run again without moving a name twice.
+  The events (as keys) and the re-seed come first and are safe to repeat, then the
+  names, then the marker, then the notice, so a run that fails part way can run
+  again. The one gap is a failure between saving the names and saving the marker:
+  the retry then moves the names a second time, and the GM renames them.
 - The Day Clock's stored fill is not migrated. It is read from the time (ADR 0025) and
   goes right silently on the next change of the time; until then a world loaded
   between 02:00 and 04:00, or mid-morning, can show one die too many or too few.
