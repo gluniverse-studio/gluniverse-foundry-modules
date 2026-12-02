@@ -212,7 +212,7 @@ export function damagePartsOf(rollOptions, { critical = false, degree = null } =
 }
 
 /** What the working draws: only what counted. What PF2e set aside stays in the full list, for the Decisive Modifiers' re-stacking. */
-export const countedOnly = (list) => (Array.isArray(list) ? list.filter((x) => x.on) : []);
+export const countedOnly = (list) => list.filter((x) => x.on);
 
 /** Worth a line of its own: more than one part that counted. A lone "Modifier +7" is the number beside the die. */
 export const worthBreaking = (list) => countedOnly(list).length > 1;

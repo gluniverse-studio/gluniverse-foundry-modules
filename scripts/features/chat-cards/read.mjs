@@ -456,9 +456,10 @@ export function readCard(message, env = {}) {
     const roller = open ? modifiersOf(flags.pf2e?.modifiers) : [];
     const rec = ownFlag(message, SUITE_ID, FLAGS.dc);
     const dcMods = margin && Array.isArray(rec?.mods) ? modifiersOf(rec.mods) : [];
+    const dcShown = countedOnly(dcMods);
     card.working = {
       roller: worthBreaking(roller) ? countedOnly(roller) : null,
-      dc: countedOnly(dcMods).length ? { name: String(env.opposer?.name ?? ""), mods: countedOnly(dcMods) } : null,
+      dc: dcShown.length ? { name: String(env.opposer?.name ?? ""), mods: dcShown } : null,
       parts: null
     };
     card.decisive = margin ? decisiveOf({

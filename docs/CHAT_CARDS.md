@@ -55,8 +55,8 @@ player).
 - *The working* closes the result zone: the roller's modifiers (`Str +4 · Master +11 · Potency +1 ·
   MAP −5`), then the opposed DC's own, led by whose ("Goblin Warrior 1's AC Off-guard −2"), then a
   damage roll's parts (`2d8 Slashing · Sneak Attack 1d6 precision · Str +4`). Only what counted is
-  drawn: a toggle left off or a predicate that failed is left out (the Decisive Modifiers still
-  re-stack with them). Comfortable shows it; compact folds it
+  drawn: a toggle left off, a predicate that failed or a bonus out-stacked is left out (the
+  Decisive Modifiers still re-stack with an out-stacked one). Comfortable shows it; compact folds it
   behind the die, which becomes a boxed press with a chevron (a damage card's is a chevron after its
   dice). A lone "Modifier +7" (an NPC) or a lone "6d6 Fire" is not broken down.
 - *Decisive Modifiers* (GLOSSARY.md): a circumstance, status or untyped modifier on either side that,

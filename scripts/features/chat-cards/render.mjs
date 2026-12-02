@@ -367,7 +367,7 @@ const whoseDc = (card, t) => t("GLCC.work.whose", {
 
 /**
  * The working: the roller's modifiers, then the DC's (led by whose they are), then a damage roll's
- * parts. What did not count comes last in each, struck. A Decisive Modifier's pair is marked in the
+ * parts, only what counted (the reader leaves the rest out). A Decisive Modifier's pair is marked in the
  * tone of what it did; the hurting one carries no red here, since its line under the stamp has it.
  */
 function working(card, opts) {
