@@ -38,7 +38,7 @@ import {
 } from "../time-math.js";
 import { CLOCKS, HOSTILITIES, SEVERITIES, SEVERITY_MODES, SOCKETS, STRETCH_SECONDS } from "./const.mjs";
 
-const WATCH_ORIGIN = WATCH_START_HOUR * 3600;   // Dawn begins at 02:00
+const WATCH_ORIGIN = WATCH_START_HOUR * 3600;   // Dawn begins at 04:00
 const isFace = (v) => Number.isInteger(v) && v >= 1 && v <= 6;
 const face = (v) => (isFace(v) ? v : null);
 const finite = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
@@ -588,9 +588,16 @@ export function marksFor({ clock, now = 0, start = 0, events = [], mission = nul
 
 /* ------------------------------- the view ------------------------------- */
 
-/** Compass degrees (noon up, clockwise) of a segment's centre on a face. Daily: Dawn sits at 240°. */
+/**
+ * Compass degrees (noon up, clockwise) of segment 0's centre. On the Daily face
+ * that is Dawn, 04–08, centred on 06:00; noon is the boundary between Morning
+ * and Afternoon (docs/adr/0027-watches-paired-by-light.md). Both faces share it.
+ */
+export const FACE_START = 270;
+
+/** Compass degrees (noon up, clockwise) of a segment's centre on a face. */
 export function segmentAngle(k) {
-  return (240 + 60 * k) % 360;
+  return (FACE_START + 60 * k) % 360;
 }
 
 /**

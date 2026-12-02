@@ -99,8 +99,7 @@ export class WeatherEngine {
   /** The absolute period index of a world time (cadence/skip math). */
   static currentPeriodIndex(worldTime = game.time.worldTime) {
     const period = this.periodSeconds();
-    // A Watch period turns over where the Watch does (02:00, 06:00, …), not on
-    // the 4-hour marks from midnight.
+    // A Watch period turns over where the Watch does (04:00, 08:00, …).
     const offset = period === SECONDS_PER_WATCH ? WATCH_START_HOUR * STRETCHES_PER_HOUR * SECONDS_PER_STRETCH : 0;
     return Math.floor((worldTime - offset) / period);
   }

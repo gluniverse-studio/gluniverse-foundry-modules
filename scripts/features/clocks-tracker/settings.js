@@ -85,6 +85,13 @@ export function registerSettings() {
     onChange: () => GlctHud.refreshState()
   });
 
+  // Which Watch layout the stored names and events were written for. Written
+  // once by ./watch-migration.js `realignWatches` (ADR 0027); "" is the old
+  // sun-centred day.
+  game.settings.register(MODULE_ID, SETTINGS.watchDay, {
+    scope: "world", config: false, type: String, default: ""
+  });
+
   // The old four quarter-day names. Read once, by ./watch-migration.js, to tell
   // the GM their custom names were dropped, then cleared. Nothing else reads it.
   game.settings.register(MODULE_ID, SETTINGS.shiftNames, {

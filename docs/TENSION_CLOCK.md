@@ -20,17 +20,17 @@ secret-roll eye. The stored keys stay `hourly` and `daily`. Research:
 
 ## The day
 
-Six Watches of four hours, each centred on its sun position (ADR 0016). The Day Clock's face
-has noon at the top and time runs clockwise.
+Six Watches of four hours, two of each Light, mirrored about noon (ADRs 0016, 0027). The Day
+Clock's face has noon at the top, between Morning and Afternoon, and time runs clockwise.
 
 | Watch | Hours | Light |
 | --- | --- | --- |
-| Dawn | 02–06 | Twilight |
-| Morning | 06–10 | Daylight |
-| Midday | 10–14 | Daylight |
-| Afternoon | 14–18 | Daylight |
-| Dusk | 18–22 | Twilight |
-| Midnight | 22–02 | Darkness |
+| Dawn | 04–08 | Twilight |
+| Morning | 08–12 | Daylight |
+| Afternoon | 12–16 | Daylight |
+| Dusk | 16–20 | Twilight |
+| Night | 20–00 | Darkness |
+| Midnight | 00–04 | Darkness |
 
 The stretch (10 minutes) and the hour (six stretches) stay. The shift is gone, and the
 scene tint follows Light. The shift names editor becomes a Watch names editor starting
@@ -224,7 +224,7 @@ shader looks and the weather window stay, moved and restyled into the new HUD.
 Delving's strip, atmosphere and turn card are gone (ADR 0017).
 
 The scene tint follows Light, and the two Twilights differ: Dawn is cool (blue-grey),
-Dusk warm (amber), Midnight deep blue, Daylight clear.
+Dusk warm (amber), Night and Midnight deep blue, Daylight clear.
 
 As built (`apps/hud.js`, `tension/dial.mjs`, `styles/clocks-tracker-{hud,tension}.css`):
 

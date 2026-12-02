@@ -36,9 +36,9 @@ Clearing. More time passing adds nothing to it.
 _Avoid_: filled pool
 
 **Watch**:
-One of the six four-hour parts of the in-game day, each centred on its sun position, in
-order: Dawn, Morning, Midday, Afternoon, Dusk, Midnight; the Day Clock's segments. Each
-has a Light.
+One of the six four-hour parts of the in-game day, in order from Dawn (04:00): Dawn,
+Morning, Afternoon, Dusk, Night, Midnight; the Day Clock's segments. Each has a Light,
+two Watches to each Light.
 _Avoid_: shift (the old quarter-day), phase, period
 
 **Light**:

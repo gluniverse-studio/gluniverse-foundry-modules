@@ -128,13 +128,13 @@ const types = (events) => events.map((e) => e.type);
 /* ------------------------------ the Day Clock ---------------------------- */
 {
   // the fill is the Watches since Dawn, hour by hour
-  const expect = (h) => (h >= 2 && h < 6 ? 0 : h >= 6 && h < 10 ? 1 : h >= 10 && h < 14 ? 2 : h >= 14 && h < 18 ? 3 : h >= 18 && h < 22 ? 4 : 5);
+  const expect = (h) => (h >= 4 && h < 8 ? 0 : h >= 8 && h < 12 ? 1 : h >= 12 && h < 16 ? 2 : h >= 16 && h < 20 ? 3 : h >= 20 ? 4 : 5);
   let ok = true;
   for (let h = 0; h < 24; h++) if (M.emptyState(h * H + 30 * 60).daily.n !== expect(h)) { ok = false; fail(`the Day Clock's fill at ${h}:30 is ${M.emptyState(h * H + 1800).daily.n}, not ${expect(h)}`); }
   check(ok, "the Day Clock's fill follows the Watch");
 
   // stepping Watch by Watch from Dawn seats Sockets 0..4, then Dawn is the sixth: a Full Clock that waits
-  let st = M.emptyState(3 * H, "daily"), t = 3 * H;
+  let st = M.emptyState(5 * H, "daily"), t = 5 * H;
   const seen = [], kinds = new Set();
   for (let i = 0; i < 6; i++) {
     const to = t + M.secondsToNextWatch(t);
@@ -142,7 +142,7 @@ const types = (events) => events.map((e) => e.type);
     for (const e of r.events) { kinds.add(e.type); if (e.type === "seat") seen.push(e.socket); }
     st = r.state; t = to;
   }
-  const DAWN = 26 * H;
+  const DAWN = 28 * H;
   check(eq(seen, [0, 1, 2, 3, 4, 5]), `Watch by Watch the Day Clock seats Sockets 0–5 (got ${seen})`);
   check(eq([...kinds], ["seat"]) && M.isFull(st) && st.daily.n === 6 && st.daily.fullAt === DAWN, "the sixth Day die (Dawn) makes a Full Clock, and nothing is thrown");
 
@@ -151,24 +151,24 @@ const types = (events) => events.map((e) => e.type);
   check(!late.events.length && M.isFull(late.state), "a Day Clock left full past Dawn stays full: Morning seats nothing on it");
   const press = M.clearing(late.state, { now: DAWN + 9 * H }, always(3));
   check(eq(types(press.events), ["clearing", "cleared"]) && press.roll.count === 6 && press.roll.clock === "daily", "Roll the Clearing throws the Day Clock's six");
-  check(press.state.daily.n === 2 && press.state.daily.fullAt === null && !M.isFull(press.state), "after the press the Day Clock reads the time of day again (Midday: two)");
+  check(press.state.daily.n === 2 && press.state.daily.fullAt === null && !M.isFull(press.state), "after the press the Day Clock reads the time of day again (Afternoon: two)");
   check(press.state.daily.faces.slice(0, 2).every((f) => f === 3) && press.state.daily.faces.slice(2).every((f) => f == null), "the Watches it then counts are dice with faces, and none of yesterday's faces is kept");
   check(M.facesNeeded(M.clearing, late.state, { now: DAWN + 9 * H }) === 8, "the press asks for the six thrown and the two it seats");
   check(M.clearing(st, { now: DAWN + 60 }, always(3)).state.daily.n === 0, "pressed at Dawn the Day Clock starts again empty");
 
   // two days in one advance: the Dawn it reaches fills it, and the rest is dropped
-  let r = M.advance(M.emptyState(11 * H, "daily"), { from: 11 * H, to: 11 * H + 2 * DAY }, always(5));
+  let r = M.advance(M.emptyState(13 * H, "daily"), { from: 13 * H, to: 13 * H + 2 * DAY }, always(5));
   check(eq(sockets(r.events, "seat"), [2, 3, 4, 5]) && r.events.length === 4 && M.isFull(r.state), "two days on the Day Clock: it fills at the first Dawn and waits, with no Clearing");
 
   // never fills while the Hour Clock is Active: Dawn passing under it empties the Day Clock silently
-  const h = M.advance(hourlyAt(23 * H), { from: 23 * H, to: 23 * H + 2 * DAY }, always(5));
+  const h = M.advance(hourlyAt(H), { from: H, to: H + 2 * DAY }, always(5));
   check(!h.events.some((e) => e.clock === "daily"), "while the Hour Clock is Active the Day Clock plays no beat");
   check(h.state.daily.n === 5 && h.state.daily.fullAt === null, "…and it follows the time of day, never full");
-  const dawn = M.advance(hourlyAt(23 * H), { from: 23 * H, to: 27 * H }, always(5));
+  const dawn = M.advance(hourlyAt(H), { from: H, to: 5 * H }, always(5));
   check(dawn.state.daily.n === 0 && dawn.state.daily.fullAt === null && !dawn.events.some((e) => e.clock === "daily"), "Dawn passing under the Hour Clock empties the Day Clock silently");
 
   // a rewind takes dice off exactly as an advance seats them, at every step size
-  const from = 5 * H + 50 * 60;   // Dawn, ten minutes before Morning
+  const from = 7 * H + 50 * 60;   // Dawn, ten minutes before Morning
   const steps = { stretch: STRETCH, hour: H, Watch: 4 * H, day: DAY, "set time": 13 * H + 7 * 60, "a rest": 8 * H };
   for (const [name, step] of Object.entries(steps)) {
     const s0 = M.emptyState(from, "daily");
@@ -185,7 +185,7 @@ const types = (events) => events.map((e) => e.type);
     "a rewind into another day reads that day's Watches silently, and keeps none of today's faces");
   r = M.advance(late.state, { from: DAWN + 9 * H, to: DAWN - 30 * H }, always(6));
   check(r.state.daily.n === 4 && r.state.daily.fullAt === null && !r.events.length && r.state.daily.faces.slice(0, 4).every((f) => f === 6), "…from a Full Day Clock too");
-  r = M.advance(M.emptyState(15 * H, "daily"), { from: 15 * H, to: 9 * H }, always(5));
+  r = M.advance(M.emptyState(17 * H, "daily"), { from: 17 * H, to: 9 * H }, always(5));
   check(r.state.daily.n === 1 && eq(sockets(r.events, "takeback"), [2, 1]), "rewinding across two Watch boundaries takes two Day dice off");
 
   // the Dawn bug: a rewind across a Dawn that was cleared never undoes the throw, brings back dice
@@ -291,7 +291,7 @@ const types = (events) => events.map((e) => e.type);
   check(M.normalizePending({ mode: "gm" }) === null && M.normalizePending("x") === null, "a wait with no id is nothing");
   const held = M.normalizeState({ ...M.emptyState(0), pending: { id: "p1", mode: "gm" } }, 0);
   check(held.pending?.id === "p1" && M.cloneState(held).pending !== held.pending && M.emptyState(0).pending === null, "the wait rides the state, copied with it, and a fresh clock has none");
-  const daily = M.risky(M.emptyState(15 * H, "daily"), {}, seq(6, 6, 1));
+  const daily = M.risky(M.emptyState(17 * H, "daily"), {}, seq(6, 6, 1));
   check(daily.roll.clock === "daily" && daily.roll.count === 3 && eq(daily.state.daily.faces.slice(0, 3), [6, 6, 1]), "Risky on the Daily Clock rolls its Watches' dice");
   check(M.facesNeeded(M.risky, hourlyAt(0, [1, 2, 3, 4]), {}) === 4 && M.facesNeeded(M.risky, hourlyAt(0), {}) === 1, "facesNeeded counts the dice a call throws");
 }
@@ -311,14 +311,14 @@ const types = (events) => events.map((e) => e.type);
   tb = M.takeBack(full, { now: t + 1500 });
   r = M.advance(full, { from: t + 1500, to: t + 1500 - tb.rewind }, always(3));
   check(tb.socket === 5 && eq(sockets(r.events, "takeback"), [5]) && r.state.hourly.faces.length === 5, "Take back on a Full Clock that has waited takes the sixth die off");
-  const now = 11 * H + 1800;   // Midday, two dice
+  const now = 13 * H + 1800;   // Afternoon, two dice
   const day = M.emptyState(now, "daily");
   tb = M.takeBack(day, { now });
   r = M.advance(day, { from: now, to: now - tb.rewind }, always(3));
   check(tb && M.watchOf(now - tb.rewind) === 1 && r.state.daily.n === 1 && eq(sockets(r.events, "takeback"), [1]), "Take back on the Day Clock rewinds into the previous Watch, and the die comes off with it");
-  const fullDay = { ...M.emptyState(26 * H + 5 * H, "daily"), daily: { n: 6, faces: [1, 2, 3, 4, 5, 6], fullAt: 26 * H } };
-  tb = M.takeBack(fullDay, { now: 31 * H });
-  r = M.advance(fullDay, { from: 31 * H, to: 31 * H - tb.rewind }, always(3));
+  const fullDay = { ...M.emptyState(28 * H + 5 * H, "daily"), daily: { n: 6, faces: [1, 2, 3, 4, 5, 6], fullAt: 28 * H } };
+  tb = M.takeBack(fullDay, { now: 33 * H });
+  r = M.advance(fullDay, { from: 33 * H, to: 33 * H - tb.rewind }, always(3));
   check(eq(sockets(r.events, "takeback"), [5]) && r.state.daily.n === 5, "Take back on a Full Day Clock goes back before its Dawn and takes the sixth die off");
   const ctl = strip(read("scripts/features/clocks-tracker/tension/controller.mjs"));
   const road = ctl.slice(ctl.indexOf('if (action === "takeback")'), ctl.indexOf('if (action === "severity")'));
@@ -333,14 +333,14 @@ const types = (events) => events.map((e) => e.type);
 {
   const rows = [1, 2, 3, 4, 5, 6].map((n) => M.leavingHourly(hourlyAt(0, Array(n).fill(4))).choice);
   check(eq(rows, ["let", "let", "clear", "clear", "clear", "clear"]), `leaving defaults by at least half full, a Full Clock included (got ${rows})`);
-  const fullDay = { ...M.emptyState(31 * H, "daily"), daily: { n: 6, faces: [1, 2, 3, 4, 5, 6], fullAt: 26 * H } };
-  const left = M.switchClock(fullDay, "hourly", { now: 31 * H }, always(2));
-  check(!left.roll && left.state.daily.fullAt === null && left.state.daily.n === 1 && left.state.hourly.start === 31 * H, "a Full Day Clock that is left is let go: it never rolls when it is not Active");
+  const fullDay = { ...M.emptyState(33 * H, "daily"), daily: { n: 6, faces: [1, 2, 3, 4, 5, 6], fullAt: 28 * H } };
+  const left = M.switchClock(fullDay, "hourly", { now: 33 * H }, always(2));
+  check(!left.roll && left.state.daily.fullAt === null && left.state.daily.n === 1 && left.state.hourly.start === 33 * H, "a Full Day Clock that is left is let go: it never rolls when it is not Active");
   check(M.switchClock(M.emptyState(15 * H + 1500, "daily"), "hourly", { now: 15 * H + 1500 }).state.hourly.start === 15 * H + 1200, "the Hour Clock's start snaps down to a stretch when it becomes Active");
-  const toDay = M.switchClock(hourlyAt(15 * H, [4]), "daily", { now: 15 * H, resolution: "let" }, always(5));
+  const toDay = M.switchClock(hourlyAt(17 * H, [4]), "daily", { now: 17 * H, resolution: "let" }, always(5));
   check(toDay.state.daily.n === 3 && toDay.state.daily.faces.slice(0, 3).every((f) => f === 5), "the Day Clock that becomes Active shows its Watches as dice with faces");
   check(M.leavingHourly(hourlyAt(0)) === null && M.leavingHourly(M.emptyState(0, "daily")) === null, "nothing to decide with an empty or inactive Hourly Clock");
-  let r = M.switchClock(hourlyAt(0, [4, 4, 4]), "daily", { now: 15 * H }, always(2));
+  let r = M.switchClock(hourlyAt(0, [4, 4, 4]), "daily", { now: 17 * H }, always(2));
   check(r.roll?.kind === "clearing" && r.roll.count === 6 && r.state.active === "daily", "Clear now throws the Clearing (the clock rounded up to full)");
   check(r.state.daily.n === 3, "…and the Daily Clock is the time of day");
   r = M.switchClock(hourlyAt(0, [4, 4]), "daily", { now: 15 * H, resolution: "let" }, always(2));
@@ -394,8 +394,8 @@ const types = (events) => events.map((e) => e.type);
   check(!/\d\d:\d\d/.test(pj) && !pj.includes(String(now)), "no exact time anywhere in a player's view");
   check(gm.gm?.clock === "15:20" && gm.gm.odds === "42.1" && Number.isFinite(gm.gm.hand), "the GM's view has the minutes, the odds and the hand");
   check(player.marks.length === 1 && player.marks[0].seg === 4 && player.marks[0].kind === "deadline", "an Hourly-scale deadline marks the Hourly face");
-  const dmarks = M.marksFor({ clock: "daily", now, events: [{ name: "Lantern Festival", watch: "dusk" }, { name: "No time" }], watchKeys: ["dawn", "morning", "midday", "afternoon", "dusk", "midnight"] });
-  check(dmarks.length === 1 && dmarks[0].seg === 4, "today's events mark the Watch they fall in on the Daily face (none without a Watch)");
+  const dmarks = M.marksFor({ clock: "daily", now, events: [{ name: "Lantern Festival", watch: "dusk" }, { name: "No time" }], watchKeys: ["dawn", "morning", "afternoon", "dusk", "night", "midnight"] });
+  check(dmarks.length === 1 && dmarks[0].seg === 3, "today's events mark the Watch they fall in on the Daily face (none without a Watch)");
   // a Full Clock: every viewer sees it full; only the truth is offered its Clearing
   const fullSt = { ...M.emptyState(now, "hourly"), hourly: { faces: [1, 2, 3, 4, 5, 6], start: now - 3700 } };
   const fullGm = M.viewFor({ state: fullSt, now, truth: true }), fullPl = M.viewFor({ state: fullSt, now, truth: false });

@@ -14,8 +14,8 @@
  *   ?wx=storm        the weather kind on the bar (any kind in weather/presets.js; "none" hides it)
  *   &collapsed=1     the clock alone (the dial as a disc)
  *   &gm=0            a player's view (no controls, no time, no odds)
- *   &h=13.5          hour of the day (Watches: Dawn 2–6, Morning 6–10,
- *                    Midday 10–14, Afternoon 14–18, Dusk 18–22, Midnight 22–2)
+ *   &h=13.5          hour of the day (Watches: Dawn 4–8, Morning 8–12,
+ *                    Afternoon 12–16, Dusk 16–20, Night 20–24, Midnight 0–4)
  *   &face=hourly     the Tension Clock's Active Clock: the Hour Clock (the Day Clock by default: its fill is the time of day)
  *   &n=4             dice seated on the Hour Clock (6: a Full Clock, waiting for its Clearing;
  *                    with the Day Clock, &n=6 is a Full Day Clock)
