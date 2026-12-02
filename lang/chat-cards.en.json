@@ -173,5 +173,24 @@
   "GLCC.tally.targets": "{n} targets",
   "GLCC.tally.selected": "Selected tokens",
   "GLCC.done.applied": "Applied to {n}",
-  "GLCC.done.short": "applied"
+  "GLCC.done.short": "applied",
+
+  "GLCC.traits.more": "{n} traits: show them all",
+  "GLCC.work.off": "not counted",
+  "GLCC.work.whose": "{name}’s {dc}",
+  "GLCC.work.opposer": "Target",
+  "GLCC.work.ac": "AC",
+  "GLCC.work.dc": "DC",
+  "GLCC.reroll.cause": "Reroll",
+  "GLCC.reroll.other": "other roll {total}",
+  "GLCC.twice.keep-higher": "Fortune: rolled twice, kept the higher",
+  "GLCC.twice.keep-lower": "Misfortune: rolled twice, kept the lower",
+  "GLCC.mod.short.str": "Str",
+  "GLCC.mod.short.dex": "Dex",
+  "GLCC.mod.short.con": "Con",
+  "GLCC.mod.short.int": "Int",
+  "GLCC.mod.short.wis": "Wis",
+  "GLCC.mod.short.cha": "Cha",
+  "GLCC.mod.short.multiple-attack-penalty": "MAP",
+  "GLCC.mod.short.weapon-potency": "Potency"
 }

@@ -174,8 +174,21 @@ export function rowsPart(view, say) {
   return rows.map((r) => rowPart(r, say)).join("") + more;
 }
 
+/** WHY: what decided the Degree, one quiet line a Decisive Modifier, under the Plate. */
+export function whyPart(view, say) {
+  const list = view.why ?? [];
+  if (!list.length || view.pending) return "";
+  return list.map((w) => {
+    const value = Number.isFinite(w.value) ? (w.value < 0 ? `−${Math.abs(w.value)}` : `+${w.value}`) : "";
+    const whose = w.whose ? `<span class="glus-rc-why-whose">${esc(say(w.whose))}</span>` : "";
+    const words = say({ k: w.up ? "Raised" : "Lowered", d: { from: say(w.from), to: say(w.to) } });
+    return `<div class="glus-rc-why-line" data-dir="${w.up ? "up" : "down"}"><i class="glus-rc-why-ico fa-solid ${w.up ? "fa-angles-up" : "fa-angles-down"}" inert></i>`
+      + `<b class="glus-rc-why-name">${esc(say(w.name))} ${esc(value)}</b>${whose}<span class="glus-rc-why-words">${esc(words)}</span></div>`;
+  }).join("");
+}
+
 /** The parts the card is made of, in order; `roll-card.js` mounts each in its own slot. */
-export const PARTS = Object.freeze(["who", "plate", "damage", "rows"]);
+export const PARTS = Object.freeze(["who", "plate", "why", "damage", "rows"]);
 
 /**
  * The whole card's inner markup, for the gallery and the check. The live card builds the same
@@ -190,6 +203,7 @@ export function renderCard(view, { label = (k) => k, colors = {} } = {}) {
     + `<span class="glus-rc-band">${img ? `<img class="glus-rc-art" src="${esc(img)}" alt="" inert>` : ""}<span class="glus-rc-mono">${mono}</span></span>`
     + `<div class="glus-rc-who" data-part="who">${whoPart(view, say)}</div>`
     + `<div class="glus-rc-res" data-part="plate">${platePart(view, say)}</div>`
+    + `<div class="glus-rc-why" data-part="why">${whyPart(view, say)}</div>`
     + `<div class="glus-rc-dmg" data-part="damage">${damagePart(view, say, colors)}</div>`
     + `<div class="glus-rc-rows" data-part="rows">${rowsPart(view, say)}</div>`
     + quote

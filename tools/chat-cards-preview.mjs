@@ -14,6 +14,10 @@
  *   as=gm|player|stream   whose eyes (player loads the player capture)
  *   w=300|400             sidebar width (default 300)
  *   compact=1             compact density
+ *   dcs=1                 PF2e's "show DCs to players": the margin, and with it the DC's modifiers
+ *                         and the Decisive Modifiers, reach the player and the stream
+ *   decisive=1            every Strike against a creature carries a made-up `cc.dc` (the target
+ *                         off-guard −2), which the captured messages predate (ADR 0026)
  *   pending=1             every dice card waits for its dice, and lands after `land` ms (default 1500)
  *   only=<id,id>          just these messages
  *   stun=1                the first Strike damage card carries Stunning Blows' roll note, as PF2e
@@ -114,7 +118,7 @@ document.body.classList.add("glcc-on");
 if (q.get("theme") === "light") document.getElementById("chat").classList.add("themed", "theme-light");
 const t = (k, d) => { let s = LANG[k] ?? k; if (d) s = s.replace(/\\{(\\w+)\\}/g, (_, n) => (n in d ? String(d[n]) : "{" + n + "}")); return s; };
 try {
-  const [{ readCard }, { renderCard }, { mountCard }, { summarize, turnGroups, areaLinks }, { MATERIAL_COLORS, DAMAGE_ONLY_COLORS }, env, merge] = await Promise.all([
+  const [{ readCard }, { renderCard }, { mountCard, fitTraits }, { summarize, turnGroups, areaLinks }, { MATERIAL_COLORS, DAMAGE_ONLY_COLORS }, env, merge] = await Promise.all([
     import("${rel}/scripts/features/chat-cards/read.mjs"),
     import("${rel}/scripts/features/chat-cards/render.mjs"),
     import("${rel}/scripts/features/chat-cards/takeover.mjs"),
@@ -200,13 +204,35 @@ try {
         return { ...row, applied: POST[i % POST.length](Math.floor(total * mult)), dexDefense: AS !== "gm" && q.get("dex") === "1" };
       });
     }
-    const card = readCard(m.raw, e);
-    const markup = renderCard(card, { t, colors, state: { pending: pending && m.raw.rolls.length > 0 }, tally: !!e.tally, said: env.said(m, sums, groups) });
+    if (q.get("dcs") === "1" && AS !== "gm") e.viewer = { ...e.viewer, metagame: { ...e.viewer.metagame, dcs: true } };
+    if (!e.opposer && e.targets?.length === 1) e.opposer = { name: e.targets[0].name };
+    let raw = m.raw;
+    if (q.get("decisive") === "1" && ["attack-roll", "spell-attack-roll"].includes(raw.flags?.pf2e?.context?.type) && raw.flags.pf2e.context.target) {
+      raw = structuredClone(raw);
+      const own = (raw.flags["gluniverse-foundry-modules"] ??= {});
+      own["cc.dc"] = { actor: raw.flags.pf2e.context.target.actor, token: raw.flags.pf2e.context.target.token,
+        mods: [{ slug: "off-guard", label: "Off-guard", modifier: -2, type: "circumstance", enabled: true, ignored: false }] };
+    }
+    const card = readCard(raw, e);
+    const compact = q.get("compact") === "1";
+    const markup = renderCard(card, { t, colors, state: { pending: pending && m.raw.rolls.length > 0 }, tally: !!e.tally, said: env.said(m, sums, groups), compact });
     mountCard(li, markup, card, { pending: pending && m.raw.rolls.length > 0, spent: env.spent(m, sums), truth: !!e.viewer?.truth, t });
     const g = groups[m.id];
     li.classList.toggle("glcc-cont", !!g && !g.head);
     li.classList.toggle("glcc-tail-no", !!g && !g.tail);
   }
+  // the host's two presses this page can play: the working's fold and the trait row's "+N"
+  document.addEventListener("click", (ev) => {
+    const fold = ev.target.closest('[data-glcc-action="fold"]');
+    if (fold) { fold.setAttribute("aria-expanded", String(fold.closest(".glcc-card").classList.toggle("glcc-open"))); return; }
+    const more = ev.target.closest('[data-glcc-action="traits"]');
+    if (more) more.setAttribute("aria-expanded", String(more.closest(".glcc-traits").classList.toggle("glcc-traits--open")));
+  });
+  if (q.get("compact") === "1") {
+    await document.fonts.ready;
+    for (const root of document.querySelectorAll(".glcc-card")) fitTraits(root);
+  }
+  if (q.get("open") === "1") for (const c of document.querySelectorAll(".glcc-card:has(.glcc-opens)")) c.classList.add("glcc-open");
   if (pending) setTimeout(() => {
     for (const c of document.querySelectorAll(".glcc-card.glcc-pending")) { c.classList.remove("glcc-pending"); c.classList.add("glcc-landed"); }
   }, Number(q.get("land")) || 1500);

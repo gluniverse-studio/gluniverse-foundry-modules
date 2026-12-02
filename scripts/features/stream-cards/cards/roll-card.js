@@ -4,7 +4,7 @@ import { isFocus, placement } from "../framing/focus-math.js";
 import { quoteSize } from "../text/read-text.js";
 import { fitType, floorOf } from "./fit.mjs";
 import { defaultLabel } from "./labels.mjs";
-import { damagePart, platePart, rowPart, rowsPart, sayWith, whoPart } from "./view.mjs";
+import { damagePart, platePart, rowPart, rowsPart, sayWith, whoPart, whyPart } from "./view.mjs";
 import {
   CSS_UNFOLD,
   EASE_EXIT,
@@ -108,12 +108,12 @@ export class RollCard {
     art.decoding = "async";
     band.append(art, el("span", "glus-rc-mono"));
     this.slots = {};
-    for (const [part, cls] of [["who", "glus-rc-who"], ["plate", "glus-rc-res"], ["damage", "glus-rc-dmg"], ["rows", "glus-rc-rows"]]) {
+    for (const [part, cls] of [["who", "glus-rc-who"], ["plate", "glus-rc-res"], ["why", "glus-rc-why"], ["damage", "glus-rc-dmg"], ["rows", "glus-rc-rows"]]) {
       const slot = el("div", cls);
       slot.dataset.part = part;
       this.slots[part] = slot;
     }
-    main.append(band, this.slots.who, this.slots.plate, this.slots.damage, this.slots.rows, el("canvas", "glus-rc-fx"), el("i", "glus-rc-glow"), el("i", "glus-rc-hair"));
+    main.append(band, this.slots.who, this.slots.plate, this.slots.why, this.slots.damage, this.slots.rows, el("canvas", "glus-rc-fx"), el("i", "glus-rc-glow"), el("i", "glus-rc-hair"));
     root.append(main);
     this.main = main;
     return root;
@@ -138,7 +138,7 @@ export class RollCard {
     root.toggleAttribute("data-pending", !!view.pending);
     root.toggleAttribute("data-npc", !!view.who?.npc);
     this.renderBand(view);
-    for (const part of ["who", "plate", "damage", "rows"]) this.renderPart(part, view);
+    for (const part of ["who", "plate", "why", "damage", "rows"]) this.renderPart(part, view);
     this.renderQuote(view);
     this.fitName();
   }
@@ -195,6 +195,7 @@ export class RollCard {
     const slot = this.slots[part];
     if (part === "who") slot.innerHTML = whoPart(view, this.say);
     else if (part === "plate") slot.innerHTML = platePart(view, this.say);
+    else if (part === "why") slot.innerHTML = whyPart(view, this.say);
     else if (part === "damage") slot.innerHTML = damagePart(view, this.say, this.colors);
     else if (part === "rows") slot.innerHTML = rowsPart(view, this.say);
   }
@@ -389,6 +390,8 @@ export class RollCard {
       tween(stamp.querySelector(".glus-rc-lead"), { opacity: [0, 1], duration: d("wordIn"), delay, ease: EASE_OUT });
       tween(this.q(".glus-rc-echo"), { opacity: [0, 1], translateX: [-1.2 * u, 0], duration: d("echoIn"), delay: delay + d("echoDelay"), ease: EASE_OUT });
       tween(this.q(".glus-rc-res")?.querySelectorAll(".glus-rc-dc, .glus-rc-formula"), { opacity: [0, 1], translateX: [0.5 * u, 0], duration: d("dcIn"), delay: delay + d("dcDelay"), ease: EASE_OUT });
+      // what decided it follows the DC it was measured against
+      tween(this.slots.why?.querySelectorAll(".glus-rc-why-line"), { opacity: [0, 1], translateX: [-0.4 * u, 0], duration: d("dcIn"), delay: delay + d("dcDelay") + d("dcIn") / 2, ease: EASE_OUT });
     }
     // The rule takes the tone now; a gradient cannot transition, so the new colour fades up instead.
     tween(this.q(".glus-rc-hair"), { opacity: [0.3, 1], duration: d("ruleTone"), ease: EASE_OUT });

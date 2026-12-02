@@ -52,6 +52,10 @@ export const DEFAULT_LABELS = Object.freeze({
   // what it was measured against
   DC: "DC",
   AC: "AC",
+  Raised: "raised {from} to {to}",
+  Lowered: "lowered {from} to {to}",
+  Whose: "{name}’s {dc}",
+  TargetWord: "Target",
   Evasion: "Evasion",
   BasicSave: "Basic {save}",
   SaveName: "{save}",

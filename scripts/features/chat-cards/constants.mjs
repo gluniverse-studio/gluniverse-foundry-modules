@@ -43,11 +43,16 @@ export const FLAGS = Object.freeze({
   targets: CREATION_FLAGS.targets,
   /** `{ combat, round, turn }`: the encounter turn the message was created in, for Turn Groups. */
   turn: CREATION_FLAGS.turn,
+  /** `{ actor, token, mods }`: the opposed DC's modifiers when the check was made (ADR 0026). */
+  dc: CREATION_FLAGS.dc,
   /** `{ sources: [{ name, outcome, total, origin, source }] }`: a merged damage message's sources (merge.mjs). */
   merged: `${PREFIX}merged`
 });
 
 export const DENSITIES = Object.freeze(["comfortable", "compact"]);
+
+/** Modifier slugs the working names short (`GLCC.mod.short.<slug>`): the six abilities, MAP, potency. */
+export const SHORT_MODS = Object.freeze(["str", "dex", "con", "int", "wis", "cha", "multiple-attack-penalty", "weapon-potency"]);
 
 /** Class prefix and the classes the host writes onto Foundry's own elements. */
 export const CSS = Object.freeze({

@@ -28,6 +28,9 @@ import { DAMAGE_ONLY_COLORS, MATERIAL_COLORS } from "../scripts/features/pf2e-ao
 import { expectedValue, mergeConflict, mergeOffer, mergeRolls, mergeable, mergedMessageData, rollNotesOf, sourcesOf, splitData, targetKeys, TOOLBELT_ID } from "../scripts/features/chat-cards/merge.mjs";
 import { renderCard } from "../scripts/features/chat-cards/render.mjs";
 import { SUITE_ID } from "../scripts/core/const.mjs";
+import { damagePartsOf, decisiveOf, modifiersOf, stackSum, traitsIn, worthBreaking } from "../scripts/features/chat-cards/working.mjs";
+import { CREATION_FLAGS, dcSnapshot } from "../scripts/core/pf2e-message-flags.mjs";
+import { SHORT_MODS } from "../scripts/features/chat-cards/constants.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const read = (p) => readFileSync(ROOT + p, "utf8").replace(/\r\n/g, "\n");
@@ -533,8 +536,11 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
     "the truth keeps a GM-only description, set off as a block with the GM tag leading its first line; an inline mark and a nested one are not tagged");
   ok(/\.card-content \.glcc-gm-block \{[^}]*display: block;[^}]*line-height: inherit;[^}]*box-shadow: inset 2px 0 0 var\(--glcc-amber\)/.test(css),
     "a GM-only body block is full width at the body's line height (PF2e's 1em let the fold show a third line) with the amber spine");
-  ok(/\.glcc-clamped:not\(\.glcc-unclamped\) \.card-content:has\(> \.glcc-gm-block:first-child\) \{ max-height: calc\(2lh \+ 1px \+ var\(--glcc-gm-pad\)\); \}/.test(css),
-    "a description that opens on a GM-only block folds on the same two lines, below its inset");
+  ok(/\.glcc-clamped:not\(\.glcc-unclamped\) \.card-content:has\(> \.glcc-gm-block:first-child\) \{ max-height: calc\(var\(--glcc-fold-lines, 2\) \* 1lh \+ 1px \+ var\(--glcc-gm-pad\)\); \}/.test(css),
+    "a description that opens on a GM-only block folds on the same lines, below its inset");
+  ok(/\.glcc-clamped \.card-content \{ max-height: calc\(var\(--glcc-fold-lines, 2\) \* 1lh \+ 1px\);/.test(css) && /item-block-line"\)\.length;\s*\n\s*if \(stats > 2\) content\.style\.setProperty\("--glcc-fold-lines"/.test(read("scripts/features/chat-cards/takeover.mjs")),
+    "the fold is stated in lines, two by default and one per stat line where a spell has more (Range, Targets, Duration, Defense stay above it)");
+  for (const k of ["GLCC.twice.keep-higher", "GLCC.twice.keep-lower"]) ok(typeof LANG_CC[k] === "string", `${k} exists (built at runtime)`);
 }
 
 /* ── weakness, resistance and immunity on a Target Row (iwr.mjs) ─────────────
@@ -765,6 +771,136 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   ok(readCard(crit, { viewer: VIEW.gm, users }).damage?.critical === false, "the check's critical success does not paint its healing as a doubled critical");
   const html = renderCard(readCard(TW.heal, { viewer: VIEW.gm, users }));
   ok(/glcc-card--damage/.test(html) && /glcc-tone-heal/.test(html) && !/glcc-card--check/.test(html), "the healing card renders as a heal card");
+}
+
+/* ── how it was made: traits, the working, the Decisive Modifiers (ADR 0026) ─── */
+{
+  // traits are what PF2e wrote when the roll was made, with its divider, labels and tooltip keys
+  const strike = byId(GM, "fivjUpIuWbv2596R");
+  eq(traitsIn(strike.flavor).map((x) => x.sep ? "|" : x.label), ["Attack", "|", "Magical", "Versatile P"], "a Strike's row is the action's traits, PF2e's divider, then the weapon's (not context.traits' bare \"attack\")");
+  eq(traitsIn(strike.flavor)[2].tip, "PF2E.TraitDescriptionMagical", "a trait carries PF2e's rules-text tooltip key");
+  eq(traitsIn(byId(GM, "wYoHSHG4Ud8B2Lb3").flavor).length, 4, "a damage roll's plain `tags` row is read, its `tags modifiers` row is not");
+  const cast = byId(GM, "p3tkuar0K7zV2mo2");
+  eq(readCard(cast, { viewer: VIEW.gm, users }).traits?.list.map((x) => x.label), ["Arcane", "Concentrate", "Fire", "Manipulate"], "a cast's row is its card header's tags");
+  eq(traitsIn('<div class="tags paizo-style"> </div><div class="tags modifiers"><span class="tag">Strength +4</span></div>'), [], "an action with no traits has no row (the working row is never read as traits)");
+  const rare = traitsIn('<div class="tags traits"><span class="tag" data-slug="rare">Rare</span><span class="tag" data-slug="agile">Agile</span></div>');
+  eq(rare.map((x) => x.rarity), ["rare", null], "rarity is marked for its colour");
+  const save = byId(GM, "Xs3R3rABEZMp4iCg");
+  const tags = [{ label: "Arcane", slug: "arcane", tip: null, rarity: null }, { label: "Fire", slug: "fire", tip: null, rarity: null }];
+  const saveCard = readCard(save, { viewer: VIEW.gm, users, item: { name: "Fireball", traitTags: tags } });
+  ok(saveCard.traits?.vs === true && saveCard.traits.list.length === 2, "a save shows the traits of what it resists, marked vs");
+  ok(!/glcc-tvs|>vs</.test(renderCard(saveCard, { t: (k) => k })), "a save's trait row says no vs of its own (its kind line names what it resists)");
+
+  // the working: what counted first, then what was set aside, struck
+  const map = byId(GM, "hNPd72msuQq9nE3K");
+  const roller = modifiersOf(map.flags.pf2e.modifiers);
+  eq(roller.map((m) => [m.label, m.on]), [["Strength", true], ["Master", true], ["Weapon Potency", true], ["Multiple Attack Penalty", true], ["Double Slice", false]], "modifiers that counted come first; a toggle left off comes last, set aside");
+  const gm = readCard(map, { viewer: VIEW.gm, users });
+  eq(gm.working?.roller?.length, 5, "the GM's working lists every modifier, the one left off too");
+  ok(!worthBreaking(modifiersOf([{ label: "Modifier", slug: "base", modifier: 7, type: "untyped" }])), "a lone NPC \"Modifier +7\" is not broken down (it is the number beside the die)");
+  const npc = readCard(byId(GM, "Xs3R3rABEZMp4iCg"), { viewer: VIEW.gm, users });
+  eq(npc.working?.roller, null, "an NPC save's lump draws no working line");
+  for (const m of GM.messages) {
+    const raw = m.raw;
+    const type = raw.flags?.pf2e?.context?.type;
+    if (!type || type === "damage-roll" || !raw.rolls?.length) continue;
+    const c = readCheck(raw.rolls[0]);
+    const pl = readCard(raw, { viewer: VIEW.player, users });
+    if (pl.working?.roller && !c?.breakdown) problems.push(`a player is handed modifiers PF2e hides (${m.id})`);
+  }
+
+  // a damage roll's parts, as PF2e's dialog built them
+  const dmgRoll = JSON.parse(byId(GM, "wYoHSHG4Ud8B2Lb3").rolls[0]);
+  eq(damagePartsOf(dmgRoll.options).map((p) => [p.formula ?? p.value, p.dtype, p.label]), [["2d8", "slashing", null], [4, null, "Strength"]], "Valeros's damage reads 2d8 slashing and Strength +4");
+  const crit = { damage: { damage: { base: [{ diceNumber: 1, dieSize: "d8", damageType: "piercing" }],
+    dice: [{ label: "Deadly d8", diceNumber: 1, dieSize: "d8", critical: true, enabled: true }, { label: "Sneak Attack", diceNumber: 1, dieSize: "d6", category: "precision", enabled: true }],
+    modifiers: [{ label: "Weapon Specialization", modifier: 2, enabled: false }] } } };
+  eq(damagePartsOf(crit, { critical: false }).map((p) => p.label), [null, "Sneak Attack", "Weapon Specialization"], "a critical-only part is left out of a hit; a toggle left off comes last");
+  eq(damagePartsOf(crit, { critical: true }).map((p) => p.label), [null, "Deadly d8", "Sneak Attack", "Weapon Specialization"], "and kept on a critical");
+  eq(readCard(byId(GM, "9qy3EHuE2nXrgWnr"), { viewer: VIEW.gm, users }).working?.parts ?? null, null, "a lone formula (6d6 fire) draws no parts line");
+
+  // Decisive Modifiers: re-stacked as PF2e stacks, on both sides, situational ones only
+  const mods = (list) => modifiersOf(list.map(([label, modifier, type, extra = {}]) => ({ label, modifier, type, ...extra })));
+  eq(stackSum(mods([["Bless", 1, "status"], ["Heroism", 2, "status"], ["Frightened", -1, "status"], ["Sickened", -2, "status"], ["MAP", -5, "untyped"], ["Aid", 1, "untyped"]])), -4, "stacking: the highest status bonus, the lowest status penalty, every untyped modifier");
+  const r = mods([["Strength", 4, "ability"], ["Master", 11, "proficiency"], ["Potency", 1, "item"], ["Bless", 1, "status", { enabled: false }], ["Heroism", 2, "status"]]);
+  eq(decisiveOf({ roller: r, total: 26, dcValue: 25, face: 8 }).map((d) => d.label), [], "taking Heroism away brings Bless back: 25 against 25 still succeeds, so nothing decided it");
+  eq(decisiveOf({ roller: r, total: 25, dcValue: 25, face: 8 }).map((d) => [d.label, d.from, d.to, d.up]), [["Heroism", "failure", "success", true]], "at the line, Heroism decided it (Bless alone would have left 24)");
+  ok(decisiveOf({ roller: r, total: 17, dcValue: 25, face: 2 }).every((d) => d.type !== "ability" && d.type !== "proficiency" && d.type !== "item"), "ability, proficiency and item modifiers are never decisive");
+  eq(decisiveOf({ roller: mods([["Modifier", 7, "untyped", { slug: "base" }]]), total: 15, dcValue: 21, face: 8 }), [], "PF2e's NPC lump is the creature's whole number, never decisive");
+  const offGuard = mods([["Off-guard", -2, "circumstance"]]);
+  eq(decisiveOf({ dc: offGuard, total: 16, dcValue: 16, face: 5 }).map((d) => [d.side, d.from, d.to, d.up]), [["dc", "failure", "success", true]], "the target's off-guard on its AC decided a hit at the line, and helped the roller");
+  eq(decisiveOf({ roller: mods([["Frightened 1", -1, "status"]]), total: 15, dcValue: 16, face: 10 }).map((d) => [d.from, d.to, d.up]), [["success", "failure", false]], "a penalty that cost the Degree hurt the roller");
+  eq(decisiveOf({ roller: mods([["Bless", 1, "status"]]), total: 30, dcValue: 20, face: 20 }), [], "a natural 20 on a critical either way: nothing was decided by the modifier");
+  eq(decisiveOf({ roller: mods([["Bless", 1, "status"]]), total: 20, dcValue: 20, face: 20 }).map((d) => [d.from, d.to]), [["failure", "success"]], "the words are the bands before the natural's step, which says its own line");
+
+  // who sees it: the margin's visibility, the DC's own modifiers with it
+  const rec = structuredClone(byId(GM, "2d09qZ4vaVQog2Hi"));
+  (rec.flags[SUITE_ID] ??= {})[FLAGS.dc] = { actor: "a", token: "t", mods: [{ slug: "off-guard", label: "Off-guard", modifier: -2, type: "circumstance", enabled: true, ignored: false }] };
+  const asGm = readCard(rec, { viewer: VIEW.gm, users, opposer: { name: "Goblin" } });
+  ok(asGm.decisive.some((d) => d.side === "dc") && asGm.working.dc?.name === "Goblin", "the GM sees the target's off-guard and that it decided the Strike");
+  const asPlayer = readCard(rec, { viewer: VIEW.player, users, opposer: { name: "Goblin" } });
+  ok(!asPlayer.dc?.shown && asPlayer.decisive.length === 0 && asPlayer.working?.dc === null, "a player who may not see the margin is handed no decisive line and no DC modifiers");
+  const asShown = readCard(rec, { viewer: { ...VIEW.player, metagame: { ...VIEW.player.metagame, dcs: true } }, users, opposer: { name: "Goblin" } });
+  ok(asShown.decisive.some((d) => d.side === "dc"), "under PF2e's \"show DCs\" a player sees what decided it");
+  const html = renderCard(asGm, { t: (k) => k });
+  ok(/glcc-shift--decisive/.test(html) && /glcc-work/.test(html) && !/data-glcc-action="fold"/.test(html), "comfortable: the decisive line and the working show, nothing to open");
+  const compact = renderCard(asGm, { t: (k) => k, compact: true });
+  ok(/glcc-opens[^>]*data-glcc-action="fold"/.test(compact) && /glcc-shift--decisive/.test(compact), "compact: the die is the fold's press, the decisive line still shows");
+  ok(html.indexOf("glcc-shift--decisive") < html.indexOf("glcc-work"), "the decisive lines come before the working");
+  for (const slug of SHORT_MODS) ok(typeof LANG_CC[`GLCC.mod.short.${slug}`] === "string", `GLCC.mod.short.${slug} exists (built at runtime)`);
+  ok(/case "traits"/.test(read("scripts/features/chat-cards/host.mjs")), "the trait row's \"+N\" has a branch in the host");
+  ok(/glcc-traits--fit:not\(\.glcc-traits--open\)/.test(read("styles/chat-cards.css")), "compact clamps only a row that was fitted (an unfitted row wraps, it never hides traits behind no press)");
+
+  // a reroll's other result, fortune's other d20, Assurance named where the die would be
+  const rr = structuredClone(byId(GM, "fivjUpIuWbv2596R"));
+  rr.flags.pf2e.context.isReroll = true;
+  rr.content = '<div class="reroll-discard"><div class="dice-roll"><h4 class="dice-total">12</h4></div></div><div class="reroll-second "><div class="dice-roll"><h4 class="dice-total">34</h4></div></div>';
+  rr.flavor += '<i class="fa-solid fa-circle-h reroll-indicator" data-tooltip="Rerolled with a Hero Point"></i>';
+  const rrCard = readCard(rr, { viewer: VIEW.gm, users });
+  eq(rrCard.reroll, { other: 12, label: "Rerolled with a Hero Point" }, "a reroll reads the result PF2e set aside and its own words for why");
+  const ttr = (k, d) => { let x = LANG_CC[k] ?? k; if (d) x = x.replace(/\{(\w+)\}/g, (_, n) => (n in d ? String(d[n]) : "{" + n + "}")); return x; };
+  ok(/glcc-shift--reroll[\s\S]*<s>12<\/s>/.test(renderCard(rrCard, { t: ttr })), "the card says it, the other result struck");
+  const tw = structuredClone(byId(GM, "fivjUpIuWbv2596R"));
+  const twRoll = JSON.parse(tw.rolls[0]);
+  twRoll.terms[0].number = 2; twRoll.terms[0].results = [{ result: 18, active: true }, { result: 5, active: false, discarded: true }];
+  tw.rolls[0] = JSON.stringify(twRoll);
+  tw.flags.pf2e.context.rollTwice = "keep-higher";
+  const twCard = readCard(tw, { viewer: VIEW.gm, users });
+  eq(twCard.roll.twice, { mode: "keep-higher", other: 5 }, "fortune: the d20 set aside is read beside the kept one");
+  ok(/glcc-die2[^>]*>5</.test(renderCard(twCard, { t: (k) => k })), "and drawn, faint, before it");
+  eq(readCard(tw, { viewer: VIEW.player, users }).roll?.twice ?? null, readCheck(tw.rolls[0]).breakdown ? { mode: "keep-higher", other: 5 } : null, "the other d20 follows the breakdown's visibility");
+  const as = structuredClone(byId(GM, "urOMnZ7c3Gk6hLwJ") ?? byId(GM, "K2cOhmh2NobHjIvd") ?? GM.messages.find((m) => m.raw.flags?.pf2e?.context?.type === "skill-check").raw);
+  as.flags.pf2e.context.substitutions = [{ slug: "assurance", label: "Assurance", value: 10, selected: true, effectType: "fortune" }];
+  as.rolls[0] = JSON.stringify({ class: "CheckRoll", formula: "10 + 13", total: 23, terms: [{ class: "NumericTerm", number: 10 }, { class: "OperatorTerm", operator: "+" }, { class: "NumericTerm", number: 13 }], options: {} });
+  ok(/glcc-subst">Assurance</.test(renderCard(readCard(as, { viewer: VIEW.gm, users }), { t: (k) => k })), "a fixed-value check names Assurance where the die would be");
+
+  // the one-line card (no DC, no target) draws the same marks: found missing in a live session
+  const line = (raw) => { const c = structuredClone(raw); delete c.flags.pf2e.context.dc; c.flags.pf2e.context.outcome = null; delete c.flags.pf2e.context.target; const r = JSON.parse(c.rolls[0]); delete r.options.degreeOfSuccess; c.rolls[0] = JSON.stringify(r); return c; };
+  const twLine = renderCard(readCard(line(tw), { viewer: VIEW.gm, users }), { t: (k) => k });
+  ok(/glcc-sec--line/.test(twLine) && /glcc-die2[^>]*>5</.test(twLine), "a fortune roll with no DC still draws the set-aside d20");
+  const asLine = renderCard(readCard(line(as), { viewer: VIEW.gm, users }), { t: (k) => k });
+  ok(/glcc-sec--line/.test(asLine) && /glcc-subst">Assurance</.test(asLine), "Assurance with no DC is still named");
+  const initCompact = renderCard(readCard(byId(GM, "UhZAaM8JmoQyddzE"), { viewer: VIEW.gm, users }), { t: (k) => k, compact: true });
+  ok(/glcc-sec--line/.test(initCompact) && /glcc-opens--chev/.test(initCompact), "a one-line card's working folds behind a chevron in compact");
+
+  // the recorder: a live DC's modifiers, as plain data, from the side whose statistic it is
+  const ctx = { type: "attack-roll", target: { actor: { uuid: "Actor.gob" }, token: { uuid: "Scene.s.Token.gob" } },
+    dc: { value: 16, statistic: { actor: { uuid: "Actor.gob" }, modifiers: [{ slug: "off-guard", label: "Off-guard", modifier: -2, type: "circumstance", enabled: true }, { slug: "x", label: "Zero", modifier: 0 }] } } };
+  eq(dcSnapshot(ctx), { actor: "Actor.gob", token: "Scene.s.Token.gob", mods: [{ slug: "off-guard", label: "Off-guard", modifier: -2, type: "circumstance", enabled: true, ignored: false }] }, "the recorder keeps the DC's modifiers and whose they are");
+  eq(dcSnapshot({ dc: { value: 30 } }), null, "a printed DC (no statistic) records nothing");
+  eq(CREATION_FLAGS.dc, FLAGS.dc, "Chat Cards reads the flag core writes");
+  const core = read("scripts/core/pf2e-message-flags.mjs");
+  ok(/registerWrapper\("game\.pf2e\.Check\.roll"/.test(core) && /finally \{[\s\S]*inFlight\.splice/.test(core), "Check.roll is wrapped through the suite's registry and the in-flight entry always leaves");
+  ok(/preDeleteChatMessage", rememberReplaced/.test(core) && /context\?\.isReroll/.test(core), "a reroll keeps the creation flags of the message PF2e deleted to make it");
+  // PF2e stores the roller in the message's context as its bare id: an in-flight entry keyed on the
+  // uuid never matched, and no check ever recorded cc.dc (found in a live session)
+  ok(/inFlight\.push\(entry = \{ type: context\?\.type \?\? null, actor: context\?\.actor\?\.id \?\? null/.test(core) && /const actor = context\?\.actor \?\? null;\s*\n\s*const at = inFlight\.findLastIndex\(\(e\) => e\.type === type && e\.actor === actor\)/.test(core),
+    "the in-flight DC is keyed on the roller's bare id, the shape PF2e stores in flags.pf2e.context.actor");
+  eq(byId(GM, "fivjUpIuWbv2596R").flags.pf2e.context.actor, "TMDFyqQtryffdHvE", "PF2e 8.7.2 stores the context's actor as a bare id (the captured world)");
+  // a spell card's save button hands Check.roll a bare DC; the spell's casting DC is where its modifiers are
+  const spellDc = { value: 16, actor: { uuid: "Actor.ez" }, modifiers: [{ slug: "frightened", label: "Frightened 1", modifier: -1, type: "status", enabled: true }] };
+  eq(dcSnapshot({ type: "saving-throw", dc: { value: 16 }, item: { spellcasting: { statistic: { dc: spellDc } } }, origin: { actor: { uuid: "Actor.ez" } } })?.mods?.map((m) => m.label), ["Frightened 1"], "a save from a spell's button records the caster's spell DC modifiers");
+  eq(dcSnapshot({ type: "saving-throw", dc: { value: 18 }, item: { spellcasting: { statistic: { dc: spellDc } } } }), null, "only while the spell's DC is the one the save is rolled against");
 }
 
 if (problems.length) {

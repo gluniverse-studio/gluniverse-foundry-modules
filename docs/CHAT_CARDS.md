@@ -8,7 +8,8 @@ the total first, one Target Row per creature with what it takes and one press to
 Turn Groups that keep a Strike, its damage and its saves under one header. The words are in
 `GLOSSARY.md` ("Chat Cards"); the decisions that are hard to reverse are ADR 0021 (one ink look,
 PF2e's own buttons pressed per target), ADR 0020 (another feature's strip is a section inside a
-Chat Card, not a plate) and ADR 0022 (merged damage replaces two messages with one).
+Chat Card, not a plate), ADR 0022 (merged damage replaces two messages with one) and ADR 0026 (the
+opposed DC's modifiers are recorded when the check is made).
 
 ## What the table sees
 
@@ -41,6 +42,42 @@ lines follow the Degree's visibility, and a natural's needs the natural shown. A
 every GM, the stream login too, so on a GM-only card only the truth reads them, and a row tells what
 moved a save only from a save its viewer may read (public, their own, or whispered to them as a
 player).
+
+**How it was made.** Three quiet rows, all lighter than the Plate and the Target Rows (`working.mjs`):
+- *The trait row* closes the identity zone: every trait PF2e wrote on the roll, in its words and
+  order, PF2e's divider between the action's traits and the item's ("ATTACK | MAGICAL · VERSATILE
+  P"), rarity in PF2e's colours (unique is a violet struck from the info and red tokens), the rules
+  text on hover. It is read from what PF2e stored when the roll was made: a check's or a damage
+  roll's flavor, an item card's header. A save shows the traits of what it resists (Fireball's), from
+  its origin item, because "+2 vs fear" keys on them. A damage card under its own Strike repeats
+  none. Compact fits the row to one line once the card is laid out (`takeover.mjs` `fitTraits`) and
+  the rest wait behind "+N".
+- *The working* closes the result zone: the roller's modifiers (`Str +4 · Master +11 · Potency +1 ·
+  MAP −5`), then the opposed DC's own, led by whose ("Goblin Warrior 1's AC Off-guard −2"), then a
+  damage roll's parts (`2d8 Slashing · Sneak Attack 1d6 precision · Str +4`). What did not count (a
+  toggle left off, a predicate that failed) comes last, struck. Comfortable shows it; compact folds it
+  behind the die, which becomes a boxed press with a chevron (a damage card's is a chevron after its
+  dice). A lone "Modifier +7" (an NPC) or a lone "6d6 Fire" is not broken down.
+- *Decisive Modifiers* (GLOSSARY.md): a circumstance, status or untyped modifier on either side that,
+  taken away alone, would have given another Degree. It gets a line among "what moved the Degree",
+  first, in PF2e's order, in the help tone (paper, gold on a critical) or red: "⇈ OFF-GUARD −2 ·
+  Goblin Warrior 1's AC · raised Miss to Hit". The line never folds; its pair in the working is
+  boxed (the hurting one in steel there, so it says red once). Taking one away is re-stacked as PF2e
+  stacks (the highest bonus and lowest penalty of each type, untyped all add), so a Heroism +2 over a
+  Bless +1 counts only for the one point between them. The words are the bands before the natural's
+  step, which says its own line. Ability, proficiency and item modifiers and PF2e's NPC lump (slug
+  `base`) are never decisive.
+
+The working's roller side follows the breakdown's visibility (the truth, or PF2e's `showBreakdown`).
+The DC's own modifiers and every Decisive line follow the margin's ("beat AC 16 by 18"): naming one
+tells how close the roll came. On a GM-only roll only the truth reads them, as for the natural's line.
+
+**Fortune, rerolls, Assurance.** A roll made twice draws the d20 PF2e set aside, faint and struck,
+before the kept one (`rollTwice`, under the breakdown's visibility). A reroll says why in PF2e's words
+and the other result, struck ("Rerolled with a Hero Point · other roll ~~12~~"), read off the reroll
+message's content (`reroll-discard`). A fixed-value check names what it was rolled with where the die
+would be ("ASSURANCE"). A spell's stat lines (Range, Targets, Duration, Defense) all stay above the
+description's fold.
 
 **Identity.** The speaker's eye band (the Cutline's framing) and a disposition medallion (friendly
 star, hostile chevron, neutral diamond, boss crown, secret `?`); the item, spell or feat's own art
@@ -119,6 +156,7 @@ Pure modules (no `game`, no DOM), which the check and the preview import:
 | Module | Job |
 | --- | --- |
 | `rolls.mjs` | A stored roll's natural, modifier, total, Degree and damage instances |
+| `working.mjs` | How it was made: `traitsIn` (PF2e's stored trait rows), `modifiersOf`, `damagePartsOf`, `stackSum` and `decisiveOf` (the Decisive Modifiers), `rerollOf`, `substitutionOf`, `rollTwiceOf` |
 | `read.mjs` | `readCard(message, env)`: the card model for one viewer. Every privacy decision is made here; a field the viewer may not see is not in the model. `headingOf` splits PF2e's check titles short |
 | `groups.mjs` | `summarize`, `turnGroups`, `areaLinks` (a cast, its saves and its damage cards) |
 | `iwr.mjs` | What an applied row took and why (`readAppliedMessage`, `appliedView`), who may read why, and the GM's pre-apply hint (`iwrHint`) |
@@ -163,9 +201,14 @@ the GM tag leading its first line, at the body's own line height (PF2e's `inline
 pressed the text against the rim and let the fold show a third line). The fold is stated in lines
 (`2lh`), never pixels, and a template link ("40-foot cone") is a chip like the other inline links.
 
-**Flags** are written on the creator's own message at creation: `cc.targets` (PF2e keeps only one
-target) and `cc.turn` (when an encounter has started); a message that already carries them (a
-merge, a split) keeps its own. A merged message carries `cc.merged`, its sources whole.
+**Flags** are written on the creator's own message at creation (core `pf2e-message-flags.mjs`):
+`cc.targets` (PF2e keeps only one target), `cc.turn` (when an encounter has started) and `cc.dc`
+(the opposed DC's modifiers, ADR 0026); a message that already carries them (a merge, a split) keeps
+its own. `cc.dc` is held from PF2e's `Check.roll`, wrapped through the suite's registry: its
+context's DC is a live StatisticDifficultyClass built against the roll's own options (a flanked
+goblin's off-guard is there and nowhere else), and PF2e stores only its number. A PF2e reroll
+deletes the message and posts a new one with PF2e's flags alone, so the three are carried from the
+deleted message to its reroll. A merged message carries `cc.merged`, its sources whole.
 
 **Merge and Split are the only writes to the log.** Both delete first and create after. Foundry's
 server deletes a batch all or nothing and refuses it whole when a message is already gone, so a
@@ -241,6 +284,17 @@ press, on the log as it is then.
   keeps the first roll's `unadjustedOutcome`. The result line says whether there was an adjustment;
   when it says so, the Degree before it is worked out as PF2e does, from PF2e's natural (the d20, or
   a fixed-value check's number, such as Assurance's 10: `readCheck`'s `face`), the total and the DC.
+- **Traits read from `context.traits`** are the action's alone: a Strike's is `["attack"]`, and the
+  weapon's Magical, Versatile P or Deadly d8 are only in the flavor's `.tags.traits`. Read the flavor.
+- **A modifier type read as a damage type.** A modifier's `type` ("untyped", "status") shares words
+  with damage types; a damage part's type is `dtype`. Read the wrong one and every MAP says "Untyped".
+- **Decisive without re-stacking** marks a status +2 that a status +1 would mostly have replaced, and
+  without the NPC lump's exclusion every NPC save says its whole modifier decided it.
+- **The DC's modifiers read live at render time** would be wrong the moment off-guard ends, and on
+  every client that cannot resolve the creature. They are recorded at creation (ADR 0026); messages
+  from before carry none and show the roller's side only.
+- **A compact row clamped before it is fitted** hides traits behind no press. Only a row
+  `fitTraits` measured (`glcc-traits--fit`) is clamped; an unfitted one wraps.
 - **A press with no handler** does nothing. Every `data-glcc-action` the renderer draws has a branch
   in the host's click handler; the description fold binds its own (it sits outside the card root).
   The check walks both.
@@ -269,8 +323,10 @@ To see it:
 node tools/chat-cards-preview.mjs && node tools/preview-server.mjs
 ```
 
-then `/.preview/chat-cards.html` (`as=gm|player|stream`, `w=400`, `compact=1`, `pending=1` for the
-beat, `merged=1` for Valeros's two damage rolls merged, `only=<ids>`). It runs the shipped reader, renderer and takeover on PF2e's real markup under
+then `/.preview/chat-cards.html` (`as=gm|player|stream`, `w=400`, `compact=1`, `open=1` for every
+fold open, `pending=1` for the beat, `merged=1` for Valeros's two damage rolls merged, `dcs=1` for
+PF2e's "show DCs", `decisive=1` for a made-up `cc.dc` (the target off-guard −2) on every Strike, since
+the captured messages predate it, `only=<ids>`). It runs the shipped reader, renderer and takeover on PF2e's real markup under
 Foundry's and PF2e's stylesheets; PF2e's art and Foundry's icons are linked, never copied.
 The preview cannot press a button: Apply, Roll save, Undo, Merge and Split need a live session.
 
