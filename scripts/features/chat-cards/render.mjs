@@ -347,8 +347,8 @@ function modPair(m, t, mark = null, colors = null) {
   const typeWord = m.dtype && DAMAGE_TYPES[m.dtype] ? t(`GLCC.damage.type.${m.dtype}`) : "";
   const cat = m.category === "precision" ? t("GLCC.damage.precision") : m.category === "splash" ? t("GLCC.damage.splash") : m.category === "persistent" ? t("GLCC.damage.persistent") : "";
   const tail = cat ? `${cat}${m.label ? "" : ` ${typeWord}`}`.trim() : typeWord;
-  const title = [m.label || typeWord, value, m.on === false ? `· ${t("GLCC.work.off")}` : ""].filter(Boolean).join(" ");
-  const cls = m.on === false ? " glcc-mod--off" : mark ? ` glcc-mod--${mark}` : "";
+  const title = [m.label || typeWord, value].filter(Boolean).join(" ");
+  const cls = mark ? ` glcc-mod--${mark}` : "";
   const body = m.dtype && DAMAGE_TYPES[m.dtype] ? safeColor(colors?.[DAMAGE_TYPES[m.dtype].material]?.[0]) : null;
   const style = body ? ` style="--glcc-mat:${body}"` : "";
   return `<span class="glcc-modp${cls}"${style} title="${esc(title)}">`
@@ -367,7 +367,7 @@ const whoseDc = (card, t) => t("GLCC.work.whose", {
 
 /**
  * The working: the roller's modifiers, then the DC's (led by whose they are), then a damage roll's
- * parts. What did not count comes last in each, struck. A Decisive Modifier's pair is marked in the
+ * parts, only what counted (the reader leaves the rest out). A Decisive Modifier's pair is marked in the
  * tone of what it did; the hurting one carries no red here, since its line under the stamp has it.
  */
 function working(card, opts) {

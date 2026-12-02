@@ -418,7 +418,6 @@ body.glcc-compact li.chat-message.glcc-msg .glcc-traits--more > button.glcc-tmor
 .glcc-modp > b { font-family: var(--glcc-num); font-weight: 700; color: var(--glcc-dim); }
 .glcc-modp > em { font-style: normal; font-weight: 650; color: color-mix(in oklab, var(--glcc-mat, var(--glcc-text)) 62%, var(--glcc-paper)); }
 .glcc-dot { flex: none; width: 13px; text-align: center; font-style: normal; color: var(--glcc-faint); }
-.glcc-mod--off, .glcc-mod--off > b, .glcc-mod--off > em { color: var(--glcc-faint); text-decoration: line-through; text-decoration-thickness: 1px; }
 /* the other side of the check: the DC's own modifiers, named as the creature's */
 .glcc-lead { display: inline-flex; align-items: center; gap: 4px; margin-right: 7px; font-weight: 650; white-space: nowrap; color: var(--glcc-dim); }
 /* a Decisive Modifier in the line: the one boxed pair. Helping in the help tone; hurting stays

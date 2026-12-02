@@ -40,7 +40,7 @@ import { readCheck, readDamage, resultAdjustment, rollClass } from "./rolls.mjs"
 import { baseDegree, degreeOf } from "../../core/pf2e-degree.mjs";
 import { sourcesOf } from "./merge.mjs";
 import { appliedView, reasonsShown } from "./iwr.mjs";
-import { damagePartsOf, decisiveOf, modifiersOf, rerollOf, rollTwiceOf, substitutionOf, traitsIn, worthBreaking } from "./working.mjs";
+import { countedOnly, damagePartsOf, decisiveOf, modifiersOf, rerollOf, rollTwiceOf, substitutionOf, traitsIn, worthBreaking } from "./working.mjs";
 import { SUITE_ID } from "../../core/const.mjs";
 import { FLAGS, ownFlag } from "./constants.mjs";
 
@@ -456,9 +456,10 @@ export function readCard(message, env = {}) {
     const roller = open ? modifiersOf(flags.pf2e?.modifiers) : [];
     const rec = ownFlag(message, SUITE_ID, FLAGS.dc);
     const dcMods = margin && Array.isArray(rec?.mods) ? modifiersOf(rec.mods) : [];
+    const dcShown = countedOnly(dcMods);
     card.working = {
-      roller: worthBreaking(roller) ? roller : null,
-      dc: dcMods.length ? { name: String(env.opposer?.name ?? ""), mods: dcMods } : null,
+      roller: worthBreaking(roller) ? countedOnly(roller) : null,
+      dc: dcShown.length ? { name: String(env.opposer?.name ?? ""), mods: dcShown } : null,
       parts: null
     };
     card.decisive = margin ? decisiveOf({
@@ -497,7 +498,7 @@ export function readCard(message, env = {}) {
       const raw = (message.rolls ?? [])[0];
       const roll = typeof raw === "string" ? (() => { try { return JSON.parse(raw); } catch { return null; } })() : raw;
       const parts = open ? damagePartsOf(roll?.options, { critical: card.damage.critical, degree: Number.isInteger(dmg.degree) ? dmg.degree : null }) : [];
-      card.working = { roller: null, dc: null, parts: worthBreaking(parts) ? parts : null };
+      card.working = { roller: null, dc: null, parts: worthBreaking(parts) ? countedOnly(parts) : null };
     }
     // a merge (ours or PF2e Toolbelt's): what it was made of, each source's Degree as this viewer may see it
     const sources = sourcesOf(message);
