@@ -148,3 +148,70 @@ _Avoid_: target line (that is the canvas's targeting line), target chip
 Consecutive Chat Cards from one speaker in one turn, drawn under a single header and joined
 by a spine: a Strike, its damage and the saves it caused.
 _Avoid_: thread, merged messages (that is Merged damage), stack
+
+## Theatre
+
+Theatre of the mind on an ordinary Foundry scene: the GM cuts between pictures with a
+full-screen transition, and tokens, the camera and everything else on the scene keep working.
+
+**Reel**:
+The ordered list of Shots a scene carries, grouped in folders; folder order is play order.
+A scene has a Reel once the GM starts Theatre on it, and stopping Theatre gives the scene back
+its own background.
+_Avoid_: Theatre scene (there is no special scene any more), shot list, filmstrip (the old panel)
+
+**Shot**:
+One entry in a Reel: a picture (image or video) with its title card (eyebrow, title,
+subtitle), its transition, its typeface and hold, its focus point, the GM's notes, and
+optionally a Stage light.
+_Avoid_: slide, frame (the old fixed 16:9 frame is gone)
+
+**Focus point**:
+The point of a Shot's picture kept in view wherever the picture is cropped: behind the Stage
+cast, and in the stream's Shot framing.
+_Avoid_: crop, centre
+
+**Cut**:
+Putting a Shot on air: the scene's background becomes the Shot's picture behind a
+full-screen transition that every player sees over their whole screen, interface included.
+_Avoid_: scene change (the players never change scene), switch
+
+**Surround**:
+What a scene shows around a Shot's picture: near-black, carrying the picture's own hue.
+_Avoid_: backdrop (the old blurred fill around a fitted frame, removed), letterbox
+
+**Hold**:
+Taking the Shot off air without putting another on: the first half of a transition plays
+out and the screen rests in Limbo until the GM cuts to a Shot or Returns. A Hold is
+pressed on the spot (the GM may type a line onto Limbo while it rests), or prepared.
+_Avoid_: black, blackout, interlude (all replaced by Hold)
+
+**Prepared Hold**:
+A Hold placed in the Reel like a Shot, with its own line ("Three days later") and optionally
+its own Stage light, so playing the Reel in order walks into Limbo and out again.
+_Avoid_: interlude, text card
+
+**Limbo**:
+The living dark a Hold rests in: near-black, slowly moving, faintly lit in the hue of the
+Shot that was left, with an optional single line of type. Never flat black. A Stage cast
+on stage stays in Limbo, lit by the Limbo light: a dark room with one faint rim in that hue.
+_Avoid_: black screen, void card
+
+**Return**:
+Leaving Limbo back into the Shot that was on air before the Hold.
+
+**Shot framing**:
+How the stream login frames a Shot: the picture covers the broadcast, and stays put through
+token moves and combat until the director takes the camera; every Cut frames again.
+_Avoid_: camera lock (players' cameras are never locked)
+
+**Theatre window**:
+The GM's single Theatre panel, reached from one tool on every scene; Theatre is started and
+stopped there. In play it is the Deck; expanded, it edits Shots and the scene's defaults.
+_Avoid_: filmstrip, shot editor (the two old panels it replaced)
+
+**Deck**:
+The Theatre window in play: what is on air, the Reel as thumbnails, Go, Hold and Return.
+Clicking a thumbnail cues it (only the GM sees it); Go puts the cued Shot on air. It
+collapses to a single line.
+_Avoid_: filmstrip, mixer

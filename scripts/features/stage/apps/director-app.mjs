@@ -406,9 +406,9 @@ function DirectorApp() {
       const key = `light|${scene.id}`;
       if (this._pending.has(key)) { clearTimeout(this._pending.get(key).timer); this._pending.delete(key); }
       // Reset is the light's dials. The picture stays: on a Theatre scene it is
-      // the shot on screen, and the scene's own background there is black.
-      const { src, picture } = store.readLight(scene);
-      await this._write(() => store.writeLight(scene, { ...DEFAULT_LIGHT, src, picture }, LIGHT_TIMING));
+      // the shot on screen, and in Theatre's Limbo there is no picture at all.
+      const { src, picture, limbo } = store.readLight(scene);
+      await this._write(() => store.writeLight(scene, { ...DEFAULT_LIGHT, src, picture, limbo }, LIGHT_TIMING));
     }
 
     /* ── input routing: data-bind="ns:key" (+ data-member) ── */

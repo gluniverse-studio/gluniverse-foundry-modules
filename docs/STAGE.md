@@ -133,25 +133,27 @@ canvas from the prepared assets the host keeps.
 Theatre reaches Stage only through the feature api, under the old grade names:
 `gradeUpdateData` (= `lightUpdateData`), `tweenUpdateOptions`, `gradeFromSrc`
 (a light whose picture is the shot's image) and `readSceneGrade` (= `readLight`).
-A cut writes the light in the same scene update as `th.state`, with the relight
-timing in the update options, so every client relights at the timeline's beat.
-While the stage is up it owns the frame: it draws the shot's picture itself,
-softened, behind the cast.
+A cue writes the light in the same scene update as `th.state`, with the relight
+timing in the update options, so every client relights at the timeline's beat
+(docs/THEATRE.md). While the stage is up it owns the frame.
 
-It has to draw the **same** picture Theatre was showing, or bringing the cast on
-re-frames and re-grades the room and the cast is lit by a room nobody is looking
-at. So the light carries `picture` (`light/picture.mjs`): the shot's crop focus
-and its treatment's exposure, saturation, tint and blur. The read the backdrop
-maps are made from is graded with it before anything is measured, so the probe
-(the room the cast is lit by), the bloom and the blur levels are the graded
-picture; the shader grades the sharp level the same way, in Theatre's order on
-encoded values. The backdrop is cropped about the focus as Theatre's
-`coverRect` crops it, and the picture's blur is a floor under the light's
-(`max`), so it holds with the light off. A backdrop is held under
-`pictureKey(src, picture)`, so one image shown two ways is two backdrops. The
-vignette and letterbox are not carried: Stage frames its own, and Theatre's bars
-sit in its overlay above. The picture is the shot's, not the light's: Reset in
-the Director keeps it, and Clear or Browse drops it with the image.
+On a Shot, the light carries the Shot's picture as `src` and its focus point as
+`picture` (`light/picture.mjs`): Stage draws that picture behind the cast,
+cropped about the focus, so bringing the cast on keeps the room the table was
+looking at. Theatre no longer grades a picture (Foundry draws the background as
+it is), so the picture's exposure, saturation, tint and blur stay neutral; the
+pipeline that applies them is kept for a light that carries them. A backdrop is
+held under `pictureKey(src, picture)`. The picture is the Shot's, not the
+light's: Reset in the Director keeps it, and Clear or Browse drops it.
+
+In Theatre's **Limbo** the light carries `limbo: "#rrggbb"` (the departed
+Shot's hue) and no picture. Stage then draws no backdrop at all
+(`_sceneSrc` is null), so Theatre's living dark, under Stage's canvas, shows
+through behind the cast, and the room the cast is lit by is `limboRoom(hue)`
+(`light/rig.mjs`): near-black all round with one rim lamp in that hue. The
+cast stays on stage through a Hold. A Prepared Hold may carry its own dials;
+otherwise the Limbo light's are Theatre's `LIMBO_DIALS`. Reset keeps `limbo`
+with the picture.
 
 ## Search
 

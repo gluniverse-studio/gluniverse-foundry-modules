@@ -279,7 +279,7 @@ section = "picture";
   const dir = stripComments(read(`${FEAT}/director.mjs`));
   ok("every backdrop and env map the director builds is cropped", (dir.match(/coverMap\(/g) ?? []).length === (dir.match(/crop:/g) ?? []).length);
   const app = stripComments(read(`${FEAT}/apps/director-app.mjs`));
-  ok("Reset keeps the picture (on a Theatre scene it is the shot on screen)", /DEFAULT_LIGHT,\s*src,\s*picture\s*\}/.test(app));
+  ok("Reset keeps the picture (on a Theatre scene it is the shot on screen) and Theatre's Limbo", /DEFAULT_LIGHT,\s*src,\s*picture,\s*limbo\s*\}/.test(app));
 }
 
 /* ── Shaders: every uniform declared, listed, and written ──────────────── */

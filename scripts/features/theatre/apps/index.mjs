@@ -1,7 +1,6 @@
 /**
- * Theatre GM apps — the openers the feature's controls and keybindings call.
- * Importable under plain Node: every Foundry class is built on first open.
+ * Theatre window — the openers the feature's control and keybindings call.
+ * Importable under plain Node: the Foundry class is built on first open.
  */
 
-export { openFilmstrip, closeFilmstrip, toggleFilmstrip, isFilmstripOpen, refreshFilmstrip, FILMSTRIP_ID } from "./filmstrip.mjs";
-export { openEditor, closeEditor, toggleEditor, EDITOR_ID } from "./editor.mjs";
+export { openWindow, closeWindow, toggleWindow, isWindowOpen, WINDOW_ID } from "./window.mjs";

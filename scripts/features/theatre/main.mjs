@@ -2,68 +2,62 @@
  * Theatre — lifecycle and cue playback. Every hook is registered here, from
  * onInit/onReady, never at import time, so a disabled feature is inert.
  *
- * The viewed scene decides everything: on canvasReady, if it carries
- * th.enabled, the shot layer (host) attaches to it, the title overlay mounts,
- * the camera locks and every shot is preloaded; otherwise all of it is torn
- * down. Switching the flag on the viewed scene does the same without a redraw.
+ * The viewed scene decides everything: on canvasReady, if Theatre is running on
+ * it (th.enabled), the overlay and the cover layer mount and every Shot is
+ * preloaded; otherwise both are torn down. The scene itself is an ordinary
+ * Foundry scene: a Cut writes its background (docs/adr/0028), and the camera
+ * is everyone's own. After a Cut each client frames the new picture once
+ * (`coverView`, about the Shot's focus point) and is free again.
  *
  * Playback. A cue is a write of th.state carrying { seq, at, kind, … } where
  * `at` is a SERVER time. Each client turns it into its own clock
- * (performance.now() + at − serverTime) and starts the cue at
- * max(that, the shot's image ready). Three renderers play it — the shot layer,
- * the DOM overlay and Stage's relight — and they agree only because each one is
- * handed the same timeline from timeline.mjs, scaled by the same motion scale.
- * A client that sees a cue for the first time on load, or later than
- * TIMING.lateGrace after its start, SETTLES: the end state, no animation.
- *
- * Canvas mode (canvas-mode.mjs) mounts no shot layer and no camera lock: the
- * picture is the scene background and the canvas is Foundry's own. A cut that
- * changes the picture plays in two halves (timeline.mjs canvasTimelines): the
- * dip from the cue's start, then — once the GM has marked the cue drawn
- * (th.state.drawn) and this client's canvas has finished redrawing — the
- * reveal. The redraw tears the canvas down, so the overlay is KEPT mounted
- * across it, black, and the attach that follows reveals instead of settling.
+ * (performance.now() + at − serverTime) and plays the two halves of its
+ * transition (timeline.mjs): the OUT half covers the screen from that moment
+ * (film black, closed bars, a still of this client's view, or Limbo); the IN
+ * half uncovers it once the GM has marked the cue drawn (th.state.drawn) and
+ * this client's canvas has finished redrawing. The redraw tears the canvas
+ * down, so the overlay and the cover are KEPT mounted across it, and the
+ * attach that follows reveals instead of settling. A client that sees a cue
+ * for the first time on load, or later than TIMING.lateGrace after its start,
+ * SETTLES: the end state, no animation.
  */
 
-import { SUITE_ID, warn } from "../../core/const.mjs";
+import { warn } from "../../core/const.mjs";
 import { registerQuickProvider } from "../../core/quick-palette.mjs";
-import { quickProvider } from "./quick.mjs";
+import { coverView } from "../../core/util.mjs";
 import { motionScale } from "../../core/theme.mjs";
-import { BACKDROP } from "./render/shot-renderer.mjs";
-import { DEFAULT_FRAMING, FACES, LOAD_TIMEOUT, SETTINGS, TIMING } from "./constants.mjs";
-import {
-  cueDraws, hasTitle, isCanvasMode, resolveFace, resolveHold, resolveLetterbox, resolveStyle, titleOf,
-} from "./model.mjs";
-import { canvasTimelines, scaleTimeline, timelineFor } from "./timeline.mjs";
-import { defaultFace, defaultShake, HOOK_CHANGED, isTheatreScene, TheatreStore, touchedKeys } from "./store.mjs";
-import { host } from "./host.mjs";
-import { camera } from "./camera.mjs";
+import { quickProvider } from "./quick.mjs";
+import { FACES, LOAD_TIMEOUT, TIMING } from "./constants.mjs";
+import { hasTitle, isHold, resolveFace, resolveHold, titleOf } from "./model.mjs";
+import { coversWithStill, inHalf, outHalf, scaleHalf } from "./timeline.mjs";
+import { defaultFace, HOOK_CHANGED, isTheatreScene, TheatreStore, touchedKeys } from "./store.mjs";
 import { TitleOverlay } from "./overlay/title-overlay.mjs";
+import { CoverLayer } from "./overlay/cover.mjs";
 import { clearPreloads, preloadAll, whenReady } from "./preload.mjs";
+import { needsMigration, startTheatre, stopTheatre } from "./scene-setup.mjs";
 import {
-  onGetSceneControlButtons, onRenderSceneControls, openEditor, registerKeybindings, toggleFilmstrip,
+  onGetSceneControlButtons, onRenderSceneControls, openWindow, registerKeybindings, toggleWindow,
 } from "./controls.mjs";
-import { convertScene, createTheatreScene, leaveScene, promptCreate, registerSceneSetup } from "./scene-setup.mjs";
 
 /** @type {TitleOverlay|null} */
 let overlay = null;
+/** @type {CoverLayer|null} */
+let cover = null;
 /** The scene the layers are attached to. */
 let attached = null;
 /** Last cue seq this client has played (or settled) for `attached`. */
 let lastSeq = null;
-/** Bumped by every cue so a cue still waiting on its image can tell it was overtaken. */
+/** Bumped by every cue so a half still waiting can tell it was overtaken. */
 let token = 0;
-/** The resting letterbox on screen, which the next cue's bars ease from. */
-let restingLetterbox = 0;
-/** What the shot layer is showing, to redraw an on-screen shot the GM edits. */
-let shownSig = null;
-/** The mode the layers were attached in (a switch re-attaches). */
-let attachedMode = null;
+/** The scene this client last framed on attach (a reattach after a redraw does not frame again). */
+let framedScene = null;
 /**
- * Canvas mode: a cut whose dip has played and whose reveal waits for the redraw.
- * { sceneId, seq, drawn, reveal: () => void, timer }
+ * A cut whose out-half has played and whose in-half waits for the redraw.
+ * { sceneId, seq, drawn, minAt, reveal: () => void, timer }
  */
-let pendingDraw = null;
+let pending = null;
+/** A beat waiting on a timer (a Hold's cover, a reveal's minimum time). */
+let beatTimer = null;
 
 const now = () => performance.now();
 const serverNow = () => game.time?.serverTime ?? Date.now();
@@ -71,60 +65,85 @@ const serverNow = () => game.time?.serverTime ?? Date.now();
 const refreshControls = () => { try { ui.controls?.render({ reset: true }); } catch { /* not rendered yet */ } };
 const emit = (store, detail) => Hooks.callAll(HOOK_CHANGED, store, detail);
 
-/** The parts of a shot the shot layer draws (a change here redraws it). */
-const drawSig = (shot) => (shot ? JSON.stringify([shot.id, shot.src, shot.focus, shot.shake, shot.treatment]) : null);
+const faceOf = (entry, config) => FACES[resolveFace(entry, config, defaultFace())];
+const tagOf = (shot, config) => (config.tag && shot?.title ? shot.title : null);
 
-/* ── Timelines ──────────────────────────────────────────────────────────── */
+/* ── This client's view ─────────────────────────────────────────────────── */
 
-function timelineOpts(shot, config) {
-  return {
-    hold: resolveHold(shot, config),
-    letterbox: resolveLetterbox(shot, config),
-    fromLetterbox: restingLetterbox,
-    letters: (shot?.title ?? "").length,
-    title: hasTitle(shot),
-  };
+/**
+ * A copy of what this client's canvas shows right now, as a canvas element,
+ * or null. Rendered and copied in one task: a WebGL canvas without a preserved
+ * drawing buffer reads back blank in any later one.
+ */
+function captureView() {
+  try {
+    const app = canvas?.app;
+    const view = app?.view ?? app?.canvas ?? null;
+    if (!app?.renderer || !view?.width || !view?.height) return null;
+    app.renderer.render(app.stage);
+    const c = document.createElement("canvas");
+    c.width = view.width;
+    c.height = view.height;
+    c.getContext("2d").drawImage(view, 0, 0);
+    return c;
+  } catch (e) {
+    warn("theatre | could not take a still of the view; this cut dips to black", e);
+    return null;
+  }
 }
 
-function shotTimeline(style, shot, config, k) {
-  return scaleTimeline(timelineFor(style, timelineOpts(shot, config)), k);
+/** Frame a Shot's picture so it covers this screen, about its focus point. */
+function frameShot(shot) {
+  try {
+    const rect = canvas?.dimensions?.sceneRect;
+    if (!rect || !shot) return;
+    const [w, h] = canvas.screenDimensions ?? [window.innerWidth, window.innerHeight];
+    const v = coverView(rect, { width: w, height: h }, shot.focus);
+    if (v) canvas.pan(v);
+  } catch (e) { warn("theatre | could not frame the Shot", e); }
 }
 
-/* ── Canvas mode: the reveal after a redraw ─────────────────────────────── */
+const nextFrames = (n = 2) => new Promise((resolve) => {
+  const step = () => (--n <= 0 ? resolve() : requestAnimationFrame(step));
+  requestAnimationFrame(step);
+});
+
+function clearBeat() {
+  if (beatTimer) clearTimeout(beatTimer);
+  beatTimer = null;
+}
+
+/** Run `fn` at performance.now() time `at`, unless a newer cue overtook it. */
+function atTime(at, mine, fn) {
+  clearBeat();
+  const go = () => { beatTimer = null; if (mine === token) fn(); };
+  const wait = at - now();
+  if (wait <= 0) go(); else beatTimer = setTimeout(go, wait);
+}
+
+/* ── The reveal after a redraw ──────────────────────────────────────────── */
 
 function dropPending() {
-  if (pendingDraw?.timer) clearTimeout(pendingDraw.timer);
-  pendingDraw = null;
+  if (pending?.timer) clearTimeout(pending.timer);
+  pending = null;
 }
 
-/** Reveal the pending cut once the GM has drawn it and this canvas is ready. */
+/** Reveal the pending cut once the GM has drawn it, this canvas is ready and its cover has landed. */
 function checkReveal(store) {
-  const p = pendingDraw;
+  const p = pending;
   if (!p) return;
   if (!p.drawn && store?.state.drawn === p.seq) p.drawn = true;
-  if (!p.drawn || !canvas?.ready || canvas.loading) return;   // canvasReady → attachScene → here again
+  if (!p.drawn) return;
+  // v14 fires canvasReady while canvas.loading is still true: look again shortly.
+  if (!canvas?.ready || canvas.loading) { atTime(now() + 50, p.token, () => checkReveal(TheatreStore.current)); return; }
+  if (now() < p.minAt) { atTime(p.minAt, p.token, () => checkReveal(TheatreStore.current)); return; }
   revealPending();
 }
 
 function revealPending() {
-  const p = pendingDraw;
+  const p = pending;
   dropPending();
   try { p?.reveal(); } catch (e) { warn("theatre | reveal failed", e); }
-}
-
-/** The DOM half's description of a shot. */
-function overlayCue(kind, style, shot, config, extra = {}) {
-  const letterbox = shot ? resolveLetterbox(shot, config) : restingLetterbox;
-  return {
-    kind,
-    style,
-    title: titleOf(shot),
-    face: FACES[resolveFace(shot, config, defaultFace())],
-    cardText: style === "interlude" && kind === "shot" ? (shot?.title || shot?.subtitle || "") : undefined,
-    letterbox,
-    tag: config.tag && shot?.title ? shot.title : null,
-    ...extra,
-  };
 }
 
 /* ── Playing a cue ──────────────────────────────────────────────────────── */
@@ -132,92 +151,119 @@ function overlayCue(kind, style, shot, config, extra = {}) {
 /**
  * Play (or settle) the store's last cue on this client.
  * @param {TheatreStore} store
- * @param {{ settle?: boolean }} [o]
  */
-async function playCue(store, { settle = false } = {}) {
+async function playCue(store) {
   const state = store.state;
   const cue = state.cue;
-  const config = store.config;
   const mine = ++token;
+  clearBeat();
   dropPending();
   if (!cue) return settleState(store);
   lastSeq = cue.seq;
+  // Received late (or on load): show where it ended, animate nothing.
+  if (serverNow() - cue.at > TIMING.lateGrace) return settleState(store);
 
   const k = motionScale();
-  const late = serverNow() - cue.at > TIMING.lateGrace;
-  settle = settle || late;
+  const config = store.config;
   // This client's clock for the cue's start, taken now, before any wait.
-  const atLocal = now() + (cue.at - serverNow());
+  const startAt = Math.max(now() + (cue.at - serverNow()), now());
 
   switch (cue.kind) {
-    case "shot": {
-      const shot = store.shot(cue.shotId);
-      if (!shot) return;
-      if (isCanvasMode(config) && cueDraws(cue)) return playCanvasCut(store, shot, cue, { settle, atLocal, k });
-      const timeline = shotTimeline(cue.style, shot, config, k);
-      if (!settle) {
-        await whenReady(shot.src);
-        if (mine !== token || store.scene !== attached) return; // overtaken while loading
-      }
-      const startAt = Math.max(atLocal, now());
-      try { host.play(shot, { timeline, startAt, settle }); } catch (e) { warn("theatre | host.play failed", e); }
-      overlay?.play(overlayCue("shot", cue.style, shot, config), { timeline, startAt, settle, scale: k });
-      restingLetterbox = resolveLetterbox(shot, config);
-      shownSig = drawSig(shot);
-      return;
-    }
     case "title": {
-      const shot = store.shot(cue.shotId);
-      if (!shot || settle) return; // a re-announce that is over has nothing to leave behind
-      const timeline = shotTimeline(cue.style, shot, config, k);
-      overlay?.play(overlayCue("title", cue.style, shot, config), { timeline, startAt: atLocal, settle: false, scale: k });
+      const shot = store.onAir;
+      if (!shot) return;
+      overlay?.playTitle({ style: cue.style, title: titleOf(shot), face: faceOf(shot, config), tag: tagOf(shot, config) },
+        { startAt, scale: k, hold: resolveHold(shot, config) });
       return;
     }
-    case "card": {
-      const shot = store.currentShot;
-      const timeline = scaleTimeline(timelineFor("interlude", {
-        hold: resolveHold(shot, config), letterbox: restingLetterbox, fromLetterbox: restingLetterbox, title: false,
-      }), k);
-      overlay?.play(overlayCue("card", "interlude", shot, config, { cardText: cue.text, letterbox: restingLetterbox }),
-        { timeline, startAt: atLocal, settle, scale: k });
+    case "line": {
+      if (!cover?.hasLimbo) return settleState(store);
+      cover.setLine(cue.text, { face: faceOf(store.shot(cue.holdId), config), scale: k });
       return;
     }
-    case "black":
-      overlay?.play({ kind: "black" }, { settle });
-      return;
-    case "clear":
-      overlay?.play({ kind: "clear" }, { settle });
-      return;
+    case "hold": {
+      const hold = store.shot(cue.holdId);
+      if (cue.fromLimbo) {
+        if (!cover?.hasLimbo) return settleState(store);
+        cover.setLine(state.limbo?.line ?? "", { face: faceOf(isHold(hold) ? hold : null, config), scale: k });
+        return;
+      }
+      return playIntoLimbo(store, cue, { startAt, k, mine, hold: isHold(hold) ? hold : null });
+    }
+    case "shot":
+      return playCut(store, cue, { startAt, k, mine });
     default:
   }
 }
 
-/**
- * Canvas mode: dip to black now; reveal when the GM has drawn the cue and this
- * canvas has redrawn (or after a long safety wait, so nobody is left on black).
- */
-function playCanvasCut(store, shot, cue, { settle, atLocal, k }) {
+/** A Hold from a Shot: cover, put Limbo up under the cover, reveal Limbo, ease the line in. */
+function playIntoLimbo(store, cue, { startAt, k, mine, hold }) {
   const config = store.config;
-  const ocue = overlayCue("shot", cue.style, shot, config);
-  if (settle) {
-    const timeline = shotTimeline(cue.style, shot, config, k);
-    overlay?.play(ocue, { timeline, startAt: now(), settle: true, scale: k });
-  } else {
-    const { dip, reveal } = canvasTimelines(cue.style, timelineOpts(shot, config));
-    const dipT = scaleTimeline(dip, k), revealT = scaleTimeline(reveal, k);
-    const startAt = Math.max(atLocal, now());
-    overlay?.play(ocue, { timeline: dipT, startAt, settle: false, scale: k });
-    pendingDraw = {
-      sceneId: store.scene.id,
-      seq: cue.seq,
-      drawn: false,
-      reveal: () => overlay?.play(ocue, { timeline: revealT, startAt: now(), settle: false, scale: k }),
-      timer: setTimeout(revealPending, (startAt - now()) + dipT.total + 2 * LOAD_TIMEOUT),
-    };
-    checkReveal(store);
+  const limbo = store.state.limbo;
+  const out = scaleHalf(outHalf(cue.style), k);
+  const still = out.still ? captureView() : null;
+  if (still) cover?.showStill(still);
+  overlay?.playOut(out, { startAt, scale: k });
+  const inn = scaleHalf(inHalf(cue.style, { toLimbo: true }), k);
+  atTime(startAt + out.cover, mine, () => {
+    // Nothing covering a still-style change (no still could be taken): fade Limbo up instead.
+    const fade = out.still && !still;
+    cover?.showLimbo({ hue: limbo?.hue, line: limbo?.line ?? "", face: faceOf(hold, config), scale: k, fade });
+    const t0 = now();
+    overlay?.playIn(inn, { style: cue.style, title: null, tag: null }, { startAt: t0, scale: k });
+    if (cover?.hasStill) cover.reveal("still", inn.reveal, { startAt: t0 });
+    if (inn.line) cover?.showLine({ at: inn.line.at, dur: inn.line.dur, startAt: t0 });
+  });
+}
+
+/**
+ * A cut to a Shot, from on air or from Limbo: cover, wait for the GM to draw
+ * the picture and this canvas to redraw, frame the picture, reveal, title.
+ */
+function playCut(store, cue, { startAt, k, mine }) {
+  const shot = store.shot(cue.shotId);
+  if (!shot) return settleState(store);
+  const config = store.config;
+  let style = cue.style;
+  let still = null;
+  if (!cue.fromLimbo && cue.draws && coversWithStill(style)) {
+    still = captureView();
+    // No still, nothing to hide the redraw behind: this client dips to black instead.
+    if (!still) style = "centre";
   }
-  restingLetterbox = resolveLetterbox(shot, config);
-  shownSig = drawSig(shot);
+  const out = scaleHalf(outHalf(style, { fromLimbo: cue.fromLimbo }), k);
+  if (still) cover?.showStill(still);
+  // Fallen back to black: the GM redraws at the still style's cover time (at once), so be black by then.
+  overlay?.playOut(out, { startAt: style !== cue.style ? startAt - out.cover : startAt, scale: k });
+  if (shot.src) whenReady(shot.src);
+
+  const reveal = async () => {
+    if (mine !== token) return;
+    // Under black or closed bars, Limbo simply goes; a still-style cover is revealed off instead.
+    if (!coversWithStill(style)) cover?.dropLimbo();
+    if (cue.draws) {
+      if (shot.src) await whenReady(shot.src);
+      frameShot(shot);
+      await nextFrames(2);
+      if (mine !== token) return;
+    }
+    const inn = scaleHalf(inHalf(style, { hold: resolveHold(shot, config), letters: (shot.title ?? "").length, title: hasTitle(shot) }), k);
+    const t0 = now();
+    overlay?.playIn(inn, { style, title: titleOf(shot), face: faceOf(shot, config), tag: tagOf(shot, config) }, { startAt: t0, scale: k });
+    if (cover?.hasStill) cover.reveal("still", inn.reveal, { startAt: t0 });
+    else if (cover?.hasLimbo) cover.reveal("limbo", inn.reveal, { startAt: t0 });
+  };
+
+  pending = {
+    sceneId: store.scene.id,
+    seq: cue.seq,
+    token: mine,
+    drawn: !cue.draws || store.state.drawn === cue.seq,
+    minAt: startAt + out.cover,
+    reveal,
+    timer: setTimeout(revealPending, (startAt - now()) + out.cover + 2 * LOAD_TIMEOUT),
+  };
+  checkReveal(store);
 }
 
 /**
@@ -226,83 +272,20 @@ function playCanvasCut(store, shot, cue, { settle, atLocal, k }) {
  */
 function settleState(store) {
   ++token;
+  clearBeat();
+  dropPending();
   const state = store.state;
   const config = store.config;
   lastSeq = state.cue?.seq ?? 0;
-  const shot = store.currentShot;
-  const k = motionScale();
-  if (shot) {
-    const style = resolveStyle(shot, config);
-    restingLetterbox = resolveLetterbox(shot, config);
-    const timeline = shotTimeline(style, shot, config, k);
-    const startAt = now();
-    try { host.play(shot, { timeline, startAt, settle: true }); } catch (e) { warn("theatre | host.play failed", e); }
-    overlay?.play(overlayCue("shot", style, shot, config), { timeline, startAt, settle: true, scale: k });
-    shownSig = drawSig(shot);
+  cover?.dropStill();
+  if (state.limbo) {
+    const hold = store.shot(state.limbo.holdId);
+    cover?.showLimbo({ hue: state.limbo.hue, line: state.limbo.line, face: faceOf(isHold(hold) ? hold : null, config), settle: true, scale: motionScale() });
+    overlay?.settle({ tag: null });
   } else {
-    restingLetterbox = config.letterbox;
-    overlay?.setLetterbox(restingLetterbox, { animate: false });
-    shownSig = null;
+    cover?.dropLimbo();
+    overlay?.settle({ tag: tagOf(store.onAir, config) });
   }
-  const black = state.shotId === null && state.cue?.kind === "black";
-  overlay?.setBlack(black || (!shot && !state.cue), { animate: false });
-}
-
-/** The GM edited the shot on screen (image, crop, look) without cutting: redraw it in place. */
-function redrawOnScreen(store) {
-  const shot = store.currentShot;
-  const sig = drawSig(shot);
-  if (!shot || sig === shownSig) return;
-  shownSig = sig;
-  const config = store.config;
-  const timeline = shotTimeline(resolveStyle(shot, config), shot, config, motionScale());
-  try { host.play(shot, { timeline, startAt: now(), settle: true }); } catch (e) { warn("theatre | host.play failed", e); }
-}
-
-/** Resting letterbox / corner tag follow a config or shot edit. */
-function restLetterbox(store) {
-  const lb = resolveLetterbox(store.currentShot, store.config);
-  if (lb === restingLetterbox) return;
-  restingLetterbox = lb;
-  overlay?.setLetterbox(lb, { animate: true });
-}
-
-/* ── Framing (this client's fill / fit) ─────────────────────────────────── */
-
-/** This client's framing: its own override, else the GM's default (framing and padding together). */
-export function readFraming() {
-  const get = (k, d) => { try { return game.settings.get(SUITE_ID, k); } catch { return d; } };
-  const own = get(SETTINGS.framing, "default");
-  if (own === "fill" || own === "fit") return { mode: own, padding: get(SETTINGS.padding, 0) };
-  return { mode: get(SETTINGS.defaultFraming, DEFAULT_FRAMING), padding: get(SETTINGS.defaultPadding, 0) };
-}
-
-/** The GM's default shake changed: every shot without its own eases to it. */
-export function applyShake() {
-  host.setShakeDefault(defaultShake());
-}
-
-/** The GM's default typeface changed: the open apps redraw their specimens. */
-export function applyFace() {
-  if (attached) emit(TheatreStore.current, { kind: "update", config: true });
-}
-
-/** The GM's backdrop blur strength (world, per cent), 0..1. */
-export function readBackdropBlur() {
-  try {
-    const v = Number(game.settings.get(SUITE_ID, SETTINGS.backdropBlur));
-    return Number.isFinite(v) ? Math.max(0, Math.min(1, v / 100)) : BACKDROP.blur;
-  } catch { return BACKDROP.blur; }
-}
-
-/** The backdrop blur setting changed: re-bake what is on screen. */
-export function applyBackdropBlur() {
-  host.setBackdropBlur(readBackdropBlur());
-}
-
-/** A framing setting changed: re-fit now if a Theatre scene is up. */
-export function applyFraming() {
-  if (attached) host.setFraming(readFraming());
 }
 
 /* ── Attach / detach ────────────────────────────────────────────────────── */
@@ -312,54 +295,55 @@ function attachScene() {
   const scene = canvas.scene;
   const on = !!scene && isTheatreScene(scene);
   const store = on ? TheatreStore.current : null;
-  const mode = store?.config.mode ?? null;
-  if (on && attached === scene && attachedMode === mode) return;
+  if (on && attached === scene) return;
   detachScene({ redraw: on && attached === scene });
-  // A redraw kept the overlay for a pending reveal; any other scene drops it.
-  if (pendingDraw && (!on || pendingDraw.sceneId !== scene?.id)) { dropPending(); overlay?.unmount(); }
-  if (!on || !store) return;
+  // A redraw kept the layers for a pending reveal; any other scene drops them.
+  if (pending && (!on || pending.sceneId !== scene?.id)) { dropPending(); overlay?.unmount(); cover?.unmount(); }
+  if (!on || !store) { framedScene = null; return; }
   attached = scene;
-  attachedMode = mode;
-  const canvasMode = isCanvasMode(store.config);
-  if (!canvasMode) {
-    try { host.attach(scene); } catch (e) { warn("theatre | host attach failed", e); }
-    try { host.setFraming(readFraming()); } catch (e) { warn("theatre | framing failed", e); }
-    try { host.setShakeDefault(defaultShake()); } catch (e) { warn("theatre | shake failed", e); }
-    try { host.setBackdropBlur(readBackdropBlur()); } catch (e) { warn("theatre | backdrop blur failed", e); }
-  }
-  try { host.lockCamera(!canvasMode); } catch (e) { warn("theatre | camera lock failed", e); }
   overlay?.mount();
-  overlay?.setInset(camera.titleInset());
+  cover?.mount();
   preloadAll(store.shots.map((s) => s.src));
-  if (pendingDraw) {
-    lastSeq = store.state.cue?.seq ?? null;
-    restingLetterbox = resolveLetterbox(store.currentShot, store.config);
+  if (pending && store.state.cue?.seq !== pending.seq) {
+    // A newer cue arrived while the canvas was torn down: it wins over the cut that was waiting.
+    dropPending();
+    playCue(store).catch((e) => warn("theatre | cue failed", e));
+  } else if (pending) {
+    lastSeq = pending.seq;
     checkReveal(store);
-  } else settleState(store);
-  // Stage draws the shot on screen only if its light names it (store.mjs).
-  store.syncStageLight().catch((e) => warn("theatre | could not sync the Stage light", e));
+  } else {
+    settleState(store);
+    // The first time this client meets the scene, the picture on air fills its screen.
+    if (framedScene !== scene.id && store.onAir) frameShot(store.onAir);
+  }
+  framedScene = scene.id;
+  // A scene saved by an older build is moved once (active GM), then Stage is brought into line.
+  if (game.user.isGM) {
+    const migrate = needsMigration(scene) ? store.migrate() : Promise.resolve(false);
+    migrate
+      .then(() => store.syncStageLight())
+      .catch((e) => warn("theatre | could not bring the scene up to date", e));
+  }
   emit(store, { kind: "attach" });
   refreshControls();
 }
 
 /**
  * @param {{ redraw?: boolean }} [o]  redraw: the canvas is redrawing the same
- *   scene; a Canvas-mode cut waiting on that redraw keeps the overlay (black).
+ *   scene; a cut waiting on that redraw keeps the overlay and the cover.
  */
 function detachScene({ redraw = false } = {}) {
   if (!attached) return;
-  const keep = redraw && !!pendingDraw && pendingDraw.sceneId === attached.id;
+  const keep = redraw && !!pending && pending.sceneId === attached.id;
   attached = null;
-  attachedMode = null;
   lastSeq = null;
-  shownSig = null;
-  restingLetterbox = 0;
-  ++token;
-  try { host.lockCamera(false); } catch { /* host gone */ }
-  try { host.detach(); } catch (e) { warn("theatre | host detach failed", e); }
-  if (!keep) { dropPending(); overlay?.unmount(); }
-  // A slower motion tier than the GM's can still be mid-dip here: never show the redraw.
-  else overlay?.setBlack(true, { animate: false });
+  if (!keep) {
+    ++token;
+    clearBeat();
+    dropPending();
+    overlay?.unmount();
+    cover?.unmount();
+  }
   clearPreloads();
   emit(null, { kind: "detach" });
   refreshControls();
@@ -368,10 +352,8 @@ function detachScene({ redraw = false } = {}) {
 function onUpdateScene(scene, changes) {
   if (scene !== canvas?.scene) return;
   const t = touchedKeys(changes);
-  // Canvas mode: the GM marked the pending cut drawn (this canvas may still be redrawing).
-  if (pendingDraw && t.state && pendingDraw.sceneId === scene.id) checkReveal(TheatreStore.current);
-  // A mode switch mounts or drops the shot layer and the camera lock.
-  if (attached && t.config && TheatreStore.current?.config.mode !== attachedMode) { attachScene(); return; }
+  // The GM marked the pending cut drawn (this canvas may still be redrawing).
+  if (pending && t.state && pending.sceneId === scene.id) checkReveal(TheatreStore.current);
   if (t.enabled || (!attached && isTheatreScene(scene)) || (attached && !isTheatreScene(scene))) {
     attachScene();
     if (t.enabled) return;
@@ -379,15 +361,11 @@ function onUpdateScene(scene, changes) {
   if (!attached || !t.any) return;
   const store = TheatreStore.current;
   if (!store) return;
-
   if (t.shots) preloadAll(store.shots.map((s) => s.src));
   const cue = store.state.cue;
   const fresh = !!cue && cue.seq !== lastSeq;
   if (fresh) playCue(store).catch((e) => warn("theatre | cue failed", e));
-  else {
-    if (t.shots) redrawOnScreen(store);
-    if (t.shots || t.config) restLetterbox(store);
-  }
+  else if (t.config && !pending) settleState(store);
   emit(store, { kind: "update", shots: t.shots, folders: t.folders, config: t.config, state: t.state, cue: fresh });
 }
 
@@ -396,25 +374,27 @@ function onUpdateScene(scene, changes) {
 export function onInit() {
   registerKeybindings();
   registerQuickProvider(quickProvider);
-  registerSceneSetup();
   Hooks.on("getSceneControlButtons", onGetSceneControlButtons);
   Hooks.on("renderSceneControls", onRenderSceneControls);
 }
 
 export function onReady() {
   overlay = new TitleOverlay({ root: document.body });
+  cover = new CoverLayer({ root: document.body });
   Hooks.on("canvasReady", () => attachScene());
   Hooks.on("canvasTearDown", () => detachScene({ redraw: true }));
   Hooks.on("updateScene", (scene, changes) => {
     try { onUpdateScene(scene, changes); } catch (e) { warn("theatre | updateScene", e); }
   });
-  // The frame and the titles are laid out left of an expanded sidebar, and
-  // follow it while it slides (camera.mjs).
-  Hooks.on("collapseSidebar", () => {
-    if (attached) camera.followSidebar((inset) => overlay?.setInset(inset));
-  });
-  window.addEventListener("resize", () => { if (attached) overlay?.setInset(camera.titleInset()); });
   if (canvas?.ready) attachScene();
+}
+
+/** The GM's default typeface changed: an open window redraws its specimens, a resting Limbo its line. */
+export function applyFace() {
+  const store = attached ? TheatreStore.current : null;
+  if (!store) return;
+  if (!pending) settleState(store);
+  emit(store, { kind: "update", config: true });
 }
 
 /* ── Public api ─────────────────────────────────────────────────────────── */
@@ -429,19 +409,18 @@ export const api = {
   TheatreStore,
   HOOK_CHANGED,
   isTheatreScene,
-  createTheatreScene,
-  promptCreate,
-  convert: convertScene,
-  leave: leaveScene,
+  start: (scene = canvas?.scene) => startTheatre(scene),
+  stop: (scene = canvas?.scene) => stopTheatre(scene),
   cue: withStore((s, c) => s.cue(c)),
+  play: withStore((s, id, o) => s.play(id, o)),
   next: withStore((s) => s.next()),
   prev: withStore((s) => s.prev()),
   reannounce: withStore((s) => s.reannounce()),
-  card: withStore((s, text) => s.card(text)),
-  black: withStore((s) => s.black()),
-  clear: withStore((s) => s.clear()),
-  toggleFilmstrip,
-  openEditor,
-  get host() { return host; },
+  hold: withStore((s, id) => s.hold(id ?? null)),
+  ret: withStore((s) => s.ret()),
+  line: withStore((s, text) => s.line(text)),
+  toggleWindow,
+  openWindow,
   get overlay() { return overlay; },
+  get cover() { return cover; },
 };

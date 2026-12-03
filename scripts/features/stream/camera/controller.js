@@ -20,25 +20,64 @@ import {
 } from "./framing.js";
 import { CameraMotion } from "./motion.js";
 import { Suite } from "../../../core/registry.mjs";
+import { coverView } from "../../../core/util.mjs";
 
 /**
- * A Frame-mode Theatre scene owns the camera: the frame is locked to its 16:9 shot and the
- * broadcast client is a player client, so an auto-reframe here would fight that
- * lock every time a token or combat changed. Theatre is never imported from
- * stream: the guard reads the registry and the scene flag directly, so either
+ * Shot framing (docs/adr/0028-theatre-cuts-the-scene-background.md). While Theatre runs on the
+ * scene, the broadcast holds the on-air Shot filling the screen about its focus point, the view
+ * every client is put on after a Cut, and an auto-reframe (a token moving, a combat turn) puts it
+ * back there rather than chasing tokens. A director who takes the camera (an explicit reframe)
+ * releases the hold until the next cue: each Cut or Hold frames the Shot again. Theatre is never
+ * imported from stream: the guard reads the registry and the scene flags directly, so either
  * feature stays independently switchable.
  */
 const THEATRE_FEATURE = "theatre";
 const THEATRE_FLAG = "th.enabled";
-const THEATRE_CONFIG = "th.config";
-function theatreHoldsCamera() {
+const THEATRE_STATE = "th.state";
+const THEATRE_SHOTS = "th.shots";
+/** The cue a director took the camera on: `{ sceneId, seq }`. */
+let theatreReleased = null;
+
+function theatreRunning() {
   try {
-    // A Canvas-mode Theatre scene is an ordinary scene with a free camera.
-    return Suite.enabled(THEATRE_FEATURE) && !!canvas?.scene?.getFlag?.(MODULE_ID, THEATRE_FLAG)
-      && canvas.scene.getFlag(MODULE_ID, THEATRE_CONFIG)?.mode !== "canvas";
+    return Suite.enabled(THEATRE_FEATURE) && !!canvas?.scene?.getFlag?.(MODULE_ID, THEATRE_FLAG);
   } catch {
     return false;
   }
+}
+
+function theatreCueSeq() {
+  const seq = Math.trunc(Number(canvas?.scene?.getFlag?.(MODULE_ID, THEATRE_STATE)?.cue?.seq));
+  return Number.isFinite(seq) ? seq : 0;
+}
+
+/** Did this scene update write Theatre's state (a cue)? A Hold or a Return redraws nothing, so nothing else reframes. */
+function theatreCueChange(changes) {
+  const flags = changes?.flags?.[MODULE_ID];
+  if (!flags || typeof flags !== "object") return false;
+  return Object.keys(flags).some(k => {
+    const key = k.replace(/^(==|-=)/, "");
+    if (key === THEATRE_STATE || key.startsWith(`${THEATRE_STATE}.`) || key === "th.==state") return true;
+    if (key !== "th") return false;
+    const th = flags[k];
+    return !!th && typeof th === "object" && Object.keys(th).some(t => t.replace(/^(==|-=)/, "") === "state");
+  });
+}
+
+/** True while Theatre runs and no director has taken the camera since the last cue. */
+function theatreHoldsCamera() {
+  if (!theatreRunning()) return false;
+  const r = theatreReleased;
+  return !(r && r.sceneId === canvas.scene.id && r.seq === theatreCueSeq());
+}
+
+/** The on-air Shot's focus point (Limbo keeps the one it left from). Read off the raw flags. */
+function theatreFocus() {
+  const state = canvas.scene.getFlag(MODULE_ID, THEATRE_STATE) ?? {};
+  const id = state.shotId ?? state.limbo?.from ?? null;
+  const shots = canvas.scene.getFlag(MODULE_ID, THEATRE_SHOTS);
+  const list = Array.isArray(shots) ? shots : shots && typeof shots === "object" ? Object.values(shots) : [];
+  return list.find(s => s?.id === id)?.focus ?? {};
 }
 
 const REFRAME_DEBOUNCE_MS = 100;
@@ -97,7 +136,7 @@ export class CameraController {
       if (key === "cameraSettings") this.scheduleReframe({ force: true });
     });
     Hooks.on("updateScene", (scene, changes) => {
-      if (scene.id === canvas?.scene?.id && (isStreamSceneFlagChange(changes) || "width" in changes || "height" in changes || "background" in changes)) this.scheduleReframe({ force: true });
+      if (scene.id === canvas?.scene?.id && (isStreamSceneFlagChange(changes) || "width" in changes || "height" in changes || "background" in changes || theatreCueChange(changes))) this.scheduleReframe({ force: true });
     });
     Hooks.on(HOOKS.streamModeChanged, active => {
       if (active) this.scheduleReframe({ animate: false, force: true });
@@ -151,10 +190,8 @@ export class CameraController {
 
   async reframe({ animate = true, force = false, explicit = false } = {}) {
     if (!canvas?.ready || (!this.streamMode.active && !force)) return false;
-    if (theatreHoldsCamera()) {
-      this.motion.stop();
-      return false;
-    }
+    if (theatreRunning() && explicit) theatreReleased = { sceneId: canvas.scene.id, seq: theatreCueSeq() };
+    if (theatreHoldsCamera()) return this.streamMode.active ? this.frameTheatreShot() : (this.motion.stop(), false);
     if (isCanvasInteractionBusy() && this.busyRetries < MAX_INTERACTION_RETRIES) {
       // A drag, ruler, or token placement is live on this client. Retry on the next frame instead of
       // moving the canvas out from under it, but give up waiting rather than stall the camera if an
@@ -182,6 +219,22 @@ export class CameraController {
     const tokens = this.getTokensForMode(mode, settings);
     if (!tokens.length) return explicit ? frameScene() : false;
     return this.frameTokenBounds(tokens, { animate, settings });
+  }
+
+  /** Hold the on-air Shot filling the screen about its focus point (see theatreHoldsCamera). */
+  frameTheatreShot() {
+    this.motion.stop();
+    // A cut still being drawn: the background on screen is the outgoing one, so keep its framing until the redraw.
+    const state = canvas.scene.getFlag(MODULE_ID, THEATRE_STATE) ?? {};
+    if (state.cue?.draws && state.drawn !== state.cue.seq) return false;
+    const rect = canvas.dimensions?.sceneRect;
+    const { width, height } = getViewportSize();
+    const view = coverView(rect, { width, height }, theatreFocus());
+    if (!view) return false;
+    const now = getCanvasView();
+    if (now && Math.abs(now.x - view.x) < 0.5 && Math.abs(now.y - view.y) < 0.5 && Math.abs(now.scale - view.scale) < 1e-4) return false;
+    canvas.pan(view);
+    return true;
   }
 
   getEffectiveMode(settings = getCameraSettings()) {

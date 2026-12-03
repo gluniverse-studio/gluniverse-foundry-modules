@@ -12,7 +12,7 @@
 
 import { SUITE_ID } from "../../../core/const.mjs";
 import { Suite } from "../../../core/registry.mjs";
-import { DEFAULT_FACE, DEFAULT_SHAKE, FACES, VIDEO_RE } from "../constants.mjs";
+import { DEFAULT_FACE, FACES, VIDEO_RE } from "../constants.mjs";
 import { titleFromFilename } from "../model.mjs";
 
 /** Where dropped OS files are uploaded: worlds/<world id>/theatre. */
@@ -36,24 +36,10 @@ export async function loadStore() {
 }
 /** The loaded store module, or null before `loadStore()` resolved. */
 export const storeModule = () => _storeMod;
-/** The store for the viewed scene when it is a Theatre scene, else null. */
+/** The store for the viewed scene while Theatre runs on it, else null. */
 export const currentStore = () => _storeMod?.TheatreStore?.current ?? null;
 /** The GM's default title typeface (world setting). */
 export const gmFace = () => _storeMod?.defaultFace?.() ?? DEFAULT_FACE;
-/** The GM's default camera shake, 0..1 (world setting). */
-export const gmShake = () => _storeMod?.defaultShake?.() ?? DEFAULT_SHAKE;
-
-/* ── The camera host, lazily (free pan is a local camera toggle, not world data) ── */
-
-let _hostMod = null;
-export async function loadHost() {
-  if (!_hostMod) {
-    try { _hostMod = await import("../host.mjs"); } catch (e) { console.warn("GLUniverse Suite | theatre host unavailable", e); _hostMod = {}; }
-  }
-  return _hostMod.host ?? null;
-}
-export const cameraHost = () => _hostMod?.host ?? null;
-
 /* ── Feature gates ──────────────────────────────────────────────────────── */
 
 /** Stage-related controls appear only while the Stage feature is running. */
@@ -100,7 +86,7 @@ export function naturalSort(paths) {
   return [...paths].sort((a, b) => coll.compare(String(a), String(b)));
 }
 
-/** A partial shot for a freshly added file: title from the filename. */
+/** A partial Shot for a freshly added file: title from the filename. */
 export const partialFromSrc = (src) => ({ src, title: titleFromFilename(src) });
 
 /* ── File picker / upload / browse ──────────────────────────────────────── */
@@ -203,7 +189,7 @@ export async function pathsFromDrop(event) {
   if (files?.length) {
     const media = [...files].filter(isMediaFile);
     if (!media.length) return [];
-    globalThis.ui?.notifications?.info(L("GLTH.editor.uploading", { n: media.length }));
+    globalThis.ui?.notifications?.info(L("GLTH.edit.uploading", { n: media.length }));
     return uploadFiles(media);
   }
   const data = dragData(event);
@@ -225,9 +211,9 @@ export function dragLooksUseful(event) {
   return types.includes("Files") || types.includes("text/plain") || types.includes("text/uri-list");
 }
 
-/** The internal mime the apps use to reorder shots, so a reorder is never read as a file drop. */
+/** The internal mime the window uses to reorder entries, so a reorder is never read as a file drop. */
 export const SHOT_MIME = "application/x-glth-shot";
-/** The internal mime the editor uses to reorder folders. */
+/** The internal mime the window uses to reorder folders. */
 export const FOLDER_MIME = "application/x-glth-folder";
 
 /**
@@ -264,34 +250,9 @@ export function folderNameFromPath(path) {
 export async function confirmDialog(title, content) {
   const { DialogV2 } = globalThis.foundry.applications.api;
   try {
-    return !!(await DialogV2.confirm({ window: { title }, content: `<p>${content}</p>`, rejectClose: false, modal: true }));
+    return !!(await DialogV2.confirm({ window: { title }, classes: ["glth-dialog"], content: `<p>${content}</p>`, rejectClose: false, modal: true }));
   } catch {
     return false;
-  }
-}
-
-/** Ask for an interlude card's text. Resolves the trimmed text, or null on cancel/empty. */
-export async function promptCardText(initial = "") {
-  const { DialogV2 } = globalThis.foundry.applications.api;
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
-  try {
-    const text = await DialogV2.prompt({
-      window: { title: L("GLTH.filmstrip.cardTitle"), icon: "fa-solid fa-quote-left" },
-      classes: ["glth-dialog"],
-      content: `<div class="glth-card-prompt gl-type"><p>${esc(L("GLTH.filmstrip.cardHint"))}</p>
-        <textarea name="text" rows="4" class="gl-field" autofocus placeholder="${esc(L("GLTH.filmstrip.cardPlaceholder"))}">${esc(initial)}</textarea></div>`,
-      ok: {
-        label: L("GLTH.filmstrip.cardShow"),
-        icon: "fa-solid fa-play",
-        callback: (event, button) => button.form.elements.text.value,
-      },
-      rejectClose: false,
-      modal: true,
-    });
-    const t = typeof text === "string" ? text.trim() : "";
-    return t || null;
-  } catch {
-    return null;
   }
 }
 

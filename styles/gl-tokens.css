@@ -559,7 +559,7 @@ body.gl-motion-cinematic { --gl-motion-scale: 1.4; }
 #gltimer-hud { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-timer, 1)); }
 .insight-notification { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-insight, 1)); }
 .glstage-comms { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-stage, 1)); }
-.glth-filmstrip { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-theatre, 1)); }
+.glth-window { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-theatre, 1)); }
 .glhex-tooltip { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-hexcrawl, 1)); }
 #glrp-lane > .glrp-line { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-roleplay-chat, 1)); }
 .gldio-toast { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-diorama, 1)); }
@@ -572,7 +572,7 @@ body.gl-motion-cinematic { --gl-motion-scale: 1.4; }
 #gph-host,
 .gph-trw-win,
 .glstage-comms,
-.glth-filmstrip,
+.glth-window,
 .glhex-tooltip,
 #glrp-lane > .glrp-line,
 .gldio-toast,

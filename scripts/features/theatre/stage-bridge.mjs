@@ -16,11 +16,12 @@
  *   readSceneGrade(scene)   the grade currently on the scene ("capture current grade")
  *
  * A stored grade is the light's DIALS only. What Stage draws behind the cast —
- * the picture (`src`) and how it is cropped and graded (`picture`: the shot's
- * focus and treatment) — belongs to the shot, so `shotLight` takes both from
- * the shot at the moment of the cut. Stored, they go stale the moment the GM
- * swaps the shot's image or re-grades it, and a light captured on one shot and
- * saved to another would draw the first shot's picture behind the second.
+ * the picture (`src`) and how it is cropped (`picture`: the Shot's focus
+ * point), or Limbo's hue (`limbo`) — belongs to the cut, so `shotLight` and
+ * `limboLight` take it from the entry at the moment of the cue. Stored, it goes
+ * stale the moment the GM swaps a Shot's picture, and a light captured on one
+ * Shot and saved to another would draw the first Shot's picture behind the
+ * second.
  */
 
 import { warn } from "../../core/const.mjs";
@@ -81,53 +82,61 @@ export function gradeFragment(grade) {
   }
 }
 
-/** A light without the shot's own picture: the dials a shot stores. */
+/** A light without the Shot's own picture: the dials an entry stores. */
 export function dialsOf(grade) {
   if (!grade || typeof grade !== "object") return null;
-  const { src: _src, picture: _picture, ...dials } = grade;
+  const { src: _src, picture: _picture, limbo: _limbo, ...dials } = grade;
   return dials;
 }
 
-/**
- * How the shot's picture is shown, as Stage's `light.picture`: the crop focus
- * always, the treatment's grade and blur only where Theatre draws them (Canvas
- * mode hands the picture to Foundry, which draws it as it is).
- */
-export function pictureOf(shot, { canvasMode = false } = {}) {
-  const focus = { x: shot?.focus?.x ?? 0.5, y: shot?.focus?.y ?? 0.5 };
-  if (canvasMode) return { focus };
-  const t = shot?.treatment ?? {};
-  return { focus, exposure: t.exposure, saturation: t.saturation, tint: t.tint, tintAmount: t.tintAmount, blur: t.blur };
+/** How a Shot's picture is shown, as Stage's `light.picture`: its focus point (Foundry draws the picture as it is). */
+export function pictureOf(shot) {
+  return { focus: { x: shot?.focus?.x ?? 0.5, y: shot?.focus?.y ?? 0.5 } };
 }
 
 /**
- * The light a cut to `shot` writes: the shot's dials (a shot with none keeps
- * the scene's — `null` leaves the GM's light alone), always on the shot's own
- * picture, cropped and graded as Theatre shows it. Null when there is nothing
- * to write.
+ * The light a cut to `shot` writes: the Shot's dials (a Shot with none keeps
+ * the scene's — the GM's light is left alone; leaving Limbo, the dials it was
+ * entered on, `fallback`), always on the Shot's own picture, cropped about its
+ * focus point. Null when there is nothing to write.
  */
-export function shotLight(shot, scene, { canvasMode = false } = {}) {
+export function shotLight(shot, scene, fallback = null) {
   if (!shot?.src && !shot?.grade) return null;
-  const dials = dialsOf(shot.grade) ?? dialsOf(currentGrade(scene)) ?? {};
-  return { ...dials, src: shot.src || shot.grade?.src || null, picture: pictureOf(shot, { canvasMode }) };
+  const dials = dialsOf(shot.grade) ?? dialsOf(fallback) ?? dialsOf(currentGrade(scene)) ?? {};
+  return { ...dials, src: shot.src || null, picture: pictureOf(shot), limbo: null };
+}
+
+/**
+ * The dials Limbo lights the cast with when the Hold carries none of its own:
+ * a dark room that pulls the cast well into it, a strong rim, little key, and
+ * grain. Stage builds the room itself from the hue (rig.mjs `limboRoom`).
+ */
+export const LIMBO_DIALS = Object.freeze({
+  mood: "auto", strength: 1, match: 0.85, key: 0.25, rim: 1.4, glow: 0.45, blur: 0, grain: 0.45, darkness: false, flicker: false,
+});
+
+/**
+ * The light a Hold writes: no picture, the Limbo room in `hue` (the Shot that
+ * was left), on the Prepared Hold's own dials or the Limbo dials.
+ */
+export function limboLight(hue, hold = null) {
+  const dials = dialsOf(hold?.grade) ?? LIMBO_DIALS;
+  return { ...dials, src: null, picture: null, limbo: hue || "#6f7a8a" };
 }
 
 /**
  * Whether the light on a scene already shows `want`'s picture (src, crop and
- * grade; the dials are the GM's and are not compared). Absent picture fields
- * read as Stage's neutral values, so a Canvas-mode light (crop only) compares
- * equal to the complete one Stage stores.
+ * Limbo; the dials are the GM's and are not compared). Absent picture fields
+ * read as Stage's neutral values.
  */
 export function showsPicture(have, want) {
   if (!have || !want) return false;
   if ((have.src || null) !== (want.src || null)) return false;
-  const a = have.picture ?? {};
-  const b = want.picture ?? {};
-  const n = (v, d) => (Number.isFinite(Number(v)) && v !== null && v !== "" ? Number(v) : d);
-  const tint = (v) => String(v ?? "#000000").toLowerCase();
-  return n(a.focus?.x, 0.5) === n(b.focus?.x, 0.5) && n(a.focus?.y, 0.5) === n(b.focus?.y, 0.5)
-    && n(a.exposure, 0) === n(b.exposure, 0) && n(a.saturation, 1) === n(b.saturation, 1)
-    && tint(a.tint) === tint(b.tint) && n(a.tintAmount, 0) === n(b.tintAmount, 0) && n(a.blur, 0) === n(b.blur, 0);
+  if ((have.limbo || null) !== (want.limbo || null)) return false;
+  const a = have.picture?.focus ?? {};
+  const b = want.picture?.focus ?? {};
+  const n = (v) => (Number.isFinite(Number(v)) && v !== null && v !== "" ? Number(v) : 0.5);
+  return n(a.x) === n(b.x) && n(a.y) === n(b.y);
 }
 
 /** A grade proposed from an image, or null (Stage off, a video, a load failure). */
@@ -154,15 +163,4 @@ export function currentGrade(scene) {
     warn("theatre | Stage readSceneGrade failed", e);
     return null;
   }
-}
-
-/**
- * The grade a Theatre scene should start with, so Stage never auto-seeds it
- * from the flat black background: the first graded shot's light, else the grade
- * the scene already resolves to (its own, or the world default). Null when Stage is off.
- */
-export function initialGrade(scene, shots = [], { canvasMode = false } = {}) {
-  if (!stageEnabled()) return null;
-  const shot = shots.find((s) => s?.grade);
-  return shot ? shotLight(shot, scene, { canvasMode }) : currentGrade(scene);
 }
