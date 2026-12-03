@@ -1,39 +1,39 @@
 /* ════════════════════════════════════════════════════════════════════════
    Theatre — what the players see: the title overlay
-   (scripts/features/theatre/overlay/title-overlay.mjs) and the chat line a
-   cut posts (store.mjs, th.chatOnCut).
+   (scripts/features/theatre/overlay/title-overlay.mjs), the cover layer — the
+   still a cut freezes and Limbo (overlay/cover.mjs) — and the chat line a cut
+   posts (store.mjs, th.chatOnCut).
 
    Ink and Signal (DESIGN.md, docs/adr/0012-ink-and-signal-core.md): the core
    `--gl-is-*` family, aliased as `--glth-*` on these surfaces' own roots and
-   never on :root. The GM apps alias the same family in theatre-apps.css. The
-   overlay sits over campaign art, so it carries no hue: paper type, paper
+   never on :root. The GM window aliases the same family in theatre-apps.css.
+   The overlay sits over campaign art, so it carries no hue: paper type, paper
    rules, and film black. Film black is the tint channel, not `ink-0`: a dip and
    the bars have to be the darkest thing on screen, and a capture card lifts a
-   near-black.
+   near-black. Limbo carries ONE hue, the Shot's that was left, set inline as
+   `--glth-limbo-hue` from the picture (layout.mjs `limboHue`).
 
-   One fixed layer on <body>: scrims, corner tag, black, letterbox bars, title,
-   interlude card — in that paint order (DOM order; nothing here sets a
-   per-child z-index). Every timing is JS-driven from the Theatre timeline, so
-   this sheet declares no duration, easing or keyframe.
+   Every timing is JS-driven from the Theatre timeline (timeline.mjs) and
+   constants.mjs, so this sheet declares no duration, easing or keyframe.
 
-   Stacking. Foundry's canvas is z 0, Stage's #gluniverse-stage-overlay and the
-   comms strip are z 1 (--gl-z-base), Foundry's UI columns and chat sidebar sit
-   at --z-index-ui (60) and its windows from 100. At rest the overlay sits at
-   --gl-z-base + 1: over the stage portraits (a title reads over the cast),
-   under every control, so the corner tag and a resting letterbox never cover
-   the UI. While a cue plays it is LIVE and rises just under the suite's splash
-   band — over the UI, the chat and ordinary windows — so a transition fills the
-   whole screen, then drops back when the cue ends.
+   Stacking. Foundry's canvas is z 0. The cover layer (#glth-cover) is z 0 too,
+   placed straight after the canvas, so it paints over the canvas and under
+   everything else: under Stage's cast overlay (z 1, --gl-z-base), so Limbo is
+   the room the cast stands in and a still never hides them, and under
+   Foundry's UI (--z-index-ui, 60), so the table can still chat in Limbo.
+   Limbo's line has its own layer (#glth-limbo-voice) at --gl-z-base + 1,
+   placed before the title overlay: over the cast, so nobody standing in Limbo
+   hides the words, and under the overlay's black and bars. The
+   title overlay sits at --gl-z-base + 1 at rest (over the cast, under every
+   control, so the corner tag never covers the UI); while a cue plays it is
+   LIVE and rises just under the suite's splash band, over the UI, the chat and
+   ordinary windows, so black, the bars and the title fill the whole screen.
 
    The title faces are set inline from FACES (constants.mjs) — this sheet never
-   names a title typeface. `--glth-lb` is the resting letterbox fraction,
-   written by the overlay, so placements clear the bars. `--glth-inset-r` is the
-   width an expanded sidebar covers at the right (TitleOverlay#setInset):
-   titles, scrims and the card are laid out in the screen left of it, over the
-   picture the camera centred there. Black and the bars span the whole screen.
+   names a title typeface.
    ════════════════════════════════════════════════════════════════════════ */
 
-:is(.glth-overlay, .glth-chat-cut) {
+:is(.glth-overlay, .glth-cover, .glth-limbo-voice, .glth-chat-cut) {
   /* the neutral tones */
   --glth-ink-1: var(--gl-is-ink-1);
   --glth-ink-2: var(--gl-is-ink-2);
@@ -54,8 +54,6 @@
 }
 
 .glth-overlay {
-  --glth-lb: 0;
-  --glth-inset-r: 0px;
   position: fixed;
   inset: 0;
   z-index: calc(var(--gl-z-base) + 1);
@@ -80,7 +78,7 @@
    under its first line. The art decides how bright the ground is; the scrim
    is what keeps the secondary lines readable over a sky or a gold leaf. */
 .glth-scrim {
-  inset: 0 var(--glth-inset-r) 0 0;
+  inset: 0;
   opacity: 0;
 }
 .glth-scrim--mid {
@@ -118,25 +116,25 @@
   text-shadow: var(--glth-type-shadow);
 }
 .glth-title--centre {
-  left: calc((100% - var(--glth-inset-r)) / 2);
+  left: 50%;
   top: 50%;
   translate: -50% -50%;
   text-align: center;
 }
 .glth-title--chapter {
   left: 6vw;
-  bottom: calc(11vh + var(--glth-lb) * 100vh);
+  bottom: 11vh;
   text-align: left;
 }
 .glth-title--credits {
-  left: calc((100% - var(--glth-inset-r)) / 2);
+  left: 50%;
   bottom: 4.2vh;
   translate: -50% 0;
   text-align: center;
 }
 .glth-title--wipe {
-  right: calc(6vw + var(--glth-inset-r));
-  top: calc(10vh + var(--glth-lb) * 100vh);
+  right: 6vw;
+  top: 10vh;
   text-align: right;
 }
 
@@ -199,30 +197,15 @@
   padding-bottom: 0.08em;
 }
 
-/* ── Interlude card ── */
-.glth-card {
-  inset: 0 var(--glth-inset-r) 0 0;
-  display: grid;
-  place-items: center;
-}
-.glth-card__text {
-  max-width: 72vw;
-  font-size: clamp(28px, 3.6vw, 64px);
-  line-height: 1.25;
-  text-align: center;
-  opacity: 0;
-  text-shadow: var(--glth-type-shadow);
-}
-
 /* ── Corner location tag ──
    The one Ink and Signal object on the players' screen, and the only thing
    that stays up for the whole scene: an ink slab with the paper edge, cut
    with the system's 115° wedge on its right. It brings its own ground, so it
    reads over a white sky as well as over night. Inset clear of the scene
-   controls and below the resting top bar. */
+   controls. */
 .glth-tag {
   left: clamp(72px, 5vw, 120px);
-  top: calc(clamp(56px, 7vh, 96px) + var(--glth-lb) * 100vh);
+  top: clamp(56px, 7vh, 96px);
   opacity: 0;
   padding: 8px calc(14px + var(--glth-wedge)) 8px 14px;
   background: var(--glth-ink-1);
@@ -240,6 +223,93 @@
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--glth-text);
+}
+
+/* ── The cover layer: the still and Limbo ──
+   Laid over Foundry's canvas and under everything else (see Stacking above).
+   It never takes the pointer: the GM can still reach a token under a still. */
+.glth-cover {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--gl-z-base) - 1);
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
+.glth-cover > * {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* The still: a copy of this client's view, at the canvas's own size and place. */
+.glth-still {
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 50%;
+}
+
+/* Limbo. Near-black ground carrying a breath of the hue; three banks of smoke
+   in the hue drifting very slowly (transform and opacity only, composited);
+   film grain; a vignette that keeps the corners true black; and the line. */
+.glth-limbo {
+  --glth-limbo-hue: var(--glth-dim);
+  --glth-limbo-glow: 0.34;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 85% 70% at 50% 46%,
+      color-mix(in oklab, var(--glth-limbo-hue) 9%, rgb(var(--gl-tint-dark))) 0%,
+      rgb(var(--gl-tint-dark)) 78%);
+  isolation: isolate;
+}
+.glth-limbo-bank {
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0.75;
+  background: radial-gradient(closest-side,
+    color-mix(in oklab, var(--glth-limbo-hue) calc(var(--glth-limbo-glow) * var(--glth-limbo-bank, 1) * 100%), transparent) 0%,
+    color-mix(in oklab, var(--glth-limbo-hue) calc(var(--glth-limbo-glow) * var(--glth-limbo-bank, 1) * 38%), transparent) 45%,
+    transparent 100%);
+  mix-blend-mode: screen;
+}
+/* Grain: a tile drawn once per page, oversized so its stepping never shows an edge. */
+.glth-limbo-grain {
+  position: absolute;
+  inset: -60px;
+  background-repeat: repeat;
+  background-size: 160px 160px;
+  opacity: 0.07;
+  mix-blend-mode: overlay;
+}
+.glth-limbo-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 35%, rgb(var(--gl-tint-dark) / 0.55) 75%, rgb(var(--gl-tint-dark) / 0.92) 100%);
+}
+.glth-limbo-voice {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--gl-z-base) + 1);
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
+.glth-limbo-line {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  max-width: 72vw;
+  opacity: 0;
+  font-size: clamp(16px, 1.55vw, 28px);
+  line-height: 1.35;
+  text-align: center;
+  color: var(--glth-paper);
+  text-shadow: var(--glth-type-shadow);
+}
+/* A lower-case italic serif voice (Cinzel's, Cormorant's) needs more size to carry. */
+.glth-limbo-line--serif {
+  font-size: clamp(20px, 2.1vw, 36px);
 }
 
 /* ── The chat line a cut posts (th.chatOnCut) ──
@@ -275,4 +345,14 @@
   font-size: var(--gl-is-t-body);
   font-weight: 500;
   line-height: 1.4;
+}
+
+/* A Prepared Hold's line: the same plate, the line set as narration. */
+.glth-chat-line {
+  color: var(--glth-text);
+  font-size: var(--gl-is-t-body);
+  font-style: italic;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
 }

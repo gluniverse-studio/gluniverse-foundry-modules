@@ -1,27 +1,20 @@
 /**
- * Theatre — making a scene a Theatre scene, and giving it back.
+ * Theatre — starting it on a scene, stopping it, and laying a Shot out.
  *
- *   createTheatreScene({ name })  a new Scene laid out on FRAME, flagged th.enabled
- *   convertScene(scene)           switch an existing scene on; what it replaces is kept in th.restore
- *   leaveScene(scene)             switch it off and put th.restore back (shots and config are KEPT,
- *                                 so converting again restores the reel)
+ *   startTheatre(scene)       give a scene a Reel. What it replaces is kept in th.restore, and
+ *                             the scene's own picture becomes the first Shot, already on air.
+ *   stopTheatre(scene)        give the scene back exactly as it was (the Reel and config are KEPT,
+ *                             so starting again brings the Reel back)
+ *   writeShotLayout(scene, s) make Shot `s` the scene background (docs/adr/0028)
+ *   migrateScene(scene)       one-time move of a scene saved by an older build
  *
- * Reached from a "Create Theatre scene" button in the Scenes directory header
- * and Convert / Leave entries in a scene's context menu (v13's
- * get<Doc>DirectoryEntryContext and v14's get<Doc>ContextOptions both).
+ * There is no special scene and no directory entry: Theatre starts and stops
+ * from the Theatre window on whatever scene the GM is viewing.
  *
- * The layout a Theatre scene needs: FRAME-sized, padding 0 (Theatre's layer
- * covers the scene rect; padding would show the canvas around it), gridless,
- * no token vision or fog (vision would black out the shot), and a black
- * background colour behind the shots. Convert also clears the background
- * image, because the shots replace it; Leave restores it. In Frame mode
- * Theatre never touches scene.background between the two.
- *
- * Canvas mode (canvas-mode.mjs) is the exception, on purpose: there each cut
- * IS a background write, at the picture's own size on a coloured surround,
- * always behind full black. `writeCanvasLayout` / `writeFrameLayout` are the
- * only two writers of that layout. Converting a scene into Canvas mode keeps its
- * own background and size until the first cut.
+ * Start turns token vision off (vision would black out a painting) and the
+ * grid off (lines over a painting), and keeps the scene's size until the first
+ * cut, so nothing flashes. A cut lays the scene out at one fixed scale on the
+ * Surround (layout.mjs), always under a cover (timeline.mjs).
  *
  * v14 moved the background onto the scene's Levels and drops the legacy fields
  * without a word, so every read and write of the background goes through
@@ -29,24 +22,48 @@
  */
 
 import { SUITE_ID, warn } from "../../core/const.mjs";
-import { PALETTE } from "../../core/theme.mjs";
-import { escapeHTML } from "../../core/util.mjs";
-import { DEFAULT_MODE, DEFAULT_STYLE, FRAME, MODES, SETTINGS, STYLES } from "./constants.mjs";
-import { isCanvasMode, normalizeConfig, normalizeShots, normalizeState, titleFromFilename } from "./model.mjs";
-import { canvasLayout, measureSource } from "./canvas-mode.mjs";
-import { forceDelete, forceSet, isTheatreScene, PATHS, readShots } from "./store.mjs";
-import { gradeFragment, initialGrade, sampleGrade, stageEnabled } from "./stage-bridge.mjs";
+import { DEFAULT_STYLE, FLAGS, SETTINGS, STYLES, SURROUND } from "./constants.mjs";
+import {
+  configNeedsMigration, normalizeConfig, normalizeShots, normalizeState, storedState,
+} from "./model.mjs";
+import { measureSource, shotLayout } from "./layout.mjs";
+import { dialsOf, currentGrade, gradeFragment, stageEnabled } from "./stage-bridge.mjs";
 
-const L = (k) => game.i18n.localize(k);
-const F = (k, d) => game.i18n.format(k, d);
+const FLAG_ROOT = `flags.${SUITE_ID}`;
+export const PATHS = Object.freeze({
+  enabled: `${FLAG_ROOT}.${FLAGS.enabled}`,
+  shots: `${FLAG_ROOT}.${FLAGS.shots}`,
+  folders: `${FLAG_ROOT}.${FLAGS.folders}`,
+  config: `${FLAG_ROOT}.${FLAGS.config}`,
+  state: `${FLAG_ROOT}.${FLAGS.state}`,
+  restore: `${FLAG_ROOT}.${FLAGS.restore}`,
+});
 
-/** The colour behind every shot: the darkest ink of the palette. */
-const BLACK = PALETTE.ink0;
+/* ── Update builders ────────────────────────────────────────────────────── */
+
+const operators = () => globalThis.foundry?.data?.operators ?? null;
+
+/** Force-replace the value at a dotted path (exactly hexcrawl/store.mjs's rule). */
+export function forceSet(upd, path, value) {
+  const O = operators();
+  if (O?.ForcedReplacement) { upd[path] = O.ForcedReplacement.create(value); return upd; }
+  const i = path.lastIndexOf(".");
+  upd[`${path.slice(0, i)}.==${path.slice(i + 1)}`] = value;
+  return upd;
+}
+
+/** Delete the key at a dotted path. */
+export function forceDelete(upd, path) {
+  const O = operators();
+  if (O?.ForcedDeletion) { upd[path] = new O.ForcedDeletion(); return upd; }
+  const i = path.lastIndexOf(".");
+  upd[`${path.slice(0, i)}.-=${path.slice(i + 1)}`] = null;
+  return upd;
+}
+
+export const isTheatreScene = (scene) => !!scene?.getFlag?.(SUITE_ID, FLAGS.enabled);
 
 const gridless = () => globalThis.CONST?.GRID_TYPES?.GRIDLESS ?? 0;
-const fogOff = () => (globalThis.CONST?.FOG_EXPLORATION_MODES
-  ? { mode: CONST.FOG_EXPLORATION_MODES.DISABLED }
-  : { exploration: false });
 
 function setting(key, list, fallback) {
   try {
@@ -56,22 +73,18 @@ function setting(key, list, fallback) {
 }
 
 /**
- * The starting config of a new / newly converted Theatre scene. Its face is left
- * empty, so it follows the GM's default typeface for as long as nobody picks one.
+ * The starting config of a Reel. Its face is left empty, so it follows the GM's
+ * default typeface for as long as nobody picks one.
  */
 export function initialConfig() {
-  return normalizeConfig({
-    style: setting(SETTINGS.defaultStyle, STYLES, DEFAULT_STYLE),
-    face: null,
-    mode: setting(SETTINGS.defaultMode, MODES, DEFAULT_MODE),
-  });
+  return normalizeConfig({ style: setting(SETTINGS.defaultStyle, STYLES, DEFAULT_STYLE), face: null });
 }
 
 /* ── Background (v13 fields / v14 Level) ────────────────────────────────── */
 
 const levelOf = (scene) => scene?.levels?.contents?.[0] ?? null;
 
-function bgRead(scene) {
+export function bgRead(scene) {
   const level = levelOf(scene);
   return {
     src: level?.background?.src ?? scene?.background?.src ?? "",
@@ -82,138 +95,109 @@ function bgRead(scene) {
 /** Write the background src/colour where this generation keeps it. */
 async function bgWrite(scene, { src, color }) {
   const level = levelOf(scene);
+  const upd = {};
+  if (src !== undefined) upd["background.src"] = src || null;
   if (level) {
-    const upd = {};
-    if (src !== undefined) upd["background.src"] = src || null;
     if (color !== undefined && color !== null) upd["background.color"] = color;
     if (Object.keys(upd).length) await level.update(upd);
     return;
   }
-  const upd = {};
-  if (src !== undefined) upd["background.src"] = src || null;
   if (color !== undefined && color !== null) upd.backgroundColor = color;
   if (Object.keys(upd).length) await scene.update(upd);
 }
 
-/* ── Layout per mode ────────────────────────────────────────────────────── */
+/* ── A Shot as the scene ────────────────────────────────────────────────── */
 
 /**
- * Canvas mode: lay the scene out for `shot` — its picture as the background,
- * at its own size, padded, on a surround coloured from it. Resolves false when
- * the picture cannot be loaded (the scene is left as it was).
+ * Lay the scene out for `shot`: its picture as the background, at the fixed
+ * scale, padded, on its Surround. Resolves the measurement (size, Surround,
+ * Limbo hue), or null when the picture cannot be loaded (the scene is left as
+ * it was).
  */
-export async function writeCanvasLayout(scene, shot) {
-  if (!game.user.isGM || !scene || !shot?.src) return false;
+export async function writeShotLayout(scene, shot) {
+  if (!game.user.isGM || !scene || !shot?.src) return null;
   const m = await measureSource(shot.src, { warn: (...a) => warn("theatre |", ...a) });
-  if (!m) return false;
-  const layout = canvasLayout(m, m.color);
-  const bg = bgRead(scene);
-  const upd = {};
-  if (scene.width !== layout.width) upd.width = layout.width;
-  if (scene.height !== layout.height) upd.height = layout.height;
-  if (scene.padding !== layout.padding) upd.padding = layout.padding;
-  if (Object.keys(upd).length) await scene.update(upd);
-  if (bg.src !== shot.src || bg.color !== layout.backgroundColor) {
-    await bgWrite(scene, { src: shot.src, color: layout.backgroundColor });
+  // A picture that cannot be measured still goes up, at the size the scene has, on the plain Surround.
+  const color = m?.color ?? SURROUND.fallback;
+  if (m) {
+    const layout = shotLayout(m, color);
+    const upd = {};
+    if (scene.width !== layout.width) upd.width = layout.width;
+    if (scene.height !== layout.height) upd.height = layout.height;
+    if (scene.padding !== layout.padding) upd.padding = layout.padding;
+    if (Object.keys(upd).length) await scene.update(upd);
   }
-  return true;
-}
-
-/** Frame mode: back to the fixed 16:9 frame, no padding, no background image, black. */
-export async function writeFrameLayout(scene) {
-  if (!game.user.isGM || !scene) return false;
-  const upd = {};
-  if (scene.width !== FRAME.width) upd.width = FRAME.width;
-  if (scene.height !== FRAME.height) upd.height = FRAME.height;
-  if (scene.padding !== 0) upd.padding = 0;
-  if (Object.keys(upd).length) await scene.update(upd);
   const bg = bgRead(scene);
-  if (bg.src || bg.color !== BLACK) await bgWrite(scene, { src: "", color: BLACK });
-  return true;
+  if (bg.src !== shot.src || bg.color !== color) await bgWrite(scene, { src: shot.src, color });
+  return m;
 }
 
-/* ── Create / convert / leave ───────────────────────────────────────────── */
-
-/** Create a new Theatre scene. Returns the Scene (or null when refused). */
-export async function createTheatreScene({ name = null, view = true, openEditor = true } = {}) {
-  if (!game.user.isGM) return null;
-  const scene = await Scene.create({
-    name: name || L("GLTH.scene.defaultName"),
-    width: FRAME.width,
-    height: FRAME.height,
-    padding: 0,
-    grid: { type: gridless() },
-    backgroundColor: BLACK,
-    tokenVision: false,
-    fog: fogOff(),
-    flags: { [SUITE_ID]: { th: { enabled: true, shots: [], config: initialConfig(), state: normalizeState(null), restore: null } } },
-  });
-  if (!scene) return null;
-  if (levelOf(scene)) await bgWrite(scene, { color: BLACK });
-  await seedStageGrade(scene, []);
-  if (view) await scene.view();
-  if (openEditor) openEditorLater();
-  return scene;
-}
+/* ── Start / stop ───────────────────────────────────────────────────────── */
 
 /**
- * Switch an existing scene into Theatre. Its background image, if any, becomes
- * the first shot when the scene has none yet, so a GM converting a scene loses
- * nothing to look at.
+ * Start Theatre on a scene. Its own picture, if it has one, becomes the first
+ * Shot, on air at once and untitled, so nothing changes on screen and Previous
+ * can always come back to it. A Reel kept from an earlier Stop comes back.
+ * Resolves true when started.
  */
-export async function convertScene(scene) {
+export async function startTheatre(scene) {
   if (!game.user.isGM || !scene || isTheatreScene(scene)) return false;
   const bg = bgRead(scene);
   const restore = {
     background: bg.src || "",
+    backgroundColor: bg.color,
     width: scene.width,
     height: scene.height,
     padding: scene.padding,
     gridType: scene.grid?.type ?? gridless(),
     tokenVision: scene.tokenVision,
-    backgroundColor: bg.color,
   };
 
-  let shots = readShots(scene);
-  if (!shots.length && bg.src) {
-    const grade = stageEnabled() ? await sampleGrade(bg.src) : null;
-    shots = normalizeShots([{ src: bg.src, title: scene.navName || scene.name || titleFromFilename(bg.src), grade }]);
+  let shots = normalizeShots(scene.getFlag(SUITE_ID, FLAGS.shots));
+  let onAir = null;
+  if (bg.src) {
+    onAir = shots.find((s) => s.kind === "shot" && s.src === bg.src) ?? null;
+    if (!onAir) {
+      [onAir] = normalizeShots([{ src: bg.src, title: "" }]);
+      shots = [onAir, ...shots];
+    }
   }
-  const hadConfig = !!scene.getFlag(SUITE_ID, "th.config");
-  const config = hadConfig ? normalizeConfig(scene.getFlag(SUITE_ID, "th.config")) : initialConfig();
-  const canvasMode = isCanvasMode(config);
+  const hadConfig = !!scene.getFlag(SUITE_ID, FLAGS.config);
+  const config = hadConfig ? normalizeConfig(scene.getFlag(SUITE_ID, FLAGS.config)) : initialConfig();
+  const prev = normalizeState(scene.getFlag(SUITE_ID, FLAGS.state));
 
-  // Canvas mode keeps the scene's own picture and size until the first cut.
-  const upd = canvasMode
-    ? { "grid.type": gridless(), tokenVision: false, [PATHS.enabled]: true }
-    : { width: FRAME.width, height: FRAME.height, padding: 0, "grid.type": gridless(), tokenVision: false, [PATHS.enabled]: true };
+  const upd = { "grid.type": gridless(), tokenVision: false, [PATHS.enabled]: true };
   forceSet(upd, PATHS.restore, restore);
   forceSet(upd, PATHS.shots, shots);
-  if (!hadConfig) forceSet(upd, PATHS.config, config);
-  forceSet(upd, PATHS.state, normalizeState(null));
-  // Stage seeds an ungraded scene from its background the first time it shows
-  // an actor; a Theatre background is flat black, so give the scene a grade now.
-  const frag = gradeFragment(initialGrade(scene, shots, { canvasMode }));
-  if (frag) Object.assign(upd, frag);
-  // The background is cleared BEFORE the scene turns Theatre on, so a Frame-mode
-  // Theatre never touches it while it is on (Leave restores it after switching off).
-  if (!canvasMode) await bgWrite(scene, { src: "", color: BLACK });
+  forceSet(upd, PATHS.config, config);
+  // The picture already on screen is the Shot on air, and it is drawn: no cue plays.
+  forceSet(upd, PATHS.state, storedState({ shotId: onAir?.id ?? null, limbo: null, cue: null, drawn: prev.seq }));
   await scene.update(upd);
   return true;
 }
 
-/** Switch a Theatre scene off and restore what Convert replaced. */
-export async function leaveScene(scene) {
+/** Stop Theatre on a scene and give it back exactly as Start found it. */
+export async function stopTheatre(scene) {
   if (!game.user.isGM || !scene || !isTheatreScene(scene)) return false;
-  const restore = scene.getFlag(SUITE_ID, "th.restore");
+  const restore = scene.getFlag(SUITE_ID, FLAGS.restore);
+  const prev = normalizeState(scene.getFlag(SUITE_ID, FLAGS.state));
   const upd = { [PATHS.enabled]: false };
   forceDelete(upd, PATHS.restore);
+  // Nothing on air and no Limbo next time: the next Start adopts whatever the scene shows then.
+  forceSet(upd, PATHS.state, storedState({ shotId: null, limbo: null, cue: null, drawn: prev.seq }));
   if (restore && typeof restore === "object") {
     if (Number.isFinite(restore.width)) upd.width = restore.width;
     if (Number.isFinite(restore.height)) upd.height = restore.height;
     if (restore.padding !== undefined) upd.padding = restore.padding;
     if (restore.gridType !== undefined) upd["grid.type"] = restore.gridType;
     if (typeof restore.tokenVision === "boolean") upd.tokenVision = restore.tokenVision;
+  }
+  // Stage stops drawing a Shot's picture (or Limbo) and reads the scene's own background again.
+  if (stageEnabled()) {
+    // From Limbo, the GM's own dials come back, not the Limbo light's.
+    const dials = prev.limbo?.dials ?? dialsOf(currentGrade(scene));
+    const frag = dials ? gradeFragment({ ...dials, src: null, picture: null, limbo: null }) : null;
+    if (frag) Object.assign(upd, frag);
   }
   await scene.update(upd);
   if (restore && typeof restore === "object") {
@@ -222,135 +206,47 @@ export async function leaveScene(scene) {
   return true;
 }
 
-/** Write a starting Stage grade onto a freshly created scene (Stage on only). */
-async function seedStageGrade(scene, shots) {
-  const frag = gradeFragment(initialGrade(scene, shots));
-  if (!frag) return;
-  try { await scene.update(frag); } catch (e) { warn("theatre | could not seed the Stage grade", e); }
+/* ── One-time move from an older build ──────────────────────────────────── */
+
+/** True when a Theatre scene was saved by a build before docs/adr/0028. */
+export function needsMigration(scene) {
+  if (!isTheatreScene(scene)) return false;
+  const config = scene.getFlag(SUITE_ID, FLAGS.config);
+  if (configNeedsMigration(config)) return true;
+  const shots = scene.getFlag(SUITE_ID, FLAGS.shots);
+  const list = Array.isArray(shots) ? shots : shots && typeof shots === "object" ? Object.values(shots) : [];
+  if (list.some((s) => s && typeof s === "object" && (!("kind" in s) || "treatment" in s || "shake" in s))) return true;
+  const state = scene.getFlag(SUITE_ID, FLAGS.state);
+  return !!state?.cue && !["shot", "title", "hold", "line"].includes(state.cue.kind);
 }
-
-function openEditorLater() {
-  import("./apps/editor.mjs")
-    .then((m) => m.openEditor?.())
-    .catch((e) => warn("theatre | editor unavailable", e));
-}
-
-/* ── Confirmations ──────────────────────────────────────────────────────── */
-
-async function confirm(titleKey, bodyKey, scene) {
-  const { DialogV2 } = foundry.applications.api;
-  try {
-    return await DialogV2.confirm({
-      window: { title: L(titleKey), icon: "fa-solid fa-clapperboard" },
-      classes: ["glth-dialog"],
-      content: `<p class="glth-scene-confirm gl-type">${escapeHTML(F(bodyKey, { name: scene.name }))}</p>`,
-      rejectClose: false,
-    });
-  } catch { return false; }
-}
-
-export async function confirmConvert(scene) {
-  if (!scene || !(await confirm("GLTH.scene.convertTitle", "GLTH.scene.convertBody", scene))) return;
-  try {
-    if (await convertScene(scene)) ui.notifications.info(F("GLTH.notify.converted", { name: scene.name }));
-  } catch (e) {
-    warn("theatre | convert failed", e);
-    ui.notifications.error(L("GLTH.notify.sceneFailed"));
-  }
-}
-
-export async function confirmLeave(scene) {
-  if (!scene || !(await confirm("GLTH.scene.leaveTitle", "GLTH.scene.leaveBody", scene))) return;
-  try {
-    if (await leaveScene(scene)) ui.notifications.info(F("GLTH.notify.left", { name: scene.name }));
-  } catch (e) {
-    warn("theatre | leave failed", e);
-    ui.notifications.error(L("GLTH.notify.sceneFailed"));
-  }
-}
-
-/** Ask for a name, then create. */
-export async function promptCreate() {
-  if (!game.user.isGM) return null;
-  const { DialogV2 } = foundry.applications.api;
-  let name = null;
-  try {
-    name = await DialogV2.prompt({
-      window: { title: L("GLTH.scene.createTitle"), icon: "fa-solid fa-clapperboard" },
-      classes: ["glth-dialog"],
-      content: `<div class="glth-scene-prompt gl-type"><label class="glth-scene-prompt-field"><span>${escapeHTML(L("GLTH.scene.name"))}</span>
-        <input type="text" name="name" class="gl-field" value="${escapeHTML(L("GLTH.scene.defaultName"))}" autofocus></label></div>`,
-      ok: {
-        label: L("GLTH.scene.create"),
-        icon: "fa-solid fa-clapperboard",
-        callback: (_ev, button) => button.form.elements.name.value,
-      },
-      rejectClose: false,
-    });
-  } catch { return null; }
-  if (name === null || name === undefined) return null;
-  try {
-    return await createTheatreScene({ name: String(name).trim() || null });
-  } catch (e) {
-    warn("theatre | create failed", e);
-    ui.notifications.error(L("GLTH.notify.sceneFailed"));
-    return null;
-  }
-}
-
-/* ── Directory wiring (called from onInit) ──────────────────────────────── */
-
-const ENTRY_CONVERT = "GLTH.scene.convert";
-const ENTRY_LEAVE = "GLTH.scene.leave";
-
-const sceneFromTarget = (target) => {
-  const li = target instanceof HTMLElement ? target : target?.[0];
-  return game.scenes?.get(li?.dataset?.entryId ?? li?.dataset?.documentId ?? li?.dataset?.sceneId) ?? null;
-};
 
 /**
- * A FRESH entry object per menu (ContextMenu writes `element` onto the entry it
- * renders and resolves the click by matching it back; one shared object in two
- * menus makes the loser's click do nothing).
+ * Move a scene saved by an older build onto this model, once, on the active
+ * GM's client: interlude Shots become Prepared Holds with their title as the
+ * line, treatment and shake are dropped, a Black cue becomes Limbo, and a
+ * Frame-mode scene is laid out the new way on its Shot on air. Every Shot,
+ * folder, title and Stage light is kept. Resolves true when it wrote.
  */
-function addContextEntries(options) {
-  if (!Array.isArray(options) || options.some((o) => o?.name === ENTRY_CONVERT)) return;
-  options.push({
-    name: ENTRY_CONVERT,
-    icon: '<i class="fa-solid fa-clapperboard"></i>',
-    condition: (t) => game.user.isGM && !!sceneFromTarget(t) && !isTheatreScene(sceneFromTarget(t)),
-    callback: (t) => confirmConvert(sceneFromTarget(t)),
-  }, {
-    name: ENTRY_LEAVE,
-    icon: '<i class="fa-solid fa-door-open"></i>',
-    condition: (t) => game.user.isGM && isTheatreScene(sceneFromTarget(t)),
-    callback: (t) => confirmLeave(sceneFromTarget(t)),
-  });
-}
-
-function onRenderSceneDirectory(_app, html) {
-  if (!game.user.isGM) return;
-  const root = html instanceof HTMLElement ? html : (html?.[0] ?? null);
-  if (!root || root.querySelector("[data-glth-create]")) return;
-  const header = root.querySelector(".directory-header") ?? root.querySelector("header");
-  if (!header) return;
-  const button = document.createElement("button");
-  button.type = "button";
-  button.dataset.glthCreate = "";
-  button.classList.add("glth-create-scene");
-  button.innerHTML = `<i class="fa-solid fa-clapperboard"></i> ${escapeHTML(L("GLTH.scene.createButton"))}`;
-  button.addEventListener("click", (ev) => {
-    ev.preventDefault();
-    ev.stopPropagation();
-    promptCreate();
-  });
-  const actions = header.querySelector(".header-actions, .action-buttons");
-  if (actions) actions.append(button);
-  else header.append(button);
-}
-
-export function registerSceneSetup() {
-  Hooks.on("getSceneDirectoryEntryContext", (_html, options) => addContextEntries(options));
-  Hooks.on("getSceneContextOptions", (_app, options) => addContextEntries(options));
-  Hooks.on("renderSceneDirectory", onRenderSceneDirectory);
+export async function migrateScene(scene) {
+  if (!game.user?.isGM || !needsMigration(scene)) return false;
+  const active = game.users?.activeGM;
+  if (active && !active.isSelf) return false;
+  const rawConfig = scene.getFlag(SUITE_ID, FLAGS.config);
+  const frameMode = !rawConfig || rawConfig.mode !== "canvas";
+  const shots = normalizeShots(scene.getFlag(SUITE_ID, FLAGS.shots));
+  const state = normalizeState(scene.getFlag(SUITE_ID, FLAGS.state));
+  const upd = {};
+  forceSet(upd, PATHS.shots, shots);
+  forceSet(upd, PATHS.config, normalizeConfig(rawConfig));
+  // A Reel saved resting on an interlude card rests in Limbo on that Prepared Hold now.
+  const onHold = shots.find((s) => s.id === state.shotId && s.kind === "hold");
+  const moved = onHold ? { ...state, shotId: null, limbo: { from: null, holdId: onHold.id, line: onHold.line, hue: null, dials: null } } : state;
+  forceSet(upd, PATHS.state, storedState({ ...moved, drawn: state.seq }));
+  await scene.update(upd);
+  // Frame mode drew its own layer over a black 16:9 scene: put the Shot on air in the scene itself.
+  const onAir = shots.find((s) => s.id === state.shotId && s.kind === "shot");
+  if (frameMode && onAir?.src) {
+    try { await writeShotLayout(scene, onAir); } catch (e) { warn("theatre | could not lay out a migrated scene", e); }
+  }
+  return true;
 }

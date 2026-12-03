@@ -65,7 +65,7 @@ export const SCALE_SURFACES = Object.freeze({
   "timer": { roots: ["#gltimer-hud"], ids: ["gltimer-panel"], classes: [] },
   "insight": { roots: [".insight-notification"], ids: ["insight-compose-dialog"], classes: [] },
   "stage": { roots: [".glstage-comms"], ids: [], classes: ["glstage-dir-app"] },
-  "theatre": { roots: [".glth-filmstrip"], ids: [], classes: ["glth-editor", "glth-dialog"] },
+  "theatre": { roots: [".glth-window"], ids: [], classes: ["glth-dialog"] },
   "hexcrawl": { roots: [".glhex-tooltip"], ids: ["glhex-import"], classes: ["glhex-app", "glhex-dialog"] },
   "roleplay-chat": { roots: ["#glrp-lane > .glrp-line"], ids: [], classes: [] },
   "diorama": { roots: [".gldio-toast"], ids: [], classes: ["gldio-app", "gldio-env", "gldio-graphics", "gldio-standee"] },

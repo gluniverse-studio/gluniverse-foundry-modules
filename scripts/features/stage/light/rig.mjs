@@ -46,6 +46,7 @@ export const DEFAULT_LIGHT = Object.freeze({
   flicker: true,
   src: null,
   picture: NEUTRAL_PICTURE,
+  limbo: null,
 });
 
 /** The dials, in the order the Director app lists them, with their ranges. */
@@ -80,6 +81,9 @@ export const LIGHT_DIALS = Object.freeze({
  *   src       read this picture instead of the scene's background (Theatre's shot)
  *   picture   how that picture is framed and graded (Theatre's focus and
  *             treatment, picture.mjs): the picture's own, not the light's
+ *   limbo     "#rrggbb" while Theatre holds in Limbo, else null: the cast stands
+ *             in front of NO picture (Theatre's Limbo shows through), in a dark
+ *             room lit by one faint rim in that hue (`limboRoom`)
  */
 export function normalizeLight(raw) {
   const r = raw && typeof raw === "object" ? raw : {};
@@ -91,6 +95,7 @@ export function normalizeLight(raw) {
   out.flicker = typeof r.flicker === "boolean" ? r.flicker : DEFAULT_LIGHT.flicker;
   out.src = str(r.src, "", 1024) || null;
   out.picture = normalizePicture(r.picture);
+  out.limbo = /^#[0-9a-f]{6}$/i.test(String(r.limbo ?? "")) ? String(r.limbo).toLowerCase() : null;
   return out;
 }
 
@@ -140,9 +145,25 @@ export const MOOD_ROOMS = Object.freeze({
     lights: [{ x: 0.6, y: 0.02, color: "#d6e4ff", power: 0.45 }] }),
 });
 
-/** The room a light setting stands in: the backdrop's probe, a mood's, or neutral. */
+/**
+ * Theatre's Limbo as a room: near-black all round, one rim lamp high behind the
+ * cast on the side away from the key, in the hue of the Shot that was left, and
+ * a faint fill of the same hue so the cast never goes flat grey.
+ */
+export function limboRoom(hex) {
+  const h = /^#[0-9a-f]{6}$/i.test(String(hex ?? "")) ? String(hex) : "#6f7a8a";
+  const tone = chroma(srgb(h), 0.9);
+  const p = room({ mean: "#0d0f13", sky: "#12151b", ground: "#08090c", shadow: "#020203", white: "#e8ecf2", side: -0.2,
+    lights: [{ x: 0.86, y: 0.18, color: h, power: 0.7 }, { x: 0.1, y: 0.3, color: h, power: 0.22 }] });
+  p.haze = scale3(tone, 0.04);
+  p.hue = tone;
+  return p;
+}
+
+/** The room a light setting stands in: Limbo, the backdrop's probe, a mood's, or neutral. */
 export function roomFor(light, backdropProbe) {
   const l = normalizeLight(light);
+  if (l.limbo) return limboRoom(l.limbo);
   if (l.mood === "auto") return backdropProbe?.ok ? normalizeProbe(backdropProbe) : neutralProbe();
   if (l.mood === "off") return neutralProbe();
   return MOOD_ROOMS[l.mood] ?? neutralProbe();

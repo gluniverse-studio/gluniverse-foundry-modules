@@ -1,316 +1,180 @@
 # Theatre
 
-Theatre of the mind on one scene. A Theatre scene holds an ordered list of
-**shots** — an image or video with an eyebrow, a title and a subtitle — and the
-GM cuts between them with a cinematic transition and a typographic title card.
-The players never leave the scene, so there is no pile of one-image scenes to
-build, and nothing on their side reloads.
+Theatre of the mind on any scene. The GM keeps a **Reel** on the scene: an
+ordered list of **Shots** (an image or video with an eyebrow, a title and a
+subtitle) and **Prepared Holds** (a line of text for Limbo). A **Cut** makes a
+Shot's picture the scene's own background, under a full-screen cinematic
+transition and a typographic title. A **Hold** rests the screen in **Limbo**, a
+living dark, between pictures. The players never leave the scene, and the scene
+stays a scene: tokens, drawings, notes, rulers and everyone's camera keep
+working on top of the picture.
 
 Feature id `theatre`, settings and flags `th.`, i18n `GLTH.*`, CSS `glth-`.
+The words are in `GLOSSARY.md` (Theatre); the decision is
+`docs/adr/0028-theatre-cuts-the-scene-background.md`.
 
-## The scene
+## Starting and stopping
 
-A Theatre scene is an ordinary Scene flagged `th.enabled`. Create one from the
-Scenes directory (**Create Theatre scene**) or convert an existing scene from its
-context menu (**Convert to Theatre** / **Leave Theatre**). A Theatre scene is laid
-out on a fixed 16:9 world rectangle (`FRAME`, 3840 × 2160), gridless, with token
-vision off and padding 0. Converting stores what it replaced in `th.restore`, and
-Leave puts it back.
+One scene-control tool, **Theatre** (the suite's group, GM only, on every
+scene), opens the **Theatre window**. On a scene without Theatre it offers
+**Start Theatre here**:
 
-Tokens, drawings, notes and sounds all keep working on top of the picture — a
-Theatre scene is a scene. Whether anything sits on it is the GM's choice.
+- the picture the scene already shows becomes Shot 1, untitled and on air, so
+  nothing changes on screen and Previous can always come back to it;
+- the grid goes off and token vision goes off (a painting is not a map);
+- the scene keeps its size until the first Cut;
+- everything Start changed is kept in `th.restore`.
+
+**Stop** gives the scene back exactly as Start found it (background, colour,
+size, padding, grid, token vision) and keeps the Reel for the next Start. Stage's
+light stops drawing a Shot's picture (or Limbo) and keeps its dials.
 
 | Flag         | Holds |
 |--------------|-------|
-| `th.enabled` | this scene is a Theatre scene |
-| `th.shots`   | the shot list, stored in play order (`model.mjs`) |
+| `th.enabled` | Theatre runs on this scene |
+| `th.shots`   | the Reel, stored in play order (`model.mjs`): Shots and Prepared Holds |
 | `th.folders` | the ordered folder list: `{ id, name, color }` |
-| `th.config`  | scene defaults: mode, style, face (`null` = the GM's default), hold, letterbox, corner tag |
-| `th.state`   | the shot on screen, the last cue, and (Canvas mode) the cue whose picture is drawn |
-| `th.restore` | what Convert replaced |
+| `th.config`  | the Reel's defaults: style, face (`null` = the GM's default), hold, corner tag (`v: 3`) |
+| `th.state`   | the Shot on air or the Limbo resting, the last cue, and the cue whose picture is drawn |
+| `th.restore` | what Start changed |
 
 Every normaliser in `model.mjs` is total. Foundry merges a flag update, so a key
-a shot lacked would otherwise survive the write; the store writes every map as a
-forced replacement and reads it back off the document.
+an entry lacked would otherwise survive the write; the store writes every map
+as a forced replacement and reads it back off the document. Nothing but
+`store.mjs` and `scene-setup.mjs` writes the scene.
 
-## Modes
+## A Cut
 
-A Theatre scene shows its shots in one of two **modes** (`th.config.mode`). The
-GM picks the mode new and converted scenes start in (`th.defaultMode`, world),
-and each scene can change it on the editor's Scene tab.
+A Cut lays the scene out for the Shot (`layout.mjs`, `scene-setup.mjs`
+`writeShotLayout`): the picture as the background, at one fixed scale
+(`LAYOUT.area`, about 3840 × 2160 in area, keeping the picture's aspect), padded,
+on its **Surround** — a near-black in the picture's own hue (OKLab lightness
+`SURROUND.lightness`), so the padding reads as the picture's dark, not as a hole.
+A picture that cannot be measured still goes up, at the scene's size, on the
+plain fallback Surround.
 
-- **Frame** (the default): everything below. Theatre's own layer on the fixed
-  16:9 frame, cinematic transitions, the camera locked.
-- **Canvas**: each cut becomes the scene background, at the picture's own size,
-  padded (`CANVAS.padding`) on a surround coloured from the picture: its average
-  colour in OKLab, darker (`CANVAS.lightness`) and a little less saturated
-  (`CANVAS.chroma`). The scene then behaves like any other: no shot layer, no
-  camera lock, the stream's auto-camera works. Titles, cards, black and the Stage
-  relight work as in Frame mode; shot looks, camera shake and the fitted backdrop
-  do not apply, because Foundry draws the picture.
+Changing the background redraws Foundry's whole canvas, which is a flash and a
+stall on every client. So a Cut is two halves around a **cover**
+(`timeline.mjs`):
 
-A background write redraws the whole canvas, so a Canvas-mode cut that changes
-the picture (any style but interlude) is sequenced around full black, in two
-halves (`canvasTimelines` in `timeline.mjs`):
+| Style    | Out-half covers with        | In-half reveals by |
+|----------|-----------------------------|--------------------|
+| centre   | a dip to black              | black lifting, centred title |
+| credits  | letterbox bars closing      | bars opening onto the new picture, typed title in the lower bar |
+| chapter  | a still of the view         | the still easing back and dissolving, chapter title lower left |
+| wipe     | a still of the view         | a soft 115° wipe, title rising upper right |
+| cut      | a still of the view         | a near-instant fade, centred title |
 
-1. The GM writes the cue as usual. Every client dips to black (`CANVAS_BEATS.dip`).
-2. At full black the GM lays the scene out (`writeCanvasLayout` in
-   `scene-setup.mjs`: size, padding, colour, then the background through
-   `bgWrite`), then writes `th.state.drawn = seq`. A cut overtaken first writes
-   nothing; a picture that cannot be loaded is still marked drawn.
-3. Each client reveals once the cue is drawn **and** its own canvas has finished
-   redrawing: black lifts and the style's own title plays. The redraw tears the
-   canvas down, so the overlay is kept mounted across it, snapped to black, and
-   the attach that follows reveals instead of settling. A long safety timer
-   reveals anyway, so nobody is left on black.
+The still is a freeze-frame of each client's own canvas, captured in the same
+task the canvas renders (`main.mjs` `captureView`), so a still style still shows
+every client its own view of the scene going by. A client that cannot capture
+one dips to black instead. From Limbo, Limbo is already the cover.
 
-Converting a scene into Canvas mode keeps its own background and size until the
-first cut. Switching a scene's mode lays it out once for the new mode
-(`writeFrameLayout` puts the 16:9 frame back). The surround colour is read from
-the picture on the GM's client; a cross-origin image without CORS cannot be read
-and falls back to black.
+The protocol (`store.mjs`, `main.mjs`):
 
-## Shots
+1. The GM writes `th.state` once: the Shot on air, a cue stamped
+   `at = serverTime + TIMING.cueLead`, and Stage's light in the same update with
+   the relight timing in the update options. `cue.draws` says whether the
+   picture changes.
+2. Every client plays the out-half from `at` (a client more than
+   `TIMING.lateGrace` late settles instead).
+3. At the cover time the GM lays the scene out, then writes
+   `th.state.drawn = seq`. A picture that cannot be loaded is still marked drawn,
+   so no client waits for it.
+4. Each client reveals only once the cue is drawn, its own canvas is ready and
+   not loading, and its cover has landed; a safety timer reveals anyway after
+   two load timeouts. The view is put on the Shot about its focus point first
+   (`coverView`), then the in-half plays.
 
-| Field       | Meaning |
-|-------------|---------|
-| `src`       | image or video (video plays muted and looping) |
-| `eyebrow`   | act / chapter / time line above the title |
-| `title`, `subtitle` | the card |
-| `notes`     | GM only; never drawn for a player |
-| `style`, `face`, `hold` | per-shot overrides of the scene default (`null` = default) |
-| `focus`     | the point of the image kept in frame when it is cropped to cover |
-| `shake`     | camera shake strength 0–1 (`null` = the GM's default) |
-| `treatment` | the backdrop's own look: exposure, saturation, tint, vignette, blur, letterbox |
-| `grade`     | the Stage light this shot relights to (`null` leaves Stage alone) |
-| `folder`    | the folder it is filed in (`null` = unfiled) |
+The relight is pinned to the clock, not to any client's redraw, and lands
+behind the cover (`outHalf().relight`). Nothing rests over the scene after a
+half: no letterbox, no black. The corner tag (the Shot's title, top left) is
+the one thing that stays, when the Reel turns it on.
 
-The treatment is the picture's grade and the Stage light is the characters'.
-They are separate on purpose: the backdrop needs a few broad dials that make a
-still read as a film frame, the portraits need Stage's full stack so they sit in
-it, and running Stage's pipeline over a full-screen plate would cost a great deal
-for nothing visible. A neutral treatment is an exact no-op.
+## Holds and Limbo
 
-## Folders and search
+**Hold** rests the screen in Limbo: the out-half of the Shot on air plays (or
+the Prepared Hold's own style), then Limbo is revealed. Limbo is a living dark:
+smoke banks drifting in the departed Shot's hue (`layout.mjs` `limboHue`),
+grain, a vignette, and optionally a **line** set centred in the Reel's typeface
+in its quieter companion voice, easing in once Limbo is uncovered. It sits under
+Foundry's UI, so the table can still chat, and under Stage's cast.
 
-A scene's shots can be filed in **folders** (acts, locations, flashbacks).
-Folder order is play order: every folder's shots in turn, then the unfiled ones,
-so Next and Previous walk exactly what the GM sees grouped. `orderShots` in
-`model.mjs` is the one statement of that order; the store reads shots through
-it and writes them back already ordered, so a folder move, a refile and a
-deletion are each one update. A shot filed in a folder that no longer exists
-reads as unfiled, and deleting a folder keeps its shots.
+- An **ad-hoc Hold** (the Hold button, or the Hold key on a Shot) holds on the
+  spot with no line. The GM can type a line live; it is committed on Enter and
+  crossfades in.
+- A **Prepared Hold** is an entry of the Reel with its own line, style and
+  optionally its own Stage light. Playing it holds with its style; going from one
+  Hold to another keeps Limbo and crossfades the line.
+- **Return** goes back to the Shot that was on air before the Hold. Leaving
+  Limbo plays only the in-half: Limbo is the cover.
 
-In the **editor** the shot list is grouped under folder headers. A header
-collapses on click, opens rename/recolour on double-click, reorders by dragging
-and files any shot or image dropped on it. **New folder** sits beside the count,
-and **Import folder** files the imported shots in a new folder named after the
-directory. The shot form's Folder picker writes at once rather than joining the
-draft, so a draft saved later cannot file the shot back.
-
-In the **filmstrip** a row of chips filters the reel to one folder (or Unfiled);
-in the full reel each folder opens with a slate in its colour. Dropping a frame
-on a chip or a slate refiles it. The **search** box in both narrows by title,
-eyebrow, subtitle, notes, file name and folder (every word must match, accents
-ignored). Enter cues up the first match, Shift+Enter puts it on air, Esc clears.
-Filters and search are a view only and are never written to the scene.
-
-The suite's quick palette (Ctrl+K, GM only) searches the viewed Theatre scene's
-shots the same way (`quick.mjs`). Enter puts a shot on air, Shift+Enter cues it
-up in the filmstrip, Ctrl+Enter opens it in the editor; an empty query lists the
-shot on air and the ones after it.
-
-## Cues
-
-Everything the GM fires is a **cue**: a new shot, the current title again, a text
-card, black, or clear. A cue is one scene update to `th.state`:
-
-```js
-{ shotId, cue: { seq, at, kind, shotId, style, text } }
-```
-
-`at` is the **server** time the cue starts, stamped `TIMING.cueLead` ahead so
-every client begins together. A client converts it to its own clock and starts
-at that moment or when the image has loaded, whichever is later. A client that
-receives a cue more than `TIMING.lateGrace` after its start — or loads the scene
-with a cue already played — settles on the end state with no animation. Every
-client preloads every shot of the scene it is looking at.
-
-The GM chooses the next shot privately in the filmstrip (a GM-only preview with
-the title and notes), then presses Go. The filmstrip reads like a vision mixer:
-the program (on air) is marked red, the preview (cued up) green.
-
-## The timeline
-
-`timeline.mjs` is the only statement of when anything in a transition happens,
-and three renderers read it: the PIXI shot layer (the image), the DOM overlay
-(black, bars, title, card) and Stage (the relight). A beat moved there moves
-everywhere; a beat restated anywhere else drifts. Times are ms at motion scale 1
-and are scaled with `motionScale()`.
-
-| Style       | Image | Title |
-|-------------|-------|-------|
-| `centre` (default) | dip to black, swap behind it | centred; tracking collapses, rules draw out |
-| `chapter`   | push-in dissolve | lower left; band wipe, paper underline |
-| `credits`   | letterbox bars close, swap, reopen | credit line in the lower bar, letter by letter |
-| `wipe`      | soft diagonal wipe | upper right; words rise |
-| `cut`       | 120 ms crossfade | centred |
-| `interlude` | unchanged | a text card over black |
-
-The title holds for `hold` ms (4 s by default) after it has arrived, then leaves.
-Players cannot skip it; the GM can cut early. An optional corner tag keeps the
-location on screen after the title has gone.
-
-## Layers
-
-- **The picture** is a container in `canvas.primary` at `TILES − 1` with the
-  background's elevation — above the scene background, beneath tiles and tokens,
-  exactly where hexcrawl draws its map. In Frame mode `scene.background` is never
-  touched while Theatre is on: changing it redraws the whole canvas, which is a
-  flash and a stall, not a transition. Canvas mode writes it on purpose, and only
-  behind full black (see Modes).
-- **The overlay** — title, black, letterbox bars, text card, corner tag — is DOM,
-  above Stage's character overlay, so the black dip hides the portraits while
-  they relight. At rest it sits below Foundry's UI, so the corner tag and a
-  resting letterbox never cover a control. While a cue plays it is **live**
-  (`.glth-overlay--live`) and rises over the UI columns, the chat sidebar and
-  ordinary windows, so the transition fills the whole screen; it drops back when
-  the cue's last beat ends. It never takes the pointer. It is DOM because the
-  title needs real typography.
+The scene's background never changes during a Hold, so Return to the same Shot
+does not redraw.
 
 ## Stage
 
-When the stage feature is enabled, a shot added to the scene takes a Stage
-light whose picture is its own image (Stage reads the room from it live), and
-the GM can capture the current light into a shot. On a cut, the GM's single scene update writes `th.state`
-**and** the Stage grade, with update options carrying the tween timing
-(`TWEEN_OPTION`), so every client relights the portraits at the timeline's
-`relight` beat — behind the black, or at a wipe's midpoint. See
-`docs/STAGE.md` for the API. While the stage is up it owns the frame: it draws
-the shot's picture itself, softened, behind the cast. Theatre runs without Stage; Stage runs
-without Theatre.
+Theatre reaches Stage only through its feature api (`stage-bridge.mjs`), and
+only while Stage is enabled. On a Shot the light carries the Shot's picture and
+focus point, so Stage draws what the table was looking at behind the cast. In
+Limbo the light carries `limbo: "#rrggbb"` and no picture: Stage draws no
+backdrop, so Limbo shows through behind the cast, lit by Stage's built-in Limbo
+room (one rim lamp in Limbo's hue, `LIMBO_DIALS`); a Prepared Hold may carry its
+own dials. The cast stays on stage through a Hold. While the stage is up it owns
+the screen; Theatre's overlay (titles, black, bars) sits above it, Theatre's
+cover (the still and Limbo) below it. See docs/STAGE.md.
 
-A shot stores only the light's **dials**. What Stage draws comes from the shot
-at the moment of the cut (`shotLight` in `stage-bridge.mjs`): its `src`, its
-`focus` and its treatment (exposure, saturation, tint, blur), so the cast walks
-on in front of the picture exactly as it was framed and graded, and is lit by
-that graded room. A shot with no grade keeps the scene's dials and only changes
-the picture. Canvas mode carries the crop and no grade, because Foundry draws the
-picture as it is. Editing the shot on screen (its image, crop, treatment or
-grade) and switching mode relight Stage in the same write. A stale `src` in an
-old stored grade is ignored.
+## The stream
 
-Those are the only writes, so a shot that went up before Stage was switched on
-leaves Stage with no picture: in Frame mode the scene's own background is black,
-so Stage has nothing to blur, no room to light the cast from and no lamps to rim
-them. When a Theatre scene attaches, the active GM therefore checks the light
-against the shot on screen (`syncStageLight`, `showsPicture`) and rewrites it,
-dials kept, if it names a different picture.
+The stream login holds the **Shot framing**: the on-air Shot filling the screen
+about its focus point (`coverView`), and an auto-reframe (a token moving, a
+turn) puts it back there instead of chasing tokens. A director who takes the
+camera (an explicit reframe) releases the hold until the next cue; every Cut or
+Hold frames the Shot again. Players and the GM keep a free camera; a Cut frames
+their view once, after the redraw. Stream never imports Theatre: the guard in
+`stream/camera/controller.js` reads the registry and the scene flags.
 
-The relight is pinned to the cue's clock, not to each client's image-ready
-start. A client that is still loading the image when the cue begins waits for it
-(up to `LOAD_TIMEOUT`) before playing the picture and the title, but its
-portraits relight on schedule — before its own black. Preloading every shot of
-the scene is what keeps that rare.
+## The Theatre window
 
-Create and Convert write a starting Stage light (the first shot's, else the
-scene's current one), because a Theatre scene's own background is black and a
-light with no picture of its own would read the room from it.
+One window (`apps/window.mjs`, its pure view `apps/window-view.mjs`), floating,
+draggable and remembered per client.
 
-## Camera
+- **Start**: on a scene without Theatre, the one button that starts it.
+- **The Deck**, while Theatre runs: the Reel as a list grouped by folder, the
+  entry on air marked, and the transport. Click an entry to cue it; **Go**, Enter
+  or a double-click airs it. A one-off transition beside Go overrides the
+  entry's style for that Cut only. **Hold** / **Return**, the live line field
+  while in Limbo, and search over titles, lines, notes, file names and folders.
+  The Deck collapses to one line (on air, cued, Go).
+- **Edit**: the Reel and one entry's form (picture, titles, line, style, face,
+  hold, focus point, Stage light, notes), folders, drag to reorder, and the
+  Reel's defaults. Save writes the entry through the store.
 
-Players are locked to the frame and cannot pan or zoom it. The GM gets the same
-framing with a free-pan toggle for placing tokens.
+Without the window: **PageDown** / **PageUp** play the next or previous entry
+directly; the Hold, Return, title-again and window keys are unbound by default.
+A play key does nothing outside a running Theatre, so PageDown keeps its usual
+meaning elsewhere. **Ctrl+K** finds any entry: Go airs it, Cue lines it up in
+the Deck, Edit opens it in the window.
 
-How the 16:9 frame meets a display that is not 16:9 is the **framing**:
+## Older worlds
 
-- **Fill** (the default): the frame covers the screen; whatever overhangs is cropped.
-- **Fit**: the whole frame is shown, inset by a **padding** (per cent of the
-  screen's shorter side, 0–`PADDING_MAX`, which is 30). The space around it is the
-  **backdrop** — the same picture cover-fitted to the whole view, blurred and
-  darkened (`BACKDROP.gain`). It follows the frame's mix and wipe line exactly, so
-  a transition sweeps the surround with the picture.
+A scene saved by the build before ADR 0028 is moved once, by the active GM, when
+its canvas attaches (`scene-setup.mjs` `migrateScene`): interlude Shots become
+Prepared Holds with their title as the line; the treatment, shake and resting
+letterbox are dropped; Frame mode goes (a Frame scene is laid out the new way at
+its next Cut); a stored Black becomes Limbo left from the Shot it hid. The
+normalisers read every old shape the same way before the move lands, so nothing
+plays wrong in between.
 
-The backdrop's blur is **baked**, once per picture, by `render/backdrop-blur.mjs`:
-a dual-Kawase pyramid (each pass halves or doubles the size with five or eight
-bilinear taps) drawn with Foundry's own renderer into a small render texture,
-which the backdrop shader reads with one tap plus an interleaved-gradient dither
-(a soft dark surround bands in 8 bits without it). A live video re-bakes at
-`BAKE.videoMs`. The GM sets the strength (`th.backdropBlur`, world, per cent,
-50 by default = a radius of `BACKDROP.blurMax × 0.5` of the image width; 0 shows
-it sharp). It replaced a 13-tap disc read every frame at a deep mip, which drew
-the taps as ghost copies of every highlight and the mip as square steps; the
-check refuses a tap loop in the backdrop shader.
-
-The GM sets the default framing and padding for everyone (`th.defaultFraming`,
-`th.defaultPadding`, world). Each viewer's own `th.framing` (client) starts at
-"Use the GM's default", which takes **both** of the GM's values; choosing Fill or
-Fit overrides them, with the viewer's own `th.padding`. `frameView()` in
-`camera.mjs` is the one statement of the maths.
-
-The backdrop is a second mesh on `canvas.stage` beneath `canvas.root`, not in
-the shot layer: Foundry masks `canvas.primary` to the scene rect (padding is 0
-on a Theatre scene), which is exactly where the backdrop is not. It draws only
-while the view reaches past the frame — Fit, or a GM zoomed out — and is the
-last entry of `SHED_ORDER` (shed, it bakes nothing and reads one deep-mip tap).
-The stream broadcast is a player client, so it is locked the same way, and the
-stream's auto-camera stands down while the viewed scene is a Theatre scene.
-
-## Camera shake
-
-Between cues the picture sways like a handheld camera: slow, small and never
-repeating (three sines per axis at unrelated frequencies, `SHAKE` in
-`render/shot-renderer.mjs`). It moves the picture inside the frame only; the
-frame itself and the blurred backdrop around a fitted one stay put. The picture
-is scaled about the frame centre just enough that the sway never shows an edge,
-whatever the image's width and height.
-
-The GM sets the default strength for every shot (`th.defaultShake`, world, per
-cent, 30 by default; 0 holds the picture still) and a shot can set its own in the
-editor. The strength eases toward its target over `TIMING.shakeEase`, and the
-sway's speed rides on the eased strength, so a scene always starts slow and
-subtle. Its clock is integrated each frame, so a change of strength never jumps
-the picture. Paused ambient motion or a shed shake holds it still where it is.
-
-## Type
-
-Five bundled faces, all OFL and declared once in `styles/gl-fonts.css`: Google
-Sans Flex (the default), Archivo, Cinzel, Cormorant Garamond and Oxanium. Each
-title face carries its own paired secondary for the eyebrow and subtitle
-(`FACES` in `constants.mjs`). The GM sets the default face (`th.defaultFace`,
-world) that every scene follows unless it picks its own, and each shot can
-override that again. Scene configs before v2 stored the old default face on every
-scene; one still on it reads as following the GM's default (`CONFIG_VERSION` in
-`model.mjs`). A browser only fetches a face something actually uses.
-
-## Performance
-
-The camera shake is the first entry of `SHED_ORDER` on the shared frame budget
-and the backdrop the last, and the layer claims motion while it shakes, a
-transition runs or a video plays, so an idle-rate drop does not stutter it.
-
-## Checks
+## Checks and previews
 
 ```bash
 node tools/theatre-check.mjs
+node tools/theatre-preview.mjs && node tools/preview-server.mjs   # /.preview/theatre.html
+node tools/theatre-apps-preview.mjs                                # /.preview/theatre-apps.html
 ```
 
-```bash
-node tools/theatre-preview.mjs --out=.preview/theatre.html && node tools/preview-server.mjs
-```
-
-Serve the preview — a `file://` page does not run its module script.
-
-The filmstrip and the shot editor have no templates. `apps/filmstrip-view.mjs`
-and `apps/editor-view.mjs` build each panel's model and markup as a string; the
-apps set it and bind events. `node tools/theatre-apps-preview.mjs` writes
-`.preview/theatre-apps.html` (`app=filmstrip|editor|chat`, `tab=scene`, `dirty=1`,
-`collapsed=1`, `black=1`, `empty=1`), which draws the shipped markup over
-`styles/theatre-apps.css`. `app=chat` draws the line a cut posts
-(`cutLineMarkup` in `model.mjs`) in a 14px chat log. The skin is shared with
-Stage's Director (docs/adr/0008-stage-theatre-console.md), and `theatre-check`
-holds the two ramps equal.
-
-The overlay and the chat line are Ink and Signal too (`styles/theatre.css`,
-`--glth-*` aliases on `.glth-overlay` and `.glth-chat-cut`). The overlay has no
-hue: paper type and rules over film black.
+The player preview drives the shipped overlay and cover over a stand-in board
+(`scene=cut|hold|return|limbo|rest`, `style`, `t`, `face`, `tag=1`, `stage=1`,
+`ui=1`, `line=`). Neither proves Foundry's redraw, the still capture or the
+camera: those need a live session.

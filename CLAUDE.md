@@ -1899,71 +1899,56 @@ unrelated package in the real data folder from stopping the server. See
 `docs/HEXCRAWL.md`.
 
 **When touching Theatre** (`features/theatre/`, `styles/theatre*.css`,
-`templates/theatre/`), re-run its check. Everything it covers fails silently:
+`lang/theatre*.en.json`, Stage's `limbo` light, the stream's Shot framing),
+re-run its check, plus `stage-check` if the light moved. Everything it covers
+fails silently:
 
 ```bash
 node tools/theatre-check.mjs
 ```
 
-Zero problems required. The load-bearing ones:
+Zero problems required. A Cut makes a Shot's picture the scene's own
+background (docs/adr/0028-theatre-cuts-the-scene-background.md); a Hold rests
+the screen in Limbo. The load-bearing ones:
 
-**`timeline.mjs` is the only statement of when anything happens.** Three
-renderers play one cue — the PIXI shot layer (the picture), the DOM overlay
-(black, bars, title, card) and Stage (the portraits' relight) — and they agree
-only because all three read it. The check proves the relight sits wholly behind
-full black (centre, interlude) or closed bars (credits), and inside the image
-transition (chapter, wipe): a relight beat that slips out from behind its cover
-relights the cast in full view of the table while every number looks fine. It
-caught exactly that on the way in — the black lifted 100 ms after it landed and
-the relight ran 200.
+**A Cut is two halves around a cover, and the reveal waits for the GM.**
+`timeline.mjs` is the only statement of when anything happens: `outHalf` covers
+the screen (black, closed bars, or a freeze-frame still of each client's own
+canvas), the GM lays the scene out at the cover and writes `th.state.drawn =
+seq`, and each client reveals only once the cue is drawn, its canvas is ready
+and not loading, and its cover has landed. A reveal that skips any of the three
+shows Foundry redrawing the canvas; a relight outside the cover relights the
+cast in view. The still is captured in the same task the canvas renders, or it
+is blank.
 
-**A cut is ONE scene update.** `th.state` and, when Stage is on and the shot has
-a grade, Stage's grade fragment (`gradeUpdateData`) travel together, with the
-relight timing in the update **options** (`TWEEN_OPTION`), which Foundry hands
-every client's `updateScene` hook. Every map is a forced replacement; apps write
-only through `TheatreStore`, never `scene.update`. Cues carry **server** time
-(`game.time.serverTime + TIMING.cueLead`) — `Date.now()` differs per client.
+**A cue is ONE scene update.** `th.state` and Stage's light travel together,
+with the relight timing in the update **options** (`TWEEN_OPTION`); every map is
+a forced replacement; only `store.mjs` and `scene-setup.mjs` write the scene.
+Cues carry **server** time (`game.time.serverTime + TIMING.cueLead`). Start and
+Stop keep and give back the scene's background, size, padding, grid and token
+vision (`th.restore`).
 
-**In Frame mode `scene.background` is never touched while Theatre is on.**
-Changing it redraws the whole canvas: a flash and a stall, not a transition.
-Canvas mode writes it on purpose and only behind full black: the GM lays the
-scene out at the dip's full black, then marks the cue `th.state.drawn`, and each
-client reveals only once the cue is drawn and its own canvas has finished
-redrawing. The redraw tears the canvas down, so the overlay is kept mounted (and
-snapped to black) across it; an attach that settled instead would lift the black
-over a half-drawn canvas. The backdrop's blur is baked once per picture
-(`render/backdrop-blur.mjs`) and read with one dithered tap; a tap ring there
-draws ghost copies of every highlight, and the check refuses one. The picture is a
-container in `canvas.primary` at `TILES − 1` (hexcrawl's slot); the overlay is
-DOM at `--gl-z-base + 1`, above Stage's overlay so the dip hides the portraits,
-and rises over Foundry's UI only while a cue plays (`.glth-overlay--live`). The
-camera shake moves the picture inside the frame, never the fitted backdrop, and
-is first in `SHED_ORDER`.
-Create/Convert write a starting Stage grade, or Stage seeds the scene from its
-background — which is black.
+**Limbo is Stage's too.** The cover layer (`overlay/cover.mjs`, the still and
+Limbo) sits under Stage's canvas; the title overlay sits over it and rises over
+Foundry's UI only while a cue plays. In Limbo the light carries `limbo` and no
+picture, so Stage draws no backdrop and Limbo shows through behind the cast;
+a light that still carries `src` there draws the departed picture behind a cast
+standing in the dark.
 
-**Folder order is play order.** `th.shots` is stored already ordered by
-`orderShots` (folders in order, then unfiled) and `store.shots` reads through it,
-so every index the store and the apps speak is a play index and Next walks what
-the GM sees grouped. A shot's folder is never part of the editor's draft: filing
-writes at once, or a draft saved later files the shot back.
+**The stream holds the Shot framing; nobody else is locked.** The stream
+camera reads Theatre's flags (never imports it) and holds the on-air Shot about
+its focus point until a director takes the camera, and every cue frames it
+again. Players keep a free camera.
 
-**The overlay anchors every animation to `performance.now()`, not
-`document.timeline`.** A background tab's `document.timeline.currentTime` is
-stale, so `startTime` puts an alt-tabbed player's cue ahead of everyone else's;
-a `visibilitychange` re-anchors. The renderer and overlay are pure (the check
-imports both under Node), the backdrop is last in `SHED_ORDER`, every face's
-family is declared in `gl-fonts.css`, and every dynamic family (`GLTH.style/
-face/cue.*`) resolves. To see it: `node tools/theatre-preview.mjs && node
-tools/preview-server.mjs`, then `/.preview/theatre.html` (URL params `style`,
-`face`, `seek` for headless frames). See `docs/THEATRE.md`.
-
-The filmstrip and the shot editor are pure views too (`apps/filmstrip-view.mjs`,
-`apps/editor-view.mjs`; no templates), drawn by `node
-tools/theatre-apps-preview.mjs` at `/.preview/theatre-apps.html`. The check pins
-every `data-action` to a handler, every form name to `patchFromForm`, and the
-`--glth-*` ramp equal to Stage's `--glstage-*` one. The focus picker binds once
-per render; a new source swaps only its media.
+The model, timeline, layout, overlay and cover are pure (the check imports them
+under Node), every dynamic family (`GLTH.style/face/cue/kind.*`) resolves, and
+an older world is moved once by the active GM (`migrateScene`). To see the
+player side: `node tools/theatre-preview.mjs && node tools/preview-server.mjs`,
+then `/.preview/theatre.html` (`scene=cut|hold|return|limbo|rest`, `style`, `t`
+for headless stills). The Theatre window is a pure view too
+(`apps/window-view.mjs`), drawn by `node tools/theatre-apps-preview.mjs` at
+`/.preview/theatre-apps.html`; every `data-action` needs a handler in
+`apps/window.mjs`. See `docs/THEATRE.md`.
 
 **When touching Roleplay Chat** (`features/roleplay-chat/`, `core/rp-mode.mjs`,
 `stream-cards/text/read-text.js`, `styles/roleplay-chat.css`), re-run its check,

@@ -394,6 +394,8 @@ export class StageOverlay {
   /* ── the scene: picture and light ────────────────────────────────── */
 
   _sceneSrc(scene, light) {
+    // Theatre's Limbo: no picture at all, so its living dark shows through behind the cast.
+    if (light.limbo) return null;
     return light.src || sceneBackground(scene);
   }
 

@@ -88,3 +88,26 @@ export const cssZoom = (el) => {
   const w = el?.offsetWidth, r = w ? el.getBoundingClientRect?.() : null;
   return r?.width && w ? r.width / w : 1;
 };
+
+/**
+ * The view that makes a rectangle cover a viewport: the world point to centre
+ * and the scale, with `focus` (0..1 across the rectangle) as near the middle of
+ * the screen as the crop allows and no edge of the rectangle ever showing.
+ * Theatre frames a Shot with it after a cut; the stream's Shot framing holds it.
+ * @param {{x:number,y:number,width:number,height:number}} rect  world units
+ * @param {{width:number,height:number}} viewport               screen px
+ * @param {{x?:number,y?:number}} [focus]
+ * @returns {{x:number,y:number,scale:number}|null}
+ */
+export function coverView(rect, viewport, focus = {}) {
+  const rw = Number(rect?.width), rh = Number(rect?.height);
+  const vw = Number(viewport?.width), vh = Number(viewport?.height);
+  if (!(rw > 0 && rh > 0 && vw > 0 && vh > 0)) return null;
+  const scale = Math.max(vw / rw, vh / rh);
+  const halfW = vw / scale / 2, halfH = vh / scale / 2;
+  const fx = clamp01(focus?.x ?? 0.5), fy = clamp01(focus?.y ?? 0.5);
+  const x0 = Number(rect.x) || 0, y0 = Number(rect.y) || 0;
+  const x = clamp(x0 + fx * rw, x0 + halfW, x0 + rw - halfW);
+  const y = clamp(y0 + fy * rh, y0 + halfH, y0 + rh - halfH);
+  return { x, y, scale };
+}

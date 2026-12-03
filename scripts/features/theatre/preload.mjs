@@ -1,24 +1,19 @@
 /**
  * Theatre — background preloading and the readiness gate.
  *
- * Every client preloads every shot of the viewed Theatre scene, so a cut almost
- * never waits on the network. When one does, the cue starts at
- * max(cue time, image ready) on that client: `whenReady` resolves when the
- * renderer's own loader (`host.load`, the cache the shot layer draws from) has
- * the texture, or after LOAD_TIMEOUT so a broken path can never hold a cue
- * forever. Before the layer is attached it falls back to Foundry's loader.
+ * Every client preloads every Shot of the viewed Reel into Foundry's own
+ * texture cache, so the canvas redraw a Cut causes finds its picture already
+ * there and the cover is up as short a time as possible. A reveal waits for
+ * its picture at most LOAD_TIMEOUT, so a broken path never holds a cut.
  */
 
 import { warn } from "../../core/const.mjs";
 import { LOAD_TIMEOUT } from "./constants.mjs";
-import { host } from "./host.mjs";
 
 /** src → Promise<boolean> (true = loaded). */
 const _ready = new Map();
 
-const loader = () => (host.attached
-  ? (src) => host.load(src)
-  : globalThis.foundry?.canvas?.loadTexture ?? globalThis.loadTexture ?? null);
+const loader = () => globalThis.foundry?.canvas?.loadTexture ?? globalThis.loadTexture ?? null;
 
 function load(src) {
   if (!src) return Promise.resolve(false);
@@ -36,10 +31,7 @@ function load(src) {
 
 /** Warm every src in the background (fire and forget). */
 export function preloadAll(srcs) {
-  const list = [...new Set((srcs ?? []).filter(Boolean))];
-  if (!list.length) return;
-  try { host.preload(list); } catch (e) { warn("theatre | host preload failed", e); }
-  for (const src of list) load(src);
+  for (const src of new Set((srcs ?? []).filter(Boolean))) load(src);
 }
 
 /** Resolves (never rejects) once `src` is ready or LOAD_TIMEOUT has passed. */
