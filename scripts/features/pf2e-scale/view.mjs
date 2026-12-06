@@ -69,10 +69,6 @@ export function TIP(j, { t, stat, name = "", formula = "", extra = "", flatten =
   if (below) rows.push(tableRow(t("GLSC.tip.lv", { n: j.level - 1 }), below.m, -1));
   rows.push(tableRow(t("GLSC.tip.lv", { n: j.level }), j.m, j.band, "now"));
   if (j.dice) rows.push(`<tr class="dice"><td></td>${j.dice.map((d) => `<td>${esc(d ?? "")}</td>`).join("")}</tr>`);
-  if (j.reading !== "vanilla") {
-    const book = marksFor(kind, j.level, "vanilla");
-    if (book) rows.push(tableRow(t("GLSC.tip.book"), book.m, -1, "book"));
-  }
   if (above) rows.push(tableRow(t("GLSC.tip.lv", { n: j.level + 1 }), above.m, -1));
   const dagger = j.derived.some(Boolean);
   const heads = BANDS.map((b, i) => `<th${i === j.band ? ' class="hit"' : ""}>${esc(t(`GLSC.bandShort.${b}`))}${j.derived[i] ? "†" : ""}</th>`).join("");
@@ -99,7 +95,6 @@ export function roleText(model, t) {
 /** "Read as Vanilla · Level 7", "Elite: read as level 8", "read as level 24". */
 export function readingText(model, t) {
   const reading = t(`GLSC.reading.${model.reading}`);
-  if (model.unfinished) return t("GLSC.read.unfinished");
   if (model.adjustment === "elite" || model.adjustment === "weak") return t(`GLSC.read.${model.adjustment}`, { reading, n: model.level });
   if (model.clamped) return t("GLSC.read.clamped", { reading, n: model.level });
   return t("GLSC.read.as", { reading, n: model.level });
@@ -156,7 +151,6 @@ const TELL = (key, x, t) => {
  */
 export function READ(model, t, { open = false, notes = true } = {}) {
   if (!model) return "";
-  if (model.unfinished) return `<section class="glsc glsc-read is-unfinished"><p>${esc(t("GLSC.read.unfinished"))}</p></section>`;
   const r = roleText(model, t);
   const n = model.warnings?.length ?? 0;
   const tells = model.tells ?? {};
@@ -217,7 +211,6 @@ export function recallLine(model, t) {
 
 export function DEX(model, t, { open = false, notes = true } = {}) {
   if (!model) return "";
-  if (model.unfinished) return `<section class="glsc glsc-plate is-unfinished"><p>${esc(t("GLSC.read.unfinished"))}</p></section>`;
   const r = roleText(model, t);
   const n = model.warnings?.length ?? 0;
   const say = recallLine(model, t);
@@ -236,7 +229,7 @@ export function DEX(model, t, { open = false, notes = true } = {}) {
  * rail view turns into rungs. No numbers it does not already show.
  */
 export function railScale(model, t) {
-  if (!model || model.unfinished) return null;
+  if (!model) return null;
   const pick = (j) => (j ? { n: j.n, tone: j.tone, ...(j.off ? { off: j.off } : {}), word: j.word } : null);
   // Keyed as the rail keys its rows (`strikeRows`): the Strike's index in
   // `actor.system.actions`, never the item id. A Strike with no action has no row.
@@ -255,7 +248,7 @@ export function railScale(model, t) {
 
 /** The target peek's model (drawn by the rail's PEEK). Text is markup the caller does not escape. */
 export function scalePeek(model, { t }) {
-  if (!model || model.unfinished) return null;
+  if (!model) return null;
   const r = roleText(model, t);
   const aim = model.tells?.aimAt?.key;
   const cell = (key, j) => (j ? `<div class="glsc-pc${aim === key ? " is-aim" : ""}" data-tone="${j.tone}"><small>${esc(t(`GLSC.stat.${key}`))}${aim === key ? ` <em>${esc(t("GLSC.peek.aim"))}</em>` : ""}</small><b>${esc(valueText(j))}</b>${RUNG(j, { size: "sm" })}</div>` : "");

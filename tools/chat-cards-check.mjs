@@ -936,7 +936,7 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   globalThis.game = { system: { id: "pf2e" }, user: { id: "u1", targets: new Set() }, combat: null, pf2e: { Check: {
     async roll(_check, ctx) {
       await new Promise((go) => gates.push(go));
-      // a later wrapper may move the DC (Level Ground's Outmatched) before PF2e stores it
+      // a later wrapper may move the DC (another feature's) before PF2e stores it
       if (ctx.bumpDc) ctx.dc.value += 4;
       // PF2e stores the context spread (pf2e.mjs `E = { ...t, ... }`), the actor as its id, the target as uuids
       const stored = { ...ctx, actor: ctx.actor?.id ?? null, identifier: ctx.identifier ?? null, dc: { value: ctx.dc?.value }, target: ctx.target ? { token: ctx.target.token?.document?.uuid } : null, isReroll: !!ctx.isReroll };
@@ -989,6 +989,156 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   eq([reOf("m.1"), reOf("m.2")], ["Actor.first", "Actor.second"], "overlapping rerolls each carry their own message's flags (by the mark PF2e copies)");
   Object.assign(globalThis, saved);
   for (const [k, v] of Object.entries(saved)) if (v === undefined) delete globalThis[k];
+}
+
+/* ── Flatfinder's competence band: a section of the card (ADR 0020) ──────────
+   The band says the total, so it is in the model exactly where the total is and nowhere else; it
+   is drawn at render time and never stored; it climbs only on a card that just landed; and on a
+   check with no DC (a competence check proper, and Treat Wounds under Flatfinder) it is the result. */
+{
+  const { COMPETENCE_CASES, competenceCases } = await import("./chat-cards-preview-env.mjs");
+  const { COMPETENCE_BANDS } = await import("../scripts/features/flatfinder/constants.js");
+  const FF = JSON.parse(read("lang/flatfinder.en.json"));
+  const COMP = { competence: { mode: "all" } };
+  const cases = competenceCases(GM.messages);
+  eq(cases.length, COMPETENCE_CASES.length, "every competence case is built from the captured skill check");
+  const raw = (id) => cases.find((c) => c.id === id)?.raw;
+  const bandOf = (id, viewer = VIEW.gm, env = COMP) => readCard(raw(id), { viewer, users, ...env }).competence;
+  const t = (k) => FF[k] ?? LANG_CC[k] ?? k;
+  const draw = (id, viewer = VIEW.gm, opts = {}) => renderCard(readCard(raw(id), { viewer, users, ...COMP }), { t, ...opts });
+
+  // off with the feature, or with its badge setting: no env, no band, for anyone
+  for (const m of [...GM.messages, ...cases]) for (const [who, viewer] of Object.entries(VIEW)) {
+    ok(readCard(m.raw, { viewer, users }).competence == null, `${m.id} as ${who}: no competence band without Flatfinder's env`);
+    ok(readCard(m.raw, { viewer, users, competence: { mode: "off" } }).competence == null, `${m.id} as ${who}: no competence band with the badge setting off`);
+  }
+  // privacy: the band is where the total is, for every message and every viewer
+  for (const m of [...GM.messages, ...PLAYER.messages, ...cases]) for (const [who, viewer] of Object.entries(VIEW)) {
+    const card = readCard(m.raw, { viewer, users, ...COMP });
+    const where = `${m.id} ${card.type ?? card.kind} as ${who}`;
+    const type = m.raw.flags?.pf2e?.context?.type;
+    if (card.privacy.sealed) ok(card.competence == null, `${where}: a sealed card carries no competence band`);
+    if (card.competence) {
+      ok(Number.isFinite(card.roll?.total), `${where}: a band is in the model only beside the total it says`);
+      ok(card.kind === "check" && (type === "skill-check" || type === "perception-check"), `${where}: only a skill or Perception check carries a band`);
+      eq(Object.keys(card.competence).sort(), ["index", "key", "label", "shifts"], `${where}: the band's model is the band alone`);
+      if (card.competence.shifts.some((x) => x !== "lore")) ok(card.roll.natural != null, `${where}: a natural's chip needs the die shown to this viewer`);
+    } else if (!card.privacy.sealed && card.kind === "check" && (type === "skill-check" || type === "perception-check")) {
+      ok(false, `${where}: a skill check whose total is shown carries its band`);
+    }
+  }
+  ok(readCard(byId(GM, "pJA0ZffIZ78B0zPg"), { viewer: VIEW.gm, users, competence: { mode: "skills" } }).competence == null, "Perception carries a band only in the badge's all mode");
+  ok(readCard(byId(GM, "pJA0ZffIZ78B0zPg"), { viewer: VIEW.gm, users, ...COMP }).competence?.key === "impressive", "the GM reads a blind Perception check's band (22: Impressive)");
+  ok(readCard(byId(GM, "fivjUpIuWbv2596R"), { viewer: VIEW.gm, users, ...COMP }).competence == null, "a Strike is not a competence check");
+  ok(readCard(byId(GM, "UhZAaM8JmoQyddzE"), { viewer: VIEW.gm, users, ...COMP }).competence == null, "initiative is not a competence check");
+  {
+    const TW = JSON.parse(read("tools/fixtures/chat-cards/pf2e-8.7.2-treat-wounds.json"));
+    ok(readCard(TW.heal, { viewer: VIEW.gm, users, ...COMP }).competence == null, "Treat Wounds' healing borrows the check's context and carries no band");
+    ok(readCard(TW.check, { viewer: VIEW.gm, users, ...COMP }).competence != null, "the Treat Wounds check itself carries its band");
+  }
+  // a blind roll stays sealed: no band in the model, none in the markup
+  for (const who of ["player", "playerNoResults", "stream"]) {
+    ok(bandOf("ffcompBlind000015", VIEW[who]) == null, `a blind skill check has no band for ${who}`);
+    ok(!/ff-csec|Impressive|flatfinder/.test(draw("ffcompBlind000015", VIEW[who])), `a blind skill check draws no band for ${who}`);
+  }
+  eq(bandOf("ffcompBlind000015")?.key, "impressive", "the GM reads a blind skill check's band");
+
+  // the bands, the shifts and the v2.2 names, through the reader
+  eq(["ffcompNoDcNeg0004", "ffcompNoDcGross05", "ffcompNoDcDecent6", "ffcompNoDcSolid07", "ffcompNoDcAmaz008", "ffcompNoDcExtra09"].map((id) => bandOf(id)?.key),
+    ["disastrous", "inept", "passable", "solid", "remarkable", "phenomenal"], "each total reads its band");
+  eq([bandOf("ffcompLore0000010").key, bandOf("ffcompLore0000010").shifts], ["solid", ["lore"]], "a Lore check (12) reads one band up, and says why");
+  eq([bandOf("ffcompNat20000011").key, bandOf("ffcompNat20000011").shifts], ["remarkable", ["nat20"]], "a natural 20 (24) reads one band up, and says why");
+  eq([bandOf("ffcompNat10000012").key, bandOf("ffcompNat10000012").shifts], ["inept", ["nat1"]], "a natural 1 (6) reads one band down, and says why");
+  eq(bandOf("ffcompDcCrit00003").shifts, ["lore", "nat20"], "a Lore check on a natural 20 carries both shifts, in the order they applied");
+  // a roll whose breakdown PF2e hides from this viewer: the band is the result all the same, its natural's chip is not said
+  {
+    const hidden = structuredClone(raw("ffcompNat20000011"));
+    const roll = JSON.parse(hidden.rolls[0]);
+    roll.options.showBreakdown = false;
+    hidden.rolls = [JSON.stringify(roll)];
+    const card = readCard(hidden, { viewer: VIEW.player, users, ...COMP });
+    eq([card.roll.natural, card.competence.key, card.competence.shifts], [null, "remarkable", []], "a hidden natural 20 moves the band and prints no chip for it");
+    ok(!/Nat 20|data-step="5"/.test(renderCard(card, { t })), "the card of a hidden natural 20 says the band and not the die");
+    eq(readCard(hidden, { viewer: VIEW.gm, users, ...COMP }).competence.shifts, ["nat20"], "the GM reads why");
+  }
+
+  // with no Degree to show the band is the result: on the stamp, the section the ladder alone
+  for (const id of ["ffcompNoDcSolid07", "ffcompTreat000013", "ffcompBattle00014"]) {
+    const card = readCard(raw(id), { viewer: VIEW.gm, users, ...COMP });
+    const html = renderCard(card, { t });
+    ok(card.degree == null && card.dc == null && card.competence != null, `${id}: a check with no DC has no Degree and has a band`);
+    ok(new RegExp(`glcc-stamp-w\">${t(card.competence.label)}<`).test(html), `${id}: with no Degree the stamp says the band`);
+    ok(/class="ff-root ff-csec [^"]*is-lead/.test(html) && !/ff-label/.test(html), `${id}: the section is the ladder alone (the stamp has said the band)`);
+    ok(/glcc-tone-none/.test(html) && !/glcc-sec--line/.test(html), `${id}: the band's stamp stands on steel, never in a Degree's colour`);
+    ok(!/undefined|NaN|\[object/.test(html), `${id}: the card prints no undefined`);
+  }
+  // beside a Degree the stamp is the Degree's, and the band is named in its own section
+  for (const id of ["ffcompDc000000001", "ffcompDcFail00002", "ffcompDcCrit00003"]) {
+    const card = readCard(raw(id), { viewer: VIEW.gm, users, ...COMP });
+    const html = renderCard(card, { t });
+    ok(card.degree != null && card.competence != null, `${id}: a check against a DC has its Degree and its band`);
+    ok(html.includes(`glcc-stamp-w">${t(`GLCC.degree.${card.degree.key}`)}<`), `${id}: the stamp says the Degree`);
+    ok(new RegExp(`class=\"ff-label\">${t(card.competence.label)}<`).test(html) && !/is-lead/.test(html), `${id}: the band is named in its section, under the Degree`);
+    ok(html.indexOf("glcc-res") < html.indexOf("ff-csec"), `${id}: the section sits under the stamp`);
+  }
+  // a player PF2e shows no results to reads no Degree: the band is what the card says
+  {
+    const card = readCard(raw("ffcompDc000000001"), { viewer: VIEW.playerNoResults, users, ...COMP });
+    const html = renderCard(card, { t });
+    ok(card.degree == null && /glcc-stamp-w">Amazing</.test(html) && /is-lead/.test(html) && !/Success/.test(html), "without \"show results\" the band stands where the Degree would, and no Degree is said");
+  }
+  // the ladder: eight steps, lit to the band
+  for (const [i, band] of COMPETENCE_BANDS.entries()) {
+    const total = Number.isFinite(band.min) ? band.min : -3;
+    const one = competenceCases(GM.messages, [{ id: `ffcompLadder${i}`, name: "Arcana", slug: "arcana", d20: 10, mod: total - 10 }])[0].raw;
+    const html = renderCard(readCard(one, { viewer: VIEW.gm, users, ...COMP }), { t });
+    const ladder = /class="ff-ladder"[^>]*>((?:<i[^>]*><\/i>)+)</.exec(html)?.[1] ?? "";
+    eq([(ladder.match(/<i/g) ?? []).length, (ladder.match(/is-on/g) ?? []).length, (ladder.match(/is-at/g) ?? []).length], [8, i, 1], `${band.key}: the ladder is eight steps, ${i} lit under the band's own`);
+    ok(html.includes(`flatfinder-tier-${band.key}`) && html.includes(FF[band.label]), `${band.key}: the section carries the band's tone and its name`);
+  }
+
+  // never stored: reading and drawing leave the message as PF2e stored it, and nothing writes the markup back
+  {
+    const before = JSON.stringify(raw("ffcompDcCrit00003"));
+    draw("ffcompDcCrit00003");
+    eq(JSON.stringify(raw("ffcompDcCrit00003")), before, "reading and drawing a band changes nothing in the stored message");
+    for (const m of cases) ok(!/ff-csec|flatfinder-competence|Competence/.test(JSON.stringify(m.raw)), `${m.id}: the stored message holds no band`);
+    const host = read("scripts/features/chat-cards/host.mjs");
+    ok(!/competence/i.test(host.replace(/competence: competenceEnv\(\)|competenceEnv/g, "")), "the host only looks the badge setting up: who sees a band is read.mjs's decision");
+    ok(/competence: competenceEnv\(\)/.test(host), "the host hands the reader Flatfinder's badge setting");
+    const envSrc = read("scripts/features/chat-cards/env.mjs");
+    ok(/Suite\.enabled\("flatfinder"\)/.test(envSrc) && /ff\.competenceBadge/.test(envSrc), "the env carries a mode only while Flatfinder is on, from its own setting");
+    ok(!/content/.test(read("scripts/features/flatfinder/competence-model.mjs").replace(/\/\*[\s\S]*?\*\//g, "")), "the competence model reads rolls and flags, never a message's content");
+  }
+
+  // the fresh-card rule: the climb is the card's landing beat, and nothing else animates the section
+  {
+    const ffCss = read("styles/flatfinder.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    const rules = [...ffCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((x) => [x[1].trim(), x[2]])// the band's tone is one rule for the badge and the section; everything else about the section is its own
+      .filter(([sel]) => /\.ff-csec/.test(sel.replace(/:is\(\.ff-comp, \.ff-csec\)\.flatfinder-tier-[a-z]+/g, "")));
+    ok(rules.length > 8, "flatfinder.css states the section form");
+    for (const [sel, body] of rules) {
+      ok(/\.glcc-card/.test(sel), `${sel}: the section form lives under the Chat Card root (ADR 0020)`);
+      if (/animation|transition/.test(body)) ok(/\.glcc-card\.glcc-landed/.test(sel), `${sel}: the section moves only on a card that just landed`);
+    }
+    ok(rules.some(([sel, body]) => /\.glcc-card\.glcc-landed .*\.ff-ladder/.test(sel) && /animation:/.test(body)), "a landing card climbs its ladder");
+    ok(rules.some(([sel, body]) => /\.glcc-card\.glcc-pending \.ff-csec/.test(sel) && /visibility:\s*hidden/.test(body)), "the band waits for the dice with the stamp: it says the total");
+    ok(!/is-fresh/.test(draw("ffcompDcCrit00003")) && !/is-fresh/.test(read("scripts/features/chat-cards/render.mjs")), "the section takes no freshness of its own: a redrawn card or the log on load is never landed");
+    ok(/glcc-pending/.test(draw("ffcompDcCrit00003", VIEW.gm, { state: { pending: true } })), "a pending card with a band is pending");
+    const pendingCss = read("styles/chat-cards.css");
+    ok(/\.glcc-card\.glcc-pending :is\([^)]*\.glcc-stamp/.test(pendingCss), "the stamp, which says the band on a check with no Degree, is hidden while the dice roll");
+    ok(!/\.ff-|flatfinder/.test(pendingCss.replace(/\/\*[\s\S]*?\*\//g, "")), "Chat Cards writes no rule against Flatfinder's classes (ADR 0020)");
+  }
+
+  // the badge stands down where the card draws the band, and every string the section prints has a key
+  {
+    const badge = read("scripts/features/flatfinder/competence.js");
+    ok(/if \(chatCardsDraws\(\)\) return;/.test(badge) && badge.indexOf("if (chatCardsDraws()) return;") < badge.indexOf("const result = computeCompetence(message)"), "with Chat Cards drawing the log the badge is not drawn beside the section");
+    ok(/CHAT_CARDS_CSS\.bodyOn/.test(badge), "the badge reads Chat Cards' own body mark, set only once it draws the log");
+    for (const k of ["Competence.Caption", "Competence.Step", ...["Lore", "Nat20", "Nat1"].flatMap((x) => [`Competence.Shift.${x}`, `Competence.Adjust.${x}`])]) ok(`PF2E-FLATFINDER.${k}` in FF, `PF2E-FLATFINDER.${k} is in lang/flatfinder.en.json`);
+    for (const b of COMPETENCE_BANDS) ok(b.label in FF, `${b.label} is in lang/flatfinder.en.json`);
+    ok(!/PF2E-FLATFINDER\./.test(cases.map((c) => draw(c.id)).join("")), "every Flatfinder string the section prints resolves");
+  }
 }
 
 if (problems.length) {

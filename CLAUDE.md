@@ -27,6 +27,8 @@ scripts/
     suite-config-app.mjs    The "Control Center" — single grouped settings UI
     socket.mjs              One multiplexed socket channel (payloads feature-tagged)
     migration.mjs           One-time import from the old standalone modules
+    legacy-variants.mjs     Once, on the active GM: puts back the printed numbers
+                            Trueworld and Level Ground (removed) had rewritten
     theme.mjs               JS side of the design system: palette mirror, colour
                             maths, motion tiers, retheme hook (canvas/PIXI only)
     util.mjs                Shared pure helpers (clamp/toInt/hex6/escapeHTML/…)
@@ -103,11 +105,11 @@ etc. (full matrix in `docs/FEATURE_CONTRACT.md`).
   docs/adr/0009-mythic-gme-skin.md, Flatfinder's ink skin,
   docs/adr/0010-flatfinder-skin.md, Destiny Dice's skin,
   docs/adr/0011-destiny-dice-skin.md, the PF2e HUD's skin,
-  docs/adr/0013-pf2e-rail-skin.md, the Level Ground and Breath and Blood
-  skins, docs/adr/0014-variant-rules-skins.md, Creature Scale's marks,
+  docs/adr/0013-pf2e-rail-skin.md, Creature Scale's marks,
   docs/adr/0018-creature-scale-skin.md, the initiative rail's Cutline skin,
-  docs/adr/0019-initiative-cutline.md, and the Chat Cards plate,
-  docs/adr/0021-chat-cards.md — each lives only under its features' own
+  docs/adr/0019-initiative-cutline.md, the Chat Cards plate,
+  docs/adr/0021-chat-cards.md, and Trauma's plates,
+  docs/adr/0030-trauma-skin.md — each lives only under its features' own
   roots and never on `:root`); `styles/gl-tokens.css` is the single source of truth and
   `styles/gl-motion.css` the single keyframe pool. Use the `--gl-*` tokens and
   the `.gl-*` utilities. The non-negotiables:
@@ -740,10 +742,10 @@ always hit points and fades out under both (`BarAnim#readout`); and the flatline
 drains the fill as a length change, draws its line and DEAD in steel with no hue,
 and writes nothing to the creature.
 
-Trueworld's Trauma seals the top of a character's primary bar (`trauma.mjs`),
-and five things there fail silently. **The numbers are Trueworld's**: the bar
-loads `trueworld/vitality.mjs` lazily, only while `Suite.enabled("trueworld")`,
-and restates no formula; a static import loads Trueworld into a world that
+Trauma seals the top of a character's primary bar (`trauma.mjs`), and five
+things there fail silently. **The numbers are the Trauma feature's**: the bar
+loads `trauma/vitality.mjs` lazily, only while `Suite.enabled("trauma")`,
+and restates no formula; a static import loads the feature into a world that
 switched it off. It also asks `live()`: the toggle reads on from the GM's tick,
 and nothing holds the ceiling until the reload. **Under a seal the bar is read on the whole maximum**
 (`readToken`'s `seal`), because PF2e's prepared `hp.max` is then the ceiling
@@ -756,7 +758,7 @@ bar fades out, when `bars.visible` is already false. **The plate is always hatch
 rest and the tone from Trauma 3: an unhatched plate reads as Hit Points merely
 lost, most of all with dividers off, which is how the table plays. **A Severe
 Blow is a moment** (`BarAnim#strike`, shed as `blow`), fired once from
-Trueworld's event log on an event that follows the last one seen
+the character's Trauma event log on an event that follows the last one seen
 (`traumaEventIsNew`, by the log's order and never an event's time, which is
 the writing client's clock), never on the first reading, and it never sets the
 guard broken. `resource-bar-check` pins
@@ -1419,11 +1421,32 @@ bump, and **counts once**: its extra turns are real Combatants with its own
 actor, so `combatParticipants` refuses `isExtraTurn` and de-duplicates by uuid.
 **The rating is the mildest budget that holds the XP** (PF2e's
 `calculateEncounterRating`). **PWoL is pf2e-flatten's modifier**, never PF2e's
-`variants.pwol`. `rules.mjs`, `encounter-model.mjs`, `view.mjs` and
-`planner-store.mjs` stay pure; `computeEncounter` keeps `severity`, `totalXp`
+`variants.pwol`. `rules.mjs`, `competence-model.mjs`, `encounter-model.mjs`,
+`view.mjs` and `planner-store.mjs` stay pure; `computeEncounter` keeps `severity`, `totalXp`
 and `budget[severity]` for Combat Intro. To see it:
 `node tools/flatfinder-preview.mjs && node tools/preview-server.mjs 8982`, then
 `/.preview/flatfinder.html`. See `docs/FLATFINDER.md`.
+
+**Treat Wounds and Battle Medicine are Flatfinder's while `ff.healing` is on**
+(`healing.mjs` pure, `treat-wounds.mjs` the glue; `flatfinder-check` holds
+every row to v2.2, `tests/pf2e-medicine.test.mjs` the road). Three things fail
+silently. **The roll rides the one Treat Wounds seam** (`setTreatRoller`) and
+PF2e's own `SingleCheckActionVariant#use` with no DC, so it stays a skill
+check; a road around it rolls PF2e's DCs. **PF2e's `risky-surgery` roll
+option is never added** (its +2 and degree step are the printed feat), and an
+Assurance check reads the usual table. **The result posts as PF2e's own
+follow-up** (`pf2e.origin.messageId`, through `afterTreatCheck`), or the hold,
+Chat Cards and Critical read it as a new roll; Wounded is written after it, by
+the GM's re-derivation (`readTreatCheck`) for a patient the poster cannot update.
+
+**The competence band is drawn in one of two places, never both.** With Chat
+Cards off it is Flatfinder's badge on PF2e's card (`competence.js`); with Chat
+Cards drawing the log (`body.glcc-on`) the badge stands down and the band is a
+section of the Chat Card, which Chat Cards' reader puts in the model only where
+it shows the total (below). Both read `competence-model.mjs`. The band keys
+(`disastrous` … `phenomenal`) are data Recall Knowledge stores under; the names
+shown are Flatfinder v2.2's (Unbelievably bad … Extraordinary), in
+`lang/flatfinder.en.json` and `GLRK.band.*`, and the check pins both.
 
 **When touching Spotlight Roll** (`features/spotlight-roll/`, `styles/spotlight-roll*.css`,
 `templates/spotlight-roll/`, `core/pf2e-degree.mjs`), re-run its check. Everything it
@@ -2027,6 +2050,16 @@ draws without its rows. The check refuses one.
 (`redrawAll`). A feature's strip on a PF2e card ships its section form under
 `.glcc-card` (docs/adr/0020-chat-cards-sections.md).
 
+**Flatfinder's competence band says the total**, so `read.mjs` puts
+`card.competence` in the model only beside `card.roll` (a sealed card has
+neither, the stream login's included), and a natural's chip only where the die
+is shown. The host passes the badge setting (`env.competence`) and nothing
+else; the renderer calls Flatfinder's pure `competenceSectionHTML`, and the
+section's rules are Flatfinder's, under `.glcc-card`. Beside a Degree the band
+is a section under it; with no Degree to show (no DC: a competence check,
+Treat Wounds) the stamp says the band, on steel. It is hidden while the card
+is pending and moves only under `.glcc-landed`; the check pins all of it.
+
 **Merge and Split are the only writes to the log** (`merge.mjs`, docs/adr/0022-chat-cards-merge.md).
 A merged message is one DamageRoll with one instance per type (persistent apart, its larger
 formula kept) and its sources stored whole in `cc.merged`; a PF2e Toolbelt merge reads the same.
@@ -2036,7 +2069,8 @@ keeps `degreeOfSuccess` (critical-hit immunity reads it) and its sources' roll n
 them only in the flavour, and Stunning Blows' save is one), never widens an audience, and is refused
 for rolls `mergeConflict` names (different bypass; a critical beside a hit with precision). To see it:
 `node tools/chat-cards-preview.mjs && node tools/preview-server.mjs`, then
-`/.preview/chat-cards.html` (`as=gm|player|stream`, `w`, `compact`, `pending`, `merged`).
+`/.preview/chat-cards.html` (`as=gm|player|stream`, `w`, `compact`, `pending`, `merged`,
+`comp=all&bands=1` for the competence cases).
 Apply, Roll save, Undo, Merge and Split need a live session.
 
 **How a roll was made is read off what PF2e stored when it was made** (`working.mjs`): the trait
@@ -2185,14 +2219,14 @@ JRPG, and are benchmarked against the pixelfx reference with
 **When touching Creature Scale** (`features/pf2e-scale/`, `styles/pf2e-scale.css`,
 `lang/pf2e-scale.en.json`, the benchmark tables in `statsblock-import/benchmarks.js`, or
 its seams in `pf2e-rail/host.mjs` and `pf2e-creaturedex/app.mjs`), re-run its check, plus
-`pf2e-rail-check`, `creaturedex-check`, `reflavor-check` and `trueworld-check`.
+`pf2e-rail-check`, `creaturedex-check` and `reflavor-check`.
 Everything it covers fails silently: a wrong band is a plausible band.
 
 ```bash
 node tools/pf2e-scale-check.mjs
 ```
 
-Zero problems required. Four things are worth knowing before you change it.
+Zero problems required. Three things are worth knowing before you change it.
 
 **One gate, and it is not `isGM`.** Every surface asks `mayRead()` in `live.mjs`: the
 feature is on and `seesTruth()` (the stream login holds GM rights and the players watch
@@ -2203,14 +2237,9 @@ of it; the plate is injected by `app.mjs` after render, from the live actor.
 
 **Printed, not prepared.** `snapshot.mjs` is the only reader of an actor and reads
 `_source` plus the Elite/Weak step (+2 on d20 numbers, PF2e's own HP step on the base
-level, Trueworld's own step on a converted creature, `twHpStep`), at `actor.level`.
-A frightened creature must not drop a band. Damage is PF2e's own
-`damage({ getFormula: true })`, averaged by the pure `damage.mjs` (persistent ×1.5).
-
-**The Trueworld ruler cannot drift.** The book's printed marks go through the same
-converters that changed the creature (`trueworld/rules.mjs`), then the missing marks
-are derived. The check builds a book creature on every printed mark at every level,
-runs `buildActorConversionPlan` and requires the same band on both rulers. Marks are
+level), at `actor.level`. A frightened creature must not drop a band. Damage is PF2e's
+own `damage({ getFormula: true })`, averaged by the pure `damage.mjs` (persistent ×1.5).
+There is one ruler, the book's (pf2e-flatten keeps numbers printed on disk); marks are
 read with `Benchmarks.rawRow()`, never `resolve()`, which flattens under PWoL.
 
 **Two channels.** Lit segments are the band; the tone is how hard it is on the party,
@@ -2290,31 +2319,30 @@ that the frame budget sheds the light, so a live capture there shows nothing
 unless the probe overrides `light.ladder.allows`. To see it: `node tools/pf2e-rail-preview.mjs && node
 tools/preview-server.mjs`. See `docs/PF2E_RAIL.md`.
 
-**Trueworld's Trauma rides the Hit Points** (`trauma.mjs`, `vitals.tw`), only
-while `Suite.enabled("trueworld")`: the host loads `trueworld/vitality.mjs`
-lazily and hands its reading to the pure reader, which restates no rule. Under
-Trueworld's Hit Points the numeral is over the whole maximum and
-`vitals.hp.cap` is the ceiling, so low is read against the cap. The newest
-Trauma event is kept out of `shapeOf`: Trueworld writes it after the Trauma,
-and a Severe Blow's beat must land on the rail the Trauma just redrew. It is
-new when it follows the last rail's event in the log (`after`), never by its
-time. Treat Wounds prints Trueworld's formula only while Breath and Blood,
-which decides its own, is off. `playMoments` needs `t` from the host for the tag's words. Its fixtures
-(`TRAUMA_CASES`) are held to the shipped Trueworld readers by the check.
+**Trauma rides the Hit Points** (`trauma.mjs`, `vitals.tw`), only while
+`Suite.enabled("trauma")`: the host loads `trauma/vitality.mjs` lazily and
+hands its reading to the pure reader, which restates no rule. Under a ceiling
+the numeral is over the whole maximum and `vitals.hp.cap` is the ceiling, so
+low is read against the cap. The newest Trauma event is kept out of
+`shapeOf`: a Severe Blow's beat must land on the rail the Trauma just redrew.
+It is new when it follows the last rail's event in the log (`after`), never by
+its time. `playMoments` needs `t` from the host for the tag's words. Its
+fixtures (`TRAUMA_CASES`) are held to the shipped Trauma readers by the check.
 
 **Battle Medicine and Treat Wounds** (`core/pf2e-medicine.mjs`,
 `core/pf2e-treat-seam.mjs`, `pf2e-rail/medic.mjs`, `pf2e-rail/medicine.mjs`,
-`trueworld/medicine*.mjs`) are pinned by `node --test tests/pf2e-medicine.test.mjs`.
+`pf2e-rail/treat-*.mjs`, `flatfinder/healing.mjs`, `flatfinder/treat-wounds.mjs`)
+are pinned by `node --test tests/pf2e-medicine.test.mjs`.
 Three things fail silently. **Every road is PF2e's `treat-wounds` action**,
 wrapped once on its variant's prototype: a press that calls anything else
-skips the immunity and Trueworld's relabel. **The immunity is per healer**
+skips the immunity and Flatfinder's competence check. **The immunity is per healer**
 (the `med.immunity` flag, matched by the healer's uuid: two unlinked tokens of
 one creature share an id), and only the patients a suite road names get one;
 guessing from targets on a sheet roll writes it on the wrong creature. The GM
 writes for a player only on a patient the check aimed at, and only as many as
 it treats (`onAsk`): one message is one immunity, or Ward Medic's cap.
-**Trueworld's relabel changes option text only**, never a value, or the
-dialog submits a rank the DC map downstream does not expect. While the HUD
+**Every surface asks `ffHealingOn()`** for Flatfinder's table (the Medic's
+`m.ff`, the window's `flatfinder`), or it prints DCs Flatfinder never rolls. While the HUD
 runs its own Treat Wounds window answers in PF2e's prompt's place
 (`setTreatPrompt`); its answer must stay PF2e's `selection` shape, or PF2e
 rolls nothing and says nothing. Battle Medicine is the rail's own (any
@@ -2337,100 +2365,36 @@ written by one client** (`writesFor`), after `diceSettled`, never from the
 stream login. Every `data-kit` verb needs a branch in `kitPress`. To see
 them: `/.preview/pf2e-rail.html?kit=…`. See `docs/PF2E_RAIL.md`.
 
-**When touching Breath and Blood** (`features/breath-and-blood/`,
-`styles/breath-and-blood.css`, `lang/breath-and-blood.en.json`,
-`packs/_source/breath-and-blood.json`, or Lasting Wounds in
-`pf2e-variant-rules/wounds.mjs`), re-run its check, plus
-`pf2e-variant-rules-check` if `wounds.mjs` moved. Everything it covers fails
-silently:
+A running Foundry server rewrites `packs/flatfinder`'s LevelDB files; never
+commit those.
+
+**When touching Trauma** (`features/trauma/`, `styles/trauma.css`,
+`lang/trauma.en.json`, or the Trauma seams in `resource-bars/trauma.mjs` and
+`pf2e-rail/trauma.mjs`), re-run its check, plus `resource-bar-check` and
+`pf2e-rail-check`. Everything it covers fails silently: a ceiling a tenth off
+is a plausible number.
 
 ```bash
-node tools/breath-and-blood-check.mjs
+node tools/trauma-check.mjs
 ```
 
 Zero problems required. Four things are worth knowing before you change it.
-
-**`rules.mjs` is the rule.** Every procedure is pure, state in and state out,
-and the check runs the rules' 102 vectors against it. The Foundry glue calls
-those same functions, so never decide a number in the glue.
-
-**Healing is written by pf2e with `final: true`**, which skips IWR *and* every
-`healing-received` modifier, so the wrapper adds those first. A bar drag
-(`final`, no item, no options) is passed through untouched. **Drained takes HP
-twice in pf2e** (`LoseHitPoints` `onCreate` and, with `reevaluateOnUpdate`,
-`preUpdate`), and both are wrapped so the correction lands in pf2e's own write.
-
-**Nothing happens while pf2e's Stamina variant is off**, and nothing turns it on
-but the GM's click. NPC-type pools live in the `bab.sp`/`bab.rp` flags, a
-character's at pf2e's own paths.
-
-**pf2e's own actions are redirected on two roads.** The legacy functions
-(`game.pf2e.actions.treatWounds`, the sheet's buttons) are wrapped, and the
-Action objects (`game.pf2e.actions.get("treat-wounds").use`, which inline
-`[[/act]]` links call) are shadowed with an async `use`. Miss either and that
-road heals by the printed rule. Lasting Wounds must stand down while this
-feature is on (`lastingWoundsActive`), and the check pins it.
-
-To see it: `node tools/breath-and-blood-preview.mjs && node tools/preview-server.mjs 8962`,
-then `/.preview/breath-and-blood.html`
-(`only=panel|rest|setup|treat|battle|heal|holdon|chat`, `fonts=1`). See
-`docs/BREATH_AND_BLOOD.md`.
-
-**When touching Level Ground** (`features/level-ground/`, `styles/level-ground.css`,
-`lang/level-ground.en.json`, `packs/_source/level-ground.json`), re-run its
-check. Everything it covers fails silently: a rules port one line off is a
-plausible number, a Strip that keeps no record cannot be undone, a Reach that
-reads the wrong rank looks like an ordinary penalty:
-
-```bash
-node tools/level-ground-check.mjs
-```
-
-Zero problems required. It runs the rules' own test vectors (copied into
-`tools/fixtures/level-ground/`) against `rules.mjs`, a line-for-line port of
-the rules repo's `reference/core.js`. Four things are worth knowing before you
-change it.
-
-**Every level is the printed level** (`_source.system.details.level.value`).
-PF2e's prepared level already includes an elite or weak step, and the rules
-read every level before it. Proficiency itself is PF2e's own Proficiency
-without Level (`proficiencyVariant`, modifiers −2/2/4/6/8). The feature asks
-the GM to turn it on and never flips it unasked.
-
-**Strip rewrites stored data and keeps what it overwrote.** Every value is kept
-in the `lvg.strip` flag as `[path, value]` pairs, so Unstrip restores the
-printed stat block exactly, and the flag is what refuses a second Strip. A
-level-as-proficiency rule element is rewritten to +2, not 0: PF2e stacks the
-PWoL untrained −2 (a proficiency penalty) beside a same-type bonus, so a 0
-leaves the rule's effect unchanged. A role's Hit Points are written in two
-updates (max, then value), or `_preUpdate` clamps the value against the old
-maximum. Both are taken from the total before Breath and Blood halves a two-pool
-NPC (`maxHPOf`), and the value is written with `allowHPOverage`, since pf2e's
-clamp reads the halved maximum. Massive damage is matched to its HP update by
-uuid: a chat card applies damage through a contextual clone, and
-`preUpdateActor` sees the live document.
-
-**Task ranks ride roll options.** A converted check carries
-`level-ground:task-rank:N` (and `level-ground:dc-level:L`) in its inline
-`options:`, and Reach reads them in the `Check.roll` wrapper. Break Away is
-never reached. Outmatched removes PF2e's incapacitation step only where it
-can read the effect's level.
-
-**The pure modules reach no world** (`rules.mjs`, `logic.mjs`, `constants.mjs`,
-`reference.mjs`, `view.mjs`). The check imports them under Node, and the preview
-draws the window, the tracker strip, the sheet marker and the chat cards from
-them: `node tools/level-ground-preview.mjs && node tools/preview-server.mjs 8961`,
-then `/.preview/level-ground.html` (`view=window|tracker|sheet|chat`,
-`tab=threat|breakAway|convert|stripText|setup`). Flatfinder also hides PF2e's
-`section.metrics` and wraps `Check.roll` for incapacitation; the Setup tab
-warns while it, or pf2e-flatten, is on. See `docs/LEVEL_GROUND.md`.
-
-The compendium packs of both variant rule sets are compiled from
-`packs/_source/<pack>.json` by `node tools/build-variant-packs.mjs` (it uses the
-`classic-level` package inside a Foundry install; `--foundry=<resources/app>`).
-Run it with the Foundry server stopped and commit the LevelDB folder it writes.
-A running server also rewrites `packs/flatfinder`'s LevelDB files; never commit
-those.
+**`rules.mjs` is the rule** (pure); the glue never decides a number. **The
+flags keep Trueworld's keys** (`tw.trauma`, `tw.eventLog`): the live campaign
+stored its counts there, and a renamed key forgets them all; settings are
+`trauma.`. **Only the authority writes** (`isAuthority()`, a GM who sees the
+truth): the client that applies damage only tags PF2e's own update
+(`options.glTrauma`, from the `applyDamage` wrapper and `preUpdateActor`), and
+the authority decides in `updateActor` on PF2e's `damageTaken`, from its own
+record of the Hit Points before. A player's critical is re-derived from the
+chat message the tag names (fresh, naming this character, one Severe Blow per
+message per character), never taken from the tag. **The ceiling is prepared
+data**: `vitality.mjs` `sealPrepared` records PF2e's maximum, then sets
+`hp.max` to the ceiling (so PF2e's own healing and `_preUpdate` stop there)
+and lowers `dying.max` by what Trauma-Doomed adds; a write that raises the
+ceiling writes the Hit Points in a second update. To see the strip, the cards
+and the rest window: `node tools/trauma-preview.mjs && node
+tools/preview-server.mjs`, then `/.preview/trauma.html`. See `docs/TRAUMA.md`.
 
 **When touching the shared frame budget or any feature's shedding**
 (`core/budget.mjs`, `core/gl-surfaces.mjs`, `core/pan.mjs`, any `SHED_ORDER`,

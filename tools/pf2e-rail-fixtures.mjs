@@ -265,13 +265,13 @@ function companion(art, o = {}) {
   };
 }
 
-/* ── Trueworld: Valeros carrying Trauma ───────────────────────────────
-   What trueworld/vitality.mjs reads for the stand-in of
+/* ── Trauma: Valeros carrying Trauma ──────────────────────────────────
+   What trauma/vitality.mjs reads for the stand-in of
    tools/trauma-fixtures.mjs (a level 5 fighter whose whole maximum is 49), in
    the shape the host hands the reader (trauma.mjs traumaOf). `spec` is that
    stand-in's recipe: pf2e-rail-check rebuilds every row through the shipped
-   Trueworld readers and holds this table to them, so no number here can drift
-   from Trueworld's rules. `hp` is the Hit Points the case stands at. */
+   Trauma readers and holds this table to them, so no number here can drift
+   from the feature's rules. `hp` is the Hit Points the case stands at. */
 const TW_TRACK = [false, false, true, true, true].map((zone) => ({ zone }));
 const twReading = (o = {}) => ({ trauma: 0, doomed: 0, drained: 0, tone: "steel", penalty: false, track: TW_TRACK, base: 49, drainedMax: 49, ceiling: 49, event: null, ...o });
 export const TRAUMA_CASES = {
@@ -281,13 +281,11 @@ export const TRAUMA_CASES = {
   t3: { spec: { trauma: 3, hp: 30 }, hp: 30, reading: twReading({ trauma: 3, tone: "ember", penalty: true, ceiling: 34 }) },
   t4: { spec: { trauma: 4 }, hp: 29, reading: twReading({ trauma: 4, tone: "ember", penalty: true, ceiling: 29 }) },
   t5: { spec: { trauma: 5, traumaDoomed: 1 }, hp: 24, reading: twReading({ trauma: 5, doomed: 1, tone: "red", penalty: true, ceiling: 24 }) },
-  drained: { spec: { drained: 2, hp: 40 }, hp: 40, reading: twReading({ drained: 2, drainedMax: 45, ceiling: 45 }) },
-  both: { spec: { trauma: 2, drained: 1, hp: 30 }, hp: 30, reading: twReading({ trauma: 2, drained: 1, tone: "amber", drainedMax: 47, ceiling: 37 }) },
+  drained: { spec: { drained: 2, hp: 35 }, hp: 35, reading: twReading({ drained: 2, drainedMax: 39, ceiling: 39 }) },
+  both: { spec: { trauma: 2, drained: 1, hp: 30 }, hp: 30, reading: twReading({ trauma: 2, drained: 1, tone: "amber", drainedMax: 44, ceiling: 35 }) },
   /* a Severe Blow: a critical hit took Valeros from Trauma 1 to 2 */
   blow: { spec: { trauma: 2, hp: 26, events: [{ id: "e0", reason: "droppedToZero", at: 500 }, { id: "e1", reason: "severeBlow", at: 1000 }] }, hp: 26, reading: twReading({ trauma: 2, tone: "amber", ceiling: 39, event: { id: "e1", after: ["e0"], severe: true } }) },
 };
-/* Trueworld's Treat Wounds by proficiency rank, as trauma.mjs treatOf hands it. */
-export const TREAT_ROWS = [null, { dc: 14, formula: "2d6", critical: "4d6" }, { dc: 18, formula: "2d6+6", critical: "4d6+6" }, { dc: 22, formula: "3d6+12", critical: "6d6+12" }, { dc: 26, formula: "4d6+26", critical: "8d6+26" }];
 const twPips = (n) => TW_TRACK.map((p, i) => ({ on: i < n, ...(p.zone ? { zone: true } : {}) }));
 
 /* Trauma 2 and Drained 1: the ceiling has closed in twice over, and each
@@ -296,10 +294,9 @@ function trauma(art, o = {}) {
   const m = martial(art);
   m.mode = "exploration";
   m.turnbar = { mode: "exploration", activities: EXPLORE };
-  m.plinth = { ...m.plinth, turn: false, hp: [30, 49, 37], conds: [{ slug: "drained", name: "Drained", value: 1, icon: art("conditions/drained.webp"), tone: "danger" }] };
-  m.vitals = { ...m.vitals, hp: { value: 30, max: 49, temp: 0, cap: 37 },
-    tw: { trauma: 2, pips: twPips(2), tone: "amber", heals: 37, base: 49, drained: { n: 1, at: 47 }, event: null } };
-  m.sk = { ...m.sk, treat: TREAT_ROWS };
+  m.plinth = { ...m.plinth, turn: false, hp: [30, 49, 35], conds: [{ slug: "drained", name: "Drained", value: 1, icon: art("conditions/drained.webp"), tone: "danger" }] };
+  m.vitals = { ...m.vitals, hp: { value: 30, max: 49, temp: 0, cap: 35 },
+    tw: { trauma: 2, pips: twPips(2), tone: "amber", heals: 35, base: 49, drained: { n: 1, at: 44 }, event: null } };
   return { ...m, ...o };
 }
 
@@ -310,7 +307,6 @@ function traumaDeep(art, o = {}) {
   m.plinth = { ...m.plinth, hp: [18, 49, 24] };
   m.vitals = { ...m.vitals, hp: { value: 18, max: 49, temp: 0, cap: 24 },
     tw: { trauma: 5, pips: twPips(5), tone: "red", penalty: true, doomed: 1, heals: 24, base: 49, event: { id: "e1", after: ["e0"], severe: true } } };
-  m.sk = { ...m.sk, treat: TREAT_ROWS };
   return { ...m, ...o };
 }
 
@@ -993,14 +989,13 @@ export function KIT_REAPER(art = () => null, { lag = 0, fail = false, spark = "b
    Valeros, an expert medic with Medic Dedication, and the party, one of them
    immune to his Battle Medicine. `state` is the target: ready (Ezren),
    immune (Kyra), bypass (Kyra, with Medic Dedication's daily use left), none,
-   owned (Breath and Blood's window), tw (Trueworld's rows). */
+   ff (Ezren, with Flatfinder deciding the healing: its competence table). */
 export const MEDIC_MODEL = (art, state = "ready") => {
   const feat = (id, slug, o = {}) => ({ id, type: "feat", slug, name: slug, system: { slug, actionType: { value: o.action ? "action" : "passive" }, actions: { value: o.action ? 1 : null } } });
   const immune = (healer) => ({ id: "imm", type: "effect", slug: "effect-battle-medicine-immunity", flags: { "gluniverse-foundry-modules": { "med.immunity": { healer } } }, system: {} });
   const pc = (id, name, img, effects = [], items = []) => ({ id, name, img, type: "character", items: [...items, ...effects], itemTypes: { effect: effects } });
   const healer = { ...pc("valeros", "Valeros", art("iconics/Valeros.webp"), [], [feat("bm", "battle-medicine", { action: true }), ...(state === "immune" ? [] : [feat("md", "medic-dedication")]), feat("dv", "doctors-visitation", { action: true })]), level: 5, skills: { medicine: { rank: 2, mod: 12 } } };
   const party = [pc("kyra", "Kyra", art("iconics/Kyra.webp"), [immune("valeros")]), { ...pc("ezren", "Ezren", art("iconics/Ezren.webp"), [], [feat("rh", "robust-health")]), synthetics: { modifiers: { "healing-received": [() => ({ label: "Robust Health", type: "circumstance", modifier: 5 })] } } }, pc("merisiel", "Merisiel", art("iconics/Merisiel.webp"), [{ id: "tw", type: "effect", slug: "effect-treat-wounds-immunity", system: {} }])];
-  const target = { ready: party[1], immune: party[0], bypass: party[0], owned: party[1], tw: party[1], none: null }[state] ?? null;
-  const rows = state === "tw" ? [{ rank: 1, dc: 14, formula: "2d6", critical: "4d6" }, { rank: 2, dc: 18, formula: "2d6+9", critical: "4d6+9" }] : null;
-  return medicOf(healer, { party, target, rows, owner: state === "owned" ? "breath-and-blood" : null, suite: "gluniverse-foundry-modules" });
+  const target = { ready: party[1], immune: party[0], bypass: party[0], ff: party[1], none: null }[state] ?? null;
+  return medicOf(healer, { party, target, flatfinder: state === "ff", suite: "gluniverse-foundry-modules" });
 };

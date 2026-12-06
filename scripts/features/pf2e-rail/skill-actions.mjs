@@ -133,7 +133,6 @@ export function matches(a, q, skillName) {
  *   target?: {name, img, known?, defences: Record<string, number|{lo,hi}|null>, recallSkill?, recallDC?} | null,
  *   pins?: string[], query?: string, sel?: number,
  *   mode?: "encounter"|"exploration", map?: 0|1|2, mapStep?: number,
- *   treat?: Array<{dc, formula, critical}|null> | null,     // Trueworld's Treat Wounds by rank (trauma.mjs)
  *   t: (key, data) => string,
  * }} o
  */
@@ -145,9 +144,6 @@ export function finderModel(o) {
   const entry = (a, skill) => {
     const name = names[a.slug] ?? a.name;
     const locked = a.trained && !(skill.rank > 0) ? t("GLRAIL.prof.1") : null;
-    /* Trueworld's Treat Wounds at this skill's rank: its DC and its healing
-       replace PF2e's, so that is what the press says it rolls against */
-    const treat = a.slug === "treat-wounds" ? o.treat?.[skill.rank] ?? null : null;
     /* the defence: the target's, as the party knows it, or the action's own */
     let vs = null;
     if (a.vs && a.vs !== "dc") {
@@ -161,8 +157,6 @@ export function finderModel(o) {
     } else if (a.recall && target) {
       const dc = target.recallDC ?? null;
       vs = { stat: "recall", label: t("GLRAIL.gm.recall"), dc, chance: dc == null ? null : oddsOf({ mod: skill.mod, dc }).headline?.lo ?? null, degrees: dc == null ? null : degrees(skill.mod, dc) };
-    } else if (treat) {
-      vs = { stat: "dc", label: t("GLRAIL.spell.dc"), dc: treat.dc, chance: oddsOf({ mod: skill.mod, dc: treat.dc }).headline?.lo ?? null, degrees: degrees(skill.mod, treat.dc) };
     } else if (a.dc != null) {
       vs = { stat: "dc", label: t("GLRAIL.spell.dc"), dc: a.dc, chance: oddsOf({ mod: skill.mod, dc: a.dc }).headline?.lo ?? null, degrees: degrees(skill.mod, a.dc) };
     }
@@ -174,7 +168,6 @@ export function finderModel(o) {
       /* the penalty a step costs with this skill, where a rule made it milder than the book's 5 */
       ...(a.attack && skill.mapStep != null ? { mapStep: skill.mapStep } : {}),
       vs, locked, secret: !!a.secret, note: a.note ?? null,
-      ...(treat ? { heals: t("GLRAIL.trauma.treat", { formula: treat.formula, critical: treat.critical }) } : {}),
     };
   };
 

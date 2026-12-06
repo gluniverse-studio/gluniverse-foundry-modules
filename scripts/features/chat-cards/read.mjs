@@ -33,6 +33,9 @@
  *   merge    { name, total }: the earlier damage card this one may merge with (merge.mjs
  *            `mergeOffer`), already tested against the log and the viewer's rights; or absent.
  *   canSplit true when this viewer may split a merged card (the GM, or its author).
+ *   competence  { mode }: Flatfinder is on and its badge setting is "skills" or "all" (env.mjs
+ *            `competenceOf`). The band a skill check's total lands in is then in the model
+ *            (`card.competence`) exactly where the total is, since the band says the total.
  */
 
 import { ATTACK_TYPES, BASIC_SAVE_MULTIPLIER, CHECK_TYPES, DAMAGE_TYPES, DEGREE_ORDER, DEGREES } from "./constants.mjs";
@@ -43,6 +46,7 @@ import { appliedView, reasonsShown } from "./iwr.mjs";
 import { countedOnly, damagePartsOf, decisiveOf, modifiersOf, rerollOf, rollTwiceOf, substitutionOf, traitsIn, worthBreaking } from "./working.mjs";
 import { SUITE_ID } from "../../core/const.mjs";
 import { FLAGS, ownFlag } from "./constants.mjs";
+import { competenceModel, competenceOf } from "../flatfinder/competence-model.mjs";
 
 const STYLE_OOC = 1;
 
@@ -410,6 +414,7 @@ export function readCard(message, env = {}) {
     substitution: null,
     reroll: null,
     decisive: [],
+    competence: null,
     damage: null,
     merged: null,
     merge: null,
@@ -426,6 +431,15 @@ export function readCard(message, env = {}) {
     const dc = dcFor(context, viewer, env);
     card.degree = degreeFor(key, viewer);
     card.roll = rollLine(check, viewer, context);
+    /* Flatfinder's competence band. It is a function of the total (and of the d20, by one step), so
+       it is in the model only beside a total this viewer reads: a sealed card returned above with
+       neither. A natural's chip needs the die shown to this viewer; the band is the result either way. */
+    if (env.competence?.mode && Number.isFinite(card.roll?.total)) {
+      card.competence = competenceModel(
+        competenceOf({ context, total: check.total, natural: check.natural }, env.competence.mode),
+        { naturalShown: card.roll.natural != null }
+      );
+    }
     // a fixed-value check (Assurance) has no die to show: it says what it was rolled with instead
     card.substitution = substitutionOf(context);
     // a reroll's other result, struck, where this viewer may see the Degree (it says how it changed)

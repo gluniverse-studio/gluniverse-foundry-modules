@@ -6,8 +6,7 @@
  * the prepared totals: a frightened creature must not drop a band.
  *
  *   AC, Perception, saves, skills, strike and spell bonuses: `_source` + 2a
- *   Hit Points: `_source` max + PF2e's own HP step (Trueworld's step on a
- *     converted creature, the one Trueworld puts PF2e's step on at prepare time)
+ *   Hit Points: `_source` max + PF2e's own HP step
  *   Strike damage: PF2e's own `damage({ getFormula: true })`, averaged; the
  *     stored rolls when that cannot be read
  *   Attributes, resistances, weaknesses: `_source`, unadjusted
@@ -15,9 +14,7 @@
  * The level is `actor.level`: PF2e's prepared level, Elite/Weak included.
  */
 
-import { FLAGS as TW_FLAGS, readFlag as twFlag } from "../trueworld/constants.mjs";
-import { twHpStep } from "../trueworld/rules.mjs";
-import { FLAGS as LVG_FLAGS, readFlag as lvgFlag } from "../level-ground/constants.mjs";
+import { Suite } from "../../core/registry.mjs";
 import { ABILITIES, SAVES, hpStep } from "./const.mjs";
 import { formulaAverage, formulaText, storedAverage } from "./damage.mjs";
 
@@ -29,11 +26,14 @@ const sluggify = (s) => {
   try { return game.pf2e.system.sluggify(s); } catch { return String(s ?? "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
 };
 
-/** Is the actor a boss, by either rule set that makes one? Fails closed. */
+/** Flatten Proficiency is taking the level off at roll time: the suite's feature, or the standalone module. */
+function flattenOn() {
+  try { if (Suite.enabled("pf2e-flatten")) return true; } catch { /* registry not ready */ }
+  return !!game.modules?.get?.("pf2e-flatten")?.active;
+}
+
+/** Is the actor a boss (Boss Creatures)? Fails closed. */
 async function bossOf(actor) {
-  try {
-    if (twFlag(actor.flags, TW_FLAGS.apex)?.enabled) return true;
-  } catch { /* no Trueworld record */ }
   try {
     const { isBoss } = await import("../pf2e-variant-rules/boss/profile.mjs");
     return !!isBoss(actor);
@@ -42,16 +42,14 @@ async function bossOf(actor) {
 
 /**
  * The Elite/Weak Hit Point step the sheet shows: the step's own modifier on the
- * prepared Hit Points (PF2e's, or Trueworld's on a converted creature while
- * Trueworld is on). Worked out the same way when it cannot be read.
+ * prepared Hit Points. Worked out the same way when it cannot be read.
  */
-function hpStepOf(actor, adjustment, twState, baseLevel) {
+function hpStepOf(actor, adjustment, baseLevel) {
   if (adjustment !== "elite" && adjustment !== "weak") return 0;
   const label = loc(adjustment === "elite" ? "PF2E.NPC.Adjustment.EliteLabel" : "PF2E.NPC.Adjustment.WeakLabel");
   const shown = list(actor.system?.attributes?.hp?.modifiers).find((m) => m?.label === label && m?.enabled !== false);
   if (shown && num(shown.modifier) != null) return num(shown.modifier);
-  const raw = num(twState?.rawBackup?.hp?.max);
-  return twState && raw ? twHpStep(raw, baseLevel, adjustment) : hpStep(baseLevel, adjustment);
+  return hpStep(baseLevel, adjustment);
 }
 
 /** The average of one Strike's damage, by PF2e's own formula where it can be read. */
@@ -85,9 +83,6 @@ export async function snapshotOf(actor) {
   const a = adjustment === "elite" ? 1 : adjustment === "weak" ? -1 : 0;
   const d20 = (x) => (num(x) == null ? null : num(x) + 2 * a);
   const baseLevel = num(src.details?.level?.value) ?? 0;
-  const twState = twFlag(actor.flags, TW_FLAGS.state) ?? null;
-  const tw = twState?.sourceState ?? null;
-  const stripped = !!lvgFlag(actor.flags, LVG_FLAGS.strip);
   const cfg = CONFIG.PF2E ?? {};
 
   const skills = [];
@@ -138,10 +133,9 @@ export async function snapshotOf(actor) {
   return {
     type: "npc", uuid: actor.uuid, name: actor.name,
     level: num(actor.level) ?? baseLevel, baseLevel, adjustment: a ? adjustment : null,
-    tw, stripped,
-    flatten: !!game.modules?.get?.("pf2e-flatten")?.active,
+    flatten: flattenOn(),
     ac: d20(attrs.ac?.value),
-    hp: num(attrs.hp?.max) == null ? null : num(attrs.hp.max) + hpStepOf(actor, adjustment, tw === "converted" ? twState : null, baseLevel),
+    hp: num(attrs.hp?.max) == null ? null : num(attrs.hp.max) + hpStepOf(actor, adjustment, baseLevel),
     perception: d20(src.perception?.mod),
     saves: Object.fromEntries(SAVES.map((s) => [s, d20(src.saves?.[s]?.value)])),
     abilities: Object.fromEntries(ABILITIES.map((k) => [k, num(src.abilities?.[k]?.mod)])),

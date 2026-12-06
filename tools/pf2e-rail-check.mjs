@@ -36,8 +36,8 @@ import { INK_SIGNAL } from "../scripts/core/theme.mjs";
 import { FLAGS, SETTINGS } from "../scripts/features/pf2e-rail/settings.mjs";
 import * as K from "../scripts/features/pf2e-rail/skill-actions.mjs";
 const { SKILL_ACTIONS } = K;
-import { STATES, TRAUMA_CASES, TREAT_ROWS } from "./pf2e-rail-fixtures.mjs";
-import { TRAUMA_FEATURE, traumaOf, treatOf } from "../scripts/features/pf2e-rail/trauma.mjs";
+import { STATES, TRAUMA_CASES } from "./pf2e-rail-fixtures.mjs";
+import { TRAUMA_FEATURE, traumaOf } from "../scripts/features/pf2e-rail/trauma.mjs";
 import { fakePc, vitality, vitalityIdle } from "./trauma-fixtures.mjs";
 import { DRAWER_BODIES, PARTY_ACTORS, checkNameOf } from "./pf2e-rail-fixtures.mjs";
 import * as C from "../scripts/features/pf2e-rail/calls.mjs";
@@ -1284,22 +1284,21 @@ section("Creature Scale's rungs ride the GM's rail and nobody else's", () => {
   ok(/readGM\(\{[\s\S]{0,400}scale,/.test(h), "the GM's read is handed the scale");
 });
 
-section("Trueworld's Trauma rides the Hit Points, and only while Trueworld is on", () => {
+section("Trauma rides the Hit Points, and only while the Trauma feature is on", () => {
   const J = JSON.stringify;
-  /* the fixtures' table is what the shipped Trueworld readers say, row for row */
+  /* the fixtures' table is what the shipped Trauma readers say, row for row */
   for (const [k, c] of Object.entries(TRAUMA_CASES)) {
     const actor = fakePc(c.spec);
-    ok(J(traumaOf(vitality, actor)) === J(c.reading), `TRAUMA_CASES.${k} is not what trueworld/vitality.mjs reads (got ${J(traumaOf(vitality, actor))})`);
+    ok(J(traumaOf(vitality, actor)) === J(c.reading), `TRAUMA_CASES.${k} is not what trauma/vitality.mjs reads (got ${J(traumaOf(vitality, actor))})`);
     ok(actor.system.attributes.hp.value === c.hp, `TRAUMA_CASES.${k}: the stand-in stands at ${actor.system.attributes.hp.value} Hit Points, the table says ${c.hp}`);
   }
-  ok(J(treatOf(vitality)) === J(TREAT_ROWS), `TREAT_ROWS is not Trueworld's Treat Wounds table (got ${J(treatOf(vitality))})`);
   /* nothing without a source, and nothing for anything but a character */
-  ok(traumaOf(null, fakePc({ trauma: 3 })) === null && treatOf(null) === null, "no Trueworld module, no reading");
-  /* ticked and not yet reloaded: Trueworld's own preparation is not running */
-  ok(vitalityIdle.live() === false && traumaOf(vitalityIdle, fakePc({ trauma: 3 })) === null && treatOf(vitalityIdle) === null, "before Trueworld's init nothing holds its ceiling, and the rail reads none of its numbers");
+  ok(traumaOf(null, fakePc({ trauma: 3 })) === null, "no Trauma module, no reading");
+  /* ticked and not yet reloaded: the feature's own preparation is not running */
+  ok(vitalityIdle.live() === false && traumaOf(vitalityIdle, fakePc({ trauma: 3 })) === null, "before the Trauma feature's init nothing holds its ceiling, and the rail reads none of its numbers");
   ok(traumaOf(vitality, { type: "npc", flags: {} }) === null && traumaOf(vitality, { type: "hazard" }) === null, "an NPC and a hazard carry no Trauma");
-  const pc = (c, o = {}) => { const a = fighter(); a.system.attributes.hp = { value: c.hp, max: c.reading.ceiling ?? 76, temp: 0 }; return R.readPlayer(ctxBase(a, { trauma: c.reading, treat: TREAT_ROWS, ...o })); };
-  /* Trueworld off: the reader is handed nothing and the rail is what it was */
+  const pc = (c, o = {}) => { const a = fighter(); a.system.attributes.hp = { value: c.hp, max: c.reading.ceiling ?? 76, temp: 0 }; return R.readPlayer(ctxBase(a, { trauma: c.reading, ...o })); };
+  /* Trauma off: the reader is handed nothing and the rail is what it was */
   const off = R.readPlayer(ctxBase(fighter()));
   ok(!("tw" in off.vitals) && !("cap" in off.vitals.hp) && off.vitals.hp.max === 76 && off.plinth.hp.length === 2 && !("treat" in off.sk), "with no reading the model carries no Trauma, no ceiling and PF2e's own maximum");
   const offHtml = V.RAIL(off, t);
@@ -1309,7 +1308,7 @@ section("Trueworld's Trauma rides the Hit Points, and only while Trueworld is on
   holds(m2, allowP, "trauma 2");
   ok(J(m2.vitals.hp) === J({ value: 33, max: 49, temp: 0, cap: 39 }) && J(m2.plinth.hp) === "[33,49,39]", `Trauma 2: Hit Points over the whole maximum with the ceiling as the cap (got ${J(m2.vitals.hp)} ${J(m2.plinth.hp)})`);
   ok(m2.vitals.tw.trauma === 2 && m2.vitals.tw.pips.filter((x) => x.on).length === 2 && m2.vitals.tw.pips.length === 5 && m2.vitals.tw.tone === "amber" && m2.vitals.tw.heals === 39 && !m2.vitals.tw.penalty, "Trauma 2: two of five pips, amber, heals to 39");
-  ok(J(m2.vitals.tw.pips.map((x) => !!x.zone)) === "[false,false,true,true,true]", "the penalty zone is Trueworld's, pip for pip");
+  ok(J(m2.vitals.tw.pips.map((x) => !!x.zone)) === "[false,false,true,true,true]", "the penalty zone is the feature's, pip for pip");
   const both = pc(TRAUMA_CASES.both), deep = pc(TRAUMA_CASES.t5), fxBoth = STATES.trauma(art), fxDeep = STATES["trauma-deep"](art);
   ok(J(both.vitals.tw) === J(fxBoth.vitals.tw) && J(both.vitals.hp) === J(fxBoth.vitals.hp), `the trauma fixture is the reader's model of Trauma 2, Drained 1 (reader ${J(both.vitals.tw)})`);
   ok(J({ ...deep.vitals.tw, event: null }) === J({ ...fxDeep.vitals.tw, event: null }) && deep.vitals.hp.cap === fxDeep.vitals.hp.cap, `the trauma-deep fixture is the reader's model of Trauma 5 (reader ${J(deep.vitals.tw)})`);
@@ -1317,13 +1316,13 @@ section("Trueworld's Trauma rides the Hit Points, and only while Trueworld is on
   ok(J(pc(TRAUMA_CASES.blow).vitals.tw.event) === J({ id: "e1", after: ["e0"], severe: true }), "the newest Trauma event rides the model with the ids logged before it, marked when it was a Severe Blow, and with no clock in it");
   const t0 = pc(TRAUMA_CASES.t0);
   ok(t0.vitals.tw.trauma === 0 && !("heals" in t0.vitals.tw) && t0.vitals.hp.cap === 49, "Trauma 0: the track, empty, and nothing to heal to");
-  /* Bounded Vitality off: Trueworld hands no base and no ceiling */
+  /* a reading with no maximum (the shipped reader always hands one): the meter stays PF2e's */
   const { base: _b, drainedMax: _d, ceiling: _c, ...loose } = TRAUMA_CASES.t3.reading;
   const noChassis = R.readPlayer(ctxBase(fighter(), { trauma: loose }));
-  ok(noChassis.vitals.hp.max === 76 && !("cap" in noChassis.vitals.hp) && noChassis.vitals.tw.trauma === 3 && !("heals" in noChassis.vitals.tw) && noChassis.plinth.hp.length === 2, "without Trueworld's Hit Points the meter stays PF2e's and only the pips are drawn");
+  ok(noChassis.vitals.hp.max === 76 && !("cap" in noChassis.vitals.hp) && noChassis.vitals.tw.trauma === 3 && !("heals" in noChassis.vitals.tw) && noChassis.plinth.hp.length === 2, "a reading with no base or ceiling leaves the meter PF2e's and draws only the pips");
   ok(!/gph-seal|gph-ceil/.test(V.RAIL(noChassis, t)) && /class="gph-tw"/.test(V.RAIL(noChassis, t)), "…drawn so: pips, no seal");
   /* a familiar's slim rail and the GM's read of a creature carry none */
-  const fam = R.readPlayer(ctxBase(base({ id: "fam", name: "Biter", type: "familiar" }), { trauma: TRAUMA_CASES.t3.reading, treat: TREAT_ROWS }));
+  const fam = R.readPlayer(ctxBase(base({ id: "fam", name: "Biter", type: "familiar" }), { trauma: TRAUMA_CASES.t3.reading }));
   ok(!("tw" in fam.vitals) && !("cap" in fam.vitals.hp) && !("treat" in fam.sk), "a familiar's rail reads no Trauma even when handed one");
   /* the view */
   const html = V.RAIL(m2, t);
@@ -1332,7 +1331,7 @@ section("Trueworld's Trauma rides the Hit Points, and only while Trueworld is on
   ok(/<b data-v>33<\/b><s>\/49<\/s>/.test(html) && /heals to 39/.test(html) && /aria-valuetext="33 of 49 Hit Points, heals to 39"/.test(html), "the numeral is Hit Points over the whole maximum, and the row and the meter say what they heal to");
   ok((html.match(/class="gph-tw"[\s\S]*?<\/div>/)?.[0].match(/<i class="on/g) ?? []).length === 2, "two pips lit");
   const hBoth = V.RAIL(both, t), hDeep = V.RAIL(deep, t);
-  ok(/gph-sealdr/.test(hBoth) && /--gph-drn:0\.9592/.test(hBoth) && /Drained 1 seals 2\./.test(hBoth) && /Trauma 2 seals 10\./.test(hBoth), "Drained's share is drawn and said apart from Trauma's");
+  ok(/gph-sealdr/.test(hBoth) && /--gph-drn:0\.8980/.test(hBoth) && /Drained 1 seals 5\./.test(hBoth) && /Trauma 2 seals 9\./.test(hBoth), "Drained's share is drawn and said apart from Trauma's");
   ok(/data-tone="red" data-wound/.test(hDeep) && /class="gph-twd"[^>]*>\+1</.test(hDeep) && /Trauma(?:'|&#39;|&#x27;|&apos;)s penalties apply\./.test(hDeep), "the penalty zone lights the seal and the row, and the count past the track is printed");
   ok(!/gph-seal|gph-ceil/.test(V.RAIL(t0, t)) && /class="gph-tw" data-trauma="0" data-tone="steel"/.test(V.RAIL(t0, t)), "at Trauma 0 nothing is sealed and the track stands empty");
   ok(V.hpState(9, 49, 34) === "" && V.hpState(8, 49, 34) === "low" && V.hpState(12, 49) === "low", "low is read against what can be recovered");
@@ -1352,7 +1351,7 @@ section("Trueworld's Trauma rides the Hit Points, and only while Trueworld is on
   ok(mo.severe === true && mo.trauma?.to === 2, "both in one rail play together");
   ok(!momentsOf(P(TRAUMA_CASES.blow), P(TRAUMA_CASES.blow)).severe, "the same event never plays twice");
   ok(momentsOf(P(TRAUMA_CASES.t2, { id: "e0", after: [], severe: false }), P(TRAUMA_CASES.blow)).severe === true, "…and when it follows the event the last rail held");
-  ok(!momentsOf(P(TRAUMA_CASES.blow, { id: "e2", after: ["e0", "e1"], severe: true }), P(TRAUMA_CASES.blow)).severe, "an Undo, which leaves an older event newest, plays nothing");
+  ok(!momentsOf(P(TRAUMA_CASES.blow, { id: "e2", after: ["e0", "e1"], severe: true }), P(TRAUMA_CASES.blow)).severe, "a log rewritten back to an older event plays nothing");
   ok(!momentsOf(P(TRAUMA_CASES.blow, { id: "zz", after: [], severe: true }), P(TRAUMA_CASES.blow)).severe, "an event that does not follow the one last seen plays nothing");
   ok(!momentsOf(P(TRAUMA_CASES.t2), P(TRAUMA_CASES.blow, { id: "e3", after: ["e0", "e1"], severe: false })).severe, "a Trauma from dropping to 0 is no Severe Blow");
   ok(!/\.at\b/.test(strip(src["moments.mjs"]).match(/const t0 = was\.vitals\?\.tw[\s\S]*?out\.kit = /)?.[0] ?? ".at"), "no clock decides a Severe Blow: an event's time is the writing client's");
@@ -1364,30 +1363,42 @@ section("Trueworld's Trauma rides the Hit Points, and only while Trueworld is on
     ok(rule.test(css), `${cls} has a rule that animates it`);
   }
   /* the skin: tokens only */
-  const block = css.slice(css.indexOf("TRAUMA (Trueworld)"), css.indexOf("══ VITALS"));
+  const block = css.slice(css.indexOf("══ TRAUMA "), css.indexOf("══ VITALS"));
   ok(block.length > 500 && !/#[0-9a-f]{3,8}\b/i.test(block) && !/\b\d+(\.\d+)?m?s\b/.test(block.replace(/\/\*[\s\S]*?\*\//g, "")), "the Trauma rules use no raw hex and no raw duration");
   ok(/--gph-ember: var\(--gl-is-ember\);/.test(css) && /@keyframes gph-tw-/.test(css) && !/@keyframes tw-|@keyframes gl-/.test(block), "ember is aliased from core, and the keyframes carry the rail's prefix");
-  /* the host: Trueworld's own readers, lazily, behind the registry, never on the stream */
+  /* the host: the Trauma feature's own readers, lazily, behind the registry, never on the stream */
   const host = strip(src["host.mjs"]);
-  ok(TRAUMA_FEATURE === "trueworld" && /Suite\.enabled\(TRAUMA_FEATURE\)/.test(host), "the host asks the registry whether Trueworld is enabled");
-  ok(/if \(!traumaOn\(\)\) return null;\s*traumaLoad \?\?= import\("\.\.\/trueworld\/vitality\.mjs"\)/.test(host), "Trueworld's readers load lazily, and only behind that gate");
-  for (const [f, code] of Object.entries(src)) ok(!/from\s+["']\.\.\/trueworld\//.test(code), `${f} imports Trueworld statically; with Trueworld off nothing of it may load`);
-  ok(/const tw = this\.stream \? null : await traumaReaders\(\);/.test(host) && /trauma: tw \? traumaOf\(tw, actor\) : null, treat: tw && !medicineOwner\(\) \? treatOf\(tw, actor\) : null,/.test(host), "the player's read is handed Trueworld's reading, and the stream login none");
-  {
-    const med = read("scripts/features/pf2e-rail/medicine.mjs");
-    ok(/const owner = medicineOwner\(\);/.test(host) && /Suite\.enabled\(BAB\) \|\| typeof Suite\.get\(BAB\)\?\.api\?\.openTreatWounds !== "function"/.test(med) && /BAB_REDIRECT\) !== false \? BAB : null/.test(med),
-      "Treat Wounds and the Medic print Trueworld's (or PF2e's) numbers only while Breath and Blood, which decides its own, is not redirecting medicine: one owner, asked one way (medicineOwner)");
-  }
+  ok(TRAUMA_FEATURE === "trauma" && /Suite\.enabled\(TRAUMA_FEATURE\)/.test(host), "the host asks the registry whether the Trauma feature is enabled");
+  ok(/if \(!traumaOn\(\)\) return null;\s*traumaLoad \?\?= import\("\.\.\/trauma\/vitality\.mjs"\)/.test(host), "the Trauma readers load lazily, and only behind that gate");
+  for (const [f, code] of Object.entries(src)) ok(!/from\s+["']\.\.\/trauma\//.test(code), `${f} imports the Trauma feature statically; with it off nothing of it may load`);
+  ok(/const tw = this\.stream \? null : await traumaReaders\(\);/.test(host) && /trauma: tw \? traumaOf\(tw, actor\) : null,/.test(host), "the player's read is handed the Trauma reading, and the stream login none");
   ok(!/readGM\(\{[^}]*trauma/.test(host), "the GM's read of a creature is handed none");
-  ok(!/computeRecoverableCeiling|TREAT_WOUNDS_TABLE|tw\.trauma["']/.test(Object.values(src).join("\n")), "the rail restates no Trueworld rule and reads no Trueworld flag itself");
-  /* Treat Wounds says Trueworld's DC and healing at the roller's rank */
-  const find = (o) => K.finderModel({ ...m2.sk, mode: "exploration", t, ...o }).actions.find((a) => a.slug === "treat-wounds");
-  const sk = (rank) => ({ ...m2.sk.skills, medicine: { ...m2.sk.skills.medicine, rank, mod: 9 } });
-  const tr = find({ skills: sk(1) }), ex = find({ skills: sk(2) }), plain = find({ skills: sk(2), treat: null });
-  ok(tr?.vs?.dc === 14 && /2d6/.test(tr.heals) && ex?.vs?.dc === 18 && /2d6\+6/.test(ex.heals) && /4d6\+6/.test(ex.heals), `Treat Wounds reads Trueworld's row at the roller's Medicine rank (got ${J(tr?.vs)} ${tr?.heals})`);
-  ok(typeof ex.vs.chance === "number" && plain && !plain.vs && !("heals" in plain) && plain.note === "10 minutes", "with Trueworld's PC rules off the press is PF2e's own");
-  ok(find({ skills: sk(0) })?.locked, "untrained, it is still locked");
-  ok(/heals 2d6\+6, 4d6\+6 on a critical success/.test(V.FINDER(K.finderModel({ ...m2.sk, skills: sk(2), mode: "exploration", query: "treat", t }), t)), "the finder's press says what it heals");
+  ok(!/ceilingOf|vitalityOf|baseMaxOf|tw\.trauma["']|tw\.eventLog/.test(Object.values(src).join("\n")), "the rail restates no Trauma rule and reads no Trauma flag itself");
+});
+
+const { medicOf } = await import("../scripts/features/pf2e-rail/medic.mjs");
+const TV = await import("../scripts/features/pf2e-rail/treat-view.mjs");
+const MED = await import("../scripts/core/pf2e-medicine.mjs");
+section("Treat Wounds and the Medic follow Flatfinder while its healing is on", () => {
+  const M = MED;
+  const feat = (slug) => ({ id: slug, type: "feat", slug, system: { slug, actionType: { value: slug === "battle-medicine" ? "action" : "passive" }, actions: { value: 1 } } });
+  const healer = { id: "h", name: "Healer", type: "character", level: 7, skills: { medicine: { rank: 2, mod: 9, label: "Medicine" } }, items: ["battle-medicine", "medic-dedication-ff", "risky-surgery", "mortal-healing"].map(feat), itemTypes: { effect: [] }, getRollOptions: () => [] };
+  const off = medicOf(healer, { mod: 9 }), on = medicOf(healer, { mod: 9, flatfinder: true });
+  ok(off.rows?.length === 2 && !off.ff, "off: PF2e's DC rows");
+  ok(on.rows === null && on.ff?.base === 18 && on.ff.rows.length === 8 && on.pick === 2, `on: Flatfinder's table at Base Healing 18, no rows to step through (got ${JSON.stringify(on.ff?.base)})`);
+  const bar = V.MEDICBAR(on, t), drawer = V.MEDICDRAWER(on, t);
+  ok(/gph-mr is-ff/.test(bar) && !/DC \d/.test(bar) && /18/.test(bar), "the bar's chip says the Base Healing, never a DC");
+  ok((drawer.match(/gph-mff-r/g) ?? []).length === 8 && !/data-medic="rank:/.test(drawer), "the drawer prints every band and no DC to choose");
+  ok(/data-medic="rank:2"/.test(V.MEDICDRAWER(off, t)), "off: the drawer is PF2e's DC choice, as before");
+  const rowsAt = (rank) => M.pf2eTreatRows({ rank });
+  const w = TV.treatModel({ actor: healer, rowsAt, flatfinder: true, state: { feats: { "mortal-healing": true } } });
+  const html = TV.treatHTML(w, t);
+  ok(w.skill.mod === 13 && /gph-trw-ffr/.test(html) && !/data-twd-rank|data-twd-mod/.test(html), "the window: Mortal Healing's +4 in the odds, the competence table, no DC cards and no DC modifier");
+  ok(/data-twd-rank="2"/.test(TV.treatHTML(TV.treatModel({ actor: healer, rowsAt }), t)), "off: the window is PF2e's DC cards");
+  for (const out of [bar, drawer, html]) ok(!/‹GLRAIL/.test(out), `a Flatfinder string is missing: ${(out.match(/‹GLRAIL[^›]*›/) ?? [])[0]}`);
+  const host = strip(read("scripts/features/pf2e-rail/host.mjs"));
+  ok(/flatfinder: ffHealingOn\(\)/.test(host) && /from "\.\.\/flatfinder\/treat-wounds\.mjs"/.test(host), "the host asks Flatfinder's one gate (ffHealingOn)");
+  ok(!/medicineOwner|trueworld|breath-and-blood/i.test(["host.mjs", "medicine.mjs", "medic.mjs", "treat-dialog.mjs", "treat-view.mjs", "skill-actions.mjs"].map((f) => strip(read(`scripts/features/pf2e-rail/${f}`))).join("\n")), "no Trueworld or Breath and Blood road is left in the medicine files");
 });
 
 console.log(problems.length ? `\n${problems.length} problem(s):\n  ${problems.join("\n  ")}` : `\nall ${passed} checks passed`);

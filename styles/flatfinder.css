@@ -155,6 +155,12 @@
   white-space: nowrap;
 }
 
+/* A long band name (v2.2's "Unbelievably bad", "Extraordinary") keeps the first
+   row for itself and the caption; the ladder runs under them, full width. */
+.ff-root.ff-comp.is-long { grid-template-columns: auto minmax(0, 1fr); }
+.ff-comp.is-long .ff-label { grid-column: 2; grid-row: 1; }
+.ff-comp.is-long .ff-ladder { grid-column: 1 / -1; grid-row: 2; }
+
 .ff-comp .ff-shifts {
   grid-column: 1 / -1;
   display: flex;
@@ -171,14 +177,14 @@
 .ff-comp .ff-shift.is-down::before { content: "\25BC"; margin-right: 4px; font-size: 7px; color: var(--ff-ember); vertical-align: 1px; }
 
 /* worst to best: danger, strain, the ordinary middle, then the accent */
-.ff-comp.flatfinder-tier-disastrous { --ff-tone: var(--ff-red); }
-.ff-comp.flatfinder-tier-inept { --ff-tone: var(--ff-ember); }
-.ff-comp.flatfinder-tier-poor { --ff-tone: var(--ff-steel); }
-.ff-comp.flatfinder-tier-passable { --ff-tone: var(--ff-dim); }
-.ff-comp.flatfinder-tier-solid { --ff-tone: var(--ff-paper); }
-.ff-comp.flatfinder-tier-impressive { --ff-tone: var(--ff-paper); }
-.ff-comp.flatfinder-tier-remarkable { --ff-tone: var(--ff-amber); }
-.ff-comp.flatfinder-tier-phenomenal { --ff-tone: var(--ff-amber); }
+:is(.ff-comp, .ff-csec).flatfinder-tier-disastrous { --ff-tone: var(--ff-red); }
+:is(.ff-comp, .ff-csec).flatfinder-tier-inept { --ff-tone: var(--ff-ember); }
+:is(.ff-comp, .ff-csec).flatfinder-tier-poor { --ff-tone: var(--ff-steel); }
+:is(.ff-comp, .ff-csec).flatfinder-tier-passable { --ff-tone: var(--ff-dim); }
+:is(.ff-comp, .ff-csec).flatfinder-tier-solid { --ff-tone: var(--ff-paper); }
+:is(.ff-comp, .ff-csec).flatfinder-tier-impressive { --ff-tone: var(--ff-paper); }
+:is(.ff-comp, .ff-csec).flatfinder-tier-remarkable { --ff-tone: var(--ff-amber); }
+:is(.ff-comp, .ff-csec).flatfinder-tier-phenomenal { --ff-tone: var(--ff-amber); }
 /* the one career-defining result fills its word's slab */
 .ff-comp.flatfinder-tier-phenomenal .ff-label {
   padding: 3px 6px;
@@ -203,6 +209,112 @@
 @keyframes flatfinder-rise {
   from { transform: scaleY(0.15); }
   to { transform: scaleY(1); }
+}
+
+/* ═══ The competence section (inside a Chat Card) ═══════════════════════════
+
+   With Chat Cards drawing the log the band is a section of the card, not a
+   plate on it (docs/adr/0020-chat-cards-sections.md): no ground, no rim, no
+   cut corner of its own. It keeps this skin's tones and its ladder, and the
+   ladder is sheared on the card's cut. Beside a Degree it is set off by one
+   hairline and names the band; with no Degree to show the card's stamp says
+   the band, and the section is the ladder under it (.is-lead). */
+
+.glcc-card .ff-csec {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--ff-rule);
+  font-family: var(--ff-font);
+  line-height: 1.2;
+  text-align: left;
+}
+.glcc-card .ff-csec.is-lead {
+  grid-template-columns: auto minmax(0, 1fr);
+  margin-top: 6px;
+  padding-top: 0;
+  border-top: 0;
+}
+.glcc-card .ff-csec .ff-label {
+  justify-self: end;
+  font: 750 var(--gl-is-t-lead)/1 var(--ff-font);
+  letter-spacing: 0.005em;
+  color: var(--ff-tone);
+  white-space: nowrap;
+}
+/* the one career-defining result fills its word's slab, cut like the card's plates */
+.glcc-card .ff-csec.flatfinder-tier-phenomenal .ff-label {
+  padding: 3px 12px 3px 7px;
+  color: var(--ff-ink-0);
+  background: var(--ff-amber);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+
+/* The ladder: eight steps on the card's shear, lit to the band, the band's own
+   step standing taller. The count says the result with no hue at all. */
+.glcc-card .ff-csec .ff-ladder {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 11px;
+  min-width: 0;
+  padding: 0 3px;
+}
+.glcc-card .ff-csec:not(.is-lead) .ff-ladder { grid-column: 1 / -1; }
+.glcc-card .ff-csec .ff-ladder i {
+  flex: 1 1 0;
+  min-width: 4px;
+  height: 6px;
+  background: var(--ff-ink-4);
+  transform: skewX(-25deg);
+  transform-origin: 50% 100%;
+}
+.glcc-card .ff-csec .ff-ladder i.is-on { background: color-mix(in oklab, var(--ff-tone) 50%, var(--ff-ink-4)); }
+.glcc-card .ff-csec .ff-ladder i.is-at { height: 11px; background: var(--ff-tone); }
+
+/* Why the band moved: the card's own "what moved it" voice, small caps and a mark. */
+.glcc-card .ff-csec .ff-shifts {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.glcc-card .ff-csec .ff-shift {
+  font: 750 var(--gl-is-t-meta)/1.1 var(--ff-font);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ff-dim);
+  white-space: nowrap;
+}
+.glcc-card .ff-csec .ff-shift.is-up::before { content: "\25B2"; margin-right: 4px; font-size: 7px; color: var(--ff-paper); vertical-align: 1px; }
+.glcc-card .ff-csec .ff-shift.is-down::before { content: "\25BC"; margin-right: 4px; font-size: 7px; color: var(--ff-ember); vertical-align: 1px; }
+
+/* The band says the total: it waits for the dice with the card's stamp, and
+   climbs once when they land. A card drawn again later, or the log on load, is
+   never .glcc-landed and sits still. */
+.glcc-card.glcc-pending .ff-csec { visibility: hidden; }
+.glcc-card.glcc-landed .ff-csec .ff-ladder i:is(.is-on, .is-at) {
+  animation: flatfinder-step var(--gl-d-swift) var(--gl-ease) both;
+  animation-delay: calc(var(--gl-d-quick) + var(--ff-i, 0) * var(--gl-d-flash) * 0.5);
+}
+.glcc-card.glcc-landed .ff-csec .ff-ladder i:nth-child(2) { --ff-i: 1; }
+.glcc-card.glcc-landed .ff-csec .ff-ladder i:nth-child(3) { --ff-i: 2; }
+.glcc-card.glcc-landed .ff-csec .ff-ladder i:nth-child(4) { --ff-i: 3; }
+.glcc-card.glcc-landed .ff-csec .ff-ladder i:nth-child(5) { --ff-i: 4; }
+.glcc-card.glcc-landed .ff-csec .ff-ladder i:nth-child(6) { --ff-i: 5; }
+.glcc-card.glcc-landed .ff-csec .ff-ladder i:nth-child(7) { --ff-i: 6; }
+.glcc-card.glcc-landed .ff-csec .ff-ladder i:nth-child(8) { --ff-i: 7; }
+.glcc-card.glcc-landed .ff-csec :is(.ff-label, .ff-shifts) {
+  animation: gl-fade-in var(--gl-d-brisk) var(--gl-ease) both;
+  animation-delay: var(--gl-d-swift);
+}
+
+@keyframes flatfinder-step {
+  from { opacity: 0; transform: skewX(-25deg) scaleY(0.2); }
+  to { opacity: 1; transform: skewX(-25deg); }
 }
 
 /* ═══ Shared encounter pieces ═══════════════════════════════════════════════ */

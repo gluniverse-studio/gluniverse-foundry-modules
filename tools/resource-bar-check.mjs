@@ -1688,7 +1688,7 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
     /* The shared frame the model stands on: how base is built for the primary
        bar, the fill's height, the compose, and the head glow. The verdict reads
        hpN, hit points over what can be recovered, which is uFrac on every bar
-       with no Trueworld ceiling (uCeil 1) — the bar this model evaluates. */
+       with no the Trauma feature ceiling (uCeil 1) — the bar this model evaluates. */
     const FRAME = [
       "float ceilN = clamp(uCeil, 0.0001, 1.0);",
       "float hpN = clamp(uFrac / ceilN, 0.0, 1.0);",
@@ -2743,14 +2743,14 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
   if (!bad) ok("dying and dead: every pin above holds");
 }
 
-/* ── 9b. Trueworld's Trauma: the recoverable ceiling and a Severe Blow ──────
-   The primary bar of a player character seals the span above Trueworld's
+/* ── 9b. Trauma: the recoverable ceiling and a Severe Blow ──────
+   The primary bar of a player character seals the span above the
    recoverable ceiling and fires the guard-break fracture once on a Severe Blow.
    Everything about that seam fails silently: a uniform never written draws no
    seal or a seal on every bar; a gate that drifts prints a maximum to a viewer
-   who was refused the numbers; a static import loads Trueworld into a world
+   who was refused the numbers; a static import loads the Trauma feature into a world
    that switched it off; and a formula restated here goes on being wrong
-   quietly after Trueworld changes its own. */
+   quietly after the Trauma rules change its own. */
 {
   let bad = 0;
   const no = (msg) => { fail(msg); bad++; };
@@ -2778,49 +2778,49 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
   const tokenOf = (actor, bar = "attributes.hp") => ({ id: "tk-" + actor.id, actor, document: { bar1: { attribute: bar } } });
 
   /* Off. Under plain Node no feature is registered, which is exactly a world
-     with Trueworld switched off: nothing is read and nothing is imported. */
-  if (T.TRAUMA_SOURCE_FEATURE !== "trueworld") no("trauma.mjs does not name trueworld as the feature whose state it reads.");
-  if (T.traumaSourceActive() !== false) no("traumaSourceActive() says yes with no trueworld feature registered.");
-  if ((await T.loadTraumaSource()) !== false) no("loadTraumaSource() loaded Trueworld's readers with the feature off.");
+     with Trauma'switched off: nothing is read and nothing is imported. */
+  if (T.TRAUMA_SOURCE_FEATURE !== "trauma") no("trauma.mjs does not name trauma as the feature whose state it reads.");
+  if (T.traumaSourceActive() !== false) no("traumaSourceActive() says yes with no trauma feature registered.");
+  if ((await T.loadTraumaSource()) !== false) no("loadTraumaSource() loaded the Trauma readers with the feature off.");
   T.setTraumaSource(vitality);
-  if (T.readTrauma(tokenOf(fakePc({ trauma: 3 }))) !== null) no("readTrauma answers with Trueworld off: a seal would be drawn in a world that switched the rules off.");
+  if (T.readTrauma(tokenOf(fakePc({ trauma: 3 }))) !== null) no("readTrauma answers with Trauma off: a seal would be drawn in a world that switched the rules off.");
   T.setTraumaSource(null);
   if (!/if \(!traumaSourceActive\(\)\) return Promise\.resolve\(false\);/.test(bodyOf(traumaSrc, "export function loadTraumaSource"))
-    || !/import\("\.\.\/trueworld\/vitality\.mjs"\)/.test(traumaSrc))
-    no("loadTraumaSource does not gate its dynamic import of trueworld/vitality.mjs on the feature being enabled.");
+    || !/import\("\.\.\/trauma\/vitality\.mjs"\)/.test(traumaSrc))
+    no("loadTraumaSource does not gate its dynamic import of trauma/vitality.mjs on the feature being enabled.");
   if (!/return Suite\.enabled\(TRAUMA_SOURCE_FEATURE\);/.test(traumaSrc)) no("traumaSourceActive does not ask the registry (Suite.enabled).");
   for (const f of ["host.mjs", "main.mjs", "data.mjs", "anim.mjs", "trauma.mjs", "index.mjs", "shader.mjs", "ramp.mjs", "visibility.mjs"]) {
     const code = strip(await src("scripts/features/resource-bars/" + f));
-    if (/from\s+["']\.\.\/trueworld\//.test(code)) no(f + " imports Trueworld statically; with Trueworld off nothing of it may load.");
-    if (/computeRecoverableCeiling|pcBaseMaxHp|derivePcPrep|tw\.trauma|eventLog/.test(code)) no(f + " restates a Trueworld rule or reads a Trueworld flag itself; the numbers come through trueworld/vitality.mjs.");
+    if (/from\s+["']\.\.\/trauma\//.test(code)) no(f + " imports Trauma'statically; with Trauma off nothing of it may load.");
+    if (/ceilingOf|baseMaxOf|vitalityOf|tw\.trauma|eventLog/.test(code)) no(f + " restates a the Trauma feature rule or reads a the Trauma feature flag itself; the numbers come through trauma/vitality.mjs.");
   }
-  if (!/traumaFx: !!get\(SETTINGS\.traumaFx, true\) && traumaSourceActive\(\),/.test(mainSrc)) no("main.mjs does not resolve traumaFx from its setting AND Trueworld being enabled.");
-  if (!/loadTraumaSource\(\)\.then\(/.test(mainSrc)) no("main.mjs never loads Trueworld's readers, so no bar ever has a ceiling.");
-  if (!/const trauma = opts\.traumaFx \? readTrauma\(this\.token\) : null;/.test(h)) no("BarEntry#read does not gate Trueworld's reading on traumaFx.");
+  if (!/traumaFx: !!get\(SETTINGS\.traumaFx, true\) && traumaSourceActive\(\),/.test(mainSrc)) no("main.mjs does not resolve traumaFx from its setting AND the Trauma feature being enabled.");
+  if (!/loadTraumaSource\(\)\.then\(/.test(mainSrc)) no("main.mjs never loads the Trauma readers, so no bar ever has a ceiling.");
+  if (!/const trauma = opts\.traumaFx \? readTrauma\(this\.token\) : null;/.test(h)) no("BarEntry#read does not gate the Trauma reading on traumaFx.");
 
   /* On. A stand-in registry entry is the feature switched on. */
-  Suite.register({ id: "trueworld", title: "Trueworld", core: true });
-  if (T.traumaSourceActive() !== true) no("traumaSourceActive() says no with trueworld registered and on.");
-  if (T.readTrauma(tokenOf(fakePc({ trauma: 3 }))) !== null) no("readTrauma answers before Trueworld's readers are loaded.");
-  /* Ticked, not yet reloaded: the toggle says on, Trueworld's preparation is not running. */
+  Suite.register({ id: "trauma", title: "Trauma", core: true });
+  if (T.traumaSourceActive() !== true) no("traumaSourceActive() says no with trauma registered and on.");
+  if (T.readTrauma(tokenOf(fakePc({ trauma: 3 }))) !== null) no("readTrauma answers before the Trauma readers are loaded.");
+  /* Ticked, not yet reloaded: the toggle says on, the feature's preparation is not running. */
   T.setTraumaSource(vitalityIdle);
   if (vitalityIdle.live() !== false || T.readTrauma(tokenOf(fakePc({ trauma: 3 }))) !== null)
-    no("readTrauma answers before Trueworld's init: the bar is rescaled to a ceiling nothing is holding Hit Points to.");
+    no("readTrauma answers before the Trauma feature's init: the bar is rescaled to a ceiling nothing is holding Hit Points to.");
   T.setTraumaSource(vitality);
   for (const spec of [{}, { trauma: 1, hp: 41 }, { trauma: 3, hp: 30 }, { trauma: 5 }, { drained: 2 }, { trauma: 2, drained: 1 }]) {
     const actor = fakePc(spec), v = vitality.pcVitality(actor), r = T.readTrauma(tokenOf(actor));
     const want = { ceil: v.ceiling / v.base, base: v.base, ceiling: v.ceiling };
     if (!r?.seal || Math.abs(r.seal.ceil - want.ceil) > 1e-12 || r.seal.base !== want.base || r.seal.ceiling !== want.ceiling || r.tone !== v.tone || r.penalty !== v.penalty)
-      no("readTrauma(" + JSON.stringify(spec) + ") is not Trueworld's own reading: " + JSON.stringify(r) + " against " + JSON.stringify(v) + ".");
+      no("readTrauma(" + JSON.stringify(spec) + ") is not the Trauma feature's own reading: " + JSON.stringify(r) + " against " + JSON.stringify(v) + ".");
   }
   if (T.readTrauma(tokenOf(fakePc({ trauma: 3 }), "resources.focus"))?.seal !== null) no("A primary bar bound to something that is not Hit Points is given a ceiling.");
   if (T.readTrauma({ actor: { type: "npc", flags: {} }, document: {} }) !== null) no("An NPC is given a Trauma reading; NPCs carry none.");
-  /* Bounded Vitality off: Trueworld hands no base and no ceiling. */
+  /* Bounded Vitality off: the Trauma feature hands no base and no ceiling. */
   T.setTraumaSource({ ...vitality, pcVitality: (a) => ({ ...vitality.pcVitality(a), base: null, drainedMax: null, ceiling: null }) });
   {
     const r = T.readTrauma(tokenOf(fakePc({ trauma: 3, events: [{ id: "e1", reason: "severeBlow", at: 9 }] })));
-    if (!r || r.seal !== null) no("With Trueworld's Hit Points off the bar is still given a ceiling; it is then drawn on a maximum the character does not have.");
-    else if (!T.isSevereBlow(r.event)) no("With Trueworld's Hit Points off a Severe Blow is lost with the ceiling; the fracture needs no ceiling.");
+    if (!r || r.seal !== null) no("With a reading with no maximum the bar is still given a ceiling; it is then drawn on a maximum the character does not have.");
+    else if (!T.isSevereBlow(r.event)) no("With a reading with no maximum a Severe Blow is lost with the ceiling; the fracture needs no ceiling.");
   }
   /* Which event is new, driven: the host's whole firing rule is this function. */
   {
@@ -2831,7 +2831,7 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
     if (!N(null, a)) no("The first Trauma event of a character that had none is not new.");
     if (!N("a", ab) || !N("a", abc)) no("An event that follows the one last seen is not new. (These fixtures' clocks run backwards on purpose: the log's order decides, never an event's time.)");
     if (N("b", ab)) no("The same event fires twice.");
-    if (N("b", a)) no("An Undo, which leaves an older event newest, fires a Severe Blow.");
+    if (N("b", a)) no("A log rewritten back to an older event fires a Severe Blow.");
     if (N("zz", ab)) no("An event that does not follow the one last seen fires.");
     if (N("a", null) || N(null, null)) no("No event fires.");
   }
@@ -2847,15 +2847,15 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
   }
   T.setTraumaSource(vitality);
   if (!T.isSevereBlow({ id: "a", reason: vitality.TRAUMA_REASONS.severeBlow, at: 1 }) || T.isSevereBlow({ id: "a", reason: vitality.TRAUMA_REASONS.droppedToZero, at: 1 }) || T.isSevereBlow(null))
-    no("isSevereBlow is not exactly Trueworld's severeBlow reason: a Trauma from dropping to 0 must not crack the bar.");
+    no("isSevereBlow is not exactly the Trauma severeBlow reason: a Trauma from dropping to 0 must not crack the bar.");
   T.setTraumaSource(null);
 
-  /* The tones the seam is drawn in are Trueworld's own answers, one for one. */
+  /* The tones the seam is drawn in are the Trauma rules' own answers, one for one. */
   {
     const said = new Set(["steel", ...vitality.TRAUMA_TRACK.map((x) => x.tone)]);
     const have = new Set(Object.keys(ramp.SEAL_TONES ?? {}));
-    for (const k of said) if (!have.has(k)) no("ramp.mjs SEAL_TONES has no \"" + k + "\", which Trueworld's traumaTone answers; that count's seam falls back to steel.");
-    for (const k of have) if (!said.has(k)) no("ramp.mjs SEAL_TONES lists \"" + k + "\", which Trueworld never answers.");
+    for (const k of said) if (!have.has(k)) no("ramp.mjs SEAL_TONES has no \"" + k + "\", which the Trauma rules' traumaTone answers; that count's seam falls back to steel.");
+    for (const k of have) if (!said.has(k)) no("ramp.mjs SEAL_TONES lists \"" + k + "\", which the Trauma rules never answer.");
   }
 
   /* The uniforms: listed, read by every liquid, written every frame. */
@@ -2894,7 +2894,7 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
   }
   /* The reading is on the whole maximum, so a Trauma moves the ceiling and not the fill. */
   if (!/if \(hero && seal && seal\.base > 0\) hero = \{ value: hero\.value, max: seal\.base, frac: clamp01\(hero\.value \/ seal\.base\) \};/.test(dataSrc))
-    no("readToken does not read the primary bar on Trueworld's whole maximum under a seal; every Trauma would replay as a hit or a heal.");
+    no("readToken does not read the primary bar on Trauma's whole maximum under a seal; every Trauma would replay as a hit or a heal.");
   if (!/const rescaled = \(this\.trauma\?\.seal\?\.base \?\? 0\) !== \(trauma\?\.seal\?\.base \?\? 0\);\s*if \(rescaled\) silent = true;/.test(h))
     no("A seal arriving or leaving is not applied silently; the change of scale would replay as damage.");
 
@@ -2926,7 +2926,7 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
     down.setCeiling(34 / 49, { silent: true });
     down.setDying({ value: 1, max: 4, doomed: 0, slots: 4, flatline: false }, { silent: true });
     run(down, 2400);
-    if (Math.abs(down.span - 1) > 1e-6) no("The dying gauge is drawn under Trueworld's ceiling (span " + down.span + "); the gauge is not hit points.");
+    if (Math.abs(down.span - 1) > 1e-6) no("The dying gauge is drawn under Trauma's ceiling (span " + down.span + "); the gauge is not hit points.");
     /* a Severe Blow: there at once, gone again, and never a state */
     const blown = new anim.BarAnim(26 / 49, { motionScale: 1 });
     blown.strike({ at: 26 / 49 });
@@ -2954,7 +2954,7 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
     const st = bodyOf(h, "syncTrauma(tr, {");
     if (!/a\.setCeiling\(tr\?\.seal \? tr\.seal\.ceil : 1, \{ wounded: !!tr\?\.seal && tr\.penalty, silent \}\);/.test(st)) no("syncTrauma does not report the ceiling and the wound to the model.");
     if (!/this\.eventSeen = undefined;/.test(bodyOf(h, "constructor(token")) && !/this\.eventSeen = undefined;\s*this\.sealShown = undefined;/.test(h)) no("A new entry does not start with no Trauma event read.");
-    if (!/if \(!tr\) \{ this\.eventSeen = undefined; return; \}/.test(st)) no("A reading with no Trueworld behind it keeps the event last seen: switching the effect back on fires a blow from minutes ago.");
+    if (!/if \(!tr\) \{ this\.eventSeen = undefined; return; \}/.test(st)) no("A reading with no the Trauma feature behind it keeps the event last seen: switching the effect back on fires a blow from minutes ago.");
     if (!/const fresh = traumaEventIsNew\(this\.eventSeen, ev\);\s*this\.eventSeen = ev\?\.id \?\? null;/.test(st)) no("syncTrauma does not decide a new event through traumaEventIsNew and then record it.");
     if (!/if \(fresh && !silent && isSevereBlow\(ev\)\) a\.strike\(\{ at: a\.frac \}\);/.test(st)) no("syncTrauma does not fire the fracture for a new Severe Blow alone, and never on a bar that was hidden.");
     if (/\.at\b(?! *:)/.test(st.replace(/at: a\.frac/g, ""))) no("syncTrauma compares an event's time; that is the writing client's clock.");
@@ -2976,7 +2976,7 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
     for (const k of ["GLRB.Settings.TraumaFx.Name", "GLRB.Settings.TraumaFx.Hint"])
       if (!(k in lang) || !reg.includes(k)) no(k + " is not both referenced by the setting and present in lang/resource-bars.en.json.");
   }
-  if (!bad) ok("Trueworld's Trauma: nothing with Trueworld off, the ceiling behind the number gate, uniforms written, a blow that fires once and leaves nothing");
+  if (!bad) ok("Trauma: nothing with Trauma off, the ceiling behind the number gate, uniforms written, a blow that fires once and leaves nothing");
 }
 
 /* ── 10. The shader compiles ────────────────────────────────────────────── */

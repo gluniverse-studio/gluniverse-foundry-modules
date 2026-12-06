@@ -43,7 +43,7 @@ const {
   FRAGMENT_SHADERS, LIQUIDS, DEFAULT_LIQUID, PREVIEW_VERTEX_SHADER, READOUT_INSET, READOUT_RUN, TICKER_BAND, UNIFORMS,
 } = await import(new URL("scripts/features/resource-bars/shader.mjs", ROOT).href);
 const { rampUniform, TEMP_COLOR, SHIELD_COLOR, RAIL_COLOR, BREAK_AMBER, BREAK_HOT, DYING_COLOR, DYING_HOT, DEAD_STEEL, READOUT_INK, SEAL_TONES, hexToFloat3 } = await import(new URL("scripts/features/resource-bars/ramp.mjs", ROOT).href);
-/* Trueworld's Trauma, read through the shipped seam on stand-in characters: the
+/* Trauma, read through the shipped seam on stand-in characters: the
    page is handed numbers and restates no rule. */
 const { traumaCase } = await import(new URL("tools/trauma-fixtures.mjs", ROOT).href);
 const traumaRow = (title, sub, spec) => {
@@ -59,7 +59,7 @@ const TRAUMA_PLAN = {
     t3: traumaRow("Trauma 3", (v, hp) => said(v, hp) + " · hatched", { trauma: 3, hp: 30 }),
     t4: traumaRow("Trauma 4", said, { trauma: 4 }),
     t5: traumaRow("Trauma 5", said, { trauma: 5 }),
-    drained: traumaRow("Drained 2", (v, hp) => said(v, hp) + " · steel seam", { drained: 2, hp: 40 }),
+    drained: traumaRow("Drained 2", (v, hp) => said(v, hp) + " · steel seam", { drained: 2, hp: 35 }),
     both: traumaRow("Trauma 2, Drained 1", said, { trauma: 2, drained: 1, hp: 30 }),
     low: traumaRow("Trauma 3, low", (v, hp) => said(v, hp) + " · a quarter of the ceiling", { trauma: 3, hp: 6 }),
     down: traumaRow("Down at Trauma 3", said, { trauma: 3, hp: 0 }),

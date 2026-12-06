@@ -10,12 +10,13 @@
  *           onReady for enabled+available features. Finally expose the API.
  */
 
-import { SUITE_ID, SUITE_TITLE, log } from "./core/const.mjs";
+import { SUITE_ID, SUITE_TITLE, log, warn } from "./core/const.mjs";
 import { Suite, Features } from "./core/registry.mjs";
 import { registerCoreSettings, applyUiScale, applySheetHeaderIconOnly } from "./core/settings.mjs";
 import { buildCatalog } from "./core/catalog.mjs";
 import { initSocketDispatcher } from "./core/socket.mjs";
 import { runMigrations } from "./core/migration.mjs";
+import { restoreVariantData } from "./core/legacy-variants.mjs";
 import { initFaceFrameSocket } from "./core/face-frame.mjs";
 import { Budget } from "./core/budget.mjs";
 import { initWindowScale } from "./core/ui-scale.mjs";
@@ -52,6 +53,9 @@ Hooks.once("ready", async () => {
   initSocketDispatcher();
   initFaceFrameSocket();
   await runMigrations();
+  // Trueworld and Level Ground were removed in v2.30: put back the printed
+  // numbers they had rewritten, once, before any feature reads a creature.
+  try { await restoreVariantData(); } catch (e) { warn("legacy restore failed", e); }
   await Suite.runPhase("onReady");
   // One Portrait Framing button for every surface the features registered.
   wirePortraitCropper();
@@ -67,6 +71,8 @@ Hooks.once("ready", async () => {
     mod.api = {
       Suite,
       Features,
+      /** Run the Trueworld / Level Ground restore again (GM; it only touches actors that still carry their records). */
+      restoreVariantData: () => restoreVariantData({ force: true }),
       features: Object.fromEntries(
         Suite.all().map((f) => [f.id, f.api ?? null])
       ),

@@ -7,6 +7,7 @@
  *  - Flattening of static item/inline DCs (subtracting the source item's level).
  *  - The Flatfinder Elite/Weak (+/-2 level) reading for XP and incapacitation.
  *  - The threat strip in the combat tracker, and the encounter planner window.
+ *  - Treat Wounds and Battle Medicine as competence checks (treat-wounds.mjs).
  *
  * The suite registry owns the Foundry lifecycle: this module registers NOTHING
  * at import time. `registerSettings` runs unconditionally at init; `onInit` and
@@ -19,6 +20,7 @@ import { renderCompetenceBadge } from "./competence.js";
 import { registerIncapacitation } from "./incapacitation.js";
 import { registerFlattenDc } from "./flatten.js";
 import { renderEncounterBudget } from "./encounter.js";
+import { installFlatfinderHealing } from "./treat-wounds.mjs";
 import { openPlanner, refreshPlanner } from "./planner.mjs";
 import { registerQuickProvider } from "../../core/quick-palette.mjs";
 import { matchesQuery } from "../../core/util.mjs";
@@ -147,6 +149,7 @@ export function onReady() {
   }
   registerIncapacitation();
   registerFlattenDc();
+  installFlatfinderHealing();
   console.log(`${MODULE_ID} | Flatfinder automation ready.`);
 }
 

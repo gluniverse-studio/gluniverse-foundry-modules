@@ -7,10 +7,12 @@
  * own chat card. `battleMedicine()` rolls it through PF2e's own entry point,
  * `game.pf2e.actions.get("treat-wounds").use`, with `action:battle-medicine`
  * in the roll options and the patient as the check's target, so PF2e (its
- * modifiers, its healing card, its Apply Healing buttons) and Trueworld (its
- * DC and its table) both read it as Battle Medicine. A press that already
- * says which rank to roll skips PF2e's dialog (`selection`); the card's link
- * opens it, as PF2e would.
+ * modifiers, its healing card, its Apply Healing buttons) reads it as Battle
+ * Medicine, and so does Flatfinder, which rolls it as a competence check
+ * while its healing is on (flatfinder/treat-wounds.mjs, on the same seam). A
+ * press that already says which rank to roll skips PF2e's dialog
+ * (`selection`; Flatfinder ignores the rank); the card's link opens it, as
+ * PF2e would.
  *
  * When it resolves, the immunity is written — the step PF2e leaves to a drag:
  * PF2e's own effect (feat-effects 2XEYQNZTCGpdkyR6), on the patient, after
@@ -30,42 +32,21 @@
  * recent, Battle Medicine or Treat Wounds by that healer, and not already
  * spent on an immunity (core/socket.mjs `meta.attested`).
  *
- * Breath and Blood, while it redirects PF2e's medicine, owns all of this: the
- * press opens its window (kind "battle") and it marks its own immunity.
- *
  * Installed from the feature's onReady (`installMedicine`); nothing at import.
  */
 
 import { SUITE_ID, warn } from "../../core/const.mjs";
-import { Suite } from "../../core/registry.mjs";
 import { emitSocket, onSocket } from "../../core/socket.mjs";
 import { isAuthority, authorityGM, seesTruth } from "../../core/gm-authority.mjs";
 import * as M from "../../core/pf2e-medicine.mjs";
 import { installTreatSeam, onTreatWounds } from "../../core/pf2e-treat-seam.mjs";
 
 export const MED_SOCKET = "pf2e-rail.medicine";
-const BAB = "breath-and-blood";
-const BAB_REDIRECT = "bab.redirectSystemActions";
 /** How old a check may be when a GM is asked to write its immunity. */
 const ASK_WINDOW_MS = 10 * 60 * 1000;
 
 const t = (k, d) => (d ? game.i18n.format(k, d) : game.i18n.localize(k));
 const list = (v) => (Array.isArray(v) ? v : v ? Array.from(v) : []);
-
-/**
- * Breath and Blood takes Treat Wounds and Battle Medicine over while it runs
- * and redirects PF2e's (its own gate: actions.mjs installRedirects). Running
- * means its init has run, which is when its api gains `openTreatWounds`: ticked
- * on and not yet reloaded, it redirects nothing, and the numbers stay
- * Trueworld's or PF2e's. Every surface asks this one question, so the HUD
- * never shows two owners' numbers whichever feature was switched on first.
- */
-export function medicineOwner() {
-  try {
-    if (!Suite.enabled(BAB) || typeof Suite.get(BAB)?.api?.openTreatWounds !== "function") return null;
-    return game.settings.get(SUITE_ID, BAB_REDIRECT) !== false ? BAB : null;
-  } catch { return null; }
-}
 
 /**
  * The modifier PF2e will roll a Treat Wounds or Battle Medicine with: the
@@ -262,10 +243,6 @@ async function afterTreat(ctx, results) {
  */
 export async function battleMedicine({ healer, patient = null, rank = null, event = null } = {}) {
   if (!healer) return null;
-  if (medicineOwner()) {
-    const api = Suite.get(BAB)?.api;
-    if (typeof api?.openTreatWounds === "function") return api.openTreatWounds("battle", { healer }), null;
-  }
   patient ??= targetPatient();
   if (!patient) { ui.notifications?.info?.(t("GLRAIL.medic.noPatient")); return null; }
   const state = M.bmState(patient, healer, { suite: SUITE_ID });
@@ -317,8 +294,9 @@ export function installMedicine() {
 
 /**
  * Treat Wounds by `healer` from the HUD, on the targeted patients: PF2e's own
- * action (its dialog, relabelled under Trueworld), the patients handed to the
- * seam so the immunity lands on them. Breath and Blood's window while it owns it.
+ * action (the HUD's Treat Wounds window in front of its dialog), the patients
+ * handed to the seam so the immunity lands on them, and Flatfinder's Wounded
+ * on them while its healing is on.
  */
 export async function treatWounds({ healer, event = null, statistic = null } = {}) {
   if (!healer) return null;

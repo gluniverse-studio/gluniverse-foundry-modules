@@ -44,7 +44,7 @@ export function shapeOf(o) {
   if (c.vitals) {
     c.vitals.hp = blankMeter(c.vitals.hp);
     c.vitals.sp = blankMeter(c.vitals.sp);
-    /* Trueworld's newest Trauma event draws nothing: momentsOf reads it, and
+    /* The newest Trauma event draws nothing: momentsOf reads it, and
        a Severe Blow's beat must land on the rail the Trauma just redrew, not
        redraw it again. The count, the ceiling and the tone are shape. */
     if (c.vitals.tw) c.vitals.tw = { ...c.vitals.tw, event: null };

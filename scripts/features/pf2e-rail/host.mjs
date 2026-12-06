@@ -19,8 +19,9 @@
  *   reload       game.pf2eRangedCombat.reload() (PF2e Ranged Combat, when it runs)
  *   rest         game.pf2e.actions.restForTheNight({ actors })
  *   medic        game.pf2e.actions.get("treat-wounds").use with Battle
- *                Medicine's roll option and the patient (medicine.mjs), or
- *                Breath and Blood's own window while it owns medicine
+ *                Medicine's roll option and the patient (medicine.mjs);
+ *                Flatfinder rolls it as a competence check while its
+ *                healing is on (flatfinder/treat-wounds.mjs, the same seam)
  *   hit points   actor.modifyTokenAttribute("attributes.hp", ±n, true) — PF2e's
  *                applyDamage, as the token HUD's own field does; a typed total
  *                is actor.update
@@ -70,7 +71,8 @@ import { KITPANEL } from "./kits/view.mjs";
 import { MonkHero } from "./kits/monk-hero.mjs";
 import { aimed, chamberOf, formsOf } from "./kits/read.mjs";
 import { medicOf, nextRank } from "./medic.mjs";
-import { actionMod, battleMedicine, medicineOwner, patientFace, treatWounds } from "./medicine.mjs";
+import { actionMod, battleMedicine, patientFace, treatWounds } from "./medicine.mjs";
+import { ffHealingOn } from "../flatfinder/treat-wounds.mjs";
 import { bmState, featMatches } from "../../core/pf2e-medicine.mjs";
 import { actorInCombat, useHeld } from "../../core/pf2e-frequency.mjs";
 
@@ -559,16 +561,13 @@ export class RailHost {
     });
   }
 
-  /** The Medic (medic.mjs) for a character with Battle Medicine: Trueworld's
-   *  rows while it runs and Breath and Blood does not own medicine, the party
+  /** The Medic (medic.mjs) for a character with Battle Medicine: PF2e's DC
+   *  rows, or Flatfinder's competence table while its healing is on; the party
    *  as patients, the user's target as the one the bar treats. */
-  medicFor(actor, tw) {
-    const owner = medicineOwner();
+  medicFor(actor) {
     const target = [...(game.user?.targets ?? [])][0]?.actor ?? null;
-    const rows = !owner && tw?.live?.() && typeof tw.treatWoundsFor === "function" ? tw.treatWoundsFor(actor) : null;
     const party = list(game.actors?.party?.members).filter((a) => a?.type === "character");
-    const m = medicOf(actor, { party: party.length ? party : this.partyOf(actor, null).map((p) => p.actor), target, rows, owner, pick: this.medicPick.get(actor.id) ?? null, suite: SUITE_ID, mod: actionMod(actor, "medicine", { battle: true }), face: patientFace });
-    return m;
+    return medicOf(actor, { party: party.length ? party : this.partyOf(actor, null).map((p) => p.actor), target, flatfinder: ffHealingOn(), pick: this.medicPick.get(actor.id) ?? null, suite: SUITE_ID, mod: actionMod(actor, "medicine", { battle: true }), face: patientFace });
   }
 
   /** A press on the Medic's bar or its drawer (`data-medic`). */

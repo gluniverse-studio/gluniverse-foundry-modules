@@ -32,7 +32,7 @@ export const TONES = Object.freeze(["ter", "low", "mod", "high", "ext"]);
 export const WEAKNESS_TONES = Object.freeze(["mod", "mod", "low", "ter", "ter"]);
 
 /** The rulers. */
-export const READINGS = Object.freeze(["vanilla", "flat", "trueworld"]);
+export const READINGS = Object.freeze(["vanilla"]);
 
 /**
  * Every statistic the scale reads. `table` is the Benchmarks table; `d20`

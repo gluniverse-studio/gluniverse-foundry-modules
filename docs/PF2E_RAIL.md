@@ -206,7 +206,7 @@ No press opens a dialog of the HUD's own, with one exception: Treat Wounds
 | Post (peek) | `item.toMessage` / `spell.toMessage` |
 | Toggle / stance | `actor.toggleRollOption(domain, option, itemId, value)` |
 | Raise | `game.pf2e.actions.raiseAShield({ actors, event })` |
-| Battle Medicine (the Medic bar, its drawer, the deck's peek, the feat card's `[[/act treat-wounds]]`) | `game.pf2e.actions.get("treat-wounds").use({ actors, rollOptions: ["action:battle-medicine"], target, selection? })` — `selection` (the rank) skips PF2e's dialog; the card's link opens it. Breath and Blood's window (`openTreatWounds("battle")`) while it owns medicine |
+| Battle Medicine (the Medic bar, its drawer, the deck's peek, the feat card's `[[/act treat-wounds]]`) | `game.pf2e.actions.get("treat-wounds").use({ actors, rollOptions: ["action:battle-medicine"], target, selection? })` — `selection` (the rank) skips PF2e's dialog; the card's link opens it. Under Flatfinder's healing the same call rolls a competence check (below) |
 | Treat Wounds (skills, finder) | the same action with no Battle Medicine option; the user's targets are the patients the immunity lands on |
 | Reload (PF2e Ranged Combat) | `game.pf2eRangedCombat.reload()` — the module picks the weapon (it asks only when several could be loaded) and the actor (an open sheet, else the controlled token, else the user's character); the actions are spent on its `pf2eRangedCombatReload` hook |
 | Item | `item.consume()`; resting on the card peeks (text, what is left, Use and Post), as a spell does |
@@ -291,7 +291,7 @@ player, a changed turn key for the GM). The preview calls the same two.
 | You become next (`upNext`, `turnbar.next`) | the bar knocks twice and its label pops |
 | A Hero Point is spent | the gem cracks; with a roll echoed in the last `TIMING.rerollWindow`, its light streaks to that press and lands amber |
 | A dying bead is lit / put out | it burns and the rail's edges flicker red / it exhales |
-| Trueworld gives a Trauma | the pip burns in, the span it sealed flashes shut, a tag stands beside the numeral |
+| A Trauma lands | the pip burns in, the span it sealed flashes shut, a tag stands beside the numeral |
 | …and it was a Severe Blow | the tag says so, a cut crosses the vitals plate, the rail's edges flicker |
 | A creature's turn (GM) | the light in its disposition, its card rises |
 
@@ -314,19 +314,18 @@ within `TIMING.rerollWindow`.
 check, a hit while dying (which burns, as it should), healing. Death plays no
 bead; stabilising is the light coming back.
 
-## Trueworld's Trauma (`trauma.mjs`)
+## Trauma (`trauma.mjs`)
 
-While the `trueworld` feature is enabled, a character's Hit Points show
-Trueworld's Trauma. With it off the host imports nothing of Trueworld and the
+While the `trauma` feature (docs/TRAUMA.md) is enabled, a character's Hit
+Points show their Trauma. With it off the host imports nothing of it and the
 model carries no `vitals.tw`: the rail is what it was. NPCs carry no Trauma.
 
-The host asks the registry, loads `trueworld/vitality.mjs` lazily, and hands
-its reading to the pure reader as `ctx.trauma` (and Trueworld's Treat Wounds
-table as `ctx.treat`). Every number is Trueworld's; the rail restates no rule
-and reads no Trueworld flag itself.
+The host asks the registry, loads `trauma/vitality.mjs` lazily, and hands its
+reading to the pure reader as `ctx.trauma`. Every number is the feature's; the
+rail restates no rule and reads no Trauma flag itself.
 
 - **The numeral** is Hit Points over the whole maximum (`41 /49`), because
-  under Trueworld PF2e's prepared maximum is the ceiling and moves with every
+  under Trauma PF2e's prepared maximum is the ceiling and moves with every
   Trauma. `vitals.hp.cap` is the ceiling: low is read against it.
 - **The bar** seals the span past the ceiling: a hatched plate and a seam in
   the Trauma's tone, lit in that tone from Trauma 3, with Drained's own share
@@ -335,19 +334,16 @@ and reads no Trueworld flag itself.
   apart, and "heals to 44" once the ceiling has closed in. Past the fifth the
   count is printed (`+1`, carried as Doomed). With Stamina on the plate the
   pips ride the numeral's line instead.
-- **Without Trueworld's Hit Points** (its Bounded Vitality dial off) only the
-  pips are drawn; the meter stays PF2e's.
-- **Treat Wounds** in the finder says Trueworld's DC and healing at the
-  roller's Medicine rank (`sk.treat`), while its PC rules are on and Breath
-  and Blood, which decides its own, is off.
-- **Before Trueworld's init** (the GM ticked it and has not reloaded) its
+- **A reading with no maximum** draws only the pips; the meter stays PF2e's.
+  (The shipped reader always hands one; the reader holds to it anyway.)
+- **Before the feature's init** (the GM ticked it and has not reloaded) its
   readers say they are not `live()` and the rail reads none of its numbers.
 
-A Trauma is the count rising; a Severe Blow is Trueworld's newest logged event
-being one, and new when it follows the last rail's event in the log (`after`;
-an Undo's does not, and no clock is compared). Trueworld writes the log after the Trauma, so the event is kept out
-of the shape (`shapeOf`) and its beat lands on the rail the Trauma just redrew.
-Nothing here is GM-only: Trueworld posts a Trauma to the table, and the rail
+A Trauma is the count rising; a Severe Blow is the newest logged event being
+one, and new when it follows the last rail's event in the log (`after`; a log
+rewritten back to an older event does not, and no clock is compared). The event
+is kept out of the shape (`shapeOf`) and its beat lands on the rail the Trauma
+just redrew. Nothing here is GM-only: a Trauma is posted to the table, and the rail
 never mounts on the stream login. To see it:
 `/.preview/pf2e-rail.html?state=martial&tw=t0|t1|t2|t3|t4|t5|drained|both`,
 `&moment=trauma|severe` (keys 6 and 7).
@@ -361,14 +357,18 @@ meet it) and the patients count — and a drawer (`drawer=medic`) with every
 rank and every party member's standing with **this** healer: Ready, Immune, or
 Immune · Medic when Medic Dedication can treat them anyway. Doctor's
 Visitation sits at the drawer's foot when held. The model is `medicOf`
-(pure); the rows are PF2e's, or Trueworld's while it runs, and null while
-Breath and Blood owns medicine (its window decides).
+(pure); the rows are PF2e's DCs, or, while Flatfinder decides the healing
+(`ffHealingOn()`: the feature and its `ff.healing` switch), no rows and
+Flatfinder's table instead (`m.ff`, flatfinder/healing.mjs `healingTable`):
+the chip says the Base Healing and the chance to reach it, the drawer every
+competence band with its chance and what it does. A press then rolls at once
+(there is no DC to choose).
 
 One press rolls PF2e's own Treat Wounds action as Battle Medicine on the
 target, at the rank picked (else the highest DC met at least half the time,
 `pickRank`), with no dialog. The rules every surface reads are
 `core/pf2e-medicine.mjs`; the one seam on PF2e's `TreatWoundsActionVariant#use`
-is `core/pf2e-treat-seam.mjs` (also what Trueworld's dialog relabel reads).
+is `core/pf2e-treat-seam.mjs`, which Flatfinder's roll rides too (`setTreatRoller`).
 When the roll resolves the immunity is written, which PF2e leaves to a drag:
 
 - **Battle Medicine** — PF2e's effect (feat-effects `2XEYQNZTCGpdkyR6`) on the
@@ -404,7 +404,7 @@ aimed at (the message's own target, else the sender's targets, else a party
 member with no token on the scene) and only as many as it treats: one for
 Battle Medicine, one for Treat Wounds or Ward Medic's 2/4/8 (`treatCap`),
 counted from the effects already written with that message. To see it:
-`/.preview/pf2e-rail.html?medic=ready|immune|bypass|none|owned|tw`, `&drawer=medic`.
+`/.preview/pf2e-rail.html?medic=ready|immune|bypass|none|ff`, `&drawer=medic`.
 
 ## The Treat Wounds window (`treat-view.mjs`, `treat-dialog.mjs`)
 
@@ -426,9 +426,18 @@ patient already immune to this healer cannot be rolled; one the Medic
 Dedication may still treat spends it. The root is `.gph-trw`; `.gph-twd` is
 Trauma's doomed count on the rail and must stay inline. With
 the HUD off, or on a client that draws no rail (the stream login, a pf2e-hud
-world), PF2e's prompt opens as before (relabelled by Trueworld while that
-runs); while Breath and Blood redirects medicine its window opens instead,
-before PF2e is reached. To see it: `/.preview/pf2e-rail.html?treat=treat|battle|natural|pf2e`.
+world), PF2e's prompt opens as before (Flatfinder asks its own short question
+while its healing is on).
+
+Under Flatfinder's healing the window asks a competence check instead: no DC
+cards and no DC modifier, the Base Healing for the skill chosen (Natural
+Medicine's Nature rank counts), every band with its chance at the modifier
+(Mortal Healing's +4 counted while its switch is on), Risky Surgery's table
+while that switch is on, and a press that says "no DC" and what 15+ heals.
+Battle Medicine there is Medicine with no switches (v2.2 words both feats for
+Treat Wounds). Its answer is still PF2e's `selection` shape; Flatfinder reads
+the skill and the switches and ignores the rank. To see it:
+`/.preview/pf2e-rail.html?treat=treat|battle|natural`, `&ff=1` (`&risky=1`, `&mortal=1`).
 
 ## The MAP steps
 

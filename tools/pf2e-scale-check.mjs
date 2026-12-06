@@ -2,9 +2,7 @@
 /**
  * Creature Scale (pf2e-scale) — consistency check.
  *
- * Everything here fails silently: a wrong band is a plausible band, a ruler
- * that drifts from Trueworld's converters reads every converted creature as
- * weak, a gate that asks `isGM` shows the stream login the truth, and a
+ * Everything here fails silently: a wrong band is a plausible band, a gate that asks `isGM` shows the stream login the truth, and a
  * creature's name in a tooltip is markup from the world. Zero problems
  * required. See docs/PF2E_SCALE.md §12 for what each section pins.
  *
@@ -40,7 +38,6 @@ const V = await import("../scripts/features/pf2e-scale/view.mjs");
 const D = await import("../scripts/features/pf2e-scale/damage.mjs");
 const { roleOf } = await import("../scripts/features/pf2e-scale/role.mjs");
 const { Benchmarks } = await import("../scripts/features/statsblock-import/benchmarks.js");
-const TW = await import("../scripts/features/trueworld/rules.mjs");
 const FX = await import("./fixtures/pf2e-scale/creatures.mjs");
 
 const LANG = JSON.parse(read("lang/pf2e-scale.en.json"));
@@ -92,9 +89,6 @@ await section("marks rise strictly and say which were worked out", () => {
   /* appendix B: the level-7 marks */
   const want = { ac: [20, 22, 24, 25, 28], hp: [57, 86, 115, 144, 173], save: [10, 12, 15, 18, 20], ability: [0, 2, 4, 6, 7], skill: [11, 13, 15, 17, 20], attack: [10, 13, 16, 18, 20], damage: [9, 13, 17, 20, 25], resistance: [2.5, 5, 7.5, 10, 12.5] };
   for (const [k, m] of Object.entries(want)) ok(M.marksFor(k, 7).m.join() === m.join(), `${k} level 7 marks are appendix B's (${M.marksFor(k, 7).m})`);
-  const tw = { ac: [13, 15, 17, 18, 21], hp: [34, 51, 68, 85, 102], damage: [4.5, 7.5, 10.5, 12.5, 15.5] };
-  for (const [k, m] of Object.entries(tw)) ok(M.marksFor(k, 7, "trueworld").m.join() === m.join(), `${k} level 7 Trueworld marks are appendix B's (${M.marksFor(k, 7, "trueworld").m})`);
-  ok(M.marksFor("ac", 7, "flat").m.join() === [13, 15, 17, 18, 21].join() && M.marksFor("hp", 7, "flat").m.join() === want.hp.join(), "the flat ruler takes the level off d20 marks only");
 });
 
 /* ── 3. position and band ──────────────────────────────────────────────── */
@@ -143,120 +137,8 @@ await section("off-scale margins, per kind", () => {
   ok(/data-off="over"/.test(V.RUNG(j)) && /data-off="under"/.test(V.RUNG(J.judgeStat("ac", -9, L))), "the rung draws the spike and the hollow");
 });
 
-/* ── 5. the Trueworld ruler cannot drift from the conversion ───────────── */
-await section("a book creature converted by Trueworld lands in the same band on the Trueworld ruler", () => {
-  let n = 0;
-  for (const L of LEVELS) {
-    for (let b = 0; b < 5; b++) {
-      const v = (k) => M.marksFor(k, L).m[b];
-      const derived = (k) => M.marksFor(k, L).derived[b];
-      const printed = (k) => !derived(k) && Number.isInteger(v(k));
-      const actor = {
-        type: "npc",
-        system: {
-          details: { level: { value: L } },
-          attributes: { ac: { value: v("ac") }, hp: { max: v("hp"), value: v("hp") }, resistances: [{ type: "fire", value: v("resistance") }], weaknesses: [] },
-          saves: { fortitude: { value: v("save") }, reflex: { value: v("save") }, will: { value: v("save") } },
-          perception: { mod: v("perception") },
-          skills: {},
-        },
-        items: [{ _id: "m", type: "melee", system: { bonus: { value: v("attack") }, damageRolls: { a: { damage: M.marksFor("damage", L).dice?.[b] ?? "1" } } } }],
-      };
-      const plan = TW.buildActorConversionPlan(actor);
-      const up = plan.actorUpdate, it = plan.itemUpdates.find((u) => u._id === "m") ?? {};
-      const conv = {
-        ac: up["system.attributes.ac.value"] ?? v("ac"),
-        save: up["system.saves.fortitude.value"] ?? v("save"),
-        perception: up["system.perception.mod"] ?? v("perception"),
-        attack: it["system.bonus.value"] ?? v("attack"),
-        hp: up["system.attributes.hp.max"] ?? v("hp"),
-        resistance: up["system.attributes.resistances"]?.[0]?.value ?? v("resistance"),
-        damage: D.formulaAverage(it["system.damageRolls"]?.a?.damage ?? M.marksFor("damage", L).dice?.[b] ?? ""),
-      };
-      for (const k of ["ac", "save", "perception", "attack", "hp", "resistance", "damage"]) {
-        if (!printed(k) && !(k === "hp" && b > 0 && b < 4) && !(k === "damage" && b > 0)) continue;
-        if (k === "resistance" && (b === 0 || b === 2 || b === 4)) continue;
-        /* a mark the book prints twice (level −1: Low and Moderate are both 1d4) was moved off its cell */
-        if (k === "damage" && Math.abs(M.marksFor("damage", L).m[b] - D.formulaAverage(M.marksFor("damage", L).dice[b])) > 1e-6) continue;
-        const want = J.judgeStat(k, k === "damage" ? M.marksFor("damage", L).m[b] : v(k), L, "vanilla").band;
-        const got = J.judgeStat(k, conv[k], L, "trueworld").band;
-        ok(want === b && got === want, `level ${L} ${k} ${C.BANDS[b]}: vanilla ${C.BANDS[want]}, converted ${conv[k]} reads ${C.BANDS[got]}`);
-        n++;
-      }
-    }
-  }
-  ok(n > 600, `the invariance covered every printed mark (${n} cases)`);
-});
-
-await section("an Elite or Weak book creature keeps its band on the Trueworld ruler", () => {
-  // Trueworld converts at the PRINTED level and stores the plain conversion;
-  // PF2e then lays its step on top (+2 on d20s, Trueworld's HP step). The
-  // ruler reads the Elite/Weak level's row converted at the printed level.
-  let n = 0;
-  for (const adj of ["elite", "weak"]) {
-    for (let L = 2; L <= 23; L++) {
-      const E = adj === "elite" ? L + 1 : L - 1, s = adj === "elite" ? 1 : -1;
-      for (let b = 0; b < 5; b++) {
-        const mk = (k) => M.marksFor(k, E);
-        const printedMark = (k) => !mk(k).derived[b] && Number.isInteger(mk(k).m[b]);
-        /* printed numbers that PF2e's step lands exactly on the Elite/Weak row's mark */
-        const raw = { ac: mk("ac").m[b] - 2 * s, save: mk("save").m[b] - 2 * s, attack: mk("attack").m[b] - 2 * s, hp: mk("hp").m[b] - TW.pf2eHpStep(L, adj) };
-        const actor = {
-          type: "npc",
-          system: {
-            details: { level: { value: L } },
-            attributes: { adjustment: adj, ac: { value: raw.ac }, hp: { max: raw.hp, value: raw.hp + TW.pf2eHpStep(L, adj) } },
-            saves: { fortitude: { value: raw.save }, reflex: { value: raw.save }, will: { value: raw.save } }, perception: { mod: raw.save }, skills: {},
-          },
-          items: [{ _id: "m", type: "melee", system: { bonus: { value: raw.attack }, damageRolls: { a: { damage: "1d8+4" } } } }],
-        };
-        const plan = TW.buildActorConversionPlan(actor, { adjustment: adj });
-        const up = plan.actorUpdate, it = plan.itemUpdates.find((u) => u._id === "m") ?? {};
-        const prepared = {
-          ac: up["system.attributes.ac.value"] + 2 * s, save: up["system.saves.fortitude.value"] + 2 * s, attack: it["system.bonus.value"] + 2 * s,
-          hp: up["system.attributes.hp.max"] + TW.twHpStep(raw.hp, L, adj),
-        };
-        for (const k of ["ac", "save", "attack", "hp"]) {
-          if (!printedMark(k) || (k === "hp" && (b === 0 || b === 4))) continue;
-          const want = J.judgeStat(k, mk(k).m[b], E, "vanilla").band;
-          const got = J.judgeStat(k, prepared[k], E, "trueworld", { at: L }).band;
-          ok(got === want, `${adj} level ${L}→${E} ${k} ${C.BANDS[b]}: vanilla ${C.BANDS[want]}, Trueworld ${prepared[k]} reads ${C.BANDS[got]}`);
-          n++;
-        }
-      }
-    }
-  }
-  ok(n > 300, `the Elite/Weak invariance covered the printed marks (${n} cases)`);
-});
-
-/* ── 6. which ruler ────────────────────────────────────────────────────── */
-await section("a book creature stripped by Level Ground keeps its band on the flat ruler", async () => {
-  // The real Strip, not a restatement: it takes off max(level, 0), so a
-  // level −1 creature is not shifted at all.
-  const { stripActor } = await import("../scripts/features/level-ground/rules.mjs");
-  let n = 0;
-  for (const L of LEVELS) {
-    for (let b = 0; b < 5; b++) {
-      const v = (k) => M.marksFor(k, L).m[b];
-      const printed = (k) => !M.marksFor(k, L).derived[b] && Number.isInteger(v(k));
-      const actor = { type: "npc", system: { details: { level: { value: L } }, attributes: { ac: { value: v("ac") } }, saves: { fortitude: { value: v("save") }, reflex: { value: v("save") }, will: { value: v("save") } }, perception: { mod: v("perception") }, skills: {} }, items: [] };
-      const out = stripActor(actor, L).system;
-      for (const [k, got] of [["ac", out.attributes.ac.value], ["save", out.saves.fortitude.value], ["perception", out.perception.mod]]) {
-        if (!printed(k)) continue;
-        const want = J.judgeStat(k, v(k), L, "vanilla").band, flat = J.judgeStat(k, got, L, "flat").band;
-        ok(flat === want, `level ${L} ${k} ${C.BANDS[b]}: vanilla ${C.BANDS[want]}, stripped ${got} reads ${C.BANDS[flat]}`);
-        n++;
-      }
-    }
-  }
-  ok(n > 200, `the Level Ground invariance covered the printed marks (${n} cases)`);
-});
-
 await section("the ruler is chosen per actor, from its own record", () => {
-  ok(RD.readingOf({ tw: "converted" }) === "trueworld", "a converted actor reads on Trueworld's ruler");
-  ok(RD.readingOf({ tw: "converting" }) === RD.CONVERTING && J.judge({ ...FX.ASHFEN, tw: "converting" }).unfinished === true, "a conversion in progress has no scale");
-  ok(RD.readingOf({ stripped: true }) === "flat", "a Level Ground strip reads flat");
-  ok(RD.readingOf({}) === "vanilla" && RD.readingOf({ tw: null, stripped: false }) === "vanilla", "a plain actor reads vanilla, whatever world it is in");
+  ok(C.READINGS.join() === "vanilla" && RD.readingOf({}) === "vanilla" && RD.readingOf({ tw: "converted", stripped: true }) === "vanilla", "one ruler: the book's own");
   ok(!/game\.settings|game\.|setting\(/.test(strip(src["readings.mjs"])), "the reading never asks a world setting");
 });
 
@@ -277,7 +159,7 @@ await section("Elite and Weak are measured at PF2e's level, with PF2e's Hit Poin
   ok(C.hpStep(7, "elite") === 20 && C.hpStep(7, "weak") === -20 && C.hpStep(1, "elite") === 10 && C.hpStep(21, "weak") === -30, "hpStep: the printed rule");
   const s = strip(src["snapshot.mjs"]);
   ok(/const d20 = \(x\) => \(num\(x\) == null \? null : num\(x\) \+ 2 \* a\)/.test(s), "d20 values move by 2 per Elite/Weak step");
-  ok(/hpStepOf\(actor, adjustment, tw === "converted" \? twState : null, baseLevel\)/.test(s) && /twState && raw \? twHpStep\(raw, baseLevel, adjustment\) : hpStep\(baseLevel, adjustment\)/.test(s), "the step is the one the sheet shows; worked out as Trueworld's or PF2e's when it cannot be read");
+  ok(/hpStepOf\(actor, adjustment, baseLevel\)/.test(s) && /return hpStep\(baseLevel, adjustment\);/.test(s), "the step is the one the sheet shows; worked out as PF2e's when it cannot be read");
   ok(/level: num\(actor\.level\)/.test(s), "the level is actor.level (PF2e's prepared level)");
   const elite = J.judge({ ...FX.ASHFEN, level: 8, adjustment: "elite" });
   ok(elite.level === 8 && /Elite: read as level 8/.test(V.readingText(elite, t)), "the plate says an Elite creature is read as the level PF2e gives it");
@@ -317,16 +199,6 @@ await section("the snapshot reads printed numbers, so a frightened creature keep
   ok(viaPf2e.strikes[0].average === 25 && viaPf2e.strikes[0].formula === "2d12+12", "PF2e's own getFormula is read and averaged");
   const elite = await snapshotOf(actor({ level: 8, adjustment: "elite" }));
   ok(elite.ac === 24 && elite.hp === 170 && elite.level === 8 && elite.strikes[0].attack === 20 && elite.abilities.str === 7, "Elite: +2 d20, PF2e's +20 HP at base level 7, abilities unchanged");
-  // A converted creature stores the plain conversion; Trueworld puts PF2e's
-  // Elite step on its own ruler at prepare time, and the scale reads that step.
-  const converted = await snapshotOf(actor({ adjustment: "elite", flags: { "gluniverse-foundry-modules": { tw: { state: { sourceState: "converted", rawBackup: { level: 7, hp: { max: 255 } } } } } } }));
-  ok(converted.tw === "converted" && converted.hp === 150 + TW.twHpStep(255, 7, "elite") && TW.twHpStep(255, 7, "elite") < 20, `a Trueworld Elite carries Trueworld's step, not PF2e's (got ${converted.hp})`);
-  // Trueworld switched off: the sheet shows PF2e's own +20, and so does the scale.
-  const shown = actor({ adjustment: "elite", flags: { "gluniverse-foundry-modules": { tw: { state: { sourceState: "converted", rawBackup: { level: 7, hp: { max: 255 } } } } } } });
-  shown.system.attributes.hp = { modifiers: [{ label: "PF2E.NPC.Adjustment.EliteLabel", modifier: 20, enabled: true }] };
-  ok((await snapshotOf(shown)).hp === 170, "the scale reads the step the sheet shows (Trueworld off: PF2e's +20)");
-  const stripped = await snapshotOf(actor({ flags: { "gluniverse-foundry-modules": { lvg: { strip: { pairs: [] } } } } }));
-  ok(stripped.stripped === true && RD.readingOf(stripped) === "flat", "a Level Ground strip is read off the actor");
   // The rail keys a Strike's row by its index in system.actions (strikeRows),
   // and the scale must key its rungs the same way, never by item id, or no
   // Strike on the HUD ever draws a rung. A synthetic Strike (a held torch)
@@ -442,38 +314,12 @@ await section("every warning fires where the book says, and only there", () => {
   ok(!notes({ ...base, traits: ["demon", "fiend"], remaster: false, weaknesses: [{ type: "cold-iron", value: 5 }] }).some((n) => n.startsWith("trait")), "a pre-Remaster demon is not asked for holy or unholy");
   ok(notes({ ...base, traits: ["wood"] }).includes("trait.weaknessAny") && !notes({ ...base, traits: ["wood"], weaknesses: [{ type: "slashing", value: 5 }] }).includes("trait.weaknessAny"), "wood needs fire or slashing, either will do");
   ok(J.judge({ ...base, saves: { fortitude: 0, reflex: 0, will: 0 }, strikes: [], spells: [] }) === null, "an empty sheet (all saves 0, nothing written) has no model");
-  ok(J.judge({ ...FX.ASHFEN, saves: { fortitude: 0, reflex: 0, will: 0 } }) !== null, "a creature whose saves all come to 0 (a Weak or converted low level) still has a model");
+  ok(J.judge({ ...FX.ASHFEN, saves: { fortitude: 0, reflex: 0, will: 0 } }) !== null, "a creature whose saves all come to 0 (a Weak low-level creature) still has a model");
 });
 
-/* ── Trueworld's Ashfen: everything unchanged ──────────────────────────── */
-await section("appendix B: the same creature under Trueworld keeps every band, its role and both warnings", () => {
-  const actor = {
-    type: "npc",
-    system: {
-      details: { level: { value: 7 } },
-      attributes: { ac: { value: 22 }, hp: { max: 150, value: 150 }, resistances: [{ type: "physical", value: 5 }], weaknesses: [{ type: "fire", value: 10 }] },
-      saves: { fortitude: { value: 18 }, reflex: { value: 12 }, will: { value: 9 } }, perception: { mod: 12 }, skills: { athletics: { base: 18 } },
-    },
-    items: FX.ASHFEN.strikes.map((s) => ({ _id: s.id, type: "melee", system: { bonus: { value: s.attack }, damageRolls: { a: { damage: s.formula } } } })),
-  };
-  const plan = TW.buildActorConversionPlan(actor);
-  const u = plan.actorUpdate, it = (id) => plan.itemUpdates.find((x) => x._id === id) ?? {};
-  const snap = {
-    ...FX.ASHFEN, tw: "converted",
-    ac: u["system.attributes.ac.value"], hp: u["system.attributes.hp.max"], perception: u["system.perception.mod"],
-    saves: { fortitude: u["system.saves.fortitude.value"], reflex: u["system.saves.reflex.value"], will: u["system.saves.will.value"] },
-    skills: [{ slug: "athletics", label: "Athletics", value: u["system.skills.athletics.base"] }, ...FX.ASHFEN.skills.slice(1).map((s) => ({ ...s, value: s.value - 7 }))],
-    strikes: FX.ASHFEN.strikes.map((s) => { const f = it(s.id)["system.damageRolls"].a.damage; return { ...s, attack: it(s.id)["system.bonus.value"], average: D.formulaAverage(f), formula: f }; }),
-    weaknesses: [{ type: "fire", label: "Fire", value: u["system.attributes.weaknesses"][0].value }],
-    resistances: [{ type: "physical", label: "Physical", value: u["system.attributes.resistances"][0].value }],
-  };
-  ok(snap.ac === 15 && snap.hp === 89 && snap.saves.will === 2 && snap.strikes[0].attack === 11 && snap.strikes[0].formula === "1d12+9" && snap.weaknesses[0].value === 8 && snap.resistances[0].value === 4, "the conversion is appendix B's (AC 15, HP 89, Will +2, Jaws +11 1d12+9, fire 8, physical 4)");
-  const v = J.judge(FX.ASHFEN), w = J.judge(snap);
-  ok(w.reading === "trueworld", "a converted creature reads on the Trueworld ruler");
-  const bands = (m) => [m.ac, m.hp, m.perception, ...Object.values(m.saves), ...m.strikes.flatMap((s) => [s.attack, s.damage]), m.weaknesses[0].j, m.resistances[0].j].map((j) => j.word).join();
-  ok(bands(v) === bands(w), `every band is unchanged (vanilla ${bands(v)} / trueworld ${bands(w)})`);
-  ok(v.role.id === w.role.id && v.role.leans === w.role.leans, "the role is unchanged");
-  ok(v.warnings.map((x) => x.id).join() === w.warnings.map((x) => x.id).join(), "both warnings are unchanged");
+/* ── Ashfen: appendix B's bands ────────────────────────────────────────── */
+await section("appendix B: Ashfen Mauler reads every band the book gives it", () => {
+  const v = J.judge(FX.ASHFEN);
   const want = FX.ASHFEN_BANDS;
   const got = { ac: v.ac.word, hp: v.hp.word, perception: v.perception.word, fortitude: v.saves.fortitude.word, reflex: v.saves.reflex.word, will: v.saves.will.word, str: v.abilities.str.word, athletics: v.skills[0].j.word,
     "jaws.attack": v.strikes[0].attack.word, "jaws.damage": v.strikes[0].damage.word, "claw.damage": v.strikes[2].damage.word, "rock.attack": v.strikes[1].attack.word, weakness: v.weaknesses[0].j.word, resistance: v.resistances[0].j.word };
@@ -564,7 +410,7 @@ await section("every key resolves, the runtime-built families included", () => {
     ...[...C.ROLES, "none", "builtAs", "leans", "boss"].map((k) => `GLSC.role.${k}`),
     ...["aimAt", "wall", "leadsWith", "opening"].map((k) => `GLSC.tell.${k}`),
     ...C.READINGS.map((k) => `GLSC.reading.${k}`),
-    ...["as", "elite", "weak", "clamped", "unfinished"].map((k) => `GLSC.read.${k}`),
+    ...["as", "elite", "weak", "clamped"].map((k) => `GLSC.read.${k}`),
     ...C.WARNINGS.flatMap((id) => [`GLSC.warn.${id}.text`, `GLSC.warn.${id}.why`]),
     ...[...C.NOTES, "trait.trait", "trait.weakness", "trait.weaknessAny", "trait.resistance", "trait.immunity", "trait.either"].flatMap((id) => [`GLSC.note.${id}.text`, `GLSC.note.${id}.why`]),
     ...["bodyOverMind", "mindOverBody", "quick"].map((k) => `GLSC.say.shape.${k}`), ...C.BANDS.map((b) => `GLSC.say.leads.${b}`),

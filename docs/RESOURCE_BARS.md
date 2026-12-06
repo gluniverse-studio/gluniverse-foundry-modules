@@ -961,32 +961,32 @@ hit points at all, has no raster, texture or cache entry carrying its dying valu
 
 ---
 
-## Trauma (Trueworld)
+## Trauma
 
-Trueworld (`features/trueworld/`) gives a player character Trauma, and each
-Trauma takes a tenth of their Hit Points away until it is cleared: they can only
-heal up to a *recoverable ceiling*. Drained lowers the same ceiling. While
-Trueworld is enabled the primary bar of a character shows it; with Trueworld off
+The Trauma feature (`features/trauma/`, docs/TRAUMA.md) gives a player
+character Trauma, and each Trauma takes a tenth of their Hit Points away until
+it is cleared: they can only heal up to a *recoverable ceiling*. Drained lowers
+the same ceiling. While the feature is enabled the primary bar of a character
+shows it; with it off
 nothing of it is loaded and the bar is exactly what it was. NPCs carry no Trauma.
 
 ### The seam
 
-`trauma.mjs` is to Trueworld what `break.mjs` is to the initiative tracker. It
-asks the registry (`Suite.enabled("trueworld")`), loads
-`trueworld/vitality.mjs` with a dynamic `import()` only then, asks it whether
-Trueworld is `live()` (the toggle reads on from the GM's tick; the ceiling
+`trauma.mjs` is to the Trauma feature what `break.mjs` is to the initiative
+tracker. It asks the registry (`Suite.enabled("trauma")`), loads
+`trauma/vitality.mjs` with a dynamic `import()` only then, asks it whether
+the feature is `live()` (the toggle reads on from the GM's tick; the ceiling
 holds Hit Points only after the reload), and returns that module's reading: `{ seal: { ceil, base, ceiling } | null, tone, penalty, event }`.
-No formula is restated here. `vitality.mjs` reads `derivePcPrep`, which is
-`computeRecoverableCeiling` over the character's Trauma and Drained, and the
-tone and the penalty are Trueworld's own answers (`traumaTone`, the Trauma 3+
-penalty). `seal` is null while Trueworld's Bounded Vitality dial is off (the
-character's Hit Points are then PF2e's) or the primary bar is bound to something
-that is not `attributes.hp`. The world setting `rb.traumaFx` switches the whole
+No formula is restated here. `vitality.mjs` reads the feature's `vitalityOf`
+over the character's Trauma, Drained and PF2e's own maximum, and the tone and
+the penalty are the feature's own answers (`traumaTone`, the Trauma 3+
+penalty). `seal` is null when the reading has no maximum or the primary bar is
+bound to something that is not `attributes.hp`. The world setting `rb.traumaFx` switches the whole
 thing off.
 
 ### The scale
 
-Under Trueworld, PF2e's prepared `hp.max` **is** the ceiling, and it moves every
+Under Trauma, PF2e's prepared `hp.max` **is** the ceiling, and it moves every
 time a Trauma lands. Read on that, every Trauma would shift the fill with no Hit
 Point lost and replay as a heal. So under a seal the primary bar is read on the
 character's whole maximum instead (`readToken`'s `seal`), which only a level
@@ -1007,7 +1007,7 @@ over, since neither is Hit Points.
 
 The sealed span is not liquid and not trough. It is a plate, lifted from the
 well's ink with a little of the tone in it, **always hatched**, closed by a seam
-at the ceiling in Trueworld's tone for the count (steel with Drained alone,
+at the ceiling in the Trauma tone for the count (steel with Drained alone,
 amber at Trauma 1 and 2, ember at 3 and 4, red at 5: `ramp.mjs` `SEAL_TONES`).
 The seam stands on the plate's side of the ceiling, and plate and seam give way
 to the fill and to temporary Hit Points: a character rests at the ceiling, and
@@ -1023,12 +1023,11 @@ light of its own, so it never competes with the liquid. Constants: `SEAL` in
 ### A Severe Blow
 
 A Trauma from a critical hit or a critically failed save (not from dropping to
-0) is a Severe Blow. Trueworld logs each Trauma with its reason, and
+0) is a Severe Blow. The feature logs each Trauma with its reason, and
 `syncTrauma` fires `BarAnim#strike` once for an event that follows the last
 one seen in that log (`traumaEventIsNew`, on the event's `after` ids): the
-first reading only records it, an Undo (which prunes the log back to an older
-event) fires nothing, and a reading with no Trueworld behind it forgets what
-was seen. No time is compared: an event's time is the writing client's clock. The strike is the guard-break
+first reading only records it, a log rewritten back to an older event fires
+nothing, and a reading with no Trauma behind it forgets what was seen. No time is compared: an event's time is the writing client's clock. The strike is the guard-break
 fracture, from the same shared field, as a moment: it lands at the hit, spreads
 over `breakInMs`, stands `blowHoldMs` and goes out over `blowOutMs`. It never
 sets the guard broken; on a guard already broken the standing fracture shatters
@@ -1047,12 +1046,12 @@ recovered, with nothing sealed (`sealScale`) and the old maximum printed. The
 answer is held while the bar fades out: Foundry clears `bars.visible` the
 moment a hover lets go, and a gate asked then would drop the seal and rescale
 the fill as it fades. The fracture is not a number: like the guard break it rides the bar's
-own visibility, and Trueworld posts every Trauma to the whole table anyway.
+own visibility, and the feature posts every Trauma to the whole table anyway.
 
 To see it: `/.preview/bars.html?sheet=trauma` (dividers off, as the table
 plays; `&seg=10` with them, `&liquid=mercury|lava`), or the Trauma rows of the
 full page. The cases are built from a stand-in character through the shipped
-Trueworld readers (`tools/trauma-fixtures.mjs`).
+Trauma readers (`tools/trauma-fixtures.mjs`).
 
 ---
 

@@ -44,4 +44,9 @@ as one family.
   not exist, a raw duration or easing, and a class drawn but never styled (or
   styled and never drawn).
 - The skin is not a setting.
+- Amended by 0020 (2026-12-06): inside a Chat Card the competence band is a
+  section, not this plate. It keeps the skin's tones and its eight-step ladder,
+  sheared on the card's cut, and its rules sit in `flatfinder.css` under
+  `.glcc-card`. The band names shown are Flatfinder v2.2's; amber still means
+  the top two (Amazing, Extraordinary).
 - No other feature gains a skin from this ADR.

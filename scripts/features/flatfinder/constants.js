@@ -17,7 +17,9 @@ export const PREFIX = "ff.";
 export const ffKey = (key) => `${PREFIX}${key}`;
 
 /**
- * Competence-check thresholds (Flatfinder v3, §3 "Competence Checks").
+ * Competence-check thresholds (Flatfinder v2.2, "Competence Checks"). The keys are
+ * data (Recall Knowledge stores a ladder under them) and keep their old words;
+ * the names shown are v2.2's, in lang/flatfinder.en.json.
  * Bands are ordered from worst (index 0) to best (index 7). A roll's band is the
  * highest band whose `min` is <= the check total. Totals below 0 fall into index 0.
  */
@@ -111,6 +113,7 @@ export const SETTING_KEYS = Object.freeze([
   "flattenDc",
   "eliteWeakLevel",
   "encounterBudget",
+  "healing",
   "planner",
 ]);
 

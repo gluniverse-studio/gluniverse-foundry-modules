@@ -106,5 +106,13 @@
   "GLS.uiScale.features.offNote": "Features that are switched off are not listed.",
   "GLS.uiScale.reset": "Reset to 100%",
   "GLS.uiScale.resetAll": "Reset all to 100%",
-  "GLS.uiScale.drawnAt": "Drawn at {scale}"
+  "GLS.uiScale.drawnAt": "Drawn at {scale}",
+  "GLS.legacyRestore.title": "Printed numbers restored",
+  "GLS.legacyRestore.body": "Trueworld and Level Ground have been removed from the suite. {n} creature(s) they had rewritten now carry their printed PF2e numbers again:",
+  "GLS.legacyRestore.flatten": "Trueworld also removed Flatten Proficiency's modifier from every actor when it was switched on. If this world uses Flatten Proficiency, flatten your NPCs again from the Actors sidebar (and your PCs, if you flatten them).",
+  "GLS.legacyRestore.kind.trueworld": "Trueworld conversion",
+  "GLS.legacyRestore.kind.role": "Level Ground role",
+  "GLS.legacyRestore.kind.strip": "Level Ground Strip",
+  "GLS.legacyRestore.kind.items": "Level Ground item rewrites",
+  "GLS.legacyRestore.nativePwol": "PF2e's own Proficiency without Level is still on (Trueworld and Level Ground turned it on). Flatfinder plays on Flatten Proficiency instead: turn PF2e's variant off in System Settings, Variant Rules, or flattened creatures lose their level twice."
 }

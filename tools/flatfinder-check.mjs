@@ -33,6 +33,7 @@ const SETTINGS = new Map([
   ["ff.flattenDc", true],
   ["ff.eliteWeakLevel", true],
   ["ff.encounterBudget", true],
+  ["ff.healing", true],
   ["ff.planner", {}],
   ["vr.boss.enabled", true],
   ["vr.boss.xpBudget", true],
@@ -292,6 +293,20 @@ for (let i = 1; i < bands.length; i++) {
   if (R.bandIndexFromTotal(m) !== i || R.bandIndexFromTotal(m - 1) !== i - 1) fail(`bands: the edge at ${m} is off by one`);
 }
 if (R.bandIndexFromTotal(-4) !== 0) fail("bands: a negative total must be Disastrous");
+// The names shown are Flatfinder v2.2's "Competence Displayed" column. The keys are data (Recall
+// Knowledge stores a ladder under them) and keep their old words; only the labels follow the book,
+// here and in Recall Knowledge's copy, so the GM reads one vocabulary.
+{
+  const V22 = { disastrous: "Unbelievably bad", inept: "Gross", poor: "Poor", passable: "Decent", solid: "Solid", impressive: "Impressive", remarkable: "Amazing", phenomenal: "Extraordinary" };
+  const FF_LANG = JSON.parse(read("lang/flatfinder.en.json"));
+  const RK_LANG = JSON.parse(read("lang/pf2e-recall.en.json"));
+  if (!eq(Object.keys(V22), bands.map((b) => b.key))) fail("bands: the v2.2 names no longer cover the eight band keys, in order");
+  for (const b of bands) {
+    if (typeof FF_LANG[b.label] !== "string" || !FF_LANG[b.label].trim()) fail(`bands: ${b.key} has no label (${b.label}) in lang/flatfinder.en.json`);
+    else if (FF_LANG[b.label] !== V22[b.key]) fail(`bands: ${b.key} is shown as "${FF_LANG[b.label]}"; Flatfinder v2.2 calls it "${V22[b.key]}"`);
+    if (RK_LANG[`GLRK.band.${b.key}`] !== V22[b.key]) fail(`recall: GLRK.band.${b.key} is "${RK_LANG[`GLRK.band.${b.key}`]}"; Flatfinder shows "${V22[b.key]}"`);
+  }
+}
 const cases = [
   [{ total: 17 }, "solid", []],
   [{ total: 17, lore: true }, "impressive", ["lore"]],
@@ -316,6 +331,16 @@ for (const [input, key, shifts] of cases) {
   if (COMP.computeCompetence(msg("perception-check", 12, 9), "all")?.band.key !== "passable") fail("competence: perception must read in the 'all' mode");
   if (COMP.computeCompetence(msg("attack-roll", 22, 9), "all") !== null) fail("competence: an attack roll is not a competence check");
   if (COMP.isCompetenceResultVisible({ visible: true, isContentVisible: false })) fail("competence: a blind roll's band must stay hidden");
+  // The pure model both surfaces read (the badge here, Chat Cards' reader for its section).
+  const CM = await import(`../${FEATURE}/competence-model.mjs`);
+  if (CM.competenceOf({ context: { type: "skill-check", domains: ["medicine"] }, total: 20, natural: 11 }, "off") !== null) fail("competence: the badge setting off reads no band");
+  if (CM.competenceOf({ context: { type: "skill-check", domains: ["medicine"], options: ["action:treat-wounds"] }, total: 20, natural: 11 }, "skills")?.band.key !== "impressive") fail("competence: a check with no DC (Treat Wounds) reads its band");
+  const shown = CM.competenceModel(R.competence({ total: 17, natural: 20, lore: true }), { naturalShown: false });
+  if (!eq(shown, { key: "remarkable", label: "PF2E-FLATFINDER.Competence.Band.Remarkable", index: 6, shifts: ["lore"] })) fail("competence: a viewer who may not read the d20 gets the band and no natural's chip, and never the total");
+  if (!eq(CM.competenceModel(R.competence({ total: 17, natural: 1 })).shifts, ["nat1"])) fail("competence: the model keeps a natural's shift where the die is shown");
+  // With Chat Cards drawing the log the band is that card's section: the badge stands down.
+  const badgeSrc = read(`${FEATURE}/competence.js`);
+  if (!/if \(chatCardsDraws\(\)\) return;/.test(badgeSrc)) fail("competence: the badge must stand down while Chat Cards draws the log (the band is a section of its card)");
 }
 
 /* ═══ 5. Incapacitation, through the real Check.roll wrapper ═══ */
@@ -416,6 +441,11 @@ const full = M.buildEncounter({
 const marks = [
   ...C.COMPETENCE_BANDS.map((b) => V.competenceHTML(R.competence({ total: Number.isFinite(b.min) ? b.min : -2 }), { t })),
   ...C.COMPETENCE_BANDS.map((_, i) => V.competenceHTML(R.competence({ total: i * 5 - 1, natural: i % 2 ? 20 : 1, lore: true }), { t, fresh: true })),
+  // the band as a section of a Chat Card (ADR 0020): named under a Degree, and the ladder alone under a stamp that says it
+  ...C.COMPETENCE_BANDS.flatMap((b, i) => {
+    const model = { key: b.key, label: b.label, index: i, shifts: i % 2 ? ["lore", "nat20"] : i === 0 ? ["nat1"] : [] };
+    return [V.competenceSectionHTML(model, { t }), V.competenceSectionHTML(model, { t, lead: true })];
+  }),
   V.trackerHTML(full, { t, open: true, from: 0, rerated: true }),
   V.trackerHTML(null, { t }),
   ...C.THREAT_ORDER.map((_, i) => V.trackerHTML(M.buildEncounter({ party, threats: [{ name: "x", level: 5, count: [1, 2, 2, 3, 5][i] }] }), { t })),
@@ -484,7 +514,7 @@ for (const c of styled) {
 
 /* ═══ 9. Purity, settings and the adapter ═══ */
 
-const PURE = ["constants.js", "rules.mjs", "encounter-model.mjs", "view.mjs", "planner-store.mjs"];
+const PURE = ["constants.js", "rules.mjs", "competence-model.mjs", "encounter-model.mjs", "view.mjs", "planner-store.mjs"];
 for (const file of PURE) {
   const code = read(`${FEATURE}/${file}`).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "").replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '""');
   for (const word of ["game", "document", "foundry", "Hooks", "canvas", "CONFIG", "window", "ui"]) {
@@ -512,6 +542,69 @@ for (const file of PURE) {
   if (/\bconst\s*\{[^}]*\}\s*=\s*foundry\./.test(read(`${FEATURE}/planner.mjs`).split("function plannerClass")[0])) {
     fail("planner: foundry is reached at module scope; build the class in its factory");
   }
+}
+
+/* ── Treat Wounds and Battle Medicine (v2.2 "Treat Wounds", "Feat Replacements") ──
+   A wrong row is a plausible number of Hit Points, a half level rounded the
+   other way is one HP a patient never notices, and a Wounded that is never
+   ended reads as the table forgetting. The tables are held to the printed
+   v2.2 text, row for row. */
+{
+  const HL = await import(`../${FEATURE}/healing.mjs`);
+  /* printed: Total → Healing; Base Healing 20 for the check (any number works) */
+  const PRINTED = [
+    [-1, "1d8 damage, Wounded 1"], [0, "1d4 damage"], [4, "1d4 damage"], [5, "No effect"], [9, "No effect"],
+    [10, "5"], [14, "5"], [15, "Base"], [19, "Base"], [20, "Base + 5"], [24, "Base + 5"], [25, "Base + 10"], [29, "Base + 10"], [30, "Base + 20"], [44, "Base + 20"],
+  ];
+  const RISKY = [
+    [-1, "4d8 damage, Wounded 1"], [0, "3d8 damage, Wounded 1"], [4, "3d8 damage, Wounded 1"], [5, "2d8 damage"], [9, "2d8 damage"],
+    [10, "1d8 damage"], [14, "1d8 damage"], [15, "Base + 10"], [19, "Base + 10"], [20, "Base + 15"], [25, "Base + 20"], [30, "Base + 30"],
+  ];
+  const words = (r) => (r.kind === "damage" ? `${r.formula} damage${r.wounded ? `, Wounded ${r.wounded}` : ""}` : r.kind === "none" ? "No effect" : r.amount === 5 && r.index === 3 ? "5" : r.amount === 20 ? "Base" : `Base + ${r.amount - 20}`);
+  for (const [table, risky] of [[PRINTED, false], [RISKY, true]]) {
+    for (const [total, want] of table) {
+      const got = words(HL.healingResult({ total, natural: 10, base: 20, risky }));
+      if (got !== want) fail(`healing: ${risky ? "Risky Surgery" : "Treat Wounds"} at ${total} reads "${got}", the book says "${want}"`);
+    }
+  }
+  /* a natural 1 or 20 moves the band one step, and only one */
+  if (HL.healingResult({ total: 12, natural: 20, base: 20 }).amount !== 20) fail("healing: a natural 20 on 12 must read Solid (Base Healing)");
+  if (HL.healingResult({ total: 15, natural: 1, base: 20 }).amount !== 5) fail("healing: a natural 1 on 15 must read Decent (5)");
+  if (HL.healingResult({ total: 0, natural: 1, base: 20 }).wounded !== 1) fail("healing: a natural 1 on 0 must read Unbelievably bad (Wounded 1)");
+  /* Base Healing: Trained 10, Expert 10 + half, Master 10 + level, Legendary twice; Medic 15 + half, 20 + level, 15 + twice */
+  for (const level of [1, 2, 5, 7, 10, 13, 20]) {
+    const half = Math.floor(level / 2);
+    const want = { 1: [10, 10], 2: [10 + half, 15 + half], 3: [10 + level, 20 + level], 4: [2 * level, 15 + 2 * level] };
+    for (const rank of [1, 2, 3, 4]) {
+      const got = [HL.baseHealing({ rank, level }), HL.baseHealing({ rank, level, medic: true })];
+      if (!eq(got, want[rank])) fail(`healing: Base Healing at rank ${rank}, level ${level} is ${got}, the book says ${want[rank]}`);
+    }
+  }
+  if (HL.baseHealing({ rank: 0, level: 9 }) !== null) fail("healing: an untrained healer has no Base Healing (Treat Wounds is trained)");
+  /* Wounded: Treat Wounds that heals ends it, Battle Medicine never does (its own text), Risky Surgery is Treat Wounds' alone */
+  if (!HL.healingResult({ total: 10, natural: 10, base: 20 }).clearsWounded) fail("healing: Treat Wounds that restores Hit Points must end Wounded");
+  if (HL.healingResult({ total: 30, natural: 10, base: 20, battle: true }).clearsWounded) fail("healing: Battle Medicine must never end Wounded");
+  if (HL.healingResult({ total: 30, natural: 10, base: 20, battle: true, risky: true }).risky) fail("healing: Risky Surgery's table is for Treat Wounds only");
+  /* the odds: every face lands in one band */
+  for (const mod of [-6, 0, 4, 9, 17, 30]) {
+    const sum = HL.bandOdds(mod).reduce((a, b) => a + b, 0);
+    if (Math.abs(sum - 1) > 1e-6) fail(`healing: the band odds at ${mod} sum to ${sum}`);
+  }
+  /* Assurance and Risky Surgery never together: the stored check falls back to the usual table */
+  const stored = (options) => ({ flags: { pf2e: { context: { type: "skill-check", options: ["action:treat-wounds", HL.FF_TREAT_OPTION, HL.FF_RISKY_OPTION, ...options] } } }, rolls: [JSON.stringify({ total: 12, terms: [] })] });
+  if (HL.readTreatCheck(stored([])).risky !== true || HL.readTreatCheck(stored(["substitute:assurance"])).risky !== false) fail("healing: an Assurance check must read the usual table, never Risky Surgery's");
+  /* pure, and the glue keeps PF2e's follow-up shape */
+  const pure = read(`${FEATURE}/healing.mjs`);
+  if (/\b(game|canvas|foundry|ui|Hooks|CONFIG)\./.test(pure.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ""))) fail("healing: healing.mjs reaches the world; keep it pure");
+  const glue = read(`${FEATURE}/treat-wounds.mjs`);
+  if (!/setTreatRoller\(roll\)/.test(glue) || !/rollCheck\(\{/.test(glue)) fail("healing: the roll must ride the Treat Wounds seam (setTreatRoller) and PF2e's own check (rollCheck)");
+  if (/difficultyClass:\s*(?!_|undefined)\S/.test(glue)) fail("healing: a Flatfinder Treat Wounds is rolled with no DC");
+  if (!/pf2e: \{ origin: \{ messageId: message\.id \} \}/.test(glue) || !/\[TREAT_HELD\]: true/.test(glue)) fail("healing: the result must post as PF2e's own follow-up (origin.messageId, through the hold)");
+  if (!/\[healing\]/.test(glue) || !/res\.risky \? `\{\(\$\{res\.formula\}\)\[slashing\]\}` : `\{\(\$\{res\.formula\}\)\}`/.test(glue)) fail("healing: heals are [healing], the usual table's damage untyped (PF2e's critical failure), Risky Surgery's slashing");
+  if (!/afterTreatCheck\(message\.id/.test(glue)) fail("healing: the result must wait for the check's dice (afterTreatCheck)");
+  for (const [, key] of glue.matchAll(/"(PF2E-FLATFINDER\.Healing\.[A-Za-z.-]+)"/g)) if (!(key in EN)) fail(`healing: ${key} has no string`);
+  for (const f of ["risky-surgery", "mortal-healing"]) if (!(`PF2E-FLATFINDER.Healing.Feat.${f}` in EN)) fail(`healing: PF2E-FLATFINDER.Healing.Feat.${f} has no string`);
+  if (!/installFlatfinderHealing\(\)/.test(read(`${FEATURE}/flatfinder.js`).split("export function onReady")[1] ?? "")) fail("healing: the roll is installed from onReady");
 }
 
 /* ── report ── */

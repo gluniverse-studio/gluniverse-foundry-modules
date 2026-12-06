@@ -30,7 +30,7 @@ paper, Failure ink with a drawn edge, Critical Failure red. Strikes use PF2e's w
 Hit, Miss, Critical Miss). A damage total stands on paper at face value, gold when a critical doubled
 it, green when it heals, on a plate as tall as the stamp with its first type chip nested on the cut
 ("15 / Slashing"). A roll with no Degree (initiative, a check against no DC) is one line, its total
-on steel. Green is for healing only. The natural d20 (gold on a 20, red on a 1) and the modifier sit
+on steel (a competence check is the exception, below). Green is for healing only. The natural d20 (gold on a 20, red on a 1) and the modifier sit
 quietly at the end of the stamp's line and open the modifiers behind them. When something moved the
 Degree past the total against the DC, a line per step says what and from what, in PF2e's order: a
 natural ("Natural 20 · raised Hit to Critical Hit") and then PF2e's degree adjustment, an ability
@@ -145,6 +145,20 @@ grouped card's own time and delete surface in its corner on hover or focus.
 read is one sealed line. A GM-only roll is one amber eye-slash mark. Degrees show only under
 `seesTruth()` or PF2e's metagame results; a hidden breakdown hides the natural and the modifier.
 The stream login is a player here.
+
+**Competence (Flatfinder).** While Flatfinder is on with its badge setting at "skills" or "all", a
+skill check (and Perception, under "all") carries its competence band as a section of the card
+(ADR 0020), in place of the badge Flatfinder draws on PF2e's own card. A check against a DC keeps the
+Degree on its stamp, and the band is named in its own section under the Degree's lines and the
+working, set off by one hairline: the caption, the band in its tone, and a ladder of eight steps
+sheared on the card's cut, lit to the band. A check with no Degree to show (no DC, which is what a
+competence check proper and Flatfinder's Treat Wounds and Battle Medicine are; or a player PF2e shows
+no results to) has the band as its result: the stamp says "17 / Solid" on steel, never in a Degree's
+colour, and the section is the ladder alone under it. A Lore check and a natural 20 or 1 move the
+band one step, and each says so in a chip. The band says the total, so it is in the model only where
+the total is: a sealed card (a blind roll, a whisper to others) has none, for the stream login as
+for a player. A natural's chip needs the die shown to that viewer; the band is the result either
+way. It waits for the dice with the stamp, and its ladder climbs once as the card lands.
 
 **Roleplay Chat.** Say, Do, Think, Narrator and OOC lines keep Roleplay Chat's body treatment; the
 card gives each its own head (Say a quote node, Do an amber fist plate, Think a dashed thought
@@ -298,6 +312,12 @@ press, on the log as it is then.
   from before carry none and show the roller's side only.
 - **A compact row clamped before it is fitted** hides traits behind no press. Only a row
   `fitTraits` measured (`glcc-traits--fit`) is clamped; an unfitted one wraps.
+- **A competence band outside the reader** is a total handed out. `read.mjs` puts
+  `card.competence` in the model beside `card.roll` and nowhere else; the host only passes
+  Flatfinder's badge setting (`env.competence`), the renderer calls Flatfinder's own pure
+  `competenceSectionHTML`, and the section's rules live in `flatfinder.css` under `.glcc-card`.
+  Its only motion is under `.glcc-landed`, so the log on load and a redrawn card sit still, and it
+  is hidden under `.glcc-pending`. Flatfinder's badge stands down while the body carries `glcc-on`.
 - **A press with no handler** does nothing. Every `data-glcc-action` the renderer draws has a branch
   in the host's click handler; the description fold binds its own (it sits outside the card root).
   The check walks both.
@@ -318,7 +338,9 @@ the rows and their amounts, Turn Groups and area links on 42 messages captured f
 (`pf2e-8.7.2-applied.json`), a Breath Weapon whose Reflex save Confident Evasion raised
 (`pf2e-8.7.2-adjusted.json`), the flag shapes, the headings and PF2e's bundle seams. It merges
 Valeros's two captured damage rolls and splits them back, reads a Toolbelt merge, and pins the
-plates, every press's handler and every `GLCC.*` key the markup uses.
+plates, every press's handler and every `GLCC.*` key the markup uses. It also pins Flatfinder's
+competence section: who is handed a band (every message, every viewer), that nothing stored holds
+one, that only a landing card moves, and a check with no DC.
 
 To see it:
 
@@ -328,7 +350,9 @@ node tools/chat-cards-preview.mjs && node tools/preview-server.mjs
 
 then `/.preview/chat-cards.html` (`as=gm|player|stream`, `w=400`, `compact=1`, `open=1` for every
 fold open, `pending=1` for the beat, `merged=1` for Valeros's two damage rolls merged, `dcs=1` for
-PF2e's "show DCs", `decisive=1` for a made-up `cc.dc` (the target off-guard −2) on every Strike, since
+PF2e's "show DCs", `comp=skills|all` for Flatfinder's competence band (`bands=1` swaps the log for
+the competence cases: with a DC and without, Lore, a natural 20 and 1, Treat Wounds, a blind roll;
+`results=0` for a player PF2e shows no results to), `decisive=1` for a made-up `cc.dc` (the target off-guard −2) on every Strike, since
 the captured messages predate it, `only=<ids>`). It runs the shipped reader, renderer and takeover on PF2e's real markup under
 Foundry's and PF2e's stylesheets; PF2e's art and Foundry's icons are linked, never copied.
 The preview cannot press a button: Apply, Roll save, Undo, Merge and Split need a live session.

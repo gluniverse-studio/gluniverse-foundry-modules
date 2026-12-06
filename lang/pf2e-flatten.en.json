@@ -35,7 +35,8 @@
 			"flattened": "Finished flattening {count} actor(s).",
 			"unflattening": "Unflattening {count} actor(s)…",
 			"unflattened": "Finished unflattening {count} actor(s).",
-			"reapplied": "Re-applied flattening for {name}."
+			"reapplied": "Re-applied flattening for {name}.",
+			"nativePwol": "PF2e's own Proficiency without Level is on (System Settings, Variant Rules) as well as Flatten Proficiency, so flattened creatures lose their level twice. Flatfinder plays on Flatten Proficiency: turn PF2e's variant off."
 		}
 	}
 }

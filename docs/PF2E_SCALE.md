@@ -3,13 +3,13 @@
 A GM-only read of where each NPC statistic sits on PF2e's Building Creatures scale
 (Terrible, Low, Moderate, High, Extreme), what the creature is built to do, and where
 its build breaks the book. It replaces `pf2e-see-simple-scale-statistics` and works for
-vanilla PF2e, Level Ground and Trueworld. The skin is
+vanilla PF2e, with or without pf2e-flatten. The skin is
 docs/adr/0018-creature-scale-skin.md; the check is `node tools/pf2e-scale-check.mjs` and the
 preview `node tools/pf2e-scale-preview.mjs && node tools/preview-server.mjs`, then
 `/.preview/scale.html`.
 
 Words used below: a **mark** is one benchmark number (the Low mark for AC at level 7 is 22).
-A **reading** is the ruler a creature is measured with (vanilla, flat, Trueworld). The
+A **reading** is the ruler a creature is measured with (today only `vanilla`). The
 **rung** is the five-segment glyph. The **read** is the role, the tells and the warnings.
 
 ## 1. Identity
@@ -47,7 +47,7 @@ scripts/features/pf2e-scale/
   index.mjs      adapter: Suite.register, settings, hooks inside onInit/onReady only
   const.mjs      BANDS, TONES, OFFSCALE, STAT_KINDS, ROLES, WARNINGS, HP_STEP, TIMING  (pure)
   marks.mjs      marksFor(stat, level, reading) -> five marks + which are derived      (pure)
-  readings.mjs   readingOf(snapshot), the three rulers                                 (pure)
+  readings.mjs   readingOf(snapshot), the one ruler                                    (pure)
   judge.mjs      position, band, off-scale; judge(snapshot) -> model                   (pure)
   role.mjs       roleOf(model)                                                         (pure)
   warnings.mjs   warningsOf(model, snapshot)                                           (pure)
@@ -61,9 +61,7 @@ tools/pf2e-scale-check.mjs, tools/pf2e-scale-preview.mjs, tools/fixtures/pf2e-sc
 ```
 
 Pure modules reach no `game`, `canvas`, `foundry`, `ui`, `Hooks` or DOM and import under plain Node.
-`readings.mjs` imports Trueworld's pure `rules.mjs` and `constants.mjs` directly (a pure
-feature-to-feature import, as `pf2e-fx` does with pf2e-odds), so the Trueworld ruler exists
-whether or not the Trueworld feature is switched on: a converted creature stays converted.
+`marks.mjs` imports only the benchmark tables and averages dice with its own `diceAverage`.
 
 The benchmark tables stay in `features/statsblock-import/benchmarks.js`, the one copy.
 Three tables it lacks are **added there** (appendix A): `ability`, `hp`, `resistance`.
@@ -141,44 +139,18 @@ Colour is never the only channel: the segment count and the band word carry the 
 
 ## 4. Readings
 
-`readingOf(snapshot)` picks one ruler per **actor**, from the actor's own flags, never from a
-world setting (an unconverted creature in a Trueworld world must still read correctly):
+There is one ruler, `vanilla`: the book's rows (`C.READINGS = ["vanilla"]`).
+`readingOf(snapshot)` always returns it and never asks a world setting. The reading stays a
+field of the model, so a second ruler has somewhere to go.
 
-| Reading | Applies when | Marks |
-|---|---|---|
-| `trueworld` | `readFlag(flags, FLAGS.state)?.sourceState === "converted"` | section 4.1 |
-| `flat` | the actor carries Level Ground's `lvg.strip` record | d20 marks minus the level; everything else vanilla |
-| `vanilla` | otherwise | the book's rows |
+pf2e-flatten keeps numbers un-flattened on disk, so a flattened creature reads `vanilla` on
+its stored numbers. The snapshot's `flatten` is true while the suite's `pf2e-flatten` feature
+is enabled or the standalone pf2e-flatten module is active; then the tooltip of a d20
+statistic adds one line saying pf2e-flatten takes the level off at roll time. PF2e's own
+PWoL variant leaves NPC data untouched, so it needs no reading of its own.
 
-`sourceState === "converting"` yields no model (the plate says the conversion is unfinished).
-pf2e-flatten keeps numbers un-flattened on disk, so such actors read `vanilla` on their stored
-numbers; the tooltip adds one line saying pf2e-flatten takes the level off at roll time.
-PF2e's own PWoL variant leaves NPC data untouched, so it needs no reading of its own.
-
-The level in every reading is **`L = actor.level`** (PF2e's prepared level, which already
-includes the Elite or Weak step), clamped to −1..24.
-
-### 4.1 The Trueworld ruler
-
-Owner's suggestion adopted: every vanilla mark goes through the same converter that changed
-the creature, so the ruler cannot drift from the conversion. Printed marks are converted
-first, **then** the missing ones are derived from the converted marks with the rules of 3.1.
-
-| Kind | Converted mark |
-|---|---|
-| AC, saves, Perception, skills, strike attack, spell attack, spell DC | `m − L` |
-| Hit Points | `convertMonsterHp(m, L)` on each range midpoint (no `adjustment`) |
-| Resistance, weakness | `convertResistance(m, L)` on min, max and the unrounded middle |
-| Strike damage | average of `parseDiceFormula(convertDamage({ branchHint: "mobStrike", level: L, formula: cell }).formula)` for each printed cell |
-| Ability modifiers | unchanged |
-
-Level 1 and below: Trueworld leaves HP, damage and resistances raw, and the converters
-already return the input there, so no special case is written here.
-
-Why this and not "judge the raw backup against vanilla": a GM who edits a converted
-creature's numbers by hand must be judged in Trueworld's terms, and the tooltip must print
-a row in the numbers on the sheet. For an untouched conversion both routes give the same
-band, and the check pins that (section 12).
+The level is **`L = actor.level`** (PF2e's prepared level, which already includes the Elite
+or Weak step), clamped to −1..24.
 
 ## 5. What is read, and from where (`snapshot.mjs`, PF2e 8.7.2)
 
@@ -190,7 +162,7 @@ otherwise, from `actor.system.attributes.adjustment`.
 |---|---|---|
 | Level | `actor.level`; base is `actor._source.system.details.level.value` | — |
 | AC | `_source.system.attributes.ac.value` | `+2a` |
-| Hit Points | `_source.system.attributes.hp.max` | `+ HP_STEP` (below); under `trueworld`, Trueworld's step instead (`twHpStep`, what the sheet shows) |
+| Hit Points | `_source.system.attributes.hp.max` | `+ HP_STEP` (below): the Elite/Weak modifier the sheet shows on the prepared Hit Points, worked out with PF2e's rule when it cannot be read |
 | Perception | `_source.system.perception.mod` | `+2a` |
 | Saves | `_source.system.saves.{fortitude,reflex,will}.value` | `+2a` |
 | Abilities | `_source.system.abilities.{str..cha}.mod` | none |
@@ -203,7 +175,7 @@ otherwise, from `actor.system.attributes.adjustment`.
 | Immunities, traits | `_source.system.attributes.immunities`, `system.traits.value` | — |
 | Speeds | `system.movement.speeds` (land, fly) | — |
 | Remaster | `system.details.publication.remaster` | — |
-| Boss | `isBoss(actor)` (variant rules, `boss/profile.mjs`) or Trueworld's `tw.apex.enabled` | — |
+| Boss | Boss Creatures' `isBoss(actor)` (variant rules, `boss/profile.mjs`); fails closed | — |
 
 `HP_STEP` is PF2e's own (keyed on the **base** level): Elite `+10` at ≤1, `+15` at 2 to 4,
 `+20` at 5 to 19, `+30` at 20+; Weak `−10` at 1 to 2, `−15` at 3 to 5, `−20` at 6 to 20,
@@ -307,7 +279,7 @@ resistance cold; azata, fey→weakness cold-iron; wood→weakness fire or slashi
 Every holy/unholy row is skipped when `publication.remaster` is false (pre-Remaster
 creatures use alignment damage instead).
 
-Suppressed for a **boss** (variant-rules boss or Trueworld apex): HP `over`, `acAndHp`,
+Suppressed for a **boss** (Boss Creatures): HP `over`, `acAndHp`,
 `broadResist`. Their Hit Points are multiplied on purpose.
 
 The new-actor guard: all three saves at 0 means an empty sheet; no model.
@@ -355,15 +327,15 @@ One gate, `mayRead(user)` in `live.mjs`: the feature is enabled **and** `seesTru
 - **Read plate** (`.glsc-read`), inserted after the sheet's header block, a strip two or three
   lines high: the role slab ("Built as BRUTE, leans Soldier"), the tells one per line as a
   `<dl>` (Aim at, Its wall, Leads with; two columns once the plate is wide enough), the
-  warning flag ("2 warnings") and the reading under it ("Vanilla · Level 7", or "Trueworld",
-  "Flat", "Elite: read as level 8"). PF2e styles `dl`, `dt`, `dd` and `b` on its sheet, so
+  warning flag ("2 warnings") and the reading under it ("Vanilla · Level 7", or
+  "Vanilla · Elite: read as level 8"). PF2e styles `dl`, `dt`, `dd` and `b` on its sheet, so
   the plate states every colour and margin of its own. Pressing the flag expands the list (`scale.plateOpen`). The plate and
   the tooltip are always **ink** plates, on any sheet theme (ADR 0010's precedent).
 - **Tooltip** (`data-tooltip-html` with `data-tooltip-class="glsc glsc-tip"`): the statistic,
   its number, band word and large rung; one sentence ("1 over the Moderate mark, 2 under
   High"); the level's row with the creature's column lit, the rows for the level below and
-  above dimmed; for damage the row's dice under the averages; for a non-vanilla reading the
-  book's row under the converted one; the table's name; the dagger note when a mark is
+  above dimmed; for damage the row's dice under the averages; the pf2e-flatten line on a d20
+  statistic when `flatten` is set; the table's name; the dagger note when a mark is
   derived. Every creature-supplied string (strike names, lore names, damage types) is escaped
   in `view.mjs`.
 
@@ -381,7 +353,7 @@ the target, absent when the gate fails); `tools/pf2e-rail-fixtures.mjs` gains th
 - **Target peek** (`scalePeek(model, { t })` in `pf2e-scale/view.mjs`, drawn by `PEEK`'s host on
   rest over the target chip in the skill finder, `gph-tgt[data-scale]`, which itself gains a
   small AC rung): the name, "Level 7 ·
-  Trueworld · 2 warnings", the role chip; four cells (AC, Fort, Ref, Will, the `aimAt` cell
+  Vanilla · 2 warnings", the role chip; four cells (AC, Fort, Ref, Will, the `aimAt` cell
   tinted green and tagged "aim"); three lines (Hit Points, Leads with, Opening). No presses,
   so `PEEK_PRESSES` is unchanged. It opens only for an NPC target and only through the gate;
   a player's rail never receives `scale`.
@@ -450,24 +422,21 @@ Zero problems required. Everything here fails silently (a wrong band is a plausi
 3. **Position and band**: a value on a mark is that band with delta 0; a half-way value goes
    toward Moderate; brute-force agreement with "nearest mark" for every integer in range.
 4. **Off-scale** margins of 3.2, per kind.
-5. **Trueworld invariance**: for every level and every printed mark, a vanilla creature built
-   on the mark and then run through `buildActorConversionPlan` lands in the **same band** on
-   the Trueworld ruler (HP, AC, saves, Perception, attack, damage, resistance). This is the
-   proof the two rulers cannot drift.
-6. **Reading choice** is per actor: a converted actor, a `converting` actor, a stripped actor,
-   a plain actor in a Trueworld world.
-7. **Elite/Weak**: the level is `actor.level`, d20 values move by 2, `HP_STEP` matches the
-   bundle; under `trueworld` no step is added.
-8. **Printed, not prepared**: `snapshot.mjs` reads `_source` for every row of section 5 that
+5. **The reading**: one ruler, `vanilla`, whatever the snapshot carries, and `readings.mjs`
+   asks no world setting.
+6. **Elite/Weak**: the level is `actor.level`, d20 values move by 2, `HP_STEP` matches the
+   bundle, and the plate says "Elite: read as level 8".
+7. **Printed, not prepared**: `snapshot.mjs` reads `_source` for every row of section 5 that
    says so (a fixture with a frightened creature keeps its AC band).
-9. **Damage parser** against real `getFormula` strings captured from a live 8.7.2 session
+8. **Damage parser** against real `getFormula` strings captured from a live 8.7.2 session
    into `tools/fixtures/pf2e-scale/` (plain, two types, persistent, splash, Elite), and the
    fallback.
-10. **Tone**: the weakness column of 3.3 applies to weaknesses only; a weakness is never
-    `high` or `ext`; the segment count never flips.
-11. **Roles**: one fixture per role, a `none` fixture, a "leans" fixture, tie order.
-12. **Warnings**: one firing and one not-firing fixture per id; the ooze, pre-Remaster and
+9. **Tone**: the weakness column of 3.3 applies to weaknesses only; a weakness is never
+   `high` or `ext`; the segment count never flips.
+10. **Roles**: one fixture per role, a `none` fixture, a "leans" fixture, tie order.
+11. **Warnings**: one firing and one not-firing fixture per id; the ooze, pre-Remaster and
     boss suppressions; `threeHigh` never beside `wall`.
+12. **Appendix B**: Ashfen Mauler reads every band, the role and the warnings given there.
 13. **The gate**: every surface entry point calls `mayRead`; no `isGM` in the feature; the
     rail's player fixtures and the dex's player model carry no `scale`; `ledger.mjs`,
     `sections.mjs`, `model.mjs`, `render.mjs` of the dex do not import the feature.
@@ -486,21 +455,15 @@ Zero problems required. Everything here fails silently (a wrong band is a plausi
     band; `PEEK_PRESSES` is unchanged.
 
 `tools/pf2e-scale-preview.mjs` writes `/.preview/scale.html`: the shipped `view.mjs` over the
-shipped sheet, on a light and a dark host, for the fixtures (`?fixture=`, `?reading=`,
-`?ground=paper|ink`). Also re-run `pf2e-rail-check`, `creaturedex-check`, `reflavor-check`
-and `trueworld-check`.
+shipped sheet, on a light and a dark host, for the fixtures (`?fixture=`,
+`?ground=paper|ink`). Also re-run `pf2e-rail-check`, `creaturedex-check` and
+`reflavor-check`.
 
 Only a live v14 session proves the sheet selectors, the sheet-menu switch, the tooltip class
 and `damage({ getFormula: true })`.
 
 ## 13. Known seams
 
-- An Elite or Weak creature under a Trueworld conversion stores the plain conversion; PF2e
-  adds its step at prepare time and Trueworld puts that step on its own ruler
-  (`trueworld/actors.mjs` correctAdjustedHp). The scale reads the stored maximum plus
-  Trueworld's step (`twHpStep`), the number the sheet shows. Damage is not corrected:
-  Elite's +2 (Weak's −2) on a converted Strike is PF2e's own roll-time term, unscaled,
-  so a converted Elite deals the printed +2 over the plain conversion.
 - PF2e's dark sheet theme, if a table uses one: marks must drop `gl-is-paper`.
 - `system.movement.speeds.fly` on 8.7.2 (the fly note reads it).
 
@@ -515,8 +478,6 @@ and `damage({ getFormula: true })`.
 - Editing: it never changes a creature, and offers no "fix" button.
 - Starfinder (`sf2e`), and the border-style colour-blind mode of the original (the segment
   count already is the non-colour channel).
-- Level Ground roles' own Hit Points: a stripped creature with a role is read `flat`, and its
-  HP warnings are the GM's to weigh.
 
 ## Appendix A: tables to add to `benchmarks.js`
 
@@ -581,9 +542,3 @@ model must return:
 
 Role `brute` (9 of 9), leans `soldier` (4 of 6). Aim at Will; wall Fortitude; leads with Jaws.
 Warnings: `attackAndDamage` (Jaws, High attack with Extreme damage) and `broadResist`.
-
-The same creature after `buildActorConversionPlan` (Trueworld, level 7): AC 15, HP 89,
-Perception +5, Fort +11, Ref +5, Will +2, Jaws +11 for 1d12+9, weakness fire 8, resistance
-physical 4. Trueworld marks: AC 13† 15 17 18 21; HP 34† 51 68 85 102†; Jaws damage averages
-7.5 (1d6+4), 10.5 (1d8+6), 12.5 (1d10+7), 15.5 (1d12+9). Every band, the role and both
-warnings are unchanged.

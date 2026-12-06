@@ -8,7 +8,7 @@
 
 import { BANDS, MODERATE, SAVES, STAT_KINDS, TONES, WEAKNESS_TONES } from "./const.mjs";
 import { clampScaleLevel, marksFor } from "./marks.mjs";
-import { CONVERTING, readingOf } from "./readings.mjs";
+import { readingOf } from "./readings.mjs";
 import { roleOf, tellsOf } from "./role.mjs";
 import { notesOf, warningsOf } from "./warnings.mjs";
 
@@ -79,18 +79,14 @@ export const strikeScore = (s) => (s.attack?.p ?? -9) + (s.damage?.p ?? -9);
 /**
  * The whole model of a creature, from a plain snapshot.
  * Returns null for a sheet nothing has been written on yet (all saves 0, no
- * Strike, no spellcasting: a converted or Weak creature can have 0 saves),
- * and `{ unfinished: true }` for a Trueworld conversion still in progress.
+ * Strike, no spellcasting: a Weak creature can have 0 saves).
  */
 export function judge(snap) {
   if (!snap || snap.type !== "npc") return null;
   if (SAVES.every((s) => !snap.saves?.[s]) && !snap.strikes?.length && !snap.spells?.length) return null;
   const reading = readingOf(snap);
-  if (reading === CONVERTING) return { unfinished: true, name: snap.name, reading: "trueworld" };
   const level = clampScaleLevel(snap.level);
-  /* converted or stripped at the printed level; an Elite/Weak step lies on top */
-  const conv = reading === "vanilla" ? level : Math.trunc(Number(snap.baseLevel ?? snap.level) || 0);
-  const at = (kind, v) => judgeStat(kind, v, level, reading, { at: conv });
+  const at = (kind, v) => judgeStat(kind, v, level, reading);
 
   const saves = Object.fromEntries(SAVES.map((s) => [s, at("save", snap.saves?.[s])]));
   const abilities = Object.fromEntries(Object.entries(snap.abilities ?? {}).map(([k, v]) => [k, at("ability", v)]));

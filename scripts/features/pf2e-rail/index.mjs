@@ -77,7 +77,7 @@ Suite.register({
     host = new RailHost({ stream: isStream() });
     try { host.mount(); } catch (e) { warn("PF2e HUD | mount", e); }
     /* the window answers for PF2e's prompt only where a rail is drawn: the
-       stream login and a pf2e-hud world keep PF2e's own (relabelled by Trueworld) */
+       stream login and a pf2e-hud world keep PF2e's own (or Flatfinder's) */
     if (game.system.id === "pf2e") { try { installTreatDialog(); } catch (e) { warn("PF2e HUD | Treat Wounds window", e); } }
   },
 

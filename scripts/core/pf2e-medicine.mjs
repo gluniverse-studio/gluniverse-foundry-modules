@@ -4,6 +4,9 @@
  * Pure and dependency-free (plain data in, plain data out), so the check
  * tools and the tests load it under plain Node. The glue that writes is
  * features/pf2e-rail/medicine.mjs; the seam it rides is core/pf2e-treat-seam.mjs.
+ * Flatfinder's competence-check healing (no DC, Base Healing by rank and
+ * level) is features/flatfinder/healing.mjs; the immunities below hold under
+ * it unchanged.
  *
  * What PF2e 8.7.2 states and does not automate (verified against its packs):
  *

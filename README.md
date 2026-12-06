@@ -30,6 +30,7 @@ flat native list — the Control Center is the single place to configure everyth
 | **PF2e Stat Block Importer** | PF2e | Import NPCs & hazards from pasted stat-block text. |
 | **Loot Generator** | PF2e / D&D 5e | System-aware loot generation with audited treasure proposals. |
 | **Flatten Proficiency** | PF2e | Proficiency Without Level variant automation. |
+| **Trauma** | PF2e | Lasting injury for player characters: a Trauma on 0 HP or a Severe Blow holds back a tenth of their Hit Points, penalties from Trauma 3; cleared by a Safe Haven rest or Camp Surgery. |
 | **Critical** | PF2e / D&D 5e | JRPG-style cinematic critical-hit / critical-success animations, from an image or a video clip. |
 | **Stream Client** | any | OBS/browser capture mode: hides Foundry UI on a dedicated login, frames the camera, chat & presentation overlays, control room. |
 | **Stream Roll Cards** | PF2e (needs Stream Client) | Compact roll cards in the stream overlay, with character art framed on the face. |

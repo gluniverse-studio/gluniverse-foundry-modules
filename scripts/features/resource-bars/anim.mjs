@@ -88,7 +88,7 @@ export const TIMING = Object.freeze({
   deadDrainMs: 540, // --gl-d-glide  the liquid running out of the bar, and the ticker coasting to a stop
   deadOutMs: 540,  // --gl-d-glide   the flatline fading back when a creature is revived
   tickerInMs: 920, // --gl-d-slow    the words sliding in from the right as dying lands
-  sealMs: 540,     // --gl-d-glide   Trueworld's ceiling closing in, or opening after a rest
+  sealMs: 540,     // --gl-d-glide   Trauma's ceiling closing in, or opening after a rest
   woundMs: 320,    // --gl-d-brisk   the hatch arriving over the sealed span at Trauma 3
   blowHoldMs: 1400, // how long a Severe Blow's fracture stands once it has landed
   blowOutMs: 540,  // --gl-d-glide   and going out again: a blow is a moment, not a state
@@ -296,13 +296,13 @@ export class BarAnim {
     this.breakX = this.frac;
     /** Set by the renderer from the shed budget: freeze the fracture, keep it. */
     this.breakFrozen = false;
-    /* A Severe Blow (Trueworld): the same fracture, once. `blow` is how present
+    /* A Severe Blow (Trauma): the same fracture, once. `blow` is how present
        it is, 1 from the frame it lands, held and then let go. It shares the
        guard break's clock and nucleus, and the renderer draws whichever of the
        two is stronger. */
     this.blow = 0;
 
-    /* Trueworld's recoverable ceiling. `ceil` is the share of the bar the
+    /* Trauma's recoverable ceiling. `ceil` is the share of the bar the
        character can still recover (1 = nothing sealed); `wound` is how present
        the hatch over the sealed span is (Trauma 3 and over). Under a ceiling
        every length here is a share of the character's whole maximum, so the
@@ -675,7 +675,7 @@ export class BarAnim {
   }
 
   /**
-   * A Severe Blow (Trueworld): the guard-break fracture, fired once.
+   * A Severe Blow (Trauma): the guard-break fracture, fired once.
    *
    * The same shatter, from the same field, on the same clock: it lands at
    * `at`, spreads over `breakInMs`, stands for `blowHoldMs` and goes out over
@@ -697,7 +697,7 @@ export class BarAnim {
   }
 
   /**
-   * Report Trueworld's recoverable ceiling as a share of the bar (1 = nothing
+   * Report Trauma's recoverable ceiling as a share of the bar (1 = nothing
    * sealed), and whether the sealed span is wounded (Trauma 3 and over).
    *
    * The ceiling is a length, so it glides once and stops, like the fill: no
@@ -1145,7 +1145,7 @@ export class RevealAnim {
  *   breakFlow  freezes a fracture at its settled frame
  *   dyingFlow  freezes the dying veins, heartbeat and words where they are
  *
- * `blow` is a Severe Blow's one-shot fracture (Trueworld), given up whole: it is
+ * `blow` is a Severe Blow's one-shot fracture (Trauma), given up whole: it is
  * a moment, and the Trauma it marks stays on the bar as the sealed span.
  *
  * What degrades is the motion, never the state: a frozen fracture keeps its

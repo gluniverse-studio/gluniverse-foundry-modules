@@ -6,59 +6,51 @@
  * strips character level from skill modifiers, a PF2e skill-check roll total maps
  * directly onto the Flatfinder competence band. This module reads the total, the
  * natural d20 and whether it was a Lore check off the message; the band itself is
- * rules.mjs `competence()` and the markup is view.mjs `competenceHTML()`.
+ * competence-model.mjs (over rules.mjs `competence()`) and the markup is view.mjs
+ * `competenceHTML()`.
+ *
+ * This is the badge on PF2e's own card. While Chat Cards draws the log it stands
+ * down: the band is then a section of the Chat Card, read from the same model by
+ * chat-cards/read.mjs, which decides who sees it.
  *
  * Rules implemented (rules.mjs):
  *  - Bands per the Competence Check thresholds table.
  *  - A natural 20 shifts the band up one step; a natural 1 shifts it down one step.
  *  - Lore skills automatically gain a one-step band increase (equivalent to +5).
+ *    Flatfinder v2.2's text does not state this one; it is kept from the
+ *    standalone module until the owner rules on it.
  */
 
 import { FRESH_CARD_MS } from "./constants.js";
 import { asElement, getSetting } from "./settings.js";
-import { competence } from "./rules.mjs";
+import { competenceOf, isLoreCheck, naturalD20 } from "./competence-model.mjs";
 import { competenceHTML } from "./view.mjs";
+import { CSS as CHAT_CARDS_CSS } from "../chat-cards/constants.mjs";
+
+const CHAT_CARDS_ON = CHAT_CARDS_CSS.bodyOn;
+
+export { isLoreCheck, naturalD20 };
 
 const t = (key, data) => (data ? game.i18n.format(key, data) : game.i18n.localize(key));
-
-/**
- * The natural d20 a check landed on: the kept result of the first d20 term
- * (fortune and misfortune roll 2d20 and keep one), or null.
- */
-export function naturalD20(roll) {
-  const die = roll?.dice?.find((d) => d.faces === 20);
-  if (!die) return null;
-  const active = die.results?.find((r) => r.active) ?? die.results?.[0];
-  const face = active?.result ?? die.total;
-  return typeof face === "number" ? face : null;
-}
-
-/** True when the check's domains identify it as a Lore skill. */
-export function isLoreCheck(context) {
-  const domains = context?.domains ?? [];
-  return domains.some((d) => typeof d === "string" && d.endsWith("-lore"));
-}
 
 /**
  * Compute the competence band for a chat message, or null when the message is not
  * an applicable skill/perception check.
  */
 export function computeCompetence(message, mode = getSetting("competenceBadge")) {
-  if (!mode || mode === "off") return null;
+  const roll = message?.rolls?.[0];
+  if (!roll) return null;
+  return competenceOf({ context: message?.flags?.pf2e?.context, total: roll.total, natural: naturalD20(roll) }, mode);
+}
 
-  const context = message?.flags?.pf2e?.context;
-  const type = context?.type;
-  const applicable = type === "skill-check" || (mode === "all" && type === "perception-check");
-  if (!applicable) return null;
-
-  const roll = message.rolls?.[0];
-  if (!roll || typeof roll.total !== "number") return null;
-
-  return competence({
-    total: roll.total,
-    natural: naturalD20(roll),
-    lore: type === "skill-check" && isLoreCheck(context),
-  });
+/**
+ * Whether Chat Cards is drawing this client's log. It marks the body only once
+ * it is (after ready, and never beside Dorako UI), and from then on every card
+ * is its own: the band is a section of that card (chat-cards/read.mjs decides
+ * who sees it), and a badge here would say it twice.
+ */
+export function chatCardsDraws() {
+  return globalThis.document?.body?.classList?.contains(CHAT_CARDS_ON) === true;
 }
 
 /**
@@ -80,6 +72,8 @@ export function renderCompetenceBadge(message, html) {
 
   // Remove first so a visibility-changing re-render cannot retain a stale result.
   root.querySelector(".flatfinder-competence")?.remove();
+  // with Chat Cards drawing the log the band is a section of its card, never this badge
+  if (chatCardsDraws()) return;
   if (!isCompetenceResultVisible(message)) return;
 
   const result = computeCompetence(message);

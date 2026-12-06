@@ -34,6 +34,9 @@ const frac = (n) => String(Math.round(Math.max(0, Math.min(1, n)) * 10000) / 100
 
 /* ── Competence badge ──────────────────────────────────────────────────── */
 
+/** A band name longer than this takes the badge's second row for its ladder. */
+const LONG_BAND = 11;
+
 /**
  * The badge on a skill check's chat card.
  * @param {object} result  rules.competence(...) output
@@ -41,6 +44,9 @@ const frac = (n) => String(Math.round(Math.max(0, Math.min(1, n)) * 10000) / 100
 export function competenceHTML(result, { t, fresh = false }) {
   if (!result?.band) return "";
   const { band, index, total, shifts } = result;
+  const name = t(band.label);
+  // "Unbelievably bad" and "Extraordinary" do not fit beside the caption and the ladder at a chat log's width
+  const long = name.length > LONG_BAND;
   const tip = [t(`${K}Competence.Tooltip.Total`, { total }), ...shifts.map((s) => t(`${K}Competence.Adjust.${cap(s)}`))].join("<br>");
   const ladder = COMPETENCE_BANDS.map((b, i) => {
     const cls = i === index ? "is-at" : i < index ? "is-on" : "";
@@ -52,11 +58,45 @@ export function competenceHTML(result, { t, fresh = false }) {
         .join("")}</span>`
     : "";
   return (
-    `<div class="flatfinder-competence flatfinder-tier-${band.key} ff-root ff-comp${fresh ? " is-fresh" : ""}" data-tier="${band.key}" data-step="${index}" data-tooltip="${esc(tip)}">` +
+    `<div class="flatfinder-competence flatfinder-tier-${band.key} ff-root ff-comp${long ? " is-long" : ""}${fresh ? " is-fresh" : ""}" data-tier="${band.key}" data-step="${index}" data-tooltip="${esc(tip)}">` +
     `<span class="ff-caption">${esc(t(`${K}Competence.Caption`))}</span>` +
     `<span class="ff-ladder" aria-hidden="true">${ladder}</span>` +
-    `<span class="ff-label">${esc(t(band.label))}</span>` +
+    `<span class="ff-label">${esc(name)}</span>` +
     chips +
+    `</div>`
+  );
+}
+
+/**
+ * The band as a section of a Chat Card (docs/adr/0020-chat-cards-sections.md):
+ * no plate of its own, the ladder sheared on the card's cut. Chat Cards' reader
+ * decides who gets a model at all (chat-cards/read.mjs), and its renderer calls
+ * this; the section form is styled in flatfinder.css under `.glcc-card`.
+ *
+ * @param {object} model  competence-model.mjs `competenceModel(...)`: `{ key, label, index, shifts }`
+ * @param {boolean} lead  the card's stamp already says the band (a check with no
+ *                        Degree to show): the section is the ladder and the chips alone
+ */
+export function competenceSectionHTML(model, { t, lead = false }) {
+  if (!model?.key || !Number.isInteger(model.index)) return "";
+  const { key, label, index } = model;
+  const shifts = Array.isArray(model.shifts) ? model.shifts : [];
+  const name = t(label);
+  const steps = COMPETENCE_BANDS.length;
+  const ladder = COMPETENCE_BANDS.map((b, i) => {
+    const cls = i === index ? "is-at" : i < index ? "is-on" : "";
+    return `<i${cls ? ` class="${cls}"` : ""}></i>`;
+  }).join("");
+  const said = esc(t(`${K}Competence.Step`, { band: name, step: index + 1, steps }));
+  const chips = shifts
+    .map((s) => `<span class="ff-shift ${s === "nat1" ? "is-down" : "is-up"}" title="${esc(t(`${K}Competence.Adjust.${cap(s)}`))}">${esc(t(`${K}Competence.Shift.${cap(s)}`))}</span>`)
+    .join("");
+  return (
+    `<div class="ff-root ff-csec flatfinder-tier-${key}${lead ? " is-lead" : ""}" data-tier="${key}" data-step="${index}">` +
+    `<span class="ff-caption">${esc(t(`${K}Competence.Caption`))}</span>` +
+    (lead ? "" : `<b class="ff-label">${esc(name)}</b>`) +
+    `<span class="ff-ladder" role="img" aria-label="${said}" title="${said}">${ladder}</span>` +
+    (chips ? `<span class="ff-shifts">${chips}</span>` : "") +
     `</div>`
   );
 }

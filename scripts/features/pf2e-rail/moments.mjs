@@ -14,7 +14,7 @@
  *     its light streaks to that press, the one a reroll answers;
  *   - a dying bead moves: one put out exhales, one lit burns red and the
  *     rail's edges flicker;
- *   - Trueworld gives a Trauma: the pip that lit burns in, the span it sealed
+ *   - A Trauma lands: the pip that lit burns in, the span it sealed
  *     flashes shut on the bar, and the row says so for a beat; when it was a
  *     Severe Blow the row says that instead, a cut crosses the plate and the
  *     rail's edges flicker;
@@ -72,13 +72,13 @@ export function momentsOf(was, now, { fresh = false } = {}) {
   if (Number.isFinite(h0) && Number.isFinite(h1) && h1 < h0) out.hero = { from: h0, to: h1 };
   const d0 = was.plinth?.dying?.value, d1 = now.plinth?.dying?.value;
   if (Number.isFinite(d0) && Number.isFinite(d1) && d0 !== d1 && !now.plinth?.dead) out.dying = { from: d0, to: d1 };
-  /* Trueworld's Trauma (vitals.tw, drawn only while that feature is on). A
+  /* Trauma (vitals.tw, drawn only while that feature is on). A
      Trauma is the count rising, or a sixth landing as Doomed; clearing one
      plays nothing. A Severe Blow is its newest logged event being one, read
-     off the event and not the count: Trueworld writes the log after the
-     Trauma, so it may arrive on the next rail. It is new when it follows the
-     event the last rail held in Trueworld's own log (`after`): an Undo prunes
-     the log back to an older event, which does not, and no clock is compared
+     off the event and not the count (an older log could land a rail after
+     its Trauma). It is new when it follows the
+     event the last rail held in the character's own log (`after`): a log
+     rewritten back to an older event does not, and no clock is compared
      (an event's time is the writing client's). */
   const t0 = was.vitals?.tw, t1 = now.vitals?.tw;
   if (t0 && t1) {

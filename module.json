@@ -47,6 +47,7 @@
     "styles/pf2e-variant-rules-boss.css",
     "styles/pf2e-creaturedex.css",
     "styles/pf2e-scale.css",
+    "styles/trauma.css",
     "styles/pf2e-odds.css",
     "styles/pf2e-odds-surfaces.css",
     "styles/pf2e-odds-dice.css",
@@ -184,6 +185,11 @@
       "lang": "en",
       "name": "English",
       "path": "lang/pf2e-scale.en.json"
+    },
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/trauma.en.json"
     },
     {
       "lang": "en",

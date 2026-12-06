@@ -56,7 +56,7 @@ import { GM_MOVES, LOW_HEALTH_AT, SAVES, STRIKE_ROWS } from "./const.mjs";
 import { actionsLeft } from "./shape.mjs";
 import { FORMCELL, KITBAR, SEATKIT } from "./kits/view.mjs";
 import { RUNG } from "../pf2e-scale/view.mjs";
-import { pickedRow } from "./medic.mjs";
+import { ffEffect, ffRange, pickedRow } from "./medic.mjs";
 
 /* Creature Scale's rung, from the plain bands the reader copied (GM only:
    the host asks for them through that feature's gate, never a player's rail). */
@@ -162,12 +162,12 @@ export const PLINTH = (p, t, { readonly = false } = {}) => {
    `editMeter`) that takes what a table says out loud — "−12", "+5", or the
    new total. Damage and healing typed there go through PF2e's own
    `applyDamage`, so temporary Hit Points absorb first and dying follows. */
-/* `cap` is Trueworld's recoverable ceiling where the meter is drawn on the
+/* `cap` is the Trauma recoverable ceiling where the meter is drawn on the
    whole maximum (read.mjs sealOf): low is read against what can be recovered,
    so a character at their ceiling is never red for the Trauma they carry. */
 export const hpState = (value, max, cap = max) => (cap > 0 && value / cap <= LOW_HEALTH_AT ? "low" : "");
 
-/* Under Trueworld's ceiling (`m.cap` below `m.max`) the span the character
+/* Under the Trauma ceiling (`m.cap` below `m.max`) the span the character
    cannot recover is drawn sealed: a hatched plate closed by a seam in the
    Trauma's tone (`tw`, the Trauma row's model), lit in that tone from the
    penalty zone on, with Drained's own share hatched in info. The numeral stays
@@ -203,11 +203,11 @@ const SHIELD = (s, t) => {
     ${ICON.shield}<span class="gph-shn"><b data-v>${s.hp}</b>/${s.max}</span><span class="gph-shh">${esc(t("GLRAIL.shield.hardness", { n: s.hardness }))}</span><em>${esc(label)}</em></button>`;
 };
 
-/* ── Trueworld's Trauma ───────────────────────────────────────────
-   A row under the Hit Points, drawn only while Trueworld is on (the reader
+/* ── Trauma ────────────────────────────────────────────────────
+   A row under the Hit Points, drawn only while the Trauma feature is on (the reader
    hands no `tw` otherwise): the five pips of its track in its own tone for the
    count, the penalty zone set apart, and what Hit Points recover to once the
-   ceiling has closed in. Every number is Trueworld's; the tooltip says where
+   ceiling has closed in. Every number is the feature's; the tooltip says where
    the sealed span went, Trauma's share and Drained's. */
 export const TRAUMA = (tw, t) => {
   const max = tw.pips.length;
@@ -551,7 +551,7 @@ const CHIP = (a, t, sel, k, { query = "", option = true } = {}) => {
   const other = a.stat ? a.skill.slug !== a.stat : !!a.best;
   const said = esc([a.name, a.cost != null ? t(costKey(a.cost), { cost: a.cost }) : "", `${a.skill.name} ${sign(a.mapMod ?? a.skill.mod)}`,
     a.vs ? `${t("GLRAIL.skill.vs")} ${a.vs.label}${known ? "" : " ??"}` : "", chance != null ? pctOf(chance) : "", a.secret ? t("GLRAIL.skill.secret") : ""].filter(Boolean).join(", "));
-  const title = esc([a.variants ? t("GLRAIL.skill.atMap", { name: a.name }) : a.name, a.vs ? `${t("GLRAIL.skill.vs")} ${a.vs.label}${a.vs.dc != null ? ` (DC ${a.vs.dc})` : ""}` : a.note ?? "", a.heals ?? "", a.secret ? t("GLRAIL.skill.secretTitle") : ""].filter(Boolean).join(" · "));
+  const title = esc([a.variants ? t("GLRAIL.skill.atMap", { name: a.name }) : a.name, a.vs ? `${t("GLRAIL.skill.vs")} ${a.vs.label}${a.vs.dc != null ? ` (DC ${a.vs.dc})` : ""}` : a.note ?? "", a.secret ? t("GLRAIL.skill.secretTitle") : ""].filter(Boolean).join(" · "));
   const face = `${actionIcon(a.slug)}<b>${marked(a.name, query)}</b>${a.cost != null ? `<span class="gph-cost">${costGlyph(a.cost)}</span>` : ""}${a.secret ? ICON.secret : ""}`;
   const tail = `${other ? `<i class="gph-cskill">${esc(a.skill.name.slice(0, 3))} ${sign(a.skill.mod)}</i>` : ""}${a.pinned ? `<span class="gph-pinmk" title="${esc(t("GLRAIL.skill.pinned"))}">${ICON.pin}</span>` : ""}<em class="gph-codds"${oddsTone(chance) ? ` data-tone="${oddsTone(chance)}"` : ""}>${a.vs ? (chance != null ? pctOf(chance) : known ? esc(t("GLRAIL.skill.dcShort", { dc: a.vs.dc })) : esc(t("GLRAIL.skill.unknown"))) : ""}</em>`;
   const cls = `gph-fa${sel ? " is-sel" : ""}${a.pinned ? " is-pinned" : ""}`;
@@ -587,7 +587,7 @@ const SELINE = (p, f, t) => {
     : f.target || !a.note ? "" : esc(a.note);
   const odds = a.vs?.chance != null ? `<em${oddsTone(a.vs.chance) ? ` data-tone="${oddsTone(a.vs.chance)}"` : ""}>${esc(t("GLRAIL.skill.chanceOf", { chance: pctOf(a.vs.chance) }))}</em>` : "";
   const hint = !a.vs && !f.target && !a.note ? esc(t("GLRAIL.skill.pickTarget")) : "";
-  return `<p class="gph-fsel" aria-live="polite"><b>${esc(a.name)}</b><span>${esc(a.skill.name)} ${mod}</span>${vs ? `<span>${vs}</span>` : ""}${odds}${a.heals ? `<span>${esc(a.heals)}</span>` : ""}${hint ? `<span class="gph-fdim">${hint}</span>` : ""}${a.secret ? `<span class="gph-fdim">${esc(t("GLRAIL.skill.secretTitle"))}</span>` : ""}</p>`;
+  return `<p class="gph-fsel" aria-live="polite"><b>${esc(a.name)}</b><span>${esc(a.skill.name)} ${mod}</span>${vs ? `<span>${vs}</span>` : ""}${odds}${hint ? `<span class="gph-fdim">${hint}</span>` : ""}${a.secret ? `<span class="gph-fdim">${esc(t("GLRAIL.skill.secretTitle"))}</span>` : ""}</p>`;
 };
 
 export const FINDER = (f, t) => {
@@ -821,10 +821,15 @@ const profName = (rank, t) => t(`GLRAIL.prof.${rank}`);
 const patientState = (p, t) => t(`GLRAIL.medic.state.${p.state}`);
 const medicTip = (m, row, t) => [
   t("GLRAIL.medic.name"),
-  row ? t("GLRAIL.medic.tipRow", { rank: profName(row.rank, t), dc: row.dc, formula: row.formula, critical: row.critical }) : t("GLRAIL.medic.tipOwned"),
+  m.ff ? t("GLRAIL.ff.tip", { min: m.ff.fullMin, base: m.ff.base, full: pct(m.ff.full), harm: pct(m.ff.harm) })
+    : row ? t("GLRAIL.medic.tipRow", { rank: profName(row.rank, t), dc: row.dc, formula: row.formula, critical: row.critical }) : "",
   m.target ? t(`GLRAIL.medic.tipTarget.${m.target.state}`, { name: m.target.name }) : t("GLRAIL.medic.tipNoTarget"),
   t("GLRAIL.medic.tipImmunity"),
-].join("\n");
+].filter(Boolean).join("\n");
+
+/* Flatfinder's chip: the Base Healing and the chance to reach it (no DC to step through) */
+const FFCHIP = (ff, t) => `<button type="button" class="gph-mr is-ff" data-medic="rank" aria-disabled="true" title="${esc(t("GLRAIL.ff.tip", { min: ff.fullMin, base: ff.base, full: pct(ff.full), harm: pct(ff.harm) }))}">
+    <b>${esc(t("GLRAIL.ff.baseShort"))}</b><span>${esc(ff.base)}</span><span class="gph-mr-h">${esc(t("GLRAIL.ff.range.hi", { min: ff.fullMin }))}</span><em>${pct(ff.full)}</em></button>`;
 
 export const MEDICBAR = (m, t) => {
   const row = pickedRow(m), tg = m.target;
@@ -835,7 +840,7 @@ export const MEDICBAR = (m, t) => {
 <div class="gph-medic" data-tone="green" role="group" aria-label="${esc(t("GLRAIL.medic.name"))}">
   <button type="button" class="gph-mb${tg ? "" : " is-idle"}${wait ? " is-wait" : ""}" data-medic="bm"${/^[123]$/.test(String(m.cost)) ? ` data-cost="${m.cost}"` : ""}${wait ? ' aria-disabled="true"' : ""} title="${esc(medicTip(m, row, t))}" data-tooltip-class="gph-ktip">
     ${ICON.cross}<b>${esc(t("GLRAIL.medic.name"))}</b><span class="gph-mb-who" data-state="${esc(tg?.state ?? "none")}">${esc(who)}</span><span class="gph-cost">${glyph(m.cost, t)}</span></button>
-  ${row ? `<button type="button" class="gph-mr" data-medic="rank" title="${esc(t("GLRAIL.medic.rankTitle", { rank: profName(row.rank, t) }))}"${m.rows.length < 2 ? ' aria-disabled="true"' : ""}>
+  ${m.ff ? FFCHIP(m.ff, t) : row ? `<button type="button" class="gph-mr" data-medic="rank" title="${esc(t("GLRAIL.medic.rankTitle", { rank: profName(row.rank, t) }))}"${m.rows.length < 2 ? ' aria-disabled="true"' : ""}>
     <b>${esc(t(`GLRAIL.prof.${row.rank}Short`))}</b><span>${esc(t("GLRAIL.skill.dcShort", { dc: row.dc }))}</span><span class="gph-mr-h">${esc(row.formula)}</span>${row.chance != null ? `<em>${pct(row.chance)}</em>` : ""}</button>` : ""}
   <button type="button" class="gph-mp" data-drawer="medic" aria-expanded="${!!m.open}" title="${esc(t("GLRAIL.medic.patients"))}" aria-label="${esc(t("GLRAIL.medic.patients"))}">${ICON.party}<b>${ready}/${m.patients.length}</b></button>
 </div>`;
@@ -850,7 +855,10 @@ export const MEDICDRAWER = (m, t) => `
   ${m.rows?.length ? `<div class="gph-mranks" role="radiogroup" aria-label="${esc(t("GLRAIL.medic.dc"))}">${m.rows.map((r) => `
     <button type="button" class="gph-mrk${r.rank === m.pick ? " on" : ""}" data-medic="rank:${r.rank}" role="radio" aria-checked="${r.rank === m.pick}">
       <b>${esc(profName(r.rank, t))}</b><span class="gph-mrk-dc">${esc(t("GLRAIL.skill.dcShort", { dc: r.dc }))}</span><span class="gph-mrk-h">${esc(r.formula)}</span>${r.chance != null ? `<em>${pct(r.chance)}</em>` : ""}</button>`).join("")}</div>`
-    : `<p class="gph-dnote">${esc(t("GLRAIL.medic.owned"))}</p>`}
+    : m.ff ? `<div class="gph-mff" role="table" aria-label="${esc(t("GLRAIL.ff.table"))}">
+    <p class="gph-mff-h"><b>${esc(t("GLRAIL.ff.baseLong", { base: m.ff.base }))}</b><span>${esc(t("GLRAIL.ff.competence"))}</span></p>${m.ff.rows.map((r) => `
+    <div class="gph-mff-r" role="row" data-kind="${esc(r.kind)}"><span>${esc(ffRange(r, t))}</span><b>${esc(ffEffect(r, t))}</b><em>${pct(r.chance)}</em></div>`).join("")}
+  </div>` : ""}
   <ul class="gph-mpats">${m.patients.map((p) => `
     <li><button type="button" class="gph-mpat${p.target ? " is-target" : ""}" data-medic="bm:${esc(p.id)}" data-state="${esc(p.state)}"${p.state === "immune" ? ' aria-disabled="true"' : ""}>
       ${p.img ? `<img src="${esc(p.img)}" alt="">` : '<i class="gph-mpat-img"></i>'}<b>${esc(p.self ? t("GLRAIL.medic.self", { name: p.name }) : p.name)}</b>${p.bonus ? `<i class="gph-mpat-plus" title="${esc(t("GLRAIL.medic.bonusTip", { value: p.bonus.value, from: p.bonus.labels.join(", ") }))}">+${esc(p.bonus.value)}</i>` : ""}${p.hour ? `<i class="gph-tag" title="${esc(t("GLRAIL.medic.hourTip"))}">${esc(t("GLRAIL.medic.hour"))}</i>` : ""}<em>${esc(patientState(p, t))}</em>${p.tw ? `<i class="gph-tag">${esc(t("GLRAIL.medic.twImmune"))}</i>` : ""}</button></li>`).join("")}</ul>

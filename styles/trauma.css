@@ -1,0 +1,178 @@
+/* ==========================================================================
+   Trauma — Ink and Signal, scoped.
+   docs/adr/0030-trauma-skin.md
+
+   Every root carries `.gltr`, which declares the aliases ON that element.
+   Nothing here touches :root. The tones are the ones the resource bars and
+   the PF2e HUD already draw Trauma in: steel with none, amber at 1–2, ember
+   in the penalty zone (3–4), red at a full track. The plates are always ink,
+   on a parchment sheet as in the chat log.
+   ========================================================================== */
+
+.gltr {
+  --gltr-ink-0: var(--gl-is-ink-0);
+  --gltr-ink-1: var(--gl-is-ink-1);
+  --gltr-ink-2: var(--gl-is-ink-2);
+  --gltr-ink-3: var(--gl-is-ink-3);
+  --gltr-ink-4: var(--gl-is-ink-4);
+  --gltr-ink-5: var(--gl-is-ink-5);
+  --gltr-text: var(--gl-is-text);
+  --gltr-paper: var(--gl-is-paper);
+  --gltr-dim: var(--gl-is-dim);
+  --gltr-faint: var(--gl-is-faint);
+  --gltr-steel: var(--gl-is-steel);
+  --gltr-on-slab: var(--gl-is-on-slab);
+  --gltr-line: var(--gl-is-line);
+  --gltr-line-2: var(--gl-is-line-strong);
+  --gltr-font: var(--gl-is-font);
+  --gltr-num: var(--gl-is-num);
+  --gltr-amber: var(--gl-is-amber);
+  --gltr-ember: var(--gl-is-ember);
+  --gltr-red: var(--gl-is-red);
+  --gltr-green: var(--gl-is-green);
+  --gltr-tone: var(--gltr-steel);
+  --gltr-cut: var(--gl-is-cut-sm);
+  --gltr-lean: -25deg; /* the cut: a 115° wedge */
+  font-family: var(--gltr-font);
+  color: var(--gltr-text);
+}
+.gltr[data-tone="amber"], .gltr [data-tone="amber"] { --gltr-tone: var(--gltr-amber); }
+.gltr[data-tone="ember"], .gltr [data-tone="ember"] { --gltr-tone: var(--gltr-ember); }
+.gltr[data-tone="red"], .gltr [data-tone="red"] { --gltr-tone: var(--gltr-red); }
+.gltr[data-tone="green"], .gltr [data-tone="green"] { --gltr-tone: var(--gltr-green); }
+.gltr[data-tone="steel"], .gltr [data-tone="steel"] { --gltr-tone: var(--gltr-steel); }
+.gltr [data-tone="paper"] { --gltr-tone: var(--gltr-paper); }
+
+/* ── shared marks ──────────────────────────────────────────────────────── */
+
+.gltr-pips { display: inline-flex; align-items: center; gap: 2px; padding: 0 2px; flex: none; }
+.gltr-pips i { width: 7px; height: 9px; transform: skewX(var(--gltr-lean)); box-shadow: inset 0 0 0 1px var(--gltr-line-2); }
+.gltr-pips i.z { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gltr-ember) 55%, var(--gltr-line-2)); }
+.gltr-pips i:not(.z) + i.z { margin-left: 3px; }
+.gltr-pips i.on { background: var(--gltr-tone); box-shadow: none; }
+.gltr-pips.is-big i { width: 11px; height: 13px; }
+
+.gltr-n { font-family: var(--gltr-num); font-size: var(--gl-is-t-lead); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--gltr-text); }
+.gltr-n small { font-size: var(--gl-is-t-meta); font-weight: 400; color: var(--gltr-dim); }
+.gltr-n s { color: var(--gltr-faint); }
+.gltr-tag {
+  flex: none; padding: 1px 6px; font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.02em; white-space: nowrap;
+  color: var(--gltr-on-slab); background: var(--gltr-tone);
+  clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+}
+.gltr-chip {
+  flex: none; padding: 1px 6px; font-family: var(--gltr-num); font-size: var(--gl-is-t-meta); color: var(--gltr-dim);
+  box-shadow: inset 0 0 0 1px var(--gltr-line-2); white-space: nowrap;
+}
+.gltr-hp { font-family: var(--gltr-num); font-size: var(--gl-is-t-body); font-weight: 700; color: var(--gltr-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gltr-hp small { font-weight: 400; color: var(--gltr-dim); }
+
+/* ── the sheet strip ───────────────────────────────────────────────────── */
+
+.gltr-strip {
+  display: flex; align-items: center; gap: 6px; min-height: 26px; margin: 0 0 6px; padding: 3px 4px 3px 8px;
+  background: var(--gltr-ink-2); box-shadow: inset 3px 0 0 var(--gltr-tone), inset 0 0 0 1px var(--gltr-line);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gltr-cut)), calc(100% - var(--gltr-cut)) 100%, 0 100%);
+  font-size: var(--gl-is-t-body); line-height: 1.2;
+}
+.gltr-k { font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gltr-faint); }
+.gltr-strip[data-wound] .gltr-k { color: var(--gltr-tone); }
+.gltr-heals { margin-left: auto; font-family: var(--gltr-num); font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--gltr-dim); white-space: nowrap; }
+.gltr-step { display: inline-flex; gap: 2px; margin-left: auto; }
+.gltr-heals + .gltr-step { margin-left: 4px; }
+.gltr .gltr-step button {
+  display: grid; place-items: center; width: 22px; height: 20px; min-height: 0; margin: 0; padding: 0;
+  font-family: var(--gltr-num); font-size: var(--gl-is-t-lead); font-weight: 700; line-height: 1; color: var(--gltr-text);
+  background: var(--gltr-ink-4); border: none; border-radius: 0; box-shadow: inset 0 0 0 1px var(--gltr-line-2);
+  clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
+  transition: background var(--gl-d-quick) var(--gl-ease), color var(--gl-d-quick) var(--gl-ease);
+}
+.gltr .gltr-step button:hover:not(:disabled) { background: var(--gltr-ink-5); }
+.gltr .gltr-step button[data-gltr="add"]:hover:not(:disabled) { color: var(--gltr-on-slab); background: var(--gltr-red); }
+.gltr .gltr-step button:disabled { opacity: var(--gl-is-disabled); }
+.gltr .gltr-step button:focus-visible { outline: var(--gl-is-focus-ring); outline-offset: var(--gl-is-focus-offset); }
+
+/* ── the chat card ─────────────────────────────────────────────────────── */
+
+.gltr-card { background: var(--gltr-ink-1); box-shadow: inset 0 0 0 1px var(--gltr-line); clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut)), calc(100% - var(--gl-is-cut)) 100%, 0 100%); }
+.gltr-card-head {
+  display: flex; align-items: center; gap: 6px; padding: 5px 8px; font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--gltr-on-slab); background: var(--gltr-tone);
+}
+.gltr-card[data-tone="steel"] .gltr-card-head { color: var(--gltr-text); background: var(--gltr-ink-4); box-shadow: inset 3px 0 0 var(--gltr-steel); }
+.gltr-card-body { display: grid; gap: 6px; padding: 8px; font-size: var(--gl-is-t-body); }
+.gltr-card-hero { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gltr-card-name { font-size: var(--gl-is-t-title); font-weight: 700; color: var(--gltr-text); }
+.gltr-card-meter { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gltr-card-meter .gltr-n { font-size: var(--gl-is-t-title); }
+.gltr-card-meter .gltr-chip { margin-left: auto; }
+.gltr-card-line { margin: 0; color: var(--gltr-text); line-height: 1.4; }
+.gltr-card-line.is-bad { color: var(--gltr-red); }
+.gltr-card-small { margin: 0; font-size: var(--gl-is-t-meta); color: var(--gltr-dim); line-height: 1.4; }
+.gltr-card-rows { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.gltr-card-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 3px 6px; background: var(--gltr-ink-2); box-shadow: inset 2px 0 0 var(--gltr-tone); }
+.gltr-card-who { flex: 1 1 auto; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gltr-card-note { flex-basis: 100%; font-size: var(--gl-is-t-meta); color: var(--gltr-green); }
+.gltr-card { animation: gltr-in var(--gl-d-swift) var(--gl-ease) both; }
+@keyframes gltr-in { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+
+/* ── the rest window ───────────────────────────────────────────────────── */
+
+#gltr-rest .window-content { padding: 0; background: var(--gl-is-ink-1); }
+.gltr-rest { display: grid; gap: 10px; padding: 10px; font-size: var(--gl-is-t-body); }
+.gltr-rest fieldset { margin: 0; padding: 0; border: none; min-width: 0; }
+.gltr-rest legend, .gltr-rest h3 {
+  margin: 0 0 6px; padding: 0; border: none; font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gltr-faint);
+}
+.gltr-sites { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.gltr-sites legend { grid-column: 1 / -1; }
+.gltr-site {
+  position: relative; display: grid; grid-template-columns: auto 1fr; column-gap: 8px; row-gap: 2px; align-items: center; padding: 8px 10px; cursor: pointer;
+  background: var(--gltr-ink-3); box-shadow: inset 0 0 0 1px var(--gltr-line);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gltr-cut)), calc(100% - var(--gltr-cut)) 100%, 0 100%);
+  transition: background var(--gl-d-quick) var(--gl-ease), box-shadow var(--gl-d-quick) var(--gl-ease);
+}
+.gltr-site input { position: absolute; opacity: 0; pointer-events: none; }
+.gltr-site > i { grid-row: 1 / 3; font-size: var(--gl-is-t-title); color: var(--gltr-dim); }
+.gltr-site-name { font-size: var(--gl-is-t-lead); font-weight: 700; color: var(--gltr-text); }
+.gltr-site-hint { grid-column: 2; font-size: var(--gl-is-t-meta); color: var(--gltr-dim); line-height: 1.3; }
+.gltr-site:hover { background: var(--gltr-ink-4); }
+.gltr-site:has(input:checked) { background: var(--gltr-ink-5); box-shadow: inset 0 0 0 1px var(--gltr-line-2), inset 3px 0 0 var(--gltr-paper); }
+.gltr-site:has(input:checked) > i { color: var(--gltr-paper); }
+.gltr-site:has(input:focus-visible) { outline: var(--gl-is-focus-ring); outline-offset: var(--gl-is-focus-offset); }
+
+.gltr-party { display: grid; gap: 3px; }
+.gltr-pc {
+  display: grid; grid-template-columns: auto 28px minmax(0, 1fr) auto auto auto auto; align-items: center; gap: 8px; padding: 4px 8px; cursor: pointer;
+  background: var(--gltr-ink-2); box-shadow: inset 2px 0 0 var(--gltr-tone);
+  transition: opacity var(--gl-d-quick) var(--gl-ease);
+}
+.gltr-pc.is-off { opacity: 0.45; }
+.gltr-pc input { margin: 0; accent-color: var(--gltr-paper); }
+.gltr-pc img, .gltr-pc-img { width: 28px; height: 28px; object-fit: cover; object-position: top; border: none; background: var(--gltr-ink-4); }
+.gltr-pc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gl-is-t-lead); font-weight: 700; }
+.gltr-to { margin-left: 2px; color: var(--gltr-green); }
+.gltr-empty { margin: 0; color: var(--gltr-dim); }
+
+.gltr-surgery { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; transition: opacity var(--gl-d-quick) var(--gl-ease); }
+.gltr-surgery legend { grid-column: 1 / -1; }
+.gltr-surgery:disabled { opacity: var(--gl-is-disabled); }
+.gltr-surgery label { display: grid; gap: 3px; font-size: var(--gl-is-t-meta); color: var(--gltr-dim); }
+.gltr-rest select {
+  height: 28px; padding: 0 6px; font: inherit; font-size: var(--gl-is-t-body); color: var(--gltr-text);
+  background: var(--gltr-ink-3); border: none; border-radius: 0; box-shadow: inset 0 0 0 1px var(--gltr-line-2);
+}
+.gltr-rest select:focus-visible { outline: var(--gl-is-focus-ring); outline-offset: var(--gl-is-focus-offset); }
+
+.gltr-rest-foot { display: flex; align-items: center; gap: 10px; padding-top: 8px; box-shadow: inset 0 1px 0 var(--gltr-line); }
+.gltr-rest-foot p { flex: 1 1 auto; margin: 0; font-size: var(--gl-is-t-meta); color: var(--gltr-dim); line-height: 1.4; }
+.gltr-rest .gltr-go {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; width: auto; height: 32px; margin: 0; padding: 0 16px;
+  font: inherit; font-size: var(--gl-is-t-body); font-weight: 700; color: var(--gltr-on-slab);
+  background: var(--gltr-paper); border: none; border-radius: 0;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  transition: transform var(--gl-d-tap) var(--gl-ease);
+}
+.gltr-rest .gltr-go:active:not(:disabled) { transform: scale(var(--gl-is-press)); }
+.gltr-rest .gltr-go:disabled { opacity: var(--gl-is-disabled); }
+.gltr-rest .gltr-go:focus-visible { outline: var(--gl-is-focus-ring); outline-offset: var(--gl-is-focus-offset); }

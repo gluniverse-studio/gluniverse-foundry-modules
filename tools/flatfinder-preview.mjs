@@ -11,7 +11,9 @@
  * What it shows:
  *   • competence badges on skill-check cards at a chat log's 14px, on PF2e's
  *     parchment card and on a dark one: every band, with the Lore and natural
- *     20 / natural 1 shifts;
+ *     20 / natural 1 shifts. This is the badge with Chat Cards off; with Chat
+ *     Cards on the band is a section of the card (ADR 0020), drawn by
+ *     tools/chat-cards-preview.mjs (/.preview/chat-cards.html?comp=all&bands=1);
  *   • the threat strip at the top of a combat tracker: each rating, the
  *     breakdown open (Elite, Weak, a Supreme boss, a hazard, a minion), and the
  *     empty state;
@@ -71,7 +73,7 @@ const html = `<!doctype html>
   <section data-view="chat"><h2>Competence badges, at a chat log's 14px</h2><div class="row">
     <div class="chat" id="chat-parchment"></div>
     <div class="chat" id="chat-dark"></div>
-  </div><div class="cap">The ladder's height says the band without colour. Shifts are chips, so a 19 reading Impressive says why.</div></section>
+  </div><div class="cap">The ladder's height says the band without colour. Shifts are chips, so a 19 reading Impressive says why. This is the badge with Chat Cards off; on a Chat Card the band is a section (<a href="/.preview/chat-cards.html?comp=all&bands=1" style="color:inherit">chat-cards.html?comp=all&amp;bands=1</a>).</div></section>
 
   <section data-view="tracker"><h2>The threat strip, top of the combat tracker</h2><div class="row" id="trackers"></div></section>
 
@@ -103,13 +105,14 @@ const checks = [
   { who: "Kyra", what: "Religion Check", total: 26, natural: 20 },
   { who: "Kyra", what: "Scribing Lore Check", total: 31, natural: 17, lore: true },
   { who: "Valeros", what: "Nature Check", total: 7, natural: 4 },
+  { who: "Valeros", what: "Thievery Check", total: -1, natural: 2 },
 ];
 const card = (c, dark) => '<div class="msg' + (dark ? " dark" : "") + '"><header>' + c.who + '<small>now</small></header>' +
   '<div class="message-content"><div class="flavor">' + c.what + '</div><div class="dice-roll">' + c.total + '</div>' +
   competenceHTML(competence({ total: c.total, natural: c.natural, lore: !!c.lore }), { t, fresh }) + '</div></div>';
 const chatP = document.getElementById("chat-parchment");
 const chatD = document.getElementById("chat-dark");
-if (chatP) chatP.innerHTML = checks.slice(0, 4).map((c) => card(c, false)).join("");
+if (chatP) chatP.innerHTML = [...checks.slice(0, 4), checks[7]].map((c) => card(c, false)).join("");
 if (chatD) chatD.innerHTML = checks.slice(3).map((c) => card(c, true)).join("");
 
 /* Tracker */

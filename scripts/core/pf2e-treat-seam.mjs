@@ -13,10 +13,13 @@
  * medicine }`, `kind` "battle" when the roll options say Battle Medicine — so
  * a render hook on PF2e's dialog knows whose dialog it is. A feature may also put its own window in front of that dialog
  * (`setTreatPrompt`: the PF2e HUD's Treat Wounds window), which answers with
- * the `selection` PF2e would have asked for. When it resolves, every `onTreatWounds` listener is handed the context
- * and PF2e's results (`[{ actor, message, outcome, roll }]`, empty when the
- * dialog was closed). A caller may pass `medicine` (the patients it treats);
- * it is taken off the options before PF2e sees them.
+ * the `selection` PF2e would have asked for. A ruleset may roll the check in
+ * PF2e's place (`setTreatRoller`: Flatfinder's competence check), through
+ * the action's own SingleCheckActionVariant#use, so the check is still a
+ * PF2e skill check. When it resolves, every `onTreatWounds` listener is handed
+ * the context and the results (`[{ actor, message, outcome, roll }]`, empty
+ * when the dialog was closed). A caller may pass `medicine` (the patients it
+ * treats); it is taken off the options before PF2e sees them.
  *
  * PF2e posts the healing roll (and Risky Surgery's) the moment the check's message
  * exists, so Dice So Nice throws the healing dice beside the d20 and the total is
@@ -32,6 +35,7 @@ const listeners = new Set();
 /* the runs in progress, newest last: two Treat Wounds may overlap (two windows, a GM and a macro) and end in either order */
 const runs = [];
 let prompt = null;
+let roller = null;
 
 /**
  * Put a window of the suite's in front of PF2e's prompt: `fn(ctx)` resolves to
@@ -43,6 +47,19 @@ let prompt = null;
 export function setTreatPrompt(fn) {
   prompt = fn;
   return () => { if (prompt === fn) prompt = null; };
+}
+/**
+ * Roll every Treat Wounds in PF2e's place: `fn(ctx, { rollCheck })` resolves to
+ * the results (`[{ actor, message, outcome, roll }]`, `[]` for nothing rolled),
+ * or undefined to let PF2e roll it after all. `rollCheck(options)` is the
+ * action's own SingleCheckActionVariant#use: PF2e's Statistic, with the
+ * action's roll options and traits, at whatever DC (or none) it is handed.
+ * Asked after the prompt, so `ctx.options.selection` is the answer when a
+ * window gave one. Returns an off switch.
+ */
+export function setTreatRoller(fn) {
+  roller = fn;
+  return () => { if (roller === fn) roller = null; };
 }
 let installed = false;
 
@@ -77,6 +94,8 @@ export function installTreatSeam() {
     return false;
   }
   const original = proto.use;
+  /* the plain single-check variant TreatWoundsActionVariant extends */
+  const checkUse = Object.getPrototypeOf(proto)?.use ?? null;
   proto.use = async function glTreatWounds(args = {}, ...rest) {
     const { medicine = null, ...opts } = args ?? {};
     const ctx = { actor: healerOf(opts), kind: isBattleMedicine(opts.rollOptions) ? "battle" : "treat", medicine, options: opts };
@@ -88,7 +107,11 @@ export function installTreatSeam() {
         if (selection === null) return [];
         if (selection) opts.selection = selection;
       }
-      results = await original.call(this, opts, ...rest);
+      if (roller && typeof checkUse === "function") {
+        const rollCheck = (o) => checkUse.call(this, o);
+        results = await roller(ctx, { rollCheck });
+      }
+      if (results === undefined) results = await original.call(this, opts, ...rest);
     } finally {
       runs.splice(runs.indexOf(ctx), 1);
     }

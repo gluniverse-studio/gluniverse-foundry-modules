@@ -81,6 +81,19 @@ export function registerSettings() {
     onChange: redrawEncounter,
   });
 
+  // Treat Wounds and Battle Medicine as Flatfinder v2.2 competence checks
+  // (healing.mjs, treat-wounds.mjs). Read when a Treat Wounds is rolled and
+  // when the PF2e HUD draws, so it needs no reload.
+  game.settings.register(MODULE_ID, ffKey("healing"), {
+    name: "PF2E-FLATFINDER.Settings.Healing.Name",
+    hint: "PF2E-FLATFINDER.Settings.Healing.Hint",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    requiresReload: false,
+  });
+
   // The encounter planner's working state: one plan per GM client, never shown
   // in a settings sheet. Read and written only through planner-store.mjs.
   game.settings.register(MODULE_ID, ffKey("planner"), {

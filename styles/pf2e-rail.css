@@ -418,10 +418,10 @@
 .gph-mk { grid-column: 1; grid-row: 1; font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.04em; color: var(--gph-faint); }
 .gph-ms { grid-column: 3; grid-row: 1; font-family: var(--gph-num); font-size: var(--gl-is-t-meta); color: var(--gph-dim); font-variant-numeric: tabular-nums; }
 
-/* ══ TRAUMA (Trueworld) ═══════════════════════════════════════════
-   Drawn only while Trueworld is on. The span of the bar the character cannot
+/* ══ TRAUMA ══════════════════════════════════════════════════════
+   Drawn only while the Trauma feature is on. The span of the bar the character cannot
    recover is sealed: a plate, always hatched (that hatch is what tells it
-   from Hit Points merely lost), closed by a seam in Trueworld's tone for the
+   from Hit Points merely lost), closed by a seam in the Trauma tone for the
    count. From the penalty zone on the hatch lights in that tone. Drained's
    own share is hatched in info. The fill never reaches the seam, and the
    half tick is half of what can be recovered. Under it, the row: the five
@@ -3562,6 +3562,22 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-mpat[data-state="bypass"] > em { color: var(--gph-amber); }
 .gph-mfoot { margin: 0; }
 .gph-mvisit { height: 48px; min-height: 48px; max-height: 48px; }
+/* Flatfinder (its healing on): the chip says the Base Healing and the chance
+   to reach it, read-only; the drawer prints the whole competence table */
+.gph-medic > .gph-mr.is-ff { cursor: help; }
+.gph-medic > .gph-mr.is-ff[aria-disabled="true"] { opacity: 1; }
+.gph-mff { display: grid; gap: 1px; }
+/* the table is eight rows more than the DC choice it replaces: the drawer takes the room the screen has, never a scroll */
+.gph-drawer:has(.gph-mff) .gph-dbody { max-height: calc(100vh / var(--gl-ui-scale, 1) - var(--gph-h) - 130px); }
+.gph-mff-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 4px; }
+.gph-mff-h > b { font-size: var(--gl-is-t-body); font-weight: 750; color: var(--gph-kt); }
+.gph-mff-h > span { font-size: var(--gl-is-t-meta); color: var(--gph-faint); }
+.gph-mff-r { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 8px; height: 20px; padding: 0 8px; background: var(--gph-ink-3); }
+.gph-mff-r > span, .gph-mff-r > em { font-style: normal; font-family: var(--gph-num); font-variant-numeric: tabular-nums; font-size: var(--gl-is-t-meta); color: var(--gph-dim); }
+.gph-mff-r > b { font-size: var(--gl-is-t-meta); font-weight: 650; color: var(--gph-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gph-mff-r[data-kind="heal"] > b { color: var(--gph-kt); }
+.gph-mff-r[data-kind="damage"] > b { color: var(--gph-red); }
+.gph-mff-r[data-kind="none"] > b { color: var(--gph-faint); }
 
 /* ══ THE TREAT WOUNDS WINDOW ═════════════════════════════════════════
    treat-view.mjs: PF2e's Treat Wounds prompt, asked in the rail's skin
@@ -3625,6 +3641,23 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-trw-odds { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
 .gph-trw-odds > i { flex: 1; height: 3px; background: linear-gradient(90deg, var(--gph-kt) var(--p), var(--gph-ink-5) var(--p)); }
 .gph-trw-odds > em { font-style: normal; font-family: var(--gph-num); font-size: var(--gl-is-t-meta); font-weight: 650; color: var(--gph-dim); }
+
+/* Flatfinder's table (its healing on): one row per competence band */
+.gph-trw-ff { display: grid; gap: 2px; }
+.gph-trw-ffh { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 0 4px; }
+.gph-trw-ffh > b { font-size: var(--gl-is-t-lead); font-weight: 750; color: var(--gph-kt); }
+.gph-trw-ffh > span { font-size: var(--gl-is-t-meta); color: var(--gph-faint); }
+.gph-trw-ffr { display: grid; grid-template-columns: 64px 130px 1fr 92px; align-items: center; gap: 10px; height: 28px; padding: 0 10px; background: var(--gph-ink-2); box-shadow: inset 0 0 0 1px var(--gph-line); }
+.gph-trw-ffn { font-family: var(--gph-num); font-variant-numeric: tabular-nums; font-size: var(--gl-is-t-meta); color: var(--gph-dim); }
+.gph-trw-ffr > b { font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gph-dim); }
+.gph-trw-ffr > em { font-style: normal; font-weight: 650; color: var(--gph-text); }
+.gph-trw-ffr[data-kind="heal"] > em { color: var(--gph-kt); }
+.gph-trw-ffr[data-kind="damage"] > em { color: var(--gph-red); }
+.gph-trw-ffr[data-kind="none"] > em { color: var(--gph-faint); }
+.gph-trw-ffr[data-full] { box-shadow: inset 2px 0 0 var(--gph-kt), inset 0 0 0 1px var(--gph-line); }
+.gph-trw-ffp { display: flex; align-items: center; gap: 6px; font-family: var(--gph-num); font-variant-numeric: tabular-nums; font-size: var(--gl-is-t-meta); color: var(--gph-dim); }
+.gph-trw-ffp > i { flex: 1; height: 3px; background: linear-gradient(90deg, var(--gph-kt) var(--p), var(--gph-ink-5) var(--p)); }
+.gph-trw-ffr[data-kind="damage"] .gph-trw-ffp > i { background: linear-gradient(90deg, var(--gph-red) var(--p), var(--gph-ink-5) var(--p)); }
 
 /* the DC modifier and PF2e's switches */
 .gph-trw-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

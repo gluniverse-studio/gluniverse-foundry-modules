@@ -198,12 +198,14 @@ rather than at the end.
 | clocks-trackers    | ct.tracker, ct.sheetTrackers | null              | —               | ON      |
 | clocks-weather     | ct.weather                   | null              | ⤷ clocks-tracker | off    |
 | initiative         | init.                        | null              | —               | off     |
+| flatfinder         | ff.                          | pf2e              | —               | off     |
 | destiny-dice       | dd.                          | pf2e              | —               | off     |
 | insight            | insight.                     | null              | —               | off     |
 | stage              | stage.                       | null              | —               | off     |
 | stream-pacer       | sp.                          | null              | —               | off     |
 | statsblock-import  | sbi.                         | pf2e              | —               | off     |
 | loot-gen           | lg.                          | ["pf2e","dnd5e"]  | —               | off     |
+| pf2e-flatten       | flatten.                     | pf2e              | —               | off     |
 | critical           | crit.                        | ["pf2e","dnd5e"]  | —               | off     |
 | timer              | timer.                       | null              | —               | off     |
 | mythic-gme         | mythic.                      | null              | —               | off     |
@@ -230,9 +232,7 @@ rather than at the end.
 | chat-cards         | cc.                          | pf2e              | —               | off     |
 | diorama            | dio.                         | null              | —               | off     |
 | pf2e-rail          | ph.                          | pf2e              | —               | off     |
-| level-ground       | lvg.                         | pf2e              | —               | off     |
-| breath-and-blood   | bab.                         | pf2e              | —               | off     |
-| trueworld          | tw.                          | pf2e              | —               | off     |
+| trauma             | trauma. (flags keep tw.)     | pf2e              | —               | off     |
 
 `⤷ <id>` in the requires column is a `requiresFeature` edge (a sibling suite
 feature that must be enabled), not a `requires` module id.

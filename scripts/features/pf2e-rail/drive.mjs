@@ -60,7 +60,7 @@ function countTo(node, to) {
 export function setMeter(el, m) {
   if (!el || !m) return;
   const max = +el.dataset.max || m.max;
-  /* Trueworld's ceiling, where the meter carries one: low is read against it */
+  /* the Trauma ceiling, where the meter carries one: low is read against it */
   const cap = +el.dataset.cap || max;
   const was = parseFloat(el.style.getPropertyValue("--gph-v")) || 0;
   const v = frac(m.value, max);
@@ -576,7 +576,7 @@ export function dyingBeat(rail, { from, to }) {
 }
 
 /**
- * Trueworld gives a Trauma. The pips that lit burn in, the span the ceiling
+ * A Trauma lands. The pips that lit burn in, the span the ceiling
  * just closed over flashes shut on the bar (`capFrom` to `capTo`, shares of the
  * whole maximum), and a tag stands beside the numeral for a beat:
  * `labels.trauma`, or `labels.severe` when it was a Severe Blow, which also

@@ -27,7 +27,7 @@ import { readCard } from "./read.mjs";
 import { renderCard } from "./render.mjs";
 import { areaLinks, saveSpecOf, summarize, turnGroups } from "./groups.mjs";
 import { density, targetRowsOn } from "./settings.mjs";
-import { basicLinkIn, itemOf, opposerOf, opposerOwnedOf, rpModeFor, speakerOf, targetsFor, toolbeltFor, usersOf, viewerOf } from "./env.mjs";
+import { basicLinkIn, competenceEnv, itemOf, opposerOf, opposerOwnedOf, rpModeFor, speakerOf, targetsFor, toolbeltFor, usersOf, viewerOf } from "./env.mjs";
 import { APPLIED_FLAG, appliedFor, applyToToken, isFoldedApply, tagApplied, undoApplied } from "./apply.mjs";
 import { fitTraits, mountCard } from "./takeover.mjs";
 import { mergeOffer, mergedMessageData, sourcesOf, splitData } from "./merge.mjs";
@@ -127,7 +127,7 @@ function envFor(message, sums) {
   const viewer = viewerOf();
   const item = itemOf(message);
   const turn = ownFlag(message, SUITE_ID, FLAGS.turn);
-  const env = { viewer, users: usersOf(), speaker: speakerOf(message), item, rpMode: rpModeFor(message), round: Number.isInteger(turn?.round) ? turn.round : null, opposerOwned: opposerOwnedOf(message), opposer: opposerOf(message, viewer) };
+  const env = { viewer, users: usersOf(), speaker: speakerOf(message), item, rpMode: rpModeFor(message), round: Number.isInteger(turn?.round) ? turn.round : null, opposerOwned: opposerOwnedOf(message), opposer: opposerOf(message, viewer), competence: competenceEnv() };
   // a PF2e Toolbelt merge stores no type: it is a damage roll all the same
   const type = message.flags?.pf2e?.context?.type ?? (sourcesOf(message) ? "damage-roll" : null);
   if (targetRowsOn() && (type === "spell-cast" || type === "damage-roll" || type === "attack-roll" || type === "spell-attack-roll")) {

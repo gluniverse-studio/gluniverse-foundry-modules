@@ -11,6 +11,7 @@ import { addContextMenuOptions, renderDirectoryButtons } from "./directory.js";
 import { flattenActor, hasModifier, isUpdatable, refreshActor } from "./flatten.js";
 import { getSetting, registerSettings } from "./settings.js";
 import { patchActorSheets } from "./sheet.js";
+import { seesTruth } from "../../core/gm-authority.mjs";
 
 // Re-exported so the adapter can register the feature's settings unconditionally.
 export { registerSettings };
@@ -54,4 +55,19 @@ export function onInit() {
  */
 export function onReady() {
 	patchActorSheets();
+	warnNativePwol();
+}
+
+/**
+ * PF2e's own Proficiency without Level variant takes the level off as well,
+ * so with both on a flattened creature loses it twice. Trueworld and Level
+ * Ground (both removed) switched PF2e's variant on; tell the GM, never flip a
+ * system setting for them.
+ */
+function warnNativePwol() {
+	// a GM who is not the stream login: the warning is permanent and would sit on the broadcast
+	if (!seesTruth()) return;
+	let native = false;
+	try { native = game.settings.get("pf2e", "proficiencyVariant") === true; } catch { return; }
+	if (native) ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.notifications.nativePwol`), { permanent: true });
 }

@@ -24,6 +24,11 @@
  *                         writes it into the flavor (a stand-in of its enriched markup: the
  *                         Fortitude inline check and the condition links)
  *   merged=1              Valeros's two damage rolls merged (merge.mjs, on the captured rolls), as Merge leaves them
+ *   comp=skills|all       Flatfinder is on with that badge setting: a skill check (and Perception, under
+ *                         "all") carries its competence band as a section of the card
+ *   bands=1               the log is the competence cases (chat-cards-preview-env.mjs COMPETENCE_CASES):
+ *                         with a DC and without, Lore, a natural 20 and 1, Treat Wounds, a blind roll
+ *   results=0             PF2e's "show results to players" off: the player and the stream read no Degree
  *   iwr=post|pre          the damage cards' rows applied through PF2e's weakness, resistance and
  *                         immunity (post: what got through and why, as appliedFor reads it), or
  *                         the GM's hint before Apply (pre)
@@ -80,13 +85,13 @@ const flat = (o, p = "", out = {}) => {
   return out;
 };
 const LANG = {};
-for (const f of ["en.json", ...readdirSync(join(ROOT, "lang")).filter((f) => /^(chat-cards|roleplay-chat)\.en\.json$/.test(f))]) {
+for (const f of ["en.json", ...readdirSync(join(ROOT, "lang")).filter((f) => /^(chat-cards|roleplay-chat|flatfinder)\.en\.json$/.test(f))]) {
   Object.assign(LANG, flat(JSON.parse(readFileSync(join(ROOT, "lang", f), "utf8"))));
 }
 
 const manifest = JSON.parse(readFileSync(join(ROOT, "module.json"), "utf8"));
 const sheets = manifest.styles
-  .filter((s) => /gl-(fonts|tokens|motion)|chat-cards|roleplay-chat|destiny-dice|pf2e-variant-rules\.css|pf2e-odds-surfaces/.test(s))
+  .filter((s) => /gl-(fonts|tokens|motion)|chat-cards|roleplay-chat|flatfinder|destiny-dice|pf2e-variant-rules\.css|pf2e-odds-surfaces/.test(s))
   .map((s) => `<link rel="stylesheet" href="${rel}/${s}">`).join("");
 
 const page = `<!doctype html><html><head><meta charset="utf-8"><title>Chat Cards preview</title>
@@ -103,7 +108,7 @@ ${foundryCss}${pf2eCss}${sheets}
 <div class="pv-bar">
   <b>Chat Cards</b>
   <a href="?as=gm">GM</a><a href="?as=player">player</a><a href="?as=stream">stream</a>
-  <a href="?w=400">400px</a><a href="?compact=1">compact</a><a href="?pending=1">beat</a><a href="?merged=1">merged</a><a href="?iwr=post">IWR applied</a><a href="?iwr=pre">IWR hint</a><a href="?venom=1&theme=light">GM-only note</a>
+  <a href="?w=400">400px</a><a href="?compact=1">compact</a><a href="?pending=1">beat</a><a href="?merged=1">merged</a><a href="?iwr=post">IWR applied</a><a href="?iwr=pre">IWR hint</a><a href="?venom=1&theme=light">GM-only note</a><a href="?comp=all&bands=1">competence</a><a href="?comp=all&bands=1&as=player&results=0">competence, player, no results</a>
 </div>
 <pre class="pv-err" id="err"></pre>
 <section id="chat" class="sidebar-tab chat-sidebar"><ol class="chat-log"></ol></section>
@@ -132,6 +137,9 @@ try {
   const only = q.get("only")?.split(",");
   let messages = data.messages.filter((m) => (m.raw.content || m.raw.rolls.length) && m.raw.speaker?.alias !== "Foundry Virtual Tabletop")
     .filter((m) => !only || only.includes(m.id));
+  // Flatfinder's competence checks, in the captured log's place
+  if (q.get("bands") === "1") messages = env.competenceCases(data.messages).filter((m) => !only || only.includes(m.id));
+  const COMP = ["skills", "all"].includes(q.get("comp")) ? { mode: q.get("comp") } : null;
   // Merge, as the host does it: one message from Valeros's two damage rolls, in the newer one's place
   if (q.get("merged") === "1") {
     const [a, b] = ["wYoHSHG4Ud8B2Lb3", "glmXjYt7eI7oFLXb"].map((id) => messages.find((m) => m.id === id));
@@ -204,6 +212,8 @@ try {
         return { ...row, applied: POST[i % POST.length](Math.floor(total * mult)), dexDefense: AS !== "gm" && q.get("dex") === "1" };
       });
     }
+    if (COMP) e.competence = COMP;
+    if (q.get("results") === "0" && AS !== "gm") e.viewer = { ...e.viewer, metagame: { ...e.viewer.metagame, results: false } };
     if (q.get("dcs") === "1" && AS !== "gm") e.viewer = { ...e.viewer, metagame: { ...e.viewer.metagame, dcs: true } };
     if (!e.opposer && e.targets?.length === 1) e.opposer = { name: e.targets[0].name };
     let raw = m.raw;
