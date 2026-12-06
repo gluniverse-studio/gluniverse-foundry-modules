@@ -243,9 +243,8 @@
 #glct-hud .hud-root.is-locked :is(.wing-r, .gmread) > * { opacity: 0.45; }
 
 /* ═══ Under the bar: the GM's calls and the tabs ═══════════════════════════ */
-#glct-hud .under { position: absolute; top: calc(var(--glct-bar-h) + 6px); height: 28px; display: flex; gap: 3px; align-items: center; }
+#glct-hud .under { position: absolute; top: calc(var(--glct-bar-h) + 6px); min-height: 28px; display: flex; gap: 3px; align-items: flex-start; }
 #glct-hud .under-l { right: var(--glct-under); justify-content: flex-end; max-width: calc(var(--glct-cx) - var(--glct-bite) + 8px); overflow: hidden; }
-#glct-hud .under-l .tab b { max-width: 96px; }
 #glct-hud .under-r { left: var(--glct-under); }
 /* the GM's one tab hangs under the controls: the row itself is theirs */
 #glct-hud .under-r2 { left: var(--glct-under); top: calc(var(--glct-bar-h) + 38px); }
@@ -297,8 +296,11 @@
 #glct-hud .tnsecret { color: var(--glct-dim); }
 #glct-hud .tnsecret.on { background: var(--glct-paper); color: var(--glct-on); box-shadow: none; }
 #glct-hud .tnsecret.on:not([disabled]):hover { background: var(--glct-text); }
-/* event, goal and deadline tabs */
-#glct-hud .tabs { display: inline-flex; gap: 3px; align-items: center; }
+/* event, goal and deadline tabs: stacked, one under another, so a pinned event
+   never runs the row out past the bar. The left stack hugs the dial. */
+#glct-hud .tabs { display: inline-flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+#glct-hud .under-l .tabs { align-items: flex-end; }
+#glct-hud .hud-root.no-dial .under-l .tabs { align-items: flex-start; }
 #glct-hud .under-r .tabs { margin-left: 5px; }
 #glct-hud .under-r2 .tabs { margin-left: 0; }
 #glct-hud .tab {
