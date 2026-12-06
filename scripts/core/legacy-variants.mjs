@@ -141,10 +141,16 @@ export function lvgItemRestore(itemData) {
 /** Put one actor back. Returns the list of what it restored (empty when nothing). */
 async function restoreActor(actor) {
   const done = [];
-  const opts = { twInternal: true, glLegacyRestore: true };
+  const opts = {};
+
+  // Both a Trueworld conversion and a Level Ground Strip: each record's "printed"
+  // numbers are whatever the other left, and which ran first is not recorded.
+  // Nothing is touched and both records are kept; the GM is told to check it.
+  const tw = readSuiteFlag(actor.flags, "tw.state");
+  const stripped = readSuiteFlag(actor.flags, "lvg.strip");
+  if (tw && typeof tw === "object" && tw.rawBackup && stripped && typeof stripped === "object") return ["held"];
 
   // Trueworld's conversion.
-  const tw = readSuiteFlag(actor.flags, "tw.state");
   if (tw && typeof tw === "object") {
     const plan = (tw.sourceState === "converted" || tw.sourceState === "converting") ? twRevertPlan(tw.rawBackup) : null;
     if (plan) {
@@ -180,9 +186,8 @@ async function restoreActor(actor) {
   if (markers.length) await actor.deleteEmbeddedDocuments("Item", markers.map((i) => i.id), opts);
 
   // Level Ground's Strip.
-  const strip = readSuiteFlag(actor.flags, "lvg.strip");
-  if (strip && typeof strip === "object") {
-    const plan = lvgUnstripPlan(strip);
+  if (stripped && typeof stripped === "object") {
+    const plan = lvgUnstripPlan(stripped);
     if (Object.keys(plan.actor).length) await actor.update(plan.actor, opts);
     const items = plan.items.filter((u) => actor.items?.has?.(u._id));
     if (items.length) await actor.updateEmbeddedDocuments("Item", items, opts);

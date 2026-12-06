@@ -146,7 +146,7 @@ export function linkedSaveFor(damageMsg, actorUuid, { messages = null, actor = n
 export function tagFor(actor, args, msg) {
   let corr = correlateDamageDegree(args, msg);
   let saveId = null;
-  if (!corr.linked && msg) {
+  if (!(corr.isCrit || corr.isCritFailSave) && msg) {
     const save = linkedSaveFor(msg, actor?.uuid, { actor });
     if (save) {
       corr = correlateDamageDegree({}, save);
@@ -158,8 +158,10 @@ export function tagFor(actor, args, msg) {
 
 /* ── Damaging client ─────────────────────────────────────────────────────── */
 
-/** The application in flight per actor: PF2e's own update follows inside it. */
-const IN_FLIGHT = new WeakMap();
+/** The application in flight per actor, by uuid: PF2e's own update follows
+ *  inside it. Never by instance: a chat card's apply runs on a contextual clone
+ *  (`getContextualClone`), and the update's hook is handed the stored actor. */
+const IN_FLIGHT = new Map();
 
 async function applyDamageWrapper(wrapped, args = {}, ...rest) {
   const actor = this;
@@ -170,13 +172,15 @@ async function applyDamageWrapper(wrapped, args = {}, ...rest) {
   } catch (error) {
     warn("trauma | could not read the damage's message", error);
   }
-  const stack = IN_FLIGHT.get(actor) ?? [];
+  const key = actor.uuid;
+  const stack = IN_FLIGHT.get(key) ?? [];
   stack.push(tag);
-  IN_FLIGHT.set(actor, stack);
+  IN_FLIGHT.set(key, stack);
   try {
     return await wrapped(args, ...rest);
   } finally {
     stack.pop();
+    if (!stack.length) IN_FLIGHT.delete(key);
   }
 }
 
@@ -184,7 +188,7 @@ async function applyDamageWrapper(wrapped, args = {}, ...rest) {
 export function onPreUpdateActor(actor, changes, options, userId) {
   if (!_active() || actor?.type !== "character" || !options || typeof options.damageTaken !== "number") return;
   if (userId && userId !== globalThis.game?.user?.id) return;
-  const stack = IN_FLIGHT.get(actor);
+  const stack = IN_FLIGHT.get(actor.uuid);
   const tag = stack?.length ? stack[stack.length - 1] : null;
   options[TAG] = { ...(tag ?? { messageId: null, saveId: null, crit: false, critFailSave: false }), hp: sourceHp(actor) };
 }
@@ -222,7 +226,9 @@ export function verifyCritical(actor, tag, { messages = null, now = Date.now(), 
   if (messageAppliesToActor(msg, actor.uuid)) {
     const c = correlateDamageDegree({}, msg);
     ok = c.isCrit || c.isCritFailSave;
-  } else {
+  }
+  /* a targeted basic-save damage card names the patient and carries no degree: the save does */
+  if (!ok) {
     const save = linkedSaveFor(msg, actor.uuid, { actor, messages: list });
     saveKey = save ? `${save.id}:${actor.uuid}` : null;
     ok = !!save && !consumed.has(saveKey) && correlateDamageDegree({}, save).isCritFailSave;
@@ -256,7 +262,8 @@ export function onUpdateActor(actor, changes, options, userId) {
   const recorded = SHADOW.get(actor.uuid);
   SHADOW.set(actor.uuid, newHp);
   if (!isAuthority() || !_automation()) return;
-  if (!options || typeof options.damageTaken !== "number" || options.damageTaken <= 0) return;
+  /* PF2e's Undo sets damageTaken too: taking back healing is not a fresh hit */
+  if (!options || typeof options.damageTaken !== "number" || options.damageTaken <= 0 || options.damageUndo) return;
   const tag = options[TAG] && typeof options[TAG] === "object" ? options[TAG] : null;
   /* The tag's `hp` is a claim; it is used only where the authority has no record, and never above the maximum. */
   const oldHp = recorded ?? Math.min(Math.max(newHp, int(tag?.hp, newHp)), pcVitality(actor)?.base ?? newHp);

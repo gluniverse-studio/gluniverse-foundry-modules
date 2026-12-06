@@ -38,6 +38,7 @@ import { FF_RISKY_OPTION, FF_TREAT_OPTION, baseHealing, degreeOf, healingResult,
 export const FF_HEAL_SOCKET = "flatfinder.healing";
 /** The check message's record of the patients its Wounded was settled on. */
 const DONE_FLAG = "ff.treated";
+const PATIENTS_FLAG = "ff.patients";
 const ASK_WINDOW_MS = 10 * 60 * 1000;
 
 const t = (k, d) => (d ? game.i18n.format(k, d) : game.i18n.localize(k));
@@ -194,6 +195,10 @@ async function writeWounded(patient, change) {
 async function settleWounded(healer, patients, message, res) {
   if (!res.wounded && !res.clearsWounded) return;
   const done = new Set(doneOn(message));
+  /* PF2e records one target per check; Ward Medic treats more, so the check names them for the GM's re-derivation */
+  if (patients.length > 1 && patients.some((p) => !canWrite(p)) && message.canUserModify?.(game.user, "update")) {
+    await message.setFlag(SUITE_ID, PATIENTS_FLAG, patients.map((p) => p.uuid).filter(Boolean)).catch(() => null);
+  }
   for (const patient of patients) {
     if (!patient?.uuid || done.has(patient.uuid)) continue;
     const change = woundedChange(res, patient);
@@ -212,6 +217,8 @@ async function settleWounded(healer, patients, message, res) {
 
 /** Did the check aim at `patient`? Its own target, else the user's targets, else a party member with no token here. */
 function aimedAt(message, patient, user) {
+  /* the patients the check named (Ward Medic); the cap is still the GM's count */
+  if (list(message.getFlag?.(SUITE_ID, PATIENTS_FLAG)).includes(patient.uuid)) return true;
   const target = message.flags?.pf2e?.context?.target?.actor ?? null;
   if (target) return target === patient.uuid;
   const token = patient.getActiveTokens?.(true, false)?.[0] ?? null;
@@ -250,6 +257,36 @@ async function onAsk(payload, _claimed, meta) {
   }
 }
 
+/* ── PF2e's reroll ───────────────────────────────────────────────── */
+
+/**
+ * A Hero Point reroll (`CheckPF2e.rerollFromMessage`) deletes the check and
+ * posts a new one with its flags, and calls nothing of ours: the old result
+ * leaves with its check (as PF2e's own Treat Wounds follow-ups do), and the
+ * kept result is posted for the new one. Both on the rerolling client only.
+ */
+function onTreatCheckDeleted(message, _options, userId) {
+  if (userId !== game.user.id || !readTreatCheck(message.toObject())) return;
+  for (const m of game.messages.contents.slice(-25)) {
+    if (m.flags?.pf2e?.origin?.messageId === message.id && m.flags?.[SUITE_ID]?.ff?.heal) m.delete().catch(() => null);
+  }
+}
+
+function onTreatCheckRerolled(message, _options, userId) {
+  if (userId !== game.user.id || !ffHealingOn()) return;
+  const ctx = message.flags?.pf2e?.context ?? null;
+  if (!list(ctx?.options).includes("check:reroll")) return;
+  const healer = message.actor;
+  if (!healer || !readTreatCheck(message.toObject())) return;
+  const battle = list(ctx.options).includes("action:battle-medicine");
+  const skill = ffSkills(healer, { battle }).map((s) => s.skill).find((s) => list(ctx.domains).includes(s)) ?? "medicine";
+  const res = readTreatCheck(message.toObject(), { base: ffBaseOf(healer, skill) });
+  if (!res) return;
+  afterTreatCheck(message.id, () => postResult({ healer, message, res }))
+    .then(async () => settleWounded(healer, await patientsOf({ kind: battle ? "battle" : "treat" }, message, healer), message, res))
+    .catch((error) => warn("Flatfinder | Treat Wounds: the rerolled result could not be posted", error));
+}
+
 let installed = false;
 /** Roll every Treat Wounds through Flatfinder while its healing is on. Called once from onReady. */
 export function installFlatfinderHealing() {
@@ -258,4 +295,6 @@ export function installFlatfinderHealing() {
   installTreatSeam();
   setTreatRoller(roll);
   onSocket(FF_HEAL_SOCKET, onAsk);
+  Hooks.on("deleteChatMessage", onTreatCheckDeleted);
+  Hooks.on("createChatMessage", onTreatCheckRerolled);
 }

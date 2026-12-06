@@ -164,7 +164,9 @@ await section("damage events: tagged by the damaging client, decided by the auth
   const plain = { id: "m4", timestamp: now - 1000, flags: { pf2e: { context: { type: "damage-roll", outcome: "success", target: { actor: uuid } } } } };
   const spellDmg = { id: "m5", timestamp: now - 1000, flags: { pf2e: { context: { type: "damage-roll", sourceType: "save" }, origin: { uuid: "Item.fireball", castRank: 3 } } } };
   const save = { id: "m6", timestamp: now - 2000, author: { isGM: true }, flags: { pf2e: { context: { type: "saving-throw", actor: uuid, outcome: "criticalFailure" }, origin: { uuid: "Item.fireball", castRank: 3 } } } };
-  const messages = [crit, other, stale, plain, save, spellDmg];
+  const targetedSpell = { id: "m7", timestamp: now - 1000, flags: { pf2e: { context: { type: "damage-roll", sourceType: "save", target: { actor: uuid } }, origin: { uuid: "Item.cone", castRank: 2 } } } };
+  const targetedSave = { id: "m8", timestamp: now - 2000, author: { isGM: true }, flags: { pf2e: { context: { type: "saving-throw", actor: uuid, outcome: "criticalFailure" }, origin: { uuid: "Item.cone", castRank: 2 } } } };
+  const messages = [crit, other, stale, plain, save, spellDmg, targetedSpell, targetedSave];
   const consumed = new Set();
   const vf = (id) => D.verifyCritical(actor, { messageId: id, crit: true }, { messages, now, consumed });
   ok(vf("m1") === true, "a fresh critical naming this character vouches for a Severe Blow");
@@ -173,6 +175,7 @@ await section("damage events: tagged by the damaging client, decided by the auth
   ok(vf("m3") === false, "a stale message vouches for nothing");
   ok(vf("m4") === false, "a hit that was not critical vouches for nothing, whatever the tag says");
   ok(vf("m5") === true, "a basic-save damage card vouches through the character's own critically failed save");
+  ok(vf("m7") === true, "…even when the damage card itself names the character (a targeted basic save)");
   ok(vf("nope") === false, "a message that does not exist vouches for nothing");
   /* the decision */
   const yes = () => true, no = () => false;
@@ -187,6 +190,8 @@ await section("damage events: tagged by the damaging client, decided by the auth
   const upd = bodyOf(dmg, "export function onUpdateActor(");
   ok(/if \(!isAuthority\(\) \|\| !_automation\(\)\) return;/.test(upd) && upd.indexOf("isAuthority()") < upd.indexOf("_onEvent("), "only the authority (the GM who sees the truth) decides and writes");
   ok(/typeof options\.damageTaken !== "number"/.test(upd), "the authority acts only on PF2e's own damage update (damageTaken)");
+  ok(/options\.damageUndo\) return;/.test(upd), "PF2e's Undo (which sets damageTaken too) is never a fresh hit");
+  ok(/const IN_FLIGHT = new Map\(\)/.test(dmg) && /IN_FLIGHT\.get\(actor\.uuid\)/.test(bodyOf(dmg, "export function onPreUpdateActor(")), "the application in flight is found by uuid: a chat card applies on a contextual clone, the hook gets the stored actor");
   ok(/const oldHp = recorded \?\?/.test(upd), "the Hit Points before come from the authority's own record first; the tag's are a fallback");
   ok(/globalThis\.game\?\.users\?\.get\?\.\(userId\)/.test(upd) && !/tag\?\.(sender|user|isGM)/.test(upd), "the sender is the hook's server-attested userId, never the tag");
   const pre = bodyOf(dmg, "export function onPreUpdateActor(");

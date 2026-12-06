@@ -81,12 +81,16 @@ export function registerBoss() {
   // Proficiency-without-Level offset, which is pf2e-flatten's custom modifier.
   // Both can change under a boss that
   // already has its abilities written out, and a description holding the old DC
-  // is a number the GM reads aloud without checking.
+  // is a number the GM reads aloud without checking. The one-time restore
+  // (core/legacy-variants.mjs) taking a Level Ground record off moves it too:
+  // those DCs were written against the Strip's offset.
   Hooks.on("updateActor", (actor, changed) => {
     if (!acting() || !bossProfile(actor)) return;
     const level = changed?.system?.details?.level?.value;
     const modifiers = changed?.system?.customModifiers;
-    if (level === undefined && modifiers === undefined) return;
+    const suiteFlags = changed?.flags?.["gluniverse-foundry-modules"];
+    const levelGround = !!suiteFlags && Object.keys(suiteFlags).some((k) => k.replace(/^-=/, "").startsWith("lvg"));
+    if (level === undefined && modifiers === undefined && !levelGround) return;
     refreshAbilityText(actor);
   });
 }
