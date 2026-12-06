@@ -30,6 +30,7 @@
   "GLS.config.uiScale.hint": "Resize every GLUniverse Suite window, HUD and overlay together. Affects only your screen. Each feature can be fine-tuned in the Interface Scale window.",
   "GLS.config.introPlayer": "Personalize the GLUniverse Suite for your screen. These preferences affect only you — your GM controls which features are enabled.",
   "GLS.config.playerNote": "Your preferences save instantly and apply to your screen only.",
+  "GLS.legacy.conflict": "GLUniverse Suite: these standalone modules are still enabled beside the suite features that replaced them, so both run at once: {modules}. Disable them in Manage Modules.",
   "GLS.migration.done": "GLUniverse Suite: imported settings from your previously-installed standalone modules.",
   "GLS.feature.clocks-tracker.title": "Clocks & Tracker",
   "GLS.feature.clocks-tracker.hint": "Time engine: in-game calendar and time HUD. Turn it off for a campaign that tracks no in-game time. Weather needs it; Resource Trackers does not.",

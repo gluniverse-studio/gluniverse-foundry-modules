@@ -3,6 +3,7 @@ import { CLASSES, FEATURE_ID, HOOKS, MODULE_ID } from "./constants.js";
 import { emitClientStatus } from "./socket.js";
 import { requestAutoStart } from "./director-auth.mjs";
 import { isAutoStartStreamUser, isConfiguredStreamUser } from "./settings.js";
+import { holdCaptureVisible } from "./capture-visibility.js";
 
 export class StreamMode {
   active = false;
@@ -44,6 +45,8 @@ export class StreamMode {
     this.restoreVisible = false;
     document.body.classList.add(CLASSES.active);
     document.body.classList.remove(CLASSES.restore);
+    // This login is the broadcast: Dice So Nice parks every roll on a page that says it is hidden.
+    holdCaptureVisible(true);
     this.#ensureOverlayRoot();
     emitClientStatus({ active: true, restoreVisible: false, sceneId: canvas?.scene?.id ?? null });
     Hooks.callAll(HOOKS.streamModeChanged, true);
@@ -59,6 +62,7 @@ export class StreamMode {
     this.active = false;
     this.restoreVisible = false;
     document.body.classList.remove(CLASSES.active, CLASSES.restore);
+    holdCaptureVisible(false);
     this.overlayRoot?.remove();
     this.overlayRoot = null;
     emitClientStatus({ active: false, restoreVisible: false, sceneId: canvas?.scene?.id ?? null });

@@ -41,6 +41,14 @@ it is a sibling with its own prefix, its own settings and its own editor.
 `Ctrl+Alt+S` restores normal Foundry UI on the stream client — the panic button
 for a capture login whose interface is hidden.
 
+While stream mode runs, the capture page answers `document.hidden === false`
+(`capture-visibility.js`). An OBS browser source, or a capture window behind
+another window, can say it is hidden while it is on air, and Dice So Nice parks
+every roll on a hidden page until it becomes visible: the GM's 3D dice then never
+reach the stream while every player sees them. Starting stream mode announces a
+`visibilitychange`, which plays anything already parked; stopping it gives the
+browser's answer back.
+
 ## The Control Room
 
 One strip sits on top whatever tab is open: what the audience is getting right
@@ -503,6 +511,13 @@ with the standalone module.
 
 Nothing is overwritten: a setting the GM has already changed in the suite is
 left alone.
+
+**Disable the standalone `gluniverse-stream` afterwards.** The migration never
+turns it off, and with both enabled the capture login runs two stream modes: two
+cameras take turns framing the shot (setting one to Manual leaves the other
+zooming in and out on every move and turn), and two overlays clone every chat
+card. A GM is warned at load while any standalone module the suite replaced is
+still enabled (`core/legacy-conflicts.mjs`).
 
 ## Validation
 

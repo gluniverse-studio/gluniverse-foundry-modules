@@ -25,7 +25,9 @@ const DEDUPE_WINDOW_MS = 500;
 // `diceSoNiceRollComplete` signal wins the race in the normal case; this is only
 // the safety net for when that signal never arrives (see waitForDiceThenProcess).
 const DSN_ANIMATION_WAIT_TIMEOUT_MS = 5e3;
-const OVERLAY_Z_INDEX = 99999;
+// Above the stream's overlay (100000, styles/stream.css): on the capture login
+// its chat cards and presentations sat on top of the cut-in.
+const OVERLAY_Z_INDEX = 100001;
 const OVERLAY_CONTAINER_ID = "gls-critical-overlay";
 // A video cut-in is not bound by the still-image duration slider: it may run for
 // its own natural length, up to this ceiling (a mis-picked feature-length file
@@ -36,6 +38,11 @@ const VIDEO_DURATION_MAX_MS = 3e4;
 const VIDEO_LOAD_TIMEOUT_MS = 8e3;
 // Grace period past a video cut-in's own length before it is torn down anyway.
 const VIDEO_WATCHDOG_SLACK_MS = 2e3;
+// The longest a single cut-in may hold the queue, load included. One that never
+// settles (an image or a clip whose load hangs on that client) would otherwise
+// leave `playing` set, and every later crit on that client is dropped for the
+// rest of the session while every other screen plays them.
+const CINEMATIC_HARD_CAP_MS = VIDEO_LOAD_TIMEOUT_MS + VIDEO_DURATION_MAX_MS + VIDEO_WATCHDOG_SLACK_MS;
 const SETTINGS = {
   GM_AVATAR: "crit.gmAvatar",
   PC_CRITICAL_SFX: "crit.pcCriticalSfx",
@@ -833,10 +840,19 @@ async function drain() {
     while (queue.length > 0) {
       const slot = queue.shift();
       if (!slot) break;
+      let cap = null;
       try {
-        await runCinematic(slot.event);
+        const capped = new Promise((resolve) => {
+          cap = setTimeout(() => {
+            console.warn(`${MODULE_ID} | ${FEATURE_ID} | cinematic did not finish; moving on:`, slot.event.messageId);
+            resolve();
+          }, CINEMATIC_HARD_CAP_MS);
+        });
+        await Promise.race([runCinematic(slot.event), capped]);
       } catch (err) {
         console.error(`${MODULE_ID} | ${FEATURE_ID} | cinematic failed:`, err);
+      } finally {
+        clearTimeout(cap);
       }
     }
   } finally {
