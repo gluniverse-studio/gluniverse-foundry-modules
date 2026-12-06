@@ -42,6 +42,8 @@
  *   &motion=0        the motion scale on the HUD (--gl-motion-scale)
  *   &secret=1        the secret roll (the throw seen, the faces sealed)
  *   &mission=1       a mission countdown is live
+ *   &pinned=0        the far-off "Always show on HUD" event loses its mark
+ *   &pins=3          two more pinned events (the tabs stack)
  *   &impl=old        origin/main's code and styles (needs --old)
  *   &seek=11         freeze the weather loop at 11 s (headless stills)
  *   &glitch=1        the GM's temporal distortion is on
@@ -261,7 +263,15 @@ try {
     { id: "e1", name: "Harvest Moon", month: mo, day: td, scope: "day", visibleToPlayers: true, notePublic: "The whole valley lights its lanterns." },
     { id: "e2", name: "Caravan to Ourolyn", month: mo, day: Math.max(1, td - 1), endMonth: mo, endDay: td + 3, scope: "range", visibleToPlayers: true, pinned: true },
     { id: "e3", name: "The Duke's Tithe", month: mo, day: td + 5, scope: "day", visibleToPlayers: false, notePrivate: "The tithe is short by a third." },
-    { id: "e4", name: "Month of Ash", month: mo, scope: "month", visibleToPlayers: true }
+    { id: "e4", name: "Month of Ash", month: mo, scope: "month", visibleToPlayers: true },
+    // A far-off event the GM marked "Always show on HUD": it keeps a tab beside
+    // three events today and a nearer one (&pinned=0 drops the mark).
+    { id: "e5", name: "Festival of Embers", month: (mo + 2) % months.length, day: 1, scope: "day", visibleToPlayers: true, pinned: q.get("pinned") !== "0" },
+    // &pins=3: two more pinned events, to see the tabs stack
+    ...(q.get("pins") === "3" ? [
+      { id: "e6", name: "The Long Night", month: (mo + 3) % months.length, day: 1, scope: "day", visibleToPlayers: true, pinned: true },
+      { id: "e7", name: "Council at Vael", month: (mo + 4) % months.length, day: 1, scope: "day", visibleToPlayers: true, pinned: true }
+    ] : [])
   ]);
   S(SETTINGS.mission, q.get("mission") === "1" ? { active: true, target: time.worldTime + 600 * 22, label: "Reach the pass", kind: "deadline" } : { active: false });
   const kind = q.get("wx") ?? "storm";

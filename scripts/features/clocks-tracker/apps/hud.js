@@ -37,6 +37,7 @@ import { WeatherEffect } from "../weather/effects.js";
 import { Tension, seesTruth, isStreamUser } from "../tension/controller.mjs";
 import { dialSvg, dialClasses, dieGlyph, lightMark, socketPoint, litStretches, pourSvg, GEO, GEO_DISC } from "../tension/dial.mjs";
 import { HeatLayer } from "../tension/heat-host.mjs";
+import { eventTabs, placeTabs } from "./hud-tabs.mjs";
 import { emptyState, viewFor, viewWithSeated, watchOf } from "../tension/model.mjs";
 import { rendererDrawsDice, setFallbackRenderer } from "../tension/renderer.mjs";
 import { TN_LAYERS, TN_TIMING, severitySound } from "../tension/const.mjs";
@@ -350,14 +351,19 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this._paintTabs(st, view, truth);
   }
 
-  /** Today's events, the next one and the mission, as tabs. Never a time: a Watch or a day count. */
+  /**
+   * Today's events, the pinned ones, the next one and the mission, as tabs.
+   * Never a time: a Watch or a day count. A pinned event ("Always show on
+   * HUD") always gets a tab (`hud-tabs.mjs`).
+   */
   _paintTabs(st, view, truth) {
     const ev = st.events ?? {};
-    const tabs = [];
-    if (Features.on("timeHud.events") && !isStreamUser()) {
-      for (const t of ev.today ?? []) tabs.push({ kind: "event", label: t.name, when: L("GLTN.tabs.today") });
-      if (ev.next) tabs.push({ kind: "event", dim: true, label: ev.next.name, when: L("GLTN.tabs.inDays", { n: ev.next.days }) });
-    }
+    const tabs = Features.on("timeHud.events") && !isStreamUser()
+      ? eventTabs(ev).map((t) => ({
+        kind: "event", dim: !!t.next, pinned: t.pinned, label: t.name,
+        when: t.today ? L("GLTN.tabs.today") : L("GLTN.tabs.inDays", { n: t.days })
+      }))
+      : [];
     const m = st.mission;
     const mission = Features.on("timeHud.mission") && m.active ? {
       kind: m.kind === "deadline" ? "deadline" : "goal",
@@ -376,15 +382,12 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     };
     const left = this.element.querySelector("[data-tabs-l]");
     const right = this.element.querySelector("[data-tabs-r]");
-    if (truth) {
-      // The GM's row holds its controls; one tab beside them, the mission first.
-      const one = mission ?? tabs[0];
-      right?.replaceChildren(...(one ? [make(one)] : []));
-    } else {
-      // Two on the left, under the date; the mission and the rest on the right.
-      left?.replaceChildren(...tabs.slice(0, 2).map(make));
-      right?.replaceChildren(...[mission, ...tabs.slice(2, 3)].filter(Boolean).map(make));
-    }
+    // The GM's row holds its controls: one tab under them (the mission first),
+    // then the pinned events. A player's: two on the left, under the date; the
+    // mission and the rest on the right.
+    const placed = placeTabs(tabs, mission, { truth });
+    if (!truth) left?.replaceChildren(...placed.left.map(make));
+    right?.replaceChildren(...placed.right.map(make));
   }
 
   /** When a mission falls, for a player: the Watch today, else in days. */
@@ -397,7 +400,8 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
   _eventsSig(st) {
     const ev = st.events ?? {};
-    return `${(ev.today ?? []).map((e) => e.name).join(",")}|${ev.next ? `${ev.next.name}@${ev.next.days}` : ""}`;
+    const part = (list) => (list ?? []).map((e) => `${e.name}@${e.days ?? ""}${e.pinned ? "*" : ""}`).join(",");
+    return `${part(ev.today)}|${part(ev.pinned)}|${ev.next ? `${ev.next.name}@${ev.next.days}` : ""}`;
   }
 
   /** Redraw the dial's SVG only when its markup changes. */
