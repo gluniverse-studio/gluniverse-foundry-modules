@@ -19,6 +19,8 @@
   "GLCT.features.timeHud.shiftMode.hint": "The dock button that switches between the Watch dial and the detailed clock. When off, the HUD stays in stretch view.",
   "GLCT.features.timeHud.sceneTint.name": "Scene tint glow",
   "GLCT.features.timeHud.sceneTint.hint": "Tint the canvas with the current Watch's Light: Dawn cool, Dusk warm, Night and Midnight deep blue, Daylight clear.",
+  "GLCT.features.timeHud.dial.name": "Day dial",
+  "GLCT.features.timeHud.dial.hint": "The round dial in the middle of the time HUD while the Tension Clock is switched off. Turn it off for campaigns that don't use the Tension Clock: the HUD becomes the bar alone. While the Tension Clock runs, its dial is always shown.",
   "GLCT.features.timeHud.gmControls.name": "GM time controls",
   "GLCT.features.timeHud.gmControls.hint": "The advance / next-Watch / set-time buttons on the GM dock.",
   "GLCT.features.trackers.name": "Resource Trackers",

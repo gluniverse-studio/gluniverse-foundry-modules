@@ -108,6 +108,13 @@ export const FEATURE_TREE = [
         label: "GLCT.features.timeHud.sceneTint.name", hint: "GLCT.features.timeHud.sceneTint.hint"
       },
       {
+        // The dial in the bar's bite while the Tension Clock is off (the day, its
+        // Watches and their Light). Off, the HUD is the bar alone. The Tension
+        // Clock's own dial is drawn whatever this says: it IS the clock.
+        key: "dial", default: true,
+        label: "GLCT.features.timeHud.dial.name", hint: "GLCT.features.timeHud.dial.hint"
+      },
+      {
         key: "gmControls", default: true,
         label: "GLCT.features.timeHud.gmControls.name", hint: "GLCT.features.timeHud.gmControls.hint"
       }
