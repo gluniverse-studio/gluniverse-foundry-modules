@@ -41,8 +41,6 @@ export const TW_EFFECT = Object.freeze({ uuid: "Compendium.pf2e.feat-effects.Ite
 export const SR_EFFECT = Object.freeze({ uuid: "Compendium.pf2e.feat-effects.Item.KOVUFiN6nkttuiRb", slug: "effect-shielded-recovery" });
 /** The suite's marks on an effect it wrote: `{ healer: actorId, message: id }`. */
 export const MED_FLAG = "med.immunity";
-/** Breath and Blood's own Battle Medicine mark (breath-and-blood/medicine.mjs). */
-const BAB_HEALER = "bmHealer";
 /** The mark a Medic Dedication healer carries once they treated an immune patient. */
 export const BYPASS_SLUG = "gl-medic-immune-treated";
 
@@ -72,8 +70,7 @@ export function medMark(e, suite) {
 }
 
 /**
- * Is `patient` immune to `healer`'s Battle Medicine? The effect PF2e links, or
- * Breath and Blood's own. An effect this suite wrote names its healer; one a
+ * Is `patient` immune to `healer`'s Battle Medicine? The effect PF2e links. An effect this suite wrote names its healer; one a
  * player dragged from the card names its origin (`system.context.origin`) or
  * nobody, and an unattributed one is read as immune to everyone (the table
  * dragged it on for a reason). Returns the effect, or null.
@@ -82,8 +79,6 @@ export function bmImmunity(patient, healer, { suite = "gluniverse-foundry-module
   const id = healer?.id ?? null, uuid = healer?.uuid ?? null;
   for (const e of effectsOf(patient)) {
     if (!live(e)) continue;
-    const bab = e.flags?.[suite]?.bab?.[BAB_HEALER];
-    if (bab) { if (bab === id) return e; continue; }
     if (slugOf(e) !== BM_EFFECT.slug) continue;
     const mark = medMark(e, suite);
     /* by uuid first: two unlinked tokens of one creature share an actor id */
@@ -190,8 +185,7 @@ export function pickRank(rows, mod) {
  * (Robust Health's level, Godless Healing's 5): the `healing-received`
  * modifiers PF2e's `applyDamage` adds when the healing is applied, read off
  * the patient's synthetics with the two actions' roll options. PF2e applies
- * them itself (and Trueworld scales Robust Health's level to its Level Bonus);
- * this only says what they come to, for the HUD. Typed bonuses keep the
+ * them itself; this only says what they come to, for the HUD. Typed bonuses keep the
  * highest of each type, as PF2e stacks them. `{ value, labels }`, or null.
  */
 export function healingBonus(patient, { battle = true } = {}) {

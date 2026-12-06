@@ -9,14 +9,9 @@
  * every variant the action hands out shares its prototype, so the seam wraps
  * that prototype's `use` once (and never at import time).
  *
- * Breath and Blood redirects the Action object's own `use` (an own property,
- * actions.mjs installRedirects), which never reaches the variant: while it
- * owns Treat Wounds, nothing here runs.
- *
  * While a Treat Wounds runs, `currentTreatWounds()` names it — `{ actor, kind,
  * medicine }`, `kind` "battle" when the roll options say Battle Medicine — so
- * a render hook on PF2e's dialog knows whose dialog it is (Trueworld relabels
- * it). A feature may also put its own window in front of that dialog
+ * a render hook on PF2e's dialog knows whose dialog it is. A feature may also put its own window in front of that dialog
  * (`setTreatPrompt`: the PF2e HUD's Treat Wounds window), which answers with
  * the `selection` PF2e would have asked for. When it resolves, every `onTreatWounds` listener is handed the context
  * and PF2e's results (`[{ actor, message, outcome, roll }]`, empty when the
@@ -140,7 +135,7 @@ const waits = new Map();
  * Run `post()` once the dice of check `checkId` have landed on this client,
  * after any follow-up of the same check queued before it. Resolves to what
  * `post` resolves to. Anything that re-posts a Treat Wounds follow-up
- * (Trueworld's own healing roll) posts through this, with `TREAT_HELD` in
+ * posts through this, with `TREAT_HELD` in
  * its create options, so the hold lets it through.
  */
 export function afterTreatCheck(checkId, post) {

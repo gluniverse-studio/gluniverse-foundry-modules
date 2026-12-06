@@ -45,26 +45,8 @@ import { SETTINGS } from "./constants.mjs";
 import { woundPenalties } from "./rules.mjs";
 import { woundsOn, get } from "./settings.mjs";
 import { woundedValue } from "./pf2e.mjs";
-import { Suite } from "../../core/registry.mjs";
-
-/**
- * Breath and Blood supersedes this rule. Its rules say an existing Lasting
- * Wounds feature "must be removed when this variant is adopted" (its breather
- * ends wounded, and its minimum is a floor a healing penalty would break), so
- * while that feature runs every clause here stands down: no healing modifier
- * (an existing one is removed on the next sync), no Medicine penalty, and the
- * rest wrapper passes straight through. Lingering Wounds is the replacement.
- */
-export function supersededByBreathAndBlood() {
-  try {
-    return Suite.enabled("breath-and-blood");
-  } catch {
-    return false;
-  }
-}
-
-/** Lasting Wounds is on and not superseded. Every clause reads this, never `woundsOn` alone. */
-export const lastingWoundsActive = () => woundsOn() && !supersededByBreathAndBlood();
+/** Lasting Wounds is on. Every clause reads this, never `woundsOn` alone. */
+export const lastingWoundsActive = () => woundsOn();
 
 /** Label is also the identity: PF2e slugs it to find the modifier for removal. */
 const MODIFIER_LABEL = "Lasting Wound";
