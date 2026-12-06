@@ -159,7 +159,17 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   _callDone = Promise.resolve();
   _unsub = null;
 
+  /**
+   * Whether the bar's bite holds a dial: always while the Tension Clock runs (the
+   * dial is the clock), else the time HUD's `dial` switch. Without one the HUD is
+   * the bar alone, and it cannot collapse (the collapsed HUD is the dial).
+   */
+  get hasDial() {
+    return !!Tension.running || Features.on("timeHud.dial");
+  }
+
   get collapsed() {
+    if (!this.hasDial) return false;
     try { return game.settings.get(MODULE_ID, SETTINGS.hudCollapsed); } catch { return false; }
   }
 
@@ -173,6 +183,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     return Object.assign(context, {
       truth: seesTruth(),
       tension: !!Tension.running,
+      dial: this.hasDial,
       collapsed: this.collapsed
     });
   }
@@ -1172,6 +1183,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this.update();
   }
   async _onToggleCollapse() {
+    if (!this.hasDial) return;
     const next = !this.collapsed;
     try { await game.settings.set(MODULE_ID, SETTINGS.hudCollapsed, next); } catch { /* ignore */ }
     this.element.querySelector(".hud-root")?.classList.toggle("is-collapsed", next);

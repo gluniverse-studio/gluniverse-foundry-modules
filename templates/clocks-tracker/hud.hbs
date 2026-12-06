@@ -1,4 +1,4 @@
-<div class="hud-root {{#if collapsed}}is-collapsed{{/if}} {{#if truth}}is-gm{{/if}} {{#if tension}}has-tension{{/if}}">
+<div class="hud-root {{#if collapsed}}is-collapsed{{/if}} {{#if truth}}is-gm{{/if}} {{#if tension}}has-tension{{/if}} {{#unless dial}}no-dial{{/unless}}">
 
   {{!-- The bar: date and weather on the left, the Watch on the right, and a
         round bite in the middle where the Tension Clock's dial sits. --}}
@@ -56,6 +56,7 @@
         and so are the Clearing's band and the call-out (tension/overlay.mjs).
         The punch box is what recoils when a die strikes; collapsed, the dial is
         a disc and its hub carries the weather and the Watch's Light. --}}
+  {{#if dial}}
   <div class="gltn-host" data-tension title="{{localize 'GLTN.hud.collapseHint'}}">
     <div class="gltn-punch" data-punch>
       <div class="gltn-dialbox" data-dial></div>
@@ -69,6 +70,7 @@
     <div class="gltn-lock" data-lock><i class="fa-solid fa-lock"></i><b>{{localize 'GLTN.hud.locked'}}</b><span>{{localize 'GLTN.hud.lockedSub'}}</span></div>
     <span class="gltn-hidden-badge" data-hiddenbadge title="{{localize 'GLTN.hud.hiddenHint'}}"><i class="fa-solid fa-eye-slash"></i></span>
   </div>
+  {{/if}}
 
   <div class="under under-l" data-underl>
     {{#if truth}}

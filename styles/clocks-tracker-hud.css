@@ -346,6 +346,20 @@
 #glct-hud .tnmenu .mi-k { font-size: var(--gl-is-t-meta); color: var(--glct-dim); }
 #glct-hud .tnmenu-rule { height: 1px; background: var(--glct-line); margin: 4px 0; }
 
+/* ═══ No dial: the bar alone ══════════════════════════════════════════════
+   The time HUD's `dial` switch off with the Tension Clock off (apps/hud.js
+   hasDial). The bite closes and the wings meet: the Watch steps in beside the
+   date, and the rows under the bar hang from the wings instead of the dial. */
+#glct-hud .hud-root.no-dial {
+  --glct-hud-w: 652px; --glct-wing-r: 342px;
+  height: calc(var(--glct-bar-h) + 72px);
+}
+#glct-hud .hud-root.no-dial .bar { -webkit-mask-image: none; mask-image: none; }
+#glct-hud .hud-root.no-dial .biteline { display: none; }
+#glct-hud .hud-root.no-dial .under-l { right: auto; left: 34px; max-width: calc(var(--glct-wing-r) - 42px); justify-content: flex-start; }
+#glct-hud .hud-root.no-dial :is(.under-r, .under-r2) { left: var(--glct-wing-r); }
+#glct-hud .hud-root.no-dial .tnmenu { left: auto; right: 27px; }
+
 /* ═══ Collapsed: the clock alone ══════════════════════════════════════════ */
 /* the dial becomes a disc on a moat plate (tension/dial.mjs GEO_DISC: 214px across) */
 #glct-hud .hud-root.is-collapsed { --glct-dial: 214px; width: var(--glct-dial); height: var(--glct-dial); }

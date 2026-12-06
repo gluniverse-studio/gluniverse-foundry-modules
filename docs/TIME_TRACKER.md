@@ -6,6 +6,11 @@ on the right, and the dial between them. Weather lives on the left of the bar as
 a live shader effect. The dial is the Tension Clock's (docs/TENSION_CLOCK.md):
 six segments with a socket each, the dice the clock holds, and the GM's hand;
 with the Tension Clock switched off it is the day alone, one segment per Watch.
+A campaign that does not use the Tension Clock can switch that day dial off too
+(Module Configuration, Time HUD → Day dial, `timeHud.dial`): the bite closes and
+the HUD is the bar alone, which cannot collapse. The switch is read only while
+the Tension Clock is off; its dial is always drawn while it runs
+(`GlctHud#hasDial`). Preview: `/.preview/time.html?tension=0&dial=0`.
 
 Who sees what: the GM reads the minutes, the dice and the odds and has the
 controls under the bar (Time Passes, Risky, Dangerous, the Delve/Day toggle and a

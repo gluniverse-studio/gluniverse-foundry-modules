@@ -23,6 +23,7 @@
  *   &stream=1        this GM login is the stream's capture login (it sees a player's HUD)
  *   &locked=1        a combat is running: the clock dims and locks
  *   &tension=0       the clock switched off (the dial is the day alone)
+ *   &dial=0          with &tension=0: the time HUD's dial switched off (the bar alone)
  *   &play=seat       play a beat through the real playback, on the 3D Tension
  *                    Dice the HUD loads: seat (Time Passes), sixth (the heavy seat
  *                    that makes a Full Clock), risky, single (Risky on an empty
@@ -251,7 +252,7 @@ try {
   /* ---------------- the scene ---------------- */
   const { SETTINGS } = await import(BASE + "scripts/features/clocks-tracker/const.js");
   const { makeDefaultWeather, effectFromKind, KINDS } = await import(BASE + "scripts/features/clocks-tracker/weather/presets.js");
-  S(SETTINGS.moduleConfig, {});
+  S(SETTINGS.moduleConfig, q.get("dial") === "0" ? { "timeHud.dial": false } : {});
   S(SETTINGS.hudCollapsed, q.get("collapsed") === "1");
   S(SETTINGS.hudGlitch, q.get("glitch") === "1");
   // Events around today, so the badge, the calendar bands and the detail panel all have rows.
