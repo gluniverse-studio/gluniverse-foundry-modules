@@ -34,6 +34,12 @@ export const FEATURE_SCALE_MIN = 0.5;
 export const FEATURE_SCALE_MAX = 2;
 export const SCALE_STEP = 0.05;
 
+/** A feature's factor when this client has set none (1 when unlisted). The
+ *  initiative rail is drawn smaller by default: at 1 it takes a third of a
+ *  1080p screen's height. */
+export const FEATURE_SCALE_DEFAULTS = Object.freeze({ initiative: 0.75 });
+export const defaultFactor = (featureId) => FEATURE_SCALE_DEFAULTS[featureId] ?? 1;
+
 /** The pseudo-owner of surfaces that belong to the suite itself: they follow
  *  the global scale only and get no slider of their own. */
 export const CORE_SURFACES = "core";
@@ -106,15 +112,17 @@ const bound = (v, lo, hi, fallback = 1) => {
 /** The global scale, bounded. */
 export const clampGlobalScale = (v) => bound(v, UI_SCALE_MIN, UI_SCALE_MAX);
 
-/** A stored factor map made total: known features only, bounded, and a factor
- *  of 1 dropped (it is the default and needs no entry). */
+/** A stored factor map made total: known features only, bounded, a missing
+ *  factor at its default, and a factor of 1 dropped where 1 is the default (it
+ *  needs no entry). A feature with another default keeps its entry, even at 1,
+ *  or the next read would put the default back. */
 export function sanitizeFactors(raw) {
   const out = {};
-  if (!raw || typeof raw !== "object") return out;
+  const given = raw && typeof raw === "object" ? raw : {};
   for (const id of SCALED_FEATURES) {
-    if (!(id in raw)) continue;
-    const f = round(bound(raw[id], FEATURE_SCALE_MIN, FEATURE_SCALE_MAX));
-    if (f !== 1) out[id] = f;
+    const d = defaultFactor(id);
+    const f = id in given ? round(bound(given[id], FEATURE_SCALE_MIN, FEATURE_SCALE_MAX, d)) : d;
+    if (f !== 1 || d !== 1) out[id] = f;
   }
   return out;
 }
@@ -122,8 +130,9 @@ export function sanitizeFactors(raw) {
 /** What `featureId` is drawn at: the global scale times its own factor. */
 export function effectiveScale(global, factors, featureId) {
   const g = clampGlobalScale(global);
-  const f = featureId && featureId !== CORE_SURFACES ? Number(factors?.[featureId]) : NaN;
-  return round(g * (Number.isFinite(f) && f > 0 ? f : 1));
+  if (!featureId || featureId === CORE_SURFACES) return round(g);
+  const f = Number(factors?.[featureId]);
+  return round(g * (Number.isFinite(f) && f > 0 ? f : defaultFactor(featureId)));
 }
 
 /** Fired after the scales on <html> change (saved or previewed). A feature

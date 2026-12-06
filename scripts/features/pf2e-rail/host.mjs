@@ -344,7 +344,10 @@ export class RailHost {
   dock(drawn = !!this.el && !!this.model) {
     const hide = (id, key) => {
       const el = document.getElementById(id);
-      const off = drawn && setting(key, true);
+      /* the users line's Players press gives Foundry's list back for a while:
+         it is the road to User Configuration (colour, character, PF2e's own
+         per-user options) and, for a GM, to every other user's */
+      const off = drawn && setting(key, true) && !(id === "players" && this.playersShown);
       if (el) el.style.display = off ? "none" : "";
       return off;
     };
@@ -414,7 +417,9 @@ export class RailHost {
   seatsWithPresence(self, combat) {
     const party = this.partyOf(self, combat);
     const { seats, others } = presence(party, this.usersNow(), game.user.id);
-    return { party: party.map((p) => ({ ...p, player: seats.get(p.actor.id) ?? null })), users: others };
+    /* while the rail hides Foundry's player list, the users line carries the press that shows it */
+    const users = setting(SETTINGS.hidePlayers, true) ? { on: [], away: [], ...others, list: { shown: !!this.playersShown } } : others;
+    return { party: party.map((p) => ({ ...p, player: seats.get(p.actor.id) ?? null })), users };
   }
 
   async dataOf(actor) {
@@ -1237,6 +1242,7 @@ export class RailHost {
     const b = e.target.closest("button");
     if (!b || !this.model) return;
     const d = b.dataset, actor = this.subj?.actor, m = this.model;
+    if (d.act === "players") { this.playersShown = !this.playersShown; this.dock(); this.schedule(); return; }
     if (m.readonly && !b.matches("[data-drawer],[data-act='fold'],[data-act='close']")) return;
     try {
       if (d.kit) return kitPress(this, d.kit, b, e);

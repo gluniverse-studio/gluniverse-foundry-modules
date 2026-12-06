@@ -706,9 +706,10 @@ export const PRESENCE = (p, t) => (p ? `<i class="gph-son"${p.on ? " data-on" : 
 /* Everyone the seats do not stand for, on one line under them: the GMs and
    anybody else online by name, the rest one "+n away" whose tooltip names
    them. It is where Foundry's player list was, so it says the same thing. */
-export const USERS = (u, t) => (!u || !(u.on?.length || u.away?.length) ? "" : `
+export const USERS = (u, t) => (!u || !(u.on?.length || u.away?.length || u.list) ? "" : `
 <div class="gph-users" role="list" aria-label="${esc(t("GLRAIL.users.label"))}">${(u.on ?? []).map((x) => `<span class="gph-user" role="listitem"${x.gm ? " data-gm" : ""}${UC(x)} title="${esc(t("GLRAIL.seat.online", { name: x.name }))}"><i class="gph-son" data-on></i><b>${esc(x.name)}</b>${x.gm ? `<em>${esc(t("GLRAIL.users.gm"))}</em>` : ""}</span>`).join("")}${
-  u.away?.length ? `<span class="gph-user is-away" role="listitem" title="${esc(u.away.join(", "))}"><i class="gph-son"></i><b>${esc(t("GLRAIL.users.away", { n: u.away.length }))}</b></span>` : ""}</div>`);
+  u.away?.length ? `<span class="gph-user is-away" role="listitem" title="${esc(u.away.join(", "))}"><i class="gph-son"></i><b>${esc(t("GLRAIL.users.away", { n: u.away.length }))}</b></span>` : ""}${
+  u.list ? `<button type="button" class="gph-user gph-ulist" data-act="players" aria-pressed="${!!u.list.shown}" title="${esc(t(u.list.shown ? "GLRAIL.users.listHide" : "GLRAIL.users.listShow"))}"><i class="fa-solid fa-users" aria-hidden="true"></i><b>${esc(t("GLRAIL.users.list"))}</b></button>` : ""}</div>`);
 
 export const SEAT = (s, t) => {
   const hpF = s.hp ? frac(s.hp[0], s.hp[1]) : 0, tF = s.hp && s.temp ? frac(s.temp, s.hp[1]) : 0;

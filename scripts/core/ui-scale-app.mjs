@@ -19,7 +19,7 @@ import { SUITE_ID, SETTING_UI_SCALE, SETTING_UI_SCALE_FEATURES } from "./const.m
 import { Suite } from "./registry.mjs";
 import {
   SCALED_FEATURES, UI_SCALE_MIN, UI_SCALE_MAX, FEATURE_SCALE_MIN, FEATURE_SCALE_MAX, SCALE_STEP,
-  applyUiScale, rescaleWindows, currentScales, effectiveScale, sanitizeFactors, clampGlobalScale,
+  applyUiScale, rescaleWindows, currentScales, effectiveScale, sanitizeFactors, clampGlobalScale, defaultFactor,
 } from "./ui-scale.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
@@ -228,7 +228,7 @@ export class UiScaleApp extends ApplicationV2 {
         out.dataset.tooltip = F("GLS.uiScale.drawnAt", { scale: drawn });
       }
       const reset = row.querySelector(".gls-sc-reset");
-      if (reset) reset.disabled = isGlobal ? global === 1 : !(key in factors);
+      if (reset) reset.disabled = isGlobal ? global === 1 : (factors[key] ?? 1) === defaultFactor(key);
     }
   }
 
@@ -251,14 +251,14 @@ export class UiScaleApp extends ApplicationV2 {
   static async #onResetFeature(_event, target) {
     const key = target.dataset.key;
     if (!key) return;
-    this.#setPicker(key, 1);
-    await this.#save(key, 1);
+    this.#setPicker(key, defaultFactor(key));
+    await this.#save(key, defaultFactor(key));
   }
 
   static async #onResetAll() {
-    this.#scales = { global: 1, factors: {} };
+    this.#scales = { global: 1, factors: sanitizeFactors({}) };
     this.#setPicker(GLOBAL, 1);
-    for (const id of SCALED_FEATURES) this.#setPicker(id, 1);
+    for (const id of SCALED_FEATURES) this.#setPicker(id, defaultFactor(id));
     this.#refreshReadouts();
     try {
       await game.settings.set(SUITE_ID, SETTING_UI_SCALE, 1);

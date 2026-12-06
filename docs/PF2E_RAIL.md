@@ -99,6 +99,11 @@ contract; the check holds every reader to it path for path).
   left out. The host hands users in plain (`usersNow`) and redraws on
   `userConnected` and on a user's name, colour, role or character changing.
   The colour lands in a style attribute, so only a plain hex is kept.
+  While the list is hidden the line ends in a **Players** press
+  (`data-act="players"`) that gives Foundry's own list back until it is
+  pressed again, with the rail stepping beside it: Foundry's list is the road
+  to User Configuration (a user's colour, character and PF2e's per-user roll
+  options), and for a GM to every other user's.
 - **The portrait's frame** (`ph.frame`: `{ x, y, scale, src }`) is an offset
   and a zoom on one picture, so it names the picture it was made on and is
   drawn on that picture only (`frameFor` in `read.mjs`). The plinth and the
