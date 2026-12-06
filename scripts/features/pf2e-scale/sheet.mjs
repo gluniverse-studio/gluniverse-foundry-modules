@@ -111,7 +111,6 @@ async function decorate(app, root, { strike = false } = {}) {
       try { await game.settings.set(SUITE_ID, SETTINGS.plateOpen, open); } catch { /* client setting */ }
     });
   }
-  if (model.unfinished) return;
 
   const paper = onPaper(root);
   const flatten = model.flatten && model.reading === "vanilla";

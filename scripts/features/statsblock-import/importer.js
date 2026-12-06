@@ -23,18 +23,6 @@ const FLAG_PHASE_TRIGGER = `${PREFIX}phaseTrigger`;
 // Build a `flags` payload for the suite scope from prefixed (dotted) flag keys,
 // expanding "sbi.foo" into the nested shape that `getFlag(MODULE_ID, "sbi.foo")`
 // reads back. Keeps document flags consistent with the suite flag scope rules.
-/**
- * Trueworld, when it is on. It rescales a creature's printed numbers, so an
- * import has to hand it the whole creature at once: created with
- * `twDeferConvert` (Trueworld's createActor hook skips it) and converted after
- * the items, and an update of an existing creature written inside
- * `withPrintedNumbers` (reverted, written, converted again). Without the
- * feature both are plain writes.
- */
-function trueworldApi() {
-  return game.modules.get(MODULE_ID)?.api?.features?.trueworld ?? null;
-}
-
 function suiteFlags(entries) {
   return { [MODULE_ID]: foundry.utils.expandObject(entries) };
 }
@@ -373,13 +361,8 @@ class PF2EStatBlockImporter extends foundry.applications.api.ApplicationV2 {
         flags: suiteFlags({ [`${PREFIX}reflavor.origin`]: this.#reflavorOrigin })
       });
     }
-    const actor = await Actor.create(actorData, { renderSheet: false, twDeferConvert: true });
+    const actor = await Actor.create(actorData, { renderSheet: false });
     const failures = await importItems(actor, this.#parsed.npc, { mode: "appendOnly" });
-    try {
-      await trueworldApi()?.convertImported?.(actor);
-    } catch (error) {
-      warn("statsblock-import | Trueworld conversion after import failed", error);
-    }
     await actor.sheet.render(true);
     ui.notifications.info(game.i18n.format(actor.type === "hazard" ? "GLSBI.notify.createdHazard" : "GLSBI.notify.createdNpc", { name: actor.name }));
     notifyImportFailures(failures);
@@ -397,9 +380,7 @@ class PF2EStatBlockImporter extends foundry.applications.api.ApplicationV2 {
       ui.notifications.warn(game.i18n.format("GLSBI.notify.typeMismatch", { parsedType: resolveActorType(this.#parsed.npc), actorType: actor.type }));
       return;
     }
-    const tw = trueworldApi();
-    const write = () => this.#writeUpdate(actor);
-    const failures = tw?.withPrintedNumbers ? await tw.withPrintedNumbers(actor, write) : await write();
+    const failures = await this.#writeUpdate(actor);
     await actor.sheet.render(true);
     ui.notifications.info(game.i18n.format("GLSBI.notify.updated", { actorType: actor.type, name: actor.name }));
     notifyImportFailures(failures);

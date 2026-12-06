@@ -25,7 +25,7 @@ export const SETTINGS = Object.freeze({
   pf2eLayers: PREFIX + "pf2eLayers",       // temp-HP shield plate + shield rail
   breakFx: PREFIX + "breakFx",             // the initiative tracker's guard-break fracture
   dyingFx: PREFIX + "dyingFx",             // PF2e: the dying ticker and the flatline take the primary bar over
-  traumaFx: PREFIX + "traumaFx",           // Trueworld: the sealed span above the recoverable ceiling, and a Severe Blow's fracture
+  traumaFx: PREFIX + "traumaFx",           // Trauma: the sealed span above the recoverable ceiling, and a Severe Blow's fracture
   bloom: PREFIX + "bloom",                 // the post-process pass
   offsetX: PREFIX + "offsetX",             // world default nudge, in grid squares
   offsetY: PREFIX + "offsetY",

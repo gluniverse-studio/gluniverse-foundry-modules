@@ -121,7 +121,7 @@ export const UNIFORMS = Object.freeze({
   uBreakFlow: "float", // the energy flowing along the seams, 0 once shed under load
   uSeed: "float",      // per-token seed, so two broken creatures shatter differently
 
-  uCeil: "float",      // Trueworld's recoverable ceiling as a share of the bar, 1 = none; hero row only
+  uCeil: "float",      // Trauma's recoverable ceiling as a share of the bar, 1 = none; hero row only
   uWound: "float",     // the hatch over the sealed span at Trauma 3+, 0..1
 
   uDying: "float",      // PF2e dying gauge's hold on the primary bar, 0..1 (0 = hit points); hero row only
@@ -397,7 +397,7 @@ export const DEAD_PHASES = Object.freeze({ lineFrom: 0.42, lineTo: 0.78, textFro
 export const DYING_HATCH = 0.22;
 
 /**
- * The sealed span above Trueworld's recoverable ceiling (`uCeil`).
+ * The sealed span above Trauma's recoverable ceiling (`uCeil`).
  *
  *   shut   uCeil at or above this draws no seal: a bar with no ceiling is 1
  *   plate  how far the sealed plate is lifted from ink-0 towards the frame's
@@ -1152,7 +1152,7 @@ void main(void) {
      "Bloodied" (under half) is a state of the *liquid* — each shows it in its own
      idiom, paler and calmer, never darker — so the colour itself stays on the
      ramp rather than being dragged towards a darker danger colour. */
-  /* Under a recoverable ceiling (Trueworld) the bar's length is hit points over
+  /* Under a recoverable ceiling (Trauma) the bar's length is hit points over
      the character's whole maximum, and the verdict is still hit points over what
      can be recovered: hpN. Every other bar has uCeil 1, and hpN is uFrac. */
   float ceilN = clamp(uCeil, 0.0001, 1.0);
@@ -1330,9 +1330,9 @@ void main(void) {
   C += headCol * headIn * HEAD_BLOOM * uBloom;
 
   /* ── The recoverable ceiling ───────────────────────────────────────────
-     Trueworld: Trauma and Drained take the top of a character's Hit Points away
+     Trauma and Drained take the top of a character's Hit Points away
      until they rest. That span is sealed: a flat plate where the well was, a
-     little of Trueworld's tone for the Trauma count in it, closed by one line
+     little of the tone for the Trauma count in it, closed by one line
      at the ceiling in that tone. It is not liquid and not trough; the fill can
      never reach it, because the reading is on the whole maximum and Hit Points
      stop at the ceiling. The line stands on the plate's side of the ceiling and

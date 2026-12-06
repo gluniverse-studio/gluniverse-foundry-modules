@@ -8,12 +8,14 @@
 
 import "./clocks-tracker/index.mjs";
 import "./initiative/index.mjs";
+import "./flatfinder/index.mjs";
 import "./destiny-dice/index.mjs";
 import "./insight/index.mjs";
 import "./stage/index.mjs";
 import "./stream-pacer/index.mjs";
 import "./statsblock-import/index.mjs";
 import "./loot-gen/index.mjs";
+import "./pf2e-flatten/index.mjs";
 import "./critical/index.mjs";
 import "./timer/index.mjs";
 import "./mythic-gme/index.mjs";
@@ -40,7 +42,6 @@ import "./roleplay-chat/index.mjs";
 import "./chat-cards/index.mjs";
 import "./diorama/index.mjs";
 import "./pf2e-rail/index.mjs";
-// Independent variant rule sets; each runs alone or guarded by conflict checks.
-import "./level-ground/index.mjs";
-import "./breath-and-blood/index.mjs";
-import "./trueworld/index.mjs";
+// Trauma reads the Hit Points the PF2e HUD and Resource Bars draw; it is
+// independent of both.
+import "./trauma/index.mjs";

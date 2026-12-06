@@ -161,11 +161,11 @@ function registerSettings() {
     config: game.system?.id === "pf2e",
   });
 
-  /* Trueworld's Trauma, carried onto a player character's bar: the span above
+  /* Trauma, carried onto a player character's bar: the span above
      the recoverable ceiling sealed, hatched from Trauma 3, and a Severe Blow's
      fracture. World-scoped for breakFx's reason, and inert like it while the
-     feature that owns the state (Trueworld) is off. Offered only under PF2e,
-     which is the only system Trueworld runs on. */
+     feature that owns the state (Trauma) is off. Offered only under PF2e,
+     which is the only system Trauma runs on. */
   world(SETTINGS.traumaFx, {
     name: "GLRB.Settings.TraumaFx.Name",
     hint: "GLRB.Settings.TraumaFx.Hint",

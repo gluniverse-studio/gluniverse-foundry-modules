@@ -102,15 +102,7 @@
       "moderate": "Moderate",
       "severe": "Severe",
       "extreme": "Extreme",
-      "xp": "{xp} / {budget} XP",
-      "word": {
-        "noThreat": "No threat",
-        "weaker": "Weaker",
-        "realFight": "A real fight",
-        "dangerous": "Dangerous",
-        "coinToss": "A coin toss",
-        "overwhelming": "Overwhelming"
-      }
+      "xp": "{xp} / {budget} XP"
     },
     "stat": {
       "more": "More",

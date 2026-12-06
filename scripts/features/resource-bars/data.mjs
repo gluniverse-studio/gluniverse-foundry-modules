@@ -79,7 +79,7 @@ function readShield(actor) {
 /**
  * Everything the renderer needs for one token.
  *
- * `seal` is Trueworld's (trauma.mjs: `{ base, ceiling }`, or null). Under it the
+ * `seal` is Trauma's (trauma.mjs: `{ base, ceiling }`, or null). Under it the
  * prepared maximum of a character's Hit Points is the recoverable ceiling, which
  * moves whenever a Trauma lands; read on that, every Trauma would move the fill
  * with no hit point lost and replay as a heal. So the primary bar is read on the

@@ -743,31 +743,12 @@ if (bossDc(8, { flatten: 4 }) !== bossDc(8)) {
 }
 if (bossDc(-1, { flatten: -100 }) < 1) fail("boss: a flattened Boss DC must never fall below 1");
 
-/*
- * Level Ground takes level off a different way: Strip rewrites the stored
- * numbers and adds no modifier, keeping the level it took off in its
- * `lvg.strip` record. A Boss DC that read only pf2e-flatten's modifier stayed
- * a full level above every other DC on a Stripped boss, while the PCs rolled
- * under PF2e's Proficiency without Level.
- */
+/* The offset is read off pf2e-flatten's custom modifier, and only that. */
 {
-  const { strippedOffset } = bossRules;
-  if (strippedOffset({ level: 8 }) !== -8) fail("boss: a Strip record at level 8 is a −8 offset");
-  if (strippedOffset({ level: -1 }) !== 0 || strippedOffset({ level: 0 }) !== 0) fail("boss: Strip takes nothing off below level 1, so neither may the Boss DC");
-  if (strippedOffset(null) !== 0 || strippedOffset(undefined) !== 0 || strippedOffset({}) !== 0) fail("boss: no Strip record is no offset");
   const { flattenOffset } = await import(url(BOSS, "apply.mjs"));
-  const S = "gluniverse-foundry-modules";
   const actor = (flags, mods = []) => ({ flags, system: { customModifiers: { all: mods } } });
-  const nested = flattenOffset(actor({ [S]: { lvg: { strip: { level: 8 } } } }));
-  const dotted = flattenOffset(actor({ [S]: { "lvg.strip": { level: 8 } } }));
-  if (nested !== -8 || dotted !== -8) fail(`boss: flattenOffset must read Level Ground's Strip record (got ${nested}, ${dotted})`);
-  if (bossDc(8, { flatten: nested }) !== 21) fail("boss: a Stripped level 8 boss's DC must be 21, like a flattened one");
   if (flattenOffset(actor({}, [{ slug: "flattened-level-proficiency", modifier: -6 }])) !== -6) fail("boss: flattenOffset stopped reading pf2e-flatten's modifier");
   if (flattenOffset(actor({})) !== 0) fail("boss: an actor nothing flattened has no offset");
-  const hook = bossIndexSource0.slice(bossIndexSource0.indexOf("Hooks.on(\"updateActor\""));
-  if (!/stripChanged\(changed\)/.test(hook.slice(0, hook.indexOf("refreshAbilityText")))) {
-    fail("boss: the ability text is not refreshed when Level Ground Strips or Unstrips the boss, so its DCs keep the old offset");
-  }
 }
 
 /* 9c. Downfalls. */
@@ -1204,6 +1185,24 @@ for (const earlier of ['"break"', '"dying"']) {
   if (modeExpr.indexOf(earlier) < 0 || modeExpr.indexOf(earlier) > modeExpr.indexOf('"dread"')) {
     fail(`boss: the dread effect is chosen before ${earlier} — a boss in trouble would look untroubled`);
   }
+}
+
+const encounterSource = read("scripts/features/flatfinder/encounter.js");
+if (!encounterSource.includes("bossXpFactor(actor)")) {
+  fail("boss: the Flatfinder encounter budget no longer multiplies a boss's XP");
+}
+/*
+ * The level bump and the XP factor must reach the budget by different routes.
+ * `threatXp` already derives XP from the level difference, so a boss level fed
+ * into that lookup *and* an XP multiplier on top of it counts the boss twice.
+ */
+if (/flatfinderEffectiveLevel[\s\S]{0,200}bossIncapacitationLevel/.test(encounterSource)) {
+  fail("boss: the encounter budget must not use the boss level — the XP factor already accounts for the tier");
+}
+
+const incapSource = read("scripts/features/flatfinder/incapacitation.js");
+if (!incapSource.includes("bossIncapacitationLevel")) {
+  fail("boss: Flatfinder's incapacitation maths no longer uses the boss level, which is what that level exists for");
 }
 
 /*

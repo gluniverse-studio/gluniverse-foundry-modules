@@ -86,7 +86,7 @@ function currentOptions() {
     breakFx: !!get(SETTINGS.breakFx, true) && breakSourceActive(),
     /* PF2e's own condition, so it needs PF2e and nothing else. */
     dyingFx: !!get(SETTINGS.dyingFx, true) && game.system?.id === "pf2e",
-    /* Trueworld's Trauma: false whenever Trueworld is not running, for the
+    /* Trauma: false whenever the Trauma feature is not running, for the
        guard break's reason. */
     traumaFx: !!get(SETTINGS.traumaFx, true) && traumaSourceActive(),
     bloom: !!get(SETTINGS.bloom, true),
@@ -304,7 +304,7 @@ export function onReady() {
   if (canvas?.ready) host.attach();
   warmAtIdle("resource-bars", () => host.warm());
 
-  /* Trueworld's readers are loaded only while Trueworld is on (trauma.mjs), and
+  /* Trauma's readers are loaded only while the feature is on (trauma.mjs), and
      a bar read before they arrive has no ceiling: read every bar again once. */
   loadTraumaSource().then((ok) => { if (ok) for (const h of hosts()) h.refreshAll(); });
 }

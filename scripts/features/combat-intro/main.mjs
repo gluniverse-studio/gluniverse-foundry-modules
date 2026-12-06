@@ -38,7 +38,7 @@ import {
 import { INTRO_MS, SORT_MS, HANDOFF_MS, phaseClock, phaseLength, sortReadyAt } from "./timeline.mjs";
 import {
   publicSlot, npcGroups, normalizeState, canAdvance, entitled, mayAct, sealResult, normalizeResult,
-  normalizeIntent, orderFrom, commitEntries, threatFromLevelGround,
+  normalizeIntent, orderFrom, commitEntries,
 } from "./state-model.mjs";
 import overlay from "./overlay.mjs";
 import {
@@ -917,52 +917,15 @@ async function buildSlots(combat, only = null) {
 
 async function buildIntro(combat, title, slots) {
   let threat = null;
-  if (Suite.enabled("trueworld")) {
+  if (Suite.enabled("flatfinder")) {
     try {
-      const [{ rateEncounter }, { actorLevel, isApex, isTroopActor }] = await Promise.all([
-        import("../trueworld/rules.mjs"),
-        import("../trueworld/actors.mjs"),
-      ]);
-      const pcs = [];
-      const enemies = [];
-      for (const c of combat.combatants?.contents ?? []) {
-        const actor = c.actor;
-        if (!actor || c.defeated || isExtraTurn(c) || visibilityOf(c).hidden) continue;
-        const level = actorLevel(actor);
-        if (actor.hasPlayerOwner && actor.type === "character") {
-          pcs.push({ id: actor.id, name: actor.name, level });
-        } else if (!actor.hasPlayerOwner && (c.token?.disposition ?? actor.prototypeToken?.disposition ?? -1) < 0) {
-          enemies.push({
-            id: actor.id,
-            name: actor.name,
-            level,
-            count: 1,
-            apex: isApex(actor),
-            isTroop: isTroopActor(actor),
-            adjustment: String(actor.system?.attributes?.adjustment ?? "none").toLowerCase(),
-            kind: actor.type === "hazard" && !actor.system?.details?.isComplex ? "simpleHazard" : "creature",
-          });
-        }
-      }
-      if (pcs.length && enemies.length) {
-        const rated = rateEncounter({ pcs, enemies });
-        const severity = rated.band === "mythic" ? "extreme" : rated.band;
-        threat = { severity, xp: rated.enemyPr, budget: rated.previewPartyPr };
-      }
-    } catch (e) { warn("combat-intro: threat unavailable", e); }
-  } else if (Suite.enabled("level-ground")) {
-    // Level Ground's threat, read as its Sizing Up: what the party perceives
-    // (every combatant the roster leaves out is left out here too, the rail's
-    // own hidden mark included) and the word alone, since this plays on every
-    // player's screen.
-    try {
-      const [{ combatWorksheet }, { reading }] = await Promise.all([
-        import("../level-ground/world.mjs"),
-        import("../level-ground/logic.mjs"),
-      ]);
-      const { rows, party } = combatWorksheet(combat);
-      const seen = (r) => { const c = combat.combatants.get(r.id); return !r.hidden && !(c && visibilityOf(c).hidden); };
-      threat = threatFromLevelGround(reading(rows.filter(seen), party));
+      const { computeEncounter } = await import("../flatfinder/encounter.js");
+      // the Intro plays on every player's screen: rate only what the roster shows,
+      // or a hidden ambusher is announced by the threat card alone
+      const roster = new Set(slots.map((s) => s.combatantId));
+      const shown = [...(combat?.combatants ?? [])].filter((c) => roster.has(c.id) && !c.hidden && !c.isDefeated);
+      const enc = computeEncounter({ combatants: shown });
+      if (enc) threat = { severity: enc.severity, xp: enc.totalXp, budget: enc.budget?.[enc.severity] ?? 0 };
     } catch (e) { warn("combat-intro: threat unavailable", e); }
   }
   // Friendly creatures stand with the party; neutral and hostile ones across from

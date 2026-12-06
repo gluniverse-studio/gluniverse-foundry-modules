@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-// Treat Wounds and Battle Medicine: the rules (core/pf2e-medicine.mjs), Trueworld's numbers and its
-// relabel of PF2e's dialog (trueworld/medicine-rules.mjs), the one seam on PF2e's Treat Wounds
-// (core/pf2e-treat-seam.mjs) and the HUD's immunity writer behind it (pf2e-rail/medicine.mjs).
-// Before this change PF2e's Battle Medicine immunity was left to a drag, the dialog printed PF2e's
-// DCs under Trueworld, and a Medic Dedication reprint (`medic-dedication-ff`) added nothing.
+// Treat Wounds and Battle Medicine: PF2e's rules (core/pf2e-medicine.mjs), Flatfinder v2.2's
+// competence-check healing (flatfinder/healing.mjs) and the roll that replaces PF2e's while it is on
+// (flatfinder/treat-wounds.mjs), the one seam on PF2e's Treat Wounds (core/pf2e-treat-seam.mjs), the
+// HUD's immunity writer behind it (pf2e-rail/medicine.mjs), the Medic and the Treat Wounds window.
 
 const SUITE = "gluniverse-foundry-modules";
 const notes = [];
@@ -21,7 +20,8 @@ globalThis.game = {
   pf2e: null,
 };
 globalThis.ui = { notifications: { info: (m) => notes.push(m), warn: (m) => notes.push(m) } };
-globalThis.foundry = { utils: { mergeObject: (a, b) => ({ ...a, ...b }) } };
+const deepMerge = (a, b) => { const o = { ...a }; for (const [k, v] of Object.entries(b ?? {})) o[k] = v && typeof v === "object" && !Array.isArray(v) && a?.[k] && typeof a[k] === "object" ? deepMerge(a[k], v) : v; return o; };
+globalThis.foundry = { utils: { mergeObject: deepMerge } };
 globalThis.document = { addEventListener: () => {} };
 const hooks = {};
 globalThis.Hooks = { on: (name, fn) => { (hooks[name] ??= []).push(fn); return fn; } };
@@ -29,8 +29,11 @@ const SLUGS = { "2XEYQNZTCGpdkyR6": "effect-battle-medicine-immunity", "Lb4q2bBA
 globalThis.fromUuid = async (uuid) => ({ toObject: () => ({ _id: "src", name: "Effect", type: "effect", system: { slug: SLUGS[uuid.split(".").pop()], duration: { value: 1, unit: "days" } }, flags: {} }) });
 
 const M = await import("../scripts/core/pf2e-medicine.mjs");
-const R = await import("../scripts/features/trueworld/medicine-rules.mjs");
-const { planTreatWoundsHealing } = await import("../scripts/features/trueworld/pc-automation.mjs");
+const H = await import("../scripts/features/flatfinder/healing.mjs");
+const FF = await import("../scripts/features/flatfinder/treat-wounds.mjs");
+const { Suite } = await import("../scripts/core/registry.mjs");
+let ffOn = false;
+Suite.enabled = (id) => id === "flatfinder" && ffOn;
 const seam = await import("../scripts/core/pf2e-treat-seam.mjs");
 const rail = await import("../scripts/features/pf2e-rail/medicine.mjs");
 const { medicOf } = await import("../scripts/features/pf2e-rail/medic.mjs");
@@ -72,9 +75,6 @@ test("Battle Medicine immunity is per healer; an unattributed effect stops every
   const origin = actor("ward3", { effects: [effect("effect-battle-medicine-immunity", { system: { context: { origin: { actor: "Actor.reaper" } } } })] });
   assert.equal(M.bmImmunity(origin, vital), null);
   assert.ok(M.bmImmunity(origin, reaper));
-  const bab = actor("ward4", { effects: [{ id: "b", type: "effect", slug: "bab-bm", system: {}, flags: { [SUITE]: { bab: { bmHealer: "vital" } } } }] });
-  assert.ok(M.bmImmunity(bab, vital));
-  assert.equal(M.bmImmunity(bab, reaper), null);
   const expired = actor("ward5", { effects: [{ ...bmMark("vital"), isExpired: true }] });
   assert.equal(M.bmImmunity(expired, vital), null);
 });
@@ -109,58 +109,14 @@ test("the one-press rank is the highest DC met at least half the time", () => {
   assert.equal(M.pf2eTreatRows({ rank: 2, medic: true })[1].formula, "2d8+15");
 });
 
-test("Medic Dedication's bonus on Trueworld's table is the table's share of PF2e's", () => {
-  assert.deepEqual([1, 2, 3, 4].map(R.twMedicBonus), [0, 3, 4, 8]);
-  const rows = R.twTreatRows({ rank: 2, medic: true });
-  assert.deepEqual(rows.map((r) => [r.dc, r.formula]), [[14, "2d6"], [18, "2d6+9"]]);
-  // PF2e misses the reprint (no +5 in the vanilla roll); Trueworld reads the feat itself.
-  const flags = { pf2e: { origin: { messageId: "m" }, context: { options: ["action:treat-wounds"], dc: { value: 20 } } } };
-  assert.equal(planTreatWoundsHealing({ flags, formula: "2d8+10[healing]", level: 7 }).trueworld, "2d6+6");
-  assert.equal(planTreatWoundsHealing({ flags, formula: "2d8+10[healing]", level: 7, medicDedication: true }).trueworld, "2d6+9");
-  assert.equal(planTreatWoundsHealing({ flags, formula: "2d8+15[healing]", level: 7 }).trueworld, "2d6+9");
-});
-
-/** Just enough of PF2e's dialog: a rank select whose option values the relabel must never touch. */
-function fakeDialog(selected = "trained") {
-  const options = ["trained", "expert", "master", "legendary"].map((value) => ({ value, textContent: value, hidden: false, disabled: false }));
-  const added = [];
-  const group = { after: (n) => added.push(n) };
-  const select = { options, value: selected, closest: () => group, parentElement: group };
-  const root = {
-    ownerDocument: { createElement: () => ({ className: "", textContent: "" }) },
-    querySelector: (s) => (s === 'select[name="rank"]' ? select : s === ".gltw-treat-note" ? added[0] ?? null : null),
-  };
-  return { root, select, options, added };
-}
-
-test("PF2e's Treat Wounds dialog says Trueworld's numbers and keeps every value", () => {
-  const t = (k, d) => `${k}${d ? JSON.stringify(d) : ""}`;
-  const d = fakeDialog("legendary");
-  const plan = R.treatPromptPlan({ rank: 2, medic: true, t });
-  assert.ok(R.applyTreatPrompt(d.root, plan));
-  assert.deepEqual(d.options.map((o) => o.value), ["trained", "expert", "master", "legendary"]);
-  assert.match(d.options[0].textContent, /"dc":14.*"formula":"2d6"/);
-  assert.match(d.options[1].textContent, /"dc":18.*"formula":"2d6\+9"/);
-  assert.deepEqual(d.options.map((o) => o.hidden), [false, false, true, true]);
-  assert.ok(d.options[3].disabled);
-  assert.equal(d.select.value, "trained", "a hidden rank is never what the dialog submits");
-  assert.equal(d.added.length, 1);
-  assert.equal(d.added[0].textContent, "GLTW.treat.note");
-  // run again (the skill select changed): one note, labels rewritten in place
-  R.applyTreatPrompt(d.root, R.treatPromptPlan({ rank: 4, t }));
-  assert.equal(d.added.length, 1);
-  assert.deepEqual(d.options.map((o) => o.hidden), [false, false, false, false]);
-  // PC rules off: Trueworld's DCs, PF2e's healing
-  const off = R.treatPromptPlan({ rank: 2, heal: false, t });
-  assert.match(off.options[1].label, /GLTW\.treat\.optionPf2e.*"dc":18.*"formula":"2d8\+10"/);
-  assert.equal(R.treatPromptPlan({ battle: true, t }).title, "GLTW.treat.battleTitle");
-});
-
 /* ── the seam and the writer, over a stand-in for PF2e's Treat Wounds ─── */
 
 const calls = [];
 let outcome = [{ message: { id: "m1" } }];
-class Variant { async use(opts) { calls.push({ opts, current: seam.currentTreatWounds() }); return outcome; } }
+/* PF2e's TreatWoundsActionVariant extends SingleCheckActionVariant: the seam wraps the first, and a
+   ruleset that rolls in PF2e's place (Flatfinder) rolls through the second */
+class CheckVariant { async use(opts) { calls.push({ opts, current: seam.currentTreatWounds(), via: "check" }); return typeof outcome === "function" ? outcome(opts) : outcome; } }
+class Variant extends CheckVariant { async use(opts) { calls.push({ opts, current: seam.currentTreatWounds(), via: "pf2e" }); return typeof outcome === "function" ? outcome(opts) : outcome; } }
 const action = { toActionVariant: () => new Variant(), use: (o) => new Variant().use(o) };
 game.pf2e = { actions: { get: (slug) => (slug === "treat-wounds" ? action : null) } };
 
@@ -254,7 +210,8 @@ test("the Medic panel is any character's with Battle Medicine, whatever the clas
   const m = medicOf(monk, { party: [exemplar, actor("p", { effects: [bmMark("vital")] })], target: exemplar });
   assert.deepEqual(m.patients.map((p) => [p.id, p.state]), [["reaper", "ready"], ["p", "immune"], ["vital", "ready"]]);
   assert.equal(m.target.id, "reaper");
-  assert.equal(medicOf(monk, { owner: "breath-and-blood" }).rows, null);
+  assert.equal(m.rows.length, 2, "PF2e's DCs, one per rank the healer holds");
+  assert.equal(m.ff, undefined);
 });
 
 test("a patient's own feats: Robust Health's bonus as PF2e stacks it, and its hour", () => {
@@ -303,13 +260,13 @@ test("the window answers with PF2e's own selection, at a DC the healer holds", (
   const healer = { ...actor("vital", { feats: ["risky-surgery", "natural-medicine"], rank: 3 }), getRollOptions: () => [] };
   healer.skills.medicine.mod = 17;
   healer.skills.nature = { rank: 2, mod: 14, label: "Nature" };
-  const rowsAt = (rank) => R.twTreatRows({ rank, medic: true, level: 7 });
+  const rowsAt = (rank) => M.pf2eTreatRows({ rank, medic: true, level: 7 });
   let m = view.treatModel({ actor: healer, rowsAt });
-  assert.deepEqual(m.rows.map((r) => [r.rank, r.dc, r.formula]), [[1, 14, "2d6"], [2, 18, "2d6+9"], [3, 22, "3d6+16"]]);
-  assert.deepEqual(m.selection, { skill: "medicine", rank: "master", modifier: 0, feats: { "risky-surgery": false } });
+  assert.deepEqual(m.rows.map((r) => [r.rank, r.dc, r.formula]), [[1, 15, "2d8"], [2, 20, "2d8+15"], [3, 30, "2d8+40"]]);
+  assert.deepEqual(m.selection, { skill: "medicine", rank: "expert", modifier: 0, feats: { "risky-surgery": false } }, "+17 meets DC 30 only 40% of the time: the expert DC");
   m = view.treatModel({ actor: healer, rowsAt, state: { rank: 2, modifier: 2, feats: { "risky-surgery": true } } });
   assert.deepEqual(m.selection, { skill: "medicine", rank: "expert", modifier: 2, feats: { "risky-surgery": true } });
-  assert.equal(m.row.dc, 20, "the modifier is on the DC the card prints");
+  assert.equal(m.row.dc, 22, "the modifier is on the DC the card prints");
   m = view.treatModel({ actor: healer, rowsAt, state: { skill: "nature", rank: 3 } });
   assert.deepEqual(m.rows.map((r) => r.rank), [1, 2], "Nature at expert: no master card");
   assert.equal(m.selection.skill, "nature");
@@ -357,7 +314,7 @@ const fs = await import("node:fs");
 test("the window's root is its own class, never Trauma's doomed badge", () => {
   const css = fs.readFileSync(new URL("../styles/pf2e-rail.css", import.meta.url), "utf8");
   const viewSrc = fs.readFileSync(new URL("../scripts/features/pf2e-rail/view.mjs", import.meta.url), "utf8");
-  const html = view.treatHTML(view.treatModel({ actor: actor("vital"), rowsAt: (rank) => R.twTreatRows({ rank }) }), (k) => k);
+  const html = view.treatHTML(view.treatModel({ actor: actor("vital"), rowsAt: (rank) => M.pf2eTreatRows({ rank }) }), (k) => k);
   const classes = new Set([...html.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(/\s+/)));
   for (const c of [...classes].filter((x) => x.startsWith("gph-"))) assert.ok(!new RegExp(`class="[^"]*\\b${c}\\b`).test(viewSrc), `${c} is the window's alone`);
   // every rule that lays a full-screen layer down belongs to the window's root
@@ -448,10 +405,10 @@ test("a creature whose name is hidden from players is a patient without its name
 test("the window will not roll Battle Medicine on a patient immune to this healer", () => {
   const healer = actor("vital");
   const immune = actor("reaper", { effects: [bmMark("vital")] });
-  const m = view.treatModel({ actor: healer, kind: "battle", rowsAt: (rank) => R.twTreatRows({ rank }), patients: [view.treatPatient(immune, healer, { kind: "battle" })] });
+  const m = view.treatModel({ actor: healer, kind: "battle", rowsAt: (rank) => M.pf2eTreatRows({ rank }), patients: [view.treatPatient(immune, healer, { kind: "battle" })] });
   assert.equal(m.blocked, true);
   assert.match(view.treatHTML(m, (k) => k), /data-twd-roll aria-disabled="true"/);
-  assert.equal(view.treatModel({ actor: healer, kind: "treat", rowsAt: (rank) => R.twTreatRows({ rank }), patients: [view.treatPatient(immune, healer)] }).blocked, false);
+  assert.equal(view.treatModel({ actor: healer, kind: "treat", rowsAt: (rank) => M.pf2eTreatRows({ rank }), patients: [view.treatPatient(immune, healer)] }).blocked, false);
 });
 
 test("two Treat Wounds that overlap never leave the seam naming a finished run", async () => {
@@ -524,4 +481,180 @@ test("a Treat Wounds healing roll waits for the check's dice, then posts once, i
     delete game.dice3d;
     delete globalThis.ChatMessage;
   }
+});
+
+/* ── Flatfinder v2.2: Treat Wounds and Battle Medicine as competence checks ── */
+
+test("Flatfinder's Base Healing: the healer's rank and level, Medic Dedication from expert, halves rounded down", () => {
+  assert.equal(H.baseHealing({ rank: 0, level: 5 }), null, "Treat Wounds is trained");
+  assert.deepEqual([1, 2, 3, 4].map((rank) => H.baseHealing({ rank, level: 7 })), [10, 13, 17, 14]);
+  assert.deepEqual([1, 2, 3, 4].map((rank) => H.baseHealing({ rank, level: 7, medic: true })), [10, 18, 27, 29]);
+  assert.equal(H.baseHealing({ rank: 2, level: 1 }), 10, "level 1 expert: 10 + 0");
+});
+
+test("Flatfinder's table: the band decides, a natural 1 or 20 moves it, Risky Surgery replaces it", () => {
+  const r = (total, natural = 10, o = {}) => H.healingResult({ total, natural, base: 18, ...o });
+  assert.deepEqual([-1, 0, 7, 12, 15, 20, 25, 30].map((n) => { const x = r(n); return [x.kind, x.amount ?? x.formula, x.wounded]; }),
+    [["damage", "1d8", 1], ["damage", "1d4", 0], ["none", null, 0], ["heal", 5, 0], ["heal", 18, 0], ["heal", 23, 0], ["heal", 28, 0], ["heal", 38, 0]]);
+  assert.equal(r(12, 20).amount, 18, "a natural 20 on 12 reads Solid: Base Healing");
+  assert.equal(r(16, 1).amount, 5, "a natural 1 on 16 reads Decent: 5");
+  assert.deepEqual([-1, 2, 7, 12, 15, 20, 25, 30].map((n) => { const x = r(n, 10, { risky: true }); return x.amount ?? x.formula; }), ["4d8", "3d8", "2d8", "1d8", 28, 33, 38, 48]);
+  assert.equal(r(2, 10, { risky: true }).wounded, 1, "Risky Surgery's 0-4 is Wounded 1 too");
+  assert.equal(r(15).clearsWounded, true, "Treat Wounds that heals ends Wounded");
+  assert.equal(r(15, 10, { battle: true }).clearsWounded, false, "Battle Medicine never ends Wounded");
+  assert.equal(r(15, 10, { battle: true, risky: true }).risky, false, "Risky Surgery is Treat Wounds' alone");
+  assert.deepEqual([r(-3), r(7), r(15)].map(H.degreeOf), ["criticalFailure", "failure", "success"]);
+  const odds = H.bandOdds(9);
+  assert.ok(Math.abs(odds.reduce((a, b) => a + b, 0) - 1) < 1e-6, "the bands share every face");
+  const tab = H.healingTable({ rank: 2, level: 7, medic: true, mod: 9 });
+  assert.equal(tab.base, 18);
+  assert.equal(tab.full, 0.75, "+9: 6 or more on the d20 reaches 15");
+  assert.equal(tab.harm, 0, "+9 never totals below 5");
+});
+
+test("a stored Flatfinder check reads back to its result; Assurance drops Risky Surgery's table", () => {
+  const data = (options, roll) => ({ flags: { pf2e: { context: { type: "skill-check", options } } }, rolls: [JSON.stringify(roll)] });
+  const d20 = (face, total) => ({ class: "CheckRoll", total, terms: [{ class: "Die", faces: 20, results: [{ result: face, active: true }] }] });
+  assert.equal(H.readTreatCheck(data(["action:treat-wounds"], d20(10, 20))), null, "PF2e's own check is not Flatfinder's");
+  const risky = H.readTreatCheck(data(["action:treat-wounds", H.FF_TREAT_OPTION, H.FF_RISKY_OPTION], d20(1, 8)));
+  assert.deepEqual([risky.index, risky.risky, risky.formula, risky.wounded], [1, true, "3d8", 1], "a natural 1 on 8 is Gross on Risky Surgery's table");
+  const sure = H.readTreatCheck(data(["action:treat-wounds", H.FF_TREAT_OPTION, H.FF_RISKY_OPTION, "substitute:assurance"], { class: "CheckRoll", total: 12, terms: [] }));
+  assert.deepEqual([sure.risky, sure.kind, sure.natural], [false, "heal", null], "Assurance rolls no d20 and reads the usual table");
+  assert.equal(H.readTreatCheck(data(["action:treat-wounds", "action:battle-medicine", H.FF_TREAT_OPTION], d20(10, 16))).clearsWounded, false);
+});
+
+/* the patient as PF2e answers for conditions and Hit Points */
+function patientWith({ wounded = 0, hp = 10, max = 30, owner = true } = {}) {
+  const p = actor(`pt${Math.random().toString(36).slice(2, 7)}`, { owner });
+  p.wounded = wounded;
+  p.hitPoints = { value: hp, max };
+  p.hasCondition = (slug) => slug === "wounded" && p.wounded > 0;
+  p.increaseCondition = async (slug, { value = 1 } = {}) => { p.wounded = Math.max(p.wounded, value); };
+  p.decreaseCondition = async (slug, { forceRemove } = {}) => { if (forceRemove) p.wounded = 0; };
+  return p;
+}
+
+test("while Flatfinder decides the healing, the seam rolls a competence check: no DC, and the result posts once the dice land", async () => {
+  FF.installFlatfinderHealing();
+  ffOn = true;
+  const posts = [];
+  const keep = { messages: game.messages, Modifier: game.pf2e.Modifier };
+  class Modifier { constructor(o) { Object.assign(this, o); } }
+  game.pf2e.Modifier = Modifier;
+  class DamageRoll { constructor(formula) { this.formula = formula; } async evaluate() { return this; } toJSON() { return { class: "DamageRoll", formula: this.formula }; } }
+  globalThis.CONFIG = { Dice: { rolls: [DamageRoll] }, PF2E: { skills: {} } };
+  globalThis.ChatMessage = { getSpeaker: () => ({}), implementation: { create: async (data, options) => { posts.push({ data, options }); return { id: `post${posts.length}` }; } } };
+  const msgs = {};
+  game.messages = { get: (id) => msgs[id] ?? null };
+  let n = 0;
+  const checkOf = (face, total, opts) => {
+    const id = `ffcheck${++n}`;
+    const options = ["action:treat-wounds", ...(opts.rollOptions ?? [])];
+    const m = { id, rolls: [], flags: { pf2e: { context: { type: "skill-check", options } } }, toObject() { return { flags: structuredClone(this.flags) }; }, getFlag: () => null, canUserModify: () => true, setFlag: async () => {} };
+    msgs[id] = m;
+    return [{ actor: null, message: m, outcome: null, roll: { total, dice: [{ faces: 20, results: [{ result: face, active: true }] }] } }];
+  };
+  const healer = { ...actor("medic", { feats: ["medic-dedication-ff", "mortal-healing", "risky-surgery"], rank: 2, level: 7 }), isOfType: () => true, itemTypes: { feat: [] } };
+  healer.skills.medicine = { rank: 2, mod: 9, proficient: true, label: "Medicine" };
+  const flush = () => new Promise((r) => setTimeout(r, 10));
+  try {
+    /* a Solid Treat Wounds on a Wounded patient: Base Healing 18, and Wounded ends */
+    const patient = patientWith({ wounded: 2 });
+    outcome = (opts) => checkOf(8, 17, opts);
+    created.length = 0;
+    const res = await action.use({ actors: [healer], selection: { skill: "medicine", rank: "expert", modifier: 3, feats: { "mortal-healing": true } }, medicine: { patients: [patient] } });
+    const call = calls.at(-1);
+    assert.equal(call.via, "check", "PF2e's own Treat Wounds roll is never reached");
+    assert.equal(call.opts.difficultyClass, undefined, "no DC");
+    assert.equal(call.opts.statistic, "medicine");
+    assert.ok(call.opts.rollOptions.includes(H.FF_TREAT_OPTION) && !call.opts.rollOptions.includes("risky-surgery"), "PF2e's Risky Surgery option (its +2) is never added");
+    assert.deepEqual(call.opts.modifiers.map((m) => [m.slug, m.modifier, m.type]), [["mortal-healing", 4, "circumstance"]], "Mortal Healing is +4 circumstance");
+    assert.equal("selection" in call.opts, false);
+    assert.equal(res[0].outcome, "success");
+    assert.equal(res[0].flatfinder.amount, 18);
+    assert.deepEqual(created.map((c) => [c.on, c.doc.system.slug]), [[patient.id, "effect-treat-wounds-immunity"]], "the HUD's immunity is still written");
+    await flush();
+    assert.equal(posts.length, 1);
+    assert.equal(posts[0].data.rolls[0].formula, "{(18)[healing]}");
+    assert.equal(posts[0].data.flags.pf2e.origin.messageId, res[0].message.id, "PF2e's follow-up shape: Chat Cards and the hold read it");
+    assert.equal(posts[0].options[seam.TREAT_HELD], true);
+    assert.equal(seam.treatFollowupOf({ ...posts[0].data, rolls: posts[0].data.rolls.map((r) => JSON.stringify(r)) }), res[0].message.id, "Critical skips it as a follow-up");
+    assert.equal(patient.wounded, 0, "Treat Wounds that restores Hit Points ends Wounded");
+
+    /* a negative total: 1d8 untyped, as PF2e's critical failure, and Wounded 1 */
+    const hurt = patientWith();
+    outcome = (opts) => checkOf(3, -1, opts);
+    await action.use({ actors: [healer], selection: { skill: "medicine", feats: {} }, medicine: { patients: [hurt] } });
+    await flush();
+    assert.equal(posts.at(-1).data.rolls[0].formula, "{(1d8)}");
+    assert.equal(hurt.wounded, 1);
+
+    /* Risky Surgery: its table, its damage slashing */
+    const cut = patientWith();
+    outcome = (opts) => checkOf(5, 12, opts);
+    await action.use({ actors: [healer], selection: { skill: "medicine", feats: { "risky-surgery": true } }, medicine: { patients: [cut] } });
+    assert.ok(calls.at(-1).opts.rollOptions.includes(H.FF_RISKY_OPTION));
+    await flush();
+    assert.equal(posts.at(-1).data.rolls[0].formula, "{(1d8)[slashing]}");
+
+    /* Battle Medicine: the same table, never ends Wounded, no Treat Wounds feats */
+    const ally = patientWith({ wounded: 1 });
+    outcome = (opts) => checkOf(12, 21, opts);
+    await rail.battleMedicine({ healer, patient: ally, rank: 2 });
+    assert.equal(calls.at(-1).opts.modifiers.length, 0);
+    await flush();
+    assert.equal(posts.at(-1).data.rolls[0].formula, "{(23)[healing]}");
+    assert.equal(ally.wounded, 1, "Battle Medicine does not remove the wounded condition");
+
+    /* a result with no effect posts nothing */
+    const before = posts.length;
+    outcome = (opts) => checkOf(4, 7, opts);
+    await action.use({ actors: [healer], selection: { skill: "medicine", feats: {} } });
+    await flush();
+    assert.equal(posts.length, before);
+
+    /* the switch off: PF2e's own Treat Wounds */
+    ffOn = false;
+    outcome = [{ message: { id: "m-off" } }];
+    await action.use({ actors: [healer], selection: { skill: "medicine", rank: "trained", modifier: 0, feats: {} } });
+    assert.equal(calls.at(-1).via, "pf2e");
+  } finally {
+    ffOn = false;
+    game.messages = keep.messages;
+    game.pf2e.Modifier = keep.Modifier;
+    delete globalThis.ChatMessage;
+    delete globalThis.CONFIG;
+  }
+});
+
+test("the Medic and the window print Flatfinder's table, not DCs, while its healing is on", () => {
+  const healer = { ...actor("vital", { feats: ["battle-medicine", "medic-dedication", "risky-surgery", "mortal-healing", "natural-medicine"], rank: 2, level: 7 }), getRollOptions: () => [] };
+  healer.skills.medicine = { rank: 2, mod: 9, label: "Medicine" };
+  healer.skills.nature = { rank: 1, mod: 5, label: "Nature" };
+  const m = medicOf(healer, { flatfinder: true, mod: 9 });
+  assert.equal(m.rows, null);
+  assert.equal(m.ff.base, 18);
+  assert.equal(m.pick, 2, "a press rolls at once: Flatfinder has no DC to choose");
+  const rowsAt = (rank) => M.pf2eTreatRows({ rank });
+  let w = view.treatModel({ actor: healer, rowsAt, flatfinder: true, state: { feats: { "mortal-healing": false } } });
+  assert.deepEqual([w.rows.length, w.ff.base, w.skill.mod, w.ff.risky], [0, 18, 9, false]);
+  w = view.treatModel({ actor: healer, rowsAt, flatfinder: true, state: { feats: { "mortal-healing": true, "risky-surgery": true } } });
+  assert.deepEqual([w.skill.mod, w.ff.risky, w.ff.rows[4].amount], [13, true, 28], "Mortal Healing's +4 is in the odds; Risky Surgery's table");
+  w = view.treatModel({ actor: healer, rowsAt, flatfinder: true, state: { skill: "nature" } });
+  assert.equal(w.ff.base, 10, "Natural Medicine: Base Healing by the Nature rank");
+  const b = view.treatModel({ actor: healer, kind: "battle", rowsAt, flatfinder: true });
+  assert.deepEqual([b.skills.map((s) => s.skill), b.feats.length], [["medicine"], 0], "Battle Medicine is Medicine, with no Treat Wounds switches");
+  const tt = (k, d) => `${k}${d ? JSON.stringify(d) : ""}`;
+  const html = view.treatHTML(w, tt);
+  assert.ok(html.includes("gph-trw-ff") && !html.includes("data-twd-rank") && !html.includes("data-twd-mod"), "no DC cards and no DC modifier");
+  assert.match(html, /GLRAIL\.ff\.roll/);
+});
+
+test("a Treat Wounds result card is never read as a check (a reroll's own follow-up must not post another)", () => {
+  const context = { type: "skill-check", options: [H.FF_TREAT_OPTION, "check:reroll"] };
+  const check = { flags: { pf2e: { context } }, rolls: [{ class: "CheckRoll", total: 22, terms: [] }] };
+  assert.ok(H.readTreatCheck(check), "the check itself reads");
+  const followup = { flags: { pf2e: { context, origin: { messageId: "check1" } } }, rolls: [{ class: "DamageRoll", total: 18 }] };
+  assert.equal(H.readTreatCheck(followup), null, "its result card does not");
+  assert.equal(H.readTreatCheck({ flags: { pf2e: { context } }, rolls: [{ class: "DamageRoll", total: 18 }] }), null, "nor does any roll that is not a CheckRoll");
 });

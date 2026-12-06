@@ -13,12 +13,19 @@
  * Statistic, posts the healing with its Apply buttons and runs every feat it
  * knows. The glue that opens it is treat-dialog.mjs.
  *
- * The numbers are the rows the glue hands in: Trueworld's while it runs (its
- * DC; its table under its PC rules), else PF2e's own (core/pf2e-medicine.mjs).
+ * The numbers are PF2e's own rows (core/pf2e-medicine.mjs), or, while
+ * Flatfinder decides the healing (`flatfinder`), its competence table: no DC
+ * and no DC modifier, the healer's Base Healing for the skill chosen, every
+ * band with its chance at the modifier (Mortal Healing's +4 counted when it is
+ * on), Risky Surgery's table when that switch is on, and a press that rolls
+ * the check (flatfinder/healing.mjs). Battle Medicine under Flatfinder is
+ * Medicine with no switches: v2.2 words both feats for Treat Wounds.
  */
 
 import { escapeHTML as esc } from "../../core/util.mjs";
 import * as M from "../../core/pf2e-medicine.mjs";
+import { healingTable } from "../flatfinder/healing.mjs";
+import { ffEffect, ffRange } from "./medic.mjs";
 import { ICON } from "./icons.mjs";
 
 /** The skills PF2e lets a healer Treat Wounds with, and the feat that opens each (PF2e's `promptForTreatWounds`). */
@@ -55,10 +62,11 @@ export function treatSkills(actor, modOf = null) {
  *                 healer at that proficiency in the chosen skill.
  * Null when the healer has no skill to Treat Wounds with.
  */
-export function treatModel({ actor, kind = "treat", rowsAt, patients = [], state = {}, note = null, modOf = null } = {}) {
-  const skills = treatSkills(actor, modOf);
+export function treatModel({ actor, kind = "treat", rowsAt, patients = [], state = {}, note = null, modOf = null, flatfinder = false } = {}) {
+  const skills = treatSkills(actor, modOf).filter((s) => !(flatfinder && kind === "battle") || s.skill === "medicine");
   if (!skills.length) return null;
   const sk = skills.find((s) => s.skill === state.skill) ?? skills.find((s) => s.skill === "medicine") ?? skills[0];
+  if (flatfinder) return ffModel({ actor, kind, skills, sk, patients, state, note });
   const modifier = Math.max(-20, Math.min(20, int(state.modifier)));
   const rows = (rowsAt?.(sk.rank) ?? []).filter((r) => r && r.rank <= sk.rank).map((r) => {
     const dc = r.dc + modifier;
@@ -77,6 +85,28 @@ export function treatModel({ actor, kind = "treat", rowsAt, patients = [], state
     /* Battle Medicine on a patient already immune to this healer (and no Medic Dedication to spend): nothing to roll */
     blocked: kind === "battle" && patients.length > 0 && patients.every((p) => p.state === "immune"),
     selection: { skill: sk.skill, rank: row.key, modifier, feats: Object.fromEntries(feats.map((f) => [f.slug, f.on])) },
+  };
+}
+
+/** The window under Flatfinder: one competence table, no DC. */
+function ffModel({ actor, kind, skills, sk, patients, state, note }) {
+  const battle = kind === "battle";
+  const feats = battle ? [] : TREAT_FEATS.filter((f) => M.hasFeat(actor, f.slug)).map((f) => ({ slug: f.slug, on: state.feats && f.slug in state.feats ? !!state.feats[f.slug] : f.on(actor) }));
+  const on = (slug) => feats.some((f) => f.slug === slug && f.on);
+  /* Mortal Healing is +4 circumstance to the check in v2.2 */
+  const mod = sk.mod + (on("mortal-healing") ? 4 : 0);
+  const level = Math.max(0, int(actor?.level ?? actor?.system?.details?.level?.value));
+  const ff = healingTable({ rank: sk.rank, level, medic: M.hasFeat(actor, "medic-dedication"), mod, risky: on("risky-surgery"), battle });
+  if (!ff) return null;
+  return {
+    kind, battle, ff,
+    healer: { name: actor?.name ?? "", img: actor?.img ?? null },
+    skills: skills.map((s) => ({ ...s, on: s.skill === sk.skill })),
+    skill: { ...sk, mod }, rows: [], row: null, modifier: 0,
+    feats, patients, note,
+    blocked: battle && patients.length > 0 && patients.every((p) => p.state === "immune"),
+    /* PF2e's selection shape, so the seam and PF2e read it; Flatfinder ignores the rank and the DC modifier */
+    selection: { skill: sk.skill, rank: M.RANKS[Math.max(1, Math.min(4, sk.rank))], modifier: 0, feats: Object.fromEntries(feats.map((f) => [f.slug, f.on])) },
   };
 }
 
@@ -101,6 +131,15 @@ const RANKCARD = (r, t) => `
 const PATIENT = (p, t) => `<li class="gph-trw-pat" data-state="${esc(p.state)}">${p.img ? `<img src="${esc(p.img)}" alt="">` : "<i></i>"}<b>${esc(p.self ? t("GLRAIL.medic.self", { name: p.name }) : p.name)}</b>${
   p.bonus ? `<i class="gph-trw-plus" title="${esc(t("GLRAIL.medic.bonusTip", { value: p.bonus.value, from: p.bonus.labels.join(", ") }))}">+${esc(p.bonus.value)}</i>` : ""}<em>${esc(t(`GLRAIL.treat.patient.${p.state}`))}</em></li>`;
 
+/* Flatfinder's table: one row per band, the chance, what it does */
+const FFTABLE = (m, t) => `
+  <div class="gph-trw-ff" role="table" aria-label="${esc(t("GLRAIL.ff.table"))}">
+    <p class="gph-trw-ffh"><b>${esc(t("GLRAIL.ff.baseLong", { base: m.ff.base }))}</b><span>${esc(t(m.ff.risky ? "GLRAIL.ff.risky" : "GLRAIL.ff.competence"))}</span></p>${m.ff.rows.map((r) => `
+    <div class="gph-trw-ffr" role="row" data-kind="${esc(r.kind)}"${r.index >= 4 && r.kind === "heal" ? " data-full" : ""}>
+      <span class="gph-trw-ffn">${esc(ffRange(r, t))}</span><b>${esc(t(r.label))}</b><em>${esc(ffEffect(r, t))}</em><span class="gph-trw-ffp"><i style="--p:${Math.round(r.chance * 100)}%"></i>${pct(r.chance)}</span>
+    </div>`).join("")}
+  </div>`;
+
 /** The window's markup. */
 export function treatHTML(m, t) {
   const title = t(m.battle ? "GLRAIL.medic.name" : "GLRAIL.treat.title");
@@ -115,17 +154,19 @@ export function treatHTML(m, t) {
   </header>
   ${m.skills.length > 1 ? `<div class="gph-trw-skills" role="radiogroup" aria-label="${esc(t("GLRAIL.treat.skill"))}">${m.skills.map((s) => `
     <button type="button" class="gph-trw-sk${s.on ? " on" : ""}" data-twd-skill="${esc(s.skill)}" role="radio" aria-checked="${s.on}"><b>${esc(s.label)}</b><em>${esc(sign(s.mod))}</em></button>`).join("")}</div>` : ""}
-  <div class="gph-trw-ranks" role="radiogroup" aria-label="${esc(t("GLRAIL.medic.dc"))}" style="--n:${m.rows.length}">${m.rows.map((x) => RANKCARD(x, t)).join("")}</div>
-  <div class="gph-trw-opts">
-    <div class="gph-trw-step" role="group" aria-label="${esc(t("GLRAIL.treat.modifier"))}"><span>${esc(t("GLRAIL.treat.modifier"))}</span>
-      <button type="button" class="gph-trw-sb" data-twd-mod="-1" aria-label="${esc(t("GLRAIL.treat.lower"))}">−</button><b>${esc(m.modifier ? sign(m.modifier) : "0")}</b><button type="button" class="gph-trw-sb" data-twd-mod="1" aria-label="${esc(t("GLRAIL.treat.raise"))}">+</button></div>
+  ${m.ff ? FFTABLE(m, t) : `<div class="gph-trw-ranks" role="radiogroup" aria-label="${esc(t("GLRAIL.medic.dc"))}" style="--n:${m.rows.length}">${m.rows.map((x) => RANKCARD(x, t)).join("")}</div>`}
+  ${m.ff && !m.feats.length ? "" : `<div class="gph-trw-opts">
+    ${m.ff ? "" : `<div class="gph-trw-step" role="group" aria-label="${esc(t("GLRAIL.treat.modifier"))}"><span>${esc(t("GLRAIL.treat.modifier"))}</span>
+      <button type="button" class="gph-trw-sb" data-twd-mod="-1" aria-label="${esc(t("GLRAIL.treat.lower"))}">−</button><b>${esc(m.modifier ? sign(m.modifier) : "0")}</b><button type="button" class="gph-trw-sb" data-twd-mod="1" aria-label="${esc(t("GLRAIL.treat.raise"))}">+</button></div>`}
     ${m.feats.map((f) => `<button type="button" class="gph-trw-feat${f.on ? " on" : ""}" data-twd-feat="${esc(f.slug)}" role="switch" aria-checked="${f.on}"><i></i>${esc(t(`GLRAIL.treat.feat.${f.slug}`))}</button>`).join("")}
-  </div>
+  </div>`}
   ${m.patients.length ? `<ul class="gph-trw-pats" aria-label="${esc(t("GLRAIL.medic.patients"))}">${m.patients.map((p) => PATIENT(p, t)).join("")}</ul>` : `<p class="gph-trw-none">${esc(t(m.battle ? "GLRAIL.treat.noPatientBattle" : "GLRAIL.treat.noPatient"))}</p>`}
+  ${m.ff ? `<p class="gph-trw-note">${esc(t(m.battle ? "GLRAIL.ff.noteBattle" : "GLRAIL.ff.note"))}</p>` : ""}
   ${m.note ? `<p class="gph-trw-note">${esc(m.note)}</p>` : ""}
   <footer class="gph-trw-foot">
     <button type="button" class="gph-trw-cancel" data-twd-cancel>${esc(t("GLRAIL.treat.cancel"))}<kbd>Esc</kbd></button>
-    <button type="button" class="gph-trw-roll" data-twd-roll${m.blocked ? ' aria-disabled="true"' : ""}><span>${esc(t("GLRAIL.treat.roll", { skill: m.skill.label, mod: sign(m.skill.mod), dc: r.dc }))}</span><em>${esc(t("GLRAIL.treat.rollHeals", { formula: r.formula, chance: pct(r.chance) }))}</em><kbd>↵</kbd></button>
+    <button type="button" class="gph-trw-roll" data-twd-roll${m.blocked ? ' aria-disabled="true"' : ""}>${m.ff ? `<span>${esc(t("GLRAIL.ff.roll", { skill: m.skill.label, mod: sign(m.skill.mod) }))}</span><em>${esc(t("GLRAIL.ff.rollHeals", { min: m.ff.fullMin, base: m.ff.fullAmount, full: pct(m.ff.full), harm: pct(m.ff.harm) }))}</em>`
+      : `<span>${esc(t("GLRAIL.treat.roll", { skill: m.skill.label, mod: sign(m.skill.mod), dc: r.dc }))}</span><em>${esc(t("GLRAIL.treat.rollHeals", { formula: r.formula, chance: pct(r.chance) }))}</em>`}<kbd>↵</kbd></button>
   </footer>
 </section>`;
 }

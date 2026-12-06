@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 
 import {
-  SCALE_SURFACES, SCALED_FEATURES, CORE_SURFACES, sanitizeFactors, effectiveScale,
+  SCALE_SURFACES, SCALED_FEATURES, CORE_SURFACES, sanitizeFactors, effectiveScale, FEATURE_SCALE_DEFAULTS,
   windowOwner, factorVar, FEATURE_SCALE_MIN, FEATURE_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_MAX,
 } from "../scripts/core/ui-scale.mjs";
 
@@ -89,7 +89,8 @@ test("each window belongs to exactly one owner", () => {
 });
 
 test("a feature is drawn at the global scale times its own factor", () => {
-  assert.equal(effectiveScale(1.5, {}, "initiative"), 1.5);
+  assert.equal(effectiveScale(1.5, {}, "initiative"), 1.125, "the initiative rail's default factor is 0.75");
+  assert.equal(effectiveScale(1.5, {}, "timer"), 1.5);
   assert.equal(effectiveScale(1.5, { initiative: 0.8 }, "initiative"), 1.2);
   assert.equal(effectiveScale(1.5, { initiative: 0.8 }, "timer"), 1.5);
   assert.equal(effectiveScale(1.2, { [CORE_SURFACES]: 2 }, CORE_SURFACES), 1.2);
@@ -98,12 +99,15 @@ test("a feature is drawn at the global scale times its own factor", () => {
   assert.equal(factorVar("pf2e-rail"), "--gl-ui-scale-f-pf2e-rail");
 });
 
-test("stored factors are made total: known features, bounded, and 1 dropped", () => {
-  assert.deepEqual(sanitizeFactors(null), {});
-  assert.deepEqual(sanitizeFactors("x"), {});
-  assert.deepEqual(sanitizeFactors({ initiative: 1, timer: 1.25, nope: 2, [CORE_SURFACES]: 2 }), { timer: 1.25 });
-  assert.deepEqual(sanitizeFactors({ timer: 99, insight: -3 }), { timer: FEATURE_SCALE_MAX, insight: FEATURE_SCALE_MIN });
-  assert.deepEqual(sanitizeFactors({ timer: "1.3", stage: "abc" }), { timer: 1.3 });
+test("stored factors are made total: known features, bounded, defaults filled, and a default 1 dropped", () => {
+  const init = { initiative: FEATURE_SCALE_DEFAULTS.initiative };
+  assert.equal(FEATURE_SCALE_DEFAULTS.initiative, 0.75);
+  assert.deepEqual(sanitizeFactors(null), init);
+  assert.deepEqual(sanitizeFactors("x"), init);
+  assert.deepEqual(sanitizeFactors({ initiative: 1, timer: 1.25, nope: 2, [CORE_SURFACES]: 2 }), { initiative: 1, timer: 1.25 }, "a chosen 1 is kept where the default is not 1");
+  assert.deepEqual(sanitizeFactors(sanitizeFactors({ initiative: 1 })), { initiative: 1 }, "and survives the next read");
+  assert.deepEqual(sanitizeFactors({ timer: 99, insight: -3 }), { ...init, timer: FEATURE_SCALE_MAX, insight: FEATURE_SCALE_MIN });
+  assert.deepEqual(sanitizeFactors({ timer: "1.3", stage: "abc" }), { ...init, timer: 1.3 });
 });
 
 test("every string the Interface Scale window prints resolves", () => {

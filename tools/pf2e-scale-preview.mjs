@@ -39,7 +39,6 @@ const t = (k, d) => {
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 const vanilla = judge(FX.ASHFEN);
-const trueworld = judge(await FX.ashfenTrueworld());
 
 /* ── the stand-in sheet: PF2e's own containers, marked as sheet.mjs marks them ── */
 const mark = (label, j, num, paper, { small = false } = {}) => `<div class="st glsc glsc-host${paper ? " gl-is-paper" : ""}" data-tone="${j.tone}" data-band="${j.word}"><label>${esc(label)}</label><b>${esc(num)}</b>${SV.RUNG(j, { size: small ? "sm" : "", extra: paper ? "gl-is-paper" : "" })}</div>`;
@@ -74,15 +73,14 @@ function sheet(m, { paper = true, tip = null } = {}) {
 const gm = STATES.gm((p) => `/assets/${p}`);
 const railCreature = RV.CREATURE(gm.creature, t) + RV.STATBAR(gm.creature, t);
 const peek = SV.scalePeek(vanilla, { t });
-const peekTw = SV.scalePeek(trueworld, { t });
 
 const frames = [
   ["sheet", "NPC sheet · vanilla · paper", sheet(vanilla, { paper: true, tip: SV.TIP(vanilla.strikes[2].damage, { t, stat: "damage", name: "Claw", formula: "2d8+9", extra: t("GLSC.tip.agile") }) })],
-  ["sheet", "NPC sheet · Trueworld · paper", sheet(trueworld, { paper: true, tip: SV.TIP(trueworld.hp, { t, stat: "hp" }) })],
+  ["sheet", "NPC sheet · vanilla · paper · Hit Points", sheet(vanilla, { paper: true, tip: SV.TIP(vanilla.hp, { t, stat: "hp" }) })],
   ["sheet", "NPC sheet · vanilla · ink", sheet(vanilla, { paper: false, tip: SV.TIP(vanilla.saves.will, { t, stat: "will" }) })],
   ["dex", "Creaturedex · GM view", `<div class="dexwrap"><div class="dexhead"><span class="art"></span><div><h3>${esc(vanilla.name)}</h3><p>Large beast · earth</p></div></div>${SV.DEX(vanilla, t, { open: true })}<div class="dsec"><b>Defense</b><p>AC 22 · Fort +18 · Ref +12 · Will +9 · HP 150</p></div></div>`],
   ["rail", "PF2e HUD · GM creature panel", `<div class="railwrap"><div class="gph"><div class="gph-body">${railCreature}</div></div></div>`],
-  ["rail", "PF2e HUD · target peek (vanilla, Trueworld)", `<div class="railwrap is-peeks"><div class="gph">${RV.PEEK(peek, t).replace('class="gph-peek"', 'class="gph-peek is-static"')}${RV.PEEK(peekTw, t).replace('class="gph-peek"', 'class="gph-peek is-static"')}</div></div>`],
+  ["rail", "PF2e HUD · target peek", `<div class="railwrap is-peeks"><div class="gph">${RV.PEEK(peek, t).replace('class="gph-peek"', 'class="gph-peek is-static"')}</div></div>`],
   ["roles", "Every road map", `<div class="roles">${Object.entries(FX.ROLE_FIXTURES).map(([, s]) => SV.READ(judge(s), t, { open: true })).join("")}</div>`],
 ];
 

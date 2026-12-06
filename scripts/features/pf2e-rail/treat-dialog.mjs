@@ -8,42 +8,34 @@
  * would give: `{ skill, rank, modifier, feats }`. PF2e takes it as its own
  * `selection`, so the check is still PF2e's (its Statistic, its modifiers,
  * Risky Surgery and Mortal Healing as PF2e applies them) and so is the
- * healing card with its Apply buttons. Closing the window is cancelling:
+ * healing card with its Apply buttons. While Flatfinder decides the healing
+ * (flatfinder/treat-wounds.mjs ffHealingOn) the window shows its competence
+ * table instead of DCs, and Flatfinder rolls the same answer as a competence
+ * check. Closing the window is cancelling:
  * nothing is rolled, as with PF2e's. The patients it lists (the ones a road
  * named, else the user's targets) are the ones it treats: rolling hands them
  * to the seam, so their immunity is written whichever road opened it.
  *
  * Installed with the HUD (`installTreatDialog`, from the feature's onReady):
- * while the HUD is off, PF2e's prompt opens as it always did (relabelled by
- * Trueworld while that runs). Breath and Blood, while it redirects PF2e's
- * medicine, opens its own window before PF2e is reached, so this never shows.
+ * while the HUD is off, PF2e's prompt opens as it always did (Flatfinder asks
+ * its own short question instead while its healing is on).
  * Markup and model: treat-view.mjs (pure).
  */
 
 import { SUITE_ID, warn } from "../../core/const.mjs";
-import { Suite } from "../../core/registry.mjs";
 import * as M from "../../core/pf2e-medicine.mjs";
 import { setTreatPrompt } from "../../core/pf2e-treat-seam.mjs";
 import { actionMod, patientFace } from "./medicine.mjs";
 import { treatHTML, treatModel, treatPatient } from "./treat-view.mjs";
+import { ffHealingOn } from "../flatfinder/treat-wounds.mjs";
 
 const t = (k, d) => (d ? game.i18n.format(k, d) : game.i18n.localize(k));
 const list = (v) => (Array.isArray(v) ? v : v ? Array.from(v) : []);
 
-/* Trueworld's numbers, read as the HUD reads them: its module is loaded only
-   while it is enabled, and its rows are used only once it runs (`live`). */
-let twLoad = null;
-async function trueworld() {
-  try { if (!Suite.enabled("trueworld")) return null; } catch { return null; }
-  twLoad ??= import("../trueworld/vitality.mjs").catch((e) => { warn("PF2e HUD: Trueworld's Treat Wounds could not be read", e); return null; });
-  const tw = await twLoad;
-  return tw?.live?.() ? tw : null;
-}
-
-/** The rows a healer holds at a rank: Trueworld's while it runs, else PF2e's. */
-function rowsAtFor(actor, tw) {
+/** PF2e's rows a healer holds at a rank. */
+function rowsAtFor(actor) {
   const base = { medic: M.hasFeat(actor, "medic-dedication"), magicHands: M.hasFeat(actor, "magic-hands"), level: Math.max(0, Math.trunc(Number(actor?.level) || 0)) };
-  return (rank) => (tw && typeof tw.treatWoundsFor === "function" ? tw.treatWoundsFor(actor, rank) : M.pf2eTreatRows({ ...base, rank }));
+  return (rank) => M.pf2eTreatRows({ ...base, rank });
 }
 
 let open = null;
@@ -55,20 +47,17 @@ let open = null;
 export async function openTreatDialog(ctx) {
   const actor = ctx?.actor;
   if (!actor) return undefined;
-  const tw = await trueworld();
   const kind = ctx.kind === "battle" ? "battle" : "treat";
-  const rowsAt = rowsAtFor(actor, tw);
+  const flatfinder = ffHealingOn();
+  const rowsAt = rowsAtFor(actor);
   const named = list(ctx.medicine?.patients).filter(Boolean);
   /* one patient for Battle Medicine, the healer's cap for Treat Wounds (Ward Medic) */
   const aimed = named.length ? named : [...(game.user?.targets ?? [])].map((tk) => tk.actor).filter(Boolean).slice(0, kind === "battle" ? 1 : M.treatCap(actor));
   const patients = aimed.map((p) => treatPatient(p, actor, { kind, suite: SUITE_ID, face: patientFace }));
-  /* Trueworld's table heals only under its PC rules (treatWoundsAt answers null without them) */
-  const pc = !!tw?.treatWoundsAt?.(1);
-  const note = tw ? t(pc ? (kind === "battle" ? "GLTW.treat.noteBattle" : "GLTW.treat.note") : "GLTW.treat.noteDcOnly") : null;
   const state = { skill: null, rank: null, modifier: 0, feats: null };
   const mods = new Map();
   const modOf = (skill) => { if (!mods.has(skill)) mods.set(skill, actionMod(actor, skill, { battle: kind === "battle" })); return mods.get(skill); };
-  const model = () => treatModel({ actor, kind, rowsAt, patients, state, note, modOf });
+  const model = () => treatModel({ actor, kind, rowsAt, patients, state, modOf, flatfinder });
   if (!model()) return undefined; /* no skill to Treat Wounds with: PF2e says why */
 
   open?.close(null);

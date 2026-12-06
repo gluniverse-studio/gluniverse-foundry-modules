@@ -1,58 +1,69 @@
 /**
- * tools/trauma-fixtures.mjs — stand-in player characters for Trueworld's Trauma.
+ * tools/trauma-fixtures.mjs — stand-in player characters for Trauma.
  *
  * The Resource Bars and PF2e HUD previews and checks draw Trauma, the
- * recoverable ceiling and a Severe Blow. None of them restates a rule: each
- * builds a plain actor here and reads it through the shipped seam
- * (`scripts/features/trueworld/vitality.mjs`), exactly as the features do in a
- * world. Under plain Node the Trueworld dials read as their shipped defaults
- * (Bounded Vitality and the PC rules on).
+ * recoverable ceiling and a Severe Blow, and tools/trauma-check.mjs drives the
+ * feature itself. None of them restates a rule: each builds a plain actor
+ * here, prepares it through the shipped seam (`sealPrepared` in
+ * `scripts/features/trauma/vitality.mjs`, what the feature's wrapper runs
+ * after PF2e's own preparation) and reads it back through `pcVitality`,
+ * exactly as the features do in a world.
  *
- * The stand-in is a level 5 dwarf fighter with Constitution +2, whose base
- * maximum by Trueworld's own `pcBaseMaxHp` is 49.
+ * The stand-in is a level 5 fighter whose whole maximum is 49: PF2e's
+ * prepared maximum is 49 less Drained × 5, which is what PF2e's Drained does.
  */
 import { SUITE_ID } from "../scripts/core/const.mjs";
-import * as shipped from "../scripts/features/trueworld/vitality.mjs";
+import * as shipped from "../scripts/features/trauma/vitality.mjs";
 
-/* The shipped readers, answering as a world where Trueworld is running: under
+/* The shipped readers, answering as a world where Trauma is running: under
    Node nothing installs its preparation, so `live()` would say no. */
 export const vitality = Object.freeze({ ...shipped, live: () => true });
-/* The same readers as they answer before Trueworld's init (the GM ticked the
-   feature and has not reloaded). */
-export const vitalityIdle = Object.freeze({ ...shipped });
+/* The same readers as they answer before the feature's init (the GM ticked
+   it and has not reloaded). */
+export const vitalityIdle = Object.freeze({ ...shipped, live: () => false });
+
+/** The stand-in's whole maximum and level. */
+export const WHOLE_MAX = 49;
+export const LEVEL = 5;
 
 let ids = 0;
 
 /**
- * A plain object shaped like the PF2e character Trueworld prepares.
- * `events` are log entries, oldest first: `{ id, reason, at }`.
+ * A plain object shaped like a PF2e character, prepared as the feature
+ * prepares it. `events` are log entries, oldest first: `{ id, reason, at }`.
+ * `doomed` is the Doomed condition; `dying` the Dying one.
  */
-export function fakePc({ trauma = 0, traumaDoomed = 0, drained = 0, hp = null, temp = 0, level = 5, name = "Valeros", events = [], medicine = 1 } = {}) {
+export function fakePc({ trauma = 0, traumaDoomed = 0, drained = 0, doomed = 0, dying = 0, hp = null, temp = 0, level = LEVEL, name = "Valeros", events = [], medicine = 1, whole = WHOLE_MAX } = {}) {
   const id = `pc${++ids}`;
+  const conds = { drained, doomed, dying };
+  const drainedMax = Math.max(1, whole - drained * Math.max(1, level));
+  const value = hp ?? drainedMax;
   const actor = {
-    id, uuid: `Actor.${id}`, name, type: "character",
+    id, uuid: `Actor.${id}`, name, type: "character", level,
     flags: {
       [SUITE_ID]: {
         tw: {
           trauma: { trauma, traumaDoomed, overchannelCount: 0 },
-          eventLog: events.map((e) => ({ eventId: e.id, reason: e.reason ?? null, timestamp: e.at ?? 0, snapshots: [] })),
+          eventLog: events.map((e) => ({ eventId: e.id, reason: e.reason ?? null, timestamp: e.at ?? 0 })),
         },
       },
     },
-    ancestry: { system: { hp: 10 } },
-    class: { name: "Fighter", system: { hp: 10 } },
-    abilities: { con: { mod: 2 } },
     items: [],
-    getCondition: (slug) => (slug === "drained" && drained > 0 ? { value: drained } : null),
+    getCondition: (slug) => (conds[slug] > 0 ? { value: conds[slug] } : null),
     getRollOptions: () => [],
     skills: { medicine: { rank: medicine } },
-    _source: { system: { details: { level: { value: level } } } },
-    system: { details: { level: { value: level } }, attributes: { hp: { value: 0, max: 0, temp } } },
+    _source: { system: { details: { level: { value: level } }, attributes: { hp: { value, temp } } } },
+    system: {
+      details: { level: { value: level } },
+      attributes: {
+        hp: { value: Math.min(value, drainedMax), max: drainedMax, temp },
+        /* What CreaturePF2e#prepareDerivedData leaves: doomed already off the dying maximum. */
+        doomed: { value: doomed, max: 4 },
+        dying: { value: Math.min(dying, 4 - doomed), max: 4 - doomed, recoveryDC: 10 },
+      },
+    },
   };
-  const v = vitality.pcVitality(actor);
-  /* What Trueworld's preparation writes: the prepared maximum is the ceiling. */
-  actor.system.attributes.hp.max = v.ceiling;
-  actor.system.attributes.hp.value = Math.max(0, Math.min(hp ?? v.ceiling, v.ceiling));
+  shipped.sealPrepared(actor);
   return actor;
 }
 

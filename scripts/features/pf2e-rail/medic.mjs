@@ -5,17 +5,18 @@
  * (in the Aegis Fallen party a monk and an exemplar both carry it), so it is
  * not a class kit: a bar of its own over the deck and a patients drawer
  * (view.mjs MEDICBAR, MEDICDRAWER). This is its model. Pure: the host hands
- * the actor, the party, the targeted actor, the rows Trueworld rolls when it
- * runs, and gets back what the view draws.
+ * the actor, the party, the targeted actor and whether Flatfinder decides
+ * the healing, and gets back what the view draws.
  *
  *   rows      one per rank the healer holds: DC, healing, critical, the
- *             chance to meet the DC. Trueworld's when it runs (its DC; its
- *             table under its PC rules), else PF2e's own, Medic Dedication's
- *             bonus and Magic Hands in either. Null while Breath and Blood
- *             owns Treat Wounds: its window decides.
- *   rank      the rank a press rolls: the one the player picked, else the
+ *             chance to meet the DC; PF2e's own, Medic Dedication's bonus and
+ *             Magic Hands included. Null under Flatfinder, which has no DC.
+ *   ff        under Flatfinder (its healing on): the competence table at the
+ *             healer's Base Healing, each band's chance at the modifier, and
+ *             the odds that matter (flatfinder/healing.mjs healingTable).
+ *   pick      the rank a press rolls: the one the player picked, else the
  *             highest DC met at least half the time (core/pf2e-medicine.mjs
- *             pickRank).
+ *             pickRank). Under Flatfinder the healer's rank (no choice).
  *   patients  the party (the healer last), each with where they stand with
  *             THIS healer's Battle Medicine ("ready", "immune", "bypass" when
  *             Medic Dedication can treat them anyway) and whether Treat Wounds
@@ -29,6 +30,7 @@
  */
 
 import * as M from "../../core/pf2e-medicine.mjs";
+import { healingTable } from "../flatfinder/healing.mjs";
 
 const list = (v) => (Array.isArray(v) ? v : v ? Array.from(v) : []);
 const num = (v, d = null) => (v === null || v === undefined || v === "" || !Number.isFinite(+v) ? d : +v);
@@ -39,25 +41,31 @@ const costOf = (i) => (i?.system?.actionType?.value === "action" ? num(i.system?
 /** The character's Medicine modifier, as PF2e prepared it. */
 export const medicineMod = (actor) => num(actor?.skills?.medicine?.mod ?? actor?.skills?.medicine?.totalModifier ?? actor?.system?.skills?.medicine?.totalModifier ?? actor?.system?.skills?.medicine?.value, 0);
 
-/** PF2e's own rows for this healer (no Trueworld). */
+/** PF2e's own rows for this healer. */
 export function pf2eRowsFor(actor) {
   return M.pf2eTreatRows({ rank: M.medicineRank(actor), medic: M.hasFeat(actor, "medic-dedication"), magicHands: M.hasFeat(actor, "magic-hands"), level: num(actor?.level ?? actor?.system?.details?.level?.value, 0) });
+}
+
+/** Flatfinder's Battle Medicine for this healer at `mod` (healing.mjs): Medicine, the healer's level, Medic Dedication. */
+export function ffTableFor(actor, mod, { battle = true } = {}) {
+  return healingTable({ rank: M.medicineRank(actor), level: num(actor?.level ?? actor?.system?.details?.level?.value, 0), medic: M.hasFeat(actor, "medic-dedication"), mod, battle });
 }
 
 /**
  * The Medic model, or null for a character without Battle Medicine.
  * @param {object} actor  the healer (a PF2e character)
- * @param {{ party?: object[], target?: object|null, rows?: object[]|null, owner?: string|null, pick?: number|null, suite?: string }} o
+ * @param {{ party?: object[], target?: object|null, flatfinder?: boolean, pick?: number|null, suite?: string, mod?: number|null, face?: Function|null }} o
  */
-export function medicOf(actor, { party = [], target = null, rows = null, owner = null, pick = null, suite, mod: given = null, face = null } = {}) {
+export function medicOf(actor, { party = [], target = null, flatfinder = false, pick = null, suite, mod: given = null, face = null } = {}) {
   if (actor?.type !== "character") return null;
   const bm = featOf(actor, "battle-medicine");
   if (!bm) return null;
   /* the modifier PF2e rolls Battle Medicine with (the host's actionMod: the toolkit counts), else the skill's */
   const mod = Number.isFinite(given) ? given : medicineMod(actor);
   const opts = suite ? { suite } : {};
-  const rs = owner ? null : list(rows ?? pf2eRowsFor(actor)).map((r) => ({ rank: r.rank, key: r.key ?? M.RANKS[r.rank], dc: r.dc, formula: r.formula, critical: r.critical, chance: M.successChance(mod, r.dc) }));
-  const rank = rs?.length ? (rs.find((r) => r.rank === pick)?.rank ?? M.pickRank(rs, mod)) : null;
+  const ff = flatfinder ? ffTableFor(actor, mod) : null;
+  const rs = flatfinder ? null : list(pf2eRowsFor(actor)).map((r) => ({ rank: r.rank, key: r.key ?? M.RANKS[r.rank], dc: r.dc, formula: r.formula, critical: r.critical, chance: M.successChance(mod, r.dc) }));
+  const rank = ff ? M.medicineRank(actor) || null : rs?.length ? (rs.find((r) => r.rank === pick)?.rank ?? M.pickRank(rs, mod)) : null;
   const seen = new Set();
   const people = [...list(party), actor].filter((p) => p && !seen.has(p.id) && seen.add(p.id));
   /* how the viewer may see a patient (the host's patientFace: a hidden name stays hidden) */
@@ -83,14 +91,14 @@ export function medicOf(actor, { party = [], target = null, rows = null, owner =
   const visit = featOf(actor, "doctors-visitation");
   return {
     id: bm.id, cost: costOf(bm) ?? 1, mod, rank: M.medicineRank(actor),
-    rows: rs, pick: rank, owner: owner ?? null,
+    rows: rs, pick: rank, ...(ff ? { ff } : {}),
     bypass: M.medicBypass(actor),
     patients, target: aimed,
     ...(visit ? { visit: { id: visit.id, cost: costOf(visit) ?? 1 } } : {}),
   };
 }
 
-/** The row a press rolls at, or null (Breath and Blood's window decides). */
+/** The row a press rolls at, or null (Flatfinder has no rows). */
 export const pickedRow = (m) => m?.rows?.find((r) => r.rank === m.pick) ?? null;
 
 /** The next rank the bar's rank chip steps to (wrapping), or null. */
@@ -100,3 +108,15 @@ export const nextRank = (m) => {
   const i = rs.findIndex((r) => r.rank === m.pick);
   return rs[(i + 1) % rs.length].rank;
 };
+
+/* ── Flatfinder's table, in words (medic drawer, Treat Wounds window) ── */
+
+/** A band's range as printed: "below 0", "10–14", "30+". */
+export const ffRange = (r, t) => (r.min == null ? t("GLRAIL.ff.range.lo") : r.max == null ? t("GLRAIL.ff.range.hi", { min: r.min }) : t("GLRAIL.ff.range.mid", { min: r.min, max: r.max }));
+
+/** What a band does to the patient, in words. */
+export function ffEffect(r, t) {
+  if (r.kind === "heal") return t("GLRAIL.ff.effect.heal", { amount: r.amount });
+  if (r.kind === "damage") return t(r.wounded ? "GLRAIL.ff.effect.damageWounded" : "GLRAIL.ff.effect.damage", { formula: r.formula, wounded: r.wounded });
+  return t("GLRAIL.ff.effect.none");
+}

@@ -17,7 +17,7 @@ const dmg = (b) => ({ T: "1d4+6", L: "2d6+6", M: "2d8+8", H: "2d10+9", E: "2d12+
 const avg = (b) => marksFor("damage", LEVEL, "vanilla").m[b];
 
 const base = (o = {}) => ({
-  type: "npc", name: "Fixture", level: LEVEL, baseLevel: LEVEL, adjustment: null, tw: null, stripped: false, flatten: false,
+  type: "npc", name: "Fixture", level: LEVEL, baseLevel: LEVEL, adjustment: null, flatten: false,
   ac: at("ac", 2), hp: at("hp", 2), perception: at("perception", 2),
   saves: { fortitude: at("save", 2), reflex: at("save", 2), will: at("save", 2) },
   abilities: { str: at("ability", 2), dex: at("ability", 2), con: at("ability", 2), int: at("ability", 2), wis: at("ability", 2), cha: at("ability", 2) },
@@ -83,33 +83,3 @@ export const ROLE_FIXTURES = {
   }),
   none: base({ name: "Plain Guard" }),
 };
-
-/**
- * Ashfen Mauler as Trueworld converts it: the vanilla numbers run through the
- * real `buildActorConversionPlan`, read back into a snapshot (`tw: "converted"`).
- */
-export async function ashfenTrueworld() {
-  const { buildActorConversionPlan } = await import("../../../scripts/features/trueworld/rules.mjs");
-  const { formulaAverage } = await import("../../../scripts/features/pf2e-scale/damage.mjs");
-  const A = ASHFEN;
-  const plan = buildActorConversionPlan({
-    type: "npc",
-    system: {
-      details: { level: { value: A.level } },
-      attributes: { ac: { value: A.ac }, hp: { max: A.hp, value: A.hp }, resistances: A.resistances.map((r) => ({ ...r })), weaknesses: A.weaknesses.map((w) => ({ ...w })) },
-      saves: Object.fromEntries(Object.entries(A.saves).map(([k, v]) => [k, { value: v }])), perception: { mod: A.perception },
-      skills: Object.fromEntries(A.skills.map((s) => [s.slug, { base: s.value }])),
-    },
-    items: A.strikes.map((s) => ({ _id: s.id, type: "melee", system: { bonus: { value: s.attack }, damageRolls: { a: { damage: s.formula } } } })),
-  });
-  const u = plan.actorUpdate, it = (id) => plan.itemUpdates.find((x) => x._id === id) ?? {};
-  return {
-    ...A, tw: "converted",
-    ac: u["system.attributes.ac.value"], hp: u["system.attributes.hp.max"], perception: u["system.perception.mod"],
-    saves: Object.fromEntries(Object.keys(A.saves).map((k) => [k, u[`system.saves.${k}.value`]])),
-    skills: A.skills.map((s) => ({ ...s, value: u[`system.skills.${s.slug}.base`] })),
-    strikes: A.strikes.map((s) => { const f = it(s.id)["system.damageRolls"].a.damage; return { ...s, attack: it(s.id)["system.bonus.value"], average: formulaAverage(f), formula: f }; }),
-    weaknesses: u["system.attributes.weaknesses"].map((w, i) => ({ ...A.weaknesses[i], value: w.value })),
-    resistances: u["system.attributes.resistances"].map((r, i) => ({ ...A.resistances[i], value: r.value })),
-  };
-}

@@ -65,9 +65,7 @@ export const BOSS_FLAGS = Object.freeze({
   /**
    * Marks an item this feature created (a Boss Ability, a core action or a
    * Downfall): { id, core?, downfall? }. Its description is this feature's, rewritten
-   * from the boss's numbers whenever they move, so Level Ground's Strip leaves it
-   * alone (an item Strip rewrote here would lose its level twice once the
-   * text is refreshed from an already-flattened Boss DC).
+   * from the boss's numbers whenever they move.
    */
   item: "vr.bossItem",
 });

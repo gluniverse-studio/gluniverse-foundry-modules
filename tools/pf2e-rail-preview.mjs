@@ -21,7 +21,7 @@
  *
  *   ?state=martial | prepared | spontaneous | kineticist | companion | dying
  *          | trauma | trauma-deep | gm | hazard | gm-empty | stress | gm-horde   (default martial)
- *   &tw=t0|t1|t2|t3|t4|t5|drained|both|blow   Trueworld's Trauma on a player's rail,
+ *   &tw=t0|t1|t2|t3|t4|t5|drained|both|blow   Trauma on a player's rail,
  *          read through the shipped reader from the fixtures' table (TRAUMA_CASES);
  *          &twsp=1 with Stamina on the plate (the pips ride the numeral's line)
  *   &pin=1   the GM's plinth pinned (press the pin to toggle it)
@@ -45,9 +45,11 @@
  *          &who=kyra,ezren the characters picked, &mode=public|gm|blind)
  *   &kit=chamber|panache|ikons|quarry|monk   a class kit over the vitals (and a glyph
  *          on each seat); &drawer=kit&panel=ammo|forms|trophies|stances its panel;
- *   &treat=treat|battle|natural|pf2e   the Treat Wounds window (treat-view.mjs) over the rail,
- *          from a stand-in healer; &tr=<rank> the card picked, &tmod=<n> the DC modifier
- *   &medic=ready|immune|bypass|none|owned|tw   the Medic's Battle Medicine bar over the deck
+ *   &treat=treat|battle|natural   the Treat Wounds window (treat-view.mjs) over the rail,
+ *          from a stand-in healer; &tr=<rank> the card picked, &tmod=<n> the DC modifier;
+ *          &ff=1 with Flatfinder deciding the healing (its competence table, no DC),
+ *          &risky=1 &mortal=1 its switches on
+ *   &medic=ready|immune|bypass|none|ff   the Medic's Battle Medicine bar over the deck
  *          (medic.mjs, from stand-in actors); &drawer=medic its patients;
  *          &beat=load|fire|unload|aim|ignite|spend|spark|morph|mark|stance|flurry plays a beat
  *   &kit=chamber is PLAYED, on a stand-in sniper pressed through the shipped
@@ -150,9 +152,9 @@ for (const rel of wanted) {
 }
 console.log(`art: ${have.length}/${wanted.size} from ${PF2E}`);
 
-/* the rail's strings, with Trueworld's Treat Wounds notes the window prints (GLTW.treat.*) */
+/* the rail's strings, with Flatfinder's band names the Treat Wounds window prints (PF2E-FLATFINDER.Competence.*) */
 const LANG = JSON.stringify({ ...JSON.parse(await readFile(resolve(ROOT, "lang/pf2e-rail.en.json"), "utf8")),
-  ...Object.fromEntries(Object.entries(JSON.parse(await readFile(resolve(ROOT, "lang/trueworld.en.json"), "utf8"))).filter(([k]) => k.startsWith("GLTW.treat."))) });
+  ...Object.fromEntries(Object.entries(JSON.parse(await readFile(resolve(ROOT, "lang/flatfinder.en.json"), "utf8"))).filter(([k]) => k.startsWith("PF2E-FLATFINDER.Competence."))) });
 
 /* Static imports and inlined strings: the rail is drawn while the module
    evaluates, before the load event, so a headless `--screenshot` (which
@@ -213,11 +215,10 @@ import { momentsOf, playMoments } from '/scripts/features/pf2e-rail/moments.mjs'
 import { TIMING } from '/scripts/features/pf2e-rail/const.mjs';
 import * as K from '/scripts/features/pf2e-rail/skill-actions.mjs';
 import * as G from '/scripts/core/pf2e-degree.mjs';
-import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER, KIT_SLAYER, KIT_SWASH, KIT_MONK, KIT_REAPER, TRAUMA_CASES, TREAT_ROWS, MEDIC_MODEL } from '/tools/pf2e-rail-fixtures.mjs';
+import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER, KIT_SLAYER, KIT_SWASH, KIT_MONK, KIT_REAPER, TRAUMA_CASES, MEDIC_MODEL } from '/tools/pf2e-rail-fixtures.mjs';
 import { traumaRowOf } from '/scripts/features/pf2e-rail/read.mjs';
 import { treatHTML, treatModel, treatPatient } from '/scripts/features/pf2e-rail/treat-view.mjs';
 import { pf2eTreatRows } from '/scripts/core/pf2e-medicine.mjs';
-import { twTreatRows } from '/scripts/features/trueworld/medicine-rules.mjs';
 import { kitPress, playDeedHero, playKitSound, playLoose, stunSave } from '/scripts/features/pf2e-rail/kits/act.mjs';
 import { aimed, deedSpends, kitOf, formsOf } from '/scripts/features/pf2e-rail/kits/read.mjs';
 import { PanacheFlame } from '/scripts/features/pf2e-rail/kits/flame.mjs';
@@ -248,7 +249,7 @@ try {
   const stateName = q.get('state') || 'martial';
   let model = STATES[stateName](art);
   if (q.get('folded') === '1') model.folded = true;
-  /* Trueworld's Trauma: a case of the fixtures' table through the shipped
+  /* Trauma: a case of the fixtures' table through the shipped
      reader, as the host's reading reaches it. */
   const twModel = (m, key) => {
     const c = TRAUMA_CASES[key];
@@ -258,7 +259,6 @@ try {
     n.vitals.hp = { value: c.hp, max: r.base, temp: 0, cap: r.ceiling };
     n.vitals.tw = traumaRowOf({ type: 'character' }, { trauma: r });
     if (q.get('twsp') === '1') n.vitals.sp = { value: 14, max: 22 };
-    if (n.sk) n.sk.treat = TREAT_ROWS;
     return n;
   };
   if (q.get('tw')) model = twModel(model, q.get('tw'));
@@ -315,7 +315,7 @@ try {
     else if (kit?.form) model.strikes = { ...model.strikes, list: model.strikes.list.map((s, i) => (i ? s : { ...s, name: kit.form.name, form: { key: 'scythe', n: kit.form.n } })) };
   }
   if (q.get('pin') === '1' && model.plinth?.pin) model.plinth.pin = { on: true };
-  /* the Medic: Battle Medicine's bar over the deck (&medic=ready|immune|bypass|none|owned|tw; &drawer=medic its patients) */
+  /* the Medic: Battle Medicine's bar over the deck (&medic=ready|immune|bypass|none|ff; &drawer=medic its patients) */
   if (q.get('medic') && model.role === 'player') model = { ...model, medic: MEDIC_MODEL(art, q.get('medic')) };
   if (q.get('readonly') === '1') { model.readonly = true; if (model.turnbar?.mode === 'encounter') model.turnbar = { ...model.turnbar, observer: model.plinth.name }; }
   if (q.get('tab') && model.deck) model.deck = { ...model.deck, tab: q.get('tab') };
@@ -429,23 +429,23 @@ try {
   /* the hit's damage message, as PF2e posts it: its total and the token it landed on (&dmg=) */
   const deedMessage = () => ({ rolls: [{ total: +(q.get('dmg') ?? 27), formula: '{(3d8 + 1d6[precision] + 4)[piercing]}' }], flags: { pf2e: { context: { type: 'damage-roll', target: { token: sniper.mark.document.uuid } } } } });
   let drawn = null;
-  /* the Treat Wounds window (treat-view.mjs) over the rail: &treat=treat|battle|natural|pf2e,
-     &tr=<rank> the card picked, &tmod=<n> the DC modifier. Drawn from a stand-in healer through the shipped model. */
-  const TREAT_STATE = { skill: q.get('tskill'), rank: q.get('tr') ? +q.get('tr') : null, modifier: +(q.get('tmod') ?? 0), feats: null };
+  /* the Treat Wounds window (treat-view.mjs) over the rail: &treat=treat|battle|natural,
+     &tr=<rank> the card picked, &tmod=<n> the DC modifier, &ff=1 Flatfinder's table (&risky=1, &mortal=1).
+     Drawn from a stand-in healer through the shipped model. */
+  const TREAT_STATE = { skill: q.get('tskill'), rank: q.get('tr') ? +q.get('tr') : null, modifier: +(q.get('tmod') ?? 0),
+    feats: q.get('risky') || q.get('mortal') ? { 'risky-surgery': q.get('risky') === '1', 'mortal-healing': q.get('mortal') === '1' } : null };
   function drawTreat() {
     const kind = q.get('treat');
     document.querySelector('.gph-trw')?.remove();
     if (!kind) return;
     const feat = (slug) => ({ id: slug, type: 'feat', slug, system: { slug } });
     const skills = { medicine: { rank: 3, mod: 17, label: 'Medicine' }, ...(kind === 'natural' ? { nature: { rank: 2, mod: 14, label: 'Nature' } } : {}) };
-    const healer = { id: 'vital', name: 'Kyra', img: art('iconics/Kyra.webp'), type: 'character', level: 7, skills, items: ['battle-medicine', 'medic-dedication', 'risky-surgery', ...(kind === 'natural' ? ['natural-medicine'] : [])].map(feat), getRollOptions: () => [] };
+    const healer = { id: 'vital', name: 'Kyra', img: art('iconics/Kyra.webp'), type: 'character', level: 7, skills, items: ['battle-medicine', 'medic-dedication', 'risky-surgery', 'mortal-healing', ...(kind === 'natural' ? ['natural-medicine'] : [])].map(feat), getRollOptions: () => [] };
     const pc = (id, name, img, effects = []) => ({ id, name, img: art(img), type: 'character', items: effects, itemTypes: { effect: effects } });
     const ezren = { ...pc('ezren', 'Ezren', 'iconics/Ezren.webp'), synthetics: { modifiers: { 'healing-received': [() => ({ label: 'Robust Health', type: 'circumstance', modifier: 3 })] } } };
     const pats = kind === 'battle' ? [ezren] : [ezren, pc('merisiel', 'Merisiel', 'iconics/Merisiel.webp', [{ id: 'tw', type: 'effect', slug: 'effect-treat-wounds-immunity', system: {} }])];
-    const tw = kind !== 'pf2e';
-    const rowsAt = (rank) => (tw ? twTreatRows({ rank, medic: true, level: 7 }) : pf2eTreatRows({ rank, medic: true, level: 7 }));
-    const note = tw ? t(kind === 'battle' ? 'GLTW.treat.noteBattle' : 'GLTW.treat.note') : null;
-    const m = treatModel({ actor: healer, kind: kind === 'battle' ? 'battle' : 'treat', rowsAt, patients: pats.map((p) => treatPatient(p, healer, { kind: kind === 'battle' ? 'battle' : 'treat' })), state: TREAT_STATE, note });
+    const rowsAt = (rank) => pf2eTreatRows({ rank, medic: true, level: 7 });
+    const m = treatModel({ actor: healer, kind: kind === 'battle' ? 'battle' : 'treat', rowsAt, patients: pats.map((p) => treatPatient(p, healer, { kind: kind === 'battle' ? 'battle' : 'treat' })), state: TREAT_STATE, flatfinder: q.get('ff') === '1' });
     const el = document.createElement('div');
     el.className = 'gph-trw is-in';
     el.innerHTML = treatHTML(m, t);
@@ -799,9 +799,9 @@ try {
     if (e.key === 'd') { m.plinth.dying = m.plinth.dying ? null : { value: 1, max: 4 }; update(m); }
   });
 
-  /* Trueworld's moments, as two rails of one subject: the Trauma of &tw= lands
+  /* The Trauma moments, as two rails of one subject: the Trauma of &tw= lands
      on the one before it; a Severe Blow lands on Trauma 1, the Trauma first
-     and its logged event on the next rail, as Trueworld writes them. */
+     and its logged event on the next rail. */
   const TW_ORDER = ['t0', 't1', 't2', 't3', 't4', 't5'];
   function traumaLands() {
     const to = TW_ORDER.includes(q.get('tw')) && q.get('tw') !== 't0' ? q.get('tw') : 't3';

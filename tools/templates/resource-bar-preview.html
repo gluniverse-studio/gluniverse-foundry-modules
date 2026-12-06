@@ -172,7 +172,7 @@ input[type=range]{padding:0; width:230px}
       </label>
       <label class="f">Trauma
         <select id="trauma">
-          <option value="">No Trueworld</option><option value="0">0</option><option value="1">1</option><option value="2">2</option>
+          <option value="">No Trauma</option><option value="0">0</option><option value="1">1</option><option value="2">2</option>
           <option value="3">3</option><option value="4">4</option><option value="5">5</option>
         </select>
       </label>
@@ -219,11 +219,11 @@ input[type=range]{padding:0; width:230px}
   <p class="note">Frozen points on the real model: hit points to dying 1 with the words entering from the right; dying at its maximum to dead — the liquid running out, the ticker coasting to a stop, the line drawing, DEAD coming up; dead revived back to dying 2; dying clearing back to hit points. Dying over a broken guard hides the fracture.</p>
   <div class="grid" id="row-dying-seq"></div>
 
-  <h2>Trueworld Trauma</h2>
-  <p class="note">A player character under Trueworld. The bar is drawn on the character's whole maximum; the span above the recoverable ceiling is sealed, a flat dark plate closed by a hairline in Trueworld's tone for the Trauma count (steel, amber, ember, red). Each Trauma takes a tenth and Drained takes more. From Trauma 3 the sealed span is hatched. The liquid's colour still reads hit points over what can be recovered. Every number comes from <code>trueworld/vitality.mjs</code>; every cell is the real model.</p>
+  <h2>Trauma</h2>
+  <p class="note">A player character carrying Trauma. The bar is drawn on the character's whole maximum; the span above the recoverable ceiling is sealed, a flat dark plate closed by a hairline in the Trauma tone for the Trauma count (steel, amber, ember, red). Each Trauma takes a tenth and Drained takes more. From Trauma 3 the sealed span is hatched. The liquid's colour still reads hit points over what can be recovered. Every number comes from <code>trauma/vitality.mjs</code>; every cell is the real model.</p>
   <div class="grid" id="row-trauma"></div>
   <div class="grid" id="row-trauma-liq" style="margin-top:22px"></div>
-  <h2>Trueworld · a Severe Blow</h2>
+  <h2>Trauma · a Severe Blow</h2>
   <p class="note">Frozen points on the real model: a critical hit takes more than half the character's maximum, the Trauma seals another tenth, and the guard-break fracture fires once at the wound, stands, and goes out. Then the same on a guard that was already broken, and the blow given up by the shed.</p>
   <div class="grid" id="row-trauma-blow"></div>
   <div class="grid" id="row-trauma-edge" style="margin-top:22px"></div>
@@ -336,8 +336,8 @@ const DYING_COL = /*__DYING_COL__*/;
 const DYING_HOT = /*__DYING_HOT__*/;
 /* The flatline, DEAD and a dead bar's frame: ramp.mjs's DEAD_STEEL. */
 const DEAD_STEEL = /*__DEAD_STEEL__*/;
-/* Trueworld: ramp.mjs's SEAL_TONES as floats, and the plan resource-bar-preview.mjs
-   read out of trueworld/vitality.mjs (no rule is restated in this page). */
+/* Trauma: ramp.mjs's SEAL_TONES as floats, and the plan resource-bar-preview.mjs
+   read out of trauma/vitality.mjs (no rule is restated in this page). */
 const SEAL_TONES = /*__SEAL_TONES__*/;
 const TRAUMA = /*__TRAUMA_PLAN__*/;
 /* The readout's rest, hit, heal and outline inks: ramp.mjs's READOUT_INK. */
@@ -1085,7 +1085,7 @@ function dyingSequence(row, size = {}) {
 }
 dyingSequence(document.getElementById("row-dying-seq"));
 
-/* ── Trueworld Trauma ─────────────────────────────────────────────────────
+/* ── Trauma ────────────────────────────────────────────────────────────
    Each cell owns a BarAnim holding hit points over the character's whole
    maximum, as host.mjs reads them under a seal, with the ceiling reported the way
    its syncTrauma reports it. `p` is one row of TRAUMA.cases:
@@ -1110,7 +1110,7 @@ function traumaCell(host, p, spec = {}, { then = null, to = null, ms = 0, tick =
   c.blowShed = blowShed;
   return a;
 }
-/* A Severe Blow as the bar meets it, in the order Trueworld writes it: the hit
+/* A Severe Blow as the bar meets it, in the order the Trauma feature writes it: the hit
    lands, then the Trauma closes the ceiling in, then its event fires the
    fracture. */
 const severeBlow = (from, to) => (a) => {
@@ -1181,7 +1181,7 @@ for (const liquid of LIQUIDS) {
   if (sheet && (LIQUIDS.includes(sheet) || sheet === "names" || sheet === "compare" || sheet === "dying" || sheet === "trauma")) {
     const keep = new Set();
     if (sheet === "trauma") {
-      /* Trueworld's Trauma at token size and enlarged, in the switcher's liquid
+      /* Trauma at token size and enlarged, in the switcher's liquid
          (?liquid= picks it): the ladder, a Severe Blow frozen, and the edges. */
       const section = document.createElement("section");
       section.id = "sheet";
@@ -1371,13 +1371,13 @@ document.getElementById("dying").addEventListener("change", (e) => {
 });
 let liveHideNumbers = false;
 document.getElementById("nums").addEventListener("change", (e) => { liveHideNumbers = e.target.value === "0"; });
-/* Trueworld on the live bar: the model holds hit points over the whole maximum
+/* Trauma on the live bar: the model holds hit points over the whole maximum
    and the ceiling is reported beside them, as host.mjs does it. */
 document.getElementById("trauma").addEventListener("change", (e) => {
   const row = e.target.value === "" ? null : TRAUMA.live[+e.target.value];
   liveCell.spec = { role: 0, seg: 10, max: TRAUMA.liveBase, ...(row ? { sealed: true, ceiling: row.ceiling, tone: row.tone } : {}) };
   live.setCeiling(row ? row.ceiling / row.base : 1, { wounded: !!row?.penalty });
-  /* Hit points cannot stand above the ceiling: Trueworld clamps them as it lands. */
+  /* Hit points cannot stand above the ceiling: the feature clamps them as it lands. */
   if (row && live.target > row.ceiling / row.base) { live.set(row.ceiling / row.base, { max: TRAUMA.liveBase }); syncScrub(); }
 });
 document.getElementById("blow").addEventListener("click", () => live.strike({ at: live.frac }));
@@ -1441,7 +1441,7 @@ function draw(now) {
     const rampKey = a ? liveRamp : (s.ramp || "default");
     const temp = a ? liveTemp : (s.temp ?? 0);
 
-    /* Trueworld's ceiling, exactly as host.mjs writes it: the primary bar, only
+    /* The Trauma ceiling, exactly as host.mjs writes it: the primary bar, only
        for a viewer who may read its numbers; k lays every length out under it. */
     const isHero = (s.role ?? 0) === 0;
     const hideNumbers = c === liveCell ? liveHideNumbers : !!s.hideNumbers;

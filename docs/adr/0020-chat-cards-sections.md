@@ -35,3 +35,7 @@ five of them on one Strike read as five separate widgets.
 - Each feature's preview has to draw its strip on a Chat Card as well as on
   parchment, or the section form goes unseen.
 - The plate rule itself is unchanged. Only its scope narrows.
+- Flatfinder's competence band (2026-12-06) is a section too, with one difference: it says the
+  check's total, so the card's reader decides who gets it (`card.competence`, beside the total)
+  and the card's renderer calls Flatfinder's own markup function. The classes and the rules stay
+  Flatfinder's, and its badge stands down while Chat Cards draws the log.

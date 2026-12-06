@@ -136,3 +136,89 @@ export function said(m, sums, groups) {
   if (!me || !prev || me.type !== "damage-roll" || !me.origin || prev.origin !== me.origin) return false;
   return !!groups[m.id] && !groups[m.id].head && groups[prev.id]?.group === groups[m.id].group;
 }
+
+/* ── Flatfinder's competence checks ───────────────────────────────────── */
+
+const DEGREE_KEYS = ["criticalFailure", "failure", "success", "criticalSuccess"];
+const DEGREE_WORDS = { criticalFailure: "Critical Failure", failure: "Failure", success: "Success", criticalSuccess: "Critical Success" };
+
+/** PF2e's degree for a total against a DC, with the natural's step. */
+function degreeIndex(total, dc, natural) {
+  let d = total >= dc + 10 ? 3 : total >= dc ? 2 : total > dc - 10 ? 1 : 0;
+  if (natural === 20) d = Math.min(3, d + 1);
+  if (natural === 1) d = Math.max(0, d - 1);
+  return d;
+}
+
+/**
+ * Skill checks for the competence section, made from one captured skill check (Ezren's Arcana):
+ * the same stored shape with another die, modifier, DC, domain or audience. `d20 + mod` is the
+ * total; no `dc` is a check PF2e resolved no Degree for (a competence check proper, and what Treat
+ * Wounds and Battle Medicine post under Flatfinder's healing rules).
+ */
+export const COMPETENCE_CASES = Object.freeze([
+  { id: "ffcompDc000000001", name: "Arcana", slug: "arcana", d20: 16, mod: 13, dc: 20 },
+  { id: "ffcompDcFail00002", name: "Athletics", slug: "athletics", d20: 4, mod: 7, dc: 18 },
+  { id: "ffcompDcCrit00003", name: "Warfare Lore", slug: "warfare-lore", d20: 20, mod: 9, dc: 22 },
+  { id: "ffcompNoDcNeg0004", name: "Thievery", slug: "thievery", d20: 2, mod: -4 },
+  { id: "ffcompNoDcGross05", name: "Acrobatics", slug: "acrobatics", d20: 3, mod: 0 },
+  { id: "ffcompNoDcDecent6", name: "Society", slug: "society", d20: 6, mod: 6 },
+  { id: "ffcompNoDcSolid07", name: "Diplomacy", slug: "diplomacy", d20: 9, mod: 8 },
+  { id: "ffcompNoDcAmaz008", name: "Performance", slug: "performance", d20: 15, mod: 12 },
+  { id: "ffcompNoDcExtra09", name: "Crafting", slug: "crafting", d20: 18, mod: 14 },
+  { id: "ffcompLore0000010", name: "Sailing Lore", slug: "sailing-lore", d20: 7, mod: 5 },
+  { id: "ffcompNat20000011", name: "Nature", slug: "nature", d20: 20, mod: 4 },
+  { id: "ffcompNat10000012", name: "Survival", slug: "survival", d20: 1, mod: 5 },
+  { id: "ffcompTreat000013", name: "Medicine", slug: "medicine", d20: 11, mod: 9, action: "treat-wounds", actionName: "Treat Wounds" },
+  { id: "ffcompBattle00014", name: "Medicine", slug: "medicine", d20: 13, mod: 9, action: "battle-medicine", actionName: "Battle Medicine", glyph: 1 },
+  { id: "ffcompBlind000015", name: "Stealth", slug: "stealth", d20: 14, mod: 8, blind: true },
+  { id: "ffcompPercept0016", name: "Perception", slug: "perception", d20: 10, mod: 7, type: "perception-check" }
+]);
+
+/** The fixture-shaped messages (`{ id, raw, html }`) for `COMPETENCE_CASES`, from the captured log. */
+export function competenceCases(messages, cases = COMPETENCE_CASES) {
+  const base = messages.find((m) => m.raw.flags?.pf2e?.context?.type === "skill-check" && m.raw.flags.pf2e.context.dc && !m.raw.flags.pf2e.context.target && !m.raw.blind);
+  if (!base) return [];
+  return cases.map((c) => {
+    const raw = structuredClone(base.raw);
+    const total = c.d20 + c.mod;
+    const type = c.type ?? "skill-check";
+    const ctx = raw.flags.pf2e.context;
+    const roll = JSON.parse(raw.rolls[0]);
+    const domains = type === "perception-check" ? ["perception", "all", "wis-based", "check"] : [c.slug, "skill-check", "all", "check", `${c.slug}-check`];
+    const degree = Number.isFinite(c.dc) ? degreeIndex(total, c.dc, c.d20) : null;
+    roll.options = { ...roll.options, type, domains, totalModifier: c.mod, degreeOfSuccess: degree ?? undefined };
+    if (degree == null) delete roll.options.degreeOfSuccess;
+    roll.formula = `1d20 ${c.mod < 0 ? "-" : "+"} ${Math.abs(c.mod)}`;
+    roll.terms = [
+      { ...roll.terms[0], results: [{ result: c.d20, active: true }] },
+      { ...roll.terms[1], operator: c.mod < 0 ? "-" : "+" },
+      { ...roll.terms[2], number: Math.abs(c.mod) }
+    ];
+    roll.total = total;
+    raw._id = c.id;
+    raw.rolls = [JSON.stringify(roll)];
+    raw.blind = !!c.blind;
+    raw.whisper = c.blind ? [GM_ID] : [];
+    ctx.type = type;
+    ctx.domains = domains;
+    ctx.options = [...(ctx.options ?? []).filter((o) => !/^(check:|action:)/.test(o)), `check:statistic:${c.slug}`, ...(c.action ? [`action:${c.action}`] : [])];
+    if (degree == null) { delete ctx.dc; ctx.outcome = null; ctx.unadjustedOutcome = null; }
+    else { ctx.dc = { value: c.dc }; ctx.outcome = DEGREE_KEYS[degree]; ctx.unadjustedOutcome = DEGREE_KEYS[degree]; }
+    const head = c.action
+      ? `<h4 class="action"><strong>${c.actionName}</strong>${c.glyph ? `<span class="action-glyph">${c.glyph}</span>` : ""}<span class="subtitle">(${c.name} Check)</span></h4>`
+      : `<h4 class="action"><strong>${c.name} Check</strong></h4>`;
+    ctx.title = c.action ? head : `${c.name} Check`;
+    raw.flags.pf2e.modifiers = [{ slug: "proficiency", label: "Trained", modifier: c.mod, type: "proficiency", enabled: true, ignored: false }];
+    const result = degree == null ? "" : `<div class="target-dc-result"><div class="target-dc" data-visibility="gm"><span data-visibility="gm" data-whose="opposer">DC ${c.dc}</span></div>`
+      + `<div class="result degree-of-success">Result: <span class="${DEGREE_KEYS[degree]}">${DEGREE_WORDS[DEGREE_KEYS[degree]]}</span></div></div>`;
+    raw.flavor = `${head}${result}<hr><div class="tags modifiers"><span class="tag tag_transparent" data-slug="proficiency">Trained ${c.mod < 0 ? "−" : "+"}${Math.abs(c.mod)}</span></div>`;
+    // the markup PF2e drew, for the page; the check reads the stored message alone
+    if (typeof DOMParser === "undefined") return { id: c.id, raw, html: "" };
+    const li = doc(base.html).querySelector("li");
+    li.dataset.messageId = c.id;
+    const fl = li.querySelector(".flavor-text");
+    if (fl) fl.innerHTML = raw.flavor;
+    return { id: c.id, raw, html: li.outerHTML };
+  });
+}

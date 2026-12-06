@@ -55,6 +55,7 @@
 import { escapeHTML } from "../../core/util.mjs";
 import { reasonTone } from "./iwr.mjs";
 import { DAMAGE_TYPES, DEGREES, SHORT_MODS } from "./constants.mjs";
+import { competenceSectionHTML } from "../flatfinder/view.mjs";
 
 const esc = (v) => escapeHTML(String(v ?? ""));
 const strip = (html) => String(html ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
@@ -289,7 +290,8 @@ function stamp(card, opts) {
   const { t } = opts;
   const r = card.roll ?? {};
   const total = Number.isFinite(r.total) ? num(r.total) : "?";
-  const word = card.degree ? degreeWord(card.degree, card.attack, t) : "";
+  // with no Degree to show, a competence check's band is the result: it takes the Degree's place on the stamp
+  const word = card.degree ? degreeWord(card.degree, card.attack, t) : card.competence ? t(card.competence.label) : "";
   // the two longest Degrees ("Critical Success", "Critical Failure") are set a step narrower, so the die still ends the line
   return `<div class="glcc-res"><span class="glcc-stamp${word.length > 13 ? " glcc-stamp--long" : ""}"><b class="glcc-stamp-n">${total}</b>`
     + (word ? `<span class="glcc-stamp-w">${esc(word)}</span>` : "")
@@ -416,6 +418,15 @@ function shiftLine(card, t) {
   const kind = card.attack ? "attack." : "";
   return steps.map((s) => `<div class="glcc-shift glcc-shift--${s.cause}">${ico(s.up ? "fa-angles-up" : "fa-angles-down")}${esc(causeOf(s, t))}`
     + `<span>${esc(stepWords(s, t, kind))}</span></div>`).join("");
+}
+
+/**
+ * Flatfinder's competence band (docs/adr/0020-chat-cards-sections.md): that feature's own section,
+ * in its own classes and sheet. Beside a Degree it says the band under what the Degree says; with
+ * no Degree to show the band is on the stamp, and the section is the ladder alone (`lead`).
+ */
+function competenceLine(card, t) {
+  return card.competence ? competenceSectionHTML(card.competence, { t, lead: !card.degree }) : "";
 }
 
 /** A reroll: PF2e's words for why (a Hero Point), and the result it set aside, struck. */
@@ -730,7 +741,7 @@ function section(card, opts) {
 
   switch (card.kind) {
     case "check": {
-      if (!card.degree && !rows) {
+      if (!card.degree && !rows && !card.competence) {
         // a roll with no Degree to show (initiative, a check with no DC): one line, as shipped
         // the same die as the stamp's line: fortune's set-aside d20 before it, Assurance in its place
         const r = card.roll ?? {};
@@ -747,8 +758,10 @@ function section(card, opts) {
       }
       // one target: PF2e's presses sit on its row. None or several: at the end of the quiet line.
       const onRow = rows === 1;
+      // the band: under the stamp that says it; beside a Degree, after the Degree's own lines and working
+      const comp = competenceLine(card, t);
       const body = checkIdentity(card, t) + traitRow(card, t) + stamp(card, opts) + (onRow ? "" : pressLine(press(SLOT)))
-        + decisiveLines(card, t) + shiftLine(card, t) + rerollLine(card, t) + working(card, opts) + targetRows(card, opts, bulk, press(SLOT)) + rules + notes;
+        + decisiveLines(card, t) + shiftLine(card, t) + rerollLine(card, t) + (card.degree ? "" : comp) + working(card, opts) + (card.degree ? comp : "") + targetRows(card, opts, bulk, press(SLOT)) + rules + notes;
       return `<section class="glcc-sec"><i class="glcc-sweep"></i>${body}</section>`;
     }
     case "damage": {

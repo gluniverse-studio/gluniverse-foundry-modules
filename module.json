@@ -27,6 +27,7 @@
     "styles/clocks-tracker-trackers.css",
     "styles/initiative.css",
     "styles/initiative-aegis.css",
+    "styles/flatfinder.css",
     "styles/destiny-dice.css",
     "styles/insight.css",
     "styles/stage.css",
@@ -46,6 +47,7 @@
     "styles/pf2e-variant-rules-boss.css",
     "styles/pf2e-creaturedex.css",
     "styles/pf2e-scale.css",
+    "styles/trauma.css",
     "styles/pf2e-odds.css",
     "styles/pf2e-odds-surfaces.css",
     "styles/pf2e-odds-dice.css",
@@ -71,9 +73,6 @@
     "styles/diorama-props.css",
     "styles/diorama-standee.css",
     "styles/pf2e-rail.css",
-    "styles/level-ground.css",
-    "styles/breath-and-blood.css",
-    "styles/trueworld.css",
     "styles/portrait-cropper.css"
   ],
   "languages": [
@@ -96,6 +95,11 @@
       "lang": "en",
       "name": "English",
       "path": "lang/initiative.en.json"
+    },
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/flatfinder.en.json"
     },
     {
       "lang": "en",
@@ -126,6 +130,11 @@
       "lang": "en",
       "name": "English",
       "path": "lang/loot-gen.en.json"
+    },
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/pf2e-flatten.en.json"
     },
     {
       "lang": "en",
@@ -176,6 +185,11 @@
       "lang": "en",
       "name": "English",
       "path": "lang/pf2e-scale.en.json"
+    },
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/trauma.en.json"
     },
     {
       "lang": "en",
@@ -276,39 +290,13 @@
       "lang": "en",
       "name": "English",
       "path": "lang/pf2e-rail.en.json"
-    },
-    {
-      "lang": "en",
-      "name": "English",
-      "path": "lang/level-ground.en.json"
-    },
-    {
-      "lang": "en",
-      "name": "English",
-      "path": "lang/breath-and-blood.en.json"
-    },
-    {
-      "lang": "en",
-      "name": "English",
-      "path": "lang/trueworld.en.json"
     }
   ],
   "packs": [
     {
-      "name": "level-ground",
-      "label": "Level Ground (PF2e)",
-      "path": "packs/level-ground",
-      "type": "Item",
-      "system": "pf2e",
-      "ownership": {
-        "PLAYER": "OBSERVER",
-        "ASSISTANT": "OWNER"
-      }
-    },
-    {
-      "name": "breath-and-blood",
-      "label": "Breath and Blood (PF2e)",
-      "path": "packs/breath-and-blood",
+      "name": "flatfinder",
+      "label": "Flatfinder (PF2e)",
+      "path": "packs/flatfinder",
       "type": "Item",
       "system": "pf2e",
       "ownership": {

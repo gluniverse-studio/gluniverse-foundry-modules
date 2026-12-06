@@ -19,8 +19,9 @@
  *   reload       game.pf2eRangedCombat.reload() (PF2e Ranged Combat, when it runs)
  *   rest         game.pf2e.actions.restForTheNight({ actors })
  *   medic        game.pf2e.actions.get("treat-wounds").use with Battle
- *                Medicine's roll option and the patient (medicine.mjs), or
- *                Breath and Blood's own window while it owns medicine
+ *                Medicine's roll option and the patient (medicine.mjs);
+ *                Flatfinder rolls it as a competence check while its
+ *                healing is on (flatfinder/treat-wounds.mjs, the same seam)
  *   hit points   actor.modifyTokenAttribute("attributes.hp", ±n, true) — PF2e's
  *                applyDamage, as the token HUD's own field does; a typed total
  *                is actor.update
@@ -56,7 +57,7 @@ import { artSrc, costOf, presence, restFrame, readGM, readPlayer, SKILLS, withSk
 import { Turn, economyOf, turnKey, upNext } from "./turn.mjs";
 import { answers, echoOf, echoVisible } from "./echo.mjs";
 import { combatOf, isTurnOf, pinKeyOf, subjectOf } from "./subject.mjs";
-import { TRAUMA_FEATURE, traumaOf, treatOf } from "./trauma.mjs";
+import { TRAUMA_FEATURE, traumaOf } from "./trauma.mjs";
 import { actionPeek, effectRows, inventoryRows, itemPeek, macroSlots, spellPeek, strikePeek } from "./peeks.mjs";
 import { FLAGS, SETTINGS, setting } from "./settings.mjs";
 import { clearKnowledgeCache, knownStat } from "../pf2e-odds/knowledge.mjs";
@@ -70,7 +71,8 @@ import { KITPANEL } from "./kits/view.mjs";
 import { MonkHero } from "./kits/monk-hero.mjs";
 import { aimed, chamberOf, formsOf } from "./kits/read.mjs";
 import { medicOf, nextRank } from "./medic.mjs";
-import { actionMod, battleMedicine, medicineOwner, patientFace, treatWounds } from "./medicine.mjs";
+import { actionMod, battleMedicine, patientFace, treatWounds } from "./medicine.mjs";
+import { ffHealingOn } from "../flatfinder/treat-wounds.mjs";
 import { bmState, featMatches } from "../../core/pf2e-medicine.mjs";
 import { actorInCombat, useHeld } from "../../core/pf2e-frequency.mjs";
 
@@ -118,18 +120,15 @@ async function scaleOf(actor) {
   if (!actor || actor.type !== "npc" || !scaleOn()) return null;
   try { return await scaleFor(actor); } catch { return null; }
 }
-/* Trueworld's Trauma on the rail. Its readers (trueworld/vitality.mjs) are
-   loaded lazily and only while that feature is enabled, as combat-intro loads
-   its own collaborators: with Trueworld off nothing of it is imported and the
-   rail reads no Trauma. */
+/* Trauma on the rail. Its readers (trauma/vitality.mjs) are loaded lazily and
+   only while that feature is enabled, as combat-intro loads its own
+   collaborators: with Trauma off nothing of it is imported and the rail reads
+   no Trauma. */
 let traumaSource = null, traumaLoad = null;
 const traumaOn = () => { try { return Suite.enabled(TRAUMA_FEATURE); } catch { return false; } };
-/* Breath and Blood redirects PF2e's Treat Wounds to its own dialog and decides
-   the DC and the healing there (Trueworld's own pass steps aside for it), so
-   the press must not print Trueworld's while that feature is on. */
 async function traumaReaders() {
   if (!traumaOn()) return null;
-  traumaLoad ??= import("../trueworld/vitality.mjs").then((m) => (traumaSource = m), (e) => { warn("PF2e HUD: Trueworld's Trauma could not be read", e); return null; });
+  traumaLoad ??= import("../trauma/vitality.mjs").then((m) => (traumaSource = m), (e) => { warn("PF2e HUD: Trauma could not be read", e); return null; });
   return traumaSource ?? traumaLoad;
 }
 /* A skill's key on the rail: rested on, its actions rise over it. */
@@ -345,7 +344,10 @@ export class RailHost {
   dock(drawn = !!this.el && !!this.model) {
     const hide = (id, key) => {
       const el = document.getElementById(id);
-      const off = drawn && setting(key, true);
+      /* the users line's Players press gives Foundry's list back for a while:
+         it is the road to User Configuration (colour, character, PF2e's own
+         per-user options) and, for a GM, to every other user's */
+      const off = drawn && setting(key, true) && !(id === "players" && this.playersShown);
       if (el) el.style.display = off ? "none" : "";
       return off;
     };
@@ -415,7 +417,9 @@ export class RailHost {
   seatsWithPresence(self, combat) {
     const party = this.partyOf(self, combat);
     const { seats, others } = presence(party, this.usersNow(), game.user.id);
-    return { party: party.map((p) => ({ ...p, player: seats.get(p.actor.id) ?? null })), users: others };
+    /* while the rail hides Foundry's player list, the users line carries the press that shows it */
+    const users = setting(SETTINGS.hidePlayers, true) ? { on: [], away: [], ...others, list: { shown: !!this.playersShown } } : others;
+    return { party: party.map((p) => ({ ...p, player: seats.get(p.actor.id) ?? null })), users };
   }
 
   async dataOf(actor) {
@@ -543,8 +547,8 @@ export class RailHost {
     if (truth) await this.scaleTarget(target);
     const data = await this.dataOf(actor);
     const v = this.viewOf(actor);
-    /* Trueworld's Trauma and its Treat Wounds, for a character's own rail.
-       Never on the stream login (the rail does not mount there either). */
+    /* Trauma, for a character's own rail. Never on the stream login (the
+       rail does not mount there either). */
     const tw = this.stream ? null : await traumaReaders();
     const cb = combat?.combatant;
     const veiled = !truth && !!(cb?.hidden || cb?.token?.hidden);
@@ -557,21 +561,18 @@ export class RailHost {
       target, know, truth, ...this.seatsWithPresence(actor, combat), pins: this.pinsOf(actor),
       pin: game.user.isGM ? { on: !!subj.pinned } : null,
       frame: actor.getFlag(SUITE_ID, FLAGS.frame) ?? null, folded: setting(SETTINGS.folded, false),
-      trauma: tw ? traumaOf(tw, actor) : null, treat: tw && !medicineOwner() ? treatOf(tw, actor) : null,
-      medic: this.medicFor(actor, tw),
+      trauma: tw ? traumaOf(tw, actor) : null,
+      medic: this.medicFor(actor),
     });
   }
 
-  /** The Medic (medic.mjs) for a character with Battle Medicine: Trueworld's
-   *  rows while it runs and Breath and Blood does not own medicine, the party
+  /** The Medic (medic.mjs) for a character with Battle Medicine: PF2e's DC
+   *  rows, or Flatfinder's competence table while its healing is on; the party
    *  as patients, the user's target as the one the bar treats. */
-  medicFor(actor, tw) {
-    const owner = medicineOwner();
+  medicFor(actor) {
     const target = [...(game.user?.targets ?? [])][0]?.actor ?? null;
-    const rows = !owner && tw?.live?.() && typeof tw.treatWoundsFor === "function" ? tw.treatWoundsFor(actor) : null;
     const party = list(game.actors?.party?.members).filter((a) => a?.type === "character");
-    const m = medicOf(actor, { party: party.length ? party : this.partyOf(actor, null).map((p) => p.actor), target, rows, owner, pick: this.medicPick.get(actor.id) ?? null, suite: SUITE_ID, mod: actionMod(actor, "medicine", { battle: true }), face: patientFace });
-    return m;
+    return medicOf(actor, { party: party.length ? party : this.partyOf(actor, null).map((p) => p.actor), target, flatfinder: ffHealingOn(), pick: this.medicPick.get(actor.id) ?? null, suite: SUITE_ID, mod: actionMod(actor, "medicine", { battle: true }), face: patientFace });
   }
 
   /** A press on the Medic's bar or its drawer (`data-medic`). */
@@ -1241,6 +1242,7 @@ export class RailHost {
     const b = e.target.closest("button");
     if (!b || !this.model) return;
     const d = b.dataset, actor = this.subj?.actor, m = this.model;
+    if (d.act === "players") { this.playersShown = !this.playersShown; this.dock(); this.schedule(); return; }
     if (m.readonly && !b.matches("[data-drawer],[data-act='fold'],[data-act='close']")) return;
     try {
       if (d.kit) return kitPress(this, d.kit, b, e);

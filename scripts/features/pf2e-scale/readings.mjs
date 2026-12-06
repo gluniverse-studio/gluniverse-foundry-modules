@@ -1,25 +1,13 @@
 /**
  * Creature Scale — which ruler a creature is measured with. Pure.
  *
- * Chosen per ACTOR from the actor's own record, never from a world setting:
- * an unconverted creature in a Trueworld world still reads as the book prints
- * it, and a converted one stays converted whether or not Trueworld is on.
- *
- * - `trueworld`: Trueworld converted it (`tw.state.sourceState`).
- * - `flat`:      Level Ground stripped it (`lvg.strip`).
- * - `vanilla`:   everything else, pf2e-flatten included (it keeps numbers
- *                un-flattened on disk and takes the level off at roll time).
- *
- * A conversion still in progress has no reading: its numbers are half moved.
+ * One ruler today: `vanilla`, the book's own marks. pf2e-flatten keeps a
+ * creature's numbers un-flattened on disk and takes the level off at roll
+ * time, so a flattened creature reads on it too (the tip says so). The
+ * reading stays a field of the model so a second ruler has somewhere to go.
  */
 
-export const CONVERTING = "converting";
-
-/** @param {{ tw?: string|null, stripped?: boolean }} snapshot */
-export function readingOf(snapshot) {
-  const tw = snapshot?.tw ?? null;
-  if (tw === "converted") return "trueworld";
-  if (tw === "converting") return CONVERTING;
-  if (snapshot?.stripped) return "flat";
+/** @param {object} _snapshot */
+export function readingOf(_snapshot) {
   return "vanilla";
 }

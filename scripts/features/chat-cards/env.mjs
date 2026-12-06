@@ -22,6 +22,7 @@ import { Suite } from "../../core/registry.mjs";
 import { get as dexSetting, knownSections, partyMode } from "../pf2e-creaturedex/store.mjs";
 import { dexKey } from "../pf2e-creaturedex/identity.mjs";
 import { PARTY_KEY, SETTINGS as DEX_SETTINGS } from "../pf2e-creaturedex/constants.mjs";
+import { COMPETENCE_MODES } from "../flatfinder/competence-model.mjs";
 
 const D = () => globalThis.CONST?.TOKEN_DISPOSITIONS ?? { SECRET: -2, HOSTILE: -1, NEUTRAL: 0, FRIENDLY: 1 };
 
@@ -322,4 +323,18 @@ export function basicLinkIn(message, statistic) {
   const save = game.i18n.localize(CONFIG.PF2E?.saves?.[statistic] ?? statistic);
   const basic = game.i18n.format("PF2E.InlineCheck.BasicWithSave", { save });
   return !!basic && label.toLowerCase().includes(basic.toLowerCase());
+}
+
+/**
+ * Flatfinder's competence band, when that feature is on and its badge setting draws one
+ * ("skills" or "all"): `{ mode }`, or null. Who then sees a band is `readCard`'s decision.
+ */
+export function competenceEnv() {
+  try {
+    if (!Suite.enabled("flatfinder")) return null;
+    const mode = game.settings.get(SUITE_ID, "ff.competenceBadge");
+    return COMPETENCE_MODES.includes(mode) ? { mode } : null;
+  } catch {
+    return null;
+  }
 }

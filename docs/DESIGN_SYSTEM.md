@@ -358,7 +358,8 @@ The per-client Interface Scale (`core.uiScale`, `--gl-ui-scale` on `<html>`)
 sizes everything the suite puts on screen, and each feature has a factor of its
 own on top of it (`core.uiScaleFeatures`, edited in the Interface Scale window
 the Control Center opens). A feature is drawn at the global scale times its
-factor. Every surface is listed once, under its owning feature, in
+factor. A factor this client never set is the feature's default,
+`FEATURE_SCALE_DEFAULTS` (1, except the initiative rail's 0.75). Every surface is listed once, under its owning feature, in
 `SCALE_SURFACES` (`scripts/core/ui-scale.mjs`), and it is sized by one of two
 roads:
 

@@ -1,6 +1,7 @@
 # 0014 · Scoped ink skins for Level Ground and Breath and Blood
 
-Status: accepted (2026-11-17)
+Status: superseded (2026-12-06) by ADR 0029: Level Ground and Breath and Blood
+were removed from the suite, and with them both skins. Kept as history.
 
 ## Context
 

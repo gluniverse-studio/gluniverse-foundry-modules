@@ -1,6 +1,6 @@
 {
   "GLS.feature.pf2e-scale.title": "Creature Scale",
-  "GLS.feature.pf2e-scale.hint": "For the GM only: where each of an NPC's numbers sits on Building Creatures' scale, what kind of fight it is built for, and where its build breaks the book. On the NPC sheet, the PF2e HUD and the Creaturedex, in vanilla, Level Ground and Trueworld numbers.",
+  "GLS.feature.pf2e-scale.hint": "For the GM only: where each of an NPC's numbers sits on Building Creatures' scale, what kind of fight it is built for, and where its build breaks the book. On the NPC sheet, the PF2e HUD and the Creaturedex.",
 
   "GLSC.settings.sheet.name": "Marks on NPC sheets",
   "GLSC.settings.sheet.hint": "A mark on every statistic and a read plate under the name. The Scale button in a sheet's title bar switches it.",
@@ -66,7 +66,6 @@
 
   "GLSC.tip.level": "level {n}",
   "GLSC.tip.lv": "LV {n}",
-  "GLSC.tip.book": "BOOK",
   "GLSC.tip.on": "On the {band} mark.",
   "GLSC.tip.overMark": "{n} over the {band} mark",
   "GLSC.tip.underMark": "{n} under the {band} mark",
@@ -99,13 +98,10 @@
   "GLSC.tell.opening": "Opening",
 
   "GLSC.reading.vanilla": "Vanilla",
-  "GLSC.reading.flat": "Flat",
-  "GLSC.reading.trueworld": "Trueworld",
   "GLSC.read.as": "{reading} · Level {n}",
   "GLSC.read.elite": "{reading} · Elite: read as level {n}",
   "GLSC.read.weak": "{reading} · Weak: read as level {n}",
   "GLSC.read.clamped": "{reading} · read as level {n}",
-  "GLSC.read.unfinished": "Trueworld is still converting this creature. Its scale appears when the conversion finishes.",
 
   "GLSC.flag.none": "No warnings",
   "GLSC.flag.one": "1 warning",

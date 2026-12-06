@@ -4,8 +4,7 @@
  * A GM-only read of where each NPC statistic sits on PF2e's Building
  * Creatures scale (Terrible, Low, Moderate, High, Extreme), what the creature
  * is built to do, and where its build breaks the book. It replaces
- * `pf2e-see-simple-scale-statistics` and reads vanilla PF2e, Level Ground and
- * Trueworld numbers alike. Surfaces: the NPC sheet (here), the PF2e HUD's
+ * `pf2e-see-simple-scale-statistics`. Surfaces: the NPC sheet (here), the PF2e HUD's
  * creature panel and target peek (`pf2e-rail`), and the Creaturedex GM view
  * (`pf2e-creaturedex`), each asking `mayRead()` first.
  *

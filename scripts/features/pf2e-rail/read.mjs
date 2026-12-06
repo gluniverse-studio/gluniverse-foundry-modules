@@ -168,7 +168,7 @@ export function plinthOf(actor, ctx) {
     if (ctx.turn?.mine) p.turn = true;
   } else p.fold = true;
   if (hp && num(hp.max)) {
-    /* under Trueworld's ceiling the numeral is over the whole maximum, as on
+    /* under the Trauma ceiling the numeral is over the whole maximum, as on
        the vitals plate, and "low" is still read against what can be recovered */
     const seal = sealOf(actor, ctx);
     p.hp = seal ? [num(hp.value, 0), seal.base, seal.ceiling] : [num(hp.value, 0), num(hp.max)];
@@ -217,9 +217,9 @@ export function shieldOf(actor) {
 }
 
 /**
- * Trueworld's ceiling on a character's Hit Points, or null. `ctx.trauma` is
- * the host's reading (trauma.mjs); its `base` and `ceiling` exist only while
- * Trueworld sets the character's Hit Points. PF2e's prepared maximum is then
+ * The Trauma ceiling on a character's Hit Points, or null. `ctx.trauma` is
+ * the host's reading (trauma.mjs), with `base` and `ceiling` whenever the
+ * Trauma feature runs. PF2e's prepared maximum is then
  * the ceiling itself, so the meter is drawn on the whole maximum instead and
  * the span past the ceiling is drawn sealed.
  */
@@ -696,8 +696,7 @@ export function readPlayer(ctx) {
   };
   const tab = ctx.tab && (ctx.tab !== "spells" || spells) ? ctx.tab : spells ? "spells" : "actions";
   const { skills, lores } = skillsOf(actor);
-  /* Trueworld's Treat Wounds (its DC and healing by rank), where its PC rules are on */
-  const sk = { skills, ...(lores.length ? { lores } : {}), target: targetOf(ctx.target, ctx), pins: [...(ctx.pins ?? [])], ...(ctx.treat && !slim ? { treat: ctx.treat } : {}) };
+  const sk = { skills, ...(lores.length ? { lores } : {}), target: targetOf(ctx.target, ctx), pins: [...(ctx.pins ?? [])] };
   const model = {
     role: "player", mode: ctx.mode,
     ...(slim ? { slim: true } : {}),
