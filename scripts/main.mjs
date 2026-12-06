@@ -21,6 +21,7 @@ import { Budget } from "./core/budget.mjs";
 import { initWindowScale } from "./core/ui-scale.mjs";
 import { wireSheetTools } from "./core/sheet-tools.mjs";
 import { wirePortraitCropper } from "./core/portrait-cropper.mjs";
+import { warnLegacyConflicts } from "./core/legacy-conflicts.mjs";
 
 // Side-effecting import: every feature calls Suite.register(...) on load.
 import "./features/index.mjs";
@@ -57,6 +58,9 @@ Hooks.once("ready", async () => {
   // After every feature has added its header hooks: their sheet buttons go
   // into one menu so an AppV1 title bar keeps its title and its Close button.
   wireSheetTools();
+  // A standalone module the suite replaced, still enabled, runs beside its
+  // feature with nothing said (two stream cameras, two cut-ins): tell the GM.
+  warnLegacyConflicts(Suite);
 
   const mod = game.modules.get(SUITE_ID);
   if (mod) {

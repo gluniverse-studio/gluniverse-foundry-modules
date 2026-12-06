@@ -45,7 +45,8 @@
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 99999;
+  /* Over the stream's overlay (100000): the capture login's chat cards sat on the cut-in. */
+  z-index: 100001;
   /* The chrome is sized off the screen it covers (cqh), so it reads the same
      at a 1080p capture and on a laptop. */
   container-type: size;
