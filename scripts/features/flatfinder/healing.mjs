@@ -166,8 +166,11 @@ export function readTreatCheck(data, { base } = {}) {
   const ctx = data?.flags?.pf2e?.context ?? null;
   const opts = Array.isArray(ctx?.options) ? ctx.options : [];
   if (ctx?.type !== "skill-check" || !opts.includes(FF_TREAT_OPTION)) return null;
+  /* a follow-up (the result card) carries the check's flags too: it names its check, and its roll is no CheckRoll */
+  if (data?.flags?.pf2e?.origin?.messageId) return null;
   const roll = (data.rolls ?? [])[0];
   const r = typeof roll === "string" ? (() => { try { return JSON.parse(roll); } catch { return null; } })() : roll;
+  if (r?.class && r.class !== "CheckRoll") return null;
   const total = isNum(r?.total) ? r.total : isNum(r?._total) ? r._total : null;
   if (total == null) return null;
   const battle = opts.includes("action:battle-medicine");

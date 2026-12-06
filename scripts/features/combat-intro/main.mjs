@@ -922,7 +922,8 @@ async function buildIntro(combat, title, slots) {
       const { computeEncounter } = await import("../flatfinder/encounter.js");
       // the Intro plays on every player's screen: rate only what the roster shows,
       // or a hidden ambusher is announced by the threat card alone
-      const shown = [...(combat?.combatants ?? [])].filter((c) => !c.hidden && !c.isDefeated);
+      const roster = new Set(slots.map((s) => s.combatantId));
+      const shown = [...(combat?.combatants ?? [])].filter((c) => roster.has(c.id) && !c.hidden && !c.isDefeated);
       const enc = computeEncounter({ combatants: shown });
       if (enc) threat = { severity: enc.severity, xp: enc.totalXp, budget: enc.budget?.[enc.severity] ?? 0 };
     } catch (e) { warn("combat-intro: threat unavailable", e); }

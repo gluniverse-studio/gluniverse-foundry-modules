@@ -110,8 +110,9 @@ client's clock).
 
 ## Known limits
 
-- An HP change typed into the sheet's field is not `applyDamage` and gives no
-  Trauma; a bar drag and the HUD's field are `applyDamage` and do.
+- An HP change typed into the sheet's field is not `applyDamage`, but PF2e marks
+  it as damage taken, so dropping to 0 that way still gives a Trauma; it is never
+  a Severe Blow (no critical rides it). PF2e's Undo is never a hit.
 - Damage with no chat message or outcome behind it (a bar drag, a macro
   calling `applyDamage` without `outcome`) is not known to be critical, so it
   gives a Trauma only by dropping to 0; a Severe Blow there is the GM's +1.

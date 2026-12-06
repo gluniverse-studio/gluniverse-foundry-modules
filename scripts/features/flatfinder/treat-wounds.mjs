@@ -265,25 +265,36 @@ async function onAsk(payload, _claimed, meta) {
  * leaves with its check (as PF2e's own Treat Wounds follow-ups do), and the
  * kept result is posted for the new one. Both on the rerolling client only.
  */
+/* the patients of a check PF2e just deleted, by healer, for the reroll that replaces it */
+const REROLLED = new Map();
+
 function onTreatCheckDeleted(message, _options, userId) {
   if (userId !== game.user.id || !readTreatCheck(message.toObject())) return;
+  const named = list(message.getFlag?.(SUITE_ID, PATIENTS_FLAG));
+  const target = message.flags?.pf2e?.context?.target?.actor ?? null;
+  if (message.actor?.uuid) REROLLED.set(message.actor.uuid, named.length ? named : target ? [target] : []);
   for (const m of game.messages.contents.slice(-25)) {
     if (m.flags?.pf2e?.origin?.messageId === message.id && m.flags?.[SUITE_ID]?.ff?.heal) m.delete().catch(() => null);
   }
 }
 
 function onTreatCheckRerolled(message, _options, userId) {
-  if (userId !== game.user.id || !ffHealingOn()) return;
+  if (userId !== game.user.id || !ffHealingOn() || !message.isCheckRoll) return;
   const ctx = message.flags?.pf2e?.context ?? null;
   if (!list(ctx?.options).includes("check:reroll")) return;
   const healer = message.actor;
   if (!healer || !readTreatCheck(message.toObject())) return;
+  const carried = REROLLED.get(healer.uuid) ?? [];
+  REROLLED.delete(healer.uuid);
   const battle = list(ctx.options).includes("action:battle-medicine");
   const skill = ffSkills(healer, { battle }).map((s) => s.skill).find((s) => list(ctx.domains).includes(s)) ?? "medicine";
   const res = readTreatCheck(message.toObject(), { base: ffBaseOf(healer, skill) });
   if (!res) return;
   afterTreatCheck(message.id, () => postResult({ healer, message, res }))
-    .then(async () => settleWounded(healer, await patientsOf({ kind: battle ? "battle" : "treat" }, message, healer), message, res))
+    .then(async () => {
+      const patients = (await Promise.all(carried.map((u) => fromUuid(u).catch(() => null)))).filter(Boolean);
+      return settleWounded(healer, await patientsOf({ kind: battle ? "battle" : "treat", medicine: { patients } }, message, healer), message, res);
+    })
     .catch((error) => warn("Flatfinder | Treat Wounds: the rerolled result could not be posted", error));
 }
 

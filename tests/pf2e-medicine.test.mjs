@@ -649,3 +649,12 @@ test("the Medic and the window print Flatfinder's table, not DCs, while its heal
   assert.ok(html.includes("gph-trw-ff") && !html.includes("data-twd-rank") && !html.includes("data-twd-mod"), "no DC cards and no DC modifier");
   assert.match(html, /GLRAIL\.ff\.roll/);
 });
+
+test("a Treat Wounds result card is never read as a check (a reroll's own follow-up must not post another)", () => {
+  const context = { type: "skill-check", options: [H.FF_TREAT_OPTION, "check:reroll"] };
+  const check = { flags: { pf2e: { context } }, rolls: [{ class: "CheckRoll", total: 22, terms: [] }] };
+  assert.ok(H.readTreatCheck(check), "the check itself reads");
+  const followup = { flags: { pf2e: { context, origin: { messageId: "check1" } } }, rolls: [{ class: "DamageRoll", total: 18 }] };
+  assert.equal(H.readTreatCheck(followup), null, "its result card does not");
+  assert.equal(H.readTreatCheck({ flags: { pf2e: { context } }, rolls: [{ class: "DamageRoll", total: 18 }] }), null, "nor does any roll that is not a CheckRoll");
+});

@@ -84,7 +84,7 @@ if (dirty.slots[0].mods.length) fail("secrecy: normalizeState keeps an NPC's mod
   const mainSrc = read(`${FEAT}/main.mjs`);
   const build = mainSrc.slice(mainSrc.indexOf("async function buildIntro"), mainSrc.indexOf("// Friendly creatures stand"));
   if (!/Suite\.enabled\("flatfinder"\)/.test(build) || !/computeEncounter\(\{ combatants: shown \}\)/.test(build)) fail("threat: the intro no longer reads Flatfinder's rating");
-  if (!/!c\.hidden && !c\.isDefeated/.test(build)) fail("threat: the intro rates hidden or defeated combatants (it plays on every player's screen)");
+  if (!/roster\.has\(c\.id\) && !c\.hidden && !c\.isDefeated/.test(build)) fail("threat: the intro rates hidden or defeated combatants (it plays on every player's screen)");
   const kept = SM.normalizeState({ id: "s", combatId: "c", phase: "intro", intro: { threat: { severity: "low", xp: 50, budget: 60, pct: 55, band: "low", word: "weaker" } } });
   if (kept.intro.threat.severity !== "low" || kept.intro.threat.xp !== 50) fail("threat: normalizeState drops the rating");
   const extra = Object.keys(kept.intro.threat).filter((k) => !["severity", "xp", "budget"].includes(k));

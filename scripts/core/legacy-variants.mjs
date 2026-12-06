@@ -257,16 +257,18 @@ export async function restoreVariantData({ force = false } = {}) {
     }
   }
   if (!failed) await game.settings.set(SUITE_ID, SETTING_MIGRATION, { ...ledger, variantRestore: RESTORE_VERSION });
+  const held = rows.filter((r) => r.done.includes("held"));
+  const restored = rows.filter((r) => !r.done.includes("held"));
   if (rows.length) {
-    log(`Restored ${rows.length} actor(s) from Trueworld / Level Ground records.`);
+    log(`Restored ${restored.length} actor(s) from Trueworld / Level Ground records; ${held.length} held for the GM.`);
     const t = (k, d) => (d ? game.i18n.format(k, d) : game.i18n.localize(k));
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-    const list = rows.map((r) => `<li>${esc(r.name)} <em>${esc(r.done.map((d) => t(`GLS.legacyRestore.kind.${d}`)).join(", "))}</em></li>`).join("");
+    const list = (rs) => `<ul>${rs.map((r) => `<li>${esc(r.name)} <em>${esc(r.done.map((d) => t(`GLS.legacyRestore.kind.${d}`)).join(", "))}</em></li>`).join("")}</ul>`;
     await ChatMessage.create({
-      content: `<p><strong>${esc(t("GLS.legacyRestore.title"))}</strong></p><p>${esc(t("GLS.legacyRestore.body", { n: rows.length }))}</p><ul>${list}</ul><p>${esc(t("GLS.legacyRestore.flatten"))}</p>${nativePwol() ? `<p>${esc(t("GLS.legacyRestore.nativePwol"))}</p>` : ""}`,
+      content: `<p><strong>${esc(t("GLS.legacyRestore.title"))}</strong></p>${restored.length ? `<p>${esc(t("GLS.legacyRestore.body", { n: restored.length }))}</p>${list(restored)}` : ""}${held.length ? `<p>${esc(t("GLS.legacyRestore.heldBody", { n: held.length }))}</p>${list(held)}` : ""}<p>${esc(t("GLS.legacyRestore.flatten"))}</p>${nativePwol() ? `<p>${esc(t("GLS.legacyRestore.nativePwol"))}</p>` : ""}`,
       whisper: [game.user.id],
       speaker: { alias: "GLUniverse Suite" },
     });
   }
-  return rows.length;
+  return restored.length;
 }

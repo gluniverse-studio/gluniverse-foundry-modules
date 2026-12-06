@@ -162,6 +162,9 @@ export function tagFor(actor, args, msg) {
  *  inside it. Never by instance: a chat card's apply runs on a contextual clone
  *  (`getContextualClone`), and the update's hook is handed the stored actor. */
 const IN_FLIGHT = new Map();
+/* Applications to one actor run one after another, so two overlapping ones
+   (two cards applied at once) cannot hand each other their tags. */
+const QUEUE = new Map();
 
 async function applyDamageWrapper(wrapped, args = {}, ...rest) {
   const actor = this;
@@ -173,15 +176,17 @@ async function applyDamageWrapper(wrapped, args = {}, ...rest) {
     warn("trauma | could not read the damage's message", error);
   }
   const key = actor.uuid;
-  const stack = IN_FLIGHT.get(key) ?? [];
-  stack.push(tag);
-  IN_FLIGHT.set(key, stack);
-  try {
-    return await wrapped(args, ...rest);
-  } finally {
-    stack.pop();
-    if (!stack.length) IN_FLIGHT.delete(key);
-  }
+  const run = (QUEUE.get(key) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    IN_FLIGHT.set(key, [tag]);
+    try {
+      return await wrapped(args, ...rest);
+    } finally {
+      IN_FLIGHT.delete(key);
+    }
+  });
+  QUEUE.set(key, run);
+  run.catch(() => {}).finally(() => { if (QUEUE.get(key) === run) QUEUE.delete(key); });
+  return run;
 }
 
 /** Tag PF2e's damage update on the client that makes it. */
