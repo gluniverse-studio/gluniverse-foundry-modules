@@ -423,7 +423,7 @@ more things fail silently at that seam. **A die counts at CONTACT**, not when
 its beat starts: the bridge holds the dial at its old count
 (`viewWithSeated`) until the dice say it landed, and a state drawn as it stands
 goes through `sync()` → `setSeated`, never a move, or a reload replays and
-sounds. **A sealed roll hands the dice no faces** (0: the die wears the seal on every side, never a face or a blank block), and the
+sounds. **A sealed roll hands the dice no faces** (0: the die wears the seal, frosted with no mark on any side, never a face), and the
 verdict's text and sound come from the controller's payload, never from the
 faces the dice were given; a `one` played from the dice's own result tells a
 player what the secret roll hid. **Nothing fixed lives inside the HUD's

@@ -44,9 +44,9 @@ export const FACE = Object.freeze({
   plate: Object.freeze({ pts: [[-0.35, -0.28], [0.35, -0.28], [0, 0.34]], r: 0.042, keyInset: 0.045, keyWidth: 0.008 }),
   stroke: Object.freeze({ bar: [0.014, -0.022, 0.078, 0.2], dot: [-0.05, -0.19, 0.078, 0.06], r: 0.008, gap: 0.034 }),
   hatch: Object.freeze({ period: 0.085, width: 0.03, phase: -1.2, frame: 0.375, cut: 0.1, floor: -0.2, clear: 0.062, clearR: 0.05 }),
-  // the seal: a keyline frame with the cut corner, and one long cut slash inside it. Never a pip (a pip is 0.18 tall,
-  // the slash over three times that), never the plate (no triangle, no stroke), never the hatch (one bar, not a field)
-  seal: Object.freeze({ frame: 0.34, cut: 0.11, width: 0.032, slash: Object.freeze([0, 0, 0.07, 0.54]), r: 0.012 }),
+  // the seal: no mark, a frosted pane. One rounded square sunk over the whole face, so the die reads as plain on
+  // purpose: never a pip (it fills the face), never the plate (no triangle, no stroke), never the hatch (no lines)
+  seal: Object.freeze({ half: 0.36, r: 0.07 }),
   bevel: 0.007,      // half the width of the chamfer where an inlay meets the face
   halo: 0.05,        // how far the light bleeds around a mark when the die is lit
   core: 0.03,        // how deep inside the stroke its white-hot centre starts
@@ -72,7 +72,7 @@ export const FACE_LOOK = Object.freeze({
   bleed: 0.5,         // lit: red light around every mark
   litPaper: 0.75,     // lit: how far the pips of the other faces take the red
   hatch: 0.42,        // lit: the hatch behind the plate
-  seal: 0.72,         // the seal is quieter than a face: its inlay, as a factor of the paper's cover
+  seal: 0.10,         // the seal's pane: a frost of paper, never a mark (as a factor of the paper's cover)
 });
 
 /* ───────── signed distance fields (negative inside) ───────── */
@@ -104,8 +104,8 @@ const rounded = (pts, r) => { const Q = r ? inset(pts, r) : pts; return (x, y) =
 export const cutPoints = (cx, cy, w, h) => { const k = CUT * h; return [[cx - w / 2 - k / 2, cy - h / 2], [cx + w / 2 - k / 2, cy - h / 2], [cx + w / 2 + k / 2, cy + h / 2], [cx - w / 2 + k / 2, cy + h / 2]]; };
 const FAR = 1;
 
-/** The seal's frame, CCW: a square with the cut taken off its top-left corner. */
-const sealFrame = () => { const { frame: f, cut: c } = FACE.seal; return [[-f, -f], [f, -f], [f, f], [-f + c, f], [-f, f - c]]; };
+/** The seal's pane: a rounded square, as a field. */
+const sealPane = (x, y) => { const { half, r } = FACE.seal, qx = Math.abs(x) - (half - r), qy = Math.abs(y) - (half - r); return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r; };
 
 /**
  * The fields of one face: (x, y) -> [paper, danger, litOnly], each a signed
@@ -115,8 +115,7 @@ const sealFrame = () => { const { frame: f, cut: c } = FACE.seal; return [[-f, -
  */
 export function faceField(v) {
   if (v === SEAL) {
-    const S = FACE.seal, frame = sealFrame(), slash = rounded(cutPoints(...S.slash), S.r);
-    return (x, y) => [Math.min(Math.abs(sdPoly(x, y, frame)) - S.width / 2, slash(x, y)), FAR, FAR];
+    return (x, y) => [sealPane(x, y), FAR, FAR];
   }
   if (v !== 1) {
     const { grid, w, h, r } = FACE.pip, pip = rounded(cutPoints(0, 0, w, h), r), at = PIPS[v].map(([px, py]) => [px * grid, py * grid]), reach = Math.max(w, h);
@@ -144,11 +143,14 @@ export function faceField(v) {
 /**
  * A face as SVG path data for a 2D die glyph (the HUD's fallback): `size` is the
  * die's edge, origin at its centre, y down. Fill `paper` with fill-rule evenodd.
- * `SEAL` gives `seal` instead (the frame's ring and the slash, evenodd too).
+ * `SEAL` gives `seal` instead: the frosted pane, a rounded square.
  */
 export function faceGlyph(v, size = 1) {
   const d = (pts) => `M${pts.map(([x, y]) => `${+(x * size).toFixed(2)},${+(-y * size).toFixed(2)}`).join("L")}Z`;
-  if (v === SEAL) { const S = FACE.seal, f = sealFrame(); return { paper: "", danger: "", seal: d(inset(f, -S.width / 2)) + d(inset(f, S.width / 2)) + d(cutPoints(...S.slash)) }; }
+  if (v === SEAL) {
+    const { half, r } = FACE.seal, n = (v) => +(v * size).toFixed(2), h = n(half), k = n(r);
+    return { paper: "", danger: "", seal: `M${-h + k},${-h}H${h - k}A${k},${k} 0 0 1 ${h},${-h + k}V${h - k}A${k},${k} 0 0 1 ${h - k},${h}H${-h + k}A${k},${k} 0 0 1 ${-h},${h - k}V${-h + k}A${k},${k} 0 0 1 ${-h + k},${-h}Z` };
+  }
   if (v !== 1) { const { grid, w, h } = FACE.pip; return { paper: PIPS[v].map(([px, py]) => d(cutPoints(px * grid, py * grid, w, h))).join(""), danger: "" }; }
   const S = FACE.stroke, gap = (a) => cutPoints(a[0], a[1], a[2] + S.gap, a[3] + S.gap);
   return { paper: d(FACE.plate.pts) + d(gap(S.bar)) + d(gap(S.dot)), danger: d(cutPoints(...S.bar)) + d(cutPoints(...S.dot)) };

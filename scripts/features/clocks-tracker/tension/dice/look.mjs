@@ -37,6 +37,13 @@ const RESIN = Object.freeze({
 });
 const C = (rgb, k = 1) => new THREE.Color(rgb[0] * k, rgb[1] * k, rgb[2] * k);
 
+/**
+ * A sealed die (a face this viewer may not see) is frosted: the resin goes satin and a
+ * little milkier, so the die reads as plain on purpose rather than as a die with its
+ * marks missing. It carries no mark at all (faces.mjs draws only a pane of frost).
+ */
+export const FROST = Object.freeze({ rough: 0.32, smoke: 1.3, env: 0.8 });
+
 /** How dim each seated look is. Lit is the result of a roll and never a resting look. */
 export const DIE_STATES = Object.freeze({ normal: {}, lit: { lit: true }, dim: { dim: 0.55 }, combat: { dim: 0.42 } });
 
@@ -234,11 +241,11 @@ export function createLook(renderer) {
       uCoreGlow: { value: core && lit ? red().multiplyScalar(0.7) : dark.clone() },
       uCoreCap: { value: lit ? red() : new THREE.Color(1, 1, 1) },
       uRimCol: { value: lit ? red().multiplyScalar(0.3) : C(RESIN.rim, 0.62 * dim) }, uRimPow: { value: 2.6 },
-      uSmoke: { value: C(RESIN.smoke, dim) },
+      uSmoke: { value: C(RESIN.smoke, dim * (blank ? FROST.smoke : 1)) },
       uCoreAbs: { value: lit ? 1.1 : 5.5 }, uSmokeAbs: { value: 3.3 },
       ...faces.uniforms({ lit, dim, blank }),
     };
-    const face = resinMaterial(std({ color: C(RESIN.body), roughness: 0.06, metalness: 0, envMapIntensity: (lit ? 0.3 : 0.56) * dim, ior: 1.5, normalMap: dish }), U, faces);
+    const face = resinMaterial(std({ color: C(RESIN.body), roughness: blank ? FROST.rough : 0.06, metalness: 0, envMapIntensity: (lit ? 0.3 : 0.56) * dim * (blank ? FROST.env : 1), ior: 1.5, normalMap: dish }), U, faces);
     const set = { face, uniforms: U };
     mats.set(key, set);
     return set;

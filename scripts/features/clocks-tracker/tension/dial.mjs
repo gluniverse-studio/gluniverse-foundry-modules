@@ -174,7 +174,7 @@ export function lightMark(light, s) {
  * A 2D Tension Die: the dark block seen from above, with the 3D die's own
  * marks (dice/faces.mjs `faceGlyph`): cut pips for 2 to 6, and for the 1 the
  * hazard plate with its stroke. A face not known on this client wears the
- * seal (`SEAL`: a keyline frame and one cut slash), as the 3D die does. A 1 at rest is never lit: its stroke is a dark red
+ * seal (`SEAL`: no mark, a frosted pane), as the 3D die does. A 1 at rest is never lit: its stroke is a dark red
  * and the HUD lights it only while a roll's call-out is up.
  */
 export function dieGlyph(faceValue, size = GEO.die) {

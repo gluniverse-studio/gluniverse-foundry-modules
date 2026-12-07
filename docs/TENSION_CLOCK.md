@@ -327,8 +327,10 @@ which is what lets `tools/tension-clock-check.mjs` drive it with a stand-in.
   answer in the small call-out, which keeps its own 45 s after the dice leave.
 - **What a viewer may see is decided before the dice are told.** A sealed roll (the secret
   roll, on a player's screen) carries no faces, so the dice are handed 0: they are thrown and
-  land wearing the seal (a keyline frame and one long cut slash, the same on every side and
-  quieter than a face; `SEAL` in `faces.mjs`, the 2D die's too), never a face or a blank block. The verdict's text and sound come from the controller's payload, never from the
+  land wearing the seal: no mark, a frosted die (`FROST` in `look.mjs`: satin and a little
+  milkier resin) with a faint pane of frost on every side (`SEAL` in `faces.mjs`, the 2D
+  die's too), plain on purpose, never a face or a bare blank block. The verdict's text and
+  sound come from the controller's payload, never from the
   faces the dice were handed. A clock the GM hid from this viewer moves no dice and makes no
   sound.
 - **The dice's own load is not a slow machine.** Parsing three.js, building the context and
