@@ -371,7 +371,9 @@ honoured only on `meta.attested` from a GM. **Who sees the truth is
 `seesTruth()`**, never `isGM`: the stream login holds GM rights and is watched
 by the players, so it gets no minutes, no odds, no *Roll the Clearing*, no
 Hostility switch, no secret-roll eye (`gmSwitches()`) and, under the secret
-roll, no faces (the state stores none then). The secret roll is read once, where
+roll, no faces (the state stores none then; the GMs who saw them keep them, matched
+by the roll id in `state.secret` through `M.keptFacesFor`, and a GM missing them asks
+another on the socket). The secret roll is read once, where
 a roll is committed, and travels with it to its Severity: the eye decides the
 next roll only. **The seams are one constant and one slot**:
 every beat fires a `TENSION_HOOKS` hook and plays through `playBeat`, which
@@ -421,7 +423,7 @@ more things fail silently at that seam. **A die counts at CONTACT**, not when
 its beat starts: the bridge holds the dial at its old count
 (`viewWithSeated`) until the dice say it landed, and a state drawn as it stands
 goes through `sync()` → `setSeated`, never a move, or a reload replays and
-sounds. **A sealed roll hands the dice no faces** (0, a blank die), and the
+sounds. **A sealed roll hands the dice no faces** (0: the die wears the seal on every side, never a face or a blank block), and the
 verdict's text and sound come from the controller's payload, never from the
 faces the dice were given; a `one` played from the dice's own result tells a
 player what the secret roll hid. **Nothing fixed lives inside the HUD's

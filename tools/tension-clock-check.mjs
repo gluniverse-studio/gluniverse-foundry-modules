@@ -1128,6 +1128,145 @@ const types = (events) => events.map((e) => e.type);
   check(/#glct-hud \.under \[hidden\] \{ display: none; \}/.test(hcss), "a hidden control on the GM's row is not drawn (the row's own display would show it)");
 }
 
+/* ------ kept faces: a secret roll's faces outlive a reload, and go GM to GM ------ */
+// Under the secret roll the world setting carries no face, so a GM who reloads, joins late
+// or opens another browser had none: every seated die was blank. The GMs who saw the roll
+// KEEP its faces (memory + a client setting), matched to the dice by the roll's id on the
+// state (`secret`), and a GM missing them asks the others. Driven through the real
+// controller in a vm (imports stripped, the world injected), never read off its text.
+{
+  // the model's half: ids, matching, what is missing
+  const st = M.normalizeState({ active: "hourly", hourly: { faces: [null, null, 4], start: 0 }, secret: { hourly: "R1", daily: 7 } }, 0);
+  check(eq(st.secret, { hourly: "R1", daily: "" }) && eq(M.emptyState(0).secret, { hourly: "", daily: "" }) && eq(M.cloneState(st).secret, st.secret),
+    "the state names the secret roll behind each clock's unknown faces (an id, never a face)");
+  check(eq(M.normalizeKept({ hourly: { id: "R1", faces: [2, 9, "x", 5, 5, 5, 5, 5] }, daily: { id: 3, faces: [1] } }), { hourly: { id: "R1", faces: [2, null, null, 5, 5, 5] }, daily: { id: "", faces: [] } })
+    && eq(M.normalizeKept("junk"), { hourly: { id: "", faces: [] }, daily: { id: "", faces: [] } }), "kept faces are read as faces 1..6 under a roll's id, whatever arrives");
+  check(eq(M.keptFacesFor(st, { hourly: { id: "R1", faces: [2, 5, 6] } }).hourly, [2, 5, 6]) && eq(M.keptFacesFor(st, { hourly: { id: "R0", faces: [2, 5, 6] } }).hourly, []),
+    "kept faces are drawn only on the roll they came from: an older roll's would put the wrong faces on the dice");
+  check(eq(M.facesMissing(st, null), ["hourly"]) && eq(M.facesMissing(st, { hourly: { id: "R1", faces: [2, 5] } }), []) && eq(M.facesMissing(M.emptyState(0), null), []),
+    "a GM asks only for a clock whose seated dice hide faces it does not hold");
+
+  // the controller, in a vm
+  const vm = await import("node:vm");
+  const src = read("scripts/features/clocks-tracker/tension/controller.mjs")
+    .replace(/^import[\s\S]*?from\s+"[^"]+";$/gm, "").replace(/^export /gm, "");
+  const roster = [
+    { id: "gmA", isGM: true, active: true }, { id: "gmB", isGM: true, active: true },
+    { id: "stream", isGM: true, active: true }, { id: "p1", isGM: false, active: true }
+  ];
+  const quiet = { log() {}, warn() {}, error() {}, info() {}, debug() {} };
+  const client = ({ me, state, stored = null, active = false, secret = true }) => {
+    const users = Object.assign(roster.map((u) => ({ ...u })), { get(id) { return this.find((u) => u.id === id); } });
+    users.activeGM = users.get("gmA");
+    const out = { sent: [], keptWrites: [], written: [], state: M.normalizeState(state, 0), stored, socket: null };
+    const Store = {
+      readState: () => out.state, isActiveGM: () => active,
+      writeState: async (s) => { out.state = M.normalizeState(s, 0); out.written.push(JSON.parse(JSON.stringify(out.state))); return true; },
+      readKept: () => M.normalizeKept(out.stored), keepFaces: (k) => { out.stored = M.normalizeKept(k); out.keptWrites.push(out.stored); },
+      secretRoll: () => secret, sceneHidden: () => false, chatLineOn: () => false, sceneClock: () => null, severityMode: () => "auto"
+    };
+    const game = {
+      user: users.get(me), users, world: { id: "w" }, time: { worldTime: 0, serverTime: 0 }, combats: [],
+      settings: { get: (_ns, key) => (key === "stream.streamUserId" ? "stream" : null) },
+      i18n: { localize: (k) => k, format: (k) => k }
+    };
+    const ctx = vm.createContext({
+      console: quiet, setTimeout, clearTimeout, game, canvas: { scene: null }, Hooks: { on() {}, callAll() {} },
+      SUITE_ID: "gluniverse-foundry-modules", M, Store, ...C,
+      emitSocket: (ch, payload, opts) => out.sent.push({ ch, payload: JSON.parse(JSON.stringify(payload)), to: [...(opts?.recipients ?? [])] }),
+      onSocket: (_ch, fn) => { out.socket = fn; }, registerQuickProvider() {}, escapeHTML: (s) => s, matchesQuery: () => true,
+      TimeEngine: { getStateAt: () => ({ events: { today: [] }, clock: "" }), mission: null },
+      WATCHES: ["dawn", "morning", "afternoon", "dusk", "evening", "midnight"].map((key) => ({ key })),
+      playBeat: async () => {}, rendererDrawsDice: () => true, chatCardHtml: () => "", severityCardHtml: () => "",
+      ChatMessage: { create: async () => null }, Roll: class {}
+    });
+    vm.runInContext(`${src}\n;globalThis.__out = { Tension, seesTruth };`, ctx);
+    out.T = ctx.__out.Tension;
+    out.T.init();
+    out.recv = (payload, from) => out.socket(JSON.parse(JSON.stringify(payload)), null, from === undefined ? {} : { attested: from });
+    out.faces = () => out.T.view()?.sockets.filter((s) => s.state === "seated").map((s) => s.face);
+    return out;
+  };
+  const asks = (c) => c.sent.filter((s) => s.payload.type === "facesAsk");
+  const answers = (c) => c.sent.filter((s) => s.payload.type === "faces");
+
+  // the active GM rolls in secret
+  const before = M.normalizeState({ active: "hourly", hourly: { faces: [3, 3, 3], start: 0 }, daily: { n: 0 } }, 0);
+  const A = client({ me: "gmA", state: before, active: true });
+  await A.T.ready();
+  const res = M.risky(before, { now: 0 }, M.drawFrom([2, 5, 6]));
+  const events = res.events.map((e) => (e.roll ? { ...e, roll: { ...e.roll, id: "R1" } } : e));
+  await A.T._commit(res.state, events, { secret: true });
+  await A.T._play;
+  const world = A.written.at(-1);
+  check(world && eq(world.hourly.faces, [null, null, null]) && world.secret.hourly === "R1" && !/"faces":\[[^\]]*[1-6]/.test(JSON.stringify(world)),
+    "a secret roll writes no face to the world setting, only the roll's id");
+  const toB = A.sent.find((s) => s.payload.type === "batch" && s.to.includes("gmB")), toSealed = A.sent.find((s) => s.payload.type === "batch" && s.to.includes("p1"));
+  check(toB && eq(toB.payload.faces.hourly, [2, 5, 6]) && toSealed && toSealed.to.includes("stream") && toSealed.payload.faces === null && !toB.to.includes("stream"),
+    "the faces travel to the GMs who see the truth, never to a player or the stream login");
+  check(eq(A.faces(), [2, 5, 6]) && eq(A.stored?.hourly, { id: "R1", faces: [2, 5, 6] }), "the GM who rolled keeps the faces, in this browser too");
+
+  // the same GM reloads
+  const A2 = client({ me: "gmA", state: world, stored: A.stored, active: true });
+  await A2.T.ready();
+  check(eq(A2.faces(), [2, 5, 6]) && !asks(A2).length, "a GM who reloads draws the faces it kept, and asks nobody");
+
+  // another GM's browser, with nothing kept: it asks the GMs who see the truth, and only them
+  const B = client({ me: "gmB", state: world });
+  await B.T.ready();
+  check(eq(B.faces(), [null, null, null]) && asks(B).length === 1 && eq(asks(B)[0].to, ["gmA"]), "a GM with no faces asks the other GMs who see the truth (never the stream login or a player)");
+  A2.recv(asks(B)[0]?.payload ?? { type: "facesAsk" }, "gmB");
+  check(answers(A2).length === 1 && eq(answers(A2)[0].to, ["gmB"]) && eq(answers(A2)[0].payload.kept, { hourly: { id: "R1", faces: [2, 5, 6] } }), "a GM who holds them answers the one who asked, with the roll's id");
+  B.recv(answers(A2)[0]?.payload ?? {}, "gmA");
+  check(eq(B.faces(), [2, 5, 6]) && eq(B.stored?.hourly, { id: "R1", faces: [2, 5, 6] }), "the asking GM draws the faces it was handed, and keeps them");
+
+  // what is refused
+  const n0 = answers(A2).length;
+  A2.recv({ type: "facesAsk", clocks: ["hourly"] }, "stream"); A2.recv({ type: "facesAsk", clocks: ["hourly"] }, "p1"); A2.recv({ type: "facesAsk", clocks: ["hourly"] });
+  check(answers(A2).length === n0, "nobody answers the stream login, a player, or an unattested ask");
+  const B2 = client({ me: "gmB", state: world });
+  await B2.T.ready();
+  const handed = { type: "faces", kept: { hourly: { id: "R1", faces: [1, 1, 1] } } };
+  B2.recv(handed, "stream"); B2.recv(handed, "p1"); B2.recv(handed); B2.recv({ type: "faces", kept: { hourly: { id: "R0", faces: [1, 1, 1] } } }, "gmA");
+  check(eq(B2.faces(), [null, null, null]) && !B2.keptWrites.length, "faces are taken only from an attested GM who sees the truth, and only for the roll as it stands");
+  const stale = client({ me: "gmA", state: world, stored: { hourly: { id: "R0", faces: [4, 4, 4] } } });
+  await stale.T.ready();
+  check(eq(stale.faces(), [null, null, null]) && asks(stale).length === 1, "faces kept from an older roll are never drawn: the GM asks instead");
+
+  // the stream login holds GM rights and is watched by the players
+  const S = client({ me: "stream", state: world, stored: { hourly: { id: "R1", faces: [2, 5, 6] } } });
+  await S.T.ready();
+  S.recv({ type: "faces", kept: { hourly: { id: "R1", faces: [2, 5, 6] } } }, "gmA");
+  S.T._keep("hourly", "R1", [2, 5, 6]);
+  check(eq(S.faces(), [null, null, null]) && !asks(S).length && !S.keptWrites.length && S.T.kept.hourly.id === "", "the stream login never reads, asks for, takes or keeps a secret face");
+
+  // an open roll, a Clearing: the id goes, and the kept faces with it
+  const open = M.risky(world, { now: 0 }, M.drawFrom([4, 4, 4]));
+  await A2.T._commit(open.state, open.events.map((e) => (e.roll ? { ...e, roll: { ...e.roll, id: "R2" } } : e)), { secret: false });
+  await A2.T._play;
+  check(A2.written.at(-1).secret.hourly === "" && eq(A2.written.at(-1).hourly.faces, [4, 4, 4]), "an open roll names no secret roll");
+  A2.T._keep("hourly", "R1", [2, 5, 6]);
+  await A2.T._beat({ type: "cleared", clock: "hourly" }, { events: [] });
+  check(A2.T.kept.hourly.id === "" && A2.stored.hourly.id === "", "a cleared clock drops its kept faces");
+
+  // the client setting: per world, never a world setting, bounded
+  check(C.TN_SETTINGS.kept === "tension.keptFaces", "the kept faces have their own key under tension.");
+  const sets = read("scripts/features/clocks-tracker/tension/settings.mjs");
+  check(/TN_SETTINGS\.kept, \{\s*scope: "client", config: false/.test(sets), "the kept faces are a client setting, never a world one");
+  const saved = globalThis.game;
+  const mem = {};
+  globalThis.game = { world: { id: "w1" }, settings: { get: (_ns, k) => mem[k] ?? {}, set: (_ns, k, v) => { mem[k] = v; return Promise.resolve(v); } } };
+  const Store = await import(new URL("scripts/features/clocks-tracker/tension/store.mjs", ROOT));
+  Store.keepFaces({ hourly: { id: "R1", faces: [2, 5, 6] } });
+  const w1 = Store.readKept();
+  globalThis.game.world.id = "w2";
+  const w2 = Store.readKept();
+  for (let i = 0; i < 12; i++) { globalThis.game.world.id = `x${i}`; Store.keepFaces({ daily: { id: `D${i}`, faces: [3] } }); }
+  check(eq(w1.hourly, { id: "R1", faces: [2, 5, 6] }) && w2.hourly.id === "" && Object.keys(mem["tension.keptFaces"]).length === 8,
+    "a browser keeps each world's faces apart, and at most eight worlds' of them");
+  globalThis.game = saved;
+}
+
 if (problems.length) {
   console.log(problems.map((p) => "FAIL  " + p).join("\n"));
   console.log(`\ntension-clock-check: ${problems.length} problem(s), ${passed} passed`);

@@ -46,6 +46,12 @@ export function registerTensionSettings({ onState = () => {} } = {}) {
     range: { min: 0, max: 1, step: 0.05 }
   });
 
+  // A GM's kept faces of a secret roll, in this browser only, so a reload still
+  // draws them. Keyed by world (a client setting is shared by every world here).
+  game.settings.register(SUITE_ID, TN_SETTINGS.kept, {
+    scope: "client", config: false, type: Object, default: {}
+  });
+
   for (const s of SEVERITIES) {
     game.settings.register(SUITE_ID, tableSetting(s), {
       name: `GLTN.settings.table.${s}.name`, hint: "GLTN.settings.table.hint",

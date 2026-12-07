@@ -20,6 +20,9 @@
  *     daily:  { n: 0..6 seated, faces: face[6] (the last face in each Socket),
  *               fullAt: the Dawn (worldTime) that made it a Full Clock, or null },
  *     last:   the last roll, sealed or not (never replayed; a late joiner's call-out),
+ *     secret: { hourly, daily }: the id of the secret roll whose faces that clock's
+ *             unknown Sockets hide ("" when none). An id and never a face: it is how a
+ *             GM's kept faces (controller.mjs) are matched to the dice they belong to.
  *     pending: a Complication waiting for its Severity to be rolled by hand, or null
  *              { id, roll, call, clock, scene, mode: "gm"|"player", roller: user id or "" } }
  *
@@ -90,8 +93,50 @@ export function emptyState(now = 0, active = "daily") {
     hourly: { faces: [], start: stretchStart(now) },
     daily: { n: watchOf(now), faces: Array(SOCKETS).fill(null), fullAt: null },
     last: null,
+    secret: { hourly: "", daily: "" },
     pending: null
   };
+}
+
+/** A stored `secret` (the ids of the secret rolls behind each clock's unknown faces). */
+export function normalizeSecret(raw) {
+  return { hourly: str(raw?.hourly), daily: str(raw?.daily) };
+}
+
+/* ------------------------------ kept faces ------------------------------ */
+
+/**
+ * A GM's KEPT faces: the faces of a secret roll, which the world setting never
+ * carries, held by the GMs who saw it thrown (in memory, in a client setting,
+ * and handed GM to GM on the socket). Per clock `{ id, faces }`, where `id` is
+ * the roll's. Read anything as one; never throws.
+ */
+export function normalizeKept(raw) {
+  const one = (k) => {
+    const id = str(k?.id);
+    const faces = id && Array.isArray(k?.faces) ? k.faces.slice(0, SOCKETS).map(face) : [];
+    return { id: faces.length ? id : "", faces: id ? faces : [] };
+  };
+  return { hourly: one(raw?.hourly), daily: one(raw?.daily) };
+}
+
+/**
+ * The kept faces that belong to the state as it stands: a clock's are used only
+ * while its `secret` names the roll they came from. Faces from an older roll
+ * (another browser's, a cleared clock's) would fill the Sockets with the wrong
+ * faces, so they give nothing. Returns { hourly: face[], daily: face[] } for `viewFor`.
+ */
+export function keptFacesFor(state, kept) {
+  const k = normalizeKept(kept), sec = normalizeSecret(state?.secret);
+  const out = {};
+  for (const c of CLOCKS) out[c] = k[c].id && k[c].id === sec[c] ? [...k[c].faces] : [];
+  return out;
+}
+
+/** The clocks whose seated dice hide faces this GM does not hold: what a GM asks the others for. */
+export function facesMissing(state, kept) {
+  const have = keptFacesFor(state, kept), sec = normalizeSecret(state?.secret);
+  return CLOCKS.filter((c) => sec[c] && seatedFaces(state, c).some((f, i) => f == null && have[c][i] == null));
 }
 
 /** Read any stored value as a valid state. Never throws, never returns null. */
@@ -111,6 +156,7 @@ export function normalizeState(raw, now = 0) {
     hourly: { faces: hf, start: finite(src.hourly?.start, now) },
     daily: { n: dn, faces: df, fullAt },
     last: normalizeRoll(src.last),
+    secret: normalizeSecret(src.secret),
     pending: normalizePending(src.pending)
   };
 }
@@ -160,6 +206,7 @@ export function cloneState(s) {
     hourly: { faces: [...s.hourly.faces], start: s.hourly.start },
     daily: { n: s.daily.n, faces: [...s.daily.faces], fullAt: s.daily.fullAt ?? null },
     last: s.last ? { ...s.last, faces: s.last.faces ? [...s.last.faces] : null } : null,
+    secret: normalizeSecret(s.secret),
     pending: s.pending ? { ...s.pending } : null
   };
 }

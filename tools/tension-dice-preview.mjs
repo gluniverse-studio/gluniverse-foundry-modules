@@ -20,7 +20,7 @@
  *
  * Query parameters:
  *   n=0..6            dice seated at the start (default 3)
- *   vals=516243       the faces they show, Socket 1 to 6 (0 = a blank die)
+ *   vals=516243       the faces they show, Socket 1 to 6 (0 = a sealed die: the seal on every side)
  *   act=seat|seat6|risky|single|clearing|unseat   a call to make on load (comma-separated: queued)
  *   faces=161234      what the roll comes to (default: a seeded roll)
  *   seek=<seconds>    step a paused clock this far into the call, for a still

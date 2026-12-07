@@ -48,9 +48,9 @@ export const FACE_NORMAL = Object.freeze({
   3: Object.freeze(V3(1, 0, 0)), 4: Object.freeze(V3(-1, 0, 0)),
   2: Object.freeze(V3(0, 0, 1)), 5: Object.freeze(V3(0, 0, -1)),
 });
-/** A legal face. 0 is a blank die (a roll whose faces this viewer may not see). */
+/** A legal face. 0 is a sealed die (a roll whose faces this viewer may not see): the seal on every side. */
 export const isFace = (v) => Number.isInteger(v) && v >= 1 && v <= 6;
-/** The face a die is modelled with when it is asked to show `v`: blank dice are posed as a 2. */
+/** The face a die is modelled with when it is asked to show `v`: sealed dice are posed as a 2 (every side is alike). */
 export const poseFace = (v) => (isFace(v) ? v : 2);
 
 /** The cube's 24 rotations. */
