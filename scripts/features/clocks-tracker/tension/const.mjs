@@ -44,7 +44,8 @@ export const TN_SETTINGS = Object.freeze({
   chatLine: "tension.chatLine",     // Boolean (world): post one chat line per roll
   severityRoll: "tension.severityRoll", // String (world): who rolls a Complication's Severity (SEVERITY_MODES)
   hostility: "tension.hostility",   // String (world): the default region hostility (HOSTILITIES)
-  volume: "tension.volume"          // Number (client): how loud this client plays the clock's sounds (0 = silent)
+  volume: "tension.volume",         // Number (client): how loud this client plays the clock's sounds (0 = silent)
+  kept: "tension.keptFaces"         // Object (client): a GM's kept secret-roll faces, per world (controller.mjs; never a world setting)
 });
 
 /** The world's default RollTable for a Severity (String setting, a RollTable UUID). */

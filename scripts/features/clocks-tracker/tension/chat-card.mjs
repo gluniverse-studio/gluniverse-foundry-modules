@@ -10,7 +10,7 @@
  * Three cards, each the call-out the HUD plays, held still:
  *   the table's card    the throw everyone saw: the call, the dice as they
  *                       landed and the verdict. Under the secret roll the dice
- *                       are blank and the verdict is "rolled in secret".
+ *                       wear the seal and the verdict is "rolled in secret".
  *   the GM's card       under the secret roll, whispered to the GMs who see
  *                       the truth: the faces.
  *   the Severity card   a Complication's 2d6: the hostility it was read on,
@@ -35,7 +35,7 @@ const SEVERITY_KEYS = new Set(["trivial", "minor", "moderate", "major"]);
 const HOSTILITY_KEYS = new Set(["low", "normal", "high"]);
 const ENCOUNTER_KEYS = new Set(["none", "veryEasy", "easy", "average"]);
 
-/** One die as it landed (`face` 1–6), or blank (`0`/null: sealed): the stored span. */
+/** One die as it landed (`face` 1–6), or sealed (`0`/null: drawn as the seal): the stored span. */
 export function cardDie(face) {
   const v = Number(face);
   const known = Number.isInteger(v) && v >= 1 && v <= 6;

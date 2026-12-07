@@ -26,7 +26,13 @@
  *
  * Under Angry's secret roll the throw is seen everywhere and the faces only by
  * the GM: the world setting carries no rolled face, a sealed roll goes to
- * everyone else, and GMs get the faces in their own copy of the batch.
+ * everyone else, and GMs get the faces in their own copy of the batch. A GM
+ * who saw them KEEPS them (`kept`, per clock with the roll's id): in memory and
+ * in a client setting, so a reload still draws them. A GM who has none (joined
+ * late, opened another browser) asks the other GMs who see the truth, and
+ * takes an answer only from one the server attests. The state names the roll
+ * behind each clock's unknown faces (`secret`), so faces from an older roll are
+ * never drawn. Where nobody has them, the dice wear the seal.
  *
  * A COMPLICATION'S SEVERITY is a roll of its own: 2d6 on the region's
  * Hostility (`M.severityFor`), thrown small at the HUD as a `severity` beat once the
@@ -92,8 +98,8 @@ export const Tension = {
   /** The state this client is drawing. */
   shown: null,
   shownSeq: -1,
-  /** A GM's secret-roll faces, per clock (never on the world setting). */
-  secretFaces: { hourly: [], daily: [] },
+  /** A GM's KEPT faces of a secret roll, per clock { id, faces } (never on the world setting). */
+  kept: M.normalizeKept(null),
   locked: false,
 
   _truth: null,        // the active GM's latest written state
@@ -130,7 +136,57 @@ export const Tension = {
     // the GM's pick list for a hand-rolled Severity is the players online now
     Hooks.on("userConnected", () => this._emit());
     if (Store.isActiveGM()) this._truth = Store.readState();
+    if (seesTruth()) {
+      this.kept = Store.readKept();
+      this._askFaces();
+    }
     this._emit();
+  },
+
+  /* ------------------------------ kept faces ----------------------------- */
+
+  /** Keep a clock's secret faces (a GM who sees the truth only): in memory and in this browser. */
+  _keep(clock, id, faces) {
+    if (!seesTruth()) return;
+    this.kept = M.normalizeKept({ ...this.kept, [clock]: { id, faces } });
+    Store.keepFaces(this.kept);
+  },
+
+  /** Ask the other GMs who see the truth for the faces this GM is missing. */
+  _askFaces() {
+    const clocks = M.facesMissing(this.shown ?? Store.readState(), this.kept);
+    if (!clocks.length) return;
+    const to = (game.users ?? []).filter((u) => u.active && u.id !== game.user.id && seesTruth(u)).map((u) => u.id);
+    if (to.length) emitSocket(TENSION_SOCKET, { type: "facesAsk", clocks }, { recipients: to });
+  },
+
+  /** The GM a kept-faces message came from, when both ends see the truth (never the stream login). */
+  _truthPeer(meta) {
+    const from = typeof meta?.attested === "string" ? game.users?.get(meta.attested) : null;
+    return from && from.id !== game.user.id && seesTruth() && seesTruth(from) ? from : null;
+  },
+
+  /** Hand a GM the faces it asked for: only those that belong to the clock as it stands. */
+  _answerFaces(meta) {
+    const from = this._truthPeer(meta);
+    if (!from) return;
+    const st = this.shown ?? Store.readState(), have = M.keptFacesFor(st, this.kept);
+    const kept = {};
+    for (const c of CLOCKS) if (have[c].length) kept[c] = { id: this.kept[c].id, faces: have[c] };
+    if (Object.keys(kept).length) emitSocket(TENSION_SOCKET, { type: "faces", kept }, { recipients: [from.id] });
+  },
+
+  /** Take the faces another GM handed over, where they belong to the clock as it stands. */
+  _takeFaces(raw, meta) {
+    if (!this._truthPeer(meta)) return;
+    const got = M.normalizeKept(raw), sec = M.normalizeSecret((this.shown ?? Store.readState()).secret);
+    let took = false;
+    for (const c of CLOCKS) {
+      if (!got[c].id || got[c].id !== sec[c] || this.kept[c].id === got[c].id) continue;
+      this._keep(c, got[c].id, got[c].faces);
+      took = true;
+    }
+    if (took) this._emit();
   },
 
   /* ------------------------------ the view ------------------------------- */
@@ -160,7 +216,7 @@ export const Tension = {
     });
     return M.viewFor({
       state: st, now, truth, locked: this.locked, hidden: Store.sceneHidden(canvas?.scene),
-      faces: truth ? this.secretFaces : null, marks, clock: truth ? tstate.clock : ""
+      faces: truth ? M.keptFacesFor(st, this.kept) : null, marks, clock: truth ? tstate.clock : ""
     });
   },
 
@@ -376,15 +432,16 @@ export const Tension = {
     const lastRoll = rolls.at(-1) ?? null;
     if (lastRoll) state.last = secret ? M.sealRoll(lastRoll) : { ...lastRoll };
     // Under the secret roll no rolled face reaches the world setting.
+    // The state names the secret roll behind each clock's unknown faces (an id, never a face).
     const gmFaces = { hourly: null, daily: null };
-    if (secret) {
-      for (const r of rolls) {
-        if (r.kind === "single") continue;
-        gmFaces[r.clock] = [...r.faces];
-        if (r.kind !== "clearing") {
-          if (r.clock === "daily") for (let i = 0; i < r.count; i++) state.daily.faces[i] = null;
-          else state.hourly.faces = state.hourly.faces.map(() => null);
-        }
+    for (const r of rolls) {
+      if (r.kind === "single") continue;
+      state.secret[r.clock] = secret && r.kind !== "clearing" ? r.id : "";
+      if (!secret) continue;
+      gmFaces[r.clock] = [...r.faces];
+      if (r.kind !== "clearing") {
+        if (r.clock === "daily") for (let i = 0; i < r.count; i++) state.daily.faces[i] = null;
+        else state.hourly.faces = state.hourly.faces.map(() => null);
       }
     }
     this._truth = state;
@@ -464,7 +521,8 @@ export const Tension = {
         this._playing--;
         this.shown = M.normalizeState(batch.state, game.time.worldTime);
         const cleared = new Set((batch.events ?? []).filter((e) => e.type === "cleared").map((e) => e.clock));
-        if (batch.faces) for (const c of CLOCKS) if (batch.faces[c] && !cleared.has(c)) this.secretFaces[c] = [...batch.faces[c]];
+        const sec = M.normalizeSecret(batch.state?.secret);
+        if (batch.faces) for (const c of CLOCKS) if (batch.faces[c] && !cleared.has(c)) this._keep(c, sec[c], batch.faces[c]);
         this._emit();
       }
     };
@@ -498,7 +556,7 @@ export const Tension = {
           sealed: !!r.sealed, truth: seesTruth()
         };
         if (batch.faces?.[p.clock] && p.kind !== "single" && !p.faces) p.faces = [...batch.faces[p.clock]];
-        if (batch.faces && r.kind !== "single") this.secretFaces[p.clock] = [...(p.faces ?? [])];
+        if (batch.faces && r.kind !== "single") this._keep(p.clock, p.id, p.faces ?? []);
         Hooks.callAll(TENSION_HOOKS.roll, p);
         this._emit();
         await playBeat("roll", p, this._freshCtx(ctx));
@@ -509,7 +567,7 @@ export const Tension = {
         const p = { clock: evt.clock };
         await playBeat("clear", p, this._freshCtx(ctx));
         this.shown = after;
-        this.secretFaces[evt.clock] = [];
+        this._keep(evt.clock, "", []);
         Hooks.callAll(TENSION_HOOKS.cleared, p);
         this._emit();
         break;
@@ -574,6 +632,8 @@ export const Tension = {
     // Nothing else on this channel is honoured unless the server attests a GM sent it.
     if (!M.attestedGM(meta, game.users)) return;
     if (payload.type === "batch") return this._enqueue(payload);
+    if (payload.type === "facesAsk") return this._answerFaces(meta);
+    if (payload.type === "faces") return this._takeFaces(payload.kept, meta);
     if (payload.type === "gmline" && seesTruth() && Array.isArray(payload.rolls)) return this._gmLines(payload.rolls, payload.scene);
     if (payload.type === "sevline" && seesTruth() && payload.sev) return this._severityCard(M.normalizeSeverityRoll(payload.sev), true);
     if (payload.type === "intent" && Store.isActiveGM()) {

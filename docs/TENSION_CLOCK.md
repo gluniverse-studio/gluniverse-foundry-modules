@@ -139,7 +139,7 @@ from Angry's names; old custom shift names are dropped with a one-time notice to
   *Complications on this scene…* beside its tables.
 - **Chat**: after the dice settle, one public card records the roll: the call, the dice
   as they landed (a 1 lit as the hazard plate) and the verdict, *Complication* (Severity
-  next) or *Safe, for now*. Under the secret roll its dice are blank and it says only
+  next) or *Safe, for now*. Under the secret roll its dice wear the seal and it says only
   *Rolled in secret*, and a second card, tagged GM only, whispers the faces to the GMs who
   see the truth. Once the Severity lands it gets a card of its own: the call, the
   hostility, the Severity, what it brings, the two dice and their total, the Dangerous
@@ -327,7 +327,10 @@ which is what lets `tools/tension-clock-check.mjs` drive it with a stand-in.
   answer in the small call-out, which keeps its own 45 s after the dice leave.
 - **What a viewer may see is decided before the dice are told.** A sealed roll (the secret
   roll, on a player's screen) carries no faces, so the dice are handed 0: they are thrown and
-  land blank. The verdict's text and sound come from the controller's payload, never from the
+  land wearing the seal: no mark, a frosted die (`FROST` in `look.mjs`: satin and a little
+  milkier resin) with a faint pane of frost on every side (`SEAL` in `faces.mjs`, the 2D
+  die's too), plain on purpose, never a face or a bare blank block. The verdict's text and
+  sound come from the controller's payload, never from the
   faces the dice were handed. A clock the GM hid from this viewer moves no dice and makes no
   sound.
 - **The dice's own load is not a slow machine.** Parsing three.js, building the context and
@@ -361,7 +364,8 @@ engine; settings `tension.`, i18n `GLTN.*`, CSS `gltn-`):
   `tension.hidden` (the GM's hide), `tension.hostility` (the scene's column) and
   `tension.tables` (per-Severity RollTables, a forced replacement). World settings:
   `tension.secretRoll` (off), `tension.chatLine` (on), `tension.severityRoll` (auto),
-  `tension.hostility` (normal), `tension.table.<severity>` (RollTable UUIDs).
+  `tension.hostility` (normal), `tension.table.<severity>` (RollTable UUIDs). Client:
+  `tension.volume`, and `tension.keptFaces` (a GM's kept secret-roll faces, per world).
 - `controller.mjs`: the truth on the active GM's client (every `updateWorldTime`, the calls,
   the rolls, the chat line) and the playback on every client.
 - `heat.mjs`: the heat's shader, its uniforms and what each stretch shows (pure);
@@ -405,8 +409,13 @@ Choices the rules above leave open, as built:
   committed, and hands that mode to the Severity it brings.
 - **Under the secret roll** no rolled face reaches the world setting: the players' copy of a
   roll is sealed (no faces, no Complication), GMs get the faces in their own copy, and the
-  public chat card says the dice were rolled in secret. After a reload a GM sees the seated
-  dice without their rolled faces.
+  public chat card says the dice were rolled in secret. The GMs who saw the faces KEEP them
+  (`kept`, in memory and in the client setting `tension.keptFaces`, per world), and the
+  state names the roll behind each clock's unknown faces (`secret`, an id and never a face),
+  so a reload still draws them and an older roll's faces never are. A GM who has none (joined
+  late, another browser) asks the other GMs who see the truth on the socket, and takes an
+  answer only from one the server attests; the stream login never asks, answers or keeps.
+  Where nobody has them, the dice wear the seal.
 - An event marks the Day Clock's face only when it names a Watch (`watch` on the event, its index
   or key); one without is a tab.
 

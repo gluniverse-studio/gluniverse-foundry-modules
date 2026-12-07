@@ -31,7 +31,7 @@
  *
  * What a viewer may see is decided before anything reaches this file: a sealed
  * roll (the secret roll, on a player's screen) carries no faces, and the dice
- * are told 0, a die with a blank face. The verdict's text and sound come from
+ * are told 0, a die that wears the seal. The verdict's text and sound come from
  * the controller's payload, never from the faces the dice were handed.
  *
  * Reaches the HUD only through `port` (apps/hud.js `_dicePort`), so the check

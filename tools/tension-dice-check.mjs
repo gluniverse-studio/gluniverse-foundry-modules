@@ -183,7 +183,8 @@ await section("the look: every material carries its own environment, every unifo
 await section("the faces: cut pips, a hazard plate on the 1, and a stroke that is dark until the roll lights it", () => {
   const B = F.bakeFaces(), S = B.cell, W = B.width, A = F.FACE_ATLAS;
   ok(B.map.length === W * B.height * 4 && B.nrm.length === B.map.length && W === S * A.cols && B.height === S * A.rows, "faces.mjs", "the two atlases are not the size FACE_ATLAS says");
-  const cellOf = (v) => [(v - 1) % A.cols, Math.floor((v - 1) / A.cols)];
+  const cellOf = (v) => [F.cellOf(v) % A.cols, Math.floor(F.cellOf(v) / A.cols)];
+  ok(new Set([1, 2, 3, 4, 5, 6, F.SEAL].map(F.cellOf)).size === 7 && [1, 2, 3, 4, 5, 6, F.SEAL].every((v) => F.cellOf(v) < A.cols * A.rows), "faces.mjs", "every face and the seal must have a cell of their own in the atlas");
   const px = (arr, v, x, y, c) => { const [cx, cy] = cellOf(v); return arr[((cy * S + y) * W + cx * S + x) * 4 + c]; };
   const area = {}, blobs = {};
   for (let v = 1; v <= 6; v++) {
@@ -207,6 +208,31 @@ await section("the faces: cut pips, a hazard plate on the 1, and a stroke that i
   const pip = area[2] / 2;
   ok(area[1] > 4 * pip, "faces.mjs", `the 1's plate is ${(area[1] / pip).toFixed(1)} pips of paper: it must be told apart by mass (at least four)`);
   ok(blobs[1] <= 2, "faces.mjs", `the 1 is one plate (plus its keyline rim), never a pip pattern: ${blobs[1]} blobs`);
+  // the seal (a face this viewer may not see): no mark, one frosted pane over the whole face, the same on every side
+  {
+    const v = F.SEAL, seen = new Uint8Array(S * S), boxes = [];
+    let danger = 0, lit = 0, out = 0;
+    const on = (x, y) => px(B.map, v, x, y, 0) > 127;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const p = px(B.map, v, x, y, 0), fx = (x + 0.5) / S - 0.5, fy = (y + 0.5) / S - 0.5;
+      danger += px(B.map, v, x, y, 1); lit += px(B.nrm, v, x, y, 3);
+      if (p > 0 && Math.max(Math.abs(fx), Math.abs(fy)) > F.FACE.safe) out++;
+      if (!on(x, y) || seen[y * S + x]) continue;
+      const st = [[x, y]], bb = [x, y, x, y]; seen[y * S + x] = 1;
+      while (st.length) { const [a, b] = st.pop(); bb[0] = Math.min(bb[0], a); bb[1] = Math.min(bb[1], b); bb[2] = Math.max(bb[2], a); bb[3] = Math.max(bb[3], b); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = a + dx, yy = b + dy; if (xx >= 0 && yy >= 0 && xx < S && yy < S && !seen[yy * S + xx] && on(xx, yy)) { seen[yy * S + xx] = 1; st.push([xx, yy]); } } }
+      boxes.push(bb);
+    }
+    ok(out === 0, "faces.mjs", `the seal reaches past FACE.safe (${out} texels)`);
+    ok(danger === 0 && lit === 0, "faces.mjs", "the seal carries the stroke that burns or a lit-only layer: it must never pass for the 1");
+    ok(boxes.length === 1, "faces.mjs", `the seal is one pane: ${boxes.length} marks`);
+    const pipH = F.FACE.pip.h * S;
+    ok(boxes.every((b) => b[3] - b[1] > 2.5 * pipH && b[2] - b[0] > 2.5 * pipH), "faces.mjs", "the seal is pip-sized: a sealed die must never read as a face");
+    ok(boxes.length && Math.min(...boxes.map((b) => Math.min(b[3] - b[1], b[2] - b[0]))) / S > 0.6, "faces.mjs", "the seal's pane must span the face");
+    ok(F.FACE_LOOK.seal > 0 && F.FACE_LOOK.seal <= 0.15, "faces.mjs", `the seal's pane covers ${F.FACE_LOOK.seal} of paper: it is a frost, never a mark (0 < cover <= 0.15)`);
+    const fr = LOOK.FROST;
+    ok(fr && fr.rough > 0.06 && fr.rough <= 0.45 && fr.smoke > 1 && fr.smoke <= 1.5 && fr.env > 0 && fr.env <= 1, "look.mjs", "a sealed die is frosted: satin (0.06 < rough <= 0.45), a little milkier (1 < smoke <= 1.5), never brighter in the room (env <= 1)");
+    ok(/roughness: blank \? FROST\.rough : 0\.06/.test(SRC["look.mjs"]) && /RESIN\.smoke, dim \* \(blank \? FROST\.smoke : 1\)/.test(SRC["look.mjs"]), "look.mjs", "the frost must be what a sealed die's material is built with");
+  }
   // the patch lands on a resin-like shader and refuses one that drifted
   const stub = () => ({ fragmentShader: `varying vec3 vLp; varying vec3 vLd;\nvoid main() {\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>\n#include <tonemapping_fragment>\n${F.FACE_ANCHOR}\n}` });
   const sh = F.patchFaceShader(stub());
@@ -225,13 +251,16 @@ await section("the faces: cut pips, a hazard plate on the 1, and a stroke that i
     for (const u of F.FACE_UNIFORMS) ok(U[u] && U[u].value != null, "faces.mjs", `uniforms(${JSON.stringify(st)}) does not write ${u}`);
     ok(Object.keys(U).length === F.FACE_UNIFORMS.length, "faces.mjs", "uniforms() writes a uniform FACE_UNIFORMS does not list");
   }
-  ok(faces.uniforms({ blank: true }).uGlfK.value.x === 0 && faces.uniforms({}).uGlfK.value.x === 1, "faces.mjs", "a blank die (a face this viewer may not see) must draw no mark");
+  ok(faces.uniforms({ blank: true }).uGlfL.value.z === 1 && faces.uniforms({}).uGlfL.value.z === 0 && faces.uniforms({ blank: true }).uGlfK.value.x === 1, "faces.mjs", "a sealed die (a face this viewer may not see) must wear the seal, and only it");
+  ok(faces.uniforms({ blank: true, lit: true }).uGlfK.value.y === 0, "faces.mjs", "a sealed die must never light");
+  ok(/if \(uGlfL\.z > 0\.5\) \{ cell = vec2\(0\.0, 2\.0\); glfIsOne = 0\.0; \}/.test(sh.fragmentShader) && F.cellOf(F.SEAL) === 6 && A.cols === 3 && A.rows === 3 && (sh.fragmentShader.match(/vec2\(1\.0 \/ 3\.0\)/g) ?? []).length === 2, "faces.mjs", "the shader's atlas (3 x 3, the seal in cell 6 on every side) no longer matches FACE_ATLAS");
   ok(faces.uniforms({}).uGlfK.value.y === 0 && faces.uniforms({ dim: 0.42 }).uGlfK.value.y === 0 && faces.uniforms({ lit: true }).uGlfK.value.y === 1, "faces.mjs", "only the lit state lights the plate: a 1 at rest never looks lit");
   const rest = faces.uniforms({}).uGlfOne.value, pap = faces.uniforms({}).uGlfPaper.value, lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
   ok(lum(rest) < 0.06 * lum(pap), "faces.mjs", `the stroke at rest is ${((lum(rest) / lum(pap)) * 100).toFixed(1)} % of paper's luminance: it must read as an unlit lamp (under 6 %)`);
   faces.dispose();
   // the HUD's 2D die draws the same marks
   for (let v = 1; v <= 6; v++) { const g = F.faceGlyph(v, 28); ok(g.paper.startsWith("M") && (v === 1) === !!g.danger, "faces.mjs", `faceGlyph(${v}) does not give the 2D die its marks`); }
+  { const g = F.faceGlyph(F.SEAL, 28); ok(!g.paper && !g.danger && (g.seal.match(/M/g) ?? []).length === 1, "faces.mjs", "faceGlyph(SEAL): the 2D die wears the seal (one frosted pane), and no face"); }
   ok((F.faceGlyph(5, 28).paper.match(/M/g) ?? []).length === 5 && (F.faceGlyph(1, 28).paper.match(/M/g) ?? []).length === 3, "faces.mjs", "faceGlyph: five pips for a 5; the plate and its two cut-outs for the 1");
 });
 

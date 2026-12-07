@@ -15,7 +15,7 @@
 
 import { SUITE_ID } from "../../../core/const.mjs";
 import { CLOCKS, HOSTILITIES, SEVERITIES, SEVERITY_MODES, TN_FLAGS, TN_SETTINGS, tableSetting } from "./const.mjs";
-import { normalizeState } from "./model.mjs";
+import { normalizeKept, normalizeState } from "./model.mjs";
 
 const get = (key, fallback) => {
   try { return game.settings.get(SUITE_ID, key); } catch { return fallback; }
@@ -36,6 +36,26 @@ export async function writeState(state) {
   if (!isActiveGM()) return false;
   await game.settings.set(SUITE_ID, TN_SETTINGS.state, normalizeState(state, game.time?.worldTime ?? 0));
   return true;
+}
+
+/** How many worlds' kept faces one browser holds (the oldest go first). */
+const KEPT_WORLDS = 8;
+
+/** This browser's kept secret-roll faces for this world (a client setting; never on the world). */
+export function readKept() {
+  const all = get(TN_SETTINGS.kept, {});
+  return normalizeKept(all && typeof all === "object" ? all[game.world?.id ?? ""] : null);
+}
+
+/** Keep this world's secret-roll faces in this browser. */
+export function keepFaces(kept) {
+  const world = game.world?.id ?? "";
+  if (!world) return;
+  const raw = get(TN_SETTINGS.kept, {});
+  const all = raw && typeof raw === "object" ? { ...raw } : {};
+  all[world] = { ...normalizeKept(kept), at: Date.now() };
+  const keep = Object.entries(all).sort((a, b) => (b[1]?.at ?? 0) - (a[1]?.at ?? 0)).slice(0, KEPT_WORLDS);
+  try { game.settings.set(SUITE_ID, TN_SETTINGS.kept, Object.fromEntries(keep))?.catch?.(() => {}); } catch { /* a browser that cannot keep them asks the other GMs */ }
 }
 
 export const secretRoll = () => !!get(TN_SETTINGS.secretRoll, false);

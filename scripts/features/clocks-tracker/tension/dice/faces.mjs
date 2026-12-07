@@ -27,8 +27,15 @@
 /** The slope of the brand's 115° cut. */
 export const CUT = Math.tan((25 * Math.PI) / 180);
 
-/** The atlas: 3 x 2 cells, value v in cell (v - 1) % 3, floor((v - 1) / 3), rows bottom-up. */
-export const FACE_ATLAS = Object.freeze({ cols: 3, rows: 2, cell: 256 });
+/**
+ * The atlas: 3 x 3 cells, rows bottom-up. Face v (1..6) is cell v - 1, the seal
+ * (SEAL, a face this viewer may not see) cell 6: cell i at column i % 3, row floor(i / 3).
+ */
+export const FACE_ATLAS = Object.freeze({ cols: 3, rows: 3, cell: 256 });
+/** The value a die is told when its face is not known here (dice/math.mjs: 0 is not a face). */
+export const SEAL = 0;
+/** Which atlas cell a value is baked into. */
+export const cellOf = (v) => (v === SEAL ? 6 : v - 1);
 
 /** The design, in face units: the face is 1 wide, origin at its centre, y up; the flat of the die is ±0.395. */
 export const FACE = Object.freeze({
@@ -37,6 +44,9 @@ export const FACE = Object.freeze({
   plate: Object.freeze({ pts: [[-0.35, -0.28], [0.35, -0.28], [0, 0.34]], r: 0.042, keyInset: 0.045, keyWidth: 0.008 }),
   stroke: Object.freeze({ bar: [0.014, -0.022, 0.078, 0.2], dot: [-0.05, -0.19, 0.078, 0.06], r: 0.008, gap: 0.034 }),
   hatch: Object.freeze({ period: 0.085, width: 0.03, phase: -1.2, frame: 0.375, cut: 0.1, floor: -0.2, clear: 0.062, clearR: 0.05 }),
+  // the seal: no mark, a frosted pane. One rounded square sunk over the whole face, so the die reads as plain on
+  // purpose: never a pip (it fills the face), never the plate (no triangle, no stroke), never the hatch (no lines)
+  seal: Object.freeze({ half: 0.36, r: 0.07 }),
   bevel: 0.007,      // half the width of the chamfer where an inlay meets the face
   halo: 0.05,        // how far the light bleeds around a mark when the die is lit
   core: 0.03,        // how deep inside the stroke its white-hot centre starts
@@ -62,6 +72,7 @@ export const FACE_LOOK = Object.freeze({
   bleed: 0.5,         // lit: red light around every mark
   litPaper: 0.75,     // lit: how far the pips of the other faces take the red
   hatch: 0.42,        // lit: the hatch behind the plate
+  seal: 0.10,         // the seal's pane: a frost of paper, never a mark (as a factor of the paper's cover)
 });
 
 /* ───────── signed distance fields (negative inside) ───────── */
@@ -93,12 +104,19 @@ const rounded = (pts, r) => { const Q = r ? inset(pts, r) : pts; return (x, y) =
 export const cutPoints = (cx, cy, w, h) => { const k = CUT * h; return [[cx - w / 2 - k / 2, cy - h / 2], [cx + w / 2 - k / 2, cy - h / 2], [cx + w / 2 + k / 2, cy + h / 2], [cx - w / 2 + k / 2, cy + h / 2]]; };
 const FAR = 1;
 
+/** The seal's pane: a rounded square, as a field. */
+const sealPane = (x, y) => { const { half, r } = FACE.seal, qx = Math.abs(x) - (half - r), qy = Math.abs(y) - (half - r); return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r; };
+
 /**
  * The fields of one face: (x, y) -> [paper, danger, litOnly], each a signed
  * distance in face units. `paper` is the inlay, `danger` the stroke that burns,
- * `litOnly` what is drawn only when the die is lit.
+ * `litOnly` what is drawn only when the die is lit. `SEAL` is the seal: the
+ * same on every side of a die whose face this viewer may not see.
  */
 export function faceField(v) {
+  if (v === SEAL) {
+    return (x, y) => [sealPane(x, y), FAR, FAR];
+  }
   if (v !== 1) {
     const { grid, w, h, r } = FACE.pip, pip = rounded(cutPoints(0, 0, w, h), r), at = PIPS[v].map(([px, py]) => [px * grid, py * grid]), reach = Math.max(w, h);
     return (x, y) => {
@@ -125,9 +143,14 @@ export function faceField(v) {
 /**
  * A face as SVG path data for a 2D die glyph (the HUD's fallback): `size` is the
  * die's edge, origin at its centre, y down. Fill `paper` with fill-rule evenodd.
+ * `SEAL` gives `seal` instead: the frosted pane, a rounded square.
  */
 export function faceGlyph(v, size = 1) {
   const d = (pts) => `M${pts.map(([x, y]) => `${+(x * size).toFixed(2)},${+(-y * size).toFixed(2)}`).join("L")}Z`;
+  if (v === SEAL) {
+    const { half, r } = FACE.seal, n = (v) => +(v * size).toFixed(2), h = n(half), k = n(r);
+    return { paper: "", danger: "", seal: `M${-h + k},${-h}H${h - k}A${k},${k} 0 0 1 ${h},${-h + k}V${h - k}A${k},${k} 0 0 1 ${h - k},${h}H${-h + k}A${k},${k} 0 0 1 ${-h},${h - k}V${-h + k}A${k},${k} 0 0 1 ${-h + k},${-h}Z` };
+  }
   if (v !== 1) { const { grid, w, h } = FACE.pip; return { paper: PIPS[v].map(([px, py]) => d(cutPoints(px * grid, py * grid, w, h))).join(""), danger: "" }; }
   const S = FACE.stroke, gap = (a) => cutPoints(a[0], a[1], a[2] + S.gap, a[3] + S.gap);
   return { paper: d(FACE.plate.pts) + d(gap(S.bar)) + d(gap(S.dot)), danger: d(cutPoints(...S.bar)) + d(cutPoints(...S.dot)) };
@@ -143,8 +166,8 @@ const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a
 export function bakeFaces({ cell = FACE_ATLAS.cell } = {}) {
   const S = cell, W = S * FACE_ATLAS.cols, H = S * FACE_ATLAS.rows, map = new Uint8Array(W * H * 4), nrm = new Uint8Array(W * H * 4);
   const open = new Float32Array(S * S), cov = (sd) => Math.max(0, Math.min(1, 0.5 - sd * S));
-  for (let v = 1; v <= 6; v++) {
-    const field = faceField(v), cx = (v - 1) % FACE_ATLAS.cols, cy = Math.floor((v - 1) / FACE_ATLAS.cols);
+  for (const v of [1, 2, 3, 4, 5, 6, SEAL]) {
+    const field = faceField(v), cx = cellOf(v) % FACE_ATLAS.cols, cy = Math.floor(cellOf(v) / FACE_ATLAS.cols);
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
       const [p, d, l] = field((x + 0.5) / S - 0.5, (y + 0.5) / S - 0.5), o = ((cy * S + y) * W + cx * S + x) * 4, u = Math.min(p, d);
       open[y * S + x] = smooth(FACE.bevel, -FACE.bevel, u);
@@ -164,7 +187,7 @@ export function bakeFaces({ cell = FACE_ATLAS.cell } = {}) {
 /** Every uniform the face patch declares; `createFaces().uniforms()` writes each one. */
 export const FACE_UNIFORMS = Object.freeze(["uGlfMap", "uGlfNrm", "uGlfPaper", "uGlfOne", "uGlfRed", "uGlfHot", "uGlfWall", "uGlfPlate", "uGlfK", "uGlfS", "uGlfL"]);
 /** Part of the material's program cache key: bump it when the patch below changes. */
-export const FACE_PROGRAM_KEY = "glf-hazard-1";
+export const FACE_PROGRAM_KEY = "glf-hazard-2";
 /** The line of the resin shader this patch rewrites: the interior is not seen through an inlay. */
 export const FACE_ANCHOR = "gl_FragColor.rgb += glInterior();";
 
@@ -176,12 +199,12 @@ uniform sampler2D uGlfMap; uniform sampler2D uGlfNrm;
 uniform mat3 normalMatrix;   // three declares it in a fragment shader only for object-space normal maps; it is set for every program by name
 #endif
 uniform vec3 uGlfPaper; uniform vec3 uGlfOne; uniform vec3 uGlfRed; uniform vec3 uGlfHot; uniform vec3 uGlfWall; uniform vec3 uGlfPlate;
-uniform vec4 uGlfK;   // x faces on (0 = a blank die) · y lit · z bleed · w roughness of an inlay
+uniform vec4 uGlfK;   // x faces on · y lit · z bleed · w roughness of an inlay
 uniform vec4 uGlfS;   // x chamfer strength · y mip sharpen · z red on the other faces' pips when lit · w depth of the inlay's floor
-uniform vec4 uGlfL;   // lit only: x the plate goes to uGlfPlate · y the hatch · z, w unused
+uniform vec4 uGlfL;   // x lit: the plate goes to uGlfPlate · y lit: the hatch · z sealed (every side is the seal) · w the seal's cover
 vec4 glfM = vec4(0.0); vec4 glfN = vec4(0.5, 0.5, 0.0, 0.0); vec3 glfTu = vec3(1.0, 0.0, 0.0); vec3 glfTv = vec3(0.0, 1.0, 0.0);
 float glfOpen = 0.0; float glfWallOne = 0.0; float glfIsOne = 0.0;
-vec2 glfUv(vec2 cell, vec2 f) { return (cell + clamp(f + 0.5, 0.004, 0.996)) * vec2(1.0 / 3.0, 0.5); }
+vec2 glfUv(vec2 cell, vec2 f) { return (cell + clamp(f + 0.5, 0.004, 0.996)) * vec2(1.0 / 3.0); }
 void glfSample() {
   vec3 p = vLp, a = abs(p); vec2 cell;
   if (a.y >= a.x && a.y >= a.z) {
@@ -194,9 +217,10 @@ void glfSample() {
     if (p.z > 0.0) { cell = vec2(1.0, 0.0); glfTu = vec3(1.0, 0.0, 0.0); glfTv = vec3(0.0, 1.0, 0.0); }                      // 2
     else { cell = vec2(1.0, 1.0); glfTu = vec3(-1.0, 0.0, 0.0); glfTv = vec3(0.0, 1.0, 0.0); }                               // 5
   }
+  if (uGlfL.z > 0.5) { cell = vec2(0.0, 2.0); glfIsOne = 0.0; }                                                         // the seal, on every side
   vec2 f = vec2(dot(p, glfTu), dot(p, glfTv));
   // gradients from the position, which is continuous across the die's edges (the face choice is not)
-  vec3 dpx = dFdx(vLp), dpy = dFdy(vLp); vec2 sc = vec2(1.0 / 3.0, 0.5) * uGlfS.y;
+  vec3 dpx = dFdx(vLp), dpy = dFdy(vLp); vec2 sc = vec2(1.0 / 3.0) * uGlfS.y;
   vec2 gx = vec2(dot(dpx, glfTu), dot(dpx, glfTv)) * sc, gy = vec2(dot(dpy, glfTu), dot(dpy, glfTv)) * sc;
   float plate = step(max(abs(f.x), abs(f.y)), 0.45) * uGlfK.x;
   // the inlay sits on a floor sunk under the face: the opening is read where the eye ray enters, the floor where it lands
@@ -204,7 +228,7 @@ void glfSample() {
   vec4 top = textureGrad(uGlfMap, glfUv(cell, f), gx, gy) * plate, flo = textureGrad(uGlfMap, glfUv(cell, f + par), gx, gy) * plate;
   glfOpen = max(top.r, top.g);
   glfWallOne = top.g * (1.0 - max(flo.r, flo.g));
-  glfM = vec4(flo.r * glfOpen, flo.g * glfOpen, top.b, flo.b);
+  glfM = vec4(flo.r * glfOpen * mix(1.0, uGlfL.w, uGlfL.z), flo.g * glfOpen, top.b, flo.b);
   glfN = textureGrad(uGlfNrm, glfUv(cell, f), gx, gy); glfN.xy = mix(vec2(0.5), glfN.xy, plate); glfN.zw *= plate;
 }`;
 const FACE_COLOR = /* glsl */ `
@@ -254,7 +278,8 @@ export function patchFaceShader(shader) {
  *   anisotropy at most the renderer's (renderer.capabilities.getMaxAnisotropy())
  * Returns { map, nrm, uniforms(state), patch(shader), key, dispose() }. `uniforms`
  * takes the die's state { lit, dim, blank } and returns fresh uniform objects for
- * one material; the two textures are shared by every material of the look.
+ * one material (`blank`: a face this viewer may not see, drawn as the seal on
+ * every side); the two textures are shared by every material of the look.
  */
 export function createFaces(THREE, { paper, red, wall = [0.03, 0.032, 0.04], cell = FACE_ATLAS.cell, anisotropy = 8 } = {}) {
   const baked = bakeFaces({ cell });
@@ -276,9 +301,9 @@ export function createFaces(THREE, { paper, red, wall = [0.03, 0.032, 0.04], cel
         uGlfRed: { value: R.clone() }, uGlfHot: { value: hot.clone() },
         uGlfWall: { value: new THREE.Color(wall[0], wall[1], wall[2]).multiplyScalar(L.wall * dim) },
         uGlfPlate: { value: R.clone().lerp(hot, L.plateHot) },
-        uGlfK: { value: new THREE.Vector4(blank ? 0 : 1, lit ? 1 : 0, L.bleed, L.rough) },
+        uGlfK: { value: new THREE.Vector4(1, lit && !blank ? 1 : 0, L.bleed, L.rough) },
         uGlfS: { value: new THREE.Vector4(L.normal, L.sharpen, L.litPaper, L.inset) },
-        uGlfL: { value: new THREE.Vector4(1, L.hatch, 0, 0) },
+        uGlfL: { value: new THREE.Vector4(1, L.hatch, blank ? 1 : 0, L.seal) },
       };
     },
     dispose() { map.dispose(); nrm.dispose(); },

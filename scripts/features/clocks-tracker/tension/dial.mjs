@@ -31,7 +31,7 @@
 
 import { SOCKETS } from "./const.mjs";
 import { segmentAngle, FACE_START } from "./model.mjs";
-import { faceGlyph } from "./dice/faces.mjs";
+import { SEAL, faceGlyph } from "./dice/faces.mjs";
 
 /** The dial's geometry (px in the SVG's own units; the box is ±BOX). */
 export const GEO = Object.freeze({
@@ -173,17 +173,18 @@ export function lightMark(light, s) {
 /**
  * A 2D Tension Die: the dark block seen from above, with the 3D die's own
  * marks (dice/faces.mjs `faceGlyph`): cut pips for 2 to 6, and for the 1 the
- * hazard plate with its stroke. A face not known on this client is a blank
- * block, as the 3D die is. A 1 at rest is never lit: its stroke is a dark red
+ * hazard plate with its stroke. A face not known on this client wears the
+ * seal (`SEAL`: no mark, a frosted pane), as the 3D die does. A 1 at rest is never lit: its stroke is a dark red
  * and the HUD lights it only while a roll's call-out is up.
  */
 export function dieGlyph(faceValue, size = GEO.die) {
   const h = size / 2, v = Number(faceValue), known = Number.isInteger(v) && v >= 1 && v <= 6;
-  const g = known ? faceGlyph(v, size) : null;
+  const g = faceGlyph(known ? v : SEAL, size);
   return `<rect x="${-h}" y="${-h}" width="${size}" height="${size}" rx="${r2(size * 0.14)}" class="gltn-die-body"/>`
     + `<rect x="${-h + 1.5}" y="${-h + 1.5}" width="${size - 3}" height="${size - 3}" rx="${r2(size * 0.1)}" class="gltn-die-rim"/>`
-    + (g ? `<path d="${g.paper}" fill-rule="evenodd" class="gltn-die-pips"/>` : "")
-    + (g?.danger ? `<path d="${g.danger}" class="gltn-die-danger"/>` : "");
+    + (g.paper ? `<path d="${g.paper}" fill-rule="evenodd" class="gltn-die-pips"/>` : "")
+    + (g.seal ? `<path d="${g.seal}" fill-rule="evenodd" class="gltn-die-seal"/>` : "")
+    + (g.danger ? `<path d="${g.danger}" class="gltn-die-danger"/>` : "");
 }
 
 let uid = 0;

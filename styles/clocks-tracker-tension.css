@@ -233,6 +233,8 @@
 .gltn-die-body { fill: var(--gltn-ink-2); stroke: var(--gltn-ink-0); stroke-width: 1; }
 .gltn-die-rim { fill: none; stroke: var(--gltn-steel); stroke-width: 1; opacity: 0.7; }
 .gltn-die-pips { fill: var(--gltn-paper); }
+/* a face this viewer may not see: the seal, quieter than any face (dice/faces.mjs FACE_LOOK.seal) */
+.gltn-die-seal { fill: var(--gltn-paper); fill-opacity: 0.08; stroke: var(--gltn-paper); stroke-opacity: 0.14; stroke-width: 1; }
 .gltn-die-danger { fill: color-mix(in oklab, var(--gltn-red) 42%, var(--gltn-ink-0)); }
 .gltn-socket.is-lit .gltn-die-pips { fill: var(--gltn-red); }
 .gltn-socket.is-lit .gltn-die-danger { fill: var(--gltn-paper); }
