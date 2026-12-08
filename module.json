@@ -65,6 +65,8 @@
     "styles/hexcrawl-import.css",
     "styles/theatre.css",
     "styles/theatre-apps.css",
+    "styles/cutscene.css",
+    "styles/cutscene-apps.css",
     "styles/roleplay-chat.css",
     "styles/chat-cards.css",
     "styles/diorama.css",
@@ -235,6 +237,11 @@
       "lang": "en",
       "name": "English",
       "path": "lang/theatre-apps.en.json"
+    },
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/cutscene.en.json"
     },
     {
       "lang": "en",

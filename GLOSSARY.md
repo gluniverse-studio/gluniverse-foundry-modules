@@ -215,3 +215,56 @@ The Theatre window in play: what is on air, the Reel as thumbnails, Go, Hold and
 Clicking a thumbnail cues it (only the GM sees it); Go puts the cued Shot on air. It
 collapses to a single line.
 _Avoid_: filmstrip, mixer
+
+## Cutscene
+
+A full-screen beat played over the scene to the players the GM chooses, then taken away
+with the scene exactly as it was. Where Theatre changes the picture everyone plays on,
+a Cutscene changes nothing: it is something a character sees.
+
+**Cutscene**:
+An ordered list of Panels, who sees it, and an optional sound cue, kept in the world's
+library and prepared before the session.
+_Avoid_: Shot, Reel, Cut (Theatre's words: they change the scene), slideshow
+
+**Panel**:
+One picture (image or video) of a Cutscene, with its length or Hold and its focus point.
+Nothing is drawn over it: no caption, no camera move.
+_Avoid_: slide, frame, Shot
+
+**Hold** (of a Panel):
+A Panel with no length: it stays up until the GM presses Next. Every new Panel holds,
+because the GM narrates live.
+_Avoid_: pause, wait
+
+**Audience**:
+Who sees a Cutscene: Everyone (every player), chosen players, and the Stream (the stream
+login, which is only ever chosen on purpose). GMs are never in it; they get the Monitor.
+_Avoid_: viewers, targets, recipients
+
+**Vision**:
+A Cutscene whose Audience is one player: what their character alone sees.
+_Avoid_: private cutscene, whisper
+
+**Run**:
+One playing of a Cutscene to one Audience. There is only ever one; playing another ends it.
+_Avoid_: session, instance
+
+**Monitor**:
+The GM's small live picture of exactly what the Audience sees, with Previous, Next, End and
+who has it on screen. Watch blows it up to the GM's whole screen.
+_Avoid_: preview window, remote
+
+**Preview**:
+A Run with no Audience, played on the GM's own screen only.
+_Avoid_: test play, dry run
+
+**Reveal**:
+Playing a Cutscene again to another Audience after it ended: a Vision shown to everyone,
+or to the Stream.
+_Avoid_: share, broadcast
+
+**Clear all screens**:
+The panic button: takes every Cutscene off every screen in the world, whether or not this
+GM still knows about the Run.
+_Avoid_: stop all, kill
