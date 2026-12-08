@@ -52,8 +52,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 
 /**
  * Load and decode every panel's picture, so no wipe ever reveals a half-drawn
- * still. Resolves when the FIRST panel is ready (or failed, or `cap` ms passed)
- * with whether it loaded; the rest keep loading behind.
+ * still. Resolves when the FIRST panel is ready, failed, or `cap` ms passed:
+ * false only on a real load error (a slow picture still arrives), true
+ * otherwise. The rest keep loading behind.
  */
 export function preloadPanels(panels, cap = TIMING.decodeCap) {
   const loads = (panels ?? []).map((p) => {
@@ -73,7 +74,7 @@ export function preloadPanels(panels, cap = TIMING.decodeCap) {
     return (img.decode ? img.decode() : new Promise((res, rej) => { img.onload = res; img.onerror = rej; }))
       .then(() => true, () => false);
   });
-  return Promise.race([loads[0] ?? Promise.resolve(false), wait(cap).then(() => false)]);
+  return Promise.race([loads[0] ?? Promise.resolve(false), wait(cap).then(() => true)]);
 }
 
 export class CutscenePlayer {
@@ -266,6 +267,8 @@ export class CutscenePlayer {
     const incoming = $.slots[next];
     const outgoing = $.slots[this.slot];
     this._fill(incoming, this.panels[index]);
+    // a step that overtook the open's bars still needs the screen up
+    $.screen.style.opacity = "1";
     const g = this._geometry();
     const mirror = dir < 0;
     const d = this._ms(duration);

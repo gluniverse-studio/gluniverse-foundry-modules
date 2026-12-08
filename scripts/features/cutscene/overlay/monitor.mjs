@@ -36,12 +36,15 @@ export function monitorChrome(v, t) {
     : chips || `<span class="glcut-chip" data-state="off">${escapeHTML(t("GLCUT.monitor.nobody"))}</span>`;
   const count = v.count ? `${pad2(v.index + 1)} / ${pad2(v.count)}` : "";
   const live = !v.ended;
+  // a Preview that ends offers no Reveal: one press would play a Vision to everyone
   const buttons = live
     ? `
       <button type="button" class="glcut-btn is-icon" data-action="prev" title="${escapeHTML(t("GLCUT.monitor.prev"))}" ${v.index > 0 ? "" : "disabled"}><i class="fa-solid fa-backward-step"></i></button>
       <button type="button" class="glcut-btn${v.hold ? " is-primary" : ""}" data-action="next">${escapeHTML(t(v.index + 1 >= v.count ? "GLCUT.monitor.finish" : "GLCUT.monitor.next"))} <i class="fa-solid fa-forward-step"></i></button>
       <button type="button" class="glcut-btn is-icon" data-action="watch" title="${escapeHTML(t(v.watching ? "GLCUT.monitor.unwatch" : "GLCUT.monitor.watch"))}"><i class="fa-solid ${v.watching ? "fa-compress" : "fa-expand"}"></i></button>
       <button type="button" class="glcut-btn is-icon is-danger" data-action="end" title="${escapeHTML(t("GLCUT.monitor.end"))}"><i class="fa-solid fa-stop"></i></button>`
+    : v.preview ? `
+      <button type="button" class="glcut-btn is-icon" data-action="dismiss" title="${escapeHTML(t("GLCUT.monitor.dismiss"))}"><i class="fa-solid fa-xmark"></i></button>`
     : `
       <button type="button" class="glcut-btn" data-action="reveal-everyone"><i class="fa-solid fa-users"></i> ${escapeHTML(t("GLCUT.monitor.revealEveryone"))}</button>
       <button type="button" class="glcut-btn" data-action="reveal-stream"><i class="fa-solid fa-video"></i> ${escapeHTML(t("GLCUT.monitor.revealStream"))}</button>

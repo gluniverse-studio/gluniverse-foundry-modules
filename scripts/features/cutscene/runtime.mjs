@@ -5,7 +5,7 @@
  * Nothing is written to a document while a Run plays. The Run lives in memory
  * on the GMs' clients and on the audience's; it travels on the suite socket
  * with `recipients`, which the SERVER filters, so a player outside the audience
- * never receives the pictures, the captions or even the news that a Run exists.
+ * never receives the pictures or even the news that a Run exists.
  *
  *   run  { run, index, at }   to the audience (no audience list) and the other truth GMs (with it)
  *   step { runId, index, at } same recipients
@@ -176,6 +176,8 @@ function startLocal(run, index, at) {
   if (cur && cur.run.id === run.id && !cur.ended) {
     // the same Run again (the owner came back from a reload): just follow the clock
     cur.index = index; cur.at = at;
+    // the owner came back with an empty receipt list: say again that this screen has it
+    if (!isTruth() && cur.shown != null && !run.preview) emitSocket(FEATURE_ID, { t: MSG.ack, runId: run.id, loaded: true }, { recipients: truthGMIds() });
     tick();
     return;
   }
@@ -469,7 +471,7 @@ function onMessage(msg, _claimed, meta) {
       return;
     }
     case MSG.ask: {
-      if (!isTruth() || !cur || cur.ended || !meta?.attested) return;
+      if (!isTruth() || !cur || cur.ended || cur.run.preview || !meta?.attested) return;
       // the owner answers; another truth GM only when the owner is not online
       const owner = cur.run.owner ? game.users.get(cur.run.owner) : null;
       if (owner?.active && owner.id !== me().id) return;
