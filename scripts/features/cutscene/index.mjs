@@ -105,7 +105,7 @@ function onInit() {
     search: (query) => {
       const L = (k) => game.i18n.localize(k);
       return readLibrary()
-        .map((c, i) => ({ c, i, score: foldText(query) ? matchScore(c.name || "", c.panels.map((p) => `${p.eyebrow} ${p.title} ${p.line}`).join(" "), query) : 1 }))
+        .map((c, i) => ({ c, i, score: foldText(query) ? matchScore(c.name || "", c.name || "", query) : 1 }))
         .filter((r) => r.score > 0)
         .sort((a, b) => b.score - a.score || a.i - b.i)
         .slice(0, 12)

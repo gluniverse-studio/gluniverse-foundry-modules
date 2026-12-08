@@ -9,7 +9,8 @@
  *     stream login or a player who was not chosen in; a socket emit without
  *     `recipients`; authority read from `isGM` (the stream login is a GM);
  *   - a Hold that stops holding, or a timed panel that never ends;
- *   - a pan that shows the picture's edge for some focus point;
+ *   - a caption or a camera move creeping back (pictures only: the owner,
+ *     2026-12-08);
  *   - a wipe whose shapes change point count (WAAPI then snaps instead of
  *     interpolating) or that leans against the brand's 115° cut;
  *   - a `data-action` with no handler (a dead button), a runtime-built i18n key
@@ -54,7 +55,7 @@ for (const junk of [null, undefined, 3, "x", [], { panels: "no" }, { panels: [nu
   const lib = M.normaliseLibrary([{ id: "sameIdSameId0002" }, { id: "sameIdSameId0002" }]);
   ok(lib[0].id !== lib[1].id, "duplicate Cutscene ids are repaired");
   ok(M.normalisePanel({ seconds: 9999 }).seconds === C.SECONDS_MAX, "seconds are clamped");
-  ok(M.normalisePanel({ move: { kind: "zoom", dir: "sideways" } }).move.kind === "push", "an unknown move reads as push");
+  ok(JSON.stringify(Object.keys(M.normalisePanel({ src: "a", eyebrow: "x", title: "y", line: "z", move: { kind: "push" } })).sort()) === JSON.stringify(["focus", "id", "seconds", "src"]), "a panel is a picture only: no caption, no camera move");
   ok(M.normaliseRun({ id: "bad id!", panels: [{ src: "a" }] }) === null, "a Run with a malformed id is refused");
   ok(M.normaliseRun({ id: "goodRunIdAAAAAAA", panels: [{ src: "" }] }) === null, "a Run with nothing to show is refused");
 }
@@ -96,33 +97,13 @@ for (const junk of [null, undefined, 3, "x", [], { panels: "no" }, { panels: [nu
   ok(M.msToNext(P(4, 0), 0, 0, 1000) === 3000 && M.msToNext(P(4, 0), 1, 0, 1000) === null, "msToNext counts down a timed panel and is null on a Hold");
 }
 
-/* ── the camera ─────────────────────────────────────────────────────────── */
+/* ── pictures only ───────────────────────────────────────────────────────── */
 
 {
-  const edgeFree = (cam, focus) => {
-    for (const k of [cam.from, cam.to]) {
-      for (const axis of ["x", "y"]) {
-        const o = focus[axis];
-        const t = axis === "x" ? k.tx : k.ty;
-        // the scaled picture spans [o(1-s)+t, o(1-s)+s+t] in frame units: it must cover [0, 1]
-        const lo = o * (1 - k.s) + t;
-        const hi = lo + k.s;
-        if (lo > 1e-9 || hi < 1 - 1e-9) return false;
-      }
-    }
-    return true;
-  };
-  for (const kind of C.MOVES) for (const dir of C.DIRS) for (const fx of [0, 0.1, 0.5, 0.9, 1]) for (const fy of [0, 0.5, 1]) for (const seconds of [0, 6]) {
-    const p = M.normalisePanel({ src: "a", seconds, move: { kind, dir }, focus: { x: fx, y: fy } });
-    const cam = M.cameraFor(p);
-    if (!edgeFree(cam, p.focus)) { fail(`the camera shows an edge: ${kind} ${dir} focus ${fx},${fy} ${seconds}s`); break; }
-    if (kind !== "none" && !(cam.ms > 0)) fail(`a ${kind} move has no length (${seconds}s)`);
-  }
-  const hold = M.cameraFor(M.normalisePanel({ src: "a", seconds: 0, move: { kind: "push" } }));
-  ok(Math.abs(hold.to.s - C.CAMERA.holdCap) < 1e-9 && Math.abs(hold.ms - ((C.CAMERA.holdCap - C.CAMERA.pushFrom) / C.CAMERA.holdRate) * 1000) < 1, "a Hold keeps pushing at holdRate up to holdCap");
-  ok(M.cameraFor(M.normalisePanel({ src: "a.webm", move: { kind: "push" } }), { video: true }).ms === 0, "a video panel does not move");
-  const player = read("scripts/features/cutscene/overlay/player.mjs");
-  ok(/easing:\s*"linear"/.test(player), "the camera runs linear (an eased move settles and reads frozen)");
+  const player = read("scripts/features/cutscene/overlay/player.mjs").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  for (const word of ["caption", "eyebrow", "title", "scale(", "translate(", "glcut-count"]) ok(!player.includes(word), `the player draws only pictures: it mentions "${word}"`);
+  const css = read("styles/cutscene.css");
+  for (const cls of [".glcut-caption", ".glcut-title", ".glcut-tab", ".glcut-line", ".glcut-count", ".glcut-shade"]) ok(!css.includes(cls), `the overlay sheet styles ${cls}, which no longer exists`);
 }
 
 /* ── the wipe ───────────────────────────────────────────────────────────── */
@@ -150,8 +131,6 @@ const lang = JSON.parse(read("lang/cutscene.en.json"));
   const src = ["index.mjs", "runtime.mjs", "store.mjs", "overlay/monitor.mjs", "overlay/player.mjs", "apps/builder.mjs", "apps/builder-view.mjs"]
     .map((f) => read(`scripts/features/cutscene/${f}`)).join("\n");
   for (const m of src.matchAll(/"(GLCUT\.[A-Za-z0-9_.]+|GLS\.feature\.cutscene\.[a-z]+)"/g)) ok(m[1] in lang, `missing lang key ${m[1]}`);
-  for (const m of C.MOVES) ok(`GLCUT.move.${m}` in lang, `missing GLCUT.move.${m}`);
-  for (const d of C.DIRS) ok(`GLCUT.dir.${d}` in lang, `missing GLCUT.dir.${d}`);
   for (const s of ["ok", "wait", "off", "fail"]) ok(`GLCUT.monitor.state.${s}` in lang, `missing GLCUT.monitor.state.${s}`);
   for (const k of ["next", "prev", "end", "panic", "builder"]) ok(`GLCUT.keys.${k}Hint` in lang, `missing GLCUT.keys.${k}Hint`);
 }
@@ -161,7 +140,7 @@ const t = (k, d) => { let s = lang[k] ?? `!!${k}`; if (d) for (const [a, b] of O
 
 {
   const people = [{ id: "p1", label: "Leng · Reaper", short: "Leng" }, { id: "st", label: "Stream", stream: true }];
-  const c = M.normaliseCutscene({ name: "x", audience: { users: ["p1"] }, panels: [{ src: "a.webp", move: { kind: "pan" } }, { src: "b.webp" }] });
+  const c = M.normaliseCutscene({ name: "x", audience: { users: ["p1"] }, panels: [{ src: "a.webp" }, { src: "b.webp" }] });
   const html = [
     V.builderView({ list: [{ id: c.id, name: c.name, count: 2, who: "Leng" }], selected: c, panelId: c.panels[0].id, people, playing: { cutsceneId: c.id, ended: false }, t }),
     V.builderView({ list: [], selected: null, panelId: null, people, playing: null, t }),
@@ -169,7 +148,7 @@ const t = (k, d) => { let s = lang[k] ?? `!!${k}`; if (d) for (const [a, b] of O
   ok(!html.includes("!!GLCUT"), "the builder draws a key with no string");
   const builder = read("scripts/features/cutscene/apps/builder.mjs");
   for (const a of new Set([...html.matchAll(/data-action="([^"]+)"/g)].map((m) => m[1]))) ok(builder.includes(`case "${a}"`), `builder action "${a}" has no handler`);
-  for (const f of ["name", "sound", "src", "eyebrow", "title", "line", "seconds"]) ok(html.includes(`name="${f}"`) && builder.includes(`"${f}"`), `builder field ${f} is drawn and saved`);
+  for (const f of ["name", "sound", "src", "seconds"]) ok(html.includes(`name="${f}"`) && builder.includes(`"${f}"`), `builder field ${f} is drawn and saved`);
   ok(html.includes("disabled") && /data-action="play"[^>]*>/.test(html), "the Play button exists");
   const none = V.builderView({ list: [], selected: M.normaliseCutscene({ panels: [{ src: "a" }] }), panelId: null, people, playing: null, t });
   ok(/data-action="play" disabled/.test(none), "Play is disabled while nobody is chosen");
@@ -225,7 +204,7 @@ for (const f of ["styles/cutscene.css", "styles/cutscene-apps.css"]) {
   for (const m of css.matchAll(/@keyframes\s+([\w-]+)/g)) ok(m[1].startsWith("glcut-"), `${f}: keyframes ${m[1]} must carry the feature prefix`);
   for (const m of css.matchAll(/(--glcut-[\w-]+)\s*:\s*([^;]+);/g)) {
     const [, name, value] = m;
-    if (/^--glcut-(bar|gutter|lib|tone)$/.test(name)) continue; // layout and the one-tone variable
+    if (/^--glcut-(bar|lib|tone)$/.test(name)) continue; // layout and the one-tone variable
     ok(/var\(--gl-is-|var\(--gl-tint-|var\(--glcut-/.test(value), `${f}: ${name} restates a value instead of aliasing core (${value.trim()})`);
   }
   for (const m of css.matchAll(/(--gl-(?!is-)[\w-]+)\s*:/g)) fail(`${f}: redeclares a foundation token ${m[1]}`);

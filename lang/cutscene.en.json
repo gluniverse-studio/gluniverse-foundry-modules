@@ -1,21 +1,10 @@
 {
   "GLS.feature.cutscene.title": "Cutscene",
-  "GLS.feature.cutscene.hint": "Full-screen cutscenes played over the scene to the players you choose: a private vision for one player, or a short cinematic beat for the whole table. Each cutscene is a few panels (image or video) between letterbox bars, with a slow push-in or pan and a caption, and it leaves the scene exactly as it was: tokens, background and everyone's camera are untouched. The stream login is an audience of its own. System agnostic.",
-
+  "GLS.feature.cutscene.hint": "Full-screen cutscenes played over the scene to the players you choose: a private vision for one player, or a short cinematic beat for the whole table. A cutscene is a few pictures (image or video) between letterbox bars, and it leaves the scene exactly as it was: tokens, background and everyone's camera are untouched. The stream login is an audience of its own. System agnostic.",
   "GLCUT.untitled": "Untitled cutscene",
   "GLCUT.controls.builder": "Cutscenes",
-
   "GLCUT.audience.everyone": "Everyone",
   "GLCUT.audience.stream": "Stream",
-
-  "GLCUT.move.none": "Still",
-  "GLCUT.move.push": "Push in",
-  "GLCUT.move.pan": "Pan",
-  "GLCUT.dir.left": "Pan left",
-  "GLCUT.dir.right": "Pan right",
-  "GLCUT.dir.up": "Pan up",
-  "GLCUT.dir.down": "Pan down",
-
   "GLCUT.builder.windowTitle": "Cutscenes",
   "GLCUT.builder.library": "Library",
   "GLCUT.builder.new": "New",
@@ -34,21 +23,13 @@
   "GLCUT.builder.addHint": "Add a panel from the file browser. You can also drop pictures here from the file browser.",
   "GLCUT.builder.noPanel": "Add a panel: press Add, or drop a picture on the strip.",
   "GLCUT.builder.dropHint": "Drop a picture here, or browse",
-  "GLCUT.builder.focusHint": "Click the picture to set its focus point: the part the camera keeps in view.",
+  "GLCUT.builder.focusHint": "Click the picture to set its focus point: the part kept in view when the picture is cropped to the screen.",
   "GLCUT.builder.picture": "Picture",
   "GLCUT.builder.picturePlaceholder": "Image or video path",
   "GLCUT.builder.browse": "Browse",
-  "GLCUT.builder.eyebrow": "Eyebrow",
-  "GLCUT.builder.eyebrowPlaceholder": "Sector 14 Badlands",
-  "GLCUT.builder.title": "Title",
-  "GLCUT.builder.titlePlaceholder": "The Thumper",
-  "GLCUT.builder.line": "Line",
-  "GLCUT.builder.linePlaceholder": "A caption under the picture",
   "GLCUT.builder.length": "Length",
   "GLCUT.builder.hold": "Hold",
   "GLCUT.builder.secondsHint": "Seconds on screen. 0 holds until you press Next.",
-  "GLCUT.builder.move": "Camera",
-  "GLCUT.builder.direction": "Pan direction",
   "GLCUT.builder.moveEarlier": "Move earlier",
   "GLCUT.builder.moveLater": "Move later",
   "GLCUT.builder.deletePanel": "Remove panel",
@@ -60,7 +41,6 @@
   "GLCUT.builder.live": "Live",
   "GLCUT.builder.panic": "Clear all screens",
   "GLCUT.builder.panicHint": "Take every cutscene off every screen in the world at once, even one this window has lost track of.",
-
   "GLCUT.monitor.live": "Live",
   "GLCUT.monitor.preview": "Preview",
   "GLCUT.monitor.ended": "Ended",
@@ -81,7 +61,6 @@
   "GLCUT.monitor.state.wait": "loading",
   "GLCUT.monitor.state.off": "offline",
   "GLCUT.monitor.state.fail": "picture failed",
-
   "GLCUT.keys.next": "Cutscene: next panel",
   "GLCUT.keys.nextHint": "GM only. Moves the cutscene on air to its next panel (on the last panel, finishes it).",
   "GLCUT.keys.prev": "Cutscene: previous panel",
@@ -92,12 +71,10 @@
   "GLCUT.keys.panicHint": "GM only. Takes every cutscene off every screen in the world.",
   "GLCUT.keys.builder": "Cutscene: open the builder",
   "GLCUT.keys.builderHint": "GM only. Opens or closes the Cutscenes window.",
-
   "GLCUT.quick.group": "Cutscenes",
   "GLCUT.quick.play": "Play",
   "GLCUT.quick.preview": "Preview",
   "GLCUT.quick.edit": "Edit",
-
   "GLCUT.warn.noPanels": "This cutscene has no pictures yet.",
   "GLCUT.warn.noAudience": "Nobody would see this cutscene: choose who sees it first."
 }

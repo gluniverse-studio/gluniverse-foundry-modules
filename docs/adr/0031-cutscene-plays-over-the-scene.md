@@ -2,7 +2,8 @@
 
 Status: accepted (2026-12-08). Asked for while preparing Aegis Fallen S02E25.
 Design reviewed by Fable before the build (studio rule: design is Fable's call);
-its must-change list is folded in below.
+its must-change list is folded in below. Amended the same day after the owner
+saw the draft: pictures only, no captions and no camera moves (see Look).
 
 ## Context
 
@@ -28,7 +29,7 @@ through `store.mjs` with total normalisers. A Cutscene is prepared before the
 session on any GM's machine and played from another. Every Foundry document
 and world setting reaches every client, so the library is not a secrecy
 boundary: a player who opens the console can read it. What is enforced is
-the Run: its pictures, captions and sound travel on the suite socket with
+the Run: its pictures and sound travel on the suite socket with
 `recipients`, which the server filters. A player outside the Audience gets no
 message about a Run at all, not even that one exists. Players get the Run
 without the audience list; GMs get it with the list, for the Monitor.
@@ -41,8 +42,7 @@ client setting (prepping on one machine and playing on another breaks).
 at }`, where `at` is the server time the panel began. Every client turns that
 into the panel on screen (`model.mjs` `clockAt`): timed panels advance on their
 own, a Hold waits for the GM, and a timed last panel ends the Run. A client that
-loads late asks the GMs (`ask`) and lands on the right panel at the right
-camera position. Steps carry an absolute index, so two GMs pressing Next is
+loads late asks the GMs (`ask`) and lands on the right panel. Steps carry an absolute index, so two GMs pressing Next is
 last-write-wins, never a double step.
 
 **Authority is `seesTruth`, never `isGM`.** The stream login holds GM rights and
@@ -79,13 +79,11 @@ Etched Glass is legacy. The skin aliases `--gl-is-*` as `--glcut-*` on the
 feature's own roots (ADR 0012) and writes nothing on `:root`.
 - **The frame (Endfield).** A 2.39:1 scope between film-black bars, each
   `max(7cqh, (100cqh − 100cqw/2.39)/2)`.
-- **The caption is split.** A full caption does not fit the bar (138 px at
-  1080p). The eyebrow on a paper tab cut at 115° and the title (800 weight,
-  `clamp(28px, 3.4cqw, 64px)`) sit on the picture, lower left, over a
-  film-black shade. The line sits in the bottom bar in paper, 500 weight,
-  `clamp(16px, 1.15cqw, 24px)`, because dim text dies in stream compression.
-- **No UI on the film.** The panel clock lives on the Monitor, never on the
-  Audience's screen.
+- **Pictures only.** The draft carried a caption per panel (an eyebrow tab,
+  a title on the picture, a line in the bar), a panel counter and a slow
+  linear push or pan. The owner judged it too much: a panel is its picture,
+  still, cropped about its focus point, and nothing else is on the film. The
+  panel's clock lives on the Monitor, never on the Audience's screen.
 - **Container units only.** Every length is a container unit of the overlay's
   root, never vh/vw. The Monitor mounts the same player in a 1920×1080 box
   scaled down, so its miniature is the Audience's frame, not a lookalike.
@@ -98,12 +96,6 @@ follows. The next picture is revealed in its wake. The same gesture is used:
 - between panels: a 400 ms wipe, mirrored for a step back;
 - on close: in reverse, taking the picture away to the live scene (400 ms),
   then the bars retract.
-
-The caption's tab slashes in, and the title slides 24 px with no overshoot. The
-camera is linear and never settles:
-- push: 1.04 → 1.10 over a timed panel;
-- a Hold keeps pushing at 0.4 %/s up to 1.18;
-- pan: ±3 % at 1.10, clamped by the focus point so no edge ever shows.
 
 Every duration is `TIMING` × the motion scale. As the repo rules require,
 the OS reduced-motion preference is not read.
@@ -119,11 +111,11 @@ renders there when the Stream is chosen.
 ## Consequences
 
 - A Vision is private on the wire and not in storage, and the docs say so.
-- Video panels play muted and looped, with no camera move. A per-Cutscene sound
+- Video panels play muted and looped. A per-Cutscene sound
   cue plays once on each audience client (Foundry's AudioHelper, local only).
 - Choosing an audience by actor is reserved in the model (`audience.actors`,
   resolved to the actor's player owners). v1's builder chooses players by a chip
   labelled with their character.
 - Not in v1: drag-reorder (◀ ▶ buttons instead), a player skip, a quick "show
-  this picture" from the file browser, a pull-out move.
+  this picture" from the file browser.
 - `tools/cutscene-check.mjs` pins all of the above that can fail silently.

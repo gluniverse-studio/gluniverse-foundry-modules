@@ -15,7 +15,6 @@
  *   ?view=monitor   the GM's screen: the table with the Monitor playing it
  *   ?view=builder   the builder window, at its shipped size
  *   &panel=N        (overlay, monitor) settle on panel N (1-based) as a still
- *   &t=MS           …that far into the panel (the camera's position)
  *   &play=0         do not play; with panel= a still
  *   &ended=1        (monitor) the Monitor after the Run ended (Reveal buttons)
  *   &k=N           motion scale (k=6 plays every beat six times slower, for frame checks)
@@ -110,14 +109,13 @@ const cutscene = normaliseCutscene({
   id: 'thumperRidgeAAAA', name: 'Thumper, from the ridge',
   audience: { everyone: true, stream: true },
   panels: [
-    { id: 'p1aaaaaaaaaaaaaa', src: pick(0), eyebrow: 'Sector 14 Badlands', title: 'The Thumper', line: 'A fallen Overseer siege engine, half buried where it fell, still breathing steam into the dust.', seconds: 6, move: { kind: 'push' }, focus: { x: 0.55, y: 0.35 } },
-    { id: 'p2aaaaaaaaaaaaaa', src: pick(1), eyebrow: 'Reaper', title: 'Golden Chains', line: 'Over the ruined station, chains of gold pull the souls of the dead upward.', seconds: 0, move: { kind: 'pan', dir: 'up' }, focus: { x: 0.5, y: 0.3 } },
-    { id: 'p3aaaaaaaaaaaaaa', src: pick(2), eyebrow: '', title: '', line: 'Somewhere below, something answers.', seconds: 6, move: { kind: 'push' }, focus: { x: 0.62, y: 0.5 } },
+    { id: 'p1aaaaaaaaaaaaaa', src: pick(0), seconds: 6, focus: { x: 0.55, y: 0.35 } },
+    { id: 'p2aaaaaaaaaaaaaa', src: pick(1), seconds: 0, focus: { x: 0.5, y: 0.3 } },
+    { id: 'p3aaaaaaaaaaaaaa', src: pick(2), seconds: 6, focus: { x: 0.62, y: 0.5 } },
   ],
 });
 const panels = cutscene.panels;
 const panelArg = Number(q.get('panel') || 0);
-const tArg = Number(q.get('t') || 0);
 const playing = q.get('play') !== '0';
 const k = Number(q.get('k') || 1);
 await preloadPanels(panels);
@@ -157,11 +155,11 @@ if (view === 'builder') {
 } else if (view === 'monitor') {
   monitor = new CutsceneMonitor({ t, onAction: (a) => ({ next: api.next, prev: api.prev, end: api.close })[a]?.() });
   monitor.update(monitorView(q.get('ended') === '1'), () => ({ progress: panels[i].seconds > 0 ? 0.42 : null }));
-  if (panelArg) monitor.player.settle(panels, i, { elapsed: tArg });
+  if (panelArg) monitor.player.settle(panels, i);
   else if (playing) monitor.player.open(panels, 0, { scale: k });
 } else {
   player = new CutscenePlayer({ root: document.body });
-  if (panelArg) player.settle(panels, i, { elapsed: tArg });
+  if (panelArg) player.settle(panels, i);
   else if (playing) player.open(panels, 0, { scale: k });
   window.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') api.next(); if (e.key === 'ArrowLeft') api.prev(); if (e.key === 'Escape') api.close(); });
 }

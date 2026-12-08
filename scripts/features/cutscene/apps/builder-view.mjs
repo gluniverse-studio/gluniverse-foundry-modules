@@ -13,15 +13,13 @@
  *   t(key, data)
  *
  * Fields carry a `name` the app reads on `change`: `name`, `sound`, and the
- * selected panel's `src`, `eyebrow`, `title`, `line`, `seconds`.
+ * selected panel's `src` and `seconds`. A panel is a picture only (no caption,
+ * no camera move: the owner, 2026-12-08).
  */
 
 import { escapeHTML as h } from "../../../core/util.mjs";
-import { DIRS, LENGTHS, MOVES } from "../constants.mjs";
+import { LENGTHS } from "../constants.mjs";
 import { isEmptyAudience, isVideo } from "../model.mjs";
-
-const ICON_MOVE = { none: "fa-square", push: "fa-magnifying-glass-plus", pan: "fa-arrows-left-right" };
-const ICON_DIR = { left: "fa-arrow-left", right: "fa-arrow-right", up: "fa-arrow-up", down: "fa-arrow-down" };
 
 /** Who a Cutscene plays to, in words ("Reaper · Stream"). */
 export function audienceWords(audience, people, t) {
@@ -65,12 +63,6 @@ function panelForm(c, p, t) {
       : `<img src="${h(p.src)}" alt="" draggable="false">`;
   const lengths = LENGTHS.map((s) => `
       <button type="button" class="glcut-seg${p.seconds === s ? " is-on" : ""}" data-action="length" data-seconds="${s}">${s ? `${s}s` : h(t("GLCUT.builder.hold"))}</button>`).join("");
-  const moves = MOVES.map((m) => `
-      <button type="button" class="glcut-seg${p.move.kind === m ? " is-on" : ""}" data-action="move" data-move="${m}" title="${h(t(`GLCUT.move.${m}`))}"><i class="fa-solid ${ICON_MOVE[m]}"></i> ${h(t(`GLCUT.move.${m}`))}</button>`).join("");
-  const dirs = p.move.kind === "pan" ? `
-    <div class="glcut-segs glcut-segs--dirs" role="group" aria-label="${h(t("GLCUT.builder.direction"))}">
-      ${DIRS.map((d) => `<button type="button" class="glcut-seg${p.move.dir === d ? " is-on" : ""}" data-action="dir" data-dir="${d}" title="${h(t(`GLCUT.dir.${d}`))}"><i class="fa-solid ${ICON_DIR[d]}"></i></button>`).join("")}
-    </div>` : "";
   return `
     <div class="glcut-panel-edit">
       <div class="glcut-frame" data-action="focus" title="${h(t("GLCUT.builder.focusHint"))}">
@@ -85,29 +77,10 @@ function panelForm(c, p, t) {
             <button type="button" class="glcut-btn is-icon" data-action="browse" title="${h(t("GLCUT.builder.browse"))}"><i class="fa-solid fa-folder-open"></i></button>
           </span>
         </label>
-        <label class="glcut-field">
-          <span class="glcut-label">${h(t("GLCUT.builder.eyebrow"))}</span>
-          <input type="text" name="eyebrow" value="${h(p.eyebrow)}" placeholder="${h(t("GLCUT.builder.eyebrowPlaceholder"))}">
-        </label>
-        <label class="glcut-field">
-          <span class="glcut-label">${h(t("GLCUT.builder.title"))}</span>
-          <input type="text" name="title" value="${h(p.title)}" placeholder="${h(t("GLCUT.builder.titlePlaceholder"))}">
-        </label>
-        <label class="glcut-field">
-          <span class="glcut-label">${h(t("GLCUT.builder.line"))}</span>
-          <textarea name="line" rows="2" placeholder="${h(t("GLCUT.builder.linePlaceholder"))}">${h(p.line)}</textarea>
-        </label>
         <div class="glcut-field">
           <span class="glcut-label">${h(t("GLCUT.builder.length"))}</span>
           <div class="glcut-segs">${lengths}
             <input type="number" name="seconds" min="0" max="120" step="1" value="${p.seconds}" title="${h(t("GLCUT.builder.secondsHint"))}">
-          </div>
-        </div>
-        <div class="glcut-field">
-          <span class="glcut-label">${h(t("GLCUT.builder.move"))}</span>
-          <div class="glcut-move-row">
-            <div class="glcut-segs">${moves}</div>
-            ${dirs}
           </div>
         </div>
         <div class="glcut-panel-tools">

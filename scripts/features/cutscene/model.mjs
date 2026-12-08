@@ -3,7 +3,11 @@
  * DOM or Hooks, so the check tool and the preview import it as is.
  *
  *   Cutscene { id, name, panels: Panel[], audience: Audience, sound: { src, volume } | null }
- *   Panel    { id, src, eyebrow, title, line, seconds (0 = Hold), move: { kind, dir }, focus: { x, y } }
+ *   Panel    { id, src, seconds (0 = Hold), focus: { x, y } }
+ *
+ * A panel is a picture and nothing else: no caption, no camera move (the owner,
+ * 2026-12-08). The focus point is where the picture is cropped about when its
+ * shape is not the screen's.
  *   Audience { everyone, stream, users: userId[], actors: actorId[] }
  *
  * Every normaliser is total: any input gives a well-formed value, so a library
@@ -15,7 +19,7 @@
  * already, so a later builder can offer actors without a data change.
  */
 
-import { CAMERA, DIRS, MOVES, SECONDS_MAX, VIDEO_RE, WIPE } from "./constants.mjs";
+import { SECONDS_MAX, VIDEO_RE, WIPE } from "./constants.mjs";
 
 const str = (v, max = 400) => (typeof v === "string" ? v.slice(0, max) : "");
 const num = (v, lo, hi, d) => {
@@ -36,12 +40,6 @@ export function newId() {
 
 export const isVideo = (src) => VIDEO_RE.test(String(src ?? ""));
 
-export function normaliseMove(m) {
-  const kind = MOVES.includes(m?.kind) ? m.kind : "push";
-  const dir = DIRS.includes(m?.dir) ? m.dir : "right";
-  return { kind, dir };
-}
-
 export function normaliseFocus(f) {
   return { x: num(f?.x, 0, 1, 0.5), y: num(f?.y, 0, 1, 0.5) };
 }
@@ -50,13 +48,9 @@ export function normalisePanel(p) {
   return {
     id: validId(p?.id) ? p.id : newId(),
     src: str(p?.src, 2000).trim(),
-    eyebrow: str(p?.eyebrow, 120),
-    title: str(p?.title, 200),
-    line: str(p?.line, 600),
     // 0 is Hold: the panel waits for the GM. The default, because the GM narrates
     // live and a vision that ends mid-sentence is the worst failure.
     seconds: Math.round(num(p?.seconds, 0, SECONDS_MAX, 0)),
-    move: normaliseMove(p?.move),
     focus: normaliseFocus(p?.focus),
   };
 }
@@ -166,46 +160,6 @@ export function msToNext(panels, index, at, now) {
   if (c.ended) return null;
   const s = panels[c.index].seconds;
   return s > 0 ? Math.max(0, c.at + s * 1000 - now) : null;
-}
-
-/* ── The camera ─────────────────────────────────────────────────────────── */
-
-/**
- * The camera's keyframes for one panel: from and to transforms of the picture
- * (scale about the focus point, then a translate as a fraction of the frame),
- * and how long the move runs. A pan is clamped so no edge of the picture ever
- * shows: scaling by s about origin o leaves o·(s−1) of margin on the near side
- * and (1−o)·(s−1) on the far side.
- *
- * @returns {{ from: {s,tx,ty}, to: {s,tx,ty}, ms: number }}
- */
-export function cameraFor(panel, { video = false } = {}) {
-  const move = panel?.move ?? { kind: "none" };
-  const f = normaliseFocus(panel?.focus);
-  const timedMs = panel?.seconds > 0 ? panel.seconds * 1000 : 0;
-  const still = { s: 1, tx: 0, ty: 0 };
-  if (video || move.kind === "none") return { from: still, to: still, ms: 0 };
-  if (move.kind === "push") {
-    if (timedMs) return { from: { s: CAMERA.pushFrom, tx: 0, ty: 0 }, to: { s: CAMERA.pushTo, tx: 0, ty: 0 }, ms: timedMs };
-    const ms = ((CAMERA.holdCap - CAMERA.pushFrom) / CAMERA.holdRate) * 1000;
-    return { from: { s: CAMERA.pushFrom, tx: 0, ty: 0 }, to: { s: CAMERA.holdCap, tx: 0, ty: 0 }, ms };
-  }
-  // pan: the camera travels in `dir`, so the picture moves the other way
-  const s = CAMERA.panScale;
-  const ms = timedMs || CAMERA.panHoldMs;
-  const horizontal = move.dir === "left" || move.dir === "right";
-  const o = horizontal ? f.x : f.y;
-  const near = o * (s - 1);          // room to move the picture towards + (shows its left/top side)
-  const far = (1 - o) * (s - 1);     // room to move it towards −
-  const plus = Math.min(CAMERA.panReach, near);
-  const minus = Math.min(CAMERA.panReach, far);
-  // camera right/down → picture travels from + to −
-  const forward = move.dir === "right" || move.dir === "down";
-  const a = forward ? plus : -minus;
-  const b = forward ? -minus : plus;
-  const from = horizontal ? { s, tx: a, ty: 0 } : { s, tx: 0, ty: a };
-  const to = horizontal ? { s, tx: b, ty: 0 } : { s, tx: 0, ty: b };
-  return { from, to, ms };
 }
 
 /* ── The 115° slab wipe ─────────────────────────────────────────────────── */

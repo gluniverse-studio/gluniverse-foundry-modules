@@ -1988,8 +1988,8 @@ nothing to it (docs/adr/0031-cutscene-plays-over-the-scene.md). Four things are
 worth knowing before you change it.
 
 **A Vision is private on the wire, not in storage.** The library is the world
-setting `cut.library`, which every client can read. A Run (its pictures,
-captions and sound) travels only with `recipients`, and players get it with no
+setting `cut.library`, which every client can read. A Run (its pictures
+and sound) travels only with `recipients`, and players get it with no
 audience list (`runPayload`). An emit without recipients puts a private Vision
 in every player's socket traffic while every screen looks right. The panic
 (`end { all }`) is the one exception.
@@ -2009,8 +2009,9 @@ safety nets are load-bearing on a live stream:
 **The overlay is sized in container units.** The Monitor mounts the shipped
 player in a 1920×1080 box scaled down, so a vh/vw length draws the miniature
 for the GM's screen. The wipe's shapes keep their point count (WAAPI
-interpolates, never snaps) and lean like the brand's tags. The camera is
-linear and clamped by the focus point.
+interpolates, never snaps) and lean like the brand's tags. A panel is its
+picture only: no caption, no counter, no camera move (the owner, 2026-12-08);
+the check refuses one creeping back.
 
 The overlay sits at z 100002 (over the stream overlay and the crit cut-in) and
 the Monitor at 100003. Every `data-action` the builder or Monitor draws needs a
@@ -2019,7 +2020,7 @@ the Monitor at 100003. Every `data-action` the builder or Monitor draws needs a
 To see it: `node tools/cutscene-preview.mjs && node tools/preview-server.mjs`,
 then `/.preview/cutscene.html`:
 - `view=overlay|monitor|builder`;
-- `panel=N&t=MS` for stills;
+- `panel=N` for stills;
 - `k=8` for slow motion.
 
 The socket, the capture page and the sound need a live session. See

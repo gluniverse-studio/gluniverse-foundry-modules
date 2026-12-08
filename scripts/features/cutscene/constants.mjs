@@ -5,8 +5,9 @@
  * page import this under plain Node / a bare browser page.
  *
  * A Cutscene plays OVER the scene and never touches it (docs/adr/0031): a
- * full-screen overlay shown to an Audience, then taken away with tokens, the
- * background, the camera and Stage exactly as they were.
+ * full-screen overlay of pictures shown to an Audience, then taken away with
+ * tokens, the background, the camera and Stage exactly as they were. Pictures
+ * only: no captions, no camera moves (the owner, 2026-12-08).
  */
 
 export const FEATURE_ID = "cutscene";
@@ -34,30 +35,6 @@ export const MSG = Object.freeze({
 });
 
 /**
- * Camera Moves. i18n: GLCUT.move.<key>
- *   none — the picture holds still
- *   push — a slow linear push in about the focus point
- *   pan  — a slow linear pan in `dir` at a fixed scale, clamped so no edge shows
- */
-export const MOVES = Object.freeze(["none", "push", "pan"]);
-/** Pan directions: the way the CAMERA travels. i18n: GLCUT.dir.<key> */
-export const DIRS = Object.freeze(["left", "right", "up", "down"]);
-
-/**
- * The camera. Every move is LINEAR: an eased move settles and reads frozen.
- * Scales are of the frame (the picture already covers it).
- */
-export const CAMERA = Object.freeze({
-  pushFrom: 1.04,
-  pushTo: 1.10,          // over a timed panel's whole length
-  holdRate: 0.004,       // a Hold panel keeps pushing at this much scale per second…
-  holdCap: 1.18,         // …until it reaches this, and rests there
-  panScale: 1.10,
-  panReach: 0.03,        // ± this fraction of the frame, clamped by the focus point
-  panHoldMs: 16000,      // a Hold panel pans over this long, then rests
-});
-
-/**
  * Timing (ms at motion scale 1). The ONLY place a Cutscene duration is written;
  * the player multiplies these by the motion scale.
  */
@@ -71,13 +48,6 @@ export const TIMING = Object.freeze({
   wipeStep: 400,         // the same wipe between panels
   wipeClose: 400,        // the same wipe taking the picture away to the live scene
   barsOut: 240,
-  tabIn: 200,            // the caption's wedge tab slashes in
-  titleIn: 280,          // the title slides in (no overshoot)
-  titleSlide: 24,        // px at 1080p
-  lineDelay: 120,        // the line follows the title by this much
-  lineIn: 280,
-  captionOut: 160,
-  captionAfterWipe: 60,  // the caption starts this long after a wipe lands
 });
 
 /** The slab wipe's geometry, as fractions of the frame width. */
@@ -102,7 +72,7 @@ export const SAFETY = Object.freeze({
 export const LENGTHS = Object.freeze([0, 4, 6, 8, 12]);
 export const SECONDS_MAX = 120;
 
-/** Video extensions a panel may use (muted, looping, no camera move). */
+/** Video extensions a panel may use (muted, looping). */
 export const VIDEO_RE = /\.(webm|mp4|m4v|ogv)(\?.*)?$/i;
 
 /** The sessionStorage key the Run's owner keeps it under across a reload. */

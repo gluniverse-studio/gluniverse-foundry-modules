@@ -32,13 +32,12 @@ previews it, Ctrl+Enter opens it.
    - ◀ ▶ reorder panels.
 4. **Each panel**:
    - picture;
-   - eyebrow (small caps on a paper tab);
-   - title (large, on the picture);
-   - line (in the bottom bar);
    - length: **Hold** (waits for Next; the default) or 4 to 12 s (any number in
      the field);
-   - camera: Still, Push in, or Pan ← → ↑ ↓;
-   - focus point: click the picture. It is the part the camera keeps in view.
+   - focus point: click the picture. It is the part kept in view when the
+     picture is cropped to the screen.
+
+   A panel is its picture and nothing else: no caption, no camera move.
 5. **Sound cue** (optional): plays once when the cutscene starts.
 
 Everything saves as you type; there is no Save button.
@@ -81,22 +80,16 @@ plays, and cannot click the board (the overlay takes the pointer).
 - **Between panels.** The same wipe; a step back wipes the other way.
 - **Close.** The wipe in reverse takes the picture away to the live scene,
   and the bars retract.
-- **The caption.** The eyebrow's tab and the title sit on the picture, lower
-  left; the line sits in the bottom bar.
-- **The counter.** `02 / 04`, faint, in the top bar, only when there is more
-  than one panel.
-- **The camera.** Linear and never still:
-  - push 1.04 → 1.10 over a timed panel;
-  - a Hold keeps pushing slowly up to 1.18;
-  - a pan travels ±3 % at 1.10, clamped by the focus point so no edge shows.
-- **Video panels** play muted and looped, without a camera move.
+- **The picture.** Still, filling the frame, cropped about its focus point.
+  No caption, no counter, no camera move.
+- **Video panels** play muted and looped.
 
 ## How it works
 
 | File | Does |
 |------|------|
-| `constants.mjs` | ids, settings, socket types, `TIMING`, `CAMERA`, `WIPE`, `SAFETY` (pure) |
-| `model.mjs` | normalisers, `resolveAudience`, the clock `clockAt`, `cameraFor`, `wipeGeometry`, the payloads (pure) |
+| `constants.mjs` | ids, settings, socket types, `TIMING`, `WIPE`, `SAFETY` (pure) |
+| `model.mjs` | normalisers, `resolveAudience`, the clock `clockAt`, `wipeGeometry`, the payloads (pure) |
 | `store.mjs` | the only reader and writer of `cut.library` (queued writes) |
 | `runtime.mjs` | the Run: socket protocol, clock, sound, keys, the safety nets |
 | `overlay/player.mjs` | the overlay (pure DOM): full screen, or contained for the Monitor |
@@ -131,7 +124,7 @@ except the panic.
 ### Privacy
 
 The library is a world setting, so it reaches every client. A player who opens
-the browser console could read file paths and captions from it. Nothing a Run
+the browser console could read file paths from it. Nothing a Run
 sends reaches a player outside its audience. Keep a Vision's pictures out of
 other places a player can open (a shared journal, a tile).
 
@@ -145,7 +138,7 @@ node tools/cutscene-preview.mjs && node tools/preview-server.mjs   # /.preview/c
 The preview draws the shipped player, Monitor and builder over a stand-in
 table:
 - `view=overlay|monitor|builder`;
-- `panel=N&t=MS` for stills;
+- `panel=N` for stills;
 - `k=8` plays every beat eight times slower for frame checks;
 - `assets=` takes picture URLs; the default is any stills in
   `/.preview/cutscene-assets/`.

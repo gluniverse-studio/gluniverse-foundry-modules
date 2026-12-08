@@ -164,7 +164,7 @@ export function BuilderApp() {
       if (name === "sound") return updateCutscene(c.id, (x) => ({ ...x, sound: value.trim() ? { src: value.trim(), volume: x.sound?.volume ?? 0.8 } : null }));
       if (!this.panelId) return;
       if (name === "seconds") return updatePanel(c.id, this.panelId, (p) => ({ ...p, seconds: Number(value) || 0 }));
-      if (["src", "eyebrow", "title", "line"].includes(name)) return updatePanel(c.id, this.panelId, (p) => ({ ...p, [name]: name === "src" ? value.trim() : value }));
+      if (name === "src") return updatePanel(c.id, this.panelId, (p) => ({ ...p, src: value.trim() }));
       return null;
     }
 
@@ -207,8 +207,6 @@ export function BuilderApp() {
         }
         case "browse-sound": return c && filePicker("audio", c.sound?.src, (path) => updateCutscene(c.id, (x) => ({ ...x, sound: { src: path, volume: x.sound?.volume ?? 0.8 } })));
         case "length": return c && pid && updatePanel(c.id, pid, (p) => ({ ...p, seconds: Number(btn.dataset.seconds) || 0 }));
-        case "move": return c && pid && updatePanel(c.id, pid, (p) => ({ ...p, move: { ...p.move, kind: btn.dataset.move } }));
-        case "dir": return c && pid && updatePanel(c.id, pid, (p) => ({ ...p, move: { ...p.move, dir: btn.dataset.dir } }));
         case "focus": {
           const pic = btn.querySelector("img, video");
           if (!c || !pid || !pic) return null;

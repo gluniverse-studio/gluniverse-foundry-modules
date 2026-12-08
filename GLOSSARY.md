@@ -228,19 +228,14 @@ library and prepared before the session.
 _Avoid_: Shot, Reel, Cut (Theatre's words: they change the scene), slideshow
 
 **Panel**:
-One picture (image or video) of a Cutscene, with its caption (eyebrow, title, line), its
-length or Hold, its camera Move and its focus point.
+One picture (image or video) of a Cutscene, with its length or Hold and its focus point.
+Nothing is drawn over it: no caption, no camera move.
 _Avoid_: slide, frame, Shot
 
 **Hold** (of a Panel):
 A Panel with no length: it stays up until the GM presses Next. Every new Panel holds,
 because the GM narrates live.
 _Avoid_: pause, wait
-
-**Move**:
-The camera on a Panel: Still, Push in, or Pan in a direction. Always slow and linear, and
-never far enough to show the picture's edge.
-_Avoid_: Ken Burns, zoom
 
 **Audience**:
 Who sees a Cutscene: Everyone (every player), chosen players, and the Stream (the stream

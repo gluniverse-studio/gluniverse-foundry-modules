@@ -125,7 +125,7 @@ function tick() {
   if (!cur || cur.ended) return;
   const c = clockAt(cur.run.panels, cur.index, cur.at, serverNow());
   if (c.ended) { finishLocal(); return; }
-  if (c.index !== cur.shown) showLocal(c.index, c.at);
+  if (c.index !== cur.shown) showLocal(c.index);
   schedule();
 }
 
@@ -148,14 +148,13 @@ async function openLocal() {
   const c = clockAt(run.panels, cur.index, cur.at, serverNow());
   if (c.ended) { finishLocal({ quiet: true }); return; }
   cur.shown = c.index;
-  const elapsed = Math.max(0, serverNow() - c.at);
   if (wantsFull()) {
-    viewPlayer().open(run.panels, c.index, { scale: scale(), elapsed });
+    viewPlayer().open(run.panels, c.index, { scale: scale() });
     blockKeys(!isTruth());
     playSound();
   }
   if (isTruth()) {
-    monitor?.player?.open(run.panels, c.index, { scale: scale(), elapsed });
+    monitor?.player?.open(run.panels, c.index, { scale: scale() });
     renderMonitor();
   } else if (!run.preview) {
     emitSocket(FEATURE_ID, { t: MSG.ack, runId: run.id, loaded }, { recipients: truthGMIds() });
@@ -163,13 +162,12 @@ async function openLocal() {
   schedule();
 }
 
-function showLocal(index, at) {
+function showLocal(index) {
   if (!cur) return;
   const dir = index < (cur.shown ?? 0) ? -1 : 1;
   cur.shown = index;
-  const elapsed = Math.max(0, serverNow() - at);
-  if (wantsFull() && player?.mounted) player.show(index, { dir, scale: scale(), elapsed });
-  if (isTruth()) { monitor?.player?.show(index, { dir, scale: scale(), elapsed }); renderMonitor(); }
+  if (wantsFull() && player?.mounted) player.show(index, { dir, scale: scale() });
+  if (isTruth()) { monitor?.player?.show(index, { dir, scale: scale() }); renderMonitor(); }
   changed();
 }
 
@@ -303,7 +301,7 @@ function toggleWatch() {
   cur.watching = !cur.watching;
   if (cur.watching) {
     const c = clockAt(cur.run.panels, cur.index, cur.at, serverNow());
-    viewPlayer().open(cur.run.panels, c.index, { scale: scale(), elapsed: Math.max(0, serverNow() - c.at) });
+    viewPlayer().open(cur.run.panels, c.index, { scale: scale() });
   } else {
     player?.close({ scale: scale() }).catch(() => {});
   }

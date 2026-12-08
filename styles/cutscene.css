@@ -5,7 +5,8 @@
 
    Ink and Signal (DESIGN.md, ADR 0012): the core `--gl-is-*` family aliased as
    `--glcut-*` on these surfaces' own roots, never on :root. The overlay sits
-   over campaign art, so it carries no hue: paper type and film black. Film
+   over campaign art, so it carries no hue. It is pictures only (the owner,
+   2026-12-08): no caption, no counter, no camera move. Film
    black is the tint channel, not `ink-0`, so the bars are the darkest thing on
    screen. The Monitor is a GM console plate; its one hue is the Stream chip
    (amber: the broadcast is watching).
@@ -47,7 +48,6 @@
   --glcut-font: var(--gl-is-font);
   --glcut-num: var(--gl-is-num);
   --glcut-film: rgb(var(--gl-tint-dark));
-  --glcut-type-shadow: 0 1px 2px rgb(var(--gl-tint-dark) / 0.6), 0 2px 28px rgb(var(--gl-tint-dark) / 0.45);
 }
 
 /* ═══ The overlay ═══════════════════════════════════════════════════════ */
@@ -63,7 +63,6 @@
   font-family: var(--glcut-font);
   /* the scope: a 2.39:1 picture between film-black bars, never thinner than 7% */
   --glcut-bar: max(7cqh, calc((100cqh - 100cqw / 2.39) / 2));
-  --glcut-gutter: 6cqw;
 }
 .glcut-overlay.glcut-overlay--block { pointer-events: auto; cursor: default; }
 .glcut-overlay.glcut-overlay--contained {
@@ -89,70 +88,7 @@
   height: 100%;
   object-fit: cover;
   display: block;
-  will-change: transform;
-  backface-visibility: hidden;
 }
-
-/* The shade under the title: the bottom 30% of the picture, film black 0 → 0.55. */
-.glcut-shade {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: var(--glcut-bar);
-  height: calc((100cqh - 2 * var(--glcut-bar)) * 0.3);
-  background: linear-gradient(to bottom, rgb(var(--gl-tint-dark) / 0) 0%, rgb(var(--gl-tint-dark) / 0.55) 100%);
-  opacity: 0;
-  z-index: 3;
-  pointer-events: none;
-}
-.glcut-shade:not(.is-on) { visibility: hidden; }
-
-/* The caption on the picture: the eyebrow's wedge tab, then the title. */
-.glcut-caption {
-  position: absolute;
-  left: var(--glcut-gutter);
-  bottom: calc(var(--glcut-bar) + 3cqh);
-  max-width: 62cqw;
-  z-index: 4;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1.1cqh;
-}
-.glcut-tab-clip { overflow: hidden; padding-right: 2px; }
-.glcut-caption:not(.has-tab) .glcut-tab-clip { display: none; }
-.glcut-tab {
-  display: block;
-  background: var(--glcut-paper);
-  color: var(--glcut-on-slab);
-  font-family: var(--glcut-font);
-  font-size: clamp(11px, 0.78cqw, 15px);
-  font-weight: 750;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  line-height: 1;
-  /* the 115° wedge on the tab's right edge, at the tab's own height */
-  padding: 0.62em calc(1.4em + 0.62em) 0.62em 0.9em;
-  clip-path: polygon(0 0, 100% 0, calc(100% - 1.15em) 100%, 0 100%);
-  opacity: 0;
-  white-space: nowrap;
-}
-.glcut-title {
-  font-family: var(--glcut-font);
-  font-size: clamp(28px, 3.4cqw, 64px);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.02;
-  color: var(--glcut-paper);
-  text-shadow: var(--glcut-type-shadow);
-  text-wrap: balance;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  opacity: 0;
-}
-.glcut-caption:not(.has-title) .glcut-title { display: none; }
 
 /* The slab train: the film-black slab and the paper wedge that lead a wipe. */
 .glcut-slab {
@@ -174,34 +110,7 @@
   transform: scaleY(0);
 }
 .glcut-bar--top { top: 0; transform-origin: 50% 0; }
-.glcut-bar--bottom { bottom: 0; transform-origin: 50% 100%; display: flex; align-items: center; }
-
-.glcut-count {
-  position: absolute;
-  left: var(--glcut-gutter);
-  bottom: 1.6cqh;
-  font-family: var(--glcut-num);
-  font-size: clamp(11px, 0.6cqw, 13px);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.18em;
-  color: var(--glcut-faint);
-}
-
-/* The line: in the bottom bar, centred on it, paper (dim dies in stream compression). */
-.glcut-line {
-  margin: 0 var(--glcut-gutter);
-  max-width: 62ch;
-  font-family: var(--glcut-font);
-  font-size: clamp(16px, 1.15cqw, 24px);
-  font-weight: 500;
-  line-height: 1.35;
-  color: var(--glcut-paper);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  opacity: 0;
-}
+.glcut-bar--bottom { bottom: 0; transform-origin: 50% 100%; }
 
 /* ═══ The Monitor (truth GMs only) ══════════════════════════════════════ */
 
