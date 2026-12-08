@@ -218,20 +218,23 @@ export function refreshLegendary(profile, live, turnKey) {
 
 /**
  * Can it spend one now, at the end of the turn `endedKey`? Once per other
- * creature's turn, never for its own turn. When its own turn has just begun
- * (`ownTurnNow`), the spend is from the pool as it stood before the refresh
- * (`carry`): the rules spend it at the end of the previous turn, before the
- * refresh, so it must not cost the new round's pool.
+ * creature's turn, never for its own turn. When its own turn (`ownTurnKey`)
+ * has just begun and the pool has already refreshed for it, the spend is
+ * from the pool as it stood before the refresh (`carry`): the rules spend it
+ * at the end of the previous turn, before the refresh, so it must not cost
+ * the new round's pool. Before that refresh lands the pool still is the old
+ * one, and a carry kept from an earlier round is never read.
  */
-export function canSpendLegendary(profile, live, { endedKey, endedIsSelf = false, ownTurnNow = false, broken = false, conditions = [] } = {}) {
+export function canSpendLegendary(profile, live, { endedKey, endedIsSelf = false, ownTurnKey = null, broken = false, conditions = [] } = {}) {
   const st = legendaryState(profile, live, { broken, conditions });
   if (!st) return { ok: false, reason: "none" };
   if (endedIsSelf) return { ok: false, reason: "own-turn" };
   if (st.blockedBy) return { ok: false, reason: st.blockedBy };
   if (live.legendary.spent.includes(endedKey)) return { ok: false, reason: "spent" };
-  const left = ownTurnNow && live.legendary.carry !== null ? live.legendary.carry : st.left;
+  const fromCarry = !!ownTurnKey && live.legendary.refreshed === ownTurnKey && live.legendary.carry !== null;
+  const left = fromCarry ? live.legendary.carry : st.left;
   if (left <= 0) return { ok: false, reason: "empty" };
-  return { ok: true, reason: null, left, fromCarry: ownTurnNow && live.legendary.carry !== null };
+  return { ok: true, reason: null, left, fromCarry };
 }
 
 export function spendLegendary(profile, live, { endedKey, fromCarry = false }) {
@@ -348,6 +351,9 @@ export function normalizeApplied(raw) {
         items: Array.isArray(inv.items) ? inv.items.filter((i) => i && typeof i._id === "string") : [],
         removed: Array.isArray(inv.removed) ? inv.removed.filter((s) => s && typeof s === "object") : [],
         created: Array.isArray(inv.created) ? inv.created.filter((s) => typeof s === "string") : [],
+        gauges: Array.isArray(inv.gauges)
+          ? inv.gauges.filter((g) => g && typeof g.id === "string").map((g) => ({ id: g.id, max: Math.max(1, Math.trunc(Number(g.max) || 1)), value: Math.max(0, Math.trunc(Number(g.value) || 0)) }))
+          : [],
       },
     };
   }).filter(Boolean);

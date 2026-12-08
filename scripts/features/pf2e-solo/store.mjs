@@ -17,7 +17,7 @@
 
 import { SUITE_ID, warn } from "../../core/const.mjs";
 import { escapeHTML } from "../../core/util.mjs";
-import { seesTruth, truthGMIds } from "../../core/gm-authority.mjs";
+import { truthGMIds } from "../../core/gm-authority.mjs";
 import { FLAGS } from "./constants.mjs";
 import { normalizeLive, emptyLive } from "./live.mjs";
 import { isSoloProfile, normalizeProfile, phaseEnabledNames, readProfile, slug } from "./profile.mjs";
@@ -114,6 +114,19 @@ export function mutateLive(combatant, fn) {
 /* ── Profile ─────────────────────────────────────────────────────────── */
 
 /**
+ * The abilities a phase has not brought in yet, as unsaved Item documents
+ * (for the stat block export, so a dormant ability is not lost on a round
+ * trip). Nothing here is created on the actor.
+ */
+export function dormantItems(actor) {
+  const Cls = globalThis.CONFIG?.Item?.documentClass;
+  if (!Cls || !actor) return [];
+  return Object.values(dormantOf(actor)).map((src) => {
+    try { return new Cls(foundry.utils.deepClone(src), { parent: actor }); } catch { return null; }
+  }).filter(Boolean);
+}
+
+/**
  * Store a profile. Abilities a phase brings in are taken out of play here and
  * kept as dormant sources until that phase (`Enable:`), so an imported solo
  * does not start the fight with its phase-two kit.
@@ -123,7 +136,10 @@ export async function writeProfile(actor, profile) {
   const upd = forceSet({}, flagPath(FLAGS.profile), p);
   const dormant = { ...dormantOf(actor) };
   const toDelete = [];
-  for (const name of phaseEnabledNames(p)) {
+  // A phase already entered keeps what it brought in: saving the profile in
+  // the middle of the fight must not take its kit away again.
+  const entered = appliedOf(actor).map((e) => e.phase);
+  for (const name of phaseEnabledNames(p, { except: entered })) {
     const item = actor.items.find((i) => slug(i.name) === slug(name));
     if (!item) continue;
     const src = item.toObject();
@@ -171,31 +187,42 @@ export async function ensureGauge(combatant) {
   return api.breakGauge(combatant);
 }
 
-/** Take (or with a negative number, give back) pips. At 0 the rail breaks the guard. */
+/**
+ * Take (or with a negative number, give back) pips. At 0 the rail breaks the
+ * guard. Returns what really moved: a hit on a gauge with 1 pip left takes 1,
+ * and the log records 1, so Undo gives back 1.
+ */
 export async function takePips(combatant, delta) {
   const api = rail();
-  if (!api || !delta) return;
+  if (!api || !delta) return 0;
   const gauge = await ensureGauge(combatant);
-  if (!gauge) return;
+  if (!gauge) return 0;
   const next = gaugeAfter(gauge, delta);
-  if (next.value === gauge.value) return;
+  if (next.value === gauge.value) return 0;
   await api.setBreakGauge(combatant, { max: next.max, value: next.value, mode: "segmented" });
+  return gauge.value - next.value;
 }
 
 /**
- * Record one decision (rules.mjs `hitsFor` or `gmHit`): the log and the cap,
- * the reveal, then the pips. A weak point is revealed even when the hit takes
- * nothing (the action already spent its pip, or the gauge is empty): it was
- * still hit where it is weak.
+ * Record one decision (rules.mjs `hitsFor` or `gmHit`): the reveal, the
+ * pips, then the log and the cap. A weak point is revealed even when the hit
+ * takes nothing (the action already spent its pip, or the gauge is empty): it
+ * was still hit where it is weak.
+ *
+ * `decide` is a decision or a function of the live state. Automation passes
+ * the function, so the cap is read inside the queue from the state the last
+ * write left, never from a read taken before it: an attack and its damage
+ * landing together are then one pip, not two.
  */
-export function recordHits(combatant, decision, { by = "auto", note = "" } = {}) {
-  if (!decision?.revealed?.length && !decision?.take) return Promise.resolve(null);
+export function recordHits(combatant, decide, { by = "auto", note = "" } = {}) {
   return mutateLive(combatant, async (live) => {
-    const now = Date.now();
-    const next = applyHits(live, decision, { now, id: foundry.utils.randomID(10), by, note });
+    const decision = typeof decide === "function" ? decide(live) : decide;
+    if (!decision?.revealed?.length && !decision?.take) return null;
     if (decision.revealed.length) await setKnown(combatant.actor, decision.revealed, true);
-    if (decision.take) await takePips(combatant, decision.take);
-    return next;
+    const taken = decision.take ? await takePips(combatant, decision.take) : 0;
+    const done = taken === decision.take ? decision
+      : { ...decision, take: taken, hits: taken > 0 && decision.hits.length ? [{ wp: decision.hits[0].wp, pips: taken }] : [] };
+    return applyHits(live, done, { now: Date.now(), id: foundry.utils.randomID(10), by, note });
   });
 }
 
@@ -247,6 +274,13 @@ export async function whisperGMs(actor, text, rolls = []) {
 
 /* ── Phases ──────────────────────────────────────────────────────────── */
 
+/**
+ * The update option a phase's own write carries. A phase that sets or gives
+ * back Hit Points is not damage and not a crossing: judged as one, undoing a
+ * phase could enter it again from the Hit Points it restores.
+ */
+export const PHASE_WRITE = "glSoloPhase";
+
 function snapshot(actor) {
   const src = actor._source?.system ?? actor.system;
   return {
@@ -276,6 +310,31 @@ async function resizeGauge(actor, { refill = false } = {}) {
   }
 }
 
+/** Each combatant's gauge as it stands, for a phase that changes the gauge to give back. */
+function gaugesOf(actor) {
+  const api = rail();
+  if (!api) return [];
+  return combatantsOf(actor).map((c) => ({ id: c.id, ...api.breakGauge(c) })).filter((g) => g.max > 0)
+    .map((g) => ({ id: g.id, max: g.max, value: g.value }));
+}
+
+/**
+ * Undoing a phase that refilled the gauge puts back the pips it gave: the
+ * value it had, never more than it has now (a hit since stays taken). A
+ * Broken guard is the rail's and stays broken.
+ */
+async function restoreGauges(actor, gauges) {
+  const api = rail();
+  if (!api || !gauges?.length) return;
+  for (const c of combatantsOf(actor)) {
+    const was = gauges.find((g) => g.id === c.id);
+    const g = api.breakGauge(c);
+    if (!was || !g || api.guardBroken(c)) continue;
+    const value = Math.max(0, Math.min(was.value, g.value, g.max));
+    if (value !== g.value) await api.setBreakGauge(c, { max: g.max, value, mode: "segmented" });
+  }
+}
+
 /** Enter a phase: write its changes, record how to undo them, tell the table. */
 export async function enterPhase(actor, phaseId, { announce = true } = {}) {
   const profile = profileOf(actor);
@@ -285,13 +344,14 @@ export async function enterPhase(actor, phaseId, { announce = true } = {}) {
   if (applied.some((e) => e.phase === phaseId)) return null;
   const plan = phasePlan(phase, snapshot(actor));
   for (const w of plan.warnings) warn(`pf2e-solo | ${actor.name}, ${phase.name}: ${w}`);
-  if (Object.keys(plan.update).length) await actor.update(plan.update);
+  if (Object.keys(plan.update).length) await actor.update(plan.update, { [PHASE_WRITE]: true });
   if (plan.items.length) await actor.updateEmbeddedDocuments("Item", plan.items);
   if (plan.create.length) {
     const created = await actor.createEmbeddedDocuments("Item", plan.create);
     plan.inverse.created = created.map((d) => d.id);
   }
   if (plan.remove.length) await actor.deleteEmbeddedDocuments("Item", plan.remove);
+  if (phase.changes.gauge) plan.inverse.gauges = gaugesOf(actor);
   const entry = appliedEntry(phase, plan, { round: game.combat?.round ?? 0 });
   await actor.update(forceSet({}, flagPath(FLAGS.applied), [...applied, entry]));
   if (phase.changes.gauge) await resizeGauge(actor, { refill: phase.changes.gauge.refill });
@@ -306,7 +366,7 @@ export async function undoPhase(actor, phaseId = null) {
   const entry = applied[applied.length - 1];
   if (!entry || (phaseId && entry.phase !== phaseId)) return null;
   const inv = entry.inverse;
-  if (Object.keys(inv.update).length) await actor.update(inv.update);
+  if (Object.keys(inv.update).length) await actor.update(inv.update, { [PHASE_WRITE]: true });
   const live = inv.items.filter((i) => actor.items.has(i._id));
   if (live.length) await actor.updateEmbeddedDocuments("Item", live);
   const created = inv.created.filter((id) => actor.items.has(id));
@@ -314,6 +374,7 @@ export async function undoPhase(actor, phaseId = null) {
   if (inv.removed.length) await actor.createEmbeddedDocuments("Item", inv.removed);
   await actor.update(forceSet({}, flagPath(FLAGS.applied), applied.slice(0, -1)));
   await resizeGauge(actor);
+  await restoreGauges(actor, inv.gauges);
   rail()?.refresh?.();
   return entry;
 }
@@ -354,5 +415,3 @@ export async function resetEncounter(actor) {
   }
   rail()?.refresh?.();
 }
-
-export const mayEdit = () => seesTruth();

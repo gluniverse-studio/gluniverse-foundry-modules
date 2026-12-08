@@ -17,7 +17,7 @@ import { SUITE_ID, warn } from "../../core/const.mjs";
 import { Suite } from "../../core/registry.mjs";
 import { escapeHTML } from "../../core/util.mjs";
 import { seesTruth } from "../../core/gm-authority.mjs";
-import { CONSOLE_ID, FLAGS, PROFILE_ID } from "./constants.mjs";
+import { CONSOLE_ID, PROFILE_ID } from "./constants.mjs";
 import { parseSolo, soloMarkdown } from "./grammar.mjs";
 import { gmHit, toggleState } from "./rules.mjs";
 import {
@@ -254,4 +254,3 @@ export function openProfile(actor) {
   return app.render({ force: true });
 }
 
-export { FLAGS };

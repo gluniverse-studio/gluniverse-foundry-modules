@@ -22,7 +22,7 @@
  * Every decision is rules.mjs; this file only turns PF2e into events.
  */
 
-import { SUITE_ID, warn } from "../../core/const.mjs";
+import { warn } from "../../core/const.mjs";
 import { diceSettled } from "../../core/dice-wait.mjs";
 import { isAuthority } from "../../core/gm-authority.mjs";
 import { MIXED, registerWrapper } from "../../core/wrapper.mjs";
@@ -30,7 +30,7 @@ import { ACTION_WINDOW_MS } from "./constants.mjs";
 import { abilityFor, slug } from "./profile.mjs";
 import { hitsFor, phasesDue, roundsLeft, statesAfterUse } from "./rules.mjs";
 import {
-  appliedOf, combatantsOf, currentTurnKey, enterPhase, hpOf, isSolo, liveOf, mutateLive, profileOf, recordHits, rollRecharge, undoPhase, whisperGMs,
+  PHASE_WRITE, appliedOf, combatantsOf, currentTurnKey, enterPhase, hpOf, isSolo, liveOf, mutateLive, profileOf, recordHits, rollRecharge, undoPhase, whisperGMs,
 } from "./store.mjs";
 
 export const DAMAGE_TARGET = "CONFIG.PF2E.Actor.documentClasses.npc.prototype.applyDamage";
@@ -62,27 +62,38 @@ const speakerActorId = (m) => m?.speaker?.actor ?? null;
 const refMatches = (ref, actor) => {
   if (!ref || !actor) return false;
   const u = typeof ref === "string" ? ref : ref.uuid ?? ref.id ?? null;
-  return !!u && (u === actor.uuid || u === actor.id || `Actor.${u}` === actor.uuid || (actor.isToken && (u === actor.token?.uuid || u.endsWith(`.${actor.id}`))));
+  return !!u && (u === actor.uuid || u === actor.id || `Actor.${u}` === actor.uuid || (actor.isToken && (u === actor.token?.uuid || u === `Actor.${actor.id}`)));
 };
 const targetsActor = (m, actor) => refMatches(ctxOf(m)?.target?.actor, actor) || refMatches(ctxOf(m)?.target?.token, actor?.token);
 
 /**
  * The action a message belongs to, for the one-pip cap: a damage roll
  * belongs to the attack it followed (same attacker, same item, same target,
- * within ACTION_WINDOW_MS); anything else is its own action.
+ * within ACTION_WINDOW_MS), and a save's damage to the solo's own save
+ * against the same origin (so a critically failed Reflex and the Fireball's
+ * damage are one action); anything else is its own action.
  */
+let LOOSE = 0;
+
 export function actionKeyOf(message, actor, { messages = null, now = Date.now() } = {}) {
-  if (!message) return `dmg:${now}`;
+  // No message: its own action, however close another one lands.
+  if (!message) return `dmg:${now}:${++LOOSE}`;
   const ctx = ctxOf(message);
   if (ctx?.type !== "damage-roll") return `msg:${message.id}`;
   const origin = originUuid(message);
   const speaker = speakerActorId(message);
+  const fromSave = ctx.sourceType === "save";
   const list = messages ?? game.messages?.contents ?? [];
   const at = Number(message.timestamp) || now;
   for (let i = list.length - 1; i >= 0 && i >= list.length - 60; i--) {
     const m = list[i];
     if (!m || m.id === message.id) continue;
     const c = ctxOf(m);
+    if (fromSave) {
+      if (c?.type !== "saving-throw" || !origin || originUuid(m) !== origin || !refMatches(c.actor, actor)) continue;
+      if (Math.abs(at - (Number(m.timestamp) || at)) > ACTION_WINDOW_MS) continue;
+      return `msg:${m.id}`;
+    }
     if (c?.type !== "attack-roll") continue;
     if (originUuid(m) !== origin || speakerActorId(m) !== speaker) continue;
     if (Math.abs(at - (Number(m.timestamp) || at)) > ACTION_WINDOW_MS) continue;
@@ -165,8 +176,7 @@ function seedAll() {
 async function decideFor(actor, event) {
   const profile = profileOf(actor);
   for (const combatant of combatantsOf(actor)) {
-    const decision = hitsFor(profile, liveOf(combatant), event);
-    if (decision.revealed.length || decision.take) await recordHits(combatant, decision, { note: event.note ?? "" });
+    await recordHits(combatant, (live) => hitsFor(profile, live, event), { note: event.note ?? "" });
   }
 }
 
@@ -177,7 +187,7 @@ async function onUpdateActor(actor, changes, options, userId) {
   const after = Math.max(0, Math.trunc(Number(hpChange) || 0));
   const recorded = SHADOW.get(actor.uuid);
   SHADOW.set(actor.uuid, after);
-  if (!isAuthority() || !_automation()) return;
+  if (options?.[PHASE_WRITE] || !isAuthority() || !_automation()) return;
   const taken = typeof options?.damageTaken === "number" ? options.damageTaken : 0;
   const before = recorded ?? after + Math.max(0, taken);
 
@@ -193,7 +203,9 @@ async function onUpdateActor(actor, changes, options, userId) {
   try {
     const due = phasesDue(profileOf(actor), appliedOf(actor), { before, after, max: hpOf(actor)?.max ?? 0 });
     for (const id of due.enter) await enterPhase(actor, id);
-    for (const id of due.leave) await undoPhase(actor, id);
+    // undoPhase takes only the newest phase, so leave newest first.
+    const order = appliedOf(actor).map((e) => e.phase);
+    for (const id of [...due.leave].sort((a, b) => order.indexOf(b) - order.indexOf(a))) await undoPhase(actor, id);
   } catch (error) {
     warn("pf2e-solo | could not change phase", error);
   }
@@ -326,4 +338,3 @@ export function readyDetect() {
   document.addEventListener("contextmenu", noteClick, true);
 }
 
-export { SUITE_ID };

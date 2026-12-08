@@ -323,6 +323,7 @@ when it is used (comma-separated).
 one trigger a line: `damage <type>`, `strike` / `strike melee` /
 `strike ranged`, `action <slug>` (a PF2e action roll option: `demoralize`),
 `check <skill>`, `save <save>` (a failed one), `condition <slug>`, `manual`.
+A comma list keeps its kind: `On: damage cold, fire` is two triggers.
 `While:` names states that must be on. `Icon:` is one of the icon words
 (`cold`, `fire`, `sonic`, `fear`, `heart`, `seed`, `eye`, `star`, …); `Hint:` is
 what a player sees once it is found.
@@ -417,7 +418,8 @@ Description: …
 ```
 
 An ability named by `Enable:` is imported and then kept out of play until the
-phase brings it in.
+phase brings it in. Export writes it back in its own section, so it survives
+a round trip.
 
 ### Recall Knowledge reveals
 

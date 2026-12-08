@@ -20,7 +20,7 @@ import { FEATURE_ID, PREFIX, SETTINGS } from "./constants.mjs";
 import { isSoloProfile, soloXpFactor } from "./profile.mjs";
 import { railHTML, railModel } from "./view.mjs";
 import {
-  appliedOf, conditionsOf, isSolo, knownOf, liveOf, profileOf, rail, resetEncounter, enterPhase, undoPhase, writeProfile,
+  appliedOf, conditionsOf, dormantItems, isSolo, knownOf, liveOf, profileOf, rail, resetEncounter, enterPhase, undoPhase, writeProfile,
 } from "./store.mjs";
 import { installDetect, readyDetect } from "./detect.mjs";
 import { installTurns, spendFromPrompt } from "./turns.mjs";
@@ -132,11 +132,13 @@ function onReady() {
 /**
  * `game.modules.get(SUITE_ID).api.features["pf2e-solo"]`. The stat block
  * importer hands a parsed profile over through `importProfile` and reads one
- * back through `profileOf` for export; it touches no `solo.*` flag itself.
+ * back through `profileOf` (and the abilities a phase has not brought in
+ * yet through `dormantItems`) for export; it touches no `solo.*` flag itself.
  */
 const api = Object.freeze({
   enabled: () => LIVE,
   profileOf: (actor) => (actor ? profileOf(actor) : null),
+  dormantItems: (actor) => (actor && seesTruth() ? dormantItems(actor) : []),
   importProfile: (actor, profile) => (LIVE && seesTruth() ? writeProfile(actor, profile) : Promise.resolve(null)),
   openConsole: (actor) => (LIVE ? openConsole(actor) : null),
   openProfile: (actor) => (LIVE ? openProfile(actor) : null),

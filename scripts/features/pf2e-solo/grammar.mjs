@@ -20,7 +20,7 @@
  * Everything else in the document is the importer's, and is skipped here.
  */
 
-import { MOVES, PHASE_AT, STATE_ENDS } from "./constants.mjs";
+import { MOVES, STATE_ENDS } from "./constants.mjs";
 import { normalizeDie, normalizeProfile, slug } from "./profile.mjs";
 
 export const SECTIONS = Object.freeze({
@@ -35,8 +35,7 @@ export const SECTIONS = Object.freeze({
 /** The sections only this feature reads: the importer stays quiet about them. */
 export const SOLO_ONLY_SECTIONS = Object.freeze([...SECTIONS.gauge, ...SECTIONS.states, ...SECTIONS.legendary]);
 
-/** Ability and phase fields this grammar adds to the importer's blocks. */
-export const ABILITY_FIELDS = Object.freeze(["recharge", "sets"]);
+/** Phase fields this grammar adds to the importer's phase blocks. */
 export const PHASE_FIELDS = Object.freeze(["at", "speed", "reach", "recharge", "gauge", "hp", "enable", "disable", "reversible"]);
 
 const KV_RE = /^[-*]?\s*([A-Za-z][A-Za-z0-9 /_-]*):\s*(.*)$/;
@@ -121,6 +120,20 @@ export function parseTrigger(text, warnings = [], where = "") {
   if (kind === "strike") return { kind, value: slug(value) || "any" };
   warnings.push(`${where}: "On: ${text}" is not a trigger (damage <type>, action <slug>, condition <slug>, strike [melee|ranged], check <skill>, save <save>, manual).`);
   return null;
+}
+
+/**
+ * One `On:` line as its triggers. A comma list keeps the kind it started
+ * with: `damage cold, fire` is damage cold and damage fire, and
+ * `damage cold, action demoralize` is one of each.
+ */
+export function triggerList(text) {
+  let kind = "";
+  return list(text).map((part) => {
+    const head = slug(part.split(/\s+/)[0]);
+    if (["damage", "action", "condition", "strike", "check", "save", "manual", "gm"].includes(head)) { kind = head; return part; }
+    return kind ? `${kind} ${part}` : part;
+  });
 }
 
 /** `start of its turn` → turn-start, and so on. */
@@ -234,7 +247,7 @@ export function parseSolo(markdown) {
         if (pips) raw.gauge = { pips };
         continue;
       }
-      const triggers = all(f, "on", "trigger", "triggers").flatMap((t) => list(t).length > 1 && !/^(damage|action|condition|strike|check|save)\b/i.test(t) ? list(t) : [t])
+      const triggers = all(f, "on", "trigger", "triggers").flatMap(triggerList)
         .map((t) => parseTrigger(t, warnings, `Weak point "${b.name}"`)).filter(Boolean);
       raw.weakPoints.push({
         name: b.name, icon: first(f, "icon"), hint: first(f, "hint"),
@@ -248,13 +261,14 @@ export function parseSolo(markdown) {
     }
     if (SECTIONS.legendary.includes(s)) {
       if (!b.top) continue;
+      // XP first: a solo with no legendary actions still prices as one (`Pool: 0`).
+      const xp = feet(first(f, "xp", "xp-factor", "price"));
+      if (xp) raw.xpFactor = xp;
       const pool = feet(first(f, "pool", "actions", "count"));
       if (!pool) continue;
       const blockedText = first(f, "blocked", "blocked-by");
       const options = all(f, "option", "options").flatMap((o) => (/^strike\b/i.test(o) ? [o] : list(o))).map((o) => parseOption(o, warnings)).filter(Boolean);
       raw.legendary = { pool, options, ...(blockedText ? { blocked: list(blockedText) } : {}) };
-      const xp = feet(first(f, "xp", "xp-factor", "price"));
-      if (xp) raw.xpFactor = xp;
       continue;
     }
     if (SECTIONS.phases.includes(s) && !b.top) {
@@ -401,4 +415,3 @@ export function soloMarkdown(profile) {
   return lines.join("\n").replace(/^\n+/, "") + "\n";
 }
 
-export { PHASE_AT };

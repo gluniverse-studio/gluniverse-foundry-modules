@@ -2005,15 +2005,20 @@ export function exportActorToMarkdown(actor) {
   const recall = exportRecallKnowledge(actor);
   if (recall.length) lines.push("", "## Recall Knowledge", ...recall);
 
-  const attacks = actor.items.filter((item) => item.type === "melee");
-  if (attacks.length) lines.push("", "## Attacks", ...attacks.flatMap(exportAttack));
-  // Solo Monsters' profile, through its api (this feature reads no solo flag).
-  const solo = game.modules?.get?.(MODULE_ID)?.api?.features?.["pf2e-solo"]?.profileOf?.(actor) ?? null;
-  const allActions = actor.items.filter((item) => item.type === "action");
+  // Solo Monsters' profile, through its api (this feature reads no solo flag),
+  // and the abilities a phase has not brought in yet, which live off the
+  // actor until then and would otherwise be lost on a round trip.
+  const soloApi = game.modules?.get?.(MODULE_ID)?.api?.features?.["pf2e-solo"];
+  const solo = soloApi?.profileOf?.(actor) ?? null;
+  const dormant = solo ? (soloApi.dormantItems?.(actor) ?? []) : [];
+  const soloLines = (item) => (solo ? abilityLines(solo, item.name) : []);
+  const attacks = [...actor.items.filter((item) => item.type === "melee"), ...dormant.filter((item) => item.type === "melee")];
+  if (attacks.length) lines.push("", "## Attacks", ...attacks.flatMap((item) => withSoloLines(exportAttack(item), soloLines(item))));
+  const allActions = [...actor.items.filter((item) => item.type === "action"), ...dormant.filter((item) => item.type === "action")];
   const phaseItems = allActions.filter((item) => Number.isInteger(item.getFlag(MODULE_ID, FLAG_PHASE)))
     .sort((a, b) => (a.getFlag(MODULE_ID, FLAG_PHASE) ?? 0) - (b.getFlag(MODULE_ID, FLAG_PHASE) ?? 0));
   const actions = allActions.filter((item) => !Number.isInteger(item.getFlag(MODULE_ID, FLAG_PHASE)));
-  if (actions.length) lines.push("", "## Actions", ...actions.flatMap((item) => withSoloLines(exportAction(item), solo ? abilityLines(solo, item.name) : [])));
+  if (actions.length) lines.push("", "## Actions", ...actions.flatMap((item) => withSoloLines(exportAction(item), soloLines(item))));
   if (phaseItems.length) lines.push("", "## Phases", ...phaseItems.flatMap((item) => withSoloLines(exportPhase(item), solo ? phaseLines(solo, item.name) : [])));
   if (solo && isSoloProfile(solo)) lines.push(...soloSections(solo));
   const entries = actor.items.filter((item) => item.type === "spellcastingEntry");

@@ -44,7 +44,7 @@ export function railModel({ profile, live, known = new Set(), applied = [], trut
   const weakPoints = profile.weakPoints.map((w) => {
     const found = known.has(w.id);
     if (!found && !truth) return { id: null, found: false, hit: false };
-    return { id: w.id, found, name: w.name, icon: w.icon, hint: found || truth ? w.hint : "", hit: recent.has(w.id) };
+    return { id: w.id, found, name: w.name, icon: w.icon, hint: w.hint, hit: recent.has(w.id) };
   });
   const states = profile.states
     .filter((s) => live.states[s.id] && (s.public || truth))

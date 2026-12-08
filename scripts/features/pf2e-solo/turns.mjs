@@ -20,6 +20,7 @@ import { canSpendLegendary, rechargesAtTurnStart, refreshLegendary, spendLegenda
 import {
   appliedOf, conditionsOf, ensureGauge, hpOf, isSolo, liveOf, mutateLive, profileOf, rail, resetEncounter, soloCombatants, whisperGMs,
 } from "./store.mjs";
+import { slug } from "./profile.mjs";
 import { promptModel } from "./view.mjs";
 import { clearPrompts, showPrompts } from "./prompt.mjs";
 
@@ -68,6 +69,13 @@ async function authorityTurn(combat, changed, options) {
   }
 }
 
+/** What a legendary check needs to know about the moment, read fresh at each check. */
+const spendArgs = (combat, s, endedKey) => ({
+  endedKey, endedIsSelf: String(endedKey).endsWith(`:${s.id}`),
+  ownTurnKey: combat.combatant?.id === s.id ? turnKeyOf(combat.round, s.id) : null,
+  broken: brokenOf(s), conditions: conditionsOf(s.actor),
+});
+
 /** The prompts for the turn that just ended, on this GM's screen. */
 function promptsFor(combat) {
   const prev = combat.previous ?? {};
@@ -79,10 +87,7 @@ function promptsFor(combat) {
     if (s.defeated || (hpOf(s.actor)?.value ?? 1) <= 0) continue;
     const profile = profileOf(s.actor);
     if (!profile.legendary) continue;
-    const check = canSpendLegendary(profile, liveOf(s), {
-      endedKey, endedIsSelf: prev.combatantId === s.id, ownTurnNow: combat.combatant?.id === s.id,
-      broken: brokenOf(s), conditions: conditionsOf(s.actor),
-    });
+    const check = canSpendLegendary(profile, liveOf(s), spendArgs(combat, s, endedKey));
     const m = promptModel({ combatantId: s.id, name: s.name, img: s.img ?? s.actor.img, profile, check, endedName: ended?.name ?? "", endedKey });
     if (m) out.push(m);
   }
@@ -100,13 +105,11 @@ function onUpdateCombat(combat, changed, options) {
 
 /* ── Spending one ────────────────────────────────────────────────────── */
 
-const norm = (s) => String(s ?? "").trim().toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-
 /** Do the option: a movement is announced, a Strike rolled at its penalty, an ability posted. */
 async function perform(combatant, option) {
   const actor = combatant.actor;
   if (option.kind === "strike") {
-    const strike = (actor.system?.actions ?? []).find((a) => norm(a.item?.name ?? a.label) === norm(option.ref));
+    const strike = (actor.system?.actions ?? []).find((a) => slug(a.item?.name ?? a.label) === slug(option.ref));
     if (!strike?.variants?.[0]?.roll) { ui.notifications?.warn(L("GLSOLO.notify.noStrike", { name: option.ref })); return false; }
     const Modifier = game.pf2e?.Modifier;
     const modifiers = Modifier && option.penalty ? [new Modifier({ slug: "legendary-action", label: L("GLSOLO.legendary.modifier"), modifier: option.penalty, type: "untyped" })] : [];
@@ -114,9 +117,9 @@ async function perform(combatant, option) {
     return true;
   }
   if (option.kind === "item") {
-    const item = actor.items.find((i) => norm(i.name) === norm(option.ref));
+    const item = actor.items.find((i) => slug(i.name) === slug(option.ref));
     if (!item) { ui.notifications?.warn(L("GLSOLO.notify.noItem", { name: option.ref })); return false; }
-    const ability = profileOf(actor).abilities.find((a) => a.id === norm(option.ref));
+    const ability = profileOf(actor).abilities.find((a) => a.id === slug(option.ref));
     if (ability?.recharge && liveOf(combatant).recharge[ability.id]) {
       ui.notifications?.warn(L("GLSOLO.notify.notReadyShort", { name: item.name }));
       return false;
@@ -138,15 +141,12 @@ export async function spendFromPrompt(combatantId, optionId, endedKey) {
   const profile = profileOf(s.actor);
   const option = profile.legendary?.options.find((o) => o.id === optionId);
   if (!option) return false;
-  const check = canSpendLegendary(profile, liveOf(s), {
-    endedKey, endedIsSelf: endedKey.endsWith(`:${s.id}`), ownTurnNow: combat.combatant?.id === s.id,
-    broken: brokenOf(s), conditions: conditionsOf(s.actor),
-  });
+  const check = canSpendLegendary(profile, liveOf(s), spendArgs(combat, s, endedKey));
   if (!check.ok) { ui.notifications?.warn(L(`GLSOLO.blocker.${check.reason}`)); return false; }
   const done = await perform(s, option);
   if (!done) return false;
   await mutateLive(s, (live) => {
-    const again = canSpendLegendary(profile, live, { endedKey, ownTurnNow: combat.combatant?.id === s.id });
+    const again = canSpendLegendary(profile, live, spendArgs(combat, s, endedKey));
     return again.ok ? spendLegendary(profile, live, { endedKey, fromCarry: again.fromCarry }) : null;
   });
   rail()?.refresh?.();
@@ -169,9 +169,7 @@ export function promptNow(combatant) {
   if (!combat) return;
   const profile = profileOf(combatant.actor);
   const endedKey = turnKeyOf(combat.round, combat.combatant?.id);
-  const check = canSpendLegendary(profile, liveOf(combatant), {
-    endedKey, endedIsSelf: combat.combatant?.id === combatant.id, broken: brokenOf(combatant), conditions: conditionsOf(combatant.actor),
-  });
+  const check = canSpendLegendary(profile, liveOf(combatant), spendArgs(combat, combatant, endedKey));
   const m = promptModel({ combatantId: combatant.id, name: combatant.name, img: combatant.img ?? combatant.actor.img, profile, check, endedName: combat.combatant?.name ?? "", endedKey });
   if (m) showPrompts([m], { append: true });
   else ui.notifications?.info(L(`GLSOLO.blocker.${check.reason ?? "none"}`));
@@ -191,7 +189,7 @@ function onCombatStart(combat) {
 
 async function onDeleteCombat(combat) {
   clearPrompts();
-  if (!_active() || !isAuthority() || setting(SETTINGS.resetPrompt, true) === false) return;
+  if (!_active() || !isAuthority() || !seesTruth() || setting(SETTINGS.resetPrompt, true) === false) return;
   const actors = [...new Map(soloCombatants(combat).map((c) => [c.actor.uuid, c.actor])).values()].filter((a) => appliedOf(a).length);
   for (const actor of actors) {
     const DialogV2 = foundry.applications?.api?.DialogV2;

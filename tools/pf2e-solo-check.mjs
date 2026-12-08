@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
 import { BLOCKERS, STATE_ENDS, TRIGGER_KINDS, EFFECT_FOLLOWS_MS, FLAGS, RAIL_GAUGE_FLAG } from "../scripts/features/pf2e-solo/constants.mjs";
-import { parseSolo, rungLabel, soloMarkdown, soloSections } from "../scripts/features/pf2e-solo/grammar.mjs";
+import { parseSolo, rungLabel, soloMarkdown, soloSections, triggerList } from "../scripts/features/pf2e-solo/grammar.mjs";
 import { isSoloProfile, normalizeProfile, readProfile, soloXpFactor } from "../scripts/features/pf2e-solo/profile.mjs";
 import { emptyLive, normalizeLive } from "../scripts/features/pf2e-solo/live.mjs";
 import * as R from "../scripts/features/pf2e-solo/rules.mjs";
@@ -170,6 +170,12 @@ eq(again.profile.states, P.states, "round trip: states");
 eq(again.profile.legendary, P.legendary, "round trip: legendary");
 eq(again.profile.phases.map((p) => [p.id, p.at, p.changes]), P.phases.map((p) => [p.id, p.at, p.changes]), "round trip: phases");
 eq(again.profile.xpFactor, P.xpFactor, "round trip: XP");
+{
+  const noLeg = normalizeProfile({ ...P, legendary: null, xpFactor: 2 });
+  eq(parseSolo(`# X\n\n${soloMarkdown(noLeg)}`).profile.xpFactor, 2, "round trip: XP with no legendary actions (Pool: 0)");
+}
+eq(triggerList("damage cold, fire, action demoralize"), ["damage cold", "damage fire", "action demoralize"], "a comma list keeps its trigger kind");
+eq(parseSolo("# X\n\n## Break Gauge\nPips: 3\n\n### Glass\nOn: damage cold, fire\n").profile.weakPoints[0].triggers.map((t) => t.value), ["cold", "fire"], "On: damage cold, fire is two triggers");
 ok(soloSections(P).length > 0, "soloSections writes sections");
 // The exporter writes rungs as "DC 30 (Nature)": the label must not change in a round trip.
 eq([rungLabel("DC 30 (Nature)"), rungLabel("Nature DC 30"), rungLabel("Society or Aegis Lore DC 30"), rungLabel("DC 30 (Society or Aegis Lore)")], ["Nature DC 30", "Nature DC 30", "Society or Aegis Lore DC 30", "Society or Aegis Lore DC 30"], "a rung label reads the same in either form");
@@ -278,11 +284,22 @@ eq(R.canSpendLegendary(P, lg, { endedKey: "1:pc4" }).reason, "empty", "three a r
 let lg2 = R.spendLegendary(P, emptyLive(), { endedKey: "1:pc1" });
 lg2 = R.refreshLegendary(P, lg2, "2:brother");
 eq([lg2.legendary.left, lg2.legendary.carry], [3, 2], "the refresh keeps what was left as the carry");
-can = R.canSpendLegendary(P, lg2, { endedKey: "1:pc5", ownTurnNow: true });
+can = R.canSpendLegendary(P, lg2, { endedKey: "1:pc5", ownTurnKey: "2:brother" });
 ok(can.ok && can.fromCarry, "the spend at the end of the turn before its own comes from the carry");
 lg2 = R.spendLegendary(P, lg2, { endedKey: "1:pc5", fromCarry: true });
 eq([lg2.legendary.left, lg2.legendary.carry], [3, 1], "and does not cost the new round's pool");
 eq(R.refreshLegendary(P, lg2, "2:brother"), null, "a refresh happens once per turn");
+// Round 3 begins: the prompt for the turn before it is drawn before the new
+// refresh is written. Round 2's carry is stale then and must not be read.
+let lg3 = R.spendLegendary(P, lg2, { endedKey: "2:pc1" });
+lg3 = R.spendLegendary(P, lg3, { endedKey: "2:pc2" });
+eq([lg3.legendary.left, lg3.legendary.carry], [1, 1], "round 2 leaves one in the pool and a stale carry of one");
+lg3 = R.spendLegendary(P, lg3, { endedKey: "2:pc3" });
+can = R.canSpendLegendary(P, lg3, { endedKey: "2:pc5", ownTurnKey: "3:brother" });
+eq([can.ok, can.reason], [false, "empty"], "before round 3's refresh, round 2's spent pool is read, never round 2's stale carry");
+const lg4 = R.spendLegendary(P, R.spendLegendary(P, lg2, { endedKey: "2:pc1" }), { endedKey: "2:pc2" });
+can = R.canSpendLegendary(P, lg4, { endedKey: "2:pc5", ownTurnKey: "3:brother" });
+ok(can.ok && !can.fromCarry && can.left === 1, "and one left in round 2 can still be spent at the end of its last turn");
 eq(R.canSpendLegendary({ ...P, legendary: null }, emptyLive(), { endedKey: "x" }).reason, "none", "no pool, no legendary actions");
 
 /* ── Phases ───────────────────────────────────────────────────────────── */
@@ -316,7 +333,8 @@ eq(flyLoss.remove, ["sv"], "Disable removes the ability");
 eq(flyLoss.inverse.removed, [{ name: "Stolen Voice" }], "keeping its source for the undo");
 ok(flyLoss.warnings.some((w) => w.includes("Graft")), "Enable with no dormant source warns");
 const entry = R.appliedEntry(P.phases[0], plan, { at: 5, round: 3 });
-eq(R.normalizeApplied([entry, null, { phase: "" }, "x"]), [{ phase: "second-bloom", at: 5, round: 3, inverse: { ...plan.inverse } }], "applied entries normalize");
+eq(R.normalizeApplied([entry, null, { phase: "" }, "x"]), [{ phase: "second-bloom", at: 5, round: 3, inverse: { ...plan.inverse, gauges: [] } }], "applied entries normalize");
+eq(R.normalizeApplied([{ ...entry, inverse: { ...entry.inverse, gauges: [{ id: "c1", max: 6, value: "2" }, { max: 3 }] } }])[0].inverse.gauges, [{ id: "c1", max: 6, value: 2 }], "a phase keeps the gauges it changed, to give back on undo");
 
 /* ── Privacy: what a player and the stream see ────────────────────────── */
 
@@ -354,7 +372,7 @@ for (const action of ["gauge", "hit", "reveal", "state", "recharge-clear", "leg-
 const pm = promptModel({ combatantId: "c", name: "The Brother", img: "", profile: P, check: R.canSpendLegendary(P, emptyLive(), { endedKey: "1:pc" }), endedName: "Aaron", endedKey: "1:pc" });
 const ph = promptHTML([pm], t);
 ok(ph.includes("data-action=\"leg-spend\"") && ph.includes("data-action=\"leg-pass\""), "the prompt offers each option and Pass");
-for (const reason of ["grabbed", "spent", "empty"]) promptHTML([{ ...pm, check: { ok: false, reason } }], t);
+for (const reason of ["grabbed", "broken", "empty"]) { const h = promptHTML([{ ...pm, blockedBy: reason }], t); ok(h.includes("glsolo-note--warn") && !h.includes("leg-spend"), `a blocked prompt says why and offers nothing (${reason})`); }
 profileHTML({ name: "The Brother", text: soloMarkdown(P), profile: P, warnings: ["x"], hasImport: true }, t);
 for (const b of BLOCKERS) consoleHTML(consoleModel({ actor, profile: { ...P, legendary: { ...P.legendary, blocked: [b] } }, live: all, known, applied: [], gauge: null, broken: b === "broken", conditions: [b] }), t);
 for (const e of STATE_ENDS) consoleHTML(consoleModel({ actor, profile: { ...P, states: [{ ...P.states[0], ends: e }] }, live: all, known, applied: [], gauge: null }), t);
@@ -402,6 +420,19 @@ const store = read("scripts/features/pf2e-solo/store.mjs");
 ok(/ForcedReplacement|"==/.test(store) || /forceSet/.test(store), "the store writes flags as forced replacements");
 ok(/clearGuardBreak|applyGuardBreak/.test(read("scripts/features/pf2e-solo/store.mjs") + read("scripts/features/pf2e-solo/apps.mjs") + read("scripts/features/pf2e-solo/turns.mjs")), "Broken is the rail's, reached through its api");
 ok(!/resizeGauge[\s\S]{0,400}clearGuardBreak/.test(store), "a phase's gauge resize never clears Broken");
+ok(/return gauge\.value - next\.value/.test(store), "takePips returns the pips that really moved");
+ok(/typeof decide === "function" \? decide\(live\)/.test(store) && /recordHits\(combatant, \(live\) => hitsFor/.test(strip(read("scripts/features/pf2e-solo/detect.mjs"))), "the cap is decided inside the queue, from the live state the last write left");
+ok(/PHASE_WRITE\]: true/.test(store) && /options\?\.\[PHASE_WRITE\]/.test(read("scripts/features/pf2e-solo/detect.mjs")), "a phase's own Hit Point write is never judged as a crossing");
+ok(/restoreGauges\(actor, inv\.gauges\)/.test(store), "undoing a phase gives back the gauge it changed");
+{
+  const { actionKeyOf } = await import("../scripts/features/pf2e-solo/detect.mjs");
+  const solo = { uuid: "Scene.s.Token.t.Actor.a", id: "a", isToken: true, token: { uuid: "Scene.s.Token.t" } };
+  const save = { id: "sv", timestamp: 1000, flags: { pf2e: { context: { type: "saving-throw", actor: "Scene.s.Token.t.Actor.a" }, origin: { uuid: "Item.fb" } } } };
+  const other = { id: "sv2", timestamp: 1000, flags: { pf2e: { context: { type: "saving-throw", actor: "Scene.s.Token.u.Actor.a" }, origin: { uuid: "Item.fb" } } } };
+  const dmg = { id: "dm", timestamp: 1500, flags: { pf2e: { context: { type: "damage-roll", sourceType: "save" }, origin: { uuid: "Item.fb" } } } };
+  eq(actionKeyOf(dmg, solo, { messages: [save, dmg] }), "msg:sv", "a save's damage is one action with the solo's own save");
+  eq(actionKeyOf(dmg, solo, { messages: [other, dmg] }), "msg:dm", "another token of the same creature's save is not this solo's");
+}
 const encounter = read("scripts/features/flatfinder/encounter.js");
 ok(/Math\.max\(bossXpFactor\(actor\), solo\)/.test(encounter), "Flatfinder counts the larger of the boss and solo factors, never the product");
 ok(/Suite\.enabled\("pf2e-solo"\)/.test(encounter), "Flatfinder counts the solo factor only while the feature is on");

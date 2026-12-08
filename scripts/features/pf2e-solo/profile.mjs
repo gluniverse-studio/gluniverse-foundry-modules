@@ -212,6 +212,7 @@ export function abilityFor(profile, nameOrSlug) {
 }
 
 /** Every ability name some phase brings in: kept dormant until that phase. */
-export function phaseEnabledNames(profile) {
-  return [...new Set(profile.phases.flatMap((p) => p.changes.enable))];
+export function phaseEnabledNames(profile, { except = [] } = {}) {
+  const skip = new Set(except);
+  return [...new Set(profile.phases.filter((p) => !skip.has(p.id)).flatMap((p) => p.changes.enable))];
 }
