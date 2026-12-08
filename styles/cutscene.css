@@ -1,0 +1,366 @@
+/* ════════════════════════════════════════════════════════════════════════
+   Cutscene — what the audience sees (scripts/features/cutscene/overlay/player.mjs)
+   and the GM's Monitor (overlay/monitor.mjs). docs/CUTSCENE.md,
+   docs/adr/0031-cutscene-plays-over-the-scene.md.
+
+   Ink and Signal (DESIGN.md, ADR 0012): the core `--gl-is-*` family aliased as
+   `--glcut-*` on these surfaces' own roots, never on :root. The overlay sits
+   over campaign art, so it carries no hue: paper type and film black. Film
+   black is the tint channel, not `ink-0`, so the bars are the darkest thing on
+   screen. The Monitor is a GM console plate; its one hue is the Stream chip
+   (amber: the broadcast is watching).
+
+   Every length in the overlay is a container unit of its root
+   (`container-type: size`), never vh/vw: the Monitor mounts the same overlay in
+   a 1920×1080 box scaled down, and a viewport unit there would size it for the
+   GM's screen.
+
+   Every timing is JS-driven from constants.mjs TIMING × the motion scale, so
+   this sheet declares no keyframe; the Monitor's hovers use the suite tokens.
+
+   Stacking. #glcut-overlay is at 100002: over Theatre's live overlay and
+   Combat Intro / Insight (the splash band, 120), over Foundry's windows, over
+   the stream overlay (100000: roll cards must not sit on a private vision) and
+   over the crit cut-in (100001). The Monitor is one above it, so a GM who
+   Watches full screen keeps the transport.
+   ════════════════════════════════════════════════════════════════════════ */
+
+:is(.glcut-overlay, .glcut-monitor) {
+  --glcut-ink-0: var(--gl-is-ink-0);
+  --glcut-ink-1: var(--gl-is-ink-1);
+  --glcut-ink-2: var(--gl-is-ink-2);
+  --glcut-ink-3: var(--gl-is-ink-3);
+  --glcut-ink-4: var(--gl-is-ink-4);
+  --glcut-text: var(--gl-is-text);
+  --glcut-paper: var(--gl-is-paper);
+  --glcut-dim: var(--gl-is-dim);
+  --glcut-faint: var(--gl-is-faint);
+  --glcut-steel: var(--gl-is-steel);
+  --glcut-amber: var(--gl-is-amber);
+  --glcut-red: var(--gl-is-red);
+  --glcut-green: var(--gl-is-green);
+  --glcut-on-slab: var(--gl-is-on-slab);
+  --glcut-line: var(--gl-is-line);
+  --glcut-line-strong: var(--gl-is-line-strong);
+  --glcut-hover: var(--gl-is-hover);
+  --glcut-shade: var(--gl-is-shade);
+  --glcut-font: var(--gl-is-font);
+  --glcut-num: var(--gl-is-num);
+  --glcut-film: rgb(var(--gl-tint-dark));
+  --glcut-type-shadow: 0 1px 2px rgb(var(--gl-tint-dark) / 0.6), 0 2px 28px rgb(var(--gl-tint-dark) / 0.45);
+}
+
+/* ═══ The overlay ═══════════════════════════════════════════════════════ */
+
+.glcut-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100002;
+  pointer-events: none;
+  overflow: hidden;
+  container-type: size;
+  color: var(--glcut-text);
+  font-family: var(--glcut-font);
+  /* the scope: a 2.39:1 picture between film-black bars, never thinner than 7% */
+  --glcut-bar: max(7cqh, calc((100cqh - 100cqw / 2.39) / 2));
+  --glcut-gutter: 6cqw;
+}
+.glcut-overlay.glcut-overlay--block { pointer-events: auto; cursor: default; }
+.glcut-overlay.glcut-overlay--contained {
+  position: absolute;
+  z-index: 0;
+}
+.glcut-overlay > * { position: absolute; }
+
+.glcut-screen {
+  inset: 0;
+  background: var(--glcut-film);
+  opacity: 0;
+}
+.glcut-panel {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.glcut-pic {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+/* The shade under the title: the bottom 30% of the picture, film black 0 → 0.55. */
+.glcut-shade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--glcut-bar);
+  height: calc((100cqh - 2 * var(--glcut-bar)) * 0.3);
+  background: linear-gradient(to bottom, rgb(var(--gl-tint-dark) / 0) 0%, rgb(var(--gl-tint-dark) / 0.55) 100%);
+  opacity: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.glcut-shade:not(.is-on) { visibility: hidden; }
+
+/* The caption on the picture: the eyebrow's wedge tab, then the title. */
+.glcut-caption {
+  position: absolute;
+  left: var(--glcut-gutter);
+  bottom: calc(var(--glcut-bar) + 3cqh);
+  max-width: 62cqw;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.1cqh;
+}
+.glcut-tab-clip { overflow: hidden; padding-right: 2px; }
+.glcut-caption:not(.has-tab) .glcut-tab-clip { display: none; }
+.glcut-tab {
+  display: block;
+  background: var(--glcut-paper);
+  color: var(--glcut-on-slab);
+  font-family: var(--glcut-font);
+  font-size: clamp(11px, 0.78cqw, 15px);
+  font-weight: 750;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  line-height: 1;
+  /* the 115° wedge on the tab's right edge, at the tab's own height */
+  padding: 0.62em calc(1.4em + 0.62em) 0.62em 0.9em;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 1.15em) 100%, 0 100%);
+  opacity: 0;
+  white-space: nowrap;
+}
+.glcut-title {
+  font-family: var(--glcut-font);
+  font-size: clamp(28px, 3.4cqw, 64px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.02;
+  color: var(--glcut-paper);
+  text-shadow: var(--glcut-type-shadow);
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  opacity: 0;
+}
+.glcut-caption:not(.has-title) .glcut-title { display: none; }
+
+/* The slab train: the film-black slab and the paper wedge that lead a wipe. */
+.glcut-slab {
+  inset: 0;
+  z-index: 5;
+  clip-path: polygon(-10px 0, -10px 0, -10px 0, -10px 0);
+  pointer-events: none;
+}
+.glcut-slab--black { background: var(--glcut-film); }
+.glcut-slab--paper { background: var(--glcut-paper); }
+
+/* The bars. */
+.glcut-bar {
+  left: 0;
+  right: 0;
+  height: var(--glcut-bar);
+  background: var(--glcut-film);
+  z-index: 6;
+  transform: scaleY(0);
+}
+.glcut-bar--top { top: 0; transform-origin: 50% 0; }
+.glcut-bar--bottom { bottom: 0; transform-origin: 50% 100%; display: flex; align-items: center; }
+
+.glcut-count {
+  position: absolute;
+  left: var(--glcut-gutter);
+  bottom: 1.6cqh;
+  font-family: var(--glcut-num);
+  font-size: clamp(11px, 0.6cqw, 13px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.18em;
+  color: var(--glcut-faint);
+}
+
+/* The line: in the bottom bar, centred on it, paper (dim dies in stream compression). */
+.glcut-line {
+  margin: 0 var(--glcut-gutter);
+  max-width: 62ch;
+  font-family: var(--glcut-font);
+  font-size: clamp(16px, 1.15cqw, 24px);
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--glcut-paper);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  opacity: 0;
+}
+
+/* ═══ The Monitor (truth GMs only) ══════════════════════════════════════ */
+
+.glcut-monitor {
+  position: fixed;
+  left: 16px;
+  bottom: 112px;
+  z-index: 100003;
+  width: 384px;
+  background: var(--glcut-ink-1);
+  color: var(--glcut-text);
+  font-family: var(--glcut-font);
+  font-size: var(--gl-is-t-body);
+  box-shadow: inset 0 0 0 1px var(--glcut-line-strong), 0 24px 64px var(--glcut-shade);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-lg)), calc(100% - var(--gl-is-cut-lg)) 100%, 0 100%);
+  pointer-events: auto;
+  user-select: none;
+}
+.glcut-monitor[hidden] { display: none; }
+.glcut-monitor-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 6px 12px;
+  cursor: grab;
+}
+.glcut-monitor-head:active { cursor: grabbing; }
+.glcut-monitor-label {
+  font-size: var(--gl-is-t-meta);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--glcut-faint);
+}
+.glcut-monitor-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--gl-is-t-lead);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.glcut-monitor-count {
+  font-family: var(--glcut-num);
+  font-size: var(--gl-is-t-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--glcut-dim);
+}
+.glcut-monitor-screen {
+  position: relative;
+  margin: 0 10px;
+  height: calc((384px - 20px) * 9 / 16);
+  background: var(--glcut-ink-0);
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--glcut-line);
+}
+.glcut-monitor-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  transform-origin: 0 0;
+  transform: scale(calc((384 - 20) / 1920));
+}
+.glcut-monitor-off {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--glcut-faint);
+  font-size: var(--gl-is-t-meta);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+/* the panel's own clock: Monitor only, never on the audience's film */
+.glcut-monitor-progress {
+  height: 2px;
+  margin: 0 10px;
+  background: var(--glcut-line);
+  position: relative;
+  overflow: hidden;
+}
+.glcut-monitor-progress > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: var(--glcut-paper);
+}
+.glcut-monitor-progress.is-hold > i { width: 100%; background: var(--glcut-amber); }
+
+.glcut-monitor-audience {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 10px 0;
+}
+.glcut-chip {
+  --glcut-tone: var(--glcut-steel);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 12px 0 7px;
+  background: var(--glcut-ink-3);
+  box-shadow: inset 2px 0 0 var(--glcut-tone);
+  font-size: var(--gl-is-t-meta);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--glcut-text);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+.glcut-chip[data-state="ok"] { --glcut-tone: var(--glcut-green); }
+.glcut-chip[data-state="wait"] { --glcut-tone: var(--glcut-paper); }
+.glcut-chip[data-state="off"] { --glcut-tone: var(--glcut-steel); color: var(--glcut-dim); }
+.glcut-chip[data-state="fail"] { --glcut-tone: var(--glcut-red); }
+.glcut-chip[data-stream] { --glcut-tone: var(--glcut-amber); }
+.glcut-chip-state { color: var(--glcut-dim); font-weight: 600; }
+
+.glcut-monitor-note {
+  padding: 6px 10px 0;
+  font-size: var(--gl-is-t-meta);
+  color: var(--glcut-faint);
+  line-height: 1.35;
+}
+.glcut-monitor-bar {
+  display: flex;
+  gap: 4px;
+  padding: 10px;
+}
+.glcut-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: var(--glcut-ink-3);
+  color: var(--glcut-text);
+  font-family: var(--glcut-font);
+  font-size: var(--gl-is-t-body);
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: inset 0 0 0 1px var(--glcut-line);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-sm)), calc(100% - var(--gl-is-cut-sm)) 100%, 0 100%);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--gl-d-quick) var(--gl-ease), translate var(--gl-d-quick) var(--gl-ease);
+}
+.glcut-btn:hover { background: var(--glcut-ink-4); translate: 0 calc(-1 * var(--gl-lift)); }
+.glcut-btn:active { scale: var(--gl-is-press); }
+.glcut-btn:focus-visible { outline: var(--gl-is-focus-ring); outline-offset: var(--gl-is-focus-offset); }
+.glcut-btn:disabled { opacity: var(--gl-is-disabled); translate: none; cursor: default; }
+.glcut-btn.is-primary { background: var(--glcut-paper); color: var(--glcut-on-slab); box-shadow: none; }
+.glcut-btn.is-danger { box-shadow: inset 2px 0 0 var(--glcut-red), inset 0 0 0 1px var(--glcut-line); color: var(--glcut-red); }
+.glcut-btn.is-icon { flex: 0 0 36px; padding: 0; }
+.glcut-btn i { font-size: 12px; }

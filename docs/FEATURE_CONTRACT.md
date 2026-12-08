@@ -228,6 +228,7 @@ rather than at the end.
 | stream-targets     | tgt.                         | null              | —               | off     |
 | hexcrawl           | hex.                         | null              | —               | off     |
 | theatre            | th.                          | null              | —               | off     |
+| cutscene           | cut.                         | null              | —               | off     |
 | roleplay-chat      | rp.                          | null              | —               | off     |
 | chat-cards         | cc.                          | pf2e              | —               | off     |
 | diorama            | dio.                         | null              | —               | off     |

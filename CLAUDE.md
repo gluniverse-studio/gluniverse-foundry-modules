@@ -1975,6 +1975,56 @@ for headless stills). The Theatre window is a pure view too
 `/.preview/theatre-apps.html`; every `data-action` needs a handler in
 `apps/window.mjs`. See `docs/THEATRE.md`.
 
+**When touching Cutscene** (`features/cutscene/`, `styles/cutscene*.css`,
+`lang/cutscene.en.json`), re-run its check. Everything it covers fails
+silently:
+
+```bash
+node tools/cutscene-check.mjs
+```
+
+Zero problems required. A Cutscene plays OVER the scene to an Audience and writes
+nothing to it (docs/adr/0031-cutscene-plays-over-the-scene.md). Four things are
+worth knowing before you change it.
+
+**A Vision is private on the wire, not in storage.** The library is the world
+setting `cut.library`, which every client can read. A Run (its pictures,
+captions and sound) travels only with `recipients`, and players get it with no
+audience list (`runPayload`). An emit without recipients puts a private Vision
+in every player's socket traffic while every screen looks right. The panic
+(`end { all }`) is the one exception.
+
+**Authority is `seesTruth`, never `isGM`.** The stream login is a GM, and it is only
+ever Audience, chosen by its own Stream switch. `resolveAudience` never lets a GM
+or the stream in by id. run, step and end are honoured only from an attested
+truth GM.
+
+**The clock is `(index, at)` in server time, read by every client**
+(`clockAt`). A Hold never ends on its own, and a new panel is a Hold. The
+safety nets are load-bearing on a live stream:
+- the owner's `sessionStorage` copy, so a GM reload does not strand a Hold;
+- the 20 s no-GM failsafe on audience clients;
+- Clear all screens.
+
+**The overlay is sized in container units.** The Monitor mounts the shipped
+player in a 1920×1080 box scaled down, so a vh/vw length draws the miniature
+for the GM's screen. The wipe's shapes keep their point count (WAAPI
+interpolates, never snaps) and lean like the brand's tags. The camera is
+linear and clamped by the focus point.
+
+The overlay sits at z 100002 (over the stream overlay and the crit cut-in) and
+the Monitor at 100003. Every `data-action` the builder or Monitor draws needs a
+`case` in `builder.mjs` or `runtime.mjs`.
+
+To see it: `node tools/cutscene-preview.mjs && node tools/preview-server.mjs`,
+then `/.preview/cutscene.html`:
+- `view=overlay|monitor|builder`;
+- `panel=N&t=MS` for stills;
+- `k=8` for slow motion.
+
+The socket, the capture page and the sound need a live session. See
+`docs/CUTSCENE.md`.
+
 **When touching Roleplay Chat** (`features/roleplay-chat/`, `core/rp-mode.mjs`,
 `stream-cards/text/read-text.js`, `styles/roleplay-chat.css`), re-run its check,
 and `stream-check` too if the reader or the chat filter moved. Everything it
