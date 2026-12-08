@@ -272,7 +272,8 @@ export function cardKind(card) {
   if (card.defeated && !card.active) return "down";
   if (card.active) return "active";
   if (card.delayed) return "delayed";
-  if (card.boss) return "boss";
+  // A row another feature draws at a boss's size (core/rail-decor.mjs) is that box.
+  if (card.boss || card.decor?.size === "boss") return "boss";
   return "normal";
 }
 

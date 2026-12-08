@@ -1,5 +1,10 @@
 import { escapeHTML as escapeHtml } from "../../core/util.mjs";
 import { warn } from "../../core/const.mjs";
+// The solo grammar (## Break Gauge, ## States, ## Legendary Actions and the
+// solo fields of ability and phase blocks) is Solo Monsters', parsed and
+// emitted by its own pure module so the two features cannot disagree on it.
+import { SOLO_ONLY_SECTIONS, abilityLines, parseSolo, phaseLines, soloSections } from "../pf2e-solo/grammar.mjs";
+import { isSoloProfile } from "../pf2e-solo/profile.mjs";
 
 // Ported into the GLUniverse Suite. Everything that used to live under the
 // standalone package id now uses the single suite id, and every settings/flag
@@ -363,6 +368,7 @@ class PF2EStatBlockImporter extends foundry.applications.api.ApplicationV2 {
     }
     const actor = await Actor.create(actorData, { renderSheet: false });
     const failures = await importItems(actor, this.#parsed.npc, { mode: "appendOnly" });
+    await handSoloProfile(actor, this.#parsed.npc);
     await actor.sheet.render(true);
     ui.notifications.info(game.i18n.format(actor.type === "hazard" ? "GLSBI.notify.createdHazard" : "GLSBI.notify.createdNpc", { name: actor.name }));
     notifyImportFailures(failures);
@@ -415,6 +421,7 @@ class PF2EStatBlockImporter extends foundry.applications.api.ApplicationV2 {
       }
       failures = await importItems(actor, this.#parsed.npc, { mode });
     }
+    await handSoloProfile(actor, this.#parsed.npc);
     return failures;
   }
 
@@ -540,9 +547,16 @@ function parseStrictMarkdown(source) {
       continue;
     }
 
+    // Solo Monsters' own sections: read by its grammar below, not here.
+    if (SOLO_ONLY_SECTIONS.includes(slugify(section))) continue;
+
     if (kv) parseTopLevelField(section, kv.key, kv.value, npc, warnings);
   }
   finishBlock();
+
+  const solo = parseSolo(markdown);
+  if (isSoloProfile(solo.profile)) npc.solo = solo.profile;
+  warnings.push(...solo.warnings);
 
   validateNpc(npc, errors, warnings);
   return { npc, warnings, errors, valid: errors.length === 0 };
@@ -578,7 +592,8 @@ function createEmptyNpc() {
     effects: [],
     notes: [],
     recallKnowledge: [],
-    phases: []
+    phases: [],
+    solo: null
   };
 }
 
@@ -690,6 +705,7 @@ function normalizeBlock(block, npc, warnings) {
   if (fields.function || fields.functions) {
     warnings.push(game.i18n.format("GLSBI.parse.functionRetired", { name: block.name }));
   }
+  if (SOLO_ONLY_SECTIONS.includes(section)) return;
   if (["phases", "phase", "boss-phases"].includes(section)) {
     npc.phases.push({
       name: block.name,
@@ -797,6 +813,27 @@ function validateNpc(npc, errors, warnings) {
     if (!npc.hazard.disable) warnings.push(game.i18n.localize("GLSBI.parse.noDisable"));
   } else if (!npc.attacks.length && !npc.actions.length && !npc.spellcasting.length) {
     warnings.push(game.i18n.localize("GLSBI.parse.noAutomation"));
+  }
+}
+
+/**
+ * Hand a parsed solo profile to Solo Monsters, which owns the `solo.*` flags:
+ * this feature writes none of them. With the feature off the GM is told, and
+ * the profile still rides in `sbi.parsedData`, so Solo Monsters' profile
+ * window can load it later ("Load from import").
+ */
+async function handSoloProfile(actor, npc) {
+  if (!npc?.solo || actor?.type !== "npc") return;
+  const solo = game.modules?.get?.(MODULE_ID)?.api?.features?.["pf2e-solo"];
+  if (solo?.enabled?.() && typeof solo.importProfile === "function") {
+    try {
+      await solo.importProfile(actor, npc.solo);
+      ui.notifications?.info(game.i18n.format("GLSBI.notify.soloImported", { name: actor.name }));
+    } catch (error) {
+      warn("statsblock-import | could not hand the solo profile over", error);
+    }
+  } else {
+    ui.notifications?.warn(game.i18n.format("GLSBI.notify.soloOff", { name: actor.name }));
   }
 }
 
@@ -1354,6 +1391,7 @@ function renderPreview(parsed, validation = null) {
       <tr><th>${t("GLSBI.preview.effectsAuras")}</th><td>${npc.effects.length}</td><th>${t("GLSBI.preview.ruleElements")}</th><td>${countRules(npc)}</td></tr>
     </table>
     ${hazardCard}
+    ${renderSoloPreview(npc.solo)}
     ${renderValidation(validation)}
     ${renderNamedList(t("GLSBI.preview.attacks"), npc.attacks)}
     ${renderNamedList(t("GLSBI.preview.actions"), npc.actions)}
@@ -1361,6 +1399,20 @@ function renderPreview(parsed, validation = null) {
     ${renderNamedList(t("GLSBI.preview.effects"), npc.effects)}
     </div>
   `;
+}
+
+function renderSoloPreview(solo) {
+  if (!solo) return "";
+  const t = (key, data) => escapeHtml(data ? game.i18n.format(key, data) : game.i18n.localize(key));
+  const parts = [];
+  if (solo.gauge) parts.push(t("GLSBI.preview.solo.gauge", { pips: solo.gauge.pips }));
+  if (solo.weakPoints.length) parts.push(t("GLSBI.preview.solo.weakPoints", { names: solo.weakPoints.map((w) => w.name).join(", ") }));
+  if (solo.states.length) parts.push(t("GLSBI.preview.solo.states", { names: solo.states.map((x) => x.name).join(", ") }));
+  const rech = solo.abilities.filter((a) => a.recharge);
+  if (rech.length) parts.push(t("GLSBI.preview.solo.recharges", { list: rech.map((a) => `${a.name} ${a.recharge}`).join(", ") }));
+  if (solo.legendary) parts.push(t("GLSBI.preview.solo.legendary", { n: solo.legendary.pool, options: solo.legendary.options.length }));
+  if (solo.phases.length) parts.push(t("GLSBI.preview.solo.phases", { names: solo.phases.map((p) => p.name).join(", ") }));
+  return `<div class="gluni-preview-card"><h3>${t("GLSBI.preview.solo.heading")}</h3>${parts.map((p) => `<p>${p}</p>`).join("")}</div>`;
 }
 
 function renderValidation(validation) {
@@ -1955,12 +2007,15 @@ export function exportActorToMarkdown(actor) {
 
   const attacks = actor.items.filter((item) => item.type === "melee");
   if (attacks.length) lines.push("", "## Attacks", ...attacks.flatMap(exportAttack));
+  // Solo Monsters' profile, through its api (this feature reads no solo flag).
+  const solo = game.modules?.get?.(MODULE_ID)?.api?.features?.["pf2e-solo"]?.profileOf?.(actor) ?? null;
   const allActions = actor.items.filter((item) => item.type === "action");
   const phaseItems = allActions.filter((item) => Number.isInteger(item.getFlag(MODULE_ID, FLAG_PHASE)))
     .sort((a, b) => (a.getFlag(MODULE_ID, FLAG_PHASE) ?? 0) - (b.getFlag(MODULE_ID, FLAG_PHASE) ?? 0));
   const actions = allActions.filter((item) => !Number.isInteger(item.getFlag(MODULE_ID, FLAG_PHASE)));
-  if (actions.length) lines.push("", "## Actions", ...actions.flatMap(exportAction));
-  if (phaseItems.length) lines.push("", "## Phases", ...phaseItems.flatMap(exportPhase));
+  if (actions.length) lines.push("", "## Actions", ...actions.flatMap((item) => withSoloLines(exportAction(item), solo ? abilityLines(solo, item.name) : [])));
+  if (phaseItems.length) lines.push("", "## Phases", ...phaseItems.flatMap((item) => withSoloLines(exportPhase(item), solo ? phaseLines(solo, item.name) : [])));
+  if (solo && isSoloProfile(solo)) lines.push(...soloSections(solo));
   const entries = actor.items.filter((item) => item.type === "spellcastingEntry");
   if (entries.length) lines.push("", "## Spellcasting", ...entries.flatMap((entry) => exportSpellcasting(entry, actor)));
   const inventory = actor.items.filter((item) => ["weapon", "armor", "shield", "consumable", "equipment", "backpack", "treasure"].includes(item.type));
@@ -2017,6 +2072,15 @@ function exportAttack(item) {
     `Description: ${htmlToSource(system.description?.value ?? "")}`,
     formatRules(system.rules)
   ].filter(Boolean);
+}
+
+/** Put a block's solo lines just before its Description:, where the grammar reference shows them. */
+function withSoloLines(block, soloLines) {
+  if (!soloLines.length) return block;
+  const at = block.findIndex((line) => line.startsWith("Description:"));
+  const out = [...block];
+  out.splice(at < 0 ? out.length : at, 0, ...soloLines);
+  return out;
 }
 
 function exportAction(item) {
@@ -2573,8 +2637,8 @@ Speed: 25 feet, fly 40 feet
 Description: A judge of the sun's court, sealed into a ring of burning glass. It does not chase; it decides where the guilty must not stand.
 
 ## Recall Knowledge
-DC 30 (Religion): It judges stillness, not malice. Standing your ground is what feeds it.
-DC 32 (Religion): Each detached halo ring is a stored Verdict, and each can be put out.
+DC 30 (Religion): It judges stillness, not malice. Standing your ground is what feeds it. (Reveals Stillness Broken.)
+DC 32 (Religion): Each detached halo ring is a stored Verdict, and each can be put out. Cold glass cracks. (Reveals Cold Glass.)
 DC 35 (Religion): At half health it splits its halo, marking every creature it can see at once.
 
 ## Attacks
@@ -2598,6 +2662,7 @@ Type: action
 Actions: 1
 Category: offensive
 Traits: concentrate, divine, visual
+Sets: Judging
 Description: The arbiter names one creature it can see within 60 feet. The target is marked until the end of the encounter or until the arbiter marks a different creature. While marked, the target takes 1d6 persistent fire damage the first time each round it ends its turn without having moved.
 
 ### Pyre Ring
@@ -2605,6 +2670,7 @@ Type: action
 Actions: 2
 Category: offensive
 Traits: divine, fire, manipulate
+Recharge: 1d4
 Description: A @Template[burst|distance:10] of burning glass settles on the ground within 60 feet, lasting until the end of the encounter.
 
 A creature that enters or ends its turn in the ring takes @Damage[4d6[fire]] damage with a @Check[reflex|dc:32|basic] save.
@@ -2648,10 +2714,41 @@ Effect Every pyre ring erupts at once.
 
 All pyre rings are consumed.
 
+## Break Gauge
+Pips: 5
+
+### Cold Glass
+On: damage cold
+Icon: cold
+Hint: Cold puts the burning glass out.
+
+### Stillness Broken
+On: action demoralize
+On: strike melee
+While: Judging
+Icon: fear
+Hint: Shaken out of its judgement, the ring falters.
+
+## States
+### Judging
+Public: yes
+Ends: start of its turn
+Hint: Its halo locks onto the marked creature.
+
+## Legendary Actions
+Pool: 2
+Blocked: broken, grabbed, restrained
+Option: Step
+Option: Strike Solar Lance -5
+Option: Verdict Mark
+
 ## Phases
 ### Phase 2 — The Halo Splits
 Trigger: The arbiter is reduced to half its Hit Points or fewer.
 Traits: divine, visual
+At: 50%
+Speed: fly 0 feet
+Gauge: 6, refill
 Description: The arbiter marks every creature it can see, and Verdict Mark no longer limits it to a single target. Pyre Ring becomes a single action, and the arbiter can no longer fly.
 
 ## Effects

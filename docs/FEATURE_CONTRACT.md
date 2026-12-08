@@ -234,6 +234,7 @@ rather than at the end.
 | diorama            | dio.                         | null              | —               | off     |
 | pf2e-rail          | ph.                          | pf2e              | —               | off     |
 | trauma             | trauma. (flags keep tw.)     | pf2e              | —               | off     |
+| pf2e-solo          | solo.                        | pf2e              | ⤷ initiative    | off     |
 
 `⤷ <id>` in the requires column is a `requiresFeature` edge (a sibling suite
 feature that must be enabled), not a `requires` module id.

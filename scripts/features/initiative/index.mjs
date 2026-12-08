@@ -11,7 +11,7 @@
  */
 
 import { Suite } from "../../core/registry.mjs";
-import { registerSettings, onInit, onReady, presentCards } from "./gluniverse-initiative.mjs";
+import { registerSettings, onInit, onReady, presentCards, railApi } from "./gluniverse-initiative.mjs";
 
 Suite.register({
   id: "initiative",
@@ -60,6 +60,7 @@ Suite.register({
     },
   },
 
-  // combat-intro reaches the rail through this, never by import (docs/COMBAT_INTRO.md).
-  api: { presentCards },
+  // combat-intro reaches the rail through this, never by import (docs/COMBAT_INTRO.md);
+  // Solo Monsters reaches the break gauge and Broken the same way (docs/SOLO.md).
+  api: { presentCards, ...railApi },
 });

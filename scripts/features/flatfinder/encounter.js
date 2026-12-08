@@ -27,6 +27,8 @@ import { partyLevelOf } from "./rules.mjs";
 import { trackerHTML } from "./view.mjs";
 import { bossBadge, bossXpFactor } from "../pf2e-variant-rules/boss/profile.mjs";
 import { isExtraTurn } from "../pf2e-variant-rules/boss/initiative.mjs";
+import { soloXpFactor } from "../pf2e-solo/profile.mjs";
+import { Suite } from "../../core/registry.mjs";
 
 const t = (key, data) => (data ? game.i18n.format(key, data) : game.i18n.localize(key));
 
@@ -38,6 +40,17 @@ export function isPartyMember(actor) {
   if (actor?.type !== "character") return false;
   if (hasTrait(actor, "minion") || hasTrait(actor, "eidolon")) return false;
   return actor.alliance !== "opposition";
+}
+
+/**
+ * A threat's XP multiplier. A solo monster (pf2e-solo, while that feature is on)
+ * and a legacy Boss Creature both reach the budget through this one factor; a
+ * creature marked both counts the larger, never the product (docs/SOLO.md).
+ */
+function xpFactorOf(actor) {
+  let solo = 1;
+  try { if (Suite.enabled("pf2e-solo")) solo = soloXpFactor(actor); } catch { solo = 1; }
+  return Math.max(bossXpFactor(actor), solo);
 }
 
 /** One threat as a plain model entry. */
@@ -55,7 +68,7 @@ export function threatEntry(actor, { id, name, img, hidden = false } = {}) {
     level: flatfinderEffectiveLevel(actor),
     hazard,
     adjustment: hazard ? null : adjustmentOf(actor),
-    bossFactor: bossXpFactor(actor),
+    bossFactor: xpFactorOf(actor),
     bossTier: badge?.tier ?? null,
     minion: hasTrait(actor, "minion"),
     hidden: !!hidden,

@@ -68,12 +68,17 @@ belongs in a clocks-tracker clock.
 ## Flags this feature owns
 
 Every flag the importer writes lives under its own `sbi.` prefix. It writes no
-flag owned by another feature, and reads none.
+flag owned by another feature. The one exception goes through that feature's
+api, never a flag write: a solo profile (`## Break Gauge`, `## States`,
+`## Legendary Actions`, and the solo fields on abilities and phases) is handed
+to Solo Monsters' `importProfile`, which writes `solo.profile` and
+`solo.dormant`; with that feature off the import warns and the profile is not
+stored. Export reads it back through the same api (docs/SOLO.md).
 
 | Flag | Written by | From |
 |---|---|---|
-| `sbi.source` | `buildActorSource` | the submitted Markdown, verbatim |
-| `sbi.parsed` | `buildActorSource` | the parsed NPC object |
+| `sbi.sourceMarkdown` | `buildActorSource` | the submitted Markdown, verbatim |
+| `sbi.parsedData` | `buildActorSource` | the parsed NPC object |
 | `sbi.phase` | `buildPhaseItem` | a `## Phases` block's ordinal |
 | `sbi.phaseTrigger` | `buildPhaseItem` | that block's `Trigger:` field |
 

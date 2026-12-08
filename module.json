@@ -48,6 +48,7 @@
     "styles/pf2e-creaturedex.css",
     "styles/pf2e-scale.css",
     "styles/trauma.css",
+    "styles/pf2e-solo.css",
     "styles/pf2e-odds.css",
     "styles/pf2e-odds-surfaces.css",
     "styles/pf2e-odds-dice.css",
@@ -192,6 +193,11 @@
       "lang": "en",
       "name": "English",
       "path": "lang/trauma.en.json"
+    },
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/pf2e-solo.en.json"
     },
     {
       "lang": "en",

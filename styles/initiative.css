@@ -1782,6 +1782,32 @@
   filter: saturate(0.82) brightness(0.9);
 }
 
+/* Boss-sized, not a boss: a row another feature asks to draw at the boss's
+   size (core/rail-decor.mjs; today a Solo Monster, docs/SOLO.md). It takes
+   the size and nothing else: its side's accent, an unmasked portrait and the
+   ordinary strip bed (restated here, after the boss bed, so it wins), because
+   there is no miasma under it to dissolve into. */
+.gluni-card--boss-plain.gluni-card--friendly { --gluni-accent: var(--gluni-side-friendly); }
+.gluni-card--boss-plain.gluni-card--neutral  { --gluni-accent: var(--gluni-side-neutral); }
+.gluni-card--boss-plain.gluni-card--hostile  { --gluni-accent: var(--gluni-side-hostile); }
+
+.gluni-card--boss-plain .gluni-card-portrait,
+.gluni-card--active.gluni-card--boss-plain .gluni-card-portrait {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.gluni-card--boss-plain .gluni-card-strip-bed {
+  background:
+    repeating-linear-gradient(var(--gluni-cut-angle), rgb(var(--gl-tint-dark) / 0.22) 0 2px, transparent 2px 7px),
+    linear-gradient(
+      var(--gluni-cut-angle),
+      color-mix(in oklab, var(--gluni-accent) 62%, var(--gluni-ink-0)) 0 46%,
+      color-mix(in oklab, var(--gluni-accent) 22%, var(--gluni-ink-0)) 46% 78%,
+      var(--gluni-ink-0) 78%
+    );
+}
+
 /* ---- Dying, stable, guard break ------------------------------------------ */
 
 .gluni-card--dying:not(.gluni-card--stable) .gluni-card-portrait {

@@ -292,8 +292,145 @@ The ordinal is what makes the map linear: entries run in file order, and the
 grammar has no way to express a back-edge.
 
 **Nothing activates a Posture.** The importer has no state-machine concept — the
-entry is inert documentation. The GM changes Posture by hand and mirrors it as a
+entry is inert documentation, unless it carries the solo fields below (`At:` and
+the rest), which Solo Monsters runs. The GM changes Posture by hand and mirrors it as a
 token effect, which is what makes the state public.
+
+## Solo monsters
+
+With **Solo Monsters** (`pf2e-solo`, docs/SOLO.md) switched on, a stat block can
+carry a solo's setup. The importer hands it to that feature and the exporter
+writes it back; everything else in the document is unchanged. The example is
+the Brother (Aegis Fallen), trimmed to the solo parts.
+
+Two fields go on an ability block under `## Actions` (or `## Attacks`):
+
+```
+### Bloom Burst
+Type: action
+Actions: 2
+Recharge: 1d4
+Sets: Open Ribs
+Description: …
+```
+
+`Recharge:` is the die it recharges on; `Sets:` names the states it switches on
+when it is used (comma-separated).
+
+### `## Break Gauge`
+
+`Pips:` is the gauge's size. Each `###` block is a weak point. `On:` repeats,
+one trigger a line: `damage <type>`, `strike` / `strike melee` /
+`strike ranged`, `action <slug>` (a PF2e action roll option: `demoralize`),
+`check <skill>`, `save <save>` (a failed one), `condition <slug>`, `manual`.
+`While:` names states that must be on. `Icon:` is one of the icon words
+(`cold`, `fire`, `sonic`, `fear`, `heart`, `seed`, `eye`, `star`, …); `Hint:` is
+what a player sees once it is found.
+
+```
+## Break Gauge
+Pips: 6
+
+### Cold
+On: damage cold
+Icon: cold
+Hint: Cold slows it.
+
+### The hive panics
+On: damage sonic
+On: action demoralize
+On: condition frightened
+Icon: fear
+Hint: Loud noise and real threats make the hive flinch.
+
+### Open Ribs
+On: strike ranged
+While: Open Ribs
+Icon: heart
+Hint: The bloom in its chest, exposed only while the ribs are open.
+
+### The Seed
+On: manual
+Icon: seed
+Hint: Vital's Voice, or cutting a Seed out of an ally.
+```
+
+### `## States`
+
+One `###` block per state. `Public: yes` shows it on the rail to everyone.
+`Ends:` is `start of its turn`, `end of its turn`, `end of the round` or
+`manual`.
+
+```
+## States
+### Open Ribs
+Public: yes
+Ends: start of its turn
+Hint: The green goes bright and the petals spread.
+```
+
+### `## Legendary Actions`
+
+Top-level fields only. `Pool:` actions a round; `Blocked:` what stops them
+(`broken`, `grabbed`, `restrained`, `unconscious`, `paralyzed`, `stunned`,
+`petrified`; default the first three); `XP:` the encounter budget factor (×1–×3).
+`Option:` repeats: a move (`Stride`, `Step`, `Climb`, `Fly`, `Swim`, `Burrow`,
+`Leap`), `Strike <name> <penalty>` (default −5), or an ability's name.
+
+```
+## Legendary Actions
+Pool: 3
+Blocked: broken, grabbed, restrained
+XP: ×2
+Option: Stride
+Option: Step
+Option: Climb
+Option: Strike Root-Hand -5
+Option: Strike Cord Lash -4
+Option: Strike Spore Spit -5
+Option: Stolen Voice
+```
+
+### Phase fields
+
+A `## Phases` block with any of these fields is a solo phase as well as the
+importer's phase item. `At:` is `HP 107`, `50%` or `manual` (the GM's press);
+then `Speed:`, `Reach: <Strike> <feet>`, `Recharge: <ability> <die>`,
+`Gauge: <pips>[, refill]`, `HP:`, `Enable:`, `Disable:` and `Reversible: yes`.
+
+```
+## Phases
+### Second Bloom
+Trigger: The Brother is first reduced to 107 Hit Points or below.
+At: HP 107
+Speed: 40 feet
+Reach: Root-Hand 15
+Recharge: Bloom Burst 1d2
+Gauge: 8, refill
+Description: …
+
+### Not Yet
+Trigger: The start of its next turn after it falls to 0 Hit Points. The GM presses it.
+At: manual
+HP: 60
+Description: …
+```
+
+An ability named by `Enable:` is imported and then kept out of play until the
+phase brings it in.
+
+### Recall Knowledge reveals
+
+A Recall Knowledge line that ends `(Reveals <weak point>.)` is the rung that
+reveals it; the console shows its DC beside the weak point.
+
+```
+Nature DC 30: Cold slows it. (Reveals Cold.)
+Medicine DC 30: The bloom in its chest is the heart of it. (Reveals Open Ribs.)
+```
+
+Check a solo block without importing it: `node tools/parse-check.mjs <file>`
+reports the solo grammar's warnings beside the importer's.
 
 ## Rule elements
 

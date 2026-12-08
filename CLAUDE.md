@@ -39,6 +39,9 @@ scripts/
     dice-wait.mjs           When a message's Dice So Nice dice have landed
     quick-palette.mjs       Ctrl+K GM search; features add results with
                             registerQuickProvider() from their onInit
+    rail-decor.mjs          A feature hands the initiative rail a card's size,
+                            classes and strip (Solo Monsters); the rail never
+                            imports the feature
     sheet-tools.mjs         One "GLUniverse" title-bar menu on AppV1 sheets: a
                             feature's header button is marked with sheetTool()
                             and filed there, never left in the title bar
@@ -108,8 +111,9 @@ etc. (full matrix in `docs/FEATURE_CONTRACT.md`).
   docs/adr/0013-pf2e-rail-skin.md, Creature Scale's marks,
   docs/adr/0018-creature-scale-skin.md, the initiative rail's Cutline skin,
   docs/adr/0019-initiative-cutline.md, the Chat Cards plate,
-  docs/adr/0021-chat-cards.md, and Trauma's plates,
-  docs/adr/0030-trauma-skin.md — each lives only under its features' own
+  docs/adr/0021-chat-cards.md, Trauma's plates,
+  docs/adr/0030-trauma-skin.md, and Solo Monsters' strip and windows,
+  docs/adr/0032-solo-monsters.md — each lives only under its features' own
   roots and never on `:root`); `styles/gl-tokens.css` is the single source of truth and
   `styles/gl-motion.css` the single keyframe pool. Use the `--gl-*` tokens and
   the `.gl-*` utilities. The non-negotiables:
@@ -2448,6 +2452,40 @@ and lowers `dying.max` by what Trauma-Doomed adds; a write that raises the
 ceiling writes the Hit Points in a second update. To see the strip, the cards
 and the rest window: `node tools/trauma-preview.mjs && node
 tools/preview-server.mjs`, then `/.preview/trauma.html`. See `docs/TRAUMA.md`.
+
+**When touching Solo Monsters** (`features/pf2e-solo/`, `styles/pf2e-solo.css`,
+`lang/pf2e-solo.en.json`, `core/rail-decor.mjs`, the rail's `railApi`, or the
+solo seams in `statsblock-import/importer.js` and `flatfinder/encounter.js`),
+re-run its check, plus `parse-check --samples`, `flatfinder-check` and
+`node --test tests/initiative-cutline.test.mjs`. Everything it covers fails
+silently: a pip too generous is a plausible fight, and a hidden weak point
+named in a player's markup is a spoiler nobody reports.
+
+```bash
+node tools/pf2e-solo-check.mjs
+```
+
+Zero problems required. Four things are worth knowing before you change it.
+**The gauge and Broken are the rail's**: the feature writes `init.breakGauge`
+only through the rail's api (`setBreakGauge`, `applyGuardBreak`,
+`clearGuardBreak`), and a phase that resizes the gauge never clears Broken.
+**The rail never imports the feature**: a solo reaches its card through
+`registerRailDecor` (size, classes, kicker, strip), asked per card and never
+for a mystery or ad hoc one. **The cap is per action**: one action or effect
+takes at most one pip (two on a critical), keyed by the message the Strike and
+its damage share; a condition within `EFFECT_FOLLOWS_MS` of a hit on the same
+weak point is that hit's effect. **Privacy is the models'** (`view.mjs`): a
+player's or the stream's strip model carries no name, icon or hint of an
+unfound weak point, no private state and no recharge, and every surface asks
+`seesTruth()`. Only the authority writes (`isAuthority()`); damage is read as
+Trauma reads it (a tag on PF2e's own update, decided on `updateActor`), and
+every phase records its inverse in `solo.applied` so Undo and Reset restore it.
+The grammar is one parser (`grammar.mjs`) for the importer, the profile window
+and the check. Boss Creatures is legacy (docs/adr/0032-solo-monsters.md); a
+creature marked both counts the larger XP factor once. To see it:
+`node tools/pf2e-solo-preview.mjs && node tools/preview-server.mjs`, then
+`/.preview/solo.html` (`as=player|gm|stream`, `panel=console|prompt|profile`).
+See `docs/SOLO.md`.
 
 **When touching the shared frame budget or any feature's shedding**
 (`core/budget.mjs`, `core/gl-surfaces.mjs`, `core/pan.mjs`, any `SHED_ORDER`,

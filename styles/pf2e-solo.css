@@ -1,0 +1,525 @@
+/* ==========================================================================
+   Solo Monsters (pf2e-solo) — Ink and Signal, scoped.
+   docs/SOLO.md, docs/adr/0032-solo-monsters.md
+
+   Roots: .glsolo (the console, the profile window and the prompt) and
+   .glsolo-strip (the row under a solo's initiative rail card). Every value
+   is an alias of a core --gl-is-* token declared on those roots and nowhere
+   else; nothing here is written on :root.
+
+   Tones:  amber  a found weak point, a state that is on (a call to the table)
+           ember  the phase the creature is in
+           paper  a legendary action still in the pool
+           info   a recharge counting down (the GM's only)
+           green  ready
+           steel  the quiet: hidden, spent, blocked
+   ========================================================================== */
+
+.glsolo,
+.glsolo-strip {
+  --glsolo-ink-0: var(--gl-is-ink-0);
+  --glsolo-ink-1: var(--gl-is-ink-1);
+  --glsolo-ink-2: var(--gl-is-ink-2);
+  --glsolo-ink-3: var(--gl-is-ink-3);
+  --glsolo-ink-4: var(--gl-is-ink-4);
+  --glsolo-ink-5: var(--gl-is-ink-5);
+  --glsolo-text: var(--gl-is-text);
+  --glsolo-paper: var(--gl-is-paper);
+  --glsolo-dim: var(--gl-is-dim);
+  --glsolo-faint: var(--gl-is-faint);
+  --glsolo-steel: var(--gl-is-steel);
+  --glsolo-on-slab: var(--gl-is-on-slab);
+  --glsolo-amber: var(--gl-is-amber);
+  --glsolo-ember: var(--gl-is-ember);
+  --glsolo-red: var(--gl-is-red);
+  --glsolo-green: var(--gl-is-green);
+  --glsolo-info: var(--gl-is-info);
+  --glsolo-line: var(--gl-is-line);
+  --glsolo-line-strong: var(--gl-is-line-strong);
+  --glsolo-shade: var(--gl-is-shade);
+  --glsolo-wedge: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  --glsolo-tone: var(--glsolo-paper);
+  font-family: var(--gl-is-font);
+  color: var(--glsolo-text);
+}
+
+/* ---- The rail strip ----------------------------------------------------
+   Under the card, in flow, so the next card moves down to make room. It reads
+   at a glance on the stream: the weak points as cells, the pool as pips. */
+
+.glsolo-strip {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  margin-top: 4px;
+  padding-inline-end: 4px;
+  pointer-events: auto;
+}
+
+.gluni-initiative--left .glsolo-strip {
+  justify-items: start;
+  padding-inline: 4px 0;
+}
+
+.glsolo-strip-tags,
+.glsolo-strip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  direction: ltr;
+}
+
+.gluni-initiative--left :is(.glsolo-strip-tags, .glsolo-strip-row) {
+  justify-content: flex-start;
+}
+
+.glsolo-tag {
+  --glsolo-tone: var(--glsolo-amber);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 17px;
+  padding: 0 11px 0 9px;
+  color: var(--glsolo-on-slab);
+  background: var(--glsolo-tone);
+  font-size: var(--gl-is-t-meta);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  line-height: 17px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  clip-path: var(--glsolo-wedge);
+}
+
+.glsolo-tag b {
+  font-family: var(--gl-is-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.glsolo-tag--phase { --glsolo-tone: var(--glsolo-ember); }
+.glsolo-tag--state { --glsolo-tone: var(--glsolo-amber); }
+.glsolo-tag--recharge { --glsolo-tone: var(--glsolo-info); }
+
+/* What only the GM sees on the rail is drawn ink with a tone edge, never a
+   slab: at a glance it reads as a note, not as something the table was told. */
+.glsolo-tag--gm {
+  color: var(--glsolo-tone);
+  background: var(--glsolo-ink-0);
+  box-shadow: inset 0 -2px 0 var(--glsolo-tone);
+}
+
+.glsolo-wps {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.glsolo-wp {
+  --glsolo-tone: var(--glsolo-steel);
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--glsolo-faint);
+  background: var(--glsolo-ink-0);
+  box-shadow: inset 0 0 0 1px var(--glsolo-line-strong);
+  font-family: var(--gl-is-num);
+  font-size: var(--gl-is-t-body);
+  font-weight: 800;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-xs)), calc(100% - var(--gl-is-cut-xs)) 100%, 0 100%);
+}
+
+.glsolo-wp i { font-size: 11px; }
+
+.glsolo-wp--found {
+  --glsolo-tone: var(--glsolo-amber);
+  color: var(--glsolo-on-slab);
+  background: var(--glsolo-tone);
+  box-shadow: none;
+}
+
+.glsolo-wp--gm {
+  color: var(--glsolo-steel);
+  box-shadow: inset 0 0 0 1px var(--glsolo-line);
+  opacity: 0.7;
+}
+
+.glsolo-wp--hit {
+  animation: glsolo-hit var(--gl-d-slow) var(--gl-ease-sharp) both;
+}
+
+@keyframes glsolo-hit {
+  0% { background: var(--glsolo-paper); color: var(--glsolo-on-slab); scale: 1.35; }
+  45% { scale: 1.1; }
+  100% { scale: 1; }
+}
+
+.glsolo-leg {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 6px;
+  background: var(--glsolo-ink-0);
+  box-shadow: inset 0 0 0 1px var(--glsolo-line);
+}
+
+.glsolo-leg-label {
+  margin-right: 2px;
+  color: var(--glsolo-faint);
+  font-size: var(--gl-is-t-meta);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.glsolo-pip {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  background: var(--glsolo-ink-5);
+  rotate: 45deg;
+}
+
+.glsolo-pip.is-on { background: var(--glsolo-paper); }
+.glsolo-leg.is-blocked .glsolo-pip.is-on { background: var(--glsolo-steel); }
+.glsolo-leg.is-blocked .glsolo-leg-label { color: var(--glsolo-steel); text-decoration: line-through; }
+
+/* A GM can open the console from the strip. */
+body:has(#ui-left) .glsolo-strip[data-glsolo-strip] { cursor: default; }
+
+/* ---- Windows ------------------------------------------------------------ */
+
+.glsolo-app .window-content {
+  padding: 0;
+  background: var(--gl-is-ink-1);
+}
+
+.glsolo {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  background: var(--glsolo-ink-1);
+  font-size: var(--gl-is-t-body);
+  line-height: 1.4;
+}
+
+.glsolo-head,
+.glsolo-prompt-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--glsolo-ink-2);
+  box-shadow: inset 0 -1px 0 var(--glsolo-line);
+}
+
+.glsolo-head-img {
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border: 0;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-sm)), calc(100% - var(--gl-is-cut-sm)) 100%, 0 100%);
+}
+
+.glsolo-head-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.glsolo-name {
+  margin: 0;
+  border: 0;
+  color: var(--glsolo-text);
+  font-size: var(--gl-is-t-title);
+  font-weight: 700;
+}
+
+.glsolo-meta {
+  color: var(--glsolo-faint);
+  font-size: var(--gl-is-t-meta);
+}
+
+.glsolo-label {
+  color: var(--glsolo-faint);
+  font-size: var(--gl-is-t-meta);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.glsolo-num {
+  font-family: var(--gl-is-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.glsolo-body {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  overflow-y: auto;
+}
+
+.glsolo-sec {
+  display: grid;
+  gap: 6px;
+}
+
+.glsolo-sec-title {
+  margin: 0;
+  border: 0;
+  color: var(--glsolo-faint);
+  font-size: var(--gl-is-t-meta);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.glsolo-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.glsolo-row--wrap { flex-wrap: wrap; }
+
+.glsolo-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--glsolo-ink-2);
+  box-shadow: inset 0 0 0 1px var(--glsolo-line);
+}
+
+.glsolo-item.is-known,
+.glsolo-item.is-on { box-shadow: inset 2px 0 0 var(--glsolo-amber), inset 0 0 0 1px var(--glsolo-line); }
+
+.glsolo-item-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.glsolo-item-text strong {
+  font-size: var(--gl-is-t-lead);
+  font-weight: 600;
+}
+
+.glsolo-item-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.glsolo-wp-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: var(--glsolo-steel);
+  background: var(--glsolo-ink-0);
+}
+
+.glsolo-item.is-known .glsolo-wp-icon {
+  color: var(--glsolo-on-slab);
+  background: var(--glsolo-amber);
+}
+
+.glsolo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: auto;
+  height: 28px;
+  margin: 0;
+  padding: 0 14px 0 10px;
+  border: 0;
+  border-radius: 0;
+  color: var(--glsolo-text);
+  background: var(--glsolo-ink-3);
+  box-shadow: inset 0 0 0 1px var(--glsolo-line);
+  font-family: var(--gl-is-font);
+  font-size: var(--gl-is-t-body);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-sm)), calc(100% - var(--gl-is-cut-sm)) 100%, 0 100%);
+  transition: background var(--gl-d-brisk) var(--gl-ease), translate var(--gl-d-brisk) var(--gl-ease);
+}
+
+.glsolo-btn:hover { background: var(--glsolo-ink-4); translate: 0 calc(var(--gl-lift) * -1); }
+.glsolo-btn:active { scale: var(--gl-is-press); }
+.glsolo-btn:disabled { opacity: var(--gl-is-disabled); translate: none; }
+.glsolo-btn:focus-visible { outline: var(--gl-is-focus-ring); outline-offset: var(--gl-is-focus-offset); }
+.glsolo-btn--icon { width: 28px; padding: 0; }
+.glsolo-btn--quiet { color: var(--glsolo-dim); background: transparent; }
+.glsolo-btn--warn { color: var(--glsolo-amber); box-shadow: inset 0 -2px 0 var(--glsolo-amber); }
+.glsolo-btn--primary { color: var(--glsolo-on-slab); background: var(--glsolo-paper); box-shadow: none; }
+.glsolo-btn--primary:hover { background: var(--glsolo-paper); }
+
+.glsolo-chip {
+  --glsolo-tone: var(--glsolo-steel);
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  color: var(--glsolo-tone);
+  background: var(--glsolo-ink-0);
+  box-shadow: inset 0 -2px 0 var(--glsolo-tone);
+  font-size: var(--gl-is-t-meta);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.glsolo-chip--warn { --glsolo-tone: var(--glsolo-amber); }
+.glsolo-chip--info { --glsolo-tone: var(--glsolo-info); }
+.glsolo-chip--good { --glsolo-tone: var(--glsolo-green); }
+
+.glsolo-gauge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.glsolo-segs {
+  display: flex;
+  flex: 1;
+  gap: 3px;
+}
+
+.glsolo-seg {
+  flex: 1;
+  height: 12px;
+  background: var(--glsolo-ink-5);
+  clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
+}
+
+.glsolo-seg.is-on { background: var(--glsolo-amber); }
+.glsolo-gauge.is-broken .glsolo-seg { background: var(--glsolo-ink-4); }
+
+.glsolo-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: var(--glsolo-ink-2);
+  box-shadow: inset 0 0 0 1px var(--glsolo-line);
+  cursor: pointer;
+}
+
+.glsolo-check.is-on { box-shadow: inset 2px 0 0 var(--glsolo-amber), inset 0 0 0 1px var(--glsolo-line-strong); }
+.glsolo-check input { margin: 0; }
+
+.glsolo-log {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--gl-is-t-body);
+}
+
+.glsolo-log > span:first-child { flex: 1; }
+
+.glsolo-note {
+  margin: 0;
+  color: var(--glsolo-dim);
+  font-size: var(--gl-is-t-body);
+}
+
+.glsolo-note--warn { color: var(--glsolo-amber); }
+
+.glsolo-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: auto;
+  padding: 10px 14px;
+  background: var(--glsolo-ink-2);
+  box-shadow: inset 0 1px 0 var(--glsolo-line);
+}
+
+/* ---- The profile window -------------------------------------------------- */
+
+.glsolo-profile {
+  gap: 8px;
+  padding: 12px 14px 0;
+}
+
+.glsolo-text {
+  flex: 1;
+  min-height: 360px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 0;
+  color: var(--glsolo-text);
+  background: var(--glsolo-ink-0);
+  box-shadow: inset 0 0 0 1px var(--glsolo-line-strong);
+  font-family: var(--gl-is-num);
+  font-size: var(--gl-is-t-body);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.glsolo-text:focus { outline: var(--gl-is-focus-ring); outline-offset: var(--gl-is-focus-offset); }
+
+.glsolo-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.glsolo-warnings {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--glsolo-amber);
+  font-size: var(--gl-is-t-body);
+}
+
+.glsolo-profile .glsolo-foot { margin: 0 -14px; }
+
+/* ---- The prompt ----------------------------------------------------------- */
+
+#glsolo-prompt {
+  position: fixed;
+  z-index: var(--gl-z-hud);
+  display: grid;
+  gap: 8px;
+  width: 300px;
+  min-height: 0;
+  background: transparent;
+}
+
+#glsolo-prompt[hidden] { display: none; }
+
+.glsolo-prompt {
+  display: grid;
+  background: var(--glsolo-ink-1);
+  box-shadow: inset 2px 0 0 var(--glsolo-paper), 0 24px 64px var(--glsolo-shade);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut)), calc(100% - var(--gl-is-cut)) 100%, 0 100%);
+  animation: glsolo-rise var(--gl-d-swift) var(--gl-ease) both;
+}
+
+.glsolo-prompt-head strong { font-size: var(--gl-is-t-lead); }
+.glsolo-prompt .glsolo-head-img { width: 32px; height: 32px; }
+.glsolo-prompt > .glsolo-note { padding: 8px 14px 0; }
+
+.glsolo-prompt-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 10px 14px 0;
+}
+
+.glsolo-prompt > .glsolo-row {
+  justify-content: flex-end;
+  padding: 8px 14px 10px;
+}
+
+@keyframes glsolo-rise {
+  from { opacity: 0; translate: 0 8px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+.glsolo-chat { margin: 0; }
