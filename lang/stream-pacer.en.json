@@ -96,7 +96,13 @@
       "AllReadyTitle": "Everyone is ready",
       "AllReadyTicker": "Moving on",
       "ReadyCount": "{n}/{total} ready",
-      "Reached": "{n}/{total} seen"
+      "Reached": "{n}/{total} seen",
+      "Note": "Backstage",
+      "NotePrivate": "Private note",
+      "NoteTo": "To {names}",
+      "NoteTicker": "Off-stream note from the GM",
+      "NotePrivateTicker": "Only you and the GM see this",
+      "NoteOffStream": "Off-stream · Hidden from audience"
     },
     "Action": {
       "GotIt": "Got it",
@@ -117,7 +123,11 @@
       "EndPeril": "End peril",
       "EndCampfire": "End",
       "EndCheckIn": "End check-in",
-      "SafetySeen": "Seen"
+      "SafetySeen": "Seen",
+      "ClearNote": "Clear",
+      "HideNote": "Hide",
+      "SendNote": "Send",
+      "NoteOne": "Send note to {name}"
     },
     "Light": {
       "green": "I'm good",
@@ -174,7 +184,13 @@
       "SoundOff": "Sound off",
       "DesktopOn": "Desktop alerts on",
       "DesktopOff": "Desktop alerts off",
-      "DesktopBlocked": "Desktop alerts blocked"
+      "DesktopBlocked": "Desktop alerts blocked",
+      "Note": "Backstage note",
+      "NoteOffStream": "off-stream",
+      "NotePlaceholder": "Tell players off-stream…",
+      "NoteAll": "Everyone",
+      "NoteLive": "Live on player screens",
+      "NoteSendHint": "Enter to send"
     },
     "Notify": {
       "Body": "Foundry is waiting for you.",
@@ -185,6 +201,7 @@
       "campfire": "Campfire: take your time",
       "peril": "Dire Peril",
       "checkin": "The GM is checking in",
+      "note": "Backstage note from the GM",
       "nudge": "The GM is trying to reach you",
       "hand": "{name} raised a hand",
       "yellow": "{name} raised a yellow light",
@@ -200,12 +217,16 @@
       "ReadyCheck": "Ready check",
       "ReadyCheckHint": "Stream Pacer: start or end a ready check.",
       "EndCall": "End the call",
-      "EndCallHint": "Stream Pacer: end the current call."
+      "EndCallHint": "Stream Pacer: end the current call.",
+      "Note": "Send backstage note",
+      "NoteHint": "Stream Pacer: focus the off-stream note box in the GM panel."
     },
     "Quick": {
       "Group": "Stream Pacer",
       "Run": "Run",
-      "Mark": "Spotlight mark for {name}"
+      "Mark": "Spotlight mark for {name}",
+      "Note": "Send backstage note",
+      "ClearNote": "Clear backstage note"
     }
   }
 }

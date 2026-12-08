@@ -4,7 +4,7 @@
 // all print what this returns.
 
 import { escapeHTML as esc, hex6 } from '../../core/util.mjs';
-import { TIMING, LIGHT, STATUS, CALL, MOOD, COUNTDOWN_PRESETS } from './const.js';
+import { TIMING, LIGHT, STATUS, CALL, MOOD, COUNTDOWN_PRESETS, NOTE_MAX_LENGTH } from './const.js';
 import { clockText } from './model.js';
 
 /** Resolve a text ref from the model: { k, d } through `L`, { raw } as-is. */
@@ -82,8 +82,10 @@ export function laneInnerHTML(lane, L, now = 0) {
   const headClock = lane.clock
     ? `<span class="sp-lane-head-clock" data-sp-clock data-ends="${esc(lane.clock.ends)}">${esc(clockText(Math.ceil((lane.clock.ends - now) / 1000)))}</span>`
     : '';
-  const headline = `<span class="sp-lane-headline${lane.clock ? ' has-clock' : ''}">${headClock}`
-    + `<span class="sp-lane-head-text"><b class="sp-lane-head-title" aria-hidden="true">${esc(title)}</b>${sub}</span></span>`;
+  const headline = lane.kind === 'note'
+    ? noteHeadlineHTML(lane, title, L)
+    : `<span class="sp-lane-headline${lane.clock ? ' has-clock' : ''}">${headClock}`
+      + `<span class="sp-lane-head-text"><b class="sp-lane-head-title" aria-hidden="true">${esc(title)}</b>${sub}</span></span>`;
   return `<div class="sp-lane-plate">`
     + `<div class="sp-lane-tag"><i class="${esc(lane.icon)}" aria-hidden="true"></i><span class="sp-lane-label">${esc(label)}</span></div>`
     + `<div class="sp-lane-body"><span class="sp-sr">${esc(title)}</span>${headline}${tickerHTML(phrases)}</div>`
@@ -91,6 +93,25 @@ export function laneInnerHTML(lane, L, now = 0) {
     + actions
     + `<i class="sp-lane-sweep" aria-hidden="true"></i>`
     + `</div>${progress}`;
+}
+
+/**
+ * A backstage note's still headline. The title is the GM's own sentence, which
+ * can run to NOTE_MAX_LENGTH characters, so it wraps (two lines, three for the
+ * longest) instead of being cut to one, and steps its size down by length so a
+ * short cue still reads at display size. Under it, the off-stream mark (the
+ * eye-slash every note surface carries) and, for the GM, how many have seen it.
+ * The count goes first: it is the one part of that line that changes, and the
+ * phrase after it may be cut short beside a long row of faces.
+ */
+function noteHeadlineHTML(lane, title, L) {
+  const n = Array.from(title).length;
+  const size = (n > 120 ? ' is-long' : n > 56 ? ' is-mid' : '') + (lane.reader ? ' is-reader' : '');
+  const meta = lane.ticker[0] ? `<span class="sp-note-meta-text">${esc(text(lane.ticker[0], L))}</span>` : '';
+  const count = lane.count ? `<span class="sp-note-meta-count">${esc(text(lane.count, L))}</span>` : '';
+  return `<span class="sp-lane-headline sp-note-headline">`
+    + `<span class="sp-lane-head-text"><b class="sp-lane-head-title sp-note-text${size}" aria-hidden="true" title="${esc(title)}">${esc(title)}</b>`
+    + `<small class="sp-lane-head-sub sp-note-meta">${icon('fa-solid fa-eye-slash')}${count}${meta}</small></span></span>`;
 }
 
 /** Class list for a lane's root: tone and state live here so a retone is one class swap. */
@@ -163,6 +184,9 @@ function rowHTML(r, L, vm) {
     + status + light + reach
     + `<button type="button" class="sp-marks" data-sp-action="mark" data-user="${esc(r.id)}" title="${esc(L('STREAM_PACER.Hud.MarkHint', { n: r.marks }))}">${marks}</button>`
     + `<span class="sp-row-tools">${handBtn}`
+    + (vm.showNote
+      ? `<button type="button" class="sp-hud-icon sp-row-note" data-sp-action="focus-note" data-user="${esc(r.id)}" title="${esc(L('STREAM_PACER.Action.NoteOne', { name: r.name }))}"${r.active && !r.noteExempt ? '' : ' disabled'}>${icon('fa-solid fa-comment-dots')}</button>`
+      : '')
     + `<button type="button" class="sp-hud-icon" data-sp-action="nudge" data-user="${esc(r.id)}" title="${esc(L('STREAM_PACER.Action.Nudge', { name: r.name }))}"${r.active ? '' : ' disabled'}>${icon('fa-solid fa-hand-back-fist')}</button>`
     + `<button type="button" class="sp-hud-icon" data-sp-action="wrap-one" data-user="${esc(r.id)}" title="${esc(L('STREAM_PACER.Action.WrapOne', { name: r.name }))}"${r.active ? '' : ' disabled'}>${icon('fa-solid fa-flag-checkered')}</button>`
     + `</span></li>`;
@@ -192,6 +216,7 @@ function gmBody(vm, L) {
     + hudButton({ action: 'campfire', label: 'STREAM_PACER.Hud.Campfire', iconCls: 'fa-solid fa-fire', pressed: mood === MOOD.CAMPFIRE, cls: 'sp-tone-ember' }, L)
     + hudButton({ action: 'peril', label: 'STREAM_PACER.Hud.Peril', iconCls: 'fa-solid fa-skull', pressed: mood === MOOD.PERIL, cls: 'sp-tone-red' }, L)
     + `</div></div>`;
+  const note = vm.showNote ? noteComposerHTML(vm, L) : '';
   const table = vm.rows.length
     ? `<ul class="sp-rows">${vm.rows.map((r) => rowHTML(r, L, vm)).join('')}</ul>`
     : `<p class="sp-empty">${esc(L('STREAM_PACER.Hud.NoPlayers'))}</p>`;
@@ -202,7 +227,50 @@ function gmBody(vm, L) {
     + hudButton({ action: 'lower-all', label: 'STREAM_PACER.Hud.ClearHands', iconCls: 'fa-solid fa-hand-point-down', cls: 'sp-hud-small' }, L)
     + hudButton({ action: 'reset-marks', label: 'STREAM_PACER.Hud.ResetMarks', iconCls: 'fa-solid fa-rotate-left', cls: 'sp-hud-small' }, L)
     + `</footer>`;
-  return calls + room + tableSec + foot;
+  return calls + room + note + tableSec + foot;
+}
+
+/**
+ * The backstage note composer: who it goes to, one line of text, Send. Drawn
+ * only while this client has a note desk (`vm.showNote`); without one the HUD
+ * carries no note markup at all. The selected targets are the HUD's own state
+ * (`vm.noteTargets`, ids), never the model's: nothing is sent until Send, and
+ * an empty selection is Everyone. Only players who are here and not
+ * note-exempt get a pill, so a capture login can never be picked.
+ */
+function noteComposerHTML(vm, L) {
+  const eligible = vm.rows.filter((r) => r.active && !r.noteExempt);
+  const sel = new Set((vm.noteTargets ?? []).filter((id) => eligible.some((r) => r.id === id)));
+  const offStream = L('STREAM_PACER.Band.NoteOffStream');
+  const pill = (id, label, on, face = '') => `<button type="button" class="sp-note-pill${on ? ' is-on' : ''}" data-sp-note-target="${esc(id)}" aria-pressed="${on}"`
+    + ` title="${esc(label)}">${face}<span>${esc(label)}</span></button>`;
+  const pills = pill('all', L('STREAM_PACER.Hud.NoteAll'), sel.size === 0, icon('fa-solid fa-users'))
+    + eligible.map((r) => pill(r.id, r.name, sel.has(r.id),
+      `<span class="sp-note-pill-face" style="--sp-face:${color(r.color)}" aria-hidden="true">${esc(r.initial)}</span>`)).join('');
+  const live = vm.note
+    ? (() => {
+      const to = vm.note.targets ? vm.rows.filter((r) => vm.note.targets.includes(r.id)).map((r) => r.name) : [];
+      const who = to.length ? L('STREAM_PACER.Band.NoteTo', { names: to.join(', ') }) : L('STREAM_PACER.Hud.NoteLive');
+      return `<div class="sp-note-live" title="${esc(vm.note.text)}">`
+        + `<span class="sp-note-live-dot" aria-hidden="true"></span>`
+        + `<span class="sp-note-live-body"><small>${esc(who)}</small><span class="sp-note-live-text">${esc(vm.note.text)}</span></span>`
+        + `<button type="button" class="sp-note-clear" data-sp-action="clear-note" title="${esc(L('STREAM_PACER.Action.ClearNote'))}">`
+        + `${icon('fa-solid fa-xmark')}<span>${esc(L('STREAM_PACER.Action.ClearNote'))}</span></button></div>`;
+    })()
+    : '';
+  const send = L('STREAM_PACER.Action.SendNote');
+  return `<div class="sp-hud-sec sp-hud-note sp-tone-cyan${vm.note ? ' is-live' : ''}" role="group" aria-label="${esc(L('STREAM_PACER.Hud.Note'))}">`
+    + `<div class="sp-note-head"><span class="sp-note-title">${icon('fa-solid fa-comment-dots')}${esc(L('STREAM_PACER.Hud.Note'))}</span>`
+    + `<span class="sp-note-off" title="${esc(offStream)}">${icon('fa-solid fa-eye-slash')}${esc(L('STREAM_PACER.Hud.NoteOffStream'))}</span></div>`
+    + live
+    + `<div class="sp-note-to" role="group" aria-label="${esc(L('STREAM_PACER.Hud.NoteAll'))}">${pills}</div>`
+    + `<div class="sp-note-compose">`
+    + `<input type="text" class="sp-note-input" data-sp-note-input maxlength="${NOTE_MAX_LENGTH}" autocomplete="off" spellcheck="true"`
+    + ` placeholder="${esc(L('STREAM_PACER.Hud.NotePlaceholder'))}" aria-label="${esc(L('STREAM_PACER.Hud.Note'))}">`
+    + `<span class="sp-note-count" data-sp-note-count aria-hidden="true"></span>`
+    + `<button type="button" class="sp-note-send" data-sp-action="send-note" title="${esc(`${send} · ${L('STREAM_PACER.Hud.NoteSendHint')}`)}">`
+    + `${icon('fa-solid fa-paper-plane')}<span>${esc(send)}</span></button></div>`
+    + `</div>`;
 }
 
 /**

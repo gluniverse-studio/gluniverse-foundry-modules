@@ -5,6 +5,7 @@
 
 import { featurePath } from '../../core/const.mjs';
 import { FEATURE_ID, MODULE_ID } from './const.js';
+import { CLASSES as STREAM_CLASSES } from '../stream/constants.js';
 
 export { FEATURE_ID, MODULE_ID };
 
@@ -60,6 +61,43 @@ export function captureLocalSafetyExemption() {
 /** The snapshot taken by captureLocalSafetyExemption(). */
 export function isLocallySafetyExempt() {
   return localSafetyExempt;
+}
+
+/**
+ * Is this user the configured GLUniverse Stream capture login? Read live so a
+ * stream user configured in GLUniverse Stream can never receive private notes
+ * even if the GM forgot to also tick them in Stream Pacer's exemption list.
+ */
+export function isStreamCaptureUser(userId) {
+  try {
+    const id = game.settings.get(MODULE_ID, 'stream.streamUserId');
+    return typeof id === 'string' && id.length > 0 && id === userId;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Is this user hidden from private GM backstage notes? Read live on every call.
+ * Anyone exempt from the pacer band, exempt from safety, or configured as the
+ * GLUniverse Stream capture login is always excluded.
+ */
+export function isNoteExempt(userId) {
+  return isBarsExempt(userId) || isSafetyExempt(userId) || isStreamCaptureUser(userId);
+}
+
+let localNoteExempt = false;
+
+/** Called once from onReady, before NoteDesk is constructed. */
+export function captureLocalNoteExemption() {
+  const streamActive = typeof document !== 'undefined' && !!document.body?.classList?.contains(STREAM_CLASSES.active);
+  localNoteExempt = isNoteExempt(game.user.id) || streamActive;
+  return localNoteExempt;
+}
+
+/** The snapshot taken by captureLocalNoteExemption(). */
+export function isLocallyNoteExempt() {
+  return localNoteExempt;
 }
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;

@@ -15,6 +15,7 @@ is about and the buttons that answer it. Highest priority first:
 | Safety | GM | Raised yellow and red lights, by name. A red the GM has not acknowledged frames the whole screen. |
 | Check-in | GM and players | The GM asked how everyone is doing. Players answer with their lamp; the GM sees the tally. |
 | Dire Peril | everyone not peril-exempt | The stakes are real. Opens with a full-screen splash. |
+| Backstage note | GM and targeted players (never stream/exempt) | A live, off-stream GM text note (e.g. "Please resolve X within this scene"), sent to everyone or chosen players. |
 | Call | everyone, loudest for the people asked | Wrap up, a countdown, or a ready check. A call can name players. |
 | Hands | GM | The queue of raised hands, then holds ("Need time"). |
 | Mine | a player | Your own hand or hold, and your place in line. |
@@ -89,7 +90,7 @@ background never saw a wrap-up. Now:
 | --- | --- |
 | User flag `flags[SUITE_ID].spPacer` (undotted, written whole) | `{ status, at, seen, answer }`: hand, hold, what the player has seen and answered |
 | World settings `sp.call`, `sp.mood`, `sp.spotlight` | The GM's call, the room's mood, the marks |
-| Socket, with `recipients` | Presence, nudges, safety lights, check-ins |
+| Socket, with `recipients` | Presence, nudges, safety lights, check-ins, backstage notes |
 
 Documents converge: a reload or a late join draws the real state rather than
 whatever was broadcast while it was away, and a late joiner is not played sounds
@@ -101,6 +102,22 @@ the documents every client reads. Marks only reset from the HUD, behind a confir
 Hands and holds count only players who are online, so the GM is never offered
 "Call on" for an empty chair. A disconnected player's flag stays stored and
 comes back with them, silently.
+
+## Backstage notes (off-stream)
+
+When pacing calls are not enough during a live stream, the GM can send a short
+free-text **Backstage note** from the Pacer HUD (or press `Alt+N`) to all
+players or to specific chosen players. Notes appear on screen in the Signal Band
+with seen/Got it reach tracking and nudge support, and clear automatically on
+scene change (`sp.resetOnSceneChange`) or when the GM clicks Clear.
+
+Notes are strictly off-stream: they are never written to a world setting, a User
+flag, or Chat. They travel exclusively over the suite socket with server-filtered
+`recipients` managed by `NoteDesk`, which is never constructed on any client
+that is bars-exempt (`sp.exemptUsers`), safety-exempt (`sp.safetyExemptUsers`),
+configured as GLUniverse Stream's capture login (`stream.streamUserId`), or
+running in active Stream Mode (including tearing itself down if Stream Mode
+activates mid-session).
 
 ## Safety
 

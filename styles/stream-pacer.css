@@ -38,6 +38,11 @@
   --sp-ember: var(--gl-is-ember);
   --sp-green: var(--gl-is-green);
   --sp-steel: var(--gl-is-steel);
+  /* backstage: the one hue that means "the audience cannot see this". Struck
+     halfway between the suite's info blue and its green in OKLCH, so it is a
+     cyan of the same weight as the other signals, and lifted toward paper so
+     dark ink on it stays well past 7:1. Nothing on air ever wears it. */
+  --sp-cyan: color-mix(in oklch, color-mix(in oklch, var(--gl-is-info) 50%, var(--gl-is-green)) 84%, var(--gl-is-paper));
 
   /* type and shape */
   --sp-font: var(--gl-is-font);
@@ -59,6 +64,7 @@
 .sp-root :is(.sp-tone-ember) { --sp-tone: var(--sp-ember); }
 .sp-root :is(.sp-tone-green) { --sp-tone: var(--sp-green); }
 .sp-root :is(.sp-tone-steel) { --sp-tone: var(--sp-steel); }
+.sp-root :is(.sp-tone-cyan) { --sp-tone: var(--sp-cyan); }
 
 /* Foundry styles every button, list and heading at element level. */
 .sp-root button {
@@ -451,6 +457,84 @@
   background: linear-gradient(0deg, var(--sp-tone) 0 4px, color-mix(in oklab, var(--sp-tone) 15%, transparent) 4px);
 }
 
+/* ── a backstage note ──
+   The GM's own sentence, off-stream. Two marks tell it from every other lane at
+   a glance: the cyan, and a hatch of 115° hairlines across the plate, the
+   suite's "hidden from someone" texture. Leading, it is set as a quote (a tone
+   rule on its left) and it wraps: a GM's line is a sentence, not a label, and
+   one cut off at its first clause tells the player half of it. */
+#sp-band .sp-kind-note .sp-lane-plate::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(115deg, color-mix(in oklab, var(--sp-tone) 10%, transparent) 0 1px, transparent 1px 9px);
+  mask-image: linear-gradient(90deg, #000, transparent 70%);
+}
+#sp-band .sp-kind-note.is-lead .sp-lane-plate { min-height: 72px; }
+#sp-band .sp-lane.sp-kind-note.is-lead .sp-lane-headline { align-self: center; padding-block: 10px; }
+#sp-band .sp-note-headline .sp-lane-head-text {
+  gap: 5px;
+  padding-left: 12px;
+  box-shadow: inset 2px 0 0 var(--sp-tone);
+}
+#sp-band .sp-lane-head-title.sp-note-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  font-size: var(--gl-is-t-display);
+  line-height: 1.18;
+}
+#sp-band .sp-lane-head-title.sp-note-text.is-mid { font-size: 18px; line-height: 1.22; }
+#sp-band .sp-lane-head-title.sp-note-text.is-long {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  font-size: var(--gl-is-t-title);
+  line-height: 1.28;
+}
+/* a narrow band trades size for lines before it trades words */
+@container sp-body (width < 440px) {
+  #sp-band .sp-lane-head-title.sp-note-text { -webkit-line-clamp: 3; line-clamp: 3; font-size: var(--gl-is-t-title); line-height: 1.28; }
+}
+/* The player reads the whole note: a 200-character line on a narrow band runs
+   to four or five lines, and a clamp there would cut the GM's sentence short on
+   the one screen it was written for. Six is only a bound, never reached at the
+   cap above the width where the headline is hidden. */
+#sp-band .sp-lane-head-title.sp-note-text.is-reader { -webkit-line-clamp: 6; line-clamp: 6; }
+#sp-band .sp-lane-head-sub.sp-note-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--gl-is-t-meta);
+  font-weight: 700;
+  font-stretch: 112%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sp-tone);
+}
+#sp-band .sp-note-meta i { flex: none; font-size: var(--gl-is-t-meta); }
+#sp-band .sp-note-meta-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#sp-band .sp-note-meta-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  color: var(--sp-text);
+}
+#sp-band .sp-note-meta-count::after {
+  content: "";
+  width: 5px;
+  height: 9px;
+  background: var(--sp-tone);
+  transform: skewX(-25deg);
+  opacity: 0.85;
+}
+#sp-band .sp-lane.sp-kind-note.is-calm .sp-note-text { color: var(--sp-dim); }
+
 /* ═══ Buttons (lanes) ══════════════════════════════════════════════════════ */
 
 #sp-band .sp-btn {
@@ -575,6 +659,8 @@
   user-select: none;
 }
 #stream-pacer-hud.is-gm { width: 304px; }
+/* a fourth tool on every row (the note) would squeeze the names */
+#stream-pacer-hud.is-gm:has(.sp-hud-note) { width: 324px; }
 #stream-pacer-hud.is-dragging { cursor: grabbing; }
 
 #stream-pacer-hud .sp-hud-head {
@@ -870,6 +956,233 @@
 #stream-pacer-hud .sp-hud-safety:has(.sp-lamp-red.is-pressed) .sp-lamp-now { color: var(--sp-red); }
 @media (hover: hover) and (pointer: fine) {
   #stream-pacer-hud .sp-lamp:not(.is-pressed):hover { background: var(--sp-ink-4); }
+}
+
+/* ── the backstage note composer: who, one line, Send ──
+   Cyan from edge to edge, so a GM reaching for it can never mistake it for a
+   call the stream will show; the off-stream badge says the same in words. */
+#stream-pacer-hud .sp-hud-note {
+  margin-top: 3px;
+  padding: 7px 8px 8px;
+  border-top: 1px solid var(--sp-line);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--sp-tone) 8%, transparent), transparent 64px);
+}
+#stream-pacer-hud .sp-note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+#stream-pacer-hud .sp-note-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--gl-is-t-meta);
+  font-weight: 700;
+  font-stretch: 114%;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--sp-dim);
+  white-space: nowrap;
+}
+#stream-pacer-hud .sp-note-title i { color: var(--sp-tone); }
+#stream-pacer-hud .sp-note-off {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 18px;
+  padding: 0 7px 0 6px;
+  background:
+    repeating-linear-gradient(115deg, color-mix(in oklab, var(--sp-tone) 16%, transparent) 0 1px, transparent 1px 5px),
+    color-mix(in oklab, var(--sp-tone) 12%, var(--sp-ink-2));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sp-tone) 45%, transparent);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-xs)), calc(100% - var(--gl-is-cut-xs)) 100%, 0 100%);
+  color: var(--sp-tone);
+  font-size: var(--gl-is-t-meta);
+  font-weight: 750;
+  font-stretch: 112%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: help;
+}
+#stream-pacer-hud .sp-note-off i { font-size: var(--gl-is-t-meta); }
+
+/* the note on player screens now: what it says, to whom, and Clear */
+#stream-pacer-hud .sp-note-live {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+  padding: 6px 4px 6px 9px;
+  background: color-mix(in oklab, var(--sp-tone) 9%, var(--sp-ink-2));
+  box-shadow: inset 2px 0 0 var(--sp-tone), inset 0 0 0 1px color-mix(in oklab, var(--sp-tone) 22%, transparent);
+}
+#stream-pacer-hud .sp-note-live-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sp-tone);
+  box-shadow: 0 0 8px var(--sp-tone);
+  animation: sp-breathe var(--gl-d-slow) var(--gl-ease-inout) infinite alternate;
+}
+#stream-pacer-hud .sp-note-live-body { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+#stream-pacer-hud .sp-note-live-body small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--gl-is-t-meta);
+  font-weight: 700;
+  font-stretch: 112%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sp-tone);
+}
+#stream-pacer-hud .sp-note-live-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--gl-is-t-body);
+  font-weight: 550;
+  line-height: 1.3;
+  color: var(--sp-text);
+}
+#stream-pacer-hud .sp-note-clear {
+  flex: none;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  color: var(--sp-dim);
+  box-shadow: inset 0 0 0 1px var(--sp-line-strong);
+  font-size: var(--gl-is-t-meta);
+  font-weight: 700;
+  font-stretch: 112%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+#stream-pacer-hud .sp-note-clear i { font-size: var(--gl-is-t-meta); }
+
+/* who: Everyone, or any players who are here; picked pills are solid cyan */
+#stream-pacer-hud .sp-note-to {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-bottom: 6px;
+}
+#stream-pacer-hud .sp-note-pill {
+  gap: 5px;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 8px 0 3px;
+  background: var(--sp-ink-3);
+  color: var(--sp-dim);
+  box-shadow: inset 0 0 0 1px var(--sp-line);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-xs)), calc(100% - var(--gl-is-cut-xs)) 100%, 0 100%);
+  font-size: var(--gl-is-t-meta);
+  font-weight: 650;
+  font-stretch: 104%;
+}
+#stream-pacer-hud .sp-note-pill > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#stream-pacer-hud .sp-note-pill > i { width: 16px; font-size: var(--gl-is-t-meta); color: var(--sp-tone); }
+#stream-pacer-hud .sp-note-pill-face {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: var(--sp-face, var(--sp-steel));
+  color: var(--sp-ink-0);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-xs)), calc(100% - var(--gl-is-cut-xs)) 100%, 0 100%);
+  font-size: var(--gl-is-t-meta);
+  font-weight: 800;
+}
+#stream-pacer-hud .sp-note-pill.is-on {
+  background: var(--sp-tone);
+  color: var(--sp-ink-0);
+  box-shadow: none;
+}
+#stream-pacer-hud .sp-note-pill.is-on > i { color: var(--sp-ink-0); }
+#stream-pacer-hud .sp-note-pill.is-on .sp-note-pill-face { box-shadow: inset 0 0 0 1px rgb(var(--gl-tint-dark) / 0.35); }
+@media (hover: hover) and (pointer: fine) {
+  #stream-pacer-hud .sp-note-pill:not(.is-on):hover { background: var(--sp-ink-4); color: var(--sp-text); }
+  #stream-pacer-hud .sp-note-clear:hover { color: var(--sp-text); background: var(--sp-hover); box-shadow: inset 0 0 0 1px var(--sp-dim); }
+}
+
+/* the line itself: one well, the box and Send sharing its chamfer */
+#stream-pacer-hud .sp-note-compose {
+  display: flex;
+  align-items: stretch;
+  height: 30px;
+  background: var(--sp-ink-0);
+  box-shadow: inset 0 0 0 1px var(--sp-line-strong);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-sm)), calc(100% - var(--gl-is-cut-sm)) 100%, 0 100%);
+  transition: box-shadow var(--gl-d-quick) var(--gl-ease);
+}
+#stream-pacer-hud .sp-note-compose:focus-within {
+  box-shadow: inset 0 0 0 1px var(--sp-tone), inset 0 -2px 0 var(--sp-tone);
+}
+/* Foundry styles every text input at element level */
+#stream-pacer-hud .sp-note-input {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0 8px 0 10px;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: none;
+  box-shadow: none;
+  color: var(--sp-text);
+  caret-color: var(--sp-tone);
+  font-family: var(--sp-font);
+  font-size: var(--gl-is-t-lead);
+  font-weight: 550;
+  user-select: text;
+}
+#stream-pacer-hud .sp-note-input::placeholder { color: var(--sp-faint); opacity: 1; }
+#stream-pacer-hud .sp-note-input::selection { background: color-mix(in oklab, var(--sp-tone) 40%, transparent); }
+#stream-pacer-hud .sp-note-count {
+  align-self: center;
+  padding-right: 6px;
+  font-size: var(--gl-is-t-meta);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--sp-faint);
+}
+#stream-pacer-hud .sp-note-count:empty { display: none; }
+#stream-pacer-hud .sp-note-send {
+  flex: none;
+  gap: 5px;
+  padding: 0 calc(var(--gl-is-cut-sm) + 6px) 0 9px;
+  background: var(--sp-ink-4);
+  color: var(--sp-faint);
+  font-size: var(--gl-is-t-meta);
+  font-weight: 750;
+  font-stretch: 112%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+#stream-pacer-hud .sp-note-send i { font-size: var(--gl-is-t-meta); }
+/* armed: there are words to send */
+#stream-pacer-hud .sp-hud-note.has-draft .sp-note-send { background: var(--sp-tone); color: var(--sp-ink-0); }
+@media (hover: hover) and (pointer: fine) {
+  #stream-pacer-hud .sp-hud-note:not(.has-draft) .sp-note-send:hover { color: var(--sp-text); background: var(--sp-ink-5); }
+  #stream-pacer-hud .sp-hud-note.has-draft .sp-note-send:hover { background: color-mix(in oklab, var(--sp-tone) 84%, var(--sp-text)); }
+}
+/* the composer follows the calls and the room; the table's own hairline would double it */
+#stream-pacer-hud .sp-hud-note + .sp-hud-table { margin-top: 0; }
+@media (hover: hover) and (pointer: fine) {
+  #stream-pacer-hud .sp-row-tools .sp-row-note:hover:not(:disabled) { color: var(--sp-cyan); }
 }
 
 /* ═══ Dire Peril ═══════════════════════════════════════════════════════════ */

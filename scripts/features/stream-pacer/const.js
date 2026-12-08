@@ -81,17 +81,18 @@ export const SOUNDS = Object.freeze({
   peril: 'peril.ogg',
   nudge: 'nudge.ogg',
   checkin: 'checkin.ogg',
+  note: 'checkin.ogg',
   yellow: 'yellow.ogg',
   red: 'red.ogg'
 });
 
 /** Every lane kind the band can draw, in priority order (top first). */
 export const LANE_ORDER = Object.freeze([
-  'safety', 'checkin', 'peril', 'call', 'hands', 'mine', 'campfire'
+  'safety', 'checkin', 'peril', 'note', 'call', 'hands', 'mine', 'campfire'
 ]);
 
 /** Lane tones. Each one is a scoped CSS class, `sp-tone-<tone>`. */
-export const TONES = Object.freeze(['paper', 'amber', 'red', 'ember', 'green', 'steel']);
+export const TONES = Object.freeze(['paper', 'amber', 'red', 'ember', 'green', 'steel', 'cyan']);
 
 /** Countdown lengths the GM can start with one click, in seconds. */
 export const COUNTDOWN_PRESETS = Object.freeze([60, 120, 300]);
@@ -166,3 +167,6 @@ export const SHED_ORDER = Object.freeze(['perilField']);
 
 /** Marks are drawn as pips up to this many, then as a number. */
 export const PIP_CAP = 5;
+
+/** Maximum character length of a GM backstage note. */
+export const NOTE_MAX_LENGTH = 200;
