@@ -430,6 +430,9 @@ ok(/!have\.has\(slug\(src\.name\)\)/.test(store), "an entered phase's abilities 
 ok(/solo && isSoloProfile\(solo\) \? \(soloApi\.dormantItems/.test(read("scripts/features/statsblock-import/importer.js")), "a cleared profile exports no dormant abilities");
 ok(/if \(seesTruth\(\)\) ui\.notifications\?\.warn\(L\("GLSOLO\.notify\.notReady"/.test(read("scripts/features/pf2e-solo/detect.mjs")), "the recharge toast never reaches the stream login");
 ok(/new Set\(toDelete\)/.test(store), "a profile naming one ability twice deletes it once");
+ok(/want\.has\(slug\(src\.name\)\) && !have\.has/.test(store), "only abilities the current profile brings in export as dormant");
+ok(/orphans\(actor, dormant, \[\]\)/.test(store) && /orphans\(actor, dormant, phaseEnabledNames\(p\)\)/.test(store), "an ability no phase brings in any more goes back on the actor");
+ok(/whisperGMs\(actor, text, rolls = \[\]\) \{\n  if \(!seesTruth\(\)\) return null;/.test(store), "the stream login never authors a GM whisper (an author sees their own)");
 {
   const { actionKeyOf } = await import("../scripts/features/pf2e-solo/detect.mjs");
   const solo = { uuid: "Scene.s.Token.t.Actor.a", id: "a", isToken: true, token: { uuid: "Scene.s.Token.t" } };

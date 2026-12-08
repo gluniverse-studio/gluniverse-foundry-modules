@@ -17,7 +17,7 @@
 
 import { SUITE_ID, warn } from "../../core/const.mjs";
 import { escapeHTML } from "../../core/util.mjs";
-import { truthGMIds } from "../../core/gm-authority.mjs";
+import { seesTruth, truthGMIds } from "../../core/gm-authority.mjs";
 import { FLAGS } from "./constants.mjs";
 import { normalizeLive, emptyLive } from "./live.mjs";
 import { isSoloProfile, normalizeProfile, phaseEnabledNames, readProfile, slug } from "./profile.mjs";
@@ -123,8 +123,11 @@ export function dormantItems(actor) {
   if (!Cls || !actor) return [];
   // An entered phase's abilities are on the actor and still kept here (for
   // undo); those export from the actor, once.
+  // Only what the current profile still brings in: a source left over from
+  // an edited or cleared profile is not this creature's.
+  const want = new Set(phaseEnabledNames(profileOf(actor)).map(slug));
   const have = new Set(actor.items.map((i) => slug(i.name)));
-  return Object.values(dormantOf(actor)).filter((src) => src?.name && !have.has(slug(src.name))).map((src) => {
+  return Object.values(dormantOf(actor)).filter((src) => src?.name && want.has(slug(src.name)) && !have.has(slug(src.name))).map((src) => {
     try { return new Cls(foundry.utils.deepClone(src), { parent: actor }); } catch { return null; }
   }).filter(Boolean);
 }
@@ -152,15 +155,40 @@ export async function writeProfile(actor, profile) {
     dormant[slug(name)] = src;
     toDelete.push(item.id);
   }
+  const restore = orphans(actor, dormant, phaseEnabledNames(p));
   forceSet(upd, flagPath(FLAGS.dormant), dormant);
   await actor.update(upd);
   if (toDelete.length) await actor.deleteEmbeddedDocuments("Item", [...new Set(toDelete)]);
+  if (restore.length) await actor.createEmbeddedDocuments("Item", restore);
   rail()?.refresh?.();
   return p;
 }
 
+/**
+ * Dormant sources no phase brings in any more (an `Enable:` line deleted, or
+ * the profile cleared) go back on the actor and out of the store, so an
+ * edit never loses an ability. One the actor already holds stays stored: a
+ * phase in play may still need it to undo. Mutates `dormant`.
+ */
+function orphans(actor, dormant, wanted) {
+  const want = new Set(wanted.map(slug));
+  const have = new Set(actor.items.map((i) => slug(i.name)));
+  const back = [];
+  for (const [key, src] of Object.entries(dormant)) {
+    if (want.has(key) || have.has(key)) continue;
+    if (src && typeof src === "object" && src.name) back.push(foundry.utils.deepClone(src));
+    delete dormant[key];
+  }
+  return back;
+}
+
 export async function clearProfile(actor) {
-  await actor.update(forceSet({}, flagPath(FLAGS.profile), null));
+  const dormant = { ...dormantOf(actor) };
+  const restore = orphans(actor, dormant, []);
+  const upd = forceSet({}, flagPath(FLAGS.profile), null);
+  forceSet(upd, flagPath(FLAGS.dormant), dormant);
+  await actor.update(upd);
+  if (restore.length) await actor.createEmbeddedDocuments("Item", restore);
   rail()?.refresh?.();
 }
 
@@ -264,8 +292,13 @@ export async function rollRecharge(combatant, abilityId, { silent = false } = {}
   return roll.total;
 }
 
-/** A short message to the GMs who see the truth, never the stream login. */
+/**
+ * A short message to the GMs who see the truth, never the stream login. The
+ * stream login may be the authority when no other GM is on, and an author
+ * always sees their own whisper, so it posts nothing.
+ */
 export async function whisperGMs(actor, text, rolls = []) {
+  if (!seesTruth()) return null;
   const whisper = truthGMIds();
   if (!whisper.length) return null;
   return ChatMessage.create({
