@@ -121,7 +121,10 @@ export function mutateLive(combatant, fn) {
 export function dormantItems(actor) {
   const Cls = globalThis.CONFIG?.Item?.documentClass;
   if (!Cls || !actor) return [];
-  return Object.values(dormantOf(actor)).map((src) => {
+  // An entered phase's abilities are on the actor and still kept here (for
+  // undo); those export from the actor, once.
+  const have = new Set(actor.items.map((i) => slug(i.name)));
+  return Object.values(dormantOf(actor)).filter((src) => src?.name && !have.has(slug(src.name))).map((src) => {
     try { return new Cls(foundry.utils.deepClone(src), { parent: actor }); } catch { return null; }
   }).filter(Boolean);
 }
@@ -139,7 +142,9 @@ export async function writeProfile(actor, profile) {
   // A phase already entered keeps what it brought in: saving the profile in
   // the middle of the fight must not take its kit away again.
   const entered = appliedOf(actor).map((e) => e.phase);
+  const inPlay = new Set(p.phases.filter((ph) => entered.includes(ph.id)).flatMap((ph) => ph.changes.enable).map(slug));
   for (const name of phaseEnabledNames(p, { except: entered })) {
+    if (inPlay.has(slug(name))) continue;
     const item = actor.items.find((i) => slug(i.name) === slug(name));
     if (!item) continue;
     const src = item.toObject();
@@ -149,7 +154,7 @@ export async function writeProfile(actor, profile) {
   }
   forceSet(upd, flagPath(FLAGS.dormant), dormant);
   await actor.update(upd);
-  if (toDelete.length) await actor.deleteEmbeddedDocuments("Item", toDelete);
+  if (toDelete.length) await actor.deleteEmbeddedDocuments("Item", [...new Set(toDelete)]);
   rail()?.refresh?.();
   return p;
 }
@@ -314,7 +319,7 @@ async function resizeGauge(actor, { refill = false } = {}) {
 function gaugesOf(actor) {
   const api = rail();
   if (!api) return [];
-  return combatantsOf(actor).map((c) => ({ id: c.id, ...api.breakGauge(c) })).filter((g) => g.max > 0)
+  return combatantsOf(actor).filter((c) => !api.guardBroken(c)).map((c) => ({ id: c.id, ...api.breakGauge(c) })).filter((g) => g.max > 0 && g.value > 0)
     .map((g) => ({ id: g.id, max: g.max, value: g.value }));
 }
 
@@ -329,7 +334,8 @@ async function restoreGauges(actor, gauges) {
   for (const c of combatantsOf(actor)) {
     const was = gauges.find((g) => g.id === c.id);
     const g = api.breakGauge(c);
-    if (!was || !g || api.guardBroken(c)) continue;
+    // Never to 0: undoing a phase must not break a guard.
+    if (!was || was.value <= 0 || !g || api.guardBroken(c)) continue;
     const value = Math.max(0, Math.min(was.value, g.value, g.max));
     if (value !== g.value) await api.setBreakGauge(c, { max: g.max, value, mode: "segmented" });
   }
@@ -351,7 +357,8 @@ export async function enterPhase(actor, phaseId, { announce = true } = {}) {
     plan.inverse.created = created.map((d) => d.id);
   }
   if (plan.remove.length) await actor.deleteEmbeddedDocuments("Item", plan.remove);
-  if (phase.changes.gauge) plan.inverse.gauges = gaugesOf(actor);
+  // Only a refill gives pips to give back, and never to a Broken guard (resizeGauge leaves it at 0).
+  if (phase.changes.gauge?.refill) plan.inverse.gauges = gaugesOf(actor);
   const entry = appliedEntry(phase, plan, { round: game.combat?.round ?? 0 });
   await actor.update(forceSet({}, flagPath(FLAGS.applied), [...applied, entry]));
   if (phase.changes.gauge) await resizeGauge(actor, { refill: phase.changes.gauge.refill });

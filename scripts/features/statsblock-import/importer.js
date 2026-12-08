@@ -2010,7 +2010,7 @@ export function exportActorToMarkdown(actor) {
   // actor until then and would otherwise be lost on a round trip.
   const soloApi = game.modules?.get?.(MODULE_ID)?.api?.features?.["pf2e-solo"];
   const solo = soloApi?.profileOf?.(actor) ?? null;
-  const dormant = solo ? (soloApi.dormantItems?.(actor) ?? []) : [];
+  const dormant = solo && isSoloProfile(solo) ? (soloApi.dormantItems?.(actor) ?? []) : [];
   const soloLines = (item) => (solo ? abilityLines(solo, item.name) : []);
   const attacks = [...actor.items.filter((item) => item.type === "melee"), ...dormant.filter((item) => item.type === "melee")];
   if (attacks.length) lines.push("", "## Attacks", ...attacks.flatMap((item) => withSoloLines(exportAttack(item), soloLines(item))));

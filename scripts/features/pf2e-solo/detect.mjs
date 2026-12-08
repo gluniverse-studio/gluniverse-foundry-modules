@@ -24,7 +24,7 @@
 
 import { warn } from "../../core/const.mjs";
 import { diceSettled } from "../../core/dice-wait.mjs";
-import { isAuthority } from "../../core/gm-authority.mjs";
+import { isAuthority, seesTruth } from "../../core/gm-authority.mjs";
 import { MIXED, registerWrapper } from "../../core/wrapper.mjs";
 import { ACTION_WINDOW_MS } from "./constants.mjs";
 import { abilityFor, slug } from "./profile.mjs";
@@ -292,7 +292,8 @@ async function useOfAbility(message, solos) {
   if (ability.recharge) {
     const entry = liveOf(combatant).recharge[ability.id];
     if (entry) {
-      ui.notifications?.warn(L("GLSOLO.notify.notReady", { name: item.name, n: roundsLeft(entry, combatant.combat?.round ?? 0) }));
+      // The authority can be the stream login when no other GM is on: the toast is the GMs' only.
+      if (seesTruth()) ui.notifications?.warn(L("GLSOLO.notify.notReady", { name: item.name, n: roundsLeft(entry, combatant.combat?.round ?? 0) }));
       await whisperGMs(combatant.actor, L("GLSOLO.chat.notReady", { name: item.name, n: roundsLeft(entry, combatant.combat?.round ?? 0) }));
     } else {
       await rollRecharge(combatant, ability.id);

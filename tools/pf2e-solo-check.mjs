@@ -424,6 +424,12 @@ ok(/return gauge\.value - next\.value/.test(store), "takePips returns the pips t
 ok(/typeof decide === "function" \? decide\(live\)/.test(store) && /recordHits\(combatant, \(live\) => hitsFor/.test(strip(read("scripts/features/pf2e-solo/detect.mjs"))), "the cap is decided inside the queue, from the live state the last write left");
 ok(/PHASE_WRITE\]: true/.test(store) && /options\?\.\[PHASE_WRITE\]/.test(read("scripts/features/pf2e-solo/detect.mjs")), "a phase's own Hit Point write is never judged as a crossing");
 ok(/restoreGauges\(actor, inv\.gauges\)/.test(store), "undoing a phase gives back the gauge it changed");
+ok(/if \(phase\.changes\.gauge\?\.refill\) plan\.inverse\.gauges/.test(store), "only a refilling phase records gauges to give back");
+ok(/filter\(\(c\) => !api\.guardBroken\(c\)\)/.test(store) && /was\.value <= 0/.test(store), "undoing a phase never drives a gauge to 0 (a fresh Guard Break)");
+ok(/!have\.has\(slug\(src\.name\)\)/.test(store), "an entered phase's abilities export once, from the actor");
+ok(/solo && isSoloProfile\(solo\) \? \(soloApi\.dormantItems/.test(read("scripts/features/statsblock-import/importer.js")), "a cleared profile exports no dormant abilities");
+ok(/if \(seesTruth\(\)\) ui\.notifications\?\.warn\(L\("GLSOLO\.notify\.notReady"/.test(read("scripts/features/pf2e-solo/detect.mjs")), "the recharge toast never reaches the stream login");
+ok(/new Set\(toDelete\)/.test(store), "a profile naming one ability twice deletes it once");
 {
   const { actionKeyOf } = await import("../scripts/features/pf2e-solo/detect.mjs");
   const solo = { uuid: "Scene.s.Token.t.Actor.a", id: "a", isToken: true, token: { uuid: "Scene.s.Token.t" } };
