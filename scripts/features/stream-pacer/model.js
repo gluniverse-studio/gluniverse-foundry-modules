@@ -11,7 +11,7 @@
 
 import {
   STATUS, CALL, MOOD, ANSWER, LIGHT, LIGHT_RANK, REACH, PRESENCE,
-  LANE_ORDER, TIMING, PIP_CAP
+  LANE_ORDER, TIMING, PIP_CAP, NOTE_MAX_LENGTH
 } from './const.js';
 
 const T = (k, d) => (d ? { k, d } : { k });
@@ -70,6 +70,21 @@ export function normalizeSpotlight(raw) {
   return { marks };
 }
 
+/** The GM's current backstage note, or null. */
+export function normalizeNote(raw) {
+  if (!raw || typeof raw !== 'object' || !str(raw.id)) return null;
+  const text = typeof raw.text === 'string' ? raw.text.replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX_LENGTH) : '';
+  if (!text) return null;
+  const targets = Array.isArray(raw.targets) ? raw.targets.filter(str) : null;
+  return {
+    id: raw.id,
+    text,
+    at: num(raw.at) ?? 0,
+    from: str(raw.from),
+    targets: targets && targets.length ? targets : null
+  };
+}
+
 /** Normalize a whole snapshot in place of its raw parts. */
 export function normalizeSnapshot(s) {
   const users = (s.users ?? []).map((u) => ({
@@ -78,10 +93,16 @@ export function normalizeSnapshot(s) {
     color: u.color ?? null,
     isGM: !!u.isGM,
     active: !!u.active,
-    exempt: { bars: !!u.exempt?.bars, peril: !!u.exempt?.peril, safety: !!u.exempt?.safety },
+    exempt: {
+      bars: !!u.exempt?.bars,
+      peril: !!u.exempt?.peril,
+      safety: !!u.exempt?.safety,
+      note: !!(u.exempt?.note || u.exempt?.bars || u.exempt?.safety)
+    },
     pacer: normalizePlayer(u.pacer)
   }));
   const safety = s.safety ?? {};
+  const note = s.note ?? {};
   return {
     now: s.now ?? 0,
     me: { id: s.me?.id ?? null, isGM: !!s.me?.isGM },
@@ -97,6 +118,11 @@ export function normalizeSnapshot(s) {
       mine: Object.values(LIGHT).includes(safety.mine) ? safety.mine : LIGHT.GREEN,
       answered: !!safety.answered,
       seen: safety.seen ?? null
+    },
+    note: {
+      show: !!note.show,
+      current: normalizeNote(note.current),
+      seen: note.seen ?? {}
     },
     text: { perilTag: s.text?.perilTag ?? '', perilSubtitle: s.text?.perilSubtitle ?? '' }
   };
@@ -148,6 +174,37 @@ const reached = (r) => r === REACH.SEEN || r === REACH.ACK;
 /** Active targets the call has not reached yet: the people a nudge is for. */
 export function unseenTargets(s) {
   return callTargets(s).filter((u) => u.active && !reached(reachOf(s, u)));
+}
+
+/** Players eligible to receive a backstage note (never GMs, never note-exempt). */
+export const notePlayers = (s) => s.users.filter((u) => !u.isGM && !u.exempt.note);
+
+/** Who the active backstage note is aimed at: its named targets, or every active eligible player. */
+export function noteTargets(s) {
+  const n = s.note?.show ? s.note.current : null;
+  if (!n) return [];
+  const pool = notePlayers(s);
+  if (!n.targets) return pool.filter((u) => u.active);
+  return pool.filter((u) => n.targets.includes(u.id));
+}
+
+export const isNoteTargeted = (s, id) => noteTargets(s).some((u) => u.id === id);
+
+/** How far the current backstage note reached one player. */
+export function noteReachOf(s, user) {
+  if (!user.active) return REACH.OFFLINE;
+  const n = s.note?.show ? s.note.current : null;
+  const entry = n ? s.note.seen?.[user.id] : null;
+  if (n && entry?.note === n.id) return entry.ack ? REACH.ACK : REACH.SEEN;
+  const p = s.presence[user.id];
+  if (p === PRESENCE.AWAY) return REACH.AWAY;
+  if (p === PRESENCE.IDLE) return REACH.IDLE;
+  return REACH.HERE;
+}
+
+/** Active note targets the note has not reached yet. */
+export function unseenNoteTargets(s) {
+  return noteTargets(s).filter((u) => u.active && !reached(noteReachOf(s, u)));
 }
 
 /**
@@ -285,6 +342,12 @@ export function lanes(raw) {
     });
   }
 
+  /* backstage note — private GM-to-player text cue, never shown on stream */
+  if (s.note.show && s.note.current && !me.exempt.note) {
+    const nl = noteLane(s, me);
+    if (nl) out.push(nl);
+  }
+
   /* the GM's call */
   if (s.call) out.push(callLane(s, me));
 
@@ -351,6 +414,61 @@ export function lanes(raw) {
   }
 
   return out.sort((a, b) => LANE_ORDER.indexOf(a.kind) - LANE_ORDER.indexOf(b.kind));
+}
+
+function noteLane(s, me) {
+  const n = s.note.current;
+  const gm = s.me.isGM;
+  const targets = noteTargets(s);
+  const mine = !gm && targets.some((u) => u.id === me.id);
+  if (!gm && !mine) return null;
+
+  const isPrivate = !!n.targets;
+  const myReach = mine ? noteReachOf(s, me) : null;
+  const acked = myReach === REACH.ACK;
+
+  const lane = {
+    key: `note:${n.id}`,
+    stamp: '',
+    kind: 'note',
+    tone: 'cyan',
+    icon: isPrivate ? 'fa-solid fa-eye-slash' : 'fa-solid fa-comment-dots',
+    label: gm
+      ? (isPrivate && targets.length ? T(P + 'Band.NoteTo', { names: names(targets) }) : T(P + 'Band.Note'))
+      : T(P + (isPrivate ? 'Band.NotePrivate' : 'Band.Note')),
+    title: { raw: n.text },
+    ticker: [T(P + (gm ? 'Band.NoteOffStream' : (isPrivate ? 'Band.NotePrivateTicker' : 'Band.NoteTicker')))],
+    clock: null,
+    count: null,
+    people: [],
+    actions: [],
+    urgent: false,
+    calm: false,
+    // the player is the one who must read every word: their headline is never
+    // cut short; the GM's own sentence may be, it is in the composer and the title
+    reader: !gm
+  };
+
+  if (gm) {
+    const unseen = unseenNoteTargets(s);
+    const activeCount = targets.filter((u) => u.active).length;
+    const reachedN = targets.filter((u) => reached(noteReachOf(s, u))).length;
+    lane.people = targets.map((u) => person(u, noteReachOf(s, u)));
+    lane.count = T(P + 'Band.Reached', { n: reachedN, total: activeCount });
+    if (unseen.length) {
+      lane.actions.push({ id: 'nudge-note', k: P + 'Action.NudgeUnseen', d: { n: unseen.length }, icon: 'fa-solid fa-hand-back-fist', style: 'primary' });
+    }
+    lane.actions.push({ id: 'clear-note', k: P + 'Action.ClearNote', icon: 'fa-solid fa-xmark', style: 'ghost' });
+    lane.calm = activeCount > 0 && reachedN === activeCount;
+  } else {
+    if (!acked) {
+      lane.actions.push({ id: 'ack-note', k: P + 'Action.GotIt', icon: 'fa-solid fa-check', style: 'primary' });
+    } else {
+      lane.actions.push({ id: 'dismiss-note', k: P + 'Action.HideNote', icon: 'fa-solid fa-xmark', style: 'ghost' });
+    }
+    lane.calm = acked;
+  }
+  return lane;
 }
 
 function callLane(s, me) {
@@ -446,6 +564,7 @@ export function hudModel(raw, opts = {}) {
     gm: s.me.isGM,
     collapsed: !!opts.collapsed,
     showSafety: s.safety.show,
+    showNote: s.note.show,
     sound: opts.sound !== false,
     desktop: opts.desktop ?? 'unsupported'
   };
@@ -480,6 +599,7 @@ export function hudModel(raw, opts = {}) {
         presence: u.active ? (s.presence[u.id] ?? PRESENCE.HERE) : 'offline',
         reach: s.call && isTargeted(s, u.id) ? reachOf(s, u) : null,
         light: s.safety.show && !u.exempt.safety ? (s.safety.lights[u.id]?.light ?? null) : null,
+        noteExempt: u.exempt.note,
         marks: n,
         pips: n <= PIP_CAP ? Array.from({ length: PIP_CAP }, (_, i) => i < n) : null,
         // the quiet one: at least two marks behind whoever has the most
@@ -493,6 +613,7 @@ export function hudModel(raw, opts = {}) {
     rows,
     call: s.call ? { kind: s.call.kind } : null,
     mood: s.mood ? { kind: s.mood.kind } : null,
+    note: s.note.show && s.note.current ? { id: s.note.current.id, text: s.note.current.text, targets: s.note.current.targets } : null,
     ask: !!s.safety.ask,
     hands: queue.length,
     unseen: s.call ? unseenTargets(s).length : 0
@@ -527,6 +648,16 @@ export function arrivals(prev, next, heard = new Set()) {
     }
   }
   if (me.exempt.bars) return out;
+
+  const n = next.note.show ? next.note.current : null;
+  if (n && !me.exempt.note && fresh(n.id)) {
+    out.ids.push(n.id);
+    const aimed = !gm && isNoteTargeted(next, me.id);
+    if (aimed && !quiet(n.at)) {
+      out.sounds.push('note');
+      out.notify.push(T(P + 'Notify.note'));
+    }
+  }
 
   const c = next.call;
   if (c && fresh(c.id)) {

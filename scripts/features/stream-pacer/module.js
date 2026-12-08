@@ -20,7 +20,7 @@ import { matchesQuery } from '../../core/util.mjs';
 import { MODULE_ID, FEATURE_ID, FLAG, STATUS, CALL, MOOD, LIGHT, TIMING, COUNTDOWN_PRESETS } from './const.js';
 import {
   registerSettings, setRefresher, isBarsExempt, isPerilExempt, isSafetyExempt,
-  captureLocalSafetyExemption
+  captureLocalSafetyExemption, isNoteExempt, captureLocalNoteExemption
 } from './settings.js';
 import * as M from './model.js';
 import { perilStageHTML } from './render.js';
@@ -30,6 +30,8 @@ import { warmAtIdle } from '../../core/warmup.mjs';
 import { PacerHud } from './hud.js';
 import { Reach, playCue, desktopState, toggleDesktop } from './alerts.js';
 import { SafetyDesk } from './safety.js';
+import { NoteDesk } from './notes.js';
+import { HOOKS as STREAM_HOOKS } from '../stream/constants.js';
 
 export { registerSettings };
 
@@ -71,8 +73,17 @@ export function onInit() {
     ctl.refresh();
     // a GM arriving rebuilds their board from the table's own reports
     if (user.isGM && connected && user.id !== game.user.id) ctl.announce();
-    // the last GM leaving: close the check-in, nobody can read an answer
-    if (user.isGM && !connected && !game.users.some((u) => u.isGM && u.active)) ctl.desk?.closeAsk();
+    // the last GM leaving: close the check-in and any orphaned note
+    if (user.isGM && !connected && !game.users.some((u) => u.isGM && u.active)) {
+      ctl.desk?.closeAsk();
+      ctl.notes?.closeOrphan();
+    }
+  });
+
+  // If GLUniverse Stream activates stream mode on this login mid-session, tear
+  // down the note desk immediately so no backstage note can ever reach the air.
+  Hooks.on(STREAM_HOOKS.streamModeChanged, (active) => {
+    if (active && ctl) ctl.dropNotes();
   });
 }
 
@@ -84,6 +95,7 @@ export function onReady() {
   const isExempt = isBarsExempt(game.user.id);
   const isPerilSurfaceExempt = isPerilExempt(game.user.id);
   const isSafetySurfaceExempt = captureLocalSafetyExemption();
+  const isNoteSurfaceExempt = captureLocalNoteExemption();
 
   ctl = new Controller({ isExempt, isPerilSurfaceExempt });
 
@@ -104,6 +116,28 @@ export function onReady() {
     });
   }
 
+  // Every backstage note surface lives behind this gate. A capture login or
+  // exempt user never constructs NoteDesk, draws no note lane or composer,
+  // plays no note cue, and is excluded from every recipient list.
+  if (!isNoteSurfaceExempt) {
+    ctl.notes = new NoteDesk({
+      isGM: game.user.isGM,
+      myId: game.user.id,
+      emit: (payload, recipients) => emitSocket(FEATURE_ID, payload, { recipients }),
+      gmRecipients: () => noteGMs(),
+      playerRecipients: () => game.users.filter((u) => u.active && !u.isGM && !isNoteExempt(u.id)).map((u) => u.id),
+      isExempt: (id) => isNoteExempt(id),
+      isGMUser: (id) => !!game.users.get(id)?.isGM,
+      now,
+      randomID,
+      refresh: () => ctl?.refresh(),
+      onNudge: (noteId) => {
+        ctl?.reach?.alert({ cue: 'nudge', title: L('STREAM_PACER.Notify.note'), body: L('STREAM_PACER.Notify.Body') });
+        ctl?.band?.flare(`note:${noteId}`);
+      }
+    });
+  }
+
   onSocket(FEATURE_ID, (payload, _claimed, meta) => ctl?.receive(payload, meta?.attested ?? null));
   setRefresher(() => ctl?.refresh());
   ctl.start();
@@ -116,6 +150,11 @@ function safeGMs() {
   return game.users.filter((u) => u.isGM && u.active && u.id !== game.user.id && !isSafetyExempt(u.id)).map((u) => u.id);
 }
 
+/** Active GMs who may receive a backstage note or seen receipt. Read live, per message. */
+function noteGMs() {
+  return game.users.filter((u) => u.isGM && u.active && u.id !== game.user.id && !isNoteExempt(u.id)).map((u) => u.id);
+}
+
 /* ── the controller ─────────────────────────────────────────────────────── */
 
 class Controller {
@@ -123,6 +162,7 @@ class Controller {
     this.isExempt = isExempt;
     this.isPerilSurfaceExempt = isPerilSurfaceExempt;
     this.desk = null;
+    this.notes = null;
     this.band = null;
     this.hud = null;
     this.reach = null;
@@ -134,6 +174,7 @@ class Controller {
     this._lastSecond = null;
     this._timeup = null;
     this._seenTimer = 0;
+    this._noteSeenTimer = 0;
     this._handAt = {};
     this._nudgeAt = {};
     this._splash = null;
@@ -169,9 +210,10 @@ class Controller {
       });
     }
     // a GM reloading alone: no board survives a reload, so close any orphaned
-    // ask and ask the table to report again
+    // ask or note and ask the table to report again
     if (game.user.isGM && !game.users.some((u) => u.isGM && u.active && u.id !== game.user.id)) {
       emitSocket(FEATURE_ID, { t: 'askEnd', id: null });
+      emitSocket(FEATURE_ID, { t: 'noteClear', id: null });
       emitSocket(FEATURE_ID, { t: 'roll' });
     }
     if (!game.user.isGM) {
@@ -200,6 +242,15 @@ class Controller {
     this._frameTimer = setTimeout(run, 100);
   }
 
+  /** Permanently drop NoteDesk on this client if stream mode activates mid-session. */
+  dropNotes() {
+    if (!this.notes) return;
+    this.notes = null;
+    clearTimeout(this._noteSeenTimer);
+    this._noteSeenTimer = 0;
+    this.refresh();
+  }
+
   snapshot() {
     const users = game.users.map((u) => ({
       id: u.id,
@@ -207,7 +258,7 @@ class Controller {
       color: u.color?.css ?? String(u.color ?? ''),
       isGM: u.isGM,
       active: u.active,
-      exempt: { bars: isBarsExempt(u.id), peril: isPerilExempt(u.id), safety: isSafetyExempt(u.id) },
+      exempt: { bars: isBarsExempt(u.id), peril: isPerilExempt(u.id), safety: isSafetyExempt(u.id), note: isNoteExempt(u.id) },
       pacer: u.getFlag(MODULE_ID, FLAG)
     }));
     return M.normalizeSnapshot({
@@ -219,6 +270,7 @@ class Controller {
       spotlight: get('sp.spotlight'),
       presence: { ...this.presence, [game.user.id]: this.reach?.state },
       safety: this.desk ? this.desk.snapshot() : { show: false },
+      note: this.notes ? this.notes.snapshot() : { show: false },
       text: { perilTag: get('sp.perilTextTag', ''), perilSubtitle: get('sp.perilTextSubtitle', '') }
     });
   }
@@ -229,6 +281,7 @@ class Controller {
     if (this.band) this.band.update(M.lanes(next), next.now);
     if (this.hud) this.hud.update(M.hudModel(next, { collapsed: get('sp.hudCollapsed', false), sound: get('sp.sound', true), desktop: desktopState() }));
     this._watchSeen(next);
+    this._watchNoteSeen(next);
     this._syncClock(next);
     this.prev = next;
   }
@@ -291,6 +344,27 @@ class Controller {
       const cur = this.snapshot();
       const mine = M.meUser(cur);
       if (cur.call?.id === id && this.reach?.looking && mine?.pacer.seen?.call !== id) this.writeMine({ seen: { call: id, ack: false } });
+    }, TIMING.seenDwell);
+  }
+
+  /** A backstage note on a screen someone is looking at, for long enough, counts as seen. */
+  _watchNoteSeen(s) {
+    const me = M.meUser(s);
+    const n = s.note?.show ? s.note.current : null;
+    const seen = n ? s.note.seen?.[me?.id] : null;
+    const due = !!(this.band && this.notes && n && !s.me.isGM && me && M.isNoteTargeted(s, me.id)
+      && seen?.note !== n.id && this.reach?.looking);
+    if (!due) {
+      clearTimeout(this._noteSeenTimer);
+      this._noteSeenTimer = 0;
+      return;
+    }
+    if (this._noteSeenTimer) return;
+    const id = n.id;
+    this._noteSeenTimer = setTimeout(() => {
+      this._noteSeenTimer = 0;
+      const cur = this.snapshot();
+      if (cur.note?.current?.id === id && this.reach?.looking) this.notes?.markSeen(false);
     }, TIMING.seenDwell);
   }
 
@@ -394,6 +468,7 @@ class Controller {
     const raised = game.users.filter((u) => !u.isGM && M.normalizePlayer(u.getFlag(MODULE_ID, FLAG)).status !== STATUS.ENGAGED);
     await this.writeMany(raised, { status: STATUS.ENGAGED });
     await this.setCall(null);
+    this.notes?.clear();
     if (!keepMood) await game.settings.set(MODULE_ID, 'sp.mood', {});
   }
 
@@ -428,6 +503,7 @@ class Controller {
   receive(p, sender) {
     if (!p || typeof p.t !== 'string' || !sender) return;
     if (this.desk?.receive(p, sender)) return;
+    if (this.notes?.receive(p, sender)) return;
     const fromGM = !!game.users.get(sender)?.isGM;
     switch (p.t) {
       case 'presence':
@@ -438,6 +514,7 @@ class Controller {
       case 'hello':
         if (!game.user.isGM) return;
         this.desk?.replyHello(sender);
+        this.notes?.replyHello(sender);
         return;
       case 'roll':
         if (fromGM) this.announce();
@@ -496,6 +573,32 @@ class Controller {
           return ok && game.settings.set(MODULE_ID, 'sp.spotlight', { marks: {} });
         }
 
+        // backstage notes (off-stream GM-to-player text cues)
+        case 'send-note': {
+          const targets = Array.isArray(data.targets) ? data.targets : (data.user ? [data.user] : null);
+          return this.notes?.send(data.text, targets);
+        }
+        case 'clear-note': return this.notes?.clear();
+        case 'ack-note': return this.notes?.markSeen(true);
+        case 'dismiss-note': return this.notes?.dismissLocal();
+        case 'nudge-note': {
+          const nudged = this.notes?.nudge(M.unseenNoteTargets(s).map((u) => u.id)) ?? [];
+          if (nudged.length) {
+            const names = nudged.map((id) => game.users.get(id)?.name).filter(Boolean).join(', ');
+            ui.notifications?.info(L('STREAM_PACER.Notify.Nudged', { names }));
+          }
+          return;
+        }
+        case 'focus-note': {
+          if (!game.user.isGM || !this.hud || !this.notes) return;
+          if (get('sp.hudCollapsed', false)) {
+            await game.settings.set(MODULE_ID, 'sp.hudCollapsed', false);
+            this._render();
+          }
+          this.hud.focusNote?.(data.user || null);
+          return;
+        }
+
         // safety
         case 'ask': return this.desk?.startAsk(randomID());
         case 'end-ask': return this.desk?.endAsk();
@@ -523,6 +626,8 @@ class Controller {
       campfire: () => this.setMood(MOOD.CAMPFIRE),
       peril: () => this.setMood(MOOD.PERIL),
       endMood: () => this.act('end-mood'),
+      note: (text, targets = null) => this.notes?.send(text, targets),
+      clearNote: () => this.notes?.clear(),
       mark: (userId, delta = 1) => this.mark(userId, delta),
       reset: () => this.resetTable(),
       snapshot: () => this.snapshot()
@@ -531,7 +636,7 @@ class Controller {
 }
 
 /** Which cue wins when several arrive in one pass. */
-const PRIORITY = ['red', 'peril', 'yellow', 'checkin', 'wrap', 'countdown', 'ready', 'nudge', 'hand', 'allready', 'campfire'];
+const PRIORITY = ['red', 'peril', 'yellow', 'checkin', 'note', 'wrap', 'countdown', 'ready', 'nudge', 'hand', 'allready', 'campfire'];
 
 /* ── a client's memory of what it already announced ── */
 
@@ -573,6 +678,11 @@ function registerKeybindings() {
     editable: [],
     onDown: () => { if (!ctl || !game.user.isGM) return false; ctl.act('end-call'); return true; }
   });
+  bind('sp.note', {
+    name: 'STREAM_PACER.Keys.Note', hint: 'STREAM_PACER.Keys.NoteHint', restricted: true,
+    editable: [{ key: 'KeyN', modifiers: ['Alt'] }],
+    onDown: () => { if (!ctl || !game.user.isGM || !ctl.notes) return false; ctl.act('focus-note'); return true; }
+  });
 }
 
 const QUICK_PROVIDER = {
@@ -592,7 +702,12 @@ const QUICK_PROVIDER = {
       { key: 'peril', title: L('STREAM_PACER.Hud.Peril'), icon: 'fa-solid fa-skull', run: go('peril') },
       { key: 'hands', title: L('STREAM_PACER.Hud.ClearHands'), icon: 'fa-solid fa-hand-point-down', run: go('lower-all') },
       ...(ctl?.desk ? [{ key: 'ask', title: L('STREAM_PACER.Hud.CheckIn'), icon: 'fa-solid fa-hand-holding-heart', run: go(ctl.desk.ask ? 'end-ask' : 'ask') }] : []),
+      ...(ctl?.notes ? [
+        { key: 'note', title: L('STREAM_PACER.Quick.Note'), icon: 'fa-solid fa-comment-dots', run: go('focus-note') },
+        ...(ctl.notes.current ? [{ key: 'clear-note', title: L('STREAM_PACER.Quick.ClearNote'), icon: 'fa-solid fa-xmark', run: go('clear-note') }] : [])
+      ] : []),
       ...game.users.filter((u) => u.active && !u.isGM && !isBarsExempt(u.id)).flatMap((u) => [
+        ...(ctl?.notes && !isNoteExempt(u.id) ? [{ key: `note-${u.id}`, title: L('STREAM_PACER.Action.NoteOne', { name: u.name }), icon: 'fa-solid fa-comment-dots', run: go('focus-note', { user: u.id }) }] : []),
         { key: `wrap-${u.id}`, title: L('STREAM_PACER.Action.WrapOne', { name: u.name }), icon: 'fa-solid fa-flag-checkered', run: go('wrap-one', { user: u.id }) },
         { key: `nudge-${u.id}`, title: L('STREAM_PACER.Action.Nudge', { name: u.name }), icon: 'fa-solid fa-hand-back-fist', run: go('nudge', { user: u.id }) },
         { key: `mark-${u.id}`, title: L('STREAM_PACER.Quick.Mark', { name: u.name }), icon: 'fa-solid fa-star', run: go('mark', { user: u.id }) }

@@ -19,6 +19,13 @@
  *     and this check proves that a `show: false` snapshot produces no safety
  *     lane, no check-in, no lamp, no light on any row, no safety cue and no red
  *     frame. Recipient lists are read live and leave exempt users out.
+ *   · Backstage notes are one object too, `NoteDesk`, constructed only inside
+ *     `if (!isNoteSurfaceExempt)`; `isNoteExempt` reads the stream capture
+ *     login (`stream.streamUserId`) live, and stream mode starting mid-session
+ *     drops the desk. A `note.show: false` snapshot draws no note lane, no
+ *     composer and no note control, and plays no note cue; a player the note is
+ *     not aimed at, and an exempt login, never get its lane, sound or
+ *     notification; the GM's text reaches the markup escaped.
  *   · model.js, render.js and const.js are pure; band.js and hud.js reach no
  *     `game` (the preview page drives all five as shipped).
  *   · Every i18n key a lane, a HUD, a notification or a template can produce
@@ -54,7 +61,7 @@ const M = await load("model.js");
 const R = await load("render.js");
 
 const SRC = Object.fromEntries(
-  ["const.js", "model.js", "render.js", "band.js", "hud.js", "peril-field.js", "alerts.js", "safety.js", "settings.js", "module.js", "index.mjs"]
+  ["const.js", "model.js", "render.js", "band.js", "hud.js", "peril-field.js", "alerts.js", "safety.js", "notes.js", "settings.js", "module.js", "index.mjs"]
     .map((f) => [f, read(`${DIR}/${f}`)])
 );
 const FORM = read("templates/stream-pacer/exempt-users.hbs");
@@ -233,7 +240,16 @@ const FIXTURES = {
   playerTargeted: snap({ me: { id: "a", isGM: false }, flags: { a: hand(T0) }, call: { id: "w", kind: "wrap", at: T0, targets: ["a"] }, safety: { show: true, ask: { id: "k", at: T0 }, mine: "yellow" } }),
   playerHold: snap({ me: { id: "b", isGM: false }, flags: { b: hold(T0) }, call: { id: "r", kind: "ready", at: T0 }, mood: { id: "cf", kind: "campfire", at: T0 } }),
   playerBystander: snap({ me: { id: "b", isGM: false }, call: { id: "cd", kind: "countdown", at: T0, ends: T0 + 60000, targets: ["a"] }, mood: { id: "pr", kind: "peril", at: T0 } }),
-  capture: snap({ me: { id: "cap", isGM: false }, call: { id: "w", kind: "wrap", at: T0 }, mood: { id: "pr", kind: "peril", at: T0 }, safety: { show: false } })
+  capture: snap({ me: { id: "cap", isGM: false }, call: { id: "w", kind: "wrap", at: T0 }, mood: { id: "pr", kind: "peril", at: T0 }, safety: { show: false } }),
+  // backstage notes: to everyone (seen by one), and private to Ash
+  gmNote: snap({
+    call: { id: "w", kind: "wrap", at: T0 },
+    note: { show: true, current: { id: "n1", text: "Please resolve the guild debt within this scene before we cut to break.", at: T0, from: "gm", targets: null }, seen: { a: { note: "n1", ack: true } } }
+  }),
+  gmNotePrivate: snap({ note: { show: true, current: { id: "n2", text: "Ash: the courier is lying.", at: T0, from: "gm", targets: ["a"] }, seen: {} } }),
+  playerNote: snap({ me: { id: "b", isGM: false }, note: { show: true, current: { id: "n1", text: "Wrap the debt before the break.", at: T0, from: "gm", targets: null }, seen: {} } }),
+  playerNoteAcked: snap({ me: { id: "b", isGM: false }, note: { show: true, current: { id: "n1", text: "Wrap the debt before the break.", at: T0, from: "gm", targets: null }, seen: { b: { note: "n1", ack: true } } } }),
+  playerNotePrivate: snap({ me: { id: "a", isGM: false }, note: { show: true, current: { id: "n2", text: "Ash: the courier is lying.", at: T0, from: "gm", targets: ["a"] }, seen: {} } })
 };
 
 const allLanes = Object.values(FIXTURES).flatMap((s) => M.lanes(s));
@@ -282,6 +298,155 @@ expect(!M.raisedLights(exemptLight).length, "raisedLights() counts a safety-exem
 expect(!M.checkinRoster(exemptLight).rows.some((r) => r.user.id === "cap"), "checkinRoster() counts a safety-exempt user, so no check-in can ever complete.");
 expect(!M.checkinRoster(exemptLight).rows.some((r) => r.user.id === "d"), "checkinRoster() counts an offline user.");
 
+/* ── 5b. Backstage notes: one gated desk, and silent without it ───────── */
+
+{
+  // the gate: NoteDesk lives only inside `if (!isNoteSurfaceExempt)`
+  const noteGates = [...MODULE.matchAll(/if\s*\(\s*!\s*isNoteSurfaceExempt\s*\)/g)].map((m) => blockAfter(MODULE, m.index));
+  expect(noteGates.length >= 1, "module.js has no `if (!isNoteSurfaceExempt)` gate.");
+  expect(/isNoteSurfaceExempt\s*=\s*captureLocalNoteExemption\(\)/.test(MODULE), "module.js must take isNoteSurfaceExempt from captureLocalNoteExemption().");
+  const noteDesks = MODULE.split("new NoteDesk(").length - 1;
+  expect(noteDesks >= 1, "module.js never constructs a NoteDesk: backstage notes are gone, or this check is stale.");
+  expect(noteGates.filter((g) => g.includes("new NoteDesk(")).length === noteDesks, `module.js constructs NoteDesk ${noteDesks}× but not every one is inside the gate.`);
+  for (const f of ["band.js", "hud.js", "render.js", "model.js", "alerts.js", "safety.js"]) {
+    expect(!SRC[f].includes("new NoteDesk("), `${f} constructs a NoteDesk of its own, outside the gate.`);
+  }
+  expect(/note:\s*this\.notes\s*\?\s*this\.notes\.snapshot\(\)\s*:\s*\{\s*show:\s*false\s*\}/.test(MODULE), "The snapshot must read `note: this.notes ? this.notes.snapshot() : { show: false }` so a client without a desk shows nothing.");
+  const noteGateSrc = noteGates.join("\n");
+  expect(/playerRecipients:[^\n]*isNoteExempt\(/.test(noteGateSrc), "the note desk's playerRecipients must leave note-exempt players out.");
+  expect(/gmRecipients:\s*\(\)\s*=>\s*noteGMs\(\)/.test(noteGateSrc), "the note desk's gmRecipients must be noteGMs(), read per message.");
+  expect(bodyOf(MODULE, "function noteGMs")?.includes("isNoteExempt("), "noteGMs() must leave note-exempt GMs (a capture login with GM rights) out of every note.");
+
+  // exemption: bars, safety and the stream capture login, each read live
+  const SETTINGS_CODE = stripComments(SETTINGS);
+  const noteExempt = bodyOf(SETTINGS_CODE, "export function isNoteExempt") ?? "";
+  for (const fn of ["isBarsExempt(", "isSafetyExempt(", "isStreamCaptureUser("]) {
+    expect(noteExempt.includes(fn), `isNoteExempt() no longer asks ${fn}); that login would receive backstage notes.`);
+  }
+  const capture = bodyOf(SETTINGS_CODE, "export function isStreamCaptureUser") ?? "";
+  expect(/game\.settings\.get\(MODULE_ID,\s*'stream\.streamUserId'\)/.test(capture), "isStreamCaptureUser() must read GLUniverse Stream's stream.streamUserId on every call, or a capture login configured mid-session receives notes.");
+  expect(/export function captureLocalNoteExemption/.test(SETTINGS) && /classList\??\.contains\(STREAM_CLASSES\.active\)/.test(bodyOf(SETTINGS_CODE, "export function captureLocalNoteExemption") ?? "")
+    && /import \{ CLASSES as STREAM_CLASSES \} from '\.\.\/stream\/constants\.js'/.test(SETTINGS), "captureLocalNoteExemption() must also refuse a client already in stream mode.");
+  // stream mode starting on this login tears the desk down
+  // the hook is the stream feature's own, namespaced under the suite id: a
+  // hand-typed name ('gluniverse-stream.…') is a hook nobody ever calls
+  expect(/import \{ HOOKS as STREAM_HOOKS \} from '\.\.\/stream\/constants\.js'/.test(MODULE), "module.js must take the stream-mode hook name from stream/constants.js.");
+  const streamHook = MODULE.indexOf("Hooks.on(STREAM_HOOKS.streamModeChanged");
+  expect(streamHook !== -1 && /dropNotes\(\)/.test(blockAfter(MODULE, streamHook)), "module.js must drop the note desk on STREAM_HOOKS.streamModeChanged, or a login that goes on air keeps receiving notes.");
+  expect(/this\.notes\s*=\s*null/.test(bodyOf(MODULE, "dropNotes") ?? ""), "dropNotes() must drop the desk itself (this.notes = null).");
+
+  // the desk's wire: explicit recipients, GM-only authorship, exempt senders refused
+  const NOTES = stripComments(SRC["notes.js"]);
+  for (const name of ["send", "clear", "nudge", "replyHello", "markSeen"]) {
+    const b = bodyOf(NOTES, name);
+    expect(b && /this\.o\.emit\([^;]*,\s*(to|\[userId\])\)/.test(b), `NoteDesk.${name}() must emit with an explicit recipient list.`);
+  }
+  expect(/case 'note':[\s\S]*?if \(!fromGM/.test(NOTES), "NoteDesk.receive() must accept a note only from a GM.");
+  expect(/case 'noteSeen':[\s\S]*?this\.o\.isExempt\(sender\)/.test(NOTES), "NoteDesk.receive() must refuse a seen receipt from a note-exempt sender.");
+  expect(/targets && !targets\.includes\(this\.o\.myId\)/.test(NOTES), "a player must drop a note whose targets do not name them.");
+  for (const where of ["module.js", "notes.js"]) {
+    expect(!/ChatMessage|setFlag\(|game\.settings\.set\([^)]*note/i.test(stripComments(SRC[where]).replace(/sp\.hudCollapsed/g, "")), `${where} writes a note into a chat message, a flag or a setting; notes ride the socket only, where the server filters recipients.`);
+  }
+
+  // show: false is silent everywhere: no lane, no composer, no control, no cue
+  const noteOff = (snapshot) => M.normalizeSnapshot({ ...snapshot, note: { show: false, current: snapshot.note.current, seen: snapshot.note.seen } });
+  for (const [name, fx] of Object.entries(FIXTURES)) {
+    const off = noteOff(fx);
+    const lanes = M.lanes(off);
+    expect(!lanes.some((l) => l.kind === "note"), `fixture "${name}": a client with no note desk still gets a note lane.`);
+    expect(!lanes.some((l) => l.actions.some((a) => /note/.test(a.id))), `fixture "${name}": a client with no note desk still gets a note control on a lane.`);
+    const hud = M.hudModel(off, { desktop: "off" });
+    expect(!hud.showNote && !hud.note, `fixture "${name}": hudModel offers a note with no desk.`);
+    const html = R.hudHTML({ ...hud, noteTargets: ["a"] }, L);
+    expect(!/sp-hud-note|sp-note-|data-sp-note|data-sp-action="(send-note|clear-note|focus-note)"/.test(html), `fixture "${name}": the HUD markup draws a note composer or note control with no desk.`);
+    for (const a of [M.arrivals(null, off, new Set()), M.arrivals(noteOff({ ...fx, note: { current: null, seen: {} } }), off, new Set())]) {
+      expect(!a.sounds.includes("note") && !a.notify.some((n) => n.k === "STREAM_PACER.Notify.note"), `fixture "${name}": a note cue or notification plays with no desk.`);
+    }
+  }
+
+  // with a desk: the GM gets the composer and a row button per eligible player
+  const gmHud = M.hudModel(FIXTURES.gmNote, { desktop: "off" });
+  const gmHtml = R.hudHTML(gmHud, L);
+  expect(gmHud.showNote && gmHud.note?.id === "n1", "hudModel does not carry the live note to the GM.");
+  expect(/data-sp-note-input/.test(gmHtml) && new RegExp(`maxlength="${C.NOTE_MAX_LENGTH}"`).test(gmHtml), "the GM's composer has no note box, or its maxlength is not NOTE_MAX_LENGTH.");
+  expect(/data-sp-action="send-note"/.test(gmHtml) && /data-sp-action="clear-note"/.test(gmHtml), "the GM's composer must offer Send, and Clear while a note is live.");
+  expect(/data-sp-note-target="all"/.test(gmHtml), "the composer has no Everyone pill.");
+  expect(!/data-sp-note-target="cap"/.test(gmHtml), "the composer offers the capture login as a note target.");
+  expect(!/data-sp-note-target="d"/.test(gmHtml), "the composer offers an offline player as a note target.");
+  expect(!/data-user="cap"/.test(gmHtml), "the capture login (bars-exempt) has a row on the GM's table.");
+  // a player on the table who is note-exempt (safety-exempt, say) keeps a row but no note button and no pill
+  const quietUser = M.normalizeSnapshot({ ...FIXTURES.gmNote, users: FIXTURES.gmNote.users.map((u) => (u.id === "c" ? { ...u, exempt: { ...u.exempt, safety: true } } : u)) });
+  const quietHtml = R.hudHTML(M.hudModel(quietUser, { desktop: "off" }), L);
+  expect(/data-sp-action="focus-note" data-user="c"[^>]*disabled/.test(quietHtml), "a note-exempt row's note button must be disabled.");
+  expect(!/data-sp-note-target="c"/.test(quietHtml), "the composer offers a note-exempt player as a target.");
+  expect(!M.noteTargets(quietUser).some((u) => u.id === "c"), "noteTargets() counts a note-exempt player.");
+  const picked = R.hudHTML({ ...gmHud, noteTargets: ["b"] }, L);
+  expect(/class="sp-note-pill is-on" data-sp-note-target="b"/.test(picked) && !/class="sp-note-pill is-on" data-sp-note-target="all"/.test(picked), "a picked target is not drawn as picked, or Everyone stays picked beside it.");
+  const playerHtml = R.hudHTML(M.hudModel(FIXTURES.playerNote, { desktop: "off" }), L);
+  expect(!/sp-hud-note|data-sp-note|focus-note/.test(playerHtml), "a player's HUD draws the GM's note composer.");
+
+  // who gets the lane
+  const kinds = (fx) => M.lanes(fx).filter((l) => l.kind === "note");
+  expect(kinds(FIXTURES.gmNote).length === 1 && kinds(FIXTURES.gmNote)[0].tone === "cyan", "the GM does not get a cyan note lane for a live note.");
+  expect(kinds(FIXTURES.playerNote).length === 1, "a player the note is for does not get its lane.");
+  expect(kinds(FIXTURES.playerNotePrivate).length === 1, "the one player a private note names does not get its lane.");
+  const bystander = snap({ me: { id: "b", isGM: false }, note: FIXTURES.gmNotePrivate.note });
+  expect(!kinds(bystander).length, "a private note reaches a player it does not name.");
+  const capNote = snap({ me: { id: "cap", isGM: false }, note: FIXTURES.gmNote.note });
+  expect(!kinds(capNote).length, "the capture login gets a note lane.");
+  const streamUser = M.normalizeSnapshot({ ...FIXTURES.playerNote, users: FIXTURES.playerNote.users.map((u) => (u.id === "b" ? { ...u, exempt: { ...u.exempt, note: true } } : u)) });
+  expect(!kinds(streamUser).length, "a note-exempt login (the stream capture user) gets a note lane.");
+  expect(!M.noteTargets(FIXTURES.gmNote).some((u) => u.id === "cap" || u.id === "gm"), "noteTargets() counts the capture login or a GM.");
+
+  // arrivals: the aimed player hears it once; nobody else does
+  const fresh = M.arrivals(null, FIXTURES.playerNote, new Set());
+  expect(fresh.sounds.includes("note") && fresh.notify.some((n) => n.k === "STREAM_PACER.Notify.note"), "a player a fresh note is for does not hear it, or is not notified.");
+  expect(!M.arrivals(FIXTURES.playerNote, FIXTURES.playerNote, new Set(fresh.ids)).sounds.includes("note"), "a note already heard plays again.");
+  for (const [who, fx] of [["a bystander", bystander], ["the capture login", capNote], ["a note-exempt login", streamUser], ["the GM", FIXTURES.gmNote]]) {
+    const a = M.arrivals(null, fx, new Set());
+    expect(!a.sounds.includes("note") && !a.notify.some((n) => n.k === "STREAM_PACER.Notify.note"), `${who} hears or is notified of a backstage note.`);
+  }
+  const lateNote = snap({ me: { id: "b", isGM: false }, note: { show: true, current: { id: "n9", text: "old", at: T0 - C.TIMING.lateQuiet - 5000, targets: null }, seen: {} } });
+  expect(!M.arrivals(null, lateNote, new Set()).sounds.includes("note"), "a player joining after a note is old still hears it as if it just happened.");
+  expect("note" in C.SOUNDS, "SOUNDS has no file for the note cue.");
+  expect(C.TONES.includes("cyan") && C.LANE_ORDER.includes("note"), "const.js must list the cyan tone and the note lane.");
+
+  // the lane: acknowledging calms it; the lead wraps a long sentence; the queue runs it
+  expect(kinds(FIXTURES.playerNoteAcked)[0]?.calm && kinds(FIXTURES.playerNoteAcked)[0].actions.some((a) => a.id === "dismiss-note"), "an acknowledged note does not go calm with Hide.");
+  const leadHtml = R.laneInnerHTML(kinds(FIXTURES.gmNote)[0], L, T0);
+  expect(/sp-note-text is-mid/.test(leadHtml) && /sp-note-meta/.test(leadHtml), "a note's lead headline is not drawn as a wrapping note sentence with its off-stream mark.");
+  expect(/sp-ticker/.test(leadHtml) && leadHtml.includes("guild debt"), "a queued note does not run its sentence in the ticker.");
+  expect(R.laneClass(kinds(FIXTURES.gmNote)[0]).includes("sp-tone-cyan"), "the note lane is not routed through .sp-tone-cyan.");
+  // the player reads every word: their headline is never clamped to the GM's lines
+  const readerHtml = R.laneInnerHTML(kinds(FIXTURES.playerNote)[0], L, T0);
+  expect(/sp-note-text[^"]*is-reader/.test(readerHtml) && !/is-reader/.test(leadHtml), "a player's note headline is not marked is-reader (or the GM's is), so a long note is cut short on the screen it was written for.");
+  expect(/\.sp-note-text\.is-reader\s*\{[^}]*line-clamp:\s*6/.test(CSS), "styles/stream-pacer.css no longer lets a player's note headline run to six lines.");
+
+  // the GM's text is escaped everywhere it is printed
+  const evil = '<img src=x onerror=alert(1)>';
+  const hostile = snap({ me: { id: "a", isGM: false }, note: { show: true, current: { id: "nx", text: evil, at: T0, targets: null }, seen: {} } });
+  const hostileGM = snap({ note: hostile.note });
+  const out = [hostile, hostileGM].flatMap((fx) => M.lanes(fx).map((l) => R.laneInnerHTML(l, L, T0))).join("") + R.hudHTML(M.hudModel(hostileGM, { desktop: "off" }), L);
+  expect(out.includes("onerror") && !out.includes("<img"), "the GM's note text reaches the markup unescaped.");
+
+  // the stylesheet styles every note class the markup draws, and defines the tone
+  const css = CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+  const noteMarkup = gmHtml + leadHtml + R.hudHTML({ ...gmHud, noteTargets: ["b"] }, L);
+  for (const cls of new Set([...noteMarkup.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(/\s+/)).filter((c) => /^sp-(note|hud-note|row-note)/.test(c)))) {
+    expect(new RegExp(`\\.${cls}(?![\\w-])`).test(css), `the note markup draws .${cls}, which no rule in stream-pacer.css styles.`);
+  }
+  expect(/\.sp-tone-cyan\)\s*\{\s*--sp-tone:\s*var\(--sp-cyan\)/.test(css) && /--sp-cyan\s*:/.test(css), "stream-pacer.css must define --sp-cyan and route .sp-tone-cyan through it.");
+  for (const m of css.matchAll(/([^{}]*sp-note[^{}]*)\{([^{}]*)\}/g)) {
+    for (const ff of m[2].matchAll(/font-family\s*:\s*([^;]+);/g)) expect(ff[1].trim() === "var(--sp-font)", `"${m[1].trim()}" sets font-family ${ff[1].trim()}; the skin is set in --sp-font.`);
+  }
+
+  // the HUD keeps the draft across a redraw, and answers its own Send
+  const HUD = stripComments(SRC["hud.js"]);
+  expect(/replaceWith\(draft\)/.test(HUD) && /setSelectionRange/.test(HUD), "hud.js must carry the note box itself (value, caret, focus) across a redraw; a presence tick would wipe the GM's sentence.");
+  expect(/_noteTargets/.test(HUD) && /export class PacerHud[\s\S]*focusNote\(userId/.test(HUD), "hud.js must keep the picked targets and offer focusNote(userId).");
+  expect(/'send-note',\s*\{\s*text,\s*targets:/.test(HUD), "hud.js must send the draft as onAction('send-note', { text, targets }).");
+}
+
 /* ── 6. Every i18n key resolves, including the runtime-built ones ──────── */
 
 const used = new Set();
@@ -305,7 +470,7 @@ for (const v of Object.values(C.LIGHT)) { used.add(`STREAM_PACER.Light.${v}`); u
 for (const v of Object.values(C.STATUS)) used.add(`STREAM_PACER.Status.${v}`);
 for (const v of Object.values(C.CALL)) { used.add(`STREAM_PACER.Band.Call.${v}`); used.add(`STREAM_PACER.Notify.${v}`); }
 for (const v of Object.values(C.MOOD)) used.add(`STREAM_PACER.Notify.${v}`);
-for (const v of ["checkin", "hand", "yellow", "red", "timeup", "nudge", "Body"]) used.add(`STREAM_PACER.Notify.${v}`);
+for (const v of ["checkin", "note", "hand", "yellow", "red", "timeup", "nudge", "Body"]) used.add(`STREAM_PACER.Notify.${v}`);
 // every literal key in the feature's code and templates
 for (const [f, src] of Object.entries(SRC)) {
   for (const m of src.matchAll(/['"`](STREAM_PACER\.[A-Za-z0-9_.]+)['"`]/g)) used.add(m[1]);
@@ -325,7 +490,13 @@ for (const l of allLanes) {
   }
   for (const a of l.actions) expect(!/\{\w+\}/.test(L(a.k, a.d)), `action "${a.k}" renders with an unfilled placeholder.`);
 }
-for (const hud of allHuds) expect(!/\{\w+\}/.test(R.hudHTML(hud, L)), "the HUD renders an unfilled placeholder.");
+for (const hud of allHuds) {
+  expect(!/\{\w+\}/.test(R.hudHTML(hud, L)), "the HUD renders an unfilled placeholder.");
+  expect(!/\{\w+\}/.test(R.hudHTML({ ...hud, noteTargets: hud.rows?.map((r) => r.id) ?? [] }, L)), "the HUD's note composer renders an unfilled placeholder.");
+  // every literal key the markup prints resolves (a raw key reads STREAM_PACER.x)
+  expect(!/STREAM_PACER\./.test(R.hudHTML(hud, L)), "the HUD prints a raw i18n key.");
+}
+for (const l of allLanes) expect(!/STREAM_PACER\./.test(R.laneInnerHTML(l, L, T0)), `lane "${l.kind}" prints a raw i18n key.`);
 
 /* ── 7. Sounds ─────────────────────────────────────────────────────────── */
 

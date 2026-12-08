@@ -22,10 +22,19 @@
  *   &tag= &sub=      (peril) override the tag and subtitle wording
  *   &field=0         (peril) the splash without its WebGL field
  *   ?scene=calm      the GM after everyone saw it: lanes at rest; Rue left with a hand up
+ *   ?scene=note      the GM with a backstage note live (reach faces, Nudge, Clear)
+ *                    over a wrap-up, and a private draft to Seri in the composer
+ *   ?scene=note-player   a player reading a long scene-direction note
+ *   ?scene=note-private  a player reading a note only they and the GM can see
+ *   &text=           (note scenes) the note's text, e.g. 200 characters to try the wrap
  *   &live=1          lanes arrive one by one, so the motion can be watched
  *   ?scene=moments   a scripted 24s GM session that plays every moment once: the
  *                    tally knock, everyone locking in, the lead's wipe, the clock's
  *                    knock and time-up hit, and a queue row promoted to lead
+ *
+ * The GM's composer is live in every GM scene: Send and Clear write a note into
+ * the page's own stand-in for the note desk, so the arrival and the composer's
+ * draft handling can be tried by hand.
  *
  * `window.__pacer` exposes { set(scene), snapshot, band, hud } for headless use.
  */
@@ -105,6 +114,10 @@ try {
     { id: 'rue', name: 'Rue', active: false, color: '#b06cff' }
   ];
   const marks = { seri: 3, ash: 1, kai: 2, mo: 0, rue: 1 };
+  const GUILD = 'Please resolve the guild debt within this scene before we cut to break.';
+  const DIRECTION = 'Next scene opens at the Lantern Market at dusk: bring Vess back into it, and keep the argument with the harbourmaster short, we are ten minutes from the break.';
+  // the page's stand-in for NoteDesk: what Send and Clear in the composer write
+  let deskNote;
   const users = (over = {}) => people.map((u) => ({ ...u, pacer: over[u.id] ?? null }));
 
   const SCENES = {
@@ -173,6 +186,28 @@ try {
         safety: { show: true, lights: {} }
       };
     },
+    note: () => ({
+      me: { id: 'gm', isGM: true },
+      users: users({ seri: P('hand', T0 - 12000) }),
+      call: { id: 'w3', kind: 'wrap', at: T0 - 20000 },
+      presence: { kai: 'away', mo: 'idle' },
+      note: { show: true, current: { id: 'n1', text: GUILD, at: T0 - 6000, from: 'gm', targets: null }, seen: { seri: { note: 'n1', ack: true }, ash: { note: 'n1', ack: false } } },
+      safety: { show: true, lights: {} }
+    }),
+    'note-player': () => ({
+      me: { id: 'seri', isGM: false },
+      users: users(),
+      mood: { id: 'cf', kind: 'campfire', at: T0 - 600000 },
+      note: { show: true, current: { id: 'n2', text: DIRECTION, at: T0 - 2000, from: 'gm', targets: null }, seen: {} },
+      safety: { show: true, mine: 'green' }
+    }),
+    'note-private': () => ({
+      me: { id: 'ash', isGM: false },
+      users: users({ ash: P('hold', T0 - 5000) }),
+      call: { id: 'rc4', kind: 'ready', at: T0 - 3000 },
+      note: { show: true, current: { id: 'n3', text: GUILD, at: T0 - 1000, from: 'gm', targets: ['ash'] }, seen: {} },
+      safety: { show: true, mine: 'green' }
+    }),
     calm: () => ({
       me: { id: 'gm', isGM: true },
       users: users({
@@ -190,17 +225,32 @@ try {
 
   const params = new URLSearchParams(location.search);
   let scene = params.get('scene') ?? 'gm';
-  const snapshot = () => M.normalizeSnapshot({
-    now: clock,
-    spotlight: { marks },
-    presence: {},
-    text: { perilTag: '', perilSubtitle: '' },
-    call: null, mood: null,
-    ...SCENES[scene]()
-  });
+  const snapshot = () => {
+    const raw = {
+      now: clock,
+      spotlight: { marks },
+      presence: {},
+      text: { perilTag: '', perilSubtitle: '' },
+      call: null, mood: null,
+      // every login in the preview has a note desk, as every non-exempt one does
+      note: { show: true },
+      ...SCENES[scene]()
+    };
+    if (deskNote !== undefined) raw.note = { show: true, current: deskNote, seen: {} };
+    else if (params.get('text') && raw.note?.current) raw.note = { ...raw.note, current: { ...raw.note.current, text: params.get('text') } };
+    return M.normalizeSnapshot(raw);
+  };
 
   const band = new SignalBand({ L, onAction: (a, d) => console.log('action', a, { ...d }) });
-  const hud = new PacerHud({ L, onAction: (a, d) => console.log('hud', a, { ...d }), position: { left: 70, top: 190 } });
+  const hud = new PacerHud({
+    L,
+    onAction: (a, d) => {
+      console.log('hud', a, { ...d });
+      if (a === 'send-note') { deskNote = { id: 'p' + Date.now(), text: d.text, at: clock, from: 'gm', targets: d.targets }; draw(); }
+      if (a === 'clear-note') { deskNote = null; draw(); }
+    },
+    position: { left: 70, top: 190 }
+  });
 
   const draw = (limit = Infinity) => {
     const s = snapshot();
@@ -247,6 +297,7 @@ try {
   let beatTimers = [];
   const set = (name) => {
     scene = name;
+    deskNote = undefined;
     clearInterval(replay);
     for (const t of beatTimers) clearTimeout(t);
     beatTimers = [];
@@ -281,6 +332,16 @@ try {
       ];
       for (const [at, fn] of beats) beatTimers.push(setTimeout(() => { fn(); draw(); }, at));
       draw();
+      return;
+    }
+    if (name === 'note') {
+      // the composer mid-sentence: a private line to Seri, caret at the end
+      draw();
+      hud.focusNote('seri');
+      const box = hud.root.querySelector('[data-sp-note-input]');
+      box.value = params.get('draft') ?? 'Seri, the courier is lying: push on the ledger';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      if (!params.get('focus')) box.blur();
       return;
     }
     if (params.get('live')) {
