@@ -268,3 +268,54 @@ _Avoid_: share, broadcast
 The panic button: takes every Cutscene off every screen in the world, whether or not this
 GM still knows about the Run.
 _Avoid_: stop all, kill
+
+## Solo Monsters
+
+One creature built to fight the whole party (docs/SOLO.md).
+
+**Solo**:
+A creature with a solo profile: a Break Gauge, weak points, states, recharges, phases and
+legendary actions, run from its initiative rail card and the GM's Solo console.
+_Avoid_: boss (the legacy Boss Creatures rule is a different thing), elite, mega-monster
+
+**Break Gauge**:
+The pips a solo loses to hits on its weak points; at 0 it is Broken. The rail's own gauge.
+_Avoid_: Break Bar, stagger meter, poise
+
+**Pip**:
+One segment of the Break Gauge. One action or effect takes at most one, or two on a critical.
+_Avoid_: point, notch, tick
+
+**Weak Point**:
+Something that takes a pip off: a damage type, an action, a condition, a Strike while a state
+is on, or the GM's press. Shown to players as `?` until it is found.
+_Avoid_: weakness (PF2e's word for extra damage), vulnerability
+
+**Found**:
+A weak point the party knows: hit once, revealed by the GM, or told through Recall Knowledge.
+It stays found in later fights.
+_Avoid_: discovered, unlocked
+
+**Broken**:
+The rail's guard break, reached at 0 pips: −2 AC and saves, resistances gone, and it loses its
+place in the order. Its gauge refills when Broken ends.
+_Avoid_: staggered, stunned (a PF2e condition)
+
+**State**:
+A switch on a solo that its abilities can set and a turn boundary can clear (Open Ribs). Public
+states are tags on the rail.
+_Avoid_: stance, posture (an importer phase), mode
+
+**Recharge**:
+The rounds an ability is out of use after it is used, rolled on its die.
+_Avoid_: cooldown
+
+**Phase**:
+A one-way change a solo goes through at a Hit Point threshold or the GM's press (Second Bloom):
+Speed, reach, recharge dice, gauge size, abilities. Undone only by Undo or Reset.
+_Avoid_: stage, form, transformation
+
+**Legendary Action**:
+One of a pool of single actions a solo takes at the end of another creature's turn, on the GM's
+press; the pool refreshes at the start of its turn.
+_Avoid_: lair action, extra turn (that is Boss Creatures)

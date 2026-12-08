@@ -563,6 +563,7 @@ body.gl-motion-cinematic { --gl-motion-scale: 1.4; }
 .glhex-tooltip { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-hexcrawl, 1)); }
 #glrp-lane > .glrp-line { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-roleplay-chat, 1)); }
 .gldio-toast { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-diorama, 1)); }
+#glsolo-prompt { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-pf2e-solo, 1)); }
 
 #glct-hud,
 #glct-tracker-hud,
@@ -576,6 +577,7 @@ body.gl-motion-cinematic { --gl-motion-scale: 1.4; }
 .glhex-tooltip,
 #glrp-lane > .glrp-line,
 .gldio-toast,
+#glsolo-prompt,
 .gluni-context-menu,
 .gluni-break-gauge-editor,
 #gltimer-hud,

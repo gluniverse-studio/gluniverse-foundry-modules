@@ -82,6 +82,7 @@ export const SCALE_SURFACES = Object.freeze({
   "mythic-gme": { roots: [], ids: ["gmyth-panel"], classes: [] },
   "flatfinder": { roots: [], ids: ["flatfinder-planner"], classes: [] },
   "trauma": { roots: [], ids: ["gltr-rest"], classes: [] },
+  "pf2e-solo": { roots: ["#glsolo-prompt"], ids: [], classes: ["glsolo-app"] },
   "pf2e-aoe": { roots: [], ids: ["gl-aoe-profiles"], classes: ["gl-aoe-create-dialog"] },
   "pf2e-creaturedex": { roots: [], ids: ["gldex-app", "gldex-falsify"], classes: [] },
   "pf2e-fx": { roots: [], ids: ["glfx-rules"], classes: ["glfx-look"] },

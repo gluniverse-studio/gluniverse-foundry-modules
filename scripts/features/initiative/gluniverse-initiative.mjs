@@ -1,5 +1,6 @@
 import { createTimeline, stagger, cubicBezier, createMotionOwner, motionDuration } from "../../core/motion.mjs";
 import { onSocket, emitSocket } from "../../core/socket.mjs";
+import { railDecorFor } from "../../core/rail-decor.mjs";
 import { onThemeChange, scaledMs } from "../../core/theme.mjs";
 import { faceLocator } from "../../core/face-frame.mjs";
 import { CARD_BOX, EYE_FRAMES, EYE_X, STRIP_BLEED, CONDITION_CHIP_MAX, cardKind, eyeFrames, hpReading, medallion, medallionKind, stripBoxes } from "./cutline.mjs";
@@ -2114,11 +2115,16 @@ export class GLUniverseInitiativeOverlay {
     const boss = mystery || adhoc ? null : bossBadge(combatant.actor);
     const bossTurn = mystery || adhoc ? null : turnMarker(combatant);
     const defeated = Boolean(combatant.defeated);
+    // Another feature's word on this card (core/rail-decor.mjs). Never asked of
+    // a masked or ad hoc card, so nothing it says can lift the mask.
+    const decor = mystery || adhoc ? null : railDecorFor(combatant);
+    // A row the decor asks to draw at a boss's size is framed for that box.
+    const sizedAs = boss ?? (decor?.size === "boss" ? { tier: "greater" } : null);
     // The eye band is composed for the boxes this row is really drawn in, on
     // the edge the rail is really on (cutline.mjs stripBoxes, eyeFrames).
     const frameFor = {
       edge: game.settings.get(MODULE_ID, SETTINGS.edge) === "left" ? "left" : "right",
-      boxes: stripBoxes({ boss, bossTurn, delayed: options.delayed, defeated })
+      boxes: stripBoxes({ boss: sizedAs, bossTurn, delayed: options.delayed, defeated })
     };
 
     return {
@@ -2142,6 +2148,7 @@ export class GLUniverseInitiativeOverlay {
       conditions,
       boss,
       bossTurn,
+      decor,
       name: mystery ? localize("GLUNI.Unknown") : adhoc?.name ?? combatant.name,
       // Held while this combatant's initiative dice are still rolling.
       initiative: this.diceHold.initiativeOf(combatant),
@@ -2178,6 +2185,10 @@ export class GLUniverseInitiativeOverlay {
       card.boss ? "gluni-card--boss" : "",
       card.boss ? `gluni-card--boss-${card.boss.tier}` : "",
       card.bossTurn ? "gluni-card--boss-extra" : "",
+      // Boss-sized without being a boss: the size alone, with no tag, no
+      // miasma and no tyrant accent (.gluni-card--boss-plain).
+      !card.boss && card.decor?.size === "boss" ? "gluni-card--boss gluni-card--boss-greater gluni-card--boss-plain" : "",
+      ...(card.decor?.classes ?? []),
       card.guardBroken ? "gluni-card--guard-broken" : "",
       card.conditions ? "gluni-card--conditioned" : "",
       card.dying ? "gluni-card--dying" : "",
@@ -2271,11 +2282,13 @@ export class GLUniverseInitiativeOverlay {
           ${card.adhoc ? `<span class="gluni-adhoc-tag">${escapeHTML(card.adhoc.label).toUpperCase()}</span>` : ""}
           ${card.adhoc?.oneShot ? `<span class="gluni-adhoc-tag gluni-adhoc-tag--oneshot">${localize("GLUNI.AdHoc.OneShot").toUpperCase()} ${formatRound(card.adhoc.round)}</span>` : ""}
           ${card.delayed ? `<span class="gluni-delayed-tag">${localize("GLUNI.Delayed").toUpperCase()}</span>` : ""}
+          ${card.decor?.kicker ?? ""}
         </div>
         ${card.active ? `<i class="gluni-card-slash" aria-hidden="true"></i><i class="gluni-card-slash gluni-card-slash--b" aria-hidden="true"></i>` : ""}
         ${game.user.isGM ? this.renderGMVisibilityMarker(card) : ""}
         ${game.user.isGM ? this.renderGMControls(card) : ""}
         </div>
+        ${card.decor?.strip ?? ""}
         ${chips
           ? `<div class="gluni-card-condition-labels">${renderConditionLabels(chips.slice(0, CONDITION_CHIP_MAX))}${folded
               ? `<span class="gluni-card-condition-label gluni-card-condition-label--more" title="${escapeAttr(formatLocalized("GLUNI.Conditions.More", { count: folded }))}">+${folded}</span>`
@@ -6704,3 +6717,20 @@ function refreshNativeTurnMarkerSuppression() {
   }
 }
 
+
+/**
+ * The rail's break gauge and Broken, for the features that build on them
+ * (Solo Monsters, docs/SOLO.md). Reached through the suite api, never by
+ * import. Reads work anywhere; every write is a GM's and goes through the same
+ * overlay methods the rail's own buttons call, so a gauge emptied here breaks
+ * the guard exactly as one emptied in the gauge editor does.
+ */
+export const railApi = Object.freeze({
+  refresh: () => overlay?.renderSoon(),
+  breakGauge: (combatant) => getBreakGaugeState(combatant),
+  guardBroken: (combatant) => Boolean(getGuardBreakState(combatant)),
+  setBreakGauge: async (combatant, data) => overlay?.setBreakGauge(combatant, data),
+  clearBreakGauge: async (combatant) => overlay?.clearBreakGauge(combatant),
+  applyGuardBreak: async (combatant) => overlay?.applyGuardBreak(combatant),
+  clearGuardBreak: async (combatant) => overlay?.clearGuardBreak(combatant),
+});

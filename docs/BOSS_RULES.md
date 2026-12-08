@@ -1,4 +1,10 @@
-# Boss Creatures
+# Boss Creatures (legacy)
+
+> **Legacy since the Solo Monsters feature** (docs/SOLO.md,
+> docs/adr/0032-solo-monsters.md). The code stays for one more release so
+> worlds that marked a boss keep it; nothing new is built on it. A solo
+> monster reaches Flatfinder's budget through the same XP factor, and a
+> creature marked both counts the larger factor once.
 
 The *Adventures+* Boss Creatures rules (pp. 48–55), as a promoted sub-feature of
 **PF2e Variant Rules**. Toggle: Control Center → PF2e Variant Rules → Boss
