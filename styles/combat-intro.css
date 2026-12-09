@@ -598,6 +598,11 @@
 .glci-chip-v { font-weight: var(--gl-weight-bold); }
 .glci-chip--mod[aria-pressed="false"] { opacity: 0.5; text-decoration: line-through; }
 .glci-chip[disabled] { opacity: 0.45; }
+/* One Shot, One Kill (DRAFT): the Stealth chip of a sniper carries the deed's
+   mark, a sheared tick on the cut; pressed, it rides the pressed chip's ink */
+.glci-chip.has-deed { gap: 6px; }
+.glci-chip-deed { flex: none; align-self: center; width: 4px; height: 11px; background: var(--glci-line); transform: skewX(-25deg); }
+.glci-chip[aria-pressed="true"] .glci-chip-deed { background: currentColor; }
 
 .glci-lockmark { display: none; width: 10px; height: 12px; position: relative; }
 .glci-card[data-locked="1"] .glci-lockmark { display: inline-block; }

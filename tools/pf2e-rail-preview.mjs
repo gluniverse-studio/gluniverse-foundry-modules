@@ -49,8 +49,9 @@
  *          from a stand-in healer; &tr=<rank> the card picked, &tmod=<n> the DC modifier;
  *          &ff=1 with Flatfinder deciding the healing (its competence table, no DC),
  *          &risky=1 &mortal=1 its switches on
- *   &medic=ready|immune|bypass|none|ff   the Medic's Battle Medicine bar over the deck
+ *   &medic=ready|immune|bypass|none|ff|treat|visit|notools   the Medic's Battle Medicine bar over the deck
  *          (medic.mjs, from stand-in actors); &drawer=medic its patients;
+ *          &patient=<name> renames the patient on the bar (a long name is never cut);
  *          &beat=load|fire|unload|aim|ignite|spend|spark|morph|mark|stance|flurry plays a beat
  *   &kit=chamber is PLAYED, on a stand-in sniper pressed through the shipped
  *          kits/act.mjs: press the slot (or R) for the breech drawer, choose a row with
@@ -230,11 +231,16 @@ import { momentsOf, playMoments } from '/scripts/features/pf2e-rail/moments.mjs'
 import { TIMING } from '/scripts/features/pf2e-rail/const.mjs';
 import * as K from '/scripts/features/pf2e-rail/skill-actions.mjs';
 import * as G from '/scripts/core/pf2e-degree.mjs';
-import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER, KIT_SLAYER, KIT_SWASH, KIT_MONK, KIT_REAPER, KIT_THAUM, TRAUMA_CASES, MEDIC_MODEL } from '/tools/pf2e-rail-fixtures.mjs';
+import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER, KIT_SLAYER, KIT_SWASH, KIT_MONK, KIT_REAPER, KIT_THAUM, KIT_NECRO, TRAUMA_CASES, MEDIC_MODEL } from '/tools/pf2e-rail-fixtures.mjs';
+import { dedicationsAt, dedicationsOf } from '/scripts/features/pf2e-rail/kits/dedication.mjs';
+import { DEDPANEL } from '/scripts/features/pf2e-rail/kits/dedication-view.mjs';
+import { dedPress, dedStagesNow, playThrallBeats } from '/scripts/features/pf2e-rail/kits/dedication-act.mjs';
+import { thrallBeats, THRALL_BEAT } from '/scripts/features/pf2e-rail/kits/thralls.mjs';
 import { exploited } from '/scripts/features/pf2e-rail/kits/exploit.mjs';
 import { traumaRowOf } from '/scripts/features/pf2e-rail/read.mjs';
 import { treatHTML, treatModel, treatPatient } from '/scripts/features/pf2e-rail/treat-view.mjs';
 import { pf2eTreatRows } from '/scripts/core/pf2e-medicine.mjs';
+import { tcStrip } from '/scripts/features/pf2e-rail/treat-condition.mjs';
 import { exploitAnswer, kitPress, playDeedHero, playKitSound, playLoose, stunSave } from '/scripts/features/pf2e-rail/kits/act.mjs';
 import { aimed, deedSpends, kitOf, formsOf } from '/scripts/features/pf2e-rail/kits/read.mjs';
 import { PanacheFlame } from '/scripts/features/pf2e-rail/kits/flame.mjs';
@@ -343,6 +349,8 @@ try {
   if (q.get('pin') === '1' && model.plinth?.pin) model.plinth.pin = { on: true };
   /* the Medic: Battle Medicine's bar over the deck (&medic=ready|immune|bypass|none|ff; &drawer=medic its patients) */
   if (q.get('medic') && model.role === 'player') model = { ...model, medic: MEDIC_MODEL(art, q.get('medic')) };
+  /* &patient=<name>: the patient's name on the bar, for a long one (names are never cut) */
+  if (q.get('patient') && model.medic?.target) model.medic = { ...model.medic, target: { ...model.medic.target, name: q.get('patient') } };
   if (q.get('readonly') === '1') { model.readonly = true; if (model.turnbar?.mode === 'encounter') model.turnbar = { ...model.turnbar, observer: model.plinth.name }; }
   if (q.get('tab') && model.deck) model.deck = { ...model.deck, tab: q.get('tab') };
   if (q.get('map') && model.turnbar) model.turnbar = { ...model.turnbar, map: +q.get('map') };
@@ -351,6 +359,74 @@ try {
   /* the finder's own state: open, what is typed, the group, the selection */
   let fs = { open: q.get('finder') === '1', query: q.get('q') ?? '', sel: +(q.get('sel') ?? 0), settled: false };
   let prev = null;
+  /* the thralls' dedication tab (kits/dedication.mjs), PLAYED on a stand-in
+     necromancer exemplar (fixtures KIT_NECRO) through the shipped
+     kits/dedication-act.mjs: press the tab for the drawer; Raise and Create
+     Thrall ask for squares on the map (a stand-in canvas, 50px squares,
+     the caster's 30 feet outlined), the "GM" makes each thrall after &lag;
+     Shift-click for a Small one; Muscle Barrier asks for the thrall, then
+     the creature within 15 feet of it (Hangedman, or yourself); Command's
+     verbs log what they would post or roll; T lets a round pass.
+     &thralls=0|1|2 standing, &focus=0..2, &tstage=place|bthrall|btarget|raise|barrier
+     with &tseek=0..1 freezes that beat for a still, &dtype= the damage type. */
+  const necro = q.get('ded') === 'thralls' && model.role === 'player'
+    ? KIT_NECRO(art, { lag: +(q.get('lag') ?? 260), n: +(q.get('thralls') ?? 1), focus: +(q.get('focus') ?? 2), changed: () => { clearTimeout(refreshT); refreshT = setTimeout(() => refreshDed(), 16); } }) : null;
+  const DH = {
+    subj: { actor: necro?.actor ?? null }, dedStages: {}, dedPanel: 'thralls', combatNow: null, thrallTurn: new Map(),
+    get model() { return model; }, get root() { return host.firstElementChild; }, get open() { return open; },
+    deny: (el) => deny(el), spendCtx: () => null, spend: (cost, attack) => spend(cost, attack), render: () => render(), nameOf: (tk) => tk?.name ?? '',
+    openDed(id) { const same = open.drawer === 'ded'; fs.open = false; open.peek = null; open.drawer = same ? null : 'ded'; this.dedPanel = id; render(); },
+  };
+  const dedModel = () => dedicationsOf(necro.actor, { thralls: { tokens: necro.world.tokens, now: necro.world.now, inCombat: false } });
+  if (necro) {
+    model = { ...model, deds: dedModel() };
+    const board = document.querySelector('.map'); board.id = 'board';
+    const sr = () => screen.getBoundingClientRect();
+    /* the board's tokens: Reaper, an ally within reach of the first thrall, the thralls */
+    const ally = { id: 'hangedman-token', name: 'Hangedman', x: 850, y: 300 };
+    const placeable = (d) => ({ id: d.id, name: d.name, document: { x: d.x, y: d.y, width: 1, height: 1, uuid: 'Scene.scene.Token.' + d.id }, center: { x: d.x + 25, y: d.y + 25 }, isOwner: true, control: () => toast('control ' + d.name), visible: true });
+    globalThis.canvas = { ready: true, scene: { id: 'scene', grid: { distance: 5 } },
+      tokens: { get placeables() { return [necro.token, ally, ...necro.world.tokens].map(placeable); }, get: (id) => [necro.token, ally, ...necro.world.tokens].map(placeable).find((x) => x.id === id) ?? null },
+      grid: { size: 50, getOffset: (p) => ({ i: Math.floor(p.y / 50), j: Math.floor(p.x / 50) }), getCenterPoint: (o) => ({ x: o.j * 50 + 25, y: o.i * 50 + 25 }) },
+      canvasCoordinatesFromClient: ({ x, y }) => ({ x: x - sr().left, y: y - sr().top }) };
+    Object.assign(globalThis.game, { users: { activeGM: { id: 'gm', isGM: true, active: true, isSelf: false } }, time: { worldTime: necro.world.now },
+      socket: { emit: (_c, msg) => { toast('GM: ' + msg.op + (msg.op === 'raise' ? ' at ' + msg.x + ',' + msg.y : ' ' + msg.token)); if (msg.op === 'raise') necro.raise(msg); if (msg.op === 'spend') necro.spend(msg); } } });
+    globalThis.ui.notifications.warn = (m) => toast(m);
+    globalThis.ui.notifications.info = (m) => toast(m);
+    /* PF2e's DamageRoll and the speaker, logged: the preview posts nothing */
+    globalThis.CONFIG = { ...(globalThis.CONFIG ?? {}), Dice: { rolls: [class DamageRoll { constructor(f) { this.formula = f; } async toMessage(o) { necro.world.log.push('damage ' + this.formula); toast('DamageRoll ' + this.formula + ' · ' + o.flavor); } }] } };
+    globalThis.ChatMessage = { getSpeaker: ({ actor }) => ({ alias: actor?.name }) };
+    necro.world.allyDrawn = ally;
+    if (q.get('dtype')) DH.dedStages = { thralls: { dtype: q.get('dtype') } };
+    if (q.get('target') === '1') globalThis.game.user = { ...globalThis.game.user, targets: new Set([{ name: 'Hangedman', actor: { uuid: 'Actor.hm', name: 'Hangedman' } }]) };
+    if (q.get('tstage')) {
+      const st = q.get('tstage'), last = necro.world.tokens.at(-1)?.id;
+      DH.dedStages = { thralls: { ...(DH.dedStages.thralls ?? {}), stage: st, at: Date.now() - +(q.get('tseek') ?? 0.5) * (THRALL_BEAT[st]?.ms ?? 0), left: 2, casterName: 'Reaper',
+        ...(st === 'raise' ? { ids: last ? [last] : [] } : {}), ...(st === 'barrier' ? { gone: [{ id: 'gone', how: 'spend', frac: 0.7 }], who: 'Hangedman', temp: 40 } : {}) } };
+      if (q.get('tseek') != null) { const s = document.createElement('style'); s.textContent = '.gph-ded, .gph-ded * { animation-play-state: paused !important; }'; document.head.appendChild(s); }
+    }
+  }
+  /* the stand-in canvas: the caster, the 30 feet a thrall may rise in, the thralls */
+  function drawBoard() {
+    if (!necro) return;
+    let layer = document.getElementById('ded-board');
+    if (!layer) { layer = document.createElement('div'); layer.id = 'ded-board'; layer.style.cssText = 'position:absolute;inset:0;pointer-events:none'; document.getElementById('board').append(layer); }
+    const sq = (x, y, w, css) => '<i style="position:absolute;left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + w + 'px;' + css + '"></i>';
+    const tk = necro.token;
+    layer.innerHTML = sq(tk.x - 300, tk.y - 300, 650, 'box-shadow:inset 0 0 0 1px oklch(0.66 0.17 302 / 0.45)')
+      + sq(tk.x + 3, tk.y + 3, 44, 'border-radius:50%;background:oklch(0.5 0.05 260);box-shadow:0 0 0 2px oklch(0.85 0.02 260)')
+      + sq(necro.world.allyDrawn.x + 3, necro.world.allyDrawn.y + 3, 44, 'border-radius:50%;background:oklch(0.5 0.08 150);box-shadow:0 0 0 2px oklch(0.85 0.02 150)')
+      + necro.world.tokens.map((x) => sq(x.x + (x.flag.size === 'sm' ? 11 : 6), x.y + (x.flag.size === 'sm' ? 11 : 6), x.flag.size === 'sm' ? 28 : 38, 'background:oklch(0.3 0.06 302);box-shadow:0 0 0 2px oklch(0.66 0.17 302);clip-path:polygon(0 0,100% 0,100% 80%,80% 100%,0 100%)')).join('');
+  }
+  function refreshDed() {
+    const th = (m) => m?.deds?.find((d) => d.id === 'thralls') ?? null;
+    globalThis.game.time.worldTime = necro.world.now;
+    const was = th(model), deds = dedModel();
+    model = { ...model, deds };
+    const beats = thrallBeats(was, th(model), { spent: DH.thrallSpent ?? new Set() });
+    render(); drawBoard();
+    if (beats.length) playThrallBeats(DH, beats);
+  }
 
   const toast = (msg) => { const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1600); };
 
@@ -379,6 +455,7 @@ try {
       o.deck = { ...o.deck, skills: { ...o.deck.skills, target: all.target, checks: K.checksOf(all), suggested: K.suggested(all, { mode: model.mode }) } };
     }
     if (KH.aimHold && o.kit) o.kit = aimed(o.kit, { hold: KH.aimHold });
+    if (necro && o.deds?.length) { o.dedStages = dedStagesNow(DH); o.deds = dedicationsAt(o.deds, { map: model.turnbar?.mine ? model.turnbar.map ?? 0 : 0, stages: o.dedStages }); }
     if (fs.open && model.sk) o.overlay = V.FINDER(finder(), t);
     else if (KH.stancesOpen) {
       const p = KH.kitPanel, d = KITPANEL({ ...model.kit, flurryAt: KH.kitFlurry, stunAt: KH.kitStun }, 'stances', t, { stances: { sel: p.sel, stage: p.stage ?? null } });
@@ -391,6 +468,7 @@ try {
       p.fresh = false;
       if (d) o.overlay = V.DRAWER(d);
     }
+    else if (open.drawer === 'ded' && necro) { const st = dedStagesNow(DH); const d = DEDPANEL(dedicationsAt(model.deds, { map: model.turnbar?.mine ? model.turnbar.map ?? 0 : 0, stages: st }).find((x) => x.id === DH.dedPanel), t, st[DH.dedPanel] ?? {}); if (d) o.overlay = V.DRAWER(d); }
     else if (open.drawer && DRAWER_BODIES[open.drawer]) { const d = DRAWER_BODIES[open.drawer](V, t, art, model, { panel: open.panel, called: pc.called, who: pc.who, mode: pc.mode, fresh: pc.fresh }); if (d) o.overlay = V.DRAWER(d); }
     if (pc.call && model.role !== 'gm') { o.call = { id: 'c1', check: 'skill:athletics', name: 'Athletics', mod: 15, mode: pc.callMode, life: 120000, left: 85000, fresh: pc.callFresh, ...(pc.call === 'dc' ? { dc: 20 } : {}) }; pc.callFresh = false; }
     if (pc.called && model.role === 'gm') o.calling = { name: 'Athletics', n: 2, of: 4 };
@@ -728,6 +806,10 @@ try {
     const d = b.dataset;
     if (d.kit && swash && d.kit === 'panache') { if (swash.state) swash.expire(); else swash.bravado(true); return; }
     if (d.kit && played) { kitPress(KH, d.kit, b, e); return; }
+    if (d.ded && necro) { dedPress(DH, d.ded, b, e); return; }
+    /* Treat Condition: the Visitation's switch, and a treatment's roll as the GM's card */
+    if (d.medic === 'visit2' && model.medic) { model = { ...model, medic: { ...model.medic, visitArmed: !model.medic.visitArmed } }; render(); return; }
+    if (d.medic?.startsWith('tc:') && model.medic) { if (b.getAttribute('aria-disabled') === 'true') { deny(b); toast(t('GLRAIL.medic.tcNoTools')); return; } const [, pid, slug] = d.medic.split(':'); const p = model.medic.patients.find((x) => x.id === pid); const c = p?.conds?.find((x) => x.slug === slug); tcCard({ name: c?.name, value: c?.value, patientName: p?.name, slug }); model = { ...model, medic: { ...model.medic, visitArmed: false } }; render(); return; }
     if (d.kit) { const [v, p] = d.kit.split(':'); if (v === 'open') { open.drawer = 'kit'; open.panel = p; render(); return; } toast('kitPress(' + d.kit + ')'); return; }
     if (d.act === 'fold') { model = { ...model, folded: !model.folded }; render(); return; }
     if (d.act === 'close') { if (fs.open) closeFinder(); else { open.drawer = null; KH.kitPanel = null; KH.held = false; render(); } return; }
@@ -820,6 +902,8 @@ try {
     }
     if (inField) return;
     if (e.key === '/') { e.preventDefault(); openFinder(''); return; }
+    if (e.key === 'Escape' && DH.dedCancel) { DH.dedCancel(); return; }
+    if (e.key === 'T' && necro) { necro.tick(6); toast('a round passes: world time +6 s'); return; }
     if (e.key === 'Escape') { closePeek(); if (open.drawer) { open.drawer = null; KH.kitPanel = null; render(); } return; }
     if (e.key === 'b' && sniper) { shoot(); return; }
     if (e.key === 'a' && sniper) { host.querySelector('[data-kit="aim"]')?.click(); return; }
@@ -870,7 +954,19 @@ try {
     update(twModel(model, 't2'));
     setTimeout(() => update(twModel(model, 'blow')), 60);
   }
+  /* the GM's copy of a Treat Condition roll (treat-condition.mjs tcStrip), as a
+     chat card at a real log's 14px: &tcgm=1 (or a treatment's press); &tcgm=done its answer given */
+  function tcCard(flag, done = null) {
+    document.querySelector('.pv-tccard')?.remove();
+    const card = document.createElement('div'); card.className = 'pv-tccard';
+    card.style.cssText = 'position:fixed;right:24px;top:24px;width:300px;font:14px/1.3 var(--gl-font-body, sans-serif);color:#e8e6e3;background:#1b1d22;border:1px solid #3a3d44;padding:8px;z-index:50';
+    card.innerHTML = '<div style="font-weight:700">Valeros</div><div style="opacity:.7;font-size:12px">Treat Condition · Medicine check</div><div style="font:700 22px/1.2 monospace;margin:6px 0">1d20 + 12 = 27</div>' + tcStrip(flag, done, t);
+    card.addEventListener('click', (e) => { const b = e.target.closest('[data-tc-apply]'); if (b) tcCard(flag, b.dataset.tcApply); });
+    document.body.append(card);
+  }
+  if (q.get('tcgm')) tcCard({ name: 'Sickened', value: 2, patientName: 'Kyra', slug: 'sickened' }, q.get('tcgm') === 'done' ? 'crit' : null);
   render({ arrive: q.get('still') !== '1' });
+  drawBoard();
   if (q.get('turn') === 'ignite') newTurn();
   if (q.get('hp') != null) { const b = host.querySelector('[data-act="hp"]'); if (b) { editHp(b); const i = host.querySelector('.gph-hpin'); if (i) i.value = q.get('hp'); } }
   if (q.get('echo')) { const [sel, total, degree] = q.get('echo').split(','); const el = host.querySelector(sel); if (el) { D.echo(el, { total, degree: +degree, word: WORDS[+degree] }); echoed = el; } }

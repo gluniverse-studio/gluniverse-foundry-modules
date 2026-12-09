@@ -411,6 +411,20 @@ Battle Medicine, one for Treat Wounds or Ward Medic's 2/4/8 (`treatCap`),
 counted from the effects already written with that message. To see it:
 `/.preview/pf2e-rail.html?medic=ready|immune|bypass|none|ff`, `&drawer=medic`.
 
+**Treat Condition.** A healer with the feat sees each party patient's
+clumsy, enfeebled and sickened under their row (`medic.mjs` `treatableOf`),
+one 2-action press per condition (`data-medic="tc:<patient>:<slug>"`, refused
+without healer's tools held or worn). The press rolls PF2e's Medicine with
+`action:treat-condition` and `counteract` (`treat-condition.mjs`) and tags
+the message (`med.tc`); the HUD writes nothing. The GM's copy of that card
+(`seesTruth()`, never the stream login) carries a strip with the four degrees,
+and the GM, who alone knows the source's DC and rank, presses one: PF2e's
+`decreaseCondition` / `increaseCondition` apply it, once (`med.tcDone`).
+Doctor's Visitation's 2-action form sits beside the 1-action one as a switch
+(`visit2`): armed, the next Treat Condition (or the strip's Administer First
+Aid) posts the Visitation's card first and costs two actions in all.
+`&medic=treat|visit|notools`, `&tcgm=1|done` for the GM's card.
+
 ## The Treat Wounds window (`treat-view.mjs`, `treat-dialog.mjs`)
 
 While the HUD runs, every Treat Wounds that does not already say its DC — the
@@ -1099,3 +1113,82 @@ fixtures) is read by the shipped reader and pressed through the shipped
 fires, `&lag=` is PF2e's answer in ms, `&fail=1` makes PF2e refuse (the load
 backs out), `&sel=<ammo id>&stage=feed|seat` draws a still of a stage, and
 every sound is logged with its time in `window.__kitBeats`.
+
+## Dedication tabs (`kits/dedication*.mjs`)
+
+A dedication with an instrument of its own gets a small tab stacked on the
+class kit's gauge, never merged into it: `kits/dedication.mjs` lists them
+(`DEDICATIONS`, id → reader) and their verbs (`DED_VERBS`), the reader is
+pure, `kits/dedication-view.mjs` draws the tab, its card and its drawer, and
+`kits/dedication-act.mjs` is the Foundry glue (`dedPress` answers every
+`data-ded="<id>.<verb>[:arg]"`). The host reads them into `model.deds`, the
+drawer is `ded`, and a press in flight is cancelled with the subject or Escape.
+
+**Thralls** (`kits/thralls.mjs`). The tab shows a pip per standing thrall
+(draining with its minute) and the soonest one's rounds; its drawer lists
+them (with their size) and holds Raise (the dedication's once-a-turn action),
+Create Thrall and Muscle Barrier, then Command a Thrall's seven verbs.
+
+- **The thrall is the trait, nothing else** (Pathfinder Impossible Magic): a
+  level −1 mindless undead with 1 Hit Point, Speed 15 feet, immune to bleed,
+  death effects, disease, mental and poison (`THRALL_TRAIT`). It fails every
+  check and every check against it succeeds, so it has no AC or saves to
+  derive. Thralls are tokens of one world NPC, "Thrall (<caster>)", in the
+  `GLUniverse: Thralls` folder, made by the authority GM on first use with
+  those fixed statistics only and never updated from the caster.
+- **Size.** A click on the board raises a Medium thrall, a Shift-click a Small
+  one (`THRALL_SIZES`: a 1×1 token at scale 0.8, `linkToActorSize` off, the
+  size kept in `ph.thrall`).
+- **Command a Thrall** (1 action) draws its verbs: Stride, Strike, Escape,
+  Crawl, Drop Prone, Interact, Stand. Strike and Escape are rolled from the
+  caster's spell attack with the rail's multiple attack penalty
+  (`thrallStrike`: `statistic.check.roll` with a
+  `multiple-attack-penalty` modifier, Strike against the target's AC) and
+  advance it; the other five post PF2e's own action card (the pack's item,
+  its origin naming the pack's uuid: an origin inside the caster resolves to
+  nothing, and Chat Cards then titles the card "Item"). Either way the
+  thrall's token is controlled. A press reads the model through
+  `dedicationsAt` (the turn bar's MAP step, the type picked): the host's
+  `model.deds` is the raw read, and a press that used it rolled every Strike at
+  MAP 0 and every damage as bludgeoning. Strike damage is its own press: 1d6, plus 1d6
+  at 5th level and every 4 levels after (`strikeDice`), in the type the
+  player picks (bludgeoning, piercing, slashing), and a Critical press doubles
+  it, posted as PF2e's `DamageRoll`.
+- **The board pick** (`pickPoint`) takes the click in the window's capture
+  phase (`pointerdown`, and its `pointerup`), ahead of PIXI: `#board` is the
+  canvas PIXI listens on, so a listener on it runs after PIXI's, and a click
+  on a token selected it, changed the rail's subject and cancelled the pick.
+  Escape cancels it and never releases the token.
+- **A raise** asks for squares on the board; the press casts through PF2e
+  (`entry.cast`, or the feat's own card) and asks the GM over the suite
+  socket (`pf2e-rail.thralls`), who re-derives the sender (`meta.attested`),
+  their ownership of the caster, the 30 feet and a free square before placing
+  the token, flagged `ph.thrall` with its minute.
+- **Muscle Barrier** asks for a thrall within 30 feet, then a willing creature
+  within 15 feet of it (the caster by default, the slab's own press). The GM
+  re-checks both distances (`barrierAllowed`) before it removes the thrall,
+  then gives PF2e's Spell Effect: Muscle Barrier at the spell's rank.
+- The GM sweeps thralls whose minute is over on `updateWorldTime` and
+  `updateCombat`.
+
+Beats (`THRALL_BEAT`): a raise climbs a pip out of the cut and lifts a
+one-line card with the minute and the thrall's facts; Muscle Barrier splits
+the pip and stamps the temporary Hit Points; an end drops the pip. The stage
+is state (`dedStages`) with a negative `--gph-tago` delay, so a redraw
+mid-beat carries on. No name or label in the tab, the drawer or the Medic's
+bar is cut with an ellipsis: they are laid out to fit at 900p.
+
+**One Shot, One Kill** (`core/pf2e-osok.mjs`). PF2e ships the deed as a
+toggle and arms nothing. A Stealth initiative roll turns it on: Combat
+Intro's own roll on the GM's client, and any other initiative roll's chat
+message on the one writing client (`kits/act.mjs` `writesFor`). A toggle
+already on is left alone. Combat Intro marks a sniper's Stealth chip.
+
+`node tools/pf2e-kits-check.mjs` runs `tools/pf2e-dedications-pins.mjs`:
+every verb answered, the GM alone writes, the thrall carries only the
+trait's fixed statistics, Strike and Escape rolled from the caster with MAP,
+Treat Condition never writes from the HUD, the deed armed once. To see it:
+`/.preview/pf2e-rail.html?ded=thralls&kit=ikons&thralls=0|1|2`, `&drawer=ded`,
+`&tstage=place|bthrall|btarget|raise|barrier&tseek=0..1` for a still,
+`&dtype=` the damage type; without `still=1` the
+raise is played on a stand-in board (T lets a round pass).

@@ -55,6 +55,7 @@ import { actionIcon } from "./action-icons.mjs";
 import { GM_MOVES, LOW_HEALTH_AT, SAVES, STRIKE_ROWS } from "./const.mjs";
 import { actionsLeft } from "./shape.mjs";
 import { FORMCELL, KITBAR, SEATKIT } from "./kits/view.mjs";
+import { DEDTABS } from "./kits/dedication-view.mjs";
 import { RUNG } from "../pf2e-scale/view.mjs";
 import { ffEffect, ffRange, pickedRow } from "./medic.mjs";
 
@@ -68,6 +69,7 @@ export const HANDLES = Object.freeze([
   "data-toggle", "data-stance", "data-action", "data-spell", "data-rank-step", "data-tab", "data-item",
   "data-skill-action", "data-stat", "data-find", "data-explore", "data-drawer", "data-row",
   "data-seat", "data-foe", "data-pa", "data-reload", "data-kit", "data-medic",
+  "data-ded",
 ]);
 
 const sign = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "+0");
@@ -861,11 +863,23 @@ export const MEDICDRAWER = (m, t) => `
     <div class="gph-mff-r" role="row" data-kind="${esc(r.kind)}"><span>${esc(ffRange(r, t))}</span><b>${esc(ffEffect(r, t))}</b><em>${pct(r.chance)}</em></div>`).join("")}
   </div>` : ""}
   <ul class="gph-mpats">${m.patients.map((p) => `
-    <li><button type="button" class="gph-mpat${p.target ? " is-target" : ""}" data-medic="bm:${esc(p.id)}" data-state="${esc(p.state)}"${p.state === "immune" ? ' aria-disabled="true"' : ""}>
-      ${p.img ? `<img src="${esc(p.img)}" alt="">` : '<i class="gph-mpat-img"></i>'}<b>${esc(p.self ? t("GLRAIL.medic.self", { name: p.name }) : p.name)}</b>${p.bonus ? `<i class="gph-mpat-plus" title="${esc(t("GLRAIL.medic.bonusTip", { value: p.bonus.value, from: p.bonus.labels.join(", ") }))}">+${esc(p.bonus.value)}</i>` : ""}${p.hour ? `<i class="gph-tag" title="${esc(t("GLRAIL.medic.hourTip"))}">${esc(t("GLRAIL.medic.hour"))}</i>` : ""}<em>${esc(patientState(p, t))}</em>${p.tw ? `<i class="gph-tag">${esc(t("GLRAIL.medic.twImmune"))}</i>` : ""}</button></li>`).join("")}</ul>
+    <li${m.treat && p.conds?.length ? ' class="has-tc"' : ""}><button type="button" class="gph-mpat${p.target ? " is-target" : ""}" data-medic="bm:${esc(p.id)}" data-state="${esc(p.state)}"${p.state === "immune" ? ' aria-disabled="true"' : ""}>
+      ${p.img ? `<img src="${esc(p.img)}" alt="">` : '<i class="gph-mpat-img"></i>'}<b>${esc(p.self ? t("GLRAIL.medic.self", { name: p.name }) : p.name)}</b>${p.bonus ? `<i class="gph-mpat-plus" title="${esc(t("GLRAIL.medic.bonusTip", { value: p.bonus.value, from: p.bonus.labels.join(", ") }))}">+${esc(p.bonus.value)}</i>` : ""}${p.hour ? `<i class="gph-tag" title="${esc(t("GLRAIL.medic.hourTip"))}">${esc(t("GLRAIL.medic.hour"))}</i>` : ""}<em>${esc(patientState(p, t))}</em>${p.tw ? `<i class="gph-tag">${esc(t("GLRAIL.medic.twImmune"))}</i>` : ""}</button>${TCCHIPS(m, p, t)}</li>`).join("")}</ul>
   <p class="gph-dnote gph-mfoot">${esc(m.bypass ? t(m.bypass.ready ? `GLRAIL.medic.bypass.${m.bypass.per}` : `GLRAIL.medic.bypassUsed.${m.bypass.per}`) : t("GLRAIL.medic.immunityRule"))}</p>
-  ${m.visit ? `<button type="button" class="gph-rb gph-mvisit" data-medic="visit"><b>${esc(t("GLRAIL.medic.visit"))}</b><span>${esc(t("GLRAIL.medic.visitNote"))}</span></button>` : ""}
+  ${m.visit ? `<div class="gph-mvisits"><button type="button" class="gph-rb gph-mvisit" data-medic="visit"><b>${esc(t("GLRAIL.medic.visit"))}</b><span>${esc(t("GLRAIL.medic.visitNote"))}</span><span class="gph-cost">${glyph(m.visit.cost, t)}</span></button>${VISIT2(m, t)}</div>` : ""}
 </div>`;
+
+/* Treat Condition: a patient's clumsy, enfeebled and
+   sickened as presses under their row (2 actions each), rolled as Medicine,
+   the counteract check; the GM compares it with the source and applies the
+   result from the roll's chat card (treat-condition.mjs). With Doctor's
+   Visitation armed (`m.visitArmed`, the host's) the same press is the
+   Visitation's 2-action form, Stride included. */
+const TCCHIPS = (m, p, t) => (m.treat && p.conds?.length ? `<div class="gph-mtc" role="group" aria-label="${esc(t("GLRAIL.medic.tc"))}">${p.conds.map((c) => `<button type="button" class="gph-mtcc${m.visitArmed ? " is-armed" : ""}" data-medic="tc:${esc(p.id)}:${esc(c.slug)}" data-cost="2"${m.treat.tools ? "" : ' aria-disabled="true"'} data-tooltip-class="gph-ktip" title="${esc(t("GLRAIL.medic.tcTip", { name: c.name, value: c.value ?? "", patient: p.name, mod: `${m.mod < 0 ? "−" : "+"}${Math.abs(m.mod)}`, tools: m.treat.tools ? "" : t("GLRAIL.medic.tcTools") }))}"><b>${esc(t("GLRAIL.medic.tcChip", { name: c.name, value: c.value ?? "" }))}</b><span class="gph-cost">${glyph(2, t)}</span></button>`).join("")}</div>` : "");
+
+/* Doctor's Visitation's 2-action form: a press that arms it; armed, the
+   strip says so and offers Administer First Aid beside the conditions. */
+const VISIT2 = (m, t) => (m.visit2 ? `<button type="button" class="gph-rb gph-mvisit is-two${m.visitArmed ? " on" : ""}" data-medic="visit2" aria-pressed="${!!m.visitArmed}" data-tooltip-class="gph-ktip" title="${esc(t("GLRAIL.medic.visit2Tip"))}"><b>${esc(t("GLRAIL.medic.visit2"))}</b><span>${esc(t("GLRAIL.medic.visit2Note"))}</span><span class="gph-cost">${glyph(2, t)}</span></button>${m.visitArmed ? `<p class="gph-mvarmed"><span>${esc(t("GLRAIL.medic.visit2Armed"))}</span><button type="button" class="gph-mtcc is-aid" data-medic="aid"><b>${esc(t("GLRAIL.medic.aid"))}</b><em>${esc(t("GLRAIL.medic.aidNote"))}</em></button></p>` : ""}` : "");
 
 /* ── the GM's creature panel ──────────────────────────────────────
    AC leads, as on the player's vitals. Then the Hit Points the GM marks,
@@ -1041,7 +1055,7 @@ export const RAIL = (o, t) => {
   ${o.stack?.length || o.users ? `<div class="gph-stack" role="group" aria-label="${esc(t("GLRAIL.party"))}">${(o.stack ?? []).map((s) => SEAT(s, t)).join("")}${USERS(o.users, t)}${o.role === "gm" && o.stack?.length ? `<button type="button" class="gph-pcb${o.calling ? " is-live" : ""}" data-drawer="party" title="${esc(t("GLRAIL.call.openTitle"))}">${o.calling ? ICON.call : ICON.party}<span>${esc(o.calling ? o.calling.name : t("GLRAIL.call.open"))}</span>${o.calling ? `<em>${esc(t("GLRAIL.call.tally", { n: o.calling.n, of: o.calling.of }))}</em>` : ""}</button>` : ""}</div>` : ""}
   <div class="gph-rail">
     ${PLINTH({ ...o.plinth, folded: o.folded }, t, { readonly: o.readonly })}
-    <div class="gph-body">${o.turnbar && o.role !== "gm" ? TURNBAR(o.turnbar, t) : ""}${o.kit && o.role !== "gm" && !o.slim ? KITBAR(o.kit, t) : ""}${o.medic && o.role !== "gm" && !o.slim && !o.readonly ? MEDICBAR(o.medic, t) : ""}${o.call && o.role !== "gm" ? CALLBAR(o.call, t) : ""}${o.role === "gm" && o.creature ? STATBAR(o.creature, t) : ""}${body}</div>
+    <div class="gph-body">${o.turnbar && o.role !== "gm" ? TURNBAR(o.turnbar, t) : ""}${o.kit && o.role !== "gm" && !o.slim ? KITBAR(o.kit, t) : ""}${o.deds?.length && o.role !== "gm" && !o.slim && !o.readonly ? DEDTABS(o.deds, t, o.dedStages ?? {}) : ""}${o.medic && o.role !== "gm" && !o.slim && !o.readonly ? MEDICBAR(o.medic, t) : ""}${o.call && o.role !== "gm" ? CALLBAR(o.call, t) : ""}${o.role === "gm" && o.creature ? STATBAR(o.creature, t) : ""}${body}</div>
   </div>
   ${o.overlay ?? ""}
   ${o.peek ?? ""}

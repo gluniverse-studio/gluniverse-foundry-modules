@@ -47,6 +47,7 @@ import { actorInCombat, freqLeft, useHeld } from "../../../core/pf2e-frequency.m
 import { seesTruth } from "../../pf2e-odds/view.mjs";
 import { cardModel } from "./card.mjs";
 import { costGlyph } from "../icons.mjs";
+import { armOneShot, stealthInitiative } from "../../../core/pf2e-osok.mjs";
 import * as D from "../drive.mjs";
 
 export const PANACHE_UUID = "Compendium.pf2e.feat-effects.Item.uBJsxCzNhje8m8jj";
@@ -1357,6 +1358,15 @@ export function watchKits({ stream = false, onDeedSpent = null, onSave = null } 
   Hooks.on("createChatMessage", (message) => {
     if (message.flags?.pf2e?.context?.type !== "saving-throw") return;
     try { onSave?.(message); } catch (e) { warn("PF2e HUD | stun save", e); }
+  });
+  /* One Shot, One Kill's trigger, "You roll Stealth for initiative": any
+     such roll (the sheet, the tracker, Combat Intro's posted card) turns the
+     toggle on, on the one writing client; a toggle already on is left alone
+     (core/pf2e-osok.mjs) */
+  Hooks.on("createChatMessage", (message) => {
+    const actor = message.actor;
+    if (!actor || actor.type !== "character" || !stealthInitiative(message.flags?.pf2e?.context) || !writesFor(actor)) return;
+    armOneShot(actor).catch((e) => warn("PF2e HUD | one shot, one kill", e));
   });
   /* One Shot, One Kill: the first hit's damage spends the deed. Once the
      dice have landed every client hears it (`onDeedSpent`: the hero beat,

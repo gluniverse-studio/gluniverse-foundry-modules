@@ -57,9 +57,9 @@ export function createRoot(doc = globalThis.document) {
 
 /* ── pieces ─────────────────────────────────────────────────────────────── */
 
-function chip(slug, label, value, pressed, disabled) {
-  return `<button type="button" class="glci-chip" data-stat="${esc(slug)}" aria-pressed="${pressed ? "true" : "false"}"${disabled ? " disabled" : ""}>`
-    + `<span class="glci-chip-l">${esc(label)}</span>${value == null ? "" : `<span class="glci-chip-v">${esc(signed(value))}</span>`}</button>`;
+function chip(slug, label, value, pressed, disabled, deed = null) {
+  return `<button type="button" class="glci-chip${deed ? " has-deed" : ""}" data-stat="${esc(slug)}" aria-pressed="${pressed ? "true" : "false"}"${disabled ? " disabled" : ""}${deed ? ` data-tooltip-text="${esc(deed)}"` : ""}>`
+    + `<span class="glci-chip-l">${esc(label)}</span>${value == null ? "" : `<span class="glci-chip-v">${esc(signed(value))}</span>`}${deed ? '<i class="glci-chip-deed" aria-hidden="true"></i>' : ""}</button>`;
 }
 
 function statLabel(slot, slug, t) {
@@ -74,9 +74,11 @@ function statPicker(slot, { t, gm, locked, values }) {
   const quick = QUICK_STATS.filter((s) => pool.includes(s));
   const rest = pool.filter((s) => !quick.includes(s));
   const valueOf = (slug) => (values ? slot.stats.find((x) => x.slug === slug)?.mod ?? null : null);
+  /* One Shot, One Kill: rolling Stealth for initiative arms it (core/pf2e-osok.mjs) */
+  const deedOf = (slug) => (values && slot.stats.find((x) => x.slug === slug)?.deed ? t("GLCI.card.osok") : null);
   const lock = `<span class="glci-lockmark" title="${esc(t("GLCI.card.locked"))}" aria-label="${esc(t("GLCI.card.locked"))}"></span>`;
-  return `<div class="glci-stats">${quick.map((s) => chip(s, statLabel(slot, s, t), valueOf(s), slot.statistic === s, disabled)).join("")}${lock}</div>`
-    + (rest.length ? `<details class="glci-more"><summary>${esc(t("GLCI.stat.more"))}</summary><div class="glci-more-list">${rest.map((s) => chip(s, statLabel(slot, s, t), valueOf(s), slot.statistic === s, disabled)).join("")}</div></details>` : "");
+  return `<div class="glci-stats">${quick.map((s) => chip(s, statLabel(slot, s, t), valueOf(s), slot.statistic === s, disabled, deedOf(s))).join("")}${lock}</div>`
+    + (rest.length ? `<details class="glci-more"><summary>${esc(t("GLCI.stat.more"))}</summary><div class="glci-more-list">${rest.map((s) => chip(s, statLabel(slot, s, t), valueOf(s), slot.statistic === s, disabled, deedOf(s))).join("")}</div></details>` : "");
 }
 
 /**

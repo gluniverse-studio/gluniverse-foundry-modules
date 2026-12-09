@@ -27,6 +27,13 @@
  *   target    the patient the bar's press treats: the user's target, party
  *             or not (an NPC is a patient only while targeted, listed after the party).
  *   visit     Doctor's Visitation (Stride, then Battle Medicine), when held.
+ *   visit2    its 2-action form (Stride, then Treat Condition or Administer
+ *             First Aid), when held.
+ *   treat     Treat Condition (2 actions), when held: `tools` whether the
+ *             healer holds or wears healer's tools (the feat's requirement).
+ *             Each party patient then carries `conds`, their clumsy,
+ *             enfeebled and sickened (a party member's conditions are on
+ *             their token for every player to see), each one press.
  */
 
 import * as M from "../../core/pf2e-medicine.mjs";
@@ -36,6 +43,21 @@ const list = (v) => (Array.isArray(v) ? v : v ? Array.from(v) : []);
 const num = (v, d = null) => (v === null || v === undefined || v === "" || !Number.isFinite(+v) ? d : +v);
 const itemsOf = (actor) => list(actor?.items?.contents ?? actor?.items);
 const featOf = (actor, slug) => itemsOf(actor).find((i) => (i?.type === "feat" || i?.type === "action") && M.featMatches(i.slug ?? i.system?.slug, slug)) ?? null;
+/** The conditions Treat Condition reduces (Player Core 2). */
+export const TREATABLE = Object.freeze(["clumsy", "enfeebled", "sickened"]);
+/** A creature's treatable conditions, with their values, in TREATABLE order. */
+export function treatableOf(actor) {
+  const cs = list(actor?.itemTypes?.condition ?? itemsOf(actor).filter((i) => i?.type === "condition"));
+  return TREATABLE.map((slug) => {
+    const c = cs.find((x) => (x.slug ?? x.system?.slug) === slug && x.active !== false);
+    const value = c ? num(c.value ?? c.system?.value?.value, 1) : null;
+    return c ? { slug, name: String(c.name ?? slug).replace(/\s+\d+$/, ""), value } : null;
+  }).filter(Boolean);
+}
+/** Does the healer hold healer's tools, or wear them (a hand free is the GM's call)? */
+export function hasHealerTools(actor) {
+  return itemsOf(actor).some((i) => /^healers-tool/.test(String(i?.slug ?? i?.system?.slug ?? "")) && ["held", "worn"].includes(i?.system?.equipped?.carryType ?? "worn"));
+}
 const costOf = (i) => (i?.system?.actionType?.value === "action" ? num(i.system?.actions?.value, 1) : i?.system?.actionType?.value === "reaction" ? "r" : i?.system?.actionType?.value === "free" ? "f" : null);
 
 /** The character's Medicine modifier, as PF2e prepared it. */
@@ -68,6 +90,7 @@ export function medicOf(actor, { party = [], target = null, flatfinder = false, 
   const rank = ff ? M.medicineRank(actor) || null : rs?.length ? (rs.find((r) => r.rank === pick)?.rank ?? M.pickRank(rs, mod)) : null;
   const seen = new Set();
   const people = [...list(party), actor].filter((p) => p && !seen.has(p.id) && seen.add(p.id));
+  const treat = featOf(actor, "treat-condition");
   /* how the viewer may see a patient (the host's patientFace: a hidden name stays hidden) */
   const shown = (p) => { const f = face?.(p); return { name: f?.name ?? p.name ?? "", img: f ? f.img ?? null : p.img ?? null }; };
   const patientOf = (p) => {
@@ -81,6 +104,7 @@ export function medicOf(actor, { party = [], target = null, flatfinder = false, 
       ...(M.twImmunity(p) ? { tw: true } : {}),
       ...(bonus ? { bonus } : {}),
       ...(M.bmDuration(p).unit === "hours" ? { hour: true } : {}),
+      ...(treat && (!p.type || p.type === "character") && treatableOf(p).length ? { conds: treatableOf(p) } : {}),
     };
   };
   const patients = people.map(patientOf);
@@ -94,7 +118,8 @@ export function medicOf(actor, { party = [], target = null, flatfinder = false, 
     rows: rs, pick: rank, ...(ff ? { ff } : {}),
     bypass: M.medicBypass(actor),
     patients, target: aimed,
-    ...(visit ? { visit: { id: visit.id, cost: costOf(visit) ?? 1 } } : {}),
+    ...(visit ? { visit: { id: visit.id, cost: costOf(visit) ?? 1 }, visit2: { id: visit.id, cost: 2 } } : {}),
+    ...(treat ? { treat: { id: treat.id, cost: costOf(treat) ?? 2, tools: hasHealerTools(actor) } } : {}),
   };
 }
 

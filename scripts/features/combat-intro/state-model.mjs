@@ -66,7 +66,7 @@ export function publicSlot(d) {
     statistic: str(d.statistic, 40) || "perception",
     locked: bool(d.locked),
     // Only a PC's numbers are public: an NPC's modifiers would give its total away.
-    stats: pc ? (d.stats ?? []).slice(0, 40).map((s) => ({ slug: str(s.slug, 40), label: str(s.label, 60), mod: num(s.mod) })) : [],
+    stats: pc ? (d.stats ?? []).slice(0, 40).map((s) => ({ slug: str(s.slug, 40), label: str(s.label, 60), mod: num(s.mod), ...(s.deed === true ? { deed: true } : {}) })) : [],
     mods: pc ? (d.mods ?? []).slice(0, 24).map((m) => ({ slug: str(m.slug, 60), label: str(m.label, 60), value: num(m.value), enabled: bool(m.enabled) })) : [],
     throw: null,
   };
@@ -117,7 +117,7 @@ function normalizeSlot(s) {
     appearanceUserId: id(s.appearanceUserId),
     statistic: str(s.statistic, 40) || "perception",
     locked: bool(s.locked),
-    stats: pc && Array.isArray(s.stats) ? s.stats.slice(0, 40).map((x) => ({ slug: str(x?.slug, 40), label: str(x?.label, 60), mod: num(x?.mod) })) : [],
+    stats: pc && Array.isArray(s.stats) ? s.stats.slice(0, 40).map((x) => ({ slug: str(x?.slug, 40), label: str(x?.label, 60), mod: num(x?.mod), ...(x?.deed === true ? { deed: true } : {}) })) : [],
     mods: pc && Array.isArray(s.mods) ? s.mods.slice(0, 24).map((m) => ({ slug: str(m?.slug, 60), label: str(m?.label, 60), value: num(m?.value), enabled: bool(m?.enabled) })) : [],
     throw: normalizeThrow(s.throw),
   };
