@@ -10,7 +10,7 @@
 export const PRESSES = Object.freeze({
   attrs: ["data-act", "data-hero", "data-pip", "data-check", "data-strike", "data-variant", "data-dmg", "data-crit", "data-toggle", "data-stance",
     "data-action", "data-spell", "data-rank-step", "data-tab", "data-item", "data-skill-action", "data-stat", "data-find", "data-explore", "data-drawer", "data-row",
-    "data-seat", "data-foe", "data-pa", "data-reload", "data-kit", "data-call", "data-pcheck", "data-call-who", "data-call-mode", "data-medic"],
+    "data-seat", "data-foe", "data-pa", "data-reload", "data-kit", "data-call", "data-pcheck", "data-call-who", "data-call-mode", "data-medic", "data-ded"],
   acts: ["fold", "close", "frame", "pin", "hp", "raise", "expand", "finder", "ranks", "peek-strike", "explore", "sheet", "call-end", "call-dismiss", "call-all", "players"],
-  drawers: ["rest", "macros", "sheet", "effects", "inventory", "strikes", "foes", "ranks", "explore", "statblock", "party", "kit", "medic"],
+  drawers: ["rest", "macros", "sheet", "effects", "inventory", "strikes", "foes", "ranks", "explore", "statblock", "party", "kit", "medic", "ded"],
 });

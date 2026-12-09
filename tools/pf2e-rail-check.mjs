@@ -562,6 +562,23 @@ section("whose rail it is", () => {
   ok(subjectOf({ isGM: true, controlled: [{ actor: npc }] }).role === "gm" && subjectOf({ isGM: true, controlled: [{ actor: hz }] }).actor === hz, "a GM's NPC or hazard is the GM rail");
   ok(subjectOf({ isGM: true, controlled: [{ actor: pc }] }).role === "player", "a GM controlling a character gets its player rail");
   ok(subjectOf({ isGM: true, controlled: [] }).actor === null, "a GM with nothing: the panel with no creature");
+  {
+    /* Command a Thrall controls the thrall's token; the rail stays the caster's */
+    const reaper = { id: "r", type: "character" }, reaperTok = { id: "rt" }, thrall = { id: "th", type: "npc" };
+    const thrallTk = { id: "tt", actor: thrall, document: { id: "tt" } };
+    const heldBy = (tk) => (tk.actor === thrall ? { actor: reaper, token: reaperTok } : null);
+    const asPlayer = subjectOf({ isGM: false, controlled: [thrallTk], heldBy });
+    ok(asPlayer?.actor === reaper && asPlayer.token === reaperTok && asPlayer.role === "player", "a player controlling their thrall keeps the caster's rail, on the caster's token");
+    const asGM = subjectOf({ isGM: true, controlled: [thrallTk], heldBy });
+    ok(asGM.actor === reaper && asGM.role === "player", "a GM controlling a thrall gets its caster's player rail");
+    const noTok = subjectOf({ isGM: false, controlled: [thrallTk], heldBy: () => ({ actor: reaper, token: null }) });
+    ok(noTok.actor === reaper && noTok.token === null, "a caster with no token on the scene: the caster, with no token (never the thrall's)");
+    ok(subjectOf({ isGM: false, controlled: [thrallTk] }).actor === thrall, "an NPC that is no one's thrall is still the subject");
+    const hs = strip(src["host.mjs"]);
+    ok(/heldBy: \(tk\) => this\.thrallCaster\(tk\)/.test(hs), "the host hands subjectOf the thrall's caster");
+    const tc = hs.slice(hs.indexOf("thrallCaster(tk) {"), hs.indexOf("pinnedNow() {"));
+    ok(/THRALL_FLAG/.test(tc) && /\.owner/.test(tc) && /getActiveTokens/.test(tc), "thrallCaster reads the thrall flag's owner and the caster's token on this scene");
+  }
   const combat = { started: true, scene: { id: "s" }, combatant: { tokenId: "t1" }, combatants: [{ tokenId: "t1", actorId: "n" }] };
   ok(combatOf([combat], npc, { id: "t1" }, "s") === combat && combatOf([{ ...combat, started: false }], npc, { id: "t1" }, "s") === null, "an encounter only once the combat has started");
   ok(combatOf([combat], npc, { id: "t1" }, "other") === null, "and only on this scene");

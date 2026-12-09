@@ -31,6 +31,7 @@ import { getDisposition } from "../initiative/util.mjs";
 import { isExtraTurn } from "../pf2e-variant-rules/boss/initiative.mjs";
 import { bossBadge } from "../pf2e-variant-rules/boss/profile.mjs";
 import { frameImages } from "../../core/face-frame.mjs";
+import { armOneShot } from "../../core/pf2e-osok.mjs";
 import {
   FEATURE_ID, FLAG, SETTINGS, SOUND_PREFIX, SKIN_SETTING, SKINS, DEFAULT_SKIN, DSN_ID, DSN_MIN_MAJOR,
   MSG, CUES, CUE_LEAD_MS, PRIVATE_KEY, HANDOFF_HOOK, ARRIVED_HOOK,
@@ -693,6 +694,8 @@ const conductor = {
       let out;
       try {
         out = await rollInitiative(actor, slot.statistic, { toggles: this.private.toggles[slotId] ?? {} });
+        /* One Shot, One Kill's trigger is this roll: its toggle goes on, on the GM's client (core/pf2e-osok.mjs) */
+        if (out?.statistic === "stealth") armOneShot(actor).catch((e) => err("combat-intro: one shot, one kill", e));
       } catch (e) {
         err("combat-intro: roll failed", e);
         ui.notifications?.error(F("GLCI.warn.rollFailed", { name: slot.name }));

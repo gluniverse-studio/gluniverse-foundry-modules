@@ -985,19 +985,65 @@ export function KIT_REAPER(art = () => null, { lag = 0, fail = false, spark = "b
   });
 }
 
+/* A stand-in necromancer exemplar for the thralls' dedication tab
+   (kits/thralls.mjs): Necromancer Dedication, Create Thrall and Muscle
+   Barrier in a focus entry, 2 Focus Points, level 8, and a small world of
+   thrall tokens the "GM" makes and takes after `lag` ms. Numbers here are a
+   stand-in caster's (spell DC 24, attack +14), never a thrall's: the reader
+   derives those. `n` thralls stand at the start, `now` is world time (s). */
+export function KIT_NECRO(art = () => null, { lag = 0, n = 0, focus = 2, changed = () => {} } = {}) {
+  const wait = () => (lag > 0 ? new Promise((r) => setTimeout(r, lag)) : Promise.resolve());
+  const feat = { id: "nd", type: "feat", slug: "necromancer-dedication", name: "Necromancer Dedication", system: { slug: "necromancer-dedication" } };
+  const spell = (id, slug, name, time) => ({ id, type: "spell", slug, name, system: { slug, location: { value: "focus" }, time: { value: time } } });
+  const create = spell("ct", "create-thrall", "Create Thrall", "1"), barrier = spell("mb", "muscle-barrier", "Muscle Barrier", "2");
+  const world = { now: 600, tokens: [], seq: 0, log: [], rolls: [] };
+  const entry = {
+    id: "focus", type: "spellcastingEntry", tradition: "occult",
+    statistic: { dc: { value: 24 }, check: { mod: 14, async roll(o = {}) { world.log.push(`spell attack: ${o.label} ${o.modifiers?.length ? "with MAP" : ""}`.trim()); world.rolls.push(o); } } },
+    async cast(s, o = {}) { world.log.push(`entry.cast(${s.name}, rank ${o.rank ?? "?"})`); if (s === barrier) { actor.system.resources.focus.value = Math.max(0, actor.system.resources.focus.value - 1); changed(); } },
+  };
+  const token = { id: "reaper-token", name: "Reaper", parent: { id: "scene" }, x: 700, y: 300, object: { center: { x: 725, y: 325 } } };
+  const actor = {
+    type: "character", id: "necro", uuid: "Actor.necro", name: "Reaper", level: 8, flags: {},
+    items: { contents: [feat, create, barrier, entry], get: (id) => [feat, create, barrier, entry].find((x) => x.id === id) ?? null },
+    spellcasting: [entry],
+    system: { resources: { focus: { value: focus, max: 2 } } },
+    getActiveTokens: () => [token],
+  };
+  const raiseAt = (x, y, via, size = "med") => { world.seq += 1; world.tokens.push({ id: `th${world.seq}`, name: "Thrall (Reaper)", x, y, flag: { owner: actor.uuid, at: world.now, until: world.now + 60, via, size } }); };
+  for (let i = 0; i < n; i++) { raiseAt(775 + i * 50, 275, i ? "spell" : "ded", i ? "sm" : "med"); world.tokens[i].flag.at -= 12 * (i + 1); world.tokens[i].flag.until -= 12 * (i + 1); }
+  return {
+    actor, token, world, entry,
+    /** The GM's answer to a raise, after `lag`. */
+    async raise(p) { await wait(); raiseAt(p.x - 25, p.y - 25, p.via, p.size); changed(); },
+    /** The GM's answer to Muscle Barrier: the thrall is gone. */
+    async spend(p) { await wait(); world.tokens = world.tokens.filter((x) => x.id !== p.token); changed(); },
+    /** World time moves on (a round is 6 s); a thrall whose minute is over is swept. */
+    tick(s = 6) { world.now += s; world.tokens = world.tokens.filter((x) => x.flag.until > world.now); changed(); },
+  };
+}
+
 /* The Medic (medic.mjs), built by the shipped reader from stand-in actors:
    Valeros, an expert medic with Medic Dedication, and the party, one of them
    immune to his Battle Medicine. `state` is the target: ready (Ezren),
    immune (Kyra), bypass (Kyra, with Medic Dedication's daily use left), none,
-   ff (Ezren, with Flatfinder deciding the healing: its competence table). */
+   ff (Ezren, with Flatfinder deciding the healing: its competence table).
+   treat, visit and notools add Treat Condition: Valeros holds the
+   feat, and Kyra is sickened 2, Ezren enfeebled 1 and Merisiel clumsy 1;
+   visit is the 2-action Doctor's Visitation armed (the host's state, set
+   here), notools the same without healer's tools. */
 export const MEDIC_MODEL = (art, state = "ready") => {
-  const feat = (id, slug, o = {}) => ({ id, type: "feat", slug, name: slug, system: { slug, actionType: { value: o.action ? "action" : "passive" }, actions: { value: o.action ? 1 : null } } });
+  const tc = ["treat", "visit", "notools"].includes(state);
+  const feat = (id, slug, o = {}) => ({ id, type: "feat", slug, name: slug, system: { slug, actionType: { value: o.action ? "action" : "passive" }, actions: { value: o.action ? o.action : null } } });
+  const cond = (slug, name, value) => ({ id: `c-${slug}`, type: "condition", slug, name: `${name} ${value}`, value, system: { slug, value: { value } } });
   const immune = (healer) => ({ id: "imm", type: "effect", slug: "effect-battle-medicine-immunity", flags: { "gluniverse-foundry-modules": { "med.immunity": { healer } } }, system: {} });
-  const pc = (id, name, img, effects = [], items = []) => ({ id, name, img, type: "character", items: [...items, ...effects], itemTypes: { effect: effects } });
-  const healer = { ...pc("valeros", "Valeros", art("iconics/Valeros.webp"), [], [feat("bm", "battle-medicine", { action: true }), ...(state === "immune" ? [] : [feat("md", "medic-dedication")]), feat("dv", "doctors-visitation", { action: true })]), level: 5, skills: { medicine: { rank: 2, mod: 12 } } };
-  const party = [pc("kyra", "Kyra", art("iconics/Kyra.webp"), [immune("valeros")]), { ...pc("ezren", "Ezren", art("iconics/Ezren.webp"), [], [feat("rh", "robust-health")]), synthetics: { modifiers: { "healing-received": [() => ({ label: "Robust Health", type: "circumstance", modifier: 5 })] } } }, pc("merisiel", "Merisiel", art("iconics/Merisiel.webp"), [{ id: "tw", type: "effect", slug: "effect-treat-wounds-immunity", system: {} }])];
-  const target = { ready: party[1], immune: party[0], bypass: party[0], ff: party[1], none: null }[state] ?? null;
-  return medicOf(healer, { party, target, flatfinder: state === "ff", suite: "gluniverse-foundry-modules" });
+  const pc = (id, name, img, effects = [], items = [], conds = []) => ({ id, name, img, type: "character", items: [...items, ...effects, ...conds], itemTypes: { effect: effects, condition: conds } });
+  const tools = { id: "ht", type: "equipment", slug: "healers-toolkit-expanded", system: { slug: "healers-toolkit-expanded", equipped: { carryType: "worn" } } };
+  const healer = { ...pc("valeros", "Valeros", art("iconics/Valeros.webp"), [], [feat("bm", "battle-medicine", { action: 1 }), ...(state === "immune" ? [] : [feat("md", "medic-dedication")]), feat("dv", "doctors-visitation", { action: 1 }), ...(tc ? [feat("tc", "treat-condition", { action: 2 })] : []), ...(tc && state !== "notools" ? [tools] : [])]), level: 5, skills: { medicine: { rank: 2, mod: 12 } } };
+  const party = [pc("kyra", "Kyra", art("iconics/Kyra.webp"), [immune("valeros")], [], tc ? [cond("sickened", "Sickened", 2)] : []), { ...pc("ezren", "Ezren", art("iconics/Ezren.webp"), [], [feat("rh", "robust-health")], tc ? [cond("enfeebled", "Enfeebled", 1)] : []), synthetics: { modifiers: { "healing-received": [() => ({ label: "Robust Health", type: "circumstance", modifier: 5 })] } } }, pc("merisiel", "Merisiel", art("iconics/Merisiel.webp"), [{ id: "tw", type: "effect", slug: "effect-treat-wounds-immunity", system: {} }], [], tc ? [cond("clumsy", "Clumsy", 1)] : [])];
+  const target = { ready: party[1], immune: party[0], bypass: party[0], ff: party[1], none: null, treat: party[1], visit: party[1], notools: party[1] }[state] ?? null;
+  const m = medicOf(healer, { party, target, flatfinder: state === "ff", suite: "gluniverse-foundry-modules" });
+  return state === "visit" && m ? { ...m, visitArmed: true } : m;
 };
 
 /* ── a thaumaturge who can be played (the thaumaturge's kit) ────

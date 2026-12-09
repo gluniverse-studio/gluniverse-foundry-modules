@@ -132,7 +132,8 @@
       "total": "Initiative",
       "natural": "d20 · {n}",
       "sealed": "Sealed",
-      "locked": "Statistic locked by the GM"
+      "locked": "Statistic locked by the GM",
+      "osok": "One Shot, One Kill\nRolling Stealth for initiative arms it: the first Strike that hits adds the deed's damage."
     },
     "sort": {
       "title": "Initiative order"

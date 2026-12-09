@@ -43,8 +43,9 @@
 @property --gph-kn { syntax: "<integer>"; inherits: false; initial-value: 0; }
 
 /* The skin's aliases hold on the rail and on the one window it opens outside
-   it (the Treat Wounds window, .gph-trw); the rail's layout below is its own. */
-.gph, .gph-trw {
+   it (the Treat Wounds window, .gph-trw) and the GM's Treat Condition strip
+   on a chat card (.gph-tcgm); the rail's layout below is its own. */
+.gph, .gph-trw, .gph-tcgm {
   /* Ink and Signal, aliased (ADR 0012). Sizes, cuts and states are read
      straight from core below. */
   --gph-ink-0: var(--gl-is-ink-0);
@@ -3677,6 +3678,173 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
    another client) */
 .gph-kit.is-stoke .is-flame .gph-ic { animation: gph-kcatch var(--gl-d-move) var(--gl-ease) both; }
 
+/* ══ DEDICATION TABS ═══════════════════════════════════════════════
+   An archetype's own mechanic (kits/dedication.mjs, kits/dedication-view.mjs
+   DEDTABS), beside the class kit and never in it: a 26px tab stacked on the
+   kit's gauge at the vitals' left edge (on the vitals' top edge where there
+   is no kit), in the dedication's tone. Built from the rail's parts; nothing
+   moves at rest. The first is Reaper's thralls (void, RULES 4). */
+.gph-deds { position: absolute; left: 0; bottom: calc(100% + 36px); z-index: 6; display: flex; gap: 3px; max-width: var(--gph-vw); }
+.gph-body:not(:has(> .gph-kit)) > .gph-deds { bottom: calc(100% + 3px); }
+.gph[data-folded] .gph-deds, .gph[data-down] .gph-deds { display: none; }
+.gph-ded {
+  --gph-kt-soft: color-mix(in srgb, var(--gph-kt) 22%, transparent);
+  --gph-kt-line: color-mix(in srgb, var(--gph-kt) 55%, transparent);
+  position: relative; display: flex; align-items: center; gap: 3px; height: 26px; padding: 0 3px;
+  background: var(--gph-ink-1); box-shadow: inset 0 2px 0 var(--gph-kt-line), inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs);
+}
+/* the card a beat lifts stands over the tab, so the tab stops clipping */
+.gph-ded:is([data-stage="raise"], [data-stage="barrier"]) { clip-path: none; }
+.gph-dp { position: relative; flex: none; display: flex; align-items: center; gap: 5px; height: 20px; min-height: 20px; max-height: 20px; padding: 0 6px;
+  font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gph-dim); white-space: nowrap;
+  background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs);
+  transition: background var(--gl-d-quick) var(--gl-ease), color var(--gl-d-quick) var(--gl-ease), scale var(--gl-d-tap) var(--gl-ease); }
+.gph-dp:hover { background: var(--gph-ink-5); color: var(--gph-text); }
+.gph-dp:active { scale: var(--gl-is-press); }
+.gph-dp .gph-ic { width: 13px; height: 13px; flex: none; }
+.gph-dp.is-open .gph-ic:first-child { color: var(--gph-kt); }
+.gph-dp b { font-weight: 800; }
+.gph-dp.is-raise { padding: 0 5px; color: var(--gph-text); box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+.gph-dp.is-raise .gph-kc .gph-act { height: 9px; width: auto; }
+.gph-dp[aria-disabled="true"] { opacity: var(--gl-is-disabled); }
+/* asking for a click on the board (a square; Muscle Barrier's thrall, then
+   its creature): the tab's press is the tone's slab and says so in full, so
+   the tab may run past the vitals while it asks */
+.gph-deds:has(.gph-ded:is([data-stage="place"], [data-stage="bthrall"], [data-stage="btarget"])) { max-width: none; }
+.gph-ded:is([data-stage="place"], [data-stage="bthrall"], [data-stage="btarget"]) .gph-dp.is-open { color: var(--gph-on-slab); background: var(--gph-kt); box-shadow: none; }
+.gph-ded:is([data-stage="place"], [data-stage="bthrall"], [data-stage="btarget"]) .gph-dp.is-open .gph-ic { color: var(--gph-on-slab); }
+.gph-dhint { font-style: normal; font-weight: 650; letter-spacing: 0.04em; opacity: 0.78; }
+.gph-dhint::before { content: "·"; margin-right: 5px; }
+.gph-dp.is-self { color: var(--gph-text); box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+.gph-dp.is-self .gph-ic { color: var(--gph-kt); }
+.gph-dx { display: grid; margin-left: 2px; }
+
+/* the pips: one thrall each, a slab on the 115° cut, its minute draining in
+   it from the top; hollow where no thrall stands. They stand in a window
+   with a floor, so a rising pip climbs out of the floor line. */
+.gph-tpips { display: flex; align-items: flex-end; gap: 3px; height: 14px; padding: 0 2px; clip-path: inset(-8px -2px 0 -2px); }
+.gph-tpip { position: relative; flex: none; width: 6px; height: 14px; transform: skewX(-25deg); background: var(--gph-ink-0); box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+.gph-tpip > i { position: absolute; inset: 0; background: var(--gph-kt); transform-origin: 50% 100%; transform: scaleY(var(--gph-tfrac, 1)); }
+.gph-tpip.is-hollow { box-shadow: inset 0 0 0 1px var(--gph-line-2); }
+.gph-tpip.is-sel { box-shadow: inset 0 0 0 1px var(--gph-paper); }
+.gph-tmin { flex: none; display: flex; align-items: baseline; gap: 2px; padding: 0 4px; color: var(--gph-dim); }
+.gph-tmin b { font-family: var(--gph-num); font-size: var(--gl-is-t-body); font-weight: 600; color: var(--gph-text); font-variant-numeric: tabular-nums; }
+.gph-tmin em { font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+
+/* ── the raise (kits/thralls.mjs THRALL_BEAT.raise, --gl-d-splash) ──
+   The new pip climbs out of the floor on the cut and seats with one hard
+   step past its place; the tab lifts its card off its own top edge (the
+   tab's width, the rail's type), the card's edge light runs the cut, and the
+   card folds back down into the tab. Every step a fraction of one length,
+   entered by a negative delay so a redraw carries it on. */
+.gph-tpip.is-rising { animation: gph-tprise var(--gl-d-splash) var(--gl-ease) var(--gph-tago, 0ms) both; }
+.gph-tpip.is-rising > i { animation: gph-tpfill var(--gl-d-splash) var(--gl-ease) var(--gph-tago, 0ms) both; }
+@keyframes gph-tprise { 0% { translate: 0 16px; } 32% { translate: 0 -2px; } 40%, 100% { translate: 0 0; } }
+@keyframes gph-tpfill { 0%, 28% { transform: scaleY(0); filter: brightness(1.8); } 42% { transform: scaleY(1); filter: brightness(1.8); } 70%, 100% { transform: scaleY(1); filter: none; } }
+/* one line, 20px: the party's seats stand 24px over the tab, and the card
+   never covers them (it runs right instead, over the open map) */
+.gph-tcard { position: absolute; left: 0; bottom: calc(100% + 2px); z-index: 2; min-width: 100%; height: 20px; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 7px; pointer-events: none; white-space: nowrap;
+  background: var(--gph-ink-0); box-shadow: inset 0 2px 0 var(--gph-kt), inset 0 0 0 1px var(--gph-kt-line); clip-path: var(--gph-clip-xs);
+  transform-origin: 0 100%; animation: gph-tcfold var(--gl-d-splash) var(--gl-ease-sharp) var(--gph-tago, 0ms) both; }
+.gph-tc-head { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.gph-tc-head .gph-ic { width: 14px; height: 14px; color: var(--gph-kt); flex: none; }
+.gph-tc-head b { font-size: var(--gl-is-t-body); font-weight: 750; color: var(--gph-text); }
+.gph-tc-head em { padding-left: 4px; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gph-kt); }
+.gph-tc-rows { display: flex; align-items: baseline; gap: 10px; font-size: var(--gl-is-t-meta); color: var(--gph-dim); white-space: nowrap; }
+.gph-tc-edge { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--gph-paper); transform-origin: 0 50%; animation: gph-tcedge var(--gl-d-splash) var(--gl-ease) var(--gph-tago, 0ms) both; }
+.gph-tc-sheen { position: absolute; inset: 0; pointer-events: none; opacity: 0; mix-blend-mode: screen;
+  background: linear-gradient(115deg, transparent 38%, var(--gph-kt-soft) 47%, var(--gph-kt-line) 50%, var(--gph-kt-soft) 53%, transparent 62%) -120% 0 / 240% 100% no-repeat;
+  animation: gph-tcsheen var(--gl-d-splash) var(--gl-ease) var(--gph-tago, 0ms) both; }
+/* the card: wiped up out of the tab on the cut (to open), held, folded back
+   down into the tab on its hinge (from fold) */
+@keyframes gph-tcfold {
+  0% { clip-path: polygon(0 100%, 0 100%, 0 100%, 0 100%); }
+  18% { clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%); transform: none; opacity: 1; }
+  70% { clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%); transform: none; opacity: 1; }
+  100% { clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%); transform: scaleY(0.2) translateY(26px); opacity: 0; }
+}
+@keyframes gph-tcedge { 0%, 14% { transform: scaleX(0); opacity: 1; } 34% { transform: scaleX(1); opacity: 1; } 60%, 100% { transform: scaleX(1); opacity: 0; } }
+@keyframes gph-tcsheen { 0%, 20% { opacity: 0; background-position: -120% 0; } 30% { opacity: 1; } 60%, 100% { opacity: 0; background-position: 120% 0; } }
+.gph-tcard .gph-tc-rows { animation: gph-tcrows var(--gl-d-splash) var(--gl-ease) var(--gph-tago, 0ms) both; }
+@keyframes gph-tcrows { 0%, 26% { opacity: 0; translate: -6px 0; } 42%, 100% { opacity: 1; translate: 0 0; } }
+
+/* ── Muscle Barrier (THRALL_BEAT.barrier, --gl-d-splash) ── the chosen pip
+   parts on the cut, its halves are drawn up off the tab into the card,
+   which stamps the temporary Hit Points and folds. */
+.gph-tpip.is-gone { pointer-events: none; }
+.gph-tpip.is-gone.is-spend { animation: gph-tpsplit var(--gl-d-splash) var(--gl-ease-sharp) var(--gph-tago, 0ms) both; }
+.gph-tpip.is-gone.is-spend > i { animation: gph-tpdrain var(--gl-d-splash) var(--gl-ease) var(--gph-tago, 0ms) both; }
+@keyframes gph-tpsplit { 0% { clip-path: inset(0); translate: 0 0; } 22% { clip-path: inset(0 0 48% 0); translate: 0 -2px; } 45% { clip-path: inset(0 0 100% 0); translate: 0 -12px; opacity: 1; } 100% { clip-path: inset(0 0 100% 0); opacity: 0; } }
+@keyframes gph-tpdrain { 0% { filter: brightness(1); } 22% { filter: brightness(2); } 100% { filter: brightness(2); } }
+.gph-tc-temp { display: inline-flex; align-items: baseline; gap: 4px; }
+.gph-tc-temp b { font-family: var(--gph-num); font-size: var(--gl-is-t-body); font-weight: 700; color: var(--gph-kt); }
+.gph-tcard.is-barrier .gph-tc-temp { animation: gph-tcstamp var(--gl-d-splash) var(--gl-snap) var(--gph-tago, 0ms) both; }
+@keyframes gph-tcstamp { 0%, 50% { opacity: 0; scale: 1.25; } 62%, 100% { opacity: 1; scale: 1; } }
+
+/* the short forms, for a change from anywhere else (kits/dedication-act.mjs
+   shortBeat): a pip seats, a pip is used up, a minute ends */
+.gph-ded.is-seat .gph-tpips { animation: gph-tpseat var(--gl-d-move) var(--gl-ease) both; }
+@keyframes gph-tpseat { 0% { filter: brightness(1.8); translate: 0 2px; } 100% { filter: none; translate: 0 0; } }
+.gph-ded:is(.is-spend, .is-end) .gph-tpips { animation: gph-tpend var(--gl-d-brisk) var(--gl-ease) both; }
+@keyframes gph-tpend { 0% { opacity: 0.4; } 100% { opacity: 1; } }
+
+/* ── the thralls' drawer (DEDPANEL), standing on the tab it opened from */
+.gph-drawer:has(.gph-kpanel.is-thralls) { right: auto; left: calc(var(--gph-pw) + 6px); bottom: calc(var(--gph-h) + 66px); width: 448px; max-width: none; transform-origin: 0 100%; }
+.gph-body:not(:has(> .gph-kit)) ~ .gph-drawer:has(.gph-kpanel.is-thralls) { bottom: calc(var(--gph-h) + 36px); }
+.gph-kpanel.is-thralls { gap: 8px; min-width: 0; }
+.gph-kpanel.is-thralls > * { min-width: 0; }
+.gph-kpanel.is-thralls .gph-klead { font-size: var(--gl-is-t-meta); }
+.gph-tstats { color: var(--gph-text); font-family: var(--gph-num); white-space: nowrap; }
+.gph-trows { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.gph-trows > li { animation: gph-kdeal var(--gl-d-brisk) var(--gl-ease) calc(var(--gl-stagger) * var(--i, 0)) backwards; }
+.gph-trow { width: 100%; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px 0 10px; text-align: start;
+  background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs); color: var(--gph-dim);
+  transition: background var(--gl-d-quick) var(--gl-ease), color var(--gl-d-quick) var(--gl-ease); }
+.gph-trow:hover { background: var(--gph-ink-5); color: var(--gph-text); }
+.gph-trow b { font-size: var(--gl-is-t-body); font-weight: 650; color: var(--gph-text); }
+.gph-trow em { font-style: normal; font-size: var(--gl-is-t-meta); color: var(--gph-faint); }
+.gph-trow-n { margin-left: auto; display: flex; align-items: baseline; gap: 2px; }
+.gph-trow-n b { font-family: var(--gph-num); font-weight: 600; }
+.gph-trow-n i { font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gph-faint); }
+.gph-trow.is-sel { background: var(--gph-ink-0); box-shadow: inset 2px 0 0 var(--gph-kt), inset 0 0 0 1px var(--gph-kt-line); }
+.gph-dacts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+.gph-dact { position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 7px; align-items: center; min-height: 38px; padding: 5px 26px 5px 8px; text-align: start;
+  background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs); color: var(--gph-text);
+  transition: background var(--gl-d-quick) var(--gl-ease), scale var(--gl-d-tap) var(--gl-ease); }
+.gph-dact:hover { background: var(--gph-ink-5); }
+.gph-dact:active { scale: var(--gl-is-press); }
+.gph-dact[aria-disabled="true"] { opacity: var(--gl-is-disabled); }
+.gph-dact-i { grid-row: 1 / 3; display: grid; color: var(--gph-kt); }
+.gph-dact-i .gph-ic { width: 15px; height: 15px; }
+.gph-dact b { font-size: var(--gl-is-t-body); font-weight: 700; }
+.gph-dact em { font-style: normal; font-size: var(--gl-is-t-meta); color: var(--gph-dim); }
+.gph-dact .gph-kc { position: absolute; right: 7px; top: 50%; translate: 0 -50%; }
+.gph-dact .gph-kc .gph-act { height: 10px; width: auto; }
+.gph-dact.is-spent em { color: var(--gph-kt); }
+/* Command a Thrall: its seven verbs as one block of presses (Strike and
+   Escape carry the caster's attack at this turn's MAP step), then the
+   Strike's damage, the type a segmented pick. Every word in full. */
+.gph-tcmd { display: grid; gap: 4px; padding-top: 6px; box-shadow: inset 0 1px 0 var(--gph-line); }
+.gph-tcmd > header { display: flex; align-items: center; gap: 6px; height: 18px; }
+.gph-tcmd > header .gph-ic { width: 13px; height: 13px; color: var(--gph-kt); }
+.gph-tcmd > header b { font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gph-text); }
+.gph-tcmd > header .gph-kc .gph-act { height: 9px; width: auto; }
+.gph-tcmd > header em { margin-left: auto; font-style: normal; font-size: var(--gl-is-t-meta); color: var(--gph-dim); font-family: var(--gph-num); }
+.gph-tverbs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
+.gph-tverb, .gph-ttype, .gph-tdroll { display: flex; align-items: center; justify-content: center; gap: 5px; height: 26px; min-height: 26px; max-height: 26px; padding: 0 6px; white-space: nowrap;
+  font-size: var(--gl-is-t-meta); color: var(--gph-text); background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs);
+  transition: background var(--gl-d-quick) var(--gl-ease), scale var(--gl-d-tap) var(--gl-ease); }
+.gph-tverb:hover, .gph-ttype:hover, .gph-tdroll:hover { background: var(--gph-ink-5); }
+.gph-tverb:active, .gph-ttype:active, .gph-tdroll:active { scale: var(--gl-is-press); }
+.gph-tverb b, .gph-tdroll b { font-weight: 700; }
+.gph-tverb em, .gph-tdroll em { font-style: normal; font-family: var(--gph-num); color: var(--gph-kt); }
+.gph-tverb.is-roll { box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+.gph-tverb[aria-disabled="true"] { opacity: var(--gl-is-disabled); }
+.gph-tdmg { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px; }
+.gph-ttypes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; box-shadow: inset 0 0 0 1px var(--gph-line); }
+.gph-ttype { box-shadow: none; clip-path: none; color: var(--gph-dim); padding: 0 4px; }
+.gph-ttype[aria-pressed="true"] { color: var(--gph-on-slab); background: var(--gph-kt); }
+
 /* ══ THE MEDIC ═════════════════════════════════════════════════════
    Battle Medicine, its own thing (view.mjs MEDICBAR, medic.mjs), for any
    character with the feat: a tab stacked on the turn bar over the strikes
@@ -3687,13 +3855,13 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-medic {
   --gph-kt-line: color-mix(in srgb, var(--gph-kt) 55%, transparent);
   position: absolute; left: calc(var(--gph-vw) + 6px); bottom: calc(100% + 3px); z-index: 6;
-  display: flex; align-items: center; gap: 3px; height: 30px; padding: 0 3px; max-width: calc(var(--gph-sw) + 112px);
+  display: flex; align-items: center; gap: 3px; height: 30px; padding: 0 3px;
   background: var(--gph-ink-1); box-shadow: inset 0 2px 0 var(--gph-kt-line), inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs);
 }
 .gph:has(.gph-turnbar) .gph-medic { bottom: calc(100% + 32px); }
 .gph[data-folded] .gph-medic, .gph[data-down] .gph-medic { display: none; }
 /* the tabs close to icons: the tab runs no further than they do, short of the skill sheet */
-@container gph (max-width: 1260px) { .gph-medic { max-width: calc(var(--gph-sw) + 40px); } .gph-mr > em { display: none; } }
+@container gph (max-width: 1260px) { .gph-mr > em { display: none; } }
 .gph-medic > button { position: relative; flex: none; display: flex; align-items: center; gap: 6px; height: 24px; min-height: 24px; max-height: 24px; padding: 0 8px;
   font-size: var(--gl-is-t-meta); white-space: nowrap; color: var(--gph-dim);
   background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs);
@@ -3703,12 +3871,13 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-medic > button[aria-disabled="true"] { opacity: var(--gl-is-disabled); }
 .gph-medic .gph-ic { width: 14px; height: 14px; }
 /* the press: lit in the tone while it has a patient to treat */
-.gph-medic > .gph-mb { flex: 0 1 auto; min-width: 0; color: var(--gph-text); }
+.gph-medic > .gph-mb { flex: none; color: var(--gph-text); }
 /* only the patient's name gives way: the name of the press, its glyph and its cost never do */
 .gph-mb > :not(.gph-mb-who) { flex: none; }
 .gph-mb > b { font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
 .gph-mb > .gph-ic { color: var(--gph-kt); }
-.gph-mb-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 650; color: var(--gph-kt); }
+/* the patient's name in full, never cut (the owner's full-names rule) */
+.gph-mb-who { flex: none; white-space: nowrap; font-weight: 650; color: var(--gph-kt); }
 .gph-mb-who[data-state="none"] { color: var(--gph-faint); font-weight: 500; }
 .gph-mb-who[data-state="immune"] { color: var(--gph-faint); }
 .gph-mb-who[data-state="bypass"] { color: var(--gph-amber); }
@@ -3750,6 +3919,45 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-mpat[data-state="bypass"] > em { color: var(--gph-amber); }
 .gph-mfoot { margin: 0; }
 .gph-mvisit { height: 48px; min-height: 48px; max-height: 48px; }
+/* Treat Condition: a patient's clumsy, enfeebled and sickened as
+   2-action presses under the patient's row, in the Medic's green; and
+   Doctor's Visitation's two forms side by side, the 2-action one a switch
+   that arms the next treatment (view.mjs TCCHIPS, VISIT2). */
+.gph-mpats > li.has-tc { display: grid; gap: 2px; }
+.gph-mtc { display: flex; flex-wrap: wrap; gap: 2px; padding-left: 40px; }
+/* the condition rows make the patients longer: the drawer takes the room the screen has, never a scroll */
+.gph-drawer:has(.gph-mtc) .gph-dbody { max-height: calc(100vh / var(--gl-ui-scale, 1) - var(--gph-h) - 130px); }
+.gph-mtcc { position: relative; display: flex; align-items: center; gap: 6px; height: 24px; min-height: 24px; max-height: 24px; padding: 0 8px;
+  font-size: var(--gl-is-t-meta); color: var(--gph-text); background: var(--gph-ink-3); box-shadow: inset 0 0 0 1px var(--gph-kt-line, var(--gph-line)); clip-path: var(--gph-clip-xs);
+  transition: background var(--gl-d-quick) var(--gl-ease), scale var(--gl-d-tap) var(--gl-ease); }
+.gph-mtcc:hover { background: var(--gph-ink-5); }
+.gph-mtcc:active { scale: var(--gl-is-press); }
+.gph-mtcc b { font-weight: 700; }
+.gph-mtcc .gph-cost .gph-act { height: 9px; width: auto; }
+.gph-mtcc[aria-disabled="true"] { opacity: var(--gl-is-disabled); }
+.gph-mtcc.is-armed { box-shadow: inset 0 0 0 1px var(--gph-kt); }
+.gph-mtcc.is-aid { flex: none; }
+.gph-mtcc :is(b, em) { white-space: nowrap; }
+.gph-mtcc.is-aid em { font-style: normal; color: var(--gph-dim); }
+.gph-mvarmed > span { flex: 1; min-width: 0; }
+.gph-mvisits { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+.gph-mvisit { position: relative; }
+.gph-mvisit > .gph-cost { position: absolute; right: 9px; top: 8px; }
+.gph-mvisit > span:not(.gph-cost) { font-size: var(--gl-is-t-meta); color: var(--gph-dim); }
+.gph-mvisit.is-two.on { background: var(--gph-ink-0); box-shadow: inset 0 2px 0 var(--gph-kt), inset 0 0 0 1px var(--gph-kt); }
+.gph-mvarmed { grid-column: 1 / -1; margin: 0; display: flex; align-items: center; gap: 8px; font-size: var(--gl-is-t-meta); color: var(--gph-kt); }
+/* the GM's answer on a Treat Condition roll's card (treat-condition.mjs):
+   the four results as one row of presses, struck in the Medic's green; once
+   pressed it says what was applied and nothing is pressable again */
+.gph-tcgm { --gph-kt: var(--gph-green); display: grid; gap: 4px; margin-top: 6px; padding: 6px 8px; font-size: var(--gl-is-t-meta); color: var(--gph-text);
+  background: var(--gph-ink-1); box-shadow: inset 2px 0 0 var(--gph-kt), inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs); }
+.gph-tcgm > b { font-size: var(--gl-is-t-body); font-weight: 750; color: var(--gph-kt); }
+.gph-tcgm > span { color: var(--gph-dim); }
+.gph-tcgm-b { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
+.gph-tcgm-b > button { height: 24px; min-height: 24px; max-height: 24px; margin: 0; padding: 0 4px; white-space: nowrap; font-size: var(--gl-is-t-meta); line-height: 1; color: var(--gph-text);
+  background: var(--gph-ink-3); border: 0; border-radius: 0; box-shadow: inset 0 0 0 1px var(--gph-line); transition: background var(--gl-d-quick) var(--gl-ease); }
+.gph-tcgm-b > button:hover { background: var(--gph-ink-5); }
+.gph-tcgm.is-done > span { color: var(--gph-kt); }
 /* Flatfinder (its healing on): the chip says the Base Healing and the chance
    to reach it, read-only; the drawer prints the whole competence table */
 .gph-medic > .gph-mr.is-ff { cursor: help; }

@@ -23,6 +23,7 @@
 import { warn } from "../../core/const.mjs";
 import { installCheckWrapper, pendCheck, unpendCheck, postHeld } from "../spotlight-roll/pf2e-roll.mjs";
 import { IDENT } from "./constants.mjs";
+import { osokToggle } from "../../core/pf2e-osok.mjs";
 
 export { installCheckWrapper, postHeld };
 
@@ -31,10 +32,12 @@ export function statisticsOf(actor) {
   if (!actor) return [];
   const out = [];
   const perception = actor.perception;
+  /* One Shot, One Kill rides Stealth: its chip carries the deed's mark (core/pf2e-osok.mjs) */
+  const deed = !!osokToggle(actor);
   if (perception) out.push({ slug: "perception", label: perception.label ?? "Perception", mod: initiativeMod(actor, "perception") });
   for (const [slug, skill] of Object.entries(actor.skills ?? {})) {
     if (!skill) continue;
-    out.push({ slug, label: skill.label ?? slug, mod: initiativeMod(actor, slug) });
+    out.push({ slug, label: skill.label ?? slug, mod: initiativeMod(actor, slug), ...(deed && slug === "stealth" ? { deed: true } : {}) });
   }
   return out;
 }

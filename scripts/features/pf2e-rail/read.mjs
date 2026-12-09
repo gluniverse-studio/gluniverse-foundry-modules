@@ -707,6 +707,8 @@ export function readPlayer(ctx) {
     ...(() => { const k = slim ? null : kitOf(actor, { loc: ctx.loc, inCombat: inCombatOf(ctx), evModule: ctx.evModule !== false }); return k ? { kit: k } : {}; })(),
     /* Battle Medicine, its own thing (medic.mjs): the host builds it, with the party and the target */
     ...(ctx.medic && !slim ? { medic: ctx.medic } : {}),
+    /* dedication tabs beside the kit (kits/dedication.mjs): the host builds them */
+    ...(ctx.deds?.length && !slim ? { deds: ctx.deds } : {}),
     deck: null,
     sk,
     ...(slim ? {} : { util: {} }),

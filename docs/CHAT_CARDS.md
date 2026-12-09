@@ -27,7 +27,8 @@ row of its own.
 first. A check's is its stamp: the total and the Degree in words ("34 / Critical Hit"), one cut slab
 in the Degree's colour: Critical Success gold (it glows only during its beat, flat at rest), Success
 paper, Failure ink with a drawn edge, Critical Failure red. Strikes use PF2e's words (Critical Hit,
-Hit, Miss, Critical Miss). A damage total stands on paper at face value, gold when a critical doubled
+Hit, Miss, Critical Miss). An Escape (`action:escape`) rolled on an attack modifier is no Strike: it
+reads as a check, under its own name, in success words. A damage total stands on paper at face value, gold when a critical doubled
 it, green when it heals, on a plate as tall as the stamp with its first type chip nested on the cut
 ("15 / Slashing"). A roll with no Degree (initiative, a check against no DC) is one line, its total
 on steel (a competence check is the exception, below). Green is for healing only. The natural d20 (gold on a 20, red on a 1) and the modifier sit

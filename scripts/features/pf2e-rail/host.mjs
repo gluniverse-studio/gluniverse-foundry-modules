@@ -72,7 +72,12 @@ import { KITPANEL } from "./kits/view.mjs";
 import { MonkHero } from "./kits/monk-hero.mjs";
 import { aimed, chamberOf, formsOf } from "./kits/read.mjs";
 import { medicOf, nextRank } from "./medic.mjs";
+import { dedicationsAt, dedicationsOf } from "./kits/dedication.mjs";
+import { DEDPANEL } from "./kits/dedication-view.mjs";
+import { dedPress, dedStagesNow, playThrallBeats, thrallCtx } from "./kits/dedication-act.mjs";
+import { THRALL_FLAG, thrallBeats } from "./kits/thralls.mjs";
 import { actionMod, battleMedicine, patientFace, treatWounds } from "./medicine.mjs";
+import { rollTreatCondition } from "./treat-condition.mjs";
 import { ffHealingOn } from "../flatfinder/treat-wounds.mjs";
 import { bmState, featMatches } from "../../core/pf2e-medicine.mjs";
 import { actorInCombat, useHeld } from "../../core/pf2e-frequency.mjs";
@@ -284,7 +289,7 @@ export class RailHost {
     };
     for (const h of ["updateActor", "createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) this.on(h, stale);
     for (const h of ["updateCombat", "createCombat", "deleteCombat", "combatStart", "createCombatant", "updateCombatant", "deleteCombatant",
-      "targetToken", "controlToken", "createToken", "deleteToken", "deleteActor", "canvasReady"]) this.on(h, () => this.schedule());
+      "targetToken", "controlToken", "createToken", "deleteToken", "deleteActor", "canvasReady", "updateWorldTime"]) this.on(h, () => this.schedule());
     this.on("updateToken", (doc, change) => { if (["name", "disposition", "hidden", "actorId", "ring", "texture", "x", "y"].some((k) => k in (change ?? {}))) this.schedule(); });
     this.on("updateUser", (user, change) => {
       if (user.id === game.user.id && ("character" in change || "flags" in change)) return this.schedule();
@@ -375,9 +380,23 @@ export class RailHost {
     const s = subjectOf({
       isGM, controlled: canvas?.tokens?.controlled ?? [], character: game.user.character ?? null,
       owned: (a) => a.isOwner, sceneTokens, pinned: isGM ? this.pinnedNow() : null,
+      heldBy: (tk) => this.thrallCaster(tk),
     });
     if (s?.role === "gm" && !setting(SETTINGS.gmRail, true)) return null;
     return s;
+  }
+
+  /** A thrall token's caster (its `ph.thrall` owner) and the caster's token
+   *  on this scene, or null: Command a Thrall controls the thrall, and the
+   *  rail stays on the caster (subject.mjs `heldBy`). */
+  thrallCaster(tk) {
+    const doc = tk?.document;
+    const owner = (doc?.flags?.[SUITE_ID]?.[THRALL_FLAG] ?? doc?.getFlag?.(SUITE_ID, THRALL_FLAG))?.owner;
+    if (!owner) return null;
+    let actor = null;
+    try { actor = fromUuidSync(owner); } catch { actor = null; }
+    if (actor?.documentName !== "Actor") return null;
+    return { actor, token: actor.getActiveTokens?.(true, true)?.[0] ?? null };
   }
 
   /** The GM's pin (`ph.pinned`), resolved: a token uuid answers with that
@@ -566,6 +585,7 @@ export class RailHost {
       frame: actor.getFlag(SUITE_ID, FLAGS.frame) ?? null, folded: setting(SETTINGS.folded, false),
       trauma: tw ? traumaOf(tw, actor) : null,
       medic: this.medicFor(actor),
+      deds: this.stream ? [] : dedicationsOf(actor, { thralls: thrallCtx(this, actor) }),
     });
   }
 
@@ -576,6 +596,15 @@ export class RailHost {
     const target = [...(game.user?.targets ?? [])][0]?.actor ?? null;
     const party = list(game.actors?.party?.members).filter((a) => a?.type === "character");
     return medicOf(actor, { party: party.length ? party : this.partyOf(actor, null).map((p) => p.actor), target, flatfinder: ffHealingOn(), pick: this.medicPick.get(actor.id) ?? null, suite: SUITE_ID, mod: actionMod(actor, "medicine", { battle: true }), face: patientFace });
+  }
+
+  /** Open a dedication's drawer (kits/dedication-view.mjs DEDPANEL), or put it away. */
+  openDed(id) {
+    const same = this.open.drawer === "ded" && this.dedPanel === id;
+    this.fs.open = false; this.peek = null;
+    this.dedPanel = same ? null : id;
+    this.open.drawer = same ? null : "ded";
+    return this.render();
   }
 
   /** A press on the Medic's bar or its drawer (`data-medic`). */
@@ -591,6 +620,28 @@ export class RailHost {
     }
     if (button.getAttribute("aria-disabled") === "true") return this.deny(button);
     const ctx = this.spendCtx();
+    /* the 2-action Doctor's Visitation arms the drawer: its Stride, then a
+       Treat Condition or Administer First Aid, pressed there (medic.mjs visit2) */
+    if (v === "visit2") { this.medicVisit = this.medicVisit === actor.id ? null : actor.id; return this.render(); }
+    if (v === "tc" || v === "aid") {
+      const armed = this.medicVisit === actor.id;
+      if (v === "aid" && !armed) return this.deny(button);
+      if (v === "tc" && !m.treat?.tools) { ui.notifications?.warn?.(t("GLRAIL.medic.tcNoTools")); return this.deny(button); }
+      const [, pid, slug] = String(verb).split(":");
+      const row = v === "tc" ? m.patients?.find((p) => p.id === pid) : null;
+      const cond = row?.conds?.find((c) => c.slug === slug) ?? null;
+      const patient = row ? (game.actors.get(pid) ?? null) : null;
+      if (v === "tc" && (!cond || !patient)) return this.deny(button);
+      this.expect(button);
+      /* the Visitation's own card first (its Stride, its frequency) */
+      const visit = armed && m.visit2 ? actor.items.get(m.visit2.id) : null;
+      if (visit) await useHeld(visit, () => game.pf2e.rollItemMacro(visit.uuid, event));
+      if (v === "tc") await rollTreatCondition({ healer: actor, patient, cond, event });
+      else await game.pf2e.actions.get("administer-first-aid")?.use?.({ actors: [actor], event });
+      this.spend(armed ? m.visit2.cost : m.treat.cost, false, ctx);
+      this.medicVisit = null;
+      return this.render();
+    }
     if (v === "visit") {
       /* Doctor's Visitation: its own card (PF2e's use: the Stride, its
          frequency), then the Battle Medicine it grants, which costs nothing more */
@@ -633,6 +684,8 @@ export class RailHost {
          one after another is what it is for. */
       if (!(this.open.drawer === "party" || (this.open.drawer === "statblock" && model.creature))) this.open.drawer = null;
       this.peek = null; this.marking = null; this.exploiting = null;
+      /* a dedication's press in flight belongs to the subject that pressed */
+      this.dedCancel?.(); this.dedStages = {};
       this.model = model;
       this.render({ arrive: true });
     } else {
@@ -657,6 +710,10 @@ export class RailHost {
       /* …and a stance presented in the drawer is stamped by PF2e's answer */
       if (this.stancesBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "stance");
       playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound, t, ...this.panacheFor(model) });
+      /* a dedication tab's thralls: raised, used up, or their minute over (kits/thralls.mjs) */
+      const th = (m) => m?.deds?.find((d) => d.id === "thralls") ?? null;
+      const tbeats = thrallBeats(th(was), th(model), { spent: this.thrallSpent ?? new Set() });
+      if (tbeats.length && this.subj?.role !== "gm") playThrallBeats(this, tbeats);
       /* the shot taken while aimed: its tracer down Aim's card */
       if (mo.kit?.includes("loose")) playLoose(this);
       /* Aim ended: its card lets go of the mark */
@@ -686,7 +743,7 @@ export class RailHost {
 
   compose() {
     const m = this.model;
-    const o = { ...m, ...(m.util ? { util: { ...m.util, open: this.open.drawer } } : {}), ...(m.medic ? { medic: { ...m.medic, open: this.open.drawer === "medic" } } : {}) };
+    const o = { ...m, ...(m.util ? { util: { ...m.util, open: this.open.drawer } } : {}), ...(m.medic ? { medic: { ...m.medic, open: this.open.drawer === "medic", visitArmed: !!m.medic.visit2 && this.medicVisit === this.subj?.actor?.id } } : {}) };
     if (this.marking && o.kit?.id === "quarry") o.kit = { ...o.kit, marking: this.marking };
     /* the thaumaturge's mark as this viewer may see it, and the exploit standing */
     if (o.kit?.id === "thaum") o.kit = exploited(o.kit, { markOf: (u) => this.markOf(u), exploiting: this.exploiting });
@@ -699,6 +756,7 @@ export class RailHost {
     const out = this.subj?.role === "gm" ? this.outNow() : null;
     if (out) o.calling = { name: out.name, n: out.n, of: out.of };
     if (this.aimHold && o.kit) o.kit = aimed(o.kit, { hold: this.aimHold });
+    if (o.deds?.length) { o.dedStages = dedStagesNow(this); o.deds = dedicationsAt(o.deds, { map: m.turnbar?.mine ? m.turnbar.map ?? 0 : 0, stages: o.dedStages }); }
     if (this.fs.open && m.sk) o.overlay = V.FINDER(this.finder(), t);
     else if (this.open.drawer) { const d = this.drawer(this.open.drawer); if (d) o.overlay = V.DRAWER(d); }
     /* Flurry's slots are drawn where they stand, so a redraw mid-Flurry keeps them */
@@ -840,6 +898,7 @@ export class RailHost {
     if (kind === "effects") return { title: t("GLRAIL.drawer.effects"), body: V.DLIST({ rows: effectRows(actor) }, t) };
     if (kind === "strikes") return { title: t("GLRAIL.drawer.strikes"), body: V.DLIST({ rows: (m.strikes?.list ?? []).map((s) => ({ key: `strike:${s.id}`, act: true, name: s.name, icon: s.img, n: s.variants[m.turnbar?.map ?? 0] ?? s.variants[0], meta: s.damage })) }, t) };
     if (kind === "kit") return this.kitDrawer();
+    if (kind === "ded") { const st = dedStagesNow(this); return DEDPANEL(dedicationsAt(m.deds, { map: m.turnbar?.mine ? m.turnbar.map ?? 0 : 0, stages: st }).find((d) => d.id === this.dedPanel) ?? null, t, st[this.dedPanel] ?? {}); }
     if (kind === "medic") return m.medic ? { title: t("GLRAIL.medic.name"), note: esc(t("GLRAIL.medic.note", { mod: `${m.medic.mod < 0 ? "−" : "+"}${Math.abs(m.medic.mod)}` })), body: V.MEDICDRAWER(m.medic, t) } : null;
     if (kind === "explore") return { title: t("GLRAIL.turnbar.chooseActivity"), body: V.DLIST({ rows: (m.turnbar?.activities ?? []).map((a) => ({ key: `explore:${a.id}`, act: true, name: a.name, ...(a.on ? { tag: t("GLRAIL.turnbar.on") } : a.std ? { meta: t("GLRAIL.turnbar.standard") } : {}) })), empty: t("GLRAIL.turnbar.none") }, t) };
     return null;
@@ -1295,6 +1354,7 @@ export class RailHost {
     try {
       if (d.kit) return kitPress(this, d.kit, b, e);
       if (d.medic) return this.pressMedic(d.medic, b, e);
+      if (d.ded) return dedPress(this, d.ded, b, e);
       if (d.act === "fold") { await game.settings.set(SUITE_ID, SETTINGS.folded, !m.folded); return; }
       if (d.act === "close") { if (this.fs.open) this.closeFinder(); else { this.open.drawer = null; this.render(); } return; }
       if (d.act === "frame") return this.frame();
@@ -1818,6 +1878,8 @@ export class RailHost {
     if (e.key === "/" && !typing && this.model.sk && !e.ctrlKey && !e.metaKey && !e.altKey) { eat(); return this.openFinder(""); }
     /* Escape puts away what is open and stops there: left to Foundry it
        would also release the controlled token, and the rail with it. */
+    /* a thrall's square being picked: Escape stops picking, and nothing is spent */
+    if (e.key === "Escape" && this.dedCancel) { eat(); this.dedCancel(); return; }
     if (e.key === "Escape" && (this.peek || this.open.drawer)) { eat(); this.closePeek(); if (this.open.drawer) { this.open.drawer = null; this.render(); } }
   }
 }

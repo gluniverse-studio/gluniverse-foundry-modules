@@ -2427,6 +2427,17 @@ answer off the diff; a reflection is written by the authority GM alone, who
 re-derives the owner, the mirror and the reach. Every `data-kit` verb needs a branch in `kitPress`. To see
 them: `/.preview/pf2e-rail.html?kit=…`. See `docs/PF2E_RAIL.md`.
 
+Dedication tabs (`kits/dedication*.mjs`, the thralls in `kits/thralls.mjs`)
+sit beside a kit, never inside it, and `pf2e-kits-check` pins them
+(`tools/pf2e-dedications-pins.mjs`). Two things fail silently. **A thrall is
+written by the authority GM alone**, from the attested sender, re-checking
+ownership, range and the square; a write anywhere else is a player placing
+tokens. **The thrall NPC carries only the trait's fixed statistics**
+(`THRALL_TRAIT`: level −1, 1 HP, Speed 15 ft, its immunities; no AC or saves,
+since it fails every check): Strike and Escape are the caster's spell attack
+rolls with MAP (`thrallStrike`), so nothing of a campaign ships in this public
+package.
+
 A running Foundry server rewrites `packs/flatfinder`'s LevelDB files; never
 commit those.
 

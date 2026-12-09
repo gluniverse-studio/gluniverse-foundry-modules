@@ -99,13 +99,14 @@ const portrait = (label, hue) => "data:image/svg+xml," + encodeURIComponent(
 
 const STATS = (o) => [["perception", "Perception", 7 + o], ["stealth", "Stealth", 5 + o], ["deception", "Deception", 3], ["diplomacy", "Diplomacy", 4], ["athletics", "Athletics", 6 + o],
   ["survival", "Survival", 2], ["arcana", "Arcana", 8], ["medicine", "Medicine", 5], ["lore-warfare", "Warfare Lore", 4]].map(([slug, label, mod]) => ({ slug, label, mod }));
+/* Brannock is a sniper: his Stealth chip carries One Shot, One Kill's mark (core/pf2e-osok.mjs) */
 const PCS = [["Seri Valecrest", 210, "u1"], ["Brannock", 30, "u2"], ["Ilya of the Ninth Gate", 280, "u3"], ["Tamsin Holloway", 140, "u4"]];
 const NPCS = [["Goblin Warrior", 95, 3], ["Dire Wolf", 20, 2], ["Hobgoblin Warlord", 0, 1]];
 
 function slots() {
   const out = [];
   PCS.forEach(([name, hue, owner], i) => out.push(publicSlot({ combatantId: "pc" + i, isPC: true, ownerId: owner, appearanceUserId: owner, name, img: portrait(name.split(" ")[0], hue),
-    statistic: i === 1 ? "stealth" : "perception", locked: i === 2, stats: STATS(i), mods: i === 0 ? [{ slug: "scout", label: "Scout", value: 1, enabled: true }, { slug: "frightened", label: "Frightened", value: -1, enabled: false }] : [] })));
+    statistic: i === 1 ? "stealth" : "perception", locked: i === 2, stats: STATS(i).map((s) => (i === 1 && s.slug === "stealth" ? { ...s, deed: true } : s)), mods: i === 0 ? [{ slug: "scout", label: "Scout", value: 1, enabled: true }, { slug: "frightened", label: "Frightened", value: -1, enabled: false }] : [] })));
   let n = 0;
   for (const [name, hue, count] of NPCS) for (let k = 0; k < count; k++) out.push(publicSlot({ combatantId: "npc" + n++, isPC: false, name, img: portrait(name.split(" ").at(-1), hue), kind: { name, level: 2 }, statistic: "perception" }));
   return out;

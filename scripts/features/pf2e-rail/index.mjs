@@ -23,6 +23,8 @@ import { captureForms, installMirror, watchKits } from "./kits/act.mjs";
 import { installMedicine } from "./medicine.mjs";
 import { installTreatDialog } from "./treat-dialog.mjs";
 import { installFrequencyHold } from "../../core/pf2e-frequency.mjs";
+import { installThralls } from "./kits/dedication-act.mjs";
+import { installTreatCondition } from "./treat-condition.mjs";
 
 let host = null;
 
@@ -75,6 +77,11 @@ Suite.register({
     /* Mirror's Reflection is stood up and taken down by the authority GM,
        rail or not (kits/act.mjs installMirror) */
     if (game.system.id === "pf2e") { try { installMirror(); } catch (e) { warn("PF2e HUD | reflection", e); } }
+    /* thralls (kits/dedication-act.mjs): the authority GM raises, spends and
+       sweeps them for every caster, rail or not */
+    if (game.system.id === "pf2e") { try { installThralls(); } catch (e) { warn("PF2e HUD | thralls", e); } }
+    /* Treat Condition's answer is the GM's, pressed on the roll's card (treat-condition.mjs) */
+    if (game.system.id === "pf2e") { try { installTreatCondition(); } catch (e) { warn("PF2e HUD | treat condition", e); } }
     if (game.system.id === "pf2e") watchKits({ stream: isStream(), onDeedSpent: (actor, message) => host?.deedSpent(actor, message), onSave: (message) => host?.stunSave(message) });
     if (!shouldMount({ system: game.system.id, stream: isStream(), pf2eHud })) return;
     host = new RailHost({ stream: isStream() });

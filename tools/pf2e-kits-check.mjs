@@ -1609,5 +1609,8 @@ await section("the kits' skin is scoped and tokenised", () => {
   ok(/prefers-reduced-motion/.test(kit) === false, "the suite never honours the OS reduced-motion preference");
 });
 
+/* the dedication tabs, Treat Condition and One Shot, One Kill's arm (tools/pf2e-dedications-pins.mjs) */
+await (await import("./pf2e-dedications-pins.mjs")).dedicationPins({ ok, section });
+
 console.log(problems.length ? `\n${problems.length} problem(s):\n  ${problems.join("\n  ")}` : `\nall ${passed} assertions pass`);
 process.exit(problems.length ? 1 : 0);
