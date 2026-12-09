@@ -1373,9 +1373,25 @@ await section("the thaumaturge: the module's road guarded, its answer read, the 
 
   /* the gauge and the hover */
   const bar = KV.KITBAR(KITS.thaum, t), rest = KV.KITBAR(EMPTY.thaum, t);
-  ok(/class="gph-tv on"[^>]*data-kit="exploit"/.test(bar) && bar.includes(`>${t("GLRAIL.kit.thaum.tag.mortal")}<`) && /class="gph-tvval">10</.test(bar), "the EV slot holds the mark with the mode's tag and the value Spectre learned");
+  ok(/class="gph-tv on"[^>]*data-kit="exploit"/.test(bar) && /<\/span>\s*<em class="gph-tvval">10</.test(bar) && /Ghoul Stalker/.test(bar.match(/class="gph-tv on"[^>]*title="([^"]*)"/)?.[1] ?? ""), "the EV slot holds the mark's face and the value Spectre learned; the name, never cut short, is the hover's");
+  {
+    /* the mode's FULL name, hung off the gauge's top edge (owner, 2026-12-10): never in the slot, where at level 9 it crowded the value */
+    const slot = bar.slice(bar.indexOf('class="gph-tv'), bar.indexOf("</button>", bar.indexOf('class="gph-tv')));
+    const kitEnd = bar.indexOf("</div>", bar.indexOf('class="gph-kit"'));
+    const tab = bar.match(/<i class="gph-tvtag gph-tvmode" data-tone="[^"]*" data-mode="mortal-weakness" aria-hidden="true">([^<]*)<\/i>/);
+    ok(tab?.[1] === t("GLRAIL.kit.thaum.mode.mortal") && tab[1] === "Mortal Weakness" && bar.indexOf("gph-tvmode") > kitEnd && !/gph-tvtag/.test(slot), "the mode's full name hangs above the slot, outside the gauge's clip, and never in the slot");
+    const anti = KV.KITBAR(k8({ up: "anti", held: "both", level: 9 }), t);
+    ok(anti.includes(`>${t("GLRAIL.kit.thaum.mode.antithesis")}</i>`) && t("GLRAIL.kit.thaum.mode.antithesis") === "Personal Antithesis", "Personal Antithesis is named in full too");
+    ok(!/gph-tvmode/.test(KV.KITBAR({ ...KITS.thaum, exploiting: { stage: "present", card: { name: "x" } } }, t)) && /gph-tvmode/.test(KV.KITBAR({ ...KITS.thaum, exploiting: { stage: "read", card: { name: "x" }, reading: { mode: "personal-antithesis", value: 6 } } }, t)), "the hung name is not drawn for a target only presented; it is there to stamp once the answer is read");
+    ok(!/"GLRAIL\.kit\.thaum\.tag\./.test(read("lang/pf2e-rail.en.json")), "no shortened mode word is left in the lang file");
+  }
   ok(/data-imp="mirror"[^>]*data-kit="reflect"|data-kit="reflect"[^>]*data-imp="mirror"/.test(bar) && /data-kit="draw:weapon"/.test(bar) && /data-kit="intensify"/.test(bar) && /data-kit="tog:all\|implements-empowerment\|ime:0"/.test(bar), "the held mirror reflects, the dagger draws by its action, Intensify and Empowerment are presses");
-  ok(/data-kit="shatter"/.test(rest) && /is-twofold/.test(rest) && /class="gph-tvghost"/.test(rest), "while the reflection stands the mirror is drawn doubled and its press is Shatter");
+  ok(/data-kit="shatter"/.test(rest) && /is-twofold/.test(rest) && /<span class="gph-tvtwin is-real">/.test(rest) && /<i class="gph-tvcut"/.test(rest) && /<span class="gph-tvtwin is-copy"/.test(rest), "while the reflection stands the mirror's cell is split on the cut into the mirror and its reflection, and its press is Shatter");
+  ok(/Shift/.test(rest.match(/data-kit="shatter"[^>]*title="([^"]*)"|title="([^"]*)"[^>]*data-kit="shatter"/)?.slice(1).join("") ?? ""), "Shatter's hover says what the Shift-press does");
+  {
+    const both = KV.KITBAR(k8({ up: "mortal", held: "both", level: 9 }), t), one = KV.KITBAR(k8({ up: "mortal", held: "mirror", level: 9 }), t);
+    ok(/data-kit="intensify:weapon"/.test(both) && /data-kit="intensify:mirror"/.test(both) && !/data-kit="intensify"/.test(both) && /data-kit="intensify"/.test(one) && !/data-kit="intensify:/.test(one), "Intensify is a chip per implement while both are in hand, one lens otherwise");
+  }
   for (const html of [bar, rest]) for (const [, tag] of html.matchAll(/<button([^>]*)>/g)) ok(/data-tooltip-class="gph-ktip"/.test(tag) && /title="[^"]+"/.test(tag) && !/data-tooltip="/.test(tag), `every kit part says its whole rule on hover, as text: ${tag.slice(0, 80)}`);
   ok(!/gph-tvhero/.test(bar) && !/gph-tvhero/.test(rest), "the hero card is never drawn at rest");
   const reading = { ...KITS.thaum, exploiting: { stage: "read", card: { name: "Ghoul Stalker", img: "g.webp" }, reading: { mode: "mortal-weakness", value: 10, type: "fire" } } };
@@ -1465,12 +1481,15 @@ await section("the thaumaturge: the module's road guarded, its answer read, the 
       await A.kitPress(host, "draw:mirror", btn, {});
       ok(th.mirror.system.equipped.carryType === "held" && host.spent.join() === "1", "the mirror is drawn by PF2e's carry change (Interact)"); }
     { const { host, btn, th } = stand({ held: "mirror" });
-      host.pickSquare = async () => ({ x: 600, y: 500 }); host.askMirror = (p) => (p.op === "reflect" ? th.reflect(p.x, p.y) : p.op === "end" ? th.endReflection() : null);
+      const asked = []; host.pickSquare = async () => ({ x: 600, y: 500 }); host.askMirror = (p) => { asked.push(p); return p.op === "reflect" ? th.reflect(p.x, p.y) : p.op === "end" ? th.endReflection({ swap: !!p.swap }) : null; };
       await A.kitPress(host, "reflect", btn, {});
       ok(KR.kitOf(th.actor).reflection?.up && host.spent.join() === "1", "Mirror's Reflection: a square picked, the GM's half asked, the action spent");
-      let rolled = 0; host.rollShatter = async () => { rolled++; };
+      const rolled = []; host.rollShatter = async (_a, _k, o) => { rolled.push(o); };
       await A.kitPress(host, "shatter", btn, {});
-      ok(rolled === 1 && !KR.kitOf(th.actor).reflection?.up, "Shatter rolls PF2e's damage and ends the reflection"); }
+      ok(rolled.length === 1 && rolled[0]?.self === false && !KR.kitOf(th.actor).reflection?.up && asked.at(-1)?.op === "end" && !("swap" in asked.at(-1)) && th.lastEnd?.swap === false, "a press shatters the reflection: PF2e's damage rolled, the reflection ended, Spectre stays where he is");
+      await A.kitPress(host, "reflect", btn, {});
+      await A.kitPress(host, "shatter", btn, { shiftKey: true });
+      ok(rolled.length === 2 && rolled[1]?.self === true && asked.at(-1)?.swap === true && th.lastEnd?.swap === true && !KR.kitOf(th.actor).reflection?.up, "a Shift-press shatters Spectre's own space, and the GM moves him into the reflection's place"); }
     { const { host, btn, th } = stand({ held: "mirror" });
       host.pickSquare = async () => null; host.askMirror = () => true;
       await A.kitPress(host, "reflect", btn, {});
@@ -1481,6 +1500,15 @@ await section("the thaumaturge: the module's road guarded, its answer read, the 
     { const { host, btn, th } = stand({ level: 9, up: "mortal", held: "weapon" });
       await A.kitPress(host, "intensify", btn, {});
       ok(KR.kitOf(th.actor).intensify?.on === "weapon", "the weapon's Intensify is the module's"); }
+    { const { host, btn, th } = stand({ level: 9, up: "mortal", held: "both" });
+      await A.kitPress(host, "intensify:mirror", btn, {});
+      ok(KR.kitOf(th.actor).intensify?.on === "mirror", "with both in hand the mirror's chip intensifies the mirror (the kit's effect), never the module's weapon"); }
+    { const { host, btn, th } = stand({ level: 9, up: "mortal", held: "both" });
+      await A.kitPress(host, "intensify:weapon", btn, {});
+      ok(KR.kitOf(th.actor).intensify?.on === "weapon", "with both in hand the weapon's chip asks the module"); }
+    { const { host, btn, th } = stand({ level: 9, up: "mortal", held: "mirror" });
+      await A.kitPress(host, "intensify:weapon", btn, {});
+      ok(!KR.kitOf(th.actor).intensify?.on && host.denied === 1 && !host.spent.length, "a chip for an implement not in hand is refused, spending nothing"); }
   } finally { console.warn = say; }
   ok(EX.inReach({ col: 0, row: 0 }, { col: 3, row: 0 }) && EX.inReach({ col: 0, row: 0 }, { col: 2, row: 2 }) && !EX.inReach({ col: 0, row: 0 }, { col: 3, row: 3 }) && !EX.inReach({ col: 0, row: 0 }, { col: 0, row: 0 }), "a reflection stands within 15 feet, PF2e's diagonal, never on the token's own square");
 
@@ -1496,6 +1524,7 @@ await section("the thaumaturge: the module's road guarded, its answer read, the 
   ok(/nameOf\(tk\) \|\| t\("GLRAIL\.skill\.target"\)/.test(ex), "a target the player may not name is presented as the target");
   const gm = a.slice(a.indexOf("async function onMirrorAsk("), a.indexOf("export function installMirror("));
   ok(/if \(!isAuthority\(\)/.test(gm) && /meta\?\.attested/.test(gm) && /testUserPermission\?\.\(user, "OWNER"\)/.test(gm) && /inReach\(/.test(gm) && /x\.key === "mirror" && x\.held/.test(gm), "the GM's half re-derives everything: the authority, the attested owner, the mirror in hand, the reach");
+  ok(/if \(payload\.op === "end"\) \{ if \(k\.reflection\.up && k\.reflection\.shatter\) await endReflection\(actor, \{ swap: payload\.swap === true \}\)/.test(gm) && /if \(swap && tok\) to = \{ x: tok\.x, y: tok\.y \};/.test(a), "the GM's end takes Spectre into the reflection's place only for a Shift-press, and only after the same re-derivation");
   ok(/actorLink|doc\.toObject\(\)/.test(gm) && /REFLECTION_FLAG/.test(gm), "a reflection is a copy of Spectre's own token (his linked actor), flagged");
   ok(/if \(this\.exploiting && mo\.kit\?\.length\) mo\.kit = exploitAnswer\(this, mo\.kit, model\.kit\);/.test(host) && /if \(o\.kit\?\.id === "thaum"\) o\.kit = exploited\(o\.kit, \{ markOf: \(u\) => this\.markOf\(u\), exploiting: this\.exploiting \}\);/.test(host), "the host commits a stand only off the answer, and draws the mark as markOf lets this viewer see it");
   ok(/presentExploit\(\{[^)]*\} = \{\}\) \{\s*if \(!this\.model\?\.kit \|\| this\.model\.readonly/.test(host), "a rail that is not the character's own (read-only) presents nothing: no hero there");

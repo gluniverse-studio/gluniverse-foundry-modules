@@ -987,13 +987,23 @@ To see it: `?kit=ikons` (M a new round; `&panel=forms|spark&sel=&stage=present`,
 
 **The thaumaturge** (DRAFT, 2026-12-09; `kits/exploit.mjs`, `kits/view.mjs` THAUM
 and TVHERO, `kits/act.mjs`). Keyed on the `exploit-vulnerability` action. The
-gauge plays two things: Exploit Vulnerability (the EV slot: the mark's eyes in
-the quarry's window, the mode's tag, Mortal Weakness a slab and Personal
-Antithesis an outline, and the value in the rail's numerals) and the implement
-in hand (a lens per implement, paper when held; the mirror drawn doubled while
-its reflection stands), then Implement's Empowerment and, from level 9,
-Intensify Vulnerability. The mark's face and name come through `host.markOf`,
-so a hidden name reads Target; the reader carries only the mark's uuid.
+gauge plays two things: Exploit Vulnerability and the implement in hand.
+
+- **The EV slot** holds the mark's eyes in the quarry's window and the value, in
+  the rail's numerals. The mode's full name is a tag hung off the gauge's top edge
+  above the slot (`TVMODE`): Mortal Weakness a slab, Personal Antithesis an
+  outline. At level 9 the lenses leave the slot no room for a full name, and the
+  owner's rule is full names, never abbreviated. The mark's name is in the hover
+  for the same reason.
+- **The implements**: a lens per implement, paper when held. While the reflection
+  stands, the mirror's cell is split on the cut into the mirror and its reflection
+  (in the tone, mirrored).
+- Then Implement's Empowerment and, from level 9, Intensify Vulnerability: one
+  lens, or a chip per implement while both are in hand (`intensify:weapon` → the
+  module, `intensify:mirror` → the kit's effect).
+
+The mark's face and name come through `host.markOf`, so a hidden name reads
+Target; the reader carries only the mark's uuid.
 
 **Exploit Vulnerability is the pf2e-thaum-vuln module's.** PF2e models none of
 it: the module rolls the check (`exploit-vulnerability` DC slug), writes the
@@ -1042,9 +1052,11 @@ the authority, the attested sender owns the actor, the mirror is held, the token
 is Spectre's, the square is in reach. It makes a copy of Spectre's token there
 (alpha 0.55, `ph.reflection`) and a self effect naming it. The reflection ends at
 the start of Spectre's next turn, when either token moves, when the effect goes,
-or on Shatter (the adept benefit: the reflection's damage rolled as PF2e
-`area-damage`, then it ends). If the reflection moved, the original takes its
-place first. Intensify: the weapon's through the module, the mirror's as the kit's
+or on Shatter (the adept benefit: the damage rolled as PF2e `area-damage`,
+then it ends). A press shatters the reflection. A Shift-press shatters
+Spectre's own space: the GM's end carries `swap`, and his token takes the
+reflection's place. If the reflection moved, the original takes its place
+first too. Intensify: the weapon's through the module, the mirror's as the kit's
 own one-round effect (`ph.intensify`).
 
 To see it: `?kit=thaum` (a stand-in Spectre, `KIT_THAUM`, with a stand-in

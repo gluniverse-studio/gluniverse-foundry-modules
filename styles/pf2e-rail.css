@@ -2655,7 +2655,9 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-tv { position: relative; overflow: hidden; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 24px; min-height: 24px; max-height: 24px; padding: 0 7px 0 3px;
   background: var(--gph-ink-0); box-shadow: inset 0 0 0 1px var(--gph-line-2); clip-path: var(--gph-clip-xs); transition: background var(--gl-d-quick) var(--gl-ease); }
 .gph-tv:hover { background: var(--gph-ink-2); }
-.gph-tv.on { gap: 4px; }
+/* exploited: the mark's face and the value; the mode's full name hangs
+   above the slot (TVMODE), the mark's name is the hover's */
+.gph-tv.on .gph-tvval { margin-left: auto; }
 .gph-tv b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gph-dim); }
 .gph-tv .gph-kc { margin-left: auto; color: var(--gph-dim); }
 .gph-tv .gph-kfreq { flex: none; }
@@ -2664,13 +2666,21 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-tv.on .gph-kret, .gph-tv.is-exploiting .gph-kret { color: var(--gph-kt); }
 .gph-tv:not(.on):not(.is-exploiting) .gph-kbr { opacity: 0.55; }
 .gph-tv:hover .gph-kbr { opacity: 1; }
-/* the mode's tag: Mortal Weakness a slab in the tone, Personal Antithesis
-   the tone's outline (the weaker of the two reads lighter) */
-/* in the slot it is set in mixed case, tight, and gives way before the
-   value does: at level 9 four lenses leave the slot ~138px */
-.gph-tvtag { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; margin-left: auto; height: 16px; padding: 0 5px; line-height: 16px; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.03em;
+/* the mode's tag, its full name: Mortal Weakness a slab in the tone,
+   Personal Antithesis the tone's outline (the weaker of the two reads
+   lighter). In the reading card's foot, and hung off the gauge's top edge
+   above the EV slot (TVMODE), where it has the room the slot has not. */
+.gph-tvtag { flex: none; white-space: nowrap; height: 16px; padding: 0 7px; line-height: 16px; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
   color: var(--gph-on-slab); background: var(--gph-kt); clip-path: var(--gph-clip-xs); }
+.gph-tvmode {
+  --gph-kt-line: color-mix(in srgb, var(--gph-kt) 55%, transparent);
+  --gph-kmark: var(--gl-d-move); --gph-kstampat: calc(var(--gph-kwait, 0ms) + var(--gph-kmark) * var(--gph-kstamp, 0.45));
+  position: absolute; left: 6px; bottom: calc(100% + 33px); z-index: 6; pointer-events: none; transform-origin: 0 100%; }
+.gph[data-folded] .gph-tvmode, .gph[data-down] .gph-tvmode { display: none; }
+.gph-tvmode.is-exploit { animation: gph-kstamp var(--gl-d-brisk) var(--gl-snap) var(--gph-kstampat) both; }
 .gph-tvtag[data-mode="personal-antithesis"] { color: var(--gph-kt); background: transparent; box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+/* hung over the canvas, the outline stands on the gauge's ink */
+.gph-tvmode[data-mode="personal-antithesis"] { background: var(--gph-ink-1); }
 /* the value Spectre learned, in the rail's numerals, in a window it rolls in */
 .gph-tvval { flex: none; display: inline-block; overflow: hidden; height: 18px; min-width: 14px; font-style: normal; font-family: var(--gph-num); font-size: var(--gl-is-t-body); font-weight: 700; line-height: 18px; color: var(--gph-text); text-align: right; font-variant-numeric: tabular-nums; }
 /* used this round: the frequency pip is hollow, the slot dims its glyph */
@@ -2698,10 +2708,19 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kp.is-imp.on { color: var(--gph-on-slab); background: var(--gph-paper); }
 .gph-kp.is-imp.on:hover { background: var(--gph-paper); color: var(--gph-on-slab); }
 .gph-kp.is-imp.is-due { color: var(--gph-kt); box-shadow: inset 0 0 0 1px var(--gph-kt-line); animation: gph-kdue calc(var(--gl-d-cinematic) * 1.2) var(--gl-ease-inout) infinite; }
-/* in two places: the mirror's mark doubled, its reflection set off in the tone */
-.gph-kp.is-imp { overflow: visible; }
-.gph-tvghost { position: absolute; inset: 0; display: grid; place-items: center; color: var(--gph-kt); pointer-events: none; translate: 5px -3px; opacity: 0.85; }
-.gph-kp.is-imp.is-twofold { box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+/* in two places: the mirror's cell split on the 115° cut, the real mirror
+   in paper on one side and its reflection, mirrored, in the tone on ink on
+   the other, a hairline of the tone on the seam */
+.gph-kp.is-imp.is-twofold, .gph-kp.is-imp.is-twofold:hover { gap: 0; padding: 0 3px; color: var(--gph-on-slab);
+  background: linear-gradient(105deg, var(--gph-paper) 0 50%, var(--gph-ink-0) 50% 100%); box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+.gph-tvtwin { display: grid; place-items: center; width: 18px; }
+.gph-tvtwin.is-real { color: var(--gph-on-slab); }
+.gph-tvtwin.is-copy { color: var(--gph-kt); scale: -1 1; }
+.gph-tvcut { position: absolute; left: calc(50% - 1px); top: -2px; bottom: -2px; width: 2px; background: var(--gph-kt); transform: skewX(-15deg); pointer-events: none; }
+/* Intensify while both implements are in hand: a chip each, the
+   implement's mark small beside the chevrons */
+.gph-kp.is-intensify.is-chip { gap: 1px; padding: 0 4px; }
+.gph-tvwhich .gph-ic { width: 10px; height: 10px; }
 .gph-kp.is-empower.is-idle { color: var(--gph-kt); }
 .gph-kp.is-empower.on .gph-ic, .gph-kp.is-intensify.on .gph-ic { filter: drop-shadow(0 0 2px var(--gph-on-slab)); }
 
@@ -2713,7 +2732,6 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kit.is-exploit .gph-tv .gph-kbr { animation: gph-kclose calc(var(--gph-kmark) * var(--gph-kstamp, 0.45)) var(--gl-snap) var(--gph-kwait, 0ms) both; }
 .gph-kit.is-exploit .gph-tv .gph-kface { animation: gph-kface var(--gl-d-tap) var(--gl-ease) var(--gph-kstampat) both; }
 .gph-kit.is-exploit .gph-tv .gph-kwipe { animation: gph-kwipe calc(var(--gph-kmark) * 0.8) var(--gl-ease-inout) calc(var(--gph-kwait, 0ms) + var(--gph-kmark) * var(--gph-kstamp, 0.45) * 0.6) both; }
-.gph-kit.is-exploit .gph-tvtag { animation: gph-kstamp var(--gl-d-brisk) var(--gl-snap) var(--gph-kstampat) both; }
 .gph-kit.is-exploit .gph-tvval { animation: gph-tvroll var(--gl-d-brisk) var(--gl-ease) var(--gph-kstampat) both; }
 @keyframes gph-tvroll { 0% { opacity: 0; transform: translate3d(0, 100%, 0); } 100% { opacity: 1; transform: translate3d(0, 0, 0); } }
 .gph-kit.is-exploit { animation: gph-knudge var(--gl-d-brisk) var(--gl-ease) var(--gph-kstampat) both; }
@@ -2726,9 +2744,10 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kit.is-wield .gph-kp.is-imp.on { animation: gph-tvfill var(--gl-d-swift) var(--gl-ease) both; }
 @keyframes gph-tvfill { 0% { clip-path: polygon(0 0, 0 0, -40% 100%, 0 100%); } 100% { clip-path: polygon(0 0, 140% 0, 100% 100%, 0 100%); } }
 .gph-kit.is-stow .gph-kp.is-imp:not(.on) { animation: gph-kface var(--gl-d-swift) var(--gl-ease) both; }
-/* the reflection stands up: the double slides out of the mark */
-.gph-kit.is-reflect .gph-tvghost { animation: gph-tvpart var(--gl-d-move) var(--gl-ease) both; }
-@keyframes gph-tvpart { 0% { opacity: 0; transform: translate3d(-5px, 3px, 0); } 50% { opacity: 1; } 100% { opacity: 0.85; transform: translate3d(0, 0, 0); } }
+/* the reflection stands up: the copy slides out of the mirror across the cut */
+.gph-kit.is-reflect .gph-tvtwin.is-copy { animation: gph-tvpart var(--gl-d-move) var(--gl-ease) both; }
+.gph-kit.is-reflect .gph-tvcut { animation: gph-kstamp var(--gl-d-brisk) var(--gl-snap) both; }
+@keyframes gph-tvpart { 0% { opacity: 0; transform: translate3d(-16px, 0, 0); } 60% { opacity: 1; } 100% { opacity: 1; transform: translate3d(0, 0, 0); } }
 .gph-kit.is-shatter .gph-kp.is-imp[data-imp="mirror"] { animation: gph-tvbreak var(--gl-d-move) var(--gl-ease) both; }
 @keyframes gph-tvbreak { 0% { scale: 1.18; } 40% { scale: 0.94; } 100% { scale: 1; } }
 

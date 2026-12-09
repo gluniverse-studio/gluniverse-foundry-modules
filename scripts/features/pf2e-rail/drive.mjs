@@ -1338,6 +1338,13 @@ export function kitBeat(root, beat, { wait = 0, light = null, to = null } = {}) 
     bar.style.setProperty("--gph-kstamp", String(EXPLOIT.stamp));
     bar.style.setProperty("--gph-kwait", `${slotWait}ms`);
     play(bar, slotWait + ms * EXPLOIT.land + 50);
+    /* the mode's name hung above the slot (TVMODE) stamps with the slot */
+    const tab = root.querySelector(".gph-tvmode");
+    if (tab) {
+      tab.style.setProperty("--gph-kstamp", String(EXPLOIT.stamp));
+      tab.style.setProperty("--gph-kwait", `${slotWait}ms`);
+      play(tab, slotWait + ms * EXPLOIT.land + 50);
+    }
     return { long, ms, wait: slotWait, heroWait, heroMs, scent };
   }
   const chamber = ["load", "fire", "unload"].includes(beat);

@@ -434,7 +434,7 @@ try {
     presentExploit({ stage = null, card = null, why = null } = {}) { if (!model.kit) return null; this.exploiting = { at: Date.now(), stage, card, ...(why ? { why } : {}) }; render(); return this.exploiting; },
     endExploit(p) { if (p && this.exploiting === p) { this.exploiting = null; this.held = false; render(); } },
     pickSquare: () => new Promise((r) => { toast('Mirror’s Reflection: click a space within 15 feet you can see (stood in: picked)'); setTimeout(() => r({ x: 600, y: 500 }), +(q.get('pick') ?? 500)); }),
-    askMirror(p) { toast('GM client ← ' + JSON.stringify(p)); if (p.op === 'reflect') thaum?.reflect(p.x, p.y); if (p.op === 'end') thaum?.endReflection(); return true; },
+    askMirror(p) { toast('GM client ← ' + JSON.stringify(p)); if (p.op === 'reflect') thaum?.reflect(p.x, p.y); if (p.op === 'end') thaum?.endReflection({ swap: !!p.swap }); return true; },
     rollShatter: async (actor, k) => toast('PF2e damage roll: ' + k.reflection.shatter.dmg + '[slashing], area-damage'),
     presentMark({ stage = null, card = null } = {}) { if (!model.kit) return null; this.marking = { at: Date.now(), stage, card }; render(); return this.marking; },
     endMark(p) { if (p && this.marking === p) { this.marking = null; this.held = false; render(); } },
@@ -912,7 +912,7 @@ try {
     render();
     setTimeout(() => {
       D.kitBeat(host, 'exploit', { wait: 0 });
-      const els = [host.querySelector('.gph-kit'), host.querySelector('.gph-tvhero')].filter(Boolean);
+      const els = [host.querySelector('.gph-kit'), host.querySelector('.gph-tvhero'), host.querySelector('.gph-tvmode')].filter(Boolean);
       for (const el of els) el.classList.remove = () => {};
       const anims = els.flatMap((el) => el.getAnimations({ subtree: true }));
       const len = Math.max(0, ...anims.map((x) => x.effect.getComputedTiming().endTime));

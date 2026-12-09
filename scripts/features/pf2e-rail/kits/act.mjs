@@ -866,23 +866,26 @@ async function reflect(host, actor, k, event, ctx, button) {
   return host.spend(r.cost ?? 1, false, ctx);
 }
 
-/** Shatter (Adept Benefit, Mirror): the reflection explodes. PF2e's own
- *  damage roll, an area (`area-damage`), then the GM ends the reflection.
- *  The lower of this and the triggering damage is the table's to apply. */
-export async function rollShatter(actor, k) {
+/** Shatter (Adept Benefit, Mirror): one self explodes. PF2e's own damage
+ *  roll, an area (`area-damage`), then the GM ends the reflection. A press
+ *  shatters the reflection; a Shift-press shatters Spectre's own space, and
+ *  his token takes the reflection's place (the self beside the attacker
+ *  explodes, the other is the real one). The lower of this and the
+ *  triggering damage is the table's to apply. */
+export async function rollShatter(actor, k, { self = false } = {}) {
   const DamageRoll = globalThis.CONFIG?.Dice?.rolls?.find?.((R) => R.name === "DamageRoll");
   if (!DamageRoll) return null;
   const roll = new DamageRoll(shatterFormula(k.level), {}, { rollerId: game.user.id });
-  return roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: `${k.reflection.shatter.name}: ${t("GLRAIL.kit.thaum.shatterFlavor")}`,
+  return roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: `${k.reflection.shatter.name}: ${t(self ? "GLRAIL.kit.thaum.shatterSelfFlavor" : "GLRAIL.kit.thaum.shatterFlavor")}`,
     flags: { pf2e: { context: { type: "damage-roll", actor: actor.id, domains: ["damage"], options: ["area-damage", "action:shatter"] } } } });
 }
-async function shatter(host, actor, k, button) {
-  const r = k?.reflection;
+async function shatter(host, actor, k, event, button) {
+  const r = k?.reflection, self = !!event?.shiftKey;
   if (!r?.up || !r.shatter || host.kitBusy) return host.deny(button);
   host.kitBusy = true;
   try {
-    await (host.rollShatter ?? rollShatter)(actor, k);
-    askMirror(host, { op: "end", actor: actor.uuid });
+    await (host.rollShatter ?? rollShatter)(actor, k, { self });
+    askMirror(host, { op: "end", actor: actor.uuid, ...(self ? { swap: true } : {}) });
   } catch (e) { warn("PF2e HUD | shatter", e); } finally { host.kitBusy = false; }
   return null;
 }
@@ -891,13 +894,16 @@ async function shatter(host, actor, k, button) {
  *  then the implement's benefit: the weapon's through the module's own
  *  press, the mirror's (concealed to the mark, which PF2e cannot model per
  *  creature) as the kit's own self effect until the start of the next turn. */
-async function intensify(host, actor, k, event, ctx, button) {
+async function intensify(host, actor, k, which, event, ctx, button) {
   const i = k?.intensify, held = heldOf(k) ?? [];
-  if (!i || !k.up || !held.length || host.kitBusy || (i.freq && i.freq.left <= 0)) return host.deny(button);
+  /* the chip's implement while both are in hand, else the one held (the weapon first) */
+  const use = which || (held.includes("weapon") ? "weapon" : "mirror");
+  if (!i || !k.up || !held.includes(use) || host.kitBusy || (i.freq && i.freq.left <= 0)) return host.deny(button);
+  if (use === "weapon" && !game.pf2eThaumVuln?.intensifyImplement) return host.deny(button);
   host.kitBusy = true;
   try {
     await useItem(actor.items.get(i.id), event);
-    if (held.includes("weapon") && game.pf2eThaumVuln?.intensifyImplement) await game.pf2eThaumVuln.intensifyImplement(actor);
+    if (use === "weapon") await game.pf2eThaumVuln.intensifyImplement(actor);
     else {
       for (const e of list(actor.itemTypes?.effect).filter((x) => x.getFlag?.(SUITE_ID, INTENSIFY_FLAG))) await e.delete();
       await actor.createEmbeddedDocuments("Item", [{
@@ -922,12 +928,14 @@ async function intensify(host, actor, k, event, ctx, button) {
 
 const reflectionOf = (actor) => list(actor?.itemTypes?.effect).find((e) => e.getFlag?.(SUITE_ID, REFLECTION_FLAG)) ?? null;
 
-/** End `actor`'s reflection: its token and its effect. `keep` is the token
- *  that stays (the original, unless the reflection moved). */
-export async function endReflection(actor, { to = null } = {}) {
+/** End `actor`'s reflection: its token and its effect. The original stays
+ *  where it is, unless it is sent `to` a point (the reflection moved) or
+ *  `swap`s into the reflection's place (a Shatter of Spectre's own space). */
+export async function endReflection(actor, { to = null, swap = false } = {}) {
   const fx = reflectionOf(actor);
   const tokenUuid = fx?.getFlag?.(SUITE_ID, REFLECTION_FLAG)?.token ?? null;
   const tok = tokenUuid ? await fromUuid(tokenUuid).catch(() => null) : null;
+  if (swap && tok) to = { x: tok.x, y: tok.y };
   /* the effect first: the original's move below is then no longer a
      reflection's, and its updateToken ends nothing a second time */
   if (fx) await fx.delete().catch(() => null);
@@ -942,7 +950,7 @@ async function onMirrorAsk(payload, _claimed, meta) {
   if (!user || !actor || actor.type !== "character" || !actor.testUserPermission?.(user, "OWNER")) return;
   const k = kitOf(actor);
   if (k?.id !== "thaum" || !k.reflection) return;
-  if (payload.op === "end") { if (k.reflection.up && k.reflection.shatter) await endReflection(actor); return; }
+  if (payload.op === "end") { if (k.reflection.up && k.reflection.shatter) await endReflection(actor, { swap: payload.swap === true }); return; }
   if (payload.op !== "reflect" || k.reflection.up || !(k.implements ?? []).some((x) => x.key === "mirror" && x.held)) return;
   const doc = await fromUuid(String(payload.token ?? "")).catch(() => null);
   const scene = doc?.parent;
@@ -1182,8 +1190,8 @@ export async function kitPress(host, verb, button, event) {
   if (v === "exploit") return exploit(host, actor, k, event, ctx, button);
   if (v === "draw") return drawImplement(host, actor, k, a, event, ctx, button);
   if (v === "reflect") return reflect(host, actor, k, event, ctx, button);
-  if (v === "shatter") return shatter(host, actor, k, button);
-  if (v === "intensify") return intensify(host, actor, k, event, ctx, button);
+  if (v === "shatter") return shatter(host, actor, k, event, button);
+  if (v === "intensify") return intensify(host, actor, k, a === "weapon" || a === "mirror" ? a : null, event, ctx, button);
   return deny();
 }
 

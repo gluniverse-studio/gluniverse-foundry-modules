@@ -1107,7 +1107,7 @@ export function KIT_THAUM(art = () => null, { lag = 0, result = "success", held 
     closeDialog() { state.dialog = null; },
     /** the GM's half of Mirror's Reflection, as installMirror writes it */
     async reflect(x, y) { effects.push(effectOf({ name: "Mirror's Reflection", system: { slug: "effect-mirrors-reflection", rules: [] }, flags: { "gluniverse-foundry-modules": { "ph.reflection": { token: "Scene.s.Token.refl" } } } })); state.reflectedAt = { x, y }; changed(); },
-    async endReflection() { for (const e of effects.filter((e) => e.flags?.["gluniverse-foundry-modules"]?.["ph.reflection"])) effects.splice(effects.indexOf(e), 1); changed(); },
+    async endReflection({ swap = false } = {}) { for (const e of effects.filter((e) => e.flags?.["gluniverse-foundry-modules"]?.["ph.reflection"])) effects.splice(effects.indexOf(e), 1); state.lastEnd = { swap }; if (swap && state.reflectedAt) Object.assign(own.document, state.reflectedAt); changed(); },
     /** a new round: the once-a-round uses come back, the reflection and the
      *  mirror's intensify end (the start of Spectre's turn) */
     newRound() {
