@@ -49,7 +49,7 @@ export const KICON = Object.freeze({
   finisher: I('<path d="M2.5 13.5 13.5 2.5"/><path d="M9.5 2.5h4v4"/><path d="M2.5 9.5l4 4"/>'),
   reload: I('<path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M11.8 1.9v2.8H9"/>'),
   x: I('<path d="M4 4l8 8M12 4l-8 8"/>'),
-  /* the thaumaturge (DRAFT): an eye for Exploit Vulnerability, the mirror
+  /* the thaumaturge: an eye for Exploit Vulnerability, the mirror
      and the dagger as the implements' marks, the empowerment's spark, the
      intensify's doubled chevron */
   eye: I('<path d="M1.5 8C3.4 4.9 5.6 3.6 8 3.6s4.6 1.3 6.5 4.4c-1.9 3.1-4.1 4.4-6.5 4.4S3.4 11.1 1.5 8z"/><circle cx="8" cy="8" r="1.9" class="f"/>'),
@@ -386,7 +386,7 @@ const QHERO = (k, t) => {
 </div>`;
 };
 
-/* ── the thaumaturge (DRAFT; kits/exploit.mjs) ─────────────────────
+/* ── the thaumaturge (kits/exploit.mjs) ─────────────────────
    Two things on the gauge, nothing else (owner, 2026-12-09): Exploit
    Vulnerability and the implement in hand.
 

@@ -100,7 +100,7 @@
  *          &form=<key> the form, &panel=forms|spark&sel=<key>&stage=present a
  *          still of a stage, &loose=1 the spark let loose, &combat=1 an
  *          encounter (Shift Immanence's once a round is enforced only in one).
- *   &kit=thaum is PLAYED too (DRAFT), on a stand-in thaumaturge (Spectre, fixtures
+ *   &kit=thaum is PLAYED too, on a stand-in thaumaturge (Spectre, fixtures
  *          KIT_THAUM) with a stand-in pf2e-thaum-vuln api: press the EV slot (or V) to
  *          exploit the one target; 1 the mirror cell (draw, Mirror's Reflection, Shatter),
  *          2 the dagger cell (Spectral Dagger), 3 Implement's Empowerment, 4 Intensify
@@ -307,7 +307,7 @@ try {
   if (monk && q.get('stun') === '0') monk.toggle.checked = false;
   const reaper = q.get('kit') === 'ikons' && model.role === 'player'
     ? KIT_REAPER(art, { lag: +(q.get('lag') ?? 90), fail: q.get('fail') === '1', spark: q.get('spark') ?? 'barrows-edge', form: q.get('form') ?? 'scythe', changed: () => { clearTimeout(refreshT); refreshT = setTimeout(() => refreshKit(), 16); } }) : null;
-  /* the thaumaturge is PLAYED (DRAFT): a stand-in Spectre with a stand-in
+  /* the thaumaturge is PLAYED: a stand-in Spectre with a stand-in
      pf2e-thaum-vuln api (fixtures KIT_THAUM) */
   const thaum = q.get('kit') === 'thaum' && model.role === 'player'
     ? KIT_THAUM(art, { lag: +(q.get('lag') ?? 90), result: q.get('result') ?? 'success', held: q.get('held') ?? 'mirror', up: q.get('up'), level: +(q.get('level') ?? 8), reflected: q.get('reflected') === '1', intense: q.get('intense'), spent: q.get('spent') === '1', changed: () => { clearTimeout(refreshT); refreshT = setTimeout(() => refreshKit(), 16); } }) : null;

@@ -1000,7 +1000,7 @@ export const MEDIC_MODEL = (art, state = "ready") => {
   return medicOf(healer, { party, target, flatfinder: state === "ff", suite: "gluniverse-foundry-modules" });
 };
 
-/* ── a thaumaturge who can be played (DRAFT: the thaumaturge's kit) ────
+/* ── a thaumaturge who can be played (the thaumaturge's kit) ────
    A stand-in for Spectre (level 8 Kitsune; `level` 9 brings Intensify
    Vulnerability), mutable the way PF2e and the pf2e-thaum-vuln module make
    him: Exploit Vulnerability as an action once a round, the module's own

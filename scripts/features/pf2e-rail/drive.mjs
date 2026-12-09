@@ -907,7 +907,7 @@ export function foldQuarryCard(root, hero, slot) {
   return { from: { x: hx + cx + bw / 2, y: hy + cy + bh / 2 }, to: { x: hx + wx + ww / 2, y: hy + wy + wh / 2 } };
 }
 
-/* ── class kits: the thaumaturge's EV slot (DRAFT; kits/exploit.mjs) ── */
+/* ── class kits: the thaumaturge's EV slot (kits/exploit.mjs) ── */
 
 const evSlotOf = (root) => root?.querySelector?.(".gph-tv") ?? null;
 

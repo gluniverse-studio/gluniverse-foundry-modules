@@ -73,7 +73,7 @@ Suite.register({
        stripped on the client that writes it. */
     if (game.system.id === "pf2e") installFrequencyHold();
     /* Mirror's Reflection is stood up and taken down by the authority GM,
-       rail or not (kits/act.mjs installMirror; DRAFT) */
+       rail or not (kits/act.mjs installMirror) */
     if (game.system.id === "pf2e") { try { installMirror(); } catch (e) { warn("PF2e HUD | reflection", e); } }
     if (game.system.id === "pf2e") watchKits({ stream: isStream(), onDeedSpent: (actor, message) => host?.deedSpent(actor, message), onSave: (message) => host?.stunSave(message) });
     if (!shouldMount({ system: game.system.id, stream: isStream(), pf2eHud })) return;

@@ -614,7 +614,7 @@ is keyed on the mechanic, never on a character: the first test in
 | ikons | the `divine-spark` toggle's suboptions, Shift Immanence's frequency | nothing | a spark move (uses Shift Immanence), each ikon's transcendence |
 | quarry | the slayer's actions and the playtest toggles | the quarry effect (`ph.quarry` flag + PF2e's TokenMark `quarry`) | mark/unmark, the trophy case, the arsenal choice |
 | monk | the stance effect, focus as qi, `stunning-blows` | nothing | the stance, Flurry (two Strikes at the next MAP steps) |
-| thaum (draft) | the `exploit-vulnerability` action and its frequency, the implements (`implement:<key>:equipped`, `weaponImplement`), the `implements-empowerment` toggle | Mirror's Reflection (a second token, `ph.reflection`), the mirror's Intensify (`ph.intensify`); Exploit Vulnerability itself is the pf2e-thaum-vuln module's | Exploit (the module), draw an implement, Mirror's Reflection / Shatter, Empowerment, Intensify |
+| thaum | the `exploit-vulnerability` action and its frequency, the implements (`implement:<key>:equipped`, `weaponImplement`), the `implements-empowerment` toggle | Mirror's Reflection (a second token, `ph.reflection`), the mirror's Intensify (`ph.intensify`); Exploit Vulnerability itself is the pf2e-thaum-vuln module's | Exploit (the module), draw an implement, Mirror's Reflection / Shatter, Empowerment, Intensify |
 
 **The chamber reads rounds, never `remaining`.** PF2e's
 `strike.ammunition.remaining` is the room left in the chamber (capacity less
@@ -985,7 +985,7 @@ keeps violet.
 To see it: `?kit=ikons` (M a new round; `&panel=forms|spark&sel=&stage=present`,
 `&loose=1`, `&combat=1`).
 
-**The thaumaturge** (DRAFT, 2026-12-09; `kits/exploit.mjs`, `kits/view.mjs` THAUM
+**The thaumaturge** (2026-12-09; `kits/exploit.mjs`, `kits/view.mjs` THAUM
 and TVHERO, `kits/act.mjs`). Keyed on the `exploit-vulnerability` action. The
 gauge plays two things: Exploit Vulnerability and the implement in hand.
 
@@ -1057,7 +1057,9 @@ is Spectre's, the square is in reach. It makes a copy of Spectre's token there
 keeps its sight, and a second vision source shows the table what Spectre cannot
 see) and a self effect naming it. It is never a combatant. The reflection ends at
 the start of Spectre's next turn, when either token moves, when the effect goes,
-or on Shatter (the adept benefit: the damage rolled as PF2e `area-damage`,
+or on Shatter (the adept benefit: the damage rolled as PF2e `area-damage` on
+the card PF2e posts for its own `@Damage` link, the Adept Benefit (Mirror) item
+its origin and its traits on the card,
 then it ends). A press shatters the reflection. A Shift-press shatters
 Spectre's own space: the GM's end carries `swap`, and his token takes the
 reflection's place. If the reflection moved, the original takes its place

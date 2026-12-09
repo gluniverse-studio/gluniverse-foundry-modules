@@ -26,7 +26,7 @@
  *             qi (the focus pool), Flurry of Blows, Stunning Blows
  *   thaum     Exploit Vulnerability as the pf2e-thaum-vuln module writes it
  *             (its self effect and flags), the implement in hand, Implement's
- *             Empowerment, Mirror's Reflection and Intensify Vulnerability (DRAFT)
+ *             Empowerment, Mirror's Reflection and Intensify Vulnerability
  *
  * A weapon's forms (`formsOf`) are separate from every kit: any weapon whose
  * forms were captured carries them, so the wheel is the strike row's, and a
@@ -448,7 +448,7 @@ function monk(actor, ctx = {}) {
   return m;
 }
 
-/* ── the thaumaturge (DRAFT; kits/exploit.mjs) ─────────────────────
+/* ── the thaumaturge (kits/exploit.mjs) ─────────────────────
    Exploit Vulnerability as the pf2e-thaum-vuln module writes it (PF2e 8.7
    models none of it): the self effect, Mortal Weakness or Personal
    Antithesis, whose TokenMark names the creature; the module's flags give the

@@ -2645,7 +2645,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kqhero.is-mark .gph-kqc-ghost { animation: gph-qhghost calc(var(--gph-hlen) * (1 - var(--gph-hfold, 0.85)) * 2) var(--gl-ease) var(--gph-hat-fold) forwards; }
 @keyframes gph-qhghost { 0% { opacity: 0.35; translate: 0 0; scale: 1; } 100% { opacity: 0; translate: 0 -14px; scale: 1.04; } }
 
-/* ── the thaumaturge (DRAFT; kits/view.mjs THAUM and TVHERO, kits/exploit.mjs) ──
+/* ── the thaumaturge (kits/view.mjs THAUM and TVHERO, kits/exploit.mjs) ──
    Two things on the gauge: Exploit Vulnerability and the implement in hand.
    The EV slot is the quarry's eye window (the same brackets, face and wipe),
    carrying the mode's tag and the value Spectre learned in the rail's

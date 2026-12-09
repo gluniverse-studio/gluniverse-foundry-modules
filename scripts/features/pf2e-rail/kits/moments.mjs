@@ -81,7 +81,7 @@ export const KIT_HEROES = Object.freeze(["kill"]);
  *  the instrument's own steps (a stance the stamp, Flurry the slots arming,
  *  a landed Stunning Blows the ring, qi a bead). */
 export const KIT_ALIAS = Object.freeze({ unaim: "unpin", mark: "pin", unmark: "unpin", stance: "stance-stamp", flurry: "arm", stun: "ring", qi: "bead",
-  /* the thaumaturge (DRAFT) makes no sounds of its own (sounds are off,
+  /* the thaumaturge makes no sounds of its own (sounds are off,
      owner 2026-11-30): every beat borrows a shipped step */
   exploit: "pin", lapse: "unpin", botch: "deny", wield: "draw", stow: "unload", reflect: "card", shatter: "snuff", intensify: "stamp" });
 export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT_STEPS].map((b) => [b, `assets/pf2e-rail/kits/${KIT_ALIAS[b] ?? b}.wav`])));

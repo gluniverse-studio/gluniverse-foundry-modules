@@ -32,6 +32,7 @@ import { BURSTS, BURST_BOX } from "../scripts/features/pf2e-rail/kits/burst.mjs"
 import { actionText, ikonText, plainText, ruleWords, traitWord } from "../scripts/features/pf2e-rail/kits/text.mjs";
 import { KIT_REAPER, REAPER_IKON_TEXT, REAPER_TRANSCEND_TEXT, KIT_THAUM } from "./pf2e-rail-fixtures.mjs";
 import * as EX from "../scripts/features/pf2e-rail/kits/exploit.mjs";
+import { traitsIn } from "../scripts/features/chat-cards/working.mjs";
 import { SHED_ORDER } from "../scripts/features/pf2e-rail/const.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -213,7 +214,7 @@ await section("a weapon's forms change only the form's own fields", () => {
 /* ══ the markup ════════════════════════════════════════════════════════ */
 
 const KITS = { chamber: KR.kitOf(aaron(rifle([FIRE_ROUND], 0)), { loc }), panache: KR.kitOf(hangedman(true, true), { loc }), ikons: KR.kitOf(reaper("barrows-edge"), { loc }), quarry: KR.kitOf(spectre(true), { loc }), monk: KR.kitOf(vital(true), { loc, party }),
-  /* the thaumaturge (DRAFT): exploited, the mirror in hand, level 9 */
+  /* the thaumaturge: exploited, the mirror in hand, level 9 */
   thaum: EX.exploited(KR.kitOf(KIT_THAUM(() => null, { up: "mortal", held: "mirror", level: 9 }).actor, { loc }), { markOf: () => ({ name: "Ghoul Stalker", img: "g.webp" }) }) };
 const EMPTY = { chamber: KR.kitOf(aaron(rifle([], 1)), { loc }), panache: KR.kitOf(hangedman(false), { loc }), quarry: KR.kitOf(spectre(false), { loc }), monk: KR.kitOf(vital(false), { loc, party }),
   /* nothing exploited, the mirror reflected (Shatter answers its cell) */
@@ -1346,7 +1347,7 @@ await section("Reaper: the move, the transcendence, the morph, the card, the hov
   for (const id of KIT_STEPS) ok(existsSync(ROOT + KIT_SOUNDS[id]), `the ${id} sound is missing (${KIT_SOUNDS[id]})`);
 });
 
-/* ══ the thaumaturge (DRAFT) ═══════════════════════════════════════════
+/* ══ the thaumaturge ═══════════════════════════════════════════════════
    Exploit Vulnerability is the pf2e-thaum-vuln module's (PF2e models none
    of it), so everything here fails silently: a guard out of order asks the
    module into a half-written state (no GM: its flags set and no effect), a
@@ -1490,6 +1491,25 @@ await section("the thaumaturge: the module's road guarded, its answer read, the 
       await A.kitPress(host, "reflect", btn, {});
       await A.kitPress(host, "shatter", btn, { shiftKey: true });
       ok(rolled.length === 2 && rolled[1]?.self === true && asked.at(-1)?.swap === true && th.lastEnd?.swap === true && !KR.kitOf(th.actor).reflection?.up, "a Shift-press shatters Spectre's own space, and the GM moves him into the reflection's place"); }
+    /* Shatter's card is PF2e's own for the adept benefit's @Damage: Chat Cards titles it by its origin and reads its trait row */
+    { const { th } = stand({ held: "mirror", reflected: true });
+      const k = KR.kitOf(th.actor), adept = th.actor.items.get(k.reflection.shatter.id);
+      adept.system.traits.value = ["thaumaturge"]; adept.getOriginData = () => ({ uuid: adept.uuid, type: adept.type });
+      const sent = [], renders = [];
+      class DamageRoll { constructor(formula, data, options) { this.formula = formula; this.options = options; } toMessage(data) { sent.push({ formula: this.formula, ...data }); return data; } }
+      const was = { CONFIG: globalThis.CONFIG, ChatMessage: globalThis.ChatMessage };
+      globalThis.CONFIG = { Dice: { rolls: [DamageRoll] }, PF2E: { actionTraits: { thaumaturge: "PF2E.TraitThaumaturge", manipulate: "PF2E.TraitManipulate" }, traitsDescriptions: { thaumaturge: "PF2E.TraitDescriptionThaumaturge" } } };
+      globalThis.ChatMessage = { getSpeaker: (o) => ({ actor: o.actor?.id ?? null }) };
+      globalThis.foundry.applications.handlebars = { renderTemplate: async (path, o) => { renders.push([path, o]); return `<h4 class="action"><strong>${o.title}</strong></h4>`; } };
+      try {
+        for (const self of [false, true]) {
+          await A.rollShatter(th.actor, k, { self });
+          const m = sent.at(-1), ctx = m?.flags?.pf2e?.context, tags = traitsIn(m?.flavor);
+          ok(m?.flags?.pf2e?.origin?.uuid === adept.uuid && renders.at(-1)?.[0] === "systems/pf2e/templates/chat/action/header.hbs" && renders.at(-1)?.[1]?.title === adept.name, `Shatter's card (${self ? "Shift-press" : "press"}) names the Adept Benefit (Mirror) item as its origin and in PF2e's header, so Chat Cards titles it by the item, never "Damage"`);
+          ok(ctx?.type === "damage-roll" && ctx.options.includes("area-damage") && eq(ctx.traits, ["thaumaturge"]) && tags.length === 1 && tags[0].slug === "thaumaturge" && tags[0].label === "PF2E.TraitThaumaturge", `Shatter's card (${self ? "Shift-press" : "press"}) carries the item's action traits in its context and in PF2e's trait row`);
+          ok(!("sourceType" in ctx), "Shatter's card calls for no save (the rule has none), so it never waits on one");
+        }
+      } finally { globalThis.CONFIG = was.CONFIG; globalThis.ChatMessage = was.ChatMessage; delete globalThis.foundry.applications.handlebars; } }
     { const { host, btn, th } = stand({ held: "mirror" });
       host.pickSquare = async () => null; host.askMirror = () => true;
       await A.kitPress(host, "reflect", btn, {});

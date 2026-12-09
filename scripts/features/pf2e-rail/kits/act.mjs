@@ -33,6 +33,7 @@ import { KIT_LEVELS, KIT_SOUNDS, heroCues, kitCues, readCues } from "./moments.m
 import { CHOOSE_GRACE, CHOOSE_POLL, CHOOSE_WAIT, DENY as EV_DENY, EV_MODULE, EXPLOIT, INTENSIFY_FLAG, PRESENT as EV_PRESENT, READ, REFLECTION_FLAG, REFLECT_RANGE, WISP, heldOf, inReach, shatterFormula } from "./exploit.mjs";
 import { authorityGM, isAuthority } from "../../../core/gm-authority.mjs";
 import { emitSocket, onSocket } from "../../../core/socket.mjs";
+import { escapeHTML as esc } from "../../../core/util.mjs";
 import { RELOAD } from "./breech.mjs";
 import { HOLD } from "./hold.mjs";
 import { DEED_HERO, deedDamage, deedPrecision, deedTarget } from "./deed.mjs";
@@ -648,7 +649,7 @@ export function refuseMark(host, p) {
   setTimeout(() => host.endMark(p), markMs(host, PRESENT));
 }
 
-/* ── the thaumaturge (DRAFT; kits/exploit.mjs) ──────────────────────
+/* ── the thaumaturge (kits/exploit.mjs) ──────────────────────
    Exploit Vulnerability is the pf2e-thaum-vuln module's: its one road,
    `game.pf2eThaumVuln.exploitVuln()`, reads the controlled token and the
    user's targets, rolls PF2e's check against its own DC and writes the
@@ -909,13 +910,29 @@ async function reflect(host, actor, k, event, ctx, button) {
  *  shatters the reflection; a Shift-press shatters Spectre's own space, and
  *  his token takes the reflection's place (the self beside the attacker
  *  explodes, the other is the real one). The lower of this and the
- *  triggering damage is the table's to apply. */
+ *  triggering damage is the table's to apply.
+ *  The card is the one PF2e posts for the adept benefit's own `@Damage`
+ *  link (`DamagePF2e.roll`): its origin is the Adept Benefit (Mirror) item,
+ *  so a card that reads its item by the origin (Chat Cards) is titled by it,
+ *  and its flavor is PF2e's header and trait row, the item's action traits. */
 export async function rollShatter(actor, k, { self = false } = {}) {
   const DamageRoll = globalThis.CONFIG?.Dice?.rolls?.find?.((R) => R.name === "DamageRoll");
   if (!DamageRoll) return null;
+  const item = actor.items?.get?.(k.reflection.shatter.id) ?? null;
+  const name = String(item?.name ?? k.reflection.shatter.name ?? "");
+  const known = globalThis.CONFIG?.PF2E?.actionTraits ?? {}, about = globalThis.CONFIG?.PF2E?.traitsDescriptions ?? {};
+  const traits = list(item?.system?.traits?.value).filter((x) => x in known);
+  const render = globalThis.foundry?.applications?.handlebars?.renderTemplate;
+  const head = render ? await render("systems/pf2e/templates/chat/action/header.hbs", { title: name, subtitle: "PF2E.Damage.Kind.Damage.Roll.Noun" }) : `<h4 class="action"><strong>${esc(name)}</strong></h4>`;
+  const tags = traits.map((x) => ({ x, label: t(known[x]) })).sort((a, b) => a.label.localeCompare(b.label))
+    .map(({ x, label }) => `<span class="tag" data-trait="${esc(x)}"${about[x] ? ` data-tooltip="${esc(about[x])}"` : ""}>${esc(label)}</span>`).join("");
+  const flavor = head + (tags ? `<div class="tags" data-tooltip-class="pf2e">${tags}</div><hr />` : "")
+    + `<p>${esc(t(self ? "GLRAIL.kit.thaum.shatterSelfFlavor" : "GLRAIL.kit.thaum.shatterFlavor"))}</p>`;
+  const token = actor.getActiveTokens?.(false, true)?.find?.((tk) => !tk.getFlag?.(SUITE_ID, REFLECTION_FLAG)) ?? null;
   const roll = new DamageRoll(shatterFormula(k.level), {}, { rollerId: game.user.id });
-  return roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: `${k.reflection.shatter.name}: ${t(self ? "GLRAIL.kit.thaum.shatterSelfFlavor" : "GLRAIL.kit.thaum.shatterFlavor")}`,
-    flags: { pf2e: { context: { type: "damage-roll", actor: actor.id, domains: ["damage"], options: ["area-damage", "action:shatter"] } } } });
+  return roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor, token }), flavor,
+    flags: { pf2e: { context: { type: "damage-roll", actor: actor.id, token: token?.id ?? null, domains: ["damage"], options: ["area-damage", "action:shatter"], traits },
+      ...(item?.getOriginData ? { origin: item.getOriginData() } : {}) } } });
 }
 async function shatter(host, actor, k, event, button) {
   const r = k?.reflection, self = !!event?.shiftKey;
@@ -1230,7 +1247,7 @@ export async function kitPress(host, verb, button, event) {
     return host.spend(st.cost ?? 1, false, ctx);
   }
   if (v === "flurry") return flurry(host, actor, k, event, ctx, button);
-  /* the thaumaturge (DRAFT; kits/exploit.mjs) */
+  /* the thaumaturge (kits/exploit.mjs) */
   if (v === "exploit") return exploit(host, actor, k, event, ctx, button);
   if (v === "draw") return drawImplement(host, actor, k, a, event, ctx, button);
   if (v === "reflect") return reflect(host, actor, k, event, ctx, button);
