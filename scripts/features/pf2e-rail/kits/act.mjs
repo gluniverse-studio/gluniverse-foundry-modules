@@ -29,7 +29,10 @@
 import { SUITE_ID, warn } from "../../../core/const.mjs";
 import { diceSettled } from "../../../core/dice-wait.mjs";
 import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, deedSpends, formCopies, formOfSource, formPatch, formsOf, flurryStrike, kitOf, sparkOf } from "./read.mjs";
-import { KIT_LEVELS, KIT_SOUNDS, heroCues, kitCues } from "./moments.mjs";
+import { KIT_LEVELS, KIT_SOUNDS, heroCues, kitCues, readCues } from "./moments.mjs";
+import { CHOOSE_GRACE, CHOOSE_POLL, CHOOSE_WAIT, DENY as EV_DENY, EV_MODULE, EXPLOIT, INTENSIFY_FLAG, PRESENT as EV_PRESENT, READ, REFLECTION_FLAG, REFLECT_RANGE, WISP, heldOf, inReach, shatterFormula } from "./exploit.mjs";
+import { authorityGM, isAuthority } from "../../../core/gm-authority.mjs";
+import { emitSocket, onSocket } from "../../../core/socket.mjs";
 import { RELOAD } from "./breech.mjs";
 import { HOLD } from "./hold.mjs";
 import { DEED_HERO, deedDamage, deedPrecision, deedTarget } from "./deed.mjs";
@@ -645,6 +648,350 @@ export function refuseMark(host, p) {
   setTimeout(() => host.endMark(p), markMs(host, PRESENT));
 }
 
+/* ── the thaumaturge (DRAFT; kits/exploit.mjs) ──────────────────────
+   Exploit Vulnerability is the pf2e-thaum-vuln module's: its one road,
+   `game.pf2eThaumVuln.exploitVuln()`, reads the controlled token and the
+   user's targets, rolls PF2e's check against its own DC and writes the
+   effects (on a success only after its own choice window). The kit guards
+   its sharp edges BEFORE asking it, in this order (DENY_WHY): the module
+   is there, exactly one creature is targeted, Spectre has a token here
+   (which the kit controls: the module reads the controlled token), an
+   implement is in hand (the module refuses without one; the kit lights
+   the draw instead), a GM who sees the truth is online (the module writes
+   the target's effect through the GM; without one it leaves its flags set
+   and no effect), and the action's once a round is not spent. It spends
+   that frequency as PF2e's createUseActionMessage does (the module never
+   does), once the check was rolled: a check dialog cancelled spends
+   nothing and writes nothing.
+
+   The press PRESENTS the target in the slot; the module's answer (its
+   self effect, read off the diff by the host, `exploitAnswer`) commits it
+   with the hero beat, on this rail only. Where a stand is a host's:
+   `exploiting` (the stand, or null), `presentExploit({ stage, card, why })`,
+   `endExploit(p)`. Timers, never frames. */
+
+export const THAUM_SOCKET = "pf2e-rail.thaum";
+const evMs = (host, T) => D.token(host.root, T.length, T.fallback);
+const ownToken = (actor) => list(actor?.getActiveTokens?.(true, false) ?? actor?.getActiveTokens?.()).find((tk) => !tk.document?.getFlag?.(SUITE_ID, REFLECTION_FLAG)) ?? null;
+
+/** Why the kit refuses an exploit before the module is asked, or null. */
+export function evGuard(actor, k) {
+  if (!globalThis.game?.pf2eThaumVuln?.exploitVuln) return "module";
+  const targets = [...(game.user?.targets ?? [])].filter((tk) => tk.actor && tk.actor !== actor);
+  if (targets.length !== 1 || (game.user?.targets?.size ?? targets.length) !== 1) return "target";
+  if (!ownToken(actor)) return "token";
+  let enforce = true;
+  try { enforce = game.settings.get(EV_MODULE, "enforceHeldImplement") !== false; } catch { /* the module's default */ }
+  if (enforce && !(k?.implements ?? []).some((x) => x.held)) return "held";
+  if (!authorityGM()) return "gm";
+  if (k?.ev?.freq && k.ev.freq.left <= 0) return "spent";
+  return null;
+}
+
+/** Was Exploit Vulnerability's check rolled by `actor` since `since`? The
+ *  module's check carries its own DC slug; a dialog cancelled posts none. */
+export function evRolled(actor, since) {
+  return list(game.messages?.contents ?? game.messages).some((m) => (m.timestamp ?? 0) >= since && (m.actor?.id ?? m.speaker?.actor) === actor.id
+    && m.flags?.pf2e?.context?.dc?.slug === "exploit-vulnerability");
+}
+
+/** Spend one use of the action's frequency, as PF2e's createUseActionMessage
+ *  does (`frequency.value - 1`); out of combat the HUD's use is held. */
+export async function spendFrequency(item) {
+  const f = item?.system?.frequency;
+  if (!f || !(Number(f.max) > 0)) return false;
+  const v = Number(f.value ?? f.max);
+  await useHeld(item, () => item.update({ "system.frequency.value": Math.max(0, v - 1) }));
+  return true;
+}
+
+/** The kit refused: the slot says why, then is the model's again. */
+export function denyExploit(host, why) {
+  const p = host.presentExploit?.({ stage: "deny", why }) ?? null;
+  if (!p) return false;
+  playKitSound("deny");
+  setTimeout(() => host.endExploit(p), evMs(host, EV_DENY));
+  return true;
+}
+
+/** The module wrote the self effect this slot's `p` presented: the hero
+ *  beat reads it (kits/exploit.mjs READ) and folds into the slot, whose own
+ *  commit stamps the tag; then the slot is the model's. `reading` is the
+ *  mode, value and type, from the kit as PF2e now holds it. */
+export function commitExploit(host, p, reading) {
+  if (!p || host.exploiting !== p || !["present", "choose"].includes(p.stage)) return;
+  p.stage = "read";
+  p.reading = reading ?? null;
+  host.render?.();
+  const wait = Math.max(0, evMs(host, EV_PRESENT) - (Date.now() - (p.at ?? 0)));
+  const r = D.kitBeat(host.root, "exploit", { wait }) ?? {};
+  const ms = r.ms ?? evMs(host, EXPLOIT), at0 = r.wait ?? wait;
+  const cues = r.heroMs ? readCues().map(([id, at]) => [id, r.heroWait + at * r.heroMs]) : kitCues("exploit").map(([id, at]) => [id, at0 + at * ms]);
+  for (const [id, t0] of cues) setTimeout(() => playKitSound(id), t0);
+  /* the spectral wisp trails the fold (kits/scent.mjs, the quarry's) */
+  if (r.scent && r.heroMs) {
+    const hero = host.root?.querySelector?.(".gph-tvhero");
+    const played = hero && host.scent?.play(host.root, { ...r.scent, tone: getComputedStyle(hero).color, ms: evMs(host, WISP), delay: r.heroWait + r.heroMs * READ.fold });
+    if (played) hero.dataset.gl = "";
+  }
+  setTimeout(() => host.endExploit(p), at0 + ms * EXPLOIT.land);
+}
+
+/** The module wrote nothing for `p` (a dialog cancelled, its window closed
+ *  with no choice, no answer in time), or a critical failure (`botch`):
+ *  the presented target goes, the slot is the model's. */
+export function refuseExploit(host, p, stage = "refused") {
+  if (!p || host.exploiting !== p || !["present", "choose"].includes(p.stage)) return;
+  p.stage = stage;
+  D.evStage(host.root, stage);
+  playKitSound("deny");
+  setTimeout(() => host.endExploit(p), evMs(host, stage === "botch" ? EV_DENY : EV_PRESENT));
+}
+
+/** The host's diff while a stand is up: the module's answer commits it
+ *  (`exploit`), a critical failure lets it go (`botch`), and the lapse of
+ *  the exploit the module deleted first is not played. Returns the beats
+ *  left for the rail to play. Never commits a stand it did not present. */
+export function exploitAnswer(host, beats, kit) {
+  const p = host.exploiting;
+  if (!p || !beats?.length) return beats;
+  let out = beats.filter((b) => b !== "lapse");
+  if (["present", "choose"].includes(p.stage) && out.includes("exploit")) {
+    out = out.filter((b) => b !== "exploit");
+    const up = kit?.up ?? {};
+    commitExploit(host, p, { mode: up.mode, value: up.value ?? null, type: up.type ?? null });
+  } else if (["present", "choose"].includes(p.stage) && out.includes("botch")) {
+    out = out.filter((b) => b !== "botch");
+    refuseExploit(host, p, "botch");
+  }
+  return out;
+}
+
+async function exploit(host, actor, k, event, ctx, button) {
+  /* one exploit at a time */
+  if (host.kitBusy || host.exploiting) return null;
+  const item = actor.items.get(k?.ev?.id);
+  if (!item) return host.deny(button);
+  /* without the module the kit is PF2e's plain action and its once a round */
+  if (!globalThis.game?.pf2eThaumVuln?.exploitVuln) {
+    if (k.ev.freq && k.ev.freq.left <= 0) { if (!denyExploit(host, "spent")) ui.notifications?.info(t("GLRAIL.kit.thaum.deny.spent")); return host.deny(button); }
+    await useItem(item, event);
+    return host.spend(k.ev.cost ?? 1, false, ctx);
+  }
+  const why = evGuard(actor, k);
+  if (why) { if (!denyExploit(host, why)) ui.notifications?.info(t(`GLRAIL.kit.thaum.deny.${why}`)); return host.deny(button); }
+  /* the module reads the controlled token: Spectre's own, alone */
+  const own = ownToken(actor);
+  try { own?.control?.({ releaseOthers: true }); } catch { /* a token not on this canvas */ }
+  const tk = [...game.user.targets][0];
+  const name = host.nameOf(tk) || t("GLRAIL.skill.target");
+  const img = tk.document?.texture?.src ?? tk.actor?.img ?? null;
+  const p = host.presentExploit?.({ stage: "present", card: { name, img } }) ?? null;
+  if (p) playKitSound("card");
+  host.kitBusy = true;
+  const since = Date.now() - 50;
+  try { await game.pf2eThaumVuln.exploitVuln(); } catch (e) { /* PF2e's check dialog cancelled throws */ warn("PF2e HUD | exploit vulnerability", e); } finally { host.kitBusy = false; }
+  if (!evRolled(actor, since)) { refuseExploit(host, p); return host.deny(button); }
+  /* rolled: the action and its once a round are spent, whatever came of it */
+  await spendFrequency(actor.items.get(item.id) ?? item);
+  host.spend(k.ev.cost ?? 1, false, ctx);
+  /* the answer: a failure writes Personal Antithesis at once, a success
+     waits on the module's own window, a critical failure is Off-Guard; the
+     host commits the first two off the diff. Here only a window left with
+     no choice, or no answer at all, lets the target go. */
+  if (!p) return null;
+  /* a window never seen within CHOOSE_GRACE polls was closed before the
+     first look (or never opened): the target goes then, not at the timeout */
+  const until = Date.now() + CHOOSE_WAIT;
+  let unseen = 0;
+  const look = () => {
+    if (host.exploiting !== p || !["present", "choose"].includes(p.stage)) return;
+    const open = !!globalThis.foundry?.applications?.instances?.get?.("ev-dialog");
+    if (open && p.stage !== "choose") { p.stage = "choose"; D.evStage(host.root, "choose"); }
+    if (!open && p.stage === "present") unseen++;
+    if ((!open && p.stage === "choose") || unseen >= CHOOSE_GRACE || Date.now() > until) return refuseExploit(host, p);
+    setTimeout(look, CHOOSE_POLL);
+  };
+  setTimeout(look, CHOOSE_POLL);
+  return null;
+}
+
+/* ── the implements ──────────────────────────────────────────────── */
+
+/** Draw an implement into the hand: the weapon an action conjures by that
+ *  action (its card), any other by PF2e's own carry change, as the sheet's
+ *  draw does. Held is what PF2e then says, never what was asked for. */
+async function drawImplement(host, actor, k, key, event, ctx, button) {
+  const x = (k?.implements ?? []).find((i) => i.key === key);
+  if (!x || x.held || host.kitBusy) return x?.held ? host.deny(button) : null;
+  const item = actor.items.get(x.id);
+  if (!item) return host.deny(button);
+  host.kitBusy = true;
+  let ok = false;
+  try {
+    if (x.conjure) await useItem(actor.items.get(x.conjure.id), event);
+    await actor.changeCarryType(item, { carryType: "held", handsHeld: 1, inSlot: false });
+    const now = actor.items.get(x.id) ?? item;
+    ok = now.isHeld === true || now.system?.equipped?.carryType === "held";
+  } catch (e) { warn("PF2e HUD | draw implement", e); } finally { host.kitBusy = false; }
+  if (!ok) return host.deny(button);
+  return host.spend(x.conjure?.cost ?? 1, false, ctx);
+}
+
+/** Ask the GM for a reflection write (the host's stand-in in the preview). */
+const askMirror = (host, payload) => {
+  if (typeof host.askMirror === "function") return host.askMirror(payload);
+  const gm = authorityGM();
+  if (!gm) return false;
+  emitSocket(THAUM_SOCKET, payload, { recipients: [gm.id] });
+  return true;
+};
+
+/** Mirror's Reflection: the player clicks a space within 15 feet they can
+ *  see (`host.pickSquare`), the action's card is posted, and the GM's
+ *  client stands a second token of Spectre's own actor there (installMirror). */
+async function reflect(host, actor, k, event, ctx, button) {
+  const r = k?.reflection, mirror = (k?.implements ?? []).find((x) => x.key === "mirror");
+  if (!r || !mirror?.held || r.up || host.kitBusy) return host.deny(button);
+  const own = ownToken(actor);
+  if (!own && !host.askMirror) return host.deny(button);
+  if (!authorityGM() && !host.askMirror) { ui.notifications?.info(t("GLRAIL.kit.thaum.deny.gm")); return host.deny(button); }
+  host.kitBusy = true;
+  try {
+    const at = await host.pickSquare?.(own, REFLECT_RANGE);
+    if (!at) return host.deny(button);
+    await useItem(actor.items.get(r.id), event);
+    askMirror(host, { op: "reflect", actor: actor.uuid, token: own?.document?.uuid ?? null, x: at.x, y: at.y });
+  } finally { host.kitBusy = false; }
+  return host.spend(r.cost ?? 1, false, ctx);
+}
+
+/** Shatter (Adept Benefit, Mirror): the reflection explodes. PF2e's own
+ *  damage roll, an area (`area-damage`), then the GM ends the reflection.
+ *  The lower of this and the triggering damage is the table's to apply. */
+export async function rollShatter(actor, k) {
+  const DamageRoll = globalThis.CONFIG?.Dice?.rolls?.find?.((R) => R.name === "DamageRoll");
+  if (!DamageRoll) return null;
+  const roll = new DamageRoll(shatterFormula(k.level), {}, { rollerId: game.user.id });
+  return roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: `${k.reflection.shatter.name}: ${t("GLRAIL.kit.thaum.shatterFlavor")}`,
+    flags: { pf2e: { context: { type: "damage-roll", actor: actor.id, domains: ["damage"], options: ["area-damage", "action:shatter"] } } } });
+}
+async function shatter(host, actor, k, button) {
+  const r = k?.reflection;
+  if (!r?.up || !r.shatter || host.kitBusy) return host.deny(button);
+  host.kitBusy = true;
+  try {
+    await (host.rollShatter ?? rollShatter)(actor, k);
+    askMirror(host, { op: "end", actor: actor.uuid });
+  } catch (e) { warn("PF2e HUD | shatter", e); } finally { host.kitBusy = false; }
+  return null;
+}
+
+/** Intensify Vulnerability (level 9): the action's card (its once a round),
+ *  then the implement's benefit: the weapon's through the module's own
+ *  press, the mirror's (concealed to the mark, which PF2e cannot model per
+ *  creature) as the kit's own self effect until the start of the next turn. */
+async function intensify(host, actor, k, event, ctx, button) {
+  const i = k?.intensify, held = heldOf(k) ?? [];
+  if (!i || !k.up || !held.length || host.kitBusy || (i.freq && i.freq.left <= 0)) return host.deny(button);
+  host.kitBusy = true;
+  try {
+    await useItem(actor.items.get(i.id), event);
+    if (held.includes("weapon") && game.pf2eThaumVuln?.intensifyImplement) await game.pf2eThaumVuln.intensifyImplement(actor);
+    else {
+      for (const e of list(actor.itemTypes?.effect).filter((x) => x.getFlag?.(SUITE_ID, INTENSIFY_FLAG))) await e.delete();
+      await actor.createEmbeddedDocuments("Item", [{
+        name: t("GLRAIL.kit.thaum.intensifyEffect"), type: "effect", img: "icons/svg/invisible.svg",
+        system: { slug: "intensify-vulnerability-mirror", rules: [], duration: { value: 1, unit: "rounds", expiry: "turn-start", sustained: false }, tokenIcon: { show: true } },
+        flags: { [SUITE_ID]: { [INTENSIFY_FLAG]: "mirror", "ph.intensifyMark": k.up.at?.uuid ?? null } },
+      }]);
+    }
+  } catch (e) { warn("PF2e HUD | intensify vulnerability", e); } finally { host.kitBusy = false; }
+  return host.spend(i.cost ?? 1, false, ctx);
+}
+
+/* ── the reflection, the GM's half ──────────────────────────────────
+   A reflection is a second token of Spectre's own linked actor, so a hit
+   on it is a hit on him, and a self effect that says it stands (every
+   client reads it; the stream camera may too). Only the authority GM
+   writes; it re-derives everything from the documents and the attested
+   sender, never from the payload's claims. It goes at the start of
+   Spectre's next turn, when either self moves (the one that moved is
+   the real one: the original token is moved there, so its combatant
+   stays), when its effect is deleted, and on Shatter. */
+
+const reflectionOf = (actor) => list(actor?.itemTypes?.effect).find((e) => e.getFlag?.(SUITE_ID, REFLECTION_FLAG)) ?? null;
+
+/** End `actor`'s reflection: its token and its effect. `keep` is the token
+ *  that stays (the original, unless the reflection moved). */
+export async function endReflection(actor, { to = null } = {}) {
+  const fx = reflectionOf(actor);
+  const tokenUuid = fx?.getFlag?.(SUITE_ID, REFLECTION_FLAG)?.token ?? null;
+  const tok = tokenUuid ? await fromUuid(tokenUuid).catch(() => null) : null;
+  /* the effect first: the original's move below is then no longer a
+     reflection's, and its updateToken ends nothing a second time */
+  if (fx) await fx.delete().catch(() => null);
+  if (to && tok) { const orig = tok.parent?.tokens?.get?.(tok.getFlag(SUITE_ID, REFLECTION_FLAG)?.of); await orig?.update?.({ x: to.x, y: to.y }, { animate: false }); }
+  if (tok) await tok.delete().catch(() => null);
+}
+
+async function onMirrorAsk(payload, _claimed, meta) {
+  if (!isAuthority() || !payload?.op) return;
+  const user = game.users.get(meta?.attested ?? "");
+  const actor = await fromUuid(String(payload.actor ?? "")).catch(() => null);
+  if (!user || !actor || actor.type !== "character" || !actor.testUserPermission?.(user, "OWNER")) return;
+  const k = kitOf(actor);
+  if (k?.id !== "thaum" || !k.reflection) return;
+  if (payload.op === "end") { if (k.reflection.up && k.reflection.shatter) await endReflection(actor); return; }
+  if (payload.op !== "reflect" || k.reflection.up || !(k.implements ?? []).some((x) => x.key === "mirror" && x.held)) return;
+  const doc = await fromUuid(String(payload.token ?? "")).catch(() => null);
+  const scene = doc?.parent;
+  if (!doc || doc.actor?.id !== actor.id || !scene) return;
+  const x = Number(payload.x), y = Number(payload.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  /* within 15 feet, re-measured from the documents */
+  const grid = scene.grid ?? canvas.grid;
+  const at = (px, py) => { const o = grid.getOffset({ x: px + 1, y: py + 1 }); return { col: o.j, row: o.i }; };
+  if (!inReach(at(doc.x, doc.y), at(x, y), { per: Number(scene.grid?.distance) || 5 })) return;
+  const data = doc.toObject();
+  delete data._id;
+  Object.assign(data, { x, y, alpha: 0.55 });
+  foundry.utils.setProperty(data, `flags.${SUITE_ID}.${REFLECTION_FLAG}`, { of: doc.id });
+  const [made] = await scene.createEmbeddedDocuments("Token", [data]);
+  if (!made) return;
+  await actor.createEmbeddedDocuments("Item", [{
+    name: t("GLRAIL.kit.thaum.reflectionEffect"), type: "effect", img: actor.items.get(k.reflection.id)?.img ?? "icons/svg/mystery-man.svg",
+    system: { slug: "effect-mirrors-reflection", rules: [], duration: { value: 1, unit: "rounds", expiry: "turn-start", sustained: false }, tokenIcon: { show: true } },
+    flags: { [SUITE_ID]: { [REFLECTION_FLAG]: { token: made.uuid } } },
+  }]);
+}
+
+/** The GM's half of Mirror's Reflection, from the feature's onReady (every
+ *  client listens; only the authority acts). Nothing at import. */
+export function installMirror() {
+  onSocket(THAUM_SOCKET, (p, c, m) => onMirrorAsk(p, c, m).catch((e) => warn("PF2e HUD | reflection", e)));
+  const mine = () => isAuthority();
+  /* either self moving ends it; the self that moved is the real one */
+  Hooks.on("updateToken", (doc, changes) => {
+    if (!mine() || !("x" in changes || "y" in changes)) return;
+    const actor = doc.actor, fx = reflectionOf(actor);
+    if (!fx) return;
+    const isRefl = !!doc.getFlag?.(SUITE_ID, REFLECTION_FLAG);
+    endReflection(actor, { to: isRefl ? { x: doc.x, y: doc.y } : null }).catch((e) => warn("PF2e HUD | reflection", e));
+  });
+  /* the start of Spectre's next turn */
+  Hooks.on("combatTurnChange", (combat) => {
+    const actor = combat?.combatant?.actor;
+    if (mine() && actor && reflectionOf(actor)) endReflection(actor).catch((e) => warn("PF2e HUD | reflection", e));
+  });
+  /* the effect gone (expired, deleted by hand): its token goes with it */
+  Hooks.on("deleteItem", (item) => {
+    const of = item?.getFlag?.(SUITE_ID, REFLECTION_FLAG);
+    if (!mine() || !of?.token) return;
+    fromUuid(of.token).then((tok) => tok?.delete()).catch(() => null);
+  });
+}
+
 /* ── the press ──────────────────────────────────────────────────── */
 
 /** Answer one `data-kit` press on `host` (the RailHost). */
@@ -831,6 +1178,12 @@ export async function kitPress(host, verb, button, event) {
     return host.spend(st.cost ?? 1, false, ctx);
   }
   if (v === "flurry") return flurry(host, actor, k, event, ctx, button);
+  /* the thaumaturge (DRAFT; kits/exploit.mjs) */
+  if (v === "exploit") return exploit(host, actor, k, event, ctx, button);
+  if (v === "draw") return drawImplement(host, actor, k, a, event, ctx, button);
+  if (v === "reflect") return reflect(host, actor, k, event, ctx, button);
+  if (v === "shatter") return shatter(host, actor, k, button);
+  if (v === "intensify") return intensify(host, actor, k, event, ctx, button);
   return deny();
 }
 

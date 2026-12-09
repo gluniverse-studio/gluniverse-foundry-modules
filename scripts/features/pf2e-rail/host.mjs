@@ -50,6 +50,7 @@ import { spendCause } from "./kits/panache.mjs";
 import { KitBurst } from "./kits/burst.mjs";
 import { QuarryScent } from "./kits/scent.mjs";
 import { withEyes } from "./kits/mark.mjs";
+import { exploited, inReach } from "./kits/exploit.mjs";
 import { faceLocator } from "../../core/face-frame.mjs";
 import { KitScope } from "./kits/scope.mjs";
 import { momentsOf, playMoments } from "./moments.mjs";
@@ -66,7 +67,7 @@ import { mayRead as scaleMayRead, scaleFor, setting as scaleSetting } from "../p
 import { railScale, scalePeek } from "../pf2e-scale/view.mjs";
 import { SCALE_HOOK, SETTINGS as SCALE_SETTINGS } from "../pf2e-scale/const.mjs";
 import { metagame } from "../pf2e-odds/observe.mjs";
-import { kitPress, playDeedHero, playKitSound, playLoose, stunSave, stunTurnEnded } from "./kits/act.mjs";
+import { exploitAnswer, kitPress, playDeedHero, playKitSound, playLoose, stunSave, stunTurnEnded } from "./kits/act.mjs";
 import { KITPANEL } from "./kits/view.mjs";
 import { MonkHero } from "./kits/monk-hero.mjs";
 import { aimed, chamberOf, formsOf } from "./kits/read.mjs";
@@ -176,6 +177,8 @@ export class RailHost {
     this.deedAt = 0;
     /* a mark standing in the quarry slot (kits/mark.mjs) */
     this.marking = null;
+    /* an exploit standing in the thaumaturge's EV slot (kits/exploit.mjs) */
+    this.exploiting = null;
     /* where the monk's Flurry slots stand (kits/monk.mjs FLURRY_STEPS), or null */
     this.kitFlurry = null;
     /* Stunning Blows waiting on its save (kits/act.mjs stunSave): the
@@ -555,7 +558,7 @@ export class RailHost {
     const current = cb ? (veiled ? t("GLRAIL.turnbar.someone") : nameFor(cb.token, cb.actor) || t("GLRAIL.skill.target")) : "";
     this.combatNow = combat ?? null;
     return readPlayer({
-      ...this.common(), actor, token, readonly: !actor.isOwner, mode: combat ? "encounter" : "exploration", inCombat: actorInCombat(actor),
+      ...this.common(), actor, token, readonly: !actor.isOwner, mode: combat ? "encounter" : "exploration", inCombat: actorInCombat(actor), evModule: !!game.pf2eThaumVuln?.exploitVuln,
       turn: combat ? { mine, next, current, round: combat.round } : null, econ: turn.economy(base), map: mine ? turn.map : 0,
       formulas: data.formulas, blasts: data.blasts, spells: data.spells, rank: v.rank, tab: v.tab,
       target, know, truth, ...this.seatsWithPresence(actor, combat), pins: this.pinsOf(actor),
@@ -629,7 +632,7 @@ export class RailHost {
       /* The GM's stat block stays open from creature to creature: reading
          one after another is what it is for. */
       if (!(this.open.drawer === "party" || (this.open.drawer === "statblock" && model.creature))) this.open.drawer = null;
-      this.peek = null; this.marking = null;
+      this.peek = null; this.marking = null; this.exploiting = null;
       this.model = model;
       this.render({ arrive: true });
     } else {
@@ -648,6 +651,9 @@ export class RailHost {
       if (mo.kit?.includes("loose") && model.kit?.aim?.effect) { this.aimLoose.set(subj.actor?.id, model.kit.aim.effect); model.kit.aim.loosed = true; if (!this.held && this.model === model) this.render(); }
       /* so is a mark standing in the quarry slot (kits/act.mjs commitMark) */
       if (this.markBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "mark");
+      /* …and an exploit standing in the EV slot is committed by the
+         module's answer, which arrives as this diff (kits/act.mjs) */
+      if (this.exploiting && mo.kit?.length) mo.kit = exploitAnswer(this, mo.kit, model.kit);
       /* …and a stance presented in the drawer is stamped by PF2e's answer */
       if (this.stancesBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "stance");
       playMoments(this.root, mo, { light: this.light, heroAt: () => this.heroAt(), sound: playKitSound, t, ...this.panacheFor(model) });
@@ -682,8 +688,10 @@ export class RailHost {
     const m = this.model;
     const o = { ...m, ...(m.util ? { util: { ...m.util, open: this.open.drawer } } : {}), ...(m.medic ? { medic: { ...m.medic, open: this.open.drawer === "medic" } } : {}) };
     if (this.marking && o.kit?.id === "quarry") o.kit = { ...o.kit, marking: this.marking };
+    /* the thaumaturge's mark as this viewer may see it, and the exploit standing */
+    if (o.kit?.id === "thaum") o.kit = exploited(o.kit, { markOf: (u) => this.markOf(u), exploiting: this.exploiting });
     /* the quarry's eyes, aimed by the face locator where it has the art (kits/mark.mjs) */
-    if (o.kit?.id === "quarry") o.kit = withEyes(o.kit, (src) => this.faceOf(src), { dpr: globalThis.devicePixelRatio || 1 });
+    if (o.kit?.id === "quarry" || o.kit?.id === "thaum") o.kit = withEyes(o.kit, (src) => this.faceOf(src), { dpr: globalThis.devicePixelRatio || 1 });
     if (o.deck && m.sk) o.deck = withSkills(o.deck, m.sk, { mode: m.mode ?? "encounter", map: m.turnbar?.map ?? 0, t });
     const call = this.subj?.role !== "gm" && this.subj?.actor?.isOwner ? callModel(this.calls.in, this.subj.actor, { name: checkName, now: Date.now() }) : null;
     /* the arrival plays on the first draw of a call and never on a redraw */
@@ -768,7 +776,7 @@ export class RailHost {
       D.drive(root, S.liveOf(next), { raised: t("GLRAIL.shield.raised"), raise: t("GLRAIL.shield.raise") });
       if (S.tookHit(this.prev.vitals ?? this.prev.creature, next.vitals ?? next.creature)) D.flinch(root);
       this.model = this.prev = next;
-    } else if (this.markBusy) {
+    } else if (this.markBusy || this.exploiting) {
       /* a mark standing keeps its slot: the rail takes the quarry when it lands */
       this.model = next; this.held = true;
     } else if (this.breechBusy || this.aimHold || Date.now() < this.heroUntil) {
@@ -911,6 +919,46 @@ export class RailHost {
     this.marking = { at: Date.now(), stage, card };
     this.render();
     return this.marking;
+  }
+
+  /** Draw the EV slot in a stage of an exploit (kits/act.mjs). */
+  presentExploit({ stage = null, card = null, why = null } = {}) {
+    if (!this.model?.kit || this.model.readonly || this.model.folded) return null;
+    this.exploiting = { at: Date.now(), stage, card, ...(why ? { why } : {}) };
+    this.render();
+    return this.exploiting;
+  }
+
+  /** The exploit `p` is over: the slot is the model's again. */
+  endExploit(p) { if (p && this.exploiting === p) { this.exploiting = null; this.held = false; this.render(); } }
+
+  /** Mirror's Reflection: one click on the canvas, a space within 15 feet
+   *  of `token` the player can see (kits/exploit.mjs inReach), or null on
+   *  Escape, a right click or no answer in 30 s. It measures and asks the
+   *  canvas; the GM's client decides again. */
+  pickSquare(token, range) {
+    const stage = canvas?.stage, grid = canvas?.grid;
+    if (!token || !stage || !grid) return Promise.resolve(null);
+    ui.notifications?.info(t("GLRAIL.kit.thaum.pickSquare"));
+    return new Promise((resolve) => {
+      let timer = 0;
+      const done = (v) => { stage.off("pointerdown", onDown); document.removeEventListener("keydown", onKey, true); clearTimeout(timer); resolve(v); };
+      const sq = (pt) => { const o = grid.getOffset(pt); return { col: o.j, row: o.i, o }; };
+      const onDown = (e) => {
+        if (e.button === 2) return done(null);
+        if (e.button !== 0) return;
+        const at = sq(e.getLocalPosition(canvas.tokens)), from = sq({ x: token.document.x + 1, y: token.document.y + 1 });
+        const c = grid.getCenterPoint(at.o);
+        if (!inReach(from, at, { per: Number(canvas.scene?.grid?.distance) || 5, range }) || !canvas.visibility?.testVisibility?.(c, { tolerance: 2 })) { ui.notifications?.warn(t("GLRAIL.kit.thaum.badSquare")); return; }
+        e.stopPropagation();
+        const tl = grid.getTopLeftPoint(at.o);
+        done({ x: tl.x, y: tl.y });
+      };
+      const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); done(null); } };
+      stage.on("pointerdown", onDown);
+      document.addEventListener("keydown", onKey, true);
+      timer = setTimeout(() => done(null), 30000);
+    });
   }
 
   /** The mark `p` is over: the slot is the model's again. */

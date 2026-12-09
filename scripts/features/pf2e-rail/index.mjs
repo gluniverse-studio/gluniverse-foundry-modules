@@ -19,7 +19,7 @@ import { shouldMount } from "./subject.mjs";
 import { RailHost } from "./host.mjs";
 import { registerFramePanel } from "./frame-panel.mjs";
 import { isConfiguredStreamUser } from "../stream/settings.js";
-import { captureForms, watchKits } from "./kits/act.mjs";
+import { captureForms, installMirror, watchKits } from "./kits/act.mjs";
 import { installMedicine } from "./medicine.mjs";
 import { installTreatDialog } from "./treat-dialog.mjs";
 import { installFrequencyHold } from "../../core/pf2e-frequency.mjs";
@@ -72,6 +72,9 @@ Suite.register({
        (core/pf2e-frequency.mjs). Every client, rail or not: the update is
        stripped on the client that writes it. */
     if (game.system.id === "pf2e") installFrequencyHold();
+    /* Mirror's Reflection is stood up and taken down by the authority GM,
+       rail or not (kits/act.mjs installMirror; DRAFT) */
+    if (game.system.id === "pf2e") { try { installMirror(); } catch (e) { warn("PF2e HUD | reflection", e); } }
     if (game.system.id === "pf2e") watchKits({ stream: isStream(), onDeedSpent: (actor, message) => host?.deedSpent(actor, message), onSave: (message) => host?.stunSave(message) });
     if (!shouldMount({ system: game.system.id, stream: isStream(), pf2eHud })) return;
     host = new RailHost({ stream: isStream() });

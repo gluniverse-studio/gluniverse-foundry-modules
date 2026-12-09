@@ -156,8 +156,19 @@ export function eyeCrops(entry, { dpr = 1 } = {}) {
  * Pure; the kit is copied, never changed.
  */
 export function withEyes(kit, faceOf, opts) {
-  if (kit?.id !== "quarry" || typeof faceOf !== "function") return kit;
+  if (typeof faceOf !== "function") return kit;
   const of = (img) => (img ? eyeCrops(faceOf(img), opts) : null);
+  /* the thaumaturge's EV slot is the same window (kits/exploit.mjs): the
+     mark's eyes at rest, the presented card's while an exploit stands */
+  if (kit?.id === "thaum") {
+    let out = kit;
+    const u = kit.up?.at, c = kit.exploiting?.card;
+    const ue = u ? of(u.img) : null, ce = c ? of(c.img) : null;
+    if (ue) out = { ...out, up: { ...kit.up, eyes: ue } };
+    if (ce) out = { ...out, exploiting: { ...kit.exploiting, card: { ...c, eyes: ce } } };
+    return out;
+  }
+  if (kit?.id !== "quarry") return kit;
   let out = kit;
   const q = kit.quarry, c = kit.marking?.card;
   const qe = q ? of(q.img) : null, ce = c ? of(c.img) : null;

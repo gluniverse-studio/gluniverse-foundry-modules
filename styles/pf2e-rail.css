@@ -2645,6 +2645,169 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kqhero.is-mark .gph-kqc-ghost { animation: gph-qhghost calc(var(--gph-hlen) * (1 - var(--gph-hfold, 0.85)) * 2) var(--gl-ease) var(--gph-hat-fold) forwards; }
 @keyframes gph-qhghost { 0% { opacity: 0.35; translate: 0 0; scale: 1; } 100% { opacity: 0; translate: 0 -14px; scale: 1.04; } }
 
+/* ── the thaumaturge (DRAFT; kits/view.mjs THAUM and TVHERO, kits/exploit.mjs) ──
+   Two things on the gauge: Exploit Vulnerability and the implement in hand.
+   The EV slot is the quarry's eye window (the same brackets, face and wipe),
+   carrying the mode's tag and the value Spectre learned in the rail's
+   numerals. The implements are lenses whose mark is PAPER while in hand (the
+   round in hand is paper on the breech too); the tone is the kit's, on the
+   brackets, the tag, the empowerment lit and the intensify lit. */
+.gph-tv { position: relative; overflow: hidden; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 24px; min-height: 24px; max-height: 24px; padding: 0 7px 0 3px;
+  background: var(--gph-ink-0); box-shadow: inset 0 0 0 1px var(--gph-line-2); clip-path: var(--gph-clip-xs); transition: background var(--gl-d-quick) var(--gl-ease); }
+.gph-tv:hover { background: var(--gph-ink-2); }
+.gph-tv.on { gap: 4px; }
+.gph-tv b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gph-dim); }
+.gph-tv .gph-kc { margin-left: auto; color: var(--gph-dim); }
+.gph-tv .gph-kfreq { flex: none; }
+.gph-tv .gph-kc + .gph-kfreq { margin-left: 0; }
+.gph-tv .gph-kret .gph-ic { width: 13px; height: 13px; }
+.gph-tv.on .gph-kret, .gph-tv.is-exploiting .gph-kret { color: var(--gph-kt); }
+.gph-tv:not(.on):not(.is-exploiting) .gph-kbr { opacity: 0.55; }
+.gph-tv:hover .gph-kbr { opacity: 1; }
+/* the mode's tag: Mortal Weakness a slab in the tone, Personal Antithesis
+   the tone's outline (the weaker of the two reads lighter) */
+/* in the slot it is set in mixed case, tight, and gives way before the
+   value does: at level 9 four lenses leave the slot ~138px */
+.gph-tvtag { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; margin-left: auto; height: 16px; padding: 0 5px; line-height: 16px; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.03em;
+  color: var(--gph-on-slab); background: var(--gph-kt); clip-path: var(--gph-clip-xs); }
+.gph-tvtag[data-mode="personal-antithesis"] { color: var(--gph-kt); background: transparent; box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+/* the value Spectre learned, in the rail's numerals, in a window it rolls in */
+.gph-tvval { flex: none; display: inline-block; overflow: hidden; height: 18px; min-width: 14px; font-style: normal; font-family: var(--gph-num); font-size: var(--gl-is-t-body); font-weight: 700; line-height: 18px; color: var(--gph-text); text-align: right; font-variant-numeric: tabular-nums; }
+/* used this round: the frequency pip is hollow, the slot dims its glyph */
+.gph-tv[data-spent] .gph-kret { opacity: 0.6; }
+/* Intensify Vulnerability holds: the brackets doubled in weight */
+.gph-tv.is-intense .gph-kbr { --gph-kbrw: 2px; filter: drop-shadow(0 0 3px var(--gph-kt-soft)); }
+/* presented, choosing, refused, denied, botched (kits/exploit.mjs EV_STAGES) */
+.gph-tv.is-exploiting { box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+.gph-tv:is([data-stage="present"], [data-stage="choose"]) .gph-kface { filter: grayscale(1) brightness(0.55); }
+.gph-tv:is([data-stage="present"], [data-stage="choose"]) .gph-kbr { scale: 1.3 1.6; }
+.gph-tv[data-stage="present"] b { text-transform: none; letter-spacing: 0; font-size: var(--gl-is-t-body); font-weight: 650; opacity: 0.6; animation: gph-kname var(--gl-d-brisk) var(--gl-ease) backwards; }
+.gph-tv[data-stage="choose"] b { color: var(--gph-kt); }
+.gph-tv[data-stage="choose"] .gph-kbr { animation: gph-kdue calc(var(--gl-d-cinematic) * 1.2) var(--gl-ease-inout) infinite; }
+.gph-tv[data-stage="read"] b { text-transform: none; letter-spacing: 0; font-size: var(--gl-is-t-body); font-weight: 750; color: var(--gph-text); }
+.gph-tv[data-stage="deny"] { animation: gph-deny var(--gl-d-quick) var(--gl-ease); }
+.gph-tv[data-stage="deny"] b { color: var(--gph-kt); animation: gph-kname var(--gl-d-brisk) var(--gl-ease) both; }
+.gph-tv[data-stage="refused"] :is(b, .gph-kface) { opacity: 0; translate: -10px 0; transition: opacity var(--gl-d-brisk) var(--gl-ease), translate var(--gl-d-brisk) var(--gl-ease); }
+.gph-tv[data-stage="refused"] .gph-kbr { scale: 1.3 1.6; opacity: 0.5; }
+.gph-tv[data-stage="botch"] { animation: gph-deny var(--gl-d-quick) var(--gl-ease); }
+.gph-tv[data-stage="botch"] .gph-kface { filter: grayscale(1) brightness(0.4); }
+.gph-tv[data-stage="botch"] .gph-kbr { scale: 1.3 1.6; opacity: 0.35; }
+/* the implements: their mark in paper while in hand; a hollow lens that
+   asks for the draw when the kit refused for want of one */
+.gph-kp.is-imp .gph-ic { width: 15px; height: 15px; }
+.gph-kp.is-imp.on { color: var(--gph-on-slab); background: var(--gph-paper); }
+.gph-kp.is-imp.on:hover { background: var(--gph-paper); color: var(--gph-on-slab); }
+.gph-kp.is-imp.is-due { color: var(--gph-kt); box-shadow: inset 0 0 0 1px var(--gph-kt-line); animation: gph-kdue calc(var(--gl-d-cinematic) * 1.2) var(--gl-ease-inout) infinite; }
+/* in two places: the mirror's mark doubled, its reflection set off in the tone */
+.gph-kp.is-imp { overflow: visible; }
+.gph-tvghost { position: absolute; inset: 0; display: grid; place-items: center; color: var(--gph-kt); pointer-events: none; translate: 5px -3px; opacity: 0.85; }
+.gph-kp.is-imp.is-twofold { box-shadow: inset 0 0 0 1px var(--gph-kt-line); }
+.gph-kp.is-empower.is-idle { color: var(--gph-kt); }
+.gph-kp.is-empower.on .gph-ic, .gph-kp.is-intensify.on .gph-ic { filter: drop-shadow(0 0 2px var(--gph-on-slab)); }
+
+/* the beats (kits/moments.mjs): an exploit from anywhere is the slot's
+   commit (the brackets snap, the light crosses on the cut, the tag stamps,
+   the value rolls up), after the hero's fold when the press was this
+   rail's; the rest are small, on their own part of the gauge */
+.gph-kit.is-exploit .gph-tv .gph-kret { animation: gph-kwin calc(var(--gph-kmark) * var(--gph-kstamp, 0.45)) var(--gl-ease) var(--gph-kwait, 0ms) both; }
+.gph-kit.is-exploit .gph-tv .gph-kbr { animation: gph-kclose calc(var(--gph-kmark) * var(--gph-kstamp, 0.45)) var(--gl-snap) var(--gph-kwait, 0ms) both; }
+.gph-kit.is-exploit .gph-tv .gph-kface { animation: gph-kface var(--gl-d-tap) var(--gl-ease) var(--gph-kstampat) both; }
+.gph-kit.is-exploit .gph-tv .gph-kwipe { animation: gph-kwipe calc(var(--gph-kmark) * 0.8) var(--gl-ease-inout) calc(var(--gph-kwait, 0ms) + var(--gph-kmark) * var(--gph-kstamp, 0.45) * 0.6) both; }
+.gph-kit.is-exploit .gph-tvtag { animation: gph-kstamp var(--gl-d-brisk) var(--gl-snap) var(--gph-kstampat) both; }
+.gph-kit.is-exploit .gph-tvval { animation: gph-tvroll var(--gl-d-brisk) var(--gl-ease) var(--gph-kstampat) both; }
+@keyframes gph-tvroll { 0% { opacity: 0; transform: translate3d(0, 100%, 0); } 100% { opacity: 1; transform: translate3d(0, 0, 0); } }
+.gph-kit.is-exploit { animation: gph-knudge var(--gl-d-brisk) var(--gl-ease) var(--gph-kstampat) both; }
+.gph-kit.is-lapse .gph-tv .gph-kbr { animation: gph-tvopen var(--gl-d-brisk) var(--gl-ease) both; }
+@keyframes gph-tvopen { 0% { scale: 1; opacity: 1; } 100% { scale: 1.3 1.6; opacity: 0.55; } }
+.gph-kit.is-botch .gph-tv { animation: gph-deny var(--gl-d-quick) var(--gl-ease); }
+.gph-kit.is-intensify .gph-tv .gph-kbr { animation: gph-kclose var(--gl-d-brisk) var(--gl-snap) both; }
+.gph-kit.is-intensify .is-intensify { animation: gph-kstamp var(--gl-d-brisk) var(--gl-snap) both; }
+/* an implement in hand: its paper slab wipes in on the 115° cut */
+.gph-kit.is-wield .gph-kp.is-imp.on { animation: gph-tvfill var(--gl-d-swift) var(--gl-ease) both; }
+@keyframes gph-tvfill { 0% { clip-path: polygon(0 0, 0 0, -40% 100%, 0 100%); } 100% { clip-path: polygon(0 0, 140% 0, 100% 100%, 0 100%); } }
+.gph-kit.is-stow .gph-kp.is-imp:not(.on) { animation: gph-kface var(--gl-d-swift) var(--gl-ease) both; }
+/* the reflection stands up: the double slides out of the mark */
+.gph-kit.is-reflect .gph-tvghost { animation: gph-tvpart var(--gl-d-move) var(--gl-ease) both; }
+@keyframes gph-tvpart { 0% { opacity: 0; transform: translate3d(-5px, 3px, 0); } 50% { opacity: 1; } 100% { opacity: 0.85; transform: translate3d(0, 0, 0); } }
+.gph-kit.is-shatter .gph-kp.is-imp[data-imp="mirror"] { animation: gph-tvbreak var(--gl-d-move) var(--gl-ease) both; }
+@keyframes gph-tvbreak { 0% { scale: 1.18; } 40% { scale: 0.94; } 100% { scale: 1; } }
+
+/* ── the exploit's hero beat (kits/view.mjs TVHERO, kits/exploit.mjs READ) ──
+   The instrument transforms (RULES 12): the EV slot's eye window unfolds
+   into a reading card the gauge's width, standing on it. Its band holds the
+   creature's eyes twice either side of the 115° cut: the face, lit, and its
+   reflection, mirrored and cold in the tone. The reflection turns into
+   register with the face (a mirror turning: its width runs through the
+   seam), the seam flashes paper once along the cut, and the brackets close
+   and lock on the eyes. The foot writes the reading in the rail's own type:
+   the mode's tag stamps, the name is set, the value rolls up. Then the card
+   folds back into the window, the wisp (or the afterimage) trailing. Every
+   step hangs off `--gph-vlen` (one --gl-d-slow) at READ's fractions, which
+   drive.mjs writes after `--gph-vwait`, with the window's place as
+   `--gph-qx/qy/qsx/qsy` (the quarry card's open and fold keyframes).
+   Transforms and opacity only (and the seam's clip). Never at rest. */
+.gph-tvhero {
+  --gph-kt-soft: color-mix(in srgb, var(--gph-kt) 22%, transparent);
+  --gph-kt-line: color-mix(in srgb, var(--gph-kt) 55%, transparent);
+  --gph-vlen: var(--gl-d-slow); --gph-vw0: var(--gph-vwait, 0ms);
+  --gph-vat-open: calc(var(--gph-vw0) + var(--gph-vlen) * var(--gph-vopen, 0.14));
+  --gph-vat-meet: calc(var(--gph-vw0) + var(--gph-vlen) * var(--gph-vmeet, 0.36));
+  --gph-vat-read: calc(var(--gph-vw0) + var(--gph-vlen) * var(--gph-vread, 0.48));
+  --gph-vat-fold: calc(var(--gph-vw0) + var(--gph-vlen) * var(--gph-vfold, 0.8));
+  --gph-vband: 70px; --gph-vcut: 33px; --gph-qband: var(--gph-vband);
+  position: absolute; left: 0; width: var(--gph-vw); height: 100px; bottom: calc(100% + 39px); z-index: 30; pointer-events: none; color: var(--gph-kt); }
+.gph-tvhero:not(.is-exploit) { display: none; }
+.gph[data-folded] .gph-tvhero, .gph[data-down] .gph-tvhero { display: none; }
+.gph-tvcard { position: absolute; inset: 0; transform-origin: 0 0; background: var(--gph-ink-1); box-shadow: inset 0 0 0 1px var(--gph-line); clip-path: var(--gph-clip-xs); }
+.gph-tvband { position: absolute; left: 0; top: 0; right: 0; height: var(--gph-vband); overflow: hidden; display: grid; place-items: center; background: var(--gph-ink-0); box-shadow: inset 0 2px 0 var(--gph-kt-line); }
+.gph-tvband > .gph-ic { width: 30px; height: 30px; color: var(--gph-kt-line); }
+/* the two halves of the band, cut on the 115° line through its middle */
+.gph-tvhalf { position: absolute; inset: 0; overflow: hidden; }
+.gph-tvhalf.is-true { clip-path: polygon(0 0, calc(50% + var(--gph-vcut) / 2) 0, calc(50% - var(--gph-vcut) / 2) 100%, 0 100%); }
+.gph-tvhalf.is-mirror { clip-path: polygon(calc(50% + var(--gph-vcut) / 2) 0, 100% 0, 100% 100%, calc(50% - var(--gph-vcut) / 2) 100%); }
+.gph-tvface { position: absolute; left: 0; top: 0; width: var(--gph-vw); height: var(--gph-vband); background-size: cover; background-position: 50% 38%; transform-origin: 50% 50%; }
+/* the reflection's cold light: the tone laid over it in colour, gone at the meet */
+.gph-tvhalf.is-mirror::after { content: ""; position: absolute; inset: 0; background: var(--gph-kt); mix-blend-mode: color; opacity: 0.8; }
+.gph-tvhalf.is-mirror::before { content: ""; position: absolute; inset: 0; z-index: 1; background: var(--gph-ink-0); opacity: 0.35; }
+/* the seam: one paper hairline along the cut, in the tone's glow */
+.gph-tvseam { position: absolute; inset: 0; z-index: 3; opacity: 0;
+  background: linear-gradient(115deg, transparent calc(50% - 7px), var(--gph-kt-soft) calc(50% - 3px), var(--gph-paper) calc(50% - 0.6px) calc(50% + 0.6px), var(--gph-kt-soft) calc(50% + 3px), transparent calc(50% + 7px)); }
+.gph-tvband .gph-kbr.is-lock { inset: 18% 32% 22% 32%; }
+/* the foot: the reading, in the rail's type */
+.gph-tvfoot { position: absolute; left: 0; right: 0; top: var(--gph-vband); bottom: 0; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 6px; }
+.gph-tvfoot .gph-tvtag { flex: none; margin-left: 0; }
+/* the foot says the reading, never the name: the slot named the creature as
+   it was presented, the face is the creature, and 268px holds no name beside
+   the mode */
+.gph-tvfoot .gph-tvtag + .gph-tvroll { margin-left: auto; }
+.gph-tvtype { flex: none; margin-left: auto; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gph-kt); }
+.gph-tvroll { flex: none; display: inline-block; overflow: hidden; height: 22px; margin-left: auto; }
+.gph-tvtype + .gph-tvroll { margin-left: 0; }
+.gph-tvroll b { display: block; font-family: var(--gph-num); font-size: 20px; font-weight: 700; line-height: 22px; color: var(--gph-paper); font-variant-numeric: tabular-nums; }
+.gph-tvhero[data-gl] .gph-kqc-ghost { display: none; }
+
+/* played */
+.gph-tvhero.is-exploit .gph-tvcard { animation:
+  gph-qhopen calc(var(--gph-vlen) * var(--gph-vopen, 0.14)) var(--gl-ease) var(--gph-vw0) backwards,
+  gph-qhdrift calc(var(--gph-vlen) * (var(--gph-vfold, 0.8) - var(--gph-vopen, 0.14))) var(--gl-ease-inout) var(--gph-vat-open) both,
+  gph-qhfold calc(var(--gph-vlen) * (1 - var(--gph-vfold, 0.8))) var(--gl-ease-sharp) var(--gph-vat-fold) forwards; }
+/* the reflection turns into register: mirrored and set off, then true */
+.gph-tvhero.is-exploit .gph-tvhalf.is-mirror .gph-tvface { animation: gph-tvturn calc(var(--gph-vlen) * (var(--gph-vmeet, 0.36) - var(--gph-vopen, 0.14) * 0.5)) var(--gl-ease-inout) calc(var(--gph-vw0) + var(--gph-vlen) * var(--gph-vopen, 0.14) * 0.5) both; }
+@keyframes gph-tvturn { 0% { transform: translate3d(22px, 0, 0) scale(-1, 1); } 100% { transform: translate3d(0, 0, 0) scale(1, 1); } }
+.gph-tvhero.is-exploit .gph-tvhalf.is-mirror::after, .gph-tvhero.is-exploit .gph-tvhalf.is-mirror::before { animation: gph-tvthaw var(--gl-d-quick) var(--gl-ease) var(--gph-vat-meet) both; }
+@keyframes gph-tvthaw { 0% { opacity: 0.8; } 100% { opacity: 0; } }
+/* the true face pushes in slightly while it is read */
+.gph-tvhero.is-exploit .gph-tvhalf.is-true .gph-tvface { animation: gph-qhpush calc(var(--gph-vlen) * var(--gph-vfold, 0.8)) var(--gl-ease) var(--gph-vw0) both; }
+.gph-tvhero.is-exploit .gph-tvseam { animation: gph-tvseam var(--gl-d-swift) var(--gl-ease) var(--gph-vat-meet) both; }
+@keyframes gph-tvseam { 0% { opacity: 0; transform: scale(1, 0.2); } 30% { opacity: 1; transform: scale(1, 1); } 100% { opacity: 0; transform: scale(1, 1); } }
+.gph-tvhero.is-exploit .gph-kbr.is-lock { animation: gph-qhlock calc(var(--gph-vlen) * (var(--gph-vmeet, 0.36) - var(--gph-vopen, 0.14) * 0.5)) var(--gl-snap) calc(var(--gph-vw0) + var(--gph-vlen) * var(--gph-vopen, 0.14) * 0.5) both; }
+/* the reading: the name with the open, the tag stamps at the read, the
+   value rolls up into its window */
+.gph-tvhero.is-exploit .gph-tvfoot .gph-tvtag { animation: gph-kstamp var(--gl-d-brisk) var(--gl-snap) var(--gph-vat-read) both; }
+.gph-tvhero.is-exploit .gph-tvtype { animation: gph-kname var(--gl-d-quick) var(--gl-ease) var(--gph-vat-read) both; }
+.gph-tvhero.is-exploit .gph-tvroll b { animation: gph-tvroll var(--gl-d-brisk) var(--gl-ease) calc(var(--gph-vat-read) + var(--gl-d-flash)) both; }
+.gph-tvhero.is-exploit .gph-kqc-ghost { animation: gph-qhghost calc(var(--gph-vlen) * (1 - var(--gph-vfold, 0.8)) * 2) var(--gl-ease) var(--gph-vat-fold) forwards; }
+
 /* ── a weapon's forms ── a rail drawer over the strike row (kits/view.mjs
    FORMSHIFT, kits/shift.mjs). Draft rework (2026-11-30). The STAGE on top
    draws the form in hand large, in the rail's inks in hard cel bands (a lit

@@ -30,7 +30,8 @@ import { SEAT, TRANSCEND } from "../scripts/features/pf2e-rail/kits/spark.mjs";
 import { CARD, CARD_KINDS, cardModel, cardMarkup } from "../scripts/features/pf2e-rail/kits/card.mjs";
 import { BURSTS, BURST_BOX } from "../scripts/features/pf2e-rail/kits/burst.mjs";
 import { actionText, ikonText, plainText, ruleWords, traitWord } from "../scripts/features/pf2e-rail/kits/text.mjs";
-import { KIT_REAPER, REAPER_IKON_TEXT, REAPER_TRANSCEND_TEXT } from "./pf2e-rail-fixtures.mjs";
+import { KIT_REAPER, REAPER_IKON_TEXT, REAPER_TRANSCEND_TEXT, KIT_THAUM } from "./pf2e-rail-fixtures.mjs";
+import * as EX from "../scripts/features/pf2e-rail/kits/exploit.mjs";
 import { SHED_ORDER } from "../scripts/features/pf2e-rail/const.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -50,7 +51,7 @@ const seen = new Set();
 const t = (k, d) => { seen.add(k); let s = lang[k] ?? `‹${k}›`; if (d) for (const [a, b] of Object.entries(d)) s = s.replaceAll(`{${a}}`, String(b)); return s; };
 const loc = (k) => `L:${k}`;
 const DIR = "scripts/features/pf2e-rail/kits/";
-const src = Object.fromEntries(["read.mjs", "view.mjs", "moments.mjs", "act.mjs", "breech.mjs", "mark.mjs", "monk.mjs", "shift.mjs", "spark.mjs", "card.mjs", "burst.mjs", "text.mjs", "scent.mjs"].map((f) => [f, read(DIR + f)]));
+const src = Object.fromEntries(["read.mjs", "view.mjs", "moments.mjs", "act.mjs", "breech.mjs", "mark.mjs", "monk.mjs", "shift.mjs", "spark.mjs", "card.mjs", "burst.mjs", "text.mjs", "scent.mjs", "exploit.mjs"].map((f) => [f, read(DIR + f)]));
 const host = read("scripts/features/pf2e-rail/host.mjs");
 
 /* ══ fake characters ═══════════════════════════════════════════════════ */
@@ -211,8 +212,12 @@ await section("a weapon's forms change only the form's own fields", () => {
 
 /* ══ the markup ════════════════════════════════════════════════════════ */
 
-const KITS = { chamber: KR.kitOf(aaron(rifle([FIRE_ROUND], 0)), { loc }), panache: KR.kitOf(hangedman(true, true), { loc }), ikons: KR.kitOf(reaper("barrows-edge"), { loc }), quarry: KR.kitOf(spectre(true), { loc }), monk: KR.kitOf(vital(true), { loc, party }) };
-const EMPTY = { chamber: KR.kitOf(aaron(rifle([], 1)), { loc }), panache: KR.kitOf(hangedman(false), { loc }), quarry: KR.kitOf(spectre(false), { loc }), monk: KR.kitOf(vital(false), { loc, party }) };
+const KITS = { chamber: KR.kitOf(aaron(rifle([FIRE_ROUND], 0)), { loc }), panache: KR.kitOf(hangedman(true, true), { loc }), ikons: KR.kitOf(reaper("barrows-edge"), { loc }), quarry: KR.kitOf(spectre(true), { loc }), monk: KR.kitOf(vital(true), { loc, party }),
+  /* the thaumaturge (DRAFT): exploited, the mirror in hand, level 9 */
+  thaum: EX.exploited(KR.kitOf(KIT_THAUM(() => null, { up: "mortal", held: "mirror", level: 9 }).actor, { loc }), { markOf: () => ({ name: "Ghoul Stalker", img: "g.webp" }) }) };
+const EMPTY = { chamber: KR.kitOf(aaron(rifle([], 1)), { loc }), panache: KR.kitOf(hangedman(false), { loc }), quarry: KR.kitOf(spectre(false), { loc }), monk: KR.kitOf(vital(false), { loc, party }),
+  /* nothing exploited, the mirror reflected (Shatter answers its cell) */
+  thaum: KR.kitOf(KIT_THAUM(() => null, { held: "mirror", reflected: true }).actor, { loc }) };
 
 await section("every kit draws, and every press it draws is answered", () => {
   const forms = { weapon: "w", key: "scythe", list: [{ key: "scythe", name: "Black Scythe", die: "1d10", type: "slashing", traits: ["trip"], on: true }, { key: "maul", name: "Black Maul", die: "1d12", type: "bludgeoning", traits: [], on: false }] };
@@ -235,7 +240,7 @@ await section("every kit draws, and every press it draws is answered", () => {
   const kp = strip(src["act.mjs"]);
   const press = kp.slice(kp.indexOf("export async function kitPress("), kp.indexOf("async function flurry("));
   const verbs = new Set([...html.matchAll(/data-kit="([^"]*)"/g)].map((m) => m[1].split(":")[0]));
-  for (const v of ["load", "pick", "unload", "aim", "panache", "spark", "use", "form", "mark", "unmark", "stance", "flurry", "tog", "open"]) ok(verbs.has(v), `no fixture draws the "${v}" press`);
+  for (const v of ["load", "pick", "unload", "aim", "panache", "spark", "use", "form", "mark", "unmark", "stance", "flurry", "tog", "open", "exploit", "draw", "reflect", "shatter", "intensify"]) ok(verbs.has(v), `no fixture draws the "${v}" press`);
   for (const v of verbs) ok(v === "noop" ? /verb === "noop"/.test(press) : press.includes(`v === "${v}"`), `the view draws data-kit="${v}:…", which kitPress never answers`);
   for (const [, v] of press.matchAll(/v === "([a-z]+)"/g)) ok(verbs.has(v), `kitPress answers "${v}", which no kit draws`);
   const opens = new Set([...html.matchAll(/data-kit="open:([a-z]+)/g)].map((m) => m[1]));
@@ -1084,7 +1089,7 @@ await section("marking: the slot presents the target, and only PF2e's answer sta
   const aimed = bar(kout), atRest = bar(withEyes(k, () => goblin));
   ok(aimed.includes(`style="background-image:url('g.webp');${ec.band}"`) && aimed.includes(`class="gph-kface" style="background-image:url('g.webp');${ec.win}"`) && atRest.includes(ec.win) && !bar(k).includes("background-size"),
     "the card's band, its unlit sleeve and the slot's window draw the locator's crop inline, at rest too; without an entry the stylesheet's crop stands");
-  ok(/if \(o\.kit\?\.id === "quarry"\) o\.kit = withEyes\(o\.kit, \(src\) => this\.faceOf\(src\)/.test(src["host.mjs"] ?? read("scripts/features/pf2e-rail/host.mjs")) && /faceOf\(src\) \{\s*const e = src \? faceLocator\.peek\(src\) : null;/.test(read("scripts/features/pf2e-rail/host.mjs")) && !/from "[^"]*face-frame\.mjs"/.test(read("scripts/features/pf2e-rail/kits/mark.mjs")),
+  ok(/if \(o\.kit\?\.id === "quarry"(?: \|\| o\.kit\?\.id === "thaum")?\) o\.kit = withEyes\(o\.kit, \(src\) => this\.faceOf\(src\)/.test(src["host.mjs"] ?? read("scripts/features/pf2e-rail/host.mjs")) && /faceOf\(src\) \{\s*const e = src \? faceLocator\.peek\(src\) : null;/.test(read("scripts/features/pf2e-rail/host.mjs")) && !/from "[^"]*face-frame\.mjs"/.test(read("scripts/features/pf2e-rail/kits/mark.mjs")),
     "the host aims the eyes from the face locator's cache (a miss asks once and keeps the stylesheet's crop); kits/mark.mjs stays pure");
   const deny = bar({ ...e, marking: { stage: "deny" } });
   ok(/data-stage="deny"/.test(deny) && deny.includes(t("GLRAIL.kit.quarry.oneTarget")) && !/gph-kface|gph-kqtag|gph-kqhero/.test(deny), "a press with no single target says so in the slot, with no face and no tag");
@@ -1183,7 +1188,7 @@ await section("marking: the slot presents the target, and only PF2e's answer sta
   for (const [, u] of src["scent.mjs"].matchAll(/uniform \w+ (u\w+);/g)) ok(new RegExp(`u\\.${u}\\b`).test(sc), `the wisp's uniform ${u} is declared and written`);
   ok(!/(?<![.\w])(game|canvas|foundry|ui|Hooks)\./.test(sc), "kits/scent.mjs is pure: the preview plays the shipped wisp");
   ok(/this\.scent\.attach\(root\)/.test(host) && /this\.scent\.dispose\(\)/.test(host), "the host keeps the wisp under the rail and frees it");
-  ok(/if \(this\.markBusy && mo\.kit\?\.length\) mo\.kit = mo\.kit\.filter\(\(b\) => b !== "mark"\)/.test(host) && /\} else if \(this\.markBusy\) \{[\s\S]{0,160}this\.held = true;/.test(host) && /if \(this\.marking && o\.kit\?\.id === "quarry"\) o\.kit = \{ \.\.\.o\.kit, marking: this\.marking \}/.test(host), "a diff never commits a mark, the rail's redraw is held while one stands, and the slot is drawn from the host's mark");
+  ok(/if \(this\.markBusy && mo\.kit\?\.length\) mo\.kit = mo\.kit\.filter\(\(b\) => b !== "mark"\)/.test(host) && /\} else if \(this\.markBusy(?: \|\| this\.exploiting)?\) \{[\s\S]{0,160}this\.held = true;/.test(host) && /if \(this\.marking && o\.kit\?\.id === "quarry"\) o\.kit = \{ \.\.\.o\.kit, marking: this\.marking \}/.test(host), "a diff never commits a mark, the rail's redraw is held while one stands, and the slot is drawn from the host's mark");
 });
 
 /* ══ keys, settings, skin ══════════════════════════════════════════════ */
@@ -1339,6 +1344,171 @@ await section("Reaper: the move, the transcendence, the morph, the card, the hov
   ok(headOf({ type: "bludgeoning", die: "d12" }).mass > headOf({ type: "bludgeoning", die: "d6" }).mass, "a heavier die draws a heavier head");
   ok(headPlates(headOf({ type: "slashing", traits: ["reach"] })).len - headPlates(headOf({ type: "slashing" })).len === HEAD.reach, "reach carries the head out by HEAD.reach");
   for (const id of KIT_STEPS) ok(existsSync(ROOT + KIT_SOUNDS[id]), `the ${id} sound is missing (${KIT_SOUNDS[id]})`);
+});
+
+/* ══ the thaumaturge (DRAFT) ═══════════════════════════════════════════
+   Exploit Vulnerability is the pf2e-thaum-vuln module's (PF2e models none
+   of it), so everything here fails silently: a guard out of order asks the
+   module into a half-written state (no GM: its flags set and no effect), a
+   frequency never spent lets a once-a-round action fire every action, an
+   implement keyed on a generic slug lights a bag mirror as the implement, a
+   hero played from a diff plays on another player's change, and a name read
+   off the token says what the GM hid. */
+await section("the thaumaturge: the module's road guarded, its answer read, the implement in hand", async () => {
+  const k8 = (o) => KR.kitOf(KIT_THAUM(() => null, o).actor, { loc });
+  const up = k8({ up: "mortal" }), anti = k8({ up: "anti", held: "both" }), none = k8({ held: "none" });
+  ok(up.id === "thaum" && up.up?.mode === "mortal-weakness" && up.up.value === 10 && up.up.type === "fire" && up.up.at?.uuid === "Scene.s.Token.gh", `Mortal Weakness is the module's self effect: its mark from the TokenMark, the value from EVValue, the type from its AdjustStrike (got ${JSON.stringify(up.up)})`);
+  ok(anti.up?.mode === "personal-antithesis" && anti.up.value === 6 && !anti.up.type, "Personal Antithesis carries 2 + half the level and no type");
+  ok(!("name" in (up.up.at ?? {})) && !("img" in (up.up.at ?? {})), "the reader carries the mark's uuid only: its face and name are the host's (markOf, the target plate's rule)");
+  ok(KR.KIT_IDS.indexOf("thaum") >= 0 && KR.KIT_IDS.indexOf("thaum") < KR.KIT_IDS.indexOf("chamber"), "the thaumaturge's kit is keyed on the mechanic and comes before the chamber");
+  ok(KR.kitOf(char({ actions: [act("ev2", "mark-quarry")] }))?.id !== "thaum" && KR.kitOf({ ...char(), itemTypes: { ...char().itemTypes, feat: [{ id: "f", slug: "exploit-vulnerability", type: "feat", system: {} }] } }) === null, "the kit is keyed on the action, never the class feature alone");
+  ok(up.implements.map((x) => x.key).join() === "mirror,weapon" && up.implements[0].held && !up.implements[1].held && up.implements[1].conjure?.id === "sdf", "the implements: the mirror by its RollOption, the weapon by PF2e's weaponImplement flag, conjured by the action that granted it");
+  { const th = KIT_THAUM(() => null, {}); th.actor.itemTypes.equipment.push({ id: "bag", slug: "mirror", name: "Mirror", type: "equipment", system: { equipped: { carryType: "held" }, traits: { value: [] }, rules: [] }, flags: {} });
+    ok(KR.kitOf(th.actor).implements.filter((x) => x.key === "mirror").length === 1 && KR.kitOf(th.actor).implements[0].id === "mir", "a plain mirror in the pack is not the implement: implements are keyed on their own roll option or the implement tag"); }
+  ok(none.empower && !none.empower.held && up.empower.held && up.empower.on, "Implement's Empowerment is PF2e's toggle, lit only while an implement is in hand");
+  ok(k8({ reflected: true }).reflection?.up && k8({ reflected: true }).reflection.shatter?.dmg === 6 && !up.reflection.up, "the reflection stands while its self effect does; Shatter is the adept benefit, 2 + half the level");
+  ok(!up.intensify && k8({ level: 9, intense: "mirror", up: "mortal" }).intensify?.on === "mirror" && k8({ level: 9, intense: "weapon" }).intensify?.on === "weapon", "Intensify Vulnerability appears at level 9; the mirror's is the kit's own effect, the weapon's the module's");
+  ok(KR.kitOf(KIT_THAUM(() => null, { up: "mortal" }).actor, { evModule: false }).ev.module === false, "without the module the kit is PF2e's plain action");
+  ok(KR.seatKitOf(up).on && !/Ghoul/.test(KR.seatKitOf(up).word ?? "") && KR.seatKitOf(up).word === "Mirror Implement", "the seat says the implement in hand, never the creature or the value");
+
+  /* the gauge and the hover */
+  const bar = KV.KITBAR(KITS.thaum, t), rest = KV.KITBAR(EMPTY.thaum, t);
+  ok(/class="gph-tv on"[^>]*data-kit="exploit"/.test(bar) && bar.includes(`>${t("GLRAIL.kit.thaum.tag.mortal")}<`) && /class="gph-tvval">10</.test(bar), "the EV slot holds the mark with the mode's tag and the value Spectre learned");
+  ok(/data-imp="mirror"[^>]*data-kit="reflect"|data-kit="reflect"[^>]*data-imp="mirror"/.test(bar) && /data-kit="draw:weapon"/.test(bar) && /data-kit="intensify"/.test(bar) && /data-kit="tog:all\|implements-empowerment\|ime:0"/.test(bar), "the held mirror reflects, the dagger draws by its action, Intensify and Empowerment are presses");
+  ok(/data-kit="shatter"/.test(rest) && /is-twofold/.test(rest) && /class="gph-tvghost"/.test(rest), "while the reflection stands the mirror is drawn doubled and its press is Shatter");
+  for (const html of [bar, rest]) for (const [, tag] of html.matchAll(/<button([^>]*)>/g)) ok(/data-tooltip-class="gph-ktip"/.test(tag) && /title="[^"]+"/.test(tag) && !/data-tooltip="/.test(tag), `every kit part says its whole rule on hover, as text: ${tag.slice(0, 80)}`);
+  ok(!/gph-tvhero/.test(bar) && !/gph-tvhero/.test(rest), "the hero card is never drawn at rest");
+  const reading = { ...KITS.thaum, exploiting: { stage: "read", card: { name: "Ghoul Stalker", img: "g.webp" }, reading: { mode: "mortal-weakness", value: 10, type: "fire" } } };
+  const hero = KV.KITBAR(reading, t);
+  ok(/class="gph-tvhero"[^>]*aria-hidden="true"/.test(hero) && /gph-tvhalf is-true/.test(hero) && /gph-tvhalf is-mirror/.test(hero) && /class="gph-tvroll"><b>10</.test(hero) && hero.includes(t("GLRAIL.kit.thaum.mode.mortal")), "the reading card: the face and its reflection either side of the cut, the mode in words, the value rolled into its window");
+  ok(!/gph-tvhero/.test(KV.KITBAR({ ...reading, exploiting: { ...reading.exploiting, stage: "present" } }, t)), "the card is drawn only once the module has answered (read), never for a target only presented");
+  for (const why of EX.DENY_WHY) { const d = KV.KITBAR({ ...KITS.thaum, exploiting: { stage: "deny", why } }, t); ok(d.includes(t(`GLRAIL.kit.thaum.short.${why}`)) && !/‹/.test(d), `a refusal for "${why}" says so in the slot`); }
+  ok(/is-due/.test(KV.KITBAR({ ...k8({ held: "none" }), exploiting: { stage: "deny", why: "held" } }, t)), "refused for want of an implement, the implement cells ask for the draw");
+
+  /* the beats */
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  ok(eq(kitMoments(k8({}), up), ["exploit"]) && eq(kitMoments(up, k8({})), ["lapse"]) && eq(kitMoments(up, up), []), "an exploit plays once; its end lapses");
+  ok(eq(kitMoments(k8({ held: "none" }), k8({ held: "mirror" })), ["wield"]) && eq(kitMoments(k8({}), k8({ reflected: true })), ["reflect"]) && eq(kitMoments(k8({ reflected: true }), k8({})), ["shatter"]), "drawing, reflecting and the reflection's end are beats");
+  ok(eq(kitMoments(k8({}), { ...k8({}), botched: { effect: "x" } }), ["botch"]), "a critical failure is a beat (the slot shakes)");
+
+  /* the module's road, driven on the stand-in */
+  const A = await import("../scripts/features/pf2e-rail/kits/act.mjs");
+  const stand = (opts = {}, { gm = true, module = true, n = 1 } = {}) => {
+    const th = KIT_THAUM(() => null, opts);
+    th.target(n);
+    let asked = 0;
+    const api = { ...th.api, exploitVuln: async () => { asked++; return th.api.exploitVuln(); } };
+    globalThis.game = { settings: { get: () => true }, combat: null, i18n: { localize: (x) => x, format: (x) => x }, user: { id: "pl", get targets() { return new Set(th.targets); } },
+      users: { activeGM: gm ? { id: "gm", active: true, isGM: true } : null, filter: () => [], get: () => null }, get messages() { return th.messages; },
+      ...(module ? { pf2eThaumVuln: api } : {}), pf2e: { rollItemMacro: async () => null } };
+    globalThis.foundry = { applications: { instances: { get: (id) => (id === "ev-dialog" && th.dialog ? {} : undefined) } } };
+    globalThis.ui = { notifications: { info: () => {} } };
+    const host = { subj: { actor: th.actor }, root: null, exploiting: null, kitBusy: false, spent: [], denied: 0, ended: 0, presented: [],
+      get model() { return { kit: KR.kitOf(th.actor) }; },
+      presentExploit(o) { this.presented.push(o.why ? `${o.stage}:${o.why}` : o.stage); this.exploiting = { at: Date.now(), ...o }; return this.exploiting; },
+      endExploit(p) { if (this.exploiting === p) { this.exploiting = null; this.ended++; } },
+      nameOf(tk) { return tk.name; }, deny() { this.denied++; }, spendCtx: () => ({}), spend(c) { this.spent.push(c); } };
+    return { th, host, btn: { getAttribute: () => null }, asked: () => asked };
+  };
+  const say = console.warn; console.warn = () => {};
+  try {
+    for (const [why, opts, env] of [["target", {}, { n: 2 }], ["target", {}, { n: 0 }], ["held", { held: "none" }, {}], ["gm", {}, { gm: false }], ["spent", { spent: true }, {}]]) {
+      const { host, btn, asked, th } = stand(opts, env);
+      await A.kitPress(host, "exploit", btn, {});
+      ok(host.presented.join() === `deny:${why}` && asked() === 0 && !host.spent.length && host.denied === 1 && (th.ev.system.frequency.value === (opts.spent ? 0 : 1)), `refused for "${why}" before the module is asked, spending nothing (got ${host.presented}, asked ${asked()})`);
+    }
+    { const { host, btn, th } = stand({}, { module: false });
+      await A.kitPress(host, "exploit", btn, {});
+      ok(!host.presented.length && host.spent.join() === "1" && !KR.kitOf(th.actor).up, "without the module the press is PF2e's plain action: posted, spent, nothing applied"); }
+    { const { host, btn, th, asked } = stand({ lag: 5 });
+      const going = A.kitPress(host, "exploit", btn, {});
+      ok(host.exploiting?.stage === "present" && host.kitBusy, "a press presents the target before the module answers");
+      await going;
+      ok(asked() === 1 && th.ev.system.frequency.value === 0 && host.spent.join() === "1", `the check rolled: the once a round is spent as PF2e spends it, and the action (freq ${th.ev.system.frequency.value}, spent ${host.spent})`);
+      await new Promise((r) => setTimeout(r, EX.CHOOSE_POLL + 30));
+      ok(host.exploiting?.stage === "choose" && th.dialog, "a success waits on the module's own window (the slot says Choose)");
+      const was = KR.kitOf(th.actor);
+      await th.choose("mortal-weakness");
+      const now = KR.kitOf(th.actor), beats = A.exploitAnswer(host, kitMoments(was, now), now);
+      ok(host.exploiting?.stage === "read" && host.exploiting.reading?.mode === "mortal-weakness" && host.exploiting.reading.value === 10 && !beats.includes("exploit"), "the module's answer commits the stand it presented, with the reading, and the diff's beat is the hero's");
+      await new Promise((r) => setTimeout(r, EX.EXPLOIT.fallback + EX.PRESENT.fallback + 60));
+      ok(host.exploiting === null && host.ended === 1, "the slot is the model's again once the commit has landed"); }
+    { const { host, btn, th } = stand({ lag: 2 });
+      const going = A.kitPress(host, "exploit", btn, {});
+      await A.kitPress(host, "exploit", btn, {});
+      await going;
+      ok(host.presented.join() === "present", "a second press while an exploit stands is ignored"); th.closeDialog();
+      const stood = host.exploiting;
+      await new Promise((r) => setTimeout(r, EX.CHOOSE_POLL * (EX.CHOOSE_GRACE + 1) + 40));
+      ok(stood?.stage === "refused" && !KR.kitOf(th.actor).up && th.ev.system.frequency.value === 0, "the module's window closed with no choice lets the target go"); }
+    { const { host, btn, th } = stand({ result: "cancel" });
+      await A.kitPress(host, "exploit", btn, {});
+      ok(host.exploiting?.stage === "refused" && th.ev.system.frequency.value === 1 && !host.spent.length && host.denied === 1, "a check dialog cancelled writes nothing and spends nothing"); }
+    { const { host, btn, th } = stand({ result: "failure" });
+      const was = KR.kitOf(th.actor);
+      await A.kitPress(host, "exploit", btn, {});
+      const now = KR.kitOf(th.actor); A.exploitAnswer(host, kitMoments(was, now), now);
+      ok(now.up?.mode === "personal-antithesis" && host.exploiting?.stage === "read", "a failure is Personal Antithesis, committed with the hero"); }
+    { const { host, btn, th } = stand({ result: "crit" });
+      const was = KR.kitOf(th.actor);
+      await A.kitPress(host, "exploit", btn, {});
+      const now = KR.kitOf(th.actor), beats = A.exploitAnswer(host, kitMoments(was, now), now);
+      ok(now.botched && host.exploiting?.stage === "botch" && !beats.includes("botch"), "a critical failure lets the target go with the slot's botch, never a hero"); }
+    { const { host } = stand({ up: "mortal" });
+      const k = KR.kitOf(KIT_THAUM(() => null, { up: "mortal" }).actor);
+      ok(A.exploitAnswer(host, ["exploit"], k).join() === "exploit" && host.exploiting === null, "with no stand of this rail's the diff plays the slot's short form: an exploit from the sheet, a macro or another client has no hero"); }
+    /* the implements */
+    { const { host, btn, th } = stand({ held: "none" });
+      const r = await A.kitPress(host, "draw:weapon", btn, {});
+      ok(th.dagger.system.equipped.carryType === "held" && host.spent.join() === "1", "the dagger is drawn by the Spectral Dagger action, then held"); void r; }
+    { const { host, btn, th } = stand({ held: "none" });
+      await A.kitPress(host, "draw:mirror", btn, {});
+      ok(th.mirror.system.equipped.carryType === "held" && host.spent.join() === "1", "the mirror is drawn by PF2e's carry change (Interact)"); }
+    { const { host, btn, th } = stand({ held: "mirror" });
+      host.pickSquare = async () => ({ x: 600, y: 500 }); host.askMirror = (p) => (p.op === "reflect" ? th.reflect(p.x, p.y) : p.op === "end" ? th.endReflection() : null);
+      await A.kitPress(host, "reflect", btn, {});
+      ok(KR.kitOf(th.actor).reflection?.up && host.spent.join() === "1", "Mirror's Reflection: a square picked, the GM's half asked, the action spent");
+      let rolled = 0; host.rollShatter = async () => { rolled++; };
+      await A.kitPress(host, "shatter", btn, {});
+      ok(rolled === 1 && !KR.kitOf(th.actor).reflection?.up, "Shatter rolls PF2e's damage and ends the reflection"); }
+    { const { host, btn, th } = stand({ held: "mirror" });
+      host.pickSquare = async () => null; host.askMirror = () => true;
+      await A.kitPress(host, "reflect", btn, {});
+      ok(!KR.kitOf(th.actor).reflection?.up && !host.spent.length && host.denied === 1, "a reflection with no square picked spends nothing"); }
+    { const { host, btn, th } = stand({ level: 9, up: "mortal", held: "mirror" });
+      await A.kitPress(host, "intensify", btn, {});
+      ok(KR.kitOf(th.actor).intensify?.on === "mirror" && host.spent.join() === "1", "the mirror's Intensify is the kit's own effect (concealed to the mark)"); }
+    { const { host, btn, th } = stand({ level: 9, up: "mortal", held: "weapon" });
+      await A.kitPress(host, "intensify", btn, {});
+      ok(KR.kitOf(th.actor).intensify?.on === "weapon", "the weapon's Intensify is the module's"); }
+  } finally { console.warn = say; }
+  ok(EX.inReach({ col: 0, row: 0 }, { col: 3, row: 0 }) && EX.inReach({ col: 0, row: 0 }, { col: 2, row: 2 }) && !EX.inReach({ col: 0, row: 0 }, { col: 3, row: 3 }) && !EX.inReach({ col: 0, row: 0 }, { col: 0, row: 0 }), "a reflection stands within 15 feet, PF2e's diagonal, never on the token's own square");
+
+  /* the source: guard order, the frequency, the GM's half, the host */
+  const a = strip(src["act.mjs"]);
+  const guard = a.slice(a.indexOf("export function evGuard("), a.indexOf("export function evRolled("));
+  const order = EX.DENY_WHY.map((w) => guard.indexOf(`return "${w}"`));
+  ok(order.every((i, n) => i > 0 && (n === 0 || i > order[n - 1])), `the guards run in DENY_WHY's order (module, target, token, held, gm, spent): ${order}`);
+  ok(/authorityGM\(\)/.test(guard) && /enforceHeldImplement/.test(guard), "no GM is a truth GM online (never the stream login); the held implement follows the module's own setting");
+  ok(/item\.update\(\{ "system\.frequency\.value": Math\.max\(0, v - 1\) \}\)/.test(a) && /useHeld\(item, \(\) => item\.update/.test(a), "the frequency is spent as createUseActionMessage spends it, held out of combat");
+  const ex = a.slice(a.indexOf("async function exploit("), a.indexOf("async function drawImplement("));
+  ok(ex.indexOf("evGuard(") < ex.indexOf("exploitVuln()") && ex.indexOf("control?.(") < ex.indexOf("exploitVuln()") && ex.indexOf("evRolled(") > ex.indexOf("exploitVuln()") && ex.indexOf("spendFrequency(") > ex.indexOf("evRolled("), "guard, control Spectre's own token, ask the module, then spend only if the check was rolled");
+  ok(/nameOf\(tk\) \|\| t\("GLRAIL\.skill\.target"\)/.test(ex), "a target the player may not name is presented as the target");
+  const gm = a.slice(a.indexOf("async function onMirrorAsk("), a.indexOf("export function installMirror("));
+  ok(/if \(!isAuthority\(\)/.test(gm) && /meta\?\.attested/.test(gm) && /testUserPermission\?\.\(user, "OWNER"\)/.test(gm) && /inReach\(/.test(gm) && /x\.key === "mirror" && x\.held/.test(gm), "the GM's half re-derives everything: the authority, the attested owner, the mirror in hand, the reach");
+  ok(/actorLink|doc\.toObject\(\)/.test(gm) && /REFLECTION_FLAG/.test(gm), "a reflection is a copy of Spectre's own token (his linked actor), flagged");
+  ok(/if \(this\.exploiting && mo\.kit\?\.length\) mo\.kit = exploitAnswer\(this, mo\.kit, model\.kit\);/.test(host) && /if \(o\.kit\?\.id === "thaum"\) o\.kit = exploited\(o\.kit, \{ markOf: \(u\) => this\.markOf\(u\), exploiting: this\.exploiting \}\);/.test(host), "the host commits a stand only off the answer, and draws the mark as markOf lets this viewer see it");
+  ok(/presentExploit\(\{[^)]*\} = \{\}\) \{\s*if \(!this\.model\?\.kit \|\| this\.model\.readonly/.test(host), "a rail that is not the character's own (read-only) presents nothing: no hero there");
+  ok(/installMirror\(\)/.test(read("scripts/features/pf2e-rail/index.mjs")) && /onReady\(\) \{[\s\S]*installMirror\(\)/.test(read("scripts/features/pf2e-rail/index.mjs")), "the GM's half is installed from onReady, never at import");
+
+  /* the timing and the skin */
+  const drv = read("scripts/features/pf2e-rail/drive.mjs");
+  ok(/for \(const k of \["open", "meet", "read", "fold"\]\) hero\.style\.setProperty\(`--gph-v\$\{k\}`, String\(READ\[k\]\)\)/.test(drv) && /scent = foldEvCard\(root, hero, slot\)/.test(drv), "drive.mjs writes the hero's steps from READ and measures the window the card unfolds from");
+  ok(EX.READ.open < EX.READ.meet && EX.READ.meet < EX.READ.read && EX.READ.read < EX.READ.fold && EX.READ.fold < 1 && EX.READ.length === "--gl-d-slow", "the reading's steps are in order inside one --gl-d-slow");
+  const css = read("styles/pf2e-rail.css");
+  for (const k of ["open", "meet", "read", "fold"]) ok(new RegExp(`var\\(--gph-v${k}, ${EX.READ[k]}\\)`).test(css) && !new RegExp(`var\\(--gph-v${k}, (?!${EX.READ[k]}\\))`).test(css), `the stylesheet's fallback for the reading's ${k} is READ.${k}`);
+  ok(/\.gph-tvhero:not\(\.is-exploit\) \{ display: none; \}/.test(css) && /\.gph-tvhero \{[^}]*width: var\(--gph-vw\)/.test(css), "the hero is hidden until the answer plays it, and is the gauge's width");
+  for (const [, name, body] of css.matchAll(/@keyframes (gph-tv[a-z]+) \{((?:[^{}]*\{[^}]*\})*)\s*\}/g)) for (const [, prop] of body.matchAll(/([a-z-]+)\s*:/g)) ok(["transform", "opacity", "translate", "scale", "rotate", "clip-path"].includes(prop), `@keyframes ${name} animates ${prop}; the kit moves by transform, opacity and the cut's clip`);
 });
 
 await section("every key resolves, including the runtime-built ones", () => {

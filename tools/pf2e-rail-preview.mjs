@@ -100,6 +100,16 @@
  *          &form=<key> the form, &panel=forms|spark&sel=<key>&stage=present a
  *          still of a stage, &loose=1 the spark let loose, &combat=1 an
  *          encounter (Shift Immanence's once a round is enforced only in one).
+ *   &kit=thaum is PLAYED too (DRAFT), on a stand-in thaumaturge (Spectre, fixtures
+ *          KIT_THAUM) with a stand-in pf2e-thaum-vuln api: press the EV slot (or V) to
+ *          exploit the one target; 1 the mirror cell (draw, Mirror's Reflection, Shatter),
+ *          2 the dagger cell (Spectral Dagger), 3 Implement's Empowerment, 4 Intensify
+ *          (&level=9). &result=success|critical|failure|crit|cancel what the check does
+ *          (C cycles it), &choice=mortal|anti picks in the module's window after &choosein
+ *          ms, &held=none|mirror|weapon|both, &up=mortal|anti starts exploited,
+ *          &reflected=1, &intense=mirror|weapon, &spent=1, &gm=0 no GM online, &module=0
+ *          without the module, Y cycles the targets (&targets=0|1|2), L a new round.
+ *          Stills: &stage=present|choose|deny|refused|botch (&why=target|held|gm|spent|token).
  *   &call=1|dc &callmode=gm|blind   a call on a player's rail (dc: the DC shown)
  *   &folded=1  &readonly=1  &bright=1 (a parchment map)
  *   &still=1   no animation, for screenshots
@@ -116,7 +126,7 @@ import { dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
-import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_FORMS, KIT_SNIPER, KIT_SLAYER, KIT_SWASH, KIT_REAPER } from "./pf2e-rail-fixtures.mjs";
+import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_FORMS, KIT_SNIPER, KIT_SLAYER, KIT_SWASH, KIT_REAPER, KIT_THAUM } from "./pf2e-rail-fixtures.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const arg = (k) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
@@ -138,7 +148,7 @@ for (const build of Object.values(STATES)) {
   for (const d of Object.values(DRAWER_BODIES)) d(V, tStub, record, m);
 }
 for (const p of Object.values(PEEKS)) p(record, tStub);
-KIT_MODELS(record); KIT_FORMS(record); KIT_SNIPER(record); KIT_SLAYER(record); KIT_REAPER(record);
+KIT_MODELS(record); KIT_FORMS(record); KIT_SNIPER(record); KIT_SLAYER(record); KIT_REAPER(record); KIT_THAUM(record);
 
 const have = [];
 for (const rel of wanted) {
@@ -190,6 +200,11 @@ const html = `<!doctype html>
   .toast { position: absolute; left: 50%; top: 16px; translate: -50% 0; padding: 7px 12px; font: 600 12px/1 "Google Sans Flex", sans-serif;
     color: #f4f4f7; background: #0a0b11; box-shadow: inset 0 0 0 1px #ffffff29; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.on { opacity: 1; }
+  /* the pf2e-thaum-vuln module's own choice window, stood in (not ours: plain Foundry-ish chrome) */
+  .tv-evdialog { position: fixed; left: 50%; top: 30%; translate: -50% 0; z-index: 50; width: 340px; padding: 0 0 10px; background: #1e1e24; color: #ddd; font: 13px/1.4 sans-serif; box-shadow: 0 6px 30px #000a; border: 1px solid #555; }
+  .tv-evdialog header { display: flex; gap: 6px; align-items: center; padding: 6px 10px; background: #2c2c34; font-weight: 700; }
+  .tv-evdialog header i { font-weight: 400; color: #999; font-size: 11px; } .tv-evdialog header button { margin-left: auto; }
+  .tv-evdialog p { margin: 8px 10px; } .tv-evdialog div { display: flex; gap: 8px; padding: 0 10px; } .tv-evdialog div button { flex: 1; padding: 6px; }
   #err { position: fixed; left: 8px; top: 8px; color: #ff6b6b; font: 12px monospace; white-space: pre; z-index: 999; }
   /* a stand-in for Foundry's tooltip: the host turns "title" into
      "data-tooltip-text" (host.mjs tips()), and Foundry draws it here with the
@@ -215,11 +230,12 @@ import { momentsOf, playMoments } from '/scripts/features/pf2e-rail/moments.mjs'
 import { TIMING } from '/scripts/features/pf2e-rail/const.mjs';
 import * as K from '/scripts/features/pf2e-rail/skill-actions.mjs';
 import * as G from '/scripts/core/pf2e-degree.mjs';
-import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER, KIT_SLAYER, KIT_SWASH, KIT_MONK, KIT_REAPER, TRAUMA_CASES, MEDIC_MODEL } from '/tools/pf2e-rail-fixtures.mjs';
+import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER, KIT_SLAYER, KIT_SWASH, KIT_MONK, KIT_REAPER, KIT_THAUM, TRAUMA_CASES, MEDIC_MODEL } from '/tools/pf2e-rail-fixtures.mjs';
+import { exploited } from '/scripts/features/pf2e-rail/kits/exploit.mjs';
 import { traumaRowOf } from '/scripts/features/pf2e-rail/read.mjs';
 import { treatHTML, treatModel, treatPatient } from '/scripts/features/pf2e-rail/treat-view.mjs';
 import { pf2eTreatRows } from '/scripts/core/pf2e-medicine.mjs';
-import { kitPress, playDeedHero, playKitSound, playLoose, stunSave } from '/scripts/features/pf2e-rail/kits/act.mjs';
+import { exploitAnswer, kitPress, playDeedHero, playKitSound, playLoose, stunSave } from '/scripts/features/pf2e-rail/kits/act.mjs';
 import { aimed, deedSpends, kitOf, formsOf } from '/scripts/features/pf2e-rail/kits/read.mjs';
 import { PanacheFlame } from '/scripts/features/pf2e-rail/kits/flame.mjs';
 import { spendCause } from '/scripts/features/pf2e-rail/kits/panache.mjs';
@@ -291,14 +307,21 @@ try {
   if (monk && q.get('stun') === '0') monk.toggle.checked = false;
   const reaper = q.get('kit') === 'ikons' && model.role === 'player'
     ? KIT_REAPER(art, { lag: +(q.get('lag') ?? 90), fail: q.get('fail') === '1', spark: q.get('spark') ?? 'barrows-edge', form: q.get('form') ?? 'scythe', changed: () => { clearTimeout(refreshT); refreshT = setTimeout(() => refreshKit(), 16); } }) : null;
-  const played = sniper ?? slayer ?? swash ?? monk ?? reaper;
+  /* the thaumaturge is PLAYED (DRAFT): a stand-in Spectre with a stand-in
+     pf2e-thaum-vuln api (fixtures KIT_THAUM) */
+  const thaum = q.get('kit') === 'thaum' && model.role === 'player'
+    ? KIT_THAUM(art, { lag: +(q.get('lag') ?? 90), result: q.get('result') ?? 'success', held: q.get('held') ?? 'mirror', up: q.get('up'), level: +(q.get('level') ?? 8), reflected: q.get('reflected') === '1', intense: q.get('intense'), spent: q.get('spent') === '1', changed: () => { clearTimeout(refreshT); refreshT = setTimeout(() => refreshKit(), 16); } }) : null;
+  if (thaum) thaum.target(+(q.get('targets') ?? 1));
+  const played = sniper ?? slayer ?? swash ?? monk ?? reaper ?? thaum;
   /* the strike row the reaper's weapon stands on, as the host reads it */
   const formRow = (strikes) => { if (!reaper) return strikes; const f = formsOf(reaper.weapon); return { ...strikes, list: strikes.list.map((s, i) => (i ? s : { ...s, id: '0', name: reaper.weapon.name, short: reaper.weapon.name, img: reaper.weapon.img, form: { key: f.key, n: f.list.length } })) }; };
   /* the one creature targeted (&targets=0: none), as game.user.targets holds it */
   globalThis.ui = { notifications: { info: (m) => toast(m) } };
-  globalThis.game = { user: { get targets() { return new Set(slayer ? slayer.targets ?? [] : sniper && q.get('targets') !== '0' ? [sniper.mark] : []); } }, combat: q.get('combat') === '1' ? { started: true } : null, dice3d: monk ? { waitFor3DAnimationByMessageID: () => new Promise((r) => setTimeout(r, +(q.get('dice') ?? 900))) } : undefined, settings: { get: () => +(q.get('vol') ?? 0.6) }, i18n: { localize: (k) => t(k), format: (k, d) => t(k, d) }, pf2e: { rollItemMacro: async (uuid) => { reaper?.use(uuid); toast('game.pf2e.rollItemMacro(' + uuid + ')'); } } };
+  globalThis.game = { user: { id: 'pl', get targets() { return new Set(thaum ? thaum.targets : slayer ? slayer.targets ?? [] : sniper && q.get('targets') !== '0' ? [sniper.mark] : []); } },
+    users: { activeGM: q.get('gm') === '0' ? null : { id: 'gm', active: true, isGM: true }, filter: () => [], get: () => null },
+    get messages() { return thaum ? thaum.messages : []; }, ...(thaum && q.get('module') !== '0' ? { pf2eThaumVuln: thaum.api } : {}), combat: q.get('combat') === '1' ? { started: true } : null, dice3d: monk ? { waitFor3DAnimationByMessageID: () => new Promise((r) => setTimeout(r, +(q.get('dice') ?? 900))) } : undefined, settings: { get: () => +(q.get('vol') ?? 0.6) }, i18n: { localize: (k) => t(k), format: (k, d) => t(k, d) }, pf2e: { rollItemMacro: async (uuid) => { reaper?.use(uuid); toast('game.pf2e.rollItemMacro(' + uuid + ')'); } } };
   globalThis.fromUuid = async (u) => (sniper ? sniper.aimSource() : { toObject: () => ({ type: 'effect', flags: { src: u } }) });
-  globalThis.foundry = { audio: { AudioHelper: { play: ({ src, volume }) => {
+  globalThis.foundry = { applications: { instances: { get: (id) => (id === 'ev-dialog' && thaum?.dialog ? {} : undefined) } }, audio: { AudioHelper: { play: ({ src, volume }) => {
     const file = src.split('/').slice(2).join('/');
     window.__kitBeats.push({ id: file.split('/').pop().replace('.wav', ''), t: Math.round(performance.now()), volume });
     if (q.get('mute') !== '1') { const a = new Audio('/' + file); a.volume = Math.min(1, volume); a.play().catch(() => {}); }
@@ -306,9 +329,12 @@ try {
   /* Aim's mark as the host resolves it (host.markOf), and the Aim whose
      held breath a shot let go (host.aimLoose) */
   const aimLoose = new Map();
-  function markOf(uuid) { return sniper && uuid === sniper.mark.document.uuid ? { name: sniper.mark.name, img: sniper.mark.document.texture.src } : null; }
+  function markOf(uuid) {
+    if (thaum) { const c = Object.values(thaum.creatures).find((x) => x.document.uuid === uuid); return c ? { name: q.get('hidden') === '1' ? t('GLRAIL.skill.target') : c.name, img: c.document.texture.src } : null; }
+    return sniper && uuid === sniper.mark.document.uuid ? { name: sniper.mark.name, img: sniper.mark.document.texture.src } : null;
+  }
   if (q.get('kit') && model.role === 'player') {
-    const kit = sniper ? aimed(kitOf(sniper.actor), { markOf: markOf, loose: q.get('loosed') === '1' ? kitOf(sniper.actor).aim?.effect : null }) : slayer ? kitOf(slayer.actor) : swash ? kitOf(swash.actor) : monk ? kitOf(monk.actor) : reaper ? kitOf(reaper.actor) : KIT_MODELS(art)[q.get('kit')];
+    const kit = sniper ? aimed(kitOf(sniper.actor), { markOf: markOf, loose: q.get('loosed') === '1' ? kitOf(sniper.actor).aim?.effect : null }) : slayer ? kitOf(slayer.actor) : swash ? kitOf(swash.actor) : monk ? kitOf(monk.actor) : reaper ? kitOf(reaper.actor) : thaum ? kitOf(thaum.actor, { evModule: q.get('module') !== '0' }) : KIT_MODELS(art)[q.get('kit')];
     if (sniper && q.get('loosed') === '1' && kit.aim?.effect) aimLoose.set('pc', kit.aim.effect);
     model = { ...model, kit, stack: (model.stack ?? []).map((s) => ({ ...s, kit: KIT_SEATS[s.id] })) };
     if (reaper) model.strikes = formRow(model.strikes);
@@ -344,6 +370,8 @@ try {
     if (KH.marking && o.kit?.id === 'quarry') o.kit = { ...o.kit, marking: KH.marking };
     /* the quarry's eyes, as the host aims them from the face locator: hand-marked
        stand-in entries for the two targets' art (&face=0 the stylesheet's crop) */
+    if (o.kit?.id === 'thaum') o.kit = exploited(o.kit, { markOf, exploiting: KH.exploiting });
+    if (o.kit?.id === 'thaum' && q.get('face') !== '0') o.kit = withEyes(o.kit, (src) => QUARRY_FACES[String(src).split('/').pop()] ?? null, { dpr: devicePixelRatio || 1 });
     if (o.kit?.id === 'quarry' && q.get('face') !== '0') o.kit = withEyes(o.kit, (src) => QUARRY_FACES[String(src).split('/').pop()] ?? null, { dpr: devicePixelRatio || 1 });
     if (o.kit?.id === 'monk') o.kit = { ...o.kit, flurryAt: KH.kitFlurry ?? null, stunAt: KH.kitStun ?? null };
     if (o.deck && model.sk) {
@@ -400,6 +428,14 @@ try {
     },
     marking: null,
     get markBusy() { return !!this.marking; },
+    /* the thaumaturge's stand in the EV slot, and the GM's half of the
+       reflection (installMirror), stood in for */
+    exploiting: null,
+    presentExploit({ stage = null, card = null, why = null } = {}) { if (!model.kit) return null; this.exploiting = { at: Date.now(), stage, card, ...(why ? { why } : {}) }; render(); return this.exploiting; },
+    endExploit(p) { if (p && this.exploiting === p) { this.exploiting = null; this.held = false; render(); } },
+    pickSquare: () => new Promise((r) => { toast('Mirror’s Reflection: click a space within 15 feet you can see (stood in: picked)'); setTimeout(() => r({ x: 600, y: 500 }), +(q.get('pick') ?? 500)); }),
+    askMirror(p) { toast('GM client ← ' + JSON.stringify(p)); if (p.op === 'reflect') thaum?.reflect(p.x, p.y); if (p.op === 'end') thaum?.endReflection(); return true; },
+    rollShatter: async (actor, k) => toast('PF2e damage roll: ' + k.reflection.shatter.dmg + '[slashing], area-damage'),
     presentMark({ stage = null, card = null } = {}) { if (!model.kit) return null; this.marking = { at: Date.now(), stage, card }; render(); return this.marking; },
     endMark(p) { if (p && this.marking === p) { this.marking = null; this.held = false; render(); } },
     nameOf: (tk) => (q.get('hidden') === '1' ? '' : tk.name),
@@ -409,10 +445,25 @@ try {
     flushHeld() { if (this.held) { this.held = false; render(); } },
   };
   if (sniper && open.drawer === 'kit' && (open.panel ?? 'ammo') === 'ammo') KH.kitPanel = { panel: 'ammo', strike: null, fresh: q.get('still') !== '1', sel: q.get('sel'), stage: q.get('stage') };
+  if (thaum && q.get('stage')) { const g = thaum.creatures.ghoul; KH.exploiting = { at: 0, stage: q.get('stage'), ...(q.get('why') ? { why: q.get('why') } : {}), card: q.get('stage') === 'deny' ? null : { name: g.name, img: g.document.texture.src } }; }
   if (slayer && q.get('stage')) { const g = slayer.creatures.goblin; KH.marking = { at: 0, stage: q.get('stage'), card: q.get('stage') === 'deny' ? null : { name: q.get('hidden') === '1' ? t('GLRAIL.skill.target') : g.name, img: q.get('broken') === '1' ? '/missing.webp' : g.document.texture.src } }; }
   if (monk && open.drawer === 'kit' && open.panel === 'stances') KH.kitPanel = { panel: 'stances', strike: null, sel: q.get('sel'), stage: q.get('stage') };
   if (reaper && open.drawer === 'kit' && ['forms', 'spark'].includes(open.panel)) KH.kitPanel = { panel: open.panel, strike: open.panel === 'forms' ? '0' : null, fresh: q.get('still') !== '1', sel: q.get('sel'), stage: open.panel === 'forms' ? q.get('stage') : null };
-  function refreshKit() { update({ ...model, kit: sniper ? aimed(kitOf(sniper.actor), { markOf, loose: aimLoose.get('pc') ?? null }) : kitOf(played.actor), strikes: formRow(model.strikes) }); }
+  function refreshKit() { update({ ...model, kit: sniper ? aimed(kitOf(sniper.actor), { markOf, loose: aimLoose.get('pc') ?? null }) : thaum ? kitOf(thaum.actor, { evModule: q.get('module') !== '0' }) : kitOf(played.actor), strikes: formRow(model.strikes) }); drawEvDialog(); }
+  /* the module's own choice window (its ApplicationV2 "ev-dialog"), stood in
+     for: the two modes, or closed with none. &choice=mortal|anti picks one
+     after &choosein ms (for recordings) */
+  function drawEvDialog() {
+    document.querySelector('.tv-evdialog')?.remove();
+    if (!thaum?.dialog) return;
+    const el = document.createElement('div');
+    el.className = 'tv-evdialog';
+    el.innerHTML = '<header>Exploit Vulnerability <i>(pf2e-thaum-vuln, stood in)</i><button data-x>×</button></header><p>' + thaum.dialog.target.name + ': greatest weakness fire 10</p><div><button data-m="mortal-weakness">Mortal Weakness</button><button data-m="personal-antithesis">Personal Antithesis</button></div>';
+    el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.m) thaum.choose(b.dataset.m); else { thaum.closeDialog(); } el.remove(); });
+    document.body.append(el);
+    const pick = q.get('choice');
+    if (pick) setTimeout(() => { if (thaum.dialog) { thaum.choose(pick === 'anti' ? 'personal-antithesis' : 'mortal-weakness'); el.remove(); } }, +(q.get('choosein') ?? 700));
+  }
   /* a shot on the rifle: PF2e spends the round; a deed armed is spent by the
      hit's damage (the shipped decider), once the dice have landed */
   function shoot() {
@@ -497,12 +548,13 @@ try {
       D.drive(root, S.liveOf(next), { raised: t('GLRAIL.shield.raised'), raise: t('GLRAIL.shield.raise') });
       if (S.tookHit(prev.vitals ?? prev.creature, next.vitals ?? next.creature)) D.flinch(root);
       model = next; prev = next;
-    } else if (KH.markBusy || KH.breechBusy || KH.stancesBusy || KH.aimHold || Date.now() < KH.heroUntil) { model = next; KH.held = true; }
+    } else if (KH.markBusy || KH.exploiting || KH.breechBusy || KH.stancesBusy || KH.aimHold || Date.now() < KH.heroUntil) { model = next; KH.held = true; }
     else { model = next; render(); }
     const mo = momentsOf(was, next, { fresh });
     /* as the host: a load in flight is seated by PF2e's answer, not the diff */
     if (KH.breechBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'load' && b !== 'unload' && b !== 'morph' && b !== 'spark');
     if (KH.markBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'mark');
+    if (KH.exploiting && mo.kit?.length) mo.kit = exploitAnswer(KH, mo.kit, next.kit);
     if (KH.aimHold && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'aim');
     if (Date.now() - KH.deedAt < 3000 && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== 'cut');
     if (mo.kit?.includes('loose') && next.kit?.aim?.effect) { aimLoose.set('pc', next.kit.aim.effect); next.kit.aim.loosed = true; if (!KH.held) render(); }
@@ -780,6 +832,11 @@ try {
     if (monk && e.key === 'w') { monk.qi(+1); return; }
     if (monk && e.key === 's') { KH.openKit('stances'); return; }
     if (monk && e.key === 'F') { host.querySelector('.gph-kit [data-kit="flurry"]')?.click(); return; }
+    if (thaum && e.key === 'v') { host.querySelector('.gph-tv')?.click(); return; }
+    if (thaum && /^[1-4]$/.test(e.key)) { host.querySelector(['[data-imp="mirror"]', '[data-imp="weapon"]', '.is-empower', '.is-intensify'][+e.key - 1])?.click(); return; }
+    if (thaum && e.key === 'y') { thaum.target((thaum.targets.length + 1) % 3); toast('targets: ' + (thaum.targets.map((x) => x.name).join(', ') || 'none')); return; }
+    if (thaum && e.key === 'l') { thaum.newRound(); toast('a new round: Exploit Vulnerability is ready; the reflection and the mirror’s intensify end'); return; }
+    if (thaum && e.key === 'c') { thaum.result = ['success', 'failure', 'crit', 'cancel', 'critical'][(['success', 'failure', 'crit', 'cancel', 'critical'].indexOf(thaum.result) + 1) % 5]; toast('the next check: ' + thaum.result); return; }
     if (e.key === 'm' && reaper) { reaper.round(); toast('a new round: Shift Immanence is ready'); return; }
     if (e.key === 'n') { newTurn(); return; }
     if (e.key === 'x') { endTurn(); return; }
@@ -845,6 +902,24 @@ try {
       for (const x of anims) { x.pause(); x.currentTime = len * Math.min(1, Math.max(0, +q.get('heroseek'))); }
     }
   }
+  /* a still of Exploit Vulnerability's reading (&evseek=0..1, with &up=mortal|anti):
+     the module's answer committed, the beat played once with no wait, then every
+     animation of the kit and its card paused and seeked to that fraction of the
+     longest. The wisp is WebGL on its own clock and is not in a seek. */
+  if (thaum && q.get('evseek') != null) {
+    const g = thaum.creatures.ghoul, anti = q.get('up') === 'anti';
+    KH.exploiting = { at: 0, stage: 'read', card: { name: g.name, img: g.document.texture.src }, reading: { mode: anti ? 'personal-antithesis' : 'mortal-weakness', value: anti ? 6 : 10, type: anti ? null : 'fire' } };
+    render();
+    setTimeout(() => {
+      D.kitBeat(host, 'exploit', { wait: 0 });
+      const els = [host.querySelector('.gph-kit'), host.querySelector('.gph-tvhero')].filter(Boolean);
+      for (const el of els) el.classList.remove = () => {};
+      const anims = els.flatMap((el) => el.getAnimations({ subtree: true }));
+      const len = Math.max(0, ...anims.map((x) => x.effect.getComputedTiming().endTime));
+      for (const x of anims) { x.pause(); x.currentTime = len * Math.min(1, Math.max(0, +q.get('evseek'))); }
+      window.__evLength = len;
+    }, 120);
+  }
   /* a still of the hold: &hold=present|hold */
   if (sniper && q.get('hold')) { KH.aimHold = { stage: q.get('hold'), name: sniper.mark.name, img: sniper.mark.document.texture.src, fresh: false }; render(); }
   if (q.get('beat')) { const play = () => D.kitBeat(host, q.get('beat')); play(); if (q.get('still') !== '1') setInterval(play, 1600); }
@@ -887,7 +962,7 @@ try {
   document.addEventListener('pointerdown', () => { clearTimeout(tipT); tipEl.className = ''; }, true);
   if (q.get('tip')) setTimeout(() => showTip(host.querySelector(q.get('tip'))), +(q.get('tipat') ?? 300));
   window.__tip = (el) => (typeof el === 'string' ? showTip(document.querySelector(el)) : el ? showTip(el) : (tipEl.className = ''));
-  window.__rail = { sniper, slayer, swash, monk, reaper, panache, KH, shoot, get model() { return model; }, render, update, V, D, S, K, t, openFinder, newTurn, endTurn, upNext, spendHero, recovery, gmTurn, light, burst, scent };
+  window.__rail = { sniper, slayer, swash, monk, reaper, thaum, panache, KH, shoot, get model() { return model; }, render, update, V, D, S, K, t, openFinder, newTurn, endTurn, upNext, spendHero, recovery, gmTurn, light, burst, scent };
 
   if (q.get('bench') === '1') {
     const N = 60, o = compose();
