@@ -807,7 +807,9 @@ async function exploit(host, actor, k, event, ctx, button) {
   const look = () => {
     if (host.exploiting !== p || !["present", "choose"].includes(p.stage)) return;
     const open = !!globalThis.foundry?.applications?.instances?.get?.("ev-dialog");
-    if (open && p.stage !== "choose") { p.stage = "choose"; D.evStage(host.root, "choose"); }
+    /* the slot's word is drawn by the view (Choose…), so the stage is a
+       render, not only the slot's data-stage */
+    if (open && p.stage !== "choose") { p.stage = "choose"; if (typeof host.render === "function") host.render(); D.evStage(host.root, "choose"); }
     if (!open && p.stage === "present") unseen++;
     if ((!open && p.stage === "choose") || unseen >= CHOOSE_GRACE || Date.now() > until) return refuseExploit(host, p);
     setTimeout(look, CHOOSE_POLL);
@@ -818,9 +820,38 @@ async function exploit(host, actor, k, event, ctx, button) {
 
 /* ── the implements ──────────────────────────────────────────────── */
 
+/** PF2e's own Draw, where PF2e has one: the strike's Interact auxiliary
+ *  action (`WeaponAuxiliaryAction#execute`), which changes the carry type
+ *  and, in an encounter, posts PF2e's Interact card. */
+const drawAction = (actor, item) => list(actor?.system?.actions).find((s) => s?.item?.id === item?.id)?.auxiliaryActions
+  ?.find?.((a) => a?.action === "interact" && a.carryType === "held" && a.hands === 1) ?? null;
+
+/** PF2e's Interact card for a draw PF2e has no auxiliary action for (the
+ *  mirror is equipment): the same templates, title, trait and words that
+ *  `WeaponAuxiliaryAction#execute` posts, and only in an encounter, as it
+ *  does. The sheet's carry change posts nothing (PF2e 8.7), so without it
+ *  the table never sees the action. */
+export async function postDraw(actor, item) {
+  const render = globalThis.foundry?.applications?.handlebars?.renderTemplate;
+  const Msg = globalThis.ChatMessage?.implementation ?? globalThis.ChatMessage;
+  if (!game.combat || !render || !Msg?.create) return null;
+  const label = globalThis.CONFIG?.PF2E?.actionTraits?.manipulate ?? "manipulate";
+  const flavor = await render("systems/pf2e/templates/chat/action/flavor.hbs", {
+    action: { title: "PF2E.Actions.Interact.Title", subtitle: "PF2E.Actions.Interact.Draw1H.Title", glyph: "1" },
+    traits: [{ name: "manipulate", label, description: globalThis.CONFIG?.PF2E?.traitsDescriptions?.manipulate ?? null }],
+  });
+  const content = await render("systems/pf2e/templates/chat/action/content.hbs", {
+    imgPath: item.img, message: game.i18n.format("PF2E.Actions.Interact.Draw1H.Description", { actor: actor.name, weapon: item.name }),
+  });
+  const token = actor.getActiveTokens?.(false, true)?.find?.((tk) => !tk.getFlag?.(SUITE_ID, REFLECTION_FLAG)) ?? null;
+  return Msg.create({ content, flavor, speaker: Msg.getSpeaker({ actor, token }), style: CONST.CHAT_MESSAGE_STYLES.EMOTE });
+}
+
 /** Draw an implement into the hand: the weapon an action conjures by that
- *  action (its card), any other by PF2e's own carry change, as the sheet's
- *  draw does. Held is what PF2e then says, never what was asked for. */
+ *  action (its card), a weapon by PF2e's own Draw (its auxiliary action),
+ *  the mirror by PF2e's carry change, as the sheet's draw does, with the
+ *  Interact card PF2e's own Draw posts. Held is what PF2e then says, never
+ *  what was asked for. */
 async function drawImplement(host, actor, k, key, event, ctx, button) {
   const x = (k?.implements ?? []).find((i) => i.key === key);
   if (!x || x.held || host.kitBusy) return x?.held ? host.deny(button) : null;
@@ -829,8 +860,15 @@ async function drawImplement(host, actor, k, key, event, ctx, button) {
   host.kitBusy = true;
   let ok = false;
   try {
-    if (x.conjure) await useItem(actor.items.get(x.conjure.id), event);
-    await actor.changeCarryType(item, { carryType: "held", handsHeld: 1, inSlot: false });
+    const aux = x.conjure ? null : drawAction(actor, item);
+    if (x.conjure) {
+      await useItem(actor.items.get(x.conjure.id), event);
+      await actor.changeCarryType(item, { carryType: "held", handsHeld: 1, inSlot: false });
+    } else if (aux) await aux.execute();
+    else {
+      await actor.changeCarryType(item, { carryType: "held", handsHeld: 1, inSlot: false });
+      await postDraw(actor, item).catch((e) => warn("PF2e HUD | draw card", e));
+    }
     const now = actor.items.get(x.id) ?? item;
     ok = now.isHeld === true || now.system?.equipped?.carryType === "held";
   } catch (e) { warn("PF2e HUD | draw implement", e); } finally { host.kitBusy = false; }
@@ -964,6 +1002,12 @@ async function onMirrorAsk(payload, _claimed, meta) {
   const data = doc.toObject();
   delete data._id;
   Object.assign(data, { x, y, alpha: 0.55 });
+  /* a stand-in, not a second Spectre: no sight of its own (a vision source
+     beside his would show the table what he cannot see from his real
+     space), no light of its own */
+  foundry.utils.setProperty(data, "sight.enabled", false);
+  foundry.utils.setProperty(data, "light.dim", 0);
+  foundry.utils.setProperty(data, "light.bright", 0);
   foundry.utils.setProperty(data, `flags.${SUITE_ID}.${REFLECTION_FLAG}`, { of: doc.id });
   const [made] = await scene.createEmbeddedDocuments("Token", [data]);
   if (!made) return;

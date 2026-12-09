@@ -1040,8 +1040,11 @@ form (`EXPLOIT`).
 (`implement:<key>:equipped`), the `thaumaturge-implement` tag, or PF2e's
 `flags.pf2e.thaumaturge.weaponImplement`, never a slug (a plain mirror in the
 pack is not the implement). A conjured implement (the Spectral Dagger) is drawn
-by the action that granted it, then held; any other by PF2e's
-`changeCarryType` (Interact). Held is what PF2e then says. Empowerment is
+by the action that granted it, then held; a weapon by PF2e's own Draw (the
+strike's Interact auxiliary action, which posts PF2e's Interact card in an
+encounter); the mirror by PF2e's `changeCarryType`, followed by the same
+Interact card (`postDraw`: PF2e 8.7's carry change posts nothing, so without it
+the table never sees the action). Held is what PF2e then says. Empowerment is
 PF2e's toggle, pressable only with an implement in hand.
 
 **Mirror's Reflection is the GM's write.** The press picks a square within 15
@@ -1050,7 +1053,9 @@ never the token's own), posts the action, and asks the authority GM on the
 suite socket (`pf2e-rail.thaum`). `onMirrorAsk` re-derives everything: it is
 the authority, the attested sender owns the actor, the mirror is held, the token
 is Spectre's, the square is in reach. It makes a copy of Spectre's token there
-(alpha 0.55, `ph.reflection`) and a self effect naming it. The reflection ends at
+(alpha 0.55, `ph.reflection`, no sight and no light of its own: a copied token
+keeps its sight, and a second vision source shows the table what Spectre cannot
+see) and a self effect naming it. It is never a combatant. The reflection ends at
 the start of Spectre's next turn, when either token moves, when the effect goes,
 or on Shatter (the adept benefit: the damage rolled as PF2e `area-damage`,
 then it ends). A press shatters the reflection. A Shift-press shatters
