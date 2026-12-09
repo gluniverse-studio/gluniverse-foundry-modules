@@ -999,3 +999,131 @@ export const MEDIC_MODEL = (art, state = "ready") => {
   const target = { ready: party[1], immune: party[0], bypass: party[0], ff: party[1], none: null }[state] ?? null;
   return medicOf(healer, { party, target, flatfinder: state === "ff", suite: "gluniverse-foundry-modules" });
 };
+
+/* ── a thaumaturge who can be played (the thaumaturge's kit) ────
+   A stand-in for Spectre (level 8 Kitsune; `level` 9 brings Intensify
+   Vulnerability), mutable the way PF2e and the pf2e-thaum-vuln module make
+   him: Exploit Vulnerability as an action once a round, the module's own
+   road (`api.exploitVuln`: the check's message, then by `result` Personal
+   Antithesis at once, a success's choice window (`dialog`, closed by
+   `choose(mode)` or `closeDialog()`), Off-Guard on a critical failure, or
+   a cancelled check dialog that throws and posts nothing), the mirror
+   implement (worn) and the Spectral Dagger (worn; conjured by its feat),
+   Implement's Empowerment's toggle, Mirror's Reflection and its adept
+   Shatter. `gm` false is a world with no GM online; `module` false one
+   without the module. The preview reads it with the shipped kits/read.mjs
+   and presses it with the shipped kits/act.mjs; the kits check drives the
+   same object. Nothing here is the live character's data: the rules text
+   is a stand-in. */
+export function KIT_THAUM(art = () => null, { lag = 0, result = "success", held = "mirror", up = null, level = 8, reflected = false, intense = null, spent = false, changed = () => {} } = {}) {
+  const wait = (ms = lag) => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
+  const desc = (html) => ({ description: { value: html } });
+  const action = (id, slug, name, cost, html, extra = {}) => ({ id, slug, name, type: "action", uuid: `Actor.th.Item.${id}`, img: null,
+    system: { actionType: { value: cost === "f" ? "free" : "action" }, actions: { value: cost === "f" ? null : cost }, traits: { value: [] }, ...desc(html), ...(extra.system ?? {}) }, flags: extra.flags ?? {},
+    update: async (u) => { await wait(); if ("system.frequency.value" in u) item(id).system.frequency.value = u["system.frequency.value"]; changed(); } });
+  const feat = (id, slug, name, html, extra = {}) => ({ id, slug, name, type: "feat", uuid: `Actor.th.Item.${id}`, system: { actionType: { value: extra.cost ? "action" : "passive" }, actions: { value: extra.cost ?? null }, traits: { value: [] }, ...desc(html) }, flags: {} });
+  const ev = action("ev", "exploit-vulnerability", "Exploit Vulnerability", 1,
+    "<p><strong>Frequency</strong> once per round</p><p><strong>Requirements</strong> You are holding your implement.</p><hr /><p>You scour your experiences and learning to identify something that might repel your foe. You retrieve an object from your esoterica with the appropriate supernatural qualities, then use your implement to stoke it to life. Attempt an Esoteric Lore check against a standard DC for the creature's level. On a success you can choose Mortal Weakness or Personal Antithesis; on a failure, Personal Antithesis.</p>",
+    { system: { frequency: { max: 1, value: spent ? 0 : 1, per: "round" }, traits: { value: ["esoterica", "manipulate", "thaumaturge"] } } });
+  const refl = action("mr", "mirrors-reflection", "Mirror's Reflection", 1,
+    "<p><strong>Requirements</strong> You're holding your mirror implement.</p><hr /><p>You reflect yourself into a space within 15 feet that you can see. Until the start of your next turn you occupy both spaces; anything that targets or affects either space affects you. If you move, you choose which space you move from and the other reflection ends.</p>");
+  const intens = level >= 9 ? action("iv", "intensify-vulnerability", "Intensify Vulnerability", 1,
+    "<p><strong>Frequency</strong> once per round</p><p><strong>Requirements</strong> You're benefiting from Exploit Vulnerability and holding an implement.</p><hr /><p>You focus your implement's power on the creature you exploit. You gain the intensified benefit of the implement you hold until the start of your next turn.</p>",
+    { system: { frequency: { max: 1, value: 1, per: "round" } } }) : null;
+  const conjure = feat("sdf", "spectral-dagger", "Spectral Dagger", "<p>By touching the splinter of finality in your neck, you conjure a Spectral Dagger into your hand. It acts like a +1 ghost touch dagger, and each successful Strike with it deals 1 additional spirit damage (1d6 on a critical hit). If it ever leaves your hand it vanishes.</p>", { cost: 1 });
+  const feats = [
+    feat("evf", "exploit-vulnerability", "Exploit Vulnerability", "<p>You gain the Exploit Vulnerability action.</p>"),
+    feat("mif", "mirror", "Mirror", "<p>A mirror reflects images of the world, and you can use it to project an image of yourself as though you are in two places at once.</p>"),
+    feat("wpf", "weapon", "Weapon", "<p>Your implement is a one-handed weapon; you can use it to interrupt a foe's actions.</p>"),
+    feat("amb", "adept-benefit-mirror", "Adept Benefit (Mirror)", "<p>When an enemy adjacent to one of your spaces damages you while your reflection stands, you can explode that self as a free action, dealing slashing damage equal to 2 + half your level (or the triggering damage, if lower) to every creature within 5 feet of it. The other space is the real you.</p>"),
+    feat("ime", "implements-empowerment", "Implement's Empowerment", "<p>While you hold an implement, your Strikes deal 2 additional damage per weapon damage die.</p>"),
+    conjure,
+  ];
+  const carry = (it, on) => { it.system.equipped.carryType = on ? "held" : "worn"; it.system.equipped.handsHeld = on ? 1 : 0; };
+  const mirror = { id: "mir", slug: "mirror-implement", name: "Mirror Implement", type: "equipment", img: art("equipment/held-items/mirror-implement.webp") ?? null, system: { equipped: { carryType: "worn", handsHeld: 0 }, traits: { value: [], otherTags: ["thaumaturge-implement"] }, rules: [{ key: "RollOption", option: "implement-held" }, { key: "RollOption", option: "implement:mirror:equipped" }] }, flags: { pf2e: { grantedBy: { id: "mif" } } } };
+  const dagger = { id: "sd", slug: "spectral-dagger", name: "Spectral Dagger", type: "weapon", img: art("equipment/weapons/dagger.webp") ?? null, system: { equipped: { carryType: "worn", handsHeld: 0 }, traits: { value: ["agile", "finesse"] }, rules: [] }, flags: { pf2e: { grantedBy: { id: "sdf" } } } };
+  if (held === "mirror" || held === "both") carry(mirror, true);
+  if (held === "weapon" || held === "both") carry(dagger, true);
+  const effects = [];
+  let made = 0;
+  const effectOf = (d) => {
+    const fx = { id: `tfx${++made}`, type: "effect", slug: d.system?.slug ?? null, name: d.name, img: d.img ?? null, sourceId: d.sourceId ?? null, system: d.system ?? {}, flags: d.flags ?? {} };
+    fx.getFlag = (scope, key) => fx.flags?.[scope]?.[key];
+    fx.delete = async () => { await wait(); const i = effects.indexOf(fx); if (i >= 0) effects.splice(i, 1); changed(); };
+    return fx;
+  };
+  const empower = { itemId: "ime", label: "Implement's Empowerment", checked: true };
+  const creature = (id, name, img) => ({ id, name, actor: { id: `a-${id}`, name, img }, document: { uuid: `Scene.s.Token.${id}`, name, texture: { src: img } } });
+  const ghoul = creature("gh", "Ghoul Stalker", art("iconics/Harsk.webp"));
+  const wight = creature("wt", "Barrow Wight", art("iconics/Fumbus.webp"));
+  const own = { id: "spectre", document: { uuid: "Scene.s.Token.spectre", x: 500, y: 500, getFlag: () => null }, control: () => true, actor: null };
+  const messages = [];
+  const MW = "Compendium.pf2e-thaum-vuln.thaumaturge-effects.Item.N0jy0FFGS7ViTvs9", PA = "Compendium.pf2e-thaum-vuln.thaumaturge-effects.Item.EGY7Rxcxwv1aEyHL", OG = "Compendium.pf2e-thaum-vuln.thaumaturge-effects.Item.Xuwb7a6jCWkFS0lI";
+  const all = () => [ev, refl, ...(intens ? [intens] : []), ...feats, mirror, dagger, ...effects];
+  const item = (id) => all().find((x) => x.id === id) ?? null;
+  const actor = {
+    type: "character", id: "th", name: "Spectre", uuid: "Actor.th", level, isOwner: true,
+    flags: { pf2e: { thaumaturge: { weaponImplement: "sd" } }, "pf2e-thaum-vuln": {} },
+    itemTypes: { action: [ev, refl, ...(intens ? [intens] : [])], feat: feats, effect: effects, ammo: [], treasure: [], equipment: [mirror], weapon: [dagger] },
+    items: { get: item },
+    synthetics: { toggles: { all: { "implements-empowerment": empower } } },
+    system: { actions: [], resources: {}, details: { level: { value: level } } },
+    toggleRollOption: async (domain, option, itemId, on) => { await wait(); empower.checked = !!on; changed(); },
+    changeCarryType: async (it, { carryType }) => { await wait(); carry(it, carryType === "held"); changed(); },
+    createEmbeddedDocuments: async (type, data) => { await wait(); const out = data.map(effectOf); effects.push(...out); changed(); return out; },
+    getActiveTokens: () => [own],
+  };
+  own.actor = actor;
+  const clearEv = () => { for (const e of [...effects]) if ([MW, PA].includes(e.sourceId)) effects.splice(effects.indexOf(e), 1); delete actor.flags["pf2e-thaum-vuln"].EVMode; delete actor.flags["pf2e-thaum-vuln"].EVValue; };
+  const writeEv = (mode, target) => {
+    clearEv();
+    const mortal = mode === "mortal-weakness";
+    const rules = [{ key: "TokenMark", slug: "exploit-vulnerability", uuid: target.document.uuid }, ...(mortal ? [{ key: "AdjustStrike", slug: "mortal-weakness-fire", value: "fire", property: "traits" }] : [])];
+    effects.push(effectOf({ name: mortal ? "Mortal Weakness" : "Personal Antithesis", sourceId: mortal ? MW : PA, system: { slug: mortal ? "exploit-mortal-weakness" : "exploit-personal-antithesis", rules } }));
+    Object.assign(actor.flags["pf2e-thaum-vuln"], { activeEV: true, EVMode: mode, EVValue: mortal ? 10 : Math.floor(level / 2) + 2, primaryEVTarget: target.actor.id });
+  };
+  const state = {
+    actor, ev, mirror, dagger, empower, messages, own, result, targets: [ghoul], creatures: { ghoul, wight },
+    dialog: null,
+    target(n) { state.targets = n === 0 ? [] : n === 2 ? [ghoul, wight] : n === 3 ? [wight] : [ghoul]; },
+    /** the module's api, as `game.pf2eThaumVuln` holds it */
+    api: {
+      async exploitVuln() {
+        const tg = state.targets[0];
+        await wait();
+        if (state.result === "cancel") throw new Error("PF2e's check dialog was closed");
+        /* the server stamps the time; a player's clock may run ahead of it */
+        messages.push({ id: `ev${messages.length}`, timestamp: Date.now() - 5000, actor: { id: "th" }, flags: { pf2e: { context: { type: "skill-check", dc: { slug: "exploit-vulnerability" } } } } });
+        clearEv();
+        changed();
+        await wait();
+        if (state.result === "failure") { writeEv("personal-antithesis", tg); changed(); }
+        else if (state.result === "crit") { effects.push(effectOf({ name: "Off-Guard (EV Critical Failure)", sourceId: OG, system: { slug: "off-guard-ev", rules: [] } })); changed(); }
+        else state.dialog = { target: tg, crit: state.result === "critical" };
+      },
+      async intensifyImplement() { await wait(); effects.push(effectOf({ name: "Intensify Vulnerability (Weapon)", system: { slug: "intensify-vulnerability-weapon", rules: [] } })); changed(); },
+    },
+    /** the module's choice window: a mode chosen, or closed with none */
+    async choose(mode, ms) { const d = state.dialog; if (!d) return false; state.dialog = null; await wait(ms); writeEv(mode, d.target); changed(); return true; },
+    closeDialog() { state.dialog = null; },
+    /** the GM's half of Mirror's Reflection, as installMirror writes it */
+    async reflect(x, y) { effects.push(effectOf({ name: "Mirror's Reflection", system: { slug: "effect-mirrors-reflection", rules: [] }, flags: { "gluniverse-foundry-modules": { "ph.reflection": { token: "Scene.s.Token.refl" } } } })); state.reflectedAt = { x, y }; changed(); },
+    async endReflection({ swap = false } = {}) { for (const e of effects.filter((e) => e.flags?.["gluniverse-foundry-modules"]?.["ph.reflection"])) effects.splice(effects.indexOf(e), 1); state.lastEnd = { swap }; if (swap && state.reflectedAt) Object.assign(own.document, state.reflectedAt); changed(); },
+    /** a new round: the once-a-round uses come back, the reflection and the
+     *  mirror's intensify end (the start of Spectre's turn) */
+    newRound() {
+      ev.system.frequency.value = 1; if (intens) intens.system.frequency.value = 1;
+      for (const e of [...effects]) if (e.flags?.["gluniverse-foundry-modules"]?.["ph.reflection"] || /^intensify-vulnerability-/.test(e.slug ?? "") || e.sourceId === OG) effects.splice(effects.indexOf(e), 1);
+      changed();
+    },
+    /** Exploit Vulnerability ends (the creature dies, a new one is chosen elsewhere) */
+    lapse() { clearEv(); changed(); },
+    /** put the implement away (the sheet) */
+    stow(key) { carry(key === "mirror" ? mirror : dagger, false); changed(); },
+  };
+  if (up) writeEv(up === "anti" ? "personal-antithesis" : "mortal-weakness", ghoul);
+  if (reflected) effects.push(effectOf({ name: "Mirror's Reflection", system: { slug: "effect-mirrors-reflection", rules: [] }, flags: { "gluniverse-foundry-modules": { "ph.reflection": { token: "Scene.s.Token.refl" } } } }));
+  if (intense === "mirror") effects.push(effectOf({ name: "Intensify Vulnerability (Mirror)", system: { slug: "intensify-vulnerability-mirror", rules: [] }, flags: { "gluniverse-foundry-modules": { "ph.intensify": "mirror" } } }));
+  if (intense === "weapon") effects.push(effectOf({ name: "Intensify Vulnerability (Weapon)", system: { slug: "intensify-vulnerability-weapon", rules: [] } }));
+  return state;
+}

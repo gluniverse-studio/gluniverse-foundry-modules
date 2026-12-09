@@ -810,7 +810,7 @@ section("the moments", () => {
   }
   ok(/\.gph-streak \{/.test(css) && /scaledMs\(/.test(drv), "the streak is styled, and the moments' lengths follow the motion tier");
   const host = strip(src["host.mjs"]);
-  ok(/const mo = momentsOf\(was, model, \{ fresh: this\.fresh \}\);(?:\s*(?:\/\*[\s\S]*?\*\/\s*)?if \((?:this\.breechBusy|this\.markBusy|this\.stancesBusy|this\.aimHold|Date\.now\(\) - this\.deedAt|mo\.kit\?\.includes\("loose"\))[^\n]*)*\s*playMoments\(this\.root, mo, \{ light: this\.light, heroAt: \(\) => this\.heroAt\(\), sound: playKitSound, t(?:, \.\.\.this\.panacheFor\(model\))? \}\)/.test(host), "the host plays the moments it reads between two rails of one subject");
+  ok(/const mo = momentsOf\(was, model, \{ fresh: this\.fresh \}\);(?:\s*(?:\/\*[\s\S]*?\*\/\s*)?if \((?:this\.breechBusy|this\.markBusy|this\.exploiting|this\.stancesBusy|this\.aimHold|Date\.now\(\) - this\.deedAt|mo\.kit\?\.includes\("loose"\))[^\n]*)*\s*playMoments\(this\.root, mo, \{ light: this\.light, heroAt: \(\) => this\.heroAt\(\), sound: playKitSound, t(?:, \.\.\.this\.panacheFor\(model\))? \}\)/.test(host), "the host plays the moments it reads between two rails of one subject");
   ok(/momentsOf\(was, next, \{ fresh \}\)/.test(read("tools/pf2e-rail-preview.mjs")) && /playMoments\(/.test(read("tools/pf2e-rail-preview.mjs")), "the preview decides moments with the same module");
   ok(/this\.gmKey !== undefined && k !== this\.gmKey/.test(host), "the GM's light waits for a turn to change, never the first read");
   ok(/context\?\.isReroll/.test(host) && /within: TIMING\.rerollWindow/.test(host) && /this\.lastEcho = \{/.test(host), "a Hero Point reroll echoes on the press the first roll did");

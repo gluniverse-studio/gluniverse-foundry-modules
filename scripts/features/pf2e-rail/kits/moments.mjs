@@ -23,6 +23,14 @@
  *   unmark   the quarry effect is gone             (the reticle lets go)
  *   stance   a stance is taken                     (its slab stamps HELD)
  *   qi       the focus pool changes                (a pip seats or empties)
+ *   exploit  Exploit Vulnerability lands on a creature (the slot's brackets snap, the tag stamps)
+ *   lapse    Exploit Vulnerability ends             (the brackets let go)
+ *   botch    a critical failure leaves you off-guard (the slot shakes, greys)
+ *   wield    an implement is drawn into the hand   (its cell fills on the cut)
+ *   stow     an implement leaves the hand          (its cell drains)
+ *   reflect  Mirror's Reflection stands             (the mirror's mark doubles)
+ *   shatter  the reflection is gone                (the double breaks off)
+ *   intensify Intensify Vulnerability is taken     (the brackets close a second time)
  *
  * Flurry of Blows and the Stunning Blows that lands with it are presses,
  * not states, and play from the press (kits/act.mjs): `flurry` the slots
@@ -45,8 +53,9 @@ import { HERO, MARK } from "./mark.mjs";
 import { MONK } from "./monk.mjs";
 import { SHIFT } from "./shift.mjs";
 import { SEAT } from "./spark.mjs";
+import { DRAW, EXPLOIT, MIRROR, READ } from "./exploit.mjs";
 
-export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "unaim", "loose", "deed", "cut", "ignite", "spend", "stoke", "spark", "morph", "mark", "unmark", "stance", "flurry", "qi", "stun"]);
+export const KIT_BEATS = Object.freeze(["load", "fire", "unload", "aim", "unaim", "loose", "deed", "cut", "ignite", "spend", "stoke", "spark", "morph", "mark", "unmark", "stance", "flurry", "qi", "stun", "exploit", "lapse", "botch", "wield", "stow", "reflect", "shatter", "intensify"]);
 /** Sounds that are a step of something rather than a beat: the breech
  *  opening, one row of the rack, a round presented (all three from a
  *  press, kits/act.mjs), the hero's slash, the reload settling; Aim's press presented
@@ -71,7 +80,10 @@ export const KIT_HEROES = Object.freeze(["kill"]);
  *  shipped low ping is gone), letting go its release; the monk's beats are
  *  the instrument's own steps (a stance the stamp, Flurry the slots arming,
  *  a landed Stunning Blows the ring, qi a bead). */
-export const KIT_ALIAS = Object.freeze({ unaim: "unpin", mark: "pin", unmark: "unpin", stance: "stance-stamp", flurry: "arm", stun: "ring", qi: "bead" });
+export const KIT_ALIAS = Object.freeze({ unaim: "unpin", mark: "pin", unmark: "unpin", stance: "stance-stamp", flurry: "arm", stun: "ring", qi: "bead",
+  /* the thaumaturge makes no sounds of its own (sounds are off,
+     owner 2026-11-30): every beat borrows a shipped step */
+  exploit: "pin", lapse: "unpin", botch: "deny", wield: "draw", stow: "unload", reflect: "card", shatter: "snuff", intensify: "stamp" });
 export const KIT_SOUNDS = Object.freeze(Object.fromEntries([...KIT_BEATS, ...KIT_STEPS].map((b) => [b, `assets/pf2e-rail/kits/${KIT_ALIAS[b] ?? b}.wav`])));
 
 /** How loud a sound plays against the kits' volume (every WAV is levelled
@@ -82,7 +94,8 @@ export const KIT_LEVELS = Object.freeze({ load: 1, breech: 0.85, settle: 0.7, fe
   pin: 0.8, mark: 0.8, card: 0.45, unpin: 0.6, unmark: 0.6, deny: 0.5, slash: 0.6,
   strike: 0.75, catch: 0.9, "catch-low": 0.7, stoke: 0.7, flare: 0.85, snuff: 0.9, gutter: 0.6, "panache-stamp": 0.6, finisher: 0.95,
   "stance-stamp": 0.95, stance: 0.95, arm: 0.6, flurry: 0.6, knock: 0.85, "knock-2": 0.85, ring: 0.55, stun: 0.55, bead: 0.5, qi: 0.5, "strike-slash": 0.5, "flurry-hit": 0.8,
-  "reaper-notch": 0.45, "reaper-unlock": 0.6, "reaper-fold": 0.7, "reaper-draw": 0.65, "reaper-lock": 0.95, "reaper-reach": 0.55, "reaper-seat": 0.9, "reaper-bell": 0.6, "reaper-surge": 0.7 });
+  "reaper-notch": 0.45, "reaper-unlock": 0.6, "reaper-fold": 0.7, "reaper-draw": 0.65, "reaper-lock": 0.95, "reaper-reach": 0.55, "reaper-seat": 0.9, "reaper-bell": 0.6, "reaper-surge": 0.7,
+  exploit: 0.8, lapse: 0.6, botch: 0.5, wield: 0.45, stow: 0.5, reflect: 0.45, shatter: 0.7, intensify: 0.75 });
 
 /**
  * The sounds of one beat, as `[sound, at]`, `at` a fraction of the beat's
@@ -103,6 +116,8 @@ export function kitCues(beat, { long = false, kind = null } = {}) {
      the settle */
   if (beat === "spark") return long ? [["reaper-seat", SEAT.arrive - 0.09], ["settle", SEAT.land]] : [["spark", 0]];
   if (beat === "mark") return [["pin", MARK.stamp]];
+  if (beat === "exploit") return [["exploit", EXPLOIT.stamp]];
+  if (beat === "wield") return [["wield", DRAW.seat]];
   if (beat === "stance") return long ? [["stance-stamp", MONK.stamp.stamp]] : [["stance-stamp", 0]];
   /* Panache: the instrument's moment (kits/panache.mjs), or the gauge's short beat */
   if (long && kind && ["ignite", "spend", "stoke"].includes(beat)) return panacheCues(kind);
@@ -114,11 +129,16 @@ export function kitCues(beat, { long = false, kind = null } = {}) {
  *  as the window unfolds, the pin as the brackets lock on the eyes, the
  *  whoosh as it folds back. The slot's commit after it is silent. */
 export const heroCues = () => [["card", 0], ["pin", HERO.lock], ["whoosh", HERO.fold]];
+/** The exploit's hero (kits/exploit.mjs READ), as `[sound, at]` of its length:
+ *  the card as the window unfolds, the stamp as the reflection meets the
+ *  face, the whoosh as it folds back. */
+export const readCues = () => [["card", 0], ["pin", READ.meet], ["stamp", READ.read], ["whoosh", READ.fold]];
 /** The table a beat's length is read from (its token and fallback in ms):
  *  Aim's is the hold's, the deed's its hero's, a mark's the slot's, a
  *  stance's the stamp's, a form change's the shift's, the spark's the seat's,
  *  every other the reload's. */
-export const kitLength = (beat) => (beat === "aim" ? HOLD : beat === "kill" ? DEED_HERO : beat === "mark" ? MARK : beat === "stance" ? MONK.stamp : beat === "morph" ? SHIFT : beat === "spark" ? SEAT : RELOAD);
+export const kitLength = (beat) => (beat === "aim" ? HOLD : beat === "kill" ? DEED_HERO : beat === "mark" ? MARK : beat === "stance" ? MONK.stamp : beat === "morph" ? SHIFT : beat === "spark" ? SEAT
+  : beat === "exploit" || beat === "intensify" || beat === "lapse" || beat === "botch" ? EXPLOIT : beat === "wield" || beat === "stow" ? DRAW : beat === "reflect" || beat === "shatter" ? MIRROR : RELOAD);
 
 /** The beats between kit `was` and kit `now` of the same character. `wasForm`
  *  and `nowForm` are the strike rows' form keys (the wheel is the weapon's,
@@ -155,6 +175,19 @@ export function kitMoments(was, now, { wasForm = null, nowForm = null } = {}) {
       if (now.quarry && (!was.quarry || was.quarry.effect !== now.quarry.effect)) out.push("mark");
       else if (!now.quarry && was.quarry) out.push("unmark");
       break;
+    case "thaum": {
+      /* a new exploit (another creature, or the other mode) lands; one that
+         goes with no other in its place lapses */
+      if (now.up && (!was.up || was.up.effect !== now.up.effect)) out.push("exploit");
+      else if (!now.up && was.up) out.push("lapse");
+      if (now.botched && !was.botched) out.push("botch");
+      const held = (k) => new Set((k.implements ?? []).filter((x) => x.held).map((x) => x.key));
+      const a = held(was), b = held(now);
+      if ([...b].some((x) => !a.has(x))) out.push("wield"); else if ([...a].some((x) => !b.has(x))) out.push("stow");
+      if (now.reflection?.up && !was.reflection?.up) out.push("reflect"); else if (!now.reflection?.up && was.reflection?.up) out.push("shatter");
+      if (now.intensify?.on && !was.intensify?.on) out.push("intensify");
+      break;
+    }
     case "monk":
       /* a stance taken, or another stance taken over the one held */
       if (now.stance?.on && (!was.stance?.on || was.stance.id !== now.stance.id)) out.push("stance");

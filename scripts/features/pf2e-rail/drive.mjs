@@ -13,6 +13,7 @@ import { scaledMs } from "../../core/theme.mjs";
 import { cssZoom } from "../../core/util.mjs";
 import { RACK, RELOAD, rackPage, rackStep } from "./kits/breech.mjs";
 import { HERO, MARK } from "./kits/mark.mjs";
+import { EXPLOIT, READ } from "./kits/exploit.mjs";
 import { kitLength } from "./kits/moments.mjs";
 import { HOLD } from "./kits/hold.mjs";
 import { DEED_HERO } from "./kits/deed.mjs";
@@ -906,6 +907,36 @@ export function foldQuarryCard(root, hero, slot) {
   return { from: { x: hx + cx + bw / 2, y: hy + cy + bh / 2 }, to: { x: hx + wx + ww / 2, y: hy + wy + wh / 2 } };
 }
 
+/* ── class kits: the thaumaturge's EV slot (kits/exploit.mjs) ── */
+
+const evSlotOf = (root) => root?.querySelector?.(".gph-tv") ?? null;
+
+/** Put the drawn EV slot in a stage of an exploit (kits/exploit.mjs
+ *  EV_STAGES). A CSS transition carries it, as the quarry's does. */
+export function evStage(root, stage) {
+  const slot = evSlotOf(root);
+  if (!slot) return false;
+  if (stage) slot.dataset.stage = stage; else delete slot.dataset.stage;
+  return true;
+}
+
+/** Where the reading card unfolds from and folds back into: the EV slot's
+ *  eye window, written on the hero as `--gph-qx/qy/qsx/qsy` (the quarry's
+ *  names: the card's keyframes are its own). Measured from layout boxes,
+ *  never the animated card. Returns the wisp's two points, or null. */
+export function foldEvCard(root, hero, slot) {
+  const card = hero?.querySelector(".gph-tvcard"), band = card?.querySelector(".gph-tvband"), win = slot?.querySelector(".gph-kret");
+  if (!card || !band || !win) return null;
+  const z = zoomOf(root), rr = root.getBoundingClientRect(), hr = hero.getBoundingClientRect(), wr = win.getBoundingClientRect();
+  const cx = card.offsetLeft, cy = card.offsetTop, bw = band.offsetWidth || 1, bh = band.offsetHeight || 1;
+  const wx = (wr.left - hr.left) / z, wy = (wr.top - hr.top) / z, ww = wr.width / z, wh = wr.height / z;
+  const set = (k, v) => hero.style.setProperty(k, v);
+  set("--gph-qx", `${(wx - cx).toFixed(1)}px`); set("--gph-qy", `${(wy - cy).toFixed(1)}px`);
+  set("--gph-qsx", (ww / bw).toFixed(4)); set("--gph-qsy", (wh / bh).toFixed(4));
+  const hx = (hr.left - rr.left) / z, hy = (hr.top - rr.top) / z;
+  return { from: { x: hx + cx + bw / 2, y: hy + cy + bh / 2 }, to: { x: hx + wx + ww / 2, y: hy + wy + wh / 2 } };
+}
+
 /* ── class kits: the monk's instrument (DRAFT; kits/monk.mjs) ──────── */
 
 /** Put the Stunning Blows chip, on the gauge and in the drawer, in a state
@@ -1285,6 +1316,35 @@ export function kitBeat(root, beat, { wait = 0, light = null, to = null } = {}) 
     bar.style.setProperty("--gph-kstamp", String(MARK.stamp));
     bar.style.setProperty("--gph-kwait", `${slotWait}ms`);
     play(bar, slotWait + ms * MARK.land + 50);
+    return { long, ms, wait: slotWait, heroWait, heroMs, scent };
+  }
+  /* an exploit: the press's is first the reading card (READ), unfolded out
+     of the EV slot's window and folded back into it; the slot's own commit
+     (EXPLOIT) starts as the fold does. One from the sheet, a macro or
+     another client plays the slot's commit at once, with no hero. */
+  if (beat === "exploit" && bar) {
+    const slot = evSlotOf(root), hero = root.querySelector(".gph-tvhero");
+    const long = !!hero && slot?.dataset.stage === "read";
+    const heroMs = long ? token(root, READ.length, READ.fallback) : 0;
+    const heroWait = long ? Math.max(0, Math.round(wait)) : 0;
+    const slotWait = heroWait + Math.round(heroMs * READ.fold);
+    let scent = null;
+    if (long) {
+      for (const k of ["open", "meet", "read", "fold"]) hero.style.setProperty(`--gph-v${k}`, String(READ[k]));
+      hero.style.setProperty("--gph-vwait", `${heroWait}ms`);
+      play(hero, heroWait + heroMs + 50);
+      scent = foldEvCard(root, hero, slot);
+    }
+    bar.style.setProperty("--gph-kstamp", String(EXPLOIT.stamp));
+    bar.style.setProperty("--gph-kwait", `${slotWait}ms`);
+    play(bar, slotWait + ms * EXPLOIT.land + 50);
+    /* the mode's name hung above the slot (TVMODE) stamps with the slot */
+    const tab = root.querySelector(".gph-tvmode");
+    if (tab) {
+      tab.style.setProperty("--gph-kstamp", String(EXPLOIT.stamp));
+      tab.style.setProperty("--gph-kwait", `${slotWait}ms`);
+      play(tab, slotWait + ms * EXPLOIT.land + 50);
+    }
     return { long, ms, wait: slotWait, heroWait, heroMs, scent };
   }
   const chamber = ["load", "fire", "unload"].includes(beat);

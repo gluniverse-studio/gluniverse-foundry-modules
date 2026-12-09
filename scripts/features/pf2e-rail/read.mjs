@@ -704,7 +704,7 @@ export function readPlayer(ctx) {
     plinth: plinthOf(actor, { ...ctx, role: "player" }),
     vitals: vitalsOf(actor, ctx),
     strikes: { list: strikes },
-    ...(() => { const k = slim ? null : kitOf(actor, { loc: ctx.loc, inCombat: inCombatOf(ctx) }); return k ? { kit: k } : {}; })(),
+    ...(() => { const k = slim ? null : kitOf(actor, { loc: ctx.loc, inCombat: inCombatOf(ctx), evModule: ctx.evModule !== false }); return k ? { kit: k } : {}; })(),
     /* Battle Medicine, its own thing (medic.mjs): the host builds it, with the party and the target */
     ...(ctx.medic && !slim ? { medic: ctx.medic } : {}),
     deck: null,

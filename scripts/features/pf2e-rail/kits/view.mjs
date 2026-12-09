@@ -27,6 +27,7 @@ import { costGlyph } from "../icons.mjs";
 import { RACK, rackAfter, rackBack, rackPage } from "./breech.mjs";
 import { HEAD, STAGE, SEAMS, headOf, headPlates, restFrame } from "./shift.mjs";
 import { traitWord } from "./text.mjs";
+import { heldOf } from "./exploit.mjs";
 
 const I = (d, cls = "gph-ic") => `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${d}</svg>`;
 
@@ -48,6 +49,14 @@ export const KICON = Object.freeze({
   finisher: I('<path d="M2.5 13.5 13.5 2.5"/><path d="M9.5 2.5h4v4"/><path d="M2.5 9.5l4 4"/>'),
   reload: I('<path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M11.8 1.9v2.8H9"/>'),
   x: I('<path d="M4 4l8 8M12 4l-8 8"/>'),
+  /* the thaumaturge: an eye for Exploit Vulnerability, the mirror
+     and the dagger as the implements' marks, the empowerment's spark, the
+     intensify's doubled chevron */
+  eye: I('<path d="M1.5 8C3.4 4.9 5.6 3.6 8 3.6s4.6 1.3 6.5 4.4c-1.9 3.1-4.1 4.4-6.5 4.4S3.4 11.1 1.5 8z"/><circle cx="8" cy="8" r="1.9" class="f"/>'),
+  mirror: I('<ellipse cx="8" cy="6" rx="3.8" ry="4.4"/><path d="M8 10.4v4.1M6.2 14.5h3.6"/><path d="M6.4 4.2l1.9-1" />'),
+  dagger: I('<path d="M12.8 3.2 6.6 9.4l-.9-.9 6.2-6.2z" class="f"/><path d="M4.4 8.6l3 3M5.9 10.1l-3.4 3.4"/>'),
+  empower: I('<path d="M9.2 1.6 4 9h3.6l-1 5.4L12 7H8.4z"/>'),
+  intensify: I('<path d="M3 10.5 8 5.5l5 5"/><path d="M3 13.5 8 8.5l5 5" opacity=".55"/><path d="M8 1.5v2.2"/>'),
 });
 
 const costKey = (c) => `GLRAIL.cost.${String(c).includes("-") ? "range" : c}`;
@@ -377,6 +386,156 @@ const QHERO = (k, t) => {
 </div>`;
 };
 
+/* ── the thaumaturge (kits/exploit.mjs) ─────────────────────
+   Two things on the gauge, nothing else (owner, 2026-12-09): Exploit
+   Vulnerability and the implement in hand.
+
+   The EV slot is an EYE WINDOW like the quarry's: the creature Spectre
+   exploits, its eyes held by four brackets in the tone, the mode's tag
+   and the value he learned, in the rail's numerals; the mode's full name
+   hangs above the slot on the gauge's top edge (TVMODE), and the mark's
+   name is the hover's (cut to fit, it would be abbreviated);
+   or the empty window that offers the action (its cost, its once a round).
+   While a press stands, `k.exploiting` is the host's: `present` the target
+   the press was given, `choose` the module's window is open, `read` the
+   answer is playing (the hero card above, TVHERO), `deny` the kit refused
+   before the module was asked (`why` says which, in the tone), `refused`
+   the module wrote nothing, `botch` a critical failure.
+
+   Then one cell per implement, its mark lit in paper while it is in hand;
+   a cell is the press that draws it (the Spectral Dagger's own action, the
+   mirror's Interact), and the held mirror's is Mirror's Reflection. While
+   the reflection stands the mirror's cell is split on the 115° cut into two
+   mirrors, the real one in paper and its reflection in the tone, mirrored:
+   in two places at a glance. Its press is then Shatter (the adept benefit;
+   Shift shatters Spectre's own space and he takes the reflection's place).
+   Implement's Empowerment is a lens lit only while an implement is held and
+   PF2e's toggle is on; Intensify Vulnerability (level 9) a lens after it,
+   two chips while both implements are in hand (the weapon's, the mirror's).
+
+   Every part says its whole rule on hover (RULES 12). */
+const THAUM_MODE = { "mortal-weakness": "GLRAIL.kit.thaum.mode.mortal", "personal-antithesis": "GLRAIL.kit.thaum.mode.antithesis" };
+const freqWord = (f, t) => (f ? t("GLRAIL.kit.quarry.tipFreq", { left: f.left, max: f.max, per: f.per }) : "");
+const evSpent = (k) => !!(k.ev?.freq && k.ev.freq.left <= 0);
+const markName = (k, t) => k.up?.at?.name || t("GLRAIL.kit.thaum.theMark");
+export const THAUM_TIPS = {
+  ev: (k, t) => {
+    const x = k.exploiting, up = k.up;
+    if (x?.stage === "deny") return t(`GLRAIL.kit.thaum.deny.${x.why ?? "target"}`);
+    const head = headOfUse(k.ev.name || t("GLRAIL.kit.thaum.evName"), k.ev.cost, t, k.ev.freq);
+    const state = up ? t(up.mode === "mortal-weakness" ? "GLRAIL.kit.thaum.tip.mortal" : "GLRAIL.kit.thaum.tip.antithesis", { name: markName(k, t), value: up.value ?? "?", type: up.type ?? "" })
+      : k.botched ? t("GLRAIL.kit.thaum.tip.botched") : t("GLRAIL.kit.thaum.tip.none");
+    const press = !k.ev.module ? t("GLRAIL.kit.thaum.tip.noModule") : evSpent(k) ? t("GLRAIL.kit.thaum.tip.spent") : t(up ? "GLRAIL.kit.thaum.tip.again" : "GLRAIL.kit.thaum.tip.press");
+    return lines(head, state, k.ev.rule, press);
+  },
+  imp: (k, x, t) => {
+    const refl = x.key === "mirror" ? k.reflection : null;
+    const state = t(x.held ? "GLRAIL.kit.thaum.tip.held" : "GLRAIL.kit.thaum.tip.worn");
+    let press;
+    if (!x.held) press = x.conjure ? t("GLRAIL.kit.thaum.tip.conjure", { name: x.conjure.name, cost: costWord(x.conjure.cost, t) }) : t("GLRAIL.kit.thaum.tip.draw");
+    else if (refl?.up) press = refl.shatter ? lines(t("GLRAIL.kit.thaum.tip.shatter", { dmg: refl.shatter.dmg ?? "?" }), t("GLRAIL.kit.thaum.tip.shatterSelf")) : t("GLRAIL.kit.thaum.tip.twoPlaces");
+    else if (refl) press = t("GLRAIL.kit.thaum.tip.reflect", { cost: costWord(refl.cost, t) });
+    else press = t("GLRAIL.kit.thaum.tip.inHand");
+    return lines(`${x.name} · ${state}${x.adept ? ` · ${t("GLRAIL.kit.thaum.tip.adept")}` : ""}`,
+      refl?.up ? t("GLRAIL.kit.thaum.tip.twoPlaces") : "",
+      x.rule, refl && x.held ? lines(headOfUse(refl.name, refl.cost, t), refl.rule) : "", refl?.up && refl.shatter ? lines(refl.shatter.name, refl.shatter.rule) : "", press);
+  },
+  empower: (k, t) => {
+    const e = k.empower, lit = e.on && e.held;
+    return lines(`${t("GLRAIL.kit.thaum.empowerName")} · ${t(lit ? "GLRAIL.kit.thaum.tip.empOn" : e.on ? "GLRAIL.kit.thaum.tip.empIdle" : "GLRAIL.kit.thaum.tip.empOff")}`,
+      e.rule, t(e.held ? (e.on ? "GLRAIL.kit.thaum.tip.empPressOff" : "GLRAIL.kit.thaum.tip.empPressOn") : "GLRAIL.kit.thaum.tip.empNeeds"));
+  },
+  /* `which`: the chip's implement while both are in hand; else the one held */
+  intensify: (k, t, which = null) => {
+    const i = k.intensify, held = heldOf(k) ?? [];
+    const state = i.on ? t(i.on === "mirror" ? "GLRAIL.kit.thaum.tip.intMirror" : "GLRAIL.kit.thaum.tip.intWeapon", { name: markName(k, t) }) : "";
+    const use = which ?? (held.includes("weapon") ? "weapon" : "mirror");
+    const press = !k.up ? t("GLRAIL.kit.thaum.tip.intNeedsEv") : !held.length ? t("GLRAIL.kit.thaum.tip.intNeedsImp") : t(use === "weapon" ? "GLRAIL.kit.thaum.tip.intPressWeapon" : "GLRAIL.kit.thaum.tip.intPressMirror");
+    return lines(headOfUse(`${i.name}${which ? ` · ${(k.implements ?? []).find((x) => x.key === which)?.name ?? which}` : ""}`, i.cost, t, i.freq), state, i.rule, press);
+  },
+};
+/* the verb a cell presses: draw what is not in hand; in hand the mirror
+   reflects, and while it stands Shatter (adept) answers */
+const impVerb = (k, x) => {
+  if (!x.held) return `draw:${x.key}`;
+  if (x.key !== "mirror" || !k.reflection) return "noop";
+  if (k.reflection.up) return k.reflection.shatter ? "shatter" : "noop";
+  return "reflect";
+};
+const impCost = (k, x) => (!x.held ? x.conjure?.cost ?? 1 : x.key === "mirror" && k.reflection && !k.reflection.up ? k.reflection.cost : null);
+const THAUM = (k, t) => {
+  const x = k.exploiting ?? null, up = k.up ?? null;
+  const shown = x?.card ? x.card : up && !x ? { name: up.at?.name ?? "", img: up.at?.img ?? null, eyes: up.eyes } : null;
+  const on = !!up && !x;
+  const word = x?.stage === "deny" ? t(`GLRAIL.kit.thaum.short.${x.why ?? "target"}`) : x?.stage === "choose" ? t("GLRAIL.kit.thaum.choosing")
+    : x?.stage === "botch" ? t("GLRAIL.kit.thaum.botch") : x ? shown?.name ?? "" : up ? "" : k.botched ? t("GLRAIL.kit.thaum.botch") : t("GLRAIL.kit.thaum.exploit");
+  const imps = (k.implements ?? []).map((m) => {
+    const refl = m.key === "mirror" && !!k.reflection?.up;
+    const verb = impVerb(k, m), cost = impCost(k, m);
+    const glyphs = refl ? `<span class="gph-tvtwin is-real">${KICON.mirror}</span><i class="gph-tvcut" aria-hidden="true"></i><span class="gph-tvtwin is-copy" aria-hidden="true">${KICON.mirror}</span>` : KICON[m.key === "mirror" ? "mirror" : "dagger"];
+    return press(verb, glyphs, {
+      on: m.held, cls: `is-lens is-imp${refl ? " is-twofold" : ""}${!m.held && x?.why === "held" ? " is-due" : ""}`, tip: true, title: THAUM_TIPS.imp(k, m, t),
+      label: m.name, cost: !m.held || verb === "reflect" ? cost : null, t, data: ` data-imp="${attr(m.key)}"` });
+  }).join("");
+  const emp = k.empower ? press(tog(k.empower.id, !k.empower.on), KICON.empower, { on: k.empower.on && k.empower.held, cls: `is-lens is-empower${k.empower.on && !k.empower.held ? " is-idle" : ""}`, disabled: !k.empower.held,
+    tip: true, title: THAUM_TIPS.empower(k, t), label: t("GLRAIL.kit.thaum.empowerName") }) : "";
+  /* Intensify: one lens, or a chip per implement while both are in hand */
+  const both = (heldOf(k) ?? []).length > 1;
+  const intChip = (which) => press(which ? `intensify:${which}` : "intensify", `${KICON.intensify}${which ? `<span class="gph-tvwhich">${KICON[which === "mirror" ? "mirror" : "dagger"]}</span>` : ""}`, {
+    on: which ? k.intensify.on === which : !!k.intensify.on, cls: `is-lens is-intensify${which ? " is-chip" : ""}`, disabled: !up || !heldOf(k) || (k.intensify.freq?.left ?? 1) <= 0,
+    tip: true, title: THAUM_TIPS.intensify(k, t, which), label: k.intensify.name, cost: k.intensify.on || which ? null : k.intensify.cost, t, data: which ? ` data-int="${attr(which)}"` : "" });
+  const intens = k.intensify ? (both ? intChip("weapon") + intChip("mirror") : intChip(null)) : "";
+  const mode = x?.reading?.mode ?? up?.mode ?? null;
+  return `
+  <button type="button" class="gph-tv${on ? " on" : ""}${x ? " is-exploiting" : ""}${k.intensify?.on && up ? ` is-intense` : ""}" data-kit="exploit"${x ? ` data-stage="${attr(x.stage)}"` : ""}${x?.why ? ` data-why="${attr(x.why)}"` : ""}${evSpent(k) && !x ? " data-spent" : ""} title="${attr(THAUM_TIPS.ev(k, t))}"${TIP}>
+    <span class="gph-kret" aria-hidden="true">${shown?.img ? `<span class="gph-kface" style="background-image:url(\x27${attr(shown.img)}\x27)${shown.eyes?.win ? `;${attr(shown.eyes.win)}` : ""}"></span>` : ""}${KICON.eye}${BRACKETS}</span>
+    ${word ? `<b>${esc(word)}</b>` : ""}${on && mode ? `<em class="gph-tvval">${esc(String(up.value ?? "?"))}</em>` : ""}${!up && !x ? `<span class="gph-kc">${glyph(k.ev.cost, t)}</span>` : ""}
+    ${k.ev.freq ? `<i class="gph-kfreq${evSpent(k) ? "" : " on"}" aria-hidden="true"></i>` : ""}
+    <i class="gph-kwipe" aria-hidden="true"></i>
+  </button>
+  ${imps}${emp}${intens}`;
+};
+
+/* The mode's full name, hung off the gauge's top edge above the EV slot
+   (the slot at level 9 has room for the face, the name and the value, and
+   none for "Personal Antithesis"): a slab in the tone for Mortal Weakness,
+   the tone's outline for Personal Antithesis. Drawn while an exploit is up
+   and once the module's answer is being read (it stamps with the slot,
+   drive.mjs); never while a target is only presented. */
+const TVMODE = (k, t) => {
+  const x = k.exploiting, mode = x ? (x.stage === "read" ? x.reading?.mode : null) : k.up?.mode;
+  return mode && THAUM_MODE[mode] ? `<i class="gph-tvtag gph-tvmode" data-tone="${attr(k.tone)}" data-mode="${attr(mode)}" aria-hidden="true">${esc(t(THAUM_MODE[mode]))}</i>` : "";
+};
+
+/* The hero beat of an exploit (kits/exploit.mjs READ): the slot's eye window
+   unfolded into a reading card the gauge's width, standing on it. Its band
+   holds the creature's eyes twice on either side of the 115° cut: the face
+   (left, lit) and its reflection (right, mirrored, in the tone's cold
+   light), which turns into register as the seam flashes; the brackets lock
+   on the eyes. The foot is the reading in the rail's own type: the mode's
+   tag, the mark's name, the type and the value, which rolls up into its
+   slot. Drawn only while the host's exploit is being read (`read`), played
+   by `is-exploit` (drive.mjs), never at rest. */
+const TVHERO = (k, t) => {
+  const x = k.exploiting, c = x?.card, r = x?.reading;
+  if (!c || x.stage !== "read" || !r) return "";
+  const face = (cls) => (c.img ? `<span class="${cls}" style="background-image:url(\x27${attr(c.img)}\x27)${c.eyes?.band ? `;${attr(c.eyes.band)}` : ""}"></span>` : "");
+  return `
+<div class="gph-tvhero" data-tone="${attr(k.tone)}" data-mode="${attr(r.mode)}" aria-hidden="true">
+  <div class="gph-tvcard">
+    <div class="gph-tvband">
+      ${KICON.eye}
+      <span class="gph-tvhalf is-true">${face("gph-tvface")}</span>
+      <span class="gph-tvhalf is-mirror">${face("gph-tvface")}</span>
+      <i class="gph-tvseam"></i>
+      <i class="gph-kbr is-lock"></i>
+    </div>
+    <div class="gph-tvfoot"><i class="gph-tvtag" data-mode="${attr(r.mode)}">${esc(t(THAUM_MODE[r.mode]))}</i>${r.type ? `<em class="gph-tvtype">${esc(r.type)}</em>` : ""}<span class="gph-tvroll"><b>${esc(String(r.value ?? "?"))}</b></span></div>
+  </div>
+  ${face("gph-kqc-ghost")}
+</div>`;
+};
+
 /* ── the monk ─────────────────────────────────────────────────────
    The stance's slab (lit while it stands; a press opens the drawer where a
    stance is taken), qi as pips, the Stunning Blows chip (lit while armed;
@@ -410,13 +569,13 @@ const MONK = (k, t) => `
   ${STUN(k, t)}
   ${press("flurry", `<b>${esc(t("GLRAIL.kit.monk.flurry"))}</b>${SLOTS(k.flurryAt, t)}`, { cls: "is-flurry", title: MONK_TIPS.flurry(k, t), tip: true, cost: k.flurry.cost, t })}`;
 
-const BODY = { chamber: CHAMBER, panache: PANACHE, ikons: IKONS, quarry: QUARRY, monk: MONK };
+const BODY = { chamber: CHAMBER, panache: PANACHE, ikons: IKONS, quarry: QUARRY, monk: MONK, thaum: THAUM };
 
 /** The gauge over the vitals, and Aim's card on its top edge (a sibling:
  *  the gauge clips to its cut). The card at rest says Aim's tip; in flight
  *  it says nothing (it is a press being answered). */
 export const KITBAR = (k, t) => (k && BODY[k.id] ? `
-<div class="gph-kit" data-kitbar="${attr(k.id)}" data-tone="${attr(k.tone)}" role="group" aria-label="${attr(t(`GLRAIL.kit.${k.id}.label`))}">${BODY[k.id](k, t)}</div>${k.id === "quarry" ? QHERO(k, t) : ""}${k.id === "chamber" && markOf(k) ? `<div class="gph-kholdw" data-tone="${attr(k.tone)}">${MARKCARD(markOf(k), t, k.hold ? "" : CHAMBER_TIPS.aim(k, t))}</div>` : ""}` : "");
+<div class="gph-kit" data-kitbar="${attr(k.id)}" data-tone="${attr(k.tone)}" role="group" aria-label="${attr(t(`GLRAIL.kit.${k.id}.label`))}">${BODY[k.id](k, t)}</div>${k.id === "quarry" ? QHERO(k, t) : ""}${k.id === "thaum" ? TVMODE(k, t) + TVHERO(k, t) : ""}${k.id === "chamber" && markOf(k) ? `<div class="gph-kholdw" data-tone="${attr(k.tone)}">${MARKCARD(markOf(k), t, k.hold ? "" : CHAMBER_TIPS.aim(k, t))}</div>` : ""}` : "");
 
 /* ── the strike row's form cell ───────────────────────────────────
    A weapon that takes other forms carries the wheel beside its name; the
@@ -683,7 +842,7 @@ export function KITPANEL(k, panel, t, { forms = null, breech = {}, shift = {}, s
 }
 
 /** A seat's glyph: the kit's mark, lit or not, and its word for a title. */
-const SEAT_ICON = { chamber: "round", panache: "flame", ikons: "spark", quarry: "reticle", monk: "stance" };
+const SEAT_ICON = { chamber: "round", panache: "flame", ikons: "spark", quarry: "reticle", monk: "stance", thaum: "eye" };
 export const SEATKIT = (s, t) => (s?.id ? `<span class="gph-skit${s.on ? " on" : ""}" data-tone="${attr(s.tone)}" title="${attr(t(`GLRAIL.kit.seat.${s.id}.${s.on ? "on" : "off"}`, { word: s.word ?? "" }))}">${KICON[SEAT_ICON[s.id]] ?? ""}</span>` : "");
 
 

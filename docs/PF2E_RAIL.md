@@ -605,7 +605,7 @@ afterwards.
 The one mechanic a character's class plays every turn, drawn as a gauge on
 the vitals plate's top edge (ADR 0013), with panels for the deep work. A kit
 is keyed on the mechanic, never on a character: the first test in
-`kits/read.mjs` `KITS` that holds wins (ikons, panache, quarry, monk, chamber).
+`kits/read.mjs` `KITS` that holds wins (ikons, panache, quarry, monk, thaum, chamber).
 
 | Kit | What PF2e tracks | What the kit adds | Presses |
 |---|---|---|---|
@@ -614,6 +614,7 @@ is keyed on the mechanic, never on a character: the first test in
 | ikons | the `divine-spark` toggle's suboptions, Shift Immanence's frequency | nothing | a spark move (uses Shift Immanence), each ikon's transcendence |
 | quarry | the slayer's actions and the playtest toggles | the quarry effect (`ph.quarry` flag + PF2e's TokenMark `quarry`) | mark/unmark, the trophy case, the arsenal choice |
 | monk | the stance effect, focus as qi, `stunning-blows` | nothing | the stance, Flurry (two Strikes at the next MAP steps) |
+| thaum | the `exploit-vulnerability` action and its frequency, the implements (`implement:<key>:equipped`, `weaponImplement`), the `implements-empowerment` toggle | Mirror's Reflection (a second token, `ph.reflection`), the mirror's Intensify (`ph.intensify`); Exploit Vulnerability itself is the pf2e-thaum-vuln module's | Exploit (the module), draw an implement, Mirror's Reflection / Shatter, Empowerment, Intensify |
 
 **The chamber reads rounds, never `remaining`.** PF2e's
 `strike.ammunition.remaining` is the room left in the chamber (capacity less
@@ -984,6 +985,102 @@ keeps violet.
 To see it: `?kit=ikons` (M a new round; `&panel=forms|spark&sel=&stage=present`,
 `&loose=1`, `&combat=1`).
 
+**The thaumaturge** (2026-12-09; `kits/exploit.mjs`, `kits/view.mjs` THAUM
+and TVHERO, `kits/act.mjs`). Keyed on the `exploit-vulnerability` action. The
+gauge plays two things: Exploit Vulnerability and the implement in hand.
+
+- **The EV slot** holds the mark's eyes in the quarry's window and the value, in
+  the rail's numerals. The mode's full name is a tag hung off the gauge's top edge
+  above the slot (`TVMODE`): Mortal Weakness a slab, Personal Antithesis an
+  outline. At level 9 the lenses leave the slot no room for a full name, and the
+  owner's rule is full names, never abbreviated. The mark's name is in the hover
+  for the same reason.
+- **The implements**: a lens per implement, paper when held. While the reflection
+  stands, the mirror's cell is split on the cut into the mirror and its reflection
+  (in the tone, mirrored).
+- Then Implement's Empowerment and, from level 9, Intensify Vulnerability: one
+  lens, or a chip per implement while both are in hand (`intensify:weapon` → the
+  module, `intensify:mirror` → the kit's effect).
+
+The mark's face and name come through `host.markOf`, so a hidden name reads
+Target; the reader carries only the mark's uuid.
+
+**Exploit Vulnerability is the pf2e-thaum-vuln module's.** PF2e models none of
+it: the module rolls the check (`exploit-vulnerability` DC slug), writes the
+self effect (`EVMode`, `EVValue`, the AdjustStrike's damage type) and, on a
+success, asks in its own window (`ev-dialog`). The press runs `evGuard` first,
+in `DENY_WHY`'s order, and asks the module nothing when one fails: the module
+present, exactly one target that is not Spectre, Spectre's own token, an
+implement held (when the module's `enforceHeldImplement` is on), a truth GM
+online (`authorityGM()`; the module's GM half writes the target's effect, and
+without one it would write half its flags), and the once a round left. Then it
+controls Spectre's own token (the module reads `canvas.tokens.controlled`),
+presents the target, and awaits `exploitVuln()`. A check that was rolled (a new
+message with the module's DC slug, found by id: its timestamp is the server's
+clock, which a player's may run ahead of) spends
+the frequency as PF2e's `createUseActionMessage` does (`system.frequency.value
+- 1`, held out of combat by `useHeld`); a dialog cancelled spends nothing (the
+module has already ended an exploit that stood). Without the module the
+press is PF2e's plain action.
+
+The answer is read off the diff, never the call's return: a failure writes
+Personal Antithesis at once, a success waits on the module's window (the slot
+says Choose…; a window gone, closed or never seen, lets the target go once
+`CHOOSE_SETTLE` passes with no answer: the module's buttons await nothing, so
+its effect lands after its window closes, several round trips later on a remote
+client), a critical failure is the module's
+Off-Guard (`botch`). `exploitAnswer` commits the stand on `exploit`, drops the
+`lapse` of the EV the module ended first, and refuses on `botch`. **The
+reading** (`READ`, one `--gl-d-slow`): the window unfolds into a card the
+gauge's width, the face on one side of the 115° cut and its reflection on the
+other, dark and offset; the reflection comes into register, the seam flashes and
+the brackets lock (`pin`), the foot stamps the mode, the damage type and the
+value rolling into its window (`stamp`), and the card folds back into the window
+with the quarry's spectral wisp (`whoosh`). The foot never prints the name: the
+slot named the creature as it was presented, and 268px holds no name beside the
+mode. An EV from the sheet, a macro or another client plays the slot's short
+form (`EXPLOIT`).
+
+**The implements.** An implement is keyed on its own roll option
+(`implement:<key>:equipped`), the `thaumaturge-implement` tag, or PF2e's
+`flags.pf2e.thaumaturge.weaponImplement`, never a slug (a plain mirror in the
+pack is not the implement). A conjured implement (the Spectral Dagger) is drawn
+by the action that granted it, then held; a weapon by PF2e's own Draw (the
+strike's Interact auxiliary action, which posts PF2e's Interact card in an
+encounter); the mirror by PF2e's `changeCarryType`, followed by the same
+Interact card (`postDraw`: PF2e 8.7's carry change posts nothing, so without it
+the table never sees the action). Held is what PF2e then says. Empowerment is
+PF2e's toggle, pressable only with an implement in hand.
+
+**Mirror's Reflection is the GM's write.** The press picks a square within 15
+feet that this client can see (`host.pickSquare`, PF2e's 5-10-5 diagonal,
+never the token's own), posts the action, and asks the authority GM on the
+suite socket (`pf2e-rail.thaum`). `onMirrorAsk` re-derives everything: it is
+the authority, the attested sender owns the actor, the mirror is held, the token
+is Spectre's, the square is in reach. It makes a copy of Spectre's token there
+(alpha 0.55, `ph.reflection`, no sight and no light of its own: a copied token
+keeps its sight, and a second vision source shows the table what Spectre cannot
+see) and a self effect naming it. It is never a combatant. The reflection ends at
+the start of Spectre's next turn, when either token moves, when the effect goes,
+or on Shatter (the adept benefit: the damage rolled as PF2e `area-damage` on
+the card PF2e posts for its own `@Damage` link, the Adept Benefit (Mirror) item
+its origin and its traits on the card,
+then it ends). A press shatters the reflection. A Shift-press shatters
+Spectre's own space: the GM's end carries `swap`, and his token takes the
+reflection's place. If the reflection moved (where it went is `changes` or
+`_source`, never the hook's animated `doc.x`), the original takes its place
+first too. Intensify: the weapon's through the module, the mirror's as the kit's
+own one-round effect (`ph.intensify`).
+
+To see it: `?kit=thaum` (a stand-in Spectre, `KIT_THAUM`, with a stand-in
+module api): V exploits, 1–4 press the mirror, dagger, Empowerment and Intensify
+cells, Y cycles the targets, L starts a new round, C cycles the check's result;
+`&result=success|critical|failure|crit|cancel`, `&choice=mortal|anti`
+(`&choosein=` ms), `&held=none|mirror|weapon|both`, `&up=mortal|anti`,
+`&reflected=1`, `&level=9`, `&intense=mirror|weapon`, `&spent=1`, `&gm=0`,
+`&module=0`, `&stage=present|choose|deny|refused|botch` (`&why=`) and
+`&evseek=0..1` (with `&up=`) for a still of the reading.
+
 **Sounds and beats.** `kits/moments.mjs` `kitMoments(was, now)` decides the
 beats from the model difference, like every rail moment. Each beat adds
 `is-<beat>` to the gauge (`drive.mjs` `kitBeat`) and plays its sounds
@@ -994,7 +1091,7 @@ beats from the model difference, like every rail moment. Each beat adds
 `node tools/pf2e-kits-check.mjs` drives the readers with fake characters
 and pins the presses, the keys, the beats, the sounds and the skin. To see
 the kits: `node tools/pf2e-rail-preview.mjs && node tools/preview-server.mjs`,
-then `/.preview/pf2e-rail.html?kit=chamber|panache|ikons|quarry|monk`, with
+then `/.preview/pf2e-rail.html?kit=chamber|panache|ikons|quarry|monk|thaum`, with
 `&drawer=kit&panel=ammo|forms|trophies` for a panel and `&beat=…` for
 a beat. `kit=chamber` is played: a stand-in sniper (`KIT_SNIPER` in the
 fixtures) is read by the shipped reader and pressed through the shipped

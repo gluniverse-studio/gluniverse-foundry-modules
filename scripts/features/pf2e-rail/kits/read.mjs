@@ -24,6 +24,9 @@
  *             Bloodseeking Blade's arsenal choice
  *   monk      the stance (a `stance` item and its `stance-<slug>` effect),
  *             qi (the focus pool), Flurry of Blows, Stunning Blows
+ *   thaum     Exploit Vulnerability as the pf2e-thaum-vuln module writes it
+ *             (its self effect and flags), the implement in hand, Implement's
+ *             Empowerment, Mirror's Reflection and Intensify Vulnerability
  *
  * A weapon's forms (`formsOf`) are separate from every kit: any weapon whose
  * forms were captured carries them, so the wheel is the strike row's, and a
@@ -37,6 +40,7 @@
 import { SUITE_ID as SUITE } from "../../../core/const.mjs";
 import { actionText, ikonText } from "./text.mjs";
 import { freqLeft } from "../../../core/pf2e-frequency.mjs";
+import { EV_MARK, EV_SLUGS, EV_SOURCES, INTENSIFY_FLAG, REFLECTION_FLAG } from "./exploit.mjs";
 export { SUITE };
 /** The flag a weapon's captured forms live in, and its current form. */
 export const FORMS_FLAG = "ph.forms";
@@ -48,7 +52,7 @@ export const QUARRY_FLAG = "ph.quarry";
 export const QUARRY_SLUG = "quarry";
 
 export const TONES = Object.freeze(["info", "ember", "void", "red", "green", "paper"]);
-export const KIT_TONE = Object.freeze({ chamber: "info", panache: "ember", ikons: "void", quarry: "red", monk: "green" });
+export const KIT_TONE = Object.freeze({ chamber: "info", panache: "ember", ikons: "void", quarry: "red", monk: "green", thaum: "red" });
 
 const num = (v, d = null) => (v === null || v === undefined || v === "" || !Number.isFinite(+v) ? d : +v);
 const list = (v) => (Array.isArray(v) ? v : v ? Array.from(v) : []);
@@ -444,12 +448,96 @@ function monk(actor, ctx = {}) {
   return m;
 }
 
+/* ── the thaumaturge (kits/exploit.mjs) ─────────────────────
+   Exploit Vulnerability as the pf2e-thaum-vuln module writes it (PF2e 8.7
+   models none of it): the self effect, Mortal Weakness or Personal
+   Antithesis, whose TokenMark names the creature; the module's flags give the
+   value Spectre learned. The implements as PF2e holds them: the items whose
+   RollOption says `implement:<x>:equipped` (keyed on the thaumaturge-implement
+   tag, never a generic slug) and the weapon implement PF2e records in
+   `flags.pf2e.thaumaturge.weaponImplement`; held is the item's carry type.
+   The rest of the class (Esoteric Lore, Instructive Strike, the skills) stays
+   where the rail already draws it. */
+const IMPLEMENT_OPT = /^implement:([a-z-]+):equipped$/;
+const heldItem = (i) => !!i && (i.isHeld === true || i.system?.equipped?.carryType === "held");
+function implementKey(item) {
+  for (const r of list(item?.system?.rules)) { const m = r?.key === "RollOption" ? IMPLEMENT_OPT.exec(String(r.option ?? "")) : null; if (m) return m[1]; }
+  return list(item?.system?.traits?.otherTags).includes("thaumaturge-implement") ? slugify(String(item.slug ?? item.name ?? "").replace(/-?implement$/, "")) : null;
+}
+function thaum(actor, ctx = {}) {
+  /* keyed on the ACTION (the class feature of the same slug grants it) */
+  const action = list(actor.itemTypes?.action).find((a) => a.slug === "exploit-vulnerability" || a.system?.slug === "exploit-vulnerability");
+  if (!action) return null;
+  const level = num(actor.level ?? actor.system?.details?.level?.value);
+  /* the whole rule, Requirements and all, as a hover can carry it */
+  const rules = (i) => plainRules(i?.system?.description?.value, 360);
+  const use = (i) => (i ? { id: i.id, name: String(i.name ?? ""), cost: costOf(i), rule: rules(i), ...(freqOf(i) ? { freq: freqOf(i) } : {}) } : null);
+  const m = { id: "thaum", ...(level ? { level } : {}), ev: { ...use(action), module: ctx.evModule !== false } };
+  /* the module's self effect: its mode, its mark, its value */
+  const mods = actor.flags?.["pf2e-thaum-vuln"] ?? {};
+  const src = (e) => sourceOf(e);
+  const SRC = Object.fromEntries(Object.entries(EV_SOURCES).filter(([k]) => k !== "botch").map(([k, v]) => [v, k]));
+  const SLUG = Object.fromEntries(Object.entries(EV_SLUGS).map(([k, v]) => [v, k]));
+  const fx = effects(actor).find((e) => SRC[src(e)] || SLUG[e.slug ?? e.system?.slug]);
+  if (fx) {
+    const mode = SRC[src(fx)] ?? SLUG[fx.slug ?? fx.system?.slug];
+    const tm = list(fx.system?.rules).find((r) => r?.key === "TokenMark" && (r.slug === EV_MARK || !r.slug));
+    const adj = list(fx.system?.rules).find((r) => r?.key === "AdjustStrike" && /^mortal-weakness-/.test(String(r.slug ?? "")));
+    const value = num(mods.EVValue);
+    m.up = { mode, effect: fx.id, ...(tm?.uuid ? { at: { uuid: tm.uuid } } : {}), ...(value != null ? { value } : {}), ...(adj?.value ? { type: String(adj.value) } : {}) };
+  }
+  /* a critical failure: the module's Off-Guard on Spectre himself */
+  const botch = effects(actor).find((e) => src(e) === EV_SOURCES.botch || /\(EV Critical Failure\)/i.test(String(e.name ?? "")));
+  if (botch) m.botched = { effect: botch.id };
+  /* the implements, mirror first (the order the character took them) */
+  const weaponId = actor.flags?.pf2e?.thaumaturge?.weaponImplement ?? null;
+  const items = [...list(actor.itemTypes?.equipment), ...list(actor.itemTypes?.weapon)];
+  const imps = [];
+  for (const i of items) {
+    const key = i.id === weaponId ? "weapon" : implementKey(i);
+    if (!key || imps.some((x) => x.key === key)) continue;
+    const imp = { key, id: i.id, name: String(i.name ?? ""), held: heldItem(i), ...(i.img ? { img: i.img } : {}) };
+    /* a weapon some action conjures (Spectral Dagger) is drawn by that action */
+    const from = i.flags?.pf2e?.grantedBy?.id ? actor.items?.get?.(i.flags.pf2e.grantedBy.id) : null;
+    if (from && from.system?.actionType?.value === "action") imp.conjure = use(from);
+    const feat = list(actor.itemTypes?.feat).find((f) => f.slug === key);
+    if (feat) imp.rule = rules(feat);
+    imp.adept = list(actor.itemTypes?.feat).some((f) => f.slug === `adept-benefit-${key}`);
+    imps.push(imp);
+  }
+  if (weaponId && !imps.some((x) => x.key === "weapon")) { const w = actor.items?.get?.(weaponId); if (w) imps.push({ key: "weapon", id: w.id, name: String(w.name ?? ""), held: heldItem(w), adept: false }); }
+  imps.sort((a, b) => (a.key === "mirror" ? -1 : b.key === "mirror" ? 1 : 0));
+  m.implements = imps;
+  const emp = toggleOf(actor, "implements-empowerment");
+  if (emp) {
+    const feat = emp.itemId ? actor.items?.get?.(emp.itemId) : null;
+    m.empower = { id: toggleId(emp, "implements-empowerment"), on: !!emp.checked, held: imps.some((x) => x.held), ...(feat ? { rule: rules(feat) } : {}) };
+  }
+  /* Mirror's Reflection, its stand, and Shatter (the mirror's adept benefit) */
+  const refl = bySlug(actor, "mirrors-reflection");
+  if (refl) {
+    const up = effects(actor).find((e) => flag(e, REFLECTION_FLAG));
+    const adept = list(actor.itemTypes?.feat).find((f) => f.slug === "adept-benefit-mirror");
+    m.reflection = { ...use(refl), ...(up ? { up: { effect: up.id, ...(flag(up, REFLECTION_FLAG)?.token ? { token: flag(up, REFLECTION_FLAG).token } : {}) } } : {}),
+      ...(adept ? { shatter: { id: adept.id, name: String(adept.name ?? ""), rule: rules(adept), ...(level ? { dmg: 2 + Math.floor(level / 2) } : {}) } } : {}) };
+  }
+  /* Intensify Vulnerability (level 9): the weapon's through the module, the
+     mirror's (concealed to the mark) as the kit's own effect */
+  const intens = list(actor.itemTypes?.action).find((a) => a.slug === "intensify-vulnerability") ?? bySlug(actor, "intensify-vulnerability");
+  if (intens) {
+    const on = effects(actor).find((e) => /^intensify-vulnerability-(mirror|weapon)$/.test(String(e.slug ?? e.system?.slug ?? "")) || flag(e, INTENSIFY_FLAG));
+    const kind = on ? (flag(on, INTENSIFY_FLAG) ?? /^intensify-vulnerability-(\w+)$/.exec(String(on.slug ?? on.system?.slug))?.[1] ?? null) : null;
+    m.intensify = { ...use(intens), ...(kind ? { on: kind, effect: on.id } : {}) };
+  }
+  return m;
+}
+
 /** The chamber of a reload weapon, kit or not: the strike at `at`, else
  *  the character's first held one. */
 export const chamberOf = (actor, at = null) => chamber(actor, at);
 
 /** Most specific first: a gunslinger monk is a monk at the table. */
-export const KITS = Object.freeze([["ikons", ikons], ["panache", panache], ["quarry", quarry], ["monk", monk], ["chamber", (a) => chamber(a)]]);
+export const KITS = Object.freeze([["ikons", ikons], ["panache", panache], ["quarry", quarry], ["monk", monk], ["thaum", thaum], ["chamber", (a) => chamber(a)]]);
 export const KIT_IDS = Object.freeze(KITS.map(([k]) => k));
 
 /** The character's kit, or null. A form the character's weapon is in rides along. */
@@ -497,7 +585,8 @@ export function deedSpends(ctx) {
  *  quarry's name is the GM's to give. */
 export function seatKitOf(kit) {
   if (!kit) return null;
-  const on = { chamber: !!kit.loaded, panache: !!kit.on, ikons: !!kit.spark, quarry: !!kit.quarry, monk: !!kit.stance?.on }[kit.id];
-  const word = { chamber: kit.loaded?.short, ikons: kit.ikons?.find((x) => x.on)?.name, monk: kit.stance?.name }[kit.id];
+  const on = { chamber: !!kit.loaded, panache: !!kit.on, ikons: !!kit.spark, quarry: !!kit.quarry, monk: !!kit.stance?.on, thaum: !!kit.up }[kit.id];
+  /* the thaumaturge's seat says the implement in hand, never the mark or the value */
+  const word = { chamber: kit.loaded?.short, ikons: kit.ikons?.find((x) => x.on)?.name, monk: kit.stance?.name, thaum: (kit.implements ?? []).filter((x) => x.held).map((x) => x.name).join(", ") || undefined }[kit.id];
   return { id: kit.id, tone: kit.tone, on: !!on, ...(word ? { word } : {}) };
 }
