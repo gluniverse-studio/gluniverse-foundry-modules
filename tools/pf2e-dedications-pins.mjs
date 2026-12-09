@@ -118,6 +118,7 @@ export async function dedicationPins({ ok, section }) {
     ok(/system\.level\.value", Math\.max\(1, Math\.ceil\(casterOf\(caster\)\.level \/ 2\)\)/.test(spendBranch) && !/payload\.rank/.test(spendBranch), "barrier: the effect is heightened to the caster's focus rank, never a rank the ask names");
     ok(/target\.parent\?\.id === scene\.id/.test(spendBranch), "barrier: a creature's token must stand on the thrall's scene");
     const rz = fnBody(act, "raise");
+    ok(/!d\.hidden && d\.object\?\.visible !== false/.test(rz), "raise: the taken-square message tests only tokens the player can see (a hidden one is never told)");
     ok(rz.indexOf('"GLRAIL.ded.thralls.occupied"') > 0 && rz.indexOf('"GLRAIL.ded.thralls.occupied"') < rz.indexOf("if (!cast)"), "raise: a taken square is refused on the tab before anything is cast or spent");
     const bar = fnBody(act, "barrier");
     ok(/"bthrall"/.test(bar) && /"btarget"/.test(bar) && bar.indexOf('"bthrall"') < bar.indexOf('"btarget"') && bar.indexOf('"btarget"') < bar.indexOf("castSpell("), "barrier: the press picks the thrall, then the creature, before it casts");

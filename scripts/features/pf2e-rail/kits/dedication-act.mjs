@@ -204,9 +204,10 @@ async function raise(host, actor, m, verb, event, ctx, button) {
     const size = pick.shift ? "sm" : "med";
     const from = canvas.grid.getOffset?.(token.object?.center ?? { x: token.x, y: token.y }) ?? null;
     if (!withinFeet(from, sq.off, RAISE_RANGE, canvas.scene.grid?.distance ?? 5)) { ui.notifications?.info?.(t("GLRAIL.ded.thralls.outOfRange", { range: RAISE_RANGE })); continue; }
-    /* the GM's own rule for a taken square, asked here first: refused there, the cast would be spent for nothing */
+    /* the GM's own rule for a taken square, asked here first: refused there, the cast would be spent for nothing.
+       Only tokens this player can see: a hidden one is the GM's silent refusal, never a message */
     const gs = canvas.scene.grid?.size ?? canvas.grid.size;
-    if (list(canvas.scene.tokens).some((d) => Math.floor((d.y + 1) / gs) === sq.off.i && Math.floor((d.x + 1) / gs) === sq.off.j)) { ui.notifications?.info?.(t("GLRAIL.ded.thralls.occupied")); continue; }
+    if (list(canvas.scene.tokens).some((d) => !d.hidden && d.object?.visible !== false && Math.floor((d.y + 1) / gs) === sq.off.i && Math.floor((d.x + 1) / gs) === sq.off.j)) { ui.notifications?.info?.(t("GLRAIL.ded.thralls.occupied")); continue; }
     if (!cast) {
       cast = true;
       try {
