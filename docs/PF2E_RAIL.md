@@ -1147,7 +1147,9 @@ Create Thrall and Muscle Barrier, then Command a Thrall's seven verbs.
   advance it; the other five post PF2e's own action card (the pack's item,
   its origin naming the pack's uuid: an origin inside the caster resolves to
   nothing, and Chat Cards then titles the card "Item"). Either way the
-  thrall's token is controlled. A press reads the model through
+  thrall's token is controlled, and the rail stays on the caster: a
+  controlled thrall resolves to its `ph.thrall` owner (`subjectOf`'s
+  `heldBy`, the host's `thrallCaster`). A press reads the model through
   `dedicationsAt` (the turn bar's MAP step, the type picked): the host's
   `model.deds` is the raw read, and a press that used it rolled every Strike at
   MAP 0 and every damage as bludgeoning. Strike damage is its own press: 1d6, plus 1d6

@@ -75,7 +75,7 @@ import { medicOf, nextRank } from "./medic.mjs";
 import { dedicationsAt, dedicationsOf } from "./kits/dedication.mjs";
 import { DEDPANEL } from "./kits/dedication-view.mjs";
 import { dedPress, dedStagesNow, playThrallBeats, thrallCtx } from "./kits/dedication-act.mjs";
-import { thrallBeats } from "./kits/thralls.mjs";
+import { THRALL_FLAG, thrallBeats } from "./kits/thralls.mjs";
 import { actionMod, battleMedicine, patientFace, treatWounds } from "./medicine.mjs";
 import { rollTreatCondition } from "./treat-condition.mjs";
 import { ffHealingOn } from "../flatfinder/treat-wounds.mjs";
@@ -380,9 +380,23 @@ export class RailHost {
     const s = subjectOf({
       isGM, controlled: canvas?.tokens?.controlled ?? [], character: game.user.character ?? null,
       owned: (a) => a.isOwner, sceneTokens, pinned: isGM ? this.pinnedNow() : null,
+      heldBy: (tk) => this.thrallCaster(tk),
     });
     if (s?.role === "gm" && !setting(SETTINGS.gmRail, true)) return null;
     return s;
+  }
+
+  /** A thrall token's caster (its `ph.thrall` owner) and the caster's token
+   *  on this scene, or null: Command a Thrall controls the thrall, and the
+   *  rail stays on the caster (subject.mjs `heldBy`). */
+  thrallCaster(tk) {
+    const doc = tk?.document;
+    const owner = (doc?.flags?.[SUITE_ID]?.[THRALL_FLAG] ?? doc?.getFlag?.(SUITE_ID, THRALL_FLAG))?.owner;
+    if (!owner) return null;
+    let actor = null;
+    try { actor = fromUuidSync(owner); } catch { actor = null; }
+    if (actor?.documentName !== "Actor") return null;
+    return { actor, token: actor.getActiveTokens?.(true, true)?.[0] ?? null };
   }
 
   /** The GM's pin (`ph.pinned`), resolved: a token uuid answers with that

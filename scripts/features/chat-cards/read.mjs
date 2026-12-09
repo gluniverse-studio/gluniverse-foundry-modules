@@ -386,7 +386,8 @@ export function readCard(message, env = {}) {
     id: message?._id ?? message?.id ?? null,
     kind,
     type: context?.type ?? null,
-    attack: ATTACK_TYPES.includes(context?.type),
+    // an Escape rolls an attack modifier (an unarmed attack, a thrall's spell attack) and is no Strike
+    attack: ATTACK_TYPES.includes(context?.type) && !(context?.options ?? []).includes("action:escape"),
     privacy,
     speaker,
     author: authorName,

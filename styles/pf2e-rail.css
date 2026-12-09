@@ -3919,7 +3919,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-mpat[data-state="bypass"] > em { color: var(--gph-amber); }
 .gph-mfoot { margin: 0; }
 .gph-mvisit { height: 48px; min-height: 48px; max-height: 48px; }
-/* Treat Condition (DRAFT): a patient's clumsy, enfeebled and sickened as
+/* Treat Condition: a patient's clumsy, enfeebled and sickened as
    2-action presses under the patient's row, in the Medic's green; and
    Doctor's Visitation's two forms side by side, the 2-action one a switch
    that arms the next treatment (view.mjs TCCHIPS, VISIT2). */

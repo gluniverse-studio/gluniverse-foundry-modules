@@ -129,6 +129,14 @@ for (const m of GM.messages) {
     total: 21, terms: [{ class: "Die", faces: 20, results: [{ result: 20, active: true }] }, { class: "NumericTerm", number: 1 }] })] },
   { viewer: VIEW.gm, users });
   eq(shifted.shifts, [{ cause: "natural", from: "success", to: "criticalSuccess", up: true, natural: 20 }], "a natural 20 that raised a Hit is named");
+  // An Escape rolls an attack modifier (here a thrall's, from the caster's spell attack) and is no Strike
+  const raw = byId(GM, "fivjUpIuWbv2596R"), c0 = raw.flags.pf2e.context;
+  const escRaw = { ...raw, flags: { ...raw.flags, pf2e: { ...raw.flags.pf2e, context: { ...c0, title: "Command a Thrall: Escape", options: [...(c0.options ?? []).filter((o) => o !== "action:strike"), "action:escape"] } } } };
+  const esc = readCard(escRaw, { viewer: VIEW.gm, users });
+  ok(esc.type === "attack-roll" && !esc.attack, "an Escape on an attack modifier is not an attack card");
+  const escHtml = renderCard(esc, { t: (k) => LANG_CC[k] ?? k });
+  ok(/Escape/.test(escHtml) && !/>Strike</.test(escHtml) && !/GLCC\.degree\.attack/.test(escHtml), "the Escape card reads Escape, never Strike, in success words");
+  ok(/>Strike</.test(renderCard(strike, { t: (k) => LANG_CC[k] ?? k })), "a Strike still reads Strike");
 }
 
 /* ── Target Rows and basic saves ──────────────────────────────────────── */
