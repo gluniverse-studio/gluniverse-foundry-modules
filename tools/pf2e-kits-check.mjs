@@ -1450,13 +1450,23 @@ await section("the thaumaturge: the module's road guarded, its answer read, the 
       ok(host.exploiting?.stage === "read" && host.exploiting.reading?.mode === "mortal-weakness" && host.exploiting.reading.value === 10 && !beats.includes("exploit"), "the module's answer commits the stand it presented, with the reading, and the diff's beat is the hero's");
       await new Promise((r) => setTimeout(r, EX.EXPLOIT.fallback + EX.PRESENT.fallback + 60));
       ok(host.exploiting === null && host.ended === 1, "the slot is the model's again once the commit has landed"); }
+    /* the module's buttons await nothing: its window is gone several round trips before its effect lands */
+    { const { host, btn, th } = stand({ lag: 5 });
+      await A.kitPress(host, "exploit", btn, {});
+      await new Promise((r) => setTimeout(r, EX.CHOOSE_POLL + 30));
+      const was = KR.kitOf(th.actor), late = th.choose("mortal-weakness", EX.CHOOSE_POLL * 3);
+      await new Promise((r) => setTimeout(r, EX.CHOOSE_POLL * 2 + 30));
+      ok(host.exploiting?.stage === "choose" && !th.dialog, "a window closed with a choice keeps the target while the module's answer is on its way");
+      await late;
+      A.exploitAnswer(host, kitMoments(was, KR.kitOf(th.actor)), KR.kitOf(th.actor));
+      ok(host.exploiting?.stage === "read", "the answer landing after the window closed still commits the stand, with the hero"); }
     { const { host, btn, th } = stand({ lag: 2 });
       const going = A.kitPress(host, "exploit", btn, {});
       await A.kitPress(host, "exploit", btn, {});
       await going;
       ok(host.presented.join() === "present", "a second press while an exploit stands is ignored"); th.closeDialog();
       const stood = host.exploiting;
-      await new Promise((r) => setTimeout(r, EX.CHOOSE_POLL * (EX.CHOOSE_GRACE + 1) + 40));
+      await new Promise((r) => setTimeout(r, EX.CHOOSE_SETTLE + EX.CHOOSE_POLL * 2 + 40));
       ok(stood?.stage === "refused" && !KR.kitOf(th.actor).up && th.ev.system.frequency.value === 0, "the module's window closed with no choice lets the target go"); }
     { const { host, btn, th } = stand({ result: "cancel" });
       await A.kitPress(host, "exploit", btn, {});
@@ -1537,7 +1547,7 @@ await section("the thaumaturge: the module's road guarded, its answer read, the 
   const guard = a.slice(a.indexOf("export function evGuard("), a.indexOf("export function evRolled("));
   const order = EX.DENY_WHY.map((w) => guard.indexOf(`return "${w}"`));
   ok(order.every((i, n) => i > 0 && (n === 0 || i > order[n - 1])), `the guards run in DENY_WHY's order (module, target, token, held, gm, spent): ${order}`);
-  ok(/authorityGM\(\)/.test(guard) && /enforceHeldImplement/.test(guard), "no GM is a truth GM online (never the stream login); the held implement follows the module's own setting");
+  ok(/authorityGM\(\)/.test(guard) && /enforceHeldImplement/.test(guard), "no GM online is refused (the authority GM: a truth GM first); the held implement follows the module's own setting");
   ok(/item\.update\(\{ "system\.frequency\.value": Math\.max\(0, v - 1\) \}\)/.test(a) && /useHeld\(item, \(\) => item\.update/.test(a), "the frequency is spent as createUseActionMessage spends it, held out of combat");
   const ex = a.slice(a.indexOf("async function exploit("), a.indexOf("async function drawImplement("));
   ok(ex.indexOf("evGuard(") < ex.indexOf("exploitVuln()") && ex.indexOf("control?.(") < ex.indexOf("exploitVuln()") && ex.indexOf("evRolled(") > ex.indexOf("exploitVuln()") && ex.indexOf("spendFrequency(") > ex.indexOf("evRolled("), "guard, control Spectre's own token, ask the module, then spend only if the check was rolled");
@@ -1545,6 +1555,8 @@ await section("the thaumaturge: the module's road guarded, its answer read, the 
   const gm = a.slice(a.indexOf("async function onMirrorAsk("), a.indexOf("export function installMirror("));
   ok(/if \(!isAuthority\(\)/.test(gm) && /meta\?\.attested/.test(gm) && /testUserPermission\?\.\(user, "OWNER"\)/.test(gm) && /inReach\(/.test(gm) && /x\.key === "mirror" && x\.held/.test(gm), "the GM's half re-derives everything: the authority, the attested owner, the mirror in hand, the reach");
   ok(/if \(payload\.op === "end"\) \{ if \(k\.reflection\.up && k\.reflection\.shatter\) await endReflection\(actor, \{ swap: payload\.swap === true \}\)/.test(gm) && /if \(swap && tok\) to = \{ x: tok\.x, y: tok\.y \};/.test(a), "the GM's end takes Spectre into the reflection's place only for a Shift-press, and only after the same re-derivation");
+  /* inside updateToken the prepared x/y is the animated position (v14's movement API): where it was */
+  ok(/to: isRefl \? \{ x: changes\.x \?\? doc\._source\.x, y: changes\.y \?\? doc\._source\.y \}/.test(a), "a moved reflection is followed to where it went (changes, _source), never the hook's animated x/y");
   ok(/actorLink|doc\.toObject\(\)/.test(gm) && /REFLECTION_FLAG/.test(gm), "a reflection is a copy of Spectre's own token (his linked actor), flagged");
   /* live-only, found in a scratch world (2026-12-10): a copied token keeps its sight, so the reflection was a second vision source */
   ok(/setProperty\(data, "sight\.enabled", false\)/.test(gm) && /setProperty\(data, "light\.dim", 0\)/.test(gm) && /setProperty\(data, "light\.bright", 0\)/.test(gm) && gm.indexOf('"sight.enabled", false') < gm.indexOf("createEmbeddedDocuments(\"Token\""), "the reflection has no sight and no light of its own: one vision source, Spectre's");

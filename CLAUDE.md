@@ -2421,7 +2421,7 @@ rule bound to it, so never replace the weapon with a copy. **Panache is
 written by one client** (`writesFor`), after `diceSettled`, never from the
 stream login. **Exploit Vulnerability is the pf2e-thaum-vuln module's**
 (the thaumaturge kit): the press asks it nothing until `evGuard`
-passes in `DENY_WHY`'s order (no truth GM online leaves the module half
+passes in `DENY_WHY`'s order (no GM online leaves the module half
 written), spends the frequency only once a check was rolled, and reads the
 answer off the diff; a reflection is written by the authority GM alone, who
 re-derives the owner, the mirror and the reach. Every `data-kit` verb needs a branch in `kitPress`. To see

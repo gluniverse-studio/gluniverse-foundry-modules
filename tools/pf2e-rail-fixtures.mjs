@@ -1092,7 +1092,8 @@ export function KIT_THAUM(art = () => null, { lag = 0, result = "success", held 
         const tg = state.targets[0];
         await wait();
         if (state.result === "cancel") throw new Error("PF2e's check dialog was closed");
-        messages.push({ timestamp: Date.now(), actor: { id: "th" }, flags: { pf2e: { context: { type: "skill-check", dc: { slug: "exploit-vulnerability" } } } } });
+        /* the server stamps the time; a player's clock may run ahead of it */
+        messages.push({ id: `ev${messages.length}`, timestamp: Date.now() - 5000, actor: { id: "th" }, flags: { pf2e: { context: { type: "skill-check", dc: { slug: "exploit-vulnerability" } } } } });
         clearEv();
         changed();
         await wait();
@@ -1103,7 +1104,7 @@ export function KIT_THAUM(art = () => null, { lag = 0, result = "success", held 
       async intensifyImplement() { await wait(); effects.push(effectOf({ name: "Intensify Vulnerability (Weapon)", system: { slug: "intensify-vulnerability-weapon", rules: [] } })); changed(); },
     },
     /** the module's choice window: a mode chosen, or closed with none */
-    async choose(mode) { const d = state.dialog; if (!d) return false; state.dialog = null; await wait(); writeEv(mode, d.target); changed(); return true; },
+    async choose(mode, ms) { const d = state.dialog; if (!d) return false; state.dialog = null; await wait(ms); writeEv(mode, d.target); changed(); return true; },
     closeDialog() { state.dialog = null; },
     /** the GM's half of Mirror's Reflection, as installMirror writes it */
     async reflect(x, y) { effects.push(effectOf({ name: "Mirror's Reflection", system: { slug: "effect-mirrors-reflection", rules: [] }, flags: { "gluniverse-foundry-modules": { "ph.reflection": { token: "Scene.s.Token.refl" } } } })); state.reflectedAt = { x, y }; changed(); },

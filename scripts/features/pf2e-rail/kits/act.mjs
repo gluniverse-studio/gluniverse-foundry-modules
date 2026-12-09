@@ -30,7 +30,7 @@ import { SUITE_ID, warn } from "../../../core/const.mjs";
 import { diceSettled } from "../../../core/dice-wait.mjs";
 import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, deedSpends, formCopies, formOfSource, formPatch, formsOf, flurryStrike, kitOf, sparkOf } from "./read.mjs";
 import { KIT_LEVELS, KIT_SOUNDS, heroCues, kitCues, readCues } from "./moments.mjs";
-import { CHOOSE_GRACE, CHOOSE_POLL, CHOOSE_WAIT, DENY as EV_DENY, EV_MODULE, EXPLOIT, INTENSIFY_FLAG, PRESENT as EV_PRESENT, READ, REFLECTION_FLAG, REFLECT_RANGE, WISP, heldOf, inReach, shatterFormula } from "./exploit.mjs";
+import { CHOOSE_POLL, CHOOSE_SETTLE, CHOOSE_WAIT, DENY as EV_DENY, EV_MODULE, EXPLOIT, INTENSIFY_FLAG, PRESENT as EV_PRESENT, READ, REFLECTION_FLAG, REFLECT_RANGE, WISP, heldOf, inReach, shatterFormula } from "./exploit.mjs";
 import { authorityGM, isAuthority } from "../../../core/gm-authority.mjs";
 import { emitSocket, onSocket } from "../../../core/socket.mjs";
 import { escapeHTML as esc } from "../../../core/util.mjs";
@@ -658,12 +658,12 @@ export function refuseMark(host, p) {
    is there, exactly one creature is targeted, Spectre has a token here
    (which the kit controls: the module reads the controlled token), an
    implement is in hand (the module refuses without one; the kit lights
-   the draw instead), a GM who sees the truth is online (the module writes
-   the target's effect through the GM; without one it leaves its flags set
-   and no effect), and the action's once a round is not spent. It spends
-   that frequency as PF2e's createUseActionMessage does (the module never
+   the draw instead), a GM is online (the module writes the target's
+   effect through the GM; without one it leaves its flags set and no
+   effect), and the action's once a round is not spent. It spends that
+   frequency as PF2e's createUseActionMessage does (the module never
    does), once the check was rolled: a check dialog cancelled spends
-   nothing and writes nothing.
+   nothing (the module has already ended an exploit that stood).
 
    The press PRESENTS the target in the slot; the module's answer (its
    self effect, read off the diff by the host, `exploitAnswer`) commits it
@@ -689,10 +689,15 @@ export function evGuard(actor, k) {
   return null;
 }
 
-/** Was Exploit Vulnerability's check rolled by `actor` since `since`? The
- *  module's check carries its own DC slug; a dialog cancelled posts none. */
-export function evRolled(actor, since) {
-  return list(game.messages?.contents ?? game.messages).some((m) => (m.timestamp ?? 0) >= since && (m.actor?.id ?? m.speaker?.actor) === actor.id
+/** The ids of the messages this client holds, before the module is asked. */
+export const messageIds = () => new Set(list(game.messages?.contents ?? game.messages).map((m) => m.id));
+
+/** Was Exploit Vulnerability's check rolled by `actor` in a message that is
+ *  not in `before` (`messageIds()`)? Never by time: a message's timestamp
+ *  is the server's clock, and a player's may run ahead of it. The module's
+ *  check carries its own DC slug; a dialog cancelled posts none. */
+export function evRolled(actor, before) {
+  return list(game.messages?.contents ?? game.messages).some((m) => !before.has(m.id) && (m.actor?.id ?? m.speaker?.actor) === actor.id
     && m.flags?.pf2e?.context?.dc?.slug === "exploit-vulnerability");
 }
 
@@ -790,9 +795,9 @@ async function exploit(host, actor, k, event, ctx, button) {
   const p = host.presentExploit?.({ stage: "present", card: { name, img } }) ?? null;
   if (p) playKitSound("card");
   host.kitBusy = true;
-  const since = Date.now() - 50;
+  const before = messageIds();
   try { await game.pf2eThaumVuln.exploitVuln(); } catch (e) { /* PF2e's check dialog cancelled throws */ warn("PF2e HUD | exploit vulnerability", e); } finally { host.kitBusy = false; }
-  if (!evRolled(actor, since)) { refuseExploit(host, p); return host.deny(button); }
+  if (!evRolled(actor, before)) { refuseExploit(host, p); return host.deny(button); }
   /* rolled: the action and its once a round are spent, whatever came of it */
   await spendFrequency(actor.items.get(item.id) ?? item);
   host.spend(k.ev.cost ?? 1, false, ctx);
@@ -801,18 +806,20 @@ async function exploit(host, actor, k, event, ctx, button) {
      host commits the first two off the diff. Here only a window left with
      no choice, or no answer at all, lets the target go. */
   if (!p) return null;
-  /* a window never seen within CHOOSE_GRACE polls was closed before the
-     first look (or never opened): the target goes then, not at the timeout */
+  /* the module writes its answer after its window has closed (its buttons
+     await nothing) and a failure's after the call returns: a window gone,
+     or never seen, lets the target go only once CHOOSE_SETTLE has passed
+     with no answer, which the diff commits the moment it lands */
   const until = Date.now() + CHOOSE_WAIT;
-  let unseen = 0;
+  let gone = 0;
   const look = () => {
     if (host.exploiting !== p || !["present", "choose"].includes(p.stage)) return;
     const open = !!globalThis.foundry?.applications?.instances?.get?.("ev-dialog");
     /* the slot's word is drawn by the view (Choose…), so the stage is a
        render, not only the slot's data-stage */
     if (open && p.stage !== "choose") { p.stage = "choose"; if (typeof host.render === "function") host.render(); D.evStage(host.root, "choose"); }
-    if (!open && p.stage === "present") unseen++;
-    if ((!open && p.stage === "choose") || unseen >= CHOOSE_GRACE || Date.now() > until) return refuseExploit(host, p);
+    gone = open ? 0 : gone || Date.now();
+    if ((gone && Date.now() - gone >= CHOOSE_SETTLE) || Date.now() > until) return refuseExploit(host, p);
     setTimeout(look, CHOOSE_POLL);
   };
   setTimeout(look, CHOOSE_POLL);
@@ -1041,12 +1048,14 @@ export function installMirror() {
   onSocket(THAUM_SOCKET, (p, c, m) => onMirrorAsk(p, c, m).catch((e) => warn("PF2e HUD | reflection", e)));
   const mine = () => isAuthority();
   /* either self moving ends it; the self that moved is the real one */
+  /* where a token went is `changes` / `_source`: under v14's movement API the
+     prepared x/y in this hook is still the animated position, where it was */
   Hooks.on("updateToken", (doc, changes) => {
     if (!mine() || !("x" in changes || "y" in changes)) return;
     const actor = doc.actor, fx = reflectionOf(actor);
     if (!fx) return;
     const isRefl = !!doc.getFlag?.(SUITE_ID, REFLECTION_FLAG);
-    endReflection(actor, { to: isRefl ? { x: doc.x, y: doc.y } : null }).catch((e) => warn("PF2e HUD | reflection", e));
+    endReflection(actor, { to: isRefl ? { x: changes.x ?? doc._source.x, y: changes.y ?? doc._source.y } : null }).catch((e) => warn("PF2e HUD | reflection", e));
   });
   /* the start of Spectre's next turn */
   Hooks.on("combatTurnChange", (combat) => {

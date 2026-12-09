@@ -1015,15 +1015,20 @@ implement held (when the module's `enforceHeldImplement` is on), a truth GM
 online (`authorityGM()`; the module's GM half writes the target's effect, and
 without one it would write half its flags), and the once a round left. Then it
 controls Spectre's own token (the module reads `canvas.tokens.controlled`),
-presents the target, and awaits `exploitVuln()`. A check that was rolled spends
+presents the target, and awaits `exploitVuln()`. A check that was rolled (a new
+message with the module's DC slug, found by id: its timestamp is the server's
+clock, which a player's may run ahead of) spends
 the frequency as PF2e's `createUseActionMessage` does (`system.frequency.value
-- 1`, held out of combat by `useHeld`); a dialog cancelled spends nothing. Without the module the
+- 1`, held out of combat by `useHeld`); a dialog cancelled spends nothing (the
+module has already ended an exploit that stood). Without the module the
 press is PF2e's plain action.
 
 The answer is read off the diff, never the call's return: a failure writes
 Personal Antithesis at once, a success waits on the module's window (the slot
-says Choose…; a window closed with no choice, or never seen within
-`CHOOSE_GRACE` polls, lets the target go), a critical failure is the module's
+says Choose…; a window gone, closed or never seen, lets the target go once
+`CHOOSE_SETTLE` passes with no answer: the module's buttons await nothing, so
+its effect lands after its window closes, several round trips later on a remote
+client), a critical failure is the module's
 Off-Guard (`botch`). `exploitAnswer` commits the stand on `exploit`, drops the
 `lapse` of the EV the module ended first, and refuses on `botch`. **The
 reading** (`READ`, one `--gl-d-slow`): the window unfolds into a card the
@@ -1062,7 +1067,8 @@ the card PF2e posts for its own `@Damage` link, the Adept Benefit (Mirror) item
 its origin and its traits on the card,
 then it ends). A press shatters the reflection. A Shift-press shatters
 Spectre's own space: the GM's end carries `swap`, and his token takes the
-reflection's place. If the reflection moved, the original takes its place
+reflection's place. If the reflection moved (where it went is `changes` or
+`_source`, never the hook's animated `doc.x`), the original takes its place
 first too. Intensify: the weapon's through the module, the mirror's as the kit's
 own one-round effect (`ph.intensify`).
 
