@@ -115,7 +115,10 @@ export async function dedicationPins({ ok, section }) {
     const spendBranch = ask.slice(ask.indexOf('payload.op === "spend"'));
     const fxAt = spendBranch.indexOf("BARRIER_EFFECT"), delAt = spendBranch.indexOf("tok.delete()"), gateAt = spendBranch.indexOf("barrierAllowed(");
     ok(gateAt > 0 && gateAt < delAt && delAt < fxAt, "barrier: the GM measures before it deletes the thrall, and applies PF2e's effect after");
-    ok(/system\.level\.value", Math\.max\(1, \+payload\.rank/.test(spendBranch), "barrier: the effect is not heightened to the spell's rank");
+    ok(/system\.level\.value", Math\.max\(1, Math\.ceil\(casterOf\(caster\)\.level \/ 2\)\)/.test(spendBranch) && !/payload\.rank/.test(spendBranch), "barrier: the effect is heightened to the caster's focus rank, never a rank the ask names");
+    ok(/target\.parent\?\.id === scene\.id/.test(spendBranch), "barrier: a creature's token must stand on the thrall's scene");
+    const rz = fnBody(act, "raise");
+    ok(rz.indexOf('"GLRAIL.ded.thralls.occupied"') > 0 && rz.indexOf('"GLRAIL.ded.thralls.occupied"') < rz.indexOf("if (!cast)"), "raise: a taken square is refused on the tab before anything is cast or spent");
     const bar = fnBody(act, "barrier");
     ok(/"bthrall"/.test(bar) && /"btarget"/.test(bar) && bar.indexOf('"bthrall"') < bar.indexOf('"btarget"') && bar.indexOf('"btarget"') < bar.indexOf("castSpell("), "barrier: the press picks the thrall, then the creature, before it casts");
     ok(/pick\.self \? ctok/.test(bar), "barrier: the caster is not the one-press default");
@@ -212,6 +215,10 @@ export async function dedicationPins({ ok, section }) {
     ok(TC_ANSWERS.map(([, s]) => s).join() === "-2,-1,0,1", "treat condition: critical −2, success −1, failure nothing, critical failure +1");
     for (const [k] of TC_ANSWERS) ok(!/‹/.test(tcStrip(flag, k, t)) && !/data-tc-apply/.test(tcStrip(flag, k, t)), `treat condition: the ${k} answer resolves and leaves nothing pressable`);
     ok(!/‹/.test(strip4), "treat condition: a key in the strip does not resolve");
+    ok(tcStrip({ ...flag, slug: "doomed", name: "Clumsy" }, null, t) === "" && tcStrip({ ...flag, slug: "dying" }, "crit", t) === "", "treat condition: a flag naming a condition Treat Condition cannot treat draws no strip");
+    ok(/Sickened/.test(tcStrip({ ...flag, name: "Clumsy" }, null, t)) && !/Clumsy/.test(tcStrip({ ...flag, name: "Clumsy" }, null, t)), "treat condition: the strip names the condition its slug says, never the flag's words");
+    const tcApply = fnBody(strip(read("scripts/features/pf2e-rail/treat-condition.mjs")), "apply");
+    ok(/!treatable\(flag\)/.test(tcApply) && tcApply.indexOf("treatable(") < tcApply.indexOf("Condition?.("), "treat condition: the GM's press refuses a condition outside TREATABLE before it writes");
     /* the HUD's press rolls and never writes the condition */
     const host = strip(read("scripts/features/pf2e-rail/host.mjs"));
     const i = host.indexOf('if (v === "tc" || v === "aid")'), j = host.indexOf('if (v === "visit")', i);

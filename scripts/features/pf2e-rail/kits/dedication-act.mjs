@@ -39,7 +39,7 @@ import { useHeld } from "../../../core/pf2e-frequency.mjs";
 import { turnKey } from "../turn.mjs";
 import * as D from "../drive.mjs";
 import { dedVerb, dedicationsAt } from "./dedication.mjs";
-import { BARRIER_EFFECT, BARRIER_REACH, COMMAND_VERBS, MAP_STEP, MINUTE, RAISE_RANGE, ROLLED_VERBS, STRIKE_TYPES, THRALL_BEAT, THRALL_FLAG, THRALL_FOLDER, THRALL_OF, THRALL_SIZES, THRALL_TRAIT, barrierAllowed, barrierPick, raiseAllowed, strikeFormula, withinFeet } from "./thralls.mjs";
+import { BARRIER_EFFECT, BARRIER_REACH, COMMAND_VERBS, MAP_STEP, MINUTE, RAISE_RANGE, ROLLED_VERBS, STRIKE_TYPES, THRALL_BEAT, THRALL_FLAG, THRALL_FOLDER, THRALL_OF, THRALL_SIZES, THRALL_TRAIT, barrierAllowed, barrierPick, casterOf, raiseAllowed, strikeFormula, withinFeet } from "./thralls.mjs";
 
 export const DED_SOCKET = "pf2e-rail.thralls";
 
@@ -204,6 +204,9 @@ async function raise(host, actor, m, verb, event, ctx, button) {
     const size = pick.shift ? "sm" : "med";
     const from = canvas.grid.getOffset?.(token.object?.center ?? { x: token.x, y: token.y }) ?? null;
     if (!withinFeet(from, sq.off, RAISE_RANGE, canvas.scene.grid?.distance ?? 5)) { ui.notifications?.info?.(t("GLRAIL.ded.thralls.outOfRange", { range: RAISE_RANGE })); continue; }
+    /* the GM's own rule for a taken square, asked here first: refused there, the cast would be spent for nothing */
+    const gs = canvas.scene.grid?.size ?? canvas.grid.size;
+    if (list(canvas.scene.tokens).some((d) => Math.floor((d.y + 1) / gs) === sq.off.i && Math.floor((d.x + 1) / gs) === sq.off.j)) { ui.notifications?.info?.(t("GLRAIL.ded.thralls.occupied")); continue; }
     if (!cast) {
       cast = true;
       try {
@@ -352,7 +355,7 @@ async function barrier(host, actor, m, event, ctx, button) {
   (host.thrallSpent ??= new Set()).add(thrall.id);
   host.thrallBarrier = { id: thrall.id, who: host.nameOf?.(who) || who.name, temp: m.barrier.temp, at: Date.now() };
   const target = who.document?.uuid ?? who.actor?.uuid ?? null;
-  ask(gm, { op: "spend", caster: actor.uuid, scene: canvas.scene?.id, token: thrall.id, target, rank: m.barrier.rank });
+  ask(gm, { op: "spend", caster: actor.uuid, scene: canvas.scene?.id, token: thrall.id, target });
   return null;
 }
 
@@ -455,7 +458,7 @@ export async function onAsk(payload, _claimed, meta) {
     if (!tok || flagOf(tok, THRALL_FLAG)?.owner !== caster.uuid) return;
     /* the willing creature: a token (its uuid), else an actor's token on the scene */
     const target = await fromUuid(String(payload.target ?? "")).catch(() => null);
-    const tTok = target?.documentName === "Token" ? target : target ? list(scene.tokens).find((d) => d.actor?.uuid === target.uuid || d.actorId === target.id) ?? null : null;
+    const tTok = target?.documentName === "Token" ? (target.parent?.id === scene.id ? target : null) : target ? list(scene.tokens).find((d) => d.actor?.uuid === target.uuid || d.actorId === target.id) ?? null : null;
     const tActor = tTok?.actor ?? null;
     const ctoken = list(scene.tokens).find((d) => d.actorId === caster.id || d.actor?.uuid === caster.uuid) ?? null;
     const size = scene.grid?.size ?? 100;
@@ -466,7 +469,8 @@ export async function onAsk(payload, _claimed, meta) {
     const src = await fromUuid(BARRIER_EFFECT).catch(() => null);
     if (src) {
       const fx = src.toObject(); delete fx._id;
-      foundry.utils.setProperty(fx, "system.level.value", Math.max(1, +payload.rank || 1));
+      /* a focus spell's rank, from the caster: never a rank the ask names */
+      foundry.utils.setProperty(fx, "system.level.value", Math.max(1, Math.ceil(casterOf(caster).level / 2)));
       await tActor.createEmbeddedDocuments("Item", [fx]);
     }
   }
