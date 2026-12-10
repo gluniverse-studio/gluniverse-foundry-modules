@@ -558,16 +558,18 @@ body.glcc-on .glcc-took.glcc-took--down b { color: var(--glcc-info); }
 body.glcc-on .glcc-took.glcc-took--none b { color: var(--glcc-steel); }
 /* why: PF2e's weakness, resistance and immunity, a line of its own across the whole row */
 .glcc-rwhy { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 9px; min-width: 0; font-size: var(--gl-is-t-meta); line-height: 15px; color: var(--glcc-dim); }
-.glcc-why { display: inline-flex; flex: none; align-items: center; gap: 4px; white-space: nowrap; color: var(--glcc-dim); }
-.glcc-why .glcc-ico { font-size: var(--gl-is-t-meta); }
+/* a reason wraps inside the row rather than running off it ("Weak to Personal Antithesis (Spectre) +6"):
+   its words flow under themselves (a hanging indent past the icon), its number never leaves the last word */
+.glcc-why { display: block; flex: 0 1 auto; min-width: 0; max-width: 100%; padding-left: 18px; text-indent: -18px; white-space: normal; overflow-wrap: break-word; color: var(--glcc-dim); }
+.glcc-why .glcc-ico { margin-right: 4px; text-indent: 0; font-size: var(--gl-is-t-meta); }
 .glcc-why--up .glcc-ico { color: var(--glcc-ember); }
 .glcc-why--down .glcc-ico { color: var(--glcc-info); }
 .glcc-why--none .glcc-ico { color: var(--glcc-steel); }
 .glcc-why-t { color: color-mix(in oklab, var(--glcc-mat, var(--glcc-text)) 70%, var(--glcc-paper)); font-weight: 650; }
-.glcc-why-n { font-family: var(--glcc-num); font-weight: 700; color: var(--glcc-paper); }
+.glcc-why-n { font-family: var(--glcc-num); font-weight: 700; white-space: nowrap; color: var(--glcc-paper); }
 .glcc-hint { display: contents; }
 /* a hint is dashed and carries no number: PF2e decides how much on Apply */
-.glcc-why--hint { padding: 0 5px; border: 1px dashed var(--glcc-ink-6); color: var(--glcc-faint); }
+.glcc-why--hint { padding: 0 5px; text-indent: 0; border: 1px dashed var(--glcc-ink-6); color: var(--glcc-faint); }
 .glcc-hmark { margin-left: 2px; font-size: var(--gl-is-t-meta); line-height: 1; }
 .glcc-hmark--up { color: var(--glcc-ember); }
 .glcc-hmark--down, .glcc-hmark--none, .glcc-hmark--mixed { color: var(--glcc-info); }

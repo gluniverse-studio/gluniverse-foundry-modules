@@ -567,7 +567,8 @@ function reason(r, opts) {
   const key = r.ignored ? "ignored" : r.category;
   const type = r.type ? `<span class="glcc-why-t"${typeStyle(r.type, opts)}>${esc(r.type)}</span>` : "";
   const words = phrase(t, `GLCC.iwr.${PF2E_CATEGORIES.includes(key) || ["ignored", "shield", "other"].includes(key) ? key : "other"}`, { type });
-  const adj = r.adjustment !== 0 && !r.ignored ? `<b class="glcc-why-n">${signed(r.adjustment)}</b>` : "";
+  // a no-break space ties the number to the last word, so a reason that wraps never strands it
+  const adj = r.adjustment !== 0 && !r.ignored ? `&nbsp;<b class="glcc-why-n">${signed(r.adjustment)}</b>` : "";
   const pf2e = r.ignored ? `${PF2E_BREAKDOWN}.ignored` : r.redirect ? `${PF2E_BREAKDOWN}.redirect.${r.category}`
     : PF2E_CATEGORIES.includes(r.category) ? `${PF2E_BREAKDOWN}.${r.category}` : null;
   const title = pf2e ? t(pf2e, { type: r.type, redirect: r.redirect ?? "", adjustment: r.adjustment === 0 ? "−0" : signed(r.adjustment) }) : strip(words);

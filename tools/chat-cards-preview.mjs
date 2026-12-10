@@ -197,7 +197,8 @@ try {
     if (IWR && m.raw.flags?.pf2e?.context?.type === "damage-roll" && e.targets?.length) {
       const total = JSON.parse(m.raw.rolls[0]).total;
       const POST = [
-        (n) => ({ amount: n, taken: n + 5, applications: [{ category: "weakness", type: "Fire", adjustment: 5 }], visibility: "gm", canUndo: true }),
+        // Spectre on Augnagar (feem, 2026-12-10): two long reasons, which must wrap rather than run off the row
+        (n) => ({ amount: n, taken: Math.max(0, n - 6), applications: [{ category: "weakness", type: "Personal Antithesis (Spectre)", adjustment: 6 }, { category: "resistance", type: "physical (except cold iron)", adjustment: -12 }], visibility: "gm", canUndo: true }),
         (n) => ({ amount: n, taken: Math.max(0, n - 8), shield: true, applications: [{ category: "resistance", type: "fire 3", adjustment: -3 }], visibility: "all", canUndo: true }),
         (n) => ({ amount: n, taken: 0, applications: [{ category: "immunity", type: "fire", adjustment: -n }], visibility: "gm", canUndo: false })
       ];

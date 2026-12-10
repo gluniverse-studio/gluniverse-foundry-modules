@@ -13,7 +13,8 @@
  *   parts      a DamageRoll's `options.damage.damage`: base dice per type, extra dice, flat modifiers
  *
  * A Decisive Modifier (GLOSSARY.md) is a circumstance, status or untyped modifier on either side
- * (never PF2e's NPC lump, the untyped "Modifier" with slug `base`, which is the creature's whole number)
+ * (never PF2e's NPC lump, the untyped "Modifier" with slug `base`, which is the creature's whole number,
+ * nor pf2e-flatten's untyped "Flattened Level Proficiency", which is its level taken off every number)
  * that, taken away on its own, would have given the check a different Degree. Taken away means
  * re-stacked the way PF2e stacks (the highest bonus and the lowest penalty of each type; untyped
  * modifiers all add), because removing a status +2 can bring back a status +1 PF2e had set aside.
@@ -24,9 +25,17 @@
 
 import { baseDegree, degreeOf } from "../../core/pf2e-degree.mjs";
 import { DEGREE_ORDER, DEGREES } from "./constants.mjs";
+import { MODIFIER_LABEL as FLATTEN_LABEL, MODIFIER_SLUG as FLATTEN_SLUG } from "../pf2e-flatten/constants.js";
 
 /** Modifier types that can decide a roll. A creature's ability, proficiency and item are its standing numbers. */
 export const SITUATIONAL = Object.freeze(new Set(["circumstance", "status", "untyped"]));
+
+/**
+ * Untyped modifiers that are a creature's standing number, never a situation: PF2e's NPC lump
+ * (slug `base`) and pf2e-flatten's level offset (Proficiency without Level), which sits on every
+ * check and DC of a flattened creature and would otherwise read as the modifier that moved the Degree.
+ */
+export const standing = (m) => m.slug === "base" || m.slug === FLATTEN_SLUG || m.label === FLATTEN_LABEL;
 
 const RARITY = Object.freeze(new Set(["uncommon", "rare", "unique"]));
 
@@ -156,8 +165,8 @@ export function decisiveOf({ roller = [], dc = [], total, dcValue, face = null, 
   const out = [];
   const test = (side, list) => {
     for (const m of list) {
-      // PF2e's NPC lump ("Modifier +7", slug `base`) is the creature's whole number, untyped
-      if (!m.on || !SITUATIONAL.has(m.type) || m.slug === "base") continue;
+      // PF2e's NPC lump ("Modifier +7", slug `base`) and pf2e-flatten's level offset are standing numbers, untyped
+      if (!m.on || !SITUATIONAL.has(m.type) || standing(m)) continue;
       const delta = deltaWithout(list, m);
       if (!delta) continue;
       const t = side === "roller" ? total + delta : total;

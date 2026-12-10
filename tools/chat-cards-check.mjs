@@ -841,6 +841,11 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   eq(decisiveOf({ roller: r, total: 25, dcValue: 25, face: 8 }).map((d) => [d.label, d.from, d.to, d.up]), [["Heroism", "failure", "success", true]], "at the line, Heroism decided it (Bless alone would have left 24)");
   ok(decisiveOf({ roller: r, total: 17, dcValue: 25, face: 2 }).every((d) => d.type !== "ability" && d.type !== "proficiency" && d.type !== "item"), "ability, proficiency and item modifiers are never decisive");
   eq(decisiveOf({ roller: mods([["Modifier", 7, "untyped", { slug: "base" }]]), total: 15, dcValue: 21, face: 8 }), [], "PF2e's NPC lump is the creature's whole number, never decisive");
+  // Spectre's Spectral Dagger on Augnagar (feem, 2026-12-10): 20 against AC 22, pf2e-flatten's -14 on the AC read as "raised Critical Miss to Miss"
+  const flatAc = mods([["Modifier", 26, "untyped", { slug: "base" }], ["Flattened Level Proficiency", -14, "untyped", { slug: "flattened-level-proficiency" }]]);
+  eq(decisiveOf({ dc: flatAc, total: 20, dcValue: 22, face: 11 }), [], "pf2e-flatten's level offset is a standing number, never decisive");
+  eq(decisiveOf({ roller: mods([["Flattened Level Proficiency", -9, "untyped"]]), total: 24, dcValue: 25, face: 10 }), [], "and not on the roller's side either, matched by its label where the slug is missing");
+  eq(decisiveOf({ dc: [...flatAc, ...mods([["Off-guard", -2, "circumstance"]])], total: 20, dcValue: 20, face: 11 }).map((d) => [d.label, d.from, d.to]), [["Off-guard", "failure", "success"]], "a situational modifier beside it is still tested, with the offset still counted");
   const offGuard = mods([["Off-guard", -2, "circumstance"]]);
   eq(decisiveOf({ dc: offGuard, total: 16, dcValue: 16, face: 5 }).map((d) => [d.side, d.from, d.to, d.up]), [["dc", "failure", "success", true]], "the target's off-guard on its AC decided a hit at the line, and helped the roller");
   eq(decisiveOf({ roller: mods([["Frightened 1", -1, "status"]]), total: 15, dcValue: 16, face: 10 }).map((d) => [d.from, d.to, d.up]), [["success", "failure", false]], "a penalty that cost the Degree hurt the roller");

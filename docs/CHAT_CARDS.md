@@ -67,8 +67,9 @@ player).
   boxed (the hurting one in steel there, so it says red once). Taking one away is re-stacked as PF2e
   stacks (the highest bonus and lowest penalty of each type, untyped all add), so a Heroism +2 over a
   Bless +1 counts only for the one point between them. The words are the bands before the natural's
-  step, which says its own line. Ability, proficiency and item modifiers and PF2e's NPC lump (slug
-  `base`) are never decisive.
+  step, which says its own line. Ability, proficiency and item modifiers, PF2e's NPC lump (slug
+  `base`) and pf2e-flatten's Flattened Level Proficiency (the level taken off every number under
+  Proficiency without Level) are never decisive.
 
 The working's roller side follows the breakdown's visibility (the truth, or PF2e's `showBreakdown`).
 The DC's own modifiers and every Decisive line follow the margin's ("beat AC 16 by 18"): naming one
