@@ -35,7 +35,7 @@ export const SITUATIONAL = Object.freeze(new Set(["circumstance", "status", "unt
  * (slug `base`) and pf2e-flatten's level offset (Proficiency without Level), which sits on every
  * check and DC of a flattened creature and would otherwise read as the modifier that moved the Degree.
  */
-export const standing = (m) => m.slug === "base" || m.slug === FLATTEN_SLUG || m.label === FLATTEN_LABEL;
+const standing = (m) => m.slug === "base" || m.slug === FLATTEN_SLUG || m.label === FLATTEN_LABEL;
 
 const RARITY = Object.freeze(new Set(["uncommon", "rare", "unique"]));
 
