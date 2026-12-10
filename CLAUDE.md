@@ -2136,7 +2136,8 @@ the action's traits alone), the modifiers from `flags.pf2e.modifiers`, a damage 
 its `options.damage`, and the opposed DC's modifiers from `cc.dc`, which core records from PF2e's
 `Check.roll` at creation (docs/adr/0026-chat-cards-dc-modifiers-at-creation.md; PF2e stores only
 the DC's number) and carries across a PF2e reroll. A Decisive Modifier (circumstance, status or
-untyped; never ability, proficiency, item or the NPC lump `base`) is tested re-stacked as PF2e
+untyped; never ability, proficiency, item, the NPC lump `base` or
+pf2e-flatten's Flattened Level Proficiency) is tested re-stacked as PF2e
 stacks, and it and the DC's modifiers are in the model only where the margin is shown: naming one
 tells how close the roll came. A modifier's `type` is not a damage type (a part's is `dtype`).
 

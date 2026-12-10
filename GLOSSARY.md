@@ -123,7 +123,8 @@ _Avoid_: result, outcome, DoS
 A situational modifier (circumstance, status or untyped, such as the multiple attack penalty or
 off-guard) on either side of a check (the roller's, or the DC's it was rolled against) that,
 taken away on its own, would have given the check a different Degree. Ability, proficiency and
-item modifiers are never decisive: they are the creature's standing numbers. Shown only to a
+item modifiers are never decisive: they are the creature's standing numbers, and so is
+pf2e-flatten's untyped Flattened Level Proficiency. Shown only to a
 viewer who may see the check's margin, since naming one tells how close the roll was.
 _Avoid_: significant modifier, modifier that mattered, essential modifier
 
