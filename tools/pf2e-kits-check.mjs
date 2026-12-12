@@ -1361,6 +1361,8 @@ await section("the thaumaturge: native and module exploits, the reading, the imp
   const up = k8({ up: "mortal" }), anti = k8({ up: "anti", held: "both" }), none = k8({ held: "none" });
   ok(up.id === "thaum" && up.up?.mode === "mortal-weakness" && up.up.value === 10 && up.up.type === "fire" && up.up.at?.uuid === "Scene.s.Token.gh", `Mortal Weakness is the module's self effect: its mark from the TokenMark, the value from EVValue, the type from its AdjustStrike (got ${JSON.stringify(up.up)})`);
   ok(anti.up?.mode === "personal-antithesis" && anti.up.value === 6 && !anti.up.type, "Personal Antithesis carries 2 + half the level and no type");
+  const hidden = KR.kitOf(KIT_THAUM(() => null, { up: "mortal" }).actor, { evHideValues: true });
+  ok(hidden.up.type === "fire" && !("value" in hidden.up), "the external module's mystified weakness stays hidden in the gauge and tooltip");
   ok(!("name" in (up.up.at ?? {})) && !("img" in (up.up.at ?? {})), "the reader carries the mark's uuid only: its face and name are the host's (markOf, the target plate's rule)");
   ok(KR.KIT_IDS.indexOf("thaum") >= 0 && KR.KIT_IDS.indexOf("thaum") < KR.KIT_IDS.indexOf("chamber"), "the thaumaturge's kit is keyed on the mechanic and comes before the chamber");
   ok(KR.kitOf(char({ actions: [act("ev2", "mark-quarry")] }))?.id !== "thaum" && KR.kitOf({ ...char(), itemTypes: { ...char().itemTypes, feat: [{ id: "f", slug: "exploit-vulnerability", type: "feat", system: {} }] } }) === null, "the kit is keyed on the action, never the class feature alone");
@@ -1472,6 +1474,16 @@ await section("the thaumaturge: native and module exploits, the reading, the imp
           ok(html.includes("&lt;unsafe&gt;") && !html.includes("<unsafe>") && html.includes("fire") && html.includes("Personal Antithesis"), "choice escapes names and offers both available modes");
           ok(result === "critical" ? ["cold", "poison", "physical"].every(w => html.includes(w)) : !/cold|poison|physical/.test(JSON.stringify(reading)), "only a critical success discloses all IWR");
         }
+      }
+      for (const result of ["critical", "failure", "crit"]) {
+        const { th, host, btn } = native({ result, up: "anti" });
+        th.blind = true;
+        let opened = false, notice;
+        host.chooseExploit = async () => { opened = true; };
+        globalThis.ui.notifications.info = (text) => { notice = text; };
+        await A.kitPress(host, "exploit", btn, {});
+        const k = KR.kitOf(th.actor);
+        ok(!opened && !k.up && !k.botched && notice === "GLRAIL.kit.thaum.blind" && host.spent.join() === "1" && th.ev.system.frequency.value === 0, `blind ${result} spends the check and ends the old mark without disclosing the outcome`);
       }
       { const { th, host, btn } = native({ up: "anti" });
         th.creatures.ghoul.actor.attributes.weaknesses = [];

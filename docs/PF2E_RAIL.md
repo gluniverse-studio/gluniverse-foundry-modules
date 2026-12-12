@@ -1036,7 +1036,10 @@ asks a GM to update the target. Both paths spend a rolled check once, with
 **Built-in roll.** The actor's Esoteric Lore statistic rolls against the
 standard DC for the target's level, respecting proficiency without level.
 Cancelling the check preserves the mark and costs nothing. Once rolled, the
-previous mark ends even if the player closes the chooser. Failure gives
+previous mark ends even if the player closes the chooser. If the roll is
+hidden from the player, the GM resolves the outcome manually. The rail
+also respects the external module's setting to hide weakness values.
+For visible checks, failure gives
 Personal Antithesis automatically. Critical failure grants Off-Guard until
 the next turn. On success the local chooser (`kits/ev-choice.mjs`) offers
 Personal Antithesis and the greatest weakness if one exists. Only critical

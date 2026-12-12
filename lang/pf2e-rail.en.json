@@ -742,6 +742,7 @@
   "GLRAIL.kit.thaum.offGuard": "Off-guard (Exploit Vulnerability)",
   "GLRAIL.kit.thaum.yourStrikes": "Weakness to your Strikes",
   "GLRAIL.kit.thaum.failed": "Couldn’t resolve Exploit Vulnerability. Check the target and your active effects.",
+  "GLRAIL.kit.thaum.blind": "The result is hidden. Ask the GM to resolve Exploit Vulnerability.",
   "GLRAIL.kit.thaum.deny.lore": "Add Esoteric Lore to your skills before exploiting a vulnerability.",
   "GLRAIL.kit.thaum.deny.target": "Target the one creature you exploit.",
   "GLRAIL.kit.thaum.deny.token": "Your token must be on this scene to exploit a vulnerability.",

@@ -4101,7 +4101,10 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
   border: 1px solid var(--gph-line-2); padding: 0; border-radius: var(--gl-is-radius);
   box-shadow: 0 10px 32px var(--gl-is-shade); overflow: auto; max-height: 88vh;
 }
-.gph-ev:modal { margin: auto; width: min(394px, 94vw); }
+.gph-ev-native:modal {
+  margin: auto; width: min(394px, 94vw / var(--gl-ui-scale, 1));
+  max-height: calc(88vh / var(--gl-ui-scale, 1));
+}
 .gph-ev:modal::backdrop { background: var(--gph-scrim-lo); }
 .gph-ev > header, .gph-ev.application .window-header {
   background: var(--gph-ink-2); color: var(--gph-paper); display: flex; gap: 8px; padding: 0 12px;

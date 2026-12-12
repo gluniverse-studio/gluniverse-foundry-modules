@@ -484,7 +484,8 @@ function thaum(actor, ctx = {}) {
     const tm = list(fx.system?.rules).find((r) => r?.key === "TokenMark" && (r.slug === EV_MARK || !r.slug));
     const adj = list(fx.system?.rules).find((r) => r?.key === "AdjustStrike" && /^mortal-weakness-/.test(String(r.slug ?? "")));
     const native = flag(fx, EV_FLAG);
-    const value = num(native ? native.value : mods.EVValue);
+    const hidden = !native && ctx.evHideValues && mode === "mortal-weakness";
+    const value = hidden ? null : num(native ? native.value : mods.EVValue);
     const type = native ? native.type : adj?.value;
     m.up = { mode, effect: fx.id, ...(tm?.uuid ? { at: { uuid: tm.uuid } } : {}), ...(value != null ? { value } : {}), ...(type ? { type: String(type) } : {}) };
   }

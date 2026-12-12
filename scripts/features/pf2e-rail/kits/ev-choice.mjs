@@ -23,7 +23,7 @@ export function choiceHTML({ name, degree, personal, mortal, weaknesses, resista
  * and focus restoration, and Escape must not also release the token. */
 export function chooseExploit(reading, t) {
   const dialog = document.createElement("dialog");
-  dialog.className = "gph-ev";
+  dialog.className = "gph-ev gph-ev-native";
   dialog.setAttribute("aria-label", t("GLRAIL.kit.thaum.evName"));
   dialog.innerHTML = choiceHTML(reading, t);
   const key = (e) => {

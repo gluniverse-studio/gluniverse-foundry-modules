@@ -778,8 +778,11 @@ async function clearExploit(actor, k) {
 async function nativeExploit(host, { actor, k, item, own, tk, name, p, event, ctx, button }) {
   try {
     const target = tk.actor;
+    // PF2e returns the degree even to the player who made a blind GM roll.
+    let visible = false;
     const roll = await esotericCheck(actor).roll({
       event, item, token: own.document, target, title: item.name, action: EV_MARK,
+      callback: (_roll, _outcome, message) => { visible = !!message?.isContentVisible; },
       traits: item.system.traits.value, extraRollOptions: ["action:exploit-vulnerability"],
       dc: { slug: EV_MARK, value: exploitDC(target.level, game.pf2e.settings?.variants?.pwol?.enabled) },
     });
@@ -789,6 +792,10 @@ async function nativeExploit(host, { actor, k, item, own, tk, name, p, event, ct
     // Cancelling PF2e's roll leaves the previous mark intact. Once rolled,
     // even declining the choice ends that mark and spends the action.
     await clearExploit(actor, k);
+    if (!visible) {
+      ui.notifications?.info(t("GLRAIL.kit.thaum.blind"));
+      return refuseExploit(host, p);
+    }
     const degree = roll.degreeOfSuccess;
     if (![0, 1, 2, 3].includes(degree)) throw Error("Missing Exploit Vulnerability degree");
     let weak = null;

@@ -50,7 +50,7 @@ import { spendCause } from "./kits/panache.mjs";
 import { KitBurst } from "./kits/burst.mjs";
 import { QuarryScent } from "./kits/scent.mjs";
 import { withEyes } from "./kits/mark.mjs";
-import { exploited, inReach } from "./kits/exploit.mjs";
+import { EV_MODULE, exploited, inReach } from "./kits/exploit.mjs";
 import { faceLocator } from "../../core/face-frame.mjs";
 import { KitScope } from "./kits/scope.mjs";
 import { momentsOf, playMoments } from "./moments.mjs";
@@ -576,8 +576,10 @@ export class RailHost {
     const veiled = !truth && !!(cb?.hidden || cb?.token?.hidden);
     const current = cb ? (veiled ? t("GLRAIL.turnbar.someone") : nameFor(cb.token, cb.actor) || t("GLRAIL.skill.target")) : "";
     this.combatNow = combat ?? null;
+    const evModule = !!game.pf2eThaumVuln?.exploitVuln;
+    const evHideValues = evModule && game.settings.settings?.has(`${EV_MODULE}.mystifyNumbers`) && game.settings.get(EV_MODULE, "mystifyNumbers");
     return readPlayer({
-      ...this.common(), actor, token, readonly: !actor.isOwner, mode: combat ? "encounter" : "exploration", inCombat: actorInCombat(actor), evModule: !!game.pf2eThaumVuln?.exploitVuln,
+      ...this.common(), actor, token, readonly: !actor.isOwner, mode: combat ? "encounter" : "exploration", inCombat: actorInCombat(actor), evModule, evHideValues,
       turn: combat ? { mine, next, current, round: combat.round } : null, econ: turn.economy(base), map: mine ? turn.map : 0,
       formulas: data.formulas, blasts: data.blasts, spells: data.spells, rank: v.rank, tab: v.tab,
       target, know, truth, ...this.seatsWithPresence(actor, combat), pins: this.pinsOf(actor),

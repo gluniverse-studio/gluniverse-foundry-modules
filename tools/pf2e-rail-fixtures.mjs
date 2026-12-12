@@ -1113,7 +1113,10 @@ export function KIT_THAUM(art = () => null, { lag = 0, result = "success", held 
     skills: { "esoteric-lore": { check: { async roll(options) {
       state.lastRoll = options;
       await wait();
-      return state.result === "cancel" ? null : { degreeOfSuccess: { crit: 0, failure: 1, success: 2, critical: 3 }[state.result] };
+      if (state.result === "cancel") return null;
+      const roll = { degreeOfSuccess: { crit: 0, failure: 1, success: 2, critical: 3 }[state.result] };
+      await options.callback?.(roll, state.result, { isContentVisible: !state.blind });
+      return roll;
     } } } },
     flags: { pf2e: { thaumaturge: { weaponImplement: "sd" } }, "pf2e-thaum-vuln": {} },
     itemTypes: { action: [ev, refl, ...(intens ? [intens] : [])], feat: feats, effect: effects, ammo: [], treasure: [], equipment: [mirror], weapon: [dagger] },

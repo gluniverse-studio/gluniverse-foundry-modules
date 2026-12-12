@@ -553,7 +553,8 @@ body.gl-motion-cinematic { --gl-motion-scale: 1.4; }
 .gluni-context-menu,
 .gluni-break-gauge-editor { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-initiative, 1)); }
 #gph-host,
-.gph-trw-win { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-pf2e-rail, 1)); }
+.gph-trw-win,
+.gph-ev-native { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-pf2e-rail, 1)); }
 #stream-pacer-hud,
 #sp-band > .sp-lanes { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-stream-pacer, 1)); }
 #gltimer-hud { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-timer, 1)); }
@@ -572,6 +573,7 @@ body.gl-motion-cinematic { --gl-motion-scale: 1.4; }
 #sp-band > .sp-lanes,
 #gph-host,
 .gph-trw-win,
+.gph-ev-native,
 .glstage-comms,
 .glth-window,
 .glhex-tooltip,
