@@ -628,7 +628,7 @@ is keyed on the mechanic, never on a character: the first test in
 | ikons | the `divine-spark` toggle's suboptions, Shift Immanence's frequency | nothing | a spark move (uses Shift Immanence), each ikon's transcendence |
 | quarry | the slayer's actions and the playtest toggles | the quarry effect (`ph.quarry` flag + PF2e's TokenMark `quarry`) | mark/unmark, the trophy case, the arsenal choice |
 | monk | the stance effect, focus as qi, `stunning-blows` | nothing | the stance, Flurry (two Strikes at the next MAP steps) |
-| thaum | the `exploit-vulnerability` action and its frequency, the implements (`implement:<key>:equipped`, `weaponImplement`), the `implements-empowerment` toggle | Mirror's Reflection (a second token, `ph.reflection`), the mirror's Intensify (`ph.intensify`); Exploit Vulnerability itself is the pf2e-thaum-vuln module's | Exploit (the module), draw an implement, Mirror's Reflection / Shatter, Empowerment, Intensify |
+| thaum | the `exploit-vulnerability` action and its frequency, the implements (`implement:<key>:equipped`, `weaponImplement`), the `implements-empowerment` toggle | Mirror's Reflection (a second token, `ph.reflection`), Intensify (`ph.intensify`), Exploit Vulnerability (`ph.exploit` or pf2e-thaum-vuln) | Exploit, draw an implement, Mirror's Reflection / Shatter, Empowerment, Intensify |
 
 **The chamber reads rounds, never `remaining`.** PF2e's
 `strike.ammunition.remaining` is the room left in the chamber (capacity less
@@ -1019,33 +1019,53 @@ gauge plays two things: Exploit Vulnerability and the implement in hand.
 The mark's face and name come through `host.markOf`, so a hidden name reads
 Target; the reader carries only the mark's uuid.
 
-**Exploit Vulnerability is the pf2e-thaum-vuln module's.** PF2e models none of
-it: the module rolls the check (`exploit-vulnerability` DC slug), writes the
-self effect (`EVMode`, `EVValue`, the AdjustStrike's damage type) and, on a
-success, asks in its own window (`ev-dialog`). The press runs `evGuard` first,
-in `DENY_WHY`'s order, and asks the module nothing when one fails: the module
-present, exactly one target that is not Spectre, Spectre's own token, an
-implement held (when the module's `enforceHeldImplement` is on), a truth GM
-online (`authorityGM()`; the module's GM half writes the target's effect, and
-without one it would write half its flags), and the once a round left. Then it
-controls Spectre's own token (the module reads `canvas.tokens.controlled`),
-presents the target, and awaits `exploitVuln()`. A check that was rolled (a new
-message with the module's DC slug, found by id: its timestamp is the server's
-clock, which a player's may run ahead of) spends
-the frequency as PF2e's `createUseActionMessage` does (`system.frequency.value
-- 1`, held out of combat by `useHeld`); a dialog cancelled spends nothing (the
-module has already ended an exploit that stood). Without the module the
-press is PF2e's plain action.
+**Exploit Vulnerability** has one engine per press. The HUD uses
+`game.pf2eThaumVuln.exploitVuln()` when available so existing tables keep
+the module's feats, settings, rerolls and macros. Without that API the
+Thaumaturge gauge runs the built-in action. **Use** in the Actions tab
+follows the gauge. **Post**, sheet actions and macros keep their usual behavior. End active exploits before switching modules so the old
+module can remove its target effects.
 
-The answer is read off the diff, never the call's return: a failure writes
-Personal Antithesis at once, a success waits on the module's window (the slot
-says Choose…; a window gone, closed or never seen, lets the target go once
-`CHOOSE_SETTLE` passes with no answer: the module's buttons await nothing, so
-its effect lands after its window closes, several round trips later on a remote
-client), a critical failure is the module's
-Off-Guard (`botch`). `exploitAnswer` commits the stand on `exploit`, drops the
-`lapse` of the EV the module ended first, and refuses on `botch`. **The
-reading** (`READ`, one `--gl-d-slow`): the window unfolds into a card the
+`evGuard` checks one visible creature, the owner's token, an implement in
+hand, the remaining frequency and, for a built-in roll, Esoteric Lore.
+The module can waive the implement requirement. Only the module needs a GM
+online and the owner's token controlled, since it reads the selection and
+asks a GM to update the target. Both paths spend a rolled check once, with
+`useHeld` preserving round frequency outside combat.
+
+**Built-in roll.** The actor's Esoteric Lore statistic rolls against the
+standard DC for the target's level, respecting proficiency without level.
+Cancelling the check preserves the mark and costs nothing. Once rolled, the
+previous mark ends even if the player closes the chooser. If the roll is
+hidden from the player, the GM resolves the outcome manually. The rail
+also respects the external module's setting to hide weakness values.
+For visible checks, failure gives
+Personal Antithesis automatically. Critical failure grants Off-Guard until
+the next turn. On success the local chooser (`kits/ev-choice.mjs`) offers
+Personal Antithesis and the greatest weakness if one exists. Only critical
+success shows all immunities, weaknesses and resistances and offers every
+tied greatest weakness.
+
+**Damage.** `kits/ev-rules.mjs` builds one self effect with the reading in
+`ph.exploit` and the token UUID in PF2e's TokenMark. AdjustStrike makes
+Strikes against the mark magical. At Apply, PF2e's EphemeralEffect prepares
+a custom Weakness on the recipient's contextual clone, gated by origin
+and recipient signatures and the Strike's base damage type. PF2e resolves
+weaknesses and resistances. Removing the effect ends the benefit without
+any target cleanup. Matching creatures for Mortal Weakness and Sympathetic
+Vulnerabilities are captured from visible tokens at the time of the
+exploit, using the same base actor or compendium source for same-kind
+matches. New arrivals and other feat automation need table adjudication.
+
+**External module.** Its own `ev-dialog` retains the handlers, visibility
+policy and feat choices. The mounted rail styles its window and buttons.
+A new message with the module's DC slug confirms a roll by message id,
+independent of clock skew. The rail waits for its self effect or Off-Guard,
+allowing `CHOOSE_SETTLE` after the window closes for remote writes.
+`exploitAnswer` suppresses the previous mark's lapse during replacement and
+plays the reading for the new effect.
+
+**The reading** (`READ`, one `--gl-d-slow`): the window unfolds into a card the
 gauge's width, the face on one side of the 115° cut and its reflection on the
 other, dark and offset; the reflection comes into register, the seam flashes and
 the brackets lock (`pin`), the foot stamps the mode, the damage type and the
@@ -1083,8 +1103,9 @@ then it ends). A press shatters the reflection. A Shift-press shatters
 Spectre's own space: the GM's end carries `swap`, and his token takes the
 reflection's place. If the reflection moved (where it went is `changes` or
 `_source`, never the hook's animated `doc.x`), the original takes its place
-first too. Intensify: the weapon's through the module, the mirror's as the kit's
-own one-round effect (`ph.intensify`).
+first too. Weapon Intensify uses the module when available, otherwise a
++2 status bonus to attack rolls against the mark. Mirror Intensify tracks
+concealment with the kit's own one-round effect (`ph.intensify`).
 
 To see it: `?kit=thaum` (a stand-in Spectre, `KIT_THAUM`, with a stand-in
 module api): V exploits, 1–4 press the mirror, dagger, Empowerment and Intensify
@@ -1092,7 +1113,7 @@ cells, Y cycles the targets, L starts a new round, C cycles the check's result;
 `&result=success|critical|failure|crit|cancel`, `&choice=mortal|anti`
 (`&choosein=` ms), `&held=none|mirror|weapon|both`, `&up=mortal|anti`,
 `&reflected=1`, `&level=9`, `&intense=mirror|weapon`, `&spent=1`, `&gm=0`,
-`&module=0`, `&stage=present|choose|deny|refused|botch` (`&why=`) and
+`&module=0` for the built-in chooser, `&stage=present|choose|deny|refused|botch` (`&why=`) and
 `&evseek=0..1` (with `&up=`) for a still of the reading.
 
 **Sounds and beats.** `kits/moments.mjs` `kitMoments(was, now)` decides the

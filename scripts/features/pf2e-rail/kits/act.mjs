@@ -30,7 +30,9 @@ import { SUITE_ID, warn } from "../../../core/const.mjs";
 import { diceSettled } from "../../../core/dice-wait.mjs";
 import { FORMS_FLAG, FORM_FLAG, QUARRY_FLAG, QUARRY_SLUG, chamberOf, deedSpends, formCopies, formOfSource, formPatch, formsOf, flurryStrike, kitOf, sparkOf } from "./read.mjs";
 import { KIT_LEVELS, KIT_SOUNDS, heroCues, kitCues, readCues } from "./moments.mjs";
-import { CHOOSE_POLL, CHOOSE_SETTLE, CHOOSE_WAIT, DENY as EV_DENY, EV_MODULE, EXPLOIT, INTENSIFY_FLAG, PRESENT as EV_PRESENT, READ, REFLECTION_FLAG, REFLECT_RANGE, WISP, heldOf, inReach, shatterFormula } from "./exploit.mjs";
+import { CHOOSE_POLL, CHOOSE_SETTLE, CHOOSE_WAIT, DENY as EV_DENY, EV_FLAG, EV_MARK, EV_MODULE, EV_SOURCES, EXPLOIT, INTENSIFY_FLAG, PRESENT as EV_PRESENT, READ, REFLECTION_FLAG, REFLECT_RANGE, WISP, heldOf, inReach, shatterFormula } from "./exploit.mjs";
+import { esotericCheck, exploitDC, exploitEffect, readingFor } from "./ev-rules.mjs";
+import { chooseExploit } from "./ev-choice.mjs";
 import { authorityGM, isAuthority } from "../../../core/gm-authority.mjs";
 import { emitSocket, onSocket } from "../../../core/socket.mjs";
 import { escapeHTML as esc } from "../../../core/util.mjs";
@@ -651,22 +653,11 @@ export function refuseMark(host, p) {
 }
 
 /* ── the thaumaturge (kits/exploit.mjs) ──────────────────────
-   Exploit Vulnerability is the pf2e-thaum-vuln module's: its one road,
-   `game.pf2eThaumVuln.exploitVuln()`, reads the controlled token and the
-   user's targets, rolls PF2e's check against its own DC and writes the
-   effects (on a success only after its own choice window). The kit guards
-   its sharp edges BEFORE asking it, in this order (DENY_WHY): the module
-   is there, exactly one creature is targeted, Spectre has a token here
-   (which the kit controls: the module reads the controlled token), an
-   implement is in hand (the module refuses without one; the kit lights
-   the draw instead), a GM is online (the module writes the target's
-   effect through the GM; without one it leaves its flags set and no
-   effect), and the action's once a round is not spent. It spends that
-   frequency as PF2e's createUseActionMessage does (the module never
-   does), once the check was rolled: a check dialog cancelled spends
-   nothing (the module has already ended an exploit that stood).
+   Without pf2e-thaum-vuln, roll the owner's Esoteric Lore directly and
+   create one self effect. The module, when available, owns the entire
+   roll and its target writes. Only that road needs a GM or token control.
 
-   The press PRESENTS the target in the slot; the module's answer (its
+   The press PRESENTS the target in the slot; the answer (its
    self effect, read off the diff by the host, `exploitAnswer`) commits it
    with the hero beat, on this rail only. Where a stand is a host's:
    `exploiting` (the stand, or null), `presentExploit({ stage, card, why })`,
@@ -676,17 +667,19 @@ export const THAUM_SOCKET = "pf2e-rail.thaum";
 const evMs = (host, T) => D.token(host.root, T.length, T.fallback);
 const ownToken = (actor) => list(actor?.getActiveTokens?.(true, false) ?? actor?.getActiveTokens?.()).find((tk) => !tk.document?.getFlag?.(SUITE_ID, REFLECTION_FLAG)) ?? null;
 
-/** Why the kit refuses an exploit before the module is asked, or null. */
+/** Why the kit refuses an exploit before the roll, or null. */
 export function evGuard(actor, k) {
-  if (!globalThis.game?.pf2eThaumVuln?.exploitVuln) return "module";
-  const targets = [...(game.user?.targets ?? [])].filter((tk) => tk.actor && tk.actor !== actor);
+  const external = !!game.pf2eThaumVuln?.exploitVuln;
+  const targets = [...(game.user?.targets ?? [])].filter((tk) => tk.actor && tk.actor !== actor && tk.isVisible !== false && tk.actor.isOfType?.("creature") !== false);
   if (targets.length !== 1 || (game.user?.targets?.size ?? targets.length) !== 1) return "target";
+  if (!external && exploitDC(targets[0].actor.level) == null) return "target";
   if (!ownToken(actor)) return "token";
   let enforce = true;
-  try { enforce = game.settings.get(EV_MODULE, "enforceHeldImplement") !== false; } catch { /* the module's default */ }
+  if (external) try { enforce = game.settings.get(EV_MODULE, "enforceHeldImplement") !== false; } catch { /* the module's default */ }
   if (enforce && !(k?.implements ?? []).some((x) => x.held)) return "held";
-  if (!authorityGM()) return "gm";
+  if (external && !authorityGM()) return "gm";
   if (k?.ev?.freq && k.ev.freq.left <= 0) return "spent";
+  if (!external && !esotericCheck(actor)) return "lore";
   return null;
 }
 
@@ -721,7 +714,7 @@ export function denyExploit(host, why) {
   return true;
 }
 
-/** The module wrote the self effect this slot's `p` presented: the hero
+/** The actor received the self effect this slot's `p` presented: the hero
  *  beat reads it (kits/exploit.mjs READ) and folds into the slot, whose own
  *  commit stamps the tag; then the slot is the model's. `reading` is the
  *  mode, value and type, from the kit as PF2e now holds it. */
@@ -744,7 +737,7 @@ export function commitExploit(host, p, reading) {
   setTimeout(() => host.endExploit(p), at0 + ms * EXPLOIT.land);
 }
 
-/** The module wrote nothing for `p` (a dialog cancelled, its window closed
+/** Nothing landed for `p` (a dialog cancelled, its window closed
  *  with no choice, no answer in time), or a critical failure (`botch`):
  *  the presented target goes, the slot is the model's. */
 export function refuseExploit(host, p, stage = "refused") {
@@ -755,14 +748,15 @@ export function refuseExploit(host, p, stage = "refused") {
   setTimeout(() => host.endExploit(p), evMs(host, stage === "botch" ? EV_DENY : EV_PRESENT));
 }
 
-/** The host's diff while a stand is up: the module's answer commits it
+/** The host's diff while a stand is up: the effect commits it
  *  (`exploit`), a critical failure lets it go (`botch`), and the lapse of
- *  the exploit the module deleted first is not played. Returns the beats
+ *  the previous exploit is not played. Returns the beats
  *  left for the rail to play. Never commits a stand it did not present. */
 export function exploitAnswer(host, beats, kit) {
   const p = host.exploiting;
   if (!p || !beats?.length) return beats;
   let out = beats.filter((b) => b !== "lapse");
+  if (p.stage === "read" || p.stage === "botch") return out.filter((b) => b !== "exploit" && b !== "botch");
   if (["present", "choose"].includes(p.stage) && out.includes("exploit")) {
     out = out.filter((b) => b !== "exploit");
     const up = kit?.up ?? {};
@@ -774,34 +768,86 @@ export function exploitAnswer(host, beats, kit) {
   return out;
 }
 
+async function clearExploit(actor, k) {
+  for (const fx of list(actor.itemTypes.effect)) {
+    const previous = k?.up && k.up.effect === fx.id && fx.sourceId === EV_SOURCES[k.up.mode];
+    if (previous || fx.getFlag?.(SUITE_ID, EV_FLAG) || fx.getFlag?.(SUITE_ID, INTENSIFY_FLAG)) await fx.delete();
+  }
+}
+
+async function nativeExploit(host, { actor, k, item, own, tk, name, p, event, ctx, button }) {
+  try {
+    const target = tk.actor;
+    // PF2e returns the degree even to the player who made a blind GM roll.
+    let visible = false;
+    const roll = await esotericCheck(actor).roll({
+      event, item, token: own.document, target, title: item.name, action: EV_MARK,
+      callback: (_roll, _outcome, message) => { visible = !!message?.isContentVisible; },
+      traits: item.system.traits.value, extraRollOptions: ["action:exploit-vulnerability"],
+      dc: { slug: EV_MARK, value: exploitDC(target.level, game.pf2e.settings?.variants?.pwol?.enabled) },
+    });
+    if (!roll) { refuseExploit(host, p); return host.deny(button); }
+    host.spend(k.ev.cost ?? 1, false, ctx);
+    await spendFrequency(actor.items.get(item.id) ?? item);
+    // Cancelling PF2e's roll leaves the previous mark intact. Once rolled,
+    // even declining the choice ends that mark and spends the action.
+    await clearExploit(actor, k);
+    if (!visible) {
+      ui.notifications?.info(t("GLRAIL.kit.thaum.blind"));
+      return refuseExploit(host, p);
+    }
+    const degree = roll.degreeOfSuccess;
+    if (![0, 1, 2, 3].includes(degree)) throw Error("Missing Exploit Vulnerability degree");
+    let weak = null;
+    if (degree >= 2) {
+      if (p && host.exploiting === p) { p.stage = "choose"; host.render?.(); }
+      const choice = await (host.chooseExploit ?? chooseExploit)({ name, ...readingFor(actor, target, degree) }, t);
+      if (!choice) return refuseExploit(host, p);
+      weak = choice.weak;
+    }
+    if (degree && (tk.destroyed || tk.document.object === null || tk.actor !== target || !target.signature)) throw Error("Target unavailable");
+    const peers = (globalThis.canvas?.tokens?.placeables ?? []).filter((x) => x.isVisible && x.actor?.isOfType("creature")).map((x) => x.actor);
+    const data = exploitEffect({ actor, token: tk, item, degree, weak, peers, damageTypes: Object.keys(CONFIG.PF2E.damageTypes), t });
+    const [effect] = await actor.createEmbeddedDocuments("Item", [data]);
+    if (!effect) throw Error("Exploit effect was not created");
+    // Read the effect into the rail before playing its beat. A repeated
+    // botch can coalesce without a diff, so finish any outstanding stand.
+    if (p && host.exploiting === p) await host.refresh?.();
+    if (!degree) refuseExploit(host, p, "botch");
+    else commitExploit(host, p, data.flags[SUITE_ID][EV_FLAG]);
+  } catch (e) {
+    warn("PF2e HUD | exploit vulnerability", e);
+    ui.notifications?.warn?.(t("GLRAIL.kit.thaum.failed"));
+    refuseExploit(host, p);
+  } finally { host.kitBusy = false; }
+  return null;
+}
+
 async function exploit(host, actor, k, event, ctx, button) {
   /* one exploit at a time */
   if (host.kitBusy || host.exploiting) return null;
   const item = actor.items.get(k?.ev?.id);
-  if (!item) return host.deny(button);
-  /* without the module the kit is PF2e's plain action and its once a round */
-  if (!globalThis.game?.pf2eThaumVuln?.exploitVuln) {
-    if (k.ev.freq && k.ev.freq.left <= 0) { if (!denyExploit(host, "spent")) ui.notifications?.info(t("GLRAIL.kit.thaum.deny.spent")); return host.deny(button); }
-    await useItem(item, event);
-    return host.spend(k.ev.cost ?? 1, false, ctx);
-  }
+  if (!item || actor.isOwner === false) return host.deny(button);
   const why = evGuard(actor, k);
   if (why) { if (!denyExploit(host, why)) ui.notifications?.info(t(`GLRAIL.kit.thaum.deny.${why}`)); return host.deny(button); }
-  /* the module reads the controlled token: Spectre's own, alone */
+  /* Only the external API reads the controlled token. */
   const own = ownToken(actor);
-  try { own?.control?.({ releaseOthers: true }); } catch { /* a token not on this canvas */ }
+  const external = !!game.pf2eThaumVuln?.exploitVuln;
+  if (external) try { own?.control?.({ releaseOthers: true }); } catch { /* a token not on this canvas */ }
   const tk = [...game.user.targets][0];
   const name = host.nameOf(tk) || t("GLRAIL.skill.target");
   const img = tk.document?.texture?.src ?? tk.actor?.img ?? null;
   const p = host.presentExploit?.({ stage: "present", card: { name, img } }) ?? null;
   if (p) playKitSound("card");
   host.kitBusy = true;
+  if (!external) return nativeExploit(host, { actor, k, item, own, tk, name, p, event, ctx, button });
   const before = messageIds();
   try { await game.pf2eThaumVuln.exploitVuln(); } catch (e) { /* PF2e's check dialog cancelled throws */ warn("PF2e HUD | exploit vulnerability", e); } finally { host.kitBusy = false; }
   if (!evRolled(actor, before)) { refuseExploit(host, p); return host.deny(button); }
   /* rolled: the action and its once a round are spent, whatever came of it */
   await spendFrequency(actor.items.get(item.id) ?? item);
   host.spend(k.ev.cost ?? 1, false, ctx);
+  await clearExploit(actor, null); // retire a native mark if the table just enabled the module
   /* the answer: a failure writes Personal Antithesis at once, a success
      waits on the module's own window, a critical failure is Off-Guard; the
      host commits the first two off the diff. Here only a window left with
@@ -955,24 +1001,26 @@ async function shatter(host, actor, k, event, button) {
 
 /** Intensify Vulnerability (level 9): the action's card (its once a round),
  *  then the implement's benefit: the weapon's through the module's own
- *  press, the mirror's (concealed to the mark, which PF2e cannot model per
- *  creature) as the kit's own self effect until the start of the next turn. */
+ *  press when available or +2 status against the mark. The mirror's
+ *  concealment lasts until the start of the next turn. PF2e cannot
+ *  model that per creature, so the mirror effect is a reminder. */
 async function intensify(host, actor, k, which, event, ctx, button) {
   const i = k?.intensify, held = heldOf(k) ?? [];
   /* the chip's implement while both are in hand, else the one held (the weapon first) */
   const use = which || (held.includes("weapon") ? "weapon" : "mirror");
   if (!i || !k.up || !held.includes(use) || host.kitBusy || (i.freq && i.freq.left <= 0)) return host.deny(button);
-  if (use === "weapon" && !game.pf2eThaumVuln?.intensifyImplement) return host.deny(button);
   host.kitBusy = true;
   try {
     await useItem(actor.items.get(i.id), event);
-    if (use === "weapon") await game.pf2eThaumVuln.intensifyImplement(actor);
+    if (use === "weapon" && game.pf2eThaumVuln?.intensifyImplement) await game.pf2eThaumVuln.intensifyImplement(actor);
     else {
       for (const e of list(actor.itemTypes?.effect).filter((x) => x.getFlag?.(SUITE_ID, INTENSIFY_FLAG))) await e.delete();
       await actor.createEmbeddedDocuments("Item", [{
-        name: t("GLRAIL.kit.thaum.intensifyEffect"), type: "effect", img: "icons/svg/invisible.svg",
-        system: { slug: "intensify-vulnerability-mirror", rules: [], duration: { value: 1, unit: "rounds", expiry: "turn-start", sustained: false }, tokenIcon: { show: true } },
-        flags: { [SUITE_ID]: { [INTENSIFY_FLAG]: "mirror", "ph.intensifyMark": k.up.at?.uuid ?? null } },
+        name: use === "weapon" ? i.name : t("GLRAIL.kit.thaum.intensifyEffect"), type: "effect", img: actor.items.get(i.id)?.img ?? "icons/svg/invisible.svg",
+        system: { slug: `intensify-vulnerability-${use}`, rules: use === "weapon" ? [
+          { key: "FlatModifier", selector: "attack-roll", type: "status", value: 2, predicate: [`target:mark:${EV_MARK}`] },
+        ] : [], duration: { value: 1, unit: "rounds", expiry: "turn-start", sustained: false }, tokenIcon: { show: true } },
+        flags: { [SUITE_ID]: { [INTENSIFY_FLAG]: use, "ph.intensifyMark": k.up.at?.uuid ?? null } },
       }]);
     }
   } catch (e) { warn("PF2e HUD | intensify vulnerability", e); } finally { host.kitBusy = false; }

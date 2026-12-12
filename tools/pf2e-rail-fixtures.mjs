@@ -1099,7 +1099,8 @@ export function KIT_THAUM(art = () => null, { lag = 0, result = "success", held 
     return fx;
   };
   const empower = { itemId: "ime", label: "Implement's Empowerment", checked: true };
-  const creature = (id, name, img) => ({ id, name, actor: { id: `a-${id}`, name, img }, document: { uuid: `Scene.s.Token.${id}`, name, texture: { src: img } } });
+  const creature = (id, name, img) => ({ id, name, actor: { id: `a-${id}`, name, img, signature: id, level: 8,
+    attributes: { weaknesses: [{ type: "fire", value: 10 }, { type: "cold", value: 5 }], resistances: [{ type: "physical", value: 3 }], immunities: [{ type: "poison" }] } }, document: { uuid: `Scene.s.Token.${id}`, name, texture: { src: img } } });
   const ghoul = creature("gh", "Ghoul Stalker", art("iconics/Harsk.webp"));
   const wight = creature("wt", "Barrow Wight", art("iconics/Fumbus.webp"));
   const own = { id: "spectre", document: { uuid: "Scene.s.Token.spectre", x: 500, y: 500, getFlag: () => null }, control: () => true, actor: null };
@@ -1108,7 +1109,15 @@ export function KIT_THAUM(art = () => null, { lag = 0, result = "success", held 
   const all = () => [ev, refl, ...(intens ? [intens] : []), ...feats, mirror, dagger, ...effects];
   const item = (id) => all().find((x) => x.id === id) ?? null;
   const actor = {
-    type: "character", id: "th", name: "Spectre", uuid: "Actor.th", level, isOwner: true,
+    type: "character", id: "th", name: "Spectre", uuid: "Actor.th", level, isOwner: true, signature: "th",
+    skills: { "esoteric-lore": { check: { async roll(options) {
+      state.lastRoll = options;
+      await wait();
+      if (state.result === "cancel") return null;
+      const roll = { degreeOfSuccess: { crit: 0, failure: 1, success: 2, critical: 3 }[state.result] };
+      await options.callback?.(roll, state.result, { isContentVisible: !state.blind });
+      return roll;
+    } } } },
     flags: { pf2e: { thaumaturge: { weaponImplement: "sd" } }, "pf2e-thaum-vuln": {} },
     itemTypes: { action: [ev, refl, ...(intens ? [intens] : [])], feat: feats, effect: effects, ammo: [], treasure: [], equipment: [mirror], weapon: [dagger] },
     items: { get: item },
@@ -1120,7 +1129,7 @@ export function KIT_THAUM(art = () => null, { lag = 0, result = "success", held 
     getActiveTokens: () => [own],
   };
   own.actor = actor;
-  const clearEv = () => { for (const e of [...effects]) if ([MW, PA].includes(e.sourceId)) effects.splice(effects.indexOf(e), 1); delete actor.flags["pf2e-thaum-vuln"].EVMode; delete actor.flags["pf2e-thaum-vuln"].EVValue; };
+  const clearEv = () => { for (const e of [...effects]) if ([MW, PA].includes(e.sourceId) || e.getFlag("gluniverse-foundry-modules", "ph.exploit")) effects.splice(effects.indexOf(e), 1); delete actor.flags["pf2e-thaum-vuln"].EVMode; delete actor.flags["pf2e-thaum-vuln"].EVValue; };
   const writeEv = (mode, target) => {
     clearEv();
     const mortal = mode === "mortal-weakness";
@@ -1159,7 +1168,7 @@ export function KIT_THAUM(art = () => null, { lag = 0, result = "success", held 
      *  mirror's intensify end (the start of Spectre's turn) */
     newRound() {
       ev.system.frequency.value = 1; if (intens) intens.system.frequency.value = 1;
-      for (const e of [...effects]) if (e.flags?.["gluniverse-foundry-modules"]?.["ph.reflection"] || /^intensify-vulnerability-/.test(e.slug ?? "") || e.sourceId === OG) effects.splice(effects.indexOf(e), 1);
+      for (const e of [...effects]) if (e.flags?.["gluniverse-foundry-modules"]?.["ph.reflection"] || /^intensify-vulnerability-/.test(e.slug ?? "") || e.sourceId === OG || e.slug === "exploit-off-guard") effects.splice(effects.indexOf(e), 1);
       changed();
     },
     /** Exploit Vulnerability ends (the creature dies, a new one is chosen elsewhere) */

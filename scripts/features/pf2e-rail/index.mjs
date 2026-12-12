@@ -20,6 +20,7 @@ import { RailHost } from "./host.mjs";
 import { registerFramePanel } from "./frame-panel.mjs";
 import { isConfiguredStreamUser } from "../stream/settings.js";
 import { captureForms, installMirror, watchKits } from "./kits/act.mjs";
+import { installExploitSkin } from "./kits/ev-choice.mjs";
 import { installMedicine } from "./medicine.mjs";
 import { installTreatDialog } from "./treat-dialog.mjs";
 import { installFrequencyHold } from "../../core/pf2e-frequency.mjs";
@@ -84,6 +85,7 @@ Suite.register({
     if (game.system.id === "pf2e") { try { installTreatCondition(); } catch (e) { warn("PF2e HUD | treat condition", e); } }
     if (game.system.id === "pf2e") watchKits({ stream: isStream(), onDeedSpent: (actor, message) => host?.deedSpent(actor, message), onSave: (message) => host?.stunSave(message) });
     if (!shouldMount({ system: game.system.id, stream: isStream(), pf2eHud })) return;
+    if (game.pf2eThaumVuln?.exploitVuln) installExploitSkin();
     host = new RailHost({ stream: isStream() });
     try { host.mount(); } catch (e) { warn("PF2e HUD | mount", e); }
     /* the window answers for PF2e's prompt only where a rail is drawn: the

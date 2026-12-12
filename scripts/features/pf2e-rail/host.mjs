@@ -50,7 +50,7 @@ import { spendCause } from "./kits/panache.mjs";
 import { KitBurst } from "./kits/burst.mjs";
 import { QuarryScent } from "./kits/scent.mjs";
 import { withEyes } from "./kits/mark.mjs";
-import { exploited, inReach } from "./kits/exploit.mjs";
+import { EV_MODULE, exploited, inReach } from "./kits/exploit.mjs";
 import { faceLocator } from "../../core/face-frame.mjs";
 import { KitScope } from "./kits/scope.mjs";
 import { momentsOf, playMoments } from "./moments.mjs";
@@ -576,8 +576,10 @@ export class RailHost {
     const veiled = !truth && !!(cb?.hidden || cb?.token?.hidden);
     const current = cb ? (veiled ? t("GLRAIL.turnbar.someone") : nameFor(cb.token, cb.actor) || t("GLRAIL.skill.target")) : "";
     this.combatNow = combat ?? null;
+    const evModule = !!game.pf2eThaumVuln?.exploitVuln;
+    const evHideValues = evModule && game.settings.settings?.has(`${EV_MODULE}.mystifyNumbers`) && game.settings.get(EV_MODULE, "mystifyNumbers");
     return readPlayer({
-      ...this.common(), actor, token, readonly: !actor.isOwner, mode: combat ? "encounter" : "exploration", inCombat: actorInCombat(actor), evModule: !!game.pf2eThaumVuln?.exploitVuln,
+      ...this.common(), actor, token, readonly: !actor.isOwner, mode: combat ? "encounter" : "exploration", inCombat: actorInCombat(actor), evModule, evHideValues,
       turn: combat ? { mine, next, current, round: combat.round } : null, econ: turn.economy(base), map: mine ? turn.map : 0,
       formulas: data.formulas, blasts: data.blasts, spells: data.spells, rank: v.rank, tab: v.tab,
       target, know, truth, ...this.seatsWithPresence(actor, combat), pins: this.pinsOf(actor),
@@ -705,7 +707,7 @@ export class RailHost {
       /* so is a mark standing in the quarry slot (kits/act.mjs commitMark) */
       if (this.markBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "mark");
       /* …and an exploit standing in the EV slot is committed by the
-         module's answer, which arrives as this diff (kits/act.mjs) */
+         effect, which arrives as this diff (kits/act.mjs) */
       if (this.exploiting && mo.kit?.length) mo.kit = exploitAnswer(this, mo.kit, model.kit);
       /* …and a stance presented in the drawer is stamped by PF2e's answer */
       if (this.stancesBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "stance");
@@ -1617,6 +1619,10 @@ export class RailHost {
     if (p.kind === "action") {
       const item = actor.items.get(p.id);
       this.closePeek();
+      /* The gauge and the Actions tab share one check and one frequency. */
+      if (pa === "use" && item && item.id === this.model?.kit?.ev?.id) {
+        return kitPress(this, "exploit", this.root?.querySelector('[data-kit="exploit"]') ?? document.createElement("button"), event);
+      }
       /* Battle Medicine goes straight to the check (medicine.mjs), on the target */
       if (pa === "use" && featMatches(item?.slug, "battle-medicine") && this.model?.medic) return this.pressMedic("bm", this.root?.querySelector('[data-medic="bm"]') ?? document.createElement("button"), event);
       if (pa === "use") { const ctx = this.spendCtx(); await useHeld(item, () => game.pf2e.rollItemMacro(item.uuid, event)); return this.spend(costOf(item), false, ctx); }

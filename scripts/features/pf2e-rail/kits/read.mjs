@@ -24,7 +24,7 @@
  *             Bloodseeking Blade's arsenal choice
  *   monk      the stance (a `stance` item and its `stance-<slug>` effect),
  *             qi (the focus pool), Flurry of Blows, Stunning Blows
- *   thaum     Exploit Vulnerability as the pf2e-thaum-vuln module writes it
+ *   thaum     Exploit Vulnerability from the rail or pf2e-thaum-vuln
  *             (its self effect and flags), the implement in hand, Implement's
  *             Empowerment, Mirror's Reflection and Intensify Vulnerability
  *
@@ -40,7 +40,7 @@
 import { SUITE_ID as SUITE } from "../../../core/const.mjs";
 import { actionText, ikonText } from "./text.mjs";
 import { freqLeft } from "../../../core/pf2e-frequency.mjs";
-import { EV_MARK, EV_SLUGS, EV_SOURCES, INTENSIFY_FLAG, REFLECTION_FLAG } from "./exploit.mjs";
+import { EV_FLAG, EV_MARK, EV_SLUGS, EV_SOURCES, INTENSIFY_FLAG, REFLECTION_FLAG } from "./exploit.mjs";
 export { SUITE };
 /** The flag a weapon's captured forms live in, and its current form. */
 export const FORMS_FLAG = "ph.forms";
@@ -449,9 +449,9 @@ function monk(actor, ctx = {}) {
 }
 
 /* ── the thaumaturge (kits/exploit.mjs) ─────────────────────
-   Exploit Vulnerability as the pf2e-thaum-vuln module writes it (PF2e 8.7
+   Exploit Vulnerability from the rail or pf2e-thaum-vuln (PF2e 8.7
    models none of it): the self effect, Mortal Weakness or Personal
-   Antithesis, whose TokenMark names the creature; the module's flags give the
+   Antithesis, whose TokenMark names the creature; the effect or module flags give the
    value Spectre learned. The implements as PF2e holds them: the items whose
    RollOption says `implement:<x>:equipped` (keyed on the thaumaturge-implement
    tag, never a generic slug) and the weapon implement PF2e records in
@@ -473,7 +473,7 @@ function thaum(actor, ctx = {}) {
   const rules = (i) => plainRules(i?.system?.description?.value, 360);
   const use = (i) => (i ? { id: i.id, name: String(i.name ?? ""), cost: costOf(i), rule: rules(i), ...(freqOf(i) ? { freq: freqOf(i) } : {}) } : null);
   const m = { id: "thaum", ...(level ? { level } : {}), ev: { ...use(action), module: ctx.evModule !== false } };
-  /* the module's self effect: its mode, its mark, its value */
+  /* A native reading lives entirely on its effect. Never mix in old module flags. */
   const mods = actor.flags?.["pf2e-thaum-vuln"] ?? {};
   const src = (e) => sourceOf(e);
   const SRC = Object.fromEntries(Object.entries(EV_SOURCES).filter(([k]) => k !== "botch").map(([k, v]) => [v, k]));
@@ -483,11 +483,14 @@ function thaum(actor, ctx = {}) {
     const mode = SRC[src(fx)] ?? SLUG[fx.slug ?? fx.system?.slug];
     const tm = list(fx.system?.rules).find((r) => r?.key === "TokenMark" && (r.slug === EV_MARK || !r.slug));
     const adj = list(fx.system?.rules).find((r) => r?.key === "AdjustStrike" && /^mortal-weakness-/.test(String(r.slug ?? "")));
-    const value = num(mods.EVValue);
-    m.up = { mode, effect: fx.id, ...(tm?.uuid ? { at: { uuid: tm.uuid } } : {}), ...(value != null ? { value } : {}), ...(adj?.value ? { type: String(adj.value) } : {}) };
+    const native = flag(fx, EV_FLAG);
+    const hidden = !native && ctx.evHideValues && mode === "mortal-weakness";
+    const value = hidden ? null : num(native ? native.value : mods.EVValue);
+    const type = native ? native.type : adj?.value;
+    m.up = { mode, effect: fx.id, ...(tm?.uuid ? { at: { uuid: tm.uuid } } : {}), ...(value != null ? { value } : {}), ...(type ? { type: String(type) } : {}) };
   }
-  /* a critical failure: the module's Off-Guard on Spectre himself */
-  const botch = effects(actor).find((e) => src(e) === EV_SOURCES.botch || /\(EV Critical Failure\)/i.test(String(e.name ?? "")));
+  /* a critical failure: Off-Guard on Spectre himself */
+  const botch = effects(actor).find((e) => flag(e, EV_FLAG)?.mode === "botch" || src(e) === EV_SOURCES.botch || /\(EV Critical Failure\)/i.test(String(e.name ?? "")));
   if (botch) m.botched = { effect: botch.id };
   /* the implements, mirror first (the order the character took them) */
   const weaponId = actor.flags?.pf2e?.thaumaturge?.weaponImplement ?? null;
@@ -521,8 +524,7 @@ function thaum(actor, ctx = {}) {
     m.reflection = { ...use(refl), ...(up ? { up: { effect: up.id, ...(flag(up, REFLECTION_FLAG)?.token ? { token: flag(up, REFLECTION_FLAG).token } : {}) } } : {}),
       ...(adept ? { shatter: { id: adept.id, name: String(adept.name ?? ""), rule: rules(adept), ...(level ? { dmg: 2 + Math.floor(level / 2) } : {}) } } : {}) };
   }
-  /* Intensify Vulnerability (level 9): the weapon's through the module, the
-     mirror's (concealed to the mark) as the kit's own effect */
+  /* Intensify Vulnerability (level 9), from either engine. */
   const intens = list(actor.itemTypes?.action).find((a) => a.slug === "intensify-vulnerability") ?? bySlug(actor, "intensify-vulnerability");
   if (intens) {
     const on = effects(actor).find((e) => /^intensify-vulnerability-(mirror|weapon)$/.test(String(e.slug ?? e.system?.slug ?? "")) || flag(e, INTENSIFY_FLAG));

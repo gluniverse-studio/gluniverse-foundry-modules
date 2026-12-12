@@ -236,6 +236,7 @@ import { dedicationsAt, dedicationsOf } from '/scripts/features/pf2e-rail/kits/d
 import { DEDPANEL } from '/scripts/features/pf2e-rail/kits/dedication-view.mjs';
 import { dedPress, dedStagesNow, playThrallBeats } from '/scripts/features/pf2e-rail/kits/dedication-act.mjs';
 import { thrallBeats, THRALL_BEAT } from '/scripts/features/pf2e-rail/kits/thralls.mjs';
+import { chooseExploit } from '/scripts/features/pf2e-rail/kits/ev-choice.mjs';
 import { exploited } from '/scripts/features/pf2e-rail/kits/exploit.mjs';
 import { traumaRowOf } from '/scripts/features/pf2e-rail/read.mjs';
 import { treatHTML, treatModel, treatPatient } from '/scripts/features/pf2e-rail/treat-view.mjs';
@@ -317,7 +318,10 @@ try {
      pf2e-thaum-vuln api (fixtures KIT_THAUM) */
   const thaum = q.get('kit') === 'thaum' && model.role === 'player'
     ? KIT_THAUM(art, { lag: +(q.get('lag') ?? 90), result: q.get('result') ?? 'success', held: q.get('held') ?? 'mirror', up: q.get('up'), level: +(q.get('level') ?? 8), reflected: q.get('reflected') === '1', intense: q.get('intense'), spent: q.get('spent') === '1', changed: () => { clearTimeout(refreshT); refreshT = setTimeout(() => refreshKit(), 16); } }) : null;
-  if (thaum) thaum.target(+(q.get('targets') ?? 1));
+  if (thaum) {
+    thaum.target(+(q.get('targets') ?? 1));
+    globalThis.CONFIG = { PF2E: { damageTypes: { slashing: '', piercing: '', bludgeoning: '' } } };
+  }
   const played = sniper ?? slayer ?? swash ?? monk ?? reaper ?? thaum;
   /* the strike row the reaper's weapon stands on, as the host reads it */
   const formRow = (strikes) => { if (!reaper) return strikes; const f = formsOf(reaper.weapon); return { ...strikes, list: strikes.list.map((s, i) => (i ? s : { ...s, id: '0', name: reaper.weapon.name, short: reaper.weapon.name, img: reaper.weapon.img, form: { key: f.key, n: f.list.length } })) }; };
@@ -509,6 +513,12 @@ try {
     /* the thaumaturge's stand in the EV slot, and the GM's half of the
        reflection (installMirror), stood in for */
     exploiting: null,
+    chooseExploit(reading, loc) {
+      const result = chooseExploit(reading, loc), pick = q.get('choice');
+      const dialog = document.querySelector('dialog.gph-ev');
+      if (pick) setTimeout(() => dialog?.querySelector(pick === 'anti' ? '[data-personal]' : '[data-weak]')?.click(), +(q.get('choosein') ?? 700));
+      return result;
+    },
     presentExploit({ stage = null, card = null, why = null } = {}) { if (!model.kit) return null; this.exploiting = { at: Date.now(), stage, card, ...(why ? { why } : {}) }; render(); return this.exploiting; },
     endExploit(p) { if (p && this.exploiting === p) { this.exploiting = null; this.held = false; render(); } },
     pickSquare: () => new Promise((r) => { toast('Mirror’s Reflection: click a space within 15 feet you can see (stood in: picked)'); setTimeout(() => r({ x: 600, y: 500 }), +(q.get('pick') ?? 500)); }),

@@ -2323,8 +2323,9 @@ that follow MAP join the deck in the host's `compose()`, never in
 `readPlayer` — there they make every attack a re-render. The economy is stored
 nowhere: a local tally per actor, refilled on a new `id:round:turn` key.
 
-**Every press is PF2e's own entry point** (the table is in
-`docs/PF2E_RAIL.md`), and no press opens a dialog of the HUD's. `presses.mjs`
+**Every roll uses PF2e's own entry point** (see `docs/PF2E_RAIL.md`).
+The HUD supplies the Treat Wounds prompt and the built-in Exploit
+Vulnerability choice after a success. `presses.mjs`
 lists every handle the view draws; a handle with no branch in `onClick` is a
 button that does nothing, so the check walks the markup and the bundle's
 action slugs. **The echo obeys the message**: never on the stream login, never
@@ -2419,11 +2420,12 @@ the loaded rows, and a fired round stays attached at quantity 0. **A form
 shift writes only `FORM_FIELDS`**: the weapon keeps its id, runes and every
 rule bound to it, so never replace the weapon with a copy. **Panache is
 written by one client** (`writesFor`), after `diceSettled`, never from the
-stream login. **Exploit Vulnerability is the pf2e-thaum-vuln module's**
-(the thaumaturge kit): the press asks it nothing until `evGuard`
-passes in `DENY_WHY`'s order (no GM online leaves the module half
-written), spends the frequency only once a check was rolled, and reads the
-answer off the diff; a reflection is written by the authority GM alone, who
+stream login. **Exploit Vulnerability** uses pf2e-thaum-vuln when its API
+is present. Only that path requires a GM. The built-in path writes one
+`ph.exploit` effect on the owner. Test the original target after retargeting,
+the Strike and recipient predicates, all four degrees of success, and
+cancellation before and after the roll. Both paths run `evGuard` before
+rolling and spend frequency only after a check. A reflection is written by the authority GM alone, who
 re-derives the owner, the mirror and the reach. Every `data-kit` verb needs a branch in `kitPress`. To see
 them: `/.preview/pf2e-rail.html?kit=…`. See `docs/PF2E_RAIL.md`.
 

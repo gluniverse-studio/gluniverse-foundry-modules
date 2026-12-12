@@ -45,7 +45,7 @@
 /* The skin's aliases hold on the rail and on the one window it opens outside
    it (the Treat Wounds window, .gph-trw) and the GM's Treat Condition strip
    on a chat card (.gph-tcgm); the rail's layout below is its own. */
-.gph, .gph-trw, .gph-tcgm {
+.gph, .gph-trw, .gph-tcgm, .gph-ev {
   /* Ink and Signal, aliased (ADR 0012). Sizes, cuts and states are read
      straight from core below. */
   --gph-ink-0: var(--gl-is-ink-0);
@@ -2800,7 +2800,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
    it was presented, the face is the creature, and 268px holds no name beside
    the mode */
 .gph-tvfoot .gph-tvtag + .gph-tvroll { margin-left: auto; }
-.gph-tvtype { flex: none; margin-left: auto; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gph-kt); }
+.gph-tvtype { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: auto; font-style: normal; font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gph-kt); }
 .gph-tvroll { flex: none; display: inline-block; overflow: hidden; height: 22px; margin-left: auto; }
 .gph-tvtype + .gph-tvroll { margin-left: 0; }
 .gph-tvroll b { display: block; font-family: var(--gph-num); font-size: 20px; font-weight: 700; line-height: 22px; color: var(--gph-paper); font-variant-numeric: tabular-nums; }
@@ -4091,3 +4091,47 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-trw-roll > span { font-weight: 800; letter-spacing: 0.04em; }
 .gph-trw-roll > em { font-style: normal; font-family: var(--gph-num); font-size: var(--gl-is-t-meta); font-weight: 650; grid-row: 2; }
 .gph-trw-roll > kbd { grid-row: 1 / span 2; grid-column: 2; align-self: center; color: var(--gph-on-slab); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gph-on-slab) 40%, transparent); }
+
+/* Exploit Vulnerability. The standalone module keeps its Foundry frame
+   and its feat buttons. Both windows use the rail's reading and choices. */
+.gph-ev, .gph-ev.application .window-content {
+  color: var(--gph-text); background: var(--gph-ink-1); font: var(--gl-is-t-lead)/1.45 var(--gph-font);
+}
+.gph-ev.application, .gph-ev:modal {
+  border: 1px solid var(--gph-line-2); padding: 0; border-radius: var(--gl-is-radius);
+  box-shadow: 0 10px 32px var(--gl-is-shade); overflow: auto; max-height: 88vh;
+}
+.gph-ev-native:modal {
+  margin: auto; width: min(394px, 94vw / var(--gl-ui-scale, 1));
+  max-height: calc(88vh / var(--gl-ui-scale, 1));
+}
+.gph-ev:modal::backdrop { background: var(--gph-scrim-lo); }
+.gph-ev > header, .gph-ev.application .window-header {
+  background: var(--gph-ink-2); color: var(--gph-paper); display: flex; gap: 8px; padding: 0 12px;
+  align-items: center; min-height: 36px; border-bottom: 1px solid var(--gph-line); font-weight: 750;
+}
+.gph-ev > header span, .gph-ev.application .window-title { flex: 1; color: inherit; font: 750 var(--gl-is-t-body)/1.3 var(--gph-font); letter-spacing: .08em; text-transform: uppercase; }
+.gph-ev button[data-close] { all: unset; text-align: center; color: var(--gph-dim); font-size: var(--gl-is-t-display); width: 28px; cursor: pointer; }
+.gph-ev button[data-close]:hover { color: var(--gph-paper); }
+.gph-ev:modal > section, .gph-ev.application .window-content { padding: 14px; }
+.gph-ev h2 { margin: 0; border: 0; color: var(--gph-paper); font: 800 var(--gl-is-t-display)/1.15 var(--gph-font); overflow-wrap: anywhere; }
+.gph-ev em, .gph-ev dt, .gph-ev legend {
+  color: var(--gph-faint); font: 750 var(--gl-is-t-meta)/1.35 var(--gph-font); letter-spacing: .08em; text-transform: uppercase;
+}
+.gph-ev em { color: var(--gph-green); }
+.gph-ev dl, .gph-ev fieldset.iwr-area { margin: 10px 0; border: 0; padding: 0; }
+.gph-ev dl > div { padding: 6px 0; border-top: 1px solid var(--gph-line); display: grid; grid-template-columns: 28% 1fr; align-items: baseline; }
+.gph-ev dd { margin: 0; overflow-wrap: anywhere; }
+.gph-ev .gph-ev-options, .gph-ev .form-footer { display: grid; gap: 5px; margin-top: 12px; }
+.gph-ev :is(.gph-ev-options, .form-footer) button {
+  display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; gap: 8px;
+  width: 100%; height: auto; border: 0; border-left: 3px solid var(--gph-steel); border-radius: 0;
+  color: var(--gph-paper); background: var(--gph-ink-3); text-align: left; cursor: pointer;
+  clip-path: var(--gph-clip); transition: background var(--gl-d-quick) var(--gl-ease);
+}
+.gph-ev button:is([data-weak], .mortal-weakness) { border-left-color: var(--gph-red); }
+.gph-ev :is(.gph-ev-options, .form-footer) button:hover { background: var(--gph-ink-4); }
+.gph-ev button:focus-visible { box-shadow: inset 0 0 0 2px var(--gph-paper); }
+.gph-ev button strong, .gph-ev button small { display: block; white-space: normal; overflow-wrap: anywhere; font: 760 var(--gl-is-t-title)/1.3 var(--gph-font); }
+.gph-ev button small { color: var(--gph-dim); font-size: var(--gl-is-t-body); font-weight: 500; }
+.gph-ev button b { font: 750 var(--gl-is-t-display)/1 var(--gph-num); }

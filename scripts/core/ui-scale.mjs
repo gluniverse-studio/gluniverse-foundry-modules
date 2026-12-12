@@ -66,7 +66,7 @@ export const SCALE_SURFACES = Object.freeze({
     ids: [],
     classes: ["gluni-portrait-dialog", "gluni-adhoc-dialog"],
   },
-  "pf2e-rail": { roots: ["#gph-host", ".gph-trw-win"], ids: [], classes: [] },
+  "pf2e-rail": { roots: ["#gph-host", ".gph-trw-win", ".gph-ev-native"], ids: [], classes: [] },
   "stream-pacer": { roots: ["#stream-pacer-hud", "#sp-band > .sp-lanes"], ids: ["stream-pacer-exempt-users", "stream-pacer-peril-text"], classes: [] },
   "timer": { roots: ["#gltimer-hud"], ids: ["gltimer-panel"], classes: [] },
   "insight": { roots: [".insight-notification"], ids: ["insight-compose-dialog"], classes: [] },
