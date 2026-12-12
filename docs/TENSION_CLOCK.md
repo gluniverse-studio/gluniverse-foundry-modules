@@ -259,21 +259,21 @@ Clearing the dice leap out of the HUD and are thrown across the middle of the sc
 settle on their faces (remapped after a hidden pre-run to the GM's result), the 1s
 light and the call-out lands. A 1 at rest never looks lit.
 
-The look is **dark resin with a lit core** (the drafts' "resin v2"). Machined metal is the
-fallback if resin does not hold up inside Foundry.
+**Graphite** uses one indexed shell per die, shared between dice and lighting
+states. The shoulders follow the rounded physics body. A milled groove surrounds
+each satin face. The studio reflection follows the polished edges as the die turns.
 
-**The faces are "Hazard"** (`dice/faces.mjs`). Faces 2 to 6 are the brand's cut pip, a
-parallelogram leaning by the 115° cut, inlaid in paper on a sunk floor. The 1 is not a pip: it
-is a hazard plate, a paper triangle with a keyline, whose stroke (a cut bar and a cut dot) is
-the mark that burns. At rest the stroke is an unlit dark red and nothing glows. Lit, the
-plate goes red, the stroke white-hot, the face takes the hazard hatch of the dial's sixth
-Socket, and the block glows red from its core. Every mark is a signed distance field baked
-once into two atlases and laid into the resin's fragment shader, so a die is the blank block:
-one material, two meshes, no pip geometry. The shard that sat under the 1 in the drafts is
-retired, and with it the march through the block's interior: the glow of a lit die is a
-distance to the core's line, and `SHED_ORDER` has five rungs (sparks, shadowDetail,
-resolution, shadows, physics). The HUD's 2D die, drawn where no WebGL context can be had,
-wears the same marks (`faceGlyph`): the 1 is the hazard plate there too.
+**Faces 2–6** carry ivory enamel pips with two opposing corners clipped. **The 1**
+has a double-cut triangular plate, a recessed crimson exclamation mark, three
+corner brackets and two graduated scales. Only a revealed complication lights
+the warning face. Its white centre, red border and diagonal hatch remain
+distinct from the red spill cast on the table. A seated 1 stays dark.
+
+`dice/faces.mjs` bakes two shared atlases for the marks, depth, chamfer normals,
+surface finish and light masks. The shader samples the entry and floor of each
+cut along the view ray, reducing parallax when the die shrinks to socket size.
+The HUD and chat use the same outlines in SVG through `faceGlyph`. The five
+budget rungs remain sparks, shadow detail, resolution, shadows and physics.
 
 **A die arrives with weight.** The drafts' drop fell and tumbled around before it
 seated, and read as weightless. A seating die comes in fast and late, hits its Socket
@@ -326,11 +326,10 @@ which is what lets `tools/tension-clock-check.mjs` drive it with a stand-in.
   empties 140 ms later. A Severity touches none of that staging: its `SETTLED` puts the
   answer in the small call-out, which keeps its own 45 s after the dice leave.
 - **What a viewer may see is decided before the dice are told.** A sealed roll (the secret
-  roll, on a player's screen) carries no faces, so the dice are handed 0: they are thrown and
-  land wearing the seal: no mark, a frosted die (`FROST` in `look.mjs`: satin and a little
-  milkier resin) with a faint pane of frost on every side (`SEAL` in `faces.mjs`, the 2D
-  die's too), plain on purpose, never a face or a bare blank block. The verdict's text and
-  sound come from the controller's payload, never from the
+  roll, on a player's screen) carries no faces, so the dice receive 0. Each side shows
+  the same smoked, crosshatched shutter with a smooth central band. This is the
+  `SEAL` cell in `faces.mjs`. Both the 3D material and the SVG glyph use it. The
+  verdict's text and sound come from the controller's payload, never from the
   faces the dice were handed. A clock the GM hid from this viewer moves no dice and makes no
   sound.
 - **The dice's own load is not a slow machine.** Parsing three.js, building the context and
@@ -373,7 +372,7 @@ engine; settings `tension.`, i18n `GLTN.*`, CSS `gltn-`):
 - `dial.mjs`: the dial's SVG from a view model, in both geometries, and `dialLayout`, the
   hand-over to the 3D dice; `renderer.mjs`: the renderer slot.
 - `dice/`: the 3D Tension Dice (`index.mjs` the stage and its moves, `faces.mjs` the marks,
-  `look.mjs` the resin, `tracks.mjs` the choreography, `physics.mjs` Rapier's pre-run,
+  `block.mjs` the shell, `look.mjs` the materials, `tracks.mjs` the choreography, `physics.mjs` Rapier's pre-run,
   `scripted.mjs` the throw written by hand when the engine is shed or missing).
 - `dice-host.mjs`: the dice in the HUD (above); `overlay.mjs`: the band and the call-outs;
   `sound.mjs`: the sounds. The client setting `tension.volume` (0 to 1, 0.6) is each

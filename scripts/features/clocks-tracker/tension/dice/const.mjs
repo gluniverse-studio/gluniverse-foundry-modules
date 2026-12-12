@@ -87,7 +87,7 @@ export const UNIT_PX = 116;
 export const GRAVITY = 62;
 export const SIM_HZ = 240;
 
-/** The resin die as a body. */
+/** The graphite die as a body. */
 export const PHYS = Object.freeze({ restitution: 0.36, friction: 0.42, density: 1.2 });
 
 /**

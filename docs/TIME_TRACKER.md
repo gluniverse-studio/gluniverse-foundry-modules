@@ -2,10 +2,11 @@
 
 The time engine (`clocks-tracker`) draws one bar at the top of the screen, cut
 round a dial: the date and the weather on the left wing, the Watch and its Light
-on the right, and the dial between them. Weather lives on the left of the bar as
-a live shader effect. The dial is the Tension Clock's (docs/TENSION_CLOCK.md):
-six segments with a socket each, the dice the clock holds, and the GM's hand;
-with the Tension Clock switched off it is the day alone, one segment per Watch.
+on the right, and the dial between them. One weather field spans both wings.
+The collapsed clock shows the same condition in its hub. The Tension Clock
+(docs/TENSION_CLOCK.md) has six sockets, seated dice and a GM-only hand. With
+Tension switched off, six broad Watch plates fill the dial and the sockets and
+sixth-die warning disappear.
 A campaign that does not use the Tension Clock can switch that day dial off too
 (Module Configuration, Time HUD → Day dial, `timeHud.dial`): the bite closes and
 the HUD is the bar alone, which cannot collapse. The switch is read only while
@@ -64,51 +65,59 @@ tokens are aliased as `--glct-*` on the feature's own roots in
 `clocks-tracker-hud.css` (the bar, the weather window, the framed apps, the chat
 cards), never on `:root`. The weather sheet reads those aliases.
 
-The bar is an ink slab with a bottom-right chamfer and one hairline on the top
-edge. The type is paper on ink, the clock and counts are in the number face, and
-the Watch is a paper lozenge carrying its name and Light over a progress rule:
-the Watches have no hue of their own on the bar (`WATCHES[].glow`, the scene
-tint, is published on `timeChanged` for macros). Hue only ever means something:
+A six-step rule marks the public Watch. Its light and the condition's glow
+tint the sky even when WebGL2 is unavailable. Dark ink behind the date and
+Watch protects the text during a strike. The red skull marks hazardous weather.
+The GM's precise time and odds stay off player and stream views.
 
-- amber: events and holidays (the tabs, calendar bands, the effect note);
-- green: a mission goal; red: a mission deadline, ominous weather, a blocked hex
-  face;
-- info blue: the Hex Flower's start hex;
-- a GM-picked weather colour: that condition's icon, its tone edge
-  and its hex fill, because the colour names it.
+## Editing weather
 
-Nothing glows at rest and there is no glass blur. Primary buttons are paper with
-ink type; everything else is an ink step. The glitch overlay scrambles in paper
-with a red and blue channel split.
+Select a season and hex in the Weather Editor. Pick a base kind or change its
+archetype. The base determines the condition's identity, icon tint and hazard
+flag. **Layer preset** replaces the overlays while keeping that base. Choose
+**Add weather layer** to build your own. Layers draw in numbered order, with
+the last layer closest to the viewer. Open a layer to move, duplicate or remove it.
+Changes appear in the pinned preview. Save to update the world.
 
-## Effects
+Each hex keeps its existing `effect` object. Optional `effect.layers` contains
+up to three flat overlays. Each overlay has an archetype, drift, particle and
+glow colours, and a blend mode. Normal covers the layer below, Screen brightens
+it, and Add light sums the colour channels. All layers including the base have
+the following controls.
 
-`weather/effects.js` is the host. `weather/fx/` is pure:
+| Control | Range | Effect |
+| --- | --- | --- |
+| Intensity | 0–100% | Material-specific strength or density |
+| Speed | 0–200% | Motion rate, with zero holding a still frame |
+| Effect scale | 50–200% | Size of features in the field |
+| Opacity | 0–100% | Contribution to the stack, with zero skipping the pass |
 
-- `looks.mjs` maps each archetype (and a few library kinds) to a look and its
-  variant flags, resolves a spec to uniforms, and builds lightning.
-- `shaders.mjs` assembles one fragment program per look from shared chunks:
-  hashed particle fields that scroll along a direction, periodic value noise for
-  veils, and a tinted atmosphere grade under every look.
-- `renderer.mjs` owns the single WebGL2 context, compiles a look the first time it
-  is drawn, and draws a frame into the corner of its canvas for the host to copy.
+Speed, scale and opacity default to 100%. Legacy weather data needs no migration.
+Presets save as editable layers and travel with the climate JSON. Overlay edits
+leave navigation, dice, forecast, temperature and hazard rules alone.
 
-The looks: clear (sun bloom and shafts), rain, storm (rain under a cloud deck,
-lightning and a flash), snow (and blizzard, dust), hail (and meteors), fog (and
-clouds, shadow, miasma, arcane mist), wind (and sand, ripples), embers (and creep,
-bubbles), motes (and static, swarm, runes, void, spores) and aurora.
+## Rendering
 
-Rules the check holds:
+`weather/effects.js` manages surfaces and the frame clock. The modules in
+`weather/fx/` are independent of Foundry.
 
-- One frame clock. Shedding is `Budget.ladder("clocks-weather", SHED_ORDER)`:
-  `fullRate` (60 to 30 fps), `depth` (the far layer), `haze` (the veil),
-  `resolution` (device pixel ratio 2 to 1), `motion` (the field holds still).
-- Every surface is registered with `Surfaces`; the shared context is released
-  when no surface holds it and rebuilt on the next draw.
-- Time reaches the shaders as a phase of a 64 s loop and every rate is a whole
-  number of turns, so nothing steps when the loop wraps.
-- Edges are antialiased over one device pixel, and no point is smaller than half
-  a device pixel.
+- `looks.mjs` resolves each layer to a shader and uniforms. A library kind can
+  use a specialized material while it retains its original archetype.
+  `recipes.mjs` contains the six overlay presets.
+- `shaders.mjs` supplies noise, lanes, antialiasing and premultiplied colour
+  to `skies.mjs`, `precipitation.mjs`, `phenomena.mjs` and `optics.mjs`.
+- `renderer.mjs` composites the passes in one WebGL2 context shared with the
+  clock's heat. Each surface copies the finished image once. Live condition
+  changes fade from one snapshot while only the new sky continues rendering.
+- The budget sheds frame rate (60 to 30 fps), far detail, haze, resolution
+  and finally motion. Each visible authored layer remains in the still.
+  Surfaces pause off screen and release their claims when idle.
+- Each layer loops after 64 seconds of its own elapsed time. All storm layers
+  on one surface share a strike timer independent of playback speed. Reduced
+  motion slows the field and disables strikes and transitions. None holds
+  still while retaining updates to the Watch and weather.
+
+See `.claude/skills/weather-fx-craft/SKILL.md` for material and preset authoring.
 
 ## Fixed along the way
 
@@ -127,11 +136,11 @@ Rules the check holds:
 ## Previews
 
 - `node tools/weather-fx-preview.mjs [--old]`, then `/.preview/weather.html`:
-  every kind, and every archetype no kind uses, at bar and chip size. `?impl=old` shows origin/main's
+  every kind, remaining archetype and layer preset at strip and chip size. `?impl=old` shows origin/main's
   renderer, `?seek=12` freezes a frame.
 - `node tools/time-tracker-preview.mjs [--old]`, then `/.preview/time.html`: the
   shipped `GlctHud` and the real Tension Clock playback against stubs.
-  `?wx=storm`, `collapsed=1`, `gm=0`, `h=19.5` (the hour), `seek=11`,
+  `?wx=storm`, `arch=frost`, `recipe=omen`, `view=wxeditor`, `collapsed=1`, `gm=0`, `h=19.5` (the hour), `seek=11`,
   `impl=old`, `view=watchnames`; for the clock `face=hourly`, `n=4`,
   `locked=1`, `tension=0`, `secret=1` and `play=seat|risky|single|clearing`
   (`ones=1` forces a 1, `dangerous=1`).

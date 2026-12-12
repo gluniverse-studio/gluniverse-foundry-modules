@@ -447,7 +447,9 @@ with the 3D dice on it; `n=6` for a Full Clock, `play=sixth|clearing|severity`,
 context, sounds listed in `window.__sounds`). The dice alone, on a stand-in
 HUD: `node tools/tension-dice-preview.mjs`, then `/.preview/tension-dice.html`.
 Neither check can compile GLSL, so look at one of them after touching
-`dice/look.mjs` or `dice/faces.mjs`. See `docs/TENSION_CLOCK.md`.
+`dice/block.mjs`, `dice/look.mjs` or `dice/faces.mjs`. Check `?n=6&vals=152346`
+at rest, then add `&act=risky&faces=152346&seek=1.45&hold=3500` for the lit plate.
+With `?n=6&vals=000000`, every face should show only the seal. See `docs/TENSION_CLOCK.md`.
 
 **When touching the time HUD's weather effects**
 (`features/clocks-tracker/weather/effects.js`, `weather/fx/`,
@@ -457,7 +459,11 @@ Neither check can compile GLSL, so look at one of them after touching
 node tools/weather-fx-check.mjs
 ```
 
-Zero problems required. Every surface (the bar's weather layer, the weather
+Zero problems required. The weather check covers legacy hexes, sanitized
+overlay stacks, localized dynamic keys, per-layer timing, in-place preview
+edits and ambient pause/resume. Check the editor with a three-overlay preset,
+then mute the base and reorder layers. Confirm the composition survives a
+climate export and import. Every surface (the bar's weather layer, the weather
 window's hero, the editors' previews) draws through **one** WebGL2 context on a
 detached canvas (`fx/renderer.mjs`) and copies its corner onto its own 2D canvas
 in the same task, so four strips never cost four of the browser's contexts. Each archetype maps to a look in `fx/looks.mjs`, and a few kinds draw a
@@ -470,9 +476,9 @@ look declares and the renderer never writes holds the driver's value; a rate on
 `node tools/weather-fx-preview.mjs && node tools/preview-server.mjs`, then
 `/.preview/weather.html` (`?seek=12` for stills, `?impl=old` beside `--old`). The
 whole HUD runs in `/.preview/time.html` (`tools/time-tracker-preview.mjs`;
-`wx`, `h`, `watchview`, `collapsed`, `gm`, `seek`). The check cannot compile GLSL: a look
+`wx`, `arch`, `recipe`, `h`, `watchview`, `collapsed`, `gm`, `seek`). The check cannot compile GLSL: a look
 that fails warns once and draws nothing, so look at the gallery after touching
-`fx/shaders.mjs`. See `docs/TIME_TRACKER.md`.
+any shader module in `fx/`. See `docs/TIME_TRACKER.md`.
 
 **When touching Stream Pacer** (`features/stream-pacer/`, `styles/stream-pacer.css`,
 `templates/stream-pacer/`, `assets/stream-pacer/`), re-run its check. Two of its

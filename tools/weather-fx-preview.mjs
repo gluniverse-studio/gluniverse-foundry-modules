@@ -1,6 +1,6 @@
 /**
  * tools/weather-fx-preview.mjs — write a live gallery of every weather kind, and
- * of every archetype no kind uses, drawn by the SHIPPED renderer.
+ * of unrepresented archetypes and layer recipes, drawn by the SHIPPED renderer.
  *
  * The page imports `scripts/features/clocks-tracker/weather/effects.js` and the
  * kind library over a preview server, so each strip is the code Foundry
@@ -68,15 +68,17 @@ try {
   const { WeatherEffect } = await import(impl);
   const { KINDS, effectFromKind } = await import("/scripts/features/clocks-tracker/weather/presets.js");
   const { WEATHER_ARCHETYPES } = await import("/scripts/features/clocks-tracker/const.js");
-  // Archetypes no shipped kind uses are still a GM's to pick in the weather
-  // editor (and world data), so they get a strip of their own.
-  const used = new Set(Object.values(KINDS).map((k) => k.archetype));
+  const { KIND_LOOK } = await import("/scripts/features/clocks-tracker/weather/fx/looks.mjs");
+  const { RECIPES } = await import("/scripts/features/clocks-tracker/weather/fx/recipes.mjs");
+  // Kind-specific shaders can differ from the underlying archetype.
+  const used = new Set(Object.keys(KINDS).filter(k => !KIND_LOOK[k]).map(k => KINDS[k].archetype));
   const bare = WEATHER_ARCHETYPES.filter((a) => !used.has(a));
   const only = q.get("only")?.split(",");
   const size = q.get("size");
   const rows = [
     ...Object.keys(KINDS).map((k) => ({ key: k, label: KINDS[k].label, spec: effectFromKind(k), group: "weather" })),
-    ...bare.map((a) => ({ key: a, label: a, spec: { archetype: a, intensity: 0.6, tintParticle: "#cfd6e0", tintGlow: "#5f7f9f", drift: "rise" }, group: "archetype" }))
+    ...bare.map((a) => ({ key: a, label: a, spec: { archetype: a, intensity: 0.6, tintParticle: "#cfd6e0", tintGlow: "#5f7f9f", drift: "rise" }, group: "archetype" })),
+    ...Object.entries(RECIPES).map(([key, layers]) => ({ key, label: key, spec: { ...effectFromKind("clear"), layers }, group: "recipe" }))
   ].filter((r) => !only || only.includes(r.key));
   const m = document.getElementById("m");
   const h = document.createElement("h1");
@@ -105,7 +107,7 @@ try {
   if (seek != null && typeof WeatherEffect.seek === "function") {
     // Hold the shared clock on one frame, with a strike in every storm.
     WeatherEffect.seek(Number(seek) || 0);
-    for (const e of live) if (e?.model?.look === "storm") { e._strike(0.8); e._draw(); }
+    for (const e of live) if (e?._storm != null || e?.model?.look === "storm") { e._strike(0.8); e._draw(); }
   }
   document.body.dataset.ready = "1";
 } catch (e) { errEl.textContent += (e.stack || e) + "\\n"; }

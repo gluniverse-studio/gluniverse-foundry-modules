@@ -174,7 +174,7 @@ export function lightMark(light, s) {
  * A 2D Tension Die: the dark block seen from above, with the 3D die's own
  * marks (dice/faces.mjs `faceGlyph`): cut pips for 2 to 6, and for the 1 the
  * hazard plate with its stroke. A face not known on this client wears the
- * seal (`SEAL`: no mark, a frosted pane), as the 3D die does. A 1 at rest is never lit: its stroke is a dark red
+ * seal (`SEAL`: no mark, a crosshatched shutter), as the 3D die does. A 1 at rest is never lit: its stroke is a dark red
  * and the HUD lights it only while a roll's call-out is up.
  */
 export function dieGlyph(faceValue, size = GEO.die) {
@@ -183,15 +183,39 @@ export function dieGlyph(faceValue, size = GEO.die) {
   return `<rect x="${-h}" y="${-h}" width="${size}" height="${size}" rx="${r2(size * 0.14)}" class="gltn-die-body"/>`
     + `<rect x="${-h + 1.5}" y="${-h + 1.5}" width="${size - 3}" height="${size - 3}" rx="${r2(size * 0.1)}" class="gltn-die-rim"/>`
     + (g.paper ? `<path d="${g.paper}" fill-rule="evenodd" class="gltn-die-pips"/>` : "")
-    + (g.seal ? `<path d="${g.seal}" fill-rule="evenodd" class="gltn-die-seal"/>` : "")
+    + (g.seal ? `<path d="${g.seal}" fill-rule="evenodd" class="gltn-die-seal"/>
+      <path d="${g.lattice}" class="gltn-die-lattice"/><path d="${g.band}" class="gltn-die-shutter"/>` : "")
+    + (g.guards ? `<path d="${g.guards}" class="gltn-die-guards"/>` : "")
     + (g.danger ? `<path d="${g.danger}" class="gltn-die-danger"/>` : "");
 }
 
 let uid = 0;
 
+/** The bezel is outside the play surface. Fine divisions sit between
+ *  the face's actual hour/minute indices. Leave a break at each joint. */
+function bezel(G, daily) {
+  let ticks = "", rim = "", joints = "";
+  const divisions = daily ? 96 : 120;
+  for (let i = 0; i < divisions; i++) {
+    if (i % (divisions / SOCKETS) === 0) continue;
+    const a = FACE_START - 30 + i * 360 / divisions;
+    const length = i % 4 === 0 ? 3.1 : 1.6;
+    ticks += `M${P(G.edge + .7, a)}L${P(G.edge + length, a)}`;
+  }
+  for (let k = 0; k < SOCKETS; k++) {
+    const a = segmentAngle(k);
+    rim += arcCW(G.edge + 4, a - 28, a + 28);
+    joints += `M${P(G.edge + .5, a - 30)}L${P(G.edge + 4, a - 30)}`;
+  }
+  return `<circle r="${G.edge + 5}" class="gltn-case"/>
+    <path d="${rim}" class="gltn-bezel"/><path d="${ticks}" class="gltn-knurl"/>
+    <path d="${joints}" class="gltn-joints"/>`;
+}
+
 /**
  * The dial's markup.
  *   lights     the six Watches' Light keys
+ *   plain      the day alone, without sockets or the sixth die warning
  *   drawsDice  a 3D renderer seats its own dice: the Sockets get no 2D glyphs
  *   geo        GEO (the bar's dial) or GEO_DISC (the collapsed HUD)
  *   hit        the Socket a die has just struck: it and its segment are drawn
@@ -206,9 +230,11 @@ let uid = 0;
  *              "gl": it leaves them clear and seats a slot (`data-heatslot`)
  *              under its ticks and Sockets for the HUD's live heat layer
  */
-export function dialSvg(view, { lights = [], drawsDice = false, id = `gltn${++uid}`, geo = GEO, hit = -1, drained = false, pour = [], drain = false, heat = "svg" } = {}) {
+export function dialSvg(view, { lights = [], plain = false, drawsDice = false, id = `gltn${++uid}`, geo = GEO, hit = -1, drained = false, pour = [], drain = false, heat = "svg" } = {}) {
   const pouring = (k) => (drain ? " is-draining" : pour.includes(k) ? " is-pouring" : "");
-  const G = geo, B = G.box;
+  // With no dice the six Watches can extend into the socket band.
+  const G = plain ? { ...geo, s1: geo.edge - 20, lip: geo.edge - 15, mark: 23 } : geo;
+  const B = G.box;
   const daily = view.face === "daily", gl = heat === "gl";
   // the stretches the SVG plate lights: every lit one, bar those whose heat is pouring or draining
   const plates = gl ? [] : litStretches(view).filter((k) => !drain && !pour.includes(k));
@@ -224,8 +250,9 @@ export function dialSvg(view, { lights = [], drawsDice = false, id = `gltn${++ui
   // the Daily face's lit lines (a lit Watch's lip, its stretch of the edge) carry the plate's own light, live heat or not
   const lines = daily ? litStretches(view).filter((k) => !drain && !pour.includes(k)) : [];
   for (const k of lines) s += heatGradient(`${id}e${k}`, k, G, true);
-  s += `</defs>`;
-  s += `<circle r="${G.edge}" class="gltn-ground"/><circle r="${G.edge}" class="gltn-wash"/>`;
+  s += `<radialGradient id="${id}steel"><stop offset="42%" class="gltn-core-stop"/><stop offset="83%" class="gltn-brush-stop"/><stop offset="100%" class="gltn-core-stop"/></radialGradient></defs>`;
+  s += bezel(G, daily);
+  s += `<circle r="${G.edge}" class="gltn-ground" fill="url(#${id}steel)"/><circle r="${G.edge}" class="gltn-wash"/>`;
   // the live heat layer's seat: over the ground, under everything the dial draws after it
   if (gl) s += `<foreignObject x="${-B}" y="${-B}" width="${B * 2}" height="${B * 2}" class="gltn-heatslot" data-heatslot></foreignObject>`;
 
@@ -247,7 +274,7 @@ export function dialSvg(view, { lights = [], drawsDice = false, id = `gltn${++ui
   for (let i = 0; i < steps; i++) {
     const a = FACE_START - 30 + (i * 360) / steps;
     if (i % (steps / SOCKETS) === 0) major += `M${P(G.edge - 6.5, a)}L${P(G.edge, a)}`;
-    else if (daily || i % 2 === 0) {
+    else {
       // over a lit Daily plate a tick is cut for its ground: dark on the hot metal behind the die, pale on the cooling metal beside it
       const off = (((a - FACE_START) % 60) + 60) % 60, k = Math.floor((((a - FACE_START + 30) % 360) + 360) % 360 / 60);
       const d = `M${P(G.edge - 3, a)}L${P(G.edge, a)}`;
@@ -266,15 +293,20 @@ export function dialSvg(view, { lights = [], drawsDice = false, id = `gltn${++ui
     const light = lights[k] ?? "daylight";
     const full = view.n >= SOCKETS;
     const st = full ? "full" : seg.state;
-    const cls = `gltn-seg is-${st}${daily ? ` l-${light}` : ""}${seg.sixth ? " is-sixth" : ""}${hit === k ? " is-hit" : ""}${!daily && (st === "passed" || st === "full") ? pouring(k) : ""}`;
+    const hazard = !plain && seg.sixth;
+    const cls = `gltn-seg is-${st}${daily ? ` l-${light}` : ""}${hazard ? " is-sixth" : ""}${hit === k ? " is-hit" : ""}${!daily && (st === "passed" || st === "full") ? pouring(k) : ""}`;
     // every plate is swept: its cuts lean `slant` degrees, an echo of the 115° cut
     const d = sector(G.s0, G.s1, a0, a1, G.gap, G.slant ?? 0);
     s += `<g class="${cls}" data-seg="${k}"><path d="${d}" class="gltn-body"/>`;
     // the machining shows faintly on an unlit Hourly plate (a lit one's is the heat's)
     if (!daily && st !== "passed" && st !== "full") s += `<path d="${groovePath(G, a)}" class="gltn-groove"/>`;
     if (!daily && plates.includes(k)) s += heatPlate(id, k, G, false);
-    if (seg.sixth && st !== "full" && st !== "passed") s += `<path d="${d}" fill="url(#${id}h)" class="gltn-hatch"/>`;
+    if (hazard && st !== "full" && st !== "passed") s += `<path d="${d}" fill="url(#${id}h)" class="gltn-hatch"/>`;
     if (st === "current") s += `<path d="${sector(G.s0 + 1, G.s1 - 1, a0, a1, G.gap + 2, G.slant ?? 0)}" class="gltn-ring"/>`;
+    if (plain) {
+      const band = sector(G.lip + 3, G.edge - 5, a0, a1, G.gap);
+      s += `<path class="gltn-dayband" d="${band}"/>`;
+    }
     if (daily) {
       const [x, y] = pt((G.s0 + G.s1) / 2 + 1, a);
       s += `<g transform="translate(${x},${y})" class="gltn-mark">${lightMark(light, G.mark)}</g>`;
@@ -294,15 +326,19 @@ export function dialSvg(view, { lights = [], drawsDice = false, id = `gltn${++ui
     }
   }
 
-  for (const sock0 of view.sockets) {
+  for (const sock0 of plain ? [] : view.sockets) {
     const sock = drained ? { ...sock0, state: "empty", face: null } : sock0;
     const k = sock.k, a = segmentAngle(k), [x, y] = pt(G.sock, a), p = G.pocket, h = p / 2;
+    // A pair of radial keys locates the socket between the plate and rim.
+    s += `<path d="M${P(G.lip+5,a-23)}L${P(G.edge-9,a-18)}M${P(G.lip+5,a+23)}L${P(G.edge-9,a+18)}" class="gltn-keys"/>`;
     s += `<g transform="translate(${x},${y}) rotate(${a})" class="gltn-socket is-${sock.state}${sock.sixth ? " is-sixth" : ""}${hit === k ? " is-hit" : ""}" data-socket="${k}">`
       + `<rect x="${-h}" y="${-h}" width="${p}" height="${p}" class="gltn-well"/>`;
     if (sock.sixth && sock.state !== "seated") s += `<rect x="${-h + 1}" y="${-h + 1}" width="${p - 2}" height="${p - 2}" fill="url(#${id}h)" class="gltn-hatch"/>`;
     s += `<rect x="${-h + 0.5}" y="${-h + 0.5}" width="${p - 1}" height="${p - 1}" class="gltn-wellline"/>`
       + `<path d="M${-h + 1},${-h + 1.5}H${h - 1}" class="gltn-welldepth"/>`;
-    if (sock.state !== "seated" && !sock.sixth) s += `<path d="M-3.5,0H3.5M0,-3.5V3.5" class="gltn-seat"/>`;
+    if (sock.state !== "seated" && !sock.sixth) {
+      s += `<path d="M0,-4L4,0 0,4 -4,0Z M-11,0H-7 M7,0H11" class="gltn-seat"/>`;
+    }
     if (sock.state === "next") {
       const c = h + 2.5, q = 6;
       s += `<path d="M${-c},${-c + q}V${-c}H${-c + q}M${c - q},${-c}H${c}V${-c + q}M${c},${c - q}V${c}H${c - q}M${-c + q},${c}H${-c}V${c - q}" class="gltn-corners"/>`;
@@ -328,9 +364,10 @@ export function dialSvg(view, { lights = [], drawsDice = false, id = `gltn${++ui
   s += `<circle r="${G.hub}" class="gltn-hubdisc"/>`;
   if (view.gm && Number.isFinite(view.gm.hand)) {
     const h0 = G.disc ? G.hub + 1.5 : 4, h1 = G.lip + G.lipW / 2;
-    s += `<path d="M${P(h0, view.gm.hand)}L${P(h1, view.gm.hand)}" class="gltn-hand-shade"/><path d="M${P(h0, view.gm.hand)}L${P(h1, view.gm.hand)}" class="gltn-hand"/>`;
+    s += `<path d="M${P(h0, view.gm.hand)}L${P(h1, view.gm.hand)}" class="gltn-hand-shade"/><path d="M${P(h0, view.gm.hand)}L${P(h1, view.gm.hand)}" class="gltn-hand"/>`
+      + `<path transform="rotate(${view.gm.hand})" d="M0,${-h1-2}l3,6 -3,3 -3,-3Z" class="gltn-hand-tip"/>`;
   }
-  if (!G.disc) s += `<circle r="3" class="gltn-axle"/>`;
+  if (!G.disc) s += `<circle r="7" class="gltn-collar"/><circle r="3" class="gltn-axle"/>`;
   if (view.locked) s += `<circle r="${G.edge - 1}" fill="url(#${id}c)" class="gltn-shutter"/>`;
   s += `</svg>`;
   return s;

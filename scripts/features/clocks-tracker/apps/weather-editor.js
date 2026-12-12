@@ -3,8 +3,7 @@
  * modeled on the calendar editor, extended with:
  *   • Season tabs over the climate's per-season flowers + Navigation Hexes.
  *   • A clickable flower: pick a hex → edit label/icon/description/temperature/
- *     effect note + the full effect spec (archetype/kind, intensity, two colour
- *     pickers, drift, ominous) with a live Pixi preview.
+ *     effect note, base effect and editable overlays with a live preview.
  *   • A Navigation-Hex editor: roll-total → direction map, per-face edge rules,
  *     dice selector, and a live trend/probability preview.
  *   • Presets dropdown + JSON import/export (validated on import).
@@ -16,6 +15,8 @@
 import { MODULE_ID, SETTINGS, WEATHER_DIRECTIONS, WEATHER_ARCHETYPES, WEATHER_DRIFTS, WEATHER_DICE, FALLBACK_TINTS } from "../const.js";
 import { HEX_LAYOUT, HEX_BOUNDS, HEX_COUNT } from "../weather/hex-geometry.js";
 import { WeatherStore } from "../weather/weather-store.js";
+import { RECIPES } from "../weather/fx/recipes.mjs";
+import { BLENDS, FX_RANGES, MAX_OVERLAYS, normalizeLayers, sceneOptions } from "../weather/fx/looks.mjs";
 import { WeatherEffect } from "../weather/effects.js";
 import { WEATHER_PRESETS, KIND_LIST, effectFromKind, freshState, isClimateSeasonal } from "../weather/presets.js";
 
@@ -58,7 +59,7 @@ export class WeatherEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   _regionKey = null;   // which region this editor session is editing
   _seasonKey = null;   // active season tab
   _selected = 0;       // selected hex index
-  _preview = null;     // hex-form Pixi preview
+  _preview = null;     // hex-form weather preview
   _tiles = new Map();
 
   async _prepareContext(options) {
@@ -295,7 +296,7 @@ export class WeatherEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   _buildHexForm() {
     const host = this.element.querySelector("[data-hexform]");
     host.replaceChildren();
-    // the preview host is recreated below, so drop the old Pixi canvas first
+    // the preview host is recreated below, so drop the old weather canvas first
     this._preview?.destroy(); this._preview = null;
     const hex = this._season?.hexes?.[this._selected];
     if (!hex) return;
@@ -310,8 +311,8 @@ export class WeatherEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       return r;
     };
     const input = (val, oninput, attrs = {}) => {
-      const i = document.createElement("input"); i.type = attrs.type ?? "text"; i.value = val ?? "";
-      Object.assign(i, attrs); i.addEventListener(attrs.type === "range" || attrs.type === "color" ? "input" : "change", oninput);
+      const i = document.createElement("input"); i.type = attrs.type ?? "text";
+      Object.assign(i, attrs); i.value = val ?? ""; i.addEventListener(attrs.type === "range" || attrs.type === "color" ? "input" : "change", oninput);
       return i;
     };
     const select = (options, val, onchange) => {
@@ -336,7 +337,7 @@ export class WeatherEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       ev => {
         if (!ev.target.value) return;
         const fresh = effectFromKind(ev.target.value);
-        Object.assign(hex.effect, fresh);
+        Object.assign(hex.effect, fresh, sceneOptions(fresh));  // custom layers survive a base change
         // pull the kind's default label/icon if the hex is still blank/default
         const lib = KIND_LIST.find(k => k.key === ev.target.value);
         if (lib && (!hex.label)) hex.label = lib.label;
@@ -360,22 +361,7 @@ export class WeatherEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     const sec = document.createElement("div"); sec.className = "wxe-fsubtitle"; sec.textContent = L("GLCT.weather.editor.effect");
     host.appendChild(sec);
 
-    host.appendChild(row("GLCT.weather.editor.archetype", select(
-      WEATHER_ARCHETYPES.map(a => ({ value: a, label: L(`GLCT.weather.arch.${a}`) })), e.archetype,
-      ev => { e.archetype = ev.target.value; this._updatePreview(); }
-    )));
-    host.appendChild(row("GLCT.weather.editor.drift", select(
-      WEATHER_DRIFTS.map(d => ({ value: d, label: L(`GLCT.weather.drift.${d}`) })), e.drift,
-      ev => { e.drift = ev.target.value; this._updatePreview(); }
-    )));
-
-    const intens = input(e.intensity, ev => { e.intensity = Number(ev.target.value); this._updatePreview(); }, { type: "range", min: 0, max: 1, step: 0.05 });
-    host.appendChild(row("GLCT.weather.editor.intensity", intens));
-
-    const cp = input(e.tintParticle, ev => { e.tintParticle = ev.target.value; this._updatePreview(); this._buildFlower(); }, { type: "color" });
-    host.appendChild(row("GLCT.weather.editor.tintParticle", cp));
-    const cg = input(e.tintGlow, ev => { e.tintGlow = ev.target.value; this._updatePreview(); this._buildFlower(); }, { type: "color" });
-    host.appendChild(row("GLCT.weather.editor.tintGlow", cg));
+    this._buildEffectFields(host, e, { row, input, select, L });
 
     const omWrap = document.createElement("label"); omWrap.className = "wxe-frow checkbox";
     const om = document.createElement("input"); om.type = "checkbox"; om.checked = !!e.ominous;
@@ -407,6 +393,112 @@ export class WeatherEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     host.appendChild(Object.assign(document.createElement("p"), { className: "wxe-hint", textContent: L("GLCT.weather.editor.disallowHint") }));
 
     this._updatePreview();
+  }
+
+  _buildEffectFields(host, e, { row, input, select, L }) {
+    const types = WEATHER_ARCHETYPES.map(a => ({ value: a, label: L(`GLCT.weather.arch.${a}`) }));
+    const drifts = WEATHER_DRIFTS.map(d => ({ value: d, label: L(`GLCT.weather.drift.${d}`) }));
+    const blends = BLENDS.map(b => ({ value: b, label: L(`GLCT.weather.blend.${b}`) }));
+    const fields = (target, layer, base = false) => {
+      const options = sceneOptions(layer);
+      const edit = (key, value) => {
+        layer[key] = value;
+        this._updatePreview();
+        if (base && key === "tintParticle") this._buildFlower();
+      };
+      const choice = (key, choices) => target.append(row(`GLCT.weather.editor.${key}`,
+        select(choices, layer[key], ev => edit(key, ev.target.value))));
+      choice("archetype", types);
+      choice("drift", drifts);
+      if (!base) choice("blend", blends);
+      for (const [key, [min, max]] of Object.entries(FX_RANGES)) {
+        const control = document.createElement("span");
+        control.className = "wxe-slider";
+        const value = document.createElement("span");
+        const show = n => { value.textContent = Math.round(n * 100) + "%"; };
+        const range = input(options[key], ev => {
+          show(ev.target.valueAsNumber);
+          edit(key, ev.target.valueAsNumber);
+        }, { type: "range", min, max, step: 0.05 });
+        show(options[key]);
+        control.append(range, value);
+        target.append(row(`GLCT.weather.editor.${key}`, control));
+      }
+      for (const key of ["tintParticle", "tintGlow"]) {
+        target.append(row(`GLCT.weather.editor.${key}`,
+          input(layer[key], ev => edit(key, ev.target.value), { type: "color" })));
+      }
+    };
+    fields(host, e, true);
+
+    // The base identifies this hex to the weather walk and integrations.
+    // Edit its visual overlays independently, keeping the live canvas mounted.
+    let layers = normalizeLayers(e.layers);
+    const stack = document.createElement("div");
+    stack.className = "wxe-layers";
+    const button = (key, icon, click, disabled = false) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.title = L(`GLCT.weather.editor.${key}`);
+      b.setAttribute("aria-label", b.title);
+      b.disabled = disabled;
+      if (icon) b.append(Object.assign(document.createElement("i"), { className: "fa-solid fa-" + icon }));
+      else b.textContent = b.title;
+      b.addEventListener("click", click);
+      return b;
+    };
+    const rebuild = (open = -1) => {
+      stack.replaceChildren();
+      const commit = index => {
+        e.layers = layers;
+        rebuild(index);
+        this._updatePreview();
+      };
+      layers.forEach((layer, i) => {
+        const panel = document.createElement("details");
+        panel.open = i === open;
+        const summary = document.createElement("summary");
+        const title = () => {
+          summary.textContent = `${i+1} · ${L(`GLCT.weather.arch.${layer.archetype}`)}`;
+        };
+        title();
+        const body = document.createElement("div");
+        body.className = "wxe-layer-fields";
+        const actions = document.createElement("div");
+        actions.className = "wxe-layer-actions";
+        const move = j => {
+          [layers[i], layers[j]] = [layers[j], layers[i]];
+          commit(j);
+        };
+        actions.append(
+          button("layerUp", "arrow-up", () => move(i-1), i === 0),
+          button("layerDown", "arrow-down", () => move(i+1), i === layers.length - 1),
+          button("duplicateLayer", "clone", () => { layers.splice(i+1, 0, { ...layer }); commit(i+1); }, layers.length >= MAX_OVERLAYS),
+          button("removeLayer", "trash", () => { layers.splice(i, 1); commit(-1); })
+        );
+        body.append(actions);
+        fields(body, layer);
+        body.addEventListener("change", title);
+        panel.append(summary, body);
+        stack.append(panel);
+      });
+      stack.append(button("addLayer", null, () => {
+        layers.push(...normalizeLayers([{ archetype: "motes", drift: "rise", opacity: .65,
+          tintParticle: e.tintParticle, tintGlow: e.tintGlow }]));
+        commit(layers.length - 1);
+      }, layers.length >= MAX_OVERLAYS));
+    };
+    if (Array.isArray(e.layers)) e.layers = layers;
+    const recipes = select([{ value: "", label: L("GLCT.weather.editor.customLayers") },
+      ...Object.keys(RECIPES).map(key => ({ value: key, label: L(`GLCT.weather.recipe.${key}`) }))], "", ev => {
+      if (!ev.target.value) return;
+      e.layers = layers = normalizeLayers(RECIPES[ev.target.value]);
+      ev.target.value = "";
+      rebuild();
+      this._updatePreview();
+    });
+    host.append(row("GLCT.weather.editor.recipe", recipes), stack);
+    rebuild();
   }
 
   _updatePreview() {
@@ -555,13 +647,16 @@ export class WeatherEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         const climate = JSON.parse(await file.text());
         const err = this._validate(climate);
         if (err) { ui.notifications.error(err); return; }
+        for (const season of Object.values(climate.seasons)) {
+          season.hexes.forEach((hex, i) => WeatherStore._sanitizeHex(hex, i));
+        }
         this._working = climate;
         this._seasonKey = Object.keys(climate.seasons)[0];
         this._selected = climate.startHexIndex ?? 0;
         this._syncClimateFields();
         this._buildTabs(); this._rebuildSeason();
         ui.notifications.info(game.i18n.localize("GLCT.weather.editor.imported"));
-      } catch (e) { ui.notifications.error(`Invalid weather file: ${e.message}`); }
+      } catch (e) { ui.notifications.error(game.i18n.format("GLCT.weather.editor.invalidFile", { message: e.message })); }
     });
     input.click();
   }

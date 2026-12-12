@@ -129,20 +129,14 @@ export const STEPS = ["stretch", "hour", "watch", "day"];
 /** The 6 hex-face directions, clockwise from the top (matches HEX_LAYOUT). */
 export const WEATHER_DIRECTIONS = ["up", "upperRight", "lowerRight", "down", "lowerLeft", "upperLeft"];
 
-/**
- * Pixi motion archetypes the effects engine implements. Originally weather-only
- * (decision #8, §4.6), and the library spans more than weather: Delving mode
- * (removed, ADR 0017) brought in a second batch, which weather hexes still use
- * and world data still stores. The first nine are the original weather set; the
- * rest are the "atmosphere" batch (shadow closing in, creeping rot, spores,
- * miasma, signal static, swarms, drips, depth bubbles, runes, void, dust, rising
- * ripples). Each is still just "motion archetype × two tints × drift" — the new
- * looks are texture/blend/motion remaps, no per-effect bespoke code.
- */
+/** Saved weather vocabulary. Keep the original nine and the atmospheric
+ *  effects from Delving (ADR 0017) available to existing weather hexes.
+ *  weather/fx/looks.mjs selects the shader for each archetype or variant. */
 export const WEATHER_ARCHETYPES = [
   "clear", "streaks", "flakes", "volume", "flashes", "motes", "embers", "gusts", "shards",
   // ---- expanded shared batch ----
-  "shadow", "creep", "spores", "miasma", "static", "swarm", "drips", "bubbles", "runes", "void", "dust", "ripples"
+  "shadow", "creep", "spores", "miasma", "static", "swarm", "drips", "bubbles", "runes", "void", "dust", "ripples",
+  "aurora", "petals", "fireflies", "clouds", "meteors", "sand", "frost", "vortex", "eclipse", "mirage"
 ];
 
 /** Alias: the archetype list is no longer weather-specific. Prefer this name in new code. */
