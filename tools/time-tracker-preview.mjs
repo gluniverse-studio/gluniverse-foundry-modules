@@ -225,8 +225,8 @@ try {
     worldTime: (4711 * perYear + 96) * 86400 + Math.round(hour * 6) * 600,
     calendar,
     get components() { return calendar.timeToComponents(this.worldTime); },
-    async advance(s) { this.worldTime += s; GlctHud.refreshState(); },
-    async set(t) { this.worldTime = t; GlctHud.refreshState(); }
+    async advance(s) { await this.set(this.worldTime + s); },
+    async set(t) { this.worldTime = t; syncWatch(); GlctHud.refreshState(); }
   };
   const isGM = q.get("gm") !== "0";
   // No WebGL at all: the dice report "unavailable" and the HUD's 2D dice play every beat.
@@ -332,7 +332,8 @@ try {
   // This harness opens the HUD directly, bypassing module.js onReady.
   const { TimeEngine } = await import(BASE + "scripts/features/clocks-tracker/engine.js");
   const { WeatherEffect } = await import(BASE + "scripts/features/clocks-tracker/weather/effects.js");
-  WeatherEffect.setWatch?.(TimeEngine.getState().watchIndex);
+  const syncWatch = () => WeatherEffect.setWatch?.(TimeEngine.getState().watchIndex);
+  syncWatch();
   window.GlctHud = GlctHud;
   await GlctHud.open();
 
