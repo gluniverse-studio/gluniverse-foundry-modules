@@ -3,7 +3,7 @@
 GM clocks, counters, points, pools, tasks and hazards on a dock over the map,
 plus private trackers on a PF2e character sheet tab. The feature id is
 `clocks-trackers`, a promoted sub-feature of `clocks-tracker` that runs without
-the time engine (see the clocks-tracker section of `CLAUDE.md`).
+the time engine (see the clocks-tracker section of `feature-checks.md`).
 
 ## Files
 

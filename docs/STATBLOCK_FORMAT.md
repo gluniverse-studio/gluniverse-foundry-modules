@@ -25,7 +25,7 @@ Two things keep the format honest:
 
   It stubs the handful of globals the parser touches (`game.i18n`,
   `foundry.utils`, `CONFIG.PF2E`) and calls `api.parse`. No package.json, no
-  dependencies — the same spirit as the `node --check` one-liners in CLAUDE.md.
+  dependencies — the same spirit as the `node --check` one-liners in feature-checks.md.
 
   It also checks files directly:
 
