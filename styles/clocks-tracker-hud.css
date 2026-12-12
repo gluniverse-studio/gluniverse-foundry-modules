@@ -135,7 +135,7 @@
 #glct-hud .bar {
   position: absolute; left: 0; top: 0; width: var(--glct-hud-w); height: var(--glct-bar-h);
   overflow: hidden; isolation: isolate; background: var(--glct-slab);
-  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--glct-cut-lg)), calc(100% - var(--glct-cut-lg)) 100%, 0 100%);
   -webkit-mask-image: radial-gradient(circle at var(--glct-cx) var(--glct-cy), transparent calc(var(--glct-bite) - 0.5px), #000 calc(var(--glct-bite) + 0.5px));
   mask-image: radial-gradient(circle at var(--glct-cx) var(--glct-cy), transparent calc(var(--glct-bite) - 0.5px), #000 calc(var(--glct-bite) + 0.5px));
 }

@@ -11,6 +11,8 @@
  * so a retargeted hex always draws what its archetype says.
  */
 
+import { WEATHER_DRIFTS, WEATHER_TINTS } from "./defaults.mjs";
+
 /** Saved vocabulary → shader. Variants in a family share a compiled
  *  program, with four numeric channels for its material switches. */
 export const ARCHETYPE_LOOK = Object.freeze({
@@ -180,9 +182,9 @@ export function normalizeLayers(layers) {
     ...sceneOptions(layer),
     archetype: layer.archetype,
     blend: BLENDS.includes(layer.blend) ? layer.blend : "normal",
-    drift: ["fall", "rise", "left", "right", "still"].includes(layer.drift) ? layer.drift : "fall",
-    tintParticle: color(layer.tintParticle, "#cfe8ff"),
-    tintGlow: color(layer.tintGlow, "#7fb4e6")
+    drift: WEATHER_DRIFTS.includes(layer.drift) ? layer.drift : "fall",
+    tintParticle: color(layer.tintParticle, WEATHER_TINTS.tint),
+    tintGlow: color(layer.tintGlow, WEATHER_TINTS.glow)
   }));
 }
 

@@ -1,5 +1,6 @@
 /** Shared constants for GLUniverse — Clocks & Tracker. */
 
+import { WEATHER_TINTS } from "./weather/fx/defaults.mjs";
 import { PALETTE, withAlpha, mix } from "../../core/theme.mjs";
 
 /**
@@ -109,7 +110,7 @@ export const LIGHTS = ["daylight", "twilight", "darkness"];
  * to be made in twenty places to take effect.
  */
 export const FALLBACK_TINTS = Object.freeze({
-  weather: Object.freeze({ tint: "#cfe8ff", glow: "#7fb4e6" }),
+  weather: WEATHER_TINTS,
   weatherTile: Object.freeze({ tint: "#3a4250", glow: "#7fb4e6" }),
 });
 
@@ -143,7 +144,7 @@ export const WEATHER_ARCHETYPES = [
 export const EFFECT_ARCHETYPES = WEATHER_ARCHETYPES;
 
 /** Drift directions an archetype may honour. */
-export const WEATHER_DRIFTS = ["fall", "rise", "left", "right", "still"];
+export { WEATHER_DRIFTS } from "./weather/fx/defaults.mjs";
 
 /** Supported Navigation-Hex dice systems (extensible). */
 export const WEATHER_DICE = ["2d6", "d6+d8"];

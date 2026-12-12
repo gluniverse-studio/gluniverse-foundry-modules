@@ -329,6 +329,10 @@ try {
   if (q.has("motion")) document.body.style.setProperty("--gl-motion-scale", q.get("motion"));
 
   const { GlctHud } = await import(BASE + "scripts/features/clocks-tracker/apps/hud.js");
+  // This harness opens the HUD directly, bypassing module.js onReady.
+  const { TimeEngine } = await import(BASE + "scripts/features/clocks-tracker/engine.js");
+  const { WeatherEffect } = await import(BASE + "scripts/features/clocks-tracker/weather/effects.js");
+  WeatherEffect.setWatch?.(TimeEngine.getState().watchIndex);
   window.GlctHud = GlctHud;
   await GlctHud.open();
 

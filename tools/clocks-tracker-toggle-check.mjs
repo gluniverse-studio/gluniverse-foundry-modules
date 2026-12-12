@@ -285,7 +285,7 @@ const moduleSource = read("scripts/features/clocks-tracker/module.js")
 
 /** Run one or both halves of the lifecycle and report everything they wired. */
 function drive({ features = {}, halves = ["engine", "trackers"] }) {
-  const log = { hooks: [], keys: [], styles: [], sheet: 0, calendar: 0, handlers: 0, dock: 0, hud: 0, conversions: 0 };
+  const log = { hooks: [], watches: [], keys: [], styles: [], sheet: 0, calendar: 0, handlers: 0, dock: 0, hud: 0, conversions: 0 };
   const el = () => ({
     rel: "", href: "", dataset: {}, style: {},
     classList: { add() {}, remove() {}, contains: () => false },
@@ -307,7 +307,7 @@ function drive({ features = {}, halves = ["engine", "trackers"] }) {
       getElementById: () => null,
       body: { after() {} },
     },
-    Hooks: { on: (name) => log.hooks.push(name) },
+    Hooks: { on(name, handler) { log.hooks.push(name); if (name === "updateWorldTime") log.tick = handler; } },
     game: {
       user: { isGM: true },
       i18n: { localize: (k) => k },
@@ -329,6 +329,7 @@ function drive({ features = {}, halves = ["engine", "trackers"] }) {
     TrackerStore: { registerHandlers: () => { log.handlers++; } },
     TrackerSheet: { register: () => { log.sheet++; } },
     WeatherEngine: { evaluate: async () => {} },
+    WeatherEffect: { setWatch: index => log.watches.push(index) },
     WeatherHud: { toggle() {} },
     // Deliberately TRUE in every run: a surface that reads these instead of
     // asking Features is exactly the bug, so the stub always says yes.
@@ -369,6 +370,17 @@ check("trackers only → pool persistence is wired and the dock opens",
 check("trackers only → the time HUD is never opened", run.log.hud === 0);
 check("trackers only → the delve resources are offered to the conversion once",
   run.log.conversions === 1);
+
+// The weather window still needs the public Watch with no Time HUD or scene tint.
+run = drive({ features: { weather: true }, halves: ["engine"] });
+run.ctx.game.user.isGM = false;
+let watchIndex = 3;
+run.ctx.TimeEngine.getState = () => ({ watchIndex });
+await run.ctx.onReady();
+watchIndex = 4;
+run.log.tick();
+check("standalone weather → the sky starts at Dusk and follows Night without a Time HUD",
+  run.log.hud === 0 && run.log.watches.join(",") === "3,4");
 
 /* --- both halves, in either order: everything shared is wired exactly once --- */
 for (const halves of [["engine", "trackers"], ["trackers", "engine"]]) {

@@ -11,6 +11,7 @@
 import { MODULE_ID, SETTINGS, HOOKS, WEATHER_HISTORY_CAP, WEATHER_DIRECTIONS, WEATHER_ARCHETYPES, WEATHER_DICE } from "../const.js";
 import { makeDefaultWeather, freshState, makeRegion, buildTemperate, isClimateSeasonal } from "./presets.js";
 import { HEX_COUNT } from "./hex-geometry.js";
+import { WEATHER_DRIFTS, WEATHER_TINTS } from "./fx/defaults.mjs";
 import { normalizeLayers, sceneOptions } from "./fx/looks.mjs";
 import { clamp01, hex6 } from "../../../core/util.mjs";
 
@@ -292,9 +293,9 @@ export class WeatherStore {
       if (Object.hasOwn(e, key)) e[key] = value;
     }
     if (Object.hasOwn(e, "layers")) e.layers = normalizeLayers(e.layers);
-    e.tintParticle = hex6(e.tintParticle, "#cfe8ff");
-    e.tintGlow = hex6(e.tintGlow, "#7fb4e6");
-    e.drift = ["fall", "rise", "left", "right", "still"].includes(e.drift) ? e.drift : "fall";
+    e.tintParticle = hex6(e.tintParticle, WEATHER_TINTS.tint);
+    e.tintGlow = hex6(e.tintGlow, WEATHER_TINTS.glow);
+    e.drift = WEATHER_DRIFTS.includes(e.drift) ? e.drift : "fall";
     e.ominous = !!e.ominous;
     if (typeof e.kind !== "string") e.kind = "";
   }

@@ -329,7 +329,6 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   _paintText(st, view, truth) {
     const w = WATCHES[st.watchIndex] ?? WATCHES[0];
     const next = (st.watchIndex + 1) % WATCHES.length;
-    WeatherEffect.setWatch(st.watchIndex);
     this.element.querySelector(".hud-root").dataset.skyWatch = w.key;
     this.element.querySelectorAll("[data-watches] i").forEach((el, i) => {
       el.classList.toggle("is-current", i === st.watchIndex);

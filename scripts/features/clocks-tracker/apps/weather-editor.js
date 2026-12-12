@@ -419,8 +419,8 @@ export class WeatherEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         const range = input(options[key], ev => {
           show(ev.target.valueAsNumber);
           edit(key, ev.target.valueAsNumber);
-        }, { type: "range", min, max, step: 0.05 });
-        show(options[key]);
+        }, { type: "range", min, max, step: 0.01 });
+        show(range.valueAsNumber);
         control.append(range, value);
         target.append(row(`GLCT.weather.editor.${key}`, control));
       }

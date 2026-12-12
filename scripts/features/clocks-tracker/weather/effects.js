@@ -35,6 +35,7 @@ import { followAmbientTier } from "../ambient.mjs";
 import { clamp } from "../../../core/util.mjs";
 import { Budget } from "../../../core/budget.mjs";
 import { Surfaces } from "../../../core/gl-surfaces.mjs";
+import { WEATHER_TINTS } from "./fx/defaults.mjs";
 import { FxRenderer, NO_BOLT } from "./fx/renderer.mjs";
 import {
   BOLT, DPR, FPS, LOOP_SECONDS, SHED_ORDER, hasBolts, makeBolt, resolveScene
@@ -286,7 +287,7 @@ export class WeatherEffect {
   }
 
   setSpec(spec, { transition = false } = {}) {
-    const s = spec ?? { archetype: "clear", intensity: 0.3, tintParticle: "#cfe8ff", tintGlow: "#7fb4e6", drift: "still" };
+    const s = spec ?? { archetype: "clear", intensity: 0.3, tintParticle: WEATHER_TINTS.tint, tintGlow: WEATHER_TINTS.glow, drift: "still" };
     // Weather walks may save an unchanged condition on successive ticks.
     // In particular, keep the current storm's quiet interval running.
     // Editors mutate layer arrays in place, so compare resolved values.

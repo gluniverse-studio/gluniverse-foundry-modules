@@ -239,6 +239,11 @@ try {
     const stopped = draws;
     for (const cb of frames.splice(0)) cb(t += 17);
     if (draws !== stopped || frame.u.uFlash) fail("ambient pause kept a flash or continued drawing");
+    WeatherEffect.setWatch(4);
+    if (draws !== stopped + 1 || frame.u.uWatch !== 4 || frame.u.uFlash)
+      fail("a still sky did not redraw when the public Watch changed");
+    WeatherEffect.setWatch(4);
+    if (draws !== stopped + 1) fail("unchanged Watch repainted a still sky");
     Budget.setAmbient(true);
     const restarted = draws;
     for (const cb of frames.splice(0)) cb(t += 17);
