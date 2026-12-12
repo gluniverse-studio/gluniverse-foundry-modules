@@ -425,7 +425,7 @@ export const THAUM_TIPS = {
     const head = headOfUse(k.ev.name || t("GLRAIL.kit.thaum.evName"), k.ev.cost, t, k.ev.freq);
     const state = up ? t(up.mode === "mortal-weakness" ? "GLRAIL.kit.thaum.tip.mortal" : "GLRAIL.kit.thaum.tip.antithesis", { name: markName(k, t), value: up.value ?? "?", type: up.type ?? "" })
       : k.botched ? t("GLRAIL.kit.thaum.tip.botched") : t("GLRAIL.kit.thaum.tip.none");
-    const press = !k.ev.module ? t("GLRAIL.kit.thaum.tip.noModule") : evSpent(k) ? t("GLRAIL.kit.thaum.tip.spent") : t(up ? "GLRAIL.kit.thaum.tip.again" : "GLRAIL.kit.thaum.tip.press");
+    const press = evSpent(k) ? t("GLRAIL.kit.thaum.tip.spent") : t(up ? "GLRAIL.kit.thaum.tip.again" : "GLRAIL.kit.thaum.tip.press");
     return lines(head, state, k.ev.rule, press);
   },
   imp: (k, x, t) => {

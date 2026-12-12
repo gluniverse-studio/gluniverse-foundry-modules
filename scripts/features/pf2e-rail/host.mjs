@@ -705,7 +705,7 @@ export class RailHost {
       /* so is a mark standing in the quarry slot (kits/act.mjs commitMark) */
       if (this.markBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "mark");
       /* …and an exploit standing in the EV slot is committed by the
-         module's answer, which arrives as this diff (kits/act.mjs) */
+         effect, which arrives as this diff (kits/act.mjs) */
       if (this.exploiting && mo.kit?.length) mo.kit = exploitAnswer(this, mo.kit, model.kit);
       /* …and a stance presented in the drawer is stamped by PF2e's answer */
       if (this.stancesBusy && mo.kit?.length) mo.kit = mo.kit.filter((b) => b !== "stance");
@@ -1617,6 +1617,10 @@ export class RailHost {
     if (p.kind === "action") {
       const item = actor.items.get(p.id);
       this.closePeek();
+      /* The gauge and the Actions tab share one check and one frequency. */
+      if (pa === "use" && item && item.id === this.model?.kit?.ev?.id) {
+        return kitPress(this, "exploit", this.root?.querySelector('[data-kit="exploit"]') ?? document.createElement("button"), event);
+      }
       /* Battle Medicine goes straight to the check (medicine.mjs), on the target */
       if (pa === "use" && featMatches(item?.slug, "battle-medicine") && this.model?.medic) return this.pressMedic("bm", this.root?.querySelector('[data-medic="bm"]') ?? document.createElement("button"), event);
       if (pa === "use") { const ctx = this.spendCtx(); await useHeld(item, () => game.pf2e.rollItemMacro(item.uuid, event)); return this.spend(costOf(item), false, ctx); }

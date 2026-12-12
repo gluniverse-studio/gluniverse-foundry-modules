@@ -31,6 +31,8 @@ import { CARD, CARD_KINDS, cardModel, cardMarkup } from "../scripts/features/pf2
 import { BURSTS, BURST_BOX } from "../scripts/features/pf2e-rail/kits/burst.mjs";
 import { actionText, ikonText, plainText, ruleWords, traitWord } from "../scripts/features/pf2e-rail/kits/text.mjs";
 import { KIT_REAPER, REAPER_IKON_TEXT, REAPER_TRANSCEND_TEXT, KIT_THAUM } from "./pf2e-rail-fixtures.mjs";
+import { exploitDC, exploitEffect, readingFor } from "../scripts/features/pf2e-rail/kits/ev-rules.mjs";
+import { choiceHTML } from "../scripts/features/pf2e-rail/kits/ev-choice.mjs";
 import * as EX from "../scripts/features/pf2e-rail/kits/exploit.mjs";
 import { traitsIn } from "../scripts/features/chat-cards/working.mjs";
 import { SHED_ORDER } from "../scripts/features/pf2e-rail/const.mjs";
@@ -52,7 +54,7 @@ const seen = new Set();
 const t = (k, d) => { seen.add(k); let s = lang[k] ?? `‹${k}›`; if (d) for (const [a, b] of Object.entries(d)) s = s.replaceAll(`{${a}}`, String(b)); return s; };
 const loc = (k) => `L:${k}`;
 const DIR = "scripts/features/pf2e-rail/kits/";
-const src = Object.fromEntries(["read.mjs", "view.mjs", "moments.mjs", "act.mjs", "breech.mjs", "mark.mjs", "monk.mjs", "shift.mjs", "spark.mjs", "card.mjs", "burst.mjs", "text.mjs", "scent.mjs", "exploit.mjs"].map((f) => [f, read(DIR + f)]));
+const src = Object.fromEntries(["read.mjs", "view.mjs", "moments.mjs", "act.mjs", "breech.mjs", "mark.mjs", "monk.mjs", "shift.mjs", "spark.mjs", "card.mjs", "burst.mjs", "text.mjs", "scent.mjs", "exploit.mjs", "ev-rules.mjs", "ev-choice.mjs"].map((f) => [f, read(DIR + f)]));
 const host = read("scripts/features/pf2e-rail/host.mjs");
 
 /* ══ fake characters ═══════════════════════════════════════════════════ */
@@ -1348,14 +1350,13 @@ await section("Reaper: the move, the transcendence, the morph, the card, the hov
 });
 
 /* ══ the thaumaturge ═══════════════════════════════════════════════════
-   Exploit Vulnerability is the pf2e-thaum-vuln module's (PF2e models none
-   of it), so everything here fails silently: a guard out of order asks the
+   The native engine and pf2e-thaum-vuln share the gauge. A guard out of order asks the
    module into a half-written state (no GM: its flags set and no effect), a
    frequency never spent lets a once-a-round action fire every action, an
    implement keyed on a generic slug lights a bag mirror as the implement, a
    hero played from a diff plays on another player's change, and a name read
    off the token says what the GM hid. */
-await section("the thaumaturge: the module's road guarded, its answer read, the implement in hand", async () => {
+await section("the thaumaturge: native and module exploits, the reading, the implement in hand", async () => {
   const k8 = (o) => KR.kitOf(KIT_THAUM(() => null, o).actor, { loc });
   const up = k8({ up: "mortal" }), anti = k8({ up: "anti", held: "both" }), none = k8({ held: "none" });
   ok(up.id === "thaum" && up.up?.mode === "mortal-weakness" && up.up.value === 10 && up.up.type === "fire" && up.up.at?.uuid === "Scene.s.Token.gh", `Mortal Weakness is the module's self effect: its mark from the TokenMark, the value from EVValue, the type from its AdjustStrike (got ${JSON.stringify(up.up)})`);
@@ -1369,7 +1370,7 @@ await section("the thaumaturge: the module's road guarded, its answer read, the 
   ok(none.empower && !none.empower.held && up.empower.held && up.empower.on, "Implement's Empowerment is PF2e's toggle, lit only while an implement is in hand");
   ok(k8({ reflected: true }).reflection?.up && k8({ reflected: true }).reflection.shatter?.dmg === 6 && !up.reflection.up, "the reflection stands while its self effect does; Shatter is the adept benefit, 2 + half the level");
   ok(!up.intensify && k8({ level: 9, intense: "mirror", up: "mortal" }).intensify?.on === "mirror" && k8({ level: 9, intense: "weapon" }).intensify?.on === "weapon", "Intensify Vulnerability appears at level 9; the mirror's is the kit's own effect, the weapon's the module's");
-  ok(KR.kitOf(KIT_THAUM(() => null, { up: "mortal" }).actor, { evModule: false }).ev.module === false, "without the module the kit is PF2e's plain action");
+  ok(KR.kitOf(KIT_THAUM(() => null, { up: "mortal" }).actor, { evModule: false }).ev.module === false, "the reader distinguishes the native engine");
   ok(KR.seatKitOf(up).on && !/Ghoul/.test(KR.seatKitOf(up).word ?? "") && KR.seatKitOf(up).word === "Mirror Implement", "the seat says the implement in hand, never the creature or the value");
 
   /* the gauge and the hover */
@@ -1434,9 +1435,71 @@ await section("the thaumaturge: the module's road guarded, its answer read, the 
       await A.kitPress(host, "exploit", btn, {});
       ok(host.presented.join() === `deny:${why}` && asked() === 0 && !host.spent.length && host.denied === 1 && (th.ev.system.frequency.value === (opts.spent ? 0 : 1)), `refused for "${why}" before the module is asked, spending nothing (got ${host.presented}, asked ${asked()})`);
     }
-    { const { host, btn, th } = stand({}, { module: false });
-      await A.kitPress(host, "exploit", btn, {});
-      ok(!host.presented.length && host.spent.join() === "1" && !KR.kitOf(th.actor).up, "without the module the press is PF2e's plain action: posted, spent, nothing applied"); }
+    const prior = globalThis.CONFIG;
+    try {
+      const damageTypes = { piercing: "", fire: "" };
+      globalThis.CONFIG = { PF2E: { damageTypes } };
+      const native = (opts) => stand(opts, { module: false, gm: false });
+      ok(exploitDC(-1, true) === 13 && exploitDC(8, false) === 24 && exploitDC(8, true) === 16 && exploitDC(25) === 50 && exploitDC(undefined) == null, "EV uses a level DC, with PwL and no rarity adjustment");
+      for (const result of ["success", "critical", "failure", "crit", "cancel"]) {
+        const { th, host, btn } = native({ result, up: "mortal" });
+        let reading = null;
+        host.chooseExploit = async (r) => {
+          reading = r;
+          ok(host.exploiting.stage === "choose" && th.ev.system.frequency.value === 0, "the check spends its use before choosing");
+          th.target(3);
+          return { weak: result === "success" ? r.mortal[0] : null };
+        };
+        await A.kitPress(host, "exploit", btn, {});
+        const k = KR.kitOf(th.actor);
+        ok(th.lastRoll.target === th.creatures.ghoul.actor && th.lastRoll.dc.value === 24 && th.lastRoll.dc.slug === EX.EV_MARK, "native roll targets the original creature without a GM");
+        if (result === "cancel") {
+          ok(!host.spent.length && th.ev.system.frequency.value === 1 && k.up?.value === 10 && host.exploiting.stage === "refused", "cancelled roll keeps the old mark and spends nothing");
+          continue;
+        }
+        ok(host.spent.join() === "1" && th.ev.system.frequency.value === 0 && !host.kitBusy, "one rolled check, one action and one frequency");
+        const effect = th.actor.itemTypes.effect.find((e) => e.getFlag(SUITE, EX.EV_FLAG));
+        if (result === "crit") {
+          ok(!reading && k.botched && !k.up && effect.system.rules[0].key === "GrantItem" && effect.system.duration.expiry === "turn-start", "critical failure replaces the mark with temporary Off-Guard");
+          continue;
+        }
+        ok(k.up?.at?.uuid === th.creatures.ghoul.document.uuid && host.exploiting.stage === "read" && k.up.value === (result === "success" ? 10 : 6), "the original token and the native value survive retargeting and stale module flags");
+        const rules = effect.system.rules;
+        ok(rules.some(r => r.key === "AdjustStrike" && r.value === "magical") && rules.some(r => r.key === "EphemeralEffect" && r.selectors.includes("damage-received") && r.predicate.includes("action:strike")) && rules.some(r => r.key === "Weakness" && r.value === k.up.value && r.predicate.includes("origin:signature:th")), "magical Strikes and PF2e weakness only from this actor");
+        if (result === "failure") ok(!reading && k.up.mode === "personal-antithesis", "failure does not open a choice or reveal defences");
+        else {
+          const html = choiceHTML({ ...reading, name: "<unsafe>" }, t);
+          ok(html.includes("&lt;unsafe&gt;") && !html.includes("<unsafe>") && html.includes("fire") && html.includes("Personal Antithesis"), "choice escapes names and offers both available modes");
+          ok(result === "critical" ? ["cold", "poison", "physical"].every(w => html.includes(w)) : !/cold|poison|physical/.test(JSON.stringify(reading)), "only a critical success discloses all IWR");
+        }
+      }
+      { const { th, host, btn } = native({ up: "anti" });
+        th.creatures.ghoul.actor.attributes.weaknesses = [];
+        host.chooseExploit = async r => { ok(!choiceHTML(r, t).includes("data-weak"), "no Mortal Weakness button without a weakness"); return null; };
+        await A.kitPress(host, "exploit", btn, {});
+        ok(!KR.kitOf(th.actor).up && host.spent.length === 1 && host.exploiting.stage === "refused", "closing after the roll ends the previous exploit"); }
+      { const { th, host, btn } = native({});
+        delete th.actor.skills["esoteric-lore"];
+        await A.kitPress(host, "exploit", btn, {});
+        ok(host.exploiting.why === "lore" && !host.spent.length, "a missing Lore statistic is explained without spending"); }
+      { const { th, host, btn } = native({ level: 9, held: "weapon", up: "mortal" });
+        await A.kitPress(host, "intensify", btn, {});
+        const benefit = th.actor.itemTypes.effect.find(e => e.getFlag(SUITE, EX.INTENSIFY_FLAG) === "weapon");
+        const bonus = benefit?.system.rules[0];
+        ok(bonus?.value === 2 && bonus.type === "status" && bonus.predicate.includes("target:mark:exploit-vulnerability") && benefit.system.duration.expiry === "turn-start", "native Weapon Intensify is scoped to the mark for one round"); }
+      { const { th } = native({});
+        const token = th.creatures.ghoul, actor = th.actor;
+        token.actor.sourceId = "kind";
+        token.actor.attributes.weaknesses.push({ type: "holy", value: 10 });
+        const r = readingFor(actor, token.actor, 3);
+        ok(r.mortal.length === 2 && readingFor(actor, token.actor, 2).mortal.length === 1, "a tie reveals only one greatest weakness on success");
+        const peers = ["kind", "different"].map(signature => ({ signature, sourceId: signature, attributes: { weaknesses: [{ type: "fire", value: 4 }] } }));
+        const data = () => exploitEffect({ actor, token, item: th.ev, degree: 3, weak: r.mortal[0], peers, damageTypes: Object.keys(damageTypes), t });
+        const weak = () => data().system.rules.find(x => x.key === "Weakness" && x.value === 4);
+        ok(eq(weak().predicate[1].or, ["self:signature:kind"]), "Mortal Weakness includes a matching source with its own value");
+        actor.itemTypes.feat.push({ slug: "sympathetic-vulnerabilities" });
+        ok(weak().predicate[1].or.includes("self:signature:different"), "Sympathetic Vulnerabilities extends the same weakness to a different source"); }
+    } finally { globalThis.CONFIG = prior; }
     { const { host, btn, th, asked } = stand({ lag: 5 });
       const going = A.kitPress(host, "exploit", btn, {});
       ok(host.exploiting?.stage === "present" && host.kitBusy, "a press presents the target before the module answers");
@@ -1544,9 +1607,11 @@ await section("the thaumaturge: the module's road guarded, its answer read, the 
 
   /* the source: guard order, the frequency, the GM's half, the host */
   const a = strip(src["act.mjs"]);
+  const peek = host.slice(host.indexOf("async pressPeek("));
+  ok(peek.includes('item.id === this.model?.kit?.ev?.id') && peek.indexOf('kitPress(this, "exploit"') >= 0 && peek.indexOf('kitPress(this, "exploit"') < peek.indexOf("game.pf2e.rollItemMacro"), "Use in the Actions tab goes through the same exploit before the plain action fallback");
   const guard = a.slice(a.indexOf("export function evGuard("), a.indexOf("export function evRolled("));
   const order = EX.DENY_WHY.map((w) => guard.indexOf(`return "${w}"`));
-  ok(order.every((i, n) => i > 0 && (n === 0 || i > order[n - 1])), `the guards run in DENY_WHY's order (module, target, token, held, gm, spent): ${order}`);
+  ok(order.every((i, n) => i > 0 && (n === 0 || i > order[n - 1])), `the guards run in DENY_WHY's order (target, token, held, gm, spent, lore): ${order}`);
   ok(/authorityGM\(\)/.test(guard) && /enforceHeldImplement/.test(guard), "no GM online is refused (the authority GM: a truth GM first); the held implement follows the module's own setting");
   ok(/item\.update\(\{ "system\.frequency\.value": Math\.max\(0, v - 1\) \}\)/.test(a) && /useHeld\(item, \(\) => item\.update/.test(a), "the frequency is spent as createUseActionMessage spends it, held out of combat");
   const ex = a.slice(a.indexOf("async function exploit("), a.indexOf("async function drawImplement("));
