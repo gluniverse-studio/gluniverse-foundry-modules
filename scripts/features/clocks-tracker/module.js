@@ -15,6 +15,7 @@ import { TrackerHud } from "./apps/tracker-hud.js";
 import { TrackerStore } from "./trackers/trackers.js";
 import { TrackerSheet } from "./apps/tracker-sheet.js";
 import { WeatherHud } from "./apps/weather-hud.js";
+import { WeatherEffect } from "./weather/effects.js";
 import { WeatherEngine } from "./weather/engine.js";
 import { WeatherStore } from "./weather/weather-store.js";
 import { migrateToWatches, realignWatches } from "./watch-migration.js";
@@ -103,8 +104,8 @@ export async function onReady() {
   // weather evaluates, so an old six-hour cadence never reads as missed steps.
   if (game.user.isGM) await runWatchMigration();
   // The HUD is on every screen (docs/TENSION_CLOCK.md); the GM's hide is per scene.
+  syncWatchLight(TimeEngine.getState());
   if (Features.on("timeHud")) await GlctHud.open();
-  applySceneTint(TimeEngine.getState());
 
   // Seed/sync the weather walk once on load (GM only; no-op when disabled).
   if (game.user.isGM) await WeatherEngine.evaluate();
@@ -229,7 +230,7 @@ export function getTrackersApi() {
 function registerRuntimeHooks() {
   Hooks.on("updateWorldTime", () => {
     GlctHud.refreshState();
-    applySceneTint(TimeEngine.getState());
+    syncWatchLight(TimeEngine.getState());
     // Walk the weather flower as in-game time passes (primary GM only, guarded inside).
     WeatherEngine.evaluate();
   });
@@ -363,6 +364,13 @@ async function toggleTrackerHud() {
   if (!open) { await TrackerHud.open(); }
   else { await TrackerHud.instance.close(); }
   try { await game.settings.set(MODULE_ID, SETTINGS.trackerHudHidden, !!open); } catch { /* ignore */ }
+}
+
+/** The Weather window and editor can outlive the Time HUD. Only pass the
+ * public Watch to their sky, independent of optional scene tint. */
+function syncWatchLight(state) {
+  WeatherEffect.setWatch(state.watchIndex);
+  applySceneTint(state);
 }
 
 /** Subtle full-board tint for the current Watch's Light (opt-in): Dawn cool,

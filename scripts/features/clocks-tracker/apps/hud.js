@@ -329,13 +329,19 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   _paintText(st, view, truth) {
     const w = WATCHES[st.watchIndex] ?? WATCHES[0];
     const next = (st.watchIndex + 1) % WATCHES.length;
+    this.element.querySelector(".hud-root").dataset.skyWatch = w.key;
+    this.element.querySelectorAll("[data-watches] i").forEach((el, i) => {
+      el.classList.toggle("is-current", i === st.watchIndex);
+      el.classList.toggle("is-past", i < st.watchIndex);
+    });
     this._setText("[data-watch]", st.watch.name);
     this._setText("[data-lightname]", st.watch.lightName);
     this._setText("[data-wd]", st.date.weekday);
     this._setText("[data-dy]", st.date.day);
     this._setText("[data-ord]", st.date.ordinal);
     this._setText("[data-moshort]", `${st.date.monthAbbr}`);
-    this._setText("[data-season]", [st.seasonName, `${st.date.year}${st.date.yearLabel ? " " + st.date.yearLabel : ""}`].filter(Boolean).join(" · "));
+    const season = [st.seasonName, `${st.date.year}${st.date.yearLabel ? " " + st.date.yearLabel : ""}`].filter(Boolean).join(" · ");
+    this._setText("[data-season]", season);
     this.element.querySelectorAll("[data-moon]").forEach((sh) => { sh.style.left = `${(st.moonPhase / 7) * 14 - 7}px`; });
     const mark = this.element.querySelector("[data-watchmark]");
     if (mark) { mark.className = `watchmark l-${w.light}`; mark.innerHTML = markSvg(w.light, 24); }
@@ -412,7 +418,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     host.className = `gltn-dialbox ${dialClasses(view)}${Tension.running ? "" : " is-plain"}${this.collapsed ? " is-disc" : ""}${fx.strike ? " is-strike" : ""}${fx.flash ? " is-flash" : ""}`;
     const heat = this._heatLayer();
     const svg = dialSvg(view, {
-      lights: LIGHTS, drawsDice: rendererDrawsDice() || !Tension.running, id: "gltnhud",
+      lights: LIGHTS, plain: !Tension.running, drawsDice: rendererDrawsDice() || !Tension.running, id: "gltnhud",
       geo: this._geo(), hit: fx.hit, drained: fx.drained, pour: fx.pour ?? [], drain: !!fx.drain,
       heat: heat ? "gl" : "svg"
     });
@@ -927,14 +933,12 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!this.rendered) return;
     const cell = this.element.querySelector("[data-weather]");
     const host = this.element.querySelector("[data-wxbar]");
-    const scrim = this.element.querySelector("[data-wxscrim]");
     const bar = this.element.querySelector("[data-bar]");
 
     const enabled = WeatherStore.enabled && WeatherStore.configured && Features.on("weather.hudChip");
     const off = () => {
       cell?.classList.add("hidden");
       host?.classList.add("off");
-      scrim?.classList.add("off");
       bar?.classList.remove("has-wx");
     };
     const hub = this.element.querySelector("[data-wxhub]");
@@ -966,12 +970,11 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     // was hidden is on screen when it comes back.
     if (host && !this.collapsed) {
       host.classList.remove("off");
-      scrim?.classList.remove("off");
       bar?.classList.add("has-wx");
       if (!this._wx) this._wx = WeatherEffect.create(host, e);
-      else this._wx.setSpec(e);
+      else this._wx.setSpec(e, { transition: true });
       this._wx?.resize();
-      this._wx?.resume();
+      if (!this.glitched) this._wx?.resume();
     } else {
       this._wx?.pause();
     }
@@ -979,9 +982,9 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (hub && this.collapsed) {
       hub.classList.remove("off");
       if (!this._wxHub) this._wxHub = WeatherEffect.create(hub, e);
-      else this._wxHub.setSpec(e);
+      else this._wxHub.setSpec(e, { transition: true });
       this._wxHub?.resize();
-      this._wxHub?.resume();
+      if (!this.glitched) this._wxHub?.resume();
     } else hubOff();
   }
 

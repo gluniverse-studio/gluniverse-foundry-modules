@@ -11,6 +11,8 @@
 import { MODULE_ID, SETTINGS, HOOKS, WEATHER_HISTORY_CAP, WEATHER_DIRECTIONS, WEATHER_ARCHETYPES, WEATHER_DICE } from "../const.js";
 import { makeDefaultWeather, freshState, makeRegion, buildTemperate, isClimateSeasonal } from "./presets.js";
 import { HEX_COUNT } from "./hex-geometry.js";
+import { WEATHER_DRIFTS, WEATHER_TINTS } from "./fx/defaults.mjs";
+import { normalizeLayers, sceneOptions } from "./fx/looks.mjs";
 import { clamp01, hex6 } from "../../../core/util.mjs";
 
 const FALLBACK_REGION = "default";   // the always-present seed region
@@ -282,12 +284,18 @@ export class WeatherStore {
     h.disallow = Array.isArray(h.disallow)
       ? [...new Set(h.disallow.filter(d => WEATHER_DIRECTIONS.includes(d)))]
       : [];
-    const e = h.effect ?? (h.effect = {});
+    if (!h.effect || typeof h.effect !== "object" || Array.isArray(h.effect)) h.effect = {};
+    const e = h.effect;
     e.archetype = WEATHER_ARCHETYPES.includes(e.archetype) ? e.archetype : "clear";
     e.intensity = clamp01(e.intensity ?? 0.5);
-    e.tintParticle = hex6(e.tintParticle, "#cfe8ff");
-    e.tintGlow = hex6(e.tintGlow, "#7fb4e6");
-    e.drift = ["fall", "rise", "left", "right", "still"].includes(e.drift) ? e.drift : "fall";
+    // Leave legacy hexes sparse, including when the weather walk saves them.
+    for (const [key, value] of Object.entries(sceneOptions(e))) {
+      if (Object.hasOwn(e, key)) e[key] = value;
+    }
+    if (Object.hasOwn(e, "layers")) e.layers = normalizeLayers(e.layers);
+    e.tintParticle = hex6(e.tintParticle, WEATHER_TINTS.tint);
+    e.tintGlow = hex6(e.tintGlow, WEATHER_TINTS.glow);
+    e.drift = WEATHER_DRIFTS.includes(e.drift) ? e.drift : "fall";
     e.ominous = !!e.ominous;
     if (typeof e.kind !== "string") e.kind = "";
   }

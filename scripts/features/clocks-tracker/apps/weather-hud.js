@@ -62,7 +62,7 @@ export class WeatherHud extends HandlebarsApplicationMixin(ApplicationV2) {
   _nowTag = null;       // "you are here" dot that hops to the current hex
   _sig = null;          // flower-shape signature (rebuild tiles when it changes)
   _regionSig = null;    // region-list signature (rebuild the switcher when it changes)
-  _wx = null;           // hero Pixi diorama
+  _wx = null;           // current weather
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
@@ -120,7 +120,7 @@ export class WeatherHud extends HandlebarsApplicationMixin(ApplicationV2) {
     dock?.classList.toggle("no-flower", !sees);
     this._paintRevealBtn();
 
-    if (!hasContent) return;
+    if (!hasContent) { this._wx?.pause(); return; }
 
     this._paintHero(cur);
     this._paintFlower(cur);
@@ -152,11 +152,11 @@ export class WeatherHud extends HandlebarsApplicationMixin(ApplicationV2) {
       curEl.classList.toggle("ominous", !!e.ominous);
     }
 
-    // hero Pixi diorama
+    // current weather
     const host = root.querySelector("[data-wxstage]");
     if (host) {
       if (!this._wx) this._wx = WeatherEffect.create(host, e);
-      else this._wx.setSpec(e);
+      else this._wx.setSpec(e, { transition: true });
       if (this._wx) { this._wx.resize(); this._wx.resume(); }
     }
   }

@@ -92,9 +92,20 @@
 
 /* collapsed, the dial is a disc on a moat plate */
 .gltn-moat { fill: var(--gltn-ink-0); stroke: var(--gltn-line-strong); stroke-width: 1; }
-.gltn-ground { fill: var(--gltn-ink-1); }
+/* A dark outer case holds the index marks clear of the dice and heat. */
+.gltn-dialbox .gltn-case { fill: var(--gltn-ink-0); stroke: var(--gltn-ink-5); }
+.gltn-dialbox .gltn-core-stop { stop-color: var(--gltn-ink-1); }
+.gltn-dialbox .gltn-brush-stop { stop-color: var(--gltn-ink-4); }
+.gltn-dialbox .gltn-bezel { fill: none; stroke: color-mix(in srgb, var(--gltn-edgec) 65%, var(--gltn-steel)); }
+.gltn-dialbox .gltn-knurl { fill: none; stroke: color-mix(in srgb, var(--gltn-steel) 65%, transparent); }
+.gltn-dialbox .gltn-joints { fill: none; stroke: var(--gltn-dim); stroke-width: 2; }
+.gltn-dialbox .gltn-keys { fill: none; stroke: var(--gltn-line-strong); }
+.gltn-dialbox .gltn-collar { fill: var(--gltn-ink-3); stroke: var(--gltn-steel); stroke-width: 1; }
+.gltn-dialbox .gltn-hand-tip { fill: var(--gltn-paper); stroke: var(--gltn-ink-0); stroke-width: 1; }
+.gltn-dialbox .gltn-dayband { fill: var(--gltn-ink-4); }
+.gltn-dialbox .is-current .gltn-dayband { fill: var(--glct-light, var(--gltn-paper)); }
 .gltn-wash { fill: color-mix(in srgb, var(--gltn-tone) var(--gltn-wash), transparent); }
-.gltn-tick { stroke: var(--gltn-ink-6); stroke-width: 1; fill: none; }
+.gltn-tick { stroke: var(--gltn-steel); stroke-width: 1; fill: none; }
 .gltn-tick-major { stroke: var(--gltn-faint); stroke-width: 1.5; }
 .gltn-track { fill: none; stroke: var(--gltn-line); stroke-width: 1; }
 .gltn-edge { fill: none; stroke: var(--gltn-edgec); stroke-width: 1; }
@@ -215,8 +226,8 @@
 .gltn-welldepth { stroke: rgb(var(--gl-tint-dark) / 0.9); stroke-width: 2; fill: none; }
 .gltn-socket.is-seated .gltn-wellline { stroke: var(--gltn-tone); stroke-width: 1.5; }
 .gltn-socket.is-seated .gltn-well { fill: color-mix(in srgb, var(--gltn-tone) 16%, var(--gltn-ink-0)); }
-.gltn-seat { fill: none; stroke: var(--gltn-ink-5); stroke-width: 1; }
-.gltn-socket.is-next .gltn-seat { stroke: var(--gltn-faint); }
+.gltn-seat { fill: none; stroke: var(--gltn-ink-6); stroke-width: 1; }
+.gltn-socket.is-next .gltn-seat { fill: var(--gltn-paper); stroke: var(--gltn-paper); }
 .gltn-corners { fill: none; stroke: var(--gltn-paper); stroke-width: 1.5; }
 .gltn-dialbox.n5 .gltn-socket.is-sixth .gltn-corners { stroke: var(--gltn-red); stroke-width: 2; }
 .gltn-dialbox.n5 .gltn-socket.is-sixth .gltn-wellline { stroke: var(--gltn-red); }
@@ -226,7 +237,7 @@
 /* the clock switched off: the dial is the day alone */
 .gltn-dialbox.is-plain :is(.gltn-socket, .gltn-track) { display: none; }
 
-/* the 2D Tension Die, drawn where no WebGL context can be had: dark resin with
+/* the 2D Tension Die, drawn where no WebGL context can be had: satin graphite with
    a steel rim and the 3D die's own marks (dice/faces.mjs). Cut pips for 2 to 6;
    the 1 is a hazard plate whose stroke is a dark red at rest. A 1 lights only
    under its call-out: the plate goes red and the stroke white-hot. */
@@ -235,6 +246,10 @@
 .gltn-die-pips { fill: var(--gltn-paper); }
 /* a face this viewer may not see: the seal, quieter than any face (dice/faces.mjs FACE_LOOK.seal) */
 .gltn-die-seal { fill: var(--gltn-paper); fill-opacity: 0.08; stroke: var(--gltn-paper); stroke-opacity: 0.14; stroke-width: 1; }
+.gltn-die-lattice { fill: none; stroke: var(--gltn-ink-0); stroke-width: 0.65; opacity: 0.8; }
+.gltn-die-shutter { fill: var(--gltn-ink-0); stroke: var(--gltn-steel); stroke-width: 0.55; }
+.gltn-die-guards { fill: var(--gltn-steel); }
+:is(.gltn-socket, .gltn-hub1, .gltn-card-die).is-lit .gltn-die-guards { fill: var(--gltn-paper); }
 .gltn-die-danger { fill: color-mix(in oklab, var(--gltn-red) 42%, var(--gltn-ink-0)); }
 .gltn-socket.is-lit .gltn-die-pips { fill: var(--gltn-red); }
 .gltn-socket.is-lit .gltn-die-danger { fill: var(--gltn-paper); }

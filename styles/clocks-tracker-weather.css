@@ -12,97 +12,13 @@
 /* the flat-top hexagon silhouette, declared on the elements that use it */
 .wx-hex, .wx-marker { --wx-hex-clip: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
 
-/* ═══ 1) In the bar ═════════════════════════════════════════════════════════
-   The weather layer is a 2D canvas the shared WebGL renderer copies each frame
-   into (weather/fx/). The shader brings its own atmosphere, so nothing here
-   paints a background under it. Full strength across the left half of the bar
-   where the date and the condition sit, quieter behind the clock. z-index 1,
-   under .main (2). */
-#glct-hud .bar-wx {
-  position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 1; overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 30%, rgb(0 0 0 / 0.32) 56%, rgb(0 0 0 / 0.16) 100%);
-  mask-image: linear-gradient(90deg, #000 0, #000 30%, rgb(0 0 0 / 0.32) 56%, rgb(0 0 0 / 0.16) 100%);
-  transition: opacity var(--gl-d-reveal) var(--gl-ease);
+/* Crossfade the outgoing snapshot and the new sky on a live weather change. */
+:is(#glct-hud, #glct-weather-hud) .glct-wx-previous {
+  animation: gl-fade-out var(--gl-d-reveal) var(--gl-ease) both;
 }
-#glct-hud .bar-wx.off { opacity: 0; }
-#glct-hud .bar-wx .glct-wx-canvas { position: absolute; inset: 0; }
-
-/* Legibility: an ink pool under the date stack and a fainter one under the clock,
-   so paper text reads over the brightest look. The condition's colour runs down
-   the left edge as the bar's tone edge. */
-#glct-hud .bar-wx-scrim {
-  position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; opacity: 1;
-  transition: opacity var(--gl-d-reveal) var(--gl-ease);
-  background:
-    linear-gradient(90deg, var(--glct-weather-glow, var(--glct-steel)) 0 2px, transparent 2px),
-    radial-gradient(42% 120% at 50% 50%, rgb(var(--gl-tint-dark) / 0.38), transparent 80%),
-    linear-gradient(90deg, rgb(var(--gl-tint-dark) / 0.5) 0%, rgb(var(--gl-tint-dark) / 0.3) 22%, transparent 44%);
+:is(#glct-hud, #glct-weather-hud) .glct-wx-previous + .glct-wx-canvas {
+  animation: gl-fade-in var(--gl-d-reveal) var(--gl-ease) both;
 }
-#glct-hud .bar-wx-scrim.off { opacity: 0; }
-#glct-hud .bar.wx-ominous .bar-wx-scrim {
-  background:
-    linear-gradient(90deg, var(--glct-red) 0 2px, transparent 2px),
-    radial-gradient(42% 120% at 50% 50%, rgb(var(--gl-tint-dark) / 0.42), transparent 80%),
-    linear-gradient(90deg, color-mix(in srgb, var(--glct-red) 16%, rgb(var(--gl-tint-dark) / 0.55)) 0%, rgb(var(--gl-tint-dark) / 0.32) 22%, transparent 44%);
-}
-
-/* the pill is small, so the weather fills it, still quieter under the clock */
-#glct-hud .bar.collapsed.has-wx .bar-wx {
-  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 42%, rgb(0 0 0 / 0.4) 100%);
-  mask-image: linear-gradient(90deg, #000 0, #000 42%, rgb(0 0 0 / 0.4) 100%);
-}
-#glct-hud .bar.collapsed.has-wx .bar-wx-scrim {
-  background:
-    linear-gradient(90deg, var(--glct-weather-glow, var(--glct-steel)) 0 2px, transparent 2px),
-    linear-gradient(90deg, rgb(var(--gl-tint-dark) / 0.2) 0%, rgb(var(--gl-tint-dark) / 0.42) 55%, rgb(var(--gl-tint-dark) / 0.32) 100%);
-}
-#glct-hud .bar.collapsed.wx-ominous .bar-wx-scrim {
-  background:
-    linear-gradient(90deg, var(--glct-red) 0 2px, transparent 2px),
-    linear-gradient(90deg, rgb(var(--gl-tint-dark) / 0.22) 0%, rgb(var(--gl-tint-dark) / 0.46) 55%, rgb(var(--gl-tint-dark) / 0.34) 100%);
-}
-
-/* Under a live look the date stack takes a contact shadow and goes full paper. */
-#glct-hud .bar.has-wx .date :is(.m, .wd, .mo, .season) { text-shadow: 0 1px 2px rgb(var(--gl-tint-dark) / 0.75); }
-#glct-hud .bar.has-wx .date :is(.wd, .mo, .season, .m sup) { color: var(--glct-text); }
-
-/* The weather readout: icon, condition, temperature, nested in the date cluster
-   and opening the Hex Flower window. Its scoped tint never reaches the rest. */
-#glct-hud .date .wxmini {
-  --glct-weather-tint: #cfe8ff; --glct-weather-glow: #7fb4e6;
-  appearance: none; border: none; background: none; color: inherit; font: inherit; text-align: left;
-  position: relative; display: flex; align-items: center; gap: 8px; cursor: pointer;
-  margin: 0; padding: 0; max-width: 100%;
-  /* Foundry gives every <button> a 2em height and centred content */
-  height: auto; min-height: 0; border-radius: 0; justify-content: flex-start;
-}
-#glct-hud .date .wxmini.hidden { display: none; }
-#glct-hud .date .wxmini:hover .wxmini-ico { box-shadow: inset 0 0 0 1px var(--glct-paper); }
-#glct-hud .date .wxmini-ico {
-  display: grid; place-items: center; width: 24px; height: 24px; flex: none;
-  color: var(--glct-weather-tint); font-size: 13px;
-  background: var(--glct-ink-0); box-shadow: inset 0 0 0 1px var(--glct-line-strong);
-  transition: box-shadow var(--gl-d-quick) var(--gl-ease);
-}
-#glct-hud .date .wxmini-text { display: flex; flex-direction: column; gap: 2px; line-height: 1.05; min-width: 0; }
-/* A long condition wraps to at most two lines between words, never inside one
-   ("Thunde/rstorm"); the width holds the longest shipped single word. */
-#glct-hud .date .wxmini-label {
-  font-size: var(--gl-is-t-body); font-weight: 700; letter-spacing: 0;
-  max-width: 112px; line-height: 1.12; overflow-wrap: normal; word-break: normal; hyphens: manual;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-  color: var(--glct-text); text-shadow: 0 1px 2px rgb(var(--gl-tint-dark) / 0.75);
-}
-#glct-hud .date .wxmini-temp {
-  font-size: var(--gl-is-t-meta); font-weight: 600; line-height: 1; color: var(--glct-dim); white-space: nowrap;
-  text-shadow: 0 1px 2px rgb(var(--gl-tint-dark) / 0.75);
-}
-#glct-hud .date .wxmini-temp:empty { display: none; }
-#glct-hud .date .wxmini-haz { display: none; color: var(--glct-red); font-size: var(--gl-is-t-meta); }
-
-/* ominous: red on the icon and the hazard mark */
-#glct-hud .date .wxmini.ominous .wxmini-ico { color: var(--glct-red); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--glct-red) 55%, transparent); }
-#glct-hud .date .wxmini.ominous .wxmini-haz { display: inline-block; }
 
 /* ═══ 2) The Hex Flower window ══════════════════════════════════════════════
    A frameless ink panel that floats over the canvas. */
@@ -358,9 +274,9 @@
   flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px;
   background: var(--glct-ink-2); box-shadow: inset 0 0 0 1px var(--glct-line); clip-path: var(--glct-chamfer);
 }
-.glct-wxeditor .wxe-fhead { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.glct-wxeditor .wxe-fhead { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 12px; padding-block: 5px; background: var(--glct-ink-2); }
 .glct-wxeditor .wxe-preview {
-  position: relative; width: 78px; height: 48px; overflow: hidden; flex: none;
+  position: relative; flex: 1; height: 68px; overflow: hidden;
   --glct-weather-glow: #7fb4e6; display: grid; place-items: center;
   background: var(--glct-ink-0); box-shadow: inset 0 0 0 1px var(--glct-line-strong);
 }
@@ -373,7 +289,15 @@
 .glct-wxeditor .wxe-frow :is(input, select, textarea) { box-sizing: border-box; max-width: 100%; }
 .glct-wxeditor .wxe-frow textarea { width: 100%; }
 .glct-wxeditor .wxe-frow input[type=color] { width: 64px; height: 28px; padding: 2px; border: 0; background: var(--glct-ink-0); box-shadow: inset 0 0 0 1px var(--glct-line-strong); cursor: pointer; }
-.glct-wxeditor .wxe-frow input[type=range] { width: 100%; accent-color: var(--glct-paper); }
+.glct-wxeditor :is(.wxe-layers, .wxe-layer-fields) { display: grid; gap: 8px; min-width: 0; }
+.glct-wxeditor .wxe-layers details { background: var(--glct-ink-1); border: 1px solid var(--glct-line-strong); }
+.glct-wxeditor .wxe-layers summary { cursor: pointer; padding: 9px 10px; color: var(--glct-paper); font-weight: 650; }
+.glct-wxeditor .wxe-layer-fields { padding: 0 10px 10px; }
+.glct-wxeditor .wxe-layer-actions { display: flex; gap: 4px; }
+.glct-wxeditor .wxe-layer-actions button { width: 32px; padding: 0; }
+.glct-wxeditor .wxe-layer-actions button:last-child { margin-left: auto; color: var(--glct-red); }
+.glct-wxeditor .wxe-slider { display: grid; grid-template-columns: minmax(0, 1fr) 5ch; gap: 8px; text-align: right; align-items: center; font: 600 var(--gl-is-t-meta)/1 var(--glct-num); }
+.glct-wxeditor .wxe-frow input[type=range] { width: 100%; min-width: 0; accent-color: var(--glct-paper); }
 .glct-wxeditor .wxe-fsubtitle {
   font-size: var(--gl-is-t-meta); letter-spacing: 0.1em; text-transform: uppercase; color: var(--glct-faint); font-weight: 700;
   margin-top: 6px; padding-top: 9px; border-top: 1px solid var(--glct-line);

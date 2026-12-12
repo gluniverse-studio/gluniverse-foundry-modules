@@ -54,6 +54,7 @@ const S = await load(`${DIR}/scripted.mjs`);
 const T = await load(`${DIR}/tracks.mjs`);
 const ST = await load(`${DIR}/stage.mjs`);
 const FX = await load(`${DIR}/fx.mjs`);
+const { graphiteBlock } = await load(`${DIR}/block.mjs`);
 const LOOK = await load(`${DIR}/look.mjs`);
 const F = await load(`${DIR}/faces.mjs`);
 const THREE = await load("scripts/vendor/three/three.module.min.js");
@@ -159,25 +160,42 @@ await section("the look: every material carries its own environment, every unifo
   const made = [...src.matchAll(/new THREE\.Mesh(?:Physical|Standard)Material\(\{([^}]*)\}/g)];
   ok(made.length >= 1 && made.every((m) => /envMap\s*:/.test(m[1])), "look.mjs", "a PBR material is made without its own envMap");
   ok(!/Mesh(?:Physical|Standard)Material\(/.test(ALL.replace(src, "")), DIR, "a PBR material is made outside look.mjs (and so outside the envMap rule)");
-  const head = /const RESIN_HEAD = [^`]*`([\s\S]*?)`;/.exec(src)?.[1] ?? "";
-  const declared = [...head.matchAll(/uniform\s+\w+\s+([^;]+);/g)].flatMap((m) => m[1].split(",").map((s) => s.trim()));
-  ok(declared.length >= 6, "look.mjs", "could not read the resin program's uniforms");
-  const written = /const U = \{([\s\S]*?)\n    \};/.exec(src)?.[1] ?? "";
-  for (const u of declared) {
-    ok(LOOK.RESIN_UNIFORMS.includes(u), "look.mjs", `the program declares ${u} and RESIN_UNIFORMS does not list it`);
-    ok(new RegExp(`\\b${u}\\s*[:,]`).test(written), "look.mjs", `the program declares ${u} and no material writes it: it would hold the driver's initial value`);
-    ok((head.match(new RegExp(`\\b${u}\\b`, "g")) ?? []).length >= 2, "look.mjs", `${u} is declared and never read`);
-  }
-  for (const u of LOOK.RESIN_UNIFORMS) ok(declared.includes(u), "look.mjs", `RESIN_UNIFORMS lists ${u}, which the program does not declare`);
   ok(/INK_SIGNAL\.paper/.test(src) && /INK_SIGNAL\.red/.test(src), "look.mjs", "paper and red must come from core/theme.mjs");
   const tokens = Object.values(INK_SIGNAL).map((h) => h.toLowerCase());
   for (const [f, s] of Object.entries(SRC)) for (const m of s.matchAll(/#[0-9a-fA-F]{6}\b/g)) ok(!tokens.includes(m[0].toLowerCase()), `${DIR}/${f}`, `hardcodes ${m[0]}, a suite colour; read it from INK_SIGNAL`);
   ok(/"lit"/.test(SRC["stage.mjs"]) && C.LOOKS.NORMAL === "normal" && C.LOOKS.COMBAT === "combat" && !Object.values(C.LOOKS).includes("lit"), "const.mjs", "a lit die must never be a resting look");
-  // the block holds no shape (the 1 is a plate on its face), so nothing is marched inside it and nothing of it is shed
-  ok(!/\bfor\s*\(/.test(head) && !/glShard|uSteps/.test(src) && !C.SHED_ORDER.includes("interior") && !("MARCH_STEPS" in LOOK), "look.mjs", "the resin marches its interior again: with the shard's surface off that loop adds nothing to any pixel");
-  // the faces ride the resin's own shader: one material and two meshes a die, no pip geometry
-  ok(/faces\.patch\(sh\)/.test(src) && /faces\.key/.test(src) && /\.\.\.faces\.uniforms\(\{ lit, dim, blank \}\)/.test(src), "look.mjs", "the resin material must be patched with faces.mjs, keyed by it, and carry its uniforms");
-  ok(!/\binlay\b\s*[:=]|add\("(wall|inlay)"/.test(src) && (src.match(/\badd\("(face|bevel)"/g) ?? []).length === 2, "look.mjs", "a die must be its blank block (face and bevel): the marks are drawn by the material");
+  ok(!/glShard|uSteps/.test(src) && !C.SHED_ORDER.includes("interior"), "look.mjs", "graphite has no interior pass");
+  ok((src.match(/new THREE\.Mesh\(geo,/g) ?? []).length === 1 && /lit && !blank/.test(src), "look.mjs", "one shell per die, with a halo only on a revealed lit result");
+});
+
+await section("the casting: closed, outward, inside the rounded physics body", () => {
+  const g = graphiteBlock(), { position, normal, finish } = g.attributes;
+  ok(g.index && normal.count === position.count && finish.count === position.count && finish.itemSize === 2, "block.mjs", "missing indexed surface data");
+  const vertices = [], edges = new Map();
+  let outside = 0, flipped = 0, polished = 0, recessed = 0;
+  for (let i = 0; i < position.count; i++) {
+    const p = new THREE.Vector3().fromBufferAttribute(position, i);
+    vertices.push(p);
+    if (p.distanceTo(p.clone().clampScalar(-0.44, 0.44)) > 0.060001) outside++;
+    if (finish.getX(i) > 0.5) polished++;
+    if (finish.getY(i) < 0.3) recessed++;
+  }
+  const labels = vertices.map(p => p.toArray().map(v => Math.round(v * 1e6)).join(","));
+  for (let i = 0; i < g.index.count; i += 3) {
+    const ids = [0, 1, 2].map(k => g.index.getX(i + k));
+    const [a, b, c] = ids.map(j => vertices[j]);
+    const n = b.clone().sub(a).cross(c.clone().sub(a));
+    // A concave groove can face away from the origin. Compare the winding to the local surface normals.
+    if (ids.some(j => n.dot(new THREE.Vector3().fromBufferAttribute(normal, j)) <= 0)) flipped++;
+    for (let k = 0; k < 3; k++) {
+      const key = [labels[ids[k]], labels[ids[(k + 1) % 3]]].sort().join("|");
+      edges.set(key, (edges.get(key) ?? 0) + 1);
+    }
+  }
+  ok(outside === 0 && polished && recessed, "block.mjs", "shell must fit the collider and have both shoulders and a milled groove");
+  ok(flipped === 0, "block.mjs", `${flipped} triangles are degenerate or face inward`);
+  ok([...edges.values()].every(count => count === 2), "block.mjs", "open seam or overlapping faces");
+  g.dispose();
 });
 
 await section("the faces: cut pips, a hazard plate on the 1, and a stroke that is dark until the roll lights it", () => {
@@ -208,7 +226,7 @@ await section("the faces: cut pips, a hazard plate on the 1, and a stroke that i
   const pip = area[2] / 2;
   ok(area[1] > 4 * pip, "faces.mjs", `the 1's plate is ${(area[1] / pip).toFixed(1)} pips of paper: it must be told apart by mass (at least four)`);
   ok(blobs[1] <= 2, "faces.mjs", `the 1 is one plate (plus its keyline rim), never a pip pattern: ${blobs[1]} blobs`);
-  // the seal (a face this viewer may not see): no mark, one frosted pane over the whole face, the same on every side
+  // the seal (a face this viewer may not see): no mark, one crosshatched shutter over the whole face, the same on every side
   {
     const v = F.SEAL, seen = new Uint8Array(S * S), boxes = [];
     let danger = 0, lit = 0, out = 0;
@@ -223,29 +241,43 @@ await section("the faces: cut pips, a hazard plate on the 1, and a stroke that i
       boxes.push(bb);
     }
     ok(out === 0, "faces.mjs", `the seal reaches past FACE.safe (${out} texels)`);
+    const shine = (x, y) => px(B.map, v, Math.floor((x + 0.5) * S), Math.floor((y + 0.5) * S), 2);
+    const texture = Array.from({length: 24}, (_, i) => shine(i / S, 0.2));
+    ok(Math.max(...texture) - Math.min(...texture) > 45 && shine(0, 0) < 30 && shine(0, 0) === shine(0.22, 0), "faces.mjs", "the seal needs a machined field and unmarked central band");
     ok(danger === 0 && lit === 0, "faces.mjs", "the seal carries the stroke that burns or a lit-only layer: it must never pass for the 1");
     ok(boxes.length === 1, "faces.mjs", `the seal is one pane: ${boxes.length} marks`);
     const pipH = F.FACE.pip.h * S;
     ok(boxes.every((b) => b[3] - b[1] > 2.5 * pipH && b[2] - b[0] > 2.5 * pipH), "faces.mjs", "the seal is pip-sized: a sealed die must never read as a face");
     ok(boxes.length && Math.min(...boxes.map((b) => Math.min(b[3] - b[1], b[2] - b[0]))) / S > 0.6, "faces.mjs", "the seal's pane must span the face");
     ok(F.FACE_LOOK.seal > 0 && F.FACE_LOOK.seal <= 0.15, "faces.mjs", `the seal's pane covers ${F.FACE_LOOK.seal} of paper: it is a frost, never a mark (0 < cover <= 0.15)`);
-    const fr = LOOK.FROST;
-    ok(fr && fr.rough > 0.06 && fr.rough <= 0.45 && fr.smoke > 1 && fr.smoke <= 1.5 && fr.env > 0 && fr.env <= 1, "look.mjs", "a sealed die is frosted: satin (0.06 < rough <= 0.45), a little milkier (1 < smoke <= 1.5), never brighter in the room (env <= 1)");
-    ok(/roughness: blank \? FROST\.rough : 0\.06/.test(SRC["look.mjs"]) && /RESIN\.smoke, dim \* \(blank \? FROST\.smoke : 1\)/.test(SRC["look.mjs"]), "look.mjs", "the frost must be what a sealed die's material is built with");
   }
-  // the patch lands on a resin-like shader and refuses one that drifted
-  const stub = () => ({ fragmentShader: `varying vec3 vLp; varying vec3 vLd;\nvoid main() {\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>\n#include <tonemapping_fragment>\n${F.FACE_ANCHOR}\n}` });
-  const sh = F.patchFaceShader(stub());
+  const warning = F.faceField(1);
+  for (const [x, y] of [[0.038, 0.09], [0.034, -0.04], [0.033, -0.15]]) {
+    const left = warning(-x, y)[1], right = warning(x, y)[1];
+    ok(left < 0 && Math.abs(left - right) < 1e-6, "faces.mjs", "the warning stem and dot must be upright and centred");
+  }
+  ok(warning(0, -0.09)[1] > 0, "faces.mjs", "the lamp needs a gap between stem and dot");
+  const pip5 = F.faceField(5);
+  ok(pip5(-0.073, 0.073)[0] > 0 && pip5(0.073, -0.073)[0] > 0 && pip5(0.073, 0.073)[0] < 0 && pip5(-0.073, -0.073)[0] < 0, "faces.mjs", "opposite corners must be clipped on each enamel pip");
+  ok(px(B.map, 5, S/2, S/2, 3) > 180 && px(B.map, 5, 0, 0, 3) === 0, "faces.mjs", "missing depth inside the pip or a cut on its shoulder");
+  ok(F.faceGlyph(1, 28).guards && !F.faceGlyph(F.SEAL, 28).guards, "faces.mjs", "guard marks belong only to the 1");
+  // Use the pinned shader and the same material callback the renderer uses.
+  const faces = F.createFaces(THREE, { paper: INK_SIGNAL.paper, red: INK_SIGNAL.red });
+  const env = new THREE.Texture();
+  const make = (state) => LOOK.graphiteMaterial(env, faces, state).material;
+  const normal = make({}), blank = make({ blank: true });
+  ok(blank.roughness > normal.roughness && blank.roughness === LOOK.FROST.rough && blank.color.r > normal.color.r && blank.envMapIntensity <= normal.envMapIntensity, "look.mjs", "the seal should be lighter and more matte than graphite");
+  const sh = { ...THREE.ShaderLib.standard, uniforms: {} };
+  normal.onBeforeCompile(sh);
+  ok(normal.envMap === env && normal.customProgramCacheKey() === faces.key && sh.vertexShader.includes("vFinish = finish;") && sh.fragmentShader.includes("glfSample();"), "look.mjs", "graphite shader did not bind the casting and atlas");
   for (const u of F.FACE_UNIFORMS) {
-    ok(new RegExp(`uniform [a-z0-9D]+ [^;]*\\b${u}\\b`).test(sh.fragmentShader), "faces.mjs", `the patch does not declare ${u}`);
+    ok(new RegExp(`uniform [a-z0-9D]+ [^;]*\\b${u}\\b`).test(sh.fragmentShader) && sh.uniforms[u], "faces.mjs", `the material does not bind ${u}`);
     ok((sh.fragmentShader.match(new RegExp(`\\b${u}\\b`, "g")) ?? []).length >= 2, "faces.mjs", `${u} is declared and never read`);
   }
-  ok(!sh.fragmentShader.includes(F.FACE_ANCHOR), "faces.mjs", "the interior line is not rewritten: the smoke would show through an inlay");
-  let threw = false; try { F.patchFaceShader({ fragmentShader: "void main() {}" }); } catch { threw = true; }
-  ok(threw, "faces.mjs", "a resin shader without the anchor must be refused, not drawn with no faces");
-  ok(SRC["look.mjs"].includes(F.FACE_ANCHOR) && /varying vec3 vLp; varying vec3 vLd;/.test(SRC["look.mjs"]), "look.mjs", "the resin shader no longer has the line and the varyings faces.mjs anchors on");
-  // every declared uniform is written, for every state a die can be in
-  const faces = F.createFaces(THREE, { paper: INK_SIGNAL.paper, red: INK_SIGNAL.red });
+  let threw = false;
+  try { F.patchFaceShader({ ...THREE.ShaderLib.standard, fragmentShader: "void main() {}" }); } catch { threw = true; }
+  ok(threw, "faces.mjs", "a shader without the required hooks must be refused");
+  normal.dispose(); blank.dispose(); env.dispose();
   for (const st of [{}, ...Object.values(LOOK.DIE_STATES), { blank: true }, { blank: true, dim: 0.42 }]) {
     const U = faces.uniforms(st);
     for (const u of F.FACE_UNIFORMS) ok(U[u] && U[u].value != null, "faces.mjs", `uniforms(${JSON.stringify(st)}) does not write ${u}`);
@@ -260,7 +292,7 @@ await section("the faces: cut pips, a hazard plate on the 1, and a stroke that i
   faces.dispose();
   // the HUD's 2D die draws the same marks
   for (let v = 1; v <= 6; v++) { const g = F.faceGlyph(v, 28); ok(g.paper.startsWith("M") && (v === 1) === !!g.danger, "faces.mjs", `faceGlyph(${v}) does not give the 2D die its marks`); }
-  { const g = F.faceGlyph(F.SEAL, 28); ok(!g.paper && !g.danger && (g.seal.match(/M/g) ?? []).length === 1, "faces.mjs", "faceGlyph(SEAL): the 2D die wears the seal (one frosted pane), and no face"); }
+  { const g = F.faceGlyph(F.SEAL, 28); ok(!g.paper && !g.danger && g.lattice && g.band && (g.seal.match(/M/g) ?? []).length === 1, "faces.mjs", "faceGlyph(SEAL): the 2D die wears the seal (one crosshatched shutter), and no face"); }
   ok((F.faceGlyph(5, 28).paper.match(/M/g) ?? []).length === 5 && (F.faceGlyph(1, 28).paper.match(/M/g) ?? []).length === 3, "faces.mjs", "faceGlyph: five pips for a 5; the plate and its two cut-outs for the 1");
 });
 

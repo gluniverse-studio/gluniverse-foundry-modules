@@ -29,6 +29,7 @@
 
 import { Budget } from "../../../core/budget.mjs";
 import { Surfaces } from "../../../core/gl-surfaces.mjs";
+import { followAmbientTier } from "../ambient.mjs";
 import { SharedFx } from "../weather/effects.js";
 import { SOCKETS } from "./const.mjs";
 import {
@@ -122,7 +123,14 @@ export class HeatLayer {
     if (!this.canvas) return;
     const moved = !!slot && this.canvas.parentNode !== slot;
     if (moved) slot.append(this.canvas);
-    this.box = box ?? this.box;
+    if (box && box !== this.box) {
+      this.box = box;
+      this._offTier?.();
+      this._offTier = followAmbientTier(box, rate => {
+        this._rate = rate;
+        this._kick();
+      });
+    }
     const target = heatTargets(view, { pour });
     // the HUD repaints on every tick of the world's time: only a change of what the dial shows is drawn
     const owned = heatOwned(view, { pour });
@@ -173,6 +181,7 @@ export class HeatLayer {
     for (const a of this.anims.values()) { clearTimeout(a.timer); a.done?.(); }
     this.anims.clear();
     this._offBudget?.();
+    this._offTier?.();
     this._ladder?.dispose?.();
     this.surface?.dispose();
     this._unclaim();
@@ -232,7 +241,7 @@ export class HeatLayer {
   }
 
   get _flowing() {
-    return Budget.ambientAllowed && this._ladder.allows("flow") && !this.level.still && this.fill.some((f) => f > 0);
+    return this._rate > 0 && Budget.ambientAllowed && this._ladder.allows("flow") && !this.level.still && this.fill.some((f) => f > 0);
   }
 
   _kick() {
@@ -258,7 +267,7 @@ export class HeatLayer {
       // a gap (a hidden tab, a paused surface) is not motion: never jump the flow
       const dt = this._last == null ? 0 : Math.min(0.1, (t - this._last) / 1000);
       this._last = t;
-      if (flowing) this._t = (this._t + dt) % (HEAT_LOOP * 1024);
+      if (flowing) this._t = (this._t + dt * this._rate) % (HEAT_LOOP * 1024);
       this._step(t);
       if (following) this._readColors(false);
       this._frame();

@@ -407,6 +407,9 @@ const types = (events) => events.map((e) => e.type);
   check(locked.locked && !locked.gm.canRoll && !locked.gm.canTimePass && !locked.gm.canTakeBack, "a locked clock offers the GM no call");
   const pv = D.dialSvg(player, { lights: ["twilight", "daylight", "daylight", "daylight", "twilight", "darkness"] });
   const gv = D.dialSvg(gm, {});
+  const plain = D.dialSvg({ ...player, face: "daily", n: 0, sockets: [] }, { plain: true });
+  check((plain.match(/class="gltn-dayband"/g) ?? []).length === 6 && !/data-socket=|class="gltn-hatch"|gltn-hand/.test(plain),
+    "the plain day dial has six Watch bands, no sockets, danger hatching or player hand");
   check(!/gltn-hand/.test(pv) && /gltn-hand/.test(gv), "the dial draws the hand for the GM only");
   check((pv.match(/data-socket=/g) ?? []).length === 6 && (pv.match(/data-seg=/g) ?? []).length === 6, "the dial draws six segments and six Sockets");
   check((pv.match(/class="gltn-die"/g) ?? []).length === 3, "the dial draws the three seated dice");
@@ -601,7 +604,7 @@ const types = (events) => events.map((e) => e.type);
   check(![pub, sealed, gm].some((h) => /<svg|<path/.test(h)), "a stored card carries no SVG (the server would strip it)");
   const f1 = CC.dieSvg("gltn-card-die f1 is-lit"), f4 = CC.dieSvg("gltn-card-die f4"), blank = CC.dieSvg("gltn-card-die is-sealed");
   check(/gltn-die-danger/.test(f1) && /gltn-die-pips/.test(f4) && !/gltn-die-danger/.test(f4), "a drawn 1 is the hazard plate, a 4 its pips");
-  check(!/gltn-die-pips|gltn-die-danger/.test(blank) && /gltn-die-body/.test(blank), "a sealed die is drawn blank");
+  check(!/gltn-die-pips|gltn-die-danger/.test(blank) && /gltn-die-body/.test(blank) && /gltn-die-lattice/.test(blank) && /gltn-die-shutter/.test(blank), "a sealed die shows the shutter with no result");
   const ctl = read("scripts/features/clocks-tracker/tension/controller.mjs");
   check((ctl.match(/content: chatCardHtml\(/g) ?? []).length === 2 && !/gltn-line/.test(ctl), "both chat messages are cards");
 }

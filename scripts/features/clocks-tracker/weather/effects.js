@@ -1,6 +1,6 @@
 /**
  * WeatherEffect — the live weather inside a host
- * element: the HUD bar's left edge, the weather window's hero
+ * element: the HUD panorama, the weather window's hero
  * and the editors' previews.
  *
  * What it draws is decided by the pure model (`fx/looks.mjs`) and drawn by
@@ -31,12 +31,14 @@
  * CSS-only tinted look.
  */
 
+import { followAmbientTier } from "../ambient.mjs";
 import { clamp } from "../../../core/util.mjs";
 import { Budget } from "../../../core/budget.mjs";
 import { Surfaces } from "../../../core/gl-surfaces.mjs";
+import { WEATHER_TINTS } from "./fx/defaults.mjs";
 import { FxRenderer, NO_BOLT } from "./fx/renderer.mjs";
 import {
-  BOLT, DPR, FPS, LOOP_SECONDS, SHED_ORDER, hasBolts, makeBolt, resolveLook
+  BOLT, DPR, FPS, LOOP_SECONDS, SHED_ORDER, hasBolts, makeBolt, resolveScene
 } from "./fx/looks.mjs";
 
 export { SHED_ORDER } from "./fx/looks.mjs";
@@ -113,7 +115,16 @@ function ladder() {
   if (!shared.ladder) {
     shared.ladder = Budget.ladder(LADDER_ID, SHED_ORDER);
     // A shed or recovered `resolution` changes every host's backing store.
-    Budget.onChange(() => { for (const fx of ALL) if (fx._fit()) fx._draw(); });
+    Budget.onChange(() => {
+      for (const fx of ALL) {
+        fx._fit();
+        if (!motionOn()) fx._resetStorm();
+        if (!motionOn() || !allows("fullRate")) fx._endTransition();
+        fx._syncLive();
+        if (fx._wanted) fx._draw();
+      }
+      kick();
+    });
   }
   return shared.ladder;
 }
@@ -149,37 +160,35 @@ const ALL = new Set();          // every effect not yet destroyed
 let rafId = 0;
 let lastTick = -Infinity;
 let lastNow = null;
-let clockT = 0;            // seconds of weather time; held while motion may not run
 let seedN = 0;
-let held = false;          // preview seam: the clock is pinned by seek()
+let watch = -1;
+let held = null;          // preview seam: the clock is pinned by seek()
 
 const allows = (name) => ladder().allows(name);
 const motionOn = () => Budget.ambientAllowed && allows("motion");
-const phase = () => (clockT % LOOP_SECONDS) / LOOP_SECONDS;
+const phase = (seconds) => (seconds % LOOP_SECONDS) / LOOP_SECONDS;
 
 function kick() {
-  if (rafId || !LIVE.size || typeof requestAnimationFrame !== "function") return;
+  if (rafId || !LIVE.size || held !== null || !motionOn() || typeof requestAnimationFrame !== "function") return;
   rafId = requestAnimationFrame(loop);
 }
 
 /** One frame of every live effect. `Budget.measure` RETURNS a timed wrapper;
  *  it does not run anything, so this is built once and called each frame. */
-const stepAll = Budget.measure(LADDER_ID, (dt, moving) => { for (const fx of LIVE) fx._frame(dt, moving); });
+const stepAll = Budget.measure(LADDER_ID, (dt) => { for (const fx of LIVE) fx._frame(dt); });
 
 function loop(now) {
   rafId = 0;
-  if (!LIVE.size) { lastNow = null; return; }
+  if (!LIVE.size || !motionOn() || held !== null) { lastNow = null; return; }
   const frameMs = 1000 / (allows("fullRate") ? FPS.full : FPS.shed);
   if (now - lastTick >= frameMs * FRAME_SLACK) {
     lastTick = now;
     // A gap (hidden tab, paused host) is not motion: never jump the field.
     const dt = lastNow == null ? 0 : Math.min(0.1, (now - lastNow) / 1000);
     lastNow = now;
-    const moving = motionOn() && !held;
-    if (moving) clockT = (clockT + dt) % (LOOP_SECONDS * 1024);
-    stepAll(moving ? dt : 0, moving);
+    stepAll(dt);
   }
-  rafId = requestAnimationFrame(loop);
+  kick();
 }
 
 /* ------------------------------ the host ------------------------------ */
@@ -187,8 +196,7 @@ function loop(now) {
 export class WeatherEffect {
   /** Preview seam: hold the shared clock at `t` seconds and redraw everything. */
   static seek(t) {
-    held = true;
-    clockT = Math.max(0, Number(t) || 0);
+    held = Math.max(0, Number(t) || 0);
     for (const fx of ALL) fx._draw();
   }
 
@@ -207,11 +215,6 @@ export class WeatherEffect {
     this._paused = false;       // the surface registry's pause (off screen / hidden)
     this._claim = false;        // holding a claim on the shared context
     this._seed = (++seedN * 17.31) % 97;
-    this._flash = 0;
-    this._boltA = 0;
-    this._bolt = NO_BOLT;
-    this._strikes = 0;
-    this._quiet = BOLT.minGap;
 
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
@@ -226,7 +229,7 @@ export class WeatherEffect {
     this.surface = Surfaces.register({
       id: `${LADDER_ID}:${seedN}`,
       element: () => this.host,
-      pause: () => { this._paused = true; this._syncLive(); },
+      pause: () => { this._paused = true; this._endTransition(); this._syncLive(); },
       resume: () => { this._paused = false; this._syncLive(); this._draw(); },
       release: () => this._unclaim(),
       restore: () => this._reclaim()
@@ -239,6 +242,15 @@ export class WeatherEffect {
     ALL.add(this);
     this._fit();
     this.setSpec(spec);
+    this._offTier = followAmbientTier(host, rate => {
+      this._rate = rate;
+      if (rate < 1) this._endTransition();
+      if (rate < 1 && (this._flash || this._strikes)) {
+        this._resetStorm();
+        this._draw();
+      }
+      this._syncLive();
+    });
   }
 
   /* ------------------------------ geometry ------------------------------ */
@@ -267,27 +279,82 @@ export class WeatherEffect {
 
   /* ------------------------------ spec ------------------------------ */
 
-  setSpec(spec) {
-    const s = spec ?? { archetype: "clear", intensity: 0.3, tintParticle: "#cfe8ff", tintGlow: "#7fb4e6", drift: "still" };
+  /** Only the public Watch reaches the sky, never a GM's time of day. */
+  static setWatch(index) {
+    if (index === watch) return;
+    watch = index;
+    for (const fx of ALL) if (fx._wanted) fx._draw();
+  }
+
+  setSpec(spec, { transition = false } = {}) {
+    const s = spec ?? { archetype: "clear", intensity: 0.3, tintParticle: WEATHER_TINTS.tint, tintGlow: WEATHER_TINTS.glow, drift: "still" };
+    // Weather walks may save an unchanged condition on successive ticks.
+    // In particular, keep the current storm's quiet interval running.
+    // Editors mutate layer arrays in place, so compare resolved values.
+    const scene = resolveScene(s);
+    const signature = JSON.stringify(scene);
     this.spec = { ...s };
-    this.model = resolveLook(this.spec);
-    if (!hasBolts(this.model.look)) { this._flash = 0; this._boltA = 0; this._strikes = 0; this._bolt = NO_BOLT; }
+    if (signature === this._signature) return;
+    this._endTransition();
+    if (transition && this._wanted && !this._paused && this._rate >= 1 && !this._flash &&
+        held === null && motionOn() && allows("fullRate")) this._transition();
+    this._signature = signature;
+    this.scene = scene;
+    this.model = this.scene[0];
+    this._times = this.scene.map((_, i) => this._times?.[i] ?? 0);
+    this._refreshPasses();
+    this._resetStorm();
+    this._syncLive();
     this._draw();
+  }
+
+  // A condition change costs one snapshot of the outgoing image. Only the
+  // incoming field keeps rendering, even during a four-layer transition.
+  _transition() {
+    const previous = this.canvas.cloneNode(false);
+    const ctx = previous.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(this.canvas, 0, 0);
+    previous.classList.add("glct-wx-previous");
+    const finish = () => { if (previous === this._previous) this._endTransition(); };
+    previous.addEventListener("animationend", finish);
+    previous.addEventListener("animationcancel", finish);
+    this._previous = previous;
+    this.canvas.before(previous);
+  }
+
+  _endTransition() {
+    this._previous?.remove();
+    this._previous = null;
+  }
+
+  _resetStorm() {
+    this._flash = this._boltA = this._strikes = 0;
+    this._quiet = BOLT.minGap;
+    this._bolt = null;
   }
 
   /* ------------------------------ frame ------------------------------ */
 
-  _frame(dt, moving) {
-    // A held field is the frame already on screen (setSpec, resize and every
-    // budget change redraw it themselves), so a still tick draws nothing.
-    if (!moving) return;
-    if (hasBolts(this.model?.look)) this._tickStorm(dt);
+  _refreshPasses() {
+    // Shed detail inside each shader without changing the authored composition.
+    this._active = this.scene.map((_, i) => i).filter(i => this.scene[i].opacity > 0);
+    this._moving = this._active.some(i => this.scene[i].speed > 0);
+    this._storm = this._active.find(i => hasBolts(this.scene[i].look) && this.scene[i].speed > 0);
+  }
+
+  _frame(dt) {
+    for (const i of this._active) {
+      this._times[i] = (this._times[i] + dt * this.scene[i].speed * this._rate) % LOOP_SECONDS;
+    }
+    // All passes share a single strike. Fast fields never speed up flashes.
+    if (this._storm != null && this._rate >= 1) this._tickStorm(dt);
     this._draw();
   }
 
   /** Lightning: a quiet gap, a strike (sometimes a double), a decaying flash. */
   _tickStorm(dt) {
-    const I = this.model.I;
+    const I = this.scene[this._storm].I;
     this._flash = Math.max(0, this._flash - dt * BOLT.flashDecay);
     this._boltA = Math.max(0, this._boltA - dt * BOLT.boltDecay);
     if (this._strikes > 0) {
@@ -307,30 +374,36 @@ export class WeatherEffect {
 
   _strike(flash) {
     const pts = makeBolt(this._w, this._h);
-    const out = new Float32Array(BOLT.points * 2);
-    pts.forEach(([x, y], i) => { out[i * 2] = x; out[i * 2 + 1] = y; });
-    this._bolt = out;
+    this._bolt = this.scene.map(m => {
+      if (!hasBolts(m.look) || !m.speed) return NO_BOLT;
+      const out = new Float32Array(BOLT.points * 2);
+      pts.forEach(([x, y], i) => { out[i * 2] = x / m.scale; out[i * 2 + 1] = y / m.scale; });
+      return out;
+    });
     this._boltA = 1;
     this._flash = Math.max(this._flash, flash);
   }
 
-  _uniforms() {
-    const m = this.model;
+  _uniforms(i) {
+    const m = this.scene[i];
+    const { scale, speed } = m;
     return {
-      uHost: [this._w, this._h],
-      uSpan0: this._x0,
-      uPx: this._px,
-      uPhase: phase(),
+      uHost: [this._w / scale, this._h / scale],
+      uSpan0: this._x0 / scale,
+      uPx: this._px * scale,
+      uPhase: phase(held === null ? this._times[i] : held * speed),
+      uWatch: watch,
+      uMix: m.opacity,
       uI: m.I,
       uTint: m.tint,
       uGlow: m.glow,
       uDir: m.dir,
-      uSeed: this._seed,
+      uSeed: this._seed + i * 41,
       uShed: [allows("depth") ? 1 : 0, allows("haze") ? 1 : 0, 1, 0],
       uP: m.p,
-      uFlash: this._flash,
-      uBolt: this._bolt,
-      uBoltA: this._boltA
+      uFlash: speed ? this._flash : 0,
+      uBolt: this._bolt?.[i] ?? NO_BOLT,
+      uBoltA: speed ? this._boltA : 0
     };
   }
 
@@ -339,11 +412,16 @@ export class WeatherEffect {
     if (!this.canvas || !this.model || this._paused) return;
     if (!this.surface.use()) return;
     if (!this._claim) this._reclaim();
-    const r = renderer();
     const cw = this.canvas.width, ch = this.canvas.height;
-    const src = r.draw(this.model.look, this._uniforms(), cw, ch);
     this.ctx.clearRect(0, 0, cw, ch);
-    if (src) this.ctx.drawImage(src.canvas, src.sx, src.sy, src.w, src.h, 0, 0, cw, ch);
+    if (!this._active.length) return;
+    const [first, ...rest] = this._active;
+    const overlays = rest.map(i => ({
+      look: this.scene[i].look, uniforms: this._uniforms(i), blend: this.scene[i].blend
+    }));
+    const src = renderer().draw(this.scene[first].look, this._uniforms(first), cw, ch, overlays);
+    if (!src) return;
+    this.ctx.drawImage(src.canvas, src.sx, src.sy, src.w, src.h, 0, 0, cw, ch);
   }
 
   /* ------------------------------ lifecycle ------------------------------ */
@@ -351,22 +429,21 @@ export class WeatherEffect {
   _reclaim() {
     if (this._claim) return;
     this._claim = true;
-    shared.claims++;
+    SharedFx.claim();
   }
 
   _unclaim() {
     if (!this._claim) return;
     this._claim = false;
-    shared.claims = Math.max(0, shared.claims - 1);
-    if (shared.claims === 0) shared.renderer?.release();
+    SharedFx.unclaim();
   }
 
   _syncLive() {
-    if (this._wanted && !this._paused && this.canvas) { LIVE.add(this); kick(); }
+    if (this._wanted && !this._paused && this.canvas && this._rate && this._moving) { LIVE.add(this); kick(); }
     else LIVE.delete(this);
   }
 
-  pause() { this._wanted = false; this._syncLive(); }
+  pause() { this._wanted = false; this._endTransition(); this._syncLive(); }
 
   resume() { this._wanted = true; this._syncLive(); }
 
@@ -377,6 +454,8 @@ export class WeatherEffect {
   destroy() {
     LIVE.delete(this);
     ALL.delete(this);
+    this._endTransition();
+    this._offTier?.();
     try { this._ro?.disconnect(); } catch { /* ignore */ }
     this.surface?.dispose();
     this._unclaim();

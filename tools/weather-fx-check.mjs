@@ -12,7 +12,7 @@
  * flattens every look back into one tinted pane. The check cannot compile GLSL:
  * serve `tools/weather-fx-preview.mjs` and look.
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 
@@ -26,6 +26,9 @@ const fail = (msg) => problems.push(msg);
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
 const FX = "scripts/features/clocks-tracker/weather/fx/";
+const fxFiles = readdirSync(rel(FX)).filter(f => f.endsWith(".mjs"));
+const { RECIPES } = await imp(FX + "recipes.mjs");
+const { WeatherStore } = await imp("scripts/features/clocks-tracker/weather/weather-store.js");
 const looks = await imp(FX + "looks.mjs");
 const shaders = await imp(FX + "shaders.mjs");
 const { WEATHER_ARCHETYPES, WEATHER_DRIFTS } = await imp("scripts/features/clocks-tracker/const.js");
@@ -67,6 +70,42 @@ for (const s of specs) {
   if (!(Math.abs(len - 1) < 1e-6 || len === 0)) fail(`${tag}: direction is not unit (${len})`);
 }
 
+/* ---- Layer authoring and persisted weather ---- */
+const { resolveScene, normalizeLayers, FX_RANGES, BLENDS, MAX_OVERLAYS } = looks;
+const locale = JSON.parse(src("lang/clocks-tracker.en.json"));
+for (const [group, keys] of Object.entries({
+  arch: WEATHER_ARCHETYPES, drift: WEATHER_DRIFTS, blend: BLENDS, recipe: Object.keys(RECIPES),
+  editor: [...Object.keys(FX_RANGES), "archetype", "drift", "blend", "tintParticle", "tintGlow",
+    "layerUp", "layerDown", "removeLayer", "duplicateLayer", "addLayer", "recipe", "customLayers"]
+})) {
+  for (const key of keys) if (!locale[`GLCT.weather.${group}.${key}`]) fail(`missing label for ${group}.${key}`);
+}
+for (const kind of Object.keys(KINDS)) {
+  const effect = effectFromKind(kind);
+  WeatherStore._sanitizeHex({ effect });
+  const scene = resolveScene(effect);
+  if (scene.length !== 1 || scene[0].look !== resolveLook(effectFromKind(kind)).look ||
+      ["opacity", "speed", "scale"].some(key => scene[0][key] !== 1 || key in effect) || "layers" in effect)
+    fail(`legacy weather changed when saving ${kind}`);
+}
+for (const [key, layers] of Object.entries(RECIPES)) {
+  const hex = { effect: { ...effectFromKind("blood-rain"), layers } };
+  const before = JSON.stringify(resolveScene(hex.effect));
+  WeatherStore._sanitizeHex(hex);
+  const after = resolveScene(JSON.parse(JSON.stringify(hex.effect)));
+  if (after.length !== layers.length + 1 || !layers.length || JSON.stringify(after) !== before)
+    fail(`preset ${key} changed on save`);
+}
+{
+  const draft = { archetype: "flakes", blend: "unknown", speed: -1, opacity: 8, scale: Infinity,
+    drift: "bad", tintParticle: "bad", layers: RECIPES.tempest };
+  const [l] = normalizeLayers([null, { archetype: "toString" }, draft]);
+  if (!l || l.blend !== "normal" || l.speed !== 0 || l.opacity !== 1 || l.scale !== 1 || l.drift !== "fall" ||
+      l.tintParticle !== "#cfe8ff" || "layers" in l || draft.speed !== -1) fail("malformed layer not normalized safely");
+  if (normalizeLayers(Array(10).fill(draft)).length !== MAX_OVERLAYS || normalizeLayers({}).length)
+    fail("invalid layer count");
+}
+
 /* ---- 3. uniforms: declared ⊆ UNIFORMS, every one written, every use declared ---- */
 const rendererSrc = src(FX + "renderer.mjs");
 const hostSrc = src("scripts/features/clocks-tracker/weather/effects.js");
@@ -87,10 +126,9 @@ for (const look of LOOKS) {
 }
 
 /* ---- 4. whole-turn loops ---- */
-const shaderSrc = stripComments(src(FX + "shaders.mjs"));
-shaderSrc.split("\n").forEach((line, i) => {
+for (const look of LOOKS) stripComments(fragmentShader(look)).split("\n").forEach((line, i) => {
   if (!/\buPhase\b/.test(line) || /uniform\s+float\s+uPhase|"uPhase"/.test(line)) return;
-  if (!/turns\(/.test(line)) fail(`shaders.mjs:${i + 1}: uPhase used without a whole-turn rate (turns(k)) — it would step once a loop`);
+  if (!/turns\(/.test(line)) fail(`${look}:${i + 1}: uPhase used without a whole-turn rate (turns(k)) — it would step once a loop`);
 });
 if (!/% LOOP_SECONDS\) \/ LOOP_SECONDS/.test(hostSrc)) fail("host phase is not clock mod LOOP_SECONDS over LOOP_SECONDS");
 if (!(Number.isInteger(LOOP_SECONDS) && LOOP_SECONDS > 0)) fail("LOOP_SECONDS must be a positive whole number");
@@ -106,7 +144,7 @@ if (/getContext\(\s*["']webgl/.test(host)) fail("effects.js opens its own WebGL 
 if (/x\s*=\s*x\s*\*\s*0\.9/.test(host)) fail("a private frame average crept back into effects.js");
 
 /* ---- 6. purity of fx/ ---- */
-for (const f of ["looks.mjs", "shaders.mjs", "renderer.mjs"]) {
+for (const f of fxFiles) {
   const s = stripComments(src(FX + f));
   for (const g of ["game", "foundry", "ui", "Hooks", "CONFIG"]) if (new RegExp(`(^|[^.\\w])${g}\\.`).test(s)) fail(`fx/${f} reaches ${g} (it must stay pure for the preview)`);
   if (/(^|[^.\w])canvas\.(stage|scene|app|ready)/.test(s)) fail(`fx/${f} reaches Foundry's canvas`);
@@ -176,9 +214,13 @@ try {
   globalThis.getComputedStyle ??= () => ({ maskImage: "none" });
   const { WeatherEffect } = await imp("scripts/features/clocks-tracker/weather/effects.js");
   const { FxRenderer } = await imp(FX + "renderer.mjs");
-  let draws = 0;
+  let draws = 0, frame;
   FxRenderer.supported = () => true;
-  FxRenderer.prototype.draw = function () { draws++; return null; };
+  FxRenderer.prototype.draw = function (look, u, w, h, overlays) {
+    draws++;
+    frame = { look, u, overlays };
+    return null;
+  };
   const host = { clientWidth: 300, clientHeight: 54, appendChild() {}, isConnected: true };
   const fx = WeatherEffect.create(host, effectFromKind("storm"));
   if (!fx) fail("WeatherEffect.create returned null with WebGL2 stubbed in");
@@ -191,6 +233,37 @@ try {
     for (let i = 0; i < 180 && frames.length; i++) { t += 1000 / 60; for (const cb of frames.splice(0)) cb(t); }
     const drawn = draws - before;
     if (drawn < 60) fail(`three seconds of animation frames drew ${drawn} time(s): the loop is not stepping the effects`);
+    const { Budget } = await imp("scripts/core/budget.mjs");
+    fx._strike(.7);
+    Budget.setAmbient(false);
+    const stopped = draws;
+    for (const cb of frames.splice(0)) cb(t += 17);
+    if (draws !== stopped || frame.u.uFlash) fail("ambient pause kept a flash or continued drawing");
+    WeatherEffect.setWatch(4);
+    if (draws !== stopped + 1 || frame.u.uWatch !== 4 || frame.u.uFlash)
+      fail("a still sky did not redraw when the public Watch changed");
+    WeatherEffect.setWatch(4);
+    if (draws !== stopped + 1) fail("unchanged Watch repainted a still sky");
+    Budget.setAmbient(true);
+    const restarted = draws;
+    for (const cb of frames.splice(0)) cb(t += 17);
+    if (draws <= restarted) fail("ambient resume failed to restart the loop");
+
+    const spec = { ...effectFromKind("storm"), speed: 0, layers: normalizeLayers(RECIPES.tempest) };
+    fx.setSpec(spec);
+    if (frame.overlays.length !== 3 || frame.overlays[1].blend !== "screen") fail("lost layer order or blend");
+    spec.layers[0].scale = 2;
+    spec.layers[0].speed = 2;
+    spec.layers[0].opacity = .4;
+    fx.setSpec(spec);
+    WeatherEffect.seek(8);
+    const u = frame.overlays[0].uniforms;
+    if (frame.u.uPhase !== 0 || u.uPhase !== .25 || u.uHost[0] !== 150 || u.uMix !== .4)
+      fail("in-place edits, layer clocks or scaling broken");
+    spec.opacity = 0;
+    spec.layers.reverse();
+    fx.setSpec(spec);
+    if (frame.look !== "hail" || frame.overlays.length !== 2) fail("muted base or reordered layers broken");
     fx.pause();
     fx.destroy?.();
   }

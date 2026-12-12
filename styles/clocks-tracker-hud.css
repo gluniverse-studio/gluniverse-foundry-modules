@@ -101,16 +101,16 @@
 #glct-hud :is(button, [role="button"]):focus:not(:focus-visible) { outline: none; }
 
 /* ═══ The bar ══════════════════════════════════════════════════════════════
-   Shape A+ (docs/TENSION_CLOCK.md): an ink slab 58px tall with the cut on both
+   Shape A+ (docs/TENSION_CLOCK.md): an ink slab 82px tall with the cut on both
    ends and a round bite in its middle, where the Tension Clock's dial sits and
    hangs below. Date and weather on the left wing, the Watch on the right; the
    GM's controls sit under the wings either side of the dial. The layout is a
    fixed box (--glct-hud-w × the dial's depth) so the dial, the bite and the
    rows under it always line up; the root lets clicks fall through its gaps. */
 #glct-hud .hud-root {
-  --glct-hud-w: 816px; --glct-bar-h: 58px;
+  --glct-hud-w: 816px; --glct-bar-h: 82px;
   --glct-cx: 408px; --glct-cy: 102px; --glct-bite: 96px; --glct-dial: 196px;
-  --glct-wing-r: 506px; --glct-under: 514px;
+  --glct-wing-r: 512px; --glct-under: 514px;
   --glct-tone: var(--glct-ink-6); --glct-railc: var(--glct-line-strong); --glct-slab: var(--glct-ink-0);
   position: relative; display: block;
   width: var(--glct-hud-w); height: calc(var(--glct-cy) + var(--glct-dial) / 2);
@@ -135,10 +135,9 @@
 #glct-hud .bar {
   position: absolute; left: 0; top: 0; width: var(--glct-hud-w); height: var(--glct-bar-h);
   overflow: hidden; isolation: isolate; background: var(--glct-slab);
-  clip-path: polygon(27px 0, 100% 0, calc(100% - 27px) 100%, 0 100%);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--glct-cut-lg)), calc(100% - var(--glct-cut-lg)) 100%, 0 100%);
   -webkit-mask-image: radial-gradient(circle at var(--glct-cx) var(--glct-cy), transparent calc(var(--glct-bite) - 0.5px), #000 calc(var(--glct-bite) + 0.5px));
   mask-image: radial-gradient(circle at var(--glct-cx) var(--glct-cy), transparent calc(var(--glct-bite) - 0.5px), #000 calc(var(--glct-bite) + 0.5px));
-  filter: drop-shadow(0 1px 2px rgb(var(--gl-tint-dark) / 0.7));
 }
 #glct-hud .bar::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--glct-line-strong); }
 #glct-hud .bar .rail { position: absolute; left: 0; right: 0; top: 0; height: 2px; z-index: 3; background: var(--glct-railc); }
@@ -157,75 +156,94 @@
 #glct-hud .bar.swept .sweep { animation: glct-sweep var(--gl-d-slow) var(--gl-ease-inout); }
 @keyframes glct-sweep { 0% { transform: translateX(-160%) skewX(-12deg); opacity: 0; } 18% { opacity: 1; } 100% { transform: translateX(300%) skewX(-12deg); opacity: 0; } }
 
-/* the weather washes the left wing */
-#glct-hud .bar-wx {
-  position: absolute; left: 0; top: 0; width: 330px; height: var(--glct-bar-h); z-index: 0; pointer-events: none; overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 34%, rgb(0 0 0 / 0.4) 62%, transparent 100%);
-  mask-image: linear-gradient(90deg, #000 0, #000 34%, rgb(0 0 0 / 0.4) 62%, transparent 100%);
+/* Across the two wings the Watch sets the horizon light and the hex
+   colours the air above it. No GPU or active weather is needed for the sky. */
+#glct-hud .hud-root { --glct-sky: var(--glct-info); --glct-light: var(--glct-paper); }
+#glct-hud [data-sky-watch="dawn"] { --glct-sky: var(--gl-is-ember); --glct-light: var(--glct-amber); }
+#glct-hud [data-sky-watch="morning"] { --glct-sky: color-mix(in oklab, var(--glct-info) 65%, var(--glct-paper)); }
+#glct-hud [data-sky-watch="dusk"] { --glct-sky: color-mix(in oklab, var(--glct-red) 64%, var(--glct-info)); --glct-light: var(--gl-is-ember); }
+#glct-hud [data-sky-watch="night"] { --glct-sky: color-mix(in oklab, var(--glct-info) 56%, var(--glct-ink-2)); --glct-light: var(--glct-steel); }
+#glct-hud [data-sky-watch="midnight"] { --glct-sky: var(--glct-ink-5); --glct-light: var(--glct-info); }
+#glct-hud :is(.glct-sky, .bar-wx, .bar-wx-scrim) {
+  position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
 }
+#glct-hud .glct-sky {
+  --glct-air: var(--glct-sky);
+  background:
+    radial-gradient(ellipse 22% 120% at 50% 94%, color-mix(in srgb, var(--glct-light) 48%, transparent), transparent),
+    linear-gradient(174deg, color-mix(in oklab, var(--glct-air) 36%, var(--glct-slab)), transparent 47%),
+    linear-gradient(185deg, transparent 44%, color-mix(in oklab, var(--glct-air) 54%, var(--glct-slab)));
+}
+#glct-hud .has-wx .glct-sky { --glct-air: color-mix(in oklab, var(--glct-sky) 48%, var(--glct-weather-glow)); }
+#glct-hud .bar-wx { overflow: hidden; }
+#glct-hud .bar-wx.off { display: none; }
 #glct-hud .bar-wx-scrim {
-  position: absolute; left: 0; top: 0; width: 330px; height: var(--glct-bar-h); z-index: 1; pointer-events: none;
-  background: linear-gradient(90deg, rgb(var(--gl-tint-dark) / 0.5) 0%, rgb(var(--gl-tint-dark) / 0.3) 40%, transparent 80%);
+  background:
+    radial-gradient(ellipse 22% 56% at 19% 47%, rgb(var(--gl-tint-dark) / .82) 36%, transparent),
+    radial-gradient(ellipse 22% 56% at 79% 47%, rgb(var(--gl-tint-dark) / .82) 36%, transparent),
+    linear-gradient(180deg, transparent, rgb(var(--gl-tint-dark) / .28) 52%, transparent);
 }
-#glct-hud :is(.bar-wx, .bar-wx-scrim).off { display: none; }
+#glct-hud .no-dial .bar-wx-scrim {
+  background: linear-gradient(180deg, transparent, rgb(var(--gl-tint-dark) / .71) 28% 69%, transparent);
+}
+#glct-hud .hud-root.glitched :is(.glct-sky, .glct-watches) { visibility: hidden; }
 
 #glct-hud .main { position: absolute; inset: 0; z-index: 2; }
-#glct-hud .wing { position: absolute; top: 1px; height: calc(var(--glct-bar-h) - 1px); display: flex; align-items: center; gap: 11px; }
-#glct-hud .wing-l { left: 34px; width: 290px; }
-#glct-hud .wing-r { left: var(--glct-wing-r); width: 276px; }
+#glct-hud .wing { position: absolute; top: 0; height: calc(var(--glct-bar-h) - 4px); display: flex; align-items: center; gap: 10px; text-shadow: 0 1px 3px var(--glct-ink-0), 0 0 6px var(--glct-ink-0); }
+#glct-hud .wing-l { left: 20px; width: 290px; gap: 7px; }
+#glct-hud .wing-r { left: var(--glct-wing-r); width: 280px; }
 #glct-hud .cell { display: flex; flex-direction: column; justify-content: center; }
 #glct-hud .grip { flex-direction: column; gap: 3px; flex: none; padding: 6px 4px; margin: -6px -6px -6px -8px; cursor: grab; }
 #glct-hud .grip i { width: 3px; height: 3px; background: var(--glct-faint); }
-#glct-hud .date { gap: 3px; cursor: pointer; text-shadow: 0 1px 2px rgb(var(--gl-tint-dark) / 0.75); }
+#glct-hud .date { min-width: 0; flex: 0 0 126px; gap: 3px; cursor: pointer; }
 #glct-hud .date.feat-noclick { cursor: default; }
-#glct-hud .date .wd { font-size: var(--gl-is-t-meta); font-weight: 700; line-height: 1; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glct-text); white-space: nowrap; }
-#glct-hud .date .dline { font-size: 17px; font-weight: 750; letter-spacing: -0.01em; line-height: 1.05; white-space: nowrap; }
+#glct-hud .date .wd { font-size: var(--gl-is-t-meta); font-weight: 700; line-height: 1; letter-spacing: 0.12em; text-transform: uppercase; color: var(--glct-text); white-space: nowrap; }
+#glct-hud .date .dline { font-size: 19px; font-weight: 750; letter-spacing: -0.01em; line-height: 1.05; white-space: nowrap; }
 #glct-hud .date .dline sup { font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--glct-dim); }
-#glct-hud .date .sub { font-size: var(--gl-is-t-meta); font-weight: 500; line-height: 1.1; color: var(--glct-dim); white-space: nowrap; display: flex; align-items: center; }
+#glct-hud .date .sub { font-size: var(--gl-is-t-meta); font-weight: 500; line-height: 1.1; color: var(--glct-paper); white-space: nowrap; display: flex; align-items: center; }
+#glct-hud .date > span, #glct-hud .date [data-season], #glct-hud .wxmini-temp, #glct-hud [data-watch], #glct-hud [data-then] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the moon is a pictogram: a paper disc with an ink shadow sliding across it */
-#glct-hud .moon { position: relative; display: inline-block; width: 12px; height: 12px; border-radius: 50%; overflow: hidden; background: var(--glct-paper); margin-right: 6px; flex: none; }
+#glct-hud .moon { position: relative; display: inline-block; width: 11px; height: 11px; border-radius: 50%; overflow: hidden; background: var(--glct-paper); margin-right: 4px; flex: none; }
 #glct-hud .moon .shadow { position: absolute; top: -1px; width: 14px; height: 14px; border-radius: 50%; background: var(--glct-ink-0); }
 
-/* the weather readout: an icon tile and the condition */
+/* The hazard sits on the weather icon so it takes no space from the name. */
 #glct-hud .wxmini {
-  appearance: none; border: 0; margin: 0; padding: 0; background: none; color: var(--glct-text); font: inherit;
-  display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; text-align: left;
-  text-shadow: 0 1px 2px rgb(var(--gl-tint-dark) / 0.75);
+  appearance: none; border: 0; padding: 0; margin: 0; height: auto; min-height: 0; background: none;
+  display: flex; align-items: center; gap: 9px; min-width: 0; cursor: pointer; text-align: left;
+  font: inherit; color: inherit; text-shadow: inherit; justify-content: flex-start;
 }
-#glct-hud .wxmini.hidden { display: none; }
-#glct-hud .vsep:has(+ .wxmini.hidden) { display: none; }
+#glct-hud .wxmini.hidden, #glct-hud .vsep:has(+ .wxmini.hidden) { display: none; }
 #glct-hud .wxmini-ico {
-  --glct-k: var(--glct-cut-xs);
-  width: 26px; height: 26px; display: grid; place-items: center; flex: none; font-size: 12px;
-  background: var(--glct-ink-2); box-shadow: inset 0 0 0 1px var(--glct-line-strong); clip-path: var(--glct-chamfer);
-  color: var(--glct-weather-tint, var(--glct-paper));
+  width: 32px; height: 32px; position: relative; display: grid; place-items: center; flex: none; font-size: 17px;
+  background: color-mix(in srgb, var(--glct-weather-glow) 14%, var(--glct-ink-1));
+  color: color-mix(in srgb, var(--glct-weather-tint) 78%, var(--glct-paper));
+  border: 1px solid color-mix(in srgb, currentColor 50%, transparent); border-radius: 50%;
 }
-#glct-hud .wxmini-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-#glct-hud .wxmini-label { font-size: var(--gl-is-t-lead); font-weight: 600; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
-#glct-hud .wxmini-temp { font-size: var(--gl-is-t-meta); font-weight: 500; line-height: 1; color: var(--glct-dim); }
-#glct-hud .wxmini-haz { display: none; font-size: var(--gl-is-t-meta); color: var(--glct-red); }
-#glct-hud .wxmini.ominous .wxmini-haz { display: inline; }
-#glct-hud .wxmini.ominous .wxmini-ico { color: var(--glct-red); }
+#glct-hud .wxmini:hover .wxmini-ico { border-color: currentColor; }
+#glct-hud .wxmini-text { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+#glct-hud .wxmini-label { font-size: var(--gl-is-t-lead); font-weight: 700; line-height: 1.12; white-space: normal; word-break: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#glct-hud .wxmini-temp { font-size: var(--gl-is-t-body); font-weight: 550; line-height: 1.15; color: var(--glct-paper); }
+#glct-hud .wxmini-haz { display: none; position: absolute; right: -4px; bottom: -4px; padding: 2px; border-radius: 50%; background: var(--glct-ink-0); font-size: var(--gl-is-t-meta); color: var(--glct-red); }
+#glct-hud .wxmini.ominous .wxmini-haz { display: flex; }
+#glct-hud .wxmini.ominous .wxmini-ico { border-color: var(--glct-red); }
 
-/* the Watch: its Light as a tile, its name, its Light as a chip */
-#glct-hud .watchcell { display: flex; align-items: center; gap: 10px; }
-#glct-hud .watchmark { --glct-k: var(--glct-cut-sm); width: 38px; height: 38px; display: grid; place-items: center; flex: none; clip-path: var(--glct-chamfer); }
-#glct-hud .watchmark svg { display: block; }
-#glct-hud .watchmark.l-daylight { background: var(--glct-paper); color: var(--glct-on); }
-#glct-hud .watchmark.l-twilight { background: var(--glct-steel); color: var(--glct-on); }
-#glct-hud .watchmark.l-darkness { background: var(--glct-ink-3); color: var(--glct-paper); box-shadow: inset 0 0 0 1px var(--glct-line-strong); }
-#glct-hud .watchtext { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
-#glct-hud .watchtext b { font-size: 20px; font-weight: 750; letter-spacing: -0.01em; line-height: 1; white-space: nowrap; }
-/* the Light chip: a 115° wedge whose brightness is the Light */
-#glct-hud .lchip {
-  display: inline-block; height: 16px; line-height: 16px; padding: 0 13px 0 7px; white-space: nowrap;
-  font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
-  clip-path: polygon(0 0, 100% 0, calc(100% - 7.5px) 100%, 0 100%);
+#glct-hud .watchcell { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 158px; }
+#glct-hud .watchmark {
+  display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 50%;
+  color: var(--glct-paper); background: var(--glct-ink-1); border: 1px solid var(--glct-light);
+  outline: 1px dashed var(--glct-line-strong); outline-offset: 3px;
 }
-#glct-hud .lchip.l-daylight { background: var(--glct-paper); color: var(--glct-on); }
-#glct-hud .lchip.l-twilight { background: var(--glct-steel); color: var(--glct-on); }
-#glct-hud .lchip.l-darkness { background: var(--glct-ink-4); color: var(--glct-text); }
-#glct-hud .vsep { width: 1px; align-self: stretch; margin: 13px 0; background: var(--glct-line-strong); flex: none; }
+#glct-hud .watchmark.l-daylight { background: var(--glct-paper); color: var(--glct-on); }
+#glct-hud .watchmark.l-twilight { color: var(--glct-light); }
+#glct-hud .watchtext { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+#glct-hud .watchtext b { font-size: 20px; font-weight: 750; letter-spacing: -0.01em; line-height: 1.1; }
+#glct-hud .lchip { color: var(--glct-paper); font-size: var(--gl-is-t-meta); font-weight: 700; line-height: 1; letter-spacing: .12em; text-transform: uppercase; }
+#glct-hud .glct-watches { width: 78px; display: flex; gap: 3px; transform: skewX(-25deg); }
+#glct-hud .glct-watches i { flex: 1; height: 3px; background: var(--glct-ink-6); }
+#glct-hud .glct-watches .is-past { background: var(--glct-steel); }
+#glct-hud .glct-watches .is-current { background: var(--glct-light); }
+#glct-hud .vsep { width: 1px; height: 36px; background: var(--glct-line-strong); flex: none; }
+#glct-hud .gmodds:empty { display: none; }
 /* the GM's readout: the exact time and the odds of a Risky roll now */
 #glct-hud .gmread { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
 #glct-hud .gmclock { font-family: var(--glct-num); font-variant-numeric: tabular-nums; font-size: 26px; font-weight: 600; line-height: 1; color: var(--glct-text); }
@@ -235,8 +253,8 @@
 /* the chance takes the heat's tone once it is worth a look; the count stays text */
 #glct-hud .hud-root:is(.n4, .n5, .n6) .gmodds b:last-child { color: var(--glct-tone); }
 /* a player's: the Watch to come */
-#glct-hud .then { display: flex; flex-direction: column; gap: 6px; }
-#glct-hud .then .k { font-size: var(--gl-is-t-meta); font-weight: 700; line-height: 1; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glct-faint); }
+#glct-hud .then { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+#glct-hud .then .k { font-size: var(--gl-is-t-meta); font-weight: 700; line-height: 1; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glct-dim); }
 #glct-hud .thenrow { display: flex; align-items: center; gap: 6px; color: var(--glct-dim); }
 #glct-hud .thenmark svg { display: block; }
 #glct-hud .thenrow b { font-size: var(--gl-is-t-lead); font-weight: 600; line-height: 1; color: var(--glct-text); }

@@ -45,6 +45,8 @@
  *   &pinned=0        the far-off "Always show on HUD" event loses its mark
  *   &pins=3          two more pinned events (the tabs stack)
  *   &impl=old        origin/main's code and styles (needs --old)
+ *   &arch=frost       override the base archetype
+ *   &recipe=omen      apply a weather layer preset
  *   &seek=11         freeze the weather loop at 11 s (headless stills)
  *   &glitch=1        the GM's temporal distortion is on
  *   &view=hud        what else to open beside the bar, each the shipped app:
@@ -223,8 +225,8 @@ try {
     worldTime: (4711 * perYear + 96) * 86400 + Math.round(hour * 6) * 600,
     calendar,
     get components() { return calendar.timeToComponents(this.worldTime); },
-    async advance(s) { this.worldTime += s; GlctHud.refreshState(); },
-    async set(t) { this.worldTime = t; GlctHud.refreshState(); }
+    async advance(s) { await this.set(this.worldTime + s); },
+    async set(t) { this.worldTime = t; syncWatch(); GlctHud.refreshState(); }
   };
   const isGM = q.get("gm") !== "0";
   // No WebGL at all: the dice report "unavailable" and the HUD's 2D dice play every beat.
@@ -279,10 +281,16 @@ try {
   if (kind !== "none") {
     const w = makeDefaultWeather();
     const region = w.regions[w.activeRegion];
-    const k = KINDS[kind] ? kind : "storm";
+    const k = Object.hasOwn(KINDS, kind) ? kind : "storm";
+    const effect = effectFromKind(k);
+    if (q.has("arch")) effect.archetype = q.get("arch");
+    if (q.has("recipe")) {
+      const { RECIPES } = await import("/scripts/features/clocks-tracker/weather/fx/recipes.mjs");
+      if (Object.hasOwn(RECIPES, q.get("recipe"))) effect.layers = RECIPES[q.get("recipe")];
+    }
     for (const s of Object.values(region.climate.seasons ?? {})) {
       const i = region.state.currentIndex;
-      if (s?.hexes?.[i]) s.hexes[i] = { ...s.hexes[i], label: KINDS[k].label, icon: KINDS[k].icon, temperature: KINDS[k].temperature, effect: effectFromKind(k) };
+      if (s?.hexes?.[i]) s.hexes[i] = { ...s.hexes[i], label: KINDS[k].label, icon: KINDS[k].icon, temperature: KINDS[k].temperature, effect: structuredClone(effect) };
     }
     S(SETTINGS.weather, w);
   }
@@ -321,6 +329,11 @@ try {
   if (q.has("motion")) document.body.style.setProperty("--gl-motion-scale", q.get("motion"));
 
   const { GlctHud } = await import(BASE + "scripts/features/clocks-tracker/apps/hud.js");
+  // This harness opens the HUD directly, bypassing module.js onReady.
+  const { TimeEngine } = await import(BASE + "scripts/features/clocks-tracker/engine.js");
+  const { WeatherEffect } = await import(BASE + "scripts/features/clocks-tracker/weather/effects.js");
+  const syncWatch = () => WeatherEffect.setWatch?.(TimeEngine.getState().watchIndex);
+  syncWatch();
   window.GlctHud = GlctHud;
   await GlctHud.open();
 
@@ -364,7 +377,7 @@ try {
     const fx = await import(BASE + "scripts/features/clocks-tracker/weather/effects.js");
     fx.WeatherEffect.seek?.(Number(seek) || 0);
     const i = GlctHud.instance;
-    for (const e of [i?._wx]) if (e?.model?.look === "storm") { e._strike(0.8); e._draw(); }
+    for (const e of [i?._wx]) if ((e?._storm != null || e?.model?.look === "storm") && (e._rate ?? 1) >= 1) { e._strike(0.8); e._draw(); }
   }
 
   /* ---------------- the other surfaces, each the shipped app ---------------- */
