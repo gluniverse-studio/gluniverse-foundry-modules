@@ -10,18 +10,12 @@
  * back to the honest minimum: the user's own token to their own targets (and,
  * for the GM in combat, the acting combatant to the GM's).
  *
- * ## The tag and the plate
+ * ## A native disclosure on the arc
  *
- * Every line carries a TAG: the chance and the word for what it is the chance
- * of, sitting on the line itself a little short of the head, with a rule in
- * the line's own colour. The path is `stream-targets`' own geometry for the
- * same two tokens (line-place.mjs), so the tag is on the line the canvas
- * draws. A table full of lines stays a row of small figures.
- *
- * The PLATE (the skyline, the chips, the GM's line) opens off the tag on the
- * bow side of the arc only while it matters: on its roller's turn, while
- * either token or the tag is hovered, and out of combat (where there are few
- * lines and no turns). Under load it is shed back to the tag.
+ * Every line carries one summary with its own icon and chance. On focus
+ * the summary adds its crit chance, d20 threshold and outcome strip.
+ * Only explicitly opening the disclosure places the breakdown beside it.
+ * Both positions use stream-targets' own path for the same two tokens.
  *
  * DOM, not PIXI: tabular figures, hatching and chips are what the DOM is good
  * at. One fixed layer above the board, moved on the canvas ticker; a frame
@@ -45,8 +39,8 @@ import { createPath } from "../stream-targets/targeting/target-geometry.js";
 import { TARGETS_HOOKS } from "../stream-targets/settings.js";
 import { TARGETS_FEATURE_ID } from "../stream/constants.js";
 import { FEATURE_ID, SETTINGS, SHED_ORDER, TIMING } from "./constants.mjs";
-import { lineCss, linePath, placeLines, straightAnchor, tagAnchor } from "./line-place.mjs";
-import { badgeHTML, compactHTML, playLanding, playTagLanding, sameModel, updateBadge } from "./render.mjs";
+import { detailFor, lineCss, linePath, placeLines, straightAnchor, tagAnchor } from "./line-place.mjs";
+import { badgeHTML, playLanding, sameModel, updateBadge } from "./render.mjs";
 import { get } from "./settings.mjs";
 import { onTrackerChange } from "./tracker.mjs";
 import { modelFor, nameFor } from "./view.mjs";
@@ -64,13 +58,6 @@ const tokenById = (id) => canvas?.tokens?.get(id) ?? null;
  */
 function dioramaAnchor(tokenId) {
   try { return game.modules.get(SUITE_ID)?.api?.features?.diorama?.tokenAnchor?.(tokenId) ?? null; } catch { return null; }
-}
-
-/** One element from a markup string. */
-function fromHTML(html) {
-  const host = document.createElement("div");
-  host.innerHTML = html;
-  return host.firstElementChild;
 }
 
 export class LineBadges {
@@ -200,7 +187,7 @@ export class LineBadges {
       const el = document.createElement("div");
       el.className = "glod-line";
       el.dataset.pair = key;
-      el.innerHTML = compactHTML(model, { t: L }) + badgeHTML(model, opts);
+      el.innerHTML = badgeHTML(model, opts);
       this.#bind(el, key);
       this.layer.append(el);
       view = { ...pair, el, model, target: opts.target, full: null, color: null, path: createPath(), tagBox: null, plateBox: null, at: [] };
@@ -212,14 +199,9 @@ export class LineBadges {
     // A refresh that changed nothing draws nothing: no rebuilt tag, no replayed beat.
     if (sameModel(view.model, model) && view.target === opts.target) return;
     const plate = view.el.querySelector(".glod-badge");
-    if (plate && this.ladder?.allows("narrowBeat") !== false) updateBadge(plate, view.model, model, opts);
-    else if (plate) plate.outerHTML = badgeHTML(model, opts);
-    // The tag keeps its element, so a landing stamp in progress on it survives.
-    const tag = view.el.querySelector(".glod-tag");
-    const fresh = fromHTML(compactHTML(model, { t: L }));
-    if (tag && fresh) {
-      tag.dataset.state = fresh.dataset.state;
-      tag.innerHTML = fresh.innerHTML;
+    if (plate) {
+      if (this.ladder?.allows("narrowBeat") === false) opts.motion = 0;
+      updateBadge(plate, view.model, model, opts);
     }
     view.model = model;
     view.target = opts.target;
@@ -236,22 +218,48 @@ export class LineBadges {
   }
 
   #bind(el, key) {
-    // Leaving waits a beat: the pointer crosses the gap between the tag and
-    // the plate on its way from one to the other, and an instant close would
-    // take the plate away before it arrives.
+    // Let the pointer cross the gap to the explanation without losing it.
     let leave = null;
-    el.addEventListener("pointerenter", () => {
+    el.addEventListener("toggle", () => {
+      const view = this.views.get(key);
+      if (view?.el !== el) return;
+      view.plateBox = null;
+      this.#sig.length = 0;
+      this.#position();
+    }, true);
+    el.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      const details = el.querySelector("details[open]");
+      if (!details) return;
+      event.stopPropagation();
+      details.open = false;
+    });
+    const show = () => {
       clearTimeout(leave);
+      // A departure timer from the previous readout must not keep
+      // control when the pointer moves straight onto a different one.
+      for (const k of this.hovered) if (k.startsWith("badge:")) this.hovered.delete(k);
       this.hovered.add(`badge:${key}`);
       this.#applySizes();
-    });
-    el.addEventListener("pointerleave", () => {
+    };
+    el.addEventListener("pointerenter", show);
+    el.addEventListener("focusin", show);
+    const hide = () => {
       clearTimeout(leave);
       leave = setTimeout(() => {
-        this.hovered.delete(`badge:${key}`);
+        if (this.views.get(key)?.el !== el || el.querySelector(":focus-visible") || el.matches(":hover")) return;
+        const open = el.querySelector("details[open]");
+        if (open) open.open = false;
+        if (!this.hovered.delete(`badge:${key}`)) return;
+        // A temporary pointer inspection can override a keyboard focus.
+        // Restore the focused line once the pointer leaves.
+        const owner = document.querySelector(".glod-tag:focus-visible")?.closest(".glod-line")?.dataset.pair;
+        if (this.views.has(owner)) this.hovered.add(`badge:${owner}`);
         this.#applySizes();
       }, TIMING.debounce);
-    });
+    };
+    el.addEventListener("focusout", hide);
+    el.addEventListener("pointerleave", hide);
   }
 
   /* ── holding through a roll ──────────────────────────────────────────── */
@@ -304,17 +312,25 @@ export class LineBadges {
     const actingToken = combat?.combatant?.tokenId ?? null;
     const shedExpanded = this.ladder?.allows("expanded") === false;
     const shedGlass = this.ladder?.allows("glass") === false;
+    const detail = detailFor(this.views, {
+      acting: actingToken, combat, hovered: this.hovered, automatic: !shedExpanded,
+    });
     for (const [key, view] of this.views) {
-      const hovered = this.hovered.has(view.sourceId) || this.hovered.has(view.targetId) || this.hovered.has(`badge:${key}`);
-      const turn = !combat || actingToken === view.sourceId;
-      const full = hovered || (turn && !shedExpanded);
+      const full = key === detail;
+      const hovered = full && (this.hovered.has(view.sourceId) || this.hovered.has(view.targetId) || this.hovered.has(`badge:${key}`));
       view.acting = !!combat && actingToken === view.sourceId;
       view.hot = hovered;
+      // A compact tag may triple in width under the pointer. Keep its
+      // old share through the expansion so it cannot dodge the click.
+      view.pin = this.hovered.has(`badge:${key}`) && view.el.matches(":hover");
       if (full !== view.full) {
         view.full = full;
         view.el.classList.toggle("is-full", full);
         view.el.classList.toggle("is-compact", !full);
         view.el.style.zIndex = full ? "2" : "";
+        view.tagBox = null;
+        const open = view.el.querySelector("details[open]");
+        if (!full && open) open.open = false;
         view.plateBox = null;
       }
       view.el.classList.toggle("is-flat", shedGlass);
@@ -379,11 +395,10 @@ export class LineBadges {
 
     // Measure everything that needs it first, then write: interleaving a read
     // with the previous element's write forces a layout per line per frame.
-    // Layout sizes, not getBoundingClientRect: a tag measured mid-entry carries
-    // its `scale(0.86)` and would be placed and collided too small for good.
+    // Use layout dimensions so transient animations never affect placement.
     for (const v of this.views.values()) {
       if (!v.tagBox) v.tagBox = layoutSize(v.el.querySelector(".glod-tag"));
-      if (v.full && !v.plateBox) v.plateBox = layoutSize(v.el.querySelector(".glod-badge"));
+      if (v.full && !v.plateBox && v.el.querySelector("details[open]")) v.plateBox = layoutSize(v.el.querySelector(".glod-more"));
     }
 
     const items = [];
@@ -397,7 +412,8 @@ export class LineBadges {
         v.el.style.visibility = "hidden";
         continue;
       }
-      const at = this.#anchors(v, source, target, grid, wt, rect);
+      const anchor = this.#anchors(v, source, target, grid, wt, rect);
+      const at = v.pin && Number.isFinite(v.share) ? () => anchor(v.share) : anchor;
       const plate = v.full && v.plateBox ? { w: v.plateBox.width, h: v.plateBox.height } : null;
       items.push({ v, at, w: v.tagBox.width, h: v.tagBox.height, plate });
       if (onBoard) for (const token of [source, target]) if (!seen.has(token)) {
@@ -417,13 +433,14 @@ export class LineBadges {
         return;
       }
       v.el.style.visibility = "";
+      if (!v.pin || !Number.isFinite(v.share)) v.share = placed.share;
       if (placed.side && v.el.dataset.side !== placed.side) v.el.dataset.side = placed.side;
       // The individual `translate` property, never `transform`: the entry
       // animations (fill `both`) own `transform`, and a filled animation
       // outranks an inline style, which would pin every tag to 0,0.
       const tag = v.el.querySelector(".glod-tag");
       if (tag) tag.style.translate = `${placed.tag.x}px ${placed.tag.y}px`;
-      const plateEl = v.el.querySelector(".glod-badge");
+      const plateEl = v.el.querySelector(".glod-more");
       if (plateEl && placed.plate) plateEl.style.translate = `${placed.plate.x}px ${placed.plate.y}px`;
     });
   }
@@ -474,6 +491,7 @@ export class LineBadges {
   }
 
   #drop(key, view) {
+    view.el.inert = true;
     view.el.classList.add("is-leaving");
     const el = view.el;
     setTimeout(() => el.remove(), TIMING.leave * Math.max(0, this.#motion()));
@@ -514,8 +532,7 @@ export class LineBadges {
     if (this.ladder?.allows("landBeat") === false || !this.hasLine(landing)) return;
     const view = this.views.get(`${landing.sourceId}>${landing.targetId}`);
     const plate = view?.el.querySelector(".glod-badge");
-    if (view?.full && plate) playLanding(plate, { face: landing.face, degree: landing.degree, stamps: landing.stamps, t: L, motion });
-    else playTagLanding(view?.el.querySelector(".glod-tag"), { degree: landing.degree, stamps: landing.stamps, t: L, motion });
+    if (plate) playLanding(plate, { face: landing.face, degree: landing.degree, stamps: landing.stamps, t: L, motion });
   }
 
   /** The plates whose roller is this actor. */

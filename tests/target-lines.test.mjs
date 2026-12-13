@@ -1067,9 +1067,6 @@ test("the line draws device-pixel hairlines in its own colours, over ink, and on
   assert.ok(strokes(core).some(op => op.color === t.INK), "an ink rim runs under the colour, so the line reads on a pale map");
   assert.notEqual(core.blendMode, 1, "the ink rim must not be additive, or INK draws nothing");
   assert.ok(headDrawn(), "the head wedge is drawn");
-  // Four L-shaped brackets lock on the target: corners, not a ring.
-  const corners = core.ops.filter((op, i) => op.op === "lineTo" && core.ops[i + 1]?.op === "lineTo" && core.ops[i - 1]?.op === "moveTo");
-  assert.ok(corners.length >= 4, "the target carries four corner brackets");
   assert.equal(core.ops.some(op => op.op === "arc"), false, "no spinning arc marks");
 
   // The body tapers out of the source: its colour band is narrower at the start than at the end.
@@ -1116,32 +1113,32 @@ test("the bed under the line is ink shade, never a halo of the line's own colour
   }
 });
 
-test("the reticle is a plate's outline: square corners and one 45° cut at the bottom right", () => {
+test("the contact wings hug the token, shorten on shared targets and open around self", () => {
   const t = loadTargetLine();
-  const line = t.make({ sourceId: "a", targetId: "a" });
-  line.show();
-  Object.assign(line.state, { reach: 1, body: 1, ringAlpha: 1, ringScale: 1 });
-  line.render({ source: token(500, 500), target: token(500, 500), scale: 1, gridSize: 100, resolution: 1 });
-  const ops = line.coreGraphics.ops;
-  // One stroke pass: the colour's (the ink rim and the hairline repeat the same shape).
-  const colourPass = ops.slice(ops.findIndex((op, i) => op.op === "line" && i > 0 && op.color !== t.INK && op.width > 0));
-  const brackets = [];
-  colourPass.forEach((op, i) => {
-    if (op.op !== "moveTo" || brackets.length >= 4) return;
-    const run = [op];
-    for (let j = i + 1; colourPass[j]?.op === "lineTo"; j++) run.push(colourPass[j]);
-    brackets.push(run);
-  });
-  assert.equal(brackets.length, 4, "four corner brackets");
-  const cut = brackets.filter(run => run.length === 4);
-  assert.equal(cut.length, 1, "exactly one corner is cut, as on a plate");
-  const [, b, c] = cut[0];
-  assert.ok(c.x > 500 && c.y > 500 && b.x > 500 && b.y > 500, "the cut corner is the bottom right");
-  assert.ok(Math.abs(Math.abs(c.x - b.x) - Math.abs(c.y - b.y)) < 1e-9 && c.x !== b.x, "a 45° cut");
-  for (const run of brackets.filter(r => r.length === 3)) {
-    const [a, corner, d] = run;
-    assert.ok((a.y === corner.y && corner.x === d.x) || (a.x === corner.x && corner.y === d.y), "the other corners are square");
+  const color = 0x4db8ff;
+  function wings(line, from) {
+    const args = { source: from, target: token(500, 500), scale: 1, gridSize: 100, resolution: 1 };
+    line.show();
+    Object.assign(line.state, { reach: 1, body: 1, ringAlpha: 1, ringScale: 1 });
+    assert.ok(line.render(args));
+    assert.equal(line.render(args), false);
+    const ops = line.coreGraphics.ops;
+    const pass = ops.slice(ops.findLastIndex(op => op.op === "line" && op.color === color && op.width > 0) + 1);
+    const path = pass.slice(0, pass.findIndex(op => op.op === "line"));
+    assert.equal(path.filter(op => op.op === "moveTo").length, 2);
+    for (const {x, y} of path) assert.ok(Math.abs(Math.hypot(x - 500, y - 500) - 56) < .001);
+    return path;
   }
+  const line = t.make({color});
+  const normal = wings(line, token(50, 500));
+  assert.ok(normal.every(p => p.x < 500), "left arrival marks just the near edge");
+  line.setStyle({ color, shared: true });
+  const shared = wings(line, token(50, 500));
+  assert.ok(shared.length < normal.length, "a converging line uses less circumference");
+  const right = wings(line, token(950, 500));
+  assert.ok(right.every(p => p.x > 500), "the wings follow a moving source");
+  const self = wings(t.make({color,sourceId:"x",targetId:"x"}), token(500, 500));
+  assert.ok(self.length > normal.length * 2, "self-target stays clear of the token centre");
 });
 
 test("a style that has not changed does not force a redraw", () => {
@@ -1155,4 +1152,21 @@ test("a style that has not changed does not force a redraw", () => {
   assert.equal(line.render(args), false, "every sync re-sends the style; an identical one is free");
   line.setStyle({ color: 0xff4a5c, intensity: 1 });
   assert.equal(line.render(args), true, "a new relationship colour redraws");
+});
+
+test("a relation change redraws the mark even when both colours are identical", () => {
+  const t = loadTargetLine();
+  const color = 0x4db8ff;
+  const line = t.make({ color });
+  line.show();
+  Object.assign(line.state, { reach: 1, ringAlpha: 1 });
+  const args = { source: token(50, 50), target: token(550, 50), gridSize: 100, scale: 1 };
+  const drawings = new Set();
+  for (const relation of ["incoming", "same", "outgoing", "other"]) {
+    line.setStyle({ color, relation, intensity: 1 });
+    assert.ok(line.render(args));
+    drawings.add(JSON.stringify(line.coreGraphics.ops));
+    assert.equal(line.render(args), false);
+  }
+  assert.equal(drawings.size, 4);
 });

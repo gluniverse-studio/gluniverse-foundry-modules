@@ -31,7 +31,7 @@ One pure engine, two toggleable features, one later session.
 |---|---|---|
 | Engine | `core/pf2e-odds.mjs` | Pure maths, importable under Node. No `game`, no `canvas`. |
 | Odds | `pf2e-odds`, `od.`, `GLOD.*` | Odds on the targeting line, the sheet and the roll dialog, plus the observation ledger. |
-| Dice highlight | sub-feature `od.dice` | The degree ring on the Dice So Nice die, and the landed-face pulse on the badge. |
+| Dice highlight | sub-feature `od.dice` | The result below the Dice So Nice die, and the landed-face pulse on the badge. |
 | HUD | — | A replacement for pf2e-hud / Token Action HUD. Gets its own grilling session after the above ship. |
 
 PF2e only. There is no system-adapter seam.
@@ -117,32 +117,34 @@ highlight.
 ### Which action
 The targeting line shows the **armed action**: whatever the player last hovered
 or clicked on the sheet, the HUD or a chat card. Otherwise it falls back to the
-primary strike (the wielded weapon with the best attack bonus). The badge always
-names its action (`Longsword 2nd  vs Ogre`).
+primary strike (the wielded weapon with the best attack bonus). The action and
+attack number are in the breakdown and in the accessible name.
 
-### On the line: the tag and the plate
-- **The tag** rides the targeting line itself, a little short of the arrowhead:
-  the chance and the word for what it is the chance of (`75% Hit`, `40% They
-  fail`), on an ink chip with a rule in the line's own colour. It is placed on
-  `stream-targets`' own path for the same two tokens (`line-place.mjs`), so it
-  sits on the line the canvas draws; with the line feature off it sits where
-  that line would be. Every line carries one, so a busy table is a row of small
-  figures, not a wall of plates.
-- **The plate** opens off the tag on the bow side of the arc, on the roller's
-  turn, out of combat, and while either token or the tag is hovered. Tags and
-  plates are placed in priority order (hovered, then the acting creature's,
-  then open ones) and slide back along their own lines to stay clear of each
-  other; an open plate also keeps off the tokens. Under load the plate is shed
-  back to the tag.
-- **Headline:** P(success or better) in large type, or a range `55–70%`, or a
-  plain `?` when nothing is known.
-- **The skyline:** 20 bars, one per die face. A bar's height is the degree the
-  face lands on (critical tallest, then success, failure, and a critical
-  failure as a stub), and colour says it again: amber, paper, steel, red. It
-  reads on height alone, on a compressed stream and to a colour-blind player.
+### On the line
+
+- **At rest.** Each arc shows a percentage, an estimated range or a single question
+  mark. The aiming mark means an attack. A shield means a check. A spell that
+  needs the target to fail keeps the words “They fail” beside the chance.
+- **On focus.** Hover a tag or token, or tab to the tag. The same chance stays on
+  the arc and gains the d20 strip, a gold star for the critical chance and the
+  threshold when known. One eligible line can expand automatically. During combat
+  only the acting token's lines count toward that choice. At reduced budget
+  explicit inspection remains available.
+- **On request.** Click the chance or press Enter or Space to inspect the action,
+  target, defence and modifiers. The GM can also compare the party estimate.
+  Click again or press Escape on the line to close. The explanation opens beside
+  the arc. Its placement considers the other tags, the visible tokens and the
+  edges of the screen. A tag under the pointer holds its spot as it expands.
+- **The d20 strip** reads left to right, 1 through 20. Its tallest marks are critical
+  successes, followed by successes, failures and critical failures. Amber, paper,
+  steel and red reinforce those four heights.
+- **Winning faces** appear beside the word for the chance. For example, Hit and a d20
+  marked 9+ means a kept face from 9 through 20 hits. For an inverted save, ≤8
+  means the target fails on 1 through 8. It appears only for an exact defence with contiguous winning
+  faces, and disappears for a fixed face or a separate flat check. Fortune still changes
+  the percentage by changing the chance of keeping each face.
 - **Uncertain faces:** solid to the lower degree and hatched up to the higher.
-  With nothing known, every face is a faint hatch at full height.
-- **Beside the headline:** crit %, and the defence as known.
+  The strip disappears when nothing is known.
 - **Chips:** MAP −5, Off-guard +2, Frightened −1, Evasion, Concealed, in quiet
   type with the value in its tone.
 - **GM-only:** a dashed line under the chips, `True 60%  Players see 55–70%`.
@@ -166,20 +168,28 @@ With exactly one target:
 With no target or several, the sheet shows nothing.
 
 ### Roll dialog
-A full odds panel at the top, updating live as boxes are ticked: the headline,
-crit %, and the strip with face numbers. With several targets it shows one row
-per target.
+The dialog shows the focused readout and the target name. Select the chance for the
+breakdown. Live modifier changes keep the primary breakdown open. Additional
+targets have independent disclosures.
 
 ### Save prompts
 The "Roll Reflex save" button on a spell's chat card gets the player's own odds
 against that DC, gated on whether they've learned it.
 
+### Observations
+
+The header counts observed statistics. Each creature’s rows use an open diamond for a range
+and a filled one for an exact value. A contradiction keeps its warning and label. In narrow
+windows the observer and source move below the value, leaving resets reachable.
+
 ### Motion
+- **Inspection.** The icon seats on the selected tag as the twenty marks open left to right.
+  The strip and die inlays stay still in reduced motion.
 - **Narrowing:** hatched bars grow into their new height one at a time,
   staggered outward from the boundary that moved. The headline counts from the
   old range to the new one.
-- **Collapsing to exact:** an amber rule draws across the top of the plate once.
-- **Roll lands:** the landed face's bar rises out of the skyline and the plate
+- **Collapsing to exact:** an amber rule sweeps under the strip once.
+- **Roll lands:** the landed face rises from the strip. Beside it the plate
   shows the degree (Crit / Hit / Miss / Fumble, or the save words) for about
   1.5 s. With the plate closed, the tag on the line takes the degree's colour
   and word for the same hold instead.
@@ -189,14 +199,14 @@ against that DC, gated on whether they've learned it.
   roller or target freezes on the number it showed when the die left the hand.
   Condition, MAP and target changes that arrive mid-throw are queued and applied
   once the die lands (after the stamp), or after 13 s if no throw is seen.
-- **Sound:** none by default; an optional setting.
+- **Sound.** None.
 - All durations are tokens. The feature has a `SHED_ORDER` bound to the shared
   budget.
 
 ## Dice highlight (`od.dice`)
 
-- **What's drawn:** a degree-coloured ring/burst and a short stamp over the
-  landed d20, in the same four colours.
+- **The die** retains its own face and material. A short strip follows the die
+  with its verdict below. A pointer picks out the kept face only when visible.
 - **How:** a DOM overlay stacked directly above DSN's `#dice-box-canvas`,
   re-stacked on every draw because DSN's "auto" layering raises its board above
   whichever window is open. It never edits DSN materials; Spotlight's
@@ -236,7 +246,7 @@ against that DC, gated on whether they've learned it.
   - the dynamic `GLOD.*` key families
   - line placement (`line-place.mjs`): on the line's own path, clear of the
     head, tags and plates never stacked, plates off the tokens, inside the view
-  - the skin: no `:root`, every `--glod-*` read is declared, the skyline ranks
+  - the skin: no `:root`, every `--glod-*` read is declared, the strip ranks
     the degrees, every animation names keyframes that exist
 - `tools/pf2e-odds-preview.mjs`: the plate, sheet readout and dice mark driven
   by the shipped pure modules, including the narrowing and landing beats, with

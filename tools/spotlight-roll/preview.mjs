@@ -2,7 +2,7 @@
  * The Spotlight Roll preview driver.
  *
  * Drives the SHIPPED director, backdrop and overlay
- * (scripts/features/spotlight-roll/{director,backdrop,overlay/monolith}.mjs)
+ * (scripts/features/spotlight-roll/{director,backdrop,overlay/sightline}.mjs)
  * with the shipped lang file. Only the dice are a stand-in: three.js instead
  * of Dice So Nice, which cannot run outside Foundry.
  *
@@ -16,7 +16,7 @@
 import { createTimeline, animate, stagger, eases, createTimer } from "/scripts/core/motion.mjs";
 import { Director, ARRIVE_MS } from "/scripts/features/spotlight-roll/director.mjs";
 import { Backdrop } from "/scripts/features/spotlight-roll/backdrop.mjs";
-import overlay from "/scripts/features/spotlight-roll/overlay/monolith.mjs";
+import overlay from "/scripts/features/spotlight-roll/overlay/sightline.mjs";
 import { PreviewDice, SKINS } from "./die.mjs";
 import { buildRequest, SCENARIOS, LAYOUTS, atMount, asSealed } from "./scenarios.mjs";
 
@@ -61,7 +61,7 @@ function palette() {
     const m = getComputedStyle(el).color.match(/[\d.]+/g)?.map(Number) ?? [255, 255, 255]; el.remove();
     return [m[0] / 255, m[1] / 255, m[2] / 255];
   };
-  return { accent: probe("--gl-accent"), gold: probe("--glsr-gold"), success: probe("--glsr-success"), fail: probe("--glsr-fail"), crimson: probe("--glsr-crimson") };
+  return { accent: probe("--glsr-paper"), gold: probe("--glsr-gold"), success: probe("--glsr-success"), fail: probe("--glsr-fail"), crimson: probe("--glsr-crimson") };
 }
 
 let director = null, full = null, frozenArrive = null;

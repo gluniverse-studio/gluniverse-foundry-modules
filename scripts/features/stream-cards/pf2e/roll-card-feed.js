@@ -3,7 +3,7 @@ import { liveLabel } from "../cards/labels.mjs";
 import { foldDamage } from "../cards/view-model.mjs";
 import { waitForDiceAnimation } from "../../stream/dice-wait.js";
 import { getChatSettings } from "../../stream/settings.js";
-import { getDefaultRollArt, liveCardSound } from "../settings.js";
+import { getDefaultRollArt } from "../settings.js";
 import { portraitFramer } from "../framing/portrait-framer.js";
 import { DAMAGE_ONLY_COLORS, MATERIAL_COLORS } from "../../pf2e-aoe/render/look.mjs";
 import { artFor } from "../read-shared.mjs";
@@ -62,7 +62,6 @@ export class RollCardFeed {
     chatSettings = getChatSettings,
     messages = () => globalThis.game?.messages,
     status = null,
-    sound = liveCardSound,
     actorOfToken = (uuid) => {
       try { return globalThis.fromUuidSync?.(uuid)?.actor?.uuid ?? null; } catch { return null; }
     }
@@ -70,7 +69,6 @@ export class RollCardFeed {
     this.actorOfToken = actorOfToken;
     this.overlay = overlay;
     this.Card = Card;
-    this.sound = sound;
     this.snapshot = snapshot;
     this.readView = read;
     this.envOf = envOf;
@@ -310,7 +308,7 @@ export class RollCardFeed {
   show(messageId, view, { rerollKey, originKey, castId }) {
     const overlay = this.overlay;
     overlay.applySettings();
-    const card = new this.Card(view, { label: liveLabel, colors: COLORS, framer: portraitFramer, sound: this.sound });
+    const card = new this.Card(view, { label: liveLabel, colors: COLORS, framer: portraitFramer });
     const record = {
       element: card.element,
       card,

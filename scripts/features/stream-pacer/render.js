@@ -55,6 +55,22 @@ function buttonHTML(a, L) {
     + `<span class="sp-btn-label">${esc(label)}</span></button>`;
 }
 
+/** The rim measures server time. The glyph inside stays legible during the
+ * opening turn. A non-clock lane has only the two sight marks. */
+function laneDial(lane) {
+  const clock = lane.clock;
+  const rim = clock && clock.ends > clock.at
+    ? `<circle r="19" pathLength="1" stroke-width="3" stroke="currentColor" stroke-dasharray="1" transform="rotate(-90)" data-sp-dial data-at="${esc(clock.at)}" data-ends="${esc(clock.ends)}"/>`
+    : '<path d="M-18-6Q-14-18-2-19M18 6Q14 18 2 19" stroke="currentColor" stroke-width="2"/>';
+  return `<span class="sp-dial" aria-hidden="true"><svg viewBox="-28 -28 56 56" fill="none" focusable="false">`
+    + '<circle r="19" stroke="currentColor" stroke-opacity=".24" stroke-width="3"/>'
+    + `${rim}<g class="sp-engraving" stroke="currentColor">`
+    + '<circle r="23" pathLength="120" stroke-dasharray=".7 4.3" stroke-width="3"/>'
+    + '<path d="M-25-3A25 25 0 0 1-11-22M25 3A25 25 0 0 1 11 22" stroke-width="2"/>'
+    + '<path d="M-4 -24 0 -28 4 -24 0 -20ZM-4 24 0 28 4 24 0 20Z" fill="currentColor"/></g>'
+    + `</svg><i class="${esc(lane.icon)}"></i></span>`;
+}
+
 /** The inside of one lane. Its root element is the band renderer's. */
 export function laneInnerHTML(lane, L, now = 0) {
   const label = text(lane.label, L);
@@ -87,11 +103,11 @@ export function laneInnerHTML(lane, L, now = 0) {
     : `<span class="sp-lane-headline${lane.clock ? ' has-clock' : ''}">${headClock}`
       + `<span class="sp-lane-head-text"><b class="sp-lane-head-title" aria-hidden="true">${esc(title)}</b>${sub}</span></span>`;
   return `<div class="sp-lane-plate">`
-    + `<div class="sp-lane-tag"><i class="${esc(lane.icon)}" aria-hidden="true"></i><span class="sp-lane-label">${esc(label)}</span></div>`
+    + `<div class="sp-lane-tag">${laneDial(lane)}<span class="sp-lane-label">${esc(label)}</span></div>`
     + `<div class="sp-lane-body"><span class="sp-sr">${esc(title)}</span>${headline}${tickerHTML(phrases)}</div>`
     + `<div class="sp-lane-side">${clock}${count}${people}</div>`
     + actions
-    + `<i class="sp-lane-sweep" aria-hidden="true"></i>`
+    + '<i class="sp-lane-seam" aria-hidden="true"></i><i class="sp-lane-sweep" aria-hidden="true"></i>'
     + `</div>${progress}`;
 }
 
@@ -142,8 +158,22 @@ function iconToggle({ action, label, iconCls, pressed }, L) {
   return `<button type="button" class="sp-hud-icon${pressed ? ' is-on' : ''}" data-sp-action="${action}" aria-pressed="${!!pressed}" title="${esc(t)}" aria-label="${esc(t)}">${icon(iconCls)}</button>`;
 }
 
+// Each command opens its own set of controls. Only the handle and the
+// command keys take space on the board while the GM is watching play.
+function commands(vm, L) {
+  const trigger = (key, label, glyph, active, count = '') => {
+    const title = esc(L('STREAM_PACER.Hud.' + label));
+    return `<button type="button" class="sp-command${active ? ' is-active' : ''}" data-sp-drawer="${key}"`
+      + ` aria-expanded="${key === vm.drawer}" aria-controls="sp-drawer-${key}" title="${title}">`
+      + icon('fa-solid ' + glyph) + `<span>${title}</span>${count ? `<b>${count}</b>` : ''}</button>`;
+  };
+  return trigger('calls', 'Calls', 'fa-stopwatch', !!vm.call)
+    + trigger('table', 'Table', vm.hands ? 'fa-hand' : 'fa-users', vm.hands > 0, vm.hands)
+    + trigger('room', 'Room', 'fa-fire', !!vm.mood || vm.ask)
+    + (vm.showNote ? trigger('note', 'Note', 'fa-comment-dots', !!vm.note || vm.draft) : '');
+}
+
 function headerHTML(vm, L, chip) {
-  const sound = iconToggle({ action: 'sound', label: vm.sound ? 'STREAM_PACER.Hud.SoundOn' : 'STREAM_PACER.Hud.SoundOff', iconCls: vm.sound ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark', pressed: vm.sound }, L);
   const desktop = vm.gm || vm.desktop === 'unsupported' ? ''
     : iconToggle({
       action: 'desktop',
@@ -151,12 +181,15 @@ function headerHTML(vm, L, chip) {
       iconCls: vm.desktop === 'on' ? 'fa-solid fa-bell' : 'fa-regular fa-bell-slash',
       pressed: vm.desktop === 'on'
     }, L);
-  return `<header class="sp-hud-head" data-sp-drag>`
-    + `<span class="sp-hud-mark" aria-hidden="true"></span>`
-    + `<span class="sp-hud-title">${esc(L('STREAM_PACER.Hud.Title'))}</span>`
-    + (chip ?? '')
-    + sound + desktop
-    + `<button type="button" class="sp-hud-icon" data-sp-action="collapse" title="${esc(L(vm.collapsed ? 'STREAM_PACER.Hud.Expand' : 'STREAM_PACER.Hud.Collapse'))}">`
+  const toggle = esc(L(vm.collapsed ? 'STREAM_PACER.Hud.Expand' : 'STREAM_PACER.Hud.Collapse'));
+  const name = esc(L('STREAM_PACER.Hud.Title'));
+  return `<header class="sp-hud-head" data-sp-drag title="${name}">`
+    + '<svg class="sp-grip" aria-hidden="true" focusable="false" viewBox="0 0 22 32" fill="none" stroke="currentColor">'
+    + '<path d="M5 8l6-6 6 6M5 24l6 6 6-6M2 14l9-9 9 9M2 18l9 9 9-9"/>'
+    + '<path d="M11 8l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z" fill="currentColor"/></svg>'
+    + (vm.collapsed ? `<span class="sp-hud-title">${name}</span>${chip}` : vm.gm ? commands(vm, L) : playerCommands(vm, L))
+    + desktop
+    + `<button type="button" class="sp-hud-icon" data-sp-action="collapse" aria-expanded="${!vm.collapsed}" aria-label="${toggle}" title="${toggle}">`
     + icon(vm.collapsed ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-up') + `</button></header>`;
 }
 
@@ -180,7 +213,7 @@ function rowHTML(r, L, vm) {
     : '';
   return `<li class="sp-row${r.active ? '' : ' is-offline'}${r.quiet ? ' is-quiet' : ''}" data-user="${esc(r.id)}">`
     + `<span class="sp-face sp-face-row" style="--sp-face:${color(r.color)}"><span class="sp-face-mark">${esc(r.initial)}</span></span>`
-    + `<span class="sp-row-name">${esc(r.name)}${r.quiet ? `<em class="sp-quiet-tag">${esc(L('STREAM_PACER.Hud.Quiet'))}</em>` : ''}</span>`
+    + `<span class="sp-row-name" title="${esc(r.name)}"><span>${esc(r.name)}</span>${r.quiet ? `<em class="sp-quiet-tag">${esc(L('STREAM_PACER.Hud.Quiet'))}</em>` : ''}</span>`
     + status + light + reach
     + `<button type="button" class="sp-marks" data-sp-action="mark" data-user="${esc(r.id)}" title="${esc(L('STREAM_PACER.Hud.MarkHint', { n: r.marks }))}">${marks}</button>`
     + `<span class="sp-row-tools">${handBtn}`
@@ -202,15 +235,15 @@ function gmBody(vm, L) {
   const mood = vm.mood?.kind;
   const presets = COUNTDOWN_PRESETS.map((sec) =>
     `<button type="button" class="sp-seg" data-sp-action="countdown" data-seconds="${sec}" title="${esc(L('STREAM_PACER.Hud.CountdownFor', { m: sec / 60 }))}">${sec / 60}m</button>`).join('');
-  // calls and room carry their tone on each button's edge; no section labels
+  // A running call can be ended from either the drawer or the call itself.
   const end = call
     ? `<button type="button" class="sp-hud-icon sp-hud-end" data-sp-action="end-call" title="${esc(L('STREAM_PACER.Action.EndCall'))}" aria-label="${esc(L('STREAM_PACER.Action.EndCall'))}">${icon('fa-solid fa-xmark')}</button>`
     : '';
   const calls = `<div class="sp-hud-sec sp-hud-calls" role="group" aria-label="${esc(L('STREAM_PACER.Hud.Calls'))}"><div class="sp-hud-grid${call ? ' has-end' : ''}">`
+    + `<div class="sp-hud-btn sp-hud-split sp-tone-amber${call === CALL.COUNTDOWN ? ' is-pressed' : ''}">${icon('fa-solid fa-stopwatch')}<span>${esc(L('STREAM_PACER.Hud.Countdown'))}</span><span class="sp-segs">${presets}</span></div>`
     + hudButton({ action: 'wrap', label: 'STREAM_PACER.Hud.Wrap', iconCls: 'fa-solid fa-flag-checkered', pressed: call === CALL.WRAP, cls: 'sp-tone-amber' }, L)
     + hudButton({ action: 'ready', label: 'STREAM_PACER.Hud.Ready', iconCls: 'fa-solid fa-circle-question', pressed: call === CALL.READY, cls: 'sp-tone-paper' }, L)
     + end
-    + `<div class="sp-hud-btn sp-hud-split sp-tone-amber${call === CALL.COUNTDOWN ? ' is-pressed' : ''}">${icon('fa-solid fa-stopwatch')}<span>${esc(L('STREAM_PACER.Hud.Countdown'))}</span><span class="sp-segs">${presets}</span></div>`
     + `</div></div>`;
   const room = `<div class="sp-hud-sec sp-hud-room" role="group" aria-label="${esc(L('STREAM_PACER.Hud.Room'))}"><div class="sp-hud-grid sp-hud-grid-2">`
     + hudButton({ action: 'campfire', label: 'STREAM_PACER.Hud.Campfire', iconCls: 'fa-solid fa-fire', pressed: mood === MOOD.CAMPFIRE, cls: 'sp-tone-ember' }, L)
@@ -222,12 +255,14 @@ function gmBody(vm, L) {
     : `<p class="sp-empty">${esc(L('STREAM_PACER.Hud.NoPlayers'))}</p>`;
   const tableSec = `<div class="sp-hud-sec sp-hud-table"><div class="sp-hud-label">${esc(L('STREAM_PACER.Hud.Table'))}`
     + `<span class="sp-hud-hint">${esc(L('STREAM_PACER.Hud.MarksLegend'))}</span></div>${table}</div>`;
+  const safety = vm.showSafety ? hudButton({ action: vm.ask ? 'end-ask' : 'ask', label: vm.ask ? 'STREAM_PACER.Action.EndCheckIn' : 'STREAM_PACER.Hud.CheckIn', iconCls: 'fa-solid fa-hand-holding-heart', pressed: vm.ask, cls: 'sp-hud-small' }, L) : '';
   const foot = `<footer class="sp-hud-foot">`
-    + (vm.showSafety ? hudButton({ action: vm.ask ? 'end-ask' : 'ask', label: vm.ask ? 'STREAM_PACER.Action.EndCheckIn' : 'STREAM_PACER.Hud.CheckIn', iconCls: 'fa-solid fa-hand-holding-heart', pressed: vm.ask, cls: 'sp-hud-small' }, L) : '')
     + hudButton({ action: 'lower-all', label: 'STREAM_PACER.Hud.ClearHands', iconCls: 'fa-solid fa-hand-point-down', cls: 'sp-hud-small' }, L)
     + hudButton({ action: 'reset-marks', label: 'STREAM_PACER.Hud.ResetMarks', iconCls: 'fa-solid fa-rotate-left', cls: 'sp-hud-small' }, L)
     + `</footer>`;
-  return calls + room + note + tableSec + foot;
+  const drawer = (key, body) => `<div class="sp-drawer" id="sp-drawer-${key}"${vm.drawer === key ? '' : ' hidden'}>${body}</div>`;
+  return drawer('calls', calls) + drawer('room', room + safety) + drawer('table', tableSec + foot)
+    + (vm.showNote ? drawer('note', note) : '');
 }
 
 /**
@@ -244,7 +279,7 @@ function noteComposerHTML(vm, L) {
   const offStream = L('STREAM_PACER.Band.NoteOffStream');
   const pill = (id, label, on, face = '') => `<button type="button" class="sp-note-pill${on ? ' is-on' : ''}" data-sp-note-target="${esc(id)}" aria-pressed="${on}"`
     + ` title="${esc(label)}">${face}<span>${esc(label)}</span></button>`;
-  const pills = pill('all', L('STREAM_PACER.Hud.NoteAll'), sel.size === 0, icon('fa-solid fa-users'))
+  const pills = pill('all', L('STREAM_PACER.Hud.NoteAll'), !vm.needsAudience && sel.size === 0, icon('fa-solid fa-users'))
     + eligible.map((r) => pill(r.id, r.name, sel.has(r.id),
       `<span class="sp-note-pill-face" style="--sp-face:${color(r.color)}" aria-hidden="true">${esc(r.initial)}</span>`)).join('');
   const live = vm.note
@@ -264,36 +299,35 @@ function noteComposerHTML(vm, L) {
     + `<span class="sp-note-off" title="${esc(offStream)}">${icon('fa-solid fa-eye-slash')}${esc(L('STREAM_PACER.Hud.NoteOffStream'))}</span></div>`
     + live
     + `<div class="sp-note-to" role="group" aria-label="${esc(L('STREAM_PACER.Hud.NoteAll'))}">${pills}</div>`
+    + (vm.needsAudience ? `<span role="status">${esc(L('STREAM_PACER.Hud.NoteChoose'))}</span>` : '')
     + `<div class="sp-note-compose">`
     + `<input type="text" class="sp-note-input" data-sp-note-input maxlength="${NOTE_MAX_LENGTH}" autocomplete="off" spellcheck="true"`
     + ` placeholder="${esc(L('STREAM_PACER.Hud.NotePlaceholder'))}" aria-label="${esc(L('STREAM_PACER.Hud.Note'))}">`
     + `<span class="sp-note-count" data-sp-note-count aria-hidden="true"></span>`
-    + `<button type="button" class="sp-note-send" data-sp-action="send-note" title="${esc(`${send} · ${L('STREAM_PACER.Hud.NoteSendHint')}`)}">`
+    + `<button type="button" class="sp-note-send" data-sp-action="send-note"${vm.needsAudience ? ' disabled' : ''} title="${esc(`${send} · ${L('STREAM_PACER.Hud.NoteSendHint')}`)}">`
     + `${icon('fa-solid fa-paper-plane')}<span>${esc(send)}</span></button></div>`
     + `</div>`;
 }
 
-/**
- * A player's panel is two rows: their status, and their traffic light. The
- * sound and desktop toggles live in the header, and the lamps are dots with the
- * current answer beside them, so the panel sits small over the map all session.
- */
+// The two status keys stay beside the drag handle. Safety answers have
+// their own line so choosing a status can never displace Stop.
+function playerCommands(vm, L) {
+  return hudButton({ action: 'status', label: vm.status === STATUS.HAND ? 'STREAM_PACER.Action.Lower' : 'STREAM_PACER.Hud.RaiseHand', iconCls: 'fa-solid fa-hand', pressed: vm.status === STATUS.HAND, extra: ` data-status="${vm.status === STATUS.HAND ? STATUS.ENGAGED : STATUS.HAND}"`, cls: 'sp-tone-paper' }, L)
+    + hudButton({ action: 'status', label: vm.status === STATUS.HOLD ? 'STREAM_PACER.Action.ImGood' : 'STREAM_PACER.Hud.NeedTime', iconCls: 'fa-solid fa-hourglass-half', pressed: vm.status === STATUS.HOLD, extra: ` data-status="${vm.status === STATUS.HOLD ? STATUS.ENGAGED : STATUS.HOLD}"`, cls: 'sp-tone-steel' }, L);
+}
+
 function playerBody(vm, L) {
-  const status = `<div class="sp-hud-sec"><div class="sp-hud-grid sp-hud-grid-2">`
-    + hudButton({ action: 'status', label: vm.status === STATUS.HAND ? 'STREAM_PACER.Action.Lower' : 'STREAM_PACER.Hud.RaiseHand', iconCls: 'fa-solid fa-hand', pressed: vm.status === STATUS.HAND, extra: ` data-status="${vm.status === STATUS.HAND ? STATUS.ENGAGED : STATUS.HAND}"`, cls: 'sp-tone-paper' }, L)
-    + hudButton({ action: 'status', label: vm.status === STATUS.HOLD ? 'STREAM_PACER.Action.ImGood' : 'STREAM_PACER.Hud.NeedTime', iconCls: 'fa-solid fa-hourglass-half', pressed: vm.status === STATUS.HOLD, extra: ` data-status="${vm.status === STATUS.HOLD ? STATUS.ENGAGED : STATUS.HOLD}"`, cls: 'sp-tone-steel' }, L)
-    + `</div></div>`;
   const privacy = `${L('STREAM_PACER.Hud.Safety')}: ${L('STREAM_PACER.Hud.SafetyPrivate')}`;
   const lamps = vm.showSafety
     ? `<div class="sp-hud-sec sp-hud-safety"><div class="sp-lamps" role="group" aria-label="${esc(privacy)}">${[LIGHT.GREEN, LIGHT.YELLOW, LIGHT.RED].map((l) => {
       const t = L(`STREAM_PACER.Light.${l}`);
       return `<button type="button" class="sp-lamp sp-lamp-${l}${vm.light === l ? ' is-pressed' : ''}" data-sp-action="light" data-light="${l}" aria-pressed="${vm.light === l}" title="${esc(t)}" aria-label="${esc(t)}">`
-        + `<span class="sp-lamp-dot" aria-hidden="true"></span></button>`;
+        + `<span class="sp-lamp-dot" aria-hidden="true"></span><span>${esc(t)}</span></button>`;
     }).join('')}</div>`
-      + `<span class="sp-lamp-now">${esc(L(`STREAM_PACER.Light.${vm.light}`))}</span>`
+      + `<span class="sp-lamp-now">${esc(L('STREAM_PACER.Hud.SafetyPrivate'))}</span>`
       + `<i class="fa-solid fa-lock sp-lamp-lock" title="${esc(privacy)}" aria-hidden="true"></i></div>`
     : '';
-  return status + lamps;
+  return lamps;
 }
 
 /** The whole HUD. */
@@ -302,7 +336,8 @@ export function hudHTML(vm, L) {
   if (vm.gm && vm.hands) chip = `<span class="sp-chip sp-chip-hand sp-head-chip">${icon('fa-solid fa-hand')}${vm.hands}</span>`;
   else if (!vm.gm && vm.status === STATUS.HAND) chip = `<span class="sp-chip sp-chip-hand sp-head-chip">${icon('fa-solid fa-hand')}${vm.handPos || ''}</span>`;
   else if (!vm.gm && vm.status === STATUS.HOLD) chip = `<span class="sp-chip sp-chip-hold sp-head-chip">${icon('fa-solid fa-hourglass-half')}</span>`;
-  const body = vm.collapsed ? '' : `<div class="sp-hud-body">${vm.gm ? gmBody(vm, L) : playerBody(vm, L)}</div>`;
+  const content = vm.collapsed ? '' : vm.gm ? gmBody(vm, L) : playerBody(vm, L);
+  const body = content ? `<div class="sp-hud-body"${vm.gm && !vm.drawer ? ' hidden' : ''}>${content}</div>` : '';
   return headerHTML(vm, L, chip) + body;
 }
 

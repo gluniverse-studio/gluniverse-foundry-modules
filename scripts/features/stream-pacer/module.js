@@ -28,7 +28,7 @@ import { SignalBand, playPerilSplash } from './band.js';
 import { PerilField } from './peril-field.js';
 import { warmAtIdle } from '../../core/warmup.mjs';
 import { PacerHud } from './hud.js';
-import { Reach, playCue, desktopState, toggleDesktop } from './alerts.js';
+import { Reach, desktopState, toggleDesktop } from './alerts.js';
 import { SafetyDesk } from './safety.js';
 import { NoteDesk } from './notes.js';
 import { HOOKS as STREAM_HOOKS } from '../stream/constants.js';
@@ -118,7 +118,7 @@ export function onReady() {
 
   // Every backstage note surface lives behind this gate. A capture login or
   // exempt user never constructs NoteDesk, draws no note lane or composer,
-  // plays no note cue, and is excluded from every recipient list.
+  // receives no note alert, and is excluded from every recipient list.
   if (!isNoteSurfaceExempt) {
     ctl.notes = new NoteDesk({
       isGM: game.user.isGM,
@@ -132,7 +132,7 @@ export function onReady() {
       randomID,
       refresh: () => ctl?.refresh(),
       onNudge: (noteId) => {
-        ctl?.reach?.alert({ cue: 'nudge', title: L('STREAM_PACER.Notify.note'), body: L('STREAM_PACER.Notify.Body') });
+        ctl?.reach?.alert({ title: L('STREAM_PACER.Notify.note'), body: L('STREAM_PACER.Notify.Body') });
         ctl?.band?.flare(`note:${noteId}`);
       }
     });
@@ -145,7 +145,7 @@ export function onReady() {
   game.streamPacer = ctl.api;
 }
 
-/** Active GMs who may hear a safety light. Read live, per message. */
+/** Active GMs who may receive a safety light. Read live, per message. */
 function safeGMs() {
   return game.users.filter((u) => u.isGM && u.active && u.id !== game.user.id && !isSafetyExempt(u.id)).map((u) => u.id);
 }
@@ -175,7 +175,7 @@ class Controller {
     this._timeup = null;
     this._seenTimer = 0;
     this._noteSeenTimer = 0;
-    this._handAt = {};
+    this._lastHandAt = 0;
     this._nudgeAt = {};
     this._splash = null;
     // The Dire Peril field is built only on a client that can ever see the
@@ -229,7 +229,7 @@ class Controller {
   refresh() {
     if (this._frame) return;
     // A hidden tab gets no animation frames, and a player with the tab in the
-    // background is exactly who a call's sound and notification are for. The
+    // background is exactly who a call's desktop alert is for. The
     // timer runs there (throttled); whichever fires first does the pass.
     const run = () => {
       if (!this._frame) return;
@@ -279,7 +279,7 @@ class Controller {
     const next = this.snapshot();
     this._arrive(next);
     if (this.band) this.band.update(M.lanes(next), next.now);
-    if (this.hud) this.hud.update(M.hudModel(next, { collapsed: get('sp.hudCollapsed', false), sound: get('sp.sound', true), desktop: desktopState() }));
+    if (this.hud) this.hud.update(M.hudModel(next, { collapsed: get('sp.hudCollapsed', false), desktop: desktopState() }));
     this._watchSeen(next);
     this._watchNoteSeen(next);
     this._syncClock(next);
@@ -291,18 +291,16 @@ class Controller {
     for (const id of a.ids) this.heard.add(id);
     if (a.ids.length) writeHeard(this.heard);
     const t = Date.now();
-    const sounds = a.sounds.filter((cue) => {
+    const fresh = a.events.some((cue) => {
       if (cue !== 'hand') return true;
-      if (t - (this._handAt.last ?? 0) < TIMING.handCooldown) return false;
-      this._handAt.last = t;
+      if (t - this._lastHandAt < TIMING.handCooldown) return false;
+      this._lastHandAt = t;
       return true;
     });
-    // one cue per pass is plenty; the loudest news wins
-    const cue = PRIORITY.find((c) => sounds.includes(c));
     const note = a.notify[0];
-    if (cue || note) {
+    if (fresh || note) {
       const title = note ? L(note.k, note.d) : L('STREAM_PACER.Hud.Title');
-      this.reach?.alert({ cue, title, body: L('STREAM_PACER.Notify.Body') });
+      this.reach?.alert({ title, body: L('STREAM_PACER.Notify.Body') });
     }
     if (a.perilSplash && !this.isPerilSurfaceExempt) this._playPeril();
     // Ending the peril ends its splash at once: a GM who declared by mistake
@@ -368,7 +366,7 @@ class Controller {
     }, TIMING.seenDwell);
   }
 
-  /** The countdown: the band's clock every second, ticks at the end, one cue at zero. */
+  /** The countdown: the band's clock every second, then one silent alert at zero. */
   _syncClock(s) {
     const running = s.call?.kind === CALL.COUNTDOWN;
     if (!running) {
@@ -394,10 +392,9 @@ class Controller {
     if (prev === null) return;
     const s = this.prev;
     const aimed = s && !s.me.isGM && M.isTargeted(s, s.me.id);
-    if (left > 0 && left <= TIMING.tickFrom && aimed && !this.isExempt) playCue('tick');
     if (left === 0 && this._timeup !== call.id) {
       this._timeup = call.id;
-      if (!this.isExempt && (aimed || game.user.isGM)) this.reach?.alert({ cue: 'timeup', title: L('STREAM_PACER.Notify.timeup'), body: L('STREAM_PACER.Notify.Body') });
+      if (!this.isExempt && (aimed || game.user.isGM)) this.reach?.alert({ title: L('STREAM_PACER.Notify.timeup'), body: L('STREAM_PACER.Notify.Body') });
     }
     // the lane changes tone at these two moments
     if (left === TIMING.urgentFrom || left === 0) this.refresh();
@@ -522,7 +519,7 @@ class Controller {
       case 'nudge': {
         if (!fromGM || this.isExempt) return;
         const s = this.prev;
-        this.reach?.alert({ cue: 'nudge', title: L('STREAM_PACER.Notify.nudge'), body: L('STREAM_PACER.Notify.Body') });
+        this.reach?.alert({ title: L('STREAM_PACER.Notify.nudge'), body: L('STREAM_PACER.Notify.Body') });
         if (s?.call) this.band?.flare(`call:${s.call.id}`);
         return;
       }
@@ -542,7 +539,6 @@ class Controller {
         case 'ack': return call && this.writeMine({ seen: { call: call.id, ack: true } });
         case 'answer': return call && this.writeMine({ answer: { call: call.id, value: data.value }, seen: { call: call.id, ack: true } });
         case 'light': return this.desk?.setLight(data.light);
-        case 'sound': return game.settings.set(MODULE_ID, 'sp.sound', !get('sp.sound', true));
         case 'desktop': { await toggleDesktop(); return this.refresh(); }
         case 'collapse': { await game.settings.set(MODULE_ID, 'sp.hudCollapsed', !get('sp.hudCollapsed', false)); return this.refresh(); }
 
@@ -634,9 +630,6 @@ class Controller {
     };
   }
 }
-
-/** Which cue wins when several arrive in one pass. */
-const PRIORITY = ['red', 'peril', 'yellow', 'checkin', 'note', 'wrap', 'countdown', 'ready', 'nudge', 'hand', 'allready', 'campfire'];
 
 /* ── a client's memory of what it already announced ── */
 

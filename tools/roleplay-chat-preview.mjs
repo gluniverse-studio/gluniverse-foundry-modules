@@ -193,6 +193,7 @@ function bubble(layer, x, y, mode, lines) {
   lines.forEach((line, i) => {
     const node = h(R.bubbleLineHTML({ mode, ...line }));
     if (i < lines.length - 1) node.classList.add("glrp-old");
+    if (line.name === lines[i + 1]?.name) node.classList.add("glrp-continuation");
     $(".glrp-bub-stack", el).append(node);
   });
   el.style.translate = x + "px " + y + "px";
@@ -204,9 +205,9 @@ const tok = (x, y, img, disp = "friendly") => scene.append(h('<div class="token"
 tok(400, 400, A.bram); tok(560, 480, A.seri); tok(800, 320, A.ogre, "hostile"); tok(960, 400, A.gob, "hostile");
 const layer = h('<div class="glrp-layer gl-type"></div>');
 scene.append(layer);
-bubble(layer, 440, 400, "say", [{ name: "Bram Holt", text: "รอสัญญาณข้า On my mark." }, { name: "Bram Holt", text: "Hold the line! ถ้าโอเกอร์ตัวนั้นผ่านข้าไปได้ ให้วิ่งไปที่สะพาน" }]);
-bubble(layer, 840, 320, "think", [{ name: "Ogre Warrior", text: "ตัวเล็ก ๆ กรอบดี Little ones. Crunchy." }]);
-bubble(layer, 1000, 400, "say", [{ name: "Goblin Sneak", text: "Shiny! *snatches the coin* ของข้าแล้ว!" }]);
+bubble(layer, 440, 400, "say", [{ name: "Bram Holt", img: A.bram, text: "รอสัญญาณข้า On my mark." }, { name: "Bram Holt", img: A.bram, text: "Hold the line! ถ้าโอเกอร์ตัวนั้นผ่านข้าไปได้ ให้วิ่งไปที่สะพาน" }]);
+bubble(layer, 840, 320, "think", [{ name: "Ogre Warrior", img: A.ogre, text: "ตัวเล็ก ๆ กรอบดี Little ones. Crunchy." }]);
+bubble(layer, 1000, 400, "say", [{ name: "Goblin Sneak", img: A.gob, text: "Shiny! *snatches the coin* ของข้าแล้ว!" }]);
 // The "…" over a token whose player is writing, as overlay.mjs places it: the token's top-right corner.
 {
   const pill = h(R.typingHTML());

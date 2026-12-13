@@ -35,6 +35,8 @@ const html = `<!doctype html>
 <link rel="stylesheet" href="/styles/gl-fonts.css">
 <link rel="stylesheet" href="/styles/gl-tokens.css">
 <link rel="stylesheet" href="/styles/gl-motion.css">
+<link rel="stylesheet" href="/styles/initiative.css">
+<link rel="stylesheet" href="/styles/initiative-aegis.css">
 <link rel="stylesheet" href="/styles/combat-intro.css">
 <link rel="stylesheet" href="/styles/combat-intro-aegis.css">
 <script type="importmap">{ "imports": { "three": "${THREE}/build/three.module.js", "three/addons/": "${THREE}/examples/jsm/" } }</script>
@@ -94,10 +96,12 @@ window.__ciMissing = missing;
 /* portraits: drawn, so the page needs nothing from the network but three.
    Kept short: normalizeState clamps an image path to 400 characters. */
 const portrait = (label, hue) => "data:image/svg+xml," + encodeURIComponent(
-  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><rect width='20' height='20' fill='hsl(" + hue + ",35%,22%)'/>"
-  + "<circle cx='10' cy='8' r='4.2' fill='hsl(" + hue + ",45%,58%)'/><path d='M2 20Q10 10 18 20Z' fill='hsl(" + hue + ",40%,40%)'/></svg>");
+  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path d='M0 0H20V20H0Z' fill='#13151a'/>"
+  + "<circle cx='10' cy='8' r='4.2' fill='hsl(" + hue + ",45%,58%)'/><path d='M2 20L10 14L18 20'/><path fill='#fff' d='M7 6l2 1H7Zm6 0l-2 1h2Z'/></svg>");
 
 const STATS = (o) => [["perception", "Perception", 7 + o], ["stealth", "Stealth", 5 + o], ["deception", "Deception", 3], ["diplomacy", "Diplomacy", 4], ["athletics", "Athletics", 6 + o],
+  ["acrobatics","Acrobatics",5], ["crafting","Crafting",3], ["intimidation","Intimidation",6], ["nature","Nature",4],
+  ["occultism","Occultism",2], ["performance","Performance",4], ["religion","Religion",2], ["society","Society",5], ["thievery","Thievery",5],
   ["survival", "Survival", 2], ["arcana", "Arcana", 8], ["medicine", "Medicine", 5], ["lore-warfare", "Warfare Lore", 4]].map(([slug, label, mod]) => ({ slug, label, mod }));
 /* Brannock is a sniper: his Stealth chip carries One Shot, One Kill's mark (core/pf2e-osok.mjs) */
 const PCS = [["Seri Valecrest", 210, "u1"], ["Brannock", 30, "u2"], ["Ilya of the Ninth Gate", 280, "u3"], ["Tamsin Holloway", 140, "u4"]];
@@ -115,18 +119,20 @@ function slots() {
 const BASE = 1_700_000_000_000;
 const TOTALS = new Map();
 const NATS = new Map();
+const choices = new Map();
 function buildState(phase) {
   const sl = slots().map((s, i) => {
     const nat = 1 + ((i * 7 + 11) % 20);
     NATS.set(s.id, nat);
-    TOTALS.set(s.id, nat + (s.kind === "pc" ? 7 : 5));
+    if (choices.has(s.id)) s.statistic = choices.get(s.id);
+    TOTALS.set(s.id, nat + (s.stats.find(x => x.slug === s.statistic)?.mod ?? 5));
     return s;
   });
   const late = opt.late ? sl[0].id : null;
-  const rollAt = BASE;
-  const at = phase === "intro" ? BASE : phase === "rolling" ? rollAt : phase === "sorting" ? BASE + 9000 : BASE + 12000;
+  const rollAt = BASE + Math.min(20000,Math.max(0,Number(P.get("wait")) || 0));
+  const at = phase === "intro" ? BASE : phase === "rolling" ? BASE : phase === "sorting" ? rollAt + 9000 : rollAt + 12000;
   const shownSlots = late ? sl.filter((s) => s.id === late) : sl;
-  const throwsUntil = phase === "rolling" ? Infinity : -Infinity;
+
   for (const [i, s] of shownSlots.entries()) {
     s.throw = { at: rollAt + 1300 + (s.kind === "pc" ? i * 380 : 1700 + i * 60), seed: 1000 + i * 17, seq: i + 1 };
   }
@@ -136,10 +142,11 @@ function buildState(phase) {
     intro: late ? { title: "", party: [], hostiles: [] } : {
       title: "Ambush at the Gravel Ford",
       threat: opt.threat === "none" ? null : { severity: opt.threat, xp: 120, budget: 120 },
-      party: PCS.map(([name, hue]) => ({ name, img: portrait(name.split(" ")[0], hue) })),
+      party: PCS.map(([name, hue]) => ({ side: "party", name, img: portrait(name.split(" ")[0], hue) })),
       hostiles: NPCS.map(([name, hue, count]) => ({ name, img: portrait(name.split(" ").at(-1), hue), count })),
     },
     slots: sl,
+    rail: order.map(id => sl.find(s => s.id === id).combatantId),
     order: phase === "sorting" || phase === "handoff" ? order : null,
   });
 }
@@ -167,20 +174,58 @@ function palette() {
   return { accent: probe("--glci-accent"), hot: probe("--glci-hot"), ink: probe("--glci-ink"), warn: probe("--glci-warn") };
 }
 
-const viewer = { userId: opt.view === "player" ? "u1" : "gm", isGM: opt.view === "gm", role: opt.view };
+const viewer = { userId: opt.view === "player" ? P.get("owner") || "u1" : "gm", isGM: opt.view === "gm", role: opt.view };
 let clock = BASE, playing = false, last = performance.now();
+// Use the live tracker renderer with fixture documents. The presentation
+// API is identical to that used by the combat-intro adapter.
+const labels = await fetch("/lang/initiative.en.json").then(r => r.json());
+const localize = key => labels[key] ?? key;
+const format = (key, data) => localize(key).replace(/{(\\w+)}/g, (_, k) => data?.[k] ?? "");
+globalThis.game = { user: viewer, system: { id: "none" }, combat: null, modules: { get: () => null },
+  settings: { get: (_m, key) => key === "init.skin" ? opt.skin : undefined }, i18n: { localize, format } };
+globalThis.Hooks = { on() {}, off() {}, callAll() {} };
+globalThis.ui = { notifications: { warn: console.warn, error: console.error } };
+globalThis.foundry = { applications: { api: {} } };
+const { GLUniverseInitiativeOverlay, presentModels } = await import("/scripts/features/initiative/gluniverse-initiative.mjs");
+const rail = new GLUniverseInitiativeOverlay();
+function present(ids) {
+  const models = ids.map(id => {
+    const s = state.slots.find(s => s.combatantId === id);
+    if (!s) return null;
+    return {
+      id, key: "present:" + id, name: s.name, portrait: s.img, initiative: TOTALS.get(s.id),
+      disposition: s.kind === "pc" ? "friendly" : s.side, boss: s.boss,
+      mystery: !s.img, gmVisibilityMode: "auto", roundOffset: 0
+    };
+  }).filter(Boolean);
+  return presentModels(rail, models, { skin: opt.skin, ranked: true, edge: P.get("edge") === "left" ? "left" : "right" });
+}
 const director = new Director({
-  root, layers, overlay, dice, backdrop: opt.render === "webgl" ? backdrop : null, skin, ladder: null, i18n: { t, f }, palette, motion: 1,
-  sound: null, now: () => performance.now(), serverNow: () => clock, viewer,
+  root, layers, overlay, dice, backdrop: opt.render === "webgl" ? backdrop : null, skin, ladder: null, i18n: { t, f }, palette, motion: Number(P.get("motion") ?? 1),
+  present, now: () => performance.now(), serverNow: () => clock, viewer,
   mayAct: (s) => viewer.isGM || (s.kind === "pc" && s.ownerId === viewer.userId),
-  onIntent: (i) => console.log("intent", i), onGm: (a, d) => console.log("gm", a, d),
+  onIntent(i) {
+    console.log("intent", i);
+    const slot = state.slots.find(s=>s.id === i.slotId);
+    if (!slot || state.phase !== "rolling") return;
+    if (i.op === "stat" && (!slot.locked || viewer.isGM)) {
+      choices.set(slot.id,i.statistic);
+      slot.statistic = i.statistic;
+      const mod = slot.stats.find(x => x.slug === i.statistic)?.mod ?? 5;
+      TOTALS.set(slot.id,NATS.get(slot.id)+mod);
+      const result = director.results.get(slot.id);
+      if (result && !result.sealed) result.total = TOTALS.get(slot.id);
+    }
+    if (i.op === "toggle") slot.mods.forEach(m=>{ if (m.slug === i.slug) m.enabled = i.on; });
+    director.setState(state);
+  }, onGm: (a, d) => console.log("gm", a, d),
   railRect: () => document.getElementById("rail").getBoundingClientRect(),
 });
 
 let state = null;
 async function load(phase) {
   state = buildState(phase);
-  await director.mount(state);
+  if (!director.mounted || phase === "intro") await director.mount(state);
   director.setState(state, { totals: phase === "sorting" || phase === "handoff" ? TOTALS : null });
   for (const s of state.slots) {
     const full = { seqId: state.id, slotId: s.id, seq: s.throw?.seq ?? 0, at: s.throw?.at ?? 0, seed: s.throw?.seed ?? 1, sealed: false, natural: NATS.get(s.id), total: TOTALS.get(s.id), statistic: s.statistic, statLabel: "", mods: [] };

@@ -226,14 +226,17 @@ try {
     }
     const card = readCard(raw, e);
     const compact = q.get("compact") === "1";
-    const markup = renderCard(card, { t, colors, state: { pending: pending && m.raw.rolls.length > 0 }, tally: !!e.tally, said: env.said(m, sums, groups), compact });
-    mountCard(li, markup, card, { pending: pending && m.raw.rolls.length > 0, spent: env.spent(m, sums), truth: !!e.viewer?.truth, t });
+    const spent = env.spent(m, sums);
+    const markup = renderCard(card, { t, spent, colors, state: { pending: pending && m.raw.rolls.length > 0 }, tally: !!e.tally, said: env.said(m, sums, groups), compact });
+    mountCard(li, markup, card, { pending: pending && m.raw.rolls.length > 0, spent, truth: !!e.viewer?.truth, t });
     const g = groups[m.id];
     li.classList.toggle("glcc-cont", !!g && !g.head);
     li.classList.toggle("glcc-tail-no", !!g && !g.tail);
   }
   // the host's two presses this page can play: the working's fold and the trait row's "+N"
   document.addEventListener("click", (ev) => {
+    const tally = ev.target.closest('[data-glcc-action="targets"]');
+    if (tally) { tally.setAttribute("aria-expanded", String(tally.getAttribute("aria-expanded") !== "true")); return; }
     const fold = ev.target.closest('[data-glcc-action="fold"]');
     if (fold) { fold.setAttribute("aria-expanded", String(fold.closest(".glcc-card").classList.toggle("glcc-open"))); return; }
     const more = ev.target.closest('[data-glcc-action="traits"]');

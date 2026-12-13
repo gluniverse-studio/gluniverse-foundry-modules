@@ -319,7 +319,7 @@ function targetRow(t, ctx) {
     if (r) { row.amount = r.amount; row.multiplier = r.multiplier; }
     row.canApply = !t.applied && !row.gone && (ctx.viewer?.isGM || row.owned) && (!ctx.wantsSave || !!save);
   }
-  row.canRoll = ctx.wantsSave && !save && !row.gone && (ctx.viewer?.isGM || row.owned);
+  row.canRoll = ctx.wantsSave && !save && !t.pendingSave && !row.gone && (ctx.viewer?.isGM || row.owned);
   return row;
 }
 

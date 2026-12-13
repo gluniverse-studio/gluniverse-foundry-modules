@@ -107,6 +107,7 @@ export const UNIFORMS = Object.freeze({
   uChip: "float",     // how fresh the chip trail is, 1 = just cut and white-hot
   uWave: "float",     // change-sweep amplitude, 0..1
   uWaveX: "float",    // the sweep front's position, as a fraction along the bar
+  uReadout: "float",  // right-hand number bed width in bar heights, 0 behind the visibility gate
   uSeg: "float",      // divisions across the fill, 0 = one continuous plate
   uSegW: "float",     // the gap between two plates, in bar heights (world-sized: it scales with zoom)
   uRole: "float",     // 0 hero bar, 1 secondary rail, 2 shield rail
@@ -154,9 +155,9 @@ export const UNIFORMS = Object.freeze({
 
 /** Frame shape and the numeric run's safe inset, in bar-height units.
  * BODY_INSET is zero so the visible frame spans exactly the token width. */
-export const CUT = 0.20;
+export const CUT = 0.42;
 export const BODY_INSET = 0.0;
-export const READOUT_INSET = 0.06;
+export const READOUT_INSET = 0.12;
 
 /**
  * The readout's run, in bar heights: the value, then the slash and the max on
@@ -166,10 +167,16 @@ export const READOUT_INSET = 0.06;
  * the preview and the check read the same object.
  */
 export const READOUT_RUN = Object.freeze({
-  value: 0.60,
-  slash: 0.27, slashDim: 0.52,
-  max: 0.30, maxDim: 0.60,
-  maxHeight: 0.70,
+  mid: 0.50,
+  delta: 0.50,
+  value: 0.56,
+  slash: 0.29, slashDim: 0.70,
+  max: 0.30, maxDim: 0.8,
+  maxHeight: 0.68,
+  // The bed holds a full reading throughout a count, even crossing 100 to 99.
+  // Its slope clears the widest digit. A larger scale is already height-capped
+  // in the atlas, so the bed stops growing at the same time as the run.
+  bedEnd: 0.49, bedPerDigit: 0.51,
 });
 
 /**
@@ -364,7 +371,7 @@ export const DYING_PEAK = Object.freeze({ vein: 0.85, veinTint: 0.60, beat: 0.45
 /**
  * The dying ticker's text band, in bar heights: the strip's full height is mapped
  * onto this much of the bar, centred. It is the fill's own height (a bar body of
- * 0.8 less the stroke, the air and the lip on both sides), so the lettering uses
+ * 0.8 less the stroke and the lip on both sides), so the lettering uses
  * all of the liquid and none of the frame.
  */
 export const TICKER_BAND = 0.64;
@@ -562,6 +569,7 @@ uniform float uWave;
 uniform float uWaveX;
 uniform float uSeg;
 uniform float uSegW;
+uniform float uReadout;
 uniform float uRole;
 uniform float uFade;
 uniform float uFlow;
@@ -656,21 +664,8 @@ float sdBox(vec2 p, vec2 b) {
   return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
 }
 
-/* The same box with one corner taken off, top-right.
-
-   This is the suite mark — the corner gl-tokens.css cuts out of every panel —
-   and it is what carries the family identity now that the bar is axis-aligned.
-
-   The corner and the readout share this end of the bar, which sounds like a
-   collision and is not, because of *what* is nearest the corner. The run is
-   right-aligned and its last part is the maximum: two-thirds the size of the
-   value and sitting on the shared baseline rather than on the mid-line, so its
-   ink reaches only about a tenth of a bar-height above centre where the value
-   reaches three tenths. resource-bar-check computes the clearance from those
-   two sizes rather than trusting this comment.
-
-   Note p and not abs(p): mirroring would cut all four corners and turn an
-   instrument with a front and a back into a lozenge. */
+/* The cut sits above the baseline-aligned maximum, where the smaller
+   glyphs leave space. The heel at the opposite end is sized independently. */
 float sdCut(vec2 p, vec2 b, float c) {
   float k = (b.x + b.y - c) * 0.7071068;
   return max(sdBox(p, b), dot(p, vec2(0.7071068)) - k);
@@ -810,6 +805,7 @@ const vec3 INK = ${v3(INK_SIGNAL.ink2)};
 const vec3 INK0 = ${v3(INK_SIGNAL.ink0)};
 const vec3 FRAME = ${v3(INK_SIGNAL.ink6)};
 const vec3 STEEL = ${v3(INK_SIGNAL.steel)};
+const vec3 PAPER = ${v3(INK_SIGNAL.paper)};
 /* The low-health warning on the frame and its breath: Ink and Signal's alarm
    red. (The arterial red the fill itself sinks into stays deeper than any
    signal on purpose; it is the liquid, not the chrome.) */
@@ -1107,26 +1103,35 @@ void main(void) {
 
   float hero = 1.0 - step(0.5, uRole);
 
-  // Horizontal bounds match the token; vertical padding separates the rails.
+  /* An authorised readout sits inside the full-height bar. A numbers-off
+     ribbon stays compact and opens on damage. Left, right and the scale
+     remain identical, including when a hover changes permissions. */
+  float lifted = hero * (1.0 - max(uDying, uDead));
+  float shortfall = 1.0 - smoothstep(0.25, 0.5, uFrac / max(uCeil, 0.0001));
+  float injury = max(shortfall, max(uHit, uWound));
+  float rise = max(max(uDying, uDead), max(uBreak, step(0.0001, uReadout)));
   float padY = mix(0.15, 0.10, hero);
-  vec2 bb = vec2(b.x - BODY_INSET, b.y - padY);
+  float bottom = padY - b.y;
+  float top = mix(-bottom, -0.09 + 0.15 * injury, hero * (1.0 - rise));
+  float translation = 0.5 * (top + bottom);
+  p.y -= translation;
+  vec2 bb = vec2(b.x - BODY_INSET, (top - bottom) * 0.5);
 
   float hb = clamp(p.y / max(bb.y, 0.0001), -1.0, 1.0);
 
-  /* Three separated layers, not one welded frame: stroke, air, trough, lip,
-     fill. The gaps are the point — a stroke that touches its trough is a
-     border, and a border is a form control. */
-  float sw  = max(0.030, px * 1.05);
-  float air = 0.025;
-  float lip = 0.025;
+  /* The casing stays opaque on a bright map. Secondary rails are thinner
+     than the HP well and need their own smaller lip at token scale. */
+  float sw  = min(0.052, max(0.022, px * 0.93));
+  float lip = mix(0.014, 0.017, hero);
 
   /* The cut is proportional to the bar, not absolute: a fixed one is a nick on
      a gargantuan creature's bar and half the end of a familiar's. */
   float dBody   = sdCut(p, bb, bb.y * CUT);
-  float dTrough = dBody + sw + air;
+  /* The heel under the first cell echoes the cut over the denominator. */
+  dBody = max(dBody, (-p.x - p.y - bb.x - bb.y + bb.y * 0.58) * 0.7071068);
+  float dTrough = dBody + sw;
 
-  /* Nothing animates the frame, the fill's height or its edge. The liquid moves
-     *inside* a rigid instrument. */
+  /* The liquid never displaces the measured edge. */
   float dFillA  = dTrough + lip;
 
   float mBody   = rbCover(dBody);
@@ -1134,15 +1139,15 @@ void main(void) {
   float mTrough = rbCover(dTrough);
   float mFillA  = rbCover(dFillA);
 
-  float fx0 = -bb.x + sw + air + lip;
-  float fx1 =  bb.x - sw - air - lip;
+  float fx0 = -bb.x + sw + lip;
+  float fx1 =  bb.x - sw - lip;
   float span = max(fx1 - fx0, 0.0001);
   float fillX  = mix(fx0, fx1, clamp(uFrac,  0.0, 1.0));
   float ghostX = mix(fx0, fx1, clamp(uGhost, 0.0, 1.0));
 
   /* The fill's own height, -1 at its bottom and 1 at its top, for the liquids'
      soft vertical light. Never used to place the edge. */
-  float fh = max(bb.y - sw - air - lip, 0.0001);
+  float fh = max(bb.y - sw - lip, 0.0001);
   float fy = clamp(p.y / fh, -1.0, 1.0);
 
   /* ── Palette ───────────────────────────────────────────────────────────
@@ -1176,10 +1181,9 @@ void main(void) {
   bloodied = max(bloodied, dyingOn);
 
   /* ── The trough ────────────────────────────────────────────────────────*/
-  /* Flat and dark, with one shadow under the top edge. A well is not supposed
-     to be the interesting part. */
-  vec3 troughCol = mix(INK0, INK, 0.24 + 0.62 * smoothstep(1.0, -0.85, hb));
-  troughCol *= 1.0 - 0.38 * rbBand(hb - 0.92, 0.14);
+  /* Unfilled cells stay readable across the whole scale, even at 1 HP. */
+  vec3 troughCol = mix(INK, FRAME, 0.24 + 0.44 * smoothstep(-1.0, 0.85, hb));
+  troughCol = mix(INK0, troughCol, mFillA);
 
   float breathe = 0.5 + 0.5 * sin(rbPhase(4.0));
   float depth = smoothstep(-0.95, 0.65, hb);
@@ -1217,7 +1221,11 @@ void main(void) {
   float segFade = hero * (1.0 - max(uDying, uDead));
   if (segN > 0.5 && segFade > 0.001) {
     float segW = span / segN;
-    float sx = fract(clamp((p.x - fx0) / span, 0.0, 1.0) * segN) * segW;
+    /* Dividers lean along the 115° cut while the actual value stays
+       vertical. Centre each gap on its division and leave the end cells
+       whole. On crowded bars the lean contracts before the plates vanish. */
+    float xSlot = p.x - fx0 - fy * min(fh * 0.4663, segW * 0.20);
+    float sx = fract(clamp(xSlot / span, 0.0, 1.0) * segN) * segW;
     /* Sized in the *world*, so it scales with the canvas. uSegW arrives in bar
        heights: the host divides the setting ("pixels at 100% zoom") by the
        bar's own world height.
@@ -1228,8 +1236,11 @@ void main(void) {
        vanish — and the divisions are the colour-blind position channel. The
        segW cap keeps a bar with many divisions from becoming more gap than
        plate. */
-    float gapP = min(max(uSegW, px * 1.5), segW * 0.42);
-    segMask = 1.0 - (1.0 - smoothstep(max(0.0, gapP - px), gapP, sx)) * segFade;
+    float gapP = min(max(uSegW, px * 1.5), segW * 0.32);
+    float dist = min(sx, segW - sx);
+    float gap = gapP * 0.5;
+    if (xSlot < segW * 0.5 || xSlot > span - segW * 0.5) dist = segW;
+    segMask = 1.0 - (1.0 - smoothstep(gap - px * 0.5, gap + px * 0.5, dist)) * segFade;
   }
 
   /* ── The edge ──────────────────────────────────────────────────────────
@@ -1237,7 +1248,6 @@ void main(void) {
      the value only, one device pixel of antialiasing, nothing that depends on
      the height. The chip trail's edge is cut the same way. */
   float fillEdge = rbEdge(fillX + px * 0.5, fillX - px * 0.5, p.x);
-  float troughDiv = (1.0 - segMask) * mFillA * (1.0 - fillEdge);
   float mFill  = mFillA * fillEdge * segMask;
   float chipOn = smoothstep(0.0, 0.004, uGhost - uFrac);
   float mGhost = mFillA * rbEdge(ghostX + px * 0.5, ghostX - px * 0.5, p.x) * segMask
@@ -1284,21 +1294,26 @@ void main(void) {
   float headIn = rbGauss(p.x - fillX, 0.055 + 0.11 * uBloom) * mFill;
   vec3 headCol = mix(base, vec3(1.0), HEAD_TINT + HEAD_TINT_BLOOM * uBloom);
 
-  /* ── Stroke ────────────────────────────────────────────────────────────
-     The asymmetry that stops the bar reading as a form control comes from the
-     cut corner, which does the job with none of the width end furniture cost. */
-  vec3 strokeCol = mix(FRAME, STEEL, smoothstep(-0.75, 0.92, hb));
-
-  /* Register marks stepping outside the body at the quarters — the detail that
-     says this was laid out on an instrument rather than drawn as a box. They
-     leave once they no longer span a pixel. */
+  /* Graphite casing, with machined shoulders and a scale along its foot.
+     The three calibration cuts remain one pixel wide on the map. */
+  float casing = smoothstep(0.0, 0.04 + px, 0.36 - (bb.x - abs(p.x)));
+  vec3 strokeCol = mix(FRAME, STEEL, max(casing, 0.58 * smoothstep(-0.75, 0.92, hb)));
+  float scaleY = p.y + bb.y;
   float tickMark = 0.0;
-  for (int k = 1; k < 4; k++) {
-    float tx = mix(fx0, fx1, float(k) * 0.25);
-    tickMark += rbBand(p.x - tx, 0.022) * rbBand(p.y + bb.y + 0.085, 0.055);
+  if (hero > 0.5 && uSeg > 0.5) {
+    /* Major quarter marks and short graduations sit in the gutter,
+       outside the liquid. At token scale only the quarters survive. */
+    float unit = span / 20.0;
+    float tickX = (p.x - fx0) / unit;
+    float n = floor(tickX + 0.5);
+    float major = 1.0 - step(0.5, mod(n, 5.0));
+    float visible = mix(smoothstep(3.0, 6.0, unit / px), 1.0, major);
+    float tickY = mix(0.032, 0.079, major);
+    tickMark = rbCover(abs(tickX - n) * unit - px * 0.64)
+             * rbCover(abs(scaleY + tickY * 0.5) - max(px * 0.82, tickY * 0.55))
+             * visible * step(0.5, n) * step(n, 19.5);
   }
-  /* They are divisions too, so they leave with the divisions. */
-  tickMark *= rbDetail(0.048) * hero * 0.20 * step(0.5, uSeg) * (1.0 - max(uDying, uDead));
+  tickMark *= hero * step(0.5, uSeg) * (1.0 - max(uDying, uDead));
 
   /* ── Compose ───────────────────────────────────────────────────────────*/
   vec3 C = vec3(0.0);
@@ -1367,7 +1382,6 @@ void main(void) {
   }
 
   C = mix(C, strokeCol, mStroke); A = mix(A, 1.0, mStroke);
-  C += STEEL * tickMark * 0.85; A = max(A, min(tickMark * 0.9, 1.0));
 
   /* Shield break: fractures wide enough to survive the 12px rail that is the
      only size this is ever drawn at, plus a drop in value and saturation. */
@@ -1434,9 +1448,7 @@ void main(void) {
     C += mix(uBreakHot, vec3(1.0, 0.96, 0.83), 0.35)
        * (gleam * filament * 0.48 + hotCore * 0.52) * amt;
     float lit = clamp(shoulder + halo + hotCore, 0.0, 1.0);
-    /* The seams cross the gap of air between the stroke and the trough, where
-       the bar has no alpha at all. Without this the crack is premultiplied to
-       nothing exactly where it would have read as one pane rather than two. */
+    /* Keep the seam visible where the casing has fractional coverage. */
     A = max(A, min(lit * amt * 1.10, 1.0));
   }
 
@@ -1573,12 +1585,74 @@ void main(void) {
   C = mix(C, ALARM, mStroke * uLow * (0.28 + 0.52 * breathe));
   C = mix(C, vec3(1.0), uFlash * 0.06);
 
-  /* A broad, soft recess protects the in-bar reading without adding a badge.
-     It darkens the empty well only — the liquid is never darkened. */
-  float readingWell = rbGauss(p.y, 0.13) * hero * mTrough * (1.0 - mFill);
-  C *= 1.0 - readingWell * 0.34;
-  // Dividers remain opaque ink-0 across every fill and effect layer.
+  /* Keep every full-height division legible. A single small pointer
+     at the edge stays readable when a gap coincides with the value. */
   C = mix(C, INK0, (1.0 - segMask) * mFillA);
+  if (lifted > 0.001) {
+    /* Paired end stops and inlaid indices. Resolve the fine engraving
+       only at a scale where each notch owns at least a device pixel. */
+    float clear = lifted * (1.0 - uBreak);
+    float detail = smoothstep(15.0, 34.0, 1.0 / px);
+    float shoulder = bb.x - abs(p.x);
+    float ends = rbCover(shoulder - min(span * 0.09, 0.30)) * mStroke * clear;
+    C = mix(C, mix(PAPER, base, 0.46), ends);
+    float hilt = abs(shoulder - 0.16 + scaleY * 0.4663);
+    float tooth = rbCover(abs(mod(hilt + 0.033, 0.066) - 0.033) - 0.017);
+    float heel = tooth * rbCover(hilt - 0.088) * rbCover(abs(scaleY + 0.038) - 0.029)
+               * detail * clear;
+    C = mix(C, STEEL, heel);
+    A = max(A, heel);
+    C = mix(C, mix(STEEL, PAPER, 0.24), tickMark);
+    A = max(A, tickMark);
+    /* The engraved recess exists only in the empty part of the track.
+       Over liquid the glyph outline supplies contrast without concealing
+       the measured edge, temporary health, a chip or a sealed span. */
+    if (uReadout > 0.0) {
+      float notch = b.x - min(uReadout + 0.08, uAspect) - p.x + p.y * 0.4663;
+      float well = mTrough * (1.0 - max(mFill, mGhost)) * (1.0 - mTempArea)
+                 * (1.0 - step(0.0001, 1.0 - uCeil)) * clear;
+      float cap = rbCover(notch) * well;
+      float wing = rbCover(abs(notch - 0.084) - 0.019) * well;
+      float hatch = rbCover(abs(mod(notch + p.y, 0.050) - 0.025) - 0.011)
+                  * rbCover(abs(notch + 0.105) - 0.086) * detail;
+      float rim = rbCover(-notch - max(px, 0.029));
+      vec3 plaque = mix(INK0, base, 0.07 + 0.08 * p.y + 0.13 * injury + 0.17 * hatch);
+      C = mix(C, plaque, cap);
+      C = mix(C, base, max(wing, cap * rim * 0.85));
+    }
+    /* The hit line breaks at the old value. Two oblique cuts fan out,
+       a second hairline catches up and the white centre dies away. A
+       heal draws them inward. Use only the host's impact and spark budget.
+       No loop, ticker or texture is needed for the wake. */
+    if (uHit * uSpark * clear > 0.001) {
+      float age = 1.0 - uHit;
+      float travel = mix(age, 1.0 - age, uHeal);
+      float origin = mix(fx0, fx1, uHitX);
+      float above = p.y - bb.y + 0.19 * step(0.0001, uReadout);
+      float side = abs(p.x - origin - above * 0.4663);
+      float burst = abs(side - travel * 0.54);
+      float distal = abs(side - travel * 0.93);
+      float knife = rbCover(burst - max(0.022, px))
+                  * rbCover(abs(above - 0.035) - 0.39 * uHit);
+      float wakeLine = rbCover(abs(above - 0.064) - max(px * 0.61, 0.012))
+                  * rbCover(distal - 0.18 * uHit);
+      float satellite = rbCover(distal + abs(above - 0.10 - age * 0.13) - 0.047);
+      float flare = max(knife, max(wakeLine, satellite)) * clear * uSpark * min(1.0, uHit * 2.6);
+      if (uReadout > 0.0) flare *= mBody * (1.0 - smoothstep(b.x - uReadout - 0.13, b.x - uReadout, p.x));
+      vec3 ray = mix(mix(ALARM, base, uHeal), PAPER, 0.52 + 0.45 * uHit);
+      C += ray * flare * 1.14;
+      A = max(A, flare);
+    }
+    float ordinary = clear * (1.0 - step(0.9999, uFrac));
+    float pointerSize = clamp(px * 1.7, 0.065, 0.105) + uHit * 0.05;
+    float pointer = abs(p.x - fillX) + abs(p.y - bb.y) - pointerSize;
+    float outline = rbCover(pointer - px) * ordinary;
+    C = mix(C, INK0, outline);
+    C = mix(C, PAPER, rbCover(pointer) * ordinary);
+    /* An inlaid centre resolves on zoom. The tiny mark remains solid. */
+    C = mix(C, base, rbCover(pointer + pointerSize * 0.56) * ordinary * detail);
+    A = max(A, outline);
+  }
   vec3 outC = C * A * mix(0.80, 1.0, hero);
   float outA = A * mix(0.80, 1.0, hero);
 

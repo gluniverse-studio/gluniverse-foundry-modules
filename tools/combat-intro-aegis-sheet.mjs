@@ -16,7 +16,7 @@
  * Serve it yourself otherwise: `node tools/preview-server.mjs`, then
  * /.preview/combat-intro-aegis.html (a file:// page does not run module scripts).
  * Page params (pass through --query=...): w=480&h=270 cell size, only=3,14 cell indices,
- * cols=2, shed=misprint,embers, time=12.3.
+ * cols=2, shed=screen,seam, time=12.3.
  */
 import { writeFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -40,6 +40,8 @@ const PAGE = /* html */ `<!doctype html>
 <div class="err" id="err"></div>
 <canvas id="sheet"></canvas>
 <script type="module">
+import { Director } from "../scripts/features/combat-intro/director.mjs";
+import { INTRO, SORT, HANDOFF, ROLL, beatStart } from "../scripts/features/combat-intro/timeline.mjs";
 import skin from "../scripts/features/combat-intro/skins/aegis.mjs";
 import { fragmentSource } from "../scripts/features/combat-intro/backdrop.mjs";
 
@@ -110,11 +112,14 @@ PICK.forEach(([phase, beat, t, anchors, severity = 2, flare = false], i) => {
   const u = {};
   const fx = new Float32Array(48).fill(-1);
   if (flare) { fx[1] = .05; fx[9] = .25; fx[17] = .02; }
-  skin.write(u, { phase, beatName: beat, beat, beatT: t, phaseT: t, time: TIME, severity, anchorFx: fx, allows: (n) => !shed.has(n) });
+  const beats = { intro: INTRO, sorting: SORT, handoff: HANDOFF }[phase];
+  const ms = beats ? beatStart(beats, beat) + t * beats.find(([name]) => name === beat)[1] : ROLL.deal;
+  const curves = Director.curves(phase, ms, flare ? 1 : 0);
+  skin.write(u, { phase, curves, beatName: beat, beat, beatT: t, phaseT: t, time: TIME, severity, anchorFx: fx, allows: (n) => !shed.has(n) });
   for (const [k, v] of Object.entries(u)) set(k, v);
   for (const [k, v] of Object.entries(PAL)) set(k, v);
   set("uRes", [W, H]); set("uTime", TIME); set("uPhase", PHASE[phase]); set("uBeat", 0); set("uBeatT", t); set("uPhaseT", t);
-  set("uShed", 0); set("uIntensity", 1);
+  set("uShed", 0); set("uIntensity", curves.intensity);
   const a = new Float32Array(48);
   anchors.forEach(([x, y, s, w], k) => a.set([x * W, y * H, s * H, w], k * 4));
   gl.uniform4fv(gl.getUniformLocation(prog, "uAnchors"), a);

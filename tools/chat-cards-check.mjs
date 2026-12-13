@@ -165,6 +165,9 @@ for (const m of GM.messages) {
   ok(pc.targets.every((t) => !t.canApply && !t.canRoll), "a player cannot apply to or roll for creatures they do not own");
   const own = readCard(fireball, { viewer: VIEW.player, users, basic: true, targets: [{ key: "v", name: "Valeros", kind: "friendly", owned: true }] });
   ok(own.targets[0].canRoll && !own.targets[0].canApply, "a player rolls their own save, and cannot apply before it");
+  const rolling = readCard(fireball, { viewer: VIEW.gm, users, basic: true, targets: [{ ...targets[2], pendingSave: true }] });
+  ok(!rolling.targets[0].canRoll && !rolling.targets[0].canApply && !rolling.targets[0].save,
+    "an in-flight save cannot be rolled twice or applied and reveals no result");
   const hidden = readCard(fireball, { viewer: VIEW.playerNoResults, users, targets, basic: true });
   ok(hidden.targets.every((t) => t.save == null || t.save.degree == null), "a save's Degree on a row follows \"show results\" too");
 }
@@ -453,12 +456,26 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   ok(/glcc-plate--heal/.test(card("wdPKfMIasccfmHo2")), "healing stands on a green plate");
   ok(/glcc-total--plate/.test(card("UhZAaM8JmoQyddzE")), "a roll with no Degree (initiative) stands on a steel plate");
   ok(/glcc-stamp-n">34</.test(card("fivjUpIuWbv2596R")) && /glcc-stamp-w">GLCC\.degree\.attack\.criticalSuccess</.test(card("fivjUpIuWbv2596R")), "a Strike's stamp carries its total and its Degree in words");
+  const strike = card("fivjUpIuWbv2596R", { targets: [{ key: "foe", name: "Goblin", kind: "hostile" }] });
+  ok(/glcc-natural" data-face="18".*glcc-die/.test(strike), "the equation keeps the natural 18 on a die");
+  ok(strike.indexOf("glcc-stamp-n") < strike.indexOf("glcc-natural"), "the result leads the natural and modifier");
+  ok(/glcc-res.*glcc-rows.*glcc-work.*glcc-traits/.test(strike), "the action stays next to the verdict, ahead of the breakdown");
+  const resolved = readCard(byId(GM, "fivjUpIuWbv2596R"), { viewer: VIEW.gm, users });
+  const history = (opts = {}) => renderCard(resolved, { compact: true, spent: true, ...opts });
+  ok(/glcc-history.*<summary><b>34<.*GLCC.degree.attack.criticalSuccess.*<\/summary>.*glcc-res.*data-glcc-slot="press"/.test(history()), "a completed Strike folds around the original buttons, with its verdict still visible");
+  ok(!history({ spent: false }).includes("glcc-history") && !history({ compact: false }).includes("glcc-history"), "a live Strike and comfortable mode retain all actions in place");
+  ok(!history({ state: { pending: true } }).includes("glcc-history"), "the compact history never reveals a pending check");
+  ok(!renderCard({ kind: "check", degree: { tone: "success", key: "success" }, roll: { total: 21 } }).includes("glcc-natural"), "no dial exposes a withheld die");
+  for (const id of ["UhZAaM8JmoQyddzE", "wYoHSHG4Ud8B2Lb3"]) {
+    const pending = renderCard(readCard(byId(GM, id), { viewer: VIEW.gm, users }), { state: { pending: true } });
+    ok(pending.includes("glcc-pending"), "damage and unopposed rolls wait for their dice too");
+  }
   ok(!/glcc-btn/.test(render) && /glcc-ib/.test(render), "every press is an icon button: no full-width rows");
 
   const css = read("styles/chat-cards.css");
   for (const tone of ["crit", "heal"]) ok(new RegExp(`\\.glcc-plate--${tone} \\{ background: var\\(--glcc-`).test(css), `the ${tone} plate's ground is a --glcc-* token`);
   ok(/\.glcc-plate \{[^}]*background: var\(--glcc-paper\)/.test(css), "a damage plate is paper at face value");
-  ok(/\.glcc-tone-failure \.glcc-stamp::before/.test(css), "a Failure's ink stamp has its drawn edge (it would not stand out of the card without one)");
+  ok(/\.glcc-tone-failure \.glcc-stamp-n \{ background: var\(--glcc-ink-4\); color: var\(--glcc-paper\)/.test(css), "a failure keeps the total legible in paper on ink");
   ok(/\.glcc-total--plate \{[^}]*background: var\(--glcc-steel\)/.test(css), "a roll with no Degree stands on steel");
   // the Floor Rule is for type: an icon glyph (an -ico, a chevron) may be drawn smaller
   for (const [, sel, body] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -675,8 +692,8 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   ok(/s\.token === uuid \|\| \(!s\.token && s\.actor && s\.actor === tokenDoc\.actor\?\.uuid\)/.test(env), "a save that names only its actor still finds its row");
   ok(/basicLinkIn\(anchor, linked\.save\?\.statistic\)/.test(host) && /PF2E\.InlineCheck\.BasicWithSave/.test(env), "a creature's action is basic when its save link says so in PF2e's own words");
   ok(/a\.inline-check\[data-pf2-check="reflex"\]/.test(host) && /links\.length === 1 \? links\[0\] : null/.test(host), "Roll save presses the action's one inline save link when there is no spell save button");
-  ok(/rollFromItem\(message, \[tok\]\)/.test(host) && /statistic\.roll\(\{\s*dc: \{ value: spec\.dc \},\s*item,/.test(host), "with no card and no Toolbelt row, the save is rolled through PF2e's own Statistic from the item's @Check, the item as its origin");
-  ok(/rollThroughToolbelt\(message, \[tok\]\)/.test(host) && /named\.length === 1/.test(host), "with no card to roll from, a Toolbelt row is pressed only when exactly one row prints that name");
+  ok(/rollFromItem\(message, toks\)/.test(host) && /statistic\.roll\(\{\s*dc: \{ value: spec\.dc \},\s*item,/.test(host), "with no card and no Toolbelt row, the save is rolled through PF2e's own Statistic from the item's @Check, the item as its origin");
+  ok(/rollThroughToolbelt\(message, toks, \{ all: bulk \}\)/.test(host) && /named\.length === 1/.test(host), "with no card to roll from, a Toolbelt row is pressed only when exactly one row prints that name");
   ok(/li\.chat-message\.glcc-msg:has\(\.glcc-rows\) \.message-content \.pf2e-toolbelt-target-targetRows \{ display: none; \}/.test(css), "Toolbelt's own target rows stand down where a card draws Target Rows");
   ok(!/spell's card/.test(read("lang/chat-cards.en.json")), "the no-save message does not send a player to a spell card that may not exist");
 }

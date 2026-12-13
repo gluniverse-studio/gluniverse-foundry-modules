@@ -6,6 +6,8 @@ import { fitType, floorOf } from "./fit.mjs";
 import { defaultLabel } from "./labels.mjs";
 import { damagePart, platePart, rowPart, rowsPart, sayWith, whoPart, whyPart } from "./view.mjs";
 import {
+  BAND_CLOSED,
+  CSS_EASE_OUT,
   CSS_UNFOLD,
   EASE_EXIT,
   EASE_OUT,
@@ -31,7 +33,7 @@ import {
  * (`daggerheart/read-message.js`, through `fromLegacy`) builds the view, and the feed hands each new
  * view to the card that is already up.
  *
- * The card is a persistent shell: the eye band and the four parts (who, plate, damage, rows), each
+ * The card is a persistent shell: the portrait and the parts (who, plate, why, damage, rows), each
  * a slot `view.mjs` fills. A change redraws only the part that changed, so the art never reloads
  * and a row landing never replays the Plate.
  *
@@ -40,14 +42,13 @@ import {
  *            While the dice tumble the view is sealed (`sealPending`): the stamp is a hatched ghost,
  *            the die a blank that turns, nothing of the result on screen.
  *   land     the dice stop (`diceSettled`): the die spins onto its face, the stamp strikes in from the
- *            cut with the total counting up, the Degree in words follows, then the echo and the DC;
+ *            cut with the total counting up, the Degree in words follows, then the DC;
  *            a critical's light and crack come last, behind the stamp.
  *   refresh  news about the same attack or cast: a Target Row stamping its save, the damage folding
  *            in under the Plate, a chip (the GM's Fear) rising beside the name.
  *   update   a reroll: the Plate lands again.
  *
- * The card always animates. It deliberately ignores reduced-motion preferences: it only renders on
- * the stream client, and its motion is the point of it.
+ * The stream client owns the motion tier. The sealed card stays still at zero motion.
  *
  * Motion runs on the module's anime.js engine. The Web Animations API is used only where anime.js
  * cannot help: clip-path shapes with calc(), and the endless tumble and hatch while pending.
@@ -63,7 +64,7 @@ const STRIP_CLIP_FOLDED = PLATE_CLIP_FOLDED;
 const CRACK_SHAPE = Object.freeze({ reach: 1.6, dense: 0.4, thick: 0.045 });
 
 /** The smallest a character's name is set, as a share of its 1.9u: the legibility floor. */
-export const NAME_FIT_MIN = floorOf(1.9);
+export const NAME_FIT_MIN = floorOf(1.45);
 /** A Target Row's name is 1.45u. */
 const ROW_FIT_MIN = floorOf(1.45);
 /** The player tag gives way to the name, down to this many units (about three letters). */
@@ -79,13 +80,11 @@ export class RollCard {
    * @param {Record<string, [string, string]>} [options.colors]  Damage material → [body, hot] (PF2e Areas).
    * @param {{peek: Function, request: Function, watch?: Function}} [options.framer]  Finds the eyes in the art.
    */
-  constructor(view, { label, colors, framer, sound } = {}) {
+  constructor(view, { label, colors, framer } = {}) {
     this.label = typeof label === "function" ? (key, data) => label(key, data) ?? defaultLabel(key, data) : defaultLabel;
     this.say = sayWith(this.label);
     this.colors = colors ?? {};
     this.framer = framer ?? null;
-    /** Plays one of CARD_SOUNDS (cards/sound.mjs); the feeds hand the stream login's player in. */
-    this.sound = typeof sound === "function" ? sound : () => false;
     this.view = view;
     this.version = 0;
     this.destroyed = false;
@@ -106,7 +105,7 @@ export class RollCard {
     const art = el("img", "glus-rc-art");
     art.alt = "";
     art.decoding = "async";
-    band.append(art, el("span", "glus-rc-mono"));
+    band.append(art, el("span", "glus-rc-mono"), el("i", "glus-rc-print"));
     this.slots = {};
     for (const [part, cls] of [["who", "glus-rc-who"], ["plate", "glus-rc-res"], ["why", "glus-rc-why"], ["damage", "glus-rc-dmg"], ["rows", "glus-rc-rows"]]) {
       const slot = el("div", cls);
@@ -145,7 +144,7 @@ export class RollCard {
 
   /**
    * Fits the names to their room. The character's name shares its line with the player tag and the
-   * chips at a fixed height (the eye band's): the tag gives way first, down to TAG_FIT_MIN, then the
+   * chips. The tag gives way first, down to TAG_FIT_MIN, then the
    * name's type steps down to NAME_FIT_MIN; a line still too crowded at that sends its chips down to
    * the action line and fits again. A Target Row's name steps down in its own cell, then takes a
    * second line, which the row's height already holds. A name of under
@@ -166,6 +165,7 @@ export class RollCard {
     const name = line?.querySelector(".glus-rc-name");
     if (!name) return;
     const tag = line.querySelector(".glus-rc-tag");
+    delete line.dataset.wrap;
     name.style.removeProperty("--glus-rc-name-k");
     name.style.maxWidth = "";
     if (tag) tag.style.maxWidth = "";
@@ -186,6 +186,13 @@ export class RollCard {
       const what = this.q(".glus-rc-what") ?? line.insertAdjacentElement("afterend", Object.assign(document.createElement("div"), { className: "glus-rc-what" }));
       what.prepend(...chipNodes);
       return this.fitHead(true);
+    }
+    if (width > free + 0.5 && name.textContent.length < 20) {
+      // A long speaker has priority over a single-line score. The tag can
+      // take a new line and the rest of the lower third grows with it.
+      line.dataset.wrap = "";
+      if (tag) tag.style.maxWidth = "100%";
+      return;
     }
     name.style.maxWidth = Math.max(0, free) + "px";
     if (tag) tag.style.maxWidth = Math.max(tagMin, room - chips - gaps - Math.min(free, width)) + "px";
@@ -277,6 +284,20 @@ export class RollCard {
 
   /* ── beats ───────────────────────────────────────────────────────────── */
 
+  /**
+   * The live stack has a single foreground action. Incoming damage, a save
+   * or a reroll can bring a prior attack back without replaying its entrance.
+   * Keep independent gallery cells and a different capture root independent.
+   */
+  bringForward() {
+    const slot = this.element.parentElement;
+    if (!slot) return;
+    for (const other of slot.querySelectorAll(":scope > .glus-rc[data-current]")) {
+      if (other !== this.element) other.removeAttribute("data-current");
+    }
+    this.element.setAttribute("data-current", "");
+  }
+
   /** Runs `fn` after every beat already queued; resolves when it has. */
   run(fn) {
     // From the moment the card starts to leave, nothing queued behind it may draw on it again.
@@ -291,6 +312,7 @@ export class RollCard {
 
   /** Draws the card at rest with no motion (the gallery's stills); a critical still cracks. */
   settle() {
+    this.bringForward();
     this.fitName();
     this.stopLoops();
     if (!this.view.pending) this.climax({ quiet: true });
@@ -305,6 +327,7 @@ export class RollCard {
       const version = ++this.version;
       const root = this.element;
       const main = this.main;
+      this.bringForward();
       this.fitName();
       const u = this.unit();
       const d = timing(root);
@@ -314,7 +337,6 @@ export class RollCard {
       tween(root, { opacity: [0, 1], translateX: [side * 1.2 * u, 0], duration: d("cardIn"), ease: EASE_OUT });
       tween(this.q(".glus-rc-hair"), { scaleX: [0, 1], duration: d("ruleIn"), ease: EASE_SNAP });
       main.style.clipPath = STRIP_CLIP_FOLDED;
-      this.sound("arrive", { at: d("stripDelay") + d("unfold") / 2 });
       await wait(d("stripDelay"));
       if (!this.alive(version)) return;
 
@@ -322,7 +344,21 @@ export class RollCard {
         main.style.clipPath = "";
         main.getAnimations?.().forEach((a) => a.cancel());
       });
-      tween(this.q(".glus-rc-art"), { opacity: [0, 1], translateX: ["-8%", "0%"], scale: [1.06, 1], duration: d("artIn"), delay: d("artDelay"), ease: EASE_OUT });
+      // Open toward the verdict across the same eyes the settled frame shows.
+      // The shutter clips the band, leaving the actor's chosen crop untouched.
+      const band = this.q(".glus-rc-band");
+      const seam = getComputedStyle(band).clipPath;
+      waapi(band, [
+        { clipPath: BAND_CLOSED },
+        { clipPath: seam }
+      ], { duration: d("artIn"), delay: d("artDelay"), easing: CSS_UNFOLD, fill: "backwards" });
+      // A single tint impression splits on the seam. The original art
+      // stays fixed, so a manually framed eye doesn't drift during the cut.
+      if (d("artIn")) waapi(this.q(".glus-rc-print"), [
+        { opacity: 0.95, clipPath: "inset(0 0 0 0)" },
+        { opacity: 0.78, clipPath: "inset(0 0 0 0)", offset: 0.34 },
+        { opacity: 0, clipPath: "inset(0 0 0 100%)" }
+      ], { duration: d("artIn"), delay: d("artDelay"), easing: CSS_UNFOLD, fill: "none" });
       tween(this.q(".glus-rc-name"), { opacity: [0, 1], translateY: [0.4 * u, 0], duration: d("nameIn"), delay: d("nameDelay"), ease: EASE_OUT });
       tween(this.q(".glus-rc-line")?.querySelectorAll(".glus-rc-tag, .glus-rc-chip"), { opacity: [0, 1], translateX: [-0.4 * u, 0], duration: d("playerIn"), delay: d("playerDelay"), ease: EASE_OUT });
       tween(this.q(".glus-rc-what"), { opacity: [0, 1], translateY: [0.35 * u, 0], duration: d("actionIn"), delay: d("actionDelay"), ease: EASE_OUT });
@@ -350,13 +386,14 @@ export class RollCard {
   async landNow(view) {
     const version = ++this.version;
     this.stopLoops();
+    this.bringForward();
     this.render({ ...view, pending: false });
     await this.strike(version, { first: true });
   }
 
   /**
    * The stamp beat: the die spins onto its face, the stamp strikes in from the cut, the total
-   * counts up, the Degree in words follows, then the echo and the DC, then the light.
+   * counts up, the Degree in words follows, then the DC, then the light.
    */
   async strike(version, { first = false } = {}) {
     const v = this.view;
@@ -376,19 +413,28 @@ export class RollCard {
     if (stamp) {
       const delay = die ? d("stampDelay") : 0;
       waapi(stamp, [
-        { clipPath: "inset(0 100% 0 0)", transform: `translateX(${-0.8 * u}px) scale(1.08)` },
+        { clipPath: "inset(0 100% 0 0)", transform: `translateX(${-0.5 * u}px)` },
         { clipPath: "inset(0 0 0 0)", transform: "none" }
       ], { duration: d("stampIn"), delay, easing: CSS_UNFOLD }).then(() => stamp.getAnimations?.().forEach((a) => a.cancel()));
-      this.sound("stamp", { at: delay + d("stampIn") / 2 });
+      const wheel = stamp.querySelector(".glus-rc-wheel");
+      const point = stamp.querySelector(".glus-rc-point");
+      if (wheel && point && d("stampIn")) {
+        // The rim opens in opposition to the point, settling before the DC.
+        waapi(wheel, [{ transform: "rotate(-72deg)" }, { transform: "rotate(0deg)" }],
+          { duration: d("stampHold"), delay, easing: CSS_EASE_OUT, fill: "none" });
+        waapi(point, [{ transform: "rotate(35deg) scale(1.32)" }, { transform: "none" }],
+          { duration: d("stampIn"), delay, easing: CSS_EASE_OUT, fill: "none" });
+      }
       const n = stamp.querySelector(".glus-rc-n");
       const value = typeof v.plate?.n === "number" ? v.plate.n : null;
-      if (n && value != null && value >= 0) {
+      if (n && value != null && value >= 0 && d("count")) {
+        // Reserve the landed width so the word stays still as the total counts.
+        n.style.minWidth = n.offsetWidth + "px";
         n.textContent = "0";
         setTimeout(() => this.alive(version) && countUp(n, value, d("count")), delay);
       }
       tween(stamp.querySelector(".glus-rc-word"), { opacity: [0, 1], translateX: [-0.5 * u, 0], duration: d("wordIn"), delay: delay + d("wordDelay"), ease: EASE_OUT });
       tween(stamp.querySelector(".glus-rc-lead"), { opacity: [0, 1], duration: d("wordIn"), delay, ease: EASE_OUT });
-      tween(this.q(".glus-rc-echo"), { opacity: [0, 1], translateX: [-1.2 * u, 0], duration: d("echoIn"), delay: delay + d("echoDelay"), ease: EASE_OUT });
       tween(this.q(".glus-rc-res")?.querySelectorAll(".glus-rc-dc, .glus-rc-formula"), { opacity: [0, 1], translateX: [0.5 * u, 0], duration: d("dcIn"), delay: delay + d("dcDelay"), ease: EASE_OUT });
       // what decided it follows the DC it was measured against
       tween(this.slots.why?.querySelectorAll(".glus-rc-why-line"), { opacity: [0, 1], translateX: [-0.4 * u, 0], duration: d("dcIn"), delay: delay + d("dcDelay") + d("dcIn") / 2, ease: EASE_OUT });
@@ -411,9 +457,11 @@ export class RollCard {
     const u = this.unit();
     const n = slot.querySelector(".glus-rc-dn");
     const total = this.view.damage?.total;
-    if (n && typeof total === "number") {
-      n.textContent = "0";
-      setTimeout(() => !this.destroyed && countUp(n, total, d("damageCount")), delay);
+    if (n && typeof total === "number" && d("damageCount")) {
+      const prefix = this.view.damage.tone === "heal" ? "+" : "";
+      n.style.minWidth = n.offsetWidth + "px";
+      n.textContent = prefix + "0";
+      setTimeout(() => !this.destroyed && countUp(n, total, d("damageCount"), prefix), delay);
     }
     tween(slot.querySelector(".glus-rc-dplate"), { opacity: [0, 1], translateX: [-0.6 * u, 0], duration: d("damagePartIn"), delay, ease: EASE_OUT });
     [...slot.querySelectorAll(".glus-rc-dchip")].forEach((chip, i) =>
@@ -426,8 +474,6 @@ export class RollCard {
     const u = this.unit();
     rows.forEach((row, i) => {
       const at = delay + i * d("rowStagger");
-      // A row still waiting on its save has no answer to strike, so it makes no sound.
-      if (row.querySelector(".glus-rc-mini, .glus-rc-amt, .glus-rc-nosave")) this.sound("row", { at: at + d("rowStamp") / 2 });
       tween(row.querySelectorAll(".glus-rc-mini, .glus-rc-saved, .glus-rc-mult"), { opacity: [0, 1], translateX: [0.6 * u, 0], duration: d("rowStamp"), delay: at, ease: EASE_OUT });
       const amt = row.querySelector(".glus-rc-amt");
       if (amt) tween(amt, { opacity: [0, 1], scale: [1.3, 1], duration: d("rowStamp"), delay: at + d("rowAmountDelay"), ease: EASE_POP });
@@ -448,8 +494,6 @@ export class RollCard {
       const color = v.tone === "blind" ? "info" : v.fx;
       this.crack = crackRenderer.add(this.q(".glus-rc-fx"), { color, impact: this.impactAt(stamp), ...CRACK_SHAPE });
       if (quiet) return;
-      // A blind roll's crack is in its own tone so it cannot say which way it went; nor may its sound.
-      if (v.tone !== "blind") this.sound(v.fx === "red" ? "fumble" : "crit");
       // The light is the beat, not the card: it flares and goes, and the crack is what stays.
       tween(glow, { opacity: [{ from: 0, to: 1, duration: d("glowIn") }, { to: 0, duration: d("glowRest") }], ease: EASE_OUT });
       tween(stamp, { scale: [1.18, 1], filter: ["brightness(1.6)", "brightness(1)"], duration: d("critPop"), ease: EASE_POP });
@@ -513,6 +557,7 @@ export class RollCard {
   startLoops() {
     this.stopLoops();
     const d = timing(this.element);
+    if (!d("dieTumble")) return;
     const die = this.q(".glus-rc-die");
     const stamp = this.q(".glus-rc-stamp");
     try {
@@ -537,6 +582,7 @@ export class RollCard {
       if (view.pending && !this.view.pending) view = { ...view, pending: false };
       if (this.view.pending && !view.pending) return this.landNow(view);
       const was = this.view;
+      if (!same(was, view)) this.bringForward();
       const d = timing(this.element);
       const u = this.unit();
       this.view = view;
@@ -623,6 +669,7 @@ export class RollCard {
       await tween(this.slots.plate, { opacity: [1, 0], translateY: [0, -0.4 * u], duration: d("updateOut"), ease: EASE_EXIT });
       if (!this.alive(version)) return;
       const chips = reroll && !(view.chips ?? []).some((c) => c.id === "reroll") ? [...(view.chips ?? []), { id: "reroll", labelKey: "Reroll" }] : view.chips;
+      this.bringForward();
       this.render({ ...view, chips });
       tween(this.q(".glus-rc-hair"), { scaleX: [0, 1], duration: d("updateRuleIn"), ease: EASE_SNAP });
       tween(this.slots.plate, { opacity: [0, 1], translateY: [0.4 * u, 0], duration: d("updateIn"), ease: EASE_OUT });

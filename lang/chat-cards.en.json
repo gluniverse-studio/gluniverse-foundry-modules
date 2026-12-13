@@ -170,6 +170,7 @@
   "GLCC.dc.ac": "Armor Class",
   "GLCC.dc.dc": "Difficulty Class",
 
+  "GLCC.tally.inspect": "Show or hide {n} targets",
   "GLCC.tally.targets": "{n} targets",
   "GLCC.tally.selected": "Selected tokens",
   "GLCC.done.applied": "Applied to {n}",

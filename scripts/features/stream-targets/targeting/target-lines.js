@@ -179,6 +179,11 @@ export class TargetLineController {
     if (!canvas?.ready || !this.layer || this.layer.destroyed) return;
     const settings = getTargetingSettings();
     const desired = this.#desiredLines(settings);
+    // Group only the already visible lines. A hidden opponent must not
+    // change the size of a visible target's mark.
+    const arrivals = new Map();
+    for (const { targetId } of desired.values()) arrivals.set(targetId, (arrivals.get(targetId) ?? 0) + 1);
+    for (const item of desired.values()) item.style.shared = arrivals.get(item.targetId) > 1;
     const waitingSourceId = this.handoff?.sourceId ?? null;
     if (waitingSourceId) this.#keepSharedLines(desired, waitingSourceId);
     for (const [key, line] of this.lines) {
@@ -329,7 +334,7 @@ export class TargetLineController {
       desired.set(`${sourceId}>${targetId}`, {
         sourceId,
         targetId,
-        style: { color: relationColor(source, target, settings), intensity: Number(settings.intensity) || 1 }
+        style: relationStyle(source, target, settings)
       });
     }
   }
@@ -456,14 +461,18 @@ function canShowLines(settings) {
  * Line color by relationship. Secret dispositions count as neutral so the color never gives away a
  * token's hidden allegiance.
  */
-function relationColor(source, target, settings) {
+function relationStyle(source, target, settings) {
   const side = sideOf(source);
   const targetSide = sideOf(target);
-  let color = settings.colorOther;
-  if (side === 1 && targetSide === -1) color = settings.colorFriendlyToHostile;
-  else if (side === -1 && targetSide === 1) color = settings.colorHostileToFriendly;
-  else if (side !== 0 && side === targetSide) color = settings.colorSameSide;
-  return hexToNumber(color);
+  let relation = "other";
+  if (side === 1 && targetSide === -1) relation = "outgoing";
+  else if (side === -1 && targetSide === 1) relation = "incoming";
+  else if (side !== 0 && side === targetSide) relation = "same";
+  const key = {
+    outgoing: "colorFriendlyToHostile", incoming: "colorHostileToFriendly",
+    same: "colorSameSide", other: "colorOther"
+  }[relation];
+  return { relation, color: hexToNumber(settings[key]), intensity: Number(settings.intensity) || 1 };
 }
 
 function sideOf(token) {

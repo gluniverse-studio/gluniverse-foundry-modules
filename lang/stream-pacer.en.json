@@ -189,6 +189,7 @@
       "NoteOffStream": "off-stream",
       "NotePlaceholder": "Tell players off-stream…",
       "NoteAll": "Everyone",
+      "NoteChoose": "Choose who should receive this note.",
       "NoteLive": "Live on player screens",
       "NoteSendHint": "Enter to send"
     },

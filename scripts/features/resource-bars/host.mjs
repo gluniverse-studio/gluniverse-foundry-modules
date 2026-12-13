@@ -30,7 +30,7 @@
 import { SUITE_ID } from "../../core/const.mjs";
 import { DEFAULT_LIQUID, fragmentShader, READOUT_INSET, READOUT_RUN, TICKER_BAND, VERTEX_SHADER } from "./shader.mjs";
 import { rampUniform, hexToFloat3, TEMP_COLOR, SHIELD_COLOR, RAIL_COLOR, BREAK_AMBER, BREAK_HOT, DYING_COLOR, DYING_HOT, DEAD_STEEL, READOUT_INK, SEAL_TONES } from "./ramp.mjs";
-import { BarAnim, POPUP_LIFT, POPUP_RISE, RevealAnim, SHED_ORDER, TICKER_FULL } from "./anim.mjs";
+import { BarAnim, deltaScale, numberSlots, RevealAnim, SHED_ORDER, TICKER_FULL } from "./anim.mjs";
 import { DIVIDER, FLAGS, LAYOUT, ROLE, SEGMENTS } from "./constants.mjs";
 import { readDead, readDying, readToken, sameReading } from "./data.mjs";
 import { acquireStrip, deadParts, onStripsChanged, releaseStrip, resetStrips, stripKey, tickerParts } from "./ticker.mjs";
@@ -122,7 +122,7 @@ function makeBarMesh(role, opts) {
     uTime: 0, uTexel: 0, uAspect: 6,
     uFrac: 1, uGhost: 1, uBloom: 0, uFlash: 0, uLow: 0,
     uTemp: 0, uCracked: 0, uSeg: opts.segments, uSegW: opts.segW ?? 0,
-    uRole: role, uFade: 1,
+    uRole: role, uFade: 1, uReadout: 0,
     uBreak: 0, uBreakT: 0, uBreakX: 1, uBreakFlow: 1, uSeed: opts.seed,
     /* Trauma's ceiling: 1 and 0 on every bar that has none. */
     uCeil: 1, uWound: 0,
@@ -968,12 +968,9 @@ class BarHost {
     this.layoutLabel(entry);   // names
     entry.heroH = heroH;
     entry.heroW = w;
-    /* The stack's world-space extent, for culling. Grown upward by a hero
-       height because the floating deltas rise out of the top of the bar — and,
-       with a name row, out of the top of the row, which is still no higher than
-       this: the row sits between the token and the bars and the deltas start
-       above it, so both reach the same height they did without one. */
-    entry.box = { x0: entry.baseX, y0: fr.y + fr.h - heroH * 1.5 + off.y * grid,
+    // The count and impact stay inside the hero row. Include the name
+    // reservation in the culling box even while the label is hidden.
+    entry.box = { x0: entry.baseX, y0: top,
                   x1: entry.baseX + w, y1: y };
   }
 
@@ -1223,11 +1220,8 @@ class BarHost {
       u.uDead = dy ? dy.dead : 0;
       if (dy) this.writeWords(entry, u, dy, base);
 
-      /* Nothing about the geometry is animated — not the mesh transform, not
-         the fill's height. Every part of a change is light moving across a
-         rigid instrument: the sweep crosses it, the ring expands, the trail
-         drains. A bar that shakes, scales or wobbles is a bar you stop reading
-         as a measurement. */
+      // The shader opens vertically inside the same reserved quad.
+      // Both endpoints and the anchor for the count stay still.
       u.uTexel = this.texelFor(mesh);
     }
 
@@ -1329,10 +1323,10 @@ class BarHost {
          bar; the shader masks the others. It puts strip position `centre` at
          fx0 + centre × period − uTickerX, so the offset that lands it on 0 is
          fx0 + centre × period, where fx0 is the fill's left end exactly as the
-         shader places it: half the aspect in, less the stroke (floored at a
-         device pixel and a bit), the air and the lip. uTexel is last frame's. */
+         shader places it: half the aspect in, less the stroke and the lip.
+         uTexel is last frame's. */
       const px = (u.uTexel || 0) * span;
-      const fx0 = -span * 0.5 + Math.max(0.030, px * 1.05) + 0.050;
+      const fx0 = -span * 0.5 + Math.min(0.052, Math.max(0.022, px * 0.93)) + 0.017;
       u.uTickerX = (((fx0 + t.centre * period) % period) + period) % period;
       u.uTickerIn = TICKER_FULL;
     } else {
@@ -1367,10 +1361,10 @@ class BarHost {
   }
 
   /**
-   * The readout and, when armed, the floating delta.
+   * The readout and, when armed, the inline delta.
    *
    * Geometry is rebuilt only when the *text* changes. The punch and the
-   * delta's rise are transform and uniform changes on a stable mesh — building
+   * delta's fade are transform and uniform changes on a stable mesh — building
    * a fresh PIXI.Geometry every frame of a 300ms animation is eighteen buffer
    * allocations and uploads per token per hit, which is precisely the
    * per-change GPU cost the glyph atlas exists to avoid. Getting this wrong
@@ -1379,6 +1373,8 @@ class BarHost {
   writeNumbers(entry, r) {
     const show = r.hero && this.allows("numbers") && canViewNumbers(entry.token, this.opts.numbers);
     if (!show) {
+      // A hover ending or a shed must leave no trace of the digit count.
+      if (entry.meshes.hero) entry.meshes.hero.shader.uniforms.uReadout = 0;
       if (entry.textMesh) entry.textMesh.visible = false;
       if (entry.popupMesh) entry.popupMesh.visible = false;
       return;
@@ -1394,8 +1390,9 @@ class BarHost {
     const numScale = this.opts.numberScale > 0 ? this.opts.numberScale : 1;
     /* Measured in bar heights from the quad's right edge, and shared with the
        shader, because what it has to clear is the corner the shader cuts. */
-    const right = w - READOUT_INSET * h;
-    const mid = h * 0.5;
+    const slots = numberSlots(w, h, READOUT_INSET);
+    const right = slots.right;
+    const mid = h * READOUT_RUN.mid;
     const anchorX = hm.position.x + right;
     const anchorY = hm.position.y + mid;
 
@@ -1417,13 +1414,15 @@ class BarHost {
     const sealed = entry.trauma?.seal;
     const shownMax = sealed && !this.sealFor(entry) ? sealed.ceiling : whole;
     const label = value + "/" + shownMax;
+    hm.shader.uniforms.uReadout = READOUT_RUN.bedEnd
+      + String(shownMax).length * READOUT_RUN.bedPerDigit * Math.min(1, numScale);
 
     /* Cached against everything that shapes the run, not only its text. Size
        comes from the bar's height and the viewer's setting, and neither of
        those changes the label — so a key of the label alone leaves a resized
        token, or a just-moved size slider, drawing the old geometry until the
        creature next takes damage. It looks like the setting does nothing. */
-    const stamp = label + "@" + (h * numScale).toFixed(2) + ":" + w.toFixed(1);
+    const stamp = label + "@" + h + ":" + numScale + ":" + w;
     if (stamp !== entry.lastNumber || !entry.textMesh) {
       entry.lastNumber = stamp;
       // Both values share a baseline; fit the whole run inside the fill.
@@ -1432,15 +1431,14 @@ class BarHost {
         { text: String(value), size: h * R.value * numScale },
         { text: "/", size: h * R.slash * numScale, dim: R.slashDim, bottom: true },
         { text: String(shownMax), size: h * R.max * numScale, dim: R.maxDim, bottom: true },
-      ], { right, mid, center: false, maxWidth: Math.max(1, w - READOUT_INSET * h * 2), maxHeight: h * R.maxHeight });
+      ], { right, mid, center: false, maxWidth: slots.width, maxHeight: h * R.maxHeight });
       entry.textMesh = this.swapTextMesh(entry, entry.textMesh, geo, entry._ink, 1);
       // The atlas run is centred on the same anchor as its mesh.
       entry.textMesh?.pivot.set(right, mid);
     }
     /* The readout fades in and out with its bar, never ahead of it — and out
        under the ticker or the flatline as either takes the bar over, because
-       there the words are the reading. The floating deltas below keep the bar's
-       own fade: a killing blow's delta is still the last thing worth reading. */
+       there the words become the only reading, including on a killing blow. */
     const textAlpha = entry.vis.fade;
     /* Gone within the first quarter of the takeover: the ticker's words slide in
        from the right edge in their first few frames, and a readout still fading
@@ -1462,40 +1460,30 @@ class BarHost {
       for (let i = 0; i < 3; i++) entry._ink[i] = REST_INK[i] + (to[i] - REST_INK[i]) * heat;
     }
 
-    /* Floating deltas. "The bar got shorter" is a magnitude you estimate;
-       "-42" is one you read. */
+    // Only the latest change can occupy the left slot.
     const pop = this.allows("popups") ? a?.popups?.[a.popups.length - 1] : null;
-    if (!pop) {
+    if (!pop || readAlpha <= 0) {
       if (entry.popupMesh) entry.popupMesh.visible = false;
       entry.popupText = null;
       return;
     }
 
-    const popStamp = pop.text + "@" + (h * numScale).toFixed(2);
+    const popStamp = pop.text + "@" + h + ":" + numScale + ":" + w;
     if (popStamp !== entry.popupText || !entry.popupMesh) {
       entry.popupText = popStamp;
-      const geo = runGeometry([{ text: pop.text, size: h * 0.44 * numScale }], { right, mid });
+      const geo = runGeometry([{ text: pop.text, size: h * READOUT_RUN.delta * numScale }], {
+        right: slots.deltaRight, mid, maxWidth: slots.deltaWidth, maxHeight: h * READOUT_RUN.maxHeight
+      });
       entry.popupMesh = this.swapTextMesh(entry, entry.popupMesh, geo,
         pop.heal ? HEAL_INK : HIT_INK, 1);
-      entry.popupMesh?.pivot.set(right, mid);
+      entry.popupMesh?.pivot.set(slots.deltaRight, mid);
     }
     if (entry.popupMesh) {
-      const e = 1 - Math.pow(1 - pop.t, 2.2);
       const alpha = pop.t < 0.15 ? pop.t / 0.15 : 1 - Math.pow((pop.t - 0.15) / 0.85, 2);
-      /* Punched in, not faded in. The delta is the one element on screen that
-         exists purely to be read once and discarded, so it arrives at 1.35×,
-         settles, and then drifts. A number that fades up from nothing is a
-         number the eye finds after it has already started leaving. */
-      const inT = Math.min(1, pop.t / 0.14);
-      const popScale = (0.55 + 0.45 * inT) * (1 + 0.35 * Math.sin(inT * Math.PI)) * (1 - 0.14 * e);
       entry.popupMesh.visible = true;
-      entry.popupMesh.shader.uniforms.uOpacity = Math.max(0, alpha) * textAlpha;
-      entry.popupMesh.scale.set(popScale);
-      /* It rises and drifts back along the bar, so consecutive deltas fan out
-         instead of stacking on one another. Names: it starts above the name row,
-         not on it — a delta born on top of the name is read as part of it. */
-      entry.popupMesh.position.set(anchorX - w * (0.02 + 0.06 * e),
-                                   anchorY - h * (POPUP_LIFT + POPUP_RISE * e) - (entry.nameRowH || 0));
+      entry.popupMesh.shader.uniforms.uOpacity = Math.max(0, alpha) * readAlpha;
+      entry.popupMesh.scale.set(deltaScale(pop.t));
+      entry.popupMesh.position.set(hm.position.x + slots.deltaRight, anchorY);
     }
   }
 

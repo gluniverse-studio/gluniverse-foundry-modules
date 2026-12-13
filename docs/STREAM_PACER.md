@@ -21,17 +21,16 @@ is about and the buttons that answer it. Highest priority first:
 | Mine | a player | Your own hand or hold, and your place in line. |
 | Campfire | everyone | A slow scene. Take your time. |
 
-Priority is drawn as scale, not only as order. The first lane that is not calm
-**leads**: it breaks out past the others, stands 64px tall and carries a wash of
-its tone. It does not run its text, it states it: a still headline (the title,
-and under it the count or the first phrase), with a countdown's clock moved into
-it as a 40px numeral and the whole plate filled with the tone and draining left
-to right. Every lane under it is a slim 38px row of the queue that keeps its
-running text. `band.js` sets `is-lead`; a leaving lead keeps it, so it exits at
-its own size. A calm lane (the campfire) never leads, except a call everyone
-answered, which keeps the stage with its Move on. When the clock, faces and
-actions leave a queue row's text too little room to read, the text hides and
-the tag and clock say it alone.
+The first active lane **leads** with a still headline beside the dial.
+On a countdown, the rim and digits update together from server time. The
+segmented bottom edge drains continuously without crossing the controls.
+The queue keeps a smaller dial. Active text pauses on hover and keyboard
+focus and stays still at reduced and zero motion. Quiet calls show one
+phrase. A calm room with no actions contracts to a short strip.
+
+The lead keeps its size as it leaves. A calm lane stays small unless
+everyone answered and the GM can move on. At narrow widths responses
+move underneath the headline and the HUD clears the stack.
 
 The lead arrives as one hard wipe with its light on the edge and its headline
 rising out of it; a queue row only drops into its slot, and every lane opens and
@@ -41,12 +40,20 @@ celebration of it): a tally that moves knocks its number, everyone answering
 locks the faces in one after another, a countdown's clock knocks once a second
 in its last ten, and time up lands as a hit. Every length is in `MOTION`.
 
-**The HUD** is a small draggable panel. The GM's has the calls, the room (campfire
-and Dire Peril), the table with spotlight marks, and a footer to check in, lower
-every hand and reset the marks. A player's sits over the map all session, so it
-is two rows: Raise hand and Need time, then the traffic light with the current
-answer beside it. Sound and desktop alerts are icons in the header, and the
-header collapses the panel to one 32px line.
+The dial and its outer marks turn in opposite directions on a new lead.
+One reflection travels along its top edge. Updating an existing tally leaves
+the dial in place.
+
+**The HUD** starts as a draggable command strip. GMs open Calls for
+countdown presets and prompts, Table for the hand queue and spotlight marks,
+Room for moods and check-ins, or the message icon for backstage notes. Only
+one group opens at a time. Escape closes it and returns focus to its button.
+Choosing a player’s message icon in Table opens a note addressed to that
+player. Changes to the roster, switching groups and collapsing the HUD keep
+the current draft.
+
+Players have one-touch controls for hand and time, a desktop alert toggle
+when supported and a row of named private safety responses when enabled.
 
 **The Dire Peril splash** is the old feature's full-screen stage, with the old
 beats and timing, set in the skin's `--sp-font` and shot like a film: a
@@ -73,9 +80,6 @@ or more marks behind everyone else is tagged Quiet.
 The old feature drew its prompts and hoped. A player with the tab in the
 background never saw a wrap-up. Now:
 
-- Every call, check-in, nudge and Dire Peril plays a sound the first time a
-  client sees it (and never again on that client: heard ids are kept in
-  `sessionStorage`).
 - When the window is not focused, the tab title flashes and, if the player turned
   desktop alerts on, a silent system notification shows the call.
 - Every client reports its presence to the GMs (here, idle, away). The GM's call
@@ -93,7 +97,7 @@ background never saw a wrap-up. Now:
 | Socket, with `recipients` | Presence, nudges, safety lights, check-ins, backstage notes |
 
 Documents converge: a reload or a late join draws the real state rather than
-whatever was broadcast while it was away, and a late joiner is not played sounds
+whatever was broadcast while it was away, and a late joiner receives no alert
 for anything older than 20 s. The old reset was a broadcast that missed anyone
 not connected at that moment. Now the active GM alone resets the hands, holds,
 call and mood when a scene is activated (`sp.resetOnSceneChange`), by writing
@@ -133,31 +137,10 @@ tool (`sp.safetyExemptUsers`). A safety-exempt client never constructs the
 recipient list. Exempting a real person from safety removes their way to signal
 distress; both hints say so and the check holds them to it.
 
-## Sounds
+## Silent alerts
 
-Thirteen cues from the Boombox library, picked with earshot (`rank` against a
-written description of each cue, then `realness`), trimmed, loudness-matched to
-about -16 LUFS (the countdown tick at -21, the peril hit at -15) and encoded as
-mono 48 kHz Vorbis. 184 KB in all, in `assets/stream-pacer/`.
-
-| Cue | Source |
-| --- | --- |
-| hand | Petite Keys, Notification 01 |
-| wrap | Palm Gong Soft 01 |
-| countdown | Small Gong Hit 02 |
-| tick | Tiny Woodblock 03 |
-| timeup | Palm Gong Strike 07 |
-| ready | Piano Notes, Anticipation 02 |
-| allready | Playful Keys, Bloom 01 |
-| campfire | Match Strike 02 |
-| peril | Consequence Hit Heavy |
-| nudge | Hollow Door, Knock x3 |
-| checkin | Gentle Tone |
-| yellow | Kalimba Alert, Muted |
-| red | Tinny Alert |
-
-Each client has a sound toggle and a volume. Cues play on Foundry's interface
-channel.
+Pacer ships without audio files or playback. The legacy `sp.sound` and
+`sp.volume` client keys remain registered and hidden for compatibility.
 
 ## What changed from the old feature
 
@@ -167,7 +150,7 @@ pacer's own socket handler. The Dire Peril splash and its WebGL field were
 brought back after the remake, in the skin's type. Kept and rebuilt: countdowns, wrap-up, ready
 check, hand raise, Need time, campfire, Dire Peril with its GM-editable text, the
 safety lights and check-in, and all three exemption lists. Added: named calls,
-reach tracking and nudges, sounds, title flash and desktop alerts, spotlight
+reach tracking and nudges, title flash and desktop alerts, spotlight
 marks, keybindings (Alt+H raise hand, Alt+W wrap up, Alt+R ready check, and an
 unbound End call), and quick-search entries.
 
@@ -189,5 +172,5 @@ Then open `/.preview/pacer.html?scene=gm` (also `countdown`, `ready`, `player`,
 `moments` plays a 24 s GM session that runs every band moment once. `peril`
 replays the splash on a loop; `&at=<ms>` freezes it at that moment instead. The motion
 workshop's browser checks (`tools/templates/motion-preview.html`) cover the band's
-lane order and the splash. Nothing here proves the socket round trip, presence
+lane order, countdown rim on skipped ticks and extensions, and the splash. Nothing here proves the socket round trip, presence
 or the desktop notification; those need a session with a second login.

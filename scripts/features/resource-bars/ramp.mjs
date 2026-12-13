@@ -109,7 +109,7 @@ export const SEAL_TONES = Object.freeze({ steel: IS.steel, amber: IS.amber, embe
 /**
  * The readout's inks. At rest it is paper text on an ink outline; an impact
  * drags it toward the signal for what happened (red for a hit, green for a
- * heal), and a floating delta is drawn in that signal outright. The signals are
+ * heal), and an inline delta is drawn in that signal outright. The signals are
  * tinted toward paper because a numeral is a few pixels of stroke over a moving
  * map, and the raw red and green are plate colours, not text colours at that
  * size.

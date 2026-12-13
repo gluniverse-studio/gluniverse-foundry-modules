@@ -17,6 +17,22 @@
 
 import { HEAD_LENGTH_SQUARES, createPath, lineGeometry, pointAt } from "../stream-targets/targeting/target-geometry.js";
 
+/** Only one breakdown at a time. A direct inspection wins, followed by
+ * the target hovered, the source hovered, then an unambiguous active roll.
+ * Ties among several lines favour the actor taking their turn. */
+export function detailFor(views, { hovered, acting, combat, automatic = true }) {
+  let choice = null, high = 0, available = 0, single = null;
+  for (const [key, view] of views) {
+    const current = view.sourceId === acting;
+    const rank = hovered.has(`badge:${key}`) ? 6
+      : hovered.has(view.targetId) ? 4 : hovered.has(view.sourceId) ? 2 : 0;
+    const score = rank && current ? rank + 1 : rank;
+    if (score > high) { high = score; choice = key; }
+    if (!combat || current) { available++; single = key; }
+  }
+  return choice ?? (automatic && available === 1 ? single : null);
+}
+
 /** Shares of the line's length a tag tries, in order: just short of the head first. */
 export const TAG_SHARES = Object.freeze([0.72, 0.6, 0.5, 0.82, 0.4, 0.3]);
 /** The tag never sits closer to the head than the head plus this much clear line, in grid squares. */
@@ -100,12 +116,13 @@ const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
  * Choose each tag's spot. `items` are in priority order (the acting creature's
  * lines first); each carries `at(share) → {x, y}` (screen px of the tag's
  * centre at that share) and its tag size. The first share whose box is clear
- * of every tag already placed wins; if none is, the first share stands.
+ * of other tags and visible tokens wins. Score the actual clamped rectangles
+ * at screen edges, keeping the least occupied share if none is free.
  *
  * @param {Array<{at:(share:number)=>{x:number,y:number}, w:number, h:number}>} items
  * @returns {Array<{x:number, y:number, share:number}>}  tag centres, same order
  */
-export function placeTags(items, shares = TAG_SHARES) {
+export function placeTags(items, shares = TAG_SHARES, viewport = null, obstacles = []) {
   const placed = [];
   const out = [];
   for (const item of items) {
@@ -113,12 +130,15 @@ export function placeTags(items, shares = TAG_SHARES) {
     for (const share of shares) {
       const c = item.at(share);
       if (!c) continue;
-      const box = { x: c.x - item.w / 2, y: c.y - item.h / 2, w: item.w, h: item.h };
-      if (!pick) pick = { ...c, share, box };
-      if (!placed.some((b) => overlaps(b, box))) {
-        pick = { ...c, share, box };
-        break;
-      }
+      const xy = viewport ? placeBadge({ tag: c, tagSize: item, viewport }).tag
+        : { x: c.x - item.w / 2, y: c.y - item.h / 2 };
+      const box = { ...xy, w: item.w, h: item.h };
+      // Prefer an unobstructed stretch, then minimise actual occlusion.
+      let cost = 0;
+      for (const other of placed) if (overlaps(other, box)) cost += 100;
+      for (const other of obstacles) if (overlaps(other, box, 0)) cost++;
+      if (!pick || cost < pick.cost) pick = { ...c, share, box, cost };
+      if (cost === 0) break;
     }
     if (!pick) {
       out.push(null);
@@ -148,7 +168,7 @@ export function placeTags(items, shares = TAG_SHARES) {
  * @returns {Array<{tag:{x,y}, plate:{x,y}|null, side:string|null, share:number}|null>}  same order as `items`
  */
 export function placeLines(items, viewport, { obstacles = [], shares = TAG_SHARES } = {}) {
-  const spots = placeTags(items, shares);
+  const spots = placeTags(items, shares, viewport, obstacles);
   const tags = spots.map((spot, i) => {
     if (!spot) return null;
     const r = placeBadge({ tag: spot, normal: { x: 0, y: 1 }, tagSize: { w: items[i].w, h: items[i].h }, viewport });

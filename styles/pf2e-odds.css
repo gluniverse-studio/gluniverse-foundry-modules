@@ -9,9 +9,9 @@
 
    Every token is `--glod-*` and lives on the feature's own roots, never :root.
    Motion and timing come from the suite (`--gl-d-*`, `--gl-ease*`); keyframes
-   are prefixed `glod-`; blur is written against `--gl-glass-k`.
+   are prefixed `glod-`.
 
-   The die is a skyline: one bar per face, its height the degree it lands on
+   The twenty outcomes read from left to right, one mark per face, its height the degree it lands on
    (--glod-h-*), so the strip reads on height alone.
    ═══════════════════════════════════════════════════════════════════════════ */
 
@@ -30,12 +30,12 @@
   /* the four degrees */
   --glod-c: var(--gl-is-amber);
   --glod-s: var(--glod-paper);
-  --glod-f: #5b5e6c;
+  --glod-f: var(--gl-is-steel);
   --glod-cf: var(--gl-is-red);
   /* nothing known yet: a faint hatch, not a hue */
   --glod-x: color-mix(in oklab, var(--glod-paper) 38%, transparent);
 
-  /* the skyline: each degree's bar height */
+  /* the strip: each degree's bar height */
   --glod-h-c: 16px;
   --glod-h-s: 11px;
   --glod-h-f: 6px;
@@ -47,6 +47,8 @@
   --glod-bad: var(--glod-cf);
 
   --glod-font: var(--gl-is-font);
+  --glod-num: var(--gl-is-num);
+  --glod-on: var(--gl-is-on-slab);
   --glod-cut: var(--gl-is-cut);
   /* `--glod-line` is NOT declared here: the badge layer sets it on each
      `.glod-line` from the line's own colour, and a declaration on `.glod-tag`
@@ -72,297 +74,139 @@
   top: 0;
 }
 
-.glod-line > .glod-tag,
-.glod-line > .glod-badge {
-  position: absolute;
-  left: 0;
-  top: 0;
-  pointer-events: auto;
-  will-change: translate;
-}
-
-.glod-line > .glod-tag { animation: glod-tag-in var(--gl-d-brisk) var(--gl-ease) both; }
-
-.glod-line > .glod-badge { display: none; }
-.glod-line.is-full > .glod-badge {
-  display: grid;
-  animation: glod-plate-in var(--gl-d-swift) var(--gl-ease) both;
-}
-
-.glod-line.is-leaving { animation: glod-fade var(--gl-d-brisk) var(--gl-exit) both; }
-.glod-line.is-leaving > * { pointer-events: none; }
-
-@keyframes glod-tag-in {
-  from { opacity: 0; transform: scale(0.86); }
-  to { opacity: 1; transform: none; }
-}
-
-@keyframes glod-plate-in {
-  from { opacity: 0; transform: translateY(var(--glod-from-y, 4px)); }
-  to { opacity: 1; transform: none; }
-}
-
-@keyframes glod-fade {
-  to { opacity: 0; }
-}
-
-.glod-line[data-side="above"] { --glod-from-y: -4px; }
-.glod-line[data-side="left"],
-.glod-line[data-side="right"] { --glod-from-y: 0px; }
-
-/* ---- the tag: the chance, on the line itself ---------------- */
-
-.glod-tag {
-  position: relative;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-  box-sizing: border-box;
-  height: 21px;
-  padding: 0 8px 0 9px;
-  font-family: var(--glod-font);
-  line-height: 21px;
-  white-space: nowrap;
-  color: var(--glod-paper);
-  background: color-mix(in oklab, var(--glod-ink-1) 92%, transparent);
-  box-shadow: inset 2px 0 0 var(--glod-line, var(--glod-paper)), 0 0 0 1px rgb(var(--gl-tint-dark) / 0.55), 0 2px 8px rgb(var(--gl-tint-dark) / 0.45);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-sm)), calc(100% - var(--gl-is-cut-sm)) 100%, 0 100%);
-}
-
-.glod-tag-n {
-  font-size: var(--gl-is-t-lead);
-  font-weight: 760;
-  font-stretch: 112%;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-}
-
-.glod-tag-w {
-  font-size: var(--gl-is-t-meta);
-  font-weight: 600;
-  color: var(--glod-dim);
-}
-
-.glod-tag[data-state="unknown"] .glod-tag-n,
-.glod-tag[data-state="oor"] .glod-tag-n { color: var(--glod-faint); }
-.glod-tag[data-state="unknown"] {
-  box-shadow:
-    inset 2px 0 0 color-mix(in oklab, var(--glod-line, var(--glod-paper)) 45%, transparent),
-    0 0 0 1px rgb(var(--gl-tint-dark) / 0.55), 0 2px 8px rgb(var(--gl-tint-dark) / 0.45);
-}
-
-/* A roll landed on this line: the tag says what came up, in the degree's colour. */
-.glod-tag::after {
-  content: attr(data-word);
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 0 6px;
-  opacity: 0;
-  font-size: var(--gl-is-t-body);
-  font-weight: 760;
-  font-stretch: 112%;
-  color: var(--glod-ink-0);
-  background: var(--glod-tone, var(--glod-paper));
-  pointer-events: none;
-}
-.glod-tag[data-d="c"] { --glod-tone: var(--glod-c); }
-.glod-tag[data-d="s"] { --glod-tone: var(--glod-s); }
-.glod-tag[data-d="f"] { --glod-tone: var(--glod-f); }
-.glod-tag[data-d="cf"] { --glod-tone: var(--glod-cf); }
-.glod-tag[data-d="f"]::after { color: var(--glod-paper); }
-.glod-tag.is-stamped::after { animation: glod-stamp-tag var(--gl-d-cinematic) var(--gl-ease) both; }
-
-@keyframes glod-stamp-tag {
-  0% { opacity: 0; }
-  12% { opacity: 1; }
-  80% { opacity: 1; }
-  100% { opacity: 0; }
-}
-
-/* ---- the plate ---------------------------------------------- */
-
 .glod-badge {
-  position: relative;
-  box-sizing: border-box;
-  width: 228px;
-  padding: 9px 12px 11px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 7px;
-  color: var(--glod-paper);
-  font-family: var(--glod-font);
+  position: relative; box-sizing: border-box; width: 182px; min-width: 0;
+  padding: 0; border: 0; margin: 0;
+  color: var(--glod-paper); font: 650 var(--gl-is-t-body)/1.15 var(--glod-font);
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.glod-line > .glod-badge { position: static; width: auto; }
+.glod-badge > .glod-tag { position: relative; }
+.glod-line .glod-more:not([style]) { visibility: hidden; }
+.glod-badge[data-stamps="check"] { width: 206px; }
+.glod-line .glod-badge[data-stamps="check"] { width: auto; }
+.glod-line.is-full [data-stamps="check"] > .glod-tag { width: 206px; }
+.glod-line .glod-tag, .glod-line .glod-more {
+  position: absolute; left: 0; top: 0; pointer-events: auto;
+  width: 182px; max-width: calc(100vw - 16px);
+}
+.glod-line .glod-more { width: 212px; }
+.glod-line.is-compact .glod-tag { width: max-content; }
+.glod-line.is-leaving { animation: glod-fade var(--gl-d-brisk) var(--gl-exit) both; }
+.glod-line.is-leaving :is(.glod-tag,.glod-more) { pointer-events: none; }
+@keyframes glod-fade { to { opacity: 0; } }
+
+/* The aiming mark, one large chance, the critical share and the d20
+   threshold. A small group loses the extras first. The disclosure opens
+   under its own native summary, so keyboard focus stays on the chance. */
+.glod-badge > .glod-tag {
+  --glod-edge: var(--glod-line, var(--glod-dim));
+  box-sizing: border-box; margin: 0; min-height: 26px; padding: 6px 18px 6px 10px;
+  display: grid; align-items: center; grid-template-columns: minmax(0,1fr);
+  text-align: left; gap: 3px; list-style: none; cursor: pointer;
   background:
-    linear-gradient(180deg, rgb(var(--gl-tint-light) / 0.045), transparent 48%),
-    color-mix(in oklab, var(--glod-ink-1) 95%, transparent);
-  border-top: 1px solid var(--glod-rule-strong);
-  box-shadow: 0 0 0 1px rgb(var(--gl-tint-dark) / 0.5), 0 10px 26px rgb(var(--gl-tint-dark) / 0.5);
-  backdrop-filter: blur(calc(12px * var(--gl-glass-k)));
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--glod-cut)), calc(100% - var(--glod-cut)) 100%, 0 100%);
-  isolation: isolate;
-}
-
-/* The collapse beat draws this rule across in amber once. */
-.glod-badge::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: -1px;
-  height: 2px;
-  background: var(--glod-c);
-  transform: scaleX(0);
-  transform-origin: 0 50%;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.glod-line.is-flat .glod-badge {
-  backdrop-filter: none;
-  background: var(--glod-ink-1);
-}
-
-.glod-head {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-  font-size: var(--gl-is-t-body);
-  line-height: 1.1;
-  white-space: nowrap;
-}
-
-/* The action keeps its name; the target's name gives way first. */
-.glod-title {
-  flex: 0 1 auto;
-  min-width: 4em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 680;
+    linear-gradient(115deg, color-mix(in oklab, var(--glod-edge) 20%, var(--glod-ink-0)) 17px, transparent 17px 20px, var(--glod-rule) 20px 21px, transparent 21px),
+    linear-gradient(115deg, var(--glod-ink-1), var(--glod-ink-0));
   color: var(--glod-paper);
+  box-shadow: inset 0 1px var(--glod-rule-strong), inset 0 -1px var(--glod-rule);
+  clip-path: polygon(7px 0,100% 0,100% calc(100% - 9px),calc(100% - 5px) 100%,0 100%,0 14px);
 }
-
-.glod-ord {
-  flex: none;
-  font-size: var(--gl-is-t-meta);
-  font-weight: 600;
-  color: var(--glod-faint);
+.glod-badge > .glod-tag::-webkit-details-marker { display: none; }
+.glod-badge > .glod-tag:focus-visible { outline: var(--gl-is-focus-ring); outline-offset: -2px; }
+.glod-badge > .glod-tag::before {
+  content: ""; position: absolute; pointer-events: none; inset: 0;
+  background:
+    linear-gradient(115deg,currentColor 25%,transparent 25% 27%,currentColor 27% 29%,transparent 29% 31%,currentColor 31% 32%,transparent 32%) left top/100% 2px,
+    linear-gradient(115deg,transparent 83%,currentColor 83% 85%,transparent 85% 87%,currentColor 87%) right bottom/100% 2px;
+  background-repeat: no-repeat; color: var(--glod-edge);
 }
-
-.glod-target {
-  flex: 0 100 auto;
-  min-width: 2.5em;
-  margin-left: auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 600;
-  color: var(--glod-dim);
+.glod-badge > summary.glod-tag::after {
+  content: ""; position: absolute; right: 7px; top: 50%; width: 5px; height: 5px;
+  border-right: 1.5px solid var(--glod-dim); border-bottom: 1.5px solid var(--glod-dim);
+  transform: translateY(-75%) rotate(45deg); transition: transform var(--gl-d-tap) var(--gl-ease);
 }
-
-.glod-target i {
-  font-style: normal;
-  font-weight: 500;
-  color: var(--glod-faint);
+.glod-badge[open] > summary.glod-tag::after { transform: translateY(-25%) rotate(225deg); }
+.glod-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
+.glod-aim {
+  width: 17px; height: 17px; flex: none; color: var(--glod-edge);
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round;
 }
-
-.glod-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: end;
-  column-gap: 8px;
+.glod-pct { white-space: nowrap; font: 790 28px/1 var(--glod-num); letter-spacing: -.04em; }
+.glod-pct small { font: 700 var(--gl-is-t-lead)/1 var(--glod-num); letter-spacing: 0; }
+.glod-pct .glod-pct-to { margin-inline: 1px; }
+.glod-word { overflow-wrap: break-word; color: var(--glod-dim); font: 640 var(--gl-is-t-body)/1.05 var(--glod-font); }
+.glod-detail { margin-left: auto; display: grid; justify-items: end; gap: 2px; }
+.glod-critical, .glod-needed, .glod-crit-label {
+  display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
+  font: 730 var(--gl-is-t-body)/1 var(--glod-num);
 }
-
-.glod-pct {
-  font-size: 31px;
-  font-weight: 780;
-  font-stretch: 118%;
-  line-height: 0.82;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  color: var(--glod-paper);
+.glod-critical, .glod-crit-label { color: var(--glod-c); }
+.glod-critical svg, .glod-crit-label svg { width: 14px; height: 14px; }
+.glod-needed { color: var(--glod-dim); }
+.glod-needed svg { fill: none; stroke: currentColor; stroke-linejoin: round; }
+.glod-badge[data-state="range"] .glod-pct { font-size: var(--gl-is-t-title); }
+.glod-badge[data-state="range"] .glod-row { flex-wrap: wrap; gap: 4px; }
+.glod-badge[data-state="range"] .glod-critical { font-size: var(--gl-is-t-meta); }
+.glod-badge[data-state="unknown"] .glod-pct { color: var(--glod-dim); }
+.glod-badge[data-state="unknown"] :is(.glod-detail,.glod-strip) { display: none; }
+.glod-against { display: none; }
+.glod-line.is-compact .glod-tag {
+  min-height: 24px; padding: 4px 9px; gap: 0; box-shadow: none;
+  clip-path: polygon(4px 0,100% 0,100% calc(100% - 8px),calc(100% - 4px) 100%,0 100%,0 8px);
 }
-
-.glod-pct small {
-  margin-left: 1px;
-  font-size: var(--gl-is-t-lead);
-  font-weight: 600;
-  font-stretch: 100%;
-  letter-spacing: 0;
-  color: var(--glod-dim);
+.glod-line.is-compact .glod-row { flex-wrap: nowrap; gap: 4px; }
+.glod-line.is-compact .glod-tag::after, .glod-line.is-compact .glod-strip,
+.glod-line.is-compact .glod-detail, .glod-line.is-compact [data-invert="false"] .glod-word { display: none; }
+.glod-line.is-compact .glod-aim { width: 14px; height: 14px; }
+.glod-line.is-compact .glod-pct { font-size: var(--gl-is-t-title); }
+.glod-line.is-compact .glod-pct small { font-size: var(--gl-is-t-meta); }
+.glod-line.is-compact .glod-word { font-size: var(--gl-is-t-meta); }
+.glod-line.is-full .glod-tag { box-shadow: inset 0 0 0 1px var(--glod-rule-strong); }
+.glod-badge > .glod-more {
+  box-sizing: border-box; padding: 8px 10px; background: var(--glod-ink-0);
+  color: var(--glod-paper); box-shadow: inset 0 1px var(--glod-rule-strong);
 }
-
-.glod-pct .glod-pct-to { margin: 0 1px; }
-
-.glod-pct--unknown { color: var(--glod-faint); }
-
-/* A range is two numbers: it steps down a size so the defence keeps its column. */
-.glod-badge[data-state="range"] .glod-pct { font-size: 23px; letter-spacing: -0.03em; }
-.glod-badge[data-state="range"] .glod-dc { font-size: var(--gl-is-t-title); }
-
-.glod-deg {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  padding-bottom: 1px;
-  font-size: var(--gl-is-t-meta);
-  font-weight: 650;
-  line-height: 1.05;
-}
-
-.glod-deg b { font-weight: inherit; color: var(--glod-dim); }
-.glod-deg em { font-style: normal; color: var(--glod-c); }
-/* A crit range wraps under its word, never at its own dash. */
-.glod-deg em span { white-space: nowrap; }
-.glod-deg--unknown { color: var(--glod-faint); white-space: normal; line-height: 1.2; }
-
-.glod-dc {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  font-size: 17px;
-  font-weight: 740;
-  font-stretch: 112%;
-  line-height: 0.9;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  color: var(--glod-paper);
-}
-
-.glod-dc small {
-  font-size: var(--gl-is-t-meta);
-  font-weight: 600;
-  font-stretch: 100%;
-  color: var(--glod-faint);
-}
-
-/* ---- the skyline -------------------------------------------- */
-
+.glod-badge[open] > .glod-more { display: grid; gap: 6px; animation: glod-inspect var(--gl-d-tap) var(--gl-ease); }
+@keyframes glod-inspect { from { opacity: 0; } to { opacity: 1; } }
+.glod-head,.glod-stats { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 7px; min-width: 0; }
+.glod-title { font-weight: 750; }
+.glod-ord,.glod-target,.glod-dc { color: var(--glod-dim); }
+.glod-target,.glod-dc { margin-left: auto; }
+.glod-target i { font-style: normal; }
+.glod-dc small { font-size: inherit; margin-right: 4px; }
+.glod-stats .glod-crit-label { font: 650 var(--gl-is-t-body)/1.15 var(--glod-font); }
 .glod-strip {
-  display: grid;
-  grid-template-columns: repeat(20, 1fr);
-  align-items: end;
-  gap: 2px;
-  height: var(--glod-h-c);
-  padding-bottom: 1px;
-  /* the baseline the bars stand on */
-  background: linear-gradient(var(--glod-rule-strong), var(--glod-rule-strong)) left bottom / 100% 1px no-repeat;
+  --glod-h-c: 9px; --glod-h-s: 6px; --glod-h-f: 3px; --glod-h-cf: 2px;
+  grid-row: 2; display: grid;
+  position: relative; padding: 0;
+  grid-template-columns: repeat(20,minmax(0,1fr)); gap: 2px;
+  align-items: end; min-height: var(--glod-h-c); pointer-events: none;
 }
-
-.glod-pip {
-  display: block;
-  height: var(--glod-h-f);
-  background: var(--glod-f);
-  transform-origin: 50% 100%;
+.glod-line.is-full .glod-strip {
+  animation: glod-deal var(--gl-d-brisk) var(--gl-ease);
 }
-
+@keyframes glod-deal {
+  from { clip-path: polygon(0 0, 9px 0, 0 100%,0 100%); }
+  to { clip-path: polygon(0 0, calc(100% + 9px) 0, 100% 100%, 0 100%); }
+}
+.glod-line.is-full .glod-aim {
+  animation: glod-seat var(--gl-d-brisk) var(--gl-ease);
+}
+@keyframes glod-seat {
+  from { opacity: .6; transform: rotate(-74deg); }
+  to { opacity: 1; transform: none; }
+}
+body:is(.gl-motion-reduced,.gl-motion-none) .glod-line.is-full .glod-strip,
+body:is(.gl-motion-reduced,.gl-motion-none) .glod-line.is-full .glod-aim,
+body:is(.gl-motion-reduced,.gl-motion-none) .glod-dice-iris { animation: none; }
+.glod-stop { position: relative; }
+.glod-stop:nth-child(5n+1):not(:first-child) { margin-inline-start: 2px; }
+.glod-pip { display: block; position: relative; transform-origin: 50% 100%; }
 .glod-pip[data-d="cf"] { height: var(--glod-h-cf); background: var(--glod-cf); }
 .glod-pip[data-d="f"] { height: var(--glod-h-f); background: var(--glod-f); }
 .glod-pip[data-d="s"] { height: var(--glod-h-s); background: var(--glod-s); }
-.glod-pip[data-d="c"] { height: var(--glod-h-c); background: var(--glod-c); }
+.glod-pip[data-d="c"] { height: var(--glod-h-c); background: var(--glod-c);
+  clip-path: polygon(2px 0,100% 0,100% 100%,0 100%,0 4px); }
 
 /* Uncertain: solid up to the lower degree, hatched up to the higher one. */
 .glod-pip[data-u] {
@@ -386,34 +230,19 @@
 }
 
 @keyframes glod-resolve {
-  0% { transform: scaleY(0.2); filter: brightness(1.8); }
-  100% { transform: none; filter: none; }
+  0% { transform: scaleY(.45); opacity: .6; }
+  100% { transform: none; opacity: 1; }
 }
 
-/* The landing beat: the face that came up rises out of the skyline. */
+/* The landed face remains visible beside the verdict, even at zero motion. */
 .glod-pip.is-landed {
-  position: relative;
-  z-index: var(--gl-z-raised);
-  animation: glod-land var(--gl-d-slow) var(--gl-ease) both;
+  z-index: var(--gl-z-raised); outline: 1px solid var(--glod-paper); outline-offset: 1px;
+  animation: glod-land var(--gl-d-swift) var(--gl-ease) both;
 }
-
 @keyframes glod-land {
-  0% { transform: none; }
-  30% { transform: translateY(-5px); box-shadow: 0 0 0 1px var(--glod-paper); }
-  100% { transform: translateY(-3px); box-shadow: 0 0 0 1px color-mix(in oklab, var(--glod-paper) 70%, transparent); }
-}
-
-.glod-faces {
-  display: grid;
-  grid-template-columns: repeat(20, 1fr);
-  gap: 2px;
-  margin-top: -3px;
-  font-size: var(--gl-is-t-meta);
-  font-weight: 600;
-  line-height: 1;
-  text-align: center;
-  color: var(--glod-faint);
-  font-variant-numeric: tabular-nums;
+  from { transform: none; }
+  40% { transform: translateY(-4px); }
+  to { transform: translateY(-2px); }
 }
 
 /* ---- chips: what moved the number this turn ------------------ */
@@ -421,7 +250,9 @@
 .glod-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px 10px;
+  grid-column: 1 / -1; max-width: 100%;
+  gap: 3px 9px;
+
   font-size: var(--gl-is-t-meta);
   font-weight: 600;
   line-height: 1.2;
@@ -432,7 +263,7 @@
   display: inline-flex;
   align-items: baseline;
   gap: 4px;
-  white-space: nowrap;
+  flex-wrap: wrap; max-width: 100%; overflow-wrap: anywhere;
   color: var(--glod-dim);
 }
 
@@ -453,7 +284,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 2px 10px;
-  padding-top: 7px;
+  grid-column: 1 / -1; padding-top: 4px;
   border-top: 1px dashed var(--glod-rule-strong);
   font-size: var(--gl-is-t-meta);
   font-weight: 600;
@@ -466,7 +297,9 @@
 
 /* ---- states -------------------------------------------------- */
 
-.glod-badge.is-collapsing::after {
+.glod-badge.is-collapsing .glod-strip::after {
+  content: ""; position: absolute; inset: auto 0 0; height: 1px;
+  background: var(--glod-c); transform-origin: left;
   animation: glod-collapse var(--gl-d-slow) var(--gl-ease) both;
 }
 
@@ -477,6 +310,7 @@
 }
 
 .glod-oor {
+  cursor: default;
   font-size: var(--gl-is-t-body);
   font-weight: 600;
   color: var(--glod-faint);
@@ -485,19 +319,16 @@
 /* ---- the degree stamp on the plate ------------------------- */
 
 .glod-stamp {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-  opacity: 0;
-  font-size: 26px;
-  font-weight: 800;
-  font-stretch: 122%;
-  letter-spacing: 0.01em;
-  color: var(--glod-tone, var(--glod-paper));
-  background: color-mix(in oklab, var(--glod-ink-0) 88%, transparent);
+  position: absolute; inset: 1px 0 0; display: grid; place-items: center;
+  pointer-events: none; opacity: 0; padding: 5px;
+  font: 760 var(--gl-is-t-body)/1.05 var(--glod-font); text-align: center; overflow-wrap: anywhere; text-transform: uppercase;
+  color: var(--glod-on); background: var(--glod-tone, var(--glod-paper));
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--glod-cut)), calc(100% - var(--glod-cut)) 100%, 0 100%);
 }
+.glod-badge.is-stamped .glod-stamp { bottom: 15px; }
+.glod-badge[data-state="unknown"].is-stamped .glod-stamp,
+.glod-line.is-compact .glod-badge.is-stamped .glod-stamp { bottom: 0; }
+.glod-line.is-compact .glod-badge.is-stamped .glod-stamp { padding: 1px; font-size: var(--gl-is-t-meta); }
 
 .glod-stamp[data-d="c"] { --glod-tone: var(--glod-c); }
 .glod-stamp[data-d="s"] { --glod-tone: var(--glod-s); }
@@ -510,8 +341,8 @@
 }
 
 @keyframes glod-stamp {
-  from { opacity: 0; transform: scale(1.12); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; translate: -8px 0; }
+  to { opacity: 1; translate: 0 0; }
 }
 
 /* ---- the inline readout (sheet buttons, save buttons) ------ */
@@ -522,7 +353,7 @@
   align-items: stretch;
   gap: 2px;
   min-width: 26px;
-  font-family: var(--glod-font);
+  font-family: var(--glod-num);
   font-size: var(--gl-is-t-meta);
   font-weight: 720;
   line-height: 1;
@@ -536,8 +367,8 @@
 .glod-inline-bar {
   position: relative;
   display: block;
-  height: 2px;
-  background: rgb(var(--gl-tint-light) / 0.12);
+  height: 3px;
+  background: var(--glod-rule-strong);
 }
 
 /* Certain part solid, the range's uncertain stretch hatched. */

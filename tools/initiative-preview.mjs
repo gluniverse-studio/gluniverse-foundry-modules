@@ -142,7 +142,7 @@ globalThis.ui = { notifications: { warn: console.warn, error: console.error } };
 globalThis.foundry = { applications: { api: {} } };
 
 const { GLUniverseInitiativeOverlay } = await import("/scripts/features/initiative/gluniverse-initiative.mjs");
-const { eyeFrames, hpTone, stripBoxes } = await import("/scripts/features/initiative/cutline.mjs");
+const { eyeFrames, hpTone, nextCandidate, stripBoxes } = await import("/scripts/features/initiative/cutline.mjs");
 const COUNT = Math.max(2, Number(params.get("count")) || 6);
 const COMBATANTS = ${JSON.stringify(COMBATANTS)}.slice(0, COUNT);
 const DELAYED_CAST = ${JSON.stringify(DELAYED_CAST)};
@@ -188,6 +188,7 @@ function railFor(total) {
   const current = total % N;
   const round = Math.floor(total / N) + 1;
   const list = [];
+  let hasNext = false;
   const separators = new Set();
   for (let i = 0; i < visible(); i++) {
     const abs = current + i;
@@ -200,21 +201,25 @@ function railFor(total) {
     const mystery = Boolean(c.mystery) && !isGM;
     const boss = states.boss.has(c.id) || c.boss ? { tier: c.boss?.tier ?? "greater", turns: c.boss?.turns ?? 2 } : null;
     const defeated = Boolean(c.defeated ?? extras[c.id]?.defeated);
+    const next = nextCandidate({ id: c.id, defeated }, COMBATANTS[current].id, hasNext);
+    if (next) hasNext = true;
     list.push({
-      type: "combatant", id: c.id, key: "combatant:" + c.id + ":round:" + offset, active: i === 0, next: i === 1, delayed: false,
+      type: "combatant", id: c.id, key: "combatant:" + c.id + ":round:" + offset, active: i === 0, next, delayed: false,
       roundOffset: offset, mystery, gmVisibilityMode: gmModes[c.id] ?? "auto", defeated: false,
       disposition: mystery ? "secret" : c.disposition, adhoc: null, guardBroken: states.break.has(c.id),
       breakGauge: allStates && c.id === "b" ? { value: 2, max: 3, mode: "segmented", ratio: 2 / 3 } : null,
       dying: states.dying.has(c.id) ? { kind: "pf2e", value: 2, max: 4, severity: "high", stable: false } : null,
       conditions: c.conditions ?? null, boss, bossTurn: null, name: mystery ? localize("GLUNI.Unknown") : c.name,
       initiative: c.initiative, portrait: mystery ? null : c.portrait,
-      portraitFrame: mystery ? null : frameOf(c, { boss, defeated }), hp: mystery ? null : hpOf(c, c.disposition === "hostile" && !isGM),
+      portraitFrame: mystery ? null : frameOf(c, { boss, defeated, next }), hp: mystery ? null : hpOf(c, c.disposition === "hostile" && !isGM),
       canEndTurn: i === 0 && c.disposition === "friendly",
       ...(c.dying ? { dying: c.dying } : {}), ...(c.guardBroken ? { guardBroken: true } : {}), ...(c.defeated ? { defeated: true } : {}),
       ...(extras[c.id] ?? {})
     });
     if (ADHOC && c.id === "d" && offset === 0) {
-      list.push({ type: "combatant", id: ADHOC.id, key: "combatant:" + ADHOC.id + ":round:0", active: false, delayed: false, roundOffset: 0,
+      const nextAdhoc = !hasNext;
+      hasNext = true;
+      list.push({ type: "combatant", id: ADHOC.id, next: nextAdhoc, key: "combatant:" + ADHOC.id + ":round:0", active: false, delayed: false, roundOffset: 0,
         mystery: false, gmVisibilityMode: "auto", defeated: false, disposition: ADHOC.disposition, adhoc: ADHOC.adhoc,
         guardBroken: false, breakGauge: null, dying: null, conditions: null, boss: null, bossTurn: null, name: ADHOC.name,
         initiative: ADHOC.initiative, portrait: null, portraitFrame: null, hp: null, canEndTurn: false });

@@ -24,7 +24,8 @@ import { ensureSuiteGroup, bindSuiteToolClicks } from "../../core/scene-controls
 import { Surfaces } from "../../core/gl-surfaces.mjs";
 import { Budget } from "../../core/budget.mjs";
 import { createTimeline, animate, stagger, eases, createTimer } from "../../core/motion.mjs";
-import { motionScale, cssVar } from "../../core/theme.mjs";
+import { faceLocator, frameImages } from "../../core/face-frame.mjs";
+import { motionScale, onThemeChange } from "../../core/theme.mjs";
 import { FEATURE_ID, SETTINGS, MSG, CUE_LEAD_MS, DSN_ID, DSN_MIN_MAJOR } from "./constants.mjs";
 import { normalizeRequest, normalizeResult, viewRequest, viewModel, formulaDice } from "./request-model.mjs";
 import { Director, SHED_ORDER, diceSpecOf } from "./director.mjs";
@@ -47,7 +48,7 @@ const stage = {
 };
 
 async function loadOverlay() {
-  if (!stage.overlay) stage.overlay = (await import("./overlay/monolith.mjs")).default;
+  if (!stage.overlay) stage.overlay = (await import("./overlay/sightline.mjs")).default;
   return stage.overlay;
 }
 
@@ -123,7 +124,7 @@ function palette() {
     el.remove();
     return [m[0] / 255, m[1] / 255, m[2] / 255];
   };
-  return { accent: probe("--gl-accent"), gold: probe("--glsr-gold"), success: probe("--glsr-success"), fail: probe("--glsr-fail"), crimson: probe("--glsr-crimson") };
+  return { accent: probe("--glsr-paper"), gold: probe("--glsr-gold"), success: probe("--glsr-success"), fail: probe("--glsr-fail"), crimson: probe("--glsr-crimson") };
 }
 
 const gmView = () => (game.user.isGM ? { dcValue: conductor.private?.dcValue ?? null, mayReroll: () => true } : { mayReroll: (i) => mayActOnSlot(game.user, currentRequest()?.slots[i]) });
@@ -150,9 +151,21 @@ async function showRequest(req) {
   const specs = req.slots.map((s) => diceSpecOf({ diceSpec: s.diceSpec, roll: { fortune: req.fortune === "none" ? null : req.fortune } }).map((faces) => ({ faces, userId: s.appearanceUserId, actorUuid: s.actorUuid })));
   stage.root.hidden = false;
   stage.ladder ??= Budget.ladder(FEATURE_ID, SHED_ORDER);
+  const lead = req.slots[0];
+  let actor, crop;
+  if (req.slots.length === 1 && lead?.actorUuid) {
+    try {
+      actor = fromUuidSync(lead.actorUuid);
+      crop = actor?.getFlag?.(SUITE_ID, "crit.iris");
+    } catch (e) { warn("spotlight-roll: using the supplied portrait without a saved crop", e); }
+  }
   const director = new Director({
+    iris: {
+      isPC: actor?.hasPlayerOwner ?? true,
+      focus: (src) => ({ manual: crop?.src === src ? crop : null, entry: faceLocator.peek(src) }),
+    },
     root: stage.root, layers: stage.layers, overlay, dice: host, backdrop: stage.backdrop, ladder: stage.ladder,
-    i18n: I18N, palette: palette(), motion: motionScale(stage.root) || 1,
+    i18n: I18N, palette: palette(), motion: motionScale(stage.root),
     cssOnly: !!game.settings.get(SUITE_ID, SETTINGS.cssOnly),
     mayAct: (i) => mayActOnSlot(game.user, currentRequest()?.slots[i]),
     onEnd: () => onDirectorEnd(req.id),
@@ -160,6 +173,12 @@ async function showRequest(req) {
   stage.director = director;
   await director.mount(viewRequest(req, [], I18N, gmView()), { anime: { createTimeline, animate, stagger, eases, createTimer }, diceSpecs: specs });
   if (stage.director !== director) return;
+  // Private checks may read a cached focus but never request shared detection.
+  if (req.audience === "all") {
+    try {
+      frameImages(stage.layers.back, ".glsr-portrait img, .glsr-defender img", { aspect: 1, headRatio: .64, eyeLine: .38 });
+    } catch (e) { warn("spotlight-roll: face framing unavailable", e); }
+  }
   renderGmBar(req);
   loop();
   // A client that arrives mid-request asks the GM for what it may see.
@@ -182,6 +201,7 @@ function applyResult(raw) {
 function teardown() {
   cancelAnimationFrame(stage.raf);
   stage.raf = 0;
+  Budget.claimMotion(FEATURE_ID, false);
   stage.director?.destroy();
   stage.director = null;
   stage.reqId = null;
@@ -189,6 +209,7 @@ function teardown() {
 }
 
 function loop() {
+  Budget.claimMotion(FEATURE_ID, true);
   cancelAnimationFrame(stage.raf);
   const step = () => {
     if (!stage.director) return;
@@ -556,6 +577,7 @@ export async function onReady() {
     return;
   }
   installCheckWrapper();
+  onThemeChange(() => { if (stage.director) stage.director.palette = palette(); });
   onSocket(FEATURE_ID, (payload, _claimed, meta) => {
     if (payload?.type === MSG.throw) return applyResult(payload.result);
     if (!game.user.isGM || !meta?.attested) return;

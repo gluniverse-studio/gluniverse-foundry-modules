@@ -16,10 +16,10 @@
   </label>
   <h3>{{localize "GLUNIVERSE_STREAM.targeting.colors"}}</h3>
   <div class="gluniverse-stream-targets-colors">
-    <label class="gluniverse-stream-color"><input type="color" name="targeting.colorFriendlyToHostile" value="{{targeting.colorFriendlyToHostile}}" {{#unless canEdit}}disabled{{/unless}}> {{localize "GLUNIVERSE_STREAM.targeting.color.friendlyToHostile"}}</label>
-    <label class="gluniverse-stream-color"><input type="color" name="targeting.colorHostileToFriendly" value="{{targeting.colorHostileToFriendly}}" {{#unless canEdit}}disabled{{/unless}}> {{localize "GLUNIVERSE_STREAM.targeting.color.hostileToFriendly"}}</label>
-    <label class="gluniverse-stream-color"><input type="color" name="targeting.colorSameSide" value="{{targeting.colorSameSide}}" {{#unless canEdit}}disabled{{/unless}}> {{localize "GLUNIVERSE_STREAM.targeting.color.sameSide"}}</label>
-    <label class="gluniverse-stream-color"><input type="color" name="targeting.colorOther" value="{{targeting.colorOther}}" {{#unless canEdit}}disabled{{/unless}}> {{localize "GLUNIVERSE_STREAM.targeting.color.other"}}</label>
+    <label class="gluniverse-stream-color"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 8L8 3L13 8L8 13Z"/></svg><input type="color" name="targeting.colorFriendlyToHostile" value="{{targeting.colorFriendlyToHostile}}" {{#unless canEdit}}disabled{{/unless}}> {{localize "GLUNIVERSE_STREAM.targeting.color.friendlyToHostile"}}</label>
+    <label class="gluniverse-stream-color"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 3V8M8 12v.2"/></svg><input type="color" name="targeting.colorHostileToFriendly" value="{{targeting.colorHostileToFriendly}}" {{#unless canEdit}}disabled{{/unless}}> {{localize "GLUNIVERSE_STREAM.targeting.color.hostileToFriendly"}}</label>
+    <label class="gluniverse-stream-color"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 8H13M8 3V13"/></svg><input type="color" name="targeting.colorSameSide" value="{{targeting.colorSameSide}}" {{#unless canEdit}}disabled{{/unless}}> {{localize "GLUNIVERSE_STREAM.targeting.color.sameSide"}}</label>
+    <label class="gluniverse-stream-color"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 8H13"/></svg><input type="color" name="targeting.colorOther" value="{{targeting.colorOther}}" {{#unless canEdit}}disabled{{/unless}}> {{localize "GLUNIVERSE_STREAM.targeting.color.other"}}</label>
   </div>
   <p class="gluniverse-stream-form-hint">{{localize "GLUNIVERSE_STREAM.targeting.hint"}}{{#unless showVisibility}} {{localize "GLUNIVERSE_STREAM.targeting.hintNoStream"}}{{/unless}}</p>
 </section>

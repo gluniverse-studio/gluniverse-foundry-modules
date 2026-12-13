@@ -511,9 +511,6 @@ varying vec2 vUv;
 void main(void) {
   vUv = mix(uUv.xy, uUv.zw, aUvs);
   vec2 pos = uQuad.xy + aVertexPosition * uQuad.zw;
-  /* Sheared about the cell's centre line, by the same amount as the bar — a
-     numeral standing upright on a leaning bar is the tell that the two were
-     drawn by different people. */
   gl_Position = vec4(pos, 0.0, 1.0);
 }`;
 
@@ -562,7 +559,7 @@ let atlas = null;
  * Draw a right-aligned run inside the current viewport.
  * `rightPx` / `midPx` are in cell pixels, `sizePx` is the cap height.
  */
-function drawRun(parts, rightPx, midPx, w, h, fitted = false) {
+function drawRun(parts, rightPx, midPx, w, h, maxWidth, scale = 1) {
   if (!atlas) return;
   gl.useProgram(tprog);
   pointAttribs(tAPos, tAUv);
@@ -580,9 +577,9 @@ function drawRun(parts, rightPx, midPx, w, h, fitted = false) {
      bottom is *below* mid. */
   let maxSize = 0;
   for (const part of parts) maxSize = Math.max(maxSize, part.size);
-  if (fitted) {
+  if (maxWidth) {
     const pad = maxSize * (CELL_H / FONT_PX) * atlas.cellRatio;
-    const fit = Math.min(1, Math.max(1, w - READOUT_INSET * h * 2) / Math.max(1, total + pad),
+    const fit = scale * Math.min(1, maxWidth / Math.max(1, total + pad),
       h * READOUT_RUN.maxHeight / Math.max(1, maxSize * (CELL_H / FONT_PX)));
     parts = parts.map(p => ({ ...p, size: p.size * fit }));
     total *= fit;
@@ -689,7 +686,7 @@ function strip(kind, text, parts) {
  * primary bar's model or null (rails, and every cell without a model, get the
  * empty strips and zeros). `hideNumbers` stands in for canViewNumbers refusing.
  */
-function writeWords(U, a, { aspect, seed, hideNumbers }) {
+function writeWords(U, a, { aspect, px, seed, hideNumbers }) {
   let ticker = null, dead = null;
   if (a && stripsReady) {
     const dyingNow = a.dyingOn || a.dying > 0;
@@ -713,9 +710,8 @@ function writeWords(U, a, { aspect, seed, hideNumbers }) {
   if (a) a.tickerSpan = aspect;
   if (still) {
     /* Motion "none": parked with the lettering centred on the bar — host.mjs's
-       fx0 is the fill's left end, half the aspect in less the stroke, the air
-       and the lip. */
-    const fx0 = -aspect * 0.5 + 0.08;
+       fx0 is the fill's left end, half the aspect in less the stroke and lip. */
+    const fx0 = -aspect * 0.5 + Math.min(0.052, Math.max(0.022, px * 0.93)) + 0.017;
     gl.uniform1f(U.uTickerX, (((fx0 + ticker.centre * period) % period) + period) % period);
     gl.uniform1f(U.uTickerIn, TICKER_FULL);
   } else {
@@ -1102,7 +1098,7 @@ function traumaCell(host, p, spec = {}, { then = null, to = null, ms = 0, tick =
   for (let t = 0; t < 2400; t += 8) a.step(8);
   then?.(a);
   for (let t = 0; t < ms; t += 8) a.step(Math.min(8, ms - t));
-  /* A held frame keeps no floating delta: it would hang over the sheet for good. */
+  /* A held frame keeps no stale change amount on screen. */
   if (!tick) a.popups.length = 0;
   const c = cells[cells.length - 1];
   c.anim = a;
@@ -1482,7 +1478,7 @@ function draw(now) {
     gl.uniform3fv(U.uDyingHot, DYING_HOT);
     gl.uniform3fv(U.uSteel, DEAD_STEEL);
     if (c.seed === undefined) c.seed = s.seed ?? Math.random() * 100;
-    writeWords(U, dy, { aspect: w / h, seed: c.seed, hideNumbers });
+    writeWords(U, dy, { aspect: w / h, px: 1 / h, seed: c.seed, hideNumbers });
     gl.uniform1f(U.uBreakT, isHero ? (a ? a.breakT : (s.brkT ?? 0)) : 0);
     gl.uniform1f(U.uBreakX, isHero ? (a ? on(a.breakX) : (s.brkX ?? frac)) : 0);
     gl.uniform1f(U.uBreakFlow, isHero ? (s.brkFlow ?? 1) : 0);
@@ -1494,6 +1490,9 @@ function draw(now) {
        as host.mjs divides it by the bar's world height. */
     gl.uniform1f(U.uSegW, (s.segW ?? 6) * dpr * SS / h);
     gl.uniform1f(U.uFade, s.fade ?? 1);
+    const bedMax = sealed && !seal ? s.ceiling : s.max;
+    gl.uniform1f(U.uReadout, isHero && s.max && !hideNumbers
+      ? READOUT_RUN.bedEnd + String(bedMax).length * READOUT_RUN.bedPerDigit * Math.min(1, s.numScale ?? 1) : 0);
     gl.uniform1f(U.uRole, s.role ?? 0);
     gl.uniform1f(U.uHit, a ? a.hit : (s.hit ?? 0));
     gl.uniform1f(U.uHitX, a ? on(a.hitX) : (s.hitX ?? frac));
@@ -1516,7 +1515,8 @@ function draw(now) {
 
     /* A viewer canViewNumbers refuses gets no readout at all, as in host.mjs. */
     if (s.max && (s.role ?? 0) === 0 && !hideNumbers) {
-      const rightPx = w - READOUT_INSET * h;
+      const slots = numberSlots(w, h, READOUT_INSET);
+      const rightPx = slots.right;
       const punch = 1;
       /* The viewer's own size setting, on top of the size the bar's height
          gives. It scales the delta too — they are one readout. */
@@ -1539,33 +1539,15 @@ function draw(now) {
         { text: String(cur), size: h * READOUT_RUN.value * ns, ink, opacity: readAlpha },
         { text: "/", size: h * READOUT_RUN.slash * ns, ink, opacity: READOUT_RUN.slashDim * readAlpha, bottom: true },
         { text: String(shownMax), size: h * READOUT_RUN.max * ns, ink, opacity: READOUT_RUN.maxDim * readAlpha, bottom: true },
-      ], rightPx, h * 0.5, w, h, true);
+      ], rightPx, h * (1 - READOUT_RUN.mid), w, h, slots.width);
 
-      /* Floating deltas rise out of the bar and fade. The number that changed
-         has to be legible as a number — "the bar got shorter" is a magnitude
-         you estimate, "-35" is one you read. */
-      if (a && a.popups.length) {
-        /* Deltas travel above the quad, so they need a viewport that is not the
-           quad. In Foundry the popup is its own mesh in world space and nothing
-           clips it; here the bar's scissor would cut it off at the top edge and
-           the preview would quietly show an effect that does not exist. */
-        const POPH = Math.round(h * 2.6);
-        gl.viewport(x, y, w, POPH);
-        gl.scissor(x, y, w, POPH);
-        for (const pop of a.popups) {
-          const e = 1 - Math.pow(1 - pop.t, 2.2);
-          const alpha = pop.t < 0.15 ? pop.t / 0.15 : 1 - Math.pow((pop.t - 0.15) / 0.85, 2.0);
-          const popInk = pop.heal ? READOUT_INK.heal : READOUT_INK.hit;
-          /* Punched in, not faded in: it arrives at 1.35×, settles, then drifts
-             back along the bar so consecutive deltas fan out instead of
-             stacking on one another. */
-          const inT = Math.min(1, pop.t / 0.14);
-          const popScale = (0.55 + 0.45 * inT) * (1 + 0.35 * Math.sin(inT * Math.PI)) * (1 - 0.14 * e);
-          drawRun([{ text: pop.text, size: h * 0.44 * popScale * (s.numScale ?? 1), ink: popInk, opacity: Math.max(0, alpha) }],
-            rightPx - w * (0.02 + 0.06 * e), h * (0.5 + POPUP_LIFT + POPUP_RISE * e), w, POPH);
-        }
-        gl.viewport(x, y, w, h);
-        gl.scissor(x, y, w, h);
+      // Same inline slot, newest-only rule and takeover as the host.
+      const pop = a?.popups?.at(-1);
+      if (pop && readAlpha > 0) {
+        const alpha = pop.t < 0.15 ? pop.t / 0.15 : 1 - Math.pow((pop.t - 0.15) / 0.85, 2);
+        const ink = pop.heal ? READOUT_INK.heal : READOUT_INK.hit;
+        drawRun([{ text: pop.text, size: h * READOUT_RUN.delta * ns, ink, opacity: Math.max(0, alpha) * readAlpha }],
+          slots.deltaRight, h * (1 - READOUT_RUN.mid), w, h, slots.deltaWidth, deltaScale(pop.t));
       }
     }
   }

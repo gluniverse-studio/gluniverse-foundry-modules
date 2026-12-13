@@ -175,6 +175,13 @@ function mount(app, root) {
   const prev = app._glodModel;
   panel.innerHTML = badgeHTML(prev ?? next, opts);
   form.prepend(panel);
+  const main = panel.querySelector("details");
+  if (main && app._glodExpanded) main.open = true;
+  panel.addEventListener("toggle", (event) => {
+    if (app._glodGen !== gen || !panel.isConnected) return;
+    if (event.target === main) app._glodExpanded = main.open;
+    app.setPosition?.({ height: "auto" });
+  }, true);
   if (prev) {
     const el = panel.querySelector(".glod-badge");
     if (el) updateBadge(el, prev, next, opts);

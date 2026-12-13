@@ -16,14 +16,14 @@ and the suite's chamfer on the lower right corner, quiet enough for any campaign
 Every value is an alias of the core `--gl-is-*` family under `--glrp-*` on the
 feature's own roots. The only colour is the tone of the line: Say is paper, Do
 amber, Think info blue, the Narrator dim and table talk steel.
-Every line carries its tone the same way, as a spine down its left edge, in the
-box, the log, the balloon and the caption lane alike: solid for Say, a heavier
-bar for Do, dashed for Think.
+The composer portrait opens the speaker picker. Its tooltip gives the full
+name and source. The log carries the same portrait, with quotes, a pen nib
+or three dots for speech, action or thought. The editor keeps the matching
+solid, heavy or dashed edge.
 
-**The switch.** One plate above the chat box. The top row is the speaker chip
-("AS Seri Valen"), or, for somebody with nobody to speak as, why the strip is
-locked. The bottom row is the mode strip: `OOC | Say | Do | Think` for a
-character, `OOC | Narrate` for the Narrator, each tab with its own icon. The
+**The switch.** One row above the chat box holds the speaker and mode icons.
+The modes are `OOC | Say | Do | Think` for a character and `OOC | Narrate`
+for the Narrator. Someone without a speaker sees OOC and the reason. The
 pressed tab sits on a slab of its tone, and when the mode changes the slab slides
 from the old tab to the new one, carrying its colour across. Out of character the
 chip steps back. The keys are on each tab's tooltip; there is no hint line under
@@ -43,7 +43,7 @@ too:
 In character, a header inside the box names who is speaking and how ("SERI VALEN
 · SAYS"), and the box sets the line the way the log will print it: Say between
 quotation marks, Do after the speaker's bold name, Do and Think in the narrated
-serif italic. Nothing is drawn while the box is empty, so the marks never sit
+upright serif. Nothing is drawn while the box is empty, so the marks never sit
 beside Foundry's placeholder. The header and the name are custom properties the
 composer sets on the box (`--glrp-head`, `--glrp-speaker`).
 
@@ -88,16 +88,18 @@ in-character line is narration.
 
 | Mode | Drawn as |
 | --- | --- |
-| Say | A black plate over the token with a tail onto it, the name above the line |
-| Do | A caption under the token, in serif italic, led by the name in amber |
-| Think | A plate with a dashed spine, trailing two beads, in blue-tinted serif italic |
+| Say | Ink lettering on paper with a tail pointing to the speaker |
+| Do | A caption under the token, in upright serif, led by the name in amber |
+| Think | A blue-tinted thought with three dots and two trailing beads, in upright serif |
 | Narrator | A film subtitle in the caption lane above the hotbar |
 | OOC | Nothing. The log only |
 
-Over the map the speaker's name is a nameplate: a solid slab of the line's tone
-with the suite's 115° wedge, joined to the spine, on balloons and lane lines alike.
-It wipes in half a beat after its plate lands (`glrp-plate-in`). The chat log and
-the switch keep the name in plain type, because they are tools, not moments.
+On the map, a portrait opens through a brief ink tint beside the speech or thought.
+Consecutive lines from the same speaker share one portrait and signature.
+Speech shifts inward near the screen edges, with the tail following the
+token. A stack can switch sides when it would run off screen, provided
+the other side is free. Both the canvas and Diorama use this placement.
+Action captions and narration keep a dark ground on bright maps.
 
 A line whose token is not on the viewed scene, is hidden, cannot be seen, or is
 off screen goes to the caption lane instead, with the speaker's portrait. A line
@@ -110,14 +112,12 @@ carries a backdrop blur, the lane and the switch included: every plate is solid
 ink, and a blur under a plate over the map is redrawn on every frame of a pan.
 That cost sits on the GPU and does not show in a preview's frame intervals
 (measured on the preview: about 4.2 ms per uncapped frame with or without it),
-so the check refuses a `backdrop-filter` outright. Placement itself is cheap:
-re-placing eleven stacks costs about 0.015 ms a frame. The lane is centred over the hotbar, never under an open
+so the check refuses a `backdrop-filter` outright. A resize observer caches each bubble’s dimensions so the ticker need not measure them. The lane is centred over the hotbar, never under an open
 sidebar (`laneBox`), and follows the suite's Interface Scale.
 
 **The chat log.** An in-character entry keeps Foundry's element (timestamp,
 delete button, anything another module added) and swaps the sender line for a
-head on one line: portrait, name, and what kind of line it is (Says, Does,
-Thinks). Say is quoted, Do and Think are in the narrated voice, the Narrator is
+portrait, name and delivery (Says, Does, Thinks). Say is quoted, Do and Think are in the narrated voice, the Narrator is
 centred between hairlines like a line of a book, with no spine. A Do line's name
 is put in front as nodes, inside the line's first paragraph when it has one, so
 the body Foundry rendered is never re-parsed. An out-of-character entry keeps Foundry's look

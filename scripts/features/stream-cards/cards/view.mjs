@@ -2,13 +2,9 @@
  * Roll Cards — a card's markup, part by part. Pure: strings in, strings out, no `game`, no DOM, so
  * the check and the gallery draw with it under plain Node.
  *
- * A card is one slab, the Chat Card's grammar set for a stream (docs/adr/0023):
- *
- *   HEAD    who and what     the eye band, sheared on the 115° cut, then the name (never cut short),
- *                            the player's tag, and one line of what was done ("Longsword · STRIKE ·
- *                            MAP −5")
- *   PLATE   how it went      the die, then the Plate: the total and the Degree in words on one slab
- *                            in the Degree's tone, its echo thrown off the cut; the DC at the far end
+ *   HEAD    a portrait, the action, the roller and their player
+ *   PLATE   a contrasting total directly above the verdict. The die, DC and MAP
+ *           occupy their own column, clear of the artwork and of the total.
  *   DAMAGE  what it dealt    the total on paper (gold for a critical, green for healing) and one chip
  *                            per damage type in PF2e Areas' colours
  *   ROWS    against whom     one Target Row per creature it was aimed at, even one: its mark, its
@@ -56,7 +52,8 @@ export function d20(natural, pending = false) {
   const known = Number.isInteger(natural);
   const cls = pending ? " glus-rc-die--blank" : !known ? " glus-rc-die--hidden" : natural === 20 ? " glus-rc-die--max" : natural === 1 ? " glus-rc-die--min" : "";
   return `<i class="glus-rc-die${cls}" data-die="d20"><svg viewBox="-12 -12 24 24" aria-hidden="true" focusable="false">`
-    + `<polygon class="glus-rc-die-body" points="${HEX}"/></svg><b class="glus-rc-die-n">${known ? natural : ""}</b></i>`;
+    + `<polygon class="glus-rc-die-body" points="${HEX}"/>`
+    + `<path class="glus-rc-bevel" d="M0-11.5 7-5 10-5.75 8 4 10 5.75 0 11.5 5.7 6.1H-5.7L0 11.5-10 5.75-8 4-10-5.75-7-5ZM0-8 -7-5-8 4-5.7 6.1H5.7L8 4 7-5Z" fill-rule="evenodd"/></svg><b class="glus-rc-die-n">${known ? natural : ""}</b></i>`;
 }
 
 /** Daggerheart's two dice in one footprint: Hope's face on the left, Fear's on the right; the winner lit. */
@@ -105,7 +102,22 @@ export function whoPart(view, say) {
     + (title || meta ? `<div class="glus-rc-what">${title ? `<span class="glus-rc-title">${esc(title)}</span>${glyph}` : ""}${meta ? `<span class="glus-rc-meta">${meta}</span>` : ""}</div>` : "");
 }
 
-/** PLATE: the die, the stamp ("34 / Critical Hit"), the echo, the DC. */
+/** Two broken rings around a four-cut point. The point and outer marks
+ * move independently on contact. They never encode a hidden degree. */
+const impression = `<svg class="glus-rc-seal" viewBox="-39 -39 78 78" aria-hidden="true" focusable="false" fill="none" stroke="currentColor">
+  <g class="glus-rc-wheel">
+    <circle r="39" stroke-width="5" stroke-dasharray="1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 7 1 3" pathLength="176"/>
+    <circle r="44" stroke-width=".9" stroke-dasharray="62 4 3 5" pathLength="296"/>
+    <path d="M-43 -4 A43 43 0 0 1 -22 -37 M43 4 A43 43 0 0 1 22 37" stroke-width="2.5"/>
+  </g>
+  <g class="glus-rc-point">
+    <path d="M-34 -2 -2 -34 M2 -34 34 -2 M34 2 2 34 M-2 34 -34 2" stroke-width="2"/>
+    <path d="M-33 0 -7 -7 0 -33 7 -7 33 0 7 7 0 33 -7 7Z" fill="currentColor" opacity=".38"/>
+    <circle r="28" stroke-dasharray="24 3" pathLength="108"/>
+  </g>
+</svg>`;
+
+/** PLATE: the die, the stamp ("34 / Critical Hit"), the DC. */
 export function platePart(view, say) {
   const p = view.plate;
   if (!p) return "";
@@ -115,12 +127,14 @@ export function platePart(view, say) {
   const n = p.n == null ? "" : num(p.n);
   const long = word.length > 13 ? " glus-rc-stamp--long" : "";
   const ghost = view.pending && !word ? `<span class="glus-rc-word glus-rc-word--ghost">${esc(say({ k: "Rolling" }))}</span>` : "";
-  const stamp = `<span class="glus-rc-stamp${long}">${lead}<b class="glus-rc-n">${esc(n)}</b>${word ? `<span class="glus-rc-word">${esc(word)}</span>` : ghost}</span>`;
-  const echo = word ? '<i class="glus-rc-echo"></i>' : "";
+  const wide = n.length > 2 || word.length > 18 ? " glus-rc-stamp--wide" : "";
+  const stamp = `<span class="glus-rc-stamp${long}${wide}">${view.pending ? "" : impression}${lead}<b class="glus-rc-n">${esc(n)}</b>${word ? `<span class="glus-rc-word">${esc(word)}</span>` : ghost}</span>`;
   const formula = p.formula ? `<span class="glus-rc-formula">${esc(p.formula)}${p.faces ? `<em>${esc(p.faces)}</em>` : ""}</span>` : "";
   const tag = p.tag ? `<span class="glus-rc-dc glus-rc-tagl"><span>${esc(say(p.tag.label))}</span><b>${esc(num(p.tag.value))}</b></span>` : "";
   const dc = p.dc ? `<span class="glus-rc-dc"><span>${esc(say(p.dc.label))}</span><b>${esc(num(p.dc.value))}</b></span>` : "";
-  return `${die}${stamp}${echo}${formula}${tag}${dc}`;
+  // Only the die turns. The DC and MAP stay in place under it.
+  const proof = die || dc || tag ? `<span class="glus-rc-proof">${die}${tag}${dc}</span>` : "";
+  return `${stamp}${formula}${proof}`;
 }
 
 /** One damage chip: the type's icon on its colour, the amount where several types share a total. */

@@ -98,9 +98,9 @@ export class StatusCard {
     return this.element.querySelector(selector);
   }
 
-  /** Pixels per design unit, read from the card's own width (22u) so it tracks the overlay's scale. */
+  /** Pixels per design unit, read from the card's own width (38u) so it tracks the overlay's scale. */
   unit() {
-    return (this.element.getBoundingClientRect().width || 422.4) / 22;
+    return (this.element.getBoundingClientRect().width || 364.8) / 38;
   }
 
   render(model) {
@@ -119,8 +119,8 @@ export class StatusCard {
     this.frameArt(img, model.actor?.focus);
 
     this.q(".glus-sc-name").textContent = model.actor?.name ?? "";
-    this.fitName();
     this.q(".glus-sc-chips").replaceChildren(...model.changes.map((change) => this.buildChip(change)));
+    this.fitName();
   }
 
   /** The creature's name steps its type down to the floor before it is ever cut (cards/fit.mjs). */

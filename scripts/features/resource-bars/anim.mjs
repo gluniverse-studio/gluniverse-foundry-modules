@@ -73,7 +73,7 @@ export const TIMING = Object.freeze({
   sweepOutMs: 540, // --gl-d-glide   and back out
   hitMs: 480,      // the impact reaction, from landing to gone
   punchMs: 300,    // the readout scaling up and settling back
-  popupMs: 950,    // a floating delta, rise and fade
+  popupMs: 950,    // an inline delta, emphasis and fade
   hotMs: 2200,     // how long a bar keeps animating after a change (see `hot`)
   breakInMs: 715,  // the guard-break fracture spreading (see BREAK_SETTLE_S)
   breakOutMs: 320, // --gl-d-brisk   and fading again when the break is cleared
@@ -161,15 +161,23 @@ export function tickerSpeed(level) {
 }
 
 /**
- * A floating delta's travel, as a fraction of the quad height.
- *
- * It starts already clear of the bar rather than rising out of it. A delta that
- * begins on the readout spends its first two hundred milliseconds sitting on
- * top of the number it is explaining, which is the one moment both are worth
- * reading.
+ * Two non-overlapping, right-aligned runs share the bar's centre line. All
+ * dimensions are in the caller's own pixels, including the atlas padding.
+ * The slots follow the token, never a transient value or a camera zoom.
  */
-export const POPUP_LIFT = 0.62;
-export const POPUP_RISE = 1.00;
+export function numberSlots(w, h, inset) {
+  const pad = Math.min(w * 0.10, h * inset);
+  const inner = w - 2 * pad;
+  const deltaWidth = Math.min(inner * 0.32, h * 1.34);
+  return { right: w - pad, width: inner - deltaWidth - pad,
+    deltaRight: pad + deltaWidth, deltaWidth };
+}
+
+/** A short emphasis inside the fitted slot. Its fitted size is the peak. */
+export function deltaScale(t) {
+  const attack = Math.min(1, t / 0.10);
+  return (0.68 + 0.32 * attack) * (1 - 0.15 * t);
+}
 
 /** Peak scale of the readout punch. */
 export const PUNCH = 0.08;
@@ -343,7 +351,7 @@ export class BarAnim {
      *  the shed: freeze the veins, the heartbeat and the ticker, keep all three. */
     this.dyingFrozen = false;
 
-    /** Floating deltas, newest last. Each is { text, heal, t } with t in 0..1. */
+    /** Inline deltas, newest last. Each is { text, heal, t } with t in 0..1. */
     this.popups = [];
 
     /** The shader's idle clock, in seconds, wrapping at TIMING.idleLoopMs. */
@@ -518,7 +526,7 @@ export class BarAnim {
   }
 
   /**
-   * Report a new value. `max` is only used to label the floating delta; the
+   * Report a new value. `max` is only used to label the inline delta; the
    * bar itself is scale-free.
    *
    * Damage arms the chip trail and a sweep running back down the bar; healing

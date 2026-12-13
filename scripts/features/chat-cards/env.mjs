@@ -228,7 +228,7 @@ export function recordedTargets(message) {
  * part of one, `applied` the damage already applied from this card by row key, `toolbelt` what PF2e
  * Toolbelt's Target Helper says about the card (toolbelt.mjs), whose saves post no message.
  */
-export function targetsFor(message, viewer, { linked = null, applied = {}, toolbelt = null } = {}) {
+export function targetsFor(message, viewer, { linked = null, applied = {}, toolbelt = null, isPending = null } = {}) {
   const damage = message?.flags?.pf2e?.context?.type === "damage-roll" || !!message?.isDamageRoll;
   const uuids = new Set(recordedTargets(message));
   for (const s of linked?.saves ?? []) if (s.token) uuids.add(s.token);
@@ -240,7 +240,9 @@ export function targetsFor(message, viewer, { linked = null, applied = {}, toolb
     const row = targetOf(tokenDoc, viewer);
     const save = linked?.saves?.find((s) => s.token === uuid || (!s.token && s.actor && s.actor === tokenDoc.actor?.uuid)) ?? null;
     const tbSave = toolbelt?.saves?.[tokenDoc.id] ?? null;
-    if (save) {
+    if (save && isPending?.(save.message)) {
+      row.pendingSave = true;
+    } else if (save) {
       const msg = game.messages?.get(save.message);
       // the summary's outcome (the latest reroll's), and what moved it from the message, but only from
       // a save this viewer may read as it is: the truth, or a public save, their own, or one whispered

@@ -25,8 +25,8 @@ export function irisPalette(root, isPC) {
   };
 }
 
-export function irisPainter(c, art, framing, palette, print = null) {
-  const { x: fx, y: fy, zoom, tint: tintStrength } = irisFraming(framing, art.naturalWidth / art.naturalHeight);
+export function irisPainter(c, art, framing, palette, print = null, drawShot = null) {
+  const { x: fx, y: fy, zoom, tint: tintStrength } = irisFraming(framing, drawShot ? 1 : art.naturalWidth / art.naturalHeight);
   const { ink, tone, paper, steel, black, mint, shine } = palette;
   const { focusX, focusY, scale } = IRIS;
   let seed = 71;
@@ -120,6 +120,7 @@ export function irisPainter(c, art, framing, palette, print = null) {
     poly([a, top, a + width, top, b + width, bottom, b, bottom], paint);
   }
   function shot(x, y, z, dx = 0) {
+    if (drawShot) return drawShot(x, y, z, dx);
     const w = IRIS.width * zoom * z,
       h = (w * art.naturalHeight) / art.naturalWidth;
     c.drawImage(art, x - w * fx + dx, y - h * fy, w, h);

@@ -24,8 +24,8 @@
   --glus-rc-dd-hope: var(--glus-amber);
   --glus-rc-dd-fear: var(--glus-rc-info);
 }
-.glus-rc[data-tone="hope"] { --glus-rc-tone: var(--glus-rc-dd-hope); --glus-rc-slab: var(--glus-rc-dd-hope); --glus-rc-on: var(--glus-rc-on-slab); }
-.glus-rc[data-tone="fear"] { --glus-rc-tone: var(--glus-rc-dd-fear); --glus-rc-slab: var(--glus-rc-dd-fear); --glus-rc-on: var(--glus-rc-on-slab); }
+.glus-rc[data-tone="hope"] { --glus-rc-tone: var(--glus-rc-dd-hope); --glus-rc-slab: var(--glus-rc-dd-hope); }
+.glus-rc[data-tone="fear"] { --glus-rc-tone: var(--glus-rc-dd-fear); --glus-rc-slab: var(--glus-rc-dd-fear); }
 
 /* ── The duality die ── */
 .glus-rc-dd { width: calc(5 * var(--u)); height: calc(3.6 * var(--u)); }

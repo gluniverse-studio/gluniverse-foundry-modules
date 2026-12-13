@@ -19,33 +19,34 @@ import { coverPlacement, cropFor, headBox, projectCover } from "../../core/face-
  * on the inner side.
  */
 export const CARD_BOX = Object.freeze({
-  normal:  Object.freeze({ w: 284, h: 50, strip: 132 }),
-  active:  Object.freeze({ w: 350, h: 96, strip: 166 }),
-  boss:    Object.freeze({ w: 300, h: 64, strip: 134 }),
-  delayed: Object.freeze({ w: 262, h: 40, strip: 118 }),
-  down:    Object.freeze({ w: 236, h: 28, strip: 84 }),
+  normal:  Object.freeze({ w: 218, h: 34, strip: 36 }),
+  next:    Object.freeze({ w: 250, h: 46, strip: 78 }),
+  active:  Object.freeze({ w: 300, h: 102, strip: 264, foot: 36 }),
+  boss:    Object.freeze({ w: 270, h: 58, strip: 104 }),
+  delayed: Object.freeze({ w: 230, h: 40, strip: 86 }),
+  down:    Object.freeze({ w: 218, h: 28, strip: 66 }),
   // A boss's other sizes: the Supreme tier, an extra turn (either tier), and
   // each of them on its turn. Rows of the same table so the eye band is
   // composed for the box the row is really drawn in.
-  bossSupreme:       Object.freeze({ w: 312, h: 72, strip: 138 }),
-  bossExtra:         Object.freeze({ w: 292, h: 56, strip: 132 }),
-  activeBoss:        Object.freeze({ w: 350, h: 104, strip: 166 }),
-  activeBossSupreme: Object.freeze({ w: 350, h: 110, strip: 166 }),
-  activeBossExtra:   Object.freeze({ w: 350, h: 100, strip: 166 })
+  bossSupreme:       Object.freeze({ w: 284, h: 64, strip: 110 }),
+  bossExtra:         Object.freeze({ w: 258, h: 52, strip: 98 }),
+  activeBoss:        Object.freeze({ w: 300, h: 110, strip: 264, foot: 36 }),
+  activeBossSupreme: Object.freeze({ w: 300, h: 116, strip: 264, foot: 36 }),
+  activeBossExtra:   Object.freeze({ w: 300, h: 106, strip: 264, foot: 36 })
 });
 
 /** How far the eye strip runs past the slab's end, fading, toward the screen edge. */
-export const STRIP_BLEED = 40;
+export const STRIP_BLEED = 14;
 
 /**
  * The eye band, in face-frame terms: the crop is `head height / headRatio` tall
- * and the eye line sits at `eyeLine` of it. Resting is brow to nose; the active
- * card opens to brow to mouth. The same two numbers on every row are what keep
- * the eye line level down the rail.
+ * and the eye line sits at `eyeLine` of it. Later turns need a small face,
+ * the larger upcoming rows show a tighter band, the active one a panorama.
  */
 export const EYE_FRAMES = Object.freeze({
-  normal:   Object.freeze({ headRatio: 3.0, eyeLine: 0.48 }),
-  expanded: Object.freeze({ headRatio: 1.55, eyeLine: 0.41 })
+  face:     Object.freeze({ headRatio: 1.26, eyeLine: 0.43 }),
+  normal:   Object.freeze({ headRatio: 3.0, eyeLine: 0.43 }),
+  expanded: Object.freeze({ headRatio: 1.75, eyeLine: 0.45 })
 });
 
 /** Where the eyes' midpoint sits across the strip (the slab's cut eats the left of it). */
@@ -61,6 +62,15 @@ export const NO_HEAD_BAND = 0.22;
  */
 export const MAX_UPSCALE = 2;
 
+/** Walk visible rows starting at the active combatant. Consume NEXT only
+ * after the host accepts the row, so a hidden actor never takes the slot. */
+export function nextCandidate(row, activeId, hasNext) {
+  return !hasNext && !row.defeated && row.id !== activeId;
+}
+
+/** The active portrait gets its own line above the name and health. */
+export const portraitHeight = box => box.h - (box.foot ?? 0);
+
 const STRIP_OF = Object.freeze({ normal: CARD_BOX.normal, expanded: CARD_BOX.active });
 
 /**
@@ -75,7 +85,7 @@ export function stripBoxes(card = {}) {
   const normal = card.defeated ? CARD_BOX.down
     : card.delayed ? CARD_BOX.delayed
     : card.boss ? CARD_BOX[`boss${tier}`]
-    : CARD_BOX.normal;
+    : card.next ? CARD_BOX.next : CARD_BOX.normal;
   return { normal, expanded };
 }
 const round1 = n => Math.round(n * 10) / 10;
@@ -114,8 +124,8 @@ export function eyeFrames(entry, { dpr = 1, edge = "right", boxes = STRIP_OF } =
   const frames = { mask: {} };
   for (const mode of ["normal", "expanded"]) {
     const box = boxes[mode] ?? STRIP_OF[mode];
-    const { strip: stripW, h: stripH } = box;
-    const shot = EYE_FRAMES[mode];
+    const stripW = box.strip, stripH = portraitHeight(box);
+    const shot = box === CARD_BOX.normal ? EYE_FRAMES.face : EYE_FRAMES[mode];
     let crop = subject ? cropFor(subject, { aspect: stripW / stripH, ...shot }, { eyes: true }) : null;
     if (crop) crop = boundUpscale(crop, shot.eyeLine, entry, stripH * dpr);
     else crop = topBand(entry, stripW / stripH);
@@ -248,18 +258,65 @@ const MEDAL_GLYPH = Object.freeze({
   secret: '<path d="M15.2 16.2a4.9 4.9 0 1 1 7.5 4.1c-1.6 1-2.1 1.7-2.1 3.3h-2.9c0-2.7 1-4 2.9-5.2a2.1 2.1 0 1 0-2.6-2.2Zm2.3 9.6h3.2v3.2h-3.2Z" fill="currentColor"/>'
 });
 
-/**
- * The disposition medallion: an ink disc, a paper ring, a dashed ring in the
- * card's tone, and one glyph. Drawn, never a font icon, so it stays crisp at
- * every size the turn change tweens it through.
- */
+/** The side glyph seals the join between initiative and name. The broken
+ * diamond keeps its shape on either edge of the screen. */
 export function medallion(kind) {
   const glyph = MEDAL_GLYPH[kind] ?? MEDAL_GLYPH.neutral;
   return '<svg viewBox="0 0 40 40" aria-hidden="true" focusable="false">'
-    + '<circle class="gluni-card-medal-disc" cx="20" cy="20" r="18.5"/>'
-    + '<circle class="gluni-card-medal-ring" cx="20" cy="20" r="15"/>'
+    + '<path class="gluni-card-medal-disc" d="M20 0 40 20 20 40 0 20Z"/>'
+    + '<path class="gluni-card-medal-ring" d="M17 5 2 20 17 35M23 35 38 20 23 5"/>'
     + glyph + "</svg>";
 }
+
+/** A notch per listed turn, starting at noon. Beyond 24, adjacent marks
+ * merge at HUD scale so the dial becomes continuous. The text stays exact.
+ * Use only the order already filtered for this viewer. */
+export function roundDial(order) {
+  const count = order?.count ?? 0;
+  if (!Number.isInteger(count) || count < 1 || !Number.isInteger(order.index)) return "";
+  const index = clamp(order.index, 1, count);
+  const notch = count <= 24 ? 0.025 * count : 0;
+  const ring = (part, dash) => `<circle class="gluni-dial-${part}" cx="30" cy="30" r="26" pathLength="${count}" stroke-dasharray="${dash}"/>`;
+  const ticks = `${1 - notch} ${notch}`;
+  return '<svg class="gluni-round-dial" viewBox="0 0 60 60" aria-hidden="true" focusable="false">'
+    + '<g transform="rotate(-90 30 30)">'
+    + '<circle class="gluni-dial-index" cx="30" cy="30" r="21" pathLength="36" stroke-dasharray="0.22 0.78"/>'
+    + '<circle class="gluni-dial-quarter" cx="30" cy="30" r="21" pathLength="4" stroke-dasharray="0.046 0.954"/>'
+    + ring("track", ticks)
+    + (index > 1 ? ring("spent", `${index - 1 - notch} ${count}`) : "")
+    + `<g transform="rotate(${360 * (index - 1) / count} 30 30)">`
+    + ring("now", `${1 - notch} ${count}`)
+    + '<path class="gluni-dial-hand" d="M47 30l5 -2.4v4.8Z"/>'
+    + '</g></g></svg>';
+}
+
+/**
+ * One reusable engraving on the acting portrait. The margins carry the
+ * arcs, two rulers and the closing shutters. Nothing covers the gaze at rest.
+ * ViewBox in the active portrait's coordinates, mirrored as a unit on the left.
+ */
+export const TURN_ENGRAVING = `
+  <div class="gluni-turn-art" aria-hidden="true">
+    <svg viewBox="0 0 300 66" preserveAspectRatio="none" focusable="false">
+      <path class="gluni-art-bed" d="M44 0h80L93 66H44ZM300 0h-16l-31 66h47Z"/>
+      <g class="gluni-art-arc">
+        <circle cx="14" cy="33" r="76" stroke-width="10" stroke-dasharray="41 2 8 2 3 13" opacity=".3"/>
+        <circle cx="14" cy="33" r="76" pathLength="120" stroke-width="6" stroke-dasharray=".23 .77"/>
+        <circle cx="14" cy="33" r="83" stroke-width=".8" stroke-dasharray="47 3 12 2 5 3"/>
+      </g>
+      <g class="gluni-art-arc gluni-art-arc--outer">
+        <circle cx="14" cy="33" r="88" stroke-width="2.5" stroke-dasharray="24 5 6 2 2 4"/>
+        <circle cx="14" cy="33" r="69" stroke-width="3" pathLength="48" stroke-dasharray=".2 .8"/>
+      </g>
+      <path class="gluni-art-accent" d="M68 0h5L55 66h-5ZM298 0h2l-31 66h-2Z"/>
+      <path class="gluni-art-rule" d="M77 0 59 66m237-66-31 66m-121-60h45m11 0h66m-148 54h26m116-24 6-13"/>
+      <path class="gluni-art-rule" stroke-width="3" stroke-dasharray="1 3" d="M152 5h37m18 0h45M180 61h57"/>
+      <path class="gluni-art-spark" d="M189 6l6-1 1-4 1 4 6 1-6 1-1 4-1-4Z"/>
+      <path class="gluni-art-accent" d="M278 6h8l-2 4h-8Zm-4 7h8l-2 4h-8Zm-4 7h8l-2 4h-8Z"/>
+      <path class="gluni-art-slit" d="M-70 -5H102L66 71H-70ZM370 -5H289L253 71H370Z"/>
+    </svg>
+    <i></i>
+  </div>`;
 
 export function medallionKind(card) {
   if (card.mystery) return "secret";

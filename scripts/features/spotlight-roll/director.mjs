@@ -9,12 +9,12 @@
  * agree on the frame.
  *
  * Collaborators (all injected):
- *   overlay   the stele overlay (overlay/monolith.mjs) — DOM + timelines
+ *   overlay   the lane overlay (overlay/sightline.mjs) — DOM + timelines
  *   dice      a dice host: createDice(specs) / place / setLights / render / clear
  *   backdrop  Backdrop (backdrop.mjs), or null for the CSS path only
  *   ladder    a Budget ladder over SHED_ORDER, or null
  */
-import { createTumble, idlePose, TUMBLE } from "./tumble.mjs";
+import { createTumble, idlePose } from "./tumble.mjs";
 import { scheduleBeats } from "./timeline.mjs";
 import { MAX_DICE } from "./backdrop.mjs";
 import { eases } from "../../core/motion.mjs";
@@ -70,7 +70,7 @@ export class Director {
    * @param {object} o
    * @param {HTMLElement} o.root   the .glsr element
    * @param {{bg, cssbg, back, dice, front}} o.layers
-   * @param {object} o.overlay     overlay module (default export of overlay/monolith.mjs)
+   * @param {object} o.overlay     overlay module (default export of overlay/sightline.mjs)
    * @param {object} o.dice        dice host
    * @param {object|null} o.backdrop
    * @param {object|null} o.ladder
@@ -93,7 +93,7 @@ export class Director {
 
   /**
    * Mount a request. `request` = { layout, rolls: [model], defender, sharedDc }.
-   * Resolves once the dice exist, so the entrance never shows an empty stele.
+   * Resolves once the dice exist, so the entrance never shows an empty lane.
    */
   async mount(request, { anime, requestAt = this.now(), diceSpecs = null } = {}) {
     this.request = request;
@@ -108,9 +108,10 @@ export class Director {
     // One entry per die: { faces } here, plus whose appearance it wears when the host is DSN.
     const specs = diceSpecs ?? request.rolls.map((m) => diceSpecOf(m).map((faces) => ({ faces })));
     const dice = await this.dice.createDice(specs);
+    if (this.ended) return this;
     const ctx = {
       root: this.root, back: this.layers.back, front: this.layers.front, cssbg: this.layers.cssbg,
-      request, model: request.rolls[0], motion: this.motion, palette: this.palette, ARRIVE_MS, anime, i18n: this.i18n,
+      request, iris: this.iris, model: request.rolls[0], motion: this.motion, palette: this.palette, ARRIVE_MS, anime, i18n: this.i18n,
     };
     this.instance = this.overlay.mount(ctx);
     this.rolls = request.rolls.map((model, i) => ({ i, model, dice: dice[i] ?? [], throwAt: null, beats: null, tumbles: null, steps: null, throwTl: null }));
@@ -124,7 +125,7 @@ export class Director {
   }
 
   _setRender() {
-    const gl = !!this.backdrop?.ok && (this.ladder ? this.ladder.allows("backdrop") : true) && !this.cssOnly;
+    const gl = this.motion >= 1 && !!this.backdrop?.ok && (this.ladder ? this.ladder.allows("backdrop") : true) && !this.cssOnly;
     const want = gl ? "webgl" : "css";
     if (this.root.dataset.render !== want) this.root.dataset.render = want;
     return gl;
@@ -151,18 +152,16 @@ export class Director {
     r.throwTl?.revert?.();
     r.model = model;
     r.steps = (model.mods ?? []).filter((x) => x.enabled && x.value !== 0);
-    const single = this._kept(r) != null;
     r.beats = scheduleBeats({
       mods: model.sealed ? 0 : r.steps.length,
       natural: model.sealed ? null : model.roll?.natural,
       dcHidden: !model.sealed && model.dc?.mode === "hidden" && model.dc?.value != null,
       fortune: !!model.roll?.fortune,
       crit: !!model.crit,
-      scale: this.motion,
+      scale: this.motion || 1,
     });
-    r.single = single;
     const values = this._faceValues(r, seed);
-    r.tumbles = r.dice.map((d, k) => createTumble({ target: d.targetFor(values[k]), from: fromPoses[k], seed: seed + i * 104729 + k * 7919, scale: this.motion }));
+    r.tumbles = r.dice.map((d, k) => createTumble({ target: d.targetFor(values[k]), from: fromPoses[k], seed: seed + i * 104729 + k * 7919, scale: this.motion || 1 }));
     r.faceValues = values;
     this.instance?.arrive?.seek?.(ARRIVE_MS);
     r.throwTl = this.instance.throwTimeline(r.beats, model, i);
@@ -172,7 +171,7 @@ export class Director {
     this.releaseAt = null;
   }
 
-  /** Index of the one die whose face counts the total up, or null. */
+  /** Index of the kept natural, or null for a pool. */
   _kept(r) {
     const n = r.dice.length;
     if (n === 1) return 0;
@@ -237,7 +236,11 @@ export class Director {
     for (const el of this.root.querySelectorAll(`[data-roll="${i}"]`)) {
       if (el.dataset.phase !== phase) el.dataset.phase = phase;
       // A control this screen may not use is not drawn (styles/spotlight-roll-app.css).
-      if (el.dataset.mayAct !== may) el.dataset.mayAct = may;
+      if (el.dataset.mayAct !== may) {
+        el.dataset.mayAct = may;
+        const mods = el.querySelector(".glsr-mods");
+        if (mods) mods.inert = may === "0";
+      }
       const d = degree == null ? "none" : String(degree);
       if (el.dataset.degree !== d) el.dataset.degree = d;
       if (natural) el.dataset.natural = String(natural); else delete el.dataset.natural;
@@ -249,40 +252,31 @@ export class Director {
     if (!this.instance || this.ended) return;
     const now = this.now();
     const { width, height, dpr } = viewport;
-    const time = now / 1000;
     this.dice.resize?.(width, height);
-    const aMs = this.frozen?.arrive != null ? this.frozen.arrive : now - this.requestAt;
+    const still = this.motion < 1;
+    const aMs = !this.motion ? ARRIVE_MS : this.frozen?.arrive != null ? this.frozen.arrive : now - this.requestAt;
     if (this.rolls.every((r) => r.throwAt == null)) this.instance.arrive?.seek?.(Math.max(0, Math.min(aMs, ARRIVE_MS)));
     if (aMs >= ARRIVE_MS && this.armedAt == null) this.armedAt = this.requestAt + ARRIVE_MS;
-    const sec = Math.max(0, (now - (this.armedAt ?? this.requestAt)) / 1000);
+    const sec = still ? 0 : Math.max(0, (now - (this.armedAt ?? this.requestAt)) / 1000);
     if (this.armedAt != null) this.instance.armed?.(sec);
-    const appear = Math.min(1, Math.max(0, (aMs - ARRIVE_MS * 0.35) / (ARRIVE_MS * 0.5)));
+    const appear = still ? 1 : Math.min(1, Math.max(0, (aMs - ARRIVE_MS * 0.35) / (ARRIVE_MS * 0.5)));
 
-    const diceA = new Float32Array(MAX_DICE * 4), diceB = new Float32Array(MAX_DICE * 4);
     const states = [];
     let lights = null, focusU = null, allEnded = this.rolls.length > 0;
     const idlePhase = this.armedAt == null ? "request" : "armed";
     const P = this.palette;
 
+    const placements = [];
     for (const r of this.rolls) {
-      const anchor = this.instance.dieAnchor(r.i);
-      const pair = r.dice.length === 2 && !!r.model.roll?.fortune;
-      const slots = diceLayout(anchor, r.dice.length, { pair });
-      const slot = r.i < MAX_DICE ? r.i * 4 : -1;
       let st;
       if (r.throwAt == null) {
         // A dismissed request does not wait for rolls nobody threw.
         if (!this.dismissed) allEnded = false;
-        const crouch = r.chargeAt == null ? 0 : eases.outCubic(Math.min(1, (now - r.chargeAt) / (260 * this.motion)));
-        const gone = this.dismissed ? Math.max(0, 1 - (now - this.releaseAt) / (500 * this.motion)) : 1;
-        r.dice.forEach((d, k) => {
-          const p = idlePose(sec, SEED + r.i * 3 + k);
-          d.setPose(p.q); d.pose = p.q; d.shatter?.(0);
-          this.dice.place(d, slots[k], p.lift - crouch * 0.06, (eases.outBack(1.4)(appear) || 0.0001) * (1 - crouch * 0.08) * gone || 0.0001);
-        });
+        const crouch = still || r.chargeAt == null ? 0 : eases.outCubic(Math.min(1, (now - r.chargeAt) / (260 * this.motion)));
+        const gone = still ? 1 : this.dismissed ? Math.max(0, 1 - (now - this.releaseAt) / (500 * this.motion)) : 1;
+        placements.push({ r, crouch, gone });
         st = { index: r.i, phase: idlePhase, degree: null, ms: null };
         this._stamp(r.i, idlePhase, null, null);
-        if (slot >= 0) { diceA.set([anchor.x * dpr, (height - anchor.y) * dpr, anchor.size * 0.5 * dpr, -1], slot); diceB.set([-1, -1, -1, 0], slot); }
       } else {
         const m = r.model, b = r.beats;
         const ms = this._ms(r, now);
@@ -292,10 +286,17 @@ export class Director {
         while (step < b.tally.length && ms >= b.tally[step]) step++;
         const kept = this._kept(r);
         const base = m.sealed ? null : kept != null ? (m.roll?.dice?.[kept]?.value ?? 0) : (m.roll?.dice ?? []).reduce((a, d) => a + (d.value ?? 0), 0);
-        const running = base == null ? null : base + r.steps.slice(0, step).reduce((a, x) => a + x.value, 0);
-        const hot = step > 0 && ms - b.tally[step - 1] < 260;
-        const poses = r.tumbles.map((tb) => tb.at(Math.max(0, ms) / 1000));
-        const rate = poses[0]?.rate ?? 0;
+        // PF2e totals include terms a physical die cannot show (d100
+        // zeroes, dropped terms). Subtract only the uncounted modifiers.
+        const running = base == null ? null : m.roll?.total == null
+          ? base + r.steps.slice(0, step).reduce((a, x) => a + x.value, 0)
+          : m.roll.total - r.steps.slice(step).reduce((a, x) => a + x.value, 0);
+        const hot = step > 0 && ms - b.tally[step - 1] < 145 * this.motion;
+        const poses = r.tumbles.map((tb, k) => {
+          if (!still) return tb.at(Math.max(0, ms) / 1000);
+          return ms < b.land ? idlePose(0, SEED + r.i * 3 + k) : tb.at(tb.total);
+        });
+        const rate = still ? 0 : poses[0]?.rate ?? 0;
         const degree = ms >= b.degree ? m.degree : null;
         const natural = ms >= (b.natural ?? Infinity) ? m.roll?.natural : null;
         const info = { index: r.i, phase, beats: b, running, step, rate, natural: m.roll?.natural ?? null, degree: m.degree, model: m, pose: poses[0] };
@@ -303,37 +304,9 @@ export class Director {
         this.instance.frame?.(ms, info);
         this._stamp(r.i, phase, degree, natural);
 
-        const fortP = b.fortune != null ? Math.min(1, Math.max(0, (ms - b.fortune) / (520 * this.motion))) : 0;
-        // The dice leave with the stele: over the exit they sink and shrink to
-        // nothing, or they hang alone over the board after everything else has gone.
-        const exitP = ms > b.out ? Math.min(1, (ms - b.out) / Math.max(1, b.end - b.out)) : 0;
-        const exitK = 1 - eases.outCubic(Math.min(1, exitP / 0.6));
-        r.dice.forEach((d, k) => {
-          const p = { ...poses[k], scale: poses[k].scale * exitK || 0.0001, lift: poses[k].lift - exitP * 0.2 };
-          d.setPose(p.q); d.pose = p.q;
-          if (pair) {
-            const glide = eases.inOutCubic(fortP);
-            const off = (k ? 0.62 : -0.62) * anchor.size * (k === 0 ? 1 - glide : 1);
-            const size = anchor.size * (0.78 + (k === 0 ? 0.22 * glide : 0));
-            this.dice.place(d, { x: anchor.x + off, y: anchor.y, size }, p.lift, p.scale);
-            if (k === 1) d.shatter?.(fortP);
-          } else this.dice.place(d, slots[k], p.lift, p.scale);
-        });
-        if (kept != null) {
-          const die = r.dice[kept], face = r.faceValues[kept];
-          if (m.sealed) die.relabel?.(face, ms >= b.land ? "?" : String(face), false);
-          // Hot only on the beat a modifier lands. A crit's light is the rim's
-          // job: a glyph held hot under DSN's bloom smears into a white face
-          // nobody can read — on the one roll everybody is reading.
-          else die.relabel?.(face, String(running), hot);
-        }
-
+        placements.push({ r, ms, poses });
         const degColor = m.degree == null ? P.accent : [P.crimson, P.fail, P.success, P.gold][m.degree];
         const degT = sinceS(ms, b.degree);
-        if (slot >= 0) {
-          diceA.set([anchor.x * dpr, (height - anchor.y) * dpr, anchor.size * 0.5 * dpr, m.degree == null ? -1 : degT], slot);
-          diceB.set([m.degree == null || degT < 0 ? -1 : m.degree, sinceS(ms, b.natural), sinceS(ms, b.land), rate / TUMBLE.spinPeak], slot);
-        }
         st = { index: r.i, phase, degree, ms };
         if (r.i === this.focus) {
           const natHot = b.natural != null && ms >= b.natural ? Math.exp(-(ms - b.natural) / 500) : 0;
@@ -343,13 +316,8 @@ export class Director {
             ...(this.instance.lights?.(ms, info) ?? {}),
           };
           focusU = {
-            uT: ms, uRate: rate / TUMBLE.spinPeak, uArrive: 1,
-            uThrowT: Math.max(0, ms) / 1000, uLandT: sinceS(ms, b.land), uNatT: sinceS(ms, b.natural), uDcT: sinceS(ms, b.dcReveal),
-            uTallyT: step ? (ms - b.tally[step - 1]) / 1000 : -1, uTallyN: b.tally.length ? step / b.tally.length : 1,
-            uDegT: m.degree == null ? -1 : degT, uOutT: sinceS(ms, b.out), uFortT: sinceS(ms, b.fortune),
-            uDegree: m.degree ?? -1, uNatural: m.roll?.natural === 20 ? 20 : m.roll?.natural === 1 ? 1 : 0, uCrit: m.crit ? 1 : 0,
-            uDegColor: lin(degColor),
-            ...(this.instance.uniforms?.(ms, info) ?? {}),
+            uArrive: 1, uLandT: sinceS(ms, b.land), uDegT: m.degree == null ? -1 : degT,
+            uOutT: sinceS(ms, b.out), uDegColor: lin(degColor),
           };
         }
       }
@@ -366,20 +334,56 @@ export class Director {
     }
     this.instance.after?.(states);
 
+    // Group contraction, modifier trays and rerolls can move every
+    // seat. Read the final positions together after all layout writes.
+    for (const placement of placements) {
+      const { r } = placement;
+      const anchor = this.instance.dieAnchor(r.i);
+      const pair = r.dice.length === 2 && !!r.model.roll?.fortune;
+      const slots = diceLayout(anchor, r.dice.length, { pair });
+      if (!placement.poses) {
+        const { crouch, gone } = placement;
+        r.dice.forEach((d, k) => {
+          const p = idlePose(sec, SEED + r.i * 3 + k);
+          d.setPose(p.q); d.pose = p.q; d.shatter?.(0);
+          this.dice.place(d, slots[k], p.lift - crouch * 0.06, (eases.outBack(1.4)(appear) || 0.0001) * (1 - crouch * 0.08) * gone || 0.0001);
+        });
+      } else {
+        const { ms, poses } = placement;
+        const m = r.model, b = r.beats;
+        const fortP = still ? Number(ms >= b.fortune) : b.fortune != null ? Math.min(1, Math.max(0, (ms - b.fortune) / (520 * this.motion))) : 0;
+        // The dice leave with the lane: over the exit they sink and shrink to
+        // nothing, or they hang alone over the board after everything else has gone.
+        const exitP = !still && ms > b.out ? Math.min(1, (ms - b.out) / Math.max(1, b.end - b.out)) : 0;
+        const exitK = 1 - eases.outCubic(Math.min(1, exitP / 0.6));
+        r.dice.forEach((d, k) => {
+          const p = { ...poses[k], scale: poses[k].scale * exitK || 0.0001, lift: poses[k].lift - exitP * 0.2 };
+          d.setPose(p.q); d.pose = p.q;
+          if (pair) {
+            const glide = eases.inOutCubic(fortP);
+            const off = (k ? 0.62 : -0.62) * anchor.size * (k === 0 ? 1 - glide : 1);
+            const size = anchor.size * (0.78 + (k === 0 ? 0.22 * glide : 0));
+            this.dice.place(d, { x: anchor.x + off, y: anchor.y, size }, p.lift, p.scale);
+            if (k === 1) d.shatter?.(fortP);
+          } else this.dice.place(d, slots[k], p.lift, p.scale);
+        });
+        // Keep the natural on the die through every modifier. A blind
+        // throw masks every face, including both dice of a fortune roll.
+        if (m.sealed) r.dice.forEach((d, k) => d.relabel?.(r.faceValues[k], ms >= b.land ? "?" : String(r.faceValues[k]), false));
+      }
+    }
+
     const gl = this._setRender();
     if (gl) {
-      const fa = this.instance.dieAnchor(this.focus);
       this.backdrop.resize(width, height, dpr);
       this.backdrop.frame({
-        uRes: [this.backdrop.canvas.width, this.backdrop.canvas.height], uDpr: dpr, uTime: time, uAccent: lin(P.accent), uSeed: 0.37,
-        uDie: [fa.x * dpr, (height - fa.y) * dpr], uDieR: fa.size * 0.5 * dpr,
-        uThrowT: -1, uLandT: -1, uNatT: -1, uDcT: -1, uTallyT: -1, uTallyN: 0, uDegT: -1, uOutT: -1, uFortT: -1,
-        uDegree: -1, uNatural: 0, uCrit: 0, uRate: 0, uArrive: Math.min(1, aMs / ARRIVE_MS), uT: -1, uDegColor: lin(P.accent),
-        uDiceA: diceA, uDiceB: diceB, uDiceN: Math.min(MAX_DICE, this.rolls.length), uShed: this.ladder?.level ?? 0,
+        uRes: [this.backdrop.canvas.width, this.backdrop.canvas.height],
+        uAccent: lin(P.accent), uDegColor: lin(P.accent), uShed: this.ladder?.level ?? 0,
+        uLandT: -1, uDegT: -1, uOutT: -1, uArrive: Math.min(1, aMs / ARRIVE_MS),
         ...(focusU ?? {}),
       });
     }
-    this.dice.setLights(lights ?? { rim: rgbHex(P.accent), rimI: 6 * appear, fillI: 0.6, keyI: 1.6 * appear });
+    this.dice.setLights((still ? null : lights) ?? { rim: rgbHex(P.accent), rimI: 6 * appear, fillI: 0.6, keyI: 1.6 * appear });
     this.dice.render();
 
     if (allEnded && !this.frozen) {
@@ -392,6 +396,7 @@ export class Director {
     this.ended = true;
     for (const r of this.rolls) r.throwTl?.revert?.();
     this.instance?.arrive?.revert?.();
+    this.root.style.removeProperty("--glsr-motion");
     this.instance?.destroy?.();
     this.instance = null;
     for (const k of ["back", "front", "cssbg"]) this.layers[k]?.replaceChildren();

@@ -38,16 +38,16 @@ export const CARD_MOTION = Object.freeze({
   // A roll card arriving, the moment its message posts.
   cardIn: 480,
   ruleIn: 360,
-  stripDelay: 120,
-  unfold: 420,
-  artIn: 620,
-  artDelay: 60,
+  stripDelay: 60,
+  unfold: 260,
+  artIn: 380,
+  artDelay: 20,
   playerIn: 300,
   playerDelay: 140,
   nameIn: 380,
   nameDelay: 190,
   actionIn: 360,
-  actionDelay: 290,
+  actionDelay: 100,
   partIn: 300,
   partDelay: 300,
   quoteIn: 420,
@@ -62,13 +62,11 @@ export const CARD_MOTION = Object.freeze({
   dieSettle: 190,
   dieFlicker: 460,
   dieFlickerStep: 50,
-  stampDelay: 200,
+  stampDelay: 130,
   stampIn: 340,
-  count: 540,
+  count: 380,
   wordIn: 280,
   wordDelay: 160,
-  echoIn: 320,
-  echoDelay: 220,
   dcIn: 280,
   dcDelay: 280,
   stampHold: 560,
@@ -129,6 +127,9 @@ export function timing(root = null) {
     return Math.round(ms * scale);
   };
 }
+
+/** The portrait shutter has four vertices to match the band, including its slanted seam. */
+export const BAND_CLOSED = "polygon(0 0, 0 0, 0 100%, 0 100%)";
 
 /**
  * The card's resting shape: the slab's polygon with the chamfer on its lower right, the same polygon
@@ -202,7 +203,7 @@ export function collapse(node, duration) {
 }
 
 /** Counts a number up to its value, easing out. A non-numeric value is written straight in. */
-export function countUp(node, to, duration) {
+export function countUp(node, to, duration, prefix = "") {
   if (!node) return;
   if (!Number.isFinite(to)) {
     node.textContent = to ?? "";
@@ -215,12 +216,12 @@ export function countUp(node, to, duration) {
   const frame = (now) => {
     if (node._count !== id) return;
     const p = duration > 0 ? Math.max(0, Math.min(1, (now - t0) / duration)) : 1;
-    node.textContent = Math.round(from + (to - from) * (1 - (1 - p) ** 4));
+    node.textContent = prefix + Math.round(from + (to - from) * (1 - (1 - p) ** 4));
     if (p < 1) requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
   // The last write is a timer as well as a frame: a background tab runs no frames.
   setTimeout(() => {
-    if (node._count === id) node.textContent = to;
+    if (node._count === id) node.textContent = prefix + to;
   }, duration + CARD_MOTION.settleSlack);
 }

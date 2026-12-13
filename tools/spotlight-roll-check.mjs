@@ -116,6 +116,10 @@ if (RM.normalizeRequest({ ...base, dc: { mode: "shown", value: 27 } }).dc.value 
   const res = RM.normalizeResult({ reqId: "r1", slot: 0, seq: 1, at: 5, seed: 3, sealed: false, roll: { natural: 20, total: 37, dice: [{ faces: 20, value: 20 }] }, dc: 27, degree: 3, canReroll: true });
   const open = RM.viewModel(r, 0, res, i18n);
   if (open.sealed || open.degree !== 3 || open.dc.value !== 27) fail("model: an entitled result does not reach the view");
+  const early = RM.normalizeRequest({ ...base, dc: { mode: "hidden", has: true } });
+  if (RM.viewModel(early, 0, res, i18n).dc.value !== 27) fail("model: entitled result before the throw stamp loses the DC");
+  early.dc.mode = "never";
+  if (RM.viewModel(early, 0, res, i18n).dc.value != null) fail("model: a never-shown DC reaches the view");
   if (open.canReroll) fail("model: canReroll must also need the viewer's own right to act on the slot");
   const sres = RM.normalizeResult({ reqId: "r1", slot: 0, seq: 1, sealed: true, roll: { total: 37 }, degree: 3, dc: 27 });
   if (sres.roll || sres.degree != null || sres.dc != null) fail("model: normalizeResult keeps result fields on a sealed payload");
@@ -152,14 +156,14 @@ if (!/\.spotlight\) return/.test(crit)) fail("record: Critical must stand down f
 const PURE = ["tumble.mjs", "timeline.mjs", "director.mjs", "backdrop.mjs", "request-model.mjs", "constants.mjs"];
 const overlayDir = join(FEAT, "overlay");
 const overlayFiles = existsSync(overlayDir) ? readdirSync(overlayDir).filter((f) => f.endsWith(".mjs")).map((f) => `overlay/${f}`) : [];
-if (!overlayFiles.includes("overlay/monolith.mjs")) fail("overlay: scripts/features/spotlight-roll/overlay/monolith.mjs is missing");
+if (!overlayFiles.includes("overlay/sightline.mjs")) fail("overlay: scripts/features/spotlight-roll/overlay/sightline.mjs is missing");
 for (const f of [...PURE, ...overlayFiles]) {
   const src = read(`scripts/features/spotlight-roll/${f}`).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
   const hit = src.match(/(?<![.\w$])(game|canvas|ui|Hooks|foundry|fromUuid|CONFIG)\s*[.(\[]/);
   if (hit) fail(`purity: ${f} reaches for \`${hit[1]}\` — the preview and this tool load it with no Foundry`);
 }
 let overlay = null;
-try { overlay = (await imp("scripts/features/spotlight-roll/overlay/monolith.mjs")).default; } catch (e) { fail(`overlay: does not import under Node (${e.message})`); }
+try { overlay = (await imp("scripts/features/spotlight-roll/overlay/sightline.mjs")).default; } catch (e) { fail(`overlay: does not import under Node (${e.message})`); }
 
 /* ── 6. shader contract ──────────────────────────────────────────────── */
 const BD = await imp("scripts/features/spotlight-roll/backdrop.mjs");
@@ -189,8 +193,8 @@ for (const k of C.AUDIENCES) want.add(`GLSR.app.audience.${k}`);
 for (const k of C.FORTUNE) want.add(`GLSR.app.fortune.${k}`);
 for (const k of C.SAVES) want.add(`GLSR.app.save.${k}`);
 for (const k of DEGREE_KEYS) want.add(`GLSR.degree.${k}`);
-const overlayMod = overlay ? await imp("scripts/features/spotlight-roll/overlay/monolith.mjs") : null;
-if (overlayMod && !Array.isArray(overlayMod.I18N_DYNAMIC)) fail("i18n: overlay/monolith.mjs must export I18N_DYNAMIC (its runtime-built keys)");
+const overlayMod = overlay ? await imp("scripts/features/spotlight-roll/overlay/sightline.mjs") : null;
+if (overlayMod && !Array.isArray(overlayMod.I18N_DYNAMIC)) fail("i18n: overlay/sightline.mjs must export I18N_DYNAMIC (its runtime-built keys)");
 for (const k of overlayMod?.I18N_DYNAMIC ?? []) want.add(k);
 for (const k of want) if (!has(k)) fail(`i18n: missing key ${k}`);
 

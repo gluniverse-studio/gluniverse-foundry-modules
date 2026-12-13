@@ -294,7 +294,7 @@ ok(loose === 0, `boundsFromRoll admits ${loose} DCs that would have produced a d
   // The landing gate itself is driven, not read, in section 6c.
   ok(/landingOf\(message\)/.test(read("scripts/features/pf2e-odds/dice-highlight.mjs")) && !/landingOf|createChatMessage/.test(read("scripts/features/pf2e-odds/line-badges.mjs")), "both landing beats pass through one landingOf call (dice-highlight.mjs)");
   ok(/KNOWLEDGE_HOOK/.test(read("scripts/features/pf2e-odds/sheet.mjs")) && /KNOWLEDGE_HOOK/.test(read("scripts/features/pf2e-odds/save-prompt.mjs")), "sheets and save prompts redraw when knowledge changes");
-  ok(/headHTML\(next/.test(read("scripts/features/pf2e-odds/render.mjs")), "updateBadge redraws the heading");
+  ok(/breakdownHTML\(next, t, target/.test(read("scripts/features/pf2e-odds/render.mjs")), "updateBadge redraws the heading with the live target and breakdown");
 }
 
 {
@@ -665,6 +665,13 @@ for (const f of readdirSync(join(ROOT, "styles")).filter((f) => /^pf2e-odds.*\.c
   ok(!/\b(game|canvas|foundry|Hooks|ui|document|window)\s*[.?[]/.test(src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")), "line-place.mjs reaches the world or the DOM");
   ok(/from "\.\.\/stream-targets\/targeting\/target-geometry\.js"/.test(src), "line-place.mjs must lay the tag on stream-targets' own path, not a lookalike");
 
+  const views = new Map([["ab", { sourceId: "a", targetId: "b" }], ["ax", { sourceId: "a", targetId: "x" }], ["cb", { sourceId: "c", targetId: "b" }]]);
+  const focus = (acting, keys = [], automatic = true) => P.detailFor(views, { acting, combat: !!acting, hovered: new Set(keys), automatic });
+  ok(focus("a") === null && focus(null) === null, "crowded lines wait for one explicit focus");
+  ok(focus("c") === "cb" && focus("c", [], false) === null, "a single acting pair opens unless the budget is shedding detail");
+  ok(focus("c", ["b"]) === "cb" && focus("c", ["x"]) === "ax", "a hovered target takes priority, breaking ties by turn");
+  ok(focus("a", ["a", "b", "badge:cb"], false) === "cb", "focus on a specific tag wins over both tokens and the current turn");
+
   const grid = 100;
   const path = P.linePath({ from: { x: 100, y: 500 }, to: { x: 900, y: 300 }, sourceSize: 100, targetSize: 100, gridSize: grid });
   const a = P.tagAnchor(path, 0.72, grid);
@@ -685,6 +692,9 @@ for (const f of readdirSync(join(ROOT, "styles")).filter((f) => /^pf2e-odds.*\.c
   const boxA = { x: two[0].tag.x, w: 80 };
   const boxB = { x: two[1].tag.x, w: 80 };
   ok(boxA.x + boxA.w <= boxB.x || boxB.x + boxB.w <= boxA.x, "two tags on one spot: the second slides along its line instead of covering the first");
+  const token = { x: 451, y: 267, w: 96, h: 96 };
+  const clear = P.placeLines([{ at: (share) => ({ x: 500 + (share - 0.72) * 500, y: 300, nx: 0, ny: 1 }), w: 80, h: 21 }], vp, { obstacles: [token] })[0].tag;
+  ok(clear.x + 80 <= token.x || clear.x >= token.x + token.w, "a compact readout avoids covering a token where space allows");
   const plated = P.placeLines([{ at: at(500, 300), w: 80, h: 21, plate: { w: 214, h: 120 } }], vp, { obstacles: [{ x: 400, y: 320, w: 300, h: 200 }] })[0];
   const pb = { x: plated.plate.x, y: plated.plate.y, w: 214, h: 120 };
   ok(!(pb.x < 700 && 400 < pb.x + pb.w && pb.y < 520 && 320 < pb.y + pb.h), "an open plate keeps off a token when there is room elsewhere");
@@ -713,6 +723,34 @@ for (const f of readdirSync(join(ROOT, "styles")).filter((f) => /^pf2e-odds.*\.c
   ok(/\[v\.sourceId, v\.targetId\]\)\s*\{\s*const anchor = dioramaAnchor\(id\)/.test(lb), "the frame signature tracks both Diorama anchors");
 }
 
+/* The strip encodes the viewer's faces. An interval beside the headline
+   is safe only when a single run on the die actually earns the result. */
+{
+  const { badgeHTML, diceHTML } = await imp("scripts/features/pf2e-odds/render.mjs");
+  const who = { rollerIsCreature: false, defenderIsCreature: true, isGM: false };
+  const model = (known, spec = {}) => VM.buildModel({ probe: { mod: 12, dc: { value: 21 } }, who, known, ...spec });
+  const exact = { lo: 21, hi: 21 };
+  const badge = badgeHTML(model(exact));
+  ok((badge.match(/class="glod-pip"/g) ?? []).length === 20, "the strip has twenty face marks");
+  ok(badge.includes("9–20") && badge.includes('data-face="9" data-d="s"'), "the face interval starts on the first success");
+  ok(badgeHTML(model(exact, { invert: true })).includes("1–8"), "the caster's strip names the target's failing faces");
+  ok(/<details class="glod-badge.+<summary class="glod-tag".+<\/summary><div class="glod-more">/.test(badge), "one native disclosure puts the details behind the chance");
+  const aiming = badge.slice(0, badge.indexOf("</summary>"));
+  ok(!/glod-head|glod-chips|glod-gm|glod-dc/.test(aiming), "the default game readout leaves action text and modifiers in the fold");
+  ok(aiming.includes("glod-aim") && aiming.includes("glod-critical") && aiming.includes("9+"), "the hit symbol, critical share and minimum face are visible");
+  ok(badgeHTML(model(exact, { invert: true })).includes("≤8"), "the caster needs a low enemy roll");
+  const unseen = badgeHTML(model(null));
+  ok((unseen.match(/data-u="x"/g) ?? []).length === 20 && !unseen.includes("glod-needed"), "an unseen defence never names a winning face");
+  for (const m of [model({ lo: 18, hi: 22 }), model(exact, { flatDc: 5 }), model(exact, { probe: { mod: 12, dc: { value: 21 }, rollTwice: { fixed: 10 } } })]) {
+    ok(!badgeHTML(m).includes("glod-needed"), "no threshold for uncertain, flat-gated or fixed rolls");
+  }
+  const gap = model(exact);
+  gap.odds.faces[12] = { face: 13, lo: 1, hi: 1, certain: true };
+  ok(!badgeHTML(gap).includes("glod-needed"), "a discontinuous set of successes is never presented as one range");
+  ok(!diceHTML({ degree: 2 }).includes("glod-dice-tooth"), "a hidden natural leaves no mark on the strip");
+  ok(diceHTML({ face: 20, degree: 3 }).includes('translate(41.8 0)'), "the 20 on the landed die matches the strip");
+}
+
 /* ── the skin ───────────────────────────────────────────────────────────── */
 
 {
@@ -739,7 +777,7 @@ for (const f of readdirSync(join(ROOT, "styles")).filter((f) => /^pf2e-odds.*\.c
     ok(rootBlock?.[1].includes(root), `${root} is drawn but the skin is not declared on it`);
   }
   const px = (k) => Number(rootBlock?.[2].match(new RegExp(`--glod-h-${k}:\\s*(\\d+)px`))?.[1]);
-  ok(px("c") > px("s") && px("s") > px("f") && px("f") > px("cf") && px("cf") > 0, "the skyline's heights must rank the degrees: critical > success > failure > critical failure");
+  ok(px("c") > px("s") && px("s") > px("f") && px("f") > px("cf") && px("cf") > 0, "the strip's heights must rank the degrees: critical > success > failure > critical failure");
   // Every animation names a keyframe that exists, or the beat silently never plays.
   const motion = read("styles/gl-motion.css");
   for (const m of all.matchAll(/animation:\s*([\w-]+)/g)) {
@@ -749,7 +787,7 @@ for (const f of readdirSync(join(ROOT, "styles")).filter((f) => /^pf2e-odds.*\.c
   // A face never seen is a question mark, not a hue: no violet, no ???.
   ok(!/violet|holo/.test(all), "the unknown state is a hatch, not a hue");
   const R = await imp("scripts/features/pf2e-odds/render.mjs");
-  ok(!/\?\?\?/.test(R.headlineHTML({ state: "unknown" }) + R.compactHTML({ state: "unknown", headline: null })), "unknown reads as a single ?");
+  ok(!/\?\?\?/.test(R.headlineHTML({ state: "unknown" }) + R.badgeHTML({ state: "unknown", headline: null })), "unknown reads as a single ?");
 }
 
 /* ── report ─────────────────────────────────────────────────────────────── */

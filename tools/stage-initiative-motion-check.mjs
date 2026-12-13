@@ -121,14 +121,14 @@ export async function runStageInitiativeMotionChecks() {
     const shell = initiative.root.querySelector('.gluni-shell');
     check(!shell.style.getPropertyValue('--gluni-fit') && box('.gluni-shell').bottom <= innerHeight,
       'Initiative rail that fits the screen is left at full size');
-    initiative.root.innerHTML = rail(Math.ceil(innerHeight / 55) + 2);
+    initiative.root.innerHTML = rail(Math.ceil(innerHeight / 38) + 2);
     initiative.applyFloatingControls(initiative.measureFloatingControls());
     const fit = Number(initiative.root.querySelector('.gluni-shell').style.getPropertyValue('--gluni-fit'));
     check(fit > 0 && fit < 1 && box('.gluni-shell').bottom <= innerHeight && box('.gluni-card--delayed').bottom <= innerHeight,
       'Initiative rail taller than the screen is scaled to fit, delayed dock included');
     // Every render rebuilds the shell, so the fit is measured again on a shell
     // drawn at full size: it must come out the same, not shrink once more.
-    initiative.root.innerHTML = rail(Math.ceil(innerHeight / 55) + 2);
+    initiative.root.innerHTML = rail(Math.ceil(innerHeight / 38) + 2);
     initiative.applyFloatingControls(initiative.measureFloatingControls());
     const again = Number(initiative.root.querySelector('.gluni-shell').style.getPropertyValue('--gluni-fit'));
     check(Math.abs(again - fit) < 0.002, 'Initiative rail keeps the same fit when a render rebuilds the shell');

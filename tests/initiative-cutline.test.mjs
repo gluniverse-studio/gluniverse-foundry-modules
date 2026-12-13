@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import {
-  CARD_BOX, EYE_FRAMES, EYE_X, STRIP_BLEED, cardKind, eyeFrames, hpReading, hpTone, mayReadHp, medallion, medallionKind,
-  stripBoxes
+  CARD_BOX, EYE_FRAMES, EYE_X, STRIP_BLEED, cardKind, eyeFrames, hpReading, hpTone, mayReadHp, medallion, medallionKind, nextCandidate, roundDial,
+  portraitHeight, stripBoxes
 } from "../scripts/features/initiative/cutline.mjs";
 import { projectCover } from "../scripts/core/face-frame-math.mjs";
 
@@ -15,7 +15,7 @@ const BOX = { normal: CARD_BOX.normal, expanded: CARD_BOX.active };
 /** Where an image point lands in a mode's strip (box = strip + bleed). */
 function land(entry, frames, mode, u, v) {
   const box = BOX[mode];
-  return projectCover(frames[mode], u * entry.w, v * entry.h, entry.w, entry.h, box.strip + STRIP_BLEED, box.h);
+  return projectCover(frames[mode], u * entry.w, v * entry.h, entry.w, entry.h, box.strip + STRIP_BLEED, portraitHeight(box));
 }
 
 test("the eye line sits on the same line of every row, whatever the art", () => {
@@ -27,7 +27,7 @@ test("the eye line sits on the same line of every row, whatever the art", () => 
   for (const mode of ["normal", "expanded"]) {
     const lines = cast.map(entry => land(entry, eyeFrames(entry), mode, entry.e[0], entry.e[1]));
     for (const point of lines) {
-      assert.ok(Math.abs(point.y - BOX[mode].h * EYE_FRAMES[mode].eyeLine) < 1.5, `${mode}: eye line at ${point.y}`);
+      assert.ok(Math.abs(point.y - portraitHeight(BOX[mode]) * EYE_FRAMES[mode].eyeLine) < 1.5, `${mode}: eye line at ${point.y}`);
       // Across the strip the eyes sit at EYE_X where the art is wide enough; a
       // crop wider than the art is held inside it, so the open band may drift.
       if (mode === "normal") assert.ok(Math.abs(point.x - BOX[mode].strip * EYE_X) < 1.5, `${mode}: eyes at ${point.x}`);
@@ -45,6 +45,7 @@ test("every row is framed for the box it is drawn in, on the edge the rail is on
     // cardKind's order: a boss that is delayed or down takes that row's box.
     { boss: { tier: "supreme" }, delayed: true }, { boss: { tier: "greater" }, defeated: true }
   ];
+  assert.equal(stripBoxes({ next: true }).normal, CARD_BOX.next);
   assert.equal(stripBoxes(rows[6]).normal, CARD_BOX.delayed);
   assert.equal(stripBoxes(rows[7]).normal, CARD_BOX.down);
   assert.equal(stripBoxes(rows[4]).expanded, CARD_BOX.activeBossSupreme);
@@ -55,8 +56,8 @@ test("every row is framed for the box it is drawn in, on the edge the rail is on
       for (const mode of ["normal", "expanded"]) {
         const box = boxes[mode];
         const wrap = box.strip + STRIP_BLEED;
-        const eye = projectCover(frames[mode], entry.e[0] * entry.w, entry.e[1] * entry.h, entry.w, entry.h, wrap, box.h);
-        assert.ok(Math.abs(eye.y - box.h * EYE_FRAMES[mode].eyeLine) < 1.5, `${JSON.stringify(card)} ${edge} ${mode}: eye line at ${eye.y} of ${box.h}`);
+        const eye = projectCover(frames[mode], entry.e[0] * entry.w, entry.e[1] * entry.h, entry.w, entry.h, wrap, portraitHeight(box));
+        assert.ok(Math.abs(eye.y - portraitHeight(box) * EYE_FRAMES[mode].eyeLine) < 1.5, `${JSON.stringify(card)} ${edge} ${mode}: eye line at ${eye.y} of ${portraitHeight(box)}`);
         // The same distance from the cut on either rail: the bleed swaps sides, the art does not flip.
         // (At rest; the open band's crop can be wider than the art, and is held inside it.)
         const fromCut = edge === "left" ? wrap - eye.x : eye.x;
@@ -73,20 +74,24 @@ test("a boss's mask is centred on its head as drawn, through the portrait's own 
   for (const mode of ["normal", "expanded"]) {
     const box = boxes[mode];
     const wrap = box.strip + STRIP_BLEED;
-    const head = projectCover(frames[mode], (entry.b[0] + entry.b[2] / 2) * entry.w, (entry.b[1] + entry.b[3] / 2) * entry.h, entry.w, entry.h, wrap, box.h);
+    const head = projectCover(frames[mode], (entry.b[0] + entry.b[2] / 2) * entry.w, (entry.b[1] + entry.b[3] / 2) * entry.h, entry.w, entry.h, wrap, portraitHeight(box));
     assert.ok(frames[mode].scale > 1.2, "the band is a real enlargement, so a mask stated after the scale would miss");
     // The sheet applies the mask on the image's box and then scales that box about the crop point.
     const drawn = (local, origin) => origin + (local - origin) * frames[mode].scale;
     assert.ok(Math.abs(drawn(frames.mask[mode].x, frames[mode].x) - (head.x / wrap) * 100) < 0.5 * frames[mode].scale, `${mode}: mask x`);
-    assert.ok(Math.abs(drawn(frames.mask[mode].y, frames[mode].y) - (head.y / box.h) * 100) < 0.5 * frames[mode].scale, `${mode}: mask y`);
+    assert.ok(Math.abs(drawn(frames.mask[mode].y, frames[mode].y) - (head.y / portraitHeight(box)) * 100) < 0.5 * frames[mode].scale, `${mode}: mask y`);
   }
 });
 
-test("the active band opens: it shows more of the head than the resting one", () => {
-  const entry = { k: "s", w: 872, h: 1472, b: [0.10, 0.018, 0.80, 0.498], e: [0.50, 0.351] };
-  const frames = eyeFrames(entry);
-  const span = mode => (land(entry, frames, mode, 0.5, 1).y - land(entry, frames, mode, 0.5, 0).y) / BOX[mode].h;
-  assert.ok(span("expanded") < span("normal"), "the art is drawn smaller against the taller box");
+test("the hero opens a panoramic crop above a separate baseline", () => {
+  const box = CARD_BOX.active;
+  assert.ok(box.strip > CARD_BOX.normal.strip * 4);
+  assert.ok(portraitHeight(box) > CARD_BOX.normal.h);
+  assert.equal(box.h - portraitHeight(box), 36);
+  const full = { k: "s", w: 1000, h: 2000, b: [.41,.12,.18,.10], e: [.5,.17] };
+  const frames = eyeFrames(full);
+  const span = mode => (land(full, frames, mode, .5, 1).y - land(full, frames, mode, .5, 0).y) / portraitHeight(BOX[mode]);
+  assert.ok(span("expanded") > span("normal"), "the panoramic shot moves in from the smaller face");
 });
 
 test("art with no head found, framed tokens and unsized entries all get an answer", () => {
@@ -160,6 +165,10 @@ test("the sheet states the boxes cutline.mjs composes for", () => {
   const px = (text, property) => Number(text.match(new RegExp(`${property}:\\s*(?:min\\()?(-?[\\d.]+)px`))?.[1]);
   assert.equal(px(rule(".gluni-card-surface"), "min-height"), CARD_BOX.normal.h);
   assert.equal(px(rule(".gluni-card--active .gluni-card-surface"), "min-height"), CARD_BOX.active.h);
+  assert.equal(px(rule(".gluni-card--active"), "--gluni-foot"), CARD_BOX.active.foot);
+  assert.equal(px(rule(".gluni-card--next:not(.gluni-card--boss) .gluni-card-surface"), "min-height"), CARD_BOX.next.h);
+  assert.equal(px(rule(".gluni-card--next:not(.gluni-card--boss)"), "--gluni-strip"), CARD_BOX.next.strip);
+  assert.equal(px(rule(".gluni-card--next:not(.gluni-card--boss)"), "width"), CARD_BOX.next.w);
   assert.equal(px(rule(".gluni-card--boss .gluni-card-surface"), "min-height"), CARD_BOX.boss.h);
   assert.equal(px(rule(".gluni-card--delayed .gluni-card-surface"), "min-height"), CARD_BOX.delayed.h);
   assert.equal(px(rule(".gluni-card--defeated:not(.gluni-card--active) .gluni-card-surface"), "min-height"), CARD_BOX.down.h);
@@ -221,6 +230,32 @@ test("the rail is placed and fitted again when the window changes size", () => {
   assert.match(body, /this\.applyFloatingControls\(this\.measureFloatingControls\(\)\)/, "the fit is measured again");
 });
 
-test("NEXT is never flown on a defeated row", () => {
-  assert.match(rail, /const next = normal\.slice\(activeIndex \+ 1\)\.find\(item => [^;]*!item\.defeated\)/);
+test("NEXT skips the current actor, downed or invisible rows and actors after the next", () => {
+  const rows = [{ id: "a" }, { id: "b", defeated: true }, { id: "c", hidden: true }, { id: "d" }, { id: "e" }, { id: "a" }];
+  const marked = [];
+  for (const row of rows) {
+    const next = nextCandidate(row, "a", marked.length > 0);
+    if (!row.hidden && next) marked.push(row.id);
+  }
+  assert.deepEqual(marked, ["d"]);
+  assert.equal(nextCandidate({ id: "b" }, "a", false), true, "the active actor can be hidden");
+});
+
+test("guard breaks keep old settings but have no audio playback", () => {
+  assert.doesNotMatch(rail, /playGuardBreakSound|AudioHelper|new Audio\(/);
+  for (const setting of ["guardBreakSound", "guardBreakSoundVolume"]) {
+    const start = rail.indexOf("game.settings.register(MODULE_ID, SETTINGS." + setting + ",");
+    assert.notEqual(start, -1);
+    assert.match(rail.slice(start, rail.indexOf("});", start)), /config: false/);
+  }
+});
+
+test("the round dial uses only the displayed order, including on wrap and crowded rounds", () => {
+  assert.equal(roundDial(null), "");
+  assert.equal(roundDial({ index: 1, count: 0 }), "");
+  const first = roundDial({ index: 1, count: 4 });
+  assert.doesNotMatch(first, /dial-spent/);
+  assert.match(first, /pathLength="4" stroke-dasharray="0.9 0.1"/);
+  assert.match(roundDial({ index: 4, count: 4 }), /rotate\(270 30 30\)/);
+  assert.match(roundDial({ index: 20, count: 40 }), /pathLength="40" stroke-dasharray="1 0"/);
 });

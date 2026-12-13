@@ -121,21 +121,21 @@
 
   /* The rail is as wide as the active slab; a card's footprint is its slab
      plus the numeral's overhang on the inner side. */
-  --gluni-rail-w:      350px;
-  --gluni-card-w:      284px;
-  --gluni-card-h:      50px;
-  --gluni-active-h:    96px;
+  --gluni-rail-w:      300px;
+  --gluni-card-w:      218px;
+  --gluni-card-h:      34px;
+  --gluni-active-h:    102px;
   /* How far the eye strip runs past the slab toward the screen edge, fading;
      the rail sits this far in from that edge. */
-  --gluni-bleed:       40px;
+  --gluni-bleed:       14px;
   --gluni-edge-w:      4px;
   --gluni-cut:         var(--gl-is-cut);
 
   /* The 115° cut. `--gluni-shear` is how far a cut edge leans across its own
-     height (tan 25°), so it is written in container units and resolves on
-     whatever slab reads it. A left rail mirrors the geometry and never the
-     text or the art; the numeral's slant keeps its hand. */
+     height (tan 25°), measured in container units. A left rail mirrors the
+     geometry and leaves type and artwork facing the same way. */
   --gluni-shear:       46.63cqh;
+  --gluni-seam:        calc(var(--gluni-shear) / 2);
   --gluni-clip:        polygon(var(--gluni-shear) 0, 100% 0, 100% 100%, 0 100%);
   --gluni-cut-angle:   115deg;
   --gluni-skew:        -25deg;
@@ -234,7 +234,7 @@
   /* One column as wide as the rail: the header's controls may overhang it on
      the inner side, and must not widen the column the cards align in. */
   grid-template-columns: minmax(0, 100%);
-  gap: 14px;
+  gap: 10px;
   contain: layout style;
   /* Suite-wide interface scale (core.uiScale), times the fit the rail measures
      for itself when the stack is taller than the screen (--gluni-fit). Applied
@@ -260,7 +260,7 @@
   z-index: 24;
   display: flex;
   flex-direction: row-reverse;
-  align-items: flex-end;
+  align-items: center;
   justify-content: flex-start;
   gap: 8px;
   min-height: 56px;
@@ -330,65 +330,85 @@
   opacity: 1;
 }
 
-/* The round: a label, the turn's place in the order, and the number, on one
-   ink wedge. */
+/* The clock reads the current slot around the round number. */
 .gluni-round-chip {
   position: relative;
   z-index: 16;
   flex: 0 0 auto;
   display: flex;
-  align-items: flex-end;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
   box-sizing: border-box;
   height: 56px;
-  padding: 4px 26px 2px 30px;
+  padding: 0 2px 0 10px;
   overflow: hidden;
   pointer-events: none;
   background: var(--gluni-ink);
-  clip-path: polygon(26px 0, 100% 0, calc(100% - 26px) 100%, 0 100%);
+  border-radius: 0 28px 28px 0;
+  box-shadow: inset 0 0 0 1px var(--gluni-line-strong);
 }
-
-.gluni-initiative--left .gluni-round-chip {
-  clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 100%, 26px 100%);
-}
-
 .gluni-round-chip-label {
   display: grid;
-  padding-bottom: 7px;
+  gap: 3px;
   color: var(--gluni-text-dim);
-  font-family: var(--gluni-font-family);
-  font-size: 11px;
-  font-weight: 800;
-  line-height: 1.45;
-  letter-spacing: 0.2em;
+  font: 750 11px/1.1 var(--gluni-font-family);
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
 .gluni-round-chip-turn {
-  color: var(--gluni-faint);
-  font-family: var(--gluni-num-font);
-  font-style: normal;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  color: var(--gluni-paper);
+  font: 600 13px/1 var(--gluni-num-font);
+  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
+.gluni-round-watch {
+  position: relative;
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+}
+
+.gluni-round-dial {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--gluni-ink-6);
+  stroke-width: 3;
+}
+
+.gluni-dial-spent { stroke: var(--gluni-steel); stroke-width: 1.5; }
+.gluni-dial-index { stroke: var(--gluni-steel); stroke-width: 2; }
+.gluni-dial-quarter { stroke: var(--gluni-paper); stroke-width: 3; }
+.gluni-dial-hand { fill: var(--gluni-paper); stroke: none; }
+.gluni-round-chip::before {
+  content: "";
+  position: absolute;
+  inset: 1px 52px 1px 1px;
+  background:
+    repeating-linear-gradient(115deg, var(--gluni-steel) 0 1px, transparent 1px 4px) top left / 36px 3px no-repeat,
+    linear-gradient(to right, var(--gluni-paper) 0 8px, transparent 8px 12px, var(--gluni-ink-6) 12px 50px, transparent 50px) bottom / 100% 2px no-repeat;
+  opacity: .7;
+}
+.gluni-dial-now { stroke: var(--gluni-cyan); stroke-width: 6; }
+
 .gluni-round-chip-num {
   position: relative;
-  flex: 0 0 auto;
   display: block;
-  height: 50px;
-  min-width: 66px;
+  height: 28px;
+  text-align: center;
   overflow: hidden;
   color: var(--gluni-paper);
-  font-family: var(--gluni-display-font);
-  font-size: 52px;
-  font-weight: 800;
-  line-height: 50px;
+  font: 750 23px/28px var(--gluni-num-font);
   font-variant-numeric: tabular-nums;
-  transform: skewX(-12deg);
 }
+
+.gluni-round-watch .gluni-round-chip-num { max-width: 40px; }
 
 .gluni-round-chip-roll {
   position: relative;
@@ -469,6 +489,14 @@
 .gluni-turn-controls {
   display: flex;
 }
+.gluni-turn-controls .gluni-turn-add {
+  width: 32px;
+  padding: 0;
+}
+.gluni-turn-controls button:last-child,
+.gluni-end-turn {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-sm)), calc(100% - var(--gl-is-cut-sm)) 100%, 0 100%);
+}
 
 .gluni-turn-controls button,
 .gluni-end-turn {
@@ -477,9 +505,9 @@
   justify-content: center;
   gap: 6px;
   width: auto;
-  height: 30px;
-  margin: 0 0 0 -7px;
-  padding: 0 15px 0 17px;
+  height: 32px;
+  margin: 0 0 0 2px;
+  padding: 0 9px;
   border: 0;
   border-radius: 0;
   color: var(--gluni-paper);
@@ -493,7 +521,7 @@
   text-transform: uppercase;
   white-space: nowrap;
   cursor: pointer;
-  clip-path: var(--gluni-wedge);
+  box-shadow: inset 0 0 0 1px var(--gluni-line-strong);
   transition:
     background var(--gluni-d-quick) var(--gluni-ease),
     color var(--gluni-d-quick) var(--gluni-ease),
@@ -505,9 +533,14 @@
   margin-left: 0;
 }
 
-.gluni-turn-controls button i,
-.gluni-end-turn i {
-  font-size: 11px;
+.gluni-turn-controls svg,
+.gluni-end-turn svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
 }
 
 .gluni-turn-controls button:hover {
@@ -537,7 +570,7 @@
 .gluni-drag-handle:focus-visible,
 .gluni-card-controls button:focus-visible {
   outline: var(--gl-is-focus-ring);
-  outline-offset: var(--gl-is-focus-offset);
+  outline-offset: -3px;
 }
 
 .gluni-end-turn.gluni-end-turn--denied {
@@ -552,7 +585,7 @@
   position: relative;
   z-index: 1;
   display: grid;
-  gap: 5px;
+  gap: 4px;
 }
 
 .gluni-initiative--right :is(.gluni-rail, .gluni-delayed-list) { justify-items: end; }
@@ -646,12 +679,13 @@
   --gluni-accent: var(--gluni-steel);
   /* The lengths inside the slab (GEOMETRY_VARS). Plain px, per state: the
      magic move reads them as numbers and tweens them inline. */
-  --gluni-numx: -30px;
-  --gluni-pad: 37px;
-  --gluni-med: 30px;
-  --gluni-strip: 132px;
-  --gluni-bpt: 7px;
-  --gluni-barh: 3px;
+  --gluni-numx: -32px;
+  --gluni-pad: 14px;
+  --gluni-med: 22px;
+  --gluni-strip: 36px;
+  --gluni-foot: 0px;
+  --gluni-bpt: 5px;
+  --gluni-barh: 4px;
   --gluni-edge: 4px;
   position: relative;
   isolation: isolate;
@@ -675,8 +709,8 @@
   width: 100%;
   /* Both: Chrome measures cqh from a definite height only (a min-height alone
      reads as 0 and the cut goes square). */
-  min-height: 50px;
-  height: 50px;
+  min-height: 34px;
+  height: 34px;
   container-type: size;
   contain: layout style;
   transition: min-height var(--gluni-d-card) var(--gluni-ease);
@@ -752,6 +786,7 @@
   inset-block: 0;
   inset-inline-end: calc(-1 * var(--gluni-bleed));
   width: calc(var(--gluni-strip) + var(--gluni-bleed));
+  height: calc(100% - var(--gluni-foot));
   overflow: hidden;
   clip-path: var(--gluni-clip);
   -webkit-mask-image: var(--gluni-fade);
@@ -795,8 +830,8 @@
     filter var(--gl-d-swift) var(--gluni-ease);
 }
 
-/* The strip's own cut: a paper hairline on the 115° edge, and ink behind the
-   end of the name where it runs onto the art. */
+/* A paper hairline along the strip's 115° edge, with the disposition
+   colour and a second line of registration on the active crop. */
 .gluni-card-glass {
   position: absolute;
   inset: 0;
@@ -876,7 +911,6 @@
 /* WebGL portrait effect (break, dying, scramble): over the art, under the type. */
 .gluni-card-portrait-fx {
   z-index: 4;
-  height: 100%;
 }
 
 /*
@@ -904,8 +938,10 @@
 }
 
 .gluni-card-medal {
-  flex: 0 0 var(--gluni-med);
+  position: absolute;
+  inset-inline-start: calc(var(--gluni-seam) + var(--gluni-edge) / 2 - var(--gluni-med) / 2);
   align-self: center;
+  width: var(--gluni-med);
   height: var(--gluni-med);
   color: var(--gluni-paper);
 }
@@ -918,15 +954,14 @@
 
 .gluni-card-medal-disc {
   fill: var(--gluni-ink-0);
-  stroke: currentColor;
-  stroke-width: 1.6;
+  stroke: var(--gluni-ink);
+  stroke-width: 1.5;
 }
 
 .gluni-card-medal-ring {
   fill: none;
   stroke: var(--gluni-accent);
-  stroke-width: 1.4;
-  stroke-dasharray: 2.2 3;
+  stroke-width: 2.5;
 }
 
 .gluni-card-body {
@@ -937,15 +972,20 @@
   align-items: flex-start;
   min-width: 0;
   padding-block-start: var(--gluni-bpt);
-  padding-inline-start: calc(var(--gluni-med) * 0.2 + 3px);
+  padding-inline-end: var(--gluni-strip);
 }
 
-/* The name runs a little way onto the strip's shaded end. A long one is set
-   narrower (the face has the axis for it) before it is ever cut short. */
+.gluni-card-body:not(:has(.gluni-card-stat, .gluni-card-bars)) {
+  justify-content: center;
+  padding-block-start: 0;
+}
+
+/* The name has a dedicated column. The art and the label never share
+   pixels, including in the middle of a turn change. */
 .gluni-card h3 {
-  --gluni-name-stretch: 72%;
+  --gluni-name-stretch: 95%;
   box-sizing: border-box;
-  width: calc(100% - var(--gluni-strip) + 9em - 57.5px);
+  width: calc(100% + 14cqh);
   max-width: none;
   min-width: 0;
   margin: 0;
@@ -955,48 +995,36 @@
   color: var(--gluni-white);
   direction: ltr;
   font-family: var(--gluni-font-family);
-  font-size: 12.5px;
+  font-size: 14px;
   font-stretch: var(--gluni-name-stretch);
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: 0.055em;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
   text-align: left;
   text-overflow: ellipsis;
-  text-transform: uppercase;
+  text-transform: none;
   white-space: nowrap;
-  text-shadow: 0 0 6px var(--gluni-ink-0), 0 0 2px var(--gluni-ink-0);
+  pointer-events: auto;
 }
 
 .gluni-initiative--left .gluni-card h3 {
   text-align: right;
 }
 
-.gluni-card h3::first-letter {
-  font-size: 1.24em;
-}
-
 .gluni-card[data-gluni-name="long"] h3 {
-  --gluni-name-stretch: 60%;
-  letter-spacing: 0.03em;
+  --gluni-name-stretch: 78%;
 }
-
 .gluni-card[data-gluni-name="xlong"] h3 {
-  --gluni-name-stretch: 50%;
-  letter-spacing: 0.015em;
-}
-
-.gluni-card[data-gluni-name="xlong"]:not(.gluni-card--active, .gluni-card--boss, .gluni-card--delayed, .gluni-card--defeated) h3 {
-  /* A size down, in the box the size above would have had. */
-  width: calc(100% - var(--gluni-strip) + 9em - 48.5px);
-  font-size: 11.5px;
+  --gluni-name-stretch: 62%;
 }
 
 .gluni-card-stat {
   display: flex;
+  max-width: 100%;
   align-items: baseline;
   gap: 4px;
-  height: 18px;
-  margin-top: 2px;
+  height: 16px;
+  margin-top: 1px;
   direction: ltr;
   white-space: nowrap;
 }
@@ -1004,7 +1032,7 @@
 .gluni-card-hp {
   color: var(--gluni-hp, var(--gluni-hp-ok));
   font-family: var(--gluni-display-font);
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 800;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -1024,6 +1052,9 @@
 
 .gluni-card-mini {
   align-self: center;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--gluni-text-dim);
   font-family: var(--gluni-font-family);
   font-size: 11px;
@@ -1057,25 +1088,34 @@
    hatch where it may not, never an empty gauge. */
 .gluni-card-bars {
   position: absolute;
-  left: calc(var(--gluni-med) * 0.2 + 3px);
-  bottom: 13cqh;
+  left: 0;
+  bottom: 9cqh;
   display: grid;
   gap: 2px;
-  width: calc(100cqw - var(--gluni-pad) - var(--gluni-med) * 1.2 - var(--gluni-strip) + 4px);
+  width: calc(100cqw - var(--gluni-pad) - var(--gluni-strip) - 4px);
   direction: ltr;
   transform: skewX(var(--gluni-skew));
 }
 
 .gluni-initiative--left .gluni-card-bars {
   left: auto;
-  right: calc(var(--gluni-med) * 0.2 + 3px);
+  right: 0;
+}
+
+/* Two stacked readings share the same footprint. Reserve the extra
+   line even on an ordinary, non-boss combatant with a break gauge. */
+.gluni-card-body:has(.gluni-card-bars--gauge) {
+  padding-block-start: max(2px, calc(var(--gluni-bpt) - 2px));
 }
 
 .gluni-card-bars--gauge {
-  bottom: 6cqh;
+  --gluni-barh: clamp(2px, 5cqh, 5px);
+  gap: 1px;
+  bottom: 3cqh;
 }
 
 .gluni-card-bar {
+  position: relative;
   height: var(--gluni-barh);
   background: var(--gluni-ink-5);
 }
@@ -1086,39 +1126,71 @@
   background: var(--gluni-hp, var(--gluni-hp-ok));
 }
 
+/* The same three quarter notches as the token instrument. */
+.gluni-card-bar:not(.gluni-card-bar--none)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to right, transparent calc(100% - 1.5px), var(--gluni-ink) 0) 0 0 / 25% 100%;
+}
 .gluni-card-bar--none {
   background: repeating-linear-gradient(115deg, var(--gluni-ink-6) 0 3px, transparent 3px 7px);
 }
 
-/* ---- The numeral: the hero, hung off the cut ----------------------------- */
+/* The number has its own machined bed, locked to the narrow end of
+   the sheared face. Space above the score belongs to a state flag. */
+.gluni-card-slab::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--gluni-pad);
+  background: var(--gluni-line);
+}
 
 .gluni-initiative-badge {
   position: absolute;
-  /* Physical sides, mirrored below: these four set their own text direction,
-     and a logical inset follows the element's direction, not its container's. */
-  right: calc(100% - var(--gluni-numx) - 1.28em);
-  bottom: 0.03em;
-  z-index: 9;
-  display: block;
+  left: var(--gluni-numx);
+  inset-block: 0;
+  z-index: -3;
+  display: grid;
+  place-items: center;
+  width: calc(0px - var(--gluni-numx) + var(--gluni-seam));
+  box-sizing: border-box;
+  padding-inline-end: calc(var(--gluni-med) * 0.36);
   color: var(--gluni-paper);
   direction: ltr;
-  font-family: var(--gluni-display-font);
-  font-size: 36px;
-  font-weight: 800;
+  font: 750 25px/1 var(--gluni-display-font);
   font-variant-numeric: tabular-nums;
-  line-height: 1;
   letter-spacing: -0.02em;
   white-space: nowrap;
-  -webkit-text-stroke: calc(0.12em + 1.5px) var(--gluni-ink-0);
-  paint-order: stroke fill;
-  transform: skewX(-12deg);
   pointer-events: none;
-  transition: color var(--gluni-d-quick) var(--gluni-ease);
+}
+
+.gluni-initiative-badge::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(-1 * var(--gluni-seam)) 0 0;
+  z-index: -1;
+  background:
+    linear-gradient(var(--gluni-line-strong), var(--gluni-line-strong)) top / 100% 1px no-repeat,
+    linear-gradient(150deg, var(--gluni-ink-4), var(--gluni-ink-1) 75%);
+  clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 10px);
+}
+
+.gluni-card-surface:has(.gluni-card-kicker > *) .gluni-initiative-badge {
+  padding-top: 11px;
 }
 
 .gluni-initiative--left .gluni-initiative-badge {
-  right: auto;
-  left: calc(100% - var(--gluni-numx) - 1.28em);
+  left: auto;
+  right: var(--gluni-numx);
+  padding-inline: calc(var(--gluni-med) * 0.36) 0;
+}
+
+.gluni-initiative--left .gluni-initiative-badge::before {
+  inset: 0 0 0 calc(-1 * var(--gluni-seam));
+  transform: scaleX(-1);
 }
 
 /* On deck: a second cut in paper inside the disposition's. It rides the
@@ -1136,7 +1208,7 @@
 
 .gluni-card-kicker {
   position: absolute;
-  left: calc(var(--gluni-numx) + 2px);
+  left: calc(var(--gluni-numx) - 7px);
   /* Two pixels up, no more: the row above hangs its numeral into the same
      gap, and a tag that reaches it reads as one mark. */
   top: -2px;
@@ -1150,7 +1222,7 @@
 
 .gluni-initiative--left .gluni-card-kicker {
   left: auto;
-  right: calc(var(--gluni-numx) + 2px);
+  right: calc(var(--gluni-numx) - 7px);
   flex-direction: row-reverse;
 }
 
@@ -1167,7 +1239,7 @@
 .gluni-dying-tag {
   display: inline-block;
   height: 15px;
-  padding: 0 12px 0 10px;
+  padding: 0 10px;
   color: var(--gluni-on-slab);
   background: var(--gluni-accent);
   font-family: var(--gluni-font-family);
@@ -1185,9 +1257,9 @@
    along the cut and `--gluni-slide` carries it; the turn change tweens both. */
 .gluni-active-tag {
   height: 23px;
-  padding: 0 20px 0 15px;
+  padding: 0 12px;
   background: var(--gluni-paper);
-  font-size: 13px;
+  font-size: 12px;
   font-stretch: 118%;
   font-weight: 850;
   letter-spacing: 0.16em;
@@ -1251,34 +1323,45 @@
   --gluni-portrait-mask-k: var(--gluni-portrait-active-mask-k);
   --gluni-portrait-mask-x: var(--gluni-portrait-active-mask-x, var(--gluni-portrait-x));
   --gluni-portrait-mask-y: var(--gluni-portrait-active-mask-y, var(--gluni-portrait-y));
-  --gluni-numx: -46px;
-  --gluni-pad: 60px;
-  --gluni-med: 44px;
-  --gluni-strip: 166px;
-  --gluni-bpt: 17px;
-  --gluni-barh: 5px;
-  --gluni-edge: 8px;
+  --gluni-numx: 0px;
+  --gluni-foot: 36px;
+  --gluni-pad: 35px;
+  --gluni-med: 28px;
+  --gluni-strip: 264px;
+  --gluni-bpt: 15px;
+  --gluni-barh: 6px;
+  --gluni-edge: 5px;
   z-index: 2;
   width: 100%;
-  /* Room under the slab for the condition chips. */
-  margin-bottom: 20px;
+  margin-bottom: 5px;
 }
+
+.gluni-card--active:has(> .gluni-card-condition-labels) { margin-bottom: 20px; }
 
 .gluni-card--active .gluni-card-surface {
-  min-height: 96px;
-  height: 96px;
+  min-height: 102px;
+  height: 102px;
 }
 
-/* The turn is paper. The slab floods from the cut (`--gluni-flood`, which the
-   turn change draws under its flash), and everything set on it turns to ink. */
+/* The actor's portrait and score share the upper band. A distinct
+   baseline holds the name, health and conditions clear of the artwork. */
 .gluni-card--active .gluni-card-slab {
-  background: linear-gradient(
-    var(--gluni-cut-angle),
-    var(--gluni-turn-plate) calc(var(--gluni-flood, 1) * 100%),
-    var(--gluni-ink-1) 0
-  );
+  clip-path: none;
+  background: linear-gradient(var(--gluni-cut-angle), var(--gluni-turn-plate) calc(var(--gluni-flood, 1) * 100%), var(--gluni-ink-1) 0);
 }
-
+.gluni-card--active .gluni-card-slab::before { display: none; }
+.gluni-card--active .gluni-card-content {
+  inset-block-start: auto;
+  height: var(--gluni-foot);
+  padding-inline-end: 10px;
+  color: var(--gluni-turn-ink);
+}
+.gluni-card--active .gluni-card-accent {
+  inset-block-start: auto;
+  height: var(--gluni-foot);
+  width: 4px;
+  clip-path: none;
+}
 .gluni-card--active .gluni-card-body {
   --gluni-white: var(--gluni-turn-ink);
   --gluni-text-dim: var(--gluni-turn-dim);
@@ -1286,79 +1369,106 @@
   --gluni-ink-5: var(--gluni-turn-track);
   --gluni-ink-6: var(--gluni-turn-pip);
 }
-
-.gluni-card--active h3 {
-  position: relative;
-  font-size: 17px;
-  font-weight: 850;
-  text-shadow: var(--gluni-turn-halo);
-}
-
-/* The name is ink on the slab and paper on the art, split exactly on the cut:
-   a second setting of the same word, clipped to the strip's side of the line.
-   `--gluni-name-cut` is where the cut crosses the top of the name's box. */
-.gluni-card-name-over {
-  --gluni-name-cut: calc(100cqw - var(--gluni-strip) + var(--gluni-shear) - var(--gluni-bpt) * 0.4663 - var(--gluni-pad) - var(--gluni-med) * 1.2 - 3px);
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  color: var(--gluni-paper);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-shadow: 0 0 6px var(--gluni-ink-0), 0 0 2px var(--gluni-ink-0);
-  clip-path: polygon(
-    calc(var(--gluni-name-cut) + 23.3px) -50px,
-    200cqw -50px,
-    200cqw 100px,
-    calc(var(--gluni-name-cut) - 46.6px) 100px
-  );
-}
-
-.gluni-card-name-over::first-letter {
-  font-size: 1.24em;
-}
-
-.gluni-initiative--left .gluni-card-name-over {
-  clip-path: polygon(
-    calc(100% - var(--gluni-name-cut) - 23.3px) -50px,
-    -200cqw -50px,
-    -200cqw 100px,
-    calc(100% - var(--gluni-name-cut) + 46.6px) 100px
-  );
-}
-
-.gluni-card--active .gluni-card-stat {
-  height: 31px;
-  margin-top: 3px;
-}
-
+.gluni-card--active .gluni-card-medal { inset-inline-start: 4px; }
+.gluni-card--active h3 { font-size: 17px; font-weight: 780; }
 .gluni-card--active .gluni-card-hp {
   color: color-mix(in oklab, var(--gluni-hp, var(--gluni-hp-ok)) var(--gluni-turn-hp), var(--gluni-turn-ink));
-  font-size: 30px;
+  font-size: 21px;
   text-shadow: var(--gluni-turn-halo);
 }
-
-.gluni-card--active.gluni-card--defeated h3 {
-  color: var(--gluni-turn-dim);
-}
-
-/* The acting numeral is cut out of the same paper: ink, outlined in the plate. */
+.gluni-card--active.gluni-card--defeated h3 { color: var(--gluni-turn-dim); }
 .gluni-card--active .gluni-initiative-badge {
-  color: var(--gluni-turn-num, var(--gluni-turn-ink));
-  font-size: 76px;
-  -webkit-text-stroke-color: var(--gluni-turn-plate);
+  z-index: 7;
+  bottom: var(--gluni-foot);
+  width: 68px;
+  padding-inline: 0 12px;
+  padding-top: 12px;
+  color: var(--gluni-turn-num, var(--gluni-paper));
+  font-size: 32px;
 }
-
-.gluni-card--active .gluni-card-kicker {
-  left: calc(var(--gluni-numx) + 10px);
-  top: -12px;
+.gluni-initiative--left .gluni-card--active .gluni-initiative-badge { padding-inline: 12px 0; }
+.gluni-card--active .gluni-initiative-badge::before {
+  background:
+    repeating-linear-gradient(115deg, transparent 0 3px, var(--gluni-line-strong) 3px 4px) right / 13px 100% no-repeat,
+    linear-gradient(126deg, var(--gluni-ink-4), var(--gluni-ink-0) 72%);
+  inset: 0;
+  clip-path: polygon(0 0, 100% 0, 74% 100%, 0 100%);
 }
-
-.gluni-initiative--left .gluni-card--active .gluni-card-kicker {
-  left: auto;
-  right: calc(var(--gluni-numx) + 10px);
+.gluni-card--active .gluni-card-kicker { inset-block-start: 0; left: 0; }
+.gluni-initiative--left .gluni-card--active .gluni-card-kicker { right: 0; left: auto; }
+.gluni-card--active .gluni-active-tag {
+  height: 17px; line-height: 17px; padding: 0 11px;
+  font-size: var(--gl-is-t-meta); letter-spacing: .075em;
 }
-
+/* The discs, tick marks and shutters live on one small isolated surface.
+   The art is still whenever the rail is still. */
+.gluni-turn-art {
+  --gluni-open: 1;
+  --gluni-pulse: 0;
+  position: absolute;
+  z-index: 5;
+  inset: 0 0 var(--gluni-foot);
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--gluni-paper);
+  background:
+    linear-gradient(180deg, rgb(var(--gl-tint-dark) / .52), transparent 20% 79%, rgb(var(--gl-tint-dark) / .48)),
+    radial-gradient(circle, rgb(var(--gl-tint-dark) / .46) .5px, transparent 1px) 98% 0 / 12% 100% no-repeat;
+}
+.gluni-initiative--left .gluni-turn-art { transform: scaleX(-1); }
+.gluni-turn-art svg { display: block; width: 100%; height: 100%; fill: none; overflow: hidden; }
+.gluni-art-bed { fill: color-mix(in srgb, var(--gluni-accent) 23%, var(--gluni-ink-0)); opacity: .70; }
+.gluni-art-arc {
+  stroke: currentColor;
+  transform-origin: 14px 33px;
+  transform: rotate(calc((1 - var(--gluni-open)) * 116deg));
+  opacity: .78;
+}
+.gluni-art-arc--outer {
+  stroke: var(--gluni-accent);
+  transform: rotate(calc((1 - var(--gluni-open)) * -81deg));
+  opacity: 1;
+}
+.gluni-art-accent { fill: var(--gluni-accent); }
+.gluni-art-rule { stroke: currentColor; opacity: .62; }
+.gluni-art-spark { fill: currentColor; }
+.gluni-art-slit {
+  fill: var(--gluni-ink-0);
+  stroke: var(--gluni-paper);
+  stroke-width: 2;
+  opacity: var(--gluni-pulse);
+  transform-origin: 65% 50%;
+  transform: scaleX(calc(.38 + .82 * var(--gluni-open)));
+}
+.gluni-turn-art i {
+  position: absolute;
+  inset: 0;
+  opacity: var(--gluni-pulse);
+  background: linear-gradient(115deg,
+    transparent 34%, var(--gluni-accent) 34% 35%, transparent 35% 38%,
+    var(--gluni-paper) 38% 41%, transparent 41% 43%, var(--gluni-paper) 43% 43.4%, transparent 43.4%),
+    radial-gradient(ellipse 38% 4% at 50% 86%, var(--gluni-paper), transparent);
+  transform: translateX(calc(-37% + var(--gluni-strike, 0) * 129%));
+}
+/* The first two frames close. Four peel open, then the engraved arcs
+   finish their turn. At either endpoint no shutter remains. */
+.gluni-card--morphing .gluni-turn-art {
+  --gluni-open: clamp(0, max(1 - var(--gluni-strike, 0) * 15, (var(--gluni-strike, 0) - .08) * 1.15), 1);
+  --gluni-pulse: clamp(0, min(var(--gluni-strike, 0) * 12, (.74 - var(--gluni-strike, 0)) * 5), 1);
+}
+.gluni-card--active .gluni-initiative-badge::after {
+  content: "";
+  position: absolute;
+  inset: auto 25px 4px 6px;
+  height: 3px;
+  background: linear-gradient(115deg, var(--gluni-accent) 0 23%, transparent 23%) left / 100% 100% no-repeat,
+    repeating-linear-gradient(115deg, var(--gluni-steel) 0 1px, transparent 1px 4px);
+}
+.gluni-initiative--left .gluni-card--active .gluni-initiative-badge::after { inset-inline: 25px 6px; }
+.gluni-card--active .gluni-card-glass {
+  background: radial-gradient(circle, rgb(var(--gl-tint-dark) / .54) .7px, transparent 1px) 0 0 / 3px 3px;
+  mask-image: linear-gradient(90deg, black 8%, transparent 41% 78%, black);
+}
 /* The paper top rule, drawn from the cut. */
 .gluni-card-sheen {
   position: absolute;
@@ -1376,26 +1486,45 @@
   transform-origin: right center;
 }
 
-/* The two slashes that close the active row, in the strip's bleed. */
-.gluni-card-slash {
+/* The two light edges meet the portrait at its exact boundaries. */
+.gluni-card-jaw {
   position: absolute;
-  inset-inline-end: -20px;
-  top: -20px;
-  z-index: 11;
-  width: 8px;
-  height: calc(100% + 40px);
-  background: var(--gluni-paper);
+  inset-inline-end: 0;
+  top: 0;
+  z-index: 6;
+  width: var(--gluni-strip);
+  height: 2px;
+  background: linear-gradient(var(--gluni-cut-angle), var(--gluni-accent) 0 33%, var(--gluni-paper) 33%);
+  transform: scaleX(var(--gluni-draw, 1));
+  transform-origin: 50% 50%;
   pointer-events: none;
-  transform: skewX(var(--gluni-skew)) scaleY(var(--gluni-draw, 1));
-  transform-origin: top;
+}
+.gluni-card-jaw--lower { top: auto; bottom: var(--gluni-foot); rotate: 180deg; }
+.gluni-card:not(.gluni-card--active, .gluni-card--next, .gluni-card--defeated, :hover, :focus-within) .gluni-card-portrait {
+  filter: saturate(.45) brightness(.78);
 }
 
-.gluni-card-slash--b {
-  inset-inline-end: -33px;
-  top: -8px;
-  width: 3px;
-  height: calc(100% + 16px);
-  transform-origin: bottom;
+/* Two score units in paper, four in signal. The same moving crop feeds
+   the print and the finished portrait, even on cross-origin artwork.
+   Both endpoints are clean, including a cancelled or reduced move. */
+.gluni-card--active.gluni-card--morphing:not(.gluni-card--defeated) .gluni-card-portrait-wrap {
+  --gluni-press: clamp(0, min(var(--gluni-develop, 0) * 500, (1 - var(--gluni-develop, 0)) * 500), 1);
+  --gluni-colour: clamp(0, (var(--gluni-develop, 0) - .3333) * 500, 1);
+  isolation: isolate;
+}
+.gluni-card--active.gluni-card--morphing:not(.gluni-card--defeated) .gluni-card-portrait {
+  filter: grayscale(var(--gluni-press)) contrast(calc(1 + var(--gluni-press) * 1.8)) brightness(calc(1 + var(--gluni-press) * .3));
+}
+.gluni-card--active.gluni-card--morphing .gluni-card-portrait-wrap:has(img)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    radial-gradient(circle, rgb(var(--gl-tint-dark) / .54) .55px, transparent .85px) 0 0 / 3px 3px,
+    color-mix(in srgb, var(--gluni-accent) calc(var(--gluni-colour) * 100%), var(--gluni-paper));
+  mix-blend-mode: multiply;
+  opacity: var(--gluni-press, 0);
 }
 
 /* One paper flash as the card takes the turn (tweened by the move). */
@@ -1409,11 +1538,134 @@
   pointer-events: none;
 }
 
-/* Ad hoc entries have no creature, so no reading and no eyes: just the name. */
-.gluni-card--adhoc .gluni-card-body {
-  justify-content: center;
-  padding-block-start: 0;
+/* The upcoming turn has room for the complete reading. Further
+   turns use one baseline. Their side glyph joins a continuous thread
+   beside the portraits. The collector and arrival layers share it. */
+.gluni-card--next:not(.gluni-card--boss) {
+  --gluni-strip: 78px;
+  --gluni-numx: -46px;
+  --gluni-pad: 30px;
+  --gluni-med: 24px;
+  width: min(250px, 100%);
 }
+.gluni-card--next:not(.gluni-card--boss) .gluni-card-surface {
+  min-height: 46px;
+  height: 46px;
+}
+
+.gluni-card:not(.gluni-card--active) .gluni-card-medal {
+  inset-inline-start: auto;
+  inset-inline-end: calc(var(--gluni-strip) - var(--gluni-med) / 2 + 1px);
+}
+.gluni-card:not(.gluni-card--active) .gluni-card-medal::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block: calc((var(--gluni-med) - 100cqh) / 2 - 2px);
+  inset-inline-start: 50%;
+  width: 1px;
+  background: var(--gluni-steel);
+}
+.gluni-card:not(.gluni-card--active) .gluni-card-slab::before { display: none; }
+.gluni-card:not(.gluni-card--active) .gluni-card-body { padding-inline-end: calc(var(--gluni-strip) + var(--gluni-med) / 2 + 5px); }
+.gluni-card:not(.gluni-card--active) h3 { width: 100%; }
+.gluni-card:not(.gluni-card--active) .gluni-card-bars { width: calc(100cqw - var(--gluni-pad) - var(--gluni-strip) - var(--gluni-med) / 2 - 10px); }
+.gluni-card:is(.gluni-card--active, [data-gluni-kind="normal"]:not(.gluni-card--next)) .gluni-card-body {
+  flex-direction: row;
+  align-items: center;
+  padding-block: 0 4px;
+  gap: 5px;
+}
+.gluni-card--active .gluni-card-body { padding-inline-end: 0; }
+.gluni-card--active .gluni-card-bars { width: 100%; bottom: 0; transform: none; --gluni-barh: 3px; }
+.gluni-card--active .gluni-card-bars--gauge { --gluni-barh: 2px; }
+.gluni-card:is(.gluni-card--active, [data-gluni-kind="normal"]:not(.gluni-card--next)) h3 {
+  flex: 1 1 0;
+  width: auto;
+}
+.gluni-card:is(.gluni-card--active, [data-gluni-kind="normal"]:not(.gluni-card--next)) .gluni-card-stat {
+  height: auto;
+  margin: 0;
+  align-items: baseline;
+  flex: none;
+}
+.gluni-card[data-gluni-kind="normal"]:not(.gluni-card--next) h3 { font-size: var(--gl-is-t-lead); }
+.gluni-card[data-gluni-kind="normal"]:not(.gluni-card--next) .gluni-card-hp { font-size: var(--gl-is-t-title); }
+.gluni-card[data-gluni-kind="normal"]:not(.gluni-card--next) .gluni-initiative-badge { font-size: 18px; }
+.gluni-card[data-gluni-kind="normal"]:not(.gluni-card--next) .gluni-card-kicker > span { padding-inline: 6px; letter-spacing: 0; height: 13px; line-height: 13px; }
+.gluni-card[data-gluni-kind="normal"]:not(.gluni-card--next, :hover, :focus-within) :is(.gluni-card-hp-max, .gluni-card-mini) { display: none; }
+.gluni-card:focus-visible { outline: var(--gl-is-focus-ring); outline-offset: 1px; }
+.gluni-rail .gluni-card[data-gluni-kind="normal"]:not(.gluni-card--next, .gluni-card--morphing, .gluni-card--dragging) {
+  transition: width var(--gl-d-quick) var(--gluni-ease), transform var(--gluni-d-card) var(--gluni-snap), opacity var(--gluni-d-quick) var(--gluni-ease);
+}
+.gluni-rail .gluni-card[data-gluni-kind="normal"]:not(.gluni-card--next, .gluni-card--morphing, .gluni-card--dragging):is(:hover, :focus-within) { width: min(282px, 100%); }
+.gluni-card--next.gluni-card--boss .gluni-next-tag:only-child,
+.gluni-card--next.gluni-card--boss .gluni-next-tag:nth-last-child(2) { display: inline-block; }
+.gluni-card--next.gluni-card--boss .gluni-boss-tag { display: none; }
+
+/* A compact face on a thread for later turns. The focus reveal runs
+   inward into free space, never pushing another actor under the pointer. */
+.gluni-card[data-gluni-kind="normal"]:not(.gluni-card--next) {
+  --gluni-edge: 0px;
+  --gluni-barh: 2px;
+  --gluni-pad: 11px;
+  --gluni-med: 18px;
+  --gluni-numx: -32px;
+}
+.gluni-card[data-gluni-kind="normal"]:not(.gluni-card--next) :is(.gluni-card-portrait-wrap, .gluni-card-strip-bed, .gluni-card-adhoc-bg, .gluni-card-portrait-fx, .gluni-card-dying-bg, .gluni-card-guard-break-bg) {
+  mask-image: none;
+  clip-path: circle(49cqh at var(--gluni-face-center, 36%) 50%);
+}
+.gluni-initiative--left { --gluni-face-center: 64%; }
+.gluni-card[data-gluni-kind="normal"]:not(.gluni-card--next) :is(.gluni-card-accent, .gluni-card-glass) { display: none; }
+.gluni-card[data-gluni-kind="normal"]:not(.gluni-card--next) .gluni-card-slab {
+  inset-inline-end: 18px;
+  clip-path: none;
+  background: color-mix(in srgb, var(--gluni-ink-0) 86%, transparent);
+}
+.gluni-card[data-gluni-kind="normal"]:not(.gluni-card--next) .gluni-initiative-badge {
+  color: var(--gluni-paper);
+  padding-inline: 0;
+  width: 32px;
+}
+.gluni-card[data-gluni-kind="normal"]:not(.gluni-card--next) .gluni-initiative-badge::before {
+  clip-path: none;
+  inset: 0;
+  background: var(--gluni-ink-2);
+  border-inline-start: 2px solid var(--gluni-accent);
+}
+.gluni-card[data-gluni-kind="normal"]:not(.gluni-card--next):has(.gluni-card-kicker > *) .gluni-card-body { padding-block: 9px 2px; }
+.gluni-card[data-gluni-kind="normal"]:not(.gluni-card--next) .gluni-card-stat--dying { flex-shrink: 1; }
+.gluni-card[data-gluni-kind="normal"]:not(.gluni-card--next) .gluni-card-bars { bottom: 2px; }
+.gluni-card[data-gluni-kind="normal"]:not(.gluni-card--next) .gluni-card-medal { inset-inline-end: 30px; }
+.gluni-card:not(.gluni-card--active) .gluni-card-medal svg { position: relative; }
+.gluni-card[data-gluni-kind="normal"]:not(.gluni-card--next) .gluni-card-portrait-wrap::before {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  inset-block: 0;
+  inset-inline-start: 1px;
+  aspect-ratio: 1;
+  background: conic-gradient(from 12deg, var(--gluni-accent) 0 58deg, transparent 58deg 68deg,
+    var(--gluni-paper) 68deg 77deg, transparent 77deg 104deg, var(--gluni-steel) 104deg 189deg,
+    transparent 189deg 196deg, var(--gluni-steel) 196deg 336deg, transparent 336deg);
+  mask-image: radial-gradient(circle closest-side, transparent 85%, black 89% 96%, transparent 100%);
+  transform: rotate(-24deg);
+  transition: transform var(--gluni-d-card) var(--gluni-ease);
+}
+.gluni-card[data-gluni-kind="normal"]:is(:hover, :focus-within) .gluni-card-portrait-wrap::before {
+  transform: rotate(34deg);
+}
+.gluni-card--next .gluni-card-portrait-wrap::before {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  background:
+    repeating-linear-gradient(115deg, var(--gluni-paper) 0 1px, transparent 1px 4px) 40% top / 41% 3px no-repeat,
+    linear-gradient(0deg, rgb(var(--gl-tint-dark) / .55), transparent 30% 70%, rgb(var(--gl-tint-dark) / .44));
+}
+.gluni-card--active .gluni-card-portrait-wrap { --gluni-shear: calc((100cqh - var(--gluni-foot)) * .4663); }
 
 /* ---- Hover, drag, drop --------------------------------------------------- */
 
@@ -1454,14 +1706,14 @@
 
 /* Delayed: docked under the stack, smaller, flagged in the deferred hue. */
 .gluni-card--delayed {
-  --gluni-numx: -26px;
+  --gluni-numx: -46px;
   --gluni-pad: 30px;
   --gluni-med: 26px;
-  --gluni-strip: 118px;
+  --gluni-strip: 86px;
   --gluni-bpt: 5px;
   --gluni-barh: 2px;
   --gluni-edge: 3px;
-  width: min(262px, 100%);
+  width: min(230px, 100%);
 }
 
 .gluni-card--delayed .gluni-card-surface {
@@ -1472,7 +1724,7 @@
 .gluni-card--delayed h3 { font-size: 11px; }
 .gluni-card--delayed .gluni-card-stat { height: 15px; margin-top: 1px; }
 .gluni-card--delayed .gluni-card-hp { font-size: 15px; }
-.gluni-card--delayed .gluni-initiative-badge { font-size: 28px; }
+.gluni-card--delayed .gluni-initiative-badge { font-size: 22px; }
 
 .gluni-card--delayed .gluni-card-portrait {
   filter: saturate(0.7);
@@ -1482,14 +1734,14 @@
    keeps its place in the order. */
 .gluni-card--defeated:not(.gluni-card--active) {
   --gluni-accent: var(--gluni-steel);
-  --gluni-numx: -20px;
+  --gluni-numx: -36px;
   --gluni-pad: 22px;
   --gluni-med: 20px;
-  --gluni-strip: 84px;
+  --gluni-strip: 66px;
   --gluni-bpt: 0px;
   --gluni-barh: 0px;
   --gluni-edge: 3px;
-  width: min(236px, 100%);
+  width: min(218px, 100%);
 }
 
 .gluni-card--defeated:not(.gluni-card--active) .gluni-card-surface {
@@ -1510,7 +1762,7 @@
 }
 
 .gluni-card--defeated:not(.gluni-card--active) .gluni-initiative-badge {
-  font-size: 20px;
+  font-size: 17px;
 }
 
 /* Struck through, steel and a third of the height already say it; the word is
@@ -1606,103 +1858,104 @@
 
 .gluni-card--boss {
   --gluni-accent: var(--gluni-tyrant);
-  --gluni-numx: -36px;
+  --gluni-numx: -48px;
   --gluni-pad: 45px;
   --gluni-med: 36px;
-  --gluni-strip: 134px;
-  --gluni-bpt: 11px;
+  --gluni-strip: 104px;
+  --gluni-bpt: 7px;
   --gluni-barh: 4px;
   --gluni-edge: 6px;
 }
 
 .gluni-card--boss .gluni-card-surface {
-  min-height: 64px;
-  height: 64px;
+  min-height: 58px;
+  height: 58px;
 }
 
 .gluni-card--boss-supreme {
-  --gluni-numx: -39px;
+  --gluni-numx: -48px;
   --gluni-pad: 49px;
   --gluni-med: 38px;
-  --gluni-strip: 138px;
-  --gluni-bpt: 13px;
+  --gluni-strip: 110px;
+  --gluni-bpt: 9px;
 }
 
 .gluni-card--boss-supreme .gluni-card-surface {
-  min-height: 72px;
-  height: 72px;
+  min-height: 64px;
+  height: 64px;
 }
 
 /* An extra turn is the same creature, a lighter echo of it. */
 .gluni-card--boss-extra,
 .gluni-card--boss-extra.gluni-card--boss-supreme {
-  --gluni-numx: -33px;
+  --gluni-numx: -48px;
   --gluni-pad: 41px;
   --gluni-med: 32px;
-  --gluni-strip: 132px;
+  --gluni-strip: 98px;
   --gluni-bpt: 8px;
-  --gluni-barh: 3px;
+  --gluni-barh: 4px;
   --gluni-edge: 5px;
 }
 
 .gluni-card--boss-extra .gluni-card-surface,
 .gluni-card--boss-extra.gluni-card--boss-supreme .gluni-card-surface {
-  min-height: 56px;
-  height: 56px;
+  min-height: 52px;
+  height: 52px;
 }
 
 .gluni-card--active.gluni-card--boss,
 .gluni-card--active.gluni-card--boss-supreme,
 .gluni-card--active.gluni-card--boss-extra {
-  --gluni-numx: -46px;
-  --gluni-pad: 60px;
-  --gluni-med: 44px;
-  --gluni-strip: 166px;
+  --gluni-numx: 0px;
+  --gluni-foot: 36px;
+  --gluni-pad: 35px;
+  --gluni-med: 28px;
+  --gluni-strip: 264px;
   --gluni-bpt: 19px;
-  --gluni-barh: 5px;
-  --gluni-edge: 8px;
+  --gluni-barh: 6px;
+  --gluni-edge: 5px;
 }
 
 .gluni-card--active.gluni-card--boss .gluni-card-surface {
-  min-height: 104px;
-  height: 104px;
-}
-
-.gluni-card--active.gluni-card--boss-supreme .gluni-card-surface {
   min-height: 110px;
   height: 110px;
 }
 
+.gluni-card--active.gluni-card--boss-supreme .gluni-card-surface {
+  min-height: 116px;
+  height: 116px;
+}
+
 .gluni-card--active.gluni-card--boss-extra .gluni-card-surface,
 .gluni-card--active.gluni-card--boss-extra.gluni-card--boss-supreme .gluni-card-surface {
-  min-height: 100px;
-  height: 100px;
+  min-height: 106px;
+  height: 106px;
 }
 
 .gluni-card--boss:not(.gluni-card--active) {
-  width: min(300px, 100%);
+  width: min(270px, 100%);
 }
 
 .gluni-card--boss-supreme:not(.gluni-card--active) {
-  width: min(312px, 100%);
+  width: min(284px, 100%);
 }
 
 .gluni-card--boss-extra:not(.gluni-card--active),
 .gluni-card--boss-extra.gluni-card--boss-supreme:not(.gluni-card--active) {
-  width: min(292px, 100%);
+  width: min(258px, 100%);
 }
 
 .gluni-card--boss h3 { font-size: 13px; }
 .gluni-card--boss-supreme h3 { font-size: 13.5px; }
 .gluni-card--boss-extra h3,
 .gluni-card--boss-extra.gluni-card--boss-supreme h3 { font-size: 12px; }
-.gluni-card--active.gluni-card--boss h3 { font-size: 16px; }
+.gluni-card--active.gluni-card--boss h3 { font-size: 19px; }
 
-.gluni-card--boss .gluni-initiative-badge { font-size: 46px; }
-.gluni-card--boss-supreme .gluni-initiative-badge { font-size: 52px; }
+.gluni-card--boss .gluni-initiative-badge { font-size: 29px; }
+.gluni-card--boss-supreme .gluni-initiative-badge { font-size: 29px; }
 .gluni-card--boss-extra .gluni-initiative-badge,
-.gluni-card--boss-extra.gluni-card--boss-supreme .gluni-initiative-badge { font-size: 40px; }
-.gluni-card--active.gluni-card--boss .gluni-initiative-badge { font-size: 76px; }
+.gluni-card--boss-extra.gluni-card--boss-supreme .gluni-initiative-badge { font-size: 27px; }
+.gluni-card--active.gluni-card--boss .gluni-initiative-badge { font-size: 31px; }
 
 .gluni-card--boss .gluni-card-medal {
   color: var(--gluni-accent);
@@ -1714,14 +1967,14 @@
    those states and several outweigh them; the `:is()` carries the heaviest boss
    selector, so these hold against every tier and the extra turn. */
 .gluni-card--delayed:is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme:not(.gluni-card--active)) {
-  --gluni-numx: -26px;
+  --gluni-numx: -46px;
   --gluni-pad: 30px;
   --gluni-med: 26px;
-  --gluni-strip: 118px;
+  --gluni-strip: 86px;
   --gluni-bpt: 5px;
   --gluni-barh: 2px;
   --gluni-edge: 3px;
-  width: min(262px, 100%);
+  width: min(230px, 100%);
 }
 
 .gluni-card--delayed:is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme:not(.gluni-card--active)) .gluni-card-surface {
@@ -1730,18 +1983,18 @@
 }
 
 .gluni-card--delayed:is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme:not(.gluni-card--active)) h3 { font-size: 11px; }
-.gluni-card--delayed:is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme:not(.gluni-card--active)) .gluni-initiative-badge { font-size: 28px; }
+.gluni-card--delayed:is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme:not(.gluni-card--active)) .gluni-initiative-badge { font-size: 22px; }
 
 .gluni-card--defeated:not(.gluni-card--active):is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme) {
   --gluni-accent: var(--gluni-steel);
-  --gluni-numx: -20px;
+  --gluni-numx: -36px;
   --gluni-pad: 22px;
   --gluni-med: 20px;
-  --gluni-strip: 84px;
+  --gluni-strip: 66px;
   --gluni-bpt: 0px;
   --gluni-barh: 0px;
   --gluni-edge: 3px;
-  width: min(236px, 100%);
+  width: min(218px, 100%);
 }
 
 .gluni-card--defeated:not(.gluni-card--active):is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme) .gluni-card-surface {
@@ -1750,7 +2003,7 @@
 }
 
 .gluni-card--defeated:not(.gluni-card--active):is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme) h3 { font-size: 11px; }
-.gluni-card--defeated:not(.gluni-card--active):is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme) .gluni-initiative-badge { font-size: 20px; }
+.gluni-card--defeated:not(.gluni-card--active):is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme) .gluni-initiative-badge { font-size: 17px; }
 
 /* A struck row is a third of a row tall: a flag over it lands on the numeral
    above. Steel and the strike already say what it is. */
@@ -1923,7 +2176,7 @@
   transition: width var(--gl-d-glide) var(--gl-ease);
 }
 
-/* A slow highlight sweep, moved as a layer rather than repainted. */
+/* Register a changed gauge once and leave the settled reading still. */
 .gluni-break-gauge-sheen {
   position: absolute;
   z-index: 2;
@@ -1932,7 +2185,9 @@
   pointer-events: none;
   background: linear-gradient(100deg, transparent 40%, rgb(var(--gl-tint-light) / 0.3) 50%, transparent 60%);
   transform: translateX(-54.545%);
-  animation: gluni-gauge-sheen var(--gl-dread) var(--gl-ease-inout) infinite;
+}
+.gluni-break-gauge-track:is(.gluni-break-gauge-track--up, .gluni-break-gauge-track--down) .gluni-break-gauge-sheen {
+  animation: gluni-gauge-sheen var(--gl-d-glide) var(--gluni-ease) both;
 }
 
 /* The count is in the aria label; at three pixels tall there is no room to print it. */
@@ -2028,7 +2283,22 @@
 
 /* ---- GM card controls ---------------------------------------------------- */
 
-/* Over the eye strip while the row is pointed at; the reading stays readable. */
+/* Put the tools on the map side. The transparent padding bridges the
+   score, so moving from the name to an action never collapses the row. */
+@media (min-width: 560px) {
+  .gluni-initiative.gluni-initiative--right .gluni-card-controls { right: 100%; padding-right: 53px; }
+  .gluni-initiative.gluni-initiative--left .gluni-card-controls { left: 100%; padding-left: 53px; }
+}
+@media (max-width: 559px) {
+  .gluni-card .gluni-card-controls { top: 100%; transform: none; }
+}
+.gluni-card--active:is(:hover, :focus-within) { z-index: 4; }
+.gluni-card--active .gluni-gm-visibility { bottom: calc(var(--gluni-foot) + 4px); }
+.gluni-card--defeated:not(.gluni-card--active) .gluni-card-down { flex-shrink: 0; }
+.gluni-card--defeated:not(.gluni-card--active) .gluni-card-body h3 { flex: 1 1 0; min-width: 0; }
+.gluni-card--dying[data-gluni-kind="normal"]:not(.gluni-card--next) .gluni-card-stat--dying { scale: .78; margin-inline-start: -8px; }
+.gluni-card--dying[data-gluni-kind="normal"]:not(.gluni-card--next) .gluni-card-body h3 { font-stretch: 80%; font-size: var(--gl-is-t-body); }
+
 .gluni-initiative--left .gluni-card-controls {
   right: auto;
   left: 6px;
@@ -2108,7 +2378,7 @@
 
 .gluni-delayed-tick {
   display: block;
-  width: min(300px, 100%);
+  width: min(270px, 100%);
   height: 2px;
   margin-inline-start: auto;
   background: linear-gradient(90deg, transparent, var(--gluni-delay));
@@ -2274,32 +2544,42 @@
   --gluni-splash-line: var(--gluni-break);
 }
 
-.gluni-round-splash--show {
-  background: radial-gradient(ellipse at 50% 50%, transparent 30%, color-mix(in srgb, var(--gl-ink-0) 34%, transparent) 100%);
-}
-
-.gluni-break-splash--show {
-  background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--gluni-break) 8%, transparent), transparent 40%, color-mix(in srgb, var(--gl-ink-0) 48%, transparent) 100%);
-}
-
+/* Keep the map visible around a short horizontal opening. A single
+   register dial carries the announcement. Only the fracture reaches out. */
 .gluni-splash-band {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 100vw;
-  height: 120px;
+  width: min(460px, 94vw);
+  height: 60px;
   pointer-events: none;
-  border-block: 1px solid color-mix(in srgb, var(--gluni-splash-line) 30%, transparent);
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gl-ink-0) 50%, transparent) 30% 70%, transparent);
+  border-block: 1px solid var(--gluni-splash-line);
+  background:
+    linear-gradient(115deg, var(--gluni-splash-line) 0 14%, transparent 14% 86%, var(--gluni-splash-line) 86%) top / 100% 3px no-repeat,
+    linear-gradient(115deg, transparent 8%, var(--gluni-ink-0) 28% 72%, transparent 92%);
   opacity: 0;
   transform: translate(-50%, -50%);
 }
 
-.gluni-splash-band--break {
-  height: 140px;
-  background:
-    repeating-linear-gradient(-45deg, color-mix(in srgb, var(--gluni-splash-line) 14%, transparent) 0 2px, transparent 2px 12px),
-    linear-gradient(90deg, transparent, color-mix(in srgb, var(--gl-ink-0) 60%, transparent) 30% 70%, transparent);
+.gluni-splash-band::before,
+.gluni-splash-band::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 110px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid var(--gluni-splash-line);
+  outline: 3px solid var(--gluni-ink-0);
+  transform: translate(-50%, -50%);
+  background: repeating-conic-gradient(var(--gluni-splash-line) 0deg 1deg, var(--gluni-ink-0) 1deg 6deg);
+  mask-image: radial-gradient(closest-side, transparent 85%, var(--gluni-ink-0) 86%);
+}
+.gluni-splash-band::after {
+  width: 90px;
+  background: var(--gluni-ink-0);
+  mask-image: none;
 }
 
 .gluni-round-rule,
@@ -2307,7 +2587,7 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 72vw;
+  width: min(640px, 98vw);
   height: 1px;
   background: linear-gradient(90deg, transparent, var(--gluni-splash-line) 20% 80%, transparent);
   opacity: 0;
@@ -2315,20 +2595,29 @@
   transform-origin: center;
 }
 
-.gluni-break-splash-rule {
-  height: 2px;
+.gluni-round-rule::before,
+.gluni-break-splash-rule::before,
+.gluni-round-rule::after,
+.gluni-break-splash-rule::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: 12%;
+  width: 8px;
+  height: 8px;
+  background: var(--gluni-splash-line);
+  border: 2px solid var(--gluni-ink-0);
+  outline: 1px solid var(--gluni-splash-line);
+  transform: rotate(45deg);
 }
+.gluni-round-rule::after,
+.gluni-break-splash-rule::after { left: auto; right: 12%; }
 
 .gluni-break-splash-burst {
   position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 90vmax;
-  height: 90vmax;
-  border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--gluni-break) 16%, transparent), transparent 60%);
-  opacity: 0.8;
-  transform: translate(-50%, -50%);
+  width: min(580px, 90vw);
+  height: 160px;
+  background: radial-gradient(ellipse, color-mix(in srgb, var(--gluni-break) 16%, transparent), transparent 68%);
   pointer-events: none;
 }
 
@@ -2345,10 +2634,14 @@
 .gluni-break-splash-inner {
   position: relative;
   display: grid;
-  justify-items: center;
-  row-gap: 8px;
-  min-width: min(380px, 76vw);
-  padding: 26px 56px 22px;
+  grid-template-columns: auto minmax(0, auto);
+  column-gap: 18px;
+  row-gap: 5px;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  max-width: min(460px, 92vw);
+  padding: 12px clamp(20px, 5vw, 42px);
   opacity: 0;
 }
 
@@ -2358,73 +2651,60 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: color-mix(in srgb, var(--gl-ink-0) 74%, transparent);
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--gluni-splash-line) 26%, var(--gluni-line)),
-    0 24px 60px rgb(var(--gl-tint-dark) / 0.6);
-  clip-path: polygon(var(--gl-cut) 0, 100% 0, 100% calc(100% - var(--gl-cut)), calc(100% - var(--gl-cut)) 100%, 0 100%, 0 var(--gl-cut));
-  backdrop-filter: blur(var(--gl-blur)) saturate(var(--gl-saturation));
-  -webkit-backdrop-filter: blur(var(--gl-blur)) saturate(var(--gl-saturation));
+  background:
+    repeating-linear-gradient(115deg, var(--gluni-splash-line) 0 3px, transparent 3px 6px) 8% top / 30px 4px no-repeat,
+    repeating-linear-gradient(115deg, var(--gluni-splash-line) 0 3px, transparent 3px 6px) 92% bottom / 30px 4px no-repeat,
+    var(--gluni-ink-0);
+  box-shadow: inset 0 0 0 1px var(--gluni-line-strong);
+  clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
 }
 
 .gluni-round-label,
 .gluni-break-splash-label {
   position: relative;
-  display: grid;
-  justify-items: center;
-  width: 100%;
+  grid-column: 2;
+  grid-row: 1;
+  line-height: 1;
 }
 
 .gluni-round-label .tick,
 .gluni-break-splash-label .tick {
   position: absolute;
-  left: 50%;
-  bottom: -6px;
+  left: 0;
+  bottom: -3px;
   display: block;
   width: 0;
   height: 1px;
   background: var(--gluni-splash-line);
-  transform: translateX(-50%);
 }
 
 .gluni-round-label span:last-child,
 .gluni-break-splash-label span:last-child {
-  color: var(--gluni-text-dim);
-  font-family: var(--gl-tech);
-  font-size: 12px;
-  font-weight: var(--gl-weight-bold);
-  letter-spacing: 0.5em;
-  padding-left: 0.5em;
-  line-height: 1;
+  display: inline-block;
+  color: var(--gluni-splash-line);
+  font: 700 11px/1.1 var(--gluni-font-family);
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   opacity: 0;
 }
 
-.gluni-break-splash-label span:last-child {
-  color: var(--gluni-break);
-}
-
 .gluni-round-num,
 .gluni-break-splash-text {
-  display: inline-flex;
+  grid-column: 1;
+  grid-row: 1 / 3;
+  display: flex;
+  flex-wrap: wrap;
+  max-width: min(44vw, 208px);
   align-items: baseline;
-  color: var(--gluni-white);
-  font-family: var(--gluni-display-font);
-  font-weight: var(--gl-weight-bold);
-  line-height: 0.86;
-  white-space: pre;
-  text-shadow: 0 10px 34px rgb(var(--gl-tint-dark) / 0.8);
-}
-
-.gluni-round-num {
-  font-size: clamp(88px, 13vw, 176px);
+  color: var(--gluni-paper);
+  font: 750 36px/1 var(--gluni-num-font);
   font-variant-numeric: tabular-nums;
 }
 
 .gluni-break-splash-text {
-  color: var(--gluni-break-hot);
-  font-size: clamp(48px, 7vw, 96px);
-  letter-spacing: 0.04em;
+  color: var(--gluni-splash-line);
+  width: 36px;
+  height: 36px;
 }
 
 .gluni-round-num .d,
@@ -2435,27 +2715,18 @@
 
 .gluni-round-sub,
 .gluni-break-splash-name {
-  text-align: center;
+  grid-column: 2;
+  grid-row: 2;
+  min-width: 0;
+  color: var(--gluni-white);
+  font: 650 14px/1.2 var(--gluni-font-family);
 }
 
 .gluni-round-sub span,
 .gluni-break-splash-name span {
-  display: inline-block;
-  color: var(--gluni-text-dim);
-  font-family: var(--gl-tech);
-  font-size: 11px;
-  font-weight: var(--gl-weight-bold);
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
+  display: block;
+  overflow-wrap: anywhere;
   opacity: 0;
-}
-
-.gluni-break-splash-name span {
-  color: var(--gluni-white);
-  font-family: var(--gluni-display-font);
-  font-size: 16px;
-  letter-spacing: 0.06em;
-  text-transform: none;
 }
 
 .gluni-anime-motion {
@@ -2742,14 +3013,14 @@
    for the numeral on the inner side and the strip's bleed on the outer. */
 .gluni-card--frame-preview {
   justify-self: center;
-  width: 284px;
-  margin-inline: 34px 40px;
+  width: 218px;
+  margin-inline: 48px 14px;
   transform: none;
   transition: none;
 }
 
 .gluni-card--frame-preview-expanded {
-  width: 350px;
+  width: 300px;
   margin-top: 18px;
   margin-bottom: 8px;
   margin-inline: 50px 40px;
@@ -2772,31 +3043,13 @@
    specificity and would win on order). */
 
 @media (max-width: 720px) {
-  .gluni-initiative {
-    --gluni-rail-w: 268px;
-    --gluni-card-w: 226px;
-    --gluni-bleed: 20px;
-  }
-
-  .gluni-initiative--left { left: var(--gluni-bleed); }
-  .gluni-initiative--right { right: var(--gluni-bleed); }
-
-  .gluni-card { --gluni-strip: 96px; }
-  .gluni-card--boss { --gluni-strip: 100px; }
-  .gluni-card--delayed { --gluni-strip: 86px; }
+  .gluni-initiative { --gluni-rail-w: 268px; }
   .gluni-card--active,
-  .gluni-card--active.gluni-card--boss {
-    --gluni-strip: 104px;
-    --gluni-pad: 48px;
-    --gluni-med: 32px;
-    --gluni-numx: -38px;
-  }
-
-  .gluni-card--active .gluni-card-hp { font-size: 24px; }
+  .gluni-card--active.gluni-card--boss { --gluni-strip: 232px; }
 
   .gluni-card .gluni-card-surface {
-    min-height: 46px;
-    height: 46px;
+    min-height: 34px;
+    height: 34px;
   }
 
   .gluni-card--boss .gluni-card-surface {
@@ -2826,18 +3079,18 @@
   }
 
   .gluni-card--active .gluni-card-surface {
-    min-height: 88px;
-    height: 88px;
+    min-height: 102px;
+    height: 102px;
   }
 
   .gluni-card--active.gluni-card--boss .gluni-card-surface {
-    min-height: 96px;
-    height: 96px;
+    min-height: 110px;
+    height: 110px;
   }
 
   .gluni-card--active.gluni-card--boss-supreme .gluni-card-surface {
-    min-height: 102px;
-    height: 102px;
+    min-height: 116px;
+    height: 116px;
   }
 
   .gluni-card--boss:not(.gluni-card--active) { width: min(240px, 100%); }
@@ -2847,9 +3100,14 @@
   .gluni-card--defeated:not(.gluni-card--active),
   .gluni-card--defeated:not(.gluni-card--active):is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme) { width: min(196px, 100%); }
 
-  .gluni-card--active .gluni-initiative-badge { font-size: 58px; }
+  .gluni-card--active .gluni-initiative-badge { font-size: 30px; }
 
   .gluni-round-chip-label span { display: none; }
+  .gluni-turn-controls button { padding: 0 8px; }
+  .gluni-turn-controls button[data-action="previousTurn"] span { display: none; }
+  .gluni-round-chip { gap: 6px; padding-inline-start: 8px; }
+  .gluni-card--delayed:is(.gluni-card--boss, .gluni-card--boss-extra.gluni-card--boss-supreme:not(.gluni-card--active)) { --gluni-strip: 86px; }
+
 
 }
 

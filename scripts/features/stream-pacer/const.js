@@ -65,27 +65,6 @@ export const PRESENCE = Object.freeze({
   AWAY: 'away'    // tab hidden or window minimised
 });
 
-/**
- * Every cue the feature can play, mapped to its file in assets/stream-pacer/.
- * Sources (Boombox Studio) and loudness are recorded in docs/STREAM_PACER.md.
- */
-export const SOUNDS = Object.freeze({
-  hand: 'hand.ogg',
-  wrap: 'wrap.ogg',
-  countdown: 'countdown.ogg',
-  tick: 'tick.ogg',
-  timeup: 'timeup.ogg',
-  ready: 'ready.ogg',
-  allready: 'allready.ogg',
-  campfire: 'campfire.ogg',
-  peril: 'peril.ogg',
-  nudge: 'nudge.ogg',
-  checkin: 'checkin.ogg',
-  note: 'checkin.ogg',
-  yellow: 'yellow.ogg',
-  red: 'red.ogg'
-});
-
 /** Every lane kind the band can draw, in priority order (top first). */
 export const LANE_ORDER = Object.freeze([
   'safety', 'checkin', 'peril', 'note', 'call', 'hands', 'mine', 'campfire'
@@ -100,15 +79,14 @@ export const COUNTDOWN_PRESETS = Object.freeze([60, 120, 300]);
 /** Every wait in the feature, in ms. Nothing else in the feature writes one. */
 export const TIMING = Object.freeze({
   seenDwell: 1200,        // a call on a visible, focused screen this long counts as seen
-  handCooldown: 3000,     // one hand chime per player per window
+  handCooldown: 3000,     // one hand alert per player per window
   presenceDebounce: 400,  // presence reports coalesce
   titleFlash: 1100,       // document title alternation period
-  lateQuiet: 20000,       // a call older than this when we load arrives without a sound
+  lateQuiet: 20000,       // a call older than this when we load arrives without a fresh alert
   perilStage: 4200,       // the Dire Peril splash, declare to unmount; every CSS beat is a share of it
   perilFade: 300,         // the stage's own fade, ending exactly at perilStage
   perilFieldFade: 600,    // the WebGL field starts its CSS fade this long before the stage ends
   perilFieldTail: 50,     // and its loop stops this long after
-  tickFrom: 5,            // countdown ticks in its last N seconds (seconds, not ms)
   urgentFrom: 10,         // countdown turns urgent in its last N seconds (seconds)
   nudgeCooldown: 2500,    // a GM cannot knock on one player faster than this
   extend: 30000,          // "+30s" on a running countdown

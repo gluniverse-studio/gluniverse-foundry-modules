@@ -9,10 +9,10 @@ start** in the initiative rail's header; every client plays the same sequence:
 2. **rolling** (waits for people) — each PC's card with the owner's own Dice So
    Nice die, a statistic picker and modifier chips; NPCs answer in one GM
    volley, grouped by kind and side, their totals sealed. A boss is never
-   grouped: it gets its own, larger volley with its tier and turns per round.
+   grouped: it gets its own, separate volley with its tier and turns per round.
 3. **sorting** (timed) — the GM commits every value in one batch, waits for
    Boss Creatures to place the extra turns, and the rail's own cards (one per
-   turn, extra turns included) fly out of the roll table into a centred column
+   turn, extra turns included) fly out of the live roster into a centred column
    in PF2e's order (`combat.turns`).
 4. **handoff** (timed) — the column shrinks to exactly the rail's size, the
    overlay fades around it, and the GM calls `combat.startCombat()`. The rail's
@@ -27,6 +27,28 @@ Feature id `combat-intro`, setting prefix `ci.`, i18n namespace `GLCI.*`. It
 requires the `initiative` feature, PF2e and Dice So Nice 6.x. The skin is the
 initiative feature's world setting `init.skin` (`etched` | `aegis`); both the
 cinematic and the tracker follow it. See docs/adr/0001-scoped-skins.md.
+
+## Following the encounter
+
+Every party member shares the opening composition. The opposing band
+opens four frames later. The [Critical painter](CRITICAL.md) samples
+one composite per side built from the masked public roster. Each actor
+has an equal slice of the picture. The encounter name appears as the
+two marks part. Flatfinder supplies the optional threat rating.
+
+The party rolls in place. Each visible player has a portrait, die and
+twenty engraved marks. The die gives way to the result at contact.
+Selecting an owned portrait or using the arrow keys switches the command
+strip without moving any actor. The Initiative skill selector offers
+Perception, every available skill and Lore with PF2e initiative bonuses.
+The GM can lock choices, select NPC groups and roll remaining combatants.
+A skill change replaces the available modifiers. The GM queues probes
+in input order before resolving a throw. NPC results stay sealed for
+players until the order is committed.
+
+The sequence is silent. The legacy volume and cue settings remain registered
+and hidden to preserve saved worlds. No sound bank is loaded. Both features
+post held chat cards with the sound cleared.
 
 ## Contracts
 
@@ -50,7 +72,7 @@ rest. Intents are honoured only on `meta.attested` and `mayAct`.
 ### Pure modules
 
 `constants.mjs`, `timeline.mjs`, `state-model.mjs`, `director.mjs`,
-`overlay.mjs`, `backdrop.mjs`, `sound.mjs` and everything under `skins/` hold no
+`overlay.mjs`, `backdrop.mjs` and everything under `skins/` hold no
 reference to `game`, `canvas`, `foundry`, `ui` or `Hooks`. The preview page
 and the check tool import them directly. `main.mjs` and `pf2e-init.mjs` are
 the only Foundry/PF2e glue.
@@ -68,7 +90,6 @@ const director = new Director({
   i18n: { t, f },
   palette,            // () => { accent, hot, ink, warn } sRGB 0..1, read from the skinned root
   motion,             // motion scale
-  sound,              // { cue(name) } from sound.mjs, or null
   now,                // () => performance.now()
   serverNow,          // () => game.time.serverTime (preview: a fake clock)
   viewer,             // { userId, isGM, role: "gm" | "player" | "spectator" }
@@ -78,6 +99,7 @@ const director = new Director({
   railRect,           // () => DOMRect-like of the rail, or null (fallback handoff target)
   present,            // (combatantIds) => the rail's cards (initiative api presentCards), or null
   frameArt,           // (layers) => void: frames every portrait on its head
+  focus,              // (src) => ({ entry }) for cached iris framing
 });
 await director.mount(state);          // builds DOM for state.skin, creates every die
 director.setState(state, { totals }); // new flag value; totals: Map<slotId, number> once committed
@@ -101,18 +123,22 @@ Both skins style the same markup. Class names are a contract with
 .glci[data-skin][data-phase][data-render="webgl|css"][data-role="gm|player|spectator"]
   canvas.glci-bg   .glci-cssbg   .glci-back   .glci-dice   .glci-front   .glci-gm
   .glci-intro
-    .glci-intro-eyebrow  .glci-intro-title  .glci-intro-versus  .glci-intro-motto
+    .glci-duel > .glci-lens > canvas
+    .glci-intro-eyebrow  .glci-intro-title  .glci-intro-motto
     .glci-roster > .glci-roster-side[data-side="party|hostiles"] > .glci-roster-item (img, .glci-roster-name, .glci-roster-count)
     .glci-threat[data-severity]
   .glci-table
+    .glci-table-title
     .glci-party > .glci-card[data-slot][data-state="waiting|thrown|landed"][data-may-act="0|1"]
-      .glci-card-art > img   .glci-card-die (die anchor)   .glci-card-name   .glci-card-total
-      .glci-stats > .glci-chip[data-stat][aria-pressed]  details.glci-more > .glci-chip[data-stat]
-      .glci-mods > .glci-chip[data-mod][aria-pressed]
-      button.glci-roll[data-action="throw"]   button.glci-rollfor[data-gm="rollFor"]
+      button.glci-pick > .glci-card-art > img   .glci-card-name   .glci-card-total
+      .glci-orbit > .glci-rose + .glci-card-die (die anchor)
     .glci-hostiles > .glci-volley[data-group]
       .glci-volley-art > img  .glci-volley-name  .glci-volley-count
       .glci-volley-dice > .glci-mini-die[data-slot][data-state]
+  .glci-console > .glci-commands
+      details.glci-more > .glci-more-list > .glci-stats > .glci-chip[data-stat][aria-pressed]
+      .glci-mods > .glci-chip[data-mod][aria-pressed]
+      button.glci-roll[data-action="throw"]   button.glci-rollfor[data-gm="rollFor"]
   .glci-sort > .glci-rank[data-slot] (.glci-rank-n, .glci-rank-total)
   .glci-gm > button.glci-gm-btn[data-gm="rest|skip|cancel"]
 ```
@@ -147,7 +173,6 @@ export default {
                      //       anchorFx (48 floats: s since throw, s since land, sealed), severity (0..4 | -1),
                      //       curves, allows(name), palette } → set its uniforms on u
   SHED_ORDER,        // names this skin can shed, most expensive first
-  sounds,            // { [cue]: "assets/combat-intro/<skin>/<file>" } relative to the module root; main.mjs prefixes modules/<id>/
 };
 ```
 
@@ -176,9 +201,14 @@ each `node` at once, holds the payload for 6 s and, on the `started` update,
 plays its arrival from those snapshots instead of the round splash. In the same
 task it raises `gluniverse.initiative.arrived`, and only then does this feature
 remove the presented cards, so no frame shows both or neither. The sort's cards
-come from the initiative API's `presentCards(combatId, ids)`, which renders the
+come from the initiative API's `presentCards(combatId, ids, { ranked: true })`, which renders the
 rail's own markup, visibility rules and skin into a body-level ghost layer.
-Without it (the preview) the sort falls back to its own rank tiles.
+The first visible actor receives the active treatment, the second receives the
+next-turn treatment and the remaining actors form the tail of the timeline.
+The director measures each rendered row, aligns the common edge and moves
+the column toward the configured left or right side before releasing the
+nodes. The preview calls the same `presentModels` renderer with fixture data.
+A missing tracker uses a compact, ordered list.
 
 ## PF2e
 
@@ -199,6 +229,7 @@ commit.
 
 ```bash
 node tools/combat-intro-check.mjs
+node --test tests/roll-cinematics.test.mjs
 ```
 
 ```bash
@@ -206,7 +237,6 @@ node tools/combat-intro-preview.mjs && node tools/preview-server.mjs
 ```
 
 Then open `/.preview/combat-intro.html` (params `skin`, `phase`, `seek`,
-`view`, `render`, `late`, `threat`; `window.__ciSeek(phase, ms)`).
+`view`, `render`, `late`, `threat`, `motion`; `window.__ciSeek(phase, ms)`).
 `node tools/combat-intro-aegis-sheet.mjs` renders the Aegis beats to a contact
-sheet, and `node tools/gen-combat-intro-sounds.mjs --check` confirms the
-generated Etched cue set.
+sheet. Check `edge=left` and `edge=right` during the handoff.

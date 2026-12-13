@@ -139,13 +139,20 @@ export class SignalBand {
 
   /** Move the clocks. Called every second while a countdown runs. */
   tick(now) {
+    // A hidden tab or a late join lands on the same notch as every other
+    // viewer. This is a second readout of the clock, never another timer.
+    for (const dial of this.list.querySelectorAll('[data-sp-dial]')) {
+      const at = Number(dial.dataset.at);
+      const span = Number(dial.dataset.ends) - at;
+      const offset = Math.min(1, Math.max(0, (now - at) / span)).toFixed(5);
+      if (dial.getAttribute('stroke-dashoffset') !== offset) dial.setAttribute('stroke-dashoffset', offset);
+    }
     for (const el of this.list.querySelectorAll('[data-sp-clock]')) {
       const ends = Number(el.dataset.ends);
       const t = clockText(Math.ceil((ends - now) / 1000));
       if (el.textContent === t) continue;
       el.textContent = t;
-      // in its last seconds the clock knocks once a second, the beat the tick
-      // sound plays on (the second turning, not a loop of its own)
+      // The visual pulse follows each second turning without a separate loop.
       const laneEl = el.closest('.sp-lane');
       if (!laneEl?.classList.contains('is-urgent') || laneEl.classList.contains('is-leaving') || ends <= now) continue;
       const item = this.items.get(laneEl.dataset.key);
@@ -211,6 +218,14 @@ export class SignalBand {
 
   /** The headline rises into place: on a lead's arrival and on a promotion. */
   _rise(item, delay = 0) {
+    const rim = item.el.querySelector('.sp-dial svg');
+    if (rim) item.motion.add(animate(rim, { rotate: ['-70deg', '0deg'], scale: [0.7, 1], duration: motionDuration(MOTION.laneIn, this.root), ease: EASE_OUT }));
+    // A counter-turn at the rim and a single moving reflection on the
+    // upper bevel. A second response updates only the tally, never this cue.
+    const engraving = item.el.querySelector('.sp-engraving');
+    const seam = item.el.querySelector('.sp-lane-seam');
+    if (engraving) item.motion.add(animate(engraving, { rotate: ['152deg', '0deg'], duration: motionDuration(MOTION.leadRise, this.root), ease: EASE_OUT }));
+    if (seam) item.motion.add(animate(seam, { translateX: ['-110%', '620%'], opacity: [0, 1, 1, 0], duration: motionDuration(MOTION.laneIn, this.root), delay, ease: EASE_OUT }));
     const head = item.el.querySelector('.sp-lane-headline');
     if (head) item.motion.add(animate(head, { opacity: [0, 1], translateY: ['10px', '0px'], duration: motionDuration(MOTION.leadRise, this.root), delay, ease: EASE_OUT }));
   }

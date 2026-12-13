@@ -11,31 +11,27 @@ import { HEAD_HALF_WIDTH_SQUARES, HEAD_LENGTH_SQUARES, createPath, lineGeometry,
 const INK = hexToInt(INK_SIGNAL.ink0);
 /** The light the hairline core is mixed towards: Ink and Signal's paper (`--gl-is-paper`), not pure white. */
 const PAPER = hexToInt(INK_SIGNAL.paper);
-/** The brackets' alpha while a hand-off moves the origin and keeps the target. */
+/** The wings' alpha while a hand-off moves the origin and keeps the target. */
 const RETICLE_HANDOFF_ALPHA = 0.45;
-/** The brackets lock in from this multiple of their spread, and a released target's open back out to it. */
+/** The wings lock in from this multiple of their spread, and a released target's open back out to it. */
 const RETICLE_OPEN_SCALE = 1.45;
-/** During the lock, the brackets' alpha reaches 1 this many times sooner than their spread settles. */
+/** During the lock, the wings' alpha reaches 1 this many times sooner than their spread settles. */
 const RETICLE_LOCK_ALPHA_RATE = 1.8;
-/** A bracket's arm, as a share of its half-span. */
-const BRACKET_ARM_SHARE = 0.36;
-/** The chamfer on the bottom-right bracket, as a share of its arm: the plates' cut corner, scaled to the lock. */
-const BRACKET_CUT_SHARE = 0.5;
-/** The colour band and the brackets, in soft units (screen pixels at zoom 1): wide enough that the hue, not the
- *  paper hairline down its middle, is what reads. */
-const BAND_U = 3.2;
-const BRACKET_U = 2.2;
+/** Widths in soft screen units. On a shared target the wings close
+ * down to just the point of contact so each source keeps its own colour. */
+const BAND_U = 3.4;
+const WING_U = 3.6;
 /** The head fades in over the last stretch of the reach, so it lands with the line. */
 const HEAD_FADE_FROM = 0.82;
 /** The body is thin where it leaves the source and reaches full width over this share of its length. */
-const TAPER_SHARE = 0.4;
+const TAPER_SHARE = 0.78;
 const TAPER_FROM = 0.4;
 /** How many widths the taper steps through: under a device pixel apart on a full-weight band, so it reads smooth. */
 const TAPER_STEPS = 6;
 /** The ink shade bed's two bands, wide then narrow: a soft contact shade that deepens towards the line. */
 const BED_ALPHA = [0.14, 0.2];
 /** How far the core is mixed towards PAPER, for the one-device-pixel hairline down the middle. */
-const BRIGHT_MIX = 0.62;
+const BRIGHT_MIX = 0.82;
 
 /** One lineStyle options object reused for every stroke; PIXI copies what it needs out of it. */
 const LINE = { width: 1, color: PAPER, alpha: 1, cap: "round", join: "round", native: false };
@@ -57,13 +53,13 @@ export function createLineLayers() {
 
 /**
  * One targeting line from a source token to a target token: an arc that leaves the source thin and arrives at
- * full width, cut as ink, colour and a one-device-pixel hairline over a soft bed, ending in a solid head on four
- * corner brackets locked round the target.
+ * full width, cut as ink, colour and a one-device-pixel hairline over a soft bed, ending in a solid head on two
+ * curved wings locked to the direction of travel.
  *
  * anime.js drives every animated value on `state`; `render` turns that state and the tokens' current (animated)
  * positions into PIXI geometry. A line that has landed does not move, and nothing is redrawn until an input to
  * its shape changes (`#shapeKey`): on a held line whose tokens are still, that is never. A line targeting its own
- * source draws only the brackets.
+ * source draws only the wings.
  */
 export class TargetLine {
   state = { reach: 0, body: 1, headOut: 1, ringAlpha: 0, ringScale: 1 };
@@ -126,7 +122,7 @@ export class TargetLine {
   setStyle(style) {
     const color = Number(style?.color) || 0;
     const intensity = Number(style?.intensity) || 1;
-    if (this.style && color === this.color && intensity === (Number(this.style.intensity) || 1)) return;
+    if (this.style && style?.relation === this.style.relation && style?.shared === this.style.shared && color === this.color && intensity === (Number(this.style.intensity) || 1)) return;
     this.style = style;
     this.bright = mixColor(color, PAPER, BRIGHT_MIX);
     this.#shapeKey.fill(NaN);
@@ -134,7 +130,7 @@ export class TargetLine {
 
   /**
    * Launch the line; turn a retracting line around from wherever it has got to; or, after `retarget()`, move it
-   * to its new source and relaunch from there with the kept brackets brightening back up.
+   * to its new source and relaunch from there with the kept wings brightening back up.
    */
   show() {
     if (this.destroyed) return;
@@ -171,7 +167,7 @@ export class TargetLine {
       state.ringAlpha = 0;
       state.ringScale = RETICLE_OPEN_SCALE;
       const delay = this.isSelfTarget ? 0 : motion.lockDelayMs;
-      // The lock: the brackets close on the target and settle with a small overshoot.
+      // The lock: the wings close on the target and settle with a small overshoot.
       animate(state, { ringScale: 1, duration: motion.lockMs, delay, ease: "outBack(1.7)" });
       animate(state, { ringAlpha: 1, duration: motion.lockMs / RETICLE_LOCK_ALPHA_RATE, delay, ease: "linear" });
     } else if (relaunch) {
@@ -182,7 +178,7 @@ export class TargetLine {
     }
   }
 
-  /** Retract into the source and open the brackets away (or fade, in calm mode), then remove the line. */
+  /** Retract into the source and open the wings away (or fade, in calm mode), then remove the line. */
   hide() {
     if (this.destroyed || this.leaving) return;
     this.leaving = true;
@@ -208,7 +204,7 @@ export class TargetLine {
 
   /**
    * Hand the line to another source without losing its target: the body retracts into the current source and
-   * the brackets stay up at 45%. The line then waits; the controller calls `show()` after the beat to relaunch it
+   * the wings stay up at 45%. The line then waits; the controller calls `show()` after the beat to relaunch it
    * from `sourceId`, or `hide()` if the target went.
    */
   retarget(sourceId) {
@@ -286,15 +282,26 @@ export class TargetLine {
       strokeTapered(core, path, end, taperTo, BAND_U * u, 2 * hl, color, 0.95 * body, point, this.#from);
       strokePath(core, path, 0, end, hl, bright, 0.9 * body, point);
 
-      pointAt(path, 0, point);
-      fillCircle(core, point.x, point.y, (1.7 * u) + (1.5 * hl), INK, 0.6 * body);
-      fillCircle(core, point.x, point.y, 1.7 * u, bright, body);
-
+      // A narrow leading reflection travels with the draw, then goes dark.
+      if (!this.calm && reach < 1 && !this.leaving && !this.nextSourceId) {
+        const lead = Math.min(end, gridSize * .62);
+        strokePath(core, path, end - lead, end, 3 * hl, bright, body * Math.min(1, (1 - reach) * 8), point);
+      }
+      // One origin mark, right on the shoulder. Leave the entire
+      // middle of a short melee arch available for the probability.
+      const size = Math.min(8 * u, gridSize * .1, path.length * .14);
+      pointAt(path, Math.min(size, end), point);
+      if (this.style?.relation && size >= 3 * hl) {
+        drawMark(core, point.x, point.y, size, hl, this.style.relation, bright, body * clamp01(end / size));
+      } else {
+        fillCircle(core, point.x, point.y, 2 * u, bright, body);
+      }
       pointAt(path, end, point);
       const headIn = clamp01((reach - HEAD_FADE_FROM) / (1 - HEAD_FADE_FROM));
       const headAlpha = headIn * clamp01(state.headOut) * body;
       if (headAlpha > 0.001) {
-        drawHead(core, point, HEAD_LENGTH_SQUARES * gridSize, HEAD_HALF_WIDTH_SQUARES * gridSize, hl, color, headAlpha);
+        const length = Math.min(HEAD_LENGTH_SQUARES * gridSize, end * .32, 16 * u);
+        drawHead(core, point, length, length * HEAD_HALF_WIDTH_SQUARES / HEAD_LENGTH_SQUARES, hl, color, headAlpha);
       }
       // The pen: while the body is still travelling, its tip is lit.
       if (!this.calm && reach < 0.98) fillCircle(core, point.x, point.y, 2 * u, bright, body);
@@ -303,9 +310,38 @@ export class TargetLine {
     const ringAlpha = clamp01(state.ringAlpha);
     if (ringAlpha > 0.001) {
       const half = ringRadius(targetSize) * Math.max(0, Number(state.ringScale) || 0);
-      drawBrackets(core, to.x, to.y, half, (BRACKET_U * u) + (2.5 * hl), INK, 0.55 * ringAlpha);
-      drawBrackets(core, to.x, to.y, half, BRACKET_U * u, color, 0.95 * ringAlpha);
-      drawBrackets(core, to.x, to.y, half, hl, bright, 0.9 * ringAlpha);
+      // The gap is exactly where this path touches the token. Even
+      // during a handoff the previous endpoint is available in the buffer.
+      const direction = this.isSelfTarget ? -Math.PI / 2
+        : Math.atan2(this.path.ys.at(-1) - to.y, this.path.xs.at(-1) - to.x);
+      const span = this.isSelfTarget ? Math.PI - .2 : this.style?.shared ? .36 : .92;
+      const width = Math.max(2 * hl, WING_U * u);
+      // Cut a pair of short inlaid scales from the outside of the wings.
+      // Their tips travel outwards during the lock, using that same beat.
+      if (!this.style?.shared && half > 20 * hl) {
+        const open = this.calm || this.leaving || this.nextSourceId ? 1 : ringAlpha;
+        const outer = half + width * 1.9;
+        const sweep = Math.min(span, .82) * (.24 + .76 * open);
+        const pulse = 4 * open * (1 - open);
+        drawWings(core, to.x, to.y, outer, direction, sweep, 2.6 * hl, INK, ringAlpha);
+        drawWings(core, to.x, to.y, outer, direction, sweep, hl, bright, ringAlpha * .74);
+        for (let side = -1; side <= 1; side += 2) {
+          const tip = direction + side * (sweep + Math.min(.16, 6 / outer));
+          const x = to.x + Math.cos(tip) * outer;
+          const y = to.y + Math.sin(tip) * outer;
+          const r = Math.max(2 * hl, 1.65 * u) * (1 + pulse);
+          setLine(core, hl, INK, ringAlpha);
+          core.beginFill(bright, ringAlpha);
+          core.moveTo(x, y - r); core.lineTo(x + r, y); core.lineTo(x, y + r); core.lineTo(x - r, y);
+          core.closePath(); core.endFill();
+        }
+      }
+      drawWings(core, to.x, to.y, half, direction, span, width + 2 * hl, INK, .8 * ringAlpha);
+      drawWings(core, to.x, to.y, half, direction, span, width, color, ringAlpha);
+      drawWings(core, to.x, to.y, half, direction, span, hl, bright, .83 * ringAlpha);
+      if (this.isSelfTarget && this.style.relation) {
+        drawMark(core, to.x, to.y - half, Math.min(8 * u, half * .21), hl, this.style.relation, bright, ringAlpha);
+      }
     }
     return true;
   }
@@ -471,28 +507,42 @@ function fillCircle(graphics, x, y, radius, color, alpha) {
   graphics.endFill();
 }
 
-/**
- * Four corner brackets on the square of half-span `half` round (x, y), square except the bottom-right one, which
- * is cut at 45°: the outline of an Ink and Signal plate, with its one chamfered corner, closed round the target.
- */
-function drawBrackets(graphics, x, y, half, width, color, alpha) {
-  if (alpha <= 0.001 || half <= 0 || width <= 0) return;
-  const arm = half * BRACKET_ARM_SHARE;
-  setLine(graphics, width, color, alpha);
-  for (const sx of [-1, 1]) {
-    for (const sy of [-1, 1]) {
-      const cx = x + (sx * half);
-      const cy = y + (sy * half);
-      const cut = sx > 0 && sy > 0 ? arm * BRACKET_CUT_SHARE : 0;
-      graphics.moveTo(cx - (sx * arm), cy);
-      graphics.lineTo(cx - (sx * cut), cy);
-      if (cut > 0) graphics.lineTo(cx, cy - (sy * cut));
-      graphics.lineTo(cx, cy - (sy * arm));
+/** Two still strokes around the token, opening away from the arrival point.
+ * The short polylines also work in the preview's Canvas graphics adapter. */
+function drawWings(g, x, y, radius, angle, span, width, color, alpha) {
+  if (radius <= 0 || alpha <= .001) return;
+  const steps = Math.ceil(span * 10);
+  const gap = Math.min(.16, 6 / radius);
+  setLine(g, width, color, alpha);
+  for (let side = -1; side <= 1; side += 2) {
+    let a = angle + side * gap;
+    g.moveTo(x + radius * Math.cos(a), y + radius * Math.sin(a));
+    for (let i = 1; i <= steps; i++) {
+      a = angle + side * (gap + span * i / steps);
+      g.lineTo(x + radius * Math.cos(a), y + radius * Math.sin(a));
     }
   }
 }
 
-/** A filled wedge whose tip sits on `tip`, pointing along its tangent, with an ink rim. */
+/** Screen-upright marks duplicate the relationship in shape. Their ink
+ * ground breaks the arc behind them even over a light map. */
+function drawMark(g, x, y, r, hl, relation, bright, alpha) {
+  fillCircle(g, x, y, r + hl, INK, alpha);
+  strokeCircle(g, x, y, r, hl, bright, alpha);
+  const d = r * .48;
+  setLine(g, Math.max(hl, r * .22), bright, alpha);
+  if (relation === "same" || relation === "other") {
+    g.moveTo(x - d, y); g.lineTo(x + d, y);
+    if (relation === "same") { g.moveTo(x, y - d); g.lineTo(x, y + d); }
+  } else if (relation === "incoming") {
+    g.moveTo(x, y - d); g.lineTo(x, y);
+    fillCircle(g, x, y + d, r * .13, bright, alpha);
+  } else {
+    g.moveTo(x - d, y); g.lineTo(x, y - d); g.lineTo(x + d, y); g.lineTo(x, y + d); g.lineTo(x - d, y);
+  }
+}
+
+/** Short leaf point aligned to the tangent. */
 function drawHead(graphics, tip, length, halfWidth, hairline, color, alpha) {
   const baseX = tip.x - (tip.tx * length);
   const baseY = tip.y - (tip.ty * length);
@@ -502,6 +552,7 @@ function drawHead(graphics, tip, length, halfWidth, hairline, color, alpha) {
   graphics.beginFill(color, alpha);
   graphics.moveTo(tip.x, tip.y);
   graphics.lineTo(baseX + nx, baseY + ny);
+  graphics.lineTo(baseX + tip.tx * length * .38, baseY + tip.ty * length * .38);
   graphics.lineTo(baseX - nx, baseY - ny);
   graphics.closePath();
   graphics.endFill();

@@ -48,7 +48,7 @@ export const SETTINGS = Object.freeze({
  *
  * The *quad* is larger than the bar it contains — the shader insets the body to
  * leave room for the bloom to spill into — so these are quad heights, and the
- * visible bar is roughly 64% of them for the hero and 58% for a rail.
+ * visible bar uses 80% with numbers, 31–46% for a compact line and 70% for a rail.
  */
 export const LAYOUT = Object.freeze({
   tokenGap: 0.035,   // space below the token before the bar stack

@@ -199,6 +199,8 @@ try {
     ["hag", "lamp", COLORS.other],
   ];
 
+  if (q.has("crowd")) PAIRS.push(["ally", "ogre", COLORS.fh], ["hag", "ogre", COLORS.same]);
+
   const map = document.getElementById("map");
   const fx = document.getElementById("fx");
   for (const c of [map, fx]) { c.width = W * DPR; c.height = H * DPR; }
@@ -232,7 +234,7 @@ try {
   }
   drawMap();
 
-  const lines = PAIRS.map(([s, t, color]) => new TargetLine({ sourceId: s, targetId: t, ...layers, layer: layers.core, style: { color, intensity: 1 }, calm: false, onGone: () => {} }));
+  const lines = PAIRS.map(([s, t, color]) => new TargetLine({ sourceId: s, targetId: t, ...layers, layer: layers.core, style: { color, intensity: 1, shared: PAIRS.filter(([, target]) => t === target).length > 1, relation: color === COLORS.fh ? "outgoing" : color === COLORS.hf ? "incoming" : color === COLORS.same ? "same" : "other" }, calm: false, onGone: () => {} }));
   window.__lines = lines;
   const launch = () => lines.forEach((l) => { l.state.reach = 0; l.shown = false; l.leaving = false; l.show(); });
   launch();
@@ -258,7 +260,7 @@ try {
     const EN = {
       "GLOD.attack.first": "1st", "GLOD.attack.second": "2nd", "GLOD.attack.third": "3rd",
       "GLOD.chip.map": "MAP", "GLOD.unseen.attack": "Attack unseen", "GLOD.unseen.defence": "Defence unseen",
-      "GLOD.word.hit": "Hit", "GLOD.word.success": "Success", "GLOD.word.crit": "Crit", "GLOD.word.theyFail": "They fail", "GLOD.word.critFail": "Crit fail", "GLOD.word.dc": "DC", "GLOD.word.vs": "vs",
+      "GLOD.word.faces": "d20 faces", "GLOD.word.details": "Roll details", "GLOD.word.hit": "Hit", "GLOD.word.success": "Success", "GLOD.word.crit": "Crit", "GLOD.word.theyFail": "They fail", "GLOD.word.critFail": "Crit fail", "GLOD.word.dc": "DC", "GLOD.word.vs": "vs",
       "GLOD.stat.ac": "AC", "GLOD.gm.true": "True", "GLOD.gm.players": "Players see", "GLOD.gm.exact": "exact",
       "GLOD.stamp.fumble": "Fumble", "GLOD.stamp.miss": "Miss", "GLOD.stamp.hit": "Hit", "GLOD.stamp.crit": "Crit", "GLOD.outOfRange": "Out of range",
     };
@@ -280,14 +282,14 @@ try {
       const key = s + ">" + tg;
       const sp = SPEC[key];
       const model = buildModel({ probe: { mod: sp.mod, mods: sp.mods, dc: { value: sp.dc, slug: "armor" }, options: [] }, bareDc: sp.dc, who: sp.who, known: sp.known, label: sp.label, sub: sp.sub, dcLabel: "GLOD.stat.ac", playersKnown: gm ? sp.known : undefined });
-      const full = s === acting || key === hover;
+      const full = false;
       const el = document.createElement("div");
       el.className = "glod-line " + (full ? "is-full" : "is-compact");
       el.style.setProperty("--glod-line", P.lineCss(color));
       if (full) el.style.zIndex = "2";
-      el.innerHTML = R.compactHTML(model, { t }) + R.badgeHTML(model, { t, target: sp.target, gm });
+      el.innerHTML = R.badgeHTML(model, { t, target: sp.target, gm });
       box.append(el);
-      return { s, tg, el, full, acting: s === acting, hot: key === hover, path: null };
+      return { s, tg, sourceId: s, targetId: tg, key, el, full, acting: s === acting, hot: key === hover, path: null };
     });
     const place = () => {
       const items = views.map((v) => {
@@ -295,7 +297,7 @@ try {
         const path = P.linePath({ from: a.center, to: b.center, sourceSize: Math.max(a.w, a.h), targetSize: Math.max(b.w, b.h), gridSize: GRID });
         const size = (el) => ({ width: el.offsetWidth, height: el.offsetHeight });
         const tag = size(v.el.querySelector(".glod-tag"));
-        const plate = v.full ? size(v.el.querySelector(".glod-badge")) : null;
+        const plate = v.full && v.el.querySelector("details[open]") ? size(v.el.querySelector(".glod-more")) : null;
         const at = (share) => { const p = P.tagAnchor(path, share, GRID); const sc = toScreen(p); return { x: sc.x, y: sc.y, nx: p.nx, ny: p.ny }; };
         return { v, at, w: tag.width, h: tag.height, plate: plate ? { w: plate.width, h: plate.height } : null };
       });
@@ -307,17 +309,39 @@ try {
         const placed = spots[i];
         if (placed.side) it.v.el.dataset.side = placed.side;
         it.v.el.querySelector(".glod-tag").style.translate = placed.tag.x + "px " + placed.tag.y + "px";
-        if (placed.plate) it.v.el.querySelector(".glod-badge").style.translate = placed.plate.x + "px " + placed.plate.y + "px";
+        if (placed.plate) it.v.el.querySelector(".glod-more").style.translate = placed.plate.x + "px " + placed.plate.y + "px";
       });
     };
     await document.fonts.ready;
-    place();
+    const lookup = new Map(views.map(v => [v.key,v]));
+    const inspect = key => {
+      const hovered = new Set(key ? ["badge:" + key] : []);
+      const detail = P.detailFor(lookup,{acting,combat:true,hovered});
+      for (const v of views) {
+        v.full = detail === v.key;
+        v.hot = key === v.key;
+        v.el.classList.toggle("is-full",v.full);
+        v.el.classList.toggle("is-compact",!v.full);
+        v.el.style.zIndex = v.full ? "2" : "";
+      }
+      place();
+    };
+    for (const v of views) {
+      const tag = v.el.querySelector(".glod-tag");
+      const details = v.el.querySelector("details");
+      details.addEventListener("toggle",place);
+      if (v.key === hover && q.has("inspect")) details.open = true;
+      details.onkeydown = e => { if (e.key === "Escape") details.open = false; };
+      tag.onfocus = v.el.onpointerenter = () => inspect(v.key);
+      tag.onblur = v.el.onpointerleave = () => inspect(hover);
+    }
+    inspect(hover);
     window.__placeOdds = place;
     if (q.has("land")) setTimeout(() => {
       const ogre = views.find((v) => v.tg === "ogre");
       R.playLanding(ogre.el.querySelector(".glod-badge"), { face: 14, degree: 2, t });
       const gob = views.find((v) => v.tg === "gob");
-      R.playTagLanding(gob.el.querySelector(".glod-tag"), { degree: 3, t });
+      R.playLanding(gob.el.querySelector(".glod-badge"), { degree: 3, t });
     }, 700);
   }
   if (!freeze) setInterval(() => {

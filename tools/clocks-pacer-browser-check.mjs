@@ -52,7 +52,59 @@ export async function runClocksPacerBrowserChecks() {
   assert(getComputedStyle(lead.querySelector('.sp-ticker')).display === 'none' && getComputedStyle(lead.querySelector('.sp-lane-headline')).display !== 'none', 'band lead shows its headline, not its ticker');
   assert(lead.querySelector('.sp-lane-headline [data-sp-clock]')?.textContent === '1:00', 'band lead carries its clock in the headline');
   assert(getComputedStyle(band.items.get('f').el.querySelector('.sp-lane-headline')).display === 'none', 'band queue rows keep their running text');
+  const dial = lead.querySelector('[data-sp-dial]');
+  assert(dial?.hasAttribute('stroke-dashoffset') && Number(dial.getAttribute('stroke-dashoffset')) === 0, 'a new countdown opens with a full rim');
+  band.tick(45000);
+  assert(Number(dial.getAttribute('stroke-dashoffset')) === 0.75 && lead.querySelector('[data-sp-clock]').textContent === '0:15', 'a skipped clock interval updates the dial and digits together');
+  band.update([clocked, calm], 48000);
+  assert(lead.querySelector('[data-sp-dial]') === dial && Number(dial.getAttribute('stroke-dashoffset')) === 0.8, 'a kept lane updates the original dial');
+  band.update([{ ...clocked, clock: { at: 0, ends: 96000 } }], 48000);
+  assert(Number(lead.querySelector('[data-sp-dial]').getAttribute('stroke-dashoffset')) === 0.5, 'extending a countdown immediately recomputes its rim');
+  band.tick(120000);
+  assert(Number(lead.querySelector('[data-sp-dial]').getAttribute('stroke-dashoffset')) === 1, 'an expired rim stays empty');
   band.destroy();
   assert(!document.getElementById('sp-band'), 'band destroy removes its root');
+  const { PacerHud } = await import('../scripts/features/stream-pacer/hud.js');
+  const sent = [];
+  const hud = new PacerHud({ L, onAction(action, data) { if (action === 'send-note') sent.push(data.targets); } });
+  const gm = { gm: true, showNote: true, hands: 0, rows: [] };
+  const trigger = (key) => hud.root.querySelector(`[data-sp-drawer="${key}"]`);
+  try {
+    hud.update(gm);
+    assert(hud.root.querySelector('.sp-hud-body').hidden, 'GM controls start as a single command strip');
+    trigger('table').click();
+    trigger('room').click();
+    assert(hud.root.querySelectorAll('.sp-drawer:not([hidden])').length === 1
+      && trigger('room').getAttribute('aria-expanded') === 'true', 'opening a group closes the previous one');
+    hud.focusNote();
+    const draft = hud.root.querySelector('[data-sp-note-input]');
+    draft.value = 'Cue';
+    draft.setSelectionRange(1, 2);
+    hud.update({ ...gm, hands: 1 });
+    assert(document.activeElement === draft && draft.selectionStart === 1 && draft.selectionEnd === 2, 'a hand arriving preserves the selected draft');
+    draft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert(document.activeElement === trigger('note') && hud.root.querySelector('.sp-hud-body').hidden, 'Escape closes the note and returns focus');
+    hud.update({ ...gm, collapsed: true });
+    hud.update(gm);
+    hud.focusNote();
+    assert(draft.value === 'Cue' && document.activeElement === draft, 'collapse and expand retain the draft');
+    const ash = { id: 'a', active: true, name: 'Ash', initial: 'A' };
+    hud.update({ ...gm, rows: [ash] });
+    hud.focusNote('a');
+    hud.update({ ...gm, rows: [ash], collapsed: true });
+    hud.update(gm);
+    hud.focusNote();
+    draft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    const send = () => hud.root.querySelector('[data-sp-action="send-note"]');
+    assert(send().disabled && !sent.length && draft.value === 'Cue', 'a private draft stays unsent after its recipient leaves');
+    hud.update({ ...gm, rows: [ash] });
+    hud.root.querySelector('[data-sp-note-target="a"]').click();
+    send().click();
+    assert(sent.length === 1 && sent[0]?.join() === 'a', 'explicit selection restores private delivery');
+    hud.update({ ...gm, showNote: false });
+    assert(!trigger('note') && !draft.isConnected && !hud.drawer, 'a disabled note desk leaves no controls or open group');
+  } finally {
+    hud.destroy();
+  }
   return checks;
 }

@@ -39,9 +39,6 @@ const F = (key, data, fallback) => {
   return s === key ? (fallback ?? key) : s;
 };
 
-/** Saves and Perception are stored as DCs; their labels name the bare statistic. */
-const DC_SUFFIXED = new Set(["fortitude", "reflex", "will", "perception"]);
-
 /** `strike:jaws` → "Jaws", `strike:longsword-2` → "Longsword 2". */
 const prettySlug = (slug) =>
   String(slug ?? "")
@@ -56,8 +53,8 @@ export function statLabel(key) {
     const name = prettySlug(key.slice(STRIKE_PREFIX.length));
     return F("GLOD.observations.strikeLabel", { name }, `${name} attack`);
   }
-  const base = STATS[key] ? L(STATS[key].label, key) : prettySlug(key);
-  return DC_SUFFIXED.has(key) ? F("GLOD.observations.dcLabel", { stat: base }, `${base} DC`) : base;
+  // Saves and Perception already name the DC in the same labels the dial uses.
+  return STATS[key] ? L(STATS[key].label, key) : prettySlug(key);
 }
 
 /** Sort order: the STATS table's own order, then Strikes alphabetically, then anything unknown. */
@@ -125,6 +122,7 @@ function rowsOf(ledger) {
           stat,
           label: statLabel(stat),
           range: rangeText(value, stat),
+          exact: finite(value.lo) && value.lo === value.hi,
           owner: ownerName(owner),
           isParty: owner === PARTY,
           src: sourceText(value.src),
@@ -155,10 +153,7 @@ export function ObservationsMenu() {
 
   _app = class ObservationsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
-      // The glass lives on `.glod-obs-root` inside the window content, never on
-      // the frame: `.gl-glass` declares `position`, which would beat Foundry's
-      // layered `.application { position: absolute }` and drop the window
-      // into document flow.
+      // Keep application positioning on Foundry's frame.
       id: "glod-observations",
       classes: ["glod", "glod-obs"],
       tag: "div",
