@@ -10,6 +10,16 @@
       </div>
       <p class="notes">{{localize "GLUC.Settings.GMAvatarHint"}}</p>
     </div>
+    <div class="gluc-framing" hidden>
+      <canvas width="880" height="495" tabindex="0" aria-label="{{localize "GLUC.Settings.FrameHint"}}"></canvas>
+      <p class="gluc-frame-error" role="alert" hidden>{{localize "GLUC.Notifications.PortraitLoadFailed"}}</p>
+      <div class="gluc-frame-controls">
+        <label>{{localize "GLUC.Actor.Zoom"}}<input name="irisZoom" type="range" min="0.35" max="5" step="0.01" value="1"></label>
+        <label>{{localize "GLUC.Actor.Tint"}}<input name="irisTint" type="range" min="0" max="1" step="0.01" value="0.82"></label>
+        <button type="button" class="gluc-frame-reset">{{localize "GLUC.Actor.AutoFrame"}}</button>
+      </div>
+      <p class="notes">{{localize "GLUC.Settings.FrameHint"}}</p>
+    </div>
   </section>
 
   <section>

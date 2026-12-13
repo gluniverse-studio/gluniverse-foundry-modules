@@ -126,7 +126,7 @@ export class UiScaleApp extends ApplicationV2 {
     const per = el("fieldset", "gls-sc-features");
     per.append(el("legend", null, T("GLS.uiScale.features.legend", "Each feature")));
     per.append(el("p", "hint", T("GLS.uiScale.features.hint", "Fine-tune one feature on top of the Interface Scale. 100% follows it exactly.")));
-    const list = el("div", "gls-sc-list scrollable");
+    const list = el("div", "gls-sc-list");
     for (const def of features) {
       list.append(this.#row({
         name: def.id,

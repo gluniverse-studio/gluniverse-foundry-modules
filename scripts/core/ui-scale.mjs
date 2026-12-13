@@ -34,10 +34,8 @@ export const FEATURE_SCALE_MIN = 0.5;
 export const FEATURE_SCALE_MAX = 2;
 export const SCALE_STEP = 0.05;
 
-/** A feature's factor when this client has set none (1 when unlisted). The
- *  initiative rail is drawn smaller by default: at 1 it takes a third of a
- *  1080p screen's height. */
-export const FEATURE_SCALE_DEFAULTS = Object.freeze({ initiative: 0.75 });
+/** A feature's factor when this client has set none (1 when unlisted). */
+export const FEATURE_SCALE_DEFAULTS = Object.freeze({});
 export const defaultFactor = (featureId) => FEATURE_SCALE_DEFAULTS[featureId] ?? 1;
 
 /** The pseudo-owner of surfaces that belong to the suite itself: they follow

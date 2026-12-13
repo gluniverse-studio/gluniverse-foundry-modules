@@ -926,10 +926,12 @@ body.gl-motion-cinematic { --gl-motion-scale: 1.4; }
 
 /* The Interface Scale window, in the same vocabulary. The feature list scrolls
    between the global slider and the footer. */
-#gls-ui-scale .window-content { max-height: calc(100vh - 120px); }
-.gls-sc { flex: 1 1 auto; min-height: 0; gap: 0.5rem; }
-.gls-sc-features { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; gap: 0.5rem; }
-.gls-sc-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+#gls-ui-scale { max-width: 100vw; max-height: 100dvh; }
+#gls-ui-scale .window-content { min-height: 0; overflow-y: auto; }
+.gls-sc { flex: 1 0 auto; min-height: 0; gap: 0.5rem; }
+.gls-sc-features { display: flex; flex-direction: column; min-width: 0; flex: 1 0 auto; gap: 0.5rem; }
+.gls-sc-list { max-height: clamp(9rem, 100dvh - 26rem, 32rem); overflow-y: auto; display: flex; flex-direction: column; gap: 0.25rem; }
+.gls-sc-list > .gls-sc-row { flex: none; }
 .gls-sc-row > label { display: flex; align-items: center; gap: 0.5rem; }
 .gls-sc-icon { flex: none; width: 1.25em; text-align: center; }
 .gls-sc-row .form-fields { align-items: center; }

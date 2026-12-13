@@ -11,6 +11,7 @@
       "SectionAudio": "Audio",
       "SectionTiming": "Timing",
 
+      "FrameHint": "Drag the NPC portrait or use the arrow keys to center the eyes. Hold Shift for larger steps. Individual actor frames take priority.",
       "GMAvatar": "NPC Default Image",
       "GMAvatarHint": "Portrait or video used for NPC critical successes when the actor has no override.",
 

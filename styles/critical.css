@@ -148,6 +148,8 @@
   text-transform: uppercase;
 }
 .application:is(.gluc-gm-config, .gluc-actor-config) .window-content {
+  overflow-y: auto;
+  max-height: calc(100dvh - 64px);
   padding: 14px 16px 16px;
   background: none;
   color: var(--gluc-text);
@@ -156,6 +158,7 @@
 /* The form's own root (the template's outer div). */
 div:is(.gluc-gm-config, .gluc-actor-config) {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 12px;
   font-size: var(--gl-is-t-body);
@@ -376,11 +379,11 @@ div:is(.gluc-gm-config, .gluc-actor-config) button.gluc-broadcast-button {
   box-shadow: inset 2px 0 0 var(--gluc-call), inset 0 0 0 1px var(--gluc-line);
 }
 
-.gluc-actor-config .gluc-framing:not([hidden]) {
+:is(.gluc-actor-config, .gluc-gm-config) .gluc-framing:not([hidden]) {
   display: grid;
   gap: 6px;
 }
-.gluc-actor-config .gluc-framing canvas {
+:is(.gluc-actor-config, .gluc-gm-config) .gluc-framing canvas {
   display: block;
   width: 100%;
   height: auto;
@@ -389,25 +392,25 @@ div:is(.gluc-gm-config, .gluc-actor-config) button.gluc-broadcast-button {
   cursor: grab;
   touch-action: none;
 }
-.gluc-actor-config .gluc-framing canvas:active { cursor: grabbing; }
-.gluc-actor-config .gluc-framing canvas:focus-visible {
+:is(.gluc-actor-config, .gluc-gm-config) .gluc-framing canvas:active { cursor: grabbing; }
+:is(.gluc-actor-config, .gluc-gm-config) .gluc-framing canvas:focus-visible {
   outline: var(--gl-is-focus-ring);
   outline-offset: var(--gl-is-focus-offset);
 }
-.gluc-actor-config .gluc-frame-controls {
+:is(.gluc-actor-config, .gluc-gm-config) .gluc-frame-controls {
   display: grid;
   grid-template-columns: 1fr 1fr auto;
   gap: 12px;
 }
-.gluc-actor-config .gluc-frame-controls label {
+:is(.gluc-actor-config, .gluc-gm-config) .gluc-frame-controls label {
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
 }
-.gluc-actor-config .gluc-frame-controls .gluc-frame-reset { justify-self: end; }
-.gluc-actor-config .gluc-frame-error { color: var(--gluc-call); }
-.gluc-actor-config :is(.gluc-framing, .gluc-video-note, .gluc-frame-error)[hidden] { display: none; }
+:is(.gluc-actor-config, .gluc-gm-config) .gluc-frame-controls .gluc-frame-reset { justify-self: end; }
+:is(.gluc-actor-config, .gluc-gm-config) .gluc-frame-error { color: var(--gluc-call); }
+:is(.gluc-actor-config, .gluc-gm-config) :is(.gluc-framing, .gluc-video-note, .gluc-frame-error)[hidden] { display: none; }
 
 /* The Critical surface in the suite's Portrait Framing window. */
 canvas.gluc-frame-preview {

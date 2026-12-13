@@ -147,6 +147,7 @@
     linear-gradient(to right, transparent, rgb(var(--gl-tint-dark) / 0.55));
   border-left: 1px dashed rgb(var(--gl-tint-light) / 0.35);
 }
+.glpc-bleed.is-left { left: 0; right: auto; transform: scaleX(-1); }
 /* Where the eyes belong on this surface. */
 .glpc-guide {
   position: absolute;

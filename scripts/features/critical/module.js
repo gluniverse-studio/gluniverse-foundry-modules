@@ -46,6 +46,7 @@ const VIDEO_WATCHDOG_SLACK_MS = 2e3;
 const CINEMATIC_HARD_CAP_MS = VIDEO_LOAD_TIMEOUT_MS + VIDEO_DURATION_MAX_MS + VIDEO_WATCHDOG_SLACK_MS;
 const SETTINGS = {
   GM_AVATAR: "crit.gmAvatar",
+  GM_IRIS: "crit.gmIris",
   PC_CRITICAL_SFX: "crit.pcCriticalSfx",
   GM_CRITICAL_SFX: "crit.gmCriticalSfx",
   CINEMATIC_DURATION: "crit.cinematicDuration",
@@ -124,7 +125,7 @@ async function warm() {
   }
   const gm = getSetting(SETTINGS.GM_AVATAR);
   if (gm && !isVideoPath(gm)) {
-    if (game.user.isGM) portraitFrame(gm, null, { shared: true });
+    if (game.user.isGM) portraitFrame(gm, getSetting(SETTINGS.GM_IRIS), { shared: true });
     await loadPortrait(gm);
   }
 }
@@ -135,6 +136,7 @@ const Base$1 = foundry.applications.api.HandlebarsApplicationMixin(
   foundry.applications.api.ApplicationV2
 );
 class GMConfigMenu extends Base$1 {
+  #framing;
   static DEFAULT_OPTIONS = {
     id: `${MODULE_ID}-${FEATURE_ID}-gm-config`,
     tag: "form",
@@ -180,14 +182,24 @@ class GMConfigMenu extends Base$1 {
   /** The slider's readout follows the thumb, not the last save. */
   _onRender(context, options) {
     super._onRender?.(context, options);
+    this.#framing?.close();
+    this.#framing = editPortrait(this.element, {
+      pickerName: "gmAvatar", defaultSrc: "", savedSrc: context.data.gmAvatar,
+      stored: getSetting(SETTINGS.GM_IRIS), isPC: false
+    });
     const range = this.element.querySelector('input[name="cinematicDuration"]');
     const out = this.element.querySelector(".range-value");
     if (range && out) range.addEventListener("input", () => { out.value = durationLabel(range.value); });
   }
+  _onClose(options) {
+    this.#framing?.close();
+    super._onClose?.(options);
+  }
   static async #onSubmit(_event, _form, formData) {
     const data = formData.object;
     await Promise.all([
-      setSetting(SETTINGS.GM_AVATAR, String(data.gmAvatar ?? "")),
+      setSetting(SETTINGS.GM_AVATAR, String(data.gmAvatar ?? "").trim()),
+      setSetting(SETTINGS.GM_IRIS, this.#framing.stored() ?? {}),
       setSetting(SETTINGS.PC_CRITICAL_SFX, String(data.pcCriticalSfx ?? "")),
       setSetting(SETTINGS.GM_CRITICAL_SFX, String(data.gmCriticalSfx ?? "")),
       setSetting(SETTINGS.CINEMATIC_DURATION, Number(data.cinematicDuration)),
@@ -225,6 +237,9 @@ function registerSettings() {
     icon: "fas fa-cog",
     type: GMConfigMenu,
     restricted: true
+  });
+  game.settings.register(MODULE_ID, SETTINGS.GM_IRIS, {
+    scope: "world", config: false, type: Object, default: {}
   });
   game.settings.register(MODULE_ID, SETTINGS.GM_AVATAR, {
     name: "GLUC.Settings.GMAvatar",
@@ -679,7 +694,9 @@ function resolveCritEvent(input, draft = null) {
   const imagePath = draft?.imagePath ?? resolveImage(actor, input.isPC);
   const isVideo = isVideoPath(imagePath);
   const stored = draft ? draft.framing : actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS.IRIS);
-  const framing = isVideo ? undefined : portraitFrame(imagePath, stored, { shared: input.broadcast });
+  const override = draft ? draft.override : actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS.PORTRAIT_OVERRIDE);
+  const frame = stored?.src === imagePath ? stored : gmFrame(input.isPC, override);
+  const framing = isVideo ? undefined : portraitFrame(imagePath, frame, { shared: input.broadcast });
   return {
     messageId: input.messageId,
     actorId: input.actorId,
@@ -703,6 +720,12 @@ function resolveVideoAudio(actor, choice = actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS
 function resolveImage(actor, isPC) {
   const override = actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS.PORTRAIT_OVERRIDE);
   return override || defaultImage(actor, isPC);
+}
+// Only NPCs using the world image inherit its frame. Never copy it to actor flags.
+function gmFrame(isPC, override) {
+  if (isPC || override) return null;
+  const frame = getSetting(SETTINGS.GM_IRIS);
+  return frame?.src && frame.src === getSetting(SETTINGS.GM_AVATAR) ? frame : null;
 }
 function defaultImage(actor, isPC) {
   if (isPC) return actor.img ?? FALLBACK_IMAGE;
@@ -1214,6 +1237,7 @@ class ActorConfigModal extends Base {
     const actor = this.#baseActor;
     this.#framing = editPortrait(this.element, {
       isPC: actor.hasPlayerOwner,
+      inherited: gmFrame(actor.hasPlayerOwner),
       defaultSrc: defaultImage(actor, actor.hasPlayerOwner),
       savedSrc: resolveImage(actor, actor.hasPlayerOwner),
       stored: actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS.IRIS)
@@ -1243,13 +1267,15 @@ class ActorConfigModal extends Base {
   }
   async #runTest(broadcast) {
     const base = this.#baseActor;
+    const override = this.element.querySelector('[name="portraitOverride"]').value?.trim();
     const event = resolveCritEvent({
       messageId: `${broadcast ? "manual" : "test"}-${Date.now()}`,
       actorId: base.id,
       isPC: base.hasPlayerOwner,
       originUserId: game.user.id
     }, {
-      imagePath: this.element.querySelector('[name="portraitOverride"]').value?.trim() || defaultImage(base, base.hasPlayerOwner),
+      override,
+      imagePath: override || defaultImage(base, base.hasPlayerOwner),
       framing: this.#framing?.stored(),
       videoAudio: this.element.querySelector('[name="videoAudio"]').value
     });
@@ -1398,6 +1424,7 @@ export function onInit() {
       const base = game.actors.get(actor.id) ?? actor;
       return {
         src: resolveImage(base, base.hasPlayerOwner),
+        inherited: gmFrame(base.hasPlayerOwner, base.getFlag(FLAG_SCOPE, ACTOR_FLAGS.PORTRAIT_OVERRIDE)),
         stored: base.getFlag(FLAG_SCOPE, ACTOR_FLAGS.IRIS),
         isPC: base.hasPlayerOwner
       };

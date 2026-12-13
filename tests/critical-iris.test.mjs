@@ -149,6 +149,27 @@ test("Signal Iris replicates the actor crop, preserves the duration and releases
 
   game.actors.set(actor.id, actor);
   actor.hasPlayerOwner = false;
+  const gm = { src: "gm.webp", x: 0.42, y: 0.22, zoom: 1.3, tint: 0.3 };
+  settings.set("crit.gmAvatar", gm.src);
+  settings.set("crit.gmIris", gm);
+  const inherited = panel.start(actor, "eyes", img);
+  assert.equal(inherited.set, false, "inherited crops stay off the actor");
+  assert.deepEqual(await panel.auto(actor, "eyes", img), inherited.crop);
+  const broadcastFrame = async () => {
+    const run = api.triggerBroadcast(actor.id);
+    await flush();
+    await advance(1800);
+    await run;
+    return sent.pop().event.framing;
+  };
+  const { src, ...gmCrop } = gm;
+  assert.deepEqual(await broadcastFrame(), gmCrop);
+  flags["crit.iris"] = { ...gm, x: 0.75 };
+  assert.deepEqual(await broadcastFrame(), { ...gmCrop, x: 0.75 });
+  flags["crit.iris"] = saved;
+  flags["crit.portraitOverride"] = gm.src;
+  assert.notDeepEqual(await broadcastFrame(), gmCrop, "explicit art is independent of the NPC default");
+  delete flags["crit.portraitOverride"];
   settings.set("crit.gmAvatar", "missing.webp");
   drawn.length = 0;
   // Even the locator's background requests would share a private image URL.
