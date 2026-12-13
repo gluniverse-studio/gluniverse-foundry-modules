@@ -152,7 +152,7 @@ for (const [path, want] of [
   const { irisPalette, irisPainter } = await import("../scripts/features/critical/iris.mjs");
   const { INK_SIGNAL } = await import("../scripts/core/theme.mjs");
   const frame = C.irisFraming();
-  eq(C.irisFraming({ x: 2, y: -1, zoom: 5, tint: "bad" }), { x: 1, y: 0, zoom: 5, tint: frame.tint }, "untrusted socket framing stays bounded");
+  eq(C.irisFraming({ x: 1e6, y: -1e6, zoom: 5, tint: "bad" }), { x: 13, y: -12, zoom: 5, tint: frame.tint }, "untrusted socket framing stays bounded");
   ok(C.irisFraming({ zoom: 1e6 }).zoom < 20, "extreme zoom is bounded");
   const auto = C.irisAuto({ k:"s", b:[0.2,0.1,0.38,0.45], e:[0.44,0.31] });
   near(auto.x, 0.44, "detected eye X");

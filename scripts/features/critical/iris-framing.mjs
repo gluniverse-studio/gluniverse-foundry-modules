@@ -7,15 +7,15 @@ import { loadPortrait } from "./iris-overlay.mjs";
 
 /** Resolve on the originating client. No model work blocks a roll and a
  * late detection never moves a playing portrait. */
-export function portraitFrame(src, stored) {
+export function portraitFrame(src, stored, { shared = false } = {}) {
   if (stored?.src === src) return irisFraming(stored);
   const entry = faceLocator.peek(src);
-  if (entry === undefined) void faceLocator.request(src);
+  if (shared && entry === undefined) void faceLocator.request(src);
   return irisAuto(entry);
 }
 
 /** Actor sheet editor. Only Save writes a flag, and only for this picture. */
-export function editPortrait(root, { defaultSrc, stored, isPC }) {
+export function editPortrait(root, { defaultSrc, savedSrc, stored, isPC }) {
   const panel = root.querySelector(".gluc-framing");
   const canvas = panel.querySelector("canvas");
   const zoom = panel.querySelector('[name="irisZoom"]');
@@ -46,14 +46,17 @@ export function editPortrait(root, { defaultSrc, stored, isPC }) {
     if (panel.hidden) return;
     ctx.clearRect(0, 0, 1600, 900);
     error.hidden = true;
-    frame = stored?.src === src ? irisFraming(stored) : irisAuto(faceLocator.peek(src));
+    frame = portraitFrame(src, stored);
     draw();
     const loaded = await loadPortrait(src);
     if (id !== revision) return;
     art = loaded;
     error.hidden = !!art;
+    // Recheck after decoding. A detection can finish while the image loads.
+    // Shared requests expose the URL, so drafts only read existing results.
+    frame = portraitFrame(src, stored);
     draw();
-    if (art && stored?.src !== src && faceLocator.peek(src) === undefined) {
+    if (art && src === savedSrc && stored?.src !== src && faceLocator.peek(src) === undefined) {
       const entry = await faceLocator.request(src);
       if (entry && id === revision && stored?.src !== src) {
         frame = irisAuto(entry);
@@ -139,7 +142,7 @@ export function irisPanel(subject, save, canConfigure) {
     },
     start(actor, key, img) {
       const { src, stored } = subject(actor);
-      return { crop: toCrop(portraitFrame(src, stored), img), set: stored?.src === src };
+      return { crop: toCrop(portraitFrame(src, stored, { shared: true }), img), set: stored?.src === src };
     },
     async auto(actor, key, img, { detect = false } = {}) {
       const { src } = subject(actor);

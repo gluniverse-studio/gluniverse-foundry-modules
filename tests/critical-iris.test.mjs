@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { SUITE_ID } from "../scripts/core/const.mjs";
 import { initSocketDispatcher } from "../scripts/core/socket.mjs";
 import { portraitPanels } from "../scripts/core/portrait-panels.mjs";
+import { faceLocator } from "../scripts/core/face-frame.mjs";
+import { editPortrait } from "../scripts/features/critical/iris-framing.mjs";
 import { Surfaces } from "../scripts/core/gl-surfaces.mjs";
 
 test("Signal Iris replicates the actor crop, preserves the duration and releases the overlay", async (t) => {
@@ -91,6 +93,9 @@ test("Signal Iris replicates the actor crop, preserves the duration and releases
   assert.equal(flags["crit.iris"], undefined);
   await panel.save(actor, { eyes });
   for (const k of ["zoom", "x", "y"]) assert.ok(Math.abs(saved[k] - flags["crit.iris"][k]) < 1e-7);
+  const offset = { ...crop, x: -0.6 * crop.w };
+  await panel.save(actor, { eyes: { ...eyes, crop: offset } });
+  assert.ok(Math.abs(panel.start(actor, surface.key, img).crop.x - offset.x) < 1e-7, "off-art focus survives save");
   flags["crit.iris"] = saved;
   await critical.onReady();
   initSocketDispatcher();
@@ -142,6 +147,10 @@ test("Signal Iris replicates the actor crop, preserves the duration and releases
   actor.hasPlayerOwner = false;
   settings.set("crit.gmAvatar", "missing.webp");
   drawn.length = 0;
+  // Even the locator's background requests would share a private image URL.
+  const shared = t.mock.method(faceLocator, "request", async () => null);
+  let detected;
+  t.mock.method(faceLocator, "peek", () => detected);
   const npc = api.triggerLocal(actor.id);
   await flush();
   await advance(800);
@@ -149,5 +158,22 @@ test("Signal Iris replicates the actor crop, preserves the duration and releases
   await advance(1000);
   await npc;
   assert.equal(sent.length, 1, "local tests never broadcast");
+  assert.equal(shared.mock.callCount(), 0, "a local test does not warm the world cache");
+
+  const picker = { value: "draft.webp", addEventListener: (_, fn) => { picker.change = fn; }, removeEventListener: noop };
+  const panelNode = { querySelector: s => s === "canvas" ? node() : {} };
+  const editor = editPortrait({
+    querySelector: s => s === ".gluc-framing" ? panelNode : s.includes("portraitOverride") ? picker : {}
+  }, { defaultSrc: actor.img, savedSrc: actor.img, isPC: true });
+  await flush();
+  assert.equal(shared.mock.callCount(), 0, "selecting unsaved art stays local");
+  picker.value = "other.webp";
+  const pending = picker.change();
+  // A previously requested result arrives as the new image decodes.
+  detected = { k: "s", b: [0, 0, 0.4, 0.4], e: [0.2, 0.23] };
+  await pending;
+  const preview = drawn.find(([src]) => src === picker.value);
+  assert.equal(preview[1], 810 - preview[3] * 0.2);
+  editor.close();
   assert.equal(host.children.length, 0);
 });

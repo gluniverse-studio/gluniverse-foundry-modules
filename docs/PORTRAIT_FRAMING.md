@@ -18,7 +18,8 @@ roll card). The button shows when at least one surface is there.
 
 Critical also shows the same frame in **Critical Cinematic**, where the
 actor owner can change the portrait, adjust its tint and test the unsaved
-cut-in. The shared window edits its crop and preserves the portrait tint
+cut-in. Unsaved art and private rolls use only cached detections or a manual
+crop so their image path stays off the face locator socket. The shared window edits its crop and preserves the portrait tint
 when moving it. Automatic clears the manual override. A video uses its own
 framing, so it has no eye strip panel.
 

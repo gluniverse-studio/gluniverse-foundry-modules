@@ -120,11 +120,11 @@ async function warm() {
   const actor = game.user.character;
   if (actor) {
     const src = resolveImage(actor, true);
-    if (!isVideoPath(src)) portraitFrame(src, actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS.IRIS));
+    if (!isVideoPath(src)) portraitFrame(src, actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS.IRIS), { shared: true });
   }
   const gm = getSetting(SETTINGS.GM_AVATAR);
   if (gm && !isVideoPath(gm)) {
-    if (game.user.isGM) portraitFrame(gm);
+    if (game.user.isGM) portraitFrame(gm, null, { shared: true });
     await loadPortrait(gm);
   }
 }
@@ -678,7 +678,8 @@ function resolveCritEvent(input, draft = null) {
   if (!actor) return null;
   const imagePath = draft?.imagePath ?? resolveImage(actor, input.isPC);
   const isVideo = isVideoPath(imagePath);
-  const framing = isVideo ? undefined : portraitFrame(imagePath, draft ? draft.framing : actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS.IRIS));
+  const stored = draft ? draft.framing : actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS.IRIS);
+  const framing = isVideo ? undefined : portraitFrame(imagePath, stored, { shared: input.broadcast });
   return {
     messageId: input.messageId,
     actorId: input.actorId,
@@ -1034,7 +1035,9 @@ function processMessage(adapter, message) {
     }
     return;
   }
+  const broadcast = input.whisperLength === 0 && input.rollMode === "publicroll";
   const event = resolveCritEvent({
+    broadcast,
     messageId: message.id ?? `${Date.now()}-${Math.random()}`,
     actorId: message.speaker?.actor ?? "",
     isPC: input.actorHasPlayerOwner,
@@ -1042,9 +1045,7 @@ function processMessage(adapter, message) {
   });
   if (!event) return;
   enqueue(event);
-  if (input.whisperLength === 0 && input.rollMode === "publicroll") {
-    broadcastCrit(event);
-  }
+  if (broadcast) broadcastCrit(event);
 }
 function readActorFlags(actor) {
   return {
@@ -1214,6 +1215,7 @@ class ActorConfigModal extends Base {
     this.#framing = editPortrait(this.element, {
       isPC: actor.hasPlayerOwner,
       defaultSrc: defaultImage(actor, actor.hasPlayerOwner),
+      savedSrc: resolveImage(actor, actor.hasPlayerOwner),
       stored: actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS.IRIS)
     });
   }

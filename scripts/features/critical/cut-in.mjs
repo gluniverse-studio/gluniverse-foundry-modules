@@ -9,8 +9,10 @@ export const IRIS = Object.freeze({ width: 2040, scale: 1.575, focusX: 810, focu
 export function irisFraming(value) {
   const fill = 1600 / (IRIS.width * IRIS.scale);
   return {
-    x: clampNumber(value?.x ?? 0.5, 0, 1, 0.5),
-    y: clampNumber(value?.y ?? 0.32, 0, 1, 0.32),
+    // The cropper lets the guide sit outside the art. Allow a full zoomed-out
+    // crop on either side while bounding coordinates from socket packets.
+    x: clampNumber(value?.x ?? 0.5, -CROP_ZOOM.max, 1 + CROP_ZOOM.max, 0.5),
+    y: clampNumber(value?.y ?? 0.32, -CROP_ZOOM.max, 1 + CROP_ZOOM.max, 0.32),
     zoom: clampNumber(value?.zoom ?? 1, fill / CROP_ZOOM.max, fill / CROP_ZOOM.min, 1),
     tint: clampNumber(value?.tint ?? 0.82, 0, 1, 0.82)
   };
