@@ -259,3 +259,48 @@ test("the round dial uses only the displayed order, including on wrap and crowde
   assert.match(roundDial({ index: 4, count: 4 }), /rotate\(270 30 30\)/);
   assert.match(roundDial({ index: 20, count: 40 }), /pathLength="40" stroke-dasharray="1 0"/);
 });
+
+test("portrait framing separates saved poses and uses the rail's boss and solo sizes", async t => {
+  const { onInit } = await import("../scripts/features/initiative/gluniverse-initiative.mjs");
+  const { portraitPanels } = await import("../scripts/core/portrait-panels.mjs");
+  const { registerRailDecor, unregisterRailDecor } = await import("../scripts/core/rail-decor.mjs");
+  globalThis.Hooks = { on() {} };
+  globalThis.game = { user: { isGM: true }, settings: { get: (_, k) => k === "vr.boss.enabled" || "left" } };
+  t.after(() => {
+    unregisterRailDecor("test");
+    delete globalThis.Hooks;
+    delete globalThis.game;
+  });
+  onInit();
+  let boss, saved = { v: 2, normal: { x: 50, y: 50, scale: 2, tx: 1, ty: 0 } };
+  const actor = {
+    type: "npc", img: "portrait.webp", name: "Test",
+    getFlag: (_, key) => key === "vr.boss" ? boss : saved,
+    update: change => { saved = Object.values(change)[0]; }
+  };
+  const panel = portraitPanels(actor).find(p => p.id === "initiative");
+  const img = { w: 800, h: 1200 };
+  const states = {};
+  for (const { key, bleedLeft } of panel.surfaces(actor)) {
+    assert.ok(bleedLeft);
+    if (key === "expanded") { states[key] = { auto: true }; continue; }
+    const { crop, set } = await panel.start(actor, key, img);
+    assert.ok(set, "older resting crops still apply to all resting poses");
+    states[key] = { img, crop, touched: key === "next" };
+  }
+  states.next.crop.x += 20;
+  await panel.save(actor, states);
+  assert.equal(saved.normal.tx, 1);
+  assert.ok(Math.abs((await panel.start(actor, "next", img)).crop.x - states.next.crop.x) < 0.01);
+  states.next.auto = true;
+  await panel.save(actor, states);
+  assert.equal(saved.next, undefined);
+  assert.equal(saved.delayed.tx, 1);
+  registerRailDecor("test", c => c.actor === actor ? { size: "boss" } : null);
+  const sizes = () => panel.surfaces(actor).map(s => [s.key, s.box.w, s.box.h]);
+  assert.deepEqual(sizes(), [["normal", 118, 58], ["expanded", 278, 74], ["delayed", 100, 40], ["down", 80, 28]]);
+  assert.match(panel.preview(actor, "normal"), /gluni-card--boss-plain/);
+  boss = { tier: "supreme" };
+  assert.deepEqual(sizes().slice(0, 4), [["normal", 124, 64], ["expanded", 278, 80], ["extra", 112, 52], ["extraActive", 278, 70]]);
+  for (const key of ["delayed", "down"]) assert.match(panel.preview(actor, key), /gluni-card--boss-supreme/);
+});

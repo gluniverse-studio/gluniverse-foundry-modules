@@ -357,6 +357,7 @@ function cropperClass() {
       const frame = root.querySelector("[data-frame]");
       Object.assign(frame.style, { left: `${v.fx}px`, top: `${v.fy}px`, width: `${v.fw}px`, height: `${v.fh}px` });
       const bleed = root.querySelector("[data-bleed]");
+      bleed.classList.toggle("is-left", !!item.surface.bleedLeft);
       bleed.hidden = !(item.surface.bleed > 0);
       if (!bleed.hidden) bleed.style.width = `${item.surface.bleed * 100}%`;
       const guide = root.querySelector("[data-guide]");

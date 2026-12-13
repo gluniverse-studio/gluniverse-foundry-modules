@@ -15,13 +15,13 @@ export function portraitFrame(src, stored, { shared = false } = {}) {
 }
 
 /** Actor sheet editor. Only Save writes a flag, and only for this picture. */
-export function editPortrait(root, { defaultSrc, savedSrc, stored, isPC }) {
+export function editPortrait(root, { defaultSrc, savedSrc, stored, isPC, pickerName = "portraitOverride", inherited }) {
   const panel = root.querySelector(".gluc-framing");
   const canvas = panel.querySelector("canvas");
   const zoom = panel.querySelector('[name="irisZoom"]');
   const tint = panel.querySelector('[name="irisTint"]');
   const error = panel.querySelector(".gluc-frame-error");
-  const picker = root.querySelector('[name="portraitOverride"]');
+  const picker = root.querySelector(`[name="${pickerName}"]`);
   const ctx = canvas.getContext("2d");
   const source = () => picker.value?.trim() || defaultSrc;
   let art,
@@ -41,12 +41,14 @@ export function editPortrait(root, { defaultSrc, savedSrc, stored, isPC }) {
     const id = ++revision;
     src = source();
     drag = art = null;
-    panel.hidden = isVideoPath(src);
-    root.querySelector(".gluc-video-note").hidden = !panel.hidden;
+    panel.hidden = !src || isVideoPath(src);
+    const note = root.querySelector(".gluc-video-note");
+    if (note) note.hidden = !panel.hidden;
+    const active = stored?.src === src ? stored : !picker.value?.trim() ? inherited : null;
     if (panel.hidden) return;
     ctx.clearRect(0, 0, 1600, 900);
     error.hidden = true;
-    frame = portraitFrame(src, stored);
+    frame = portraitFrame(src, active);
     draw();
     const loaded = await loadPortrait(src);
     if (id !== revision) return;
@@ -54,9 +56,9 @@ export function editPortrait(root, { defaultSrc, savedSrc, stored, isPC }) {
     error.hidden = !!art;
     // Recheck after decoding. A detection can finish while the image loads.
     // Shared requests expose the URL, so drafts only read existing results.
-    frame = portraitFrame(src, stored);
+    frame = portraitFrame(src, active);
     draw();
-    if (art && src === savedSrc && stored?.src !== src && faceLocator.peek(src) === undefined) {
+    if (art && src === savedSrc && active?.src !== src && faceLocator.peek(src) === undefined) {
       const entry = await faceLocator.request(src);
       if (entry && id === revision && stored?.src !== src) {
         frame = irisAuto(entry);
@@ -104,7 +106,7 @@ export function editPortrait(root, { defaultSrc, savedSrc, stored, isPC }) {
   });
   void refresh();
   return {
-    stored: () => (stored?.src === source() ? stored : null),
+    stored: () => (stored?.src === source() && !isVideoPath(source()) ? stored : null),
     close() {
       revision++;
       off();
@@ -141,17 +143,19 @@ export function irisPanel(subject, save, canConfigure) {
       return [{ key: "eyes", label: "GLUC.Actor.EyeStrip", src: subject(actor).src, box: { w: 320, h: 84 }, guide }];
     },
     start(actor, key, img) {
-      const { src, stored } = subject(actor);
-      return { crop: toCrop(portraitFrame(src, stored, { shared: true }), img), set: stored?.src === src };
+      const { src, stored, inherited } = subject(actor);
+      const set = stored?.src === src;
+      return { crop: toCrop(portraitFrame(src, set ? stored : inherited, { shared: true }), img), set };
     },
     async auto(actor, key, img, { detect = false } = {}) {
-      const { src } = subject(actor);
+      const { src, inherited } = subject(actor);
+      if (inherited?.src === src) return toCrop(irisFraming(inherited), img);
       if (detect) await faceLocator.forget(src);
       return toCrop(irisAuto(await faceLocator.request(src)), img);
     },
     preview(actor) {
-      const { src, stored, isPC } = subject(actor);
-      const tint = irisFraming(stored?.src === src ? stored : null).tint;
+      const { src, stored, isPC, inherited } = subject(actor);
+      const tint = irisFraming(stored?.src === src ? stored : inherited).tint;
       return `<img hidden alt="" src="${escapeHTML(src)}"><canvas class="gluc-frame-preview" width="640" height="360" data-pc="${!!isPC}" data-tint="${tint}"></canvas>`;
     },
     paint(el, key, crop, img) {
@@ -168,9 +172,9 @@ export function irisPanel(subject, save, canConfigure) {
     },
     async save(actor, { eyes }) {
       if (!eyes?.touched || !canConfigure(actor)) return;
-      const { src, stored } = subject(actor);
+      const { src, stored, inherited } = subject(actor);
       if (src !== eyes.src) return;
-      const tint = stored?.src === src ? stored.tint : undefined;
+      const tint = stored?.src === src ? stored.tint : inherited?.tint;
       await save(actor, eyes.auto ? null : { src, ...fromCrop(eyes.crop, eyes.img, tint) });
     }
   };

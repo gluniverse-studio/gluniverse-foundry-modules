@@ -7,7 +7,7 @@ dialog and the stream's "Frame For Stream" button.
 
 | Surface | Panel | Stored as |
 |---|---|---|
-| Initiative card, resting and on its turn | `initiative` | `init.portraitFrame` on the actor |
+| Initiative cards by turn state and boss tier | `initiative` | `init.portraitFrame` on the actor |
 | PF2e HUD plinth (and its party seat) | `pf2e-rail` | `ph.frame` on the actor, with the picture's `src` |
 | Critical eye strip | `critical` | `crit.iris` on the base actor, tied to the resolved portrait path |
 | Stream roll card | `stream-cards` | `stream.card.portraitFocus` on the base actor, per picture |
@@ -15,6 +15,16 @@ dialog and the stream's "Frame For Stream" button.
 A surface is in the window only while its feature is on and its own permission
 test passes (owner or GM for the cards and the HUD, a stream director for the
 roll card). The button shows when at least one surface is there.
+
+Initiative has separate crops for later, next, active, delayed and defeated
+turns. Bosses use their tier’s resting and active sizes and extra turns in
+place of Up next. Older frames keep their shared positions until edited.
+The guide and fade follow the selected edge.
+
+In Critical settings, GMs can frame the NPC default image and set its tint.
+The world setting `crit.gmIris` follows that image only. A matching actor
+crop takes priority. Automatic returns an NPC to the GM frame when it
+uses the default image. PCs and portrait overrides keep their own framing.
 
 Critical also shows the same frame in **Critical Cinematic**, where the
 actor owner can change the portrait, adjust its tint and test the unsaved

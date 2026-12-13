@@ -172,7 +172,7 @@ export function onInit() {
   Hooks.on("deleteActiveEffect", effect => overlay?.onActorItemChange(resolveEffectActor(effect)));
   Hooks.on("updateActiveEffect", effect => overlay?.onActorItemChange(resolveEffectActor(effect)));
   // The card portraits are framed in the sheet header's one Portrait Framing window
-  // (core/portrait-cropper.mjs), which this panel puts the two cards in.
+  // (core/portrait-cropper.mjs), which this panel supplies with each applicable card size.
   registerPortraitPanel(initiativePortraitPanel());
   Hooks.on("renderTokenHUD", (hud, html, data) => {
     addGuardBreakTokenHudButton(hud, html, data);
@@ -2124,7 +2124,7 @@ export class GLUniverseInitiativeOverlay {
     // The eye band is composed for the boxes this row is really drawn in, on
     // the edge the rail is really on (cutline.mjs stripBoxes, eyeFrames).
     const frameFor = {
-      edge: game.settings.get(MODULE_ID, SETTINGS.edge) === "left" ? "left" : "right",
+      edge: portraitEdge(),
       boxes: stripBoxes({ boss: sizedAs, bossTurn, delayed: options.delayed, defeated, next: options.next })
     };
 
@@ -4261,10 +4261,11 @@ export class GLUniverseInitiativeOverlay {
   // it is a layout: refit() drops the cache when the window or the dock changes.
   measurePlacement(edge) {
     if (this._placement?.edge === edge) return this._placement;
-    let top = RAIL_TOP;
     let inset = STRIP_BLEED;
     const viewportW = window.innerWidth || document.documentElement.clientWidth || 0;
     const viewportH = window.innerHeight || document.documentElement.clientHeight || 0;
+    // Leave room for a long order at the minimum readable scale on short displays.
+    let top = clamp(Math.round((viewportH - 530) / 3), 40, RAIL_TOP);
     // The shell is drawn at the rail's interface scale from its outer top
     // corner, so on screen its column, its header band and the controls'
     // overhang are all that many times their layout size. The fit is left out:
@@ -5561,26 +5562,45 @@ function canConfigurePortrait(actor) {
 
 const PORTRAIT_MODES = ["normal", "expanded"];
 
-/**
- * The box each card's art is framed in: its eye strip and the strip's bleed
- * (cutline.mjs CARD_BOX), on a right rail. Only the aspect matters to the frame;
- * the size is the preview's.
- */
-const PORTRAIT_BOX = Object.freeze({
-  normal: Object.freeze({ w: CARD_BOX.normal.strip + STRIP_BLEED, h: CARD_BOX.normal.h }),
-  expanded: Object.freeze({ w: CARD_BOX.active.strip + STRIP_BLEED, h: portraitHeight(CARD_BOX.active) })
-});
+// The rail animates two sets of CSS variables. Choose their saved crops by
+// the actual strip boxes, keeping the original keys for the two main poses.
+const portraitKey = new Map([
+  [CARD_BOX.next, "next"], [CARD_BOX.delayed, "delayed"], [CARD_BOX.down, "down"],
+  [CARD_BOX.bossExtra, "extra"], [CARD_BOX.activeBossExtra, "extraActive"]
+]);
+const portraitEdge = () => game.settings.get(MODULE_ID, SETTINGS.edge) === "left" ? "left" : "right";
+const portraitBox = box => ({ w: box.strip + STRIP_BLEED, h: portraitHeight(box) });
 
-/** Where the eyes belong in that box: the eye frames' own line (cutline.mjs). */
-function portraitGuide(mode) {
-  const box = mode === "expanded" ? CARD_BOX.active : CARD_BOX.normal;
-  return { x: (EYE_X * box.strip) / (box.strip + STRIP_BLEED), y: EYE_FRAMES[mode].eyeLine };
+function portraitCards(actor) {
+  const badge = bossBadge(actor);
+  const plain = !badge && railDecorFor({ actor })?.size === "boss";
+  const boss = badge ?? (plain ? { tier: "greater" } : null);
+  const cards = [
+    { boss, label: "Normal", sub: "NormalCard" },
+    ...(boss ? [] : [{ next: true, label: "Next" }]),
+    { boss, active: true, label: "Expanded", sub: "ActiveCard" },
+    ...(badge ? [{ boss, bossTurn: true, label: "Extra" }, { boss, bossTurn: true, active: true, label: "ExtraActive" }] : []),
+    { boss, delayed: true, label: "Delayed" },
+    { boss, defeated: true, label: "Down" }
+  ];
+  return cards.map(card => {
+    const mode = card.active ? "expanded" : "normal";
+    const boxes = stripBoxes(card);
+    const box = boxes[mode];
+    return { ...card, plain, boxes, box, mode, key: portraitKey.get(box) ?? mode };
+  });
+}
+
+// Previous versions shared the resting and active crops across every size.
+// Keep those pixels until a save separates the poses.
+function storedPose(stored, key, mode) {
+  return stored?.separate ? stored[key] : stored?.[mode];
 }
 
 const portraitSrc = actor => actor?.img || FALLBACK_PORTRAIT;
 
 /**
- * The two cards' panel in the sheet's Portrait Framing window
+ * The initiative panel in the sheet's Portrait Framing window
  * (core/portrait-panels.mjs). A frame written here (`v: 2`) fits the whole
  * picture inside the strip's art, holds the crop point at 50% and places the
  * art with a translate (core/portrait-crop.mjs), so it can sit anywhere and
@@ -5588,83 +5608,84 @@ const portraitSrc = actor => actor?.img || FALLBACK_PORTRAIT;
  * position stops meaning anything. Frames written before read as they were.
  */
 function initiativePortraitPanel() {
-  const automatic = async (actor, { detect = false, wait = false } = {}) => {
+  const automatic = async (actor, card, { detect = false, wait = false } = {}) => {
     const src = portraitSrc(actor);
     if (src !== FALLBACK_PORTRAIT && (detect || wait)) {
       if (detect) await faceLocator.forget(src);
       await faceLocator.request(src);
     }
-    return autoPortraitFrame(src) ?? normalizePortraitFrame(null);
+    return (autoPortraitFrame(src, { edge: portraitEdge(), boxes: card.boxes }) ?? normalizePortraitFrame(null))[card.mode];
   };
   return {
     id: "initiative",
     label: "GLUNI.PortraitConfig.Panel",
     applies: canConfigurePortrait,
-    surfaces: actor => PORTRAIT_MODES.map(mode => ({
-      key: mode,
-      label: mode === "expanded" ? "GLUNI.PortraitConfig.Expanded" : "GLUNI.PortraitConfig.Normal",
-      sub: mode === "expanded" ? "GLUNI.PortraitConfig.ActiveCard" : "GLUNI.PortraitConfig.NormalCard",
-      src: portraitSrc(actor),
-      box: PORTRAIT_BOX[mode],
-      guide: portraitGuide(mode),
-      bleed: STRIP_BLEED / PORTRAIT_BOX[mode].w
-    })),
-    // What the card shows now: the hand-set frame, or the eye band the locator
-    // placed, so a GM nudges it rather than starting over.
-    async start(actor, mode, img) {
+    surfaces: actor => portraitCards(actor).map(({ key, label, sub, box, mode }) => {
+      const left = portraitEdge() === "left";
+      const x = EYE_X * box.strip / (box.strip + STRIP_BLEED);
+      return {
+        key, label: `GLUNI.PortraitConfig.${label}`, sub: sub && `GLUNI.PortraitConfig.${sub}`,
+        src: portraitSrc(actor), box: portraitBox(box),
+        guide: { x: left ? 1 - x : x, y: EYE_FRAMES[box === CARD_BOX.normal ? "face" : mode].eyeLine },
+        bleed: STRIP_BLEED / (box.strip + STRIP_BLEED), bleedLeft: left
+      };
+    }),
+    async start(actor, key, img) {
+      const card = portraitCards(actor).find(c => c.key === key);
+      const { mode, box } = card;
       const stored = actor.getFlag(MODULE_ID, FLAGS.portraitFrame);
-      if (isPortraitModeSet(stored, mode)) {
-        const value = normalizePortraitFrame(stored)[mode];
-        // An older frame is drawn with the rail's quality cap on its zoom.
-        if (stored.v !== 2) value.scale *= computePortraitScaleCap(img.w, img.h);
-        return { crop: coverToCrop(value, img, PORTRAIT_BOX[mode], { contain: value.fit === "contain" }), set: true };
-      }
-      const frame = await automatic(actor);
-      return { crop: coverToCrop(frame[mode], img, PORTRAIT_BOX[mode]), set: false };
+      const pose = storedPose(stored, key, mode);
+      const set = isPortraitModeSet(stored, stored?.separate ? key : mode);
+      const value = set ? normalizePortraitFrame({ v: stored.v, [mode]: pose })[mode] : await automatic(actor, card);
+      if (set && stored.v !== 2) value.scale *= computePortraitScaleCap(img.w, img.h);
+      return { crop: coverToCrop(value, img, portraitBox(box), { contain: value.fit === "contain" }), set };
     },
-    async auto(actor, mode, img, { detect = false } = {}) {
-      const frame = await automatic(actor, { detect, wait: true });
-      return coverToCrop(frame[mode], img, PORTRAIT_BOX[mode]);
+    async auto(actor, key, img, { detect = false } = {}) {
+      const card = portraitCards(actor).find(c => c.key === key);
+      const value = await automatic(actor, card, { detect, wait: true });
+      return coverToCrop(value, img, portraitBox(card.box));
     },
-    preview: (actor, mode) => renderPortraitPreviewCard(mode, portraitSrc(actor), actor.name),
-    paint(el, mode, crop, img) {
+    preview: (actor, key) => renderPortraitPreviewCard(portraitCards(actor).find(c => c.key === key), portraitSrc(actor), actor.name),
+    paint(el, key, crop, img) {
       const card = el?.querySelector?.("[data-frame-preview]");
       if (!card) return;
-      const value = cropToCover(crop, img, PORTRAIT_BOX[mode], { contain: true });
-      card.setAttribute("style", renderSinglePortraitFrameStyle(mode, { ...value, fit: "contain" }));
+      const box = { w: Number(card.dataset.frameWidth), h: Number(card.dataset.frameHeight) };
+      const value = cropToCover(crop, img, box, { contain: true });
+      card.setAttribute("style", renderSinglePortraitFrameStyle(card.dataset.framePreview, { ...value, fit: "contain", mk: portraitMaskK(img, box) }));
     },
-    // Each card is stored on its own: one left on automatic keeps following
-    // the face locator (getPortraitFrame).
     async save(actor, states) {
       const stored = actor.getFlag(MODULE_ID, FLAGS.portraitFrame);
-      const hand = PORTRAIT_MODES.filter(mode => states[mode] && !states[mode].auto);
-      const frame = { v: 2 };
-      for (const mode of hand) {
-        const state = states[mode];
-        // A card the GM did not touch is kept exactly as stored.
-        if (!state.touched && stored?.v === 2 && isPortraitModeSet(stored, mode)) { frame[mode] = stored[mode]; continue; }
-        // An older one is restated as a window frame (the same pixels, read at
-        // its capped zoom in start), unless its cover fit was clipping art a
-        // contain fit would show: then it keeps that fit, cap folded in.
-        if (!state.touched && isPortraitModeSet(stored, mode) && stored.v !== 2) {
+      const frame = {};
+      // Keep crops for currently hidden poses, e.g. an actor promoted to boss.
+      for (const [box, key] of portraitKey) {
+        const pose = storedPose(stored, key, box.foot ? "expanded" : "normal");
+        if (stored?.v === 2 && pose && !states[key]) frame[key] = pose;
+      }
+      for (const { key, mode, box } of portraitCards(actor)) {
+        const state = states[key];
+        if (!state || state.auto) continue;
+        const pose = storedPose(stored, key, mode);
+        if (!state.touched && stored?.v === 2 && pose) { frame[key] = pose; continue; }
+        if (!state.touched && stored?.v !== 2 && isPortraitModeSet(stored, mode)) {
           const old = normalizePortraitFrame(stored)[mode];
           const scale = old.scale * computePortraitScaleCap(state.img.w, state.img.h);
           const clips = scale < 1 || old.x < 0 || old.x > 100 || old.y < 0 || old.y > 100;
-          if (clips) { frame[mode] = { x: old.x, y: old.y, scale, tx: 0, ty: 0, fit: "cover" }; continue; }
+          if (clips) { frame[key] = { x: old.x, y: old.y, scale, tx: 0, ty: 0, fit: "cover" }; continue; }
         }
-        frame[mode] = { ...cropToCover(state.crop, state.img, PORTRAIT_BOX[mode], { contain: true }), mk: portraitMaskK(state.img, PORTRAIT_BOX[mode]) };
+        const wrap = portraitBox(box);
+        frame[key] = { ...cropToCover(state.crop, state.img, wrap, { contain: true }), mk: portraitMaskK(state.img, wrap) };
       }
       // One update, and a replacement rather than a merge: a card put back on
       // automatic loses its key, and a failed write loses nothing.
       const path = `flags.${MODULE_ID}.${FLAGS.portraitFrame}`;
       const O = globalThis.foundry?.data?.operators;
       const update = {};
-      if (!hand.length) {
+      if (!Object.keys(frame).length) {
         if (stored === undefined) return;
         if (O?.ForcedDeletion) update[path] = new O.ForcedDeletion();
         else update[path.replace(/\.([^.]+)$/, ".-=$1")] = null;
-      } else if (O?.ForcedReplacement) update[path] = O.ForcedReplacement.create(frame);
-      else update[path.replace(/\.([^.]+)$/, ".==$1")] = frame;
+      } else if (O?.ForcedReplacement) update[path] = O.ForcedReplacement.create({ v: 2, separate: true, ...frame });
+      else update[path.replace(/\.([^.]+)$/, ".==$1")] = { v: 2, separate: true, ...frame };
       await actor.update(update);
       overlay?.broadcastRefresh();
     }
@@ -5672,17 +5693,25 @@ function initiativePortraitPanel() {
 }
 
 /** One card, at the rail's own size, drawn with the rail's own markup. */
-function renderPortraitPreviewCard(mode, portrait, actorName) {
+function renderPortraitPreviewCard(card, portrait, actorName) {
+  const { mode, box, boss } = card;
+  const wrap = portraitBox(box);
   const previewClasses = [
     "gluni-card",
     "gluni-card--frame-preview",
+    card.next ? "gluni-card--next" : "",
+    card.delayed ? "gluni-card--delayed" : "",
+    card.defeated ? "gluni-card--defeated" : "",
+    boss ? `gluni-card--boss gluni-card--boss-${boss.tier}` : "",
+    card.plain ? "gluni-card--boss-plain" : "",
+    card.bossTurn ? "gluni-card--boss-extra" : "",
     mode === "expanded" ? "gluni-card--active gluni-card--frame-preview-expanded" : "gluni-card--frame-preview-normal",
     "gluni-card--friendly"
   ].join(" ");
 
   return `
-    <div class="gluni-portrait-dialog gluni-portrait-preview-host">
-      <article class="${previewClasses}" data-gluni-kind="${mode === "expanded" ? "active" : "normal"}" data-frame-preview="${mode}">
+    <div class="gluni-portrait-dialog gluni-portrait-preview-host gluni-initiative--${portraitEdge()}">
+      <article class="${previewClasses}" data-gluni-kind="${cardKind(card)}" data-frame-preview="${mode}" data-frame-width="${wrap.w}" data-frame-height="${wrap.h}">
         <div class="gluni-card-surface">
         <div class="gluni-card-slab" aria-hidden="true"></div>
         <div class="gluni-card-strip-bed" aria-hidden="true"></div>
@@ -5952,7 +5981,12 @@ async function confirmAdhocDelete(combatant) {
  * default band in charge.
  */
 function getPortraitFrame(actor, portrait = actor?.img, frameFor = {}) {
-  const stored = actor?.getFlag?.(MODULE_ID, FLAGS.portraitFrame);
+  const saved = actor?.getFlag?.(MODULE_ID, FLAGS.portraitFrame);
+  const stored = saved?.separate ? {
+    v: 2,
+    normal: saved[portraitKey.get(frameFor.boxes?.normal) ?? "normal"],
+    expanded: saved[portraitKey.get(frameFor.boxes?.expanded) ?? "expanded"]
+  } : saved;
   if (!stored || typeof stored !== "object") return autoPortraitFrame(portrait, frameFor);
   const own = normalizePortraitFrame(stored);
   if (PORTRAIT_MODES.every(mode => isPortraitModeSet(stored, mode))) return own;
@@ -6102,8 +6136,7 @@ function portraitModeStyle(state, value) {
 
 /** One mode's frame on a preview card, which shows that mode in either state. */
 function renderSinglePortraitFrameStyle(mode, values) {
-  const value = { ...normalizePortraitFrame({ [mode]: values })[mode], fit: values?.fit };
-  return [...portraitModeStyle("normal", value), ...portraitModeStyle("active", value)].join(" ");
+  return renderPortraitFrameStyle({ v: 2, [mode]: values });
 }
 
 function clonePortraitFrameDefaults() {
