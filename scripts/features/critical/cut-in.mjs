@@ -6,13 +6,15 @@ import { clampNumber } from "../../core/util.mjs";
 export const IRIS = Object.freeze({ width: 2040, scale: 1.575, focusX: 810, focusY: -6, hold: 24 });
 
 /** Manual and replicated focus values are normalized to the source image. */
-export function irisFraming(value) {
+export function irisFraming(value, aspect) {
+  // The cropper pans beyond the image. Its zoom limit is measured in image
+  // widths, so wait for decoded dimensions before bounding the vertical pan.
+  const margin = CROP_ZOOM.max;
+  const vertical = aspect > 0 ? margin * aspect : Number.MAX_SAFE_INTEGER;
   const fill = 1600 / (IRIS.width * IRIS.scale);
   return {
-    // The cropper lets the guide sit outside the art. Allow a full zoomed-out
-    // crop on either side while bounding coordinates from socket packets.
-    x: clampNumber(value?.x ?? 0.5, -CROP_ZOOM.max, 1 + CROP_ZOOM.max, 0.5),
-    y: clampNumber(value?.y ?? 0.32, -CROP_ZOOM.max, 1 + CROP_ZOOM.max, 0.32),
+    x: clampNumber(value?.x ?? 0.5, -margin, 1 + margin, 0.5),
+    y: clampNumber(value?.y ?? 0.32, -vertical, 1 + vertical, 0.32),
     zoom: clampNumber(value?.zoom ?? 1, fill / CROP_ZOOM.max, fill / CROP_ZOOM.min, 1),
     tint: clampNumber(value?.tint ?? 0.82, 0, 1, 0.82)
   };
@@ -31,7 +33,7 @@ export function irisAuto(entry) {
 
 export function panIris(value, dx, dy, aspect) {
   const width = IRIS.width * IRIS.scale * value.zoom;
-  return irisFraming({ ...value, x: value.x - dx / width, y: value.y - dy * aspect / width });
+  return irisFraming({ ...value, x: value.x - dx / width, y: value.y - dy * aspect / width }, aspect);
 }
 
 /** Reduced motion fades the finished frame. Zero motion holds it for the

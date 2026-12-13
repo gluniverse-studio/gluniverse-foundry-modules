@@ -96,6 +96,10 @@ test("Signal Iris replicates the actor crop, preserves the duration and releases
   const offset = { ...crop, x: -0.6 * crop.w };
   await panel.save(actor, { eyes: { ...eyes, crop: offset } });
   assert.ok(Math.abs(panel.start(actor, surface.key, img).crop.x - offset.x) < 1e-7, "off-art focus survives save");
+  const banner = { w: 1200, h: 100 };
+  const wide = { x: 0, y: -3402, w: 14400, h: 3780 };
+  await panel.save(actor, { eyes: { ...eyes, img: banner, crop: wide } });
+  assert.ok(Math.abs(panel.start(actor, surface.key, banner).crop.y - wide.y) < 1e-7, "wide art keeps its vertical offset");
   flags["crit.iris"] = saved;
   await critical.onReady();
   initSocketDispatcher();

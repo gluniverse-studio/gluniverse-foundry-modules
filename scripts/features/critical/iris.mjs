@@ -26,7 +26,7 @@ export function irisPalette(root, isPC) {
 }
 
 export function irisPainter(c, art, framing, palette, print = null) {
-  const { x: fx, y: fy, zoom, tint: tintStrength } = irisFraming(framing);
+  const { x: fx, y: fy, zoom, tint: tintStrength } = irisFraming(framing, art.naturalWidth / art.naturalHeight);
   const { ink, tone, paper, steel, black, mint, shine } = palette;
   const { focusX, focusY, scale } = IRIS;
   let seed = 71;
