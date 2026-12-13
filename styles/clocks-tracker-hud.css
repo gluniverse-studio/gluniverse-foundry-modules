@@ -383,16 +383,17 @@
 /* ═══ The GM's secondary menu ═════════════════════════════════════════════ */
 #glct-hud .tnmenu {
   --glct-k: var(--glct-cut);
-  position: absolute; right: 0; top: var(--glct-menu-top); width: min(268px, 100%); z-index: 6;
+  position: fixed; inset: auto; top: var(--glct-menu-top); width: min(268px, 100%);
+  margin: 0; border: 0; color: var(--glct-text);
   padding: 8px; display: none; flex-direction: column; gap: 2px;
   overflow-y: auto; overscroll-behavior: contain; max-height: var(--glct-menu-room, 75vh);
   transition: opacity var(--gl-d-tap) var(--gl-ease), transform var(--gl-d-quick) var(--gl-ease);
   background: var(--glct-ink-1); box-shadow: inset 0 0 0 1px var(--glct-line-strong), 0 24px 64px var(--glct-shade); clip-path: var(--glct-chamfer);
 }
-#glct-hud .tnmenu.is-open { display: flex; }
+#glct-hud .tnmenu:popover-open { display: flex; }
 #glct-hud .tnmenu > * { flex: none; }
 @starting-style {
-  #glct-hud .tnmenu.is-open { opacity: 0; transform: translateY(-4px); }
+  #glct-hud .tnmenu:popover-open { opacity: 0; transform: translateY(-4px); }
 }
 #glct-hud .tnmenu-h { font-size: var(--gl-is-t-meta); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glct-faint); padding: 3px 6px 5px; }
 #glct-hud .tnmenu-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; margin-bottom: 4px; }

@@ -586,7 +586,11 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const tb = root.querySelector("[data-takeback]");
     if (tb) tb.disabled = !gm?.canTakeBack || busy;
     this._setText("[data-takebackkbd]", L(view.face === "daily" ? "GLTN.menu.takeBackDaily" : "GLTN.menu.takeBackHourly"));
-    root.querySelector("[data-menu]")?.classList.toggle("is-open", this._menuOpen);
+    const menu = root.querySelector("[data-menu]");
+    if (menu && menu.matches(":popover-open") !== this._menuOpen) {
+      menu.togglePopover(this._menuOpen);
+      if (this._menuOpen) this._placeMenu();
+    }
     const menuButton = root.querySelector("[data-menubtn]");
     menuButton?.classList.toggle("on", this._menuOpen);
     menuButton?.setAttribute("aria-expanded", String(this._menuOpen));
@@ -1211,21 +1215,21 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   _onToggleMenu() {
     this._menuOpen = !this._menuOpen;
     this.update();
-    if (this._menuOpen) this._placeMenu();
   }
 
-  /** At the bottom of the canvas the menu opens up, with its own scroll area
-   * if the current Interface Scale leaves too little room on either side. */
+  /** A manual popover keeps the menu above the dice and Severity prompt.
+   * Its containing block is the viewport, even inside the transformed HUD. */
   _placeMenu() {
     const menu = this.element.querySelector("[data-menu]");
     const button = this.element.querySelector("[data-menubtn]");
     if (!menu || !button) return;
-    const z = cssZoom(this.element);
+    const z = cssZoom(menu);
     const r = button.getBoundingClientRect();
     const below = window.innerHeight - r.bottom - 10;
     const above = r.top - 10;
     const up = below < menu.scrollHeight * z && above > below;
-    const edge = (up ? r.top : r.bottom) - this.element.getBoundingClientRect().top;
+    const edge = up ? r.top : r.bottom;
+    menu.style.right = `${(window.innerWidth - r.right) / z}px`;
     menu.style.setProperty("--glct-menu-room", `${Math.max(0, up ? above : below) / z}px`);
     menu.style.setProperty("--glct-menu-top", `${edge / z + (up ? -menu.offsetHeight - 3 : 3)}px`);
   }
