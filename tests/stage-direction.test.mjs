@@ -175,3 +175,21 @@ test("a newly added third figure stays off camera throughout a pair or close-up"
     assert.equal(d.step(4200).figures.find(f => f.id === "middle")?.alpha, 1);
   }
 });
+
+test("recall excludes departing marks, even when a wide exit is already in progress", () => {
+  for (const scale of [0, 0.6, 1]) {
+    for (const shot of ["pair", "close"]) {
+      for (const midExit of [false, true]) {
+        const d = setup(ms => ms * scale);
+        d.setState(wide, 0, { immediate: true });
+        assert.equal(d.step(0).figures.find(f => f.id === "middle").alpha, 1);
+        const on = pair.on.slice(0, 2);
+        if (midExit) d.setState({ ...wide, on }, 950);
+        d.setState(normalizeState({ ...pair, on, shot, cut: shot === "close" ? "cut" : "push" }), 1000);
+        for (let t = 1000; t <= 1800; t += 20) {
+          assert.equal(d.step(t).figures.find(f => f.id === "middle")?.alpha ?? 0, 0);
+        }
+      }
+    }
+  }
+});

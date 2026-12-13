@@ -246,6 +246,9 @@ export class Director {
     const on = new Map(state.on.map((m) => [m.id, m]));
     for (const [id, f] of this.figs) {
       if (on.has(id)) continue;
+      // A recalled shot can also remove marks. A cast exit must never
+      // put an unselected face in a close-up or pair, even mid-exit.
+      if (state.shot !== "wide") f.framed.snap(0);
       if (f.leaving) continue;
       f.leaving = true;
       f.alpha.set(0, now, D(TIMING.exit), ease.inOut);

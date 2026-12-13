@@ -162,6 +162,12 @@ class AoeHost {
     this.options = { ...this.options, ...options };
     this.minShed = { high: 0, medium: 2, low: 4 }[this.options.quality] ?? 0;
     for (const entry of this.entries.values()) entry.anim.motionScale = this.options.motionScale;
+    this.applyMotionPolicy();
+  }
+
+  applyMotionPolicy() {
+    // Apply the new tier before it can stop the only pending draw.
+    if (this.entries.size) this.writeAll();
     this.updateActivity();
   }
 
@@ -170,13 +176,7 @@ class AoeHost {
     if (!canvas?.ready || !PIXI?.Container) return;
     this.loadPlateFonts();
     this.ladder = Budget.ladder("pf2e-aoe", SHED_ORDER, { minShed: () => this.minShed });
-    /* The level can move while the tick is stopped (a still look, motion
-       "none", a policy change on the budget), and nothing else
-       would write the gates until the next pan. */
-    this._unbudget = Budget.onChange(() => {
-      if (!this._ticking) this.writeAll();
-      this.updateActivity();
-    });
+    this._unbudget = Budget.onChange(() => this.applyMotionPolicy());
     this.ground = new PIXI.Container();
     this.ground.name = "gl-aoe-ground";
     this.ground.eventMode = "none";
