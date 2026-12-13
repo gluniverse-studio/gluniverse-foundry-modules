@@ -222,7 +222,11 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       for (const sel of sels) root.querySelectorAll(sel).forEach((el) => el.classList.toggle("feat-off", !on));
     };
     const calendar = Features.on("timeHud.calendar");
-    root.querySelector(".cell.date")?.classList.toggle("feat-noclick", !calendar);
+    const date = root.querySelector(".cell.date");
+    date.classList.toggle("feat-noclick", !calendar);
+    if (!calendar) {
+      for (const attr of ["role", "tabindex", "title", "aria-label"]) date.removeAttribute(attr);
+    }
     gate(calendar, "[data-calbtn]");
     gate(Features.on("timeHud.mission"), "[data-missionbtn]");
     gate(Features.on("timeHud.gmControls"), '[data-action="advance"]', '[data-action="rewind"]',
@@ -329,8 +333,10 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   _paintText(st, view, truth) {
     const w = WATCHES[st.watchIndex] ?? WATCHES[0];
     const next = (st.watchIndex + 1) % WATCHES.length;
-    this.element.querySelector(".hud-root").dataset.skyWatch = w.key;
-    this.element.querySelectorAll("[data-watches] i").forEach((el, i) => {
+    const root = this.element.querySelector(".hud-root");
+    root.dataset.skyWatch = w.key;
+    root.querySelector(".watchcell").style.setProperty("--glct-watch", st.watchIndex);
+    root.querySelectorAll("[data-watches] i").forEach((el, i) => {
       el.classList.toggle("is-current", i === st.watchIndex);
       el.classList.toggle("is-past", i < st.watchIndex);
     });
@@ -383,6 +389,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
       el.className = `tab is-${t.kind}${t.dim ? " is-dim" : ""}`;
       const i = document.createElement("i"), b = document.createElement("b"), em = document.createElement("em");
       b.textContent = t.label; em.textContent = t.when ?? "";
+      el.title = [t.label, t.when].filter(Boolean).join(" · ");
       el.append(i, b, em);
       return el;
     };
@@ -569,6 +576,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this._paintSwitches(root);
     root.querySelectorAll('[data-action="setClock"]').forEach((b) => {
       b.classList.toggle("on", b.dataset.clock === view.face);
+      b.setAttribute("aria-pressed", String(b.dataset.clock === view.face));
       b.disabled = !!view.locked || busy;
     });
     const sceneClock = TStore.sceneClock(canvas?.scene) ?? "";
@@ -579,7 +587,9 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (tb) tb.disabled = !gm?.canTakeBack || busy;
     this._setText("[data-takebackkbd]", L(view.face === "daily" ? "GLTN.menu.takeBackDaily" : "GLTN.menu.takeBackHourly"));
     root.querySelector("[data-menu]")?.classList.toggle("is-open", this._menuOpen);
-    root.querySelector("[data-menubtn]")?.classList.toggle("on", this._menuOpen);
+    const menuButton = root.querySelector("[data-menubtn]");
+    menuButton?.classList.toggle("on", this._menuOpen);
+    menuButton?.setAttribute("aria-expanded", String(this._menuOpen));
   }
 
   /**
@@ -597,6 +607,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
         const h = b.dataset.hostilitySet, on = sw?.hostility === h;
         b.classList.toggle("on", on);
         b.setAttribute("aria-pressed", String(on));
+        b.setAttribute("aria-label", L(`GLTN.hostility.${h}`));
         b.title = L(on && !sw?.own ? "GLTN.hud.hostilityWorld" : "GLTN.hud.hostilityHint", { name: L(`GLTN.hostility.${h}`) });
       });
     }
@@ -1005,9 +1016,20 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
         TimeEngine.advanceStep(c.dataset.step, { rewind: true });
       });
     });
+    root.querySelector(".hud-root").addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape" || !this._menuOpen) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      this._onToggleMenu();
+      root.querySelector("[data-menubtn]")?.focus();
+    });
     root.querySelectorAll('[role="button"]').forEach((el) =>
       el.addEventListener("keydown", (ev) => {
-        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); el.click(); }
+        if (ev.key !== "Enter" && ev.key !== " ") return;
+        ev.preventDefault();
+        if (ev.repeat) return;
+        if (el.hasAttribute("data-tension")) this._onToggleCollapse();
+        else el.click();
       })
     );
     root.querySelector(".grip")?.addEventListener("pointerdown", this._onDragStart.bind(this));
@@ -1050,6 +1072,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     this._watchTop();
     this._dice?.layout();
+    if (this._menuOpen) this._placeMenu();
   }
 
   /**
@@ -1188,12 +1211,32 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
   _onToggleMenu() {
     this._menuOpen = !this._menuOpen;
     this.update();
+    if (this._menuOpen) this._placeMenu();
   }
+
+  /** At the bottom of the canvas the menu opens up, with its own scroll area
+   * if the current Interface Scale leaves too little room on either side. */
+  _placeMenu() {
+    const menu = this.element.querySelector("[data-menu]");
+    const button = this.element.querySelector("[data-menubtn]");
+    if (!menu || !button) return;
+    const z = cssZoom(this.element);
+    const r = button.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom - 10;
+    const above = r.top - 10;
+    const up = below < menu.scrollHeight * z && above > below;
+    const edge = (up ? r.top : r.bottom) - this.element.getBoundingClientRect().top;
+    menu.style.setProperty("--glct-menu-room", `${Math.max(0, up ? above : below) / z}px`);
+    menu.style.setProperty("--glct-menu-top", `${edge / z + (up ? -menu.offsetHeight - 3 : 3)}px`);
+  }
+
   async _onToggleCollapse() {
     if (!this.hasDial) return;
     const next = !this.collapsed;
     try { await game.settings.set(MODULE_ID, SETTINGS.hudCollapsed, next); } catch { /* ignore */ }
+    this._menuOpen = false;
     this.element.querySelector(".hud-root")?.classList.toggle("is-collapsed", next);
+    this.element.querySelector("[data-tension]")?.setAttribute("aria-expanded", String(!next));
     this.update();                // the dial is redrawn in its other geometry, and the dice are told
     this._paintWeather();
     clearTimeout(this._clampT);

@@ -78,7 +78,7 @@
   "GLTN.hud.secretOff": "Rolls are open: every screen sees the faces. Press to roll the next one in secret.",
   "GLTN.hud.secretOn": "Secret roll: the next roll is seen thrown, but only you see its faces. Press to roll openly again.",
   "GLTN.hud.menu": "More time controls",
-  "GLTN.hud.collapseHint": "Double-click to switch the bar / the clock alone",
+  "GLTN.hud.collapseHint": "Double-click or press Enter to switch between the bar and the dial",
   "GLTN.hud.eyebrow": "{call} · {dice}",
   "GLTN.hud.eyebrowSingle": "{call} · 1 die, not kept",
 

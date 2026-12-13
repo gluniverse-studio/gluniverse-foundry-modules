@@ -193,8 +193,8 @@ let uid = 0;
 
 /** The bezel is outside the play surface. Fine divisions sit between
  *  the face's actual hour/minute indices. Leave a break at each joint. */
-function bezel(G, daily) {
-  let ticks = "", rim = "", joints = "";
+function bezel(G, daily, seated) {
+  let ticks = "", rim = "", joints = "", inlay = "";
   const divisions = daily ? 96 : 120;
   for (let i = 0; i < divisions; i++) {
     if (i % (divisions / SOCKETS) === 0) continue;
@@ -205,12 +205,19 @@ function bezel(G, daily) {
   for (let k = 0; k < SOCKETS; k++) {
     const a = segmentAngle(k);
     rim += arcCW(G.edge + 4, a - 28, a + 28);
-    joints += `M${P(G.edge + .5, a - 30)}L${P(G.edge + 4, a - 30)}`;
+    const joint = a - 30, r = G.edge + 2.5;
+    joints += `M${P(r - 2.5, joint)}L${P(r, joint - 1.5)} ${P(r + 2.5, joint)} ${P(r, joint + 1.5)}Z`;
+    if (seated[k]?.state === "seated") inlay += arcCW(G.edge + 3.5, a - 19, a + 19);
   }
   return `<circle r="${G.edge + 5}" class="gltn-case"/>
     <path d="${rim}" class="gltn-bezel"/><path d="${ticks}" class="gltn-knurl"/>
-    <path d="${joints}" class="gltn-joints"/>`;
+    <path d="${joints}" class="gltn-joints"/><path d="${inlay}" class="gltn-inlay"/>`;
 }
+
+/** Signal Iris's four broken chevrons mark the axle and the next empty well. */
+const iris = `<path class="gltn-iris" d="M-4,-5L0,-9 4,-5 2.5,-3.5 0,-6 -2.5,-3.5Z
+  M5,-4L9,0 5,4 3.5,2.5 6,0 3.5,-2.5Z M4,5L0,9 -4,5 -2.5,3.5 0,6 2.5,3.5Z
+  M-5,4L-9,0 -5,-4 -3.5,-2.5 -6,0 -3.5,2.5Z"/><path class="gltn-axle" d="M0,-3L3,0 0,3 -3,0Z"/>`;
 
 /**
  * The dial's markup.
@@ -251,7 +258,7 @@ export function dialSvg(view, { lights = [], plain = false, drawsDice = false, i
   const lines = daily ? litStretches(view).filter((k) => !drain && !pour.includes(k)) : [];
   for (const k of lines) s += heatGradient(`${id}e${k}`, k, G, true);
   s += `<radialGradient id="${id}steel"><stop offset="42%" class="gltn-core-stop"/><stop offset="83%" class="gltn-brush-stop"/><stop offset="100%" class="gltn-core-stop"/></radialGradient></defs>`;
-  s += bezel(G, daily);
+  s += bezel(G, daily, plain || drained ? [] : view.sockets);
   s += `<circle r="${G.edge}" class="gltn-ground" fill="url(#${id}steel)"/><circle r="${G.edge}" class="gltn-wash"/>`;
   // the live heat layer's seat: over the ground, under everything the dial draws after it
   if (gl) s += `<foreignObject x="${-B}" y="${-B}" width="${B * 2}" height="${B * 2}" class="gltn-heatslot" data-heatslot></foreignObject>`;
@@ -336,10 +343,11 @@ export function dialSvg(view, { lights = [], plain = false, drawsDice = false, i
     if (sock.sixth && sock.state !== "seated") s += `<rect x="${-h + 1}" y="${-h + 1}" width="${p - 2}" height="${p - 2}" fill="url(#${id}h)" class="gltn-hatch"/>`;
     s += `<rect x="${-h + 0.5}" y="${-h + 0.5}" width="${p - 1}" height="${p - 1}" class="gltn-wellline"/>`
       + `<path d="M${-h + 1},${-h + 1.5}H${h - 1}" class="gltn-welldepth"/>`;
-    if (sock.state !== "seated" && !sock.sixth) {
+    if (sock.state === "empty" && !sock.sixth) {
       s += `<path d="M0,-4L4,0 0,4 -4,0Z M-11,0H-7 M7,0H11" class="gltn-seat"/>`;
     }
     if (sock.state === "next") {
+      s += iris;
       const c = h + 2.5, q = 6;
       s += `<path d="M${-c},${-c + q}V${-c}H${-c + q}M${c - q},${-c}H${c}V${-c + q}M${c},${c - q}V${c}H${c - q}M${-c + q},${c}H${-c}V${c - q}" class="gltn-corners"/>`;
     }
@@ -367,7 +375,7 @@ export function dialSvg(view, { lights = [], plain = false, drawsDice = false, i
     s += `<path d="M${P(h0, view.gm.hand)}L${P(h1, view.gm.hand)}" class="gltn-hand-shade"/><path d="M${P(h0, view.gm.hand)}L${P(h1, view.gm.hand)}" class="gltn-hand"/>`
       + `<path transform="rotate(${view.gm.hand})" d="M0,${-h1-2}l3,6 -3,3 -3,-3Z" class="gltn-hand-tip"/>`;
   }
-  if (!G.disc) s += `<circle r="7" class="gltn-collar"/><circle r="3" class="gltn-axle"/>`;
+  if (!G.disc) s += iris;
   if (view.locked) s += `<circle r="${G.edge - 1}" fill="url(#${id}c)" class="gltn-shutter"/>`;
   s += `</svg>`;
   return s;
