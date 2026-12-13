@@ -45,7 +45,7 @@
   /* type and shape */
   --glth-font: var(--gl-is-font);
   --glth-cut: var(--gl-is-cut);
-  --glth-wedge: 14px;  /* the 115° cut on a tag's right edge, at the tag's height */
+  --glth-chip: polygon(0 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%);
   /* film black and the veils over the picture */
   --glth-film: rgb(var(--gl-tint-dark));
   /* Type over art: a close contact shadow that edges every stroke, under a
@@ -110,111 +110,146 @@
 .glth-bar--bottom { bottom: 0; transform-origin: 50% 100%; }
 
 /* ── Title ── */
+/* A level ink band travels over the rotating compass. The horizontal rules
+   cross it once and disappear before the title holds. */
 .glth-title {
   opacity: 0;
-  max-width: none;
+  width: max-content;
+  max-width: 83vw;
   text-shadow: var(--glth-type-shadow);
+  isolation: isolate;
 }
-.glth-title--centre {
+.glth-title--centre, .glth-title--credits {
   left: 50%;
   top: 50%;
   translate: -50% -50%;
   text-align: center;
 }
-.glth-title--chapter {
-  left: 6vw;
-  bottom: 11vh;
-  text-align: left;
-}
-.glth-title--credits {
+.glth-title--chapter { left: 7.5vw; bottom: 11vh; text-align: left; }
+.glth-title--wipe { right: 7.5vw; top: 10vh; text-align: right; }
+.glth-title--credits { top: auto; bottom: 3.4vh; translate: -50% 0; }
+.glth-rose, .glth-scar, .glth-print { position: absolute; z-index: -2; pointer-events: none; }
+.glth-rose {
+  width: min(38vw, 58vh);
+  aspect-ratio: 1;
+  opacity: .48;
+  top: 50%;
   left: 50%;
-  bottom: 4.2vh;
-  translate: -50% 0;
-  text-align: center;
+  translate: -50% -50%;
+  color: var(--glth-paper);
+  filter: drop-shadow(0 1px 2px var(--glth-ink-1));
 }
-.glth-title--wipe {
-  right: 6vw;
-  top: 10vh;
-  text-align: right;
+.glth-rose svg { width: 100%; height: 100%; }
+.glth-rose__rim, .glth-rose__dial { transform-origin: center; transform-box: view-box; }
+.glth-title--chapter .glth-rose { left: 0; }
+.glth-title--wipe .glth-rose { left: 100%; }
+.glth-scar, .glth-print {
+  z-index: -1;
+  inset: 8% -24% 10%;
+  mask-image: linear-gradient(90deg, transparent, currentColor 22% 78%, transparent);
 }
-
+.glth-scar {
+  background:
+    linear-gradient(0deg,var(--glth-ink-1),var(--glth-ink-1)) center / 100% calc(100% - 14px) no-repeat,
+    repeating-linear-gradient(90deg, var(--glth-paper) 0 1px, transparent 1px 7px);
+  box-shadow: inset 0 1px var(--glth-paper), inset 0 -1px var(--glth-paper);
+}
+.glth-print {
+  inset: 6% -42%;
+  opacity: 0;
+  background:
+    linear-gradient(currentColor 0 0) 64% 1% / 75% 2px,
+    linear-gradient(currentColor 0 0) 30% 12% / 80% 4px,
+    linear-gradient(currentColor 0 0) 22% 30% / 65% 2px,
+    linear-gradient(currentColor 0 0) 48% 50% / 95% 6px,
+    linear-gradient(currentColor 0 0) 100% 61% / 75% 1px,
+    linear-gradient(currentColor 0 0) 72% 79% / 76% 4px,
+    linear-gradient(currentColor 0 0) 24% 99% / 78% 2px;
+  background-repeat: no-repeat;
+}
+.glth-title--chapter :is(.glth-scar, .glth-print) { transform-origin: 10% center; }
+.glth-title--wipe :is(.glth-scar, .glth-print) { transform-origin: 90% center; }
 .glth-title__name {
-  font-size: clamp(40px, 6.2vw, 112px);
-  line-height: 1;
+  position: relative;
+  font-size: clamp(36px,min(7.4vw,13vh),138px);
   white-space: nowrap;
+  line-height: 1.02;
 }
-.glth-title--credits .glth-title__name {
-  font-size: clamp(26px, 3vw, 54px);
+.glth-title--snap .glth-title__name {
+  background: var(--glth-ink-1);
+  color: var(--glth-paper);
+  padding: .1em .4em;
+  clip-path: var(--glth-chip);
+  font-size: clamp(25px,5vw,84px);
+}
+.glth-title--snap .glth-title__rule { height: 3px; }
+.glth-title--credits .glth-title__name { font-size: clamp(22px,min(3.5vw,6vh),60px); }
+.glth-title__eyebrow, .glth-title__sub {
+  position: relative;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: clamp(11px,1.07vw,21px);
+  line-height: 1.35;
+  text-wrap: balance;
+  padding: .26em 1.35em .26em 1.5em;
+  color: var(--glth-paper);
+  background: var(--glth-ink-1);
+  clip-path: var(--glth-chip);
 }
 .glth-title__eyebrow {
-  font-size: clamp(11px, 1vw, 16px);
-  line-height: 1.3;
-  /* Solid, never translucent: alpha text loses most where the art is busiest.
-     The name is Bright Paper; the lines around it step down to Paper. */
-  color: var(--glth-paper);
+  color: var(--glth-ink-1);
+  text-shadow: none;
+  background: var(--glth-paper);
+  margin-bottom: .25em;
 }
-.glth-title--chapter .glth-title__eyebrow,
-.glth-title--wipe .glth-title__eyebrow {
-  margin-bottom: 0.7em;
+.glth-title__sub { margin-top: .48em; }
+.glth-title--serif-secondary :is(.glth-title__eyebrow, .glth-title__sub) { font-size: clamp(15px,1.55vw,27px); }
+.glth-title--centre :is(.glth-title__eyebrow, .glth-title__sub) { margin-inline: auto; }
+.glth-title--wipe :is(.glth-title__eyebrow, .glth-title__sub) { margin-left: auto; }
+.glth-title--credits .glth-title__sub { margin-inline: auto; margin-top: .28em; background: none; }
+.glth-title__rule, .glth-title__underline {
+  width: 118%;
+  height: clamp(4px,.68vw,12px);
+  margin: 0 -9%;
+  background:
+    radial-gradient(circle closest-side, var(--glth-paper) 80%, transparent 100%) center / 1em 100% no-repeat,
+    linear-gradient(90deg, transparent, var(--glth-paper) 23% 77%, transparent) center / 100% 1px no-repeat;
 }
-.glth-title__sub {
-  font-size: clamp(12px, 1.15vw, 19px);
-  line-height: 1.3;
-  margin-top: 0.9em;
-  color: var(--glth-paper);
-}
-.glth-title--credits .glth-title__sub {
-  margin-top: 0.5em;
-}
-/* A lower-case italic serif secondary (Cinzel, Cormorant) has a small x-height;
-   it needs more size to carry the same weight as a tracked capital line. */
-.glth-title--serif-secondary :is(.glth-title__eyebrow, .glth-title__sub) {
-  font-size: clamp(15px, 1.4vw, 24px);
-}
-
-.glth-title__rule {
-  width: 62%;
+.glth-title__underline { width: 105%; margin: .25em 0 0; transform-origin: 0 50%; }
+.glth-title__piece { display: inline-block; }
+.glth-title__mask { display: inline-block; overflow: hidden; vertical-align: bottom; padding: 0 .09em .08em 0; margin-right: -.09em; }
+.glth-title--credits::before, .glth-title--credits::after {
+  content: "";
+  position: absolute;
+  width: 9vw;
   height: 1px;
-  margin: 0.9em auto;
-  background: color-mix(in srgb, var(--glth-paper) 70%, transparent);
-  transform-origin: 50% 50%;
+  background: currentColor;
+  top: 35%;
 }
-.glth-title__underline {
-  width: clamp(80px, 8.5vw, 160px);
-  height: 2px;
-  margin: 0.7em 0 0;
-  background: color-mix(in srgb, var(--glth-paper) 90%, transparent);
-  transform-origin: 0 50%;
-}
-.glth-title__piece {
-  display: inline-block;
-}
-/* The window each word of the wipe title rises through. */
-.glth-title__mask {
-  display: inline-block;
-  overflow: hidden;
-  vertical-align: bottom;
-  padding-bottom: 0.08em;
-}
+.glth-title--credits::before { right: calc(100% + 16px); }
+.glth-title--credits::after { left: calc(100% + 16px); }
+
 
 /* ── Corner location tag ──
    The one Ink and Signal object on the players' screen, and the only thing
    that stays up for the whole scene: an ink slab with the paper edge, cut
-   with the system's 115° wedge on its right. It brings its own ground, so it
+   with a small bottom-right chamfer. It brings its own ground, so it
    reads over a white sky as well as over night. Inset clear of the scene
    controls. */
 .glth-tag {
   left: clamp(72px, 5vw, 120px);
   top: clamp(56px, 7vh, 96px);
   opacity: 0;
-  padding: 8px calc(14px + var(--glth-wedge)) 8px 14px;
+  padding: 6px 12px;
   background: var(--glth-ink-1);
   box-shadow: inset 2px 0 0 var(--glth-paper);
-  clip-path: polygon(0 0, 100% 0, calc(100% - var(--glth-wedge)) 100%, 0 100%);
+  clip-path: var(--glth-chip);
   font-size: var(--gl-is-t-lead);
   font-weight: 700;
   line-height: 1.2;
-  letter-spacing: 0.22em;
+  letter-spacing: .06em;
   text-transform: uppercase;
   white-space: nowrap;
   /* A long location ends in an ellipsis inside the slab rather than running
@@ -223,6 +258,16 @@
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--glth-text);
+}
+
+.glth-tag::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  background: currentColor;
+  clip-path: polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);
 }
 
 /* ── The cover layer: the still and Limbo ──
@@ -272,6 +317,22 @@
     transparent 100%);
   mix-blend-mode: screen;
 }
+.glth-limbo-dust {
+  position: absolute;
+  inset: -15%;
+  background-repeat: repeat;
+  opacity: .45;
+  pointer-events: none;
+}
+.glth-limbo-dust + .glth-limbo-dust { background-size: 340px; opacity: .2; }
+.glth-limbo::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 40% .4% at 50% 55%,color-mix(in srgb, var(--glth-limbo-hue) 62%, transparent), transparent),
+    radial-gradient(ellipse 55% 16% at 50% 55%,color-mix(in srgb, var(--glth-limbo-hue) 18%, transparent), transparent);
+}
 /* Grain: a tile drawn once per page, oversized so its stepping never shows an edge. */
 .glth-limbo-grain {
   position: absolute;
@@ -299,7 +360,10 @@
   left: 50%;
   top: 50%;
   translate: -50% -50%;
+  width: max-content;
   max-width: 72vw;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   opacity: 0;
   font-size: clamp(16px, 1.55vw, 28px);
   line-height: 1.35;
@@ -307,7 +371,17 @@
   color: var(--glth-paper);
   text-shadow: var(--glth-type-shadow);
 }
-/* A lower-case italic serif voice (Cinzel's, Cormorant's) needs more size to carry. */
+.glth-limbo-line::before, .glth-limbo-line::after {
+  content: "";
+  width: max(6em,60%);
+  height: .75em;
+  margin: .82em auto;
+  display: block;
+  background: currentColor;
+  clip-path: polygon(0 50%,44% 44%,48% 50%,50% 0,52% 50%,56% 44%,100% 50%,56% 56%,52% 50%,50% 100%,48% 50%,44% 56%);
+}
+.glth-limbo-line::before { scale: .56; }
+/* A lower-case serif voice (Cinzel's, Cormorant's) needs more size to carry. */
 .glth-limbo-line--serif {
   font-size: clamp(20px, 2.1vw, 36px);
 }
@@ -351,7 +425,6 @@
 .glth-chat-line {
   color: var(--glth-text);
   font-size: var(--gl-is-t-body);
-  font-style: italic;
   font-weight: 500;
   line-height: 1.4;
   letter-spacing: 0.02em;

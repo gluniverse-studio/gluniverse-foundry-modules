@@ -34,8 +34,8 @@ import { resolveFace, setVoice } from "./title-overlay.mjs";
 export const COVER_ID = "glth-cover";
 export const VOICE_ID = "glth-limbo-voice";
 
-/** The soft 115° edge of the wipe: the brand's cut, as a mask over the cover. */
-export const WIPE_MASK = "linear-gradient(115deg, transparent 0%, transparent 42%, #000 58%, #000 100%)";
+/** The outgoing cover slides clear along a soft, vertical edge. */
+export const WIPE_MASK = "linear-gradient(90deg, transparent 0%, transparent 42%, #000 58%, #000 100%)";
 
 /** Where each smoke bank sits and how far it drifts (vw/vh), and its size (vmax). */
 const BANKS = Object.freeze([
@@ -72,6 +72,27 @@ function grainUrl() {
     _grainUrl = c.toDataURL("image/png");
   } catch { _grainUrl = ""; }
   return _grainUrl;
+}
+
+// One deterministic tile, in two sizes at different focal depths. The
+// texture is never redrawn during the hold.
+let dust;
+function dustUrl() {
+  if (dust !== undefined) return dust;
+  try {
+    const tile = document.createElement("canvas");
+    tile.width = tile.height = 640;
+    const ctx = tile.getContext("2d");
+    ctx.fillStyle = "white";
+    for (let i = 0; i < 122; i++) {
+      ctx.globalAlpha = .2 + .8 * ((i * 59) % 87) / 87;
+      ctx.beginPath();
+      ctx.arc(3 + (i * 237) % 633, 3 + (i * i * 79) % 631, .5 + ((i * 37) % 17) / 12, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    dust = tile.toDataURL("image/png");
+  } catch { dust = ""; }
+  return dust;
 }
 
 export class CoverLayer {
@@ -167,6 +188,12 @@ export class CoverLayer {
    */
   showLimbo({ hue = null, line = "", face = null, settle = false, scale = 1, fade = false } = {}) {
     if (!this.node) this.mount();
+    if (this.hasLimbo && this._k !== scale) {
+      for (const a of this._loops) a.cancel();
+      this._loops = [];
+      this._k = scale;
+      this._startLoops();
+    }
     this._k = scale;
     this._face = resolveFace(face);
     const color = /^#[0-9a-f]{6}$/i.test(String(hue ?? "")) ? hue : LIMBO.fallbackHue;
@@ -178,12 +205,15 @@ export class CoverLayer {
       if (g) grain.style.backgroundImage = `url(${g})`;
       const vignette = el("div", "glth-limbo-vignette");
       const line = el("div", "glth-limbo-line");
-      L.append(...banks, grain, vignette);
+      const motes = [el("div", "glth-limbo-dust"), el("div", "glth-limbo-dust")];
+      const tile = dustUrl();
+      if (tile) for (const m of motes) m.style.backgroundImage = `url(${tile})`;
+      L.append(...banks, ...motes, grain, vignette);
       (this.voice?.isConnected ? this.voice : L).append(line);
       // Under a still, so a still is revealed off Limbo.
       this.node.prepend(L);
       this.limbo = L;
-      this.$limbo = { banks, grain, line };
+      this.$limbo = { banks, grain, line, motes };
       this._startLoops();
       if (fade) this._run(L, [{ opacity: 0 }, { opacity: 1 }], { duration: TIMING.limboIn * scale, easing: this._ease("ease") });
     }
@@ -198,9 +228,9 @@ export class CoverLayer {
     const n = this.$limbo?.line;
     if (!n || !n.textContent) return;
     this._cancel((a) => a.el === n);
-    this._run(n, [
-      { opacity: 0, transform: "translateY(6px)", filter: "blur(4px)" },
-      { opacity: 1, transform: "none", filter: "blur(0px)" },
+    this._run(n, this._k < .8 ? [{ opacity: 0 }, { opacity: 1 }] : [
+      { opacity: 0, transform: "translateY(9px)", clipPath: "inset(0 49%)" },
+      { opacity: 1, transform: "translateY(0)", clipPath: "inset(0 0)" },
     ], { delay: at, duration: Math.max(1, dur), easing: this._ease("ease") }, startAt);
   }
 
@@ -249,23 +279,32 @@ export class CoverLayer {
   /**
    * Limbo's drift: each smoke bank breathes and wanders on its own whole number
    * of loops, and the grain steps at its own frame rate. Endless; cancelled with
-   * Limbo. Not motion-scaled: it is ambience, not a beat.
+   * Limbo. Quiet motion tiers hold the painted layers still.
    */
   _startLoops() {
     const ease = this._ease("inout");
+    this.$limbo.motes.forEach((m, i) => {
+      if (this._k < .8) return;
+      this._loops.push(m.animate([
+        { transform: "translate3d(0,5%,0)" },
+        { transform: `translate3d(${i ? -3 : 6}%,-7%,0)` },
+      ], { duration: LIMBO.loop * 1000 * (i + 1) * this._k, iterations: Infinity, direction: "alternate", easing: ease }));
+    });
     this.$limbo.banks.forEach((b, i) => {
       const B = BANKS[i];
       b.style.left = `${B.x}vw`;
       b.style.top = `${B.y}vh`;
       b.style.width = b.style.height = `${B.size}vmax`;
       b.style.setProperty("--glth-limbo-bank", String(B.alpha));
-      const period = LIMBO.loop * LIMBO.drift[i % LIMBO.drift.length] * 1000;
+      if (this._k < .8) return;
+      const period = LIMBO.loop * LIMBO.drift[i % LIMBO.drift.length] * 1000 * this._k;
       this._loops.push(b.animate([
         { transform: "translate(-50%, -50%) scale(1)", opacity: 0.75 },
         { transform: `translate(calc(-50% + ${B.dx}vw), calc(-50% + ${B.dy}vh)) scale(${B.scale})`, opacity: 1 },
       ], { duration: period / 2, iterations: Infinity, direction: "alternate", easing: ease }));
     });
     // Grain: jump between offsets at LIMBO.grainFps, a cycle of whole frames.
+    if (this._k < .8) return;
     const frames = 8;
     const offsets = Array.from({ length: frames }, (_, i) => `translate(${((i * 37) % 100) - 50}px, ${((i * 61) % 100) - 50}px)`);
     this._loops.push(this.$limbo.grain.animate(offsets.map((transform) => ({ transform })), {

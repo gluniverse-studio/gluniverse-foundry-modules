@@ -30,10 +30,13 @@ import { NEUTRAL_PICTURE, normalizePicture } from "./picture.mjs";
 
 export const LIGHT_FLAG = "stage.light";
 
+export const AIR = Object.freeze(["clear", "dust", "embers", "rain", "snow"]);
+
 export const MOODS = Object.freeze(["auto", "day", "golden", "dusk", "night", "fire", "neon", "storm", "off"]);
 
 export const DEFAULT_LIGHT = Object.freeze({
   mood: "auto",
+  air: "clear",
   strength: 1,
   match: 0.8,
   key: 0.5,
@@ -90,6 +93,7 @@ export function normalizeLight(raw) {
   const angle = r.angle === null || r.angle === undefined || r.angle === "" ? null : num(r.angle, -180, 180, null);
   const out = { mood: oneOf(r.mood, MOODS, "auto") };
   for (const [k, [lo, hi]] of Object.entries(LIGHT_DIALS)) out[k] = num(r[k], lo, hi, DEFAULT_LIGHT[k]);
+  out.air = oneOf(r.air, AIR, "clear");
   out.angle = angle;
   out.darkness = typeof r.darkness === "boolean" ? r.darkness : DEFAULT_LIGHT.darkness;
   out.flicker = typeof r.flicker === "boolean" ? r.flicker : DEFAULT_LIGHT.flicker;
@@ -203,6 +207,7 @@ export const RIM_SLOTS = 2;
 export function identityRig() {
   return {
     strength: 0,
+    air: [0, 0, 0, 0],
     level: 1, shoulder: 1, contrast: 0, saturation: 1,
     tintShadow: [1, 1, 1], tint: [1, 1, 1], tintHigh: [1, 1, 1], lift: [0, 0, 0],
     sky: [1, 1, 1], ground: [1, 1, 1], env: 0,
@@ -268,10 +273,10 @@ export function resolveRig(light, probe, { darkness = 0 } = {}) {
   // the room in the darkest ink, never a milky black. The cast keeps the
   // painting's own contrast; `contrast` restores what the room light flattens.
   const lift = scale3(tintOf(p.shadow, 0.7), 0.006 * m * (1 - d * 0.5));
-  const contrast = 0.16 * m;
+  const contrast = 0.12 * m;
 
   // Where highlights start to roll off, relative to the level.
-  const shoulder = mix(1, 0.86, m);
+  const shoulder = mix(1, 0.69, m);
 
   // Ceiling and floor, relative to the room (so they shape, not re-expose).
   const rel = (c, k) => {
@@ -341,6 +346,7 @@ export function resolveRig(light, probe, { darkness = 0 } = {}) {
 
   return {
     strength: l.strength,
+    air: AIR.slice(1).map(type => Number(l.air === type)),
     level,
     shoulder,
     contrast,

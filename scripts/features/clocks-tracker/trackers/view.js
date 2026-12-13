@@ -114,6 +114,7 @@ export function rowView(t, { isGM = false, canWrite = false, sheet = false } = {
       break;
   }
 
+  if (row.prominent && row.tone === "paper") row.tone = "amber";
   row.sig = structuralSig(t, row);
   return row;
 }

@@ -430,6 +430,30 @@ section("shape and live values", () => {
 
 /* ══ presses ═══════════════════════════════════════════════════════════ */
 
+section("commands adapt without overriding a fold or a pending decision", () => {
+  ok(!/font(-style)?:[^;]*italic|skewX\(|rotate\(calc\(var\(--t\)/i.test(css), "the HUD keeps type, markers and card rows level");
+  const pc = STATES.prepared(art);
+  const own = { ...pc, turnbar: { ...pc.turnbar, mine: true } };
+  const next = { ...pc, turnbar: { ...pc.turnbar, mine: false, next: true } };
+  for (const o of [pc, next]) {
+    ok(V.commandMode(o) === "quick", "waiting retains the quick checks until the owner opens the deck");
+    const html = V.RAIL(o, t);
+    ok(html.includes('data-pip="r"') && html.includes("data-vitals"), "quick mode carries reaction and vitals");
+    for (const { key } of o.deck.tabs) ok(html.includes(`data-page="${key}"`), `quick mode offers ${key}`);
+    for (const key of ["overlay", "commandsOpen", "keepOpen"]) ok(V.commandMode({ ...o, [key]: true }) === "open", `${key} keeps the deck open`);
+    ok(S.shapeOf(o) !== S.shapeOf({ ...o, keepOpen: true }), "changing the command preference redraws the HUD");
+  }
+  ok(V.commandMode(own) === "turn", "the owner's turn always opens the deck");
+  for (const o of [own, next]) {
+    ok(V.commandMode({ ...o, keepOpen: true, folded: true }) === null, "a manual fold wins over keeping commands open");
+    ok(V.RAIL({ ...o, folded: true }, t).includes('class="gph-body" inert'), "a folded command can't take keyboard input");
+  }
+  for (const o of [STATES.gm(art), { ...next, readonly: true }, { ...pc, turnbar: { mode: "exploration" } }]) {
+    ok(V.commandMode(o) === null, "GM, observation and exploration retain their layout");
+  }
+  ok(SETTINGS.keepOpen === "ph.keepOpen" && /SETTINGS\.keepOpen,[^}]*scope: "client"[^}]*default: false/.test(src["settings.mjs"]), "the keep-open option belongs only to this client");
+});
+
 section("every press the view draws has a host handler", () => {
   for (const h of V.HANDLES) ok(PRESSES.attrs.includes(h), `view.mjs HANDLES ${h}, which the host does not answer`);
   const camel = (a) => a.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());

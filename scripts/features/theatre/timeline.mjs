@@ -106,7 +106,7 @@ export function inHalf(style, { hold = TIMING.hold, letters = 12, title = true, 
       break;
     case "chapter":
       h.reveal = { mode: "push", at: 0, dur: 1900 };
-      h.title = { at: 600, arrive: 1900 };
+      h.title = { at: 560, arrive: 1280 };
       break;
     case "wipe":
       h.reveal = { mode: "wipe", at: 0, dur: 1500 };
@@ -114,16 +114,16 @@ export function inHalf(style, { hold = TIMING.hold, letters = 12, title = true, 
       break;
     case "cut":
       h.reveal = { mode: "fade", at: 0, dur: 120 };
-      h.title = { at: 250, arrive: 2400 };
+      h.title = { at: 120, arrive: 1280 };
       break;
     case "centre":
     default:
       h.black = [seg(0, 1600, 1, 0)];
-      h.title = { at: 500, arrive: 2400 };
+      h.title = { at: 440, arrive: 1280 };
       break;
   }
   if (toLimbo || !title) h.title = null;
-  if (h.title) { h.title.outAt = h.title.at + h.title.arrive + hold; h.title.outDur = 1300; }
+  if (h.title) { h.title.outAt = h.title.at + h.title.arrive + hold; h.title.outDur = 620; }
   // Credits hand the bars back once the title has gone.
   if (style === "credits" && h.creditsBars) {
     const back = (h.title?.outAt ?? 2600) + 400;

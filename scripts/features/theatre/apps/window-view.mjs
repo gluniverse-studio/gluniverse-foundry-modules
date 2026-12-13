@@ -403,10 +403,10 @@ function program(m, L) {
 function holdButton(m, L, compact = false) {
   const t = m.transport;
   if (t.inLimbo) {
-    return `<button type="button" class="glth-w-cue glth-w-cue--return" data-action="ret"${attr("disabled", !t.canReturn)} data-tooltip="${e(L("GLTH.deck.returnHint"))}">`
+    return `<button type="button" class="glth-w-cue glth-w-cue--return" data-action="ret" aria-label="${e(L("GLTH.deck.return"))}"${attr("disabled", !t.canReturn)} data-tooltip="${e(L("GLTH.deck.returnHint"))}">`
       + `${icon("fa-solid fa-rotate-left")}${compact ? "" : `<span>${e(L("GLTH.deck.return"))}</span>`}</button>`;
   }
-  return `<button type="button" class="glth-w-cue glth-w-cue--hold" data-action="hold"${attr("disabled", !t.canHold)} data-tooltip="${e(L("GLTH.deck.holdHint"))}">`
+  return `<button type="button" class="glth-w-cue glth-w-cue--hold" data-action="hold" aria-label="${e(L("GLTH.deck.hold"))}"${attr("disabled", !t.canHold)} data-tooltip="${e(L("GLTH.deck.holdHint"))}">`
     + `${icon("fa-solid fa-moon")}${compact ? "" : `<span>${e(L("GLTH.deck.hold"))}</span>`}</button>`;
 }
 
@@ -437,6 +437,7 @@ function header(m, L) {
       + `<span class="glth-w-grip" aria-hidden="true">${icon("fa-solid fa-clapperboard")}</span>`
       + `<span class="glth-w-line-program ${t.cls}"><span class="glth-w-onair">${e(t.kicker)}</span>`
       + `<span class="glth-w-line-main${t.mute ? " is-mute" : ""}">${e(t.main)}</span></span>`
+      + (m.cued && !m.cued.live ? `<span class="glth-w-line-cued" data-tooltip-text="${e(m.cued.label)}">${icon("fa-solid fa-angle-right")}<span>${e(m.cued.label)}</span></span>` : "")
       + `<span class="glth-w-line-take">`
       + tbtn("prev", "fa-solid fa-backward-step", L("GLTH.deck.prev"), { disabled: !m.transport.canPrev })
       + tbtn("next", "fa-solid fa-forward-step", L("GLTH.deck.next"), { disabled: !m.transport.canNext })
@@ -459,14 +460,14 @@ function editStatus(m, L) {
 function bus(m, L) {
   const t = m.transport;
   return `<div class="glth-w-bus">${program(m, L)}`
-    + `<div class="glth-w-bus-take">`
+    + `<div class="glth-w-transport"><div class="glth-w-bus-take">`
     + tbtn("prev", "fa-solid fa-backward-step", L("GLTH.deck.prev"), { disabled: !t.canPrev })
     + goButton(m, L)
     + tbtn("next", "fa-solid fa-forward-step", L("GLTH.deck.next"), { disabled: !t.canNext })
     + `</div><div class="glth-w-bus-cues">`
     + holdButton(m, L)
     + tbtn("reannounce", "fa-solid fa-heading", L("GLTH.deck.reannounce"), { disabled: !t.canTitle })
-    + `</div></div>`;
+    + `</div></div>${monitor(m, L)}</div>`;
 }
 
 /** The live line: typed over Limbo, committed with Enter. */
@@ -485,18 +486,19 @@ function monitor(m, L) {
   if (!s) {
     return `<aside class="glth-w-monitor" aria-label="${e(L("GLTH.deck.cuedHint"))}"><p class="glth-empty">${icon("fa-regular fa-hand-pointer")}${e(L("GLTH.deck.nothingCued"))}</p></aside>`;
   }
-  const title = !s.hold && s.hasTitle ? `<span class="glth-w-sketch">`
-    + `${s.eyebrow ? `<span class="glth-w-sketch-eyebrow" style="${e(s.secondaryStyle)}">${e(s.eyebrow)}</span>` : ""}`
-    + `${s.title ? `<span class="glth-w-sketch-title" style="${e(s.titleStyle)}">${e(s.title)}</span>` : ""}`
-    + `${s.subtitle ? `<span class="glth-w-sketch-sub" style="${e(s.secondaryStyle)}">${e(s.subtitle)}</span>` : ""}</span>` : "";
-  const screen = s.hold ? limboFace(s.line, L, { style: s.secondaryStyle }) : `${media(s.src, s.video, s.focus, { play: true })}${title}`;
-  return `<aside class="glth-w-monitor" aria-label="${e(L("GLTH.deck.cuedHint"))}">`
-    + `<div class="glth-w-screen${s.live ? " is-live" : ""}${s.hold ? " is-hold" : ""}">${screen}`
-    + `<span class="glth-w-mark ${s.live ? "glth-w-mark--live" : "glth-w-mark--cue"}">${e(L(s.live ? (s.hold ? "GLTH.deck.resting" : "GLTH.deck.onAir") : "GLTH.deck.cued"))}</span></div>`
-    + `<div class="glth-w-monitor-meta"><span class="glth-w-num">${s.index}</span><span class="glth-w-monitor-label${s.untitled ? " is-untitled" : ""}">${e(s.label)}</span>`
-    + `<span class="glth-w-monitor-style">${icon(s.hold ? "fa-solid fa-moon" : "fa-solid fa-film")}${e(s.hold ? L("GLTH.kind.hold") : s.style)}</span></div>`
-    + `<div class="glth-w-notes glth-scroll">${s.notes ? `<p class="glth-w-notes-text">${e(s.notes)}</p>` : `<p class="glth-w-notes-none">${e(L("GLTH.deck.noNotes"))}</p>`}</div>`
-    + `</aside>`;
+  const screen = s.hold ? limboFace("", L, { empty: false }) : media(s.src, s.video, s.focus, { play: true });
+  const mark = L(s.live ? (s.hold ? "GLTH.deck.resting" : "GLTH.deck.onAir") : "GLTH.deck.cued");
+  const title = [s.eyebrow, s.label, s.subtitle].filter(Boolean).join(" · ");
+  return `<aside class="glth-w-monitor" aria-label="${e(L("GLTH.deck.cuedHint"))}" data-tooltip-text="${e(title)}">`
+    + `<div class="glth-w-screen${s.live ? " is-live" : ""}${s.hold ? " is-hold" : ""}">${screen}</div>`
+    + `<div class="glth-w-monitor-meta"><span class="glth-w-mark ${s.live ? "glth-w-mark--live" : "glth-w-mark--cue"}">${e(mark)}</span>`
+    + `<span class="glth-w-num">${s.index}</span><span class="glth-w-monitor-style">${icon(s.hold ? "fa-solid fa-moon" : "fa-solid fa-film")}${e(s.hold ? L("GLTH.kind.hold") : s.style)}</span></div>`
+    + `<span class="glth-w-monitor-label${s.untitled ? " is-untitled" : ""}">${e(s.label)}</span></aside>`;
+}
+
+function notes(m) {
+  const text = m.cued?.notes?.trim();
+  return text ? `<div class="glth-w-notes glth-scroll">${icon("fa-solid fa-note-sticky")}<p class="glth-w-notes-text">${e(text)}</p></div>` : "";
 }
 
 function flagsOf(f, L) {
@@ -538,12 +540,12 @@ function chipsHTML(m, L) {
 function strip(m, L) {
   const reel = m.reel.length ? m.reel.map((r) => (r.slate
     ? `<li class="glth-w-slate${r.unfiled ? " is-unfiled" : ""}" data-slate data-folder="${e(r.folder)}" data-action="filter" data-folder-filter="${e(r.folder)}"`
-      + `${r.style ? ` style="${e(r.style)}"` : ""} data-tooltip-text="${e(r.name)}"><span class="glth-w-slate-name">${e(r.name)}</span><span class="glth-w-slate-count">${r.count}</span></li>`
+      + `${r.style ? ` style="${e(r.style)}"` : ""} data-tooltip-text="${e(r.name)}"><span class="glth-w-slate-name">${icon("fa-solid fa-folder")}<span>${e(r.name)}</span></span><span class="glth-w-slate-count">${r.count}</span></li>`
     : frameHTML(r, L))).join("")
     : `<li class="glth-w-reel-empty">${icon("fa-solid fa-file-import")}<span>${e(L("GLTH.deck.empty"))}</span></li>`;
   return `<div class="glth-w-strip"><div class="glth-w-strip-head"><span class="glth-kicker">${e(L("GLTH.deck.reel"))}</span>`
     + search(m, L)
-    + `<span class="glth-w-count" data-count>${e(m.countLabel)}</span></div>${chipsHTML(m, L)}`
+    + `${chipsHTML(m, L)}<span class="glth-w-count" data-count>${e(m.countLabel)}</span></div>`
     + `<ol class="glth-w-reel glth-scroll" data-reel data-keep-scroll="reel" aria-label="${e(L("GLTH.deck.reel"))}">${reel}`
     + `<li class="glth-w-reel-empty" data-no-match hidden>${icon("fa-solid fa-magnifying-glass")}<span>${e(L("GLTH.search.none"))}</span></li></ol></div>`;
 }
@@ -666,8 +668,8 @@ function main(m, L) {
   if (!d) {
     return `<div class="glth-w-main"><p class="glth-w-main-empty">${icon("fa-solid fa-clapperboard")}<span>${e(L(m.empty ? "GLTH.edit.emptyMain" : "GLTH.edit.nothingSelected"))}</span></p></div>`;
   }
-  const head = `<div class="glth-w-main-head"><span class="glth-w-kind${d.hold ? " is-hold" : ""}">${icon(d.hold ? "fa-solid fa-moon" : "fa-regular fa-image")}${e(L(d.hold ? "GLTH.edit.kindHold" : "GLTH.kind.shot"))}</span>`
-    + `<span class="glth-w-num">${d.index}</span><span class="glth-w-main-label">${e(d.label)}</span>`
+  const head = `<div class="glth-w-main-head"><span class="glth-w-entry"><span class="glth-w-kind${d.hold ? " is-hold" : ""}">${icon(d.hold ? "fa-solid fa-moon" : "fa-regular fa-image")}${e(L(d.hold ? "GLTH.edit.kindHold" : "GLTH.kind.shot"))}</span>`
+    + `<span class="glth-w-num">${d.index}</span></span><span class="glth-w-main-label">${e(d.label)}</span>`
     + `${d.live ? `<span class="glth-w-mark glth-w-mark--live">${e(L(d.hold ? "GLTH.deck.resting" : "GLTH.deck.onAir"))}</span>` : ""}</div>`;
   const foot = `<footer class="glth-w-foot">`
     + `<button type="button" class="glth-btn glth-btn--take" data-action="playThis"${attr("disabled", d.live)} data-tooltip="${e(L(d.hold ? "GLTH.edit.playHoldHint" : "GLTH.edit.playHint"))}">${icon("fa-solid fa-play")}<span>${e(L("GLTH.edit.play"))}</span></button>`
@@ -723,5 +725,5 @@ export function renderWindow(m, L) {
     return `<div class="${cls}">${header(m, L)}<div class="glth-w-edit">${side(m, L)}${main(m, L)}</div>${scenePanel(m, L)}</div>`;
   }
   return `<div class="${cls}">${header(m, L)}${bus(m, L)}${limboLine(m, L)}`
-    + `<div class="glth-w-body">${monitor(m, L)}${strip(m, L)}</div>${scenePanel(m, L)}</div>`;
+    + `${notes(m)}${strip(m, L)}${scenePanel(m, L)}</div>`;
 }

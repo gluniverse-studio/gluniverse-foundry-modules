@@ -124,8 +124,8 @@ app.style.height = (Number(q.get("h")) || 720) + "px";
 const content = app.querySelector(".window-content");
 const draw = () => {
   const model = V.directorModel({
-    cast, state, layout: M.normalizeLayout({}), comms, commsLayout: M.normalizeCommsLayout({ style: "clean" }),
-    scene: { id: "s", name: "The Gilded Hall" }, light, backdrop: BGS[0] ?? "", view,
+    compact: q.has("compact"), shots: [state, { ...state, shot: "wide" }], cast, state, layout: M.normalizeLayout({}), comms, commsLayout: M.normalizeCommsLayout({ style: "clean" }),
+    scene: { id: "s", name: "The Gilded Hall" }, light, backdrop: BGS[Number(q.get("bg")) || 0] ?? "", view,
   }, L);
   content.innerHTML = V.renderDirector(model, L);
 };

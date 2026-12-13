@@ -60,7 +60,7 @@
   --insight-num: var(--gl-is-num);
   --insight-cut: var(--gl-is-cut-lg);
   --insight-cut-sm: var(--gl-is-cut-sm);
-  --insight-wedge: 16px;
+  --insight-tab: polygon(0 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%);
 
   /* the edge, per hue (a preset may set these three) */
   --insight-reach-y: 20%;
@@ -90,7 +90,7 @@
    static reference sheet uses it, and a finished arrival carries it). */
 .insight-stage:not(.insight-settled) :is(
   .insight-edge, .insight-edge-veil, .insight-edge-glow, .insight-edge-rim,
-  .insight-notification, .insight-cut, .insight-card,
+  .insight-notification, .insight-cut, .insight-card, .insight-seal,
   .insight-tag, .insight-private, .insight-title, .insight-image, .insight-body, .insight-foot
 ) {
   opacity: 0;
@@ -146,49 +146,91 @@
 
 /* ═══ The card ═════════════════════════════════════════════════════════════ */
 
+/* The seal lives outside the moving aperture. Its centre stays fixed when a
+   picture finishes loading or the body needs its own scroll area. */
+.insight-stage { overflow: hidden; }
 .insight-notification {
+  --insight-inset: 118px;
+  --insight-offset: clamp(16px, calc(22vh / var(--gl-ui-scale, 1)), 238px);
   position: absolute;
-  top: clamp(64px, calc(15vh / var(--gl-ui-scale, 1)), 168px);
+  top: var(--insight-offset);
   left: 0;
   right: 0;
-  width: min(560px, calc(100vw / var(--gl-ui-scale, 1) - 32px));
   margin-inline: auto;
+  width: min(660px, calc(100% - 24px));
+  isolation: isolate;
+  container-type: inline-size;
 }
-
-/* the cut: wider than the card it opens, and the card's top edge after */
-.insight-cut {
+.insight-cut,
+.insight-burst {
   position: absolute;
-  top: -1px;
-  left: -48px;
-  right: -48px;
-  height: 2px;
-  z-index: var(--gl-z-raised);
-  /* a crisp rule, no halo: it stays on the card as its top edge at rest */
-  background: linear-gradient(90deg, transparent, var(--insight-tone) 48px, var(--insight-tone) calc(100% - 48px), transparent);
-  transform-origin: 50% 50%;
+  pointer-events: none;
+  color: var(--insight-tone);
+  background: currentColor;
+  transform-origin: 11% 50%;
 }
-
+.insight-cut {
+  top: 2px;
+  left: 22px;
+  right: 18px;
+  height: 2px;
+  background: linear-gradient(90deg, currentColor 16%, transparent 16% 17%, currentColor 17% 94%, transparent 94% 95%, currentColor 95%);
+}
+.insight-burst {
+  opacity: 0;
+  inset: -12px -17% auto -17%;
+  height: 172px;
+  background:
+    linear-gradient(currentColor 0 0) 35% 7% / 79% 2px,
+    linear-gradient(currentColor 0 0) 65% 14% / 68% 5px,
+    linear-gradient(currentColor 0 0) 90% 33% / 71% 1px,
+    linear-gradient(currentColor 0 0) 10% 43% / 64% 3px,
+    linear-gradient(currentColor 0 0) 50% 50% / 100% 2px,
+    linear-gradient(currentColor 0 0) 70% 78% / 75% 4px,
+    linear-gradient(currentColor 0 0) 25% 94% / 84% 1px;
+  background-repeat: no-repeat;
+  mask-image: linear-gradient(90deg,transparent,currentColor 24% 76%,transparent);
+}
+.insight-seal {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  left: -19px;
+  width: 146px;
+  aspect-ratio: 1;
+  pointer-events: none;
+  color: var(--insight-tone);
+  background: radial-gradient(closest-side, var(--insight-ink-0) 95%, transparent 97%);
+}
+.insight-seal svg { display: block; height: 100%; width: 100%; }
+.insight-dial, .insight-eye { transform-origin: center; transform-box: view-box; }
+.insight-eye circle:first-of-type { fill: var(--insight-ink-0); }
 .insight-card {
   position: relative;
+  margin: 4px 0 0 22px;
+  padding: 14px 34px 0 var(--insight-inset);
+  max-height: calc(100vh / var(--gl-ui-scale, 1) - var(--insight-offset) - 18px);
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh / var(--gl-ui-scale, 1) - clamp(64px, calc(15vh / var(--gl-ui-scale, 1)), 168px) - 32px);
-  overflow: hidden;
   pointer-events: auto;
-  background: var(--insight-ink-1);
-  /* strong: the plate has to hold its edge over a dark map with the edge off */
-  box-shadow: inset 0 0 0 1px var(--insight-line-strong);
-  /* the chamfer, drawn at the card's current opening so it opens downward */
-  clip-path: polygon(
-    0 0, 100% 0,
-    100% max(0px, calc(var(--insight-open) * 100% - var(--insight-cut))),
-    calc(100% - var(--insight-cut)) calc(var(--insight-open) * 100%),
-    0 calc(var(--insight-open) * 100%)
-  );
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 32px 77px, transparent 0 78px, var(--insight-line-strong) 79px, transparent 80px 87px, var(--insight-line) 88px, transparent 89px),
+    radial-gradient(circle at 32px 77px, var(--insight-ink-4), var(--insight-ink-0) 117px);
+  --insight-right: calc(100% * var(--insight-open) - 18px);
+  clip-path: polygon(0 0, var(--insight-right) 0, var(--insight-right) calc(100% - var(--insight-cut)),
+    calc(var(--insight-right) - var(--insight-cut)) 100%, 0 100%);
+}
+.insight-card::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--insight-tone) 47px, var(--insight-line-strong) 47px);
+  pointer-events: none;
 }
 .insight-stage.insight-leaving .insight-card { pointer-events: none; }
-
-/* the one light that crosses the card as it opens */
 .insight-sweep {
   position: absolute;
   inset: 0 auto 0 0;
@@ -200,166 +242,137 @@
   content: "";
   position: absolute;
   inset: -20% 0;
-  background: linear-gradient(90deg, transparent, rgb(var(--gl-tint-light) / 0.1), transparent);
-  transform: skewX(-25deg);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--insight-tone) 23%, transparent), transparent);
 }
-
-/* ── the head: a solid slab of the tone naming the sense, and who can see it ── */
-.insight-head {
-  display: flex;
-  align-items: stretch;
-  justify-content: space-between;
-  min-height: 32px;
-  flex: none;
-}
-.insight-tag {
+.insight-head, .insight-foot {
   display: flex;
   align-items: center;
-  flex: 0 0 auto;
   gap: 9px;
-  min-width: 0;
-  max-width: 64%;
-  padding: 0 calc(var(--insight-wedge) + 14px) 0 16px;
-  background: var(--insight-tone);
-  color: var(--insight-on);
-  clip-path: polygon(0 0, 100% 0, calc(100% - var(--insight-wedge)) 100%, 0 100%);
-}
-.insight-tag-mark {
   flex: none;
-  width: 6px;
-  height: 6px;
-  background: currentColor;
-  rotate: 45deg;
-  opacity: 0.7;
-}
-.insight-sense {
-  overflow: hidden;
-  font-size: var(--gl-is-t-meta);
-  font-weight: 750;
-  letter-spacing: 0.1em;
-  line-height: 1;
-  text-transform: uppercase;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* the tag keeps its label; a long "With …" gives way first */
-.insight-private {
-  flex: 0 1 auto;
-  align-self: center;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding: 0 18px 0 12px;
   font-size: var(--gl-is-t-meta);
   font-weight: 700;
-  letter-spacing: 0.1em;
-  line-height: 1;
-  text-transform: uppercase;
-  white-space: nowrap;
   color: var(--insight-dim);
+  line-height: 1.2;
 }
-
-/* ── the words ── */
+.insight-head { margin: 0 8px 9px 0; }
+.insight-tag {
+  min-width: 0;
+  max-width: 62%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  background: var(--insight-tone);
+  color: var(--insight-on);
+  clip-path: var(--insight-tab);
+}
+.insight-tag-mark {
+  width: 6px;
+  height: 9px;
+  flex: none;
+  border-inline: 2px solid;
+  box-shadow: inset 0 3px var(--insight-tone);
+}
+.insight-sense, .insight-private {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.insight-sense { font-weight: 840; text-transform: uppercase; letter-spacing: .09em; }
+.insight-private { min-width: 0; }
+.insight-private svg { vertical-align: -.14em; width: 1.15em; height: 1.15em; margin-right: 5px; }
+.insight-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--insight-ink-6) transparent;
+  overflow-wrap: anywhere;
+  padding-right: 6px;
+}
 .insight-stage .insight-title {
-  margin: 20px 24px 0;
+  margin: 0 0 7px;
   padding: 0;
   border: 0;
-  font-family: var(--insight-font);
-  font-size: var(--gl-is-t-display);
-  font-weight: 750;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
+  font: 780 clamp(20px,4.2cqw,28px)/1.12 var(--insight-font);
+  letter-spacing: -.03em;
   color: var(--insight-text);
   text-wrap: balance;
 }
-
 .insight-image {
+  width: 100%;
   display: block;
-  flex: none;
-  width: calc(100% - 48px);
-  max-height: 220px;
-  margin: 16px 24px 0;
+  max-height: min(200px,25vh);
+  object-fit: contain;
+  margin-bottom: 10px;
   border: 0;
-  object-fit: cover;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--insight-cut-sm)), calc(100% - var(--insight-cut-sm)) 100%, 0 100%);
 }
-
-/* The body is the message a player reads off a moving map, so it keeps a
-   reading size of its own (DESIGN.md: 16px and up stay literal). */
 .insight-body {
-  min-height: 0;
-  margin: 16px 0 0;
-  padding: 0 24px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
   font-size: 16px;
-  font-weight: 450;
-  line-height: 1.6;
   font-style: var(--insight-body-style, normal);
-  color: var(--insight-text);
+  font-weight: 450;
+  line-height: 1.42;
   text-wrap: pretty;
-  scrollbar-width: thin;
-  scrollbar-color: var(--insight-ink-6) transparent;
 }
 .insight-card ::selection { background: var(--insight-paper); color: var(--insight-on); }
-.insight-head + .insight-body { margin-top: 18px; }
-.insight-body p { margin: 0 0 0.7em; }
-.insight-body p:last-child { margin-bottom: 0; }
-.insight-body :is(b, strong) { font-weight: 750; color: var(--insight-paper); }
-.insight-body :is(i, em) { font-style: italic; }
-.insight-body code { font-family: var(--insight-num); font-size: 0.9em; }
-
-/* ── the foot: how many are waiting, and the one control ── */
-.insight-foot {
-  display: flex;
-  flex: none;
-  align-items: stretch;
-  justify-content: flex-end;
-  gap: 14px;
-  min-height: 40px;
-  margin-top: 22px;
-  box-shadow: inset 0 1px 0 var(--insight-line);
+.insight-body p { margin: 0 0 .7em; }
+.insight-body p:last-child { margin: 0; }
+.insight-body :is(b,strong) { font-weight: 780; color: var(--insight-tone); }
+.insight-body :is(i,em) { font-style: italic; }
+.insight-body code { font-family: var(--insight-num); font-size: .9em; }
+.insight-foot { margin: 12px -16px 0 0; }
+.insight-foot::before {
+  content: "";
+  height: 5px;
+  flex: 1;
+  background: linear-gradient(90deg, transparent 38%, var(--insight-ink-0)), repeating-linear-gradient(90deg, var(--insight-line-strong) 0 1px, transparent 1px 5px);
 }
-.insight-queue {
-  display: flex;
-  align-items: center;
-  margin-right: auto;
-  padding-left: 24px;
-  font-size: var(--gl-is-t-meta);
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  font-variant-numeric: tabular-nums;
-  color: var(--insight-dim);
-  white-space: nowrap;
-}
+.insight-queue { font-variant-numeric: tabular-nums; }
 .insight-queue[hidden] { display: none; }
-
 .insight-stage .insight-dismiss {
-  appearance: none;
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
   width: auto;
   height: auto;
-  min-height: 0;
+  min-height: 32px;
   margin: 0;
-  padding: 0 calc(var(--insight-cut) + 22px) 0 26px;
+  padding: 5px 22px;
   border: 0;
   border-radius: 0;
   background: var(--insight-tone);
-  box-shadow: none;
   color: var(--insight-on);
-  font-family: var(--insight-font);
-  font-size: var(--gl-is-t-body);
-  font-weight: 750;
-  letter-spacing: 0.1em;
-  line-height: 1;
+  box-shadow: none;
+  font: 780 var(--gl-is-t-lead)/1.1 var(--insight-font);
   text-transform: uppercase;
   cursor: pointer;
+  clip-path: var(--insight-tab);
   transition: background-color var(--gl-d-quick) var(--gl-ease), scale var(--gl-d-tap) var(--gl-ease);
 }
-.insight-dismiss-label { white-space: nowrap; }
+.insight-dismiss-label::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  rotate: -45deg;
+  vertical-align: .22em;
+  margin-right: 8px;
+}
+@container (max-width: 560px) {
+  .insight-seal { width: 78px; top: 5px; left: -6px; }
+  .insight-card { --insight-inset: 61px; margin-left: 8px; padding-right: 24px; background: var(--insight-ink-0); }
+  .insight-foot { margin-right: -6px; }
+  .insight-head { margin-right: 12px; }
+}
+@container (max-width: 365px) {
+  .insight-seal { width: 48px; top: 3px; }
+  .insight-card { --insight-inset: 32px; padding-top: 10px; }
+  .insight-tag-mark { display: none; }
+  .insight-head { gap: 5px; }
+  .insight-foot { gap: 3px; }
+  .insight-stage .insight-dismiss { padding-inline: 17px; }
+}
 .insight-stage .insight-dismiss:active:not(:disabled) { scale: var(--gl-is-press); }
 .insight-stage .insight-dismiss:disabled { cursor: default; }
 .insight-stage .insight-dismiss:focus-visible {
@@ -406,8 +419,66 @@
 .insight-compose-form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 16px;
+  gap: 12px;
+  padding: 0 12px 12px;
+  overflow-y: auto;
+  max-height: calc(94vh / var(--gl-ui-scale, 1) - 50px);
+}
+.insight-compose-form > * { flex: none; }
+.insight-compose-form .insight-compose-sense {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr);
+  align-items: center;
+  gap: 10px;
+  margin: 0 -12px;
+  padding: 6px 12px;
+  background: var(--insight-ink-0);
+}
+.insight-compose-sense .insight-compose-heading {
+  align-self: stretch;
+  width: auto;
+  margin: -6px 0 -6px -12px;
+  padding-inline: 12px;
+  background: var(--insight-paper);
+  color: var(--insight-on);
+  clip-path: var(--insight-tab);
+}
+.insight-compose-sense svg { width: 26px; height: 24px; }
+.insight-compose-sense svg circle { fill: var(--insight-paper); }
+.insight-compose-form .insight-compose-sense input[type="text"]:not(:focus) {
+  font-size: var(--gl-is-t-title);
+  font-weight: 790;
+  box-shadow: none;
+  background: transparent;
+}
+.insight-compose-form .insight-compose-to { gap: 6px; }
+.insight-compose-form .insight-compose-to > legend { margin-bottom: 4px; }
+.insight-compose-form .insight-compose-people { order: -1; gap: 3px; }
+.insight-compose-form .insight-compose-picks { gap: 2px; }
+.insight-compose-form .insight-compose-picks button.insight-compose-all { box-shadow: none; }
+.insight-compose-form .insight-person { gap: 6px; height: 29px; overflow-wrap: anywhere; max-width: 100%; }
+.insight-compose-form .insight-person span:last-child { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.insight-compose-form .insight-person-swatch { border-radius: 50%; }
+.insight-compose-form .insight-person:has(input:checked) {
+  background: var(--insight-paper);
+  color: var(--insight-on);
+}
+.insight-compose-form .insight-person:has(input:checked)::after {
+  content: "";
+  width: 9px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  rotate: -45deg;
+}
+.insight-compose-form .insight-send-btn:not(.insight-sent) {
+  letter-spacing: .02em;
+  padding-inline: 14px;
+  clip-path: var(--insight-tab);
+}
+.insight-compose-form .insight-send-btn:disabled {
+  opacity: var(--gl-is-disabled);
+  cursor: default;
 }
 
 .insight-compose-to,
@@ -592,7 +663,7 @@
   transition: box-shadow var(--gl-d-quick) var(--gl-ease);
 }
 .insight-compose-form input[type="text"] { height: 32px; padding-block: 0; }
-.insight-compose-form textarea { min-height: 110px; resize: vertical; }
+.insight-compose-form textarea { min-height: 78px; resize: vertical; }
 .insight-compose-form :is(input[type="text"], textarea)::placeholder { color: var(--insight-faint); }
 .insight-compose-form :is(input[type="text"], textarea):focus {
   outline: var(--gl-is-focus-ring);

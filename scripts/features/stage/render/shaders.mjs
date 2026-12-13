@@ -1,7 +1,7 @@
 /**
  * Stage — GLSL.
  *
- * Pure strings. Six programs share one unit quad, drawn in this order:
+ * Pure strings. The programs share one unit quad, drawn in this order:
  *
  *   backdrop  the room: the scene's picture with its depth of field and bloom,
  *             pushed in by the close-up
@@ -26,6 +26,8 @@
  * agreement, because a uniform declared and never written silently keeps
  * whatever the driver started it at.
  */
+
+import { PASS_VS, EXTRACT_FS, SCATTER_FS, FINISH_FS } from "./finish.mjs";
 
 const HEADER = `#version 300 es
 precision highp float;
@@ -189,7 +191,16 @@ void main() {
   vec2 gEdge = vec2(sR.r - sL.r, sU.r - sD.r);
   vec2 gBody = vec2(sR.g - sL.g, sU.g - sD.g);
   // Outward normal (alpha rises inward, so the normal is down the slope).
-  vec2 nxy = -(gEdge * 5.5 + gBody * 9.0);
+  // The alpha fields describe the silhouette. Low-frequency gradients in
+  // the painted values give the lamp detail inside the silhouette too.
+  vec2 nxy = -(gEdge * 10.0 + gBody * 16.0);
+  if (art.a > .05 && uStrength > .0 && uMask < 1.) {
+    vec2 stepUV = vec2(max(1.,uArtPx.y*.005)) / max(uArtPx,vec2(1.));
+    float level = uBaseLod + max(uLod, log2(max(2.,uArtPx.y*.009)));
+    vec3 gx = textureLod(uArt,artUV+vec2(stepUV.x,0.),level).rgb - textureLod(uArt,artUV-vec2(stepUV.x,0.),level).rgb;
+    vec3 gy = textureLod(uArt,artUV+vec2(0.,stepUV.y),level).rgb - textureLod(uArt,artUV-vec2(0.,stepUV.y),level).rgb;
+    nxy += clamp(vec2(-luma(gx)*uFlipX,luma(gy)),-.28,.28)*smoothstep(.4,1.,s0.r);
+  }
   float nl = length(nxy);
   if (nl > 0.94) nxy *= 0.94 / nl;
   vec3 n = vec3(nxy, sqrt(max(0.0, 1.0 - dot(nxy, nxy))));
@@ -226,6 +237,12 @@ void main() {
   float wm = max(0.0, 1.0 - ws - wh);
   vec3 grade = uTintShadow * ws + uTint * wm + uTintHigh * wh;
   vec3 light = grade * ambient * key * ao * uLevel;
+  // Preserve local colour in the painted midtones. Light falls off down
+  // the body; keep the face legible even with a strongly coloured probe.
+  float fall = smoothstep(.18,1.,artUV.y);
+  float bounce = clamp(s0.g*.78 + .22,0.,1.);
+  light = mix(light,vec3(luma(light)),(.12+.08*uLit+.18*wh)*bounce);
+  light *= 1. + uKey * (.18 - .63*fall + .34*(wrapK-.5));
   vec3 lit = base * light;
 
   // ── rims: the backdrop's lights, behind the cast ──
@@ -263,11 +280,13 @@ void main() {
   // round the form keeps its contrast however strong the lamps are; a weak
   // room (little incoming light) lights its edges less overall.
   float dirK = incoming > 1e-4 ? (facing / incoming) * clamp(incoming * 3.0, 0.0, 1.0) : 0.0;
-  lit += rim;
+  // A soft second lobe picks out the masses under the narrow edge.
+  float fresnel = pow(1.-n.z,1.5) * smoothstep(.18,.94,s0.r);
+  lit += rim*.78 + facingCol*fresnel*(.09+.27*yp);
   // The rim light spills onto the cast's own edge on the lit side: a soft
   // band inside the silhouette, the light wrapping round the form.
   float cutIn = 1.0 - smoothstep(0.62, 0.86, s0.r);
-  float spill = art.a * (1.0 - smoothstep(0.45, 0.97, s0.g)) * cutIn * dirK;
+  float spill = art.a * (1.0 - smoothstep(0.45, 0.97, s0.g)) * (cutIn+.3*fresnel) * dirK;
   lit = screenOver(lit, rimHue * spill * uRimGlow * 0.4 * uFlicker);
 
   // ── glow: the cast's own highlights diffuse; the room's bloom wraps its edges ──
@@ -298,7 +317,7 @@ void main() {
   // ── depth and focus ──
   lit = mix(lit, uHaze, uDepth * 0.3);
   lit = mix(lit, vec3(luma(lit)), dimK * 0.35) * (1.0 - dimK * 0.42);
-  lit *= 1.0 + uLit * 0.06;
+  lit *= 1.0 + uLit * .035;
 
   vec3 outLin = mix(albedo, lit, uStrength);
 
@@ -316,7 +335,8 @@ void main() {
     const float SOFT = 0.16;
     float shown = smoothstep(n - SOFT, n + SOFT, mix(-SOFT, 1.0 + SOFT, r));
     vec3 shade = uSilhouette + (rim * 0.9 + rimHue * spill * uRimGlow * 0.35) * uStrength;
-    outLin = mix(shade, outLin, shown);
+    float seam = 4. * shown * (1. - shown);
+    outLin = mix(shade, outLin, shown) + rimHue * seam * (.04+.23*dirK) * uStrength;
   }
   float a = art.a * uAlpha;
 
@@ -399,10 +419,12 @@ void main() {
   vec2 art = vec2(uFootUV.x + vQ.x * 0.75 * 0.5, uFootUV.y - t * uFootUV.y);
   if (uFlipX < 0.0) art.x = 1.0 - art.x;
   vec2 uv = uPad + art * (1.0 - 2.0 * uPad);
-  float occ = texture(uShape, uv).b;
+  vec4 shape = texture(uShape, uv);
+  float occ = mix(shape.r,shape.b,smoothstep(.0,.42,t));
   // A contact pool right at the feet, which the projection alone never darkens.
-  float pool = exp(-pow(vQ.x / 0.55, 2.0) - pow(max(vQ.y + 0.02, 0.0) / 0.08, 2.0));
-  float a = (occ * (1.0 - t * 0.85) * 0.75 + pool * 0.6) * uShadow * uAlpha;
+  vec2 offset = vec2(vQ.x/.52,(vQ.y-.083)/.068);
+  float pool = exp(-dot(offset,offset));
+  float a = min(.94,(occ * (1.-smoothstep(.0,.98,t))*.83 + pool*.95) * uShadow) * uAlpha;
   outColor = vec4(uShadowColor * a, a);
 }`;
 
@@ -424,6 +446,7 @@ uniform vec4 uBgMap;        // screen uv → picture uv: scale.xy, offset.xy (co
 uniform vec4 uPicGrade;     // the picture's own grade on the SHARP level: gain, saturation, tint amount, -
 uniform vec3 uPicTint;      // tint / luma(tint); the other levels arrive graded (assets.mjs)
 uniform float uAmount;      // presence (premultiplied alpha)
+uniform float uMovie;
 uniform float uBlur;        // 0 sharp .. 1 the deepest
 uniform float uBloom;
 uniform float uLevel;
@@ -434,13 +457,19 @@ void main() {
   vec2 uv = vUV * uBgMap.xy + uBgMap.zw;
   // Theatre's treatment, in its order and on encoded values (light/picture.mjs).
   vec3 e = texture(uSharp, uv).rgb;
+  // Sample the moving mip chain, including at full defocus. Static probe
+  // levels would otherwise replace the movie as the camera moved closer.
+  if (uMovie > .5) {
+    float lod = log2(max(1.,float(textureSize(uSharp,0).x)*uBlur*.019));
+    e = mix(e,textureLod(uSharp,uv,lod).rgb,smoothstep(.0,.26,uBlur));
+  }
   if (uPicGrade.x != 1.0) e *= uPicGrade.x;
   if (uPicGrade.y != 1.0) { float l = luma(e); e = max(vec3(l) + (e - vec3(l)) * uPicGrade.y, 0.0); }
   if (uPicGrade.z > 0.0) e = mix(e, uPicTint * luma(e), uPicGrade.z);
   vec3 s = toLinear(clamp(e, 0.0, 1.0));
   vec3 m = toLinear(texture(uMid, uv).rgb);
   vec3 f = toLinear(texture(uSoft, uv).rgb);
-  vec3 c = uBlur < 0.35 ? mix(s, m, uBlur / 0.35) : mix(m, f, (uBlur - 0.35) / 0.65);
+  vec3 c = uMovie > .5 ? s : uBlur < 0.35 ? mix(s, m, uBlur / 0.35) : mix(m, f, (uBlur - 0.35) / 0.65);
   vec3 g = toLinear(texture(uGlow, uv).rgb);
   c *= uTint * uLevel;
   c = mix(c, uHazeColor, uHaze);
@@ -513,6 +542,9 @@ void main() {
  * renderer.
  */
 export const UNIFORMS = Object.freeze({
+  extract: ["uScene", "uStep"],
+  scatter: ["uScene", "uStep"],
+  finish: ["uScene", "uScatter", "uLamp", "uShade", "uFinish", "uSubject", "uClock", "uAir"],
   figure: [
     "uView", "uCamera", "uRect", "uMotion", "uFlipX",
     "uArt", "uShape", "uEnv", "uGlow", "uEnvB", "uGlowB", "uPad", "uShapeTexel", "uEnvMap", "uEnvMapB", "uEnvMix",
@@ -525,13 +557,16 @@ export const UNIFORMS = Object.freeze({
     "uAO", "uHaze", "uFlicker", "uMask", "uSilhouette", "uDebug",
   ],
   shadow: ["uView", "uCamera", "uFoot", "uThrow", "uShape", "uPad", "uFlipX", "uFootUV", "uShadowColor", "uShadow", "uAlpha"],
-  backdrop: ["uSharp", "uMid", "uSoft", "uGlow", "uBgMap", "uPicGrade", "uPicTint", "uAmount", "uBlur", "uBloom", "uLevel", "uTint", "uHaze", "uHazeColor"],
+  backdrop: ["uSharp", "uMid", "uSoft", "uGlow", "uBgMap", "uPicGrade", "uPicTint", "uAmount", "uMovie", "uBlur", "uBloom", "uLevel", "uTint", "uHaze", "uHazeColor"],
   veil: ["uGlow", "uBgMap", "uGlowAmt"],
   grain: ["uGrain", "uTime", "uGrainPx"],
   screen: ["uView", "uFloor", "uFloorColor", "uFloorTop", "uVignette", "uBars"],
 });
 
 export const PROGRAMS = Object.freeze({
+  extract: { vs: PASS_VS, fs: EXTRACT_FS },
+  scatter: { vs: PASS_VS, fs: SCATTER_FS },
+  finish: { vs: PASS_VS, fs: FINISH_FS },
   backdrop: { vs: QUAD_VS, fs: BACKDROP_FS },
   screen: { vs: QUAD_VS, fs: SCREEN_FS },
   shadow: { vs: SHADOW_VS, fs: SHADOW_FS },

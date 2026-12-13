@@ -21,6 +21,7 @@ import { motionScale } from "../../core/theme.mjs";
 import { faceLocator, frameImage } from "../../core/face-frame.mjs";
 import { Director, SHED_ORDER } from "./director.mjs";
 import { StageGL } from "./render/gl.mjs";
+import { StageMovie } from "./render/movie.mjs";
 import { DomStage } from "./render/dom-fallback.mjs";
 import { faceFromBox, prepareArt, prepareBackdrop } from "./render/assets.mjs";
 import { roomOf } from "./light/backdrop.mjs";
@@ -47,9 +48,9 @@ function loadVideoFrame(src) {
     v.preload = "auto";
     const done = () => { cleanup(); resolve(v); };
     const fail = () => { cleanup(); reject(new Error("video did not load")); };
-    const cleanup = () => { v.removeEventListener("seeked", done); v.removeEventListener("error", fail); };
+    const cleanup = () => { v.removeEventListener("loadeddata", done); v.removeEventListener("error", fail); };
     v.addEventListener("error", fail);
-    v.addEventListener("loadeddata", () => { v.addEventListener("seeked", done, { once: true }); v.currentTime = Math.min(0.1, v.duration || 0); }, { once: true });
+    v.addEventListener("loadeddata", done, { once: true });
     v.src = url;
   });
   const anon = !isSameOrigin(src);
@@ -108,7 +109,19 @@ export class StageOverlay {
     this._lastDark = null;
     this._syncRev = 0;
     this._breathe = readBreath();
-    this._draw = Budget.measure(FEATURE_ID, (frame) => this.gl?.draw(frame));
+    this._draw = Budget.measure(FEATURE_ID, (frame) => {
+      // Only keep the visible cast (and people entering or leaving) on the GPU.
+      const keys = new Set(frame.figures.filter(f => f.alpha > .002).map(f => f.key));
+      // An exiting member can be evicted from the CPU cache while the
+      // existing texture completes its fade.
+      this.gl.retainArt(keys);
+      for (const key of keys) {
+        const a = this.arts.get(key);
+        if (a?.image && !this.gl.hasArt(key)) this.gl.setArt(key, a.image, a.shape);
+      }
+      this._movies(frame);
+      this.gl.draw(frame);
+    });
   }
 
   /* ── lifecycle ───────────────────────────────────────────────────── */
@@ -128,7 +141,7 @@ export class StageOverlay {
 
     this.director.setLayout(readLayout());
     this._syncCast();
-    this.director.setState(readState(), now(), { immediate: true });
+    this._syncBlocking(now(), true);
     this._syncScene({ immediate: true });
 
     const on = (hook, fn) => this.hooks.push([hook, Hooks.on(hook, fn)]);
@@ -143,6 +156,11 @@ export class StageOverlay {
     this.offs.push(onStageSetting((kind) => this._onSetting(kind)));
     this.offs.push(onReaction((id, kind) => { if (this.director.react(id, kind, now())) this.wake(); }));
     this.offs.push(faceLocator.subscribe((src, entry) => this._onFace(src, entry)));
+    this._onVisibility = () => {
+      if (document.hidden) { this._movies(null); this.lite?.pause(); }
+      else this.wake();
+    };
+    document.addEventListener("visibilitychange", this._onVisibility);
     this._onResize = () => { this._resize(); this.wake(); };
     window.addEventListener("resize", this._onResize);
     this.wake();
@@ -156,6 +174,13 @@ export class StageOverlay {
     for (const off of this.offs) try { off(); } catch { /* already gone */ }
     this.offs = [];
     window.removeEventListener("resize", this._onResize);
+    document.removeEventListener("visibilitychange", this._onVisibility);
+    ++this._syncRev;
+    this.backdropKey = null;
+    for (const b of this.backdrops.values()) b.movie?.destroy();
+    this.backdrops.clear();
+    this.arts.clear();
+    this.loading.clear();
     Budget.claimMotion(FEATURE_ID, false);
     this.surface?.dispose();
     this.surface = null;
@@ -174,6 +199,7 @@ export class StageOverlay {
   /* ── renderers ───────────────────────────────────────────────────── */
 
   _buildRenderer() {
+    this._movies(null);
     if (this.gl) {
       this.gl.release();
       this._freshCanvas(); // a released context stays lost on its canvas
@@ -195,10 +221,20 @@ export class StageOverlay {
     this.dom.canvas.hidden = false;
     this._resize();
     this._upload();
+    // A plain image admitted by Lite must pass the pixel-reader again.
+    for (const [src, art] of this.arts) if (art.plain) {
+      this.arts.delete(src);
+      this._ensureArt(src);
+    }
+    if (this.backdropKey && !this.backdrops.get(this.backdropKey)?.maps) {
+      this.backdrops.delete(this.backdropKey);
+      this.backdropKey = null;
+      this._syncScene({ immediate: true });
+    }
     this.surface = Surfaces.register({
       id: "stage",
       element: () => this.dom?.canvas ?? null,
-      pause: () => { cancelAnimationFrame(this._raf); this._raf = 0; Budget.claimMotion(FEATURE_ID, false); },
+      pause: () => { this._movies(null); cancelAnimationFrame(this._raf); this._raf = 0; Budget.claimMotion(FEATURE_ID, false); },
       resume: () => this.wake(),
       release: () => { this.gl?.release(); },
       restore: () => this._restoreContext(),
@@ -255,7 +291,7 @@ export class StageOverlay {
   /** Upload everything prepared so far to the current context. */
   _upload() {
     if (!this.gl?.ok) return;
-    for (const [src, a] of this.arts) if (a.image) this.gl.setArt(src, a.image, a.shape);
+    for (const b of this.backdrops.values()) if (b.movie) b.movie.dirty = true;
     for (const [key, b] of this.backdrops) if (b.maps) this.gl.setBackdrop(key, b.maps, b.image, b.look);
   }
 
@@ -274,6 +310,20 @@ export class StageOverlay {
     this._raf = requestAnimationFrame((t) => this._frame(t));
   }
 
+  _movies(frame) {
+    for (const [key, b] of this.backdrops) {
+      if (!b.movie) continue;
+      const active = !!frame && !document.hidden
+        && frame.backdrops.some(layer => layer.key === key && layer.alpha > .001);
+      b.movie.play(active);
+      if (active && b.movie.dirty) {
+        b.movie.dirty = false;
+        try { this.gl.updateMovie(key, b.movie.video); }
+        catch { b.movie.play(false); b.movie.failed = true; }
+      }
+    }
+  }
+
   _frame() {
     this._raf = 0;
     if (!this.dom) return;
@@ -286,10 +336,12 @@ export class StageOverlay {
     if (this.gl) {
       visible = this.surface ? this.surface.use() : true;
       if (visible && this.gl?.lost) this._restoreContext();
-      if (visible) this._draw(frame);
+      if (visible && this.gl?.ok) this._draw(frame);
+      else if (visible) this.lite?.draw(frame);
     } else this.lite?.draw(frame);
     const live = this.director.busy(t) || this.director.ambient();
-    Budget.claimMotion(FEATURE_ID, live && visible && this.director.show.value(t) > 0);
+    const playing = [...this.backdrops.values()].some(b => b.movie?.playing);
+    Budget.claimMotion(FEATURE_ID, (live || playing) && visible && this.director.show.value(t) > 0);
     if (live && visible) this.wake();
   }
 
@@ -300,10 +352,10 @@ export class StageOverlay {
     switch (kind) {
       case "cast":
         this._syncCast();
-        this.director.setState(readState(), t);
+        this._syncBlocking(t);
         break;
       case "state":
-        this.director.setState(readState(), t);
+        this._syncBlocking(t);
         break;
       case "layout":
         this.director.setLayout(readLayout());
@@ -328,8 +380,20 @@ export class StageOverlay {
   _syncCast() {
     const cast = readCast();
     this.director.setCast(cast);
-    for (const m of cast) this._ensureArt(m.image);
     this._updateComms();
+  }
+
+  _syncBlocking(t, immediate = false) {
+    const state = readState();
+    this.director.setState(state, t, { immediate });
+    const needed = new Set(state.on.map(m => this.director.cast.get(m.id)?.image));
+    for (const src of needed) this._ensureArt(src);
+    // Keep a small warm bench. Never load an entire campaign's roster here.
+    for (const key of this.arts.keys()) {
+      if (this.arts.size <= 12) break;
+      if (needed.has(key)) continue;
+      this.arts.delete(key);
+    }
   }
 
   _ensureArt(src) {
@@ -337,18 +401,19 @@ export class StageOverlay {
     const job = (async () => {
       try {
         const img = await loadPixelImage(src);
+        if (!this.dom) return;
         let prepared;
         try { prepared = prepareArt(img); } catch (e) { markTainted(src); throw e; }
         const face = faceLocator.peek(src);
         if (face && face.k === "s") prepared.info.face = faceFromBox(face.b);
         else if (face === undefined) faceLocator.request(src).catch(() => {});
         this.arts.set(src, prepared);
-        this.gl?.setArt(src, prepared.image, prepared.shape);
         this.director.setArt(src, prepared.info);
         // A newcomer whose art arrived after their entrance started still enters.
         this.director.setState(readState(), now());
         this.wake();
       } catch (e) {
+        if (!this.dom) return;
         if (!this.gl && await this._plainArt(src)) return;
         this.arts.set(src, { failed: assetReason(src) ?? "error" });
         this._warnArt(src, e);
@@ -427,7 +492,7 @@ export class StageOverlay {
     } else if (key && key !== this.backdropKey) {
       this.backdropKey = key;
       const b = await this._ensureBackdrop(key, src, light.picture);
-      if (this.backdropKey !== key) return; // a later change won
+      if (!this.dom || this.backdropKey !== key) return; // a later change won
       // A later sync of the same picture already applied its own light and
       // timing; this one only brings the picture (and its probe) in.
       const stale = rev !== this._syncRev;
@@ -483,7 +548,11 @@ export class StageOverlay {
     try {
       const media = VIDEO_RE.test(src) ? await loadVideoFrame(src) : await loadPixelImage(src);
       const { maps, image } = prepareBackdrop(media, picture);
-      const b = { src, maps, image, look, filter };
+      const movie = VIDEO_RE.test(src) ? new StageMovie(media, () => this.wake()) : null;
+      if (!this.dom || this.backdropKey !== key) { movie?.destroy(); return null; }
+      const previous = this.backdrops.get(key);
+      if (previous) { movie?.destroy(); return previous; }
+      const b = { src, maps, image, look, filter, movie };
       this.backdrops.set(key, b);
       this.gl?.setBackdrop(key, maps, image, look);
       this.lite?.setBackdrop(key, src, filter);
@@ -493,7 +562,7 @@ export class StageOverlay {
       if (!this.gl) {
         try {
           const { w, h } = await loadPlainSize(src);
-          if (w > 0 && h > 0) {
+          if (this.dom && this.backdropKey === key && w > 0 && h > 0) {
             const b = { src, maps: null, image: null, look, filter, room: { ...roomOf(null), aspect: w / h } };
             this.backdrops.set(key, b);
             this.lite?.setBackdrop(key, src, filter);
@@ -512,6 +581,7 @@ export class StageOverlay {
       const keep = new Set(this.director?.backdropsInUse() ?? []);
       for (const key of [...this.backdrops.keys()]) {
         if (keep.has(key)) continue;
+        this.backdrops.get(key)?.movie?.destroy();
         this.backdrops.delete(key);
         this.gl?.dropBackdrop(key);
         this.lite?.dropBackdrop(key);

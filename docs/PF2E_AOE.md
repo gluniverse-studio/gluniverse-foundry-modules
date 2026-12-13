@@ -7,108 +7,30 @@ and aura membership.
 
 ## Visual contract
 
-Every effect is resolved along independent axes, and each axis owns a
-different part of the picture so two effects that mean different things never
-draw the same thing:
+PF2e supplies the coverage. The same tactical view stays visible during
+placement, casting, inspection and play.
 
-- **Function** owns the **pattern, rim, alert and accent**: harm, restore,
-  support, protect, hinder, control, conceal, terrain, detect, summon, hazard,
-  or neutral (`FUNCTION_LOOK` in `render/look.mjs`).
-- **Material** owns the **colour pair** — a body and a hot colour for each of
-  the 26 canonical materials (`MATERIAL_COLORS`). A GM body-palette override
-  replaces the body and derives the hot colour from it.
-- **Behavior** owns the **motion**: drift, spin, pace and entrance for impact,
-  pulse, flow, grow, contain, sweep, linger, sustain, trigger, or static
-  (`BEHAVIOR_MOTION`). Static never moves and never alerts.
-- **Treatment** (grounded / volumetric / airborne) and **intensity** (subtle /
-  balanced / cinematic) scale fill, glow and pattern strength.
+### Compositing
 
-`composeLook()` folds those into one frozen look per area; the renderer reads
-nothing else. There are no shaders, filters, atlases or warm-up: an area is
-`PIXI.Graphics` plus `PIXI.TilingSprite`, which every client can draw.
+1. `render/outline.mjs` traces covered cells including holes, or follows the
+   analytic shape on a gridless map. Blocked cells receive a dark hatch.
+2. `render/area.mjs` uses PIXI Graphics to draw a light tint, grid seams and
+   a fine boundary. The material selects the colour. The centred source mark
+   uses a different set of arcs for each function.
+3. Inspection raises the token marks and measurements. GM profile swatches
+   show the function motif, colour pair and rim.
+4. A slim ink keyline keeps the edge legible on bright and dark maps.
+   It follows the grid staircase exactly. Stroke geometry rebuilds past a
+   six percent zoom change. Small arcs mark affected tokens at their sides
+   and leave HP and portrait space free. The overlay carries no opaque fill.
 
-| Function | Pattern | Rim | Alert |
-| --- | --- | --- | --- |
-| harm | shards | solid, heavy | heartbeat, echo ring |
-| restore | cross | double | slow breathe |
-| support | chevrons | solid | breathe |
-| protect | scales | double, heavy | none |
-| hinder | zigzag | dashed | throb |
-| control | net | chain | breathe |
-| conceal | fog | dotted | none |
-| terrain | cobble | solid | none |
-| detect | scan lines | dashed | sweeping wedge |
-| summon | sigil | double | breathe, echo ring |
-| hazard | caution tape | tape | strobe, echo ring |
-| neutral | dots | solid | none |
+### Motion and quality
 
-The check tool holds the vocabulary apart: every function draws its own
-pattern, function accents and material colour pairs stay at least 0.09 apart
-in OKLab, and no two built-in profiles draw the same pattern in the same
-colour.
-
-### Layers
-
-An area is two containers, so nothing that sits over a token can veil it:
-
-- **Ground**, under tokens (`canvas.regions` highlights): an ink halo just
-  outside the edge, an ink veil and the body tint, the pattern tiles masked to
-  the coverage, a soft edge light inside the rim, blocked squares, the seams
-  between squares, and direction chevrons on cones and lines.
-- **Overlay**, over tokens (`canvas.interface`): the rim, the entrance pen,
-  the accent cuts on convex corners, the echo ring, the flare, and the marks on
-  affected tokens.
-
-Nothing blends additively. The look is ink under light in normal blending: the
-veil and halo darken whatever map is underneath, so a pale parchment floor and
-a dark dungeon floor both give the colour something to sit on, and the bright
-parts (rim, edge light, flare) never clip to white on a bright map. The edge
-light is masked by the coverage, so it never spills past the rules edge.
-
-Patterns are 256px seamless tiles baked once per id on a Canvas2D in white
-(`render/patterns.mjs`) and tinted per area, repeating in hardware with
-mipmaps on. Each pattern sits on an ink shadow of itself, offset a fraction of
-a square, so it still reads on a bright map. A secondary function, where an
-effect has one, lays its pattern over the primary at lower strength.
-
-### The outline
-
-The rim is drawn on the **rules edge**: on a square grid that is PF2e's
-staircase traced from the covered squares (`render/outline.mjs`, holes
-included); gridless it is the true shape. Blocked squares — inside the area,
-out of line of effect — take a hatch and a darker shade instead of the
-pattern.
-
-Every stroke is sized in **screen pixels** (`SIZES` in `render/look.mjs`)
-divided by the canvas zoom, and strokes are rebuilt when the zoom changes by
-more than 6%, so a rim is the same weight at every zoom and never a slab or a
-hairline that vanishes.
-
-### Motion and alerts
-
-`anim.mjs` holds the clocks: `alertLevel()` (heartbeat, breathe, throb,
-strobe) modulates rim, glow and fill; `echoPhase()` sends a ring off the
-boundary on the beat. The entrance is either a flash or a pen drawing the rim
-on with a bright nib, per behaviour, followed by a short landing (`settle`)
-where the edge light eases down and the corner cuts stamp in. A trigger beat
-(`pulse()` in the API) flares the area and sends an echo.
-
-Deleting a Region dissipates it. Foundry destroys the placeable before
-`deleteRegion` fires, so the release starts at `destroyRegion`; a second release
-does not cut it short, a destroyed Region is never rebuilt, and a redraw of an
-area that is still fading (an undo) revives it. With motion off an area leaves
-at once.
-
-The host ticks only while something needs frames — an entrance, a beat, a
-dissipation, or an area whose look actually moves — and claims motion from the
-shared budget only while it does. A settled static area costs nothing per
-frame.
-
-### Shedding
-
-Under load the budget sheds, in `SHED_ORDER`: token marks, the echo ring,
-drift and chase, the secondary pattern and detect sweep, then glow and flare.
-The fill, pattern, seams and rim are tactical and never shed.
+The cast uses the shared animation clock for an edge highlight. The full
+footprint is visible from frame one. Motion reduction suppresses the moving
+edge and idle alerts. Budget pressure sheds marks, rim animation, idle
+motion, secondary marks and glow. Fill, seams and boundary remain visible
+at every tier. Static effects stop requesting frames once settled.
 
 ## Classification
 
@@ -172,10 +94,9 @@ data. They appear contextually while a Region is inspected, hovered, or edited:
 Unsupported shapes receive identity only; Spellglass never invents dimensions.
 Labels use screen-space scaling and bounded collision avoidance.
 
-The label is a plate (`render/plate.mjs`): an ink slab with one chamfered
-corner and a bar in the area's hot colour, standing on the top edge of the
-outline. The title is always shown; the measurement row appears while the area
-is inspected. Both faces are bundled (`Google Sans Flex`, `JetBrains Mono`), and
+The label (`render/plate.mjs`) pairs the function’s glyph with the name on
+the rules edge. The name holds its baseline while inspection opens a separate
+measurement strip above it when measurements are enabled. Both faces are bundled (`Google Sans Flex`, `JetBrains Mono`), and
 the host rebuilds labels once the fonts load, so the first frame's fallback
 metrics never stick.
 
@@ -191,13 +112,17 @@ GMs can manage reusable world profiles from Module Settings:
 
 The manager edits a draft: Add, Duplicate, Remove and Import change the page,
 and only Save writes the world setting, so nothing typed is lost. Each profile
-card carries a swatch painted with the real look tables and pattern tiles
+card carries a colour swatch with a function sample
 (`render/swatch.mjs`), repainted as its fields change.
 
 The Region configuration sheet is preset-first and includes automatic evidence,
 confidence, advanced semantic axes, optional intensity/treatment/body-palette
 overrides, label mode, and native opt-out, with a live swatch of the result.
-The dedicated creator uses the same built-in profiles and swatch.
+The dedicated creator offers a row of five shapes, with a width field for
+lines and a selection hint for emanations. It uses the same built-in profiles
+and swatch. The profile list exposes the function, material and behaviour on
+a summary line that opens the editing controls. Adding or duplicating a
+profile opens the new entry.
 
 ## Geometry and fallback
 

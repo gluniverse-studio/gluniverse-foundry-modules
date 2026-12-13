@@ -55,6 +55,7 @@ export function createMeasurementPresenter(region, style, geometry, anchor = geo
   const root = buildPlate(PIXI, {
     title: style.label ?? "",
     detail: summary,
+    fn: style.look?.fn,
     tone: style.look?.hot ?? style.color,
     grid: geometry.grid,
     resolution: clamp(Math.ceil((globalThis.devicePixelRatio || 1) * 2), 2, 4),
@@ -64,14 +65,14 @@ export function createMeasurementPresenter(region, style, geometry, anchor = geo
   /* The host keeps a plate across in-place refreshes and re-points this at the
      live Region, so nothing here may pin the one it was built from. */
   root.glAoeRegion = region;
-  root.setInspected(Boolean(region?.hover || region?.controlled));
+  root.setInspected(Boolean(region?.hover || region?.controlled || region?.isPreview));
   return root;
 }
 
 /** Event-driven, bounded collision layout for screen-space identity labels. */
 export function layoutPresenters(entries) {
-  const labels = [...entries].map((entry) => entry.label).filter(Boolean)
-    .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x);
+  const labels = [...entries].map((entry) => entry.label).filter((label) => label && label.visible !== false)
+    .sort((a, b) => a.glAoeBaseY - b.glAoeBaseY || a.position.x - b.position.x);
   const occupied = [];
   for (const label of labels) {
     label.position.y = label.glAoeBaseY;
@@ -80,7 +81,7 @@ export function layoutPresenters(entries) {
     let attempts = 0;
     while (attempts < 4 && occupied.some((other) => bounds.x < other.x + other.width && bounds.x + bounds.width > other.x
       && bounds.y < other.y + other.height && bounds.y + bounds.height > other.y)) {
-      label.position.y += (attempts % 2 ? -1 : 1) * (bounds.height + 5) * (Math.floor(attempts / 2) + 1);
+      label.position.y -= (bounds.height + 4) * (label.scale?.y || 1);
       bounds = label.getBounds(); attempts++;
     }
     occupied.push(bounds);

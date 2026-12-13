@@ -55,6 +55,8 @@ export class AoeProfilesApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /** The profiles on screen; null until the first render reads the setting. */
   #draft = null;
   #dirty = false;
+  #open = null;
+  #reveal = null;
 
   get draft() {
     this.#draft ??= saved().profiles.map((entry) => foundry.utils.deepClone(entry));
@@ -65,6 +67,7 @@ export class AoeProfilesApp extends HandlebarsApplicationMixin(ApplicationV2) {
   #capture() {
     const form = this.element?.matches?.("form") ? this.element : this.element?.querySelector?.("form");
     if (!form || !this.#draft) return;
+    this.#open = new Set([...form.querySelectorAll("[data-profile-id]:has(details[open])")].map((card) => card.dataset.profileId));
     const FDE = foundry.applications?.ux?.FormDataExtended ?? globalThis.FormDataExtended;
     const expanded = foundry.utils.expandObject(new FDE(form).object);
     const fields = Object.values(expanded.profiles ?? {});
@@ -81,7 +84,16 @@ export class AoeProfilesApp extends HandlebarsApplicationMixin(ApplicationV2) {
     super._onRender?.(context, options);
     const root = this.element;
     if (!root) return;
-    for (const card of root.querySelectorAll("[data-profile-id]")) paintProfileCard(card);
+    for (const card of root.querySelectorAll("[data-profile-id]")) {
+      paintProfileCard(card);
+      const id = card.dataset.profileId;
+      if (this.#open) card.querySelector("details").open = this.#open.has(id) || this.#reveal === id;
+      if (this.#reveal === id) {
+        card.scrollIntoView({ block: "nearest" });
+        card.querySelector(".gl-aoe-profile-name")?.select();
+      }
+    }
+    this.#reveal = null;
     this.#showDirty();
     if (root.dataset.glAoeBound) return;
     root.dataset.glAoeBound = "1";
@@ -113,8 +125,9 @@ export class AoeProfilesApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static #add() {
     this.#capture();
     const ids = new Set(this.draft.map((entry) => entry.id));
+    this.#reveal = newId(ids);
     this.draft.push({
-      id: newId(ids), name: t("GLAOE.Profiles.NewName"),
+      id: this.#reveal, name: t("GLAOE.Profiles.NewName"),
       semantics: { function: "neutral", material: "neutral", behavior: "static" },
       appearance: { palette: null, intensity: null, treatment: null },
     });
@@ -130,6 +143,7 @@ export class AoeProfilesApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const ids = new Set(this.draft.map((entry) => entry.id));
     const source = this.draft[index];
     const copy = { ...foundry.utils.deepClone(source), id: newId(ids), name: `${source.name} ${t("GLAOE.Profiles.CopySuffix")}`.slice(0, 80) };
+    this.#reveal = copy.id;
     this.draft.splice(index + 1, 0, copy);
     this.#dirty = true;
     this.render();

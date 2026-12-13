@@ -119,6 +119,22 @@ function DirectorApp() {
       actions: {
         stageTab: function (_e, t) { this._setTab(t.dataset.tab); },
         // stage
+        compact: function () {
+          this._compact = !this._compact;
+          if (this._compact) {
+            this._large = { width: this.position.width, height: this.position.height };
+            this._setTab("stage");
+          }
+          this.element.querySelector(".glstage-dir")?.classList.toggle("is-compact", this._compact);
+          this.setPosition(this._compact ? { width: 466, height: 375 } : this._large);
+        },
+        pair: function (_e, t) {
+          const { id, anchor } = t.dataset;
+          return this._write(() => store.twoShot(id, anchor));
+        },
+        saveShot: function (_e, t) { return this._write(() => store.saveShot(Number(t.dataset.slot))); },
+        clearShot: function (_e, t) { return this._write(() => store.saveShot(Number(t.dataset.slot), true)); },
+        recallShot: function (_e, t) { return this._write(() => store.recallShot(Number(t.dataset.slot))); },
         toggleStage: function () { return this._write(() => store.showStage(!store.readState().visible)); },
         spread: function () { return this._write(() => store.spread()); },
         clearStage: function () { return this._write(() => store.clearStage()); },
@@ -161,6 +177,7 @@ function DirectorApp() {
         browseImage: function (_e, t) { return this._browseImage(t.dataset.id); },
         faceAuto: function (_e, t) { return this._write(() => store.upsertMember({ id: t.dataset.id, face: null })); },
         // light
+        atmosphere: function (_e, t) { return this._lightPatch({ air: t.dataset.value }, true); },
         mood: function (_e, t) { return this._lightPatch({ mood: t.dataset.mood }, true); },
         lightReset: function () { return this._lightReset(); },
         browseSrc: function () { return this._browseSrc(); },
@@ -203,6 +220,8 @@ function DirectorApp() {
       const model = directorModel({
         cast: store.readCast(),
         state: store.readState(),
+        shots: store.readShots(),
+        compact: this._compact,
         layout: store.readLayout(),
         comms: store.readComms(),
         commsLayout: store.readCommsLayout(),
@@ -339,6 +358,11 @@ function DirectorApp() {
 
     _setTab(tab) {
       if (!TABS.includes(tab)) return;
+      if (tab !== "stage" && this._compact) {
+        this._compact = false;
+        this.element.querySelector(".glstage-dir")?.classList.remove("is-compact");
+        this.setPosition(this._large);
+      }
       view.tab = tab;
       const root = this.element;
       root.querySelector(".glstage-dir")?.setAttribute("data-tab", tab);

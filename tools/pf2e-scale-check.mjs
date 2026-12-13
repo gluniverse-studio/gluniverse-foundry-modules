@@ -432,6 +432,17 @@ await section("every key resolves, the runtime-built families included", () => {
 });
 
 /* ── 17. markup ────────────────────────────────────────────────────────── */
+await section("tactical tells and continuous benchmark ruler", () => {
+  const m = J.judge(FX.ASHFEN);
+  for (const html of [V.READ(m,t), V.DEX(m,t)]) {
+    const order = [...html.matchAll(/data-tell="([^"]+)"/g)].map((m) => m[1]);
+    ok(order.join() === "aimAt,opening,wall,leadsWith", "the tactical reading order matches on sheet and dex");
+  }
+  for (const [p, expected] of [[-2,0], [0,10], [1.5,40], [2,50], [4,90], [7,100]]) {
+    ok(V.benchmarkTrack({ ...m.ac, p }, t).includes(`--glsc-x:${expected}%`), `the marker lands at ${expected}% for ${p}`);
+  }
+});
+
 await section("a creature's strings come out inert", () => {
   const evil = '<img src=x onerror="alert(1)">';
   const snap = { ...FX.ASHFEN, name: evil, strikes: [{ ...FX.ASHFEN.strikes[0], name: evil, formula: evil }], skills: [{ slug: "lore", label: evil, value: 18 }], weaknesses: [{ type: "fire", label: evil, value: 10 }] };
@@ -450,6 +461,7 @@ await section("the skin is scoped and token-timed", () => {
   ok(!/#[0-9a-f]{3,8}\b/i.test(body.replace(/#tooltip/g, "")), "no raw hex");
   for (const [, px] of body.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)) ok(Number(px) >= 11, `text at ${px}px is under 11px`);
   for (const [, px] of body.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)) ok([11, 12, 13, 15, 22].includes(Number(px)), `type at ${px}px is off the 11/12/13/15/22 scale`);
+  ok(!/font(-style)?:[^;]*italic|skewX\(/i.test(body), "the scale keeps type and markers level");
   const declared = new Set([...body.matchAll(/(--glsc-[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
   for (const [, v] of body.matchAll(/var\((--glsc-[a-z0-9-]+)/g)) ok(declared.has(v), `${v} is read and never declared`);
   for (const [, k] of body.matchAll(/@keyframes\s+([A-Za-z0-9_-]+)/g)) ok(k.startsWith("glsc-"), `keyframe ${k} is not glsc-`);

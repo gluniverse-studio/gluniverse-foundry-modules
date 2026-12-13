@@ -35,7 +35,7 @@ export const TIMING = Object.freeze({
 });
 
 /** Ambient behaviours, cheapest to lose first (bound to Budget.ladder by the host). */
-export const SHED_ORDER = Object.freeze(["grain", "flicker", "breath", "halo", "focusBlur", "shadows"]);
+export const SHED_ORDER = Object.freeze(["grain", "flicker", "breath", "finish", "halo", "focusBlur", "shadows"]);
 
 /** Breath: a whole number of breaths per minute so the loop never steps. */
 const BREATH_PERIOD = 4000;
@@ -62,7 +62,7 @@ export class Tween {
   }
   busy(now) { return this.dur > 0 && now < this.t0 + this.dur; }
   set(to, now, dur, fn = ease.inOut, delay = 0) {
-    if (to === this.to && !this.busy(now)) { this.from = to; return; }
+    if (to === this.to && dur > 0) return;
     this.from = this.value(now);
     this.to = to;
     this.t0 = now + Math.max(0, delay);
@@ -131,6 +131,10 @@ export class Director {
     this.state = { visible: false, shot: "wide", cut: "push", focus: null, close: null, on: [] };
     this.show = new Tween(0);
     this.close = new Tween(0);
+    this.duet = new Tween(0);
+    this.cue = new Tween(1);
+    this.fadeIn = false;
+    this.motion = true;
     this.cam = { x: new Tween(960), y: new Tween(540), zoom: new Tween(1) };
     this.rooms = new Map();
     this.bg = { from: null, to: null, fade: new Tween(1) };
@@ -226,6 +230,17 @@ export class Director {
     this.state = state;
     const D = (ms) => (immediate ? 0 : this.d(ms));
 
+    this.motion = this.d(1) >= .9;
+    const cue = state.visible && (!prev.visible || prev.shot !== state.shot || prev.close !== state.close || prev.partner !== state.partner);
+    if (cue && this.motion && !immediate) {
+      this.fadeIn = !prev.visible || state.cut === "cut";
+      this.cue.snap(0);
+      this.cue.set(1, now, D(!prev.visible ? 620 : state.cut === "cut" ? 255 : 620), ease.linear);
+    } else if (immediate || !state.visible || !this.motion) this.cue.snap(1);
+    const pair = state.shot === "pair";
+    const pairIds = pair ? state.on.filter(m => m.id === state.close || m.id === state.partner).sort((a,b) => a.x-b.x).map(m => m.id) : [];
+    const travel = state.cut === "cut" || !this.motion ? 0 : D(TIMING.push);
+    this.duet.set(pair ? 1 : 0, now, travel);
     this.show.set(state.visible ? 1 : 0, now, D(state.visible ? TIMING.show : TIMING.hide), state.visible ? ease.out : ease.inOut);
 
     const on = new Map(state.on.map((m) => [m.id, m]));
@@ -238,6 +253,8 @@ export class Director {
     }
     for (const mark of state.on) {
       const member = this.cast.get(mark.id);
+      const seat = pairIds.indexOf(mark.id);
+      const included = pair ? seat >= 0 : state.shot !== "close" || state.close === mark.id;
       let f = this.figs.get(mark.id);
       if (!f) {
         // Enter from the nearer wing.
@@ -247,6 +264,7 @@ export class Director {
           alpha: new Tween(0), slide: new Tween(side * 0.05), x: new Tween(mark.x), depth: new Tween(mark.depth),
           turn: new Tween(member ? this.facing(member, mark) : 1), lit: new Tween(0), dim: new Tween(0),
           mask: new Tween(mark.masked ? 1 : 0),
+          framed: new Tween(included ? 1 : 0), pair: new Tween(0), seat: new Tween(.5),
           reacts: [], phase: hash01(mark.id),
         };
         this.figs.set(mark.id, f);
@@ -261,8 +279,14 @@ export class Director {
       f.x.set(mark.x, now, D(TIMING.move));
       f.depth.set(mark.depth, now, D(TIMING.depth));
       if (member) f.turn.set(this.facing(member, mark), now, D(TIMING.turn));
+      // Give each subject its own dissolve. When leaving a close-up, keep
+      // the outgoing speaker visible until the camera reaches the wide.
+      const reveal = included && prev.shot === "close" && state.shot === "wide";
+      f.framed.set(included ? 1 : 0, now, travel * (reveal ? .47 : .61), ease.sine, reveal ? travel*.49 : 0);
+      if (seat >= 0) f.seat.set(seat ? .704 : .296, now, f.pair.value(now) ? travel : 0);
+      f.pair.set(seat >= 0 ? 1 : 0, now, travel);
       const lit = state.focus === mark.id ? 1 : 0;
-      const dim = state.focus && state.focus !== mark.id ? 1 : 0;
+      const dim = state.focus && state.focus !== mark.id ? (pair && seat >= 0 ? .69 : 1) : 0;
       f.mask.set(mark.masked ? 1 : 0, now, D(mark.masked ? TIMING.mask : TIMING.reveal), mark.masked ? ease.inOut : ease.sine);
       f.lit.set(lit, now, D(TIMING.focus));
       f.dim.set(dim, now, D(TIMING.focus));
@@ -270,7 +294,7 @@ export class Director {
 
     // The camera.
     const closeOn = state.shot === "close" ? state.close : null;
-    const push = state.cut === "cut" || immediate ? 0 : this.d(TIMING.push);
+    const push = travel;
     const target = closeOn ? this.closeCamera(closeOn, state) : { x: this.view.w / 2, y: this.view.h / 2, zoom: 1 };
     const changed = (prev.shot === "close" ? prev.close : null) !== closeOn;
     const dur = changed ? push : D(TIMING.move);
@@ -335,20 +359,21 @@ export class Director {
     const zoom = Math.max(1.15, Math.min(4.5, (H * 0.3) / Math.max(1, head.h)));
     // Leave looking room: the face sits off-centre, away from where it looks.
     const sx = W * (0.5 - 0.1 * (head.facing || 0) * (this.cast.get(id)?.faces === "front" ? 0 : 1));
-    const sy = H * 0.4;
+    const precise = this.cast.get(id)?.face || this.arts.get(this.cast.get(id)?.image)?.face;
+    const sy = H * (precise ? .405 : .295);
     return { x: head.x - (sx - W / 2) / zoom, y: head.y - (sy - H / 2) / zoom, zoom };
   }
 
   /* ── the frame ─────────────────────────────────────────────────────── */
 
   busy(now) {
-    if (this.show.busy(now) || this.close.busy(now)) return true;
+    if (this.show.busy(now) || this.close.busy(now) || this.duet.busy(now) || this.cue.busy(now)) return true;
     if (this.cam.x.busy(now) || this.cam.y.busy(now) || this.cam.zoom.busy(now)) return true;
     if (this._rigDur > 0 && now < this._rigT0 + this._rigDur) return true;
     if (this.bg.from && this.bg.fade.busy(now)) return true;
     for (const f of this.figs.values()) {
       if (f.alpha.busy(now) || f.slide.busy(now) || f.x.busy(now) || f.depth.busy(now)) return true;
-      if (f.turn.busy(now) || f.lit.busy(now) || f.dim.busy(now) || f.mask.busy(now)) return true;
+      if (f.framed.busy(now) || f.pair.busy(now) || f.seat.busy(now) || f.turn.busy(now) || f.lit.busy(now) || f.dim.busy(now) || f.mask.busy(now)) return true;
       if (f.reacts.some((r) => now < r.t0 + r.dur)) return true;
     }
     return false;
@@ -359,8 +384,9 @@ export class Director {
 
   /** Whether anything would move with nothing changing (breath, flicker). */
   ambient() {
-    if (this.show.to <= 0) return false;
+    if (!this.motion || this.show.to <= 0) return false;
     if (this.allows("grain") && this._rigTo.grain > 0) return true;
+    if (this.bg.to && this.allows("finish") && this._rigTo.air.some(v => v > 0)) return true;
     if (!this.figs.size) return false;
     return this._breathing() || (this.allows("flicker") && this._rigTo.flicker > 0);
   }
@@ -370,6 +396,11 @@ export class Director {
     const { w: W, h: H } = this.view;
     const show = this.show.value(now);
     const close = this.close.value(now);
+    const duet = this.duet.value(now);
+    const cue = this.cue.value(now);
+    // Cover an immediate reframe on its first frame. A camera move dips
+    // smoothly through black halfway along its path.
+    const black = cue >= 1 ? 0 : this.fadeIn ? 1 - ease.inOut(cue) : Math.sin(cue * Math.PI) ** 2;
     const rig = this.rigAt(now);
     const camera = { x: this.cam.x.value(now), y: this.cam.y.value(now), zoom: this.cam.zoom.value(now) };
     const closeId = this.state.shot === "close" ? this.state.close : null;
@@ -396,7 +427,24 @@ export class Director {
         const o = gesture(g.kind, (now - g.t0) / g.dur, toward);
         dx += o[0] * r.figH; dy += o[1] * r.figH; rot += o[2]; breath += o[3];
       }
-      if (this._breathing()) breath += 0.0045 * Math.sin((now / BREATH_PERIOD + f.phase) * Math.PI * 2);
+      if (this.motion && this._breathing()) breath += 0.0045 * Math.sin((now / BREATH_PERIOD + f.phase) * Math.PI * 2);
+
+      // In a conversation, reframe two planes around their own face. The
+      // stored marks never move. Leaving the two-shot restores the blocking.
+      const pair = f.pair.value(now);
+      if (pair > 0) {
+        const face = member.face ?? art.face ?? art.head ?? { x:.5, y:.15, h:.18 };
+        const size = Math.min(H*.23 / Math.max(.055,face.h), W*.69 / art.aspect, H*2.65);
+        const placed = size / camera.zoom;
+        const worldX = camera.x + W * (f.seat.value(now)-.5) / camera.zoom;
+        const worldY = camera.y - H*(member.face || art.face ? .135 : .225) / camera.zoom;
+        const faceX = sign < 0 ? 2*r.opaqueMid - face.x : face.x;
+        r.left += (worldX - placed*art.aspect*faceX - r.left)*pair;
+        // Never let the cut edge of a bust appear above the lower matte.
+        r.top += (Math.max(worldY - placed*face.y, camera.y + H*.46/camera.zoom - placed) - r.top)*pair;
+        r.h += (placed-r.h)*pair;
+        r.w = r.h*art.aspect;
+      }
 
       const padU = art.padU ?? 0.1;
       const padV = art.padV ?? 0.1;
@@ -410,8 +458,7 @@ export class Director {
       const lit = f.lit.value(now);
       const dim = f.dim.value(now);
       // In a close-up, everyone but its subject leaves the frame.
-      const inClose = closeId === id ? 1 : 1 - close;
-      const alpha = a * show * inClose;
+      const alpha = a * show * f.framed.value(now);
       const blurOK = this.allows("focusBlur");
       const b = art.bounds ?? { x0: 0, x1: 1, y1: 1 };
       const footX = sign < 0 ? 1 - (b.x0 + b.x1) / 2 : (b.x0 + b.x1) / 2;
@@ -428,12 +475,12 @@ export class Director {
         lit,
         mask: f.mask.value(now),
         depth,
-        lod: blurOK ? dim * 1.1 * (1 - close) + depth * 0.5 : 0,
+        lod: blurOK ? dim * .83 * (1 - close) * (1 - .68 * pair) + depth * .65 * (1-pair) : 0,
         pad: [padU, padV],
         shapeTexel: art.shapeTexel ?? [1 / 64, 1 / 64],
         foot: [r.left + ((b.x0 + b.x1) / 2) * r.w + dx, r.floorY + dy, (b.x1 - b.x0) * r.w * width, r.figH],
         footUV: [footX, b.y1],
-        throw: [0.16, -0.25 * (x - 0.5)],
+        throw: [.18 + .04*depth, -.88*rig.keyDir[0] - .25*(x-.5)],
         sort: depth * 10 - lit,
         artPx: [r.w * width * camera.zoom, r.h * camera.zoom],
         screen: this.toScreen([cx + dx, r.top + dy], camera),
@@ -442,7 +489,7 @@ export class Director {
     }
     figures.sort((p, q) => q.sort - p.sort);
 
-    const flicker = this.allows("flicker") && rig.flicker > 0
+    const flicker = this.motion && this.allows("flicker") && rig.flicker > 0
       ? 1 + rig.flicker * 0.08 * (Math.sin(now * 0.0113) * 0.5 + Math.sin(now * 0.0271 + 1.3) * 0.3 + Math.sin(now * 0.0537 + 2.1) * 0.2)
       : 1;
 
@@ -452,7 +499,7 @@ export class Director {
     // behind them.
     const head = closeId ? this.headOf(closeId) : null;
     const focus = head ? [Math.min(0.9, Math.max(0.1, head.x / W)), Math.min(0.9, Math.max(0.1, head.y / H))] : [0.5, 0.5];
-    const bgZoom = 1.02 + (camera.zoom - 1) * 0.25 + 0.06 * close;
+    const bgZoom = 1.0 + (camera.zoom - 1) * .22 + .06 * close + .15 * duet;
     const mapOf = (key) => {
       const r = this.rooms.get(key);
       return coverMap(this.view, r?.aspect ?? 16 / 9, { zoom: bgZoom, focus, crop: r?.focus ?? null, unit: true });
@@ -487,7 +534,27 @@ export class Director {
       ? room.floorColor.map((c, i) => c + ((leaving.floorColor?.[i] ?? c) - c) * envMix)
       : room.floorColor;
 
+    // The finish follows the actual face, including a turn, a push or a
+    // seat change. Blend between subjects instead of snapping the pool of light.
+    let weight = 0, centerX = 0, centerY = 0;
+    for (const f of figures) {
+      const k = f.alpha * (f.id === closeId ? Math.max(f.lit,close) : f.lit);
+      if (k <= 0) continue;
+      const art = this.arts.get(f.key);
+      const face = this.cast.get(f.id)?.face ?? art.face ?? art.head;
+      centerX += k*(f.screen[0]+((face?.x ?? .5)-.5)*f.artPx[0]*f.flip)/W;
+      centerY += k*(f.screen[1]+(face?.y ?? .15)*f.artPx[1])/H;
+      weight += k;
+    }
+    const finish = this.allows("finish") && rig.strength > 0 && show > .001 && backdrops.length ? {
+      amounts: [Math.min(rig.strength,1)*show,rig.bloom,Math.min(1,weight)],
+      air: this.motion ? rig.air : [0,0,0,0],
+      subject: [weight ? centerX/weight : .5,weight ? centerY/weight : .4,W/H],
+    } : null;
     return {
+      finish,
+      cue,
+      black,
       time: now,
       view: { w: W, h: H },
       camera,
@@ -497,10 +564,10 @@ export class Director {
       envMap,
       envFrom,
       flicker,
-      shadowAmount: this.allows("shadows") ? 1 - close : 0,
+      shadowAmount: this.allows("shadows") ? (1 - close)*(1 - duet) : 0,
       backdrops,
       bg: {
-        blur: rig.blur + (Math.max(rig.blur, 0.85) - rig.blur) * close,
+        blur: Math.min(1,rig.blur + (1-rig.blur)*rig.strength*(.71*close + .32*duet)),
         bloom: rig.bloom,
         level: rig.bgLevel,
         tint: rig.bgTint,
@@ -508,12 +575,12 @@ export class Director {
         hazeColor: rig.haze,
       },
       veils,
-      grain: this.allows("grain") ? rig.grain * show : 0,
-      strokePx: Math.max(1.25, (2 * H) / 1080) * (1 + 0.4 * close),
+      grain: this.motion && this.allows("grain") ? rig.grain * show : 0,
+      strokePx: Math.max(.84, (1.45 * H) / 1080) * (1 + 0.4 * close),
       close: { amount: close * show },
-      floor: { amount: 0.28 * show * (1 - close) * Math.min(1, figures.length), color: floorColor, top: 0.6 },
-      vignette: (0.14 + 0.28 * close) * show,
-      bars: 0.085 * close * show,
+      floor: { amount: 0.32 * rig.strength * show * (1 - close) * Math.min(1, figures.length), color: floorColor, top: 0.6 },
+      vignette: (.26 + .21*close + .1*duet) * show * rig.strength,
+      bars: (.085 * close + .052 * duet) * show,
       figures,
       focus: this.state.focus,
       closeId,
@@ -530,12 +597,12 @@ export class Director {
     const mode = this.layout.nameplates;
     if (mode === "off" || show <= 0) return null;
     const closeId = this.state.shot === "close" ? this.state.close : null;
-    const id = closeId ?? (mode === "focus" ? this.state.focus : null);
+    const id = closeId ?? (mode === "focus" || this.state.shot === "pair" ? this.state.focus : null);
     if (!id) return null;
     const f = figures.find((x) => x.id === id);
     // An unrevealed character has no name yet; the card arrives with the reveal.
     if (!f || f.mask >= 0.999) return null;
-    const amount = (closeId ? close : f.lit) * (1 - f.mask);
+    const amount = (closeId ? close : f.lit) * (1 - f.mask) * Math.min(1,f.alpha*2);
     return { id, name: f.name, title: f.title, amount: amount * show, close: !!closeId, anchor: f.screen };
   }
 }

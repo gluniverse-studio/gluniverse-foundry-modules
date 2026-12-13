@@ -195,7 +195,7 @@ export const KILLCARD = ({ label, name = "", img = null, dmg = null, prec = null
    word; out, it is an outline. A press on it is a correction (the kit
    lights it from a bravado roll itself). While it burns the finishers arm
    and Precise Strike reads; out, they wait. The tone is a slab under the
-   press, cut on the 115° line (`gph-kfill`): the whole press while Panache
+   press, filled horizontally (`gph-kfill`): the whole press while Panache
    is full, a stub under the glyph with a tag while it is brief, so the two
    states read apart at rest. Its moments move these parts (kits/panache.mjs,
    kits/flame.mjs); nothing rises off the gauge. */

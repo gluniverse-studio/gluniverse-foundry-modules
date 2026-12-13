@@ -15,7 +15,7 @@ import { SUITE_ID, warn } from "../../core/const.mjs";
 import { KEY, get, set } from "./settings.mjs";
 import {
   MAX_ON_STAGE, REACTIONS, migrateLegacyCast, migrateLegacyComms, migrateLegacyCommsLayout,
-  normalizeCast, normalizeComms, normalizeCommsLayout, normalizeLayout, normalizeMember, normalizeState,
+  normalizeCast, normalizeComms, normalizeCommsLayout, normalizeLayout, normalizeMember, normalizeState, normalizeShots,
   openMark, spreadMarks, stableId,
 } from "./model.mjs";
 import { LIGHT_FLAG, normalizeLight } from "./light/rig.mjs";
@@ -135,7 +135,38 @@ export async function spread() {
 }
 
 /** Pull focus onto one character (null: nobody). */
-export async function setFocus(id) { return patchState({ focus: id ?? null }); }
+export async function setFocus(id) {
+  const s = readState();
+  const stays = !id || s.shot === "wide" || s.close === id || s.partner === id;
+  return writeState({ ...s, shot: stays ? s.shot : "wide", focus: id ?? null });
+}
+
+/** Pair a second face with the current speaker. Switching focus between the
+ * two never swaps their seats. */
+export async function twoShot(id, anchor) {
+  const s = readState();
+  if (!anchor || anchor === id || ![anchor, id].every(k => s.on.some(m => m.id === k))) return false;
+  return writeState({ ...s, shot: "pair", focus: anchor, close: anchor, partner: id, cut: "push" });
+}
+
+export function readShots() {
+  return normalizeShots(safeGet(KEY.shots, {})?.[game.world.id], castIds());
+}
+
+export async function saveShot(index, clear = false) {
+  if (!gmOnly("camera memory") || !Number.isInteger(index) || index < 0 || index >= 4) return false;
+  const list = readShots(), current = readState();
+  if (clear ? !list[index] : (!current.on.length || list[index])) return false;
+  list[index] = clear ? null : current;
+  await set(KEY.shots, { ...safeGet(KEY.shots, {}), [game.world.id]: list });
+  return true;
+}
+
+export async function recallShot(index) {
+  if (!gmOnly("camera memory") || !Number.isInteger(index) || index < 0 || index >= 4) return false;
+  const shot = readShots()[index];
+  return shot ? writeState({ ...shot, visible: readState().visible }) : false;
+}
 
 /** Push in on one character (null: back to the wide shot). */
 export async function closeUp(id, cut) {

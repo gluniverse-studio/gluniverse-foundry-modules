@@ -10,13 +10,13 @@
   "GLTH.settings.defaultFace.hint": "The title typeface every Reel uses unless it picks its own in the Theatre window. Each Shot can still override it. A Limbo line is set in its quieter companion voice.",
 
   "GLTH.style.centre.name": "Centre",
-  "GLTH.style.centre.hint": "Dip to black, then a centred title whose letter spacing collapses into place.",
+  "GLTH.style.centre.hint": "Dip to black, then open a compass behind the title at the centre of the screen.",
   "GLTH.style.chapter.name": "Chapter",
   "GLTH.style.chapter.hint": "The old picture eases back and dissolves into the new one, with a chapter title wiped in at the lower left.",
   "GLTH.style.credits.name": "Credits",
   "GLTH.style.credits.hint": "Letterbox bars close and reopen on the new picture; the title types itself out in the lower bar.",
   "GLTH.style.wipe.name": "Wipe",
-  "GLTH.style.wipe.hint": "A soft diagonal wipe, with the title rising word by word at the upper right.",
+  "GLTH.style.wipe.hint": "A soft horizontal wipe, with the title rising word by word at the upper right.",
   "GLTH.style.cut.name": "Cut",
   "GLTH.style.cut.hint": "A near-instant swap to the new picture, then a centred title.",
 

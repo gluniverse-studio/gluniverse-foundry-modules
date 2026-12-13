@@ -528,6 +528,26 @@ section = "window";
 {
   const viewFile = `${FEAT}/apps/window-view.mjs`, appFile = `${FEAT}/apps/window.mjs`;
   if (ok("the window and its view exist", existsSync(join(ROOT, viewFile)) && existsSync(join(ROOT, appFile)))) {
+    const { windowModel, renderWindow } = await imp(viewFile);
+    const L = (key) => key;
+    const shots = M.normalizeShots([
+      { id: "live", title: "Daybreak", src: "day.mp4" },
+      { id: "next", title: "Dark <Gate>", src: "gate.webp", notes: "Ask <who> enters." },
+    ]);
+    const deck = (options = {}) => renderWindow(windowModel({
+      running: true, shots, selectedId: "next", state: { shotId: "live" },
+      config: M.normalizeConfig({}), ...options,
+    }, L), L);
+    const full = deck(), line = deck({ collapsed: true }), same = deck({ selectedId: "live" });
+    ok("the two live controls sit between the program and the cue", full.indexOf("glth-w-program") < full.indexOf("glth-w-transport")
+      && full.indexOf("glth-w-transport") < full.indexOf("glth-w-monitor"));
+    ok("the line shows both names without opening the Reel", line.includes("Daybreak") && line.includes("Dark &lt;Gate&gt;") && !line.includes("data-reel"));
+    ok("the GM's note is escaped and only takes space for that selection", full.includes("Ask &lt;who&gt; enters.") && !same.includes("glth-w-notes"));
+    ok("Go is unavailable on the live selection", /data-action="go" disabled/.test(same));
+    ok("program playback never adds audio", /<video[^>]* muted loop autoplay playsinline/.test(full));
+    ok("the prepared shot is a preview until Go", !/data-action="go" disabled/.test(full));
+    const held = deck({ state: { limbo: { from: "live", line: "Wait" } } });
+    ok("the held deck can return and edit the live line", held.includes('data-action="ret"') && held.includes("data-limbo-line"));
     const view = stripComments(read(viewFile));
     const app = stripComments(read(appFile));
     const actions = new Set([...view.matchAll(/data-action="([A-Za-z]+)"/g)].map((m) => m[1]));
@@ -590,6 +610,7 @@ section = "css";
     if (!existsSync(join(ROOT, f))) continue;
     const css = stripCss(read(f));
     ok(`${f}: no raw white rgba veil`, !/rgba?\(\s*255\s*,\s*255\s*,\s*255/.test(css));
+    ok(`${f}: controls and titles stay upright`, !/skew[XY]?\(|\bitalic\b/.test(css));
     ok(`${f}: no network @import`, !/@import\s+url\(\s*['"]?http/.test(css));
     ok(`${f}: no @font-face`, !/@font-face/.test(css));
     const bad = [...css.matchAll(/@keyframes\s+([A-Za-z0-9_-]+)/g)].map((m) => m[1]).filter((n) => !n.startsWith("glth-"));
@@ -601,6 +622,9 @@ section = "css";
     ok(`${f}: the skin is never written on :root`, !/(^|[},\s]):root\b[^{]*\{[^}]*--glth-/.test(css));
     const raw = [...css.matchAll(/(?:transition|animation)[^;]*\b\d+(?:\.\d+)?m?s\b/g)].map((m) => m[0]);
     ok(`${f}: no raw durations`, raw.length === 0, raw.slice(0, 3).join(" | "));
+  }
+  for (const face of Object.values(C.FACES)) {
+    ok("the title face and secondary stay upright", (face.style ?? "normal") === "normal" && face.secondary.style === "normal");
   }
   const ov = stripCss(read("styles/theatre.css"));
   const rule = (sel) => ov.match(new RegExp(`(^|\\n)\\s*\\.${sel}\\s*\\{([^}]*)\\}`))?.[2] ?? "";

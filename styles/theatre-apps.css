@@ -50,10 +50,9 @@
   /* layout */
   --glth-mini: 24px;
   --glth-tbtn: 30px;
-  --glth-w-frame: 144px;   /* a Reel thumbnail */
-  --glth-w-monitor: 216px; /* the cue monitor's column */
+  --glth-w-frame: 119px;   /* a Reel thumbnail */
   --glth-w-side: 288px;    /* Edit's Reel list */
-  --glth-w-wedge: 7.5px;   /* the 115° cut on a 16px tag */
+  --glth-w-chip: polygon(0 0,100% 0,100% calc(100% - 4px),calc(100% - 4px) 100%,0 100%);
 }
 
 /* ── shared type, resets, controls ────────────────────────────────────── */
@@ -201,7 +200,8 @@
   position: fixed;
   z-index: var(--z-index-app, 30);
   display: block;
-  width: 860px;
+  width: 766px;
+  container-type: inline-size;
   /* Under the suite's interface zoom a viewport length is zoomed too; undo that. */
   max-width: calc(100vw / var(--gl-ui-scale, 1) - 16px);
   min-width: 0;
@@ -225,12 +225,12 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: color-mix(in srgb, var(--glth-ink-1) 95%, transparent);
+  background: var(--glth-ink-1);
   border: 1px solid var(--glth-line-strong);
   border-radius: var(--glth-radius);
   box-shadow: 0 18px 48px var(--glth-shade);
-  backdrop-filter: blur(var(--gl-blur));
-  -webkit-backdrop-filter: blur(var(--gl-blur));
+  box-sizing: border-box;
+  max-height: calc(100vh / var(--gl-ui-scale, 1) - 24px);
 }
 .glth-w.is-edit { height: min(700px, calc(100vh / var(--gl-ui-scale, 1) - 32px)); }
 
@@ -241,8 +241,8 @@
   display: inline-flex;
   align-items: center;
   height: 16px;
-  padding: 0 calc(6px + var(--glth-w-wedge)) 0 6px;
-  clip-path: polygon(0 0, 100% 0, calc(100% - var(--glth-w-wedge)) 100%, 0 100%);
+  padding: 0 7px;
+  clip-path: var(--glth-w-chip);
   background: var(--glth-ink-5);
   color: var(--glth-dim);
   font-size: var(--gl-is-t-meta);
@@ -296,7 +296,7 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.glth-w-limbo-none { position: relative; color: var(--glth-faint); font-size: var(--gl-is-t-meta); font-style: italic; }
+.glth-w-limbo-none { position: relative; color: var(--glth-faint); font-size: var(--gl-is-t-meta); }
 
 /* ── header (the drag handle) ── */
 
@@ -321,7 +321,7 @@
 .glth-w-tools { display: flex; align-items: center; gap: 1px; margin-left: auto; }
 .glth-w-status { display: flex; align-items: center; gap: 8px; min-width: 0; margin-left: 6px; }
 .glth-w-status-main { min-width: 0; color: var(--glth-dim); font-size: var(--gl-is-t-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-:is(.glth-w-status-main, .glth-w-line-main, .glth-w-program-main).is-mute { color: var(--glth-faint); font-style: italic; font-weight: 500; }
+:is(.glth-w-status-main, .glth-w-line-main, .glth-w-program-main).is-mute { color: var(--glth-faint); font-weight: 500; }
 
 .glth-root .glth-w-tbtn {
   flex: none;
@@ -346,44 +346,90 @@
 
 /* ── the bus: program, take, cues ── */
 
+/* A matched pair of stills. The transport stays on the axis between
+   the live shot and the cued shot, even when a title or note wraps. */
 .glth-w-bus {
   flex: none;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 16px;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--glth-line);
-}
-.glth-w-program { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.glth-w-program-thumb {
-  flex: none;
-  position: relative;
-  width: 72px;
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  align-items: stretch;
+  gap: 4px;
   background: var(--glth-ink-0);
-  border: 1px solid var(--glth-line-strong);
-  border-radius: var(--glth-radius);
 }
-.glth-w-program.is-live .glth-w-program-thumb { border-color: var(--glth-live); box-shadow: 0 0 0 1px var(--glth-live); }
-.glth-w-program.is-limbo .glth-w-program-thumb { border: 1px dashed var(--glth-steel); }
-.glth-w-program-thumb .glth-w-limbo { padding: 0; }
+.glth-w-transport { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; }
+.glth-w-bus-take, .glth-w-bus-cues { display: flex; align-items: center; gap: 4px; }
+.glth-w-program, .glth-w-monitor {
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  position: relative;
+  min-width: 0;
+  gap: 4px;
+  padding: 7px 11px;
+  isolation: isolate;
+  background: var(--glth-ink-0);
+  border-bottom: 2px solid var(--glth-live);
+}
+.glth-w-monitor {
+  border-bottom-color: var(--glth-cue);
+}
+.glth-w-monitor:has(.is-live) { border-bottom-color: var(--glth-live); }
+.glth-w-program:not(.is-live), .glth-w-monitor:has(.glth-empty) { border-bottom-color: var(--glth-steel); }
+.glth-w-program-thumb, .glth-w-screen {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+}
+.glth-w-program-thumb::after, .glth-w-screen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, var(--glth-ink-0), rgb(var(--gl-tint-dark) / .52) 56%, transparent);
+}
 .glth-w-program-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.glth-w-program-kicker { display: flex; align-items: center; gap: 7px; }
-.glth-w-program-index { color: var(--glth-dim); font-size: var(--gl-is-t-meta); font-weight: 600; font-variant-numeric: tabular-nums; }
-.glth-w-program-main { color: var(--glth-text); font-size: var(--gl-is-t-lead); font-weight: 650; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.glth-w-program-sub { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--glth-faint); font-size: var(--gl-is-t-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.glth-w-program-sub > i { font-size: 0.9em; }
-
-.glth-w-bus-take { display: flex; align-items: center; gap: 6px; }
-.glth-w-bus-cues { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 132px; padding-left: 14px; border-left: 1px solid var(--glth-line-strong); }
+.glth-w-program-kicker, .glth-w-monitor-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  font-size: var(--gl-is-t-meta);
+  font-variant-numeric: tabular-nums;
+}
+.glth-w-program-index, .glth-w-monitor-style, .glth-w-monitor-meta .glth-w-num {
+  padding: 1px 4px;
+  background: var(--glth-ink-0);
+  color: var(--glth-paper);
+}
+.glth-w-monitor-style { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.glth-w-program-main, .glth-w-monitor-label {
+  color: var(--glth-text);
+  font-size: clamp(14px,2.4cqw,19px);
+  font-weight: 810;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.glth-w-program-sub {
+  padding: 1px 3px;
+  width: fit-content;
+  max-width: 100%;
+  font-size: var(--gl-is-t-meta);
+  background: var(--glth-ink-0);
+  color: var(--glth-paper);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.glth-w-program-sub > i { margin-right: 4px; }
 
 /* Go takes cued to program: the commit, paper on ink. */
 .glth-w-take { display: inline-flex; align-items: stretch; height: 32px; }
 .glth-root .glth-w-go {
-  gap: 8px;
-  padding: 0 18px 0 14px;
+  gap: 7px;
+  padding-inline: 19px;
+  clip-path: var(--glth-w-chip);
   background: var(--glth-paper);
   border-color: var(--glth-paper);
   border-radius: var(--glth-radius) 0 0 var(--glth-radius);
@@ -392,7 +438,7 @@
   font-weight: 700;
   letter-spacing: 0.02em;
 }
-.glth-root .glth-w-take.is-bare .glth-w-go { padding: 0 14px 0 11px; border-radius: var(--glth-radius); font-size: var(--gl-is-t-body); }
+.glth-root .glth-w-take.is-bare .glth-w-go { padding-inline: 13px; border-radius: var(--glth-radius); font-size: var(--gl-is-t-body); }
 .glth-root .glth-w-go > i { color: var(--glth-live); font-size: var(--gl-is-t-meta); }
 .glth-root .glth-w-go:hover:not(:disabled) { background: var(--glth-text); }
 .glth-root .glth-w-go-style {
@@ -463,7 +509,7 @@
   transition: border-color var(--gl-d-quick) var(--gl-ease);
 }
 .glth-root .glth-w-liveline-input:focus { border-color: var(--glth-paper); outline: none; box-shadow: none; }
-.glth-root .glth-w-liveline-input::placeholder { color: var(--glth-faint); font-style: italic; }
+.glth-root .glth-w-liveline-input::placeholder { color: var(--glth-faint); }
 .glth-w-key {
   flex: none;
   padding: 3px 6px;
@@ -479,50 +525,15 @@
 
 /* ── Deck body: the cue monitor and the Reel ── */
 
-.glth-w-body { display: grid; grid-template-columns: var(--glth-w-monitor) minmax(0, 1fr); min-height: 0; }
+.glth-w-notes { flex: none; display: flex; gap: 8px; align-items: baseline; max-height: 48px; overflow-y: auto; padding: 4px 10px; background: var(--glth-ink-2); }
+.glth-w-notes > i { color: var(--glth-dim); font-size: var(--gl-is-t-meta); }
+.glth-w-notes-text { color: var(--glth-paper); font-size: var(--gl-is-t-body); line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
+.glth-w-monitor > .glth-empty { align-self: center; padding: 8px; text-align: center; }
 
-.glth-w-monitor { display: flex; flex-direction: column; gap: 7px; min-width: 0; padding: 10px; border-right: 1px solid var(--glth-line); }
-.glth-w-screen {
-  position: relative;
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  background: var(--glth-ink-0);
-  border: 1px solid var(--glth-cue);
-  border-radius: var(--glth-radius);
-}
-.glth-w-screen.is-live { border-color: var(--glth-live); }
-.glth-w-screen .glth-w-blank { font-size: var(--gl-is-t-display); }
-.glth-w-screen .glth-w-limbo-line { font-size: var(--gl-is-t-body); }
-.glth-w-screen > .glth-w-mark { position: absolute; top: 0; left: 0; }
-/* The title in the Shot's own face: a sketch of the card, not the card itself. */
-.glth-w-sketch {
-  position: absolute;
-  inset: auto 0 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 18px 8px 8px;
-  background: linear-gradient(0deg, rgb(var(--gl-tint-dark) / 0.78), transparent);
-  color: var(--glth-paper);
-  text-align: center;
-}
-.glth-w-sketch-eyebrow, .glth-w-sketch-sub { max-width: 100%; font-size: 9px; line-height: 1.2; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0.14em !important; }
-.glth-w-sketch-title { max-width: 100%; font-size: var(--gl-is-t-lead); line-height: 1.1; overflow-wrap: anywhere; }
-.glth-w-monitor-meta { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
-.glth-w-monitor-label { flex: 1; min-width: 0; color: var(--glth-text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.glth-w-monitor-label.is-untitled { color: var(--glth-faint); font-style: italic; font-weight: 500; }
-.glth-w-monitor-style { display: inline-flex; gap: 5px; align-items: center; color: var(--glth-faint); font-size: var(--gl-is-t-meta); white-space: nowrap; }
-.glth-w-notes { height: 46px; overflow-y: auto; padding: 6px 8px; background: var(--glth-ink-0); border: 1px solid var(--glth-line); border-radius: var(--glth-radius); }
-.glth-w-notes-text { color: var(--glth-dim); font-size: var(--gl-is-t-meta); line-height: 1.45; white-space: pre-wrap; }
-.glth-w-notes-none { color: var(--glth-faint); font-size: var(--gl-is-t-meta); }
-.glth-w-monitor > .glth-empty { flex: 1; align-items: center; justify-content: center; padding: 8px; text-align: center; }
-
-.glth-w-strip { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px; }
-.glth-w-strip-head { display: flex; align-items: center; gap: 10px; }
-.glth-w-strip-head .glth-search { flex: 1; max-width: 300px; }
+.glth-w-strip { flex: none; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 6px 8px 5px; }
+.glth-w-strip-head { display: flex; align-items: center; gap: 9px; }
+.glth-w-strip-head .glth-search { flex: 0 0 24%; min-width: 86px; }
 .glth-w-strip-head .glth-w-count { margin-left: auto; }
-
 .glth-w-chips { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 2px; }
 .glth-root .glth-chip {
   flex: none;
@@ -550,7 +561,7 @@
   overflow-x: auto;
   overflow-y: hidden;
   padding: 2px 2px 6px;
-  min-height: 104px;
+  min-height: 86px;
 }
 .glth-w-reel.is-drop { outline: 1px dashed var(--glth-paper); outline-offset: -2px; }
 .glth-w-reel-empty { display: flex; align-items: center; gap: 8px; align-self: center; padding: 0 12px; color: var(--glth-faint); font-size: var(--gl-is-t-meta); }
@@ -561,9 +572,10 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  width: 60px;
-  max-height: 96px;
-  padding: 7px 7px 7px 9px;
+  width: 22px;
+  max-height: 77px;
+  padding: 4px 2px;
+  align-items: center;
   background: var(--glth-ink-2);
   border: 1px solid var(--glth-line);
   border-left: 3px solid var(--glth-folder, var(--glth-steel));
@@ -572,7 +584,8 @@
 }
 .glth-w-slate.is-unfiled { border-left-color: var(--glth-ink-6); }
 .glth-w-slate.is-drop { border-color: var(--glth-paper); }
-.glth-w-slate-name { color: var(--glth-text); font-size: var(--gl-is-t-meta); font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.glth-w-slate-name { color: var(--glth-folder, var(--glth-dim)); font-size: var(--gl-is-t-meta); font-weight: 650; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.glth-w-slate-name > span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 .glth-w-slate-count { color: var(--glth-faint); font-size: var(--gl-is-t-meta); font-variant-numeric: tabular-nums; }
 
 .glth-w-frame {
@@ -599,7 +612,7 @@
 .glth-w-frame.is-drop-after::after { right: -5px; }
 .glth-w-frame-pic {
   position: relative;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 2.15;
   overflow: hidden;
   background: var(--glth-ink-0);
   border: 1px solid var(--glth-line-strong);
@@ -629,10 +642,10 @@
 .glth-w-frame-pic > .glth-w-mark { position: absolute; top: 0; left: 0; }
 .glth-w-frame.is-cued .glth-w-frame-pic { border: 1px solid var(--glth-cue); box-shadow: 0 0 0 1px var(--glth-cue); }
 .glth-w-frame.is-live .glth-w-frame-pic { border: 1px solid var(--glth-live); box-shadow: 0 0 0 1px var(--glth-live); }
-.glth-w-frame-label { display: flex; align-items: baseline; gap: 5px; color: var(--glth-dim); font-size: var(--gl-is-t-meta); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.glth-w-frame-label { display: block; color: var(--glth-dim); font-size: var(--gl-is-t-meta); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .glth-w-frame-label > i { flex: none; color: var(--glth-steel); font-size: 0.85em; }
 .glth-w-frame:is(.is-cued, .is-live) .glth-w-frame-label { color: var(--glth-text); }
-.glth-w-frame-label.is-untitled { color: var(--glth-faint); font-style: italic; }
+.glth-w-frame-label.is-untitled { color: var(--glth-faint); }
 
 /* ════════════════════════════════════════════════════════════════════════
    Edit: the Reel as a list, and one entry's form
@@ -687,8 +700,8 @@
 .glth-w-row.is-live .glth-w-row-thumb { box-shadow: 0 0 0 1px var(--glth-live); }
 .glth-w-row-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .glth-w-row-name { color: var(--glth-text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.glth-w-row-name.is-untitled { color: var(--glth-faint); font-style: italic; font-weight: 500; }
-.glth-w-row.is-hold .glth-w-row-name:not(.is-untitled) { font-style: italic; font-weight: 500; }
+.glth-w-row-name.is-untitled { color: var(--glth-faint); font-weight: 500; }
+.glth-w-row.is-hold .glth-w-row-name:not(.is-untitled) { font-weight: 500; }
 .glth-w-row-sub { color: var(--glth-faint); font-size: var(--gl-is-t-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .glth-w-live-dot { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--glth-live); vertical-align: 1px; }
 .glth-w-row-dirty { display: none; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--glth-amber); }
@@ -744,8 +757,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
   align-content: start;
-  gap: 14px 18px;
-  padding: 14px 16px 16px;
+  gap: 10px 15px;
+  padding: 10px 12px 12px;
 }
 .glth-w-detail--shot { grid-template-areas: "pic card" "notes play" "stage stage"; }
 .glth-w-detail--hold { grid-template-areas: "line limbo" "notes play" "stage stage"; }
@@ -762,7 +775,7 @@
 .glth-w-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .glth-w-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
 .glth-root .glth-w-notes-field { flex: 1; min-height: 72px; }
-.glth-root .glth-w-line-field { min-height: 62px; font-style: italic; font-weight: 500; }
+.glth-root .glth-w-line-field { min-height: 62px; font-weight: 500; }
 
 /* the focus picker: the whole picture, the Focus point, and the crop the stream shows */
 .glth-w-focus {
@@ -882,3 +895,67 @@
 .glth-folder-prompt-check input[type="checkbox"] { margin: 0; accent-color: var(--glth-paper); }
 .glth-folder-prompt-check input[type="color"] { width: 40px; height: 24px; margin-left: auto; padding: 0; cursor: pointer; }
 .glth-scene-confirm { margin: 0; color: var(--glth-text); font-family: var(--glth-font); font-size: var(--gl-is-t-lead); line-height: 1.45; }
+
+/* The header has one drag target, independent of the Reel and its keys. */
+.glth-w-head .glth-w-name {
+  font: 770 var(--gl-is-t-title)/1 var(--glth-font);
+  text-transform: uppercase;
+  letter-spacing: -.025em;
+}
+.glth-w-head .glth-w-brand > i { color: var(--glth-paper); }
+.glth-w-head .glth-w-brand::after { content: ""; width: 54px; height: 7px; background: repeating-linear-gradient(90deg,var(--glth-line-strong) 0 1px,transparent 1px 5px); }
+.glth-w-head .glth-w-scene { color: var(--glth-dim); background: var(--glth-ink-0); }
+.glth-w-line-cued { min-width: 0; flex: 1; display: flex; align-items: center; gap: 7px; color: var(--glth-cue); }
+.glth-w-line-cued > span { color: var(--glth-text); font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.glth-w.is-deck { overflow-y: auto; scrollbar-width: thin; }
+.glth-w-frame-pic .glth-w-media { transition: scale var(--gl-d-quick) var(--gl-ease); }
+.glth-w-frame:hover .glth-w-media, .glth-w-frame:focus-visible .glth-w-media { scale: 1.06; }
+.glth-w-frame:focus-visible { outline-offset: -1px; }
+.glth-w-transport .glth-w-bus-cues { background: var(--glth-ink-0); }
+.glth-root .glth-w-transport .glth-w-cue { height: 26px; border: 0; background: var(--glth-ink-3); }
+.glth-root .glth-w-transport .glth-w-cue:hover:not(:disabled) { background: var(--glth-ink-5); }
+.glth-w.is-edit .glth-w-main-head { background: var(--glth-ink-2); padding-left: 0; }
+.glth-w-entry {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 7px;
+  max-width: 58%;
+  padding: 4px 12px;
+  clip-path: var(--glth-w-chip);
+  background: var(--glth-paper);
+}
+.glth-w-main-head .glth-w-kind, .glth-w-main-head .glth-w-num { color: var(--glth-ink-0); font-weight: 810; }
+.glth-w-main-head .glth-w-main-label { margin-left: 2px; font-size: 18px; font-weight: 820; }
+.glth-w.is-edit .glth-w-row-index { font-weight: 800; }
+.glth-w-side .glth-w-row.is-selected { background: var(--glth-ink-3); box-shadow: inset 3px 0 var(--glth-paper); }
+.glth-w-block--stage { padding-top: 8px; }
+.glth-w-foot .glth-btn--primary, .glth-w-start .glth-w-start-btn {
+  clip-path: var(--glth-w-chip);
+  padding-inline: 16px;
+  text-transform: uppercase;
+  font-weight: 820;
+}
+@container (max-width: 805px) {
+  .glth-w-edit { --glth-w-side: 230px; }
+  .glth-w-detail--shot { grid-template-areas: "pic" "card" "play" "notes" "stage"; }
+  .glth-w-detail--hold { grid-template-areas: "line" "limbo" "play" "notes" "stage"; }
+  .glth-w-detail { grid-template-columns: minmax(0,1fr); }
+  .glth-w-foot { flex-wrap: wrap; }
+}
+@container (max-width: 630px) {
+  .glth-w-bus { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0; }
+  .glth-w-transport { grid-column: 1/-1; grid-row: 2; flex-direction: row; justify-content: center; gap: 6px; flex-wrap: wrap; }
+  .glth-w-program, .glth-w-monitor { min-height: 46px; }
+  .glth-w-line-cued { display: none; }
+  .glth-w-count, .glth-w-strip-head .glth-kicker, .glth-w-scene { display: none; }
+  .glth-w-line-program .glth-w-onair { display: none; }
+  .glth-w-head--line { flex-wrap: wrap; }
+  .glth-w-head--line .glth-w-line-program { min-width: 68px; }
+  .glth-w-edit { grid-template-columns: minmax(0,1fr); grid-template-rows: 34% minmax(0,1fr); }
+  .glth-w-side { overflow-y: auto; }
+  .glth-w-side > :not(.glth-w-list) { flex-shrink: 0; }
+  .glth-w-side .glth-w-list { min-height: 88px; }
+  .glth-w-status { display: none; }
+  .glth-w-block .glth-w-grid { grid-template-columns: minmax(0,1fr); }
+}

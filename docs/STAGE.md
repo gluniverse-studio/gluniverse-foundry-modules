@@ -26,7 +26,9 @@ scripts/features/stage/
     shape.mjs           a character's art → edge / body / soft alpha fields
     rig.mjs             the scene light (stored) → a rig (what the shaders use)
   render/
-    shaders.mjs         six GLSL programs + their uniform lists
+    shaders.mjs         GLSL programs + their uniform lists
+    finish.mjs          composite targets, highlight scatter and finishing pass
+    movie.mjs           muted playback, pause and decoder disposal
     gl.mjs              StageGL: one WebGL2 context, draws a frame
     dom-fallback.mjs    the lite renderer: the same frame as plain images
     assets.mjs          prepares art and backdrops for upload
@@ -45,7 +47,8 @@ pages drive those exact files.
 | key | scope | what |
 |---|---|---|
 | `stage.cast` | world | the characters: name, epithet, art, facing, height, nudges, face, comms tint |
-| `stage.state` | world | shown or not, who is on which mark (and whether as a silhouette), focus, wide/close, push/cut |
+| `stage.state` | world | shown or not, who is on which mark (and whether as a silhouette), focus, wide/close/pair, push/cut |
+| `stage.shots` | client | four composition slots per world for the GM |
 | `stage.layout` | world | figure height, floor line, mark span, when name cards show |
 | `stage.comms` | world | open calls, who is speaking |
 | `stage.commsLayout` | world | edge, alignment, style (holo / radio / clean; clean when never picked), size |
@@ -58,6 +61,20 @@ normalizer, so a stale or hand-edited value comes back complete. The scene light
 is written as a **forced replacement** (`ForcedReplacement` on v14, `==key` on
 v13): Foundry merges a nested update, so a key the new light lacked would
 otherwise survive.
+
+## Directing a conversation
+
+Focus a character, then use the two-person button on another row. The camera
+frames each face and leaves the stored marks alone. Focus either speaker to
+shift the light. Focus someone outside the pair to return to the ensemble.
+**Wide shot** returns to the original marks. The number and segments in the
+header count the characters in the shot. The compact control switches between
+the full Director and the shot controls.
+
+Save a setup in any empty slot. A slot remembers the cast, their positions,
+silhouettes, facing, shot, camera transition and speaker. Recall keeps the
+current visibility, layout and scene light. Clear a slot with its × button.
+Removing a cast member invalidates takes that need them.
 
 ## The light
 
@@ -80,6 +97,11 @@ identity rig.
 `darkness` lets the scene's darkness level dim the cast and the room; `flicker`
 lets a firelit room flicker.
 
+Atmosphere starts clear. Choose dust, embers, rain or snow for a scene.
+The air layers blend with the lighting and soften over the speaker’s face.
+Reduced and zero motion suppress the moving atmosphere and fade through black.
+The Lite renderer keeps compositions, camera framing and credits.
+
 ### What a frame is
 
 1. **Backdrop**: the picture, cover-fit, mixed between a sharp, a mid (640 px,
@@ -96,8 +118,12 @@ lets a firelit room flicker.
    (`uStrokePx`, dilated from the alpha) so it stays a hairline at every size.
    Cut edges (art cropped by its frame) get no stroke and no rim.
 5. **Veil**: the room's bloom over everything, screened on.
-6. **Grain**: a 2× modulate, reseeded at 24 fps.
-7. **Vignette and letterbox**.
+6. **Finish**. The full-resolution composite supplies a quarter-size
+   highlight pass. Two separable blur passes feed a single grade, subject
+   light and atmosphere over the room and cast. A lost target, a debug
+   view, zero strength or Limbo bypasses this pass.
+7. **Grain**: a 2× modulate, reseeded at 24 fps.
+8. **Vignette and letterbox**.
 
 Every art sample is `textureLod` at a level chosen from the art's size on
 screen, which keeps the look identical at every zoom and avoids implicit
@@ -124,11 +150,22 @@ darkens the picture instead. The art is still in the world's data, so this is
 staging, not a secret a player cannot dig out.
 
 Shedding is `Budget.ladder("stage", SHED_ORDER)`, cheapest loss first: grain,
-flicker, breath, halo, focus blur, shadows. The WebGL context is
+flicker, breath, the composite finish, halo, focus blur, shadows. The WebGL context is
 registered with `Surfaces`; a released or lost context is rebuilt on a fresh
 canvas from the prepared assets the host keeps.
 
+Stage fades up from black on activation and dips through black during a
+camera push. Both renderers share a single fade over the picture and credit. A name and
+optional epithet sit level against a local fade. A masked subject receives
+no name until the reveal. Character uploads follow the visible cast. The
+renderer retains prepared art for a small set of recent speakers.
+
 ## Theatre
+
+A video backdrop uses a muted loop in both renderers. The initial decoded
+frame supplies a stable light probe and still fallback. New decoded frames
+update the full renderer’s picture and defocus levels. The decoder pauses
+offstage and releases on eviction. Playback starts locally on each client.
 
 Theatre reaches Stage only through the feature api, under the old grade names:
 `gradeUpdateData` (= `lightUpdateData`), `tweenUpdateOptions`, `gradeFromSrc`
@@ -182,6 +219,7 @@ renderer draws plain pictures and needs no pixels.
 
 ```bash
 node tools/stage-check.mjs
+node --test tests/stage-direction.test.mjs
 node tools/stage-preview.mjs --assets=<dir> && node tools/preview-server.mjs
 node tools/director-preview.mjs        # then /.preview/director.html?tab=stage|cast|light|comms
 node tools/stage-comms-preview.mjs     # then /.preview/stage-comms.html?style=clean|holo|radio

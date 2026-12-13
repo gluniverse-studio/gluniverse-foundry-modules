@@ -149,8 +149,8 @@ const COMPOSE_EMPTY = compose({
 /* The beat list, read off the shipped clock. */
 const beats = (t) => [
   [t.edge, "The edge. The room dims, the tone rises from all four sides, one hairline traces the screen."],
-  [t.line, "The cut draws out from the centre, wider than the card."],
-  [t.card, "The card opens down out of the cut and one light crosses it."],
+  [t.line, "The eye forms as a thin cut extends from it."],
+  [t.card, "The eye opens and a line of light prints the message band."],
   [t.contentStart, `The words arrive in reading order, ${t.contentStagger} ms apart: label, who can see it, title, picture, body, the control.`],
 ];
 
@@ -258,7 +258,6 @@ globalThis.game = {
   settings: { get: (_id, key) => ({
     "insight.animationSpeed": speedSel.value,
     "insight.edgeIntensity": currentBox?.dataset.intensity,
-    "insight.soundEnabled": false,
     "insight.theme": currentBox?.dataset.preset ?? "dreadlight",
   })[key] },
   i18n: {

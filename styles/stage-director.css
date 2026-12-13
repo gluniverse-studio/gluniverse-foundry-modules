@@ -765,3 +765,115 @@
   .glstage-dir-cluster--quiet { display: none; }
   .glstage-dir-tally { min-width: 0; }
 }
+
+/* The live view keeps its four camera positions when the roster folds away.
+   Status is carried by the lamp, the tally text and the lens index. */
+.glstage-dir {
+  --glstage-dir-side: 246px;
+  --glstage-dir-ib: 25px;
+  --glstage-brass: var(--gl-is-amber);
+  --glstage-dial: var(--gl-is-ember);
+}
+.glstage-dir-head {
+  position: relative;
+  isolation: isolate;
+  padding: 9px 12px 7px;
+  gap: 8px;
+  background: radial-gradient(ellipse at 44% 100%, var(--glstage-ink-4), transparent 48%), var(--glstage-ink-0);
+}
+.glstage-dir-head::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: linear-gradient(90deg, var(--glstage-ink-5) 6%, var(--glstage-dial) 6% 22%, transparent 22% 23%,var(--glstage-paper) 23% 24%,var(--glstage-ink-5) 24% 76%,var(--glstage-paper) 76% 77%,transparent 77% 78%,var(--glstage-dial) 78% 94%,var(--glstage-ink-5) 94%);
+}
+.glstage-dir-head::after {
+  content: "";
+  position:absolute; inset: 3px 20% 0;
+  z-index:-1;
+  background:radial-gradient(var(--glstage-line-strong) .7px, transparent 1px) 0 0 / 4px 4px;
+  mask-image:linear-gradient(90deg,transparent,black 28%,transparent 72%);
+}
+.glstage-dir .glstage-dir-tally {min-width:98px;gap:8px;padding:5px 10px;background:transparent}
+.glstage-dir-tally-text {gap:1px}
+.glstage-dir .glstage-dir-tally.is-live {border:1px solid var(--glstage-line);background:var(--glstage-ink-2)}
+.glstage-dir-tally.is-live .glstage-dir-lamp {box-shadow:0 0 0 2px var(--glstage-ink-0),0 0 0 3px var(--glstage-line-strong),0 0 9px var(--glstage-live)}
+.glstage-dir-shot {border:0;padding-inline:0}
+.glstage-dir-shot.is-close .glstage-dir-shot-main::before {display:none}
+.glstage-dir-tally-name, .glstage-dir-shot-main, .glstage-dir-mark .glstage-dir-name {
+  font-weight:760;letter-spacing:-.012em;
+}
+.glstage-dir .glstage-dir-lens {
+  position:relative;isolation:isolate;border-radius:50%;width:51px;height:51px;flex:none;
+  display:grid;place-items:center;font:700 16px/1 var(--gl-is-num);
+  margin: -3px 4px; border:1px solid var(--glstage-steel);
+  color:var(--glstage-paper);background:var(--glstage-ink-0);
+  box-shadow:inset 0 0 0 2px var(--glstage-ink-0),inset 0 0 0 3px var(--glstage-dial),0 4px 9px var(--glstage-ink-0);
+}
+.glstage-dir-lens::before, .glstage-dir-lens::after {
+  content:"";position:absolute;inset:4px;border-radius:50%;z-index:-1;
+  background:repeating-conic-gradient(var(--glstage-paper) 0 1deg,transparent 1deg 7.5deg);
+  mask-image:radial-gradient(closest-side,transparent 82%,black 84%);
+}
+.glstage-dir-lens::after {
+  inset:8px;
+  background:
+    repeating-conic-gradient(transparent 0 40deg,var(--glstage-ink-0) 40deg 45deg),
+    conic-gradient(var(--glstage-dial) calc(var(--glstage-framed) * 45deg),var(--glstage-ink-5) 0);
+  mask-image:radial-gradient(closest-side,transparent 68%,black 72%);
+}
+.glstage-dir .glstage-dir-tab {padding-inline:15px}
+.glstage-dir .glstage-dir-tab.is-active {background:var(--glstage-paper);color:var(--glstage-ink-0)}
+.glstage-dir-strip {height:clamp(148px,22cqw,226px);border:0}
+.glstage-dir-strip-bg {opacity:.9;filter:none}
+.glstage-dir-strip-floor {
+  background-image:linear-gradient(0deg,var(--glstage-line-strong) 1px,transparent 1px),
+    linear-gradient(90deg,var(--glstage-line) 1px,transparent 1px);
+  background-size:100% 25%,12.5% 100%;
+}
+.glstage-dir-fig.is-selected.is-masked img {filter:brightness(0) drop-shadow(0 0 2px var(--glstage-paper))}
+.glstage-dir-fig.is-close .glstage-dir-fig-name {background:var(--glstage-ink-0);border-bottom:2px solid var(--glstage-live)}
+.glstage-dir-takes {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;flex:none}
+.glstage-dir-take {
+  display:flex;align-items:center;
+  background:var(--glstage-ink-2);padding:0 3px;
+  box-shadow:inset 0 0 0 1px var(--glstage-line-strong);
+}
+.glstage-dir-take.is-saved {background:var(--glstage-ink-3);box-shadow:inset 0 2px var(--glstage-brass)}
+.glstage-dir-take.is-saved i {color:var(--glstage-brass)}
+.glstage-dir .glstage-dir-take button {background:none;border:0;color:inherit;padding:0 4px;min-width:0;height:31px;font-weight:670;font-variant-numeric:tabular-nums}
+.glstage-dir .glstage-dir-take button:first-child {flex:1;justify-content:flex-start}
+.glstage-dir .glstage-dir-take button span {white-space:pre;overflow:hidden;text-overflow:ellipsis}
+.glstage-dir .glstage-dir-take button:hover:not(:disabled) {background:var(--glstage-ink-5);color:var(--glstage-text)}
+.glstage-dir .glstage-dir-take button[data-action="clearShot"] i {color:var(--glstage-dim)}
+.glstage-dir :is(.glstage-dir-mark,.glstage-dir-row) {border:0;border-radius:0;padding:0;gap:4px}
+.glstage-dir-mark.is-selected {box-shadow:inset 0 -1px var(--glstage-paper)}
+.glstage-dir-mark.is-focus {background:linear-gradient(90deg,color-mix(in srgb,var(--glstage-live) 20%,var(--glstage-ink-0)),var(--glstage-ink-2) 50%)}
+.glstage-dir-mark.is-focus .glstage-dir-name {color:var(--glstage-paper)}
+.glstage-dir .glstage-dir-mark-who {padding:0}
+.glstage-dir-mark .glstage-dir-thumb-box {width:44px;height:42px;border:0;background:var(--glstage-ink-4)}
+.glstage-dir-mark.is-focus .glstage-dir-thumb-box {border-left:2px solid var(--glstage-live)}
+.glstage-dir .glstage-dir-mark .glstage-dir-ib.is-on {border-radius:var(--glstage-radius)}
+.glstage-dir-air .glstage-dir-seg {flex-wrap:wrap}
+.glstage-dir.is-compact :is(.glstage-dir-side,.glstage-dir-tabs,.glstage-dir-strip,.glstage-dir-group,.glstage-dir-bar,.glstage-dir-cluster--quiet,.glstage-dir-shot-sub) {display:none}
+.glstage-dir.is-compact .glstage-dir-head {flex-wrap:wrap}
+.glstage-dir.is-compact .glstage-dir-shot-main {font-size:var(--gl-is-t-lead)}
+.glstage-dir.is-compact .glstage-dir-split {display:block;overflow:auto}
+.glstage-dir.is-compact .glstage-dir-col {padding:7px;gap:7px}
+.glstage-dir.is-compact .glstage-dir-take {font-size:var(--gl-is-t-meta)}
+.glstage-dir.is-compact .glstage-dir-take .glstage-dir-ib {width:18px}
+@container glstage-dir (max-width: 578px) {
+  .glstage-dir-head {flex-wrap:wrap}
+  .glstage-dir .glstage-dir-tally {min-width:73px;gap:5px}
+  .glstage-dir-tally-state {letter-spacing:0}
+  .glstage-dir-mark {flex-wrap:wrap}
+  .glstage-dir .glstage-dir-mark-who {min-width:115px}
+  .glstage-dir .glstage-dir-tab {padding-inline:8px}
+  .glstage-dir:not(.is-compact) .glstage-dir-cluster--quiet {order:4;width:100%;justify-content:flex-end}
+}
+.glstage-dir.is-compact .glstage-dir-tally {min-width:72px;padding-inline:6px}
+.glstage-dir.is-compact .glstage-dir-head {gap:5px;padding-inline:7px}
+.glstage-dir.is-compact .glstage-dir-shot {display:none}
+.glstage-dir.is-compact .glstage-dir-lens {margin-inline:auto}
+.glstage-dir.is-compact .glstage-dir-mark .glstage-dir-thumb-box {height:36px}

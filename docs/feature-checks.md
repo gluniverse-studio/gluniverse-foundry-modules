@@ -167,6 +167,7 @@ the world breaks the preview, which then flatters a copy nobody ships:
 
 ```bash
 node tools/stage-check.mjs
+node --test tests/stage-direction.test.mjs
 ```
 
 Zero problems required. Four things are worth knowing before you change it.
@@ -895,9 +896,9 @@ node tools/pf2e-aoe-check.mjs
 ```
 
 Zero failures required. Spellglass draws with **PIXI primitives only** — Graphics
-and TilingSprites of pattern tiles baked once on a 2D canvas, under a Graphics
-mask of the covered squares. There is no shader, filter, atlas or warm-up, and
-the check refuses one creeping back. To see it:
+under a mask of the covered squares. Check the cast at `seek=400`, the
+resting view at `seek=1200` and measurements at `inspect=1`. All three
+keep a clear tactical floor. Run the preview locally with
 
 ```bash
 node tools/pf2e-aoe-preview.mjs && node tools/preview-server.mjs
@@ -906,7 +907,7 @@ node tools/pf2e-aoe-preview.mjs && node tools/preview-server.mjs
 then `/.preview/aoe.html` (`sheet=functions|profiles|materials|shapes`,
 `floor=bright`, `zoom`, `shed`, `seek` for headless stills). Judge every change
 on **both floors**: a pale pattern that reads on a dark map washes out on
-parchment, which is what the ink shadow tile under each pattern is for. Three
+parchment, so the exact boundary gets a dark keyline. Three
 things are invisible in a diff. The outline is PF2e's staircase traced from the
 rules cells (`render/outline.mjs`), never the smooth shape. Every line is sized
 in screen pixels and divided by the stage zoom, so strokes rebuild past a 6%
@@ -935,8 +936,8 @@ reveals (hidden and never revealed never appears, revealed and not hidden
 flashes in early); that the preview plays the shipped renderer and prints the
 shipped `TIMINGS`, so its clock cannot drift; that every setting the renderer
 reads is registered; that every edge-intensity tier names a class the CSS
-defines, since one that resolves to nothing renders as "full"; that every sound
-profile carries all three stages; that a preset sets only `PRESET_VARS` (the
+defines, since one that resolves to nothing renders as "full". Insight stays
+silent even with values in the hidden legacy sound settings. A preset sets only `PRESET_VARS` (the
 tone `--insight-tone`, the edge correction and the body style), with a tone
 that is one of core's Ink and Signal hues (`registerTheme` enforces the same at
 runtime, and reads a legacy `--gl-accent` as the tone); that the skin reads no

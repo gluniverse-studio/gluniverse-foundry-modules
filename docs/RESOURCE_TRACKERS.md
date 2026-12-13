@@ -58,6 +58,16 @@ the time engine (see the clocks-tracker section of `feature-checks.md`).
 - Visibility is a presentation flag. The world setting reaches every client, so
   a hidden tracker is not a secret, and the editor says so.
 
+## In play
+
+Each strip keeps its type mark on the left, a name and progress in the
+middle and a rolling value on the right. Clock wedges meet at the centre and fill clockwise from twelve. The count stays beside the disc.
+Dice pools count remaining dice in diamonds. Promoted strips use amber while
+danger and completion keep their own colours. The GM’s controls appear on
+hover or keyboard focus. Compact mode retains the pool roll button, clock
+and progress strips. The sheet keeps its editing controls in view. The
+editor leads with a live strip and ignores invalid inputs on inactive types.
+
 ## Controls
 
 Click the value to step up, right-click it to step down (a pool refills). The

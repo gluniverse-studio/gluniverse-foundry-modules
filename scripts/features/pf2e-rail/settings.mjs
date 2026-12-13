@@ -23,6 +23,7 @@ export const SETTINGS = Object.freeze({
   hidePlayers: "ph.hidePlayers",
   gmRail: "ph.gmRail",
   folded: "ph.folded",
+  keepOpen: "ph.keepOpen",
   coreExploration: "ph.coreExploration",
   kitVolume: "ph.kitVolume",
   pinned: "ph.pinned",
@@ -53,6 +54,11 @@ export function registerSettings() {
     name: "GLRAIL.settings.coreExploration.name",
     hint: "GLRAIL.settings.coreExploration.hint",
     scope: "world", config: true, type: Boolean, default: true,
+  });
+  game.settings.register(SUITE_ID, SETTINGS.keepOpen, {
+    name: "GLRAIL.settings.keepOpen.name",
+    hint: "GLRAIL.settings.keepOpen.hint",
+    scope: "client", config: true, type: Boolean, default: false,
   });
   game.settings.register(SUITE_ID, SETTINGS.folded, { scope: "client", config: false, type: Boolean, default: false });
   game.settings.register(SUITE_ID, SETTINGS.pinned, { scope: "client", config: false, type: String, default: "" });

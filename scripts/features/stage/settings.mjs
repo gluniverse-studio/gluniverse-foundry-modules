@@ -11,6 +11,7 @@ import { SUITE_ID } from "../../core/const.mjs";
 export const KEY = Object.freeze({
   cast: "stage.cast",
   state: "stage.state",
+  shots: "stage.shots",
   layout: "stage.layout",
   comms: "stage.comms",
   commsLayout: "stage.commsLayout",
@@ -66,6 +67,10 @@ export function registerSettings() {
   hidden(KEY.legacyCommsWidth, Number, 0, null);
   hidden(KEY.legacyCommsInset, Number, 0, null);
   hidden(KEY.legacyCommsTop, Number, 0, null);
+
+  game.settings.register(SUITE_ID, KEY.shots, {
+    scope: "client", config: false, type: Object, default: {}, onChange: () => emit("shots"),
+  });
 
   game.settings.register(SUITE_ID, KEY.quality, {
     name: "GLSTAGE.settings.quality.name",

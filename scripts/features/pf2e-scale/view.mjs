@@ -22,7 +22,7 @@ export const valueText = (j) => (SIGNED.has(j.kind) ? sign(j.value) : markText(j
 /* ── the rung ─────────────────────────────────────────────────────── */
 
 /**
- * Five segments leaning on the cut, lit up to the band, toned by how hard
+ * Five level segments, lit up to the band, toned by how hard
  * the number is on the party. A spike past the fifth when off the top, a
  * hollow first when off the bottom.
  */
@@ -50,6 +50,16 @@ export function saySentence(j, t) {
   return t("GLSC.tip.pair", { first, near });
 }
 
+/** Place the actual value BETWEEN the five bands. The first and last
+ * half-steps are reserved for values beyond the printed marks. */
+export function benchmarkTrack(j, t) {
+  const x = Math.max(0, Math.min(100, 10 + 20 * j.p));
+  return `<div class="glsc-track" aria-hidden="true" style="--glsc-x:${x}%">
+    <div class="glsc-line"><i></i></div>
+    ${BANDS.map((key, i) => `<span${j.band === i ? ' class="is-here"' : ""}><small>${esc(t(`GLSC.bandShort.${key}`))}</small><b>${esc(markText(j.m[i]))}</b></span>`).join("")}
+  </div>`;
+}
+
 const tableRow = (label, m, hit, cls = "") => `<tr${cls ? ` class="${cls}"` : ""}><td>${esc(label)}</td>${m.map((x, i) => `<td${i === hit ? ' class="hit"' : ""}>${esc(markText(x))}</td>`).join("")}</tr>`;
 
 /**
@@ -61,7 +71,7 @@ export function TIP(j, { t, stat, name = "", formula = "", extra = "", flatten =
   if (!j) return "";
   const kind = ROW_KIND[j.kind] ?? j.kind;
   const head = [t(`GLSC.stat.${stat ?? j.kind}`), name, t("GLSC.tip.level", { n: j.level })].filter(Boolean).join(" · ");
-  const shown = formula ? `${esc(formula)}<span>${esc(markText(j.value))}</span>` : esc(valueText(j));
+  const shown = formula ? `${esc(formula)}<span>≈ ${esc(markText(j.value))}</span>` : esc(valueText(j));
   const near = (L) => marksFor(kind, L, j.reading, { at: (j.at ?? j.level) + (L - j.level) });
   const rows = [];
   const below = j.level > -1 ? near(j.level - 1) : null;
@@ -75,6 +85,7 @@ export function TIP(j, { t, stat, name = "", formula = "", extra = "", flatten =
   const lines = [extra, kind === "damage" ? t("GLSC.tip.average") : "", flatten && STAT_KINDS[kind]?.d20 ? t("GLSC.tip.flatten") : ""].filter(Boolean);
   return `<div class="glsc glsc-tipbody" data-tone="${j.tone}">
   <header><small>${esc(head)}</small><b>${shown}</b><span class="glsc-tipband">${BAND(j, t)}${RUNG(j, { size: "lg" })}</span></header>
+  ${benchmarkTrack(j, t)}
   <p class="glsc-say"><b>${esc(saySentence(j, t))}</b>${lines.length ? ` ${esc(lines.join(" "))}` : ""}</p>
   <table><tr><th></th>${heads}</tr>${rows.join("")}</table>
   <footer><b>${esc(t(`GLSC.table.${kind}`))}</b>${dagger ? `<span>${esc(t("GLSC.tip.derived"))}</span>` : ""}</footer>
@@ -134,31 +145,40 @@ export const QUOTED = new Set(["wall", "threeHigh", "twoExtremeSaves", "acAndHp"
 /* ── the read plate (NPC sheet) ───────────────────────────────────── */
 
 /**
- * One tell is one line: its label, what it names, the number and the rung.
- * The label is a column of its own, so the tells' names line up down the plate.
+ * Tactical reading order pairs each icon and verb with the named statistic,
+ * its value and its band. Only the numbers that exist get a place.
  */
+const TELL_ART = {
+  aimAt: '<circle cx="10" cy="10" r="6.5"/><path d="M10 0v6m0 8v6M0 10h6m8 0h6"/><circle cx="10" cy="10" r="1"/>',
+  wall: '<path d="M10 1 18 4v5q0 6-8 10Q2 15 2 9V4zM6 6l4-1.5L14 6v4l-4 4-4-4z"/>',
+  leadsWith: '<path d="M3 18 15 6m-9 5 4 4M8 9l6-6 4-1-1 4-6 6M2 15l3 3"/>',
+  opening: '<path d="M11 1 3 12h6l-1 7 9-11h-7z"/>',
+};
+const tellIcon = (key) => `<svg class="glsc-glyph" viewBox="0 0 20 20" aria-hidden="true" focusable="false">${TELL_ART[key]}</svg>`;
+
 const TELL = (key, x, t) => {
   if (!x?.j) return "";
   const what = x.key === "strike" || x.key === "spell" ? x.name : x.key === "weakness" ? x.name : t(`GLSC.stat.${x.key}`);
   const num = x.key === "strike" && x.formula ? x.formula : valueText(x.j);
-  return `<div class="glsc-tell" data-tone="${x.j.tone}" data-tell="${key}"><dt>${esc(t(`GLSC.tell.${key}`))}</dt><dd><b>${esc(what)}</b><em>${esc(num)}</em>${RUNG(x.j, { size: "sm" })}</dd></div>`;
+  return `<div class="glsc-tell" data-tone="${x.j.tone}" data-tell="${key}"><dt>${tellIcon(key)}${esc(t(`GLSC.tell.${key}`))}</dt><dd><b>${esc(what)}</b><em>${esc(num)}</em>${RUNG(x.j, { size: "sm" })}</dd></div>`;
 };
 
 /**
- * The plate under the sheet's name: a strip two lines high. The role on a
- * paper slab, the tells in two columns, the warning flag and the ruler at the
+ * The plate under the sheet's name: the role on a
+ * paper slab, the tactical tells, the warning flag and the ruler at the
  * end; the warning list opens under it.
  */
+const tacticalRead = (tells = {}, t) => `<dl class="glsc-tells">${TELL("aimAt", tells.aimAt, t)}${TELL("opening", tells.opening, t)}${TELL("wall", tells.wall, t)}${TELL("leadsWith", tells.leadsWith, t)}</dl>`;
+
 export function READ(model, t, { open = false, notes = true } = {}) {
   if (!model) return "";
   const r = roleText(model, t);
   const n = model.warnings?.length ?? 0;
-  const tells = model.tells ?? {};
   const lean = [r.boss, r.leans].filter(Boolean).join(" · ");
   return `<section class="glsc glsc-read${open ? " is-open" : ""}" data-glsc-read>
   <div class="glsc-row">
     <div class="glsc-role"><small>${esc(t("GLSC.role.builtAs"))}</small><b>${esc(r.role)}</b>${lean ? `<i>${esc(lean)}</i>` : ""}</div>
-    <dl class="glsc-tells">${TELL("aimAt", tells.aimAt, t)}${TELL("wall", tells.wall, t)}${TELL("leadsWith", tells.leadsWith, t)}${TELL("opening", tells.opening, t)}</dl>
+    ${tacticalRead(model.tells, t)}
     <div class="glsc-meta"><button type="button" class="glsc-flag${n ? "" : " is-clean"}" data-glsc-act="warns" aria-expanded="${open}">${esc(flagText(model, t))}</button><span class="glsc-rd">${esc(readingText(model, t))}</span></div>
   </div>
   <div class="glsc-list">${WARNS(model, t, { notes })}</div>
@@ -167,7 +187,7 @@ export function READ(model, t, { open = false, notes = true } = {}) {
 
 /* ── the Creaturedex GM plate ─────────────────────────────────────── */
 
-const CELL = (label, j, num, { aim = false } = {}) => (j ? `<div class="glsc-c${aim ? " is-aim" : ""}" data-tone="${j.tone}"><small>${esc(label)}</small><b>${num}</b>${RUNG(j)}</div>` : "");
+const CELL = (label, j, num, { aim = false } = {}) => (j ? `<div class="glsc-c${aim ? " is-aim" : ""}" data-tone="${j.tone}"><small title="${esc(label)}">${aim ? tellIcon("aimAt") : ""}${esc(label)}</small><b>${num}</b>${RUNG(j)}</div>` : "");
 
 /** The plate's cells, up to `cap`. */
 export function dexCells(model, t, cap = 12) {
@@ -215,7 +235,8 @@ export function DEX(model, t, { open = false, notes = true } = {}) {
   const n = model.warnings?.length ?? 0;
   const say = recallLine(model, t);
   return `<section class="glsc glsc-plate${open ? " is-open" : ""}" data-glsc-plate>
-  <header><span class="glsc-ey">${RUNG({ n: Math.max(1, Math.min(5, (model.ac?.n ?? 3))), tone: "mod" }, { size: "sm", extra: "is-mark" })}${esc(t("GLSC.dex.title"))}</span><span class="glsc-gm">${esc(t("GLSC.dex.gmOnly"))}</span><span class="glsc-rolebig">${esc(r.role)}</span>${r.leans || r.boss ? `<span class="glsc-lean">${esc([r.boss, r.leans].filter(Boolean).join(" · "))}</span>` : ""}<span class="glsc-sp"></span><button type="button" class="glsc-flag${n ? "" : " is-clean"}" data-glsc-act="warns" aria-expanded="${open}">${esc(flagText(model, t))}</button><span class="glsc-rd">${esc(readingText(model, t))}</span></header>
+  <header><span class="glsc-ey">${esc(t("GLSC.dex.title"))}</span><span class="glsc-gm">${esc(t("GLSC.dex.gmOnly"))}</span><span class="glsc-rolebig">${esc(r.role)}</span>${r.leans || r.boss ? `<span class="glsc-lean">${esc([r.boss, r.leans].filter(Boolean).join(" · "))}</span>` : ""}<span class="glsc-sp"></span><button type="button" class="glsc-flag${n ? "" : " is-clean"}" data-glsc-act="warns" aria-expanded="${open}">${esc(flagText(model, t))}</button><span class="glsc-rd">${esc(readingText(model, t))}</span></header>
+  ${tacticalRead(model.tells, t)}
   <div class="glsc-cells">${dexCells(model, t).join("")}</div>
   ${say ? `<p class="glsc-recall"><b>${esc(t("GLSC.say.lead"))}</b> ${esc(say)}</p>` : ""}
   <div class="glsc-list">${WARNS(model, t, { notes })}</div>

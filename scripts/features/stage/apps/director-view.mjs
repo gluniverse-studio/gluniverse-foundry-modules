@@ -21,7 +21,7 @@ import { escapeHTML, foldText } from "../../../core/util.mjs";
 import {
   COMMS_ALIGN, COMMS_EDGES, COMMS_STYLES, DEFAULT_IMAGE, MAX_CALLS, MAX_ON_STAGE, NAMEPLATES, REACTIONS,
 } from "../model.mjs";
-import { LIGHT_DIALS, MOODS, MOOD_ROOMS } from "../light/rig.mjs";
+import { AIR, LIGHT_DIALS, MOODS, MOOD_ROOMS } from "../light/rig.mjs";
 
 /** What a roster search matches against (search.mjs keeps the same rule for the world). */
 const castHaystack = (m) => foldText([m?.name, m?.title].filter(Boolean).join(" "));
@@ -160,15 +160,25 @@ export function directorModel(input, L) {
   const focusName = state.focus ? byId.get(state.focus)?.name ?? null : null;
   const inset = r3(((1 - layout.width) / 2) * 100);
 
+  const anchor = state.focus ?? (state.shot !== "wide" ? state.close : null) ?? state.on[0]?.id;
   const stage = {
     visible: state.visible,
     marks,
+    compact: !!input.compact,
+    anchor,
+    memories: Array.from({ length: 4 }, (_, i) => {
+      const snap = input.shots?.[i];
+      if (!snap) return null;
+      const people = snap.shot === "pair" ? [snap.close, snap.partner] : snap.shot === "close" ? [snap.close] : snap.on.map(m => m.id);
+      return { names: people.map(id => byId.get(id)?.name).join(" · "), kind: snap.shot };
+    }),
     any: marks.length > 0,
     full,
     count: L("GLSTAGE.director.stage.count", { n: state.on.length, max: MAX_ON_STAGE }),
-    shot: closeName ? L("GLSTAGE.director.stage.shotClose", { name: closeName }) : L("GLSTAGE.director.stage.shotWide"),
+    shot: state.shot === "pair" ? L("GLSTAGE.director.stage.shotPair", { a: byId.get(state.close)?.name, b: byId.get(state.partner)?.name }) : closeName ? L("GLSTAGE.director.stage.shotClose", { name: closeName }) : L("GLSTAGE.director.stage.shotWide"),
     focus: focusName ? L("GLSTAGE.director.stage.focusOn", { name: focusName }) : null,
-    isClose: !!closeName,
+    isClose: state.shot !== "wide",
+    framed: state.shot === "pair" ? 2 : state.shot === "close" ? 1 : state.on.length,
     figure: layout.figure,
     inset,
     backdrop,
@@ -226,6 +236,7 @@ export function directorModel(input, L) {
   const lightCtx = scene && light ? {
     scene: scene.name || scene.id,
     backdrop,
+    air: AIR.map(value => ({ value, label: L(`GLSTAGE.air.${value}`), active: light.air === value })),
     moods: MOODS.map((mood) => ({ mood, label: L(`GLSTAGE.mood.${mood}`), active: light.mood === mood, swatch: moodSwatch(mood) })),
     dials: Object.entries(LIGHT_DIALS).map(([key, [min, max]]) => dial("light", key, light[key], {
       min, max, kind: max > 1 ? "num" : "pct", label: L(`GLSTAGE.light.${key}.name`), hint: L(`GLSTAGE.light.${key}.hint`),
@@ -337,9 +348,11 @@ function header(m, L) {
   return `<header class="glstage-dir-head">`
     + `<div class="glstage-dir-tallies">${tally("toggleStage", s.visible, L("GLSTAGE.director.tab.stage"), "GLSTAGE.director.status.stageUp", "GLSTAGE.director.status.stageDown")}`
     + `${tally("toggleComms", c.visible, L("GLSTAGE.director.tab.comms"), "GLSTAGE.director.status.commsUp", "GLSTAGE.director.status.commsDown", !c.any && !c.visible)}</div>`
+    + `<span class="glstage-dir-lens" style="--glstage-framed:${s.framed}" data-tooltip="${e(s.shot)}" aria-label="${e(s.shot)}">${s.framed}</span>`
     + `<div class="glstage-dir-shot${s.isClose ? " is-close" : ""}"><span class="glstage-dir-shot-main">${e(s.shot)}</span>`
     + `<span class="glstage-dir-shot-sub">${s.focus ? e(s.focus) : e(s.count)}</span></div>`
     + `${btn("wide", L("GLSTAGE.director.stage.wide"), { iconCls: "fa-solid fa-expand", disabled: !s.isClose, tooltip: L("GLSTAGE.director.stage.wideHint") })}`
+    + iconBtn("compact", "fa-solid fa-compress", L("GLSTAGE.director.stage.compact"))
     + `</header>`
     + `<nav class="glstage-dir-tabs" role="tablist">${m.tabs.map((t) => `<button type="button" class="glstage-dir-tab${t.active ? " is-active" : ""}" data-action="stageTab" data-tab="${t.id}" role="tab"`
       + ` aria-selected="${t.active ? "true" : "false"}">${icon(t.icon)}<span>${e(t.label)}</span></button>`).join("")}</nav>`;
@@ -354,13 +367,24 @@ function stagePane(m, L) {
     + `<img class="${k.flip ? "is-flipped" : ""}" src="${e(k.src)}" alt="" decoding="async" draggable="false">`
     + `<span class="glstage-dir-fig-name">${e(k.name)}</span></div>`).join("");
   const strip = `<div class="glstage-dir-strip" aria-label="${e(L("GLSTAGE.director.stage.strip"))}">`
-    + `${s.backdrop ? `<img class="glstage-dir-strip-bg" src="${e(s.backdrop)}" alt="" decoding="async" draggable="false">` : ""}`
+    + `${s.backdrop ? /\.(webm|mp4|m4v|ogv|mov)(?:[?#]|$)/i.test(s.backdrop) ? `<video class="glstage-dir-strip-bg" src="${e(s.backdrop)}" muted playsinline preload="metadata"></video>` : `<img class="glstage-dir-strip-bg" src="${e(s.backdrop)}" alt="" decoding="async" draggable="false">` : ""}`
     + `<span class="glstage-dir-strip-floor" aria-hidden="true"></span>`
     + `<div class="glstage-dir-track" data-track data-figure="${s.figure}" style="left: ${s.inset}%; right: ${s.inset}%">${figs}</div>`
     + `${s.any ? "" : `<p class="glstage-dir-strip-empty">${e(L("GLSTAGE.director.stage.emptyStrip"))}</p>`}`
     + `<span class="glstage-dir-strip-count">${e(s.count)}</span>`
     + `${s.any ? `<span class="glstage-dir-strip-hint">${e(L("GLSTAGE.director.stage.dragHint"))}</span>` : ""}</div>`;
 
+  const memories = s.memories.map((take, slot) => {
+    const data = { slot };
+    const number = String(slot + 1).padStart(2, "0");
+    const shotIcon = { pair: "fa-user-group", close: "fa-user", wide: "fa-users" };
+    const label = take ? take.names : L("GLSTAGE.director.stage.save");
+    return `<div class="glstage-dir-take${take ? " is-saved" : ""}">`
+      + btn(take ? "recallShot" : "saveShot", number+"  "+label, { data, disabled: !take && !s.any,
+        iconCls: "fa-solid " + (take ? shotIcon[take.kind] : "fa-plus"),
+        tooltip: take ? L("GLSTAGE.director.stage.recall", { names: label }) : L("GLSTAGE.director.stage.saveHint") })
+      + (take ? iconBtn("clearShot", "fa-solid fa-xmark", L("GLSTAGE.director.stage.clearShot"), { data }) : "") + "</div>";
+  }).join("");
   const rows = s.marks.map((k) => {
     const data = { id: k.id };
     return `<li class="glstage-dir-mark${k.selected ? " is-selected" : ""}${k.focus ? " is-focus" : ""}" data-mark-row="${e(k.id)}">`
@@ -369,6 +393,7 @@ function stagePane(m, L) {
       + iconBtn("focus", "fa-solid fa-crosshairs", L("GLSTAGE.director.stage.focus"), { data, on: k.focus })
       + iconBtn("closeUp", "fa-solid fa-magnifying-glass-plus", L("GLSTAGE.director.stage.closePush"), { data: { id: k.id, cut: "push" }, on: k.closePush })
       + iconBtn("closeUp", "fa-solid fa-scissors", L("GLSTAGE.director.stage.closeCut"), { data: { id: k.id, cut: "cut" }, on: k.closeCut })
+      + iconBtn("pair", "fa-solid fa-user-group", L("GLSTAGE.director.stage.pair", { name: s.marks.find(x => x.id === s.anchor)?.name }), { data: { ...data, anchor: s.anchor }, disabled: s.anchor === k.id })
       + `</span><span class="glstage-dir-cluster glstage-dir-cluster--quiet" role="group" aria-label="${e(L("GLSTAGE.director.stage.reactions"))}">`
       + m.reactions.map((r) => iconBtn("react", r.icon, r.label, { data: { id: k.id, kind: r.kind } })).join("")
       + `</span><span class="glstage-dir-cluster" role="group">`
@@ -385,7 +410,7 @@ function stagePane(m, L) {
     + `</li>`).join("");
 
   return `<section class="glstage-dir-pane glstage-dir-pane--stage" data-pane="stage"${attr("hidden", m.tab !== "stage")}>`
-    + `<div class="glstage-dir-split"><div class="glstage-dir-col glstage-dir-scroll" data-keep-scroll="stage-main">${strip}`
+    + `<div class="glstage-dir-split"><div class="glstage-dir-col glstage-dir-scroll" data-keep-scroll="stage-main">${strip}<div class="glstage-dir-takes">${memories}</div>`
     + `<div class="glstage-dir-bar">${kicker(L("GLSTAGE.director.tab.stage"), `<span class="glstage-dir-kicker-count">${e(s.count)}</span>`)}<span class="glstage-dir-bar-end">`
     + btn("spread", L("GLSTAGE.director.stage.spread"), { iconCls: "fa-solid fa-arrows-left-right-to-line", disabled: !s.any, tooltip: L("GLSTAGE.director.stage.spreadHint"), cls: "glstage-dir-btn--sm" })
     + btn("clearStage", L("GLSTAGE.director.stage.clear"), { iconCls: "fa-solid fa-broom", kind: "danger", disabled: !s.any, tooltip: L("GLSTAGE.director.stage.clearHint"), cls: "glstage-dir-btn--sm" })
@@ -490,6 +515,7 @@ function lightPane(m, L) {
     + `<span class="glstage-dir-bar-end">${btn("lightReset", L("GLSTAGE.director.light.reset"), { iconCls: "fa-solid fa-rotate-left", cls: "glstage-dir-btn--sm" })}</span></div>`
     + `<section class="glstage-dir-group">${kicker(L("GLSTAGE.director.light.mood"))}<div class="glstage-dir-moods">${moods}</div>`
     + `<p class="glstage-dir-hint">${e(L(l.off ? "GLSTAGE.director.light.offHint" : "GLSTAGE.director.light.moodHint"))}</p></section>`
+    + `<div class="glstage-dir-field-line glstage-dir-air">${kicker(L("GLSTAGE.director.light.air"))}${seg(l.air, "atmosphere")}</div>`
     + `<section class="glstage-dir-group${l.off ? " is-dimmed" : ""}">${kicker(L("GLSTAGE.director.light.dials"))}<div class="glstage-dir-dials glstage-dir-dials--2">${l.dials.map(dialRow).join("")}`
     + `<div class="glstage-dir-angle"><label class="glstage-dir-check"><input type="checkbox" data-bind="light:angleAuto"${attr("checked", l.angleAuto)}><span>${e(L("GLSTAGE.director.light.angleAuto"))}</span></label>${dialRow(l.angle)}</div></div>`
     + `<div class="glstage-dir-switches">${toggle("darkness", l.darkness, L("GLSTAGE.director.light.darkness"), L("GLSTAGE.director.light.darknessHint"))}`
@@ -533,7 +559,7 @@ function commsPane(m, L) {
 
 /** The whole panel. */
 export function renderDirector(m, L) {
-  return `<div class="glstage-dir gl-type" data-tab="${m.tab}">${header(m, L)}${stagePane(m, L)}${castPane(m, L)}${lightPane(m, L)}${commsPane(m, L)}</div>`;
+  return `<div class="glstage-dir gl-type${m.stage.compact ? " is-compact" : ""}" data-tab="${m.tab}">${header(m, L)}${stagePane(m, L)}${castPane(m, L)}${lightPane(m, L)}${commsPane(m, L)}</div>`;
 }
 
 /**

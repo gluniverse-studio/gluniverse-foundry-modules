@@ -10,8 +10,9 @@ One system must own a given element/property while it animates. Suppress conflic
 
 | Feature | Motion ownership |
 | --- | --- |
-| Insight | Edge/cut/card/content reveal and audio cues share a timeline; dismissal freezes the reveal, preserves centering and releases the queue once. |
-| Stage | Visibility, slot content, layout and exit have separate cancellable channels; new actor assignments invalidate pending swaps. |
+| Insight | Edge, engraved eye, opening band and message share one silent timeline. Acknowledging freezes the reveal, preserves centering and releases the queue once. |
+| Theatre | The cue clock gates the cover, scene change and title. The compass and paper print settle before the title hold. Reduced motion fades the text and leaves Limbo still. |
+| Stage | The director samples the fade through black, focus and framing from one clock. A two-shot reframes each face without changing marks. Reduced and zero motion skip the dip, idle effects and camera travel. |
 | Initiative | Rail movement uses existing FLIP variables and round continuity; collect ghosts and per-kind splashes own cleanup. |
 | Clocks Tracker | HUD width animation releases intrinsic sizing after settling. |
 | Stream Pacer | Each band lane owns its arrival (drop, wipe, sweep), flare and exit; a kept lane never replays its arrival. The Dire Peril splash is CSS keyframes sharing one length (`--sp-peril-stage`, from `TIMING.perilStage`) and one owner for its fade that ends once, by running out or by the peril ending under it. Running text and the countdown hairline are CSS on the compositor. |

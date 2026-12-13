@@ -313,7 +313,12 @@ export class RailHost {
       const key = String(setting?.key ?? "");
       if (key.endsWith(".od.ledger") || key.endsWith(".od.partyKnowledge") || key.includes(".dex.")) { clearKnowledgeCache(); this.schedule(); }
     });
-    this.on("clientSettingChanged", (key) => { if (String(key).startsWith(`${SUITE_ID}.ph.`)) { this.dock(); this.schedule(); } });
+    this.on("clientSettingChanged", (key) => {
+      if (!String(key).startsWith(`${SUITE_ID}.ph.`)) return;
+      if (key === `${SUITE_ID}.${SETTINGS.keepOpen}`) this.commandsOpen = false;
+      this.dock();
+      this.schedule();
+    });
   }
 
   /** One refresh per frame however many hooks fire. A background tab starves
@@ -676,9 +681,11 @@ export class RailHost {
     if (!subj) { this.clear(); return; }
     const model = await this.readNow(subj);
     if (gen !== this.gen || !this.el) return;
+    if (subj.role === "player") model.keepOpen = setting(SETTINGS.keepOpen, false);
     if (model.kit) model.kit = aimed(model.kit, { markOf: (u) => this.markOf(u), loose: this.aimLoose.get(subj.actor?.id) ?? null });
     const key = `${subj.role}:${subj.actor?.uuid ?? ""}`;
     this.subj = subj;
+    if (key !== this.subjectKey || model.turnbar?.mine || model.turnbar?.mode !== "encounter" || model.folded) this.commandsOpen = false;
     if (key !== this.subjectKey) {
       this.subjectKey = key;
       this.fs = { ...this.fs, open: false };
@@ -746,6 +753,7 @@ export class RailHost {
   compose() {
     const m = this.model;
     const o = { ...m, ...(m.util ? { util: { ...m.util, open: this.open.drawer } } : {}), ...(m.medic ? { medic: { ...m.medic, open: this.open.drawer === "medic", visitArmed: !!m.medic.visit2 && this.medicVisit === this.subj?.actor?.id } } : {}) };
+    o.commandsOpen = this.commandsOpen;
     if (this.marking && o.kit?.id === "quarry") o.kit = { ...o.kit, marking: this.marking };
     /* the thaumaturge's mark as this viewer may see it, and the exploit standing */
     if (o.kit?.id === "thaum") o.kit = exploited(o.kit, { markOf: (u) => this.markOf(u), exploiting: this.exploiting });
@@ -798,6 +806,7 @@ export class RailHost {
     for (const h of heroes) h.remove();
     this.el.innerHTML = V.RAIL(this.compose(), t);
     const root = this.root;
+    if (!arrive && same) D.switchCommands(root, was?.dataset.commands);
     if (heroes.length) { const box = document.createElement("div"); box.append(...heroes); D.carryKitCard(box, root); }
     this.light.attach(root);
     this.panache.attach(root);
@@ -1357,6 +1366,21 @@ export class RailHost {
       if (d.kit) return kitPress(this, d.kit, b, e);
       if (d.medic) return this.pressMedic(d.medic, b, e);
       if (d.ded) return dedPress(this, d.ded, b, e);
+      if (d.act === "keep-open") {
+        await game.settings.set(SUITE_ID, SETTINGS.keepOpen, !setting(SETTINGS.keepOpen, false));
+        return;
+      }
+      if (d.act === "commands") {
+        this.commandsOpen = !this.commandsOpen;
+        if (d.page && m.deck.tabs.some((x) => x.key === d.page)) {
+          this.viewOf(actor).tab = d.page;
+          this.model = { ...m, deck: { ...m.deck, tab: d.page } };
+        }
+        this.peek = null;
+        this.render();
+        this.root?.querySelector(d.page ? ".gph-tab.on" : ".gph-reach")?.focus({ preventScroll: true });
+        return;
+      }
       if (d.act === "fold") { await game.settings.set(SUITE_ID, SETTINGS.folded, !m.folded); return; }
       if (d.act === "close") { if (this.fs.open) this.closeFinder(); else { this.open.drawer = null; this.render(); } return; }
       if (d.act === "frame") return this.frame();

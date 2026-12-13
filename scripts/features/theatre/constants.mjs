@@ -44,7 +44,7 @@ export const ENTRY_KINDS = Object.freeze(["shot", "hold"]);
  *   centre  — dip to black and back, centred title with tracking collapse (the default)
  *   chapter — the outgoing view eases back and dissolves; lower-left chapter title
  *   credits — letterbox bars close and reopen; credit-style title in the lower bar
- *   wipe    — a soft 115° edge wipes the outgoing view away; upper-right title
+ *   wipe    — a soft vertical edge wipes the outgoing view away; upper-right title
  *   cut     — a near-instant crossfade; centred title
  */
 export const STYLES = Object.freeze(["centre", "chapter", "credits", "wipe", "cut"]);
@@ -67,8 +67,8 @@ export const CUE_KINDS = Object.freeze(["shot", "title", "hold", "line"]);
  */
 export const FACES = Object.freeze({
   gsflex: Object.freeze({
-    family: "\"Google Sans Flex\", sans-serif", weight: 850, stretch: "100%", track: "-0.02em", upper: true,
-    secondary: Object.freeze({ family: "\"Google Sans Flex\", sans-serif", weight: 300, stretch: "100%", style: "normal", track: "0.45em", upper: true }),
+    family: "\"Google Sans Flex\", sans-serif", weight: 800, style: "normal", stretch: "100%", track: "-0.025em", upper: true,
+    secondary: Object.freeze({ family: "\"Google Sans Flex\", sans-serif", weight: 670, stretch: "100%", style: "normal", track: "0.21em", upper: true }),
   }),
   archivo: Object.freeze({
     family: "\"Archivo\", sans-serif", weight: 800, stretch: "125%", track: "0.02em", upper: true,
@@ -76,11 +76,11 @@ export const FACES = Object.freeze({
   }),
   cinzel: Object.freeze({
     family: "\"Cinzel\", serif", weight: 700, stretch: "100%", track: "0.06em", upper: true,
-    secondary: Object.freeze({ family: "\"Cormorant Garamond\", serif", weight: 400, stretch: "100%", style: "italic", track: "0.12em", upper: false }),
+    secondary: Object.freeze({ family: "\"Cormorant Garamond\", serif", weight: 400, stretch: "100%", style: "normal", track: "0.12em", upper: false }),
   }),
   cormorant: Object.freeze({
     family: "\"Cormorant Garamond\", serif", weight: 600, stretch: "100%", track: "0.03em", upper: true,
-    secondary: Object.freeze({ family: "\"Cormorant Garamond\", serif", weight: 300, stretch: "100%", style: "italic", track: "0.1em", upper: false }),
+    secondary: Object.freeze({ family: "\"Cormorant Garamond\", serif", weight: 300, stretch: "100%", style: "normal", track: "0.1em", upper: false }),
   }),
   oxanium: Object.freeze({
     family: "\"Oxanium\", sans-serif", weight: 700, stretch: "100%", track: "0.04em", upper: true,

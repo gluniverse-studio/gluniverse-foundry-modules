@@ -283,7 +283,7 @@ function build() {
       if (data.cellStateAt(cells, item.token[0], item.token[1], G) >= 0.75) view.setTokenMarks([[item.token[0] - G / 2, item.token[1] - G / 2, G, G]]);
     }
     /* The shipped identity plate, standing where the host stands it. */
-    const pl = plate.buildPlate(PIXI, { title: item.tag, detail: item.sub, tone: lk.hot, grid: G, resolution: 3 });
+    const pl = plate.buildPlate(PIXI, { title: item.tag, detail: item.sub, tone: lk.hot, fn: lk.fn, grid: G, resolution: 3 });
     const at = view.labelAnchor;
     pl.position.set(at.x, at.y);
     plateLayer.addChild(pl);
@@ -319,9 +319,9 @@ function frame(dt) {
       else a.anim.step(dt);
     }
     if (a.anim.dead) { a.view.ground.visible = a.view.overlay.visible = a.plate.visible = false; continue; }
-    a.view.update({ time: a.anim.time, enter: a.anim.enter, eased: a.anim.eased, settle: a.anim.settle, presence: a.anim.presence,
+    a.view.update({ inspected: inspect, time: a.anim.time, enter: a.anim.enter, eased: a.anim.eased, settle: a.anim.settle, presence: a.anim.presence,
       shock: a.anim.shock, pulse: a.anim.pulseProgress, zoom, shed, still: a.anim.still, motionScale: a.anim.motionScale });
-    a.plate.scale.set(Math.min(1.6, Math.max(0.78, 1 / zoom)));
+    a.plate.scale.set(1 / zoom);
     a.plate.alpha = a.anim.presence;
     a.plate.setInspected(inspect && !a.anim.leaving);
   }
@@ -386,7 +386,7 @@ async function buildUi() {
   if (q.get("advanced") === "1") regionPane.querySelector(".gl-aoe-advanced").open = true;
 
   const createPane = $("pv-create").querySelector(".window-content");
-  createPane.innerHTML = controls.creatorContent();
+  createPane.innerHTML = `<form>${controls.creatorContent()}</form>`;
   controls.bindCreatorDialog(null, { element: createPane });
 }
 

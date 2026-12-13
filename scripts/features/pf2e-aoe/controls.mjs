@@ -12,6 +12,7 @@ import { compactPresentation } from "./schema.mjs";
 
 const TOOL = "pf2e-aoe-create";
 const SHAPES = Object.freeze(["burst", "cone", "line", "square", "emanation"]);
+const SHAPE_ICON = { burst: "burst", cone: "fan", line: "arrow-right-long", square: "square", emanation: "circle-dot" };
 const SHAPE_SET = new Set(SHAPES);
 const PROFILE_SET = new Set(BUILTIN_PROFILES.map((entry) => entry.id));
 
@@ -61,15 +62,25 @@ export function creatorContent() {
   const color = normalizeColor(draft.color, "#759dff");
   const unit = sceneUnit();
   const shapeOptions = SHAPES.map((id) =>
-    `<option value="${id}"${draft.shape === id ? " selected" : ""}>${escapeHTML(t(`GLAOE.Creator.Shape.${id}`))}</option>`
+    `<label class="gl-aoe-shape" title="${escapeAttr(t(`GLAOE.Creator.Shape.${id}`))}">`
+    + `<input type="radio" name="shape" value="${id}"${draft.shape === id ? " checked" : ""}>`
+    + `<i class="fa-solid fa-${SHAPE_ICON[id]}" aria-hidden="true"></i>`
+    + `<span>${escapeHTML(t(`GLAOE.Creator.Shape.${id}`))}</span></label>`
   ).join("");
   const profileOptions = BUILTIN_PROFILES.map((entry) =>
     `<option value="${entry.id}"${profileId === entry.id ? " selected" : ""}>${escapeHTML(t(entry.nameKey))}</option>`
   ).join("");
 
   return `
-    <form class="gl-aoe-create-form">
-      <p class="gl-aoe-create-intro">${escapeHTML(t("GLAOE.Creator.Intro"))}</p>
+    <div class="gl-aoe-create-form">
+      <div class="gl-aoe-shapes" role="radiogroup" aria-label="${escapeAttr(t("GLAOE.Creator.ShapeLabel"))}">${shapeOptions}</div>
+      <div class="gl-aoe-create-grid">
+        <label class="gl-aoe-field"><span>${escapeHTML(tf("GLAOE.Creator.Size", { unit }))}</span>
+          <input type="number" name="size" min="1" max="1000" step="1" value="${Number(draft.size) || 20}"></label>
+        <label class="gl-aoe-field gl-aoe-create-width"${draft.shape === "line" ? "" : " hidden"}><span>${escapeHTML(tf("GLAOE.Creator.Width", { unit }))}</span>
+          <input type="number" name="width" min="1" max="100" step="1" value="${Number(draft.width) || 5}"></label>
+        <p class="gl-aoe-create-intro"></p>
+      </div>
       <div class="form-group">
         <label>${escapeHTML(t("GLAOE.Creator.Name"))}</label>
         <div class="form-fields"><input type="text" name="name" maxlength="80" value="${escapeAttr(draft.name)}" placeholder="${escapeAttr(t("GLAOE.Creator.NamePlaceholder"))}"></div>
@@ -78,20 +89,6 @@ export function creatorContent() {
         <label>${escapeHTML(t("GLAOE.RegionStyle.Label"))}</label>
         <div class="form-fields"><input type="text" name="label" maxlength="80" value="${escapeAttr(draft.label)}" placeholder="${escapeAttr(t("GLAOE.RegionStyle.LabelPlaceholder"))}"></div>
         <p class="hint">${escapeHTML(t("GLAOE.RegionStyle.LabelHint"))}</p>
-      </div>
-      <div class="gl-aoe-create-grid">
-        <div class="form-group">
-          <label>${escapeHTML(t("GLAOE.Creator.ShapeLabel"))}</label>
-          <div class="form-fields"><select name="shape">${shapeOptions}</select></div>
-        </div>
-        <div class="form-group">
-          <label>${escapeHTML(tf("GLAOE.Creator.Size", { unit }))}</label>
-          <div class="form-fields"><input type="number" name="size" min="1" max="1000" step="1" value="${Number(draft.size) || 20}"></div>
-        </div>
-      </div>
-      <div class="form-group gl-aoe-create-width"${draft.shape === "line" ? "" : " hidden"}>
-        <label>${escapeHTML(tf("GLAOE.Creator.Width", { unit }))}</label>
-        <div class="form-fields"><input type="number" name="width" min="1" max="100" step="1" value="${Number(draft.width) || 5}"></div>
       </div>
       <div class="gl-aoe-create-grid">
         <div class="form-group gl-aoe-create-profile">
@@ -110,12 +107,11 @@ export function creatorContent() {
           </div>
         </div>
       </div>
-      <p class="hint">${escapeHTML(t("GLAOE.Creator.PlacementHint"))}</p>
-    </form>`;
+    </div>`;
 }
 
 export function bindCreatorDialog(_event, dialog) {
-  const form = dialog.element?.querySelector("form.gl-aoe-create-form");
+  const form = dialog.element?.querySelector(".gl-aoe-create-form")?.closest("form");
   if (!form) return;
   const shape = form.elements.shape;
   const color = form.elements.color;
@@ -129,7 +125,14 @@ export function bindCreatorDialog(_event, dialog) {
     const palette = colorOverride?.checked && color?.value ? { body: color.value } : entry.appearance?.palette ?? null;
     paintSwatchElement(swatch, lookFor(entry.semantics, { ...entry.appearance, palette }));
   };
-  shape?.addEventListener("change", () => width?.toggleAttribute("hidden", shape.value !== "line"));
+  const syncShape = () => {
+    const showWidth = shape.value === "line";
+    width.hidden = !showWidth;
+    form.elements.width.disabled = !showWidth;
+    form.querySelector(".gl-aoe-create-intro").textContent = t(shape.value === "emanation" ? "GLAOE.Creator.PlacementHint" : "GLAOE.Creator.Intro");
+  };
+  for (const choice of shape) choice.addEventListener("change", syncShape);
+  syncShape();
   color?.addEventListener("input", () => { if (output) output.value = color.value; paint(); });
   colorOverride?.addEventListener("change", () => { if (color) color.disabled = !colorOverride.checked; paint(); });
   profile?.addEventListener("change", paint);

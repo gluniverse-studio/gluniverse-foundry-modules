@@ -17,20 +17,21 @@ export function registerSettings() {
     },
   });
 
+  // Preserve migrated values for older clients. The arrival is silent.
   game.settings.register(SUITE_ID, "insight.soundEnabled", {
     name: "INSIGHT.SettingSoundEnabled",
     hint: "INSIGHT.SettingSoundEnabledHint",
     scope: "client",
-    config: true,
+    config: false,
     type: Boolean,
-    default: true,
+    default: false,
   });
 
   game.settings.register(SUITE_ID, "insight.soundVolume", {
     name: "INSIGHT.SettingSoundVolume",
     hint: "INSIGHT.SettingSoundVolumeHint",
     scope: "client",
-    config: true,
+    config: false,
     type: Number,
     default: 0.5,
     range: { min: 0, max: 1, step: 0.1 },
@@ -40,10 +41,9 @@ export function registerSettings() {
     name: "INSIGHT.SettingSoundFile",
     hint: "INSIGHT.SettingSoundFileHint",
     scope: "world",
-    config: true,
+    config: false,
     type: String,
     default: "",
-    filePicker: "audio",
   });
 
   game.settings.register(SUITE_ID, "insight.edgeIntensity", {

@@ -13,7 +13,10 @@ import { PLATE_FONTS } from "./render/plate.mjs";
 
 const ROOT_Z = 650; // over tokens, under walls/controls
 const SETTLE_MS = 160; // quiet time after the last move before the mask is rebuilt
-const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
+// A placement may have no document id, or share its source's id. A local
+// preview has its own lifetime and must never replace the placed Region.
+export const regionKey = (region) => region?.isPreview ? region : region?.id;
 
 function priority(region) {
   let score = 0;
@@ -47,7 +50,7 @@ function labelKey(region, style, geometry) {
     gridDistance: canvas?.dimensions?.distance ?? 5,
     units: canvas?.scene?.grid?.units || "ft",
   });
-  return [style.label ?? "", style.color, Boolean(region?.document?.displayMeasurements),
+  return [style.label ?? "", style.color, style.look?.hot, style.look?.fn, Boolean(region?.document?.displayMeasurements),
     geometry.grid, Math.round(geometry.bounds.width), summary].join("|");
 }
 
@@ -170,7 +173,10 @@ class AoeHost {
     /* The level can move while the tick is stopped (a still look, motion
        "none", a policy change on the budget), and nothing else
        would write the gates until the next pan. */
-    this._unbudget = Budget.onChange(() => { if (!this._ticking) this.writeAll(); });
+    this._unbudget = Budget.onChange(() => {
+      if (!this._ticking) this.writeAll();
+      this.updateActivity();
+    });
     this.ground = new PIXI.Container();
     this.ground.name = "gl-aoe-ground";
     this.ground.eventMode = "none";
@@ -237,8 +243,9 @@ class AoeHost {
   /** True while some entry needs a frame it will not be given by an event. */
   needsFrames() {
     for (const entry of this.entries.values()) {
+      if (entry.region?.isPreview && !entry.settleAt) continue;
       if (entry.anim?.hot) return true;
-      if (!entry.anim?.still && entry.view?.animated) return true;
+      if (entry.anim?.motionScale >= 1 && this.shedLevel < 3 && entry.view?.animated) return true;
       /* Auras have no Region hooks: the tick is what follows their Token. */
       if (entry.region?.glAoeAuraRenderer || entry.settleAt) return true;
     }
@@ -299,7 +306,10 @@ class AoeHost {
     const keep = new Set(regions.map((region) => region.id));
     /* An area that leaves the set (hidden, deleted, past the cap) dissipates
        rather than vanishing; one that comes back revives in refresh(). */
-    for (const id of [...this.entries.keys()]) if (!keep.has(id)) this.remove(id, { release: true });
+    for (const [id, entry] of this.entries) {
+      if (entry.region?.isPreview && !entry.region.destroyed) continue;
+      if (!keep.has(id)) this.remove(id, { release: true });
+    }
     for (const region of regions) this.tryRefresh(region);
     this.syncAuraNative();
     this.updateActivity();
@@ -311,13 +321,14 @@ class AoeHost {
     catch (error) {
       const key = `${region?.id}:${error?.message ?? error}`;
       if (!this.errors.has(key)) { this.errors.add(key); warn("pf2e-aoe | Region restored to native after render failure", region?.id, error); }
-      this.remove(region?.id);
+      this.remove(regionKey(region));
     }
   }
 
   refresh(region) {
-    if (!region?.id || !this.ground || !this.spectacle) return;
-    const previous = this.entries.get(region.id) ?? null;
+    const id = regionKey(region);
+    if (!id || !this.ground || !this.spectacle) return;
+    const previous = this.entries.get(id) ?? null;
     /* A placeable that is already destroyed is a Region on its way out (its
        Document was deleted, or the layer is being torn down): never rebuild or
        revive one, or a deleted area is drawn again and never leaves. */
@@ -328,7 +339,7 @@ class AoeHost {
     const geometry = canRenderEffectRegion(region) ? regionGeometry(region) : null;
     const style = geometry ? presentationStyle(region) : null;
     const cells = style ? regionCells(region, geometry) : null;
-    if (!cells) { this.remove(region.id); return; }
+    if (!cells) { this.remove(id); return; }
 
     const key = viewKey(geometry, style.look);
     const reuse = previous?.view && !previous.view.ground.destroyed
@@ -356,17 +367,17 @@ class AoeHost {
       } else entry.view.translate(0, 0);
       /* Register before native suppression, so every later failure takes the
          ordinary teardown path, which restores the native nodes. */
-      this.entries.set(region.id, entry);
+      this.entries.set(id, entry);
       entry.suppressedHighlights = region.glAoeAuraRenderer ? [] : suppressNativeHighlights(region);
       this.syncMarks(entry);
       if (labelKey(region, style, geometry) !== entry.labelKey) this.rebuildLabel(entry);
       else if (entry.label) this.placeLabel(entry);
-      layoutPresenters(this.entries.values());
       this.write(entry);
+      layoutPresenters(this.entries.values());
       this.syncAuraNative();
       this.updateActivity();
     } catch (error) {
-      if (this.entries.has(region.id)) this.remove(region.id);
+      if (this.entries.has(id)) this.remove(id);
       else this.dropView(entry);
       throw error;
     }
@@ -402,7 +413,7 @@ class AoeHost {
 
   /** Translate an attached effect without rebuilding its area or its mask. */
   reposition(region, replacement = region) {
-    const entry = this.entries.get(region?.id);
+    const entry = this.entries.get(regionKey(region));
     if (!entry) return false;
     const geometry = regionGeometry(replacement);
     const changed = (a, b) => Math.abs(a - b) > 0.01;
@@ -466,7 +477,7 @@ class AoeHost {
   remove(id, { release = false } = {}) {
     const entry = this.entries.get(id);
     if (!entry) return;
-    if (release && !entry.anim.still) {
+    if (release && !entry.anim.still && !entry.region?.isPreview) {
       if (!entry.anim.leaving) {
         entry.anim.release();
         /* Hand the Region's own drawing back now rather than after the fade:
@@ -575,9 +586,12 @@ class AoeHost {
 
   /** Re-write one entry when no tick is doing it. */
   touch(id) {
-    if (this._ticking) return;
     const entry = this.entries.get(id);
-    if (entry) this.write(entry);
+    if (entry) {
+      this.write(entry);
+      layoutPresenters(this.entries.values());
+      this.updateActivity();
+    }
   }
 
   /** Pan/zoom moved the stroke widths and the label scale. */
@@ -593,11 +607,14 @@ class AoeHost {
 
   writeAll() {
     for (const entry of this.entries.values()) this.write(entry);
+    layoutPresenters(this.entries.values());
   }
 
   write(entry) {
-    const { anim } = entry;
+    const { anim, region } = entry;
+    const inspected = !anim.leaving && Boolean(region?.hover || region?.controlled || region?.isPreview);
     entry.view?.update({
+      inspected,
       time: anim.time,
       enter: anim.enter,
       eased: anim.eased,
@@ -607,14 +624,14 @@ class AoeHost {
       pulse: anim.pulseProgress,
       zoom: stageZoom(),
       shed: this.shedLevel,
-      still: anim.still,
+      still: anim.still || Boolean(region?.isPreview),
       motionScale: anim.motionScale,
     });
     if (entry.label) {
-      const scale = clamp(1 / stageZoom(), 0.78, 1.6);
+      const scale = 1 / stageZoom();
       entry.label.scale.set(scale);
       entry.label.alpha = anim.presence;
-      entry.label.setInspected?.(!anim.leaving && Boolean(entry.region?.hover || entry.region?.controlled));
+      entry.label.setInspected?.(inspected);
     }
   }
 
@@ -643,7 +660,7 @@ class AoeHost {
     /* Outside the loop: a rebuild may replace entries, which a live Map
        iteration would then visit a second time. */
     for (const entry of settled) {
-      if (this.entries.get(entry.region?.id) !== entry || entry.anim.leaving) continue;
+      if (this.entries.get(regionKey(entry.region)) !== entry || entry.anim.leaving) continue;
       entry.builtGeometry = null;
       const renderer = entry.region.glAoeAuraRenderer;
       const region = renderer ? auraRegionFor(renderer) : entry.region;

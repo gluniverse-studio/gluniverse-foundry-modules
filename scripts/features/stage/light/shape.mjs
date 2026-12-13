@@ -22,7 +22,7 @@
 /** Padding on each side, as a fraction of the art's own width/height. */
 export const SHAPE_PAD = 0.12;
 /** Grid height for the art itself (the padded grid is taller). */
-export const SHAPE_H = 160;
+export const SHAPE_H = 288;
 /** Blur radii, as fractions of the art's height. */
 export const EDGE_R = 0.018;
 export const BODY_R = 0.07;

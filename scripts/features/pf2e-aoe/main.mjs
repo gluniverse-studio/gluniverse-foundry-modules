@@ -9,7 +9,7 @@ import { addSpellglassSceneControl, bindSpellglassSceneControl } from "./control
 import { inferredLabel } from "./data.mjs";
 import { migrateLegacyPresentations } from "./migration-runtime.mjs";
 import { compactPresentation } from "./schema.mjs";
-import { canRenderEffectRegion, host } from "./host.mjs";
+import { canRenderEffectRegion, host, regionKey } from "./host.mjs";
 import {
   registerProfile, resolveProfile as resolveSourceProfile, unregisterProfiles,
 } from "./profiles.mjs";
@@ -68,7 +68,7 @@ function pulseForDamage(...args) {
   const ids = idCandidates(args);
   for (const entry of host.entries.values()) {
     const messageId = entry.region?.document?.flags?.pf2e?.messageId;
-    if (messageId && ids.has(messageId)) entry.anim.pulse();
+    if (messageId && ids.has(messageId) && !entry.region.isPreview) host.pulse(entry.region.id);
   }
 }
 
@@ -141,23 +141,23 @@ export async function onReady() {
       return;
     }
     /* Hover and control raise refreshState -> refreshVisibility only. Those
-       change nothing we draw except the label's inspected state, unless the
+       change the floor detail and measurement ribbon, unless the
        Region's visibility actually flipped. */
     const structural = flags.redraw || flags.refresh || flags.refreshShapes || flags.refreshGeometry
       || flags.refreshBorder || flags.refreshMeasurements;
-    if (!structural && host.entries.has(region?.id) === canRenderEffectRegion(region)) {
-      host.touch(region?.id);
+    if (!structural && host.entries.has(regionKey(region)) === canRenderEffectRegion(region)) {
+      host.touch(regionKey(region));
       return;
     }
     host.refresh(region);
   });
-  on("hoverRegion", (region) => host.touch(region?.id));
-  on("controlRegion", (region) => host.touch(region?.id));
+  on("hoverRegion", (region) => host.touch(regionKey(region)));
+  on("controlRegion", (region) => host.touch(regionKey(region)));
   on("canvasPan", () => host.onView());
   /* Foundry destroys the placeable before it calls deleteRegion, so this is
      where a deleted area starts to dissipate. A redraw destroys and draws in
      one tick, and the draw revives the entry before a frame of fade is seen. */
-  on("destroyRegion", (region) => host.remove(region?.id, { release: true }));
+  on("destroyRegion", (region) => host.remove(regionKey(region), { release: true }));
   on("createRegion", (document) => { void freezePlacement(document); refreshSoon(); });
   on("updateRegion", (document) => {
     /* A live entry refreshes in place; anything else may be joining the set
