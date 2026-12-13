@@ -164,8 +164,8 @@ from Angry's names; old custom shift names are dropped with a one-time notice to
 The primary row is *Time Passes*, *Risky*, *Dangerous*, the *Hour / Day* toggle, the
 Hostility switch and the secret-roll eye, plus two keybindings and Ctrl+K entries. A
 secondary menu holds the step buttons (stretch, hour, Watch, day), rewind, set time, next
-Watch, the mission, the calendar and *Take back last die*. The GM's one tab (the mission,
-else today's event) hangs under the row.
+Watch, the mission, the calendar and *Take back last die*. The GM's mission or first
+event and all remaining pinned events fill two columns below the controls.
 
 - **On a Full Clock** Risky and Dangerous are replaced by *Roll the Clearing*, in the
   clock's tone; Time Passes and the step buttons stay live.
@@ -180,8 +180,9 @@ else today's event) hangs under the row.
 
 ## The HUD
 
-Picked from the drafts (shape A+): the bar keeps the date, the Watch, the weather and
-the GM's controls, with the round clock, about 180 px, as its centrepiece. Collapsed,
+The bar keeps the date, the Watch, the weather and the GM's controls around the clock.
+The broken diamond on the hub repeats in the next empty Socket. Each seated die
+lights a section of the bezel and advances the paired rules along the strip. Collapsed,
 the HUD is the clock alone as a disc, dice still seated. The HUD warms as it fills and
 the sixth segment is ominous; players never read a number. On the Day Clock's face the heat
 rides the rim: the stretch behind each seated die is lit, with its Socket cut into it, so
@@ -228,10 +229,10 @@ Dusk warm (amber), Night and Midnight deep blue, Daylight clear.
 
 As built (`apps/hud.js`, `tension/dial.mjs`, `styles/clocks-tracker-{hud,tension}.css`):
 
-- **Two geometries.** The bar's dial is `GEO` (180 px across its rim, in a 196 px box);
-  collapsed, the HUD is `GEO_DISC` (214 px: wider, on a moat plate, its hub large enough to
-  carry the weather's look and the Watch's Light, since the bar that named them is gone). A
-  seated die is 28 px in both, which is the one size the 3D dice are told.
+- **Two geometries.** The bar uses `GEO` (196 SVG units across, normally drawn at
+  160 px). The collapsed disc uses `GEO_DISC` (214 units at 176 px) with a wider hub
+  for weather and the Watch's Light. A seated die occupies 28 units in either view.
+  `dialLayout` uses the rendered dial width to place and size the 3D dice.
 - **Struck.** At a die's contact the Socket it landed in and that Socket's segment are paper
   for the hitstop (`is-hit`); the sixth strikes the whole dial for 34 ms (`is-strike`); a
   Clearing thrown from a clock that was not just filled flashes it full (`is-flash`). A die

@@ -741,6 +741,12 @@ const types = (events) => events.map((e) => e.type);
   check((hit.match(/is-hit/g) ?? []).length === 2 && /gltn-seg[^"]*is-hit[^>]*data-seg="2"/.test(hit) && /gltn-socket[^"]*is-hit[^>]*data-socket="2"/.test(hit),
     "a struck Socket and its segment, and only they, are drawn struck");
   check(!/class="gltn-die"/.test(D.dialSvg(view, { drained: true })) && /class="gltn-die"/.test(D.dialSvg(view, {})), "a drained dial draws its Sockets empty");
+  // The bezel follows contact, even when the dice themselves live on another layer.
+  const inlays = (v, opts) => (D.dialSvg(v, opts).match(/d="([^"]*)" class="gltn-inlay"/)?.[1].match(/M/g) ?? []).length;
+  check(inlays(view, { drawsDice: true }) === 3 && inlays(M.viewWithSeated(view, 2), { geo: D.GEO_DISC }) === 2,
+    "one bezel arc per seated die on the bar and disc, excluding dice in flight");
+  check(inlays(view, { drained: true }) === 0 && inlays(view, { plain: true }) === 0,
+    "drained and time-only dials carry no tension on the bezel");
   // the 2D die wears the 3D die's marks: the 1 is the hazard plate with its stroke, never a single pip
   const one = D.dieGlyph(1), four = D.dieGlyph(4), blank = D.dieGlyph(null);
   check(/gltn-die-danger/.test(one) && !/gltn-die-danger/.test(four) && /gltn-die-pips/.test(four), "the 2D die's 1 is the hazard plate with its stroke; 2 to 6 are cut pips");

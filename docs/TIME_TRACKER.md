@@ -14,7 +14,7 @@ the Tension Clock is off; its dial is always drawn while it runs
 (`GlctHud#hasDial`). Preview: `/.preview/time.html?tension=0&dial=0`.
 
 Who sees what: the GM reads the minutes, the dice and the odds and has the
-controls under the bar (Time Passes, Risky, Dangerous, the Delve/Day toggle and a
+controls under the bar (Time Passes, Risky, Dangerous, the Hour/Day toggle and a
 menu with the steps, next Watch, set time, the mission, the calendar, the glitch,
 the scene's default clock, hiding the HUD on this scene, the scene's
 Complication tables and Take back). Players and the stream login see the date,
@@ -65,7 +65,13 @@ tokens are aliased as `--glct-*` on the feature's own roots in
 `clocks-tracker-hud.css` (the bar, the weather window, the framed apps, the chat
 cards), never on `:root`. The weather sheet reads those aliases.
 
-A six-step rule marks the public Watch. Its light and the condition's glow
+At default scale the 728 × 68 px strip wraps a 160 px dial. Extra pinned events
+extend the rows below it. On narrow screens the wings stack beside the dial.
+Double-click the grip or dial, or focus the dial and press Enter, to switch to
+the disc and back. Without Tension, Next Watch and Set time sit beside the steps.
+The menu opens upward near the bottom of the screen and Escape closes it.
+
+A diamond moves along a six-step rule to mark the public Watch. Its light and the condition's glow
 tint the sky even when WebGL2 is unavailable. Dark ink behind the date and
 Watch protects the text during a strike. The red skull marks hazardous weather.
 The GM's precise time and odds stay off player and stream views.

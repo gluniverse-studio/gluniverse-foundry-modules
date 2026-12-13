@@ -3,7 +3,6 @@
   {{!-- The bar: date and weather on the left, the Watch on the right, and a
         round bite in the middle where the Tension Clock's dial sits. --}}
   <div class="bar" data-bar>
-    <div class="sweep"></div>
     {{!-- The Watch lights both wings, with one continuous weather field. --}}
     <div class="glct-sky" aria-hidden="true"></div>
     <div class="bar-wx off" data-wxbar aria-hidden="true"></div>
@@ -31,7 +30,7 @@
       </div>
       <div class="wing wing-r">
         <div class="watchcell">
-          <span class="watchmark" data-watchmark></span>
+          <span class="watchmark" data-watchmark aria-hidden="true"></span>
           <span class="watchtext">
             <b data-watch></b>
             <span class="lchip" data-lightchip><span data-lightname></span></span>
@@ -52,7 +51,7 @@
         {{/if}}
       </div>
     </div>
-    <div class="rail"></div>
+    <div class="rail" aria-hidden="true"><i></i><i></i></div>
   </div>
   <div class="biteline" aria-hidden="true"></div>
 
@@ -62,7 +61,8 @@
         The punch box is what recoils when a die strikes; collapsed, the dial is
         a disc and its hub carries the weather and the Watch's Light. --}}
   {{#if dial}}
-  <div class="gltn-host" data-tension title="{{localize 'GLTN.hud.collapseHint'}}">
+  <div class="gltn-host" data-tension role="button" tabindex="0" aria-expanded="{{#if collapsed}}false{{else}}true{{/if}}"
+       aria-label="{{localize 'GLTN.hud.collapseHint'}}" title="{{localize 'GLTN.hud.collapseHint'}}">
     <div class="gltn-punch" data-punch>
       <div class="gltn-dialbox" data-dial></div>
       <div class="gltn-hub" aria-hidden="true">
@@ -81,8 +81,8 @@
     {{#if truth}}
       {{#if tension}}
       <button type="button" class="tnb is-primary" data-action="timePasses" data-tncall title="{{localize 'GLTN.call.timeHint'}}"><i class="fa-solid fa-hourglass-end"></i>{{localize 'GLTN.call.time'}}</button>
-      <button type="button" class="tnb" data-action="risky" data-tncall data-tnroll title="{{localize 'GLTN.call.riskyHint'}}">{{localize 'GLTN.call.risky'}}</button>
-      <button type="button" class="tnb" data-action="dangerous" data-tncall data-tnroll title="{{localize 'GLTN.call.dangerousHint'}}">{{localize 'GLTN.call.dangerous'}}</button>
+      <button type="button" class="tnb" data-action="risky" data-tncall data-tnroll title="{{localize 'GLTN.call.riskyHint'}}"><i aria-hidden="true" class="fa-solid fa-dice-d6"></i>{{localize 'GLTN.call.risky'}}</button>
+      <button type="button" class="tnb" data-action="dangerous" data-tncall data-tnroll title="{{localize 'GLTN.call.dangerousHint'}}"><i aria-hidden="true" class="fa-solid fa-angles-up"></i>{{localize 'GLTN.call.dangerous'}}</button>
       {{!-- A Full Clock is rolled one way only: its Clearing takes their place (docs/adr/0024). --}}
       <button type="button" class="tnb is-clearing" data-action="rollClearing" data-tnclear hidden title="{{localize 'GLTN.call.rollClearingHint'}}"><i class="fa-solid fa-dice"></i>{{localize 'GLTN.call.rollClearing'}}</button>
       {{else}}
@@ -98,7 +98,7 @@
   <div class="under under-r" data-underr>
     {{#if truth}}
       {{#if tension}}
-      <span class="tntoggle" title="{{localize 'GLTN.toggle.hint'}}">
+      <span class="tntoggle" role="group" aria-label="{{localize 'GLTN.name'}}" title="{{localize 'GLTN.toggle.hint'}}">
         <button type="button" data-action="setClock" data-clock="hourly">{{localize 'GLTN.toggle.hourly'}}</button>
         <button type="button" data-action="setClock" data-clock="daily">{{localize 'GLTN.toggle.daily'}}</button>
       </span>
@@ -110,19 +110,22 @@
         <button type="button" data-action="setHostility" data-hostility-set="high"><span class="tnhost-mark" aria-hidden="true"><i></i><i></i><i></i></span><b>{{localize 'GLTN.hostilityShort.high'}}</b></button>
       </span>
       <button type="button" class="tnb is-ico tnsecret" data-action="toggleSecret" data-secretbtn aria-pressed="false"><i class="fa-solid fa-eye"></i></button>
+      {{else}}
+      <button type="button" class="tnb" data-action="nextWatch"><i aria-hidden="true" class="fa-solid fa-forward-step"></i>{{localize 'GLTN.menu.nextWatch'}}</button>
+      <button type="button" class="tnb" data-action="setTime"><i aria-hidden="true" class="fa-solid fa-stopwatch"></i>{{localize 'GLTN.menu.setTime'}}</button>
       {{/if}}
-      <button type="button" class="tnb is-ico" data-action="toggleMenu" data-menubtn aria-label="{{localize 'GLTN.hud.menu'}}" title="{{localize 'GLTN.hud.menu'}}"><i class="fa-solid fa-ellipsis"></i></button>
+      <button type="button" class="tnb is-ico" data-action="toggleMenu" data-menubtn aria-expanded="false" aria-label="{{localize 'GLTN.hud.menu'}}" title="{{localize 'GLTN.hud.menu'}}"><i class="fa-solid fa-ellipsis"></i></button>
     {{else}}
       <span class="tabs" data-tabs-r></span>
     {{/if}}
   </div>
   {{#if truth}}
-  {{!-- The GM's one tab (the mission, else today's event) hangs under the controls: the row is theirs. --}}
+  {{!-- The GM's mission and pinned events share both wings below the controls. --}}
   <div class="under under-r2"><span class="tabs" data-tabs-r></span></div>
   {{/if}}
 
   {{#if truth}}
-  <div class="tnmenu" data-menu>
+  <div class="tnmenu" data-menu popover="manual">
     <div class="tnmenu-h">{{localize 'GLTN.menu.advance'}}</div>
     <div class="tnmenu-steps" title="{{localize 'GLTN.menu.rewindHint'}}">
       <button type="button" class="c" data-step="stretch" data-action="advance">{{localize 'GLCT.controls.advanceStretch'}}</button>

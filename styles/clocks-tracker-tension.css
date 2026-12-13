@@ -40,7 +40,7 @@
 
 /* ═══ The host: the dial's box, centred on the bar's bite ════════════════════ */
 #glct-hud .gltn-host {
-  position: absolute; z-index: 4;
+  position: absolute; z-index: 4; border-radius: 50%; cursor: pointer;
   left: calc(var(--glct-cx, 98px) - var(--glct-dial, 196px) / 2);
   top: calc(var(--glct-cy, 98px) - var(--glct-dial, 196px) / 2);
   width: var(--glct-dial, 196px); height: var(--glct-dial, 196px);
@@ -50,11 +50,11 @@
 /* what recoils when a die strikes: the dial and its hub, about the dial's centre */
 #glct-hud .gltn-punch { position: absolute; inset: 0; transform-origin: 50% 50%; }
 #glct-hud .gltn-dialbox { position: absolute; inset: 0; transform-origin: 50% 50%; }
-#glct-hud .gltn-dialbox > svg { display: block; overflow: visible; }
+#glct-hud .gltn-dialbox > svg { display: block; width: 100%; height: 100%; overflow: visible; }
 /* the Active Clock changing face: the old face, cloned, turns out over the new one turning in */
 #glct-hud .gltn-dialbox > svg, #glct-hud .gltn-dial-ghost { transform-origin: 50% 50%; }
 #glct-hud .gltn-dial-ghost { position: absolute; inset: 0; pointer-events: none; }
-#glct-hud .gltn-dial-ghost > svg { display: block; overflow: visible; }
+#glct-hud .gltn-dial-ghost > svg { display: block; width: 100%; height: 100%; overflow: visible; }
 
 /* the heat ladder. Typed, so a rung glides into the next rather than swapping:
    the whole dial warms as one when a die seats, and cools as one when it empties. */
@@ -98,9 +98,12 @@
 .gltn-dialbox .gltn-brush-stop { stop-color: var(--gltn-ink-4); }
 .gltn-dialbox .gltn-bezel { fill: none; stroke: color-mix(in srgb, var(--gltn-edgec) 65%, var(--gltn-steel)); }
 .gltn-dialbox .gltn-knurl { fill: none; stroke: color-mix(in srgb, var(--gltn-steel) 65%, transparent); }
-.gltn-dialbox .gltn-joints { fill: none; stroke: var(--gltn-dim); stroke-width: 2; }
+.gltn-dialbox .gltn-joints { fill: var(--gltn-paper); }
+.gltn-dialbox .gltn-inlay { fill: none; stroke: var(--gltn-heat-hot); stroke-width: 2.5; }
+.gltn-dialbox .gltn-iris { fill: var(--gltn-dim); }
+.gltn-dialbox .is-next .gltn-iris { fill: var(--gltn-paper); }
+.gltn-dialbox.n5 .is-next .gltn-iris { fill: var(--gltn-paper); stroke: var(--gltn-ink-0); stroke-width: 3; paint-order: stroke; }
 .gltn-dialbox .gltn-keys { fill: none; stroke: var(--gltn-line-strong); }
-.gltn-dialbox .gltn-collar { fill: var(--gltn-ink-3); stroke: var(--gltn-steel); stroke-width: 1; }
 .gltn-dialbox .gltn-hand-tip { fill: var(--gltn-paper); stroke: var(--gltn-ink-0); stroke-width: 1; }
 .gltn-dialbox .gltn-dayband { fill: var(--gltn-ink-4); }
 .gltn-dialbox .is-current .gltn-dayband { fill: var(--glct-light, var(--gltn-paper)); }
@@ -222,12 +225,11 @@
 
 /* Sockets */
 .gltn-well { fill: var(--gltn-ink-0); }
-.gltn-wellline { fill: none; stroke: var(--gltn-line-strong); stroke-width: 1; }
+.gltn-wellline { fill: none; stroke: var(--gltn-ink-6); stroke-width: 1; }
 .gltn-welldepth { stroke: rgb(var(--gl-tint-dark) / 0.9); stroke-width: 2; fill: none; }
 .gltn-socket.is-seated .gltn-wellline { stroke: var(--gltn-tone); stroke-width: 1.5; }
 .gltn-socket.is-seated .gltn-well { fill: color-mix(in srgb, var(--gltn-tone) 16%, var(--gltn-ink-0)); }
-.gltn-seat { fill: none; stroke: var(--gltn-ink-6); stroke-width: 1; }
-.gltn-socket.is-next .gltn-seat { fill: var(--gltn-paper); stroke: var(--gltn-paper); }
+.gltn-seat { fill: none; stroke: var(--gltn-steel); stroke-width: 1; }
 .gltn-corners { fill: none; stroke: var(--gltn-paper); stroke-width: 1.5; }
 .gltn-dialbox.n5 .gltn-socket.is-sixth .gltn-corners { stroke: var(--gltn-red); stroke-width: 2; }
 .gltn-dialbox.n5 .gltn-socket.is-sixth .gltn-wellline { stroke: var(--gltn-red); }
@@ -270,15 +272,15 @@
 .gltn-shutter { opacity: 0.3; }
 .gltn-dialbox.is-locked > svg { filter: saturate(0.12) brightness(0.52); }
 #glct-hud .gltn-lock {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); height: 26px; z-index: 4;
-  display: none; align-items: center; gap: 7px; padding: 0 20px 0 18px; white-space: nowrap;
-  background: var(--gltn-ink-0); clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); height: 36px; z-index: 4;
+  display: none; align-items: center; justify-content: center; column-gap: 4px; padding: 2px 9px; white-space: nowrap;
+  background: var(--gltn-ink-0); clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gltn-paper) 55%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--gltn-paper) 55%, transparent);
 }
-#glct-hud .hud-root.is-locked .gltn-lock { display: flex; }
+#glct-hud .hud-root.is-locked .gltn-lock { display: grid; grid-template-columns: auto auto; }
 #glct-hud .gltn-lock i { font-size: var(--gl-is-t-meta); color: var(--gltn-paper); }
-#glct-hud .gltn-lock b { font-size: var(--gl-is-t-meta); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gltn-paper); }
-#glct-hud .gltn-lock span { font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--gltn-dim); }
+#glct-hud .gltn-lock b { font-size: var(--gl-is-t-meta); font-weight: var(--gl-weight-heavy); letter-spacing: .04em; text-transform: uppercase; color: var(--gltn-paper); }
+#glct-hud .gltn-lock span { grid-column: 1 / -1; text-align: center; font-size: var(--gl-is-t-meta); font-weight: 600; color: var(--gltn-dim); }
 
 /* the GM's hide: a badge on the GM's screen, gone from everyone else's */
 #glct-hud .gltn-hidden-badge {
@@ -331,7 +333,7 @@
    both: the weather's own look behind a scrim, and the Watch's Light. */
 #glct-hud .gltn-hub { display: none; }
 #glct-hud .hud-root.is-collapsed .gltn-hub {
-  position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; transform: translate(-50%, -50%);
+  position: absolute; left: 50%; top: 50%; width: calc(100% * 56 / 214); aspect-ratio: 1; transform: translate(-50%, -50%);
   display: flex; align-items: center; justify-content: center; pointer-events: none;
   border-radius: 50%; overflow: hidden; background: var(--gltn-ink-0); box-shadow: inset 0 0 0 1px var(--gltn-line-strong);
 }
