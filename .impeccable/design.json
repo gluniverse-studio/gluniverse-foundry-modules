@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-04T18:00:00+07:00",
+  "generatedAt": "2026-12-13T14:42:25+07:00",
   "title": "Design System: GLUniverse Suite",
   "extensions": {
     "colorMeta": {
@@ -60,6 +60,9 @@
       { "name": "d-quick", "value": "180ms x motion scale", "purpose": "Tint and focus (--gl-d-quick)." },
       { "name": "d-brisk", "value": "260ms x motion scale", "purpose": "Control hover and colour changes (--gl-d-brisk)." },
       { "name": "d-swift", "value": "340ms x motion scale", "purpose": "Card and row transitions, plate entrances (--gl-d-swift)." },
+      { "name": "d-move", "value": "420ms x motion scale", "purpose": "Repositioning and layout (--gl-d-move)." },
+      { "name": "d-reveal", "value": "620ms x motion scale", "purpose": "Entrances (--gl-d-reveal)." },
+      { "name": "d-cinematic", "value": "1200ms x motion scale", "purpose": "Ceremony (--gl-d-cinematic). Authored events such as Signal Iris keep their configured duration and adapt movement inside it." },
       { "name": "lift", "value": "-1px", "purpose": "Hover lift on rows and controls (--gl-lift)." }
     ],
     "shapes": [
@@ -123,45 +126,63 @@
   ],
   "narrative": {
     "northStar": "Ink and Signal",
-    "overview": "The suite is migrating from Etched Glass (cool tinted glass, the blue accent, glows, a display face) to Ink and Signal. Ten feature sheets were rebuilt on it in the remakes merged on 2026-11-03: Stream Pacer, Resource Trackers, the Creaturedex, PF2e Odds, the stream view, Stage's Director, Theatre's apps, Mythic GME, Flatfinder and Destiny Dice (`docs/adr/0003` to `0011`). Since 2026-11-04 the system's values live once in core as the `--gl-is-*` family, and those ten sheets alias them (`docs/adr/0012`). Every other surface still runs Etched Glass and moves over feature by feature. **New work uses Ink and Signal. Etched Glass is legacy.** The one surface that keeps its own look when the migration ends is the Aegis campaign skin of the initiative rail and Combat Intro (`docs/adr/0001`).\n\nThe chrome is black ink, so it sits on a fantasy map, a horror one-shot or a sci-fi deck without picking a setting. Text is paper. Hue is a signal and nothing else: amber for a call, red for danger, green for good, ember for heat, info blue for a neutral shift, steel for the quiet and the negative. Because the chrome says nothing, the one thing that matters on a panel (the answer, the hand, the clock about to fill) can be the loudest thing on it without shouting. It still reads as GLUniverse through three things it keeps from the old system: the cut corner, the type, and the motion.\n\nDensity is a GM console's: small, tight, scannable, and everything a player or the stream reads mid-scene must still read at a glance.",
+    "overview": "The map and the characters set the world. The interface gives the table a clear place to look. Black ink carries the controls, paper marks the next action, and a small amount of colour tells the player what changed. The same panel should feel at home over a candlelit dungeon, a bright parchment map or a space station.\n\nMatch the amount of motion to the time the viewer has. A GM working through a list needs rows that stay put. A player checking the initiative rail needs a turn they can find at a glance. A critical hit can take the centre of the screen for a moment, then give it back. Design the still view first. At the loudest point of an effect the important part should be easier to see.",
     "keyCharacteristics": [
-      "A black-leaning neutral ink ramp (seven steps) with paper text.",
-      "Hue only where it means something, routed through one per-element tone variable.",
-      "Flat plates separated by tone steps and 1px inset hairlines, not borders or glows.",
-      "The chamfered bottom-right corner on plates and controls, the 115° wedge on tags.",
-      "Google Sans Flex for everything, a tabular technical face for numbers.",
-      "Five type sizes, nothing under 11px.",
-      "Motion from the suite's duration and easing tokens, always on."
+      "Seven ink steps, paper text and one meaningful tone per element.",
+      "Compact controls with visible focus, a cut corner and a predictable next action.",
+      "An 11px text floor, tabular numbers and room for localisation.",
+      "Detail at the edges of artwork, a clear focal point and a deliberate pause.",
+      "The same information boundaries for the GM, players and stream across previews, motion and settled views."
     ],
     "rules": [
-      { "name": "The Signal Rule", "body": "A hue appears only when it means something. If removing the colour loses no information, the element is ink or paper.", "section": "colors" },
-      { "name": "The One Tone Rule", "body": "An element's hue is set once, through its feature's `--<prefix>-tone` on a scoped class or `data-tone`. Its edge, fill, text and chat card all read that one variable, so a retone is one class swap.", "section": "colors" },
-      { "name": "The No Violet Rule", "body": "Violet, cyan and the holographic accents of Etched Glass do not appear in Ink and Signal. They read as one setting, and violet for \"unknown\" spent a hue on the absence of information.", "section": "colors" },
-      { "name": "The Alias Rule", "body": "A feature skin aliases `--gl-is-*`; it never restates a ramp, tone or signal value. A hex in a skin that equals a core value is drift.", "section": "colors" },
-      { "name": "The Size-It-Yourself Rule", "body": "`.gl-btn` and Foundry leave a button's size to its host, so every control a feature ships declares its own font size. A button that inherits it renders at 14px in a chat log and larger on a sheet.", "section": "typography" },
-      { "name": "The Floor Rule", "body": "Nothing is set under 11px. Labels included. A player or the stream reads these panels mid-scene, and 9 or 10px text over a moving map is noise. Only icon glyphs may go smaller.", "section": "typography" },
-      { "name": "The No Glow Rule", "body": "Nothing glows at rest. Zero-offset coloured shadows, radial halos and bloom belong to Etched Glass and to the cinematic beats, not to panels.", "section": "elevation" }
+      {
+        "name": "The Signal Rule",
+        "body": "Give each hue a job. For actionable state, pair it with a word, position, shape or icon that survives loss of colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Tone Rule",
+        "body": "Set one scoped `--<prefix>-tone` or equivalent per element. Its edge, fill and marks should change together.",
+        "section": "colors"
+      },
+      {
+        "name": "The No Violet Rule",
+        "body": "Keep violet, cyan and holographic accents out of general chrome. Respect documented system colours within the feature that owns them.",
+        "section": "colors"
+      },
+      {
+        "name": "The Alias Rule",
+        "body": "Alias `--gl-is-*` under the feature's prefix on its own roots. [Core CSS](styles/gl-tokens.css) owns the values. Canvas and WebGL read the mounted theme through `cssVar()` with [`INK_SIGNAL`](scripts/core/theme.mjs) as the dark fallback. Repaint on theme changes.",
+        "section": "colors"
+      },
+      {
+        "name": "The Size-It-Yourself Rule",
+        "body": "Declare each control's size in its feature sheet. Foundry's default button metrics vary by host. Allow long actions to wrap or reflow without pushing the required action off-screen.",
+        "section": "typography"
+      },
+      {
+        "name": "The Floor Rule",
+        "body": "Keep all text at least 11px before Interface Scale. Icon glyphs may be smaller. Use larger feature-specific numerals where a turn, resource or countdown needs to be seen across the table.",
+        "section": "typography"
+      },
+      {
+        "name": "The No Glow Rule",
+        "body": "Keep resting controls free of glow. Light can communicate [heat in the Tension Clock](docs/adr/0023-tension-heat-light.md), weather or the instant of impact. In a portrait reveal put the moving glint on the seam and let it disappear before the hold.",
+        "section": "elevation"
+      }
     ],
     "dos": [
-      "**Do** build new UI in Ink and Signal, under the feature's own roots and prefix, never on `:root`.",
-      "**Do** alias `--gl-is-*` in a skin and read sizes, cuts and states straight from core (The Alias Rule).",
-      "**Do** route hue through one `--<prefix>-tone` per element (The One Tone Rule).",
-      "**Do** take every duration and easing from `--gl-d-*` and `--gl-ease*`, prefix your own keyframes with the feature's prefix, and write any blur against `--gl-glass-k`.",
-      "**Do** size every control in its own sheet, and size hairlines in device pixels.",
-      "**Do** keep faint text on `ink-0` to `ink-3`, and signal or steel text on `ink-0` to `ink-4`.",
-      "**Do** check new tokens on the specimen page (`/.preview/ink-signal.html`) on both grounds."
+      "**Do** compare the production preview at normal speed, paused at the most crowded transition and at rest. Check on bright and dark maps.",
+      "**Do** test the player, GM and stream views with hidden information, long translations, keyboard input and Interface Scale.",
+      "**Do** honour in-app motion tiers. Keep the result legible at zero motion and when WebGL is unavailable.",
+      "**Do** verify the second activation, cancellation and cleanup. Run the affected [feature checks](docs/feature-checks.md) and record what still needs a live world."
     ],
     "donts": [
-      "**Don't** start new work in Etched Glass, or mix its glass, glows and blue accent into a migrated surface.",
-      "**Don't** restate a core value in a skin, or set text under 11px (The Floor Rule).",
-      "**Don't** use violet, cyan or holographic accents (The No Violet Rule).",
-      "**Don't** put a hue on something that carries no meaning (The Signal Rule).",
-      "**Don't** glow at rest: no zero-offset coloured shadows, no radial halos on panels.",
-      "**Don't** nest plates.",
-      "**Don't** redeclare a foundation `--gl-*` token, add `@font-face`, or add a network `@import`.",
-      "**Don't** add `prefers-reduced-motion` handling. Motion always plays; the in-app motion tier is the user's control.",
-      "**Don't** rename an existing class prefix or i18n key while migrating a feature.",
-      "**Don't** migrate the Aegis skin. The initiative rail and Combat Intro keep it (ADR 0001)."
+      "**Don't** introduce a private copy of the palette, a remote font or a feature rule on `:root`.",
+      "**Don't** mix Etched Glass effects into new ink controls or spread Aegis beyond its scoped surfaces.",
+      "**Don't** let decorative type, particles or continuous motion compete with a face, a number or the next action.",
+      "**Don't** replace a feature's in-app motion choice with an OS media query or make game state depend on a rendered frame.",
+      "**Don't** change saved keys, feature prefixes or the audience of an event during a visual refresh."
     ]
   }
 }

@@ -1,7 +1,7 @@
 # GLUniverse Suite
 
 A single Foundry VTT module that bundles the entire GLUniverse module family behind
-one installed package and one shared **Etched Glass** interface. Every module is a
+one installed package with a shared [Ink and Signal design system](DESIGN.md). Every module is a
 **feature** you enable, disable and configure from one unified **Control Center** —
 so you maintain one package, every setting is grouped by module in one place, and the
 features integrate cleanly with each other.
@@ -31,7 +31,7 @@ flat native list — the Control Center is the single place to configure everyth
 | **Loot Generator** | PF2e / D&D 5e | System-aware loot generation with audited treasure proposals. |
 | **Flatten Proficiency** | PF2e | Proficiency Without Level variant automation. |
 | **Trauma** | PF2e | Lasting injury for player characters: a Trauma on 0 HP or a Severe Blow holds back a tenth of their Hit Points, penalties from Trauma 3; cleared by a Safe Haven rest or Camp Surgery. |
-| **Critical** | PF2e / D&D 5e | JRPG-style cinematic critical-hit / critical-success animations, from an image or a video clip. |
+| **Critical** | PF2e / D&D 5e | [Signal Iris](docs/CRITICAL.md) frames the eyes in a single portrait for critical hits and successes. Video overrides play in their own frame. |
 | **Stream Client** | any | OBS/browser capture mode: hides Foundry UI on a dedicated login, frames the camera, chat & presentation overlays, control room. |
 | **Stream Roll Cards** | PF2e (needs Stream Client) | Compact roll cards in the stream overlay, with character art framed on the face. |
 | **Targeting Lines** | any | Combat targeting arcs from the active combatant to its targets. Works without the Stream Client. |
@@ -55,8 +55,7 @@ The suite is one package (`gluniverse-foundry-modules`); each former module live
   features (payloads tagged per feature), since only the installed package id routes.
 - **`scripts/core/settings.mjs` + `suite-config-app.mjs`** — the Feature Manager UI.
 - **`scripts/core/migration.mjs`** — one-time import from the standalone modules.
-- **`styles/gl-tokens.css`** — the canonical Etched Glass design system (tokens,
-  keyframes, glass/button utilities) shared by every feature.
+- **`styles/gl-tokens.css`** and **`styles/gl-motion.css`** provide the [shared tokens](docs/DESIGN_SYSTEM.md) and [motion vocabulary](docs/MOTION.md). Existing Etched Glass surfaces retain their legacy styling.
 
 Because a Foundry package may only register settings/flags/sockets under its own id,
 each feature's settings and flags are namespaced onto `gluniverse-foundry-modules` with a

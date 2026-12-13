@@ -15,8 +15,9 @@ Stream Pacer band, Creaturedex) is judged as hard as a GM tool. A third audience
 the stream: a dedicated capture login (Stream Client) is recorded and watched by
 viewers, so anything it draws is seen by people who are not at the table.
 
-The suite is built for the author's own table, not a public release. Copy and
-onboarding can assume the people using it already know the features.
+The author's own table is the primary audience. Keep familiar actions short.
+Make the next action and the difference between a local test and a broadcast
+clear even to someone seeing a feature for the first time.
 
 ## Product Purpose
 
@@ -38,12 +39,13 @@ while still playing like a game UI rather than a settings form.
   styles and Interface Scale sit around every surface.
 - Played live, often on a big shared screen or captured in OBS at 1080p. Some
   overlays exist to be read at a glance mid-scene.
-- Systems: PF2e first, also D&D 5e and the author's own Daggerheart system. Many
-  features are system-gated.
-- Every feature has a pure preview page under `tools/*-preview.mjs`, served with
-  `node tools/preview-server.mjs` at `/.preview/<page>.html`. Those are where UI is
-  looked at outside a live world, and what `impeccable detect <url>` should scan.
-  A live Foundry desktop app can be scanned with `detect --cdp <port>`.
+- PF2e comes first, alongside D&D 5e and the author's Daggerheart system.
+  Match each feature's system gates and keep shared chrome campaign-neutral.
+- Use the feature previews listed in [feature checks](docs/feature-checks.md).
+  Generate with the relevant `tools/*-preview.mjs` entry point and run
+  `impeccable detect <url>` against the rendered preview when auditing UI.
+  Inspect the production renderer where possible. Verify permissions, delivery
+  to other clients and audio separately in a test world.
 
 ## Capabilities and Constraints
 
@@ -51,21 +53,21 @@ while still playing like a game UI rather than a settings form.
   plain CSS, markup often built as strings in pure view modules.
 - The visual system is fixed and enforced: see DESIGN.md. Refinement preserves it;
   no command may introduce a new palette, font or token outside it.
-- Motion always plays. The suite deliberately ignores the OS
-  `prefers-reduced-motion`; never add that media query or check. Some features
-  have an in-app motion tier, which is an explicit user choice.
+- [Motion](docs/MOTION.md) follows the in-app tier independently of the OS.
+  A player choosing no motion must still get the outcome.
 - Privacy is a feature, not a detail. A change that makes hidden data visible to a
   player or the stream login is a bug however good it looks.
-- Every feature has a check tool (`node tools/<feature>-check.mjs`) that must still
-  pass after a UI change. CLAUDE.md lists them and what they pin.
+- Match each change to the relevant checks in `docs/feature-checks.md`.
 - All UI strings go through `game.i18n`; keep each feature's key namespace.
 
 ## Evidence on Hand
 
 - Per-feature design docs in `docs/` (e.g. `docs/CREATUREDEX.md`,
   `docs/STREAM_PACER.md`) and decision records in `docs/adr/`.
-- Preview pages for nearly every feature (see CLAUDE.md for the commands).
-- No public users, testimonials or usage data. Do not invent any.
+- [The suite guide](DESIGN.md#start-here) links current examples by task.
+  [Signal Iris](docs/CRITICAL.md) includes a frame study and visual checks.
+- Keep observations from previews separate from claims about live play.
+  Treat user counts, testimonials and usage data as unknown without evidence.
 
 ## Product Principles
 

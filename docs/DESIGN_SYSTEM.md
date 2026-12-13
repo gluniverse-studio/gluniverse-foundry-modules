@@ -1,19 +1,16 @@
-# GLUniverse Suite — Etched Glass design system
+# GLUniverse Suite — Design system implementation
 
-The suite ships **one** theme: Etched Glass. This document describes the pool a
-feature draws from, and the contract that keeps that single theme *rethemeable*
-rather than hardcoded into 30 stylesheets.
+**Use [Ink and Signal](../DESIGN.md) for new and refreshed interfaces.**
+This guide covers the implementation inside Foundry. Read the
+[feature contract](FEATURE_CONTRACT.md) when porting an adapter and the
+[motion guide](MOTION.md) when changing an animation.
 
-If you are adding or porting a feature, read this alongside
-[`FEATURE_CONTRACT.md`](FEATURE_CONTRACT.md).
-
-> **The suite is migrating to Ink and Signal.** Etched Glass is legacy; new work
-> uses Ink and Signal (`DESIGN.md` at the repo root). Its values live in
-> `gl-tokens.css` as the `--gl-is-*` family, described in the next section
-> (ADR 0012). Everything after it describes Etched Glass and the tokens both
-> systems share (motion, tint channels, glass strength, fonts).
-
----
+| Scope | Contract |
+| --- | --- |
+| Ink and Signal | Use the family below and [ADR 0012](adr/0012-ink-and-signal-core.md). Keep every alias under the feature's root. |
+| Shared infrastructure | Both systems use core fonts, motion, tint channels, Interface Scale, theme listeners and the same lifecycle rules. |
+| Legacy Etched Glass | Preserve existing accent, glass and material behaviour where still used. The accent and glow examples below apply to those surfaces. |
+| Campaign skin | [Aegis](adr/0001-scoped-skins.md) is confined to initiative and Combat Intro. Preserve saved keys when the visible default changes. |
 
 ## Ink and Signal: the `--gl-is-*` family
 
@@ -66,6 +63,21 @@ grounds: `node tools/ink-signal-preview.mjs && node tools/preview-server.mjs`,
 then `/.preview/ink-signal.html`.
 
 ---
+
+## From tokens to a usable surface
+
+1. Choose the one state or action a player should find first. Give it paper
+   or the relevant signal. Keep secondary controls on ink. Verify the visible
+   focus ring survives clipped corners and the host's own button rules.
+2. Resolve the audience before rendering a thumbnail, tooltip or animation.
+   Keep local edits local. A background request can disclose an asset path
+   just as easily as a visible label.
+3. For painted artwork, compare the settled pose in the editor and in play.
+   Use the same crop and palette. The [Signal Iris reference](CRITICAL.md)
+   shows the same focus through Canvas, a short WebGL pass and the editor.
+4. Check the smallest supported window, Interface Scale and capture size.
+   Inspect both light and dark backgrounds and the least animated tier.
+   Follow the feature's [specific checks](feature-checks.md).
 
 ## Where things live
 
@@ -140,9 +152,13 @@ there is no module scope. If a feature needs its own value, give it its own name
 The one sanctioned exception is remapping the accent channel on a **scoped**
 selector — see rule 2.
 
-### 2. Route identity through `--gl-accent`
+### 2. Route identity through a scoped tone
 
-One variable carries contextual colour. Remap it on a feature root or a state
+In Ink and Signal, set the tone on the state that owns it. For instance,
+Critical maps `--gluc-good` to `--gl-is-green` and uses it for `--gluc-tone`
+on the PC video frame. Changing the tone updates both video rules.
+
+On **legacy Etched Glass** surfaces one variable carries contextual colour. Remap it on a feature root or a state
 selector and every derived surface, glow, rim and focus ring follows:
 
 ```css
@@ -156,8 +172,8 @@ feature the one surface a retheme cannot move.
 
 ### 3. Use a semantic hue when the colour carries meaning
 
-The fixed hues are deliberately independent of the accent: a hazard must read as
-hazard whatever the campaign colour is.
+Ink and Signal uses the scoped tones in [the colour guide](../DESIGN.md#colors).
+The following legacy Etched Glass hues remain independent of the campaign accent.
 
 `--gl-signal` (ceremony/commit) · `--gl-cyan` (system) · `--gl-hazard` (danger)
 · `--gl-peril` (escalation beyond hazard) · `--gl-good` (success) · `--gl-info`
@@ -268,7 +284,10 @@ draw their own border as an inset box-shadow, so a focus box-shadow would delete
 a control's edge exactly when it gained focus. Add a new floating root to that
 rule's selector list (and to the interface-scale list above it) when you build one.
 
-### 6c. The chamfer has three sizes
+### 6c. Chamfer sizes
+
+For Ink and Signal use the four [cut tokens](../DESIGN.md#shapes).
+The three sizes below apply to legacy geometry.
 
 `--gl-cut` (12px, panels/cards) · `--gl-cut-sm` (6px, buttons/chips) ·
 `--gl-cut-xs` (4px, tags/pips/bars). The cut has to stay proportional to the
@@ -292,9 +311,9 @@ supported opt-out — check for it before adding one.
 
 ### 7. Never name a typeface literally
 
-Use `--gl-display` (headings, hero numerals, chrome) and `--gl-tech`
-(micro-labels, readouts, tabular numerals). Both faces are bundled and
-offline-safe; **no stylesheet may add a `@font-face` or a network `@import`**.
+Use `--gl-is-font` for Ink and Signal text and `--gl-is-num` for figures.
+Legacy surfaces use `--gl-display` and `--gl-tech`. Core bundles the faces.
+Keep `@font-face` declarations in `gl-fonts.css` and avoid network imports.
 
 Thai has its own token, `--gl-thai` (Google Sans, declared for the Thai range
 only). It is already inside `--gl-display` and `--gl-tech`. A feature stack that
@@ -330,7 +349,7 @@ PIXI, WebGL and `<canvas>` cannot read CSS custom properties, so
 hardcode a suite colour in JS.
 
 ```js
-import { PALETTE, hexToRgbFloat, cssVar, applyMotionTier } from "../../core/theme.mjs";
+import { INK_SIGNAL, PALETTE, hexToRgbFloat, cssVar, applyMotionTier } from "../../core/theme.mjs";
 ```
 
 `PALETTE` mirrors L0 · `INK_SIGNAL` mirrors `--gl-is-*` · `hexToInt` / `hexToRgbFloat` for PIXI/GLSL · `mix`,
