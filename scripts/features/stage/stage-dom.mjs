@@ -25,9 +25,11 @@ export function mountStageDom(parent) {
       <span class="glstage-plate-rule"></span>
       <span class="glstage-plate-name"></span>
       <span class="glstage-plate-title"></span>
-    </div>`;
+    </div>
+    <div class="glstage-fade" hidden></div>`;
   parent.append(root);
   const canvas = root.querySelector(".glstage-canvas");
+  const fade = root.querySelector(".glstage-fade");
   const plate = root.querySelector(".glstage-plate");
   const nameEl = root.querySelector(".glstage-plate-name");
   const titleEl = root.querySelector(".glstage-plate-title");
@@ -37,13 +39,17 @@ export function mountStageDom(parent) {
     root,
     canvas,
     update(frame) {
+      // The same sampled opacity covers the WebGL and Lite layers and credit.
+      const black = frame?.black ?? 0;
+      fade.hidden = black <= 0;
+      if (!fade.hidden) fade.style.opacity = String(black);
       const p = frame?.nameplate;
       root.classList.toggle("is-live", (frame?.figures?.length ?? 0) > 0 || (frame?.close?.amount ?? 0) > 0);
       if (!p || p.amount <= 0.01) {
         if (shown !== null) { plate.style.opacity = "0"; shown = null; }
         return;
       }
-      const key = `${p.id}|${p.close}`;
+      const key = JSON.stringify([p.id, p.close, p.name, p.title]);
       if (shown !== key) {
         nameEl.innerHTML = esc(p.name);
         titleEl.innerHTML = esc(p.title);
@@ -54,7 +60,7 @@ export function mountStageDom(parent) {
       plate.style.opacity = String(Math.min(1, p.amount));
       plate.style.setProperty("--glstage-plate-in", String(Math.min(1, p.amount)));
       if (!p.close && p.anchor) {
-        plate.style.left = `${p.anchor[0]}px`;
+        plate.style.left = `clamp(min(20vw, 155px), ${p.anchor[0]}px, calc(100vw - min(20vw, 155px)))`;
       } else {
         plate.style.left = "";
       }

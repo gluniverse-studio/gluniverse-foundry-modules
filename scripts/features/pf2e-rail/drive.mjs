@@ -244,6 +244,14 @@ export function echo(button, { total, degree, word = "" }) {
   e.addEventListener("animationend", () => { e.remove(); if (!button.querySelector(".gph-echo")) button.removeAttribute("data-echo"); }, { once: true });
 }
 
+/** Stage only a real change of command footprint. Ordinary redraws, tab
+ * choices and refreshed values must not replay the opening sequence. */
+export function switchCommands(root, previous) {
+  const mode = root.dataset.commands;
+  if (!mode || !previous || (mode === "quick") === (previous === "quick")) return;
+  root.dataset.switch = mode === "quick" ? "quick" : "full";
+}
+
 /** After the deck is redrawn on another tab, let its marker travel from the
  *  tab it left and the new pane rise in. */
 export function travelTab(rail, from) {

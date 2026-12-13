@@ -23,7 +23,7 @@ export async function runInsightDestinyMotionChecks() {
   let attach;
   try {
     let fateTier = 'default';
-    globalThis.game = { settings: { get: (_scope, key) => key === 'insight.animationSpeed' ? speed : key === 'insight.soundEnabled' ? false : key === 'dd.motionTier' ? fateTier : undefined } };
+    globalThis.game = { settings: { get: (_scope, key) => key === 'insight.animationSpeed' ? speed : key === 'dd.motionTier' ? fateTier : undefined } };
     globalThis.foundry = { applications: { handlebars: { renderTemplate: async (_path, data) => {
       let html = markup.replace(/\{\{!--[\s\S]*?--\}\}/g, '');
       html = html.replace(/\{\{#if (\w+)\}\}([\s\S]*?)(?:\{\{else\}\}([\s\S]*?))?\{\{\/if\}\}/g, (_m, key, yes, no) => data[key] ? yes : no ?? '');
@@ -46,6 +46,14 @@ export async function runInsightDestinyMotionChecks() {
     assert(Number(getComputedStyle(stage.querySelector('.insight-card')).getPropertyValue('--insight-open')) > .99, 'Insight settled card is fully open');
     assert(opacity(stage.querySelector('.insight-edge-glow')) > .5, 'Insight edge is lit while the card waits');
     assert(stage.classList.contains('insight-settled'), 'Insight finished arrival carries its settled state');
+    const scroll = stage.querySelector('.insight-scroll');
+    const words = stage.querySelector('.insight-body');
+    const original = words.textContent;
+    words.textContent = original.repeat(480);
+    assert(scroll.scrollHeight > scroll.clientHeight, 'Long private messages scroll within the band');
+    scroll.scrollTop = scroll.scrollHeight;
+    assert(stage.querySelector('.insight-dismiss').getBoundingClientRect().bottom <= innerHeight, 'The command remains reachable at the end of a long message');
+    words.textContent = original;
     const beforeExit = stage.querySelector('.insight-notification').getBoundingClientRect();
     const button = stage.querySelector('.insight-dismiss');
     button.dispatchEvent(new MouseEvent('click')); button.dispatchEvent(new MouseEvent('click'));
@@ -62,14 +70,12 @@ export async function runInsightDestinyMotionChecks() {
     assert(early.querySelector('.insight-body').style.opacity === '', 'Insight early disposal reverts actual animation styles');
     speed = 'instant';
     const instant = await make(() => released++);
-    await wait(80);
-    assert(opacity(instant.querySelector('.insight-body')) > .99, 'Insight instant mode settles through real Anime.js');
+    assert(opacity(instant.querySelector('.insight-body')) > .99, 'Insight instant mode is readable before the next frame');
     disposeNotification(instant);
     speed = 'normal'; document.body.style.setProperty('--gl-motion-scale', '0');
     await wait(50);
     const count = roots();
     const zero = await make(() => released++);
-    await wait(80);
     assert(opacity(zero.querySelector('.insight-body')) > .99, 'Insight zero suite motion settles');
     assert(roots() <= count, 'Insight zero suite motion creates no infinite ambient clock');
     disposeNotification(zero);

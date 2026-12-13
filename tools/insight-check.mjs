@@ -15,8 +15,7 @@
  *  3. Every setting the renderer reads is registered.
  *  4. Every edge-intensity tier names a class insight.css defines, and every
  *     choice the setting offers is mapped.
- *  5. Every sound profile carries all three stages, and every cue the renderer
- *     plays is one of them.
+ *  5. The reveal is silent, even with legacy sound settings saved.
  *  6. A preset only remaps --gl-accent and this feature's own --insight-* tokens.
  *  7. insight.css never reads --gl-glow / --gl-bloom / --gl-accent-soft /
  *     --gl-accent-faint (struck at :root, they ignore a scoped accent).
@@ -56,7 +55,6 @@ const ok = (cond, what) => (cond ? passed++ : fail(what));
 const FEATURE = "scripts/features/insight/module/";
 const notification = await read(FEATURE + "notification.mjs");
 const settings = await read(FEATURE + "settings.mjs");
-const sound = await read(FEATURE + "sound.mjs");
 const themes = await read(FEATURE + "themes.mjs");
 const socketSrc = await read(FEATURE + "socket.mjs");
 const composeSrc = await read(FEATURE + "compose-dialog.mjs");
@@ -117,11 +115,9 @@ const rendered = classTokens(template);
 /* ── 3. every setting the renderer reads is registered ─────────────────── */
 {
   const keys = new Set([...notification.matchAll(/setting\("(insight\.[A-Za-z]+)"/g)].map((m) => m[1]));
-  ok(keys.size >= 3, "no settings reads found in notification.mjs (the scan is broken)");
+  ok(keys.has("insight.animationSpeed") && keys.has("insight.edgeIntensity"), "no settings reads found in notification.mjs (the scan is broken)");
   for (const key of keys) ok(settings.includes(`"${key}"`), `notification.mjs reads ${key}, which settings.mjs does not register`);
-  for (const key of new Set([...sound.matchAll(/"(insight\.[A-Za-z]+)"/g)].map((m) => m[1]))) {
-    ok(settings.includes(`"${key}"`), `sound.mjs reads ${key}, which settings.mjs does not register`);
-  }
+
 }
 
 /* ── 4. every intensity tier names a class insight.css defines ─────────── */
@@ -145,23 +141,17 @@ const rendered = classTokens(template);
   for (const c of choices) ok(Object.hasOwn(table, c), `edgeIntensity offers "${c}", which INTENSITY_CLASS does not map`);
 }
 
-/* ── 5. every sound profile carries every stage ────────────────────────── */
+/* ── 5. old settings stay registered without an audio path ─────────── */
 {
-  const STAGES = ["impact", "line", "reveal"];
-  const profiles = [...sound.matchAll(/^ {2}(\w+):\s*\{$/gm)].map((m) => m[1]);
-  ok(profiles.length >= 2, `expected at least two sound profiles, found ${profiles.length}`);
-  for (const p of profiles) {
-    const from = sound.slice(sound.indexOf(`  ${p}: {`));
-    const end = from.indexOf("\n  },");
-    const scoped = from.slice(0, end < 0 ? from.length : end);
-    for (const stage of STAGES) ok(new RegExp(`\\b${stage}\\(ctx, gain\\)`).test(scoped), `sound profile "${p}" has no ${stage}(): that beat plays silently`);
+  for (const name of ["soundEnabled", "soundVolume", "soundFile"]) {
+    const block = settings.split('"insight.' + name + '", {')[1]?.split("});")[0];
+    ok(block?.includes("config: false"), `legacy ${name} is missing or still offered`);
+    ok(!notification.includes(name), `the reveal reads ${name}`);
   }
-  for (const id of Object.keys((await load(FEATURE + "themes.mjs")).getPresets())) {
-    ok(profiles.includes(id), `preset "${id}" has no sound profile; it plays the default's`);
+  for (const file of await readdir(resolve(ROOT, FEATURE))) {
+    ok(!/AudioContext|play(?:Custom)?Sound|new Audio\(|sound\.mjs|AudioHelper/.test(await read(FEATURE + file)),
+      `${file} plays audio during a private insight`);
   }
-  const cues = [...notification.matchAll(/cue\("(\w+)"\)/g)].map((m) => m[1]);
-  ok(new Set(cues).size === 3, `the renderer plays ${new Set(cues).size} distinct sound cues, not three`);
-  for (const c of cues) ok(STAGES.includes(c), `notification.mjs plays sound stage "${c}", which no profile defines`);
 }
 
 /* ── 6. a preset sets the tone and the edge correction, nothing else ───── */
@@ -400,6 +390,9 @@ for (const t of ["--gl-glow", "--gl-bloom", "--gl-accent-soft", "--gl-accent-fai
   }
   // A skin aliases core; it never restates a value (DESIGN.md, The Alias Rule).
   ok(!/#[0-9a-f]{3,8}\b/i.test(bare), "insight.css states a raw hex; alias a --gl-is-* value instead");
+  // Keep the HUD upright. Authors can still emphasize individual words.
+  ok(!/skew[XY]?\(|\bitalic\b/.test(bare.replace(/\.insight-body :is\(i,em\)\s*\{[^}]*\}/g, "")),
+    "an Insight label or control leans");
   // Flat plates: no glass.
   ok(!/backdrop-filter/.test(bare), "insight.css blurs what is behind it; Ink and Signal plates are flat");
   // The Floor Rule: nothing under 11px.

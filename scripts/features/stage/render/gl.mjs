@@ -11,8 +11,8 @@
  */
 
 import { PROGRAMS, UNIFORMS } from "./shaders.mjs";
-
-const ART_MAX = 2048;
+import { ART_MAX } from "./assets.mjs";
+import { makeTargets } from "./finish.mjs";
 /** An ungraded picture (light/picture.mjs NEUTRAL_UNIFORMS, restated: the renderer imports no light code). */
 const NEUTRAL_LOOK = Object.freeze({ grade: [1, 1, 0, 0], tint: [0, 0, 0] });
 
@@ -24,6 +24,9 @@ export class StageGL {
     this.programs = {};
     this.report = "";
     this._arts = new Map();
+    this._movies = new Set();
+    this._targets = null;
+    this._failedSize = "";
     this._bgs = new Map();
     this._bgLook = new Map();   // key → the sharp picture's grade (picture.mjs pictureUniforms)
     this._dpr = 1;
@@ -46,6 +49,7 @@ export class StageGL {
     if (!gl) { this.report = "no WebGL2"; return false; }
     this.gl = gl;
     this._lost = false;
+    this._textureLimit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
     try {
       for (const [name, src] of Object.entries(PROGRAMS)) this.programs[name] = this._program(name, src.vs, src.fs);
     } catch (e) {
@@ -148,6 +152,17 @@ export class StageGL {
     });
   }
 
+  updateMovie(key, video) {
+    const sharp = this._bgs.get(key)?.sharp;
+    if (!sharp || !this.ok || video.readyState < 2) return;
+    const gl = this.gl;
+    if (Math.max(video.videoWidth, video.videoHeight) > this._textureLimit) return;
+    gl.bindTexture(gl.TEXTURE_2D, sharp);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, video);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    this._movies.add(key);
+  }
+
   hasBackdrop(key) { return this._bgs.has(key); }
 
   dropBackdrop(key) {
@@ -156,10 +171,15 @@ export class StageGL {
     for (const t of Object.values(b)) if (t) this.gl.deleteTexture(t);
     this._bgs.delete(key);
     this._bgLook.delete(key);
+    this._movies.delete(key);
   }
 
   /** Keys of every backdrop held. */
   backdropKeys() { return [...this._bgs.keys()]; }
+
+  retainArt(keys) {
+    for (const k of this._arts.keys()) if (!keys.has(k)) this.dropArt(k);
+  }
 
   hasArt(key) { return this._arts.has(key); }
 
@@ -187,6 +207,8 @@ export class StageGL {
   /** Free the context. A new canvas is needed to come back (a lost context stays lost). */
   release() {
     const gl = this.gl;
+    this._targets?.release();
+    this._targets = null;
     this.canvas.removeEventListener("webglcontextlost", this._onLost);
     if (gl) {
       for (const k of [...this._arts.keys()]) this.dropArt(k);
@@ -214,6 +236,37 @@ export class StageGL {
     gl.uniform1i(loc, unit);
   }
 
+  _finish(frame) {
+    const gl = this.gl;
+    const { scene, a, b, x, y, w, h } = this._targets;
+    gl.disable(gl.BLEND);
+    gl.viewport(0, 0, x, y);
+    const pass = (name, target, source, dx, dy) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
+      const u = this._bind(name);
+      this._tex(0, source.tex, u.uScene);
+      gl.uniform2f(u.uStep, dx, dy);
+      this._quadDraw();
+    };
+    pass("extract", a, scene, 1/w, 1/h);
+    pass("scatter", b, a, 1.5/x, 0);
+    pass("scatter", a, b, 0, 1.5/y);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+    const u = this._bind("finish");
+    this._tex(0, scene.tex, u.uScene);
+    this._tex(1, a.tex, u.uScatter);
+    gl.uniform3fv(u.uLamp, frame.rig.keyColor);
+    gl.uniform3fv(u.uShade, frame.rig.tintShadow);
+    gl.uniform3fv(u.uFinish, frame.finish.amounts);
+    gl.uniform3fv(u.uSubject, frame.finish.subject);
+    gl.uniform1f(u.uClock, frame.time*.001);
+    gl.uniform4fv(u.uAir, frame.finish.air);
+    this._quadDraw();
+    gl.enable(gl.BLEND);
+  }
+
   _quadDraw() { this._quads++; this.gl.drawArrays(this.gl.TRIANGLE_STRIP, 0, 4); }
 
   /**
@@ -225,6 +278,17 @@ export class StageGL {
     const gl = this.gl;
     const dpr = this._dpr;
     this._quads = 0;
+    const { width, height } = this.canvas;
+    const size = width + "x" + height;
+    if (this._targets && (!frame.finish || frame.debug || this._targets.w !== width || this._targets.h !== height)) {
+      this._targets.release();
+      this._targets = null;
+    }
+    if (frame.finish && !frame.debug && !this._targets && this._failedSize !== size) {
+      this._targets = makeTargets(gl, width, height);
+      this._failedSize = this._targets ? "" : size;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this._targets?.scene.fb ?? null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.bindVertexArray(this._vao);
     gl.clearColor(0, 0, 0, 0);
@@ -250,6 +314,7 @@ export class StageGL {
       gl.uniform4fv(u.uPicGrade, look.grade);
       gl.uniform3fv(u.uPicTint, look.tint);
       gl.uniform1f(u.uAmount, b.alpha);
+      gl.uniform1f(u.uMovie, this._movies.has(b.key) ? 1 : 0);
       gl.uniform1f(u.uBlur, frame.bg.blur);
       gl.uniform1f(u.uBloom, frame.bg.bloom);
       gl.uniform1f(u.uLevel, frame.bg.level);
@@ -381,6 +446,8 @@ export class StageGL {
       gl.uniform1f(u.uGlowAmt, v.amount);
       this._quadDraw();
     });
+
+    if (this._targets) this._finish(frame);
 
     // ── grain: 2× modulate (src·dst + dst·src), alpha kept ──
     if (frame.grain > 0.001) {

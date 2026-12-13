@@ -36,6 +36,8 @@
  *   &light=in|out|home&lt=0.3   play the rail light (light.mjs), frozen at lt for a still
  *   &tone=hostile|friendly|neutral   …in a disposition's colour (the GM's)
  *   &next=1   you are up next (the on-deck bar)
+ *   &open=1   show commands this turn  &keep=1   keep them between turns
+ *   &portrait=1   a custom portrait framing saved for this fixture
  *   &moment=home|call|hero|burn|exhale|gmturn|trauma|severe   play that moment once,
  *          through the shipped moments.mjs (hero streaks to an echoed press;
  *          trauma lands the Trauma of &tw= on the one before it, severe a
@@ -271,6 +273,7 @@ try {
 
   const stateName = q.get('state') || 'martial';
   let model = STATES[stateName](art);
+  if (q.get('portrait') === '1') model.plinth.frame = { x: 0, y: 32, scale: 1.32 };
   if (q.get('folded') === '1') model.folded = true;
   /* Trauma: a case of the fixtures' table through the shipped
      reader, as the host's reading reaches it. */
@@ -436,6 +439,7 @@ try {
 
   /* The finder and the Skills tab, built from the fixture's inputs by the
      shipped pure module, exactly as the Foundry host will. */
+  let commandsOpen = q.get('open') === '1', keepOpen = q.get('keep') === '1';
   const mapNow = () => model.turnbar?.map ?? 0;
   function finder(query = fs.query) {
     if (!model.sk) return null;
@@ -446,7 +450,7 @@ try {
   const pc = { called: q.get('called') === '1', who: (q.get('who') ?? '').split(',').filter(Boolean), mode: q.get('mode') ?? 'public', fresh: q.get('still') !== '1',
     call: q.get('call'), callMode: q.get('callmode') ?? 'public', callFresh: q.get('still') !== '1' };
   function compose() {
-    const o = { ...model, util: { ...(model.util ?? {}), open: open.drawer }, ...(model.medic ? { medic: { ...model.medic, open: open.drawer === 'medic' } } : {}) };
+    const o = { ...model, commandsOpen, keepOpen, util: { ...(model.util ?? {}), open: open.drawer }, ...(model.medic ? { medic: { ...model.medic, open: open.drawer === 'medic' } } : {}) };
     if (KH.marking && o.kit?.id === 'quarry') o.kit = { ...o.kit, marking: KH.marking };
     /* the quarry's eyes, as the host aims them from the face locator: hand-marked
        stand-in entries for the two targets' art (&face=0 the stylesheet's crop) */
@@ -603,8 +607,11 @@ try {
     /* Reaper's card still playing is carried over, as the host does */
     const cards = [...(host.firstElementChild?.querySelectorAll(':scope > .gph-rcard') ?? [])];
     for (const c of cards) c.remove();
+    if (model.turnbar?.mine || model.turnbar?.mode !== 'encounter' || model.folded) commandsOpen = false;
+    const before = host.firstElementChild?.dataset.commands;
     host.innerHTML = V.RAIL(compose(), t);
     const root = host.firstElementChild;
+    if (!arrive) D.switchCommands(root, before);
     drawTreat();
     if (cards.length) { const box = document.createElement('div'); box.append(...cards); D.carryKitCard(box, root); }
     light.attach(root);
@@ -821,6 +828,12 @@ try {
     if (d.medic === 'visit2' && model.medic) { model = { ...model, medic: { ...model.medic, visitArmed: !model.medic.visitArmed } }; render(); return; }
     if (d.medic?.startsWith('tc:') && model.medic) { if (b.getAttribute('aria-disabled') === 'true') { deny(b); toast(t('GLRAIL.medic.tcNoTools')); return; } const [, pid, slug] = d.medic.split(':'); const p = model.medic.patients.find((x) => x.id === pid); const c = p?.conds?.find((x) => x.slug === slug); tcCard({ name: c?.name, value: c?.value, patientName: p?.name, slug }); model = { ...model, medic: { ...model.medic, visitArmed: false } }; render(); return; }
     if (d.kit) { const [v, p] = d.kit.split(':'); if (v === 'open') { open.drawer = 'kit'; open.panel = p; render(); return; } toast('kitPress(' + d.kit + ')'); return; }
+    if (d.act === 'keep-open') { keepOpen = !keepOpen; commandsOpen = false; render(); return; }
+    if (d.act === 'commands') {
+      commandsOpen = !commandsOpen;
+      if (d.page) model = { ...model, deck: { ...model.deck, tab: d.page } };
+      render(); return;
+    }
     if (d.act === 'fold') { model = { ...model, folded: !model.folded }; render(); return; }
     if (d.act === 'close') { if (fs.open) closeFinder(); else { open.drawer = null; KH.kitPanel = null; KH.held = false; render(); } return; }
     if (d.act === 'hp') { editHp(b); return; }

@@ -70,5 +70,9 @@ export function paintProfileCard(card) {
     { function: value("function"), material: value("material"), behavior: value("behavior") },
     { palette: custom ? { body: value("color") } : null, intensity: value("intensity") || undefined, treatment: value("treatment") || null },
   );
+  const summary = card.querySelector("[data-readout]");
+  if (summary) summary.textContent = ["function", "material", "behavior"].map((key) =>
+    card.querySelector(`[name$=".${key}"]`)?.selectedOptions?.[0]?.textContent ?? "").join(" · ");
+  card.style.setProperty("--aoe-material", look.hot);
   paintSwatchElement(card.querySelector("[data-swatch]"), look);
 }

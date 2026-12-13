@@ -105,6 +105,7 @@ export class TrackerHud extends HandlebarsApplicationMixin(ApplicationV2) {
     this._list.update(view, { animate });
     paintShell(this.element, view);
     this.element.hidden = !view.show;
+    if (view.show) this._clamp();
   }
 
   /* ------------------------------ gestures ------------------------------ */
@@ -271,7 +272,7 @@ export class TrackerHud extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!r.width && !r.height) return;
     const m = 6, z = cssZoom(el);
     el.style.left = `${Math.round(Math.min(Math.max(r.left, m), Math.max(m, window.innerWidth - m - r.width)) / z)}px`;
-    el.style.top = `${Math.round(Math.min(Math.max(r.top, m), Math.max(m, window.innerHeight - m - Math.min(r.height, 48))) / z)}px`;
+    el.style.top = `${Math.round(Math.min(Math.max(r.top, m), Math.max(m, window.innerHeight - m - r.height)) / z)}px`;
   }
 
   _wireViewport() {

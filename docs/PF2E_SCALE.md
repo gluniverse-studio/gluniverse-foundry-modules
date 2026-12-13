@@ -12,6 +12,20 @@ Words used below: a **mark** is one benchmark number (the Low mark for AC at lev
 A **reading** is the ruler a creature is measured with (today only `vanilla`). The
 **rung** is the five-segment glyph. The **read** is the role, the tells and the warnings.
 
+## Reading a creature during play
+
+The sheet and the GM view in Creaturedex put the weakest defense and damage
+opening first, then the toughest defense and likely lead attack. Each tell
+pairs a distinct icon with a label, the real value and its five-step mark.
+Warnings still expand on request. Narrow sheets pair the tells in two rows.
+The target preview pairs the four defenses with the aim mark.
+
+Hovering a statistic shows its measured position between benchmarks. The
+five marks sit at 10%, 30%, 50%, 70% and 90% of the ruler. The pointer uses
+the measured position `p`, clipped at the two ends. Only its visual position
+is clipped. The tooltip keeps the original number, adjacent levels and any
+derived-mark notes. The GM visibility gate remains upstream of every view.
+
 ## 1. Identity
 
 | | |
@@ -387,11 +401,11 @@ no raw hex, no text under 11px, no Etched Glass token or utility.
 | `--glsc-font`, `--glsc-num` | `--gl-is-font`, `--gl-is-num` |
 | `--glsc-t-ter`, `-low`, `-mod`, `-high`, `-ext` | `--gl-is-green`, `-info`, `-steel`, `-amber`, `-red` |
 | `--glsc-tone` | set from `data-tone`; default `--glsc-t-mod` |
-| `--glsc-lean` | `-25deg`, the cut (a 115° wedge) |
+| `--glsc-corner` | `--gl-is-cut-sm` |
 
-Components: the **rung** (five segments leaning on the cut; three sizes: 5×3, 7×4, 11×6 px,
+Components: the **rung** (five horizontal segments; three sizes: 5×3, 7×4, 11×6 px,
 stated in px so it never scales with a host's type); the **read plate** (ink plate, 8px cut
-corner, the role on a paper slab cut at the wedge); the **flag** (amber slab, wedge cut);
+corner, the role on a paper field); the **flag** (amber with a small corner cut);
 the **tooltip**; the **Scale plate**. Washes are `color-mix()` against `--glsc-tone`, struck
 inline (never `--gl-accent-soft` and its kin, which resolve at `:root`). Type: 11, 12, 13, 15
 and 22px only; numbers in `--glsc-num`.

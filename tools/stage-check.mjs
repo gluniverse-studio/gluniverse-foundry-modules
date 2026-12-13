@@ -270,6 +270,8 @@ section = "picture";
   ok("the backdrop shader grades the sharp level", /texture\(uSharp[^;]*;[\s\S]*uPicGrade\.x[\s\S]*uPicGrade\.y[\s\S]*uPicGrade\.z/.test(fs));
   ok("the backdrop shader never grades the prepared levels twice", !/(m|f)\s*\*=\s*uPicGrade/.test(fs) && !/texture\(uMid[^;]*uPicGrade/.test(fs));
   const gl = stripComments(read(`${FEAT}/render/gl.mjs`));
+  const finishMain = stripComments(SH.PROGRAMS.finish.fs).split("void main()").at(-1);
+  ok("weather contributes to the finished scene", /light\s*\+=\s*weather\(/.test(finishMain));
   ok("a mid stand-in for the sharp picture takes no second grade", /image\s*&&\s*look\s*\?\s*look\s*:\s*NEUTRAL_LOOK/.test(gl));
   const ov = stripComments(read(`${FEAT}/overlay.mjs`));
   ok("the overlay keys a backdrop by its picture", /pictureKey\(\s*src\s*,\s*light\.picture\s*\)/.test(ov));
@@ -286,6 +288,8 @@ section = "picture";
 section = "shaders";
 {
   const gl = stripComments(read(`${FEAT}/render/gl.mjs`));
+  const finishMain = stripComments(SH.PROGRAMS.finish.fs).split("void main()").at(-1);
+  ok("weather contributes to the finished scene", /light\s*\+=\s*weather\(/.test(finishMain));
   for (const [name, prog] of Object.entries(SH.PROGRAMS)) {
     const src = prog.vs + prog.fs;
     const decl = new Set([...src.matchAll(/uniform\s+\w+\s+(\w+)/g)].map((m) => m[1]));
@@ -474,6 +478,8 @@ section = "director";
   const after = d.step(t + 1000);
   ok("after the beat only the new room lights the cast", after.envFrom === null && Math.abs(after.roomLum - 0.5) < 1e-9);
   const gl = stripComments(read(`${FEAT}/render/gl.mjs`));
+  const finishMain = stripComments(SH.PROGRAMS.finish.fs).split("void main()").at(-1);
+  ok("weather contributes to the finished scene", /light\s*\+=\s*weather\(/.test(finishMain));
   ok("the renderer reads the room being left", /frame\.envFrom/.test(gl));
 }
 
@@ -683,7 +689,7 @@ section = "i18n";
   for (const k of literal) ok(`${k} resolves`, typeof resolve(k) === "string");
   // A runtime-built family must cover the whole set it is built from.
   const families = {
-    mood: R.MOODS, moods: R.MOODS, reaction: M.REACTIONS, reactions: M.REACTIONS, react: M.REACTIONS,
+    air: R.AIR, mood: R.MOODS, moods: R.MOODS, reaction: M.REACTIONS, reactions: M.REACTIONS, react: M.REACTIONS,
     dial: Object.keys(R.LIGHT_DIALS), dials: Object.keys(R.LIGHT_DIALS),
     shot: M.SHOTS, cut: M.CUTS, nameplates: M.NAMEPLATES, nameplate: M.NAMEPLATES,
     edge: M.COMMS_EDGES, align: M.COMMS_ALIGN, style: M.COMMS_STYLES,

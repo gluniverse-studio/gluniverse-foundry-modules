@@ -518,7 +518,7 @@ await section("Panache is the gauge's readout at rest and a hero beat when PF2e 
   const lit = KV.KITBAR(KITS.panache, t), brief = KV.KITBAR(KR.kitOf(hangedman("brief"), { loc }), t), out = KV.KITBAR(EMPTY.panache, t);
   ok(/class="gph-kfill"/.test(lit) && /class="gph-kroll"><span>\+3<\/span>/.test(lit) && !/gph-kbrief/.test(lit) && !/gph-kbrief/.test(out), "the press carries its tone slab and Precise Strike its rolling numeral");
   ok(/is-flame is-brief/.test(brief) && /class="gph-kbrief">1</.test(brief), "a brief Panache is a stub with its turn stamped on it, apart from a full one at rest");
-  ok(/\.gph-kfill \{[^}]*skewX\(-25deg\)/.test(css), "the slab is cut on the 115° line");
+  ok(/\.gph-kfill \{[^}]*translate3d\(-102%, 0, 0\);/.test(css) && !/skewX\(/.test(css), "the charge moves level, from clear of the gauge");
   /* the kinds and the cause */
   ok(panacheKind("ignite", { brief: true }) === "brief" && panacheKind("ignite", {}) === "full" && panacheKind("stoke", {}) === "stoke", "a failed bravado catches low; a success catches full; a brief flame made full stokes");
   ok(panacheKind("spend", {}, "release") === "release" && panacheKind("spend", {}, "lost") === "lost" && panacheKind("spend", {}, "x") === "gutter" && panacheKind("load", {}) === null, "a spend is a release, a loss or a gutter, nothing else");
@@ -640,7 +640,7 @@ await section("Aim's card and the deed: presented, locked on PF2e's answer, let 
   const P = (x) => Math.round(x * 100);
   for (const [kf, at] of [["gph-mcface", "focus"], ["gph-mcface", "lock"], ["gph-mcret", "focus"], ["gph-mcret", "lock"], ["gph-mcret", "settle"], ["gph-mchold", "lock"], ["gph-mchold", "settle"], ["gph-mcview", "settle"], ["gph-mcimg", "settle"], ["gph-mcx", "lock"], ["gph-mctag", "lock"]])
     ok(pct(kf).includes(P(HOLD[at])), `${kf} stops on HOLD.${at} (${pct(kf)})`);
-  ok(css.includes(`.gph-kmc { --gph-hlen: var(${HOLD.length}); --gph-mc-h: ${CARD.rest}px; --gph-mc-hx: ${CARD.scope}px;`) && /height: 22px; --gph-mc-cut: 10px;/.test(css) && css.includes(`var(--gph-mc-lock, ${HOLD.lock})`)
+  ok(css.includes(`.gph-kmc { --gph-hlen: var(${HOLD.length}); --gph-mc-h: ${CARD.rest}px; --gph-mc-hx: ${CARD.scope}px;`) && /100% \{ height: 22px; box-shadow:/.test(css) && css.includes(`var(--gph-mc-lock, ${HOLD.lock})`)
     && /setProperty\("--gph-mc-lock", String\(HOLD\.lock\)\)/.test(read("scripts/features/pf2e-rail/drive.mjs")), "the card's length and its two sizes are HOLD's and CARD's, and the drive writes the lock from the table");
   ok(eq(kitCues("aim", { long: true }), [["hold", HOLD.lock]]) && eq(kitCues("aim"), [["aim", 0]]), "the card locks on the mark, heard; from the sheet the gauge clicks");
   ok(!/gph-h(?:b|ring|plate|tick|flash)\b/.test(css) && !/\.gph-khold\b/.test(css), "no object rises for Aim: the card is the rail's strip, grown");
@@ -1126,13 +1126,13 @@ await section("marking: the slot presents the target, and only PF2e's answer sta
   ok(/gph-qhopen [^;]*? backwards,/.test(kitCss) && /gph-qhfold [^;]*? forwards;/.test(kitCss), "the open fills only before it plays and the fold only after, so neither overrides the other's hold");
   ok(/\.gph-kqc-foot b \{ animation: gph-qhname [^;]*?var\(--gph-hat-open\)[^;]*?both, gph-qhset [^;]*?var\(--gph-hat-lock\) forwards;/.test(kitCss) && /@keyframes gph-qhname \{[^}]*\}\s*100% \{ opacity: 0\.6;/.test(kitCss), "the name comes in dim with the open and is set as the brackets lock; the set never fills back over the open");
   ok(/\.gph-kqhero\[data-gl\] \.gph-kqc-ghost \{ display: none; \}/.test(kitCss) && /if \(played\) hero\.dataset\.gl = ""/.test(src["act.mjs"]), "the CSS afterimage stands in for the wisp, and only where the wisp did not play");
-  ok(/\.gph-kqc-dark, \.gph-kqhero\.is-mark \.gph-kqc-light \{ animation: gph-qhsweep/.test(kitCss) && /\.gph-kqc-dark \.gph-kqc-face \{ animation: gph-qhhold/.test(kitCss) && /linear-gradient\(115deg/.test(/\.gph-kqc-light \{[^}]*\}/.exec(kitCss)?.[0] ?? ""), "the light runs along the 115° cut, carrying the unlit sleeve off while its face is held still");
+  ok(/\.gph-kqc-dark, \.gph-kqhero\.is-mark \.gph-kqc-light \{ animation: gph-qhsweep/.test(kitCss) && /\.gph-kqc-dark \.gph-kqc-face \{ animation: gph-qhhold/.test(kitCss) && /linear-gradient\(90deg/.test(/\.gph-kqc-light \{[^}]*\}/.exec(kitCss)?.[0] ?? ""), "the light runs across the gauge, carrying the unlit sleeve off while its face is held still");
   for (const name of ["gph-kwipe", "gph-kwin", "gph-kclose", "gph-kface", "gph-kstamp", "gph-knudge", "gph-qhopen", "gph-qhdrift", "gph-qhfold", "gph-qhpush", "gph-qhsweep", "gph-qhhold", "gph-qhlock", "gph-qhglint", "gph-qhname", "gph-qhset", "gph-qhghost"]) {
     const body = new RegExp(`@keyframes ${name} \\{((?:[^{}]*\\{[^}]*\\})*)\\s*\\}`).exec(kitCss)?.[1];
     ok(body, `@keyframes ${name} is defined`);
     for (const [, prop] of (body ?? "").matchAll(/([a-z-]+)\s*:/g)) ok(["transform", "opacity", "translate", "scale", "rotate"].includes(prop), `@keyframes ${name} animates ${prop}; a mark moves by transform and opacity`);
   }
-  ok(/linear-gradient\(115deg/.test(/\.gph-kwipe \{[^}]*\}/.exec(kitCss)?.[0] ?? ""), "the wipe is the cut, on the 115°");
+  ok(/linear-gradient\(90deg/.test(/\.gph-kwipe \{[^}]*\}/.exec(kitCss)?.[0] ?? ""), "the wipe travels horizontally");
 
   /* the press, driven on a stand-in slayer */
   const A = await import("../scripts/features/pf2e-rail/kits/act.mjs");

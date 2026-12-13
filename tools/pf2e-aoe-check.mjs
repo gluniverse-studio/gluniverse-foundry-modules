@@ -4,6 +4,7 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { ARCHETYPES, SETTINGS } from "../scripts/features/pf2e-aoe/constants.mjs";
+import { DIVISIONS } from "../scripts/features/pf2e-aoe/render/area.mjs";
 import { AoeAnim, SHED_ORDER, TIMING, alertLevel, echoPhase } from "../scripts/features/pf2e-aoe/anim.mjs";
 import { aggregateEvidence, classify } from "../scripts/features/pf2e-aoe/classifier.mjs";
 import { collectEvidence } from "../scripts/features/pf2e-aoe/evidence.mjs";
@@ -295,6 +296,22 @@ ok(echoPhase("heartbeat", 0.3, 1, 0.5) >= 0 && echoPhase("heartbeat", 0.9, 1, 0.
   ok(cone[0][0] === 0 && cone[0][1] === 0 && cone.length > 10, "gridless cone must start at its apex");
 }
 
+// Each tactical source mark is generated with only Graphics primitives.
+{
+  const signatures = new Set();
+  for (const fn of FUNCTIONS) {
+    const index = DIVISIONS[FUNCTION_LOOK[fn].pattern];
+    ok(index?.length === 2 && index[0] > 0 && index[1] < 1, `missing divisions for ${fn}`);
+    signatures.add(String(index));
+  }
+  ok(signatures.size === FUNCTIONS.length, "each function needs a different dial");
+  for (const file of ["render/area.mjs", "render/swatch.mjs", "main.mjs"]) {
+    const source = await text("scripts/features/pf2e-aoe/" + file);
+    ok(!/PIXI\.(?:Texture|Sprite)|materialStrip|warmMaterials|beamSource|materials\.mjs/.test(source),
+      file + " must keep the tactical view through casting, inspection and rest");
+  }
+}
+
 /* Renderer purity: no program of ours on the GPU, and nothing that reads the
    world, so the preview drives the shipped file. */
 const RENDER_FILES = ["render/area.mjs", "render/outline.mjs", "render/look.mjs", "render/patterns.mjs",
@@ -518,7 +535,7 @@ globalThis.CONFIG = {
   },
 };
 const { cellStateAt, inferredLabel, pf2eCoverage, regionCells, regionGeometry } = await import("../scripts/features/pf2e-aoe/data.mjs");
-const { canRenderEffectRegion, host: aoeHost } = await import("../scripts/features/pf2e-aoe/host.mjs");
+const { canRenderEffectRegion, regionKey, host: aoeHost } = await import("../scripts/features/pf2e-aoe/host.mjs");
 const { auraRegionFor } = await import("../scripts/features/pf2e-aoe/aura.mjs");
 const gridlessRegion = {
   visible: true,
@@ -712,6 +729,51 @@ const mark = movingView.marks?.[0];
 ok(mark && mark[0] + mark[2] / 2 === movingToken.center.x && mark[1] + mark[3] / 2 === movingToken.center.y,
   "attached Token brackets must follow the live Token position");
 aoeHost.entries.delete(restingRegion.id);
+
+// A local drag can share an id with a placed source, or have no id at all.
+// It previews measurements without owning the placed area's cast clock.
+{
+  const placed = { id: "placed" }, clone = { id: "placed", isPreview: true }, fresh = { isPreview: true };
+  ok(regionKey(placed) === "placed" && regionKey(clone) === clone && regionKey(fresh) === fresh,
+    "local previews must not shadow placed areas or each other");
+  let frame;
+  const entry = { region: fresh, anim: new AoeAnim(), view: { animated: true, update: (f) => { frame = f; } } };
+  aoeHost.entries.set(regionKey(fresh), entry);
+  aoeHost.write(entry);
+  ok(frame.still && frame.inspected && !aoeHost.needsFrames(), "a local placement must hold the inspected pose without ticking");
+  aoeHost.entries.delete(regionKey(fresh));
+  const a = new AoeAnim({ motionScale: 0.6 });
+  a.step(2000);
+  const live = { region: placed, anim: a, view: { animated: true } };
+  aoeHost.entries.set(placed.id, live);
+  ok(!aoeHost.needsFrames(), "a reduced-motion tactical area stops after landing");
+  a.pulse();
+  ok(aoeHost.needsFrames(), "the trigger still gets frames");
+  a.step(1000);
+  a.motionScale = 1;
+  ok(aoeHost.needsFrames(), "an active full-motion alert gets frames");
+  const previousShed = aoeHost.minShed;
+  aoeHost.minShed = 3;
+  ok(!aoeHost.needsFrames(), "a shed idle alert stops requesting frames");
+  const originalApp = globalThis.canvas.app;
+  let lastLevel, stoppedAt;
+  live.view.update = f => { lastLevel = f.shed; };
+  globalThis.canvas.app = { ticker: { add() {}, remove() { stoppedAt = lastLevel; } } };
+  aoeHost.minShed = 0;
+  aoeHost.applyMotionPolicy();
+  ok(aoeHost._ticking && lastLevel === 0, "a recovered alert resumes");
+  aoeHost.minShed = 5;
+  aoeHost.applyMotionPolicy();
+  ok(!aoeHost._ticking && stoppedAt === 5, "the final frame applies the new gates before stopping");
+  globalThis.canvas.app = originalApp;
+  live.settleAt = 42;
+  ok(aoeHost.needsFrames(), "deferred moves keep their tick");
+  live.settleAt = 0;
+  live.region = { glAoeAuraRenderer: {} };
+  ok(aoeHost.needsFrames(), "aura tracking keeps its tick");
+  aoeHost.entries.delete(placed.id);
+  aoeHost.minShed = previousShed;
+}
 
 ok(inferredLabel({ name: "Fireball", flags: { pf2e: { origin: { name: "Fireball", traits: ["fire"] } } } }) === "Fireball",
   "an item-created template must inherit its PF2e origin name as the label");

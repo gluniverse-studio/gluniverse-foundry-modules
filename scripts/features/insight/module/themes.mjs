@@ -10,9 +10,6 @@
 // Hue is a signal in Ink and Signal, so a tone is one of core's `--gl-is-*`
 // signals, never a colour of its own. Violet (the old Dreadlight) is gone with
 // Etched Glass: Dreadlight is paper now, white light out of a black room.
-//
-// Each preset also names a sound profile (see sound.mjs), which is why this is
-// a user-facing choice rather than a constant.
 
 import { SUITE_ID } from "../../../core/const.mjs";
 
@@ -57,7 +54,7 @@ const PRESETS = {
     vars: {
       // Amber: the system's call tone, warm arcane ceremony.
       "--insight-tone": "var(--gl-is-amber)",
-      "--insight-body-style": "italic",
+      "--insight-body-style": "normal",
       // Amber sits far higher on the luminance ramp than a cool hue, and over
       // a cool map yellow carries much further than a matched luminance would
       // predict. Left on the shared burn, this preset washes the whole frame

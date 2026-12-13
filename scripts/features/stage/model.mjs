@@ -19,8 +19,8 @@
 export const FEATURE_ID = "stage";
 export const DEFAULT_IMAGE = "icons/svg/mystery-man.svg";
 
-/** The two shots. "wide" is the cast on its marks; "close" pushes in on one face. */
-export const SHOTS = Object.freeze(["wide", "close"]);
+/** Wide on the marks, a single face, or two people in conversation. */
+export const SHOTS = Object.freeze(["wide", "close", "pair"]);
 
 /** How a shot change is played. */
 export const CUTS = Object.freeze(["push", "cut"]);
@@ -181,6 +181,7 @@ export const DEFAULT_STATE = Object.freeze({
   cut: "push",
   focus: null,
   close: null,
+  partner: null,
   on: [],
 });
 
@@ -202,16 +203,31 @@ export function normalizeState(raw, castIds = null) {
   }
   const focus = id(r.focus) && seen.has(r.focus) ? r.focus : null;
   const close = id(r.close) && seen.has(r.close) ? r.close : null;
-  const shot = oneOf(r.shot, SHOTS, "wide");
+  const partner = seen.has(r.partner) && r.partner !== close ? r.partner : null;
+  let shot = oneOf(r.shot, SHOTS, "wide");
+  if (!close || (shot === "pair" && !partner)) shot = "wide";
   return {
     visible: bool(r.visible, false),
     // A close-up of nobody is the wide shot.
-    shot: shot === "close" && !close ? "wide" : shot,
+    shot,
     cut: oneOf(r.cut, CUTS, "push"),
-    focus,
+    focus: shot === "pair" && focus && focus !== close && focus !== partner ? close : focus,
     close,
+    partner: shot === "pair" ? partner : null,
     on,
   };
+}
+
+/**
+ * Four camera memories for each GM. A removed member invalidates the take
+ * instead of silently recalling a different cast. Visibility stays live.
+ */
+export function normalizeShots(raw, ids) {
+  return Array.from({ length: 4 }, (_, i) => {
+    const sample = raw?.[i];
+    const shot = normalizeState(sample, ids);
+    return shot.on.length && shot.on.length === sample?.on?.length ? shot : null;
+  });
 }
 
 /**

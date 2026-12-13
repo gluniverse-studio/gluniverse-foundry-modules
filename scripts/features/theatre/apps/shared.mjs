@@ -53,7 +53,7 @@ export const suiteApi = () => globalThis.game?.modules?.get(SUITE_ID)?.api ?? nu
 export function faceSpecimenStyle(key) {
   const f = FACES[key];
   if (!f) return "";
-  return `font-family:${f.family};font-weight:${f.weight};font-stretch:${f.stretch};letter-spacing:${f.track};text-transform:${f.upper ? "uppercase" : "none"}`;
+  return `font-family:${f.family};font-weight:${f.weight};font-stretch:${f.stretch};font-style:${f.style ?? "normal"};letter-spacing:${f.track};text-transform:${f.upper ? "uppercase" : "none"}`;
 }
 export function faceSecondaryStyle(key) {
   const s = FACES[key]?.secondary;

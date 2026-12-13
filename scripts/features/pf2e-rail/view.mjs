@@ -152,7 +152,7 @@ export const PLINTH = (p, t, { readonly = false } = {}) => {
 
 /* ── the Hit Point meter ──────────────────────────────────────────
    PF2e's Hit Points run to the hundreds, so they are a length, not boxes:
-   the numeral first and loudest, the bar under it. Paper at rest, red under
+   the numeral first and loudest, the bar under it. Green at rest, red under
    a quarter (the resource bars' `LOW_HEALTH_AT`, so the token's bar and the
    rail turn together). The half mark is a tick, not a colour event — PF2e
    has no bloodied rule. Temporary Hit Points ride over the bar as an info
@@ -315,8 +315,8 @@ export const STRIKES = ({ list }, t) => {
 };
 
 /* ── the deck ─────────────────────────────────────────────────────
-   One plate, four tabs down its left edge, so the plate's whole height is
-   content and the tabs never compete with the cards that rise out of it.
+   A sweep of tabs at the foot of the deck. Spells and checks can rise
+   above it without hiding the next press.
    The marker travels between tabs; the pane changes under it. The deck is
    the one plate that grows: on a wide screen a tab simply shows more of
    itself. The ⤢ press (or typing, on Skills) opens the tab whole, as a
@@ -324,7 +324,7 @@ export const STRIKES = ({ list }, t) => {
 const TAB_ICON = { spells: "spells", actions: "actions", skills: "skills", items: "inventory" };
 
 const TABS = (d, t) => `
-  <div class="gph-tabs" role="tablist" aria-orientation="vertical" style="--gph-tab:${Math.max(0, d.tabs.findIndex((x) => x.key === d.tab))}">
+  <div class="gph-tabs" role="tablist" aria-orientation="horizontal" style="--gph-count:${Math.max(1, d.tabs.length)};--gph-tab:${Math.max(0, d.tabs.findIndex((x) => x.key === d.tab))}">
     ${d.tabs.map((x) => `<button type="button" class="gph-tab${x.key === d.tab ? " on" : ""}" role="tab" data-tab="${x.key}" aria-selected="${x.key === d.tab}" title="${esc(t(`GLRAIL.tab.${x.key}`))}">
       ${ICON[TAB_ICON[x.key]]}<span>${esc(t(`GLRAIL.tab.${x.key}`))}</span>${x.count != null ? `<b>${x.count}</b>` : ""}</button>`).join("")}
     <i class="gph-tabmark" aria-hidden="true"></i>
@@ -491,8 +491,8 @@ export const DECK = (d, t) => {
     : d.tab === "items" ? (d.items?.list?.length ?? 0) : 1;
   return `
 <section class="gph-pl gph-deck" data-tab="${esc(d.tab)}" style="--n:${Math.max(1, n)}" aria-label="${esc(t("GLRAIL.deck.label"))}">
-  ${TABS(d, t)}
   <div class="gph-pane" role="tabpanel" data-pane="${esc(d.tab)}">${pane}</div>
+  ${TABS(d, t)}
   <button type="button" class="gph-expand" data-act="expand" aria-label="${esc(t("GLRAIL.deck.expand", { tab: t(`GLRAIL.tab.${d.tab}`) }))}">${ICON.expand}</button>
 </section>`;
 };
@@ -1041,21 +1041,47 @@ export const FOES = ({ foes: all, selected }, t) => {
 export const EMPTY = (t) => `
 <section class="gph-pl gph-empty"><b>${esc(t("GLRAIL.empty.title"))}</b><span>${esc(t("GLRAIL.empty.body"))}</span></section>`;
 
+/** Off-turn state belongs to this player and their current encounter.
+ * A player can still reach every tab in one press, even when the deck
+ * is stowed. Never take an open drawer away in the middle of a choice. */
+export const commandMode = (o) => {
+  if (o.role !== "player" || o.readonly || o.turnbar?.mode !== "encounter" || o.folded) return null;
+  if (o.turnbar.mine) return "turn";
+  return o.keepOpen || o.commandsOpen || o.overlay ? "open" : "quick";
+};
+
+const COMMANDS = (o, mode, t) => {
+  if (!mode) return "";
+  const quick = mode === "quick";
+  const jump = ({ key }) => {
+    const label = esc(t(`GLRAIL.tab.${key}`));
+    return `<button type="button" class="gph-direct" data-act="commands" data-page="${esc(key)}" title="${label}" aria-label="${label}">${ICON[TAB_ICON[key]]}</button>`;
+  };
+  const lock = t(o.keepOpen ? "GLRAIL.commands.auto" : "GLRAIL.commands.keep");
+  const show = t(quick ? "GLRAIL.commands.show" : "GLRAIL.commands.hide");
+  return `<nav class="gph-commands" aria-label="${esc(t("GLRAIL.deck.label"))}">
+    ${quick ? `<span class="gph-shortcuts">${o.deck.tabs.map(jump).join("")}</span>` : ""}
+    ${mode !== "turn" && !o.keepOpen && !o.overlay ? `<button type="button" class="gph-reach" data-act="commands" aria-expanded="${!quick}" aria-label="${esc(show)}" title="${esc(show)}">${quick ? esc(show) + ICON.next : ICON.prev}</button>` : ""}
+    <button type="button" class="gph-keep" data-act="keep-open" aria-pressed="${!!o.keepOpen}" title="${esc(lock)}" aria-label="${esc(lock)}">${ICON.pin}</button>
+  </nav>`;
+};
+
 /* ── the whole rail ───────────────────────────────────────────────
    `o.role` is "player" or "gm"; `o.mode` is "encounter" or "exploration";
    `o.slim` draws the creature rail a familiar or a player-owned NPC gets.
    `o.overlay` is whatever panel is risen over the rail (a drawer, the
    finder) and `o.peek` the open peek, both already built by the host. */
 export const RAIL = (o, t) => {
+  const mode = commandMode(o);
   const body = o.role === "gm"
     ? (o.hazard ? HAZARD(o.hazard, t) : o.creature ? CREATURE(o.creature, t) : o.foes?.foes?.length ? "" : EMPTY(t)) + (o.foes?.foes?.length ? FOES(o.foes, t) : "")
     : VITALS(o.vitals, t) + STRIKES(o.strikes ?? { list: [] }, t) + DECK(o.deck, t) + (o.slim ? "" : UTIL(o.util, t));
   return `
-<div class="gph" data-role="${o.role}" data-mode="${o.mode ?? "exploration"}" data-map="${o.turnbar?.map ?? 0}"${o.slim ? " data-slim" : ""}${o.folded ? " data-folded" : ""}${o.readonly ? " data-readonly" : ""}${o.role !== "gm" && (o.plinth?.dead || o.plinth?.dying) ? ` data-down="${o.plinth.dead ? "dead" : "dying"}"` : ""}${o.overlay ? " data-overlay" : ""}>
+<div class="gph" data-role="${o.role}"${mode ? ` data-commands="${mode}"` : ""} data-mode="${o.mode ?? "exploration"}" data-map="${o.turnbar?.map ?? 0}"${o.slim ? " data-slim" : ""}${o.folded ? " data-folded" : ""}${o.readonly ? " data-readonly" : ""}${o.role !== "gm" && (o.plinth?.dead || o.plinth?.dying) ? ` data-down="${o.plinth.dead ? "dead" : "dying"}"` : ""}${o.overlay ? " data-overlay" : ""}>
   ${o.stack?.length || o.users ? `<div class="gph-stack" role="group" aria-label="${esc(t("GLRAIL.party"))}">${(o.stack ?? []).map((s) => SEAT(s, t)).join("")}${USERS(o.users, t)}${o.role === "gm" && o.stack?.length ? `<button type="button" class="gph-pcb${o.calling ? " is-live" : ""}" data-drawer="party" title="${esc(t("GLRAIL.call.openTitle"))}">${o.calling ? ICON.call : ICON.party}<span>${esc(o.calling ? o.calling.name : t("GLRAIL.call.open"))}</span>${o.calling ? `<em>${esc(t("GLRAIL.call.tally", { n: o.calling.n, of: o.calling.of }))}</em>` : ""}</button>` : ""}</div>` : ""}
   <div class="gph-rail">
     ${PLINTH({ ...o.plinth, folded: o.folded }, t, { readonly: o.readonly })}
-    <div class="gph-body">${o.turnbar && o.role !== "gm" ? TURNBAR(o.turnbar, t) : ""}${o.kit && o.role !== "gm" && !o.slim ? KITBAR(o.kit, t) : ""}${o.deds?.length && o.role !== "gm" && !o.slim && !o.readonly ? DEDTABS(o.deds, t, o.dedStages ?? {}) : ""}${o.medic && o.role !== "gm" && !o.slim && !o.readonly ? MEDICBAR(o.medic, t) : ""}${o.call && o.role !== "gm" ? CALLBAR(o.call, t) : ""}${o.role === "gm" && o.creature ? STATBAR(o.creature, t) : ""}${body}</div>
+    <div class="gph-body"${o.folded ? " inert" : ""}>${COMMANDS(o, mode, t)}${o.turnbar && o.role !== "gm" ? TURNBAR(o.turnbar, t) : ""}${o.kit && o.role !== "gm" && !o.slim ? KITBAR(o.kit, t) : ""}${o.deds?.length && o.role !== "gm" && !o.slim && !o.readonly ? DEDTABS(o.deds, t, o.dedStages ?? {}) : ""}${o.medic && o.role !== "gm" && !o.slim && !o.readonly ? MEDICBAR(o.medic, t) : ""}${o.call && o.role !== "gm" ? CALLBAR(o.call, t) : ""}${o.role === "gm" && o.creature ? STATBAR(o.creature, t) : ""}${body}</div>
   </div>
   ${o.overlay ?? ""}
   ${o.peek ?? ""}

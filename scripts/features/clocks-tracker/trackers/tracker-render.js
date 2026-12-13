@@ -17,6 +17,7 @@
  */
 
 import { escapeHTML as esc, cssZoom } from "../../../core/util.mjs";
+import { TYPE_ICON } from "./tracker-model.js";
 import { TAGS, deltaText } from "./view.js";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -55,7 +56,8 @@ function button(act, cls, glyph, title) {
 
 /* --------------------------------- pieces --------------------------------- */
 
-/** A segmented clock face. Slices are separated by the panel's own ink. */
+/** Full sectors from twelve o'clock, clockwise. The rim ticks sit outside
+ * the wedges so the smallest clock still has its entire face for progress. */
 export function makePie(n, size) {
   const svg = document.createElementNS(SVG, "svg");
   svg.setAttribute("viewBox", "0 0 40 40");
@@ -63,24 +65,30 @@ export function makePie(n, size) {
   svg.setAttribute("height", String(size));
   svg.setAttribute("class", "trk-pie");
   svg.setAttribute("aria-hidden", "true");
+  const point = (i) => {
+    const angle = (i % n) * 2 * Math.PI / n;
+    return [20 + 18 * Math.sin(angle), 20 - 18 * Math.cos(angle)].map(v => v.toFixed(4)).join(" ");
+  };
   const segs = [];
-  const r = 18, c = 20;
   for (let i = 0; i < n; i++) {
-    const p = document.createElementNS(SVG, n === 1 ? "circle" : "path");
-    if (n === 1) {
-      p.setAttribute("cx", "20"); p.setAttribute("cy", "20"); p.setAttribute("r", String(r));
-    } else {
-      const a0 = (i / n) * Math.PI * 2 - Math.PI / 2;
-      const a1 = ((i + 1) / n) * Math.PI * 2 - Math.PI / 2;
-      const x0 = c + r * Math.cos(a0), y0 = c + r * Math.sin(a0);
-      const x1 = c + r * Math.cos(a1), y1 = c + r * Math.sin(a1);
-      const large = a1 - a0 > Math.PI ? 1 : 0;
-      p.setAttribute("d", `M${c} ${c}L${x0.toFixed(3)} ${y0.toFixed(3)}A${r} ${r} 0 ${large} 1 ${x1.toFixed(3)} ${y1.toFixed(3)}Z`);
-    }
-    p.setAttribute("class", "trk-seg");
-    svg.appendChild(p);
-    segs.push(p);
+    const sector = document.createElementNS(SVG, "path");
+    // A single sector needs two arcs because a full turn has identical endpoints.
+    sector.setAttribute("d", n === 1
+      ? "M20 2 A18 18 0 1 1 20 38 A18 18 0 1 1 20 2 Z"
+      : `M20 20 L${point(i)} A18 18 0 0 1 ${point(i+1)} Z`);
+    sector.setAttribute("class", "trk-seg");
+    svg.append(sector);
+    segs.push(sector);
   }
+  const index = document.createElementNS(SVG, "circle");
+  index.setAttribute("cx", "20");
+  index.setAttribute("cy", "20");
+  index.setAttribute("r", "19.5");
+  index.setAttribute("pathLength", String(n * 4));
+  index.setAttribute("stroke-dasharray", "3.6 .4");
+  index.setAttribute("transform", "rotate(-90 20 20)");
+  index.setAttribute("class", "trk-index");
+  svg.append(index);
   return { svg, segs };
 }
 
@@ -187,6 +195,7 @@ export class TrackerList {
       parts.name = el("span", "trk-sep-label");
       row.append(el("i", "trk-sep-line"), parts.name, el("i", "trk-sep-line"));
       if (r.menu && this.variant !== "sample") {
+        row.tabIndex = 0;
         if (this.variant === "dock") row.prepend(this.#grip());
         row.append(el("span", "trk-tools", null));
         row.lastChild.append(button("menu", "trk-btn-more", "fa-solid fa-ellipsis", L("GLCT.tracker.ctx.more")));
@@ -199,16 +208,20 @@ export class TrackerList {
     if (r.prominent) row.classList.add("is-prominent");
     if (r.menu && this.variant === "dock") row.append(this.#grip());
 
-    // the dial (a clock's face) sits in its own column across both lines
-    if (r.meter?.kind === "pie") {
-      const size = r.prominent ? 40 : 26;
-      const dial = el("div", "trk-dial");
-      const { svg, segs } = makePie(r.meter.n, size);
+    // Keep the action on the same mark even when the command strip opens.
+    const dial = el("div", "trk-dial");
+    if (r.type === "pool" && r.rollable && this.variant !== "sample") {
+      parts.roll = button("roll", "trk-btn-roll", TYPE_ICON.pool, L("GLCT.tracker.roll"));
+      dial.append(parts.roll);
+    } else if (r.meter?.kind === "pie") {
+      const { svg, segs } = makePie(r.meter.n, r.prominent ? 40 : 30);
       dial.append(svg);
       if (r.canStep) dial.dataset.trkAct = "value";
-      row.append(dial);
       parts.segs = segs;
+    } else {
+      dial.append(icon(TYPE_ICON[r.type]));
     }
+    row.append(dial);
 
     const main = el("div", "trk-main");
     const nameLine = el("div", "trk-name");
@@ -236,10 +249,6 @@ export class TrackerList {
     parts.val = val;
 
     const side = el("div", "trk-side");
-    if (r.type === "pool" && r.rollable && this.variant !== "sample") {
-      parts.roll = button("roll", "trk-btn-roll", "fa-solid fa-dice", L("GLCT.tracker.roll"));
-      side.append(parts.roll);
-    }
     side.append(val);
     row.append(side);
 
@@ -254,7 +263,7 @@ export class TrackerList {
       row.append(tools);
     }
 
-    // the meter line (cells, pips, bar) spans the row under the name
+    // The meter shares the name column, leaving a stable target for the value.
     if (r.meter && r.meter.kind !== "pie") {
       const meter = el("div", `trk-meter trk-meter-${r.meter.kind}`);
       meter.setAttribute("aria-hidden", "true");
@@ -269,7 +278,7 @@ export class TrackerList {
           parts.cells.push(c);
         }
       }
-      row.append(meter);
+      main.insertBefore(meter, subline);
       parts.meter = meter;
     }
 
@@ -302,7 +311,6 @@ export class TrackerList {
       return;
     }
     parts.name.textContent = r.name || L(`GLCT.tracker.types.${r.type}`);
-    rec.el.title = parts.name.textContent;
     if (parts.sub) parts.sub.textContent = text(r.sub, L);
     setReel(parts.reel, r.value ?? 0);
     parts.cap.textContent = r.cap ?? "";
@@ -324,7 +332,6 @@ export class TrackerList {
       return;
     }
     parts.name.textContent = r.name || this.L(`GLCT.tracker.types.${r.type}`);
-    rec.el.title = parts.name.textContent;
     if (parts.sub) parts.sub.textContent = text(r.sub, this.L);
     parts.cap.textContent = r.cap ?? "";
     if (parts.roll) parts.roll.disabled = !r.canRoll;
@@ -345,6 +352,7 @@ export class TrackerList {
     const row = rec.el;
     row.classList.toggle("is-hidden", !!r.hidden);
     row.dataset.tone = r.tone;
+    row.classList.toggle("is-long", String(r.value).length + (r.cap?.length ?? 0) > 6);
     row.classList.toggle("can-step", !!r.canStep);
     row.classList.toggle("is-tagged", !!r.tag);
     if (rec.parts.eye) rec.parts.eye.hidden = !r.hidden;
@@ -357,6 +365,7 @@ export class TrackerList {
       parts.segs.forEach((s, i) => {
         const on = i < filled;
         s.classList.toggle("is-on", on);
+        s.classList.toggle("is-head", on && i === filled - 1 && filled < parts.segs.length);
         if (from && on && i >= (from.meter?.filled ?? 0)) flash(s, "pop");
       });
     }
@@ -374,6 +383,7 @@ export class TrackerList {
   #tag(rec, r, animate) {
     const tag = rec.parts.tag;
     tag.textContent = r.tag ? this.L(TAGS[r.tag]) : "";
+    rec.el.title = [rec.parts.name.textContent, rec.parts.sub?.textContent, tag.textContent].filter(Boolean).join(" · ");
     tag.dataset.tag = r.tag ?? "";
     tag.hidden = !r.tag;
     if (rec.parts.subline) rec.parts.subline.hidden = !r.tag && !(rec.parts.sub?.textContent);
@@ -607,9 +617,9 @@ export function poolCardHTML(card, L) {
       + `<span class="glct-trk-card-gone">${esc(L("GLCT.tracker.discarded", { n: card.gone }))}</span>`;
   return `<div class="glct-trk-skin glct-trk-card${card.empty ? " is-empty" : ""}">`
     + `<div class="glct-trk-card-head">`
-    + `<span class="glct-trk-card-mark" aria-hidden="true"></span>`
+    + `<span class="glct-trk-card-mark" aria-hidden="true"><i class="fa-solid fa-dice"></i></span>`
     + `<span class="glct-trk-card-name">${esc(card.name || L("GLCT.tracker.types.pool"))}</span>`
-    + `<span class="glct-trk-card-count"><b>${esc(card.after)}</b><i>/${esc(card.before)}</i></span>`
+    + `<span class="glct-trk-card-count"><b${card.before > 9 ? ' class="glct-trk-card-wide"' : ""}>${esc(card.after)}</b><i>/${esc(card.before)}</i></span>`
     + `</div>`
     + `<div class="glct-trk-card-meta">${esc(L("GLCT.tracker.types.pool"))} · d${esc(card.size)} · ${esc(L("GLCT.tracker.dropLE", { n: card.discard }))}</div>`
     + `<div class="glct-trk-card-dice">${dice}</div>`

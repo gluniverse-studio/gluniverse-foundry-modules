@@ -54,17 +54,17 @@ export const LIVE_WAIT = 20000;
  * beat the half gives. The ONE place these numbers live.
  */
 export const BEATS = Object.freeze({
+  seal: Object.freeze({ turn: 1280, lock: 520, print: 340, stroke: 620, release: 140 }),
   centre: Object.freeze({
-    trackFrom: 1.1, blur: 8,                        // name: tracking (em) collapses over half.title.arrive
-    ruleAt: 500, ruleDur: 1800,
-    eyebrowAt: 900, eyebrowDur: 1000, eyebrowRise: 8,
-    subAt: 1100, subDur: 1000, subRise: 8,
+    nameAt: 132, nameDur: 540, ruleAt: 160, ruleDur: 720,
+    eyebrowAt: 260, eyebrowDur: 480, eyebrowRise: 8,
+    subAt: 400, subDur: 580, subRise: 8,
   }),
   chapter: Object.freeze({
-    eyebrowAt: 0, eyebrowDur: 900, eyebrowSlide: 24,
-    nameAt: 200, nameDur: 1300, nameSlide: 16,
-    underlineAt: 900, underlineDur: 1000,
-    subAt: 1000, subDur: 1500, subTrackExtra: 0.4,
+    eyebrowAt: 140, eyebrowDur: 510, eyebrowSlide: 24,
+    nameAt: 90, nameDur: 600, nameSlide: 32,
+    underlineAt: 140, underlineDur: 740,
+    subAt: 384, subDur: 620, subRise: 12,
   }),
   credits: Object.freeze({
     letterDur: 800, letterRise: 10, letterBlur: 4,  // stagger: CREDIT_LETTER_STAGGER (timeline.mjs)
@@ -72,15 +72,14 @@ export const BEATS = Object.freeze({
   }),
   wipe: Object.freeze({
     eyebrowAt: 0, eyebrowDur: 800,
-    wordAt: 100, wordStagger: 170, wordDur: 1000,
-    subAt: 600, subDur: 1100, subRise: 6,
+    wordAt: 95, wordStagger: 75, wordDur: 570, lastWord: 760,
+    subAt: 480, subDur: 720, subRise: 8,
   }),
-  out: Object.freeze({ blur: 6 }),
   scrim: Object.freeze({ lead: 300, inDur: 900 }),
   tag: Object.freeze({ inDur: 900, outDur: 400, slide: 10 }),
   black: Object.freeze({ dur: 700 }),                // setBlack()
   clear: Object.freeze({ dur: 500 }),                // clearTitle()
-  fitWidth: 0.88,                                    // a title never sets wider than this fraction of the viewport
+  fitWidth: 0.80,                                    // a title never sets wider than this fraction of the viewport
 });
 
 /** Which scrim sits behind which title placement. */
@@ -94,8 +93,27 @@ const el = (tag, cls, text) => {
   if (text !== undefined) n.textContent = text;
   return n;
 };
-const em = (v) => `${v}em`;
-const parseEm = (s) => { const n = parseFloat(s); return Number.isFinite(n) ? n : 0; };
+// The compass is all static geometry. Each rotating plate has a separate
+// transform, and the held point and the text never turn with them.
+function compass() {
+  const rose = el("div", "glth-rose");
+  rose.innerHTML = `<svg viewBox="-150 -150 300 300" fill="none" stroke="currentColor" aria-hidden="true">
+    <g class="glth-rose__rim">
+      <circle r="139" stroke-width=".65"/>
+      <circle r="131" pathLength="180" stroke-width="6" stroke-dasharray=".18 .82"/>
+      <circle r="125" stroke-width="1.8" pathLength="120" stroke-dasharray="17 1 2 10"/>
+      <path d="M0-148l6 9-6 9-6-9zM0 148l6-9-6-9-6 9zM148 0l-9 6-9-6 9-6zM-148 0l9 6 9-6-9-6z" fill="currentColor"/>
+    </g>
+    <g class="glth-rose__dial">
+      <circle r="109" stroke-width=".7"/>
+      <circle r="103" stroke-width="4" pathLength="88" stroke-dasharray="3 1 9 9"/>
+      <path d="M0-115L115 0 0 115-115 0Z M81-81V81H-81V-81Z" stroke-width=".55"/>
+    </g>
+    <path d="M0-129L8-15 90-90 15-8 129 0 15 8 90 90 8 15 0 129-8 15-90 90-15 8-129 0-15-8-90-90-8-15Z" stroke-width=".8"/>
+    <path d="M0-129L8-15 0 0 129 0 15 8 0 0 0 129-8 15 0 0-129 0-15-8 0 0Z" stroke="none" fill="currentColor"/>
+  </svg>`;
+  return rose;
+}
 
 /** Resolve a FACES entry from an entry or a key. */
 export function resolveFace(face) {
@@ -382,8 +400,10 @@ export class TitleOverlay {
     const t = this.$.title;
     t.className = `glth-title glth-title--${layout}`;
     t.classList.toggle("glth-title--serif-secondary", !face.secondary.upper);
+    t.classList.toggle("glth-title--snap", style === "cut");
     const parts = this._buildTitle(layout, text, face);
     this._fit(parts.name, face);
+    const full = k >= 0.8;
 
     const at = beat.at + shift;
     const B = BEATS[layout] ?? BEATS.centre;
@@ -395,47 +415,85 @@ export class TitleOverlay {
     this._run(scrim, [{ opacity: 0 }, { opacity: 1 }], { delay: at - BEATS.scrim.lead * k, duration: BEATS.scrim.inDur * k, easing: E }, clock);
     this._run(scrim, [{ opacity: 1 }, { opacity: 0 }], { delay: beat.outAt + shift, duration: beat.outDur, easing: this._ease("exit") }, clock);
 
-    this._run(t, [{ opacity: 0 }, { opacity: 1 }], { delay: at, duration: 1, easing: "linear" }, clock);
+    if (full) this._run(t, [{ opacity: 0 }, { opacity: 1 }], { delay: at, duration: 1, easing: "linear" }, clock);
 
-    if (layout === "centre") {
-      if (parts.name) this._run(parts.name, [
-        { letterSpacing: em(B.trackFrom), opacity: 0, filter: `blur(${B.blur}px)` },
-        { letterSpacing: face.track, opacity: 1, filter: "blur(0px)" },
-      ], { delay: at, duration: Math.max(1, beat.arrive), easing: E }, clock);
+    // A reduced reveal holds the final geometry. All parts are still
+    // children of the same title, so a cue replacement removes them together.
+    if (!full) {
+      run(t, [{ opacity: 0 }, { opacity: 1 }], 0, BEATS.seal.lock);
+    } else if (parts.rose) {
+      const S = BEATS.seal;
+      run(parts.rose, [
+        { opacity: 0, transform: "scale(.36)" },
+        { opacity: 1, transform: "scale(1.045)", offset: .52 },
+        { opacity: .48, transform: "scale(1)" },
+      ], 0, S.lock);
+      for (const [cls, angle] of [["rim", -82], ["dial", 140]]) {
+        run(parts.rose.querySelector(".glth-rose__" + cls),
+          [{ transform: `rotate(${angle}deg)` }, { transform: "rotate(0deg)" }], 0, S.turn);
+      }
+      run(parts.scar, [
+        { transform: "scaleX(.01) scaleY(.09)", opacity: 0 },
+        { transform: "scaleX(1.08) scaleY(.14)", opacity: 1, offset: .23 },
+        { transform: "scaleX(.96) scaleY(1.1)", opacity: 1, offset: .56 },
+        { transform: "scaleX(1) scaleY(1)", opacity: 1 },
+      ], 0, S.stroke, SHARP);
+      run(parts.print, [
+        { opacity: 0, transform: "scaleX(.1)" },
+        { opacity: 1, transform: "scaleX(.88)", offset: .30 },
+        { opacity: 1, transform: "scaleX(1)", offset: .44 },
+        { opacity: 0, transform: "scaleX(1.24)" },
+      ], S.release, S.print, "linear");
+    }
+    if (full && layout === "centre") {
+      run(parts.name, [
+        { transform: "scale(1.19)", opacity: 0, clipPath: "inset(45% 42%)" },
+        { transform: "scale(.975)", opacity: 1, clipPath: "inset(-20% -20%)", offset: .56 },
+        { transform: "scale(1)", opacity: 1, clipPath: "inset(-20% -20%)" },
+      ], B.nameAt, B.nameDur);
       for (const r of parts.rules) run(r, [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], B.ruleAt, B.ruleDur);
       run(parts.eyebrow, [{ opacity: 0, transform: `translateY(${-B.eyebrowRise}px)` }, { opacity: 1, transform: "none" }], B.eyebrowAt, B.eyebrowDur);
       run(parts.sub, [{ opacity: 0, transform: `translateY(${B.subRise}px)` }, { opacity: 1, transform: "none" }], B.subAt, B.subDur);
-    } else if (layout === "chapter") {
+    } else if (full && layout === "chapter") {
       run(parts.eyebrow, [{ opacity: 0, transform: `translateX(${-B.eyebrowSlide}px)` }, { opacity: 1, transform: "none" }], B.eyebrowAt, B.eyebrowDur);
       run(parts.name, [
         { clipPath: "inset(-20% 100% -20% 0)", transform: `translateX(${-B.nameSlide}px)` },
         { clipPath: "inset(-20% 0% -20% 0)", transform: "none" },
       ], B.nameAt, B.nameDur, SHARP);
       run(parts.underline, [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], B.underlineAt, B.underlineDur);
-      const track = parseEm(face.secondary.track);
-      run(parts.sub, [{ opacity: 0, letterSpacing: em(track + B.subTrackExtra) }, { opacity: 1, letterSpacing: face.secondary.track }], B.subAt, B.subDur);
-    } else if (layout === "credits") {
+      run(parts.sub, [{ opacity: 0, transform: `translateY(${B.subRise}px)` }, { opacity: 1, transform: "none" }], B.subAt, B.subDur);
+    } else if (full && layout === "credits") {
       const letters = parts.pieces;
       letters.forEach((c, i) => run(c, [
         { opacity: 0, transform: `translateY(${B.letterRise}px)`, filter: `blur(${B.letterBlur}px)` },
         { opacity: 1, transform: "none", filter: "blur(0px)" },
       ], i * CREDIT_LETTER_STAGGER, B.letterDur));
       run(parts.sub, [{ opacity: 0 }, { opacity: 1 }], letters.length * CREDIT_LETTER_STAGGER + B.subGap, B.subDur);
-    } else if (layout === "wipe") {
+    } else if (full && layout === "wipe") {
       run(parts.eyebrow, [{ opacity: 0 }, { opacity: 1 }], B.eyebrowAt, B.eyebrowDur);
-      parts.pieces.forEach((w, i) => run(w, [{ transform: "translateY(105%)" }, { transform: "none" }], B.wordAt + i * B.wordStagger, B.wordDur));
+      parts.pieces.forEach((w, i) => run(w, [{ transform: "translateY(105%)" }, { transform: "none" }], B.wordAt + Math.min(i * B.wordStagger, B.lastWord), B.wordDur));
       run(parts.sub, [{ opacity: 0, transform: `translateY(${B.subRise}px)` }, { opacity: 1, transform: "none" }], B.subAt, B.subDur);
     }
 
-    this._run(t, [{ opacity: 1, filter: "blur(0px)" }, { opacity: 0, filter: `blur(${BEATS.out.blur}px)` }],
-      { delay: beat.outAt + shift, duration: Math.max(1, beat.outDur), easing: this._ease("exit") }, clock);
+    const exit = full ? [
+      { opacity: 1, clipPath: "inset(-140% -70%)" },
+      { opacity: 1, clipPath: "inset(39% -20%)", offset: .7 },
+      { opacity: 0, clipPath: "inset(50% 47%)" },
+    ] : [{ opacity: 1 }, { opacity: 0 }];
+    this._run(t, exit, { delay: beat.outAt + shift, duration: Math.max(1, beat.outDur), easing: this._ease("exit") }, clock);
   }
 
   _buildTitle(layout, text, face) {
     const t = this.$.title;
     t.replaceChildren();
     const parts = { name: null, eyebrow: null, sub: null, rules: [], underline: null, pieces: [] };
-    if (text.eyebrow && layout !== "credits") {
+    if (layout !== "credits" && !t.classList.contains("glth-title--snap")) {
+      parts.rose = compass();
+      parts.scar = el("div", "glth-scar");
+      parts.print = el("div", "glth-print");
+      t.append(parts.rose, parts.scar, parts.print);
+    }
+    if (text.eyebrow && (layout !== "credits" || !text.title)) {
       parts.eyebrow = el("div", "glth-title__eyebrow", text.eyebrow);
       setVoice(parts.eyebrow, face.secondary);
     }
@@ -443,7 +501,10 @@ export class TitleOverlay {
       parts.name = el("div", "glth-title__name");
       setVoice(parts.name, face);
       if (layout === "credits") {
-        for (const ch of [...text.title]) {
+        const units = typeof Intl.Segmenter === "function"
+          ? Array.from(new Intl.Segmenter().segment(text.title), (g) => g.segment)
+          : [...text.title];
+        for (const ch of units) {
           const p = el("span", "glth-title__piece", ch === " " ? "\u00a0" : ch);
           parts.pieces.push(p);
           parts.name.append(p);
@@ -484,7 +545,13 @@ export class TitleOverlay {
     const w = name.scrollWidth;
     if (w > max && w > 0) {
       const px = parseFloat(getComputedStyle(name).fontSize) || 0;
-      if (px) name.style.fontSize = `${Math.floor(px * (max / w))}px`;
+      if (px) {
+        name.style.fontSize = `${Math.max(11, Math.floor(px * (max / w)))}px`;
+        if (name.scrollWidth > max + 1) {
+          name.style.whiteSpace = "normal";
+          name.style.overflowWrap = "anywhere";
+        }
+      }
     }
   }
 
@@ -516,8 +583,7 @@ export class TitleOverlay {
   _clearTitleDom() {
     this.$.title.replaceChildren();
     // The title node outlives its cue, and a cancelled cue COMMITS its values
-    // inline — the exit's blur among them. Nothing in the next cue animates the
-    // node's filter, so a committed blur would soften every title after the first.
+    // inline — the exit's crop among them. Clear it before the next title.
     this.$.title.style.cssText = "";
     this.$.title.style.opacity = "0";
     this.$.title.className = "glth-title";

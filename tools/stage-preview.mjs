@@ -19,7 +19,8 @@
  *   cast=a,b,c            who is on stage, left to right
  *   x=0.2,0.5,0.8         their marks          depth=0,0,0.5   their rows
  *   focus=<name>          who is speaking
- *   shot=wide|close       close=<name>         the close-up subject
+ *   shot=wide|close|pair  close=<name>         partner=<name> for a two-shot
+ *   air=clear|dust|embers|rain|snow            scene atmosphere
  *   mood=auto|day|…|off   strength=0..1        darkness=0..1
  *   match= key= rim= glow= blur= grain=   the light's dials (light/rig.mjs)
  *   t=<ms>                freeze the clock at t ms after the page set its state
@@ -113,14 +114,18 @@ const unlit = lit.cloneNode(); unlit.id = "unlit"; lit.after(unlit);
 
 const members = normalizeCast(names.map((n) => {
   const c = CAST.find((x) => x.name === n);
-  return { id: n.replace(/[^A-Za-z0-9_-]/g, ""), name: n.replace(/^./, (s) => s.toUpperCase()), title: "", image: c?.src, faces: "front" };
+  return { id: n.replace(/[^A-Za-z0-9_-]/g, ""), name: n.replace(/^./, (s) => s.toUpperCase()), title: q.get("title") ?? "", image: c?.src, faces: "front" };
 }));
 const layout = normalizeLayout({ figure: Number(q.get("figure") ?? 0.92), nameplates: q.get("nameplates") ?? "close" });
 
 const renderers = [];
 for (const [canvas, strength] of [[lit, null], [unlit, 0]]) {
+  if (strength === 0 && q.get("split") !== "1") continue;
   const gl = new StageGL(canvas);
   if (!gl.init()) { err("StageGL: " + gl.report); continue; }
+  for (const name of ["uAir", "uClock"]) {
+    if (gl.programs.finish.loc[name] == null) err("Stage atmosphere uniform inactive: " + name);
+  }
   renderers.push({ gl, strength, director: new Director() });
 }
 
@@ -138,7 +143,7 @@ for (const m of members) {
   } catch (e) { err("art " + m.name + ": " + e); }
 }
 
-const light = { mood: q.get("mood") ?? "auto" };
+const light = { air: q.get("air"), mood: q.get("mood") ?? "auto" };
 for (const k of ["strength", "match", "key", "rim", "glow", "blur", "grain"]) if (q.has(k)) light[k] = Number(q.get(k));
 const darkness = Number(q.get("darkness") ?? 0);
 const id = (n) => n?.replace(/[^A-Za-z0-9_-]/g, "") ?? null;
@@ -147,7 +152,7 @@ const masks = idList("mask");
 const reveals = idList("reveal");
 const stateFor = (shot, before = false) => normalizeState({
   visible: true, shot, cut: q.get("cut") ?? "push",
-  focus: id(q.get("focus")), close: id(q.get("close") ?? q.get("focus") ?? names[0]),
+  partner: id(q.get("partner")), focus: id(q.get("focus")), close: id(q.get("close") ?? q.get("focus") ?? names[0]),
   on: members.map((m, i) => ({ id: m.id, x: Number.isFinite(xs[i]) ? xs[i] : undefined, depth: ds[i], masked: masks.has(m.id) || (before && reveals.has(m.id)) })),
 }, members.map((m) => m.id));
 // Unplaced marks spread evenly.

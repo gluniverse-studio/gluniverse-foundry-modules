@@ -1,15 +1,35 @@
 # PF2e HUD (`pf2e-rail`) — the wiring
 
-Status: **built and run in a live v14 / PF2e 8.7 session** (a scratch data
-folder, GM and one player). The design — view, drive, skin, fixtures, preview —
-is settled and recorded in `docs/adr/0013-pf2e-rail-skin.md`; this file is the
-seam between that pure rail and Foundry.
+The original wiring was exercised in Foundry v14 / PF2e 8.7. The adaptive
+command deck below supersedes the static tab and layout guidance in ADR 0013.
+The visual fixtures and browser checks run without a live game.
 
 | | |
 |---|---|
 | Feature | `pf2e-rail`, prefix `ph.`, i18n `GLRAIL.*`, PF2e only, off by default |
 | Check | `node tools/pf2e-rail-check.mjs` (zero problems) |
 | Preview | `node tools/pf2e-rail-preview.mjs && node tools/preview-server.mjs` |
+
+## Commands in an encounter
+
+The character, AC dial, segmented HP bar, Perception and saves stay in the
+same place. Raising a shield brightens the inner ring of the dial. The turn strip carries the action diamonds and the reaction. On
+your turn, the available tabs run along the foot of the deck, leaving the
+whole width above them for the active hand. A narrow screen raises the hand
+above the other controls. The empty area beside the compact HUD passes input
+through to the map.
+
+Between turns, choose **Commands** to reopen the deck, or press any tab icon
+to jump straight to it. The back arrow stows it. A manual opening lasts until
+your next turn, a change of character, a manual fold or the end of combat.
+An open drawer stays available. **Keep commands open** (`ph.keepOpen`, off
+by default) pins the full deck on this client across turn changes. It does
+not pin an actor or change skill shortcuts. A manual fold (`ph.folded`) wins
+even when a turn starts.
+
+In the preview, use `?state=prepared&next=1` for the short deck, `&open=1`
+to open it once and `&keep=1` to pin it. Press N for a new turn and X to end
+it. The `portrait=1` switch supplies a sample manual crop.
 
 ## Who gets which rail
 
@@ -740,7 +760,7 @@ may say (`markOf`, `kits/read.mjs` `aimed`). The first pass stamped words
 instrument itself transforms and the light is the sniper's own. At rest Aim is
 the **mark card**, a strip hung on the gauge's top edge: AIM (a tone slab while
 the breath is held), the mark's name, and at its right end the mark's face in
-the reticle, both ends on the 115° cut.
+the reticle, both ends on the vertical seam.
 
 | Step | What starts it | What plays | Sound |
 |---|---|---|---|
@@ -796,7 +816,7 @@ fails leaves the reticle glyph under it. Marking stays one press on the empty
 window. On PF2e's answer the instrument itself transforms for one
 `--gl-d-cinematic` (`HERO`): the window unfolds into a card the gauge's width
 standing on it, the eyes still unlit, the name coming in dim; a band of the
-tone's light runs along the 115° cut and lights them (a sleeve of the unlit eyes
+tone's light runs along the vertical seam and lights them (a sleeve of the unlit eyes
 carried off, its face held still, transforms only); the brackets close in from
 the band's corners and lock; a glint crosses the eye line; the name brightens
 and the slot's own tag stamps beside it. The open and the lock keep a splash's
@@ -862,7 +882,7 @@ survive, which a copy would not do.
 **Panache is the gauge's readout at rest, and the instrument transforms when
 PF2e answers** (reworked 2026-11-30 after v2.21, RULES 12; `kits/panache.mjs`,
 `kits/flame.mjs`, kits/view.mjs PANACHE and PANACHE_HERO). At rest it is the
-rail's own parts: the flame press carries a tone slab cut on the 115° line
+rail's own parts: the flame press carries a tone slab cut on the vertical edge
 (`.gph-kfill`), the whole press while Panache is full, a stub under the glyph
 with its turn stamped on it (`1`) while it is brief. Precise Strike's numeral
 rolls in a window (`.gph-kroll`). The finishers are a count chip on the gauge
@@ -880,7 +900,7 @@ long it lasts, then folds back down into the gauge, where the numeral rolls
 in lit and the finishers' count takes the light. A finisher that hits is a
 **lunge**: the press draws back, the flame is drawn out of it into a line
 along the rail, the finisher's card is written in behind the point, the point
-strikes (a four-point star, a ring, embers thrown forward), and the 115° cut
+strikes (a four-point star, a ring, embers thrown forward), and the vertical seam
 slices the card in two as the gauge's slab is wiped out. A miss lunges short,
 sags and drops its embers; with a finisher armed that still deals half Precise
 Strike on a failure (Confident Finisher, `half` in kits/read.mjs) it leaves a
@@ -1066,7 +1086,7 @@ allowing `CHOOSE_SETTLE` after the window closes for remote writes.
 plays the reading for the new effect.
 
 **The reading** (`READ`, one `--gl-d-slow`): the window unfolds into a card the
-gauge's width, the face on one side of the 115° cut and its reflection on the
+gauge's width, the face on one side of the vertical seam and its reflection on the
 other, dark and offset; the reflection comes into register, the seam flashes and
 the brackets lock (`pin`), the foot stamps the mode, the damage type and the
 value rolling into its window (`stamp`), and the card folds back into the window

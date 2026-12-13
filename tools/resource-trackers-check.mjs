@@ -141,6 +141,31 @@ section("pool results");
 }
 
 /* ---------------------------------- view ---------------------------------- */
+section("clock sectors");
+{
+  const { makePie } = await import(new URL(FILES.render, HERE));
+  const previous = globalThis.document;
+  globalThis.document = {
+    createElementNS: (_, tag) => ({
+      tag, attributes: {}, setAttribute(k,v) { this.attributes[k] = v; }, append() {},
+    }),
+  };
+  try {
+    for (let n=1; n<=24; n++) {
+      const { segs } = makePie(n,30);
+      check(`clock ${n} draws full wedges`, segs.length === n && segs.every(s => {
+        const d = s.attributes.d;
+        return s.tag === "path" && d.endsWith("Z") && !/NaN|Infinity/.test(d)
+          && (n === 1 ? d.split("A18").length === 3 : d.startsWith("M20 20 L"));
+      }));
+    }
+    check("a clock has no icon over its progress", !/dial\.append\(svg,/.test(code(FILES.render)));
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+}
+
 section("view");
 {
   const list = M.normalizeList([
@@ -160,6 +185,11 @@ section("view");
   check("a player cannot roll a closed pool", !pl.rows.find((r) => r.id === "c").rollable);
   check("a player with nothing to see gets no dock", V.listView([], { isGM: false }).show === false);
   check("a GM with nothing gets the empty dock", V.listView([], { isGM: true, canWrite: true }).show === true);
+  const promoted = V.listView(list.map((t) => ({ ...t, prominent: true })), { isGM: true, canWrite: true });
+  check("promotion marks ordinary rows and preserves danger and success signals",
+    promoted.rows[0].tone === "amber" && promoted.rows[1].tone === "red" && promoted.rows[3].tone === "green");
+  check("compact mode never changes pool roll permission",
+    V.listView(list, { compact: true }).rows.find((r) => r.id === "c").rollable === false);
   const tags = gm.rows.map((r) => r.tag);
   check("a filled bad clock reads doom", gm.rows.find((r) => r.id === "b").tag === "doom");
   check("an empty pool reads empty and cannot roll", gm.rows.find((r) => r.id === "c").tag === "empty" && !gm.rows.find((r) => r.id === "c").canRoll);

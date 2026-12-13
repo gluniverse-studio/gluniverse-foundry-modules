@@ -1,6 +1,6 @@
 // module/notification.mjs — the arrival.
 //
-// One anime.js timeline owns every beat and the three sound cues, so a beat is
+// One anime.js timeline owns every beat, so a beat is
 // either on that clock or it does not happen; CSS holds only resting states.
 // Nothing here reads a stylesheet keyframe, which is what used to let a renamed
 // class drop a beat on somebody else's screen with nothing reported.
@@ -8,12 +8,11 @@
 // The order is the point. The SCREEN EDGE lands first and alone: a player
 // looking at their sheet, or at the far side of the map, gets the alert in the
 // corner of their eye a beat before anything asks to be read. Then the cut
-// draws, the card opens down out of it, and the words arrive in reading order.
+// draws, the iris stamps the band open, and the words arrive in reading order.
 
 import { SUITE_ID, featurePath } from "../../../core/const.mjs";
 import { animate, createTimeline, stagger, motionDuration, createMotionOwner } from "../../../core/motion.mjs";
 import { applyTheme } from "./themes.mjs";
-import { playSound, playCustomSound } from "./sound.mjs";
 
 const notificationDisposers = new WeakMap();
 
@@ -25,14 +24,15 @@ export function disposeNotification(el) { notificationDisposers.get(el)?.(); }
  * Exported so tools/insight-preview.mjs prints the shipped clock, never its own.
  */
 export const TIMINGS = Object.freeze({
-  normal: Object.freeze({ edge: 0, line: 200, card: 380, contentStart: 560, contentStagger: 70 }),
-  fast: Object.freeze({ edge: 0, line: 100, card: 190, contentStart: 280, contentStagger: 35 }),
+  normal: Object.freeze({ edge: 0, line: 112, card: 284, contentStart: 396, contentStagger: 52 }),
+  fast: Object.freeze({ edge: 0, line: 56, card: 142, contentStart: 198, contentStagger: 26 }),
   instant: Object.freeze({ edge: 0, line: 0, card: 0, contentStart: 0, contentStagger: 0 }),
 });
 
 /** How long each beat runs (ms, before the motion tier). */
 export const DURATIONS = Object.freeze({
-  glow: 420, veil: 700, rim: 320, cut: 380, open: 540, sweep: 820, content: 380,
+  glow: 420, veil: 700, rim: 320, cut: 280, open: 424, sweep: 460, content: 320,
+  dial: 872, closeEye: 76, blink: 210, iris: 412, burst: 336,
   breathe: 2400, exitCard: 260, exitCut: 220, exitEdge: 480,
 });
 
@@ -123,19 +123,18 @@ export async function renderNotification(data, onDismiss) {
   const glow = el.querySelector(".insight-edge-glow");
   const rim = el.querySelector(".insight-edge-rim");
   const notification = el.querySelector(".insight-notification");
+  const seal = el.querySelector(".insight-seal");
+  const dial = el.querySelector(".insight-dial");
+  const eye = el.querySelector(".insight-eye");
+  const burst = el.querySelector(".insight-burst");
   const cut = el.querySelector(".insight-cut");
   const card = el.querySelector(".insight-card");
   const sweep = el.querySelector(".insight-sweep");
   const content = CONTENT_ORDER.map((s) => el.querySelector(s)).filter(Boolean);
   const dismissBtn = el.querySelector(".insight-dismiss");
 
-  const customSound = setting("insight.soundFile", "");
-  const cue = (stage) => {
-    if (customSound) { if (stage === "impact") playCustomSound(customSound); }
-    else playSound(stage, data.theme);
-  };
-
   // One owner for every animation, so a dismissal or a dispose reverts them all.
+  const full = at(100) >= 80;
   const owner = createMotionOwner();
   let ambient = null;
   let dismissed = false;
@@ -150,7 +149,7 @@ export async function renderNotification(data, onDismiss) {
   };
   notificationDisposers.set(el, finish);
 
-  const reveal = owner.add(createTimeline({ autoplay: false, onComplete: () => {
+  const settle = () => {
     if (dismissed || finished) return;
     el.classList.add("insight-settled");
     // Take the keyboard only when nobody else has it: a player typing in chat
@@ -158,35 +157,56 @@ export async function renderNotification(data, onDismiss) {
     // ring for a focus nobody asked for; Tab still draws one.
     const active = document.activeElement;
     if (!active || active === document.body) dismissBtn?.focus?.({ preventScroll: true, focusVisible: false });
-    const breathe = ms(DURATIONS.breathe);
+    const breathe = full ? ms(DURATIONS.breathe) : 0;
     if (breathe > 0) ambient = owner.add(animate(glow, {
       opacity: [1, 0.72], duration: breathe, alternate: true, loop: true, ease: "inOutSine",
     }));
-  } }));
+  };
+
+  // With motion disabled the CSS resting state is complete. Avoid queuing
+  // zero-duration animations while a frame is delayed or the tab is hidden.
+  if (at(100) === 0) {
+    dismissBtn?.addEventListener("click", finish, { once: true });
+    settle();
+    return el;
+  }
+  const reveal = owner.add(createTimeline({ autoplay: false, onComplete: settle }));
 
   // 1 · the edge
-  reveal.call(() => cue("impact"), at(timing.edge));
   reveal.add(edge, { opacity: [0, 1], duration: ms(DURATIONS.rim), ease: "outCubic" }, at(timing.edge));
   reveal.add(glow, { opacity: [0, 1], duration: ms(DURATIONS.glow), ease: "outExpo" }, at(timing.edge));
   reveal.add(veil, { opacity: [0, 1], duration: ms(DURATIONS.veil), ease: "outCubic" }, at(timing.edge));
   reveal.add(rim, { opacity: [0, 1], duration: ms(DURATIONS.rim), ease: "outCubic" }, at(timing.edge));
 
   // 2 · the cut
-  reveal.call(() => cue("line"), at(timing.line));
   reveal.add(notification, { opacity: [0, 1], duration: ms(DURATIONS.rim), ease: "outCubic" }, at(timing.line));
   reveal.add(cut, { opacity: [0, 1], scaleX: [0, 1], duration: ms(DURATIONS.cut), ease: "outExpo" }, at(timing.line));
 
-  // 3 · the card opens down out of the cut, and one light crosses it
-  reveal.call(() => cue("reveal"), at(timing.card));
+  // The dial spins independently. Fragments mark the instant the eye opens.
+  reveal.add(seal, {
+    opacity: [0, 1], scale: [full ? 0.56 : 1, 1],
+    duration: ms(DURATIONS.iris), ease: "outExpo",
+  }, at(timing.line));
+  if (full) {
+    reveal.add(dial, { rotate: [-142, 0], duration: ms(DURATIONS.dial), ease: "outQuint" }, at(timing.line));
+    reveal.add(eye, { scaleY: [1, 0.06], duration: ms(DURATIONS.closeEye), ease: "inCubic" },
+      at(timing.card) - ms(DURATIONS.closeEye));
+    reveal.add(eye, { scaleY: [0.06, 1], duration: ms(DURATIONS.blink), ease: "outBack" }, at(timing.card));
+    reveal.add(burst, {
+      opacity: [0, 1, 0], scaleX: [0.35, 1.18], duration: ms(DURATIONS.burst), ease: "outCubic",
+    }, at(timing.card));
+  }
+
+  // 3 · the band opens horizontally from the eye
   reveal.add(card, {
-    opacity: [0, 1], "--insight-open": [0, 1], translateY: [-6, 0],
+    opacity: [0, 1], "--insight-open": [0, 1], translateX: [full ? -14 : 0, 0],
     duration: ms(DURATIONS.open), ease: "outExpo",
   }, at(timing.card));
-  reveal.add(sweep, { opacity: [0, 1, 0], translateX: ["-120%", "460%"], duration: ms(DURATIONS.sweep), ease: "inOutSine" }, at(timing.card));
+  if (full) reveal.add(sweep, { opacity: [0, 1, 0], translateX: ["-120%", "460%"], duration: ms(DURATIONS.sweep), ease: "inOutSine" }, at(timing.card));
 
   // 4 · the words, in reading order
   reveal.add(content, {
-    opacity: [0, 1], translateY: [6, 0],
+    opacity: [0, 1], translateX: [full ? 10 : 0, 0],
     duration: ms(DURATIONS.content), delay: stagger(at(timing.contentStagger)), ease: "outCubic",
   }, at(timing.contentStart));
 
@@ -200,7 +220,7 @@ export async function renderNotification(data, onDismiss) {
     // From wherever the arrival is: an early acknowledgement leaves from the
     // values on screen, not from the settled ones.
     const exit = owner.add(createTimeline({ autoplay: false, onComplete: finish }));
-    exit.add(notification, { opacity: 0, translateY: -10, duration: ms(DURATIONS.exitCard), ease: "inCubic" }, 0);
+    exit.add(notification, { opacity: 0, translateY: full ? -10 : 0, duration: ms(DURATIONS.exitCard), ease: "inCubic" }, 0);
     exit.add(cut, { scaleX: 0, duration: ms(DURATIONS.exitCut), ease: "inCubic" }, 0);
     exit.add(edge, { opacity: 0, duration: ms(DURATIONS.exitEdge), ease: "inOutCubic" }, 0);
     exit.play();

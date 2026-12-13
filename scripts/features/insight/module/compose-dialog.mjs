@@ -84,7 +84,11 @@ export class InsightComposeDialog extends HandlebarsApplicationMixin(Application
     const form = this.element.querySelector("form");
     const message = form?.querySelector('[name="message"]');
     message?.focus();
-    message?.addEventListener("input", () => { this._message = message.value; });
+    this.#syncPicked();
+    message?.addEventListener("input", () => {
+      this._message = message.value;
+      this.#syncPicked();
+    });
     form?.querySelector('[name="sense"]')?.addEventListener("input", (event) => {
       InsightComposeDialog._sense = event.target.value;
     });
@@ -102,7 +106,7 @@ export class InsightComposeDialog extends HandlebarsApplicationMixin(Application
     // navigate away with the draft. Sending is the Send button's job.
     form?.addEventListener("submit", (event) => event.preventDefault());
     form?.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      if (!event.isComposing && event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
         InsightComposeDialog.#onSend.call(this, event, form.querySelector(".insight-send-btn"));
       }
@@ -118,7 +122,10 @@ export class InsightComposeDialog extends HandlebarsApplicationMixin(Application
     if (!form) return;
     const count = form.querySelectorAll('input[name="target"]:checked').length;
     const send = form.querySelector(".insight-send-btn");
-    if (send && !this._sending) send.textContent = sendLabel(count);
+    if (send && !this._sending) {
+      send.textContent = sendLabel(count);
+      send.disabled = count === 0 || isBlankBody(composeBody(form.elements.message.value));
+    }
     const shared = form.querySelector('input[name="shared"]');
     if (shared) shared.disabled = count < 2;
   }
@@ -171,7 +178,7 @@ export class InsightComposeDialog extends HandlebarsApplicationMixin(Application
   }
 
   static #onSend(_event, button) {
-    if (this._sending) return;
+    if (this._sending || button?.disabled) return;
     const form = this.element.querySelector("form");
     const data = new FormData(form);
     const targets = data.getAll("target").map(String).filter((id) => game.users.get(id)?.active);

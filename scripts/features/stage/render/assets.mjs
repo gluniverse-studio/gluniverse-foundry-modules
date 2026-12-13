@@ -9,7 +9,7 @@ import { SHAPE_PAD, buildShape, shapeGrid } from "../light/shape.mjs";
 import { backdropReadSize, buildBackdrop } from "../light/backdrop.mjs";
 import { gradeBytes } from "../light/picture.mjs";
 
-const ART_MAX = 2048;
+export const ART_MAX = 3072;
 
 function canvas2d(w, h) {
   const c = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });

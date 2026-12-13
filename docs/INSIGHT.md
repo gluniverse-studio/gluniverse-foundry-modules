@@ -12,12 +12,14 @@ Four beats on one anime.js timeline (`module/notification.mjs`, `TIMINGS`):
 1. **The edge.** The room dims toward its edges, the accent rises from all four
    sides, one hairline traces the screen. It lands first and alone, so a player
    looking at their sheet catches it in the corner of their eye.
-2. **The cut.** A rule of light draws out from the centre, wider than the card.
-3. **The card.** It opens down out of the cut, and one light crosses it.
+2. **The cut.** A rule extends from an engraved eye. Its graduated ring
+   rotates independently of the pupil.
+3. **The band.** The eye opens, a print breaks through for a few frames and
+   the band opens horizontally. The eye stays fixed while the text settles.
 4. **The words**, in reading order: the label, "Only you", the title, a picture,
    the body, the control.
 
-Then the edge breathes (opacity only) until the player acknowledges. Leaving
+At full motion the edge breathes until the player chooses **Got it**. Leaving
 starts from whatever is on screen, so an early click never jumps.
 
 The stylesheet holds only resting values. Every animated node is hidden until
@@ -29,16 +31,20 @@ Speed is a client setting: Normal, Fast (half the durations, tighter beats),
 Instant. All of it follows the suite's motion tier; at tier none the card simply
 appears and nothing loops.
 
-When the card has settled and nothing else has the keyboard, the Acknowledge
+The arrival is silent. The three legacy sound preferences remain registered
+and hidden. A reduced arrival omits the impact, spin and ambient pulse.
+
+When the card has settled and nothing else has the keyboard, the **Got it**
 button takes focus without a ring, so Enter or Space answers it. A player typing
 in chat keeps their caret.
 
 ## The card
 
-A black plate with the suite's chamfer, a solid tone tag naming the sense
+A black band with the engraved eye, a solid tone tag naming the sense
 (the GM's label, or "Insight"), "Only you" opposite it so the player knows the
 table cannot see it, an optional title and picture, the body, and a foot with
-the queue count ("2 more waiting") and the one control.
+the queue count ("2 more waiting") and the one control. Long messages scroll
+inside the band and the control stays in view.
 
 The skin is Ink and Signal (DESIGN.md): core's `--gl-is-*` values aliased as
 `--insight-*` on the two roots (`.insight-stage`, `.insight-compose`), never on
@@ -56,8 +62,9 @@ shorter reach), Off (the card alone).
 
 ## Sending
 
-The GM's scene control opens the compose window: a chip per connected user (in
-their own Foundry colour), an optional label, the message. A blank line starts
+The GM writes into the message field under the optional label, then selects
+recipients by their Foundry colours and names. A check mark confirms each
+choice. Send becomes available once both audience and message are present. A blank line starts
 a new paragraph; `<b>` and `<i>` work. The window keeps the draft when someone
 connects or leaves.
 
@@ -104,4 +111,4 @@ motion workshop (`/tools/templates/motion-preview.html`, Run browser checks)
 plays the real timeline in a browser.
 
 Only a live session proves the socket (`meta.attested` and `recipients` are the
-server's), the sound, and how the edge sits over a real map and Foundry's UI.
+server's) and how the edge sits over a real map and Foundry's UI.

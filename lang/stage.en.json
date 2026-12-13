@@ -46,6 +46,13 @@
       "stage": {
         "show": "Show stage",
         "hide": "Hide stage",
+        "compact": "Switch between live controls and the full director",
+        "shotPair": "{a} + {b}",
+        "pair": "Frame with {name}",
+        "save": "Save",
+        "saveHint": "Save the cast, positions, silhouettes, camera and speaker here",
+        "recall": "Recall {names} with their saved positions and camera",
+        "clearShot": "Free this camera slot",
         "shotWide": "Wide shot",
         "shotClose": "Close-up on {name}",
         "focusOn": "Focus: {name}",
@@ -136,6 +143,7 @@
         "noScene": "No scene is being viewed. Open a scene to light it.",
         "reset": "Reset to defaults",
         "mood": "Mood",
+        "air": "Atmosphere",
         "moodHint": "Auto reads the backdrop. The others describe a room; the dials below push or soften it.",
         "offHint": "Off: the cast is drawn exactly as painted. The dials have no effect.",
         "dials": "Dials",
@@ -176,6 +184,7 @@
         "shiftHint": "Nudge the stack up or down, as a share of the screen height."
       }
     },
+    "air": { "clear": "Clear", "dust": "Dust", "embers": "Embers", "rain": "Rain", "snow": "Snow" },
     "mood": {
       "auto": "Auto",
       "day": "Day",

@@ -7,6 +7,8 @@
  * there, and the backdrop is drawn sharp. Pure DOM, no Foundry.
  */
 
+import { StageMovie } from "./movie.mjs";
+
 const cssUrl = (src) => `url("${String(src).replace(/["\\\n]/g, (c) => `\\${c}`)}")`;
 
 export class DomStage {
@@ -20,6 +22,7 @@ export class DomStage {
     this.backLayer = document.createElement("div");
     this.layer.prepend(this.backLayer);
     this.backs = new Map();
+    this.movies = new Map();
     this.imgs = new Map();
     this.srcOf = new Map();
     this.filterOf = new Map();
@@ -36,6 +39,8 @@ export class DomStage {
   dropBackdrop(key) {
     this.srcOf.delete(key);
     this.filterOf.delete(key);
+    this.movies.get(key)?.destroy();
+    this.movies.delete(key);
     this.backs.get(key)?.remove();
     this.backs.delete(key);
   }
@@ -54,14 +59,21 @@ export class DomStage {
       liveBacks.add(b.key);
       let el = this.backs.get(b.key);
       if (!el) {
-        el = document.createElement("div");
+        if (/\.(webm|mp4|m4v|ogv|mov)(?:[?#]|$)/i.test(src)) {
+          el = document.createElement("video");
+          this.movies.set(b.key, new StageMovie(el, null));
+          el.src = src;
+        } else {
+          el = document.createElement("div");
+          el.style.backgroundImage = cssUrl(src);
+        }
         el.className = "glstage-fallback-back";
-        el.style.backgroundImage = cssUrl(src);
         el.style.filter = this.filterOf.get(b.key) ?? "";
         this.backs.set(b.key, el);
       }
       const at = this.backLayer.children[order] ?? null;
       if (at !== el) this.backLayer.insertBefore(el, at);
+      this.movies.get(b.key)?.play(b.alpha > .001 && !document.hidden);
       order++;
       // map: screen uv → picture uv (scale, offset); invert to place the picture.
       const [sx, sy, ox, oy] = b.map;
@@ -70,7 +82,7 @@ export class DomStage {
       el.style.transform = `translate(${(-ox / sx) * W}px, ${(-oy / sy) * H}px)`;
       el.style.opacity = String(b.alpha);
     }
-    for (const [key, el] of this.backs) if (!liveBacks.has(key)) { el.remove(); this.backs.delete(key); }
+    for (const [key, el] of this.backs) if (!liveBacks.has(key)) { this.movies.get(key)?.destroy(); this.movies.delete(key); el.remove(); this.backs.delete(key); }
 
     // The cast, back to front.
     const live = new Set();
@@ -105,5 +117,7 @@ export class DomStage {
     for (const [id, img] of this.imgs) if (!live.has(id)) { img.remove(); this.imgs.delete(id); }
   }
 
-  destroy() { this.layer.remove(); }
+  pause() { for (const movie of this.movies.values()) movie.play(false); }
+
+  destroy() { for (const movie of this.movies.values()) movie.destroy(); this.layer.remove(); }
 }

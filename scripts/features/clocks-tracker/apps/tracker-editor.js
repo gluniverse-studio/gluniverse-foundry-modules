@@ -101,8 +101,8 @@ export class TrackerEditor {
     ].join("");
 
     return `<div class="glct-trk-editor" data-type="${esc(t.type)}"${isActor ? " data-actor" : ""}>`
-      + types
       + `<div class="trk-ed-sample trk-dock" aria-hidden="true"><div data-sample></div></div>`
+      + types
       + `<input type="hidden" name="type" value="${esc(t.type)}">`
       + `<div class="trk-ed-grid">${fields}</div>`
       + `<div class="trk-ed-checks">${checks}</div>`
@@ -174,6 +174,8 @@ export class TrackerEditor {
         const name = f.dataset.field;
         const shown = want.has(name) || (name === "visibleToPlayers" && !isActor) || (name === "prominent" && !isActor && type !== "separator");
         f.hidden = !shown;
+        // A hidden input left outside its range must not block another type.
+        f.querySelector("input").disabled = !shown;
       }
       paint();
     };

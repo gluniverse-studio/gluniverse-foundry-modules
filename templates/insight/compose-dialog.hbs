@@ -1,4 +1,15 @@
 <form class="insight-compose-form" autocomplete="off">
+  <label class="insight-compose-field insight-compose-sense">
+    <span class="insight-compose-heading"><svg aria-hidden="true" viewBox="0 0 36 24" fill="currentColor"><path d="M0 12C14 10 14-6 33 10L36 12C22 14 22 30 3 14Z"/><circle cx="18" cy="12" r="6"/><path d="M18 7l3 5-3 5-3-5Z"/></svg>{{localize "INSIGHT.ComposeLabel"}}</span>
+    <input type="text" name="sense" maxlength="60" value="{{sense}}" placeholder="{{localize "INSIGHT.SenseDefault"}}">
+  </label>
+
+  <label class="insight-compose-field">
+    <span class="insight-compose-heading">{{localize "INSIGHT.ComposeMessage"}}</span>
+    <textarea name="message" placeholder="{{localize "INSIGHT.ComposeMessagePlaceholder"}}">{{message}}</textarea>
+    <span class="insight-compose-hint">{{localize "INSIGHT.ComposeMessageHint"}}</span>
+  </label>
+
   <fieldset class="insight-compose-to">
     <legend class="insight-compose-heading">
       <span>{{localize "INSIGHT.ComposeTarget"}}</span>
@@ -27,17 +38,6 @@
     <p class="insight-compose-empty">{{localize "INSIGHT.ComposeNobody"}}</p>
     {{/if}}
   </fieldset>
-
-  <label class="insight-compose-field">
-    <span class="insight-compose-heading">{{localize "INSIGHT.ComposeLabel"}}</span>
-    <input type="text" name="sense" maxlength="60" value="{{sense}}" placeholder="{{localize "INSIGHT.SenseDefault"}}">
-  </label>
-
-  <label class="insight-compose-field">
-    <span class="insight-compose-heading">{{localize "INSIGHT.ComposeMessage"}}</span>
-    <textarea name="message" placeholder="{{localize "INSIGHT.ComposeMessagePlaceholder"}}">{{message}}</textarea>
-    <span class="insight-compose-hint">{{localize "INSIGHT.ComposeMessageHint"}}</span>
-  </label>
 
   <footer class="insight-compose-foot">
     <label class="insight-compose-shared" data-tooltip="{{localize "INSIGHT.ComposeSharedHint"}}">

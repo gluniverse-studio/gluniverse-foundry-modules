@@ -45,6 +45,13 @@ as a forced replacement and reads it back off the document. Nothing but
 
 ## A Cut
 
+At full motion the compass and its inner dial counter-rotate behind a level ink
+band. Fine horizontal rules cross the band for a few frames and leave the title
+still. The chapter and wipe use the left and right ends of the band as
+anchors. Cut uses a smaller type stamp, and Credits builds the type one
+grapheme at a time. Reduced motion fades in the settled lettering. None removes
+the timed reveal. Every style keeps the GM's chosen typeface and title hold.
+
 A Cut lays the scene out for the Shot (`layout.mjs`, `scene-setup.mjs`
 `writeShotLayout`): the picture as the background, at one fixed scale
 (`LAYOUT.area`, about 3840 × 2160 in area, keeping the picture's aspect), padded,
@@ -59,10 +66,10 @@ stall on every client. So a Cut is two halves around a **cover**
 
 | Style    | Out-half covers with        | In-half reveals by |
 |----------|-----------------------------|--------------------|
-| centre   | a dip to black              | black lifting, centred title |
+| centre   | a dip to black              | black lifting, opening compass and centred title |
 | credits  | letterbox bars closing      | bars opening onto the new picture, typed title in the lower bar |
 | chapter  | a still of the view         | the still easing back and dissolving, chapter title lower left |
-| wipe     | a still of the view         | a soft 115° wipe, title rising upper right |
+| wipe     | a still of the view         | a soft horizontal wipe, title rising upper right |
 | cut      | a still of the view         | a near-instant fade, centred title |
 
 The still is a freeze-frame of each client's own canvas, captured in the same
@@ -96,9 +103,11 @@ the one thing that stays, when the Reel turns it on.
 **Hold** rests the screen in Limbo: the out-half of the Shot on air plays (or
 the Prepared Hold's own style), then Limbo is revealed. Limbo is a living dark:
 smoke banks drifting in the departed Shot's hue (`layout.mjs` `limboHue`),
-grain, a vignette, and optionally a **line** set centred in the Reel's typeface
+two planes of dust, a thin horizon, grain, a vignette and optionally a **line**
+set centred in the Reel's typeface
 in its quieter companion voice, easing in once Limbo is uncovered. It sits under
-Foundry's UI, so the table can still chat, and under Stage's cast.
+Foundry's UI, so the table can still chat, and under Stage's cast. The line
+sits above the cast. Quiet motion tiers hold the air and grain still.
 
 - An **ad-hoc Hold** (the Hold button, or the Hold key on a Shot) holds on the
   spot with no line. The GM can type a line live; it is committed on Enter and
@@ -140,8 +149,10 @@ One window (`apps/window.mjs`, its pure view `apps/window-view.mjs`), floating,
 draggable and remembered per client.
 
 - **Start**: on a scene without Theatre, the one button that starts it.
-- **The Deck**, while Theatre runs: the Reel as a list grouped by folder, the
-  entry on air marked, and the transport. Click an entry to cue it; **Go**, Enter
+- **The Deck** shows the live frame on the left in red and the cued frame on
+  the right in green. **Go** sits between them, moving under them in a narrow
+  window. The GM's notes only occupy space when the cue has notes. Search and
+  folder filters sit directly above the filmstrip. Click to cue. **Go**, Enter
   or a double-click airs it. A one-off transition beside Go overrides the
   entry's style for that Cut only. **Hold** / **Return**, the live line field
   while in Limbo, and search over titles, lines, notes, file names and folders.

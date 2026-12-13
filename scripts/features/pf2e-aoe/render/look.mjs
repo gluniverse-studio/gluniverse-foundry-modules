@@ -1,29 +1,15 @@
 /**
  * Spellglass — the look tables.
  *
- * Every area resolves along three independent axes, and each axis owns one
- * visual channel so two areas that differ in meaning can never look alike:
+ * Material supplies the light and body colours. The function pattern
+ * indexes the divisions on the source mark and the swatch motif. Behavior
+ * controls the entrance, pace and alert. The actual rules outline is
+ * independent of all three.
  *
- *   function  → the PATTERN laid over the floor, the RIM style, the ALERT
- *               rhythm and the ACCENT hue of the corner cuts, echo and marks.
- *               Twelve functions, twelve patterns, twelve rims-and-alerts.
- *   material  → the COLOUR PAIR: `body` tints the floor and lights the inner
- *               edge, `hot` draws the rim and the pattern. Twenty-six
- *               materials, twenty-six pairs, held apart in OKLab by the check.
- *   behaviour → the MOTION: how the pattern drifts or turns, and how fast
- *               the alert beats.
- *
- * The language is black-leaning on purpose. An area first lays a thin ink
- * veil over the floor, then tints it, so it reads as a region of the map on a
- * dark dungeon and on pale parchment alike, and it never adds light to the
- * floor outside its own rim. The rim is the brightest thing in the picture;
- * the pattern sits a step under it; the fill a step under that.
- *
- * Pure: the check tool and the preview page import it directly, and
  * `presentation.mjs` resolves a Region against it.
  */
 
-import { PALETTE } from "../../../core/theme.mjs";
+import { INK_SIGNAL } from "../../../core/theme.mjs";
 
 /** Material → [body, hot]. Order is irrelevant; ids are schema MATERIALS. */
 export const MATERIAL_COLORS = Object.freeze({
@@ -136,10 +122,10 @@ export const INTENSITY_GAIN = Object.freeze({ subtle: 0.72, balanced: 1, cinemat
 export const SIZES = Object.freeze({
   veil: 0.3,             // the ink laid over the floor before the tint
   keylinePx: 1.6,        // dark line each side of the rim, so it survives a bright map
-  haloPx: [26, 11],      // the ink shadow round the outside, widest first
-  haloAlpha: [0.09, 0.16],
-  edgePx: [22, 8],       // the inner edge light, widest first (half of it shows)
-  edgeAlpha: [0.12, 0.3],
+  haloPx: [31, 16, 7],      // the ink shadow round the outside, widest first
+  haloAlpha: [0.06, 0.12, 0.23],
+  edgePx: [72, 48, 32, 22, 12],       // the inner edge light, widest first (half of it shows)
+  edgeAlpha: [0.06, 0.10, 0.12, 0.16, 0.24],
   seamPx: 1,             // between two covered squares
   tickPx: 2.2,           // the chamfer cut across a convex corner
   tickArm: 0.2,          // grid squares from the corner along each arm
@@ -156,7 +142,7 @@ export const SIZES = Object.freeze({
 const hexInt = (hex) => Number.parseInt(String(hex).slice(1, 7), 16);
 
 /** The ink every shadow, keyline and veil is struck in (the suite's ink0). */
-export const INK_HEX = PALETTE.ink0;
+export const INK_HEX = INK_SIGNAL.ink0;
 export const INK = hexInt(INK_HEX);
 
 /**
