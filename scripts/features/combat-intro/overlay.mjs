@@ -16,8 +16,10 @@
  *                                           floats over its own card)
  *   layers.gm      button.glci-gm-btn     (GM only)
  */
+import { dieRose } from "../critical/die-rose.mjs";
+import { castBand } from "./cast.mjs";
 import { escapeHTML as esc } from "../../core/util.mjs";
-import { QUICK_STATS, INTRO_LINES, BOSS_TIERS } from "./constants.mjs";
+import { INTRO_LINES, BOSS_TIERS, SEVERITIES } from "./constants.mjs";
 import { npcGroups } from "./state-model.mjs";
 
 /** An NPC carries no stat values, so its picker draws from this list. Labels: GLCI.stat.<slug>. */
@@ -50,7 +52,7 @@ const pad2 = (n) => String(n).padStart(2, "0");
 export function createRoot(doc = globalThis.document) {
   const root = doc.createElement("div");
   root.className = "glci gl-type";
-  root.innerHTML = `<canvas class="glci-bg"></canvas><div class="glci-cssbg"><i class="glci-cssbg-grid"></i><i class="glci-cssbg-scan"></i><i class="glci-cssbg-rule"></i><i class="glci-cssbg-band"></i><i class="glci-cssbg-cols"></i></div><div class="glci-back"></div><div class="glci-dice"></div><div class="glci-front"></div><div class="glci-gm"></div><button type="button" class="glci-close" data-close aria-label="Close">✕</button>`;
+  root.innerHTML = `<canvas class="glci-bg"></canvas><div class="glci-cssbg"></div><div class="glci-back"></div><div class="glci-dice"></div><div class="glci-front"></div><div class="glci-gm"></div><button type="button" class="glci-close" data-close><span aria-hidden="true">×</span></button>`;
   const q = (s) => root.querySelector(s);
   return { root, close: q(".glci-close"), layers: { bg: q(".glci-bg"), cssbg: q(".glci-cssbg"), back: q(".glci-back"), dice: q(".glci-dice"), front: q(".glci-front"), gm: q(".glci-gm") } };
 }
@@ -68,78 +70,109 @@ function statLabel(slot, slug, t) {
   return NPC_STATS.includes(slug) ? t(`GLCI.stat.${slug}`) : slug;
 }
 
-function statPicker(slot, { t, gm, locked, values }) {
-  const disabled = locked && !gm;
-  const pool = values ? slot.stats.map((s) => s.slug) : NPC_STATS;
-  const quick = QUICK_STATS.filter((s) => pool.includes(s));
-  const rest = pool.filter((s) => !quick.includes(s));
-  const valueOf = (slug) => (values ? slot.stats.find((x) => x.slug === slug)?.mod ?? null : null);
-  /* One Shot, One Kill: rolling Stealth for initiative arms it (core/pf2e-osok.mjs) */
-  const deedOf = (slug) => (values && slot.stats.find((x) => x.slug === slug)?.deed ? t("GLCI.card.osok") : null);
-  const lock = `<span class="glci-lockmark" title="${esc(t("GLCI.card.locked"))}" aria-label="${esc(t("GLCI.card.locked"))}"></span>`;
-  return `<div class="glci-stats">${quick.map((s) => chip(s, statLabel(slot, s, t), valueOf(s), slot.statistic === s, disabled, deedOf(s))).join("")}${lock}</div>`
-    + (rest.length ? `<details class="glci-more"><summary>${esc(t("GLCI.stat.more"))}</summary><div class="glci-more-list">${rest.map((s) => chip(s, statLabel(slot, s, t), valueOf(s), slot.statistic === s, disabled, deedOf(s))).join("")}</div></details>` : "");
+function choice(slot, t) {
+  const skill = slot.stats.find(s => s.slug === slot.statistic);
+  return statLabel(slot, slot.statistic, t) + (skill ? " " + signed(skill.mod) : "");
 }
 
-/**
- * A volley's statistic, for the GM: one menu, not a wall of chips. Several
- * creature kinds each carrying the full picker is what pushed the roll table
- * off the screen; the current statistic is already printed in the volley head.
- */
-function statMenu(slot, t) {
-  const chips = NPC_STATS.map((s) => chip(s, statLabel(slot, s, t), null, slot.statistic === s, false)).join("");
-  return `<details class="glci-more glci-more--stat"><summary>${esc(t("GLCI.stat.change"))}</summary><div class="glci-more-list">${chips}</div></details>`;
+function modifierButtons(slot) {
+  return slot.mods.map(m => `<button type="button" class="glci-chip" data-mod="${esc(m.slug)}" aria-pressed="${!!m.enabled}"><span>${esc(m.label)}</span><b>${signed(m.value)}</b></button>`).join("");
 }
 
-function pcCard(slot, n, ctx) {
-  const { t, f } = ctx.i18n;
-  const role = ctx.viewer?.role ?? "player";
-  const gm = role === "gm";
-  const may = role !== "spectator" && !!ctx.mayAct(slot);
-  const controls = role === "spectator" ? "" : `
-      <div class="glci-card-controls">
-        ${statPicker(slot, { t, gm, locked: slot.locked, values: true })}
-        ${slot.mods.length ? `<div class="glci-mods">${slot.mods.map((m) => `<button type="button" class="glci-chip glci-chip--mod" data-mod="${esc(m.slug)}" aria-pressed="${m.enabled ? "true" : "false"}"><span class="glci-chip-l">${esc(m.label)}</span><span class="glci-chip-v">${esc(signed(m.value))}</span></button>`).join("")}</div>` : ""}
-        <div class="glci-card-actions">
-          <button type="button" class="glci-roll" data-action="throw">${esc(t("GLCI.card.roll"))}</button>
-          ${gm ? `<button type="button" class="glci-rollfor" data-gm="rollFor">${esc(f("GLCI.gm.rollFor", { name: slot.name }))}</button>
-          <button type="button" class="glci-lock" data-gm="lock" aria-pressed="${slot.locked ? "true" : "false"}" title="${esc(t(slot.locked ? "GLCI.gm.unlock" : "GLCI.gm.lock"))}"></button>` : ""}
-        </div>
-      </div>`;
-  return `
-    <article class="glci-card" data-slot="${esc(slot.id)}" data-kind="pc" data-side="party" data-state="waiting" data-may-act="${may ? 1 : 0}" data-locked="${slot.locked ? 1 : 0}"${ctx.state.late ? ' data-late="1"' : ""}>
-      <i class="glci-card-frame" aria-hidden="true"></i>
-      <div class="glci-card-art">${slot.img ? `<img src="${esc(slot.img)}" alt="" draggable="false">` : ""}</div>
-      <header class="glci-card-head">
-        <span class="glci-card-tag">${ctx.state.late ? esc(t("GLCI.late.title")) : `PC / ${pad2(n + 1)}`}</span>
-        <h3 class="glci-card-name">${esc(slot.name)}</h3>
-        <span class="glci-card-stat">${esc(statLabel(slot, slot.statistic, t))}</span>
-      </header>
-      <div class="glci-card-die" aria-hidden="true"><i></i></div>
-      <div class="glci-card-total"><span class="glci-card-total-k">${esc(t("GLCI.card.waiting"))}</span><b class="glci-card-total-v">—</b><span class="glci-card-nat"></span></div>
-      ${controls}
-    </article>`;
-}
-
-function volleyCard(g, slots, ctx) {
+// The controls sit above the dice surface. Switching controlled actors
+// only changes this strip, never the size or order of a portrait.
+function commands(slot, i, ctx, group = null) {
   const { t, f } = ctx.i18n;
   const gm = ctx.viewer?.role === "gm";
-  const first = slots[0];
-  return `
-    <article class="glci-volley" data-group="${esc(g.group)}" data-side="${esc(g.side ?? "hostile")}"${g.boss ? ` data-boss="${esc(g.boss.tier)}"` : ""} data-slots="${esc(g.slotIds.join(" "))}" data-state="waiting" data-may-act="${gm ? 1 : 0}">
-      <i class="glci-card-frame" aria-hidden="true"></i>
-      <div class="glci-volley-art">${g.img ? `<img src="${esc(g.img)}" alt="" draggable="false">` : ""}</div>
-      <header class="glci-volley-head">
-        ${bossMark(g.boss, t, f)}
-        <h3 class="glci-volley-name">${esc(g.name)}</h3>
-        ${g.slotIds.length > 1 ? `<span class="glci-volley-count">×${g.slotIds.length}</span>` : ""}
-        <span class="glci-volley-stat">${esc(statLabel(first, first.statistic, t))}</span>
-      </header>
-      ${gm ? `<div class="glci-card-controls">${statMenu(first, t)}</div>` : ""}
-      <div class="glci-volley-dice">${slots.map((s) => `<span class="glci-mini-die" data-slot="${esc(s.id)}" data-state="waiting"><i class="glci-mini-total"></i></span>`).join("")}</div>
-      <span class="glci-volley-seal">${esc(t("GLCI.card.sealed"))}</span>
-      ${gm ? `<button type="button" class="glci-volley-throw" data-gm="volley" data-group="${esc(g.group)}">${esc(t("GLCI.gm.volley"))}</button>` : ""}
-    </article>`;
+  if (!gm && (group || ctx.viewer?.role === "spectator" || !ctx.mayAct(slot))) return "";
+  const locked = slot.locked && !gm;
+  const pool = group ? NPC_STATS.map(slug => ({ slug })) : slot.stats;
+  const title = group ? statLabel(slot,slot.statistic,t) : choice(slot,t);
+  const skills = [...pool].sort((a,b) => {
+    const rank = s => s.slug === "perception" ? 0 : s.slug === "stealth" ? 1 : 2;
+    return rank(a) - rank(b) || statLabel(slot,a.slug,t).localeCompare(statLabel(slot,b.slug,t));
+  }).map(s => chip(s.slug, statLabel(slot,s.slug,t), s.mod, s.slug === slot.statistic, locked, s.deed ? t("GLCI.card.osok") : null));
+  return `<div class="glci-commands" data-index="${i}" data-slot="${esc(slot.id)}" ${group ? `data-slots="${esc(group.slotIds.join(" "))}"` : ""} hidden>
+    <b class="glci-command-name">${esc(group?.name ?? slot.name)}</b>
+    <details class="glci-more" ${locked ? 'data-locked="1"' : ""}>
+      <summary aria-label="${esc(t("GLCI.stat.choose"))}" title="${esc(t("GLCI.stat.choose"))}"><small>${esc(t("GLCI.stat.choose"))}</small><span class="glci-stat-choice">${esc(title)}</span></summary>
+      <div class="glci-more-list"><strong>${esc(t("GLCI.stat.choose"))}</strong><div class="glci-stats">${skills.join("")}</div></div>
+    </details>
+    ${group ? "" : `<details class="glci-adjust" ${slot.mods.length ? "" : "hidden"}>
+      <summary>${esc(t("GLCI.card.adjust"))}</summary><div class="glci-mods">${modifierButtons(slot)}</div></details>`}
+    ${group ? `<button type="button" class="glci-volley-throw" data-gm="volley" data-group="${esc(group.group)}">${esc(t("GLCI.gm.volley"))}</button>`
+      : gm ? `<button type="button" class="glci-lock" data-gm="lock" aria-pressed="${!!slot.locked}" title="${esc(t(slot.locked ? "GLCI.gm.unlock" : "GLCI.gm.lock"))}"><svg width="15" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 7H14V15H2Z"/><path class="glci-shackle" d="M4 7V5a4 4 0 0 1 8 0v2"/></svg></button>
+        <button type="button" class="glci-rollfor" data-gm="rollFor" aria-label="${esc(f("GLCI.gm.rollFor",{name:slot.name}))}">${esc(t("GLCI.card.roll"))}</button>`
+      : `<button type="button" class="glci-roll" data-action="throw">${esc(t("GLCI.card.roll"))}</button>`}
+  </div>`;
+}
+
+function pcCard(slot, i, ctx) {
+  const may = ctx.viewer?.role !== "spectator" && ctx.mayAct(slot);
+  return `<article class="glci-card" data-slot="${esc(slot.id)}" data-state="waiting" data-side="party" data-may-act="${may ? 1 : 0}">
+    <button type="button" class="glci-pick" data-pick="${i}" aria-pressed="false" ${may ? "" : "disabled"}>
+      <span class="glci-card-art">${slot.img ? `<img src="${esc(slot.img)}" alt="" draggable="false">` : ""}</span>
+      <span class="glci-card-head"><b class="glci-card-name">${esc(slot.name)}</b>
+        <span class="glci-card-stat">${esc(choice(slot,ctx.i18n.t))}</span></span>
+      <span class="glci-card-tag" aria-hidden="true">${pad2(i+1)}</span>
+    </button>
+    <div class="glci-flares" aria-hidden="true"><i></i><i></i></div>
+    <div class="glci-orbit" aria-hidden="true"><canvas class="glci-rose"></canvas>
+      <div class="glci-card-die"></div><b class="glci-card-total-v"></b></div>
+    <div class="glci-card-total" aria-live="polite"><i aria-hidden="true"></i><span class="glci-card-total-k"></span><span class="glci-card-nat"></span></div>
+  </article>`;
+}
+
+function volleyCard(g, i, ctx) {
+  const { t, f } = ctx.i18n;
+  return `<article class="glci-volley" data-group="${esc(g.group)}" data-side="${esc(g.side ?? "hostile")}" data-state="waiting">
+    <button type="button" class="glci-pick" data-pick="${i}" aria-pressed="false" ${ctx.viewer?.role === "gm" ? "" : "disabled"}>
+      <span class="glci-volley-art">${g.img ? `<img src="${esc(g.img)}" alt="">` : ""}</span>
+      <span class="glci-volley-name">${bossMark(g.boss,t,f)}${esc(g.name)}
+        ${g.slotIds.length>1 ? `<b class="glci-volley-count">×${g.slotIds.length}</b>` : ""}</span>
+    </button>
+    <div class="glci-volley-dice">${g.slotIds.map(id=>`<span class="glci-mini-die" data-slot="${esc(id)}" data-state="waiting"><b class="glci-mini-total"></b></span>`).join("")}</div>
+  </article>`;
+}
+
+// Two matching half-marks approach on the portrait clock. They briefly
+// interlock in the centre before recoiling to frame the title.
+function countermark(side) {
+  return `<div class="glci-quill" data-side="${side}" aria-hidden="true">
+    <svg viewBox="0 -60 320 120" focusable="false">
+      <path fill="currentColor" d="M0 -2H221L240 -9H256L244 0L256 9H240L221 2H0Z"/>
+      <path fill="var(--glci-hot)" d="M116 -5H178L207 -10H228L213 -5H202L183 -3H116Z M248 0L279 -31L310 0L279 31Z"/>
+      <path fill="var(--glci-ink)" d="M253 0L279 -26L305 0L279 26Z"/>
+      <path fill="currentColor" d="M261 0L279 -18L297 0L279 18Z M227 -39L258 -23L246 -24Z M227 39L258 23L246 24Z"/>
+      <path fill="var(--glci-hot)" d="M271 0L279 -8L287 0L279 8Z M309 -5L314 0L309 5L304 0Z"/>
+      <path fill="none" stroke="currentColor" stroke-width="2" d="M245 -29Q280 -63 315 -29 M245 29Q280 63 315 29"/>
+      <path fill="none" stroke="var(--glci-hot)" stroke-width="4" stroke-dasharray="1.6 5" d="M245 -34Q280 -68 315 -34 M245 34Q280 68 315 34"/>
+    </svg><i></i></div>`;
+}
+
+// A pair of sweeping engravings behind the turn order. They leave with
+// the score, before the live initiative rail takes ownership.
+function orderArt() {
+  return `<div class="glci-order-art" aria-hidden="true">
+    <svg viewBox="-400 -400 800 800" fill="none">
+      <g class="glci-chapter" stroke="currentColor">
+        <circle r="360" stroke-width="1"/>
+        <circle r="353" stroke-dasharray="1 5" stroke-width="7"/>
+        <circle r="348" pathLength="100" stroke-dasharray=".13 1.87" stroke-width="20"/>
+        <circle r="335" stroke-width="2"/>
+        <circle r="302" stroke-width="1"/>
+      </g>
+      <g class="glci-poles">
+        ${Array.from({length: 10}, (_,i) => `<g transform="rotate(${i * 36})">
+          <path d="M-88 -314 Q0 -341 88 -314" stroke="currentColor" stroke-width="2"/>
+          <path fill="currentColor" d="M0 -347L10 -324L0 -307L-10 -324ZM-4 -362L0 -367L4 -362L0 -357Z"/>
+          <path fill="var(--glci-ink)" d="M0 -334L5 -324L0 -316L-5 -324Z"/>
+          <path d="M-61 -367L-32 -371M32 -371L61 -367" stroke="currentColor" stroke-width="4"/>
+        </g>`).join("")}
+      </g>
+    </svg>
+    ${countermark("party")}${countermark("hostile")}
+  </div>`;
 }
 
 function introMarkup(state, ctx) {
@@ -147,29 +180,35 @@ function introMarkup(state, ctx) {
   const skin = INTRO_LINES[state.skin] ? state.skin : "etched";
   const k = (line) => `GLCI.intro.${skin}.${line}`;
   const intro = state.intro;
-  const side = (name, list) => `
-      <div class="glci-roster-side" data-side="${name}">
-        ${list.map((p, i) => `<div class="glci-roster-item" data-side="${esc(p.side ?? (name === "party" ? "party" : "hostile"))}"${p.boss ? ` data-boss="${esc(p.boss.tier)}"` : ""} style="--glci-i:${i}">${p.img ? `<img src="${esc(p.img)}" alt="" draggable="false">` : "<i></i>"}${bossMark(p.boss, t, f)}<span class="glci-roster-name">${esc(p.name)}</span>${p.count > 1 ? `<span class="glci-roster-count">×${p.count}</span>` : ""}</div>`).join("")}
-      </div>`;
-  const sev = intro.threat?.severity;
-  return `
-    <div class="glci-intro">
-      <div class="glci-intro-head">
-        <div class="glci-intro-eyebrow"><span>${esc(t(k("eyebrow")))}</span></div>
-        <h1 class="glci-intro-title">${esc(intro.title || t("GLCI.intro.untitled"))}</h1>
-        ${INTRO_LINES[skin].includes("motto") ? `<div class="glci-intro-motto">${esc(t(k("motto")))}</div>` : ""}
-      </div>
-      <div class="glci-roster">
-        ${side("party", intro.party)}
-        <div class="glci-intro-versus"><span>${esc(t(k("versus")))}</span></div>
-        ${side("hostiles", intro.hostiles)}
-      </div>
-      <div class="glci-threat" data-severity="${esc(sev ?? "none")}">${sev ? `
-        <span class="glci-threat-k">${esc(t(k("threat")))}</span>
-        <b class="glci-threat-v">${esc(t(`GLCI.threat.${sev}`))}</b>
-        ${intro.threat.budget ? `<span class="glci-threat-xp">${esc(f("GLCI.threat.xp", { xp: intro.threat.xp, budget: intro.threat.budget }))}</span>` : ""}` : ""}
-      </div>
+  const side = (name, list) => {
+    return `<div class="glci-roster-side" data-side="${name}">
+      ${list.map((p) => `<div class="glci-roster-item" data-side="${esc(p.side ?? (name === "party" ? "party" : "hostile"))}"${p.boss ? ` data-boss="${esc(p.boss.tier)}"` : ""}>
+        ${p.img ? `<img src="${esc(p.img)}" alt="" draggable="false">` : `<i aria-hidden="true">${esc(Array.from(p.name)[0])}</i>`}
+        <div class="glci-ident">${bossMark(p.boss, t, f)}<span class="glci-roster-name">${esc(p.name)}</span>
+        ${p.count > 1 ? `<span class="glci-roster-count">×${p.count}</span>` : ""}</div>
+      </div>`).join("")}
     </div>`;
+  };
+  const sev = intro.threat?.severity;
+  const steps = SEVERITIES.indexOf(sev);
+  return `<div class="glci-intro">
+    <div class="glci-duel" aria-hidden="true">
+      <div class="glci-lens" data-side="party"><canvas width="1" height="1"></canvas></div>
+      <div class="glci-lens" data-side="hostile"><canvas width="1" height="1"></canvas></div>
+    </div>
+    <div class="glci-roster">${side("party", intro.party)}${side("hostiles", intro.hostiles)}</div>
+    <div class="glci-crossing">${countermark("party")}${countermark("hostile")}</div>
+    <div class="glci-intro-head"${intro.title?.length > 42 ? ' data-long="1"' : ""}>
+      <span class="glci-intro-eyebrow">${esc(t(k("eyebrow")))}</span>
+      <h1 class="glci-intro-title">${esc(intro.title || t("GLCI.intro.untitled"))}</h1>
+      ${sev ? `<div class="glci-threat" data-severity="${esc(sev)}">
+        <div aria-hidden="true">${SEVERITIES.map((_, i) => `<i class="${i <= steps ? "is-lit" : ""}"></i>`).join("")}</div>
+        <span>${esc(t(k("threat")))}</span> <b>${esc(t(`GLCI.threat.${sev}`))}</b>
+        ${intro.threat.budget ? `<span class="glci-threat-xp">${esc(f("GLCI.threat.xp", { xp: intro.threat.xp, budget: intro.threat.budget }))}</span>` : ""}
+      </div>` : ""}
+    </div>
+    ${INTRO_LINES[skin].includes("motto") ? `<div class="glci-intro-motto">${esc(t(k("motto")))}</div>` : ""}
+  </div>`;
 }
 
 /* ── the contract ───────────────────────────────────────────────────────── */
@@ -184,17 +223,45 @@ function build(ctx) {
   const { t } = ctx.i18n;
   for (const k of ["back", "front", "gm"]) layers[k].replaceChildren();
   const late = !!state.late;
+  const close = layers.front.parentElement.querySelector(".glci-close");
+  close?.setAttribute("aria-label", t("GLCI.close"));
   const pcs = state.slots.filter((s) => s.kind === "pc");   // a late sequence holds only its reinforcements
   const groups = npcGroups(state.slots);
   const byId = new Map(state.slots.map((s) => [s.id, s]));
 
   if (!late) layers.front.insertAdjacentHTML("beforeend", introMarkup(state, ctx));
+  const title = late ? t("GLCI.late.title") : state.intro?.title || t("GLCI.intro.untitled");
   layers.back.insertAdjacentHTML("beforeend", `
-    <div class="glci-table" data-pcs="${pcs.length}" data-groups="${groups.length}">
-      <div class="glci-party">${pcs.map((s, i) => pcCard(s, i, ctx)).join("")}</div>
-      <div class="glci-hostiles">${groups.map((g) => volleyCard(g, g.slotIds.map((id) => byId.get(id)), ctx)).join("")}</div>
-    </div>
-    <div class="glci-sort"></div>`);
+    <div class="glci-table" style="--glci-count:${Math.max(pcs.length,1)}">
+      <header class="glci-table-title"><span>${esc(title)}</span><b>${esc(t("GLCI.card.total"))}</b><output></output></header>
+      <div class="glci-party">${pcs.map((s,i) => pcCard(s,i,ctx)).join("")}</div>
+      <div class="glci-hostiles">${groups.map((g,i) => volleyCard(g,pcs.length+i,ctx)).join("")}</div>
+    </div>${orderArt()}<div class="glci-sort"></div>`);
+  layers.front.insertAdjacentHTML("beforeend", `<div class="glci-console">
+    ${pcs.map((s,i)=>commands(s,i,ctx)).join("")}
+    ${groups.map((g,i)=>commands(byId.get(g.slotIds[0]),pcs.length+i,ctx,g)).join("")}
+  </div>`);
+  const entries = [...layers.back.querySelectorAll(".glci-card,.glci-volley")].map((panel,i) => ({
+    panel, pick: panel.querySelector(".glci-pick"),
+    dice: panel.querySelector(".glci-card-die,.glci-volley-dice"),
+    rose: dieRose(panel.querySelector(".glci-rose"), true),
+    controls: layers.front.querySelector(`[data-index="${i}"]`),
+  }));
+  let selected = -1;
+  function select(index) {
+    const next = entries[index];
+    if (index === selected || !next?.controls || next.panel.dataset.state !== "waiting") return;
+    const old = entries[selected];
+    if (old) {
+      old.pick.setAttribute("aria-pressed","false");
+      old.controls.hidden = true;
+      old.controls.querySelectorAll("details").forEach(d => { d.open = false; });
+    }
+    selected = index;
+    next.pick.setAttribute("aria-pressed","true");
+    next.controls.hidden = false;
+  }
+  select(entries.findIndex(e=>e.controls));
   if (ctx.viewer?.role === "gm") {
     layers.gm.innerHTML = ["skip", "rest", "cancel"].map((a) => {
       const key = a === "rest" ? "GLCI.gm.rollRemaining" : `GLCI.gm.${a}`;
@@ -202,7 +269,17 @@ function build(ctx) {
     }).join("");
   }
   const q = (el, s) => [...el.querySelectorAll(s)];
+  // Compose each band exclusively from the public, masked roster.
+  const lenses = q(layers.front, ".glci-lens").map((host, i) => {
+    const cast = layers.front.querySelectorAll(".glci-roster-side")[i];
+    return castBand(host, [...cast.children].map(cell => cell.querySelector("img")), !i, ctx.focus);
+  });
   return {
+    lenses, select, entries, get selected() { return selected; },
+    progress: layers.back.querySelector(".glci-table-title output"),
+    party: layers.back.querySelector(".glci-party"),
+    hostiles: layers.back.querySelector(".glci-hostiles"),
+    console: layers.front.querySelector(".glci-console"),
     intro: layers.front.querySelector(".glci-intro"),
     table: layers.back.querySelector(".glci-table"),
     sort: layers.back.querySelector(".glci-sort"),
@@ -218,38 +295,41 @@ function build(ctx) {
  * the pressed chip, the lock, the toggled modifiers, who may act.
  */
 function sync(refs, ctx) {
-  const { state } = ctx;
   const { t } = ctx.i18n;
-  const role = ctx.viewer?.role ?? "player";
-  const gm = role === "gm";
-  for (const slot of state.slots) {
-    const card = refs.cards.get(slot.id);
-    if (card) {
-      const may = role !== "spectator" && !!ctx.mayAct(slot);
-      card.dataset.mayAct = may ? "1" : "0";
-      card.dataset.locked = slot.locked ? "1" : "0";
-      const stat = card.querySelector(".glci-card-stat");
-      const label = statLabel(slot, slot.statistic, t);
-      if (stat && stat.textContent !== label) stat.textContent = label;
-      for (const c of card.querySelectorAll(".glci-chip[data-stat]")) {
-        c.setAttribute("aria-pressed", c.dataset.stat === slot.statistic ? "true" : "false");
-        c.disabled = !!slot.locked && !gm;
-      }
-      for (const c of card.querySelectorAll(".glci-chip[data-mod]")) {
-        const m = slot.mods.find((x) => x.slug === c.dataset.mod);
-        c.setAttribute("aria-pressed", m?.enabled ? "true" : "false");
-      }
-      const lock = card.querySelector(".glci-lock");
-      if (lock) { lock.setAttribute("aria-pressed", slot.locked ? "true" : "false"); lock.title = t(slot.locked ? "GLCI.gm.unlock" : "GLCI.gm.lock"); }
-    }
-  }
-  for (const [group, el] of refs.volleys) {
-    const first = state.slots.find((s) => s.group === group);
-    if (!first) continue;
-    const label = statLabel(first, first.statistic, t);
-    const stat = el.querySelector(".glci-volley-stat");
+  const gm = ctx.viewer?.role === "gm";
+  for (const { panel, controls } of refs.entries) {
+    const slot = ctx.state.slots.find(s => panel.dataset.slot ? s.id === panel.dataset.slot : s.group === panel.dataset.group);
+    if (!slot) continue;
+    const pc = slot.kind === "pc";
+    const label = pc ? choice(slot,t) : statLabel(slot,slot.statistic,t);
+    const stat = panel.querySelector(".glci-card-stat");
     if (stat && stat.textContent !== label) stat.textContent = label;
-    for (const c of el.querySelectorAll(".glci-chip[data-stat]")) c.setAttribute("aria-pressed", c.dataset.stat === first.statistic ? "true" : "false");
+    if (!controls) continue;
+    const locked = slot.locked && !gm;
+    const more = controls.querySelector(".glci-more");
+    more.dataset.locked = locked ? "1" : "0";
+    if (locked) more.open = false;
+    const value = controls.querySelector(".glci-stat-choice");
+    if (value.textContent !== label) value.textContent = label;
+    for (const c of controls.querySelectorAll("[data-stat]")) {
+      c.setAttribute("aria-pressed",String(c.dataset.stat === slot.statistic));
+      c.disabled = locked;
+    }
+    const mods = controls.querySelector(".glci-mods");
+    if (mods) {
+      const markup = modifierButtons(slot);
+      if (mods.dataset.signature !== markup) {
+        const focus = mods.ownerDocument.activeElement;
+        const slug = mods.contains(focus) ? focus.dataset.mod : null;
+        mods.innerHTML = markup;
+        mods.dataset.signature = markup;
+        mods.parentElement.hidden = !slot.mods.length;
+        if (!slot.mods.length) mods.parentElement.open = false;
+        if (slug) [...mods.children].find(b=>b.dataset.mod === slug)?.focus({preventScroll:true});
+      }
+    }
+    const lock = controls.querySelector(".glci-lock");
+    if (lock) { lock.setAttribute("aria-pressed",String(!!slot.locked)); lock.title = t(slot.locked ? "GLCI.gm.unlock" : "GLCI.gm.lock"); }
   }
 }
 

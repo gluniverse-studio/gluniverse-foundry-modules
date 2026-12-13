@@ -3,9 +3,8 @@
 // A call drawn in the band only works on a screen somebody is watching, and the
 // whole reason this feature was remade is the player who has Foundry in a
 // background tab when the GM asks them to wrap up. So every arrival goes out on
-// up to three channels besides the band, and each is independent of the others:
+// two visual channels besides the band, and each is independent of the others:
 //
-//   sound          the cue file, through Foundry's interface channel
 //   desktop alert  a system notification, when the window is not focused and the
 //                  player has allowed them (needs https or localhost)
 //   title flash    the tab's title alternates until the window gets focus
@@ -13,26 +12,11 @@
 // Presence (here / idle / away) is reported to the GMs so the HUD can say who a
 // call has not reached, and "Nudge" can knock on exactly those people.
 
-import { featurePath } from '../../core/const.mjs';
-import { FEATURE_ID, MODULE_ID, SOUNDS, TIMING, PRESENCE } from './const.js';
+import { FEATURE_ID, MODULE_ID, TIMING, PRESENCE } from './const.js';
 
 const setting = (key, fallback) => {
   try { return game.settings.get(MODULE_ID, key); } catch { return fallback; }
 };
-
-export const soundSrc = (cue) => featurePath(FEATURE_ID, `assets/${SOUNDS[cue]}`);
-
-/** Play one cue, if this client wants sound. */
-export function playCue(cue) {
-  if (!SOUNDS[cue] || !setting('sp.sound', true)) return;
-  const volume = Math.max(0, Math.min(1, Number(setting('sp.volume', 0.7)) || 0));
-  if (!volume) return;
-  try {
-    foundry.audio.AudioHelper.play({ src: soundSrc(cue), volume, autoplay: true, loop: false, channel: 'interface' }, false);
-  } catch (e) {
-    console.warn(`${MODULE_ID} | stream-pacer | could not play ${cue}`, e);
-  }
-}
 
 /** Desktop notification availability: 'unsupported' | 'blocked' | 'off' | 'on'. */
 export function desktopState() {
@@ -87,11 +71,10 @@ export class Reach {
   get looking() { return this.state === PRESENCE.HERE; }
 
   /**
-   * Tell someone who may not be looking. Sound always (when on); the desktop
+   * Tell someone who may not be looking. Send a silent desktop
    * alert and the title flash only while the window is not focused.
    */
-  alert({ cue, title, body }) {
-    if (cue) playCue(cue);
+  alert({ title, body }) {
     if (this.looking) return;
     if (setting('sp.titleFlash', true)) this.flash(title);
     if (desktopState() === 'on') {

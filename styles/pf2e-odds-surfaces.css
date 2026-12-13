@@ -47,7 +47,7 @@ li.action .button-group > .glod-sheet-slot {
   border-bottom: 1px solid var(--gl-hair);
 }
 
-.glod-dialog > .glod-badge { width: 100%; }
+.glod-dialog .glod-badge { width: 100%; }
 
 .glod-dialog-others {
   display: flex;
@@ -56,14 +56,22 @@ li.action .button-group > .glod-sheet-slot {
 }
 
 .glod-dialog-others-head {
-  font-family: var(--gl-tech);
-  font-size: var(--gl-fs-3xs);
+  font-family: var(--glod-font);
+  font-size: var(--gl-is-t-meta);
   letter-spacing: var(--gl-track-tight);
   text-transform: uppercase;
-  color: var(--gl-text-dim);
+  color: inherit;
 }
 
-.glod-dialog-row > .glod-badge { width: 100%; }
+/* Target names matter when rows share a dialog. The map already
+   identifies them by the endpoints of the arc. */
+.glod-dialog .glod-row { flex-wrap: wrap; gap: 5px 8px; }
+.glod-dialog .glod-against { display: block; order: 1; margin-left: auto; color: var(--glod-dim); }
+.glod-dialog .glod-detail { display: flex; gap: 12px; margin-inline-start: 4px; }
+.glod-dialog .glod-strip { --glod-h-c: 12px; --glod-h-s: 9px; --glod-h-f: 5px; }
+.glod-dialog .glod-badge > .glod-tag { padding-inline-end: 24px; }
+.glod-save-odds .glod-inline, .glod-sheet-slot .glod-inline { color: inherit; }
+.glod-save-odds .glod-inline-bar, .glod-sheet-slot .glod-inline-bar { --glod-s: currentColor; }
 
 /* ---- the save prompt ---------------------------------------- */
 
@@ -83,7 +91,7 @@ li.action .button-group > .glod-sheet-slot {
 }
 
 .glod-save-who {
-  font-size: var(--gl-fs-2xs);
+  font-size: var(--gl-is-t-body);
   line-height: 1;
-  color: var(--gl-text-dim);
+  color: inherit;
 }

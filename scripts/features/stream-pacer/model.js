@@ -565,7 +565,6 @@ export function hudModel(raw, opts = {}) {
     collapsed: !!opts.collapsed,
     showSafety: s.safety.show,
     showNote: s.note.show,
-    sound: opts.sound !== false,
     desktop: opts.desktop ?? 'unsupported'
   };
   if (!me) return { ...base, rows: [] };
@@ -623,12 +622,12 @@ export function hudModel(raw, opts = {}) {
 /* ── What changed: the controller's arrivals, decided here so they are testable ── */
 
 /**
- * The cues a viewer should hear for a change from `prev` to `next` (both
+ * The events a viewer should receive for a change from `prev` to `next` (both
  * normalized snapshots). `heard` is the set of ids this client has already
- * announced. Returns { sounds: [cue], notify: [{ k, d }], perilSplash, ids }.
+ * announced. Returns { events: [cue], notify: [{ k, d }], perilSplash, ids }.
  */
 export function arrivals(prev, next, heard = new Set()) {
-  const out = { sounds: [], notify: [], perilSplash: false, ids: [] };
+  const out = { events: [], notify: [], perilSplash: false, ids: [] };
   const me = meUser(next);
   if (!me) return out;
   const gm = next.me.isGM;
@@ -642,7 +641,7 @@ export function arrivals(prev, next, heard = new Set()) {
     out.ids.push(m.id);
     const blocked = m.kind === MOOD.PERIL ? me.exempt.peril : me.exempt.bars;
     if (!blocked && !quiet(m.at)) {
-      out.sounds.push(m.kind);
+      out.events.push(m.kind);
       if (m.kind === MOOD.PERIL) out.perilSplash = true;
       if (!gm && !me.exempt.bars) out.notify.push(T(P + `Notify.${m.kind}`));
     }
@@ -654,7 +653,7 @@ export function arrivals(prev, next, heard = new Set()) {
     out.ids.push(n.id);
     const aimed = !gm && isNoteTargeted(next, me.id);
     if (aimed && !quiet(n.at)) {
-      out.sounds.push('note');
+      out.events.push('note');
       out.notify.push(T(P + 'Notify.note'));
     }
   }
@@ -664,14 +663,14 @@ export function arrivals(prev, next, heard = new Set()) {
     out.ids.push(c.id);
     const aimed = !gm && isTargeted(next, me.id);
     if (aimed && !quiet(c.at)) {
-      out.sounds.push(c.kind);
+      out.events.push(c.kind);
       out.notify.push(T(P + `Notify.${c.kind}`));
     }
   }
 
   if (!gm && next.safety.show && next.safety.ask && fresh(next.safety.ask.id)) {
     out.ids.push(next.safety.ask.id);
-    out.sounds.push('checkin');
+    out.events.push('checkin');
     out.notify.push(T(P + 'Notify.checkin'));
   }
 
@@ -680,20 +679,20 @@ export function arrivals(prev, next, heard = new Set()) {
     for (const u of handQueue(next)) {
       const before = prev.users.find((p) => p.id === u.id)?.pacer;
       if (before?.status === STATUS.HAND && before.at === u.pacer.at) continue;
-      out.sounds.push('hand');
+      out.events.push('hand');
       out.notify.push(T(P + 'Notify.hand', { name: u.name }));
       out.ids.push(`hand:${u.id}`);
     }
     // the ready check resolving
     const was = readyTally(prev);
     const now = readyTally(next);
-    if (now.all && !(was.all && prev.call?.id === next.call?.id)) out.sounds.push('allready');
+    if (now.all && !(was.all && prev.call?.id === next.call?.id)) out.events.push('allready');
     // a safety light going up
     if (next.safety.show) {
       for (const r of raisedLights(next)) {
         const before = prev.safety.lights?.[r.user.id]?.light ?? LIGHT.GREEN;
         if (LIGHT_RANK[r.light] > LIGHT_RANK[before]) {
-          out.sounds.push(r.light);
+          out.events.push(r.light);
           out.notify.push(T(P + `Notify.${r.light}`, { name: r.user.name }));
         }
       }

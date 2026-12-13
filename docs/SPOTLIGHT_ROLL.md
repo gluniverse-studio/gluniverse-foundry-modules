@@ -1,10 +1,25 @@
 # Spotlight Roll
 
-The GM calls for a check and every screen goes cinematic. A glass stele rises,
-the roller's own Dice So Nice die hovers in front of it, they throw, it
-tumbles in place and lands on the real result, the hidden DC unveils, each
-modifier flies into the die while its face counts up, and PF2e's degree lands.
-Then PF2e's own chat card is posted.
+The portrait opens across the top of the scene. Select **Adjust modifiers**
+to review the bonus or change an option, then click the die or press **Roll**.
+Escape closes the modifier list first. The die keeps the natural on its face
+and moves aside to make room for the running total. The centre notch marks
+the DC. The ends sit ten points below and above the DC. PF2e supplies the
+actual degree, including any adjustment to the printed rule.
+
+After the verdict, the portrait shutters close and the readout moves to a
+short line at the bottom. The board is visible again while the result and
+any permitted Hero Point action remain available. In a group each roller
+has a separate column. Columns contract together after the last result,
+so one player's roll cannot move another player's controls. The summary
+counts only disclosed outcomes. Both the sequence and its chat post are
+silent.
+
+The portrait uses the same 36-unit painter as Critical. The opening plays to
+the held crop. Two units of pale print, two of signal and two of opening
+shutters lead into the natural colour at landing. The closing aperture uses
+units 29–36. Reduced motion and off keep the held crop. The portrait can be
+absent without delaying a result.
 
 Feature id `spotlight-roll`, setting prefix `dr.`, PF2e only, needs Dice So
 Nice 6.x (and therefore Foundry v14).
@@ -44,7 +59,7 @@ game.modules.get("gluniverse-foundry-modules").api.features["spotlight-roll"].re
 
 ```
 GM's client (the conductor)          every client (the stage)
-  open request ─► dr.active ───────►  mount the stele, build the DSN dice, warm
+  open request ─► dr.active ───────►  mount the cast, build the DSN dice, warm
   probe chips through PF2e            player presses Roll / toggles a chip
                 ◄── socket intent ─── (addressed to the GM; server-attested sender)
   roll through PF2e, hold the card
@@ -98,8 +113,10 @@ The roller's own DSN dice, built by DSN's factory with the roller's (and the
 actor's) appearance inside a `DiceScene` under its own renderer cache key
 (`glSpotlight`), never thrown. `tumble.mjs` poses them: two random body axes
 spin down to zero at the landing, so the die ends exactly on its face for any
-seed, then rocks once or twice and settles. The landed face is relabelled with
-the running total, one 256px tile at a time on a cloned material. See the
+seed, then rocks once or twice and settles. The natural stays on the landed face.
+For a sealed result the display masks each decoy face on its cloned material.
+The running total comes from the final total less any modifiers still to tally,
+so an extra die, a dropped face or the zeroes on a d100 do not distort it. See the
 file's header for why `DiceScene` and not `DiceBox`, why geometry is never
 disposed, and the atlas tile maths.
 
@@ -110,13 +127,14 @@ disposed, and the atlas tile maths.
   animation frames, which a background tab starves).
 - The dice and their materials are built when a request arrives, before anyone
   can throw; the click shows a charge-up while the GM resolves the throw.
-- `SHED_ORDER = ["rays", "backdrop"]`: under load the fragment drops its rays,
+- `SHED_ORDER = ["rays", "backdrop"]`: under load the fragment drops its travelling reflections,
   then the WebGL backdrop gives way to the CSS one, which carries every beat.
 
 ## Checks and preview
 
 ```bash
 node tools/spotlight-roll-check.mjs
+node --test tests/roll-cinematics.test.mjs
 ```
 
 ```bash

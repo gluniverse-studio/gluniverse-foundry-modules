@@ -12,7 +12,7 @@
  *
  * The outline is baked in too, in its own channel — the stroke is drawn in red
  * and the glyph body in green — so the shader can tint the numeral (white for a
- * value, red or green for a floating delta) without tinting the dark outline
+ * value, red or green for an inline delta) without tinting the dark outline
  * that keeps it legible against a bright fill.
  */
 

@@ -83,7 +83,7 @@ const template = await readFile(new URL("tools/templates/resource-bar-preview.ht
    the real strip layout and raster the host samples — the page only uploads the
    canvases it returns, since its cache is PIXI's. */
 const ENTRIES = [
-  { url: new URL("scripts/features/resource-bars/anim.mjs", ROOT), names: "BarAnim, RevealAnim, POPUP_LIFT, POPUP_RISE, TICKER_FULL" },
+  { url: new URL("scripts/features/resource-bars/anim.mjs", ROOT), names: "BarAnim, RevealAnim, deltaScale, numberSlots, TICKER_FULL" },
   { url: new URL("scripts/features/resource-bars/ticker.mjs", ROOT), names: "tickerParts, deadParts, rasterStrip" },
 ];
 

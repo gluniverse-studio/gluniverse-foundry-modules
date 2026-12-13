@@ -635,8 +635,8 @@ Names ride the same pass (`name.mjs`, `mystify.mjs`). Foundry's nameplate is
 suppressed with `nameplate.renderable`, never `visible` — `nameplate.visible` is
 the Display Name answer the label reads — and the label is decided inside
 `applyVisibility`. Its row is reserved whenever a label is *possible*, never only
-while one is drawn, or the bar jumps under the cursor; floating deltas start above
-that row. Under PF2e a creature whose name is hidden from players shows them a
+while one is drawn, or the bar jumps under the cursor. Damage and healing
+amounts share the HP centre line and stay inside the bar. Under PF2e a creature whose name is hidden from players shows them a
 cipher, and three rules keep it from leaking: a player's decision carries
 `text: null`, so nothing downstream can draw, rasterise or decode the name; the
 cipher is seeded from the token id alone (a length that followed the name lets
@@ -779,15 +779,15 @@ node tools/pf2e-variant-rules-check.mjs && node tools/combat-intro-check.mjs
 
 plus `tools/stage-initiative-motion-check.mjs`, which runs in a browser from the
 motion workshop page (`tools/templates/motion-preview.html`, served). The rail
-is **Cutline**: one slab per combatant sheared on the 115° cut, a band across the
-creature's eyes as the hero, the initiative as a numeral hung off the cut. Five
-things fail silently.
+uses the same **Cutline** renderer as Combat Intro's landing. Check a panoramic
+turn, an upcoming eye strip and a later face in both edge positions. Tab into
+a later turn to reveal its permitted details without moving its neighbours.
 
 **Three places state the card's boxes and must agree**: `CARD_BOX` and
 `STRIP_BLEED` in the pure `cutline.mjs` (what the eye framing composes for),
 `styles/initiative.css`, and the magic move. The lengths inside a slab are
 `GEOMETRY_VARS` (`--gluni-numx`, `--gluni-pad`, `--gluni-med`,
-`--gluni-strip`, …), stated as plain px per state on `.gluni-card` so the move
+`--gluni-strip`, `--gluni-foot`, …), stated as plain px per state on `.gluni-card` so the move
 can read them as numbers and tween them; a `calc()` there reads as NaN and the
 card jumps. The test pins the boxes.
 
@@ -835,9 +835,9 @@ The beats are one cue list, `TURN_BEATS`, every duration a row of `BEAT`: the
 active chrome (TURN tag, top rule, slashes) draws through `--gluni-draw`, and
 the tag carries the move's only overshoot. The acting slab is paper with ink
 type on it (`--gluni-turn-*`, ADR 0019); the move floods it from the cut
-through `--gluni-flood` under the flash, and the acting name is set twice
-(`.gluni-card-name-over`) so it turns to paper where it crosses onto the art.
-Anything that reads the acting name reads the heading's first text node. Snapshots pair by key and then by
+through `--gluni-flood` under the flash. The active name and disposition share a line
+below the portrait. The six-frame print returns to natural colour.
+Snapshots pair by key and then by
 combatant id, because keys carry the round offset and the card that just acted
 always comes back under a new one. That card is the one exception to the morph:
 when the turn advances (stepping back only slides it down a slot) it leaves
@@ -1445,6 +1445,7 @@ covers fails silently:
 
 ```bash
 node tools/spotlight-roll-check.mjs
+node --test tests/roll-cinematics.test.mjs
 ```
 
 Zero problems required. Four things are worth knowing before you change it.
@@ -1520,9 +1521,17 @@ check. Everything it covers fails silently:
 
 ```bash
 node tools/combat-intro-check.mjs
+node --test tests/roll-cinematics.test.mjs
 ```
 
-Zero problems required. Four things are worth knowing before you change it.
+Zero problems required. On the intro clock, seek to 1440, 1510, 1580,
+1639 and 1640 ms. Check pale print, signal, opening seam and the exact
+transition to colour. Repeat backwards from 3300 ms. Neither the title nor
+the rating should persist into the print. On Spotlight's full-motion throw
+clock the same transition ends at 2850 ms. At reduced motion the crop holds
+in colour throughout.
+
+Four things are worth knowing before you change it.
 
 **The flag is read by every player.** `ci.state` sits on the Combat and is read
 only through `normalizeState`, which drops any total, natural or degree and
@@ -1748,10 +1757,9 @@ by both features). The gallery draws every state from Chat Cards' captured world
 through the shipped reader: `node tools/roll-cards-preview.mjs && node
 tools/preview-server.mjs 8979`, then `/.preview/roll-cards.html` (`play`,
 `scale`, `only`). `tests/pf2e-read-card.test.mjs` and
-`tests/stream-card-fit.test.mjs` pin the reader and the fit. The card's sounds
-(`cards/sound.mjs`) play on the stream login only, at `stream.card.soundVolume`,
-which ships at 0; a blind roll never plays the critical's sound, which would
-say how it went (`tests/stream-card-sound.test.mjs`).
+`tests/stream-card-fit.test.mjs` pin the reader and the fit. Stream Cards and Pacer
+ship without playback or preloading. `tests/stream-card-sound.test.mjs`
+also checks that the legacy settings remain registered and hidden.
 
 **Daggerheart has its own reader, and its messages change after they post.**
 `stream-cards/daggerheart/read-message.js` is pure (the world is

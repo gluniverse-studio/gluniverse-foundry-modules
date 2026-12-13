@@ -125,13 +125,19 @@ only and stays off the canvas during a drag or ruler.
 
 ## Targeting lines
 
-An arc from the combatant whose turn it is to each token it targets: an ink
-shade bed and an ink rim for busy maps, a band in the relationship colour that
-tapers towards the source, a one-pixel hairline, and four corner brackets that
-close on the target as the line lands. The brackets trace an Ink and Signal
-plate: square corners and one 45° cut at the bottom right. Nothing in the line
-glows; the bed is ink, never the line's colour. A landed line is still. It draws out, locks on and stops; nothing
-loops, there is no filter pass, and the launch holds a `Budget.claimMotion`
+A tapered arc with a split tip points from the active combatant to its
+target. A mark near the source matches the relationship in the colour editor.
+A diamond points out a friendly token targeting a hostile one. An exclamation
+mark warns of the reverse. A plus means the same side, a dash covers neutral,
+secret and unknown sides. The marks work even if two colours are identical.
+The midpoint remains available for Odds. Two curved strokes follow the
+target's edge where the line arrives. Each covers less of the edge when
+several sources share a target. A self-target wraps around the token with
+the relationship mark at the top.
+
+The thin line is one device pixel and
+the ink underneath separates it from a light map. A moving reflection stops at
+the end of the draw. The line has no loop or filter pass and holds a motion claim
 only while something is moving. Every duration is in
 `targeting/line-motion.js`. The set of lines is announced on
 `TARGETS_HOOKS.linesChanged` (`[{ sourceId, targetId, color }]`) only when it
@@ -141,7 +147,7 @@ changes, never on a sight refresh; PF2e Odds and Diorama both read it.
 - **Player turns** show that player's standing targets as soon as the turn starts.
 - **GM turns** do not reuse the GM's carried targets from the previous NPC.
 - **Back-to-back turns for one player** hand the line over: it retracts into the
-  first token while the brackets stay up dimmed, then relaunches from the next.
+  first token while the edge marks stay dimmed, then relaunches from the next.
   Under either of the two scope switches below the hand-off is skipped: the
   outgoing token's lines stay up, so nothing retracts and staging a hand-off
   would only hold the incoming lines back for a beat that shows nothing.
@@ -176,11 +182,13 @@ changes, never on a sight refresh; PF2e Odds and Diorama both read it.
 ## Roll cards
 
 In PF2e and Daggerheart (`gluniverse-daggerheart`) worlds the chat overlay shows
-compact cards instead of cloned chat cards. Every card is one shape
-([ADR 0023](adr/0023-roll-cards-read-through-chat-cards.md)): an eye-band
-portrait beside the character's name, their player and the action; under it the
-**Plate** (the die, the total, the Degree in words, the DC); then the damage and
-one **Target Row** per creature it was aimed at.
+a compact broadcast view ([ADR 0023](adr/0023-roll-cards-read-through-chat-cards.md)).
+The portrait, action and verdict share a single row. The actor and player
+sit below the action. The die, MAP or spell rank and DC sit beside the
+stacked total and verdict. Older results shrink when a new roll arrives,
+while pending rolls and open saves remain full size. A new result on a prior
+card brings it back to the foreground. Dialogue sits beside the portrait
+and narration gets the whole width.
 
 **The attack or the cast is the card.** Its saves fold in as rows and its damage
 as the damage tier while the card is up, so a Fireball with four saves and its
@@ -236,17 +244,16 @@ same way.
 
 The look is setting-neutral, because the stream sits over whatever world the
 table plays in, and it is Ink and Signal ([DESIGN.md](../DESIGN.md)): every value
-is aliased from core's `--gl-is-*`. The strip is a black plate with one chamfered
-corner and a 1px inset hairline (`PLATE_CLIP` in `card-motion.js`, which the roll
-strip and the status strip clip to exactly). The portrait band is sheared on the
-115° cut with a paper slit along it. Tone is a top rule that fades out to the
-right and a solid stamp on the wedge; a failure is a steel slab, not a red one;
-nothing glows at rest,
-and a crit's light is a beat that flares and goes, leaving the crack. The tones
-are signals: amber for a critical (the crack's own gold), green for a success,
-steel for a failure, red for a critical failure and info blue for a blind roll.
-A spell's tradition is written in its line, so it carries no hue. Everything the card says, and every number on
-it, is set in Google Sans Flex; Cormorant Garamond italic is kept for narrated
+is aliased from core's `--gl-is-*`. The portrait opens along a 115° seam.
+A brief ink impression wipes away from the portrait. The two engraved parts
+behind the total turn in opposite directions as the result lands and then
+stop. The total and verdict share the signal colour. Damage and targets appear
+beneath them. The roll card and status strip share the outside cut
+(`PLATE_CLIP` in `card-motion.js`).
+The signal is amber for a critical, paper for a success, steel for a failure,
+red for a critical failure and info blue for a blind roll. The critical
+flash fades and leaves the crack behind. Spell tradition stays in the text.
+Google Sans Flex carries the labels and numbers. Upright Cormorant Garamond carries narrated
 text only (the emote, thought and narration quote styles). Both roles
 (`--glus-sans`, `--glus-serif`) are declared on the cards, never on `:root`.
 There are no monospace labels, no scan line, sheen or text decode. The crit
@@ -255,14 +262,8 @@ on any other world takes the same plate and inner rule and nothing else; what
 is inside it is Foundry's. The skin and why it is scoped are in
 [ADR 0007](adr/0007-stream-view-skin.md).
 
-**Sound.** A card can sound its beats: the strip arriving, a result striking, a
-critical, a critical failure, a Target Row's answer (`cards/sound.mjs`, files in
-`assets/stream-cards/sounds/`, made with earshot). They play on the stream login
-only, never on a player's screen, through Foundry's interface channel, at the
-**Card sounds** volume in the Control Room's Roll Cards section
-(`stream.card.soundVolume`, a world setting). It ships at 0%: a table turns the
-sounds on, never finds them on. A settled card makes no sound, and a blind roll
-makes no critical sound, since that would say which way it went.
+**Sound.** Cards ship without audio files or playback. The old world
+setting `stream.card.soundVolume` remains registered and hidden.
 
 Card size follows the stream's width and the **Roll card size** slider (default
 50%). That slider lives in the stream client's `chatSettings`, not here: it
@@ -385,15 +386,10 @@ line is never a card, from either reader.
 A creature gaining or losing a condition gets its own card in the overlay: the
 creature, and one row per condition with its value and which way it moved.
 
-It is the **damage row's** size, not the roll card's, and that is the point. A
-condition is a consequence; drawn at the same weight as the roll that caused it,
-it reads as a second roll and the two compete for the same glance. Same `--u`,
-same top rule, same glass, same framed art — the roll card's own framing
-re-struck as a square (and cut round), so the head is in the frame rather than
-pushed left by a crop shaped for the 13:6 eye band. A chip says its direction with a
-mark and its value; the word is printed only for a condition that ended, since
-"gained", "raised" and "eased" restate the mark and their room pushed a two-chip
-card's second chip off the edge.
+A single change fits on a strip about the height of the damage row, beside a
+square crop of the same portrait. Multiple changes wrap underneath the name.
+Each has a direction mark and its value. Only a condition that ended carries
+an extra word.
 
 **One card per creature.** Everything that lands while a card is up folds into
 it: frightened arriving and then ticking to 2 is one row reading "Frightened 2",

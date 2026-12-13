@@ -3,7 +3,7 @@ import { onSocket, emitSocket } from "../../core/socket.mjs";
 import { railDecorFor } from "../../core/rail-decor.mjs";
 import { onThemeChange, scaledMs } from "../../core/theme.mjs";
 import { faceLocator } from "../../core/face-frame.mjs";
-import { CARD_BOX, EYE_FRAMES, EYE_X, STRIP_BLEED, CONDITION_CHIP_MAX, cardKind, eyeFrames, hpReading, medallion, medallionKind, stripBoxes } from "./cutline.mjs";
+import { CARD_BOX, TURN_ENGRAVING, EYE_FRAMES, EYE_X, STRIP_BLEED, CONDITION_CHIP_MAX, cardKind, eyeFrames, hpReading, medallion, medallionKind, nextCandidate, roundDial, portraitHeight, stripBoxes } from "./cutline.mjs";
 import { Budget, supersampleFloor } from "../../core/budget.mjs";
 import { Surfaces } from "../../core/gl-surfaces.mjs";
 import { registerPortraitPanel } from "../../core/portrait-panels.mjs";
@@ -378,13 +378,13 @@ function registerSettings() {
     onChange: rerender
   });
 
+  // Retain stored values for older worlds. Guard breaks are visual only.
   game.settings.register(MODULE_ID, SETTINGS.guardBreakSound, {
     name: localize("GLUNI.Settings.GuardBreakSound.Name"),
     hint: localize("GLUNI.Settings.GuardBreakSound.Hint"),
     scope: "world",
-    config: true,
+    config: false,
     type: String,
-    filePicker: "audio",
     default: ""
   });
 
@@ -392,7 +392,7 @@ function registerSettings() {
     name: localize("GLUNI.Settings.GuardBreakSoundVolume.Name"),
     hint: localize("GLUNI.Settings.GuardBreakSoundVolume.Hint"),
     scope: "client",
-    config: true,
+    config: false,
     type: Number,
     range: { min: 0, max: 1, step: 0.05 },
     default: 0.8
@@ -1358,6 +1358,8 @@ export class GLUniverseInitiativeOverlay {
     this.root.addEventListener("pointerdown", event => this.onPointerDown(event));
     this.root.addEventListener("mouseover", event => this.onCardHover(event, true));
     this.root.addEventListener("mouseout", event => this.onCardHover(event, false));
+    this.root.addEventListener("focusin", event => this.onCardHover(event, true));
+    this.root.addEventListener("focusout", event => this.onCardHover(event, false));
     // The rail is mounted once and lives for the session, so this is the one
     // listener: a window that changes size is placed and fitted again without
     // waiting for a render (see refit).
@@ -1943,6 +1945,7 @@ export class GLUniverseInitiativeOverlay {
   }
 
   renderMarkup(combat, view, settings) {
+    const roundNumber = formatRound(combat.round);
     return `
       <div class="gluni-shell">
         <header class="gluni-header">
@@ -1956,7 +1959,10 @@ export class GLUniverseInitiativeOverlay {
                 ? `<em class="gluni-round-chip-turn" aria-label="${escapeAttr(formatLocalized("GLUNI.A11y.TurnOf", view.order))}">${view.order.index} / ${view.order.count}</em>`
                 : ""}
             </span>
-            <strong class="gluni-round-chip-num"><span class="gluni-round-chip-roll">${formatRound(combat.round)}</span></strong>
+            <div class="gluni-round-watch">
+              ${roundDial(view.order)}
+              <strong class="gluni-round-chip-num"><span class="gluni-round-chip-roll" style="font-size:max(11px, ${Math.min(1, 2.25 / roundNumber.length)}em)">${roundNumber}</span></strong>
+            </div>
             <i class="gluni-round-chip-wipe" aria-hidden="true"></i>
           </div>
           ${this.renderFloatingTurnControls(view)}
@@ -2025,6 +2031,7 @@ export class GLUniverseInitiativeOverlay {
     }
 
     let added = 0;
+    let hasNext = false;
     const insertedRoundOffsets = new Set();
     let guard = 0;
     // "Show all" walks exactly one full cycle of the turn order so every combatant
@@ -2051,6 +2058,7 @@ export class GLUniverseInitiativeOverlay {
 
       const card = this.buildCombatantCard(combatant, {
         active: combatant.id === activeId && roundOffset === 0,
+        next: nextCandidate(combatant, activeId, hasNext),
         delayed: false,
         roundOffset,
         displayRound,
@@ -2069,19 +2077,12 @@ export class GLUniverseInitiativeOverlay {
       }
 
       normal.push(card);
+      if (card.next) hasNext = true;
       added += 1;
     }
 
     const activeIndex = normal.findIndex(item => item.type === "combatant" && item.active);
     const activeKey = activeIndex >= 0 ? normal[activeIndex].key : null;
-    // "Who is up after this?" is the question the rail is asked most. The answer
-    // is the first card this viewer can see after the active one, so a hidden
-    // creature in between is skipped here exactly as it is skipped on the rail.
-    // The rail starts at the current turn, so when the active creature is the
-    // hidden one, the first card this viewer sees is the one up next.
-    // A defeated row is skipped by the turn order and has no room for the flag.
-    const next = normal.slice(activeIndex + 1).find(item => item.type === "combatant" && item.id !== activeId && !item.defeated);
-    if (next) next.next = true;
     // "Turn 3 / 9", counted over what this viewer can see listed: a creature
     // hidden from them is neither a step nor part of the total, and when it is
     // the one acting there is no position to print.
@@ -2124,7 +2125,7 @@ export class GLUniverseInitiativeOverlay {
     // the edge the rail is really on (cutline.mjs stripBoxes, eyeFrames).
     const frameFor = {
       edge: game.settings.get(MODULE_ID, SETTINGS.edge) === "left" ? "left" : "right",
-      boxes: stripBoxes({ boss: sizedAs, bossTurn, delayed: options.delayed, defeated })
+      boxes: stripBoxes({ boss: sizedAs, bossTurn, delayed: options.delayed, defeated, next: options.next })
     };
 
     return {
@@ -2132,6 +2133,7 @@ export class GLUniverseInitiativeOverlay {
       id: combatant.id,
       key: options.key ?? `combatant:${combatant.id}`,
       active: options.active,
+      next: Boolean(options.next),
       delayed: options.delayed,
       roundOffset: Number(options.roundOffset) || 0,
       mystery,
@@ -2234,6 +2236,7 @@ export class GLUniverseInitiativeOverlay {
         : 1;
 
     const down = kind === "down";
+    const initiative = formatInitiative(card.initiative);
     const chips = card.conditions && getConditionBadgesEnabled() ? card.conditions : null;
     const folded = chips ? Math.max(0, chips.length - CONDITION_CHIP_MAX) : 0;
 
@@ -2242,7 +2245,7 @@ export class GLUniverseInitiativeOverlay {
     // state is said once by its tag, coloured into the edge, and drawn on the
     // strip by the WebGL effect (or, with no WebGL, by the plain field).
     return `
-      <article class="${classes}" data-gluni-key="${escapeAttr(card.key)}" data-combatant-id="${card.id}" data-round-offset="${card.roundOffset}" data-gluni-kind="${kind}" data-gluni-name="${nameFit(card.name)}"${style}>
+      <article class="${classes}" tabindex="0" data-gluni-key="${escapeAttr(card.key)}" data-combatant-id="${card.id}" data-round-offset="${card.roundOffset}" data-gluni-kind="${kind}" data-gluni-name="${nameFit(card.name)}"${style}>
         <div class="gluni-card-surface">
         <div class="gluni-card-slab" aria-hidden="true"></div>
         <div class="gluni-card-strip-bed" aria-hidden="true"></div>
@@ -2264,13 +2267,13 @@ export class GLUniverseInitiativeOverlay {
         <div class="gluni-card-content">
           <div class="gluni-card-medal gluni-card-medal--${medallionKind(card)}">${medallion(medallionKind(card))}</div>
           <div class="gluni-card-body">
-            <h3>${escapeHTML(card.name)}${card.active ? `<span class="gluni-card-name-over" aria-hidden="true">${escapeHTML(card.name)}</span>` : ""}</h3>
+            <h3 title="${escapeAttr(card.name)}">${escapeHTML(card.name)}</h3>
             ${down ? `<span class="gluni-card-mini gluni-card-down">${escapeHTML(localize("GLUNI.Down"))}</span>` : renderCardStat(card)}
             ${down ? "" : renderCardBars(card)}
           </div>
         </div>
-        ${card.active ? `<div class="gluni-card-sheen" aria-hidden="true"></div><div class="gluni-card-flash" aria-hidden="true"></div>` : ""}
-        <span class="gluni-initiative-badge">${formatInitiative(card.initiative)}</span>
+        ${card.active ? `${TURN_ENGRAVING}<div class="gluni-card-sheen" aria-hidden="true"></div><div class="gluni-card-flash" aria-hidden="true"></div>` : ""}
+        <span class="gluni-initiative-badge"><span style="font-size:max(11px, ${Math.min(1, 2.5 / initiative.length)}em)">${escapeHTML(initiative)}</span></span>
         <div class="gluni-card-kicker">
           ${card.active ? `<span class="gluni-active-tag">${localize("GLUNI.Controls.Turn").toUpperCase()}</span>` : ""}
           ${card.next ? `<span class="gluni-next-tag">${localize("GLUNI.TurnMarker.Next").toUpperCase()}</span>` : ""}
@@ -2284,7 +2287,7 @@ export class GLUniverseInitiativeOverlay {
           ${card.delayed ? `<span class="gluni-delayed-tag">${localize("GLUNI.Delayed").toUpperCase()}</span>` : ""}
           ${card.decor?.kicker ?? ""}
         </div>
-        ${card.active ? `<i class="gluni-card-slash" aria-hidden="true"></i><i class="gluni-card-slash gluni-card-slash--b" aria-hidden="true"></i>` : ""}
+        ${card.active ? `<i class="gluni-card-jaw" aria-hidden="true"></i><i class="gluni-card-jaw gluni-card-jaw--lower" aria-hidden="true"></i>` : ""}
         ${game.user.isGM ? this.renderGMVisibilityMarker(card) : ""}
         ${game.user.isGM ? this.renderGMControls(card) : ""}
         </div>
@@ -2321,15 +2324,15 @@ export class GLUniverseInitiativeOverlay {
     return `
       <div class="gluni-turn-controls" aria-label="${escapeAttr(localize("GLUNI.Controls.TurnControls"))}">
         <button type="button" data-action="previousTurn" title="${previous}" aria-label="${previous}">
-          <i class="fa-solid fa-caret-left" aria-hidden="true"></i>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>
           <span>${escapeHTML(localize("GLUNI.Controls.PrevShort")).toUpperCase()}</span>
         </button>
         <button class="gluni-turn-primary" type="button" data-action="nextTurn" title="${next}" aria-label="${next}">
           <span>${escapeHTML(localize("GLUNI.Controls.EndTurnShort")).toUpperCase()}</span>
-          <i class="fa-solid fa-caret-right" aria-hidden="true"></i>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
         </button>
         <button class="gluni-turn-add" type="button" data-action="addAdhoc" title="${add}" aria-label="${add}">
-          <i class="fa-solid fa-plus" aria-hidden="true"></i>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12"/></svg>
         </button>
       </div>
     `;
@@ -2339,7 +2342,7 @@ export class GLUniverseInitiativeOverlay {
     return `
       <button class="gluni-end-turn" type="button" data-action="endTurn" title="${localize("GLUNI.Controls.EndTurn")}" aria-label="${localize("GLUNI.Controls.EndTurn")}">
         <span>${localize("GLUNI.Controls.EndTurnShort").toUpperCase()}</span>
-        <i class="fa-solid fa-caret-right" aria-hidden="true"></i>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
       </button>
     `;
   }
@@ -2919,13 +2922,14 @@ export class GLUniverseInitiativeOverlay {
       fitCloneToBox(clone, box.width, snapshot.scale);
       layer.appendChild(ghost);
       timeline.add(ghost, {
-        x: [0, edgeExitDistance(box, edge)],
+        x: [0, edgeExitDistance(box, edge, snapshot.scale)],
         duration: leaveMs, ease: MAGIC_DEPART_EASE
       }, 0);
       // The card that held the turn takes its chrome back as it goes: the TURN
-      // tag, the top rule, the slashes and the chips retract before it is out.
+      // tag, the top rule, the brackets and the chips retract before it is out.
       if (snapshot.active) {
         for (const spec of MAGIC_ACTIVE_CHROME) {
+          if (spec.print) continue;
           for (const node of clone.querySelectorAll(spec.selector)) {
             timeline.add(node, { [spec.prop]: ["1", "0"], duration: retractMs, ease: CUT_EASE.exit }, 0);
           }
@@ -3059,6 +3063,7 @@ export class GLUniverseInitiativeOverlay {
     const card = event.target.closest("[data-combatant-id]");
     if (!card || !this.root.contains(card)) return;
     if (event.relatedTarget && card.contains(event.relatedTarget)) return;
+    if (event.type.startsWith("focus") ? card.matches(":hover") : card.matches(":focus-within")) return;
     if (!game.user.isGM && card.classList.contains("gluni-card--mystery")) return;
 
     const combatant = this.combat?.combatants?.get(card.dataset.combatantId);
@@ -3682,30 +3687,7 @@ export class GLUniverseInitiativeOverlay {
     if (!data?.combatantId) return;
     if (data.combatId && this.combat?.id !== data.combatId) return;
     this.pendingGuardBreakImpactId = data.combatantId;
-    this.playGuardBreakSound();
     this.renderSoon();
-  }
-
-  // Plays the configured guard-break sting locally. queueGuardBreakImpact runs on
-  // every client (the GM applies it; players receive the broadcast), so each
-  // client plays its own copy — never socket-push the sound or it doubles up.
-  playGuardBreakSound() {
-    let src = "";
-    try { src = game.settings.get(MODULE_ID, SETTINGS.guardBreakSound) || ""; } catch { src = ""; }
-    if (!src) return;
-
-    let volume = 0.8;
-    try {
-      const raw = Number(game.settings.get(MODULE_ID, SETTINGS.guardBreakSoundVolume));
-      if (Number.isFinite(raw)) volume = clamp(raw, 0, 1);
-    } catch { volume = 0.8; }
-    if (volume <= 0) return;
-
-    try {
-      foundry.audio.AudioHelper.play({ src, volume, autoplay: true, loop: false }, false);
-    } catch (err) {
-      console.error(`${MODULE_ID} | failed to play guard break sound`, err);
-    }
   }
 
   playPendingGuardBreakImpact() {
@@ -3736,11 +3718,6 @@ export class GLUniverseInitiativeOverlay {
   showBreakSplash(name) {
     if (!this.enabled || !name) return;
 
-    const breakText = localize("GLUNI.GuardBreak").toUpperCase();
-    const letterSpans = Array.from(breakText).map(letter =>
-      letter === " " ? `<span class="d"> </span>` : `<span class="d">${escapeHTML(letter)}</span>`
-    ).join("");
-
     const splash = document.createElement("div");
     splash.className = "gluni-break-splash gluni-break-splash--cinematic";
     splash.innerHTML = `
@@ -3753,7 +3730,11 @@ export class GLUniverseInitiativeOverlay {
           <span class="tick" aria-hidden="true"></span>
           <span>${localize("GLUNI.Splash.Break").toUpperCase()}</span>
         </div>
-        <div class="gluni-break-splash-text">${letterSpans}</div>
+        <div class="gluni-break-splash-text" aria-hidden="true">
+          <svg class="d" viewBox="0 0 40 40" width="36" height="36" fill="currentColor">
+            <path d="M19 1 1 19l14 14 4-8-8-7 7-1 5-12zm4 34 4-10-6-5 9-11 9 10-20 20Z"/>
+          </svg>
+        </div>
         <div class="gluni-break-splash-name"><span>${escapeHTML(name)}</span></div>
       </div>
     `;
@@ -4716,9 +4697,10 @@ export class GLUniverseInitiativeOverlay {
 // The motion scale, in stylesheet milliseconds (styles/gl-tokens.css --gl-d-*).
 // A canvas cannot read a custom property and neither can a timeline, so the
 // scale is mirrored here; motionDuration() applies the motion tier.
-const BEAT = Object.freeze({ flash: 70, tap: 120, quick: 180, brisk: 260, swift: 340, move: 420 });
+const BEAT = Object.freeze({ flash: 70, tap: 120, quick: 180, print: 6 * 1000 / 30, brisk: 260, swift: 340, move: 420 });
 // The four curves the move speaks (--gl-ease, --gl-snap, --gl-exit, --gl-ease-sharp).
 const CUT_EASE = Object.freeze({
+  linear: "linear",
   ease: cubicBezier(0.16, 1, 0.3, 1),
   snap: cubicBezier(0.2, 1.35, 0.22, 1),
   exit: cubicBezier(0.55, 0, 0.84, 0),
@@ -4736,7 +4718,7 @@ const MAGIC_EASE = cubicBezier(0.45, 0, 0.12, 1);
  * The turn change, as a cue list: stylesheet ms from the moment the turn is
  * pressed. Every duration is a row of BEAT.
  *
- *   0    the old card's TURN tag, top rule, slashes and chips retract (tap)
+ *   0    the old card's TURN tag, top rule, brackets and chips retract (tap)
  *   0    the old card leaves through the screen edge at its active size (quick)
  *   0    paper flash on the card taking the turn, 0.8 to 0 (brisk); under it
  *        paper floods the slab from the cut (quick) and its type turns to ink
@@ -4744,14 +4726,15 @@ const MAGIC_EASE = cubicBezier(0.45, 0, 0.12, 1);
  *        and strip, as real lengths and font sizes (swift, sharp)
  *   70   every other row travels to its slot, 14 ms a slot (swift, sharp)
  *   150  the eye crop opens, on its own variables (move)
- *   330  the paper top rule draws (quick); the old card re-enters at its new
+ *   330  the six-frame print starts, the rule draws, the old card re-enters its new
  *        slot from the edge (move)
  *   380  the TURN tag wipes in along the cut, with the move's one overshoot
- *   430, 500  the two slashes; 500 the condition chips drop
+ *   430, 500  edge registers lock in, 500 the condition chips drop
+ *   530  the natural colours return on the same eyes
  */
 const TURN_BEATS = Object.freeze({
   flash: 0, grow: 70, slots: 70, slotStep: 14, crop: 150,
-  rule: 330, rejoin: 330, tag: 50, slashA: 100, slashB: 170, chips: 170,
+  rule: 330, rejoin: 330, tag: 50, upperJaw: 100, lowerJaw: 170, chips: 170,
   arrive: 120, reflow: 180
 });
 // Longest a non-turn-change render waits for a live move before it re-plans it
@@ -4838,20 +4821,20 @@ function placeScaledGhost(ghost, rect, scale = 1) {
   }
 }
 
-function edgeExitDistance(rect, fallback = "right") {
+function edgeExitDistance(rect, fallback = "right", scale = 1) {
   const width = window.innerWidth || document.documentElement.clientWidth || 0;
   return nearestEdge(rect, fallback) === "left"
-    ? -(rect.right + NUMERAL_REACH + EDGE_CLEARANCE)
-    : (width - rect.left + NUMERAL_REACH + EDGE_CLEARANCE);
+    ? -(rect.right + NUMERAL_REACH * scale + EDGE_CLEARANCE)
+    : (width - rect.left + NUMERAL_REACH * scale + EDGE_CLEARANCE);
 }
-// The widest numeral overhang (the active card's), in CSS px.
-const NUMERAL_REACH = 48;
+// The deepest score bed, plus its flag overhang, in layout px.
+const NUMERAL_REACH = 48 + 7;
 
 // Layout px (for --gluni-flip-x) that park a card just past the nearer edge.
 function edgeEntryOffset(item) {
   const rect = item.getBoundingClientRect();
   const k = item.offsetWidth && rect.width ? rect.width / item.offsetWidth : 1;
-  return edgeExitDistance(rect) / k;
+  return edgeExitDistance(rect, "right", k) / k;
 }
 
 // Type that changes size between the resting and active card. Tweened as a
@@ -4867,10 +4850,14 @@ const MAGIC_FONT_PARTS = [
 // custom property is the node's own (the sheet reads it with a resting
 // fallback), so tweening it restyles one element.
 const MAGIC_ACTIVE_CHROME = [
+  // One clock turns the two discs, releases the shutters and sweeps the seam.
+  { selector: ".gluni-turn-art", prop: "--gluni-strike", beat: "rule", length: "swift", ease: "linear", print: true },
+  // As the eye crop lands, print the existing pixels, never a second image.
+  { selector: ".gluni-card-portrait-wrap:has(img)", prop: "--gluni-develop", beat: "rule", length: "print", ease: "linear", print: true },
   { selector: ".gluni-card-sheen", prop: "--gluni-draw", beat: "rule", length: "quick", ease: "ease" },
   { selector: ".gluni-active-tag", prop: "--gluni-draw", beat: "tag", length: "quick", ease: "ease", slide: true },
-  { selector: ".gluni-card-slash:not(.gluni-card-slash--b)", prop: "--gluni-draw", beat: "slashA", length: "quick", ease: "ease" },
-  { selector: ".gluni-card-slash--b", prop: "--gluni-draw", beat: "slashB", length: "quick", ease: "ease" }
+  { selector: ".gluni-card-jaw:not(.gluni-card-jaw--lower)", prop: "--gluni-draw", beat: "upperJaw", length: "quick", ease: "ease" },
+  { selector: ".gluni-card-jaw--lower", prop: "--gluni-draw", beat: "lowerJaw", length: "quick", ease: "ease" }
 ];
 // How far the TURN tag slides along the cut as it wipes in (px).
 const TAG_SLIDE = 14;
@@ -4890,12 +4877,12 @@ const PORTRAIT_NODE = ".gluni-card-portrait";
 const PORTRAIT_UNITS = ["%", "%", "", "%", "%", "%", "%", ""];
 
 // The lengths inside a slab that differ between card states: the numeral's
-// overhang, the pad before the medallion, the medallion, the eye strip, the
+// overhang, the pad before the name, the medallion, the eye strip, the
 // body's top pad, the bar and the tone edge. The sheet states each as a plain
 // px value per state (styles/initiative.css), and the move tweens them inline
 // on the card, so the medallion and the strip grow as lengths rather than
 // snapping when the frame does.
-const GEOMETRY_VARS = ["--gluni-numx", "--gluni-pad", "--gluni-med", "--gluni-strip", "--gluni-bpt", "--gluni-barh", "--gluni-edge"];
+const GEOMETRY_VARS = ["--gluni-numx", "--gluni-pad", "--gluni-med", "--gluni-strip", "--gluni-bpt", "--gluni-barh", "--gluni-edge", "--gluni-foot"];
 
 function readCssNumber(style, name) {
   const value = parseFloat(style.getPropertyValue(name));
@@ -5210,6 +5197,7 @@ function tweenMagicMove(timeline, plan, timing) {
   }
   // The landing, beat by beat. The tag's slide is the move's only overshoot.
   for (const { node, spec } of plan.chrome) {
+    if (spec.print && ms(1) < 1) continue; // Reduced motion holds the natural colour.
     const at = chrome + (spec.beat === "rule" ? 0 : ms(TURN_BEATS[spec.beat]));
     tween(node, { [spec.prop]: ["0", "1"] }, at, ms(BEAT[spec.length]), CUT_EASE[spec.ease]);
     if (spec.slide) tween(node, { "--gluni-slide": [`${-TAG_SLIDE}px`, "0px"] }, at, ms(BEAT.brisk), CUT_EASE.snap);
@@ -5580,7 +5568,7 @@ const PORTRAIT_MODES = ["normal", "expanded"];
  */
 const PORTRAIT_BOX = Object.freeze({
   normal: Object.freeze({ w: CARD_BOX.normal.strip + STRIP_BLEED, h: CARD_BOX.normal.h }),
-  expanded: Object.freeze({ w: CARD_BOX.active.strip + STRIP_BLEED, h: CARD_BOX.active.h })
+  expanded: Object.freeze({ w: CARD_BOX.active.strip + STRIP_BLEED, h: portraitHeight(CARD_BOX.active) })
 });
 
 /** Where the eyes belong in that box: the eye frames' own line (cutline.mjs). */
@@ -5694,7 +5682,7 @@ function renderPortraitPreviewCard(mode, portrait, actorName) {
 
   return `
     <div class="gluni-portrait-dialog gluni-portrait-preview-host">
-      <article class="${previewClasses}" data-frame-preview="${mode}">
+      <article class="${previewClasses}" data-gluni-kind="${mode === "expanded" ? "active" : "normal"}" data-frame-preview="${mode}">
         <div class="gluni-card-surface">
         <div class="gluni-card-slab" aria-hidden="true"></div>
         <div class="gluni-card-strip-bed" aria-hidden="true"></div>
@@ -5705,7 +5693,7 @@ function renderPortraitPreviewCard(mode, portrait, actorName) {
         <div class="gluni-card-accent" aria-hidden="true"></div>
         <div class="gluni-card-content">
           <div class="gluni-card-medal gluni-card-medal--friendly">${medallion("friendly")}</div>
-          <div class="gluni-card-body"><h3>${escapeHTML(actorName)}${mode === "expanded" ? `<span class="gluni-card-name-over" aria-hidden="true">${escapeHTML(actorName)}</span>` : ""}</h3></div>
+          <div class="gluni-card-body"><h3>${escapeHTML(actorName)}</h3></div>
         </div>
         ${mode === "expanded" ? `<div class="gluni-card-sheen" aria-hidden="true"></div>` : ""}
         <span class="gluni-initiative-badge">18</span>
@@ -5979,7 +5967,7 @@ function getPortraitFrame(actor, portrait = actor?.img, frameFor = {}) {
       // Restated in the hand-set card's form (contain, translate), so the turn
       // change tweens one kind of frame into the same kind.
       const box = frameFor.boxes?.[mode] ?? (mode === "expanded" ? CARD_BOX.active : CARD_BOX.normal);
-      const wrap = { w: box.strip + STRIP_BLEED, h: box.h };
+      const wrap = { w: box.strip + STRIP_BLEED, h: portraitHeight(box) };
       const img = entry?.w > 0 && entry?.h > 0 ? { w: entry.w, h: entry.h } : null;
       if (!img) {
         frame[mode] = { ...auto[mode] };
@@ -6589,43 +6577,66 @@ class CardFXManager {
  *
  * @returns {{layer: HTMLElement, cards: Array<{combatantId: string, owner: string|null, ghost: HTMLElement, card: HTMLElement}>, width: number, scale: number}|null}
  */
-export function presentCards(combatId, ids = []) {
+export function presentCards(combatId, ids = [], { ranked = false } = {}) {
   const rail = overlay;
   const combat = rail?.getCombatById?.(combatId);
   if (!rail || !combat) return null;
   const settings = rail.getRenderSettings();
-  const width = rail.root?.querySelector(".gluni-rail .gluni-card:not(.gluni-card--active)")?.offsetWidth || CARD_BOX.normal.w;
   // The size the rail draws its cards at, so the hand-off lands on it: the
   // shell's own scale (the initiative's interface scale times the fit) when a
   // rail is on screen, else the interface scale alone. Read off the rail, not
   // <html>, which carries only the global scale and not this feature's own.
   const shell = rail.root?.querySelector(".gluni-shell");
   const scale = shell?.offsetWidth ? drawnScale(shell) : railUiScale(rail.root);
-  const layer = document.createElement("div");
-  layer.className = `gluni-initiative gluni-initiative--${settings.edge} gluni-card-ghost-layer gluni-card-ghost-layer--present`;
-  layer.setAttribute("aria-hidden", "true");
-  layer.inert = true;
-  const cards = [];
+  if (ranked && combat.started) {
+    // Reinforcements join an existing turn. Walk the same visible cycle
+    // as the live rail, preserving hidden, delayed and wrapped turns.
+    const { normal, delayed } = rail.buildViewModel(combat, { ...settings, showAll: true });
+    const wanted = new Set(ids);
+    const rows = [...normal, ...delayed].filter(row => wanted.has(row.id));
+    return presentModels(rail, rows, { edge: settings.edge, skin: currentSkin(), scale });
+  }
+  const models = [];
   for (const id of ids) {
     const combatant = combat.combatants.get(id);
     if (!combatant) continue;
     const model = rail.buildCombatantCard(combatant, {
-      key: `present:${id}`, active: false, delayed: false, roundOffset: 0, displayRound: Number(combat.round) || 1
+      key: `present:${id}`, active: ranked && !models.length, next: ranked && models.length === 1,
+      delayed: false, roundOffset: 0, displayRound: Number(combat.round) || 1
     });
-    if (!model) continue;
+    if (model) models.push({ ...model, owner: turnMarker(combatant)?.owner ?? null });
+  }
+  return presentModels(rail, models, { edge: settings.edge, skin: currentSkin(), scale, ranked });
+}
+
+/** Lay out only the cards already visible on this client. The preview uses
+ * the same call with fixture models and no Foundry combat document. */
+export function presentModels(rail, models, { edge = "right", skin = DEFAULT_SKIN, scale = 1, ranked = false } = {}) {
+  const layer = document.createElement("div");
+  layer.className = `gluni-initiative gluni-initiative--${edge} gluni-card-ghost-layer gluni-card-ghost-layer--present`;
+  layer.setAttribute("aria-hidden", "true");
+  layer.dataset.glSkin = skin;
+  layer.inert = true;
+  const cards = [];
+  let width = CARD_BOX.normal.w;
+  for (const row of models) {
+    const model = ranked ? { ...row, active: !cards.length, next: cards.length === 1 } : row;
+    const boxes = stripBoxes({ ...model, boss: model.boss ?? (model.decor?.size === "boss" ? {} : null) });
+    const box = model.active ? boxes.expanded : boxes.normal;
+    width = Math.max(width, box.w);
     const ghost = document.createElement("div");
     ghost.className = "gluni-card-ghost gluni-card-ghost--present";
-    ghost.style.width = `${width}px`;
+    ghost.style.width = `${box.w}px`;
     ghost.innerHTML = rail.renderCombatantCard(model);
     const card = ghost.querySelector(".gluni-card");
     if (!card) continue;
     card.querySelectorAll("canvas").forEach(node => node.remove());
     layer.appendChild(ghost);
     // A boss's extra turn names the turn it echoes, so the sort can fly it out of the boss.
-    cards.push({ combatantId: id, owner: turnMarker(combatant)?.owner ?? null, ghost, card });
+    cards.push({ combatantId: model.id, owner: model.owner ?? model.bossTurn?.owner ?? null, ghost, card });
   }
-  mountOnBody(layer);
-  return { layer, cards, width, scale };
+  document.body.appendChild(layer);
+  return { layer, cards, width, scale, edge };
 }
 
 /** The combat-intro feature's API, reached through the suite (never imported). */

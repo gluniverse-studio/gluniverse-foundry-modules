@@ -9,15 +9,11 @@ export const FLAG = "ci.state";
 export const SETTINGS = Object.freeze({
   /** Client: never compile the WebGL beats (CSS carries the whole sequence). */
   cssOnly: "ci.cssOnly",
-  /** World: master volume for the cue set (0..1). */
+  /** Legacy world value, hidden. */
   volume: "ci.volume",
 });
 
-/**
- * World: one file-picker setting per cue (`ci.sound.<cue>`). Blank plays the
- * skin's own file. One key each rather than an Object setting, because an
- * Object setting with no menu in front of it is reachable only from the console.
- */
+/** Historical setting keys only. */
 export const SOUND_PREFIX = "ci.sound.";
 
 /**
@@ -58,7 +54,7 @@ export const BOSS_TIERS = Object.freeze(["greater", "supreme"]);
  */
 export const QUICK_STATS = Object.freeze(["perception", "stealth", "deception", "diplomacy", "performance", "athletics", "survival"]);
 
-/** Sound cues, one file per skin each. Missing keys are a designed no-op. */
+/** Retired settings, retained in saved worlds. */
 export const CUES = Object.freeze(["introHit", "rosterTick", "titleSlam", "throw", "dieLand", "seal", "sortTick", "dockIn"]);
 
 /** Intro header copy per skin. Keys resolve under GLCI.intro.<skin>.* (dynamic family). */

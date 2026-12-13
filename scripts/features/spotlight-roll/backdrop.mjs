@@ -17,26 +17,18 @@
  * the CSS backdrop, which carries every beat on its own.
  */
 import { PRECISION } from "../../core/glsl.mjs";
-import { FX_GLSL_NOISE, FX_GLSL_BREAK_FIELD } from "../../core/fx-glsl.mjs";
 
 export const MAX_DICE = 6;
 
 /** Every uniform the director writes. A fragment may ignore any of them. */
 export const UNIFORMS = Object.freeze([
-  "uRes", "uDpr", "uTime", "uT", "uArrive", "uRate", "uDie", "uDieR", "uAccent", "uDegColor",
-  "uDegree", "uNatural", "uThrowT", "uLandT", "uNatT", "uDcT", "uTallyT", "uTallyN", "uDegT", "uOutT",
-  "uSeed", "uCrit", "uFortT", "uDiceA", "uDiceB", "uDiceN", "uShed",
+  "uRes", "uArrive", "uAccent", "uDegColor", "uLandT", "uDegT", "uOutT", "uShed",
 ]);
 
 export const PRELUDE = `${PRECISION}
-uniform vec2 uRes; uniform float uDpr; uniform float uTime; uniform float uT; uniform float uArrive; uniform float uRate;
-uniform vec2 uDie; uniform float uDieR; uniform vec3 uAccent; uniform vec3 uDegColor;
-uniform float uDegree; uniform float uNatural; uniform float uCrit;
-uniform float uThrowT; uniform float uLandT; uniform float uNatT; uniform float uDcT; uniform float uTallyT; uniform float uTallyN;
-uniform float uDegT; uniform float uOutT; uniform float uFortT; uniform float uSeed;
-uniform vec4 uDiceA[${MAX_DICE}]; uniform vec4 uDiceB[${MAX_DICE}]; uniform float uDiceN; uniform float uShed;
-${FX_GLSL_NOISE}
-${FX_GLSL_BREAK_FIELD}
+uniform vec2 uRes;
+uniform vec3 uAccent; uniform vec3 uDegColor;
+uniform float uArrive; uniform float uLandT; uniform float uDegT; uniform float uOutT; uniform float uShed;
 `;
 
 const VERT = `attribute vec2 aPos; void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }`;

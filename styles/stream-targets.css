@@ -92,3 +92,16 @@
 .gluniverse-stream-director .gluniverse-stream-targets-section label.gluniverse-stream-color input[type="color"]:focus-visible {
   clip-path: none;
 }
+.gluniverse-stream-targets-colors .gluniverse-stream-color svg {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  padding: 2px;
+  background: var(--gltg-ink-0);
+  border: 1px solid var(--gltg-dim);
+  border-radius: 50%;
+  fill: none;
+  stroke: var(--gltg-text);
+  stroke-width: 2;
+  stroke-linecap: round;
+}

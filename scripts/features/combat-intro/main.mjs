@@ -25,12 +25,12 @@ import { Surfaces } from "../../core/gl-surfaces.mjs";
 import { Budget } from "../../core/budget.mjs";
 import { Suite } from "../../core/registry.mjs";
 import { createTimeline, animate, stagger, eases, createTimer } from "../../core/motion.mjs";
-import { motionScale } from "../../core/theme.mjs";
+import { motionScale, onThemeChange } from "../../core/theme.mjs";
 import { FLAGS as INIT_FLAGS, VISIBILITY } from "../initiative/constants.mjs";
 import { getDisposition } from "../initiative/util.mjs";
 import { isExtraTurn } from "../pf2e-variant-rules/boss/initiative.mjs";
 import { bossBadge } from "../pf2e-variant-rules/boss/profile.mjs";
-import { frameImages } from "../../core/face-frame.mjs";
+import { faceLocator, frameImages } from "../../core/face-frame.mjs";
 import { armOneShot } from "../../core/pf2e-osok.mjs";
 import {
   FEATURE_ID, FLAG, SETTINGS, SOUND_PREFIX, SKIN_SETTING, SKINS, DEFAULT_SKIN, DSN_ID, DSN_MIN_MAJOR,
@@ -101,17 +101,17 @@ const localAt = (serverAt) => performance.now() + (serverAt - game.time.serverTi
 const stage = {
   root: null, layers: null, mods: null, director: null,
   backdrop: null, backdropSkin: null, surface: null, ladders: new Map(),
-  dice: null, sound: null, soundSkin: null,
+  dice: null,
   raf: 0, paused: false, seqId: null, combatId: null, phase: null,
   seqs: new Map(), handedOff: false, mounting: null,
 };
 
 async function loadModules() {
   if (stage.mods) return stage.mods;
-  const [director, backdrop, skins, sound] = await Promise.all([
-    import("./director.mjs"), import("./backdrop.mjs"), import("./skins/index.mjs"), import("./sound.mjs"),
+  const [director, backdrop, skins] = await Promise.all([
+    import("./director.mjs"), import("./backdrop.mjs"), import("./skins/index.mjs"),
   ]);
-  stage.mods = { director, overlay, backdrop, skins, sound };
+  stage.mods = { director, overlay, backdrop, skins };
   return stage.mods;
 }
 
@@ -233,24 +233,6 @@ function palette() {
   };
 }
 
-function soundFor(skin) {
-  if (stage.sound && stage.soundSkin === skin.id) return stage.sound;
-  stage.sound?.dispose?.();
-  const paths = {};
-  for (const cue of CUES) {
-    let override = "";
-    try { override = String(game.settings.get(SUITE_ID, `${SOUND_PREFIX}${cue}`) ?? "").trim(); } catch { /* unregistered */ }
-    const own = skin.sounds?.[cue];
-    paths[cue] = override || (own ? `modules/${SUITE_ID}/${own}` : "");
-  }
-  let volume = 0.8;
-  try { volume = Number(game.settings.get(SUITE_ID, SETTINGS.volume)) * (Number(game.settings.get("core", "globalInterfaceVolume")) || 1); } catch { /* defaults */ }
-  stage.sound = stage.mods.sound.createSoundPlayer({ paths, volume, enabled: volume > 0 });
-  stage.soundSkin = skin.id;
-  stage.sound.preload?.();
-  return stage.sound;
-}
-
 function ladderFor(skin) {
   const order = stage.mods.director.shedOrderFor(skin);
   const key = `${skin.id}:${order.join(",")}`;
@@ -309,11 +291,12 @@ async function show(combat, state) {
     stage.root.hidden = false;
     const director = new mods.director.Director({
       root: stage.root, layers: stage.layers, overlay: mods.overlay, dice, backdrop, skin, ladder,
-      i18n: I18N, palette, motion: motionScale(stage.root) || 1, cssOnly: !backdrop, sound: soundFor(skin),
+      i18n: I18N, palette, motion: motionScale(stage.root), cssOnly: !backdrop,
       anime: { createTimeline, animate, stagger, eases, createTimer },
       now: () => performance.now(), serverNow: () => game.time.serverTime,
       viewer: viewer(), mayAct: (slot) => mayAct(game.user, slot, { owns }),
       onIntent: (intent) => sendIntent(intent), onGm: (action, payload) => gmAction(action, payload),
+      focus: (src) => ({ entry: faceLocator.peek(src) }),
       railRect, frameArt, present: (ids) => presentRailCards(combat.id, ids),
     });
     stage.director = director;
@@ -367,7 +350,7 @@ function frameArt(layers) {
  */
 function presentRailCards(combatId, ids) {
   try {
-    const p = game.modules.get(SUITE_ID)?.api?.features?.initiative?.presentCards?.(combatId, ids) ?? null;
+    const p = game.modules.get(SUITE_ID)?.api?.features?.initiative?.presentCards?.(combatId, ids, { ranked: true }) ?? null;
     if (p) stage.presentation = p;
     return p;
   } catch (e) { warn("combat-intro: rail cards unavailable", e); return null; }
@@ -509,7 +492,9 @@ const conductor = {
       const state = readState(combat);
       if (!state) return;
       const next = await fn(structuredClone(state));
-      if (next) await combat.update({ [`flags.${SUITE_ID}.${FLAG}`]: next });
+      // A probe can outlive cancellation or a replacement encounter.
+      if (!next || readState(combat)?.id !== state.id || this.private?.seqId !== state.id) return;
+      await combat.update({ [`flags.${SUITE_ID}.${FLAG}`]: next });
     }).catch((e) => err("combat-intro: state write failed", e));
     return this.queue;
   },
@@ -623,26 +608,33 @@ const conductor = {
       return this.resolve(combat, slot.id);
     }
     if (!["intro", "rolling"].includes(state.phase)) return;
-    if (msg.op === "stat") {
-      if (slot.locked && !user.isGM) return;
-      const allowed = slot.kind === "pc" ? slot.stats.some((s) => s.slug === msg.statistic) : NPC_STATS.includes(msg.statistic);
-      if (!allowed) return;
-      this.private.toggles[slot.id] = {};
+    if (this.inFlight.has(slot.id)) return;
+    // Put the probe itself in the ordered flag queue. An immediate Roll
+    // must use the last accepted skill even if the PF2e probe is slow.
+    return this.mutate(combat, async current => {
+      if (current.id !== msg.seqId || !["intro","rolling"].includes(current.phase)) return null;
+      const live = current.slots.find(s => s.id === msg.slotId);
+      if (!live || live.throw || !mayAct(user, live, { owns })) return null;
+      const pc = live.kind === "pc";
+      if (msg.op === "stat") {
+        if (live.locked && !user.isGM) return null;
+        const allowed = pc ? live.stats.some(s => s.slug === msg.statistic) : NPC_STATS.includes(msg.statistic);
+        if (!allowed || live.statistic === msg.statistic) return null;
+        live.statistic = msg.statistic;
+        this.private.toggles[live.id] = {};
+      } else if (msg.op === "toggle" && pc && live.mods.some(m => m.slug === msg.slug)) {
+        this.private.toggles[live.id] = { ...this.private.toggles[live.id], [msg.slug]: msg.on };
+      } else return null;
       this.save();
-      const mods = slot.kind === "pc" ? await this.probe(slot, msg.statistic) : [];
-      return this.mutate(combat, (s) => patchSlot(s, slot.id, (x) => (x.throw ? null : { ...x, statistic: msg.statistic, mods })));
-    }
-    if (msg.op === "toggle" && slot.kind === "pc") {
-      this.private.toggles[slot.id] = { ...(this.private.toggles[slot.id] ?? {}), [msg.slug]: msg.on };
-      this.save();
-      const mods = await this.probe(slot, slot.statistic);
-      return this.mutate(combat, (s) => patchSlot(s, slot.id, (x) => (x.throw ? null : { ...x, mods })));
-    }
+      live.mods = pc ? await this.probe(live, live.statistic) : [];
+      return current;
+    });
   },
 
   async probe(slot, statistic) {
+    const toggles = this.private.toggles[slot.id] ?? {};
     const actor = await fromUuid(slot.actorUuid);
-    const out = actor ? await probeInitiative(actor, statistic, this.private.toggles[slot.id] ?? {}) : null;
+    const out = actor ? await probeInitiative(actor, statistic, toggles) : null;
     return out?.mods ?? [];
   },
 
@@ -678,11 +670,14 @@ const conductor = {
   inFlight: new Set(),
 
   async resolve(combat, slotId) {
-    const state = readState(combat);
-    const slot = state?.slots.find((s) => s.id === slotId);
-    if (!slot || slot.throw || this.inFlight.has(slotId)) return;
+    if (this.inFlight.has(slotId)) return;
+    const seqId = readState(combat)?.id;
     this.inFlight.add(slotId);
     try {
+      await this.queue;
+      const state = readState(combat);
+      const slot = state?.slots.find((s) => s.id === slotId);
+      if (!slot || slot.throw || state.id !== seqId || state.phase !== "rolling") return;
       this.ensurePrivate(state, combat);
       const kept = this.private.results[slotId];
       if (kept) {
@@ -1016,13 +1011,10 @@ function onCombatantCreated(combatant) {
 export function registerSettings() {
   const s = (key, data) => game.settings.register(SUITE_ID, key, data);
   s(SETTINGS.cssOnly, { name: "GLCI.settings.cssOnly.name", hint: "GLCI.settings.cssOnly.hint", scope: "client", config: true, type: Boolean, default: false, requiresReload: true });
-  s(SETTINGS.volume, { name: "GLCI.settings.volume.name", hint: "GLCI.settings.volume.hint", scope: "world", config: true, type: Number, range: { min: 0, max: 1, step: 0.05 }, default: 0.8, onChange: () => { stage.soundSkin = null; } });
+  // Retain legacy world values without offering inert controls.
+  s(SETTINGS.volume, { name: "GLCI.settings.volume.name", scope: "world", config: false, type: Number, default: 0 });
   for (const cue of CUES) {
-    s(`${SOUND_PREFIX}${cue}`, {
-      name: `GLCI.settings.sound.${cue}.name`, hint: `GLCI.settings.sound.${cue}.hint`,
-      scope: "world", config: true, type: String, default: "", filePicker: "audio",
-      onChange: () => { stage.soundSkin = null; },
-    });
+    s(`${SOUND_PREFIX}${cue}`, { name: `GLCI.settings.sound.${cue}.name`, scope: "world", config: false, type: String, default: "" });
   }
 }
 
@@ -1061,6 +1053,7 @@ export async function onReady() {
     return;
   }
   dsnOk = true;
+  onThemeChange(() => stage.director?.refreshPalette());
   onSocket(FEATURE_ID, (payload, _claimed, meta) => {
     // Results come from the GM's client only; a forged one with a high seq would lock the real one out.
     if (payload?.type === MSG.throw) return game.users.get(meta?.attested)?.isGM ? applyResult(payload.result) : undefined;

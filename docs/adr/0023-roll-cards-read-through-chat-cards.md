@@ -2,6 +2,10 @@
 
 Status: accepted (2026-12-01). Amends 0007.
 
+The audio decision below was superseded by the silent release. Cards no longer
+ship sound files or a player. The hidden volume key remains for compatibility.
+See [Stream](../STREAM.md#roll-cards) for the current layout and behaviour.
+
 ## Context
 
 The stream's Roll Cards had a PF2e reader of their own (`stream-cards/pf2e/read-message.js`), written

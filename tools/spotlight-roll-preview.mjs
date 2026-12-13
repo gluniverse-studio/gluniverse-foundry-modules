@@ -17,6 +17,7 @@
  *   &seek=<ms> &stagger=<ms> &arrive=<ms> &dock=0 &reroll=1
  * or window.__spotSeek(ms) / __spotArrive(ms) / __spotPlay().
  */
+import { existsSync } from "node:fs";
 import { writeFile, mkdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,7 +43,7 @@ const html = `<!doctype html>
   /* Harness chrome only — none of this ships. */
   html, body { margin: 0; height: 100%; overflow: hidden; background: #05070a; color: var(--gl-text); font-family: var(--gl-display); }
   /* Stand-in for the Foundry board the overlay sits on. */
-  #board { position: fixed; inset: 0; background: url(/.preview/theatre/setup.webp) center / cover, #10141b; filter: saturate(0.9); }
+  #board { position: fixed; inset: 0; background: ${existsSync(resolve(ROOT, ".preview/theatre/setup.webp")) ? "url(/.preview/theatre/setup.webp) center / cover, " : ""}#10141b; filter: saturate(0.9); }
   #board::after { content: ""; position: absolute; inset: 0; background:
     linear-gradient(90deg, rgb(var(--gl-tint-light) / 0.04) 1px, transparent 1px) 0 0 / 64px 64px,
     linear-gradient(rgb(var(--gl-tint-light) / 0.04) 1px, transparent 1px) 0 0 / 64px 64px; }

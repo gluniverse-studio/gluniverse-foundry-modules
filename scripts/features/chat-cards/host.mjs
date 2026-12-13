@@ -131,11 +131,13 @@ function envFor(message, sums) {
   // a PF2e Toolbelt merge stores no type: it is a damage roll all the same
   const type = message.flags?.pf2e?.context?.type ?? (sourcesOf(message) ? "damage-roll" : null);
   if (targetRowsOn() && (type === "spell-cast" || type === "damage-roll" || type === "attack-roll" || type === "spell-attack-roll")) {
+    // An already visible cast or damage card can be redrawn by a different
+    // save while this one is still rolling. Its row must wait as well.
     const links = areaLinks(sums);
     const castId = type === "spell-cast" ? message.id : links.of[message.id];
     const linked = castId ? links.casts[castId] : null;
     const toolbelt = type === "damage-roll" ? toolbeltFor(message) : null;
-    env.targets = targetsFor(message, viewer, { linked, applied: type === "damage-roll" ? appliedFor(message.id) : {}, toolbelt });
+    env.targets = targetsFor(message, viewer, { linked, isPending: id => fresh.has(id) && !landed.has(id), applied: type === "damage-roll" ? appliedFor(message.id) : {}, toolbelt });
     // a spell says basic on itself; a creature's action says it on its save link, Toolbelt in its flag
     const anchor = linked?.kind === "action" ? game.messages?.get(castId) : null;
     env.basic = !!item?.basic || !!toolbelt?.basic || (anchor ? basicLinkIn(anchor, linked.save?.statistic) : false);
@@ -177,8 +179,9 @@ export function onRender(message, html) {
     const card = readCard(data, env);
     const pending = fresh.has(message.id) && !landed.has(message.id) && hasDice(message);
     const compact = density() === "compact";
-    const markup = renderCard(card, { t, colors: COLORS, state: { pending }, tally: !!env.tally, said: saidAbove(message.id, sums), compact });
-    const root = mountCard(html, markup, card, { pending, spent: primarySpent(message, sums), truth: !!env.viewer?.truth, owner: ownerOf(message), msgClass: CSS.msg, t });
+    const spent = primarySpent(message, sums);
+    const markup = renderCard(card, { t, spent, colors: COLORS, state: { pending }, tally: !!env.tally, said: saidAbove(message.id, sums), compact });
+    const root = mountCard(html, markup, card, { pending, spent, truth: !!env.viewer?.truth, owner: ownerOf(message), msgClass: CSS.msg, t });
     if (!root) return;
     bindActions(root, message, card);
     if (compact) whenPlaced(html, () => fitTraits(root));
@@ -315,6 +318,10 @@ function bindActions(root, message, card) {
     const key = el.dataset.glccKey ?? null;
     const row = key ? card.targets.find((r) => r.key === key) : null;
     switch (action) {
+      case "targets": {
+        el.setAttribute("aria-expanded", String(el.getAttribute("aria-expanded") !== "true"));
+        return;
+      }
       case "fold": {
         const open = root.classList.toggle("glcc-open");
         for (const b of root.querySelectorAll('[data-glcc-action="fold"]')) b.setAttribute("aria-expanded", String(open));
@@ -326,14 +333,17 @@ function bindActions(root, message, card) {
         return;
       }
       case "dismiss-error": el.closest('[data-glcc-slot="error"]')?.setAttribute("hidden", ""); return;
-      case "roll-save": {
-        const tok = tokenFrom(key);
-        if (!tok || !(rollSaves(castLi(message), [tok]) || rollThroughToolbelt(message, [tok]) || rollFromItem(message, [tok]))) setError(root, loc("GLCC.error.noSave"));
-        return;
-      }
+      case "roll-save":
       case "roll-all-saves": {
-        const toks = card.targets.filter((r) => r.canRoll).map((r) => tokenFrom(r.key)).filter(Boolean);
-        if (!(rollSaves(castLi(message), toks) || rollThroughToolbelt(message, toks, { all: true }) || rollFromItem(message, toks))) setError(root, loc("GLCC.error.noSave"));
+        // A queued chat redraw can leave stale buttons on screen for
+        // a tick. Recheck this cast before dispatching even a single save.
+        const targets = envFor(message, visibleSummaries()).targets ?? [];
+        const eligible = new Set(targets.filter(t => !t.pendingSave && !t.save).map(t => t.key));
+        const all = action === "roll-all-saves";
+        const toks = card.targets.filter(r => r.canRoll && (all || r.key === key) && eligible.has(r.key)).map(r => tokenFrom(r.key)).filter(Boolean);
+        if (!toks.length) return;
+        const bulk = all && !targets.some(t => t.pendingSave);
+        if (!(rollSaves(castLi(message), toks) || rollThroughToolbelt(message, toks, { all: bulk }) || rollFromItem(message, toks))) setError(root, loc("GLCC.error.noSave"));
         return;
       }
       case "apply":
@@ -549,10 +559,12 @@ function redrawGroupAfter(id, sums) {
 
 export async function onCreate(message) {
   fresh.add(message.id);
-  redrawLinked(message);
-  if (!hasDice(message)) { landed.add(message.id); return; }
+  if (!hasDice(message)) { landed.add(message.id); redrawLinked(message); return; }
+  if (message.flags?.pf2e?.context?.type === "saving-throw") redrawLinked(message);
   await diceSettled(message);
+  if (!fresh.has(message.id)) return; // deleted mid-throw
   landed.add(message.id);
+  redrawLinked(message);
   for (const li of document.querySelectorAll(`li.chat-message[data-message-id="${message.id}"] .glcc-card.glcc-pending`)) {
     li.classList.remove("glcc-pending");
     li.classList.add("glcc-landed");
@@ -573,6 +585,14 @@ export function onDelete(message) {
   // a deleted damage roll (a merge's source, a split's merge) changes the merge offer on its
   // speaker's other damage cards; it is no longer in the log, so its Turn Group cannot be read
   const gone = summarize(message.toObject());
+  if (gone.type === "saving-throw") {
+    // The deleted message can no longer be found through links.of.
+    for (const [id, cast] of Object.entries(areaLinks(visibleSummaries()).casts)) {
+      if (cast.origin !== gone.origin) continue;
+      redraw(id);
+      for (const damage of cast.damages) redraw(damage);
+    }
+  }
   if (gone.type === "damage-roll") {
     for (const s of visibleSummaries()) if (s.type === "damage-roll" && s.speaker === gone.speaker) redraw(s.id);
   }

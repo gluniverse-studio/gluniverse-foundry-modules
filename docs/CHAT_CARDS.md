@@ -17,22 +17,28 @@ opposed DC's modifiers are recorded when the check is made).
 core `--gl-is-*` tokens on the feature's own roots (`li.chat-message.glcc-msg`, `.glcc-card`). No
 themes. The only per-player choice is density (`cc.density`, comfortable or compact).
 
-**Four zones, always in this order.** Identity (what it was), result (how it came out), targets
-(against whom) and presses (what to press now), each its own shape, 8px apart, a hairline before
-the targets. A table in a live game reads a card in about a second: who, what, the result, against
-whom, and what is left to press. Presses never share a line with the result, and no press takes a
-row of its own.
+**Reading a card.** A fixed crop keeps the speaker’s portrait beside the name as that name
+wraps. Below the item, the result leads straight to its targets. The buttons stay on the
+creatures they affect. The working and traits follow the actions so a long list of modifiers
+cannot push a target away from its result.
 
-**The plate.** Every card's hero value stands on a filled ground of its own, so the eye lands on it
-first. A check's is its stamp: the total and the Degree in words ("34 / Critical Hit"), one cut slab
-in the Degree's colour: Critical Success gold (it glows only during its beat, flat at rest), Success
-paper, Failure ink with a drawn edge, Critical Failure red. Strikes use PF2e's words (Critical Hit,
-Hit, Miss, Critical Miss). An Escape (`action:escape`) rolled on an attack modifier is no Strike: it
-reads as a check, under its own name, in success words. A damage total stands on paper at face value, gold when a critical doubled
-it, green when it heals, on a plate as tall as the stamp with its first type chip nested on the cut
-("15 / Slashing"). A roll with no Degree (initiative, a check against no DC) is one line, its total
-on steel (a competence check is the exception, below). Green is for healing only. The natural d20 (gold on a 20, red on a 1) and the modifier sit
-quietly at the end of the stamp's line and open the modifiers behind them. When something moved the
+**Reading a roll.** The total leads. Its action and Degree sit beside it, with the actual d20
+and modifier on the right. Gold signals a critical success, paper a success, ink a failure and red
+a critical failure. Strikes use PF2e’s words (Critical Hit, Hit, Miss, Critical Miss). Escape
+(`action:escape`) uses the check words even when rolled on an attack modifier. In compact mode
+the d20 opens the arithmetic and traits. After damage answers a Strike, its result and target
+stay visible. Open the result to access the original buttons again. PF2e’s notes, reroll and
+degree adjustments remain outside that fold.
+
+On a fresh landing the engraved ring turns, the sloped edge prints across the total, then a
+single glint crosses it. The portrait takes its tint from disposition. A critical briefly passes
+the tint across the image. Reduced motion leaves the inlays still. No historic card replays it.
+
+A damage total sits in the same column, on paper at face value, gold when a critical doubled it
+or green when it heals. A roll with no Degree (initiative or a check against no DC) fits on one
+line with the total on steel. Competence checks have their own band.
+
+When something moved the
 Degree past the total against the DC, a line per step says what and from what, in PF2e's order: a
 natural ("Natural 20 · raised Hit to Critical Hit") and then PF2e's degree adjustment, an ability
 such as Evasion or Juggernaut, or incapacitation ("Confident Evasion · raised Success to Critical
@@ -45,15 +51,15 @@ moved a save only from a save its viewer may read (public, their own, or whisper
 player).
 
 **How it was made.** Three quiet rows, all lighter than the Plate and the Target Rows (`working.mjs`):
-- *The trait row* closes the identity zone: every trait PF2e wrote on the roll, in its words and
+- *The trait row* follows the working on a roll and the identity on a cast or item. It shows every trait PF2e wrote on the roll, in its words and
   order, PF2e's divider between the action's traits and the item's ("ATTACK | MAGICAL · VERSATILE
   P"), rarity in PF2e's colours (unique is a violet struck from the info and red tokens), the rules
   text on hover. It is read from what PF2e stored when the roll was made: a check's or a damage
   roll's flavor, an item card's header. A save shows the traits of what it resists (Fireball's), from
   its origin item, because "+2 vs fear" keys on them. A damage card under its own Strike repeats
-  none. Compact fits the row to one line once the card is laid out (`takeover.mjs` `fitTraits`) and
+  none. In compact, checks with a disclosure show their traits when the die opens. Other cards fit the row to one line once the card is laid out (`takeover.mjs` `fitTraits`) and
   the rest wait behind "+N".
-- *The working* closes the result zone: the roller's modifiers (`Str +4 · Master +11 · Potency +1 ·
+- *The working* lists the roller's modifiers (`Str +4 · Master +11 · Potency +1 ·
   MAP −5`), then the opposed DC's own, led by whose ("Goblin Warrior 1's AC Off-guard −2"), then a
   damage roll's parts (`2d8 Slashing · Sneak Attack 1d6 precision · Str +4`). Only what counted is
   drawn: a toggle left off, a predicate that failed or a bonus out-stacked is left out (the
@@ -104,11 +110,11 @@ Damage and Place template on its targets line; an item's Use beside its name.
 
 **Target Rows.** On a Strike, a spell attack, a spell cast and their damage cards, one row per
 target the creator had (`cc.targets`), plus every creature whose save links to the cast. Under the
-name, what happened to it in words: "beat AC 16 by 18" on a Strike, the save's Degree, total and
-multiplier on an area (basic saves: ×0, ×½, ×1, ×2). A save something moved says so under it, on a
+name, a Strike shows the visible defence and signed margin ("beat AC 16 by 18" on hover). For an area the row
+shows the save’s Degree, total and multiplier (basic saves: ×0, ×½, ×1, ×2). A save something moved says so under it, on a
 quiet line of its own: "⇈ Confident Evasion · was ~~Success~~", every step on hover. Apply carries its amount ("♥ 15"). A row the
 viewer may act on carries Roll save; the GM also gets Roll all saves and Apply all, and Undo per row
-("took 11") and Undo all once applied. Several targets open with a "N targets" line. Once a cast's
+("took 11") and Undo all once applied. The target count toggles the list independently of the arithmetic. Where there is room, marks beside the count follow each visible result in order. Once a cast's
 damage is rolled its rows fold behind that line and the damage card holds them. A damage card with
 no rows applies to the selected tokens with PF2e's own strip, and says so.
 
@@ -289,9 +295,9 @@ press, on the log as it is then.
   `closest("[data-roll-index]")` on the box the button leaves, so the takeover copies the index
   onto the button. Clear templates is never hidden by the takeover: PF2e shows and hides it with
   its `hidden` class as areas come and go.
-- **The beat that shows its answer early.** While the dice roll, the stamp is a hatched ghost and
-  nothing else that tells the result shows: not the die, not "beat AC 16 by 18", not which damage
-  press the Degree lit.
+- **Early results.** Pending checks and damage cards conceal totals, dice, working, notes,
+  target actions and merge offers. A linked cast waits for the save to settle too, including
+  when another save redraws the cast mid-throw. Only a newly landed card plays the reveal.
 - **A GM-only body reaching the stream.** PF2e strips `[data-visibility="gm"]` only for a non-GM, after
   the render hook, so a GM-only description drawn as it arrives is on the stream login's screen. The
   takeover removes the body's GM marks (and the notes') unless the viewer sees the truth.

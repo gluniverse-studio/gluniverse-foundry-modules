@@ -25,6 +25,7 @@ import { CSS } from "./constants.mjs";
 import {
   STACK,
   TYPING,
+  bubblePlacement,
   canView,
   isInCharacter,
   laneBox,
@@ -149,6 +150,7 @@ class Overlay {
   clearTokens() {
     for (const stack of [...this.stacks.values()]) {
       for (const line of [...stack.lines]) clearTimeout(line.timer);
+      stack.observer.disconnect();
       stack.el.remove();
     }
     this.stacks.clear();
@@ -268,7 +270,14 @@ class Overlay {
     const tail = bubbleTailHTML(mode);
     if (tail) el.append(parse(tail));
     this.layer.append(el);
-    return { key: `${tokenId}:${place}`, tokenId, place, mode, el, stackEl, lines: [] };
+    // The ticker only reads cached dimensions, even with several speakers.
+    const stack = { key: `${tokenId}:${place}`, tokenId, place, mode, el, stackEl, lines: [], width: 0, height: 0 };
+    stack.observer = new ResizeObserver(([entry]) => {
+      stack.width = entry.contentRect.width;
+      stack.height = entry.contentRect.height;
+    });
+    stack.observer.observe(el);
+    return stack;
   }
 
   #dropTokenLine(stack, line, { keepInList = false } = {}) {
@@ -279,6 +288,7 @@ class Overlay {
       // A stack replaced by one of another shape (a Think over a token whose Say is still leaving) is no
       // longer in the map, but its element is still in the layer: it goes too, or every switch between
       // Say and Think over one token left an invisible husk behind for the rest of the session.
+      stack.observer.disconnect();
       stack.el.remove();
       if (this.stacks.get(stack.key) !== stack) return;
       this.stacks.delete(stack.key);
@@ -357,7 +367,12 @@ class Overlay {
 
   /** Every line but the newest is dimmed. */
   #markOld(lines) {
-    lines.forEach((l, i) => l.el?.classList.toggle("glrp-old", i < lines.length - 1));
+    lines.forEach((line, i) => {
+      line.el?.classList.toggle("glrp-old", i < lines.length - 1);
+      if (line.el?.classList.contains("glrp-balloon")) {
+        line.el.classList.toggle("glrp-continuation", line.name === lines[i + 1]?.name);
+      }
+    });
   }
 
   #leave(el, done) {
@@ -422,6 +437,23 @@ class Overlay {
     this.#listen();
   };
 
+  #placeBubble(stack, point, scale, viewport, project) {
+    const { el, width, height, place, tokenId } = stack;
+    if (!onScreen(point, viewport, 0)) {
+      el.style.visibility = "hidden";
+      return;
+    }
+    const other = place === "above" ? "below" : "above";
+    const space = place === "above" ? point.y - viewport.top : viewport.bottom - point.y;
+    const opposite = space < height * scale + 8 && !this.stacks.has(`${tokenId}:${other}`) ? project(other) : null;
+    const { x, y, tailX, flip } = bubblePlacement({ point, opposite, place, width, height, scale, viewport });
+    el.classList.toggle("glrp-flip", flip);
+    el.style.visibility = "";
+    el.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
+    el.style.setProperty("--glrp-scale", scale.toFixed(3));
+    el.style.setProperty("--glrp-tail-x", `${Math.round(tailX)}px`);
+  }
+
   #place() {
     const dio = diorama();
     if (dio) return this.#place3d(dio);
@@ -436,9 +468,7 @@ class Overlay {
         continue;
       }
       const p = this.#screenPoint(token, stack.place, rect);
-      stack.el.style.visibility = "";
-      stack.el.style.translate = `${Math.round(p.x)}px ${Math.round(p.y)}px`;
-      stack.el.style.setProperty("--glrp-scale", scale.toFixed(3));
+      this.#placeBubble(stack, p, scale, rect, place => this.#screenPoint(token, place, rect));
     }
     for (const [tokenId, typer] of this.typers) {
       const token = canvas.tokens?.get(tokenId);
@@ -469,9 +499,8 @@ class Overlay {
         hide(stack.el);
         continue;
       }
-      stack.el.style.visibility = "";
-      stack.el.style.translate = `${Math.round(p.x)}px ${Math.round(p.y)}px`;
-      stack.el.style.setProperty("--glrp-scale", overlayScale(this.#scale3d(dio, token)).toFixed(3));
+      const viewport = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+      this.#placeBubble(stack, p, overlayScale(this.#scale3d(dio, token)), viewport, place => this.#point3d(dio, token, place));
     }
     for (const [tokenId, typer] of this.typers) {
       const token = canvas?.tokens?.get(tokenId);

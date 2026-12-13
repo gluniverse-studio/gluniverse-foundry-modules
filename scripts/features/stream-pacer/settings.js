@@ -296,17 +296,9 @@ export function registerSettings() {
   game.settings.register(MODULE_ID, 'sp.hudCollapsed', {
     scope: 'client', config: false, type: Boolean, default: false
   });
-  game.settings.register(MODULE_ID, 'sp.sound', {
-    name: 'STREAM_PACER.Settings.Sound',
-    hint: 'STREAM_PACER.Settings.SoundHint',
-    scope: 'client', config: true, type: Boolean, default: true, onChange: refresh
-  });
-  game.settings.register(MODULE_ID, 'sp.volume', {
-    name: 'STREAM_PACER.Settings.Volume',
-    hint: 'STREAM_PACER.Settings.VolumeHint',
-    scope: 'client', config: true, type: Number, default: 0.7,
-    range: { min: 0, max: 1, step: 0.05 }
-  });
+  // Keep legacy preferences registered so existing worlds can load them.
+  game.settings.register(MODULE_ID, 'sp.sound', { scope: 'client', config: false, type: Boolean, default: false });
+  game.settings.register(MODULE_ID, 'sp.volume', { scope: 'client', config: false, type: Number, default: 0 });
   // The WebGL field behind the Dire Peril splash. Off, the splash plays as its
   // CSS alone; the frame budget also sheds it under load.
   game.settings.register(MODULE_ID, 'sp.perilWebGLEnabled', {

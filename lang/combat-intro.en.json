@@ -106,6 +106,7 @@
     },
     "stat": {
       "more": "More",
+      "choose": "Initiative skill",
       "perception": "Perception",
       "acrobatics": "Acrobatics",
       "arcana": "Arcana",
@@ -127,6 +128,7 @@
     },
     "card": {
       "roll": "Roll",
+      "adjust": "Modifiers",
       "waiting": "Awaiting roll",
       "rolling": "Rolling",
       "total": "Initiative",

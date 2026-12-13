@@ -249,6 +249,7 @@ export async function postHeld(held, { whisper = [], blind = false, reqId, slot 
   const data = foundry.utils.deepClone(held);
   delete data._id;
   data.timestamp = Date.now();
+  data.sound = null; // Both cinematic features post through this path.
   data.whisper = whisper;
   data.blind = blind;
   foundry.utils.setProperty(data, "flags.dice-so-nice.skip", true);

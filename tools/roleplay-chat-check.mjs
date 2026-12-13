@@ -406,6 +406,14 @@ eq(M.lifetimeMs("x".repeat(500)), 12000, "capped at 12s");
   eq(evicted, [1], "the oldest leaves first");
 }
 eq(M.STACK.lane, 3, "the lane holds three lines");
+{
+  const viewport = { left: 0, top: 0, right: 640, bottom: 360 };
+  const base = { point: { x: 40, y: 26 }, opposite: { x: 40, y: 80 }, place: "above", width: 200, height: 75, scale: 1, viewport };
+  eq(M.bubblePlacement(base), { x: 108, y: 80, tailX: -68, flip: true }, "upper left speech moves below the token and the tail still points to it");
+  eq(M.bubblePlacement({ ...base, opposite: null }), { x: 108, y: 26, tailX: -68, flip: false }, "a second message under the token keeps the speaker above it");
+  eq(M.bubblePlacement({ ...base, place: "below", scale: 1.25, point: { x: 610, y: 338 }, opposite: { x: 610, y: 258 } }),
+     { x: 507, y: 258, tailX: 82.4, flip: true }, "an action by the lower right edge moves above, allowing for zoom");
+}
 ok(M.overlayScale(0.1) === M.ZOOM_CLAMP.min && M.overlayScale(10) === M.ZOOM_CLAMP.max && M.overlayScale(1) === 1, "overlayScale clamps");
 {
   const leave = sources["overlay.mjs"].match(/LEAVE_MS = (\d+)/);

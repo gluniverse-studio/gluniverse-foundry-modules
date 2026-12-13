@@ -12,6 +12,8 @@ const portrait = (bg, fg, accent) =>
     `<rect width="300" height="400" fill="${bg}"/><rect width="300" height="400" fill="url(#g)"/>` +
     `<path d="M150 70c38 0 62 30 62 70 0 26-10 46-24 60l6 22c48 12 86 52 96 110v68H10v-68c10-58 48-98 96-110l6-22c-14-14-24-34-24-60 0-40 24-70 62-70z" fill="url(#b)"/>` +
     `<path d="M104 124c10-40 36-58 64-54 30 4 48 28 48 62-14-20-40-30-64-26-20 3-36 10-48 18z" fill="${bg}" opacity="0.55"/>` +
+    `<path fill="${bg}" d="M100 114l43 15v8l-41-13zM200 114l-43 15v8l41-13z"/>` +
+    `<path fill="${accent}" d="M107 130l34 9q-28 10-34-9M193 130l-34 9q28 10 34-9"/>` +
     `<path d="M70 290l80 40 80-40" stroke="${accent}" stroke-width="5" fill="none" opacity="0.8"/></svg>`
   );
 

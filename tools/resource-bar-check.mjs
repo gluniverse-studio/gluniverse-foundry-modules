@@ -240,6 +240,14 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
     fail("writeNumbers does not consult canViewNumbers before drawing.");
   else ok("the numeric readout is inside the displayBars gate");
 
+  // A recess left over after hover would still give the maximum's digit count.
+  const { host } = await import(new URL("scripts/features/resource-bars/host.mjs", ROOT).href);
+  const uniforms = { uReadout: 2 };
+  const source = { opts: { numbers: "never" }, allows: () => true };
+  host.writeNumbers.call(source, { meshes: { hero: { shader: { uniforms } } } }, { hero: {} });
+  if (uniforms.uReadout !== 0) fail("The readout recess survives the end of number permission.");
+  else ok("the number bed clears with the gated digits");
+
   const vis = strip(await src("scripts/features/resource-bars/visibility.mjs"));
   if (!/token\.bars[\s\S]{0,120}visible/.test(vis))
     fail("visibility.mjs no longer defers to Foundry's own token.bars.visible; recomputing the rule invites drift from core.");
@@ -419,7 +427,7 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
   else if (!/lastNumber\s*=\s*stamp/.test(h) || !/stamp\s*=[^;]*numScale/.test(h))
     fail("The readout's geometry cache is not keyed on its size, so changing the size setting leaves the old geometry until the value next changes.");
   else if (!/popupText\s*=\s*popStamp/.test(h) || !/popStamp\s*=[^;]*numScale/.test(h))
-    fail("The floating delta's cache is not keyed on its size, so it keeps whatever size it was first drawn at.");
+    fail("The inline delta's cache is not keyed on its size, so it keeps whatever size it was first drawn at.");
   else ok("the readout and the delta cache on their size, not only on their text");
 }
 
@@ -753,19 +761,32 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
       },
     };
     let count = 0;
-    for (const w of [24, 48, 64, 128, 256]) for (const scale of [0.6, 1, 2]) {
-      const h = 24, inset = shader.READOUT_INSET * h, R = shader.READOUT_RUN;
+    for (const width of [24, 48, 64, 128, 256]) for (const scale of [0.6, 1, 2]) for (const zoom of [0.45, 1, 2]) {
+      const w = width * zoom, h = 24 * zoom, R = shader.READOUT_RUN;
+      const slots = anim.numberSlots(w, h, shader.READOUT_INSET);
+      const mid = h * R.mid, maxHeight = h * R.maxHeight;
       const geo = runGeometry([
         { text: "999999", size: h * R.value * scale },
         { text: "/", size: h * R.slash * scale, bottom: true },
         { text: "999999", size: h * R.max * scale, bottom: true },
-      ], { right: w - inset, mid: h / 2, center: false, maxWidth: Math.max(1, w - inset * 2), maxHeight: h * R.maxHeight });
-      const pos = geo.attributes.aVertexPosition;
-      for (let i = 0; i < pos.length; i += 2) {
-        if (pos[i] < inset - 1e-6 || pos[i] > w - inset + 1e-6 || pos[i + 1] < h * 0.15 - 1e-6 || pos[i + 1] > h * 0.85 + 1e-6)
-          fail(`readout escapes its inset bounds at width ${w}, text scale ${scale}`);
-      }
+      ], { right: slots.right, mid, maxWidth: slots.width, maxHeight });
+      const change = runGeometry([{ text: "-999999", size: h * R.delta * scale }],
+        { right: slots.deltaRight, mid, maxWidth: slots.deltaWidth, maxHeight });
+      const inside = (mesh, left, right) => {
+        const pos = mesh.attributes.aVertexPosition;
+        for (let i = 0; i < pos.length; i += 2) {
+          if (pos[i] < left - 1e-6 || pos[i] > right + 1e-6 || pos[i + 1] < 0.10 * h || pos[i + 1] > 0.90 * h)
+            fail(`glyph escapes the bar or its slot at width ${width}, text scale ${scale}, zoom ${zoom}`);
+        }
+      };
+      if (!(slots.deltaRight < slots.right - slots.width)) fail("The HP and change slots collide.");
+      inside(geo, slots.right - slots.width, slots.right);
+      inside(change, slots.deltaRight - slots.deltaWidth, slots.deltaRight);
       count++;
+    }
+    for (let i = 0; i <= 100; i++) {
+      const pulse = anim.deltaScale(i / 100);
+      if (!(pulse >= 0 && pulse <= 1)) fail("A change grows beyond its fitted slot.");
     }
     const R = shader.READOUT_RUN;
     if (!(R && R.value >= 0.56 && R.max <= R.value * 0.55 && R.slash <= R.max && R.maxHeight >= R.value))
@@ -773,7 +794,7 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
     if (!/size: h \* R\.value \* numScale/.test(hostSrc) || !/size: h \* R\.max \* numScale/.test(hostSrc))
       fail("host.mjs lays the readout from literals rather than READOUT_RUN; the preview and this check would measure a different run.");
     if (shader.BODY_INSET !== 0) fail("The visible frame is narrower than the token quad.");
-    else ok(`right-aligned readout fits ${count} token-width / text-scale combinations`);
+    else ok(`inline HP and change stay separate across ${count} width, zoom and text scale combinations`);
   } finally {
     resetAtlas();
     globalThis.PIXI = savedPIXI;
@@ -1270,8 +1291,10 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
     } finally {
       globalThis.canvas = saved.canvas; globalThis.game = saved.game; globalThis.CONST = saved.CONST; host.opts = saved.opts;
     }
-    if (!/POPUP_RISE \* e\) - \(entry\.nameRowH \|\| 0\)/.test(h)) no("Floating deltas start inside the name row instead of above it.");
-    if (bad === before) ok("the name row is reserved, the bars never jump with a hover, and deltas start above it");
+    if (!/entry\.popupMesh\.position\.set\(hm\.position\.x \+ slots\.deltaRight, anchorY\)/.test(h)
+      || !/entry\.popupMesh\.shader\.uniforms\.uOpacity = [^;]*readAlpha/.test(h))
+      no("Changes must share the HP centre line and fade out under dying and death.");
+    if (bad === before) ok("the name row stays reserved, bars hold during hover, and changes stay below the token");
   }
 
   section("the settings exist, are read, and have their strings", () => {
@@ -1506,8 +1529,9 @@ const breakMod = await import(new URL("scripts/features/resource-bars/break.mjs"
     if (cWrites.some((m) => !(m[1] === "+=" || (m[1] === "=" && /^rbLighten\(C,/.test(m[2])))))
       lumFail(`The ${liquid} wave or impact writes C other than by adding light or rbLighten(C, …); a reaction must never darken the liquid.`);
   }
-  if (!every(/float readingWell = [^;]*\* \(1\.0 - mFill\);/))
-    lumFail("The reading well darkens the liquid; it may recess the empty trough only.");
+  if (!every(/float well = mTrough \* \(1\.0 - max\(mFill, mGhost\)\)/)
+    || !every(/float cap = rbCover\(notch\) \* well;/))
+    lumFail("The engraved recess must be inside the empty trough and clear of the fill and chip.");
   if (g0s.some((g) => /base = mix\(base, rampAt\(/.test(g)))
     lumFail("base is pulled towards another ramp colour; bloodied belongs in the liquid, paler and calmer, not in a darker colour.");
   if (!lumBad)

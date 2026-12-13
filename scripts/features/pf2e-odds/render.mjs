@@ -12,7 +12,7 @@
  * are passed through it; anything that is not a key (a weapon name) comes back
  * from Foundry's localize unchanged.
  *
- * ## The die, as a skyline
+ * ## The die, in numerical order
  *
  * Twenty bars, one per d20 face, and a bar's HEIGHT is the degree that face
  * lands on: a critical stands tallest, a success below it, a failure low and a
@@ -20,7 +20,7 @@
  * steel, red), so the strip reads without hue, on a stream's compressed video
  * and to a colour-blind player alike. A face whose degree is still uncertain
  * is drawn solid to the lower degree and hatched up to the higher; with
- * nothing known every face is a faint hatch at full height.
+ * nothing known the strip stays hidden until evidence arrives.
  *
  * ## The beats
  *
@@ -37,6 +37,7 @@
  * the motion scale, set as a custom property per bar.
  */
 
+import { SUCCESS } from "../../core/pf2e-odds.mjs";
 import { escapeHTML } from "../../core/util.mjs";
 import { DEGREE_STAMP, TIMING } from "./constants.mjs";
 
@@ -59,7 +60,7 @@ export function headlineHTML(model) {
   if (!p) return `<span class="glod-pct glod-pct--unknown">?</span>`;
   return p.b == null
     ? `<span class="glod-pct"><span class="glod-pct-n">${escapeHTML(p.a)}</span><small>%</small></span>`
-    : `<span class="glod-pct"><span class="glod-pct-n">${escapeHTML(p.a)}</span><small class="glod-pct-to">–</small><span class="glod-pct-n">${escapeHTML(p.b)}</span><small>%</small></span>`;
+    : `<span class="glod-pct"><span class="glod-pct-n">${escapeHTML(p.a)}</span><small class="glod-pct-to${p.b.length > 2 ? " glod-pct-wide" : ""}">–</small><span class="glod-pct-n">${escapeHTML(p.b)}</span><small>%</small></span>`;
 }
 
 /** One bar's attributes: a certain degree, or the two it could still be. */
@@ -71,19 +72,17 @@ function pipAttrs(face, unknown) {
   return `data-u="${lo}-${hi}" style="--glod-lo:var(--glod-${lo});--glod-hi:var(--glod-${hi});--glod-lo-h:var(--glod-h-${lo});--glod-hi-h:var(--glod-h-${hi})"`;
 }
 
-export function stripHTML(model, { numbers = true } = {}) {
+// Fixed positions 1–20. A result raises its own bar with no reflow.
+export function stripHTML(model) {
   const unknown = !model || model.state === "unknown";
   const faces = model?.odds?.faces ?? [];
   const pips = [];
   for (let i = 0; i < PIP_COUNT; i++) {
     const f = faces[i] ?? { lo: 0, hi: 3, certain: false };
-    pips.push(`<i class="glod-pip" data-face="${i + 1}" ${pipAttrs(f, unknown)}></i>`);
+    const n = i + 1;
+    pips.push(`<span class="glod-stop"><i class="glod-pip" data-face="${n}" ${pipAttrs(f, unknown)}></i></span>`);
   }
-  // Only the faces a reader counts from: 1, every fifth, and 20.
-  const nums = numbers
-    ? `<div class="glod-faces" aria-hidden="true">${Array.from({ length: PIP_COUNT }, (_, i) => `<span>${i === 0 || (i + 1) % 5 === 0 ? i + 1 : ""}</span>`).join("")}</div>`
-    : "";
-  return `<div class="glod-strip" role="img">${pips.join("")}</div>${nums}`;
+  return `<span class="glod-strip" aria-hidden="true">${pips.join("")}</span>`;
 }
 
 function chipText(chip, t) {
@@ -111,22 +110,57 @@ export function chanceWord(model) {
   return model?.stamps === "check" ? "GLOD.word.success" : "GLOD.word.hit";
 }
 
-function degreeLine(model, t) {
-  if (!model || model.state === "unknown") return `<span class="glod-deg glod-deg--unknown">${escapeHTML(t(model?.side === "mod" ? "GLOD.unseen.attack" : "GLOD.unseen.defence"))}</span>`;
-  // Inverted (a save against the viewer's own spell): the headline is the
-  // target doing WORSE than a success, and the second figure its critical failure.
-  const crit = model.invert ? "GLOD.word.critFail" : "GLOD.word.crit";
-  return `<span class="glod-deg"><b>${escapeHTML(t(chanceWord(model)))}</b><em>${escapeHTML(t(crit))} <span>${escapeHTML(model.crit ?? "")}</span></em></span>`;
+/** Show a face interval only when it entirely explains the answer. A
+ * further flat check, a fixed face, a range or an adjustment that leaves a
+ * hole in the interval would make a single threshold misleading. */
+function winningFaces(model) {
+  const odds = model.odds;
+  if (model.state !== "exact" || odds?.faces?.length !== PIP_COUNT || odds.flat || typeof odds.rollTwice === "object") return "";
+  const hits = odds.faces.filter((f) => model.invert ? f.hi < SUCCESS : f.lo >= SUCCESS);
+  const first = hits[0]?.face, last = hits.at(-1)?.face;
+  if (!first || last - first + 1 !== hits.length) return "";
+  const faces = first === last ? String(first) : `${first}–${last}`;
+  const short = first === last ? first : last === 20 ? `${first}+` : first === 1 ? `≤${last}` : faces;
+  return { faces, short };
 }
+
+function thresholdHTML(model) {
+  const range = winningFaces(model);
+  if (!range) return "";
+  return `<span class="glod-needed" title="${range.faces}"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 1L14 4.5V11.5L8 15L2 11.5V4.5ZM2 4.5L14 4.5L8 15ZM2 11.5L8 1L14 11.5Z"/></svg>${range.short}</span>`;
+}
+
+const AIM = '<circle r="7"/><path d="M0-10V-5M0 5V10M-10 0H-5M5 0H10"/><circle r="2" fill="currentColor"/>';
+const SAVE = '<path d="M0-9L8-6V-1Q8 5 0 9Q-8 5 -8-1V-6Z"/>';
+const CRIT = '<svg viewBox="-10 -10 20 20" aria-hidden="true"><path fill="currentColor" d="M0-10L2-3L7-7L3-2L10 0L3 2L7 7L2 3L0 10L-2 3L-7 7L-3 2L-10 0L-3-2L-7-7L-2-3Z"/></svg>';
+
+function checkIcon(model) {
+  const sign = model.invert ? "M-3-2L0 2L3-2" : "M-4-1L-1 2L4-3";
+  const glyph = model.stamps === "check" ? SAVE + `<path d="${sign}"/>` : AIM;
+  return `<svg class="glod-aim" viewBox="-11 -11 22 22" aria-hidden="true">${glyph}</svg>`;
+}
+
+const critWord = (m, t) => t(m.invert ? "GLOD.word.critFail" : "GLOD.word.crit");
+const unseen = (m, t) => t(m.side === "mod" ? "GLOD.unseen.attack" : "GLOD.unseen.defence");
 
 /** The defence being rolled against: its label over its value, at the plate's right. */
 function dcHTML(model, t) {
   if (!model?.dcText || model.state === "unknown") return "";
-  return `<span class="glod-dc"><small>${escapeHTML(t(model.dcLabel ?? "GLOD.word.dc"))}</small>${escapeHTML(model.dcText)}</span>`;
+  return `<span class="glod-dc"><small>${escapeHTML(t(model.dcLabel ?? "GLOD.word.dc"))}</small><b>${escapeHTML(model.dcText)}</b></span>`;
 }
 
-/** The plate's working row: headline, degree words, defence. */
-const rowHTML = (model, t) => headlineHTML(model) + degreeLine(model, t) + dcHTML(model, t);
+/** Single readout shared by the map and roll dialog. Only computed, visible
+ * information can reach either the icons or their accessible equivalents. */
+function rowHTML(model, t, target) {
+  const known = model.state !== "unknown";
+  const word = known ? t(chanceWord(model)) : unseen(model, t);
+  const crit = known && model.crit
+    ? `<span class="glod-critical" title="${escapeHTML(critWord(model, t))}">${CRIT}${escapeHTML(model.crit)}</span>` : "";
+  return checkIcon(model) + headlineHTML(model)
+    + `<span class="glod-word">${escapeHTML(word)}</span>`
+    + `<span class="glod-detail">${crit}${thresholdHTML(model)}</span>`
+    + (target ? `<span class="glod-against">${escapeHTML(target)}</span>` : "");
+}
 
 function gmHTML(model, t) {
   const gm = model?.gm;
@@ -146,32 +180,35 @@ function headHTML(model, t, target) {
   return `<div class="glod-head"><span class="glod-title">${escapeHTML(t(model.label))}</span>${sub}${against}</div>`;
 }
 
-/**
- * The plate. Heading, then the headline beside its degree words and the
- * defence, then the die as a skyline; chips and the GM line only take a row
- * when they exist.
- * @param {object} model   view-model.mjs `buildModel` output
- * @param {{t?: Function, target?: string, gm?: boolean, numbers?: boolean}} [opts]
- */
-export function badgeHTML(model, { t = ident, target = "", gm = true, numbers = false } = {}) {
-  if (!model) return "";
-  if (model.state === "oor") {
-    return `<div class="glod-badge gl-type" data-state="oor"><div class="glod-head"><span class="glod-title">${escapeHTML(t(model.label))}</span></div><div class="glod-oor">${escapeHTML(t("GLOD.outOfRange"))}</div></div>`;
-  }
-  const head = headHTML(model, t, target);
-  return `<div class="glod-badge gl-type" data-state="${model.state}" data-stamps="${model.stamps}">${head}<div class="glod-row">${rowHTML(model, t)}</div>${stripHTML(model, { numbers })}${chipsHTML(model, t)}${gm ? gmHTML(model, t) : ""}<div class="glod-stamp" aria-live="polite"></div></div>`;
+/** The explanation is strictly optional and never duplicates the headline. */
+function breakdownHTML(model, t, target, gm) {
+  const crit = model.crit ? `<span class="glod-crit-label">${CRIT}${escapeHTML(critWord(model, t))} ${escapeHTML(model.crit)}</span>` : "";
+  const stats = crit + dcHTML(model, t);
+  return headHTML(model, t, target)
+    + (stats ? `<div class="glod-stats">${stats}</div>` : "")
+    + chipsHTML(model, t) + (gm ? gmHTML(model, t) : "");
 }
 
-/**
- * The tag that sits on the line itself: the chance and the word for what it
- * is the chance of, so a red line ending at a player reads as "the ogre's
- * chance to hit you" rather than as a bare number.
- */
-export function compactHTML(model, { t = ident } = {}) {
+function accessibleLabel(model, t, target) {
+  const chance = model.state === "unknown" ? unseen(model, t) : `${t(chanceWord(model))} ${model.headline}`;
+  const crit = model.crit ? `${critWord(model, t)} ${model.crit}` : "";
+  const range = winningFaces(model);
+  const die = range ? `${t("GLOD.word.faces")} ${range.faces}` : "";
+  return [model.label && t(model.label), model.sub && t(model.sub), target, chance, crit, die, t("GLOD.word.details")].filter(Boolean).join(", ");
+}
+
+/** A single native disclosure. On the canvas the summary follows the arc
+ * and its optional explanation is placed independently around obstacles. */
+export function badgeHTML(model, { t = ident, target = "", gm = true } = {}) {
   if (!model) return "";
-  if (model.state === "oor") return `<div class="glod-tag gl-type" data-state="oor"><span class="glod-tag-n">—</span><span class="glod-tag-w">${escapeHTML(t("GLOD.outOfRange"))}</span></div>`;
-  const text = model.state === "unknown" ? "?" : model.headline ?? "?";
-  return `<div class="glod-tag gl-type" data-state="${model.state}"><span class="glod-tag-n">${escapeHTML(text)}</span><span class="glod-tag-w">${escapeHTML(t(chanceWord(model)))}</span></div>`;
+  if (model.state === "oor") {
+    return `<div class="glod-badge gl-type" data-state="oor"><div class="glod-tag glod-oor">${escapeHTML(target || t(model.label))} · ${escapeHTML(t("GLOD.outOfRange"))}</div></div>`;
+  }
+  return `<details class="glod-badge gl-type" data-state="${model.state}" data-stamps="${model.stamps}" data-invert="${!!model.invert}">`
+    + `<summary class="glod-tag" aria-label="${escapeHTML(accessibleLabel(model,t,target))}">`
+    + `<span class="glod-row">${rowHTML(model,t,target)}</span>`
+    + `<span class="glod-stamp" aria-live="polite"></span>${stripHTML(model)}</summary>`
+    + `<div class="glod-more">${breakdownHTML(model,t,target,gm)}</div></details>`;
 }
 
 /** A sheet button's inline readout: the number and a bar under it. */
@@ -192,7 +229,16 @@ export function diceHTML(landing, { t = ident } = {}) {
   if (!landing || !Number.isInteger(landing.degree)) return "";
   const word = (DEGREE_STAMP[landing.stamps] ?? DEGREE_STAMP.attack)[landing.degree];
   const d = DEGREE[landing.degree];
-  return `<div class="glod-dice-mark" data-d="${d}"><span class="glod-dice-ring"></span><span class="glod-dice-burst"></span><span class="glod-dice-tick"></span><span class="glod-dice-stamp">${escapeHTML(t(word))}</span></div>`;
+  const face = landing.face;
+  const tooth = Number.isInteger(face) && face >= 1 && face <= 20
+    ? `<path class="glod-dice-tooth" transform="translate(${((face - 10.5) * 4.4).toFixed(1)} 0)" d="M-4 49L0 41L4 49Z"/>` : "";
+  return `<div class="glod-dice-mark" data-d="${d}"><svg class="glod-dice-ring" viewBox="-56 -56 112 112" aria-hidden="true" focusable="false">`
+    + '<g class="glod-dice-iris"><path class="glod-dice-seat" d="M-42 -13A44 44 0 0 0 -31 31M42 -13A44 44 0 0 1 31 31"/>'
+    + '<path class="glod-dice-notches" d="M-46 -17A49 49 0 0 0 -36 33M46 -17A49 49 0 0 1 36 33" stroke-dasharray="1 3"/>'
+    + '<path class="glod-dice-seal" d="M-44 -5L-39 0L-44 5L-49 0ZM44 -5L39 0L44 5L49 0Z"/></g>'
+    + '<path class="glod-dice-scale" d="M-44 37H44" pathLength="20" stroke-dasharray=".73 .27" stroke-dashoffset="-.135"/>'
+    + tooth
+    + `</svg><span class="glod-dice-stamp">${escapeHTML(t(word))}</span></div>`;
 }
 
 /* ── in-place updates and the two beats ──────────────────────────────────── */
@@ -217,33 +263,33 @@ export function sameModel(a, b) {
  * @param {HTMLElement} el     the `.glod-badge`
  * @param {object} prev        the model it was drawn from
  * @param {object} next
- * @param {{t?: Function, target?: string, motion?: number, gm?: boolean, numbers?: boolean}} [opts]
+ * @param {{t?: Function, target?: string, motion?: number, gm?: boolean}} [opts]
  */
 export function updateBadge(el, prev, next, opts = {}) {
   const t = opts.t ?? ident;
-  if (!el || !next || !prev || prev.state === "oor" || next.state === "oor" || prev.stamps !== next.stamps) {
+  if (!el || !next || !prev || prev.state === "oor" || next.state === "oor") {
     if (el) el.outerHTML = badgeHTML(next, opts);
     return "replaced";
   }
   const scale = Number.isFinite(opts.motion) ? opts.motion : 1;
   el.dataset.state = next.state;
   el.dataset.stamps = next.stamps;
-  // The heading follows the action: a new weapon, the next MAP ordinal, a renamed target.
-  const head = el.querySelector(".glod-head");
-  if (head) head.outerHTML = headHTML(next, t, opts.target ?? "");
+  el.dataset.invert = String(!!next.invert);
+  const target = opts.target ?? "";
+  el.querySelector(".glod-tag")?.setAttribute("aria-label", accessibleLabel(next, t, target));
 
   // Headline: count from the old numbers to the new.
   const row = el.querySelector(".glod-row");
   if (row) {
     const fromNums = [...row.querySelectorAll(".glod-pct-n")].map((n) => Number(n.textContent));
-    row.innerHTML = rowHTML(next, t);
+    row.innerHTML = rowHTML(next, t, target);
     const to = [...row.querySelectorAll(".glod-pct-n")];
     if (scale > 0 && fromNums.length && to.length) countUp(to, fromNums, TIMING.count * scale);
   }
 
   // Bars: diff and stagger the ones that changed outward from the moved edge.
   const nextHtml = document.createElement("div");
-  nextHtml.innerHTML = stripHTML(next, { numbers: false });
+  nextHtml.innerHTML = stripHTML(next);
   const fresh = [...nextHtml.querySelectorAll(".glod-pip")];
   const pips = [...el.querySelectorAll(".glod-strip .glod-pip")];
   const moved = [];
@@ -253,6 +299,10 @@ export function updateBadge(el, prev, next, opts = {}) {
   if (moved.length) {
     const centre = moved.reduce((a, b) => a + b, 0) / moved.length;
     const order = [...moved].sort((a, b) => Math.abs(a - centre) - Math.abs(b - centre));
+    // Batch the restart. Reading layout inside the writes would force up
+    // to twenty synchronous layouts per plate as an unseen defence opens.
+    for (const i of order) pips[i].classList.remove("is-resolving");
+    if (scale > 0) void el.offsetWidth;
     order.forEach((i, rank) => {
       const p = pips[i];
       const f = fresh[i];
@@ -262,8 +312,6 @@ export function updateBadge(el, prev, next, opts = {}) {
       }
       if (scale > 0) {
         p.style.setProperty("--glod-delay", `${Math.round(rank * TIMING.pipStagger * scale)}ms`);
-        p.classList.remove("is-resolving");
-        void p.offsetWidth;
         p.classList.add("is-resolving");
       }
     });
@@ -274,15 +322,9 @@ export function updateBadge(el, prev, next, opts = {}) {
     el.classList.add("is-collapsing");
   }
 
-  // Chips and the GM line simply follow.
-  const chips = el.querySelector(".glod-chips");
-  const chipsNext = chipsHTML(next, t);
-  if (chips) chips.outerHTML = chipsNext || "";
-  else if (chipsNext) el.querySelector(".glod-gm, .glod-stamp")?.insertAdjacentHTML("beforebegin", chipsNext);
-  const gm = el.querySelector(".glod-gm");
-  const gmNext = opts.gm === false ? "" : gmHTML(next, t);
-  if (gm) gm.outerHTML = gmNext || "";
-  else if (gmNext) el.querySelector(".glod-stamp")?.insertAdjacentHTML("beforebegin", gmNext);
+  // Keep the user's open state and keyboard focus through live adjustments.
+  const more = el.querySelector(".glod-more");
+  if (more) more.innerHTML = breakdownHTML(next, t, target, opts.gm !== false);
   return moved.length ? "narrowed" : "updated";
 }
 
@@ -298,46 +340,35 @@ function countUp(nodes, from, ms) {
       if (!n.isConnected) return;
       n.textContent = String(Math.round(starts[i] + (to[i] - starts[i]) * e));
     });
-    if (k < 1) requestAnimationFrame(step);
+    if (k < 1 && nodes[0]?.isConnected) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
 }
 
 /**
- * The landing beat: the face that came up rises out of the skyline, and the
+ * The landing beat: the face that came up lifts from the scale, and the
  * plate shows the degree stamp for TIMING.stampHold.
  */
 export function playLanding(el, { face, degree, stamps = "attack", t = ident, motion = 1 }) {
   if (!el) return;
-  const pip = el.querySelector(`.glod-strip .glod-pip[data-face="${face}"]`);
-  if (pip && motion > 0) {
-    pip.classList.remove("is-landed");
-    void pip.offsetWidth;
-    pip.classList.add("is-landed");
-  }
-  const stamp = el.querySelector(".glod-stamp");
-  if (!stamp || !Number.isInteger(degree)) return;
-  const keys = DEGREE_STAMP[stamps] ?? DEGREE_STAMP.attack;
-  stamp.textContent = t(keys[degree]);
-  stamp.dataset.d = DEGREE[degree];
-  el.classList.add("is-stamped");
   clearTimeout(el._glodStamp);
-  el._glodStamp = setTimeout(() => el.classList.remove("is-stamped"), Math.max(400, TIMING.stampHold * (motion || 1)));
-}
-
-/**
- * The landing on the line's tag, for a line whose plate is closed: the tag
- * takes the degree's colour and word for the same hold. The tag is what the
- * table is looking at off-turn, so a roll that lands there should say so.
- */
-export function playTagLanding(el, { degree, stamps = "attack", t = ident, motion = 1 }) {
-  if (!el || !Number.isInteger(degree)) return;
-  const keys = DEGREE_STAMP[stamps] ?? DEGREE_STAMP.attack;
-  el.dataset.d = DEGREE[degree];
-  el.dataset.word = t(keys[degree]);
+  el.querySelector(".glod-pip.is-landed")?.classList.remove("is-landed");
   el.classList.remove("is-stamped");
-  void el.offsetWidth;
-  el.classList.add("is-stamped");
-  clearTimeout(el._glodStamp);
-  el._glodStamp = setTimeout(() => el.classList.remove("is-stamped"), Math.max(400, TIMING.stampHold * (motion || 1)));
+  const pip = el.querySelector(`.glod-strip .glod-pip[data-face="${face}"]`);
+  const stamp = el.querySelector(".glod-stamp");
+  pip?.classList.remove("is-resolving");
+  if (motion > 0) void el.offsetWidth;
+  pip?.classList.add("is-landed");
+  if (stamp) { stamp.textContent = ""; delete stamp.dataset.d; }
+  if (stamp && Number.isInteger(degree)) {
+    const keys = DEGREE_STAMP[stamps] ?? DEGREE_STAMP.attack;
+    stamp.textContent = t(keys[degree]);
+    stamp.dataset.d = DEGREE[degree];
+    el.classList.add("is-stamped");
+  }
+  el._glodStamp = setTimeout(() => {
+    el.classList.remove("is-stamped");
+    pip?.classList.remove("is-landed");
+    if (stamp) { stamp.textContent = ""; delete stamp.dataset.d; }
+  }, Math.max(400, TIMING.stampHold * (motion || 1)));
 }

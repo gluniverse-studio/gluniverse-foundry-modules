@@ -7,12 +7,11 @@
    Ink and Signal (DESIGN.md, docs/adr/0012). Black ink plates with paper
    type and the chamfered lower-right corner. Nothing here belongs to one
    campaign: the only hue is the tone of the line being written or read, and
-   every line carries it the same way, as a spine down its left edge, in the
-   box, the log, the balloon and the lane alike. Say is paper, Do amber, Think
+   the voice mark repeats from the log to the balloon and caption lane. Say is paper, Do amber, Think
    info blue, the Narrator dim, table talk steel.
 
    Two voices of type. Google Sans Flex is what the interface says and what a
-   character says aloud; Cormorant Garamond italic is what the story narrates:
+   character says aloud; Upright Cormorant Garamond is what the story narrates:
    a Do line, a thought, the Narrator. The stream cards these lines become set
    the same serif (docs/adr/0007).
 
@@ -39,7 +38,7 @@
   --glrp-shade: var(--gl-is-shade);
   --glrp-on: var(--gl-is-on-slab);
   /* An older line steps back, and still reads at 4.5:1 over a map. */
-  --glrp-old: 0.62;
+  --glrp-old: 0.82;
   /* The tones. One at a time, on the line it belongs to. */
   --glrp-say: var(--glrp-paper);
   --glrp-do: var(--gl-is-amber);
@@ -85,7 +84,7 @@ body.glrp-on #message-modes [data-mode="ic"] { display: none; }
 .glrp-mono {
   display: grid;
   place-items: center;
-  font: italic 600 13px/1 var(--glrp-serif);
+  font: 600 13px/1 var(--glrp-serif);
   color: var(--glrp-dim);
 }
 
@@ -101,8 +100,10 @@ body.glrp-on #message-modes [data-mode="ic"] { display: none; }
   position: relative;
   isolation: isolate;
   display: grid;
-  gap: 4px;
-  padding: 4px;
+  --glrp-seat: 36px;
+  grid-template-columns: minmax(0,1fr) min(56%,180px);
+  gap: 2px;
+  padding: 3px;
   font-family: var(--glrp-sans);
   color: var(--glrp-text);
   pointer-events: all;
@@ -113,11 +114,10 @@ body.glrp-on #message-modes [data-mode="ic"] { display: none; }
   inset: 0;
   z-index: -1;
   background: var(--glrp-ink-1);
-  box-shadow: inset 0 0 0 1px var(--glrp-line-strong);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut)), calc(100% - var(--gl-is-cut)) 100%, 0 100%);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - var(--gl-is-cut)), calc(100% - var(--gl-is-cut)) 100%,0 100%,0 10px);
 }
+.glrp-bar:has(.glrp-chip)::before { background: linear-gradient(110deg, var(--glrp-hue) 0 38px, var(--glrp-ink-1) 38px); }
 .glrp-row {
-  position: relative;
   display: flex;
   min-width: 0;
 }
@@ -132,8 +132,9 @@ body.glrp-on #message-modes [data-mode="ic"] { display: none; }
   gap: 8px;
   width: 100%;
   min-width: 0;
-  height: 32px;
-  padding: 0 10px 0 4px;
+  position: relative;
+  height: 36px;
+  padding: 0 5px 0 calc(var(--glrp-seat) + 4px);
   transition: background-color var(--gl-d-quick) var(--gl-ease), scale var(--gl-d-brisk) var(--gl-ease);
 }
 .glrp-bar .glrp-chip[aria-expanded="true"] { background: var(--glrp-selected); }
@@ -142,15 +143,38 @@ body.glrp-on #message-modes [data-mode="ic"] { display: none; }
    fades and the name drops to dim. Its type keeps a readable tone rather than fading with it. */
 .glrp-bar[data-glrp-mode="ooc"] .glrp-chip:not([aria-expanded="true"], :hover, :focus-visible) .glrp-avatar { opacity: 0.5; }
 .glrp-bar[data-glrp-mode="ooc"] .glrp-chip:not([aria-expanded="true"], :hover, :focus-visible) .glrp-chip-name { color: var(--glrp-dim); font-weight: 500; }
-.glrp-chip .glrp-avatar { width: 24px; height: 24px; transition: opacity var(--gl-d-quick) var(--gl-ease); }
-.glrp-chip .glrp-chip-name { transition: color var(--gl-d-quick) var(--gl-ease); }
-.glrp-chip-as {
-  flex: none;
-  font: 700 var(--gl-is-t-meta)/1 var(--glrp-sans);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--glrp-faint);
+/* The portrait anchors the name and the mode switch, both keyboard targets
+   stay independent. The picker's containing block remains the whole bar. */
+.glrp-chip .glrp-avatar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--glrp-seat);
+  height: var(--glrp-seat);
+  object-position: 50% 20%;
+  font-size: var(--gl-is-t-display);
+  transition: opacity var(--gl-d-quick) var(--gl-ease);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut)), calc(100% - var(--gl-is-cut)) 100%, 0 100%);
 }
+.glrp-bar:has(.glrp-locked) { grid-template-columns: 1fr 48px; }
+.glrp-bar:has(.glrp-locked) .glrp-modes { grid-template-columns: 1fr; }
+.glrp-bar:has(.glrp-locked) .glrp-mode:disabled { display: none; }
+.glrp-bar:has(.glrp-locked) .glrp-ink { width: calc(100% - 4px); translate: none; }
+.glrp-bar .glrp-chip:focus-visible .glrp-avatar { outline: var(--gl-is-focus-ring); outline-offset: -2px; }
+.glrp-bar:has(.glrp-chip) .glrp-chip-name { font-size: var(--gl-is-t-body); font-weight: 700; }
+.glrp-bar .glrp-chip::after {
+  content: "";
+  display: block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border: solid var(--glrp-dim);
+  border-width: 2px 2px 0 0;
+  transform: translateY(25%) rotate(-45deg);
+}
+.glrp-bar .glrp-chip[aria-expanded="true"]::after { transform: translateY(-25%) rotate(135deg); }
+.glrp-chip .glrp-chip-name { transition: color var(--gl-d-quick) var(--gl-ease); }
 .glrp-chip-name {
   flex: 0 1 auto;
   min-width: 0;
@@ -161,7 +185,6 @@ body.glrp-on #message-modes [data-mode="ic"] { display: none; }
   color: var(--glrp-text);
 }
 /* A tag: ink with a hairline, the 115° wedge on its right edge. */
-.glrp-chip-tag,
 .glrp-picker-tag,
 .glrp-ooc-tag {
   flex: none;
@@ -173,15 +196,6 @@ body.glrp-on #message-modes [data-mode="ic"] { display: none; }
   background: var(--glrp-ink-3);
   clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
 }
-.glrp-chip-caret {
-  flex: none;
-  margin-left: auto;
-  font-size: 9px;
-  color: var(--glrp-dim);
-  transition: rotate var(--gl-d-brisk) var(--gl-ease);
-}
-.glrp-chip[aria-expanded="true"] .glrp-chip-caret { rotate: 180deg; }
-
 /* nobody to speak as */
 .glrp-bar .glrp-locked {
   display: flex;
@@ -204,7 +218,7 @@ body.glrp-on #message-modes [data-mode="ic"] { display: none; }
   gap: 2px;
   padding: 2px;
   background: var(--glrp-ink-0);
-  box-shadow: inset 0 0 0 1px var(--glrp-line);
+  box-shadow: inset 0 1px var(--glrp-line);
 }
 /* The slab under the pressed tab, in the mode's tone. It slides from the old tab (composer.mjs sets
    --glrp-from and --glrp-from-tone), on translate and colour only. */
@@ -216,7 +230,7 @@ body.glrp-on #message-modes [data-mode="ic"] { display: none; }
   width: calc((100% - 4px - (var(--glrp-tabs, 4) - 1) * 2px) / var(--glrp-tabs, 4));
   translate: calc(var(--glrp-at, 0) * (100% + 2px)) 0;
   background: var(--glrp-hue);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-sm)), calc(100% - var(--gl-is-cut-sm)) 100%, 0 100%);
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
   pointer-events: none;
 }
 .glrp-ink.glrp-ink-slide { animation: glrp-ink-slide var(--gl-d-brisk) var(--gl-ease) both; }
@@ -234,18 +248,18 @@ body.glrp-on #message-modes [data-mode="ic"] { display: none; }
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
-  height: 28px;
+  height: 32px;
   cursor: pointer;
   font: 700 var(--gl-is-t-meta)/1 var(--glrp-sans);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0;
   white-space: nowrap;
   color: color-mix(in oklab, var(--glrp-tab) 48%, var(--glrp-dim));
   transition: color var(--gl-d-quick) var(--gl-ease), background-color var(--gl-d-quick) var(--gl-ease), scale var(--gl-d-brisk) var(--gl-ease);
 }
-.glrp-mode > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.glrp-mode > span { min-width: 0; max-width: 100%; padding-block: 2px; overflow: hidden; text-overflow: ellipsis; }
 .glrp-mode[data-glrp-tone="ooc"] { --glrp-tab: var(--glrp-ooc); }
 .glrp-mode[data-glrp-tone="say"] { --glrp-tab: var(--glrp-say); }
 .glrp-mode[data-glrp-tone="do"] { --glrp-tab: var(--glrp-do); }
@@ -400,7 +414,7 @@ body.glrp-on #message-modes [data-mode="ic"] { display: none; }
 }
 #chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-glrp-mode="narrator"]) > .editor-container .editor-content {
   font-family: var(--glrp-serif);
-  font-style: italic;
+  font-style: normal;
   font-weight: 500;
   font-size: 17px;
   line-height: 1.25;
@@ -414,7 +428,7 @@ textarea#chat-message[data-glrp-mode] {
   color: var(--glrp-text);
 }
 textarea#chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-glrp-mode="narrator"]) {
-  font: italic 500 17px/1.25 var(--glrp-serif);
+  font: 550 17px/1.25 var(--glrp-serif);
 }
 
 /* With the sidebar collapsed the box lives in the notification area, a grid; the bar gets a row. */
@@ -429,25 +443,29 @@ textarea#chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-
 
 .chat-message.glrp-msg {
   position: relative;
-  padding: 8px 10px 10px 14px;
+  padding: 7px 8px 8px 53px;
+  min-height: 55px;
+  box-sizing: border-box;
   border: 0;
   border-radius: 0;
-  background: var(--glrp-ink-2);
-  box-shadow: inset 0 0 0 1px var(--glrp-line);
+  background:
+    linear-gradient(112deg,transparent 39px,color-mix(in oklab,var(--glrp-hue) 38%,transparent) 39px 41px,transparent 41px 44px,color-mix(in oklab,var(--glrp-hue) 8%,transparent) 44px 47px,transparent 47px),
+    linear-gradient(105deg, transparent 0 12px,var(--glrp-ink-0) 38px,var(--glrp-ink-1));
+  box-shadow: none;
   color: var(--glrp-text);
   font-family: var(--glrp-sans);
 }
-.chat-message.glrp-msg::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: var(--glrp-spine);
-  background: var(--glrp-spine-ink);
-}
-.chat-message.glrp-msg[data-glrp-mode="think"]::before {
-  background: repeating-linear-gradient(180deg, var(--glrp-spine-ink) 0 4px, transparent 4px 7px);
+/* Leave the native header and the message controls in flow. The portrait
+   occupies its own left margin all the way down a short entry. */
+.chat-message.glrp-msg .message-header { position: static; }
+.glrp-voice {
+  display: inline-block;
+  vertical-align: middle;
+  color: var(--glrp-hue);
+  margin-inline-end: 4px;
+  width: 16px;
+  height: 15px;
+  flex: none;
 }
 .chat-message.glrp-msg .message-header {
   align-items: center;
@@ -466,19 +484,29 @@ textarea#chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-
 .chat-message.glrp-msg .flavor-text { flex: 0 0 100%; font: var(--gl-is-t-meta)/1.3 var(--glrp-sans); color: var(--glrp-dim); }
 .glrp-head-wrap { flex: 1; min-width: 0; }
 .glrp-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.glrp-head .glrp-portrait { width: 26px; height: 26px; }
+.glrp-head .glrp-portrait {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: 39px;
+  height: 41px;
+  object-position: 50% 22%;
+  clip-path: polygon(7px 0,100% 0,100% calc(100% - var(--gl-is-cut)),calc(100% - var(--gl-is-cut)) 100%,0 100%,0 7px);
+}
 .glrp-head .glrp-portrait.glrp-mono { font-size: 15px; }
-.glrp-who { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.glrp-who { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
 .glrp-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 600 var(--gl-is-t-lead)/1.15 var(--glrp-sans);
+  font: 750 var(--gl-is-t-lead)/1.25 var(--glrp-sans);
   color: var(--glrp-text);
 }
 .glrp-hidden { font-size: 10px; color: var(--glrp-dim); }
 .glrp-label {
+  display: inline-flex;
+  align-items: center;
   flex: none;
   font: 700 var(--gl-is-t-meta)/1 var(--glrp-sans);
   letter-spacing: 0.1em;
@@ -494,7 +522,7 @@ textarea#chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-
 .chat-message.glrp-msg[data-glrp-mode="say"] .glrp-body::after { content: "”"; color: var(--glrp-dim); }
 .chat-message.glrp-msg[data-glrp-mode="say"] .glrp-body > p { display: inline; }
 .chat-message.glrp-msg:is([data-glrp-mode="do"], [data-glrp-mode="think"]) .glrp-body {
-  font: italic 500 17px/1.3 var(--glrp-serif);
+  font: 550 17px/1.3 var(--glrp-serif);
 }
 .glrp-lead { font-weight: 700; font-style: inherit; color: var(--glrp-do); }
 .chat-message.glrp-msg[data-glrp-mode="think"] .glrp-body { color: var(--glrp-think-ink); }
@@ -525,7 +553,7 @@ textarea#chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-
   background: var(--glrp-line-strong);
 }
 .chat-message.glrp-msg[data-glrp-mode="narrator"] .glrp-body {
-  font: italic 500 18px/1.3 var(--glrp-serif);
+  font: 550 18px/1.3 var(--glrp-serif);
   color: var(--glrp-text);
 }
 
@@ -576,64 +604,167 @@ textarea#chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-
 }
 .glrp-bub-stack { display: grid; gap: 4px; justify-items: center; }
 
+/* The speaker owns a single sheet of paper. A continuing line takes a
+   quieter slip just above it. A thought keeps its own dark ground. */
 .glrp-balloon {
-  position: relative;
-  max-width: 260px;
-  padding: 7px 14px 9px 14px;
-  background-color: var(--glrp-ink-1);
-  background-image: linear-gradient(var(--glrp-spine-ink), var(--glrp-spine-ink));
-  background-size: var(--glrp-spine) 100%;
-  background-position: left top;
-  background-repeat: no-repeat;
-  box-shadow: inset 0 0 0 1px var(--glrp-line-strong);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut)), calc(100% - var(--gl-is-cut)) 100%, 0 100%);
-  font: 500 var(--gl-is-t-title)/1.32 var(--glrp-sans);
-  color: var(--glrp-text);
-  text-align: left;
+  display: grid;
+  gap: 1px;
+  width: fit-content;
+  min-width: 0;
+  max-width: min(260px, 80vw);
+  padding: 7px 15px 9px;
+  box-sizing: border-box;
+  font: 550 var(--gl-is-t-title)/1.3 var(--glrp-sans);
+  background: var(--glrp-paper);
+  color: var(--glrp-on);
+  text-wrap: pretty;
   overflow-wrap: anywhere;
+  clip-path: polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);
   transition: opacity var(--gl-d-swift) var(--gl-ease);
 }
-/* The nameplate. Over the map the speaker's name is a solid slab of the line's tone, wedged on its
-   right and joined to the spine on its left, so who is talking reads from across the board. It wipes
-   in a beat after its plate lands: the one authored moment of a line's arrival. */
-:is(.glrp-balloon-who, .glrp-line-who) {
-  display: block;
-  width: fit-content;
-  max-width: 100%;
-  box-sizing: border-box;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 3px 16px 2px 12px;
-  font: 700 var(--gl-is-t-meta)/1.3 var(--glrp-sans);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--glrp-on);
+.glrp-balloon .glrp-balloon-who { margin: 0; color: inherit; }
+.glrp-balloon .glrp-voice { color: inherit; }
+.glrp-bub[data-glrp-mode="say"] .glrp-aside { color: color-mix(in oklab, var(--glrp-do) 32%, var(--glrp-on)); }
+.glrp-balloon.glrp-old { padding-block: 5px; font-size: var(--gl-is-t-body); }
+/* Keep both speaker labels for impersonation or alias changes. */
+.glrp-balloon.glrp-continuation .glrp-balloon-who { display: none; }
+.glrp-bub--below.glrp-flip {
+  transform-origin: 50% 100%;
+  transform: translate(-50%, calc(-100% - 6px)) scale(var(--glrp-scale, 1));
+}
+.glrp-bub--above.glrp-flip {
+  transform-origin: 50% 0;
+  transform: translate(-50%, 4px) scale(var(--glrp-scale, 1));
+}
+.glrp-bub.glrp-flip :is(.glrp-tail,.glrp-puffs) { order: -1; transform: rotate(180deg); }
+.glrp-bub :is(.glrp-tail,.glrp-puffs) { translate: var(--glrp-tail-x,0) 0; }
+.glrp-balloon.glrp-enter .glrp-balloon-txt {
+  animation: glrp-speak var(--gl-d-brisk) var(--gl-ease) both;
+}
+@keyframes glrp-speak {
+  from { opacity: 0.2; translate: 0 -3px; }
+}
+/* A cropped portrait is printed into the left edge of a spoken line.
+   Consecutive lines cede it to the newest one. The slash and tint release
+   at different times while the words hold their reading position. */
+.glrp-balloon {
+  --glrp-print: var(--glrp-on);
+  position: relative;
+  isolation: isolate;
+}
+.glrp-bub[data-glrp-mode="think"] .glrp-balloon { --glrp-print: var(--glrp-think); }
+.glrp-balloon:has(.glrp-cameo):not(.glrp-continuation) { padding-left: 59px; }
+.glrp-balloon.glrp-continuation .glrp-cameo { display: none; }
+.glrp-cameo {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 54px;
+  background: var(--glrp-print);
+  clip-path: polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%);
+}
+.glrp-cameo .glrp-avatar {
+  width: 100%;
+  height: 100%;
+  object-position: 48% 24%;
+  clip-path: polygon(0 0,calc(100% - 3px) 0,calc(100% - 17px) 100%,0 100%);
+}
+.glrp-cameo::before,
+.glrp-cameo::after,
+.glrp-balloon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.glrp-cameo::before {
+  z-index: 1;
   background: var(--glrp-hue);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  mix-blend-mode: hard-light;
+  opacity: 0;
 }
-.glrp-balloon-who { max-width: calc(100% + 14px); margin: -7px 0 6px -14px; padding-left: 14px; }
-.glrp-enter :is(.glrp-balloon-who, .glrp-line-who) {
-  animation: glrp-plate-in var(--gl-d-brisk) var(--gl-ease) calc(var(--gl-d-swift) / 2) both;
+.glrp-cameo::after {
+  background: linear-gradient(0deg,var(--glrp-ink-0),transparent 36%),
+    conic-gradient(var(--glrp-ink-0) 25%,transparent 25%) 0 0 / 3px 3px;
+  mask-image: linear-gradient(30deg,var(--glrp-paper),transparent 54%);
 }
-@keyframes glrp-plate-in {
-  from { clip-path: polygon(0 0, 8px 0, 0 100%, 0 100%); }
+.glrp-balloon::after {
+  z-index: -1;
+  background:
+    linear-gradient(128deg,transparent calc(100% - 10px),var(--glrp-print) calc(100% - 10px) calc(100% - 8px),transparent calc(100% - 8px)),
+    conic-gradient(var(--glrp-print) 25%,transparent 25%) 0 0 / 3px 3px;
+  mask-image: linear-gradient(135deg,transparent calc(100% - 44px),var(--glrp-print));
+  opacity: .55;
+}
+.glrp-enter .glrp-cameo::before {
+  animation: glrp-imprint var(--gl-d-swift) var(--gl-ease-sharp) both;
+}
+.glrp-enter .glrp-cameo .glrp-avatar,
+.glrp-enter .glrp-line-art {
+  animation: glrp-unseal var(--gl-d-swift) var(--gl-ease) both;
+}
+@keyframes glrp-imprint {
+  0%, 20% { opacity: .9; transform: translateX(0); }
+  74%, 100% { opacity: 0; transform: translateX(100%); }
+}
+@keyframes glrp-unseal {
+  from { transform: translateX(-12%) scale(1.12); opacity: .15; }
+}
+.glrp-balloon-who .glrp-voice { width: 13px; margin-inline-end: 1px; }
+.glrp-balloon-who { padding-right: 12px; }
+.glrp-balloon .glrp-balloon-who::after {
+  display: block;
+  height: 8px;
+  flex: 0 0 24px;
+  margin-inline-start: 2px;
+  background: var(--glrp-print);
+  clip-path: polygon(0 50%, 60% 42%,75% 0,90% 42%,100% 50%,90% 58%,75% 100%,60% 58%);
+  opacity: .68;
+}
+/* A voice mark and a ruled name. Only the mark opens, so the speaker
+   and the first line can be read from the same frame. */
+:is(.glrp-balloon-who, .glrp-line-who) {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding-block: 1px;
+  font: 750 var(--gl-is-t-body)/1.35 var(--glrp-sans);
+  color: var(--glrp-hue);
+  overflow-wrap: anywhere;
+}
+:is(.glrp-balloon-who, .glrp-line-who)::after {
+  content: "";
+  flex: 1 0 12px;
+  height: 1px;
+  background: color-mix(in oklab, var(--glrp-hue) 36%, transparent);
+  margin-inline-start: 5px;
+  transform-origin: left;
+}
+.glrp-balloon-who { margin-bottom: 3px; }
+.glrp-enter :is(.glrp-balloon-who, .glrp-line-who)::after {
+  animation: glrp-rule-draw var(--gl-d-swift) var(--gl-ease) both;
+}
+.glrp-enter .glrp-voice { animation: glrp-open var(--gl-d-swift) var(--gl-ease) both; }
+@keyframes glrp-open {
+  from { clip-path: inset(0 48%); }
+  to { clip-path: inset(0); }
+}
+@keyframes glrp-rule-draw {
+  from { transform: scaleX(0); }
 }
 .glrp-balloon-txt { display: block; }
 .glrp-balloon.glrp-old { opacity: var(--glrp-old); }
-/* The tail: a right-angled wedge whose upright edge drops onto the token's centre line. */
+/* The tail stays centred on the speaking token. */
 .glrp-tail {
-  width: 11px;
-  height: 8px;
-  translate: 5.5px 0;
-  background: var(--glrp-ink-1);
-  clip-path: polygon(0 0, 100% 0, 0 100%);
+  width: 14px;
+  height: 7px;
+  background: var(--glrp-paper);
+  clip-path: polygon(0 0, 100% 0, 30% 100%);
 }
 
-/* Think: the narrated voice in a cool tint, a dashed spine, and two beads trailing off. */
+/* Think: the narrated voice in a cool tint and two beads trailing off. */
 .glrp-bub[data-glrp-mode="think"] .glrp-balloon {
-  background-image: repeating-linear-gradient(180deg, var(--glrp-spine-ink) 0 4px, transparent 4px 7px);
-  font: italic 500 17px/1.22 var(--glrp-serif);
+  background: color-mix(in oklab, var(--glrp-ink-1) 90%, var(--glrp-think));
+  font: 550 17px/1.22 var(--glrp-serif);
   color: var(--glrp-think-ink);
 }
 .glrp-puffs { display: grid; justify-items: center; gap: 3px; padding-top: 4px; }
@@ -646,14 +777,14 @@ textarea#chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-
 .glrp-puffs i:nth-child(1) { width: 8px; height: 8px; }
 .glrp-puffs i:nth-child(2) { width: 4px; height: 4px; }
 
-/* Do: narration under the token, no plate, the name in the amber of an action. The scrim under it is
-   shade from the dark tint channel, there only so the line reads on a bright map. */
+/* The action line keeps a solid ground under its text, even on snow maps. */
 .glrp-bub[data-glrp-mode="do"] { max-width: 320px; }
 .glrp-cap-line {
-  padding: 4px 18px 6px;
+  padding: 6px 24px 8px;
+  text-wrap: balance;
   text-align: center;
-  background: radial-gradient(closest-side, rgb(var(--gl-tint-dark) / 0.66), rgb(var(--gl-tint-dark) / 0));
-  font: italic 500 18px/1.25 var(--glrp-serif);
+  background: linear-gradient(90deg, transparent, var(--glrp-ink-0) 22px calc(100% - 22px), transparent);
+  font: 550 18px/1.25 var(--glrp-serif);
   color: var(--glrp-text);
   text-shadow: 0 1px 2px rgb(var(--gl-tint-dark) / 0.9), 0 0 10px rgb(var(--gl-tint-dark) / 0.6);
   overflow-wrap: anywhere;
@@ -680,30 +811,32 @@ textarea#chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-
 .glrp-line {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   max-width: 100%;
-  padding: 6px 18px 7px 6px;
+  padding-right: 26px;
   box-sizing: border-box;
-  background-color: var(--glrp-ink-1);
-  background-image: linear-gradient(var(--glrp-spine-ink), var(--glrp-spine-ink));
-  background-size: var(--glrp-spine) 100%;
-  background-position: left top;
-  background-repeat: no-repeat;
-  box-shadow: inset 0 0 0 1px var(--glrp-line-strong);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut)), calc(100% - var(--gl-is-cut)) 100%, 0 100%);
+  background: linear-gradient(90deg,transparent 8px,var(--glrp-ink-0) 34px calc(100% - 26px),transparent);
   transition: opacity var(--gl-d-swift) var(--gl-ease);
 }
-.glrp-line[data-glrp-mode="think"] {
-  background-image: repeating-linear-gradient(180deg, var(--glrp-spine-ink) 0 4px, transparent 4px 7px);
+.glrp-line .glrp-line-art {
+  width: 80px;
+  height: 62px;
+  object-position: 50% 20%;
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 16px) 100%, 0 100%, 0 12px);
+  transition: width var(--gl-d-brisk) var(--gl-ease), height var(--gl-d-brisk) var(--gl-ease);
 }
-.glrp-line .glrp-line-art { width: 32px; height: 32px; margin-left: 4px; }
+.glrp-line.glrp-old .glrp-line-art { width: 43px; height: 40px; clip-path: none; }
+.glrp-line.glrp-old .glrp-line-body { padding-block: 3px; }
+.glrp-line.glrp-old :is(.glrp-line-who,.glrp-line-txt) { display: inline; font-size: var(--gl-is-t-body); }
+.glrp-line.glrp-old .glrp-line-who { margin-right: 6px; }
+.glrp-line.glrp-old .glrp-line-who::after { display: none; }
 .glrp-line .glrp-line-art.glrp-mono { font-size: 16px; }
-.glrp-line-body { min-width: 0; }
-.glrp-line-who { margin-bottom: 5px; }
+.glrp-line-body { min-width: 0; padding: 5px 0 7px; }
+.glrp-line-who { margin-bottom: 2px; }
 .glrp-line-txt { font: 500 var(--gl-is-t-title)/1.3 var(--glrp-sans); color: var(--glrp-text); overflow-wrap: anywhere; }
 .glrp-line[data-glrp-mode="say"] .glrp-line-txt::before { content: "“"; color: var(--glrp-dim); }
 .glrp-line[data-glrp-mode="say"] .glrp-line-txt::after { content: "”"; color: var(--glrp-dim); }
-.glrp-line:is([data-glrp-mode="do"], [data-glrp-mode="think"]) .glrp-line-txt { font: italic 500 18px/1.22 var(--glrp-serif); }
+.glrp-line:is([data-glrp-mode="do"], [data-glrp-mode="think"]) .glrp-line-txt { font: 550 18px/1.22 var(--glrp-serif); }
 .glrp-line[data-glrp-mode="think"] .glrp-line-txt { color: var(--glrp-think-ink); }
 .glrp-line.glrp-old { opacity: var(--glrp-old); }
 
@@ -711,23 +844,49 @@ textarea#chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-
 .glrp-line--narr {
   display: block;
   padding: 6px 48px 10px;
-  background: radial-gradient(closest-side, rgb(var(--gl-tint-dark) / 0.72), rgb(var(--gl-tint-dark) / 0));
+  background: linear-gradient(90deg, transparent, var(--glrp-ink-0) 40px calc(100% - 40px), transparent);
+  text-wrap: balance;
   box-shadow: none;
   clip-path: none;
   text-align: center;
 }
 .glrp-line--narr .glrp-line-txt {
-  font: italic 500 25px/1.22 var(--glrp-serif);
+  font: 550 25px/1.22 var(--glrp-serif);
   text-shadow: 0 1px 3px rgb(var(--gl-tint-dark) / 1), 0 0 14px rgb(var(--gl-tint-dark) / 0.7);
 }
 
+/* Narration finishes on a pair of drawn hairlines, with the same split
+   point that introduces speech. A Do line carries a shorter amber rule. */
+:is(.glrp-line--narr,.glrp-cap-line) { position: relative; }
+.glrp-line--narr { padding-block: 10px 12px; }
+:is(.glrp-line--narr,.glrp-cap-line)::before,
+.glrp-line--narr::after {
+  position: absolute;
+  pointer-events: none;
+  content: "";
+  inset: auto 4% 0;
+  height: 9px;
+  background: var(--glrp-hue);
+  clip-path: polygon(0 48%,calc(50% - 13px) 39%,calc(50% - 7px) 10%,50% 47%,calc(50% + 7px) 10%,calc(50% + 13px) 39%,100% 48%,calc(50% + 13px) 59%,calc(50% + 7px) 90%,50% 53%,calc(50% - 7px) 90%,calc(50% - 13px) 59%);
+  opacity: .8;
+}
+.glrp-line--narr::after { top: 0; bottom: auto; }
+.glrp-line--narr.glrp-enter::before,
+.glrp-line--narr.glrp-enter::after,
+.glrp-cap-line.glrp-enter::before {
+  animation: glrp-etch var(--gl-d-glide) var(--gl-ease) both;
+}
+@keyframes glrp-etch {
+  from { transform: scaleX(.12); opacity: .05; }
+  30% { opacity: 1; }
+}
 /* ── asides in a Say line ──────────────────────────────────────────────────
    "Hold the line! *draws her blade* Run!" The words stay in the speaking
    voice; the aside drops into the narrated one, in the Do tone, and in a
    quoted line the quote marks close before it and reopen after it. */
 .glrp-aside {
   font-family: var(--glrp-serif);
-  font-style: italic;
+  font-style: normal;
   font-weight: 500;
   font-size: 1.1em;
   font-size-adjust: ex-height from-font;

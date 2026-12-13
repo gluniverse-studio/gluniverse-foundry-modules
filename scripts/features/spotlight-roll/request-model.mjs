@@ -114,15 +114,16 @@ export function viewModel(req, i, res, i18n, gm = {}) {
   const s = req.slots[i];
   const mods = (res?.mods ?? s.mods).map((m) => ({ ...m, optional: true }));
   const modTotal = mods.filter((m) => m.enabled).reduce((a, m) => a + m.value, 0);
-  const thrown = !!s.throw;
-  const sealed = thrown && !res;
+  // The entitled socket result may precede the public throw stamp.
+  const thrown = !!s.throw || !!res;
+  const sealed = thrown && (!res || !!res.sealed);
   const dcVal = res?.dc ?? (req.dc.mode === "shown" ? req.dc.value : gm.dcValue ?? null);
   const degree = res?.degree ?? null;
   const fortune = req.fortune === "none" ? null : req.fortune;
   return {
     actor: { name: s.name, title: s.title, img: s.img },
     request: { title: req.title, check: req.check.label, kind: i18n.t(KIND_KEY[req.check.kind]), traits: req.check.traits },
-    dc: { value: thrown || req.dc.mode === "shown" || gm.dcValue != null ? dcVal : null, mode: req.dc.has ? req.dc.mode : "none" },
+    dc: { value: req.dc.mode === "shown" || (req.dc.mode === "hidden" && !sealed && (thrown || gm.dcValue != null)) ? dcVal : null, mode: req.dc.has ? req.dc.mode : "none" },
     mods,
     modTotal,
     formula: req.check.kind === "formula" ? req.check.formula : null,

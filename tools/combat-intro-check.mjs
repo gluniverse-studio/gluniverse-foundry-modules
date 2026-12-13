@@ -19,7 +19,7 @@
  *     only once every slot has landed.
  *   • Every uniform a skin declares is written by its `write`, and every one it
  *     writes is declared. A uniform nobody writes holds its first value forever.
- *   • Every sound cue resolves to a file for every skin.
+ *   • Neither skin may ship or play sound effects.
  *   • The skins are scoped (docs/adr/0001-scoped-skins.md): no `:root` write,
  *     every rule under the feature's own skinned root, and Aegis danger stays
  *     distinct from its red accent.
@@ -140,7 +140,7 @@ if (!/initiative == null\);\s*\n?\s*if \(fresh\.length\)/.test(main)) fail("late
 if (!/vis\.mystery \? \{ name: `mystery-/.test(main)) fail("secrecy: a mystified creature's kind key must not carry its name or compendium source");
 
 /* ── 4. purity ───────────────────────────────────────────────────────── */
-const PURE = ["constants.mjs", "timeline.mjs", "state-model.mjs", "director.mjs", "overlay.mjs", "backdrop.mjs", "sound.mjs", "skins/index.mjs", "skins/etched.mjs", "skins/aegis.mjs", "skins/aegis-glsl.mjs", "skins/aegis-scramble.mjs"];
+const PURE = ["constants.mjs", "timeline.mjs", "state-model.mjs", "cast.mjs", "director.mjs", "overlay.mjs", "backdrop.mjs", "skins/index.mjs", "skins/etched.mjs", "skins/aegis.mjs"];
 for (const f of PURE) {
   const src = strip(read(`${FEAT}/${f}`));
   // `canvas` alone is a fine local name for an HTMLCanvasElement; Foundry's is reached through its members.
@@ -161,7 +161,7 @@ for (const n of BD.PRELUDE_UNIFORMS) if (!preludeNames.has(n)) fail(`backdrop: P
 const dirSrc = strip(read(`${FEAT}/director.mjs`));
 for (const n of BD.PRELUDE_UNIFORMS) if (!dirSrc.includes(n)) fail(`director: prelude uniform ${n} is never written`);
 for (const [id, skin] of Object.entries(SKIN_MODULES)) {
-  for (const k of ["id", "fragment", "uniforms", "write", "SHED_ORDER", "sounds"]) if (skin[k] == null) fail(`skins: ${id} has no ${k}`);
+  for (const k of ["id", "fragment", "uniforms", "write", "SHED_ORDER"]) if (skin[k] == null) fail(`skins: ${id} has no ${k}`);
   if (skin.id !== id) fail(`skins: ${id} reports id ${skin.id}`);
   const names = new Set(skin.uniforms.map((u) => u.name));
   for (const n of names) if (preludeNames.has(n)) fail(`skins: ${id} redeclares prelude uniform ${n} (a duplicate declaration fails to compile)`);
@@ -191,12 +191,10 @@ for (const [id, skin] of Object.entries(SKIN_MODULES)) {
   if (order.at(-1) !== "backdrop") fail(`shed: ${id}'s ladder must shed the whole backdrop last`);
   for (const s of skin.SHED_ORDER) if (!order.includes(s)) fail(`shed: ${id}'s ${s} is missing from its ladder`);
   if (!skin.SHED_ORDER.length) fail(`shed: ${id} has nothing to shed before the whole backdrop`);
-  for (const cue of C.CUES) {
-    const p = skin.sounds?.[cue];
-    if (!p) fail(`sound: ${id} has no file for cue ${cue} (a silent beat)`);
-    else if (!existsSync(join(ROOT, p))) fail(`sound: ${id}'s ${cue} points at a missing file ${p}`);
-  }
+  if (skin.sounds) fail(`sound: ${id} still binds an audio bank`);
 }
+if (/AudioContext|AudioHelper|soundFor\(|createSoundPlayer|\.cue\(/.test(strip(main + dirSrc))) fail("intro must be silent");
+if (!/data\.sound\s*=\s*null/.test(read("scripts/features/spotlight-roll/pf2e-roll.mjs"))) fail("cinematic chat playback must be silent");
 for (const s of DR.SHED_ORDER) if (!/\.allows\(/.test(dirSrc)) { fail("shed: the director never asks the ladder"); break; }
 
 /* ── 6. CSS: skins scoped, tokens respected ──────────────────────────── */

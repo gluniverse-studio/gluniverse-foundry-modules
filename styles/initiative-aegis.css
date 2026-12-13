@@ -94,7 +94,7 @@
   --gluni-tyrant-deep: var(--gluni-aegis-deep);
   /* The Cutline ink and paper ramp, in this skin's materials. Paper is bone;
      the chrome that is paper on the default rail is restated in the accent
-     below (the TURN tag, the top rule, the slashes). */
+     below (the TURN tag, the top rule, the brackets). */
   --gluni-ink-0: var(--gluni-aegis-void);
   --gluni-ink-1: var(--gluni-aegis-surface);
   --gluni-ink-2: var(--gluni-aegis-raised);
@@ -144,7 +144,7 @@
 }
 
 /* ---- Header: round block, drag handle, turn controls --------------------- */
-/* The Cutline wedges, printed: a halftone panel under a hard red line, the
+/* The round dial and controls, printed: a halftone panel under a hard red line, the
    label in the accent, the number in the wide display face. */
 #gluni-initiative[data-gl-skin="aegis"] .gluni-round-chip {
   background:
@@ -164,11 +164,11 @@
 }
 
 #gluni-initiative[data-gl-skin="aegis"] .gluni-round-chip-num {
-  min-width: 78px;
+  min-width: 32px;
   color: var(--gluni-aegis-text);
   font-family: var(--gluni-aegis-display);
-  font-size: 46px;
-  font-stretch: 125%;
+  font-size: 21px;
+  font-stretch: 100%;
   font-weight: 800;
   letter-spacing: -0.03em;
 }
@@ -346,12 +346,8 @@
   background: var(--gluni-aegis-text);
 }
 
-:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card-slash {
-  background: var(--gluni-aegis-accent);
-}
-
-:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card-slash--b {
-  background: var(--gluni-aegis-text);
+:is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card-jaw {
+  --gluni-tab: var(--gluni-aegis-accent);
 }
 
 :is(#gluni-initiative, .gluni-card-ghost-layer, .gluni-status-slide-ghost)[data-gl-skin="aegis"] .gluni-card-flash {
@@ -436,11 +432,11 @@
 }
 
 :is(.gluni-round-splash, .gluni-break-splash)[data-gl-skin="aegis"] :is(.gluni-round-label, .gluni-break-splash-label) span:last-child {
-  padding: 4px 12px 4px calc(10px + 0.4em);
+  padding: 2px 10px;
   color: var(--gluni-aegis-ink);
   background: var(--gluni-splash-line);
   font-family: var(--gluni-aegis-hud);
-  letter-spacing: 0.4em;
+  letter-spacing: 0.1em;
   clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
 }
 
@@ -451,7 +447,7 @@
 .gluni-round-splash[data-gl-skin="aegis"] .gluni-round-num,
 .gluni-break-splash[data-gl-skin="aegis"] .gluni-break-splash-text {
   font-family: var(--gluni-aegis-display);
-  font-stretch: 151%;
+  font-stretch: 115%;
   font-weight: 800;
   letter-spacing: -0.03em;
 }
@@ -463,7 +459,6 @@
 
 .gluni-break-splash[data-gl-skin="aegis"] .gluni-break-splash-text {
   color: var(--gluni-aegis-amber);
-  text-shadow: 4px 4px 0 var(--gluni-aegis-ink);
 }
 
 :is(.gluni-round-splash, .gluni-break-splash)[data-gl-skin="aegis"] :is(.gluni-round-sub, .gluni-break-splash-name) span {

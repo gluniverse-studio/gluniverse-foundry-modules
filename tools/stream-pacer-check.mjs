@@ -287,7 +287,7 @@ for (const [name, s] of Object.entries(FIXTURES)) {
   const arr = M.arrivals(null, off, new Set());
   const arr2 = M.arrivals(M.normalizeSnapshot({ ...off, safety: { show: false } }), off, new Set());
   for (const a of [arr, arr2]) {
-    expect(!a.sounds.some((c) => c === "red" || c === "yellow" || c === "checkin"), `fixture "${name}": a safety cue plays with no desk.`);
+    expect(!a.events.some((c) => c === "red" || c === "yellow" || c === "checkin"), `fixture "${name}": a safety cue appears with no desk.`);
   }
 }
 expect(SRC["band.js"].includes("l.kind === 'safety' && l.tone === 'red' && l.urgent"), "band.js must raise the red frame only from a safety lane, which only a desk can produce.");
@@ -360,7 +360,7 @@ expect(!M.checkinRoster(exemptLight).rows.some((r) => r.user.id === "d"), "check
     const html = R.hudHTML({ ...hud, noteTargets: ["a"] }, L);
     expect(!/sp-hud-note|sp-note-|data-sp-note|data-sp-action="(send-note|clear-note|focus-note)"/.test(html), `fixture "${name}": the HUD markup draws a note composer or note control with no desk.`);
     for (const a of [M.arrivals(null, off, new Set()), M.arrivals(noteOff({ ...fx, note: { current: null, seen: {} } }), off, new Set())]) {
-      expect(!a.sounds.includes("note") && !a.notify.some((n) => n.k === "STREAM_PACER.Notify.note"), `fixture "${name}": a note cue or notification plays with no desk.`);
+      expect(!a.events.includes("note") && !a.notify.some((n) => n.k === "STREAM_PACER.Notify.note"), `fixture "${name}": a note cue or notification plays with no desk.`);
     }
   }
 
@@ -400,15 +400,14 @@ expect(!M.checkinRoster(exemptLight).rows.some((r) => r.user.id === "d"), "check
 
   // arrivals: the aimed player hears it once; nobody else does
   const fresh = M.arrivals(null, FIXTURES.playerNote, new Set());
-  expect(fresh.sounds.includes("note") && fresh.notify.some((n) => n.k === "STREAM_PACER.Notify.note"), "a player a fresh note is for does not hear it, or is not notified.");
-  expect(!M.arrivals(FIXTURES.playerNote, FIXTURES.playerNote, new Set(fresh.ids)).sounds.includes("note"), "a note already heard plays again.");
+  expect(fresh.events.includes("note") && fresh.notify.some((n) => n.k === "STREAM_PACER.Notify.note"), "a player a fresh note is for does not receive an alert.");
+  expect(!M.arrivals(FIXTURES.playerNote, FIXTURES.playerNote, new Set(fresh.ids)).events.includes("note"), "a note already seen repeats.");
   for (const [who, fx] of [["a bystander", bystander], ["the capture login", capNote], ["a note-exempt login", streamUser], ["the GM", FIXTURES.gmNote]]) {
     const a = M.arrivals(null, fx, new Set());
-    expect(!a.sounds.includes("note") && !a.notify.some((n) => n.k === "STREAM_PACER.Notify.note"), `${who} hears or is notified of a backstage note.`);
+    expect(!a.events.includes("note") && !a.notify.some((n) => n.k === "STREAM_PACER.Notify.note"), `${who} receives a backstage note.`);
   }
   const lateNote = snap({ me: { id: "b", isGM: false }, note: { show: true, current: { id: "n9", text: "old", at: T0 - C.TIMING.lateQuiet - 5000, targets: null }, seen: {} } });
-  expect(!M.arrivals(null, lateNote, new Set()).sounds.includes("note"), "a player joining after a note is old still hears it as if it just happened.");
-  expect("note" in C.SOUNDS, "SOUNDS has no file for the note cue.");
+  expect(!M.arrivals(null, lateNote, new Set()).events.includes("note"), "a player joining after a note is old still receives it as if it just happened.");
   expect(C.TONES.includes("cyan") && C.LANE_ORDER.includes("note"), "const.js must list the cyan tone and the note lane.");
 
   // the lane: acknowledging calms it; the lead wraps a long sentence; the queue runs it
@@ -498,30 +497,29 @@ for (const hud of allHuds) {
 }
 for (const l of allLanes) expect(!/STREAM_PACER\./.test(R.laneInnerHTML(l, L, T0)), `lane "${l.kind}" prints a raw i18n key.`);
 
-/* ── 7. Sounds ─────────────────────────────────────────────────────────── */
-
-// alerts.js plays featurePath(FEATURE_ID, `assets/${file}`), i.e. assets/<feature>/<file>
-expect(/featurePath\(FEATURE_ID, `assets\/\$\{SOUNDS\[cue\]\}`\)/.test(SRC["alerts.js"]), "alerts.js no longer resolves a cue as featurePath(FEATURE_ID, `assets/${SOUNDS[cue]}`); update the path rule here.");
-for (const [cue, file] of Object.entries(C.SOUNDS)) {
-  expect(existsSync(join(ROOT, "assets", C.FEATURE_ID, file)), `cue "${cue}" points at assets/${C.FEATURE_ID}/${file}, which is not on disk.`);
+/* ── 7. The HUD is silent and folds away between actions. */
+expect(!Object.values(SRC).some(s => /AudioHelper|new Audio\(|playCue\(/.test(s)), "Pacer attempted to play an effect.");
+expect(/silent: true/.test(SRC["alerts.js"]), "Desktop notifications must remain silent.");
+for (const hud of allHuds) {
+  const html = R.hudHTML(hud, L);
+  expect(!html.includes('data-sp-action="sound"'), "Sound toggle still appears on the dock.");
+  if (!hud.gm || hud.collapsed) continue;
+  expect(html.includes('class="sp-hud-body" hidden'), "The GM dock opened an unsolicited drawer.");
+  const players = R.hudHTML({ ...hud, drawer: "table" }, L);
+  expect(players.includes('id="sp-drawer-table">') && players.includes('id="sp-drawer-calls" hidden>'), "Table and calls must open independently.");
 }
-const playable = new Set();
-for (const s of Object.values(FIXTURES)) for (const c of M.arrivals(null, s, new Set()).sounds) playable.add(c);
-for (const v of [...Object.values(C.CALL), ...Object.values(C.MOOD), "checkin", "hand", "allready", "yellow", "red"]) playable.add(v);
-for (const m of SRC["module.js"].matchAll(/(?:playCue\(|cue:\s*)'([a-z]+)'/g)) playable.add(m[1]);
-for (const c of playable) expect(c in C.SOUNDS, `cue "${c}" can be played but SOUNDS has no file for it, so it plays nothing.`);
 
 /* ── 8. Arrivals ───────────────────────────────────────────────────────── */
 
 {
   const late = snap({ me: { id: "a", isGM: false }, call: { id: "w", kind: "wrap", at: T0 - C.TIMING.lateQuiet - 5000 } });
-  expect(!M.arrivals(null, late, new Set()).sounds.length, "A player joining after a call is old still hears it as if it just happened.");
+  expect(!M.arrivals(null, late, new Set()).events.length, "A player joining after a call is old still receives it as if it just happened.");
   const fresh = snap({ me: { id: "a", isGM: false }, call: { id: "w", kind: "wrap", at: T0 - 1000 } });
   const f = M.arrivals(null, fresh, new Set());
-  expect(f.sounds.includes("wrap") && f.notify.length, "A targeted player does not hear (or get notified of) a fresh wrap-up.");
-  expect(!M.arrivals(fresh, fresh, new Set(f.ids)).sounds.length, "A call already heard plays again.");
+  expect(f.events.includes("wrap") && f.notify.length, "A targeted player does not get notified of a fresh wrap-up.");
+  expect(!M.arrivals(fresh, fresh, new Set(f.ids)).events.length, "A call already seen repeats.");
   const other = snap({ me: { id: "b", isGM: false }, call: { id: "w", kind: "wrap", at: T0, targets: ["a"] } });
-  expect(!M.arrivals(null, other, new Set()).sounds.includes("wrap"), "A wrap-up aimed at someone else plays on a bystander's screen.");
+  expect(!M.arrivals(null, other, new Set()).events.includes("wrap"), "A wrap-up aimed at someone else plays on a bystander's screen.");
 
   const cap = snap({ me: { id: "cap", isGM: false }, mood: { id: "pr", kind: "peril", at: T0 } });
   expect(M.arrivals(null, cap, new Set()).perilSplash, "A bars-exempt but not peril-exempt login (the stream) must still get the Dire Peril splash.");
@@ -531,15 +529,15 @@ for (const c of playable) expect(c in C.SOUNDS, `cue "${c}" can be played but SO
   const before = snap({ flags: { a: hand(T0 - 9000) } });
   const after = snap({ flags: { a: hand(T0 - 9000), b: hand(T0) } });
   const h = M.arrivals(before, after, new Set());
-  expect(h.sounds.filter((c) => c === "hand").length === 1, "One new hand must sound exactly once for the GM.");
-  expect(!M.arrivals(after, after, new Set()).sounds.includes("hand"), "A hand already up sounds again on the next redraw.");
+  expect(h.events.filter((c) => c === "hand").length === 1, "One new hand must register exactly once for the GM.");
+  expect(!M.arrivals(after, after, new Set()).events.includes("hand"), "A hand already up repeats on the next redraw.");
   const away = M.normalizeSnapshot({ ...after, users: after.users.map((u) => (u.id === "b" ? { ...u, active: false } : u)) });
-  expect(!M.arrivals(away, after, new Set()).sounds.includes("hand"), "A player reconnecting with a hand still up sounds as a new hand.");
+  expect(!M.arrivals(away, after, new Set()).events.includes("hand"), "A player reconnecting with a hand still up registers as a new hand.");
   expect(!M.handQueue(away).some((u) => u.id === "b"), "An offline player's hand is still in the queue for the GM to call on.");
 
   const lit = M.arrivals(snap(), snap({ safety: { show: true, lights: { a: { light: "red" } } } }), new Set());
-  expect(lit.sounds.includes("red"), "A red light going up does not sound for the GM.");
-  expect(!M.arrivals(snap({ safety: { show: true, lights: { a: { light: "red" } } } }), snap({ safety: { show: true, lights: { a: { light: "yellow" } } } }), new Set()).sounds.length, "A light coming down sounds as if it went up.");
+  expect(lit.events.includes("red"), "A red light going up does not trigger an alert for the GM.");
+  expect(!M.arrivals(snap({ safety: { show: true, lights: { a: { light: "red" } } } }), snap({ safety: { show: true, lights: { a: { light: "yellow" } } } }), new Set()).events.length, "A light coming down registers as if it went up.");
 
   const answered = snap({ call: { id: "r", kind: "ready", at: T0 }, flags: { a: { answer: { call: "r", value: "wait" } } } });
   expect(M.reachOf(answered, answered.users.find((u) => u.id === "a")) === C.REACH.ACK, "An answer to the ready check does not count as the call having arrived, so Nudge pokes someone who already answered.");

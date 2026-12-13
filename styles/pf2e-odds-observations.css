@@ -8,212 +8,90 @@
    cannot explain, so it carries the skin's warning orange.
    ══════════════════════════════════════════════════════════════════════════ */
 
-/* ── Control metrics ──────────────────────────────────────────────────────
-   `.gl-btn` declares no font size and states its padding in `em`, so left
-   alone it takes the window's type and towers over 11px labels. */
-.glod-obs-root .gl-btn {
-  font-size: 11px;
-  line-height: var(--gl-lh-tight);
-  padding: 0.55em 0.9em;
-}
-
-/* ── The window ───────────────────────────────────────────────────────────── */
-
+/* The count seats in the same cut as a chat result. Only an exact
+   observation fills its diamond. A contradiction keeps its text and icon. */
 .glod-obs-root {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  gap: 12px;
-  padding: 16px;
-  color: var(--glod-paper);
-  font-family: var(--glod-font);
-  background: var(--glod-ink-0);
+  container: glod-ledger / inline-size;
+  display: flex; flex-direction: column; height: 100%; min-height: 0;
+  gap: 10px; padding: 14px; color: var(--glod-paper); font-family: var(--glod-font);
+  background: var(--glod-ink-1); font-variant-numeric: tabular-nums;
 }
-
-.glod-obs-bar {
-  display: flex;
-  flex: none;
-  align-items: baseline;
-  gap: 10px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--glod-rule);
+.glod-obs-root .gl-btn {
+  flex: none; width: auto; min-height: 28px; height: auto; padding: 4px 10px;
+  background: var(--glod-ink-3); color: var(--glod-dim); border-radius: var(--gl-is-radius);
+  clip-path: none; letter-spacing: normal; border: 0; box-shadow: inset 0 0 0 1px var(--glod-rule-strong);
+  font-family: var(--glod-font); font-size: var(--gl-is-t-body); font-weight: 650; line-height: 1.15; text-transform: none;
+  transition: background var(--gl-d-quick) var(--gl-ease), color var(--gl-d-quick) var(--gl-ease);
 }
-
-.glod-obs-bar-title {
-  color: var(--glod-paper);
-  font-size: 17px;
-  font-weight: 720;
-  font-stretch: 112%;
+.glod-obs-root .gl-btn::before { content: none; }
+.glod-obs-root .gl-btn:hover:not(:disabled) { background: var(--glod-ink-5); color: var(--glod-paper); box-shadow: inset 0 0 0 1px var(--glod-rule-strong); }
+.glod-obs-root :is(.gl-btn, .glod-obs-search):focus-visible {
+  outline: var(--gl-is-focus-ring); outline-offset: var(--gl-is-focus-offset);
 }
-
-.glod-obs-bar-tag {
-  color: var(--glod-faint);
-  font-size: 12px;
-  font-weight: 600;
+.glod-obs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.glod-obs-summary {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1px 8px; align-items: center;
 }
-
-/* Forgetting everything is the one destructive control here, so it sits apart
-   at the end of the bar in red rather than looking like a sibling of the
-   per-row resets. */
-.glod-obs-root .glod-obs-forget-all {
-  margin-left: auto;
-  border-color: color-mix(in oklab, var(--glod-cf) 45%, transparent);
-  color: var(--glod-cf);
+.glod-obs-total {
+  grid-row: 1 / span 2; padding: 6px 22px 6px 10px; font: 800 26px/1 var(--glod-num);
+  background: var(--glod-paper); color: var(--glod-on);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 17px) 100%, 0 100%);
 }
-.glod-obs-root .glod-obs-forget-all:hover:not(:disabled) { border-color: var(--glod-cf); }
-.glod-obs-forget-all i { margin-right: 6px; }
-
-.glod-obs-note {
-  flex: none;
-  margin: 0;
-  padding: 10px 12px;
-  border-left: 2px solid var(--glod-rule-strong);
-  background: rgb(var(--gl-tint-light) / 0.03);
-  color: var(--glod-dim);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
+.glod-obs-bar-title { font: 750 var(--gl-is-t-title)/1.1 var(--glod-font); }
+.glod-obs-bar-tag { color: var(--glod-dim); font-size: var(--gl-is-t-body); }
+.glod-obs-root .glod-obs-forget-all { margin-left: auto; color: var(--glod-cf); }
+.glod-obs-root .glod-obs-forget-all:hover:not(:disabled) { background: var(--glod-cf); color: var(--glod-on); }
+.glod-obs-forget-all i { margin-right: 4px; }
+.glod-obs-note { margin: 0; color: var(--glod-dim); font: 500 var(--gl-is-t-body)/1.4 var(--glod-font); }
 .glod-obs-filter {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  color: var(--glod-faint);
-  font-size: 12px;
+  position: relative; display: flex; align-items: center; color: var(--glod-dim); font-size: var(--gl-is-t-body);
 }
-.glod-obs-search {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: auto;
-  padding: 7px 10px;
-  font-size: 12px;
+.glod-obs-filter i { position: absolute; left: 11px; pointer-events: none; }
+.glod-obs-root .glod-obs-search {
+  width: 100%; min-width: 0; height: 32px; padding: 0 10px 0 32px;
+  background: var(--glod-ink-0); color: var(--glod-paper); border: 1px solid var(--glod-rule-strong);
+  font: 500 var(--gl-is-t-body)/1.3 var(--glod-font);
 }
-
-.glod-obs-list {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 10px;
-  min-height: 0;
-  overflow-y: auto;
-  padding-right: 8px;
-}
-
-.glod-obs-empty {
-  margin: 24px 0;
-  color: var(--glod-faint);
-  font-size: 12.5px;
-  text-align: center;
-}
-.glod-obs-empty[hidden] { display: none; }
-
-/* ── One creature kind ────────────────────────────────────────────────────── */
-
-.glod-obs-kind {
-  flex: none;
-  padding: 10px 14px 8px;
-  background: var(--glod-ink-1);
-  box-shadow: inset 0 1px 0 var(--glod-rule);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--glod-cut)), calc(100% - var(--glod-cut)) 100%, 0 100%);
-}
-.glod-obs-kind[hidden] { display: none; }
-.glod-obs-kind.has-reset { box-shadow: inset 2px 0 0 var(--glod-warn), inset 0 1px 0 var(--glod-rule); }
-
+.glod-obs-search::placeholder { color: var(--glod-faint); }
+.glod-obs-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 5px; }
+.glod-obs-empty { margin: 24px 0; color: var(--glod-dim); font-size: var(--gl-is-t-lead); text-align: center; }
+.glod-obs-kind[hidden], .glod-obs-empty[hidden] { display: none; }
+.glod-obs-kind { margin-bottom: 14px; }
 .glod-obs-kind-head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin-bottom: 6px;
+  display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 10px; background: var(--glod-ink-3);
 }
-.glod-obs-kind-name {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--glod-paper);
-  font-size: 14px;
-  font-weight: 680;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.glod-obs-kind-count {
-  color: var(--glod-faint);
-  font-size: 11.5px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.glod-obs-forget-kind { margin-left: auto; flex: none; }
-
-/* ── One stat ─────────────────────────────────────────────────────────────── */
-
-.glod-obs-stats {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
+.glod-obs-kind-name { min-width: 0; overflow-wrap: anywhere; font: 740 var(--gl-is-t-title)/1.2 var(--glod-font); }
+.glod-obs-kind-count { color: var(--glod-dim); font: 600 var(--gl-is-t-body)/1 var(--glod-num); }
+.glod-obs-forget-kind { margin-left: auto; }
+.glod-obs-stats { margin: 0; padding: 0; list-style: none; }
 .glod-obs-stat {
-  display: grid;
-  grid-template-columns: minmax(96px, 9rem) minmax(64px, 6rem) 1fr auto;
-  align-items: center;
-  gap: 12px;
-  padding: 5px 0;
-  border-top: 1px solid rgb(var(--gl-tint-light) / 0.05);
-  transition: background var(--gl-d-quick) var(--gl-ease);
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(85px, .8fr) minmax(0, 1.2fr) auto;
+  align-items: center; gap: 4px 12px; padding: 6px 8px 6px 10px; border-bottom: 1px solid var(--glod-rule);
+  overflow-wrap: anywhere; transition: background var(--gl-d-quick) var(--gl-ease);
 }
-.glod-obs-stat:first-child { border-top: 0; }
-.glod-obs-stat:hover { background: rgb(var(--gl-tint-light) / 0.03); }
-
-.glod-obs-stat-label {
-  overflow: hidden;
-  color: var(--glod-dim);
-  font-size: 12px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The range is the fact; everything else on the row is provenance. */
+.glod-obs-stat:is(:hover, :focus-within) { background: var(--glod-ink-3); }
+.glod-obs-stat-label { color: var(--glod-dim); font: 600 var(--gl-is-t-body)/1.2 var(--glod-font); }
 .glod-obs-stat-range {
-  color: var(--glod-paper);
-  font-size: 15px;
-  font-weight: 760;
-  font-stretch: 112%;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  display: flex; align-items: center; gap: 8px; font: 750 var(--gl-is-t-title)/1 var(--glod-num);
+  color: var(--glod-paper); white-space: nowrap;
 }
-
+.glod-obs-stat-range::before {
+  content: ""; width: 7px; height: 7px; flex: none; rotate: 45deg; border: 1px solid var(--glod-faint);
+}
+.glod-obs-stat.is-exact .glod-obs-stat-range::before { background: currentColor; border-color: currentColor; }
+.glod-obs-stat.is-reset .glod-obs-stat-range { color: var(--glod-warn); }
 .glod-obs-stat-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  min-width: 0;
-  color: var(--glod-faint);
-  font-size: 11.5px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; min-width: 0;
+  color: var(--glod-faint); font-size: var(--gl-is-t-meta);
 }
 .glod-obs-stat-owner { color: var(--glod-dim); }
-.glod-obs-stat-owner.is-party { color: var(--glod-paper); font-weight: 600; }
-.glod-obs-stat-src { font-weight: 600; }
-
-.glod-obs-stat-flag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 6px;
-  background: color-mix(in oklab, var(--glod-warn) 14%, transparent);
-  color: var(--glod-warn);
-  font-weight: 650;
+.glod-obs-stat-flag { display: inline-flex; align-items: center; gap: 4px; color: var(--glod-warn); font-weight: 650; }
+.glod-obs-root .glod-obs-forget-stat { width: 28px; padding: 0; background: transparent; box-shadow: none; }
+@container glod-ledger (max-width: 410px) {
+  .glod-obs-stat { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .glod-obs-stat-meta { grid-row: 2; grid-column: 1 / 3; }
+  .glod-obs-forget-stat { grid-row: 1 / 3; grid-column: 3; }
 }
-.glod-obs-stat.is-reset .glod-obs-stat-range { color: var(--glod-warn); }
-
-.glod-obs-root .glod-obs-forget-stat {
-  padding: 0.45em 0.6em;
-  color: var(--glod-faint);
-}
-.glod-obs-root .glod-obs-forget-stat:hover:not(:disabled) { color: var(--glod-paper); }
 
 /* ── The Creaturedex line (GM only, read-only) ────────────────────────────── */
 
@@ -224,8 +102,8 @@
   gap: 4px 10px;
   margin: 8px 0 0;
   padding: 7px 10px;
-  border-left: 2px solid var(--glod-rule-strong);
-  background: color-mix(in oklab, var(--glod-ink-1) 80%, transparent);
+  border-top: 1px solid var(--glod-rule-strong);
+  background: var(--glod-ink-1);
   color: var(--glod-dim);
   font-family: var(--glod-font);
   font-size: 12px;

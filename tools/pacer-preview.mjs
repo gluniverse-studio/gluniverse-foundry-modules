@@ -255,7 +255,7 @@ try {
   const draw = (limit = Infinity) => {
     const s = snapshot();
     band.update(M.lanes(s).slice(0, limit), s.now);
-    hud.update(M.hudModel(s, { desktop: 'off', sound: true }));
+    hud.update(M.hudModel(s, { desktop: 'off' }));
   };
 
   // The splash exactly as module.js plays it: the shipped markup, the shipped

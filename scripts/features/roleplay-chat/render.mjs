@@ -17,6 +17,15 @@ const esc = (value) => escapeHTML(value ?? "");
 
 /* ── shared pieces ─────────────────────────────────────────────────────────── */
 
+/** Paired quotes, a pause or a pen nib identify the delivery without colour. */
+function voiceMark(mode) {
+  const strokes = mode === "say" ? "M3 17v-6Q3 5 11 4v3Q7 8 7 11h4v6ZM14 17v-6Q14 5 22 4v3q-4 1-4 4h4v6Z"
+    : mode === "think" ? "M1 9h5v5H1Zm8 0h5v5H9Zm8 0h5v5h-5Z"
+    : "M1 21 8 7 22 1l-5 14L4 20l9-10Z";
+  return `<svg class="glrp-voice" viewBox="0 0 24 22" aria-hidden="true" focusable="false">`
+    + `<path fill="currentColor" d="${strokes}"/></svg>`;
+}
+
 /** A cut-corner portrait, or a monogram where there is none (the Narrator, a creature with no art). */
 export function avatarHTML({ img, name, cls = "glrp-avatar" }) {
   if (img) return `<img class="${cls}" src="${esc(img)}" alt="" draggable="false">`;
@@ -95,11 +104,12 @@ export function barHTML(s, L) {
 }
 
 function speakerChipHTML(speaker, L, open) {
-  const tag = speaker.source ? `<small class="glrp-chip-tag">${esc(L.source[speaker.source] ?? "")}</small>` : "";
+  const source = speaker.source && L.source[speaker.source];
+  const tip = [L.chipTitle, speaker.name, source].filter(Boolean).join(" · ");
   return `<button type="button" class="glrp-chip" data-glrp-action="picker" aria-haspopup="listbox" aria-expanded="${Boolean(open)}"`
-    + ` data-tooltip="${esc(L.chipTitle)}" aria-label="${esc(L.chipTitle)}">${avatarHTML({ img: speaker.img, name: speaker.name })}`
-    + `<span class="glrp-chip-as">${esc(L.as)}</span><span class="glrp-chip-name">${esc(speaker.name)}</span>${tag}`
-    + `<i class="glrp-chip-caret fa-solid fa-chevron-up" aria-hidden="true"></i></button>`;
+    + ` data-tooltip="${esc(tip)}" aria-label="${esc(tip)}">${avatarHTML({ img: speaker.img, name: speaker.name })}`
+    + `<span class="glrp-chip-name">${esc(speaker.name)}</span>`
+    + `</button>`;
 }
 
 /**
@@ -136,7 +146,7 @@ export function logHeadHTML(v) {
     ? ` <i class="glrp-hidden fa-solid fa-eye-slash" data-tooltip="${esc(v.hiddenHint ?? "")}" aria-label="${esc(v.hiddenHint ?? "")}"></i>`
     : "";
   return `<div class="glrp-head">${avatarHTML({ img: v.img, name: v.name, cls: "glrp-portrait" })}`
-    + `<div class="glrp-who"><span class="glrp-name">${esc(v.name)}${hidden}</span><span class="glrp-label">${esc(v.label)}</span></div></div>`;
+    + `<div class="glrp-who"><span class="glrp-name">${esc(v.name)}${hidden}</span><span class="glrp-label">${voiceMark(v.mode)}${esc(v.label)}</span></div></div>`;
 }
 
 /** The small OOC tag beside an out-of-character entry's sender. */
@@ -150,9 +160,10 @@ export function oocTagHTML(label) {
  * One line over a token: a balloon for Say and Think, a caption for Do.
  * `text` is plain text; it is escaped here.
  */
-export function bubbleLineHTML({ mode, name, text }) {
-  if (mode === "do") return `<div class="glrp-cap-line">${leadHTML(name, esc(text))}</div>`;
-  return `<div class="glrp-balloon"><span class="glrp-balloon-who">${esc(name)}</span><span class="glrp-balloon-txt">${lineHTML(mode, text)}</span></div>`;
+export function bubbleLineHTML({ mode, name, text, img }) {
+  if (mode === "do") return `<div class="glrp-cap-line">${voiceMark(mode)}${leadHTML(name, esc(text))}</div>`;
+  const cameo = img ? `<span class="glrp-cameo" aria-hidden="true">${avatarHTML({ img, name })}</span>` : "";
+  return `<div class="glrp-balloon">${cameo}<span class="glrp-balloon-who">${voiceMark(mode)}${esc(name)}</span><span class="glrp-balloon-txt">${lineHTML(mode, text)}</span></div>`;
 }
 
 /** What hangs under a stack of balloons: a tail for Say, two beads for Think. */
@@ -170,7 +181,7 @@ export function typingHTML() {
 /** A line in the caption lane at the bottom of the screen. */
 export function laneLineHTML({ mode, name, img, text }) {
   if (mode === "narrator") return `<div class="glrp-line glrp-line--narr"><div class="glrp-line-txt">${esc(text)}</div></div>`;
-  const txt = mode === "do" ? leadHTML(name, esc(text)) : lineHTML(mode, text);
-  const who = mode === "do" ? "" : `<div class="glrp-line-who">${esc(name)}</div>`;
+  const txt = mode === "do" ? voiceMark(mode) + leadHTML(name, esc(text)) : lineHTML(mode, text);
+  const who = mode === "do" ? "" : `<div class="glrp-line-who">${voiceMark(mode)}${esc(name)}</div>`;
   return `<div class="glrp-line">${avatarHTML({ img, name, cls: "glrp-line-art" })}<div class="glrp-line-body">${who}<div class="glrp-line-txt"${quoteEdgeAttrs(mode, text)}>${txt}</div></div></div>`;
 }

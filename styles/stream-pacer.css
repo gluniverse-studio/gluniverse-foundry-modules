@@ -38,11 +38,10 @@
   --sp-ember: var(--gl-is-ember);
   --sp-green: var(--gl-is-green);
   --sp-steel: var(--gl-is-steel);
-  /* backstage: the one hue that means "the audience cannot see this". Struck
-     halfway between the suite's info blue and its green in OKLCH, so it is a
-     cyan of the same weight as the other signals, and lifted toward paper so
-     dark ink on it stays well past 7:1. Nothing on air ever wears it. */
-  --sp-cyan: color-mix(in oklch, color-mix(in oklch, var(--gl-is-info) 50%, var(--gl-is-green)) 84%, var(--gl-is-paper));
+  /* Preserve the existing private-note tone key. Only backstage notes
+     use Info in this feature, alongside the off-stream mark. */
+  --sp-cyan: var(--gl-is-info);
+  --sp-num: var(--gl-is-num);
 
   /* type and shape */
   --sp-font: var(--gl-is-font);
@@ -52,7 +51,7 @@
 
   /* a lane's tone; every tone class below sets these two */
   --sp-tone: var(--sp-paper);
-  --sp-on: var(--sp-ink-0);
+  --sp-on: var(--gl-is-on-slab);
 
   font-family: var(--sp-font);
   color: var(--sp-text);
@@ -91,7 +90,7 @@
 }
 .sp-root button:active:not(:disabled) { scale: var(--gl-is-press); }
 .sp-root button:disabled { opacity: var(--gl-is-disabled); cursor: default; }
-.sp-root button:focus-visible { outline: var(--gl-is-focus-ring); outline-offset: 2px; }
+.sp-root button:focus-visible { outline: var(--gl-is-focus-ring); outline-offset: -2px; }
 /* the suite's one focus mark is the accent; this skin's is paper (out-specifies gl-tokens' roster rule) */
 #stream-pacer-hud.sp-root :is(button, [tabindex]):focus-visible { outline-color: var(--sp-paper); }
 .sp-root :is(ul, ol) { list-style: none; margin: 0; padding: 0; }
@@ -113,25 +112,38 @@
 
 #sp-band .sp-lanes {
   position: relative;
-  width: min(840px, calc(100vw / var(--gl-ui-scale, 1) - 32px));
+  width: min(690px, calc(100vw / var(--gl-ui-scale, 1) - 32px));
   margin-top: 10px;
+  container: sp-band / inline-size;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
+/* In a short viewport only the stack scrolls. Keep the response bank
+   and the HUD independently reachable. */
+@media (max-width: 850px), (max-height: 620px) {
+  #sp-band .sp-lanes {
+    max-height: calc(48vh / var(--gl-ui-scale, 1));
+    overflow: hidden auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--sp-ink-6) var(--sp-ink-1);
+    overscroll-behavior: contain;
+  }
+  #sp-band .sp-lanes .sp-lane.is-lead { --sp-lead-out: 0px; }
+}
 /* ── the aura: a lit edge across the very top of the screen, and the light
       it spills down. It follows the most important lane that is not calm. ── */
 #sp-band .sp-aura {
   position: fixed;
   inset: 0 0 auto 0;
-  height: 240px;
+  height: 52px;
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--gl-d-glide) var(--gl-ease);
 }
 #sp-band .sp-aura.is-on { opacity: 1; }
-#sp-band .sp-aura.is-calm { opacity: 0.4; }
+#sp-band .sp-aura.is-calm { opacity: 0; }
 #sp-band .sp-aura::before {
   /* the edge itself: the bar on top of the screen */
   content: "";
@@ -139,7 +151,6 @@
   inset: 0 0 auto 0;
   height: 3px;
   background: linear-gradient(90deg, transparent, var(--sp-tone) 18%, var(--sp-tone) 82%, transparent);
-  box-shadow: 0 0 18px 2px color-mix(in oklab, var(--sp-tone) 70%, transparent);
 }
 #sp-band .sp-aura-core,
 #sp-band .sp-aura-flare {
@@ -148,7 +159,7 @@
   transform-origin: 50% 0;
 }
 #sp-band .sp-aura-core {
-  background: radial-gradient(58% 100% at 50% 0%, color-mix(in oklab, var(--sp-tone) 30%, transparent), transparent 72%);
+  background: radial-gradient(58% 100% at 50% 0%, color-mix(in oklab, var(--sp-tone) 14%, transparent), transparent 72%);
 }
 #sp-band .sp-aura-flare {
   opacity: 0;
@@ -187,15 +198,11 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: stretch;
-  min-height: 38px;
+  min-height: 32px;
   overflow: hidden;
   transition: min-height var(--gl-d-swift) var(--gl-ease);
-  background:
-    linear-gradient(180deg, rgb(var(--gl-tint-light) / 0.045), transparent 60%),
-    color-mix(in oklab, var(--sp-ink-1) 94%, transparent);
-  border-top: 1px solid var(--sp-line-strong);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--sp-cut)), calc(100% - var(--sp-cut)) 100%, 0 100%);
-  backdrop-filter: blur(calc(12px * var(--gl-glass-k)));
+  background: linear-gradient(112deg, var(--sp-ink-0), var(--sp-ink-2));
+  clip-path: polygon(0 50%, 13px 0, 30% 0, calc(30% + 4px) 2px, 88% 2px, calc(88% + 5px) 0, 100% 0, calc(100% - 14px) 100%, 13px 100%);
 }
 /* the urgent ring, pulsed on opacity only */
 #sp-band .sp-lane-plate::after {
@@ -210,23 +217,65 @@
   animation: sp-breathe var(--gl-d-slow) var(--gl-ease-inout) infinite alternate;
 }
 
-/* the tag: a solid slab of the lane's tone, cut along 115° */
+/* The dial identifies a call at either size. Only its rim turns. */
 #sp-band .sp-lane-tag {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 calc(var(--sp-wedge) + 10px) 0 14px;
-  background: var(--sp-tone);
-  color: var(--sp-on);
+  gap: 9px;
+  padding: 0 calc(var(--sp-wedge) + 5px) 0 14px;
+  background: color-mix(in oklab, var(--sp-tone) 9%, var(--sp-ink-2));
+  color: var(--sp-tone);
   clip-path: polygon(0 0, 100% 0, calc(100% - var(--sp-wedge)) 100%, 0 100%);
   font-size: var(--gl-is-t-meta);
   font-weight: 750;
-  font-stretch: 116%;
   letter-spacing: 0.07em;
   text-transform: uppercase;
-  white-space: nowrap;
+  max-width: 180px;
 }
-#sp-band .sp-lane-tag i { font-size: var(--gl-is-t-body); }
+#sp-band .sp-lane-label { min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+#sp-band .sp-dial {
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  background: var(--sp-ink-1);
+  border-radius: 50%;
+}
+#sp-band .sp-dial svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#sp-band .sp-dial i { font-size: var(--gl-is-t-meta); }
+#sp-band .sp-dial [data-sp-dial] { transition: stroke-dashoffset var(--gl-d-tap) var(--gl-ease); }
+
+#sp-band .sp-engraving { transform-origin: center; transform-box: view-box; }
+#sp-band .sp-lane-tag { position: relative; }
+#sp-band .sp-lane-tag::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: conic-gradient(currentColor 25%, transparent 25%) 0 0 / 3px 3px;
+  mask-image: linear-gradient(135deg, currentColor, transparent 27% 70%,currentColor);
+  opacity: .38;
+}
+#sp-band .sp-lane-seam {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 20%;
+  height: 2px;
+  background: linear-gradient(90deg,transparent,var(--sp-tone) 36%,var(--sp-paper) 65%,transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+#sp-band .is-lead::after {
+  position: absolute;
+  content: "";
+  pointer-events: none;
+  inset: 0 -6px 0 auto;
+  width: 15px;
+  background: var(--sp-tone);
+  clip-path: polygon(72% 0,100% 0,78% 20%,44% 33%,68% 33%,10% 100%,0 100%,34% 61%,23% 61%);
+}
 
 /* the running text */
 #sp-band .sp-lane-body {
@@ -249,7 +298,7 @@
 #sp-band .sp-ticker-track {
   display: flex;
   width: max-content;
-  animation: sp-ticker var(--sp-ticker-dur, 14s) var(--gl-linear) infinite;
+  animation: sp-ticker var(--sp-ticker-dur, var(--gl-loop-md)) var(--gl-linear) infinite;
 }
 #sp-band .sp-ticker-copy { display: flex; align-items: center; flex: none; }
 #sp-band .sp-tick {
@@ -271,20 +320,33 @@
 }
 #sp-band .sp-lane.is-calm .sp-tick { color: var(--sp-dim); }
 #sp-band .sp-lane.is-calm .sp-tick-sep { opacity: 0.4; }
-/* softened, never past 4.5:1 for the dark label on it: 86% is the floor for
-   the darkest tones (red 4.9:1, steel 5.0:1) */
-#sp-band .sp-lane.is-calm .sp-lane-tag { background: color-mix(in oklab, var(--sp-tone) 86%, var(--sp-ink-3)); }
+/* Keep auxiliary text still at quieter motion tiers. */
+:is(.gl-motion-none, .gl-motion-reduced) #sp-band .sp-ticker-track,
+#sp-band .sp-lane:is(:hover, :focus-within) .sp-ticker-track { animation-play-state: paused; }
+#sp-band .sp-lane.is-calm .sp-lane-tag { background: var(--sp-ink-3); }
+/* A quiet room needs the tag and one readable phrase. Match the row to
+   the content, keeping the full width for responses and clocks. */
+#sp-band .sp-lane.is-calm:not(.is-lead):not(:has(.sp-lane-actions, .sp-lane-clock, .sp-people)) {
+  width: min(100%, 386px);
+  align-self: center;
+}
+#sp-band .sp-lane.is-calm:not(.sp-kind-note) .sp-ticker-track { animation: none; width: 100%; }
+#sp-band .sp-lane.is-calm:not(.sp-kind-note) .sp-ticker-copy { min-width: 0; flex: 1; }
+#sp-band .sp-lane.is-calm:not(.sp-kind-note) .sp-lane-body { mask-image: none; margin-left: 0; }
+#sp-band .sp-lane.is-calm:not(.sp-kind-note) .sp-tick { overflow: hidden; text-overflow: ellipsis; padding-inline: 7px 14px; font-size: var(--gl-is-t-lead); }
+#sp-band .sp-lane.is-calm:not(.sp-kind-note) :is(.sp-tick:not(:first-child), .sp-tick-sep, .sp-ticker-copy + .sp-ticker-copy) { display: none; }
 
 /* clock, count, faces */
 #sp-band .sp-lane-side {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 0 4px 0 12px;
+  gap: 9px;
+  padding: 0 4px 0 8px;
 }
 #sp-band .sp-lane-side:empty { display: none; }
 #sp-band .sp-lane-clock {
   min-width: 3.4ch;
+  font-family: var(--sp-num);
   font-size: 18px;
   font-weight: 760;
   font-stretch: 120%;
@@ -326,7 +388,7 @@
   content: "";
   position: absolute;
   inset: -30% 0;
-  background: linear-gradient(90deg, transparent, rgb(var(--gl-tint-light) / 0.18), transparent);
+  background: linear-gradient(90deg,transparent,rgb(var(--gl-tint-light) / 0.18) 62%, transparent 63% 68%,rgb(var(--gl-tint-light) / 0.3) 68% 69%,transparent 69%);
   transform: skewX(-25deg);
 }
 
@@ -356,32 +418,45 @@
    four then reads as one call and its queue, not a wall of equal bars. A calm
    lane (the campfire) never leads, so it stays quiet even when it is alone. */
 #sp-band .sp-lane.is-lead {
-  /* up to 40px past the queue a side, never past the 16px viewport gutter */
-  --sp-lead-out: min(40px, max(0px, (100vw / var(--gl-ui-scale, 1) - 872px) / 2));
+  /* Up to 24px past the queue on each side, within the viewport gutter. */
+  --sp-lead-out: min(24px, max(0px, (100vw / var(--gl-ui-scale, 1) - 828px) / 2));
   margin: 0 calc(var(--sp-lead-out) * -1) 4px;
 }
-/* Filled: the lead carries its tone across the plate, strongest behind the
-   headline and gone by the actions, and its top edge is lit in it. */
+/* One short sentence, an answer bank and an optional clock.
+   Only the private note needs a second full line. */
 #sp-band .sp-lane.is-lead .sp-lane-plate {
-  min-height: 64px;
-  border-top-color: color-mix(in oklab, var(--sp-tone) 70%, transparent);
+  min-height: 46px;
   background:
-    linear-gradient(90deg, color-mix(in oklab, var(--sp-tone) 20%, transparent), color-mix(in oklab, var(--sp-tone) 7%, transparent) 55%, transparent 90%),
-    linear-gradient(180deg, rgb(var(--gl-tint-light) / 0.045), transparent 60%),
-    color-mix(in oklab, var(--sp-ink-1) 94%, transparent);
+    linear-gradient(90deg,var(--sp-tone),transparent 44% 80%,var(--sp-tone)) top / 100% 1px no-repeat,
+    linear-gradient(113deg, color-mix(in oklab, var(--sp-tone) 18%,var(--sp-ink-0)),var(--sp-ink-0) 34%,var(--sp-ink-2));
+  clip-path: polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);
 }
 #sp-band .sp-lane.is-lead .sp-lane-tag {
-  gap: 11px;
-  padding: 0 calc(var(--sp-wedge) + 16px) 0 20px;
-  font-size: var(--gl-is-t-lead);
+  --sp-wedge: 14px;
+  padding: 0 24px 0 11px;
+  gap: 5px;
+  background:
+    linear-gradient(107deg,transparent calc(100% - 23px),var(--sp-ink-0) calc(100% - 23px) calc(100% - 21px),transparent calc(100% - 21px) calc(100% - 18px),var(--sp-ink-0) calc(100% - 18px) calc(100% - 17px),transparent calc(100% - 17px)),
+    var(--sp-tone);
+  color: var(--sp-ink-0);
 }
-#sp-band .sp-lane.is-lead .sp-lane-tag i { font-size: 18px; }
-#sp-band .sp-lane.is-lead .sp-lane-side { gap: 14px; padding-left: 16px; }
-#sp-band .sp-lane.is-lead .sp-btn { height: 34px; padding: 0 15px; font-size: var(--gl-is-t-body); }
+#sp-band .sp-lane.is-lead .sp-dial { width: 36px; height: 36px; background: transparent; }
+#sp-band .sp-lane.is-lead .sp-dial i { font-size: var(--gl-is-t-body); }
+#sp-band .sp-lane.is-lead .sp-lane-actions { padding: 0 14px 0 6px; gap: 4px; }
+#sp-band .sp-lane.is-lead .sp-lane-side { gap: 6px; padding-left: 6px; }
+#sp-band .sp-lane.is-lead .sp-btn { height: 30px; padding: 0 9px; font-size: var(--gl-is-t-body); }
 #sp-band .sp-lane.is-lead .sp-btn i { font-size: var(--gl-is-t-body); }
-#sp-band .sp-lane.is-lead .sp-people .sp-face { width: 24px; height: 24px; font-size: var(--gl-is-t-body); }
+#sp-band .sp-lane.is-lead .sp-people .sp-face { width: 22px; height: 22px; font-size: var(--gl-is-t-body); }
+#sp-band .sp-lane.is-lead .sp-lane-headline.has-clock { gap: 8px; }
+#sp-band .sp-lane.is-lead .sp-lane-headline.has-clock .sp-lane-head-clock { font-size: 30px; }
+#sp-band .sp-lane.is-lead:is(.sp-kind-mine,.sp-kind-campfire) { margin-inline: auto; max-width: 100%; }
+#sp-band .sp-lane:not(.is-lead):not(.sp-kind-note) .sp-lane-plate {
+  min-height: 29px;
+  background: linear-gradient(90deg, var(--sp-ink-1),var(--sp-ink-0));
+  clip-path: polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);
+}
 
-/* The lead does not run its text: it states it. A still headline (the title,
+/* The lead gets a still headline (the title,
    and under it the count or the first phrase) takes the running text's place,
    and a countdown's clock moves into it, so the number and what it is for are
    read together. The queue keeps running its text. */
@@ -394,11 +469,12 @@
   align-items: center;
   gap: 14px;
   min-width: 0;
-  padding: 0 12px 0 calc(var(--sp-wedge) * 0.5 + 16px);
+  padding: 0 4px 0 calc(var(--sp-wedge) * 0.5 + 2px);
 }
 #sp-band .sp-lane-head-clock {
   flex: none;
-  font-size: 40px;
+  font-size: 36px;
+  font-family: var(--sp-num);
   font-weight: 780;
   font-stretch: 120%;
   font-variant-numeric: tabular-nums;
@@ -415,7 +491,7 @@
   white-space: nowrap;
 }
 #sp-band .sp-lane-head-title {
-  font-size: var(--gl-is-t-display);
+  font-size: 19px;
   font-weight: 700;
   font-stretch: 104%;
   letter-spacing: -0.005em;
@@ -443,23 +519,24 @@
   #sp-band .sp-lane-head-text { display: none; }
 }
 
-/* A countdown drains the whole lead, not a hairline: the plate is filled with
-   its tone and the fill runs out left to right, over a 4px edge you can still
-   read when the wash is faint. One element, so it still drains on the compositor. */
+/* A continuous edge under the dial. Only the drain scales. Its engraved
+   divisions stay fixed and the actions never sit under a moving colour. */
 #sp-band .sp-lane.is-lead .sp-lane-progress {
-  inset: 0;
-  height: auto;
-  background: none;
+  inset: auto 18px 1px 55px;
+  height: 3px;
+  background: var(--sp-ink-5);
   pointer-events: none;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--sp-cut)), calc(100% - var(--sp-cut)) 100%, 0 100%);
 }
-#sp-band .sp-lane.is-lead .sp-lane-progress i {
-  background: linear-gradient(0deg, var(--sp-tone) 0 4px, color-mix(in oklab, var(--sp-tone) 15%, transparent) 4px);
+#sp-band .sp-lane.is-lead .sp-lane-progress::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), var(--sp-ink-1) calc(10% - 2px) 10%);
 }
 
 /* ── a backstage note ──
    The GM's own sentence, off-stream. Two marks tell it from every other lane at
-   a glance: the cyan, and a hatch of 115° hairlines across the plate, the
+   a glance: the info blue, and a hatch of 115° hairlines across the plate, the
    suite's "hidden from someone" texture. Leading, it is set as a quote (a tone
    rule on its left) and it wraps: a GM's line is a sentence, not a label, and
    one cut off at its first clause tells the player half of it. */
@@ -542,8 +619,7 @@
   padding: 0 11px;
   font-size: var(--gl-is-t-meta);
   font-weight: 700;
-  font-stretch: 112%;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -551,11 +627,12 @@
 #sp-band .sp-btn-primary {
   background: var(--sp-tone);
   color: var(--sp-on);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-sm)), calc(100% - var(--gl-is-cut-sm)) 100%, 0 100%);
+  clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
 }
 #sp-band .sp-btn-ghost {
   color: var(--sp-dim);
-  box-shadow: inset 0 0 0 1px var(--sp-line-strong);
+  background: var(--sp-ink-4);
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
 }
 #sp-band .sp-btn.is-pressed {
   background: var(--sp-paper);
@@ -572,8 +649,8 @@
   box-shadow: inset 0 0 0 1px var(--sp-line-strong);
 }
 #sp-band .sp-btn-lamp .sp-lamp-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--sp-lamp); }
-/* only the lamp that is on is lit */
-#sp-band .sp-btn-lamp.is-pressed .sp-lamp-dot { box-shadow: 0 0 10px var(--sp-lamp); }
+/* The selected answer has a second ring as a shape cue. */
+#sp-band .sp-btn-lamp.is-pressed .sp-lamp-dot { outline: 1px solid var(--sp-lamp); outline-offset: 2px; }
 #sp-band .sp-btn-lamp.is-pressed { background: color-mix(in oklab, var(--sp-lamp) 22%, var(--sp-ink-2)); color: var(--sp-text); box-shadow: inset 0 0 0 1px var(--sp-lamp); }
 @media (hover: hover) and (pointer: fine) {
   #sp-band .sp-btn-lamp:hover { color: var(--sp-text); box-shadow: inset 0 0 0 1px var(--sp-lamp); }
@@ -582,6 +659,50 @@
 .sp-root .sp-lamp-green { --sp-lamp: var(--sp-green); }
 .sp-root .sp-lamp-yellow { --sp-lamp: var(--sp-amber); }
 .sp-root .sp-lamp-red { --sp-lamp: var(--sp-red); }
+
+/* Interface Scale changes the usable width too. Let controls move below
+   the call before sacrificing a headline or the ability to respond. */
+@container sp-band (width < 665px) {
+  #sp-band .sp-lane .sp-lane-plate {
+    grid-template-columns: auto minmax(0,1fr) auto;
+    clip-path: polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);
+  }
+  #sp-band .sp-lane.is-lead .sp-lane-tag { background: var(--sp-tone); }
+  #sp-band .sp-lane.is-lead .sp-lane-progress { inset: auto 12px 0 0; }
+  #sp-band .sp-lane.is-lead .sp-lane-headline { padding-left: 22px; }
+  #sp-band .sp-lane .sp-lane-actions {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 5px 10px;
+    justify-content: end;
+    flex-wrap: wrap;
+    box-shadow: inset 0 1px var(--sp-line);
+  }
+  #sp-band .sp-lane-body { min-height: 32px; }
+  #sp-band .is-lead .sp-lane-body { min-height: 56px; }
+  #sp-band .sp-lane .sp-lane-side { padding-right: 10px; }
+  #sp-band .sp-lane.is-lead .sp-lane-tag { max-width: 146px; }
+}
+@container sp-band (width < 620px) {
+  #sp-band .sp-lane .sp-lane-plate { grid-template-columns: auto minmax(0,1fr); }
+  #sp-band .sp-lane .sp-lane-side {
+    grid-column: 1 / -1;
+    justify-content: end;
+    padding: 4px 12px;
+    flex-wrap: wrap;
+  }
+  #sp-band .sp-lane.is-lead .sp-lane-side:not(:has(.sp-people)) { display: none; }
+  #sp-band .sp-lane.is-lead .sp-lane-tag { flex-direction: column; justify-content: center; gap: 3px; padding: 5px 16px 5px 6px; --sp-wedge: 10px; max-width: 108px; }
+  #sp-band .sp-lane.is-lead .sp-dial { width: 32px; height: 32px; }
+  #sp-band .sp-lane.is-lead .sp-dial i { font-size: var(--gl-is-t-body); }
+  #sp-band .sp-lane.is-lead .sp-lane-headline { padding: 8px 8px 8px 16px; gap: 3px; flex-direction: column; align-items: start; }
+  #sp-band .sp-lane-head-clock { font-size: 27px; }
+  #sp-band .sp-lane-head-title { white-space: normal; overflow-wrap: anywhere; font-size: var(--gl-is-t-title); }
+  #sp-band .sp-lane-head-text { display: flex; }
+  #sp-band .sp-lane.sp-kind-note.is-lead .sp-note-text.is-reader { -webkit-line-clamp: unset; line-clamp: none; }
+  #sp-band .sp-lane .sp-btn { white-space: normal; height: auto; min-height: 30px; overflow-wrap: anywhere; }
+}
+#sp-band .sp-btn-primary:focus-visible { outline-color: var(--sp-on); }
 
 /* ═══ Faces: initials in each player's own Foundry colour ═══════════════════ */
 
@@ -594,7 +715,7 @@
   height: 24px;
   background: var(--sp-face, var(--sp-steel));
   color: var(--sp-ink-0);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-sm)), calc(100% - var(--gl-is-cut-sm)) 100%, 0 100%);
+  clip-path: polygon(50% 0, 100% 12%, 96% 72%,50% 100%, 4% 72%, 0 12%);
   font-size: var(--gl-is-t-body);
   font-weight: 800;
   font-stretch: 110%;
@@ -606,7 +727,8 @@
   content: "";
   position: absolute;
   inset: 0;
-  box-shadow: inset 0 0 0 2px var(--sp-ring, transparent);
+  background: var(--sp-ring, transparent);
+  clip-path: polygon(0 0,100% 0,100% 100%,0 100%,0 0,10% 16%,13% 68%,50% 89%,87% 68%,90% 16%,50% 10%,10% 16%);
 }
 .sp-root .sp-face.sp-state-ack,
 .sp-root .sp-face.sp-state-ready,
@@ -646,37 +768,85 @@
   left: 96px;
   z-index: var(--gl-z-hud);
   /* a player's panel sits over the map all session: two rows, as small as the labels allow */
-  width: 234px;
-  background:
-    linear-gradient(180deg, rgb(var(--gl-tint-light) / 0.035), transparent 120px),
-    color-mix(in oklab, var(--sp-ink-1) 95%, transparent);
-  border: 1px solid var(--sp-line);
-  border-top-color: var(--sp-line-strong);
-  border-radius: var(--sp-radius);
-  box-shadow: 0 20px 50px var(--sp-shade), 0 0 0 1px rgb(var(--gl-tint-dark) / 0.4);
-  backdrop-filter: blur(calc(16px * var(--gl-glass-k)));
+  box-sizing: border-box;
+  width: 278px;
+  max-width: calc(100vw / var(--gl-ui-scale, 1) - 8px);
+  background: transparent;
   font-size: var(--gl-is-t-lead);
   user-select: none;
 }
-#stream-pacer-hud.is-gm { width: 304px; }
-/* a fourth tool on every row (the note) would squeeze the names */
-#stream-pacer-hud.is-gm:has(.sp-hud-note) { width: 324px; }
+#stream-pacer-hud.is-gm { width: 318px; }
+#stream-pacer-hud.is-gm:has(.sp-hud-note) { width: 332px; }
+#stream-pacer-hud.is-collapsed { width: max-content; }
 #stream-pacer-hud.is-dragging { cursor: grabbing; }
 
 #stream-pacer-hud .sp-hud-head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 3px 0 10px;
+  gap: 2px;
+  padding: 3px 7px 3px 5px;
+  box-sizing: border-box;
+  background:
+    linear-gradient(105deg, var(--sp-ink-3) 28px,var(--sp-paper) 28px 29px,transparent 29px 31px,var(--sp-ink-4) 31px 34px,transparent 34px),
+    linear-gradient(90deg,var(--sp-paper),transparent 42%,var(--sp-ink-5)) top / 100% 1px no-repeat,
+    var(--sp-ink-0);
+  clip-path: polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%);
   cursor: grab;
 }
-#stream-pacer-hud:not(.is-collapsed) .sp-hud-head { border-bottom: 1px solid var(--sp-line); }
-#stream-pacer-hud .sp-hud-mark {
-  width: 11px;
-  height: 11px;
+#stream-pacer-hud .sp-grip {
+  flex: none;
+  width: 19px;
+  height: 28px;
+  padding-right: 8px;
+  color: var(--sp-paper);
+  box-sizing: content-box;
+  transition: transform var(--gl-d-quick) var(--gl-ease);
+}
+#stream-pacer-hud.is-dragging .sp-grip { transform: rotate(90deg); }
+#stream-pacer-hud .sp-command { position: relative; }
+#stream-pacer-hud .sp-command.is-active:not([aria-expanded="true"])::after {
+  position: absolute;
+  content: "";
+  inset: auto 8px 0;
+  height: 2px;
+  transform: skewX(-30deg);
+  background: linear-gradient(90deg,currentColor 60%,transparent 60% 64%,currentColor 64% 70%,transparent 70% 74%, currentColor 74% 80%,transparent 80%);
+}
+#stream-pacer-hud .sp-command {
+  flex: 1 1 auto;
+  gap: 5px;
+  padding-inline: 5px;
+  min-width: 0;
+  min-height: 30px;
+  font: 650 var(--gl-is-t-body)/1.12 var(--sp-font);
+  color: var(--sp-paper);
+}
+#stream-pacer-hud .sp-command span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#stream-pacer-hud .sp-command b { font: 700 var(--gl-is-t-title)/1 var(--sp-num); }
+#stream-pacer-hud .sp-command[data-sp-drawer="note"] { flex: 0 0 30px; }
+#stream-pacer-hud .sp-command[data-sp-drawer="note"] span { position: absolute; clip-path: inset(50%); width: 1px; }
+#stream-pacer-hud .sp-command:is(:hover,:focus-visible) { background: var(--sp-ink-4); }
+#stream-pacer-hud .sp-command.is-active { color: var(--sp-amber); }
+#stream-pacer-hud .sp-command[data-sp-drawer="note"]:is(.is-active,.has-draft):not([aria-expanded="true"]) { color: var(--sp-cyan); }
+#stream-pacer-hud .sp-command[aria-expanded="true"] {
   background: var(--sp-paper);
-  clip-path: polygon(0 0, 100% 0, 45% 100%, 0 100%);
+  color: var(--sp-ink-0);
+  clip-path: polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%);
+}
+#stream-pacer-hud .sp-command[aria-expanded="true"]:focus-visible { outline-color: var(--sp-ink-0); }
+#stream-pacer-hud .sp-hud-head .sp-hud-btn { flex: 1; justify-content: center; gap: 4px; padding-inline: 6px; }
+#stream-pacer-hud .sp-hud-head .sp-hud-btn:not(.is-pressed) { background: transparent; }
+#stream-pacer-hud .sp-hud-head .sp-hud-btn:not(.is-pressed):hover { background: var(--sp-ink-4); }
+#stream-pacer-hud .sp-hud-head .sp-hud-icon { flex: none; }
+#stream-pacer-hud .sp-drawer:not([hidden]) {
+  padding-block: 5px;
+  animation: sp-drawer-in var(--gl-d-brisk) var(--gl-ease) both;
+}
+#stream-pacer-hud [hidden] { display: none; }
+#stream-pacer-hud #sp-drawer-room > button { width: 100%; }
+#stream-pacer-hud .sp-drawer .sp-hud-table { margin-top: 0; padding-top: 3px; border-top: none; }
+@keyframes sp-drawer-in {
+  from { opacity: 0; translate: 0 -5px; }
 }
 #stream-pacer-hud .sp-hud-title {
   flex: 1;
@@ -698,7 +868,18 @@
   #stream-pacer-hud .sp-hud-icon:hover:not(:disabled) { color: var(--sp-text); background: var(--sp-hover); }
 }
 
-#stream-pacer-hud .sp-hud-body { padding: 3px 0; }
+#stream-pacer-hud .sp-hud-body {
+  padding: 0;
+  box-sizing: border-box;
+  margin: 2px 4px 0;
+  clip-path: polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%);
+  background: linear-gradient(122deg,var(--sp-ink-2),var(--sp-ink-0) 55%);
+  max-height: calc(100vh / var(--gl-ui-scale, 1) - var(--sp-safe-top, 4px) - 42px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sp-ink-6) var(--sp-ink-1);
+  overscroll-behavior: contain;
+}
 #stream-pacer-hud .sp-hud-sec { padding: 4px 8px; }
 #stream-pacer-hud .sp-hud-label {
   display: flex;
@@ -724,27 +905,24 @@
 #stream-pacer-hud .sp-hud-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 #stream-pacer-hud .sp-hud-grid-2 { grid-template-columns: 1fr 1fr; }
 #stream-pacer-hud .sp-hud-grid.has-end { grid-template-columns: 1fr 1fr auto; }
-/* a player's two buttons share the row by their labels, not half and half */
-#stream-pacer-hud:not(.is-gm) .sp-hud-grid { display: flex; }
-#stream-pacer-hud:not(.is-gm) .sp-hud-grid > .sp-hud-btn { flex: 1 1 auto; padding: 0 7px 0 9px; gap: 6px; }
-
-/* a HUD button: ink slab, tone edge on the left, solid tone when pressed */
+/* Most buttons stay in ink. A pressed button takes the call colour. */
 #stream-pacer-hud .sp-hud-btn {
   position: relative;
   justify-content: flex-start;
   gap: 7px;
   min-width: 0;
-  height: 28px;
-  padding: 0 8px 0 10px;
-  white-space: nowrap;
-  background: var(--sp-ink-3);
+  min-height: 28px;
+  padding: 3px 7px 3px 8px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  background: linear-gradient(110deg,var(--sp-ink-4) 0 23px,var(--sp-ink-3) 23px);
   color: var(--sp-text);
-  box-shadow: inset 2px 0 0 var(--sp-tone, var(--sp-faint)), inset 0 0 0 1px var(--sp-line);
+  box-shadow: none;
   font-size: var(--gl-is-t-body);
   font-weight: 650;
   font-stretch: 104%;
   text-align: left;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-sm)), calc(100% - var(--gl-is-cut-sm)) 100%, 0 100%);
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
 }
 #stream-pacer-hud .sp-hud-btn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #stream-pacer-hud .sp-hud-btn i { flex: none; width: 13px; color: var(--sp-tone, var(--sp-dim)); font-size: var(--gl-is-t-body); }
@@ -754,6 +932,11 @@
   box-shadow: none;
 }
 #stream-pacer-hud .sp-hud-btn.is-pressed i { color: var(--sp-ink-0); }
+#stream-pacer-hud .sp-hud-split.is-pressed {
+  background: linear-gradient(115deg, var(--sp-tone) 0 38px,var(--sp-ink-3) 38px);
+  color: var(--sp-paper);
+  gap: 13px;
+}
 @media (hover: hover) and (pointer: fine) {
   #stream-pacer-hud .sp-hud-btn:not(.is-pressed):not(.sp-hud-split):hover { background: var(--sp-ink-4); }
 }
@@ -771,24 +954,32 @@
   display: flex;
   align-items: center;
   grid-column: 1 / -1;
+  min-height: 36px;
   cursor: default;
-  padding-right: 3px;
+  padding-right: 9px;
 }
-#stream-pacer-hud .sp-hud-split > span:first-of-type { flex: 1; }
+#stream-pacer-hud .sp-hud-split > span:first-of-type { flex: 1; font-size: var(--gl-is-t-lead); }
+#stream-pacer-hud .sp-hud-split > i { width: 20px; font-size: 18px; }
+#stream-pacer-hud .sp-hud-btn.is-pressed:focus-visible { outline-color: var(--sp-on); }
 #stream-pacer-hud .sp-segs { display: flex; gap: 3px; }
 #stream-pacer-hud .sp-seg {
-  height: 22px;
-  min-width: 36px;
+  height: 29px;
+  min-width: 43px;
+  font-family: var(--sp-num);
+  clip-path: polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);
+  margin-left: -3px;
   padding: 0 7px;
-  background: var(--sp-ink-5);
-  color: var(--sp-dim);
-  font-size: var(--gl-is-t-meta);
+  background: var(--sp-ink-1);
+  color: var(--sp-paper);
+  font-size: var(--gl-is-t-title);
   font-weight: 750;
   font-variant-numeric: tabular-nums;
 }
-#stream-pacer-hud .sp-hud-split.is-pressed .sp-seg { background: rgb(var(--gl-tint-dark) / 0.18); color: var(--sp-ink-0); }
+#stream-pacer-hud .sp-note-pill.is-on:focus-visible { outline-color: var(--sp-on); }
+#stream-pacer-hud .sp-hud-split.is-pressed .sp-seg { background: var(--sp-ink-1); color: var(--sp-tone); }
 @media (hover: hover) and (pointer: fine) {
-  #stream-pacer-hud .sp-seg:hover { background: var(--sp-amber); color: var(--sp-ink-0); }
+  #stream-pacer-hud .sp-hud-split .sp-seg:hover,
+  #stream-pacer-hud .sp-hud-split.is-pressed .sp-seg:hover { background: var(--sp-amber); color: var(--sp-ink-0); }
 }
 
 /* calls and room are two groups without labels; a hairline keeps them apart */
@@ -800,9 +991,10 @@
 #stream-pacer-hud .sp-row {
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 28px;
+  gap: 5px;
+  min-height: 30px;
   padding: 0 2px;
+  background: linear-gradient(112deg, var(--sp-ink-3) 0 28px, transparent 28px);
   border-radius: var(--sp-radius);
 }
 @media (hover: hover) and (pointer: fine) {
@@ -819,8 +1011,18 @@
   font-size: var(--gl-is-t-lead);
   font-weight: 600;
 }
+#stream-pacer-hud .sp-row-name > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+#stream-pacer-hud .sp-row:has(.sp-row-callon) {
+  background: linear-gradient(112deg,var(--sp-ink-4) 0 28px,var(--sp-ink-3) 28px, transparent 88%);
+}
+#stream-pacer-hud .sp-row:has(.sp-row-callon) .sp-row-callon {
+  background: var(--sp-paper);
+  color: var(--sp-on);
+  clip-path: polygon(50% 0,100% 50%,50% 100%,0 50%);
+}
 #stream-pacer-hud .sp-quiet-tag {
-  margin-left: 6px;
+  display: block;
+  line-height: 1.1;
   font-style: normal;
   font-size: var(--gl-is-t-meta);
   font-weight: 700;
@@ -872,7 +1074,7 @@
 
 /* spotlight marks */
 #stream-pacer-hud .sp-marks {
-  gap: 3px;
+  gap: 0;
   height: 24px;
   padding: 0 4px;
   border-radius: var(--sp-radius);
@@ -881,17 +1083,18 @@
   #stream-pacer-hud .sp-marks:hover { background: var(--sp-ink-4); }
 }
 #stream-pacer-hud .sp-pip {
-  width: 6px;
-  height: 12px;
+  width: 8px;
+  height: 11px;
   background: var(--sp-ink-6);
-  transform: skewX(-25deg);
+  clip-path: polygon(50% 12%,100% 50%,50% 88%,0 50%);
   transition: background-color var(--gl-d-quick) var(--gl-ease);
 }
 #stream-pacer-hud .sp-pip.is-on { background: var(--sp-paper); }
+
 #stream-pacer-hud .sp-marks-n { min-width: 34px; font-size: var(--gl-is-t-lead); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--sp-paper); }
 #stream-pacer-hud .sp-row-tools {
   display: flex;
-  opacity: 0.4;
+  opacity: 0.95;
   transition: opacity var(--gl-d-quick) var(--gl-ease);
 }
 #stream-pacer-hud .sp-row-tools .sp-hud-icon { width: 24px; height: 24px; font-size: var(--gl-is-t-meta); }
@@ -909,61 +1112,64 @@
 #stream-pacer-hud .sp-hud-small {
   flex: 1 1 auto;
   justify-content: center;
-  height: 24px;
+  min-height: 26px;
   gap: 4px;
   padding: 0 5px;
   font-size: var(--gl-is-t-meta);
   --sp-tone: var(--sp-faint);
+  background: transparent;
   clip-path: none;
 }
 #stream-pacer-hud .sp-hud-small i { width: auto; font-size: var(--gl-is-t-meta); }
 #stream-pacer-hud .sp-hud-small.is-pressed { --sp-tone: var(--sp-paper); }
 
-/* the player's traffic light: three dots, the current answer beside them */
-#stream-pacer-hud .sp-hud-safety { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; }
-#stream-pacer-hud .sp-lamps { display: flex; gap: 2px; }
+/* Each private answer carries its own words, even before the first press. */
+#stream-pacer-hud .sp-hud-safety {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 5px;
+}
+#stream-pacer-hud .sp-lamps { display: flex; gap: 2px; flex: 1; }
 #stream-pacer-hud .sp-lamp {
-  width: 26px;
-  height: 24px;
-  background: var(--sp-ink-3);
-  box-shadow: inset 0 0 0 1px var(--sp-line);
+  flex: 1 1 auto;
+  gap: 6px;
+  min-width: 0;
+  min-height: 29px;
+  padding: 4px;
+  overflow-wrap: anywhere;
+  font-size: var(--gl-is-t-meta);
+  color: var(--sp-text);
 }
 #stream-pacer-hud .sp-lamp-now {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--gl-is-t-body);
-  font-weight: 650;
-  color: var(--sp-dim);
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
 }
-#stream-pacer-hud .sp-lamp-lock { margin-right: 3px; font-size: var(--gl-is-t-meta); color: var(--sp-faint); }
+#stream-pacer-hud .sp-lamp-lock { order: -1; font-size: var(--gl-is-t-meta); color: var(--sp-dim); }
 #stream-pacer-hud .sp-lamp-dot {
-  width: 10px;
-  height: 10px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
-  background: color-mix(in oklab, var(--sp-lamp) 30%, var(--sp-ink-4));
+  background: var(--sp-lamp);
   transition: background-color var(--gl-d-quick) var(--gl-ease), box-shadow var(--gl-d-quick) var(--gl-ease);
 }
+#stream-pacer-hud .sp-lamp-yellow .sp-lamp-dot { border-radius: 1px; transform: rotate(45deg); }
+#stream-pacer-hud .sp-lamp-red .sp-lamp-dot { border-radius: 1px; }
 #stream-pacer-hud .sp-lamp.is-pressed {
   color: var(--sp-text);
   background: color-mix(in oklab, var(--sp-lamp) 14%, var(--sp-ink-2));
   box-shadow: inset 0 0 0 1px var(--sp-lamp);
 }
-#stream-pacer-hud .sp-lamp.is-pressed .sp-lamp-dot { background: var(--sp-lamp); box-shadow: 0 0 8px var(--sp-lamp); }
-#stream-pacer-hud .sp-hud-safety:has(.sp-lamp-yellow.is-pressed) .sp-lamp-now { color: var(--sp-amber); }
-#stream-pacer-hud .sp-hud-safety:has(.sp-lamp-red.is-pressed) .sp-lamp-now { color: var(--sp-red); }
+#stream-pacer-hud .sp-lamp.is-pressed .sp-lamp-dot { outline: 1px solid var(--sp-lamp); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) {
   #stream-pacer-hud .sp-lamp:not(.is-pressed):hover { background: var(--sp-ink-4); }
 }
 
 /* ── the backstage note composer: who, one line, Send ──
-   Cyan from edge to edge, so a GM reaching for it can never mistake it for a
+   Info blue identifies a private note. A GM can never mistake it for a
    call the stream will show; the off-stream badge says the same in words. */
 #stream-pacer-hud .sp-hud-note {
-  margin-top: 3px;
-  padding: 7px 8px 8px;
+  margin-top: 0;
+  padding: 6px 8px;
   border-top: 1px solid var(--sp-line);
   background: linear-gradient(180deg, color-mix(in oklab, var(--sp-tone) 8%, transparent), transparent 64px);
 }
@@ -1027,8 +1233,6 @@
   height: 7px;
   border-radius: 50%;
   background: var(--sp-tone);
-  box-shadow: 0 0 8px var(--sp-tone);
-  animation: sp-breathe var(--gl-d-slow) var(--gl-ease-inout) infinite alternate;
 }
 #stream-pacer-hud .sp-note-live-body { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 #stream-pacer-hud .sp-note-live-body small {
@@ -1069,7 +1273,7 @@
 }
 #stream-pacer-hud .sp-note-clear i { font-size: var(--gl-is-t-meta); }
 
-/* who: Everyone, or any players who are here; picked pills are solid cyan */
+/* who: Everyone, or any players who are here; selected recipients take the private tone */
 #stream-pacer-hud .sp-note-to {
   display: flex;
   flex-wrap: wrap;
@@ -1077,13 +1281,12 @@
   margin-bottom: 6px;
 }
 #stream-pacer-hud .sp-note-pill {
-  gap: 5px;
+  gap: 3px;
   max-width: 100%;
   height: 22px;
-  padding: 0 8px 0 3px;
-  background: var(--sp-ink-3);
+  padding: 0 5px 0 3px;
+  background: transparent;
   color: var(--sp-dim);
-  box-shadow: inset 0 0 0 1px var(--sp-line);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-xs)), calc(100% - var(--gl-is-cut-xs)) 100%, 0 100%);
   font-size: var(--gl-is-t-meta);
   font-weight: 650;
@@ -1172,15 +1375,15 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+#stream-pacer-hud .sp-note-send:disabled { cursor: default; opacity: var(--gl-is-disabled); }
 #stream-pacer-hud .sp-note-send i { font-size: var(--gl-is-t-meta); }
 /* armed: there are words to send */
-#stream-pacer-hud .sp-hud-note.has-draft .sp-note-send { background: var(--sp-tone); color: var(--sp-ink-0); }
+#stream-pacer-hud .sp-hud-note.has-draft .sp-note-send:enabled { background: var(--sp-tone); color: var(--sp-ink-0); }
 @media (hover: hover) and (pointer: fine) {
   #stream-pacer-hud .sp-hud-note:not(.has-draft) .sp-note-send:hover { color: var(--sp-text); background: var(--sp-ink-5); }
-  #stream-pacer-hud .sp-hud-note.has-draft .sp-note-send:hover { background: color-mix(in oklab, var(--sp-tone) 84%, var(--sp-text)); }
+  #stream-pacer-hud .sp-hud-note.has-draft .sp-note-send:enabled:hover { background: color-mix(in oklab, var(--sp-tone) 84%, var(--sp-text)); }
 }
-/* the composer follows the calls and the room; the table's own hairline would double it */
-#stream-pacer-hud .sp-hud-note + .sp-hud-table { margin-top: 0; }
+
 @media (hover: hover) and (pointer: fine) {
   #stream-pacer-hud .sp-row-tools .sp-row-note:hover:not(:disabled) { color: var(--sp-cyan); }
 }

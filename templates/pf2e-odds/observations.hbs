@@ -3,11 +3,14 @@
   per (stat, owner). Everything here is escaped normally: the ledger carries
   creature names, which are world data.
 --}}
-<div class="glod-obs-root gl-glass gl-type">
+<div class="glod-obs-root gl-type">
 
   <header class="glod-obs-bar">
-    <span class="glod-obs-bar-title">{{localize "GLOD.observations.title"}}</span>
-    <span class="glod-obs-bar-tag">{{modeLabel}}</span>
+    <div class="glod-obs-summary">
+      <b class="glod-obs-total">{{total}}</b>
+      <span class="glod-obs-bar-title">{{localize "GLOD.observations.title"}}</span>
+      <span class="glod-obs-bar-tag">{{modeLabel}}</span>
+    </div>
     {{#if isGM}}
       <button type="button" class="gl-btn glod-obs-forget-all" data-action="forgetAll" {{#if empty}}disabled{{/if}}>
         <i class="fa-solid fa-eraser" aria-hidden="true"></i>
@@ -48,7 +51,7 @@
 
         <ul class="glod-obs-stats">
           {{#each stats}}
-            <li class="glod-obs-stat{{#if contradiction}} is-reset{{/if}}">
+            <li class="glod-obs-stat{{#if contradiction}} is-reset{{/if}}{{#if exact}} is-exact{{/if}}">
               <span class="glod-obs-stat-label">{{label}}</span>
               <span class="glod-obs-stat-range">{{range}}</span>
               <span class="glod-obs-stat-meta">

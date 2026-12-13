@@ -44,8 +44,8 @@
   --glcc-green: var(--gl-is-green);      /* healing only */
   --glcc-info: var(--gl-is-info);        /* whispers, thoughts; damage a defence took off */
   --glcc-ember: var(--gl-is-ember);      /* damage a weakness added */
-  --glcc-gold: var(--gl-warn);           /* a critical success: the suite's crit gold */
-  --glcc-gold-hot: var(--gl-warn-hot);
+  --glcc-gold: var(--gl-is-amber);           /* a critical success: the suite's crit gold */
+  --glcc-gold-hot: color-mix(in oklab, var(--glcc-gold) 50%, var(--glcc-paper));
   --glcc-font: var(--gl-is-font);
   --glcc-num: var(--gl-is-num);
   --glcc-serif: "Cormorant Garamond", var(--gl-thai), Georgia, "Times New Roman", serif;
@@ -62,18 +62,17 @@
   --glcc-face: 26px;
   --glcc-pad: 10px;
   --glcc-gap: 8px;              /* a card's own top margin */
-  --glcc-zone: 8px;             /* between two zones of one card */
+  --glcc-zone: 6px;             /* between two zones of one card */
   --glcc-spine: calc(var(--glcc-pad) + var(--glcc-face) / 2);
   --glcc-col: calc(var(--glcc-pad) + var(--glcc-face) + 8px);
-  --glcc-band-h: 34px;
-  --glcc-band-w: 150px;
+  --glcc-band-h: 38px;
   --glcc-slab-h: 30px;
   --glcc-slab-t: var(--gl-is-t-display);
   --glcc-eq-h: 32px;
-  --glcc-stamp-h: 34px;         /* the result stamp, and every plate */
-  --glcc-stamp-n: 26px;         /* the stamp's total */
-  --glcc-stamp-w: 18px;         /* the stamp's Degree word */
-  --glcc-plate-h: var(--glcc-stamp-h);
+  --glcc-stamp-h: 40px;         /* the result stamp, and every plate */
+  --glcc-stamp-n: 29px;         /* the stamp's total */
+  --glcc-stamp-w: 16px;         /* the stamp's Degree word */
+  --glcc-plate-h: calc(var(--glcc-stamp-h) - 4px);
   --glcc-chip-h: 22px;
   --glcc-slash: 3px;            /* the sliver of ground between a plate and its nested chip */
   --glcc-uh: var(--glcc-stamp-h);
@@ -91,9 +90,8 @@ body.glcc-compact :where(li.glcc-msg, .glcc-card) {
   --glcc-face: 20px;
   --glcc-pad: 8px;
   --glcc-gap: 6px;
-  --glcc-zone: 6px;
-  --glcc-band-h: 26px;
-  --glcc-band-w: 120px;
+  --glcc-zone: 4px;
+  --glcc-band-h: 30px;
   --glcc-slab-h: 22px;
   --glcc-slab-t: var(--gl-is-t-title);
   --glcc-eq-h: 26px;
@@ -101,9 +99,9 @@ body.glcc-compact :where(li.glcc-msg, .glcc-card) {
   --glcc-hero-t: 24px;
   --glcc-token: 18px;
   --glcc-ib: 24px;
-  --glcc-stamp-h: 28px;
-  --glcc-stamp-n: 21px;
-  --glcc-stamp-w: 15px;
+  --glcc-stamp-h: 32px;
+  --glcc-stamp-n: 23px;
+  --glcc-stamp-w: 14px;
   --glcc-chip-h: 20px;
   --glcc-idname: 14px;
   --glcc-sq: 26px;
@@ -135,6 +133,12 @@ li.chat-message.glcc-msg > .glcc-card { position: relative; z-index: 1; }
 li.chat-message.glcc-msg > .message-content { position: relative; }
 li.chat-message.glcc-msg ::selection { background: var(--glcc-paper); color: var(--glcc-on); }
 li.chat-message.glcc-msg :focus-visible { outline: var(--gl-is-focus-ring); outline-offset: var(--gl-is-focus-offset); }
+
+/* Combat messages read as a continuous log. Only private cards retain
+   a perimeter. An open turn is separated by its portrait, not another box. */
+li.chat-message.glcc-msg:has(> .glcc-card:is(.glcc-card--check, .glcc-card--damage, .glcc-card--cast, .glcc-card--item):not(.glcc-card--whisper)) {
+  --glcc-rim: transparent;
+}
 
 /* an applied-damage message whose result already shows on a card's Target Row */
 li.chat-message.glcc-folded { display: none; }
@@ -173,26 +177,59 @@ li.chat-message.glcc-msg:has(> .glcc-card--sealed) > .message-content { display:
 .glcc-chev { display: grid; place-items: center; width: 20px; height: 20px; font-size: 10px; color: var(--glcc-faint); transition: transform var(--gl-d-quick) var(--gl-ease), color var(--gl-d-quick) var(--gl-ease); }
 
 /* ═══ The header: who, on one line ════════════════════════════════════════
-   medallion · name ……… eye band · time. The band takes what the name leaves. */
+   A portrait at the leading edge, then the name and time on ink. */
 .glcc-head {
   position: relative; display: flex; align-items: center; gap: 8px;
   min-height: var(--glcc-band-h); padding: 0 var(--glcc-pad);
+  background: linear-gradient(115deg, var(--glcc-ink-5) 15%, var(--glcc-ink-3) 67%, var(--glcc-ink-0) 67%);
+  box-shadow: inset 0 1px var(--glcc-line-strong);
+  isolation: isolate;
+}
+/* The iris meets the eye crop at its sloping edge. Only disposition
+   supplies colour here, so the header is safe before a roll settles. */
+.glcc-head:has(.glcc-medal--friendly) { --glcc-signal: var(--glcc-green); }
+.glcc-head:has(.glcc-medal--hostile,.glcc-medal--boss) { --glcc-signal: var(--glcc-red); }
+li.glcc-msg:not(.glcc-cont) .glcc-head:has(.glcc-band) {
+  background:
+    linear-gradient(115deg, transparent 65%, var(--glcc-line-strong) 65% calc(65% + 1px), transparent calc(65% + 1px) 68%, var(--glcc-ink-0) 68%),
+    linear-gradient(115deg, color-mix(in oklab,var(--glcc-signal,var(--glcc-steel)) 38%,var(--glcc-ink-1)), var(--glcc-ink-2) 56%);
+}
+li.glcc-msg:not(.glcc-cont) .glcc-head:has(.glcc-band)::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(115deg, currentColor 26%, transparent 26% 34%, currentColor 34% 37%, transparent 37% 39%, currentColor 39% 40%, transparent 40%) top left/100% 2px,
+    linear-gradient(115deg, currentColor 15%, transparent 15% 19%, currentColor 19% 21%, transparent 21% 22%, currentColor 22% 23%, transparent 23%) bottom left/100% 2px,
+    linear-gradient(90deg,transparent 36%,var(--glcc-line-strong) 40% 80%, transparent 80%) bottom/100% 1px;
+  background-repeat: no-repeat;
+  color: var(--glcc-signal, var(--glcc-steel));
+}
+.glcc-head .glcc-band::before {
+  content: ""; position: absolute; inset: 0; z-index: 1;
+  background:
+    repeating-linear-gradient(115deg, var(--glcc-line-strong) 0 1px, transparent 1px 3px) right/16px 100% no-repeat,
+    linear-gradient(115deg, var(--glcc-ink-0) 0 3%, transparent 3% 69%, var(--glcc-signal,var(--glcc-steel)) 69%);
+  opacity: .4; mix-blend-mode: screen;
+}
+.glcc-head:has(.glcc-band) > .glcc-medal::before {
+  content: ""; position: absolute; inset: -4px; border-radius: 50%; z-index: -1;
+  background: repeating-conic-gradient(currentColor 0 1.5deg,transparent 1.5deg 10deg);
+  mask-image: radial-gradient(circle, transparent 53%, black 54% 65%, transparent 67%);
 }
 /* the spine starts under the medallion */
-.glcc-head:has(+ .glcc-sec)::before,
 .glcc-card:is(.glcc-card--rp-say, .glcc-card--rp-do, .glcc-card--rp-think) > .glcc-head::before {
   content: ""; position: absolute; left: var(--glcc-spine); top: calc(50% + var(--glcc-face) / 2 + 2px); bottom: 0; width: 1px; background: var(--glcc-line-strong);
 }
 .glcc-medal { display: block; flex: none; width: var(--glcc-face); height: var(--glcc-face); color: var(--glcc-paper); font-style: normal; }
 .glcc-medal svg { display: block; width: 100%; height: 100%; }
 .glcc-medal-disc { fill: var(--glcc-ink-0); stroke: currentColor; stroke-width: 1.6; }
-.glcc-medal-ring { fill: none; stroke: var(--glcc-steel); stroke-width: 1.4; stroke-dasharray: 2.2 3; }
+.glcc-medal-ring { fill: none; stroke: var(--glcc-steel); stroke-width: 2.7; stroke-dasharray: 15.56 2 1.5 2 1 1.5; }
+.glcc-medal-nicks { stroke: currentColor; stroke-width: 1.6; }
 /* the dashed ring takes the disposition tone, as on the Cutline rail */
 .glcc-medal--friendly .glcc-medal-ring { stroke: var(--glcc-green); }
 .glcc-medal--hostile .glcc-medal-ring,
 .glcc-medal--boss .glcc-medal-ring { stroke: var(--glcc-red); }
 
-.glcc-who { flex: none; min-width: 0; max-width: calc(100% - 120px); display: flex; align-items: baseline; gap: 8px; }
+.glcc-who { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 6px; padding: 4px 0; }
 .glcc-head:not(:has(.glcc-band)) .glcc-who { flex: 0 1 auto; max-width: none; }
 .glcc-name {
   min-width: 0; font-size: var(--gl-is-t-lead); font-weight: 750; line-height: 1.1; color: var(--glcc-paper);
@@ -207,20 +244,31 @@ li.chat-message.glcc-msg:has(> .glcc-card--sealed) > .message-content { display:
 }
 .glcc-tag .glcc-ico { color: var(--glcc-amber); }
 
-/* the eye band: a strip of the art framed on the eyes, sheared on the cut */
-.glcc-band { position: relative; overflow: hidden; pointer-events: none; background: var(--glcc-ink-4); }
-.glcc-band > img {
-  display: block; width: 100%; height: 100%; max-width: none; margin: 0; border: 0; border-radius: 0; object-fit: cover; object-position: 50% 30%;
-}
+/* Fixed crop: long speaker names wrap on ink without changing the eyes.
+   The disposition medallion locks to the lower end of the cut. */
 .glcc-band {
-  --glcc-bh: var(--glcc-band-h);
-  flex: 1 1 0; min-width: 34px; max-width: var(--glcc-band-w); height: var(--glcc-bh); margin-left: auto; align-self: flex-start;
-  clip-path: polygon(calc(var(--glcc-bh) * var(--glcc-k)) 0, 100% 0, calc(100% - var(--glcc-bh) * var(--glcc-k)) 100%, 0 100%);
+  position: relative; order: -1; flex: 0 0 min(35%, calc(var(--glcc-band-h) * 3.2));
+  margin-left: calc(-1 * var(--glcc-pad)); height: var(--glcc-band-h);
+  overflow: hidden; pointer-events: none; background: var(--glcc-ink-5);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--glcc-band-h) * var(--glcc-k)) 100%, 0 100%);
 }
-/* the band's leading cut: a paper hairline, then a sliver of ink, along its sheared edge */
-.glcc-band::before, .glcc-band::after { content: ""; position: absolute; z-index: 1; left: 0; top: 0; width: calc(var(--glcc-bh) * var(--glcc-k) + 5px); height: 100%; }
-.glcc-band::before { background: var(--glcc-paper); clip-path: polygon(calc(100% - 5px) 0, calc(100% - 3px) 0, 2px 100%, 0 100%); }
-.glcc-band::after { background: var(--glcc-ground); clip-path: polygon(calc(100% - 3px) 0, 100% 0, 5px 100%, 2px 100%); }
+.glcc-band > img {
+  display: block; width: 100%; height: 100%; max-width: none; margin: 0; border: 0; border-radius: 0; object-fit: cover; object-position: 50% 26%;
+}
+.glcc-band > img[src*="/tokens/"]:not([data-gl-face-src]) {
+  scale: 1.45; transform-origin: 50% 16%;
+}
+.glcc-band::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(115deg, transparent calc(100% - 25px), var(--glcc-paper) calc(100% - 24px) calc(100% - 23px), var(--glcc-ink-0) calc(100% - 23px) calc(100% - 20px), transparent calc(100% - 20px));
+}
+.glcc-head:has(.glcc-band) > .glcc-medal {
+  position: relative; z-index: 1; margin-left: calc(-8px - var(--glcc-face) * .82);
+}
+@container (max-width: 260px) {
+  .glcc-band { flex-basis: 55px; }
+  .glcc-head { gap: 5px; }
+}
 
 /* the corner: Foundry's own time and delete, on ink */
 .glcc-corner { flex: none; align-self: center; display: flex; align-items: center; margin-left: 2px; font-size: var(--gl-is-t-meta); line-height: 1; color: var(--glcc-dim); }
@@ -262,13 +310,7 @@ li.chat-message.glcc-msg:has(> .glcc-card--sealed) > .message-content { display:
 .glcc-tone-failure { --glcc-tone: var(--glcc-ink-6); }
 .glcc-tone-fumble { --glcc-tone: var(--glcc-red); }
 .glcc-tone-heal { --glcc-tone: var(--glcc-green); }
-/* a critical check washes its section in the tone, held clear of the header and the rows' end */
-.glcc-card--check:is(.glcc-tone-crit, .glcc-tone-fumble) > .glcc-sec {
-  background:
-    linear-gradient(to bottom, var(--glcc-ground), transparent 36px),
-    linear-gradient(to top, var(--glcc-ground), transparent 26px),
-    linear-gradient(100deg, color-mix(in oklab, var(--glcc-tone) 16%, transparent), transparent 66%) no-repeat;
-}
+
 
 /* ─── The identity line: what this card is, at a glance ───────────────────
    The item's own art is the card's node on the spine, in a cut frame with a
@@ -338,13 +380,7 @@ li.chat-message.glcc-msg:has(> .glcc-card--sealed) > .message-content { display:
 :is(.glcc-die--max, .glcc-die--min) text { fill: var(--glcc-on); }
 .glcc-die--blank .glcc-die-body { fill: var(--glcc-ink-1); stroke: var(--glcc-dim); stroke-dasharray: 3 2; }
 
-/* the unit's echo: two slivers of the same cut, thrown off its slanted edge */
-.glcc-echo {
-  flex: none; width: 13px; height: var(--glcc-uh); margin: 0 0 0 calc(var(--glcc-uh) * var(--glcc-k) * -0.5 - 3px);
-  transform: skewX(-25deg);
-  background: linear-gradient(90deg, var(--glcc-tone) 0 4px, transparent 4px 8px, color-mix(in srgb, var(--glcc-tone) 55%, transparent) 8px 10px, transparent 10px);
-}
-.glcc-tone-failure .glcc-echo { background: linear-gradient(90deg, var(--glcc-ink-4) 0 4px, transparent 4px); }
+
 
 /* the multiple attack penalty, and the one tap to "why" */
 .glcc-pen {
@@ -359,14 +395,23 @@ li.chat-message.glcc-msg:has(> .glcc-card--sealed) > .message-content { display:
 .glcc-shift span { font-weight: 600; letter-spacing: 0.02em; text-transform: none; color: var(--glcc-dim); }
 .glcc-tone-failure .glcc-shift, .glcc-tone-failure .glcc-shift .glcc-ico { color: var(--glcc-dim); }
 
-/* the fold: a cast's rows behind its tally; open while the root is */
-.glcc-fold { display: none; }
-.glcc-card.glcc-open .glcc-fold { display: block; }
+/* The target list and roll breakdown have independent controls. */
+.glcc-tline:has(.glcc-tally[aria-expanded="false"]) + .glcc-rows { display: none; }
+.glcc-tally[aria-expanded="true"] .glcc-chev { transform: rotate(180deg); }
+.glcc-progress { display: inline-flex; gap: 2px; align-items: center; }
+.glcc-progress > i { width: 5px; height: 10px; border: 1px solid var(--glcc-steel); }
+.glcc-progress > [data-status="done"] { background: var(--glcc-green); border: 0; }
+.glcc-progress > [data-status="crit"] { background: var(--glcc-gold); border: 0; }
+.glcc-progress > [data-status="success"] { background: var(--glcc-paper); border: 0; }
+.glcc-progress > [data-status="failure"] { height: 5px; background: var(--glcc-steel); border: 0; }
+.glcc-progress > [data-status="fumble"] { height: 5px; background: var(--glcc-red); border: 0; }
+@container (max-width: 309px) { .glcc-progress:has(i:nth-child(5)) { display: none; } }
+@container (max-width: 259px) { .glcc-progress { display: none; } }
 
 /* ─── How it was made: the trait row, the working, the Decisive Modifiers ────
    Three quiet rows, all below the Plate and the Target Rows in weight:
-     .glcc-traits   the trait row, closing the IDENTITY zone
-     .glcc-work     the working (modifiers; a damage roll's parts), closing the RESULT zone
+     .glcc-traits   the trait row, after the roll or under an item’s name
+     .glcc-work     the working (modifiers or a damage roll’s parts), after the target
      .glcc-shift--decisive   a Decisive Modifier's line, one of "what moved the Degree" */
 :where(li.glcc-msg, .glcc-card) {
   /* PF2e's unique is violet and Ink and Signal has none: struck from two tokens, local to this feature */
@@ -381,8 +426,8 @@ li.chat-message.glcc-msg:has(> .glcc-card--sealed) > .message-content { display:
 .glcc-traits { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; min-width: 0; margin-top: 5px; }
 .glcc-sec--id > .glcc-traits, .glcc-sec--line > .glcc-traits { flex: 0 0 100%; grid-column: 1 / -1; }
 .glcc-trait {
-  flex: none; padding: 0 4px; font-size: var(--gl-is-t-meta); font-weight: 650; font-stretch: 90%; line-height: 15px; letter-spacing: 0.03em; text-transform: uppercase;
-  white-space: nowrap; color: var(--glcc-steel); box-shadow: inset 0 0 0 1px var(--glcc-line-strong); cursor: help;
+  flex: none; padding: 0 4px; font-size: var(--gl-is-t-meta); font-weight: 600; line-height: 16px; letter-spacing: 0.01em;
+  max-width: 100%; overflow-wrap: anywhere; color: var(--glcc-dim); background: var(--glcc-ink-3); cursor: help;
 }
 .glcc-trait-sep { flex: none; width: 1px; height: 11px; margin: 0 2px; background: var(--glcc-ink-6); }
 /* rarity, as PF2e colours it: the one trait that is allowed a colour */
@@ -414,7 +459,7 @@ body.glcc-compact li.chat-message.glcc-msg .glcc-traits--more > button.glcc-tmor
 .glcc-work { display: grid; gap: 2px; min-width: 0; margin-top: 5px; }
 .glcc-sec--line > .glcc-work { flex: 0 0 100%; margin-top: 0; }
 .glcc-mods { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 0; min-width: 0; margin: 0; font-size: var(--gl-is-t-meta); line-height: 16px; color: var(--glcc-steel); }
-.glcc-modp { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.glcc-modp { display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; overflow-wrap: anywhere; }
 .glcc-modp > b { font-family: var(--glcc-num); font-weight: 700; color: var(--glcc-dim); }
 .glcc-modp > em { font-style: normal; font-weight: 650; color: color-mix(in oklab, var(--glcc-mat, var(--glcc-text)) 62%, var(--glcc-paper)); }
 .glcc-dot { flex: none; width: 13px; text-align: center; font-style: normal; color: var(--glcc-faint); }
@@ -673,7 +718,7 @@ li.chat-message.glcc-msg > .message-content a:is(.content-link, .inline-roll, .i
    one ruled line each, the note's title as its eyebrow, an inline check in
    one (Stunning Blows' Fortitude save) the card's secondary press */
 li.chat-message.glcc-msg .glcc-rules:empty { display: none; }
-li.chat-message.glcc-msg .glcc-rules ul.notes { display: grid; gap: 4px; margin: 0 0 calc(var(--glcc-gap) + 2px); padding: 0; list-style: none; border: 0; }
+li.chat-message.glcc-msg .glcc-rules ul.notes { display: grid; gap: 4px; margin: var(--glcc-zone) 0 0; padding: 0; list-style: none; border: 0; }
 li.chat-message.glcc-msg .glcc-rules li.roll-note { margin: 0; padding: 3px 0 4px 9px; border: 0; box-shadow: inset 2px 0 0 var(--glcc-line-strong); font-size: var(--gl-is-t-body); line-height: 1.45; color: var(--glcc-dim); text-wrap: pretty; }
 li.chat-message.glcc-msg .glcc-rules li.roll-note > strong:first-child,
 li.chat-message.glcc-msg .glcc-rules li.roll-note > .glcc-tag:first-child + strong { display: block; font-size: var(--gl-is-t-meta); font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; color: var(--glcc-text); }
@@ -799,78 +844,68 @@ li.chat-message.glcc-msg[data-glrp-mode="ooc"] > .message-content {
   font: 400 var(--gl-is-t-body) / 1.45 var(--glcc-font); color: var(--glcc-dim); background-image: none;
 }
 
-/* ═══ The degree beat ═════════════════════════════════════════════════════
-   While the dice roll the card is already there, its stamp a hatched ghost
-   (.glcc-pending): nothing that tells the result shows yet, not the stamp,
-   the die, how the roll fared against the DC, nor which damage press the
-   Degree earned. When they settle the host swaps that class for
-   .glcc-landed and the stamp strikes in. Every length is a suite duration, so
-   the motion tier scales it. A card drawn already settled carries neither
-   class and plays nothing. */
-.glcc-res::before {
-  content: ""; position: absolute; left: 0; top: 0; height: var(--glcc-stamp-h); width: 62%; opacity: 0; pointer-events: none;
-  background: repeating-linear-gradient(-55deg, rgb(var(--gl-tint-light) / 0.09) 0 1px, transparent 1px 6px), var(--glcc-ink-3);
-  clip-path: polygon(0 0, 100% 0, calc(100% - var(--glcc-stamp-h) * var(--glcc-k)) 100%, 0 100%);
-}
-.glcc-stamp { position: relative; }
-.glcc-stamp::after { content: ""; position: absolute; inset: 0; background: var(--glcc-text); opacity: 0; pointer-events: none; }
+/* A pending card keeps its footprint and leaves the result well empty.
+   Damage, unopposed checks and rolls with no public Degree also wait for DSN. */
 .glcc-card.glcc-pending { --glcc-tone: var(--glcc-steel); }
-.glcc-card.glcc-pending > .glcc-sec { background: none; }
-.glcc-card.glcc-pending .glcc-res::before { opacity: 1; }
-.glcc-card.glcc-pending :is(.glcc-stamp, .glcc-echo, .glcc-maths, .glcc-vs, .glcc-shift) { visibility: hidden; }
-/* PF2e's roll notes follow the outcome (a critical specialization comes only
-   with a critical): held, room and all, until the dice land, as the Degree is */
+.glcc-card.glcc-pending :is(.glcc-stamp, .glcc-maths, .glcc-vs, .glcc-shift,
+  .glcc-unit, .glcc-how, .glcc-rows, .glcc-tline, .glcc-sum, .glcc-work, .glcc-srcs, .glcc-seam) { visibility: hidden; }
 .glcc-card.glcc-pending .glcc-rules { display: none; }
-body.glcc-on li.chat-message.glcc-msg .glcc-card.glcc-pending button.glcc-ib--primary { background: var(--glcc-ink-5); color: var(--glcc-text); clip-path: none; }
-.glcc-sweep {
-  position: absolute; inset: 0; pointer-events: none; opacity: 0; font-style: normal;
-  mask-image: linear-gradient(to bottom, transparent, black 36px, black calc(100% - 26px), transparent);
-  background: linear-gradient(115deg, transparent 38%, color-mix(in srgb, var(--glcc-tone) 34%, transparent) 46%, rgb(var(--gl-tint-light) / 0.22) 50%, color-mix(in srgb, var(--glcc-tone) 34%, transparent) 54%, transparent 62%) 0 0 / 300% 100% no-repeat;
+.glcc-card.glcc-pending .glcc-res,
+.glcc-card.glcc-pending .glcc-sum {
+  background: repeating-linear-gradient(115deg, var(--glcc-line) 0 1px, transparent 1px 7px), var(--glcc-ink-3);
 }
-.glcc-sec > .glcc-sweep { position: absolute; }
+.glcc-card.glcc-pending .glcc-sum { visibility: visible; }
+.glcc-card.glcc-pending .glcc-sum > * { visibility: hidden; }
 
-.glcc-card.glcc-landed .glcc-res::before { animation: glcc-ghost var(--gl-d-quick) var(--gl-exit) both; }
-.glcc-card.glcc-landed .glcc-stamp { animation: glcc-stamp var(--gl-d-brisk) var(--gl-ease) both; }
-.glcc-card.glcc-landed .glcc-vs { animation: glcc-rise var(--gl-d-swift) var(--gl-ease) var(--gl-d-quick) both; }
-.glcc-card.glcc-landed .glcc-echo { animation: glcc-echo var(--gl-d-swift) var(--gl-ease) var(--gl-d-tap) both; }
-.glcc-card.glcc-landed .glcc-sec > .glcc-art { animation: glcc-node var(--gl-d-brisk) var(--gl-ease) both; }
-.glcc-card.glcc-landed .glcc-margin { animation: glcc-rise var(--gl-d-swift) var(--gl-ease) var(--gl-d-quick) both; }
-/* crit and fumble: a harder strike, a flash through the stamp, the wash arriving, a sweep across the card */
-.glcc-card.glcc-landed:is(.glcc-tone-crit, .glcc-tone-fumble) .glcc-stamp { animation: glcc-stamp var(--gl-d-quick) var(--gl-ease) both; }
-.glcc-card.glcc-landed:is(.glcc-tone-crit, .glcc-tone-fumble) .glcc-stamp::after { animation: glcc-flash var(--gl-d-move) var(--gl-ease-inout) both; }
-.glcc-card.glcc-landed:is(.glcc-tone-crit, .glcc-tone-fumble) .glcc-res { animation: glcc-jolt var(--gl-d-move) var(--gl-ease) both, glcc-flare var(--gl-d-slow) var(--gl-ease) both; }
-.glcc-card.glcc-landed:is(.glcc-tone-crit, .glcc-tone-fumble) .glcc-echo { animation: glcc-echo-big var(--gl-d-glide) var(--gl-ease) var(--gl-d-tap) both; }
-.glcc-card--check.glcc-landed:is(.glcc-tone-crit, .glcc-tone-fumble) > .glcc-sec { animation: glcc-wash var(--gl-d-reveal) var(--gl-ease) both; }
-.glcc-card.glcc-landed:is(.glcc-tone-crit, .glcc-tone-fumble) .glcc-sweep { animation: glcc-sweep var(--gl-d-glide) var(--gl-ease-sharp) var(--gl-d-flash) both; }
-.glcc-card.glcc-landed:is(.glcc-tone-crit, .glcc-tone-fumble) .glcc-stamp-n { animation: glcc-pop var(--gl-d-swift) var(--gl-ease) var(--gl-d-quick) both; transform-origin: 0 60%; }
-
-@keyframes glcc-ghost { from { opacity: 1; } to { opacity: 0; } }
-@keyframes glcc-stamp {
-  from { clip-path: polygon(0 0, 0 0, 0 100%, 0 100%); }
-  to   { clip-path: polygon(0 0, 100% 0, calc(100% - var(--glcc-uh) * var(--glcc-k)) 100%, 0 100%); }
+/* Set the total on the first beat and let its meaning follow. The
+   layout never moves the actual roll button while the dice settle. */
+.glcc-card.glcc-landed .glcc-head .glcc-medal-ring {
+  transform-origin: 20px 20px; animation: glcc-register var(--gl-d-move) var(--gl-ease);
 }
-@keyframes glcc-flash { 0%, 45% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes glcc-jolt {
-  0% { transform: translateX(-10px) scale(1.06); } 34% { transform: translateX(4px) scale(1.06); }
-  52% { transform: translateX(-2px) scale(0.99); } 100% { transform: none; }
+.glcc-card.glcc-landed .glcc-head:has(.glcc-band)::after {
+  animation: glcc-rails var(--gl-d-swift) var(--gl-ease);
 }
-@keyframes glcc-flare {
-  0% { filter: drop-shadow(0 0 0 transparent); }
-  26% { filter: drop-shadow(0 0 18px color-mix(in oklab, var(--glcc-tone) 90%, transparent)); }
-  100% { filter: drop-shadow(0 0 0 transparent); }
+.glcc-card.glcc-landed:is(.glcc-tone-crit,.glcc-tone-fumble) .glcc-band::before {
+  animation: glcc-develop var(--gl-d-glide) var(--gl-ease);
 }
-@keyframes glcc-echo { from { opacity: 0; transform: skewX(-25deg) translateX(-14px); } to { opacity: 1; transform: skewX(-25deg); } }
-@keyframes glcc-echo-big {
-  0% { opacity: 0; transform: skewX(-25deg) translateX(-18px) scaleX(1); }
-  40% { opacity: 1; transform: skewX(-25deg) translateX(16px) scaleX(2.4); }
-  100% { opacity: 1; transform: skewX(-25deg); }
+.glcc-card.glcc-landed :is(.glcc-stamp-n,.glcc-plate)::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: linear-gradient(115deg,transparent 30%, var(--glcc-paper) 50%, transparent 63%);
+  animation: glcc-glint var(--gl-d-move) var(--gl-ease) var(--gl-d-flash);
 }
-@keyframes glcc-node { from { transform: scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes glcc-rise { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
-@keyframes glcc-pop { from { transform: scale(1.22); color: var(--glcc-tone); } to { transform: none; } }
-@keyframes glcc-wash { from { background-size: 100% 100%, 100% 100%, 0% 100%; } to { background-size: 100% 100%, 100% 100%, 100% 100%; } }
-@keyframes glcc-sweep { 0% { opacity: 1; background-position: 100% 0; } 80% { opacity: 1; } 100% { opacity: 0; background-position: 0 0; } }
-
+@keyframes glcc-rails { from { transform: scaleX(.32); transform-origin: left; } to { transform: none; transform-origin: left; } }
+@keyframes glcc-register { from { transform: rotate(-80deg); } to { transform: none; } }
+@keyframes glcc-develop {
+  0%, 12% { transform: translateX(-65%); opacity: .1; }
+  23%, 38% { transform: translateX(-30%); opacity: .78; }
+  100% { transform: none; opacity: .4; }
+}
+@keyframes glcc-glint {
+  from { opacity: 0; transform: translateX(-88%); }
+  38% { opacity: .5; }
+  to { opacity: 0; transform: translateX(88%); }
+}
+.glcc-card.glcc-landed .glcc-natural svg { animation: glcc-seat var(--gl-d-move) var(--gl-ease) both; }
+.glcc-card.glcc-landed :is(.glcc-stamp-n, .glcc-dstamp) {
+  animation: glcc-print var(--gl-d-brisk) var(--gl-ease) backwards;
+}
+.glcc-card.glcc-landed .glcc-stamp-w { animation: glcc-place var(--gl-d-quick) var(--gl-ease) var(--gl-d-flash) both; }
+/* Keep the settled decoration and the original reveal on quieter tiers. */
+body:is(.gl-motion-reduced,.gl-motion-none) .glcc-card.glcc-landed :is(.glcc-stamp-n,.glcc-plate,.glcc-stamp-w)::after,
+body:is(.gl-motion-reduced,.gl-motion-none) .glcc-card.glcc-landed .glcc-head .glcc-medal-ring,
+body:is(.gl-motion-reduced,.gl-motion-none) .glcc-card.glcc-landed .glcc-head:has(.glcc-band)::after,
+body:is(.gl-motion-reduced,.gl-motion-none) .glcc-card.glcc-landed:is(.glcc-tone-crit,.glcc-tone-fumble) .glcc-band::before {
+  animation: none;
+}
+@keyframes glcc-place { from { translate: -4px 0; opacity: 0; } to { translate: 0; opacity: 1; } }
+@keyframes glcc-seat {
+  from { transform: rotate(-26deg); opacity: .25; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes glcc-print {
+  from { clip-path: polygon(0 0, 0 0, -22px 100%, 0 100%); }
+  to { clip-path: polygon(0 0, calc(100% + 22px) 0, 100% 100%, 0 100%); }
+}
 /* ═══ Compact density (body.glcc-compact): the sizes above, and one line where two were ═══ */
 body.glcc-compact .glcc-id:not(.glcc-id--big) { grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; }
 body.glcc-compact .glcc-id:not(.glcc-id--big) .glcc-idname { font-size: var(--gl-is-t-lead); }
@@ -901,7 +936,7 @@ body.glcc-compact li.chat-message.glcc-msg[data-glrp-mode="say"] > .message-cont
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* a card's own margins: a little more air above, the shipped clearance below */
-body.glcc-on .glcc-sec { padding-bottom: 10px; }
+body.glcc-on .glcc-sec { padding-bottom: 8px; }
 
 /* two cards of one turn: a seam you can see */
 body.glcc-on li.chat-message.glcc-msg.glcc-cont > .glcc-card::after { background: var(--glcc-line-strong); }
@@ -932,6 +967,7 @@ body.glcc-on li.chat-message.glcc-msg button.glcc-ib--primary {
   background: var(--glcc-paper); color: var(--glcc-on);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 3.5px) 100%, 0 100%);
 }
+body.glcc-on li.chat-message.glcc-msg button.glcc-ib--primary:focus-visible { clip-path: none; }
 body.glcc-on li.chat-message.glcc-msg button.glcc-ib--primary:has(> b) { padding-right: 9px; }
 body.glcc-on li.chat-message.glcc-msg button.glcc-ib--primary:hover { background: var(--glcc-text); color: var(--glcc-on); }
 /* a toggle, an undo, a split: outlined until it is on */
@@ -949,7 +985,7 @@ body.glcc-on .glcc-press > .glcc-slot, body.glcc-on .glcc-press > .glcc-strip, b
 /* ─── IDENTITY: what it was ──────────────────────────────────────────────────
    The name a step up; the kind line under it ("STRIKE · MAP −5"). */
 body.glcc-on .glcc-id:not(.glcc-id--big) { gap: 1px 6px; }
-body.glcc-on .glcc-id:not(.glcc-id--big) .glcc-idname { font-size: var(--glcc-idname); font-weight: 800; line-height: 18px; letter-spacing: -0.01em; }
+body.glcc-on .glcc-id:not(.glcc-id--big) .glcc-idname { white-space: normal; overflow-wrap: anywhere; font-size: var(--glcc-idname); font-weight: 800; line-height: 18px; letter-spacing: -0.01em; }
 body.glcc-on .glcc-id:not(.glcc-id--big) .glcc-idmeta { line-height: 13px; }
 body.glcc-on .glcc-sec--line > .glcc-id .glcc-idname { font-size: var(--gl-is-t-lead); }
 /* the DC a check was rolled against, where no single target carries it */
@@ -963,44 +999,145 @@ body.glcc-on .glcc-sec--id > .glcc-id > .glcc-idmeta { margin-top: 3px; }
 body.glcc-on .glcc-sec--id > .glcc-press { grid-column: 2; margin: 0; }
 body.glcc-on .glcc-sec--id > .glcc-note { grid-column: 1 / -1; }
 
-/* ─── RESULT: the stamp ──────────────────────────────────────────────────────
-   [ total │ Degree in words ] on the Degree's colour, one cut slab that grows
-   out of the spine. Alone on its line: nothing competes with it. Its length is
-   the word's, so a Critical reads longer than a Hit before it is read at all. */
+/* A resolved attack keeps a compact receipt. Reopening it restores
+   the original PF2e buttons exactly where they were mounted. */
+.glcc-history { padding: 0; margin: 0; border: 0; }
+.glcc-history > summary {
+  display: grid; grid-template-columns: var(--glcc-answer) minmax(0,1fr) auto auto;
+  gap: 1px 8px; align-items: center; list-style: none; cursor: pointer;
+  margin-left: calc(var(--glcc-pad) - var(--glcc-col)); padding: 1px 2px 1px 0;
+  font: 600 var(--gl-is-t-body)/1.15 var(--glcc-font);
+}
+.glcc-history > summary:hover { background: var(--glcc-ink-3); }
+.glcc-history > summary > b {
+  grid-row: 1/3; font: 700 var(--gl-is-t-display)/1 var(--glcc-num);
+  color: var(--glcc-paper); text-align: center;
+}
+.glcc-history > summary > :is(span,small) {
+  grid-column: 2; overflow-wrap: anywhere; white-space: normal;
+}
+.glcc-history > summary > small { grid-row: 2; color: var(--glcc-dim); font-size: var(--gl-is-t-meta); }
+.glcc-history > summary > strong { grid-area: 1/3/3/4; color: var(--glcc-tone); }
+.glcc-tone-failure .glcc-history > summary > strong { color: var(--glcc-dim); }
+.glcc-history > summary > .glcc-ico { grid-area: 1/4/3/5; color: var(--glcc-dim); }
+.glcc-history[open] > summary > .glcc-ico { transform: rotate(180deg); }
+.glcc-history[open] > summary { margin-bottom: 6px; }
+.glcc-history[open] > summary > :is(b,strong,small) { display: none; }
+.glcc-history[open] > summary > span { grid-column: 1/4; color: var(--glcc-dim); }
+/* The action record. The first column holds the check's answer and
+   every subsequent damage amount. Keep the equation on the far edge. */
+body.glcc-on .glcc-sec:has(.glcc-res), body.glcc-on .glcc-sec--dmg {
+  --glcc-answer: max(46px,calc(var(--glcc-stamp-h) + 10px));
+  --glcc-col: calc(var(--glcc-pad) + var(--glcc-answer) + 8px);
+  --glcc-spine: calc(var(--glcc-pad) + var(--glcc-answer) / 2);
+}
+body.glcc-on .glcc-sec:has(.glcc-res)::before, body.glcc-on .glcc-sec--dmg::before { content: none; }
 body.glcc-on .glcc-res {
-  position: relative; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; row-gap: 2px; min-width: 0;
-  margin: var(--glcc-zone) 0 0 calc(var(--glcc-spine) - var(--glcc-col) - var(--glcc-art) / 2 + 0.5px);
+  position: relative; display: grid; align-items: center; column-gap: 8px; row-gap: 1px;
+  grid-template-columns: minmax(var(--glcc-answer), max-content) minmax(0,1fr) auto;
+  grid-template-rows: auto auto; min-height: var(--glcc-stamp-h);
+  margin-left: calc(var(--glcc-pad) - var(--glcc-col));
 }
 body.glcc-on .glcc-stamp {
-  flex: 0 0 auto; display: inline-flex; align-items: stretch; min-width: 0; height: var(--glcc-stamp-h);
-  background: var(--glcc-ink-5); color: var(--glcc-paper);
-  clip-path: polygon(0 0, 100% 0, calc(100% - var(--glcc-stamp-h) * var(--glcc-k)) 100%, 0 100%);
+  display: grid; align-items: center; grid-area: 1/1/3/3;
+  grid-template-columns: subgrid; grid-template-rows: subgrid;
 }
 body.glcc-on .glcc-stamp-n {
-  display: grid; place-items: center; min-width: calc(var(--glcc-art) + 14px); padding: 0 7px 0 6px;
-  font-family: var(--glcc-num); font-size: var(--glcc-stamp-n); font-weight: 800; line-height: 1; letter-spacing: -0.02em;
+  grid-area: 1/1/3/2; align-self: stretch; align-content: center; text-align: center;
+  padding: 1px 7px 1px 4px; background: var(--glcc-tone); color: var(--glcc-on);
+  font: 760 var(--glcc-stamp-n)/1 var(--glcc-num); letter-spacing: -.03em;
+  clip-path: polygon(0 0,100% 0,100% calc(100% - 11px),calc(100% - 5px) 100%,0 100%);
 }
-body.glcc-on .glcc-stamp-n:last-child { padding-right: calc(var(--glcc-stamp-h) * var(--glcc-k) + 6px); }
+body.glcc-on .glcc-tone-failure .glcc-stamp-n { background: var(--glcc-ink-4); color: var(--glcc-paper); }
+/* Both quantities carry a recessed edge, with two cuts on the
+   critical result. No decoration runs through the numeral. */
+body.glcc-on :is(.glcc-stamp-n,.glcc-plate) {
+  position: relative; overflow: hidden; isolation: isolate;
+  box-shadow: inset 0 1px color-mix(in oklab, var(--glcc-paper) 60%, transparent);
+}
+body.glcc-on :is(.glcc-stamp-n,.glcc-plate)::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background:
+    linear-gradient(115deg, currentColor 8%, transparent 8% 12%, currentColor 12% 14%, transparent 14% 84%, currentColor 84% 86%, transparent 86% 88%, currentColor 88%),
+    radial-gradient(circle at 50% 50%,transparent 69%,currentColor 70% 72%,transparent 73%) center/118% 118%;
+  opacity: .42;
+}
 body.glcc-on .glcc-stamp-w {
-  position: relative; display: flex; align-items: center; padding: 0 calc(var(--glcc-stamp-h) * var(--glcc-k) + 9px) 0 13px;
-  font-family: var(--glcc-font); font-size: var(--glcc-stamp-w); font-weight: 800; font-stretch: 92%; line-height: 1; letter-spacing: -0.008em; white-space: nowrap;
+  grid-area: 2/2; align-self: start; font: 670 var(--gl-is-t-lead)/1.15 var(--glcc-font);
+  color: var(--glcc-tone); overflow-wrap: anywhere;
 }
-/* the slash between the number and the word: a sliver of the card's ground, on the cut */
-body.glcc-on .glcc-stamp-w::before { content: ""; position: absolute; left: -1px; top: 0; bottom: 0; width: 2px; background: var(--glcc-ground); transform: skewX(-25deg); }
-body.glcc-on .glcc-tone-crit .glcc-stamp { background: var(--glcc-gold); color: var(--glcc-on); }
-body.glcc-on .glcc-tone-success .glcc-stamp { background: var(--glcc-paper); color: var(--glcc-on); }
-body.glcc-on .glcc-tone-failure .glcc-stamp { background: var(--glcc-ink-5); color: var(--glcc-text); }
-body.glcc-on .glcc-tone-failure .glcc-stamp-w { color: var(--glcc-dim); font-weight: 750; }
-body.glcc-on .glcc-tone-fumble .glcc-stamp { background: var(--glcc-red); color: var(--glcc-on); }
-body.glcc-on .glcc-stamp--long > .glcc-stamp-w { font-size: calc(var(--glcc-stamp-w) - 2px); font-stretch: 86%; padding-left: 11px; padding-right: calc(var(--glcc-stamp-h) * var(--glcc-k) + 6px); }
-body.glcc-on .glcc-res:has(> .glcc-stamp--long) > .glcc-echo { display: none; }
-body.glcc-on .glcc-res > .glcc-stamp--long { margin-right: auto; }
-body.glcc-on .glcc-res > .glcc-echo { align-self: flex-start; margin-right: auto; }
-body.glcc-on .glcc-res > .glcc-stamp:last-child, body.glcc-on .glcc-res > .glcc-stamp:has(+ .glcc-maths) { margin-right: auto; }
+body.glcc-on :is(.glcc-tone-failure,.glcc-tone-none) .glcc-stamp-w { color: var(--glcc-dim); }
+body.glcc-on .glcc-card:is(.glcc-tone-crit,.glcc-tone-fumble) .glcc-stamp-w {
+  display: flex; align-items: center; gap: 4px; font-weight: 800;
+}
+body.glcc-on .glcc-card:is(.glcc-tone-crit,.glcc-tone-fumble) .glcc-stamp-w::after,
+.glcc-history > summary > strong::before {
+  content: ""; width: 12px; height: 12px; display: inline-block; flex: none; vertical-align: -1px;
+  background: currentColor;
+  clip-path: polygon(50% 0,100% 50%,50% 100%,0 50%,50% 0,50% 19%,20% 50%,50% 80%,80% 50%,50% 19%,50% 35%,65% 50%,50% 65%,35% 50%,50% 35%);
+}
+.glcc-history > summary > strong::before { width: 10px; height: 10px; margin-inline-end: 4px; }
+.glcc-card.glcc-landed .glcc-stamp-w::after {
+  animation: glcc-register var(--gl-d-swift) var(--gl-ease) var(--gl-d-tap) backwards;
+}
+body.glcc-on .glcc-res > .glcc-id { grid-area: 1/2; align-self: end; min-height: 0; }
+body.glcc-on .glcc-res .glcc-id:not(.glcc-id--big) .glcc-idname { font-size: var(--gl-is-t-lead); line-height: 1.2; }
+body.glcc-on .glcc-res .glcc-id .glcc-idmeta {
+  text-transform: none; font-weight: 550; letter-spacing: normal;
+  overflow: visible; white-space: normal; flex-wrap: wrap; gap: 2px 5px;
+}
+body.glcc-on .glcc-res .glcc-id .glcc-idmeta > span { color: var(--glcc-dim); overflow-wrap: anywhere; min-width: 0; flex: 0 1 auto; }
+body.glcc-on .glcc-res > .glcc-art {
+  grid-area: 1/1/3/2; position: relative; overflow: hidden; align-self: stretch; opacity: .16;
+  pointer-events: none; mix-blend-mode: multiply;
+}
+.glcc-res > .glcc-art > img { filter: grayscale(1); }
+.glcc-res > .glcc-art--glyph { display: none; }
+.glcc-res .glcc-art::after { content: none; }
+body.glcc-on .glcc-natural { display: inline-flex; }
+body.glcc-on .glcc-res > .glcc-maths, body.glcc-on li.chat-message.glcc-msg .glcc-res > button.glcc-maths {
+  grid-area: 1/3/3/4; margin: 0; height: auto; padding: 0 3px;
+  min-height: var(--glcc-stamp-h); max-width: 110px; white-space: normal;
+}
+body.glcc-on .glcc-res .glcc-subst { overflow-wrap: anywhere; max-width: 64px; }
+body.glcc-on .glcc-res .glcc-die { width: 22px; height: 22px; }
+body.glcc-on .glcc-res .glcc-die .glcc-die-body { stroke: var(--glcc-dim); }
+body.glcc-on .glcc-res > .glcc-maths { border-block: 1px solid var(--glcc-line); }
+body.glcc-on li.chat-message.glcc-msg .glcc-res > button.glcc-maths:not(:hover, [aria-expanded="true"]) {
+  background:
+    linear-gradient(115deg,transparent 80%, var(--glcc-line) 80% 81%, transparent 81% 84%,var(--glcc-ink-3) 84%),
+    var(--glcc-ink-2);
+  box-shadow: none;
+}
+
+/* A continuation's metadata must never cover the die disclosure. */
+li.chat-message.glcc-msg.glcc-cont > .glcc-card:has(.glcc-res,.glcc-sum) > .glcc-head {
+  left: 0; right: auto; top: auto; bottom: 1px;
+}
+li.chat-message.glcc-msg.glcc-cont > .glcc-card:has(.glcc-res,.glcc-sum) > .glcc-head time { display: none; }
+li.chat-message.glcc-msg.glcc-cont > .glcc-card:has(.glcc-res,.glcc-sum) > .glcc-head:is(:hover,:focus-within) time { display: inline; }
+
+@container (max-width: 278px) {
+  body.glcc-on .glcc-res { column-gap: 5px; }
+  body.glcc-on .glcc-res .glcc-id:not(.glcc-id--big) .glcc-idname { font-size: var(--gl-is-t-body); }
+  body.glcc-on .glcc-res .glcc-id:not(.glcc-id--big) { display: block; }
+  body.glcc-on .glcc-res .glcc-glyph { margin-inline-start: 4px; }
+  body.glcc-on .glcc-res .glcc-idmeta { margin-top: 1px; }
+  body.glcc-on .glcc-history > summary { gap: 2px 4px; }
+  body.glcc-on .glcc-history > summary > strong::before { display:none; }
+  body.glcc-on .glcc-history > summary > strong { grid-row: 1; max-width: 9ch; overflow-wrap: anywhere; }
+  body.glcc-on .glcc-res > .glcc-maths, body.glcc-on li.chat-message.glcc-msg .glcc-res > button.glcc-maths {
+    display: grid; max-width: 78px; justify-items: center; gap: 1px 4px;
+  }
+  body.glcc-on .glcc-res .glcc-maths > .glcc-chev { grid-column: 3; grid-row: 1/3; }
+  body.glcc-on .glcc-res .glcc-maths > .glcc-mod { grid-column: 1/3; grid-row: 2; }
+  body.glcc-on .glcc-res .glcc-maths > .glcc-natural:first-child { grid-column: 1/3; }
+  body.glcc-on .glcc-res .glcc-idname { display: inline; }
+  body.glcc-on .glcc-history > summary > small { grid-column: 2/4; }
+}
 
 /* ─── RESULT: how it was made ────────────────────────────────────────────────
-   The d20 as it landed and the modifier sit at the far end of the stamp's line,
-   quiet; they are the "why" toggle. How the roll fared against the DC is said in
+   The d20 and modifier open the working in compact. How the roll fared against the DC is said in
    words under the target's name ("beat AC 16 by 18"); with no single target the
    DC rides the kind line instead ("SAVE · DC 21 · VS FIREBALL"). */
 body.glcc-on .glcc-maths, body.glcc-on li.chat-message.glcc-msg button.glcc-maths {
@@ -1008,12 +1145,13 @@ body.glcc-on .glcc-maths, body.glcc-on li.chat-message.glcc-msg button.glcc-math
   border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; font-family: var(--glcc-num); line-height: 1;
 }
 body.glcc-on li.chat-message.glcc-msg button.glcc-maths { cursor: pointer; }
-body.glcc-on .glcc-maths .glcc-die { width: 22px; height: 22px; }
+
 body.glcc-on .glcc-maths .glcc-mod { font-size: var(--gl-is-t-lead); font-weight: 700; color: var(--glcc-dim); transition: color var(--gl-d-quick) var(--gl-ease); }
 body.glcc-on button.glcc-maths:hover .glcc-mod, body.glcc-on .glcc-card.glcc-open .glcc-maths .glcc-mod { color: var(--glcc-paper); }
 body.glcc-on .glcc-how { display: flex; justify-content: flex-end; margin-top: 6px; }
 body.glcc-on .glcc-how:not(:has(button:not([hidden]))) { display: none; }
 body.glcc-on .glcc-vs { min-width: 0; font-size: var(--gl-is-t-body); font-weight: 500; line-height: 16px; letter-spacing: 0; text-transform: none; color: var(--glcc-dim); }
+body.glcc-on .glcc-vs .glcc-margin { margin-inline-start: 4px; padding-inline-start: 6px; border-inline-start: 1px solid var(--glcc-line-strong); }
 body.glcc-on .glcc-vs b { font-family: var(--glcc-num); font-size: inherit; font-weight: 700; color: var(--glcc-text); }
 body.glcc-on .glcc-tone-failure .glcc-vs .glcc-margin { color: var(--glcc-text); }
 
@@ -1021,19 +1159,23 @@ body.glcc-on .glcc-tone-failure .glcc-vs .glcc-margin { color: var(--glcc-text);
    A hairline opens the zone. One row per creature: its medallion on the spine,
    its name; under the name what its save earned, in words; at the right end
    what was taken, or the presses that act on it. */
-body.glcc-on .glcc-rows { margin-top: var(--glcc-zone); margin-bottom: -4px; }
+body.glcc-on .glcc-rows { margin-top: 4px; }
+body.glcc-on .glcc-sec:has(.glcc-res,.glcc-sum) .glcc-rows { margin-inline-start: -12px; }
+body.glcc-on .glcc-sec:has(.glcc-res,.glcc-sum) .glcc-medal--row { margin-left: 7px; }
+body.glcc-on .glcc-rows + :is(.glcc-work, .glcc-traits, .glcc-shift, .glcc-srcs) { margin-top: 0; padding-top: 5px; border-top: 1px solid var(--glcc-line); }
 body.glcc-on .glcc-row {
   grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1px 8px;
   min-height: calc(var(--glcc-ib) + 8px); padding: 4px 0;
 }
-body.glcc-on .glcc-row:first-child { border-top-color: var(--glcc-line-strong); }
+body.glcc-on .glcc-row:first-child { border-top-color: transparent; }
 body.glcc-on .glcc-rname { grid-column: 1; grid-row: 1; font-size: var(--gl-is-t-lead); font-weight: 700; line-height: 16px; color: var(--glcc-paper); }
 body.glcc-on .glcc-rsub { grid-column: 1; grid-row: 2; gap: 6px; min-width: 0; }
 body.glcc-on .glcc-rside { grid-column: 2; grid-row: 1 / span 2; gap: 4px; }
 body.glcc-on .glcc-row:not(.glcc-row--two) .glcc-rside { grid-row: 1; }
 body.glcc-on .glcc-row:has(.glcc-rsub) .glcc-medal--row, body.glcc-on .glcc-medal--row { top: 50%; margin-top: calc(var(--glcc-token) / -2); }
 body.glcc-on .glcc-rsub .glcc-mini { padding: 2px 8px 2px 5px; }
-body.glcc-on .glcc-rsub > .glcc-vs { white-space: nowrap; }
+body.glcc-on .glcc-rsub { flex-wrap: wrap; }
+body.glcc-on .glcc-rsub > .glcc-vs { white-space: normal; overflow-wrap: anywhere; }
 body.glcc-on .glcc-row--applied .glcc-rsub .glcc-mini { opacity: 0.75; }
 body.glcc-on .glcc-rsub .glcc-saved { gap: 3px; font-size: var(--gl-is-t-body); font-weight: 700; letter-spacing: 0; color: var(--glcc-dim); }
 body.glcc-on .glcc-rsub .glcc-saved .glcc-ico { width: auto; font-size: 10px; color: var(--glcc-faint); }
@@ -1062,15 +1204,13 @@ body.glcc-on .glcc-tally > .glcc-ico:first-child {
   position: absolute; left: calc(var(--glcc-spine) - var(--glcc-col) - 9.5px); top: 4px; width: 20px; height: var(--glcc-ib);
   font-size: 13px; color: var(--glcc-paper); background: var(--glcc-ground);
 }
-body.glcc-on .glcc-tally-c { margin-right: 2px; font-family: var(--glcc-font); font-size: var(--gl-is-t-lead); font-weight: 700; color: var(--glcc-paper); }
+body.glcc-on .glcc-tally-c { white-space: normal; overflow-wrap: anywhere; margin-right: 2px; font-family: var(--glcc-font); font-size: var(--gl-is-t-lead); font-weight: 700; color: var(--glcc-paper); }
 body.glcc-on .glcc-tline--sel .glcc-tally-c { font-weight: 650; color: var(--glcc-dim); }
 body.glcc-on .glcc-tline--sel .glcc-tally > .glcc-ico:first-child { color: var(--glcc-dim); }
 body.glcc-on .glcc-tally .glcc-chev { margin-left: 0; }
 body.glcc-on .glcc-tline + .glcc-rows { margin-top: 4px; }
 body.glcc-on .glcc-tline + .glcc-rows > .glcc-row:first-child { border-top-color: var(--glcc-line); }
-body.glcc-on .glcc-tline + .glcc-fold { margin-top: 4px; }
-body.glcc-on .glcc-tline + .glcc-fold > .glcc-rows { margin-top: 0; }
-body.glcc-on .glcc-tline:last-of-type:not(:has(+ .glcc-rows, + .glcc-fold)) { margin-bottom: -2px; }
+body.glcc-on .glcc-tline:last-of-type:not(:has(+ .glcc-rows)) { margin-bottom: -2px; }
 
 /* ─── Damage: the total, what it is in words, how the dice fell ───────────────
    The total and the type chips are the answer; the dice are evidence, drawn as
@@ -1085,7 +1225,8 @@ body.glcc-on .glcc-chip > em { letter-spacing: 0.06em; }
 body.glcc-on .glcc-chip--persistent { height: 20px; padding: 0 9px 0 2px; gap: 5px; }
 body.glcc-on .glcc-chip--persistent > em { font-size: var(--gl-is-t-meta); font-weight: 650; letter-spacing: 0.02em; text-transform: none; }
 /* the dice and their flat part are one unit: it rides the total's line or drops under it whole */
-body.glcc-on .glcc-dice { flex: none; flex-wrap: nowrap; gap: 5px; }
+body.glcc-on .glcc-evidence { display: flex; align-items: center; margin-left: auto; max-width: 100%; min-width: 0; }
+body.glcc-on .glcc-dice { flex: 0 1 auto; max-width: 100%; flex-wrap: wrap; gap: 5px; margin-left: auto; }
 body.glcc-on .glcc-dg { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; }
 body.glcc-on .glcc-dice b {
   min-width: var(--glcc-face-t); height: var(--glcc-face-t); font-size: var(--gl-is-t-meta); font-weight: 700;
@@ -1094,7 +1235,7 @@ body.glcc-on .glcc-dice b {
 body.glcc-on .glcc-dice b.glcc-max { color: var(--glcc-paper); box-shadow: inset 0 0 0 1px var(--glcc-dim); }
 body.glcc-on .glcc-flat { font-family: var(--glcc-num); font-size: var(--gl-is-t-body); font-weight: 700; color: var(--glcc-dim); }
 body.glcc-on .glcc-dice > .glcc-x2 { padding: 2px 7px 2px 4px; clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%); font-family: var(--glcc-num); font-size: var(--gl-is-t-body); letter-spacing: 0; }
-body.glcc-on .glcc-dg { flex-wrap: nowrap; }
+
 /* said once: no title line, the art sits beside the total */
 body.glcc-on .glcc-sec--said > .glcc-art--small { top: calc(var(--glcc-gap) + (var(--glcc-hero-t) - var(--glcc-art) + 8px) / 2); }
 body.glcc-on .glcc-sec--said > .glcc-sum { margin-top: 0; }
@@ -1113,6 +1254,7 @@ body.glcc-on li.chat-message.glcc-msg button.glcc-seam {
   background: var(--glcc-ink-5); color: var(--glcc-text); box-shadow: none;
   transition: background-color var(--gl-d-quick) var(--gl-ease), color var(--gl-d-quick) var(--gl-ease);
 }
+body.glcc-on li.chat-message.glcc-msg button.glcc-seam:focus-visible { clip-path: none; }
 body.glcc-on li.chat-message.glcc-msg button.glcc-seam:hover { background: var(--glcc-paper); color: var(--glcc-on); box-shadow: none; }
 body.glcc-on .glcc-seam > .glcc-ico { width: auto; font-size: 12px; color: inherit; }
 body.glcc-on .glcc-seam > b { font-weight: 700; }
@@ -1154,8 +1296,6 @@ body.glcc-on li.chat-message.glcc-msg > .message-content.glcc-clamped.glcc-uncla
 body.glcc-on li.chat-message.glcc-msg > .message-content.glcc-clamped.glcc-unclamped .card-content hr { display: block; }
 body.glcc-on li.chat-message.glcc-msg > .message-content.glcc-unclamped > button.glcc-more { top: auto; bottom: calc(var(--glcc-gap) + 2px); box-shadow: none; }
 body.glcc-on li.chat-message.glcc-msg > .message-content.glcc-unclamped > button.glcc-more .glcc-chev { transform: rotate(180deg); }
-/* the rows behind a cast's "N targets" line, opened */
-.glcc-card.glcc-open .glcc-tally .glcc-chev { transform: rotate(180deg); color: var(--glcc-dim); }
 
 /* ─── Compact density: the same zones on tighter metrics ─────────────────── */
 /* the kind word alone gives way ("STRIKE"); a kind line that adds something stays ("MAP −5", "DC 21 · VS FIREBALL") */
@@ -1166,9 +1306,13 @@ body.glcc-on.glcc-compact .glcc-id:not(.glcc-id--big) .glcc-idmeta:not(:has(span
 body.glcc-on.glcc-compact .glcc-id:not(.glcc-id--big) .glcc-idmeta > .glcc-idlead { display: none; }
 body.glcc-on.glcc-compact .glcc-id:not(.glcc-id--big) .glcc-idmeta > .glcc-idlead + span::before { content: none; }
 body.glcc-on.glcc-compact .glcc-id:not(.glcc-id--big) .glcc-glyph { grid-column: 2; grid-row: 1; }
-body.glcc-on.glcc-compact .glcc-sec { padding-bottom: 8px; }
+body.glcc-on.glcc-compact .glcc-sec { padding-bottom: 6px; }
+/* A compact check with a die disclosure keeps all its evidence together.
+   A cast or a check without the disclosure always shows its own traits. */
+body.glcc-compact .glcc-card--check:has(.glcc-opens):not(.glcc-open) .glcc-traits { display: none; }
+body.glcc-on.glcc-compact .glcc-rows { margin-top: 2px; }
 body.glcc-on.glcc-compact .glcc-how { margin-top: 4px; }
-body.glcc-on.glcc-compact .glcc-maths .glcc-die { width: 20px; height: 20px; }
+
 body.glcc-on.glcc-compact .glcc-maths .glcc-mod { font-size: var(--gl-is-t-body); }
 body.glcc-on.glcc-compact .glcc-row { padding: 3px 0; gap: 0 8px; min-height: calc(var(--glcc-ib) + 6px); }
 body.glcc-on.glcc-compact .glcc-rsub > .glcc-vs, body.glcc-on.glcc-compact .glcc-vs { font-size: var(--gl-is-t-meta); line-height: 14px; }
@@ -1189,51 +1333,33 @@ body.glcc-on.glcc-compact .glcc-took b { font-size: var(--gl-is-t-lead); }
      red      a critical failure                         ink
      green    healing                                    ink
      steel    a roll with no Degree to give              ink
-   A damage plate is as tall as a stamp, on the same 115° cut, and its first
-   type chip nests on that cut: "15 / Slashing" is one two-part stamp, as
-   "34 / Critical Hit" is. Nothing glows at rest. */
+   The first column stays aligned from check to damage. */
 
-/* ─── The damage plate ───────────────────────────────────────────────────────
-   The total keeps draft 2's size (32px, 24px compact) and goes from paper type on
-   ink to ink type on a filled ground. The plate and its first chip never part. */
-body.glcc-on .glcc-dstamp { flex: none; display: inline-flex; align-items: center; min-width: 0; }
+body.glcc-on .glcc-dstamp { display: inline-flex; flex: none; }
 body.glcc-on .glcc-plate {
-  flex: none; display: inline-flex; align-items: center; height: var(--glcc-plate-h);
-  padding: 0 calc(var(--glcc-plate-h) * var(--glcc-k) + 2px) 0 6px;
+  display: inline-flex; align-items: center; justify-content: center; height: var(--glcc-plate-h);
+  min-width: var(--glcc-answer); padding: 0 7px 0 4px;
   background: var(--glcc-paper); color: var(--glcc-on);
-  clip-path: polygon(0 0, 100% 0, calc(100% - var(--glcc-plate-h) * var(--glcc-k)) 100%, 0 100%);
+  clip-path: polygon(0 0,100% 0,100% calc(100% - 11px),calc(100% - 5px) 100%,0 100%);
 }
-body.glcc-on .glcc-plate-n { font-family: var(--glcc-num); font-size: var(--glcc-hero-t); font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
+body.glcc-on .glcc-plate-n { font: 750 var(--glcc-stamp-n)/1 var(--glcc-num); letter-spacing: -.02em; }
 body.glcc-on .glcc-plate--crit { background: var(--glcc-gold); }
 body.glcc-on .glcc-plate--heal { background: var(--glcc-green); }
 
-/* the first type chip nests on the plate's cut: its own left edge takes the same 115°, a sliver of
-   ground between them, as between a stamp's number and its Degree */
-body.glcc-on .glcc-dstamp > .glcc-chip {
-  margin-left: calc(var(--glcc-slash) - var(--glcc-k) * (var(--glcc-plate-h) + var(--glcc-chip-h)) / 2);
-  clip-path: polygon(calc(var(--glcc-chip-h) * var(--glcc-k)) 0, 100% 0, calc(100% - var(--gl-is-cut-sm)) 100%, 0 100%);
+/* Align damage with the preceding check, regardless of how many
+   types it contains. The original buttons always stay with their target. */
+body.glcc-on .glcc-sum {
+  margin-left: calc(var(--glcc-pad) - var(--glcc-col)); gap: 4px 8px;
 }
-body.glcc-on .glcc-dstamp > .glcc-chip > .glcc-chip-ico { width: 23px; padding-left: 5px; }
-body.glcc-on .glcc-dstamp > .glcc-chip:not(.glcc-chip--amt) { padding-right: 9px; }
-/* the plate takes a little room on the total's line; the evidence gives it back (a 16px face, a 5px gap) */
-body.glcc-on .glcc-sum { column-gap: 5px; }
-/* said once: the art sits beside the plate, centred on it */
-body.glcc-on .glcc-sec--said > .glcc-art--small { top: calc(var(--glcc-gap) + (var(--glcc-plate-h) - var(--glcc-art) + 8px) / 2); }
-body.glcc-on .glcc-sec--mergeto.glcc-sec--said > .glcc-art--small { top: calc(29px + (var(--glcc-plate-h) - var(--glcc-art) + 8px) / 2); }
+body.glcc-on .glcc-types { display: flex; flex-wrap: wrap; min-width: 0; gap: 4px; max-width: 100%; }
+body.glcc-on .glcc-types .glcc-chip { max-width: 100%; height: auto; min-height: 22px; white-space: normal; overflow-wrap: anywhere; }
+body.glcc-on .glcc-types .glcc-chip-ico { flex: none; }
+body.glcc-on .glcc-sec--said > .glcc-art--small { display: none; }
+body.glcc-on .glcc-maths { font-size: var(--gl-is-t-body); }
 /* A: the plate is gold, so the doubling is said once more in the working, as type */
 body.glcc-on .glcc-x2t { font-family: var(--glcc-num); font-size: var(--gl-is-t-body); font-weight: 800; letter-spacing: 0; color: var(--glcc-gold); }
 
-/* ─── The stamp: a Failure keeps its ink and gains a drawn edge ──────────────
-   Filled is "it landed"; the same plate left ink, with a hairline round it, is
-   "it did not". It reads as a shape on the card without becoming a light. */
-body.glcc-on .glcc-tone-failure .glcc-stamp { position: relative; isolation: isolate; background: var(--glcc-dim); color: var(--glcc-text); }
-body.glcc-on .glcc-tone-failure .glcc-stamp::before {
-  content: ""; position: absolute; z-index: -1; inset: 1px; background: var(--glcc-ink-5);
-  clip-path: polygon(0 0, calc(100% - 0.57px) 0, calc(100% - (var(--glcc-stamp-h) - 1px) * var(--glcc-k) - 0.1px) 100%, 0 100%);
-}
-body.glcc-on .glcc-tone-failure .glcc-echo { background: linear-gradient(90deg, var(--glcc-dim) 0 1px, var(--glcc-ink-5) 1px 3px, var(--glcc-dim) 3px 4px, transparent 4px); }
-/* a stamp with nothing to judge it by (a check with targets and no DC) */
-body.glcc-on .glcc-tone-none .glcc-stamp { background: var(--glcc-steel); color: var(--glcc-on); }
+
 
 /* ─── A roll with no Degree: the total on steel ──────────────────────────────
    Initiative, a save or a check with no DC. Steel is the card's own neutral: the

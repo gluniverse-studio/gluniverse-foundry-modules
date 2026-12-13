@@ -66,7 +66,8 @@ export class NoteDesk {
     const cleanTargets = Array.isArray(targets)
       ? [...new Set(targets.filter((id) => typeof id === 'string' && id && !this.o.isExempt(id) && !this.o.isGMUser(id)))]
       : null;
-    const targetList = cleanTargets && cleanTargets.length ? cleanTargets : null;
+    if (cleanTargets && !cleanTargets.length) return false;
+    const targetList = cleanTargets;
 
     const note = {
       id: this.o.randomID(),

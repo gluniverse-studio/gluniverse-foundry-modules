@@ -1,7 +1,7 @@
 /**
  * Spotlight Roll — a GM-called check played centre-screen on every client:
- * the roller's own Dice So Nice die tumbles in place in front of a glass
- * stele, modifiers fly into it, and PF2e's degree lands. See
+ * the roller's own Dice So Nice die tumbles beside the roller’s portrait,
+ * modifiers tally, and PF2e's degree lands. See
  * docs/SPOTLIGHT_ROLL.md.
  *
  * Adapter only: main.mjs has no import-time side effects, so a disabled

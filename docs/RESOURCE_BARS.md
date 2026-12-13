@@ -9,73 +9,31 @@ Feature id `resource-bars`, setting prefix `rb.`, i18n `GLRB.*`.
 
 ## Why a shader
 
-Foundry draws its bars as `PIXI.Graphics` rectangles, re-tessellated on every
-refresh. That form cannot hold a gradient, a bevel, a per-frame animation or a
-gloss without redrawing geometry, which is why the stock bars look the way they
-do. One quad and a fragment shader makes all of that free, and makes "animates
-every frame" cost nothing extra.
+One quad per resource carries the frame, liquid and effects. The main bar
+uses a single fragment shader for the selected liquid. The token, label
+and HP scale stay level. Only the division gaps lean into the 115° cut.
 
-The visual language is Ink and Signal (DESIGN.md) on *Honkai: Star Rail*
-geometry: layers separated by air rather than welded into one frame, a stylised
-liquid in the health colour (see **Liquids**), and **one cut corner, top-right**.
-The chrome has no hue: the trough is `--gl-is-ink-0` to `-2`, the frame is a
-hairline that runs from `--gl-is-ink-6` below to `--gl-is-steel` along its lit
-top, and the readout and names are `--gl-is-text` on an `--gl-is-ink-0`
-outline. Every one of them is generated from `core/theme.mjs`'s `INK_SIGNAL` mirror,
-never restated in GLSL, so the only colour on a bar is the reading.
+**Health has a fixed baseline.** When numbers are hidden, a resting primary
+bar uses the lower 31% of its reserved quad. Below half health the line widens, reaching 46% at
+one quarter. An impact or severe wound also raises the top edge. The HP count, guard
+break, dying and death each use the full 80% track. All of this happens inside
+the existing shader, so the name, neighbouring bars and horizontal scale
+do not shift. A small diamond marks a partial fill, even in a division gap.
+The shield and secondary resource keep a constant height.
 
-The bar is **axis-aligned**. It used to lean, by a shear of 0.32 shared between
-the GLSL and the numerals' layout, and the lean was doing most of the work of
-making it look like this suite rather than like a progress bar. It was also the
-only thing on the canvas at that angle, which is the problem: a token, its
-border, its nameplate and every other module's furniture are all rectangles, and
-a bar that disagrees with them reads as costume rather than as design. The cut
-corner replaces it — the same corner `gl-tokens.css` takes out of every panel in
-the suite, so the family resemblance is now to the suite's own mark rather than
-to a borrowed angle.
+A hit sends two diagonal cuts apart from the previous health value. A heal
+draws them inward. Their hairlines and flecks share the impact and debris
+budgets. Gradations and small cuts at the ends appear as zoom allows, with
+the readout engraving gated on the same permission as the numbers.
 
-**The end furniture is gone too.** There used to be a milled gold bracket
-anchoring the left end and two pips of unequal height past the right, there to
-break the symmetry so the bar would not read as a form control. The cut corner
-does that job now, with none of the width.
-
-Between them the shear and the furniture were costing most of the inset. A body
-leaning 0.32 per unit of height overhangs its own box by half that on each side,
-and the quad had to carry the margin; the cap and the pips wanted the rest. What
-remains is 0.13, which is the bloom margin — light that stops dead at the quad
-edge is the clearest tell that something was drawn rather than lit — and the
-difference is fill. On the one element whose length *is* its content, that is
-the trade worth making twice. At true size on a 128px grid the pips were two
-three-pixel marks anyway, and ornament that cannot be resolved is just a shorter
-bar.
-
-**The cut and the readout share the bar's right end**, which sounds like a
-collision and is not. The reason is the shape of the run rather than the room
-left over: the run is right-aligned, so the part nearest the corner is the
-*maximum* — two-thirds the size of the value and sitting on the shared baseline
-rather than on the mid-line. Its ink reaches about a tenth of a bar-height above
-centre where the value reaches three tenths, so the small low part passes under
-the diagonal and the tall part is already well to its left.
-
-That is a real dependency between two decisions that look unrelated. Make the
-maximum bigger, or stop bottom-aligning it, or enlarge the cut, and the digits
-move up into the corner — and the rendered result is numerals lying across a
-diagonal, which reads as a clipped glyph rather than as a geometry error.
-`resource-bar-check` recomputes the clearance from those sizes and the atlas's
-own cell metrics rather than trusting the number.
-
-`CUT`, `BODY_INSET` and `READOUT_INSET` are exported from `shader.mjs` together,
-for the reason the shear used to be: the bar is drawn in GLSL and the numerals
-are laid out in JS, and one piece of geometry described from two files is how a
-bar and its readout end up disagreeing.
-
-`READOUT_INSET` is measured to the **fill area**, not to the body. Between the
-body's edge and the fill there is a stroke, a gap of air and a lip; anchor to the
-body and the last digit is drawn over the frame, which reads as a clipped numeral
-rather than as a misplaced one. `resource-bar-check` derives that inset from the
-GLSL's own `sw`/`air`/`lip` rather than repeating it, so widening any of the
-three moves the requirement with it, and pins that the cut has not wandered back
-to the readout's end.
+**Both readings stay inside the bar.** The current value and maximum share
+a baseline on the right. When `rb.floatingDeltas` is enabled, the latest
+signed change appears on the left and fades in place. Both runs use
+`numberSlots` and `READOUT_RUN` with a separate width limit for each,
+including atlas padding. The engraved recess touches only empty cells.
+The scale always spans the same width. Dying and death replace both
+readings. `writeNumbers` clears `uReadout` when access ends so neither
+the number nor its digit count is disclosed.
 
 ---
 
@@ -186,7 +144,7 @@ viewer can use this bar at all, so how many there are is not decoration.
 | **Fixed count** | `rb.segmentMode` = count, `rb.segments` plates across the whole bar. 0 draws one continuous fill. |
 | **One per N HP** | `rb.segmentMode` = perHp, `rb.segmentSize` hit points per plate. |
 | **Off** | `rb.dividers` = false. One unbroken fill whatever the mode and count say. |
-| **Thickness** | `rb.dividerWidth`, the gap between two plates in device pixels. |
+| **Thickness** | `rb.dividerWidth`, the gap between two plates in pixels at 100% zoom. |
 
 The two answer different questions and neither is the default answer. A fixed
 count makes position along the bar mean the same *fraction* on every creature,
@@ -211,7 +169,7 @@ before the fade takes over.
 The gap is **world-sized**: the setting is pixels at 100% zoom — six by default
 — and the host divides it by the bar's world height, so `uSegW` reaches the
 shader in bar heights and scales with the canvas. It is floored at **a pixel and
-a half** and capped at 0.42 of a plate. Six rather than the two it started at
+a half** and capped at 0.32 of a plate. Six rather than the two it started at
 because the gap is what makes the fill read as assembled plates rather than as a
 bar with scratches in it.
 
@@ -460,7 +418,7 @@ Three things about it are easy to get wrong and impossible to unsee afterwards.
 overshoot, recoil or settle on any value. Every one of those was tried and every
 one reads, on a bar, as jelly — an instrument that wobbles is an instrument you
 stop trusting. Lengths use a quintic ease-out: one long deceleration that arrives
-exactly once and stops. The frame and the fill's height never move either.
+exactly once and stops. The track can grow upward without changing this length.
 
 The one spring in the feature is the **surge**, and it moves the liquid's texture
 and light, never the edge that measures. `resource-bar-check` pins that twice:
@@ -521,17 +479,9 @@ The readout has its own channel, `anim.num`, separate from the fill's `frac`:
 the fill snaps on impact but the number counts, so a burst of small hits reads
 as one continuous fall rather than as a digit flickering.
 
-The value is set at **instrument size**, 0.60 of the bar's height, so the
-reading is the largest thing on the bar after the liquid itself. The **maximum
-is the scale, not the reading**, so it steps well back: half the value's size
-(0.30), on the reading's baseline, at 0.60 of the ink. The band matters in both
-directions. At full strength a small numeral is still high-contrast against the
-plate and competes with the number that actually changes; at the 0.22/0.30 this
-once carried, the denominator becomes furniture you have to go looking for. The
-separator goes one further, to 0.52, because it is punctuation rather than
-information. All of it is `READOUT_RUN` in `shader.mjs`, which the host, the
-preview and the check read, and the check holds the hierarchy (value at least
-0.56, max at most 0.55 of it).
+The current value uses 0.56 of the reserved height. The maximum shares the
+baseline at 0.30 of the height and 80% opacity. The slash uses 70% opacity.
+The renderer, preview and checks all read `READOUT_RUN` in `shader.mjs`.
 
 The weight rides on `aDim`, a per-vertex attribute, because a run is one mesh
 with one `uInk`. Anything else means a second mesh and a second geometry to keep
@@ -550,7 +500,7 @@ rather than as a pixel count. Every other dimension here is derived from the
 scene's grid, so an absolute size that reads correctly on a 100px-grid scene is
 a smudge or a banner on a 70px one and the whole stack needs re-tuning per
 scene; a multiplier holds its proportion at every grid size and zoom. The
-floating delta scales with it — they are one readout.
+signed change scales with it.
 
 The trap is the cache. Geometry is rebuilt only when its inputs change, and the
 obvious key is the label text, which is exactly what a size setting does *not*
@@ -1184,9 +1134,8 @@ on, a non-empty name, and Display Name not None (or a mystifiable creature, belo
 version and it is the jump Phase 1 removed, back again: a Hover-mode name pushing
 its bar down a row under the cursor. `layout()` never reads whether a label is
 shown, and `resource-bar-check` pins that. The offsets move the whole stack,
-name included; the row grows with `rb.nameScale`, since layout is per client
-anyway; and floating deltas start above the row rather than on it, because a
-delta born on top of the name reads as part of it.
+name included. The row grows with `rb.nameScale`. HP changes stay inside the
+bar and never travel across this row.
 
 ### Text
 
@@ -1447,7 +1396,7 @@ the bar container still sorts above the token furniture, that an emptied
 per-token offset still means "inherit" rather than "zero", that value and
 maximum still differ by one step of weight rather than by none or by a fade to
 furniture, that the readout still stands inside the fill rather than on the
-frame and the cut corner is still at the other end, that the readout's geometry
+frame, that the readout's geometry
 cache is keyed on
 its size so the size setting is not silently inert, that the GM's readout
 override never reaches the permission gate and never outruns `displayBars`, that
@@ -1533,7 +1482,7 @@ seeked rather than autoplayed, never touches the shared engine, and has no
 millisecond literal outside its tables; the 75%-then-ellipsis fit, the continuous
 zoom fade and the device-pixel hairline; that the rule stops short of the cut and
 the pads still mirror the shader; that the row is reserved and the bars do not
-move when a name is drawn; that deltas start above the row; and that both
+move when a name is drawn; that changes stay inside the bar; and that both
 settings are registered, read and localised.
 
 ```bash

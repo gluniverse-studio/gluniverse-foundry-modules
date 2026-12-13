@@ -12,18 +12,19 @@
  * (clocks, intents, the DSN host); the preview injects a three.js stand-in.
  *
  * Frame order matters for layout cost: every timeline seek (writes) first,
- * then every anchor rect (one forced layout), then text and data-* writes.
+ * then text and row states, then all anchor rects in one layout.
  */
+import { rosePose } from "../critical/die-rose.mjs";
 import { createTimeline } from "../../core/motion.mjs";
 import { createTumble, idlePose } from "../spotlight-roll/tumble.mjs";
-import { INTRO, ROLL, SORT, HANDOFF, INTRO_MS, beatAt, beatStart, phaseClock } from "./timeline.mjs";
+import { INTRO, ROLL, SORT, HANDOFF, INTRO_MS, beatAt, beatStart, portraitScore, phaseClock } from "./timeline.mjs";
 import { SEVERITIES } from "./constants.mjs";
 import { npcGroups } from "./state-model.mjs";
 import { MAX_ANCHORS } from "./backdrop.mjs";
 import { SKIN_MODULES } from "./skins/index.mjs";
 
-/** This feature's own sheddable extras, most expensive first: the cards' backdrop blur, the sort's comet trails. */
-export const OWN_SHED = Object.freeze(["cardBlur", "trails"]);
+/** This feature's own sheddable extras, most expensive first: the portrait print, then the sort trails. */
+export const OWN_SHED = Object.freeze(["print", "trails"]);
 
 /** The ladder order for one skin: own extras, the skin's, and the whole WebGL backdrop last. */
 export function shedOrderFor(skin) {
@@ -41,8 +42,6 @@ export const TUMBLE_PARAMS = Object.freeze({
 });
 
 const PHASE_INDEX = { intro: 0, rolling: 1, sorting: 2, handoff: 3 };
-/** A beat crossed longer ago than this is a late join, not a cue: it is marked silently. */
-const CUE_WINDOW_MS = 400;
 const DAY_S = 86400;
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -55,12 +54,12 @@ export class Director {
   /** @param {object} o  see docs/COMBAT_INTRO.md › Director */
   constructor(o) {
     Object.assign(this, {
-      backdrop: null, ladder: null, sound: null, motion: 1, railRect: () => null,
+      backdrop: null, ladder: null, motion: 1, railRect: () => null,
       now: () => performance.now(), serverNow: () => Date.now(),
       viewer: { userId: null, isGM: false, role: "spectator" }, mayAct: () => false,
       onIntent: () => {}, onGm: () => {}, palette: () => ({}), cssOnly: false,
       // present(combatantIds) → the rail's own cards ({layer, cards, width, scale}) or null;
-      // frameArt(layers) frames every portrait on its head. Both optional (the preview has neither).
+      // frameArt(layers) frames every portrait on its head. Both are optional.
       present: null, frameArt: null,
     }, o);
     this.state = null;
@@ -69,7 +68,6 @@ export class Director {
     this.totals = new Map();
     this.local = new Map();       // slotId → { die, tumble, key, label, chargeAt }
     this.written = new Map();     // cache of text / attribute writes
-    this.cued = new Set();
     this.frozen = null;
     this.timelines = {};
     this.destroyed = false;
@@ -93,9 +91,8 @@ export class Director {
     if (this.backdrop && this.backdrop.skin !== this.skinModule && this.backdrop.gl) {
       await this.backdrop.compile(this.skinModule);
     }
-    this.refs = this.overlay.build({ layers: this.layers, state, i18n: this.i18n, viewer: this.viewer, mayAct: this.mayAct });
+    this.refs = this.overlay.build({ focus: this.focus, layers: this.layers, state, i18n: this.i18n, viewer: this.viewer, mayAct: this.mayAct });
     this.frameArt?.(this.layers);
-    this._fitTable();
     this._wire();
     const shown = this._shown();
     const rows = await this.dice.createDice(shown.map((s) => [{ faces: 20, userId: s.appearanceUserId, actorUuid: s.actorUuid, small: s.kind === "npc" }]));
@@ -113,7 +110,7 @@ export class Director {
     if (totals) for (const [k, v] of totals) this.totals.set(k, v);
     const prev = this.state;
     const known = new Set(this.local.keys());
-    const need = state.slots.some((s) => !known.has(s.id));
+    const need = state.slots.length !== known.size || state.slots.some((s) => !known.has(s.id));
     if (!prev || prev.id !== state.id || prev.skin !== state.skin || prev.late !== state.late || need) {
       const keep = { results: this.results, totals: this.totals };
       return this.mount(state).then((d) => { this.results = keep.results; this.totals = keep.totals; return d; });
@@ -127,7 +124,7 @@ export class Director {
     return null;
   }
 
-  /** A normalized result, full or sealed. `localAt` is when this client heard the cue. */
+  /** A normalized result, full or sealed. `localAt` is when this client received the result. */
   applyResult(result, localAt = this.now()) {
     if (!result?.slotId) return;
     const prev = this.results.get(result.slotId);
@@ -180,13 +177,14 @@ export class Director {
   }
 
   _teardown() {
+    this.refs?.entries.forEach(e => e.rose?.destroy());
+    this.refs?.lenses?.forEach((lens) => lens?.destroy());
     for (const k of Object.keys(this.timelines)) this._dropTimeline(k);
     this._unwire?.();
     this._unwire = null;
     this.dice?.clear?.();
     this.local.clear();
     this.written.clear();
-    this.cued.clear();
     this.refs = null;
     this.mounted = false;
     this._handoffPlan = null;
@@ -209,11 +207,19 @@ export class Director {
 
   _wire() {
     const onClick = (e) => {
+      const details = e.target?.closest?.("details");
+      for (const menu of this.refs.console.querySelectorAll("details[open]")) {
+        if (menu !== details) menu.open = false;
+      }
+      if (details?.dataset.locked === "1") { e.preventDefault(); return; }
       const el = e.target?.closest?.("button");
       if (!el || !this.root.contains(el) || el.disabled) return;
+      if (el.dataset.pick != null) {
+        this.refs.select(Number(el.dataset.pick));
+        return;
+      }
       const st = this.state;
-      const card = el.closest(".glci-card");
-      const volley = el.closest(".glci-volley");
+      const card = el.closest(".glci-commands");
       const slotId = card?.dataset.slot ?? null;
       if (el.dataset.gm) {
         const a = el.dataset.gm;
@@ -224,9 +230,10 @@ export class Director {
       }
       if (el.dataset.stat) {
         const statistic = el.dataset.stat;
-        for (const c of (el.closest(".glci-card-controls") ?? el.parentElement).querySelectorAll(".glci-chip[data-stat]")) c.setAttribute("aria-pressed", c.dataset.stat === statistic ? "true" : "false");
+        if (!card) return;
         el.closest("details")?.removeAttribute("open");
-        const ids = card ? [slotId] : (volley?.dataset.slots ?? "").split(" ").filter(Boolean);
+        card.querySelector("summary").focus({preventScroll:true});
+        const ids = card.dataset.slots ? card.dataset.slots.split(" ").filter(Boolean) : [slotId];
         for (const id of ids) this.onIntent({ op: "stat", seqId: st.id, slotId: id, statistic });
         return;
       }
@@ -242,28 +249,35 @@ export class Director {
         this.onIntent({ op: "throw", seqId: st.id, slotId });
       }
     };
+    const onKey = (event) => {
+      if (event.key === "Escape") {
+        const menu = this.refs.console.querySelector("details[open]");
+        if (menu) {
+          menu.open = false;
+          menu.querySelector("summary").focus();
+          event.preventDefault();
+          event.stopPropagation();
+        }
+        return;
+      }
+      const from = event.target.closest?.("[data-pick]");
+      const step = { ArrowUp: -1, ArrowLeft: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+      if (!from || !step || event.altKey || event.metaKey || event.ctrlKey) return;
+      const { entries, select } = this.refs;
+      let index = Number(from.dataset.pick);
+      do { index = (index + step + entries.length) % entries.length; }
+      while (entries[index].pick.disabled && index !== Number(from.dataset.pick));
+      event.preventDefault();
+      event.stopPropagation();
+      select(index);
+      entries[index].pick.focus();
+    };
     this.root.addEventListener("click", onClick);
-    this._unwire = () => this.root.removeEventListener("click", onClick);
-  }
-
-  /**
-   * Shrink the roll table to fit its box. A big party, or many creature kinds
-   * on the GM's screen, otherwise pushes the top cards off the screen. Uniform
-   * scale about the centre; the dice read their anchors back after it.
-   */
-  _fitTable() {
-    const table = this.refs?.table;
-    if (!table) return;
-    const W = globalThis.innerWidth ?? 0, H = globalThis.innerHeight ?? 0;
-    if (this._fitFor === `${W}x${H}`) return;
-    this._fitFor = `${W}x${H}`;
-    table.style.removeProperty("--glci-fit");
-    const kids = [...table.children];
-    const gap = parseFloat(getComputedStyle(table).rowGap) || 0;
-    const need = kids.reduce((a, el) => a + el.offsetHeight, 0) + gap * Math.max(0, kids.length - 1);
-    const wide = Math.max(0, ...kids.map((el) => el.scrollWidth));
-    const k = Math.min(1, table.clientHeight / Math.max(1, need), table.clientWidth / Math.max(1, wide));
-    if (k < 0.995) table.style.setProperty("--glci-fit", String(Math.max(0.5, Math.round(k * 1000) / 1000)));
+    this.root.addEventListener("keydown", onKey);
+    this._unwire = () => {
+      this.root.removeEventListener("click", onClick);
+      this.root.removeEventListener("keydown", onKey);
+    };
   }
 
   /* ── what is on screen ─────────────────────────────────────────────── */
@@ -306,68 +320,95 @@ export class Director {
     const q = (s) => [...el.querySelectorAll(s)];
     const tl = createTimeline({ autoplay: false, defaults: { ease: "outQuart" } });
     const at = (name) => beatStart(INTRO, name);
-    const eyebrow = q(".glci-intro-eyebrow"), title = q(".glci-intro-title"), motto = q(".glci-intro-motto");
-    const party = q('.glci-roster-side[data-side="party"]'), hostiles = q('.glci-roster-side[data-side="hostiles"]');
-    const items = q(".glci-roster-item"), versus = q(".glci-intro-versus"), threat = q(".glci-threat");
-    tl.set(el, { opacity: 1, translateY: 0 }, 0)
-      .set(eyebrow, { clipPath: "inset(0% 100% 0% 0%)" }, 0)
-      .set([...title, ...motto, ...versus, ...items], { opacity: 0 }, 0)
-      .set(party, { translateX: -140, opacity: 0 }, 0)
-      .set(hostiles, { translateX: 140, opacity: 0 }, 0)
-      .set(threat, { clipPath: "inset(0% 50% 0% 50%)" }, 0);
-    // boot: the eyebrow is drafted in as the grid finishes
-    tl.add(eyebrow, { clipPath: ["inset(0% 100% 0% 0%)", "inset(0% 0% 0% 0%)"], duration: 420, ease: "outQuart" }, at("boot") + 260);
-    // roster: both sides slide in, then portrait by portrait
-    const r0 = at("roster");
-    tl.add(party, { translateX: [-140, 0], opacity: [0, 1], duration: 720, ease: "outExpo" }, r0)
-      .add(hostiles, { translateX: [140, 0], opacity: [0, 1], duration: 720, ease: "outExpo" }, r0 + 90);
-    const step = Math.min(110, 1050 / Math.max(1, items.length));
-    items.forEach((it, i) => tl.add(it, { opacity: [0, 1], translateY: [26, 0], scale: [0.9, 1], duration: 420, ease: "outBack(1.4)" }, r0 + 180 + i * step));
-    tl.add(versus, { opacity: [0, 1], scale: [2.6, 1], duration: 520, ease: "outExpo" }, r0 + 1050);
-    // title: the strike
-    const t0 = at("title");
-    tl.add(title, { opacity: [0, 1], scale: [1.4, 1], letterSpacing: ["0.55em", "0.04em"], duration: 620, ease: "outExpo" }, t0)
-      .add(motto, { opacity: [0, 1], translateY: [10, 0], duration: 460 }, t0 + 520);
-    // threat: the readout locks
-    tl.add(threat, { clipPath: ["inset(0% 50% 0% 50%)", "inset(0% 0% 0% 0%)"], duration: 460, ease: "outQuart" }, at("threat"));
-    // out: the stage clears upward
-    tl.add(el, { opacity: [1, 0], translateY: [0, -36], duration: 520, ease: "inQuad" }, at("out"));
+    const strips = q(".glci-roster-side");
+    const head = q(".glci-intro-head");
+    const title = q(".glci-intro-title");
+    const threat = q(".glci-threat");
+    const end = at("out");
+    // Quiet clients share the same clock and cuts without the moving mask.
+    if (this.motion < 1) {
+      if (this.motion) tl.add(el, { opacity: [0, 1], duration: 240 }, 0)
+        .add(el, { opacity: [1, 0], duration: 240 }, end);
+      return tl;
+    }
+    const unit = 1000 / 30;
+    const r = at("roster"), hit = at("title");
+    const open = "inset(0% 0% 0% 0%)";
+    const seam = "inset(48% 0% 48% 0%)";
+    tl.set([...title, ...threat, ...q(".glci-intro-eyebrow"), ...q(".glci-roster-item")], { opacity: 0 }, 0);
+    // Move the paintings on opposing cuts, then let the title land in
+    // the clear space between them. No perpetual movement on the hold.
+    q(".glci-lens").forEach((lens, i) => {
+      tl.add(lens, { translateX: [i ? 75 : -75, 0], duration: 12 * unit }, 4 * unit * i);
+    });
+    q(".glci-quill").forEach((mark, i) => {
+      const d = i ? -1 : 1;
+      const light = mark.querySelector("i");
+      tl.set(mark, { opacity: 0 }, 0)
+        .set(light, { opacity: 0 }, 0)
+        .add(mark, { opacity: [0,1], translateX: [`${-75*d}%`, "0%"], duration: unit*7 }, r)
+        .add(mark, { translateX: ["0%",`${d*225}%`], duration: unit*8, ease: "inQuart" }, hit-8*unit)
+        .add(mark, { translateX: [`${d*225}%`,"0%"], duration: unit*10, ease: "outExpo" }, hit + unit)
+        .add(light, { opacity: [1,0], scaleX: [2.2,.25], duration: 11*unit }, hit)
+        .add(mark, { translateX: ["0%",`${d*225}%`], duration: unit*7, ease: "inCubic" }, end)
+        .add(mark, { scaleX: [1,0], opacity: [1,0], duration: unit*6 }, end+7*unit);
+    });
+    tl.add(q(".glci-intro-eyebrow"), { opacity: [0,1], duration: 4 * unit }, r)
+      .add(q(".glci-intro-eyebrow"), { opacity: [1,0], duration: 2 * unit }, hit - 8 * unit);
+    strips.forEach((strip, i) => {
+      const cells = [...strip.children];
+      if (i) cells.reverse();
+      cells.forEach((cell, j) => {
+        const delay = j * Math.min(2 * unit, 450 / cells.length);
+        tl.add(cell, { opacity: [0,1], translateX: [i ? 16 : -16,0], duration: 6 * unit }, r + delay)
+          .add(cell, { filter: ["grayscale(1) contrast(1.35)", "grayscale(0) contrast(1)"], duration: 2 * unit }, hit + j * unit);
+      });
+      tl.add(strip, { opacity: [1,0], duration: 4 * unit }, end);
+    });
+    tl.add(title, { clipPath: [seam,open], opacity: [0,1], duration: 6 * unit, ease: "outExpo" }, hit + unit * 2)
+      .add(title, { scale: [1.32,1], duration: 12 * unit, ease: "outExpo" }, hit + unit * 2);
+    if (threat.length) {
+      tl.add(threat, { opacity: [0,1], duration: 4 * unit }, at("threat"));
+      q(".glci-threat .is-lit").forEach((tooth, i) => tl.add(tooth,
+        { scaleY: [0,1], duration: 3 * unit }, at("threat") + 2 * unit * i));
+    }
+    tl.add([...head, ...q(".glci-intro-motto")], { opacity: [1,0], duration: 5 * unit }, end);
     return tl;
   }
 
   _dealTimeline() {
-    const { table, gm } = this.refs;
-    const cards = [...table.querySelectorAll(".glci-card")], volleys = [...table.querySelectorAll(".glci-volley")];
+    const table = this.refs.table;
     const tl = createTimeline({ autoplay: false, defaults: { ease: "outExpo" } });
-    tl.set([...cards, ...volleys], { opacity: 0 }, 0).set(gm, { opacity: 0 }, 0);
-    const n = cards.length + volleys.length;
-    const step = Math.min(90, 420 / Math.max(1, n));
-    cards.forEach((c, i) => {
-      tl.add(c, { opacity: [0, 1], translateY: [70, 0], scale: [0.9, 1], duration: 640 }, 60 + i * step);
-      const fr = c.querySelector(".glci-card-frame");
-      if (fr) tl.add(fr, { scaleX: [0, 1], duration: 520, ease: "outQuart" }, 120 + i * step);
+    if (this.motion === 0) return tl;
+    tl.add(table, { opacity: [0, 1], duration: 220 }, 0);
+    if (this.motion < 1) return tl;
+    const unit = 1000 / 30;
+    tl.add(table.querySelector(".glci-table-title"), { translateY:[-35,0], opacity:[0,1], duration:320 }, 0);
+    const cards = [...table.querySelectorAll(".glci-card")];
+    cards.forEach((card,i) => {
+      // A travelling cut into full-colour portraits. The
+      // actor order and timing do not depend on the viewer.
+      const at = i * Math.min(unit * 1.5, 220 / cards.length);
+      const art = card.querySelector(".glci-card-art");
+      tl.add(art, { clipPath:["inset(44% 0% 52% 0%)","inset(0% 0% 0% 0%)"],duration:unit*8 }, at)
+        .add(art, { filter:["grayscale(1) contrast(1.45)","grayscale(0) contrast(1)"],duration:unit*3 }, at+unit*5)
+        .add(card.querySelector(".glci-card-head"), { translateY:[-24,0], opacity:[0,1], duration:unit*7 }, at+unit*4)
+        .add(card.querySelector(".glci-orbit"), { scale:[.3,1], opacity:[0,1], duration:unit*9 }, at+unit*6);
     });
-    volleys.forEach((v, i) => tl.add(v, { opacity: [0, 1], translateX: [90, 0], duration: 640 }, 60 + (cards.length + i) * step));
-    tl.add(gm, { opacity: [0, 1], duration: 400, ease: "linear" }, ROLL.deal - 400);
+    const volleys = table.querySelectorAll(".glci-volley");
+    if (volleys.length) tl.add(volleys, { translateY:[30,0], opacity:[0,1], duration:350 }, 320);
+    tl.add(this.refs.console, { opacity:[0,1], translateY:[18,0], duration:260 }, 510);
     return tl;
   }
 
-  /** Rank tiles: where each slot's tile ends, laid out in rows across the middle. */
+  /** A local rail for a disabled or unavailable tracker. Never show a
+   * different sorting convention when the destination cannot be read. */
   _rankLayout(n, W, H) {
-    const late = !!this.state?.late;
-    const gap = 14;
-    let w = Math.min(late ? 132 : 172, (W * 0.9 - gap * (n - 1)) / Math.max(1, n));
-    let rows = 1;
-    if (w < 104) { rows = 2; w = Math.min(172, (W * 0.9 - gap * (Math.ceil(n / 2) - 1)) / Math.ceil(n / 2)); }
-    w = Math.max(72, w);
-    const h = Math.round(w * 1.36);
-    const per = Math.ceil(n / rows);
-    const top0 = H * 0.5 - (rows * h + (rows - 1) * gap) / 2;
-    return Array.from({ length: n }, (_, i) => {
-      const r = Math.floor(i / per), inRow = r === rows - 1 ? n - r * per : per, c = i - r * per;
-      const span = inRow * w + (inRow - 1) * gap;
-      return { left: (W - span) / 2 + c * (w + gap), top: top0 + r * (h + gap), width: w, height: h };
-    });
+    const h = Math.min(52, H * .78 / Math.max(1, n));
+    const w = Math.min(W * .8, 320);
+    return Array.from({ length: n }, (_, i) => ({
+      left: (W - w) / 2, top: (H - h * n) / 2 + i * h, width: w, height: h * .94,
+    }));
   }
 
   _sourceRect(slotId) {
@@ -384,32 +425,37 @@ export class Director {
    */
   _presentSort() {
     const st = this.state;
-    const ids = st?.rail ?? [];
+    const ids = st.rail ?? this._order().map((id) => st.slots.find((s) => s.id === id)?.combatantId).filter(Boolean);
     const p = ids.length ? this.present?.(ids) : null;
     if (!p?.cards?.length) { p?.layer?.remove(); return null; }
     this._present = p;
     const W = globalThis.innerWidth ?? 1600, H = globalThis.innerHeight ?? 900;
     const n = p.cards.length;
-    const hs = p.cards.map((c) => c.ghost.offsetHeight || 58);
-    const gap = 8;
+    const hs = p.cards.map((c) => c.ghost.offsetHeight || 34);
+    const widths = p.cards.map((c) => c.ghost.offsetWidth || p.width);
+    const width = Math.max(...widths);
+    const direction = p.edge === "left" ? -1 : 1;
+    this._presentWidth = width;
+    this._presentEdge = direction;
+    const gap = 4;
     const colH = (list) => list.reduce((a, h) => a + h, 0) + gap * Math.max(0, list.length - 1);
     // Two columns only when one would leave the cards smaller than the rail's own.
     let cols = 1;
-    let room = Math.min((H * 0.76) / colH(hs), (W * 0.36) / p.width);
-    if (Math.min(1.9, room) < p.scale * 1.2 && n > 5) {
+    let room = Math.min((H * 0.84) / colH(hs), (W * 0.76) / width);
+    if (room < .9 && n > 5 && W > 760) {
       cols = 2;
       const per = Math.ceil(n / 2);
-      room = Math.min((H * 0.76) / Math.max(colH(hs.slice(0, per)), colH(hs.slice(per))), (W * 0.36) / p.width);
+      room = Math.min((H * 0.84) / Math.max(colH(hs.slice(0, per)), colH(hs.slice(per))), (W * 0.44 - 28) / width);
     }
     // Never smaller than the rail draws its cards, unless the rail's own scale
     // would not fit the screen (a large Interface Scale): then the sort fits,
     // and the rail's arrival takes the cards the rest of the way.
-    const Z = Math.max(Math.min(1.9, room), Math.min(p.scale, room));
+    const Z = Math.min(1.6, room);
     this._presentRoom = room;
     this._presentZ = Z;
     const per = Math.ceil(n / cols);
     this._presentCols = { cols, per };
-    const slots = this._columnLayout(hs, { cols, per, Z, W, H, width: p.width, gap });
+    const slots = this._columnLayout(hs, { cols, per, Z, W, H, width, gap, widths, direction });
     const byCombatant = new Map(st.slots.map((s) => [s.combatantId, s]));
     const tl = createTimeline({ autoplay: false, defaults: { ease: "outQuart" } });
     const move = beatStart(SORT, "move");
@@ -420,14 +466,14 @@ export class Director {
       const d = slots[i];
       const slot = byCombatant.get(c.combatantId) ?? byCombatant.get(c.owner);
       const src = (slot && this._sourceRect(slot.id)) ?? { left: d.cx - 40, top: H + 40, width: 80, height: 80 };
-      Object.assign(c.ghost.style, { left: `${d.cx - p.width / 2}px`, top: `${d.cy - hs[i] / 2}px` });
+      Object.assign(c.ghost.style, { left: `${d.cx - widths[i] / 2}px`, top: `${d.cy - hs[i] / 2}px` });
       c.ghost.dataset.side = slot?.side ?? "";
       const dx = src.left + src.width / 2 - d.cx, dy = src.top + src.height / 2 - d.cy;
-      const k0 = Math.max(0.3, Math.min(Z, src.width / p.width));
+      const k0 = Math.max(0.3, Math.min(Z, src.width / widths[i], src.height / hs[i]));
       tl.set(c.ghost, { translateX: dx, translateY: dy, scale: k0, opacity: 0 }, 0);
-      tl.add(c.ghost, { opacity: [0, 1], duration: 240, ease: "outQuad" }, 30 + i * 22);
-      tl.add(c.ghost, { translateX: [dx, 0], translateY: [dy, 0], scale: [k0, Z], duration: 900, ease: "inOutCubic" }, move + i * stag);
-      // The comet tail and the rank number live in the overlay, under the cards.
+      tl.add(c.ghost, { opacity: [0, 1], duration: 190, ease: "outQuad" }, 200 + Math.min(i * 22, 190));
+      tl.add(c.ghost, { translateX: [dx, 0], translateY: [dy, 0], scale: [k0, Z], duration: 740, ease: "inOutCubic" }, move + i * stag);
+      // The motion trails live in the overlay, under the cards.
       const trail = doc.createElement("i");
       trail.className = "glci-rank-trail glci-rank-trail--rail";
       if (slot?.side) trail.dataset.side = slot.side;
@@ -437,53 +483,52 @@ export class Director {
       tl.set(trail, { opacity: 0, scaleX: 0 }, 0);
       tl.add(trail, { scaleX: [0, 1], opacity: [0, 0.85], duration: 600, ease: "inOutCubic" }, move + i * stag + 40);
       tl.add(trail, { opacity: [0.85, 0], duration: 360, ease: "outQuad" }, move + i * stag + 620);
-      const num = doc.createElement("span");
-      num.className = "glci-rail-n";
-      if (slot?.side) num.dataset.side = slot.side;
-      num.textContent = String(i + 1).padStart(2, "0");
-      Object.assign(num.style, { left: `${d.cx - (p.width * Z) / 2}px`, top: `${d.cy}px` });
-      this.refs.sort.append(num);
-      tl.set(num, { opacity: 0 }, 0);
-      tl.add(num, { opacity: [0, 1], translateX: [12, 0], duration: 320, ease: "outBack(2)" }, move + i * stag + 760);
-      return { id: slot?.id ?? null, combatantId: c.combatantId, ghost: c.ghost, card: c.card, h: hs[i], num, slot: d };
+      return { id: slot?.id ?? null, combatantId: c.combatantId, ghost: c.ghost, card: c.card, h: hs[i], w: widths[i], slot: d };
     });
     return tl;
   }
 
   /** Centres of a column (or two) of cards of these layout heights at scale Z. */
-  _columnLayout(hs, { cols, per, Z, W, H, width, gap }) {
+  _columnLayout(hs, { cols, per, Z, W, H, width, gap, widths, direction }) {
     const out = [];
     for (let c = 0; c < cols; c++) {
       const list = hs.slice(c * per, (c + 1) * per);
       const colH = (list.reduce((a, h) => a + h, 0) + gap * Math.max(0, list.length - 1)) * Z;
       const cx = W / 2 + (c - (cols - 1) / 2) * (width * Z + 56);
       let y = H / 2 - colH / 2;
-      for (const h of list) { out.push({ cx, cy: y + (h * Z) / 2 }); y += (h + gap) * Z; }
+      for (const h of list) {
+        const shift = direction * (width - widths[out.length]) * Z / 2;
+        out.push({ cx: cx + shift, cy: y + h * Z / 2 });
+        y += (h + gap) * Z;
+      }
     }
     return out;
   }
 
   /**
    * The presented cards shrink to exactly the rail's size, re-stacked at that
-   * size, so the rail's arrival only has to move them. The rank numbers go.
+   * size, so the rail's arrival only has to move them.
    */
   _presentHandoff() {
     const p = this._present;
-    if (!this.timelines.sort) this.timelines.sort = this._sortTimeline();
     this.timelines.sort?.seek(beatStart(SORT, "settle") + SORT.at(-1)[1]);
     const W = globalThis.innerWidth ?? 1600, H = globalThis.innerHeight ?? 900;
     const plan = this._presentPlan ?? [];
     // The rail's size, held to the screen the same way the sort was.
     const s = Math.min(p.scale || 1, this._presentRoom ?? Infinity);
     const { cols, per } = this._presentCols ?? { cols: 1, per: plan.length };
-    const end = this._columnLayout(plan.map((e) => e.h), { cols, per, Z: s, W, H, width: p.width, gap: 6 });
+    const width = this._presentWidth, direction = this._presentEdge;
+    const end = this._columnLayout(plan.map((e) => e.h), { cols, per, Z: s, W, H, width, gap: 4,
+      widths: plan.map((e) => e.w), direction });
+    // Carry the ordered column to the active rail's edge before giving
+    // the very same nodes to the live tracker for the last adjustment.
+    const travel = direction * Math.max(0, (W - width * s * cols - (cols - 1) * 56) / 2 - 18);
     const tl = createTimeline({ autoplay: false, defaults: { ease: "inOutQuart" } });
     const len = HANDOFF.find(([k]) => k === "collapse")[1];
     const stag = Math.min(30, 200 / Math.max(1, plan.length));
     plan.forEach((e, i) => {
-      const dx = end[i].cx - e.slot.cx, dy = end[i].cy - e.slot.cy;
+      const dx = end[i].cx + travel - e.slot.cx, dy = end[i].cy - e.slot.cy;
       tl.add(e.ghost, { translateX: [0, dx], translateY: [0, dy], scale: [this._presentZ ?? s, s], duration: len - stag * Math.min(i, 6), ease: "inOutQuart" }, i * stag * 0.5);
-      tl.add(e.num, { opacity: [1, 0], duration: 220, ease: "outQuad" }, 0);
     });
     return tl;
   }
@@ -513,7 +558,7 @@ export class Director {
       const dx = s.left + s.width / 2 - (d.left + d.width / 2), dy = s.top + s.height / 2 - (d.top + d.height / 2);
       const k = Math.max(0.3, Math.min(1.6, Math.min(s.width / d.width, s.height / d.height)));
       tl.set(tile, { translateX: dx, translateY: dy, scale: k }, 0);
-      tl.add(tile, { opacity: [0, 1], duration: 240, ease: "outQuad" }, 30 + i * 22);
+      tl.add(tile, { opacity: [0, 1], duration: 190, ease: "outQuad" }, 200 + Math.min(i * 22, 190));
       tl.add(tile, { translateX: [dx, 0], translateY: [dy, 0], scale: [k, 1], duration: 860, ease: "inOutCubic" }, move + i * stag);
       const trail = box.ownerDocument.createElement("i");
       trail.className = "glci-rank-trail";
@@ -550,8 +595,8 @@ export class Director {
         slots = order.map((_, i) => ({ left: rail.left + i * w, top: rail.top, width: w, height: rail.height }));
       }
     } else {
-      const w = 54, h = 74, gap = 6, span = n * w + (n - 1) * gap;
-      slots = order.map((_, i) => ({ left: (W - span) / 2 + i * (w + gap), top: 18, width: w, height: h }));
+      const height = Math.min(tileH, 38), width = Math.min(W * .8, 242);
+      slots = order.map((_, i) => ({ left: W - width - 18, top: 48 + i * height, width, height }));
     }
     // A uniform scale keeps the art upright; the reported rect is what is really drawn.
     return order.map((id, i) => {
@@ -583,9 +628,9 @@ export class Director {
 
   /* ── the clock → curves every renderer reads ──────────────────────── */
 
-  _curves(phase, ms, landPulse) {
+  static curves(phase, ms, landPulse, state) {
     const c = { boot: 1, roster: 0, title: 0, flash: 0, threat: 0, out: 0, deal: 1, table: 0, hold: 0, move: 0, streak: 0, collapse: 0, dock: 0, intensity: 1, sweep: -1, land: landPulse };
-    const sev = this.state?.intro?.threat?.severity;
+    const sev = state?.intro?.threat?.severity;
     if (phase === "intro") {
       const b = (n) => beatStart(INTRO, n);
       const len = (n) => INTRO.find(([k]) => k === n)[1];
@@ -605,9 +650,9 @@ export class Director {
       c.table = outCubic(c.deal);
       c.sweep = c.deal < 1 ? outCubic(c.deal) : -1;
       // A reinforcement is a beat inside a fight already running: the board stays readable.
-      if (this.state?.late) c.intensity = 0.6 * outCubic(c.deal);
+      if (state?.late) c.intensity = 0.6 * outCubic(c.deal);
     } else if (phase === "sorting") {
-      if (this.state?.late) c.intensity = 0.6;
+      if (state?.late) c.intensity = 0.6;
       const b = beatAt(SORT, ms);
       const moveStart = beatStart(SORT, "move"), moveLen = SORT.find(([k]) => k === "move")[1];
       c.hold = b.beat === "hold" ? b.t : 1;
@@ -618,16 +663,10 @@ export class Director {
       const b = beatAt(HANDOFF, ms);
       c.collapse = b.beat === "collapse" ? b.t : 1;
       c.dock = b.beat === "dock" ? b.t : 0;
-      c.intensity = (this.state?.late ? 0.6 : 1) * (1 - outCubic(c.dock));
+      c.intensity = (state?.late ? 0.6 : 1) * (1 - outCubic(c.dock));
       c.move = 1;
     }
     return c;
-  }
-
-  _cue(key, name, at, sNow) {
-    if (this.cued.has(key) || sNow < at) return;
-    this.cued.add(key);
-    if (this.frozen == null && sNow - at < CUE_WINDOW_MS) this.sound?.cue?.(name);
   }
 
   _write(key, el, fn, value) {
@@ -652,7 +691,11 @@ export class Director {
     let beat = "", beatK = 0, beatT = 0, phaseT = 0;
     if (phase === "intro") {
       const b = beatAt(INTRO, ms); beat = b.beat; beatK = b.k; beatT = b.t; phaseT = clamp01(ms / INTRO_MS);
+      // A backward seek can skip both ends of a very short anime.js
+      // tween. Replay from the initial keyframe before sampling the cut.
+      if (ms < tl.intro?.currentTime) tl.intro.reset();
       tl.intro?.seek(ms);
+      this.refs.lenses?.forEach((lens, i) => lens?.seek(portraitScore(ms, i, this.motion)));
       tl.deal?.seek(0);
     } else {
       tl.intro?.seek(INTRO_MS);
@@ -661,95 +704,31 @@ export class Director {
       if (phase === "sorting") {
         if (!tl.sort) tl.sort = this._sortTimeline();
         const b = beatAt(SORT, ms); beat = b.beat; beatK = b.k; beatT = b.t; phaseT = clamp01(ms / (beatStart(SORT, "settle") + SORT.at(-1)[1]));
-        tl.sort.seek(ms);
+        tl.sort.seek(this.motion >= 1 ? ms : beatStart(SORT, "settle") + SORT.at(-1)[1]);
       } else if (phase === "handoff") {
         if (!tl.handoff) tl.handoff = this._handoffTimeline();
         const b = beatAt(HANDOFF, ms); beat = b.beat; beatK = b.k; beatT = b.t; phaseT = clamp01(ms / (beatStart(HANDOFF, "dock") + HANDOFF.at(-1)[1]));
-        tl.handoff.seek(ms);
+        tl.handoff.seek(this.motion >= 1 ? ms : beatStart(HANDOFF, "dock"));
       }
     }
     T("beat", beat);
 
-    this._fitTable();
-    // 2 ── read every anchor (one layout)
+    // Stamp every row before measuring. When a row folds on landing
+    // all the dice beneath it move in the very same exposure.
     const shown = this._shown();
-    const anchors = shown.map((s) => {
-      const el = s.kind === "pc" ? this.refs.cards.get(s.id)?.querySelector(".glci-card-die") : this.refs.minis.get(s.id);
-      const r = el?.getBoundingClientRect?.();
-      return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2, size: Math.max(1, Math.min(r.width, r.height)) } : { x: -999, y: -999, size: 1 };
-    });
-
-    // 3 ── dice, states, totals (writes)
     const { t, f } = this.i18n;
-    const idleT = idleSec(sNow);
-    const U = new Float32Array(MAX_ANCHORS * 4);
-    const FX = new Float32Array(MAX_ANCHORS * 4).fill(-1);
-    let landPulse = 0, anyCharge = false;
-    const dealT = phase === "rolling" ? clamp01(ms / ROLL.deal) : phase === "intro" ? 0 : 1;
-    const sortHide = phase === "sorting" ? 1 - outCubic(clamp01((ms - 120) / 320)) : phase === "handoff" ? 0 : 1;
+    const still = this.motion < 1;
     const volleyStates = new Map();
 
-    shown.forEach((s, i) => {
-      const l = this.local.get(s.id);
-      const a = anchors[i];
+    const slots = shown.map((s) => {
       const res = this.results.get(s.id) ?? null;
       const full = res && !res.sealed ? res : null;
       const at = this._throwAt(s);
       const el = at == null ? null : sNow - at;
       const state = el == null || el < 0 ? "waiting" : el < ROLL.tumble ? "thrown" : "landed";
       const sealed = !full;
-      const seed = s.throw?.seed ?? res?.seed ?? 1;
-      const sealedFace = 1 + (Math.abs(Math.floor(seed)) % 20);
-      const face = full?.natural ?? sealedFace;
-
-      // the die
-      let pose, lift = 0, scale = 1;
-      if (state === "waiting") {
-        const p = idlePose(idleT, 1307 + i * 3);
-        const crouch = l?.chargeAt == null ? 0 : outCubic(clamp01((this.now() - l.chargeAt) / 260));
-        if (crouch > 0) anyCharge = true;
-        pose = p.q; lift = p.lift - crouch * 0.06; scale = 1 - crouch * 0.08;
-      } else {
-        const key = `${at}|${face}`;
-        if (l && l.die && (!l.tumble || l.at !== at)) {
-          const from = idlePose(idleSec(at), 1307 + i * 3).q;
-          l.tumble = createTumble({ target: l.die.targetFor(face), from, seed: seed * 104729 + i * 7919, params: TUMBLE_PARAMS });
-          l.key = key; l.at = at; l.face = face; l.label = null;
-        }
-        const p = l?.tumble?.at(el / 1000) ?? { q: [0, 0, 0, 1], lift: 0, scale: 1 };
-        pose = p.q; lift = p.lift; scale = p.scale;
-        if (state === "landed" && l?.die) {
-          // A sealed die lands on a face nobody can read into; a full result that
-          // arrived after the throw began relabels the face the die is showing.
-          const want = sealed ? "?" : l.face === full.natural && !l.label ? null : String(full.natural ?? "?");
-          if (want != null && l.label !== want) { l.die.relabel?.(l.face, want, false); l.label = want; }
-        }
-        if (l) l.chargeAt = null;
-      }
-      const stagger = s.kind === "pc" ? i * 0.07 : 0.2 + i * 0.03;
-      const appear = phase === "rolling" ? clamp01((dealT - 0.25 - stagger) / 0.45) : dealT;
-      const vis = (appear >= 1 ? 1 : Math.max(0, outBack(appear))) * sortHide;
-      if (l?.die) {
-        l.die.setPose?.(pose);
-        this.dice.place(l.die, { x: a.x, y: a.y, size: a.size * (s.kind === "pc" ? 0.84 : 1.0) }, lift, Math.max(0.0001, scale * vis));
-      }
-
-      // the anchor the backdrop lights
-      if (i < MAX_ANCHORS) {
-        U.set([a.x * dpr, a.y * dpr, a.size * dpr * (vis > 0.01 ? 1 : 0), state === "waiting" ? 0 : state === "thrown" ? 1 : 2], i * 4);
-        const landS = el == null ? -1 : (el - ROLL.tumble) / 1000;
-        FX.set([el == null || el < 0 ? -1 : el / 1000, landS >= 0 ? landS : -1, sealed ? 1 : 0, 0], i * 4);
-        if (landS >= 0) landPulse = Math.max(landPulse, Math.exp(-landS * 4));
-      }
-
-      // cues
-      if (at != null && phase === "rolling") {
-        this._cue(`${st.id}:throw:${s.id}:${at}`, "throw", at, sNow);
-        this._cue(`${st.id}:land:${s.id}:${at}`, sealed ? "seal" : "dieLand", at + ROLL.tumble, sNow);
-      }
-
       // the card
-      const revealT = state === "landed" ? clamp01((el - ROLL.tumble) / ROLL.reveal) : 0;
+      const revealT = state !== "landed" ? 0 : still ? 1 : clamp01((el - ROLL.tumble) / ROLL.reveal);
       if (s.kind === "pc") {
         const card = this.refs.cards.get(s.id);
         this._write(`st:${s.id}`, card, (e, v) => { e.dataset.state = v; }, state);
@@ -770,17 +749,122 @@ export class Director {
         g.push(state);
         volleyStates.set(s.group, g);
       }
+      return { s, res, full, at, el, state, sealed };
     });
     for (const [group, states] of volleyStates) {
       const v = states.every((x) => x === "landed") ? "landed" : states.some((x) => x !== "waiting") ? "thrown" : "waiting";
       this._write(`vs:${group}`, this.refs.volleys.get(group), (e, val) => { e.dataset.state = val; }, v);
     }
 
+    const finished = slots.reduce((n, slot) => n + Number(slot.state === "landed"), 0);
+    this._write("progress", this.refs.progress, (el, v) => {
+      el.textContent = v;
+      el.parentElement.style.setProperty("--glci-done", (finished / Math.max(1, slots.length) * 100) + "%");
+    }, `${finished} / ${slots.length}`);
+    const entries = this.refs.entries;
+    const waiting = e => e?.controls && e.panel.dataset.state === "waiting";
+    if (phase === "rolling" && !waiting(entries[this.refs.selected])) this.refs.select(entries.findIndex(waiting));
+    for (const [i, entry] of entries.entries()) {
+      const { panel, controls, pick, rose } = entry;
+      const canPick = !!waiting(entry);
+      if (pick.disabled !== !canPick) pick.disabled = !canPick;
+      if (controls) {
+        const hide = i !== this.refs.selected || !canPick;
+        if (controls.hidden !== hide) controls.hidden = hide;
+      }
+      if (!rose || phase !== "rolling") continue;
+      const { el, state, full } = slots[i];
+      const pose = state === "waiting" ? rosePose(ms, 550, ms - 280, this.motion)
+        : rosePose(el, ROLL.tumble, el - ROLL.tumble, this.motion);
+      rose.seek(pose, state === "landed" ? full?.natural : 0);
+      const land = state === "landed" ? still ? 1 : outCubic(clamp01((el - ROLL.tumble)/420)) : 0;
+      // Each roll has its own two-frame white exposure, green print and
+      // travelling edge. A neighbour can still be choosing a skill.
+      const contact = state === "waiting" || still ? -1000 : el - ROLL.tumble;
+      const print = !this._allows("print") || contact < -200 || contact >= 0 ? "" : contact < -133 ? "paper" : "ink";
+      this._write(`print:${i}`, panel, (e,v) => { e.dataset.print = v; }, print);
+      const strike = contact < 0 || contact >= 460 ? 0 : (1 - contact / 460) ** 2;
+      this._write(`strike:${i}`, panel, (e,v) => e.style.setProperty("--glci-strike",v),String(strike));
+      this._write(`land:${i}`, panel, (e,v) => e.style.setProperty("--glci-reveal",v), String(land));
+    }
+
+    // 2 ── read every anchor once after the writes
+    const party = this.refs.party.getBoundingClientRect();
+    const hostiles = this.refs.hostiles.getBoundingClientRect();
+    const anchors = shown.map((s, i) => {
+      const el = s.kind === "pc" ? entries[i].dice : this.refs.minis.get(s.id);
+      const bounds = s.kind === "pc" ? party : hostiles;
+      const r = el?.getBoundingClientRect?.();
+      const visible = r && r.width > 0 && r.left >= bounds.left - 1 && r.right <= bounds.right + 1 && r.top >= bounds.top - 1 && r.bottom <= bounds.bottom + 1;
+      return visible ? { x: r.left + r.width / 2, y: r.top + r.height / 2, size: Math.max(1, Math.min(r.width, r.height)) } : { x: -999, y: -999, size: 1 };
+    });
+
+    // 3 ── place the dice
+    const idleT = still ? 0 : idleSec(sNow);
+    const U = new Float32Array(MAX_ANCHORS * 4);
+    const FX = new Float32Array(MAX_ANCHORS * 4).fill(-1);
+    let landPulse = 0, anyCharge = false;
+    const dealT = phase === "rolling" ? clamp01(ms / ROLL.deal) : phase === "intro" ? 0 : 1;
+    const sortHide = phase === "sorting" && !still ? 1 - outCubic(clamp01((ms - 120) / 320))
+      : Number(phase === "rolling");
+
+    slots.forEach(({ s, res, full, at, el, state, sealed }, i) => {
+      const l = this.local.get(s.id);
+      const a = anchors[i];
+      const seed = s.throw?.seed ?? res?.seed ?? 1;
+      const sealedFace = 1 + (Math.abs(Math.floor(seed)) % 20);
+      const face = full?.natural ?? sealedFace;
+
+      // the die
+      let pose, lift = 0, scale = 1;
+      if (state === "waiting") {
+        const p = idlePose(idleT, 1307 + i * 3);
+        const crouch = still || l?.chargeAt == null ? 0 : outCubic(clamp01((this.now() - l.chargeAt) / 260));
+        if (crouch > 0) anyCharge = true;
+        pose = p.q; lift = p.lift - crouch * 0.06; scale = 1 - crouch * 0.08;
+      } else {
+        const key = `${at}|${face}`;
+        if (l && l.die && (!l.tumble || l.at !== at)) {
+          const from = idlePose(idleSec(at), 1307 + i * 3).q;
+          l.tumble = createTumble({ target: l.die.targetFor(face), from, seed: seed * 104729 + i * 7919, params: TUMBLE_PARAMS });
+          l.key = key; l.at = at; l.face = face; l.label = null;
+        }
+        const p = still && state === "thrown" ? idlePose(0, 1307 + i * 3)
+          : l?.tumble?.at(el / 1000) ?? { q: [0, 0, 0, 1], lift: 0, scale: 1 };
+        pose = p.q; lift = p.lift; scale = p.scale;
+        if (state === "landed" && l?.die) {
+          // A sealed die lands on a face nobody can read into; a full result that
+          // arrived after the throw began relabels the face the die is showing.
+          const want = sealed ? "?" : l.face === full.natural && !l.label ? null : String(full.natural ?? "?");
+          if (want != null && l.label !== want) { l.die.relabel?.(l.face, want, false); l.label = want; }
+        }
+        if (state === "landed" && s.kind === "pc") scale *= still ? 0 : 1 - outCubic(clamp01((el - ROLL.tumble)/325));
+        if (l) l.chargeAt = null;
+      }
+      const stagger = Math.min(.28, i * .04);
+      const appear = still ? Number(dealT > 0)
+        : phase === "rolling" ? clamp01((dealT - 0.25 - stagger) / 0.45) : dealT;
+      const vis = (appear >= 1 ? 1 : Math.max(0, outBack(appear))) * sortHide;
+      if (l?.die) {
+        l.die.setPose?.(pose);
+        this.dice.place(l.die, { x: a.x, y: a.y, size: a.size * (s.kind === "pc" ? 0.84 : 1.0) }, lift, Math.max(0.0001, scale * vis));
+      }
+
+      // the anchor the backdrop lights
+      if (i < MAX_ANCHORS) {
+        U.set([a.x * dpr, a.y * dpr, a.size * dpr * (vis > 0.01 ? 1 : 0), state === "waiting" ? 0 : state === "thrown" ? 1 : 2], i * 4);
+        const landS = el == null ? -1 : (el - ROLL.tumble) / 1000;
+        FX.set([el == null || el < 0 ? -1 : el / 1000, landS >= 0 ? landS : -1, sealed ? 1 : 0, 0], i * 4);
+        if (landS >= 0) landPulse = Math.max(landPulse, Math.exp(-landS * 4));
+      }
+
+    });
+
     // the rail's cards: their initiative counts up as the seals break
     if ((phase === "sorting" || phase === "handoff") && this._present && this._presentPlan) {
-      const reveal = phase === "handoff" ? 1 : clamp01((ms - 150) / 520);
+      const reveal = still || phase === "handoff" ? 1 : clamp01((ms - 150) / 520);
       for (const e of this._presentPlan) {
-        const badge = e.card.querySelector(".gluni-initiative-badge");
+        const badge = e.card.querySelector(".gluni-initiative-badge > span") ?? e.card.querySelector(".gluni-initiative-badge");
         if (!badge) continue;
         badge.dataset.final ??= badge.textContent;
         const final = Number(badge.dataset.final);
@@ -790,7 +874,7 @@ export class Director {
     }
     // sort tiles: totals read at the hold beat (NPC seals break here)
     if ((phase === "sorting" || phase === "handoff") && this._sortPlan) {
-      const reveal = phase === "handoff" ? 1 : clamp01((ms - 150) / 300);
+      const reveal = still || phase === "handoff" ? 1 : clamp01((ms - 150) / 300);
       for (const p of this._sortPlan) {
         const r = this.results.get(p.id);
         const total = r && !r.sealed ? r.total : this.totals.get(p.id);
@@ -806,14 +890,13 @@ export class Director {
       if (b.hidden === show) b.hidden = !show;
     }
 
-    // cues for the timed phases
-    const beatsOf = phase === "intro" ? INTRO : phase === "sorting" ? SORT : phase === "handoff" ? HANDOFF : null;
-    const CUE_AT = { intro: { boot: "introHit", roster: "rosterTick", title: "titleSlam", threat: st.intro?.threat ? "rosterTick" : null },
-      sorting: { hold: shown.some((s) => s.kind === "npc") ? "seal" : null, move: "sortTick" }, handoff: { dock: "dockIn" } }[phase];
-    if (beatsOf && CUE_AT) for (const [name] of beatsOf) if (CUE_AT[name]) this._cue(`${st.id}:${phase}:${name}`, CUE_AT[name], st.at + beatStart(beatsOf, name), sNow);
-
     // curves → CSS (the fallback reads these) and the backdrop
-    const c = this._curves(phase, ms, landPulse);
+    const c = Director.curves(phase, ms, landPulse, st);
+    if (still) {
+      c.intensity = st.late ? 0.6 : 1;
+      c.collapse = Number(phase === "handoff");
+      c.move = 1;
+    }
     for (const k of ["boot", "roster", "title", "flash", "threat", "table", "collapse", "intensity", "land", "move"]) {
       const v = Math.round(c[k] * 1000) / 1000;
       this._write(`css:${k}`, root, (e, val) => e.style.setProperty(`--glci-${k}`, String(val)), v);
@@ -822,7 +905,7 @@ export class Director {
     const lite = OWN_SHED.filter((n) => !this._allows(n)).join(" ");
     if ((root.dataset.lite ?? "") !== lite) { if (lite) root.dataset.lite = lite; else delete root.dataset.lite; }
 
-    const gl = !!this.backdrop?.ok && this._allows("backdrop") && !this.cssOnly;
+    const gl = this.motion >= 1 && !!this.backdrop?.ok && this._allows("backdrop") && !this.cssOnly;
     T("render", gl ? "webgl" : "css");
     if (gl) {
       const P = this.pal ?? {};
@@ -844,7 +927,7 @@ export class Director {
     }
 
     this.dice.resize?.(width, height);
-    this.dice.setLights?.({ rim: toHex(this.pal?.accent), rimI: 6 + landPulse * 10, fillI: 0.6 + (anyCharge ? 0.5 : 0), keyI: 1.6 });
+    this.dice.setLights?.({ rim: toHex(this.pal?.accent), rimI: 6 + (still ? 0 : landPulse * 10), fillI: 0.6 + (anyCharge ? 0.5 : 0), keyI: 1.6 });
     this.dice.render?.();
   }
 }

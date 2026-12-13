@@ -17,15 +17,15 @@ import { TUMBLE } from "./tumble.mjs";
 export const BEAT_MS = Object.freeze({
   lead: 0,            // throw is t = 0
   fortune: 520,       // the losing die breaks away
-  natural: 1050,      // the NATURAL 20 / NATURAL 1 beat
-  dcReveal: 820,      // a hidden DC uncovers
-  tallyIn: 260,       // gap before the first modifier flies in
-  tallyStep: 420,     // per modifier
-  tallyOut: 340,      // last modifier → degree
-  degree: 900,        // the degree's own entrance
+  natural: 600,       // the NATURAL 20 / NATURAL 1 beat
+  dcReveal: 400,      // a hidden DC uncovers
+  tallyIn: 140,       // gap before the first modifier flies in
+  tallyStep: 245,     // per modifier
+  tallyOut: 220,      // last modifier → degree
+  degree: 480,        // the degree's own entrance
   hold: 3800,
   holdCrit: 5600,
-  out: 700,
+  out: 400,
 });
 
 /** PF2e degree index and the printed rule live in core, shared with Destiny Dice. */
@@ -64,4 +64,14 @@ export function scheduleBeats({ mods = 0, natural = null, dcHidden = false, fort
   beats.out = Math.round(t);
   beats.end = Math.round(t + s(BEAT_MS.out));
   return beats;
+}
+
+/** Six 30 Hz print units before contact. The aperture returns to colour
+ * at the landing, holds its crop, then uses the seven-frame shutter exit. */
+export function portraitScore(ms, beats, motion) {
+  if (motion < 1) return 24;
+  const untilLand = (beats.land - ms) / motion;
+  if (ms >= beats.out) return Math.min(36, 29 + 7 * (ms - beats.out) / Math.max(1, beats.end - beats.out));
+  if (untilLand > 200) return 24;
+  return Math.min(24, 16 - untilLand * .03);
 }

@@ -1,8 +1,7 @@
 /**
  * Combat Intro — the ONLY statement of when anything happens.
  *
- * Both skins draw the same sequence: the DOM overlay, the WebGL beats and the
- * sound cues all read their times from here, so a skin changes how a beat looks
+ * Both skins draw the same sequence: the DOM overlay and the WebGL beats all read their times from here, so a skin changes how a beat looks
  * and never when it lands. tools/combat-intro-check.mjs proves the beats are
  * ordered, contiguous and identical for every skin, and the preview imports
  * this file rather than restating it.
@@ -14,11 +13,11 @@
 
 /** Intro beats, in order. Each starts where the previous one ends. */
 export const INTRO = Object.freeze([
-  ["boot", 700],      // the screen wakes: field, scan line, HUD frame
-  ["roster", 1700],   // party and hostiles slide in, portrait by portrait
-  ["title", 1300],    // the encounter title strikes
-  ["threat", 900],    // the threat readout locks (blank beat when there is none)
-  ["out", 600],       // the stage clears to the roll table
+  ["boot", 460],      // the paper seam opens
+  ["roster", 1180],   // two portrait strips open away from the seam
+  ["title", 900],    // the encounter title strikes
+  ["threat", 1400],   // the threat readout locks (blank beat when there is none)
+  ["out", 600],       // the strips close onto the seam
 ]);
 
 /** The roll phase: the deal, then each slot's own throw clock. */
@@ -117,3 +116,17 @@ export const LATE = Object.freeze([
   ["land", THROW_MS],
   ["slide", 900],
 ]);
+
+/** A four-frame offset opens the two casts in counterpoint. Both prints
+ * reach frame 16 on the title cue. All boundaries are in server time. */
+export function portraitScore(ms, bank = 0, motion = 1) {
+  if (motion < 1) return 24;
+  const unit = 1000 / 30;
+  const start = bank * 4 * unit;
+  const hit = beatStart(INTRO, "title");
+  const out = beatStart(INTRO, "out");
+  if (ms < start) return 0;
+  if (ms < hit - 6 * unit) return Math.min(9, (ms - start) / unit);
+  if (ms < out) return Math.min(24, 16 + (ms - hit) / unit);
+  return Math.min(36, 29 + (ms - out) / unit);
+}

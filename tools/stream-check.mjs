@@ -581,11 +581,11 @@ for (const f of ["styles/stream.css", "styles/stream-cards.css", "styles/stream-
 {
   const css = strip(read("styles/stream-cards.css"));
   const prop = (name) => Number(css.match(new RegExp(`${name}: calc\\(([0-9.]+) \\* var\\(--u\\)\\)`))?.[1] ?? NaN);
-  const plate = Number(css.match(/\.glus-rc-res \{[\s\S]*?\n  height: calc\(([0-9.]+) \* var\(--u\)\)/)?.[1] ?? NaN);
+  const plate = prop("--glus-rc-full-h");
   const damage = prop("--glus-rc-dp-h");
   const status = Number(css.match(/\.glus-sc-strip \{[\s\S]*?\n  height: calc\(([0-9.]+) \* var\(--u\)\)/)?.[1] ?? NaN);
   if (![plate, damage, status].every(Number.isFinite)) {
-    fail("styles/stream-cards.css: could not read the tier heights (.glus-rc-res, --glus-rc-dp-h, .glus-sc-strip)");
+    fail("styles/stream-cards.css: could not read the tier heights (--glus-rc-full-h, --glus-rc-dp-h, .glus-sc-strip)");
   } else {
     if (status >= plate) fail(`styles/stream-cards.css: the status strip (${status}u) is not smaller than the Roll Card's Plate tier (${plate}u) — a consequence at the same weight as its cause reads as a second roll`);
     if (status > damage * 1.25) fail(`styles/stream-cards.css: the status strip (${status}u) has grown well past the damage plate it is sized against (${damage}u)`);

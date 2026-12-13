@@ -8,7 +8,7 @@
 
 import { CROP_ZOOM } from "../../../core/portrait-crop.mjs";
 
-/** Width : height of the roll card's eye band (13u x 6u), the art behind the card's head tier. */
+/** The persisted 13:6 eye crop. Display slots expand about this centre as the card changes height. */
 export const ART_ASPECT = 13 / 6;
 
 /**

@@ -517,6 +517,27 @@ export function onScreen(point, viewport, margin = 24) {
     && point.y >= viewport.top + margin && point.y <= viewport.bottom - margin;
 }
 
+/**
+ * Keep a bubble and its tail on the visible board. Only swap sides when
+ * the alternate anchor has more space and no other stack occupies it.
+ * Dimensions are the unscaled DOM content box. Points are screen pixels.
+ */
+export function bubblePlacement({ point, opposite, place, width, height, scale, viewport }) {
+  const above = place === "above";
+  const edge = 8;
+  const space = above ? point.y - viewport.top : viewport.bottom - point.y;
+  const alternative = opposite && (above ? viewport.bottom - opposite.y : opposite.y - viewport.top);
+  const flip = Boolean(opposite && space < height * scale + edge && alternative > space);
+  const anchor = flip ? opposite : point;
+  const half = width * scale / 2 + edge;
+  const left = viewport.left + half;
+  const right = viewport.right - half;
+  const x = left > right ? (left + right) / 2 : Math.min(right, Math.max(left, anchor.x));
+  const inset = Math.max(0, width / 2 - 12);
+  const tailX = Math.max(-inset, Math.min(inset, (anchor.x - x) / scale));
+  return { x, y: anchor.y, tailX, flip };
+}
+
 /* ── keyboard ──────────────────────────────────────────────────────────────── */
 
 /**
