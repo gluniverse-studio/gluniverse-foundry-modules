@@ -54,7 +54,7 @@ typography:
     lineHeight: 1
     letterSpacing: "0.1em"
   number:
-    fontFamily: "Bahnschrift, JetBrains Mono, Google Sans, Consolas, monospace"
+    fontFamily: "Bahnschrift, JetBrains Mono, Google Sans, Share Tech Mono, Consolas, monospace"
     fontWeight: 500
     fontFeature: "tnum"
 rounded:
@@ -82,7 +82,7 @@ components:
   plate:
     backgroundColor: "{colors.ink-2}"
     textColor: "{colors.text}"
-    padding: "0 14px 12px 16px"
+    padding: "12px 14px 12px 16px"
   panel:
     backgroundColor: "{colors.ink-1}"
     textColor: "{colors.text}"
@@ -102,180 +102,152 @@ components:
 
 **Creative North Star: "Ink and Signal"**
 
-The suite is migrating from Etched Glass (cool tinted glass, the blue accent, glows, a display face) to Ink and Signal. Ten feature sheets were rebuilt on it in the remakes merged on 2026-11-03: Stream Pacer, Resource Trackers, the Creaturedex, PF2e Odds, the stream view, Stage's Director, Theatre's apps, Mythic GME, Flatfinder and Destiny Dice (`docs/adr/0003` to `0011`). Since 2026-11-04 the system's values live once in core as the `--gl-is-*` family, and those ten sheets alias them (`docs/adr/0012`). Insight followed on 2026-11-05 (`docs/INSIGHT.md`), and so did Theatre's title overlay and cut chat line. Every other surface still runs Etched Glass and moves over feature by feature. **New work uses Ink and Signal. Etched Glass is legacy.** The one surface that keeps its own look when the migration ends is the Aegis campaign skin of the initiative rail and Combat Intro (`docs/adr/0001`).
+The map and the characters set the world. The interface gives the table a clear place to look. Black ink carries the controls, paper marks the next action, and a small amount of colour tells the player what changed. The same panel should feel at home over a candlelit dungeon, a bright parchment map or a space station.
 
-The chrome is black ink, so it sits on a fantasy map, a horror one-shot or a sci-fi deck without picking a setting. Text is paper. Hue is a signal and nothing else: amber for a call, red for danger, green for good, ember for heat, info blue for a neutral shift, steel for the quiet and the negative. Because the chrome says nothing, the one thing that matters on a panel (the answer, the hand, the clock about to fill) can be the loudest thing on it without shouting. It still reads as GLUniverse through three things it keeps from the old system: the cut corner, the type, and the motion.
-
-Density is a GM console's: small, tight, scannable, and everything a player or the stream reads mid-scene must still read at a glance.
+Match the amount of motion to the time the viewer has. A GM working through a list needs rows that stay put. A player checking the initiative rail needs a turn they can find at a glance. A critical hit can take the centre of the screen for a moment, then give it back. Design the still view first. At the loudest point of an effect the important part should be easier to see.
 
 **Key Characteristics:**
-- A black-leaning neutral ink ramp (seven steps) with paper text.
-- Hue only where it means something, routed through one per-element tone variable.
-- Flat plates separated by tone steps and 1px inset hairlines, not borders or glows.
-- The chamfered bottom-right corner on plates and controls, the 115° wedge on tags.
-- Google Sans Flex for everything, a tabular technical face for numbers.
-- Five type sizes, nothing under 11px.
-- Motion from the suite's duration and easing tokens, always on.
 
-### Where the tokens live
+- Seven ink steps, paper text and one meaningful tone per element.
+- Compact controls with visible focus, a cut corner and a predictable next action.
+- An 11px text floor, tabular numbers and room for localisation.
+- Detail at the edges of artwork, a clear focal point and a deliberate pause.
+- The same information boundaries for the GM, players and stream across previews, motion and settled views.
 
-- **Core.** `styles/gl-tokens.css` declares the `--gl-is-*` family on `:root`: the ink ramp (`--gl-is-ink-0` to `-6`), the tones (`text`, `paper`, `dim`, `faint`, `steel`, `on-slab`), the signals (`amber`, `red`, `green`, `ember`, `info`), hairlines and shade (`line`, `line-strong`, `shade`), states (`hover`, `selected`, `press`, `disabled`, `focus-ring`, `focus-offset`), the type scale (`t-meta`, `t-body`, `t-lead`, `t-title`, `t-display`), the cut scale (`cut-lg`, `cut`, `cut-sm`, `cut-xs`, `radius`) and the faces (`font`, `num`).
-- **Feature skins.** A skin keeps its prefix and roots and aliases core there: `--gmyth-ink-2: var(--gl-is-ink-2)`. A skin never restates a value and never writes on `:root`. Sizes, cuts and states are read straight from core (`font-size: var(--gl-is-t-meta)`).
-- **The name.** The family is `--gl-is-*` because Etched Glass already owns `--gl-ink-0` to `-3`. When Etched Glass retires, the family can be renamed in one pass.
-- **What stays shared with Etched Glass.** Motion (`--gl-d-*`, `--gl-ease*`, `--gl-stagger`, `--gl-lift`), the tint channels, glass strength (`--gl-glass-k`, `--gl-blur`), the fonts (`styles/gl-fonts.css`) and the JS palette mirror (`scripts/core/theme.mjs`; its `INK_SIGNAL` export carries the `--gl-is-*` hex values for canvas work, and `tools/resource-bar-check.mjs` holds it in sync with gl-tokens.css).
-- **To see it.** `node tools/ink-signal-preview.mjs && node tools/preview-server.mjs`, then `/.preview/ink-signal.html`. Every value there is read back from the shipped CSS, with a contrast grid for both grounds.
+### Start here
+
+Use [the product brief](PRODUCT.md) for audiences, [the token and scale contract](docs/DESIGN_SYSTEM.md) for implementation and [the motion guide](docs/MOTION.md) for timing and cleanup. [Feature checks](docs/feature-checks.md) pair the production code with its preview and tests.
+
+| If you are making… | Study this shipped example | Carry forward |
+| --- | --- | --- |
+| A tool a GM keeps open | [Time Tracker weather editor](docs/TIME_TRACKER.md#editing-weather) | Keep the current selection and its consequence together. Preserve the surrounding context when a layer changes. |
+| A dense player HUD | [PF2e HUD](docs/PF2E_RAIL.md) and [Cutline](docs/adr/0019-initiative-cutline.md) | A stable character anchor, one active row and an unmistakable next action. |
+| A roll or result | [Chat Cards](docs/CHAT_CARDS.md) | Put the verdict and the action it earned first. Make the reasoning available to the right viewer. |
+| A persistent effect | [Tension Clock](docs/TENSION_CLOCK.md) and [Time Tracker sky](docs/TIME_TRACKER.md#look) | Tie light to state. Protect the readout even at peak intensity. |
+| A short cinematic | [Signal Iris, with ten reference frames](docs/CRITICAL.md) | One subject, a brief change in texture, a still hold and a clean return to play. |
+
+**New work uses Ink and Signal.** [ADR 0012](docs/adr/0012-ink-and-signal-core.md) puts the palette in core. Etched Glass remains in older surfaces. Preserve saved identifiers such as the initiative rail's `etched` setting even where the default look has changed. [Aegis](docs/adr/0001-scoped-skins.md) stays scoped to its initiative rail and Combat Intro.
 
 ## Colors
 
-A black ink ramp with paper text and six signal hues, each with one job.
-
 ### Primary
-- **Paper** (`paper`): the "yes", the hand raised, the selected state, focus outlines and the active edge of a plate. It is the default tone, which is why most of a panel reads in black and white.
+
+Use `--gl-is-text` for readable body copy and `--gl-is-paper` to direct attention. A block of paper can mark the active combatant, the next action on a card or the primary button in a form. Put `--gl-is-on-slab` on filled paper and signal slabs. Keep competing actions on ink.
 
 ### Secondary
-- **Call Amber** (`signal-amber`): a call for attention, a countdown, an event. The loudest hue in the system.
-- **Alarm Red** (`signal-red`): danger, failure, an exceptional "no", a safety signal.
-- **Clear Green** (`signal-green`): good, success, an exceptional "yes", a cue that is live.
+
+| Signal | Usual job | Example |
+| --- | --- | --- |
+| Call Amber · `--gl-is-amber` | Attention or an approaching event | A countdown or a table-wide call |
+| Alarm Red · `--gl-is-red` | Danger or failure | A hazardous condition or an NPC critical |
+| Clear Green · `--gl-is-green` | Success or a live cue | A PC critical |
 
 ### Tertiary
-- **Ember** (`signal-ember`): heat and escalation that is not yet danger (Stream Pacer).
-- **Info Blue** (`signal-info`): a neutral shift or a fact with no verdict (Mythic's scene shift, the Creaturedex's knowledge section).
-- **Steel** (`steel`): the quiet tone. A "no", a legacy row, the inactive state. A neutral that still reads as a deliberate tone.
+
+Ember (`--gl-is-ember`) shows rising heat. Info Blue (`--gl-is-info`) marks a neutral change, such as temporary HP. Steel (`--gl-is-steel`) is a quiet neutral. A feature can have a more specific vocabulary. Keep the system's proficiency colours confined to ranks, for example. Colour in character art, weather or a material belongs to the subject.
 
 ### Neutral
-- **Void** (`ink-0`): the deepest well, behind everything; window edges, fields and the darkest trough.
-- **Night** (`ink-1`): window and panel ground.
-- **Slate Plate** (`ink-2`): the standard plate a section or card sits on.
-- **Raised Slate** (`ink-3`): controls at rest.
-- **Lit Slate** (`ink-4`): controls on hover.
-- **Rule Slate** (`ink-5`) and **Edge Slate** (`ink-6`): tracks, meters and the strongest neutral fills. Not text grounds.
-- **Bright Paper** (`text`): body text.
-- **Dim** (`dim`): secondary text that still has to be read. Passes on every step.
-- **Faint** (`faint`): labels, counts and meta, on `ink-0` to `ink-3` only (4.7 to 5.3:1). On `ink-4` and lighter use Dim.
-- **On Slab** (`on-slab`): text on a filled tone slab or a primary button.
-- Signal hues and steel used as text pass on `ink-0` to `ink-4`.
-- Hairlines and veils come from the tint channels: line `/ 0.08`, strong line `/ 0.16`, hover veil `/ 0.05`, selected veil `/ 0.09`, shade `rgb(var(--gl-tint-dark) / 0.55)`.
 
-### Paper ground
-`.gl-is-paper` restates every role for a host known to be light: the ramp runs from `#f7f7f9` down to `#a6a9b7`, text is near-black, and the signals are darkened (amber `#8f5600`, red `#b81c2d`, green `#11714a`, ember `#a64808`, info `#185fbb`) so each passes 4.5:1 on paper `ink-0` to `ink-3`. Hairlines and veils are restated there from the dark tint channel, because a `var()` resolves where it is declared. Flatfinder's chat badge and Destiny Dice's strip stay ink plates on parchment (ADR 0010): they do not know which ground they land on.
+| Ground | Use | Text on the dark palette |
+| --- | --- | --- |
+| Void → Night → Slate Plate (`ink-0`…`ink-2`) | Field, window, section | Bright text, dim secondary copy, faint metadata |
+| Raised Slate → Lit Slate (`ink-3`…`ink-4`) | Resting and hovered controls | Switch faint to dim at `ink-4`. Steel and signal text work through `ink-4`. |
+| Rule Slate → Edge Slate (`ink-5`…`ink-6`) | Tracks and neutral fills | Keep labels on a separate readable ground. |
+
+Use `.gl-is-paper` on a known light host. It supplies the matching foreground, signal, line and veil values. Check contrast on that ground separately. On unknown chat or map backgrounds give text its own ink behind it. A thin outline around type cannot rescue a moving, high-contrast background.
 
 ### Named Rules
-**The Signal Rule.** A hue appears only when it means something. If removing the colour loses no information, the element is ink or paper.
 
-**The One Tone Rule.** An element's hue is set once, through its feature's `--<prefix>-tone` on a scoped class or `data-tone`. Its edge, fill, text and chat card all read that one variable, so a retone is one class swap.
+**The Signal Rule.** Give each hue a job. For actionable state, pair it with a word, position, shape or icon that survives loss of colour.
 
-**The No Violet Rule.** Violet, cyan and the holographic accents of Etched Glass do not appear in Ink and Signal. They read as one setting, and violet for "unknown" spent a hue on the absence of information.
+**The One Tone Rule.** Set one scoped `--<prefix>-tone` or equivalent per element. Its edge, fill and marks should change together.
 
-**The Alias Rule.** A feature skin aliases `--gl-is-*`; it never restates a ramp, tone or signal value. A hex in a skin that equals a core value is drift.
+**The No Violet Rule.** Keep violet, cyan and holographic accents out of general chrome. Respect documented system colours within the feature that owns them.
+
+**The Alias Rule.** Alias `--gl-is-*` under the feature's prefix on its own roots. [Core CSS](styles/gl-tokens.css) owns the values. Canvas and WebGL read the mounted theme through `cssVar()` with [`INK_SIGNAL`](scripts/core/theme.mjs) as the dark fallback. Repaint on theme changes.
 
 ## Typography
 
-**Display Font:** Google Sans Flex (with Google Sans for Thai, then Segoe UI, system-ui), `--gl-is-font`
-**Body Font:** Google Sans Flex
-**Number Font:** the core technical face (Bahnschrift, then JetBrains Mono), `--gl-is-num`, for numbers only
+Google Sans Flex carries labels, text and controls through `--gl-is-font`. Keep the Google Sans fallback for Thai. Use `--gl-is-num` with tabular figures for changing quantities so neighbours stay still when a timer ticks or a die lands.
 
-**Character:** one variable sans does every job by weight, width and case, so the type reads as a single voice; numbers switch to a technical face with tabular figures so counts and dice never jitter.
+| Role | Token | Baseline | Use |
+| --- | --- | --- | --- |
+| Display | `--gl-is-t-display` | 22px / 750 | The one name or answer that leads a panel |
+| Title | `--gl-is-t-title` | 15px / 700 | Window and section headers |
+| Lead | `--gl-is-t-lead` | 13px / 600 | Row identities |
+| Body | `--gl-is-t-body` | 12px / 500 | Instructions and results. Use 600 for controls. |
+| Meta | `--gl-is-t-meta` | 11px | Labels, counts and timestamps. Reserve tracked capitals for short labels. |
 
-### Hierarchy
-Five sizes, each a core token. Weight and case do the rest.
-- **Display** (`--gl-is-t-display`, 22px, 750, 1.1, -0.01em): the one name or answer a panel is about (a creature's name, the oracle's answer).
-- **Title** (`--gl-is-t-title`, 15px, 700, 1.2): window and section titles.
-- **Lead** (`--gl-is-t-lead`, 13px, 600): row names and the line a plate leads with.
-- **Body** (`--gl-is-t-body`, 12px, 500, 1.4): rows, descriptions, card text. Controls are 12px at 600.
-- **Meta** (`--gl-is-t-meta`, 11px): labels (700, 0.1em, uppercase), counts, notes and timestamps.
-- **Number** (`--gl-is-num`, tabular): counts, totals, DCs, timers, at whichever size its row uses.
+**The Size-It-Yourself Rule.** Declare each control's size in its feature sheet. Foundry's default button metrics vary by host. Allow long actions to wrap or reflow without pushing the required action off-screen.
 
-Sizes of 16px and up other than 22 (a hero numeral, an icon glyph) stay literal where a feature needs them.
-
-### Named Rules
-**The Size-It-Yourself Rule.** `.gl-btn` and Foundry leave a button's size to its host, so every control a feature ships declares its own font size. A button that inherits it renders at 14px in a chat log and larger on a sheet.
-
-**The Floor Rule.** Nothing is set under 11px. Labels included. A player or the stream reads these panels mid-scene, and 9 or 10px text over a moving map is noise. Only icon glyphs may go smaller.
+**The Floor Rule.** Keep all text at least 11px before Interface Scale. Icon glyphs may be smaller. Use larger feature-specific numerals where a turn, resource or countdown needs to be seen across the table.
 
 ## Layout
 
-Panels are compact columns of stacked plates with small, regular gaps, sized for a GM console beside the canvas and for a 1080p capture. Controls are 32px tall with 12px of side padding; plates carry about 14 to 16px of inner padding with the active edge on the left. Floating surfaces (the Pacer band, the trackers dock, the stream overlay) sit over the map and keep to the screen edges. Responsive behaviour is window width, not device: narrow windows stack, compact modes drop secondary rows. Text that grows to the floor wraps or ellipsizes; it never sits in a fixed height.
+Begin with what the viewer can see and do. A GM can inspect causes and private details. A player needs the action they can take now. A stream viewer needs the public outcome. Decide visibility before building markup or sending an event. Check names, tooltips, image URLs, hidden fields and replay paths as well as visible text.
+
+- **Editors** keep the selected item, its preview and relevant controls together. Preserve selection, scroll position and keyboard focus through updates. Distinguish a local test, a broadcast and a saved change.
+- **HUDs** stay near a screen edge and preserve map access. Keep the current turn, key number and primary action in stable positions. When space contracts, move secondary detail behind disclosure before shrinking essential text.
+- **Cinematics** can briefly occupy the centre. Keep the map visible around a cut-in, let input through a passive overlay and give the screen back completely on exit. An authored full-screen [Cutscene](docs/CUTSCENE.md) has its own audience and dismissal rules.
+
+Test the actual window width, sidebar, narrow layout, zoom and 1080p stream view. Register floating roots and Foundry windows in [Interface Scale](docs/DESIGN_SYSTEM.md#10-every-ui-follows-the-interface-scale). Use Foundry's `position.scale` for positioned windows. Applying CSS zoom there breaks drag alignment. Keep fixed-aspect artwork proportional on tall and ultrawide screens.
 
 ## Elevation & Depth
 
-Flat by default. Depth comes from stepping the ink ramp (window on `ink-1`, plate on `ink-2`, control on `ink-3`, hover on `ink-4`) and from 1px inset hairlines, not from shadows or borders. A drop shadow appears only under something that floats free of its window: a popover, a docked HUD, a splash.
+Raise a surface by one ink step. Separate groups with spacing, a rule or a change of ground. Repeated cards inside cards hide the relationship between a label and its control.
 
-### Shadow Vocabulary
-- **Hairline** (`box-shadow: inset 0 0 0 1px var(--gl-is-line)`): the outline of a plate or control at rest.
-- **Strong hairline** (`inset 0 0 0 1px var(--gl-is-line-strong)`): hover, selection, a field, a plate that needs separating from its neighbour.
-- **Tone edge** (`inset 2px 0 0 <tone>`): the active or meaningful edge of a row or plate.
-- **Float** (`0 24px 64px var(--gl-is-shade)`): a surface floating over the canvas.
+| Treatment | Application |
+| --- | --- |
+| 1px inset `--gl-is-line` | Plate or control at rest |
+| 1px inset `--gl-is-line-strong` | Field, selection or stronger separation |
+| 2px inset tone edge | A row with meaningful state |
+| `0 24px 64px var(--gl-is-shade)` | A detached popover or floating surface |
 
-### Named Rules
-**The No Glow Rule.** Nothing glows at rest. Zero-offset coloured shadows, radial halos and bloom belong to Etched Glass and to the cinematic beats, not to panels. The one exception is the Tension Clock's heat, where the glow is the clock's message: a black body lit by each seated die, calm at rest and loud only at a pour, at five dice and when full (docs/adr/0023-tension-heat-light.md).
+**The No Glow Rule.** Keep resting controls free of glow. Light can communicate [heat in the Tension Clock](docs/adr/0023-tension-heat-light.md), weather or the instant of impact. In a portrait reveal put the moving glint on the seam and let it disappear before the hold.
 
 ## Shapes
 
-The cut corner carries the brand. Plates and controls are square except for one chamfered bottom-right corner, drawn with `clip-path: polygon(...)` from the cut scale:
-- `--gl-is-cut-lg` (10px): slabs, answer plates, window-sized cards.
-- `--gl-is-cut` (8px): panels and plates.
-- `--gl-is-cut-sm` (5px): controls.
-- `--gl-is-cut-xs` (3px): tags and pips.
+The signature is one cut on the bottom-right corner. Use `--gl-is-cut-lg` (10px) for a large slab, `--gl-is-cut` (8px) for a plate, `--gl-is-cut-sm` (5px) for a control and `--gl-is-cut-xs` (3px) for a tag. The small radius is `--gl-is-radius` (2px). Circles have a purpose in pips, portraits and dials.
 
-Tags take a slanted 115° wedge. Where a radius is unavoidable it is `--gl-is-radius` (2px); circles are reserved for dots, pips and avatars.
+The 115° wedge joins a tag to its edge. Cutline uses it across a combatant's slab. Signal Iris uses it inside a level strip. Preserve the axis that lets a viewer read the subject. Clip the decorative layer if clipping the whole control would cut off its focus ring.
 
 ## Components
 
-### States
-Every interactive element uses the same five, all core tokens:
-- **Hover:** a control steps up one ink (`ink-3` to `ink-4`) and lifts by `--gl-lift`; a row takes the `--gl-is-hover` veil.
-- **Selected:** a row takes `--gl-is-selected` plus its tone edge; a segmented cell takes `ink-4` and Bright Paper.
-- **Press:** `scale: var(--gl-is-press)` (0.97).
-- **Disabled:** `opacity: var(--gl-is-disabled)` (0.32), no lift.
-- **Focus:** `outline: var(--gl-is-focus-ring)` (2px Paper) at `--gl-is-focus-offset` (1px). A control that sits flush against an edge may use a larger offset.
+### Controls and feedback
 
-### Buttons
-- **Shape:** square with the `cut-sm` corner.
-- **Default:** Raised Slate fill, Bright Paper text, control type, hairline inset, 32px tall.
-- **Primary:** Paper fill, On Slab text, no hairline. One per panel.
-- **States:** as above, over `--gl-d-brisk`.
+| Component | Resting view | Interaction |
+| --- | --- | --- |
+| Button | Raised Slate, inset line, control cut. Start at 32px tall with 12px side padding. | Paper for the primary action. Keep alternative and destructive actions distinguishable. |
+| Field | Void, strong inset line, visible label | Keep the value legible while focused. Report a bad value beside its control and preserve the draft. |
+| Tabs and segments | Flat adjacent cells | Mark selection by a tone edge and a step up in ink. Keep active and keyboard focus distinct. |
+| Plate or row | Slate Plate with about 14–16px inner space on a standard panel | Group related actions. Use a tag or a single edge to communicate state. |
+| Tag | Meta text with a wedge or a tone edge | Keep its shape stable when the value changes. |
 
-### Chips (tone tags)
-- **Style:** a slab in the element's tone with On Slab text, or ink with a tone edge, cut with the 115° wedge, meta type.
-- **State:** the tone is the state. Changing state changes the tone class, never the shape.
+Use `--gl-is-hover` or a step up in ink for hover. Use `--gl-is-selected` and a persistent edge for selection, `--gl-is-press` for press and `--gl-is-disabled` with no lift for disabled controls. Keep the 2px `--gl-is-focus-ring` and `--gl-is-focus-offset` visible. Give icon buttons accessible names and every drag action a keyboard path. Localise labels, tooltips and errors.
 
-### Cards / Containers
-- **Corner Style:** `cut` or `cut-lg`.
-- **Background:** Slate Plate on a Night window.
-- **Shadow Strategy:** hairline inset at rest; tone edge for meaning; no float.
-- **Border:** none. The inset hairline does that job.
-- **Internal Padding:** about 14px, with the tone edge on the left.
-- **Nesting:** a plate does not sit inside another plate. Separate inner groups with spacing, a hairline rule or a tone step.
+### Motion and artwork
 
-### Inputs / Fields
-- **Style:** Void fill, strong hairline inset, square, body type, 32px tall.
-- **Focus:** the focus ring.
+**Start with the settled frame.** Judge it without sound, at playing size. A signal band needs a readable call. A portrait needs a clear expression. A tool needs a visible change of state without shifting the user's next target.
 
-### Navigation
-- **Style:** tabs and segmented pickers as flat ink cells; the selected cell takes `ink-4` and Paper text (or the tone) as an underline or edge, never a filled glow.
+For controls, use the [shared duration and easing tokens](docs/DESIGN_SYSTEM.md#5-never-write-a-raw-duration-or-easing). For a cinematic, give each movement a purpose. Establish the point of interest, change the framing or texture, let the subject settle and remove the effect. Spend fine detail on a boundary that moves. A ring, engraved tick or paper flash should help the eye follow that movement. Leave the final reading area still.
 
-### Signal band (signature)
-Stream Pacer's band is the system at full volume: solid tone slabs (amber for a call, red for danger, paper for a hand) drawn over every screen, loud enough to be seen by a player looking at the map. The rest of the system is quiet so that this can be loud.
+[Signal Iris](docs/CRITICAL.md) shows how much can come from one ordinary portrait. Its print resolves into colour over the same eyes. The editor uses that same settled crop. Apply the continuity and quality checks to other effects. Critical pairs a level eye strip with PC/NPC tones and a 1.2-second default.
+
+The [Tension Clock](docs/TENSION_CLOCK.md#the-hud) gives the same broken diamond a different job. On the cut-in it opens and closes the image. On the clock it connects the hub to the next empty Socket. Each seated die lights its part of the rim. That information still reads on the collapsed disc and in a still frame. Before borrowing a mark, identify what it will help the viewer find.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** build new UI in Ink and Signal, under the feature's own roots and prefix, never on `:root`.
-- **Do** alias `--gl-is-*` in a skin and read sizes, cuts and states straight from core (The Alias Rule).
-- **Do** route hue through one `--<prefix>-tone` per element (The One Tone Rule).
-- **Do** take every duration and easing from `--gl-d-*` and `--gl-ease*`, prefix your own keyframes with the feature's prefix, and write any blur against `--gl-glass-k`.
-- **Do** size every control in its own sheet, and size hairlines in device pixels.
-- **Do** keep faint text on `ink-0` to `ink-3`, and signal or steel text on `ink-0` to `ink-4`.
-- **Do** check new tokens on the specimen page (`/.preview/ink-signal.html`) on both grounds.
+
+- **Do** compare the production preview at normal speed, paused at the most crowded transition and at rest. Check on bright and dark maps.
+- **Do** test the player, GM and stream views with hidden information, long translations, keyboard input and Interface Scale.
+- **Do** honour in-app motion tiers. Keep the result legible at zero motion and when WebGL is unavailable.
+- **Do** verify the second activation, cancellation and cleanup. Run the affected [feature checks](docs/feature-checks.md) and record what still needs a live world.
 
 ### Don't:
-- **Don't** start new work in Etched Glass, or mix its glass, glows and blue accent into a migrated surface.
-- **Don't** restate a core value in a skin, or set text under 11px (The Floor Rule).
-- **Don't** use violet, cyan or holographic accents (The No Violet Rule).
-- **Don't** put a hue on something that carries no meaning (The Signal Rule).
-- **Don't** glow at rest: no zero-offset coloured shadows, no radial halos on panels.
-- **Don't** nest plates.
-- **Don't** redeclare a foundation `--gl-*` token, add `@font-face`, or add a network `@import`.
-- **Don't** add `prefers-reduced-motion` handling. Motion always plays; the in-app motion tier is the user's control.
-- **Don't** rename an existing class prefix or i18n key while migrating a feature.
-- **Don't** migrate the Aegis skin. The initiative rail and Combat Intro keep it (ADR 0001).
+
+- **Don't** introduce a private copy of the palette, a remote font or a feature rule on `:root`.
+- **Don't** mix Etched Glass effects into new ink controls or spread Aegis beyond its scoped surfaces.
+- **Don't** let decorative type, particles or continuous motion compete with a face, a number or the next action.
+- **Don't** replace a feature's in-app motion choice with an OS media query or make game state depend on a rendered frame.
+- **Don't** change saved keys, feature prefixes or the audience of an event during a visual refresh.

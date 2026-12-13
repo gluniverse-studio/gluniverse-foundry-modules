@@ -6,8 +6,8 @@ Search for the feature name or its path to find the checks that apply.
 
 **GLUniverse Suite** (`gluniverse-foundry-modules`) is a single Foundry VTT package
 (v13+, verified v14) that bundles ~17 former standalone GLUniverse modules as
-individually toggleable **features** behind one shared **Etched Glass** UI. There
-is no build step, no bundler, and no test runner — the repo *is* the installed
+individually toggleable **features**. [Ink and Signal](../DESIGN.md) is the
+design system for new UI. There is no build step or bundler. The repo *is* the installed
 module. Foundry loads `scripts/main.mjs` (native ES modules) and the CSS/lang
 files listed in `module.json` directly.
 
@@ -96,45 +96,25 @@ etc. (full matrix in `docs/FEATURE_CONTRACT.md`).
   silently when a value's key is missing. When you add to an enum/archetype set,
   add the matching lang keys. Do NOT localize stored data values or
   parse/format vocabulary (e.g. statsblock parsing tokens).
-- **CSS** — read `docs/DESIGN_SYSTEM.md`. Etched Glass is the suite's ONLY
-  theme (the exceptions are the scoped Aegis skin of the initiative rail and
-  Combat Intro, docs/adr/0001-scoped-skins.md, Stream Pacer's black skin,
-  docs/adr/0003-stream-pacer-skin.md, Resource Trackers' skin,
-  docs/adr/0004-resource-trackers-skin.md, the Creaturedex's skin,
-  docs/adr/0005-creaturedex-skin.md, PF2e Odds' ink skin,
-  docs/adr/0006-odds-and-line-skin.md, the stream view's skin,
-  docs/adr/0007-stream-view-skin.md, the Stage and Theatre GM console,
-  docs/adr/0008-stage-theatre-console.md, the Mythic GME panel,
-  docs/adr/0009-mythic-gme-skin.md, Flatfinder's ink skin,
-  docs/adr/0010-flatfinder-skin.md, Destiny Dice's skin,
-  docs/adr/0011-destiny-dice-skin.md, the PF2e HUD's skin,
-  docs/adr/0013-pf2e-rail-skin.md, Creature Scale's marks,
-  docs/adr/0018-creature-scale-skin.md, the initiative rail's Cutline skin,
-  docs/adr/0019-initiative-cutline.md, the Chat Cards plate,
-  docs/adr/0021-chat-cards.md, Trauma's plates,
-  docs/adr/0030-trauma-skin.md, and Solo Monsters' strip and windows,
-  docs/adr/0032-solo-monsters.md — each lives only under its features' own
-  roots and never on `:root`); `styles/gl-tokens.css` is the single source of truth and
-  `styles/gl-motion.css` the single keyframe pool. Use the `--gl-*` tokens and
-  the `.gl-*` utilities. The non-negotiables:
+- **CSS** — [Ink and Signal](../DESIGN.md) is the default for new work
+  ([ADR 0012](adr/0012-ink-and-signal-core.md)). Check the feature's
+  [decisions](adr/) for local exceptions, especially [Aegis](adr/0001-scoped-skins.md).
+  Follow [the implementation guide](DESIGN_SYSTEM.md) for scope and scale.
+  Core owns tokens in `styles/gl-tokens.css` and keyframes in `styles/gl-motion.css`.
   - Never redeclare a foundation token outside `gl-tokens.css`. Custom
     properties are global — a feature setting `--gl-cut` on `:root` repaints
     every feature loaded after it. Give feature-local values a feature prefix.
-  - Route identity through `--gl-accent` on a scoped selector; everything
-    derived follows. Don't hardcode a hue you could route through it.
+  - Alias `--gl-is-*` under the feature's own prefix and roots. Only legacy
+    Etched Glass surfaces route contextual colour through `--gl-accent`.
   - Veils come from a tint channel (`rgb(var(--gl-tint-light) / 0.06)`) or a
     semantic token — never a raw `rgba(255,255,255,…)`.
   - No raw durations or easings; no `@font-face`; no network `@import`.
   - `@keyframes` names are GLOBAL. Reuse the pool, or prefix your own —
     a bare `gl-` name silently overrides another feature's animation.
   - Keep each feature's existing unique class prefix.
-- **Motion** — the suite does NOT honor the OS `prefers-reduced-motion`
-  preference; animations always play so visuals are consistent for every user
-  regardless of their PC settings. Do not add `@media (prefers-reduced-motion)`
-  blocks or `matchMedia("(prefers-reduced-motion: reduce)")` checks. (Loot Gen,
-  Destiny Dice and Statsblock Import keep their in-app "motion tier" setting,
-  which is an explicit user choice, not an OS preference — implemented via
-  `applyMotionTier()` in `core/theme.mjs`, which sets `--gl-motion-scale`.)
+- **Motion** — follow [the motion guide](MOTION.md). Use the in-app tier via
+  `core/theme.mjs` independently of OS settings. Check the settled state at
+  zero motion as well as the default animation.
 - **Colour in JS** — PIXI/WebGL/canvas can't read CSS variables, so
   `scripts/core/theme.mjs` holds the palette mirror plus colour maths
   (`hexToRgbFloat`, `mix`, `withAlpha`, `cssVar`). Import from it; never
@@ -1501,7 +1481,9 @@ a live v14 session can prove it. The backdrop warm-up polls shader completion on
 a timer, not animation frames: a background tab starves rAF, and a warm-up that
 waits on it holds the whole spotlight. See `docs/SPOTLIGHT_ROLL.md`.
 
-**When touching Critical** (`features/critical/`, `styles/critical.css`,
+<a id="critical-reference"></a>
+
+**When touching Critical** (`scripts/features/critical/`, `styles/critical.css`,
 `templates/critical/`), re-run its check:
 
 ```bash
@@ -1509,6 +1491,9 @@ node tools/critical-check.mjs
 node tools/critical-timer-motion-check.mjs
 node --test tests/critical-iris.test.mjs tests/stream-capture-live.test.mjs
 ```
+
+Compare with the [approved frames and review checklist](CRITICAL.md). The
+early RPG and Endfield studies document experiments, including discarded layouts.
 
 Zero problems required. Critical uses Ink and Signal on the overlay and
 configuration windows. Signal Iris draws a level, text-free strip from one
