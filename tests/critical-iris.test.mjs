@@ -1,0 +1,153 @@
+/** Drive the real Critical API, registration and socket listener without Foundry. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { SUITE_ID } from "../scripts/core/const.mjs";
+import { initSocketDispatcher } from "../scripts/core/socket.mjs";
+import { portraitPanels } from "../scripts/core/portrait-panels.mjs";
+import { Surfaces } from "../scripts/core/gl-surfaces.mjs";
+
+test("Signal Iris replicates the actor crop, preserves the duration and releases the overlay", async (t) => {
+  const settings = new Map([["core.faceFrame", "off"]]);
+  const sent = [], frames = new Map(), drawn = [], listeners = new Set();
+  let now = 0, id = 0, receive, host;
+  const noop = () => {};
+  const ctx = new Proxy({
+    drawImage: (image, ...rect) => drawn.push([image.src, ...rect]),
+    createLinearGradient: () => ({ addColorStop: noop }),
+    createRadialGradient: () => ({ addColorStop: noop })
+  }, { get: (obj, key) => obj[key] ?? noop });
+  const node = () => ({
+    children: [], style: {}, clientWidth: 1280, setAttribute: noop,
+    getContext: (kind) => kind === "2d" ? ctx : null,
+    append(...items) { this.children.push(...items); },
+    remove() { host.children = host.children.filter(item => item !== this); }
+  });
+  const flags = {
+    "crit.schemaVersion": 2,
+    "crit.iris": { src: "actor.webp", x: 0.58, y: 0.27, zoom: 1.1, tint: 0.6 }
+  };
+  const actor = {
+    id: "a", name: "Private name", hasPlayerOwner: true, img: "actor.webp",
+    getFlag: (_, k) => flags[k],
+    setFlag: (_, k, value) => { flags[k] = value; },
+    unsetFlag: (_, k) => { delete flags[k]; }
+  };
+  const mod = { version: "test" };
+  const globals = {
+    window: { addEventListener: (_, fn) => listeners.add(fn), removeEventListener: (_, fn) => listeners.delete(fn) },
+    document: { createElement: node, body: { appendChild: el => { host = el; } }, addEventListener: noop },
+    foundry: { applications: { api: { ApplicationV2: class {}, HandlebarsApplicationMixin: c => c } } },
+    Hooks: { on: noop, once: noop },
+    game: {
+      system: { id: "pf2e" }, user: { id: "gm", isGM: true }, modules: new Map([[SUITE_ID, mod]]),
+      settings: {
+        registerMenu: noop, register: (_, k, spec) => settings.set(k, spec.default), get: (_, k) => settings.get(k)
+      },
+      actors: new Map([[actor.id, actor]]),
+      socket: { emit: (_, payload) => sent.push(payload), on: (_, callback) => { receive = callback; } }
+    },
+    requestAnimationFrame(fn) { frames.set(++id, fn); return id; },
+    cancelAnimationFrame(handle) { frames.delete(handle); },
+    Image: class {
+      naturalWidth = 1200;
+      naturalHeight = 1200;
+      async decode() { if (this.src === "missing.webp") throw Error("invalid portrait"); }
+    }
+  };
+  const previous = Object.getOwnPropertyDescriptors(globalThis);
+  Object.assign(globalThis, globals);
+  t.after(() => {
+    Surfaces._reset();
+    for (const key of Object.keys(globals)) {
+      if (previous[key]) Object.defineProperty(globalThis, key, previous[key]);
+      else delete globalThis[key];
+    }
+  });
+  t.mock.method(performance, "now", () => now);
+  const critical = await import("../scripts/features/critical/module.js");
+  critical.featureRegisterSettings();
+  assert.equal(host, undefined);
+  assert.equal(settings.get("crit.cinematicDuration"), 1200);
+  settings.set("crit.cinematicDuration", 1800);
+  assert.equal(portraitPanels(actor).length, 0, "settings alone install no UI");
+  critical.onInit();
+  const [panel] = portraitPanels(actor);
+  assert.equal(panel.id, "critical");
+  const [surface] = panel.surfaces(actor);
+  const img = { w: 1200, h: 1800 };
+  const { crop, set } = panel.start(actor, surface.key, img);
+  assert.ok(set);
+  const saved = { ...flags["crit.iris"] };
+  const eyes = { src: surface.src, img, crop, touched: true };
+  await panel.save(actor, { eyes: { ...eyes, crop: { ...crop, y: crop.y + 36 } } });
+  assert.ok(Math.abs(flags["crit.iris"].y - 0.29) < 1e-7);
+  assert.equal(flags["crit.iris"].tint, saved.tint);
+  flags["crit.portraitOverride"] = "clip.webm";
+  assert.equal(portraitPanels(actor).length, 0, "the cropper cannot override a video");
+  await panel.save(actor, { eyes: { ...eyes, auto: true } });
+  assert.ok(flags["crit.iris"], "changing art invalidates a pending crop edit");
+  delete flags["crit.portraitOverride"];
+  await panel.save(actor, { eyes: { ...eyes, auto: true } });
+  assert.equal(flags["crit.iris"], undefined);
+  await panel.save(actor, { eyes });
+  for (const k of ["zoom", "x", "y"]) assert.ok(Math.abs(saved[k] - flags["crit.iris"][k]) < 1e-7);
+  flags["crit.iris"] = saved;
+  await critical.onReady();
+  initSocketDispatcher();
+  const api = mod.api.features.critical;
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const advance = async ms => {
+    now += ms;
+    const callbacks = [...frames.values()];
+    frames.clear();
+    for (const callback of callbacks) callback(now);
+    await flush();
+  };
+  const play = api.triggerBroadcast(actor.id);
+  await flush();
+  assert.equal(sent.length, 1);
+  const { event } = sent[0];
+  assert.deepEqual(event.framing, { x: 0.58, y: 0.27, zoom: 1.1, tint: 0.6 });
+  assert.equal(event.durationMs, 1800);
+  assert.ok(!JSON.stringify(event).includes(actor.name));
+  assert.equal(host.children.length, 1);
+  await advance(850);
+  const first = drawn[0];
+  assert.equal(first[0], "actor.webp");
+  assert.equal(first[1], 810 - first[3] * event.framing.x);
+  assert.equal(first[2], -6 - first[4] * event.framing.y);
+  const hold = drawn.length;
+  await advance(400);
+  assert.equal(drawn.length, hold, "no repaint during the hold");
+  await advance(550);
+  await play;
+  assert.equal(listeners.size, 0);
+  assert.equal(host.children.length, 0);
+  assert.equal(frames.size, 0);
+
+  // The receiver only has a packet, even if this actor is unavailable locally.
+  game.actors.clear();
+  event.originUserId = "remote";
+  drawn.length = 0;
+  receive(sent[0]);
+  receive(sent[0]);
+  await flush();
+  await advance(950);
+  assert.deepEqual(drawn[0], first);
+  await advance(850);
+  assert.equal(host.children.length, 0, "duplicate socket events do not replay");
+  assert.equal(frames.size, 0);
+
+  game.actors.set(actor.id, actor);
+  actor.hasPlayerOwner = false;
+  settings.set("crit.gmAvatar", "missing.webp");
+  drawn.length = 0;
+  const npc = api.triggerLocal(actor.id);
+  await flush();
+  await advance(800);
+  assert.equal(drawn[0][0], "icons/svg/mystery-man.svg");
+  await advance(1000);
+  await npc;
+  assert.equal(sent.length, 1, "local tests never broadcast");
+  assert.equal(host.children.length, 0);
+});

@@ -1,5 +1,5 @@
 /**
- * One seekable beat sheet for the PIXI portrait and DOM video cut-ins.
+ * Seekable video edges. Portraits use the Signal Iris clock in cut-in.mjs.
  * The existing renderer/media clock owns time; Anime.js never starts a second
  * frame loop or changes the clip's duration. Only the decorative edges scale.
  */

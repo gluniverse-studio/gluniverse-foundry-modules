@@ -1506,20 +1506,28 @@ waits on it holds the whole spotlight. See `docs/SPOTLIGHT_ROLL.md`.
 
 ```bash
 node tools/critical-check.mjs
+node tools/critical-timer-motion-check.mjs
+node --test tests/critical-iris.test.mjs tests/stream-capture-live.test.mjs
 ```
 
-Zero problems required. The skin is Ink and Signal, aliased as `--gluc-*` on
-`#gls-critical-overlay` and the two config windows. `cut-in.mjs` is pure and is
-the one statement of the beat's geometry: the PIXI still's mask (a child of the
-sprite), the video's clip and the chrome's rules all land on `bandOf`, so a
-change in one place moves all three. PIXI reads the backdrop from
-`--gluc-backdrop`, never a literal. The chrome is a tone slab: green for a PC's
-critical, red for an NPC's, and it prints a PC's name only. An NPC's name never
-reaches the markup (`cutInModel`), because the cut-in is drawn on every
-player's screen and the stream login. To see it: `node tools/critical-preview.mjs
-&& node tools/preview-server.mjs`, then `/.preview/critical.html` (`only`,
-`seek`, `focus`, `bench`). The preview plays the DOM path; the PIXI still needs
-a live session.
+Zero problems required. Critical uses Ink and Signal on the overlay and
+configuration windows. Signal Iris draws a level, text-free strip from one
+portrait. PC accents are green and NPC accents are red. Neither the packet
+nor the artwork needs a character name. The shared face locator supplies
+cached eyes, with a head or fixed crop as fallback. The hand-set crop in
+`crit.iris` wins only for its matching image. Critical Cinematic and Portrait
+Framing must agree on the same crop and preserve the tint.
+
+`cut-in.mjs` owns the clock and geometry. `iris.mjs` draws the frame in
+Canvas 2D. `iris-print.mjs` adds six WebGL print frames when available.
+Verify the 2D fallback, the stationary low-motion frame, the exit and the
+empty host at rest. Native video keeps its own aspect, edge rules, audio
+and duration. The live checks are a local test before saving, a GM
+broadcast to a player and the stream login, and a video with its own audio.
+
+Run `node tools/critical-preview.mjs` to generate `/.preview/critical.html`.
+Use `only=pc-hold|print|npc-hold|live|video|actor-pc` to isolate one study,
+`seek` for milliseconds, `focus` for a selector or `bench` for the video path.
 
 **When touching Combat Intro** (`features/combat-intro/`, `styles/combat-intro*.css`,
 `styles/initiative-aegis.css`, the rail's Start button and arrival), re-run its

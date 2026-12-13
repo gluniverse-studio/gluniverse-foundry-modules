@@ -2,12 +2,9 @@
 /**
  * Critical: a browser-backed look at the cut-in and its two config windows.
  *
- * Nothing here is a copy of the feature. The cut-in is played by the shipped
- * beat sheet (`motion.mjs`) through the shipped seam (`cut-in.mjs`) under the
- * shipped stylesheet, on the DOM path the video cut-in takes (a `<video>` whose
- * poster stands in for a clip). The still-image path is PIXI in a live session
- * and applies the same frame to a sprite. The windows are the real templates,
- * localised from the real language file.
+ * The actual Signal Iris layer and actor portrait editor, plus the native
+ * video motion with a poster standing in for a clip. Both windows use the
+ * shipped templates, skin and translations.
  *
  * Usage: node tools/critical-preview.mjs [--out=.preview/critical.html]
  *        node tools/preview-server.mjs
@@ -60,10 +57,10 @@ const gmTpl = readFileSync(join(ROOT, "templates/critical/gm-config.html"), "utf
 const actorTpl = readFileSync(join(ROOT, "templates/critical/actor-config.html"), "utf8");
 
 const gmContext = {
-  data: { gmAvatar: "worlds/ashfall/art/cut-ins/npc-default.webp", pcCriticalSfx: "worlds/ashfall/sfx/crit-pc.ogg", gmCriticalSfx: "", cinematicDuration: 1000, videoAudioDefault: true },
+  data: { gmAvatar: "worlds/ashfall/art/cut-ins/npc-default.webp", pcCriticalSfx: "worlds/ashfall/sfx/crit-pc.ogg", gmCriticalSfx: "", cinematicDuration: 1200, videoAudioDefault: true },
   durationMin: 600,
   durationMax: 3000,
-  durationLabel: durationLabel(1000),
+  durationLabel: durationLabel(1200),
   videoDurationChoices: [
     { value: "video", label: "GLUC.Settings.VideoDurationModeChoiceVideo", selected: true },
     { value: "fixed", label: "GLUC.Settings.VideoDurationModeChoiceFixed", selected: false },
@@ -91,31 +88,33 @@ const windowFrame = (id, label, cls, title, icon, body, width) =>
     `<button type="button" class="header-control icon fa-solid fa-xmark" aria-label="Close"></button></header>` +
     `<section class="window-content">${body}</section></form>`);
 
-/* Stand-in art, drawn inline: geometry only, labelled for what it stands in for. */
+/* Geometric portraits for exercising the framing without bundling PC art. */
 const svg = (w, h, body) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`);
-const PC_ART = svg(1600, 900,
-  `<defs><linearGradient id="s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b4a63"/><stop offset="1" stop-color="#141822"/></linearGradient></defs>` +
-  `<rect width="1600" height="900" fill="url(#s)"/><polygon points="0,900 520,260 760,520 1020,180 1600,900" fill="#0c0f16"/>` +
-  `<circle cx="1180" cy="230" r="90" fill="#d8c79a"/><polygon points="700,900 820,380 900,380 1020,900" fill="#202838"/>` +
-  `<text x="60" y="110" font-family="sans-serif" font-size="44" fill="#9aa4b8">PC art · 16:9 stand-in</text>`);
+const PC_ART = svg(1000, 1000,
+  '<rect width="1000" height="1000" fill="#24273c"/><circle cx="500" cy="356" r="231" fill="#b67866"/>' +
+  '<path fill="#372529" d="M280 210L480 293L455 310L300 256ZM720 210L520 293L545 310L700 256Z"/>' +
+  '<path fill="#f2e5d2" d="M356 305Q399 316 463 322Q380 360 356 305M644 305Q601 316 537 322Q620 360 644 305"/>' +
+  '<g fill="#245050"><circle cx="418" cy="320" r="15"/><circle cx="582" cy="320" r="15"/></g>');
 const NPC_ART = svg(800, 1200,
   `<rect width="800" height="1200" fill="#2a1414"/><circle cx="400" cy="420" r="210" fill="#5a2020"/>` +
   `<polygon points="120,1200 400,640 680,1200" fill="#140808"/><circle cx="330" cy="400" r="22" fill="#ffcf80"/><circle cx="470" cy="400" r="22" fill="#ffcf80"/>` +
   `<text x="40" y="80" font-family="sans-serif" font-size="36" fill="#b88a8a">NPC art · 2:3 stand-in</text>`);
 
-const screen = (id, label, { art, seek, pc = art === "pc", name = "Seri Vantor", size = "1280x720" }) => {
+const screen = (id, label, { art, seek, pc = art === "pc", size = "1280x720" }) => {
   const [w, h] = size.split("x");
   return frame(id, label,
-    `<div class="preview-screen" style="width:${w}px;height:${h}px" data-art="${art}" data-pc="${pc}" data-name="${name}" ${seek != null ? `data-seek="${seek}"` : ""}>` +
+    `<div class="preview-screen" style="width:${w}px;height:${h}px" data-art="${art}" data-pc="${pc}" ${seek != null ? `data-seek="${seek}"` : ""}>` +
     `<div class="preview-map"></div><div id="gls-critical-overlay"></div></div>`);
 };
 
 const frames = [
-  screen("pc-enter", "Cut-in · PC still, entering (80 ms of 1000)", { art: "pc", seek: 80 }),
-  screen("pc-hold", "Cut-in · PC still, holding (500 ms)", { art: "pc", seek: 500 }),
-  screen("pc-exit", "Cut-in · PC still, leaving (900 ms)", { art: "pc", seek: 900 }),
-  screen("npc-hold", "Cut-in · NPC portrait, holding: no name, ever (500 ms)", { art: "npc", seek: 500, name: "Ash Wyrm" }),
-  screen("pc-long", "Cut-in · PC with a long name, small screen (500 ms)", { art: "npc", pc: true, seek: 500, size: "960x540", name: "Ser Aldebrand Mournvale of the Ninth Ember Watch" }),
+  screen("pc-enter", "Cut-in · PC still, entering (80 ms of 1200)", { art: "pc", seek: 80 }),
+  screen("pc-hold", "Cut-in · PC still, holding (800 ms)", { art: "pc", seek: 800 }),
+  screen("pc-exit", "Cut-in · PC still, leaving (1060 ms)", { art: "pc", seek: 1060 }),
+  screen("npc-hold", "Cut-in · NPC portrait, holding (800 ms)", { art: "npc", seek: 800 }),
+  screen("pc-small", "Cut-in · small display", { art: "pc", seek: 600, size: "640x360" }),
+  screen("print", "Cut-in · halftone", { art: "pc", seek: 435 }),
+  screen("video", "Video · native aspect and edge rules", { art: "video", seek: 700 }),
   screen("live", "Cut-in · the live beat, looping", { art: "pc" }),
   windowFrame("gm", "GM Configuration · as the GM opens it", "gluc-gm-config", t("GLUC.Settings.MenuName"), "fa-cog", render(gmTpl, gmContext), 520),
   windowFrame("actor-pc", "Critical Cinematic · a PC, opened by its player",
@@ -157,15 +156,20 @@ ${frames.join("\n")}
 <script type="module">
   import { createCinematicMotion } from "../scripts/features/critical/motion.mjs";
   import { chromeStyle, cutInHTML, cutInModel, durationLabel, fitBox, mediaStyle, styleWriter, videoEdges } from "../scripts/features/critical/cut-in.mjs";
-  const LANG = ${JSON.stringify(LANG)};
-  const t = (key) => key.split(".").reduce((o, p) => o?.[p], LANG) ?? key;
+  import { mountIris, loadPortrait } from "../scripts/features/critical/iris-overlay.mjs";
+  import { createIrisPrint } from "../scripts/features/critical/iris-print.mjs";
+  import { editPortrait } from "../scripts/features/critical/iris-framing.mjs";
   // What GMConfigMenu#_onRender wires: the readout follows the thumb.
   for (const range of document.querySelectorAll('input[name="cinematicDuration"]')) {
     const out = range.closest(".form-fields").querySelector(".range-value");
     range.addEventListener("input", () => { out.value = durationLabel(range.value); });
   }
-  const ART = { pc: { src: ${JSON.stringify(PC_ART)}, w: 1600, h: 900 }, npc: { src: ${JSON.stringify(NPC_ART)}, w: 800, h: 1200 } };
-  const DURATION = 1000;
+  const ART = { pc: { src: ${JSON.stringify(PC_ART)}, w: 1000, h: 1000 }, npc: { src: ${JSON.stringify(NPC_ART)}, w: 800, h: 1200 } };
+  const DURATION = 1200;
+  const form = document.querySelector("form.gluc-actor-config");
+  const picker = form.querySelector("file-picker");
+  Object.defineProperty(picker, "value", { get: () => picker.querySelector("input").value });
+  editPortrait(form, {defaultSrc: ART.pc.src, isPC: true});
   const q = new URLSearchParams(location.search);
   const only = q.get("only");
   if (only) {
@@ -177,7 +181,24 @@ ${frames.join("\n")}
   const forced = q.get("seek");
   for (const el of document.querySelectorAll(".preview-screen")) {
     const host = el.querySelector("#gls-critical-overlay");
-    const art = ART[el.dataset.art];
+    if (!el.clientWidth) continue;
+    const seek = forced ?? el.dataset.seek;
+    if (el.dataset.art !== "video") {
+      const pc = el.dataset.pc === "true";
+      const src = ART[el.dataset.art].src;
+      const art = await loadPortrait(src);
+      const event = { durationMs: DURATION, isPC: pc, framing: pc ? {} : { y: 1/3, zoom: 0.8 } };
+      const print = (seek == null || (seek >= 333 && seek < 534)) ? createIrisPrint() : null;
+      const iris = mountIris(host, art, event, print);
+      if (seek != null) iris.seek(Number(seek));
+      else {
+        const start = performance.now();
+        function loop() { iris.seek((performance.now()-start)%(DURATION+600)); requestAnimationFrame(loop); }
+        loop();
+      }
+      continue;
+    }
+    const art = ART.npc;
     // The same layer runVideoCinematic builds.
     const layer = document.createElement("div");
     layer.className = "gluc-video-layer";
@@ -194,17 +215,17 @@ ${frames.join("\n")}
     video.style.height = box.h.toFixed(2) + "px";
     // The same chrome mountChrome builds, from the same model and markup.
     const tpl = document.createElement("template");
-    tpl.innerHTML = cutInHTML(cutInModel({ isPC: el.dataset.pc === "true", actorName: el.dataset.name }, t));
+    tpl.innerHTML = cutInHTML(cutInModel({ isPC: false }));
     const root = tpl.content.firstElementChild;
     host.append(root);
     const [top, bottom] = root.querySelectorAll(".gluc-cut-rule");
-    const write = styleWriter({ root, top, bottom, plate: root.querySelector(".gluc-cut-plate") });
+    const write = styleWriter({ root, top, bottom });
     const writeMedia = styleWriter({ backdrop, video });
     const motion = createCinematicMotion(DURATION, { edges: videoEdges(DURATION) });
     const paint = (ms) => {
       const f = motion.sample(ms);
       writeMedia({ backdrop: { opacity: String(f.bgAlpha) }, video: mediaStyle(f) });
-      write(chromeStyle(f, box, sw, sh));
+      write(chromeStyle(f, box, sh));
     };
     // ?bench=1: the per-frame cost of one beat, style and layout forced every
     // frame, written into the frame's caption.
@@ -215,7 +236,6 @@ ${frames.join("\n")}
       const per = ((performance.now() - t0) / N) * 1000;
       el.closest(".preview-frame").querySelector(".preview-label").textContent += " · bench " + per.toFixed(1) + " µs/frame";
     }
-    const seek = forced ?? el.dataset.seek;
     if (seek != null) { paint(Number(seek)); continue; }
     const start = performance.now();
     const loop = () => { paint((performance.now() - start) % (DURATION + 600)); requestAnimationFrame(loop); };

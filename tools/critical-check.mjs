@@ -2,7 +2,7 @@
 /**
  * Critical: consistency check.
  *
- * What it covers fails silently. A PIXI backdrop that hardcodes its colour
+ * What it covers fails silently. A canvas backdrop that hardcodes its colour
  * keeps the old black while every DOM surface moved to the skin's ink; a class
  * the runtime or a template emits with no rule behind it is a bare Foundry
  * control in an Ink and Signal window; a skin that restates a value drifts from
@@ -98,17 +98,13 @@ for (const [path, want] of [
 
 /* ── the chrome: what the cut-in says, and to whom ───────────────────────── */
 {
-  const t = (k) => `<${k}>`;
-  const npc = C.cutInModel({ isPC: false, actorName: "The Hidden Lich" }, t);
-  eq(npc.name, null, "an NPC's name never reaches the cut-in (it is drawn on every player's screen and the stream)");
-  ok(!C.cutInHTML(npc).includes("Hidden Lich") && !C.cutInHTML(npc).includes("gluc-cut-name"), "an NPC cut-in's markup carries no name");
-  eq(npc.tone, "npc", "an NPC critical takes the npc tone");
-  const pc = C.cutInModel({ isPC: true, actorName: ` <img src=x onerror=alert(1)> ` }, t);
-  eq(pc.tone, "pc", "a PC critical takes the pc tone");
-  ok(!/<img/.test(C.cutInHTML(pc)) && /&lt;img/.test(C.cutInHTML(pc)), "a PC name is escaped into the markup");
-  eq(C.cutInModel({ isPC: true, actorName: "  " }, t).name, null, "a blank PC name draws no name plate");
-  eq(C.cutInModel({}, t).tone, "npc", "an event with no side reads as an NPC and prints nothing");
-  ok(C.cutInHTML(pc).includes("&lt;GLUC.CutIn.Critical&gt;"), "the slab's word comes from the language file");
+  for (const isPC of [false, true]) {
+    const model = C.cutInModel({ isPC, actorName: "<img src=x>Hidden" });
+    eq(model, {tone: isPC ? "pc" : "npc"}, "only side reaches the chrome");
+    const html = C.cutInHTML(model);
+    ok(!html.replace(/<\/?(div|i)\b[^>]*>/g, "") && !/name|plate|Hidden|<img/.test(html), "video rules have neither text nor actor identity");
+  }
+  eq(C.cutInModel({}).tone, "npc", "no side defaults to NPC");
   for (const tone of ["pc", "npc"]) ok(new RegExp(`\\.gluc-cut\\[data-tone="${tone}"\\]\\s*\\{[^}]*--gluc-tone:`).test(cssBare), `critical.css gives data-tone="${tone}" its tone`);
   ok(/--gluc-good:\s*var\(--gl-is-green\)/.test(cssBare) && /--gluc-bad:\s*var\(--gl-is-red\)/.test(cssBare), "a PC critical is green and an NPC critical red (the Signal Rule)");
 
@@ -123,7 +119,7 @@ for (const [path, want] of [
     const half = (box.h / 2) * f.scaleMul;
     near(band.top, cy - half + 2 * inset * half, `${ms}ms: the band's top is the video clip's top`, 1e-6);
     near(band.bottom, cy + half - 2 * inset * half, `${ms}ms: the band's bottom is the video clip's bottom`, 1e-6);
-    const s = C.chromeStyle(f, box, 1920, 1200);
+    const s = C.chromeStyle(f, box, 1200);
     near(Number(/translate3d\(0, ([-\d.]+)px/.exec(s.top.transform)[1]), band.top - 1, `${ms}ms: the top rule rides the band`, 0.06);
     near(Number(/translate3d\(0, ([-\d.]+)px/.exec(s.bottom.transform)[1]), band.bottom - 1, `${ms}ms: the bottom rule rides the band`, 0.06);
     eq(s.root.opacity, String(f.imgAlpha), `${ms}ms: the chrome fades with the art`);
@@ -131,43 +127,78 @@ for (const [path, want] of [
   // Through the hold nothing but the drift moves: the writer re-writes nothing else.
   const writes = [];
   const node = (name) => ({ style: new Proxy({}, { set: (o, p, v) => { writes.push(`${name}.${String(p)}`); o[p] = v; return true; } }) });
-  const nodes = { root: node("root"), top: node("top"), bottom: node("bottom"), plate: node("plate"), video: node("video"), backdrop: node("backdrop") };
+  const nodes = { root: node("root"), top: node("top"), bottom: node("bottom"), video: node("video"), backdrop: node("backdrop") };
   const writeChrome = C.styleWriter(nodes);
   const writeMedia = C.styleWriter(nodes);
   const full = C.fitBox(1920, 1080, 1920, 1080);
   for (let ms = 300; ms <= 700; ms += 1000 / 60) {
     const f = motion.sample(ms);
     writeMedia({ backdrop: { opacity: String(f.bgAlpha) }, video: C.mediaStyle(f) });
-    writeChrome(C.chromeStyle(f, full, 1920, 1080));
+    writeChrome(C.chromeStyle(f, full, 1080));
   }
   const held = new Set(writes.filter((w, i) => writes.indexOf(w) !== i));
-  for (const still of ["video.clipPath", "video.opacity", "backdrop.opacity", "plate.clipPath", "root.opacity"]) {
+  for (const still of ["video.clipPath", "video.opacity", "backdrop.opacity", "root.opacity"]) {
     ok(!held.has(still), `${still} is re-written through the hold though it does not change`);
   }
   ok(held.has("video.transform"), "the drift still moves through the hold");
   motion.destroy();
   const mod = sources["module.js"];
   ok(/styleWriter\(\{ backdrop, video \}\)/.test(mod) && /styleWriter\(\{ root, top, bottom/.test(mod), "module.js: both the media and the chrome write through styleWriter");
-  // The PIXI mask is the art's own rect opened by the wipe, parented to the
-  // sprite: in screen space that is exactly bandOf (the drift carries it).
-  ok(/sprite\.addChild\(mask\)/.test(mod) && /drawRect\(-tw \/ 2, \(-th \/ 2\) \* wipe, tw, th \* wipe\)/.test(mod), "module.js: the PIXI mask must be the sprite-local band the video clips to");
-  ok(!/mask\.destroy/.test(mod.slice(mod.indexOf("async function runImageCinematic"), mod.indexOf("async function runVideoCinematic"))), "module.js: the mask is the sprite's child and must not be destroyed twice");
-  {
-    // Sprite-local band, carried by the sprite's transform, equals bandOf.
-    const m = createCinematicMotion(1000);
-    const tw = 1600, th = 900, sw = 1920, sh = 1200;
-    const box = C.fitBox(tw, th, sw, sh);
-    for (const ms of [30, 500, 900]) {
-      const f = m.sample(ms);
-      const s = box.scale * f.scaleMul;
-      const top = sh / 2 + f.lift + s * (-th / 2) * f.wipe;
-      const band = C.bandOf(f, box, sh);
-      near(top, band.top, `${ms}ms: the sprite-local mask lands on the band`, 1e-6);
+  ok(/chrome\.apply\(frame\)/.test(mod) && /chrome\?\.remove\(\)/.test(mod), "video edge rules are driven and cleaned up");
+}
+
+/* ── Signal Iris: normalized framing, tiers, time and the real canvas score ── */
+{
+  const { irisPalette, irisPainter } = await import("../scripts/features/critical/iris.mjs");
+  const { INK_SIGNAL } = await import("../scripts/core/theme.mjs");
+  const frame = C.irisFraming();
+  eq(C.irisFraming({ x: 2, y: -1, zoom: 5, tint: "bad" }), { x: 1, y: 0, zoom: 5, tint: frame.tint }, "untrusted socket framing stays bounded");
+  ok(C.irisFraming({ zoom: 1e6 }).zoom < 20, "extreme zoom is bounded");
+  const auto = C.irisAuto({ k:"s", b:[0.2,0.1,0.38,0.45], e:[0.44,0.31] });
+  near(auto.x, 0.44, "detected eye X");
+  near(auto.y, 0.31, "detected eye Y");
+  near(C.irisAuto({ k:"s", b:[0.1,0.1,0.5,0.4] }).y, 0.32, "head-only eye estimate");
+  eq(C.irisAuto({k:"n"}), frame, "no detection falls back predictably");
+  const moved = C.panIris(auto, 16, -20, 0.6);
+  near((auto.x - moved.x) * C.IRIS.width * C.IRIS.scale * auto.zoom, 16, "pixel-linear drag X");
+  near((moved.y - auto.y) * C.IRIS.width * C.IRIS.scale * auto.zoom / 0.6, 20, "portrait-aspect drag Y");
+  near(C.irisBeat(1200 * 16/36,1200).frame, 16, "impact on frame 16");
+  for (const duration of [600, 1000, 1200, 3000]) {
+    for (const scale of [0, 0.6, 1, 1.4]) {
+      const sample = ms => C.irisBeat(ms, duration, scale);
+      eq(sample(duration), {frame:36, opacity:0, backdrop:0}, "every tier clears on time");
+      eq(sample(0).backdrop, scale ? 0 : 0.78, "only zero motion opens on a still");
+      near(sample(duration*.72).frame, C.IRIS.hold, "seek straight to the hold");
+      if (scale < 1) eq(sample(duration*.05).frame, C.IRIS.hold, "no shutters or flashes at reduced motion");
     }
-    m.destroy();
   }
-  ok((mod.match(/chrome\.apply\(frame\)/g) ?? []).length === 2, "module.js: both cut-in kinds drive the chrome from the beat");
-  ok((mod.match(/chrome\??\.remove\(\)/g) ?? []).length >= 2, "module.js: both cut-in kinds take the chrome down");
+  const module = sources["module.js"];
+  ok(/framing,/.test(module) && !/actorName:/.test(module), "broadcast carries framing without leaking names");
+  ok(!/fillText|strokeText|actorName/.test(sources["iris.mjs"]), "the portrait drawing pass is text-free");
+  ok(!/#[0-9a-f]{6}\b/i.test(sources["iris.mjs"]), "the painter derives ink and accents from the theme");
+  for (const pc of [true,false]) {
+    const palette = irisPalette(null, pc);
+    eq(palette.tone, pc ? INK_SIGNAL.green : INK_SIGNAL.red, "portrait uses the correct side's signal");
+    const art = {naturalWidth: 1100, naturalHeight: 1400};
+    let depth = 0, photos = 0;
+    const gradient = { addColorStop(){} };
+    const ctx = new Proxy({
+      save(){depth++}, restore(){depth--}, createRadialGradient(){return gradient}, createLinearGradient(){return gradient},
+      drawImage(source,...args){if(source!==art || !args.every(Number.isFinite)) fail("wrong portrait or invalid crop");photos++}
+    }, {get:(obj,key)=>obj[key] ?? (()=>{})});
+    const paint = irisPainter(ctx, art, auto, palette);
+    for (let f=0; f<=36; f++){
+      photos=0;
+      paint(f);
+      eq(depth, 0, "canvas save stack balanced at frame "+f);
+      if(f>=2 && f<34) ok(photos>0, "portrait visible on fallback frame "+f);
+    }
+    const calls = [];
+    const print = { draw(f){calls.push(f);return true;} };
+    const accelerated = irisPainter(ctx, art, auto, palette, print);
+    for(let f=0; f<=36; f++)accelerated(f);
+    eq(calls,[10,11,12,13,14,15],"only six frames require the WebGL texture");
+  }
 }
 
 /* ── the duration readout ────────────────────────────────────────────────── */
@@ -177,12 +208,6 @@ eq(C.durationLabel(undefined), "0 ms", "durationLabel never prints NaN");
 ok(/addEventListener\("input"[^;]*durationLabel\(/.test(sources["module.js"]), "module.js: the slider readout must follow input, not the last save");
 ok(/if \(treatFollowupOf\(message\)\) return;/.test(sources["module.js"]), "module.js: a Treat Wounds healing roll (the check's flags copied on) plays no second cut-in");
 ok(/\{\{durationLabel\}\}/.test(templates["gm-config.html"]), "gm-config.html: the readout must render durationLabel");
-
-/* ── colour from a token, for PIXI ───────────────────────────────────────── */
-eq(C.colorToInt("#05060a"), 0x05060a, "colorToInt reads #rrggbb");
-eq(C.colorToInt(" #fff "), 0xffffff, "colorToInt reads #rgb");
-eq(C.colorToInt("", 0), 0, "a missing token falls back to black");
-eq(C.colorToInt("rgb(1 2 3)", 7), 7, "a non-hex value falls back");
 
 /* ── the DOM frame and the motion agree ──────────────────────────────────── */
 {
@@ -203,8 +228,8 @@ eq(C.colorToInt("rgb(1 2 3)", 7), 7, "a non-hex value falls back");
 {
   const mod = sources["module.js"];
   const imagePath = mod.slice(mod.indexOf("async function runImageCinematic"), mod.indexOf("async function runVideoCinematic"));
-  ok(imagePath.length > 100 && !/beginFill\(\s*(0|0x0+)\s*,/.test(imagePath), "module.js: the PIXI backdrop hardcodes black instead of reading the skin");
-  ok(/cssVar\(\s*BACKDROP_VAR/.test(mod), "module.js: the PIXI backdrop must read BACKDROP_VAR off the overlay root");
+  ok(/iris\.play\(/.test(imagePath) && /mountIris\(/.test(sources["iris-overlay.mjs"]), "the real portrait uses Signal Iris");
+  ok(/background:\s*var\(--gluc-backdrop\)/.test(cssBare), "the backdrop reads the skin");
   ok(!/VIDEO_EXTENSIONS\s*=/.test(mod) && !/function (isVideoPath|videoEdges|aspectFitScale)\b/.test(mod), "module.js restates a cut-in.mjs helper");
   ok(/mediaStyle\(frame\)/.test(mod), "module.js: the video tick must style through mediaStyle()");
   ok(css.includes(`${C.BACKDROP_VAR}:`), `critical.css must declare ${C.BACKDROP_VAR}`);

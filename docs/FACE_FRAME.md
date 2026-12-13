@@ -2,11 +2,12 @@
 
 Portraits across the suite are framed on the character's head instead of a fixed
 crop. One shared locator (`scripts/core/face-frame.mjs`) finds the head, then
-the eyes inside it; each feature turns the result into its own CSS.
+the eyes inside it. Each feature maps the result to its own frame.
 
 | Where | Shot | How it is applied |
 |---|---|---|
 | Initiative cards | band across the eyes, brow to nose (resting: headRatio 3.0, eye line at 48%), brow to mouth (active: headRatio 1.55, eye line at 41%) | `cropFor(entry, frame, { eyes: true })`, so the band sits on the detected eyes; `--gluni-portrait-*` x/y/scale, plus `--gluni-portrait-*-mask-x/y` for the boss mask |
+| Critical | Horizontal eye strip | The roller sends a snapshot of the saved or cached framing. A detection that finishes later applies to future rolls. |
 | Stage comms card | 3:4 bust | `--gp-auto-pos` / `--gp-auto-scale` under the GM's framing transform |
 | Stage GM panel thumbnails | 3:4 bust, 28px head | `frameImage()` |
 | Stream chat avatar | head | `frameImage()` |

@@ -15,6 +15,17 @@
     <p class="notes">{{localize "GLUC.Actor.PortraitOverrideHint"}}</p>
   </div>
 
+  <section class="gluc-framing" {{#if isVideo}}hidden{{/if}}>
+    <canvas width="880" height="495" tabindex="0" aria-label="{{localize "GLUC.Actor.FrameHint"}}"></canvas>
+    <p class="gluc-frame-error" role="alert" hidden>{{localize "GLUC.Notifications.PortraitLoadFailed"}}</p>
+    <div class="gluc-frame-controls">
+      <label>{{localize "GLUC.Actor.Zoom"}}<input name="irisZoom" type="range" min="0.35" max="5" step="0.01" value="1"></label>
+      <label>{{localize "GLUC.Actor.Tint"}}<input name="irisTint" type="range" min="0" max="1" step="0.01" value="0.82"></label>
+      <button type="button" class="gluc-frame-reset">{{localize "GLUC.Actor.AutoFrame"}}</button>
+    </div>
+    <p class="notes">{{localize "GLUC.Actor.FrameHint"}}</p>
+  </section>
+
   <div class="form-group">
     <label>{{localize "GLUC.Actor.VideoAudio"}}</label>
     <div class="form-fields">
@@ -26,7 +37,7 @@
     </div>
     <p class="notes">
       {{localize "GLUC.Actor.VideoAudioHint"}}
-      {{#unless isVideo}} {{localize "GLUC.Actor.VideoAudioNotVideo"}}{{/unless}}
+      <span class="gluc-video-note" {{#if isVideo}}hidden{{/if}}>{{localize "GLUC.Actor.VideoAudioNotVideo"}}</span>
     </p>
   </div>
 

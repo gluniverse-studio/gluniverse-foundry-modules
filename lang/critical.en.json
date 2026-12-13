@@ -12,7 +12,7 @@
       "SectionTiming": "Timing",
 
       "GMAvatar": "NPC Default Image",
-      "GMAvatarHint": "Full-screen image used for NPC critical successes when the actor has no override.",
+      "GMAvatarHint": "Portrait or video used for NPC critical successes when the actor has no override.",
 
       "PCCriticalSFX": "PC Critical SFX",
       "PCCriticalSFXHint": "Audio file played when a PC scores a Critical Success.",
@@ -70,7 +70,12 @@
       "EnableForNPCHint": "GM-only. When OFF, this NPC never triggers a cinematic.",
 
       "PortraitOverride": "Image Override",
-      "PortraitOverrideHint": "Image or video shown full-screen for this actor's critical. Leave empty to use actor art (PC) or the NPC Default Image (NPC).",
+      "PortraitOverrideHint": "Choose a portrait for the eye strip or a video to play in full frame. Leave empty to use actor art or the NPC default.",
+      "Zoom": "Zoom",
+      "Tint": "Tint",
+      "EyeStrip": "Critical eye strip",
+      "AutoFrame": "Auto frame",
+      "FrameHint": "Drag the portrait or use the arrow keys to center the eyes. Hold Shift for larger steps. Test before saving.",
 
       "VideoAudio": "Video Audio",
       "VideoAudioHint": "Whether a video cut-in for this actor plays its own soundtrack instead of the critical SFX. Players can still mute video audio on their own client.",
