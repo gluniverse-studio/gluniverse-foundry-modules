@@ -15,7 +15,7 @@ One system must own a given element/property while it animates. Suppress conflic
 | Initiative | Rail movement uses existing FLIP variables and round continuity; collect ghosts and per-kind splashes own cleanup. |
 | Clocks Tracker | HUD width animation releases intrinsic sizing after settling. |
 | Stream Pacer | Each band lane owns its arrival (drop, wipe, sweep), flare and exit; a kept lane never replays its arrival. The Dire Peril splash is CSS keyframes sharing one length (`--sp-peril-stage`, from `TIMING.perilStage`) and one owner for its fade that ends once, by running out or by the peril ending under it. Running text and the countdown hairline are CSS on the compositor. |
-| Critical | One paused, seekable Anime.js beat sheet drives both portrait and video presentation from their existing renderer clocks; watchdogs release the queue in hidden tabs. |
+| Critical | The seekable 36-frame Signal Iris score drives still portraits. Reduced motion fades the settled pose and zero motion holds it. Video uses the paused Anime.js timeline. Both paths have hidden-tab watchdogs. |
 | Destiny Dice | Fresh results reveal once; repeat/historical renders remain static, with body motion tiers available before chat DOM attachment. |
 | Timer | The arrival wipe, the tier flare, the knock in the last ten and the hit at zero are decorative (`TIMER_MOTION`), the same moments as Stream Pacer's countdown lane. The drain is CSS on the compositor. Remaining time, pause and expiry continue to derive from authoritative state. |
 

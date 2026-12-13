@@ -1,16 +1,17 @@
 import { createCinematicMotion } from "./motion.mjs";
 import {
-  BACKDROP_VAR, chromeStyle, colorToInt, cutInHTML, cutInModel, durationLabel, fitBox, isVideoPath, mediaStyle, styleWriter, videoEdges
+  chromeStyle, cutInHTML, cutInModel, durationLabel, fitBox, isVideoPath, mediaStyle, styleWriter, videoEdges
 } from "./cut-in.mjs";
-import { cssVar, motionScale } from "../../core/theme.mjs";
+import { createIrisPlayer, loadPortrait } from "./iris-overlay.mjs";
+import { registerPortraitPanel } from "../../core/portrait-panels.mjs";
+import { editPortrait, irisPanel, portraitFrame } from "./iris-framing.mjs";
+import { motionScale } from "../../core/theme.mjs";
 import { onSocket, emitSocket } from "../../core/socket.mjs";
 import { clamp, clamp01, clampNumber } from "../../core/util.mjs";
 import { sheetTool } from "../../core/sheet-tools.mjs";
 import { diceSettled } from "../../core/dice-wait.mjs";
 import { treatFollowupOf } from "../../core/pf2e-treat-seam.mjs";
-import { Surfaces } from "../../core/gl-surfaces.mjs";
-import { Budget } from "../../core/budget.mjs";
-import { warmAtIdle, warmPixi } from "../../core/warmup.mjs";
+import { warmAtIdle } from "../../core/warmup.mjs";
 
 const MODULE_ID = "gluniverse-foundry-modules";
 const FEATURE_ID = "critical";
@@ -18,7 +19,7 @@ const FLAG_SCOPE = MODULE_ID;
 const SCHEMA_VERSION = 2;
 const DURATION_MIN_MS = 600;
 const DURATION_MAX_MS = 3e3;
-const DURATION_DEFAULT_MS = 1e3;
+const DURATION_DEFAULT_MS = 1200;
 const QUEUE_MAX = 3;
 const DEDUPE_WINDOW_MS = 500;
 // Upper bound for how long we hold the cut-in waiting on Dice So Nice. The real
@@ -85,6 +86,7 @@ const ACTOR_FLAGS = {
   SCHEMA_VERSION: "crit.schemaVersion",
   ENABLED: "crit.enabled",
   PORTRAIT_OVERRIDE: "crit.portraitOverride",
+  IRIS: "crit.iris",
   VIDEO_AUDIO: "crit.videoAudio"
 };
 const LEGACY_ACTOR_FLAG_KEYS = [
@@ -97,17 +99,8 @@ const PF2E_SYSTEM_ID$1 = "pf2e";
 const DND5E_SYSTEM_ID = "dnd5e";
 const SUPPORTED_SYSTEM_IDS = [PF2E_SYSTEM_ID$1, DND5E_SYSTEM_ID];
 const DND5E_PERCEPTION_SKILL_ID = "prc";
-let app = null;
 let container = null;
-let resizeHandler = null;
-// The app is a suite Surface (core/gl-surfaces.mjs). Its ticker only runs for
-// the length of an image cut-in, so between crits the context is pure overhead:
-// under a Performance policy the registry destroys the app once it has sat
-// idle, and the next cut-in rebuilds it through `use()` before loading its art.
-let surface = null;
-// True while an image cut-in owns the ticker: a registry resume must restart
-// it only then, and an idle release must never land mid-beat.
-let cinematicLive = false;
+let iris = null;
 function mountOverlay() {
   if (container) return;
   container = document.createElement("div");
@@ -119,91 +112,21 @@ function mountOverlay() {
     zIndex: String(OVERLAY_Z_INDEX)
   });
   document.body.appendChild(container);
-  // The video cut-in is plain DOM and needs only the container above; PIXI is
-  // required for the still-image path alone, so its absence is not fatal.
-  if (typeof PIXI === "undefined") {
-    console.warn(`${MODULE_ID} | ${FEATURE_ID} | PIXI not available on globalThis; image cinematics disabled.`);
-    return;
-  }
-  createApp();
-  resizeHandler = () => {
-    if (!app) return;
-    app.renderer.resize(window.innerWidth, window.innerHeight);
-  };
-  window.addEventListener("resize", resizeHandler);
-  surface = Surfaces.register({
-    id: "critical.overlay",
-    element: () => app?.view ?? null,
-    pause: () => app?.stop(),
-    resume: () => {
-      if (cinematicLive) app?.start();
-    },
-    release: releaseApp,
-    restore: createApp
-  });
+  iris = createIrisPlayer(container);
 }
-function createApp() {
-  if (app || !container) return;
-  // A second WebGL context for the whole session, so it is kept lean: nothing
-  // drawn here has an edge MSAA would help (a full-screen rect, an axis-aligned
-  // rect mask, and a sprite that samples its own texture), and past 1.5x the
-  // backbuffer grows quadratically for a photo that is already being scaled.
-  app = new PIXI.Application({
-    width: window.innerWidth,
-    height: window.innerHeight,
-    backgroundAlpha: 0,
-    antialias: false,
-    autoDensity: true,
-    resolution: Math.min(window.devicePixelRatio || 1, 1.5)
-  });
-  container.appendChild(app.view);
-  app.stop();
-  surface?.observe();
-}
-/**
- * Destroy the app and its context. The portraits come from Foundry's texture
- * cache and are shared with the scene renderer, so only this renderer's GPU
- * copies go — never the textures themselves — and each is unhooked from its
- * base texture first, or a later dispose from Foundry would call into a
- * renderer that no longer exists.
- */
-function releaseApp() {
-  if (!app || cinematicLive) return;
-  const textures = app.renderer?.texture;
-  try {
-    for (const base of [...(textures?.managedTextures ?? [])]) textures.destroyTexture(base);
-  } catch (err) {
-    console.debug(`${MODULE_ID} | ${FEATURE_ID} | texture release:`, err);
-  }
-  app.destroy(true, { children: true, texture: false, baseTexture: false });
-  app = null;
-}
-/**
- * Compile the overlay's batch program and decode the GM portrait before the
- * first crit: both otherwise land on frame one of the cut-in. The beat is a
- * sprite and a rect behind a rect mask, which all draw through PIXI's batch
- * shader (the mask resolves to a scissor), so one masked sprite and one
- * Graphics warm everything it binds.
- */
 async function warm() {
   if (!getSetting(SETTINGS.SHOW_CINEMATICS)) return;
-  const renderer = app?.renderer;
-  if (!renderer) return;
-  const backdrop = new PIXI.Graphics().beginFill(0, 1).drawRect(0, 0, 4, 4).endFill();
-  const sprite = new PIXI.Sprite(PIXI.Texture.WHITE);
-  const mask = new PIXI.Graphics().beginFill(16777215, 1).drawRect(0, 0, 4, 2).endFill();
-  sprite.width = 4; sprite.height = 4;
-  sprite.mask = mask;
-  try { warmPixi([backdrop, sprite], renderer); } finally { mask.destroy(); }
+  iris?.warm();
+  const actor = game.user.character;
+  if (actor) {
+    const src = resolveImage(actor, true);
+    if (!isVideoPath(src)) portraitFrame(src, actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS.IRIS), { shared: true });
+  }
   const gm = getSetting(SETTINGS.GM_AVATAR);
-  if (!gm || isVideoPath(gm)) return;
-  const texture = await loadImage(gm);
-  // The app may have been released while the image loaded.
-  if (!texture || !app) return;
-  try { app.renderer.texture.bind(texture); } catch { /* best-effort: first render uploads it */ }
-}
-function getOverlayApp() {
-  return app;
+  if (gm && !isVideoPath(gm)) {
+    if (game.user.isGM) portraitFrame(gm, null, { shared: true });
+    await loadPortrait(gm);
+  }
 }
 function getOverlayContainer() {
   return container;
@@ -476,15 +399,10 @@ function readGlobalInterfaceVolume() {
   }
   return 1;
 }
-const FALLBACK_IMAGE$1 = "icons/svg/mystery-man.svg";
+const FALLBACK_IMAGE = "icons/svg/mystery-man.svg";
 const VIDEO_LAYER_CLASS = "gluc-video-layer";
 
-/**
- * Dispatch on asset kind. A video cut-in is DOM (`<video>` in the overlay
- * container), not a PIXI sprite: the element plays its own soundtrack, needs no
- * CORS headers to display, and cannot fail a WebGL texture upload — all three of
- * which the texture path would cost us for remotely hosted clips.
- */
+/** Keep clips on the native video path, with their own audio and duration. */
 async function runCinematic(event) {
   if (event.isVideo ?? isVideoPath(event.imagePath)) {
     return runVideoCinematic(event);
@@ -492,106 +410,18 @@ async function runCinematic(event) {
   return runImageCinematic(event);
 }
 async function runImageCinematic(event) {
-  // Rebuilds the app if the registry released it while no crit was playing.
-  surface?.use();
-  const app2 = getOverlayApp();
-  if (!app2) {
-    console.warn(`${MODULE_ID} | ${FEATURE_ID} | no overlay app; skipping cinematic`);
-    return;
-  }
-  const texture = await loadImage(event.imagePath);
-  if (!texture) {
+  if (!iris) return;
+  const portrait = await loadPortrait(event.imagePath);
+  const art = portrait ?? await loadPortrait(FALLBACK_IMAGE);
+  if (!art) {
     console.warn(`${MODULE_ID} | ${FEATURE_ID} | could not load image:`, event.imagePath);
     return;
   }
-  // Upload the portrait before the clock starts. Left to the first render, a
-  // large image's texImage2D lands on frame one of the cut-in, exactly where a
-  // hitch reads as the effect stuttering.
-  try { app2.renderer.texture.bind(texture); } catch { /* best-effort: first render uploads it */ }
-  const stage = new PIXI.Container();
-  app2.stage.addChild(stage);
-  const { sw, sh } = screenSize();
-  const backdrop = new PIXI.Graphics();
-  // PIXI cannot read CSS: the skin's ink is read off the overlay root per beat.
-  backdrop.beginFill(colorToInt(cssVar(BACKDROP_VAR, "", container)), 1).drawRect(0, 0, sw, sh).endFill();
-  backdrop.alpha = 0;
-  stage.addChild(backdrop);
-  const sprite = new PIXI.Sprite(texture);
-  sprite.anchor.set(0.5);
-  sprite.position.set(sw * 0.5, sh * 0.5);
-  const tw = texture.baseTexture?.realWidth ?? texture.width ?? 0;
-  const th = texture.baseTexture?.realHeight ?? texture.height ?? 0;
-  const box = fitBox(tw, th, sw, sh);
-  const baseScale = box.scale;
-  sprite.scale.set(baseScale);
-  sprite.alpha = 0;
-  stage.addChild(sprite);
-  // The mask is the band the video clips to (bandOf): the art's own rect,
-  // opened from its centre by the wipe. It is a child of the sprite, so the
-  // drift's scale and lift carry it for free and it is redrawn only while the
-  // wipe moves, not on every frame of the hold.
-  const mask = new PIXI.Graphics();
-  sprite.addChild(mask);
-  sprite.mask = mask;
-  let maskWipe = -1;
-  const drawMask = (frame) => {
-    const wipe = Math.round(clamp01(frame.wipe) * 1000) / 1000;
-    if (wipe === maskWipe) return;
-    maskWipe = wipe;
-    mask.clear().beginFill(16777215, 1).drawRect(-tw / 2, (-th / 2) * wipe, tw, th * wipe).endFill();
-  };
-  drawMask({ wipe: 0 });
-  const chrome = mountChrome(container, event, box, sw, sh);
-  playSfx(event.isPC ? "pc" : "gm");
-  cinematicLive = true;
-  if (!surface?.paused) app2.start();
-  const start = performance.now();
-  const motion = createCinematicMotion(event.durationMs, { scale: motionScale(container) });
-  await new Promise((resolve) => {
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      clearTimeout(watchdog);
-      app2.ticker.remove(tick);
-      motion.destroy();
-      resolve();
-    };
-    const tick = Budget.measure("critical", () => {
-      if (done) return;
-      surface?.touch();
-      const elapsed = performance.now() - start;
-      const frame = motion.sample(elapsed);
-      backdrop.alpha = frame.bgAlpha;
-      sprite.alpha = frame.imgAlpha;
-      sprite.scale.set(baseScale * frame.scaleMul);
-      sprite.position.y = sh * 0.5 + frame.lift;
-      drawMask(frame);
-      chrome.apply(frame);
-      if (elapsed >= event.durationMs) finish();
-    });
-    // A hidden tab must not hold every later queued cinematic hostage.
-    const watchdog = setTimeout(finish, event.durationMs + VIDEO_WATCHDOG_SLACK_MS);
-    app2.ticker.add(tick);
-  });
-  chrome.remove();
-  sprite.mask = null;
-  stage.removeChildren();
-  app2.stage.removeChildren();
-  // The mask is the sprite's child, so this takes it too.
-  sprite.destroy?.({ children: true });
-  backdrop.destroy?.({ children: true });
-  stage.destroy?.({ children: true });
-  cinematicLive = false;
-  app2.stop();
-  surface?.touch();
+  const durationMs = clampNumber(event.durationMs, DURATION_MIN_MS, DURATION_MAX_MS, DURATION_DEFAULT_MS);
+  const framing = portrait ? event.framing : { x: 0.5, y: 0.5, zoom: 0.55 };
+  await iris.play(art, { isPC: event.isPC, durationMs, framing }, () => playSfx(event.isPC ? "pc" : "gm"));
 }
 
-/**
- * The video counterpart of runImageCinematic: same backdrop / wipe / drift beat
- * sheet, applied to a `<video>` through opacity, transform and clip-path instead
- * of sprite properties, so both cut-in kinds read as the same effect.
- */
 async function runVideoCinematic(event) {
   const host = getOverlayContainer();
   if (!host) {
@@ -650,7 +480,7 @@ async function runVideoCinematic(event) {
           laidOutH = sh;
           const box = layoutVideo(video, sw, sh);
           chrome?.remove();
-          chrome = mountChrome(host, event, box, sw, sh);
+          chrome = mountChrome(host, event, box, sh);
         }
         writeMedia({ backdrop: { opacity: String(frame.bgAlpha) }, video: mediaStyle(frame) });
         chrome.apply(frame);
@@ -679,20 +509,16 @@ function layoutVideo(video, sw, sh) {
   return box;
 }
 
-/**
- * Mount the cut-in's chrome (cutInHTML) over the art and hand back the one
- * call the beat makes per frame. Text comes from the receiving client's own
- * language; an NPC's name never reaches the markup (cutInModel).
- */
-function mountChrome(host, event, box, sw, sh) {
+/** Two edge rules only. The clip supplies its own art. */
+function mountChrome(host, event, box, sh) {
   const tpl = document.createElement("template");
-  tpl.innerHTML = cutInHTML(cutInModel(event, (key) => game.i18n.localize(key)));
+  tpl.innerHTML = cutInHTML(cutInModel(event));
   const root = tpl.content.firstElementChild;
   host.appendChild(root);
   const [top, bottom] = root.querySelectorAll(".gluc-cut-rule");
-  const write = styleWriter({ root, top, bottom, plate: root.querySelector(".gluc-cut-plate") });
+  const write = styleWriter({ root, top, bottom });
   return {
-    apply(frame) { write(chromeStyle(frame, box, sw, sh)); },
+    apply(frame) { write(chromeStyle(frame, box, sh)); },
     remove() { root.remove(); }
   };
 }
@@ -749,23 +575,6 @@ async function startVideo(video) {
 function screenSize() {
   return { sw: window.innerWidth, sh: window.innerHeight };
 }
-async function loadImage(src) {
-  try {
-    const namespaced = globalThis.foundry?.canvas?.loadTexture;
-    const fromGlobal = namespaced ?? globalThis.loadTexture;
-    if (typeof fromGlobal === "function") {
-      const t = await fromGlobal(src, { fallback: FALLBACK_IMAGE$1 });
-      if (t) return t;
-    }
-    if (typeof PIXI?.Texture?.from === "function") {
-      return PIXI.Texture.from(src);
-    }
-  } catch (err) {
-    console.warn(`${MODULE_ID} | ${FEATURE_ID} | image load failed:`, src, err);
-  }
-  return null;
-}
-
 /**
  * Build the `<video>` and hold until it has a frame (or the wait times out —
  * playback keeps buffering, the timeout only bounds the stall). No `crossOrigin`
@@ -864,35 +673,38 @@ function pruneSeen(now) {
     if (now - ts > DEDUPE_WINDOW_MS * 4) recentMessages.delete(id);
   }
 }
-const FALLBACK_IMAGE = "icons/svg/mystery-man.svg";
-function resolveCritEvent(input) {
+function resolveCritEvent(input, draft = null) {
   const actor = game.actors.get(input.actorId);
   if (!actor) return null;
-  const imagePath = resolveImage(actor, input.isPC);
+  const imagePath = draft?.imagePath ?? resolveImage(actor, input.isPC);
+  const isVideo = isVideoPath(imagePath);
+  const stored = draft ? draft.framing : actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS.IRIS);
+  const framing = isVideo ? undefined : portraitFrame(imagePath, stored, { shared: input.broadcast });
   return {
     messageId: input.messageId,
     actorId: input.actorId,
-    actorName: actor.name ?? game.i18n.localize("GLUC.Actor.UnknownName"),
+    framing,
     isPC: input.isPC,
     imagePath,
-    isVideo: isVideoPath(imagePath),
+    isVideo,
     // The actor/world half of the audio decision travels with the event; each
     // receiving client still applies its own mute toggle and volume.
-    videoAudio: resolveVideoAudio(actor),
+    videoAudio: resolveVideoAudio(actor, draft?.videoAudio),
     durationMs: getSetting(SETTINGS.CINEMATIC_DURATION),
     startTimestamp: Date.now(),
     originUserId: input.originUserId
   };
 }
-function resolveVideoAudio(actor) {
-  const choice = actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS.VIDEO_AUDIO);
+function resolveVideoAudio(actor, choice = actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS.VIDEO_AUDIO)) {
   if (choice === VIDEO_AUDIO_CHOICES.ON) return true;
   if (choice === VIDEO_AUDIO_CHOICES.OFF) return false;
   return Boolean(getSetting(SETTINGS.VIDEO_AUDIO_DEFAULT));
 }
 function resolveImage(actor, isPC) {
   const override = actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS.PORTRAIT_OVERRIDE);
-  if (override) return override;
+  return override || defaultImage(actor, isPC);
+}
+function defaultImage(actor, isPC) {
   if (isPC) return actor.img ?? FALLBACK_IMAGE;
   const gmAvatar = getSetting(SETTINGS.GM_AVATAR);
   if (gmAvatar) return gmAvatar;
@@ -1223,7 +1035,9 @@ function processMessage(adapter, message) {
     }
     return;
   }
+  const broadcast = input.whisperLength === 0 && input.rollMode === "publicroll";
   const event = resolveCritEvent({
+    broadcast,
     messageId: message.id ?? `${Date.now()}-${Math.random()}`,
     actorId: message.speaker?.actor ?? "",
     isPC: input.actorHasPlayerOwner,
@@ -1231,9 +1045,7 @@ function processMessage(adapter, message) {
   });
   if (!event) return;
   enqueue(event);
-  if (input.whisperLength === 0 && input.rollMode === "publicroll") {
-    broadcastCrit(event);
-  }
+  if (broadcast) broadcastCrit(event);
 }
 function readActorFlags(actor) {
   return {
@@ -1253,6 +1065,11 @@ async function writeActorFlags(actor, patch) {
   }
   if (patch.portraitOverride !== void 0) {
     writes.push(actor.setFlag(FLAG_SCOPE, ACTOR_FLAGS.PORTRAIT_OVERRIDE, patch.portraitOverride));
+  }
+  if (patch.iris === null) {
+    if (actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS.IRIS)) writes.push(actor.unsetFlag(FLAG_SCOPE, ACTOR_FLAGS.IRIS));
+  } else if (patch.iris !== void 0) {
+    writes.push(actor.setFlag(FLAG_SCOPE, ACTOR_FLAGS.IRIS, patch.iris));
   }
   if (patch.videoAudio !== void 0) {
     writes.push(actor.setFlag(FLAG_SCOPE, ACTOR_FLAGS.VIDEO_AUDIO, patch.videoAudio));
@@ -1324,6 +1141,7 @@ const Base = foundry.applications.api.HandlebarsApplicationMixin(
 );
 class ActorConfigModal extends Base {
   #actor;
+  #framing;
   static DEFAULT_OPTIONS = {
     id: `${MODULE_ID}-${FEATURE_ID}-actor-config`,
     tag: "form",
@@ -1390,6 +1208,21 @@ class ActorConfigModal extends Base {
       }
     };
   }
+  _onRender(context, options) {
+    super._onRender?.(context, options);
+    this.#framing?.close();
+    const actor = this.#baseActor;
+    this.#framing = editPortrait(this.element, {
+      isPC: actor.hasPlayerOwner,
+      defaultSrc: defaultImage(actor, actor.hasPlayerOwner),
+      savedSrc: resolveImage(actor, actor.hasPlayerOwner),
+      stored: actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS.IRIS)
+    });
+  }
+  _onClose(options) {
+    this.#framing?.close();
+    super._onClose?.(options);
+  }
   static async #onSubmit(_event, _form, formData) {
     const base = this.#baseActor;
     const isNPC = !base.hasPlayerOwner;
@@ -1397,7 +1230,8 @@ class ActorConfigModal extends Base {
     const enabled = isNPC ? Boolean(data.enabled) : true;
     await writeActorFlags(base, {
       enabled,
-      portraitOverride: String(data.portraitOverride ?? "") || null,
+      portraitOverride: String(data.portraitOverride ?? "").trim() || null,
+      iris: this.#framing?.stored(),
       videoAudio: normalizeVideoAudioChoice(data.videoAudio)
     });
   }
@@ -1414,8 +1248,12 @@ class ActorConfigModal extends Base {
       actorId: base.id,
       isPC: base.hasPlayerOwner,
       originUserId: game.user.id
+    }, {
+      imagePath: this.element.querySelector('[name="portraitOverride"]').value?.trim() || defaultImage(base, base.hasPlayerOwner),
+      framing: this.#framing?.stored(),
+      videoAudio: this.element.querySelector('[name="videoAudio"]').value
     });
-    if (!event) return;
+    if (!event || (broadcast && !game.user.isGM)) return;
     if (broadcast) broadcastCrit(event);
     try {
       await runCinematic(event);
@@ -1555,6 +1393,18 @@ export function onInit() {
   console.log(`${MODULE_ID} | ${FEATURE_ID} | init (system: ${game.system.id})`);
   registerDetector();
   registerActorSheetHooks();
+  registerPortraitPanel(irisPanel(
+    (actor) => {
+      const base = game.actors.get(actor.id) ?? actor;
+      return {
+        src: resolveImage(base, base.hasPlayerOwner),
+        stored: base.getFlag(FLAG_SCOPE, ACTOR_FLAGS.IRIS),
+        isPC: base.hasPlayerOwner
+      };
+    },
+    (actor, iris) => writeActorFlags(game.actors.get(actor.id) ?? actor, { iris }),
+    canConfigure
+  ));
   const mod = game.modules.get(MODULE_ID);
   if (mod) {
     mod.api ??= {};

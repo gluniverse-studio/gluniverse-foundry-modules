@@ -35,7 +35,7 @@
   --gluc-bad: var(--gl-is-red);
   --gluc-tone: var(--gluc-bad);
 
-  /* The cut-in's backdrop. PIXI reads this off the overlay root (cut-in.mjs). */
+  /* Shared backdrop for portraits and clips. */
   --gluc-backdrop: var(--gluc-ink-0);
 }
 
@@ -52,15 +52,32 @@
   container-type: size;
 }
 
-#gls-critical-overlay canvas {
+/* Aspect-locked artwork with a full viewport veil. The host is empty at rest. */
+#gls-critical-overlay .gluc-iris,
+#gls-critical-overlay .gluc-iris-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+#gls-critical-overlay .gluc-iris-backdrop {
+  background: var(--gluc-backdrop);
+}
+#gls-critical-overlay .gluc-iris canvas {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(100%, 177.7778cqh);
+  height: auto;
+  aspect-ratio: 16 / 9;
   display: block;
-  width: 100% !important;
-  height: 100% !important;
+  background: transparent;
 }
 
-/* Video cut-in. The still-image cut-in is a PIXI sprite; a video is plain DOM in
-   the same overlay container, animated frame-by-frame from JS (opacity /
-   transform / clip-path), so there is no transition or keyframe to declare. */
+#gls-critical-overlay .gluc-iris canvas.gluc-iris-print {
+  aspect-ratio: 10 / 3;
+}
+
+/* Native clips keep their own framing, soundtrack and duration. */
 .gluc-video-layer {
   position: absolute;
   inset: 0;
@@ -86,11 +103,7 @@
   will-change: transform, opacity, clip-path;
 }
 
-/* ── the chrome: the system's signal slab at full volume ──────────────────
-   Two tone rules ride the wipe's edges across the whole screen, and a slab
-   cut along 115° says what happened, with a PC's name under it. Everything
-   moves by inline transform from the beat (cut-in.mjs chromeStyle), so there
-   is no transition or keyframe here either. */
+/* Text-free video edge rules. */
 .gluc-cut {
   position: absolute;
   inset: 0;
@@ -110,44 +123,6 @@
   height: 2px;
   background: var(--gluc-tone);
   will-change: transform;
-}
-
-.gluc-cut-plate {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  will-change: transform;
-}
-.gluc-cut-slab {
-  padding: 0.16em calc(0.62em + 0.36em) 0.12em 0.42em;
-  background: var(--gluc-tone);
-  color: var(--gluc-on-slab);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 0.62em) 100%, 0 100%);
-  font-size: clamp(32px, 7.5cqh, 88px);
-  font-weight: 800;
-  font-stretch: 116%;
-  letter-spacing: 0.04em;
-  line-height: 1;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.gluc-cut-name {
-  max-width: 60cqw;
-  overflow: hidden;
-  padding: 0.3em 1em 0.3em 0.7em;
-  background: var(--gluc-ink-0);
-  box-shadow: inset 3px 0 0 var(--gluc-tone);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-lg)), calc(100% - var(--gl-is-cut-lg)) 100%, 0 100%);
-  color: var(--gluc-text);
-  font-size: clamp(18px, 3.4cqh, 40px);
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* ═══ The windows ══════════════════════════════════════════════════════════ */
@@ -399,4 +374,46 @@ div:is(.gluc-gm-config, .gluc-actor-config) .gluc-test-button {
    so it carries the amber edge. */
 div:is(.gluc-gm-config, .gluc-actor-config) button.gluc-broadcast-button {
   box-shadow: inset 2px 0 0 var(--gluc-call), inset 0 0 0 1px var(--gluc-line);
+}
+
+.gluc-actor-config .gluc-framing:not([hidden]) {
+  display: grid;
+  gap: 6px;
+}
+.gluc-actor-config .gluc-framing canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: var(--gluc-ink-0);
+  cursor: grab;
+  touch-action: none;
+}
+.gluc-actor-config .gluc-framing canvas:active { cursor: grabbing; }
+.gluc-actor-config .gluc-framing canvas:focus-visible {
+  outline: var(--gl-is-focus-ring);
+  outline-offset: var(--gl-is-focus-offset);
+}
+.gluc-actor-config .gluc-frame-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 12px;
+}
+.gluc-actor-config .gluc-frame-controls label {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.gluc-actor-config .gluc-frame-controls .gluc-frame-reset { justify-self: end; }
+.gluc-actor-config .gluc-frame-error { color: var(--gluc-call); }
+.gluc-actor-config :is(.gluc-framing, .gluc-video-note, .gluc-frame-error)[hidden] { display: none; }
+
+/* The Critical surface in the suite's Portrait Framing window. */
+canvas.gluc-frame-preview {
+  width: 320px;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: var(--gl-is-ink-0);
 }

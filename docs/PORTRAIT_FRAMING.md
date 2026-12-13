@@ -9,11 +9,19 @@ dialog and the stream's "Frame For Stream" button.
 |---|---|---|
 | Initiative card, resting and on its turn | `initiative` | `init.portraitFrame` on the actor |
 | PF2e HUD plinth (and its party seat) | `pf2e-rail` | `ph.frame` on the actor, with the picture's `src` |
+| Critical eye strip | `critical` | `crit.iris` on the base actor, tied to the resolved portrait path |
 | Stream roll card | `stream-cards` | `stream.card.portraitFocus` on the base actor, per picture |
 
 A surface is in the window only while its feature is on and its own permission
 test passes (owner or GM for the cards and the HUD, a stream director for the
 roll card). The button shows when at least one surface is there.
+
+Critical also shows the same frame in **Critical Cinematic**, where the
+actor owner can change the portrait, adjust its tint and test the unsaved
+cut-in. Unsaved art and private rolls use only cached detections or a manual
+crop so their image path stays off the face locator socket. The shared window edits its crop and preserves the portrait tint
+when moving it. Automatic clears the manual override. A video uses its own
+framing, so it has no eye strip panel.
 
 ## The window
 
