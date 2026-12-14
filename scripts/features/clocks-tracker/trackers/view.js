@@ -8,7 +8,7 @@
  * preview all draw from this, so they cannot disagree about a tracker.
  */
 
-import { tInt, optInt, valueOf, rangeOf } from "./tracker-model.js";
+import { tInt, optInt, valueOf, rangeOf, DIE_STEPS } from "./tracker-model.js";
 
 /** The state tags a row can wear, and the i18n key each prints. */
 export const TAGS = {
@@ -74,16 +74,17 @@ export function rowView(t, { isGM = false, canWrite = false, sheet = false } = {
       row.meter = { kind: "pie", n: max, filled: value };
       if (t.bad) row.tone = "red";
       if (value >= max) row.tag = t.bad ? "doom" : "filled";
-      if (value >= max && !t.bad) row.tone = "green";
       row.canStep = canWrite;
       break;
     }
+    case "die":
     case "pool": {
       row.name = t.name;
-      const size = tInt(t.size, 6), discard = tInt(t.discard, 2);
-      row.cap = `d${size}`;
-      row.sub = { k: "GLCT.tracker.dropLE", d: { n: discard } };
-      row.meter = { kind: "pips", n: max, filled: value };
+      const die = t.type === "die";
+      row.size = die ? DIE_STEPS[value] : t.size;
+      row.cap = die ? null : `d${t.size}`;
+      row.sub = { k: die ? "GLCT.tracker.stepLE" : "GLCT.tracker.dropLE", d: { n: t.discard } };
+      row.meter = { kind: die ? "cells" : "pips", n: max, filled: value };
       if (value === 0) { row.tag = "empty"; row.tone = "red"; }
       row.canStep = canWrite;   // right-click / the menu resets a pool
       // The owner of a sheet pool rolls it; on the dock a GM always may and a
@@ -114,7 +115,7 @@ export function rowView(t, { isGM = false, canWrite = false, sheet = false } = {
       break;
   }
 
-  if (row.prominent && row.tone === "paper") row.tone = "amber";
+  if (row.prominent && t.type !== "clock" && row.tone === "paper") row.tone = "amber";
   row.sig = structuralSig(t, row);
   return row;
 }

@@ -35,7 +35,7 @@
   "GLS.feature.clocks-tracker.title": "Clocks & Tracker",
   "GLS.feature.clocks-tracker.hint": "Time engine: in-game calendar and time HUD. Turn it off for a campaign that tracks no in-game time. Weather needs it; Resource Trackers does not.",
   "GLS.feature.clocks-trackers.title": "Resource Trackers",
-  "GLS.feature.clocks-trackers.hint": "GM-managed clocks, points, pools and hazard trackers shown in a dockable HUD. Runs with or without the time engine above.",
+  "GLS.feature.clocks-trackers.hint": "Show clocks, points, resource dice and dice pools on the map. Runs with or without the time engine above.",
   "GLS.feature.clocks-tension.title": "Tension Clock",
   "GLS.feature.clocks-tension.hint": "The Angry GM's Tension Clock in the time HUD: Tension Dice seat as time passes, Risky and Dangerous roll them, the sixth forces a Clearing. Needs the time tracker.",
   "GLS.feature.clocks-weather.title": "Weather",

@@ -22,7 +22,7 @@
 import { MODULE_ID, FLAG_NS, SETTINGS, HOOKS } from "../const.js";
 import {
   makeNewTracker, sanitizeTracker, stepTracker, setTrackerValue, normalizeList,
-  reorderList, verifyPoolResult, rangeOf,
+  reorderList, verifyPoolResult, rangeOf, isDice,
 } from "./tracker-model.js";
 import { rollPool } from "./pool-roll.js";
 
@@ -84,7 +84,14 @@ export class TrackerStore {
     let made = null;
     await this.#mutate((list) => {
       made = makeNewTracker(type, overrides, list);
-      list.push(made);
+      // New clocks lead the current section. Explicit imports and manual
+      // ordering remain authoritative, including existing saved layouts.
+      if (type === "clock" && overrides.order == null) {
+        let at = list.findLastIndex(t => t.type === "separator") + 1;
+        while (list[at]?.type === "clock") at++;
+        list.splice(at, 0, made);
+        list.forEach((t, order) => { t.order = order; });
+      } else list.push(made);
       return true;
     });
     return made;
@@ -155,7 +162,7 @@ export class TrackerStore {
   static async resetPool(id) {
     return this.#mutate((list) => {
       const t = list.find((x) => x.id === id);
-      return t?.type === "pool" && setTrackerValue(t, t.count);
+      return isDice(t) && setTrackerValue(t, t.count);
     });
   }
 
@@ -164,7 +171,7 @@ export class TrackerStore {
   /** Roll a pool. A GM always may; a player only where `playerRoll` is set. */
   static async rollPool(id) {
     const t = this.get(id);
-    if (!t || t.type !== "pool") return;
+    if (!isDice(t)) return;
     if (!game.user.isGM && !t.playerRoll) return;
     // The roll only counts once a GM writes it, so a player needs one online.
     if (!game.user.isGM && !game.users.some((u) => u.isGM && u.active)) {
@@ -173,7 +180,7 @@ export class TrackerStore {
     }
     await rollPool(t, {
       key: `world:${t.id}`,
-      speaker: ChatMessage.implementation.getSpeaker({ alias: t.name || game.i18n.localize("GLCT.tracker.types.pool") }),
+      speaker: ChatMessage.implementation.getSpeaker({ alias: t.name || game.i18n.localize(`GLCT.tracker.types.${t.type}`) }),
     });
   }
 
@@ -181,7 +188,7 @@ export class TrackerStore {
   static async _applyPoolResult(id, result, author = null) {
     return this.#mutate((list) => {
       const t = list.find((x) => x.id === id);
-      if (!t || t.type !== "pool") return false;
+      if (!isDice(t)) return false;
       // A player may only spend a pool the GM opened to players.
       if (author && !author.isGM && !t.playerRoll) return false;
       const next = verifyPoolResult(t, result);

@@ -40,6 +40,7 @@ const FILES = {
   model: `${F}/trackers/tracker-model.js`,
   view: `${F}/trackers/view.js`,
   render: `${F}/trackers/tracker-render.js`,
+  solid: `${F}/trackers/die-mark.js`,
   roll: `${F}/trackers/pool-roll.js`,
   store: `${F}/trackers/trackers.js`,
   actor: `${F}/trackers/actor-trackers.js`,
@@ -125,6 +126,29 @@ const { TRACKER_TYPES } = await import(new URL(`${F}/const.js`, HERE));
   check("a reorder moves", M.reorderList(list, ["b", "a"]) === true && list[0].order === 1);
 }
 
+section("resource die");
+const { diePlanes } = await import(new URL(FILES.solid, HERE));
+check("the dock ships the Tension mesh turn", existsSync(new URL("assets/tension-clock/tracker-d6.webp", HERE))
+  && read("tools/tracker-d6.mjs").includes("look.die()"));
+for (const size of M.DIE_STEPS.slice(1).filter(size => size !== 6)) {
+  const faces = diePlanes(size);
+  check(`d${size} has complete geometry`, faces.length === size && faces.every(f => f.depth > 0 && !f.matrix.includes("NaN")));
+}
+{
+  const die = M.makeNewTracker("die", { playerRoll: true });
+  for (const size of [12, 10, 8, 6, 4]) {
+    const result = { resourceDie: true, size, discard: 2, faces: [2] };
+    check(`d${size} holds on 3`, M.verifyPoolResult(die, { ...result, faces: [3] }) === die.current);
+    check("a pool card cannot spend a resource die", M.verifyPoolResult(die, { ...result, resourceDie: false }) === null);
+    const next = M.verifyPoolResult(die, result);
+    check(`d${size} steps down on 2`, next === die.current - 1);
+    M.setTrackerValue(die, next);
+    check("a stale step is refused", M.verifyPoolResult(die, result) === null);
+  }
+  check("empty dice cannot roll", !V.rowView(die).canRoll);
+  M.setTrackerValue(die, die.count);
+  check("refill restores the starting die", V.rowView(die).size === 12 && V.rowView(die).canRoll);
+}
 section("pool results");
 {
   const pool = M.sanitizeTracker({ id: "p", type: "pool", size: 6, count: 6, discard: 2, current: 4, playerRoll: true });
@@ -143,16 +167,37 @@ section("pool results");
 /* ---------------------------------- view ---------------------------------- */
 section("clock sectors");
 {
-  const { makePie } = await import(new URL(FILES.render, HERE));
+  const { makePie, clockBeat, TrackerList } = await import(new URL(FILES.render, HERE));
+  const paired = (types, compact = false) => {
+    const children = types.map(type => ({
+      dataset: { type }, classList: { toggle(key, on) { this[key] = on; } },
+    }));
+    TrackerList.prototype.layoutClocks.call({ variant: "dock", compact, host: { children } });
+    return children.map(c => Number(c.classList["is-paired"])).join("");
+  };
+  check("clocks pair in reading order, leaving an odd clock full width",
+    paired(["clock", "clock", "clock", "point", "clock", "clock"]) === "110011");
+  check("five clocks occupy two pairs and one final row",
+    paired(Array(5).fill("clock")) === "11110");
+  check("six clocks occupy three pairs", paired(Array(6).fill("clock")) === "111111");
+  check("a section break keeps clocks apart", paired(["clock", "separator", "clock"]) === "000");
+  check("compact mode keeps one clock per row", paired(["clock", "clock"], true) === "00");
   const previous = globalThis.document;
   globalThis.document = {
     createElementNS: (_, tag) => ({
-      tag, attributes: {}, setAttribute(k,v) { this.attributes[k] = v; }, append() {},
+      tag, attributes: {}, children: [], dataset: {}, style: { setProperty() {} },
+      setAttribute(k,v) { this.attributes[k] = v; },
+      append(child) { child.parentNode = this; this.children.push(child); },
+      closest() { return null; }, addEventListener() {},
+      cloneNode() { return { ...this, attributes: { ...this.attributes } }; },
+      remove() { this.parentNode.children = this.parentNode.children.filter(c => c !== this); },
     }),
   };
   try {
     for (let n=1; n<=24; n++) {
-      const { segs } = makePie(n,30);
+      const { svg, segs } = makePie(n,30);
+      check(`clock ${n} has no centre cover or digits`,
+        svg.children.every(child => child.tag === "path") && svg.children.length === n + 2);
       check(`clock ${n} draws full wedges`, segs.length === n && segs.every(s => {
         const d = s.attributes.d;
         return s.tag === "path" && d.endsWith("Z") && !/NaN|Infinity/.test(d)
@@ -160,6 +205,18 @@ section("clock sectors");
       }));
     }
     check("a clock has no icon over its progress", !/dial\.append\(svg,/.test(code(FILES.render)));
+    const parts = makePie(6, 104);
+    const at = value => ({ value, max: 6 });
+    clockBeat(parts, at(4), at(6));
+    const close = parts.beat;
+    check("the last step closes the rim", close.dataset.edge === "close" && close.children.at(-1).tag === "circle");
+    clockBeat(parts, at(6), at(3));
+    check("reopening cancels the closing beat and withdraws in reverse order",
+      !parts.svg.children.includes(close) && parts.beat.dataset.edge === "open"
+      && [5,4,3].every((n,i) => parts.beat.children[i].attributes.d === parts.segs[n].attributes.d));
+    parts.svg.closest = () => true;
+    clockBeat(parts, at(3), at(6));
+    check("reduced motion clears the beat", parts.svg.children.length === 8);
   } finally {
     if (previous === undefined) delete globalThis.document;
     else globalThis.document = previous;
@@ -167,6 +224,10 @@ section("clock sectors");
 }
 
 section("view");
+for (const bad of [false,true]) for (const prominent of [false,true]) {
+  check(`clock tone survives every step (bad=${bad}, prominent=${prominent})`,
+    [0,1,2,3,4].every(value => V.rowView({ type: "clock", bad, prominent, slices: 4, value }).tone === (bad ? "red" : "paper")));
+}
 {
   const list = M.normalizeList([
     { id: "a", type: "point", name: "A", value: 3, max: 5, order: 1 },
@@ -273,6 +334,15 @@ await TrackerStore.step("c", 1);
 check("a player cannot write the world list", TrackerStore.get("c").value === 0);
 globalThis.game.user = gmUser;
 
+const secondClock = await TrackerStore.create("clock");
+check("a new clock joins the leading pair above existing resources",
+  TrackerStore.all.map(t => t.id).join() === ["c", secondClock.id, "p"].join());
+await TrackerStore.create("separator");
+const supply = await TrackerStore.create("point");
+const sectionClock = await TrackerStore.create("clock");
+check("a new clock remains in its own section",
+  TrackerStore.all.slice(-2).map(t => t.id).join() === [sectionClock.id, supply.id].join());
+
 await TrackerStore.update("c", { id: "hijack", type: "pool" });
 check("an update cannot change a tracker's id or type", TrackerStore.get("c")?.type === "clock");
 
@@ -280,7 +350,7 @@ check("an update cannot change a tracker's id or type", TrackerStore.get("c")?.t
   const { ActorTrackerStore } = await import(new URL(FILES.actor, HERE));
   const flags = new Map();
   const actor = {
-    id: "same", uuid: "Actor.same", isOwner: true,
+    id: "same", uuid: "Actor.same", isOwner: true, testUserPermission: () => true,
     getFlag: (_ns, k) => structuredClone(flags.get(k) ?? []),
     update: async (data) => {
       await new Promise((r) => setTimeout(r, 5));
@@ -299,6 +369,42 @@ check("an update cannot change a tracker's id or type", TrackerStore.get("c")?.t
   await s.duplicate(id);
   check("a duplicate gets its own id", new Set(s.all.map((t) => t.id)).size === 2);
   check("a sheet store writes nothing for a non-owner", await new ActorTrackerStore({ ...actor, isOwner: false }).step(id, 1) === false);
+
+  const messages = [], formulas = [];
+  let results = [3];
+  globalThis.Roll = class {
+    constructor(formula) { formulas.push(formula); }
+    async evaluate() { return { dice: [{ results: results.map(result => ({ result })) }] }; }
+  };
+  globalThis.ChatMessage = { implementation: {
+    getSpeaker: data => data,
+    create: async data => { messages.push(data); onCreate({ ...data, author: gmUser }); },
+  } };
+  await TrackerStore.create("die", { count: 3, discard: 3 });
+  const worldDie = TrackerStore.all.find(t => t.type === "die");
+  await TrackerStore.rollPool(worldDie.id);
+  await settle();
+  check("a shared die rolls once and steps on its custom threshold",
+    formulas[0] === "1d8" && TrackerStore.get(worldDie.id).current === 2 && messages[0].content.includes("d6"));
+  await TrackerStore.resetPool(worldDie.id);
+  check("the shared refill respects the configured maximum", TrackerStore.get(worldDie.id).current === 3);
+  await s.create("die", { count: 2, current: 1, discard: 1 });
+  const privateDie = s.all.find(t => t.type === "die");
+  results = [1];
+  await s.rollPool(privateDie.id);
+  await s.rollPool(privateDie.id);
+  check("a sheet die expires privately and cannot roll again",
+    messages.length === 2 && messages[1].whisper.includes(player.id) && messages[1].content.includes("GLCT.tracker.spent")
+    && formulas[1] === "1d4" && s.get(privateDie.id).current === 0);
+  await s.resetPool(privateDie.id);
+  check("a sheet die refills", s.get(privateDie.id).current === 2);
+  await s.create("pool", { count: 4, current: 4, size: 8 });
+  const pool = s.all.find(t => t.type === "pool");
+  results = [1,3,4,8];
+  await s.rollPool(pool.id);
+  check("a new pool drops each face from 1 to 3", formulas[2] === "4d8" && s.get(pool.id).current === 2);
+  delete globalThis.Roll;
+  delete globalThis.ChatMessage;
 }
 
 /* --------------------------------- editor --------------------------------- */
@@ -309,6 +415,7 @@ section("editor");
   const samples = {
     point: { name: "Alarm", value: 4, min: 0, max: 9 },
     clock: { name: "Ritual", slices: 8, value: 5, bad: true },
+    die: { name: "Rations", count: 6, current: 3, discard: 1, playerRoll: true },
     pool: { name: "Torches", count: 6, size: 8, discard: 3, current: 2, playerRoll: true },
     task: { title: "Lock", subtitle: "DC 22", boxes: 5, value: 2 },
     hazard: { title: "Roof", subtitle: "Each round", boxes: 7, value: 6 },
@@ -323,6 +430,9 @@ section("editor");
       const [, kind, name, rest] = m;
       const value = /value="([^"]*)"/.exec(rest)?.[1] ?? "";
       elements[name] = { value, checked: kind === "checkbox" && /\schecked/.test(rest) };
+    }
+    for (const [, name, options] of html.matchAll(/<select name="(\w+)">(.*?)<\/select>/g)) {
+      elements[name] = { value: /value="(\d+)" selected/.exec(options)?.[1] };
     }
     for (const f of FIELDS_BY_TYPE[type]) check(`the ${type} form has a "${f}" input`, !!elements[f]);
     const back = M.sanitizeTracker({ ...TrackerEditor._read({ elements }, false), id: "e", order: t.order });

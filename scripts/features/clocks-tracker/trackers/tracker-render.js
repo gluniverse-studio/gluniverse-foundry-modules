@@ -17,7 +17,8 @@
  */
 
 import { escapeHTML as esc, cssZoom } from "../../../core/util.mjs";
-import { TYPE_ICON } from "./tracker-model.js";
+import { TYPE_ICON, isDice } from "./tracker-model.js";
+import { paintDie } from "./die-mark.js";
 import { TAGS, deltaText } from "./view.js";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -60,7 +61,7 @@ function button(act, cls, glyph, title) {
  * the wedges so the smallest clock still has its entire face for progress. */
 export function makePie(n, size) {
   const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", "0 0 40 40");
+  svg.setAttribute("viewBox", "-2 -2 44 44");
   svg.setAttribute("width", String(size));
   svg.setAttribute("height", String(size));
   svg.setAttribute("class", "trk-pie");
@@ -80,16 +81,59 @@ export function makePie(n, size) {
     svg.append(sector);
     segs.push(sector);
   }
-  const index = document.createElementNS(SVG, "circle");
-  index.setAttribute("cx", "20");
-  index.setAttribute("cy", "20");
-  index.setAttribute("r", "19.5");
-  index.setAttribute("pathLength", String(n * 4));
-  index.setAttribute("stroke-dasharray", "3.6 .4");
-  index.setAttribute("transform", "rotate(-90 20 20)");
+  // Major ticks sit on sector boundaries, outside the unbroken disc.
+  const index = document.createElementNS(SVG, "path");
+  const ticks = n * Math.ceil(36 / n);
+  const marks = [];
+  for (let i = 0; i < ticks; i++) {
+    const angle = i * 2 * Math.PI / ticks;
+    const at = (radius) => [20 + radius * Math.sin(angle), 20 - radius * Math.cos(angle)]
+      .map(v => v.toFixed(3)).join(" ");
+    marks.push(`M${at(19)}L${at(i % (ticks / n) ? 20 : 21.3)}`);
+  }
+  index.setAttribute("d", marks.join(""));
   index.setAttribute("class", "trk-index");
   svg.append(index);
+  const origin = document.createElementNS(SVG, "path");
+  origin.setAttribute("d", "M18.7 -1.6H21.3L20 1.4Z");
+  origin.setAttribute("class", "trk-origin");
+  svg.append(origin);
   return { svg, segs };
+}
+
+// The real sectors always hold the final state. Animate only the changed
+// wedges above them, so the next click can interrupt at any point.
+export function clockBeat(parts, from, to) {
+  parts.beat?.remove();
+  const svg = parts.segs[0].parentNode;
+  if (!from || svg.closest(".gl-motion-reduced, .gl-motion-none")) return;
+  const down = to.value < from.value;
+  const beat = document.createElementNS(SVG, "g");
+  beat.setAttribute("class", "trk-beat");
+  beat.dataset.change = down ? "lose" : "gain";
+  const count = Math.abs(to.value - from.value);
+  for (let i = 0; i < count; i++) {
+    const index = down ? from.value - 1 - i : from.value + i;
+    const copy = parts.segs[index].cloneNode(false);
+    copy.setAttribute("class", "trk-afterimage");
+    copy.style.setProperty("--trk-step", i / count);
+    beat.append(copy);
+  }
+  if (to.value === to.max || from.value === from.max) {
+    const ring = document.createElementNS(SVG, "circle");
+    ring.setAttribute("class", "trk-impact");
+    ring.setAttribute("cx", "20");
+    ring.setAttribute("cy", "20");
+    ring.setAttribute("r", "18");
+    ring.setAttribute("pathLength", "1");
+    beat.append(ring);
+    beat.dataset.edge = down ? "open" : "close";
+  }
+  beat.addEventListener("animationend", (ev) => {
+    if (ev.target === beat) beat.remove();
+  });
+  parts.beat = beat;
+  svg.append(beat);
 }
 
 /** Per-digit reels: each digit is a strip of 0–9 moved into place. */
@@ -170,6 +214,21 @@ export class TrackerList {
     }
     for (const [id, rec] of this.rows) if (!next.has(id)) rec.el.remove();
     this.rows = next;
+    this.layoutClocks();
+  }
+
+  // Pair only adjacent visible clocks. Keep the DOM order and keyed rows
+  // intact, including when a drag or a player's visibility splits a pair.
+  layoutClocks() {
+    if (this.variant !== "dock") return;
+    const rows = [...this.host.children];
+    let previousPaired = false;
+    for (const [i, row] of rows.entries()) {
+      const startsPair = !this.compact && !previousPaired && row.dataset.type === "clock"
+        && rows[i + 1]?.dataset.type === "clock";
+      row.classList.toggle("is-paired", previousPaired || startsPair);
+      previousPaired = startsPair;
+    }
   }
 
   /** The element for a tracker id (drag-reorder, menus). */
@@ -210,18 +269,23 @@ export class TrackerList {
 
     // Keep the action on the same mark even when the command strip opens.
     const dial = el("div", "trk-dial");
-    if (r.type === "pool" && r.rollable && this.variant !== "sample") {
-      parts.roll = button("roll", "trk-btn-roll", TYPE_ICON.pool, L("GLCT.tracker.roll"));
-      dial.append(parts.roll);
+    if (isDice(r)) {
+      parts.die = el("span", "trk-solid");
+      parts.die.setAttribute("aria-hidden", "true");
+      if (r.rollable && this.variant !== "sample") {
+        parts.roll = button("roll", "trk-btn-roll", TYPE_ICON[r.type], L("GLCT.tracker.roll"));
+        parts.roll.replaceChildren(parts.die);
+        dial.append(parts.roll);
+      } else dial.append(parts.die);
     } else if (r.meter?.kind === "pie") {
-      const { svg, segs } = makePie(r.meter.n, r.prominent ? 40 : 30);
+      const { svg, segs } = makePie(r.meter.n, r.prominent ? 104 : 90);
       dial.append(svg);
       if (r.canStep) dial.dataset.trkAct = "value";
       parts.segs = segs;
-    } else {
+    } else if (r.type !== "point") {
       dial.append(icon(TYPE_ICON[r.type]));
     }
-    row.append(dial);
+    if (r.type !== "point") row.append(dial);
 
     const main = el("div", "trk-main");
     const nameLine = el("div", "trk-name");
@@ -245,7 +309,7 @@ export class TrackerList {
     parts.reel = el("span", "trk-num");
     parts.cap = el("span", "trk-cap");
     val.append(parts.reel, parts.cap);
-    if (r.type === "pool" ? r.rollable : r.canStep) val.dataset.trkAct = "value";
+    if (isDice(r) ? r.rollable : r.canStep) val.dataset.trkAct = "value";
     parts.val = val;
 
     const side = el("div", "trk-side");
@@ -254,7 +318,7 @@ export class TrackerList {
 
     if (r.menu && this.variant !== "sample") {
       const tools = el("div", "trk-tools");
-      if (r.type === "pool") tools.append(button("reset", "trk-btn-reset", "fa-solid fa-rotate-left", L("GLCT.tracker.ctx.refill")));
+      if (isDice(r)) tools.append(button("reset", "trk-btn-reset", "fa-solid fa-rotate-left", L("GLCT.tracker.ctx.refill")));
       else {
         tools.append(button("dec", "trk-btn-dec", "fa-solid fa-minus", L("GLCT.tracker.ctx.dec")));
         tools.append(button("inc", "trk-btn-inc", "fa-solid fa-plus", L("GLCT.tracker.ctx.inc")));
@@ -312,7 +376,7 @@ export class TrackerList {
     }
     parts.name.textContent = r.name || L(`GLCT.tracker.types.${r.type}`);
     if (parts.sub) parts.sub.textContent = text(r.sub, L);
-    setReel(parts.reel, r.value ?? 0);
+    setReel(parts.reel, r.type === "die" && r.size ? `d${r.size}` : r.value ?? 0);
     parts.cap.textContent = r.cap ?? "";
     this.#meter(rec, r, null);
     this.#tag(rec, r, false);
@@ -337,7 +401,7 @@ export class TrackerList {
     if (parts.roll) parts.roll.disabled = !r.canRoll;
 
     const moved = before.value !== r.value;
-    const rolled = setReel(parts.reel, r.value ?? 0);
+    const rolled = setReel(parts.reel, r.type === "die" && r.size ? `d${r.size}` : r.value ?? 0);
     this.#meter(rec, r, animate && moved ? before : null);
     this.#tag(rec, r, animate && before.tag !== r.tag);
     if (!animate || !moved) return;
@@ -345,7 +409,7 @@ export class TrackerList {
     rec.el.dataset.dir = r.value > before.value ? "up" : "down";
     flash(rec.el);
     if (!rolled) flash(parts.reel, "pop");
-    this.#delta(rec, before.value, r.value);
+    if (r.type !== "clock") this.#delta(rec, before.value, r.value);
   }
 
   #classes(rec, r) {
@@ -360,13 +424,13 @@ export class TrackerList {
 
   #meter(rec, r, from) {
     const { parts } = rec;
+    if (parts.die) paintDie(parts.die, r.size);
     const filled = r.meter?.filled ?? 0;
     if (parts.segs) {
+      if (from) clockBeat(parts, from, r);
       parts.segs.forEach((s, i) => {
         const on = i < filled;
         s.classList.toggle("is-on", on);
-        s.classList.toggle("is-head", on && i === filled - 1 && filled < parts.segs.length);
-        if (from && on && i >= (from.meter?.filled ?? 0)) flash(s, "pop");
       });
     }
     if (parts.cells) {
@@ -377,15 +441,25 @@ export class TrackerList {
         if (from && on && i >= (from.meter?.filled ?? 0)) flash(c, "pop");
       });
     }
-    if (parts.bar) parts.bar.style.transform = `scaleX(${r.meter.fill})`;
+    if (parts.bar) {
+      const span = Math.max(1, r.max - (r.min ?? 0));
+      parts.meter.style.setProperty("--trk-unit", 100 / Math.min(20, span) + "%");
+      parts.bar.style.width = `${r.meter.fill * 100}%`;
+    }
   }
 
   #tag(rec, r, animate) {
     const tag = rec.parts.tag;
     tag.textContent = r.tag ? this.L(TAGS[r.tag]) : "";
-    rec.el.title = [rec.parts.name.textContent, rec.parts.sub?.textContent, tag.textContent].filter(Boolean).join(" · ");
+    const count = r.type === "clock" ? `${r.value}/${r.max}` : null;
+    rec.el.title = [rec.parts.name.textContent, count, rec.parts.sub?.textContent, tag.textContent].filter(Boolean).join(" · ");
+    if (count) {
+      rec.el.setAttribute("role", "group");
+      rec.el.setAttribute("aria-label", rec.el.title);
+    }
     tag.dataset.tag = r.tag ?? "";
     tag.hidden = !r.tag;
+    if (rec.parts.sub) rec.parts.sub.hidden = r.tag === "empty";
     if (rec.parts.subline) rec.parts.subline.hidden = !r.tag && !(rec.parts.sub?.textContent);
     if (animate && r.tag) flash(tag, "pop");
   }
@@ -422,7 +496,7 @@ export class TrackerList {
       if (!rec) return;
       let act = hit.dataset.trkAct;
       if (act === "grip") return;
-      if (act === "value") act = rec.view.type === "pool" ? "roll" : "inc";
+      if (act === "value") act = isDice(rec.view) ? "roll" : "inc";
       if (act === "roll" && !rec.view.canRoll) return;
       ev.preventDefault();
       ev.stopPropagation();
@@ -436,7 +510,7 @@ export class TrackerList {
       const onValue = ev.target.closest?.("[data-trk-act='value']");
       // The value keeps its old shortcut: right-click steps it down (a pool's
       // refills). Anywhere else opens the menu for whoever may manage the row.
-      if (onValue && rec.view.canStep) fire(rec.view.type === "pool" ? "reset" : "dec", ev);
+      if (onValue && rec.view.canStep) fire(isDice(rec.view) ? "reset" : "dec", ev);
       else if (rec.view.menu) fire("menu", ev);
     };
     const onKey = (ev) => {
@@ -447,10 +521,10 @@ export class TrackerList {
       const v = rec.view;
       const key = ev.key;
       let act = null;
-      if ((key === "ArrowUp" || key === "ArrowRight" || key === "+" || key === "=") && v.canStep && v.type !== "pool") act = "inc";
-      else if ((key === "ArrowDown" || key === "ArrowLeft" || key === "-") && v.canStep && v.type !== "pool") act = "dec";
-      else if ((key === "Enter" || key === " ") && v.type === "pool" && v.canRoll) act = "roll";
-      else if ((key === "Enter" || key === " ") && v.canStep && v.type !== "pool") act = "inc";
+      if ((key === "ArrowUp" || key === "ArrowRight" || key === "+" || key === "=") && v.canStep && !isDice(v)) act = "inc";
+      else if ((key === "ArrowDown" || key === "ArrowLeft" || key === "-") && v.canStep && !isDice(v)) act = "dec";
+      else if ((key === "Enter" || key === " ") && isDice(v) && v.canRoll) act = "roll";
+      else if ((key === "Enter" || key === " ") && v.canStep && !isDice(v)) act = "inc";
       else if ((key === "ContextMenu" || (key === "F10" && ev.shiftKey)) && v.menu) act = "menu";
       if (!act) return;
       ev.preventDefault();
@@ -611,17 +685,25 @@ export function poolCardHTML(card, L) {
   const dice = card.faces
     .map((f) => `<span class="glct-trk-card-die${f.drop ? " is-drop" : ""}">${esc(f.v)}</span>`)
     .join("");
-  const tally = card.empty
+  const kind = card.resourceDie ? "die" : "pool";
+  const typeLabel = L(`GLCT.tracker.types.${kind}`);
+  const count = card.resourceDie
+    ? `<b>${card.after ? "d" + esc(card.after) : "0"}</b>`
+    : `<b${card.before > 9 ? ' class="glct-trk-card-wide"' : ""}>${esc(card.after)}</b><i>/${esc(card.before)}</i>`;
+  const tally = card.resourceDie
+    ? `<span class="glct-trk-card-${card.empty ? "out" : card.gone ? "gone" : "keep"}">${esc(card.empty
+      ? L("GLCT.tracker.spent") : card.gone ? L("GLCT.tracker.stepped", { n: card.after }) : L("GLCT.tracker.held"))}</span>`
+    : card.empty
     ? `<span class="glct-trk-card-out">${esc(L("GLCT.tracker.poolEmpty"))}</span>`
     : `<span class="glct-trk-card-keep">${esc(L("GLCT.tracker.kept", { n: card.kept }))}</span>`
       + `<span class="glct-trk-card-gone">${esc(L("GLCT.tracker.discarded", { n: card.gone }))}</span>`;
   return `<div class="glct-trk-skin glct-trk-card${card.empty ? " is-empty" : ""}">`
     + `<div class="glct-trk-card-head">`
-    + `<span class="glct-trk-card-mark" aria-hidden="true"><i class="fa-solid fa-dice"></i></span>`
-    + `<span class="glct-trk-card-name">${esc(card.name || L("GLCT.tracker.types.pool"))}</span>`
-    + `<span class="glct-trk-card-count"><b${card.before > 9 ? ' class="glct-trk-card-wide"' : ""}>${esc(card.after)}</b><i>/${esc(card.before)}</i></span>`
+    + `<span class="glct-trk-card-mark" aria-hidden="true"><i class="${TYPE_ICON[kind]}"></i></span>`
+    + `<span class="glct-trk-card-name">${esc(card.name || typeLabel)}</span>`
+    + `<span class="glct-trk-card-count">${count}</span>`
     + `</div>`
-    + `<div class="glct-trk-card-meta">${esc(L("GLCT.tracker.types.pool"))} · d${esc(card.size)} · ${esc(L("GLCT.tracker.dropLE", { n: card.discard }))}</div>`
+    + `<div class="glct-trk-card-meta">${esc(typeLabel)} · d${esc(card.size)} · ${esc(L(card.resourceDie ? "GLCT.tracker.stepLE" : "GLCT.tracker.dropLE", { n: card.discard }))}</div>`
     + `<div class="glct-trk-card-dice">${dice}</div>`
     + `<div class="glct-trk-card-tally">${tally}</div>`
     + `</div>`;
