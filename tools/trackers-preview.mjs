@@ -108,17 +108,19 @@ try {
   const { TrackerList, dockShellHTML, sheetShellHTML, paintShell, poolCardHTML } = await import("/scripts/features/clocks-tracker/trackers/tracker-render.js");
 
   const TABLE = [
-    { id: "alarm", type: "point", order: 1, name: "Alarm", value: 7, min: 0, max: 10, prominent: true },
-    { id: "ritual", type: "clock", order: 2, name: "Ritual completes", slices: 6, value: 4 },
-    { id: "cult", type: "clock", order: 3, name: "The cult arrives", slices: 8, value: 8, bad: true },
+    { id: "ritual", type: "clock", order: 1, name: "Ritual completes", slices: 6, value: 4, prominent: true },
+    { id: "cult", type: "clock", order: 2, name: "The cult arrives", slices: 8, value: 8, bad: true },
+    { id: "alarm", type: "point", order: 3, name: "Alarm", value: 7, min: 0, max: 10, prominent: true },
     { id: "sep", type: "separator", order: 4, label: "Party" },
-    { id: "torch", type: "pool", order: 5, name: "Torches", size: 6, count: 6, discard: 2, current: 4, playerRoll: true },
+    { id: "torch", type: "pool", order: 5, name: "Torches", size: 6, count: 6, discard: 3, current: 4, playerRoll: true, prominent: true },
+    { id: "food", type: "die", order: 5.5, name: "Rations", count: 5, current: 3, discard: 2, playerRoll: true, prominent: true },
     { id: "insp", type: "point", order: 6, name: "Inspiration", value: 2, min: null, max: null, visibleToPlayers: false },
     { id: "lock", type: "task", order: 7, title: "Pick the lock", subtitle: "Thievery DC 22, one box per success", boxes: 5, value: 2 },
     { id: "hall", type: "hazard", order: 8, title: "Ceiling collapse", subtitle: "Each round in the hall", boxes: 8, value: 5 },
   ];
   const SHEET = [
     { id: "focus", type: "pool", order: 1, name: "Focus", size: 6, count: 3, discard: 1, current: 3 },
+    { id: "kit", type: "die", order: 1.5, name: "Medical supplies", count: 5, current: 5, discard: 2 },
     { id: "vow", type: "clock", order: 2, name: "Oath to the river", slices: 4, value: 1 },
     { id: "sepb", type: "separator", order: 3, label: "Downtime" },
     { id: "craft", type: "task", order: 4, title: "Craft a +1 striking rune", subtitle: "4 days of work", boxes: 4, value: 3 },
@@ -180,6 +182,7 @@ try {
   function roll(id) {
     const t = state.list.find((x) => x.id === id);
     if (!t || t.current <= 0) return;
+    if (t.type === "die") return bump(id, -1);
     const faces = Array.from({ length: t.current }, (_, i) => ((i * 5 + 3) % t.size) + 1);
     setTrackerValue(t, faces.filter((v) => v > t.discard).length);
     repaint(true);

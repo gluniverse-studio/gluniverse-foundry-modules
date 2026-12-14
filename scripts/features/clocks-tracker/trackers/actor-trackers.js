@@ -16,7 +16,7 @@
 import { MODULE_ID, FLAG_NS } from "../const.js";
 import {
   makeNewTracker, sanitizeTracker, stepTracker, setTrackerValue, normalizeList,
-  reorderList, tallyPool, rangeOf,
+  reorderList, verifyPoolResult, rangeOf, isDice,
 } from "./tracker-model.js";
 import { rollPool } from "./pool-roll.js";
 
@@ -130,7 +130,7 @@ export class ActorTrackerStore {
   async resetPool(id) {
     return this.#mutate((list) => {
       const t = list.find((x) => x.id === id);
-      return t?.type === "pool" && setTrackerValue(t, t.count);
+      return isDice(t) && setTrackerValue(t, t.count);
     });
   }
 
@@ -140,7 +140,7 @@ export class ActorTrackerStore {
   async rollPool(id) {
     if (!this.canWrite) return;
     const t = this.get(id);
-    if (!t || t.type !== "pool") return;
+    if (!isDice(t)) return;
     const whisper = this._recipients();
     await rollPool(t, {
       key: `actor:${this.key}:${t.id}`,
@@ -149,10 +149,10 @@ export class ActorTrackerStore {
       flags: { actorPool: true, actorId: this.actor.id },
       // Spend exactly the dice that were rolled, from the pool as it stands
       // when the write runs: a refill that landed meanwhile is not undone.
-      before: (remaining, faces) => this.#mutate((list) => {
+      before: (result) => this.#mutate((list) => {
         const p = list.find((x) => x.id === id);
-        if (!p || p.type !== "pool" || p.current !== faces.length) return false;
-        return setTrackerValue(p, tallyPool(faces, p.discard));
+        const next = verifyPoolResult(p, result);
+        return next !== null && setTrackerValue(p, next);
       }),
     });
   }

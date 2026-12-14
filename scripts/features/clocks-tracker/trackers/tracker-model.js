@@ -14,11 +14,16 @@
 import { TRACKER_TYPES } from "../const.js";
 import { clamp, toInt } from "../../../core/util.mjs";
 
+// For a resource die, count and current are ladder positions. Zero is spent.
+export const DIE_STEPS = [0, 4, 6, 8, 10, 12, 20];
+export const isDice = (t) => t?.type === "die" || t?.type === "pool";
+
 /** Per-type factory defaults for newly created trackers. */
 export const TRACKER_DEFAULTS = {
   point: { name: "Points", value: 0, min: null, max: null },
   clock: { name: "Clock", slices: 6, value: 0, bad: false },
-  pool: { name: "Pool", size: 6, count: 5, discard: 2, current: 5, playerRoll: false },
+  die: { name: "Resource die", count: 5, discard: 2, playerRoll: false },
+  pool: { name: "Pool", size: 6, count: 5, discard: 3, current: 5, playerRoll: false },
   task: { title: "Task", subtitle: "", boxes: 6, value: 0 },
   hazard: { title: "Hazard", subtitle: "", boxes: 8, value: 0 },
   separator: { label: "" },
@@ -28,6 +33,7 @@ export const TRACKER_DEFAULTS = {
 export const TYPE_ICON = {
   point: "fa-solid fa-hashtag",
   clock: "fa-solid fa-chart-pie",
+  die: "fa-solid fa-dice-d20",
   pool: "fa-solid fa-dice",
   task: "fa-solid fa-list-check",
   hazard: "fa-solid fa-triangle-exclamation",
@@ -112,6 +118,13 @@ export function sanitizeTracker(t) {
       t.value = clamp(tInt(t.value), 0, t.slices);
       t.bad = !!t.bad;
       break;
+    case "die":
+      t.name = str(t.name);
+      t.count = clamp(tInt(t.count, 5), 1, DIE_STEPS.length - 1);
+      t.current = clamp(tInt(t.current, t.count), 0, t.count);
+      t.discard = clamp(tInt(t.discard, 2), 1, 4);
+      t.playerRoll = !!t.playerRoll;
+      break;
     case "pool":
       t.name = str(t.name);
       t.size = clamp(tInt(t.size, 6), ...LIMITS.size);
@@ -190,6 +203,7 @@ export function setTrackerValue(t, v) {
     case "clock": t.value = clamp(n, 0, tInt(t.slices, 6)); break;
     case "task":
     case "hazard": t.value = clamp(n, 0, tInt(t.boxes, 6)); break;
+    case "die":
     case "pool": t.current = clamp(n, 0, tInt(t.count, 0)); break;
     default: return false;
   }
@@ -200,6 +214,7 @@ export function setTrackerValue(t, v) {
 export function valueOf(t) {
   switch (t?.type) {
     case "point": case "clock": case "task": case "hazard": return tInt(t.value);
+    case "die":
     case "pool": return tInt(t.current);
     default: return null;
   }
@@ -211,6 +226,7 @@ export function rangeOf(t) {
     case "point": return { min: optInt(t.min), max: optInt(t.max) };
     case "clock": return { min: 0, max: tInt(t.slices, 6) };
     case "task": case "hazard": return { min: 0, max: tInt(t.boxes, 6) };
+    case "die":
     case "pool": return { min: 0, max: tInt(t.count, 0) };
     default: return { min: null, max: null };
   }
@@ -249,12 +265,14 @@ export function tallyPool(faces, discard) {
  * Returns the new `current`, or null when the result does not fit the pool.
  */
 export function verifyPoolResult(t, result) {
-  if (t?.type !== "pool" || !result) return null;
+  if (!isDice(t) || !result || (t.type === "die") !== (result.resourceDie === true)) return null;
   const faces = Array.isArray(result.faces) ? result.faces : null;
   if (!faces || !faces.length) return null;
-  const size = tInt(t.size, 6), discard = tInt(t.discard, 2), current = tInt(t.current, 0);
-  if (faces.length !== current) return null;
+  const current = tInt(t.current, 0), discard = tInt(t.discard, 2);
+  const size = t.type === "die" ? DIE_STEPS[current] : tInt(t.size, 6);
+  if (!current || faces.length !== (t.type === "die" ? 1 : current)) return null;
   if (tInt(result.size, -1) !== size || tInt(result.discard, -1) !== discard) return null;
   if (!faces.every((v) => Number.isInteger(v) && v >= 1 && v <= size)) return null;
+  if (t.type === "die") return current - Number(faces[0] <= discard);
   return tallyPool(faces, discard);
 }

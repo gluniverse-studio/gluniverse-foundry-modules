@@ -15,7 +15,7 @@
 import { MODULE_ID, SETTINGS } from "../const.js";
 import { cssZoom } from "../../../core/util.mjs";
 import { TrackerStore } from "../trackers/trackers.js";
-import { TYPE_ICON } from "../trackers/tracker-model.js";
+import { TYPE_ICON, isDice } from "../trackers/tracker-model.js";
 import { listView } from "../trackers/view.js";
 import { TrackerList, dockShellHTML, paintShell, openMenu } from "../trackers/tracker-render.js";
 
@@ -162,19 +162,24 @@ export class TrackerHud extends HandlebarsApplicationMixin(ApplicationV2) {
   _beginReorder(ev, row) {
     ev.preventDefault();
     const host = this._list.host;
-    const startY = ev.clientY;
+    const startX = ev.clientX, startY = ev.clientY;
     let moved = false;
     row.classList.add("is-dragging");
     this._dragging = true;
     const move = (e) => {
-      if (!moved && Math.abs(e.clientY - startY) < 3) return;
+      if (!moved && Math.hypot(e.clientX - startX, e.clientY - startY) < 3) return;
       moved = true;
       const after = [...host.querySelectorAll(".trk-row:not(.is-dragging)")].find((c) => {
         const r = c.getBoundingClientRect();
+        if (c.classList.contains("is-paired") && e.clientY >= r.top && e.clientY < r.bottom) {
+          return e.clientX < r.left + r.width / 2;
+        }
         return e.clientY < r.top + r.height / 2;
-      });
-      if (after) { if (after !== row.nextSibling) host.insertBefore(row, after); }
-      else if (host.lastChild !== row) host.append(row);
+      }) ?? null;
+      if (after !== row.nextSibling) {
+        host.insertBefore(row, after);
+        this._list.layoutClocks();
+      }
     };
     const end = async (commit) => {
       window.removeEventListener("pointermove", move);
@@ -305,8 +310,8 @@ export class TrackerHud extends HandlebarsApplicationMixin(ApplicationV2) {
 /** The value entries of a tracker's menu, shared with the sheet tab. */
 export function valueItems(t, store) {
   const items = [];
-  if (t.type === "pool") {
-    items.push({ icon: TYPE_ICON.pool, label: L("GLCT.tracker.roll"), run: () => store.rollPool(t.id) });
+  if (isDice(t)) {
+    if (t.current > 0) items.push({ icon: TYPE_ICON[t.type], label: L("GLCT.tracker.roll"), run: () => store.rollPool(t.id) });
     items.push({ icon: "fa-solid fa-rotate-left", label: L("GLCT.tracker.ctx.refill"), run: () => store.resetPool(t.id) });
   } else if (t.type !== "separator") {
     const hasMax = t.type !== "point" || (t.max !== null && t.max !== undefined);

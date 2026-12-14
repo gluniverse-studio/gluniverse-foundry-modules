@@ -1,6 +1,6 @@
 # Resource Trackers
 
-GM clocks, counters, points, pools, tasks and hazards on a dock over the map,
+GM clocks, points, resource dice, pools, tasks and hazards on a dock over the map,
 plus private trackers on a PF2e character sheet tab. The feature id is
 `clocks-trackers`, a promoted sub-feature of `clocks-tracker` that runs without
 the time engine (see the clocks-tracker section of `feature-checks.md`).
@@ -12,7 +12,8 @@ the time engine (see the clocks-tracker section of `feature-checks.md`).
 | `trackers/tracker-model.js` | Pure. Types, limits, sanitising, stepping, id repair, pool tally and verification. |
 | `trackers/view.js` | Pure. What a row says (tone, tag, meter, cap, which controls) for one viewer. |
 | `trackers/tracker-render.js` | Pure DOM. The keyed list, the shells, the menu, the pool card. |
-| `trackers/pool-roll.js` | Rolls a pool (Dice So Nice, then the chat card). |
+| `trackers/die-mark.js` | Cached CSS 3D face planes for the six standard solids. |
+| `trackers/pool-roll.js` | Rolls a resource die or pool (Dice So Nice, then the chat card). |
 | `trackers/trackers.js` | The world store (`ct.trackers`) and pool result persistence. |
 | `trackers/actor-trackers.js` | A sheet's store (`flags[SUITE_ID].ct.trackers` on the actor). |
 | `trackers/delve-conversion.js` | Pure. Turns Delving mode's resources into pools, once (ADR 0017). |
@@ -27,7 +28,8 @@ the time engine (see the clocks-tracker section of `feature-checks.md`).
 | --- | --- | --- | --- |
 | point | free, optional min and max | bar when it has a max | a counter |
 | clock | 0 to slices | pie | `bad` turns it red and reads DOOM when full |
-| pool | dice left (`current`) of `count` | pips | a roll drops every die at or under `discard` |
+| die | current die and starting die | steps | a low roll spends one step, including the final d4 |
+| pool | dice left (`current`) of `count` | cubes | a roll drops every die at or under `discard` |
 | task | 0 to boxes | cells | reads Completed when full |
 | hazard | 0 to boxes | cells, red | reads Sprung when full |
 | separator | none | none | a labelled divider |
@@ -60,20 +62,41 @@ the time engine (see the clocks-tracker section of `feature-checks.md`).
 
 ## In play
 
-Each strip keeps its type mark on the left, a name and progress in the
-middle and a rolling value on the right. Clock wedges meet at the centre and fill clockwise from twelve. The count stays beside the disc.
-Dice pools count remaining dice in diamonds. Promoted strips use amber while
-danger and completion keep their own colours. The GM’s controls appear on
-hover or keyboard focus. Compact mode retains the pool roll button, clock
-and progress strips. The sheet keeps its editing controls in view. The
-editor leads with a live strip and ignores invalid inputs on inactive types.
+The dock pairs adjacent visible clocks in the same row. A clock without a
+partner spans the dock. New shared clocks lead the current section, after
+any clocks already there. The GM can drag either clock by its grip to
+reorder the pair or move it elsewhere. Existing saved order is respected.
+
+Clock wedges fill clockwise from twelve and meet at the centre. Hover for
+the exact count. The accessible name includes it too. Compact mode places
+the count beside the disc. A long tick marks each sector boundary. The dock
+scrolls when the list exceeds 65% of the viewport height or 680 pixels.
+Bounded points use one division per point up to 20 divisions.
+
+Resource dice start at d12 by default. The editor offers d20, d12, d10, d8,
+d6 and d4. A roll of 1 or 2 steps down by default. The threshold can be 1 to 4.
+The store keeps `current` and `count` as indices into `DIE_STEPS`, with 0 spent.
+New pools discard 1 through 3 by default. Existing thresholds stay intact.
+The d6 uses a 32-frame turn rendered from the Tension Clock's Three.js
+graphite model with its original shader and studio lights. Rebuild the
+shared WebP with `node tools/tracker-d6.mjs` (Playwright and Chrome).
+Other dice use a graphite finish with numerals. Nonstandard sizes use
+a generic d20 shape. The chat card reports the actual roll.
+
+Normal clocks stay white and ominous clocks stay red, even when prominent
+or complete. Lost wedges withdraw in reverse order. The rim closes on
+completion and unwinds when the clock reopens. Reduced and zero motion
+skip these effects. The GM’s controls appear on hover or keyboard focus.
+Compact mode retains dice rolls. The sheet keeps its editing controls
+in view. The editor leads with a live sample.
 
 ## Controls
 
-Click the value to step up, right-click it to step down (a pool refills). The
+Click a die or its value to roll. Right-click the value to refill a die or pool.
+For other trackers click the value to step up and right-click to step down. The
 `-` and `+` tools step too, and the `⋯` button or a right-click on the row opens
 the menu (edit, duplicate, promote, hide, clear, fill, refill, roll, delete).
-Rows reorder by the grip. Keyboard: arrows or `+`/`-` step, Enter rolls a pool,
+Rows reorder by the grip. Keyboard arrows or `+`/`-` step, Enter rolls dice,
 the context menu key or Shift+F10 opens the menu.
 
 ## Checks

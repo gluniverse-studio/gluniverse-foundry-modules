@@ -76,7 +76,7 @@ export const SETTINGS = {
 };
 
 /** The tracker types the dock can render. */
-export const TRACKER_TYPES = ["point", "clock", "pool", "task", "hazard", "separator"];
+export const TRACKER_TYPES = ["clock", "point", "die", "pool", "task", "hazard", "separator"];
 
 /**
  * The six Watches of the day, in order from Dawn. Each is four hours, and they

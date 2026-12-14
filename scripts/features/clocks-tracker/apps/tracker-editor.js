@@ -12,7 +12,7 @@
  */
 
 import { TRACKER_TYPES } from "../const.js";
-import { TYPE_ICON, LIMITS, optInt, sanitizeTracker } from "../trackers/tracker-model.js";
+import { TYPE_ICON, LIMITS, DIE_STEPS, optInt, sanitizeTracker } from "../trackers/tracker-model.js";
 import { listView } from "../trackers/view.js";
 import { TrackerList } from "../trackers/tracker-render.js";
 
@@ -25,6 +25,7 @@ const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 export const FIELDS_BY_TYPE = {
   point: ["name", "value", "min", "max"],
   clock: ["name", "slices", "value", "bad"],
+  die: ["name", "startDie", "liveDie", "stepAt", "playerRoll"],
   pool: ["name", "count", "size", "discard", "current", "playerRoll"],
   task: ["title", "subtitle", "boxes", "value"],
   hazard: ["title", "subtitle", "boxes", "value"],
@@ -37,7 +38,7 @@ export class TrackerEditor {
   /** Create a tracker in `store`, starting from a type picker. */
   static async create(store) {
     if (!store?.canWrite) return;
-    const draft = store.makeNew("clock");
+    const draft = store.makeNew("clock", { name: "" });
     const data = await this._open(store, draft, { creating: true });
     if (!data) return;
     const { type, ...rest } = data;
@@ -77,8 +78,14 @@ export class TrackerEditor {
         + `</div>`
       : "";
 
+    const dieSelect = (name, selected, min) => `<select name="${name}">`
+      + DIE_STEPS.map((size, i) => i < min ? "" : `<option value="${i}"${selected === i ? " selected" : ""}>${size ? "d" + size : esc(L("GLCT.tracker.empty"))}</option>`).join("")
+      + "</select>";
     const fields = [
       field("name", "GLCT.tracker.field.name", text("name", t.name ?? "", L(`GLCT.tracker.types.${t.type === "separator" ? "point" : t.type}`)), " is-wide"),
+      field("startDie", "GLCT.tracker.field.startDie", dieSelect("startDie", d("die", "count") ?? 5, 1)),
+      field("liveDie", "GLCT.tracker.field.liveDie", dieSelect("liveDie", d("die", "current") ?? 5, 0)),
+      field("stepAt", "GLCT.tracker.field.stepAt", num("stepAt", d("die", "discard") ?? 2, [1, 4])),
       field("title", "GLCT.tracker.field.titleField", text("title", t.title ?? ""), " is-wide"),
       field("subtitle", "GLCT.tracker.field.subtitle", text("subtitle", t.subtitle ?? ""), " is-wide"),
       field("label", "GLCT.tracker.field.label", text("label", t.label ?? ""), " is-wide"),
@@ -86,7 +93,7 @@ export class TrackerEditor {
       field("boxes", "GLCT.tracker.field.boxes", num("boxes", t.boxes ?? (t.type === "hazard" ? 8 : 6), LIMITS.boxes)),
       field("count", "GLCT.tracker.field.count", num("count", t.count ?? 5, LIMITS.count)),
       field("size", "GLCT.tracker.field.size", num("size", t.size ?? 6, LIMITS.size)),
-      field("discard", "GLCT.tracker.field.discard", num("discard", t.discard ?? 2, [0, null])),
+      field("discard", "GLCT.tracker.field.discard", num("discard", t.discard ?? 3, [0, null])),
       field("value", "GLCT.tracker.field.value", num("value", t.value ?? 0)),
       field("current", "GLCT.tracker.field.current", num("current", t.current ?? t.count ?? 5, [0, null])),
       field("min", "GLCT.tracker.field.min", opt("min", d("point", "min"))),
@@ -120,6 +127,11 @@ export class TrackerEditor {
     switch (type) {
       case "point": Object.assign(out, { name: name("name") || L("GLCT.tracker.types.point"), value: int("value"), min: optInt(v("min")), max: optInt(v("max")) }); break;
       case "clock": Object.assign(out, { name: name("name") || L("GLCT.tracker.types.clock"), slices: int("slices", 6), value: int("value"), bad: on("bad") }); break;
+      case "die": Object.assign(out, {
+        name: name("name") || L("GLCT.tracker.types.die"),
+        count: int("startDie", 5), current: int("liveDie", 5), discard: int("stepAt", 2),
+        playerRoll: !isActor && on("playerRoll"),
+      }); break;
       case "pool": Object.assign(out, {
         name: name("name") || L("GLCT.tracker.types.pool"),
         count: int("count", 5), size: int("size", 6), discard: int("discard", 2), current: int("current", int("count", 5)),
@@ -169,18 +181,24 @@ export class TrackerEditor {
     const show = () => {
       const type = form.elements.type.value;
       wrap.dataset.type = type;
+      form.elements.namedItem("name").placeholder = L(`GLCT.tracker.types.${type}`);
       const want = new Set(FIELDS_BY_TYPE[type] ?? []);
       for (const f of wrap.querySelectorAll("[data-field]")) {
         const name = f.dataset.field;
         const shown = want.has(name) || (name === "visibleToPlayers" && !isActor) || (name === "prominent" && !isActor && type !== "separator");
         f.hidden = !shown;
         // A hidden input left outside its range must not block another type.
-        f.querySelector("input").disabled = !shown;
+        f.querySelector("input,select").disabled = !shown;
       }
       paint();
     };
     let first = true;
-    const paint = () => {
+    const paint = (event) => {
+      const { startDie, liveDie, count, current } = form.elements;
+      if (event?.target === count && root.querySelector(".trk-ed-types")) current.value = count.value;
+      if (event?.target === startDie && root.querySelector(".trk-ed-types")) liveDie.value = startDie.value;
+      if (+liveDie.value > +startDie.value) liveDie.value = startDie.value;
+      for (const option of liveDie.options) option.disabled = +option.value > +startDie.value;
       const draft = sanitizeTracker({ ...this._read(form, isActor), id: t.id ?? "sample", order: 0 });
       list.update(listView([draft], { isGM: !isActor, canWrite: false, sheet: isActor }), { animate: !first });
       first = false;
