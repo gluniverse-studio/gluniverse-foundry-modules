@@ -47,3 +47,4 @@ import "./pf2e-rail/index.mjs";
 // independent of both.
 import "./trauma/index.mjs";
 import "./pf2e-solo/index.mjs";
+import "./conductor/index.mjs";
