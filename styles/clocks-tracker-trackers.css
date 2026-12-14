@@ -251,10 +251,9 @@
   grid-template-areas: "dial main tools";
 }
 .glct-trk-skin .trk-row.is-paired {
-  --trk-clock: 104px;
   grid-column: span 1;
   grid-template-columns: minmax(0,1fr);
-  grid-template-rows: auto 1fr;
+  grid-template-rows: 104px 1fr;
   grid-template-areas: "dial" "main";
   align-items: start;
   justify-items: center;
@@ -263,7 +262,7 @@
 }
 .glct-trk-skin .is-paired .trk-main { width: 100%; text-align: center; }
 .glct-trk-skin .is-paired .trk-name, .glct-trk-skin .is-paired .trk-subline { justify-content: center; }
-.glct-trk-skin .is-paired .trk-name { font-size: 14px; }
+.glct-trk-skin .is-paired.is-prominent .trk-name { font-size: 14px; }
 .glct-trk-skin .trk-row[data-type="clock"] .trk-name-text {
   white-space: normal;
   text-wrap: balance;

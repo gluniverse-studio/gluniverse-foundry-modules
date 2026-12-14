@@ -127,6 +127,10 @@ const { TRACKER_TYPES } = await import(new URL(`${F}/const.js`, HERE));
 }
 
 section("resource die");
+check("an omitted current step starts at the configured d20",
+  V.rowView(M.makeNewTracker("die", { count: 6 })).size === 20);
+check("an explicitly depleted die stays empty",
+  M.makeNewTracker("die", { count: 6, current: 0 }).current === 0);
 const { diePlanes } = await import(new URL(FILES.solid, HERE));
 check("the dock ships the Tension mesh turn", existsSync(new URL("assets/tension-clock/tracker-d6.webp", HERE))
   && read("tools/tracker-d6.mjs").includes("look.die()"));

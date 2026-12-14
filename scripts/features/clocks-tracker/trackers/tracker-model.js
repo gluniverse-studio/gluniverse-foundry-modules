@@ -22,7 +22,7 @@ export const isDice = (t) => t?.type === "die" || t?.type === "pool";
 export const TRACKER_DEFAULTS = {
   point: { name: "Points", value: 0, min: null, max: null },
   clock: { name: "Clock", slices: 6, value: 0, bad: false },
-  die: { name: "Resource die", count: 5, discard: 2, current: 5, playerRoll: false },
+  die: { name: "Resource die", count: 5, discard: 2, playerRoll: false },
   pool: { name: "Pool", size: 6, count: 5, discard: 3, current: 5, playerRoll: false },
   task: { title: "Task", subtitle: "", boxes: 6, value: 0 },
   hazard: { title: "Hazard", subtitle: "", boxes: 8, value: 0 },
