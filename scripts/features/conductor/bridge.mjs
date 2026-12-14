@@ -12,9 +12,12 @@ export function createBridge() {
   const allowed = () => eligible() && game.user.id === gm;
   const command = commandHandler();
   let socket = null, token = "", rehearsal = true, delay = 1000;
+  let paired = false;
   let retry, pending, interval, stable, previous, last, lastSent = 0, warned = false;
 
   function disconnect() {
+    paired = false;
+    command.cancel();
     clearTimeout(retry);
     clearTimeout(stable);
     clearTimeout(pending);
@@ -30,7 +33,7 @@ export function createBridge() {
 
   function open() {
     if (!allowed()) { disconnect(); return false; }
-    return socket?.readyState === 1;
+    return paired && socket?.readyState === 1;
   }
 
   function write(json) {
@@ -85,27 +88,34 @@ export function createBridge() {
     try { ws = new WebSocket(URL); } catch { return reconnect(); }
     socket = ws;
     ws.onopen = () => {
-      if (ws !== socket || !write(JSON.stringify({ type: "hello", token }))) return;
-      last = previous = null;
-      refresh();
-      // A bad token is rejected immediately after open. Do not reset the backoff on that loop.
-      stable = setTimeout(() => {
-        if (socket !== ws || !open()) return;
-        delay = 1000;
-        warned = false;
-        ui.notifications?.info(t("connected"));
-      }, 2000);
+      if (ws !== socket || !allowed()) return ws.close();
+      ws.send(JSON.stringify({ type: "hello", token }));
+      stable = setTimeout(() => { if (socket === ws && !paired) ws.close(); }, 4000);
     };
     ws.onclose = () => {
       if (ws !== socket) return;
       clearTimeout(stable);
       socket = null;
+      paired = false;
+      command.cancel();
       reconnect();
     };
     ws.onmessage = ({ data }) => {
-      if (ws !== socket || !open() || rehearsal || typeof data !== "string" || data.length > 4096) return;
+      if (ws !== socket || !allowed() || typeof data !== "string" || data.length > 4096) return;
       let cmd;
       try { cmd = JSON.parse(data); } catch { return; }
+      if (!paired) {
+        if (cmd?.type !== "paired") return;
+        paired = true;
+        clearTimeout(stable);
+        delay = 1000;
+        warned = false;
+        last = previous = null;
+        refresh();
+        ui.notifications?.info(t("connected"));
+        return;
+      }
+      if (rehearsal || !open()) return;
       void command(cmd, () => ws === socket && open() && !rehearsal);
     };
   }
@@ -118,7 +128,7 @@ export function createBridge() {
         <label>${t("token")}<input type="password" name="token" autocomplete="off" maxlength="512"></label>
         <label><input type="checkbox" name="rehearsal" checked> ${t("rehearsal")}</label>`,
       buttons: [
-        { action: "cancel", label: game.i18n.localize("Cancel"), default: true, callback: () => null },
+        { action: "cancel", label: game.i18n.localize("Cancel"), default: true, callback: () => false },
         { action: "save", label: t("save"), callback: (_e, button) => {
           const fields = button.form.elements;
           return { token: fields.token.value.trim(), rehearsal: fields.rehearsal.checked };

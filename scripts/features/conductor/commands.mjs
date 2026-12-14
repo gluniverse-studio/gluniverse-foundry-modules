@@ -58,10 +58,14 @@ function resolve({ action, args }) {
 
 const t = (key) => game.i18n.localize("GLCD." + key);
 
-async function confirm(action, { label, id, body }) {
+async function confirm(action, { label, id, body }, prompt) {
   const target = `<strong>${escapeHTML(label)}</strong>${id ? ` (${escapeHTML(id)})` : ""}`;
   return foundry.applications.api.DialogV2.wait({
     window: { title: t("confirm") },
+    render: (_event, dialog) => {
+      prompt.dialog = dialog;
+      if (prompt.cancelled) void dialog.close();
+    },
     content: `<p>${t(action)} ${target}</p>${body ? `<blockquote>${body}</blockquote>` : ""}`,
     buttons: [
       { action: "decline", label: t("decline"), default: true, callback: () => false },
@@ -74,18 +78,28 @@ async function confirm(action, { label, id, body }) {
 /** One prompt at a time. The session callback becomes false on disconnect or re-pair. */
 export function commandHandler() {
   const seen = new Set();
-  let busy = false;
-  return async (cmd, live) => {
+  let busy = null;
+  function cancel() {
+    const prompt = busy;
+    if (!prompt) return;
+    busy = null;
+    prompt.cancelled = true;
+    clearTimeout(prompt.expiry);
+    if (prompt.dialog) void prompt.dialog.close();
+  }
+  const handle = async (cmd, live) => {
     if (busy || !eligible() || !live() || !exact(cmd, "type", "id", "action", "args")
       || cmd.type !== "command" || !validId(cmd.id) || seen.has(cmd.id)) return;
+    const prompt = {};
     try {
       const target = resolve(cmd);
       if (!target) return;
       seen.add(cmd.id);
       if (seen.size > 512) seen.delete(seen.values().next().value);
-      busy = true;
+      busy = prompt;
+      prompt.expiry = setTimeout(() => { if (busy === prompt) cancel(); }, 60_000);
       const until = Date.now() + 60_000;
-      if (await confirm(cmd.action, target) !== true || !eligible() || !live()) return;
+      if (await confirm(cmd.action, target, prompt) !== true || busy !== prompt || !eligible() || !live()) return;
       const fresh = resolve(cmd);
       if (Date.now() > until || !fresh || fresh.id !== target.id || fresh.label !== target.label) {
         ui.notifications?.warn(t("stale"));
@@ -95,7 +109,10 @@ export function commandHandler() {
     } catch {
       if (eligible() && live()) ui.notifications?.warn(t("failed"));
     } finally {
-      busy = false;
+      clearTimeout(prompt.expiry);
+      if (busy === prompt) busy = null;
     }
   };
+  handle.cancel = cancel;
+  return handle;
 }

@@ -128,6 +128,9 @@ const roll = { isRoll: true, author: pc, rolls: [{ total: 21 }], content: secret
 assert.equal(publicRoll(roll).text, "ทอยได้ 21 สำเร็จ");
 game.pf2e.settings.metagame.results = false;
 assert.equal(publicRoll(roll).text, "ทอยได้ 21");
+assert.equal(publicRoll({ ...roll, speaker: { scene: "next", token: "hidden" } }), null);
+next.tokens = new Map([["hidden", { hidden: true }]]);
+assert.equal(publicRoll({ ...roll, speaker: { scene: "next", token: "hidden" } }), null);
 for (const extra of [{ blind: true }, { whisper: ["p"] }, { isRoll: false }, { isContentVisible: false }, { rolls: [{ total: 12, options: { secret: true } }] }]) {
   assert.equal(publicRoll({ ...roll, ...extra }), null);
 }
@@ -139,6 +142,9 @@ const pair = async (rehearsal) => {
   assert.equal(ws.url, "ws://127.0.0.1:39741/foundry");
   ws.open();
   assert.deepEqual(ws.frames[0], { type: "hello", token: "local-token" });
+  Hooks.callAll("createChatMessage", roll);
+  assert.equal(ws.frames.length, 1);
+  ws.receive({ type: "paired" });
   assert.equal(ws.frames[1].type, "snapshot");
   assert.equal(ws.frames[1].data.rehearsal, rehearsal);
   return ws;
@@ -152,6 +158,9 @@ dry.receive(activate());
 assert.equal(prompts.length, initial);
 const live = await pair(false);
 assert.equal(dry.readyState, 3);
+answer = ({ buttons }) => buttons[0].callback() ?? "cancel";
+await new menu.type().render();
+assert.equal(live.readyState, 1);
 const handle = commandHandler(), yes = () => true;
 const count = prompts.length;
 for (const cmd of [
@@ -195,12 +204,16 @@ Hooks.callAll("createChatMessage", roll);
 assert.equal(live.frames.at(-1).kind, "roll");
 const frames = JSON.stringify(live.frames.slice(1));
 assert.ok(!frames.includes(secret) && !frames.includes("local-token"));
-let approve;
-answer = () => new Promise((resolve) => { approve = resolve; });
+let approve, closed = false;
+answer = (options) => new Promise((resolve) => {
+  options.render(null, { close() { closed = true; } });
+  approve = resolve;
+});
 live.receive(activate());
 settings["stream.streamUserId"] = "gm";
 Hooks.callAll("updateSetting");
 assert.equal(live.readyState, 3);
+assert.ok(closed);
 approve(true);
 await new Promise((resolve) => setImmediate(resolve));
 assert.equal(writes.length, 6);
@@ -214,6 +227,8 @@ retry();
 const reconnected = sockets.at(-1);
 assert.notEqual(reconnected, interrupted);
 reconnected.open();
+assert.equal(reconnected.frames.length, 1);
+reconnected.receive({ type: "paired" });
 assert.deepEqual(reconnected.frames.map((f) => f.type), ["hello", "snapshot"]);
 interrupted.receive(activate());
 assert.equal(writes.length, 6);

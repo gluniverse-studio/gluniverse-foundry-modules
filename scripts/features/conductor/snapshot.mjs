@@ -153,6 +153,11 @@ const outcomes = { criticalFailure: "ล้มเหลวขั้นวิก�
 /** @returns {SessionEvent|null} */
 export function publicRoll(message) {
   if (message?.blind || message?.whisper?.length || message?.isContentVisible === false || !message?.isRoll) return null;
+  const speaker = message.speaker;
+  if (speaker?.token) {
+    const token = game.scenes.get(speaker.scene)?.tokens?.get(speaker.token);
+    if (!token || token.hidden) return null;
+  }
   const context = message.flags?.pf2e?.context;
   if (context?.secret || context?.options?.includes?.("secret") || message.token?.hidden) return null;
   if (!Array.isArray(message.rolls) || message.rolls.some((r) => r?.options?.secret)) return null;
