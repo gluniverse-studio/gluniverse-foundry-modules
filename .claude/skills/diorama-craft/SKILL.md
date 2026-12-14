@@ -1,11 +1,11 @@
 ---
 name: diorama-craft
-description: "The quality bar for the Diorama feature's 3D view (scripts/features/diorama/render/): standees, outlines, the effect halo, target reticles and lines, terrain, light and shadow, camera motion. Use before writing or reviewing anything under diorama/render/ or tools/diorama-preview.mjs. API reference lives in the threejs-* skills; motion decisions in animate; this skill says what good looks like here."
+description: Review or implement the Foundry Diorama miniature table, camera, terrain, standees, lighting and motion.
 ---
 
 # Diorama craft
 
-The `threejs-*` skills say how the API works. This one says what to build so the
+The guides under `~/.agents/graphics-guides/threejs-*` say how the API works. This one says what to build so the
 diorama reads like a painted miniature table and not like a CG demo. It is the
 GLUniverse VTT `threejs-craft` bar, adapted to a Foundry v14 module.
 
