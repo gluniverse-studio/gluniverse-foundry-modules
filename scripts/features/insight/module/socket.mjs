@@ -135,6 +135,8 @@ export function sendNotification(data) {
 
   const others = targets.filter((t) => t !== game.user.id);
   if (others.length) emitSocket(FEATURE_ID, payload, { recipients: others });
+  // Local send receipt only. Neither the card nor a claim of delivery belongs here.
+  if (others.length) globalThis.Hooks?.callAll?.("gluniverse.insight.sent", payload.id, others);
 
   // A GM sending to themselves (to try a card out) is not echoed by the server.
   if (targets.includes(game.user.id)) receive(payload);

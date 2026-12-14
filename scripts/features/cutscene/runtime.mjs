@@ -515,6 +515,9 @@ export function onReady() {
 /* ── api ────────────────────────────────────────────────────────────────── */
 
 export const api = {
+  get audience() {
+    return isTruth() && cur && !cur.ended && !cur.run.preview ? [...cur.run.audience] : [];
+  },
   play, step, end, panic,
   next: () => step(1),
   prev: () => step(-1),

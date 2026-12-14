@@ -152,6 +152,7 @@ Suite.register({
   onReady,
   api: {
     get current() { return runtime.current; },
+    get audience() { return runtime.audience; },
     library: () => readLibrary(),
     play: (id, o) => { const c = readLibrary().find((x) => x.id === id); return c ? play(c, o) : false; },
     preview: (id) => { const c = readLibrary().find((x) => x.id === id); return c ? play(c, { preview: true }) : false; },
