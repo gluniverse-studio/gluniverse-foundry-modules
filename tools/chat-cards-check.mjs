@@ -477,6 +477,13 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   ok(/\.glcc-plate \{[^}]*background: var\(--glcc-paper\)/.test(css), "a damage plate is paper at face value");
   ok(/\.glcc-tone-failure \.glcc-stamp-n \{ background: var\(--glcc-ink-4\); color: var\(--glcc-paper\)/.test(css), "a failure keeps the total legible in paper on ink");
   ok(/\.glcc-total--plate \{[^}]*background: var\(--glcc-steel\)/.test(css), "a roll with no Degree stands on steel");
+  const plain = readCard({ rolls: [JSON.stringify({ class: "Roll", formula: "1d20", total: 17 })] }, { viewer: VIEW.player });
+  ok(renderCard(plain).includes("glcc-card--roll") && css.includes(".glcc-card:not(.glcc-card--roll) + .message-content .dice-roll,"),
+    "a plain /r 1d20 keeps Foundry's dice block outside the rule hiding replaced rolls");
+  ok(!/\.message-content :is\([^{}]*\.dice-roll\b[^{}]*\)\s*\{[^}]*display:\s*none/.test(css),
+    "the shared hidden-content list must not hide plain dice");
+  ok(css.includes(".glcc-card--roll.glcc-pending + .message-content .dice-roll { visibility: hidden; }"),
+    "a plain roll waits for the dice to land before showing its result");
   // the Floor Rule is for type: an icon glyph (an -ico, a chevron) may be drawn smaller
   for (const [, sel, body] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const px = Number(/font-size:\s*(\d+(?:\.\d+)?)px/.exec(body)?.[1]);
