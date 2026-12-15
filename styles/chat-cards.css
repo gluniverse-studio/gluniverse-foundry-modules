@@ -694,7 +694,7 @@ li.chat-message.glcc-msg > .message-content .card-content:empty { display: none;
 li.chat-message.glcc-msg > .message-content .card-content > :first-child { margin-top: 0; }
 li.chat-message.glcc-msg > .message-content .card-content > :last-child { margin-bottom: 0; }
 li.chat-message.glcc-msg > .message-content :is(p, ul, ol) { margin: 0 0 5px; text-wrap: pretty; }
-li.chat-message.glcc-msg > .message-content :is(strong, b, h3, h4) { font-weight: 700; color: var(--glcc-text); }
+li.chat-message.glcc-msg > .message-content :is(strong, b, h3, h4):not(.glcc-total) { font-weight: 700; color: var(--glcc-text); }
 li.chat-message.glcc-msg > .message-content hr { margin: 6px 0; border: 0; border-top: 1px solid var(--glcc-line); background: none; }
 /* PF2e's addendum (a rule element's addition to a description, e.g. a Muse's rider): PF2e frames it
    in parchment with dark-brown type, which on the ink ground is unreadable. A set-off block of the
@@ -771,18 +771,39 @@ li.chat-message.glcc-msg > .glcc-card:not(.glcc-card--text, .glcc-card--roll) + 
 }
 
 /* a plain chat line: the header is the card's, the line is Foundry's */
-li.chat-message.glcc-msg > .glcc-card--text + .message-content,
-li.chat-message.glcc-msg > .glcc-card--roll + .message-content {
+li.chat-message.glcc-msg > .glcc-card--text + .message-content {
   padding: 1px calc(var(--glcc-pad) + 4px) calc(var(--glcc-gap) + 5px) var(--glcc-col);
   font-size: var(--gl-is-t-lead); color: var(--glcc-text); background-image: none;
 }
 li.chat-message.glcc-msg > :is(.glcc-card--text, .glcc-card--roll) + .message-content > :last-child { margin-bottom: 0; }
-/* a plain roll keeps Foundry's own dice block, on ink */
+/* Plain rolls carry the spine and spacing on the check line itself. */
+li.chat-message.glcc-msg > .glcc-card--roll + .message-content { padding: 0; background: none; }
 li.chat-message.glcc-msg > .glcc-card--roll.glcc-pending + .message-content .dice-roll { visibility: hidden; }
-li.chat-message.glcc-msg > .glcc-card--roll + .message-content :is(.dice-formula, .dice-total, .dice-tooltip .dice) {
-  border: 0; border-radius: 0; box-shadow: none; background: var(--glcc-ink-3); color: var(--glcc-dim); font-family: var(--glcc-num);
+.glcc-msg .dice-result.glcc-sec--line :is(.dice-formula, .dice-total) {
+  margin: 0; border: 0; border-radius: 0; box-shadow: none; text-shadow: none; word-break: normal;
 }
-li.chat-message.glcc-msg > .glcc-card--roll + .message-content .dice-total { margin-top: 4px; background: var(--glcc-ink-4); color: var(--glcc-paper); font-size: var(--gl-is-t-display); font-weight: 800; }
+.glcc-msg .dice-result.glcc-sec--line { row-gap: 0; }
+.glcc-msg .dice-result.glcc-sec--line .dice-formula { background: none; text-align: left; }
+.glcc-msg .dice-result.glcc-sec--line .dice-total { flex: none; line-height: 1; }
+.glcc-msg .dice-result.glcc-sec--line > .dice-tooltip { flex: 0 0 100%; order: 1; }
+.glcc-msg .dice-result.glcc-sec--line > .dice-tooltip .dice {
+  margin-top: 5px; padding: 5px 8px; background: var(--glcc-ink-3); color: var(--glcc-text); font-family: var(--glcc-num);
+}
+.glcc-msg .glcc-sec--line .dice-tooltip .part-header { border-color: var(--glcc-line); }
+.glcc-msg .glcc-sec--line .dice-tooltip .part-flavor { color: var(--glcc-dim); }
+.glcc-msg .glcc-sec--line .dice-tooltip .part-total { background: none; border: 0; }
+.glcc-msg .glcc-sec--line .dice-tooltip .dice-rolls .roll {
+  margin-right: 4px; background: var(--glcc-steel); color: var(--glcc-on);
+}
+.glcc-msg .glcc-sec--line .dice-tooltip .roll:is(.max, .success) { background: var(--glcc-paper); filter: none; }
+.glcc-msg .glcc-sec--line .dice-tooltip .roll:is(.min, .failure) { background: var(--glcc-red); filter: none; }
+.glcc-msg .glcc-sec--line .dice-tooltip .roll:is(.discarded, .rerolled) { text-decoration: line-through; }
+.glcc-msg .dice-result.glcc-sec--line:has(> .dice-tooltip) > .glcc-id::after {
+  content: ""; align-self: center; width: 6px; height: 6px; margin-right: 4px;
+  border: solid var(--glcc-dim); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.glcc-msg .dice-roll.expanded > .dice-result.glcc-sec--line > .glcc-id::after { transform: rotate(225deg); }
+.glcc-msg .dice-roll:has(> .glcc-sec--line) > .dice-flavor { padding: 0 var(--glcc-pad) 0 var(--glcc-col); }
 
 /* ═══ Roleplay Chat inside the frame ══════════════════════════════════════
    The header is Chat Cards'; the mode is the line's node on the spine. Tones

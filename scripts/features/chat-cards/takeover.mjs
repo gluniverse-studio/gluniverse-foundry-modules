@@ -165,6 +165,24 @@ function gmBodyBlock(block, t) {
   line.prepend(tag);
 }
 
+// Keep Foundry's expandRoll target, tooltip and viewer-specific text. Each roll
+// gets the same identity and steel total as a check without a DC.
+function dressRolls(content) {
+  for (const row of content.querySelectorAll(".dice-roll > .dice-result")) {
+    const formula = row.querySelector(":scope > .dice-formula");
+    const total = row.querySelector(":scope > .dice-total");
+    if (!formula || !total) continue;
+    row.classList.add("glcc-sec", "glcc-sec--line");
+    const icon = /^(?:1)?d20\b/i.test(formula.textContent.trim()) ? "fa-dice-d20" : "fa-dice";
+    row.insertAdjacentHTML("afterbegin", `<i class="glcc-art glcc-art--glyph"><i class="glcc-ico fa-sharp fa-solid ${icon}" inert></i></i>`
+      + '<div class="glcc-id"></div><div class="glcc-unit glcc-unit--bare glcc-unit--inline"><div class="glcc-eq"></div></div>');
+    formula.classList.add("glcc-idname");
+    total.classList.add("glcc-total", "glcc-total--plate");
+    row.querySelector(".glcc-id").append(formula);
+    row.querySelector(".glcc-eq").append(total);
+  }
+}
+
 export function fillSlots(li, root, card, { spent = false, truth = false, owner = null, t = (k) => k } = {}) {
   const slot = (name) => root.querySelector(`[data-glcc-slot="${name}"]`);
   const meta = li.querySelector(".message-header .message-metadata");
@@ -185,6 +203,7 @@ export function fillSlots(li, root, card, { spent = false, truth = false, owner 
   }
   const content = li.querySelector(".message-content");
   if (!content) return;
+  if (card.kind === "roll" && !card.privacy?.sealed) dressRolls(content);
   /* The body's GM-only marks follow the same rule as the notes': PF2e removes them only for a
      non-GM (after this hook), so the stream login, which holds GM rights and is watched by the
      players, would show a GM-only description. They go unless this viewer sees the truth; for the
