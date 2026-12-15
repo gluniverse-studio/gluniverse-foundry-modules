@@ -501,6 +501,37 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   /* PF2e strips a GM-only note only for a non-GM (UserVisibilityPF2e.process), so the stream login
      holds them: driven through fillSlots on a stub DOM, the GM-only note goes unless the viewer is the truth */
   const { fillSlots } = await import("../scripts/features/chat-cards/takeover.mjs");
+  // Use the nodes Foundry gave this viewer, including every roll in a multi-roll message.
+  const rollRow = (textContent) => {
+    const moved = [];
+    const node = () => {
+      const classes = new Set();
+      return { classes, classList: { add: (...names) => names.forEach(n => classes.add(n)) } };
+    };
+    const formula = { ...node(), textContent }, total = node();
+    const slots = { ":scope > .dice-formula": formula, ":scope > .dice-total": total };
+    const row = {
+      ...node(), moved, formula, total,
+      querySelector: s => slots[s],
+      insertAdjacentHTML: (_, html) => {
+        row.markup = html;
+        for (const name of ["glcc-id", "glcc-eq"]) if (html.includes(`class="${name}"`)) {
+          slots["." + name] = { append: node => moved.push(node) };
+        }
+      }
+    };
+    return row;
+  };
+  const rolls = [rollRow("1d20"), rollRow("2d6 + 3")];
+  const content = { querySelector: () => null, querySelectorAll: s => s === ".dice-roll > .dice-result" ? rolls : [] };
+  const draw = card => fillSlots({ querySelector: s => s === ".message-content" ? content : null }, { querySelector: () => null }, card);
+  draw({ kind: "roll", privacy: { sealed: true } });
+  draw({ kind: "check" });
+  ok(rolls.every(r => !r.markup), "sealed and PF2e check cards leave native dice untouched");
+  draw({ kind: "roll" });
+  ok(rolls.every(r => r.classes.has("glcc-sec--line") && r.formula.classes.has("glcc-idname") && r.total.classes.has("glcc-total--plate")
+    && r.moved[0] === r.formula && r.moved[1] === r.total), "each plain roll uses the check line and plate with Foundry's own formula and total");
+  ok(rolls[0].markup?.includes("fa-dice-d20") && rolls[1].markup?.includes("fa-dice\""), "a multi-die formula does not wear a d20");
   const notesFor = (truth, { extra = [], owner = null, tagged = false } = {}) => {
     const items = [{ name: "all", dataset: { visibility: "all" } }, { name: "gm", dataset: { visibility: "gm" } }, ...extra].map((x) => ({ ...x, dataset: { ...x.dataset }, gone: false, tags: [] }));
     const live = () => items.filter((x) => !x.gone);
