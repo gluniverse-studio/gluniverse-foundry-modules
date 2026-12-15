@@ -683,8 +683,9 @@ li.chat-message.glcc-msg > .message-content {
   /* the spine, carried on down */
   background: linear-gradient(var(--glcc-line-strong), var(--glcc-line-strong)) var(--glcc-spine) 0 / 1px 100% no-repeat;
 }
+li.chat-message.glcc-msg > .glcc-card:not(.glcc-card--roll) + .message-content .dice-roll,
 li.chat-message.glcc-msg > .message-content :is(
-  .card-header, .dice-roll, .damage-application, .hover-content.select-shield, .glcc-emptied,
+  .card-header, .damage-application, .hover-content.select-shield, .glcc-emptied,
   .pf2e.chat-card > footer, .card-buttons:not(:has(button:not([hidden])))
 ) { display: none; }
 li.chat-message.glcc-msg > .message-content .pf2e.chat-card { margin: 0; padding: 0; border: 0; background: none; color: inherit; font-size: inherit; }
@@ -777,7 +778,7 @@ li.chat-message.glcc-msg > .glcc-card--roll + .message-content {
 }
 li.chat-message.glcc-msg > :is(.glcc-card--text, .glcc-card--roll) + .message-content > :last-child { margin-bottom: 0; }
 /* a plain roll keeps Foundry's own dice block, on ink */
-li.chat-message.glcc-msg > .glcc-card--roll + .message-content .dice-roll { display: block; }
+li.chat-message.glcc-msg > .glcc-card--roll.glcc-pending + .message-content .dice-roll { visibility: hidden; }
 li.chat-message.glcc-msg > .glcc-card--roll + .message-content :is(.dice-formula, .dice-total, .dice-tooltip .dice) {
   border: 0; border-radius: 0; box-shadow: none; background: var(--glcc-ink-3); color: var(--glcc-dim); font-family: var(--glcc-num);
 }
