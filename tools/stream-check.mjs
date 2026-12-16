@@ -29,7 +29,7 @@ const FEATURES = ["stream", "stream-cards", "stream-targets"];
 
 const problems = [];
 const fail = (msg) => problems.push(msg);
-const read = (p) => readFileSync(join(ROOT, p), "utf8");
+const read = (p) => readFileSync(join(ROOT, p), "utf8").replace(/\r\n/g, "\n");
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
 function walk(dir, out = []) {
