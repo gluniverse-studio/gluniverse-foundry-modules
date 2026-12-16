@@ -1,5 +1,5 @@
-import { animate, eases, onCanvasFrame } from "../motion/engine.js";
-import { clamp, clampScale, getCanvasView, getViewportSize, gridSize, isCanvasInteractionBusy, setCanvasView } from "./framing.js";
+import { eases, onCanvasFrame, prefersCalmMotion } from "../motion/engine.js";
+import { clamp, getCanvasView, getViewportSize, gridSize, isCanvasInteractionBusy, setCanvasView } from "./framing.js";
 
 const MIN_GLIDE_MS = 350;
 const MAX_GLIDE_MS = 2500;
@@ -36,8 +36,7 @@ const FLIGHT = {
 };
 
 /**
- * Drives the canvas view with anime.js. Every move is a layer: anime.js animates the layer's clock, and
- * each canvas frame the view is composed from the newest goal plus what is left of every layer's offset
+ * Advance all moves on the canvas clock. Each frame is the newest goal plus the remaining offset
  * from the goal before it. A new destination mid-move therefore adds a layer instead of restarting: the
  * older layers keep easing out at their own pace underneath it, so position, zoom and velocity all stay
  * continuous however often the target changes.
@@ -79,7 +78,7 @@ export class CameraMotion {
     const distance = Math.hypot(goal.x - current.x, goal.y - current.y);
     const zoomMs = Math.abs(goal.z - current.z) * ZOOM_MS_PER_E_FOLD;
     const travelMs = (distance / gridSize()) / Math.max(0.1, Number(speed) || 0) * 1000;
-    const depth = flight ? flightDepth(distance, current, travelZoomOut) : 0;
+    const depth = flight && !prefersCalmMotion() ? flightDepth(distance, current, travelZoomOut) : 0;
     const shape = depth > 0 ? FLIGHT : GLIDE;
     const duration = depth > 0
       ? clamp(Math.max(travelMs / FLIGHT_TRAVEL_SHARE, zoomMs), MIN_FLIGHT_MS, MAX_FLIGHT_MS)
@@ -90,20 +89,12 @@ export class CameraMotion {
       shape,
       depth,
       duration,
-      clock: { elapsed: 0 },
-      animation: null
+      elapsed: 0
     };
-    layer.animation = animate(layer.clock, {
-      elapsed: duration,
-      duration,
-      ease: "linear",
-      onComplete: () => this.#retire(layer)
-    });
-    if (this.#heldSince) layer.animation.pause();
 
     this.#goal = goal;
     this.#layers.push(layer);
-    this.#stopListening ??= onCanvasFrame(() => this.#onFrame());
+    this.#stopListening ??= onCanvasFrame(deltaMs => this.#onFrame(deltaMs));
     this.#promise ??= new Promise(resolve => {
       this.#resolve = resolve;
     });
@@ -111,30 +102,32 @@ export class CameraMotion {
   }
 
   stop() {
-    for (const layer of this.#layers) layer.animation?.cancel();
     this.#layers = [];
     this.#goal = null;
     this.#finish(false);
+    return false;
   }
 
-  #onFrame() {
+  #onFrame(deltaMs) {
     if (!canvas?.ready) return this.stop();
     if (isCanvasInteractionBusy()) {
       // Hold still while this client drags a token or measures, but never wait forever on an
       // interaction state that does not clear.
       if (!this.#heldSince) {
         this.#heldSince = performance.now();
-        for (const layer of this.#layers) layer.animation?.pause();
       } else if (performance.now() - this.#heldSince > INTERACTION_HOLD_MS) {
         this.stop();
       }
       return;
     }
-    if (this.#heldSince) {
-      this.#heldSince = 0;
-      for (const layer of this.#layers) layer.animation?.resume();
+    this.#heldSince = 0;
+    for (let i = this.#layers.length - 1; i >= 0; i--) {
+      const layer = this.#layers[i];
+      layer.elapsed += deltaMs;
+      if (layer.elapsed >= layer.duration) this.#layers.splice(i, 1);
     }
     setCanvasView(fromLogView(this.#composeView()));
+    if (!this.moving) this.#finish(true);
   }
 
   #composeView() {
@@ -142,7 +135,7 @@ export class CameraMotion {
     let { x, y, z } = goal;
     let depth = 0;
     for (const layer of this.#layers) {
-      const progress = clamp(layer.clock.elapsed / layer.duration, 0, 1);
+      const progress = layer.elapsed / layer.duration;
       const remaining = 1 - layer.shape.move(progress);
       x += layer.offset.x * remaining;
       y += layer.offset.y * remaining;
@@ -150,13 +143,6 @@ export class CameraMotion {
       if (layer.depth > 0) depth += (layer.depth * layer.shape.depth(progress)) ** DEPTH_NORM;
     }
     return { x, y, z: z - (depth ** (1 / DEPTH_NORM)) };
-  }
-
-  #retire(layer) {
-    this.#layers = this.#layers.filter(entry => entry !== layer);
-    if (this.#layers.length) return;
-    if (canvas?.ready && this.#goal) setCanvasView(fromLogView(this.#goal));
-    this.#finish(true);
   }
 
   #finish(completed) {
@@ -189,7 +175,7 @@ function toLogView(view) {
 }
 
 function fromLogView(view) {
-  return { x: view.x, y: view.y, scale: clampScale(Math.exp(view.z)) };
+  return { x: view.x, y: view.y, scale: Math.exp(view.z) };
 }
 
 function isSameView(a, b) {

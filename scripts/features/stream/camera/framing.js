@@ -38,54 +38,49 @@ export function setCanvasView(view) {
 }
 
 /**
- * Foundry constrains any view it is asked for. Clamping a destination the same way up front keeps the
- * module's idea of the camera in step with what is actually on screen, so a framing that would run off
- * the canvas lands as close as the canvas allows instead of chasing a point it can never reach.
+ * Only an explicit edge allowance extends the scene. The separate composition margins leave
+ * room for overlays inside the frame. A tiny scene can require more than the normal zoom cap.
  */
-export function clampView(position) {
-  const scale = clampScale(position.scale);
+export function clampView(position, settings = {}) {
+  const scene = getSceneBounds();
+  if (!(scene?.width > 0 && scene.height > 0)) return position;
   const viewport = getViewportSize();
-  const width = Number(canvas?.dimensions?.width) || 0;
-  const height = Number(canvas?.dimensions?.height) || 0;
-  let x = Number(position.x);
-  let y = Number(position.y);
-  if (!Number.isFinite(x)) x = 0;
-  if (!Number.isFinite(y)) y = 0;
-  if (width > 0) {
-    const pad = 0.4 * (viewport.width / scale);
-    x = clamp(x, -pad, width + pad);
-  }
-  if (height > 0) {
-    const pad = 0.4 * (viewport.height / scale);
-    y = clamp(y, -pad, height + pad);
-  }
-  return { x, y, scale };
-}
-
-export function clampScale(scale) {
-  const value = Number(scale);
-  const max = Number(CONFIG?.Canvas?.maxZoom) || 3;
-  const viewport = getViewportSize();
-  const width = Number(canvas?.dimensions?.width) || 0;
-  const height = Number(canvas?.dimensions?.height) || 0;
-  const ratio = Math.max(width / Math.max(1, viewport.width), height / Math.max(1, viewport.height), max);
-  const min = 1 / ratio;
-  if (!Number.isFinite(value) || value <= 0) return min;
-  return clamp(value, min, max);
-}
-
-/**
- * Padding reserved on each side of the viewport, as a percentage of the viewport plus a number of grid
- * spaces. Framing fits inside what is left, which is what keeps overlays (chat, dialogs) clear of the
- * tokens the camera is following.
- */
-export function getCameraPadding(settings, viewport = getViewportSize()) {
-  const size = gridSize();
+  const bounds = expandGrid(scene, settings.edgePaddingLeft, settings.edgePaddingTop,
+    settings.edgePaddingRight, settings.edgePaddingBottom);
+  const limits = canvas.dimensions?.scale;
+  const min = Math.max(limits?.min ?? 0, viewport.width / bounds.width, viewport.height / bounds.height);
+  const max = Math.max(min, limits?.max ?? CONFIG.Canvas.maxZoom ?? 3);
+  const scale = clamp(Number(position.scale) || min, min, max);
+  const halfWidth = viewport.width / (2 * scale);
+  const halfHeight = viewport.height / (2 * scale);
   return {
-    top: sidePadding(settings.paddingPercentTop, viewport.height, settings.paddingGridSpacesTop, size),
-    right: sidePadding(settings.paddingPercentRight, viewport.width, settings.paddingGridSpacesRight, size),
-    bottom: sidePadding(settings.paddingPercentBottom, viewport.height, settings.paddingGridSpacesBottom, size),
-    left: sidePadding(settings.paddingPercentLeft, viewport.width, settings.paddingGridSpacesLeft, size)
+    x: clamp(Number(position.x) || 0, bounds.x + halfWidth, bounds.x + bounds.width - halfWidth),
+    y: clamp(Number(position.y) || 0, bounds.y + halfHeight, bounds.y + bounds.height - halfHeight),
+    scale
+  };
+}
+
+function expandGrid(rect, left, top, right, bottom) {
+  const size = gridSize();
+  const pixels = spaces => Number.isFinite(spaces * size) && spaces > 0 ? spaces * size : 0;
+  const dx = pixels(left), dy = pixels(top);
+  return {
+    x: rect.x - dx, y: rect.y - dy,
+    width: rect.width + dx + pixels(right), height: rect.height + dy + pixels(bottom)
+  };
+}
+
+/** Grid spaces belong to the map and scale with zoom. Percentages belong to the screen. */
+export function paddedFrame(rect, settings, viewport) {
+  return {
+    bounds: expandGrid(rect, settings.paddingGridSpacesLeft, settings.paddingGridSpacesTop,
+      settings.paddingGridSpacesRight, settings.paddingGridSpacesBottom),
+    padding: {
+      top: clamp(settings.paddingPercentTop || 0, 0, 50) * viewport.height / 100,
+      right: clamp(settings.paddingPercentRight || 0, 0, 50) * viewport.width / 100,
+      bottom: clamp(settings.paddingPercentBottom || 0, 0, 50) * viewport.height / 100,
+      left: clamp(settings.paddingPercentLeft || 0, 0, 50) * viewport.width / 100
+    }
   };
 }
 
@@ -144,8 +139,8 @@ export function getSceneBounds() {
   return {
     x: dimensions?.sceneX ?? 0,
     y: dimensions?.sceneY ?? 0,
-    width: dimensions?.sceneWidth ?? scene?.width ?? dimensions?.width ?? 1,
-    height: dimensions?.sceneHeight ?? scene?.height ?? dimensions?.height ?? 1
+    width: dimensions?.sceneWidth ?? scene?.width ?? dimensions?.width,
+    height: dimensions?.sceneHeight ?? scene?.height ?? dimensions?.height
   };
 }
 
@@ -174,6 +169,7 @@ export function isCanvasInteractionBusy() {
     if (canvas?.tokens?.preview?.children?.length) return true;
     if (canvas?.controls?.ruler?.active) return true;
     const dragState = interactionDragState();
+    if ("currentMouseManager" in canvas) return canvas.currentMouseManager?.state >= dragState;
     return (canvas?.tokens?.placeables ?? []).some(token => Number(token?.mouseInteractionManager?.state) >= dragState);
   } catch (_error) {
     return false;
@@ -188,8 +184,4 @@ function interactionDragState() {
   const states = foundry?.canvas?.interaction?.MouseInteractionManager?.INTERACTION_STATES
     ?? globalThis.MouseInteractionManager?.INTERACTION_STATES;
   return Number(states?.DRAG) || 3;
-}
-
-function sidePadding(percent, viewportSize, gridSpaces, size) {
-  return (Math.max(0, Number(percent) || 0) / 100 * viewportSize) + (Math.max(0, Number(gridSpaces) || 0) * size);
 }

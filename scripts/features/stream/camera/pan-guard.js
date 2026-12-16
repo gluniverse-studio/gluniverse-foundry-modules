@@ -20,7 +20,9 @@
  * same method keeps working.
  */
 
-import { MODULE_ID } from "../constants.js";
+import { HOOKS, MODULE_ID } from "../constants.js";
+import { getCameraSettings } from "../settings.js";
+import { clampView } from "./framing.js";
 
 const WRAPPED = Symbol.for(`${MODULE_ID}.stream.panGuard`);
 
@@ -37,6 +39,22 @@ export function installPanGuard(mode) {
     wrap(ConfiguredToken.prototype, "panCanvas", async () => undefined);
   }
   wrap(CanvasClass?.prototype, "animatePan", async () => false);
+  // Canvas.pan resolves partial wheel/drag requests, resizes and animation frames here before
+  // writing the stage. Keep native constraints for every other client and for emergency restore.
+  const proto = CanvasClass?.prototype;
+  const constrain = proto?._constrainView;
+  if (typeof constrain !== "function" || constrain[WRAPPED]) return;
+  let settings;
+  Hooks.on(HOOKS.settingsChanged, key => {
+    if (key === "cameraSettings") settings = null;
+  });
+  const bounded = function (...args) {
+    const view = constrain.apply(this, args);
+    if (!streamOwnsCamera() || this !== globalThis.canvas) return view;
+    return clampView(view, settings ??= getCameraSettings());
+  };
+  bounded[WRAPPED] = true;
+  proto._constrainView = bounded;
 }
 
 /** True while the shot belongs to the stream camera. */

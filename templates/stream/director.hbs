@@ -56,7 +56,13 @@
     <input type="number" name="camera.paddingGridSpacesRight" value="{{camera.paddingGridSpacesRight}}" step="1" aria-label="{{localize 'GLUNIVERSE_STREAM.room.camera.grid'}} {{localize 'GLUNIVERSE_STREAM.room.side.right'}}">
     <input type="number" name="camera.paddingGridSpacesBottom" value="{{camera.paddingGridSpacesBottom}}" step="1" aria-label="{{localize 'GLUNIVERSE_STREAM.room.camera.grid'}} {{localize 'GLUNIVERSE_STREAM.room.side.bottom'}}">
     <input type="number" name="camera.paddingGridSpacesLeft" value="{{camera.paddingGridSpacesLeft}}" step="1" aria-label="{{localize 'GLUNIVERSE_STREAM.room.camera.grid'}} {{localize 'GLUNIVERSE_STREAM.room.side.left'}}">
+    <span>{{localize "GLUNIVERSE_STREAM.room.camera.edge"}}</span>
+    <input type="number" name="camera.edgePaddingTop" value="{{camera.edgePaddingTop}}" min="0" step="0.25" aria-label="{{localize 'GLUNIVERSE_STREAM.room.camera.edge'}} {{localize 'GLUNIVERSE_STREAM.room.side.top'}}">
+    <input type="number" name="camera.edgePaddingRight" value="{{camera.edgePaddingRight}}" min="0" step="0.25" aria-label="{{localize 'GLUNIVERSE_STREAM.room.camera.edge'}} {{localize 'GLUNIVERSE_STREAM.room.side.right'}}">
+    <input type="number" name="camera.edgePaddingBottom" value="{{camera.edgePaddingBottom}}" min="0" step="0.25" aria-label="{{localize 'GLUNIVERSE_STREAM.room.camera.edge'}} {{localize 'GLUNIVERSE_STREAM.room.side.bottom'}}">
+    <input type="number" name="camera.edgePaddingLeft" value="{{camera.edgePaddingLeft}}" min="0" step="0.25" aria-label="{{localize 'GLUNIVERSE_STREAM.room.camera.edge'}} {{localize 'GLUNIVERSE_STREAM.room.side.left'}}">
   </div>
+  <p class="gluniverse-stream-form-hint">{{localize "GLUNIVERSE_STREAM.room.camera.edgeHint"}}</p>
   <div class="gluniverse-stream-fields">
     <label class="gluniverse-stream-field"><span>{{localize "GLUNIVERSE_STREAM.room.camera.minZoom"}}</span><input type="number" name="camera.minZoom" value="{{camera.minZoom}}" step="0.05"></label>
     <label class="gluniverse-stream-field"><span>{{localize "GLUNIVERSE_STREAM.room.camera.maxZoom"}}</span><input type="number" name="camera.maxZoom" value="{{camera.maxZoom}}" step="0.05"></label>

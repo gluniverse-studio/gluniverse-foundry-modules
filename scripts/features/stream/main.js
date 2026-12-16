@@ -189,7 +189,7 @@ export async function onReady() {
     window.clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(() => {
       state.chatOverlay?.applySettings();
-      state.camera?.scheduleReframe({ force: true });
+      state.camera?.scheduleReframe({ force: true, animate: false });
     }, 150);
   });
 

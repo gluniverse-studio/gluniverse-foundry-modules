@@ -755,6 +755,12 @@ body.gluniverse-stream-active:not(.gluniverse-stream-restore) .gluniverse-stream
   gap: 10px 12px;
   margin-bottom: 10px;
 }
+.gluniverse-stream-tabpanel[data-tab="shot"] .gluniverse-stream-fields {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+.gluniverse-stream-sides + .gluniverse-stream-form-hint + .gluniverse-stream-fields {
+  margin-top: 12px;
+}
 .gluniverse-stream-field {
   display: flex;
   flex-direction: column;
@@ -791,7 +797,7 @@ body.gluniverse-stream-active:not(.gluniverse-stream-restore) .gluniverse-stream
 .gluniverse-stream-user-list small { font-size: var(--gl-is-t-meta); color: var(--glus-faint); }
 .gluniverse-stream-user-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 
-/* Padding: four sides by two units, one compact grid. */
+/* Two composition margins and one scene limit per side. */
 .gluniverse-stream-sides {
   display: grid;
   grid-template-columns: 88px repeat(4, minmax(0, 1fr));
