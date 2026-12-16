@@ -106,6 +106,18 @@ unavailable and the panel goes read-only for non-GMs. The failure mode is
 
 ## Camera modes
 
+**Stream Control Room > Shot > Framing padding** has three rows. Screen % and
+Grid spaces reserve room around the subjects for overlays. Grid spaces scale
+with the map. Only **Scene edge** lets the capture go beyond the scene artwork.
+It defaults to zero on each side, including on existing worlds. Set Left to
+0.5 to allow half a grid space on that side alone.
+
+The whole viewport stays within those limits during pans, flights, manual
+zoom and resize. Fit shows as much of the background as the limits allow.
+Fill covers the screen with the artwork. A mismatch in aspect ratio can crop
+the scene, and a small scene can require zooming past the normal maximum.
+Emergency restore suspends camera control until the UI is hidden again.
+
 - **Manual/free** — does not move the stream camera.
 - **Scene/full background** — fits or fills the scene background.
 - **Tracked token(s)** — follows tokens tracked by hand from the token HUD.
@@ -113,12 +125,14 @@ unavailable and the panel goes read-only for non-GMs. The failure mode is
 - **Visible combatants** — visible combatants, plus tracked ones.
 - **Active turn only** — only the combatant whose turn it is.
 - **Spotlight active token** — in combat, centres the active token at a fixed
-  zoom, widening only as far as **Min zoom** to hold its targets.
+  zoom where possible. If the actor and its targets cannot fit together,
+  the actor takes priority.
 
 **Pan speed** is grid squares per second and applies to every mode.
 **Travel zoom-out** (spotlight only) is how far a flight zooms out when the
 spotlight crosses the map; 1 turns flights off. Moves blend — a destination that
-changes mid-flight redirects rather than restarting.
+changes mid-flight redirects rather than restarting. Foundry's photosensitive
+mode keeps the pan and skips the extra travel zoom.
 
 The camera never interferes with token movement: it reacts to committed updates
 only and stays off the canvas during a drag or ruler.
@@ -491,8 +505,8 @@ background tab that never fires its finish still removes the card.
 The suite deliberately ignores the OS `prefers-reduced-motion` preference, so
 the standalone module's check for it is gone. Foundry's own photosensitive mode
 is a setting somebody turned on deliberately, and is honoured: overlays and
-targeting lines switch to calm variants. The stream camera does not — it is the
-directed shot. Set **Travel zoom-out** to 1 for a calmer camera.
+targeting lines switch to calm variants. The camera keeps panning and skips
+the extra travel zoom. Set **Travel zoom-out** to 1 for that behavior at any time.
 
 ## Migrating from the standalone module
 

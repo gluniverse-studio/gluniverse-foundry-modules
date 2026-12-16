@@ -94,7 +94,7 @@ export async function updateObjectSetting(name, patch) {
 }
 
 export function getCameraSettings() {
-  return sanitizeCameraSettings(getSetting("cameraSettings"));
+  return getSetting("cameraSettings");
 }
 
 export function getChatSettings() {
@@ -184,6 +184,9 @@ export function sanitizeByKey(key, value) {
 function sanitizeCameraSettings(value) {
   const source = (value && typeof value === "object") ? value : {};
   const migrated = { ...source };
+  for (const key of ["edgePaddingTop", "edgePaddingRight", "edgePaddingBottom", "edgePaddingLeft"]) {
+    migrated[key] = Math.max(0, numberOrDefault(source[key], 0));
+  }
   if (!migrated.outOfCombatMode && source.nonCombatMode) migrated.outOfCombatMode = migrateCameraMode(source.nonCombatMode);
   if (!migrated.combatMode && source.mode) migrated.combatMode = source.mode === "combat" ? CAMERA_MODES.combatants : migrateCameraMode(source.mode);
   if (!migrated.sceneViewMode && source.sceneModeView) migrated.sceneViewMode = source.sceneModeView;

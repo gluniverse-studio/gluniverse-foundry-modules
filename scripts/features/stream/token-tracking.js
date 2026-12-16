@@ -2,6 +2,7 @@ import { getActiveSceneCombat, getCombatants } from "./combat-utils.js";
 import { FLAGS, HOOKS, MODULE_ID } from "./constants.js";
 import { canEditDirectorSettings } from "./settings.js";
 import { requestSceneFlag } from "./director-auth.mjs";
+import { getCanvasToken } from "./token-utils.js";
 
 export class TokenTracking {
   registerHooks() {
@@ -37,7 +38,7 @@ export class TokenTracking {
 
   getTrackedTokens() {
     const ids = new Set(this.getTrackedIds());
-    return canvas?.tokens?.placeables?.filter(token => ids.has(token.document?.id)) ?? [];
+    return Array.from(ids, getCanvasToken).filter(Boolean);
   }
 
   getTokenRows() {

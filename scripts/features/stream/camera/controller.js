@@ -8,7 +8,7 @@ import {
   clamp,
   clampView,
   fitScale,
-  getCameraPadding,
+  paddedFrame,
   getCanvasView,
   getSceneBounds,
   getViewportSize,
@@ -89,6 +89,8 @@ const MAX_INTERACTION_RETRIES = 120;
 const SPOTLIGHT_GLIDE_ZONE = 0.5;
 
 export class CameraController {
+  #explicitSceneMode = null;
+
   constructor(streamMode, tokenTracking) {
     this.streamMode = streamMode;
     this.tokenTracking = tokenTracking;
@@ -100,11 +102,8 @@ export class CameraController {
   }
 
   registerHooks() {
-    Hooks.on("canvasReady", () => {
-      this.motion.stop();
-      this.scheduleReframe({ animate: false, force: true });
-    });
-    Hooks.on("canvasTearDown", () => this.motion.stop());
+    Hooks.on("canvasReady", () => this.#resetShot());
+    Hooks.on("canvasTearDown", () => this.#cancelShot());
     /**
      * Camera work never runs from `preUpdateToken`. That hook is part of the document update workflow
      * that Foundry's movement pipeline drives, and mutating the canvas transform from inside it fights
@@ -113,6 +112,7 @@ export class CameraController {
      * the module can never stop a token from moving.
      */
     Hooks.on("updateToken", (doc, changes) => {
+      if (doc.parent && doc.parent.id !== canvas?.scene?.id) return;
       if (!hasTokenFrameChange(changes)) return;
       this.scheduleReframe({ immediate: hasTokenPositionChange(changes) });
     });
@@ -133,15 +133,39 @@ export class CameraController {
     // Marking a token dead from its HUD only adds a status effect; nothing writes `combatant.defeated`.
     Hooks.on("applyTokenStatusEffect", () => this.scheduleReframe());
     Hooks.on(HOOKS.settingsChanged, key => {
-      if (key === "cameraSettings") this.scheduleReframe({ force: true });
+      if (key === "cameraSettings") {
+        this.#constrainCurrent();
+        this.scheduleReframe({ force: true });
+      }
     });
     Hooks.on("updateScene", (scene, changes) => {
       if (scene.id === canvas?.scene?.id && (isStreamSceneFlagChange(changes) || "width" in changes || "height" in changes || "background" in changes || theatreCueChange(changes))) this.scheduleReframe({ force: true });
     });
-    Hooks.on(HOOKS.streamModeChanged, active => {
-      if (active) this.scheduleReframe({ animate: false, force: true });
-      else this.motion.stop();
-    });
+    Hooks.on(HOOKS.streamModeChanged, () => this.#resetShot());
+    Hooks.on(HOOKS.restoreToggled, () => this.#resetShot());
+  }
+
+  #cancelShot() {
+    this.#explicitSceneMode = null;
+    this.motion.stop();
+    if (this.queuedFrame != null) cancelAnimationFrame(this.queuedFrame);
+    if (this.queuedTimeout != null) window.clearTimeout(this.queuedTimeout);
+    this.queuedFrame = this.queuedTimeout = this.queued = null;
+    this.busyRetries = 0;
+  }
+
+  #resetShot() {
+    this.#cancelShot();
+    this.#constrainCurrent();
+    this.scheduleReframe({ animate: false, force: true });
+  }
+
+  // Manual and empty tracking groups can hold indefinitely without a new destination.
+  #constrainCurrent() {
+    if (!this.streamMode.active || this.streamMode.restoreVisible || !canvas?.ready) return;
+    const current = getCanvasView();
+    const safe = clampView(current, getCameraSettings());
+    if (safe.x !== current.x || safe.y !== current.y || safe.scale !== current.scale) canvas.pan(safe);
   }
 
   requestReframe(payload = {}) {
@@ -149,12 +173,11 @@ export class CameraController {
   }
 
   /**
-   * Reframes are always queued and run on a later animation frame. Nothing here touches the canvas
-   * synchronously from a Foundry hook, so a reframe can never interleave with a document update or a
-   * canvas interaction that is still in progress.
+   * Queue subject changes outside the document update. Only a change of camera ownership or
+   * limits can correct the existing view synchronously.
    */
   scheduleReframe(options = {}) {
-    if (!this.streamMode.active) return;
+    if (!this.streamMode.active || this.streamMode.restoreVisible) return;
     return this.#enqueueReframe(options);
   }
 
@@ -189,7 +212,7 @@ export class CameraController {
   }
 
   async reframe({ animate = true, force = false, explicit = false } = {}) {
-    if (!canvas?.ready || (!this.streamMode.active && !force)) return false;
+    if (!canvas?.ready || !this.streamMode.active || this.streamMode.restoreVisible) return false;
     if (theatreRunning() && explicit) theatreReleased = { sceneId: canvas.scene.id, seq: theatreCueSeq() };
     if (theatreHoldsCamera()) return this.streamMode.active ? this.frameTheatreShot() : (this.motion.stop(), false);
     if (isCanvasInteractionBusy() && this.busyRetries < MAX_INTERACTION_RETRIES) {
@@ -203,8 +226,19 @@ export class CameraController {
     this.busyRetries = 0;
     const settings = getCameraSettings();
     const mode = this.getEffectiveMode(settings);
+    if (mode !== this.#explicitSceneMode) this.#explicitSceneMode = null;
     const frameScene = () => this.frameScene({ animate, viewMode: settings.sceneViewMode, settings });
-    if (mode === CAMERA_MODES.manual) return explicit ? frameScene() : false;
+    // A director's Reframe is the only move in Manual or an empty group. Unrelated updates
+    // must let that move finish, but losing the subject of an automatic move must stop it.
+    const hold = () => {
+      if (explicit) {
+        this.#explicitSceneMode = mode;
+        return frameScene();
+      }
+      if (this.#explicitSceneMode !== mode) this.motion.stop();
+      return false;
+    };
+    if (mode === CAMERA_MODES.manual) return hold();
     if (mode === CAMERA_MODES.scene) return frameScene();
 
     if (mode === CAMERA_MODES.spotlight) {
@@ -213,11 +247,11 @@ export class CameraController {
       const fallback = this.getTokensForMode(CAMERA_MODES.combatants, settings);
       if (fallback.length) return this.frameTokenBounds(fallback, { animate, settings });
       if (!getRunningSceneCombat()) return frameScene();
-      return explicit ? frameScene() : false;
+      return hold();
     }
 
     const tokens = this.getTokensForMode(mode, settings);
-    if (!tokens.length) return explicit ? frameScene() : false;
+    if (!tokens.length) return hold();
     return this.frameTokenBounds(tokens, { animate, settings });
   }
 
@@ -324,14 +358,17 @@ export class CameraController {
   }
 
   frameTokenBounds(tokens, { animate = true, settings = getCameraSettings() } = {}) {
-    const bounds = unionBounds(tokens.map(tokenBounds).filter(Boolean));
-    if (!bounds) return false;
+    this.#explicitSceneMode = null;
+    const subjects = unionBounds(tokens.map(tokenBounds).filter(Boolean));
+    if (!subjects) return false;
     const viewport = getViewportSize();
-    const padding = getCameraPadding(settings, viewport);
+    const { bounds, padding } = paddedFrame(subjects, settings, viewport);
     const min = Number(settings.minZoom) || 0.01;
     const max = Math.max(min, Number(settings.maxZoom) || min);
     const scale = clamp(fitScale(bounds, viewport, padding), min, max);
-    return this.applyView(centeredPosition(bounds, scale, padding), { animate, settings });
+    return this.applyView(centeredPosition(bounds, scale, padding), {
+      animate, settings, actor: tokens.length === 1 ? subjects : null
+    });
   }
 
   /**
@@ -345,24 +382,27 @@ export class CameraController {
    * of the screen, the camera zooms out, crosses, and zooms back in rather than panning.
    */
   frameSpotlight(token, { animate = true, settings = getCameraSettings() } = {}) {
+    this.#explicitSceneMode = null;
     const tokenFrame = tokenBounds(token);
     const boundsList = [tokenFrame, ...this.getTargetTokens([token], settings).map(tokenBounds)].filter(Boolean);
-    const bounds = unionBounds(boundsList);
-    if (!bounds) return false;
+    const subjects = unionBounds(boundsList);
+    if (!subjects) return false;
 
     const viewport = getViewportSize();
-    const padding = getCameraPadding(settings, viewport);
+    const { bounds, padding } = paddedFrame(subjects, settings, viewport);
     let scale = spotlightZoom(settings);
     if (boundsList.length > 1) {
       scale = Math.max(Math.min(scale, fitScale(bounds, viewport, padding)), Number(settings.minZoom) || 0.01);
     }
     const flight = !isBoundsInView(tokenFrame, getCanvasView(), SPOTLIGHT_GLIDE_ZONE);
-    return this.applyView(centeredPosition(bounds, scale, padding), { animate, settings, flight });
+    return this.applyView(centeredPosition(bounds, scale, padding), { animate, settings, flight, actor: tokenFrame });
   }
 
-  applyView(position, { animate = true, settings = getCameraSettings(), flight = false } = {}) {
+  applyView(position, { animate = true, settings = getCameraSettings(), flight = false, actor = null } = {}) {
     try {
-      const view = clampView(position);
+      let view = clampView(position, settings);
+      // A distant target or asymmetric overlay margin must never displace the featured actor.
+      if (actor && !isBoundsInView(actor, view)) view = clampView(centeredPosition(actor, view.scale), settings);
       if (!animate) return this.motion.snap(view);
       return this.motion.moveTo(view, { speed: settings.panSpeed, travelZoomOut: settings.travelZoomOut, flight });
     } catch (error) {
