@@ -105,7 +105,6 @@ export class CameraMotion {
     this.#layers = [];
     this.#goal = null;
     this.#finish(false);
-    return false;
   }
 
   #onFrame(deltaMs) {

@@ -505,8 +505,8 @@ background tab that never fires its finish still removes the card.
 The suite deliberately ignores the OS `prefers-reduced-motion` preference, so
 the standalone module's check for it is gone. Foundry's own photosensitive mode
 is a setting somebody turned on deliberately, and is honoured: overlays and
-targeting lines switch to calm variants. The stream camera does not — it is the
-directed shot. Set **Travel zoom-out** to 1 for a calmer camera.
+targeting lines switch to calm variants. The camera keeps panning and skips
+the extra travel zoom. Set **Travel zoom-out** to 1 for that behavior at any time.
 
 ## Migrating from the standalone module
 

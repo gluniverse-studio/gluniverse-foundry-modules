@@ -89,6 +89,8 @@ const MAX_INTERACTION_RETRIES = 120;
 const SPOTLIGHT_GLIDE_ZONE = 0.5;
 
 export class CameraController {
+  #explicitSceneMode = null;
+
   constructor(streamMode, tokenTracking) {
     this.streamMode = streamMode;
     this.tokenTracking = tokenTracking;
@@ -144,6 +146,7 @@ export class CameraController {
   }
 
   #cancelShot() {
+    this.#explicitSceneMode = null;
     this.motion.stop();
     if (this.queuedFrame != null) cancelAnimationFrame(this.queuedFrame);
     if (this.queuedTimeout != null) window.clearTimeout(this.queuedTimeout);
@@ -223,8 +226,19 @@ export class CameraController {
     this.busyRetries = 0;
     const settings = getCameraSettings();
     const mode = this.getEffectiveMode(settings);
+    if (mode !== this.#explicitSceneMode) this.#explicitSceneMode = null;
     const frameScene = () => this.frameScene({ animate, viewMode: settings.sceneViewMode, settings });
-    if (mode === CAMERA_MODES.manual) return explicit ? frameScene() : this.motion.stop();
+    // A director's Reframe is the only move in Manual or an empty group. Unrelated updates
+    // must let that move finish, but losing the subject of an automatic move must stop it.
+    const hold = () => {
+      if (explicit) {
+        this.#explicitSceneMode = mode;
+        return frameScene();
+      }
+      if (this.#explicitSceneMode !== mode) this.motion.stop();
+      return false;
+    };
+    if (mode === CAMERA_MODES.manual) return hold();
     if (mode === CAMERA_MODES.scene) return frameScene();
 
     if (mode === CAMERA_MODES.spotlight) {
@@ -233,11 +247,11 @@ export class CameraController {
       const fallback = this.getTokensForMode(CAMERA_MODES.combatants, settings);
       if (fallback.length) return this.frameTokenBounds(fallback, { animate, settings });
       if (!getRunningSceneCombat()) return frameScene();
-      return explicit ? frameScene() : this.motion.stop();
+      return hold();
     }
 
     const tokens = this.getTokensForMode(mode, settings);
-    if (!tokens.length) return explicit ? frameScene() : this.motion.stop();
+    if (!tokens.length) return hold();
     return this.frameTokenBounds(tokens, { animate, settings });
   }
 
@@ -344,6 +358,7 @@ export class CameraController {
   }
 
   frameTokenBounds(tokens, { animate = true, settings = getCameraSettings() } = {}) {
+    this.#explicitSceneMode = null;
     const subjects = unionBounds(tokens.map(tokenBounds).filter(Boolean));
     if (!subjects) return false;
     const viewport = getViewportSize();
@@ -351,7 +366,9 @@ export class CameraController {
     const min = Number(settings.minZoom) || 0.01;
     const max = Math.max(min, Number(settings.maxZoom) || min);
     const scale = clamp(fitScale(bounds, viewport, padding), min, max);
-    return this.applyView(centeredPosition(bounds, scale, padding), { animate, settings });
+    return this.applyView(centeredPosition(bounds, scale, padding), {
+      animate, settings, actor: tokens.length === 1 ? subjects : null
+    });
   }
 
   /**
@@ -365,6 +382,7 @@ export class CameraController {
    * of the screen, the camera zooms out, crosses, and zooms back in rather than panning.
    */
   frameSpotlight(token, { animate = true, settings = getCameraSettings() } = {}) {
+    this.#explicitSceneMode = null;
     const tokenFrame = tokenBounds(token);
     const boundsList = [tokenFrame, ...this.getTargetTokens([token], settings).map(tokenBounds)].filter(Boolean);
     const subjects = unionBounds(boundsList);
@@ -377,17 +395,14 @@ export class CameraController {
       scale = Math.max(Math.min(scale, fitScale(bounds, viewport, padding)), Number(settings.minZoom) || 0.01);
     }
     const flight = !isBoundsInView(tokenFrame, getCanvasView(), SPOTLIGHT_GLIDE_ZONE);
-    let view = clampView(centeredPosition(bounds, scale, padding), settings);
-    // When opposite corners cannot both fit, keep the actor on air instead of empty ground.
-    if (boundsList.length > 1 && !isBoundsInView(tokenFrame, view)) {
-      view = centeredPosition(tokenFrame, view.scale);
-    }
-    return this.applyView(view, { animate, settings, flight });
+    return this.applyView(centeredPosition(bounds, scale, padding), { animate, settings, flight, actor: tokenFrame });
   }
 
-  applyView(position, { animate = true, settings = getCameraSettings(), flight = false } = {}) {
+  applyView(position, { animate = true, settings = getCameraSettings(), flight = false, actor = null } = {}) {
     try {
-      const view = clampView(position, settings);
+      let view = clampView(position, settings);
+      // A distant target or asymmetric overlay margin must never displace the featured actor.
+      if (actor && !isBoundsInView(actor, view)) view = clampView(centeredPosition(actor, view.scale), settings);
       if (!animate) return this.motion.snap(view);
       return this.motion.moveTo(view, { speed: settings.panSpeed, travelZoomOut: settings.travelZoomOut, flight });
     } catch (error) {

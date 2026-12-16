@@ -117,6 +117,36 @@ test("a distant target cannot leave the spotlight actor off screen", () => {
   inside(canvas.frames.at(-1));
 });
 
+test("asymmetric grid margins cannot push a lone actor out of frame", () => {
+  const actor = token(2400, 1500);
+  const settings = { paddingGridSpacesBottom: 5, spotlightZoom: 3, maxZoom: 3, minZoom: 3, includeTargets: false };
+  controller.frameSpotlight(actor, { animate: false, settings });
+  assert.ok(isBoundsInView(tokenBounds(actor), canvas.frames.at(-1)));
+  controller.frameTokenBounds([actor], { animate: false, settings });
+  assert.ok(isBoundsInView(tokenBounds(actor), canvas.frames.at(-1)));
+});
+
+test("automatic no-ops let a director's explicit reframe finish but stop tracking a lost subject", async () => {
+  controller.tokenTracking = { getTrackedTokens: () => [] };
+  for (const mode of ["manual", "trackedToken"]) {
+    settings.outOfCombatMode = mode;
+    canvas.pan({ x: 1400, y: 800, scale: 2 });
+    const explicit = controller.reframe({ explicit: true });
+    tick();
+    await controller.reframe();
+    for (let i = 0; i < 150; i++) tick();
+    assert.equal(await explicit, true);
+  }
+  const actor = token(500, 300);
+  actor.document.id = "runner";
+  controller.tokenTracking.getTrackedTokens = () => [actor];
+  const tracking = controller.reframe();
+  tick();
+  controller.tokenTracking.getTrackedTokens = () => [];
+  await controller.reframe();
+  assert.equal(await tracking, false);
+});
+
 test("a queued forced reframe is cancelled on restore and cannot move the operator's camera", async () => {
   let queued;
   globalThis.requestAnimationFrame = fn => { queued = fn; return 1; };
