@@ -19,6 +19,13 @@ import { sourcesOf } from "./merge.mjs";
 /** Out of combat, two lines from one speaker this close together still read as one beat. */
 export const GROUP_WINDOW_MS = 120000;
 
+/** Cards that take over their own whole entry: left alone, and never grouped. */
+export function isTakeover(message) {
+  if (["tension.line", "ct.poolRoll", "ct.weatherCard"].some((k) => ownFlag(message, SUITE_ID, k))) return true;
+  const content = String(message?.content ?? "");
+  return /class="[^"]*\b(gllg-card|glct-chatcard|gltn-card|gsk-spend-card)\b/.test(content);
+}
+
 /** The speaker's identity for grouping: the token when there is one, else the actor, else the alias. */
 function speakerKey(message) {
   const sp = message?.speaker ?? {};

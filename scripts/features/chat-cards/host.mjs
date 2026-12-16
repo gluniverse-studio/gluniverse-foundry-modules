@@ -25,7 +25,7 @@ import { DAMAGE_ONLY_COLORS, MATERIAL_COLORS } from "../pf2e-aoe/render/look.mjs
 import { CSS, FLAGS, ownFlag } from "./constants.mjs";
 import { readCard } from "./read.mjs";
 import { renderCard } from "./render.mjs";
-import { areaLinks, saveSpecOf, summarize, turnGroups } from "./groups.mjs";
+import { areaLinks, isTakeover, saveSpecOf, summarize, turnGroups } from "./groups.mjs";
 import { density, targetRowsOn } from "./settings.mjs";
 import { basicLinkIn, competenceEnv, itemOf, opposerOf, opposerOwnedOf, rpModeFor, speakerOf, targetsFor, toolbeltFor, usersOf, viewerOf } from "./env.mjs";
 import { APPLIED_FLAG, appliedFor, applyToToken, isFoldedApply, tagApplied, undoApplied } from "./apply.mjs";
@@ -47,13 +47,6 @@ const landed = new Set();
 
 const loc = (key, data) => (data ? game.i18n.format(key, data) : game.i18n.localize(key));
 const t = (key, data) => loc(key, data);
-
-/** Cards that take over their own whole entry: left alone, and never grouped. */
-function isTakeover(message) {
-  if (["tension.line", "ct.poolRoll", "ct.weatherCard"].some((k) => ownFlag(message, SUITE_ID, k))) return true;
-  const content = String(message?.content ?? "");
-  return /class="[^"]*\b(gllg-card|glct-chatcard|gltn-card)\b/.test(content);
-}
 
 /** Whether Dorako UI owns the chat log on this client (the feature stands down beside it). */
 export const dorakoActive = () => !!game.modules?.get("pf2e-dorako-ui")?.active;

@@ -22,7 +22,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resultAdjustment, readCheck, readDamage, flavorParts } from "../scripts/features/chat-cards/rolls.mjs";
 import { borrowedContext, degreeSteps, headingOf, readCard, rowAmount, saveFacts } from "../scripts/features/chat-cards/read.mjs";
-import { areaLinks, summarize, turnGroups } from "../scripts/features/chat-cards/groups.mjs";
+import { areaLinks, isTakeover, summarize, turnGroups } from "../scripts/features/chat-cards/groups.mjs";
 import { BASIC_SAVE_MULTIPLIER, DAMAGE_TYPES, DEGREES, FLAGS, PREFIX, SETTINGS, ownFlag } from "../scripts/features/chat-cards/constants.mjs";
 import { DAMAGE_ONLY_COLORS, MATERIAL_COLORS } from "../scripts/features/pf2e-aoe/render/look.mjs";
 import { expectedValue, mergeConflict, mergeOffer, mergeRolls, mergeable, mergedMessageData, rollNotesOf, sourcesOf, splitData, targetKeys, TOOLBELT_ID } from "../scripts/features/chat-cards/merge.mjs";
@@ -230,13 +230,13 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
       "PF2e's applyDamageFromMessage must read the selection before its first await (a row overrides it only for the click)");
     ok(/multiplier:\s*Number\(\w+\.dataset\.multiplier\)/.test(src), "PF2e's applyDamage button must still take its multiplier from data-multiplier");
     const saveAt = src.indexOf("saveType: e,\n\t\t\t\t\t\torigin: s,");
-    const saver = src.match(/static async #n\(\{ event: e, saveType: t, origin: n, item: r, dc: i \}\) \{[\s\S]{0,400}/)?.[0] ?? null;
+    const saver = src.match(/static async #(?:n|rollActorSaves)\(\{ event: e, saveType: t, origin: n, item: r, dc: i \}\) \{[\s\S]{0,400}/)?.[0] ?? null;
     ok(saver && beforeAwait(saver, "game.user.getActiveTokens()"), "PF2e's spell-save roller must read the selection before any await");
     ok(saveAt >= 0 || /case `spell-save`/.test(src), "PF2e's chat card still has a spell-save action");
     ok(/revertDamage:\s*ChatLogPF2e\.#\w/.test(src), "PF2e's chat log still answers revertDamage (row Undo presses it)");
     // what got through: PF2e hands it to its own actor update, before it posts the applied message
     const upd = src.search(/this\.update\(foundry\.utils\.deepClone\(\w+\.updates\), \{\s*damageTaken: \w+\.totalApplied/);
-    const post = src.indexOf("appliedDamage: be,");
+    const post = src.search(/appliedDamage: \w+,\s*context: \{\s*type: .damage-taken./);
     ok(upd >= 0 && post > upd, "PF2e's applyDamage passes damageTaken to its actor update before it posts the applied-damage message (a row's 'took' is that number)");
     ok(/iwr: \{\s*applications: \w+\.applications,\s*visibility: this\.hasPlayerOwner \? `all` : `gm`/.test(src), "PF2e still writes its IWR list into the applied message, shown to all only for a creature with a player owner");
     const tpl = bundle.replace(/pf2e\.mjs$/, "templates/chat/damage/damage-taken.hbs");
@@ -423,6 +423,10 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   const host = read("scripts/features/chat-cards/host.mjs");
   const render = read("scripts/features/chat-cards/render.mjs");
   const takeover = read("scripts/features/chat-cards/takeover.mjs");
+  for (const classes of ["gl-root gsk-spend-card", "gsk-spend-card gsk-award gsk-dawn", "gsk-spend-card gsk-award gsk-doom"]) {
+    ok(isTakeover({ content: '<section class="' + classes + '">Point</section>' }), "Stream Kit owns its card outside turn groups: " + classes);
+  }
+  ok(!isTakeover({ content: "<p>gsk-spend-card</p>" }), "mentioning Stream Kit markup leaves ordinary chat alone");
   const actions = new Set([...render.matchAll(/data-glcc-action="([a-z-]+)"/g), ...render.matchAll(/action: "([a-z-]+)"/g)].map((x) => x[1]));
   for (const a of actions) ok(new RegExp(`case "${a}"`).test(host), `the card's "${a}" press has a branch in the host's click handler`);
   // merge and split take the server as their lock: delete first (a batch is all or nothing and refused
