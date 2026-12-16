@@ -6,14 +6,18 @@ import { clamp01 } from "../../core/util.mjs";
 import { INK_SIGNAL, cssVar, mix } from "../../core/theme.mjs";
 import { IRIS, irisFraming } from "./cut-in.mjs";
 
-export function irisPalette(root, isPC) {
+export function irisColor(value) {
+  return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : "";
+}
+
+export function irisPalette(root, isPC, color) {
   const read = (token, fallback) => {
     const value = cssVar(token, fallback, root);
     return /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
   };
   const ink = read("--gl-is-ink-0", INK_SIGNAL.ink0);
   const paper = read("--gl-is-paper", INK_SIGNAL.paper);
-  const tone = isPC === true ? read("--gl-is-green", INK_SIGNAL.green) : read("--gl-is-red", INK_SIGNAL.red);
+  const tone = irisColor(color) || (isPC === true ? read("--gl-is-green", INK_SIGNAL.green) : read("--gl-is-red", INK_SIGNAL.red));
   return {
     ink,
     paper,

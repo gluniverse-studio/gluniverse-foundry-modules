@@ -48,7 +48,7 @@ export function mountIris(host, art, event, print = null) {
     elapsed = 0;
 
   function repaint() {
-    const palette = irisPalette(host, event.isPC);
+    const palette = irisPalette(host, event.isPC, event.color);
     pass?.palette(palette);
     paint = irisPainter(ctx, art, event.framing, palette, pass);
     last = null;

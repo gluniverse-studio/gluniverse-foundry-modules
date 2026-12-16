@@ -3,6 +3,7 @@ import {
   chromeStyle, cutInHTML, cutInModel, durationLabel, fitBox, isVideoPath, mediaStyle, styleWriter, videoEdges
 } from "./cut-in.mjs";
 import { createIrisPlayer, loadPortrait } from "./iris-overlay.mjs";
+import { irisColor } from "./iris.mjs";
 import { registerPortraitPanel } from "../../core/portrait-panels.mjs";
 import { editPortrait, irisPanel, portraitFrame } from "./iris-framing.mjs";
 import { motionScale } from "../../core/theme.mjs";
@@ -47,6 +48,7 @@ const CINEMATIC_HARD_CAP_MS = VIDEO_LOAD_TIMEOUT_MS + VIDEO_DURATION_MAX_MS + VI
 const SETTINGS = {
   GM_AVATAR: "crit.gmAvatar",
   GM_IRIS: "crit.gmIris",
+  GM_COLOR: "crit.gmCutInColor",
   PC_CRITICAL_SFX: "crit.pcCriticalSfx",
   GM_CRITICAL_SFX: "crit.gmCriticalSfx",
   CINEMATIC_DURATION: "crit.cinematicDuration",
@@ -88,6 +90,7 @@ const ACTOR_FLAGS = {
   ENABLED: "crit.enabled",
   PORTRAIT_OVERRIDE: "crit.portraitOverride",
   IRIS: "crit.iris",
+  COLOR: "crit.cutInColor",
   VIDEO_AUDIO: "crit.videoAudio"
 };
 const LEGACY_ACTOR_FLAG_KEYS = [
@@ -185,7 +188,7 @@ class GMConfigMenu extends Base$1 {
     this.#framing?.close();
     this.#framing = editPortrait(this.element, {
       pickerName: "gmAvatar", defaultSrc: "", savedSrc: context.data.gmAvatar,
-      stored: getSetting(SETTINGS.GM_IRIS), isPC: false
+      stored: getSetting(SETTINGS.GM_IRIS), isPC: false, color: getSetting(SETTINGS.GM_COLOR)
     });
     const range = this.element.querySelector('input[name="cinematicDuration"]');
     const out = this.element.querySelector(".range-value");
@@ -200,6 +203,7 @@ class GMConfigMenu extends Base$1 {
     await Promise.all([
       setSetting(SETTINGS.GM_AVATAR, String(data.gmAvatar ?? "").trim()),
       setSetting(SETTINGS.GM_IRIS, this.#framing.stored() ?? {}),
+      setSetting(SETTINGS.GM_COLOR, this.#framing.color()),
       setSetting(SETTINGS.PC_CRITICAL_SFX, String(data.pcCriticalSfx ?? "")),
       setSetting(SETTINGS.GM_CRITICAL_SFX, String(data.gmCriticalSfx ?? "")),
       setSetting(SETTINGS.CINEMATIC_DURATION, Number(data.cinematicDuration)),
@@ -237,6 +241,9 @@ function registerSettings() {
     icon: "fas fa-cog",
     type: GMConfigMenu,
     restricted: true
+  });
+  game.settings.register(MODULE_ID, SETTINGS.GM_COLOR, {
+    scope: "world", config: false, type: String, default: ""
   });
   game.settings.register(MODULE_ID, SETTINGS.GM_IRIS, {
     scope: "world", config: false, type: Object, default: {}
@@ -434,7 +441,7 @@ async function runImageCinematic(event) {
   }
   const durationMs = clampNumber(event.durationMs, DURATION_MIN_MS, DURATION_MAX_MS, DURATION_DEFAULT_MS);
   const framing = portrait ? event.framing : { x: 0.5, y: 0.5, zoom: 0.55 };
-  await iris.play(art, { isPC: event.isPC, durationMs, framing }, () => playSfx(event.isPC ? "pc" : "gm"));
+  await iris.play(art, { isPC: event.isPC, durationMs, framing, color: event.color }, () => playSfx(event.isPC ? "pc" : "gm"));
 }
 
 async function runVideoCinematic(event) {
@@ -701,6 +708,7 @@ function resolveCritEvent(input, draft = null) {
     messageId: input.messageId,
     actorId: input.actorId,
     framing,
+    color: irisColor(draft ? draft.color : actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS.COLOR)) || defaultColor(input.isPC),
     isPC: input.isPC,
     imagePath,
     isVideo,
@@ -726,6 +734,9 @@ function gmFrame(isPC, override) {
   if (isPC || override) return null;
   const frame = getSetting(SETTINGS.GM_IRIS);
   return frame?.src && frame.src === getSetting(SETTINGS.GM_AVATAR) ? frame : null;
+}
+function defaultColor(isPC) {
+  return isPC ? "" : irisColor(getSetting(SETTINGS.GM_COLOR));
 }
 function defaultImage(actor, isPC) {
   if (isPC) return actor.img ?? FALLBACK_IMAGE;
@@ -1089,6 +1100,9 @@ async function writeActorFlags(actor, patch) {
   if (patch.portraitOverride !== void 0) {
     writes.push(actor.setFlag(FLAG_SCOPE, ACTOR_FLAGS.PORTRAIT_OVERRIDE, patch.portraitOverride));
   }
+  if (patch.color !== undefined) {
+    writes.push(actor.setFlag(FLAG_SCOPE, ACTOR_FLAGS.COLOR, irisColor(patch.color)));
+  }
   if (patch.iris === null) {
     if (actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS.IRIS)) writes.push(actor.unsetFlag(FLAG_SCOPE, ACTOR_FLAGS.IRIS));
   } else if (patch.iris !== void 0) {
@@ -1237,6 +1251,8 @@ class ActorConfigModal extends Base {
     const actor = this.#baseActor;
     this.#framing = editPortrait(this.element, {
       isPC: actor.hasPlayerOwner,
+      color: actor.getFlag(FLAG_SCOPE, ACTOR_FLAGS.COLOR),
+      defaultColor: defaultColor(actor.hasPlayerOwner),
       inherited: gmFrame(actor.hasPlayerOwner),
       defaultSrc: defaultImage(actor, actor.hasPlayerOwner),
       savedSrc: resolveImage(actor, actor.hasPlayerOwner),
@@ -1256,6 +1272,7 @@ class ActorConfigModal extends Base {
       enabled,
       portraitOverride: String(data.portraitOverride ?? "").trim() || null,
       iris: this.#framing?.stored(),
+      color: this.#framing?.color(),
       videoAudio: normalizeVideoAudioChoice(data.videoAudio)
     });
   }
@@ -1277,6 +1294,7 @@ class ActorConfigModal extends Base {
       override,
       imagePath: override || defaultImage(base, base.hasPlayerOwner),
       framing: this.#framing?.stored(),
+      color: this.#framing?.color(),
       videoAudio: this.element.querySelector('[name="videoAudio"]').value
     });
     if (!event || (broadcast && !game.user.isGM)) return;
@@ -1426,6 +1444,7 @@ export function onInit() {
         src: resolveImage(base, base.hasPlayerOwner),
         inherited: gmFrame(base.hasPlayerOwner, base.getFlag(FLAG_SCOPE, ACTOR_FLAGS.PORTRAIT_OVERRIDE)),
         stored: base.getFlag(FLAG_SCOPE, ACTOR_FLAGS.IRIS),
+        color: irisColor(base.getFlag(FLAG_SCOPE, ACTOR_FLAGS.COLOR)) || defaultColor(base.hasPlayerOwner),
         isPC: base.hasPlayerOwner
       };
     },

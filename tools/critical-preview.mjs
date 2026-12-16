@@ -170,6 +170,10 @@ ${frames.join("\n")}
   const picker = form.querySelector("file-picker");
   Object.defineProperty(picker, "value", { get: () => picker.querySelector("input").value });
   editPortrait(form, {defaultSrc: ART.pc.src, isPC: true});
+  const gmForm = document.querySelector("form.gluc-gm-config");
+  const gmPicker = gmForm.querySelector("file-picker");
+  Object.defineProperty(gmPicker, "value", { get: () => ART.npc.src });
+  editPortrait(gmForm, {pickerName: "gmAvatar", isPC: false});
   const q = new URLSearchParams(location.search);
   const only = q.get("only");
   if (only) {
