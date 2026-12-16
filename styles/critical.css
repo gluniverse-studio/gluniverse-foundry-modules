@@ -379,6 +379,13 @@ div:is(.gluc-gm-config, .gluc-actor-config) button.gluc-broadcast-button {
   box-shadow: inset 2px 0 0 var(--gluc-call), inset 0 0 0 1px var(--gluc-line);
 }
 
+:is(.gluc-actor-config, .gluc-gm-config) input[name="irisColor"] {
+  flex: 1;
+  min-width: 3rem;
+  height: 2rem;
+  cursor: pointer;
+}
+:is(.gluc-actor-config, .gluc-gm-config) .gluc-color-reset:disabled { opacity: .55; }
 :is(.gluc-actor-config, .gluc-gm-config) .gluc-framing:not([hidden]) {
   display: grid;
   gap: 6px;

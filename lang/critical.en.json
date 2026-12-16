@@ -74,6 +74,8 @@
       "PortraitOverrideHint": "Choose a portrait for the eye strip or a video to play in full frame. Leave empty to use actor art or the NPC default.",
       "Zoom": "Zoom",
       "Tint": "Tint",
+      "CutInColor": "Cut-in color",
+      "DefaultColor": "Use default",
       "EyeStrip": "Critical eye strip",
       "AutoFrame": "Auto frame",
       "FrameHint": "Drag the portrait or use the arrow keys to center the eyes. Hold Shift for larger steps. Test before saving.",

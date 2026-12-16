@@ -2,7 +2,7 @@ import { escapeHTML } from "../../core/util.mjs";
 import { faceLocator } from "../../core/face-frame.mjs";
 import { onThemeChange } from "../../core/theme.mjs";
 import { IRIS, irisAuto, irisFraming, isVideoPath, panIris } from "./cut-in.mjs";
-import { irisPainter, irisPalette } from "./iris.mjs";
+import { irisColor, irisPainter, irisPalette } from "./iris.mjs";
 import { loadPortrait } from "./iris-overlay.mjs";
 
 /** Resolve on the originating client. No model work blocks a roll and a
@@ -15,7 +15,7 @@ export function portraitFrame(src, stored, { shared = false } = {}) {
 }
 
 /** Actor sheet editor. Only Save writes a flag, and only for this picture. */
-export function editPortrait(root, { defaultSrc, savedSrc, stored, isPC, pickerName = "portraitOverride", inherited }) {
+export function editPortrait(root, { defaultSrc, savedSrc, stored, isPC, pickerName = "portraitOverride", inherited, color, defaultColor }) {
   const panel = root.querySelector(".gluc-framing");
   const canvas = panel.querySelector("canvas");
   const zoom = panel.querySelector('[name="irisZoom"]');
@@ -23,6 +23,17 @@ export function editPortrait(root, { defaultSrc, savedSrc, stored, isPC, pickerN
   const error = panel.querySelector(".gluc-frame-error");
   const picker = root.querySelector(`[name="${pickerName}"]`);
   const ctx = canvas.getContext("2d");
+  const swatch = root.querySelector('[name="irisColor"]');
+  const resetColor = root.querySelector(".gluc-color-reset");
+  let custom = irisColor(color);
+  function updateColor(value) {
+    custom = irisColor(value);
+    swatch.value = irisPalette(root, isPC, custom || defaultColor).tone;
+    resetColor.disabled = !custom;
+    if (art) draw();
+  }
+  swatch.oninput = () => updateColor(swatch.value);
+  resetColor.onclick = () => updateColor("");
   const source = () => picker.value?.trim() || defaultSrc;
   let art,
     frame,
@@ -35,7 +46,7 @@ export function editPortrait(root, { defaultSrc, savedSrc, stored, isPC, pickerN
     zoom.value = frame.zoom;
     tint.value = frame.tint;
     if (!art) return;
-    irisPainter(ctx, art, frame, irisPalette(root, isPC))(IRIS.hold);
+    irisPainter(ctx, art, frame, irisPalette(root, isPC, custom || defaultColor))(IRIS.hold);
   }
   async function refresh() {
     const id = ++revision;
@@ -101,11 +112,11 @@ export function editPortrait(root, { defaultSrc, savedSrc, stored, isPC, pickerN
     void refresh();
   };
   picker.addEventListener("change", refresh);
-  const off = onThemeChange(() => {
-    if (art) draw();
-  });
+  updateColor(custom);
+  const off = onThemeChange(() => updateColor(custom));
   void refresh();
   return {
+    color: () => custom,
     stored: () => (stored?.src === source() && !isVideoPath(source()) ? stored : null),
     close() {
       revision++;
@@ -154,9 +165,9 @@ export function irisPanel(subject, save, canConfigure) {
       return toCrop(irisAuto(await faceLocator.request(src)), img);
     },
     preview(actor) {
-      const { src, stored, isPC, inherited } = subject(actor);
+      const { src, stored, isPC, inherited, color } = subject(actor);
       const tint = irisFraming(stored?.src === src ? stored : inherited).tint;
-      return `<img hidden alt="" src="${escapeHTML(src)}"><canvas class="gluc-frame-preview" width="640" height="360" data-pc="${!!isPC}" data-tint="${tint}"></canvas>`;
+      return `<img hidden alt="" src="${escapeHTML(src)}"><canvas class="gluc-frame-preview" width="640" height="360" data-pc="${!!isPC}" data-color="${irisColor(color)}" data-tint="${tint}"></canvas>`;
     },
     paint(el, key, crop, img) {
       const canvas = el.querySelector("canvas");
@@ -165,7 +176,7 @@ export function irisPanel(subject, save, canConfigure) {
         const ctx = canvas.getContext("2d");
         ctx.setTransform(0.4, 0, 0, 0.4, 0, 0);
         const frame = fromCrop(crop, img, canvas.dataset.tint);
-        irisPainter(ctx, art, frame, irisPalette(canvas, canvas.dataset.pc === "true"))(IRIS.hold);
+        irisPainter(ctx, art, frame, irisPalette(canvas, canvas.dataset.pc === "true", canvas.dataset.color))(IRIS.hold);
       };
       if (art.naturalWidth) draw();
       else art.onload = draw;

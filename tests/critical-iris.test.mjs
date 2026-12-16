@@ -6,6 +6,7 @@ import { initSocketDispatcher } from "../scripts/core/socket.mjs";
 import { portraitPanels } from "../scripts/core/portrait-panels.mjs";
 import { faceLocator } from "../scripts/core/face-frame.mjs";
 import { editPortrait } from "../scripts/features/critical/iris-framing.mjs";
+import { irisPalette } from "../scripts/features/critical/iris.mjs";
 import { Surfaces } from "../scripts/core/gl-surfaces.mjs";
 
 test("Signal Iris replicates the actor crop, preserves the duration and releases the overlay", async (t) => {
@@ -112,10 +113,14 @@ test("Signal Iris replicates the actor crop, preserves the duration and releases
     for (const callback of callbacks) callback(now);
     await flush();
   };
+  flags["crit.cutInColor"] = "#8732ac";
   const play = api.triggerBroadcast(actor.id);
   await flush();
   assert.equal(sent.length, 1);
   const { event } = sent[0];
+  assert.equal(event.color, "#8732ac");
+  assert.equal(irisPalette(null, true, event.color).tone, "#8732ac");
+  assert.equal(irisPalette(null, true, "bad").tone, irisPalette(null, true).tone);
   assert.deepEqual(event.framing, { x: 0.58, y: 0.27, zoom: 1.1, tint: 0.6 });
   assert.equal(event.durationMs, 1800);
   assert.ok(!JSON.stringify(event).includes(actor.name));
@@ -152,6 +157,8 @@ test("Signal Iris replicates the actor crop, preserves the duration and releases
   const gm = { src: "gm.webp", x: 0.42, y: 0.22, zoom: 1.3, tint: 0.3 };
   settings.set("crit.gmAvatar", gm.src);
   settings.set("crit.gmIris", gm);
+  settings.set("crit.gmCutInColor", "#80ab12");
+  delete flags["crit.cutInColor"];
   const inherited = panel.start(actor, "eyes", img);
   assert.equal(inherited.set, false, "inherited crops stay off the actor");
   assert.deepEqual(await panel.auto(actor, "eyes", img), inherited.crop);
@@ -160,7 +167,9 @@ test("Signal Iris replicates the actor crop, preserves the duration and releases
     await flush();
     await advance(1800);
     await run;
-    return sent.pop().event.framing;
+    const broadcast = sent.pop().event;
+    assert.equal(broadcast.color, "#80ab12");
+    return broadcast.framing;
   };
   const { src, ...gmCrop } = gm;
   assert.deepEqual(await broadcastFrame(), gmCrop);

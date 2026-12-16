@@ -10,6 +10,13 @@
       </div>
       <p class="notes">{{localize "GLUC.Settings.GMAvatarHint"}}</p>
     </div>
+    <div class="form-group">
+      <label>{{localize "GLUC.Actor.CutInColor"}}</label>
+      <div class="form-fields">
+        <input type="color" name="irisColor" aria-label="{{localize "GLUC.Actor.CutInColor"}}">
+        <button type="button" class="gluc-color-reset">{{localize "GLUC.Actor.DefaultColor"}}</button>
+      </div>
+    </div>
     <div class="gluc-framing" hidden>
       <canvas width="880" height="495" tabindex="0" aria-label="{{localize "GLUC.Settings.FrameHint"}}"></canvas>
       <p class="gluc-frame-error" role="alert" hidden>{{localize "GLUC.Notifications.PortraitLoadFailed"}}</p>
