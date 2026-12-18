@@ -31,7 +31,7 @@ function loadLang() {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const file = path.join(here, "..", "lang", "statsblock-import.en.json");
   try {
-    return JSON.parse(readFileSync(file, "utf8"));
+    return { ...JSON.parse(readFileSync(file, "utf8")), ...JSON.parse(readFileSync(path.join(here, "..", "lang", "pf2e-status.en.json"), "utf8")) };
   } catch {
     return {};
   }

@@ -250,6 +250,55 @@ Aliases: `## Items`, `## Gear`. Fields: `Type` (`weapon`, `armor`, `shield`,
 `Traits`, `Source`, `Description`. Names are matched against the compendium;
 an unmatched name becomes a generic item of that type.
 
+## Custom Statuses
+
+Enable **Custom Statuses (PF2e)** for NPCs. Define a status once under
+`## Custom Statuses`, with a unique name. On any attack or action, repeat
+`Apply Status:` for each grant. The GM confirms the recipients from the
+sheet or chat after resolving the action. References default to current
+targets and the definition's count. Use `| self` for the source.
+If names collide with counts, quote the name. `Apply Status: "Heat" 1`
+grants one count of Heat. `Apply Status: "Heat 1"` grants the status named
+Heat 1. Export adds quotes when needed.
+
+```md
+## Custom Statuses
+### Heat
+Icon: fire
+Color: #ff8a3d
+Count: 3
+Start: yes
+
+### Scorched
+Icon: fire-flame-curved
+Color: #ff4d5a
+Count: 1
+Stacking: add
+Cap: 4
+Duration: 2 rounds
+Visibility: public
+Description: Reduce AC by one per count.
+RuleElements:
+- {"key":"FlatModifier","selector":"ac","type":"status","value":"-1 * @item.badge.value"}
+
+## Actions
+### Furnace Blast
+Apply Status: Scorched 2
+Apply Status: Heat 1 | self
+Description: Apply Scorched on a failed save.
+```
+
+- `Icon` is a Font Awesome solid name. `Color` is six hex digits after `#`.
+- `Start: yes` applies on import. Omit it to define a status for later.
+- Omit `Count` for an uncounted effect. Counts are positive integers.
+  `Stacking` accepts `add` (default), `higher` or `replace`. `Cap` is optional.
+- `Duration` accepts `unlimited` (default), `encounter` or a number of rounds,
+  minutes, hours or days. Reapplication refreshes the duration.
+- `Visibility` is `public` (default) or `gm`. Hidden rules may still affect
+  player rolls. See [Custom Statuses](PF2E_CUSTOM_STATUSES.md).
+- Keep native condition links, Strike `Effects:` and `## Effects` separate.
+  With Custom Statuses off, import warns and skips these definitions and grants.
+
 ## `## Effects`
 
 Aliases: `## Auras`, `## Automation`. Fields: `Traits`, `Radius` (or `Range`),

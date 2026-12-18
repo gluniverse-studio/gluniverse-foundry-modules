@@ -154,6 +154,7 @@ export const SECTION_GRAMMAR = Object.freeze({
   ],
   attacks: [
     "### <name>",
+    "Apply Status: Scorched 2 | targets  (only for a defined custom status, repeat for each grant, use | self for the source)",
     "Type: melee | ranged",
     "Bonus: +N",
     "Damage: <dice> <type> plus <dice> <type>",
@@ -165,6 +166,7 @@ export const SECTION_GRAMMAR = Object.freeze({
   ],
   actions: [
     "### <name>",
+    "Apply Status: Scorched 2 | targets  (only for a defined custom status, repeat for each grant, use | self for the source)",
     "Type: action | reaction | free | passive",
     "Actions: 1 | 2 | 3",
     "Category: offensive | defensive | interaction",
@@ -197,6 +199,20 @@ export const SECTION_GRAMMAR = Object.freeze({
     "Traits: <comma-separated>",
     "Description: <prose>",
   ],
+  customStatuses: [
+    "### <name>",
+    "Icon: <Font Awesome solid name without prefix>",
+    "Color: #ff8a3d",
+    "Count: <positive integer, omit for uncounted>",
+    "Start: yes | no",
+    "Stacking: add | higher | replace",
+    "Cap: <optional maximum count>",
+    "Visibility: public | gm",
+    "Duration: unlimited | encounter | <n> rounds",
+    "Description: <prose>",
+    "RuleElements: <preserve the PF2e rules and count scaling>",
+    "Keep every Apply Status reference in sync with its definition.",
+  ],
   effects: [
     "### <name>",
     "Traits: <comma-separated>",
@@ -215,6 +231,7 @@ export const SECTION_HEADINGS = Object.freeze({
   spellcasting: "spellcasting",
   inventory: "inventory",
   effects: "effects",
+  "custom statuses": "customStatuses",
   "recall knowledge": "recallKnowledge",
 });
 
