@@ -320,3 +320,31 @@ _Avoid_: stage, form, transformation
 One of a pool of single actions a solo takes at the end of another creature's turn, on the GM's
 press; the pool refreshes at the start of its turn.
 _Avoid_: lair action, extra turn (that is Boss Creatures)
+
+## PF2e Custom Statuses
+
+**Custom Status**:
+A named effect the GM creates for a creature, with a colored icon, an optional count
+and rules that can change how the creature plays. A creature can start with one or
+gain one from an ability.
+_Avoid_: custom condition (PF2e has its own conditions), State (a Solo's switch)
+
+**Status Library**:
+The world's collection of reusable Custom Statuses. A change to a library entry
+leaves existing abilities and statuses already in play unchanged.
+_Avoid_: condition list, Solo profile
+
+**Count**:
+The current value of a Custom Status on one creature. A count can determine the
+strength of a modifier and is independent of how long the status lasts.
+_Avoid_: duration, rounds remaining
+
+**Stacking Rule**:
+How a counted Custom Status combines its current and incoming counts when a
+creature receives it again. The choices are Add, Keep higher and Replace.
+_Avoid_: modifier type
+
+**Starting Status**:
+A Custom Status a creature begins with as part of its stat block. Its starting
+count is independent of the creature's current count during play.
+_Avoid_: current status, permanent status

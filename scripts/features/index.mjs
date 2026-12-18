@@ -46,5 +46,6 @@ import "./pf2e-rail/index.mjs";
 // Trauma reads the Hit Points the PF2e HUD and Resource Bars draw; it is
 // independent of both.
 import "./trauma/index.mjs";
+import "./pf2e-status/index.mjs";
 import "./pf2e-solo/index.mjs";
 import "./conductor/index.mjs";

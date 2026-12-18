@@ -2595,3 +2595,20 @@ The five canonical roles, each label string equal to its name (`needs-triage`,
 
 Single-context: one `GLOSSARY.md` plus `docs/adr/` at the repo root, read alongside
 this file and the per-feature `docs/*.md`. See `docs/agents/domain.md`.
+
+**When touching PF2e Custom Statuses** (`features/pf2e-status/`, the importer
+integration or the picker), run:
+
+```bash
+node --test tests/pf2e-status.test.mjs
+node tools/parse-check.mjs --samples
+node tools/reflavor-check.mjs
+node tools/pf2e-solo-check.mjs
+```
+
+In PF2e, import the basic sample and target an unlinked creature. Apply
+Breath Weapon from the sheet and chat. Check both recipients and AC, then
+change counts and remove the effect from the top-right panel. Verify one
+colored badge per status with and without PF2e Effects Halo. Check that a
+hidden effect stays out of player and stream views, and that export still
+contains Heat 3 after spending it.

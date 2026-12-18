@@ -1,4 +1,5 @@
 import { escapeHTML as escapeHtml } from "../../core/util.mjs";
+import { definitionLines, grantLines, L as statusLabel, parseDefinition, resolveGrants } from "../pf2e-status/model.mjs";
 import { warn } from "../../core/const.mjs";
 // The solo grammar (## Break Gauge, ## States, ## Legendary Actions and the
 // solo fields of ability and phase blocks) is Solo Monsters', parsed and
@@ -13,6 +14,7 @@ import { isSoloProfile } from "../pf2e-solo/profile.mjs";
 const MODULE_ID = "gluniverse-foundry-modules";
 const FEATURE_ID = "statsblock-import";
 const PREFIX = "sbi.";
+const statusApi = () => game.modules?.get?.(MODULE_ID)?.api?.features?.["pf2e-status"];
 const SETTING_MOTION_TIER = `${PREFIX}motionTier`;
 const IMPORT_FOLDER = "Imported NPCs";
 // Flag keys are prefixed so they don't collide with other features sharing the
@@ -479,7 +481,16 @@ function parseStrictMarkdown(source) {
 
   const finishBlock = () => {
     if (!block) return;
-    normalizeBlock(block, npc, warnings);
+    if (block.section === "custom-statuses") {
+      const issues = [];
+      const rules = parseRuleElements(block.rulesText, issues);
+      errors.push(...issues);
+      const f = block.fields;
+      if ((f.visibility && !/^(gm|public)$/i.test(f.visibility)) || (f.start && !/^(yes|no)$/i.test(f.start))) {
+        errors.push(block.name + " — " + statusLabel("badOptions"));
+      }
+      (npc.customStatuses ??= []).push(parseDefinition(block, rules));
+    } else normalizeBlock(block, npc, warnings);
     block = null;
     multilineKey = null;
   };
@@ -521,7 +532,10 @@ function parseStrictMarkdown(source) {
       }
       if (kv) {
         const key = slugify(kv.key);
-        if (["description", "effect", "text"].includes(key)) {
+        if (key === "apply-status") {
+          (block.statusLines ??= []).push(kv.value);
+          multilineKey = null;
+        } else if (["description", "effect", "text"].includes(key)) {
           multilineKey = "description";
           if (kv.value) block.description.push(kv.value);
         } else if (["ruleelements", "rules", "rule-elements"].includes(key)) {
@@ -559,6 +573,8 @@ function parseStrictMarkdown(source) {
   warnings.push(...solo.warnings);
 
   validateNpc(npc, errors, warnings);
+  resolveGrants(npc, errors, getRuleElementKeys());
+  if (npc.customStatuses && npc.kind !== "npc") errors.push(statusLabel("npcOnly"));
   return { npc, warnings, errors, valid: errors.length === 0 };
 }
 
@@ -721,6 +737,7 @@ function normalizeBlock(block, npc, warnings) {
     const attackType = fields.type || fields.kind || (section.includes("ranged") ? "ranged" : "melee");
     npc.attacks.push({
       name: block.name,
+      statusLines: block.statusLines,
       type: slugify(attackType),
       bonus: parseSignedInt(fields.bonus || fields.attack || fields.modifier || "0"),
       damage: fields.damage || "",
@@ -738,6 +755,7 @@ function normalizeBlock(block, npc, warnings) {
   if (["actions", "abilities", "reactions", "free-actions", "passives"].includes(section)) {
     npc.actions.push({
       name: block.name,
+      statusLines: block.statusLines,
       actionType: normalizeActionType(fields.type || fields.actiontype || section),
       actions: parseActionCount(fields.actions || fields.cost || fields.glyph || "1"),
       category: slugify(fields.category || "offensive") || "offensive",
@@ -963,6 +981,17 @@ function buildPrototypeToken(npc, actorType, art) {
 // collected and returned as a list of labels for the caller to surface.
 async function importItems(actor, npc, { mode = "replaceMatching" } = {}) {
   const failures = [];
+  const statuses = statusApi();
+  if (actor.type === "npc" && (npc.customStatuses || statuses?.authored(actor)?.length)) {
+    if (statuses?.enabled()) {
+      try {
+        await statuses.importSetup(actor, npc.customStatuses ?? [], mode);
+      } catch (error) {
+        ui.notifications.error(error.message);
+        throw error;
+      }
+    } else if (npc.customStatuses) ui.notifications.warn(statusLabel("disabled"));
+  }
   const sources = await buildItemSources(npc, failures);
 
   const spellEntrySources = safeMap(npc.spellcasting, buildSpellcastingEntryItem);
@@ -1060,6 +1089,11 @@ function notifyImportFailures(failures) {
   ui.notifications?.warn(game.i18n.format("GLSBI.notify.itemsFailed", { count: failures.length, names: failures.join(", ") }));
 }
 
+function attachGrants(source, entry) {
+  if (entry.grants?.length && statusApi()?.enabled()) statusApi().attachGrants(source, entry.grants);
+  return source;
+}
+
 function buildMeleeItem(attack) {
   const system = {
     description: { value: htmlDescription(attack.description), gm: "" },
@@ -1074,7 +1108,8 @@ function buildMeleeItem(attack) {
     area: attack.area,
     subjectToMAP: true
   };
-  return importedItem({ name: attack.name, type: "melee", img: attack.type === "ranged" ? "systems/pf2e/icons/default-icons/ranged.svg" : "systems/pf2e/icons/default-icons/melee.svg", system });
+  const source = importedItem({ name: attack.name, type: "melee", img: attack.type === "ranged" ? "systems/pf2e/icons/default-icons/ranged.svg" : "systems/pf2e/icons/default-icons/melee.svg", system });
+  return attachGrants(source, attack);
 }
 
 function buildActionItem(action) {
@@ -1088,7 +1123,8 @@ function buildActionItem(action) {
     category: action.category || "offensive"
   };
   if (action.frequency) system.frequency = parseFrequency(action.frequency);
-  return importedItem({ name: action.name, type: "action", img: actionIcon(action.actionType, action.actions), system });
+  const source = importedItem({ name: action.name, type: "action", img: actionIcon(action.actionType, action.actions), system });
+  return attachGrants(source, action);
 }
 
 // A boss phase is an ordinary action item in the "interaction" category, so it
@@ -1392,6 +1428,7 @@ function renderPreview(parsed, validation = null) {
     </table>
     ${hazardCard}
     ${renderSoloPreview(npc.solo)}
+    ${npc.customStatuses ? renderNamedList(statusLabel("title"), npc.customStatuses) : ""}
     ${renderValidation(validation)}
     ${renderNamedList(t("GLSBI.preview.attacks"), npc.attacks)}
     ${renderNamedList(t("GLSBI.preview.actions"), npc.actions)}
@@ -1436,7 +1473,7 @@ function renderNamedList(title, values) {
 }
 
 function countRules(npc) {
-  return [...npc.attacks, ...npc.actions, ...npc.spellcasting, ...npc.inventory, ...npc.effects].reduce((total, item) => total + (item.rules?.length ?? 0), 0);
+  return [...npc.attacks, ...npc.actions, ...npc.spellcasting, ...npc.inventory, ...npc.effects, ...(npc.customStatuses ?? [])].reduce((total, item) => total + (item.rules?.length ?? 0), 0);
 }
 
 async function validateParsed(parsed) {
@@ -1949,7 +1986,8 @@ function actionIcon(type, actions) {
   if (type === "reaction") return "systems/pf2e/icons/actions/Reaction.webp";
   if (type === "free") return "systems/pf2e/icons/actions/FreeAction.webp";
   if (type === "passive") return "systems/pf2e/icons/actions/Passive.webp";
-  return `systems/pf2e/icons/actions/${actions ?? 1}Action.webp`;
+  const file = { 1: "OneAction", 2: "TwoActions", 3: "ThreeActions" }[actions] ?? "OneAction";
+  return `systems/pf2e/icons/actions/${file}.webp`;
 }
 
 async function getOrCreateFolder() {
@@ -1979,7 +2017,11 @@ function titleCase(value) {
 
 export function exportActorToMarkdown(actor) {
   if (actor.type === "hazard") return exportHazardToMarkdown(actor);
-  const system = actor.system;
+  const statuses = statusApi();
+  // Prepared AC and saves already include active modifiers. Exporting those
+  // would make a temporary penalty permanent and apply a starting one twice.
+  const hasStatuses = statuses && actor.items.some(item => statuses.statusOf(item));
+  const system = hasStatuses ? actor._source?.system ?? actor.system : actor.system;
   const lines = [
     `# ${actor.name}`,
     `Level: ${system.details?.level?.value ?? 1}`,
@@ -2011,21 +2053,26 @@ export function exportActorToMarkdown(actor) {
   const soloApi = game.modules?.get?.(MODULE_ID)?.api?.features?.["pf2e-solo"];
   const solo = soloApi?.profileOf?.(actor) ?? null;
   const dormant = solo && isSoloProfile(solo) ? (soloApi.dormantItems?.(actor) ?? []) : [];
-  const soloLines = (item) => (solo ? abilityLines(solo, item.name) : []);
+  const definitions = statuses?.authored(actor) ?? [];
+  if (definitions.length) lines.push("", "## Custom Statuses", ...definitionLines(definitions));
+  const abilityExtras = (item) => [
+    ...(solo ? abilityLines(solo, item.name) : []),
+    ...grantLines(statuses?.grantsOf(item)),
+  ];
   const attacks = [...actor.items.filter((item) => item.type === "melee"), ...dormant.filter((item) => item.type === "melee")];
-  if (attacks.length) lines.push("", "## Attacks", ...attacks.flatMap((item) => withSoloLines(exportAttack(item), soloLines(item))));
+  if (attacks.length) lines.push("", "## Attacks", ...attacks.flatMap((item) => withSoloLines(exportAttack(item), abilityExtras(item))));
   const allActions = [...actor.items.filter((item) => item.type === "action"), ...dormant.filter((item) => item.type === "action")];
   const phaseItems = allActions.filter((item) => Number.isInteger(item.getFlag(MODULE_ID, FLAG_PHASE)))
     .sort((a, b) => (a.getFlag(MODULE_ID, FLAG_PHASE) ?? 0) - (b.getFlag(MODULE_ID, FLAG_PHASE) ?? 0));
   const actions = allActions.filter((item) => !Number.isInteger(item.getFlag(MODULE_ID, FLAG_PHASE)));
-  if (actions.length) lines.push("", "## Actions", ...actions.flatMap((item) => withSoloLines(exportAction(item), soloLines(item))));
+  if (actions.length) lines.push("", "## Actions", ...actions.flatMap((item) => withSoloLines(exportAction(item), abilityExtras(item))));
   if (phaseItems.length) lines.push("", "## Phases", ...phaseItems.flatMap((item) => withSoloLines(exportPhase(item), solo ? phaseLines(solo, item.name) : [])));
   if (solo && isSoloProfile(solo)) lines.push(...soloSections(solo));
   const entries = actor.items.filter((item) => item.type === "spellcastingEntry");
   if (entries.length) lines.push("", "## Spellcasting", ...entries.flatMap((entry) => exportSpellcasting(entry, actor)));
   const inventory = actor.items.filter((item) => ["weapon", "armor", "shield", "consumable", "equipment", "backpack", "treasure"].includes(item.type));
   if (inventory.length) lines.push("", "## Inventory", ...inventory.flatMap(exportInventory));
-  const effects = actor.items.filter((item) => item.type === "effect");
+  const effects = actor.items.filter((item) => item.type === "effect" && !statuses?.statusOf(item));
   if (effects.length) lines.push("", "## Effects", ...effects.flatMap(exportEffect));
   return `${lines.join("\n")}\n`;
 }
@@ -2566,6 +2613,7 @@ Bonus: +15
 Damage: 2d8+7 piercing
 Traits: magical, reach-10
 Effects: grab
+Apply Status: Scorched 1
 Description: On a critical hit, the target is frightened 1.
 
 ### Tail
@@ -2581,6 +2629,8 @@ Actions: 2
 Category: offensive
 Traits: arcane, fire
 Frequency: once per 1d4 rounds
+Apply Status: Scorched 2
+Apply Status: Heat 1 | self
 Description: The warden breathes a cone of fire.
 
 Creatures in a @Template[cone|distance:30] take @Damage[6d6[fire]|options:area-damage] damage with a @Check[reflex|dc:22|basic|options:area-effect] save.
@@ -2606,6 +2656,24 @@ Type: equipment
 Level: 5
 Traits: invested, magical
 Description: The collar marks the drake as a bonded guardian.
+
+## Custom Statuses
+### Heat
+Icon: fire
+Color: #ff8a3d
+Count: 3
+Start: yes
+
+### Scorched
+Icon: fire-flame-curved
+Color: #ff4d5a
+Visibility: public
+Count: 1
+Stacking: add
+Cap: 4
+Duration: 2 rounds
+RuleElements:
+- {"key":"FlatModifier","selector":"ac","type":"status","value":"-1 * @item.badge.value"}
 
 ## Effects
 ### Heat Shimmer Aura
