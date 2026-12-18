@@ -188,7 +188,7 @@ test("default quantities never turn an unambiguous grant into a different status
   assert.equal(valid, true);
   const lines = grantLines(npc.actions[0].grants, npc.customStatuses);
   assert.deepEqual(lines, ["Apply Status: Scorched 2", "Apply Status: Heat | self"]);
-  assert.deepEqual(grantLines([{ name: "Heat 3", count: 1 }], [{ name: "Heat 3", count: 1 }]), ["Apply Status: Heat 3 1"]);
+  assert.deepEqual(grantLines([{ name: "Heat 3", count: 1 }], [{ name: "Heat 3", count: 1 }]), ["Apply Status: Heat 3"]);
 });
 
 test("preflight surfaces joint failures before creating an effect", () => {
@@ -199,4 +199,21 @@ test("preflight surfaces joint failures before creating an effect", () => {
   try {
     assert.throws(() => preflight(actor(), { ...heat, rules: [{ key: "FlatModifier", type: "untyped", selector: "ac", value: 1, force: true }] }));
   } finally { delete game.pf2e; delete globalThis.CONFIG; }
+});
+
+test("appending a counted Heat grant beside a literal Heat 1 preserves both meanings", async () => {
+  const a = actor();
+  const literal = { ...blank(), name: "Heat 1" };
+  await importSetup(a, [literal], "appendOnly");
+  const incoming = appendSetup(sample().npc, authored(a), () => {});
+  await importSetup(a, incoming.customStatuses, "appendOnly");
+  const grants = [...incoming.actions[0].grants, { name: "Heat 1", count: null, recipient: "targets" }];
+  a.system = {};
+  a.items.push({ name: "Blast", type: "action", getFlag() {}, system: {}, flags: { [SUITE_ID]: { cs: { grants } } } });
+  const md = importer.exportActor(a);
+  assert.match(md, /Apply Status: "Heat" 1 \| self/);
+  assert.match(md, /Apply Status: "Heat 1"\n/);
+  const parsed = importer.parse(md);
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(parsed.npc.actions[0].grants, grants);
 });

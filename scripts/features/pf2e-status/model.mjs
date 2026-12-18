@@ -88,6 +88,21 @@ export function parseDefinition(block, rules) {
   };
 }
 
+function readReference(ref, defs) {
+  const quoted = /^(".*")(?:\s+(\d+))?$/.exec(ref);
+  if (quoted) {
+    let name;
+    try { name = JSON.parse(quoted[1]); } catch { return {}; }
+    const d = defs.get(fold(name));
+    return { d, count: quoted[2] ? Number(quoted[2]) : d?.count };
+  }
+  const match = /^(.+?)\s+(\d+)$/.exec(ref);
+  const exact = defs.get(fold(ref));
+  const counted = match && defs.get(fold(match[1]));
+  if (exact && counted) return {};
+  return exact ? { d: exact, count: exact.count } : { d: counted, count: Number(match?.[2]) };
+}
+
 export function resolveGrants(npc, errors, keys) {
   const defs = new Map();
   for (const d of npc.customStatuses ?? []) {
@@ -101,12 +116,8 @@ export function resolveGrants(npc, errors, keys) {
     entry.grants = [];
     for (const line of entry.statusLines) {
       const [ref, recipient = "targets", ...extra] = line.split("|").map(s => s.trim());
-      const match = /^(.+?)\s+(\d+)$/.exec(ref);
-      const exact = defs.get(fold(ref));
-      const counted = match && defs.get(fold(match[1]));
-      const d = exact ?? counted;
-      const count = exact ? d.count : Number(match?.[2]);
-      if (!d || (exact && counted) || extra.length || !["targets", "self"].includes(recipient)
+      const { d, count } = readReference(ref, defs);
+      if (!d || extra.length || !["targets", "self"].includes(recipient)
           || (count != null && (!positive(count) || d.count == null))) {
         errors.push(L("badGrant", { line }));
       } else entry.grants.push({ name: d.name, count, recipient });
@@ -127,10 +138,13 @@ export function definitionLines(definitions) {
 }
 
 export function grantLines(grants = [], definitions = []) {
+  const defs = new Map(definitions.map(d => [fold(d.name), d]));
   return grants.map(g => {
-    const d = definitions.find(def => fold(def.name) === fold(g.name));
-    const amount = g.count == null || (g.count === d?.count && !/\s\d+$/.test(g.name)) ? "" : " " + g.count;
-    return "Apply Status: " + g.name + amount + (g.recipient === "self" ? " | self" : "");
+    const d = defs.get(fold(g.name));
+    const amount = g.count == null || g.count === d?.count ? "" : " " + g.count;
+    const bare = readReference(g.name + amount, defs);
+    const name = bare.d === d && bare.count === g.count ? g.name : JSON.stringify(g.name);
+    return "Apply Status: " + name + amount + (g.recipient === "self" ? " | self" : "");
   });
 }
 

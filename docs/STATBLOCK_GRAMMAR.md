@@ -257,6 +257,9 @@ Enable **Custom Statuses (PF2e)** for NPCs. Define a status once under
 `Apply Status:` for each grant. The GM confirms the recipients from the
 sheet or chat after resolving the action. References default to current
 targets and the definition's count. Use `| self` for the source.
+If names collide with counts, quote the name. `Apply Status: "Heat" 1`
+grants one count of Heat. `Apply Status: "Heat 1"` grants the status named
+Heat 1. Export adds quotes when needed.
 
 ```md
 ## Custom Statuses
