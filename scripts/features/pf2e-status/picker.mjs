@@ -1,7 +1,7 @@
 import { seesTruth } from "../../core/gm-authority.mjs";
 import { escapeHTML as esc } from "../../core/util.mjs";
 import { scanIcons } from "../hexcrawl/apps/icon-picker.mjs";
-import { blank, L, selectors, stacks, types, units } from "./model.mjs";
+import { blank, durationOf, L, selectors, stacks, types, units } from "./model.mjs";
 import { adjust, applyStatus, effects, library, preflight, remember, statusOf } from "./store.mjs";
 
 const opts = (list, selected) => list.map(v => `<option value="${v}" ${v === selected ? "selected" : ""}>${L(v)}</option>`).join("");
@@ -49,8 +49,8 @@ function iconButtons(search) {
 }
 
 function editor(d) {
-  const [value, unit] = d.duration.split(" ");
-  const timed = !!unit;
+  const { value, unit } = durationOf(d.duration);
+  const timed = units.indexOf(unit) >= 2;
   return `<form class="glcs-form" data-id="${esc(d.id)}">
     <div class="glcs-line">
       <strong class="glcs-preview">${glyph(d)}</strong>
@@ -67,7 +67,7 @@ function editor(d) {
       <label>${L("cap")}<input type="number" name="cap" min="1" placeholder="—" value="${d.cap ?? ""}"></label>
     </div>
     <div class="glcs-line">
-      <label>${L("duration")}<select name="unit">${opts(units, unit ?? value)}</select></label>
+      <label>${L("duration")}<select name="unit">${opts(units, unit)}</select></label>
       <input aria-label="${L("length")}" name="length" type="number" min="1" value="${timed ? value : 1}" ${timed ? "" : "hidden"}>
       <label class="glcs-check"><input name="hidden" type="checkbox" ${d.hidden ? "checked" : ""}>${L("gmOnly")}</label>
     </div>

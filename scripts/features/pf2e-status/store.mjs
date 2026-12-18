@@ -62,7 +62,7 @@ export function preflight(actor, d) {
   if (!RuleElements?.fromOwnedItem || !(d.rules.length || d.modifiers.length)) return;
   const source = sourceOf({ ...d, id: d.id ?? "preview" }, d.count, false);
   const item = new CONFIG.Item.documentClass(source, { parent: actor });
-  const rules = RuleElements.fromOwnedItem({ parent: item, suppressWarnings: true });
+  const rules = RuleElements.fromOwnedItem({ parent: item, suppressWarnings: false });
   if (rules.length !== source.system.rules.length || rules.some(rule => rule.invalid || rule.validationFailures?.joint)) {
     throw new Error(L("badRule"));
   }

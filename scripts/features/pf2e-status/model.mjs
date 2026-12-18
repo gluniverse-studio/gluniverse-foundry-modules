@@ -50,7 +50,13 @@ export function rulesOf(d) {
   const quick = d.modifiers.map(({ selector, type, amount, perCount }) => ({
     key: "FlatModifier", selector, type, value: perCount ? amount + " * @item.badge.value" : amount,
   }));
-  return [...quick, ...structuredClone(d.rules)].map(rule => d.hidden ? { ...rule, label: L("neutral") } : rule);
+  return [...quick, ...structuredClone(d.rules)].map((rule, index) => {
+    // PF2e deduplicates by slug before comparing modifier types. Labels,
+    // particularly the shared hidden label, cannot identify a modifier.
+    if (rule.key === "FlatModifier" && !rule.slug) rule.slug = "glcs-" + (d.id || "preview").toLowerCase() + "-" + index;
+    if (d.hidden) rule.label = L("neutral");
+    return rule;
+  });
 }
 
 // Initial quantities belong to the application. Only a switch between
@@ -120,7 +126,32 @@ export function definitionLines(definitions) {
   ].filter(Boolean));
 }
 
-export function grantLines(grants = []) {
-  return grants.map(g => "Apply Status: " + g.name + (g.count == null ? "" : " " + g.count)
-    + (g.recipient === "self" ? " | self" : ""));
+export function grantLines(grants = [], definitions = []) {
+  return grants.map(g => {
+    const d = definitions.find(def => fold(def.name) === fold(g.name));
+    const amount = g.count == null || (g.count === d?.count && !/\s\d+$/.test(g.name)) ? "" : " " + g.count;
+    return "Apply Status: " + g.name + amount + (g.recipient === "self" ? " | self" : "");
+  });
+}
+
+// Keep the original stat block untouched for a later retry in a different
+// update mode. An appended ability must point at the incoming definition.
+export function appendSetup(npc, existing, warn) {
+  const old = new Map(existing.map(d => [fold(d.name), d]));
+  const reserved = new Set(npc.customStatuses.map(d => fold(d.name)));
+  const result = structuredClone(npc);
+  for (const d of result.customStatuses) {
+    const name = d.name;
+    let suffix = 1;
+    while (old.has(fold(d.name)) && signature(old.get(fold(d.name))) !== signature(d)) {
+      do { d.name = name + " (" + ++suffix + ")"; } while (reserved.has(fold(d.name)));
+    }
+    if (name === d.name) continue;
+    reserved.add(fold(d.name));
+    warn(name, d.name);
+    for (const entry of [...result.actions, ...result.attacks]) {
+      for (const grant of entry.grants ?? []) if (grant.name === name) grant.name = d.name;
+    }
+  }
+  return result;
 }

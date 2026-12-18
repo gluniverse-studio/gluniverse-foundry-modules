@@ -125,6 +125,11 @@ function onInit() {
 export const api = {
   enabled: () => enabled,
   authored, statusOf, grantsOf,
+  validateImport(definitions) {
+    if (!enabled) return;
+    const preview = new CONFIG.Actor.documentClass({ type: "npc", name: L("title") });
+    for (const d of definitions) preflight(preview, d);
+  },
   attachGrants(source, grants) {
     if (enabled) source.flags[SUITE_ID].cs = { grants };
   },

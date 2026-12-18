@@ -1,5 +1,5 @@
 import { escapeHTML as escapeHtml } from "../../core/util.mjs";
-import { definitionLines, grantLines, L as statusLabel, parseDefinition, resolveGrants } from "../pf2e-status/model.mjs";
+import { appendSetup, definitionLines, grantLines, L as statusLabel, parseDefinition, resolveGrants } from "../pf2e-status/model.mjs";
 import { warn } from "../../core/const.mjs";
 // The solo grammar (## Break Gauge, ## States, ## Legendary Actions and the
 // solo fields of ability and phase blocks) is Solo Monsters', parsed and
@@ -271,6 +271,9 @@ class PF2EStatBlockImporter extends foundry.applications.api.ApplicationV2 {
     root.querySelector("button[data-action='update']")?.addEventListener("click", () => this.#updateActor());
     root.querySelector("button[data-action='export']")?.addEventListener("click", () => this.#exportSelectedActor());
     root.querySelector("button[data-action='insertRuleHelper']")?.addEventListener("click", () => this.#insertRuleHelper());
+    root.querySelector("select[name='targetActor']")?.addEventListener("change", event => {
+      this.#targetActorId = event.currentTarget.value;
+    });
     root.querySelector("select[name='updateMode']")?.addEventListener("change", (event) => {
       this.#updateMode = event.currentTarget.value;
     });
@@ -575,6 +578,10 @@ function parseStrictMarkdown(source) {
   validateNpc(npc, errors, warnings);
   resolveGrants(npc, errors, getRuleElementKeys());
   if (npc.customStatuses && npc.kind !== "npc") errors.push(statusLabel("npcOnly"));
+  if (npc.customStatuses && !errors.length) {
+    try { statusApi()?.validateImport(npc.customStatuses); }
+    catch (error) { errors.push(error.message); }
+  }
   return { npc, warnings, errors, valid: errors.length === 0 };
 }
 
@@ -984,6 +991,10 @@ async function importItems(actor, npc, { mode = "replaceMatching" } = {}) {
   const statuses = statusApi();
   if (actor.type === "npc" && (npc.customStatuses || statuses?.authored(actor)?.length)) {
     if (statuses?.enabled()) {
+      if (mode === "appendOnly" && npc.customStatuses && statuses.authored(actor).length) {
+        npc = appendSetup(npc, statuses.authored(actor), (name, alias) =>
+          ui.notifications.warn(statusLabel("renamed", { name, alias })));
+      }
       try {
         await statuses.importSetup(actor, npc.customStatuses ?? [], mode);
       } catch (error) {
@@ -2057,7 +2068,7 @@ export function exportActorToMarkdown(actor) {
   if (definitions.length) lines.push("", "## Custom Statuses", ...definitionLines(definitions));
   const abilityExtras = (item) => [
     ...(solo ? abilityLines(solo, item.name) : []),
-    ...grantLines(statuses?.grantsOf(item)),
+    ...grantLines(statuses?.grantsOf(item), definitions),
   ];
   const attacks = [...actor.items.filter((item) => item.type === "melee"), ...dormant.filter((item) => item.type === "melee")];
   if (attacks.length) lines.push("", "## Attacks", ...attacks.flatMap((item) => withSoloLines(exportAttack(item), abilityExtras(item))));

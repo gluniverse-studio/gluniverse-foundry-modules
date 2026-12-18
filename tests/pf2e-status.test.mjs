@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { SUITE_ID } from "../scripts/core/const.mjs";
 import { api, recipients } from "../scripts/features/pf2e-status/index.mjs";
-import { blank, combine, durationOf, rulesOf, selectors, signature, stacks, types, units, validate } from "../scripts/features/pf2e-status/model.mjs";
-import { applyStatus, authored, importSetup, library, remember, sourceOf, statusOf } from "../scripts/features/pf2e-status/store.mjs";
+import { appendSetup, blank, combine, grantLines, durationOf, rulesOf, selectors, signature, stacks, types, units, validate } from "../scripts/features/pf2e-status/model.mjs";
+import { applyStatus, authored, importSetup, preflight, library, remember, sourceOf, statusOf } from "../scripts/features/pf2e-status/store.mjs";
 import { visibleBadges } from "../scripts/features/pf2e-status/badges.mjs";
 
 const lang = JSON.parse(readFileSync(new URL("../lang/pf2e-status.en.json", import.meta.url)));
@@ -157,4 +157,46 @@ test("localized dynamic choices and controls", () => {
     const js = readFileSync(new URL("../scripts/features/pf2e-status/" + part + ".mjs", import.meta.url), "utf8");
     for (const [, key] of js.matchAll(/\bL\("([^"]+)"/g)) assert.ok(lang["GLCS." + key], key);
   }
+});
+
+test("PF2e can stack different modifier types even under the same hidden label", () => {
+  const d = { ...heat, id: "ABC", hidden: true, modifiers: [
+    { selector: "ac", type: "status", amount: -2 }, { selector: "ac", type: "circumstance", amount: -1 },
+  ], rules: [{ key: "FlatModifier", selector: "ac", value: -1, slug: "explicit" }] };
+  assert.deepEqual(rulesOf(d).map(r => r.slug), ["glcs-abc-0", "glcs-abc-1", "explicit"]);
+  assert.notEqual(rulesOf(d)[0].slug, rulesOf({ ...d, id: "other" })[0].slug);
+});
+
+test("append-only preserves both definitions and remaps just the new grants", async () => {
+  const a = actor();
+  await importSetup(a, [{ ...heat, count: null, start: false }], "appendOnly");
+  const original = sample().npc;
+  const incoming = appendSetup(original, authored(a), () => {});
+  await importSetup(a, incoming.customStatuses, "appendOnly");
+  const self = incoming.actions[0].grants[1];
+  assert.equal(self.name, "Heat (2)");
+  assert.equal(recipients(a, [self], [])[0].d.count, 3);
+  assert.equal(authored(a)[0].count, null);
+  assert.equal(original.actions[0].grants[1].name, "Heat");
+  const retry = appendSetup(original, authored(a), () => {});
+  assert.deepEqual(retry.actions, incoming.actions);
+});
+
+test("default quantities never turn an unambiguous grant into a different status name", () => {
+  const source = importer.samples.basic().replace("Heat 1 | self", "Heat | self").replace("### Heat\n", "### Heat 3\n### Heat\n");
+  const { npc, valid } = importer.parse(source);
+  assert.equal(valid, true);
+  const lines = grantLines(npc.actions[0].grants, npc.customStatuses);
+  assert.deepEqual(lines, ["Apply Status: Scorched 2", "Apply Status: Heat | self"]);
+  assert.deepEqual(grantLines([{ name: "Heat 3", count: 1 }], [{ name: "Heat 3", count: 1 }]), ["Apply Status: Heat 3 1"]);
+});
+
+test("preflight surfaces joint failures before creating an effect", () => {
+  globalThis.CONFIG = { Item: { documentClass: class {} } };
+  game.pf2e = { RuleElements: {
+    fromOwnedItem: options => [{ validationFailures: { joint: !options.suppressWarnings } }],
+  } };
+  try {
+    assert.throws(() => preflight(actor(), { ...heat, rules: [{ key: "FlatModifier", type: "untyped", selector: "ac", value: 1, force: true }] }));
+  } finally { delete game.pf2e; delete globalThis.CONFIG; }
 });

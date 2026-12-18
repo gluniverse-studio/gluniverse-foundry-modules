@@ -65,6 +65,7 @@
   "GLCS.badGrant": "Missing, ambiguous or invalid status grant — {line}",
   "GLCS.npcOnly": "Custom statuses are available on NPC stat blocks only.",
   "GLCS.disabled": "Custom Statuses is off. Skipped status definitions and grants. Enable it and reimport to use them.",
+  "GLCS.renamed": "Kept the existing {name}. Imported the new definition and its grants as {alias}.",
   "GLCS.collision": "Another {name} has different rules or appearance. Both entries are available in the library.",
   "GLCS.manual": "Kept the manually applied {name} in place of the starting copy.",
   "GLCS.failed": "PF2e could not create the status.",
