@@ -171,15 +171,9 @@ export class TrackerHud extends HandlebarsApplicationMixin(ApplicationV2) {
       moved = true;
       const after = [...host.querySelectorAll(".trk-row:not(.is-dragging)")].find((c) => {
         const r = c.getBoundingClientRect();
-        if (c.classList.contains("is-paired") && e.clientY >= r.top && e.clientY < r.bottom) {
-          return e.clientX < r.left + r.width / 2;
-        }
         return e.clientY < r.top + r.height / 2;
       }) ?? null;
-      if (after !== row.nextSibling) {
-        host.insertBefore(row, after);
-        this._list.layoutClocks();
-      }
+      if (after !== row.nextSibling) host.insertBefore(row, after);
     };
     const end = async (commit) => {
       window.removeEventListener("pointermove", move);
