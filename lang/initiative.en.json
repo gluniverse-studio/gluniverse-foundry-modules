@@ -1,4 +1,10 @@
 {
+  "GLUNI.Player.Title": "Initiative",
+  "GLUNI.Player.Skill": "Initiative skill",
+  "GLUNI.Player.Roll": "Roll",
+  "GLUNI.Player.Set": "Set",
+  "GLUNI.Player.Outside": "No active combatant",
+  "GLUNI.Player.Error": "Could not update initiative. Check the encounter and try again.",
   "GLUNI.Settings.Enabled.Name": "Show cinematic initiative overlay",
   "GLUNI.Settings.Enabled.Hint": "Show the GLUniverse Initiative overlay for this user while combat is active.",
   "GLUNI.Settings.Skin.Name": "Tracker skin",

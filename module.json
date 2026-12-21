@@ -26,6 +26,7 @@
     "styles/clocks-tracker-tension.css",
     "styles/clocks-tracker-trackers.css",
     "styles/initiative.css",
+    "styles/player-initiative.css",
     "styles/initiative-aegis.css",
     "styles/flatfinder.css",
     "styles/destiny-dice.css",

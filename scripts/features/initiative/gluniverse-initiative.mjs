@@ -1,6 +1,7 @@
 import { createTimeline, stagger, cubicBezier, createMotionOwner, motionDuration } from "../../core/motion.mjs";
 import { onSocket, emitSocket } from "../../core/socket.mjs";
 import { railDecorFor } from "../../core/rail-decor.mjs";
+import { mountTracker } from "../../core/player-initiative.mjs";
 import { onThemeChange, scaledMs } from "../../core/theme.mjs";
 import { faceLocator } from "../../core/face-frame.mjs";
 import { CARD_BOX, TURN_ENGRAVING, EYE_FRAMES, EYE_X, STRIP_BLEED, CONDITION_CHIP_MAX, cardKind, eyeFrames, hpReading, medallion, medallionKind, nextCandidate, roundDial, portraitHeight, stripBoxes } from "./cutline.mjs";
@@ -1652,6 +1653,7 @@ export class GLUniverseInitiativeOverlay {
     // encounter starts — so they can stage rail placement and per-combatant
     // visibility (hide/mystery) privately. Players only ever see it once combat
     // has actually started.
+    mountTracker(this, combat, portraitEdge());
     const hasCombatants = Boolean(combat?.combatants?.size);
     const hasActiveCombat = hasCombatants && (Boolean(combat?.started) || game.user.isGM);
     // While a cinematic start plays, its sort shows these same cards in the
@@ -4291,7 +4293,7 @@ export class GLUniverseInitiativeOverlay {
       // a rail with no room is worse than a covered round block.
       if (beside && across) top = Math.max(top, Math.min(Math.round(dock.bottom) + PLACE_GAP, Math.round(viewportH * PLACE_TOP_MAX)));
     }
-    this._placement = { edge, top, inset };
+    this._placement = { edge, top, inset, reach: width + reach + PLACE_GAP };
     return this._placement;
   }
 
