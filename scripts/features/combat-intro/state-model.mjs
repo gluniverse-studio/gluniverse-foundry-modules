@@ -91,6 +91,13 @@ export function npcGroups(slots) {
 
 const SLOT_KEYS = ["id", "combatantId", "kind", "group", "side", "boss", "actorUuid", "tokenUuid", "name", "img", "ownerId", "appearanceUserId", "statistic", "locked", "stats", "mods", "throw"];
 
+// A timestamp of zero means the encounter already has a score. Never put
+// that score in the public flag, even when a player rolled it.
+export function withExistingInitiative(slot, initiative) {
+  if (!slot || slot.throw || !Number.isFinite(initiative)) return slot;
+  return { ...slot, throw: { at: 0, seed: 0, seq: 0 } };
+}
+
 function normalizeThrow(t) {
   if (!t || typeof t !== "object") return null;
   const at = num(t.at, NaN), seed = num(t.seed, NaN), seq = num(t.seq, NaN);

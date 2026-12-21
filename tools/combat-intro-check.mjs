@@ -126,7 +126,7 @@ if (!/readState\(combat\)/.test(main.match(/mutate\(combat, fn\) \{[\s\S]*?\n  \
 if (!/game\.time\.serverTime \+ CUE_LEAD_MS/.test(main)) fail("timing: cues must be stamped in server time");
 if (!/HANDOFF_HOOK/.test(main) || !read("scripts/features/initiative/gluniverse-initiative.mjs").includes("gluniverse.combatIntro.handoff")) fail("handoff: the rail does not listen for the handoff hook");
 if (C.HANDOFF_HOOK !== "gluniverse.combatIntro.handoff") fail("handoff: hook name drifted from the rail's");
-const rail = read("scripts/features/initiative/gluniverse-initiative.mjs");
+const rail = read("scripts/features/initiative/gluniverse-initiative.mjs").replaceAll("\r\n", "\n");
 if (/from\s+["'][^"']*combat-intro/.test(rail)) fail("rail: the initiative tracker must not import combat-intro (it reaches it through the suite API)");
 if (!/canStart\?\.\(/.test(rail) || !/cinematicStart/.test(rail)) fail("rail: the Start button must ask api.canStart and dispatch cinematicStart");
 if (!rail.includes("gluniverse.combatIntro.ready")) fail("rail: it must re-render on gluniverse.combatIntro.ready, or the Start button never appears");

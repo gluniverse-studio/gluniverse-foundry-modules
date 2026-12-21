@@ -39,7 +39,7 @@ import {
 import { INTRO_MS, SORT_MS, HANDOFF_MS, phaseClock, phaseLength, sortReadyAt } from "./timeline.mjs";
 import {
   publicSlot, npcGroups, normalizeState, canAdvance, entitled, mayAct, sealResult, normalizeResult,
-  normalizeIntent, orderFrom, commitEntries,
+  normalizeIntent, orderFrom, commitEntries, withExistingInitiative,
 } from "./state-model.mjs";
 import overlay from "./overlay.mjs";
 import {
@@ -249,9 +249,10 @@ function railRect() {
 
 /** Values the sort may print: every client has them once the batch write landed. */
 function extrasFor(combat, state) {
-  if (!["sorting", "handoff"].includes(state.phase)) return {};
+  const sorted = ["sorting", "handoff"].includes(state.phase);
   const totals = new Map();
   for (const s of state.slots) {
+    if (!sorted && !(s.kind === "pc" && s.throw?.at === 0)) continue;
     const v = combat.combatants.get(s.combatantId)?.initiative;
     if (Number.isFinite(v)) totals.set(s.id, v);
   }
@@ -538,7 +539,17 @@ const conductor = {
   /** intro → rolling, then check at once: a table of only hidden creatures is ready immediately. */
   async toRolling(combat, seqId) {
     await this.advance(combat, seqId, "intro", "rolling");
+    await this.adoptScores(combat, seqId);
     this.maybeSort(combat);
+  },
+
+  // A sheet or HUD dialog opened before staging can finish during the intro.
+  async adoptScores(combat, seqId) {
+    await this.mutate(combat, state => {
+      if (state.id !== seqId || !["intro", "rolling"].includes(state.phase)) return null;
+      const slots = state.slots.map(s => withExistingInitiative(s, combat.combatants.get(s.combatantId)?.initiative));
+      return slots.some((s, i) => s !== state.slots[i]) ? { ...state, slots } : null;
+    });
   },
 
   /** sorting → handoff, and the finish timed from the handoff's OWN stamp. */
@@ -679,6 +690,11 @@ const conductor = {
       const slot = state?.slots.find((s) => s.id === slotId);
       if (!slot || slot.throw || state.id !== seqId || state.phase !== "rolling") return;
       this.ensurePrivate(state, combat);
+      const alreadyRolled = () => Number.isFinite(combat.combatants.get(slot.combatantId)?.initiative);
+      if (alreadyRolled()) {
+        await this.adoptScores(combat, seqId);
+        return this.maybeSort(combat);
+      }
       const kept = this.private.results[slotId];
       if (kept) {
         // Rolled, but the reload came before its throw stamp was written: replay it, never re-roll.
@@ -695,6 +711,10 @@ const conductor = {
         err("combat-intro: roll failed", e);
         ui.notifications?.error(F("GLCI.warn.rollFailed", { name: slot.name }));
         return;
+      }
+      if (alreadyRolled()) {
+        await this.adoptScores(combat, seqId);
+        return this.maybeSort(combat);
       }
       const seq = (this.private.seq[slotId] = (this.private.seq[slotId] ?? 0) + 1);
       const full = {
@@ -744,6 +764,7 @@ const conductor = {
       // Hidden combatants roll now, silently, with PF2e's own statistic.
       const hidden = [];
       for (const h of this.private.hidden ?? []) {
+        if (Number.isFinite(combat.combatants.get(h.combatantId)?.initiative)) continue;
         const actor = await fromUuid(h.actorUuid);
         if (!actor) continue;
         try {
@@ -753,7 +774,9 @@ const conductor = {
         } catch (e) { warn("combat-intro: hidden roll failed", e); }
       }
       const results = new Map(Object.entries(this.private.results));
-      await commitInitiatives(combat, commitEntries(results, state.slots, hidden));
+      const writes = commitEntries(results, state.slots, hidden)
+        .filter(entry => combat.combatants.get(entry.id)?.initiative == null);
+      if (writes.length) await commitInitiatives(combat, writes);
       // A boss's extra turns are placed by Boss Creatures off the boss's committed
       // initiative, on a hook of its own: the sort waits for them, so it plays the
       // order the rail will really show.
@@ -908,7 +931,9 @@ async function buildSlots(combat, only = null) {
       statistic, locked: false,
       stats: isPC ? statisticsOf(actor) : [], mods: probe?.mods ?? [],
     });
-    if (slot) slots.push(slot);
+    // Already rolled on the sheet or either rail. Keep the card in the sort
+    // without replaying dice, publishing a total or writing it a second time.
+    if (slot) slots.push(withExistingInitiative(slot, c.initiative));
   }
   return { slots, hidden };
 }
@@ -1025,6 +1050,12 @@ export function onInit() {
     if (conductor.private?.combatId === combat.id) conductor.cancel(combat).catch(() => {});
   });
   Hooks.on("createCombatant", (combatant) => onCombatantCreated(combatant));
+  Hooks.on("updateCombatant", (c, change) => {
+    if (!readyDone || !isConductor() || !Number.isFinite(change.initiative)) return;
+    const combat = c.parent, state = readState(combat);
+    if (!state || conductor.sorting === state.id || !state.slots.some(s => s.combatantId === c.id && !s.throw)) return;
+    conductor.adoptScores(combat, state.id).then(() => conductor.maybeSort(combat));
+  });
   Hooks.on("deleteCombatant", (combatant) => {
     if (readyDone && isConductor() && readState(combatant.parent)) conductor.dropCombatant(combatant.parent, combatant.id).catch(() => {});
   });
@@ -1092,7 +1123,8 @@ function resumeConductor(combat, state) {
     // The private half is gone. While rolling, a thrown slot whose result is
     // lost goes back to "ready" so it can be rolled again; past the roll the
     // values are already committed, so the clock simply carries on.
-    if (state.phase === "rolling") conductor.mutate(combat, (s) => ({ ...s, slots: s.slots.map((x) => ({ ...x, throw: null })) }));
+    if (state.phase === "rolling") conductor.mutate(combat, (s) => ({ ...s, slots: s.slots.map((x) =>
+      Number.isFinite(combat.combatants.get(x.combatantId)?.initiative) ? x : { ...x, throw: null }) }));
   }
   if (state.phase === "intro") conductor.at(state.at + INTRO_MS, () => conductor.toRolling(combat, state.id));
   if (state.phase === "rolling") conductor.maybeSort(combat);

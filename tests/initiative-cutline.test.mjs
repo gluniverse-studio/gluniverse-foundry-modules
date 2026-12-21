@@ -8,7 +8,7 @@ import {
 } from "../scripts/features/initiative/cutline.mjs";
 import { projectCover } from "../scripts/core/face-frame-math.mjs";
 
-const css = readFileSync(new URL("../styles/initiative.css", import.meta.url), "utf8");
+const css = readFileSync(new URL("../styles/initiative.css", import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const MODES = { NONE: 0, CONTROL: 10, OWNER_HOVER: 20, HOVER: 30, OWNER: 40, ALWAYS: 50 };
 const BOX = { normal: CARD_BOX.normal, expanded: CARD_BOX.active };
 

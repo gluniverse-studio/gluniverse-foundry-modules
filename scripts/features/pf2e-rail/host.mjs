@@ -33,6 +33,7 @@
  * two to each other, and `onClick` below answers each.
  */
 import { SUITE_ID, warn } from "../../core/const.mjs";
+import { mountHud } from "../../core/player-initiative.mjs";
 import { escapeHTML as esc } from "../../core/util.mjs";
 import { Suite } from "../../core/registry.mjs";
 import * as V from "./view.mjs";
@@ -727,6 +728,7 @@ export class RailHost {
       if (mo.kit?.includes("loose")) playLoose(this);
       /* Aim ended: its card lets go of the mark */
       if (mo.kit?.includes("unaim")) D.aimEnds(this.root, aimCard);
+      mountHud(this.root, this.subj, this.model);
     }
     this.fresh = false;
   }
@@ -806,6 +808,7 @@ export class RailHost {
     for (const h of heroes) h.remove();
     this.el.innerHTML = V.RAIL(this.compose(), t);
     const root = this.root;
+    mountHud(root, this.subj, this.model);
     if (!arrive && same) D.switchCommands(root, was?.dataset.commands);
     if (heroes.length) { const box = document.createElement("div"); box.append(...heroes); D.carryKitCard(box, root); }
     this.light.attach(root);

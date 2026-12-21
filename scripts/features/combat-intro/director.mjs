@@ -844,7 +844,7 @@ export class Director {
       const stagger = Math.min(.28, i * .04);
       const appear = still ? Number(dealT > 0)
         : phase === "rolling" ? clamp01((dealT - 0.25 - stagger) / 0.45) : dealT;
-      const vis = (appear >= 1 ? 1 : Math.max(0, outBack(appear))) * sortHide;
+      const vis = s.throw?.at === 0 ? 0 : (appear >= 1 ? 1 : Math.max(0, outBack(appear))) * sortHide;
       if (l?.die) {
         l.die.setPose?.(pose);
         this.dice.place(l.die, { x: a.x, y: a.y, size: a.size * (s.kind === "pc" ? 0.84 : 1.0) }, lift, Math.max(0.0001, scale * vis));
