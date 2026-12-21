@@ -347,10 +347,6 @@
 .glct-trk-skin .trk-pie[data-motion="none"] > *,
 .glct-trk-skin:is(.gl-motion-reduced *, .gl-motion-none *) .trk-pie > * { transition: none; }
 .glct-trk-skin:is(.gl-motion-reduced *, .gl-motion-none *) .trk-strike { display: none; }
-@media (prefers-reduced-motion: reduce) {
-  .glct-trk-skin .trk-pie > * { transition: none; }
-  .glct-trk-skin .trk-strike { display: none; }
-}
 .glct-trk-skin .trk-reel { display: inline-block; height: 1em; overflow: hidden; }
 .glct-trk-skin .trk-strip { display: flex; flex-direction: column; transition: transform var(--gl-d-swift) var(--gl-ease); }
 .glct-trk-skin .trk-strip > span { display: block; height: 1em; line-height: 1; text-align: center; }

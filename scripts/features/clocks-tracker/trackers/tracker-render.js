@@ -120,8 +120,7 @@ export function makePie(n, size) {
 // The strike belongs to the destination, never to the moving fill. Replace
 // it on interruption so an abandoned slot can't flash after a reversal.
 function strikeDial(parts, full) {
-  if (parts.pie.closest(".is-compact, .gl-motion-reduced, .gl-motion-none")
-    || document.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (parts.pie.closest(".is-compact, .gl-motion-reduced, .gl-motion-none")) return;
   const strike = document.createElementNS(SVG, "path");
   strike.setAttribute("class", "trk-strike");
   strike.setAttribute("d", full
