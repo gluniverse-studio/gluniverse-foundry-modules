@@ -171,56 +171,72 @@ section("pool results");
 /* ---------------------------------- view ---------------------------------- */
 section("clock sectors");
 {
-  const { makePie, clockBeat, TrackerList } = await import(new URL(FILES.render, HERE));
-  const paired = (types, compact = false) => {
-    const children = types.map(type => ({
-      dataset: { type }, classList: { toggle(key, on) { this[key] = on; } },
-    }));
-    TrackerList.prototype.layoutClocks.call({ variant: "dock", compact, host: { children } });
-    return children.map(c => Number(c.classList["is-paired"])).join("");
-  };
-  check("clocks pair in reading order, leaving an odd clock full width",
-    paired(["clock", "clock", "clock", "point", "clock", "clock"]) === "110011");
-  check("five clocks occupy two pairs and one final row",
-    paired(Array(5).fill("clock")) === "11110");
-  check("six clocks occupy three pairs", paired(Array(6).fill("clock")) === "111111");
-  check("a section break keeps clocks apart", paired(["clock", "separator", "clock"]) === "000");
-  check("compact mode keeps one clock per row", paired(["clock", "clock"], true) === "00");
+  const { makePie, TrackerList } = await import(new URL(FILES.render, HERE));
+  const css = read("styles/clocks-tracker-trackers.css");
+  check("clocks share the row diameter", /\.trk-pie \{[^}]*width: var\(--trk-diameter\)/.test(css) && !css.includes("is-paired"));
   const previous = globalThis.document;
-  globalThis.document = {
-    createElementNS: (_, tag) => ({
-      tag, attributes: {}, children: [], dataset: {}, style: { setProperty() {} },
-      setAttribute(k,v) { this.attributes[k] = v; },
-      append(child) { child.parentNode = this; this.children.push(child); },
-      closest() { return null; }, addEventListener() {},
-      cloneNode() { return { ...this, attributes: { ...this.attributes } }; },
-      remove() { this.parentNode.children = this.parentNode.children.filter(c => c !== this); },
-    }),
-  };
+  const element = tag => ({
+    tag, attributes: {}, children: [], dataset: {},
+    classList: { add() {}, toggle() {} },
+    style: { setProperty(k,v) { this[k] = String(v); } },
+    closest() { return null; },
+    setAttribute(k,v) { this.attributes[k] = v; },
+    append(...nodes) { for (const node of nodes) node.parentNode = this; this.children.push(...nodes); },
+    remove() {
+      if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(node => node !== this);
+      this.parentNode = null;
+    },
+    insertBefore(node) { this.firstChild = node; },
+  });
+  globalThis.document = { createElement: element, createElementNS: (_, tag) => element(tag) };
   try {
-    for (let n=1; n<=24; n++) {
-      const { svg, segs } = makePie(n,30);
-      check(`clock ${n} has no centre cover or digits`,
-        svg.children.every(child => child.tag === "path") && svg.children.length === n + 2);
-      check(`clock ${n} draws full wedges`, segs.length === n && segs.every(s => {
-        const d = s.attributes.d;
-        return s.tag === "path" && d.endsWith("Z") && !/NaN|Infinity/.test(d)
-          && (n === 1 ? d.split("A18").length === 3 : d.startsWith("M20 20 L"));
-      }));
+    const dial = makePie(6, 56);
+    const hub = dial.children.find(node => node.attributes.class === "trk-hub").attributes;
+    const pivot = /\.trk-hand,\s*\.glct-trk-skin \.trk-strike\s*\{[^}]*transform-origin:\s*([^;]+)/.exec(css)?.[1];
+    check("the hand and impact rotate around the actual hub in SVG coordinates",
+      pivot === `${hub.cx}px ${hub.cy}px`);
+    for (let n = 1; n <= 24; n++) {
+      const svg = makePie(n, 38);
+      const part = cls => svg.children.find(node => node.attributes.class === cls);
+      const cuts = part("trk-cuts").attributes.d;
+      check(`clock ${n} has fixed dividers and no digits`,
+        !svg.children.some(node => node.tag === "text") && !/NaN|Infinity/.test(cuts)
+        && (cuts.match(/M20 20L/g) ?? []).length === (n === 1 ? 0 : n));
+      check(`clock ${n} draws the fill and rim from twelve in slot units`,
+        ["trk-fill", "trk-rim", "trk-trail"].every(cls => {
+          const arc = part(cls).attributes;
+          return arc.pathLength === String(n) && arc["stroke-dasharray"] === `${n} ${n}`
+            && arc.transform === "rotate(-90 20 20)";
+        }));
     }
-    check("a clock has no icon over its progress", !/dial\.append\(svg,/.test(code(FILES.render)));
-    const parts = makePie(6, 104);
-    const at = value => ({ value, max: 6 });
-    clockBeat(parts, at(4), at(6));
-    const close = parts.beat;
-    check("the last step closes the rim", close.dataset.edge === "close" && close.children.at(-1).tag === "circle");
-    clockBeat(parts, at(6), at(3));
-    check("reopening cancels the closing beat and withdraws in reverse order",
-      !parts.svg.children.includes(close) && parts.beat.dataset.edge === "open"
-      && [5,4,3].every((n,i) => parts.beat.children[i].attributes.d === parts.segs[n].attributes.d));
-    parts.svg.closest = () => true;
-    clockBeat(parts, at(3), at(6));
-    check("reduced motion clears the beat", parts.svg.children.length === 8);
+    const list = new TrackerList(element("div"));
+    const paint = (value, animate = true) => list.update({
+      rows: [V.rowView({ id: "test", name: "Test", type: "clock", slices: 6, value })],
+    }, { animate });
+    paint(4);
+    const { el, parts } = list.rows.get("test");
+    const pie = parts.pie;
+    check("the clock has no visible numeric reel but keeps the exact count on hover and for AT",
+      !parts.reel && !parts.cap && el.title.includes("4/6") && el.attributes["aria-label"] === el.title);
+    check("first paint is static", pie.dataset.motion === "none" && pie.style["--trk-remaining"] === "2");
+    paint(6);
+    check("closing the clock fills the same dial", pie.dataset.motion === "gain" && pie.style["--trk-remaining"] === "0");
+    const close = parts.strike;
+    check("the hand completes a full turn and lands a ring", pie.style["--trk-angle"] === "360deg"
+      && close.attributes.d.includes("a20 20"));
+    paint(3);
+    check("reversing replaces the old strike at the new angle", !pie.children.includes(close)
+      && pie.style["--trk-angle"] === "180deg" && pie.children.includes(parts.strike));
+    check("reopening retargets the same dial and updates its accessible count",
+      list.rows.get("test").parts.pie === pie && pie.dataset.motion === "lose"
+      && pie.style["--trk-remaining"] === "3" && el.attributes["aria-label"].includes("3/6"));
+    paint(0, false);
+    check("silent changes cancel the strike", !pie.children.some(node => node.attributes.class === "trk-strike"));
+    check("non-animated updates set the final clock state immediately",
+      pie.dataset.motion === "none" && pie.style["--trk-remaining"] === "6");
+    pie.closest = () => true;
+    paint(2);
+    check("reduced motion leaves no strike to replay", !pie.children.some(node => node.attributes.class === "trk-strike"));
   } finally {
     if (previous === undefined) delete globalThis.document;
     else globalThis.document = previous;

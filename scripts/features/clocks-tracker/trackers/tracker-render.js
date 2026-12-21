@@ -57,8 +57,10 @@ function button(act, cls, glyph, title) {
 
 /* --------------------------------- pieces --------------------------------- */
 
-/** Full sectors from twelve o'clock, clockwise. The rim ticks sit outside
- * the wedges so the smallest clock still has its entire face for progress. */
+let dialSerial = 0;
+
+/** A stroke as wide as the diameter of its centreline draws a solid pie.
+ * One path unit is one slot. Fixed dividers stay above the moving fill. */
 export function makePie(n, size) {
   const svg = document.createElementNS(SVG, "svg");
   svg.setAttribute("viewBox", "-2 -2 44 44");
@@ -66,74 +68,68 @@ export function makePie(n, size) {
   svg.setAttribute("height", String(size));
   svg.setAttribute("class", "trk-pie");
   svg.setAttribute("aria-hidden", "true");
-  const point = (i) => {
-    const angle = (i % n) * 2 * Math.PI / n;
-    return [20 + 18 * Math.sin(angle), 20 - 18 * Math.cos(angle)].map(v => v.toFixed(4)).join(" ");
-  };
-  const segs = [];
-  for (let i = 0; i < n; i++) {
-    const sector = document.createElementNS(SVG, "path");
-    // A single sector needs two arcs because a full turn has identical endpoints.
-    sector.setAttribute("d", n === 1
-      ? "M20 2 A18 18 0 1 1 20 38 A18 18 0 1 1 20 2 Z"
-      : `M20 20 L${point(i)} A18 18 0 0 1 ${point(i+1)} Z`);
-    sector.setAttribute("class", "trk-seg");
-    svg.append(sector);
-    segs.push(sector);
+
+  function mark(tag, cls, attrs) {
+    const node = document.createElementNS(SVG, tag);
+    node.setAttribute("class", cls);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+    svg.append(node);
+    return node;
   }
-  // Major ticks sit on sector boundaries, outside the unbroken disc.
-  const index = document.createElementNS(SVG, "path");
-  const ticks = n * Math.ceil(36 / n);
-  const marks = [];
-  for (let i = 0; i < ticks; i++) {
-    const angle = i * 2 * Math.PI / ticks;
-    const at = (radius) => [20 + radius * Math.sin(angle), 20 - radius * Math.cos(angle)]
+  const circle = (cls, r) => mark("circle", cls, { cx: 20, cy: 20, r });
+  // Each mounted surface owns its paint server, even when a sample and the
+  // live tracker have the same id. Shade the face without tinting the rim.
+  const id = `glct-dial-${++dialSerial}`;
+  const shade = mark("radialGradient", "trk-shade", { id });
+  for (const [offset, alpha] of [[0,.48], [.52,.12], [.85,0], [.97,.18], [1,0]]) {
+    const stop = document.createElementNS(SVG, "stop");
+    stop.setAttribute("offset", String(offset));
+    stop.setAttribute("stop-opacity", String(alpha));
+    shade.append(stop);
+  }
+  circle("trk-face", 18);
+  circle("trk-track", 20);
+  for (const arc of [circle("trk-trail", 9), circle("trk-fill", 9), circle("trk-rim", 20)]) {
+    arc.setAttribute("transform", "rotate(-90 20 20)");
+    arc.setAttribute("pathLength", String(n));
+    arc.setAttribute("stroke-dasharray", `${n} ${n}`);
+  }
+  circle("trk-glaze", 18).setAttribute("fill", `url(#${id})`);
+  circle("trk-bevel", 17.1);
+  const cuts = [], ticks = [], minor = [];
+  const step = Math.max(1, Math.round(48 / n));
+  for (let i = 0; i < n * step; i++) {
+    const angle = i * 2 * Math.PI / (n * step);
+    const at = radius => [20 + radius * Math.sin(angle), 20 - radius * Math.cos(angle)]
       .map(v => v.toFixed(3)).join(" ");
-    marks.push(`M${at(19)}L${at(i % (ticks / n) ? 20 : 21.3)}`);
+    if (i % step) {
+      minor.push(`M${at(21.6)}L${at(22.6)}`);
+      continue;
+    }
+    if (n > 1) cuts.push(`M20 20L${at(18.5)}`);
+    ticks.push(`M${at(18.5)}L${at(21.1)}`);
   }
-  index.setAttribute("d", marks.join(""));
-  index.setAttribute("class", "trk-index");
-  svg.append(index);
-  const origin = document.createElementNS(SVG, "path");
-  origin.setAttribute("d", "M18.7 -1.6H21.3L20 1.4Z");
-  origin.setAttribute("class", "trk-origin");
-  svg.append(origin);
-  return { svg, segs };
+  mark("path", "trk-cuts", { d: cuts.join("") });
+  mark("path", "trk-index", { d: ticks.join("") });
+  mark("path", "trk-minor", { d: minor.join("") });
+  mark("path", "trk-hand", { d: "M20 20L19.25 3L20 1.5L20.75 3Z M20 -3.6L22.2 -.4L20 2.3L17.8 -.4Z" });
+  circle("trk-hub", 1.65);
+  return svg;
 }
 
-// The real sectors always hold the final state. Animate only the changed
-// wedges above them, so the next click can interrupt at any point.
-export function clockBeat(parts, from, to) {
-  parts.beat?.remove();
-  const svg = parts.segs[0].parentNode;
-  if (!from || svg.closest(".gl-motion-reduced, .gl-motion-none")) return;
-  const down = to.value < from.value;
-  const beat = document.createElementNS(SVG, "g");
-  beat.setAttribute("class", "trk-beat");
-  beat.dataset.change = down ? "lose" : "gain";
-  const count = Math.abs(to.value - from.value);
-  for (let i = 0; i < count; i++) {
-    const index = down ? from.value - 1 - i : from.value + i;
-    const copy = parts.segs[index].cloneNode(false);
-    copy.setAttribute("class", "trk-afterimage");
-    copy.style.setProperty("--trk-step", i / count);
-    beat.append(copy);
-  }
-  if (to.value === to.max || from.value === from.max) {
-    const ring = document.createElementNS(SVG, "circle");
-    ring.setAttribute("class", "trk-impact");
-    ring.setAttribute("cx", "20");
-    ring.setAttribute("cy", "20");
-    ring.setAttribute("r", "18");
-    ring.setAttribute("pathLength", "1");
-    beat.append(ring);
-    beat.dataset.edge = down ? "open" : "close";
-  }
-  beat.addEventListener("animationend", (ev) => {
-    if (ev.target === beat) beat.remove();
-  });
-  parts.beat = beat;
-  svg.append(beat);
+// The strike belongs to the destination, never to the moving fill. Replace
+// it on interruption so an abandoned slot can't flash after a reversal.
+function strikeDial(parts, full) {
+  if (parts.pie.closest(".is-compact, .gl-motion-reduced, .gl-motion-none")
+    || document.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const strike = document.createElementNS(SVG, "path");
+  strike.setAttribute("class", "trk-strike");
+  strike.setAttribute("d", full
+    ? "M20 0a20 20 0 1 1 0 40a20 20 0 1 1 0 -40"
+    : "M20 -2v-4 M16 -1l-1 -2.4 M24 -1l1 -2.4 M12 1.7Q20 -1.7 28 1.7");
+  strike.onanimationend = strike.onanimationcancel = () => strike.remove();
+  parts.pie.append(strike);
+  parts.strike = strike;
 }
 
 /** Per-digit reels: each digit is a strip of 0–9 moved into place. */
@@ -189,7 +185,6 @@ export class TrackerList {
     this.onAction = onAction;
     this.variant = variant;
     this.rows = new Map();     // id -> { el, view, parts }
-    this.compact = false;
     host.classList.add("trk-list");
     if (onAction) this.#wire();
   }
@@ -197,7 +192,6 @@ export class TrackerList {
   /** Draw `view` (./view.js listView). `animate: false` for a first paint. */
   update(view, { animate = true } = {}) {
     const want = view.rows;
-    this.compact = !!view.compact;
     const next = new Map();
     let prev = null;
     for (const r of want) {
@@ -214,21 +208,6 @@ export class TrackerList {
     }
     for (const [id, rec] of this.rows) if (!next.has(id)) rec.el.remove();
     this.rows = next;
-    this.layoutClocks();
-  }
-
-  // Pair only adjacent visible clocks. Keep the DOM order and keyed rows
-  // intact, including when a drag or a player's visibility splits a pair.
-  layoutClocks() {
-    if (this.variant !== "dock") return;
-    const rows = [...this.host.children];
-    let previousPaired = false;
-    for (const [i, row] of rows.entries()) {
-      const startsPair = !this.compact && !previousPaired && row.dataset.type === "clock"
-        && rows[i + 1]?.dataset.type === "clock";
-      row.classList.toggle("is-paired", previousPaired || startsPair);
-      previousPaired = startsPair;
-    }
   }
 
   /** The element for a tracker id (drag-reorder, menus). */
@@ -278,10 +257,9 @@ export class TrackerList {
         dial.append(parts.roll);
       } else dial.append(parts.die);
     } else if (r.meter?.kind === "pie") {
-      const { svg, segs } = makePie(r.meter.n, r.prominent ? 104 : 90);
-      dial.append(svg);
+      parts.pie = makePie(r.meter.n, r.prominent ? 56 : 38);
+      dial.append(parts.pie);
       if (r.canStep) dial.dataset.trkAct = "value";
-      parts.segs = segs;
     } else if (r.type !== "point") {
       dial.append(icon(TYPE_ICON[r.type]));
     }
@@ -304,17 +282,18 @@ export class TrackerList {
     main.append(subline);
     row.append(main);
 
-    // the value: a rolling number and its cap
-    const val = el("div", "trk-val");
-    parts.reel = el("span", "trk-num");
-    parts.cap = el("span", "trk-cap");
-    val.append(parts.reel, parts.cap);
-    if (isDice(r) ? r.rollable : r.canStep) val.dataset.trkAct = "value";
-    parts.val = val;
-
-    const side = el("div", "trk-side");
-    side.append(val);
-    row.append(side);
+    // The dial carries the clock value. #tag keeps its exact count accessible.
+    if (!parts.pie) {
+      const val = el("div", "trk-val");
+      parts.reel = el("span", "trk-num");
+      parts.cap = el("span", "trk-cap");
+      val.append(parts.reel, parts.cap);
+      if (isDice(r) ? r.rollable : r.canStep) val.dataset.trkAct = "value";
+      parts.val = val;
+      const side = el("div", "trk-side");
+      side.append(val);
+      row.append(side);
+    }
 
     if (r.menu && this.variant !== "sample") {
       const tools = el("div", "trk-tools");
@@ -346,7 +325,7 @@ export class TrackerList {
       parts.meter = meter;
     }
 
-    row.append(el("i", "trk-sweep"));
+    if (!parts.pie) row.append(el("i", "trk-sweep"));
     if (r.canStep || r.canRoll || r.menu) row.tabIndex = 0;
 
     const rec = { el: row, view: r, parts };
@@ -376,8 +355,11 @@ export class TrackerList {
     }
     parts.name.textContent = r.name || L(`GLCT.tracker.types.${r.type}`);
     if (parts.sub) parts.sub.textContent = text(r.sub, L);
-    setReel(parts.reel, r.type === "die" && r.size ? `d${r.size}` : r.value ?? 0);
-    parts.cap.textContent = r.cap ?? "";
+    if (parts.reel) {
+      if (r.type === "point") parts.reel.textContent = String(r.value);
+      else setReel(parts.reel, r.type === "die" && r.size ? `d${r.size}` : r.value ?? 0);
+      parts.cap.textContent = r.cap ?? "";
+    }
     this.#meter(rec, r, null);
     this.#tag(rec, r, false);
     if (parts.roll) parts.roll.disabled = !r.canRoll;
@@ -397,11 +379,27 @@ export class TrackerList {
     }
     parts.name.textContent = r.name || this.L(`GLCT.tracker.types.${r.type}`);
     if (parts.sub) parts.sub.textContent = text(r.sub, this.L);
+    if (parts.pie) {
+      if (before.value !== r.value) this.#meter(rec, r, animate ? before : null);
+      this.#tag(rec, r, false);
+      return;
+    }
     parts.cap.textContent = r.cap ?? "";
     if (parts.roll) parts.roll.disabled = !r.canRoll;
 
     const moved = before.value !== r.value;
-    const rolled = setReel(parts.reel, r.type === "die" && r.size ? `d${r.size}` : r.value ?? 0);
+    let rolled = true;
+    if (r.type === "point") {
+      if (moved) {
+        const next = el("span", "trk-current", String(r.value));
+        if (animate && !rec.el.closest(".gl-motion-reduced, .gl-motion-none")) {
+          const old = el("span", "trk-previous", String(before.value));
+          old.setAttribute("aria-hidden", "true");
+          old.addEventListener("animationend", () => old.remove(), { once: true });
+          parts.reel.replaceChildren(old, next);
+        } else parts.reel.replaceChildren(next);
+      }
+    } else rolled = setReel(parts.reel, r.type === "die" && r.size ? `d${r.size}` : r.value ?? 0);
     this.#meter(rec, r, animate && moved ? before : null);
     this.#tag(rec, r, animate && before.tag !== r.tag);
     if (!animate || !moved) return;
@@ -409,7 +407,7 @@ export class TrackerList {
     rec.el.dataset.dir = r.value > before.value ? "up" : "down";
     flash(rec.el);
     if (!rolled) flash(parts.reel, "pop");
-    if (r.type !== "clock") this.#delta(rec, before.value, r.value);
+    this.#delta(rec, before.value, r.value);
   }
 
   #classes(rec, r) {
@@ -426,12 +424,14 @@ export class TrackerList {
     const { parts } = rec;
     if (parts.die) paintDie(parts.die, r.size);
     const filled = r.meter?.filled ?? 0;
-    if (parts.segs) {
-      if (from) clockBeat(parts, from, r);
-      parts.segs.forEach((s, i) => {
-        const on = i < filled;
-        s.classList.toggle("is-on", on);
-      });
+    if (parts.pie) {
+      // CSS retargets an interrupted sweep from the current angle.
+      parts.strike?.remove();
+      const degrees = filled * 360 / r.meter.n;
+      parts.pie.dataset.motion = !from ? "none" : filled > from.value ? "gain" : "lose";
+      parts.pie.style.setProperty("--trk-angle", `${degrees}deg`);
+      parts.pie.style.setProperty("--trk-remaining", r.meter.n - filled);
+      if (from) strikeDial(parts, filled === r.meter.n);
     }
     if (parts.cells) {
       parts.cells.forEach((c, i) => {
@@ -467,7 +467,7 @@ export class TrackerList {
   /** A "+1" chip that rises off the value and fades (one at a time). */
   #delta(rec, from, to) {
     const t = deltaText(from, to);
-    if (!t) return;
+    if (!t || rec.el.closest(".gl-motion-reduced, .gl-motion-none")) return;
     rec.parts.delta?.remove();
     const chip = el("span", "trk-delta", t);
     chip.dataset.dir = to > from ? "up" : "down";

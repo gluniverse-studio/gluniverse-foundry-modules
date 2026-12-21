@@ -62,15 +62,19 @@ the time engine (see the clocks-tracker section of `feature-checks.md`).
 
 ## In play
 
-The dock pairs adjacent visible clocks in the same row. A clock without a
-partner spans the dock. New shared clocks lead the current section, after
-any clocks already there. The GM can drag either clock by its grip to
-reorder the pair or move it elsewhere. Existing saved order is respected.
+Each clock occupies one resource row. New shared clocks lead the current
+section, after any clocks already there. The GM can drag rows by their grips.
+Existing saved order is respected.
 
-Clock wedges fill clockwise from twelve and meet at the centre. Hover for
-the exact count. The accessible name includes it too. Compact mode places
-the count beside the disc. A long tick marks each sector boundary. The dock
-scrolls when the list exceeds 65% of the viewport height or 680 pixels.
+The clock face shows progress without a numeric column. Hover for the exact
+count, which is also part of the accessible name. The fill and rim sweep
+clockwise from twelve on gains and back on losses under fixed dividers.
+The hand leads the fill to the next mark. A short trail recedes on losses.
+The last step closes the ring as the completion label appears. Prominent
+clocks have a stronger rim and larger dial. Compact mode keeps the sweep
+and omits the fine marks, hand and impact. Point totals roll up with a green
+triangle on gains and down with a red triangle on losses. The dock scrolls
+when the list exceeds 65% of the viewport height or 680 pixels.
 Bounded points use one division per point up to 20 divisions.
 
 Resource dice start at d12 by default. The editor offers d20, d12, d10, d8,
@@ -84,9 +88,9 @@ Other dice use a graphite finish with numerals. Nonstandard sizes use
 a generic d20 shape. The chat card reports the actual roll.
 
 Normal clocks stay white and ominous clocks stay red, even when prominent
-or complete. Lost wedges withdraw in reverse order. The rim closes on
-completion and unwinds when the clock reopens. Reduced and zero motion
-skip these effects. The GM’s controls appear on hover or keyboard focus.
+or complete. A second change during a sweep redirects it from its current
+position. Reduced and zero motion skip these effects. The GM’s controls
+appear on hover or keyboard focus.
 Compact mode retains dice rolls. The sheet keeps its editing controls
 in view. The editor leads with a live sample.
 

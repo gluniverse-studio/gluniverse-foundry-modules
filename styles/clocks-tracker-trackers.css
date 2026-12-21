@@ -183,11 +183,9 @@
 .glct-trk-skin .trk-empty.is-static { cursor: default; }
 .glct-trk-skin button.trk-empty:hover { background: var(--trk-ink-3); color: var(--trk-text); }
 
-/* The dock has two lanes for adjacent clocks. All other resources span both. */
-.glct-trk-skin .trk-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.glct-trk-skin .trk-list { display: grid; grid-template-columns: minmax(0,1fr); }
 .glct-trk-skin .trk-row {
   --trk-diameter: 38px;
-  --trk-clock: 84px;
   position: relative;
   grid-column: 1 / -1;
   display: grid;
@@ -202,7 +200,28 @@
   background: var(--trk-ink-1);
   border-top: 1px solid var(--trk-line);
 }
-.glct-trk-skin .trk-row.is-prominent { --trk-diameter: 46px; --trk-clock: 104px; }
+.glct-trk-skin .trk-row.is-prominent {
+  --trk-diameter: 46px;
+  box-shadow: inset 3px 0 var(--trk-tone);
+}
+.glct-trk-skin .trk-row.is-prominent[data-type="clock"] {
+  --trk-diameter: 56px;
+  background-image: linear-gradient(100deg, color-mix(in srgb,var(--trk-tone) 12%,transparent), transparent 75%);
+}
+.glct-trk-skin .trk-row[data-type="clock"] {
+  grid-template-columns: var(--trk-diameter) minmax(0,1fr) auto;
+  grid-template-areas: "dial main tools";
+}
+/* Keep the title on its baseline as the completion label comes and goes. */
+.glct-trk-skin [data-type="clock"] .trk-main { display: flex; align-items: center; gap: 6px; }
+.glct-trk-skin [data-type="clock"] .trk-subline { flex-shrink: 0; margin: 0 0 0 auto; font-size: var(--gl-is-t-meta); }
+.glct-trk-skin :not(.is-compact) > .trk-list .is-prominent[data-type="clock"] .trk-name-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .glct-trk-skin .trk-row:is(:hover,:focus-within) { background: var(--trk-ink-2); }
 .glct-trk-skin .trk-row.is-dragging { background: var(--trk-ink-4); z-index: 2; }
 .glct-trk-skin .trk-row[data-type="point"] {
@@ -250,63 +269,118 @@
 .glct-trk-skin .trk-cap:empty { display: none; }
 .glct-trk-skin .is-tagged .trk-num { color: var(--trk-tone); }
 
-/* Full wedges own the dial. Only the compact list needs a separate count. */
-.glct-trk-skin .trk-row[data-type="clock"] {
-  grid-template-columns: var(--trk-clock) minmax(0,1fr) auto;
-  grid-template-areas: "dial main tools";
+.glct-trk-skin .trk-pie {
+  --trk-turn: var(--gl-d-swift);
+  --trk-lead: var(--gl-d-brisk);
+  width: var(--trk-diameter);
+  height: auto;
+  aspect-ratio: 1;
+  display: block;
+  overflow: visible;
 }
-.glct-trk-skin .trk-row.is-paired {
-  grid-column: span 1;
-  grid-template-columns: minmax(0,1fr);
-  grid-template-rows: 104px 1fr;
-  grid-template-areas: "dial" "main";
-  align-items: start;
-  justify-items: center;
-  padding: 9px 5px 11px;
-  row-gap: 5px;
+.glct-trk-skin .trk-pie[data-motion="lose"] {
+  --trk-turn: var(--gl-d-brisk);
+  --trk-lead: var(--gl-d-quick);
 }
-.glct-trk-skin .is-paired .trk-main { width: 100%; text-align: center; }
-.glct-trk-skin .is-paired .trk-name, .glct-trk-skin .is-paired .trk-subline { justify-content: center; }
-.glct-trk-skin .is-paired.is-prominent .trk-name { font-size: 14px; }
-.glct-trk-skin .trk-row[data-type="clock"] .trk-name-text {
-  white-space: normal;
-  text-wrap: balance;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+.glct-trk-skin .trk-face { fill: color-mix(in srgb,var(--trk-tone) 8%,var(--trk-ink-5)); }
+.glct-trk-skin .trk-shade stop { stop-color: var(--trk-ink-0); }
+.glct-trk-skin .trk-glaze { pointer-events: none; }
+.glct-trk-skin .trk-bevel { fill: none; stroke: var(--trk-tone); stroke-width: .55; opacity: .48; }
+.glct-trk-skin .trk-track { fill: none; stroke: var(--trk-tone); stroke-opacity: .36; }
+.glct-trk-skin .trk-cuts, .glct-trk-skin .trk-index { fill: none; stroke: var(--trk-ink-1); stroke-width: 1; }
+.glct-trk-skin .trk-index { stroke-width: 1.35; }
+.glct-trk-skin .trk-minor { fill: none; stroke: var(--trk-tone); stroke-width: .65; opacity: .56; }
+.glct-trk-skin .trk-hub { fill: var(--trk-ink-1); stroke: var(--trk-tone); stroke-width: .75; }
+
+/* The hand leads. A translucent sweep precedes the fill on the way up
+   and lingers behind it on the way down. All angles retarget in place. */
+.glct-trk-skin :is(.trk-trail,.trk-fill,.trk-rim) {
+  fill: none;
+  stroke: var(--trk-tone);
+  stroke-width: 18;
+  stroke-dashoffset: var(--trk-remaining);
+  transition: stroke-dashoffset var(--trk-turn) var(--gl-ease-inout);
 }
-.glct-trk-skin .trk-row[data-type="clock"] .trk-side { display: none; }
-.glct-trk-skin .trk-row[data-type="clock"] .trk-dial { width: 100%; align-self: center; }
-.glct-trk-skin .trk-pie { width: min(100%,var(--trk-clock)); height: auto; aspect-ratio: 1; display: block; }
-.glct-trk-skin .trk-seg {
-  fill: var(--trk-ink-5);
+.glct-trk-skin .trk-trail { opacity: .36; transition-duration: var(--trk-lead); }
+.glct-trk-skin [data-motion="lose"] .trk-trail { transition-duration: var(--gl-d-move); }
+.glct-trk-skin .trk-rim { stroke-width: 1; transition-duration: var(--trk-lead); }
+.glct-trk-skin .is-prominent .trk-rim { stroke-width: 1.8; }
+/* The viewBox starts at (-2,-2). Its half-width is 22, but the hub is at (20,20). */
+.glct-trk-skin .trk-hand, .glct-trk-skin .trk-strike {
+  transform-box: view-box;
+  transform-origin: 20px 20px;
+  transform: rotate(var(--trk-angle));
+}
+.glct-trk-skin .trk-hand {
+  fill: var(--trk-tone);
   stroke: var(--trk-ink-1);
-  stroke-width: .85;
-  stroke-linejoin: round;
-  transition: fill var(--gl-d-brisk) var(--gl-ease);
+  stroke-width: .55;
+  transition: transform var(--trk-lead) var(--gl-ease-inout);
 }
-.glct-trk-skin .trk-seg.is-on { fill: var(--trk-tone); }
-.glct-trk-skin .trk-index { stroke: var(--trk-faint); stroke-width: .36; fill: none; }
-.glct-trk-skin .trk-origin { fill: var(--trk-tone); }
+.glct-trk-skin .trk-strike {
+  pointer-events: none;
+  fill: none;
+  stroke: var(--trk-tone);
+  stroke-width: 1.15;
+  stroke-linecap: round;
+  animation: glct-trk-strike var(--gl-d-swift) var(--gl-ease) calc(var(--trk-lead) * .68) both;
+}
+.glct-trk-skin [data-motion="lose"] .trk-strike { animation-name: glct-trk-release; }
+/* Seat the completion label with the closing ring. The accessible value is immediate. */
+.glct-trk-skin .is-tagged:has(.trk-strike) .trk-tag {
+  animation: glct-trk-seal var(--gl-d-brisk) var(--gl-ease) var(--gl-d-quick) both;
+}
+@keyframes glct-trk-seal {
+  from { opacity: 0; transform: translateX(-4px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes glct-trk-strike {
+  0% { scale: .87; opacity: 0; }
+  22% { scale: 1; opacity: 1; }
+  100% { scale: 1.15; opacity: 0; }
+}
+@keyframes glct-trk-release {
+  0% { scale: 1.1; opacity: 0; }
+  18% { scale: 1; opacity: 1; }
+  100% { scale: .65; opacity: 0; }
+}
+.glct-trk-skin .trk-pie[data-motion="none"] > *,
+.glct-trk-skin:is(.gl-motion-reduced *, .gl-motion-none *) .trk-pie > * { transition: none; }
+.glct-trk-skin:is(.gl-motion-reduced *, .gl-motion-none *) .trk-strike { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .glct-trk-skin .trk-pie > * { transition: none; }
+  .glct-trk-skin .trk-strike { display: none; }
+}
 .glct-trk-skin .trk-reel { display: inline-block; height: 1em; overflow: hidden; }
 .glct-trk-skin .trk-strip { display: flex; flex-direction: column; transition: transform var(--gl-d-swift) var(--gl-ease); }
 .glct-trk-skin .trk-strip > span { display: block; height: 1em; line-height: 1; text-align: center; }
+/* Roll the whole point total so crossing zero or a decimal place keeps direction. */
+.glct-trk-skin .trk-row[data-dir="up"] { --trk-travel: 1em; --trk-shift: 8px; --trk-change: var(--trk-green); }
+.glct-trk-skin .trk-row[data-dir="down"] { --trk-travel: -1em; --trk-shift: -8px; --trk-change: var(--trk-red); }
+.glct-trk-skin [data-type="point"] .trk-num { position: relative; overflow: clip; }
+.glct-trk-skin .trk-previous { position: absolute; right: 0; animation: glct-trk-out var(--gl-d-swift) var(--gl-ease) both; }
+.glct-trk-skin .trk-previous + .trk-current { animation: glct-trk-in var(--gl-d-swift) var(--gl-ease) both; }
+@keyframes glct-trk-in { from { transform: translateY(var(--trk-travel)); } }
+@keyframes glct-trk-out { to { transform: translateY(calc(-1 * var(--trk-travel))); } }
 .glct-trk-skin .trk-delta {
   position: absolute;
-  left: 0;
-  top: 0;
-  translate: -65% 0;
-  z-index: 2;
-  padding: 2px 5px;
-  background: var(--trk-tone);
-  color: var(--trk-ink-0);
+  right: calc(100% + 4px);
+  top: 50%;
+  translate: 0 -50%;
+  z-index: 3;
+  padding: 3px 4px;
+  background: var(--trk-ink-1);
+  color: var(--trk-change);
   font-size: var(--gl-is-t-meta);
   font-weight: 850;
+  white-space: nowrap;
   pointer-events: none;
   animation: glct-trk-delta var(--gl-d-slow) var(--gl-ease) both;
 }
-.glct-trk-skin .trk-delta[data-dir="down"] { background: var(--trk-ink-5); color: var(--trk-paper); }
+.glct-trk-skin [data-type="point"] .trk-delta::before { content: "▲"; margin-right: 2px; }
+.glct-trk-skin [data-type="point"] .trk-delta[data-dir="down"]::before { content: "▼"; }
+.glct-trk-skin:is(.gl-motion-reduced *, .gl-motion-none *) :is(.trk-current,.trk-previous) { animation: none; }
+.glct-trk-skin:is(.gl-motion-reduced *, .gl-motion-none *) .trk-previous { display: none; }
 .glct-trk-skin:is(.gl-motion-reduced *, .gl-motion-none *) .trk-strip { transition: none; }
 .glct-trk-skin:is(.gl-motion-reduced *, .gl-motion-none *) .trk-row :is(.trk-delta,.trk-sweep) { display: none; }
 .glct-trk-skin .trk-tools {
@@ -319,6 +393,8 @@
 }
 .glct-trk-skin .trk-row:is(:hover,:focus-within) .trk-tools,
 .glct-trk-skin .trk-sheet .trk-tools { max-width: none; opacity: 1; }
+/* Keep the step buttons stationary while the change indicator is visible. */
+.glct-trk-skin [data-type="point"] .trk-tools { margin-right: 26px; }
 #glct-tracker-hud .trk-row:not(.trk-sep) .trk-tools {
   position: absolute;
   grid-area: main;
@@ -328,23 +404,6 @@
   box-shadow: 0 3px 9px var(--trk-shade);
   z-index: 2;
 }
-#glct-tracker-hud .trk-row.is-paired .trk-tools {
-  grid-area: dial;
-  inset: 0;
-  align-items: end;
-  justify-content: space-between;
-  place-self: stretch;
-  pointer-events: none;
-  background: none;
-  box-shadow: none;
-}
-#glct-tracker-hud .is-paired .trk-btn {
-  pointer-events: auto;
-  background: var(--trk-ink-3);
-  color: var(--trk-paper);
-}
-#glct-tracker-hud .is-paired .trk-btn:hover { background: var(--trk-paper); color: var(--trk-ink-0); }
-#glct-tracker-hud .is-paired .trk-btn-more { position: absolute; right: 0; top: 0; }
 .glct-trk-skin .trk-btn { width: 24px; height: 24px; color: var(--trk-dim); font-size: var(--gl-is-t-meta); }
 .glct-trk-skin .trk-btn:hover:not(:disabled) { background: var(--trk-paper); color: var(--trk-ink-0); }
 .glct-trk-skin .trk-dial .trk-btn-roll {
@@ -451,13 +510,16 @@
   min-height: 32px;
 }
 .glct-trk-skin .is-compact .trk-row[data-type="point"]:not(.trk-sep) { grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "main side"; }
-.glct-trk-skin .is-compact :is(.trk-subline,.trk-tools,.trk-index,.trk-origin,.trk-meter-pips) { display: none; }
+.glct-trk-skin .is-compact :is(.trk-subline,.trk-tools,.trk-index,.trk-track,.trk-rim,.trk-meter-pips,
+  .trk-minor,.trk-hand,.trk-hub,.trk-bevel,.trk-strike) { display: none; }
+.glct-trk-skin .is-compact .trk-row[data-type="clock"]:not(.trk-sep) {
+  grid-template-columns: var(--trk-diameter) minmax(0,1fr);
+  grid-template-areas: "dial main";
+}
 .glct-trk-skin .is-compact .trk-row .trk-name { font-size: var(--gl-is-t-body); }
-.glct-trk-skin .is-compact .trk-row[data-type] .trk-side { display: block; grid-area: side; }
 .glct-trk-skin .is-compact .trk-row[data-type] .trk-val .trk-num { font-size: 17px; }
-.glct-trk-skin .is-compact .trk-row[data-type="clock"] .trk-name-text { white-space: nowrap; display: block; }
 .glct-trk-skin .is-compact .trk-row .trk-dial { min-width: 0; }
-.glct-trk-skin .is-compact .trk-row .trk-pie { width: 24px; }
+.glct-trk-skin .is-compact .trk-row.is-prominent[data-type="clock"] { --trk-diameter: 24px; }
 .glct-trk-skin .is-compact .trk-row .trk-meter { height: 3px; margin-top: 2px; }
 
 /* ═══ Motion ═══════════════════════════════════════════════════════════════
@@ -482,64 +544,10 @@
 .glct-trk-skin .trk-num[data-pop="a"] { animation: glct-trk-pop-a var(--gl-d-brisk) var(--gl-ease); }
 .glct-trk-skin .trk-num[data-pop="b"] { animation: glct-trk-pop-b var(--gl-d-brisk) var(--gl-ease); }
 
-/* a newly filled slice, cell or tag lands with a small kick */
+/* a newly filled cell or tag lands with a small kick */
 .glct-trk-skin .trk-cell[data-pop="a"] { animation: glct-trk-lit-a var(--gl-d-swift) var(--gl-ease); }
 .glct-trk-skin .trk-cell[data-pop="b"] { animation: glct-trk-lit-b var(--gl-d-swift) var(--gl-ease); }
 
-/* Each wedge departs from the same pivot. The rim closes on the last
-   impact and unwinds when a completed clock reopens. */
-.glct-trk-skin .trk-row[data-type="clock"] .trk-sweep { display: none; }
-.glct-trk-skin .trk-beat {
-  pointer-events: none;
-  animation: glct-trk-beat var(--gl-d-slow) var(--gl-ease) both;
-}
-.glct-trk-skin .trk-afterimage, .glct-trk-skin .trk-impact {
-  transform-box: view-box;
-  /* The SVG starts at -2,-2 to clear the ticks. Its pivot is 20,20. */
-  transform-origin: 20px 20px;
-}
-.glct-trk-skin .trk-afterimage {
-  stroke: var(--trk-ink-1);
-  stroke-width: .85;
-  animation: glct-trk-seat var(--gl-d-swift) var(--gl-ease) calc(var(--gl-d-brisk) * var(--trk-step)) both;
-}
-.glct-trk-skin .trk-beat[data-change="lose"] .trk-afterimage {
-  animation-name: glct-trk-withdraw;
-  animation-duration: var(--gl-d-glide);
-  animation-timing-function: var(--gl-ease-inout);
-}
-.glct-trk-skin .trk-impact {
-  fill: none;
-  stroke: var(--trk-tone);
-  stroke-dasharray: 1;
-  transform: rotate(-90deg);
-  animation: glct-trk-lock var(--gl-d-slow) var(--gl-ease) both;
-}
-.glct-trk-skin .trk-beat[data-edge="open"] .trk-impact { animation-name: glct-trk-unlock; animation-timing-function: var(--gl-ease-inout); }
-.glct-trk-skin:is(.gl-motion-none *, .gl-motion-reduced *) .trk-beat { display: none; }
-@keyframes glct-trk-beat { 0%, 93% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes glct-trk-seat {
-  0% { fill: var(--trk-ink-5); }
-  24% { fill: var(--trk-tone); transform: scale(1.07); }
-  100% { fill: var(--trk-tone); transform: scale(1); opacity: 0; }
-}
-@keyframes glct-trk-withdraw {
-  0% { fill: var(--trk-tone); }
-  22% { fill: var(--trk-tone); transform: scale(1.065); }
-  55% { fill: var(--trk-tone); transform: scale(.8); opacity: 1; }
-  100% { transform: scale(.03); opacity: 0; }
-}
-@keyframes glct-trk-lock {
-  0% { stroke-dashoffset: 1; stroke-width: .8; }
-  35% { stroke-dashoffset: 0; stroke-width: 1.4; transform: rotate(-90deg) scale(.97); }
-  46% { stroke-width: 2.2; transform: rotate(-90deg) scale(1.04); opacity: 1; }
-  100% { stroke-width: .35; transform: rotate(-90deg) scale(1.2); opacity: 0; }
-}
-@keyframes glct-trk-unlock {
-  0% { stroke-dashoffset: 0; stroke-width: 1.6; }
-  12% { stroke-width: 2; }
-  75%, 100% { stroke-dashoffset: 1; stroke-width: .3; }
-}
 .glct-trk-skin .trk-tag[data-pop="a"] { animation: glct-trk-tag-a var(--gl-d-swift) var(--gl-pop) both; }
 .glct-trk-skin .trk-tag[data-pop="b"] { animation: glct-trk-tag-b var(--gl-d-swift) var(--gl-pop) both; }
 
@@ -558,10 +566,9 @@
 @keyframes glct-trk-enter-a { 0% { opacity: 0; transform: translateX(-6px); } 100% { opacity: 1; transform: none; } }
 @keyframes glct-trk-enter-b { 0% { opacity: 0; transform: translateX(-6px); } 100% { opacity: 1; transform: none; } }
 @keyframes glct-trk-delta {
-  0% { opacity: 0; transform: translateY(4px); }
-  18% { opacity: 1; transform: translateY(0); }
-  70% { opacity: 1; }
-  100% { opacity: 0; transform: translateY(-8px); }
+  0% { opacity: 0; transform: translateY(var(--trk-shift)); }
+  25%, 68% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(calc(-1 * var(--trk-shift))); }
 }
 
 /* ═══ Menu ═════════════════════════════════════════════════════════════════ */
