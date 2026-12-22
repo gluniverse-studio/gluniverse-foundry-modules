@@ -434,6 +434,13 @@ eq(M.bindingMatches({ code: "KeyQ" }, altQ), false, "Q is not Alt+Q");
 eq(M.bindingMatches({ code: "KeyW", ctrlKey: false, metaKey: true }, { key: "KeyW", modifiers: ["Control"] }), true, "Meta counts as Control");
 eq(M.bindingMatches({ code: "KeyW", altKey: true }, altQ, "q"), true, "universal keybindings: the letter the layout types");
 eq(M.bindingMatches({ code: "KeyW", altKey: true }, altQ, null), false, "physical keybindings: another key is another key");
+{
+  // AZERTY: physical KeyQ types "a". With cycle on Alt+A and toggle on Alt+Q, Foundry runs cycle.
+  const actions = [{ id: "toggle", bindings: [altQ] }, { id: "cycle", bindings: [{ key: "KeyA", modifiers: ["Alt"] }] }];
+  eq(M.matchingAction({ code: "KeyQ", altKey: true }, actions, "a"), "cycle", "universal keybindings: the typed letter wins over the physical key");
+  eq(M.matchingAction({ code: "KeyQ", altKey: true }, actions, null), "toggle", "physical keybindings: the physical key");
+  eq(M.matchingAction({ code: "KeyQ", altKey: true }, [actions[0]], "é"), "toggle", "universal keybindings: no letter match falls back to the physical key");
+}
 eq(M.humanizeBinding(altQ), "Alt+Q", "humanizeBinding");
 eq(M.cssString('say "hi"\\'), '"say \\"hi\\"\\\\"', "cssString escapes quotes and backslashes");
 
@@ -610,6 +617,9 @@ ok(/data-glrp-sub="think"/.test(R.barHTML({ mode: "do", canIc: true, sub: "do", 
     ok(/speakSupersedes\(shown, msg, floor\)/.test(sp), "speaking.mjs: a stopped speaker forgets the order it was shown in");
     ok(/onSocketConnection\(onConnection\)/.test(strip(read(`${FEATURE}/index.mjs`))), "index.mjs: a dropped connection keeps a speaker nobody else sees");
     ok(/pressCode/.test(sp), "speaking.mjs: the release is matched by binding, not by the key that went down");
+    ok(/game\.time\?\.serverTime/.test(sp), "speaking.mjs: starts are ordered by each GM's own clock");
+    ok(/game\.users\?\.get\(shown\.from\)\?\.isGM/.test(sp), "speaking.mjs: a GM made a player keeps a marker read with a player's rights");
+    ok(/sender\.id === game\.user\?\.id/.test(sp), "speaking.mjs: another window of the same login cannot end this window's press");
   }
 }
 

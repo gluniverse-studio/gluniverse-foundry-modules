@@ -713,15 +713,30 @@ export function edgePoint(point, viewport, inset = 28) {
  */
 export function bindingMatches(event, binding, logicalKey = null) {
   if (!event || !binding?.key) return false;
-  // With Foundry's universal keybindings a letter binding follows the letter the layout types, not
-  // the physical key (`logicalKey` is Foundry's own translation of the event, or null).
-  const logical = typeof logicalKey === "string" && logicalKey.length === 1
-    ? ("0123456789".includes(logicalKey) ? `Digit${logicalKey}` : `Key${logicalKey.toUpperCase()}`)
-    : null;
-  if (event.code !== binding.key && logical !== binding.key) return false;
+  // Given `logicalKey` (Foundry's own translation of the event under universal keybindings), match
+  // the letter the layout types; without it, the physical key. Foundry tries every binding the logical
+  // way first and falls back to physical only when none matched (`matchingAction`).
+  const code = logicalKey === null ? event.code : logicalCode(logicalKey);
+  if (!code || code !== binding.key) return false;
   const want = new Set((binding.modifiers ?? []).map((m) => String(m)));
   const held = { Alt: Boolean(event.altKey), Control: Boolean(event.ctrlKey || event.metaKey), Shift: Boolean(event.shiftKey) };
   return Object.entries(held).every(([mod, down]) => down === want.has(mod));
+}
+
+/** A typed character as the key code a binding names: "q" is KeyQ, "7" is Digit7, anything else null. */
+function logicalCode(key) {
+  if (typeof key !== "string" || key.length !== 1 || !/[\p{L}\p{N}]/u.test(key)) return null;
+  return "0123456789".includes(key) ? `Digit${key}` : `Key${key.toUpperCase()}`;
+}
+
+/**
+ * Which of `actions` (`{ id, bindings }`, in priority order) a key event triggers, or null, the way
+ * Foundry decides: with universal keybindings every action is tried by the typed letter first, and by
+ * the physical key only when none matched.
+ */
+export function matchingAction(event, actions, logicalKey = null) {
+  const pass = (logical) => actions.find((a) => (a.bindings ?? []).some((b) => bindingMatches(event, b, logical)))?.id ?? null;
+  return (logicalKey !== null && pass(logicalKey)) || pass(null);
 }
 
 /** "Alt+Q" for `{ key: "KeyQ", modifiers: ["Alt"] }`. */

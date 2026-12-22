@@ -31,7 +31,6 @@ import { CSS, FEATURE_ID, HOOKS, KEYBINDINGS } from "./constants.mjs";
 import {
   SPEAK_IDLE,
   acceptSpeaking,
-  bindingMatches,
   levelWire,
   sameSpeaker,
   speakDown,
@@ -43,7 +42,7 @@ import { identityOf } from "./identity.mjs";
 import { overlay } from "./overlay.mjs";
 import { motionScale } from "../../core/theme.mjs";
 import { closeMic, micOpen, onLevel, onMicState, openMic, wakeMic } from "./mic.mjs";
-import { bindingsFor, logicalKey, micOn, speakingCameraOn, speakingOn } from "./settings.mjs";
+import { bindingsFor, micOn, speakingCameraOn, speakingOn } from "./settings.mjs";
 import { setSpeakingOverride } from "./speaker.mjs";
 import { scheduleRender } from "./composer.mjs";
 
@@ -70,6 +69,15 @@ let unhookLevel = null;
 let unhookState = null;
 /** The physical key whose release ends the press, from the keydown that started it. */
 let pressCode = null;
+
+/**
+ * Now, on the server's clock: Foundry keeps every client's estimate of it in step, so two GMs whose
+ * own clocks disagree still stamp their starts in the order they made them.
+ */
+const serverNow = () => {
+  const t = Number(game.time?.serverTime);
+  return Number.isFinite(t) ? t : Date.now();
+};
 
 /** Cut off from the server: a message sent now would go out stale when the connection comes back. */
 const offline = () => !socketConnected();
@@ -157,7 +165,7 @@ function apply(change, before) {
     const s = press.speaker;
     // Later than anything this GM can see, so a start they make always takes the air (`speakSupersedes`)
     // even when another GM's clock runs ahead of theirs.
-    myAt = Math.max(Date.now(), myAt + 1, (shown?.at ?? 0) + 1, (floor?.at ?? 0) + 1);
+    myAt = Math.max(Math.round(serverNow()), myAt + 1, (shown?.at ?? 0) + 1, (floor?.at ?? 0) + 1);
     setSpeakingOverride({ kind: "token", sceneId: s.scene, tokenId: s.token });
     announce({ on: true, scene: s.scene, token: s.token, at: myAt, mic: micLive() });
   } else if (change === "stop" && before) {
@@ -191,12 +199,6 @@ function unwatchRelease() {
   removeEventListener("keyup", onWindowKeyUp, true);
   removeEventListener("blur", onWindowBlur);
 }
-
-/** Whether a keydown in the chat box is the speak key (the box runs no Foundry keybinding). */
-export const isSpeakKey = (event) => {
-  const logical = logicalKey(event);
-  return bindingsFor(KEYBINDINGS.speak).some((b) => bindingMatches(event, b, logical));
-};
 
 /* ── the mic ───────────────────────────────────────────────────────────────── */
 
@@ -276,8 +278,9 @@ export function onSpeakMessage(payload, meta) {
   }
   const msg = { ...payload, from: sender.id };
   if (!speakSupersedes(shown, msg, floor)) return;
-  // Another GM's later start took the air: this GM's own press is no longer what is shown.
-  if (msg.on && game.user?.isGM && sender.id !== game.user.id && press.speaker) {
+  // Anything taken from the wire that is not this window's own speaker told again ends the press held
+  // here: another GM's later start, or this same login in another window starting or stopping.
+  if (press.speaker && !(msg.on && sameSpeaker(press.speaker, msg) && msg.at === myAt && sender.id === game.user?.id)) {
     unwatchRelease();
     press = SPEAK_IDLE;
     setSpeakingOverride(null);
@@ -327,10 +330,16 @@ function changed() {
  */
 export function refresh() {
   if (!shown || !speakingOn()) return overlay.speaking(null);
+  // Only a GM may hold the marker. One who left the role or the world takes it with them: read with
+  // a player's rights, their speaker's hidden name would show.
+  if (!game.users?.get(shown.from)?.isGM) {
+    shown = null;
+    return changed();
+  }
   const doc = game.scenes?.get(shown.scene)?.tokens?.get(shown.token) ?? null;
   if (!doc) return overlay.speaking(null);
   // Who the marker names, read the way this viewer reads a line from that token.
-  const who = identityOf({ speaker: { scene: shown.scene, token: shown.token }, author: game.users?.get(shown.from) ?? null });
+  const who = identityOf({ speaker: { scene: shown.scene, token: shown.token }, author: game.users.get(shown.from) });
   overlay.speaking({ scene: shown.scene, token: shown.token, name: who.name, img: who.img, level: shown.mic ? shown.level : 1 });
 }
 
@@ -366,6 +375,19 @@ export function onConnection(connected) {
   shown = null;
   floor = null;
   changed();
+}
+
+/**
+ * A user's role changed, or the user was deleted. A GM made a player stops voicing here; everyone
+ * redraws, which also drops a marker whose sender is no longer a GM (`refresh`).
+ */
+export function onUserChange(user) {
+  if (user?.id === game.user?.id && !game.user?.isGM && press.speaker) {
+    unwatchRelease();
+    press = SPEAK_IDLE;
+    setSpeakingOverride(null);
+  }
+  refresh();
 }
 
 /** A GM who leaves takes their speaker with them. */

@@ -33,6 +33,7 @@ import {
   onConnection,
   onRenderTokenHUD,
   onTokenChange,
+  onUserChange,
   onUserConnected,
   onSpeakingCameraSetting,
   onSpeakingSetting,
@@ -106,7 +107,8 @@ Suite.register({
     // Who may read the speaker's name: a player owner gained or lost (an actor's ownership, or a
     // user's role), PF2e's name switch, or a new stream login.
     Hooks.on("updateActor", (_actor, change) => { if (change?.ownership !== undefined) refreshSpeaking(); });
-    Hooks.on("updateUser", (_user, change) => { if (change?.role !== undefined) refreshSpeaking(); });
+    Hooks.on("updateUser", (user, change) => { if (change?.role !== undefined) onUserChange(user); });
+    Hooks.on("deleteUser", (user) => onUserChange(user));
     const nameSetting = (setting) => { if (NAME_SETTINGS.has(setting?.key)) refreshSpeaking(); };
     Hooks.on("updateSetting", nameSetting);
     Hooks.on("createSetting", nameSetting);

@@ -139,7 +139,8 @@ and the release is heard on the window, so a push-to-talk ends even when the key
 comes up somewhere Foundry runs no keybinding (Foundry's own key-up is not used,
 because it fires when a text box takes focus). The release watched is the physical
 key that went down, so universal keybindings, where a binding's letter may sit on
-another key, cannot leave it stuck. Alt-tabbing away counts as letting go. The token HUD has a microphone button that latches or stops the same way. A
+another key, cannot leave it stuck. In the chat box the keys are matched the way
+Foundry does, by the typed letter first and the physical key only when no letter matches. Alt-tabbing away counts as letting go. The token HUD has a microphone button that latches or stops the same way. A
 hidden token cannot be marked. The rules are `speakDown`, `speakUp` and
 `speakToggle` in `model.mjs`.
 
@@ -181,7 +182,8 @@ Picking someone in the chip while a marker is up drops that hold, and the pick w
 **What ends it.** The key, the HUD button, the token being deleted or hidden, the GM
 moving to another scene, the setting being turned off (every client drops it at
 once, steel rings too, and ignores starts while it is off), and the GM leaving the
-game. Combat does not. A client that loses its connection lets go of what it shows
+game, or being made a player (read with a player's rights, a hidden name would show).
+Combat does not. Two windows under one GM login hand the marker between them like two GMs. A client that loses its connection lets go of what it shows
 and, a GM, of what it holds; on the way back it asks again. The speak key does
 nothing while the connection is down, since a start sent then would go out late.
 
@@ -190,8 +192,8 @@ stream** says: the cards show a line, and nothing else shows who is talking. The
 stream camera takes the speaker into its group shots (see
 [STREAM.md](STREAM.md#camera-modes)); `rp.speakingCamera` turns that off.
 
-**The wire.** A start carries a scene id, a token id, an order stamp and whether a
-mic drives the level; a stop carries the ids and the stamp; a level carries the ids
+**The wire.** A start carries a scene id, a token id, an order stamp (the server's
+clock, as Foundry keeps it in step on every client) and whether a mic drives the level; a stop carries the ids and the stamp; a level carries the ids
 and a whole number. With two GMs, every client keeps the start with the later stamp
 (ties go to the higher user id), and a stop counts only from the GM who holds that
 token, so all clients settle on the same speaker (`speakSupersedes`). The order of the
