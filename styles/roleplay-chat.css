@@ -1035,11 +1035,17 @@ textarea#chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-
   width: 12px;
   height: 9px;
   margin-top: -1px;
+  transform-origin: 50% 0;
+  /* an ink edge, so the paper point still reads on a parchment map (on the
+     box, since a clip-path would cut its own shadow away) */
+  filter: drop-shadow(0 1px 0 var(--glrp-ink-0));
+}
+.glrp-speak-wedge::before {
+  content: "";
+  display: block;
+  height: 100%;
   background: var(--glrp-mark);
   clip-path: polygon(16% 0, 100% 0, 50% 100%);
-  transform-origin: 50% 0;
-  /* an ink edge, so the paper point still reads on a parchment map */
-  filter: drop-shadow(0 1px 0 var(--glrp-ink-0));
   transition: background-color var(--gl-d-glide) var(--gl-ease);
 }
 /* No mic: one regular pulse runs out from the name and rests. */
