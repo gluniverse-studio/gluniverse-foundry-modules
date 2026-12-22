@@ -994,14 +994,18 @@ textarea#chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-
 /* 700, a step over Lead: the tag is read across a map and on a compressed stream.
    The name stands on the rule with the bars, one line of type and voice. */
 .glrp-speak-tag .glrp-speak-name {
+  display: flex;
+  gap: 0.25em;
   max-width: 124px;
   overflow: hidden;
-  text-overflow: ellipsis;
   padding-bottom: 3px;
   font: 700 var(--gl-is-t-lead)/1 var(--glrp-sans);
   letter-spacing: -0.005em;
   transition: max-width var(--gl-d-swift) var(--gl-ease), opacity var(--gl-d-quick) var(--gl-ease), color var(--gl-d-glide) var(--gl-ease);
 }
+/* The head may clip; a kept last word (a number) never does. */
+.glrp-speak-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.glrp-speak-tail { flex: none; }
 /* A name players may not read is a state, so it is set as a label. */
 .glrp-speak-tag .glrp-speak-name--unknown {
   font: 700 var(--gl-is-t-meta)/1 var(--glrp-sans);
@@ -1111,6 +1115,15 @@ textarea#chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-
 .glrp-speak--bubbled .glrp-speak-tag { gap: 2px; }
 .glrp-speak--bubbled .glrp-speak-name { max-width: 0; opacity: 0; }
 
+/* No room above the token: the tag hangs under it, the wedge pointing up. */
+.glrp-speak--under {
+  flex-direction: column-reverse;
+  padding: 3px 0 0;
+  transform-origin: 50% 0;
+  transform: translate(-50%, 0) scale(var(--glrp-scale, 1));
+}
+.glrp-speak--under .glrp-speak-wedge { rotate: 180deg; margin: 0 0 -1px; }
+
 /* Leaving, the arrival backwards and quicker: the fans sink, the slab
    settles into the rule, and the rule draws back into the wedge. */
 .glrp-speak--gone .glrp-speak-fan i {
@@ -1136,6 +1149,14 @@ textarea#chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-
 }
 @keyframes glrp-rule-out { to { scale: 0 1; } }
 @keyframes glrp-wedge-out { to { scale: 1 0; } }
+
+/* Zero motion: the tag appears, holds and goes without moving. */
+.glrp-speak--still .glrp-speak-tag,
+.glrp-speak--still .glrp-speak-tag::after,
+.glrp-speak--still .glrp-speak-name,
+.glrp-speak--still .glrp-speak-fan i,
+.glrp-speak--still .glrp-speak-wedge,
+.glrp-speak--still .glrp-speak-wedge::before { animation: none; transition: none; }
 
 /* A speaker off screen, out of sight or on another scene: a plate in the
    caption lane, over the lines, and a chevron on the screen's edge toward a

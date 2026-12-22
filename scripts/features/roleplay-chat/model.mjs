@@ -560,14 +560,22 @@ export const SPEAKING = Object.freeze({ tap: 250, last: 6000, levelMs: 100, name
  * goblins, so a short last word (a number, a title) is kept after the cut.
  */
 export function speakerTagName(name, max = SPEAKING.name) {
+  const { head, tail } = speakerTagParts(name, max);
+  return tail ? `${head} ${tail}` : head;
+}
+
+/**
+ * `speakerTagName` in its two parts, `{ head, tail }`: the tag draws the kept last word apart, so that
+ * if a wide name still overflows, only the head is clipped and the number survives.
+ */
+export function speakerTagParts(name, max = SPEAKING.name) {
   const text = String(name ?? "").trim();
   const chars = graphemes(text);
-  if (chars.length <= max) return text;
+  if (chars.length <= max) return { head: text, tail: "" };
   const words = text.split(/\s+/);
   const tail = words.length > 1 && graphemes(words.at(-1)).length <= 6 ? words.at(-1) : "";
   const keep = Math.max(1, max - (tail ? graphemes(tail).length + 2 : 1));
-  const head = chars.slice(0, keep).join("").trimEnd();
-  return tail ? `${head}… ${tail}` : `${head}…`;
+  return { head: `${chars.slice(0, keep).join("").trimEnd()}…`, tail };
 }
 
 /** A string as the characters a reader sees: a Thai vowel or tone mark stays on its consonant. */

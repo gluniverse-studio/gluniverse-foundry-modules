@@ -11,7 +11,7 @@
  */
 
 import { escapeHTML } from "../../core/util.mjs";
-import { asideRuns, leadJoint, modeTabs, quoteEdges, speakerTagName } from "./model.mjs";
+import { asideRuns, leadJoint, modeTabs, quoteEdges, speakerTagParts } from "./model.mjs";
 
 const esc = (value) => escapeHTML(value ?? "");
 
@@ -214,13 +214,19 @@ function fanHTML(side) {
  * The speaking tag over a token: the name this viewer may read between two fans of bars, on a paper
  * rule that runs into the wedge pointing at the token. Placed by JS at the token's top edge. `unknown`
  * sets a hidden name as a label, so "Unknown" reads as a state and not as somebody called that.
- * `name` is shortened (`speakerTagName`) and escaped here.
+ * `name` is shortened (`speakerTagParts`) and escaped here.
  */
 export function speakingHTML({ name, unknown = false }) {
   const cls = unknown ? "glrp-speak-name glrp-speak-name--unknown" : "glrp-speak-name";
   return `<div class="glrp-speak"><div class="glrp-speak-tag">${fanHTML("l")}`
-    + `<b class="${cls}">${esc(speakerTagName(name))}</b>${fanHTML("r")}</div>`
+    + `<b class="${cls}">${speakingNameHTML(name)}</b>${fanHTML("r")}</div>`
     + `<i class="glrp-speak-wedge" aria-hidden="true"></i></div>`;
+}
+
+/** The tag's name: the head, which may clip, and the kept last word apart, which never does. Escaped. */
+export function speakingNameHTML(name) {
+  const { head, tail } = speakerTagParts(name);
+  return `<span class="glrp-speak-head">${esc(head)}</span>${tail ? `<span class="glrp-speak-tail">${esc(tail)}</span>` : ""}`;
 }
 
 /**

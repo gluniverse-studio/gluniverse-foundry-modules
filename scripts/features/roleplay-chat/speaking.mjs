@@ -341,6 +341,7 @@ function changed() {
  * lane frame by frame as the view moves.
  */
 export function refresh() {
+  relabelPast();
   if (!shown || !speakingOn()) return overlay.speaking(null);
   // Only a GM may hold the marker. One who left the role or the world takes it with them: read with
   // a player's rights, their speaker's hidden name would show.
@@ -352,7 +353,24 @@ export function refresh() {
   if (!doc) return overlay.speaking(null);
   // Who the marker names, read the way this viewer reads a line from that token.
   const who = identityOf({ speaker: { scene: shown.scene, token: shown.token }, author: game.users.get(shown.from) });
-  overlay.speaking({ scene: shown.scene, token: shown.token, name: who.name, img: who.img, unknown: Boolean(who.unknown), mic: shown.mic, level: shown.mic ? shown.level : 1 });
+  overlay.speaking({
+    scene: shown.scene, token: shown.token, from: shown.from, at: shown.at,
+    name: who.name, img: who.img, unknown: Boolean(who.unknown), mic: shown.mic, level: shown.mic ? shown.level : 1
+  });
+}
+
+/**
+ * The steel tags of those who spoke before read their names again with the live one: a name hidden,
+ * an owner lost or a new stream login in the moment they wait out must not leave the old name up.
+ */
+function relabelPast() {
+  overlay.relabelPast((ring) => {
+    const author = game.users?.get(ring.from ?? "");
+    const doc = game.scenes?.get(ring.scene)?.tokens?.get(ring.token) ?? null;
+    if (!speakingOn() || !author?.isGM || !doc || doc.hidden) return null;
+    const who = identityOf({ speaker: { scene: ring.scene, token: ring.token }, author });
+    return { name: who.name, unknown: Boolean(who.unknown) };
+  });
 }
 
 /**

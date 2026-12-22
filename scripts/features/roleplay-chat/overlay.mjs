@@ -37,11 +37,10 @@ import {
   overlayScale,
   pushStack,
   routeLine,
-  speakerTagName,
   speakingRoute,
   textOf
 } from "./model.mjs";
-import { bubbleLineHTML, bubbleTailHTML, laneLineHTML, speakingEdgeHTML, speakingHTML, speakingLaneHTML, typingHTML } from "./render.mjs";
+import { bubbleLineHTML, bubbleTailHTML, laneLineHTML, speakingEdgeHTML, speakingHTML, speakingLaneHTML, speakingNameHTML, typingHTML } from "./render.mjs";
 import { identityOf, viewsAsAudience } from "./identity.mjs";
 import { overlaysOn, streamBubblesOn } from "./settings.mjs";
 
@@ -55,6 +54,8 @@ const SPEAKING_ARRIVE_MS = 620;
  */
 const FAN_REST = 0.6;
 const FAN_STILL = 0.8;
+/** The tag's height with its wedge and the gap under it, before `--glrp-scale`: room it needs above a token. */
+const TAG_HEIGHT = 40;
 
 
 const parse = (html) => {
@@ -238,7 +239,7 @@ class Overlay {
         el.classList.add("glrp-speak--arrive");
         el.style.visibility = "hidden";
         this.layer.append(el);
-        ring = { el, scene: next.scene, token: next.token, last: false, timer: 0, fan: [0, 0, 0] };
+        ring = { el, scene: next.scene, token: next.token, last: false, timer: 0, fan: [0, 0, 0], session: null, label: null };
         this.speakers.set(next.token, ring);
         ring.timer = setTimeout(() => el.classList.remove("glrp-speak--arrive"), scaledMs(SPEAKING_ARRIVE_MS, this.layer, 16));
       } else if (ring.last) {
@@ -247,13 +248,11 @@ class Overlay {
         ring.last = false;
         ring.el.classList.remove("glrp-speak--last");
       }
-      const name = ring.el.querySelector(".glrp-speak-name");
-      const label = speakerTagName(next.name);
-      if (name && name.textContent !== label) name.textContent = label;
-      name?.classList.toggle("glrp-speak-name--unknown", Boolean(next.unknown));
+      ring.from = next.from ?? null;
+      this.#label(ring, next.name, next.unknown);
       ring.el.classList.toggle("glrp-speak--mic", Boolean(next.mic));
       this.#laneFor(next);
-      this.speakingLevel(next.level);
+      this.#settleFan(ring, next);
     } else {
       this.#hideSpeakLane();
       if (this.#speakEdge) this.#speakEdge.style.visibility = "hidden";
@@ -270,25 +269,76 @@ class Overlay {
   }
 
   /**
-   * A reading of the live speaker's voice, 0 to 1, as it arrives (10 Hz at most). The newest reading
-   * stands beside the name and the two before it further out, so a syllable leaves the name outward on
-   * both sides. With no mic driving it, or at zero motion, the fans rest instead (`FAN_REST`).
+   * A reading of the live speaker's voice, 0 to 1, as it arrives (10 Hz at most). Only a reading moves
+   * the fans: the newest stands beside the name and the two before it further out, so a syllable leaves
+   * the name outward on both sides. With no mic driving it, or at zero motion, the fans rest instead.
    */
   speakingLevel(level) {
     if (!this.#speak) return;
-    const still = motionScale(this.layer) === 0;
+    const still = this.#still(true);
     const mic = Boolean(this.#speak.mic) && !still;
     const value = mic ? Math.max(0, Math.min(1, Number(level) || 0)) : 1;
     this.#speak.level = value;
     const ring = this.speakers.get(this.#speak.token);
-    if (ring) {
-      ring.el.classList.toggle("glrp-speak--still", still);
-      const rest = still ? FAN_STILL : FAN_REST;
-      // A gentle lift (value^0.75) so a murmur still stands up off the rule; silence stays flat.
-      this.#fan(ring, mic ? [value ** 0.75, ring.fan[0], ring.fan[1]] : [rest, rest, rest]);
-    }
+    // A gentle lift (value^0.75) so a murmur still stands up off the rule; silence stays flat.
+    if (ring && mic) this.#fan(ring, [value ** 0.75, ring.fan[0], ring.fan[1]]);
+    else if (ring) this.#settleFan(ring, this.#speak);
     this.#speakLane?.style.setProperty("--glrp-level", value.toFixed(2));
   }
+
+  /**
+   * The fans for what the speaker is now, without inventing a reading. A new speaking session (another
+   * GM, a new start) or a change of mic starts from silence; no mic, or zero motion, rests them.
+   */
+  #settleFan(ring, next) {
+    const still = this.#still(true);
+    ring.el.classList.toggle("glrp-speak--still", still);
+    const mic = Boolean(next.mic) && !still;
+    const session = `${next.from ?? ""}:${next.at ?? ""}:${mic ? "mic" : "rest"}`;
+    if (!mic) this.#fan(ring, Array(3).fill(still ? FAN_STILL : FAN_REST));
+    else if (ring.session !== session) this.#fan(ring, [0, 0, 0]);
+    ring.session = session;
+    this.#speakLane?.style.setProperty("--glrp-level", mic ? (Number(next.level) || 0).toFixed(2) : "1");
+  }
+
+  /** The tag's name, redrawn only when it changes. */
+  #label(ring, name, unknown) {
+    const key = `${unknown ? 1 : 0}:${name}`;
+    if (ring.label === key) return;
+    ring.label = key;
+    const el = ring.el.querySelector(".glrp-speak-name");
+    if (!el) return;
+    el.innerHTML = speakingNameHTML(name);
+    el.classList.toggle("glrp-speak-name--unknown", Boolean(unknown));
+  }
+
+  /**
+   * Read every steel tag's name again (who may read it can change while it waits out its moment), or
+   * take it down at once. `resolve(ring)` gives `{ name, unknown }`, or null for a tag that must go.
+   */
+  relabelPast(resolve) {
+    for (const ring of [...this.speakers.values()]) {
+      if (!ring.last || ring.leaving) continue;
+      const who = resolve(ring);
+      if (who) this.#label(ring, who.name, who.unknown);
+      else this.#dropRing(ring, true);
+    }
+  }
+
+  /**
+   * Whether the suite's motion tier is zero, read at most once a second (a tier can change at any time
+   * and has no event): at zero the tag holds still and skips its arrival and exit.
+   */
+  #still(now = false) {
+    const t = performance.now();
+    if (now || t - (this.#stillAt ?? -1e9) > 1000) {
+      this.#stillAt = t;
+      this.#stillMemo = motionScale(this.layer) === 0;
+    }
+    return this.#stillMemo;
+  }
+  #stillAt = null;
+  #stillMemo = false;
 
   /** Write a tag's three readings, nearest the name first. Only these three properties change. */
   #fan(ring, values) {
@@ -414,32 +464,47 @@ class Overlay {
     const live = this.#speak?.token ?? null;
     const livePoint = this.#routeSpeaker(dio);
     const rect = dio ? null : canvas?.app?.view?.getBoundingClientRect?.();
+    const view = rect ? { top: rect.top, bottom: rect.bottom } : { top: 0, bottom: innerHeight };
+    const still = this.#still();
     for (const ring of this.speakers.values()) {
       const token = canvas?.ready && canvas.scene?.id === ring.scene ? canvas.tokens?.get(ring.token) : null;
       const isLive = ring.token === live && !ring.leaving;
+      const at = (place) => (dio ? this.#point3d(dio, token, place) : rect ? this.#screenPoint(token, place, rect) : null);
       let point = null;
       let scale = 1;
       // The live speaker is drawn only where its route says tag; the others wherever their token shows.
       if (token?.visible && !token.document?.hidden && overlaysOn() && (!isLive || livePoint)) {
-        if (dio) {
-          point = this.#point3d(dio, token, "above");
-          scale = overlayScale(this.#scale3d(dio, token));
-        } else if (rect) {
-          point = this.#screenPoint(token, "above", rect);
-          scale = overlayScale(canvas.stage.scale?.x ?? 1);
-        }
+        point = at("above");
+        scale = overlayScale(dio ? this.#scale3d(dio, token) : canvas.stage.scale?.x ?? 1);
       }
       if (!point) {
         ring.el.style.visibility = "hidden";
         continue;
       }
-      const stacks = [this.stacks.get(`${ring.token}:above`), this.stacks.get(`${ring.token}:below`)].filter(Boolean);
-      const over = stacks.find((stack) => stack.box?.over);
+      // A balloon drawn over the token names them already: the tag folds and stands on it.
+      const stacks = [this.stacks.get(`${ring.token}:above`), this.stacks.get(`${ring.token}:below`)];
+      const over = stacks.find((stack) => stack?.box?.over);
+      const under = stacks.find((stack) => stack?.box && !stack.box.over);
+      let attached = Boolean(over);
       if (over) point = { x: over.box.x, y: over.box.top };
+      // No room above the token (or its balloon): hang the tag under it instead, under a caption there
+      // if there is one, pointing up; with no room there either, keep it on screen at the top.
+      let flipped = false;
+      const height = TAG_HEIGHT * scale;
+      if (point.y - height < view.top) {
+        const below = under ? { x: under.box.x, y: under.box.bottom } : at("below");
+        if (below && below.y + height <= view.bottom) {
+          point = below;
+          flipped = true;
+          attached = Boolean(under);
+        } else point = { x: point.x, y: view.top + height };
+      }
       ring.el.style.visibility = "";
       ring.el.style.translate = `${Math.round(point.x)}px ${Math.round(point.y)}px`;
       ring.el.style.setProperty("--glrp-scale", scale.toFixed(3));
-      ring.el.classList.toggle("glrp-speak--bubbled", stacks.length > 0);
+      ring.el.classList.toggle("glrp-speak--under", flipped);
+      ring.el.classList.toggle("glrp-speak--bubbled", attached);
+      ring.el.classList.toggle("glrp-speak--still", still);
     }
   }
 
@@ -725,9 +790,9 @@ class Overlay {
     el.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
     el.style.setProperty("--glrp-scale", scale.toFixed(3));
     el.style.setProperty("--glrp-tail-x", `${Math.round(tailX)}px`);
-    // Where a balloon drawn over the token ends, for the speaking tag to stand on (`#placeRings`).
+    // Where the balloon ends, for the speaking tag to stand on, or hang under (`#placeRings`).
     const over = (stack.place === "above") !== flip;
-    stack.box = { over, x, top: y - 6 - height * scale };
+    stack.box = { over, x, top: y - 6 - height * scale, bottom: y + 4 + height * scale };
   }
 
   #place() {
