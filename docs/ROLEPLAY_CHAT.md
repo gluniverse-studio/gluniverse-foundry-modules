@@ -126,8 +126,8 @@ and gains an OOC tag beside the name.
 ## Who is speaking
 
 Over a top-down map with a dozen NPCs on it, nobody can tell which one the GM is
-voicing. The GM marks it, and every client puts a ring on that token with a plate
-underneath naming it.
+voicing. The GM marks it, and every client puts a tag over that token with its name
+between two live voice meters.
 
 **The key** is **Alt+E** (`rp.speak`, GM only, rebindable). A tap latches the
 token under the pointer, or the selected one when the pointer is over nothing. A
@@ -144,33 +144,43 @@ Foundry does, by the typed letter first and the physical key only when no letter
 hidden token cannot be marked. The rules are `speakDown`, `speakUp` and
 `speakToggle` in `model.mjs`.
 
-**The look.** The ring has twelve segments in Say's paper, a dark under-stroke so it
-reads on parchment, and sits just outside the token at any zoom. Under it is an ink
-plate with a paper slab holding four meter bars and the name. Arriving, the
-segments light from the top down both sides, then the plate drops in and its slab
-wipes open. When the GM switches to someone else, the previous speaker keeps a steel
-ring with no plate for 6 s (`SPEAKING.last`). Stopping takes the segments out from
-the bottom up. While a balloon or a Do caption is up over the speaker, the plate
-folds away and the ring stays, because the line already names them.
+**The look.** A narrow ink tag stands over the token's top edge, at the token's
+screen scale. The name sits between two fans of three bars in Say's paper, tallest
+beside the name, and name and bars stand together on a paper rule that runs on into
+the wedge pointing down at the token: one paper mark. The name is 700 rather than
+Lead's 600, because the tag is read across a map and on a compressed stream. A long
+name loses its middle and keeps a short last word (`speakerTagName`), so "Goblin
+Skirmisher 3" and "Goblin Skirmisher 4" stay apart; a hidden name is set as an
+uppercase label, so "UNKNOWN" reads as a state and not as somebody of that name.
+Arriving is one movement: the rule is struck from the middle, the slab lifts off it,
+the name and then the fans rise outward, and the wedge drops onto the token last.
+When the GM switches to someone else, the previous speaker's tag turns steel with its
+fans at rest for 6 s (`SPEAKING.last`). Stopping runs the arrival backwards and
+quicker. While a balloon is drawn over the speaker, the tag folds to its two fans,
+which meet as one, and stands on top of the balloon, because the line already names
+them.
 
-**The mic.** With **Mic moves the speaking ring** on (`rp.mic`, a GM's client
-setting, off by default), the GM's microphone drives `--glrp-level`, 0 to 1. The
-segments light from the top as the level rises, and the meter bars follow. The mic
+**The mic.** With **Mic moves the speaking tag** on (`rp.mic`, a GM's client
+setting, off by default), the GM's microphone moves the fans. Each reading (0 to 1,
+lifted gently as `level^0.75` so a murmur still stands off the rule) goes in beside
+the name and the two before it move outward, so a syllable leaves the name on both
+sides (`--glrp-v0..2`, written by `overlay.mjs`). The mic
 never starts or stops a marker, because it cannot tell a line in character from
 narration. It is open for as long as the setting is on, so the first syllable is not
 lost to a warm-up. Only a smoothed loudness level leaves the browser, at 10 Hz, as
 whole hundredths. **Mic sensitivity** (`rp.micGate`) is the room's noise floor. The
 device is picked in the Control Room. Browsers open a mic only on https or
-localhost; anywhere else, or when refused, the GM is told once and the ring stays
-full and still. A mic only counts while its track is live and its audio is running:
-unplugging it, revoking it, or a browser that has not woken its audio yet sends every
-ring back to full, and the marker stays up. With the mic off, or at the suite's zero motion tier, the ring is
-full and nothing moves.
+localhost; anywhere else, or when refused, the GM is told once and the tag stops
+following the voice. A mic only counts while its track is live and its audio is
+running: unplugging it, revoking it, or a browser that has not woken its audio yet
+sends every tag back to its rest, and the marker stays up. With no mic the fans rest
+at half height under one regular pulse that runs out from the name, plainly not a
+voice; at the suite's zero motion tier they hold still near full.
 
 **Off screen.** A viewer for whom the speaker is on another scene, out of their
 sight or off their screen gets a **Speaking** plate in the caption lane with the
 portrait and name. When the token is visible and only off screen, a paper chevron
-on the screen's edge points toward it (`edgePoint`). `speakingRoute` decides ring,
+on the screen's edge points toward it (`edgePoint`). `speakingRoute` decides tag,
 lane or nothing, frame by frame as the view moves.
 
 **The chat box.** Marking a token pins the composer to it, so a line typed meanwhile
@@ -181,7 +191,7 @@ Picking someone in the chip while a marker is up drops that hold, and the pick w
 
 **What ends it.** The key, the HUD button, the token being deleted or hidden, the GM
 moving to another scene, the setting being turned off (every client drops it at
-once, steel rings too, and ignores starts while it is off), and the GM leaving the
+once, steel tags too, and ignores starts while it is off), and the GM leaving the
 game, or being made a player (read with a player's rights, a hidden name would show).
 Combat does not. Two windows under one GM login hand the marker between them like two GMs. The
 window voicing a speaker says so again every 15 s (`SPEAKING.renew`), and a marker
@@ -309,7 +319,7 @@ scripts/features/roleplay-chat/
   composer.mjs     the bar, the box's keys, the picker's keys
   send.mjs         intercepting a typed line, /think
   log.mjs          the chat log entry
-  overlay.mjs      bubbles, captions, the lane, the typing pill, the speaking ring
+  overlay.mjs      bubbles, captions, the lane, the typing pill, the speaking tag
   typing.mjs       the typing indicator's socket, both ends
   speaking.mjs     who the GM is voicing: the key, the HUD button, the wire, the pin
   mic.mjs          the GM's microphone, as a level
@@ -419,7 +429,7 @@ stacking and `LEAVE_MS`; key matching; Thai names on Do lines; the aside rule
 and its quote edges; the composer's header, icons and in-box marks; the typing
 indicator's announce and accept rules and its socket shape; the speak key's tap, hold, switch
 and stop, the mic level curve, the speaking message's shape and who may send it, the
-ring-or-lane route and the edge chevron; that every markup string is escaped and
+tag-or-lane route, the edge chevron and the tag's name cut; that every markup string is escaped and
 every class it emits has a rule; the CSS rules of the design system, including
 Ink and Signal's (every `--glrp-*` ramp step an alias of `--gl-is-*`, no Etched
 Glass token, Think on the core info hue, nothing under 11px, the core focus,

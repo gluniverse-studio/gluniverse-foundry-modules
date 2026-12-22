@@ -941,80 +941,130 @@ textarea#chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-
 .glrp-typing i:nth-child(3) { animation-delay: calc(var(--gl-d-cinematic) / -3); }
 
 /* ── who is speaking ─────────────────────────────────────────────────────
-   The token the GM is voicing wears a ring of twelve segments and, under
-   it, a plate with a meter and its name. The ring is Say's paper: speech is
-   paper everywhere in this feature. With the GM's mic on, `--glrp-level`
-   (0 to 1) lights the segments from the top down both sides, each segment
-   `--d` steps from the top; with it off the level is 1 and nothing moves.
-   The speaker before a switch keeps a steel ring for a moment. A line over
-   or under the token names them already, so the plate folds under it. */
+   A tag over the token the GM is voicing: its name between two fans of
+   three paper bars, standing on a paper rule that runs on into the wedge
+   pointing at the token. Speech is paper everywhere in this feature.
+   The bars are the voice. overlay.mjs writes the last three readings as
+   --glrp-v0..2, the newest beside the name, so a syllable leaves the name
+   outward on both sides. With no mic driving them the fans breathe in one
+   regular pulse, plainly not a voice; at zero motion they hold still.
+   The speaker before a switch keeps a steel tag for a moment. Over a
+   balloon, which names them already, the tag folds to its fans. */
 .glrp-speak {
-  --glrp-level: 1;
-  --glrp-box: calc((var(--glrp-ring, 56px) / 2 + max(7px, var(--glrp-ring, 56px) * 0.12)) / 0.46);
+  --glrp-v0: 0.5;
+  --glrp-v1: 0.5;
+  --glrp-v2: 0.5;
+  --glrp-mark: var(--glrp-say);
   position: absolute;
   left: 0;
   top: 0;
-  width: 0;
-  height: 0;
-  /* under the balloons, which hang over the same token */
-  z-index: -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 3px;
+  transform-origin: 50% 100%;
+  transform: translate(-50%, -100%) scale(var(--glrp-scale, 1));
   will-change: translate;
 }
-.glrp-ring {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: var(--glrp-box);
-  height: var(--glrp-box);
-  translate: -50% -50%;
-  overflow: visible;
-}
-.glrp-ring path { fill: none; vector-effect: non-scaling-stroke; }
-/* A dark under-stroke, so the track still reads on a parchment map. */
-.glrp-ring-under path {
-  stroke: var(--glrp-ink-0);
-  stroke-width: calc(6px * var(--glrp-scale, 1));
-  opacity: 0.45;
-}
-.glrp-ring-seg path {
-  stroke: var(--glrp-say);
-  stroke-width: calc(3.5px * var(--glrp-scale, 1));
-  opacity: clamp(0.3, calc((var(--glrp-level) * 6.6 - var(--d)) * 3), 1);
-  transition: opacity var(--gl-d-flash) var(--gl-ease), stroke var(--gl-d-brisk) var(--gl-ease);
-}
-.glrp-speak-plate {
-  position: absolute;
-  left: 0;
-  top: calc(var(--glrp-box) / 2 + 2px);
+/* The live tag over any steel or departing one beside it. */
+.glrp-speak:not(.glrp-speak--last, .glrp-speak--gone) { z-index: 1; }
+.glrp-speak-tag {
+  position: relative;
   display: flex;
-  align-items: stretch;
-  height: 24px;
-  white-space: nowrap;
+  align-items: flex-end;
+  gap: 6px;
+  height: 28px;
+  padding: 0 7px 2px;
   background: var(--glrp-ink-1);
   color: var(--glrp-text);
-  box-shadow: inset 0 0 0 1px var(--glrp-line-strong);
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1px var(--glrp-line-strong), 0 6px 18px var(--glrp-shade);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-sm)), calc(100% - var(--gl-is-cut-sm)) 100%, 0 100%);
-  transform-origin: 50% 0;
-  transform: translateX(-50%) scale(var(--glrp-scale, 1));
-  transition: opacity var(--gl-d-brisk) var(--gl-ease), translate var(--gl-d-swift) var(--gl-ease);
+  transition: background-color var(--gl-d-glide) var(--gl-ease), gap var(--gl-d-swift) var(--gl-ease);
 }
-.glrp-speak-slab {
+/* The rule the bars stand on: one paper mark with the wedge under it. */
+.glrp-speak-tag::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--glrp-mark);
+  transition: background-color var(--gl-d-glide) var(--gl-ease);
+}
+/* 700, a step over Lead: the tag is read across a map and on a compressed stream.
+   The name stands on the rule with the bars, one line of type and voice. */
+.glrp-speak-tag .glrp-speak-name {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  background: var(--glrp-say);
-  color: var(--glrp-on);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
-  transform-origin: 0 50%;
-}
-.glrp-speak-plate .glrp-speak-name {
-  font: 600 var(--gl-is-t-lead)/24px var(--glrp-sans);
-  padding: 0 9px 0 7px;
-  max-width: 220px;
+  gap: 0.25em;
+  max-width: 124px;
   overflow: hidden;
-  text-overflow: ellipsis;
+  padding-bottom: 3px;
+  font: 700 var(--gl-is-t-lead)/1 var(--glrp-sans);
+  letter-spacing: -0.005em;
+  transition: max-width var(--gl-d-swift) var(--gl-ease), opacity var(--gl-d-quick) var(--gl-ease), color var(--gl-d-glide) var(--gl-ease);
 }
+/* The head may clip; a kept last word (a number) never does. */
+.glrp-speak-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.glrp-speak-tail { flex: none; }
+/* A name players may not read is a state, so it is set as a label. */
+.glrp-speak-tag .glrp-speak-name--unknown {
+  font: 700 var(--gl-is-t-meta)/1 var(--glrp-sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--glrp-dim);
+}
+.glrp-speak-fan {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 24px;
+}
+.glrp-speak-fan--l { flex-direction: row-reverse; }
+.glrp-speak-fan--r { flex-direction: row; }
+.glrp-speak-fan i {
+  display: block;
+  width: 4px;
+  height: 100%;
+  background: var(--glrp-mark);
+  transform-origin: 50% 100%;
+  scale: 1 max(0.12, calc(var(--v) * var(--t)));
+  transition: scale var(--gl-d-tap) var(--gl-ease-inout), background-color var(--gl-d-glide) var(--gl-ease);
+}
+/* Each bar is one reading, and the fan tapers outward from the name. */
+.glrp-speak-fan i:nth-child(1) { --v: var(--glrp-v0); --t: 1; --k: 0; }
+.glrp-speak-fan i:nth-child(2) { --v: var(--glrp-v1); --t: 0.8; --k: 1; }
+.glrp-speak-fan i:nth-child(3) { --v: var(--glrp-v2); --t: 0.62; --k: 2; }
+.glrp-speak-wedge {
+  display: block;
+  width: 12px;
+  height: 9px;
+  margin-top: -1px;
+  translate: var(--glrp-wedge-x, 0px) 0;
+  transform-origin: 50% 0;
+  /* an ink edge, so the paper point still reads on a parchment map (on the
+     box, since a clip-path would cut its own shadow away) */
+  filter: drop-shadow(0 1px 0 var(--glrp-ink-0));
+}
+.glrp-speak-wedge::before {
+  content: "";
+  display: block;
+  height: 100%;
+  background: var(--glrp-mark);
+  clip-path: polygon(16% 0, 100% 0, 50% 100%);
+  transition: background-color var(--gl-d-glide) var(--gl-ease);
+}
+/* No mic: one regular pulse runs out from the name and rests. */
+.glrp-speak:not(.glrp-speak--mic, .glrp-speak--still, .glrp-speak--last, .glrp-speak--arrive, .glrp-speak--gone) .glrp-speak-fan i {
+  animation: glrp-fan-pulse calc(var(--gl-d-cinematic) * 2) var(--gl-ease-inout) infinite;
+  animation-delay: calc(var(--k) * var(--gl-d-flash));
+}
+@keyframes glrp-fan-pulse {
+  0%, 30%, 100% { scale: 1 calc(var(--v) * var(--t)); }
+  12% { scale: 1 calc(0.95 * var(--t)); }
+}
+
 /* Four bars, each its own share (`--j`) of the level. */
 .glrp-meter {
   display: flex;
@@ -1031,36 +1081,86 @@ textarea#chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-
   transition: height var(--gl-d-flash) var(--gl-ease);
 }
 
-/* Arriving: the segments light from the top down both sides, then the
-   plate drops in and its slab wipes open. */
-.glrp-speak--arrive .glrp-ring-seg path {
-  animation: glrp-seg-in var(--gl-d-quick) var(--gl-ease) backwards;
-  animation-delay: calc(var(--d) * var(--gl-d-flash) / 2);
+/* Arriving, one movement: the rule is struck from the middle, the slab
+   lifts off it, the name and then the fans rise outward, and the wedge
+   drops onto the token last. */
+.glrp-speak--arrive .glrp-speak-tag::after { animation: glrp-rule-in var(--gl-d-brisk) var(--gl-ease-sharp) backwards; }
+.glrp-speak--arrive .glrp-speak-tag {
+  animation: glrp-tag-rise var(--gl-d-swift) var(--gl-ease) backwards;
+  animation-delay: var(--gl-d-flash);
 }
-.glrp-speak--arrive .glrp-ring-under path { animation: gl-fade-in var(--gl-d-brisk) var(--gl-ease) backwards; }
-.glrp-speak--arrive .glrp-speak-plate {
-  animation: glrp-plate-in var(--gl-d-swift) var(--gl-ease) backwards;
+.glrp-speak--arrive .glrp-speak-name {
+  animation: glrp-name-in var(--gl-d-swift) var(--gl-ease) backwards;
   animation-delay: var(--gl-d-tap);
 }
-.glrp-speak--arrive .glrp-speak-slab {
-  animation: glrp-slab-in var(--gl-d-swift) var(--gl-ease-sharp) backwards;
-  animation-delay: calc(var(--gl-d-tap) + var(--gl-d-flash));
+.glrp-speak--arrive .glrp-speak-fan i {
+  animation: glrp-bar-in var(--gl-d-brisk) var(--gl-ease) backwards;
+  animation-delay: calc(var(--gl-d-tap) + var(--k) * var(--gl-d-flash));
 }
-@keyframes glrp-seg-in { from { opacity: 0; } }
-@keyframes glrp-plate-in { from { opacity: 0; translate: 0 -6px; } }
-@keyframes glrp-slab-in { from { scale: 0 1; } }
-
-/* The one who spoke last: a steel ring, no plate. */
-.glrp-speak--last .glrp-ring-seg path { stroke: var(--glrp-steel); opacity: 0.32; }
-:is(.glrp-speak--last, .glrp-speak--bubbled, .glrp-speak--gone) .glrp-speak-plate { opacity: 0; translate: 0 -6px; }
-
-/* Leaving: the segments go out from the bottom up. */
-.glrp-speak--gone .glrp-ring-seg path {
-  animation: glrp-seg-out var(--gl-d-quick) var(--gl-ease-inout) forwards;
-  animation-delay: calc((5 - var(--d)) * var(--gl-d-flash) / 3);
+.glrp-speak--arrive .glrp-speak-wedge {
+  animation: glrp-wedge-in var(--gl-d-brisk) var(--gl-ease) backwards;
+  animation-delay: var(--gl-d-quick);
 }
-.glrp-speak--gone .glrp-ring-under path { animation: gl-fade-out var(--gl-d-swift) var(--gl-ease-inout) forwards; }
-@keyframes glrp-seg-out { to { opacity: 0; } }
+@keyframes glrp-rule-in { from { scale: 0 1; } }
+@keyframes glrp-tag-rise {
+  from { clip-path: polygon(0 100%, 100% 100%, 100% 100%, 100% 100%, 0 100%); }
+}
+@keyframes glrp-name-in { from { opacity: 0; translate: 0 5px; } }
+@keyframes glrp-bar-in { from { scale: 1 0; } }
+@keyframes glrp-wedge-in { from { scale: 1 0; } }
+
+/* The one who spoke last: steel, the fans at rest. */
+.glrp-speak--last { --glrp-mark: var(--glrp-steel); }
+.glrp-speak--last .glrp-speak-tag { background-color: var(--glrp-ink-2); }
+.glrp-speak--last .glrp-speak-name { color: var(--glrp-dim); }
+
+/* Over a balloon: the name folds away and the two fans meet. */
+.glrp-speak--bubbled .glrp-speak-tag { gap: 2px; }
+.glrp-speak--bubbled .glrp-speak-name { max-width: 0; opacity: 0; }
+
+/* No room above the token: the tag hangs under it, the wedge pointing up. */
+.glrp-speak--under {
+  flex-direction: column-reverse;
+  padding: 3px 0 0;
+  transform-origin: 50% 0;
+  transform: translate(-50%, 0) scale(var(--glrp-scale, 1));
+}
+.glrp-speak--under .glrp-speak-wedge { margin: 0 0 -1px; transform-origin: 50% 100%; }
+.glrp-speak--under .glrp-speak-wedge::before { rotate: 180deg; }
+
+/* Leaving, the arrival backwards and quicker: the fans sink, the slab
+   settles into the rule, and the rule draws back into the wedge. */
+.glrp-speak--gone .glrp-speak-fan i {
+  animation: glrp-bar-out var(--gl-d-quick) var(--gl-ease-inout) forwards;
+  animation-delay: calc((2 - var(--k)) * var(--gl-d-flash) / 2);
+}
+.glrp-speak--gone .glrp-speak-name { animation: gl-fade-out var(--gl-d-quick) var(--gl-ease-inout) forwards; }
+.glrp-speak--gone .glrp-speak-tag {
+  animation: glrp-tag-sink var(--gl-d-brisk) var(--gl-ease-sharp) forwards;
+  animation-delay: var(--gl-d-flash);
+}
+.glrp-speak--gone .glrp-speak-tag::after {
+  animation: glrp-rule-out var(--gl-d-quick) var(--gl-ease-inout) forwards;
+  animation-delay: var(--gl-d-brisk);
+}
+.glrp-speak--gone .glrp-speak-wedge {
+  animation: glrp-wedge-out var(--gl-d-quick) var(--gl-ease-inout) forwards;
+  animation-delay: calc(var(--gl-d-brisk) + var(--gl-d-flash));
+}
+@keyframes glrp-bar-out { to { scale: 1 0; } }
+@keyframes glrp-tag-sink {
+  to { clip-path: polygon(0 100%, 100% 100%, 100% 100%, 100% 100%, 0 100%); }
+}
+@keyframes glrp-rule-out { to { scale: 0 1; } }
+@keyframes glrp-wedge-out { to { scale: 1 0; } }
+
+/* Zero motion: the tag appears, holds and goes without moving. */
+.glrp-speak--still .glrp-speak-tag,
+.glrp-speak--still .glrp-speak-tag::after,
+.glrp-speak--still .glrp-speak-name,
+.glrp-speak--still .glrp-speak-fan i,
+.glrp-speak--still .glrp-speak-wedge,
+.glrp-speak--still .glrp-speak-wedge::before { animation: none; transition: none; }
 
 /* A speaker off screen, out of sight or on another scene: a plate in the
    caption lane, over the lines, and a chevron on the screen's edge toward a

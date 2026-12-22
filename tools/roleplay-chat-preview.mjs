@@ -12,7 +12,7 @@
  *      off-scene speaker and the Narrator, the restyled chat log, and the composer in Think;
  *   2. the switch, state by state, including the locked switch and the GM's speaker picker;
  *   3. the stream cards a line becomes, built through the real `readText`;
- *   4. who is speaking: the ring and its plate on a dark and a bright map, the steel ring of the one
+ *   4. who is speaking: the tag over the token on a dark and a bright map, the steel tag of the one
  *      who spoke last, the plate folded under a balloon, a hidden name, the lane plate and edge
  *      chevron for a speaker off screen, and the GM's ON MIC tag. It loops through a switch, a line
  *      and a stop on a simulated voice; `?still=1` holds a settled frame.
@@ -215,6 +215,7 @@ function bubble(layer, x, y, mode, lines) {
   });
   el.style.translate = x + "px " + y + "px";
   layer.append(el);
+  return el;
 }
 
 const scene = $("#scene");
@@ -330,32 +331,46 @@ for (const [mode, style, alias, content, actor] of lines) {
   const still = Boolean(qs.get("still"));
   const SPEAK = {};
   const mount = (map) => { const layer = h('<div class="glrp-layer gl-type"></div>'); map.append(layer); return layer; };
-  const ring = (layer, map, x, y, img, name, cls = "") => {
+  // As overlay.mjs places it: at the token's top edge, the readings written as --glrp-v0..2.
+  const ring = (layer, map, x, y, img, name, cls = "", unknown = false) => {
     map.append(h('<div class="token" style="left:' + (x - 40) + 'px;top:' + (y - 40) + 'px"><img src="' + img + '"></div>'));
-    const el = h(R.speakingHTML({ name }));
+    const el = h(R.speakingHTML({ name, unknown }));
     if (cls) el.classList.add(...cls.split(" "));
-    el.style.translate = x + "px " + y + "px";
-    el.style.setProperty("--glrp-ring", "80px");
+    el.style.translate = x + "px " + (y - 40) + "px";
+    el.fan = [0, 0, 0];
     layer.append(el);
     return el;
   };
+  const fan = (el, values) => { el.fan = values; values.forEach((v, i) => el.style.setProperty("--glrp-v" + i, v.toFixed(2))); };
+  const reading = (el, v) => fan(el, [v, el.fan[0], el.fan[1]]);
   for (const id of ["speak-dark", "speak-bright"]) {
     const map = $("#" + id);
     const layer = mount(map);
     SPEAK[id] = {
       a: ring(layer, map, 160, 150, A.bram, "Bram Holt"),
-      b: ring(layer, map, 420, 210, A.gob, "Goblin Sneak"),
-      unknown: ring(layer, map, 640, 140, A.ogre, "Unknown")
+      b: ring(layer, map, 420, 210, A.gob, "Goblin Skirmisher Warrior 3", "glrp-speak--mic"),
+      unknown: ring(layer, map, 640, 140, A.ogre, "Unknown", "", true)
     };
     map.append(h('<div class="token" style="left:250px;top:250px"><img src="' + A.seri + '"></div>'));
   }
-  // The plate folds away under a balloon that already names them.
+  // Over a balloon that already names them, the tag folds to its fans and stands on the balloon.
   {
     const map = $("#speak-dark");
     const layer = $(".glrp-layer", map);
-    const folded = ring(layer, map, 690, 290, A.ardo, "Captain Ardo", "glrp-speak--bubbled");
-    bubble(layer, 690, 250, "say", [{ name: "Captain Ardo", img: A.ardo, text: "Not one step further." }]);
-    folded.style.setProperty("--glrp-level", "0.6");
+    const folded = ring(layer, map, 690, 290, A.ardo, "Captain Ardo", "glrp-speak--bubbled glrp-speak--mic");
+    const bub = bubble(layer, 690, 250, "say", [{ name: "Captain Ardo", img: A.ardo, text: "Not one step further." }]);
+    requestAnimationFrame(() => {
+      const top = bub.getBoundingClientRect().top - map.getBoundingClientRect().top;
+      folded.style.translate = "690px " + Math.round(top) + "px";
+    });
+    SPEAK.folded = folded;
+  }
+  // A token against the top of the view: no room above, so the tag hangs under it, pointing up.
+  {
+    const map = $("#speak-bright");
+    const layer = $(".glrp-layer", map);
+    SPEAK.under = ring(layer, map, 330, 40, A.gob, "Goblin Lookout", "glrp-speak--under glrp-speak--mic");
+    SPEAK.under.style.translate = "330px 80px";
   }
   // Off screen: the lane plate, and the chevron on the edge toward the token.
   {
@@ -379,6 +394,7 @@ for (const [mode, style, alias, content, actor] of lines) {
   const set = (el, state) => {
     el.classList.remove("glrp-speak--arrive", "glrp-speak--last", "glrp-speak--gone");
     if (state && state !== "off") el.classList.add("glrp-speak--" + state);
+    if (state === "last") fan(el, [0, 0, 0]);
     el.style.visibility = state === "off" ? "hidden" : "";
   };
   const both = (k, state) => { for (const id of ["speak-dark", "speak-bright"]) set(SPEAK[id][k], state); };
@@ -403,9 +419,16 @@ for (const [mode, style, alias, content, actor] of lines) {
       }
       level = M.smoothLevel(level, voice(now - t0));
       const live = p === 1 ? "a" : p === 2 ? "b" : null;
-      for (const id of ["speak-dark", "speak-bright"]) {
-        for (const k of ["a", "b"]) SPEAK[id][k].style.setProperty("--glrp-level", k === live ? level.toFixed(2) : "1");
-        SPEAK[id].unknown.style.setProperty("--glrp-level", level.toFixed(2));
+      // Readings arrive at 10 Hz, as on the wire; "a" has no mic, so its fans pulse at rest.
+      if (now - (frame.at ?? 0) >= 100) {
+        frame.at = now;
+        for (const id of ["speak-dark", "speak-bright"]) {
+          if (live === "a") fan(SPEAK[id].a, [0.5, 0.5, 0.5]);
+          if (live === "b") reading(SPEAK[id].b, level);
+          reading(SPEAK[id].unknown, level);
+        }
+        reading(SPEAK.folded, level);
+        reading(SPEAK.under, level);
       }
       SPEAK.lane.style.setProperty("--glrp-level", level.toFixed(2));
       document.getElementById("glrp-bar-speak")?.style.setProperty("--glrp-level", level.toFixed(2));
