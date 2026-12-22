@@ -9,7 +9,8 @@
  * they drift. A feature that keeps its own frame-time average sheds on its own
  * clock. A SHED_ORDER nothing binds never degrades. A WebGL context nobody
  * registers is never paused or released. A backdrop blur written in bare pixels
- * ignores the glass tokens. None of that throws; this is where it is caught.
+ * ignores the glass tokens. A `body:has(…)` rule restyles the whole page on
+ * every DOM change, each chat keystroke included. None of that throws; this is where it is caught.
  */
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -153,6 +154,14 @@ await section("every backdrop blur follows the glass tokens", () => {
           `backdrop blur(${b}) ignores the glass tokens — write it as var(--gl-blur) or calc(Npx * var(--gl-glass-k))`);
       }
     }
+  }
+});
+
+await section("no stylesheet asks :has() of the page root", () => {
+  for (const f of walk("styles").filter((x) => x.endsWith(".css"))) {
+    const hits = stripComments(read(f)).match(/(?<![\w.#-])(?:body|html|:root)(?![\w-])[^\s,{}>+~]*:has\([^{}]*/g) ?? [];
+    ok(!hits.length, f,
+      `${hits[0]?.trim()} makes every DOM change restyle the whole page, so typing in chat lags — toggle a body class from JS instead`);
   }
 });
 

@@ -99,8 +99,10 @@
   pointer-events: none;
 }
 /* Leave the default dock clear of the Effects panel. A dragged dock
-   already has an inline right:auto and keeps its chosen position. */
-#glct-tracker-hud:is(body:has(#effects-panel .glcs-face) *) {
+   already has an inline right:auto and keeps its chosen position.
+   PF2e Custom Statuses sets the class (`pf2e-status/badges.mjs`): never
+   `body:has(…)` here, see docs/DESIGN_SYSTEM.md. */
+#glct-tracker-hud:is(body.glcs-in-panel *) {
   right: calc(126px * var(--ui-scale, 1) / var(--gl-ui-scale, 1));
 }
 #glct-tracker-hud .window-content { background: none; padding: 0; overflow: visible; }
