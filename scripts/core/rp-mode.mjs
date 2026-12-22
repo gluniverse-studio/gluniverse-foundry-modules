@@ -40,6 +40,13 @@ export const RP_MODES = Object.freeze(["say", "do", "think", "narrator", "ooc"])
 /** The modes that are in character. */
 export const RP_IC_MODES = Object.freeze(["say", "do", "think", "narrator"]);
 
+/**
+ * The hook Roleplay Chat calls when the token it marks as speaking changes on a client, with
+ * `{ scene, token }` or null. The stream camera listens for it, and reads the speaker through the suite
+ * api (`features["roleplay-chat"].speakingToken()`), so neither feature imports the other.
+ */
+export const RP_SPEAKING_HOOK = `${SUITE_ID}.rp.speakingChanged`;
+
 /** The mode a stored value means, or null when it is not one of ours. */
 export function rpModeOf(flags) {
   const scope = flags && typeof flags === "object" ? flags[SUITE_ID] : null;

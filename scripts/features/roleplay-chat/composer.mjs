@@ -34,6 +34,7 @@ import { bindingsFor, getComposer, setComposer } from "./settings.mjs";
 import { currentSpeaker, pick, pickerModel } from "./speaker.mjs";
 import { armSend } from "./send.mjs";
 import { noteTyping, stop as stopTyping } from "./typing.mjs";
+import { isSpeakKey, onMic, speakKeyDown } from "./speaking.mjs";
 
 const loc = (key) => game.i18n.localize(key);
 
@@ -56,7 +57,9 @@ function labels() {
     pickerLabel: loc("GLRP.picker.label"),
     toggleHint: loc("GLRP.hint.toggle"),
     cycleHint: loc("GLRP.hint.cycle"),
-    noSpeaker: loc(game.user?.isGM ? "GLRP.hint.noSpeakerGM" : "GLRP.hint.noSpeaker")
+    noSpeaker: loc(game.user?.isGM ? "GLRP.hint.noSpeakerGM" : "GLRP.hint.noSpeaker"),
+    onMic: loc("GLRP.speaking.onMic"),
+    onMicHint: game.i18n.format("GLRP.speaking.onMicHint", { key: humanizeBinding(bindingsFor(KEYBINDINGS.speak)[0]) })
   };
 }
 
@@ -115,6 +118,7 @@ export function render() {
       : null,
     pickerOpen,
     picker: pickerOpen ? pickerModel() : null,
+    onMic: onMic(),
     keys: {
       toggle: humanizeBinding(bindingsFor(KEYBINDINGS.toggle)[0]),
       cycle: humanizeBinding(bindingsFor(KEYBINDINGS.cycle)[0])
@@ -236,6 +240,13 @@ function onKeyDown(event) {
   if (event.key === "Enter" && !event.shiftKey) {
     armSend();
     stopTyping();
+    return;
+  }
+  // The speak key works mid-sentence: the release is heard on the window (`speaking.mjs`).
+  if (game.user?.isGM && isSpeakKey(event)) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) speakKeyDown();
     return;
   }
   const match = (action) => bindingsFor(action).some((binding) => bindingMatches(event, binding));

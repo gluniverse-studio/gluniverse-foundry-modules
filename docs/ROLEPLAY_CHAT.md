@@ -123,6 +123,73 @@ is put in front as nodes, inside the line's first paragraph when it has one, so
 the body Foundry rendered is never re-parsed. An out-of-character entry keeps Foundry's look
 and gains an OOC tag beside the name.
 
+## Who is speaking
+
+Over a top-down map with a dozen NPCs on it, nobody can tell which one the GM is
+voicing. The GM marks it, and every client puts a ring on that token with a plate
+underneath naming it.
+
+**The key** is **Alt+E** (`rp.speak`, GM only, rebindable). A tap latches the
+token under the pointer, or the selected one when the pointer is over nothing. A
+hold is push-to-talk: the marker ends when the key comes up. A tap on the latched
+speaker, or a tap with nothing under the pointer or selected, stops it. Tapping
+another token hands over in one press. The key works while typing in the chat box,
+and the release is heard on the window, so a push-to-talk ends even when the key
+comes up somewhere Foundry runs no keybinding. Alt-tabbing away counts as letting
+go. The token HUD has a microphone button that latches or stops the same way. A
+hidden token cannot be marked. The rules are `speakDown`, `speakUp` and
+`speakToggle` in `model.mjs`.
+
+**The look.** The ring has twelve segments in Say's paper, a dark under-stroke so it
+reads on parchment, and sits just outside the token at any zoom. Under it is an ink
+plate with a paper slab holding four meter bars and the name. Arriving, the
+segments light from the top down both sides, then the plate drops in and its slab
+wipes open. When the GM switches to someone else, the previous speaker keeps a steel
+ring with no plate for 6 s (`SPEAKING.last`). Stopping takes the segments out from
+the bottom up. While a balloon or a Do caption is up over the speaker, the plate
+folds away and the ring stays, because the line already names them.
+
+**The mic.** With **Mic moves the speaking ring** on (`rp.mic`, a GM's client
+setting, off by default), the GM's microphone drives `--glrp-level`, 0 to 1. The
+segments light from the top as the level rises, and the meter bars follow. The mic
+never starts or stops a marker, because it cannot tell a line in character from
+narration. It is open for as long as the setting is on, so the first syllable is not
+lost to a warm-up. Only a smoothed loudness level leaves the browser, at 10 Hz, as
+whole hundredths. **Mic sensitivity** (`rp.micGate`) is the room's noise floor. The
+device is picked in the Control Room. Browsers open a mic only on https or
+localhost; anywhere else, or when refused, the GM is told once and the ring stays
+full and still. With the mic off, or at the suite's zero motion tier, the ring is
+full and nothing moves.
+
+**Off screen.** A viewer for whom the speaker is on another scene, out of their
+sight or off their screen gets a **Speaking** plate in the caption lane with the
+portrait and name. When the token is visible and only off screen, a paper chevron
+on the screen's edge points toward it (`edgePoint`). `speakingRoute` decides ring,
+lane or nothing, frame by frame as the view moves.
+
+**The chat box.** Marking a token pins the composer to it, so a line typed meanwhile
+comes from that speaker, and a paper badge with the meter sits beside the chip
+(ON MIC, in its name and tooltip). Stopping puts the pin back to what it was before
+the first speaker, unless the GM picked someone else in the meantime.
+
+**What ends it.** The key, the HUD button, the token being deleted or hidden, the GM
+moving to another scene, the setting being turned off, and the GM leaving the
+game. Combat does not.
+
+**The stream.** The stream login draws the marker whatever **Bubbles on the
+stream** says: the cards show a line, and nothing else shows who is talking. The
+stream camera takes the speaker into its group shots (see
+[STREAM.md](STREAM.md#camera-modes)); `rp.speakingCamera` turns that off.
+
+**The wire.** A start or stop carries a scene id, a token id and whether a mic drives
+the level; a level carries the same ids and a whole number. No name, no art: each
+viewer reads the name as they read a line from that token, so a hidden name is
+"Unknown" here too. Every receiver honours it only from a GM the server attests
+(`acceptSpeaking`), and drops anything that is not the right shape (`validSpeak`). A
+client that loads late asks once (`speakQuery`, which anyone may send), and the GM
+who is voicing someone answers that client alone. The typing pill and the marker
+share one socket handler (`socket.mjs`), because the suite keeps one per feature.
+
 ## What it posts
 
 | Mode | Style | Flag | Speaker |
@@ -221,8 +288,11 @@ scripts/features/roleplay-chat/
   composer.mjs     the bar, the box's keys, the picker's keys
   send.mjs         intercepting a typed line, /think
   log.mjs          the chat log entry
-  overlay.mjs      bubbles, captions, the lane, the typing pill
+  overlay.mjs      bubbles, captions, the lane, the typing pill, the speaking ring
   typing.mjs       the typing indicator's socket, both ends
+  speaking.mjs     who the GM is voicing: the key, the HUD button, the wire, the pin
+  mic.mjs          the GM's microphone, as a level
+  socket.mjs       the one socket handler, routing typing and speaking
   panel.mjs        the Control Room section
 scripts/features/stream-cards/text/read-text.js   PURE: the shared text reader
 styles/roleplay-chat.css
@@ -326,7 +396,9 @@ and nothing at import; the styles, flags and filter rows agreeing across
 parsing, the composer cycle and speaker resolution; privacy and routing; timing,
 stacking and `LEAVE_MS`; key matching; Thai names on Do lines; the aside rule
 and its quote edges; the composer's header, icons and in-box marks; the typing
-indicator's announce and accept rules and its socket shape; that every markup string is escaped and
+indicator's announce and accept rules and its socket shape; the speak key's tap, hold, switch
+and stop, the mic level curve, the speaking message's shape and who may send it, the
+ring-or-lane route and the edge chevron; that every markup string is escaped and
 every class it emits has a rule; the CSS rules of the design system, including
 Ink and Signal's (every `--glrp-*` ramp step an alias of `--gl-is-*`, no Etched
 Glass token, Think on the core info hue, nothing under 11px, the core focus,
@@ -343,7 +415,9 @@ To see it:
 node tools/roleplay-chat-preview.mjs && node tools/preview-server.mjs
 ```
 
-then `/.preview/roleplay-chat.html` (`?only=1|2|3` for one section). It draws the
+then `/.preview/roleplay-chat.html` (`?only=1|2|3|4` for one section). It draws the
 shipped markup, model and stream cards: a player's screen with every mode, the
-switch in each state, and the stream cards. It cannot show Foundry's own chat
+switch in each state, the stream cards, and the speaking marker on a dark and a
+bright map looping through arrive, a voice, a switch and a stop (`?still=1` for a
+settled frame). It cannot show Foundry's own chat
 log or box; only a live session does.

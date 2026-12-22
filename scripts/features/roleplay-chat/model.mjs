@@ -538,6 +538,144 @@ export function bubblePlacement({ point, opposite, place, width, height, scale, 
   return { x, y: anchor.y, tailX, flip };
 }
 
+/* ── who is speaking ───────────────────────────────────────────────────────── */
+
+/**
+ * The speaking marker's timing and shape.
+ *
+ *   tap       a press shorter than this latches the speaker; a longer one is push-to-talk, released
+ *             with the key
+ *   last      how long the speaker before a switch keeps its steel ring
+ *   levelMs   how often the GM's client sends the mic level (10 Hz)
+ *   segments  the ring's segments; lit from the top down both sides as the level rises
+ */
+export const SPEAKING = Object.freeze({ tap: 250, last: 6000, levelMs: 100, segments: 12 });
+
+/** No speaker, nothing pressed. */
+export const SPEAK_IDLE = Object.freeze({ speaker: null, latched: false, press: null });
+
+/** The same token, by scene and id. */
+export function sameSpeaker(a, b) {
+  return Boolean(a && b && a.scene === b.scene && a.token === b.token);
+}
+
+/**
+ * The speak key went down. `target` is the token under the pointer, else the one selected, else null.
+ *
+ *   - Nothing to point at: the speaker, if any, stops.
+ *   - The latched speaker again: it stops (a tap on, a tap off).
+ *   - Anybody else: they speak from now, and the release decides whether that was a tap (it stays) or a
+ *     hold (it ends with the key).
+ *
+ * @returns {{state: object, change: "start"|"stop"|null}}
+ */
+export function speakDown(state, target, now) {
+  const s = state ?? SPEAK_IDLE;
+  if (s.press) return { state: s, change: null };
+  if (!target) return s.speaker ? { state: SPEAK_IDLE, change: "stop" } : { state: s, change: null };
+  if (s.latched && sameSpeaker(s.speaker, target)) return { state: SPEAK_IDLE, change: "stop" };
+  const speaker = { scene: target.scene, token: target.token };
+  return { state: { speaker, latched: false, press: { at: now } }, change: sameSpeaker(s.speaker, target) ? null : "start" };
+}
+
+/** The speak key came up: a short press latches, a long one was push-to-talk and ends here. */
+export function speakUp(state, now, tap = SPEAKING.tap) {
+  const s = state ?? SPEAK_IDLE;
+  if (!s.press) return { state: s, change: null };
+  if (now - s.press.at < tap) return { state: { speaker: s.speaker, latched: true, press: null }, change: null };
+  return { state: SPEAK_IDLE, change: "stop" };
+}
+
+/** A click on the token HUD's button: no hold to measure, so it is always a latch or an unlatch. */
+export function speakToggle(state, target) {
+  const s = state ?? SPEAK_IDLE;
+  if (!target) return { state: s, change: null };
+  if (sameSpeaker(s.speaker, target)) return { state: SPEAK_IDLE, change: "stop" };
+  return { state: { speaker: { scene: target.scene, token: target.token }, latched: true, press: null }, change: "start" };
+}
+
+/**
+ * A mic reading as the marker's level, 0 to 1. `rms` is the frame's root mean square; `gate` (0 to 100)
+ * is how loud the room is before it counts as speaking. Above the gate the level rises on a log scale,
+ * so a murmur lights a few segments and a shout lights them all.
+ */
+export function levelFromRms(rms, gate = MIC_GATE_DEFAULT) {
+  const r = Number(rms);
+  if (!Number.isFinite(r) || r <= 0) return 0;
+  const db = 20 * Math.log10(r);
+  // The gate maps 0..100 onto a floor of -65..-30 dBFS: a quiet room sits near -55, speech into a desk
+  // mic around -40 to -20. The ring is full 25 dB above the floor.
+  const floor = -65 + (Math.max(0, Math.min(100, Number(gate) || 0)) / 100) * 35;
+  return Math.max(0, Math.min(1, (db - floor) / 25));
+}
+
+/** The mic sensitivity a GM starts on. */
+export const MIC_GATE_DEFAULT = 40;
+
+/** Rise fast, fall slowly, so a syllable lights the ring at once and a pause lets it settle. */
+export function smoothLevel(prev, next) {
+  const p = Number.isFinite(prev) ? prev : 0;
+  const n = Math.max(0, Math.min(1, Number(next) || 0));
+  return n > p ? p + (n - p) * 0.6 : p + (n - p) * 0.25;
+}
+
+/** The level as it travels: a whole number of hundredths. */
+export const levelWire = (level) => Math.round(Math.max(0, Math.min(1, Number(level) || 0)) * 100);
+
+/** A document id as it may travel on the socket. */
+export const isSocketId = (value) => typeof value === "string" && /^[A-Za-z0-9]{1,64}$/.test(value);
+
+/** What the speaking marker sends: a start or stop, the mic level, and a late client's question. */
+export const SPEAK_KINDS = Object.freeze(["speak", "level", "speakQuery"]);
+
+/** The shape of every speaking message; anything else is dropped before it is read. */
+export function validSpeak(p) {
+  if (!p || !SPEAK_KINDS.includes(p.t)) return false;
+  if (p.t === "speakQuery") return true;
+  if (p.t === "level") return Number.isInteger(p.v) && p.v >= 0 && p.v <= 100 && isSocketId(p.scene) && isSocketId(p.token);
+  if (p.on === false) return true;
+  return p.on === true && isSocketId(p.scene) && isSocketId(p.token) && typeof p.mic === "boolean";
+}
+
+/** A speaking announcement is honoured only from a GM the server attests. */
+export function acceptSpeaking({ attested, senderIsGM }) {
+  return Boolean(attested) && Boolean(senderIsGM);
+}
+
+/**
+ * How one viewer shows the speaker.
+ *
+ *   "ring"  on the token
+ *   "lane"  a plate in the caption lane: on another scene, out of this viewer's sight, or off screen
+ *   null    nothing: no speaker, a hidden token, a token that is gone, or overlays off here
+ *
+ * The stream login draws it whatever `rp.streamBubbles` says: its cards show a line, nothing else shows
+ * who is talking, and that is what the marker is for.
+ */
+export function speakingRoute({ speaking, overlaysOn, token }) {
+  if (!speaking || !overlaysOn || !token || !token.exists || token.hidden) return null;
+  if (!token.onScene || !token.visible || !token.onScreen) return "lane";
+  return "ring";
+}
+
+/**
+ * Where the edge chevron sits for a speaker off this viewer's screen: on the viewport's border, on the
+ * line from its centre toward the token, pointing at it. Null when the token is on screen or has no point.
+ */
+export function edgePoint(point, viewport, inset = 28) {
+  if (!point || !viewport) return null;
+  const cx = (viewport.left + viewport.right) / 2;
+  const cy = (viewport.top + viewport.bottom) / 2;
+  const dx = point.x - cx;
+  const dy = point.y - cy;
+  if (!dx && !dy) return null;
+  if (onScreen(point, viewport, 0)) return null;
+  const hw = Math.max(1, (viewport.right - viewport.left) / 2 - inset);
+  const hh = Math.max(1, (viewport.bottom - viewport.top) / 2 - inset);
+  const t = Math.min(hw / Math.abs(dx || 1e-9), hh / Math.abs(dy || 1e-9));
+  return { x: cx + dx * t, y: cy + dy * t, angle: Math.atan2(dy, dx) * 180 / Math.PI };
+}
+
 /* ── keyboard ──────────────────────────────────────────────────────────────── */
 
 /**

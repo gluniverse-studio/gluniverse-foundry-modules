@@ -2072,6 +2072,15 @@ a whisper, a hidden token and the Narrator announce nothing. `*asides*` in a Say
 line are one rule in `core/rp-mode.mjs` (`splitAsides` / `asideRuns`) shared with
 the stream card, which builds them from text nodes, never markup.
 
+**Who is speaking is the GM's, on the server's word.** `speaking.mjs` sends ids and a
+level only, every receiver checks the attested sender is a GM (`acceptSpeaking`), and
+the typing pill and the marker share `socket.mjs`, because a second `onSocket` for the
+feature would silently replace the first. A hidden token never shows a marker; the
+key, the HUD button and the composer pin are GM only. The stream camera reads the
+speaker through the api (`node --test tests/stream-camera.test.mjs`). The mic cannot
+be exercised without a device: in a live world, turn on **Mic moves the speaking
+ring** on localhost and watch the ring follow your voice.
+
 **The bar must read over anything.** A collapsed sidebar moves the box into
 `#chat-notifications`, a grid with no background, over the canvas; the bar
 carries its own glass (on `::before`, so its clip never clips the picker), and the

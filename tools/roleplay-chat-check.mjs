@@ -340,7 +340,11 @@ ok(M.TYPING.expire > M.TYPING.ping * 2, "TYPING: a pill expires before two pings
   ok(/meta\?\.attested/.test(t) && /acceptTyping\(/.test(t), "typing.mjs: a ping is honoured without the server's attested sender");
   ok(/shouldAnnounceTyping\(/.test(t), "typing.mjs: announces without shouldAnnounceTyping");
   ok(!/\b(text|body|name|content)\s*:/.test(t.match(/emitSocket\([^)]*\)/g)?.join("") ?? ""), "typing.mjs: a ping carries text or a name — it carries a scene and a token only");
-  ok(/validate:/.test(t), "typing.mjs: the socket handler takes payloads unvalidated");
+  // One handler per feature id (core/socket.mjs): typing and speaking share socket.mjs's router, and it
+  // validates each kind with the half that owns it before either reads the payload.
+  const router = strip(read(`${FEATURE}/socket.mjs`));
+  ok(/validate:/.test(router) && /validTyping\(/.test(router) && /validSpeak\(/.test(router), "socket.mjs: the socket handler takes payloads unvalidated");
+  ok(Object.values(sources).filter((src) => /\bonSocket\(/.test(src)).length === 1, "roleplay-chat: more than one onSocket — the second replaces the first");
   ok(/typing\(.*false\)/.test(sources["overlay.mjs"]) && /speaker\?\.token/.test(sources["overlay.mjs"]), "overlay.mjs: a line's arrival does not take its token's pill down");
   ok(/typers\.size/.test(sources["overlay.mjs"]), "overlay.mjs: the ticker stops while a pill is still up, so it never follows its token");
 }
@@ -453,6 +457,111 @@ ok(/glrp-locked/.test(R.barHTML({ mode: "ooc", canIc: false, sub: "say", speaker
 ok(!/data-glrp-sub=/.test(R.barHTML({ mode: "narrator", canIc: true, sub: "say", speaker: { name: "Narrator", narrator: true } }, L)), "barHTML: the Narrator is offered Say/Do/Think");
 ok(/data-glrp-sub="think"/.test(R.barHTML({ mode: "do", canIc: true, sub: "do", speaker: { name: "Seri" } }, L)), "barHTML: a character is not offered Say/Do/Think");
 
+/* ── who is speaking ─────────────────────────────────────────────────────── */
+{
+  const A = { scene: "s1", token: "a" };
+  const B = { scene: "s1", token: "b" };
+  const T = M.SPEAKING.tap;
+  // A tap latches; a hold is push-to-talk and ends with the key.
+  let r = M.speakDown(M.SPEAK_IDLE, A, 0);
+  eq(r.change, "start", "speak: the key down on a token starts it");
+  r = M.speakUp(r.state, T - 1);
+  eq([r.change, r.state.latched, r.state.speaker?.token], [null, true, "a"], "speak: a tap latches");
+  r = M.speakDown(r.state, A, 1000);
+  eq([r.change, r.state.speaker], ["stop", null], "speak: a tap on the latched speaker stops it");
+  r = M.speakUp(M.speakDown(M.SPEAK_IDLE, A, 0).state, T + 400);
+  eq([r.change, r.state.speaker], ["stop", null], "speak: a hold ends with the key");
+  // Switching hands over in one press, and a tap at nothing stops.
+  r = M.speakUp(M.speakDown(M.SPEAK_IDLE, A, 0).state, 10);
+  r = M.speakDown(r.state, B, 500);
+  eq([r.change, r.state.speaker?.token], ["start", "b"], "speak: the key on another token switches to it");
+  r = M.speakUp(r.state, 510);
+  r = M.speakDown(r.state, null, 900);
+  eq([r.change, r.state.speaker], ["stop", null], "speak: a tap with nothing under the pointer stops");
+  eq(M.speakDown(M.SPEAK_IDLE, null, 0).change, null, "speak: a tap at nothing with nobody speaking does nothing");
+  // A held key's repeat (or a second press while one is held) changes nothing.
+  r = M.speakDown(M.SPEAK_IDLE, A, 0);
+  eq(M.speakDown(r.state, B, 50).change, null, "speak: a press while one is held is ignored");
+  eq(M.speakUp(M.SPEAK_IDLE, 10).change, null, "speak: a release with nothing held is ignored");
+  // Push-to-talk on the latched speaker's neighbour, then let go: back to nobody, not to the latch.
+  r = M.speakUp(M.speakDown(M.SPEAK_IDLE, A, 0).state, 10);
+  r = M.speakUp(M.speakDown(r.state, B, 100).state, 100 + T + 50);
+  eq(r.state.speaker, null, "speak: a hold over a latch ends with nobody speaking");
+  // The HUD button latches and unlatches.
+  r = M.speakToggle(M.SPEAK_IDLE, A);
+  eq([r.change, r.state.latched], ["start", true], "speak: the HUD button latches");
+  eq(M.speakToggle(r.state, A).change, "stop", "speak: the HUD button on the speaker stops it");
+  eq(M.sameSpeaker({ scene: "x", token: "a" }, A), false, "sameSpeaker: the same id on another scene is somebody else");
+
+  // The mic: silence is 0, a shout is 1, the gate moves the floor, smoothing rises fast and falls slow.
+  eq(M.levelFromRms(0), 0, "levelFromRms: silence");
+  eq(M.levelFromRms(1), 1, "levelFromRms: full scale");
+  ok(M.levelFromRms(0.03) > 0.4, "levelFromRms: ordinary speech (-30 dBFS) lights most of the ring at the default gate");
+  ok(M.levelFromRms(0.01, 0) > M.levelFromRms(0.01, 80), "levelFromRms: a higher gate lights less for the same voice");
+  ok(M.levelFromRms(0.0015) === 0, "levelFromRms: a quiet room (-56 dBFS) lights nothing at the default gate");
+  ok(M.smoothLevel(0, 1) >= 0.5 && M.smoothLevel(1, 0) >= 0.7, "smoothLevel: rises fast, falls slow");
+  eq([M.levelWire(0.426), M.levelWire(2), M.levelWire(-1), M.levelWire(NaN)], [43, 100, 0, 0], "levelWire: hundredths, clamped");
+
+  // The wire: GMs only, on the server's word; a malformed message is dropped before it is read.
+  eq(M.acceptSpeaking({ attested: true, senderIsGM: true }), true, "acceptSpeaking: an attested GM");
+  eq(M.acceptSpeaking({ attested: true, senderIsGM: false }), false, "acceptSpeaking: a player may not mark a speaker");
+  eq(M.acceptSpeaking({ attested: false, senderIsGM: true }), false, "acceptSpeaking: an unattested claim to be a GM");
+  eq(M.validSpeak({ t: "speak", on: true, scene: "s1", token: "a", mic: false }), true, "validSpeak: a start");
+  eq(M.validSpeak({ t: "speak", on: false }), true, "validSpeak: a stop");
+  eq(M.validSpeak({ t: "speak", on: true, scene: "s1", token: "a" }), false, "validSpeak: a start that does not say whether a mic drives it");
+  eq(M.validSpeak({ t: "speak", on: true, scene: "s 1", token: "a", mic: true }), false, "validSpeak: an id that is not an id");
+  eq(M.validSpeak({ t: "level", scene: "s1", token: "a", v: 101 }), false, "validSpeak: a level out of range");
+  eq(M.validSpeak({ t: "level", scene: "s1", token: "a", v: 0.5 }), false, "validSpeak: a level that is not hundredths");
+  eq(M.validSpeak({ t: "speakQuery" }), true, "validSpeak: a late client's question");
+  eq(M.validSpeak({ t: "shout" }), false, "validSpeak: an unknown kind");
+  {
+    const sp = strip(read(`${FEATURE}/speaking.mjs`));
+    ok(/acceptSpeaking\(/.test(sp) && /meta\?\.attested/.test(sp), "speaking.mjs: a marker is honoured without the server's attested GM");
+    for (const call of sp.match(/emitSocket\([^;]*;/g) ?? []) {
+      ok(!/\b(name|img|text|alias)\s*:/.test(call), "speaking.mjs: a speaking message carries a name or art — it carries ids and a level only");
+    }
+  }
+
+  // What a viewer sees: ring on screen, lane off it, nothing for a hidden token or with overlays off.
+  const tok = { exists: true, hidden: false, onScene: true, visible: true, onScreen: true };
+  const rt = (o, t = {}) => M.speakingRoute({ speaking: true, overlaysOn: true, ...o, token: { ...tok, ...t } });
+  eq(rt({}), "ring", "speakingRoute: on screen");
+  eq(rt({}, { onScreen: false }), "lane", "speakingRoute: off screen");
+  eq(rt({}, { onScene: false }), "lane", "speakingRoute: on another scene");
+  eq(rt({}, { visible: false }), "lane", "speakingRoute: out of this viewer's sight");
+  eq(rt({}, { hidden: true }), null, "speakingRoute: a hidden token shows nothing at all");
+  eq(rt({ overlaysOn: false }), null, "speakingRoute: bubbles and captions off here");
+  eq(M.speakingRoute({ speaking: true, overlaysOn: true, token: null }), null, "speakingRoute: a token that is gone");
+
+  // The edge chevron: on the border, toward the token, and none for a token on screen.
+  const vp = { left: 0, top: 0, right: 1000, bottom: 600 };
+  eq(M.edgePoint({ x: 500, y: 300 }, vp), null, "edgePoint: none for a token on screen");
+  const e = M.edgePoint({ x: 3000, y: 300 }, vp, 28);
+  eq([Math.round(e.x), Math.round(e.y), Math.round(e.angle)], [972, 300, 0], "edgePoint: due right sits on the right edge, pointing right");
+  const up = M.edgePoint({ x: 500, y: -900 }, vp, 28);
+  eq([Math.round(up.x), Math.round(up.y), Math.round(up.angle)], [500, 28, -90], "edgePoint: straight up sits on the top edge, pointing up");
+
+  // Markup: the name is escaped and the ring has its segments, each with its distance from the top.
+  const ring = R.speakingHTML({ name: evil });
+  ok(!/<img src=x/.test(ring) && !/<img src=x/.test(R.speakingLaneHTML({ name: evil, img: null, label: evil })), "render.mjs: a speaker's name reaches markup unescaped");
+  eq((ring.match(/style="--d: /g) ?? []).length, M.SPEAKING.segments, "ringHTML: one lit stroke per segment");
+  eq(Math.max(...[...ring.matchAll(/--d: (\d+)/g)].map((m) => Number(m[1]))), M.SPEAKING.segments / 2 - 1, "ringHTML: segments meet at the bottom");
+  ok(/glrp-onmic/.test(R.barHTML({ mode: "say", canIc: true, sub: "say", speaker: { name: "S" }, onMic: true }, L)), "barHTML: no ON MIC tag while the GM is speaking");
+  ok(!/glrp-onmic/.test(R.barHTML({ mode: "say", canIc: true, sub: "say", speaker: { name: "S" } }, L)), "barHTML: an ON MIC tag with nobody marked");
+  // The stylesheet lights a segment from the level and its distance, and the JS timers follow the CSS.
+  ok(/opacity:\s*clamp\([^;]*var\(--glrp-level\)[^;]*var\(--d\)/.test(cssBare), "roleplay-chat.css: the ring's segments do not follow --glrp-level");
+  {
+    const ov = strip(read(`${FEATURE}/overlay.mjs`));
+    ok(/SPEAKING_ARRIVE_MS = 620/.test(ov) && /--gl-d-reveal/.test(read(`${FEATURE}/overlay.mjs`)), "overlay.mjs: the ring's arrival timer no longer matches --gl-d-reveal");
+    ok(/scaledMs\(SPEAKING_ARRIVE_MS/.test(ov) && /scaledMs\(LEAVE_MS/.test(ov), "overlay.mjs: a speaking timer ignores the suite's motion setting");
+  }
+  // The mic sends a level, nothing else, and never decides who speaks.
+  {
+    const mic = strip(read(`${FEATURE}/mic.mjs`));
+    ok(!/emitSocket|speakDown|speakToggle|MediaRecorder/.test(mic), "mic.mjs: the mic records, sends, or starts a marker itself");
+  }
+}
+
 // Every class the renderers emit has a rule. A class with none is a balloon drawn as bare text.
 {
   const allMarkup = [
@@ -466,6 +575,11 @@ ok(/data-glrp-sub="think"/.test(R.barHTML({ mode: "do", canIc: true, sub: "do", 
     R.avatarHTML({ img: "a.webp", name: "A" }),
     R.typingHTML(),
     R.lineHTML("say", "a *b* c"),
+    R.speakingHTML({ name: "S" }),
+    R.speakingLaneHTML({ name: "S", img: "a.webp", label: "SPEAKING" }),
+    R.speakingLaneHTML({ name: "S", img: null, label: "SPEAKING" }),
+    R.speakingEdgeHTML(),
+    R.barHTML({ mode: "say", canIc: true, sub: "say", speaker: { name: "S" }, onMic: true }, L),
     R.barHTML({ mode: "say", canIc: true, sub: "say", speaker: { name: "S" } }, L)
   ].join("");
   const emitted = new Set([...allMarkup.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(/\s+/)).filter((c) => c.startsWith("glrp-")));

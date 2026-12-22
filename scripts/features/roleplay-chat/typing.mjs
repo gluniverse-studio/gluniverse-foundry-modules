@@ -13,14 +13,14 @@
  */
 
 import { Features } from "../../core/registry.mjs";
-import { emitSocket, onSocket } from "../../core/socket.mjs";
+import { emitSocket } from "../../core/socket.mjs";
 import { isConfiguredStreamUser } from "../stream/settings.js";
 import { FEATURE_ID } from "./constants.mjs";
-import { TYPING, acceptTyping, shouldAnnounceTyping, visibilityMode } from "./model.mjs";
+import { TYPING, acceptTyping, isSocketId, shouldAnnounceTyping, visibilityMode } from "./model.mjs";
 import { overlaysOn, streamBubblesOn, typingOn } from "./settings.mjs";
 import { overlay } from "./overlay.mjs";
 
-const KIND = "typing";
+export const KIND = "typing";
 
 let lastPing = 0;
 /** `${scene}:${token}` this client last said it was typing over, or null. */
@@ -63,29 +63,27 @@ export function stop() {
 
 /* ── everybody else ────────────────────────────────────────────────────────── */
 
-const isId = (value) => typeof value === "string" && /^[A-Za-z0-9]{1,64}$/.test(value);
 
-export function listenTyping() {
-  onSocket(FEATURE_ID, (payload, _claimed, meta) => {
-    if (payload.t !== KIND) return;
-    if (!canvas?.ready || payload.scene !== canvas.scene?.id) return;
-    const placeable = canvas.tokens?.get(payload.token);
-    const sender = game.users?.get(meta?.attested ?? "");
-    // Taking a pill down is a claim about somebody too: only the writer (or a GM) may.
-    if (!payload.on) {
-      if (sender && (sender.isGM || placeable?.actor?.testUserPermission?.(sender, "OWNER"))) overlay.typing(payload.token, false);
-      return;
-    }
-    if (!typingOn() || !overlaysOn()) return;
-    if (Features.on("stream") && isConfiguredStreamUser() && !streamBubblesOn()) return;
-    const ok = acceptTyping({
-      attested: Boolean(sender),
-      senderIsGM: Boolean(sender?.isGM),
-      senderOwns: Boolean(placeable?.actor?.testUserPermission?.(sender, "OWNER")),
-      tokenVisible: Boolean(placeable?.visible && !placeable.document?.hidden)
-    });
-    if (ok) overlay.typing(payload.token, true);
-  }, {
-    validate: (p) => p?.t === KIND && typeof p.on === "boolean" && isId(p.scene) && isId(p.token)
+/** The shape a typing announcement must have; anything else is dropped before it is read. */
+export const validTyping = (p) => p?.t === KIND && typeof p.on === "boolean" && isSocketId(p.scene) && isSocketId(p.token);
+
+/** A typing announcement from another client. Routed here by `socket.mjs`. */
+export function onTyping(payload, meta) {
+  if (!canvas?.ready || payload.scene !== canvas.scene?.id) return;
+  const placeable = canvas.tokens?.get(payload.token);
+  const sender = game.users?.get(meta?.attested ?? "");
+  // Taking a pill down is a claim about somebody too: only the writer (or a GM) may.
+  if (!payload.on) {
+    if (sender && (sender.isGM || placeable?.actor?.testUserPermission?.(sender, "OWNER"))) overlay.typing(payload.token, false);
+    return;
+  }
+  if (!typingOn() || !overlaysOn()) return;
+  if (Features.on("stream") && isConfiguredStreamUser() && !streamBubblesOn()) return;
+  const ok = acceptTyping({
+    attested: Boolean(sender),
+    senderIsGM: Boolean(sender?.isGM),
+    senderOwns: Boolean(placeable?.actor?.testUserPermission?.(sender, "OWNER")),
+    tokenVisible: Boolean(placeable?.visible && !placeable.document?.hidden)
   });
+  if (ok) overlay.typing(payload.token, true);
 }
