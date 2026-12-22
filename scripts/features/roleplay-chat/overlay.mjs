@@ -481,6 +481,9 @@ class Overlay {
       if (token?.visible && !token.document?.hidden && overlaysOn() && (!isLive || livePoint)) {
         point = at("above");
         scale = overlayScale(dio ? this.#scale3d(dio, token) : canvas.stage.scale?.x ?? 1);
+        // One who spoke before and is now off screen has no tag: the clamp below is for the live one,
+        // whose route already said it is on screen, and would pin a steel tag over somebody else's.
+        if (!isLive && !onScreen(point, view, 0)) point = null;
       }
       if (!point) {
         ring.el.style.visibility = "hidden";

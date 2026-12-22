@@ -966,6 +966,8 @@ textarea#chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-
   transform: translate(-50%, -100%) scale(var(--glrp-scale, 1));
   will-change: translate;
 }
+/* The live tag over any steel or departing one beside it. */
+.glrp-speak:not(.glrp-speak--last, .glrp-speak--gone) { z-index: 1; }
 .glrp-speak-tag {
   position: relative;
   display: flex;

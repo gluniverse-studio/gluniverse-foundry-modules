@@ -605,6 +605,8 @@ ok(/data-glrp-sub="think"/.test(R.barHTML({ mode: "do", canIc: true, sub: "do", 
     ok(/glrp-speak--bubbled", attached\)/.test(ov), "overlay.mjs: the tag folds its name with no balloon over the token");
     ok(/glrp-speak--under/.test(ov), "overlay.mjs: a speaker at the top of the screen has no tag and no lane plate");
     ok(/--glrp-wedge-x/.test(ov) && /view\.left \+ half/.test(ov), "overlay.mjs: a speaker at the side of the screen has half a tag");
+    ok(/!isLive && !onScreen\(point, view, 0\)/.test(ov), "overlay.mjs: a steel tag for a token panned off screen is pinned to the edge");
+    ok(/\.glrp-speak:not\(\.glrp-speak--last, \.glrp-speak--gone\)\s*\{\s*z-index/.test(cssBare), "roleplay-chat.css: a steel tag can cover the live one");
     ok(/if \(!hit\) \{\s*\/\/[^\n]*\n\s*if \(relevant\) relabelPast\(\)/.test(read(`${FEATURE}/speaking.mjs`)), "speaking.mjs: a renamed or hidden-name token that spoke last keeps its old name on its steel tag");
   }
   ok(!/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]…/.test(M.speakerTagName("ทหารยามประตูเมืองชั้นในสุดของวัง")) && !/^[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/.test(M.speakerTagName("ทหารยามประตูเมืองชั้นในสุดของวัง").split("…")[1] ?? ""), "speakerTagName: a Thai mark cut off its consonant");
