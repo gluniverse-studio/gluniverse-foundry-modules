@@ -442,7 +442,7 @@ ok(SUITE_ID === "gluniverse-foundry-modules", "flags live under the suite id");
   ok(/mayRecreate/.test(fn("splitMerged")) && /hasApplied\(message\.id\)/.test(fn("splitMerged")), "Split is refused while applied damage stands, and when a source could not be recreated as its author");
   ok(/function redraw\(id\) \{[\s\S]*?setTimeout\(flushRedraws/.test(host) && /game\.messages\?\.get\(id\)[\s\S]*?li\.chat-message\[data-message-id/.test(fn("flushRedraws")), "redraws run a task later, only for a message still in the log and drawn (Foundry posts a missing one as new: a deleted card comes back)");
   ok(!/updateMessage\?\.\(/.test(host.replace(fn("flushRedraws"), "")) && /updateMessage\?\.\(/.test(fn("flushRedraws")), "nothing but flushRedraws asks Foundry to redraw a message");
-  ok(/env\.canSplit = mayRewrite\(message\) && !hasApplied\(message\.id\)/.test(host), "Split is not offered while applied damage stands (its Undo lives on the merged message)");
+  ok(/env\.canSplit = merged && mayRewrite\(message\) && !hasApplied\(message\.id\)/.test(host), "Split is not offered while applied damage stands (its Undo lives on the merged message)");
   ok(/button\.closest\("\[data-roll-index\]"\)/.test(takeover) && /button\.dataset\.rollIndex = index/.test(takeover), "a moved Apply button carries PF2e's roll index (it applies roll 0 otherwise)");
   ok(!/spell-template-clear"\) \{ button\.hidden/.test(takeover) && /"spell-template-clear"/.test(takeover), "Clear templates is never hidden by the takeover: PF2e toggles its hidden class");
   ok(/button\.glcc-ib\.hidden/.test(read("styles/chat-cards.css")), "a faced button honours PF2e's hidden class");
