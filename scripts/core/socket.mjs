@@ -45,8 +45,36 @@ export function emitSocket(featureId, payload = {}, { recipients = null } = {}) 
   }, ...(Array.isArray(recipients) ? [{ recipients }] : []));
 }
 
+const _connection = new Set();
+
+/**
+ * Hear this client lose its connection to the server (false) and get it back (true). Socket.io
+ * buffers what is emitted meanwhile and sends it late, and the server sends nothing this client
+ * missed, so a feature that keeps live state among clients drops it here and asks again after.
+ * Returns the unsubscribe.
+ */
+export function onSocketConnection(fn) {
+  _connection.add(fn);
+  return () => _connection.delete(fn);
+}
+
+/** Whether this client is connected to the server right now (true when it cannot tell). */
+export const socketConnected = () => game.socket?.connected !== false;
+
+function connectionChanged(connected) {
+  for (const fn of _connection) {
+    try {
+      fn(connected);
+    } catch (e) {
+      err("Socket connection listener threw:", e);
+    }
+  }
+}
+
 /** Wire the single channel. Called once at ready. */
 export function initSocketDispatcher() {
+  game.socket.on("disconnect", () => connectionChanged(false));
+  game.socket.on("connect", () => connectionChanged(true));
   game.socket.on(SOCKET, (msg, attestedUserId) => {
     if (!msg || typeof msg !== "object") return;
     const entry = _handlers.get(msg.__feature);

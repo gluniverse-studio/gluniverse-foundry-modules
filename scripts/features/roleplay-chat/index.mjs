@@ -18,6 +18,7 @@
 
 import { Suite } from "../../core/registry.mjs";
 import { SUITE_ID } from "../../core/const.mjs";
+import { onSocketConnection } from "../../core/socket.mjs";
 import { registerPanelSection } from "../stream/extensions.mjs";
 import { CSS, FEATURE_ID, PREFIX, SETTINGS } from "./constants.mjs";
 import { registerKeybindings, registerSettings } from "./settings.mjs";
@@ -29,6 +30,7 @@ import { listenSocket } from "./socket.mjs";
 import {
   askWhoIsSpeaking,
   onCanvasReady,
+  onConnection,
   onRenderTokenHUD,
   onTokenChange,
   onUserConnected,
@@ -40,11 +42,14 @@ import {
   syncMic
 } from "./speaking.mjs";
 import { setSpeakingHandlers } from "./settings.mjs";
-
-/** PF2e's "tokens set name visibility" switch, which decides whether players read an NPC's name. */
-const PF2E_NAME_SETTING = "pf2e.metagame_tokenSetsNameVisibility";
 import { claimChange, renderSection } from "./panel.mjs";
 import * as Model from "./model.mjs";
+
+/**
+ * World settings that change who may read the speaker's name: PF2e's "tokens set name visibility"
+ * switch, and which login is the stream's (its screen reads names as a player would).
+ */
+const NAME_SETTINGS = new Set(["pf2e.metagame_tokenSetsNameVisibility", `${SUITE_ID}.stream.streamUserId`]);
 
 Suite.register({
   id: FEATURE_ID,
@@ -98,12 +103,15 @@ Suite.register({
     Hooks.on("userConnected", onUserConnected);
     Hooks.on("renderTokenHUD", onRenderTokenHUD);
     Hooks.on("clientSettingChanged", (key) => { if (key === `${SUITE_ID}.${SETTINGS.overlays}`) refreshSpeaking(); });
-    // Who may read the speaker's name: a player owner gained or lost, or PF2e's name switch.
+    // Who may read the speaker's name: a player owner gained or lost (an actor's ownership, or a
+    // user's role), PF2e's name switch, or a new stream login.
     Hooks.on("updateActor", (_actor, change) => { if (change?.ownership !== undefined) refreshSpeaking(); });
-    const nameSetting = (setting) => { if (setting?.key === PF2E_NAME_SETTING) refreshSpeaking(); };
+    Hooks.on("updateUser", (_user, change) => { if (change?.role !== undefined) refreshSpeaking(); });
+    const nameSetting = (setting) => { if (NAME_SETTINGS.has(setting?.key)) refreshSpeaking(); };
     Hooks.on("updateSetting", nameSetting);
     Hooks.on("createSetting", nameSetting);
     setSpeakingHandlers({ speaking: onSpeakingSetting, camera: onSpeakingCameraSetting, mic: syncMic });
+    onSocketConnection(onConnection);
     syncMic();
     askWhoIsSpeaking();
 

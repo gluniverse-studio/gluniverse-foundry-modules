@@ -599,11 +599,15 @@ export function speakUp(state, now, tap = SPEAKING.tap) {
  * @param {{from: string, at: number, scene: string, token: string}|null} shown
  * @param {{from: string, at: number, on: boolean, scene: string, token: string}} incoming
  */
-export function speakSupersedes(shown, incoming) {
-  if (!incoming?.on) return Boolean(shown && shown.from === incoming?.from && sameSpeaker(shown, incoming));
-  if (!shown || shown.from === incoming.from) return true;
-  if (incoming.at !== shown.at) return incoming.at > shown.at;
-  return String(incoming.from) > String(shown.from);
+export function speakSupersedes(shown, incoming, floor = null) {
+  if (!incoming?.on) return Boolean(shown && shown.from === incoming?.from && sameSpeaker(shown, incoming) && !(incoming.at < shown.at));
+  // With nobody shown, the last message this client took still sets the bar: a start delayed past
+  // somebody's later start and stop would otherwise come back with nobody left to stop it.
+  const ref = shown ?? floor;
+  if (!ref) return true;
+  if (ref.from === incoming.from) return !(incoming.at < ref.at);
+  if (incoming.at !== ref.at) return incoming.at > ref.at;
+  return String(incoming.from) > String(ref.from);
 }
 
 /** A click on the token HUD's button: no hold to measure, so it is always a latch or an unlatch. */
@@ -707,8 +711,14 @@ export function edgePoint(point, viewport, inset = 28) {
  * this. Every modifier the binding names must be held, and no other: Alt+Q is not Ctrl+Alt+Q. Meta
  * counts as Control, as it does in Foundry.
  */
-export function bindingMatches(event, binding) {
-  if (!event || !binding?.key || event.code !== binding.key) return false;
+export function bindingMatches(event, binding, logicalKey = null) {
+  if (!event || !binding?.key) return false;
+  // With Foundry's universal keybindings a letter binding follows the letter the layout types, not
+  // the physical key (`logicalKey` is Foundry's own translation of the event, or null).
+  const logical = typeof logicalKey === "string" && logicalKey.length === 1
+    ? ("0123456789".includes(logicalKey) ? `Digit${logicalKey}` : `Key${logicalKey.toUpperCase()}`)
+    : null;
+  if (event.code !== binding.key && logical !== binding.key) return false;
   const want = new Set((binding.modifiers ?? []).map((m) => String(m)));
   const held = { Alt: Boolean(event.altKey), Control: Boolean(event.ctrlKey || event.metaKey), Shift: Boolean(event.shiftKey) };
   return Object.entries(held).every(([mod, down]) => down === want.has(mod));

@@ -25,6 +25,7 @@ let opening = null;
 let generation = 0;
 let warned = false;
 const listeners = new Set();
+const stateListeners = new Set();
 
 /** Hear every level reading while the mic is open. Returns the unsubscribe. */
 export function onLevel(fn) {
@@ -32,8 +33,19 @@ export function onLevel(fn) {
   return () => listeners.delete(fn);
 }
 
+/**
+ * Hear the mic start or stop listening on its own: the browser waking its audio, or the device
+ * unplugged or its permission revoked mid-scene. Returns the unsubscribe.
+ */
+export function onMicState(fn) {
+  stateListeners.add(fn);
+  return () => stateListeners.delete(fn);
+}
+
 export const micLevel = () => level;
-export const micOpen = () => Boolean(stream);
+/** Whether the mic is really listening: open, its track live, and its audio running (not suspended). */
+export const micOpen = () =>
+  Boolean(stream && context?.state === "running" && stream.getAudioTracks?.().some((t) => t.readyState === "live"));
 
 /**
  * Open the mic if it is not open. Resolves true when it is listening.
@@ -85,6 +97,16 @@ export async function openMic() {
       analyser = node;
       buffer = new Float32Array(node.fftSize);
       timer = setInterval(read, SPEAKING.levelMs);
+      ctx.onstatechange = () => { if (context === ctx) emitState(); };
+      // An unplugged or revoked device ends its track: let everything go, and say so.
+      for (const track of got.getAudioTracks?.() ?? []) {
+        track.addEventListener?.("ended", () => {
+          if (stream !== got) return;
+          closeMic();
+          emitState();
+        });
+      }
+      emitState();
       return true;
     } catch (error) {
       console.warn("GLUniverse Suite | Roleplay Chat: the microphone could not be read", error);
@@ -143,6 +165,16 @@ function read() {
   for (let i = 0; i < buffer.length; i++) sum += buffer[i] * buffer[i];
   level = smoothLevel(level, levelFromRms(Math.sqrt(sum / buffer.length), micGate()));
   emit();
+}
+
+function emitState() {
+  for (const fn of stateListeners) {
+    try {
+      fn(micOpen());
+    } catch (error) {
+      console.error("GLUniverse Suite | Roleplay Chat: a mic state listener threw", error);
+    }
+  }
 }
 
 function emit() {

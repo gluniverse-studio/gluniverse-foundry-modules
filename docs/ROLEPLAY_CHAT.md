@@ -137,8 +137,9 @@ tap with nothing under the pointer or selected stops it too. Tapping
 another token hands over in one press. The key works while typing in the chat box,
 and the release is heard on the window, so a push-to-talk ends even when the key
 comes up somewhere Foundry runs no keybinding (Foundry's own key-up is not used,
-because it fires when a text box takes focus). Alt-tabbing away counts as letting
-go. The token HUD has a microphone button that latches or stops the same way. A
+because it fires when a text box takes focus). The release watched is the physical
+key that went down, so universal keybindings, where a binding's letter may sit on
+another key, cannot leave it stuck. Alt-tabbing away counts as letting go. The token HUD has a microphone button that latches or stops the same way. A
 hidden token cannot be marked. The rules are `speakDown`, `speakUp` and
 `speakToggle` in `model.mjs`.
 
@@ -160,7 +161,9 @@ lost to a warm-up. Only a smoothed loudness level leaves the browser, at 10 Hz, 
 whole hundredths. **Mic sensitivity** (`rp.micGate`) is the room's noise floor. The
 device is picked in the Control Room. Browsers open a mic only on https or
 localhost; anywhere else, or when refused, the GM is told once and the ring stays
-full and still. With the mic off, or at the suite's zero motion tier, the ring is
+full and still. A mic only counts while its track is live and its audio is running:
+unplugging it, revoking it, or a browser that has not woken its audio yet sends every
+ring back to full, and the marker stays up. With the mic off, or at the suite's zero motion tier, the ring is
 full and nothing moves.
 
 **Off screen.** A viewer for whom the speaker is on another scene, out of their
@@ -176,8 +179,11 @@ the speaker in memory over it, so stopping, or reloading, leaves the pin the GM 
 Picking someone in the chip while a marker is up drops that hold, and the pick wins.
 
 **What ends it.** The key, the HUD button, the token being deleted or hidden, the GM
-moving to another scene, the setting being turned off, and the GM leaving the
-game. Combat does not.
+moving to another scene, the setting being turned off (every client drops it at
+once, steel rings too, and ignores starts while it is off), and the GM leaving the
+game. Combat does not. A client that loses its connection lets go of what it shows
+and, a GM, of what it holds; on the way back it asks again. The speak key does
+nothing while the connection is down, since a start sent then would go out late.
 
 **The stream.** The stream login draws the marker whatever **Bubbles on the
 stream** says: the cards show a line, and nothing else shows who is talking. The
@@ -188,7 +194,9 @@ stream camera takes the speaker into its group shots (see
 mic drives the level; a stop carries the ids and the stamp; a level carries the ids
 and a whole number. With two GMs, every client keeps the start with the later stamp
 (ties go to the higher user id), and a stop counts only from the GM who holds that
-token, so all clients settle on the same speaker (`speakSupersedes`). Turning the
+token, so all clients settle on the same speaker (`speakSupersedes`). The order of the
+last message taken is kept after a stop, so a start delayed past a later start and
+stop stays out. Turning the
 mic on or off re-sends the start, so viewers know whether to follow a level. No name, no art: each
 viewer reads the name as they read a line from that token, so a hidden name is
 "Unknown" here too. Every receiver honours it only from a GM the server attests

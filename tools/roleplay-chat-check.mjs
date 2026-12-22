@@ -432,6 +432,8 @@ eq(M.bindingMatches({ code: "KeyQ", altKey: true }, altQ), true, "Alt+Q");
 eq(M.bindingMatches({ code: "KeyQ", altKey: true, ctrlKey: true }, altQ), false, "Ctrl+Alt+Q is not Alt+Q");
 eq(M.bindingMatches({ code: "KeyQ" }, altQ), false, "Q is not Alt+Q");
 eq(M.bindingMatches({ code: "KeyW", ctrlKey: false, metaKey: true }, { key: "KeyW", modifiers: ["Control"] }), true, "Meta counts as Control");
+eq(M.bindingMatches({ code: "KeyW", altKey: true }, altQ, "q"), true, "universal keybindings: the letter the layout types");
+eq(M.bindingMatches({ code: "KeyW", altKey: true }, altQ, null), false, "physical keybindings: another key is another key");
 eq(M.humanizeBinding(altQ), "Alt+Q", "humanizeBinding");
 eq(M.cssString('say "hi"\\'), '"say \\"hi\\"\\\\"', "cssString escapes quotes and backslashes");
 
@@ -523,8 +525,25 @@ ok(/data-glrp-sub="think"/.test(R.barHTML({ mode: "do", canIc: true, sub: "do", 
     eq(M.speakSupersedes(g2, { on: false, from: "gmA", at: 100, scene: "s1", token: "a" }), false, "speakSupersedes: a stop from a GM who no longer holds the air");
     eq(M.speakSupersedes(g2, { on: false, from: "gmB", at: 200, scene: "s1", token: "a" }), false, "speakSupersedes: a stop about another token");
     eq(M.speakSupersedes(g2, { on: false, from: "gmB", at: 200, scene: "s1", token: "b" }), true, "speakSupersedes: the owner's stop");
-    eq(M.speakSupersedes(g2, { ...g2, at: 150, token: "c" }), true, "speakSupersedes: a sender's own later message always counts");
+    eq(M.speakSupersedes(g2, { ...g2, at: 250, token: "c" }), true, "speakSupersedes: a sender's own later message always counts");
     eq(M.speakSupersedes(null, g1), true, "speakSupersedes: anything beats nobody");
+    eq(M.speakSupersedes(g2, { on: false, from: "gmB", at: 150, scene: "s1", token: "b" }), false, "speakSupersedes: a stop older than the start it would end");
+    // Replay both arrival orders of A starts at 100, B starts at 105, B stops: nobody, either way.
+    const replay = (events) => {
+      let shown = null;
+      let floor = null;
+      for (const e of events) {
+        if (!M.speakSupersedes(shown, e, floor)) continue;
+        floor = { from: e.from, at: e.at };
+        shown = e.on ? e : null;
+      }
+      return shown;
+    };
+    const aStart = { on: true, from: "gmA", at: 100, scene: "s1", token: "a" };
+    const bStart = { on: true, from: "gmB", at: 105, scene: "s1", token: "b" };
+    const bStop = { on: false, from: "gmB", at: 105, scene: "s1", token: "b" };
+    eq([replay([aStart, bStart, bStop]), replay([bStart, bStop, aStart]), replay([bStart, aStart, bStop])], [null, null, null], "speakSupersedes: a start delayed past a later start and stop comes back");
+    eq(replay([bStart, bStop, { ...aStart, at: 106 }])?.from, "gmA", "speakSupersedes: a start made after the stop it saw");
   }
   eq(M.validSpeak({ t: "level", scene: "s1", token: "a", v: 101 }), false, "validSpeak: a level out of range");
   eq(M.validSpeak({ t: "level", scene: "s1", token: "a", v: 0.5 }), false, "validSpeak: a level that is not hundredths");
@@ -577,6 +596,7 @@ ok(/data-glrp-sub="think"/.test(R.barHTML({ mode: "do", canIc: true, sub: "do", 
     const mic = strip(read(`${FEATURE}/mic.mjs`));
     ok(!/emitSocket|speakDown|speakToggle|MediaRecorder/.test(mic), "mic.mjs: the mic records, sends, or starts a marker itself");
     ok(/ticket !== generation/.test(mic) && /generation \+= 1/.test(mic), "mic.mjs: a mic switched off while permission is pending can still come on");
+    ok(/"ended"/.test(mic) && /readyState === "live"/.test(mic) && /state === "running"/.test(mic), "mic.mjs: an unplugged or suspended mic still counts as listening");
   }
   // The world switches react through onChange (a world's first write creates the setting), the speak
   // key has no Foundry onUp (Foundry fires it when a text box takes focus), and the temporary speaker
@@ -585,7 +605,11 @@ ok(/data-glrp-sub="think"/.test(R.barHTML({ mode: "do", canIc: true, sub: "do", 
     const st = strip(read(`${FEATURE}/settings.mjs`));
     ok(/SETTINGS\.speaking,[\s\S]*?onChange:/.test(st) && /SETTINGS\.speakingCamera,[\s\S]*?onChange:/.test(st), "settings.mjs: a speaking world setting reacts through a hook, not onChange");
     ok(!/onUp:/.test(st), "settings.mjs: the speak key releases through Foundry's onUp");
-    ok(!/setGmPin/.test(strip(read(`${FEATURE}/speaking.mjs`))), "speaking.mjs: the marker writes the GM's saved pin");
+    const sp = strip(read(`${FEATURE}/speaking.mjs`));
+    ok(!/setGmPin/.test(sp), "speaking.mjs: the marker writes the GM's saved pin");
+    ok(/speakSupersedes\(shown, msg, floor\)/.test(sp), "speaking.mjs: a stopped speaker forgets the order it was shown in");
+    ok(/onSocketConnection\(onConnection\)/.test(strip(read(`${FEATURE}/index.mjs`))), "index.mjs: a dropped connection keeps a speaker nobody else sees");
+    ok(/pressCode/.test(sp), "speaking.mjs: the release is matched by binding, not by the key that went down");
   }
 }
 

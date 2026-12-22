@@ -30,7 +30,7 @@ import {
   toggleIc
 } from "./model.mjs";
 import { barHTML } from "./render.mjs";
-import { bindingsFor, getComposer, setComposer } from "./settings.mjs";
+import { bindingsFor, getComposer, logicalKey, setComposer } from "./settings.mjs";
 import { currentSpeaker, pick, pickerModel } from "./speaker.mjs";
 import { armSend } from "./send.mjs";
 import { noteTyping, stop as stopTyping } from "./typing.mjs";
@@ -246,10 +246,11 @@ function onKeyDown(event) {
   if (game.user?.isGM && isSpeakKey(event)) {
     event.preventDefault();
     event.stopPropagation();
-    if (!event.repeat) speakKeyDown();
+    if (!event.repeat) speakKeyDown(event);
     return;
   }
-  const match = (action) => bindingsFor(action).some((binding) => bindingMatches(event, binding));
+  const logical = logicalKey(event);
+  const match = (action) => bindingsFor(action).some((binding) => bindingMatches(event, binding, logical));
   let act = null;
   if (match(KEYBINDINGS.toggle)) act = toggle;
   else if (match(KEYBINDINGS.cycle)) act = cycle;

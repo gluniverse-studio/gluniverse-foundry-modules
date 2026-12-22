@@ -139,9 +139,22 @@ export function registerKeybindings({ onToggle, onCycle, onSpeakDown }) {
     hint: "GLRP.keys.speak.hint",
     editable: [{ key: "KeyE", modifiers: ["Alt"] }],
     restricted: true,
-    onDown: (context) => { if (!context?.repeat) onSpeakDown?.(); return true; },
+    onDown: (context) => { if (!context?.repeat) onSpeakDown?.(context?.event ?? null); return true; },
     precedence: CONST.KEYBINDING_PRECEDENCE.NORMAL
   });
+}
+
+/**
+ * The letter Foundry reads from a key event when the world uses universal keybindings, else null.
+ * Fed to `model.bindingMatches`, so the chat box matches a binding the way Foundry would.
+ */
+export function logicalKey(event) {
+  const KM = foundry.helpers?.interaction?.KeyboardManager ?? globalThis.KeyboardManager;
+  try {
+    return KM?.isUniversalMode ? KM.translateKey(event) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The bindings currently configured for an action, user edits included. */

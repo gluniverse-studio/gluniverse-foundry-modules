@@ -253,6 +253,12 @@ class Overlay {
     this.#place();
   }
 
+  /** The marker switched off for the world: the speaker and every steel ring leave together. */
+  speakingOff() {
+    this.speaking(null);
+    for (const ring of [...this.speakers.values()]) this.#dropRing(ring);
+  }
+
   /** The live speaker's level, 0 to 1. At zero motion the ring stays full and still. */
   speakingLevel(level) {
     if (!this.#speak) return;
