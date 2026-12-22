@@ -507,7 +507,7 @@ ok(/data-glrp-sub="think"/.test(R.barHTML({ mode: "do", canIc: true, sub: "do", 
   // The mic: silence is 0, a shout is 1, the gate moves the floor, smoothing rises fast and falls slow.
   eq(M.levelFromRms(0), 0, "levelFromRms: silence");
   eq(M.levelFromRms(1), 1, "levelFromRms: full scale");
-  ok(M.levelFromRms(0.03) > 0.4, "levelFromRms: ordinary speech (-30 dBFS) lights most of the ring at the default gate");
+  ok(M.levelFromRms(0.03) > 0.4, "levelFromRms: ordinary speech (-30 dBFS) raises most of the fan at the default gate");
   ok(M.levelFromRms(0.01, 0) > M.levelFromRms(0.01, 80), "levelFromRms: a higher gate lights less for the same voice");
   ok(M.levelFromRms(0.0015) === 0, "levelFromRms: a quiet room (-56 dBFS) lights nothing at the default gate");
   ok(M.smoothLevel(0, 1) >= 0.5 && M.smoothLevel(1, 0) >= 0.7, "smoothLevel: rises fast, falls slow");
@@ -583,18 +583,25 @@ ok(/data-glrp-sub="think"/.test(R.barHTML({ mode: "do", canIc: true, sub: "do", 
   const up = M.edgePoint({ x: 500, y: -900 }, vp, 28);
   eq([Math.round(up.x), Math.round(up.y), Math.round(up.angle)], [500, 28, -90], "edgePoint: straight up sits on the top edge, pointing up");
 
-  // Markup: the name is escaped and the ring has its segments, each with its distance from the top.
-  const ring = R.speakingHTML({ name: evil });
-  ok(!/<img src=x/.test(ring) && !/<img src=x/.test(R.speakingLaneHTML({ name: evil, img: null, label: evil })), "render.mjs: a speaker's name reaches markup unescaped");
-  eq((ring.match(/style="--d: /g) ?? []).length, M.SPEAKING.segments, "ringHTML: one lit stroke per segment");
-  eq(Math.max(...[...ring.matchAll(/--d: (\d+)/g)].map((m) => Number(m[1]))), M.SPEAKING.segments / 2 - 1, "ringHTML: segments meet at the bottom");
+  // Markup: the name is escaped and stands between two fans of three bars; a hidden name is a label.
+  const tag = R.speakingHTML({ name: evil });
+  ok(!/<img src=x/.test(tag) && !/<img src=x/.test(R.speakingLaneHTML({ name: evil, img: null, label: evil })), "render.mjs: a speaker's name reaches markup unescaped");
+  eq((tag.match(/<i><\/i>/g) ?? []).length, 6, "speakingHTML: three bars a side");
+  ok(/glrp-speak-fan--l[\s\S]*glrp-speak-name[\s\S]*glrp-speak-fan--r/.test(tag), "speakingHTML: the name is not between its fans");
+  ok(/glrp-speak-name--unknown/.test(R.speakingHTML({ name: "Unknown", unknown: true })) && !/--unknown/.test(tag), "speakingHTML: a hidden name reads like a real one");
+  // A long name loses its middle and keeps a short last word, so numbered tokens stay apart.
+  eq(M.speakerTagName("Old Brann"), "Old Brann", "speakerTagName: a short name is untouched");
+  eq(M.speakerTagName("Goblin Skirmisher Warrior 3"), "Goblin Skirmi… 3", "speakerTagName: the number after a cut survives");
+  ok(M.speakerTagName("Goblin Skirmisher Warrior 3") !== M.speakerTagName("Goblin Skirmisher Warrior 4"), "speakerTagName: two numbered goblins clip to the same tag");
+  ok(!/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]…/.test(M.speakerTagName("ทหารยามประตูเมืองชั้นในสุดของวัง")) && !/^[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/.test(M.speakerTagName("ทหารยามประตูเมืองชั้นในสุดของวัง").split("…")[1] ?? ""), "speakerTagName: a Thai mark cut off its consonant");
   ok(/glrp-onmic/.test(R.barHTML({ mode: "say", canIc: true, sub: "say", speaker: { name: "S" }, onMic: true }, L)), "barHTML: no ON MIC tag while the GM is speaking");
   ok(!/glrp-onmic/.test(R.barHTML({ mode: "say", canIc: true, sub: "say", speaker: { name: "S" } }, L)), "barHTML: an ON MIC tag with nobody marked");
-  // The stylesheet lights a segment from the level and its distance, and the JS timers follow the CSS.
-  ok(/opacity:\s*clamp\([^;]*var\(--glrp-level\)[^;]*var\(--d\)/.test(cssBare), "roleplay-chat.css: the ring's segments do not follow --glrp-level");
+  // Each bar is one reading tapered outward, written by the overlay; the JS timers follow the CSS.
+  ok(/scale:\s*1 max\(0\.12, calc\(var\(--v\) \* var\(--t\)\)\)/.test(cssBare) && /--glrp-v\$\{i\}/.test(read(`${FEATURE}/overlay.mjs`)), "roleplay-chat.css: the speaking fans do not follow the readings overlay.mjs writes");
+  ok(/glrp-speak:not\(\.glrp-speak--mic/.test(cssBare), "roleplay-chat.css: with no mic the fans either freeze or pass for a voice");
   {
     const ov = strip(read(`${FEATURE}/overlay.mjs`));
-    ok(/SPEAKING_ARRIVE_MS = 620/.test(ov) && /--gl-d-reveal/.test(read(`${FEATURE}/overlay.mjs`)), "overlay.mjs: the ring's arrival timer no longer matches --gl-d-reveal");
+    ok(/SPEAKING_ARRIVE_MS = 620/.test(ov) && /--gl-d-reveal/.test(read(`${FEATURE}/overlay.mjs`)), "overlay.mjs: the speaking tag's arrival timer no longer matches --gl-d-reveal");
     ok(/scaledMs\(SPEAKING_ARRIVE_MS/.test(ov) && /scaledMs\(LEAVE_MS/.test(ov), "overlay.mjs: a speaking timer ignores the suite's motion setting");
   }
   // The mic sends a level, nothing else, and never decides who speaks. A request the GM cancelled
@@ -639,6 +646,7 @@ ok(/data-glrp-sub="think"/.test(R.barHTML({ mode: "do", canIc: true, sub: "do", 
     R.typingHTML(),
     R.lineHTML("say", "a *b* c"),
     R.speakingHTML({ name: "S" }),
+    R.speakingHTML({ name: "S", unknown: true }),
     R.speakingLaneHTML({ name: "S", img: "a.webp", label: "SPEAKING" }),
     R.speakingLaneHTML({ name: "S", img: null, label: "SPEAKING" }),
     R.speakingEdgeHTML(),

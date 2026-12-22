@@ -68,20 +68,20 @@
   "GLRP.panel.hint": "Each in-character line already reaches the stream as a card. Turn this on to also show it over the speaker's token in the shot. Which lines become cards is on the Chat Filter page.",
   "GLRP.panel.speaking": "Speaking",
   "GLRP.panel.speakingCamera": "Bring the speaker into the shot",
-  "GLRP.panel.mic": "My mic moves the speaking ring",
+  "GLRP.panel.mic": "My mic moves the speaking tag",
   "GLRP.panel.micDevice": "Microphone",
   "GLRP.panel.micDefault": "System default",
   "GLRP.panel.micUnnamed": "Microphone {n}",
   "GLRP.panel.speakingHint": "Only a loudness level, ten times a second, leaves your browser. The mic never starts or stops the marker; the speak key does.",
 
   "GLRP.settings.speaking.name": "Speaking marker",
-  "GLRP.settings.speaking.hint": "Let the GM mark the token they are voicing. Everyone who can see it gets a ring on it and a plate with its name; off screen, the plate shows in the caption lane.",
+  "GLRP.settings.speaking.hint": "Let the GM mark the token they are voicing. Everyone who can see it gets a tag over it with its name and a live voice meter; off screen, a plate shows in the caption lane.",
   "GLRP.settings.speakingCamera.name": "Stream camera follows the speaker",
   "GLRP.settings.speakingCamera.hint": "When the GM marks a token as speaking, the stream camera widens its shot to take it in. The single-token Spotlight and Manual modes keep their framing.",
-  "GLRP.settings.mic.name": "Mic moves the speaking ring",
-  "GLRP.settings.mic.hint": "GM only. While a token is marked as speaking, your microphone's loudness lights its ring. Only the level is sent. The mic stays open while this is on, and needs https or localhost.",
+  "GLRP.settings.mic.name": "Mic moves the speaking tag",
+  "GLRP.settings.mic.hint": "GM only. While a token is marked as speaking, your microphone's loudness moves the bars on its tag. Only the level is sent. The mic stays open while this is on, and needs https or localhost.",
   "GLRP.settings.micGate.name": "Mic sensitivity",
-  "GLRP.settings.micGate.hint": "How loud the room is before it counts as speaking. Raise it if the ring flickers while you are quiet.",
+  "GLRP.settings.micGate.hint": "How loud the room is before it counts as speaking. Raise it if the bars move while you are quiet.",
 
   "GLRP.keys.speak.name": "Roleplay Chat: speaking",
   "GLRP.keys.speak.hint": "Tap to mark the token under the pointer (or the selected one) as speaking; tap it again, or tap with nothing under the pointer, to stop. Hold to speak only while the key is down. Works while typing.",
@@ -93,7 +93,7 @@
   "GLRP.speaking.hudStop": "Stop speaking",
   "GLRP.speaking.hiddenToken": "A hidden token cannot be marked as speaking: nobody would see it.",
 
-  "GLRP.mic.insecure": "Your microphone only opens on https or localhost. The speaking ring stays still.",
-  "GLRP.mic.denied": "Microphone access was refused. The speaking ring stays still.",
-  "GLRP.mic.failed": "The microphone could not be opened. The speaking ring stays still."
+  "GLRP.mic.insecure": "Your microphone only opens on https or localhost. The speaking tag does not follow your voice.",
+  "GLRP.mic.denied": "Microphone access was refused. The speaking tag does not follow your voice.",
+  "GLRP.mic.failed": "The microphone could not be opened. The speaking tag does not follow your voice."
 }

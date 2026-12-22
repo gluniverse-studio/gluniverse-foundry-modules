@@ -2,8 +2,8 @@
  * Roleplay Chat — who the GM is voicing right now.
  *
  * At a table you see which face the GM is talking through. Online, over a top-down map with a dozen
- * NPCs on it, nobody can. The GM marks a token as speaking and every client rings it, with a plate
- * underneath naming it (as that viewer may read the name), until the GM stops.
+ * NPCs on it, nobody can. The GM marks a token as speaking and every client tags it, its name (as that
+ * viewer may read it) between two live voice meters, until the GM stops.
  *
  * **The key** (`rp.speak`, Alt+E). A tap latches the token under the pointer (else the selected one);
  * a hold is push-to-talk and ends with the key; pressing the latched speaker ends it when the key comes
@@ -20,7 +20,7 @@
  * from a dropped connection, asks, and the GM who is speaking answers it alone. A GM who leaves takes
  * their speaker with them.
  *
- * **What each viewer sees** is decided on their screen (`speakingRoute`): the ring on a token they can
+ * **What each viewer sees** is decided on their screen (`speakingRoute`): the tag over a token they can
  * see on screen, a plate in the caption lane for one on another scene, out of sight or off screen, and
  * nothing for a hidden token. Marking a token also pins the composer to it, so a line typed meanwhile
  * comes from that speaker. The hold is in memory only, so the saved pin is never touched.
@@ -207,7 +207,7 @@ function unwatchRelease() {
 /**
  * Open or close the mic to match the client setting (GM only). Whatever the browser answers, a
  * speaker already up is told again whether a mic drives it: a refused mic, or one switched off
- * mid-scene, sends every ring back to full rather than leaving it dim on its last reading.
+ * mid-scene, sends every tag back to its rest rather than leaving it on its last reading.
  */
 export async function syncMic() {
   if (!game.user?.isGM || !speakingOn() || !micOn()) {
@@ -232,7 +232,7 @@ function reannounce() {
   announce({ on: true, scene: s.scene, token: s.token, at: myAt, mic: micLive() });
 }
 
-/** The mic woke, or its device went away: rings follow a live mic and go back to full without one. */
+/** The mic woke, or its device went away: tags follow a live mic and rest without one. */
 function onMicStateChange() {
   if (press.speaker && shown?.from === game.user?.id && Boolean(shown.mic) !== micLive()) reannounce();
   barLevel();
@@ -254,7 +254,7 @@ function onMicLevel(level) {
 
 /**
  * The ON MIC badge's meter in the GM's own bar follows the same level, under the same rule as the
- * ring: full and still at zero motion, and back to full when the mic is not driving it.
+ * tag: full and still at zero motion, and back to full when the mic is not driving it.
  */
 function barLevel(level = null) {
   const bar = document.getElementById(CSS.bar);
@@ -290,7 +290,7 @@ export function onSpeakMessage(payload, meta) {
     setSpeakingOverride(null);
   }
   receive(msg);
-  // Taken over on the same token, `receive` only redraws the ring: the composer and its badge follow too.
+  // Taken over on the same token, `receive` only redraws the tag: the composer and its badge follow too.
   if (handedOver) {
     barLevel();
     scheduleRender();
@@ -337,7 +337,7 @@ function changed() {
 
 /**
  * Draw (or take down) the marker for what this client knows now: after a message, a scene change, a
- * token hidden, renamed or deleted, or a change to who may read its name. The overlay decides ring or
+ * token hidden, renamed or deleted, or a change to who may read its name. The overlay decides tag or
  * lane frame by frame as the view moves.
  */
 export function refresh() {
@@ -352,12 +352,12 @@ export function refresh() {
   if (!doc) return overlay.speaking(null);
   // Who the marker names, read the way this viewer reads a line from that token.
   const who = identityOf({ speaker: { scene: shown.scene, token: shown.token }, author: game.users.get(shown.from) });
-  overlay.speaking({ scene: shown.scene, token: shown.token, name: who.name, img: who.img, level: shown.mic ? shown.level : 1 });
+  overlay.speaking({ scene: shown.scene, token: shown.token, name: who.name, img: who.img, unknown: Boolean(who.unknown), mic: shown.mic, level: shown.mic ? shown.level : 1 });
 }
 
 /**
  * The world switched the marker on or off. Off, a GM voicing somebody stops, and every client lets go
- * of what it shows, steel rings included, without waiting for that stop.
+ * of what it shows, steel tags included, without waiting for that stop.
  */
 export function onSpeakingSetting() {
   if (!speakingOn()) {

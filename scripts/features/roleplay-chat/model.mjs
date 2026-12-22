@@ -547,12 +547,34 @@ export function bubblePlacement({ point, opposite, place, width, height, scale, 
  *             with the key
  *   last      how long the speaker before a switch keeps its steel ring
  *   levelMs   how often the GM's client sends the mic level (10 Hz)
- *   segments  the ring's segments; lit from the top down both sides as the level rises
+ *   name      the most characters of a name the speaking tag shows (`speakerTagName`)
  *   renew     how often the window voicing a speaker tells everybody again that it still is
  *   expire    how long a marker lasts with nothing heard from its window: one closed while the same
  *             login stays connected elsewhere sends no stop, and the server reports no departure
  */
-export const SPEAKING = Object.freeze({ tap: 250, last: 6000, levelMs: 100, segments: 12, renew: 15000, expire: 50000 });
+export const SPEAKING = Object.freeze({ tap: 250, last: 6000, levelMs: 100, name: 16, renew: 15000, expire: 50000 });
+
+/**
+ * A name short enough for the speaking tag, which sits over a token and must not grow across the map.
+ * A long name loses its middle, not its end: "Goblin Warrior 3" and "Goblin Warrior 4" are different
+ * goblins, so a short last word (a number, a title) is kept after the cut.
+ */
+export function speakerTagName(name, max = SPEAKING.name) {
+  const text = String(name ?? "").trim();
+  const chars = graphemes(text);
+  if (chars.length <= max) return text;
+  const words = text.split(/\s+/);
+  const tail = words.length > 1 && graphemes(words.at(-1)).length <= 6 ? words.at(-1) : "";
+  const keep = Math.max(1, max - (tail ? graphemes(tail).length + 2 : 1));
+  const head = chars.slice(0, keep).join("").trimEnd();
+  return tail ? `${head}… ${tail}` : `${head}…`;
+}
+
+/** A string as the characters a reader sees: a Thai vowel or tone mark stays on its consonant. */
+function graphemes(text) {
+  if (typeof Intl?.Segmenter === "function") return [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)].map((g) => g.segment);
+  return [...text];
+}
 
 /** No speaker, nothing pressed. */
 export const SPEAK_IDLE = Object.freeze({ speaker: null, latched: false, press: null });

@@ -2079,7 +2079,7 @@ feature would silently replace the first. A hidden token never shows a marker; t
 key, the HUD button and the composer pin are GM only. The stream camera reads the
 speaker through the api (`node --test tests/stream-camera.test.mjs`). The mic cannot
 be exercised without a device: in a live world, turn on **Mic moves the speaking
-ring** on localhost and watch the ring follow your voice.
+tag** on localhost and watch the fans follow your voice, outward from the name.
 
 **The bar must read over anything.** A collapsed sidebar moves the box into
 `#chat-notifications`, a grid with no background, over the canvas; the bar

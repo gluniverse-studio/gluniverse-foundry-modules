@@ -11,7 +11,7 @@
  */
 
 import { escapeHTML } from "../../core/util.mjs";
-import { SPEAKING, asideRuns, leadJoint, modeTabs, quoteEdges } from "./model.mjs";
+import { asideRuns, leadJoint, modeTabs, quoteEdges, speakerTagName } from "./model.mjs";
 
 const esc = (value) => escapeHTML(value ?? "");
 
@@ -205,40 +205,22 @@ export function meterHTML() {
   return `<span class="glrp-meter" aria-hidden="true">${bars}</span>`;
 }
 
-/**
- * The ring's segments, as one SVG on a 100-unit box. Segment `--d` is its distance from the top, so the
- * level lights the ring from the top down both sides (`--glrp-level` against `--d` in the stylesheet).
- * Each segment is drawn twice: a dark under-stroke so it reads on a parchment map, then the tone.
- */
-export function ringHTML(segments = SPEAKING.segments) {
-  const n = Math.max(4, Math.trunc(segments) || SPEAKING.segments);
-  const r = 46;
-  const gap = 7;
-  const step = 360 / n;
-  const at = (deg) => {
-    const rad = (deg - 90) * Math.PI / 180;
-    return `${(50 + r * Math.cos(rad)).toFixed(2)} ${(50 + r * Math.sin(rad)).toFixed(2)}`;
-  };
-  let under = "";
-  let over = "";
-  for (let i = 0; i < n; i++) {
-    const d = `M${at(i * step + gap / 2)} A${r} ${r} 0 0 1 ${at((i + 1) * step - gap / 2)}`;
-    const dist = Math.min(i, n - 1 - i);
-    under += `<path d="${d}"/>`;
-    over += `<path d="${d}" style="--d: ${dist}"/>`;
-  }
-  return `<svg class="glrp-ring" viewBox="0 0 100 100" aria-hidden="true" focusable="false">`
-    + `<g class="glrp-ring-under">${under}</g><g class="glrp-ring-seg">${over}</g></svg>`;
+/** One fan of three bars; the first is the one beside the name. */
+function fanHTML(side) {
+  return `<span class="glrp-speak-fan glrp-speak-fan--${side}" aria-hidden="true"><i></i><i></i><i></i></span>`;
 }
 
 /**
- * The speaking marker on a token: the ring around it and, under it, a plate with the meter and the
- * name this viewer may read. Placed by JS at the token's centre; `--glrp-ring` is the token's size on
- * screen. `name` is escaped here.
+ * The speaking tag over a token: the name this viewer may read between two fans of bars, on a paper
+ * rule that runs into the wedge pointing at the token. Placed by JS at the token's top edge. `unknown`
+ * sets a hidden name as a label, so "Unknown" reads as a state and not as somebody called that.
+ * `name` is shortened (`speakerTagName`) and escaped here.
  */
-export function speakingHTML({ name }) {
-  return `<div class="glrp-speak">${ringHTML()}`
-    + `<div class="glrp-speak-plate"><span class="glrp-speak-slab">${meterHTML()}</span><b class="glrp-speak-name">${esc(name)}</b></div></div>`;
+export function speakingHTML({ name, unknown = false }) {
+  const cls = unknown ? "glrp-speak-name glrp-speak-name--unknown" : "glrp-speak-name";
+  return `<div class="glrp-speak"><div class="glrp-speak-tag">${fanHTML("l")}`
+    + `<b class="${cls}">${esc(speakerTagName(name))}</b>${fanHTML("r")}</div>`
+    + `<i class="glrp-speak-wedge" aria-hidden="true"></i></div>`;
 }
 
 /**
