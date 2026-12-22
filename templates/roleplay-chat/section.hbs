@@ -4,4 +4,16 @@
     <label title="{{localize "GLRP.settings.streamBubbles.hint"}}"><input type="checkbox" name="{{name}}" {{#if streamBubbles}}checked{{/if}} {{#unless canEdit}}disabled{{/unless}}> {{localize "GLRP.panel.streamBubbles"}}</label>
   </div>
   <p class="gluniverse-stream-form-hint"><small>{{localize "GLRP.panel.hint"}}</small></p>
+  <h3>{{localize "GLRP.panel.speaking"}}</h3>
+  <div class="gluniverse-stream-user-list">
+    <label title="{{localize "GLRP.settings.speakingCamera.hint"}}"><input type="checkbox" name="{{cameraName}}" {{#if speakingCamera}}checked{{/if}} {{#unless canEdit}}disabled{{/unless}}> {{localize "GLRP.panel.speakingCamera"}}</label>
+    <label title="{{localize "GLRP.settings.mic.hint"}}"><input type="checkbox" name="{{micName}}" {{#if mic}}checked{{/if}} {{#unless canEdit}}disabled{{/unless}}> {{localize "GLRP.panel.mic"}}</label>
+    <label>{{localize "GLRP.panel.micDevice"}}
+      <select name="{{deviceName}}" {{#unless canEdit}}disabled{{/unless}}>
+        <option value="" {{#if defaultDevice}}selected{{/if}}>{{localize "GLRP.panel.micDefault"}}</option>
+        {{#each devices}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+      </select>
+    </label>
+  </div>
+  <p class="gluniverse-stream-form-hint"><small>{{localize "GLRP.panel.speakingHint"}}</small></p>
 </section>

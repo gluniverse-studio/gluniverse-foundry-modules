@@ -160,3 +160,45 @@ test("a queued forced reframe is cancelled on restore and cannot move the operat
   assert.equal(await controller.reframe({ force: true, explicit: true }), false);
   assert.equal(canvas.frames.length, 0);
 });
+
+test("a group shot takes in the token Roleplay Chat marks as speaking; Spotlight, Manual and Scene do not", async () => {
+  const { CAMERA_MODES, MODULE_ID } = await import("../scripts/features/stream/constants.js");
+  const tok = (id, hidden = false) => ({ document: { id, hidden }, visible: true });
+  const party = tok("pc");
+  let speaker = tok("npc");
+  let asked = null;
+  globalThis.game.modules = new Map([[MODULE_ID, { api: { features: { "roleplay-chat": { speakingToken: (o) => { asked = o; return speaker; } } } } }]]);
+  for (const m of [CAMERA_MODES.party, CAMERA_MODES.trackedToken, CAMERA_MODES.combatants, CAMERA_MODES.activeTurn]) {
+    assert.deepEqual(controller.withSpeaker(m, [party]).map(t => t.document.id), ["pc", "npc"], m);
+  }
+  assert.deepEqual(asked, { forCamera: true });
+  for (const m of [CAMERA_MODES.spotlight, CAMERA_MODES.manual, CAMERA_MODES.scene]) {
+    assert.deepEqual(controller.withSpeaker(m, [party]).map(t => t.document.id), ["pc"], m);
+  }
+  // Already in the shot: no duplicate. Hidden, or nobody speaking, or no api: unchanged.
+  assert.deepEqual(controller.withSpeaker(CAMERA_MODES.party, [party, speaker]).length, 2);
+  speaker = tok("npc", true);
+  assert.deepEqual(controller.withSpeaker(CAMERA_MODES.party, [party]).length, 1);
+  speaker = null;
+  assert.deepEqual(controller.withSpeaker(CAMERA_MODES.party, [party]).length, 1);
+  globalThis.game.modules = new Map();
+  assert.deepEqual(controller.withSpeaker(CAMERA_MODES.party, [party]).length, 1);
+});
+
+test("Spotlight's fallback to the combatants shot leaves the speaker out; the combatants mode itself takes it in", async () => {
+  const { CAMERA_MODES, MODULE_ID } = await import("../scripts/features/stream/constants.js");
+  const tok = (id) => ({ document: { id, hidden: false }, visible: true });
+  const pc = tok("pc");
+  globalThis.game.modules = new Map([[MODULE_ID, { api: { features: { "roleplay-chat": { speakingToken: () => tok("npc") } } } }]]);
+  let framed = null;
+  controller.getModeTokens = () => [pc];
+  controller.getTargetTokens = () => [];
+  controller.getSpotlightToken = () => null;
+  controller.frameTokenBounds = (tokens) => { framed = tokens.map(t => t.document.id); return true; };
+  controller.getEffectiveMode = () => CAMERA_MODES.spotlight;
+  assert.equal(await controller.reframe(), true);
+  assert.deepEqual(framed, ["pc"]);
+  controller.getEffectiveMode = () => CAMERA_MODES.combatants;
+  await controller.reframe();
+  assert.deepEqual(framed, ["pc", "npc"]);
+});

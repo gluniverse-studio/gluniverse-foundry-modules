@@ -11,7 +11,11 @@
  *   1. a player's screen: Say and Think balloons, a Do caption, the caption lane with a line from an
  *      off-scene speaker and the Narrator, the restyled chat log, and the composer in Think;
  *   2. the switch, state by state, including the locked switch and the GM's speaker picker;
- *   3. the stream cards a line becomes, built through the real `readText`.
+ *   3. the stream cards a line becomes, built through the real `readText`;
+ *   4. who is speaking: the ring and its plate on a dark and a bright map, the steel ring of the one
+ *      who spoke last, the plate folded under a balloon, a hidden name, the lane plate and edge
+ *      chevron for a speaker off screen, and the GM's ON MIC tag. It loops through a switch, a line
+ *      and a stop on a simulated voice; `?still=1` holds a settled frame.
  *
  * Serve it — a file:// page does not run its module script:
  *
@@ -80,6 +84,13 @@ const html = `<!doctype html>
   .cards .gluniverse-stream-chat-root { position: relative; width: auto; top: auto; left: auto; }
   /* the preview places the overlay layer inside the mock screen rather than over the window */
   .fvtt .glrp-layer, .fvtt .glrp-lane { position: absolute; }
+  .speak-maps { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 1600px; }
+  .speak-map { height: 360px; }
+  .speak-map.bright { background: radial-gradient(60% 70% at 30% 30%, #efe2bf, #cdb98a 70%, #a98f5c); }
+  .speak-map .glrp-layer, .speak-lanebox .glrp-layer, .speak-lanebox .glrp-lane { position: absolute; }
+  .speak-row { display: grid; grid-template-columns: 1fr 300px; gap: 12px; width: 1600px; margin-top: 12px; }
+  .speak-lanebox { height: 150px; }
+  .speak-bar { background: rgb(var(--gl-tint-dark) / .9); }
 </style></head><body>
 
 <section class="sec"><h2>1 · A player's screen</h2>
@@ -92,6 +103,11 @@ const html = `<!doctype html>
 <section class="sec"><h2>2 · The switch, state by state</h2><div class="states" id="states"></div></section>
 
 <section class="sec"><h2>3 · On the stream</h2><div class="cards"><div class="gluniverse-stream-chat-root position-top-left" id="cards" style="--glus-rc-scale:.8"></div></div></section>
+
+<section class="sec"><h2>4 · Who is speaking</h2>
+  <div class="speak-maps"><div class="map speak-map" id="speak-dark"></div><div class="map speak-map bright" id="speak-bright"></div></div>
+  <div class="speak-row"><div class="map speak-lanebox" id="speak-lane"></div><form class="chat-form speak-bar" id="speak-bar"></form></div>
+</section>
 
 <script type="module">
 import * as R from "/scripts/features/roleplay-chat/render.mjs";
@@ -119,17 +135,18 @@ const L = {
   switchLabel: "Out of character or in character", ooc: "OOC", narrate: "Narrate", as: "As",
   sub: { say: "Say", do: "Do", think: "Think" }, source: { auto: "AUTO", pinned: "PINNED" }, chipTitle: "Choose who you are speaking as",
   pickerLabel: "Speakers", toggleHint: "OOC / IC", cycleHint: "Say, Do, Think",
-  noSpeaker: "No character assigned. Ask your GM to assign one to speak in character."
+  noSpeaker: "No character assigned. Ask your GM to assign one to speak in character.",
+  onMic: "ON MIC", onMicHint: "Marked as speaking. Alt+E with nothing under the pointer stops it."
 };
 const KEYS = { toggle: "Alt+Q", cycle: "Alt+W" };
 const LABEL = { say: "Says", do: "Does", think: "Thinks", narrator: "Narrator" };
 const PLACEHOLDER = { say: "Speak as {name}…", do: "What does {name} do?", think: "{name} thinks…", narrator: "Narrate the scene…", ooc: "Out of character…" };
 
 /* ── the composer, as composer.mjs mounts it ── */
-function composer(form, { state, speaker, gm = false, pickerOpen = false, picker = null, typed = "", slideFrom = null }) {
+function composer(form, { state, speaker, gm = false, pickerOpen = false, picker = null, typed = "", slideFrom = null, onMic = false }) {
   const mode = M.composerMode(state, speaker ? (speaker.narrator ? "narrator" : "actor") : null);
   const bar = h('<div class="glrp-bar gl-type"></div>');
-  bar.innerHTML = R.barHTML({ mode, canIc: Boolean(speaker), sub: state.sub, speaker: speaker && { ...speaker, source: gm ? speaker.source : null }, pickerOpen, picker, keys: KEYS }, L);
+  bar.innerHTML = R.barHTML({ mode, canIc: Boolean(speaker), sub: state.sub, speaker: speaker && { ...speaker, source: gm ? speaker.source : null }, pickerOpen, picker, keys: KEYS, onMic }, L);
   bar.dataset.glrpMode = mode;
   // composer.mjs's slide, frozen part way so a still can show it (?slide=0..1, default 0.12).
   if (slideFrom) {
@@ -307,6 +324,96 @@ for (const [mode, style, alias, content, actor] of lines) {
   const card = new RollCard(fromLegacy({ ...model, kind: "text", visibility: "public", player: { name: mode === "narrator" ? "GM" : "Mint" } }), { label: (k, d) => LABELS[k] ?? defaultLabel(k, d) });
   $("#cards").append(card.element);
   card.settle();
+}
+/* ── who is speaking, as overlay.mjs places it ── */
+{
+  const still = Boolean(qs.get("still"));
+  const SPEAK = {};
+  const mount = (map) => { const layer = h('<div class="glrp-layer gl-type"></div>'); map.append(layer); return layer; };
+  const ring = (layer, map, x, y, img, name, cls = "") => {
+    map.append(h('<div class="token" style="left:' + (x - 40) + 'px;top:' + (y - 40) + 'px"><img src="' + img + '"></div>'));
+    const el = h(R.speakingHTML({ name }));
+    if (cls) el.classList.add(...cls.split(" "));
+    el.style.translate = x + "px " + y + "px";
+    el.style.setProperty("--glrp-ring", "80px");
+    layer.append(el);
+    return el;
+  };
+  for (const id of ["speak-dark", "speak-bright"]) {
+    const map = $("#" + id);
+    const layer = mount(map);
+    SPEAK[id] = {
+      a: ring(layer, map, 160, 150, A.bram, "Bram Holt"),
+      b: ring(layer, map, 420, 210, A.gob, "Goblin Sneak"),
+      unknown: ring(layer, map, 640, 140, A.ogre, "Unknown")
+    };
+    map.append(h('<div class="token" style="left:250px;top:250px"><img src="' + A.seri + '"></div>'));
+  }
+  // The plate folds away under a balloon that already names them.
+  {
+    const map = $("#speak-dark");
+    const layer = $(".glrp-layer", map);
+    const folded = ring(layer, map, 690, 290, A.ardo, "Captain Ardo", "glrp-speak--bubbled");
+    bubble(layer, 690, 250, "say", [{ name: "Captain Ardo", img: A.ardo, text: "Not one step further." }]);
+    folded.style.setProperty("--glrp-level", "0.6");
+  }
+  // Off screen: the lane plate, and the chevron on the edge toward the token.
+  {
+    const box = $("#speak-lane");
+    const lane = h('<div class="glrp-lane gl-type" style="bottom:14px"></div>');
+    const plate = h(R.speakingLaneHTML({ name: "Ogre Warlord", img: A.ogre, label: "SPEAKING" }));
+    plate.classList.add("glrp-speak-lane--on");
+    lane.append(plate);
+    box.append(lane);
+    const layer = mount(box);
+    const edge = h(R.speakingEdgeHTML());
+    const e = M.edgePoint({ x: 2400, y: 40 }, { left: 0, top: 0, right: 1288, bottom: 150 });
+    edge.style.translate = e.x + "px " + e.y + "px";
+    edge.style.rotate = e.angle + "deg";
+    layer.append(edge);
+    SPEAK.lane = plate;
+  }
+  // The GM's bar: ON MIC beside the speaker it pinned.
+  composer($("#speak-bar"), { state: { ic: true, sub: "say" }, speaker: { name: "Bram Holt", img: A.bram, source: "pinned" }, gm: true, onMic: true });
+
+  const set = (el, state) => {
+    el.classList.remove("glrp-speak--arrive", "glrp-speak--last", "glrp-speak--gone");
+    if (state && state !== "off") el.classList.add("glrp-speak--" + state);
+    el.style.visibility = state === "off" ? "hidden" : "";
+  };
+  const both = (k, state) => { for (const id of ["speak-dark", "speak-bright"]) set(SPEAK[id][k], state); };
+  both("unknown", null);
+  if (still) {
+    both("a", null);
+    both("b", "last");
+  } else {
+    // A loop of the marker's life: arrive, a voice, a switch (the steel ring), a stop.
+    const voice = (t) => { const ph = (t / 1000) % 3.4; if (ph > 2.6) return 0.04; const syl = Math.abs(Math.sin(t / 1000 * 11.3)) * 0.65 + Math.abs(Math.sin(t / 1000 * 4.1 + 1)) * 0.35; return Math.min(1, syl * (0.55 + 0.45 * Math.sin(t / 1000 * 1.7) ** 2)); };
+    let level = 0, phase = -1;
+    const t0 = performance.now();
+    both("a", "off"); both("b", "off");
+    const frame = (now) => {
+      const c = ((now - t0) / 1000) % 16;
+      const p = c < 0.5 ? 0 : c < 7 ? 1 : c < 13 ? 2 : 3;
+      if (p !== phase) {
+        phase = p;
+        if (p === 1) { both("a", "arrive"); both("b", "off"); }
+        if (p === 2) { both("a", "last"); both("b", "arrive"); }
+        if (p === 3) { both("a", "off"); both("b", "gone"); }
+      }
+      level = M.smoothLevel(level, voice(now - t0));
+      const live = p === 1 ? "a" : p === 2 ? "b" : null;
+      for (const id of ["speak-dark", "speak-bright"]) {
+        for (const k of ["a", "b"]) SPEAK[id][k].style.setProperty("--glrp-level", k === live ? level.toFixed(2) : "1");
+        SPEAK[id].unknown.style.setProperty("--glrp-level", level.toFixed(2));
+      }
+      SPEAK.lane.style.setProperty("--glrp-level", level.toFixed(2));
+      document.getElementById("glrp-bar-speak")?.style.setProperty("--glrp-level", level.toFixed(2));
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+  $("#speak-bar .glrp-bar").id = "glrp-bar-speak";
 }
 window.__ready = true;
 </script></body></html>

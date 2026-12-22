@@ -11,7 +11,7 @@
  */
 
 import { escapeHTML } from "../../core/util.mjs";
-import { asideRuns, leadJoint, modeTabs, quoteEdges } from "./model.mjs";
+import { SPEAKING, asideRuns, leadJoint, modeTabs, quoteEdges } from "./model.mjs";
 
 const esc = (value) => escapeHTML(value ?? "");
 
@@ -79,13 +79,14 @@ export const MODE_ICONS = Object.freeze({ ...SUB_ICONS, ooc: "fa-mug-hot", narra
  * @param {boolean} s.pickerOpen
  * @param {object|null} s.picker       from `pickerModel`
  * @param {{toggle?: string, cycle?: string}} [s.keys]   the configured bindings, humanized
+ * @param {boolean} [s.onMic]          GM: the speaker is marked as speaking (the ON MIC tag)
  * @param {object} L                   localized strings
  */
 export function barHTML(s, L) {
   const tabs = modeTabs({ mode: s.mode, canIc: s.canIc, narrator: Boolean(s.speaker?.narrator) });
   const keys = s.keys ?? {};
   const top = s.canIc && s.speaker
-    ? speakerChipHTML(s.speaker, L, s.pickerOpen) + (s.pickerOpen && s.picker ? pickerHTML(s.picker, L) : "")
+    ? speakerChipHTML(s.speaker, L, s.pickerOpen) + (s.onMic ? onMicHTML(L) : "") + (s.pickerOpen && s.picker ? pickerHTML(s.picker, L) : "")
     : `<p class="glrp-locked"><i class="fa-solid fa-lock" aria-hidden="true"></i><span>${esc(L.noSpeaker)}</span></p>`;
   const at = tabs.findIndex((t) => t.pressed);
   const strip = tabs.map((t) => {
@@ -101,6 +102,16 @@ export function barHTML(s, L) {
   const ink = at >= 0 ? `<span class="glrp-ink" style="--glrp-at: ${at}" aria-hidden="true"></span>` : "";
   return `<div class="glrp-row">${top}</div>`
     + `<div class="glrp-modes" role="group" aria-label="${esc(L.switchLabel)}" data-at="${at}" style="--glrp-tabs: ${tabs.length}">${ink}${strip}</div>`;
+}
+
+/**
+ * The GM's ON MIC badge beside the chip while the speaker is marked: the same paper slab and meter the
+ * token's plate wears, so the bar and the map say it the same way. The sidebar is narrow, so the words
+ * are its name and tooltip, not its face.
+ */
+function onMicHTML(L) {
+  const tip = [L.onMic, L.onMicHint].filter(Boolean).join(" · ");
+  return `<span class="glrp-onmic" role="status" aria-label="${esc(tip)}" data-tooltip="${esc(tip)}">${meterHTML()}</span>`;
 }
 
 function speakerChipHTML(speaker, L, open) {
@@ -184,4 +195,63 @@ export function laneLineHTML({ mode, name, img, text }) {
   const txt = mode === "do" ? voiceMark(mode) + leadHTML(name, esc(text)) : lineHTML(mode, text);
   const who = mode === "do" ? "" : `<div class="glrp-line-who">${voiceMark(mode)}${esc(name)}</div>`;
   return `<div class="glrp-line">${avatarHTML({ img, name, cls: "glrp-line-art" })}<div class="glrp-line-body">${who}<div class="glrp-line-txt"${quoteEdgeAttrs(mode, text)}>${txt}</div></div></div>`;
+}
+
+/* ── who is speaking ───────────────────────────────────────────────────────── */
+
+/** Four bars that rise with the speaker's voice. Each bar's share of the level is its own `--j`. */
+export function meterHTML() {
+  const bars = [0.55, 0.9, 1, 0.7].map((j) => `<i style="--j: ${j}"></i>`).join("");
+  return `<span class="glrp-meter" aria-hidden="true">${bars}</span>`;
+}
+
+/**
+ * The ring's segments, as one SVG on a 100-unit box. Segment `--d` is its distance from the top, so the
+ * level lights the ring from the top down both sides (`--glrp-level` against `--d` in the stylesheet).
+ * Each segment is drawn twice: a dark under-stroke so it reads on a parchment map, then the tone.
+ */
+export function ringHTML(segments = SPEAKING.segments) {
+  const n = Math.max(4, Math.trunc(segments) || SPEAKING.segments);
+  const r = 46;
+  const gap = 7;
+  const step = 360 / n;
+  const at = (deg) => {
+    const rad = (deg - 90) * Math.PI / 180;
+    return `${(50 + r * Math.cos(rad)).toFixed(2)} ${(50 + r * Math.sin(rad)).toFixed(2)}`;
+  };
+  let under = "";
+  let over = "";
+  for (let i = 0; i < n; i++) {
+    const d = `M${at(i * step + gap / 2)} A${r} ${r} 0 0 1 ${at((i + 1) * step - gap / 2)}`;
+    const dist = Math.min(i, n - 1 - i);
+    under += `<path d="${d}"/>`;
+    over += `<path d="${d}" style="--d: ${dist}"/>`;
+  }
+  return `<svg class="glrp-ring" viewBox="0 0 100 100" aria-hidden="true" focusable="false">`
+    + `<g class="glrp-ring-under">${under}</g><g class="glrp-ring-seg">${over}</g></svg>`;
+}
+
+/**
+ * The speaking marker on a token: the ring around it and, under it, a plate with the meter and the
+ * name this viewer may read. Placed by JS at the token's centre; `--glrp-ring` is the token's size on
+ * screen. `name` is escaped here.
+ */
+export function speakingHTML({ name }) {
+  return `<div class="glrp-speak">${ringHTML()}`
+    + `<div class="glrp-speak-plate"><span class="glrp-speak-slab">${meterHTML()}</span><b class="glrp-speak-name">${esc(name)}</b></div></div>`;
+}
+
+/**
+ * The plate a viewer sees in the caption lane when the speaker is on another scene, out of their sight
+ * or off their screen. `label` is "Speaking"; the chevron that points the way is a separate element
+ * (`speakingEdgeHTML`), drawn only when the token is on this viewer's scene.
+ */
+export function speakingLaneHTML({ name, img, label }) {
+  return `<div class="glrp-speak-lane">${avatarHTML({ img, name, cls: "glrp-speak-art" })}`
+    + `<span class="glrp-speak-body"><small class="glrp-speak-label">${meterHTML()}${esc(label)}</small><b class="glrp-speak-name">${esc(name)}</b></span></div>`;
+}
+
+/** The chevron on the screen's edge, pointing toward a speaker off screen. */
+export function speakingEdgeHTML() {
+  return `<div class="glrp-speak-edge" aria-hidden="true"></div>`;
 }

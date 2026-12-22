@@ -18,7 +18,7 @@ import { CSS, HOOKS, KEYBINDINGS } from "./constants.mjs";
 import {
   I18N,
   SUB_MODES,
-  bindingMatches,
+  matchingAction,
   chooseIc,
   chooseSub,
   composerHead,
@@ -30,10 +30,11 @@ import {
   toggleIc
 } from "./model.mjs";
 import { barHTML } from "./render.mjs";
-import { bindingsFor, getComposer, setComposer } from "./settings.mjs";
+import { bindingsFor, getComposer, logicalKey, setComposer } from "./settings.mjs";
 import { currentSpeaker, pick, pickerModel } from "./speaker.mjs";
 import { armSend } from "./send.mjs";
 import { noteTyping, stop as stopTyping } from "./typing.mjs";
+import { onMic, speakKeyDown } from "./speaking.mjs";
 
 const loc = (key) => game.i18n.localize(key);
 
@@ -56,7 +57,9 @@ function labels() {
     pickerLabel: loc("GLRP.picker.label"),
     toggleHint: loc("GLRP.hint.toggle"),
     cycleHint: loc("GLRP.hint.cycle"),
-    noSpeaker: loc(game.user?.isGM ? "GLRP.hint.noSpeakerGM" : "GLRP.hint.noSpeaker")
+    noSpeaker: loc(game.user?.isGM ? "GLRP.hint.noSpeakerGM" : "GLRP.hint.noSpeaker"),
+    onMic: loc("GLRP.speaking.onMic"),
+    onMicHint: game.i18n.format("GLRP.speaking.onMicHint", { key: humanizeBinding(bindingsFor(KEYBINDINGS.speak)[0]) })
   };
 }
 
@@ -115,6 +118,7 @@ export function render() {
       : null,
     pickerOpen,
     picker: pickerOpen ? pickerModel() : null,
+    onMic: onMic(),
     keys: {
       toggle: humanizeBinding(bindingsFor(KEYBINDINGS.toggle)[0]),
       cycle: humanizeBinding(bindingsFor(KEYBINDINGS.cycle)[0])
@@ -238,10 +242,14 @@ function onKeyDown(event) {
     stopTyping();
     return;
   }
-  const match = (action) => bindingsFor(action).some((binding) => bindingMatches(event, binding));
-  let act = null;
-  if (match(KEYBINDINGS.toggle)) act = toggle;
-  else if (match(KEYBINDINGS.cycle)) act = cycle;
+  // The speak key works mid-sentence: the release is heard on the window (`speaking.mjs`).
+  const actions = [
+    ...(game.user?.isGM ? [{ id: KEYBINDINGS.speak, bindings: bindingsFor(KEYBINDINGS.speak) }] : []),
+    { id: KEYBINDINGS.toggle, bindings: bindingsFor(KEYBINDINGS.toggle) },
+    { id: KEYBINDINGS.cycle, bindings: bindingsFor(KEYBINDINGS.cycle) }
+  ];
+  const hit = matchingAction(event, actions, logicalKey(event));
+  const act = hit === KEYBINDINGS.speak ? () => speakKeyDown(event) : hit === KEYBINDINGS.toggle ? toggle : hit === KEYBINDINGS.cycle ? cycle : null;
   if (!act) return;
   event.preventDefault();
   event.stopPropagation();

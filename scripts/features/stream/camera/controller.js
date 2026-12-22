@@ -20,6 +20,7 @@ import {
 } from "./framing.js";
 import { CameraMotion } from "./motion.js";
 import { Suite } from "../../../core/registry.mjs";
+import { RP_SPEAKING_HOOK } from "../../../core/rp-mode.mjs";
 import { coverView } from "../../../core/util.mjs";
 
 /**
@@ -80,6 +81,20 @@ function theatreFocus() {
   return list.find(s => s?.id === id)?.focus ?? {};
 }
 
+/**
+ * The token Roleplay Chat marks as speaking, when the world lets the camera follow it, else null. Read
+ * through the suite api so neither feature imports the other; any failure there is "nobody". A
+ * disabled Roleplay Chat never learns of a speaker, so its api answers null.
+ */
+function speakingToken() {
+  try {
+    const token = game.modules.get(MODULE_ID)?.api?.features?.["roleplay-chat"]?.speakingToken?.({ forCamera: true });
+    return token?.document ? token : null;
+  } catch {
+    return null;
+  }
+}
+
 const REFRAME_DEBOUNCE_MS = 100;
 const MAX_INTERACTION_RETRIES = 120;
 /**
@@ -130,6 +145,8 @@ export class CameraController {
     Hooks.on("createCombatant", () => this.scheduleReframe());
     Hooks.on("deleteCombatant", () => this.scheduleReframe());
     Hooks.on(HOOKS.trackedTokensChanged, () => this.scheduleReframe());
+    // The GM started or stopped voicing a token: a group shot widens to take the speaker in.
+    Hooks.on(RP_SPEAKING_HOOK, () => this.scheduleReframe());
     // Marking a token dead from its HUD only adds a status effect; nothing writes `combatant.defeated`.
     Hooks.on("applyTokenStatusEffect", () => this.scheduleReframe());
     Hooks.on(HOOKS.settingsChanged, key => {
@@ -244,7 +261,8 @@ export class CameraController {
     if (mode === CAMERA_MODES.spotlight) {
       const spotlightToken = this.getSpotlightToken(settings);
       if (spotlightToken) return this.frameSpotlight(spotlightToken, { animate, settings });
-      const fallback = this.getTokensForMode(CAMERA_MODES.combatants, settings);
+      // Spotlight frames one subject by design: its fallback leaves the speaker out too.
+      const fallback = this.getTokensForMode(CAMERA_MODES.combatants, settings, { speaker: false });
       if (fallback.length) return this.frameTokenBounds(fallback, { animate, settings });
       if (!getRunningSceneCombat()) return frameScene();
       return hold();
@@ -279,10 +297,23 @@ export class CameraController {
    * Tokens to frame for a mode, plus whatever those tokens are currently targeting, so an attack across
    * the map keeps both ends of the action in the shot.
    */
-  getTokensForMode(mode, settings = getCameraSettings()) {
-    const tokens = this.getModeTokens(mode, settings);
+  getTokensForMode(mode, settings = getCameraSettings(), { speaker = true } = {}) {
+    const modeTokens = this.getModeTokens(mode, settings);
+    const tokens = speaker ? this.withSpeaker(mode, modeTokens) : modeTokens;
     if (!tokens.length) return tokens;
     return unionTokens(tokens, this.getTargetTokens(tokens, settings));
+  }
+
+  /**
+   * A group shot (party, tracked, combatants, active turn) takes in the token the GM is voicing, so
+   * the stream never misses who is talking. Spotlight is one token by design, and Manual and Scene are
+   * the director's: those keep their framing.
+   */
+  withSpeaker(mode, tokens) {
+    if (![CAMERA_MODES.party, CAMERA_MODES.trackedToken, CAMERA_MODES.combatants, CAMERA_MODES.activeTurn].includes(mode)) return tokens;
+    const speaker = speakingToken();
+    if (!speaker || !isVisibleToken(speaker)) return tokens;
+    return unionTokens(tokens, [speaker]);
   }
 
   getModeTokens(mode, settings) {

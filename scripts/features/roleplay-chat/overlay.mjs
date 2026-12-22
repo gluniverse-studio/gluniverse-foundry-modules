@@ -22,9 +22,12 @@ import { Features } from "../../core/registry.mjs";
 import { rpModeOf } from "../../core/rp-mode.mjs";
 import { isConfiguredStreamUser } from "../stream/settings.js";
 import { CSS } from "./constants.mjs";
+import { motionScale, scaledMs } from "../../core/theme.mjs";
 import {
+  SPEAKING,
   STACK,
   TYPING,
+  edgePoint,
   bubblePlacement,
   canView,
   isInCharacter,
@@ -34,14 +37,18 @@ import {
   overlayScale,
   pushStack,
   routeLine,
+  speakingRoute,
   textOf
 } from "./model.mjs";
-import { bubbleLineHTML, bubbleTailHTML, laneLineHTML, typingHTML } from "./render.mjs";
+import { bubbleLineHTML, bubbleTailHTML, laneLineHTML, speakingEdgeHTML, speakingHTML, speakingLaneHTML, typingHTML } from "./render.mjs";
 import { identityOf, viewsAsAudience } from "./identity.mjs";
 import { overlaysOn, streamBubblesOn } from "./settings.mjs";
 
 /** How long a line takes to leave, matching `--gl-d-glide` in the stylesheet. */
 const LEAVE_MS = 540;
+/** How long a speaking ring takes to draw itself in, matching `--gl-d-reveal` in the stylesheet. */
+const SPEAKING_ARRIVE_MS = 620;
+
 
 const parse = (html) => {
   const t = document.createElement("template");
@@ -72,6 +79,16 @@ class Overlay {
   /** tokenId → { el, timer }: the "…" over a token whose player is writing. */
   typers = new Map();
   laneLines = [];
+  /**
+   * tokenId → { el, scene, token, last, timer }: the speaking ring on a token. One is live; the speaker
+   * before a switch keeps a steel ring for `SPEAKING.last`.
+   */
+  speakers = new Map();
+  /** The live speaker as this viewer shows it: `{ scene, token, name, img, level }`, or null. */
+  #speak = null;
+  /** The plate in the caption lane, and the chevron on the screen's edge, for a speaker off screen. */
+  #speakLane = null;
+  #speakEdge = null;
   /** The PIXI ticker callback (the 2D board). */
   #tick = null;
   /** The animation frame placing bubbles over Diorama's 3D view, while it is open. */
@@ -159,6 +176,18 @@ class Overlay {
       typer.el.remove();
     }
     this.typers.clear();
+    // The rings belong to the board that went; the speaker is redrawn on the next (`speaking.refresh`).
+    for (const ring of this.speakers.values()) {
+      clearTimeout(ring.timer);
+      ring.el.remove();
+    }
+    this.speakers.clear();
+    this.#speak = null;
+    this.#speakEdge?.remove();
+    this.#speakEdge = null;
+    this.#speakLane?.remove();
+    this.#speakLane = null;
+    this.#watchLane();
     this.#listen();
   }
 
@@ -170,6 +199,223 @@ class Overlay {
     this.layer?.remove();
     this.lane?.remove();
     this.layer = this.lane = null;
+  }
+
+  /* ── who is speaking ────────────────────────────────────────────────── */
+
+  /**
+   * Show `next` as the speaker (`{ scene, token, name, img, level }`), or nobody. The speaker it
+   * replaces keeps a steel ring for a moment when somebody else takes over, and leaves at once when
+   * nobody does. Whether each is a ring or a lane plate is decided frame by frame (`#routeSpeaker`).
+   */
+  speaking(next) {
+    const cur = this.#speak;
+    const same = Boolean(next && cur && next.scene === cur.scene && next.token === cur.token);
+    if (!same && cur) {
+      const ring = this.speakers.get(cur.token);
+      if (ring) {
+        if (next) this.#lastSpoke(ring);
+        else this.#dropRing(ring);
+      }
+    }
+    this.#speak = next ? { ...next } : null;
+    if (next) {
+      this.#mount();
+      let ring = this.speakers.get(next.token);
+      if (ring && (ring.scene !== next.scene || ring.leaving)) {
+        this.#dropRing(ring, true);
+        ring = null;
+      }
+      if (!ring) {
+        const el = parse(speakingHTML({ name: next.name }));
+        el.classList.add("glrp-speak--arrive");
+        el.style.visibility = "hidden";
+        this.layer.append(el);
+        ring = { el, scene: next.scene, token: next.token, last: false, timer: 0 };
+        this.speakers.set(next.token, ring);
+        ring.timer = setTimeout(() => el.classList.remove("glrp-speak--arrive"), scaledMs(SPEAKING_ARRIVE_MS, this.layer, 16));
+      } else if (ring.last) {
+        // Back to the one who just spoke: their ring lights again where it is.
+        clearTimeout(ring.timer);
+        ring.last = false;
+        ring.el.classList.remove("glrp-speak--last");
+      }
+      const name = ring.el.querySelector(".glrp-speak-name");
+      if (name && name.textContent !== next.name) name.textContent = next.name;
+      this.#laneFor(next);
+      this.speakingLevel(next.level);
+    } else {
+      this.#hideSpeakLane();
+      if (this.#speakEdge) this.#speakEdge.style.visibility = "hidden";
+    }
+    this.#listen();
+    this.#routeSpeaker();
+    this.#place();
+  }
+
+  /** The marker switched off for the world: the speaker and every steel ring leave together. */
+  speakingOff() {
+    this.speaking(null);
+    for (const ring of [...this.speakers.values()]) this.#dropRing(ring);
+  }
+
+  /** The live speaker's level, 0 to 1. At zero motion the ring stays full and still. */
+  speakingLevel(level) {
+    if (!this.#speak) return;
+    const value = motionScale(this.layer) === 0 ? 1 : Math.max(0, Math.min(1, Number(level) || 0));
+    this.#speak.level = value;
+    const v = value.toFixed(2);
+    this.speakers.get(this.#speak.token)?.el.style.setProperty("--glrp-level", v);
+    this.#speakLane?.style.setProperty("--glrp-level", v);
+  }
+
+  #lastSpoke(ring) {
+    clearTimeout(ring.timer);
+    ring.last = true;
+    ring.el.classList.remove("glrp-speak--arrive");
+    ring.el.classList.add("glrp-speak--last");
+    ring.timer = setTimeout(() => this.#dropRing(ring), SPEAKING.last);
+  }
+
+  #dropRing(ring, now = false) {
+    clearTimeout(ring.timer);
+    if (this.speakers.get(ring.token) === ring) this.speakers.delete(ring.token);
+    if (now) {
+      ring.el.remove();
+      return this.#listen();
+    }
+    ring.leaving = true;
+    // A steel ring leaves steel: dropping `--last` first would flash it back to paper on its way out.
+    ring.el.classList.remove("glrp-speak--arrive");
+    ring.el.classList.add("glrp-speak--gone");
+    setTimeout(() => {
+      ring.el.remove();
+      this.#listen();
+    }, scaledMs(LEAVE_MS, this.layer, 16));
+  }
+
+  /** The lane plate for this speaker, built once and renamed in place. */
+  #laneFor(next) {
+    const label = game.i18n.localize("GLRP.speaking.label");
+    const html = speakingLaneHTML({ name: next.name, img: next.img, label });
+    if (this.#speakLane?.dataset.glrpFor !== `${next.scene}:${next.token}:${next.name}`) {
+      const wasShown = this.#speakLane?.classList.contains("glrp-speak-lane--on");
+      this.#speakLane?.remove();
+      this.#speakLane = parse(html);
+      this.#speakLane.dataset.glrpFor = `${next.scene}:${next.token}:${next.name}`;
+      if (wasShown) this.#speakLane.classList.add("glrp-speak-lane--on");
+      this.lane.prepend(this.#speakLane);
+    }
+    if (!this.#speakEdge?.isConnected) {
+      this.#speakEdge = parse(speakingEdgeHTML());
+      this.#speakEdge.style.visibility = "hidden";
+      this.layer.append(this.#speakEdge);
+    }
+  }
+
+  #showSpeakLane(on) {
+    const plate = this.#speakLane;
+    if (!plate) return;
+    if (plate.classList.contains("glrp-speak-lane--on") === on) return;
+    plate.classList.toggle("glrp-speak-lane--on", on);
+    if (on) this.#placeLane();
+    this.#watchLane();
+  }
+
+  #hideSpeakLane() {
+    const plate = this.#speakLane;
+    if (!plate) return;
+    this.#speakLane = null;
+    plate.classList.remove("glrp-speak-lane--on");
+    setTimeout(() => plate.remove(), scaledMs(LEAVE_MS, this.layer, 16));
+    this.#watchLane();
+  }
+
+  /**
+   * Ring, lane plate or nothing for the live speaker, on this viewer's screen right now, and the edge
+   * chevron toward a token they can see that is off their screen. Returns the token's screen point
+   * when it is drawn as a ring, for placement.
+   */
+  #routeSpeaker(dio = diorama()) {
+    const s = this.#speak;
+    if (!s) return null;
+    const doc = game.scenes?.get(s.scene)?.tokens?.get(s.token) ?? null;
+    const onScene = Boolean(canvas?.ready && canvas.scene?.id === s.scene);
+    const token = onScene ? canvas.tokens?.get(s.token) ?? null : null;
+    let point = null;
+    let viewport = null;
+    if (token?.visible) {
+      if (dio) {
+        point = this.#point3d(dio, token, "below");
+        viewport = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+      } else {
+        const rect = canvas.app?.view?.getBoundingClientRect?.();
+        if (rect) {
+          const c = token.center ?? { x: token.x, y: token.y };
+          const p = canvas.stage.worldTransform.apply(c);
+          point = { x: rect.left + p.x, y: rect.top + p.y };
+          viewport = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+        }
+      }
+    }
+    const route = speakingRoute({
+      speaking: true,
+      overlaysOn: overlaysOn(),
+      token: doc ? { exists: true, hidden: Boolean(doc.hidden), onScene, visible: Boolean(token?.visible), onScreen: onScreen(point, viewport, 0) } : null
+    });
+    this.#showSpeakLane(route === "lane");
+    const edge = route === "lane" && point ? edgePoint(point, viewport) : null;
+    if (this.#speakEdge) {
+      if (edge) {
+        this.#speakEdge.style.visibility = "";
+        this.#speakEdge.style.translate = `${Math.round(edge.x)}px ${Math.round(edge.y)}px`;
+        this.#speakEdge.style.rotate = `${edge.angle.toFixed(1)}deg`;
+      } else this.#speakEdge.style.visibility = "hidden";
+    }
+    const ring = this.speakers.get(s.token);
+    if (ring && route !== "ring") ring.el.style.visibility = "hidden";
+    return route === "ring" ? point : null;
+  }
+
+  /** Every ring at its token's centre (or a standee's feet), sized to the token on screen. */
+  #placeRings(dio) {
+    const live = this.#speak?.token ?? null;
+    const livePoint = this.#routeSpeaker(dio);
+    for (const ring of this.speakers.values()) {
+      const token = canvas?.ready && canvas.scene?.id === ring.scene ? canvas.tokens?.get(ring.token) : null;
+      const isLive = ring.token === live && !ring.leaving;
+      let point = isLive ? livePoint : null;
+      let size = 0;
+      let scale = 1;
+      if (token?.visible && !token.document?.hidden && overlaysOn()) {
+        if (dio) {
+          point ??= isLive ? null : this.#point3d(dio, token, "below");
+          const px = this.#scale3d(dio, token);
+          size = (token.w ?? 0) * px;
+          scale = overlayScale(px);
+        } else {
+          const zoom = canvas.stage.scale?.x ?? 1;
+          if (!point && !isLive) {
+            const rect = canvas.app?.view?.getBoundingClientRect?.();
+            const c = token.center ?? { x: token.x, y: token.y };
+            const p = rect ? canvas.stage.worldTransform.apply(c) : null;
+            point = p ? { x: rect.left + p.x, y: rect.top + p.y } : null;
+          }
+          size = (token.w ?? 0) * zoom;
+          scale = overlayScale(zoom);
+        }
+      } else point = null;
+      if (!point) {
+        ring.el.style.visibility = "hidden";
+        continue;
+      }
+      ring.el.style.visibility = "";
+      ring.el.style.translate = `${Math.round(point.x)}px ${Math.round(point.y)}px`;
+      ring.el.style.setProperty("--glrp-ring", `${Math.round(size)}px`);
+      ring.el.style.setProperty("--glrp-scale", scale.toFixed(3));
+      // A line over or under the token names them already: the plate folds away under it.
+      ring.el.classList.toggle("glrp-speak--bubbled", this.stacks.has(`${ring.token}:above`) || this.stacks.has(`${ring.token}:below`));
+    }
   }
 
   /* ── tokens ─────────────────────────────────────────────────────────── */
@@ -329,7 +575,8 @@ class Overlay {
    */
   #laneWatch = null;
   #watchLane() {
-    const want = this.laneLines.length > 0 && Boolean(this.lane);
+    const plate = this.#speakLane?.classList.contains("glrp-speak-lane--on");
+    const want = (this.laneLines.length > 0 || Boolean(plate)) && Boolean(this.lane);
     if (want === Boolean(this.#laneWatch)) return;
     if (!want) {
       this.#laneWatch.observer?.disconnect();
@@ -412,7 +659,7 @@ class Overlay {
    */
   #listen() {
     const ticker = canvas?.app?.ticker;
-    const busy = this.stacks.size > 0 || this.typers.size > 0;
+    const busy = this.stacks.size > 0 || this.typers.size > 0 || this.speakers.size > 0;
     if (busy && !this.#tick && ticker) {
       this.#tick = () => {
         if (diorama()) this.#listen();
@@ -458,7 +705,8 @@ class Overlay {
     const dio = diorama();
     if (dio) return this.#place3d(dio);
     const rect = canvas?.app?.view?.getBoundingClientRect?.();
-    if (!rect || !canvas.stage) return;
+    if (!rect || !canvas.stage) return this.#routeSpeaker(null);
+    this.#placeRings(null);
     const scale = overlayScale(canvas.stage.scale?.x ?? 1);
     for (const stack of this.stacks.values()) {
       const token = canvas.tokens?.get(stack.tokenId);
@@ -492,6 +740,7 @@ class Overlay {
     const hide = (el) => {
       el.style.visibility = "hidden";
     };
+    this.#placeRings(dio);
     for (const stack of this.stacks.values()) {
       const token = canvas?.tokens?.get(stack.tokenId);
       const p = token?.visible ? this.#point3d(dio, token, stack.place) : null;
