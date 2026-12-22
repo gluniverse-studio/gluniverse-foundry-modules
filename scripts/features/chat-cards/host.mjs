@@ -68,9 +68,13 @@ function visibleMessages() {
   return (game.messages?.contents ?? []).filter((m) => m.visible !== false && !isFoldedApply(m));
 }
 
-/** The messages this viewer can see, in log order, summarised for the relations. */
+/**
+ * The messages this viewer can see, in log order, summarised for the relations. Every card drawn
+ * reads the whole log, so this reads each message's source where it stands: `toObject()` would copy
+ * all of it, rolls included, for every message times every card.
+ */
 function visibleSummaries(messages = visibleMessages()) {
-  return messages.map((m) => summarize(m.toObject(), { takeover: isTakeover(m) }));
+  return messages.map((m) => summarize(m._source, { takeover: isTakeover(m) }));
 }
 
 /** The item a damage source is called by on a merged card: its item, else PF2e's flavour heading. */
@@ -165,10 +169,12 @@ export function onRender(message, html) {
     const sums = visibleSummaries(messages);
     const env = envFor(message, sums);
     const data = message.toObject();
-    const partner = sourcesOf(data) ? null : mergePartner(message, messages, sums);
+    const merged = !!sourcesOf(data);
+    const partner = merged ? null : mergePartner(message, messages, sums);
     if (partner) env.merge = { name: sourceName(partner), total: partner.rolls?.[0]?.total };
-    // Split is refused while applied damage stands: its Undo is recorded against this message
-    env.canSplit = mayRewrite(message) && !hasApplied(message.id);
+    // Split is refused while applied damage stands: its Undo is recorded against this message.
+    // Only a merged card can split, and `hasApplied` reads the whole log.
+    env.canSplit = merged && mayRewrite(message) && !hasApplied(message.id);
     const card = readCard(data, env);
     const pending = fresh.has(message.id) && !landed.has(message.id) && hasDice(message);
     const compact = density() === "compact";

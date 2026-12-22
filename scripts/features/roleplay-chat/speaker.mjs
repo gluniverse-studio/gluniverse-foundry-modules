@@ -81,7 +81,13 @@ export function currentSpeaker() {
     if (r.kind === "narrator") return narrator(r.source);
     return fromToken(r.source === "pinned" ? pinDoc : ctl.document, r.source);
   }
-  const r = resolvePlayerSpeaker({ choice: getSpeakerChoice() || null, character: game.user?.character ?? null, owned: ownedActors() });
+  // Asked on every keystroke in character. Listing every owned actor is only for a player with neither a
+  // pick they still own nor an assigned character.
+  const choice = getSpeakerChoice() || null;
+  const character = game.user?.character ?? null;
+  const chosen = choice ? game.actors?.get(choice) : null;
+  const owned = chosen?.isOwner ? [chosen] : character ? [] : ownedActors();
+  const r = resolvePlayerSpeaker({ choice, character, owned });
   const actor = r ? game.actors?.get(r.id) : null;
   return actor ? fromActor(actor) : null;
 }
