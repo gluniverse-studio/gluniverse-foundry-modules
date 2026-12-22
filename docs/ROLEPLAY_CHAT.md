@@ -183,7 +183,11 @@ Picking someone in the chip while a marker is up drops that hold, and the pick w
 moving to another scene, the setting being turned off (every client drops it at
 once, steel rings too, and ignores starts while it is off), and the GM leaving the
 game, or being made a player (read with a player's rights, a hidden name would show).
-Combat does not. Two windows under one GM login hand the marker between them like two GMs. A client that loses its connection lets go of what it shows
+Combat does not. Two windows under one GM login hand the marker between them like two GMs. The
+window voicing a speaker says so again every 15 s (`SPEAKING.renew`), and a marker
+nobody has heard about for 50 s ends by itself (`SPEAKING.expire`): a window closed
+while the same login stays connected in another sends no stop, and the server
+reports no departure. A client that loses its connection lets go of what it shows
 and, a GM, of what it holds; on the way back it asks again. The speak key does
 nothing while the connection is down, since a start sent then would go out late.
 

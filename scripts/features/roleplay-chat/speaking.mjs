@@ -29,6 +29,7 @@
 import { emitSocket, socketConnected } from "../../core/socket.mjs";
 import { CSS, FEATURE_ID, HOOKS, KEYBINDINGS } from "./constants.mjs";
 import {
+  SPEAKING,
   SPEAK_IDLE,
   acceptSpeaking,
   levelWire,
@@ -67,6 +68,7 @@ let lastWire = -1;
 let lastWireAt = 0;
 let unhookLevel = null;
 let unhookState = null;
+let pulse = 0;
 /** The physical key whose release ends the press, from the keydown that started it. */
 let pressCode = null;
 
@@ -272,6 +274,7 @@ export function onSpeakMessage(payload, meta) {
   if (!acceptSpeaking({ attested: Boolean(sender), senderIsGM: Boolean(sender?.isGM) })) return;
   if (payload.t === "level") {
     if (!shown || !shown.mic || shown.from !== sender.id || !sameSpeaker(shown, payload)) return;
+    shown.seen = Date.now();
     shown.level = payload.v / 100;
     overlay.speakingLevel(shown.level);
     return;
@@ -280,12 +283,18 @@ export function onSpeakMessage(payload, meta) {
   if (!speakSupersedes(shown, msg, floor)) return;
   // Anything taken from the wire that is not this window's own speaker told again ends the press held
   // here: another GM's later start, or this same login in another window starting or stopping.
-  if (press.speaker && !(msg.on && sameSpeaker(press.speaker, msg) && msg.at === myAt && sender.id === game.user?.id)) {
+  const handedOver = press.speaker && !(msg.on && sameSpeaker(press.speaker, msg) && msg.at === myAt && sender.id === game.user?.id);
+  if (handedOver) {
     unwatchRelease();
     press = SPEAK_IDLE;
     setSpeakingOverride(null);
   }
   receive(msg);
+  // Taken over on the same token, `receive` only redraws the ring: the composer and its badge follow too.
+  if (handedOver) {
+    barLevel();
+    scheduleRender();
+  }
 }
 
 /** A late client asked who is speaking; the GM voicing them answers it alone. */
@@ -306,13 +315,16 @@ function receive(msg) {
   if (msg.on && sameSpeaker(shown, msg) && shown.from === msg.from) {
     // The same speaker, told again: whether a mic drives it may have changed.
     shown.at = msg.at;
+    shown.seen = Date.now();
     if (shown.mic !== Boolean(msg.mic)) {
       shown.mic = Boolean(msg.mic);
       shown.level = shown.mic ? 0 : 1;
     }
     return refresh();
   }
-  shown = msg.on ? { scene: msg.scene, token: msg.token, from: msg.from, at: msg.at, mic: Boolean(msg.mic), level: msg.mic ? 0 : 1 } : null;
+  shown = msg.on
+    ? { scene: msg.scene, token: msg.token, from: msg.from, at: msg.at, mic: Boolean(msg.mic), level: msg.mic ? 0 : 1, seen: Date.now() }
+    : null;
   changed();
 }
 
@@ -452,8 +464,27 @@ export function speakingToken({ forCamera = false } = {}) {
   return token && token.visible && !token.document?.hidden ? token : null;
 }
 
+/**
+ * Keep the marker honest without a stop. The window voicing a speaker says so again every
+ * `SPEAKING.renew`; every other client drops a marker it has heard nothing about for
+ * `SPEAKING.expire`, which is how a speaker ends when its window closed but the same login is still
+ * connected in another (the server reports no departure then, and nobody is left to send a stop).
+ */
+export function watchSpeaking() {
+  clearInterval(pulse);
+  pulse = setInterval(() => {
+    if (press.speaker && shown?.from === game.user?.id && shown.at === myAt) reannounce();
+    else if (shown && Date.now() - (shown.seen ?? 0) > SPEAKING.expire) {
+      shown = null;
+      changed();
+    }
+  }, SPEAKING.renew);
+}
+
 /** Everything this client holds, let go (the feature switched off, or the world closing). */
 export function teardownSpeaking() {
+  clearInterval(pulse);
+  pulse = 0;
   unwatchRelease();
   unhookLevel?.();
   unhookState?.();

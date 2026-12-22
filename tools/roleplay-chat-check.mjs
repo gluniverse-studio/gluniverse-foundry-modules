@@ -620,6 +620,8 @@ ok(/data-glrp-sub="think"/.test(R.barHTML({ mode: "do", canIc: true, sub: "do", 
     ok(/game\.time\?\.serverTime/.test(sp), "speaking.mjs: starts are ordered by each GM's own clock");
     ok(/game\.users\?\.get\(shown\.from\)\?\.isGM/.test(sp), "speaking.mjs: a GM made a player keeps a marker read with a player's rights");
     ok(/sender\.id === game\.user\?\.id/.test(sp), "speaking.mjs: another window of the same login cannot end this window's press");
+    ok(/SPEAKING\.expire/.test(sp) && /watchSpeaking\(\)/.test(strip(read(`${FEATURE}/index.mjs`))), "speaking.mjs: a marker whose window closed with the login still connected never ends");
+    ok(M.SPEAKING.expire > 3 * M.SPEAKING.renew, "SPEAKING: a marker expires before its window has had three chances to renew it");
   }
 }
 

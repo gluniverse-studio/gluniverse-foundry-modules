@@ -40,7 +40,8 @@ import {
   refresh as refreshSpeaking,
   speakKeyDown,
   speakingToken,
-  syncMic
+  syncMic,
+  watchSpeaking
 } from "./speaking.mjs";
 import { setSpeakingHandlers } from "./settings.mjs";
 import { claimChange, renderSection } from "./panel.mjs";
@@ -116,6 +117,7 @@ Suite.register({
     onSocketConnection(onConnection);
     syncMic();
     askWhoIsSpeaking();
+    watchSpeaking();
 
     registerPanelSection({ id: FEATURE_ID, order: 30, render: renderSection, change: claimChange, gmOnly: true });
     render();

@@ -548,8 +548,11 @@ export function bubblePlacement({ point, opposite, place, width, height, scale, 
  *   last      how long the speaker before a switch keeps its steel ring
  *   levelMs   how often the GM's client sends the mic level (10 Hz)
  *   segments  the ring's segments; lit from the top down both sides as the level rises
+ *   renew     how often the window voicing a speaker tells everybody again that it still is
+ *   expire    how long a marker lasts with nothing heard from its window: one closed while the same
+ *             login stays connected elsewhere sends no stop, and the server reports no departure
  */
-export const SPEAKING = Object.freeze({ tap: 250, last: 6000, levelMs: 100, segments: 12 });
+export const SPEAKING = Object.freeze({ tap: 250, last: 6000, levelMs: 100, segments: 12, renew: 15000, expire: 50000 });
 
 /** No speaker, nothing pressed. */
 export const SPEAK_IDLE = Object.freeze({ speaker: null, latched: false, press: null });
