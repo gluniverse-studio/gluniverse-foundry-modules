@@ -494,6 +494,12 @@ they carry no theme meaning, and a sweep that "tokenizes" them is rewriting a
 mask's geometry. Anything scripted over the stylesheets has to skip declarations
 whose property matches `mask`.
 
+**Never put `:has()` on `body`, `html` or `:root`.** In live Foundry 14 on
+Chromium, one `body:has(…)` rule was enough for ordinary DOM changes to restyle
+most of the page, however narrow the rule's subject. Foundry rebuilds the chat
+box's menu on each keystroke, so typing went from about 3 ms of style work per
+key to 40. Toggle a class on `body` from the
+code that knows instead (`glcs-in-panel`). `node tools/budget-check.mjs` checks it.
 
 **The game system may also use a `--gl-*` prefix.** A feature sheet may read
 `--gl-parch`, `--gl-blood`, `--gl-serif` and friends *from the game system's*

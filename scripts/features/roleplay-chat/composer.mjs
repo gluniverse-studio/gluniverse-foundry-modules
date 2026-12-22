@@ -183,8 +183,12 @@ function boxText() {
 }
 
 function onInput() {
+  const state = getComposer();
+  // Out of character announces nothing whoever is speaking, and finding a player's speaker sorts every
+  // actor they own: too much for each keystroke.
+  if (composerMode(state, "token") === "ooc") return stopTyping();
   const speaker = currentSpeaker();
-  noteTyping({ mode: composerMode(getComposer(), speaker?.kind ?? null), speaker, text: boxText() });
+  noteTyping({ mode: composerMode(state, speaker?.kind ?? null), speaker, text: boxText() });
 }
 
 /**

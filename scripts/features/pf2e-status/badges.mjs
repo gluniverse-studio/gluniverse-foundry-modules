@@ -65,8 +65,14 @@ function syncSprites(token) {
 }
 
 function decoratePanel(_app, html, { actor }) {
-  if (!actor) return;
   const root = html instanceof HTMLElement ? html : html?.[0];
+  if (actor) decorateRows(root, actor);
+  // The default Resource Trackers dock steps aside for this
+  // (`clocks-tracker-trackers.css`). The panel re-renders with no actor when it empties.
+  document.body.classList.toggle("glcs-in-panel", Boolean(root?.querySelector(".glcs-face")));
+}
+
+function decorateRows(root, actor) {
   for (const row of root?.querySelectorAll(".effect-item[data-item-id]") ?? []) {
     const item = actor.items.get(row.dataset.itemId);
     const d = statusOf(item)?.definition;
@@ -112,6 +118,7 @@ export function installBadges() {
     });
   }
   Hooks.on("renderEffectsPanel", decoratePanel);
+  Hooks.on("closeEffectsPanel", () => document.body.classList.remove("glcs-in-panel"));
   Hooks.on("updateWorldTime", redraw);
   Hooks.on("updateCombat", redraw);
   const repaint = () => { revision++; redraw(); };

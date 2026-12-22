@@ -186,7 +186,7 @@
 .glsolo-leg.is-blocked .glsolo-leg-label { color: var(--glsolo-steel); text-decoration: line-through; }
 
 /* A GM can open the console from the strip. */
-body:has(#ui-left) .glsolo-strip[data-glsolo-strip] { cursor: default; }
+.glsolo-strip[data-glsolo-strip] { cursor: default; }
 
 /* ---- Windows ------------------------------------------------------------ */
 
