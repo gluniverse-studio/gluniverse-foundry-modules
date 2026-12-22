@@ -123,6 +123,9 @@ li.chat-message.glcc-msg[data-glrp-mode] {
   background: var(--glcc-rim);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-lg) / var(--glcc-k)), calc(100% - var(--gl-is-cut-lg)) 100%, 0 100%);
 }
+/* A full log drops its oldest entry for each new one, and Foundry's own positional rules then restyle
+   every entry left. Cards scrolled out of view sit that out. */
+#chat .chat-log > li.chat-message.glcc-msg { content-visibility: auto; contain-intrinsic-block-size: auto 96px; }
 li.chat-message.glcc-msg::before,
 li.chat-message.glcc-msg[data-glrp-mode]::before {
   content: ""; display: block; position: absolute; inset: 1px; width: auto; background: var(--glcc-ground);
