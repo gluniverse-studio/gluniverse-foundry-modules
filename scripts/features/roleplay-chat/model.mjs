@@ -570,12 +570,14 @@ export function speakerTagName(name, max = SPEAKING.name) {
  */
 export function speakerTagParts(name, max = SPEAKING.name) {
   const text = String(name ?? "").trim();
-  const chars = graphemes(text);
-  if (chars.length <= max) return { head: text, tail: "" };
   const words = text.split(/\s+/);
+  // A short last word is always drawn apart, even when the name fits by count: a wide script can
+  // still overflow the tag, and then only the head may clip.
   const tail = words.length > 1 && graphemes(words.at(-1)).length <= 6 ? words.at(-1) : "";
+  const head = tail ? text.slice(0, text.length - tail.length).trimEnd() : text;
+  if (graphemes(text).length <= max) return { head, tail };
   const keep = Math.max(1, max - (tail ? graphemes(tail).length + 2 : 1));
-  return { head: `${chars.slice(0, keep).join("").trimEnd()}…`, tail };
+  return { head: `${graphemes(head).slice(0, keep).join("").trimEnd()}…`, tail };
 }
 
 /** A string as the characters a reader sees: a Thai vowel or tone mark stays on its consonant. */

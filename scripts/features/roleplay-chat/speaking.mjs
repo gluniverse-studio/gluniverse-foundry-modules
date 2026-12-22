@@ -435,16 +435,23 @@ export function onCanvasReady() {
 
 /** A token went away or was hidden: the GM's client ends the marker for everybody; others redraw. */
 export function onTokenChange(doc, change, deleted = false) {
+  // A rename, or a new actor behind the token, can change who may read the name.
+  const relevant = deleted || TOKEN_NAME_KEYS.some((key) => key in (change ?? {}));
   const hit = shown && doc?.id === shown.token && doc.parent?.id === shown.scene;
-  if (!hit) return;
+  if (!hit) {
+    // Not the live speaker, but maybe one whose steel tag is still up with the name it had.
+    if (relevant) relabelPast();
+    return;
+  }
   if (press.speaker && sameSpeaker(press.speaker, { scene: doc.parent.id, token: doc.id }) && (deleted || doc.hidden)) {
     stopSpeaking();
     return;
   }
-  // A rename, or a new actor behind the token, can change who may read the name.
-  const keys = ["hidden", "name", "displayName", "actorId", "actorLink"];
-  if (deleted || keys.some((key) => key in (change ?? {}))) refresh();
+  if (relevant) refresh();
 }
+
+/** The token fields that can change the name a viewer reads on a speaking tag. */
+const TOKEN_NAME_KEYS = ["hidden", "name", "displayName", "actorId", "actorLink"];
 
 /* ── the token HUD and the api ─────────────────────────────────────────────── */
 

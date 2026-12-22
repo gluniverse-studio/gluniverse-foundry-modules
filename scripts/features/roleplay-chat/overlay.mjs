@@ -187,6 +187,7 @@ class Overlay {
     // The rings belong to the board that went; the speaker is redrawn on the next (`speaking.refresh`).
     for (const ring of this.speakers.values()) {
       clearTimeout(ring.timer);
+      ring.observer?.disconnect();
       ring.el.remove();
     }
     this.speakers.clear();
@@ -239,7 +240,10 @@ class Overlay {
         el.classList.add("glrp-speak--arrive");
         el.style.visibility = "hidden";
         this.layer.append(el);
-        ring = { el, scene: next.scene, token: next.token, last: false, timer: 0, fan: [0, 0, 0], session: null, label: null };
+        ring = { el, scene: next.scene, token: next.token, last: false, timer: 0, fan: [0, 0, 0], session: null, label: null, width: 0 };
+        // The tag's own width, for keeping it on screen: cached, so the ticker never measures it.
+        ring.observer = new ResizeObserver(([entry]) => { ring.width = entry.contentRect.width; });
+        ring.observer.observe(el);
         this.speakers.set(next.token, ring);
         ring.timer = setTimeout(() => el.classList.remove("glrp-speak--arrive"), scaledMs(SPEAKING_ARRIVE_MS, this.layer, 16));
       } else if (ring.last) {
@@ -357,6 +361,7 @@ class Overlay {
 
   #dropRing(ring, now = false) {
     clearTimeout(ring.timer);
+    ring.observer?.disconnect();
     if (this.speakers.get(ring.token) === ring) this.speakers.delete(ring.token);
     if (now) {
       ring.el.remove();
@@ -464,7 +469,7 @@ class Overlay {
     const live = this.#speak?.token ?? null;
     const livePoint = this.#routeSpeaker(dio);
     const rect = dio ? null : canvas?.app?.view?.getBoundingClientRect?.();
-    const view = rect ? { top: rect.top, bottom: rect.bottom } : { top: 0, bottom: innerHeight };
+    const view = rect ? { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom } : { left: 0, right: innerWidth, top: 0, bottom: innerHeight };
     const still = this.#still();
     for (const ring of this.speakers.values()) {
       const token = canvas?.ready && canvas.scene?.id === ring.scene ? canvas.tokens?.get(ring.token) : null;
@@ -499,9 +504,17 @@ class Overlay {
           attached = Boolean(under);
         } else point = { x: point.x, y: view.top + height };
       }
+      // Kept inside the view sideways, as a balloon is; the wedge leans back toward the token.
+      const half = (ring.width * scale) / 2 + 8;
+      const left = view.left + half;
+      const right = view.right - half;
+      const x = left > right ? (left + right) / 2 : Math.min(right, Math.max(left, point.x));
+      const reach = Math.max(0, ring.width / 2 - 12);
+      const lean = Math.max(-reach, Math.min(reach, (point.x - x) / scale));
       ring.el.style.visibility = "";
-      ring.el.style.translate = `${Math.round(point.x)}px ${Math.round(point.y)}px`;
+      ring.el.style.translate = `${Math.round(x)}px ${Math.round(point.y)}px`;
       ring.el.style.setProperty("--glrp-scale", scale.toFixed(3));
+      ring.el.style.setProperty("--glrp-wedge-x", `${Math.round(lean)}px`);
       ring.el.classList.toggle("glrp-speak--under", flipped);
       ring.el.classList.toggle("glrp-speak--bubbled", attached);
       ring.el.classList.toggle("glrp-speak--still", still);

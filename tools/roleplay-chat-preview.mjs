@@ -365,6 +365,13 @@ for (const [mode, style, alias, content, actor] of lines) {
     });
     SPEAK.folded = folded;
   }
+  // A token against the top of the view: no room above, so the tag hangs under it, pointing up.
+  {
+    const map = $("#speak-bright");
+    const layer = $(".glrp-layer", map);
+    SPEAK.under = ring(layer, map, 330, 40, A.gob, "Goblin Lookout", "glrp-speak--under glrp-speak--mic");
+    SPEAK.under.style.translate = "330px 80px";
+  }
   // Off screen: the lane plate, and the chevron on the edge toward the token.
   {
     const box = $("#speak-lane");
@@ -421,6 +428,7 @@ for (const [mode, style, alias, content, actor] of lines) {
           reading(SPEAK[id].unknown, level);
         }
         reading(SPEAK.folded, level);
+        reading(SPEAK.under, level);
       }
       SPEAK.lane.style.setProperty("--glrp-level", level.toFixed(2));
       document.getElementById("glrp-bar-speak")?.style.setProperty("--glrp-level", level.toFixed(2));

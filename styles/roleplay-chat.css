@@ -1039,6 +1039,7 @@ textarea#chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-
   width: 12px;
   height: 9px;
   margin-top: -1px;
+  translate: var(--glrp-wedge-x, 0px) 0;
   transform-origin: 50% 0;
   /* an ink edge, so the paper point still reads on a parchment map (on the
      box, since a clip-path would cut its own shadow away) */
@@ -1122,7 +1123,8 @@ textarea#chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-
   transform-origin: 50% 0;
   transform: translate(-50%, 0) scale(var(--glrp-scale, 1));
 }
-.glrp-speak--under .glrp-speak-wedge { rotate: 180deg; margin: 0 0 -1px; }
+.glrp-speak--under .glrp-speak-wedge { margin: 0 0 -1px; transform-origin: 50% 100%; }
+.glrp-speak--under .glrp-speak-wedge::before { rotate: 180deg; }
 
 /* Leaving, the arrival backwards and quicker: the fans sink, the slab
    settles into the rule, and the rule draws back into the wedge. */

@@ -594,6 +594,8 @@ ok(/data-glrp-sub="think"/.test(R.barHTML({ mode: "do", canIc: true, sub: "do", 
   eq(M.speakerTagName("Goblin Skirmisher Warrior 3"), "Goblin Skirmi… 3", "speakerTagName: the number after a cut survives");
   ok(M.speakerTagName("Goblin Skirmisher Warrior 3") !== M.speakerTagName("Goblin Skirmisher Warrior 4"), "speakerTagName: two numbered goblins clip to the same tag");
   eq(M.speakerTagParts("Goblin Skirmisher Warrior 3"), { head: "Goblin Skirmi…", tail: "3" }, "speakerTagParts: the kept number is drawn apart, so a wide head clips before it does");
+  eq(M.speakerTagParts("城門守衛重裝步兵隊長甲乙丙丁 3"), { head: "城門守衛重裝步兵隊長甲乙丙丁", tail: "3" }, "speakerTagParts: a wide name that fits by count still keeps its number apart");
+  eq(M.speakerTagParts("Seri"), { head: "Seri", tail: "" }, "speakerTagParts: a one-word name is all head");
   ok(/glrp-speak-tail">3</.test(R.speakingHTML({ name: "Goblin Skirmisher Warrior 3" })), "speakingHTML: the kept number shares the head's clip");
   ok(/\.glrp-speak-tail\s*\{\s*flex:\s*none/.test(cssBare), "roleplay-chat.css: a wide name can clip the number it kept");
   ok(/\.glrp-speak--still \.glrp-speak-fan i[\s\S]*?animation:\s*none/.test(cssBare), "roleplay-chat.css: the speaking tag still moves at zero motion");
@@ -602,6 +604,8 @@ ok(/data-glrp-sub="think"/.test(R.barHTML({ mode: "do", canIc: true, sub: "do", 
     ok(/relabelPast/.test(ov) && /relabelPast\(/.test(strip(read(`${FEATURE}/speaking.mjs`))), "speaking.mjs: a steel tag keeps a name its viewer may no longer read");
     ok(/glrp-speak--bubbled", attached\)/.test(ov), "overlay.mjs: the tag folds its name with no balloon over the token");
     ok(/glrp-speak--under/.test(ov), "overlay.mjs: a speaker at the top of the screen has no tag and no lane plate");
+    ok(/--glrp-wedge-x/.test(ov) && /view\.left \+ half/.test(ov), "overlay.mjs: a speaker at the side of the screen has half a tag");
+    ok(/if \(!hit\) \{\s*\/\/[^\n]*\n\s*if \(relevant\) relabelPast\(\)/.test(read(`${FEATURE}/speaking.mjs`)), "speaking.mjs: a renamed or hidden-name token that spoke last keeps its old name on its steel tag");
   }
   ok(!/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]…/.test(M.speakerTagName("ทหารยามประตูเมืองชั้นในสุดของวัง")) && !/^[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/.test(M.speakerTagName("ทหารยามประตูเมืองชั้นในสุดของวัง").split("…")[1] ?? ""), "speakerTagName: a Thai mark cut off its consonant");
   ok(/glrp-onmic/.test(R.barHTML({ mode: "say", canIc: true, sub: "say", speaker: { name: "S" }, onMic: true }, L)), "barHTML: no ON MIC tag while the GM is speaking");
