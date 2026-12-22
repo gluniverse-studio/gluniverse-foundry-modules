@@ -68,9 +68,13 @@ function visibleMessages() {
   return (game.messages?.contents ?? []).filter((m) => m.visible !== false && !isFoldedApply(m));
 }
 
-/** The messages this viewer can see, in log order, summarised for the relations. */
+/**
+ * The messages this viewer can see, in log order, summarised for the relations. Every card drawn
+ * reads the whole log, so this reads each message's source where it stands: `toObject()` would copy
+ * all of it, rolls included, for every message times every card.
+ */
 function visibleSummaries(messages = visibleMessages()) {
-  return messages.map((m) => summarize(m.toObject(), { takeover: isTakeover(m) }));
+  return messages.map((m) => summarize(m._source, { takeover: isTakeover(m) }));
 }
 
 /** The item a damage source is called by on a merged card: its item, else PF2e's flavour heading. */

@@ -16,9 +16,9 @@ import { sourcesOf } from "../../chat-cards/merge.mjs";
 
 const ROW_TYPES = new Set(["spell-cast", "damage-roll", "attack-roll", "spell-attack-roll"]);
 
-/** The messages the relations are read over: the log as this client has it. */
+/** The messages the relations are read over: the log as this client has it, read in place (never copied). */
 function summaries() {
-  return (game.messages?.contents ?? []).filter((m) => m.visible !== false).map((m) => summarize(m.toObject()));
+  return (game.messages?.contents ?? []).filter((m) => m.visible !== false).map((m) => summarize(m._source));
 }
 
 /** The area links once per pass: every card the feed refreshes in one pass reads the same log. */
