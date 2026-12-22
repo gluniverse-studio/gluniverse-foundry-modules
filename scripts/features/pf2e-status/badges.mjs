@@ -118,6 +118,7 @@ export function installBadges() {
     });
   }
   Hooks.on("renderEffectsPanel", decoratePanel);
+  Hooks.on("closeEffectsPanel", () => document.body.classList.remove("glcs-in-panel"));
   Hooks.on("updateWorldTime", redraw);
   Hooks.on("updateCombat", redraw);
   const repaint = () => { revision++; redraw(); };

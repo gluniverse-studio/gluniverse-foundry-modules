@@ -9,8 +9,8 @@
  * they drift. A feature that keeps its own frame-time average sheds on its own
  * clock. A SHED_ORDER nothing binds never degrades. A WebGL context nobody
  * registers is never paused or released. A backdrop blur written in bare pixels
- * ignores the glass tokens. A `body:has(…)` rule restyles the whole page on
- * every DOM change, each chat keystroke included. None of that throws; this is where it is caught.
+ * ignores the glass tokens. A `body:has(…)` rule can restyle the whole page
+ * on each chat keystroke. None of that throws; this is where it is caught.
  */
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -158,10 +158,26 @@ await section("every backdrop blur follows the glass tokens", () => {
 });
 
 await section("no stylesheet asks :has() of the page root", () => {
+  // The compound each :has() hangs off, read backwards with its brackets balanced.
+  const rootHas = (css) => [...css.matchAll(/:has\(/gi)].map(({ index }) => {
+    let depth = 0, i = index - 1;
+    for (; i >= 0; i--) {
+      if (css[i] === ")") depth++;
+      else if (css[i] === "(" && --depth < 0) break;
+      else if (!depth && /[\s,{}>+~]/.test(css[i])) break;
+    }
+    return css.slice(i + 1, index);
+  }).filter((host) => /^(?:body|html)(?![\w-])|:root(?![\w-])|^:(?:is|where)\((?:body|html)(?![\w-])[^\s]*\)/i.test(host));
+  for (const css of ["body:has(.a)", "BODY:has(.a)", "body:is(.a, .b):has(.c)", ".a:root:has(.b)", "#a:is(body:has(.b) *)", ":is(body,html):has(.a)"]) {
+    ok(rootHas(css).length === 1, "budget-check.mjs", `the page-root scan misses ${css}`);
+  }
+  for (const css of [".x-body:has(.a)", "body.a .b:has(.c)", "body > .a:has(.b)", "body:is(.a, .b) .c:has(.d)"]) {
+    ok(!rootHas(css).length, "budget-check.mjs", `the page-root scan wrongly flags ${css}`);
+  }
   for (const f of walk("styles").filter((x) => x.endsWith(".css"))) {
-    const hits = stripComments(read(f)).match(/(?<![\w.#-])(?:body|html|:root)(?![\w-])[^\s,{}>+~]*:has\([^{}]*/g) ?? [];
+    const hits = rootHas(stripComments(read(f)));
     ok(!hits.length, f,
-      `${hits[0]?.trim()} makes every DOM change restyle the whole page, so typing in chat lags — toggle a body class from JS instead`);
+      `${hits[0]}:has(…) can restyle the whole page on ordinary DOM changes, so typing in chat lags — toggle a body class from JS instead`);
   }
 });
 
