@@ -32,27 +32,30 @@ import {
   levelWire,
   sameSpeaker,
   speakDown,
+  speakSupersedes,
   speakToggle,
   speakUp
 } from "./model.mjs";
 import { identityOf } from "./identity.mjs";
 import { overlay } from "./overlay.mjs";
-import { closeMic, onLevel, openMic, wakeMic } from "./mic.mjs";
-import { bindingsFor, getGmPin, micOn, setGmPin, speakingCameraOn, speakingOn } from "./settings.mjs";
+import { motionScale } from "../../core/theme.mjs";
+import { closeMic, micOpen, onLevel, openMic, wakeMic } from "./mic.mjs";
+import { bindingsFor, micOn, speakingCameraOn, speakingOn } from "./settings.mjs";
+import { setSpeakingOverride } from "./speaker.mjs";
 import { scheduleRender } from "./composer.mjs";
 
 const loc = (key) => game.i18n.localize(key);
 
 /**
- * What this client shows: the speaker, the user who announced it, whether a mic drives it, its level.
- * On the GM's own client it is also what they are announcing.
+ * What this client shows: `{ scene, token, from, at, mic, level }`, or null. `from` is the GM who
+ * announced it and `at` when they started, which is how every client settles on the same speaker
+ * when two GMs start at once (`speakSupersedes`). On a GM's own client it is also what they announce.
  */
 let shown = null;
 /** The GM's own press state (`model.speakDown`). */
 let press = SPEAK_IDLE;
-/** The composer pin as it was before the first speaker, and the pin this feature then set. */
-let pinBefore;
-let pinOurs = null;
+/** When this GM started the speaker they hold, the order their announcements carry. */
+let myAt = 0;
 let lastWire = -1;
 let lastWireAt = 0;
 let unhookLevel = null;
@@ -77,19 +80,25 @@ export function speakKeyDown() {
     ui.notifications?.info?.(loc("GLRP.speaking.hiddenToken"));
     return;
   }
+  const before = press.speaker;
   const { state, change } = speakDown(press, t, Date.now());
   press = state;
   if (press.press) watchRelease();
-  apply(change);
+  apply(change, before);
 }
 
-/** The speak key came up. Harmless when nothing is held. */
+/**
+ * The speak key came up. Harmless when nothing is held. Only the window's own keyup and blur call
+ * this: Foundry also runs a keybinding's release when a text box takes focus, with the key still down,
+ * which would end a push-to-talk the moment the GM clicks into the chat box.
+ */
 export function speakKeyUp() {
   if (!press.press) return;
+  const before = press.speaker;
   const { state, change } = speakUp(press, Date.now());
   press = state;
   unwatchRelease();
-  apply(change);
+  apply(change, before);
 }
 
 /** The token HUD's button: latch this token, or stop it if it is the speaker. */
@@ -100,30 +109,44 @@ export function speakToggleToken(doc) {
     ui.notifications?.info?.(loc("GLRP.speaking.hiddenToken"));
     return;
   }
-  const { state, change } = speakToggle(press, t);
+  // A click replaces whatever press was held: its release has nothing left to decide.
+  unwatchRelease();
+  const before = press.speaker;
+  const { state, change } = speakToggle({ ...press, press: null }, t);
   press = state;
-  apply(change);
+  apply(change, before);
 }
 
 /** Stop whatever is being voiced. Every automatic end comes through here. */
 export function stopSpeaking() {
   if (!press.speaker) return;
   unwatchRelease();
+  const before = press.speaker;
   press = SPEAK_IDLE;
-  apply("stop");
+  apply("stop", before);
 }
 
 /** Whether this GM has a speaker up: the composer shows ON MIC. */
 export const onMic = () => Boolean(game.user?.isGM && press.speaker);
 
-function apply(change) {
+/** Whether the GM's mic is actually listening, not merely switched on: a refused mic is no mic. */
+const micLive = () => micOn() && micOpen();
+
+/**
+ * A start pins the composer to the speaker for as long as it lasts (in memory only, `speaker.mjs`),
+ * and tells everybody. A stop names the speaker it ends, so a late stop cannot end somebody else's.
+ */
+function apply(change, before) {
   if (change === "start") {
     const s = press.speaker;
-    pinComposer(s);
-    announce({ on: true, scene: s.scene, token: s.token, mic: micOn() });
-  } else if (change === "stop") {
-    unpinComposer();
-    announce({ on: false });
+    // Later than anything this GM can see, so a start they make always takes the air (`speakSupersedes`)
+    // even when another GM's clock runs ahead of theirs.
+    myAt = Math.max(Date.now(), myAt + 1, (shown?.at ?? 0) + 1);
+    setSpeakingOverride({ kind: "token", sceneId: s.scene, tokenId: s.token });
+    announce({ on: true, scene: s.scene, token: s.token, at: myAt, mic: micLive() });
+  } else if (change === "stop" && before) {
+    setSpeakingOverride(null);
+    announce({ on: false, scene: before.scene, token: before.token, at: myAt });
   }
 }
 
@@ -153,42 +176,35 @@ function unwatchRelease() {
 /** Whether a keydown in the chat box is the speak key (the box runs no Foundry keybinding). */
 export const isSpeakKey = (event) => bindingsFor(KEYBINDINGS.speak).some((b) => bindingMatches(event, b));
 
-/* While somebody is marked, a line typed in the box comes from them. The pin a GM had before the first
-   speaker comes back when the last one stops, unless they picked another speaker in between. */
-function pinComposer(s) {
-  if (pinBefore === undefined) pinBefore = getGmPin();
-  pinOurs = { kind: "token", sceneId: s.scene, tokenId: s.token };
-  setGmPin(pinOurs).then(scheduleRender, () => {});
-}
-
-function unpinComposer() {
-  const now = getGmPin();
-  const ours = pinOurs && now?.kind === "token" && now.sceneId === pinOurs.sceneId && now.tokenId === pinOurs.tokenId;
-  if (ours) setGmPin(pinBefore ?? null).then(scheduleRender, () => {});
-  else scheduleRender();
-  pinBefore = undefined;
-  pinOurs = null;
-}
-
 /* ── the mic ───────────────────────────────────────────────────────────────── */
 
-/** Open or close the mic to match the client setting (GM only). */
+/**
+ * Open or close the mic to match the client setting (GM only). Whatever the browser answers, a
+ * speaker already up is told again whether a mic drives it: a refused mic, or one switched off
+ * mid-scene, sends every ring back to full rather than leaving it dim on its last reading.
+ */
 export async function syncMic() {
   if (!game.user?.isGM || !speakingOn() || !micOn()) {
     unhookLevel?.();
     unhookLevel = null;
     closeMic();
-    return;
+  } else {
+    closeMic();
+    unhookLevel ??= onLevel(onMicLevel);
+    await openMic();
   }
-  closeMic();
-  unhookLevel ??= onLevel(onMicLevel);
-  await openMic();
+  if (press.speaker) {
+    const s = press.speaker;
+    announce({ on: true, scene: s.scene, token: s.token, at: myAt, mic: micLive() });
+  }
+  barLevel();
 }
 
 function onMicLevel(level) {
-  if (!press.speaker || !shown) return;
+  if (!press.speaker || !shown || !micLive()) return;
+  shown.level = level;
   overlay.speakingLevel(level);
-  scheduleBarLevel(level);
+  barLevel(level);
   // Send a change worth seeing, and a reading at least once a second so a late joiner catches up.
   const wire = levelWire(level);
   const now = Date.now();
@@ -198,9 +214,15 @@ function onMicLevel(level) {
   emitSocket(FEATURE_ID, { t: "level", scene: press.speaker.scene, token: press.speaker.token, v: wire });
 }
 
-/** The ON MIC tag's meter in the GM's own bar follows the same level. */
-function scheduleBarLevel(level) {
-  document.getElementById(CSS.bar)?.style.setProperty("--glrp-level", level.toFixed(2));
+/**
+ * The ON MIC badge's meter in the GM's own bar follows the same level, under the same rule as the
+ * ring: full and still at zero motion, and back to full when the mic is not driving it.
+ */
+function barLevel(level = null) {
+  const bar = document.getElementById(CSS.bar);
+  if (!bar) return;
+  if (level === null || !press.speaker || !micLive() || motionScale(bar) === 0) bar.style.removeProperty("--glrp-level");
+  else bar.style.setProperty("--glrp-level", level.toFixed(2));
 }
 
 /* ── every client ──────────────────────────────────────────────────────────── */
@@ -212,25 +234,27 @@ export function onSpeakMessage(payload, meta) {
   if (payload.t === "speakQuery") return sender ? answerQuery(sender) : undefined;
   if (!acceptSpeaking({ attested: Boolean(sender), senderIsGM: Boolean(sender?.isGM) })) return;
   if (payload.t === "level") {
-    if (!shown || shown.from !== sender.id || shown.scene !== payload.scene || shown.token !== payload.token) return;
+    if (!shown || !shown.mic || shown.from !== sender.id || !sameSpeaker(shown, payload)) return;
     shown.level = payload.v / 100;
     overlay.speakingLevel(shown.level);
     return;
   }
-  // Another GM took over: this one's own press is no longer what is on the air.
-  if (game.user?.isGM && sender.id !== game.user.id && press.speaker) {
+  const msg = { ...payload, from: sender.id };
+  if (!speakSupersedes(shown, msg)) return;
+  // Another GM's later start took the air: this GM's own press is no longer what is shown.
+  if (msg.on && game.user?.isGM && sender.id !== game.user.id && press.speaker) {
     unwatchRelease();
     press = SPEAK_IDLE;
-    unpinComposer();
+    setSpeakingOverride(null);
   }
-  receive({ ...payload, from: sender.id });
+  receive(msg);
 }
 
 /** A late client asked who is speaking; the GM voicing them answers it alone. */
 function answerQuery(sender) {
-  if (!game.user?.isGM || !press.speaker || !sender) return;
+  if (!game.user?.isGM || !press.speaker || !sender || !shown || shown.from !== game.user.id) return;
   const s = press.speaker;
-  emitSocket(FEATURE_ID, { t: "speak", on: true, scene: s.scene, token: s.token, mic: micOn() }, { recipients: [sender.id] });
+  emitSocket(FEATURE_ID, { t: "speak", on: true, scene: s.scene, token: s.token, at: myAt, mic: micLive() }, { recipients: [sender.id] });
 }
 
 /** Ask, once this client is up, whether somebody is already speaking. */
@@ -238,21 +262,32 @@ export function askWhoIsSpeaking() {
   emitSocket(FEATURE_ID, { t: "speakQuery" });
 }
 
-function receive(payload) {
-  const next = payload.on ? { scene: payload.scene, token: payload.token, from: payload.from, mic: Boolean(payload.mic), level: payload.mic ? 0 : 1 } : null;
-  if (sameSpeaker(shown, next) && shown?.from === next?.from) {
-    shown.mic = next.mic;
+function receive(msg) {
+  if (!speakSupersedes(shown, msg)) return;
+  if (msg.on && sameSpeaker(shown, msg) && shown.from === msg.from) {
+    // The same speaker, told again: whether a mic drives it may have changed.
+    shown.at = msg.at;
+    if (shown.mic !== Boolean(msg.mic)) {
+      shown.mic = Boolean(msg.mic);
+      shown.level = shown.mic ? 0 : 1;
+    }
     return refresh();
   }
-  shown = next;
+  shown = msg.on ? { scene: msg.scene, token: msg.token, from: msg.from, at: msg.at, mic: Boolean(msg.mic), level: msg.mic ? 0 : 1 } : null;
+  changed();
+}
+
+function changed() {
   refresh();
   Hooks.callAll(HOOKS.speakingChanged, shown ? { scene: shown.scene, token: shown.token } : null);
+  barLevel();
   scheduleRender();
 }
 
 /**
  * Draw (or take down) the marker for what this client knows now: after a message, a scene change, a
- * token hidden, renamed or deleted. The overlay decides ring or lane frame by frame as the view moves.
+ * token hidden, renamed or deleted, or a change to who may read its name. The overlay decides ring or
+ * lane frame by frame as the view moves.
  */
 export function refresh() {
   if (!shown || !speakingOn()) return overlay.speaking(null);
@@ -263,10 +298,23 @@ export function refresh() {
   overlay.speaking({ scene: shown.scene, token: shown.token, name: who.name, img: who.img, level: shown.mic ? shown.level : 1 });
 }
 
+/** The world switched the marker on or off: a GM voicing somebody stops, and every client redraws. */
+export function onSpeakingSetting() {
+  if (!speakingOn()) stopSpeaking();
+  refresh();
+  syncMic();
+}
+
+/** The world let the stream camera follow the speaker, or stopped it: the camera reframes now. */
+export function onSpeakingCameraSetting() {
+  Hooks.callAll(HOOKS.speakingChanged, shown ? { scene: shown.scene, token: shown.token } : null);
+}
+
 /** A GM who leaves takes their speaker with them. */
 export function onUserConnected(user, connected) {
   if (connected || !shown || shown.from !== user?.id) return;
-  receive({ on: false, from: user.id });
+  shown = null;
+  changed();
 }
 
 /** The scene changed under this client. A GM who moves on stops voicing the one they left. */
@@ -329,6 +377,7 @@ export function teardownSpeaking() {
   unhookLevel = null;
   closeMic();
   press = SPEAK_IDLE;
+  setSpeakingOverride(null);
   shown = null;
   overlay.speaking(null);
 }

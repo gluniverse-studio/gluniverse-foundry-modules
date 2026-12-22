@@ -59,7 +59,9 @@ export function registerSettings() {
     scope: "world",
     config: true,
     type: Boolean,
-    default: true
+    default: true,
+    // onChange, not an updateSetting hook: a world's first write of a setting creates its document.
+    onChange: () => handlers.speaking?.()
   });
   game.settings.register(SUITE_ID, SETTINGS.speakingCamera, {
     name: "GLRP.settings.speakingCamera.name",
@@ -67,7 +69,8 @@ export function registerSettings() {
     scope: "world",
     config: true,
     type: Boolean,
-    default: true
+    default: true,
+    onChange: () => handlers.camera?.()
   });
   game.settings.register(SUITE_ID, SETTINGS.mic, {
     name: "GLRP.settings.mic.name",
@@ -76,7 +79,7 @@ export function registerSettings() {
     config: true,
     type: Boolean,
     default: false,
-    onChange: () => onMicChange?.()
+    onChange: () => handlers.mic?.()
   });
   game.settings.register(SUITE_ID, SETTINGS.micGate, {
     name: "GLRP.settings.micGate.name",
@@ -92,14 +95,18 @@ export function registerSettings() {
     config: false,
     type: String,
     default: "",
-    onChange: () => onMicChange?.()
+    onChange: () => handlers.mic?.()
   });
 }
 
-/** What runs when the mic switch or device changes; set by the feature once it is live. */
-let onMicChange = null;
-export function setMicChangeHandler(fn) {
-  onMicChange = typeof fn === "function" ? fn : null;
+/**
+ * What runs when a speaking setting changes: the world switch, the camera switch, the mic or its
+ * device. Settings are registered whether or not the feature is on; the handlers are set only once it
+ * is live, so a disabled feature reacts to nothing.
+ */
+const handlers = {};
+export function setSpeakingHandlers({ speaking = null, camera = null, mic = null } = {}) {
+  Object.assign(handlers, { speaking, camera, mic });
 }
 
 /**
@@ -108,7 +115,7 @@ export function setMicChangeHandler(fn) {
  * moment the box is *not* focused, and `composer.mjs` matches the same configured bindings on the
  * box's own keydowns. Either way the binding the user set is the one that works.
  */
-export function registerKeybindings({ onToggle, onCycle, onSpeakDown, onSpeakUp }) {
+export function registerKeybindings({ onToggle, onCycle, onSpeakDown }) {
   game.keybindings.register(SUITE_ID, KEYBINDINGS.toggle, {
     name: "GLRP.keys.toggle.name",
     hint: "GLRP.keys.toggle.hint",
@@ -123,16 +130,16 @@ export function registerKeybindings({ onToggle, onCycle, onSpeakDown, onSpeakUp 
     onDown: () => { onCycle(); return true; },
     precedence: CONST.KEYBINDING_PRECEDENCE.NORMAL
   });
-  // GM only. The release is heard on the window, not here: the key may come up with the chat box
-  // focused, where Foundry runs no keybinding, and a push-to-talk that never heard its release would
-  // stay on the air.
+  // GM only. The release is heard on the window (`speaking.mjs`), never through an onUp here: the key
+  // may come up with the chat box focused, where Foundry runs no keybinding, and Foundry also runs a
+  // binding's release when a text box takes focus with the key still held, which would end a
+  // push-to-talk the moment the GM clicks into the chat box.
   game.keybindings.register(SUITE_ID, KEYBINDINGS.speak, {
     name: "GLRP.keys.speak.name",
     hint: "GLRP.keys.speak.hint",
     editable: [{ key: "KeyE", modifiers: ["Alt"] }],
     restricted: true,
     onDown: (context) => { if (!context?.repeat) onSpeakDown?.(); return true; },
-    onUp: () => { onSpeakUp?.(); return true; },
     precedence: CONST.KEYBINDING_PRECEDENCE.NORMAL
   });
 }

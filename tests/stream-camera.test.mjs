@@ -184,3 +184,21 @@ test("a group shot takes in the token Roleplay Chat marks as speaking; Spotlight
   globalThis.game.modules = new Map();
   assert.deepEqual(controller.withSpeaker(CAMERA_MODES.party, [party]).length, 1);
 });
+
+test("Spotlight's fallback to the combatants shot leaves the speaker out; the combatants mode itself takes it in", async () => {
+  const { CAMERA_MODES, MODULE_ID } = await import("../scripts/features/stream/constants.js");
+  const tok = (id) => ({ document: { id, hidden: false }, visible: true });
+  const pc = tok("pc");
+  globalThis.game.modules = new Map([[MODULE_ID, { api: { features: { "roleplay-chat": { speakingToken: () => tok("npc") } } } }]]);
+  let framed = null;
+  controller.getModeTokens = () => [pc];
+  controller.getTargetTokens = () => [];
+  controller.getSpotlightToken = () => null;
+  controller.frameTokenBounds = (tokens) => { framed = tokens.map(t => t.document.id); return true; };
+  controller.getEffectiveMode = () => CAMERA_MODES.spotlight;
+  assert.equal(await controller.reframe(), true);
+  assert.deepEqual(framed, ["pc"]);
+  controller.getEffectiveMode = () => CAMERA_MODES.combatants;
+  await controller.reframe();
+  assert.deepEqual(framed, ["pc", "npc"]);
+});

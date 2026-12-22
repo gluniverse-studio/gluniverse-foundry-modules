@@ -12,6 +12,16 @@ import { getGmPin, getSpeakerChoice, setGmPin, setSpeakerChoice } from "./settin
 
 const loc = (key) => game.i18n.localize(key);
 
+/**
+ * The token the GM is voicing (`speaking.mjs`), which the chip speaks as while it is up. It is held in
+ * memory and never written to the saved pin, so stopping gives back exactly what the GM had pinned, a
+ * reload mid-scene leaves their pin as it was, and picking someone in the chip meanwhile wins outright.
+ */
+let override = null;
+export function setSpeakingOverride(pin) {
+  override = pin?.kind === "token" && pin.tokenId ? { kind: "token", sceneId: pin.sceneId ?? null, tokenId: pin.tokenId } : null;
+}
+
 /** Every actor this user owns, by name. */
 export function ownedActors() {
   return (game.actors?.contents ?? [])
@@ -59,8 +69,9 @@ function fromActor(actor) {
 /** The speaker this client posts as, or null for a player who owns nothing. */
 export function currentSpeaker() {
   if (game.user?.isGM) {
-    const pin = getGmPin();
-    const pinDoc = pinnedTokenDoc(pin);
+    const voiced = pinnedTokenDoc(override);
+    const pin = voiced ? override : getGmPin();
+    const pinDoc = voiced ?? pinnedTokenDoc(pin);
     const ctl = controlledToken();
     const r = resolveGmSpeaker({
       pin,
@@ -126,6 +137,8 @@ export async function pick(key) {
     await setSpeakerChoice(id === game.user?.character?.id ? "" : id);
     return;
   }
+  // An explicit pick beats the speaking marker's temporary one, now and after it stops.
+  override = null;
   if (value === "auto") return setGmPin(null);
   if (value === "narrator") return setGmPin({ kind: "narrator" });
   const [kind, sceneId, tokenId] = value.split(":");

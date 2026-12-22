@@ -261,7 +261,8 @@ export class CameraController {
     if (mode === CAMERA_MODES.spotlight) {
       const spotlightToken = this.getSpotlightToken(settings);
       if (spotlightToken) return this.frameSpotlight(spotlightToken, { animate, settings });
-      const fallback = this.getTokensForMode(CAMERA_MODES.combatants, settings);
+      // Spotlight frames one subject by design: its fallback leaves the speaker out too.
+      const fallback = this.getTokensForMode(CAMERA_MODES.combatants, settings, { speaker: false });
       if (fallback.length) return this.frameTokenBounds(fallback, { animate, settings });
       if (!getRunningSceneCombat()) return frameScene();
       return hold();
@@ -296,8 +297,9 @@ export class CameraController {
    * Tokens to frame for a mode, plus whatever those tokens are currently targeting, so an attack across
    * the map keeps both ends of the action in the shot.
    */
-  getTokensForMode(mode, settings = getCameraSettings()) {
-    const tokens = this.withSpeaker(mode, this.getModeTokens(mode, settings));
+  getTokensForMode(mode, settings = getCameraSettings(), { speaker = true } = {}) {
+    const modeTokens = this.getModeTokens(mode, settings);
+    const tokens = speaker ? this.withSpeaker(mode, modeTokens) : modeTokens;
     if (!tokens.length) return tokens;
     return unionTokens(tokens, this.getTargetTokens(tokens, settings));
   }

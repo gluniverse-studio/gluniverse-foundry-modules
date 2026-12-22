@@ -279,7 +279,8 @@ class Overlay {
       return this.#listen();
     }
     ring.leaving = true;
-    ring.el.classList.remove("glrp-speak--arrive", "glrp-speak--last");
+    // A steel ring leaves steel: dropping `--last` first would flash it back to paper on its way out.
+    ring.el.classList.remove("glrp-speak--arrive");
     ring.el.classList.add("glrp-speak--gone");
     setTimeout(() => {
       ring.el.remove();

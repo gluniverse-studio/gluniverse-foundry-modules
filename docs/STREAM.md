@@ -130,7 +130,8 @@ Emergency restore suspends camera control until the UI is hidden again.
 
 While Roleplay Chat marks a token as speaking, the tracked, party, combatants
 and active-turn shots widen to take it in too, so the stream never misses who
-is talking. Spotlight stays on one token, and Manual and Scene stay the
+is talking. Spotlight stays on one token, even when it falls back to a group
+shot because nothing is selected, and Manual and Scene stay the
 director's. The world setting **Stream camera follows the speaker**
 (`rp.speakingCamera`, on the Control Room's Roleplay Chat section) turns it off.
 The camera reads the speaker through the suite api and the

@@ -468,7 +468,9 @@ ok(/data-glrp-sub="think"/.test(R.barHTML({ mode: "do", canIc: true, sub: "do", 
   r = M.speakUp(r.state, T - 1);
   eq([r.change, r.state.latched, r.state.speaker?.token], [null, true, "a"], "speak: a tap latches");
   r = M.speakDown(r.state, A, 1000);
-  eq([r.change, r.state.speaker], ["stop", null], "speak: a tap on the latched speaker stops it");
+  eq([r.change, r.state.speaker?.token], [null, "a"], "speak: pressing the latched speaker keeps them up while the key is down");
+  eq(M.speakUp(r.state, 1000 + 10).change, "stop", "speak: a tap on the latched speaker stops it on release");
+  eq(M.speakUp(r.state, 1000 + T + 900).change, "stop", "speak: a hold on the latched speaker ends with the key");
   r = M.speakUp(M.speakDown(M.SPEAK_IDLE, A, 0).state, T + 400);
   eq([r.change, r.state.speaker], ["stop", null], "speak: a hold ends with the key");
   // Switching hands over in one press, and a tap at nothing stops.
@@ -506,10 +508,24 @@ ok(/data-glrp-sub="think"/.test(R.barHTML({ mode: "do", canIc: true, sub: "do", 
   eq(M.acceptSpeaking({ attested: true, senderIsGM: true }), true, "acceptSpeaking: an attested GM");
   eq(M.acceptSpeaking({ attested: true, senderIsGM: false }), false, "acceptSpeaking: a player may not mark a speaker");
   eq(M.acceptSpeaking({ attested: false, senderIsGM: true }), false, "acceptSpeaking: an unattested claim to be a GM");
-  eq(M.validSpeak({ t: "speak", on: true, scene: "s1", token: "a", mic: false }), true, "validSpeak: a start");
-  eq(M.validSpeak({ t: "speak", on: false }), true, "validSpeak: a stop");
-  eq(M.validSpeak({ t: "speak", on: true, scene: "s1", token: "a" }), false, "validSpeak: a start that does not say whether a mic drives it");
-  eq(M.validSpeak({ t: "speak", on: true, scene: "s 1", token: "a", mic: true }), false, "validSpeak: an id that is not an id");
+  eq(M.validSpeak({ t: "speak", on: true, scene: "s1", token: "a", at: 5, mic: false }), true, "validSpeak: a start");
+  eq(M.validSpeak({ t: "speak", on: false, scene: "s1", token: "a", at: 5 }), true, "validSpeak: a stop");
+  eq(M.validSpeak({ t: "speak", on: false }), false, "validSpeak: a stop that does not say whose speaker it ends");
+  eq(M.validSpeak({ t: "speak", on: true, scene: "s1", token: "a", at: 5 }), false, "validSpeak: a start that does not say whether a mic drives it");
+  eq(M.validSpeak({ t: "speak", on: true, scene: "s1", token: "a", mic: true }), false, "validSpeak: a start with no order");
+  eq(M.validSpeak({ t: "speak", on: true, scene: "s 1", token: "a", at: 5, mic: true }), false, "validSpeak: an id that is not an id");
+  // Two GMs at once: every client settles on the same one, and a stale stop ends nobody else's.
+  {
+    const g1 = { on: true, from: "gmA", at: 100, scene: "s1", token: "a" };
+    const g2 = { on: true, from: "gmB", at: 200, scene: "s1", token: "b" };
+    eq([M.speakSupersedes(g1, g2), M.speakSupersedes(g2, g1)], [true, false], "speakSupersedes: the later start wins, whichever arrives first");
+    eq([M.speakSupersedes({ ...g1, at: 200 }, g2), M.speakSupersedes(g2, { ...g1, at: 200 })], [true, false], "speakSupersedes: a tie goes the same way on every client");
+    eq(M.speakSupersedes(g2, { on: false, from: "gmA", at: 100, scene: "s1", token: "a" }), false, "speakSupersedes: a stop from a GM who no longer holds the air");
+    eq(M.speakSupersedes(g2, { on: false, from: "gmB", at: 200, scene: "s1", token: "a" }), false, "speakSupersedes: a stop about another token");
+    eq(M.speakSupersedes(g2, { on: false, from: "gmB", at: 200, scene: "s1", token: "b" }), true, "speakSupersedes: the owner's stop");
+    eq(M.speakSupersedes(g2, { ...g2, at: 150, token: "c" }), true, "speakSupersedes: a sender's own later message always counts");
+    eq(M.speakSupersedes(null, g1), true, "speakSupersedes: anything beats nobody");
+  }
   eq(M.validSpeak({ t: "level", scene: "s1", token: "a", v: 101 }), false, "validSpeak: a level out of range");
   eq(M.validSpeak({ t: "level", scene: "s1", token: "a", v: 0.5 }), false, "validSpeak: a level that is not hundredths");
   eq(M.validSpeak({ t: "speakQuery" }), true, "validSpeak: a late client's question");
@@ -555,10 +571,21 @@ ok(/data-glrp-sub="think"/.test(R.barHTML({ mode: "do", canIc: true, sub: "do", 
     ok(/SPEAKING_ARRIVE_MS = 620/.test(ov) && /--gl-d-reveal/.test(read(`${FEATURE}/overlay.mjs`)), "overlay.mjs: the ring's arrival timer no longer matches --gl-d-reveal");
     ok(/scaledMs\(SPEAKING_ARRIVE_MS/.test(ov) && /scaledMs\(LEAVE_MS/.test(ov), "overlay.mjs: a speaking timer ignores the suite's motion setting");
   }
-  // The mic sends a level, nothing else, and never decides who speaks.
+  // The mic sends a level, nothing else, and never decides who speaks. A request the GM cancelled
+  // while the browser asked for permission stops its tracks rather than going live.
   {
     const mic = strip(read(`${FEATURE}/mic.mjs`));
     ok(!/emitSocket|speakDown|speakToggle|MediaRecorder/.test(mic), "mic.mjs: the mic records, sends, or starts a marker itself");
+    ok(/ticket !== generation/.test(mic) && /generation \+= 1/.test(mic), "mic.mjs: a mic switched off while permission is pending can still come on");
+  }
+  // The world switches react through onChange (a world's first write creates the setting), the speak
+  // key has no Foundry onUp (Foundry fires it when a text box takes focus), and the temporary speaker
+  // is never written into the saved pin.
+  {
+    const st = strip(read(`${FEATURE}/settings.mjs`));
+    ok(/SETTINGS\.speaking,[\s\S]*?onChange:/.test(st) && /SETTINGS\.speakingCamera,[\s\S]*?onChange:/.test(st), "settings.mjs: a speaking world setting reacts through a hook, not onChange");
+    ok(!/onUp:/.test(st), "settings.mjs: the speak key releases through Foundry's onUp");
+    ok(!/setGmPin/.test(strip(read(`${FEATURE}/speaking.mjs`))), "speaking.mjs: the marker writes the GM's saved pin");
   }
 }
 

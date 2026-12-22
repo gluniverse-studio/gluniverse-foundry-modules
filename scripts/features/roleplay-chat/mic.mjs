@@ -21,6 +21,8 @@ let buffer = null;
 let timer = 0;
 let level = 0;
 let opening = null;
+/** Bumped by every close: an open request holding an older number is void when it resolves. */
+let generation = 0;
 let warned = false;
 const listeners = new Set();
 
@@ -33,18 +35,27 @@ export function onLevel(fn) {
 export const micLevel = () => level;
 export const micOpen = () => Boolean(stream);
 
-/** Open the mic (again, on another device) if it is not open. Resolves true when it is listening. */
+/**
+ * Open the mic if it is not open. Resolves true when it is listening.
+ *
+ * The browser may sit on its permission prompt for as long as the GM likes, and the GM may switch the
+ * mic off (or pick another device) meanwhile. Each request is numbered: one that `closeMic` has
+ * superseded by the time the browser answers stops the tracks it was handed and installs nothing, so
+ * a mic switched off can never come on behind the GM's back.
+ */
 export async function openMic() {
   if (stream) return true;
   if (opening) return opening;
+  const ticket = ++generation;
   opening = (async () => {
     if (!globalThis.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       warnOnce("GLRP.mic.insecure");
       return false;
     }
     const device = micDevice();
+    let got = null;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
+      got = await navigator.mediaDevices.getUserMedia({
         audio: {
           ...(device ? { deviceId: { exact: device } } : {}),
           echoCancellation: true,
@@ -53,36 +64,58 @@ export async function openMic() {
         }
       });
     } catch (error) {
+      if (ticket !== generation) return false;
       console.warn("GLUniverse Suite | Roleplay Chat: the microphone did not open", error);
       warnOnce(error?.name === "NotAllowedError" ? "GLRP.mic.denied" : "GLRP.mic.failed");
-      stream = null;
       return false;
     }
-    const Ctx = globalThis.AudioContext ?? globalThis.webkitAudioContext;
-    context = new Ctx();
-    analyser = context.createAnalyser();
-    analyser.fftSize = 1024;
-    buffer = new Float32Array(analyser.fftSize);
-    context.createMediaStreamSource(stream).connect(analyser);
-    timer = setInterval(read, SPEAKING.levelMs);
-    return true;
+    if (ticket !== generation) {
+      stopTracks(got);
+      return false;
+    }
+    let ctx = null;
+    try {
+      const Ctx = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+      ctx = new Ctx();
+      const node = ctx.createAnalyser();
+      node.fftSize = 1024;
+      ctx.createMediaStreamSource(got).connect(node);
+      stream = got;
+      context = ctx;
+      analyser = node;
+      buffer = new Float32Array(node.fftSize);
+      timer = setInterval(read, SPEAKING.levelMs);
+      return true;
+    } catch (error) {
+      console.warn("GLUniverse Suite | Roleplay Chat: the microphone could not be read", error);
+      stopTracks(got);
+      ctx?.close?.().catch(() => {});
+      warnOnce("GLRP.mic.failed");
+      return false;
+    }
   })();
   try {
     return await opening;
   } finally {
-    opening = null;
+    if (ticket === generation) opening = null;
   }
 }
 
-/** Close the mic and let the browser's indicator go out. */
+/** Close the mic and let the browser's indicator go out. A request still waiting on the browser is void. */
 export function closeMic() {
+  generation += 1;
+  opening = null;
   clearInterval(timer);
   timer = 0;
-  for (const track of stream?.getTracks?.() ?? []) track.stop();
+  stopTracks(stream);
   context?.close?.().catch(() => {});
   stream = context = analyser = buffer = null;
   level = 0;
   emit();
+}
+
+function stopTracks(media) {
+  for (const track of media?.getTracks?.() ?? []) track.stop();
 }
 
 /**

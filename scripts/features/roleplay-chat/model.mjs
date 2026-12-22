@@ -563,7 +563,8 @@ export function sameSpeaker(a, b) {
  * The speak key went down. `target` is the token under the pointer, else the one selected, else null.
  *
  *   - Nothing to point at: the speaker, if any, stops.
- *   - The latched speaker again: it stops (a tap on, a tap off).
+ *   - The latched speaker again: it stays up while the key is down and stops when it comes up, whether
+ *     that was a tap (a tap on, a tap off) or a hold (push-to-talk on somebody already speaking).
  *   - Anybody else: they speak from now, and the release decides whether that was a tap (it stays) or a
  *     hold (it ends with the key).
  *
@@ -573,7 +574,9 @@ export function speakDown(state, target, now) {
   const s = state ?? SPEAK_IDLE;
   if (s.press) return { state: s, change: null };
   if (!target) return s.speaker ? { state: SPEAK_IDLE, change: "stop" } : { state: s, change: null };
-  if (s.latched && sameSpeaker(s.speaker, target)) return { state: SPEAK_IDLE, change: "stop" };
+  if (s.latched && sameSpeaker(s.speaker, target)) {
+    return { state: { speaker: s.speaker, latched: true, press: { at: now, ends: true } }, change: null };
+  }
   const speaker = { scene: target.scene, token: target.token };
   return { state: { speaker, latched: false, press: { at: now } }, change: sameSpeaker(s.speaker, target) ? null : "start" };
 }
@@ -582,8 +585,25 @@ export function speakDown(state, target, now) {
 export function speakUp(state, now, tap = SPEAKING.tap) {
   const s = state ?? SPEAK_IDLE;
   if (!s.press) return { state: s, change: null };
-  if (now - s.press.at < tap) return { state: { speaker: s.speaker, latched: true, press: null }, change: null };
+  if (!s.press.ends && now - s.press.at < tap) return { state: { speaker: s.speaker, latched: true, press: null }, change: null };
   return { state: SPEAK_IDLE, change: "stop" };
+}
+
+/**
+ * Whether a speaking announcement replaces what a viewer shows. Two GMs can start at once, each before
+ * hearing the other: every client must settle on the same one. The sender's own later messages always
+ * win (one socket keeps their order); between senders the later start wins, and the user id breaks a
+ * tie, so every client reaches the same answer from the same two messages. A stop counts only from
+ * whoever owns what is shown, about the token they showed.
+ *
+ * @param {{from: string, at: number, scene: string, token: string}|null} shown
+ * @param {{from: string, at: number, on: boolean, scene: string, token: string}} incoming
+ */
+export function speakSupersedes(shown, incoming) {
+  if (!incoming?.on) return Boolean(shown && shown.from === incoming?.from && sameSpeaker(shown, incoming));
+  if (!shown || shown.from === incoming.from) return true;
+  if (incoming.at !== shown.at) return incoming.at > shown.at;
+  return String(incoming.from) > String(shown.from);
 }
 
 /** A click on the token HUD's button: no hold to measure, so it is always a latch or an unlatch. */
@@ -633,8 +653,9 @@ export function validSpeak(p) {
   if (!p || !SPEAK_KINDS.includes(p.t)) return false;
   if (p.t === "speakQuery") return true;
   if (p.t === "level") return Number.isInteger(p.v) && p.v >= 0 && p.v <= 100 && isSocketId(p.scene) && isSocketId(p.token);
-  if (p.on === false) return true;
-  return p.on === true && isSocketId(p.scene) && isSocketId(p.token) && typeof p.mic === "boolean";
+  if (typeof p.on !== "boolean" || !isSocketId(p.scene) || !isSocketId(p.token)) return false;
+  if (!Number.isFinite(p.at) || p.at < 0) return false;
+  return p.on === false || typeof p.mic === "boolean";
 }
 
 /** A speaking announcement is honoured only from a GM the server attests. */

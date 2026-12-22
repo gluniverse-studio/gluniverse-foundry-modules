@@ -32,14 +32,17 @@ import {
   onRenderTokenHUD,
   onTokenChange,
   onUserConnected,
+  onSpeakingCameraSetting,
+  onSpeakingSetting,
   refresh as refreshSpeaking,
   speakKeyDown,
-  speakKeyUp,
   speakingToken,
-  stopSpeaking,
   syncMic
 } from "./speaking.mjs";
-import { setMicChangeHandler, speakingOn } from "./settings.mjs";
+import { setSpeakingHandlers } from "./settings.mjs";
+
+/** PF2e's "tokens set name visibility" switch, which decides whether players read an NPC's name. */
+const PF2E_NAME_SETTING = "pf2e.metagame_tokenSetsNameVisibility";
 import { claimChange, renderSection } from "./panel.mjs";
 import * as Model from "./model.mjs";
 
@@ -58,7 +61,7 @@ Suite.register({
   registerSettings() { registerSettings(); },
 
   onInit() {
-    registerKeybindings({ onToggle: toggle, onCycle: cycle, onSpeakDown: speakKeyDown, onSpeakUp: speakKeyUp });
+    registerKeybindings({ onToggle: toggle, onCycle: cycle, onSpeakDown: speakKeyDown });
     registerThinkCommand();
     Hooks.on("chatMessage", onChatMessage);
     Hooks.on("renderChatMessageHTML", restyleMessage);
@@ -94,15 +97,13 @@ Suite.register({
     Hooks.on("updateToken", (doc, change) => onTokenChange(doc, change));
     Hooks.on("userConnected", onUserConnected);
     Hooks.on("renderTokenHUD", onRenderTokenHUD);
-    Hooks.on("updateSetting", (setting) => {
-      if (setting?.key === `${SUITE_ID}.${SETTINGS.speaking}`) {
-        if (!speakingOn()) stopSpeaking();
-        refreshSpeaking();
-        syncMic();
-      }
-    });
     Hooks.on("clientSettingChanged", (key) => { if (key === `${SUITE_ID}.${SETTINGS.overlays}`) refreshSpeaking(); });
-    setMicChangeHandler(syncMic);
+    // Who may read the speaker's name: a player owner gained or lost, or PF2e's name switch.
+    Hooks.on("updateActor", (_actor, change) => { if (change?.ownership !== undefined) refreshSpeaking(); });
+    const nameSetting = (setting) => { if (setting?.key === PF2E_NAME_SETTING) refreshSpeaking(); };
+    Hooks.on("updateSetting", nameSetting);
+    Hooks.on("createSetting", nameSetting);
+    setSpeakingHandlers({ speaking: onSpeakingSetting, camera: onSpeakingCameraSetting, mic: syncMic });
     syncMic();
     askWhoIsSpeaking();
 

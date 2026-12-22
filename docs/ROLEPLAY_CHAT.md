@@ -131,11 +131,13 @@ underneath naming it.
 
 **The key** is **Alt+E** (`rp.speak`, GM only, rebindable). A tap latches the
 token under the pointer, or the selected one when the pointer is over nothing. A
-hold is push-to-talk: the marker ends when the key comes up. A tap on the latched
-speaker, or a tap with nothing under the pointer or selected, stops it. Tapping
+hold is push-to-talk: the marker ends when the key comes up. Pressing the latched
+speaker keeps the marker up until the key comes up, then stops it, tap or hold. A
+tap with nothing under the pointer or selected stops it too. Tapping
 another token hands over in one press. The key works while typing in the chat box,
 and the release is heard on the window, so a push-to-talk ends even when the key
-comes up somewhere Foundry runs no keybinding. Alt-tabbing away counts as letting
+comes up somewhere Foundry runs no keybinding (Foundry's own key-up is not used,
+because it fires when a text box takes focus). Alt-tabbing away counts as letting
 go. The token HUD has a microphone button that latches or stops the same way. A
 hidden token cannot be marked. The rules are `speakDown`, `speakUp` and
 `speakToggle` in `model.mjs`.
@@ -169,8 +171,9 @@ lane or nothing, frame by frame as the view moves.
 
 **The chat box.** Marking a token pins the composer to it, so a line typed meanwhile
 comes from that speaker, and a paper badge with the meter sits beside the chip
-(ON MIC, in its name and tooltip). Stopping puts the pin back to what it was before
-the first speaker, unless the GM picked someone else in the meantime.
+(ON MIC, in its name and tooltip). The marker never writes the saved pin: it holds
+the speaker in memory over it, so stopping, or reloading, leaves the pin the GM chose.
+Picking someone in the chip while a marker is up drops that hold, and the pick wins.
 
 **What ends it.** The key, the HUD button, the token being deleted or hidden, the GM
 moving to another scene, the setting being turned off, and the GM leaving the
@@ -181,8 +184,12 @@ stream** says: the cards show a line, and nothing else shows who is talking. The
 stream camera takes the speaker into its group shots (see
 [STREAM.md](STREAM.md#camera-modes)); `rp.speakingCamera` turns that off.
 
-**The wire.** A start or stop carries a scene id, a token id and whether a mic drives
-the level; a level carries the same ids and a whole number. No name, no art: each
+**The wire.** A start carries a scene id, a token id, an order stamp and whether a
+mic drives the level; a stop carries the ids and the stamp; a level carries the ids
+and a whole number. With two GMs, every client keeps the start with the later stamp
+(ties go to the higher user id), and a stop counts only from the GM who holds that
+token, so all clients settle on the same speaker (`speakSupersedes`). Turning the
+mic on or off re-sends the start, so viewers know whether to follow a level. No name, no art: each
 viewer reads the name as they read a line from that token, so a hidden name is
 "Unknown" here too. Every receiver honours it only from a GM the server attests
 (`acceptSpeaking`), and drops anything that is not the right shape (`validSpeak`). A
