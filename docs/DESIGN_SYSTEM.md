@@ -501,6 +501,13 @@ box's menu on each keystroke, so typing went from about 3 ms of style work per
 key to 40. Toggle a class on `body` from the
 code that knows instead (`glcs-in-panel`). `node tools/budget-check.mjs` checks it.
 
+**Sibling selectors need a class on their left.** Chromium files `legend + *`
+under every element, whatever the rule is scoped to. From then on, adding or
+removing any node on the page restyles all of its later siblings and everything
+inside them. One such rule in a sheet for a closed window made replacing one
+initiative card cost 13 ms instead of 4. Write `.block > :not(legend)`, or put a
+class before the combinator. The budget check covers this too.
+
 **The game system may also use a `--gl-*` prefix.** A feature sheet may read
 `--gl-parch`, `--gl-blood`, `--gl-serif` and friends *from the game system's*
 stylesheet to match its chat cards. Those are not ours. They are always read

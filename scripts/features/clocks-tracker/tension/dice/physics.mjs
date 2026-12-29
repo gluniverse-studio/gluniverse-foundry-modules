@@ -60,7 +60,8 @@ function seatWorld() {
   return world;
 }
 const _q = new Quaternion(), _q2 = new Quaternion(), _up = new Vector3();
-function seatAttempt(world, kind, rnd, { height = 8, open = false } = {}) {
+/** One try, a world step at a time: it yields after each step and returns the path, or null if the die never seated. */
+function* seatSteps(world, kind, rnd, { height = 8, open = false } = {}) {
   const dt = 1 / SIM_HZ, mass = PHYS.density * 0.97, inertia = mass * 0.165, hop = kind === "hop";
   const KP = 190, CP = 22, KT = 420, CTQ = 30;
   const q = hop ? new Quaternion() : randomQuat(rnd);
@@ -100,6 +101,7 @@ function seatAttempt(world, kind, rnd, { height = 8, open = false } = {}) {
     const lv = rb.linvel(), av = rb.angvel(), sp = Math.hypot(lv.x, lv.y, lv.z) + 0.3 * Math.hypot(av.x, av.y, av.z);
     quiet = sp < 0.03 ? quiet + 1 : 0;
     if (quiet > 10 && s > 50) break;
+    yield;
   }
   world.removeRigidBody(rb);
   const last = frames[frames.length - 1], up = upOf(last.q), lim = open ? 0.5 : 0.2;
@@ -115,6 +117,12 @@ function seatAttempt(world, kind, rnd, { height = 8, open = false } = {}) {
   for (let i = N - M; i < N; i++) { const w = smoother((i - (N - M)) / (M - 1)), f = frames[i]; f.p.addScaledVector(dp, w); f.q.premultiply(I.clone().slerp(D, w)); }
   const land = hitFrame(frames.map((f) => f.p.y), hop ? Math.max(1, apex) : 1);
   return { frames, n: N, dur: (N - 1) / SIM_HZ, value: up.value, axis: upAxis(tq).axis, apex, lq: tq, lp, land: land < 0 ? -1 : land / SIM_HZ };
+}
+
+function seatAttempt(...args) {
+  const run = seatSteps(...args);
+  let r; do r = run.next(); while (!r.done);
+  return r.value;
 }
 
 /** A path that came to rest on one face, relabelled so `value` is the face up at rest. */
@@ -143,20 +151,28 @@ export function hubSim(value, { seed = 1, height = 9, tries = 30 } = {}) {
 const HOP_WANT = 6;
 const hops = { same: [], opp: [], side: [], tries: 0, i: 0 };
 const hopClass = (axis) => (axis.y > 0.5 ? "same" : axis.y < -0.5 ? "opp" : "side");
+/* The try under way. One try is a few hundred world steps, longer than a slice on a slow machine, so it is kept between
+   slices with the world it runs in. Each try has a world of its own: its path is its seed's, however it was sliced. */
+let hopRun = null;
+function* hopTry() {
+  const world = seatWorld();
+  try { return yield* seatSteps(world, "hop", rng((hops.i++ * 2246822519 + 3266489917) >>> 0)); }
+  finally { world.free(); }
+}
 /** Grow the library for at most `ms`. True when it is full (or has been tried enough). */
 export function growHops(ms = 5, need = null) {
   if (!RAPIER) return false;
   const t0 = now(), full = () => (need ? hops[need].length > 0 : hops.same.length >= HOP_WANT && hops.opp.length >= HOP_WANT && hops.side.length >= HOP_WANT) || hops.tries > (need ? 900 : 420);
-  if (full()) return true;
-  const world = seatWorld();
   while (!full() && now() - t0 < ms) {
+    const step = (hopRun ??= hopTry()).next();
+    if (!step.done) continue;
+    hopRun = null;
     hops.tries++;
-    const r = seatAttempt(world, "hop", rng((hops.i++ * 2246822519 + 3266489917) >>> 0));
+    const r = step.value;
     if (!r) continue;
     const c = hopClass(r.axis);
     if (hops[c].length < HOP_WANT * 2) hops[c].push(r);
   }
-  world.free();
   return full();
 }
 /**

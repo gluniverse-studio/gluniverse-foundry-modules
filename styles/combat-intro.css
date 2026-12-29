@@ -399,7 +399,7 @@
     repeating-linear-gradient(112deg,transparent 0 3px,var(--gl-is-steel) 3px 4px) right center/50% 4px no-repeat;
   translate:calc(-25% * var(--glci-strike,0)) 0;
 }
-.glci-flares i + i { left:auto; right:0; rotate:180deg; translate:calc(25% * var(--glci-strike,0)) 0; }
+.glci-flares i:last-child { left:auto; right:0; rotate:180deg; translate:calc(25% * var(--glci-strike,0)) 0; }
 .glci-flares::after {
   content:""; position:absolute; inset:-6px 0; opacity:var(--glci-strike,0);
   background:radial-gradient(ellipse closest-side,var(--glci-hot),transparent);

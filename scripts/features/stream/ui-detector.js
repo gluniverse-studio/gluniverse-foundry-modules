@@ -82,7 +82,8 @@ export class UiDetector {
 
   trackElement(element, app = null) {
     if (!element?.isConnected || element.closest("#gluniverse-stream-overlay")) return;
-    if (!isFloatingCandidate(element) && !app) return;
+    // `app` first: this runs for every window rendered on every client, and the test reads computed style.
+    if (!app && !isFloatingCandidate(element)) return;
     const metadata = createMetadata(element, app);
     this.entries.set(metadata.ruleId, metadata);
   }
@@ -196,7 +197,6 @@ function createMetadata(element, app) {
     appClass,
     packageId: app?.constructor?.metadata?.packageName ?? "",
     source,
-    visible: element.offsetParent !== null,
     lastSeen: Date.now()
   };
 }

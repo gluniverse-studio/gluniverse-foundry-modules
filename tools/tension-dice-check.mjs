@@ -386,6 +386,11 @@ await section("faces are exact: the relabel lands on the roll for every face, se
     { const s = new P.ThrowSearch({ seed: 77, B: bands[0] }); let slices = 0, worst = 0, done = false;
       while (!done && slices < 400) { const t0 = performance.now(); done = s.step(4); worst = Math.max(worst, performance.now() - t0); slices++; }
       ok(done && slices > 3 && worst < 14, "physics.mjs", `the throw search does not yield: ${slices} slice(s) of 4 ms, the longest ${worst.toFixed(1)} ms`); }
+    // the hop library too: a try is kept between slices, so a slice may end in the middle of one
+    { let slices = 0, worst = 0, first = P.hopCounts().tries;
+      while (P.hopCounts().tries < first + 3 && slices < 4000) { const t0 = performance.now(); P.growHops(0.5); worst = Math.max(worst, performance.now() - t0); slices++; }
+      const tried = P.hopCounts().tries - first;
+      ok(tried === 3 && slices > tried, "physics.mjs", `the hop library does not yield inside a try: ${tried} tries in ${slices} slice(s) of 0.5 ms, the longest ${worst.toFixed(1)} ms`); }
     while (!P.growHops(50));
     const c = P.hopCounts();
     ok(c.same > 0 && c.opp > 0 && c.side > 0, "physics.mjs", `the hop library is missing a kind (${JSON.stringify(c)})`);
