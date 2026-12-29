@@ -2,6 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { keepsOwnName, onlyForeignFlags } from "../scripts/features/pf2e-speed/patches.mjs";
 import { ResetQueue } from "../scripts/features/pf2e-speed/reset-queue.mjs";
+import { closeSiblings } from "../scripts/features/pf2e-speed/styles.mjs";
+
+test("only open sibling rules are rewritten, wherever they sit in the list", () => {
+  assert.equal(closeSiblings("& > * + *"), "& > :where(:not(:first-child))");
+  assert.equal(closeSiblings(".a > * + *, .b"), ".a > :where(:not(:first-child)), .b");
+  for (const kept of ["& + *", ".a > * + .b", ".a > * + * > i", ".a > *", ".a + .b"]) assert.equal(closeSiblings(kept), kept);
+});
 
 class Actor {
   resets = 0;

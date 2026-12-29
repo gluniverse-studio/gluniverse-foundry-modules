@@ -4,6 +4,7 @@
  */
 import { MIXED, registerWrapper } from "../../core/wrapper.mjs";
 import { ResetQueue } from "./reset-queue.mjs";
+import { patchSiblingRules } from "./styles.mjs";
 
 const queue = new ResetQueue();
 
@@ -119,7 +120,7 @@ function patchItemNames() {
 
 /** Install what this system version has; a missing target leaves that one part to PF2e. */
 export function installPatches() {
-  for (const patch of [patchEncounterResets, patchUnchangedUpdates, patchItemNames]) {
+  for (const patch of [patchEncounterResets, patchUnchangedUpdates, patchItemNames, () => patchSiblingRules()]) {
     try { patch(); }
     catch (error) { console.warn(`GLUniverse | Faster PF2e: ${patch.name} left to the system.`, error); }
   }
