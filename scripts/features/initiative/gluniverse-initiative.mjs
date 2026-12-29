@@ -6764,8 +6764,11 @@ function getNativeTurnMarkers(token) {
 }
 
 function hideNativeTurnMarker(token) {
-  if (!token || !shouldSuppressNativeTurnMarker()) return;
-  for (const marker of getNativeTurnMarkers(token)) {
+  // Every token refresh comes through here, so the cheap questions go first: only a turn's token has a marker.
+  if (!token || !game.combat?.started) return;
+  const markers = getNativeTurnMarkers(token);
+  if (!markers.length || !shouldSuppressNativeTurnMarker()) return;
+  for (const marker of markers) {
     try { marker.visible = false; marker.renderable = false; } catch {}
   }
 }
