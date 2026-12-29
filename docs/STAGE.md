@@ -32,6 +32,7 @@ scripts/features/stage/
     gl.mjs              StageGL: one WebGL2 context, draws a frame
     dom-fallback.mjs    the lite renderer: the same frame as plain images
     assets.mjs          prepares art and backdrops for upload
+    backdrop-worker.mjs the same for a still backdrop, off the page's thread; an SVG or a video is prepared on the page
   comms/comms-overlay.mjs   the call-in stack (pure DOM)
   apps/director-app.mjs     the GM's panel (ApplicationV2, events and writes)
   apps/director-view.mjs    pure: the panel's model and markup

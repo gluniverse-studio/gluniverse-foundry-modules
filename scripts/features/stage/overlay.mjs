@@ -23,7 +23,7 @@ import { Director, SHED_ORDER } from "./director.mjs";
 import { StageGL } from "./render/gl.mjs";
 import { StageMovie } from "./render/movie.mjs";
 import { DomStage } from "./render/dom-fallback.mjs";
-import { faceFromBox, prepareArt, prepareBackdrop } from "./render/assets.mjs";
+import { faceFromBox, prepareArt, prepareBackdrop, prepareBackdropAway } from "./render/assets.mjs";
 import { roomOf } from "./light/backdrop.mjs";
 import { LIGHT_FLAG, resolveRig } from "./light/rig.mjs";
 import { pictureFilter, pictureKey, pictureUniforms } from "./light/picture.mjs";
@@ -177,7 +177,7 @@ export class StageOverlay {
     document.removeEventListener("visibilitychange", this._onVisibility);
     ++this._syncRev;
     this.backdropKey = null;
-    for (const b of this.backdrops.values()) b.movie?.destroy();
+    for (const b of this.backdrops.values()) { b.movie?.destroy(); b.image?.close?.(); }
     this.backdrops.clear();
     this.arts.clear();
     this.loading.clear();
@@ -546,12 +546,14 @@ export class StageOverlay {
     const look = pictureUniforms(picture);
     const filter = pictureFilter(picture);
     try {
-      const media = VIDEO_RE.test(src) ? await loadVideoFrame(src) : await loadPixelImage(src);
-      const { maps, image } = prepareBackdrop(media, picture);
-      const movie = VIDEO_RE.test(src) ? new StageMovie(media, () => this.wake()) : null;
-      if (!this.dom || this.backdropKey !== key) { movie?.destroy(); return null; }
+      const video = VIDEO_RE.test(src);
+      const media = video ? await loadVideoFrame(src) : await loadPixelImage(src);
+      const away = video ? null : await prepareBackdropAway(media.currentSrc || media.src, picture).catch(() => null);
+      if (!this.dom || this.backdropKey !== key) { away?.image.close(); return null; }
+      const { maps, image } = away ?? prepareBackdrop(media, picture);
+      const movie = video ? new StageMovie(media, () => this.wake()) : null;
       const previous = this.backdrops.get(key);
-      if (previous) { movie?.destroy(); return previous; }
+      if (previous) { movie?.destroy(); away?.image.close(); return previous; }
       const b = { src, maps, image, look, filter, movie };
       this.backdrops.set(key, b);
       this.gl?.setBackdrop(key, maps, image, look);
@@ -582,6 +584,7 @@ export class StageOverlay {
       for (const key of [...this.backdrops.keys()]) {
         if (keep.has(key)) continue;
         this.backdrops.get(key)?.movie?.destroy();
+        this.backdrops.get(key)?.image?.close?.();
         this.backdrops.delete(key);
         this.gl?.dropBackdrop(key);
         this.lite?.dropBackdrop(key);
