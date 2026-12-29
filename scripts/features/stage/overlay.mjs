@@ -109,6 +109,7 @@ export class StageOverlay {
     this._lastDark = null;
     this._syncRev = 0;
     this._breathe = readBreath();
+    this._quality = readQuality();  // the ladder asks several times a frame
     this._draw = Budget.measure(FEATURE_ID, (frame) => {
       // Only keep the visible cast (and people entering or leaving) on the GPU.
       const keys = new Set(frame.figures.filter(f => f.alpha > .002).map(f => f.key));
@@ -128,7 +129,7 @@ export class StageOverlay {
 
   start() {
     if (this.dom) return;
-    this.ladder = Budget.ladder(FEATURE_ID, SHED_ORDER, { minShed: () => (readQuality() === "lite" ? SHED_ORDER.length : 0) });
+    this.ladder = Budget.ladder(FEATURE_ID, SHED_ORDER, { minShed: () => (this._quality === "lite" ? SHED_ORDER.length : 0) });
     this.director = new Director({
       scale: (ms) => ms * motionScale(this.dom?.root),
       allows: (name) => this.ladder.allows(name),
@@ -199,6 +200,7 @@ export class StageOverlay {
   /* ── renderers ───────────────────────────────────────────────────── */
 
   _buildRenderer() {
+    this._quality = readQuality();
     this._movies(null);
     if (this.gl) {
       this.gl.release();
@@ -209,7 +211,7 @@ export class StageOverlay {
     this.lite = null;
     this.surface?.dispose();
     this.surface = null;
-    if (readQuality() !== "lite") {
+    if (this._quality !== "lite") {
       const gl = new StageGL(this.dom.canvas);
       if (gl.init()) this.gl = gl;
       else warn(`stage | WebGL2 unavailable (${gl.report}); drawing the stage without its lighting`);
