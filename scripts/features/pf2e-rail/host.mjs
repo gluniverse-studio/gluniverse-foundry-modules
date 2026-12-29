@@ -243,7 +243,7 @@ export class RailHost {
     document.addEventListener("keydown", this.keyH, true);
     this.downH = (e) => this.onOutside(e);
     document.addEventListener("pointerdown", this.downH, true);
-    this.resizeH = () => { this.place(); this.publishEdge(); };
+    this.resizeH = () => this.place();
     window.addEventListener("resize", this.resizeH);
     this.wire();
     this.place();
@@ -274,7 +274,6 @@ export class RailHost {
     this.el?.remove();
     this.el = null;
     this.dock(false);
-    document.body.style.removeProperty("--gph-rail-top");
   }
 
   on(hook, fn) { this.hooks.push([hook, Hooks.on(hook, fn)]); }
@@ -307,7 +306,7 @@ export class RailHost {
     this.on("renderHotbar", () => { this.dock(); if (this.open.drawer === "macros" && this.model) this.render(); });
     this.on("renderPlayers", () => this.dock());
     this.on(SCALE_HOOK, () => this.schedule());
-    this.on("collapseSidebar", () => requestAnimationFrame(() => { this.place(); this.publishEdge(); }));
+    this.on("collapseSidebar", () => requestAnimationFrame(() => this.place()));
     /* What the party knows (PF2e Odds' ledger, a Creaturedex reveal) moves the
        finder's chances, whether or not the Odds feature is on to notice. */
     this.on("updateSetting", (setting) => {
@@ -368,14 +367,6 @@ export class RailHost {
     hide("hotbar", SETTINGS.hideHotbar);
     const players = hide("players", SETTINGS.hidePlayers);
     if (players !== this.playersOff) { this.playersOff = players; this.place(); }
-  }
-
-  /** Other docked UI sits above the rail: the distance from the bottom of the
-   *  viewport to the top of its plates, as `--gph-rail-top` on body. */
-  publishEdge() {
-    const r = this.el?.querySelector(".gph-rail")?.getBoundingClientRect?.();
-    if (r && r.height > 0) document.body.style.setProperty("--gph-rail-top", `${Math.round(innerHeight - r.top)}px`);
-    else document.body.style.removeProperty("--gph-rail-top");
   }
 
   /* ── reading ────────────────────────────────────────────────── */
@@ -741,7 +732,6 @@ export class RailHost {
     this.hoverToken(null);
     if (this.el) this.el.innerHTML = "";
     this.dock();
-    this.publishEdge();
   }
 
   /* ── drawing (the preview's compose/render/update) ─────────── */
@@ -839,7 +829,6 @@ export class RailHost {
     }
     this.prev = this.model;
     this.dock();
-    this.publishEdge();
   }
 
   update(next) {

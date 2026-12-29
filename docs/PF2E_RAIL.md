@@ -168,9 +168,8 @@ It mounts `#gph-host` at `--gl-z-hud` in the bottom-left corner, running to
 the right edge of `#ui-middle`. While a rail is drawn it hides `#hotbar`
 (`ph.hideHotbar`; the Macros drawer shows the user's hotbar) and Foundry's
 player list `#players` (`ph.hidePlayers`; a kept list keeps the corner and
-the rail starts beside it), gives both back when it is not, and publishes the rail's top edge as
-`--gph-rail-top` on `body`. `/` opens the skill sheet from the canvas only (never
-while somebody types).
+the rail starts beside it), and gives both back when it is not. `/` opens the skill
+sheet from the canvas only (never while somebody types).
 
 **Putting things away.** Escape closes a peek or a drawer and is *eaten* when
 it does: left to Foundry the same key also releases the controlled token, and

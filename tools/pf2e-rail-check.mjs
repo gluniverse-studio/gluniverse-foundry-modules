@@ -764,7 +764,7 @@ section("the host keeps to its own corner", () => {
   { const tok = strip(read("styles/gl-tokens.css")); const list = tok.slice(0, tok.indexOf("zoom: var(--gl-ui-scale")); ok(/#gph-host,/.test(list.slice(list.lastIndexOf("}"))), "the Interface Scale zooms the rail (#gph-host in gl-tokens.css' root list)"); }
   ok(!/calc\(100vh -/.test(strip(read("styles/pf2e-rail.css"))), "every 100vh in the rail's skin is divided by --gl-ui-scale");
   { const dr = strip(src["drive.mjs"]); ok(/export const zoomOf = cssZoom;/.test(dr) && /placePeek\(root, anchor, peek, zoom = zoomOf\(root\)\)/.test(dr) && /placeFly\(root, anchor, fly, zoom = zoomOf\(root\)\)/.test(dr) && /placeDrawer\(root, zoom = zoomOf\(root\)\)/.test(dr) && /slideSel\(finder, from, zoom = zoomOf\(finder\)\)/.test(dr), "every peek, fly, drawer and ring is placed at the zoom it is drawn at"); }
-  ok(/--gph-rail-top/.test(h), "the rail publishes its top edge");
+  ok(!/document\.body\.style/.test(h), "a render writes nothing on body: a variable there restyles the whole page");
   ok(/Budget\.claimMotion/.test(h) === false, "the rail animates only on input, so it claims no motion");
   ok(/hidden[^\n]*GLRAIL\.turnbar\.someone|GLRAIL\.turnbar\.someone[^\n]*hidden/.test(h) || /veiled[\s\S]{0,200}GLRAIL\.turnbar\.someone/.test(h), "a hidden combatant's name never reaches a player's turn bar");
   ok(/variants[\s\S]{0,400}kind: "variant"/.test(h) && /variant: kind/.test(h), "an action with several PF2e variants asks which, and passes it to use()");
