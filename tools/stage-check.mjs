@@ -276,6 +276,11 @@ section = "picture";
   const ov = stripComments(read(`${FEAT}/overlay.mjs`));
   ok("the overlay keys a backdrop by its picture", /pictureKey\(\s*src\s*,\s*light\.picture\s*\)/.test(ov));
   ok("the overlay prepares the backdrop graded", /prepareBackdrop\(\s*media\s*,\s*picture\s*\)/.test(ov));
+  ok("a still backdrop is prepared off the page's thread, and on it when that cannot be done",
+    /prepareBackdropAway\([^)]*,\s*picture\s*\)\.catch\(\s*\(\)\s*=>\s*null\s*\)/.test(ov) && /away\s*\?\?\s*prepareBackdrop\(/.test(ov));
+  const worker = stripComments(read(`${FEAT}/render/backdrop-worker.mjs`));
+  ok("the backdrop worker is on no page and names nothing a worker lacks", !read("module.json").includes("backdrop-worker") && !/\b(?:game|canvas\.scene|Hooks|document|window|foundry)\b/.test(worker));
+  ok("the backdrop worker never draws a bitmap small at high quality, which skips its mips", /resizeQuality:\s*"medium"/.test(worker) && !/"high"/.test(worker));
   ok("the overlay hands the director the picture's crop", /setBackdrop\(key,\s*\{[^}]*focus\s*\}/.test(ov));
   ok("the picture's blur is a floor under the light's", /rig\.blur\s*=\s*Math\.max\(\s*rig\.blur\s*,\s*light\.picture\.blur\s*\)/.test(ov));
   const dir = stripComments(read(`${FEAT}/director.mjs`));

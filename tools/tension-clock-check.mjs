@@ -1094,9 +1094,10 @@ const types = (events) => events.map((e) => e.type);
     check(new RegExp(`: GlctHud\\.prototype\\.${fn}\\b`).test(hud), `${fn} is not wired to its data-action`);
   }
   check(/_paintControls\(view, truth\) \{\s*const root = this\.element;\s*if \(!truth\) return;/.test(hud), "the GM's controls are painted for the truth only");
-  check(/b\.hidden = full/.test(hud) && /clear\.hidden = !full; clear\.disabled = !gm\?\.canClear \|\| busy/.test(hud), "on a Full Clock Risky and Dangerous give way to Roll the Clearing");
-  check(!/data-tncall\]"\)\.forEach\(\(b\) => \{ b\.disabled = [^}]*full/.test(hud), "Time Passes stays live on a Full Clock");
-  check(/host\.hidden = !sw/.test(hud) && /eye\.hidden = !sw/.test(hud) && /classList\.toggle\("is-world", !!sw && !sw\.own\)/.test(hud), "the switches are hidden with no truth to show, and a scene with no Hostility of its own is marked as showing the world's");
+  check(/put\(b, \{ hidden: full \}\)/.test(hud) && /put\(clear, \{ hidden: !full, disabled: !gm\?\.canClear \|\| busy \}\)/.test(hud), "on a Full Clock Risky and Dangerous give way to Roll the Clearing");
+  check(/data-tncall\]"\)\.forEach\(\(b\) => put\(b, \{ disabled: !gm\?\.canRoll \|\| busy \}\)\)/.test(hud), "Time Passes stays live on a Full Clock");
+  check(/\bif \(el\[k\] !== v\) el\[k\] = v/.test(hud), "a repaint writes only the control attributes that changed (the same value written back still restyles the page)");
+  check(/put\(host, \{ hidden: !sw \}\)/.test(hud) && /put\(eye, \{ hidden: !sw,/.test(hud) &&/classList\.toggle\("is-world", !!sw && !sw\.own\)/.test(hud), "the switches are hidden with no truth to show, and a scene with no Hostility of its own is marked as showing the world's");
 
   const ctl = strip(read("scripts/features/clocks-tracker/tension/controller.mjs"));
   const body = (name) => new RegExp(`\\n  (?:async )?${name}\\([^)]*\\) \\{([\\s\\S]*?)\\n  \\},`).exec(ctl)?.[1] ?? "";

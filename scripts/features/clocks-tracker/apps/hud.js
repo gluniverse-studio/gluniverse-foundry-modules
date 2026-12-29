@@ -57,6 +57,12 @@ const LIGHTS = WATCHES.map((w) => w.light);
 const FX_REST = Object.freeze({ hold: null, hit: -1, strike: false, flash: false, full: false, drained: false, pour: [], drain: false });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const L = (k, d) => (d ? game.i18n.format(k, d) : game.i18n.localize(k));
+/**
+ * Set only the properties that differ. Every combat, scene and time update
+ * repaints the HUD, and writing an attribute its own value back still restyles
+ * the page around it before the dice can read where the dial is.
+ */
+const put = (el, props) => { for (const [k, v] of Object.entries(props)) if (el[k] !== v) el[k] = v; };
 const markSvg = (light, s) => `<svg width="${s}" height="${s}" viewBox="${-s / 2} ${-s / 2} ${s} ${s}" aria-hidden="true">${lightMark(light, s * 0.92)}</svg>`;
 
 /** A table result's description as plain text (it is the GM's markup), cut at `max` characters on a word. */
@@ -422,7 +428,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const host = this.element.querySelector("[data-dial]");
     if (!host) return;
     const fx = this._fx;
-    host.className = `gltn-dialbox ${dialClasses(view)}${Tension.running ? "" : " is-plain"}${this.collapsed ? " is-disc" : ""}${fx.strike ? " is-strike" : ""}${fx.flash ? " is-flash" : ""}`;
+    put(host, { className: `gltn-dialbox ${dialClasses(view)}${Tension.running ? "" : " is-plain"}${this.collapsed ? " is-disc" : ""}${fx.strike ? " is-strike" : ""}${fx.flash ? " is-flash" : ""}` });
     const heat = this._heatLayer();
     const svg = dialSvg(view, {
       lights: LIGHTS, plain: !Tension.running, drawsDice: rendererDrawsDice() || !Tension.running, id: "gltnhud",
@@ -569,22 +575,21 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const busy = Tension._playing > 0;
     // Time Passes stays live on a Full Clock (the time is still the time); Risky and Dangerous give way to the Clearing
     const full = !!view.full && Tension.running;
-    root.querySelectorAll("[data-tncall]").forEach((b) => { b.disabled = !gm?.canRoll || busy; });
-    root.querySelectorAll("[data-tnroll]").forEach((b) => { b.hidden = full; });
+    root.querySelectorAll("[data-tncall]").forEach((b) => put(b, { disabled: !gm?.canRoll || busy }));
+    root.querySelectorAll("[data-tnroll]").forEach((b) => put(b, { hidden: full }));
     const clear = root.querySelector("[data-tnclear]");
-    if (clear) { clear.hidden = !full; clear.disabled = !gm?.canClear || busy; }
+    if (clear) put(clear, { hidden: !full, disabled: !gm?.canClear || busy });
     this._paintSwitches(root);
     root.querySelectorAll('[data-action="setClock"]').forEach((b) => {
       b.classList.toggle("on", b.dataset.clock === view.face);
-      b.setAttribute("aria-pressed", String(b.dataset.clock === view.face));
-      b.disabled = !!view.locked || busy;
+      put(b, { ariaPressed: String(b.dataset.clock === view.face), disabled: !!view.locked || busy });
     });
     const sceneClock = TStore.sceneClock(canvas?.scene) ?? "";
     root.querySelectorAll('[data-action="setSceneClock"]').forEach((b) => b.classList.toggle("on", b.dataset.clock === sceneClock));
     root.querySelector("[data-hidebtn]")?.classList.toggle("on", tensionHiddenHere());
     root.querySelector("[data-glitchbtn]")?.classList.toggle("on", this.glitched);
     const tb = root.querySelector("[data-takeback]");
-    if (tb) tb.disabled = !gm?.canTakeBack || busy;
+    if (tb) put(tb, { disabled: !gm?.canTakeBack || busy });
     this._setText("[data-takebackkbd]", L(view.face === "daily" ? "GLTN.menu.takeBackDaily" : "GLTN.menu.takeBackHourly"));
     const menu = root.querySelector("[data-menu]");
     if (menu && menu.matches(":popover-open") !== this._menuOpen) {
@@ -593,7 +598,7 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     const menuButton = root.querySelector("[data-menubtn]");
     menuButton?.classList.toggle("on", this._menuOpen);
-    menuButton?.setAttribute("aria-expanded", String(this._menuOpen));
+    if (menuButton) put(menuButton, { ariaExpanded: String(this._menuOpen) });
   }
 
   /**
@@ -605,31 +610,30 @@ export class GlctHud extends HandlebarsApplicationMixin(ApplicationV2) {
     const sw = Tension.gmSwitches();
     const host = root.querySelector("[data-hostility]");
     if (host) {
-      host.hidden = !sw;
+      put(host, { hidden: !sw });
       host.classList.toggle("is-world", !!sw && !sw.own);
       host.querySelectorAll("[data-hostility-set]").forEach((b) => {
         const h = b.dataset.hostilitySet, on = sw?.hostility === h;
         b.classList.toggle("on", on);
-        b.setAttribute("aria-pressed", String(on));
-        b.setAttribute("aria-label", L(`GLTN.hostility.${h}`));
-        b.title = L(on && !sw?.own ? "GLTN.hud.hostilityWorld" : "GLTN.hud.hostilityHint", { name: L(`GLTN.hostility.${h}`) });
+        put(b, {
+          ariaPressed: String(on), ariaLabel: L(`GLTN.hostility.${h}`),
+          title: L(on && !sw?.own ? "GLTN.hud.hostilityWorld" : "GLTN.hud.hostilityHint", { name: L(`GLTN.hostility.${h}`) })
+        });
       });
     }
     const eye = root.querySelector("[data-secretbtn]");
     if (eye) {
-      eye.hidden = !sw;
       const secret = !!sw?.secret;
       eye.classList.toggle("on", secret);
-      eye.setAttribute("aria-pressed", String(secret));
       const label = L(secret ? "GLTN.hud.secretOn" : "GLTN.hud.secretOff");
-      eye.title = label; eye.setAttribute("aria-label", label);
+      put(eye, { hidden: !sw, ariaPressed: String(secret), title: label, ariaLabel: label });
       const ico = eye.querySelector("i");
-      if (ico) ico.className = `fa-solid ${secret ? "fa-eye-slash" : "fa-eye"}`;
+      if (ico) put(ico, { className: `fa-solid ${secret ? "fa-eye-slash" : "fa-eye"}` });
     }
   }
 
   _setText(sel, txt) {
-    this.element.querySelectorAll(sel).forEach((e) => { e.textContent = txt; });
+    this.element.querySelectorAll(sel).forEach((e) => put(e, { textContent: String(txt ?? "") }));
   }
 
   /* -------------------------- the 2D fallback --------------------------- */

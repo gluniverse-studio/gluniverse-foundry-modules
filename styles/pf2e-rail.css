@@ -3254,7 +3254,7 @@ button.gph-mac:hover { background: var(--gph-ink-4); }
 .gph-kp.is-flurry:has(.gph-kslots:not([data-flurry=""])) :is(.gph-kslots[data-flurry="one"] i:first-child, .gph-kslots[data-flurry="two"] i) { background: var(--gph-on-slab); }
 
 /* qi going out on the gauge: the pip just spent empties */
-.gph-kit.is-qi :is(i.on + i:not(.on), span + i:not(.on)), .gph-kpanel.is-stances.is-qi :is(i.on + i:not(.on), span + i:not(.on)) { animation: gph-kqiout var(--gl-d-brisk) var(--gl-ease) both; }
+.gph-kit.is-qi i.on + i:not(.on), .gph-kpanel.is-stances.is-qi i.on + i:not(.on) { animation: gph-kqiout var(--gl-d-brisk) var(--gl-ease) both; }
 @keyframes gph-kqiout { 0% { transform: scale(1.5); opacity: 0.3; } 60% { transform: scale(0.85); opacity: 1; } 100% { transform: none; } }
 
 /* the drawer rises over the gauge, as wide as a column of slabs */

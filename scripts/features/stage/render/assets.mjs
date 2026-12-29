@@ -100,6 +100,24 @@ export function prepareBackdrop(img, picture = null) {
   return { maps, image: capped(img) };
 }
 
+/**
+ * `prepareBackdrop` in a worker: the same maps from the same picture, with the
+ * page left free. Rejects when this browser or this file cannot be done there
+ * (an SVG has no bitmap decode in a worker); the caller then prepares it here.
+ * @param {string} url  a URL the page has already loaded readably (asset.mjs)
+ * @param {object} [picture]  light.picture
+ * @returns {Promise<{ maps: object, image: ImageBitmap }>}
+ */
+export function prepareBackdropAway(url, picture = null) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./backdrop-worker.mjs", import.meta.url), { type: "module", name: "GLUniverse Stage backdrop" });
+    const end = (settle, value) => { worker.terminate(); settle(value); };
+    worker.addEventListener("message", ({ data }) => (data.error ? end(reject, new Error(data.error)) : end(resolve, data)));
+    worker.addEventListener("error", (event) => { event.preventDefault?.(); end(reject, new Error(event.message || "worker failed")); });
+    worker.postMessage({ url: new URL(url, document.baseURI).href, picture });
+  });
+}
+
 /** The face locator's head box ([x, y, w, h] fractions) as the director's face. */
 export function faceFromBox(b) {
   if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite)) return null;

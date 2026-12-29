@@ -181,6 +181,22 @@ await section("no stylesheet asks :has() of the page root", () => {
   }
 });
 
+await section("no sibling rule is open to every element", () => {
+  // `tag + *`: no class, id or attribute before the combinator, and any element after it.
+  const open = (css) => [...css.matchAll(/(?:^|[\s,(>{}])([a-z][\w-]*|\*)\s*[+~]\s*\*/gi)].map((m) => m[0].trim());
+  for (const css of [".a > legend + * {}", "* + * {}", ".a > * ~ * {}"]) {
+    ok(open(css).length === 1, "budget-check.mjs", `the sibling scan misses ${css}`);
+  }
+  for (const css of [".a > .b + * {}", "legend + .a {}", ".a > :not(legend) {}", ":nth-child(n + 4) {}"]) {
+    ok(!open(css).length, "budget-check.mjs", `the sibling scan wrongly flags ${css}`);
+  }
+  for (const f of walk("styles").filter((x) => x.endsWith(".css"))) {
+    const hits = open(stripComments(read(f)));
+    ok(!hits.length, f,
+      `"${hits[0]}" restyles every later sibling, subtree and all, whenever any element anywhere is added or removed — key it on a class`);
+  }
+});
+
 /* ══════════════════════════════════════════════════════════════════════ */
 
 console.log("");

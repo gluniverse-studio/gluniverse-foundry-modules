@@ -851,8 +851,14 @@ fresh shell before the move plans, or every card of a fitted rail starts from
 the wrong box; it is registered non-inherited (`@property`), so that write
 restyles the shell alone.
 Cleanup restores the primed inline values and flushes them *before* dropping
-`gluni-card--morphing`, or the surface's own `min-height` transition replays
-from the primed 0.
+`gluni-card--morphing` (or `gluni-anime-motion`), or the surface's own
+`min-height` transition replays from the primed 0 and a card kept by the next
+render slides a second time.
+**A render keeps the cards it can** (`rail-patch.mjs`): a card stays only when it
+is node for node what the markup asks for, at rest, and not under the pointer
+or the focus. So anything the rail puts on a card at runtime must come off again,
+or that card is rebuilt every render. A card that only changes slot is carried
+whole (`sameSize`) instead of morphed. The motion check pins both.
 To watch the move, `node tools/initiative-preview.mjs` and serve it
 (`node tools/preview-server.mjs`). The page exposes `__initiativeSeek(fraction)`,
 which pauses the live move so a frame can be inspected; the Browser pane
@@ -2621,3 +2627,18 @@ change counts and remove the effect from the top-right panel. Verify one
 colored badge per status with and without PF2e Effects Halo. Check that a
 hidden effect stays out of player and stream views, and that export still
 contains Heat 3 after spending it.
+
+**When touching Faster PF2e** (`features/pf2e-speed/`), or after a PF2e
+update, run:
+
+```bash
+node --test tests/pf2e-speed.test.mjs
+```
+
+It was written against PF2e 8.7.2. Compare `EncounterPF2e#resetActors` and
+`#_onUpdate`, `ActorPF2e.updateDocuments` and `generateItemName` with that
+version first: each wrapper repeats part of what they do. Then advance a turn
+in a fight of ten or more. The new and previous combatants must have
+`self:participant:own-turn` right at once, and a second later every
+combatant's roll options must equal what `actor.reset()` gives. Close a sheet
+after typing in a field, and the change must save.
