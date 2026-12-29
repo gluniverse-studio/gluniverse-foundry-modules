@@ -54,6 +54,7 @@ import {
 import { normalizeInitiativeNumber, getDisposition, formatRound, formatInitiative, localize, formatLocalized, modulo, clamp, wait, escapeHTML, escapeAttr, escapeCSSIdentifier, dragPlacement, drawnScale, cardDragOffset } from "./util.mjs";
 import { FX_SUPERSAMPLE, FX_GLSL_NOISE, FX_FRAG_BREAK, FX_FRAG_DYING, FX_FRAG_DELAY, FX_FRAG_SCRAMBLE, FX_FRAG_TYRANT, FX_FRAG_TURN, FX_FRAG_TURN_BAKE, FX_FRAG_TURN_PLAY, FX_FRAG_DOWNSAMPLE, rgbFloat, FX_VERT_MESH, makeFxMesh, setFxMeshQuad, destroyFxMesh } from "./gl.mjs";
 import { TokenOverlayManager, getMarkerSheets, prewarmStatusShaders } from "./token-overlay.mjs";
+import { patchRail } from "./rail-patch.mjs";
 import { DiceHold, isInitiativeRollMessage, combatantsForMessage, COMBAT_INTRO_FLAG } from "./dice-hold.mjs";
 import { diceSettled, DICE_WAIT_MS } from "../../core/dice-wait.mjs";
 /**
@@ -1754,7 +1755,7 @@ export class GLUniverseInitiativeOverlay {
     if (markupChanged) {
       this._railMotion.clear();
       this.closeInitiativeContextMenu();
-      this.root.innerHTML = markup;
+      patchRail(this.root, markup);
       this.lastMarkup = markup;
     }
 
@@ -2659,11 +2660,11 @@ export class GLUniverseInitiativeOverlay {
     for (const { item, offset } of entries) {
       settles.push({
         restore() {
-          item.classList.remove("gluni-anime-motion");
           item.style.removeProperty("opacity");
           item.style.removeProperty("--gluni-flip-x");
           item.style.removeProperty("--gluni-flip-y");
-        }
+        },
+        commit() { item.classList.remove("gluni-anime-motion"); }
       });
       item.classList.add("gluni-anime-motion");
       item.style.setProperty("--gluni-flip-x", `${offset}px`);
@@ -2843,10 +2844,10 @@ export class GLUniverseInitiativeOverlay {
     for (const { item, offset } of entries) {
       settles.push({
         restore() {
-          item.classList.remove("gluni-anime-motion");
           item.style.removeProperty("opacity");
           item.style.removeProperty("--gluni-flip-x");
-        }
+        },
+        commit() { item.classList.remove("gluni-anime-motion"); }
       });
       item.classList.add("gluni-anime-motion");
       item.style.setProperty("--gluni-flip-x", `${offset}px`);
@@ -5036,7 +5037,21 @@ function planMagicMove(item, from) {
   const still = near(plan.dx, 0, 0.5) && near(plan.dy, 0, 0.5)
     && near(plan.w0, plan.w1, 0.5) && near(plan.h0, plan.h1, 0.5);
   if (still && !plan.portrait && !plan.geometry && !plan.fonts.length && !plan.labels && !plan.entering) return null;
+  // A card that only changes slot is carried whole. Morphed, it is lifted out of
+  // flow and every node in it restyled twice to end up drawn exactly the same,
+  // and on a long rail that is most of the cards of every turn.
+  if (sameSize(plan, item, labels)) return { kind: "shift", item, dx: plan.dx, dy: plan.dy };
   return plan;
+}
+
+// Whether a planned morph changes nothing but where the card is: the same
+// frame, crop, lengths and type, and nothing beside the frame that would have
+// stayed behind (another feature's strip) or gone its own way (the chips).
+function sameSize(plan, item, labels) {
+  if (plan.entering || plan.leavingTurn || plan.portrait || plan.geometry || plan.fonts.length) return false;
+  if (!near(plan.w0, plan.w1, 0.5) || !near(plan.h0, plan.h1, 0.5)) return false;
+  if ([...item.children].some(node => node !== plan.surface && node !== labels)) return false;
+  return !labels || (near(plan.labels?.dx ?? 0, plan.dx, 0.5) && near(plan.labels?.dy ?? 0, plan.dy, 0.5));
 }
 
 // Write pass, part one: primes the start state inline (so the first painted
@@ -5058,11 +5073,14 @@ function primeMagicMove(plan, { beats = true } = {}) {
     item.style.setProperty("--gluni-flip-x", `${plan.dx}px`);
     item.style.setProperty("--gluni-flip-y", `${plan.dy}px`);
     return {
+      node: item,
       restore() {
-        item.classList.remove("gluni-anime-motion");
         item.style.removeProperty("--gluni-flip-x");
         item.style.removeProperty("--gluni-flip-y");
-      }
+      },
+      // After the flush, as below: a move cut short by the next render hands
+      // the card back mid-slide, and that card may be kept.
+      commit() { item.classList.remove("gluni-anime-motion"); }
     };
   }
 

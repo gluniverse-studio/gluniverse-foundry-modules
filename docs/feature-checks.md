@@ -851,8 +851,14 @@ fresh shell before the move plans, or every card of a fitted rail starts from
 the wrong box; it is registered non-inherited (`@property`), so that write
 restyles the shell alone.
 Cleanup restores the primed inline values and flushes them *before* dropping
-`gluni-card--morphing`, or the surface's own `min-height` transition replays
-from the primed 0.
+`gluni-card--morphing` (or `gluni-anime-motion`), or the surface's own
+`min-height` transition replays from the primed 0 and a card kept by the next
+render slides a second time.
+**A render keeps the cards it can** (`rail-patch.mjs`): a card stays only when it
+is node for node what the markup asks for, at rest, and not under the pointer
+or the focus. So anything the rail puts on a card at runtime must come off again,
+or that card is rebuilt every render. A card that only changes slot is carried
+whole (`sameSize`) instead of morphed. The motion check pins both.
 To watch the move, `node tools/initiative-preview.mjs` and serve it
 (`node tools/preview-server.mjs`). The page exposes `__initiativeSeek(fraction)`,
 which pauses the live move so a frame can be inspected; the Browser pane

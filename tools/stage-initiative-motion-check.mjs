@@ -43,6 +43,33 @@ export async function runStageInitiativeMotionChecks() {
     check(!grown.classList.contains("gluni-card--morphing") && !grown.style.height && grownSurface.style.position !== "absolute"
       && grownSurface.style.height === "120px" && !initiative.magicMoveLive,
       "Initiative magic move hands the card back to the stylesheet when it lands");
+    // A render keeps every card the new markup leaves as it was, and only those:
+    // one that changed, or still wears something the rail put on it, is new.
+    const { patchRail } = await import('../scripts/features/initiative/rail-patch.mjs');
+    const entry = (key, name, classes = '') => `<article class="gluni-card ${classes}" data-gluni-key="${key}" data-combatant-id="${key}"><div class="gluni-card-surface"><h3>${name}</h3></div></article>`;
+    const order = cards => `<div class="gluni-shell"><header class="gluni-header">${cards.length}</header><div class="gluni-rail">${cards.join('')}</div></div>`;
+    initiative.root.innerHTML = '';
+    patchRail(initiative.root, order([entry('a', 'A', 'gluni-card--active'), entry('b', 'B'), entry('c', 'C'), entry('d', 'D'), entry('e', 'E')]));
+    await wait(20);
+    const cardOf = key => initiative.root.querySelector(`[data-gluni-key="${key}"]`);
+    const was = Object.fromEntries(['a', 'b', 'c', 'd', 'e'].map(key => [key, cardOf(key)]));
+    was.d.style.setProperty('--gluni-flip-x', '4px'); was.d.style.removeProperty('--gluni-flip-x');
+    was.e.classList.add('gluni-card--down-entering');
+    const slots = initiative.captureItemRects();
+    const turned = order([entry('b', 'B', 'gluni-card--active'), entry('d', 'D'), entry('c', 'C'), entry('e', 'E'), entry('a2', 'A')]);
+    patchRail(initiative.root, turned);
+    check([...initiative.root.querySelectorAll('[data-gluni-key]')].map(node => node.dataset.gluniKey).join() === 'b,d,c,e,a2'
+      && !was.a.isConnected && initiative.root.querySelector('.gluni-header').textContent === '5',
+      'Initiative render puts the cards in the order the markup gives');
+    check(cardOf('c') === was.c && cardOf('d') === was.d && cardOf('b') !== was.b && cardOf('e') !== was.e && !cardOf('e').classList.contains('gluni-card--down-entering'),
+      'Initiative render keeps an unchanged card and rebuilds one that changed or is mid-effect');
+    initiative.animateTurnChange(slots);
+    check(cardOf('d').classList.contains('gluni-anime-motion') && !cardOf('d').classList.contains('gluni-card--morphing') && cardOf('b').classList.contains('gluni-card--morphing'),
+      'Initiative card that only changes slot is carried whole; the one taking the turn morphs');
+    initiative.clearPresentationMotion();
+    check(![...initiative.root.querySelectorAll('[data-gluni-key]')].some(node => node.style.length || /anime-motion|morphing/.test(node.className))
+      && !cardOf('d').getAnimations().length, 'Initiative move cut short leaves a kept card at rest, with no transition running');
+    initiative.root.replaceChildren(grown);
     initiative.root.style.setProperty("--gl-motion-scale", "0");
     initiative.animateTurnChange(initiative.captureItemRects());
     check(!grown.classList.contains("gluni-card--morphing"), "Initiative magic move stands down at motion tier none");
