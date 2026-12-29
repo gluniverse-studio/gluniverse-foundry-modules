@@ -48,4 +48,5 @@ import "./pf2e-rail/index.mjs";
 import "./trauma/index.mjs";
 import "./pf2e-status/index.mjs";
 import "./pf2e-solo/index.mjs";
+import "./pf2e-speed/index.mjs";
 import "./conductor/index.mjs";

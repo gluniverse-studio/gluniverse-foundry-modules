@@ -232,6 +232,7 @@ rather than at the end.
 | trauma             | trauma. (flags keep tw.)     | pf2e              | —               | off     |
 | pf2e-status        | cs.                          | pf2e              | —               | off     |
 | pf2e-solo          | solo.                        | pf2e              | ⤷ initiative    | off     |
+| pf2e-speed         | speed. (no settings)         | pf2e              | —               | on      |
 
 `⤷ <id>` in the requires column is a `requiresFeature` edge (a sibling suite
 feature that must be enabled), not a `requires` module id.

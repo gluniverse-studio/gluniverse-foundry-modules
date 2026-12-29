@@ -2621,3 +2621,18 @@ change counts and remove the effect from the top-right panel. Verify one
 colored badge per status with and without PF2e Effects Halo. Check that a
 hidden effect stays out of player and stream views, and that export still
 contains Heat 3 after spending it.
+
+**When touching Faster PF2e** (`features/pf2e-speed/`), or after a PF2e
+update, run:
+
+```bash
+node --test tests/pf2e-speed.test.mjs
+```
+
+It was written against PF2e 8.7.2. Compare `EncounterPF2e#resetActors` and
+`#_onUpdate`, `ActorPF2e.updateDocuments` and `generateItemName` with that
+version first: each wrapper repeats part of what they do. Then advance a turn
+in a fight of ten or more. The new and previous combatants must have
+`self:participant:own-turn` right at once, and a second later every
+combatant's roll options must equal what `actor.reset()` gives. Close a sheet
+after typing in a field, and the change must save.
