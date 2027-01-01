@@ -777,8 +777,9 @@ for (const f of ["styles/stream.css", "styles/stream-cards.css", "styles/stream-
   }
   const quote = card.match(/\n  renderQuote\([\s\S]*?\n  \}/);
   if (!quote) fail("roll-card.js: could not find renderQuote");
-  else if (/innerHTML/.test(quote[0]) || !/textContent/.test(quote[0])) {
-    fail("roll-card.js: the quote is not set through textContent — a chat message is arbitrary markup from any client in the world");
+  // `wordNodes` (core/emotes.mjs) puts words in as text, and draws only our own emotes.
+  else if (/innerHTML/.test(quote[0]) || !/wordNodes\(/.test(quote[0]) || /innerHTML|insertAdjacent/.test(read("scripts/core/emotes.mjs").split("export function wordNodes")[1] ?? "innerHTML")) {
+    fail("roll-card.js: the quote is not set as text — a chat message is arbitrary markup from any client in the world");
   }
   // Every other string reaches the card through view.mjs, which escapes all of it.
   const view = strip(read("scripts/features/stream-cards/cards/view.mjs"));

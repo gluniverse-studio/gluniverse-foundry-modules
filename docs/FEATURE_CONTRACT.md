@@ -226,6 +226,7 @@ rather than at the end.
 | theatre            | th.                          | null              | —               | off     |
 | cutscene           | cut.                         | null              | —               | off     |
 | roleplay-chat      | rp.                          | null              | —               | off     |
+| emotes             | em.                          | null              | —               | off     |
 | chat-cards         | cc.                          | pf2e              | —               | off     |
 | diorama            | dio.                         | null              | —               | off     |
 | pf2e-rail          | ph.                          | pf2e              | —               | off     |

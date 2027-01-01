@@ -11,6 +11,7 @@
  */
 
 import { escapeHTML } from "../../core/util.mjs";
+import { wordsHTML } from "../../core/emotes.mjs";
 import { asideRuns, leadJoint, modeTabs, quoteEdges, speakerTagParts } from "./model.mjs";
 
 const esc = (value) => escapeHTML(value ?? "");
@@ -38,13 +39,15 @@ export function avatarHTML({ img, name, cls = "glrp-avatar" }) {
  * asides: a Do line is all action already, and in a thought the stars are the writer's own emphasis.
  */
 export function lineHTML(mode, text) {
-  if (mode !== "say") return esc(text);
-  return asideRuns(String(text ?? "")).map((run) => (run.aside ? asideHTML(run) : esc(run.text))).join("");
+  if (mode !== "say") return wordsHTML(text, true);
+  const runs = asideRuns(String(text ?? ""));
+  if (runs.length === 1 && !runs[0].aside) return wordsHTML(text, true);
+  return runs.map((run) => (run.aside ? asideHTML(run) : wordsHTML(run.text))).join("");
 }
 
 /** One aside. `data-closes` / `data-opens`: words before / after it, where a quoted line draws a mark. */
 export function asideHTML(run) {
-  return `<span class="glrp-aside"${run.closes ? " data-closes" : ""}${run.opens ? " data-opens" : ""}>${esc(run.text)}</span>`;
+  return `<span class="glrp-aside"${run.closes ? " data-closes" : ""}${run.opens ? " data-opens" : ""}>${wordsHTML(run.text)}</span>`;
 }
 
 /** The attributes a quoted Say line takes when it starts or ends on an aside rather than on words. */
@@ -80,6 +83,7 @@ export const MODE_ICONS = Object.freeze({ ...SUB_ICONS, ooc: "fa-mug-hot", narra
  * @param {object|null} s.picker       from `pickerModel`
  * @param {{toggle?: string, cycle?: string}} [s.keys]   the configured bindings, humanized
  * @param {boolean} [s.onMic]          GM: the speaker is marked as speaking (the ON MIC tag)
+ * @param {boolean} [s.emotes]         the Emotes feature is on: a button opens its picker
  * @param {object} L                   localized strings
  */
 export function barHTML(s, L) {
@@ -100,7 +104,8 @@ export function barHTML(s, L) {
       + `<i class="glrp-ico fa-solid ${MODE_ICONS[t.id]}" aria-hidden="true"></i><span>${esc(t.id === "narrator" ? L.narrate : t.id === "ooc" ? L.ooc : L.sub[t.id])}</span></button>`;
   }).join("");
   const ink = at >= 0 ? `<span class="glrp-ink" style="--glrp-at: ${at}" aria-hidden="true"></span>` : "";
-  return `<div class="glrp-row">${top}</div>`
+  const emote = s.emotes ? `<button type="button" class="glrp-emote" data-glrp-action="emote" data-tooltip="${esc(L.emote)}" aria-label="${esc(L.emote)}"><i class="fa-regular fa-face-smile" aria-hidden="true"></i></button>` : "";
+  return `<div class="glrp-row">${top}${emote}</div>`
     + `<div class="glrp-modes" role="group" aria-label="${esc(L.switchLabel)}" data-at="${at}" style="--glrp-tabs: ${tabs.length}">${ink}${strip}</div>`;
 }
 
@@ -172,7 +177,7 @@ export function oocTagHTML(label) {
  * `text` is plain text; it is escaped here.
  */
 export function bubbleLineHTML({ mode, name, text, img }) {
-  if (mode === "do") return `<div class="glrp-cap-line">${voiceMark(mode)}${leadHTML(name, esc(text))}</div>`;
+  if (mode === "do") return `<div class="glrp-cap-line">${voiceMark(mode)}${leadHTML(name, wordsHTML(text, true))}</div>`;
   const cameo = img ? `<span class="glrp-cameo" aria-hidden="true">${avatarHTML({ img, name })}</span>` : "";
   return `<div class="glrp-balloon">${cameo}<span class="glrp-balloon-who">${voiceMark(mode)}${esc(name)}</span><span class="glrp-balloon-txt">${lineHTML(mode, text)}</span></div>`;
 }
@@ -191,8 +196,8 @@ export function typingHTML() {
 
 /** A line in the caption lane at the bottom of the screen. */
 export function laneLineHTML({ mode, name, img, text }) {
-  if (mode === "narrator") return `<div class="glrp-line glrp-line--narr"><div class="glrp-line-txt">${esc(text)}</div></div>`;
-  const txt = mode === "do" ? voiceMark(mode) + leadHTML(name, esc(text)) : lineHTML(mode, text);
+  if (mode === "narrator") return `<div class="glrp-line glrp-line--narr"><div class="glrp-line-txt">${wordsHTML(text, true)}</div></div>`;
+  const txt = mode === "do" ? voiceMark(mode) + leadHTML(name, wordsHTML(text, true)) : lineHTML(mode, text);
   const who = mode === "do" ? "" : `<div class="glrp-line-who">${voiceMark(mode)}${esc(name)}</div>`;
   return `<div class="glrp-line">${avatarHTML({ img, name, cls: "glrp-line-art" })}<div class="glrp-line-body">${who}<div class="glrp-line-txt"${quoteEdgeAttrs(mode, text)}>${txt}</div></div></div>`;
 }

@@ -71,6 +71,7 @@ export const SCALE_SURFACES = Object.freeze({
   "stage": { roots: [".glstage-comms"], ids: [], classes: ["glstage-dir-app"] },
   "theatre": { roots: [".glth-window"], ids: [], classes: ["glth-dialog"] },
   "hexcrawl": { roots: [".glhex-tooltip"], ids: ["glhex-import"], classes: ["glhex-app", "glhex-dialog"] },
+  "emotes": { roots: ["#glem-pick", ".glem-offer", ".glem-plate"], ids: [], classes: [] },
   "roleplay-chat": { roots: ["#glrp-lane > .glrp-line", "#glrp-lane > .glrp-speak-lane"], ids: [], classes: [] },
   "diorama": { roots: [".gldio-toast"], ids: [], classes: ["gldio-app", "gldio-env", "gldio-graphics", "gldio-standee"] },
   "critical": { roots: [], ids: ["gluniverse-foundry-modules-critical-gm-config", "gluniverse-foundry-modules-critical-actor-config"], classes: [] },

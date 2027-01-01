@@ -71,6 +71,7 @@
     "styles/cutscene.css",
     "styles/cutscene-apps.css",
     "styles/roleplay-chat.css",
+    "styles/emotes.css",
     "styles/chat-cards.css",
     "styles/diorama.css",
     "styles/diorama-editor.css",
@@ -260,6 +261,11 @@
       "lang": "en",
       "name": "English",
       "path": "lang/roleplay-chat.en.json"
+    },
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/emotes.en.json"
     },
     {
       "lang": "en",

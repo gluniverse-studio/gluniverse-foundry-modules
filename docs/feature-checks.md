@@ -2328,6 +2328,17 @@ where the book has a sentence (`QUOTED` in `view.mjs`). To see it:
 `node tools/pf2e-scale-preview.mjs && node tools/preview-server.mjs`, then
 `/.preview/scale.html`. See `docs/PF2E_SCALE.md`.
 
+**When touching Emotes** (`core/emotes.mjs`, `features/emotes/`, `styles/emotes.css`,
+`assets/emotes/`, or a place that draws a typed line: `roleplay-chat/render.mjs`,
+`stream-cards/cards/roll-card.js`):
+
+```bash
+node tools/emotes-check.mjs && node tools/roleplay-chat-check.mjs && node tools/stream-check.mjs
+```
+
+An emote of a hidden token goes to the GMs by name and to nobody else, and a line
+that may be answered is one its answerer can read. See `docs/EMOTES.md`.
+
 **When touching the PF2e HUD** (`features/pf2e-rail/`, `styles/pf2e-rail.css`,
 `lang/pf2e-rail.en.json`), re-run its check. Everything it covers fails
 silently:

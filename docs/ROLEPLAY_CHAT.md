@@ -221,6 +221,13 @@ client that loads late asks once (`speakQuery`, which anyone may send), and the 
 who is voicing someone answers that client alone. The typing pill and the marker
 share one socket handler (`socket.mjs`), because the suite keeps one per feature.
 
+## Emotes
+
+While the [Emotes](EMOTES.md) feature is on, a smile beside the chip opens its
+picker, the emote is shown by the speaker the chip names, and `:joy:` in any line
+is drawn in the log, the bubbles, the lane and on the stream. An emote shown
+within six seconds of a Say, Do or Narrator line stays on it as an answer.
+
 ## What it posts
 
 | Mode | Style | Flag | Speaker |
