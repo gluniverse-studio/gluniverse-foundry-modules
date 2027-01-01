@@ -299,8 +299,12 @@ export class RailHost {
       "targetToken", "controlToken", "createToken", "deleteToken", "deleteActor", "canvasReady", "updateWorldTime"]) this.on(h, () => this.schedule());
     this.on("updateToken", (doc, change) => { if (["name", "disposition", "hidden", "actorId", "ring", "texture", "x", "y"].some((k) => k in (change ?? {}))) this.schedule(); });
     /* a token on its way counts from where it stops */
-    this.on("moveToken", () => { clearTimeout(this.riskT); this.riskT = setTimeout(() => this.marks(), TIMING.risksAfterMove); });
-    this.on("sightRefresh", () => { clearTimeout(this.riskT); this.riskT = setTimeout(() => this.marks(), TIMING.risksAfterMove); });
+    const soon = (then) => { clearTimeout(this.riskT); this.riskT = setTimeout(then, TIMING.risksAfterMove); };
+    this.on("moveToken", (doc) => soon(async () => {
+      await Promise.resolve(doc?.object?.movementAnimationPromise).catch(() => {});
+      this.marks();
+    }));
+    this.on("sightRefresh", () => soon(() => this.marks()));
     this.on("updateUser", (user, change) => {
       if (user.id === game.user.id && ("character" in change || "flags" in change)) return this.schedule();
       /* another user's name, colour, role or character moves the stack's presence */
@@ -350,7 +354,7 @@ export class RailHost {
     else if (kind === "spell") { const ref = this.spellRef(id); if (ref.spell && !String(id).includes(".-.")) thing = spellThing(ref.spell); }
     else if (kind === "action") { const it = actor.items?.get(id); if (it) thing = actionThing(it); }
     else if (kind === "item") { const it = actor.items?.get(id); if (it) thing = itemThing(it); }
-    else if (kind === "skill") { const a = K.SKILL_ACTIONS.find((x) => x.slug === id); thing = skillThing(id, actor, { aims: !!a?.vs && a.vs !== "dc", attack: !!a?.attack }); }
+    else if (kind === "skill") { const a = K.SKILL_ACTIONS.find((x) => x.slug === id); thing = skillThing(id, actor, { attack: !!a?.attack }); }
     return thing ? { attack: thing.traits.has("attack"), risks: now ? risksOf(thing, now) : [] } : null;
   }
 

@@ -82,8 +82,8 @@ function knownOf(actor) {
   return { ...got, reach: Math.max(REACH_OF[actor.size] ?? 5, ...got.reaches) };
 }
 
-/** What a viewer knows of a creature: theirs and their friends' they may read whole. */
-const factsOf = (actor, truth) => (truth || actor.hasPlayerOwner ? truthOf(actor) : knownOf(actor));
+/** What a viewer knows of a creature: one whose sheet they may read, they read whole. */
+const factsOf = (actor, truth) => (truth || actor.testUserPermission(game.user, "OBSERVER") ? truthOf(actor) : knownOf(actor));
 
 /** Where the actor stands: who could react, and the target. Null when nothing of it can be said. */
 export function situationOf(actor, token) {
@@ -119,6 +119,8 @@ const setOf = (...v) => new Set(v.flatMap(list).map((x) => (typeof x === "string
 const feetIn = (s) => { const m = /(\d+)\s*(?:feet|ft)/i.exec(String(s ?? "")); return m ? +m[1] : /^touch/i.test(String(s ?? "").trim()) ? 5 : null; };
 /** "You make a Strike": its flat check is this thing's too. */
 const MAKES = /\b(?:make|attempt)s? (?:a|an|one|two|three|another)\b[^.]{0,48}\bStrikes?\b/i;
+/** The skill actions that are done to one creature, which has to be found first. Seek and Hide are not. */
+const AT_ONE = new Set(["feint", "demoralize", "steal", "sense-motive", "bon-mot"]);
 const MANEUVERS = new Set(["grapple", "trip", "shove", "disarm", "reposition"]);
 
 export function strikeThing(strike, actor) {
@@ -127,7 +129,7 @@ export function strikeThing(strike, actor) {
   const ranged = !!(item.isRanged || item.isThrown);
   const d = item.system?.damage?.damageType, rolls = Object.values(item.system?.damageRolls ?? {}).map((r) => r?.damageType);
   return {
-    traits: setOf("attack", strike.traits, item.system?.traits?.value), ranged, strikes: true, aims: true,
+    traits: setOf("attack", strike.traits, item.system?.traits?.value), material: item.system?.material?.type ?? null, ranged, strikes: true, aims: true,
     ...(ranged ? { range: item.range ?? null } : { reach: actor.getReach?.({ action: "attack", weapon: item }) ?? 5 }),
     types: [...new Set([d, ...rolls].filter(Boolean))],
   };
@@ -154,8 +156,8 @@ export function itemThing(item) {
   if (["potion", "elixir", "oil", "bomb", "scroll", "wand", "talisman", "snare"].some((x) => traits.has(x) || item?.system?.category === x)) traits.add("manipulate");
   return { traits, cast: ["scroll", "wand"].includes(item?.system?.category) };
 }
-export function skillThing(slug, actor, { aims = false, attack = false } = {}) {
+export function skillThing(slug, actor, { attack = false } = {}) {
   const a = game.pf2e?.actions?.get?.(slug);
   const traits = setOf(a?.traits, attack ? "attack" : null);
-  return { traits, aims: aims || MANEUVERS.has(slug), ...(MANEUVERS.has(slug) ? { reach: actor.getReach?.({ action: "attack" }) ?? 5 } : {}) };
+  return { traits, aims: AT_ONE.has(slug) || MANEUVERS.has(slug), ...(MANEUVERS.has(slug) ? { reach: actor.getReach?.({ action: "attack" }) ?? 5 } : {}) };
 }

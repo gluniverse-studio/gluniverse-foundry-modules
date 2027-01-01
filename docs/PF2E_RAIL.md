@@ -507,7 +507,7 @@ each in words. A flat check all Strikes share is one line under the Strikes.
 
 **A player's marks are made of what they have learnt.** `risk-read.mjs` is the
 only file that reads another creature, behind one gate (`factsOf`): the GM and
-the owner of a player character read the truth, everybody else the Creaturedex
+whoever may open its sheet read the truth, everybody else the Creaturedex
 snapshot handed out to them, a false one included. Reach comes from size and
 the learnt Strikes. A foe the viewer can't see, or that is undetected, isn't
 there at all. **What is left out is left out without a word**: never add a "?"

@@ -18,6 +18,8 @@ export const fails = (dc) => Math.min(1, Math.max(0, (dc - 1) / 20));
 
 /* ── what sets a reaction off ──────────────────────────────────────── */
 
+/** "Veshumirix is targeted", "the sneak is hit": a creature by its own name, never one of its friends or foes. */
+const ITSELF = /(?:\b[Tt]he (?!target|enemy|foe|attacker|ally|creature|opponent)[\w-]+(?: [\w-]+)?|\b[A-Z][\w-]{2,}) (?:is|would be) (?:the target|targeted|hit|struck|damaged)\b/;
 const plain = (html) => String(html ?? "").replace(/<[^>]*>/g, " ").replace(/@\w+\[[^\]]*\](?:\{([^}]*)\})?/g, "$1").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 /** PF2e prints these from its own glossary, and a translated world names them otherwise. */
 const NAMED = [[/^(reactive strike|attack of opportunity)\b/i, { on: ["manipulate", "move", "ranged"], within: "reach" }]];
@@ -44,9 +46,10 @@ export function triggerOf(name, html) {
   const ally = /\b(?:your|an|one of your|the (?:monster|creature)'s) all(?:y|ies)\b/i.test(s) && /\b(?:attacks?|damages?|hits?|strikes?|targets?)\b/i.test(s);
   if (ally) on.push("ally");
   else if (/\b(?:(?:targets?|hits?|damages?|attacks?|strikes?) (?:you|the (?:monster|creature))\b|(?:you|the (?:monster|creature)) (?:(?:is|are) (?:the )?(?:target|hit)|would (?:take|be hit)))/i.test(s) && /\b(?:attack|strike|hit|damage)/i.test(s)) on.push("attacked");
+  else if (ITSELF.test(s) && /\b(?:attack|strike)/i.test(s)) on.push("attacked");
   if (!on.length) return null;
   const feet = /\bwithin (\d+) feet\b/i.exec(s);
-  return { name: label, on, within: /\bwithin (?:your|its|their|the (?:monster|creature)'s)(?: \w+)? reach\b/i.test(s) ? "reach" : feet ? +feet[1] : null };
+  return { name: label, on, within: /\breach\b/i.test(s) ? "reach" : feet ? +feet[1] : /\badjacent\b/i.test(s) ? 5 : null };
 }
 
 /** Does this trigger answer that thing, done here, at that target? */
@@ -67,6 +70,12 @@ function answersTo(trigger, thing, foe, target) {
 
 const PHYSICAL = new Set(["bludgeoning", "piercing", "slashing", "bleed"]);
 
+/** "physical 5 (except silver)", and this is silver. */
+function excepted(text, thing) {
+  const m = /\bexcept ([^)]+)/i.exec(String(text ?? ""));
+  return !!m && m[1].toLowerCase().split(/,|\bor\b|\band\b/).map((w) => w.trim()).some((w) => w && (thing.traits.has(w) || thing.material === w || (thing.types ?? []).includes(w)));
+}
+
 /** Everything that could go wrong with it: [{ kind, … }], what loses it first. */
 export function risksOf(thing, now) {
   const out = [];
@@ -82,7 +91,8 @@ export function risksOf(thing, now) {
   if (target) {
     const worst = [...(target.checks ?? [])].sort((a, b) => b.dc - a.dc)[0];
     if (worst) out.push({ kind: "flat", why: worst.why, dc: worst.dc, who: target.name });
-    const d = target.distance;
+    /* a 10-foot reach counts two diagonals as 10 feet */
+    const d = (!thing.range && thing.reach != null ? target.at?.(thing.reach) : null) ?? target.distance;
     if (d != null) {
       const most = thing.range ? thing.range.max ?? null : thing.reach ?? null;
       if (most != null && d > most) out.push({ kind: "reach", by: Math.ceil((d - most) / 5) * 5 });
@@ -93,7 +103,7 @@ export function risksOf(thing, now) {
     const immune = (target.immune ?? []).find((w) => (types.length && types.every((x) => has(w, x))) || (!types.length && thing.traits.has(w.replace(/-effects$/, ""))) || (types.length === 0 && w === "fear-effects" && thing.traits.has("fear")));
     if (immune) out.push({ kind: "defense", how: "immune", what: immune });
     else {
-      const resist = (target.resist ?? []).find((r) => types.some((x) => has(r.type, x)));
+      const resist = (target.resist ?? []).find((r) => types.length && types.every((x) => has(r.type, x)) && !excepted(r.text, thing));
       if (resist) out.push({ kind: "defense", how: "resist", what: resist.text });
     }
   }

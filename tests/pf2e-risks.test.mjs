@@ -18,6 +18,11 @@ test("triggers are read from a reaction's own words", () => {
   const c = triggerOf("Retributive Strike", "<p><strong>Trigger</strong> An enemy damages your ally, and both are within 15 feet of you.</p>");
   assert.deepEqual([c.on, c.within], [["ally"], 15]);
   assert.deepEqual(triggerOf("Shield Block", "<p><strong>Trigger</strong> While you have your shield raised, you would take damage from a physical attack.</p>").on, ["attacked"]);
+  const T = (s) => triggerOf("x", `<p><strong>Trigger</strong> ${s}</p>`);
+  assert.deepEqual(T("A creature within the jabberwock's reach uses a move action."), { name: "x", on: ["move"], within: "reach" });
+  assert.equal(T("An adjacent creature uses a manipulate action.").within, 5);
+  assert.deepEqual(T("Veshumirix is targeted with an attack.").on, ["attacked"]);
+  assert.deepEqual(T("The sneak is hit by an attack.").on, ["attacked"]);
   assert.equal(triggerOf("Grab an Edge", "<p><strong>Trigger</strong> You fall from or past an edge or handhold.</p>"), null);
   assert.equal(triggerOf("Odd", "no trigger"), null);
 });
@@ -47,6 +52,11 @@ test("too far, far away, and what doesn't mind it", () => {
   assert.deepEqual(risksOf(thing(["attack"], { aims: true, reach: 5 }), to(20)), [{ kind: "reach", by: 15 }]);
   assert.deepEqual(risksOf(thing(["attack"], { aims: true, range: { increment: 60, max: 360 } }), to(130)), [{ kind: "range", penalty: 4 }]);
   assert.equal(kinds(risksOf(thing([], { aims: true, types: ["slashing"] }), to(5, { resist: [{ type: "physical", text: "physical 5" }] }))), "defense");
+  assert.equal(kinds(risksOf(thing(["attack"], { aims: true, reach: 10 }), to(15, { at: () => 10 }))), "", "two diagonals are in a 10-foot reach");
+  const cold = { resist: [{ type: "cold", text: "cold 5" }] }, phys = { resist: [{ type: "physical", text: "physical 5 (except silver)" }] };
+  assert.equal(kinds(risksOf(thing([], { aims: true, types: ["fire", "cold"] }), to(5, cold))), "", "half of it isn't resisted");
+  assert.equal(kinds(risksOf(thing([], { aims: true, types: ["slashing"], material: "silver" }), to(5, phys))), "");
+  assert.equal(kinds(risksOf(thing([], { aims: true, types: ["slashing"] }), to(5, phys))), "defense");
   assert.equal(risksOf(thing(["fear", "mental"], { aims: true }), to(5, { immune: ["fear-effects"] }))[0].how, "immune");
   assert.equal(kinds(risksOf(thing([], { aims: true, types: ["fire", "cold"] }), to(5, { immune: ["fire"] }))), "", "half of it still hurts");
 });
@@ -65,7 +75,7 @@ test("nothing says that something was left out, and marks are never part of the 
   const read = readFileSync(new URL("../scripts/features/pf2e-rail/risk-read.mjs", import.meta.url), "utf8");
   const host = readFileSync(new URL("../scripts/features/pf2e-rail/host.mjs", import.meta.url), "utf8");
   const lang = JSON.parse(readFileSync(new URL("../lang/pf2e-rail.en.json", import.meta.url), "utf8"));
-  assert.match(read, /truth \|\| actor\.hasPlayerOwner \? truthOf\(actor\) : knownOf\(actor\)/, "one gate decides what a viewer reads of a creature");
+  assert.match(read, /truth \|\| actor\.testUserPermission\(game\.user, "OBSERVER"\) \? truthOf\(actor\) : knownOf\(actor\)/, "one gate decides what a viewer reads of a creature");
   assert.match(read, /truth \|\| \(tk\.visible && !tk\.document\.hidden && !has\(tk\.actor, "undetected"\)/, "a foe they can't see isn't there");
   assert.equal((read.match(/truthOf\(/g) ?? []).length, 2, "the truth is read behind that gate only");
   assert.ok(!Object.keys(lang).some((k) => k.startsWith("GLRAIL.risk.") && /unknown|maybe/i.test(k + lang[k])));
