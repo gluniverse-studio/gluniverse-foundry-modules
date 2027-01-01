@@ -14,6 +14,8 @@
  * the hover under the cursor and would replay the tone slab's slide for a mode that never moved.
  */
 
+import { SUITE_ID } from "../../core/const.mjs";
+import { emotesDrawn } from "../../core/emotes.mjs";
 import { CSS, HOOKS, KEYBINDINGS } from "./constants.mjs";
 import {
   I18N,
@@ -58,6 +60,7 @@ function labels() {
     toggleHint: loc("GLRP.hint.toggle"),
     cycleHint: loc("GLRP.hint.cycle"),
     noSpeaker: loc(game.user?.isGM ? "GLRP.hint.noSpeakerGM" : "GLRP.hint.noSpeaker"),
+    emote: loc("GLEM.title"),
     onMic: loc("GLRP.speaking.onMic"),
     onMicHint: game.i18n.format("GLRP.speaking.onMicHint", { key: humanizeBinding(bindingsFor(KEYBINDINGS.speak)[0]) })
   };
@@ -119,6 +122,7 @@ export function render() {
     pickerOpen,
     picker: pickerOpen ? pickerModel() : null,
     onMic: onMic(),
+    emotes: emotesDrawn(),
     keys: {
       toggle: humanizeBinding(bindingsFor(KEYBINDINGS.toggle)[0]),
       cycle: humanizeBinding(bindingsFor(KEYBINDINGS.cycle)[0])
@@ -290,6 +294,8 @@ async function onClick(event) {
       return update(chooseIc(getComposer(), true, Boolean(speaker)));
     case "sub":
       return update(chooseSub(getComposer(), button.dataset.glrpSub));
+    case "emote":
+      return game.modules.get(SUITE_ID)?.api?.features?.emotes?.pick();
     case "picker":
       return setPicker(!pickerOpen, event.detail === 0);
     case "pick":

@@ -1,0 +1,410 @@
+/* ════════════════════════════════════════════════════════════════════════
+   Emotes (scripts/features/emotes). Ink and Signal around them, aliased as
+   `--ge-*`; the emotes themselves are the one thing in the suite that may
+   bounce, squash and be round, and have colours of their own, as a face has.
+
+   Roots: #glem-pick, .glem-offer, #glem-layer, #glem-foot, .glem-row.
+   ════════════════════════════════════════════════════════════════════════ */
+
+.glem-pick, .glem-offer, .glem-plate, .glem-row, .glem-one {
+  --ge-ink-1: var(--gl-is-ink-1);
+  --ge-ink-2: var(--gl-is-ink-2);
+  --ge-ink-3: var(--gl-is-ink-3);
+  --ge-ink-5: var(--gl-is-ink-5);
+  --ge-text: var(--gl-is-text);
+  --ge-dim: var(--gl-is-dim);
+  --ge-paper: var(--gl-is-paper);
+  --ge-on: var(--gl-is-on-slab);
+  --ge-line: var(--gl-is-line);
+  --ge-cut: var(--gl-is-cut-sm);
+  /* What flies off an emote is drawn in the emotes' own colours. */
+  --ge-edge: #3b1d0c;
+  --ge-spark: #ffe680;
+  --ge-drop: #6cc0ff;
+  --ge-heart: #ff5a7d;
+  --ge-white: #fff;
+}
+
+/* ── one ───────────────────────────────────────────────────────────────── */
+.glem-one { position: relative; display: inline-block; flex: none; width: var(--glem); height: var(--glem); }
+.glem-one > img { display: block; width: 100%; height: 100%; margin: 0; border: 0; object-fit: contain; transform-origin: 50% 88%; }
+.glem-one.moves > img { animation: var(--glem-motion) calc(var(--glem-lasts) * 1ms * var(--gl-motion-scale)) linear both; }
+.glem-bit {
+  position: absolute;
+  top: 30%;
+  left: 50%;
+  width: 20%;
+  height: 20%;
+  margin: -10%;
+  overflow: visible;
+  fill: var(--ge-white);
+  stroke: var(--ge-edge);
+  opacity: 0;
+  pointer-events: none;
+  animation: glem-flies var(--gl-d-splash) var(--gl-ease) calc(var(--after) * 1ms * var(--gl-motion-scale)) both;
+}
+.glem-bit.is-spark { fill: var(--ge-spark); }
+.glem-bit.is-drop { fill: var(--ge-drop); }
+.glem-bit.is-heart { fill: var(--ge-heart); }
+.glem-one[data-emote="sorrow"] > .glem-bit { animation-name: glem-falls; animation-duration: var(--gl-d-slow); }
+@keyframes glem-flies {
+  0% { opacity: 0; transform: translate(calc(var(--x) * 0.4), calc(var(--y) * 0.4)) scale(0.4); }
+  12% { opacity: 1; }
+  70% { opacity: 1; transform: translate(var(--x), var(--y)) scale(1); }
+  100% { opacity: 0; transform: translate(var(--x), calc(var(--y) * 1.1)) scale(0.85); }
+}
+@keyframes glem-falls {
+  0% { opacity: 0; transform: translate(var(--x), 0) scale(0.6); }
+  15% { opacity: 1; transform: translate(var(--x), 4px) scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--x), calc(var(--glem) * 0.9)) scale(1); }
+}
+
+/* ── at people ─────────────────────────────────────────────────────────── */
+#glem-layer { position: fixed; inset: 0; z-index: var(--gl-z-sticky); pointer-events: none; contain: layout style; }
+.glem-at { position: absolute; top: 0; left: 0; width: 0; height: 0; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.45)); }
+.glem-at > .glem-one { position: absolute; translate: -50% -50%; }
+.is-leaving:is(.glem-at, .glem-plate) { opacity: 0; transition: opacity var(--gl-d-tap) linear; }
+#glem-foot { position: fixed; left: 50%; z-index: var(--gl-z-hud); translate: -50% 0; display: flex; gap: 8px; align-items: flex-end; pointer-events: none; }
+.glem-plate {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 14px 0 0;
+  background: var(--ge-ink-1);
+  color: var(--ge-text);
+  clip-path: polygon(0 -60px, calc(100% + 30px) -60px, calc(100% + 30px) calc(100% - var(--ge-cut)), calc(100% - var(--ge-cut)) 100%, 0 100%);
+  font: 600 var(--gl-is-t-body)/1 var(--gl-is-font);
+}
+.glem-plate > img { width: 52px; height: 52px; margin: 0; border: 0; object-fit: cover; object-position: 50% 15%; }
+
+/* ── in a line ─────────────────────────────────────────────────────────── */
+img.glem-in { display: inline-block; width: 1.55em; height: 1.55em; min-width: 22px; min-height: 22px; max-width: none; margin: 0 1px; border: 0; vertical-align: -0.42em; object-fit: contain; }
+img.glem-in.is-lone { width: 60px; height: 60px; vertical-align: middle; }
+/* An emote is nobody's words: a line of nothing else has no quote marks. */
+.glrp-body:has(> .is-lone:only-child, > p:only-child > .is-lone:only-child)::before,
+.glrp-body:has(> .is-lone:only-child, > p:only-child > .is-lone:only-child)::after { content: none; }
+
+/* ── answers, under a line in chat ─────────────────────────────────────── */
+.glem-row { position: relative; z-index: 1; display: flex; flex: none; flex-wrap: wrap; gap: 3px; margin: 4px 0 0; }
+.glcc-msg > .glem-row:not([data-empty]) { padding: 0 14px 8px 44px; margin: 0; }
+.glem-row[data-empty] { position: absolute; right: 4px; bottom: 3px; margin: 0; }
+.chat-message:has(> .glem-row[data-empty]) { position: relative; }
+.glem-row button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  width: auto;
+  min-width: 26px;
+  height: 26px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 5px 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: var(--ge-ink-2);
+  color: var(--ge-dim);
+  font: 600 var(--gl-is-t-meta)/1 var(--gl-is-font);
+  box-shadow: inset 0 0 0 1px var(--ge-line);
+  cursor: pointer;
+}
+.glem-row button:hover { background: var(--ge-ink-5); color: var(--ge-text); }
+.glem-row button:focus-visible { outline: var(--gl-is-focus-ring); outline-offset: -1px; }
+.glem-row button[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--ge-paper); }
+.glem-row .glem-in { margin: 0; vertical-align: 0; width: 22px; height: 22px; }
+.glem-row .glem-face { width: 18px; height: 18px; margin: 0; border: 0; object-fit: cover; object-position: 50% 15%; }
+.glem-row .glem-react { justify-content: center; padding: 0; opacity: 0; transition: opacity var(--gl-d-quick) var(--gl-ease); }
+.glem-row .glem-react i { font-size: 14px; }
+.chat-message:hover > .glem-row > .glem-react, .glem-row > .glem-react:focus-visible { opacity: 1; }
+@media (hover: none) { .glem-row .glem-react { opacity: 0.7; } }
+
+/* ── what `:la` offers ─────────────────────────────────────────────────── */
+.glem-offer { position: fixed; z-index: var(--gl-z-overlay); min-width: 200px; padding: 4px; background: var(--ge-ink-1); color: var(--ge-text); box-shadow: inset 0 0 0 1px var(--ge-line); font: 600 var(--gl-is-t-body)/1 var(--gl-is-font); }
+.glem-offer > div { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 4px; cursor: pointer; }
+.glem-offer > div[aria-selected="true"] { background: var(--ge-ink-5); }
+.glem-offer img { width: 24px; height: 24px; margin: 0; border: 0; }
+.glem-offer small { margin-left: auto; color: var(--ge-dim); font-size: var(--gl-is-t-meta); font-weight: 500; }
+
+/* ── the picker ────────────────────────────────────────────────────────── */
+.glem-pick {
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  z-index: var(--gl-z-overlay);
+  translate: -50% 0;
+  box-sizing: border-box;
+  width: 636px;
+  max-width: calc(100vw / var(--gl-ui-scale, 1) - 16px);
+  padding: 10px 12px 12px;
+  background: var(--ge-ink-1);
+  color: var(--ge-text);
+  box-shadow: inset 0 0 0 1px var(--ge-line);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut)), calc(100% - var(--gl-is-cut)) 100%, 0 100%);
+  font: 500 var(--gl-is-t-body)/1.2 var(--gl-is-font);
+  animation: glem-in var(--gl-d-tap) var(--gl-ease) both;
+}
+@keyframes glem-in { from { opacity: 0; transform: translateY(6px); } }
+.glem-head { display: flex; align-items: center; gap: 8px; height: 32px; margin: 0 0 8px; }
+.glem-me { width: 32px; height: 32px; margin: 0; border: 0; object-fit: cover; object-position: 50% 15%; }
+.glem-who { flex: none; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.5; }
+.glem-said { flex: 0 1 auto; color: var(--gl-is-amber); font-size: var(--gl-is-t-meta); }
+.glem-named { flex: 1; min-width: 0; color: var(--ge-dim); font-size: var(--gl-is-t-meta); text-align: right; white-space: nowrap; }
+.glem-find { display: flex; flex: none; align-items: center; gap: 6px; width: 158px; height: 30px; padding: 0 6px 0 9px; background: var(--ge-ink-3); color: var(--ge-dim); }
+.glem-find:focus-within { outline: var(--gl-is-focus-ring); outline-offset: -2px; }
+.glem-find i { font-size: 11px; }
+.glem-pick .glem-find input { flex: 1; min-width: 0; height: 28px; margin: 0; padding: 0; border: 0; outline: 0; box-shadow: none; background: transparent; color: var(--ge-text); font: inherit; }
+.glem-find:focus-within kbd { visibility: hidden; }
+.glem-pick kbd { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ge-dim); font: 600 11px/1 var(--gl-is-font); }
+.glem-pick .glem-rest { flex: none; width: auto; height: 30px; min-height: 0; margin: 0; padding: 0 10px; border: 0; border-radius: 0; background: var(--ge-ink-3); color: var(--ge-text); font: 600 var(--gl-is-t-meta)/1 var(--gl-is-font); cursor: pointer; }
+.glem-pick .glem-rest:hover { background: var(--ge-ink-5); }
+.glem-pick .glem-rest[aria-pressed="true"] { background: var(--ge-paper); color: var(--ge-on); }
+.glem-board { display: grid; gap: 4px; }
+/* The rows step to the right as the keys on a keyboard do. */
+.glem-keys { display: grid; grid-template-columns: repeat(10, 56px); gap: 4px; }
+.glem-keys.is-recent { margin: 0 0 6px; }
+.glem-keys[data-row="1"] { margin-left: 6px; }
+.glem-keys[data-row="2"] { margin-left: 12px; }
+.glem-keys.is-found { min-height: 58px; align-items: center; }
+.glem-keys.is-found > p { grid-column: 1 / -1; margin: 0; color: var(--ge-dim); }
+.glem-pick .glem-key {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 50px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: var(--ge-ink-2);
+  cursor: pointer;
+  transition: background-color var(--gl-d-quick) var(--gl-ease);
+}
+.glem-keys.is-recent .glem-key { background: var(--ge-ink-3); }
+.glem-pick .glem-key:hover { background: var(--ge-ink-5); }
+.glem-pick .glem-key:active { scale: var(--gl-is-press); }
+.glem-pick .glem-key:focus-visible { outline: var(--gl-is-focus-ring); outline-offset: -2px; }
+.glem-key > img { width: 36px; height: 36px; margin: 0; border: 0; }
+.glem-key > kbd { position: absolute; top: 5px; left: 5px; }
+
+/* ── how each moves. The first frame of every motion shows the whole emote. ─ */
+.glem-one[data-emote="joy"] { --glem-motion: glem-joy; --glem-lasts: 900; }
+@keyframes glem-joy {
+  0% { transform: scale(1.08, 0.84); }
+  18% { transform: translateY(-22%) scale(0.95, 1.07); }
+  36% { transform: scale(1.1, 0.88); }
+  54% { transform: translateY(-12%) scale(0.98, 1.04); }
+  72% { transform: scale(1.05, 0.94); }
+  100% { transform: none; }
+}
+.glem-one[data-emote="laughing"] { --glem-motion: glem-laughing; --glem-lasts: 1050; }
+@keyframes glem-laughing {
+  0%, 20%, 40%, 60%, 80% { transform: scale(1.09, 0.86); }
+  10% { transform: translateY(-14%) rotate(-5deg); }
+  30% { transform: translateY(-12%) rotate(5deg); }
+  50% { transform: translateY(-9%) rotate(-4deg); }
+  70% { transform: translateY(-6%) rotate(3deg); }
+  90% { transform: translateY(-3%); }
+  100% { transform: none; }
+}
+.glem-one[data-emote="love"] { --glem-motion: glem-love; --glem-lasts: 1100; }
+@keyframes glem-love {
+  0%, 24%, 55%, 79%, 100% { transform: scale(1); }
+  8% { transform: scale(1.18); }
+  15% { transform: scale(1.03); }
+  20% { transform: scale(1.13); }
+  63% { transform: scale(1.16); }
+  70% { transform: scale(1.03); }
+  75% { transform: scale(1.11); }
+}
+.glem-one[data-emote="proud"] { --glem-motion: glem-proud; --glem-lasts: 700; }
+@keyframes glem-proud {
+  0% { transform: scale(0.9); }
+  60%, 100% { transform: translateY(-6%) scale(1.12); }
+}
+.glem-one[data-emote="relief"] { --glem-motion: glem-relief; --glem-lasts: 1200; }
+@keyframes glem-relief {
+  0% { transform: scale(1.02, 1.08); }
+  55% { transform: scale(1.06, 0.88); }
+  100% { transform: none; }
+}
+/* It stamps, each time harder, and shakes sideways at every frame. */
+.glem-one[data-emote="anger"] { --glem-motion: glem-anger; --glem-lasts: 900; }
+@keyframes glem-anger {
+  0% { transform: scale(0.94); }
+  11% { transform: translate(-5%, 4%) scale(1.06, 0.96); }
+  15% { transform: translate(5%, 0) scale(1.04); }
+  19% { transform: translate(-4%, 0) scale(1.04); }
+  33% { transform: translate(6%, 5%) scale(1.14, 1); }
+  37% { transform: translate(-6%, 0) scale(1.1); }
+  41% { transform: translate(5%, 0) scale(1.1); }
+  55% { transform: translate(-8%, 6%) scale(1.24, 1.08); }
+  59% { transform: translate(8%, 0) scale(1.18); }
+  63% { transform: translate(-7%, 0) scale(1.18); }
+  67% { transform: translate(6%, 0) scale(1.18); }
+  71% { transform: translate(-4%, 0) scale(1.18); }
+  75%, 100% { transform: scale(1.18); }
+}
+/* It sinks, slowly, and stays down. */
+.glem-one[data-emote="sorrow"] { --glem-motion: glem-sorrow; --glem-lasts: 1200; }
+@keyframes glem-sorrow {
+  0% { transform: translateY(-4%); }
+  75%, 100% { transform: translateY(16%) scale(1.02, 0.95); }
+}
+.glem-one[data-emote="fear"] { --glem-motion: glem-fear; --glem-lasts: 1200; }
+@keyframes glem-fear {
+  0% { transform: scale(1.04); }
+  6%, 18%, 30%, 42%, 54%, 66%, 78%, 90% { transform: translateX(-2.5%) scale(0.92); }
+  12%, 24%, 36%, 48%, 60%, 72%, 84%, 96% { transform: translateX(2.5%) scale(0.89); }
+  100% { transform: scale(0.88); }
+}
+.glem-one[data-emote="disgust"] { --glem-motion: glem-disgust; --glem-lasts: 900; }
+@keyframes glem-disgust {
+  0% { transform: none; }
+  35% { transform: translateX(12%) rotate(12deg); }
+  45% { transform: translateX(9%) rotate(9deg); }
+  52% { transform: translateX(14%) rotate(13deg); }
+  59% { transform: translateX(9%) rotate(9deg); }
+  66%, 100% { transform: translateX(12%) rotate(12deg); }
+}
+.glem-one[data-emote="shame"] { --glem-motion: glem-shame; --glem-lasts: 1200; }
+@keyframes glem-shame {
+  0%, 15% { clip-path: inset(-10% -10% -10% -10%); transform: none; }
+  40%, 62% { clip-path: inset(-10% -10% 48% -10%); transform: translateY(48%); }
+  85%, 100% { clip-path: inset(-10% -10% 14% -10%); transform: translateY(14%); }
+}
+/* Two frames of nothing, then a leap in one, and it hangs there. */
+.glem-one[data-emote="surprise"] { --glem-motion: glem-surprise; --glem-lasts: 900; }
+@keyframes glem-surprise {
+  0%, 7% { transform: scale(1.12, 0.72); }
+  11% { transform: translateY(-38%) scale(0.88, 1.2); }
+  20%, 100% { transform: translateY(-34%) scale(1.06); }
+}
+.glem-one[data-emote="awe"] { --glem-motion: glem-awe; --glem-lasts: 1200; }
+@keyframes glem-awe {
+  0% { transform: scale(0.94); }
+  100% { transform: scale(1.15); }
+}
+.glem-one[data-emote="thinking"] { --glem-motion: glem-thinking; --glem-lasts: 1200; }
+@keyframes glem-thinking {
+  0% { transform: none; }
+  18%, 48% { transform: rotate(-9deg); }
+  66%, 100% { transform: rotate(9deg); }
+}
+.glem-one[data-emote="idea"] { --glem-motion: glem-idea; --glem-lasts: 900; }
+@keyframes glem-idea {
+  0%, 14% { transform: translateY(8%) scale(1.05, 0.88); }
+  24% { transform: translateY(-20%) scale(0.96, 1.1); }
+  45% { transform: translateY(0) scale(1.05, 0.95); }
+  60%, 100% { transform: none; }
+}
+.glem-one[data-emote="confused"] { --glem-motion: glem-confused; --glem-lasts: 1200; }
+@keyframes glem-confused {
+  0% { transform: none; }
+  20% { transform: rotate(-14deg); }
+  45% { transform: rotate(12deg); }
+  75% { transform: rotate(-7deg); }
+  100% { transform: rotate(4deg); }
+}
+.glem-one[data-emote="doubt"] { --glem-motion: glem-doubt; --glem-lasts: 1100; }
+@keyframes glem-doubt {
+  0% { transform: none; }
+  100% { transform: translateX(-8%) scale(1.14); }
+}
+.glem-one[data-emote="unmoved"] { --glem-motion: glem-unmoved; --glem-lasts: 1200; }
+@keyframes glem-unmoved {
+  0%, 88%, 100% { transform: none; }
+  92% { transform: scale(1, 0.96); }
+}
+.glem-one[data-emote="sly"] { --glem-motion: glem-sly; --glem-lasts: 900; }
+@keyframes glem-sly {
+  0% { transform: translateX(-34%) rotate(-10deg); }
+  30%, 60% { transform: none; }
+  72% { transform: translateY(-4%) rotate(7deg) scale(1.05); }
+  100% { transform: rotate(4deg); }
+}
+.glem-one[data-emote="tired"] { --glem-motion: glem-tired; --glem-lasts: 1200; }
+@keyframes glem-tired {
+  0% { transform: none; }
+  46% { transform: translateY(9%) rotate(13deg); }
+  52% { transform: translateY(-2%) rotate(-2deg); }
+  100% { transform: translateY(8%) rotate(11deg); }
+}
+.glem-one[data-emote="hurt"] { --glem-motion: glem-hurt; --glem-lasts: 800; }
+@keyframes glem-hurt {
+  0% { transform: none; }
+  6% { transform: translate(20%, -4%) rotate(14deg) scale(0.92, 1.04); }
+  30% { transform: translate(16%, 0) rotate(10deg); }
+  100% { transform: none; }
+}
+.glem-one[data-emote="yes"] { --glem-motion: glem-yes; --glem-lasts: 800; }
+@keyframes glem-yes {
+  0% { transform: translateY(32%) scale(0.9); }
+  25% { transform: translateY(-12%) scale(1.04); }
+  40% { transform: translateY(3%); }
+  50% { transform: none; }
+  65% { transform: translateY(9%); }
+  82%, 100% { transform: none; }
+}
+.glem-one[data-emote="no"] { --glem-motion: glem-no; --glem-lasts: 900; }
+@keyframes glem-no {
+  0% { transform: scale(1.2); }
+  9%, 25% { transform: scale(0.98); }
+  38% { transform: translateX(-12%) rotate(-5deg); }
+  54% { transform: translateX(12%) rotate(5deg); }
+  70% { transform: translateX(-8%) rotate(-3deg); }
+  84% { transform: translateX(6%) rotate(2deg); }
+  100% { transform: none; }
+}
+.glem-one[data-emote="wait"] { --glem-motion: glem-wait; --glem-lasts: 500; }
+@keyframes glem-wait {
+  0% { transform: scale(0.7); }
+  14% { transform: scale(1.18); }
+  45%, 100% { transform: none; }
+}
+.glem-one[data-emote="look"] { --glem-motion: glem-look; --glem-lasts: 1000; }
+@keyframes glem-look {
+  0% { transform: scale(1, 0.2); }
+  10% { transform: scale(1, 1.12); }
+  20%, 60% { transform: none; }
+  64% { transform: scale(1, 0.15); }
+  70%, 100% { transform: none; }
+}
+.glem-one[data-emote="hush"] { --glem-motion: glem-hush; --glem-lasts: 700; }
+@keyframes glem-hush {
+  0% { opacity: 0; transform: scale(0.96); }
+  38% { opacity: 1; }
+  100% { transform: scale(1.08); }
+}
+.glem-one[data-emote="go"] { --glem-motion: glem-go; --glem-lasts: 800; }
+@keyframes glem-go {
+  0%, 45% { transform: translateX(-8%) scale(0.95, 1.03); }
+  15%, 60% { transform: translateX(20%) scale(1.08, 0.95); }
+  80%, 100% { transform: none; }
+}
+.glem-one[data-emote="help"] { --glem-motion: glem-help; --glem-lasts: 1200; }
+@keyframes glem-help {
+  0%, 40%, 80% { transform: translate(-10%, -8%) rotate(-12deg); }
+  20%, 60% { transform: translate(10%, -8%) rotate(12deg); }
+  100% { transform: none; }
+}
+.glem-one[data-emote="cheer"] { --glem-motion: glem-cheer; --glem-lasts: 900; }
+@keyframes glem-cheer {
+  0%, 28%, 56% { transform: scale(1.12, 0.92) rotate(-3deg); }
+  14%, 42%, 70% { transform: translateY(-9%) scale(0.95, 1.06) rotate(4deg); }
+  90%, 100% { transform: none; }
+}
+.glem-one[data-emote="thanks"] { --glem-motion: glem-thanks; --glem-lasts: 1200; }
+@keyframes glem-thanks {
+  0% { transform: none; }
+  35%, 60% { transform: translateY(8%) scale(1.02, 0.86); }
+  100% { transform: none; }
+}
+.glem-one[data-emote="sorry"] { --glem-motion: glem-sorry; --glem-lasts: 700; }
+@keyframes glem-sorry {
+  0% { transform: none; }
+  40%, 100% { transform: translateY(16%) scale(1.03, 0.8); }
+}

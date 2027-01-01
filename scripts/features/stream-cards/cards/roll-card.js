@@ -2,6 +2,7 @@ import { remove } from "../../stream/motion/engine.js";
 import { crackRenderer } from "../fx/crack-renderer.js";
 import { isFocus, placement } from "../framing/focus-math.js";
 import { quoteSize } from "../text/read-text.js";
+import { wordNodes } from "../../../core/emotes.mjs";
 import { fitType, floorOf } from "./fit.mjs";
 import { defaultLabel } from "./labels.mjs";
 import { damagePart, platePart, rowPart, rowsPart, sayWith, whoPart, whyPart } from "./view.mjs";
@@ -221,7 +222,7 @@ export class RollCard {
     if (img !== this.artSrc || !same(who.focus, this.artFocus)) this.frameArt(img, who.focus);
   }
 
-  /** A typed line, set as text nodes: a message body never becomes markup. */
+  /** A typed line, set as words and our own emotes (`core/emotes.mjs`): a message body never becomes markup. */
   renderQuote(view) {
     this.q(".glus-rc-quote")?.remove();
     const text = view.text;
@@ -230,16 +231,16 @@ export class RollCard {
     quote.dataset.style = text.style ?? "speech";
     quote.dataset.size = quoteSize(text.body);
     const runs = Array.isArray(text.runs) ? text.runs : null;
-    if (!runs) quote.textContent = text.body ?? "";
+    if (!runs) quote.append(wordNodes(text.body ?? ""));
     else {
       // A spoken line with `*asides*`: the words stay quoted, each aside sits between the marks.
       for (const run of runs) {
         if (!run.aside) {
-          quote.append(document.createTextNode(run.text));
+          quote.append(wordNodes(run.text));
           continue;
         }
         const aside = el("span", "glus-rc-aside");
-        aside.textContent = run.text;
+        aside.append(wordNodes(run.text));
         if (run.closes) aside.dataset.closes = "";
         if (run.opens) aside.dataset.opens = "";
         quote.append(aside);

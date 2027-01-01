@@ -1271,3 +1271,18 @@ textarea#chat-message:is([data-glrp-mode="do"], [data-glrp-mode="think"], [data-
 .glus-rc[data-tone="think"] .glus-rc-hair {
   background: repeating-linear-gradient(90deg, var(--glus-rc-tone) 0 calc(0.18 * var(--u)), transparent 0 calc(0.36 * var(--u)));
 }
+
+/* The Emotes feature's picker, beside the chip (features/emotes). */
+.glrp-bar .glrp-emote {
+  all: unset;
+  box-sizing: border-box;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 36px;
+  color: var(--glrp-dim);
+  cursor: pointer;
+}
+.glrp-bar .glrp-emote:hover { color: var(--glrp-text); }
+.glrp-bar .glrp-emote:focus-visible { outline: var(--gl-is-focus-ring); outline-offset: -2px; }

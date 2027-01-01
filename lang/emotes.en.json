@@ -1,0 +1,68 @@
+{
+  "GLS.feature.emotes.title": "Emotes",
+  "GLS.feature.emotes.hint": "Thirty faces and hands of our own. Press . and a key to show one at your hero, type :joy: in a line, or answer a line with one.",
+  "GLEM": {
+    "title": "Emotes",
+    "answer": "Answer with an emote",
+    "answerAs": "{who} answers",
+    "answeredBy": "{name}: {who}",
+    "find": "Find by name",
+    "none": "No emote by that name.",
+    "recent": "Used last",
+    "rest": "Not now",
+    "restHint": "Nobody shows emotes until you press this again",
+    "resting": "The GM asks for quiet: no emotes just now",
+    "noFace": "You have no hero to show it",
+    "noFaceGM": "Select a token to show it. The narrator has no face",
+    "onlyGMs": "Hidden token: only GMs see this",
+    "hiddenAnswer": "A hidden token can't answer a line: everyone would see who was there.",
+    "offHere": "Emotes are off on your screen",
+    "noGM": "Your GM isn't here, so the line can't keep your answer.",
+    "keys": {
+      "open": "Emotes",
+      "openHint": "Opens the picker. Then press the key of the emote."
+    },
+    "settings": {
+      "show": {
+        "name": "Show emotes",
+        "hint": "Show emotes at tokens and faces on this screen."
+      },
+      "stream": {
+        "name": "Emotes on the stream",
+        "hint": "The stream's screen shows emotes at tokens and faces too. It never shows who answered a line."
+      }
+    },
+    "name": {
+      "joy": "Joy",
+      "laughing": "Laughing",
+      "love": "Love",
+      "proud": "Proud",
+      "relief": "Relief",
+      "anger": "Anger",
+      "sorrow": "Sorrow",
+      "fear": "Fear",
+      "disgust": "Disgust",
+      "shame": "Shame",
+      "surprise": "Surprise",
+      "awe": "Awe",
+      "thinking": "Thinking",
+      "idea": "Idea",
+      "confused": "Confused",
+      "doubt": "Doubt",
+      "unmoved": "Unmoved",
+      "sly": "Sly",
+      "tired": "Tired",
+      "hurt": "Hurt",
+      "yes": "Yes",
+      "no": "No",
+      "wait": "Wait",
+      "look": "Look",
+      "hush": "Hush",
+      "go": "Go",
+      "help": "Help",
+      "cheer": "Cheer",
+      "thanks": "Thanks",
+      "sorry": "Sorry"
+    }
+  }
+}

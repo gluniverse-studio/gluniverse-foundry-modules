@@ -41,6 +41,8 @@ import "./theatre/index.mjs";
 import "./cutscene/index.mjs";
 import "./roleplay-chat/index.mjs";
 import "./chat-cards/index.mjs";
+// After what sets a line in its voice: it draws the emotes that are in one.
+import "./emotes/index.mjs";
 import "./diorama/index.mjs";
 import "./pf2e-rail/index.mjs";
 // Trauma reads the Hit Points the PF2e HUD and Resource Bars draw; it is

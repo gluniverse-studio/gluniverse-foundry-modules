@@ -44,6 +44,7 @@ import {
   watchSpeaking
 } from "./speaking.mjs";
 import { setSpeakingHandlers } from "./settings.mjs";
+import { currentSpeaker } from "./speaker.mjs";
 import { claimChange, renderSection } from "./panel.mjs";
 import * as Model from "./model.mjs";
 
@@ -123,5 +124,6 @@ Suite.register({
     render();
   },
 
-  api: { model: Model, speakingToken }
+  // `speaker`: who this client posts as (speaker.mjs). Emotes are shown by the same one.
+  api: { model: Model, speakingToken, speaker: currentSpeaker }
 });
