@@ -115,6 +115,7 @@ function changed() { if (!drawn) drawn = setTimeout(() => { drawn = 0; Hooks.cal
 /* ── doing something ───────────────────────────────────────────────────── */
 
 const waiting = new Map();
+const answered = new Map(); // what was asked of this window, by whom and under which number → its answer
 let rid = 0;
 
 /**
@@ -122,23 +123,28 @@ let rid = 0;
  * unless `quiet`.
  */
 export async function act(op, { quiet = false } = {}) {
+  const n = `${TAB}${++rid}`;
   let res;
   // Becoming the one that writes may end with another window writing.
   if (mayWrite()) await ready();
   if (mayWrite()) res = await run(op, game.user.id);
   else if (!view.gmHere) res = { error: "noGM" };
   else {
-    const n = `${TAB}${++rid}`;
     res = await new Promise((resolve) => {
       waiting.set(n, resolve);
-      send({ t: "op", rid: n, op }, [authorityGM().id]);
-      setTimeout(() => { if (waiting.delete(n)) resolve({ error: "noGM", late: true }); }, writer ? 3000 : 8000);
+      const ask = () => send({ t: "op", rid: n, op }, [authorityGM()?.id].filter(Boolean));
+      let again = writer ? 4 : 2;
+      const late = async () => {
+        if (!waiting.has(n)) return;
+        // The GM's window is slow, or was just opened and didn't hear. It does a thing once, however often it is asked.
+        if (again-- > 0 && (writer ? await writerThere() : view.gmHere)) { if (waiting.has(n)) { ask(); setTimeout(late, 2800); } return; }
+        if (waiting.delete(n)) resolve({ error: "noGM", late: true });
+      };
+      ask();
+      setTimeout(late, 2800);
     });
     // The other window was closed without a word: this one takes its place.
-    if (res.late && writer) {
-      await writerThere();
-      return writer ? res : act(op, { quiet });
-    }
+    if (res.late && !writer && mayWrite()) return act(op, { quiet });
   }
   if (res.error && !quiet) ui.notifications.warn(t(`GLHO.error.${res.error}`));
   return res;
@@ -233,14 +239,16 @@ function ready() {
 
 async function takeOver() {
   if (!await claim()) { loading = null; hello(); return; }
+  // Another window may say that it writes while this one is still looking.
+  const yields = () => { if (writer) { loading = null; hello(); } return !!writer; };
   const got = await vault.load();
-  if (writer) return;
+  if (yields()) return;
   // Another GM may hold something newer than the file: theirs was about to be written.
   const gms = activeGMs().filter((id) => id !== game.user.id);
   if (gms.length) {
     send({ t: "hello" }, gms);
     await new Promise((r) => setTimeout(r, 700));
-    if (writer) return;
+    if (yields()) return;
   }
   // So may this window, from just before it was reloaded.
   const left = recall(LEFT());
@@ -319,10 +327,18 @@ async function receive(msg, _claimed, { attested }) {
   if (fromMe) others.set(msg.tab, Date.now());
   switch (msg.t) {
     case "op": {
-      if (!seesTruth() || !isAuthority() || (writer && await writerThere())) return;
+      if (!seesTruth()) return;
+      // When one window of a GM closes, Foundry says for a moment that they are gone. What was asked then still counts.
+      for (let i = 0; i < 12 && !isAuthority(); i++) await new Promise((r) => setTimeout(r, 200));
+      if (!isAuthority() || (writer && await writerThere())) return;
       await ready();
       if (!mayWrite()) return;
-      const res = await run(msg.op, from.id);
+      const key = `${from.id}:${String(msg.rid).slice(0, 40)}`;
+      if (!answered.has(key)) {
+        answered.set(key, run(msg.op, from.id));
+        if (answered.size > 200) answered.delete(answered.keys().next().value);
+      }
+      const res = await answered.get(key);
       send({ t: "ack", rid: msg.rid, res }, [from.id]);
       return;
     }
@@ -332,16 +348,18 @@ async function receive(msg, _claimed, { attested }) {
       return;
     case "mine":
       if (!fromMe) return;
+      // Both write, after one of them was frozen for a while: the one with the lower name goes on.
+      if (wasAuthority && mayWrite() && TAB < msg.tab) { send({ t: "gm", state, writes: true }, [from.id]); return; }
       writer = msg.tab;
       heard?.(true);
-      if (wasAuthority) { wasAuthority = false; loading = null; }
+      wasAuthority = false; loading = null;
       return;
     case "ping":
-      if (fromMe && mayWrite() && wasAuthority) send({ t: "mine" }, [from.id]);
+      if (fromMe && mayWrite() && (wasAuthority || loading)) send({ t: "mine" }, [from.id]);
       return;
     case "bye":
       if (fromMe) others.delete(msg.tab);
-      if (fromMe && writer === msg.tab) { writer = null; seats(); }
+      if (fromMe && writer === msg.tab) { writer = null; loading = null; seats(); }
       return;
     case "ack": {
       if (!fromGM) return;
@@ -365,6 +383,7 @@ async function receive(msg, _claimed, { attested }) {
       if (state && s.seq < state.seq && !(msg.writes && !wasAuthority && from.id === authorityGM()?.id)) return;
       if (wasAuthority && state && s.seq <= state.seq) return;
       state = s;
+      if (wasAuthority) { vault.save(state); publish(); }
       changed();
       return;
     }
