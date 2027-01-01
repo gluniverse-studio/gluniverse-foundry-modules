@@ -70,6 +70,7 @@
     "styles/theatre-apps.css",
     "styles/cutscene.css",
     "styles/cutscene-apps.css",
+    "styles/map-drop.css",
     "styles/roleplay-chat.css",
     "styles/chat-cards.css",
     "styles/diorama.css",
@@ -255,6 +256,11 @@
       "lang": "en",
       "name": "English",
       "path": "lang/cutscene.en.json"
+    },
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/map-drop.en.json"
     },
     {
       "lang": "en",

@@ -565,6 +565,8 @@ body.gl-motion-cinematic { --gl-motion-scale: 1.4; }
 #glrp-lane > .glrp-line,
 #glrp-lane > .glrp-speak-lane { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-roleplay-chat, 1)); }
 .gldio-toast { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-diorama, 1)); }
+#glmd-tray,
+.glmd-line-bar { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-map-drop, 1)); }
 #glsolo-prompt { --gl-ui-scale: calc(var(--gl-ui-scale-global, 1) * var(--gl-ui-scale-f-pf2e-solo, 1)); }
 
 #glct-hud,
@@ -581,6 +583,8 @@ body.gl-motion-cinematic { --gl-motion-scale: 1.4; }
 #glrp-lane > .glrp-line,
 #glrp-lane > .glrp-speak-lane,
 .gldio-toast,
+#glmd-tray,
+.glmd-line-bar,
 #glsolo-prompt,
 .gluni-context-menu,
 .gluni-break-gauge-editor,

@@ -1,0 +1,73 @@
+/* ════════════════════════════════════════════════════════════════════════
+   Drop a map in (scripts/features/map-drop/ui). Ink and Signal, aliased as
+   `--md-*` on the feature's own roots: #glmd-layer, #glmd-tray, #glmd-line.
+   Amber is a guess that wants a look; nothing else here has a colour.
+   ════════════════════════════════════════════════════════════════════════ */
+.glmd-layer, .glmd-tray, .glmd-line {
+  --md-ink-0: var(--gl-is-ink-0);
+  --md-ink-1: var(--gl-is-ink-1);
+  --md-ink-3: var(--gl-is-ink-3);
+  --md-ink-5: var(--gl-is-ink-5);
+  --md-text: var(--gl-is-text);
+  --md-paper: var(--gl-is-paper);
+  --md-dim: var(--gl-is-dim);
+  --md-amber: var(--gl-is-amber);
+  --md-red: var(--gl-is-red);
+  --md-line: var(--gl-is-line);
+  --md-line-strong: var(--gl-is-line-strong);
+  box-sizing: border-box;
+  color: var(--md-text);
+  font-family: var(--gl-is-font);
+  font-size: var(--gl-is-t-body);
+  line-height: 1.4;
+}
+.glmd-layer { position: fixed; inset: 0; z-index: 99300; display: grid; place-items: center; background: rgb(var(--gl-tint-dark) / 0.55); outline: 3px solid var(--md-paper); outline-offset: -12px; pointer-events: none; }
+.glmd-layer > p { display: grid; justify-items: center; gap: 6px; margin: 0; padding: 22px 34px; background: var(--md-ink-1); box-shadow: inset 0 0 0 1px var(--md-line-strong); font-size: var(--gl-is-t-display); font-weight: 700; }
+.glmd-layer small { color: var(--md-dim); font-size: var(--gl-is-t-lead); font-weight: 400; }
+
+.glmd-btn { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 7px; width: auto; min-width: 32px; height: 32px; min-height: 0; margin: 0; padding: 0 12px; border: 0; border-radius: 0; background: var(--md-ink-3); box-shadow: inset 0 0 0 1px var(--md-line); color: var(--md-text); font-family: var(--gl-is-font); font-size: var(--gl-is-t-body); font-weight: 600; line-height: 1; white-space: nowrap; clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--gl-is-cut-sm)), calc(100% - var(--gl-is-cut-sm)) 100%, 0 100%); cursor: pointer; transition: background var(--gl-d-quick) var(--gl-ease); }
+.glmd-btn:hover { background: var(--md-ink-5); color: var(--md-text); }
+.glmd-btn:active { scale: var(--gl-is-press); }
+.glmd-btn > i { font-size: 12px; }
+.glmd-btn.is-main { background: var(--md-paper); box-shadow: none; color: var(--gl-is-on-slab); }
+.glmd-btn.is-main:hover { background: #fff; color: var(--gl-is-on-slab); }
+:is(.glmd-tray, .glmd-line) :is(button, input):focus-visible { outline: var(--gl-is-focus-ring); outline-offset: -3px; }
+.glmd-btn.is-main:focus-visible { outline-color: var(--md-ink-0); }
+.glmd-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+
+.glmd-tray { position: fixed; right: 60px; top: 76px; z-index: 98900; display: flex; flex-direction: column; width: 440px; max-height: calc(72vh / var(--gl-ui-scale, 1)); background: var(--md-ink-1); box-shadow: inset 0 0 0 1px var(--md-line-strong), 0 18px 44px var(--gl-is-shade); }
+.glmd-tray > header { display: flex; flex: none; align-items: center; justify-content: space-between; padding: 8px 8px 8px 14px; background: var(--md-ink-0); }
+.glmd-tray h2 { margin: 0; border: 0; color: var(--md-text); font-family: var(--gl-is-font); font-size: var(--gl-is-t-title); font-weight: 700; }
+.glmd-tray > header .glmd-btn { background: transparent; box-shadow: none; }
+.glmd-rows { min-height: 0; overflow-y: auto; }
+.glmd-pick, .glmd-wait { margin: 0; padding: 14px; }
+.glmd-pick > p { margin: 0; color: var(--md-dim); }
+.glmd-row { display: flex; gap: 14px; padding: 14px; box-shadow: inset 0 -1px 0 var(--md-line); }
+.glmd-pic { display: grid; flex: none; place-items: center; width: 96px; height: 72px; background: var(--md-ink-0); }
+.glmd-pic > img { max-width: 100%; max-height: 100%; border: 0; }
+.glmd-pic > i { color: var(--md-red); font-size: 20px; }
+.glmd-says { flex: 1; min-width: 0; }
+.glmd-says > :is(h3, p) { margin: 0; }
+.glmd-says > h3 { border: 0; color: var(--md-text); font-family: var(--gl-is-font); font-size: var(--gl-is-t-title); font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.glmd-says > p { color: var(--md-dim); font-size: var(--gl-is-t-lead); }
+.glmd-says > .glmd-more { font-size: var(--gl-is-t-body); }
+.glmd-row.is-guess .glmd-says > p:first-of-type { color: var(--md-amber); }
+.glmd-row.is-bad .glmd-says > p { color: var(--md-red); }
+.glmd-row.is-gone { opacity: 0.55; }
+
+.glmd-line { position: fixed; inset: 0; z-index: 99400; background: var(--md-ink-0); }
+.glmd-line > canvas { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; cursor: crosshair; touch-action: none; }
+.glmd-nears { position: absolute; right: 16px; top: 16px; display: grid; gap: 10px; pointer-events: none; }
+.glmd-nears > figure { margin: 0; background: var(--md-ink-1); box-shadow: 0 0 0 1px var(--md-line-strong), 0 8px 24px var(--gl-is-shade); }
+.glmd-near { display: block; width: 168px; height: 168px; }
+.glmd-nears figcaption { padding: 4px 8px; color: var(--md-dim); font-size: var(--gl-is-t-meta); font-weight: 600; text-align: left; }
+.glmd-line-bar { position: absolute; inset: auto 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 12px 18px; background: var(--md-ink-1); box-shadow: inset 0 1px 0 var(--md-line-strong); }
+.glmd-line-says { display: flex; flex-direction: column; margin-right: 8px; }
+.glmd-line-says > h2 { margin: 0; border: 0; color: var(--md-dim); font-family: var(--gl-is-font); font-size: var(--gl-is-t-body); font-weight: 600; }
+.glmd-count { font-size: var(--gl-is-t-display); font-variant-numeric: tabular-nums; line-height: 1.15; }
+.glmd-line-bar label { display: flex; align-items: center; gap: 7px; color: var(--md-text); font-size: var(--gl-is-t-lead); font-weight: 600; }
+.glmd-line-bar small { color: var(--md-dim); font-size: var(--gl-is-t-body); }
+.glmd-field { box-sizing: border-box; width: 52px; height: 32px; margin: 0; padding: 0 6px; border: 0; border-radius: 0; background: var(--md-ink-0); box-shadow: inset 0 0 0 1px var(--md-line-strong); color: var(--md-text); font-family: var(--gl-is-num); font-size: var(--gl-is-t-lead); text-align: center; }
+.glmd-field.is-side { width: 74px; }
+.glmd-grow { flex: 1; }
+.glmd-row .glmd-btn { padding: 0 9px; gap: 6px; }

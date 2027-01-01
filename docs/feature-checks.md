@@ -1992,6 +1992,21 @@ for headless stills). The Theatre window is a pure view too
 `/.preview/theatre-apps.html`; every `data-action` needs a handler in
 `apps/window.mjs`. See `docs/THEATRE.md`.
 
+**When touching Drop a Map In** (`features/map-drop/`, `styles/map-drop.css`,
+`lang/map-drop.en.json`), re-run its check:
+
+```bash
+node tools/map-drop-check.mjs
+```
+
+Zero problems required. The failure that hurts is a wrong grid that says it is
+sure: nobody looks twice at it. After a change to `look/grid.mjs` or
+`look/squares.mjs`, also run it over a folder of real maps with their size in the
+name. `sceneFor` is tested against Foundry's own sum for where the picture goes; if
+Foundry changes `calculateDimensions`, change the check first. By hand: drop a map
+whose squares begin away from its edge, show Foundry's grid in red, and look at
+the last corner. See `docs/MAP_DROP.md`.
+
 **When touching Cutscene** (`features/cutscene/`, `styles/cutscene*.css`,
 `lang/cutscene.en.json`), re-run its check. Everything it covers fails
 silently:

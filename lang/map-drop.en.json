@@ -1,0 +1,44 @@
+{
+  "GLS.feature.map-drop.title": "Drop a Map In",
+  "GLS.feature.map-drop.hint": "Drop a map picture on the table and get a scene whose grid lies on the printed squares. Where nothing is printed it says that it guessed, and you line it up in a few seconds.",
+  "GLMD": {
+    "controls": { "map": "Map from a picture" },
+    "settings": { "open": "Open a dropped map at once", "openHint": "After you drop one map you look at its new scene. Your players stay where they are." },
+    "drop": { "here": "Drop the map", "hidden": "It becomes a scene. Your players stay where they are.", "none": "There is no picture or video among these files." },
+    "tray": { "title": "Maps", "close": "Close", "hint": "Drop map pictures anywhere on the table, or choose one.", "computer": "From this computer", "foundry": "From Foundry's files", "looking": "Looking for squares on {n}", "adding": "Making scenes" },
+    "row": {
+      "count": "{across} × {down}",
+      "sure": "{count}, squares lined up",
+      "guess": {
+        "tiles": "{count} is a guess, from the tiles of a floor",
+        "name": "{count} is from the file's name. No squares are printed on it.",
+        "size": "{count} is a guess, from the picture's size",
+        "nothing": "{count} is a guess. No squares are printed on it."
+      },
+      "floors": "{n} floors in one scene.",
+      "spare": "{n} copies of the same map left out.",
+      "lineUp": "Line up the grid",
+      "open": "Open",
+      "undo": "Undo",
+      "undone": "Taken out again",
+      "broken": "This picture can't be read.",
+      "failed": "The scene could not be made. Check that Foundry can write to its data folder."
+    },
+    "line": {
+      "title": "Line up {name}",
+      "picture": "The map. Drag a box over some of its squares.",
+      "box": "Drag a box over",
+      "boxAcross": "Squares across in the box",
+      "boxDown": "Squares down in the box",
+      "across": "or squares across the map",
+      "side": "Pixels",
+      "stretch": "Squares aren't square",
+      "keys": "Arrow keys move it. Wheel zooms, right button pans.",
+      "first": "First corner",
+      "last": "Last corner",
+      "cancel": "Leave it",
+      "use": "Use this grid",
+      "noPicture": "This scene has no picture."
+    }
+  }
+}
