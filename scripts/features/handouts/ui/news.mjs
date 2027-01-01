@@ -44,11 +44,13 @@ export function news(n) {
   }
 }
 
-/** After a reload: what you were holding is still in your hand. */
+/** After a reload, or when the GM is back: what you were holding is still in your hand. */
 let asked = false;
 export function still() {
-  if (asked || game.user.isGM || !view.own.held) return;
+  if (!view.gmHere) { asked = false; return; }
+  if (asked || game.user.isGM || !view.sure) return;
   asked = true;
+  if (!view.own.held) return;
   const h_ = view.own.handouts[view.own.held.id];
   if (h_ && held() !== h_.id) hold(h_, "found");
 }

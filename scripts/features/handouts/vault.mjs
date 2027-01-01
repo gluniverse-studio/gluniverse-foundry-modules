@@ -38,7 +38,9 @@ async function write(name, data) {
 async function read(name) {
   const r = await fetch(`${url(name)}?t=${Date.now()}`, { cache: "no-store" });
   if (!r.ok) throw new Error(`${r.status} for ${name}`);
-  return r.json();
+  const words = await r.text();
+  // Cut short while it was written: the other of the two is whole.
+  try { return JSON.parse(words); } catch (e) { warn(`handouts | ${name}`, e); return null; }
 }
 
 /* ── the state: two files in turn, so a write cut short never loses it ─── */
@@ -47,13 +49,16 @@ let base = null;
 let turn = 0;
 let secret = true;
 
-/** Read it back. Throws when a Vault is there and can't be read: never start an empty one over it. */
+/**
+ * Read it back. Throws when a Vault is there and can't be read: never start an empty one over it,
+ * and never the older of the two because the newer one didn't arrive.
+ */
 export async function load() {
   const got = await prepare();
   secret = got.secret;
   const names = got.files.map((f) => decodeURIComponent(f.split("/").pop())).filter((n) => /^vault-[A-Za-z0-9]{32}-[ab]\.json$/.test(n)).sort();
   if (!names.length) { base = `vault-${newId(32)}`; turn = 0; return { state: emptyState(), secret, fresh: true }; }
-  const read_ = await Promise.all(names.map((n) => read(n).then((d) => ({ n, d }), (e) => { warn(`handouts | ${n}`, e); return null; })));
+  const read_ = await Promise.all(names.map(async (n) => ({ n, d: await read(n) })));
   const best = read_.filter((r) => r?.d?.v === 1).sort((a, b) => (b.d.seq ?? 0) - (a.d.seq ?? 0))[0];
   if (!best) throw new Error("the Vault is there but cannot be read");
   base = best.n.slice(0, -7);
@@ -65,12 +70,14 @@ let pending = null;
 let timer = 0;
 let chain = Promise.resolve();
 let failed = false;
+let writing = 0;
 
 const put = () => {
   clearTimeout(timer); timer = 0;
   const state = pending;
   pending = null;
   if (!state || !base) return chain;
+  writing++;
   chain = chain.then(async () => {
     const name = `${base}-${turn ? "b" : "a"}.json`;
     try { await write(name, state); turn ^= 1; failed = false; } catch (e) {
@@ -79,7 +86,7 @@ const put = () => {
       failed = true;
       pending ??= state;
       timer ||= setTimeout(put, 8000);
-    }
+    } finally { writing--; }
   });
   return chain;
 };
@@ -90,7 +97,7 @@ export function save(state, wait = 500) {
   if (!timer) timer = setTimeout(put, wait);
 }
 export const flush = () => put();
-export const unsaved = () => !!pending;
+export const unsaved = () => !!pending || writing > 0;
 
 /* ── pictures ──────────────────────────────────────────────────────────── */
 

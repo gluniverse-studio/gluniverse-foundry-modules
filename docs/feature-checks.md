@@ -2011,7 +2011,8 @@ Foundry sends every one of those to every browser. State lives in the Vault
 (`vault.mjs`) and travels by socket with `recipients`; only the party's Desk and
 the marks on the map are world settings. A new field on a Handout must be added
 to `readable()` on purpose, or it reaches nobody. A word in `||bars||` is
-replaced before it leaves the GM's browser, not when it is drawn.
+replaced before it leaves the GM's browser, not when it is drawn. A name made
+from its words (`nameOf`) is asked of `readable(h)` when it goes to anybody else.
 
 **An operation is judged by who the server says sent it** (`meta.attested`),
 in `model.mjs` `apply`, on the authority's browser. Never by a name in the

@@ -11,7 +11,7 @@ import { seesTruth } from "../../../core/gm-authority.mjs";
 import { escapeHTML, foldText } from "../../../core/util.mjs";
 import { HOOK_VIEW, LIMITS } from "../constants.mjs";
 import { cleanHandout, cleanSide, holders, isGiven, newId, readBy } from "../model.mjs";
-import { act, nameList, nameOfUser, playerUsers, titleOf, view } from "../runtime.mjs";
+import { act, nameList, nameOfUser, onLeave, playerUsers, titleOf, view } from "../runtime.mjs";
 import { FACES, FAMILIES, MARKS, PICTURES, POSTERS, TEMPLATES, templateOf } from "../templates.mjs";
 import { ownPicture, scaled, settle, sideEl } from "../thing.mjs";
 import { addPicture, pictures } from "../vault.mjs";
@@ -98,6 +98,11 @@ function makerClass() {
         list: h("aside.glho-list"), stage: h("main.glho-stage"), look: h("aside.glho-look"), give: h("footer.glho-give"),
       };
       content.replaceChildren(h("div.glho-maker", {}, this.parts.list, h("div.glho-middle", {}, this.parts.stage, this.parts.give), this.parts.look));
+      this.rows = new Map();
+      this.giveIs = null;
+      this.sized ??= new ResizeObserver(() => { clearTimeout(this.sizing); this.sizing = setTimeout(() => this.rendered && !this.choosing && this.paper?.resize(), 120); });
+      this.sized.disconnect();
+      this.sized.observe(this.parts.stage);
       if (!this.draft && !Object.keys(view.state?.handouts ?? {}).length) this.choosing = true;
       this.drawAll();
     }
@@ -105,8 +110,7 @@ function makerClass() {
     async _onFirstRender(c, o) {
       await super._onFirstRender(c, o);
       this.hook = Hooks.on(HOOK_VIEW, () => this.changed());
-      this.sized = new ResizeObserver(() => { clearTimeout(this.sizing); this.sizing = setTimeout(() => this.rendered && !this.choosing && this.paper?.resize(), 120); });
-      this.sized.observe(this.parts.stage);
+      onLeave(() => (this.dirty && this.draft ? { draft: this.draft, sent: this.sending } : null));
       const el = this.element;
       el.addEventListener("dragover", (e) => { if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); el.classList.add("is-drop"); } });
       el.addEventListener("dragleave", (e) => { if (!el.contains(e.relatedTarget)) el.classList.remove("is-drop"); });
@@ -120,11 +124,18 @@ function makerClass() {
       });
     }
 
-    async close(o) { await this.keep(); return super.close(o); }
+    async close(o) {
+      if (!await this.keep() && !await foundry.applications.api.DialogV2.confirm({ window: { title: t("GLHO.maker.title") }, content: `<p>${escapeHTML(t("GLHO.maker.closeAsk", { name: titleOf(this.draft) }))}</p>` })) return this;
+      this.edits = this.keptAt = 0;
+      return super.close(o);
+    }
     _onClose(o) {
       super._onClose(o);
       Hooks.off(HOOK_VIEW, this.hook);
-      this.sized?.disconnect();
+      this.sized?.disconnect(); this.sized = null;
+      this.seen?.disconnect(); this.seen = null;
+      clearTimeout(this.saving);
+      onLeave(() => null);
       if (app === this) app = null;
     }
 
@@ -132,19 +143,57 @@ function makerClass() {
 
     /* ── keeping it ── */
 
+    edits = 0;         // how often it was changed,
+    keptAt = 0;        // and how many of those changes are saved
+    known = false;     // the Vault has had it
+    get dirty() { return this.edits !== this.keptAt; }
+
+    /** Another one on the table. Only after `keep()` said yes. */
+    lay(draft) {
+      this.draft = draft; this.page = 0; this.back = false; this.choosing = false; this.slipTo.clear();
+      this.edits = this.keptAt = 0; this.known = false;
+    }
     touch(wait = 600) {
-      this.dirty = true;
+      this.edits++;
       this.mark("GLHO.maker.saving");
       clearTimeout(this.saving);
       this.saving = setTimeout(() => this.keep(), wait);
     }
-    async keep() {
+    /** Save what isn't. Resolves to whether all of it is, and tries again by itself when not. */
+    keep() {
       clearTimeout(this.saving);
-      if (!this.dirty || !this.draft) return;
-      this.dirty = false;
-      this.draft = Object.assign(this.draft, { pages: this.draft.pages });
-      const res = await act({ t: "save", handout: this.draft });
-      this.mark(res.error ? "GLHO.error.vault" : "GLHO.maker.saved");
+      return (this.job = (this.job ?? Promise.resolve()).then(() => this.store()).catch((e) => { warn("handouts | saving", e); return false; }));
+    }
+    async store() {
+      const d = this.draft, n = this.edits;
+      if (!this.dirty || !d) return true;
+      this.sending = true;
+      let res = await act({ t: "save", handout: d }, { quiet: true });
+      if (res.error === "stale") {
+        // Another GM changed it too. Theirs stays as it is, and this one goes on beside it.
+        d.id = newId(); d.rev = 0; d.by = null;
+        ui.notifications.info(t("GLHO.maker.two", { name: titleOf(d) }));
+        res = await act({ t: "save", handout: d }, { quiet: true });
+        if (this.draft === d) { this.known = false; this.drawList(); this.drawGive(); }
+      }
+      this.sending = false;
+      if (this.draft !== d) return true;
+      if (res.error) {
+        this.mark("GLHO.maker.notSaved");
+        clearTimeout(this.saving);
+        this.saving = setTimeout(() => this.keep(), 5000);
+        return false;
+      }
+      d.rev = res.rev ?? d.rev;
+      this.keptAt = n;
+      if (!this.dirty) this.mark("GLHO.maker.saved");
+      return true;
+    }
+    /** Save, or say that it can't be left yet. */
+    async done() {
+      if (await this.keep()) return true;
+      ui.notifications.warn(t("GLHO.maker.notSaved"));
+      return false;
     }
     mark(key) { const n = this.element?.querySelector(".glho-saved"); if (n) n.textContent = t(key); }
 
@@ -152,27 +201,37 @@ function makerClass() {
     changed() {
       if (!this.rendered) return;
       const d = this.draft && view.state?.handouts[this.draft.id];
-      if (this.draft && !d && !this.dirty) { this.draft = null; this.drawAll(); return; }
-      if (d && !this.dirty && JSON.stringify(d.pages) !== JSON.stringify(this.draft.pages) && !this.parts.stage.contains(document.activeElement)) { this.draft = structuredClone(d); this.drawStage(); this.drawLook(); } else if (d) this.draft.ver = d.ver;
+      if (d) this.known = true;
+      if (this.draft && !d && this.known && !this.dirty) { this.draft = null; this.drawAll(); return; }
+      if (d && !this.dirty && !this.sending && d.rev !== this.draft.rev) {
+        // Another GM's hand in it. Never under somebody's caret: what they type next is kept apart.
+        const here = document.activeElement;
+        if (!this.parts.stage.contains(here) && !(this.parts.look.contains(here) && here.matches("input, textarea"))) {
+          this.draft = structuredClone(d);
+          this.page = Math.min(this.page, d.pages.length - 1);
+          if (!d.pages[this.page].back) this.back = false;
+          if (!this.choosing) { this.drawStage(); this.drawLook(); }
+        }
+      } else if (d) this.draft.ver = d.ver;
       this.drawList();
       this.drawGive();
     }
 
     async open(id) {
-      await this.keep();
+      if (!await this.done()) return;
       const d = view.state?.handouts[id];
       if (!d) return;
-      this.draft = structuredClone(d); this.page = 0; this.back = false; this.choosing = false; this.slipTo.clear();
+      this.lay(structuredClone(d));
+      this.known = true;
       this.drawAll();
     }
 
     /** Make one from a template and start typing on it. */
     async make(tpl, v, pic = null) {
-      await this.keep();
+      if (!await this.done()) return;
       const T = templateOf(tpl);
       const front = cleanSide({ t: tpl, v, pic });
-      this.draft = cleanHandout({ id: newId(), pages: [{ front, back: T.back ? cleanSide({ t: tpl, v: T.back }) : null }] });
-      this.page = 0; this.back = false; this.choosing = false; this.slipTo.clear();
+      this.lay(cleanHandout({ id: newId(), pages: [{ front, back: T.back ? cleanSide({ t: tpl, v: T.back }) : null }] }));
       this.touch(0);
       this.drawAll();
       if (!pic) this.paper?.focus();
@@ -205,7 +264,7 @@ function makerClass() {
 
     drawList() {
       const box = this.parts.list;
-      const all = Object.values(view.state?.handouts ?? {}).filter((d) => !this.hidden(d)).sort((a, b) => b.at - a.at);
+      const all = [...view.library].sort((a, b) => b.at - a.at);
       const q = foldText(this.query).trim();
       const shown = q ? all.filter((d) => searchText(d, titleOf(d)).includes(q)) : all;
       const old = box.querySelector("input");
@@ -213,25 +272,44 @@ function makerClass() {
       if (!old) box.replaceChildren(h("div.glho-list-head", {}, btn(t("GLHO.maker.new"), () => { this.keep(); this.choosing = true; this.drawStage(); this.drawLook(); this.drawGive(); this.drawList(); }, { kind: "main", ico: "plus" }), input), h("div.glho-rows", { role: "list" }));
       const rows = box.querySelector(".glho-rows");
       const was = rows.scrollTop;
-      rows.replaceChildren(...shown.map((d) => this.row(d)), ...(shown.length ? [] : [h("p.glho-empty", { text: t(all.length ? "GLHO.maker.noMatch" : "GLHO.maker.none") })]));
+      // A row stays the same button while it is the same handout: this runs on every change.
+      const nodes = shown.map((d) => this.row(d));
+      for (const id of this.rows.keys()) if (!view.state?.handouts[id]) this.rows.delete(id);
+      if (!nodes.length) nodes.push(h("p.glho-empty", { text: t(all.length ? "GLHO.maker.noMatch" : "GLHO.maker.none") }));
+      if (nodes.length === rows.childElementCount && nodes.every((n, i) => rows.children[i] === n)) return;
+      rows.replaceChildren(...nodes);
       rows.scrollTop = was;
     }
-    /** A page a player wrote and kept is theirs. */
-    hidden(d) { const s = view.state; return d.by && !game.users.get(d.by)?.isGM && !s.party[d.id] && !holders(s, d.id).some((u) => u !== d.by); }
 
     row(d) {
       const s = view.state;
       const who = holders(s, d.id);
-      const m = measure(d);
       const on = this.draft?.id === d.id && !this.choosing;
       const where = s.party[d.id] ? t("GLHO.give.onParty") : who.length ? t("GLHO.give.with", { who: nameList(who) }) : s.lying[d.id] ? t("GLHO.give.lying", { scene: game.scenes.get(s.lying[d.id].scene)?.name ?? "?" }) : t("GLHO.give.prepared");
-      return h(`button.glho-row2${on ? ".is-on" : ""}${isGiven(s, d.id) ? ".is-given" : ""}`, {
-        role: "listitem", draggable: true, "aria-current": on ? "true" : null, on: {
-          click: () => this.open(d.id),
-          dragstart: (e) => e.dataTransfer.setData("text/plain", JSON.stringify({ type: "GLHandout", id: d.id })),
-        },
-      }, h("span.glho-mini", {}, thing(d.pages[0].front, 44 * Math.min(1, m.w / m.h))),
-      h("span.glho-row2-text", {}, h("b", { text: titleOf(d) }), h("small", { text: where })));
+      let r = this.rows.get(d.id);
+      if (!r) {
+        const el = h("button.glho-row2", {
+          role: "listitem", draggable: true, on: {
+            click: () => this.open(d.id),
+            dragstart: (e) => e.dataTransfer.setData("text/plain", JSON.stringify({ type: "GLHandout", id: d.id })),
+          },
+        }, h("span.glho-mini"), h("span.glho-row2-text", {}, h("b"), h("small")));
+        this.rows.set(d.id, r = { el, face: "" });
+      }
+      const face = JSON.stringify(d.pages[0].front);
+      if (r.face !== face) {
+        r.face = face;
+        const draw = () => { const m = measure(d); r.el.firstChild.replaceChildren(thing(d.pages[0].front, 44 * Math.min(1, m.w / m.h))); };
+        if (r.el.firstChild.childElementCount) draw(); else this.lazy(r.el, draw);
+      }
+      const [b, small] = r.el.lastChild.children;
+      const title = titleOf(d);
+      if (b.textContent !== title) b.textContent = title;
+      if (small.textContent !== where) small.textContent = where;
+      r.el.classList.toggle("is-on", on);
+      r.el.classList.toggle("is-given", isGiven(s, d.id));
+      if (on) r.el.setAttribute("aria-current", "true"); else r.el.removeAttribute("aria-current");
+      return r.el;
     }
 
     drawStage() {
@@ -313,8 +391,15 @@ function makerClass() {
 
     /* ── its look ── */
 
+    /** Draw it again, and leave the keyboard where it was. */
     drawLook() {
       const box = this.parts.look;
+      const all = () => [...box.querySelectorAll("input, select, textarea, button")];
+      const at = all().indexOf(document.activeElement);
+      this.fillLook(box);
+      if (at >= 0) all()[at]?.focus({ preventScroll: true });
+    }
+    fillLook(box) {
       if (this.choosing || !this.draft) { box.replaceChildren(h("h3", { text: t("GLHO.maker.choose") }), h("p.glho-help", { text: t("GLHO.maker.chooseHint") }), h("p.glho-help", { text: t("GLHO.maker.typeHere") })); return; }
       const s = this.side, d = this.draft, T = templateOf(s.t);
       const set = (patch) => { Object.assign(s, patch); for (const k of Object.keys(patch)) if (patch[k] === null) delete s[k]; this.edited(); };
@@ -397,17 +482,20 @@ function makerClass() {
     }
 
     async copy() {
-      await this.keep();
-      const c = cleanHandout({ ...structuredClone(this.draft), id: newId(), by: null });
-      this.draft = c; this.touch(0); this.drawAll();
+      if (!await this.done()) return;
+      this.lay(cleanHandout({ ...structuredClone(this.draft), id: newId(), by: null, rev: 0, ver: 1, at: 0 }));
+      this.touch(0); this.drawAll();
     }
     async drop() {
       const id = this.draft.id;
       const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: t("GLHO.maker.delete") }, content: `<p>${escapeHTML(t("GLHO.maker.deleteAsk", { name: titleOf(this.draft) }))}</p>` });
       if (!ok) return;
-      clearTimeout(this.saving); this.dirty = false;
+      clearTimeout(this.saving);
+      await this.job;
+      this.keptAt = this.edits;
+      const r = this.known || view.state?.handouts[id] ? await act({ t: "remove", id }) : {};
+      if (r.error && r.error !== "gone") return;
       this.draft = null;
-      await act({ t: "remove", id });
       this.drawAll();
     }
 
@@ -419,7 +507,7 @@ function makerClass() {
       box.hidden = false;
       const id = this.draft.id;
       const s = view.state;
-      const go = async (how, users) => { await this.keep(); return give(id, how, users); };
+      const go = async (how, users) => { if (await this.done()) await give(this.draft.id, how, users); };
       const people = playerUsers();
       for (const u of [...this.slipTo]) if (!people.some((p) => p.id === u)) this.slipTo.delete(u);
       const chips = people.map((u) => {
@@ -435,12 +523,17 @@ function makerClass() {
       const where = !given ? t("GLHO.give.prepared") : hand ? t("GLHO.give.inHand", { who: nameOfUser(hand[0]) }) : s.party[id] ? t("GLHO.give.onParty") : holders(s, id).length ? t("GLHO.give.with", { who: nameList(holders(s, id)) }) : t("GLHO.give.lying", { scene: game.scenes.get(s.lying[id]?.scene)?.name ?? "?" });
       const just = lastGiven?.id === id ? lastGiven : null;
       const forget = () => { lastGiven = null; };
+      // Nothing of it changed: leave the buttons alone, one may be under the pointer.
+      const is = JSON.stringify([id, where, given, read, just?.how, !!canvas?.ready, [...this.slipTo], people.map((u) => [u.id, u.active, nameOfUser(u.id), u.name, !!s?.own[u.id]?.[id]])]);
+      if (is === this.giveIs && box.childElementCount) return;
+      this.giveIs = is;
+      const said = box.querySelector(".glho-saved")?.textContent ?? "";
       box.replaceChildren(...[
-        h("div.glho-give-state", {}, h("b", { text: where }), h("small", { text: given ? (read.length ? t("GLHO.give.read", { who: nameList(read) }) : t("GLHO.give.unread")) : "" }), h("small.glho-saved", { role: "status" })),
+        h("div.glho-give-state", {}, h("b", { text: where }), h("small", { text: given ? (read.length ? t("GLHO.give.read", { who: nameList(read) }) : t("GLHO.give.unread")) : "" }), h("small.glho-saved", { role: "status", text: said })),
         h("div.glho-give-acts", {},
-          btn(t("GLHO.maker.hold"), async () => { await this.keep(); hold(this.draft, "look"); }, { ico: "eye" }),
+          btn(t("GLHO.maker.hold"), () => { this.keep(); hold(structuredClone(this.draft), "look"); }, { ico: "eye" }),
           given ? btn(t("GLHO.give.take"), () => this.take(read), { ico: "hand" }) : null,
-          just ? btn(t("GLHO.give.undo"), () => { forget(); act({ t: "restore", id, was: just.was }); }, { ico: "rotate-left" }) : null,
+          just ? btn(t("GLHO.give.undo"), () => { forget(); this.drawGive(); act({ t: "restore", id, was: just.was }); }, { ico: "rotate-left" }) : null,
           just?.how === "show" ? btn(t("GLHO.give.away"), () => { forget(); act({ t: "away", id }); this.drawGive(); }, { ico: "eye-slash" }) : null,
           h("span.glho-grow"),
           btn(t("GLHO.give.leave"), () => go("leave"), { ico: "location-dot", title: t("GLHO.give.leaveHint"), disabled: !canvas?.ready }),
@@ -466,7 +559,8 @@ export async function openMaker({ id = null, choose = false } = {}) {
   if (!seesTruth(game.user)) return null;
   const C = makerClass();
   app ??= new C();
-  await app.render({ force: true });
+  if (!app.rendered) await app.render({ force: true });
+  else if (app.minimized) await app.maximize();
   app.bringToFront?.();
   if (id) await app.open(id);
   else if (choose && !app.choosing) { app.choosing = true; app.drawAll(); }

@@ -10,7 +10,7 @@ import { isStreamLogin } from "../../../core/gm-authority.mjs";
 import { motionScale, scaledMs } from "../../../core/theme.mjs";
 import { SETTINGS, TIMES } from "../constants.mjs";
 import { plainOf } from "../model.mjs";
-import { cssZoom } from "../../../core/util.mjs";
+import { cssZoom, escapeHTML } from "../../../core/util.mjs";
 import { act, nameList, nameOfUser, playerUsers, titleOf, view } from "../runtime.mjs";
 import { btn, h, icon, inFight, measure, t, thing, words } from "./parts.mjs";
 
@@ -59,7 +59,7 @@ class Hand {
     this.stream = isStreamLogin(game.user);
     this.fight = inFight();
     this.plain = !this.stream && !!game.settings.get(SUITE_ID, SETTINGS.plain);
-    this.root = h("section.glho-hand", { id: "glho-hand", role: "dialog", "aria-modal": "true", tabindex: "-1", data: { how } });
+    this.root = h("section.glho-hand", { id: "glho-hand", role: "dialog", "aria-modal": this.fight ? null : "true", tabindex: "-1", data: { how } });
     if (this.fight) this.root.classList.add("is-fight");
     if (this.stream) this.root.classList.add("is-stream");
     this.stage = h("div.glho-hand-stage");
@@ -72,8 +72,9 @@ class Hand {
     window.addEventListener("keydown", this.keys, true);
     window.addEventListener("resize", this.fitNow);
     this.draw();
-    if (!this.stream) this.root.focus({ preventScroll: true });
-    else this.timer = setTimeout(() => now === this && close(), this.fight ? TIMES.streamCard : TIMES.streamShow);
+    // In a fight the keyboard stays with the fight.
+    if (!this.stream && !this.fight) this.root.focus({ preventScroll: true });
+    if (this.stream) this.timer = setTimeout(() => now === this && close(), this.fight ? TIMES.streamCard : TIMES.streamShow);
     requestAnimationFrame(() => this.root.classList.add("is-up"));
   }
 
@@ -86,7 +87,7 @@ class Hand {
     const node = this.root;
     node.removeAttribute("id");
     setTimeout(() => node.remove(), scaledMs(260));
-    if (this.focusWas?.isConnected) this.focusWas.focus?.({ preventScroll: true });
+    if (!this.fight && this.focusWas?.isConnected) this.focusWas.focus?.({ preventScroll: true });
   }
 
   /* ── what it looks like ── */
@@ -157,7 +158,10 @@ class Hand {
           h("option", { value: "", text: `${t("GLHO.hand.give")}…` }), others.map((u) => h("option", { value: u.id, text: nameOfUser(u.id) })));
         pass.append(sel);
       }
-      if (d.by === game.user.id) pass.append(btn(t("GLHO.hand.toGM"), () => this.pass("gm"), { ico: "crown" }));
+      if (d.by === game.user.id) {
+        pass.append(btn(t("GLHO.hand.toGM"), () => this.pass("gm"), { ico: "crown" }));
+        if (!withWhom?.length) pass.append(btn(t("GLHO.write.change"), () => { close(); import("./write.mjs").then((m) => m.write(d)); }, { ico: "pen-nib" }), btn(t("GLHO.write.remove"), () => this.tear(), { ico: "trash", kind: "quiet" }));
+      }
     } else if (this.how === "party" && !game.user.isGM) {
       pass.append(btn(t("GLHO.hand.show"), () => this.pass("show"), { ico: "users" }), btn(t("GLHO.hand.mine"), () => this.pass("mine"), { ico: "hand" }));
     }
@@ -235,7 +239,7 @@ class Hand {
   }
 
   key(e) {
-    if (this.stream) return;
+    if (this.stream || (this.fight && !this.root.contains(e.target))) return;
     const field = e.target?.closest?.("input, select, textarea, [contenteditable]:not([contenteditable='false'])");
     if (field && field.tagName !== "SELECT" && e.key !== "Escape") return;
     const press = e.target?.closest?.("button, select") && this.root.contains(e.target);
@@ -252,11 +256,19 @@ class Hand {
   async answer(where) {
     const r = await act({ t: "put", where });
     if (!r.error && now === this) close();
-    else if (r.error === "gone") close();
+    // Without a GM it can't go anywhere. It is asked again when one is back.
+    else if (["gone", "noGM"].includes(r.error) && now === this) close();
   }
   async pass(to) {
     const r = await act({ t: "pass", id: this.handout.id, to });
     if (!r.error && now === this && to !== "gm") close();
+  }
+  /** Throw away a page of your own. */
+  async tear() {
+    const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: t("GLHO.write.remove") }, content: `<p>${escapeHTML(t("GLHO.write.removeAsk"))}</p>` });
+    if (!ok) return;
+    const r = await act({ t: "unwrite", id: this.handout.id });
+    if (!r.error && now === this) close();
   }
   togglePlain() {
     this.plain = !this.plain;

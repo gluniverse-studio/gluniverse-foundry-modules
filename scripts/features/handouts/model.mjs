@@ -19,6 +19,17 @@ export function newId(n = 16) {
 
 const isId = (v) => typeof v === "string" && /^[A-Za-z0-9]{8,40}$/.test(v);
 const str = (v, max) => (typeof v === "string" ? v.replace(/\r\n?/g, "\n").slice(0, max) : "");
+const BARRED = /\|\|([\s\S]+?)\|\|/g;
+/** Words of at most `max` letters. Cut inside ||a bar||, the bar is closed: what is left of it stays black. */
+const text = (v, max) => {
+  const s = str(v, Infinity);
+  if (s.length <= max) return s;
+  for (const m of s.matchAll(BARRED)) {
+    if (m.index >= max) break;
+    if (m.index + m[0].length > max) return max - 2 > m.index + 2 ? `${s.slice(0, max - 2)}||` : s.slice(0, m.index);
+  }
+  return s.slice(0, max);
+};
 const num = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d);
 const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 
@@ -44,7 +55,7 @@ export function cleanSide(raw) {
   const f = {};
   for (const [k, slot] of Object.entries(t.slots)) {
     if (slot.kind === "pic" || typeof obj(s.f)[k] !== "string") continue;
-    f[k] = str(s.f[k], slot.kind === "line" ? LIMITS.slot : LIMITS.body);
+    f[k] = text(s.f[k], slot.kind === "line" ? LIMITS.slot : LIMITS.body);
   }
   const out = { t: t.id, v, f };
   const pic = cleanPic(s.pic);
@@ -64,13 +75,15 @@ export function cleanHandout(raw) {
   if (!pages.length) pages.push({ front: cleanSide({}), back: null });
   return {
     id: isId(h.id) ? h.id : newId(),
-    name: str(h.name, LIMITS.name),
-    from: str(h.from, LIMITS.from),
-    plain: str(h.plain, LIMITS.plain),
+    name: text(h.name, LIMITS.name),
+    from: text(h.from, LIMITS.from),
+    plain: text(h.plain, LIMITS.plain),
     pages,
     by: isId(h.by) ? h.by : null,
     at: num(h.at, 0, 9e15, 0),
+    // `ver` moves when what its readers see changes; `rev` with every save, and only GMs hear it.
     ver: Math.round(num(h.ver, 1, 1e9, 1)),
+    rev: Math.round(num(h.rev, 0, 1e9, 0)),
   };
 }
 
@@ -81,7 +94,7 @@ export function cleanHandout(raw) {
  * What is under the bar is never sent, so no console can lift it.
  */
 export const BAR = "\u2588";
-const blackOut = (s) => s.replace(/\|\|([\s\S]+?)\|\|/g, (_, w) => w.replace(/[^\s]/g, BAR));
+const blackOut = (s) => s.replace(BARRED, (_, w) => w.replace(/[^\s]/g, BAR));
 
 /** Typed words without their marks: for plain text, names and finding. */
 export const bare = (s) => String(s ?? "")
@@ -100,7 +113,10 @@ export function sideWords(side, def = () => "") {
 /** The words on it, for anyone who can't read the hand. */
 export const plainOf = (h, def) => bare(h.plain).trim() || sides(h).map((s) => sideWords(s, def)).filter(Boolean).join("\n\n");
 
-/** What it is called: its name, the start of what somebody typed on it, or nothing. */
+/**
+ * What it is called: its name, the start of what somebody typed on it, or nothing. With the
+ * words under its bars: for anybody but the GM, ask it of `readable(h)`.
+ */
 export function nameOf(h) {
   if (h.name.trim()) return h.name.trim();
   const f = h.pages[0].front;
@@ -151,13 +167,18 @@ export function cleanState(raw) {
 export const holders = (state, id) => Object.keys(state.own).filter((u) => state.own[u]?.[id]);
 export const isGiven = (state, id) => !!state.party[id] || !!state.lying[id] || holders(state, id).length > 0 || Object.values(state.held).some((h) => h.id === id);
 const mayRead = (state, user, id) => !!state.party[id] || !!state.own[user]?.[id] || state.held[user]?.id === id;
+/** A page a player wrote and nobody else has: theirs, and not the GM's to read. */
+export const isKept = (state, h) => !!h?.by && !state.party[h.id] && !state.lying[h.id] && !holders(state, h.id).some((u) => u !== h.by) && !Object.entries(state.held).some(([u, x]) => x.id === h.id && u !== h.by);
+/** Its name as the players may read it. */
+const publicName = (h) => nameOf(readable(h));
 const readBy = (state, id) => Object.keys(state.read[id] ?? {});
 
 /* ── what may happen ───────────────────────────────────────────────────── */
 
 /**
  * Apply one thing somebody did. `who` is { id, gm } as the SERVER named the sender, never as the
- * message did. `world` is { now, players: [ids] }.
+ * message did. `world` is { now, players: [ids], onScene(user, scene) }: may that user be standing
+ * on that scene right now?
  *
  * Returns { state, news, undo } with a new state, or { error } (a key of GLHO.error) and nothing
  * changed. `news` is what to tell whom: { to: "all" | "stream" | [user ids], t, ... }.
@@ -175,13 +196,21 @@ export function apply(before, op, who, world) {
   const toOwn = (u, hid) => { state.own[u] ??= {}; lay(state.own[u], hid); delete state.own[u][hid].aside; };
   const offOwn = (u, hid) => { if (state.own[u]) { delete state.own[u][hid]; if (!Object.keys(state.own[u]).length) delete state.own[u]; } };
   const unhold = (hid) => { for (const [u, x] of Object.entries(state.held)) if (x.id === hid) { delete state.held[u]; news.push({ to: [u], t: "gone", id: hid }); } };
-  const snap = () => structuredClone({ id, party: state.party[id] ?? null, lying: state.lying[id] ?? null, own: Object.fromEntries(holders(state, id).map((u) => [u, state.own[u][id]])) });
+  // In somebody's hand, undo puts it back where it lay.
+  const inHand = () => Object.values(state.held).find((x) => x.id === id);
+  const snap = () => structuredClone({ id, party: state.party[id] ?? null, lying: state.lying[id] ?? inHand()?.was ?? null, own: Object.fromEntries(holders(state, id).map((u) => [u, state.own[u][id]])) });
+
+  // The stream may still be showing it.
+  const offStream = () => { if (before.party[id] && !state.party[id]) news.push({ to: "stream", t: "away", id }); };
 
   if (who.gm) {
     switch (op.t) {
       case "save": {
         const c = cleanHandout(op.handout);
         const old = state.handouts[c.id];
+        // Somebody else saved it since this one was opened: say so, and lose neither.
+        if (old && old.rev !== c.rev) return no("stale");
+        c.rev += 1;
         // A page a player keeps to themselves is theirs: a GM can't rewrite it by accident.
         if (old?.by && old.by !== who.id) c.by = old.by;
         c.at = old?.at || now;
@@ -193,13 +222,14 @@ export function apply(before, op, who, world) {
         }
         if (!old && Object.keys(state.handouts).length >= LIMITS.vault) return no("full");
         state.handouts[c.id] = c;
-        return done();
+        return done({ rev: c.rev });
       }
       case "remove": {
         if (!h) return no("gone");
         unhold(id);
         delete state.handouts[id]; delete state.party[id]; delete state.lying[id]; delete state.read[id];
         for (const u of Object.keys(state.own)) offOwn(u, id);
+        offStream();
         return done();
       }
       case "show": {
@@ -225,6 +255,7 @@ export function apply(before, op, who, world) {
         if (typeof op.scene !== "string" || !op.scene) return no("nowhere");
         if (!state.lying[id] && Object.keys(state.lying).length >= LIMITS.lying) return no("manyLying");
         const undo = snap();
+        unhold(id);
         state.lying[id] = { key: state.lying[id]?.key ?? newId(), scene: op.scene, x: num(op.x, -1e6, 1e6, 0), y: num(op.y, -1e6, 1e6, 0), at: now };
         return done({ undo });
       }
@@ -235,6 +266,7 @@ export function apply(before, op, who, world) {
         delete state.party[id]; delete state.lying[id];
         for (const u of holders(state, id)) offOwn(u, id);
         if (from.size) news.push({ to: [...from], t: "taken", id });
+        offStream();
         return done();
       }
       case "restore": {
@@ -248,6 +280,7 @@ export function apply(before, op, who, world) {
         for (const [u, p] of Object.entries(obj(op.was.own))) (state.own[u] ??= {})[id] = spot(p);
         const lost = [...now_].filter((u) => !mayRead(state, u, id));
         if (lost.length) news.push({ to: lost, t: "taken", id });
+        offStream();
         return done();
       }
       case "away":
@@ -259,7 +292,7 @@ export function apply(before, op, who, world) {
         if (!held) return no("gone");
         delete state.held[op.user];
         lay(state.party, held.id);
-        news.push({ to: [op.user], t: "gone", id: held.id }, { to: "all", t: "went", who: op.user, where: "party", name: nameOf(state.handouts[held.id]) });
+        news.push({ to: [op.user], t: "gone", id: held.id }, { to: "all", t: "went", who: op.user, where: "party", name: publicName(state.handouts[held.id]) });
         return done();
       }
       default: break;
@@ -273,6 +306,8 @@ export function apply(before, op, who, world) {
       if (!found) return no("gotThere");
       if (who.gm || !players.includes(who.id)) return no("notYours");
       const [hid, was] = found;
+      // Every browser knows every mark's key, so the map it lies on has to be the one they are on.
+      if (!world.onScene?.(who.id, was.scene)) return no("notYours");
       if (state.held[who.id]) lay(state.party, state.held[who.id].id);
       delete state.lying[hid];
       state.held[who.id] = { id: hid, at: now, was };
@@ -288,7 +323,7 @@ export function apply(before, op, who, world) {
       else if (op.where === "own") { toOwn(who.id, hid); }
       else lay(state.party, hid);
       const where = op.where === "back" && held.was ? "back" : op.where === "own" ? "own" : "party";
-      news.push({ to: "all", t: "went", who: who.id, where, ...(where === "party" ? { name: nameOf(state.handouts[hid]) } : {}) });
+      news.push({ to: "all", t: "went", who: who.id, where, ...(where === "party" ? { name: publicName(state.handouts[hid]) } : {}) });
       return done();
     }
     case "pass": {
@@ -303,12 +338,12 @@ export function apply(before, op, who, world) {
       }
       if (op.to === "party" && mine) {
         offOwn(who.id, id); lay(state.party, id);
-        news.push({ to: "all", t: "went", who: who.id, where: "party", name: nameOf(h) });
+        news.push({ to: "all", t: "went", who: who.id, where: "party", name: publicName(h) });
         return done();
       }
       if (op.to === "mine" && party && !who.gm) {
         delete state.party[id]; toOwn(who.id, id);
-        news.push({ to: "all", t: "went", who: who.id, where: "took", name: nameOf(h) });
+        news.push({ to: "all", t: "went", who: who.id, where: "took", name: publicName(h) });
         return done();
       }
       if (op.to === "gm" && mine && h.by === who.id) {
@@ -324,7 +359,7 @@ export function apply(before, op, who, world) {
     }
     case "move": {
       const desk = op.desk === "party" ? state.party : state.own[who.id];
-      if (!desk?.[id]) return no("gone");
+      if (!h || !desk?.[id]) return no("gone");
       desk[id] = spot({ ...desk[id], x: op.x, y: op.y, z: top(desk), set: true });
       return done({ quiet: true });
     }
@@ -336,7 +371,7 @@ export function apply(before, op, who, world) {
       return done({ quiet: true });
     }
     case "aside": {
-      const p = state.own[who.id]?.[id];
+      const p = h && state.own[who.id]?.[id];
       if (!p) return no("gone");
       if (op.on) p.aside = true; else delete p.aside;
       return done({ quiet: true });
@@ -356,17 +391,17 @@ export function apply(before, op, who, world) {
       const c = cleanHandout({ ...op.handout, by: who.id });
       for (const s of sides(c)) if (s.pic?.file) delete s.pic;
       const old = state.handouts[c.id];
-      if (old && (old.by !== who.id || holders(state, c.id).some((u) => u !== who.id) || state.party[c.id])) return no("notYours");
+      if (old && (old.by !== who.id || holders(state, c.id).some((u) => u !== who.id) || state.party[c.id] || state.lying[c.id] || Object.values(state.held).some((x) => x.id === c.id))) return no("notYours");
       const count = Object.values(state.handouts).filter((x) => x.by === who.id).length;
       if (!old && count >= LIMITS.pagesByPlayer) return no("manyPages");
-      c.at = old?.at || now; c.ver = (old?.ver ?? 0) + 1; c.from = "";
+      c.at = old?.at || now; c.ver = (old?.ver ?? 0) + 1; c.rev = (old?.rev ?? 0) + 1; c.from = "";
       state.handouts[c.id] = c;
       toOwn(who.id, c.id);
       (state.read[c.id] ??= {})[who.id] = { ver: c.ver, pages: [0], back: true };
       return done();
     }
     case "unwrite": {
-      if (!h || h.by !== who.id || state.party[id] || holders(state, id).some((u) => u !== who.id)) return no("notYours");
+      if (!h || h.by !== who.id || !isKept(state, h) || state.held[who.id]?.id === id) return no("notYours");
       delete state.handouts[id]; delete state.read[id]; offOwn(who.id, id);
       return done();
     }
@@ -393,11 +428,8 @@ export function readable(h) {
 export const partyView = (state) => Object.fromEntries(Object.keys(state.party).map((id) => [id, readable(state.handouts[id])]));
 export const layoutView = (state) => Object.fromEntries(Object.entries(state.party).map(([id, p]) => [id, { ...p }]));
 
-/** What lies on a map: a place, a kind and a colour. The key is not the Handout's id. */
-export const lyingView = (state) => Object.entries(state.lying).map(([id, l]) => {
-  const front = state.handouts[id].pages[0].front;
-  return { key: l.key, scene: l.scene, x: l.x, y: l.y, kind: kindOf(state.handouts[id]), t: front.t, v: front.v };
-});
+/** What lies on a map: a place and a kind. The key is not the Handout's id. */
+export const lyingView = (state) => Object.entries(state.lying).map(([id, l]) => ({ key: l.key, scene: l.scene, x: l.x, y: l.y, kind: kindOf(state.handouts[id]) }));
 
 /** One player's own: only ever sent to that player. */
 export function ownView(state, user) {
@@ -408,7 +440,8 @@ export function ownView(state, user) {
   for (const id of new Set([...ids, ...Object.keys(state.party)])) { const r = state.read[id]?.[user]; if (r) read[id] = r.ver; }
   return {
     seq: state.seq,
-    handouts: Object.fromEntries([...ids].map((id) => [id, readable(state.handouts[id])])),
+    // A page of their own they get as they typed it, to go on with it.
+    handouts: Object.fromEntries([...ids].map((id) => { const h = state.handouts[id]; return [id, h.by === user ? { ...readable(h), pages: structuredClone(h.pages) } : readable(h)]; })),
     desk: structuredClone(own),
     held: held ? { id: held.id, back: !!held.was } : null,
     // "You and Tamsin have this": the others it was slipped to.

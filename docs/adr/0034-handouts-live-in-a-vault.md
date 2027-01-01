@@ -38,8 +38,7 @@ saves, and tells each user what they may know by socket with `recipients`. Other
 GMs get the whole state; a player gets their own Desk and what they hold.
 
 **Two things are world settings**: the party's Desk, which every player may read,
-and the marks on the maps, which carry a place, a kind and a template, and no id,
-name or word.
+and the marks on the maps, which carry a place and a kind, and no id, name or word.
 
 **Words in `||bars||` become █ before they leave the GM's browser.**
 

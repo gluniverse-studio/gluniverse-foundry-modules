@@ -27,7 +27,8 @@ Feature id `handouts`, settings `ho.`, i18n `GLHO.*`, CSS `glho-`. Words are in
 - **Plain text** is for a picture with words in it: what it says, for whoever
   can't read it there.
 
-Everything is saved as you go.
+Everything is saved as you go. When two GMs change the same handout at once, the
+second goes on as a copy, so neither is lost.
 
 **Give it:**
 
@@ -53,7 +54,8 @@ on the party's side they move for everybody. `/` finds by any word in them.
 
 Hold one up, turn it over (drag, or ←/→), page with Page Up and Page Down, make
 it larger, read it as plain text, show it to everyone or give it to somebody.
-**Write a page** makes one of your own.
+**Write a page** makes one of your own; until somebody else has it you can
+change it or throw it away.
 
 Without the GM you can read what you have; nothing changes hands.
 
@@ -72,7 +74,11 @@ Google for it; the fonts that come with the suite ask nobody.
 ## What a player can find out
 
 What the interface doesn't show them, from the console: that something lies at a
-spot on a scene, its kind and its template; nothing else. Read "What remains" in
+spot on a scene and its kind (letter, picture, map, object); nothing else. They
+can pick up only from the scene they are on, and with token vision only where a
+token of theirs is. How far away it lies is not checked: agree on that at the
+table. Who has the same handout is told to each of them on purpose ("You and
+Mira have this"). Read "What remains" in
 the ADR for the limits of Foundry itself. If Foundry can't confirm that the folder
 is private, the GM is told.
 
@@ -95,7 +101,9 @@ the paper clip are computed there.
 `runtime.mjs` is the one place that changes anything: `act(op)` runs on the
 authority's browser (`core/gm-authority.mjs`) or is sent to it. `model.mjs`
 (pure) says what may happen and who is told. `vault.mjs` keeps it.
-`ui/news.mjs` decides what comes up on a screen.
+One window writes, also when the same GM has two open. What a reload would lose is
+in that window's `sessionStorage` until it is back. A save names the `rev` it was
+made from. `ui/news.mjs` decides what comes up on a screen.
 
 The marks on the map are drawn on `canvas.interface` in the 2D map. The Diorama
 view doesn't draw them, so a player there has to go back to the 2D map to pick

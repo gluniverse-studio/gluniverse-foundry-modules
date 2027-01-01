@@ -55,11 +55,11 @@ function onInit() {
 
   registerQuickProvider({
     id: FEATURE_ID, order: 2, label: "GLHO.quick.group", icon: "fa-solid fa-scroll",
-    available: () => seesTruth(game.user) && !!runtime?.view.state && Object.keys(runtime.view.state.handouts).length > 0,
+    available: () => seesTruth(game.user) && !!runtime?.view.library.length,
     search: (query) => {
       const L = (k) => game.i18n.localize(k);
       const { view, titleOf } = runtime;
-      return Object.values(view.state.handouts).map((h) => ({ h, title: titleOf(h) }))
+      return view.library.map((h) => ({ h, title: titleOf(h) }))
         .map((r) => ({ ...r, score: foldText(query) ? matchScore(r.title, `${r.title} ${r.h.from}`, query) : 1 }))
         .filter((r) => r.score > 0).sort((a, b) => b.score - a.score || b.h.at - a.h.at).slice(0, 12)
         .map(({ h, title }) => ({
@@ -107,6 +107,6 @@ Suite.register({
     desk: () => toggleDesk(),
     open: (o) => makerApp().then((m) => m.openMaker(o)),
     give: (id, how, users) => makerApp().then((m) => m.give(id, how, users)),
-    list: () => (seesTruth(game.user) ? Object.values(runtime?.view.state?.handouts ?? {}).map((h) => ({ id: h.id, name: runtime.titleOf(h) })) : []),
+    list: () => (seesTruth(game.user) ? (runtime?.view.library ?? []).map((h) => ({ id: h.id, name: runtime.titleOf(h) })) : []),
   },
 });

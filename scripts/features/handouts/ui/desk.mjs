@@ -9,7 +9,7 @@ import { foldText } from "../../../core/util.mjs";
 import { scaledMs } from "../../../core/theme.mjs";
 import { HOOK_VIEW } from "../constants.mjs";
 import { fitScale, freeSpot } from "../desk-math.mjs";
-import { kindOf, tilt } from "../model.mjs";
+import { isKept, kindOf, tilt } from "../model.mjs";
 import { act, nameOfUser, playerUsers, titleOf, view } from "../runtime.mjs";
 import { btn, h, icon, inFight, measure, searchText, t, thing } from "./parts.mjs";
 import { hold } from "./hand.mjs";
@@ -66,7 +66,7 @@ class Desk {
   }
 
   key(e) {
-    if (document.getElementById("glho-hand") || e.ctrlKey || e.metaKey) return;
+    if (document.querySelector("#glho-hand:not(.is-fight), .glho-write") || e.ctrlKey || e.metaKey) return;
     const typing = e.target?.closest?.("input, textarea, [contenteditable]:not([contenteditable='false'])");
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (this.find) { this.find = ""; this.draw(); } else this.close(); return; }
     if (e.key === "/" && !typing) { e.preventDefault(); e.stopPropagation(); this.bar.querySelector("input")?.focus(); return; }
@@ -89,10 +89,9 @@ class Desk {
   pieces() {
     if (this.side === "party") return Object.values(view.party).map((d) => ({ id: d.id, h: d, spot: view.layout[d.id] ?? { at: d.at } }));
     if (this.side === "own") return Object.entries(view.own.desk).filter(([id, p]) => view.own.handouts[id] && !!p.aside === this.aside).map(([id, p]) => ({ id, h: view.own.handouts[id], spot: p }));
-    return Object.entries(view.state?.own ?? {}).flatMap(([who, d]) => Object.entries(d).filter(([id]) => !this.kept(who, id)).map(([id, p]) => ({ id, h: view.state.handouts[id], spot: { at: p.at }, who })));
+    return Object.entries(view.state?.own ?? {}).flatMap(([who, d]) => Object.entries(d).filter(([id]) => !this.kept(id)).map(([id, p]) => ({ id, h: view.state.handouts[id], spot: { at: p.at }, who })));
   }
-  /** A page a player wrote and nobody else has: theirs, not the GM's to read. */
-  kept(who, id) { const d = view.state.handouts[id]; return d?.by === who && !view.state.party[id] && !Object.keys(view.state.own).some((u) => u !== who && view.state.own[u][id]); }
+  kept(id) { return isKept(view.state, view.state.handouts[id]); }
 
   draw() {
     this.strip = inFight();
@@ -117,10 +116,12 @@ class Desk {
       n.classList.toggle("is-dim", !!q && !searchText(p.h, titleOf(p.h)).includes(q));
     }
     for (const [key, n] of this.nodes) if (!keep.has(key)) { n.remove(); this.nodes.delete(key); }
+    // Taken back while it was being dragged.
+    if (this.drag && !this.drag.isConnected) this.drag = null;
     this.table.querySelector(".glho-none")?.remove();
     const notes = [];
     if (!list.length) notes.push(t({ party: "GLHO.desk.emptyParty", own: "GLHO.desk.emptyOwn", private: "GLHO.desk.emptyPrivate" }[this.side]));
-    if (this.side === "private") for (const [who, d] of Object.entries(view.state?.own ?? {})) { const n = Object.keys(d).filter((id) => this.kept(who, id)).length; if (n) notes.push(t("GLHO.desk.pagesKept", { who: nameOfUser(who), n })); }
+    if (this.side === "private") for (const [who, d] of Object.entries(view.state?.own ?? {})) { const n = Object.keys(d).filter((id) => this.kept(id)).length; if (n) notes.push(t("GLHO.desk.pagesKept", { who: nameOfUser(who), n })); }
     if (q && list.length && ![...this.nodes.values()].some((n) => !n.classList.contains("is-dim"))) notes.push(t("GLHO.desk.noMatch"));
     if (notes.length) this.table.append(h("p.glho-none", { text: notes.join("\n") }));
     this.lay();
@@ -178,7 +179,7 @@ class Desk {
       };
       const end = (m) => {
         el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", end); el.removeEventListener("pointercancel", end);
-        if (!this.drag) return;
+        if (this.drag !== el) return;
         this.drag = null;
         el.classList.remove("is-dragged");
         this.move(p.id, (cx + m.clientX - x0) / r.width, (cy + m.clientY - y0) / r.height);

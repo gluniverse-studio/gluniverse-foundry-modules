@@ -98,7 +98,10 @@
       },
       "fontName": "Name, or its fonts.google.com address",
       "useFont": "Use it",
-      "noFont": "Google Fonts has no family called {name}, or can't be reached."
+      "noFont": "Google Fonts has no family called {name}, or can't be reached.",
+      "notSaved": "Not saved yet. Trying again.",
+      "closeAsk": "The last changes to {name} could not be saved. Close anyway?",
+      "two": "Another GM changed {name} at the same time. Yours goes on as a copy."
     },
     "give": {
       "title": "Give",
@@ -223,7 +226,8 @@
       "full": "There is no room for more handouts.",
       "noGM": "Your GM isn't here, so nothing can change hands right now.",
       "unknown": "That didn't work.",
-      "vault": "Handouts could not be saved. Check that Foundry can write to its data folder."
+      "vault": "Handouts could not be saved. Check that Foundry can write to its data folder.",
+      "stale": "Somebody else changed this at the same time."
     },
     "vault": {
       "notPrivate": "Foundry didn't confirm that the handouts folder is private. Players whose role may browse files could open it. Right-click the folder {path} in the file browser to check."

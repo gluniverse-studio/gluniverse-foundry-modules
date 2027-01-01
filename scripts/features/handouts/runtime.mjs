@@ -8,13 +8,16 @@
  *   - the party's Desk and the marks on the maps are world settings: every player may read them.
  * Foundry's server delivers a message with `recipients` to those users and to nobody else, and
  * says itself who sent it. An operation is judged by that name, never by one in the message.
+ *
+ * The same GM may have two windows open. One of them writes (the first that was there); the
+ * others send it what they do, like any other GM.
  */
 
 import { SUITE_ID, warn } from "../../core/const.mjs";
 import { authorityGM, isAuthority, isStreamLogin, seesTruth, truthGMIds } from "../../core/gm-authority.mjs";
 import { emitSocket, onSocket, onSocketConnection } from "../../core/socket.mjs";
 import { FEATURE_ID, HOOK_VIEW, SETTINGS, TIMES } from "./constants.mjs";
-import { apply, cleanHandout, cleanState, kindOf, layoutView, lyingView, nameOf, ownView, partyView, readable } from "./model.mjs";
+import { apply, cleanHandout, cleanState, isKept, kindOf, layoutView, lyingView, nameOf, newId, ownView, partyView, readable } from "./model.mjs";
 import * as vault from "./vault.mjs";
 
 const t = (k, d) => (d ? game.i18n.format(k, d) : game.i18n.localize(k));
@@ -25,10 +28,27 @@ let own = EMPTY;       // a player's
 let loading = null;
 let wasAuthority = false;
 const sent = new Map(); // user id → the last own view sent, as JSON
+const put = new Map();  // setting → what was last written to it, as JSON
 const listeners = new Set();
 
+/* ── which window writes ───────────────────────────────────────────────── */
+
+const TAB = newId(12);
+let writer = null;     // the other window of this GM that writes, if there is one
+/** Is it this window that changes the state? Never the stream login's, even with no other GM here. */
+const mayWrite = () => seesTruth() && isAuthority() && !writer;
+/** Tell some users. The server sends it to all their windows, this one too: `tab` tells them apart. */
+const send = (msg, recipients) => emitSocket(FEATURE_ID, { ...msg, tab: TAB }, { recipients });
+
+/** Ask this GM's other windows whether one of them writes. */
+async function claim() {
+  writer = null;
+  send({ t: "claim" }, [game.user.id]);
+  await new Promise((r) => setTimeout(r, 400));
+  return !writer;
+}
+
 const get = (key, fallback) => { try { return game.settings.get(SUITE_ID, key) ?? fallback; } catch { return fallback; } };
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Users who can be given something: not a GM, not the stream. */
 export const playerUsers = () => game.users.filter((u) => !u.isGM && !isStreamLogin(u) && u.role > 0);
@@ -62,11 +82,16 @@ export const view = {
   /** Has this player read it as it is now? */
   isNew: (h) => isPlayer() && own.read[h.id] !== h.ver,
   get gmHere() { return !!authorityGM() && !isStreamLogin(authorityGM()); },
+  /** Is `own` what the GM says now, and not this browser's copy of it? */
+  get sure() { return live && this.gmHere; },
+  /** What a GM may look through: everything but the pages players keep to themselves. */
+  get library() { return state ? Object.values(state.handouts).filter((h) => !isKept(state, h)) : []; },
 };
 
 /** Hear something that happened to this client: fn(news). Returns the unsubscribe. */
 export function onNews(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 function tell(n) { for (const fn of listeners) { try { fn(n); } catch (e) { warn("handouts | a screen failed", e); } } }
+let live = false;
 let drawn = 0;
 function changed() { if (!drawn) drawn = setTimeout(() => { drawn = 0; Hooks.callAll(HOOK_VIEW); }, 0); }
 
@@ -76,20 +101,27 @@ const waiting = new Map();
 let rid = 0;
 
 /**
- * Do something (model.mjs `apply`). Resolves to { undo? } or { error }, and says the error itself
+ * Do something (model.mjs `apply`). Resolves to { undo?, rev? } or { error }, and says the error itself
  * unless `quiet`.
  */
 export async function act(op, { quiet = false } = {}) {
   let res;
-  if (isAuthority()) res = await run(op, game.user.id);
+  // Becoming the one that writes may end with another window writing.
+  if (mayWrite()) await ready();
+  if (mayWrite()) res = await run(op, game.user.id);
   else if (!view.gmHere) res = { error: "noGM" };
   else {
-    const n = ++rid;
+    const n = `${TAB}${++rid}`;
     res = await new Promise((resolve) => {
       waiting.set(n, resolve);
-      emitSocket(FEATURE_ID, { t: "op", rid: n, op }, { recipients: [authorityGM().id] });
-      setTimeout(() => { if (waiting.delete(n)) resolve({ error: "noGM" }); }, 8000);
+      send({ t: "op", rid: n, op }, [authorityGM().id]);
+      setTimeout(() => { if (waiting.delete(n)) resolve({ error: "noGM", late: true }); }, writer ? 3000 : 8000);
     });
+    // The other window was closed without a word: this one takes its place.
+    if (res.late && writer) {
+      writer = null; wasAuthority = false; loading = null;
+      return act(op, { quiet });
+    }
   }
   if (res.error && !quiet) ui.notifications.warn(t(`GLHO.error.${res.error}`));
   return res;
@@ -101,26 +133,43 @@ async function run(op, userId) {
   const user = game.users.get(userId);
   if (!user || isStreamLogin(user)) return { error: "unknown" };
   const before = state;
-  const res = apply(before, op, { id: userId, gm: user.isGM }, { now: Date.now(), players: playerUsers().map((u) => u.id) });
+  const res = apply(before, op, { id: userId, gm: user.isGM }, { now: Date.now(), players: playerUsers().map((u) => u.id), onScene });
   if (res.error) return { error: res.error };
+  // What can't be shown to everybody is not kept either.
+  try { partyView(res.state); lyingView(res.state); for (const u of playerUsers()) ownView(res.state, u.id); } catch (e) { warn("handouts | refused", e); return { error: "unknown" }; }
   state = res.state;
   vault.save(state, res.quiet ? 1500 : 500);
   publish();
   for (const n of res.news) deliver(n, before);
   changed();
-  return { undo: res.undo ?? null };
+  return { undo: res.undo ?? null, rev: res.rev ?? null };
+}
+
+/** May this player be standing on that scene? They say themselves which one they look at; what they have there, they can't. */
+function onScene(userId, sceneId) {
+  const user = game.users.get(userId), scene = game.scenes.get(sceneId);
+  if (!user || !scene || user.viewedScene !== sceneId) return false;
+  if (scene.tokens.some((tk) => tk.actor?.testUserPermission(user, "OBSERVER"))) return true;
+  return !scene.tokenVision && (scene.active || (scene.navigation && scene.testUserPermission(user, "LIMITED")));
 }
 
 /** Bring every projection up to date. Only what changed is written or sent. */
 function publish() {
-  const set = (key, value) => { if (!same(get(key, null), value)) game.settings.set(SUITE_ID, key, value).catch((e) => warn(`handouts | ${key}`, e)); };
+  // Against what was last sent: an answer may still be on its way.
+  const set = (key, value) => {
+    const json = JSON.stringify(value);
+    if ((put.get(key) ?? JSON.stringify(get(key, null))) === json) return;
+    put.set(key, json);
+    game.settings.set(SUITE_ID, key, value).catch((e) => { put.delete(key); warn(`handouts | ${key}`, e); });
+  };
   set(SETTINGS.party, partyView(state));
   set(SETTINGS.layout, layoutView(state));
   set(SETTINGS.lying, lyingView(state));
   for (const u of playerUsers()) if (u.active) sendOwn(u.id);
-  const gms = truthGMIds().filter((id) => id !== game.user.id && game.users.get(id)?.active);
-  if (gms.length) emitSocket(FEATURE_ID, { t: "gm", state }, { recipients: gms });
+  send({ t: "gm", state, writes: true }, activeGMs());
 }
+/** The GMs who are here, this one's other windows too. */
+const activeGMs = () => truthGMIds().filter((id) => game.users.get(id)?.active);
 
 function sendOwn(userId, always = false) {
   const v = ownView(state, userId);
@@ -129,7 +178,7 @@ function sendOwn(userId, always = false) {
   const json = JSON.stringify(v);
   if (!always && sent.get(userId) === json) return;
   sent.set(userId, json);
-  emitSocket(FEATURE_ID, { t: "own", view: v }, { recipients: [userId] });
+  send({ t: "own", view: v }, [userId]);
 }
 
 function deliver(n, before) {
@@ -142,23 +191,21 @@ function deliver(n, before) {
     if (!ids.length) return;
     const msg = { t: news.t, ...(news.who ? { who: news.who } : {}) };
     if (news.t === "shown") { const r = readable(h); msg.h = { ...r, plain: "", pages: [{ front: r.pages[0].front, back: null }] }; }
-    emitSocket(FEATURE_ID, { t: "news", n: msg }, { recipients: ids });
+    send({ t: "news", n: msg }, ids);
     return;
   }
   const ids = to === "all" ? active.filter((u) => !isStreamLogin(u) && u.id !== not).map((u) => u.id)
     : to === "gms" ? truthGMIds().filter((id) => game.users.get(id)?.active) : to.filter((id) => game.users.get(id)?.active);
-  if (news.t === "went" && !news.name && news.where === "party" && h) news.name = titleOf(h);
+  if (news.t === "went" && !news.name && news.where === "party" && h) news.name = titleOf(readable(h));
   if (["shown", "slipped", "picked", "forGM"].includes(news.t) && h) news.h = readable(h);
-  if (news.name) news.name = readable({ id: "", name: news.name, from: "", plain: "", pages: [] }).name;
-  const others = ids.filter((id) => id !== game.user.id);
-  if (others.length) emitSocket(FEATURE_ID, { t: "news", n: news }, { recipients: others });
+  if (ids.length) send({ t: "news", n: news }, ids);
   if (ids.includes(game.user.id)) tell(news);
 }
 
 /* ── becoming the authority ────────────────────────────────────────────── */
 
 function ready() {
-  if (!isAuthority()) return loading ?? Promise.resolve();
+  if (!mayWrite()) return loading ?? Promise.resolve();
   loading ??= takeOver().catch((e) => {
     warn("handouts | the Vault could not be opened", e);
     ui.notifications.error("GLHO.error.vault", { localize: true });
@@ -168,36 +215,71 @@ function ready() {
 }
 
 async function takeOver() {
+  if (!await claim()) { loading = null; hello(); return; }
   const got = await vault.load();
   // Another GM may hold something newer than the file: theirs was about to be written.
-  const gms = truthGMIds().filter((id) => id !== game.user.id && game.users.get(id)?.active);
+  const gms = activeGMs().filter((id) => id !== game.user.id);
   if (gms.length) {
-    emitSocket(FEATURE_ID, { t: "hello" }, { recipients: gms });
+    send({ t: "hello" }, gms);
     await new Promise((r) => setTimeout(r, 700));
   }
-  const newer = state && state.seq > got.state.seq;
-  if (!newer) state = got.state;
-  else vault.save(state, 0);
+  // So may this window, from just before it was reloaded.
+  const left = recall(LEFT());
+  const mine = left ? cleanState(left) : null;
+  if (mine && mine.seq > (state?.seq ?? 0)) state = mine;
+  if (state && state.seq > got.state.seq) vault.save(state, 0);
+  else state = got.state;
   if (!got.secret) ui.notifications.warn(t("GLHO.vault.notPrivate", { path: vault.folder() }), { permanent: true });
   wasAuthority = true;
-  sent.clear();
+  sent.clear(); put.clear();
   publish();
   changed();
 }
 
 function seats() {
   if (!seesTruth()) return;
-  if (isAuthority()) { if (!wasAuthority || !state) { loading = null; ready(); } } else if (wasAuthority) {
-    wasAuthority = false; loading = null;
-    vault.flush();
+  if (isAuthority()) { if (!writer && (!wasAuthority || !state)) ready(); } else {
+    writer = null;
+    if (wasAuthority) { wasAuthority = false; loading = null; vault.flush(); }
   }
+}
+
+/* ── what a reload would lose ──────────────────────────────────────────── */
+
+const LEFT = () => `glho.left.${game.world.id}.${game.user.id}`;
+const DRAFT = () => `glho.draft.${game.world.id}.${game.user.id}`;
+/** Read it once. In this window's own storage: nobody else who uses this browser later finds it. */
+function recall(key) {
+  try { const v = sessionStorage.getItem(key); sessionStorage.removeItem(key); return JSON.parse(v ?? "null"); } catch { return null; }
+}
+const remember = (key, value) => { try { sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* no room */ } };
+let unsaved = () => null;
+/** The maker says what it has that isn't saved: fn() → { draft, sent }, or null. `sent`: a save is on its way. */
+export const onLeave = (fn) => { unsaved = fn; };
+function leave() {
+  const typed = seesTruth() ? unsaved() : null;
+  if (typed) remember(DRAFT(), typed);
+  if (!mayWrite()) return;
+  if (state && vault.unsaved()) { remember(LEFT(), state); vault.flush(); }
+  if (wasAuthority) send({ t: "bye" }, [game.user.id]);
+}
+/** What was being typed when the window was reloaded. */
+async function pickUpDraft() {
+  const typed = seesTruth() ? recall(DRAFT()) : null;
+  if (!typed?.draft) return;
+  const { draft, sent: onItsWay } = typed;
+  // The save that was on its way may have arrived: then this is the one after it.
+  if (onItsWay && view.state?.handouts[draft.id]?.rev === draft.rev + 1) draft.rev += 1;
+  const res = await act({ t: "save", handout: draft }, { quiet: true });
+  if (res.error === "stale") await act({ t: "save", handout: { ...draft, id: newId(), rev: 0 } });
+  else if (res.error) remember(DRAFT(), typed);
 }
 
 /* ── a thing in somebody's hand doesn't stay there ─────────────────────── */
 
 const letGo = (user) => act({ t: "let-go", user }, { quiet: true });
 function watchHands() {
-  if (!isAuthority() || !state) return;
+  if (!mayWrite() || !state) return;
   for (const [u, h] of Object.entries(state.held)) if (Date.now() - h.at > TIMES.held) letGo(u);
 }
 
@@ -210,16 +292,32 @@ const cleanOwn = (raw) => {
 };
 
 async function receive(msg, _claimed, { attested }) {
+  if (msg.tab === TAB) return;
   const from = attested ? game.users.get(attested) : null;
   if (!from) return;
   const fromGM = seesTruth(from);
+  const fromMe = from.id === game.user.id && fromGM;
   switch (msg.t) {
     case "op": {
-      if (!isAuthority()) return;
+      if (!mayWrite()) return;
+      await ready();
+      if (!mayWrite()) return;
       const res = await run(msg.op, from.id);
-      emitSocket(FEATURE_ID, { t: "ack", rid: msg.rid, res }, { recipients: [from.id] });
+      send({ t: "ack", rid: msg.rid, res }, [from.id]);
       return;
     }
+    case "claim":
+      // Another window of this GM asks. Who already writes goes on; of two that ask at once, one does.
+      if (fromMe && mayWrite() && (wasAuthority || TAB < msg.tab)) send({ t: "mine" }, [from.id]);
+      return;
+    case "mine":
+      if (!fromMe) return;
+      writer = msg.tab;
+      if (wasAuthority) { wasAuthority = false; loading = null; }
+      return;
+    case "bye":
+      if (fromMe && writer === msg.tab) { writer = null; seats(); }
+      return;
     case "ack": {
       if (!fromGM) return;
       const done = waiting.get(msg.rid);
@@ -228,15 +326,16 @@ async function receive(msg, _claimed, { attested }) {
       return;
     }
     case "hello":
-      if (fromGM && seesTruth()) { if (state) emitSocket(FEATURE_ID, { t: "gm", state }, { recipients: [from.id] }); return; }
-      if (!isAuthority() || isStreamLogin(from)) return;
+      if (fromGM && seesTruth()) { if (state) send({ t: "gm", state, writes: wasAuthority }, [from.id]); return; }
+      if (!mayWrite() || isStreamLogin(from)) return;
       await ready();
       if (state) sendOwn(from.id, true);
       return;
     case "gm": {
       if (!fromGM || !seesTruth()) return;
       const s = cleanState(msg.state);
-      if (state && s.seq < state.seq) return;
+      // The one that writes is right, also when it began again from an older file.
+      if (state && s.seq < state.seq && !(msg.writes && !wasAuthority && from.id === authorityGM()?.id)) return;
       if (wasAuthority && state && s.seq <= state.seq) return;
       state = s;
       changed();
@@ -245,6 +344,7 @@ async function receive(msg, _claimed, { attested }) {
     case "own":
       if (!fromGM || !isPlayer()) return;
       own = cleanOwn(msg.view);
+      live = true;
       // Their own copy, for a night without the GM. It is theirs to read.
       try { localStorage.setItem(CACHE(), JSON.stringify(own)); } catch { /* no room: it is asked for again */ }
       changed();
@@ -262,8 +362,8 @@ async function receive(msg, _claimed, { attested }) {
 
 const hello = () => {
   if (isStreamLogin(game.user)) return;
-  const to = seesTruth() ? truthGMIds().filter((id) => id !== game.user.id) : [authorityGM()?.id].filter(Boolean);
-  if (to.length) emitSocket(FEATURE_ID, { t: "hello" }, { recipients: to });
+  const to = seesTruth() ? activeGMs() : [authorityGM()?.id].filter(Boolean);
+  if (to.length) send({ t: "hello" }, to);
 };
 
 export async function start() {
@@ -274,16 +374,20 @@ export async function start() {
   Hooks.on("userConnected", (user, connected) => {
     setTimeout(() => {
       seats();
-      if (connected && user.isGM && !isAuthority()) hello();
-      if (!connected && isAuthority() && state?.held[user.id]) setTimeout(() => { if (!game.users.get(user.id)?.active) letGo(user.id); }, TIMES.gone);
+      if (!view.gmHere) live = false;
+      if (connected && user.isGM && !mayWrite()) hello();
+      if (!connected && mayWrite() && state?.held[user.id]) setTimeout(() => { if (!game.users.get(user.id)?.active) letGo(user.id); }, TIMES.gone);
       if (!connected) sent.delete(user.id);
       changed();
     }, 50);
   });
-  onSocketConnection((on) => { if (on) setTimeout(() => { seats(); hello(); }, 500); });
-  window.addEventListener("beforeunload", () => { if (vault.unsaved()) vault.flush(); });
+  onSocketConnection((on) => {
+    if (!on) { live = false; return; }
+    setTimeout(() => { if (vault.unsaved()) vault.flush(); sent.clear(); seats(); hello(); }, 500);
+  });
+  window.addEventListener("beforeunload", leave);
   setInterval(watchHands, 15000);
-  if (isAuthority()) ready(); else hello();
+  if (mayWrite()) ready().then(pickUpDraft); else { hello(); setTimeout(pickUpDraft, 1500); }
 }
 
 export const gmTools = { kindOf, apply };
