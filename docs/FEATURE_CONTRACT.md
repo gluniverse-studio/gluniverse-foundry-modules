@@ -225,6 +225,7 @@ rather than at the end.
 | hexcrawl           | hex.                         | null              | —               | off     |
 | theatre            | th.                          | null              | —               | off     |
 | cutscene           | cut.                         | null              | —               | off     |
+| handouts           | ho.                          | null              | —               | off     |
 | roleplay-chat      | rp.                          | null              | —               | off     |
 | chat-cards         | cc.                          | pf2e              | —               | off     |
 | diorama            | dio.                         | null              | —               | off     |

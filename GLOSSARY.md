@@ -217,6 +217,36 @@ Clicking a thumbnail cues it (only the GM sees it); Go puts the cued Shot on air
 collapses to a single line.
 _Avoid_: filmstrip, mixer
 
+## Handouts
+
+**Handout**:
+A thing from the world of the game that somebody can hold: a letter, a map, a photograph, a
+carved stone. It has pages, and each page a front and maybe a back.
+_Avoid_: document, prop, journal
+
+**Template**:
+A kind of thing to type on (Wanted bill, Field order), with a few **variations** of its look.
+A handout from **your own picture** has no words of its own.
+_Avoid_: theme, preset
+
+**Give** (a handout):
+To put it in somebody's hands: **show everyone**, **slip it** to chosen players, or **leave
+it on the map**. Before that it is **not given yet**, and no player's browser has it.
+_Avoid_: share, send, reveal (Cutscene's word)
+
+**Desk**:
+Where what the party found lies, and beside it what is **just yours**. Anybody may move what
+lies on the party's side.
+_Avoid_: inventory, journal, board
+
+**Hold** (a handout):
+To have it up in front of you. Somebody who picked one up decides where it goes: the party's
+Desk, their own, or back.
+
+**Vault**:
+The two files the GMs' browsers keep every handout in, in a folder players can't browse.
+_Avoid_: library (Cutscene's), database
+
 ## Cutscene
 
 A full-screen beat played over the scene to the players the GM chooses, then taken away

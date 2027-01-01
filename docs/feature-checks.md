@@ -1992,6 +1992,38 @@ for headless stills). The Theatre window is a pure view too
 `/.preview/theatre-apps.html`; every `data-action` needs a handler in
 `apps/window.mjs`. See `docs/THEATRE.md`.
 
+**When touching Handouts** (`features/handouts/`, `styles/handouts*.css`, the
+`GLHO` faces in `styles/gl-fonts.css`, `lang/handouts.en.json`,
+`assets/handouts/`), re-run its check. Everything it covers fails silently:
+
+```bash
+node tools/handouts-check.mjs
+node tools/handouts-preview.mjs && node tools/preview-server.mjs   # /.preview/handouts.html
+```
+
+Zero problems required. The preview draws every template with the shipped
+renderer (`family=`, `t=`, `w=`, `wear=`, `edit=1`, `thai=1`, `bg=`), and lists
+in `window.over` what runs out of room. Look at it after any change to
+`handouts-things.css`.
+
+**What has not been given never goes in a document, a flag or a setting.**
+Foundry sends every one of those to every browser. State lives in the Vault
+(`vault.mjs`) and travels by socket with `recipients`; only the party's Desk and
+the marks on the map are world settings. A new field on a Handout must be added
+to `readable()` on purpose, or it reaches nobody. A word in `||bars||` is
+replaced before it leaves the GM's browser, not when it is drawn. A name made
+from its words (`nameOf`) is asked of `readable(h)` when it goes to anybody else.
+
+**An operation is judged by who the server says sent it** (`meta.attested`),
+in `model.mjs` `apply`, on the authority's browser. Never by a name in the
+message. The stream login is a GM to Foundry and never one here.
+
+**With two players and the stream login, by hand:** slip one to a player and
+look for a word of it in another's console (`game.settings`, the socket,
+`localStorage`); pick one up from the map; reload with it in hand; give, undo,
+take back; the same in a fight, where nothing may come up by itself. See
+`docs/HANDOUTS.md` and `docs/adr/0034-handouts-live-in-a-vault.md`.
+
 **When touching Cutscene** (`features/cutscene/`, `styles/cutscene*.css`,
 `lang/cutscene.en.json`), re-run its check. Everything it covers fails
 silently:
