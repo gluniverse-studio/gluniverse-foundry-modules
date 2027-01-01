@@ -66,6 +66,8 @@ class Desk {
   }
 
   key(e) {
+    // What is held up in a fight, or a question, answers its own keys.
+    if (e.target?.closest?.("#glho-hand, dialog")) return;
     if (document.querySelector("#glho-hand:not(.is-fight), .glho-write") || e.ctrlKey || e.metaKey) return;
     const typing = e.target?.closest?.("input, textarea, [contenteditable]:not([contenteditable='false'])");
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (this.find) { this.find = ""; this.draw(); } else this.close(); return; }

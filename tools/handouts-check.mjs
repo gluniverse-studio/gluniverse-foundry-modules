@@ -134,6 +134,14 @@ no(slipped.state, { t: "aside", id: "constructor", on: true }, A, "putting aside
   const lies = step(page, { t: "leave", id: P, scene: "scene", x: 0, y: 0 }, GM).state;
   no(lies, { t: "unwrite", id: P }, A, "throwing away what lies on the map");
   ok(!step(page, { t: "unwrite", id: P }, A).state.handouts[P], "thrown away, it is gone");
+  // A GM writes on a player's page, with words under a bar.
+  const was = page.handouts[P];
+  const edited = step(page, { t: "save", handout: { ...was, pages: [{ front: { ...was.pages[0].front, f: { body: `Seen. ||${BAR}||` } }, back: null }] } }, GM).state;
+  ok(edited.handouts[P].by === A.id && !seen(edited, A).includes(BAR), "what a GM blacks out on a player's own page never reaches them");
+  no(edited, { t: "write", handout: { ...was } }, A, "writing over what the GM wrote on it");
+  ok(!seen(step(edited, { t: "save", handout: { ...edited.handouts[P], name: "Renamed", edited: false } }, GM).state, A).includes(BAR), "nor after the next save");
+  const taken = step(page, { t: "take", id: P }, GM).state;
+  ok(!M.isKept(taken, taken.handouts[P]), "a page the GM took back is in the GM's library, not lost to everybody");
 }
 
 /* ── the Desk ──────────────────────────────────────────────────────────── */

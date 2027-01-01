@@ -36,6 +36,9 @@ const listeners = new Set();
 const TAB = newId(12);
 let writer = null;     // the other window of this GM that writes, if there is one
 /** Is it this window that changes the state? Never the stream login's, even with no other GM here. */
+const others = new Map(); // this user's other windows → when one was last heard
+const HEARD = 150_000;    // a hidden tab's clock may tick once a minute
+const othersHere = () => [...others.values()].some((at) => Date.now() - at < HEARD);
 const mayWrite = () => seesTruth() && isAuthority() && !writer;
 /** Tell some users. The server sends it to all their windows, this one too: `tab` tells them apart. */
 const send = (msg, recipients) => emitSocket(FEATURE_ID, { ...msg, tab: TAB }, { recipients });
@@ -46,6 +49,20 @@ async function claim() {
   send({ t: "claim" }, [game.user.id]);
   await new Promise((r) => setTimeout(r, 400));
   return !writer;
+}
+
+/** Another window writes. Is it still there? It may have been closed without a word; then this one takes its place. */
+let asking = null, heard = null;
+function writerThere() {
+  return asking ??= new Promise((r) => {
+    heard = r;
+    send({ t: "ping" }, [game.user.id]);
+    setTimeout(() => r(false), 1200);
+  }).then((there) => {
+    asking = heard = null;
+    if (!there && writer) { writer = null; wasAuthority = false; loading = null; seats(); }
+    return there;
+  });
 }
 
 const get = (key, fallback) => { try { return game.settings.get(SUITE_ID, key) ?? fallback; } catch { return fallback; } };
@@ -119,8 +136,8 @@ export async function act(op, { quiet = false } = {}) {
     });
     // The other window was closed without a word: this one takes its place.
     if (res.late && writer) {
-      writer = null; wasAuthority = false; loading = null;
-      return act(op, { quiet });
+      await writerThere();
+      return writer ? res : act(op, { quiet });
     }
   }
   if (res.error && !quiet) ui.notifications.warn(t(`GLHO.error.${res.error}`));
@@ -166,7 +183,7 @@ function publish() {
   set(SETTINGS.layout, layoutView(state));
   set(SETTINGS.lying, lyingView(state));
   for (const u of playerUsers()) if (u.active) sendOwn(u.id);
-  send({ t: "gm", state, writes: true }, activeGMs());
+  send({ t: "gm", state, writes: true }, activeGMs().filter((id) => id !== game.user.id || othersHere()));
 }
 /** The GMs who are here, this one's other windows too. */
 const activeGMs = () => truthGMIds().filter((id) => game.users.get(id)?.active);
@@ -217,11 +234,13 @@ function ready() {
 async function takeOver() {
   if (!await claim()) { loading = null; hello(); return; }
   const got = await vault.load();
+  if (writer) return;
   // Another GM may hold something newer than the file: theirs was about to be written.
   const gms = activeGMs().filter((id) => id !== game.user.id);
   if (gms.length) {
     send({ t: "hello" }, gms);
     await new Promise((r) => setTimeout(r, 700));
+    if (writer) return;
   }
   // So may this window, from just before it was reloaded.
   const left = recall(LEFT());
@@ -297,9 +316,10 @@ async function receive(msg, _claimed, { attested }) {
   if (!from) return;
   const fromGM = seesTruth(from);
   const fromMe = from.id === game.user.id && fromGM;
+  if (fromMe) others.set(msg.tab, Date.now());
   switch (msg.t) {
     case "op": {
-      if (!mayWrite()) return;
+      if (!seesTruth() || !isAuthority() || (writer && await writerThere())) return;
       await ready();
       if (!mayWrite()) return;
       const res = await run(msg.op, from.id);
@@ -313,9 +333,14 @@ async function receive(msg, _claimed, { attested }) {
     case "mine":
       if (!fromMe) return;
       writer = msg.tab;
+      heard?.(true);
       if (wasAuthority) { wasAuthority = false; loading = null; }
       return;
+    case "ping":
+      if (fromMe && mayWrite() && wasAuthority) send({ t: "mine" }, [from.id]);
+      return;
     case "bye":
+      if (fromMe) others.delete(msg.tab);
       if (fromMe && writer === msg.tab) { writer = null; seats(); }
       return;
     case "ack": {
@@ -334,6 +359,8 @@ async function receive(msg, _claimed, { attested }) {
     case "gm": {
       if (!fromGM || !seesTruth()) return;
       const s = cleanState(msg.state);
+      // Two windows of this GM that both write: the one with the lower name goes on.
+      if (fromMe && msg.writes && isAuthority() && (!wasAuthority || msg.tab < TAB)) { writer = msg.tab; wasAuthority = false; loading = null; }
       // The one that writes is right, also when it began again from an older file.
       if (state && s.seq < state.seq && !(msg.writes && !wasAuthority && from.id === authorityGM()?.id)) return;
       if (wasAuthority && state && s.seq <= state.seq) return;
@@ -384,9 +411,11 @@ export async function start() {
   onSocketConnection((on) => {
     if (!on) { live = false; return; }
     setTimeout(() => { if (vault.unsaved()) vault.flush(); sent.clear(); seats(); hello(); }, 500);
+    // What was written while the line was down may never have arrived. Another GM may have gone on: hear them first.
+    setTimeout(() => { if (wasAuthority && mayWrite() && state) { put.clear(); publish(); } }, 1500);
   });
   window.addEventListener("beforeunload", leave);
-  setInterval(watchHands, 15000);
+  setInterval(() => { watchHands(); if (writer) writerThere(); }, 15000);
   if (mayWrite()) ready().then(pickUpDraft); else { hello(); setTimeout(pickUpDraft, 1500); }
 }
 

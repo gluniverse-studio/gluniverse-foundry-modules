@@ -35,7 +35,7 @@ const pickFoundry = () => new Promise((resolve) => {
 /* ── giving ────────────────────────────────────────────────────────────── */
 
 /** What was given a moment ago from the window, while it can be undone. */
-let lastGiven = null;
+let lastGiven = null, gifts = 0;
 
 /** Give it one way or another, with Undo for a few seconds. Used by the window and the palette. */
 export async function give(id, how, users = []) {
@@ -54,7 +54,7 @@ export async function give(id, how, users = []) {
   const ms = how === "show" ? 20000 : 8000;
   // With the window open on it, Undo is where it was given; anywhere else a card says so.
   if (app?.rendered && !app.minimized && app.draft?.id === id) {
-    const mine = lastGiven = { id, was, how };
+    const mine = lastGiven = { id, was, how, n: ++gifts };
     app.drawGive();
     setTimeout(() => { if (lastGiven === mine) { lastGiven = null; app?.rendered && app.drawGive(); } }, ms);
     return;
@@ -524,7 +524,7 @@ function makerClass() {
       const just = lastGiven?.id === id ? lastGiven : null;
       const forget = () => { lastGiven = null; };
       // Nothing of it changed: leave the buttons alone, one may be under the pointer.
-      const is = JSON.stringify([id, where, given, read, just?.how, !!canvas?.ready, [...this.slipTo], people.map((u) => [u.id, u.active, nameOfUser(u.id), u.name, !!s?.own[u.id]?.[id]])]);
+      const is = JSON.stringify([id, where, given, read, just?.n, !!canvas?.ready, [...this.slipTo], people.map((u) => [u.id, u.active, nameOfUser(u.id), u.name, !!s?.own[u.id]?.[id]])]);
       if (is === this.giveIs && box.childElementCount) return;
       this.giveIs = is;
       const said = box.querySelector(".glho-saved")?.textContent ?? "";

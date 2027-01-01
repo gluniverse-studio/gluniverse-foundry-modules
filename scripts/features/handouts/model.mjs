@@ -80,6 +80,8 @@ export function cleanHandout(raw) {
     plain: text(h.plain, LIMITS.plain),
     pages,
     by: isId(h.by) ? h.by : null,
+    // A GM has written on this player's page: there may be words under its bars now.
+    ...(h.edited ? { edited: true } : {}),
     at: num(h.at, 0, 9e15, 0),
     // `ver` moves when what its readers see changes; `rev` with every save, and only GMs hear it.
     ver: Math.round(num(h.ver, 1, 1e9, 1)),
@@ -167,8 +169,8 @@ export function cleanState(raw) {
 export const holders = (state, id) => Object.keys(state.own).filter((u) => state.own[u]?.[id]);
 export const isGiven = (state, id) => !!state.party[id] || !!state.lying[id] || holders(state, id).length > 0 || Object.values(state.held).some((h) => h.id === id);
 const mayRead = (state, user, id) => !!state.party[id] || !!state.own[user]?.[id] || state.held[user]?.id === id;
-/** A page a player wrote and nobody else has: theirs, and not the GM's to read. */
-export const isKept = (state, h) => !!h?.by && !state.party[h.id] && !state.lying[h.id] && !holders(state, h.id).some((u) => u !== h.by) && !Object.entries(state.held).some(([u, x]) => x.id === h.id && u !== h.by);
+/** A page a player wrote, has, and nobody else has: theirs, and not the GM's to read. One the GM took back is the GM's. */
+export const isKept = (state, h) => !!h?.by && (!!state.own[h.by]?.[h.id] || state.held[h.by]?.id === h.id) && !state.party[h.id] && !state.lying[h.id] && !holders(state, h.id).some((u) => u !== h.by) && !Object.entries(state.held).some(([u, x]) => x.id === h.id && u !== h.by);
 /** Its name as the players may read it. */
 const publicName = (h) => nameOf(readable(h));
 const readBy = (state, id) => Object.keys(state.read[id] ?? {});
@@ -212,10 +214,13 @@ export function apply(before, op, who, world) {
         if (old && old.rev !== c.rev) return no("stale");
         c.rev += 1;
         // A page a player keeps to themselves is theirs: a GM can't rewrite it by accident.
-        if (old?.by && old.by !== who.id) c.by = old.by;
+        c.by = old?.by ?? null;
         c.at = old?.at || now;
         c.ver = old ? old.ver : 1;
         const words = (x) => JSON.stringify([x.pages, x.plain]);
+        const wrote = !!old && (words(old) !== words(c) || old.name !== c.name);
+        delete c.edited;
+        if (c.by && (old.edited || wrote)) c.edited = true;
         if (old && words(old) !== words(c)) {
           // Changed after it was given: everyone who has it gets "New" on it again.
           if (isGiven(state, c.id)) c.ver = old.ver + 1;
@@ -391,9 +396,10 @@ export function apply(before, op, who, world) {
       const c = cleanHandout({ ...op.handout, by: who.id });
       for (const s of sides(c)) if (s.pic?.file) delete s.pic;
       const old = state.handouts[c.id];
-      if (old && (old.by !== who.id || holders(state, c.id).some((u) => u !== who.id) || state.party[c.id] || state.lying[c.id] || Object.values(state.held).some((x) => x.id === c.id))) return no("notYours");
+      if (old && (old.by !== who.id || old.edited || !state.own[who.id]?.[c.id] || holders(state, c.id).some((u) => u !== who.id) || state.party[c.id] || state.lying[c.id] || Object.values(state.held).some((x) => x.id === c.id))) return no("notYours");
       const count = Object.values(state.handouts).filter((x) => x.by === who.id).length;
       if (!old && count >= LIMITS.pagesByPlayer) return no("manyPages");
+      delete c.edited;
       c.at = old?.at || now; c.ver = (old?.ver ?? 0) + 1; c.rev = (old?.rev ?? 0) + 1; c.from = "";
       state.handouts[c.id] = c;
       toOwn(who.id, c.id);
@@ -440,8 +446,8 @@ export function ownView(state, user) {
   for (const id of new Set([...ids, ...Object.keys(state.party)])) { const r = state.read[id]?.[user]; if (r) read[id] = r.ver; }
   return {
     seq: state.seq,
-    // A page of their own they get as they typed it, to go on with it.
-    handouts: Object.fromEntries([...ids].map((id) => { const h = state.handouts[id]; return [id, h.by === user ? { ...readable(h), pages: structuredClone(h.pages) } : readable(h)]; })),
+    // A page of their own they get as they typed it, to go on with it. Once a GM wrote on it, as everybody would.
+    handouts: Object.fromEntries([...ids].map((id) => { const h = state.handouts[id]; return [id, h.by !== user ? readable(h) : h.edited ? { ...readable(h), edited: true } : { ...readable(h), pages: structuredClone(h.pages) }]; })),
     desk: structuredClone(own),
     held: held ? { id: held.id, back: !!held.was } : null,
     // "You and Tamsin have this": the others it was slipped to.
