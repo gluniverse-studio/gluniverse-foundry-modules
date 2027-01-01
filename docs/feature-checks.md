@@ -2334,7 +2334,12 @@ silently:
 
 ```bash
 node tools/pf2e-rail-check.mjs
+node --test tests/pf2e-risks.test.mjs   # the marks: who could react, flat checks, reach
 ```
+
+**A player's mark may hold only what they have learnt**, and a missing one must say
+nothing: read another creature through `factsOf` in `risk-read.mjs` and nowhere else
+("What attacks, and what could go wrong" in `docs/PF2E_RAIL.md`).
 
 Zero problems required. Four things are worth knowing before you change it.
 

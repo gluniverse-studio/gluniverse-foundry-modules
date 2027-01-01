@@ -485,6 +485,49 @@ row keeps still while attacks land, so every bonus reads at a glance. (A
 live step that grew, faded and slid was tried and taken out: too much moved
 to judge a number by.)
 
+## What attacks, and what could go wrong (`risks.mjs`, `risk-read.mjs`, `risk-marks.mjs`)
+
+**Red attacks.** Whatever has the attack trait (Strikes, blasts, attack spells,
+Trip and the like) carries a red light at its foot: pressing it moves the MAP.
+CSS dims it over the `data-map` the host already drives, so the steps
+themselves stay equal and still. Using an attack-trait spell or action from the
+HUD steps the tally too (`hasAttack`).
+
+**Amber warns.** Nothing that warns is red. A press can carry, at most three:
+
+| Mark | Says |
+|---|---|
+| a foe's face and a lit amber edge | that foe could react to this (Reactive Strike against a manipulate, move or ranged attack, and every reaction whose Trigger text names one) |
+| "20% fails" and a dashed edge | a flat check stands before it: the target concealed or hidden, yourself grabbed, stupefied, deafened, dazzled or blinded. Several are taken together |
+| a small sign | out of reach or range, past the first range increment, or the target is immune or resists every damage type of it |
+
+Cards show them all, rows one (who could react, else the check, else the sign).
+The peek, the press's name for screen readers and a skill action's tooltip say
+each in words. A flat check all Strikes share is one line under the Strikes.
+
+**A player's marks are made of what they have learnt.** `risk-read.mjs` is the
+only file that reads another creature, behind one gate (`factsOf`): the GM and
+whoever may open its sheet read the truth, everybody else the Creaturedex
+snapshot handed out to them, a false one included. Reach comes from size and
+the learnt Strikes. A foe the viewer can't see, or that is undetected, isn't
+there at all. **What is left out is left out without a word**: never add a "?"
+or an "unknown" mark, it would tell them that something is hidden.
+
+**Marks are paint.** They are put onto the drawn rail after every draw
+(`marks()` in the host) and never enter the model, so a token that walks or a
+target that is picked doesn't rebuild the hand. Movement and sight are
+debounced (`TIMING.risksAfterMove`), and only a node whose words changed is
+touched. The client setting `ph.risks` turns the warnings off; the red light stays.
+
+**What it can't know.** Whether a foe has already used its reaction this round;
+cover and line of effect; a trigger that isn't in PF2e's English wording (the
+Reactive Strike family is known by name); which of a foe's reactions needs
+more than its trigger says. With the Creaturedex off, players see no foe
+reactions. So a mark is a "could", and its absence is no promise.
+
+Rules: `node --test tests/pf2e-risks.test.mjs`. To see it:
+`/.preview/pf2e-rail.html?risks=1` (`risks=atk` for the red light alone).
+
 ## Skills
 
 **The Skills tab is the plain checks.** Every skill and Lore is one press,

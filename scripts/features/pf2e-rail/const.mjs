@@ -51,6 +51,9 @@ export const TIMING = Object.freeze({
   /** A refresh waits for the next frame, or this long where frames are
    *  starved (a background tab). */
   refreshFallback: 120,
+  /** After a token has moved, or what is seen has changed, the marks of what
+   *  could go wrong are read again this much later: once, where it stops. */
+  risksAfterMove: 180,
   /** A thrown card waits this long for the redraw that replaces it, then
    *  comes back: a cast that changed nothing left nothing to redraw. */
   cardReturn: 600,

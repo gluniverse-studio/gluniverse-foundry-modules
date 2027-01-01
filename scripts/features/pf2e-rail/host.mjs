@@ -76,6 +76,9 @@ import { medicOf, nextRank } from "./medic.mjs";
 import { dedicationsAt, dedicationsOf } from "./kits/dedication.mjs";
 import { DEDPANEL } from "./kits/dedication-view.mjs";
 import { dedPress, dedStagesNow, playThrallBeats, thrallCtx } from "./kits/dedication-act.mjs";
+import { risksOf, wordsOf } from "./risks.mjs";
+import { actionThing, blastThing, forget as forgetRisks, itemThing, situationOf, skillThing, spellThing, strikeThing } from "./risk-read.mjs";
+import { paint as paintRisks } from "./risk-marks.mjs";
 import { THRALL_FLAG, thrallBeats } from "./kits/thralls.mjs";
 import { actionMod, battleMedicine, patientFace, treatWounds } from "./medicine.mjs";
 import { rollTreatCondition } from "./treat-condition.mjs";
@@ -97,6 +100,9 @@ const skipDefeated = () => { try { return !!game.settings.get("core", "combatTra
 /* PF2e's reroll (a Hero Point, a mythic point) posts a new message whose
    check context says so; it answers the press the first roll echoed on. */
 const isReroll = (m) => !!(m?.flags?.pf2e?.context?.isReroll || m?.rolls?.[0]?.options?.isReroll);
+/** It has the attack trait, so it counts towards the multiple attack penalty. */
+const hasAttack = (item) => list(item?.system?.traits?.value).includes("attack");
+const safeSync = (fn) => { try { return fn(); } catch { return null; } };
 const safe = async (fn) => { try { return await fn(); } catch { return null; } };
 const range = (r) => (r && Number.isFinite(r.lo) && Number.isFinite(r.hi) ? (r.lo === r.hi ? r.lo : { lo: r.lo, hi: r.hi }) : null);
 /** A check's name as PF2e prints it: Perception, a save, a skill. */
@@ -285,12 +291,20 @@ export class RailHost {
     const stale = (doc) => {
       const actor = doc?.documentName === "Actor" ? doc : doc?.parent?.documentName === "Actor" ? doc.parent : doc?.actor ?? null;
       if (actor) this.cache.delete(actor.uuid); else this.cache.clear();
+      forgetRisks(actor);
       this.schedule();
     };
     for (const h of ["updateActor", "createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) this.on(h, stale);
     for (const h of ["updateCombat", "createCombat", "deleteCombat", "combatStart", "createCombatant", "updateCombatant", "deleteCombatant",
       "targetToken", "controlToken", "createToken", "deleteToken", "deleteActor", "canvasReady", "updateWorldTime"]) this.on(h, () => this.schedule());
     this.on("updateToken", (doc, change) => { if (["name", "disposition", "hidden", "actorId", "ring", "texture", "x", "y"].some((k) => k in (change ?? {}))) this.schedule(); });
+    /* a token on its way counts from where it stops */
+    const soon = (then) => { clearTimeout(this.riskT); this.riskT = setTimeout(then, TIMING.risksAfterMove); };
+    this.on("moveToken", (doc) => soon(async () => {
+      await Promise.resolve(doc?.object?.movementAnimationPromise).catch(() => {});
+      this.marks();
+    }));
+    this.on("sightRefresh", () => soon(() => this.marks()));
     this.on("updateUser", (user, change) => {
       if (user.id === game.user.id && ("character" in change || "flags" in change)) return this.schedule();
       /* another user's name, colour, role or character moves the stack's presence */
@@ -309,9 +323,10 @@ export class RailHost {
     this.on("collapseSidebar", () => requestAnimationFrame(() => this.place()));
     /* What the party knows (PF2e Odds' ledger, a Creaturedex reveal) moves the
        finder's chances, whether or not the Odds feature is on to notice. */
-    this.on("updateSetting", (setting) => {
+    /* (the first thing ever learnt creates the setting) */
+    for (const h of ["createSetting", "updateSetting"]) this.on(h, (setting) => {
       const key = String(setting?.key ?? "");
-      if (key.endsWith(".od.ledger") || key.endsWith(".od.partyKnowledge") || key.includes(".dex.")) { clearKnowledgeCache(); this.schedule(); }
+      if (key.endsWith(".od.ledger") || key.endsWith(".od.partyKnowledge") || key.includes(".dex.")) { clearKnowledgeCache(); forgetRisks(); this.schedule(); }
     });
     this.on("clientSettingChanged", (key) => {
       if (!String(key).startsWith(`${SUITE_ID}.ph.`)) return;
@@ -319,6 +334,41 @@ export class RailHost {
       this.dock();
       this.schedule();
     });
+  }
+
+  /* ── what could go wrong (risks.mjs) ─────────────────────────── */
+
+  /** What attacks, and what could go wrong with it: { attack, risks }, or null. `now` is where
+   *  the character stands (null out of a fight, or with the marks off). */
+  riskOf(key, now) {
+    const actor = this.subj?.actor;
+    const [kind, ...rest] = key.split(":");
+    const id = rest.join(":");
+    if (!actor) return null;
+    let thing = null;
+    if (kind === "strike" && id.startsWith("blast:")) {
+      const [, element, mr] = id.split(":");
+      this.riskBlasts ??= safeSync(() => list(new game.pf2e.ElementalBlast(actor).configs)) ?? [];
+      thing = blastThing(this.riskBlasts.find((x) => x.element === element), mr === "m", actor);
+    } else if (kind === "strike") thing = strikeThing(list(actor.system?.actions)[+id], actor);
+    else if (kind === "spell") { const ref = this.spellRef(id); if (ref.spell && !String(id).includes(".-.")) thing = spellThing(ref.spell); }
+    else if (kind === "action") { const it = actor.items?.get(id); if (it) thing = actionThing(it); }
+    else if (kind === "item") { const it = actor.items?.get(id); if (it) thing = itemThing(it); }
+    else if (kind === "skill") { const a = K.SKILL_ACTIONS.find((x) => x.slug === id); thing = skillThing(id, actor, { attack: !!a?.attack }); }
+    return thing ? { attack: thing.traits.has("attack"), risks: now ? risksOf(thing, now) : [] } : null;
+  }
+
+  /** Put the marks on the drawn rail. Once per draw and per refresh; a thing is asked once. */
+  marks() {
+    const root = this.root, m = this.model;
+    if (!root || !m) return;
+    try {
+      this.riskBlasts = null;
+      const now = game.combat?.started && setting(SETTINGS.risks, true) ? situationOf(this.subj?.actor, this.subj?.token) : null;
+      const asked = new Map();
+      this.riskNow = now;
+      paintRisks(root, (key) => { if (!asked.has(key)) asked.set(key, this.riskOf(key, now)); return asked.get(key); }, t);
+    } catch (e) { warn("PF2e HUD | marks", e); }
   }
 
   /** One refresh per frame however many hooks fire. A background tab starves
@@ -722,6 +772,7 @@ export class RailHost {
       mountHud(this.root, this.subj, this.model);
     }
     this.fresh = false;
+    this.marks();
   }
 
   clear() {
@@ -828,6 +879,7 @@ export class RailHost {
       else this.showPeek(again, root.querySelector(this.peek.anchor), this.peek, { again: true });
     }
     this.prev = this.model;
+    this.marks();
     this.dock();
   }
 
@@ -1123,6 +1175,7 @@ export class RailHost {
     const f = root.querySelector("[data-finder]");
     f.querySelector(".gph-results").scrollTop = scroll;
     this.settleFinder();
+    this.marks();
     if (from) D.slideSel(f, from);
     if (pinned) for (const b of f.querySelectorAll(`[data-skill-action="${CSS.escape(pinned)}"]`)) b.closest(".gph-fa")?.classList.add("is-pinning");
   }
@@ -1162,6 +1215,7 @@ export class RailHost {
     root.querySelector(".gph-peek")?.remove();
     root.querySelectorAll(".is-peek").forEach((x) => x.classList.remove("is-peek"));
     const fly = meta.kind === "skill";
+    if (!fly && ["strike", "spell", "action", "item"].includes(meta.kind)) model = { ...model, risks: wordsOf(this.riskOf(`${meta.kind}:${meta.id}`, this.riskNow)?.risks ?? [], t) };
     root.insertAdjacentHTML("beforeend", fly ? V.SKILLFLY(model, t) : V.PEEK(model, t));
     const peek = root.querySelector(".gph-peek");
     if (again) peek.classList.add("is-again");
@@ -1170,6 +1224,7 @@ export class RailHost {
     if (anchor.contains(game.tooltip?.element ?? null)) game.tooltip.deactivate();
     if (fly) D.placeFly(root, anchor, peek); else D.placePeek(root, anchor, peek);
     this.peek = { ...meta, model };
+    if (fly) this.marks();
   }
 
   closePeek() {
@@ -1621,7 +1676,7 @@ export class RailHost {
          that changed nothing (cancelled, refused) gets its card back */
       setTimeout(() => D.uncastCard(card), TIMING.cardReturn);
     }
-    this.spend(card.dataset.cost ?? null, false, ctx);
+    this.spend(card.dataset.cost ?? null, hasAttack(ref.spell), ctx);
   }
 
   async pressPeek(pa, event) {
@@ -1641,7 +1696,7 @@ export class RailHost {
       }
       /* Battle Medicine goes straight to the check (medicine.mjs), on the target */
       if (pa === "use" && featMatches(item?.slug, "battle-medicine") && this.model?.medic) return this.pressMedic("bm", this.root?.querySelector('[data-medic="bm"]') ?? document.createElement("button"), event);
-      if (pa === "use") { const ctx = this.spendCtx(); await useHeld(item, () => game.pf2e.rollItemMacro(item.uuid, event)); return this.spend(costOf(item), false, ctx); }
+      if (pa === "use") { const ctx = this.spendCtx(); await useHeld(item, () => game.pf2e.rollItemMacro(item.uuid, event)); return this.spend(costOf(item), hasAttack(item), ctx); }
       if (pa === "post") return item?.toMessage(event);
     }
     if (p.kind === "item") {

@@ -27,6 +27,7 @@ export const SETTINGS = Object.freeze({
   coreExploration: "ph.coreExploration",
   kitVolume: "ph.kitVolume",
   pinned: "ph.pinned",
+  risks: "ph.risks",
 });
 
 export const FLAGS = Object.freeze({
@@ -59,6 +60,11 @@ export function registerSettings() {
     name: "GLRAIL.settings.keepOpen.name",
     hint: "GLRAIL.settings.keepOpen.hint",
     scope: "client", config: true, type: Boolean, default: false,
+  });
+  game.settings.register(SUITE_ID, SETTINGS.risks, {
+    name: "GLRAIL.settings.risks.name",
+    hint: "GLRAIL.settings.risks.hint",
+    scope: "client", config: true, type: Boolean, default: true,
   });
   game.settings.register(SUITE_ID, SETTINGS.folded, { scope: "client", config: false, type: Boolean, default: false });
   game.settings.register(SUITE_ID, SETTINGS.pinned, { scope: "client", config: false, type: String, default: "" });

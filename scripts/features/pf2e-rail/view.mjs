@@ -668,12 +668,13 @@ export const RANKS = (h, t) => DLIST({
    A strike, a spell, an action or a feat, whole, over the thing it is a
    peek of, with that thing's own presses under it — the presses the chat
    card offers, so it can be used without posting it first. */
-export const PEEK = ({ name, from, traits = [], lines = [], text = "", actions = [], tone }, t) => `
+export const PEEK = ({ name, from, traits = [], lines = [], risks = [], text = "", actions = [], tone }, t) => `
 <div class="gph-peek"${tone ? ` data-tone="${tone}"` : ""}>
   <article class="gph-rule">
     <header><b>${esc(name)}</b>${from ? `<span>${from}</span>` : ""}</header>
     ${traits.length ? `<ul class="gph-traits">${traits.map((x) => `<li${x.tone ? ` data-tone="${x.tone}"` : ""}>${esc(x.label ?? x)}</li>`).join("")}</ul>` : ""}
     ${lines.length ? `<dl class="gph-lines">${lines.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
+    ${risks.length ? `<ul class="gph-rkwords">${risks.map((x) => `<li data-risk="${x.kind}">${esc(x.text)}</li>`).join("")}</ul>` : ""}
     ${text ? `<div class="gph-text">${text}</div>` : ""}
   </article>
   ${actions.length ? `<div class="gph-pacts">${actions.map((a) => `

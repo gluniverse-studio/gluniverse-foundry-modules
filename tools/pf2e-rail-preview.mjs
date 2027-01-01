@@ -233,6 +233,7 @@ import { momentsOf, playMoments } from '/scripts/features/pf2e-rail/moments.mjs'
 import { TIMING } from '/scripts/features/pf2e-rail/const.mjs';
 import * as K from '/scripts/features/pf2e-rail/skill-actions.mjs';
 import * as G from '/scripts/core/pf2e-degree.mjs';
+import { paint } from '/scripts/features/pf2e-rail/risk-marks.mjs';
 import { STATES, PEEKS, DRAWER_BODIES, KIT_MODELS, KIT_SEATS, KIT_SNIPER, KIT_SLAYER, KIT_SWASH, KIT_MONK, KIT_REAPER, KIT_THAUM, KIT_NECRO, TRAUMA_CASES, MEDIC_MODEL } from '/tools/pf2e-rail-fixtures.mjs';
 import { dedicationsAt, dedicationsOf } from '/scripts/features/pf2e-rail/kits/dedication.mjs';
 import { DEDPANEL } from '/scripts/features/pf2e-rail/kits/dedication-view.mjs';
@@ -603,6 +604,16 @@ try {
     });
     document.body.append(el);
   }
+  /* ?risks=1: a foe who could react, a concealed target, one that resists; ?risks=atk the red light alone */
+  const wight = { kind: 'reaction', who: 'Barrow Wight', name: 'Reactive Strike', img: art('iconics/Kyra.webp') ?? '' };
+  const sampleRisks = (key) => {
+    const [kind, id] = key.split(':');
+    const attack = kind === 'strike' || ['trip', 'grapple', 'shove', 'disarm', 'reposition', 'escape'].includes(id) || (kind === 'spell' && /.$/.test(id) && id.length % 2 === 0);
+    if (q.get('risks') === 'atk') return { attack, risks: [] };
+    const flat = { kind: 'flat', why: 'concealed', dc: 5 };
+    const risks = kind === 'strike' ? [...(id === '1' ? [wight] : id === '2' ? [{ kind: 'reach', by: 10 }] : []), flat] : kind === 'spell' ? [wight, flat] : kind === 'item' ? [wight, wight, { kind: 'flat', why: 'grabbed', dc: 5 }] : kind === 'skill' ? (attack ? [flat] : ['pick-a-lock', 'administer-first-aid'].includes(id) ? [wight] : []) : [wight, flat, { kind: 'defense', how: 'resist', what: 'cold 5' }];
+    return { attack, risks };
+  };
   function render({ arrive = false } = {}) {
     /* Reaper's card still playing is carried over, as the host does */
     const cards = [...(host.firstElementChild?.querySelectorAll(':scope > .gph-rcard') ?? [])];
@@ -631,6 +642,7 @@ try {
     if (open.peek) showPeek(open.peek);
     if (open.fly) showFly(open.fly);
     if (fs.open) settleFinder(root);
+    if (q.get('risks')) paint(root, sampleRisks, t);
     prev = model;
     return root;
   }
