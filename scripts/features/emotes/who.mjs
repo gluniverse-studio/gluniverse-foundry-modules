@@ -34,8 +34,16 @@ export function me() {
   return doc ? fromToken(doc) : { scene: null, token: null, actor: hero.id };
 }
 
-/** Hidden from the players by the GM: then only the GMs are told. */
-export const isHidden = (w) => !!tokenOf(w)?.hidden;
+/**
+ * Hidden from the players by the GM: then only the GMs are told. Somebody with no token named is
+ * hidden if the tokens they have, on any map, all are.
+ */
+export function isHidden(w) {
+  const doc = tokenOf(w);
+  if (doc) return doc.hidden;
+  const all = game.actors.get(w.actor)?.getDependentTokens?.() ?? [];
+  return all.length > 0 && all.every((d) => d.hidden);
+}
 
 /** The name and picture this viewer may have of somebody. */
 export function faceOf(w, user = null) {
@@ -49,5 +57,5 @@ export function mayBe(w, user) {
   if (!user) return false;
   if (seesTruth(user)) return true;
   const actor = actorOf(w);
-  return !user.isGM && !isHidden(w) && !!actor?.testUserPermission(user, "OWNER");
+  return !user.isGM && !!actor?.testUserPermission(user, "OWNER");
 }

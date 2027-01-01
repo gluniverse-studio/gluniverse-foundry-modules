@@ -58,6 +58,7 @@ export function answer(id, slug, w = me(), { keep = false } = {}) {
   if (isHidden(w)) { ui.notifications.info(game.i18n.localize("GLEM.hiddenAnswer")); return; }
   const mine = answersOf(message.flags).find((a) => a.user === game.user.id)?.s ?? null;
   if (keep && mine === slug) return;
+  if (resting() && mine !== slug) { if (!keep) ui.notifications.info(game.i18n.localize("GLEM.resting")); return; }
   const msg = { t: "answer", id, s: mine === slug ? null : slug, ...w };
   if (isAuthority()) return void write(msg, game.user);
   const gm = authorityGM();
@@ -68,6 +69,7 @@ export function answer(id, slug, w = me(), { keep = false } = {}) {
 async function write({ id, s, scene, token, actor }, user) {
   const message = game.messages.get(id);
   if (!message || !mayAnswer({ whisper: (message.whisper ?? []).map((u) => u?.id ?? u), blind: message.blind, authorId: message.author?.id }, user)) return;
+  if (s && resting()) return;
   if (s && !mayBe({ scene, token, actor }, user)) return;
   if (isHidden({ scene, token })) return;
   await message.update({ [`flags.${SUITE_ID}.em.a.${user.id}`]: s ? { s, scene, token, actor } : null }).catch((e) => warn("emotes | answer", e));

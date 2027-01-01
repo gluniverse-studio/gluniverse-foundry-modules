@@ -102,19 +102,19 @@ export const emoteSrc = (slug, size = 48) => `modules/${SUITE_ID}/assets/emotes/
 export const emoteHTML = (slug, { cls = "", size = 48 } = {}) =>
   `<img class="glem-in${cls ? ` ${cls}` : ""}" src="${emoteSrc(slug, size)}" alt="${escapeHTML(emoteName(slug))}" data-emote="${slug}" draggable="false">`;
 
-/** Plain words, escaped, with their emotes drawn if they are. */
-export function wordsHTML(text) {
+/** Plain words, escaped, with their emotes drawn if they are. `whole`: this is all of a line, so one emote alone in it is large. */
+export function wordsHTML(text, whole = false) {
   if (!nameOf) return escapeHTML(text ?? "");
-  const lone = loneEmote(text);
+  const lone = whole ? loneEmote(text) : null;
   if (lone) return emoteHTML(lone, { cls: "is-lone", size: 128 });
   return emoteRuns(text).map((r) => (r.emote ? emoteHTML(r.emote) : escapeHTML(r.text))).join("");
 }
 
 /** The same as nodes, for a reader that builds no markup: words go in as text. */
-export function wordNodes(text) {
+export function wordNodes(text, whole = false) {
   const out = document.createDocumentFragment();
   if (!nameOf) { out.append(String(text ?? "")); return out; }
-  const lone = loneEmote(text);
+  const lone = whole ? loneEmote(text) : null;
   for (const r of lone ? [{ emote: lone }] : emoteRuns(text)) {
     if (!r.emote) { out.append(r.text); continue; }
     const img = document.createElement("img");

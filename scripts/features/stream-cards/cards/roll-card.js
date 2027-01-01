@@ -231,7 +231,7 @@ export class RollCard {
     quote.dataset.style = text.style ?? "speech";
     quote.dataset.size = quoteSize(text.body);
     const runs = Array.isArray(text.runs) ? text.runs : null;
-    if (!runs) quote.append(wordNodes(text.body ?? ""));
+    if (!runs) quote.append(wordNodes(text.body ?? "", true));
     else {
       // A spoken line with `*asides*`: the words stay quoted, each aside sits between the marks.
       for (const run of runs) {

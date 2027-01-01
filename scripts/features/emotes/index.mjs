@@ -12,12 +12,12 @@ import { isStreamLogin } from "../../core/gm-authority.mjs";
 import { bindSuiteToolClicks, ensureSuiteGroup } from "../../core/scene-controls.mjs";
 import { FEATURE_ID, HOOK, KEY, PREFIX, SETTINGS, TOOL } from "./constants.mjs";
 
-let runtime = null, onMessage = null;
+let runtime = null, picker = null, onMessage = null;
 let last = -Infinity;
-async function toggle() {
-  if (!runtime || isStreamLogin(game.user) || performance.now() - last < 150) return;
+function toggle() {
+  if (!picker || isStreamLogin(game.user) || performance.now() - last < 150) return;
   last = performance.now();
-  (await import("./picker.mjs")).toggle();
+  picker.toggle();
 }
 
 Suite.register({
@@ -61,6 +61,8 @@ Suite.register({
     runtime = await import("./runtime.mjs");
     runtime.start();
     if (isStreamLogin(game.user)) return;
+    // Here before the first press: the key after `.` may come at once.
+    picker = await import("./picker.mjs");
     const suggest = await import("./suggest.mjs");
     suggest.start();
     Hooks.on("renderChatInput", (_app, elements) => suggest.mount(elements?.["#chat-message"]));

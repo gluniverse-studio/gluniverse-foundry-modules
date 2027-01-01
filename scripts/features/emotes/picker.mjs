@@ -16,7 +16,7 @@ import { faceOf, isHidden, me } from "./who.mjs";
 const t = (k, d) => (d ? game.i18n.format(k, d) : game.i18n.localize(k));
 const CAPS = { Semicolon: ";", Comma: ",", Period: ".", Slash: "/" };
 const cap = (code) => CAPS[code] ?? code.replace(/^Key|^Digit/, "");
-let root = null, line = null, query = "";
+let root = null, line = null, query = "", writing = null;
 
 const keyHTML = (slug, label, n) => `<button type="button" class="glem-key" data-slug="${slug}" style="--n:${n}" aria-label="${esc(emoteName(slug))}"${label ? ` aria-keyshortcuts="${esc(label)}"` : ""}><img src="${emoteSrc(slug, 48)}" alt="" draggable="false"><kbd>${esc(label)}</kbd></button>`;
 
@@ -70,7 +70,9 @@ function onKey(e) {
   e.preventDefault(); e.stopImmediatePropagation();
   if (!e.repeat) choose(slug, e.shiftKey);
 }
-const onOutside = (e) => { if (root && !root.contains(e.target)) close(); };
+/** What opens it also closes it, by its own press. */
+const OPENERS = ".glrp-emote, .glem-react, [data-tool='gls-emotes']";
+const onOutside = (e) => { if (root && !root.contains(e.target) && !e.target.closest?.(OPENERS)) close(false); };
 
 /** Move the one that is pointed at, and say its name. */
 function onOver(e) {
@@ -110,14 +112,18 @@ export function open({ line: id = null } = {}) {
   addEventListener("keydown", onKey, true);
   addEventListener("pointerdown", onOutside, true);
   // Opened from the chat box: the keys are the picker's until it closes.
-  if (document.activeElement?.closest?.("#chat-message")) document.activeElement.blur();
+  writing = document.activeElement?.closest?.("#chat-message") ? document.activeElement : null;
+  writing?.blur();
 }
-export function close() {
+/** `back`: somebody was in the middle of a line, and goes on writing it. */
+export function close(back = true) {
   if (!root) return;
   removeEventListener("keydown", onKey, true);
   removeEventListener("pointerdown", onOutside, true);
   root.remove();
   root = null;
+  if (back && writing?.isConnected) writing.focus();
+  writing = null;
 }
 export const toggle = () => (root ? close() : open());
 Hooks.on(HOOK, () => draw());

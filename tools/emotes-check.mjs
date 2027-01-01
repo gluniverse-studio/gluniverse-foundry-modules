@@ -31,6 +31,7 @@ const evil = '<img src=x onerror=1> :joy: "&';
 ok(C.wordsHTML(evil) === "&lt;img src=x onerror=1&gt; :joy: &quot;&amp;", "off: as typed, escaped");
 C.drawEmotes((s) => `"${s}`);
 ok(!C.wordsHTML(evil).includes("<img src=x") && C.wordsHTML(evil).includes('data-emote="joy"') && C.wordsHTML(evil).includes('alt="&quot;joy"'), "on: everything but our own emotes is escaped");
+ok(!C.wordsHTML(" :joy: ").includes("is-lone") && C.wordsHTML(" :joy: ", true).includes("is-lone"), "large only when it is the whole line");
 ok(!movingHTML("joy", 54, { label: '"><b>' }).includes("<b>"), "a name is escaped in a label");
 C.drawEmotes(null);
 
@@ -61,6 +62,8 @@ ok(M.placeOf({ visible: false, onScreen: false, hero: false, party: true }) === 
 ok(M.placeOf({ visible: true, onScreen: true, hero: true, party: true }) === "token" && M.placeOf({ visible: true, onScreen: false, hero: true, party: true }) === "hero", "at the token, else at the hero in the HUD");
 const run = read("scripts/features/emotes/runtime.mjs");
 ok(/const to = isHidden\(w\) \? truthGMIds\(\)/.test(run), "a hidden token's emote is sent to the GMs alone");
+ok(!/isHidden/.test(read("scripts/features/emotes/who.mjs").split("export function mayBe")[1]), "a hidden hero's still reaches the GMs");
+ok(/picker = await import/.test(read("scripts/features/emotes/index.mjs")), "the picker is there before the first key");
 ok(/if \(isHidden\(w\)\) \{[^}]*hiddenAnswer/.test(run) && /if \(isHidden\(\{ scene, token \}\)\) return;/.test(run), "and never written on a line");
 ok(/!mayBe\(msg, user\)/.test(run) && /attested \? game\.users\.get\(attested\)/.test(run), "who sent it is the server's word, and they are held to their own people");
 ok(/isStreamLogin\(game\.user\) \|\| html\.querySelector/.test(read("scripts/features/emotes/chat.mjs")), "the stream's log has no answers");
