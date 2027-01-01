@@ -72,6 +72,7 @@ export const SCALE_SURFACES = Object.freeze({
   "theatre": { roots: [".glth-window"], ids: [], classes: ["glth-dialog"] },
   "hexcrawl": { roots: [".glhex-tooltip"], ids: ["glhex-import"], classes: ["glhex-app", "glhex-dialog"] },
   "roleplay-chat": { roots: ["#glrp-lane > .glrp-line", "#glrp-lane > .glrp-speak-lane"], ids: [], classes: [] },
+  "map-drop": { roots: ["#glmd-tray", ".glmd-line-bar"], ids: [], classes: [] },
   "diorama": { roots: [".gldio-toast"], ids: [], classes: ["gldio-app", "gldio-env", "gldio-graphics", "gldio-standee"] },
   "critical": { roots: [], ids: ["gluniverse-foundry-modules-critical-gm-config", "gluniverse-foundry-modules-critical-actor-config"], classes: [] },
   "statsblock-import": { roots: [], ids: ["gluniverse-pf2e-statblock-importer", "gluni-reflavor"], classes: [] },

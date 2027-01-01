@@ -39,6 +39,7 @@ import "./stream-targets/index.mjs";
 import "./hexcrawl/index.mjs";
 import "./theatre/index.mjs";
 import "./cutscene/index.mjs";
+import "./map-drop/index.mjs";
 import "./roleplay-chat/index.mjs";
 import "./chat-cards/index.mjs";
 import "./diorama/index.mjs";
