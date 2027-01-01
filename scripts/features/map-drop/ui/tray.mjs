@@ -7,7 +7,7 @@ import { SUITE_ID, warn } from "../../../core/const.mjs";
 import { cssZoom } from "../../../core/util.mjs";
 import { CLOSES_AFTER, SETTINGS } from "../constants.mjs";
 import { squaresOn } from "../look/lining.mjs";
-import { create, isMap, look, plan, sorted } from "../maps.mjs";
+import { create, guessOn, isMap, isRight, look, plan, sorted } from "../maps.mjs";
 import { btn, h, t } from "./parts.mjs";
 
 let root = null, list = null, timer = 0, busy = 0;
@@ -38,6 +38,9 @@ function settle() {
   timer = setTimeout(() => (root?.matches(":hover, :focus-within") ? settle() : close()), CLOSES_AFTER);
 }
 
+/** Put a row where it is seen, also if the list was closed meanwhile. */
+const add = (el) => { open(); list.append(el); return el; };
+
 /** With nothing dropped yet: choose a picture. */
 export function choose() {
   open();
@@ -62,7 +65,7 @@ export async function take(files) {
   const wait = h("p.glmd-wait", { role: "status", text: t("GLMD.tray.looking", { n: files.length }) });
   list.prepend(wait);
   const looks = await Promise.all(files.map(async ({ file, path, src }) => ({ ...(await look(file, path)), file, path, src })));
-  for (const l of looks.filter((x) => x.broken)) { warn("map-drop | picture", l.path, l.broken); list.append(row({ title: l.path.split("/").pop() }, "bad", t("GLMD.row.broken"))); }
+  for (const l of looks.filter((x) => x.broken)) { warn("map-drop | picture", l.path, l.broken); add(row({ title: l.path.split("/").pop() }, "bad", t("GLMD.row.broken"))); }
   const maps = plan(looks);
   wait.textContent = t("GLMD.tray.adding");
   for (const map of maps) {
@@ -70,7 +73,7 @@ export async function take(files) {
       const scene = await create(map);
       made(map, scene);
       if (maps.length === 1 && game.settings.get(SUITE_ID, SETTINGS.open)) await scene.view();
-    } catch (e) { warn("map-drop | scene", e); list.append(row(map, "bad", t("GLMD.row.failed"))); }
+    } catch (e) { warn("map-drop | scene", e); add(row(map, "bad", t("GLMD.row.failed"))); }
   }
   wait.remove();
   busy--;
@@ -79,11 +82,13 @@ export async function take(files) {
 
 function row(map, state, says, more = null, acts = []) {
   const url = map.picture ? URL.createObjectURL(map.picture) : null;
-  const img = url ? h("img", { src: url, alt: "", on: { load: () => URL.revokeObjectURL(url) } }) : h("i.fa-solid.fa-triangle-exclamation");
+  const img = url ? h("img", { src: url, alt: "", on: { load: () => URL.revokeObjectURL(url) } }) : map.thumb ? h("img", { src: map.thumb, alt: "" }) : h("i.fa-solid.fa-triangle-exclamation");
   return h(`article.glmd-row.is-${state}`, {}, h("div.glmd-pic", {}, img), h("div.glmd-says", {}, h("h3", { text: map.title }), h("p", { role: "status", text: says }), more ? h("p.glmd-more", { text: more }) : null, acts.length ? h("div.glmd-acts", {}, acts) : null));
 }
 
-function made(map, scene) {
+const known = new Set(); // Scenes that have a row
+function made(map, scene, isNew = true) {
+  known.add(scene.id);
   let el;
   const draw = (squares, sure) => {
     const n = squaresOn(map.size, squares);
@@ -96,11 +101,20 @@ function made(map, scene) {
         const got = await lineUpScene(scene);
         if (got) { draw({ ...got, from: "hand" }, true); settle(); }
       }, { main: !sure, ico: "border-all" }),
+      sure ? null : btn(t("GLMD.row.right"), async () => { const now = game.scenes.get(scene.id); if (now) { await isRight(now); draw(squares, true); settle(); } }, { ico: "check" }),
       btn(t("GLMD.row.open"), () => game.scenes.get(scene.id)?.view(), { ico: "eye" }),
-      btn(t("GLMD.row.undo"), async () => { await game.scenes.get(scene.id)?.delete(); el.replaceWith(row(map, "gone", t("GLMD.row.undone"))); settle(); }, { ico: "rotate-left" }),
-    ]);
-    if (el) el.replaceWith(fresh); else list?.append(fresh);
+      // Later there may be walls and tokens on it: then it isn't ours to take back.
+      !isNew ? null : btn(t("GLMD.row.undo"), async () => { await game.scenes.get(scene.id)?.delete(); el.replaceWith(row(map, "gone", t("GLMD.row.undone"))); settle(); }, { ico: "rotate-left" }),
+    ].filter(Boolean));
+    if (el) el.replaceWith(fresh); else if (sure && !root) return; else add(fresh);
     el = fresh;
   };
   draw(map.squares, map.squares.isSure);
+}
+
+/** A Scene whose squares are still a guess says so whenever a GM opens it, until somebody looked. */
+export function remind(scene) {
+  if (!scene || (root && known.has(scene.id))) return;
+  const guess = guessOn(scene);
+  if (guess) made(guess, scene, false);
 }

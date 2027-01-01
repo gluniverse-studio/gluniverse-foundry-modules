@@ -17,6 +17,9 @@ Each map is a row in the list that comes up:
 | 30 × 20, squares lined up | Printed squares were found all over it |
 | In amber: a guess, or from the file's name | Nothing is printed on it. `Crypt 30x20.jpg` or `140ppi` in the name helps |
 
+A guess stays a guess until a GM looked: whenever its Scene is opened, the list says
+so again, until **It fits** or **Line up the grid** is pressed.
+
 **Line up the grid** is the main button on a guess, and is also in the menu of any
 Scene with squares, whoever made it:
 

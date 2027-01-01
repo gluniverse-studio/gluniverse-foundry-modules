@@ -26,13 +26,18 @@ export function gridAcross(size, across) {
   return Math.abs(size.height / down / side - 1) < 0.01 ? gridOver(size, { across, down }) : { square: [side, side], corner: [0, 0] };
 }
 
-/** A grid that is nearly one that fits the picture exactly becomes that one. */
-export function fitted(size, grid) {
+/**
+ * A grid that is nearly one that fits the picture exactly becomes that one. `slack` is how far off
+ * the hand that drew it may be, as a part of a square; a picture that ends in the middle of a
+ * square keeps what was drawn.
+ */
+export function fitted(size, grid, slack = 0.03) {
   const { square, corner } = grid;
   const across = Math.round(size.width / square[0]), down = Math.round(size.height / square[1]);
   if (across < 1 || down < 1) return grid;
   const whole = gridOver(size, { across, down });
-  const near = [0, 1].every((i) => Math.abs(whole.square[i] / square[i] - 1) < 0.03 && Math.abs(corner[i]) < square[i] * 0.12);
+  const count = [across, down];
+  const near = [0, 1].every((i) => Math.abs(whole.square[i] / square[i] - 1) < slack && Math.abs(whole.square[i] - square[i]) * count[i] < square[i] * 0.3 && Math.abs(corner[i]) < square[i] * 0.12);
   const even = ([w, h]) => Math.abs(w / h - 1) < 0.002;
   return near && (even(whole.square) || !even(square)) ? whole : grid;
 }

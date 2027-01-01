@@ -15,8 +15,11 @@ function takes(target) {
   if (el.closest("#scenes, .scenes-sidebar")) return true;
   return !el.closest("#sidebar, .application, .app, dialog, input, textarea, [contenteditable], #chat, #ui-right");
 }
+/** A drag that began on this page is something of Foundry's: an actor by its portrait looks like a picture file. */
+let ours = false;
 const carries = (e) => {
   const d = e.dataTransfer;
+  if (ours) return false;
   if (!d || ![...d.types].includes("Files")) return false;
   const items = [...(d.items ?? [])];
   return !items.length || items.some((i) => i.kind === "file" && (!i.type || /^(image|video)\//.test(i.type)));
@@ -33,6 +36,13 @@ function show() {
 function hide() { clearTimeout(quiet); layer?.remove(); layer = null; }
 
 export function start() {
+  const over = () => { ours = false; };
+  window.addEventListener("dragstart", () => {
+    ours = true;
+    // No pointer moves during a drag: the first that does says it is over, also if what was dragged is gone.
+    window.addEventListener("pointermove", over, { once: true, capture: true });
+  }, true);
+  window.addEventListener("dragend", over, true);
   window.addEventListener("dragover", (e) => {
     if (!carries(e) || !seesTruth(game.user) || !takes(e.target)) { if (layer) hide(); return; }
     e.preventDefault();

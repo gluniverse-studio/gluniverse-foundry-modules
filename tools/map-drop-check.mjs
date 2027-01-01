@@ -89,6 +89,7 @@ for (const [W, H, square, corner] of [[3000, 2000, [100, 100], [0, 0]], [2505, 1
 }
 ok(near(gridFromBox([103, 99, 297, 303], [3, 3]).square[0], 100, 0.01), "a box over three squares");
 ok(fitted(size, { square: [99.2, 99.2], corner: [1.5, 2] }).square[0] === 100, "a box drawn by hand is right to the pixel");
+for (const px of [3040, 3060]) ok(fitted({ width: px, height: px }, { square: [100, 100], corner: [0, 0] }).square[0] === 100, `a picture of ${px} px that ends inside a square keeps the box that was drawn`);
 ok(squaresOn(size, gridAcross(size, 30)).down === 20, "so many squares across");
 
 /* ── words ─────────────────────────────────────────────────────────────── */

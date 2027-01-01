@@ -81,7 +81,7 @@ class LineUp {
     if (!this.box) return;
     const [x, y, w, h_] = this.box;
     if (w < 8 || h_ < 8) return;
-    this.set(fitted(this.size, gridFromBox(this.box, this.count, this.stretch)), "box");
+    this.set(fitted(this.size, gridFromBox(this.box, this.count, this.stretch), Math.min(0.03, Math.max(0.004, 4 / this.at.k / Math.min(w, h_)))), "box");
   }
   nudge(dx, dy) {
     const { square, corner } = this.grid;

@@ -66,15 +66,22 @@ export async function filesIn(transfer) {
 }
 export const sorted = (list) => list.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true })).slice(0, MOST_FILES);
 
-/** Names that are safe in an address and on every disk, and never an old file's. */
-async function keep(file, name) {
+/** Names that are safe in an address and on every disk, and never an old file's. One after the other, or two would take the same. */
+let keeping = Promise.resolve();
+const taken = new Set();
+const keep = (file, name) => { const job = keeping.then(() => put(file, name)); keeping = job.catch(() => {}); return job; };
+async function put(file, name) {
   const P = FP(), dir = folder();
   await P.createDirectory("data", dir).catch(() => {});
-  const there = new Set(((await P.browse("data", dir).catch(() => null))?.files ?? []).map((f) => decodeURIComponent(f.split("/").pop()).toLowerCase()));
+  const seen = await P.browse("data", dir).catch(() => null);
+  const there = new Set((seen?.files ?? []).map((f) => decodeURIComponent(f.split("/").pop()).toLowerCase()));
   const ext = (/\.[a-z0-9]{2,5}$/i.exec(file.name)?.[0] ?? `.${file.type.split("/")[1]}`).toLowerCase();
   const base = name.normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").toLowerCase().slice(0, 60) || "map";
-  let as = base + ext;
-  for (let n = 2; there.has(as); n++) as = `${base}-${n}${ext}`;
+  // What is there can't be read: a name that nothing has.
+  const own = seen ? base : `${base}-${foundry.utils.randomID(6).toLowerCase()}`;
+  let as = own + ext;
+  for (let n = 2; there.has(as) || taken.has(as); n++) as = `${own}-${n}${ext}`;
+  taken.add(as);
   const r = await P.upload("data", dir, new File([file], as, { type: file.type }), {}, { notify: false });
   if (!r?.path) throw new Error("upload");
   return r.path;
@@ -147,6 +154,16 @@ export const pictureOf = (scene) => (scene.initialLevel?.background?.src ?? scen
 
 /** The squares a Scene has now, in the pixels of its picture. */
 export const squaresNow = (scene, size) => squaresOfScene(size, { grid: scene.grid.size, width: scene.width, height: scene.height, shiftX: V14() ? scene.shiftX : scene.background?.offsetX, shiftY: V14() ? scene.shiftY : scene.background?.offsetY });
+
+/** A guess somebody made, as the Scene remembers it: { title, size, squares, thumb }, or null once it was put right. */
+export function guessOn(scene) {
+  const f = scene?.getFlag(SUITE_ID, FLAG);
+  if (!f || f.sure || !(f.width > 0) || !(f.height > 0)) return null;
+  const size = { width: f.width, height: f.height };
+  return { title: scene.name, size, squares: { ...squaresNow(scene, size), from: f.from }, thumb: scene.thumb };
+}
+/** The GM looked, and the guess was right. */
+export const isRight = (scene) => scene.setFlag(SUITE_ID, FLAG, { ...scene.getFlag(SUITE_ID, FLAG), sure: true });
 
 /** Put its squares where the GM put them. What stands on it goes along. */
 export async function lineUp(scene, size, squares) {

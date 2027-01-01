@@ -2,7 +2,7 @@ import { SUITE_ID, warn } from "../../core/const.mjs";
 import { seesTruth } from "../../core/gm-authority.mjs";
 import { Suite } from "../../core/registry.mjs";
 import { bindSuiteToolClicks, ensureSuiteGroup } from "../../core/scene-controls.mjs";
-import { FEATURE_ID, PREFIX, SETTINGS } from "./constants.mjs";
+import { FEATURE_ID, FLAG, PREFIX, SETTINGS } from "./constants.mjs";
 
 /**
  * Drop a map in (docs/MAP_DROP.md): a GM drops a picture on the table and gets a Scene whose grid
@@ -39,7 +39,12 @@ function onInit() {
 }
 
 async function onReady() {
-  if (seesTruth(game.user)) (await import("./ui/drop.mjs")).start();
+  if (!seesTruth(game.user)) return;
+  (await import("./ui/drop.mjs")).start();
+  // A new Scene opens itself before its row is there: the list is asked first.
+  const remind = () => { const f = canvas?.scene?.getFlag(SUITE_ID, FLAG); if (f && !f.sure) setTimeout(() => safe(import("./ui/tray.mjs").then((m) => m.remind(canvas.scene))), 800); };
+  Hooks.on("canvasReady", remind);
+  remind();
 }
 
 Suite.register({

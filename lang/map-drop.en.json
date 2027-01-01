@@ -20,6 +20,7 @@
       "lineUp": "Line up the grid",
       "open": "Open",
       "undo": "Undo",
+      "right": "It fits",
       "undone": "Taken out again",
       "broken": "This picture can't be read.",
       "failed": "The scene could not be made. Check that Foundry can write to its data folder."
