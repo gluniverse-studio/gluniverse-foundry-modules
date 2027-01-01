@@ -78,6 +78,8 @@
     "styles/diorama-props.css",
     "styles/diorama-standee.css",
     "styles/pf2e-rail.css",
+    "styles/handouts.css",
+    "styles/handouts-things.css",
     "styles/portrait-cropper.css"
   ],
   "languages": [
@@ -255,6 +257,11 @@
       "lang": "en",
       "name": "English",
       "path": "lang/cutscene.en.json"
+    },
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/handouts.en.json"
     },
     {
       "lang": "en",

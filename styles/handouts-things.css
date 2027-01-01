@@ -1,0 +1,579 @@
+/* ════════════════════════════════════════════════════════════════════════
+   Handouts: the things themselves (scripts/features/handouts/thing.mjs).
+
+   These are objects from the world of the game, so they are the one place in
+   the suite that is not Ink and Signal: each has its own paper, ink and type.
+   Nothing here styles the interface, and the interface never uses these.
+
+   A side is laid out at its own measure in px (templates.mjs) and scaled with
+   a transform, so there are no viewport units and no breakpoints. A sheet is
+   neutral grey laid over a flat colour (`--paper`) with hard-light; its outline
+   is a mask. Colours here are data, not theme (docs/DESIGN_SYSTEM.md).
+   ════════════════════════════════════════════════════════════════════════ */
+
+.glho-side {
+  --paper: #efe6d0;
+  --ink: #2a2017;
+  --tone: #8d2318;
+  --tex: url("../assets/handouts/tex/laid.webp");
+  --out: none;
+  --fb: "GLHO Fell";
+  --fh: "GLHO Fell";
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  overflow: visible;
+  color: var(--ink);
+  font-family: var(--fb), "GLHO Round", serif;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: 0;
+  text-align: left;
+  text-shadow: none;
+  transform-origin: 0 0;
+  user-select: none;
+}
+.glho-side * { box-sizing: border-box; }
+.glho-sheet {
+  position: absolute;
+  inset: 0;
+  background: var(--tex) center / cover no-repeat, var(--paper);
+  background-blend-mode: hard-light;
+  mask: var(--out) center / 100% 100% no-repeat;
+}
+/* What the years did to it, over any sheet. */
+.glho-side[data-wear] > .glho-sheet::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("../assets/handouts/tex/crumpled.webp") center / cover;
+  mix-blend-mode: hard-light;
+  opacity: 0.6;
+}
+.glho-side[data-wear="2"] > .glho-sheet::before { opacity: 1; }
+.glho-side[data-wear="2"] > .glho-sheet::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("../assets/handouts/tex/stain.webp") center / 100% 100%;
+  mix-blend-mode: multiply;
+}
+.glho-side[data-wear="2"] { --out: url("../assets/handouts/mask/worn.webp"); }
+.glho-ink { position: absolute; inset: 0; }
+
+/* ── parts ─────────────────────────────────────────────────────────────── */
+.glho-s { overflow: hidden; overflow-wrap: anywhere; min-width: 0; outline: none; }
+.glho-s[data-kind="line"] { flex: none; white-space: nowrap; line-height: 1.16; }
+.glho-s[data-kind="text"] { white-space: pre-line; }
+.glho-s :is(b, strong) { font-weight: 700; }
+.glho-row { display: flex; align-items: baseline; gap: 6px; }
+.glho-row > span:first-child { flex: 0 1 auto; }
+.glho-row > span:last-child { flex: none; max-width: 62%; text-align: right; }
+.glho-dots { flex: 1; min-width: 10px; border-bottom: 1.5px dotted currentColor; opacity: 0.55; translate: 0 -0.22em; }
+.glho-row.is-one { display: block; }
+.glho-bar { color: #0c0b0d; background: #0c0b0d; letter-spacing: 0; padding: 0 1px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.glho-mark { display: block; flex: none; background: currentColor; mask: var(--mark) center / contain no-repeat; }
+.glho-obj { position: absolute; display: block; pointer-events: none; background: center / contain no-repeat; filter: drop-shadow(0 1.5px 1.5px rgb(0 0 0 / 0.45)); }
+.glho-obj-nail { width: 19px; aspect-ratio: 1; background-image: url("../assets/handouts/obj/nail.webp"); }
+.glho-obj-clip { width: 25px; height: 76px; background-image: url("../assets/handouts/obj/clip.webp"); }
+.glho-l { font-family: "GLHO Form", sans-serif; font-size: 8.5px; line-height: 1; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.78; white-space: nowrap; }
+.glho-p { position: relative; overflow: hidden; }
+.glho-p > img { display: block; width: 100%; height: 100%; object-fit: cover; border: 0; border-radius: 0; }
+.glho-p.is-missing::after, .glho-p.is-waiting::after { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / 0.12); }
+.glho-stamp {
+  position: absolute;
+  padding: 0.14em 0.42em 0.1em;
+  border: 0.14em solid currentColor;
+  color: var(--tone);
+  font-family: "GLHO Stencil", sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  mix-blend-mode: multiply;
+  mask: url("../assets/handouts/mask/ink.webp") center / 260px;
+  rotate: -8deg;
+  max-width: 62%;
+}
+/* The wax: one grey seal, in any colour. */
+.glho-sealed { position: absolute; width: 86px; aspect-ratio: 1; display: grid; place-items: center; filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.4)); }
+.glho-obj-seal {
+  inset: 0;
+  background: url("../assets/handouts/obj/seal.webp") center / contain no-repeat, var(--wax, #8f1f1a);
+  background-blend-mode: hard-light;
+  mask: url("../assets/handouts/obj/seal.webp") center / contain no-repeat;
+  filter: none;
+}
+.glho-sealmark { position: relative; width: 36px; aspect-ratio: 1; background: color-mix(in srgb, var(--wax, #8f1f1a) 66%, #000); filter: drop-shadow(0.6px 0.9px 0 rgb(255 255 255 / 0.34)); }
+
+/* ════ fantasy ════════════════════════════════════════════════════════════ */
+
+/* ── letter ── */
+.glho-t-letter { --fb: "GLHO Quill"; --fh: "GLHO Script"; --paper: #f1e9d6; --ink: #2c2433; }
+.glho-t-letter .glho-ink { display: flex; flex-direction: column; padding: 44px 46px 40px 50px; }
+.glho-t-letter .glho-date { align-self: flex-end; font-size: 15px; margin-bottom: 18px; max-width: 80%; }
+.glho-t-letter .glho-body { flex: 1; min-height: 0; line-height: 1.42; }
+.glho-t-letter .glho-foot { min-height: 46px; padding: 10px 96px 0 0; }
+.glho-t-letter .glho-sign { font-family: var(--fh), cursive; line-height: 1.5; }
+.glho-t-letter .glho-sealed { right: 36px; bottom: 30px; rotate: 9deg; }
+.glho-t-letter.glho-v-fine { --tex: url("../assets/handouts/tex/laid.webp"); }
+.glho-t-letter.glho-v-worn { --paper: #dcc498; --ink: #3b2412; --fb: "GLHO Fell"; --tex: url("../assets/handouts/tex/folded.webp"); --out: url("../assets/handouts/mask/worn.webp"); --wax: #3d4a32; }
+.glho-t-letter.glho-v-worn .glho-body { font-style: italic; }
+.glho-t-letter.glho-v-night { --paper: #23242f; --ink: #d9cfb4; --fb: "GLHO Script"; --tex: url("../assets/handouts/tex/crumpled.webp"); --wax: #b98a2e; }
+.glho-t-letter.glho-v-night .glho-body { line-height: 1.62; }
+.glho-t-letter.glho-v-burnt { --paper: #e6d5b0; --ink: #33251a; --fb: "GLHO Hand"; --fh: "GLHO Hand"; --tex: url("../assets/handouts/tex/parchment.webp"); --out: url("../assets/handouts/mask/burnt.webp"); }
+.glho-t-letter.glho-v-burnt .glho-sheet { background: url("../assets/handouts/tex/burn.webp") center / 100% 100% no-repeat, var(--tex) center / cover no-repeat, var(--paper); background-blend-mode: multiply, hard-light; }
+.glho-t-letter.glho-v-burnt .glho-ink { padding-right: 62px; }
+.glho-t-letter.glho-v-burnt .glho-body { --sz: 1.12; line-height: 1.16; }
+.glho-t-letter.glho-v-burnt .glho-sealed { display: none; }
+
+/* ── decree ── */
+.glho-t-decree { --fh: "GLHO Black"; --fb: "GLHO Fell"; --tex: url("../assets/handouts/tex/parchment.webp"); --paper: #efe0be; --tone: #7d1a1c; --wax: #8b1a1c; }
+.glho-t-decree .glho-ink { display: flex; flex-direction: column; align-items: center; padding: 42px 54px 40px; text-align: center; }
+.glho-t-decree .glho-frame { position: absolute; inset: 18px; border: 1px solid var(--tone); outline: 3px double var(--tone); outline-offset: 4px; opacity: 0.85; }
+.glho-t-decree .glho-crest { width: 72px; height: 62px; color: var(--tone); margin-bottom: 8px; }
+.glho-t-decree .glho-head { width: 100%; letter-spacing: 0.13em; text-transform: uppercase; }
+.glho-t-decree .glho-title { width: 100%; max-height: 104px; flex: none; font-family: var(--fh), serif; line-height: 1.02; margin: 8px 0 6px; color: var(--tone); }
+.glho-t-decree .glho-rule { width: 190px; height: 7px; margin: 2px 0 14px; background: radial-gradient(circle at 50% 50%, var(--tone) 3px, transparent 3.4px), linear-gradient(var(--tone), var(--tone)) center / 100% 1px no-repeat; }
+.glho-t-decree .glho-body { flex: 1; min-height: 0; width: 100%; text-align: justify; line-height: 1.38; }
+.glho-t-decree .glho-body::first-letter { float: left; font-family: var(--fh), serif; font-size: 3.5em; line-height: 0.76; padding: 0.06em 0.1em 0 0; color: var(--tone); }
+.glho-t-decree .glho-foot { width: 100%; text-align: left; padding: 12px 120px 0 2px; }
+.glho-t-decree .glho-sign { font-family: "GLHO Script", cursive; line-height: 1.5; }
+.glho-t-decree .glho-office { letter-spacing: 0.06em; }
+.glho-t-decree .glho-ribbon { position: absolute; right: 62px; bottom: 6px; width: 44px; height: 92px; background: linear-gradient(100deg, transparent 47%, rgb(0 0 0 / 0.28) 49%, transparent 54%), linear-gradient(90deg, rgb(0 0 0 / 0.22), transparent 25% 75%, rgb(0 0 0 / 0.22)), var(--tone); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 84%, 0 100%); filter: saturate(1.1); }
+.glho-t-decree .glho-sealed { right: 42px; bottom: 50px; }
+.glho-t-decree.glho-v-temple { --tone: #23407a; --paper: #eee6cf; --wax: #c29a3c; --fh: "GLHO Roman"; }
+.glho-t-decree.glho-v-temple .glho-title { line-height: 1.08; }
+.glho-t-decree.glho-v-guild { --tone: #2c5a3a; --paper: #e4d6b0; --wax: #2f6b45; --fh: "GLHO Fell"; }
+
+/* ── wanted ── */
+.glho-t-wanted { --fh: "GLHO Wood"; --fb: "GLHO Fell"; --paper: #dcc090; --ink: #2b1b10; --tex: url("../assets/handouts/tex/folded.webp"); --out: url("../assets/handouts/mask/worn.webp"); }
+.glho-t-wanted .glho-ink { display: flex; flex-direction: column; align-items: center; padding: 40px 38px 30px; text-align: center; mix-blend-mode: multiply; }
+.glho-t-wanted .glho-head { width: 100%; font-family: var(--fh), serif; line-height: 1; letter-spacing: 0.01em; mask: url("../assets/handouts/mask/ink.webp") center / 420px; }
+.glho-t-wanted .glho-sub { width: 100%; letter-spacing: 0.14em; text-transform: uppercase; border-block: 2px solid currentColor; padding: 4px 0 3px; margin: 6px 0 10px; }
+.glho-t-wanted .glho-pic { width: 214px; flex: 1 1 0; min-height: 0; max-height: 236px; border: 2px solid currentColor; outline: 1px solid currentColor; outline-offset: 3px; }
+.glho-t-wanted .glho-pic > img { filter: grayscale(1) contrast(1.35) brightness(1.06); mix-blend-mode: multiply; }
+.glho-t-wanted .glho-name { width: 100%; font-family: var(--fh), serif; margin-top: 12px; }
+.glho-t-wanted .glho-body { width: 100%; max-height: 74px; flex: none; line-height: 1.24; }
+.glho-t-wanted .glho-reward { width: 100%; font-family: var(--fh), serif; margin-top: 8px; padding-top: 7px; border-top: 2px solid currentColor; }
+.glho-t-wanted .glho-n1 { left: 24px; top: 16px; } .glho-t-wanted .glho-n2 { right: 26px; top: 19px; rotate: 40deg; }
+.glho-t-wanted.glho-v-watch { --fh: "GLHO Black"; --paper: #e6dcc4; --ink: #1e2233; --tex: url("../assets/handouts/tex/laid.webp"); --out: none; }
+.glho-t-wanted.glho-v-monster { --fh: "GLHO Slab"; --paper: #cfae7c; --ink: #4c120e; --tex: url("../assets/handouts/tex/crumpled.webp"); --out: url("../assets/handouts/mask/torn.webp"); }
+.glho-t-wanted.glho-v-monster .glho-ink { padding-bottom: 46px; }
+
+/* ── tome ── */
+.glho-t-tome { --fh: "GLHO Black"; --fb: "GLHO Fell"; --paper: #ecdcb8; --tone: #8c2a1c; --tex: url("../assets/handouts/tex/parchment.webp"); }
+.glho-t-tome .glho-sheet { box-shadow: inset 34px 0 34px -22px rgb(70 42 14 / 0.42); }
+.glho-t-tome .glho-ink { display: grid; grid-template: auto auto auto 1fr / 1fr 78px; column-gap: 14px; padding: 32px 26px 36px 54px; }
+.glho-t-tome .glho-runs { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 12px; letter-spacing: 0.12em; text-transform: uppercase; font-size: 12px; border-bottom: 1px solid var(--tone); padding-bottom: 5px; margin-bottom: 12px; }
+.glho-t-tome .glho-title { grid-column: 1 / -1; max-height: 80px; font-family: var(--fh), serif; line-height: 1.05; color: var(--tone); margin-bottom: 8px; }
+.glho-t-tome .glho-pic { grid-column: 1 / -1; height: 218px; margin-bottom: 10px; mix-blend-mode: multiply; }
+.glho-t-tome .glho-pic > img { object-fit: contain; }
+.glho-t-tome .glho-pic:not(.is-own-beast) > img { filter: sepia(0.5) contrast(1.05); object-fit: cover; }
+.glho-t-tome .glho-orn { display: none; }
+.glho-t-tome .glho-body { grid-column: 1; grid-row: 4; min-height: 0; text-align: justify; line-height: 1.36; }
+.glho-t-tome .glho-body::first-letter { float: left; font-family: var(--fh), serif; font-size: 3.9em; line-height: 0.76; padding: 0.05em 0.1em 0 0; color: var(--tone); }
+.glho-t-tome .glho-note { --sz: 1.25; grid-column: 2; grid-row: 4; align-self: start; max-height: 220px; margin-top: 26px; font-family: "GLHO Hand", cursive; line-height: 1.08; color: color-mix(in srgb, var(--tone) 78%, #000); rotate: -2deg; }
+.glho-t-tome.glho-v-bestiary { --paper: #efe4cb; --tone: #3c4f2c; --fh: "GLHO Fell"; --tex: url("../assets/handouts/tex/laid.webp"); }
+.glho-t-tome.glho-v-bestiary .glho-title { font-style: italic; }
+.glho-t-tome.glho-v-grimoire { --paper: #2a1f22; --ink: #d8c3a0; --tone: #d2543a; --tex: url("../assets/handouts/tex/parchment.webp"); }
+.glho-t-tome.glho-v-grimoire .glho-orn { display: block; position: absolute; left: 50%; top: 52%; width: 250px; height: 250px; translate: -50% -50%; color: var(--tone); opacity: 0.17; }
+.glho-t-tome.glho-v-grimoire .glho-note { color: var(--tone); font-family: "GLHO Scrawl", cursive; }
+
+/* ── notice ── */
+.glho-t-notice { --fh: "GLHO Fell"; --fb: "GLHO Fell"; --paper: #e4d3ab; --tone: #2b1b10; --tex: url("../assets/handouts/tex/crumpled.webp"); --out: url("../assets/handouts/mask/worn.webp"); }
+.glho-t-notice .glho-ink { display: flex; flex-direction: column; align-items: center; padding: 48px 42px 36px; text-align: center; }
+.glho-t-notice .glho-n1 { left: 50%; top: 15px; translate: -50% 0; }
+.glho-t-notice .glho-orn { display: none; }
+.glho-t-notice .glho-head { width: 100%; max-height: 90px; flex: none; font-family: var(--fh), serif; line-height: 1.02; }
+.glho-t-notice .glho-rule { width: 60%; height: 5px; margin: 10px 0 12px; border-block: 1px solid currentColor; }
+.glho-t-notice .glho-body { flex: 1; min-height: 0; width: 100%; line-height: 1.34; text-align: left; }
+.glho-t-notice .glho-sign { width: 100%; padding-top: 8px; font-style: italic; text-align: right; }
+.glho-t-notice.glho-v-quest { --fh: "GLHO Black"; --paper: #d8bf8e; --tex: url("../assets/handouts/tex/parchment.webp"); --out: url("../assets/handouts/mask/torn.webp"); }
+.glho-t-notice.glho-v-quest .glho-orn { display: block; position: absolute; right: 30px; bottom: 44px; width: 74px; height: 74px; opacity: 0.22; }
+.glho-t-notice.glho-v-quest .glho-ink { padding-bottom: 46px; }
+.glho-t-notice.glho-v-fare { --fh: "GLHO Wood"; --paper: #33291f; --ink: #ecdfc2; --tex: url("../assets/handouts/tex/slate.webp"); --out: none; --fb: "GLHO Hand"; }
+.glho-t-notice.glho-v-fare .glho-sheet { box-shadow: inset 0 0 0 9px #6d4a2b, inset 0 0 0 10px #2a1a0d, inset 0 0 20px 8px rgb(0 0 0 / 0.5); }
+.glho-t-notice.glho-v-fare .glho-nail { display: none; }
+
+/* ── chart ── */
+.glho-t-chart { --fh: "GLHO Black"; --fb: "GLHO Fell"; --paper: #dfc591; --ink: #38240f; --tex: url("../assets/handouts/tex/parchment.webp"); --out: url("../assets/handouts/mask/worn.webp"); }
+.glho-t-chart .glho-pic { position: absolute; inset: 30px 34px; mix-blend-mode: multiply; mask: linear-gradient(90deg, transparent, #000 5% 95%, transparent), linear-gradient(transparent, #000 6% 94%, transparent); mask-composite: intersect; }
+.glho-t-chart .glho-pic:not(.is-own-coast) > img { filter: sepia(0.55) contrast(1.06); }
+.glho-t-chart .glho-neat { position: absolute; inset: 24px; border: 1px solid currentColor; outline: 4px double currentColor; outline-offset: 3px; opacity: 0.55; }
+.glho-t-chart .glho-cart { position: absolute; left: 46px; bottom: 44px; max-width: 290px; padding: 11px 18px 12px; background: color-mix(in srgb, var(--paper) 94%, #fff); border: 1.5px solid currentColor; outline: 1px solid currentColor; outline-offset: 2px; }
+.glho-t-chart .glho-title { font-family: var(--fh), serif; }
+.glho-t-chart .glho-note { max-height: 76px; line-height: 1.22; font-style: italic; margin-top: 3px; }
+.glho-t-chart .glho-rose { position: absolute; right: 48px; top: 46px; width: 92px; height: 92px; opacity: 0.85; }
+.glho-t-chart.glho-v-sea { --paper: #c9d0bf; --ink: #17304a; --tex: url("../assets/handouts/tex/folded.webp"); --out: none; --fh: "GLHO Script"; }
+.glho-t-chart.glho-v-sea .glho-ink { background: repeating-linear-gradient(0deg, rgb(23 48 74 / 0.10) 0 1px, transparent 1px 58px), repeating-linear-gradient(90deg, rgb(23 48 74 / 0.10) 0 1px, transparent 1px 58px); }
+.glho-t-chart.glho-v-charcoal { --paper: #b9a88c; --ink: #1c1917; --fh: "GLHO Scrawl"; --fb: "GLHO Scrawl"; --tex: url("../assets/handouts/tex/crumpled.webp"); --out: url("../assets/handouts/mask/torn.webp"); }
+.glho-t-chart.glho-v-charcoal :is(.glho-neat, .glho-rose) { display: none; }
+.glho-t-chart.glho-v-charcoal .glho-cart { background: none; border: 0; outline: 0; max-width: 340px; }
+.glho-t-chart.glho-v-charcoal .glho-pic { inset: 20px 30px 120px; }
+.glho-t-chart.glho-v-charcoal .glho-title { --sz: 1.6; text-decoration: underline; text-decoration-thickness: 2px; }
+.glho-t-chart.glho-v-charcoal .glho-note { --sz: 1.6; font-style: normal; }
+
+/* ── tablet ── */
+.glho-t-tablet { --fh: "GLHO Roman"; --fb: "GLHO Roman"; --paper: #6b747c; --ink: #2b3036; --cut: rgb(255 255 255 / 0.34); --tex: url("../assets/handouts/tex/slate.webp"); --out: url("../assets/handouts/mask/tablet.webp"); }
+.glho-t-tablet .glho-sheet { background: url("../assets/handouts/tex/chips.webp") center / 100% 100% no-repeat, var(--tex) center / cover no-repeat, var(--paper); background-blend-mode: hard-light, hard-light; }
+.glho-t-tablet .glho-ink { display: flex; flex-direction: column; align-items: center; padding: 52px 54px 50px; text-align: center; text-shadow: 0.7px 1px 0 var(--cut), -0.5px -0.7px 0.5px rgb(0 0 0 / 0.55); }
+.glho-t-tablet .glho-carved { width: 74px; height: 74px; margin-bottom: 14px; filter: drop-shadow(0.8px 1px 0 var(--cut)); }
+.glho-t-tablet .glho-title { width: 100%; max-height: 92px; flex: none; font-family: var(--fh), serif; line-height: 1.12; text-transform: uppercase; }
+.glho-t-tablet .glho-rule { width: 70%; height: 2px; margin: 12px 0 16px; background: currentColor; box-shadow: 0 1px 0 var(--cut); }
+.glho-t-tablet .glho-body { flex: 1; min-height: 0; width: 100%; line-height: 1.42; }
+.glho-t-tablet.glho-v-sandstone { --paper: #cdb48c; --ink: #5a432a; --cut: rgb(255 250 235 / 0.6); --tex: url("../assets/handouts/tex/sandstone.webp"); }
+.glho-t-tablet.glho-v-runes { --paper: #59605a; --ink: #9fe0c9; --fh: "GLHO Runes", "GLHO Roman"; --cut: rgb(0 0 0 / 0.5); }
+.glho-t-tablet.glho-v-runes .glho-ink { text-shadow: 0 0 9px rgb(120 240 200 / 0.55), 0 1px 1px rgb(0 0 0 / 0.7); }
+.glho-t-tablet.glho-v-runes .glho-title { text-transform: none; letter-spacing: 0.05em; }
+
+/* ── label ── */
+.glho-t-label { --fh: "GLHO Fell"; --fb: "GLHO Fell"; --paper: #ebdfc0; --ink: #2e2113; --tone: #2e2113; --tex: url("../assets/handouts/tex/laid.webp"); }
+.glho-t-label .glho-sheet { border-radius: 26px; }
+.glho-t-label .glho-ink { display: flex; flex-direction: column; align-items: center; padding: 30px 44px 26px; text-align: center; }
+.glho-t-label .glho-frame { position: absolute; inset: 11px; border: 2px solid var(--tone); border-radius: 18px; outline: 1px solid var(--tone); outline-offset: -6px; }
+.glho-t-label .glho-head { width: 100%; letter-spacing: 0.16em; text-transform: uppercase; }
+.glho-t-label .glho-mid { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; gap: 16px; }
+.glho-t-label .glho-mk { width: 74px; height: 74px; color: var(--tone); }
+.glho-t-label .glho-title { max-height: 104px; flex: 0 1 auto; font-family: var(--fh), serif; line-height: 1.02; color: var(--tone); }
+.glho-t-label .glho-body { width: 100%; max-height: 54px; flex: none; line-height: 1.25; }
+.glho-t-label .glho-no { --sz: 1.3; width: 100%; font-family: "GLHO Hand", cursive; margin-top: 2px; }
+.glho-t-label.glho-v-poison { --paper: #b5322a; --ink: #1d0907; --tone: #1d0907; --fh: "GLHO Wood"; }
+.glho-t-label.glho-v-poison .glho-sheet { border-radius: 0; clip-path: polygon(28px 0, calc(100% - 28px) 0, 100% 28px, 100% calc(100% - 28px), calc(100% - 28px) 100%, 28px 100%, 0 calc(100% - 28px), 0 28px); }
+.glho-t-label.glho-v-poison .glho-frame { border-radius: 0; clip-path: polygon(20px 0, calc(100% - 20px) 0, 100% 20px, 100% calc(100% - 20px), calc(100% - 20px) 100%, 20px 100%, 0 calc(100% - 20px), 0 20px); }
+.glho-t-label.glho-v-parcel { --paper: #c79a62; --tex: url("../assets/handouts/tex/card.webp"); --fh: "GLHO Type"; --fb: "GLHO Type"; }
+.glho-t-label.glho-v-parcel .glho-sheet { border-radius: 0; clip-path: polygon(34px 0, 100% 0, 100% 100%, 34px 100%, 0 72%, 0 28%); }
+.glho-t-label.glho-v-parcel .glho-frame { inset: auto; left: 15px; top: 50%; width: 20px; height: 20px; translate: 0 -50%; border: 4px solid #8c6a42; border-radius: 50%; outline: 0; background: #1c130a; }
+.glho-t-label.glho-v-parcel .glho-ink { padding-left: 60px; text-align: left; }
+.glho-t-label.glho-v-parcel .glho-mid { justify-content: flex-start; flex-direction: row-reverse; justify-content: space-between; }
+
+/* ════ dieselpunk ═════════════════════════════════════════════════════════ */
+.glho-t-order, .glho-t-wire, .glho-t-file, .glho-t-pass, .glho-t-log { --fb: "GLHO Type"; --fh: "GLHO Form"; --ink: #22201d; --tex: url("../assets/handouts/tex/card.webp"); --tone: #a32419; }
+.glho-side .glho-v { font-family: var(--fb), monospace; font-size: 14px; }
+.glho-cell { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.glho-holes { position: absolute; left: 50%; top: 12px; width: 156px; height: 12px; translate: -50% 0; background: radial-gradient(circle at 6px 6px, rgb(20 16 12 / 0.82) 5.4px, transparent 6px) 0 0 / 144px 12px; }
+
+/* ── order ── */
+.glho-t-order { --paper: #dccda6; }
+.glho-t-order .glho-ink { display: flex; flex-direction: column; padding: 40px 38px 34px; }
+.glho-t-order .glho-top { display: flex; align-items: center; gap: 13px; padding-bottom: 9px; border-bottom: 3px solid currentColor; }
+.glho-t-order .glho-crest { width: 62px; height: 48px; }
+.glho-t-order .glho-names { min-width: 0; flex: 1; font-family: var(--fh), sans-serif; text-transform: uppercase; }
+.glho-t-order .glho-head { letter-spacing: 0.05em; } .glho-t-order .glho-sub { letter-spacing: 0.15em; }
+.glho-t-order .glho-grid { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 14px; border-bottom: 1px solid currentColor; }
+.glho-t-order .glho-cell { padding: 6px 6px 5px; border-top: 1px solid currentColor; min-height: 34px; }
+.glho-t-order .glho-cell:nth-child(2) { border-left: 1px solid currentColor; }
+.glho-t-order .glho-cell:nth-child(-n + 2) { border-top: 0; }
+.glho-t-order .glho-wide { grid-column: 1 / -1; }
+.glho-t-order .glho-body { flex: 1; min-height: 0; line-height: 1.5; }
+.glho-t-order .glho-foot { align-self: flex-end; width: 56%; padding-top: 6px; }
+.glho-t-order .glho-sign { font-family: "GLHO Scrawl", cursive; color: #1d2c5c; line-height: 1.1; padding-left: 12px; }
+.glho-t-order .glho-office { font-family: var(--fh), sans-serif; letter-spacing: 0.07em; text-transform: uppercase; border-top: 1px solid currentColor; padding-top: 4px; }
+.glho-t-order .glho-stamp { left: 34px; bottom: 104px; }
+.glho-t-order.glho-v-carbon { --paper: #cfd3c4; --ink: #27305a; --fb: "GLHO Courier"; --tone: #3a3f78; --tex: url("../assets/handouts/tex/crumpled.webp"); }
+.glho-t-order.glho-v-carbon .glho-body { filter: blur(0.25px); }
+.glho-t-order.glho-v-urgent { --paper: #e5d5ae; }
+.glho-t-order.glho-v-urgent .glho-sheet { background: linear-gradient(135deg, transparent 50%, rgb(0 0 0 / 0) 50%), repeating-linear-gradient(135deg, #a32419 0 13px, transparent 13px 26px) 0 0 / 100% 15px no-repeat, repeating-linear-gradient(135deg, #a32419 0 13px, transparent 13px 26px) 0 100% / 100% 15px no-repeat, var(--tex) center / cover no-repeat, var(--paper); background-blend-mode: normal, multiply, multiply, hard-light; }
+.glho-t-order.glho-v-urgent .glho-holes { display: none; }
+.glho-t-order.glho-v-urgent .glho-top { color: var(--tone); }
+
+/* ── wire ── */
+.glho-t-wire { --paper: #e3cf8f; }
+.glho-t-wire .glho-ink { display: flex; flex-direction: column; padding: 24px 30px 26px; }
+.glho-t-wire .glho-top { display: flex; align-items: flex-end; gap: 12px; padding-bottom: 8px; border-bottom: 3px solid currentColor; }
+.glho-t-wire .glho-crest { width: 36px; height: 36px; }
+.glho-t-wire .glho-head { flex: 1; font-family: "GLHO Gothic", sans-serif; letter-spacing: 0.03em; text-transform: uppercase; }
+.glho-t-wire .glho-top .glho-cell { width: 104px; padding-left: 8px; border-left: 1px solid currentColor; }
+.glho-t-wire .glho-who { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid currentColor; margin-bottom: 14px; }
+.glho-t-wire .glho-who .glho-cell { padding: 7px 8px 6px 0; min-height: 34px; } .glho-t-wire .glho-who .glho-cell + .glho-cell { border-left: 1px solid currentColor; padding-left: 9px; }
+.glho-t-wire .glho-strips { flex: 0 1 auto; min-height: 0; text-transform: uppercase; line-height: 1.86; padding-left: 7px; letter-spacing: 0.02em; }
+/* Paper tape, pasted on in lines. The ground repeats with the line height, so it follows the fitted size. */
+.glho-t-wire .glho-strips { background-image: linear-gradient(transparent 0.16em, #f4edd8 0.16em 1.66em, rgb(60 40 10 / 0.5) 1.66em 1.72em, transparent 1.72em); background-size: 100% 1.86em; background-position: 0 0; background-repeat: repeat-y; background-origin: border-box; }
+.glho-t-wire .glho-stamp { right: 34px; bottom: 26px; rotate: 6deg; }
+.glho-t-wire.glho-v-civil { --paper: #a9c0b4; --ink: #1b2b2b; }
+.glho-t-wire.glho-v-flash { --paper: #d9896a; --ink: #2a0f0a; --tone: #2a0f0a; }
+
+/* ── file ── */
+.glho-t-file { --paper: #c9a66c; }
+.glho-t-file .glho-sheet { clip-path: polygon(0 26px, 12px 26px, 20px 0, 192px 0, 200px 26px, 100% 26px, 100% 100%, 0 100%); }
+.glho-t-file .glho-tab { position: absolute; left: 28px; top: 5px; width: 158px; font-family: "GLHO Form", sans-serif; letter-spacing: 0.06em; text-transform: uppercase; text-align: center; }
+.glho-t-file .glho-page { position: absolute; inset: 44px 20px 20px; display: flex; flex-direction: column; padding: 26px 24px 20px; background: url("../assets/handouts/tex/laid.webp") center / cover, #efe8d6; background-blend-mode: hard-light; box-shadow: 0 2px 5px rgb(40 22 4 / 0.5); rotate: 0.5deg; }
+.glho-t-file .glho-head { display: flex; gap: 18px; }
+.glho-t-file .glho-pic { flex: none; width: 138px; height: 172px; padding: 6px; background: #f6f4ec; box-shadow: 0 1.5px 4px rgb(0 0 0 / 0.45); rotate: -2.4deg; }
+.glho-t-file .glho-pic > img { filter: grayscale(1) contrast(1.05); }
+.glho-t-file .glho-obj-clip { left: 76px; top: -14px; rotate: 4deg; }
+.glho-t-file .glho-info { flex: 1; }
+.glho-t-file .glho-head > .glho-info { position: static; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.glho-t-file .glho-name { max-height: 62px; flex: none; font-family: "GLHO Gothic", sans-serif; line-height: 1.1; text-transform: uppercase; }
+.glho-t-file .glho-no { color: var(--tone); margin: 3px 0 8px; }
+.glho-t-file .glho-facts { flex: 1; min-height: 0; line-height: 1.5; }
+.glho-t-file .glho-facts .glho-row > span:first-child { font-family: "GLHO Form", sans-serif; text-transform: uppercase; font-size: 0.82em; letter-spacing: 0.05em; opacity: 0.8; }
+.glho-t-file .glho-rule { height: 1px; margin: 18px 0 12px; background: currentColor; }
+.glho-t-file .glho-body { flex: 1; min-height: 0; line-height: 1.5; }
+.glho-t-file .glho-stamp { right: 34px; bottom: 46px; rotate: -11deg; }
+.glho-t-file.glho-v-site { --paper: #8b9576; --ink: #1f241b; }
+.glho-t-file.glho-v-site .glho-head { flex-direction: column; gap: 14px; }
+.glho-t-file.glho-v-site .glho-pic { width: 100%; height: 178px; rotate: -0.7deg; }
+.glho-t-file.glho-v-site .glho-info { min-height: 104px; }
+.glho-t-file.glho-v-site .glho-obj-clip { left: 300px; top: -16px; }
+.glho-t-file.glho-v-unknown { --paper: #59504a; --ink: #1d1a19; }
+.glho-t-file.glho-v-unknown .glho-tab { color: #eadfcb; }
+.glho-t-file.glho-v-unknown .glho-pic > img { filter: grayscale(1) contrast(1.7) brightness(0.72) blur(0.8px); }
+
+/* ── pass ── */
+.glho-t-pass { --paper: #d7c9a0; --tone: #41502f; }
+.glho-t-pass .glho-sheet { border-radius: 9px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.25); }
+.glho-t-pass .glho-band { position: absolute; inset: 0 0 auto; height: 58px; display: flex; align-items: center; gap: 12px; padding: 0 20px; background: var(--tone); color: #efe7cf; border-radius: 9px 9px 0 0; }
+.glho-t-pass .glho-crest { width: 46px; height: 34px; }
+.glho-t-pass .glho-names { flex: 1; min-width: 0; font-family: "GLHO Form", sans-serif; text-transform: uppercase; }
+.glho-t-pass .glho-head { letter-spacing: 0.06em; } .glho-t-pass .glho-sub { letter-spacing: 0.16em; opacity: 0.85; margin-top: 2px; }
+.glho-t-pass .glho-pic { position: absolute; left: 20px; top: 76px; width: 142px; height: 178px; border: 5px solid #f2eee0; box-shadow: 0 1px 3px rgb(0 0 0 / 0.5); }
+.glho-t-pass .glho-pic > img { filter: grayscale(1) sepia(0.16) contrast(1.04); }
+.glho-t-pass .glho-roundel { position: absolute; left: 112px; top: 196px; width: 84px; height: 84px; display: grid; place-content: center; padding: 0 8px; text-align: center; border: 2.5px solid #2e3f7a; outline: 1px solid #2e3f7a; outline-offset: -6px; border-radius: 50%; color: #2e3f7a; font-family: "GLHO Form", sans-serif; text-transform: uppercase; rotate: -14deg; mix-blend-mode: multiply; opacity: 0.86; mask: url("../assets/handouts/mask/ink.webp") center / 220px; }
+.glho-t-pass .glho-info { position: absolute; left: 206px; right: 20px; top: 74px; bottom: 16px; width: auto; display: flex; flex-direction: column; gap: 7px; transform: none; }
+.glho-t-pass .glho-cell { border-bottom: 1px solid rgb(0 0 0 / 0.35); padding-bottom: 3px; }
+.glho-t-pass .glho-facts { flex: 1; min-height: 0; line-height: 1.5; }
+.glho-t-pass .glho-facts .glho-row > span:first-child { font-family: "GLHO Form", sans-serif; text-transform: uppercase; font-size: 0.8em; letter-spacing: 0.06em; opacity: 0.8; }
+.glho-t-pass .glho-dots { border-color: transparent; }
+.glho-t-pass .glho-signed { border: 0; gap: 2px; padding: 0; }
+.glho-t-pass .glho-sign { font-family: "GLHO Scrawl", cursive; color: #1d2c5c; line-height: 1; border-bottom: 1px solid rgb(0 0 0 / 0.5); }
+.glho-t-pass.glho-v-civil { --paper: #cdd2d0; --tone: #7b2d28; }
+.glho-t-pass.glho-v-works { --paper: #d9b77a; --tone: #26282c; }
+.glho-t-pass.glho-v-works .glho-band { background: linear-gradient(var(--tone), var(--tone)) 0 0 / 100% 48px no-repeat, repeating-linear-gradient(135deg, #e0a526 0 11px, #26282c 11px 22px); }
+.glho-t-pass.glho-v-works .glho-names, .glho-t-pass.glho-v-works .glho-crest { translate: 0 -5px; }
+
+/* ── poster ── */
+.glho-t-poster { --paper: #e8d9b5; --ink: #1c1917; --tone: #b8281c; --fh: "GLHO Gothic"; --fb: "GLHO Form"; --tex: url("../assets/handouts/tex/folded.webp"); }
+.glho-t-poster .glho-ink { overflow: hidden; }
+.glho-t-poster .glho-rays { position: absolute; inset: 20px 20px 108px; background: repeating-conic-gradient(from 3deg at 50% 78%, var(--tone) 0 7deg, transparent 7deg 14deg); mix-blend-mode: multiply; }
+.glho-t-poster .glho-pic { position: absolute; inset: 58px 20px 150px; mix-blend-mode: multiply; }
+.glho-t-poster .glho-pic.is-poster { inset: 50px 34px 120px; }
+.glho-t-poster .glho-pic.is-poster > img { object-fit: contain; object-position: 50% 100% !important; }
+.glho-t-poster .glho-pic:not(.is-poster) > img { filter: grayscale(1) contrast(1.9) brightness(1.15); }
+.glho-t-poster .glho-sub { position: absolute; left: 20px; right: 20px; top: 20px; padding: 7px 10px 6px; background: var(--ink); color: var(--paper); font-family: "GLHO Form", sans-serif; letter-spacing: 0.1em; text-transform: uppercase; text-align: center; }
+.glho-t-poster .glho-slab { position: absolute; left: 20px; right: 20px; bottom: 54px; height: 142px; display: grid; align-items: center; padding: 0 16px; background: var(--tone); color: #f4e9cd; }
+.glho-t-poster .glho-head { max-height: 126px; font-family: var(--fh), sans-serif; line-height: 1.04; text-transform: uppercase; text-align: center; letter-spacing: 0.005em; }
+.glho-t-poster .glho-base { position: absolute; left: 20px; right: 20px; bottom: 18px; height: 32px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.glho-t-poster .glho-mk { width: 24px; height: 24px; }
+.glho-t-poster .glho-foot { font-family: "GLHO Form", sans-serif; letter-spacing: 0.1em; text-transform: uppercase; }
+.glho-t-poster.glho-v-steel { --paper: #d5d6cb; --ink: #16222e; --tone: #2f5067; --fh: "GLHO Stencil"; }
+.glho-t-poster.glho-v-hazard { --paper: #e8a72b; --ink: #17140f; --tone: #17140f; --fh: "GLHO Gothic"; }
+.glho-t-poster.glho-v-hazard .glho-rays { background: repeating-linear-gradient(135deg, var(--ink) 0 22px, transparent 22px 44px) 0 0 / 100% 26px no-repeat; inset: 52px 20px auto; height: 26px; }
+.glho-t-poster.glho-v-hazard .glho-slab { color: #e8a72b; }
+.glho-t-poster.glho-v-hazard .glho-pic { inset: 82px 20px 196px; }
+.glho-t-poster.glho-v-night { --paper: #1b2330; --ink: #0c1017; --tone: #c8642a; --fh: "GLHO Slab"; --tex: url("../assets/handouts/tex/crumpled.webp"); }
+.glho-t-poster.glho-v-night .glho-rays { mix-blend-mode: normal; opacity: 0.85; }
+.glho-t-poster.glho-v-night :is(.glho-sub, .glho-base) { color: #ead9b4; }
+
+/* ── log ── */
+.glho-t-log { --paper: #cfd6b8; --ink: #1f2a22; }
+.glho-t-log .glho-ink { display: flex; flex-direction: column; padding: 38px 34px 30px; }
+.glho-t-log .glho-top { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; }
+.glho-t-log .glho-crest { width: 38px; height: 38px; }
+.glho-t-log .glho-head { flex: 1; font-family: "GLHO Form", sans-serif; letter-spacing: 0.06em; text-transform: uppercase; }
+.glho-t-log .glho-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid currentColor; }
+.glho-t-log .glho-cell { padding: 6px 8px 4px; min-height: 36px; } .glho-t-log .glho-cell + .glho-cell { border-left: 1px solid currentColor; }
+.glho-t-log .glho-cols { display: flex; gap: 42px; padding: 14px 0 5px 4px; border-bottom: 2px solid currentColor; }
+.glho-t-log .glho-body { flex: 1; min-height: 0; line-height: 1.72; background: repeating-linear-gradient(transparent 0 calc(1.72em - 1px), rgb(31 42 34 / 0.24) calc(1.72em - 1px) 1.72em); padding-left: 4px; }
+.glho-t-log .glho-row { gap: 0; } .glho-t-log .glho-dots { display: none; }
+.glho-t-log .glho-row > span:first-child { flex: 0 0 4.7em; color: var(--tone); } .glho-t-log .glho-row > span:last-child { flex: 1; max-width: none; text-align: left; }
+.glho-t-log .glho-stamp { right: 36px; bottom: 44px; }
+.glho-t-log.glho-v-intercept { --paper: #e2d2ac; --fb: "GLHO Courier"; --tex: url("../assets/handouts/tex/folded.webp"); }
+.glho-t-log.glho-v-night { --paper: #1d2422; --ink: #a8d6b0; --tone: #e0a84a; --fb: "GLHO Terminal"; }
+.glho-t-log.glho-v-night .glho-body { --sz: 1.25; background-image: repeating-linear-gradient(transparent 0 calc(1.72em - 1px), rgb(168 214 176 / 0.16) calc(1.72em - 1px) 1.72em); }
+.glho-t-log.glho-v-night .glho-stamp { mix-blend-mode: normal; }
+
+/* ── plan ── */
+.glho-t-plan { --fh: "GLHO Form"; --fb: "GLHO Square"; --paper: #22497e; --ink: #e5eefb; --rule: rgb(229 238 251 / 0.13); --tex: url("../assets/handouts/tex/folded.webp"); }
+.glho-t-plan .glho-ink { background: linear-gradient(var(--rule) 1px, transparent 1px) 0 -1px / 20px 20px, linear-gradient(90deg, var(--rule) 1px, transparent 1px) -1px 0 / 20px 20px; }
+.glho-t-plan .glho-neat { position: absolute; inset: 18px; border: 2px solid currentColor; }
+.glho-t-plan .glho-pic { position: absolute; inset: 30px 30px 96px; mix-blend-mode: screen; }
+.glho-t-plan .glho-pic > img { filter: grayscale(1) contrast(1.25); opacity: 0.8; }
+.glho-t-plan .glho-pic.is-own-machine > img { filter: invert(1); opacity: 0.94; object-fit: contain; }
+.glho-t-plan .glho-note { position: absolute; left: 34px; bottom: 34px; width: 250px; max-height: 76px; line-height: 1.3; }
+.glho-t-plan .glho-block { position: absolute; right: 18px; bottom: 18px; width: 400px; height: 66px; display: flex; align-items: stretch; border: 2px solid currentColor; background: color-mix(in srgb, var(--paper) 88%, #000); }
+.glho-t-plan .glho-mk { width: 46px; height: 46px; margin: 8px 10px; align-self: center; }
+.glho-t-plan .glho-names { flex: 1; min-width: 0; align-self: center; font-family: var(--fh), sans-serif; text-transform: uppercase; letter-spacing: 0.05em; }
+.glho-t-plan .glho-sub { opacity: 0.85; }
+.glho-t-plan .glho-nos { flex: none; width: 106px; border-left: 2px solid currentColor; } .glho-t-plan .glho-nos .glho-cell { height: 31px; padding: 4px 7px 0; gap: 1px; } .glho-t-plan .glho-nos .glho-cell + .glho-cell { border-top: 1px solid currentColor; }
+.glho-t-plan .glho-nos .glho-v { font-family: var(--fb), sans-serif; }
+.glho-t-plan.glho-v-white { --paper: #e9e4d6; --ink: #3b2a6a; --rule: rgb(59 42 106 / 0.12); }
+.glho-t-plan.glho-v-white .glho-pic { mix-blend-mode: multiply; } .glho-t-plan.glho-v-white .glho-pic.is-own-machine > img { filter: none; }
+.glho-t-plan.glho-v-white .glho-block { background: color-mix(in srgb, var(--paper) 90%, #fff); }
+.glho-t-plan.glho-v-black { --paper: #17181c; --ink: #f0b84a; --rule: rgb(240 184 74 / 0.10); }
+.glho-t-plan.glho-v-black .glho-pic.is-own-machine > img { filter: invert(1) sepia(1) saturate(3.2) hue-rotate(-12deg) brightness(0.92); }
+
+/* ── news ── */
+.glho-t-news { --fh: "GLHO Masthead"; --fb: "GLHO News"; --paper: #dfd6bf; --ink: #1d1b19; --tex: url("../assets/handouts/tex/card.webp"); --out: url("../assets/handouts/mask/torn.webp"); }
+.glho-t-news .glho-ink { display: flex; flex-direction: column; padding: 28px 30px 44px; mix-blend-mode: multiply; }
+.glho-t-news .glho-head { font-family: "GLHO Black", serif; text-align: center; line-height: 1.05; }
+.glho-t-news .glho-ears { display: flex; justify-content: space-between; gap: 10px; border-block: 1px solid currentColor; border-top-width: 3px; padding: 4px 2px 3px; letter-spacing: 0.05em; text-transform: uppercase; margin: 4px 0 10px; }
+.glho-t-news .glho-title { max-height: 92px; flex: none; font-family: var(--fh), serif; line-height: 1.04; text-align: center; margin-bottom: 10px; }
+.glho-t-news .glho-two { flex: 1; min-height: 0; display: grid; grid-template-rows: auto 1fr; }
+.glho-t-news .glho-shot { margin-bottom: 9px; }
+.glho-t-news .glho-pic { height: 186px; }
+.glho-t-news .glho-pic > img { filter: grayscale(1) contrast(1.35) brightness(1.1); }
+/* The screen of dots a press prints a photograph with. */
+.glho-t-news .glho-pic::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle, rgb(20 18 16 / 0.85) 0.55px, transparent 0.95px) 0 0 / 2.6px 2.6px; mix-blend-mode: soft-light; }
+.glho-t-news .glho-cap { font-style: italic; margin-top: 4px; }
+.glho-t-news .glho-body { min-height: 0; max-height: 100%; align-self: start; columns: 2; column-gap: 16px; column-rule: 1px solid rgb(0 0 0 / 0.4); text-align: justify; line-height: 1.26; hyphens: auto; }
+.glho-t-news .glho-body::first-line { font-weight: 700; letter-spacing: 0.03em; }
+.glho-t-news.glho-v-extra .glho-head { font-family: "GLHO Masthead", serif; text-transform: uppercase; }
+.glho-t-news.glho-v-extra .glho-title { --fh: "GLHO Gothic"; text-transform: uppercase; background: var(--ink); color: #efe7d2; padding: 8px 12px; max-height: 118px; }
+.glho-t-news.glho-v-under { --paper: #cfc6b4; --ink: #2a2350; --fb: "GLHO Type"; --fh: "GLHO Stencil"; --tex: url("../assets/handouts/tex/crumpled.webp"); --out: none; }
+.glho-t-news.glho-v-under .glho-head { font-family: "GLHO Stencil", sans-serif; }
+.glho-t-news.glho-v-under .glho-body { text-align: left; line-height: 1.36; }
+
+/* ── plate ── */
+.glho-t-plate { --fh: "GLHO Stencil"; --fb: "GLHO Form"; --paper: #85898d; --ink: #24272b; --cut: rgb(255 255 255 / 0.5); --tex: url("../assets/handouts/tex/steel.webp"); }
+.glho-t-plate .glho-sheet { border-radius: 12px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.5), inset 0 2px 1px 1px rgb(255 255 255 / 0.4), inset 0 -3px 3px 1px rgb(0 0 0 / 0.42); }
+.glho-t-plate .glho-rivets { position: absolute; inset: 12px; background: radial-gradient(circle at 42% 36%, rgb(255 255 255 / 0.75), rgb(140 142 146) 32%, rgb(44 46 50) 82%) ; mask: radial-gradient(circle at 7px 7px, #000 6.2px, transparent 7px) 0 0 / calc(100% - 14px) calc(100% - 14px); background-size: 14px 14px; }
+.glho-t-plate .glho-ink { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 30px 46px; text-align: center; text-shadow: 0.6px 0.9px 0 var(--cut), -0.4px -0.6px 0.4px rgb(0 0 0 / 0.5); text-transform: uppercase; }
+.glho-t-plate .glho-mk { width: 42px; height: 42px; filter: drop-shadow(0.7px 0.9px 0 var(--cut)); }
+.glho-t-plate .glho-head { width: 100%; letter-spacing: 0.16em; }
+.glho-t-plate .glho-title { width: 100%; max-height: 84px; flex: none; font-family: var(--fh), sans-serif; line-height: 1.06; letter-spacing: 0.03em; }
+.glho-t-plate .glho-body { width: 100%; max-height: 78px; flex: none; letter-spacing: 0.06em; }
+.glho-t-plate .glho-row.is-one { text-align: center; }
+.glho-t-plate.glho-v-brass { --paper: #b08f45; --ink: #3a2a0c; --cut: rgb(255 240 190 / 0.55); --fh: "GLHO Roman"; }
+.glho-t-plate.glho-v-rust { --paper: #6f6a66; --ink: #161413; --cut: rgb(255 220 190 / 0.3); }
+.glho-t-plate.glho-v-rust .glho-sheet { background: url("../assets/handouts/tex/rust.webp") center / 100% 100% no-repeat, var(--tex) center / cover no-repeat, var(--paper); background-blend-mode: normal, hard-light; }
+
+/* ════ any world ══════════════════════════════════════════════════════════ */
+
+/* ── note ── */
+.glho-t-note { --fb: "GLHO Hand"; --fh: "GLHO Hand"; --paper: #f3efe4; --ink: #22345f; --tex: url("../assets/handouts/tex/crumpled.webp"); --out: url("../assets/handouts/mask/torn.webp"); }
+.glho-t-note .glho-ink { display: flex; flex-direction: column; padding: 32px 32px 44px 34px; }
+.glho-t-note .glho-rules { position: absolute; inset: 0; mask: var(--out) center / 100% 100%; }
+.glho-t-note .glho-body { flex: 1; min-height: 0; line-height: 1.18; position: relative; }
+.glho-t-note .glho-sign { text-align: right; padding-top: 6px; }
+.glho-t-note.glho-v-lined .glho-rules { background: linear-gradient(90deg, transparent 47px, rgb(196 64 60 / 0.55) 47px 48.5px, transparent 48.5px), repeating-linear-gradient(transparent 0 25px, rgb(70 110 170 / 0.42) 25px 26px); background-position: 0 0, 0 12px; }
+.glho-t-note.glho-v-lined .glho-ink { padding-left: 60px; }
+.glho-t-note.glho-v-lined { --fb: "GLHO Scrawl"; } .glho-t-note.glho-v-lined .glho-body { --sz: 1.3; line-height: 1.04; }
+.glho-t-note.glho-v-squared { --paper: #ece8da; --ink: #27231f; --fb: "GLHO Round"; }
+.glho-t-note.glho-v-squared .glho-rules { background: linear-gradient(rgb(90 120 130 / 0.34) 1px, transparent 1px) 0 0 / 19px 19px, linear-gradient(90deg, rgb(90 120 130 / 0.34) 1px, transparent 1px) 0 0 / 19px 19px; }
+.glho-t-note.glho-v-squared .glho-body { line-height: 1.36; }
+.glho-t-note.glho-v-sticky { --paper: #f0cf57; --ink: #2a2622; --out: none; --tex: url("../assets/handouts/tex/card.webp"); --fb: "GLHO Scrawl"; }
+.glho-t-note.glho-v-sticky .glho-sheet { clip-path: polygon(0 0, 100% 0, 100% 94%, 91% 100%, 0 100%); box-shadow: inset 0 46px 40px -30px rgb(120 84 0 / 0.28); }
+.glho-t-note.glho-v-sticky .glho-body { --sz: 1.35; line-height: 1.02; }
+
+/* ── photo ── */
+.glho-t-photo { --fb: "GLHO Hand"; --paper: #f4f1e8; --ink: #2a2a33; --tex: url("../assets/handouts/tex/laid.webp"); }
+.glho-t-photo .glho-pic { position: absolute; inset: 24px 24px 74px; }
+.glho-t-photo .glho-pic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(118deg, rgb(255 255 255 / 0.16), transparent 34% 70%, rgb(0 0 0 / 0.14)); box-shadow: inset 0 0 2px rgb(0 0 0 / 0.5); }
+.glho-t-photo .glho-cap { position: absolute; left: 28px; right: 28px; bottom: 22px; text-align: center; }
+.glho-t-photo.glho-v-colour .glho-pic > img { filter: saturate(0.86) contrast(1.02); }
+.glho-t-photo.glho-v-grey .glho-pic > img { filter: grayscale(1) contrast(1.08); }
+.glho-t-photo.glho-v-sepia { --paper: #e6d8b8; --fb: "GLHO Script"; } .glho-t-photo.glho-v-sepia .glho-pic > img { filter: grayscale(1) sepia(0.72) contrast(0.96); }
+.glho-t-photo.glho-v-torn { --paper: #e9e3d4; --out: url("../assets/handouts/mask/torn.webp"); } .glho-t-photo.glho-v-torn .glho-ink { mask: var(--out) center / 100% 100%; }
+.glho-t-photo.glho-v-torn .glho-pic { inset: 22px 22px 0; } .glho-t-photo.glho-v-torn .glho-pic > img { filter: grayscale(1) sepia(0.24) contrast(1.05); }
+.glho-t-photo.glho-v-torn .glho-pic::before { content: ""; position: absolute; inset: 0; z-index: 1; background: url("../assets/handouts/tex/crumpled.webp") center / cover; mix-blend-mode: hard-light; }
+.glho-t-photo.glho-v-torn .glho-cap { bottom: 48px; z-index: 2; color: #f6f3ea; }
+
+/* ── postcard ── */
+.glho-t-postcard { --fb: "GLHO Hand"; --fh: "GLHO Script"; --paper: #f0e8d6; --ink: #27365c; --tex: url("../assets/handouts/tex/card.webp"); }
+.glho-t-postcard.glho-v-view .glho-pic { position: absolute; inset: 16px; }
+.glho-t-postcard.glho-v-view .glho-head { position: absolute; left: 34px; right: 34px; bottom: 30px; font-family: var(--fh), cursive; line-height: 1.5; color: #fdf6e3; text-shadow: 0 1.5px 2px rgb(0 0 0 / 0.75), 0 0 12px rgb(0 0 0 / 0.5); }
+.glho-t-postcard.glho-v-view :is(.glho-left, .glho-right), .glho-t-postcard.glho-v-written > .glho-ink > .glho-p { display: none; }
+.glho-t-postcard.glho-v-written .glho-ink { display: grid; grid-template-columns: 1.16fr 1fr; padding: 26px; }
+.glho-t-postcard .glho-left { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding-right: 20px; border-right: 1px solid rgb(40 40 60 / 0.5); }
+.glho-t-postcard .glho-body { flex: 1; min-height: 0; line-height: 1.16; }
+.glho-t-postcard .glho-cap { font-family: "GLHO Form", sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #6c6252; }
+.glho-t-postcard .glho-right { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 0 0 12px 20px; }
+.glho-t-postcard .glho-postage { align-self: flex-end; width: 74px; height: 90px; padding: 7px; background: radial-gradient(circle at 5px 5px, transparent 2.6px, #f6efdf 3px) -5px -5px / 10px 10px; position: relative; }
+.glho-t-postcard .glho-postage::before { content: ""; position: absolute; inset: 7px; background: url("../assets/handouts/mark/sun.webp") center / 74% no-repeat, #96402f; background-blend-mode: normal; }
+.glho-t-postcard .glho-postage::after { content: ""; position: absolute; left: -58px; top: 14px; width: 92px; height: 52px; background: repeating-radial-gradient(ellipse 60px 18px at 50% 130%, transparent 0 6px, rgb(20 20 28 / 0.62) 6px 7.6px); mix-blend-mode: multiply; }
+.glho-t-postcard .glho-to { height: 138px; line-height: 1.8; background: repeating-linear-gradient(transparent 0 calc(1.8em - 1px), rgb(40 40 60 / 0.45) calc(1.8em - 1px) 1.8em); }
+
+/* ── book ── */
+.glho-t-book { --fb: "GLHO News"; --fh: "GLHO News"; --paper: #eee5cf; --ink: #241f1a; --tex: url("../assets/handouts/tex/laid.webp"); }
+.glho-t-book .glho-sheet { box-shadow: inset 30px 0 26px -20px rgb(60 38 14 / 0.4); }
+.glho-t-book .glho-ink { display: flex; flex-direction: column; padding: 34px 38px 30px 50px; }
+.glho-t-book .glho-run { text-align: center; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 20px; }
+.glho-t-book .glho-title { max-height: 74px; flex: none; font-family: var(--fh), serif; line-height: 1.12; text-align: center; margin-bottom: 16px; }
+.glho-t-book .glho-body { flex: 1; min-height: 0; text-align: justify; line-height: 1.38; }
+.glho-t-book .glho-no { text-align: center; padding-top: 10px; }
+.glho-t-book.glho-v-diary { --fb: "GLHO Hand"; --fh: "GLHO Hand"; --paper: #e9dcbd; --ink: #2b3152; --tex: url("../assets/handouts/tex/folded.webp"); }
+.glho-t-book.glho-v-diary .glho-run { display: none; }
+.glho-t-book.glho-v-diary .glho-title { text-align: left; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; margin-bottom: 8px; }
+.glho-t-book.glho-v-diary .glho-body { --sz: 1.2; text-align: left; line-height: 1.14; }
+.glho-t-book.glho-v-manual { --fb: "GLHO Courier"; --fh: "GLHO Gothic"; --paper: #d9cfae; --tex: url("../assets/handouts/tex/card.webp"); }
+.glho-t-book.glho-v-manual .glho-run { border-bottom: 2px solid currentColor; padding-bottom: 6px; font-family: "GLHO Form", sans-serif; }
+.glho-t-book.glho-v-manual .glho-title { text-align: left; text-transform: uppercase; } .glho-t-book.glho-v-manual .glho-body { text-align: left; line-height: 1.44; }
+
+/* ── receipt ── */
+.glho-t-receipt { --fb: "GLHO Courier"; --fh: "GLHO Gothic"; --paper: #f2eee2; --ink: #2a2630; --tex: url("../assets/handouts/tex/crumpled.webp"); }
+.glho-t-receipt .glho-sheet { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), 96% 100%, 92% calc(100% - 7px), 88% 100%, 84% calc(100% - 7px), 80% 100%, 76% calc(100% - 7px), 72% 100%, 68% calc(100% - 7px), 64% 100%, 60% calc(100% - 7px), 56% 100%, 52% calc(100% - 7px), 48% 100%, 44% calc(100% - 7px), 40% 100%, 36% calc(100% - 7px), 32% 100%, 28% calc(100% - 7px), 24% 100%, 20% calc(100% - 7px), 16% 100%, 12% calc(100% - 7px), 8% 100%, 4% calc(100% - 7px), 0 100%); }
+.glho-t-receipt .glho-ink { display: flex; flex-direction: column; align-items: center; padding: 24px 24px 28px; text-align: center; }
+.glho-t-receipt .glho-mk { width: 40px; height: 40px; margin-bottom: 7px; }
+.glho-t-receipt .glho-head { width: 100%; max-height: 60px; flex: none; font-family: var(--fh), sans-serif; line-height: 1.08; text-transform: uppercase; }
+.glho-t-receipt .glho-sub { width: 100%; margin-top: 4px; }
+.glho-t-receipt .glho-rule { flex: none; width: 100%; height: 0; border-top: 1.5px dashed currentColor; margin: 11px 0; }
+.glho-t-receipt .glho-body { flex: 1; min-height: 0; width: 100%; line-height: 1.55; text-align: left; }
+.glho-t-receipt .glho-total { width: 100%; max-height: 52px; flex: none; font-weight: 700; text-align: left; }
+.glho-t-receipt .glho-foot { width: 100%; max-height: 46px; flex: none; margin: 10px 0 8px; line-height: 1.3; }
+.glho-t-receipt .glho-bars { flex: none; width: 82%; height: 34px; background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 5px, currentColor 5px 6px, transparent 6px 7px, currentColor 7px 11px, transparent 11px 13px); }
+.glho-t-receipt.glho-v-ticket { --paper: #d98d5a; --fb: "GLHO Form"; --fh: "GLHO Slab"; --ink: #29140b; --tex: url("../assets/handouts/tex/card.webp"); }
+.glho-t-receipt.glho-v-ticket .glho-sheet { clip-path: none; mask: radial-gradient(circle at 0 50%, transparent 13px, #000 13.6px) 0 0 / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent 13px, #000 13.6px) 100% 0 / 51% 100% no-repeat; }
+.glho-t-receipt.glho-v-ticket .glho-ink { padding: 32px 30px; }
+.glho-t-receipt.glho-v-ticket .glho-ink::before { content: ""; position: absolute; inset: 11px 18px; border: 1.5px solid currentColor; opacity: 0.8; }
+.glho-t-receipt.glho-v-pawn { --paper: #e6d4ab; --fb: "GLHO Type"; --fh: "GLHO Wood"; }
+.glho-t-receipt.glho-v-pawn .glho-bars { display: none; }
+
+/* ── screen ── */
+.glho-t-screen { --fb: "GLHO Terminal"; --fh: "GLHO Terminal"; --paper: #2b2c2e; --ink: #7cf2a0; --bulb: 20 62 36; --tex: url("../assets/handouts/tex/steel.webp"); }
+.glho-t-screen .glho-sheet { border-radius: 20px; box-shadow: inset 0 2px 2px rgb(255 255 255 / 0.25), inset 0 -4px 5px rgb(0 0 0 / 0.5); }
+.glho-t-screen .glho-glass { position: absolute; inset: 26px 28px; display: flex; flex-direction: column; padding: 26px 30px 20px; overflow: hidden; border-radius: 26px / 22px; background: radial-gradient(ellipse at 50% 42%, rgb(var(--bulb)), rgb(4 8 6) 92%); box-shadow: inset 0 0 34px 8px rgb(0 0 0 / 0.75), 0 0 0 5px #0b0c0d, 0 0 0 6px rgb(255 255 255 / 0.12); text-shadow: 0 0 7px color-mix(in srgb, currentColor 60%, transparent); }
+.glho-t-screen .glho-head { border-bottom: 1px solid currentColor; padding-bottom: 5px; margin-bottom: 12px; text-transform: uppercase; }
+.glho-t-screen .glho-body { flex: 1; min-height: 0; line-height: 1.14; }
+.glho-t-screen .glho-foot { padding-top: 6px; opacity: 0.85; }
+.glho-t-screen .glho-scan { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(rgb(0 0 0 / 0.26) 0 1px, transparent 1px 3px), radial-gradient(ellipse at 30% 0%, rgb(255 255 255 / 0.10), transparent 46%); }
+.glho-t-screen.glho-v-amber { --ink: #ffbe5c; --bulb: 66 40 8; }
+.glho-t-screen.glho-v-red { --ink: #ff7a66; --bulb: 70 14 12; }
+.glho-t-screen.glho-v-paperwhite { --ink: #1c2126; --bulb: 214 222 218; --paper: #a9a797; }
+.glho-t-screen.glho-v-paperwhite .glho-glass { background: radial-gradient(ellipse at 50% 42%, rgb(226 232 226), rgb(150 162 158) 100%); text-shadow: none; box-shadow: inset 0 0 26px 4px rgb(0 0 0 / 0.4), 0 0 0 5px #3a3a36; }
+.glho-t-screen.glho-v-paperwhite .glho-scan { opacity: 0.35; }
+
+/* ── card ── */
+.glho-t-card { --fb: "GLHO Fell"; --fh: "GLHO Script"; --paper: #f5f0e2; --ink: #2a2521; --tex: url("../assets/handouts/tex/card.webp"); }
+.glho-t-card .glho-ink { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 26px 38px; text-align: center; }
+.glho-t-card .glho-mk { width: 44px; height: 44px; margin-bottom: 4px; }
+.glho-t-card .glho-title { width: 100%; font-family: var(--fh), serif; line-height: 1.45; }
+.glho-t-card .glho-sub { width: 100%; letter-spacing: 0.14em; text-transform: uppercase; }
+.glho-t-card .glho-body { width: 100%; max-height: 60px; line-height: 1.32; margin-top: 6px; }
+.glho-t-card .glho-frame { display: none; }
+.glho-t-card.glho-v-black { --paper: #1a1a1d; --ink: #d9b564; --fh: "GLHO Roman"; }
+.glho-t-card.glho-v-club { --paper: #6f2026; --ink: #f0ddb4; --fh: "GLHO Black"; }
+.glho-t-card:is(.glho-v-black, .glho-v-club) .glho-frame { display: block; position: absolute; inset: 13px; border: 1.5px solid currentColor; opacity: 0.75; }
+.glho-t-card:is(.glho-v-black, .glho-v-club) .glho-title { line-height: 1.2; }
+
+/* ── your own picture ── */
+.glho-t-picture { --paper: #f4f1e8; }
+.glho-t-picture .glho-pic { position: absolute; inset: 0; }
+.glho-t-picture.glho-v-bare .glho-sheet { background: #17181c; }
+.glho-t-picture.glho-v-bare .glho-pic { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14); }
+.glho-t-picture.glho-v-print .glho-pic { inset: 20px; }
+.glho-t-picture.glho-v-cutout .glho-sheet { display: none; }
+.glho-t-picture.glho-v-cutout .glho-pic { overflow: visible; filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.45)); } .glho-t-picture.glho-v-cutout .glho-pic > img { object-fit: contain; }
+.glho-t-picture.glho-v-aged { --paper: #dfcba0; --tex: url("../assets/handouts/tex/folded.webp"); --out: url("../assets/handouts/mask/worn.webp"); }
+.glho-t-picture.glho-v-aged .glho-pic { inset: 0; mix-blend-mode: multiply; mask: var(--out) center / 100% 100%; } .glho-t-picture.glho-v-aged .glho-pic > img { filter: sepia(0.35) contrast(0.96); }
+
+/* ── a place at any size, and its back ─────────────────────────────────── */
+.glho-scaled { position: relative; flex: none; pointer-events: none; }
+.glho-scaled > .glho-side { position: absolute; left: 0; top: 0; }
+/* The back of a sheet nobody wrote on: the same sheet, seen from behind. */
+.glho-side.is-back > .glho-ink { display: none; }
+.glho-side.is-back > .glho-sheet { scale: -1 1; filter: brightness(0.95); }
+.glho-side.is-back.glho-v-cutout > .glho-ink { display: block; scale: -1 1; filter: brightness(0.4) saturate(0.6); }
+
+/* ── typed on, in the maker ────────────────────────────────────────────── */
+.glho-side.is-typed .glho-s { cursor: text; user-select: text; min-height: 1.16em; border-radius: 1px; }
+.glho-side.is-typed .glho-s.is-blank { min-width: 3em; }
+.glho-side.is-typed .glho-s.is-blank::before { content: attr(data-hint); opacity: 0.42; font-style: italic; }
+.glho-side.is-typed .glho-s:is(:hover, :focus) { outline: 1px dashed color-mix(in srgb, currentColor 60%, transparent); outline-offset: 2px; overflow: visible; }
+.glho-side.is-typed .glho-s:focus { outline-style: solid; white-space: pre-wrap; }
+.glho-side.is-typed .glho-s.is-over { outline: 1.5px solid #d3303d; }
+.glho-side.is-typed .glho-p { cursor: pointer; }
+.glho-side.is-typed .glho-p:hover { outline: 2px dashed rgb(0 0 0 / 0.6); outline-offset: 2px; }
+.glho-side.is-typed .glho-p.is-empty { background: repeating-linear-gradient(135deg, rgb(127 127 127 / 0.22) 0 8px, rgb(127 127 127 / 0.1) 8px 16px); min-height: 60px; }
+
+/* A chosen face that is small-bodied says so on the place itself; a place inside keeps its own. */
+.glho-t-pass .glho-sign, .glho-t-order .glho-sign { --sz: 1.3; }

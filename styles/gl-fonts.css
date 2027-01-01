@@ -228,3 +228,51 @@
   font-display: swap;
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
+
+/* ── Handouts: the hands and presses of letters, orders and posters ──
+   Used only on the handouts themselves (styles/handouts-things.css), never on the
+   interface. A face without Thai is joined by one that suits it, so a name in Thai
+   sits in the same hand. Subsets from Google Fonts, renamed; licences are beside them
+   in assets/handouts/fonts. Nothing is fetched until a handout uses it. */
+@font-face { font-family: "GLHO Quill"; src: url("../assets/handouts/fonts/charm.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO Quill"; src: url("../assets/handouts/fonts/charm-thai.woff2") format("woff2"); font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO Hand"; src: url("../assets/handouts/fonts/caveat.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO Hand"; src: url("../assets/handouts/fonts/sriracha.woff2") format("woff2"); font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO Scrawl"; src: url("../assets/handouts/fonts/reenie.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO Scrawl"; src: url("../assets/handouts/fonts/sriracha.woff2") format("woff2"); font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO Round"; src: url("../assets/handouts/fonts/mali.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO Round"; src: url("../assets/handouts/fonts/mali-thai.woff2") format("woff2"); font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO Script"; src: url("../assets/handouts/fonts/petit.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO Script"; src: url("../assets/handouts/fonts/charmonman.woff2") format("woff2"); font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO Fell"; src: url("../assets/handouts/fonts/fell.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO Fell"; src: url("../assets/handouts/fonts/fell-italic.woff2") format("woff2"); font-style: italic; font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO Fell"; src: url("../assets/handouts/fonts/trirong.woff2") format("woff2"); font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO Black"; src: url("../assets/handouts/fonts/pirata.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO Black"; src: url("../assets/handouts/fonts/chonburi.woff2") format("woff2"); font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO Roman"; src: url("../assets/handouts/fonts/cinzel.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO Roman"; src: url("../assets/handouts/fonts/trirong-bold.woff2") format("woff2"); font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO Wood"; src: url("../assets/handouts/fonts/rye.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO Wood"; src: url("../assets/handouts/fonts/chonburi.woff2") format("woff2"); font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO Slab"; src: url("../assets/handouts/fonts/alfa.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO Slab"; src: url("../assets/handouts/fonts/kanit.woff2") format("woff2"); font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO Type"; src: url("../assets/handouts/fonts/elite.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO Type"; src: url("../assets/handouts/fonts/pridi.woff2") format("woff2"); font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO Courier"; src: url("../assets/handouts/fonts/courier.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO Courier"; src: url("../assets/handouts/fonts/pridi.woff2") format("woff2"); font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO Stencil"; src: url("../assets/handouts/fonts/stencil.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO Stencil"; src: url("../assets/handouts/fonts/kanit.woff2") format("woff2"); font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO Gothic"; src: url("../assets/handouts/fonts/oswald.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO Gothic"; src: url("../assets/handouts/fonts/kanit.woff2") format("woff2"); font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO Form"; src: url("../assets/handouts/fonts/barlow.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO Form"; src: url("../assets/handouts/fonts/jamjuree.woff2") format("woff2"); font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO News"; src: url("../assets/handouts/fonts/oldstandard.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO News"; src: url("../assets/handouts/fonts/oldstandard-bold.woff2") format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO News"; src: url("../assets/handouts/fonts/trirong.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO News"; src: url("../assets/handouts/fonts/trirong-bold.woff2") format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO Masthead"; src: url("../assets/handouts/fonts/playfair-black.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO Masthead"; src: url("../assets/handouts/fonts/trirong-bold.woff2") format("woff2"); font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO Terminal"; src: url("../assets/handouts/fonts/vt323.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO Terminal"; src: url("../assets/handouts/fonts/chakra-thai.woff2") format("woff2"); font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO Square"; src: url("../assets/handouts/fonts/chakra.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-02DC, U+2000-200B, U+200E-22FF; }
+@font-face { font-family: "GLHO Square"; src: url("../assets/handouts/fonts/chakra-thai.woff2") format("woff2"); font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "GLHO Runes"; src: url("../assets/handouts/fonts/runic.woff2") format("woff2"); font-display: swap; unicode-range: U+16A0-16F8; }

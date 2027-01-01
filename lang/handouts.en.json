@@ -1,0 +1,752 @@
+{
+  "GLS.feature.handouts.title": "Handouts and the Desk",
+  "GLS.feature.handouts.hint": "Letters, wanted bills, dossiers, maps and your own pictures: make one in a minute, show it to everyone, slip it to one player or leave it on the map to be found. What the party has lies on the Desk.",
+  "GLHO": {
+    "family": {
+      "fantasy": "Fantasy",
+      "diesel": "Dieselpunk",
+      "any": "Any world"
+    },
+    "kind": {
+      "letter": "Letter",
+      "picture": "Picture",
+      "map": "Map",
+      "object": "Object"
+    },
+    "controls": {
+      "maker": "Handouts",
+      "desk": "The Desk"
+    },
+    "keys": {
+      "desk": "Open or close the Desk",
+      "deskHint": "What the party has found, and what only you have.",
+      "maker": "Open Handouts (GM)",
+      "makerHint": "Make, find and give handouts."
+    },
+    "settings": {
+      "tab": "Desk button",
+      "tabHint": "Show the Desk's button at the edge of the screen. The key and the scene controls work without it."
+    },
+    "quick": {
+      "group": "Handouts",
+      "show": "Show everyone",
+      "edit": "Open",
+      "leave": "Leave it on the map"
+    },
+    "maker": {
+      "title": "Handouts",
+      "new": "Make one",
+      "find": "Find a handout",
+      "none": "Nothing made yet. Pick a template, or drop a picture on this window.",
+      "noMatch": "Nothing by that name.",
+      "choose": "What is it?",
+      "chooseHint": "Pick one, then type on it. Or drop a picture anywhere in this window.",
+      "fromComputer": "Your own picture",
+      "fromFiles": "From Foundry's files",
+      "untitled": "Unnamed",
+      "name": "Name",
+      "from": "Where it's from",
+      "fromHint": "Slipped under the door",
+      "plain": "Plain text",
+      "plainHint": "What it says, for anyone who can't read it. Left empty, the typed words are used.",
+      "look": "Look",
+      "variation": "Variation",
+      "wear": "Wear",
+      "wear0": "Clean",
+      "wear1": "Handled",
+      "wear2": "Ruined",
+      "mark": "Emblem",
+      "faces": "Typefaces",
+      "headFace": "Headings",
+      "bodyFace": "Words",
+      "asMade": "As the template has it",
+      "ours": "Come with the suite",
+      "world": "Fonts in this world",
+      "addFonts": "Another Google font…",
+      "noFontModule": "Fonts you add in Foundry's font settings show up here. With the GLUniverse Google Fonts module you can pick any Google font here.",
+      "picture": "Picture",
+      "replace": "Change picture",
+      "removePicture": "Remove picture",
+      "comesWith": "Comes with the suite",
+      "zoom": "Zoom",
+      "pages": "Pages",
+      "page": "Page {n} of {of}",
+      "addPage": "Add a page",
+      "removePage": "Remove this page",
+      "front": "Front",
+      "back": "Back",
+      "addBack": "Write on the back",
+      "removeBack": "Leave the back blank",
+      "template": "Change template",
+      "duplicate": "Make a copy",
+      "delete": "Delete",
+      "deleteAsk": "Delete {name}? It also goes from everyone who has it.",
+      "hold": "Hold it",
+      "tooMuch": "There is more here than fits. Shorten it or add a page.",
+      "saved": "Saved",
+      "saving": "Saving",
+      "typeHere": "Type on the paper. ||Words between double bars|| are blacked out and never sent to players. *slanted*, **bold**, __underlined__, ~~struck~~.",
+      "writing": "By {name}",
+      "ownPage": "{name} wrote this and has kept it to themselves.",
+      "reading": "Making the picture ready",
+      "badPicture": "That file isn't a picture this browser can read.",
+      "google": {
+        "script": "Google: handwriting",
+        "old": "Google: old worlds",
+        "print": "Google: bills and papers",
+        "machine": "Google: machines"
+      },
+      "fontName": "Name, or its fonts.google.com address",
+      "useFont": "Use it",
+      "noFont": "Google Fonts has no family called {name}, or can't be reached."
+    },
+    "give": {
+      "title": "Give",
+      "leave": "Leave it on the map",
+      "leaveHint": "Anybody can pick it up",
+      "show": "Show everyone",
+      "showHint": "Then it lies on the party's Desk",
+      "slip": "Slip it to",
+      "slipGo": "Slip it to {n}",
+      "nobody": "No players yet",
+      "undo": "Undo",
+      "shown": "Everyone is looking at {name}",
+      "slipped": "{who} has {name}",
+      "left": "{name} lies on the map",
+      "take": "Take it back",
+      "takeAsk": "{who} already read {name}. Take it back all the same?",
+      "away": "Put it away for all",
+      "prepared": "Not given yet",
+      "onParty": "On the party's Desk",
+      "lying": "Lying on {scene}",
+      "inHand": "{who} is holding it",
+      "with": "With {who}",
+      "read": "Read by {who}",
+      "unread": "Not read yet",
+      "place": "Click the map where it should lie. Esc to stop.",
+      "slipNone": "Slip it"
+    },
+    "hand": {
+      "party": "For the party",
+      "only": "Only you have this",
+      "with": "You and {who} have this",
+      "found": "Nobody else has seen this yet",
+      "toDesk": "Put it on the party's Desk",
+      "keep": "Keep it",
+      "back": "Put it back",
+      "put": "Put it down",
+      "turn": "Turn it over",
+      "larger": "Larger",
+      "smaller": "Smaller",
+      "show": "Show everyone",
+      "give": "Give it to",
+      "toParty": "Put it on the party's Desk",
+      "mine": "Take it to yours",
+      "toGM": "Show the GM",
+      "plain": "Read as plain text",
+      "plainOff": "Hide plain text",
+      "nothing": "Nothing written here",
+      "page": "{n} of {of}",
+      "prev": "Page before",
+      "next": "Next page",
+      "more": "{n} more",
+      "gone": "The GM took this back",
+      "goneElse": "Somebody else has this now",
+      "by": "By {who}",
+      "close": "Close"
+    },
+    "card": {
+      "shown": "Everyone is shown something",
+      "slipped": "Only you have this",
+      "shared": "You and {who} have this",
+      "from": "{who} gave you this",
+      "forGM": "{who} shows you a page",
+      "look": "Look at it",
+      "desk": "Put it on the Desk",
+      "later": "Later"
+    },
+    "line": {
+      "picks": "{who} picks something up",
+      "party": "{who} put {name} on the party's Desk",
+      "own": "{who} kept it",
+      "back": "{who} put it back",
+      "took": "{who} took {name} from the party's Desk",
+      "something": "something"
+    },
+    "desk": {
+      "title": "Desk",
+      "party": "The party's",
+      "own": "Just yours",
+      "private": "Private",
+      "find": "Find",
+      "tidy": "Tidy up",
+      "byTime": "Newest first",
+      "byKind": "By kind",
+      "byName": "By name",
+      "undo": "Undo",
+      "close": "Back to the map",
+      "write": "Write a page",
+      "new": "New",
+      "emptyParty": "Nothing here yet. What the party finds ends up here.",
+      "emptyOwn": "Nothing of your own yet. Only you see this side.",
+      "emptyPrivate": "No player holds anything of their own.",
+      "aside": "Set aside {n}",
+      "asideOff": "Back to the Desk",
+      "asideOn": "I don't need this",
+      "asideBack": "I need this again",
+      "noMatch": "Nothing matches.",
+      "away": "Your GM isn't here. You can read what you have, and move things once they are back.",
+      "pagesKept": "{who} has {n} pages of their own",
+      "newCount": "{n} new"
+    },
+    "write": {
+      "title": "Write a page",
+      "keep": "Put it on your Desk",
+      "cancel": "Leave it",
+      "paper": "Paper",
+      "change": "Change it",
+      "remove": "Throw it away",
+      "removeAsk": "Throw this page away?"
+    },
+    "lying": {
+      "pick": "Pick it up",
+      "waiting": "Waiting to be picked up"
+    },
+    "error": {
+      "gone": "That handout isn't there any more.",
+      "gotThere": "Somebody else has it.",
+      "notYours": "That isn't yours to do.",
+      "nobody": "Choose at least one player.",
+      "nowhere": "Open a scene first.",
+      "manyLying": "Twelve things lie on maps already. Take one back first.",
+      "manyPages": "You have fifty pages. Throw one away first.",
+      "full": "There is no room for more handouts.",
+      "noGM": "Your GM isn't here, so nothing can change hands right now.",
+      "unknown": "That didn't work.",
+      "vault": "Handouts could not be saved. Check that Foundry can write to its data folder."
+    },
+    "vault": {
+      "notPrivate": "Foundry didn't confirm that the handouts folder is private. Players whose role may browse files could open it. Right-click the folder {path} in the file browser to check."
+    },
+    "tpl": {
+      "letter": {
+        "name": "Letter",
+        "v": {
+          "fine": "Fine paper",
+          "worn": "Carried for weeks",
+          "night": "Dark paper",
+          "burnt": "Saved from the fire"
+        },
+        "def": {},
+        "sample": {
+          "date": "Harrowmere, first frost",
+          "body": "My dear Ysolde,\n\nThe well behind the chapel is *not* dry. I lowered a lantern last night and something lowered it further.\n\nDo not send the boy for water. Do not let the priest bless it again. Come before the thaw, and bring rope.",
+          "sign": "Your brother, Aldric"
+        },
+        "hint": "A hand-written letter with a wax seal"
+      },
+      "decree": {
+        "name": "Decree",
+        "v": {
+          "crown": "Crown",
+          "temple": "Temple",
+          "guild": "Guild"
+        },
+        "def": {
+          "head": "By order of"
+        },
+        "sample": {
+          "head": "By order of the High Steward",
+          "title": "The Gates Shall Close at Dusk",
+          "body": "Let it be known in every ward and market that from this day no gate of the city opens between the evening bell and the morning bell. Whoever passes the wall by rope, by drain or by art shall answer for it before the bench. Lamplighters, midwives and the night watch go freely, and carry a token to show it.",
+          "sign": "Oswin Thale",
+          "office": "Steward of the Nine Gates"
+        },
+        "hint": "A proclamation with crest and ribbon"
+      },
+      "wanted": {
+        "name": "Wanted bill",
+        "v": {
+          "tavern": "Tavern wall",
+          "watch": "City watch",
+          "monster": "Beast hunt"
+        },
+        "def": {
+          "head": "WANTED",
+          "sub": "Dead or alive"
+        },
+        "sample": {
+          "name": "Crook-Nose Hob",
+          "body": "For the theft of two bells and the horse that carried them. Talks kindly. Count your fingers.",
+          "reward": "200 crowns"
+        },
+        "hint": "A face, a name and a price"
+      },
+      "tome": {
+        "name": "Book of lore",
+        "v": {
+          "chronicle": "Chronicle",
+          "bestiary": "Bestiary",
+          "grimoire": "Grimoire"
+        },
+        "def": {},
+        "sample": {
+          "run": "Of the drowned kings",
+          "no": "cxii",
+          "title": "How the Lake Was Made",
+          "body": "Before the lake there was a city, and before the city a promise. The seventh king swore the river a daughter, and had none. When the river came to ask, he showed it his gates instead. It rose for nine days. On the tenth the bells were heard under the water, and they ring yet when a king of that line draws breath.",
+          "note": "Seven kings, but nine crowns in the crypt?"
+        },
+        "hint": "A page from an old book"
+      },
+      "notice": {
+        "name": "Notice",
+        "v": {
+          "posting": "Posted bill",
+          "quest": "Help wanted",
+          "fare": "Bill of fare"
+        },
+        "def": {},
+        "sample": {
+          "head": "Strong Backs Wanted",
+          "body": "Mill cellar flooded. Something in it.\nBring boots | and a friend\nPay by the day | 5 silver\nIf it speaks | 10 silver",
+          "sign": "Ask for Marta at the lock"
+        },
+        "hint": "Nailed to the board"
+      },
+      "chart": {
+        "name": "Map on parchment",
+        "v": {
+          "parchment": "Parchment",
+          "sea": "Sea chart",
+          "charcoal": "Charcoal scrawl"
+        },
+        "def": {},
+        "sample": {
+          "title": "The Sallow Coast",
+          "note": "Soundings by the crew of the Patient Wren. The third bay is not to be trusted."
+        },
+        "hint": "Your map, drawn on parchment"
+      },
+      "tablet": {
+        "name": "Carved stone",
+        "v": {
+          "slate": "Slate",
+          "sandstone": "Sandstone",
+          "runes": "Rune stone"
+        },
+        "def": {},
+        "sample": {
+          "title": "Here the Road Ends",
+          "body": "Three went down with fire.\nTwo came up with gold.\nOne came up with neither and lived."
+        },
+        "hint": "Words cut in stone"
+      },
+      "label": {
+        "name": "Label",
+        "v": {
+          "apothecary": "Apothecary",
+          "poison": "Poison",
+          "parcel": "Parcel tag"
+        },
+        "def": {},
+        "sample": {
+          "head": "Prepared by M. Corrow",
+          "title": "Tincture of Nightglass",
+          "body": "Four drops in milk. Never by moonlight. Shake until it stops humming.",
+          "no": "Batch 31"
+        },
+        "hint": "For a bottle, a jar or a parcel"
+      },
+      "order": {
+        "name": "Field order",
+        "v": {
+          "buff": "Typed form",
+          "carbon": "Carbon copy",
+          "urgent": "Urgent"
+        },
+        "def": {
+          "stamp": ""
+        },
+        "sample": {
+          "head": "Ninth Forward Depot",
+          "sub": "Office of the quartermaster",
+          "no": "9-417-B",
+          "date": "14 March",
+          "to": "All crews, motor pool",
+          "subj": "Night running",
+          "body": "1. Headlamps stay off east of the pylon line.\n\n2. Fuel is drawn against a signature. No signature, no fuel.\n\n3. Crew of hauler 12 will report what they saw to ||Captain Ames|| and to nobody else.",
+          "sign": "R. Vollmer",
+          "office": "Major, commanding",
+          "stamp": "Burn after reading"
+        },
+        "hint": "An army form, typed and signed"
+      },
+      "wire": {
+        "name": "Wire",
+        "v": {
+          "field": "Field signal",
+          "civil": "Post office",
+          "flash": "Flash"
+        },
+        "def": {
+          "head": "Signal"
+        },
+        "sample": {
+          "head": "Signal office",
+          "no": "0233",
+          "date": "04:12",
+          "from": "Relay station six",
+          "to": "Depot, any officer",
+          "body": "Wall lights out since midnight stop\nEngines heard to the north but no trucks stop\nSend someone who can climb stop",
+          "stamp": "Received"
+        },
+        "hint": "Strips of tape on a form"
+      },
+      "file": {
+        "name": "Dossier",
+        "v": {
+          "person": "Person",
+          "site": "Place",
+          "unknown": "Unidentified"
+        },
+        "def": {
+          "stamp": ""
+        },
+        "sample": {
+          "tab": "Personnel 44",
+          "name": "Brandt, Osric",
+          "no": "File 44-1087",
+          "facts": "Born | Mill Six\nTrade | Boiler fitter\nHeight | 178 cm\nLast seen | Gate 4",
+          "body": "Repaired the east turbine alone in one night. Asked afterwards how, he said he was *shown*. By whom: ||the voice in the intake||.\n\nRecommend we keep him fed and keep him close.",
+          "stamp": "Restricted",
+          "tab_site": "Sites 12",
+          "name_site": "Lantern Row",
+          "no_site": "File 12-0306",
+          "facts_site": "Wards | Three\nLamps lit | None since spring\nWater | Fouled",
+          "body_site": "Two patrols report the same man at the same window, a week apart. The house has no upper floor.",
+          "tab_unknown": "Unnamed 9",
+          "name_unknown": "Subject Nine",
+          "facts_unknown": "Born | Not known\nTrade | Not known\nHeight | 178 cm, then 184\nLast seen | Gate 4"
+        },
+        "hint": "A folder with a photograph"
+      },
+      "pass": {
+        "name": "Identity card",
+        "v": {
+          "service": "Service",
+          "civil": "Resident",
+          "works": "Works"
+        },
+        "def": {
+          "head": "Identity card"
+        },
+        "sample": {
+          "head": "Transit Authority",
+          "sub": "Identity card",
+          "name": "Ilse Marren",
+          "no": "T 30 551 7",
+          "facts": "Post | Signals\nBlood | O\nValid | Until recalled",
+          "sign": "I. Marren",
+          "stamp": "Checked Gate 2"
+        },
+        "hint": "Papers, please"
+      },
+      "poster": {
+        "name": "Poster",
+        "v": {
+          "red": "Red",
+          "steel": "Steel",
+          "hazard": "Warning",
+          "night": "Night"
+        },
+        "def": {},
+        "sample": {
+          "sub": "The wall holds because you do",
+          "head": "Every shift counts",
+          "foot": "Ministry of works"
+        },
+        "hint": "Two inks and a slogan"
+      },
+      "log": {
+        "name": "Radio log",
+        "v": {
+          "station": "Station sheet",
+          "intercept": "Intercept",
+          "night": "Night watch"
+        },
+        "def": {},
+        "sample": {
+          "head": "Listening post 3",
+          "no": "4.610 MHz",
+          "date": "2 November",
+          "who": "Dace",
+          "body": "2140 | Carrier only. No voice.\n2155 | Counting, a child. Up to 31.\n2156 | Stops.\n2210 | Counting again, from 32.\n2214 | It said our call sign.\n2215 | Set switched off.\n2231 | ||Counting.||",
+          "stamp": "Copy to command"
+        },
+        "hint": "Times and what was heard"
+      },
+      "plan": {
+        "name": "Blueprint",
+        "v": {
+          "blue": "Blueprint",
+          "white": "Whiteprint",
+          "black": "Dark board"
+        },
+        "def": {},
+        "sample": {
+          "title": "Walker, type 4",
+          "sub": "Side elevation",
+          "no": "3 of 11",
+          "date": "Rev. C",
+          "note": "Boiler pressure not to pass the red. Left knee seizes in the cold: see sheet 7."
+        },
+        "hint": "A drawing with a title block"
+      },
+      "news": {
+        "name": "Newspaper",
+        "v": {
+          "daily": "Daily",
+          "extra": "Extra",
+          "under": "Underground sheet"
+        },
+        "def": {},
+        "sample": {
+          "head": "The Morning Furnace",
+          "date": "Friday, late edition",
+          "price": "Two tokens",
+          "title": "Refinery Falls Silent in One Night",
+          "cap": "The east stacks at first light",
+          "body": "No alarm was given. The night crew of two hundred walked out through the main gate at four in the morning, in step, and did not stop at the road.\n\nA convoy sent after them returned by noon with its tanks full and its drivers unable to say where they had been. The ministry asks anyone with family on the night shift to stay at home and keep the radio off."
+        },
+        "hint": "Front page, with a photograph"
+      },
+      "plate": {
+        "name": "Metal plate",
+        "v": {
+          "steel": "Steel",
+          "brass": "Brass",
+          "rust": "Rusted"
+        },
+        "def": {},
+        "sample": {
+          "head": "Vollmer & Sons",
+          "title": "Pressure Vessel 7",
+          "body": "Serial | 0091-K\nTested to | 40 bar"
+        },
+        "hint": "Stamped or engraved metal"
+      },
+      "note": {
+        "name": "Note",
+        "v": {
+          "plain": "Torn paper",
+          "lined": "Lined",
+          "squared": "Squared",
+          "sticky": "Yellow slip"
+        },
+        "def": {},
+        "sample": {
+          "body": "Third brick from the left, behind the stove.\n\nIf the dog is __outside__, they've already been.",
+          "sign": "J."
+        },
+        "hint": "A few words by hand"
+      },
+      "photo": {
+        "name": "Photograph",
+        "v": {
+          "colour": "Colour",
+          "grey": "Black and white",
+          "sepia": "Old",
+          "torn": "Torn"
+        },
+        "def": {},
+        "sample": {
+          "cap": "Lantern Row, before the wall",
+          "cap_colour": "Port Callow, the summer before"
+        },
+        "hint": "A print with a caption"
+      },
+      "postcard": {
+        "name": "Postcard",
+        "v": {
+          "view": "Front",
+          "written": "Back"
+        },
+        "def": {},
+        "sample": {
+          "head": "Greetings from Port Callow",
+          "body": "Weather fine. Food strange. The lighthouse keeper swears he has never met us, but he knew your name.\n\nHome by the new moon.",
+          "to": "Miss T. Arden\n4 Chandler's Steps\nOld Harbour",
+          "cap": "Port Callow from the hill"
+        },
+        "hint": "A view, and a back to write on"
+      },
+      "book": {
+        "name": "Book page",
+        "v": {
+          "novel": "Printed",
+          "diary": "Diary",
+          "manual": "Manual"
+        },
+        "def": {},
+        "sample": {
+          "run": "The long way down",
+          "title": "Chapter Nine",
+          "body": "Nobody had told her the stairs went on. She counted four hundred before the light behind her was a coin, and four hundred more before it was gone.\n\nSomewhere below, someone else was counting too. They were not far apart now. She stopped, and heard them say the next number for her.",
+          "no": "147"
+        },
+        "hint": "A page from any book"
+      },
+      "receipt": {
+        "name": "Receipt",
+        "v": {
+          "till": "Receipt",
+          "ticket": "Ticket",
+          "pawn": "Pawn slip"
+        },
+        "def": {},
+        "sample": {
+          "head": "Gannet's Supply",
+          "sub": "Dock road, number 9",
+          "body": "Rope, 50 ft | 1.00\nLamp oil | 0.40\nSalt, 1 sack | 2.50\nSalt, 1 sack | 2.50\nSalt, 1 sack | 2.50",
+          "total": "Total | 8.90",
+          "foot": "No returns on salt"
+        },
+        "hint": "Items and a total"
+      },
+      "screen": {
+        "name": "Screen",
+        "v": {
+          "green": "Green",
+          "amber": "Amber",
+          "red": "Alarm",
+          "paperwhite": "White"
+        },
+        "def": {},
+        "sample": {
+          "head": "Lift control / level 0",
+          "body": "> status\nCar 1   level -4   doors open\nCar 2   level -9\n\n> levels\nThis shaft has 6 levels.\n\n> where is car 2",
+          "foot": "Working..."
+        },
+        "hint": "An old terminal"
+      },
+      "card": {
+        "name": "Calling card",
+        "v": {
+          "ivory": "Ivory",
+          "black": "Black and gilt",
+          "club": "Club"
+        },
+        "def": {},
+        "sample": {
+          "title": "Ambrose Quill",
+          "sub": "Finder of lost things",
+          "body": "By appointment, after dark. Knock twice."
+        },
+        "hint": "A name and a promise"
+      },
+      "picture": {
+        "name": "Your own picture",
+        "v": {
+          "bare": "As it is",
+          "print": "White border",
+          "cutout": "Cut out",
+          "aged": "On old paper"
+        },
+        "def": {},
+        "sample": {},
+        "hint": "Any picture, nothing added"
+      }
+    },
+    "slot": {
+      "date": "Place and date",
+      "body": "Write here",
+      "sign": "Signed",
+      "head": "Heading",
+      "title": "Title",
+      "office": "Office",
+      "sub": "Second line",
+      "name": "Name",
+      "reward": "Reward",
+      "run": "Running head",
+      "no": "Number",
+      "note": "A note",
+      "to": "To",
+      "subj": "Subject",
+      "stamp": "Stamp",
+      "from": "From",
+      "tab": "Tab",
+      "facts": "Label | fact",
+      "foot": "Foot",
+      "who": "Operator",
+      "price": "Price",
+      "cap": "Caption",
+      "total": "Total | sum",
+      "pic": "Picture"
+    },
+    "label": {
+      "no": "No.",
+      "date": "Date",
+      "to": "To",
+      "subject": "Subject",
+      "from": "From",
+      "received": "Received",
+      "name": "Name",
+      "number": "Number",
+      "signature": "Signature of bearer",
+      "frequency": "Frequency",
+      "operator": "Operator",
+      "time": "Time",
+      "traffic": "Traffic",
+      "sheet": "Sheet"
+    },
+    "face": {
+      "quill": "Quill",
+      "hand": "Quick hand",
+      "scrawl": "Scrawl",
+      "round": "Round hand",
+      "script": "Formal script",
+      "fell": "Old print",
+      "black": "Blackletter",
+      "roman": "Carved capitals",
+      "wood": "Wood type",
+      "slab": "Heavy slab",
+      "type": "Worn typewriter",
+      "courier": "Clean typewriter",
+      "stencil": "Stencil",
+      "gothic": "Condensed",
+      "form": "Printed form",
+      "news": "Newspaper",
+      "masthead": "Headline",
+      "terminal": "Terminal",
+      "square": "Squared",
+      "runes": "Runes"
+    },
+    "markName": {
+      "none": "None",
+      "stag": "Stag",
+      "crown": "Crown",
+      "sun": "Sun",
+      "eye": "Eye",
+      "gear": "Cog and hammer",
+      "wings": "Winged sword",
+      "tower": "Signal tower",
+      "skull": "Skull",
+      "compass": "Compass"
+    },
+    "pic": {
+      "woman": "Woman, identity photograph",
+      "man": "Man, identity photograph",
+      "rogue": "Hooded rogue, woodcut",
+      "beast": "Strange beast, engraving",
+      "refinery": "Ruined refinery",
+      "street": "Street at dusk",
+      "harbour": "Harbour town",
+      "coast": "Coastline, ink map",
+      "machine": "Walking machine, drawing",
+      "worker": "Poster: worker",
+      "soldier": "Poster: soldier",
+      "airship": "Poster: airship"
+    }
+  }
+}

@@ -26,6 +26,7 @@ flat native list — the Control Center is the single place to configure everyth
 | **Destiny Dice** | PF2e | Cinematic Destiny/Fate die for checks & rerolls (Dice So Nice optional). |
 | **Insight** | any | Passive, broadcastable on-screen notifications. |
 | **Stage** | any | Cinematic stage: the cast lit by the room they stand in, a push-in close-up with a name card, comms call-ins. |
+| **Handouts and the Desk** | any | Letters, wanted bills, dossiers, maps and your own pictures: made in a minute, shown to all, slipped to one or left on the map to be found. |
 | **Stream Pacer** | any | Table pacing: a signal band on every screen for hands, wrap-ups, countdowns and ready checks that also reaches players away from the tab. Spotlight marks, safety lights, campfire and Dire Peril. |
 | **PF2e Stat Block Importer** | PF2e | Import NPCs & hazards from pasted stat-block text. |
 | **Loot Generator** | PF2e / D&D 5e | System-aware loot generation with audited treasure proposals. |
